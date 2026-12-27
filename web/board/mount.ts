@@ -41,7 +41,7 @@ import { boardFileText } from "./file-text";
 import { answered, asksOf, ASK_LIMITS } from "./ask";
 import { uuid, type AnswerChannel } from "./channel";
 import { FALLBACK_MODES, FALLBACK_TITLES, isFallbackMode } from "../notebook/fallback-kernel.js";
-import { ITEM_MODES, LANGUAGE_NAMES, setOwn, boardLink, layout, isBoard, isNote, type AskAnswer, type DocAsk, formatError, pageCount, pageOf, pageView, codeOrder, type CodeCell, cleanDoc, anyCode, canonical, templateOf, lookOf, shownPages, type BoardDoc, type BoardPage, type MeasuredNote, type DocNode, type DocNote, type BoardMode } from "./doc";
+import { ITEM_MODES, LANGUAGE_NAMES, setOwn, boardLink, layout, isBoard, isNote, type AskAnswer, type DocAsk, formatError, pageCount, pageOf, pageView, codeOrder, type CodeCell, cleanDoc, anyCode, canonical, templateOf, lookOf, shownPages, type BoardDoc, paged, unpaged, type MeasuredNote, type DocNode, type DocNote, type BoardMode } from "./doc";
 import type { BoardCode, Evaluated } from "./code";
 import { codeDigest, runnableOf, mayRun, approve, allowOnce, forget, wasStopped, markStopped, clearStopped, SEED } from "./capability";
 import type { DocEntry } from "../docsearch";
@@ -50,7 +50,7 @@ import { overCap, sameOutputs } from "./preview";
 import { PICTURE_REFUSED } from "./refused";
 import { sizeOf, type CachedOutputs, type OutputCache } from "./outcache";
 import { PixelBudget } from "../image-size";
-import { loadRemotePicture } from "../safe-html";
+import { loadRemotePicture, safeImage } from "../safe-html";
 import { Toolbar, defaultTools } from "./toolbar";
 import { PenRow } from "./pen";
 import { effect } from "@preact/signals-core";
@@ -115,6 +115,8 @@ export interface BoardTimeTravel {
   close?(): void;
 }
 export interface BoardHost {
+  /** Whether what is typed now is no version of this board either (its files are another account's). */
+  noVersions?(): boolean;
   store?: BoardStore;
   /** View or Edit as the board opens, and the person's own toggles, to keep (web/doc-mode.ts: documents open in View,
    * except one made here or last left in Edit); none: View, nothing kept */
@@ -132,6 +134,8 @@ export interface BoardHost {
   engineRecovery?(): (() => boolean) | null;
   /** KaTeX, loaded the first time a board has math */
   math?: () => Promise<{ typeset(el: Element): void }>;
+  /** The new Markdown editor's file, for a note's text (inplace.ts), asked for only with that option on. */
+  mdEditor?: () => Promise<import("./inplace").MdModule>;
   /** TimeTravel's history, asked for the first time it is needed */
   history?: (id: string | null) => Promise<BoardTimeTravel | null>;
   /** Forget the versions of the document named `id` (another document is shown in its place), opened or not. */
@@ -145,6 +149,8 @@ export interface BoardHost {
   title?(title: string): void;
   /** where "Sagebrush" in the top bar goes */
   home?: string;
+  /** the title shown for a board, where it isn't its own (a new board nobody named: its file's name) */
+  titleOf?(d: BoardDoc): string | undefined;
   /** Examples…: the gallery's panel (web/examples/open.ts), where the site has it: whether it opened (else said) */
   examples?: {
     panel(): Promise<boolean>;
@@ -165,6 +171,8 @@ export interface BoardHost {
    * key is left to the browser, as on a page that is itself a saved board
    * (an exported file), whose ⋯ menu still downloads it again */
   saveKey?: boolean;
+  /** whether what is edited here goes to the file after all: by the page this one is a frame of */
+  savedElsewhere?: () => boolean;
   /** whether exportHtml can carry the engine, and about how much more that is ("6 MB") */
   exportPython?(d: BoardDoc): string | null;
   /** New board: a new board of its own, in this language, opened in this
@@ -654,6 +662,15 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
           if (run && now !== was.get(k) && now !== run.given) run.stale = true;
         }
       }
+      // Another tab can insert a page before the one being edited.
+      const id = by === "elsewhere" && doc?.pages?.[pageIx]?.id;
+      if (id && d.pages) {
+        const i = d.pages.findIndex((p) => p.id === id);
+        if (i >= 0 && i !== pageIx) {
+          pageIx = i;
+          host.address?.set(hashFor(at));
+        }
+      }
       doc = d;
     }
     board.onDecide = host.answers && !view ? decideWords : null;
@@ -732,7 +749,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     placed = items.map(({ id, kind, x, y, w, h }) => ({ id, kind, x, y, w, h }));
     host.title?.(d.title ?? "");
     // (not while it is being renamed)
-    if (!$("title").querySelector("input")) $("title").textContent = d.title ?? "";
+    if (!$("title").querySelector("input")) $("title").textContent = host.titleOf?.(d) ?? d.title ?? "";
     // (the tour's caption: not over TimeTravel's bar; a notice, until the next edit)
     // (and on a board of pages, always: its arrows go on to the next page, UI-118-2)
     $("tour").hidden = view || (!v.steps?.length && !v.intro && !notice && pageCount(d) < 2);
@@ -1279,6 +1296,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   /** Show page i (0-based), from its start (`end`: at its tour's last step). */
   async function page(i: number, end = false) {
     if (!doc) return;
+    // (a picture on its way is this page's: in first)
+    const coming = editor.arriving(), mine = loadGen;
+    if (coming) { await coming; if (mine !== loadGen || destroyed || !doc) return; }
     // (an item's id is its page's own: the drawer is closed on another page, and a click waiting forgotten)
     board.cancelClick();
     drawer?.close();
@@ -1352,6 +1372,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     go(async () => {
       const g = loadGen, other = l.page !== pageIx;
       if (other) {
+        await editor.arriving();
+        if (destroyed || g !== loadGen) return;
         const p = page(l.page), mine = pageGen;
         await p;
         // (the link is retired with its document, or when another page was
@@ -1538,6 +1560,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         // (and a version of it: recorded before the history is closed, CORR-54B-2)
         const kept = cleanDoc(d);
         try { host.store?.save(kept); } catch {}
+        if (host.noVersions?.()) return;
         if (!remembered && prev && prev !== replaced) toRecord.push(prev);
         remembered = true;
         toRecord.push(kept);
@@ -1551,6 +1574,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     remember(prev);
   }, (d) => pageOf(d, pageIx));
   editor.isActive = mine;
+  editor.which = () => loadGen;
   // a document from elsewhere (the store's: another person's change, or the
   // remote's, newer than the copy shown first): shown in place, the same
   // document (its camera, outputs and history kept), once the first is; the
@@ -1620,7 +1644,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // (Tab's completions, from the interpreter of the code's language, as the notebook's; and the host's function search)
   editor.complete = (mode, before) => code?.complete(mode as BoardMode, before) ?? Promise.resolve(null);
   editor.docs = host.docs ?? null;
+  editor.mdEditor = host.mdEditor ?? null;
+  editor.picture = (src) => safeImage(src, { pixels: docPixels, remote: false });
+  editor.remotePictures = () => writtenHere;
+  editor.typeset = (el) => { if (board.typeset) board.typeset(el); else if (host.math) (mathModule ??= host.math()).then((m) => m.typeset(el)).catch(() => {}); };
   editor.images = images;
+  editor.say = (text) => say(esc(text));
   const editBtn = $("edit");
   // (the person's own toggle, by the button or the shortcut: kept by the host; Present, TimeTravel and a dropped
   // picture change the mode for their own reasons, and aren't kept)
@@ -1631,7 +1660,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (on) closeTimeTravel();
     editor.setOn(on);
     if (editor.on === on) host.mode?.toggled(on);
-    if (on && editor.on && host.saveKey === false && !toldWhereEdits) {
+    if (on && editor.on && host.saveKey === false && !host.savedElsewhere?.() && !toldWhereEdits) {
       toldWhereEdits = true;
       say("**Changes to this file are kept in this browser, not in the file.** To keep them in a file, download it again (File ▸ Download ▸ HTML).");
     }
@@ -1888,24 +1917,13 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   $("pgprev").onclick = () => go(() => page(pageIx - 1));
   $("pgnext").onclick = () => go(() => page(pageIx + 1));
   ($("pgsel") as HTMLSelectElement).onchange = (e) => { const n = Number((e.target as HTMLSelectElement).value); go(() => page(n)); (e.target as HTMLElement).blur(); };
-  // a document's own nodes, edges and tour become its first page
-  const PAGE_KEYS = ["intro", "layout", "columns", "direction", "slide", "background", "nodes", "edges", "steps"] as const;
-  function paged(d: BoardDoc): BoardPage[] {
-    if (!d.pages?.length) {
-      const p: any = { title: "Page 1" };
-      for (const k of PAGE_KEYS) if (d[k] !== undefined) { p[k] = d[k]; delete d[k]; }
-      p.nodes ??= [];
-      d.pages = [p];
-    }
-    return d.pages!;
-  }
   $("addpage").onclick = async () => {
     if (!inEdit()) return;
     let n = 0;
     // (made from the template the page shown uses, or is)
     await editor.commit((d) => {
       const ps = paged(d), cur = ps[pageIx], uses = cur?.template ? cur.id : cur?.uses;
-      ps.splice(pageIx + 1, 0, { title: `Page ${ps.length + 1}`, nodes: [], ...(uses ? { uses } : {}) });
+      ps.splice(pageIx + 1, 0, { id: "t" + uuid().replaceAll("-", ""), title: `Page ${ps.length + 1}`, nodes: [], ...(uses ? { uses } : {}) });
       n = pageIx + 1;
     });
     await page(n);
@@ -2001,13 +2019,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   }
   $("rmpage").onclick = async () => {
     if (!inEdit()) return;
+    await editor.arriving();
     const p = pageOf(doc!, pageIx);
     if (pageCount(doc!) < 2 || (p.nodes?.length && !confirm(`Delete the page “${p.title || "Page " + (pageIx + 1)}” and everything on it? (Undo brings it back.)`))) return;
-    await editor.commit((d) => {
-      d.pages!.splice(pageIx, 1);
-      // (one page left: the document's own again)
-      if (d.pages!.length === 1) { const [q] = d.pages!; delete d.pages; for (const k of PAGE_KEYS) if (q[k] !== undefined) (d as any)[k] = q[k]; }
-    });
+    // The last page keeps its id and title, so that another tab can tell which page was deleted;
+    // the board's own canvas, whose id and title any tab makes again, is no page any more.
+    await editor.commit((d) => { d.pages!.splice(pageIx, 1); unpaged(d); });
     await page(Math.min(pageIx, pageCount(doc!) - 1));
   };
   $("download").onclick = async () => {
@@ -2719,6 +2736,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     recordedFrom = d;
   };
   function remember(prev?: BoardDoc | null) {
+    if (host.noVersions?.()) return;
     if (!remembered && prev && prev !== replaced) toRecord.push(prev);
     remembered = true;
     if (doc) toRecord.push(doc);
@@ -2752,8 +2770,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (g !== historyGen || destroyed) return;
     if (!h || !doc) { fail(new Error("TimeTravel is not available here (it keeps its history in this browser's storage)")); return; }
     drawer?.close();
-    recordOne(h, doc);
-    remembered = true;
+    // (not on a page that keeps nothing: its versions are looked at, what is on it now is none)
+    if (!host.noVersions?.()) { recordOne(h, doc); remembered = true; }
     editor.setOn(false);
     $("tour").hidden = true;
     $("tt").hidden = false;
@@ -2809,10 +2827,15 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   return {
     board,
     bench,
+    /** Settled once the document the page opened with is shown, or none was to come, or it couldn't be. */
+    opened: Promise.resolve(opened),
     /** What is being written where it is, ended and kept in the document (the host saves it): before
      * the host leaves the board, whichever way (the correctness review's CORR-BCD-1). */
     keepWriting: () => editor.keepAll(),
     writing: () => editor.writing,
+    /** Its code's interpreters (codes.ts), and a Stop for what runs in them. */
+    kernel: () => code?.kernel() ?? "",
+    stop: () => code?.interrupt(),
     /** Whether a change made here hasn't been given to the host to save yet. */
     unkept: () => editor.unkept,
     /** Nothing written or changed by the person while the page makes where it goes (the correctness review's CORR-134-1). */

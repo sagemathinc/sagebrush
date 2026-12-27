@@ -33,6 +33,57 @@ the `r` suffixes.
 Ruling: December 15, 2026 (Sage's text is invalid Python, so Sagebrush keeps the result that runs).  Pinned by
 `test/sage-deviations.test.ts`, and the Sagebrush text by `test/sagepre-statements.test.ts`.
 
+## The dimension of a principal ideal in a local term order
+
+In a local term order (`neglex`, `negdeglex`, `negdegrevlex`) the ring is the localization of the polynomial ring at
+the origin, where a polynomial $f$ with $f(0) \ne 0$ is a unit. The ideal it generates is then the whole ring, whose
+quotient is the zero ring, of dimension $-1$. Sage 10.10 gives the dimension of the hypersurface $f = 0$ instead when
+the ideal has one generator, and $-1$ for the same ideal written with a second, zero generator.
+
+| Input, in `PolynomialRing(QQ, 'x,y', order='neglex')` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `R.ideal((x - 1)*(y - 1)).dimension()` | `1` | `-1` |
+| `R.ideal((x - 1)*(y - 1), 0).dimension()` | `-1` | `-1` |
+| `R.ideal(R(1)).dimension()` | `-1` | `-1` |
+
+`variety()` checks the dimension first, so it follows: `R.ideal((x - 1)*(y - 1)).variety()` is `[]` here, the variety
+of the whole ring, and `ValueError` (dimension 1) in Sage 10.10, which gives `[]` for the two generators.
+
+Pinned by the doctest of `MPolynomialIdeal.dimension` in `lib/_sage_mpoly.py`.
+
+## The reduced standard basis of a zero-dimensional ideal in a local term order
+
+When the quotient by an ideal is finite-dimensional at the origin, the ideal has exactly one minimal standard basis
+that is monic and has no term, besides the leading ones, divisible by a leading monomial. `groebner_basis()` gives that
+one, and `reduce()` the remainder with no such term. Sage 10.10 mostly gives the same, but in the order `neglex` it
+sometimes leaves such a term, so that equal ideals have different bases.
+
+| Input, in `PolynomialRing(QQ, 'x,y', order='neglex')` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `R.ideal(y^3 + x^2, x*y - y^3).groebner_basis()` | `[y^3 - x*y, x*y + x^2, x^3]` | `[y^3 + x^2, x*y + x^2, x^3]` |
+| `R.ideal(y^3 + x^2, x*y + x^2, x^3).groebner_basis()` | `[y^3 + x^2, x*y + x^2, x^3]` | `[y^3 + x^2, x*y + x^2, x^3]` |
+
+Pinned by the doctest of `MPolynomialIdeal.groebner_basis` in `lib/_sage_mpoly.py`.
+
+## Elimination in a local term order
+
+In a local term order `I.elimination_ideal(v)` is the set of polynomials without `v` in the ideal that `I` generates in
+the localization at the origin. A factor that does not vanish at the origin is a unit there, and a component that
+misses the origin does not count. Sage 10.10 follows this for `(x - 1)*y`, but for other generators it eliminates in
+the polynomial ring and leaves the unit factor in, or gives a smaller ideal.
+
+| Input, in `PolynomialRing(QQ, 'x,y,z', order='neglex')` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `R.ideal((x - 1)*y).elimination_ideal(x).gens()` | `[y]` | `[y]` |
+| `R.ideal((x - 1)*(y - z)).elimination_ideal(x).gens()` | `[0]` | `[z - y]` |
+| `R.ideal(x*y - z, (z - 1)*(x^2 + y^2), x*y + x + y).elimination_ideal(y).gens()` | `[x^2, z + x*z + x^2]` | `[x^2, z]` |
+
+In the second row `x - 1` is a unit, so `y - z` is in the ideal. In the third, `z*(1 + x)` is in the ideal Sage gives,
+since `x^2` is, and `1 + x` is a unit. Sagebrush refuses an ideal for which it does not find the components through the
+origin.
+
+Pinned by the doctest of `MPolynomialIdeal.elimination_ideal` in `lib/_sage_mpoly.py`.
+
 ## Strings are read as Python 3.14 reads them, t-strings too
 
 Sagebrush's preparser finds the strings of a source as CPython's tokenizer does (PEP 701 and PEP 750). Sage 10.10 does
@@ -459,6 +510,162 @@ unchanged answers without a certificate.
 | `log(2)*log(3)` | False | False | Nonlinear product of logs |
 | `log(1+sqrt(2))-10^100*log(1+sqrt(3))` | False | False | Power exceeds the memory budget |
 
+## Modular forms: iterators, Miller bases of cusp forms, eta relations
+
+Three answers of Sage 10.10 are wrong or missing, and Sagebrush gives the provable one (December 22, 2026).
+
+| Input | Sage 10.10 | Sagebrush | Check |
+| --- | --- | --- | --- |
+| `CuspForms(11,2).0.coefficients(iter([1,2,3]))` | `[]` | `[1, -2, -1]` | The value for the list `[1,2,3]`, in both systems |
+| `victor_miller_basis(0, 4, cusp_only=True)` | `[1 + O(q^4)]` | `[]` | A nonzero constant is not a cusp form |
+| `victor_miller_basis(24, 2, cusp_only=True)` | `[0, q + O(q^2), O(q^2)]` | `[q + O(q^2), O(q^2)]` | `dim S_24(1) = 2`; both rows are those at precision 5, truncated |
+| `eta_poly_relations([h, h], 2)`, `h = EtaProduct(4, {2:-24, 4:24})` | `TypeError` | `[x1 - x2]` | Both functions are `h` |
+| `eta_poly_relations([u, v], 3)`, `u = EtaProduct(8, {2:24, 4:-24})`, `v = EtaProduct(8, {1:8, 4:-8})` | `TypeError` | `[x2^2 - x1 + 16*x2]` | `v^2 - u + 16*v` has at most 8 poles and vanishes past `q^300` |
+
+Iterators: the same holds for `Newform.coefficients`.
+Miller bases: below the dimension, and in weight 0, Sage keeps the row of the constant.
+Eta relations: Sage fails for these pairs of eta quotients, among others. A polynomial in two eta quotients that vanishes at
+infinity to an order above the degree of its pole divisor is 0, which proves each relation.
+
+Pinned by `sage-tests/test_modforms_corrected.sage` and `engine/py/test_modular_forms.py`.
+
+## The generator of a newform's eigenvalue field
+
+When `a_2` generates the field of a newform, it is the generator, as in Sage. Otherwise the generator of Sage 10.10 changes
+from run to run: fresh processes gave `2 - 2*a_3`, `2 + 2*a_3`, `2 + a_3` and `2 - a_3` at level 34 and weight 4. Sagebrush
+always makes the same choice. It takes the first that generates the field of: the eigenvalues `a_p` for the first six primes `p`
+not dividing the level; the integer combination of Hecke operators that splits off the orbit, which always generates.
+Exact linear algebra proves the degree. So the defining polynomial and the printed coefficients can differ from Sage's,
+by an isomorphism of the field.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `Newforms(98, names='a')[1].coefficients(5)` | varies; `[1, 1, -1/2*a1 + 1/2, 1, a1 - 1]` in one run | `[1, 1, a1, 1, -2*a1]` |
+
+`engine/py/test_modular_forms.py` compares what does not depend on the generator: minimal polynomials, traces, norms and
+the traces of products of coefficients.
+
+## Dimensions of p-new spaces of cusp forms
+
+`Gamma0(N).dimension_new_cusp_forms(k, p)` in Sage 10.10 computes `dim S_k(N) - 2 dim S_k^new(N/p)`. That misses the old
+forms of level `N/p`, and the overlap of the two lifts when `p^2 | N`. Sagebrush gives the dimension of the p-new subspace:
+the sum over `M | N` with `p` not dividing `N/M` of `sigma_0(N/M) dim S_k^new(M)` (Atkin and Lehner's decomposition).
+
+| Input | Sage 10.10 | Sagebrush | Check |
+| --- | --- | --- | --- |
+| `Gamma0(44).dimension_new_cusp_forms(2, 2)` | `4` | `1` | `CuspForms(44).new_subspace(2)` has dimension 1 in Sage 10.10; `dim S_2(44) = 4`, and level 11 lifts to 3 dimensions |
+| `Gamma0(66).dimension_new_cusp_forms(2, 2)` | `7` | `3` | `dim S_2(66) = 9`; levels 11 and 33 lift to 4 and 2 dimensions |
+| `Gamma0(44).dimension_new_cusp_forms(2, 3)` | `1` | `ValueError` | 3 does not divide the level |
+
+Pinned by `engine/py/test_modular_forms.py`.
+
+## Modular symbols: boundary rank and zero cuspidal spaces
+
+The owner's rule is to be better than Sage where the right value can be proved. These two differences follow it. Each test row prints its own check (`sage-tests/test_modsym_certified.deviations.md`).
+
+| Input | Sage 10.10 | Sagebrush | Proof |
+|---|---|---|---|
+| `ModularSymbols(33).boundary_space().rank()` in a fresh space | `0` | `4` | Weight 2, sign 0: one boundary symbol per cusp, and Gamma0(33) has 4 cusps. Sage 10.10 counts only the cusps that an earlier cuspidal computation found, and also reports 4 after one. |
+| `ModularSymbols(1).boundary_space().rank()` (weight 2, sign 0 or 1), and the columns of `boundary_map().matrix()` | `0` | `1` | Gamma0(1) has one cusp, and in weight 2 its boundary symbol is fixed by the star involution. The modular symbols are zero, but the boundary space is not. |
+| `ModularSymbols(10).cuspidal_submodule().q_expansion_basis(8)` | TypeError | `[]` | S_2(Gamma0(10)) = 0, so its basis is empty. Sage 10.10 already returns `[]` at signs 1 and -1. |
+| `ModularSymbols(10).cuspidal_submodule().dual_hecke_matrix(2)` | TypeError | the 0 x 0 matrix | The dual of the zero module is zero. |
+| `ModularSymbols(70, 2, 1).new_submodule().dual_hecke_matrix(6)`, also levels 45 (sign 0) and 30 | RuntimeError | the matrix | The subspace is the whole part of the space at its Hecke eigenvalues, so its complement, and with it the dual, exists. `check_duals` in `engine/py/test_modular_forms.py` checks the pairing. |
+| `ModularSymbols(11).cuspidal_submodule().dual_hecke_matrix(5/2)` | the matrix of T_2 | TypeError | There is no T_(5/2). |
+| `d(x) + d(x)`, `d = ModularSymbols(11).boundary_map()`, `x` a symbol | NotImplementedError | `(2, -2)` | Boundary symbols form a vector space. They always print as coordinates here; Sage prints multiples by cusps. |
+| `A.star_involution()(a) + B.star_involution()(b)`, `a` and `b` symbols in different subspaces `A` and `B` | TypeError | their sum, in the ambient space | The sum is defined there. Sage adds a symbol of a subspace to one of the ambient space the same way. |
+
+Ruling: December 22, 2026 ("Be better than sage if you can be"). Pinned by `sage-tests/test_modsym_certified`, `test_modsym_structure` and `test_modsym_characters`, with their `.deviations.md` files.
+
+## More zeros than Sage finds, substitution, modular powers and sigma(n, -k)
+
+An expression with a floating-point number is tested with the exact rational that number is, and logarithms of products
+of rationals and their real powers are expanded over the logarithms of pairwise coprime integers, taken as independent
+variables. An identity in the variables holds at the logarithms, so each True is proved. `solve` with
+`explicit_solutions=True` leaves out what stays unsolved; where Sagebrush solves more than Sage, those solutions stay,
+and so does the condition a solution holds under. In relations a number is compared by its exact value: 0.1 is not 1/10 there. A power and its reciprocal are one
+expression here however they are written, so a rule for `x^(1 - y)` also applies to `x^(y - 1)`. `sigma(n, -k)` is exact;
+one whose fraction would take more than 1/256 of the memory figure (16 MB of 4 GB) is refused before it is formed.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `(sin(x^0.5) - sin(sqrt(x))).is_zero()` | False | True |
+| `(log(10)^3 - (log(2) + log(5))^3).is_zero()` | False | True |
+| `solve(sin(x) == cos(x), x, explicit_solutions=True)` | `[]` | `[x == pi*z1 + 1/4*pi]` |
+| `sigma(6, -1)` | AttributeError | 2 |
+| `bool(log(6) <= log(2) + log(3))` | False | True |
+| `(x + y).subs({x: 1}, x=1)`, one value given twice | ValueError | `y + 1` |
+| `solve([x*y == 1, y == z], x, y, explicit_solutions=True)` | `[[x == (1/z), y == z]]` | the same with `z != 0` |
+| `(x == 0.1) == (x == 1/10)` | True | False |
+| `(x^(y - 1)).subs({x^(1 - y): 5})` | `x^(y - 1)` | 1/5 |
+| `SR(oo)^(1 - sqrt(2))` | ValueError | 0 |
+| `euler_phi(7/2)` | PariError | TypeError |
+| `sigma(6, -10^12)` | AttributeError | MemoryError, before any work |
+
+Pinned by the doctests of `is_zero`, `subs`, `solve` and `_side_key` in `lib/_sage_expr.py`, by the Rust
+test `powers_of_infinities` in `engine/sym/src/expr.rs` and by the doctests of `sigma` and
+`euler_phi` in `lib/sage_all.py`.
+
+## The parent of an empty sum
+
+`parent(sum([]))` is `Integer Ring` in Sagebrush and `<class 'int'>` in Sage 10.10. Python's `sum` starts at its own
+`0`. In Sage that is a Python `int`, a type apart from `Integer`. Sagebrush has one type for both, and its integers are
+the elements of ZZ. The value is 0 in both, and it behaves as Sage's: `sum([]) == 0`, `sum([]) in ZZ`,
+and `sum([])/2` is the rational number 0.
+
+Pinned by `test/sage-deviations.test.ts`.
+
+## Membership in a ring depends on the value alone
+
+In Sage 10.10 `x in R` converts `x` and compares, so the answer can depend on how a number was written, and the
+conversion's own error can come through. Sagebrush answers by the value.
+
+With `K = QuadraticField(5, 'a')` and `t, u = var('t,u')`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `1.23456789 in QQ`, `1.23456789 in K` | False, False | True, True |
+| `(1.23456789 + 0) in QQ` | True | True |
+| `I*I in K['x']` | False | True |
+| `SR(-1) in K['x']` | True | True |
+| `u in K['t']` | NotImplementedError | False |
+
+- A decimal literal and the same real number computed are equal, and both are a rational number at their precision.
+- `I*I` is $-1$, and `K['x']` has $-1$.
+- `u` is not a polynomial in `t`. `K['t'](u)` is an error in both, a TypeError in Sagebrush as it is for `QQ['t'](u)`.
+
+## Equal terms of a polynomial over an inexact field are added
+
+A dictionary for `RR['x,y']` can name one monomial twice, `(1,)` and `(1, 0)`. Sage 10.10 keeps the two terms apart:
+it evaluates the polynomial to the sum, but its zero test and its equality see two terms. Sagebrush adds them.
+
+With `P = RR['x,y']` and `x = P.gen(0)`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `P({(1, 0): 1, (1,): -1}).is_zero()` | False | True |
+| `P({(1,): 1, (1, 0): 2}) == 3*x` | False | True |
+| `P({(1,): 1, (1, 0): 2})(1, 1)` | 3.00000000000000 | 3.00000000000000 |
+
+$x - x$ is $0$ and $x + 2x$ is $3x$, and the values of both polynomials say so in Sage too.
+
+Ruling for both sections: the standing rule of December 2026 that Sagebrush gives the provably right answer where
+Sage's is wrong or weaker. Pinned by `test/sage-deviations.test.ts`.
+
+`sage-tests/test_ring_membership_grid.sage` asks for 391 elements and 50 rings, 19,550 pairs. 19,146 of them are
+recorded from Sage and are the same here. The others are listed in the file, and are of three kinds:
+
+- **Sagebrush has the element and Sage doesn't** (249 pairs). Most are constants of a series ring or a fraction field in
+  a ring that has the same constant: `QQ[['x']](1) in ZZ[['x']]`, `SR(1) in LaurentSeriesRing(QQ, 'x')`,
+  `QQ['x,y'].fraction_field().gen(0) in QQ['x']`. The decimal literal is of this kind too.
+- **Sage has the element and Sagebrush doesn't** (83 pairs). These are gaps: residues in rings of characteristic 0
+  (`GF(5)['x'].fraction_field()(1) in ZZ['x']`), the zeros of complex numbers and series in a space of matrices, and
+  `RIF(1) in QQ['x,y']`.
+- **Sage raises an error** (72 pairs).
+
+Polynomial rings over polynomial rings, over their fields of fractions and over SR follow the same rule:
+`QQ['s'].gen() in ZZ['s']['t']` is True, as `QQ['s'].gen() in ZZ['s']` is, where Sage says False. The answers that both
+give are recorded in `sage-tests/test_tower_membership_and_factorizations.sage`.
+
 ## Trigonometric identities Sage does not prove
 
 `is_zero()` and `bool(f == g)` are `True` when the difference is proved to be identically zero or `simplify_full()`
@@ -513,6 +720,102 @@ go in product code verbatim. The facts both texts share are pinned against Sage 
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
 
+## Modular forms: indices, new subspaces and membership
+
+On December 22, 2026, the owner's rule was to be better than Sage where the right answer can be proved. These rows follow it.
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+|---|---|---|---|
+| `CuspForms(11).hecke_matrix(5/2)`, also `ModularSymbols(11, 2, -1)` | `[-2]` | TypeError | There is no T_(5/2). Sage truncates to T_2 here, and refuses `T(5/2)`. |
+| `Newforms(11, names='a')[0].coefficients(7/3)`, also `[2.5]`, and `coefficient(5/2)` | `[-2]`, which is `[a_2]` | TypeError | There is no such coefficient. Sage refuses `f[5/2]`. |
+| `Gamma0(44).dimension_new_cusp_forms(2, 2)` | `4` | `1` | See below. Sage's `CuspForms(44, 2).new_subspace(2)` has dimension 1. |
+| `Gamma0(44).dimension_new_cusp_forms(4, 3)` | `3` | ValueError | 3 does not divide 44. |
+| `CuspForms(66).new_subspace(66).dimension()` | `9` | ValueError | 66 is not prime. The space has dimension 9 and its new subspace dimension 3. |
+| `CuspForms(1, 24).new_subspace().dimension()` | NotImplementedError | `2` | There is no lower level, so every form is new. |
+| `CuspForms(66).new_subspace(2).new_subspace().dimension()` | NotImplementedError | `3` | A new form is 2-new. |
+| `CuspForms(11).0 == Newforms(11)[0]` | False | True | The forms are equal. Sage has True with the sides exchanged. |
+| `Newforms(11)[0] in ModularForms(11)` | False | True | Sage has it in `CuspForms(11)`, a subspace. |
+| `CuspForms(23).q_expansion_basis()` after `q_expansion_basis(20)` | precision 20 | precision 6 | The default precision depends only on the space. Both give 6 in a fresh space. |
+| `z == 0`, with `z = f - f`, `f = CuspForms(23).0` | False | True | 0 is the zero form. Sage has True for `0 == z`. |
+| `CuspForms(2, 2)(CuspForms(44, 2).basis()[-1])` | `0` | ValueError | The form is `q^4 - 2*q^8 + ...`, not 0. Sage compares only up to the bound of the smaller space; here forms are compared up to the Sturm bound of the least common multiple of the levels, which proves equality. |
+| `ModularForms(1, 4)(x)`, `x` the level 1 Eisenstein series plus `CuspForms(22, 4).basis()[-1]` | the Eisenstein series | ValueError | As above: `x` differs from it at `q^7`. |
+| `QQ(0) + f` | TypeError | `f` | The same 0. Sage has `f` for `0 + f`. |
+
+The p-new dimension: `S_k(N)` is the direct sum of the spans of `f(tz)`, with `f` a newform of level `M` dividing `N` and `t`
+dividing `N/M` (Atkin and Lehner). The forms from level `N/p` span the part with `M` dividing `N/p`. So the p-new dimension is the sum of
+`dim S_k^new(M) * d(N/M)` over the `M` with `N/M` prime to `p`, where `d` counts divisors.
+
+Pinned by `check_deviations` and `check_indices` in `engine/py/test_modular_forms.py`.
+
+## Negative powers modulo a polynomial over AA, QQbar and relative number fields
+
+`pow(f, -n, m)` is the inverse of $f^n$ modulo $m$. Over AA, QQbar and a
+relative number field, Sage 10.10 ignores the modulus when the exponent is negative and gives the fraction $1/f^n$. Sagebrush gives the inverse, and a ZeroDivisionError where $f$
+and $m$ have a common factor, since then no inverse exists.
+
+| Input, with `t = AA['t'].gen()` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `pow(t, -1, t^2 + 1)` | `1/t` | `-t` |
+| `pow(t, -2, t^2 + 1)` | `1/t^2` | `-1` |
+| `pow(t, -1, t)` | `1/t` | ZeroDivisionError |
+| `pow(t - 1, -1, t^2 - 1)` | `1/(t - 1)` | ZeroDivisionError |
+| `pow(t, -1, AA['t'](1))` | `1/t` | `0` |
+
+The proof is a multiplication: $t \cdot (-t) = 1 - (t^2 + 1)$, so $-t$ is the inverse of $t$ modulo $t^2 + 1$. Modulo a
+nonzero constant every polynomial is 0, and $0 \cdot 0 = 0 = 1$ there, so the inverse is 0. A
+zero base raises ZeroDivisionError in both, whatever the modulus. Pinned by
+`test/sage-deviations.test.ts`.
+
+## Equality of algebraic and inexact numbers
+
+Over AA and QQbar, a constant polynomial equals an element of RR, RDF, CC, CDF, `RealField(p)` or
+`ComplexField(p)` when the two are the same number: the inexact one stands for its exact binary value.
+Sage 10.10 does this for most numbers (`AA['t'](1/3) == RR(1/3)` is False in both), but it rounds some algebraic
+numbers first, and then calls unequal numbers equal.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `AA['t'](2^21 + 1) == RealField(20)(2^21 + 1)` | True | False |
+| `AA['t'](1/2^1100) == RDF(1/2^1100)` | True | False |
+| `AA['t'](10^400) == RDF(10^400)` | True | False |
+
+The right-hand sides are $2^{21}$, $0$ and infinity. The first number has 22 significant bits and `RealField(20)`
+keeps 20 of them, and $2^{-1100} \ne 0$. Pinned by `test/sage-deviations.test.ts`, and the cases where both agree by
+`sage-tests/test_algebraic_conversions.sage`.
+
+## Named constants read from strings
+
+`SR('golden_ratio')` and `SR('log2')` are constants, as in Sage, and Sagebrush writes them by their exact values.
+It refuses the constants that it can't compute yet, where it used to make a free variable of the name.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `SR('golden_ratio')` | `golden_ratio` | `1/2*sqrt(5) + 1/2` |
+| `SR('log2')` | `log2` | `log(2)` |
+| `SR('catalan')`, and `khinchin`, `glaisher`, `twinprime`, `mertens` | the constant | NotImplementedError |
+
+The values are equal: the golden ratio is $(1 + \sqrt5)/2$. The numbers and equalities are pinned by
+`sage-tests/test_algebraic_conversions.sage`, and the texts by
+`test/sage-deviations.test.ts`. A name the user declared, as `var('catalan')`, stays that variable.
+
+## Integers from exact constants
+
+`Integer(x)` and `ZZ(x)` of a symbolic constant give an integer only when the constant is proved equal to it, and a
+TypeError otherwise, never a truncation. Sagebrush also proves equalities that Sage 10.10 refuses to look for, and it
+takes a number of another Python library (`fractions.Fraction`, `mpmath.mpf`, `sympy.Integer`)
+when it equals an integer.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `Integer((sqrt(2) + 1)^2 - 2*sqrt(2))` | TypeError | `3` |
+| `Integer(log(12)/log(2) - log(3)/log(2))` | TypeError | `2` |
+| `Integer(Fraction(4, 2))` | TypeError | `2` |
+| `Integer(pi)` | TypeError | TypeError |
+
+The first row is exact: $(\sqrt2 + 1)^2 - 2\sqrt2 = 2 + 2\sqrt2 + 1 - 2\sqrt2 = 3$. An irrational constant is compared with an integer up to 16384 bits; a
+larger one is a TypeError unless it simplifies to an integer. Pinned by
+`test/sage-deviations.test.ts`, and the TypeErrors by `sage-tests/test_algebraic_conversions.sage`.
+
 ## Polynomials over two rings
 
 Operations with polynomials over different rings follow Sage's coercion, its errors included.  In the cases below
@@ -547,6 +850,8 @@ Sage 10.10's answer is wrong, and Sagebrush keeps the right one.
 | `(2*y).gcd(c)`, `(2*y).lcm(c)`, `c = Zmod(7)(2)`, `y` in `ZZ[x,y]` | `NotImplementedError`, `TypeError` (for `c = GF(7)(2)`: `1`, `-3*y`) | `1`, `4*y` |
 | `t == y`, `t + y`, `t` as above, `y` in `QQ[y,x]` | `False`, `TypeError` (and `t == y` for `y` in `ZZ[y,x]` is `True`) | `True`, `2*y` |
 | `x in Q`, `Q = QQ[x]/(x^2 + 1)`, `x` in `QQ[y,x]` | `False` (and `True` for `x` in `QQ[x,y]`; `Q(x)` is `w` for both) | `True` |
+| `I*J`, `I = (2*x, 3*y)` in `ZZ[x,y]`, `J = (x, y)` in `QQ[x,y]` | an ideal of `ZZ[x,y]` (and `J*I` is one of `QQ[x,y]`) | an ideal of `QQ[x,y]`, in both orders |
+| `I*L`, `L = (x + 1)` in `GF(7)[x,y]` | an ideal of `ZZ[x,y]` (and `L*I` is one of `GF(7)[x,y]`) | an ideal of `GF(7)[x,y]`, in both orders |
 
 Proofs:
 - **Division.**  Over a field the quotient `q` and remainder `r` of `f` by `g` are the unique polynomials with
@@ -577,6 +882,10 @@ Proofs:
 - **A number and a fraction.**  `QQ(x)` is contained in `QQ(s)(x)` and so is `s`; `s*(1/x)` is the quotient `s/x`,
   which Sage has.
 - **Ideals of a field.**  An ideal with a nonzero element is the whole field, so `x` and `1` are in it.
+- **Products of ideals of two rings.**  A product of ideals is generated by the products of their generators, and
+  these lie in the ring where the two rings meet: `QQ[x,y]` for `ZZ[x,y]` and `QQ[x,y]`, `GF(7)[x,y]` for `ZZ[x,y]` and
+  `GF(7)[x,y]`.  Multiplication is commutative there, so `I*J = J*I`.  Sage's product is in the ring of the left factor, though there is no ring map from `QQ` or `GF(7)` to `ZZ`:
+  `x + 1` and `x + 8` are equal in `GF(7)[x,y]`, but `I*(x + 1)` and `I*(x + 8)` are different ideals of `ZZ[x,y]`.
 - **The remainder of a number.**  `1/2 = 0*x + 1/2`, and no term of `1/2` is divisible by the leading term of `x`, so
   `1/2` is its remainder.  Sage has this for an integer; for other numbers it tries to convert `x` to the number's ring.
 - **A ring with no variables.**  `QQ[]` is `QQ`, which is contained in `QQ[s,t]`, the ring of `t*(1/5)` in Sage too.
@@ -605,6 +914,29 @@ works. Sagebrush gives the graph on the subgroup's own generators, the same grap
 `generators=` both give the same answer.
 
 Ruling: December 22, 2026 (an accidental internal error is not a convention). Pinned by `test/group-algebra.test.ts`.
+
+## The edges of a graph, cuts and spanning trees
+
+`G.edges()` follows the graph, as Sage's does: after `G.add_edge(0, 1)` a list of edges that was taken before has the new
+edge, and `(1, 0)` is in `G.edges(labels=False)` if `(0, 1)` is. It differs from Sage 10.10 where programs would lose
+something: it still equals the list of the same edges and has a list's methods (once it is changed itself it follows
+the graph no more), and `in` agrees with what the list has (Sage: the edge `(0, 1)` is "in" `D.edges(vertices=[1])`,
+whose list doesn't have it).
+
+A loop over the edges of a graph that changes on the way meets each pair of ends that it began with as the graph has it
+when its turn comes: not at all once deleted, with its present label, and as many times as there are parallel edges.
+A loop over a sorted list keeps its order and what was in it. Both are as in Sage, whose loop also meets edges between
+other vertices that are added during it, so that one that adds edges need not end. Of parallel edges with labels in
+whose midst the loop is, ours goes on with those that are still there (Sage: `KeyError`), and after `G.relabel()` with the
+edges whose ends still exist (Sage ends the loop). Where a label is a list
+and is changed itself, a sorted `G.edges(sort=True)` that was taken before keeps its order until the graph changes.
+`G.subgraph([0, 7], edges=[])` has no vertex 7 if the graph has none (Sage: it has one).
+
+`min_spanning_tree` takes the lightest of parallel edges (Sage: the one that was added first, so its tree isn't
+minimal). `edge_connectivity` counts no loops (Sage gives 2 for the path 0, 1, 2 with loops at 0 and 2, where one edge
+is enough). A vertex named `None` is a vertex like another (Sage: a path that has one gets the diameter `+Infinity`).
+The rows are in `sage-tests/test_graph_live_edges_own.sage`,
+`sage-tests/test_graph_live_edges_more_own.sage` and `sage-tests/test_graph_live_edges_loops_own.sage`.
 
 ## `factor` of NaN and of an infinity
 
@@ -723,6 +1055,35 @@ Where the common ring has nilpotents, a Laurent series $x^v u(x)$ with $v>0$ is 
 
 Pinned by the examples in `lib/_sage_series.py` (`Series.__call__`) and by `sage-tests/test_series_common_parent2` and `test_series_common_parent3`.
 
+## Exponents and residues that Sage fails on by accident
+
+An exponent equal to an integer or a rational number has one meaning whatever its type, and Sagebrush keeps the power
+where Sage 10.10 raises an error for the type alone. A conversion is exact, or it is refused.
+
+| Input | Sage 10.10 | Sagebrush | Why Sagebrush's is right |
+|---|---|---|---|
+| `matrix(QQ, [[1, 2], [3, 4]])^SR(2)` | `ImportError` or `SystemError` | `[[7, 10], [15, 22]]` | It is the product of the matrix with itself. |
+| `AA(2)^AA(2)` | `TypeError` | `4` | It is `AA(2)*AA(2)`. |
+| `(1 + t)^Fraction(1, 2)` in `QQ[[t]]` | `AttributeError` | `1 + 1/2*t - 1/8*t^2 + ...` | Its square is `1 + t`, and it equals `(1 + t)^(1/2)`, which Sage gives. |
+| `Zp(5)(2)^QQ(3)` | `NotImplementedError` | `3 + 5 + O(5^20)` | It is `Zp(5)(2)^3`, which Sage gives. |
+| `GF(49, 'a')('1/2')` | `0` | `4` | `2*4 = 1` in GF(7), and Sage's `GF(49, 'a')(1/2)` is `4`. |
+| `ZZ['x']([1, 2])/Mod(5, 6)` | `TypeError` | `4*x + 5` over Z/6Z | `5*5 = 1` in Z/6Z, and Sage's `ZZ['x']([1, 2])*Mod(5, 6)^-1` is `4*x + 5`. |
+| `QQ(Decimal('1.5'))` | `TypeError` | `3/2` | `15/10 = 3/2` exactly. `ZZ(Decimal('1.5'))` is refused, as in Sage. |
+| `xgcd(Mod(3, 17), 20)` | `AttributeError` | `(1, 6, 0)` in Z/17Z | `6*3 + 0*20 = 18 = 1`. |
+| `lcm([Mod(3, 10), Mod(4, 10), Mod(7, 10)])` | `AttributeError` | `84` | Sage's `lcm` of two elements of Z/nZ is that of the integers from 0 to n - 1 that represent them, an integer: `lcm(Mod(3, 10), Mod(4, 10))` is `12`. A list's is that of all its representatives, in any order. |
+| `lcm(4r, GF(7)(3))` | `12` | `1` | Sagebrush doesn't tell a Python `int` from an `Integer`, and Sage's `lcm(4, GF(7)(3))` is `1`. |
+| `valuation(Mod(6, 12), Mod(2, 4))` | `TypeError` | `1` | `6 = 2*3`. Sage gives `1` for `Mod(2, 6)` and `Mod(2, 24)`. |
+| `valuation(Mod(6, 12), 6)`, and with `Mod(6, 18)` in place of 6 | `+Infinity` | `1` | `I = {0, 6}`, the ideal of `Z/12Z` that 6 generates, contains 6, and `I^2 = {0}` does not. Sage gives `1` for the same question at `Mod(2, 4)` and `Mod(2, 6)`. |
+| `valuation(Mod(3, 9), Mod(3, 6))` | no answer: it doesn't return | `1` | The same: 3 is in `(3)`, and `(3)^2 = (0)` in `Z/9Z`. |
+| `valuation(Mod(4, 8), Mod(2, 8))` | `TypeError` | `2` | `4 = 2^2` is in `(2)^2` and not in `(2)^3 = (0)`. Sage gives `2` for `valuation(Mod(4, 8), 2)`. |
+| `gcd(x + 1, Mod(2, 6))`, `x` in `ZZ['x']` | `1` | `NotImplementedError` | `3*x + 1` divides both over Z/6Z, `(3*x + 1)*2 = 2` and `(3*x + 1)*(4*x + 1) = x + 1`, and it is no unit: modulo 2 it is `x + 1`. |
+| `factor(Mod(4, 7))` after `GF(7)` or `Zmod(7).is_field()` | `4` (a `TypeError` in a new session) | `TypeError` | The answer doesn't depend on what the session did before. `factor(GF(7)(4))` is `4` in both. `is_squarefree(Mod(4, 7))`, a `TypeError` in a new session of Sage, is `True` always: 4 is a unit. |
+| `is_square(-s^2*t^2)`, `s` and `t` in `GF(5)['s,t']` (also over `GF(13)`, `GF(17)`) | `False` | `True` | It is `(2*s*t)^2`. Sage gives `True` for `-s^2` and `-s^4`. |
+| `is_square(-(x + 1)^4)`, `x` in `RR['x']` | `True`, with the root `0` | `TypeError` | Rounding would decide. Over an inexact ring only a constant is decided. |
+| `is_square(SR(oo))` | `True` | `NotImplementedError` | Sagebrush has one `oo`, which is `SR(oo)` too, and Sage refuses `is_square(oo)`. |
+
+Pinned by `test/sage-exponents-residues.test.ts`.
+
 ## Square roots modulo n
 
 When `Mod(a, n)` has several square roots, `sqrt()` returns one of them, and Sage's choice is not documented.
@@ -753,6 +1114,16 @@ Sagebrush returns `[]`. `sqrt(all=True)` refuses to list more than $2^{22}$ root
 The guarantee is $r^2 \equiv a \pmod n$, and the tests check it. Ruling: December 22, 2026 (match Sage's choice where
 its rule is determinable from its outputs, else record it here). Pinned by `test/sqrt-mod-pe.test.ts`.
 
+## The nth root modulo n
+
+`Mod(a, n).nth_root(k, all=True)` lists the same roots as Sage 10.10, in the same order, on all 53,178 rows compared: every
+residue modulo each $n \le 129$, and residues modulo prime powers and composites up to 2401, $|k| \le 147$.
+When $a$ has several roots, `nth_root(k)` gives one of them, and Sage's own choice is not fixed: `Mod(1, 7).nth_root(3)` is `4`
+in the first call of a session and `2` in later ones, and `Mod(1, 7^30).nth_root(3)` gave two different roots in two runs.
+Sagebrush always gives the same one, which differed from Sage's in 16 of those rows.
+
+The guarantee is $r^k \equiv a \pmod n$. Pinned by `sage-tests/test_zmod_nth_root_large`.
+
 ## Exact answers where Sage 10.10 gives none, or one that is not right
 
 Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an unfinished result or a wrong value:
@@ -762,16 +1133,13 @@ Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an
 | `f = AA['t'].gen()^2 - 2; g = f.change_ring(QQbar); f == g, g in {f}, len({f, g})` | `(True, False, 2)` | `(True, True, 1)` | Equal objects must have equal hashes, so a set holds one of them |
 | `t = AA['t'].gen(); pow(t, -2, t^2 + 1)` | `1/t^2` | `-1` | $t^2 \equiv -1$ modulo $t^2+1$, so $t^{-2} \equiv -1$; Sage's value isn't reduced |
 | `AA(1/10) < 0.1, AA(1/10) == 0.1` | `(False, True)` | `(True, False)` | The double 0.1 is a little more than 1/10. Sage rounds 1/10 first; here order, `==` and `hash` all use the exact values, so sorting is consistent |
-| `AA(2) < oo, AA(2).sqrt() < pi` | `(True, 1.414213562373095? < pi)` | `(True, True)` | An irrational algebraic number isn't written in SR here, so the comparison is decided at once; `AA(2) < pi` stays the relation `2 < pi` |
+| `AA(2) < oo, AA(2).sqrt() < pi` | `(True, 1.414213562373095? < pi)` | `(True, sqrt(2) < pi)` | The same relation, true in both; a square root is written as a root |
 | `QQbar(0)^RR(1.5)` | `NaN + NaN*I` | `0.000000000000000` | $0^{3/2} = 0$; Sage gives 0 too for `AA(0)^RR(1.5)` |
 | `(SR(1+I) + QQbar(3)).parent()` | `Symbolic Ring` | `Algebraic Field` | The same number, 4 + I, exact; `I` is in the Symbolic Ring here, and `I + QQbar(3)` is in the Algebraic Field in both |
 | `AA(2)^I, QQbar(2)^(1+I)` | `TypeError` | `(2^I, 2^(I + 1))` | `I` is in the Symbolic Ring here, where these powers have a value: Sage gives the same ones for `AA(2)^SR(I)` and `2^I` |
 | `(RR['t'].gen()/AA(1/49))[1] == 49, (RealField(5)['t'].gen()/AA(1/11))[1]` | `(False, 10.)` | `(True, 11.)` | The quotient is exact and rounded once; Sage rounds the divisor, inverts and rounds again, and $t/(1/49)$ is $49t$ |
-| `bool(QQbar(2).sqrt() < pi + I)` | `False` | `True` | By real part, then imaginary part, as Sage orders `QQbar(1+I)` and `pi + I`; in Sage neither `<` nor `>` holds for an irrational number |
 | `bool((-1)^(1/3) < QQbar(2))` | `True` | `False` | A nonreal constant that isn't such a sum has no order here, as `sqrt(-2)` and `sqrt(2) + sqrt(3)*I` in both |
 | `EllipticCurve('960d1').rank_bounds()` | `(0, 2)` | `(0, 0)` | The rank is 0 in both; ours is the tighter true bound |
-| `Partitions(1, min_length=2).first()` | `[-1]` | `StopIteration` | The set is empty in both (`cardinality()` is 0) |
-| `Partitions(1, min_length=2).an_element()` | `[-2, 1]` | `EmptySetError` | The same set |
 | `IntegerListsLex(3, min_part=1, length=2)([3/2, 3/2])` | `[3/2, 3/2]` | `TypeError` | The elements are lists of integers |
 | `A = matrix(SR, 1, 1); A[:,:] = [['2asin(x)']]; A[0,0].subs(x=1)` | `2*asin(1)` | `pi` | $\arcsin 1 = \pi/2$ |
 | `numerical_integral(math.sqrt, 0, 1)[0]` | `0.0`, after printed error messages | `0.66666666972...` | $\int_0^1 \sqrt{t}\,dt = 2/3$; Sage gives this too for `lambda t: math.sqrt(t)` |
@@ -822,8 +1190,7 @@ Ruling: December 22, 2026 (Sagebrush may be better than Sage). Pinned by `test/s
 | `GF(131072, 'a')(['-3', '0'])` | `TypeError` | `1` | $-3 = 1$ in characteristic 2 |
 | `u = var('u', domain='real'); log(1 + sqrt(u^6)).is_real()` | `False` | `True` | $1 + \lvert u \rvert^3 \ge 1$, so its logarithm is real |
 | `is_prime(Fraction(7r, 2r))` | `TypeError` | `False` | $7/2$ isn't an integer, and a field has no primes |
-| `codes.BCHCode(GF(2), 3, 2, offset=1) == codes.BCHCode(GF(2), 3, 2, offset=2)` | `False` | `True` | Both codes are $\{000, 111\}$ |
-| `codes.BCHCode(F, 8, 2, primitive_root=a) == codes.BCHCode(F, 8, 3, primitive_root=a)` over `F.<a> = GF(9)` | `True` | `False` | Their dimensions are 7 and 6, in Sage too |
+| `codes.BCHCode(F, 8, 2, primitive_root=a) == codes.BCHCode(F, 8, 3, primitive_root=a)` over `F.<a> = GF(9)` | `True` | `False` | Their dimensions are 7 and 6, in Sage too. BCH codes are equal here if Sage's condition holds (the same length, offset, jump size and primitive root) and their base fields and defining sets are the same |
 | `R.vector_form_of_matrix(matrix(F, 1, 0)).base_ring()` for a rank metric code `R` over `F = GF(4, 'a')` | `Integer Ring` | `Finite Field in a of size 2^2` | The vector is in $F^0$, over $F$, as it is over $F$ for every matrix with columns |
 | `(RR(-2)^RR(0.5)).imag().sign_mantissa_exponent()` | `(1, 6369051672525772, -52)` | `(1, 6369051672525773, -52)` | $\sqrt 2 \cdot 2^{52} = 6369051672525772.5\ldots$, so the second is nearer; Sage's own `RR(2).sqrt()` has it |
 | `assume(a == 0); integral(exp(a*x), x)` | `e^(a*x)/a` | `x` | Under the assumption the integrand is 1, and Sage's answer divides by 0 (`cos(a*x)` too) |
@@ -875,6 +1242,46 @@ a `TypeError` in both.
 
 Pinned by `test/sage-deviations.test.ts`.
 
+## Divergent sums of powers, and relations nobody has decided
+
+`sum(1/k^x, k, 1, oo)` is `zeta(x)` with `assume(x > 1)`, and `ValueError: Sum is divergent.` with `assume(x < 1)`, where
+Sage 10.10 leaves both sums as they are: the sum of $1/k^s$ diverges for every real $s \le 1$. With
+`assume(x, 'rational')`, `solve(x == pi + e, x)` is `[x == pi + e]` (Sage: `[]`): nobody knows whether $\pi + e$ is
+rational. `(log(1/4)/log(2)).is_integer()` is `True` (Sage: `False`), since it is $-2$. The rows are in
+`sage-tests/test_symbolic_answers_own.sage`.
+
+## Geometric series with a variable in the ratio: the formula, for a ratio below 1 in size
+
+`sum(x^k, k, 0, oo)` is `-1/(x - 1)`. **This is the sum only where `abs(x) < 1`**; elsewhere the series has none. Sage
+10.10 asks whether `abs(x) - 1` is positive (a `ValueError`) unless the assumptions tell. Sagebrush gives the formula
+without a question, with no assumption as with one that doesn't decide it (`assume(x > 0)`, `assume(x < 1)`): the
+condition is the reader's, and `assume(abs(x) < 1)` states it. It is not given where the assumptions show that there is
+no sum: `assume(x > 1)`, `assume(abs(x) >= 1)`, `assume(x, 'real')` for `sum(exp(I*k*x), k, 0, oo)`, whose ratio has
+size 1, or `assume(x^2 == 4)` for the ratio `x + 1` are `ValueError: Sum is divergent.` Where it depends on the value
+that is taken, `assume(x^2 == 4)` for the ratio `x/3 + 1`, the sum stays as it is. The rows are in
+`sage-tests/test_symbolic_review_own.sage`.
+
+## Ranges: no number before the end is lost, and list and iterator agree
+
+A range has the numbers start + k step before its end, and the end itself if a step comes within the tolerance (1/100000 step) of
+it. The count is exact, also where the end is as far past a number as the tolerance is wide. `[a,b..c]` and the iterator
+`(a,b..c)` give the same numbers.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `srange(0, 1.00001)` | `[0.000000000000000]` | `[0.000000000000000, 1.00000000000000]` |
+| `srange(0, 1.1, endpoint_tolerance=0.1)` | `[0.000000000000000]` | `[0.000000000000000, 1.00000000000000]` |
+| `list(ellipsis_iter(1, Ellipsis, 5, 9))` | `[1, 2, 3, 4, 5]` | `[1, 2, 3, 4, 5, 9]` |
+| `list(ellipsis_iter(1, 2, 3))` | `[1, 2]` | `[1, 2, 3]` |
+| `list(ellipsis_iter(2, Ellipsis, 2, Ellipsis, 4))` | `[2, 2, 3, 4]` | `[2, 3, 4]` |
+| `ellipsis_range(1, 2, oo)` | `[A positive finite number, A positive finite number, +Infinity]` | `[1, 2, +Infinity]` |
+| `ellipsis_range(1.0, Ellipsis, 3, 'x')` | `[1.00000000000000, 2.00000000000000, 3, 'x']` | `[1.00000000000000, 2.00000000000000, 3.00000000000000, 'x']` |
+| `ellipsis_range(QQbar(1/2), Ellipsis, 3)` | `ValueError` | `[1/2, 3/2, 5/2]` |
+| `ellipsis_range(1, Ellipsis, None)` | `[0, 1]` | `TypeError` |
+| `[0*v, v..2*v]` for `v = vector(GF(3), [1, 0])` | `[(0, 0), (1, 0)]` | `[(0, 0), (1, 0), (2, 0)]` |
+
+Pinned by `test/sage-deviations.test.ts`; the last row by `sage-tests/test_range_tolerances`.
+
 ## The denominator of a symbolic matrix is least
 
 `matrix(SR, rows).denominator()` in Sage depends on how each entry is written, and on the order in which one run
@@ -904,8 +1311,26 @@ compares random nested entries with fractions over `QQ[x,y]`.
 | `f == h`, with `f = CuspForms(11).0`, `h = Newforms(11)[0]` | `False` | `True` | Sage has `h == f`. They are the same form, and equality is symmetric. |
 | `CuspForms(2, 2)(CuspForms(44, 2).basis()[-1])` | `0` | `ValueError` | The form is not 0. Sage compares only up to the Sturm bound of level 2. Forms of levels M and N are equal when they agree to the Sturm bound of the least common multiple, a level both have. |
 | `CuspForms(1, 12)(CuspForms(11).0)` | the form of weight 12 | `ValueError` | Nonzero forms of different weights are not equal. |
+| `CuspForms(11).sturm_bound(CuspForms(23))` | `NotImplementedError` | `49` | The Sturm bound of level 253, the least common multiple: a form of one space and one of the other that agree to it are equal. It was 5, the larger of the two spaces' own bounds, which does not show that. Different weights, and different characters, are refused. |
+| `CuspForms(11).0 + ModularForms(11).eisenstein_subspace().gen(0)` | `TypeError` | the sum, in `ModularForms(11)` | Both forms are in that space. |
+| `CuspForms(11).q_expansion_basis()[0].prec()`, after `q_expansion_basis(9)` | `9` | `6` | The default precision depends on the space only, not on earlier calls. |
+| `f(1/(10^18 + 9))`, with `f = EllipticCurve('11a1').modular_symbol()` | `7/10` | `1/5` | {0, 1/q} is the image of {0, oo} under [1, 0; q, 1], so the value depends on q modulo 11 only, and f(1/10) = 1/5 in both systems. The same for f((2^59 + 1)/(2^59 - 1)) on 37a1: `0` in Sage, `-1` here and at the equal value f(2/41). |
+| `CuspForms(11, 1).hecke_polynomial(4)`, `ModularForms(2, 1).hecke_polynomial(4)` | `ValueError` | `1` | Gamma0(N) has no forms of weight 1, and the characteristic polynomial of the 0 by 0 matrix is 1, as Sage gives it for `CuspForms(1, 1)`. |
+| `Cusp(-5).galois_action(5, 12)`, `Cusp(0).galois_action(11, 12)`, `Cusp(30).galois_action(2, 27)`, `Cusp(2/7).galois_action(1, 1)` | `-5/-7`, `0/-1`, `30/149`, `0` | `-5/17`, `12/11`, `30/41`, `2/7` | The same classes. The image of u/v is the class of u/(v t'), t t' = 1 modulo N (Stevens, Arithmetic on Modular Curves, section 1.3); where u and v t' have a common factor any v t' + k N prime to u will do, and here it is the one with the least k. At level 1 all cusps are equivalent and every t is 1, so the cusp stays; Sage prints Infinity or 0 there. |
+| `Cusp(x*i)`, x = 1.23456789, i = 1 from `range(2)` | `111246778/90109891` | `123456789/100000000` | Sage tells a Python int from an Integer, and has the second value for `Cusp(x*1)`. In the browser and in the JavaScript command line both are one type, and the value for an Integer is given; the native command line answers as Sage. |
 
-Pinned by `engine/py/test_modular_forms.py`.
+Pinned by `engine/py/test_modular_forms.py`, and from `sturm_bound` on by the doctests of `sturm_bound`, `eisenstein_subspace`,
+`q_expansion_basis`, `hecke_matrix` and `EllipticCurveModularSymbol` in `lib/_sage_modular.py` and of `galois_action` in `lib/_sage_modsym.py`.
+
+## The order of factorizations of ideals
+
+`F < G` for factorizations of ideals of a number field is the order of the ideals' Hermite forms, as in Sage 10.10. It
+is a `NotImplementedError` when the two ideals have the same least positive integer and the field's integral basis in
+Sage isn't known: in degree 3 and more, and in degree 2 unless the polynomial is `x^2 + c`, or `x^2 + x + c` or
+`x^2 - x + c` with a generator of index 1. Sage answers there too. `==` always answers.
+
+Pinned by `sage-tests/test_ideal_factorization_order.sage` (the fields with an answer) and a doctest of
+`lib/_sage_nf_ideal.py` (the refusal).
 
 ## Real numbers of cyclotomic fields are ordered by their value
 
@@ -913,6 +1338,22 @@ In one cyclotomic field Sage 10.10 answers `False` to every `<` and `True` to ev
 $v=\cos(\pi/4)$ and $u=v+\frac12$ in `CyclotomicField(8)` both `v > u` and `u > v` hold. Sagebrush compares real elements by
 their value under the field's embedding, $\zeta_n=e^{2\pi i/n}$, and the others by real part, then imaginary part, as `QQbar`
 does. Pinned by `sage-tests/test_nf_embeddings_order.sage`, whose deviations file lists the rows.
+
+## Ideals of polynomials over a ring of polynomials
+
+`A.<s> = QQ[]; B.<x,y> = A[]`: the coefficients are polynomials in `s`, and `s` is no unit. Sage 10.10 computes no Groebner
+basis over `A`, and its membership test answers `False` where it cannot decide. Sagebrush decides membership and equality in
+`QQ[x, y, s]`, the same ring.
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+| --- | --- | --- | --- |
+| `x in B.ideal(x, y)` | `False` | `True` | `x` is a generator. |
+| `s*x*y in B.ideal(s*x)` | `False` | `True` | It is `y` times the generator. |
+| `x in B.ideal(s*x)` | `False` | `False` | `1/s` is not in `A`. |
+| `B.ideal(x) == B.ideal(2*x)` | `TypeError` | `True` | 2 is a unit. |
+| `B.ideal(x) == B.ideal(s*x)` | `TypeError` | `False` | `s` is not. |
+
+Pinned by `test/sage-deviations.test.ts`.
 
 ## Series whose coefficients are series
 
@@ -999,3 +1440,376 @@ and not in others: with `assume(x < 0)` it has `sqrt(x^2)` right, `-x`, and `sqr
 An expression that nothing is assumed of counts as positive in both: `sqrt(x^2)` is `x`.
 
 Pinned by `test/sage-deviations.test.ts`.
+
+## Matrices over RealField(p) and ComplexField(p) are computed for the stored numbers, and rounded once
+
+`det()`, `inverse()`, `solve_right()`, `eigenvalues()`, `eigenvectors_left()` and `eigenvectors_right()` give the exact
+answer for the entries as stored, each number rounded once to the field. Sage 10.10 eliminates in the field's own
+arithmetic, so its last digits differ, and for some singular matrices it returns rounding noise.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `matrix(RR,4,4,[1/(i+j+1) for i in range(4) for j in range(4)]).det()` | `1.65343915337068e-7` | `1.65343915343937e-7` |
+| `matrix(RR,2,2,[0.1,0.3,0.2,0.6]).inverse()` | entries of size $10^{16}$ | `ZeroDivisionError`: the stored rows are proportional |
+| `matrix(RR,2,2,[NaN,1,1,1]).inverse()` | a matrix with NaN | `ValueError` |
+| `matrix(RR,3,3,[1,2,3,4,5,6,7,8,9]).eigenvalues()[1]` | `2.40933816107889874e-20` | `0.000000000000000000` |
+| `matrix(RealField(100),2,2,[3,1,0,3]).eigenvalues()` | in 64 bits, for every field | in the field's 100 bits |
+| `matrix(RR,2,0).solve_right(vector(RR,[1,0]))` | `()`, though the system says 1 = 0 | `ValueError`, as Sage over `QQ` |
+| `matrix(RR,2,2,[1,2,2,4]).solve_right(vector(RR,[1,3]))` | `(1.00000000000000, 0.000000000000000)`, no solution | `ValueError`; with `check=False` as Sage |
+
+An eigenvector has 2-norm 1 and a positive first nonzero entry; the vectors come in the order of `eigenvalues()`. A
+repeated eigenvalue is a `ValueError` for the eigenvectors. With `extend=False` real eigenvalues are kept, where Sage
+gives none. `eigenvalues()` rounds to nearest in every rounding mode, as Sage; a real eigenmatrix is rounded in the matrix's
+own field and mode.
+
+One exception to "rounded once": whether a part of an eigenvector is 0, or a tie of the rounding, is decided exactly only
+while the proof needs at most 8192 bits. That covers small matrices with entries of ordinary size, and parts down to
+$2^{-1000}$ in a 2 x 2 matrix. Past it a part is rounded from an approximation with a relative error below $2^{-(4p+64)}$.
+
+Ruling: December 25, 2026 (we round correctly; where Sage's last digit differs, that is a difference to list). All cases:
+`sage-tests/test_matrix_eigen.deviations.md`; pinned by `test_matrix_real`, `test_matrix_eigen` and
+`test_numeric_lu_solve` in `sage-tests/`.
+
+## Eigenvalues over number fields: which are given
+
+The order is Sage's. Two differences:
+
+- `eigenvectors_right()` of a matrix over `QuadraticField(2,'a')` with eigenvalues $\pm\sqrt[4]{2}$ gives these two in
+  Sagebrush. Sage also lists $\pm i\sqrt[4]{2}$, which are not eigenvalues; its own `eigenvalues()` has two.
+- Over a relative number field Sagebrush refuses eigenvalues for which it can't factor the characteristic polynomial.
+
+Pinned by `sage-tests/test_matrix_eigen.sage`.
+
+## The order of the elements of an abelian permutation group in its group algebra
+
+`PermutationGroup([...]).algebra(R).basis()` lists an abelian group with the group of the earlier generators varying
+first, then each prime step of the next one. That is Sage 10.10's order for 370 of 400 random groups on up to 9
+points, listed one after the other in one session. For the other 30 the elements are the same and their order differs.
+
+Sage's own order isn't fixed: it depends on the groups listed before. The same 400 groups listed in reverse gave
+another order for 107 of them. `sage-tests/test_group_algebra_order.sage` pins 12 groups. The elements, their number
+and the arithmetic don't depend on the order.
+
+## The range of a symbolic sum
+
+`sum(f, k, a, b)` and `symbolic_sum` add `f` at $k = a, a+1, \ldots$ up to $b$, and an empty range gives 0. Sage 10.10
+does the same for almost every range. In the cases below it stops with an internal message of its computer algebra system or
+asks for an assumption, and Sagebrush gives the value, or names the reason.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `sum(k^k, k, 0, 3)` | `RuntimeError` (`0^0`) | `33`: `0^0` is 1, as `SR(0)^0` is in Sage |
+| `sum(2^k, k, -oo, 0)` | `ValueError`, asks for an assumption | `2` |
+| `sum(1/k^2, k, -oo, -1)` | `ValueError`, asks for an assumption | `1/6*pi^2` |
+| `sum(k, k, 1, (sqrt(2)+1)*(sqrt(2)-1))` | `RuntimeError`: the lower bound is greater than the upper | `1`: the upper end is 1 |
+| `sum(1/k, k, -1, 1)` | `RuntimeError` | `ValueError: the summand has no value at k = 0, which lies in the range` |
+| `sum(k, k, 1, I)` | `RuntimeError` | `ValueError: the distance between the ends of the sum must be real` |
+| `sum(I, k, 1, oo)` | `RuntimeError` | `ValueError: Sum is divergent.` |
+| `sum(n, k, 1, oo)` | `ValueError`, asks for an assumption | `ValueError: the sign of n must be known for a sum without end; use assume()` |
+| `sum(2^k, k, -oo, I)` | `ValueError`, asks for an assumption | `2*2^I` |
+| `sum(k - 10^17, k, 10^17 + 0.0, 10^17 + 5)`, ends from $2^{53}$ on | `0`: doubles this large miss points | `15.0`: counted exactly |
+| `sum(0.1^k, k, 330, 340)` | `0`, or coefficients like `1e-323` | `ValueError`: too small for a float |
+| `sum(1e-200*k^(-80), k, 100, 1201)` | `0`: every term underflows | the sum, unevaluated |
+| `sum((-1)^k*k, k, 0.1, 2.1)` | an error: root of a negative float | the principal complex root |
+| `assume(n > 0); sum(x, k, 0, -n)` | the formula `-(n - 1)*x` | `0`: the range is empty |
+
+With a float as the start, or in the summand, the points and terms are doubles, added from first to last, as in Sage. The last
+digits can differ for powers such as `2^k`, `gamma`, `factorial`, and from 10,001 terms on, where Sagebrush rounds once at the end.
+
+A sum of a few fractions is left as they are added: `sum(1/k, k, n, n + 2)` is `1/(n + 2) + 1/(n + 1) + 1/n`, where Sage
+puts them over one denominator. The values are equal. Pinned in `test/sage-sum-range.test.ts`.
+
+## The order of the rows of a polyhedron
+
+A polyhedron has two lists, `P.Vrepresentation()` and `P.Hrepresentation()`. The one that was typed keeps the order Sage 10.10
+prints. The one that is computed is sorted, equations and lines first: Sage's order there depends on the steps of its library,
+ours only on the polyhedron. So over `ZZ` and `QQ` the same polyhedron typed in different ways has the same computed list. The
+rows are the same as Sage's, up to multiples of the equations or lines; `==` and `hash` don't depend on the order.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `P.Hrepresentation(2)`, with `P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]])` | `An inequality (-1, -1) x + 1 >= 0` | `An inequality (1, 0) x + 0 >= 0` |
+| `Polyhedron(ieqs=[(0, 2, 0), (0, 0, 4), (6, -2, -2)]).vertices_list()` | `[[3, 0], [0, 3], [0, 0]]` | `[[0, 0], [0, 3], [3, 0]]` |
+| `Polyhedron(eqns=[(1, 3, 1, 1, 1), (2, 1, 5, 1, 2)]).lines()` | directions `(3, 5, 0, -14)`, `(1, 0, -5, 2)` | `(0, 1, 3, -4)`, `(1, 0, -5, 2)`: the reduced echelon form |
+| `polytopes.cube().vertices_list()` | begins `[1, -1, -1], [1, 1, -1]` | begins `[-1, -1, -1], [-1, -1, 1]`: sorted, as every `hypercube(n)` |
+| `[f.ambient_V_indices() for f in polytopes.hypercube(3).faces(2)]` | begins `(0, 3, 4, 5), (0, 1, 5, 6)` | begins `(0, 1, 2, 3), (0, 1, 4, 5)`: the same six squares, other numbers |
+| `V.is_incident(W)` for two vertices, rays or lines | the facet with the number of `W` contains `V`, or an `IndexError` | some facet contains both |
+
+A program should pick a row by what it is, not by its number. In a few cases with several redundant rows (8 of 1,254 tried) the
+typed side has another order than Sage's too.
+
+Over `RDF` the coordinates are rounded, so the computed list of the same polyhedron typed in another way can differ in the last
+digits, and with it the order. What lies on what is decided once, when the polyhedron is made, and doesn't depend on the size of
+the body or on the unit of a coordinate. Points that miss a common facet by rounding to about ten digits still share it; a gap or
+an overlap larger than the rounding of the numbers typed is real. If no tolerance gives the faces of a polyhedron, the numbers
+typed count as exact.
+
+The intersection of two bodies allows more, because coordinates are often computed in a few steps: bodies with a gap or an
+overlap of up to about 1e-10 of the width of the thinner one touch, and meet in the common face. From 5e-10 of the width on, a
+gap or an overlap is real, however small the bodies are. A flat body, such as a triangle in space, has no width across itself:
+there the size of the other body counts, up to a few 1e-10 may touch, and from 1e-8 on a gap is real.
+
+| Input, all with `base_ring=RDF` | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `Polyhedron(vertices=[(0, 0), (1e-8, 0), (0, 1e-8)]).f_vector()` | `(1, 1)` | `(1, 3, 3, 1)` |
+| `Polyhedron(vertices=[(0, 0), (1e8, 0), (0, 1e8)]).f_vector()` | `ValueError` | `(1, 3, 3, 1)` |
+| `Polyhedron(vertices=[(0, 0), (1, 0), (1, 1e-5)]).dim()` | `1` | `2` |
+| `Polyhedron(ieqs=[(-1, 1), (0.9999999, -1)])` | a point | the empty polyhedron |
+| `Polyhedron(vertices=[(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)][:-1] + [(1, 1, 1.00000002)]).n_inequalities()` | `6` | `7`: the corner is moved by more than rounding |
+| `Polyhedron(vertices=[(0, 0), (1e-10, 0), (0, 1e-10)]).volume()` | `0.0` | `5.0000000000000005e-21` |
+| `Polyhedron(ieqs=[(-1, 0, 0)]).Hrepresentation()` | `()` | `(An equation -1.0 == 0,)` |
+
+A polyhedron made again from its own rounded inequalities is equal to the first, but can have more vertices that lie close
+together.
+
+Two limits of the tolerance. A small body with one vertex or bound a million times as far away can lose a facet that lies close
+to another. `contains` allows a point about 1e-8 of the body's width: -0.0001 counts as in the interval from 0 to 10000, while
+the intersection of the two is empty.
+
+A float beside an exact polyhedron is allowed its rounding too: `Polyhedron(vertices=[(0, 0), (1/10, 0), (0, 3/10), (1/10,
+3/10)]).contains((0.1, 0.1 + 0.2))` is True here and False in Sage 10.10, where only the double itself counts.
+
+Pinned by `test/sage-polyhedra-order.test.ts`.
+
+## Complex numbers: each part is rounded once
+
+In `ComplexField(p)`, CC and CDF's powers, each part of a result is the exact value rounded once to the field's precision
+(to nearest). The same holds for `log(z, b)` with `z` in CDF and a number `b` that isn't symbolic, and for `log` and
+`log_gamma` of RR and `RealField(p)`, in the field's own rounding mode. Sage rounds
+inside the computation too, so its last digits can be off, a part that should be 0 can be a small number, and where most
+digits cancel few are left. A power whose exact value lies within $2^{-32}$ ulp of the middle of two numbers may be rounded to
+either of them.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `CC(-4)^(3/2)` | `-1.46957615897682e-15 - 8.00000000000000*I` | `-8.00000000000000*I` |
+| `CC(125).log(5) == 3`, `RR(243).log(3) == 5` | `False`, `False` | `True`, `True` |
+| `log(CDF(125), 5)`, `log(CDF(1, 2), 10^400).real()` | `3.0000000000000004`, `NaN` | `3.0`, `0.0008737125054200236` |
+| `CC(1+2^-52, 1)*CC(1-2^-53, 1)` | `2.00000000000000*I` | `1.11022302462516e-16 + 2.00000000000000*I` |
+| `CC(3/5, 4/5).log()` | `0.927295218001612*I` | `2.22044604925031e-17 + 0.927295218001612*I` |
+| `CC(1, 2)^(10^6)` | `3.63059437381274e349484 + 9.37134944458420e349484*I` | `3.63059437381554e349484 + 9.37134944459025e349484*I` |
+| `CC(100000, -3).arccos()` | `0.0000299999999909722 + 12.2060726461838*I` | `0.0000299999999925000 + 12.2060726455952*I` |
+
+At zeros, infinities and NaN the values follow Annex G of the C standard (ISO C99), where Sage often has `NaN + NaN*I` or
+an error. A number divided by 0, and 0 to a negative power, is `+infinity + NaN*I`: its size is known and its direction
+isn't. $0^0$ is 1 and $0^w$ is 0 for a $w$ whose real part is positive.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `1/CC(0)`, `CC(0)^-1`, `CDF(0)^RDF(-2)` | `NaN + NaN*I`, `NaN + NaN*I`, `0.0` | `+infinity + NaN*I` |
+| `CC(0)^CC(0)`, `CC(0)^(1/2)` | `NaN + NaN*I` | `1.00000000000000`, `0.000000000000000` |
+| `CC(1, 2)/CC(oo)`, `CC(oo).sech()` | `NaN + NaN*I` | `0.000000000000000` |
+| `CC(oo)^2`, `CC(oo).exp()` | `+infinity + NaN*I` | `+infinity` |
+| `CC(1, oo).sqrt()` | `+infinity + NaN*I` | `+infinity + +infinity*I` |
+| `CC(1).arctanh()`, `CC(0, 1).arctan()` | `PariError` | `+infinity`, `+infinity*I` |
+
+Integer powers of a zero in CDF are Sage's: `CDF(0)^-2` is `+infinity` and `CDF(0)^-1` is `NaN + NaN*I`.
+
+On the cuts of the inverse functions, of `sqrt` and of `log` Sagebrush takes Sage's side: `CC(2).arcsin()` is
+`1.57079632679490 - 1.31695789692482*I` for either sign of the zero imaginary part.
+
+Sagebrush also gives a value where Sage's method raises an error: a negative or complex base (`CC(1, 2).log(-2)`, `RR(-8).log(-2)`),
+`x.log_gamma()` of a negative real (the value of Sage's function `log_gamma(x)`), `CC(1, 2).nth_root(10^30)`. It refuses
+`z.nth_root(0)` and `z.nth_root(5/2)` with an error, where Sage gives NaN and a number that is neither $z^{2/5}$ nor $z^{1/2}$.
+
+Pinned by `sage-tests/test_complex_exact.sage`, `test_complexfield_ops.sage`, `test_cc_methods.sage`, `test_cc_wide.sage` and
+`test_log_real_exact.sage`; each test's `.deviations.md` lists its lines that differ, with Sage's.
+
+## The order of the elements of a number field without an embedding
+
+In a number field of degree above 2 without an embedding, Sage 10.10 can answer `a > b` and `b > a` both with True, so
+`sorted`, `max` and `min` depend on the order in which the elements are given. Sagebrush orders the elements by their
+images under one embedding into the complex numbers, the one that sends the generator to its first root by real part
+and then by imaginary part; elements are compared by real part and then by imaginary part. Rational numbers keep their
+order. The order depends on the choice of the root, and products don't respect it.
+
+| `r = NumberField(x^3 - 2, 'r').gen()` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `r < 1`, `r > 1`, `1 > r` | `False`, `True`, `True` | `True`, `False`, `True` |
+| `sorted([r, 1, 0])` | `[0, r, 1]` | `[r, 0, 1]` |
+
+Pinned by `sage-tests/test_nf_edges`, `test_nf_review2`, `test_nf_scalars`, `test_nf_coordinates` and `test_nf_order_ranges`, each with its
+`.deviations.md`.
+
+## An irrational algebraic number beside a rounded one
+
+`AA(2).sqrt() == RR(2).sqrt()` is True in Sagebrush and False in Sage 10.10. An irrational algebraic number equals a number of a
+fixed precision when that is its correct rounding; a rational number is compared with the exact value, so
+`AA(1/10) == RDF('0.1')` is False (True in Sage). Pinned by `sage-tests/test_b104_p1` and `test_b104_exact`.
+
+## Rounding, norms and roots of algebraic numbers
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `round(AA(1/200 + 10^-20), 2)` | `0.0`, though the number is above 0.005 | `0.01` |
+| `round(AA(1/200), 2)`, halfway | `0.0` | `0.01`, as `round(0.005, 2)` |
+| `(-8)^(1/3) in AA`, `AA((-8)^(1/3))` | `True`, `-2` | `False`, `-2`: `(-8)^(1/3)` is the principal root $1 + \sqrt{3}i$, in Sage too (`CC((-8)^(1/3))`) |
+| `AA(2).sqrt()^SR(1/2)` | `sqrt(1.414213562373095?)` | `1.189207115002722?`: the same number of the Symbolic Ring, printed by its value |
+| `CC(arctanh(AA(2).sqrt()))` | `0.881373587019543 - 1.57079632679490*I` | `0.881373587019543 + 1.57079632679490*I`, as for `arctanh(sqrt(2))` above |
+
+`round(x, n)` of a number of AA is the decimal nearest to `x` itself; one exactly halfway goes where its double goes. Pinned by `sage-tests/test_qqbar_branches.sage` where the two agree.
+
+## Bounds of variables in linear programs
+
+A bound given to `set_min` or `set_max` is a real number or None, and is checked when it is set.
+
+| Input, `x` a variable whose minimum is 7 | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `p.set_min(x, False)` | the minimum stays 7, though `True` counts as 1 | `0` |
+| `p.set_min(x, '3')`, `p.set_min(x, GF(7)(3))` | `3` | `TypeError`: a string or a residue is no real number |
+| solver PPL: `p.set_min(x, sqrt(2))`, `p.set_min(x, I)` | stored, and an error from `solve` | `TypeError`: PPL needs rational bounds |
+| solver GLPK: `p.set_min(x, oo)`, `p.set_min(x, float('nan'))`, `p.set_max(x, float('nan'))` | stored; `solve` then fails, gives `inf` or stops the process | `MIPSolverException`, as Sage has it with HiGHS |
+| solver PPL: a bound that is infinite or NaN | stored; `ValueError` from `solve`, for `oo` `TypeError` | the same error, from `set_min` and `set_max` |
+| solvers GLPK and HiGHS: a row with an infinite or NaN coefficient, `float('inf')*x <= 1` | GLPK leaves out the infinite one, HiGHS the NaN | `MIPSolverException` |
+| solver GLPK: an integer `x` with a fractional bound, `p.set_max(x, 4/3)` | `MIPSolverException` from `solve` | the optimum, `1.0`, as Sage has it with HiGHS and PPL |
+| solver GLPK: an integer `x`, `p.set_max(x, 3 - 1/10^20)` | `3.0`, above the bound | `2.0` |
+| solver GLPK: an integer `x`, `p.set_max(x, 0.999999999)`, then also `x == 1` | `MIPSolverException` twice, for the fractional bound | `0.0`, then `MIPSolverException`: 1 is above the maximum. With HiGHS both programs have a solution, as in Sage: its tolerance for integers is 1e-8 (Sage `1.0` and `0.999999999`, here `1.0` twice) |
+| HiGHS: a real `x` with `p.set_max(x, 99999999999999.75)`, and `y == x` with an integer `y`, or `p.set_min(x, 10^14)` | `99999999999999.0`; `MIPSolverException` | `100000000000000.0` twice, above the maximum by less than the tolerance for doubles below |
+| HiGHS and GLPK: an integer `n` with a row of large doubles, `7*n <= 999999999999999.5`, `2*n <= 1999999999999999.0` | `142857142857142.0`, `999999999999999.0` | one more, `142857142857143.0`, `1000000000000000.0`: the tolerance for doubles below reaches the next integer |
+| HiGHS and GLPK: an integer `n` with a row of decimals, `0.7*n == 2100000000` (HiGHS), `1e-9*n == 2` (GLPK) | `MIPSolverException`, by the last bits of the doubles | `3000000000.0`, `2000000000.0`, the solution of the decimals |
+| GLPK: an integer `n`, `200000.01 + 0.0001*n <= 200000.02` | `100.0` | `99.0`; `100.0` for the same row with `max=200000.02` |
+| HiGHS: an integer `n` with a row of large exact numbers, minimize `n` with `1/3*n >= 55249244110721/3`; `1/49*n == 205155502890/49` | `55249244110722.0`; `MIPSolverException` | `55249244110721.0`; `205155502890.0`: the optimum of the numbers as they are |
+| HiGHS and GLPK: maximize `x` with the row `0.1*x <= 0.3`, or `1/10*x <= 3/10` | `2.9999999999999996`, the quotient of the doubles | `3.0`: the optimum is 3 |
+| `q = copy(p); q.set_min(x, 1)` with a whole family `x` of `p` | changes the minimum in `p`, and not in `q` | changes it in `q`, and not in `p` |
+| a row multiplied by a small or large double, `3*s*x + 2*s*y + 2*s*z <= 4*s` with binary variables and `s = 1e-8` or `1e12` | GLPK: all three are 1, or all are 0; HiGHS refuses most small rows | the optimum of `s = 1`; HiGHS refuses the same rows |
+| `Graph([(0,1,3*w), (1,2,2*w), (0,2,2*w), (0,3,w)]).minimum_outdegree_orientation(by_weight=True)` with `w = 1e-70` | not optimal, or `MIPSolverException` | the least largest load, computed with the exact values of the doubles |
+
+`set_real(x)` sets the lower bound to 0, in Sage as here, although Sage's manual doesn't say so.
+
+A double in a program solved with HiGHS or GLPK stands for the simple number next to it (`0.1` is $1/10$, `RR(1/3)` is $1/3$), and for itself if there is none (`pi.n()`). A row or a bound
+with a double in it has a tolerance of $2^{-48}$ of the size of its numbers. It is used where no point satisfies the rows exactly, in the whole program or in a branch of an integer program, and where
+the rows that fix the answer repeat one another but for the last bits, as an equation and three times that equation do. Rows and bounds of integers and rationals have none. PPL solves the rational rows
+that `constraints()` shows, without any tolerance, as in Sage.
+
+The bounds of an integer variable (`set_min`, `set_max`) have no such tolerance: with `p.set_max(n, 99999999999999.75)` the largest `n` is 99999999999999. A row with one integer variable has it, see the table.
+
+Pinned by `sage-tests/test_milp_kinds_dev.sage`, `test_milp_scales_dev.sage`, `test_milp_large_bounds_dev.sage` and two rows of `test_milp_backends.sage`; the answers that agree by `sage-tests/test_milp_kinds.sage`,
+`test_milp_numbers.sage`, `test_milp_doubles.sage`, `test_milp_large_bounds.sage` and `test_milp_repeated.sage`.
+
+## Finite fields: exponents in a string, and the map from Python's int
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `GF(9, 'a')['x']('4^0.5 == 2')` | `0`: the exponent is cut to 0 | `1`: `4^0.5` is 2 |
+| `GF(9).coerce_map_from(int).is_injective()` | `AttributeError` | `False` |
+| `GF(4)['x'](0)(matrix(GF(2), [[1]])).base_ring() == GF(4)` | `False`: a second field that also prints as `Finite Field in z2 of size 2^2` | `True`, as for every other polynomial of the ring |
+| `GF(7, modulus='primitive').hom(GF(49, 'a'))`, and the same map from `coerce_map_from` | `3 \|--> 1`, `im_gens()` is `[1]`, though it takes 3 to 3 | `3 \|--> 3`, `im_gens()` is `[3]` |
+| `G.hom(K) == G.hom([G.gen()], K)` for these two fields | `False` | `True`: GF(p) has one homomorphism into a field. Pinned by `sage-tests/test_ff_b6079_round3` |
+
+## Sums of quotient ring elements and other elements
+
+An element of a quotient of a polynomial ring in several variables meets a number or a polynomial over the common ring of
+the coefficients, and a variable goes to the variable of the same name. With `q` in `ZZ[s,u]/(s^2 - 2)` and `i` an element of an order:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `q + i` | `TypeError`, though the same `i` as an element of the number field is accepted | the sum over the number field |
+| over RR, `a` of `RR[a,b]/(a^2)` plus `a` of `QQ[b,a]` | `abar + bbar`: the variables are matched by position | `2.00000000000000*abar` |
+| `cbar + c/d` in `QQ[c,d]/(c^2 - d)` | an element of the quotient's field of fractions | `TypeError`: not available here |
+| `cbar + e`, `e` of `QQ[c,d,e]` | a polynomial over the quotient ring | `TypeError`: not available here |
+| `SR(2) + q`, `SR(-1)*q`, `SR(I) + q`, `sqrt(2)^2 + q` | `TypeError`: SR has no map to the quotient; `I^2 + q` works, as `I^2` is in `QQ(I)` | the sum: `I^2` and `SR(-1)` are the same expression |
+
+Pinned by `sage-tests/test_milp_kinds_dev.sage`.
+
+## Permutations of labelled points belong to a group only if it has them
+
+For two permutation groups on the same labels in a different order, or on different labels, Sage 10.10 compares the
+places of the points in the two domains, not the points. So the swap of `a` and `b` is "in" the group generated by the
+swap of `a` and `c`, and a product of the two swaps, a 3-cycle, lies in a parent of order 2. Sagebrush compares the
+permutations themselves. (`==` of two groups stays as in Sage, by places.)
+
+With `P = PermutationGroup([[('a','c')]], domain=['a','b','c'])` and `Q = PermutationGroup([[('b','a')]],
+domain=['b','c','a'])`, and the same for the automorphism groups of the paths `a-b-c` and `b-c-a`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `Q.gen() in P` | `True` | `False` |
+| `P.is_subgroup(Q)` | `True` | `False` |
+| `(P.gen()*Q.gen()).parent().order()` | `2` | `6` |
+| `P.gen() == PermutationGroup([[(1,3)]]).gen()` | `KeyError: 1` | `False` |
+| `P.algebra(QQ).gens()`, then `PermutationGroup([[('x','z')]], domain=['x','y','z']).algebra(QQ).gens()` | `(('a','c'),)` twice | `(('a','c'),)`, then `(('x','z'),)` |
+
+Pinned by "a permutation of labelled points is in a group only if the group has that permutation" in
+`test/groups.test.ts`.
+
+## Lists, units and elements of number fields in arithmetic functions
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `lcm([1/2, 3/4])`, `lcm([1/2])` | `3`, `1`, though `lcm(1/2, 3/4)` is `3/2` | `3/2`, `1/2`: a list has the lcm of its elements |
+| `pow(5, 3, -3)` | `2` | `-1`, Python's; `ZZ(5).powermod(3, -3)` is `2` in both |
+| `euler_phi(K(6))` in a number field `K` | an error | `2`, as for the integer 6 |
+| `factor(K(65))`, `divisors(K(6))`, `K` a number field | primes up to units of Sage's choice | the same prime ideals, sometimes other generators; the product is the number |
+| `n = int(4); lcm(n, 2.5)` | `TypeError`; `1.00000000000000` for the integer 4 | `1.00000000000000`: a Python int in a variable can't be told from an integer |
+| `prime_range(AA(13).sqrt())` | `ValueError` | `[2, 3]`, as for `sqrt(13)` |
+
+Pinned by `sage-tests/test_arithmetic_functions_audit.sage` where the two agree.
+
+## Real intervals
+
+The relative diameter of an interval is $(hi - lo)/|(lo + hi)/2|$ rounded up once, so it is the smallest number of the real field
+that is not below the exact value. Sage's answer is an upper bound too, but it can be some units in the last place larger.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `RIF(1/3).diameter()` | `1.66533453693774e-16` | `1.66533453693773e-16` |
+| `RIF('[2 .. 1]')` | keeps the ends in this order; its diameter is -1 | `ValueError` |
+| `x + RIF(1)` | `x + 1` | `NotImplementedError` |
+| `RIF(1, oo) + 1`, `RIF(1, oo).sqrt()` | `[2.0000000000000000 .. +infinity]`, `[1.0000000000000000 .. +infinity]` | `NotImplementedError` |
+| `CC(1) + RIF(1)` | `TypeError` | `2.00000000000000` |
+| `RIF(None)`, `RIF(GF(7)(3))`, `RIF('1.5?')` | `0`, `3`, `2.?` | `TypeError` |
+| `RIF(int(0), int(0)).upper()` | `-0.000000000000000` | `0.000000000000000` |
+| `bool(RIF(1, 2) == SR(1))` | `TypeError` | `False`, as for `RIF(1, 2) == 1` |
+| `bool(RIF(3, 4) != log(8)/log(2))`, `bool(RIF(1, 2) != SR(1))` | `True` | `False`: 3 and 1 are in the intervals |
+| `RIF(log(8)/log(2)).endpoints()` | `(3.00000000000000, 3.00000000000000)` | `(2.99999999999999, 3.00000000000001)` |
+
+An interval that is no point neither equals a symbolic constant it contains nor differs from it: `bool(RIF(3, 4) == pi)` and
+`bool(RIF(3, 4) != pi)` are `False`, a `TypeError` in Sage.
+`bool(RIF(1) == cos(1)^2 + sin(1)^2)` is `True` here if the equality is proved, and a `TypeError` in Sage.
+
+## Norms and systems over RDF and CDF
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `matrix(CDF, [[1e200]]).norm('frob')`, the same over RDF | `+infinity`: the square is past the doubles | `1e+200` |
+| `matrix(CDF, [[1e-200]]).norm('frob')`, the same over RDF | `0.0` | `1e-200` |
+| `matrix(RDF, [[1, 1]]).solve_right(vector(RDF, [2]))` | `(0.9999999999999996, 0.9999999999999999)`, the shortest solution but for rounding | `(2.0, 0.0)`, which solves the system exactly |
+| `matrix(RDF, [[1], [1]]).solve_right(vector(RDF, [1, 2]))` | `(1.4999999999999998)`, least squares | `ValueError`: no solutions |
+
+A system with more than one solution has no answer that is the right one: Sagebrush gives one with the other unknowns 0, as over QQ.
+
+## Intervals, relations and algebraic coefficients in the symbolic ring
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+|---|---|---|---|
+| `bool(sqrt(2) < RIF(1,2))`, also with `==`, `!=` | `TypeError` | `False` | The constant lies inside the interval, so none of the three is certain; the same as between two intervals |
+| `bool(x < RIF(1,2))` | `False` | `TypeError` | Nothing is known of the variable |
+| `bool(SR['y'](0) < 1/w^2)`, w the generator of `QQ['x']['y']` | `True` | `TypeError` | A symbolic variable may be I, and the quotient is negative then |
+| `SR(I) == 1` | `I == 1` | `False` | `I` is one number, in the Symbolic Ring or not: `I == 1` is False in both. Beside a symbolic expression the relation stays, as in Sage: `SR(2) == I` prints `2 == I` |
+| `pi*e in AA`, `pi*e in QQbar` | `False` | an error in words | that `pi*e` isn't algebraic is an open question; `I*pi in QQbar` is False in both |
+| `(sqrt(2) < pi)*(-1)`, `2 - (sqrt(2) < pi)` | `-sqrt(2) < -pi`, `-sqrt(2) + 2 < -pi + 2` | `-sqrt(2) > -pi`, `-sqrt(2) + 2 > -pi + 2` | A negative factor turns the relation round |
+| `(SR(AA(2).sqrt())*x)^2` | `2.000000000000000?*x^2` | `2*x^2` | The square is exactly 2 |
+| `(x^SR(AA(2))*(x+1)).coefficient(x, 2)` | `x + 1` | `1` | The product is x^3 + x^2 |
+| `CyclotomicField(5).gen() < 1` | `False` | `True` | By real part, then imaginary part, under the embedding, as `QQbar`; Sage answers False to every `<` there |
+
+A constant whose value the certified logarithms give, such as `log(27)/log(3)`, equals `AA(3)` and has its hash, so both are one key
+of a dictionary; in Sage they are equal with different hashes. Pinned by `sage-tests/test_element_order_*` and
+`test/sage_logforms.sage`. For factorizations with matrices as factors: `(F^2).value()` is `F.value()^2` in Sagebrush also when the unit
+doesn't commute with the factors; Sage 10.10 moves the unit to the front.
+
+## Functions of callable expressions keep the arguments
+
+With `a = var('a'); f(x) = a*x; h(y) = y + a`, a function of `f` is a callable expression with the arguments of `f`, so that `sin(f)(3)`
+is `sin(3*a)`. Sage 10.10 has this for `sin`, `exp`, `gamma` and its other older functions. It refuses `f` in the rest, or drops the
+arguments. Sagebrush does the same for every function; the arguments of several callables are joined as in Sage's `f + h`.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `erf(f)`, `sec(f)`, `sgn(f)`, `dilog(f)`, `erfc(f)` | `TypeError` | `x \|--> erf(a*x)`, … |
+| `arctan2(f, h)`, `max_symbolic(f, h)`, `beta(f, 2)` | `TypeError` | `(x, y) \|--> arctan2(a*x, a + y)`, … |
+| `floor(f)`, `ceil(f)`, `binomial(a, f)` | `floor(a*x)`, which has no arguments to call it with | `x \|--> floor(a*x)`, … |
+| `sin(f).simplify_full()`, `.expand_log()`, `factor(sin(f))` | `sin(a*x)`, which has no arguments to call it with | `x \|--> sin(a*x)` |
+| `matrix([[p, q]])` for `p(x) = x; q(y) = y` | over `SR`, so `(2, 3)` is a `ValueError`; in some longer sessions over the functions of `(x, y)` | always the functions of `(x, y)`, as for `vector([p, q])` |
+| `J.diff(2)` of a vector `J(x, y) = …` | the Jacobian with each entry differentiated by its own first variable | `TypeError` (the second derivatives are no matrix); of functions of one variable the derivatives |
+| `binomial(f, h)` | `x \|--> binomial(a*x, a + y)` | `(x, y) \|--> binomial(a*x, a + y)` |
+| `f == QQ['x'].gen()` | `RuntimeError` | `x \|--> a*x == x` |

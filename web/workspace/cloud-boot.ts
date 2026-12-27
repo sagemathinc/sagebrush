@@ -8,15 +8,22 @@ import { CloudClient, CloudError } from "./cloud-client.ts";
 import { pageDevice } from "./cloud-device.ts";
 // (the chunk's own CloudError and CloudClient, for its tests: volumeGone compares by class)
 export { CloudError, CloudClient };
+// (a host's folder saved in Cloud, opened while the host is off: hostlink/host-copy.ts)
+export { openCopy } from "./copy-reader.ts";
 import type { SyncState, VolumeSync } from "./cloud-volume.ts";
 import { workspaceFiles } from "./cloud-volume-ws.ts";
 import { bootMockCloud } from "../cloud-volume/mock-demo.ts";
+import { MyFiles, timedFetch, type MyFilesHost } from "./my-files.ts";
+import { DriveKeys } from "./my-files-keys.ts";
+import { KeysUI } from "./my-files-keys-ui.ts";
+export { showDeleted, showVersions } from "./files-history.ts";
+import type { Asker } from "./new-browser-ask.ts";
 
 export const CORE: Core = wasmCore;
 /** the stand-in core (tests only now) stores files unencrypted: the dialog would say so if it were the one in use */
 const UNENCRYPTED = (CORE as unknown) === mockCore;
 
-const askPassphrase: MountHost["askPassphrase"] = ({ creating, again }) =>
+const askPassphrase = ({ creating, again }: { creating: boolean; again?: string }): Promise<string | null> =>
   new Promise((resolve) => {
     const dialog = document.createElement("dialog");
     dialog.className = "pick";
@@ -255,4 +262,38 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
     onState({ state: "error", message: e instanceof Error ? e.message : String(e) });
     throw e;
   }
+}
+
+/** The questions about a new browser alone (new-browser-ask.ts), for the account with this hash, on a page that doesn't run
+ *  My files; null if this browser isn't one of the account's. */
+export async function bootAsker(hash: string): Promise<Asker | null> {
+  const client: CloudClient = new CloudClient("", { fetch: timedFetch, device: () => keys.device() }), keys = new DriveKeys({ hash, core: CORE, client });
+  // (removed meanwhile: what is being asked is over too)
+  const recheck = async () => { await keys.need(); if (!keys.current) ui.stop(); };
+  // (a page with a dialog of its own open isn't asked over it: approving a browser from the Storage panel is one, and
+  //  File → Open, which is no <dialog>, another; but over the Storage panel itself it is, where sync was just turned on)
+  const open = () => [...document.querySelectorAll<HTMLElement>("dialog[open], [aria-modal=true]:not([aria-label=Storage])")].some((x) => x.getClientRects().length > 0);
+  const ui: KeysUI = new KeysUI({
+    view: { state: "saved", need: null, vid: null, pending: 0 }, onChange: () => () => {}, unlock: async () => false,
+    recheck, clear: async () => ({ done: false, wiped: 0, kept: 0, open: [] }), lookOther: async () => null, useHere: async () => null,
+  }, keys, "", open);
+  const stop = () => { ui.stop(); keys.close(); };
+  try { if (await keys.need()) { stop(); return null; } } catch (e) { stop(); throw e; }
+  return { get over() { return keys.current === null; }, stop };
+}
+
+/** My files for the signed-in account (my-files.ts), on the Agents page's next UI: the account's own volume, this
+ *  browser's workspace as its copy, and what the person is asked about its keys (`ui`). Started here, in the Cloud chunk, so
+ *  the core and the sync load only where it's used; the page shows its view (page/my-files.ts). */
+export function bootMyFiles(ws: Workspace, o: { account: string; email?: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: MyFilesHost["finishRead"]; device?: string; leave?: MyFilesHost["leave"] }): { mf: MyFiles; ui: KeysUI } {
+  const client: CloudClient = new CloudClient("", { fetch: timedFetch, device: () => keys.device() }), keys = new DriveKeys({ account: o.account, core: CORE, client });
+  const host: MyFilesHost = {
+    ws, account: o.account, client, keys, device: o.device ?? deviceName(), ...(o.since !== undefined ? { since: o.since } : {}),
+    removed: (r) => ui.removed(r),
+    leave: (over) => { ui.clearing(over); return o.leave?.(over) ?? { files: [], left: Promise.resolve([]) }; },
+    ...(o.nudgeWorkspaceSync ? { nudgeWorkspaceSync: o.nudgeWorkspaceSync } : {}), ...(o.finishRead ? { finishRead: o.finishRead } : {}),
+  };
+  const mf = new MyFiles(host), ui: KeysUI = new KeysUI(mf, keys, o.email);
+  void mf.start().catch((e) => console.warn("my files:", e));
+  return { mf, ui };
 }

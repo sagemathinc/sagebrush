@@ -75,7 +75,7 @@ export type PersonOptions = {
 export type Person = ReturnType<typeof openPerson>;
 
 export function openPerson(o: PersonOptions) {
-  const log = o.log ?? (() => {}), now = o.now ?? Date.now, path = join(o.dir, "person.json"), place = o.place ?? placeOfFolder(o.dir);
+  const log = o.log ?? (() => {}), now = o.now ?? Date.now, path = join(o.dir, "person.json"), none = !existsSync(o.dir), place = o.place ?? (none ? "" : placeOfFolder(o.dir));
   // (every field in one fixed order, as JSON, after a label of its own: one text for one set, and nothing else the host
   //  signs can pass for it)
   const at = (m?: { at: number; device: string }) => (m ? [m.at, m.device] : null);
@@ -101,6 +101,8 @@ export function openPerson(o: PersonOptions) {
       posts = new Map(f.posts.map((p) => [p.id, doubt ? { ...p, doubt: true as const } : p]));
     } else if (kept) { doubt = "the file with your posts is gone"; seq = kept; }
   } catch (e) { stuck = `the file with your posts can't be read, and is left as it is (${(e as Error).message})`; log(`[board] ${(e as Error).message}`); }
+  // (there was no room to make it: nothing is known of where it will be)
+  if (none) { stuck = "this host had no room for the board as it started: make some, then start it again"; seq = 0; }
   // (it stopped between the two writes last time: the counter catches up, so that the set before isn't one step behind)
   if (!doubt && !stuck && kept < seq) try { writeState(o.seqFile, SEQ_STATE, seq); } catch (e) { log(`[board] ${(e as Error).message}`); }
   if (doubt) log(`[board] the person's posts: ${doubt}: they hold for no one until the person keeps them`);
@@ -176,6 +178,8 @@ export function openPerson(o: PersonOptions) {
       if (n) save(next);
       return { ok: true, n };
     },
+    /** Their words with what's masked in them (store.ts learn); in the file, as it's next written. */
+    mask(f: (s: string) => string) { posts = new Map([...posts].map(([id, p]) => [id, { ...p, title: f(p.title), text: f(p.text) }])); },
     get: (id: string) => posts.get(id),
     all: () => [...posts.values()],
     holds,

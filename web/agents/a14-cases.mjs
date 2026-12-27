@@ -8,6 +8,7 @@
 import { randomBytes } from "node:crypto";
 import { devtoolsPort, launchChrome } from "../test-port.mjs";
 import { deadline, waitFor, WAIT_MS } from "../test-deadline.mjs";
+import { plainBox } from "./plain-box.mjs";
 
 const KEY = "sb-agent-reload-v1";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -214,7 +215,8 @@ const RECORD_KEYS = "agent,grant,leftAt,page,pairingId,port,session,v,workspace"
 
 // ---- a browser: one Chrome, its CDP over the browser socket, pages attached in flat sessions
 // (Chrome ended on every way out, a signal included: launchChrome, web/test-port.mjs)
-export async function browser({ args = [] } = {}) {
+/** `plain`: the message box is the plain one (plain-box.mjs). */
+export async function browser({ args = [], plain = false } = {}) {
   const { chrome, profile, close } = launchChrome("sb-a14-", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", "--window-size=1280,900", ...args, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   let ws;
   try {
@@ -229,10 +231,10 @@ export async function browser({ args = [] } = {}) {
       if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
       else for (const h of handlers) h(m);
     };
-    const B = { inputs: 0, handlers };
+    const B = { inputs: 0, handlers, plain };
     B.send = (method, params = {}, sessionId, ms = WAIT_MS) => {
       const id = ++n;
-      return deadline("A14.send", `${method} ${params.expression ?? params.url ?? ""}`, () => new Promise((r) => {
+      return deadline("A14.send", `${method} ${params.expression ?? params.url?.split("#")[0] ?? ""}`, () => new Promise((r) => {
         waiting.set(id, r); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
       }), ms).finally(() => waiting.delete(id));
     };
@@ -250,15 +252,20 @@ export async function browser({ args = [] } = {}) {
 
 async function attach(B, targetId, { clock = false, retry = false } = {}) {
   const { sessionId } = await B.send("Target.attachToTarget", { targetId, flatten: true });
-  const P = { B, targetId, sessionId, loads: 0, console: [], errors: [] };
+  const P = { B, targetId, sessionId, loads: 0, leaves: null, came: new Map(), console: [], errors: [] };
   B.handlers.add((m) => {
     if (m.sessionId !== sessionId) return;
-    if (m.method === "Page.loadEventFired") P.loads++;
+    if (m.method === "Page.loadEventFired") { P.loads++; P.leaves = null; }
+    // (the page itself asked for another load, not here yet: `P.open` may be called after Chrome told of it)
+    else if (m.method === "Page.frameRequestedNavigation" && m.params.frameId === targetId) P.leaves = P.loads;
+    // (each document as it comes, by Chrome's id of its load: how many load events there had been)
+    else if (m.method === "Page.frameNavigated" && m.params.frame.id === targetId) P.came.set(m.params.frame.loaderId, P.loads);
     else if (m.method === "Runtime.consoleAPICalled") P.console.push(m.params.args.map((a) => a.value ?? a.description ?? "").join(" "));
     else if (m.method === "Runtime.exceptionThrown") P.errors.push((m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 300));
   });
   P.send = (method, params = {}, ms) => { if (/^Input\./.test(method)) B.inputs++; return B.send(method, params, sessionId, ms); };
   await P.send("Page.enable");
+  if (B.plain) await plainBox(P.send);
   await P.send("Runtime.enable");
   await P.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   if (clock) await P.send("Page.addScriptToEvaluateOnNewDocument", { source: CLOCK });
@@ -273,17 +280,49 @@ async function attach(B, targetId, { clock = false, retry = false } = {}) {
     if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400));
     return r?.result?.value;
   };
-  P.state = () => P.ev(`(async () => ({ href: location.href, readyState: document.readyState, bar: [document.querySelector('#conn-alert')?.textContent, document.querySelector('#conn-status')?.textContent, document.querySelector('#conn-act')?.hidden ? '' : document.querySelector('#conn-act')?.textContent].join(' | '), record: (() => { try { return sessionStorage.getItem(${JSON.stringify(KEY)}) !== null; } catch { return 'unreadable'; } })(), connect: document.querySelector('#connect')?.textContent ?? null, connectHidden: document.querySelector('#connect')?.hidden ?? null, wsError: document.querySelector('#ws-error')?.hidden === false ? document.querySelector('#ws-error-text')?.textContent : null, dialogs: [...document.querySelectorAll('.sbag-dlg h2')].map((h) => h.textContent), sinceLoad: Math.round(performance.now()), locks: await navigator.locks?.query?.().then((q) => ({ held: (q.held ?? []).map((l) => l.name + ':' + l.mode), pending: (q.pending ?? []).map((l) => l.name + ':' + l.mode) })).catch((e) => String(e)), dbs: await indexedDB.databases?.().then((d) => d.map((x) => x.name)).catch((e) => String(e)), stages: (window.__a14stages || []).slice(-40), idbProbe: await Promise.race([new Promise((res) => { try { const r = indexedDB.open('__a14probe_' + Date.now()); r.onsuccess = () => { r.result.close(); res('ok'); }; r.onerror = () => res('error: ' + (r.error?.name ?? '') + ' ' + (r.error?.message ?? '')); r.onblocked = () => res('blocked'); } catch (e) { res('threw: ' + e); } }), new Promise((res) => setTimeout(() => res('no answer in 5 s'), 5000))]), errors: undefined }))()`).then((s) => ({ ...s, errors: P.errors.slice(-3) }), (e) => ({ unreadable: String(e).slice(0, 200) }));
+  P.state = () => P.ev(`(async () => ({ href: location.href.split("#")[0], readyState: document.readyState, bar: [document.querySelector('#conn-alert')?.textContent, document.querySelector('#conn-status')?.textContent, document.querySelector('#conn-act')?.hidden ? '' : document.querySelector('#conn-act')?.textContent].join(' | '), record: (() => { try { return sessionStorage.getItem(${JSON.stringify(KEY)}) !== null; } catch { return 'unreadable'; } })(), connect: document.querySelector('#connect')?.textContent ?? null, connectHidden: document.querySelector('#connect')?.hidden ?? null, wsError: document.querySelector('#ws-error')?.hidden === false ? document.querySelector('#ws-error-text')?.textContent : null, dialogs: [...document.querySelectorAll('.sbag-dlg h2')].map((h) => h.textContent), sinceLoad: Math.round(performance.now()), locks: await navigator.locks?.query?.().then((q) => ({ held: (q.held ?? []).map((l) => l.name + ':' + l.mode), pending: (q.pending ?? []).map((l) => l.name + ':' + l.mode) })).catch((e) => String(e)), dbs: await indexedDB.databases?.().then((d) => d.map((x) => x.name)).catch((e) => String(e)), stages: (window.__a14stages || []).slice(-40), idbProbe: await Promise.race([new Promise((res) => { try { const r = indexedDB.open('__a14probe_' + Date.now()); r.onsuccess = () => { r.result.close(); res('ok'); }; r.onerror = () => res('error: ' + (r.error?.name ?? '') + ' ' + (r.error?.message ?? '')); r.onblocked = () => res('blocked'); } catch (e) { res('threw: ' + e); } }), new Promise((res) => setTimeout(() => res('no answer in 5 s'), 5000))]), errors: undefined }))()`).then((s) => ({ ...s, errors: P.errors.slice(-3) }), (e) => ({ unreadable: String(e).slice(0, 200) }));
   P.until = async (expr, ms = WAIT_MS) => {
     const t = Date.now();
     await waitFor("A14.until", expr, (remaining) => P.ev(expr, {}, remaining), ms);
-    return Date.now() - t;
+    // (how long it took, never 0: what is there at once isn't taken for what never came, where only that it came is asked)
+    return Math.max(1, Date.now() - t);
   };
   P.load = async (go) => {
     const before = P.loads;
-    await go();
-    await waitFor("A14.load", "page load event", () => P.loads !== before);
+    // (`P.open` says how many load events there were as its page came: one of the page before isn't the one waited for)
+    const at = await go(), from = typeof at === "number" ? at : before;
+    await waitFor("A14.load", "page load event", () => P.loads !== from);
     await P.until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 20000);
+  };
+  // (Chrome answered a navigation: how many load events there were as its document came; null: a load of the page's own took
+  //  its place; undefined: no document comes of it, such as a download)
+  const there = async ({ loaderId, errorText }, leaves, ms) => {
+    if (!loaderId || errorText) return leaves && errorText === "net::ERR_ABORTED" ? null : undefined;
+    const loads = P.loads, end = Date.now() + ms; let other = null;
+    // (the load event of the page before may still come between the answer and the document)
+    while (!P.came.has(loaderId) && Date.now() < end && !(other !== null && Date.now() - other > 1000)) { if (P.loads !== loads) other ??= Date.now(); await sleep(5); }
+    return P.came.get(loaderId) ?? null;
+  };
+  /** To `url`. A page may load itself again in the moment this is sent (who is signed in changed): its own load then takes
+   *  this one's place, and Chrome never answers this call, or answers that it was aborted. Then it is sent again, once that
+   *  load is there, for a minute in all. Done once the document asked for is there: how many load events there were by then.
+   *  (No text here has the address: a pairing link has its code in it.) */
+  P.open = async (url) => {
+    let leaves = false; // (for all of it: Chrome may abort the next call too, after one that it never answered)
+    for (const end = Date.now() + 60_000, left = () => Math.min(WAIT_MS, end - Date.now()); ; ) {
+      if (left() <= 0) throw new Error(`A14.open: the page went on loading itself for a minute, and never went where it was sent`);
+      let hear = () => {}, answered = null;
+      const own = new Promise((r) => { const on = (n) => { leaves = true; r(n); }; if (P.leaves !== null) on(P.leaves); hear = (m) => { if (m.sessionId === sessionId && m.method === "Page.frameRequestedNavigation") on(P.loads); }; B.handlers.add(hear); });
+      const asked = P.send("Page.navigate", { url }, left()).then((a) => { answered = a ?? {}; });
+      try {
+        const loads = await Promise.race([asked, own]);
+        if (answered) { const at = await there(answered, leaves, left()); if (at !== null) return at; continue; }
+        asked.catch(() => {});
+        await waitFor("A14.open", "the page's own load", () => answered || P.loads !== loads, left());
+        await Promise.race([asked, new Promise((r) => setTimeout(r, 1000))]);
+        if (answered) { const at = await there(answered, leaves, left()); if (at !== null) return at; }
+      } finally { B.handlers.delete(hear); }
+    }
   };
   P.navigate = (url) => P.load(() => P.send("Page.navigate", { url }));
   P.reload = () => P.load(() => P.send("Page.reload", {}));
@@ -292,18 +331,20 @@ async function attach(B, targetId, { clock = false, retry = false } = {}) {
     await P.send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key, windowsVirtualKeyCode: vk, ...(key === "Enter" ? { text: "\r" } : {}), ...extra });
     await P.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: vk, ...extra });
   };
-  /** Text in the composer, typed (the editor's textarea comes on a click into its block). */
+  /** Text in the composer, typed at its end (the plain box's textarea comes on a click into its block; the Markdown
+   *  editor, where the page has it, takes the box over). */
   P.draft = async (text) => {
+    const box = `(document.querySelector('#editor textarea') ?? document.querySelector('#editor [contenteditable="true"]'))`;
     // (found in one step: the page may give the composer its textarea by itself between a look and a click (its boot
     //  focuses the composer, so the block it would click is gone); then there is nothing to click)
     for (const end = Date.now() + WAIT_MS; Date.now() < end; ) {
-      const at = await P.ev(`(() => { if (document.querySelector('#editor textarea')) return "typing"; const b = document.querySelector('#editor .mb-block'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      const at = await P.ev(`(() => { if (${box}) return "typing"; const b = document.querySelector('#editor .mb-block'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       if (at === "typing") break;
       if (at) for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
-      await P.until(`!!document.querySelector('#editor textarea')`, 2000).catch(() => {});
+      await P.until(`!!${box}`, 2000).catch(() => {});
     }
-    await P.until(`!!document.querySelector('#editor textarea')`);
-    await P.ev(`document.querySelector('#editor textarea').focus()`);
+    await P.until(`!!${box}`);
+    await P.ev(`(() => { const b = ${box}; b.focus(); if (b.isContentEditable) { const s = getSelection(); s.selectAllChildren(b); s.collapseToEnd(); } })()`);
     await P.send("Input.insertText", { text });
   };
   P.composer = () => P.ev(`(document.querySelector('#editor textarea')?.value ?? document.querySelector('#editor').textContent).trim()`);
@@ -389,7 +430,7 @@ export async function runA14({ site, ok, want = () => true }) {
     let B = null, A = null;
     try {
       A = fakeAgent();
-      B = await browser();
+      B = await browser({ plain: true });
       await body(B, A);
     } catch (e) {
       ok(false, `${id}: the case ran to its end: ${String(e?.stack ?? e).slice(0, 900)}`);
@@ -1493,7 +1534,7 @@ export async function runA14({ site, ok, want = () => true }) {
   // refusing the write), its only copy in the cached document: that document stays, the text in it byte for byte, and
   // says so for as long as it does; a reload by hand is asked about first, and past 10 min gives no grant back
   for (const [id, path, how] of [["A14-11p", "/kept.py", "conflict"], ["A14-11p.md", "/kept.md", "conflict"], ["A14-11p.full", "/full.py", "refused"]]) await run(id, async (B, A) => {
-    const T = 1_900_000_000_000, TEXT = "typed = 'é 漢 \\t'  \n\n\n# the only copy\t " + (path.endsWith(".md") ? "" : "\n"); // (a Markdown block left drops its last newline, as anywhere)
+    const T = 1_900_000_000_000, TEXT = "typed = 'é 漢 \\t'  \n\n\n# the only copy\t \n"; // (a Markdown block left drops its last newline: the pane puts the file's own back)
     const P = await B.tab({ clock: true, retry: true });
     let asked = 0, accept = false;
     B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked++; void P.send("Page.handleJavaScriptDialog", { accept }); } });
@@ -2956,7 +2997,7 @@ export async function runA14({ site, ok, want = () => true }) {
     if (!info) throw new Error("no Files tab opened");
     const Q = await B.attach(info.targetId);
     await Q.until(`location.pathname === '/' && document.readyState === 'complete'`, 30000);
-    await Q.until(`!!document.querySelector('.sb-mode [data-mode="agents"]')`, 90000).catch(async (e) => { throw new Error(e.message + " the Files tab: " + JSON.stringify(await Q.ev(`(async () => ({ href: location.href, side: document.getElementById('wssidebar')?.hidden, pref: localStorage.getItem('sagebrush-files-sidebar'), modes: document.querySelectorAll('.sb-mode').length, status: document.getElementById('status')?.textContent?.slice(0, 200), ws: !!window.sagebrush?.workspace, body: document.body.innerText.slice(0, 300), locks: await navigator.locks.query().then((q) => JSON.stringify(q).slice(0, 400)) }))()`))); });
+    await Q.until(`!!document.querySelector('.sb-mode [data-mode="agents"]')`, 90000).catch(async (e) => { throw new Error(e.message + " the Files tab: " + JSON.stringify(await Q.ev(`(async () => ({ href: location.href.split('#')[0], side: document.getElementById('wssidebar')?.hidden, pref: localStorage.getItem('sagebrush-files-sidebar'), modes: document.querySelectorAll('.sb-mode').length, status: document.getElementById('status')?.textContent?.slice(0, 200), ws: !!window.sagebrush?.workspace, body: document.body.innerText.slice(0, 300), locks: await navigator.locks.query().then((q) => JSON.stringify(q).slice(0, 400)) }))()`))); });
     const name = await Q.ev(`window.name`);
     await Q.ev(`(document.querySelector('.sb-mode [data-mode="agents"]').click(), true)`, { userGesture: true }).catch(() => null);
     let gone = false;

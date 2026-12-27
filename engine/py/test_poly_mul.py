@@ -4,9 +4,9 @@ arithmetic, on many shapes: tiny, square, unbalanced, huge and negative
 coefficients, cancellation, zero factors; and sagebrush.poly.qmul (qpoly_mul,
 over QQ: the common denominators, the product and each coefficient's
 reduction in the engine) against Fraction arithmetic.  Both call through
-sagebrush._engine.call_hex, checked against call().  Past the caps the engine refuses,
-naming the cap: the quadratic shape (many one-digit coefficients times one
-huge one) is refused before any allocation.  Runs on CPython and in pyjs:
+sagebrush._engine.call_hex, checked against call().  No product is refused for
+its size: one that needs more memory than there is (many one-digit
+coefficients times one huge one) is a MemoryError before any allocation.  Runs on CPython and in pyjs:
 
     python engine/py/test_poly_mul.py
     node dist/src/cli.js engine/py/test_poly_mul.py
@@ -426,7 +426,7 @@ def qscale_checks(r):
     (refused before the bridge); and Sage mode's routes through them: -f,
     constants times f in either order, f / c, monic, derivative, integral
     and QQ factor's monic factors, each keeping its ring and its zero cases,
-    and one past each cap a typed refusal with no partial result."""
+    and results past the caps they once had."""
     from fractions import Fraction
     from sagebrush import _engine as E
 
@@ -762,7 +762,7 @@ def qscale_checks(r):
     # (** by an integer of any kind, a Rational with denominator 1 or an
     # element of Z/nZ (its lift), as Sage; a float, a real number, a string,
     # a Python Fraction or a polynomial is a TypeError, as Sage; a
-    # fractional Rational is Sage's n-th root, refused, not truncated)
+    # fractional Rational is Sage's n-th root, a ValueError where there is none)
     sx = S.var("sx")
     for e, want in ((2, [25, 30, 9]), (S.ZZ(2), [25, 30, 9]), (QQ(2), [25, 30, 9]), (True, [5, 3]), (0, [1]), (IntSub2(2), [25, 30, 9]),
                     (S.Zmod(7)(2), [25, 30, 9]), (S.GF(5)(2), [25, 30, 9]), (S.SR(2), [25, 30, 9]), (S.SR(2.0), [25, 30, 9]), (sx / sx, [5, 3]),
@@ -770,7 +770,7 @@ def qscale_checks(r):
         assert ((3 * t + 5) ** e).list() == want, (e, want)
         n += 1
     for e, err in ((1.5, TypeError), (2.0, TypeError), (S.RR(2), TypeError), ("2", TypeError), (Fraction(4, 2), TypeError), (t, TypeError),
-                   (S.SR(h), TypeError), (S.SR(1.5), TypeError), (sx, TypeError), (S.pi, TypeError), (h, NotImplementedError), (QQ(3) / 2, NotImplementedError)):
+                   (S.SR(h), TypeError), (S.SR(1.5), TypeError), (sx, TypeError), (S.pi, TypeError), (h, ValueError), (QQ(3) / 2, ValueError)):
         try:
             (3 * t + 5) ** e
         except err:
@@ -778,6 +778,8 @@ def qscale_checks(r):
         else:
             raise AssertionError("** accepted %r" % (e,))
         n += 1
+    assert ((9 * t * t + 30 * t + 25) ** h).list() == [5, 3] and ((9 * t * t + 30 * t + 25) ** (QQ(3) / 2)).list() == [125, 225, 135, 27]
+    n += 1
     # (a fractional power of the constants 0, 1 and -1, as Sage: the q-th
     # root to the p; 0 to a negative power and an even root of -1 are
     # Sage's errors)
@@ -839,18 +841,13 @@ def qscale_checks(r):
     finally:
         setattr(E, name, real)
     assert calls == [], calls
-    # one past each cap: a typed refusal naming it, no partial result
+    # past the caps these once had (a reply of 64 MiB, #25247)
     big = Fraction(1 << 16000, 3)
-    for g, what in ((lambda: R([1] * 20000) * big, "reply's bytes"), (lambda: R([1] * 20000) / big, "reply's bytes"),
-                    (lambda: R([1] * 70000).derivative(40000), "reply's bytes"),
-                    (lambda: R([Fraction(1, 3)] * 3000000).integral(), "memory needs more than")):
-        try:
-            g()
-        except ValueError as e:
-            assert what in str(e) and "a smaller polynomial per call" in str(e), e
-        else:
-            raise AssertionError("past a cap: accepted")
-        n += 1
+    ones = R([1] * 20000)
+    g = ones * big
+    assert len(g.list()) == 20000 and g[0] == g[12345] == g[19999] == big
+    assert g / big == ones
+    n += 2
     return n
 
 
@@ -859,8 +856,8 @@ def qadd_checks(r):
     against Fraction arithmetic (here only), results in lowest terms with
     trailing zeros dropped; their exact-type pins (refused before the
     bridge); and Sage mode's + and - through them: constants in either
-    order, ZZ and QQ and mixed, the zero results' rings, f - f, and one past
-    a cap a typed refusal with no partial result."""
+    order, ZZ and QQ and mixed, the zero results' rings, f - f, and one past the
+    request size there once was."""
     from fractions import Fraction
     from sagebrush import _engine as E
 
@@ -930,15 +927,10 @@ def qadd_checks(r):
         assert str(got.parent()) == str(ring), (got, ring)
         assert [Fraction(c) for c in got.list()] == [Fraction(c) for c in want], (got, want)
         n += 1
-    # one past a cap: a typed refusal naming it, no partial result
-    # (two 450,000-term operands of 20-byte tokens: a request over the 16 MiB cap)
+    # (two 450,000-term operands of 20-byte tokens: a request over the 16 MiB it once could have, #25247)
     big = R([Fraction(1, (1 << 64) + 2 * i + 1) for i in range(450000)])
-    try:
-        big + big
-    except ValueError as e:
-        assert "request" in str(e), e
-    else:
-        raise AssertionError("past a cap: accepted")
+    twice = big + big
+    assert twice[0] == Fraction(2, (1 << 64) + 1) and twice[449999] == Fraction(2, (1 << 64) + 899999) and twice - big == big
     n += 1
     return n
 
@@ -948,7 +940,7 @@ def qeval_checks(r):
     arithmetic (here only), one value in lowest terms; its exact-type pins
     (refused before the bridge); Sage mode's f(v) through it for an exact
     integer or rational v, in QQ when the ring or v is, as Sage; other
-    points on the old path; and one past the reply cap a typed refusal."""
+    points on the old path; and a point past the cap there once was."""
     from fractions import Fraction
     from sagebrush import _engine as E
     n = 0
@@ -1038,14 +1030,9 @@ def qeval_checks(r):
     assert E.call("qpoly_eval", a="1,0,1", b="1/3") == "a/9"
     assert E.call("qpoly_eval", a="2/4,1", b="0") == "1/2" and E.call("qpoly_eval", a="0/2,1", b="0") == "0"
     n += 1
-    # one past the reply cap: a typed refusal before any work
-    # (1000 terms at a 1,200,000-bit point: a value of about 2^30 bits)
-    try:
-        f.parent()([1] * 1000)(ZZ(1) << 1200000)
-    except ValueError as e:
-        assert "reply" in str(e), e
-    else:
-        raise AssertionError("past the reply cap: accepted")
+    # (a point of 10^7 hex digits, once refused, #25247)
+    v = ZZ(1) << 40000000
+    assert f.parent()([1, 1])(v) == v + 1
     n += 1
     return n
 
@@ -1204,13 +1191,19 @@ def main():
     for a, b in edge:
         assert P.mul(a, b) == reference(a, b), (a, b)
         n += 1
-    # the quadratic shape: refused, naming the cap, before any allocation
+    # past 2^25 bits, where products were once refused (#25226): an even and a very uneven shape
+    big = [3 ** k for k in range(2600)]
+    assert P.mul(big, big) == [(k + 1 if k < 2600 else 5199 - k) * 3 ** k for k in range(5199)]
+    ones = (1 << 60000) - 1
+    assert P.mul([1] * 700, [ones]) == [ones] * 700
+    n += 2
+    # the quadratic shape (2^41 bits, more memory than any engine's share): refused in words, before any allocation
     try:
-        P.mul([1] * (1 << 16), [(1 << 600000) - 1])
-    except ValueError as e:
-        assert "the product's bits" in str(e) and "a smaller product per call" in str(e), e
+        P.mul([1] * (1 << 20), [(1 << 2000000) - 1])
+    except MemoryError as e:
+        assert "this product of polynomials" in str(e).lower(), e
     else:
-        raise AssertionError("a 2^25-bit-plus product was admitted")
+        raise AssertionError("a product of 2^41 bits was admitted")
     # over QQ: qmul against Fraction arithmetic, lowest terms and int for an
     # integral coefficient (as Fraction's own arithmetic normalizes)
     from fractions import Fraction
@@ -1231,12 +1224,12 @@ def main():
                  ([Fraction(1, 3), Fraction(2, 3)], [3, -3]), ([Fraction(-7, 2 ** 70)], [2 ** 70]), ([1, 2, 3], [4, 5])]:
         assert P.qmul(a, b) == qnorm(reference(a, b)), (a, b)
         n += 1
-    # many distinct coprime denominators: refused by the lcm's metered work,
-    # naming it
+    # many distinct coprime denominators, whose lcm times each coefficient takes
+    # tens of GB: the memory's refusal, before that product
     try:
         P.qmul([Fraction(1, (1 << 62) + 2 * i + 1) for i in range(20000)], [Fraction(1, 3)])
-    except ValueError as e:
-        assert "the denominators' lcm needs more than" in str(e), e
+    except MemoryError as e:
+        assert "this product of polynomials" in str(e).lower(), e
     else:
         raise AssertionError("20000 coprime denominators were admitted")
     # Sage mode's products go through it (ZZ[x] by poly_mul, QQ[x] by qpoly_mul)

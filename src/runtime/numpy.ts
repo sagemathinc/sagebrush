@@ -27,7 +27,8 @@ import * as FD from "./fdlibm";
 import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
 import * as RK from "./rk";
-import { ctrlCTakenCount, takeCtrlC } from "./interrupt";
+import { ctrlCTakenCount } from "./interrupt";
+import { raiseCtrlC } from "./ctrlc";
 import { zetaArray } from "./zeta";
 import { hyp2f1Array } from "./hyp2f1";
 import * as OD from "./odeint";
@@ -426,7 +427,88 @@ function pyScalar(x: any, exactWide = false): Weak | null {
     if (s) s.dt = scalarDt(Obj.typeOf(x)) ?? null;
     return s;
   }
-  return null;
+  if (!isRational(x)) return null;
+  const q = rationalScalar(x);
+  // (an int64 no double holds exactly enters no array, as a NumPy integer's above)
+  if (q !== null && q.inexact && !exactWide) wideRefuse(D.int64);
+  return q;
+}
+// ------------------------------------------------------------------ Sage's Rational
+// Rewritten from public sources: NumPy's manual, "The array interface protocol" (a typestr without data: the object
+// assigned as a scalar into an array of no dimensions) and "Data type promotion in NumPy"; NEP 50; NumPy 2.4.4's
+// ctors.c (PyArray_FromInterface) and array_coercion.c (PyArray_Pack), BSD-3-Clause; Sage's tutorial "Numerical
+// Computing with Sage", page NumPy; answers printed by Sage 10.10.
+// A Rational stands for an array of no dimensions, of a dtype of its own (never "weak"): int64 where its denominator is
+// 1 and int64 holds it, object where it is an integer past that, float64 otherwise, whatever its size.
+const rationalTypes = new WeakMap<object, boolean>();
+// (by the class, looked at once: nothing of the object is called)
+function isRational(x: any): boolean {
+  if (x === null || typeof x !== "object" || Array.isArray(x) || x instanceof NDArray || x instanceof Obj.FloatBox || x instanceof Obj.PrimBox) return false;
+  const t = Obj.typeOf(x);
+  let is = rationalTypes.get(t);
+  if (is === undefined) {
+    const module = "sage.rings.rational";
+    is = t.$mro.some((c: any) => c.$tpName === `${module}.Rational`
+      || (c.$name === "Rational" && (c.$dict.get("__module__") === module || Obj.getattr(c, "__module__", null) === module)));
+    rationalTypes.set(t, is!);
+  }
+  return is!;
+}
+// (its value and dtype; null for an integer past int64, which no array of numbers holds)
+function rationalPart(x: any, name: "numerator" | "denominator"): number | bigint {
+  const v = Obj.callObj(Obj.getattr(x, name), []), u = Obj.unbox(v);
+  return typeof u === "number" || typeof u === "bigint" ? u : (Obj.unbox(Ty.intCall(v)) as number | bigint);
+}
+function rationalScalar(x: any): Weak | null {
+  if (Number(rationalPart(x, "denominator")) !== 1) return { kind: "f", v: rationalFloat(x), dt: D.float64 };
+  const n = rationalPart(x, "numerator");
+  if (Number.isSafeInteger(n)) return { kind: "i", v: n as number, dt: D.int64 };
+  const big = BigInt(n), v = Number(big);
+  if (big < I64MIN || big > I64MAX) return null;
+  return { kind: "i", v, dt: D.int64, inexact: BigInt(v) !== big, big };
+}
+// (float() of it; one past the doubles is an infinity, as Sage's)
+function rationalFloat(x: any): number {
+  try {
+    return toNum(Obj.callObj(T.float, [x]));
+  } catch (e) {
+    if (!Obj.isinstance(e, T.OverflowError)) throw e;
+    return O.truth(O.richCompare(x, 0, "__lt__")) ? -Infinity : Infinity;
+  }
+}
+const pastInt64 = (x: any): boolean => isRational(x) && rationalScalar(x) === null;
+// ------------------------------------------------------------------ Sage's Integer
+// From answers printed by Sage 10.10: an Integer that int64 does not hold is an object to NumPy, an array of one an
+// object array, computed with by its own operators and methods; Python's int is uint64 up to 2**64 - 1. Here Sage's
+// Integer is Python's int, with Sage's methods: in a session of Sage's, each int follows Integer's rule.
+const sageInts = (): boolean => Obj.lookupType(T.int, "is_prime") !== undefined;
+// (a Python int NumPy makes an object of)
+const objectInt = (x: any): boolean => typeof x === "bigint" && (x < I64MIN || x > U64MAX || (x > I64MAX && sageInts()));
+const sageGlobal = (name: string): any => Obj.getattr(Obj.hooks.importModule("sage_all"), name);
+// (an operator of the object loop: in a session of Sage's the quotient of two ints is Sage's, exact)
+const objOp = (u: any, v: any, py: string): any => {
+  if ((py === "truediv" || py === "pow") && O.isPyInt(u) && O.isPyInt(v) && (py === "truediv" || v < 0) && sageInts()) {
+    return Obj.callObj(sageGlobal("_intdiv"), py === "pow" ? [1, O.pow(u, O.neg(v))] : [u, v]);
+  }
+  return O.binaryDunder(u, v, py);
+};
+// (its array, cast to dt as NumPy casts an array: an integer wraps, a fraction is cut)
+function rationalArray(w: Weak, dt: DType): NDArray {
+  const r = empty([], w.kind === "i" ? dt : D.float64);
+  r.data[0] = w.kind === "i" ? wideItemTo(dt, scalarBig(w)) : w.v;
+  return asarray(r, dt);
+}
+// (an operand read once, where an operator or a ufunc receives it: a Rational as its array of no dimensions, or, beside
+// no array, as NumPy's scalar of that dtype. One no int64 array holds, past int64 or past the doubles' exact integers,
+// stays itself, and so does any other value)
+function readRational(x: any, scalar = false): any {
+  if (!isRational(x)) return x;
+  const w = rationalScalar(x);
+  if (w === null || w.inexact) return x;
+  if (scalar) return scalarCtors[scalarName(w.dt!)] === undefined ? x : pyScalarOf(w.dt!, [w.v], 0);
+  const r = empty([], w.dt!);
+  r.data[0] = w.v;
+  return r;
 }
 
 // NEP 50: a Python scalar takes the array's dtype when it fits its kind.
@@ -837,6 +919,25 @@ function eachRun(a: NDArray, f: ((p: number, step: number, n: number, q: number)
 }
 // Whether a bool array may hold a byte other than 0 and 1: only once one is made over memory something else writes.
 let foreignBools = false;
+// (an object array's elements as doubles, each int checked first; null where they aren't all real numbers)
+function objFloats(a: ObjArray, check: (x: any, w: Weak) => void): NDArray | null {
+  const xs = empty(a.shape, D.float64);
+  let numbers = true;
+  loop1(a.shape, a.strides, a.offset, (p, k) => {
+    const x = a.data[p], w = numbers && !isRational(x) ? pyScalar(x, true) : null;
+    if (w === null || w.kind === "c") return void (numbers = false);
+    if (w.kind === "i") check(x, w);
+    xs.data[k] = w.v;
+  });
+  return numbers ? xs : null;
+}
+// (an object array where numbers are asked for: in a session of Sage's, where a large integer alone makes one, its
+// numbers; Sage 10.10 raises a TypeError)
+function objNumbers(a: ObjArray): NDArray {
+  return (sageInts() ? objFloats(a, (_, w) => {
+    if (!Number.isFinite(w.v)) raise(T.OverflowError, "int too large to convert to float");
+  }) : null) ?? objRefuse();
+}
 // The array a loop reads for a, its values as the loops take them. Integers in a buffer's own bytes (64-bit ones, which
 // the runtime keeps as doubles, swapped or misaligned ones) are read in bulk into native storage, in the machine's
 // byte order; bools with bytes other than 0 and 1 become 0 and 1, as NumPy's loops read them (its copies keep the
@@ -1369,11 +1470,10 @@ function checkMatmulDims(a: NDArray, b: NDArray) {
 // each operand's dimensions (b at least 2-D: NumPy's in-place message), the core dimensions of the inputs, then of
 // the output, then the batch dimensions broadcast (the inputs together, then a against them: a missing dimension
 // NumPy's iterator calls a reduction, a 1 a non-broadcastable output)
-// (an object array: its product, as before, a new array; a string array: no loop, as NumPy's)
+// (an object array: the product of objects; a string array: no loop, as NumPy's)
 // The one a @= b: lib/numpy's ndarray.__imatmul__ is a wrapper that checks the slot's arguments and calls this, with
 // check its errstate check of the product (None, or a callable of a, b and the product, called before a is written)
 function imatmul(a: any, o: any, check: any): any {
-  if (isO(a)) return matmul(a, o);
   // The Python wrapper has already dispatched __array_ufunc__, including its None refusal.
   if (matmulDefers(o) && Obj.lookupType(Obj.typeOf(o), "_pyjs_inplace_operand") === undefined) return NotImplemented;
   // (b converted as np.asarray converts it, whatever it is: a range, a list, a generator, a memoryview, an
@@ -1389,10 +1489,11 @@ function imatmul(a: any, o: any, check: any): any {
   // refuses under same_kind; a string b: no loop)
   // (a string a: no loop, whatever b is)
   if (isS(a)) ufuncTypeError(`ufunc 'matmul' did not contain a loop with signature matching types (dtype('<U${a.dt.n}'), ${isS(bc) ? `dtype('<U${bc.dt.n}')` : isO(bc) ? "dtype('O')" : `dtype('${bc.dt.name}')`}) -> None`);
-  if (isO(bc)) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('O') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
-  if (isS(bc)) ufuncTypeError(`ufunc 'matmul' did not contain a loop with signature matching types (dtype('${a.dt.name}'), dtype('<U${bc.dt.n}')) -> None`);
+  const objects = isO(a);
+  if (isO(bc) && !objects) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('O') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+  if (isS(bc) && !objects) ufuncTypeError(`ufunc 'matmul' did not contain a loop with signature matching types (dtype('${a.dt.name}'), dtype('<U${bc.dt.n}')) -> None`);
   const b: NDArray = bc;
-  const rt = promote(a.dt, b.dt), ct = rt.kind === "b" ? D.bool : rt;
+  const rt: any = isO(a) ? a.dt : promote(a.dt, b.dt), ct = rt.kind === "b" ? D.bool : rt;
   if (ct !== a.dt && !sameKind(ct, a.dt)) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('${ct.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
   const sig = "with gufunc signature (n?,k),(k,m?)->(n?,m?)";
   checkMatmulDims(a, b);
@@ -1421,6 +1522,10 @@ function imatmul(a: any, o: any, check: any): any {
     }
   for (let d = 0; d < nd; d++)
     if (at(aB, d) === -1 && S[d] !== 1) raise(T.ValueError, "output operand requires a reduction along dimension -1, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.");
+  if (objects) {
+    objSetitem(a, Obj.Ellipsis, objReshape(objMatmul(a, b), a.shape));
+    return a;
+  }
   const r = matmul(a, b);
   // (lib/numpy's check of the loop's floating-point errors under np.errstate, which it keeps: called with a, b and
   // the product before a is written, so an error it raises leaves a and its views as they were)
@@ -1450,7 +1555,7 @@ function arrayPriority(o: any): number {
   const taken0 = ctrlCTakenCount();
   const cleared = (e: any): number => {
     if (!Obj.isinstance(e, T.BaseException) || ctrlCTakenCount() !== taken0) throw e;
-    if (takeCtrlC()) raise(T.KeyboardInterrupt);
+    raiseCtrlC();
     return DEFAULT;
   };
   let v: any;
@@ -1567,8 +1672,6 @@ function floatToInt(dt: DType, v: number, congruent = false): number {
   castInvalid = true;
   return -2147483648;
 }
-// (np.errstate's 'invalid' mode, which lib/numpy's seterr keeps here: "ignore", "warn" or "raise")
-let invalidMode = "warn";
 // (the operation the warning names, as NumPy's does: "cast", or what lib/numpy sets while it stores a result into
 // out=, a ufunc's name or "reduce")
 let castLabel = "cast";
@@ -1576,11 +1679,8 @@ let castLabel = "cast";
 function warnInvalidCast(): void {
   if (!castInvalid) return;
   castInvalid = false;
-  if (invalidMode === "ignore") return;
-  const msg = `invalid value encountered in ${castLabel}`;
-  if (invalidMode === "raise") raise(T.FloatingPointError, msg);
   // (stacklevel 1, as NumPy's C code warns: the frames of lib/numpy's functions standing for C are not counted)
-  Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 1]);
+  scalarStatus("invalid", castLabel);
 }
 // (NumPy's ComplexWarning, once per cast of complex values to a real dtype other than bool: the imaginary parts
 // dropped; issued through warnings.warn, which a runtime test without the interpreter replaces)
@@ -1623,6 +1723,12 @@ export function rawWords(dt: DType, d: any): [any, number] {
   return [d, 1];
 }
 function assign(out: NDArray, src: NDArray) {
+  if (!fpWatch) return assignRaw(out, src);
+  if (src.data.buffer === out.data.buffer) src = copy(src);
+  assignRaw(out, src);
+  if (out.size > 0) fpCast(src, out);
+}
+function assignRaw(out: NDArray, src: NDArray) {
   writable(out);
   // overlapping storage (a[1:] = a[:-1], a[:] = a[::-1]): read from a copy
   if (src.data.buffer === out.data.buffer) src = copy(src);
@@ -1717,51 +1823,23 @@ function isSeq(x: any): boolean {
   return Array.isArray(x) || (x !== null && typeof x === "object" && typeName(x) === "range");
 }
 function seqItems(x: any): any[] {
-  return Array.isArray(x) ? x : O.toArray(x);
+  return Array.isArray(x) && !ownIter(x) ? x : O.toArray(x);
 }
-// Any other sequence as NumPy's discovery finds one (PySequence_Check: a type with __getitem__, no dict), with a length:
-// a deque, a UserList, a ChainMap (its keys) or a class of the user's own. Not what is an array of its own (one with
-// __array__, a buffer), a NumPy or Python scalar, text or bytes
+// (a list or tuple subclass with an __iter__ of its own: its items are what that gives, as PySequence_Fast's)
+const ownIter = (x: any): boolean => Array.isArray(x) && (x as any).$cls !== undefined && !O.arrayByItems(x);
 // (a class of Sage's polynomials; one of these is one object to NumPy, as in Sage, but in one variable over the fields
 // whose polynomials it reads by their coefficients there)
 const sagePoly = (t: any): boolean => Obj.lookupType(t, "leading_coefficient") !== undefined
   && t.$mro.some((c: any) => c.$dict.has("leading_coefficient") && /^_?sage_/.test(String(c.$dict.get("__module__"))));
 const polyCoefficients = (x: any): boolean => typeName(x) !== "MPolynomial"
   && /^((Real|Complex) (Double|Interval)|Complex|Number|Cyclotomic|Algebraic( Real)?) Field|^Symbolic Ring$/.test(String(Obj.callObj(T.str, [Obj.callObj(Obj.getattr(x, "base_ring"), [])])));
-let oneObject: WeakSet<object> | null = null; // (those whose items can't be read, while one fromPy reads its data)
+// Any other sequence as NumPy's discovery finds one (seqLike), a deque, a UserList or a class of the user's own, for an
+// operand: no array.array, a buffer, and no scalar of NumPy's
 function isOtherSeq(x: any): boolean {
-  if (x === null || typeof x !== "object" || Array.isArray(x) || anyArray(x) || x instanceof FlatIter || x instanceof DType
-      || x instanceof StrDType || x instanceof ObjDType || x instanceof Obj.FloatBox || x instanceof Obj.PrimBox || x instanceof Obj.PyBytes
-      || x instanceof PyArray || isSeq(x)) return false;
-  const t = Obj.typeOf(x);
-  // (a mappingproxy too is no sequence to NumPy: one object, as a dict)
-  if (t === T.memoryview || t === T.bytearray || t.$name === "mappingproxy" || Obj.lookupType(t, "__getitem__") === undefined) return false;
-  if (sagePoly(t)) return polyCoefficients(x) && !oneObject?.has(x);
-  if (Obj.lookupType(t, "__len__") === undefined) return false;
-  return !Obj.isinstance(x, T.dict) && pyScalar(x) === null && !hasArrayProtocol(x) && !oneObject?.has(x);
+  return seqLike(x) && !(x instanceof PyArray) && !(x instanceof FlatIter) && pyScalar(x) === null;
 }
-// Its items, read once by iteration, as NumPy's PySequence_Fast; null for one NumPy takes as a single object: no length
-// (its __len__ raises, a RecursionError or MemoryError apart), or a KeyError from its items, as a mapping gives
-function otherSeqItems(x: any): any[] | null {
-  if (!isOtherSeq(x)) return null;
-  if (sagePoly(Obj.typeOf(x))) return O.toArray(Obj.callObj(Obj.getattr(x, "list"), []));
-  const one = (): null => {
-    oneObject?.add(x);
-    return null;
-  };
-  try {
-    O.len(x);
-  } catch (e) {
-    if (Obj.isinstance(e, T.Exception) && !Obj.isinstance(e, T.RecursionError) && !Obj.isinstance(e, T.MemoryError)) return one();
-    throw e;
-  }
-  try {
-    return O.toArray(x);
-  } catch (e) {
-    if (Obj.isinstance(e, T.KeyError)) return one();
-    throw e;
-  }
-}
+// Its items, read once (userSeq); null for one NumPy takes as a single object
+const otherSeqItems = (x: any): any[] | null => (isOtherSeq(x) ? userSeq(x) : null);
 // (a sequence holding an item NumPy discovers as an object, such as a Fraction or None: an object array to it)
 // (the same for full's list fill, read in one pass to NumPy's 64 dimensions: an item that is no Python or NumPy
 // scalar, string, bytes, array or object with __array__, such as a Fraction, a Decimal or None)
@@ -1774,7 +1852,10 @@ function holdsObjectItem(x: any, depth: number): boolean {
     if (typeof v === "number" || typeof v === "boolean" || v instanceof Obj.FloatBox) continue;
     if (isSeq(v) && !strLike(v) && !protocolSeq(v)) {
       if (holdsObjectItem(v, depth + 1)) return true;
-    } else if (!anyArray(v) && !strLike(v) && !(v instanceof Obj.PyBytes) && pyScalar(v, true) === null && !hasArrayProtocol(v) && !isOtherSeq(v)) return true;
+    } else if (typeof v === "object" && pyScalar(v, true) === null && seqLike(v)) {
+      const items = userSeq(v);
+      if (items === null || holdsObjectItem(items, depth + 1)) return true;
+    } else if (!anyArray(v) && !strLike(v) && !(v instanceof Obj.PyBytes) && pyScalar(v, true) === null && !hasArrayProtocol(v)) return true;
   }
   return false;
 }
@@ -1789,28 +1870,9 @@ function nestedTooDeep(): never {
   return raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${MAX_DIMS}.`) as never;
 }
 
-// Sage mode's rational (lib/sage_all.py's Rational, a fractions.Fraction subclass, or a subclass of it) as the 0-d
-// array Sage's numpy makes of it through its __array_interface__ (sage/rings/rational.pyx): an integer an int64
-// holds as int64, any other value a float64; null for an integer past int64 (an object there, as NumPy's
-// discovery and object loop take it, plain Fraction's way) and for anything that is no Sage rational. So
-// np.array([1/2, 1/3]) is float64, np.array([1, 3/1]) int64, np.arange(3, dtype=np.int8) + 3/1 int64 and
-// np.arange(3) < 1/2 [True, False, False], as in Sage 10.10; a plain Fraction keeps NumPy's object behaviour
-function sageArray(x: any): NDArray | null {
-  if (x === null || typeof x !== "object" || x instanceof NDArray) return null;
-  if (!Obj.typeOf(x).$mro.some((t: any) => t.$name === "Rational" && t.$dict.get("__module__") === "sage_all")) return null;
-  const n = Obj.getattr(x, "_numerator");
-  if (!O.truth(O.eq(Obj.getattr(x, "_denominator"), 1))) {
-    const a = empty([], D.float64);
-    a.data[0] = Ty.floatCallSafe(x)!;
-    return a;
-  }
-  if (typeof n === "bigint" && (n > I64MAX || n < I64MIN)) return null;
-  // (an int64 a double doesn't hold exactly: refused, as a Python int is, never rounded)
-  if (typeof n === "bigint" && BigInt(Number(n)) !== n) wideRefuse(D.int64);
-  const a = empty([], D.int64);
-  a.data[0] = Number(n);
-  return a;
-}
+
+// (sequences walked: an interrupt is looked for every 1024)
+let discovered = 0;
 
 // Shape and dtype of nested Python data. (shapeOnly: a dtype was given, so
 // an element is converted once, by fill, through that dtype's protocol
@@ -1835,9 +1897,11 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
   }
   if (isSeq(x)) {
     if (protocolSeq(x)) throw PROTOCOL;
+    if (ownIter(x)) throw SEQS;
     if (depth >= MAX_DIMS) nestedTooDeep();
     const items = seqItems(x);
     setDim(shape, depth, items.length);
+    if ((++discovered & 1023) === 0) O.pollInterrupt();
     for (const it of items) discover(it, depth + 1, shape, kinds, shapeOnly, strings);
     // Empty sequences end here too. A sibling array with more dimensions
     // must not supply a trailing shape for the empty sequence.
@@ -1847,36 +1911,33 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
     }
     return;
   }
-  // (a Sage rational: a scalar at this depth, as a float there is (ragged data refused with NumPy's ValueError), of
-  // its 0-d array's dtype, sageArray's)
-  const q = sageArray(x);
-  if (q !== null) {
-    scalarAt(depth, shape);
-    kinds.dt = kinds.dt ? promote(kinds.dt, q.dt) : q.dt;
-    return;
-  }
   // (a bytearray or memoryview among the elements: an array of its items, as NumPy's discovery reads its buffer)
   const buf = nestedBuffer(x);
   if (buf !== null) return discover(buf, depth, shape, kinds, shapeOnly);
   if (shape.length > depth) {
-    if (hasArrayProtocol(x) || isOtherSeq(x)) throw PROTOCOL;
+    if (hasArrayProtocol(x)) throw PROTOCOL;
+    if (typeof x === "object" && seqLike(x)) throw SEQS;
     inhomogeneous(depth, shape);
   }
   shape.leaf ??= depth;
   if (shape.leaf !== depth) {
-    if (hasArrayProtocol(x) || isOtherSeq(x)) throw PROTOCOL;
+    if (hasArrayProtocol(x)) throw PROTOCOL;
+    if (typeof x === "object" && seqLike(x)) throw SEQS;
     inhomogeneous(Math.min(depth, shape.leaf), shape);
   }
   // With an explicit numeric dtype, convert the original Python value in fill.
   // A detour through Unicode would stringify numbers and strip trailing NULs.
   if (shapeOnly && (strings || !strLike(x))) {
-    if (hasArrayProtocol(x) || isOtherSeq(x)) throw PROTOCOL;
+    if (hasArrayProtocol(x)) throw PROTOCOL;
+    if (typeof x === "object" && seqLike(x)) throw SEQS;
     return;
   }
-  const w = pyScalar(x);
+  // (a Rational's integer no double holds is refused where it is stored: beside None it stays an object)
+  const w = pyScalar(x, isRational(x));
   if (w === null) {
-    if (hasArrayProtocol(x) || isOtherSeq(x)) throw PROTOCOL;
+    if (hasArrayProtocol(x)) throw PROTOCOL;
     if (strLike(x)) throw STRS;
+    if (typeof x === "object" && seqLike(x)) throw SEQS;
     // A later Unicode element promotes bytes to Unicode in either order.
     if (strings && x instanceof Obj.PyBytes) {
       kinds.bytes = true;
@@ -1885,7 +1946,8 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
     // (an object that is no Python or NumPy number, one with __float__ or __index__ (a Decimal, a Fraction) too, is
     // an object array's element for a caller that takes one, as NumPy's discovery makes it, its __float__ never
     // called; else read as a float)
-    if (kinds.objOK) throw OBJS;
+    // (nor is a Rational past int64 ever rounded to a float)
+    if (kinds.objOK || isRational(x)) throw OBJS;
     const f = Ty.floatCallSafe(x);
     if (f === undefined) throw OBJS;
     kinds.dt = kinds.dt ? promote(kinds.dt, D.float64) : D.float64;
@@ -1893,7 +1955,7 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
   }
   // (a Python int that neither int64 nor uint64 holds: an object array, as NumPy's discovery; in any mix, before
   // promotion, so it never becomes a float64)
-  if (w.big !== undefined && w.dt === null && (w.big > U64MAX || w.big < I64MIN)) {
+  if (w.big !== undefined && w.dt === null && objectInt(w.big)) {
     (kinds as { big?: bigint }).big ??= w.big;
     throw OBJS;
   }
@@ -1907,14 +1969,8 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
 function pyIntDtype(w: Weak): DType {
   return w.kind === "i" && w.dt === null && w.big !== undefined && w.big > I64MAX && w.big <= U64MAX ? D.uint64 : scalarDtype(w);
 }
-// Whether a Python int is past both int64 and uint64: an object array's, as NumPy discovers it.
-const pyIntPastWide = (w: Weak | null) => w !== null && w.kind === "i" && w.dt === null && w.big !== undefined && (w.big > U64MAX || w.big < I64MIN);
-// (a scalar at depth d: refused where the data nests deeper, or where another scalar sits at a different depth)
-function scalarAt(d: number, shape: number[] & { leaf?: number }) {
-  if (shape.length > d) inhomogeneous(d, shape);
-  shape.leaf ??= d;
-  if (shape.leaf !== d) inhomogeneous(Math.min(d, shape.leaf), shape);
-}
+// Whether a Python int is past both int64 and uint64 (Sage's: past int64): an object array's, as NumPy discovers it.
+const pyIntPastWide = (w: Weak | null) => w !== null && w.kind === "i" && w.dt === null && w.big !== undefined && objectInt(w.big);
 function setDim(shape: number[] & { leaf?: number }, d: number, n: number) {
   if (shape.length === d) shape.push(n);
   else if (shape.length < d) inhomogeneous(d, shape);
@@ -1925,10 +1981,255 @@ function setDim(shape: number[] & { leaf?: number }, d: number, n: number) {
 // (NumPy's NPY_MAXDIMS: data nested deeper, a list that contains itself among them, is refused when the
 // dtype is discovered; an object dtype keeps what lies deeper as elements, objFromPy)
 const OBJ_MAXDIMS = 64;
-function tooDeep(): never {
-  return raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${OBJ_MAXDIMS}.`);
+function tooDeep(limit = OBJ_MAXDIMS): never {
+  return raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${limit}.`);
 }
+// (the errors a walk raised at the first misfit: fromPy names the shape NumPy's walk of all the data finds)
+const RAGGED = new WeakSet<object>();
 function inhomogeneous(d: number, shape: number[]): never {
+  try {
+    return raggedError(d, shape);
+  } catch (e) {
+    RAGGED.add(e as object);
+    throw e;
+  }
+}
+// NumPy's PyArray_DiscoverDTypeAndShape_Recursive and update_shape (numpy/_core/src/multiarray/array_coercion.c), the
+// shape alone: a scalar or an array ends the dimensions where it lies, a sequence of another length the ones before it.
+// An empty sequence only ends them, so data can keep one shape with an array that doesn't fit it: NumPy's assignment
+// then refuses the array, by broadcasting. Raises either error, or what an object's own __array__ or items raise where
+// the walk meets them; where the data has a shape, returns it as read: each sequence of a class of its own (userSeq,
+// ownIter) as the list of its items, and beside one the arrays its objects gave, so that nothing is read again.
+// limit: the dimensions of the part of an array assigned to; dt: the dtype given, which an __array__ is asked for.
+function checkRagged(x: any, limit = MAX_DIMS, dt: DType | StrDType | ObjDType | null = null): any {
+  const shape: number[] = [];
+  let rank = limit, ended = false, ragged = false;
+  // (state: how often the walk learned something. A list met again at the same depth, having taught nothing since,
+  // teaches nothing now: so lists shared many times over, exponentially many paths, are walked once for each step.
+  // Only one holding another sequence is remembered, as the innermost ones, often many, multiply no paths)
+  let state = 0, seqs = 0;
+  const update = (at: number, dims: number[], seq: boolean): boolean => {
+    const rank0 = rank, ended0 = ended, ragged0 = ragged;
+    let ok = true, n = dims.length;
+    if (at + n > rank) {
+      ok = false;
+      n = rank - at;
+    } else if (!seq && rank !== at + n) {
+      rank = at + n;
+      if (ended) ok = false;
+    }
+    for (let i = 0; i < n; i++) {
+      if (!ended) {
+        if (shape[at + i] !== dims[i]) state++;
+        shape[at + i] = dims[i];
+      } else if (shape[at + i] !== dims[i]) {
+        rank = at + i;
+        ok = false;
+        break;
+      }
+    }
+    if (!seq) ended = true;
+    if (!ok) ragged = true;
+    if (rank !== rank0 || ended !== ended0 || ragged !== ragged0) state++;
+    return ok;
+  };
+  const arrays: [number, number[]][] = [];
+  const known = new Map<any, number[]>();
+  let polled = 0;
+  const walk = (v: any, at: number): any => {
+    if ((++polled & 4095) === 0) O.pollInterrupt();
+    if (at > 0 && v instanceof PyArray && v.tc === "u" && v.n === 0 && !(dt instanceof DType)) {
+      // (an empty buffer of characters: its dtype counts)
+      arrays.push([at, [0]]);
+      update(at, [0], false);
+      return strEmpty([0], strDtype(1));
+    }
+    const b = v instanceof FlatIter ? { n: flatArray(v).size } : anyArray(v) ? null : bufferItems(v);
+    if (b !== null || anyArray(v)) {
+      const dims = b !== null ? [b.n] : v.shape;
+      arrays.push([at, dims]);
+      update(at, dims, false);
+      return v;
+    }
+    const list = isSeq(v) && !strLike(v);
+    if (v !== null && typeof v === "object" && (list ? Obj.typeOf(v) !== T.list && Obj.typeOf(v) !== T.tuple : !strLike(v))) {
+      const own = askedArray(v, dt);
+      if (own !== null) {
+        // (the value's own array is broadcast as any array given)
+        if (at === 0) {
+          rank = own.shape.length;
+          return v;
+        }
+        arrays.push([at, own.shape]);
+        update(at, own.shape, false);
+        // (an array without dimensions: the object is one element, itself)
+        return own.shape.length > 0 && anyArray(own) ? own : v;
+      }
+    }
+    if (list || (v !== null && typeof v === "object" && seqLike(v))) {
+      if (at === rank) {
+        // (no dimension left: the sequence, its items not read, ends the shape here, as a scalar would; one without a
+        // length is a scalar)
+        if (list || hasLen(v)) {
+          if (!ragged) state++;
+          ragged = true;
+        } else seqsRead?.add(v);
+        update(at, [], false);
+        return v;
+      }
+      const inner = ++seqs, seen = known.size > 0 ? known.get(v) : undefined;
+      if (seen !== undefined && seen[at] === state) return v;
+      const items = list ? seqItems(v) : userSeq(v);
+      if (items !== null) {
+        const before = state;
+        let out: any = list && !ownIter(v) ? v : items;
+        if (update(at, [items.length], true)) {
+          if (items.length === 0 && (!ended || rank !== at + 1)) {
+            ended = true;
+            rank = at + 1;
+            state++;
+          }
+          for (let i = 0; i < items.length; i++) {
+            const it = items[i], w = walk(it, at + 1);
+            if (w !== it) (out === v || out === items ? (out = items.slice()) : out)[i] = w;
+          }
+        }
+        // (a sequence that reading may change is read at each of its places)
+        if (out === v && state === before && seqs !== inner) {
+          if (seen !== undefined) seen[at] = state;
+          else {
+            const depths: number[] = [];
+            depths[at] = state;
+            known.set(v, depths);
+          }
+        }
+        return out;
+      }
+    }
+    update(at, [], false);
+    return v;
+  };
+  const read = walk(x, 0);
+  if (ragged && rank === limit) tooDeep(limit);
+  if (ragged) raggedError(rank, shape);
+  for (const [at, dims] of arrays) if (at + dims.length > rank) objectBroadcast(dims, shape.slice(at, rank));
+  return read;
+}
+// (whether the data holds a sequence of a class of its own, for the walk above to read once, before anything else does)
+function holdsSeqs(x: any): boolean {
+  let seen: Set<any> | null = null, polled = 0;
+  const holds = (v: any, depth: number): boolean => {
+    if (v === null || typeof v !== "object" || v instanceof Obj.FloatBox || v instanceof Obj.PrimBox) return false;
+    // (an array.array of characters alone is an array of strings, charArray's)
+    if (!Array.isArray(v)) return seqLike(v) && !(depth === 0 && v instanceof PyArray);
+    const plain = (v as any).$cls === undefined;
+    if (!plain && protocolSeq(v)) return false;
+    if (!plain && ownIter(v)) return true;
+    if (depth >= MAX_DIMS) return false;
+    for (let i = 0; i < v.length; i++) {
+      if ((++polled & 4095) === 0) O.pollInterrupt();
+      const it = v[i];
+      if (it === null || typeof it !== "object") continue;
+      if (Array.isArray(it)) {
+        // (a list shared in the data is looked through once)
+        if (seen?.has(it)) continue;
+        (seen ??= new Set()).add(it);
+      }
+      if (holds(it, depth + 1)) return true;
+    }
+    return false;
+  };
+  return holds(x, 0);
+}
+function readData(x: any, limit = MAX_DIMS, dt: DType | StrDType | ObjDType | null = null): any {
+  return holdsSeqs(x) ? checkRagged(x, limit, dt) : x;
+}
+// (whether an error of len() makes an object one without a length, as NumPy's discovery takes it: not one of the stack or
+// of memory)
+const noLength = (e: unknown): boolean => Obj.isinstance(e, T.Exception) && !Obj.isinstance(e, T.RecursionError) && !Obj.isinstance(e, T.MemoryError);
+function hasLen(v: any): boolean {
+  try {
+    O.len(v);
+    return true;
+  } catch (e) {
+    if (!noLength(e)) throw e;
+    return false;
+  }
+}
+// (the shape of what each object's __array__ gave, null for no array, or what it raised, and in which conversion: the
+// walk for the shape asks none again. The array itself isn't kept)
+const ASKED = new WeakMap<object, { op: number; shape?: number[] | null; e?: unknown }>();
+let conversions = 0, conversion = 0;
+function askedArray(v: any, dt: DType | StrDType | ObjDType | null): { shape: number[] } | null {
+  const had = ASKED.get(v);
+  if (had !== undefined && had.op === conversion) {
+    if (had.shape === undefined) throw had.e;
+    return had.shape !== null ? { shape: had.shape } : raise(T.ValueError, "object __array__ method not producing an array");
+  }
+  let m: any;
+  try {
+    m = arrayMethod(v);
+  } catch (e) {
+    // (a NumPy integer no double holds is a scalar here; an __array__ raising AttributeError is none, as NumPy's)
+    if (!Obj.isinstance(e, T.NotImplementedError) && !Obj.isinstance(e, T.AttributeError)) throw e;
+    return null;
+  }
+  return m === undefined ? null : viaArrayProtocol(v, dt, undefined, true, m, true, [], true);
+}
+// (whether NumPy, which finds the shape before it converts a value, may refuse the shape where e was raised here)
+const shapeFirst = (e: unknown): boolean =>
+  RAGGED.has(e as object) || (Obj.isinstance(e, T.Exception) && !Obj.isinstance(e, T.MemoryError) && !Obj.isinstance(e, T.RecursionError));
+function deeper(v: any, n: number, last: boolean): boolean {
+  for (; n > 0; n--) {
+    if (!Array.isArray(v) || v.length === 0) return false;
+    v = v[last ? v.length - 1 : 0];
+  }
+  return Array.isArray(v);
+}
+// (a value read into a part of an array: where it can't be, or doesn't fit, NumPy has looked at its shape first, for no
+// more dimensions than the part has. An exception of the data's own code comes out where that walk meets it)
+function intoPart<A>(part: number[], value: any, dt: DType | StrDType, make: (value: any) => A): A {
+  // (lists nested deeper than the part, by the first and the last items: refused before any is converted)
+  if (part.length > 0 && Array.isArray(value) && (deeper(value, part.length, false) || deeper(value, part.length, true))) checkRagged(value, part.length, dt);
+  if (part.length > 0) value = readData(value, part.length, dt);
+  try {
+    return make(value);
+  } catch (e) {
+    if (part.length > 0 && !anyArray(value) && shapeFirst(e)) checkRagged(value, part.length, dt);
+    throw e;
+  }
+}
+// (a dtype that isn't supported here for data of a shape NumPy refuses: the shape's error, as NumPy's)
+function dtypeFor(x: any, dtype: any): void {
+  try {
+    anySpec(dtype);
+  } catch (e) {
+    if (!Obj.isinstance(e, T.NotImplementedError)) throw e;
+    raggedAgain(x, e);
+  }
+}
+// (what a walk raised at the first misfit, or for a value that can't be converted: NumPy looks at the shape first)
+function raggedAgain(x: any, e: any, dtype: any = null): never {
+  if (shapeFirst(e)) {
+    let dt: any = null;
+    try {
+      dt = dtype === null || dtype === undefined ? null : anySpec(dtype);
+    } catch (e2) {
+      // (what is no dtype is refused before the data is looked at)
+      if (!Obj.isinstance(e2, T.NotImplementedError)) throw e;
+    }
+    checkRagged(x, MAX_DIMS, dt);
+  }
+  throw e;
+}
+function wholeShape<A>(x: any, make: () => A, dtype: any = null): A {
+  try {
+    return make();
+  } catch (e) {
+    return raggedAgain(x, e, dtype);
+  }
+}
+function raggedError(d: number, shape: number[]): never {
   const dims = shape.slice(0, d);
   const shown = `(${dims.join(", ")}${dims.length === 1 ? "," : ""})`;
   return raise(T.ValueError, `setting an array element with a sequence. The requested array has an inhomogeneous shape after ${d} dimensions. The detected shape was ${shown} + inhomogeneous part.`);
@@ -1971,20 +2272,14 @@ function stdNumberLoop(a: NDArray, o: any, f: (x: any, y: any) => any, cmp: bool
 // (an element that is a bytearray or a live memoryview: its items as an array, bufferArray's; anything else null)
 function nestedBuffer(x: any): NDArray | null {
   if (x === null || typeof x !== "object" || x instanceof NDArray || x instanceof Obj.FloatBox) return null;
-  if (x instanceof PyArray && x.tc === "u") return charArray(x) as any;
   const b = bufferItems(x);
   return b === null ? null : bufferArray(b, null);
-}
-// (an array.array of characters: strings of one character each, "<U1" where it has none too)
-function charArray(x: PyArray): StrArray {
-  const out = strEmpty([x.n], strDtype(1));
-  O.toArray(x).forEach((c: any, i: number) => (out.data[i] = strStore(c, 1)));
-  return out;
 }
 
 // Write nested Python data into a fresh array.
 function floatCastOverflow(dt: DType, v: number): boolean {
   if (dt.name !== "float32" || !Number.isFinite(v) || Number.isFinite(Math.fround(v))) return false;
+  fpWeaks++;
   scalarStatus("over", "cast");
   return true;
 }
@@ -1992,10 +2287,25 @@ function fill(out: NDArray, x: any) {
   const d = out.data, cplx = out.dt.cplx, dt = out.dt;
   let k = 0;
   const put = (v: any) => {
-    v = sageArray(v) ?? nestedBuffer(v) ?? v;
+    // (a NumPy number into an integer dtype: cast as its array is, where it is the whole data, and an integer into an
+    // unsigned dtype anywhere; else read as a Python number of its value, below)
+    if (dt.isInt && v instanceof Obj.PrimBox) {
+      const from = scalarDt(Obj.typeOf(v));
+      if (from !== undefined && (v === x ? from.isInt || from.kind === "f" : dt.kind === "u" && from.isInt)) {
+        if (from.isInt) d[k++] = wideItemTo(dt, scalarBig(pyScalar(v, true)!));
+        else {
+          castInvalid = false;
+          d[k++] = floatToInt(dt, pyScalar(v)!.v);
+          warnInvalidCast();
+        }
+        return;
+      }
+    }
+    v = nestedBuffer(v) ?? v;
     if (v instanceof StrArray || v instanceof NDArray || v instanceof ObjArray) {
-      const c = v instanceof NDArray ? copy(v, dt) :
+      const before = fpCasts, c = v instanceof NDArray ? copy(v, dt) :
         (v instanceof StrArray ? strAstype(v, dt) : objAstype(v, dt, "C")) as NDArray;
+      if (fpWatch && fpCasts === before) fpCast(v, c);
       const w = cplx ? 2 : 1;
       d.set(c.data.subarray(0, c.size * w), k * w);
       k += c.size;
@@ -2019,7 +2329,7 @@ function fill(out: NDArray, x: any) {
       // (complex() takes no bytes: NumPy reads them as UTF-8 text)
       if (cplx && v instanceof Obj.PyBytes) v = Obj.callObj(Obj.getattr(v, "decode"), ["utf-8"]);
       v = Obj.callObj(cplx ? T.complex : dt.isInt ? T.int : T.float, [v]);
-      if (dt.name === "float32") floatCastOverflow(dt, toNum(v));
+      if (dt.name === "float32" && !fpWatch) floatCastOverflow(dt, toNum(v));
     }
     if (cplx && v !== null && typeof v === "object" && putCplxWords(d, k, v.$cw)) {
       // (a complex scalar's NaN words, pyScalarOf's)
@@ -2027,8 +2337,13 @@ function fill(out: NDArray, x: any) {
       const c = toC(v);
       d[2 * k] = c[0];
       d[2 * k + 1] = c[1];
+      if (fpWatch && dt === D.complex64) fpItem(v, c);
     } else if (v !== null && typeof v === "object" && v.$f32 !== undefined && f32Bits(d) !== d) f32Bits(d)[k] = v.$f32; // (a float32 NaN scalar's bits, pyScalarOf's)
-    else d[k] = castNum(dt, toNum(v, dt));
+    else {
+      const n = toNum(v, dt);
+      d[k] = castNum(dt, n);
+      if (fpWatch && dt.name === "float32") fpItem(v, [n]);
+    }
     k++;
   };
   put(x);
@@ -2116,7 +2431,7 @@ export function admitWide(v: any, dt: DType): number {
   const u = Obj.unbox(v);
   if (u !== v) return admitWide(u, dt);
   if (v !== null && typeof v === "object" && v.$npscalar !== undefined) return admitWide(v.$npscalar, dt);
-  refusePyComplex(dt, v);
+  if (v instanceof PyComplex) return complexInto(dt, v);
   // (another object as NumPy converts it: __int__, then __index__; one
   // with neither refused, its __float__ never called)
   if (ownInt !== undefined || Obj.lookupType(t, "__index__") !== undefined) return admitWide(Ty.intCall(v), dt);
@@ -2129,7 +2444,30 @@ function isPyFloat(v: any): boolean {
   const u = typeof v === "object" && v !== null ? Obj.unbox(v) : v;
   return (typeof u === "number" && !Number.isInteger(u)) || u instanceof Obj.FloatBox || isFloatScalar(v);
 }
+// (the methods an instance of a subclass of int or float, no NumPy scalar, converts itself by where its class defines
+// them: float() for a float dtype, int() for an integer one, complex() for a complex one)
+const OWN_METHODS: Record<string, string[]> = { f: ["__float__"], i: ["__int__"], c: ["__complex__"] };
+const ownMethods = new WeakMap<object, string>();
+function convertsItself(v: any, dt: DType): boolean {
+  if (!(v instanceof Obj.PrimBox)) return false;
+  const t = Obj.typeOf(v);
+  let has = ownMethods.get(t);
+  if (has === undefined) {
+    has = "";
+    const base = scalarDt(t) !== undefined ? null : t.$mro.includes(T.int) ? T.int : t.$mro.includes(T.float) ? T.float : null;
+    if (base !== null) {
+      for (const k of ["f", "i", "c"]) if (OWN_METHODS[k].some((m) => Obj.lookupType(t, m) !== Obj.lookupType(base, m))) has += k;
+      // (complex() takes an int's __float__; a float's value it reads itself)
+      if (base === T.int && has.startsWith("f") && !has.endsWith("c")) has += "c";
+      // (into bool its truth, never another of its values)
+      if (has !== "") has += "b";
+    }
+    ownMethods.set(t, has);
+  }
+  return has !== "" && has.includes(dt.isInt ? "i" : dt.kind);
+}
 function toNum(v: any, dt?: DType): number {
+  if (dt !== undefined && dt.kind !== "b" && v instanceof Obj.PrimBox && convertsItself(v, dt)) return toNum(Obj.callObj(dt.isInt ? T.int : T.float, [v]), dt);
   // (None into a float dtype is NaN and into bool False, as NumPy converts it; into an integer one int()'s TypeError
   // below)
   if (v === null && dt !== undefined && (dt.kind === "f" || dt.kind === "b")) return dt.kind === "f" ? NaN : 0;
@@ -2168,9 +2506,9 @@ function toNum(v: any, dt?: DType): number {
   if (typeof v === "boolean") return +v;
   // (a NumPy complex scalar into a float dtype: its real part, with NumPy's ComplexWarning for each value, as NumPy's
   // cast of the scalar; a Python complex is refused below)
-  if (dt && dt.kind === "f" && v !== null && typeof v === "object" && (typeName(v) === "complex128" || typeName(v) === "complex64")) {
-    const c = v instanceof PyComplex ? v : v.$npscalar instanceof PyComplex ? v.$npscalar : Obj.unbox(v);
-    if (c instanceof PyComplex) {
+  if (dt && dt.kind === "f" && v !== null && typeof v === "object") {
+    const c = v instanceof PyComplex ? v : v.$npscalar;
+    if (c instanceof PyComplex && isNpComplex(v)) {
       warnComplexCast();
       return c.re;
     }
@@ -2185,17 +2523,88 @@ function toNum(v: any, dt?: DType): number {
     }
     // (into int64 or uint64 only if a double holds it exactly)
     if (dt && isWide(dt) && BigInt(Number(v)) !== v) wideRefuse(dt);
+    if (dt && dt.kind === "f") pastDouble(v);
     return Number(v);
   }
   const u = Obj.unbox(v);
   if (u !== v) return toNum(u, dt);
   if (v instanceof Obj.FloatBox) return v.v;
   if (v !== null && typeof v === "object" && v.$npscalar !== undefined) return toNum(v.$npscalar, dt);
-  if (dt !== undefined) refusePyComplex(dt, v);
-  if (v instanceof PyComplex) raise(T.TypeError, "can't convert complex to float");
-  const f = Ty.floatCallSafe(v);
-  if (f === undefined) return raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(v)}'`);
+  if (v instanceof PyComplex) {
+    if (dt) return complexInto(dt, v);
+    raise(T.TypeError, "can't convert complex to float");
+  }
+  // (into an integer dtype by int(), which takes no __float__)
+  if (dt && dt.isInt && v !== null && typeof v === "object" && !INT_METHODS.some((m) => Obj.lookupType(Obj.typeOf(v), m) !== undefined)) notNumber(dt, v);
+  if (dt && dt.isInt && v !== null && typeof v === "object" && !anyArray(v) && !hasArrayProtocol(v)) return toNum(Ty.intCall(v), dt);
+  const f = isRational(v) ? rationalFloat(v) : Ty.floatCallSafe(v);
+  if (f === undefined) return notNumber(dt, v);
   return f;
+}
+// (a NumPy complex scalar into an integer dtype: its real part cast, with NumPy's ComplexWarning; a Python complex is
+// no number there)
+function complexInto(dt: DType, v: PyComplex): number {
+  // (a subclass of complex with a __float__ or an __int__ of its own, read by it)
+  if (!isNpComplex(v) && dt.kind !== "b" && Obj.lookupType(Obj.typeOf(v), dt.isInt ? "__int__" : "__float__") !== undefined)
+    return toNum(Obj.callObj(dt.isInt ? T.int : T.float, [v]), dt);
+  if (!dt.isInt || !isNpComplex(v)) return notNumber(dt, v);
+  warnComplexCast();
+  // (into a signed type by int(), checked; into an unsigned one cast)
+  if (dt.kind === "i") return toNum(O.mkfloat(v.re), dt);
+  castInvalid = false;
+  const r = floatToInt(dt, v.re);
+  warnInvalidCast();
+  return r;
+}
+const INT_METHODS = ["__int__", "__index__", "__trunc__"];
+// (whether an object with items has a conversion of its own into the dtype: one value of it is that number, its items
+// never read)
+function ownConversion(dt: DType, v: any): boolean {
+  const own = dt.isInt ? INT_METHODS : dt.cplx ? ["__complex__", "__float__", "__index__"] : dt.kind === "b" ? [] : ["__float__", "__index__"];
+  return own.some((m) => Obj.lookupType(Obj.typeOf(v), m) !== undefined);
+}
+// (a value that is no number, refused in the words of the Python call NumPy converts it by: int() for an integer dtype)
+function notNumber(dt: DType | undefined, v: any): never {
+  if (dt?.kind === "f" && v !== null && typeof v === "object" && !anyArray(v)) {
+    const t = Obj.typeOf(v);
+    if (Obj.lookupType(t, "__getitem__") !== undefined && Obj.lookupType(t, "__len__") !== undefined && !noSeq(t))
+      raise(T.ValueError, "setting an array element with a sequence.");
+  }
+  return raise(T.TypeError, dt?.isInt ? `int() argument must be a string, a bytes-like object or a real number, not '${typeName(v)}'`
+    : dt?.cplx ? `must be real number, not ${typeName(v)}` : `float() argument must be a string or a real number, not '${typeName(v)}'`) as never;
+}
+// (a Python int past a double's range into a float or complex dtype)
+function pastDouble(v: any): void {
+  if (typeof v === "bigint" && !Number.isFinite(Number(v))) raise(T.OverflowError, "int too large to convert to float");
+}
+// (whether a list or tuple holds an object with __array__ that is no array)
+function holdsProtocol(x: any): boolean {
+  if (!isSeq(x)) return !anyArray(x) && hasArrayProtocol(x);
+  return protocolSeq(x) || (Array.isArray(x) && x.some(holdsProtocol));
+}
+// (whether a list or tuple holds an object that is no number, text, sequence or array, or a number that converts itself:
+// converted one by one into the array's own dtype)
+// (a Rational too, whose int() or truth its float need not give)
+function holdsOther(dt: DType, x: any): boolean {
+  if (isRational(x)) return true;
+  if (Array.isArray(x)) return x.some((v) => holdsOther(dt, v));
+  return typeof x === "object" && !(x instanceof Obj.FloatBox) && (x instanceof Obj.PrimBox ? convertsItself(x, dt) : otherObject(x));
+}
+// (one value packed into dt)
+function packed(dt: DType, v: any): NDArray {
+  const r = empty([], dt);
+  if (v instanceof Obj.PyBytes) fill(r, v);
+  else if (dt.cplx) [r.data[0], r.data[1]] = toC(v);
+  else if (dt.kind === "b") r.data[0] = O.truth(v) ? 1 : 0;
+  else r.data[0] = castNum(dt, toNum(v, dt));
+  return r;
+}
+// (an item set in an int64 array: a NumPy integer checked as a Python int, where np.array(v, int64) casts it)
+function itemInto(dt: DType, v: any): NDArray {
+  if (dt.kind !== "i" || !isWide(dt) || !(v instanceof Obj.PrimBox) || !scalarDt(Obj.typeOf(v))?.isInt) return fromPy(v, dt, undefined, true);
+  const r = empty([], dt);
+  r.data[0] = admitWide(v, dt);
+  return r;
 }
 // (None, alone or in a sequence, into a float, complex or bool array: NaN or False, as np.array(v, dtype) converts it;
 // such a value goes through fromPy with the array's dtype)
@@ -2214,38 +2623,64 @@ function hasItem(v: any, is: (x: any) => boolean): boolean {
 // (a NumPy complex scalar: an instance of numpy.complexfloating, a subclass's too, whatever its name; the library's
 // own class found along the value's MRO, so rebinding np.complexfloating changes nothing)
 const isNpComplex = (v: any): boolean => Obj.typeOf(v).$mro.some((c: any) => c.$name === "complexfloating" && c.$dict.get("__module__") === "numpy");
-// (a Python complex into a real dtype other than bool: float()'s or int()'s error, never its real part)
-function refusePyComplex(dt: DType, v: any): void {
-  if (!(v instanceof PyComplex) || dt.cplx || dt.kind === "b" || isNpComplex(v)) return;
-  if (dt.kind === "f") raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(v)}'`);
-  raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(v)}'`);
+// (an object that is no number, no sequence and no array: read once, by int(), float() or complex(), into the dtype)
+function otherObject(v: any): boolean {
+  if (v instanceof Obj.FloatBox || v instanceof NDArray) return false;
+  return v !== null && typeof v === "object" && !isSeq(v) && !anyArray(v) && !strLike(v) && !(v instanceof Obj.PyBytes) && !(v instanceof PyComplex)
+    && pyScalar(v, true) === null && !hasArrayProtocol(v) && bufferItems(v) === null;
 }
 function fillValue(dt: DType, v: any): NDArray {
-  if (v instanceof NDArray && v.ndim > 0) {
+  if (isRational(v)) return packed(dt, v);
+  if (dt.kind === "f" && (typeof v === "number" || (v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float))) return operand(v).arr;
+  if (strLike(v) || (v instanceof StrArray && v.ndim === 0)) {
+    return dt.kind === "b" ? fromPy(O.truth(v instanceof StrArray ? v.data[v.offset] : v), dt) : fromPy(v, dt, undefined, true);
+  }
+  if (v instanceof Obj.PyBytes && !(v instanceof Obj.PyByteArray)) return packed(dt, v);
+  if ((v instanceof NDArray || v instanceof StrArray) && v.ndim > 0) {
     if (dt.cplx) raise(T.TypeError, "only 0-dimensional arrays can be converted to Python scalars");
     if (dt.kind !== "b" || v.size !== 1) raise(T.ValueError, "setting an array element with a sequence.");
-    return v;
+    return v instanceof StrArray ? (strAstype(v, dt) as NDArray) : v;
   }
-  refusePyComplex(dt, v);
+  if (v instanceof PyComplex && !dt.cplx && dt.kind !== "b" && !isNpComplex(v)) {
+    // (a subclass's own __float__ or __int__)
+    if (Obj.lookupType(Obj.typeOf(v), dt.isInt ? "__int__" : "__float__") !== undefined) return packed(dt, v);
+    if (dt.kind === "f") raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(v)}'`);
+    raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(v)}'`);
+  }
   if (v instanceof FlatIter) {
     if (dt.kind === "b") return fromPy(O.truth(v), dt);
     raise(T.TypeError, dt.cplx ? "must be real number, not numpy.flatiter" : dt.kind === "f" ? "float() argument must be a string or a real number, not 'numpy.flatiter'"
       : "int() argument must be a string, a bytes-like object or a real number, not 'numpy.flatiter'");
   }
-  if (isSeq(v)) {
+  if (v instanceof Obj.PrimBox && convertsItself(v, dt)) return packed(dt, v);
+  if (isSeq(v) || seqLike(v)) {
+    if (ownConversion(dt, v)) return packed(dt, v);
     if (dt.kind === "b") return fromPy(O.truth(v), dt);
     if (dt.kind === "f") raise(T.ValueError, "setting an array element with a sequence.");
     if (dt.cplx) raise(T.TypeError, `must be real number, not ${typeName(v)}`);
     raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(v)}'`);
   }
-  return noneInto(dt, v) ? fromPy(v, dt) : operand(v).arr;
+  if (dt.kind === "f" || dt.cplx) pastDouble(v);
+  else if (isWide(dt) && (typeof v === "bigint" || v instanceof Obj.PrimBox)) return itemInto(dt, v);
+  else if (dt.kind === "i" && v instanceof PyComplex) return packed(dt, v);
+  return v === null || otherObject(v) ? fromPy(v, dt) : operand(v).arr;
 }
 function toC(v: any): [number, number] {
   // (None into a complex dtype is NaN in both parts, as NumPy converts it)
   if (v === null) return [NaN, NaN];
   if (v instanceof PyComplex) return [v.re, v.im];
+  if (v instanceof Obj.PrimBox && convertsItself(v, D.complex128)) {
+    const c = Obj.callObj(T.complex, [v]) as PyComplex;
+    return [c.re, c.im];
+  }
   if (v !== null && typeof v === "object" && v.$npscalar instanceof PyComplex) return [v.$npscalar.re, v.$npscalar.im];
-  return [toNum(v), 0];
+  pastDouble(v);
+  if (typeof v === "number" || isRational(v) || pyScalar(v, true) !== null) return [toNum(v), 0];
+  if (v !== null && typeof v === "object" && !anyArray(v) && Obj.lookupType(Obj.typeOf(v), "__complex__") !== undefined) {
+    const c = Obj.callObj(T.complex, [v]);
+    if (c instanceof PyComplex) return [c.re, c.im];
+  }
+  return [Ty.floatCallSafe(v) ?? notNumber(D.complex128, v), 0];
 }
 
 // (a function of its own: what it gives is kept with the storage, and must not keep the array viewed)
@@ -2292,6 +2727,65 @@ const STRS = { mark: "strings" };
 // (discover meets a value that is no number and no string, None or a dict:
 // fromPy makes an object array if its caller takes one, as NumPy's np.array)
 const OBJS = { mark: "objects" };
+// (discover meets an object NumPy takes as a sequence, userSeq: fromPy reads each one's items into a list, and
+// starts again)
+const SEQS = { mark: "sequences" };
+// The items of an object NumPy takes as a sequence that is no list, tuple or range, a deque or an instance of a class
+// with __len__ and __getitem__: PySequence_Check, a length, then its items; null for any other value, a mapping
+// type's (a dict's) and one whose items raise a KeyError among them, which NumPy takes as one object.
+const NOT_SEQS = new Set(["mappingproxy", "GenericAlias", "ctypes"]);
+// (a polynomial of Sage's, which has a parent, is a ring element, never its coefficients)
+const noSeq = (t: any): boolean => t.$mro.includes(T.dict) || NOT_SEQS.has(t.$name) || (t.$name === "Polynomial" && Obj.lookupType(t, "parent") !== undefined);
+// (the values a fromPy call has found to be one object, not a sequence)
+let seqsRead: Set<any> | null = null;
+// (whether x's class makes it such a sequence, none of its methods called)
+function seqLike(x: any): boolean {
+  if (x === null || typeof x !== "object" || Array.isArray(x) || x instanceof Obj.FloatBox || x instanceof Obj.PrimBox) return false;
+  const t = Obj.typeOf(x);
+  if (Obj.lookupType(t, "__getitem__") === undefined) return false;
+  if (sagePoly(t)) return !seqsRead?.has(x) && polyCoefficients(x);
+  if (Obj.lookupType(t, "__len__") === undefined || noSeq(t)) return false;
+  if (isSeq(x) || x instanceof PyComplex || x instanceof Obj.PyBytes || x instanceof DType || x instanceof StrDType || x instanceof ObjDType || anyArray(x) || Obj.isType(x) || strLike(x)) return false;
+  return !seqsRead?.has(x) && bufferItems(x) === null && !hasArrayProtocol(x);
+}
+function userSeq(x: any): any[] | null {
+  const read = seqsRead;
+  if (read?.has(x)) return null;
+  if (!seqLike(x)) return null;
+  // (a deque's items as one list: its iterator, Python code here, ends with an exception)
+  const t = Obj.typeOf(x);
+  if (sagePoly(t)) return O.toArray(Obj.callObj(Obj.getattr(x, "list"), []));
+  // (an array.array of characters is NumPy's '<U1' buffer: a NUL is the empty string)
+  if (x instanceof PyArray && x.tc === "u") return O.toArray(x).map((c: any) => (c === "\0" ? "" : c));
+  if (t.$name === "deque" && t.$dict.get("__module__") === "collections") {
+    return O.toArray(Obj.callObj(Obj.getattr(x, "_items"), []));
+  }
+  // (its methods may make arrays of their own)
+  seqsRead = null;
+  let r: any[] | null = null;
+  try {
+    try {
+      O.len(x);
+    } catch (e) {
+      if (noLength(e)) read?.add(x);
+      else throw e;
+      return null;
+    }
+    r = O.toArray(x);
+  } catch (e) {
+    if (!Obj.isinstance(e, T.KeyError)) throw e;
+  } finally {
+    seqsRead = read;
+  }
+  if (r === null) read?.add(x);
+  return r;
+}
+// (an array.array of characters as NumPy reads its buffer: strings of one character each, "<U1" where it has none too)
+function charArray(x: PyArray): StrArray {
+  const out = strEmpty([x.n], strDtype(1));
+  O.toArray(x).forEach((c: any, i: number) => (out.data[i] = strStore(c, 1)));
+  return out;
+}
 const NO_ATTR = { mark: "no __array__" };
 // A protocol descriptor is read once. The data object itself owns the
 // storage. An address (even zero) can never stand for a managed buffer.
@@ -2323,7 +2817,7 @@ class ArrayInterface {
   }
 }
 function arrayMethod(x: any): any {
-  if (x === null || typeof x !== "object" || x instanceof NDArray || x instanceof DType || pyScalar(x) !== null) return undefined;
+  if (x === null || typeof x !== "object" || x instanceof NDArray || x instanceof DType || isRational(x) || pyScalar(x) !== null) return undefined;
   if (Array.isArray(x) && (Obj.typeOf(x) === T.list || Obj.typeOf(x) === T.tuple)) return undefined;
   let spec;
   try {
@@ -2357,6 +2851,34 @@ function holdsObjArray(x: any, path: any[] = []): boolean {
   path.pop();
   return found;
 }
+// (what an __array__ gave; a numpy.matrix, which NumPy has as an array: the array it holds)
+function heldArray(r: any): any {
+  if (r === null || typeof r !== "object" || anyArray(r) || Obj.lookupType(Obj.typeOf(r), "_reflected_first") === undefined) return r;
+  return Obj.getattr(r, "_a");
+}
+// (an __array__ called with copy= where given, and whether it is one that doesn't take it)
+function askArray(m: any, pos: any[], copyKw: any): [any, boolean] {
+  let r: any;
+  let legacy = false;
+  if (copyKw === undefined) r = Obj.callObj(m, pos);
+  else {
+    try {
+      r = Obj.callKw(m, pos, ["copy"], [copyKw]);
+    } catch (e) {
+      // (NumPy 2's fallback for a method without copy=: only on the
+      // TypeError naming that keyword, with its DeprecationWarning; any
+      // other error, the method's own, propagates)
+      if (!Obj.isinstance(e, T.TypeError) || !String(Obj.callObj(T.str, [e])).includes(COPY_KW_ERROR)) throw e;
+      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [LEGACY_COPY_WARNING, T.DeprecationWarning, 1]);
+      // (a method that can't promise no copy: copy=False is refused before
+      // the method runs again, as NumPy's)
+      if (copyKw === false) raise(T.ValueError, NO_COPY_ERROR);
+      r = Obj.callObj(m, pos);
+      legacy = true;
+    }
+  }
+  return [heldArray(r), legacy];
+}
 // (objOK: the caller takes an object array the method returns, at the top only; elsewhere it is refused)
 // (method: __array__ already looked up by the caller, so it is looked up once, as NumPy's)
 // (inObjOK: x lies inside the data of a caller that takes an object array (objOK at the top): an object array its
@@ -2382,13 +2904,7 @@ function viaArrayProtocol(x: any, dt: DType | StrDType | ObjDType | null, copyKw
     return changed ? out : x;
   }
   const m = method !== undefined ? method : arrayMethod(x);
-  if (m === undefined) {
-    // (another sequence: its items, those of any inside it too)
-    if (!isOtherSeq(x)) return x;
-    if (path.length >= MAX_DIMS) nestedTooDeep();
-    const items = otherSeqItems(x);
-    return items === null ? x : viaArrayProtocol(items, dt, undefined, false, undefined, objOK || inObjOK, path);
-  }
+  if (m === undefined) return x;
   if (m instanceof ArrayInterface) {
     const v = m.view();
     return copyKw !== undefined && copyKw !== null && O.truth(copyKw) ? copyOrder(v, v.dt, "K") : v;
@@ -2396,23 +2912,17 @@ function viaArrayProtocol(x: any, dt: DType | StrDType | ObjDType | null, copyKw
   const pos = dt === null ? [] : [dt];
   let r: any;
   let legacy = false;
-  if (copyKw === undefined) r = Obj.callObj(m, pos);
-  else {
-    try {
-      r = Obj.callKw(m, pos, ["copy"], [copyKw]);
-    } catch (e) {
-      // (NumPy 2's fallback for a method without copy=: only on the
-      // TypeError naming that keyword, with its DeprecationWarning; any
-      // other error, the method's own, propagates)
-      if (!Obj.isinstance(e, T.TypeError) || !String(Obj.callObj(T.str, [e])).includes(COPY_KW_ERROR)) throw e;
-      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [LEGACY_COPY_WARNING, T.DeprecationWarning, 1]);
-      // (a method that can't promise no copy: copy=False is refused before
-      // the method runs again, as NumPy's)
-      if (copyKw === false) raise(T.ValueError, NO_COPY_ERROR);
-      r = Obj.callObj(m, pos);
-      legacy = true;
-    }
+  // (the method may make arrays of its own: conversions of their own)
+  const op = conversion;
+  try {
+    [r, legacy] = askArray(m, pos, copyKw);
+  } catch (e) {
+    ASKED.set(x, { op, e });
+    throw e;
+  } finally {
+    conversion = op;
   }
+  ASKED.set(x, { op, shape: anyArray(r) ? r.shape : null });
   if (r instanceof StrArray && (any || copyKw === false || (method !== undefined && objOK))) return legacy && O.truth(copyKw) ? strCopy(r) : r;
   if (r instanceof StrArray) throw STRS;
   if ((objOK || any) && r instanceof ObjArray) return legacy && O.truth(copyKw) ? objCopy(r) : r;
@@ -2472,7 +2982,7 @@ function protocolOnce(x: any, depth: number, shape: number[] & { leaf?: number }
     if (!Array.isArray(x) || (t !== T.list && t !== T.tuple)) {
       const m = arrayMethod(x);
       if (m !== undefined) {
-        const r = Obj.callObj(m, []);
+        const r = heldArray(Obj.callObj(m, []));
         if (r instanceof NDArray || r instanceof StrArray || (objOK && r instanceof ObjArray)) return arr(r);
         raise(T.ValueError, "object __array__ method not producing an array");
       }
@@ -2624,8 +3134,8 @@ function wideItemTo(dt: DType, v: bigint): number {
   if (BigInt(f) !== w) wideRefuse(dt);
   return f;
 }
-// A bytearray or memoryview as NumPy's buffer protocol reads it (b), a copy of its items, where NumPy's array shares the
-// memory: a bytearray's as uint8, a memoryview's as its format's dtype, each item read where it lies (a strided view's
+// A bytearray, array.array or memoryview as NumPy's buffer protocol reads it (b), a copy of its items, where NumPy's array
+// shares the memory: a bytearray's as uint8, another's as its format's dtype, each item read where it lies (a strided view's
 // too), never through a list of Python values. Then cast to dt, if given; a 64-bit item a double doesn't hold
 // exactly cast straight from its integer (int64 storage holds doubles: without a dtype, refused)
 function bufferArray(b: BufferItems, dt: DType | null): NDArray {
@@ -2680,19 +3190,6 @@ function ndminRange(ndmin: any): void {
 // (strOK: the caller takes a string array, which is returned for data with
 // strings in it or a string dtype; any other caller gets none: refused)
 export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK = false): NDArray {
-  const read = () => fromPyData(x, dtype, copyKw, strOK);
-  return x instanceof NDArray || (Array.isArray(x) && typeof x[0] === "number") ? read() : withOneObject(read);
-}
-function withOneObject<R>(f: () => R): R {
-  if (oneObject !== null) return f();
-  oneObject = new WeakSet();
-  try {
-    return f();
-  } finally {
-    oneObject = null;
-  }
-}
-function fromPyData(x: any, dtype: any, copyKw: any, strOK: boolean): NDArray {
   const shape: number[] & { leaf?: number } = [];
   dtype = dtypeSpelling(dtype);
   const given = dtype !== null && dtype !== undefined;
@@ -2700,7 +3197,25 @@ function fromPyData(x: any, dtype: any, copyKw: any, strOK: boolean): NDArray {
   // (objOK: a caller that takes an object array, given no dtype: a value that is no number becomes an element of one)
   const kinds = { dt: null as DType | null, bytes: false, objOK: strOK && !given };
   if (x instanceof ObjArray) objRefuse();
-  x = otherSeqItems(x) ?? x;
+  // (a Rational alone is its array, cast to the dtype given: into object Python's number, into str that number's text;
+  // one past int64 is an object, below)
+  const q = isRational(x) ? pyScalar(x, true) : null;
+  if (q !== null) {
+    const spec: any = given ? anySpec(dtype) : q.dt;
+    if (objSpec(spec)) {
+      if (!strOK) objRefuse();
+      const r = objEmpty([]);
+      r.data[0] = npScalarPlain(x);
+      return r as any;
+    }
+    if (!(spec instanceof StrDType)) return rationalArray(q, spec);
+    if (!strOK) strRefuse();
+    if (q.kind === "f") return numToStr(rationalArray(q, D.float64), spec) as any;
+    // (a whole number's digits, exact: no int64 array need hold it)
+    const n = spec.n || defaultLen(D.int64), r = strEmpty([], strDtype(n));
+    r.data[0] = strStore(String(scalarBig(q)), n);
+    return r as any;
+  }
   // (an object whose __array__ gives strings, or that is asked for a string dtype: the method's array, whatever it
   // holds, cast to the dtype given)
   if (strOK && !isSeq(x) && !strLike(x) && !anyArray(x) && !(given && objSpec(dtype))) {
@@ -2728,12 +3243,35 @@ function fromPyData(x: any, dtype: any, copyKw: any, strOK: boolean): NDArray {
     if (y instanceof NDArray || y instanceof StrArray) return toObj(y) as any;
   }
   if (given && objSpec(dtype)) return strOK ? (objFromPy(x) as any) : objRefuse();
+  // (the sequences of classes of their own in the data read once, their items lists: from those)
+  const fromLists = (): NDArray => {
+    const read = seqsRead;
+    seqsRead ??= new Set();
+    try {
+      let dt: any = null;
+      if (given) {
+        try {
+          dt = anySpec(dtype);
+        } catch (e) {
+          if (Obj.isinstance(e, T.NotImplementedError)) checkRagged(x);
+          throw e;
+        }
+        if (dt instanceof StrDType && !dt.n) dt = null;
+      }
+      return fromPy(checkRagged(x, MAX_DIMS, dt), dtype, copyKw, strOK);
+    } finally {
+      seqsRead = read;
+    }
+  };
   if (x instanceof PyArray && x.tc === "u") {
     const u = charArray(x), spec = given ? anySpec(dtype) : null;
     if (!strOK && !(spec instanceof DType)) strRefuse();
     return (spec === null || (spec instanceof StrDType && spec.n <= 1) ? u : strAstype(u, spec)) as any;
   }
-  if (strOK && given && strSpec(dtype) !== null) return strFromPy(x, dtype) as any;
+  if (strOK && given && strSpec(dtype) !== null) {
+    if (holdsSeqs(x)) return fromLists();
+    return wholeShape(x, () => strFromPy(x, dtype), dtype) as any;
+  }
   // (a bytearray or memoryview: its buffer's items, as NumPy's buffer protocol reads them: a bytearray's as uint8, a
   // memoryview's as its format's dtype; then cast to a given dtype. A copy, where NumPy's shares the memory)
   const buf = bufferItems(x);
@@ -2743,16 +3281,19 @@ function fromPyData(x: any, dtype: any, copyKw: any, strOK: boolean): NDArray {
   // (a non-number among the elements: an object array for a caller that takes one, as NumPy's; else NumPy's
   // error for a number expected)
   const objs = (): NDArray => {
-    if (strOK && !given) return objFromPy(x, true) as any;
+    if (holdsSeqs(x)) return fromLists();
+    if (strOK && !given) return wholeShape(x, () => objFromPy(x, true)) as any;
     // (only numbers, one of them an int too large for int64: the error a numeric caller had before)
     const big = (kinds as { big?: bigint }).big;
+    if (big !== undefined && !given && sageInts()) return objNumbers(objFromPy(x, true));
     if (big !== undefined && firstNonNumber(x) === undefined) raise(T.OverflowError, `Python integer ${big} out of bounds for int64`);
-    return raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(firstNonNumber(x))}'`);
+    return notNumber(given ? toDtype(dtype) : undefined, firstNonNumber(x));
   };
   const strs = (): NDArray => {
     if (!strOK) strRefuse();
+    if (holdsSeqs(x)) return fromLists();
     try {
-      return strFromPy(x, dtype, true) as any;
+      return wholeShape(x, () => strFromPy(x, dtype, true)) as any;
     } catch (e) {
       if (e === OBJS) return objs();
       throw e;
@@ -2764,29 +3305,30 @@ function fromPyData(x: any, dtype: any, copyKw: any, strOK: boolean): NDArray {
   } catch (e) {
     if (e === STRS) return strs();
     if (e === OBJS) return objs();
-    if (e !== PROTOCOL) throw e;
-    return withOneObject(() => {
-      let y: any;
-      try {
-        // (an object array from the method is taken only without a dtype: with one, it is refused as before)
-        y = viaArrayProtocol(x, given ? toDtype(dtype) : null, copyKw, strOK && !given);
-      } catch (e2) {
-        if (e2 === STRS) return strs();
-        if (e2 === OBJS) return objs();
-        throw e2;
-      }
-      // (an object array from the method, for a caller that takes one and gave no dtype: kept)
-      if (y instanceof ObjArray) return y as any;
-      // (data holding an object array a nested method gave (inObjOK): an object array of the converted data, the
-      // arrays' shapes kept, as NumPy's)
-      if (strOK && !given && holdsObjArray(y)) return objFromPy(y, true) as any;
-      if (y instanceof NDArray) return asarray(y, dtype);
-      const r = fromPy(y, dtype, undefined, strOK);
-      if (r instanceof ObjArray) protocolLeaves(r, x, y);
-      return r;
-    });
+    if (e === SEQS) return fromLists();
+    if (e !== PROTOCOL) raggedAgain(x, e, dtype);
+    let y: any;
+    try {
+      // (an object array from the method is taken only without a dtype: with one, it is refused as before)
+      y = viaArrayProtocol(x, given ? toDtype(dtype) : null, copyKw, strOK && !given);
+    } catch (e2) {
+      if (e2 === STRS) return strs();
+      if (e2 === OBJS) return objs();
+      throw e2;
+    }
+    // (an object array from the method, for a caller that takes one and gave no dtype: kept)
+    if (y instanceof ObjArray) return y as any;
+    // (data holding an object array a nested method gave (inObjOK): an object array of the converted data, the
+    // arrays' shapes kept, as NumPy's)
+    if (strOK && !given && holdsObjArray(y)) return objFromPy(y, true) as any;
+    if (y instanceof NDArray) return asarray(y, dtype);
+    const r = fromPy(y, dtype, undefined, strOK);
+    if (r instanceof ObjArray) protocolLeaves(r, x, y);
+    return r;
   }
   const dt = given ? toDtype(dtype) : (kinds.dt ?? D.float64);
+  // (a NumPy complex scalar alone is an array without dimensions, cast)
+  if (dt.isInt && x instanceof PyComplex && isNpComplex(x)) return asarray(operand(x).arr, dt);
   const out = empty(shape, dt);
   fill(out, x);
   return out;
@@ -2794,7 +3336,7 @@ function fromPyData(x: any, dtype: any, copyKw: any, strOK: boolean): NDArray {
 
 // ------------------------------------------------------------------ elements -> Python
 
-function pyScalarOf(dt: DType, data: any, p: number): any {
+export function pyScalarOf(dt: DType, data: any, p: number): any {
   const ctor = scalarCtors[scalarName(dt)];
   // NumPy's float and int scalar types box the value like any float/int
   // subclass instance: construct them directly (much cheaper than a call)
@@ -2867,9 +3409,10 @@ export function jitSupport() {
   return {
     D,
     pairwise: (d: any, off: number, n: number, st: number): number => pairwise(d, off, n, st),
+    f64Unary: (op: string, x: number): number | undefined => f64Unary(op, x),
     unaligned: (a: NDArray): boolean => isUnaligned(a),
-    // (np.errstate's 'print': the message goes out where the operation is done)
-    prints: (): boolean => printing,
+    // (np.errstate's 'print' and 'raise': the message goes out where the operation is done)
+    prints: (): boolean => printing || fpWatch,
     // (a float32 NaN in an array of its own: the scalar keeps its bits)
     scalar: (name: string, x: number): any => pyScalarOf(D[name], x !== x && name === "float32" ? (oneFloat32[0] = x, oneFloat32) : [x], 0),
     scalarClass: (name: string): any => scalarCtors[name]?.$ctor,
@@ -2949,7 +3492,7 @@ function indexIntp(x: any): bigint {
   let b: bigint;
   if (typeof v === "boolean" || scalarDt(Obj.typeOf(x)) === D.bool) raise(T.TypeError, "an integer is required");
   // (an array's __index__ only where it has no dimensions, as NumPy's)
-  if (x instanceof NDArray && x.ndim !== 0) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
+  if ((x instanceof NDArray && x.ndim !== 0) || (v !== null && typeof v === "object" && isMatrix(v))) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
   if (typeof v === "number" && Number.isInteger(v)) b = BigInt(v);
   else if (typeof v === "bigint") b = v;
   else if (v !== null && typeof v === "object" && v.$npscalar !== undefined && v.$npscalar !== v) return indexIntp(v.$npscalar);
@@ -2965,6 +3508,12 @@ function shapeNums(dims: readonly bigint[]): number[] {
     if (BigInt(n) !== d) raise(T.NotImplementedError, `the dimension ${d} is past 2**53 and not a double's integer: exact 64-bit dimensions are not supported yet (the int64 storage project, #2637)`);
     return n;
   });
+}
+/** the shape s of a new array of dt, checked and admitted by its exact dimensions, one a double doesn't hold refused last */
+export function shapeFor(s: any, dt: DType): number[] {
+  const dims = shapeBig(s);
+  admitArray(dims, dt);
+  return shapeNums(dims);
 }
 // (the product of shape and a factor as a Python int, exact: by BigInt where the double product leaves the safe integers)
 function exactCount(shape: number[], factor: number): any {
@@ -3485,6 +4034,8 @@ function itemPos(a: { shape: number[]; strides: number[]; offset: number; size: 
 // TypeError (an array into a complex its own); a bool the truth of a sequence, or of an array's one element; a 0-d
 // array is its element)
 function elementValue(dt: DType, value: any): any {
+  // (a Rational by int(), float(), complex() or its truth, an integer out of range refused)
+  if (isRational(value)) return packed(dt, value);
   if ((value instanceof NDArray || value instanceof StrArray || value instanceof ObjArray) && value.ndim > 0) {
     if (dt.kind === "b" && value.size === 1) {
       const p = value.offset;
@@ -3503,7 +4054,12 @@ function elementValue(dt: DType, value: any): any {
       raise(T.ValueError, "setting an array element with a sequence.");
     }
   }
-  if (!isSeq(value) && !(value instanceof PyArray) && !isOtherSeq(value) && Obj.typeOf(value) !== T.bytearray && Obj.typeOf(value) !== T.memoryview) return value;
+  if (value instanceof Obj.PrimBox && convertsItself(value, dt)) return packed(dt, value);
+  // (a sequence of a class of its own is one too, unless it converts itself; its items are not read. A buffer is one, but
+  // int() and float() read a bytearray's text)
+  const buffer = value instanceof PyArray || Obj.typeOf(value) === T.bytearray || Obj.typeOf(value) === T.memoryview;
+  if (!isSeq(value) && !buffer && !seqLike(value)) return value;
+  if (!buffer && ownConversion(dt, value)) return packed(dt, value);
   if (dt.kind === "b") return O.truth(value);
   // (a sequence of a class that converts to a number is that number)
   const t = Obj.typeOf(value), has = (...ms: string[]) => t !== T.list && t !== T.tuple && ms.some((m) => Obj.lookupType(t, m) != null);
@@ -3702,8 +4258,12 @@ function getitem(a: NDArray, key: any, tried = false): any {
 // mask of another shape, one with an empty axis, too) a value that broadcasts to the indexing result, in NumPy's words.
 // A value of more dimensions than the result is first reshaped to its trailing ones, as NumPy's mapiter: allowed only
 // where that keeps its size (its extra leading axes all 1, or the value empty and its trailing axes too)
+// (whether the one index is a boolean array of the whole array's shape)
+function wholeMask(ashape: number[], k: any): boolean {
+  return k instanceof BoolIndex ? ashape.length === 0 : k instanceof NDArray && k.dt.kind === "b" && k.ndim === ashape.length && k.shape.every((n, i) => n === ashape[i]);
+}
 function fancyValueCheck(ashape: number[], k: any, rshape: number[], vshape: number[]): boolean {
-  if (k instanceof BoolIndex ? ashape.length === 0 : k instanceof NDArray && k.dt.kind === "b" && k.ndim === ashape.length && k.shape.every((n, i) => n === ashape[i])) {
+  if (wholeMask(ashape, k)) {
     const count = rshape[0], vsize = prod(vshape);
     if (vshape.length > 1) raise(T.TypeError, `NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has ${vshape.length} dimensions`);
     if (vsize !== 1 && vsize !== count) raise(T.ValueError, `NumPy boolean array indexing assignment cannot assign ${vsize} input values to the ${count} output values where the mask is true`);
@@ -3743,7 +4303,7 @@ function admitSmallInt(dt: DType, x: any, floats: boolean, npScalars: boolean, l
   try {
     discover(x, 0, [], { dt: null }, true);
   } catch (e) {
-    if (e !== PROTOCOL && e !== STRS) throw e;
+    if (e !== PROTOCOL && e !== STRS && e !== SEQS) throw e;
   }
   // (every leaf checked, the first refusal kept and raised once the walk is done, so a dimension refusal met
   // anywhere wins)
@@ -3775,11 +4335,12 @@ function admitSmallInt(dt: DType, x: any, floats: boolean, npScalars: boolean, l
   if (first !== null) throw first;
 }
 function admitSmallScalar(dt: DType, x: any, floats: boolean, npScalars: boolean) {
-  const w = pyScalar(x);
-  if (w === null || w.kind === "b" || w.kind === "c" || (w.dt !== null && (!npScalars || dt.kind === "u"))) return;
+  const w = convertsItself(x, dt) ? null : pyScalar(x, isRational(x));
+  if (w === null || w.kind === "b" || w.kind === "c" || (w.dt !== null && (!npScalars || (dt.kind === "u" && !isRational(x))))) return;
   if (w.kind === "f" && !floats) return;
   let big: bigint;
   if (w.kind === "i") big = w.big ?? BigInt(w.v);
+  else if (isRational(x)) big = BigInt(Obj.unbox(Ty.intCall(x)) as number | bigint);
   else {
     if (Number.isNaN(w.v)) raise(T.ValueError, "cannot convert float NaN to integer");
     if (!Number.isFinite(w.v)) raise(T.OverflowError, "cannot convert float infinity to integer");
@@ -3801,21 +4362,19 @@ function exactScalar(a: NDArray, value: any): NDArray | null {
     return r;
   });
 }
-// (data with each sequence of another class in it read, once, into a list; the data itself where it holds none)
-function readSeqs(x: any, depth = 0): any {
-  if (!isSeq(x) || x instanceof Ty.PyRange || x instanceof Ty.PyBigRange || depth >= MAX_DIMS || protocolSeq(x)) return x;
-  let out: any[] | null = null;
-  const items = seqItems(x);
-  for (let i = 0; i < items.length; i++) {
-    const v = items[i];
-    if (v === null || typeof v !== "object") continue;
-    const y = readSeqs(otherSeqItems(v) ?? v, depth + 1);
-    if (y !== v) (out ??= items.slice())[i] = y;
+// (text anywhere in the data, a string array's too; a list shared in it is looked through once)
+function hasText(x: any, seen: Set<any> = new Set()): boolean {
+  if (strLike(x) || x instanceof StrArray) return true;
+  if (!Array.isArray(x) || seen.has(x)) return false;
+  seen.add(x);
+  for (let i = 0; i < x.length; i++) {
+    const v = x[i];
+    if (typeof v !== "number" && v !== null && (typeof v === "string" || typeof v === "object") && hasText(v, seen)) return true;
   }
-  return out ?? x;
+  return false;
 }
-const hasStr = (x: any, depth = 0): boolean => depth < MAX_DIMS && isSeq(x) && !strLike(x) && Array.isArray(x) && x.some((v) => strLike(v) || hasStr(v, depth + 1));
 function setitem(a: NDArray, key: any, value: any) {
+  conversion = ++conversions;
   writable(a);
   // (a[i] = x on a 1-D float64 array, x a Python or NumPy float or a small Python int: one store, as the general
   // path's cast gives it)
@@ -3838,21 +4397,41 @@ function setitem(a: NDArray, key: any, value: any) {
   let src: NDArray | null = null, skip = false;
   const conv = (view: boolean): NDArray => {
     if (src !== null) return src;
-    value = readSeqs(asOperand(value));
+    // (a Rational into a part of the array: its array, cast; into one element elementValue has made it)
+    if (isRational(value)) return (src = fromPy(value, a.dt));
+    if (!view) value = readData(value, MAX_DIMS, a.dt);
+    if (value instanceof PyArray && value.tc === "u") return (src = fromPy(value, a.dt, undefined, true));
+    // (a float into a float array: nothing below applies to it)
+    if (a.dt.kind === "f" && (typeof value === "number" || (value instanceof Obj.FloatBox && Obj.typeOf(value) === T.float))) return (src = operand(value).arr);
+    // (text into numbers: each parsed, as float(), int() or complex() reads it)
+    if (value instanceof Obj.PyBytes && !(value instanceof Obj.PyByteArray)) return (src = packed(a.dt, value));
+    if (a.dt.kind === "f" || a.dt.cplx) pastDouble(value);
+    if (view && a.dt.kind === "i" && value instanceof PyComplex) return (src = packed(a.dt, value));
+    if ((Array.isArray(value) || strLike(value)) && hasText(value)) return (src = fromPy(value, a.dt, undefined, true));
     // (the admission first, on the value as given: whether it is a NumPy scalar decides its checks)
-    refusePyComplex(a.dt, value);
     if (isSmallInt(a.dt) && !(value instanceof NDArray)) admitSmallInt(a.dt, value, true, view, true);
     // (a Python or NumPy float into an integer array as NumPy packs it, by int(), #2149: toNum's checks; a sequence
     // stays an array, cast)
     // (into a fancy or mask index's places a NumPy float is cast instead, wrapping, as NumPy's)
     const npFloat = typeName(value) === "float64" || typeName(value) === "float32";
+    if (value instanceof Obj.PrimBox && convertsItself(value, a.dt)) return (src = packed(a.dt, value));
     if (a.dt.isInt && (npFloat ? view : (typeof value === "number" && !Number.isInteger(value)) || value instanceof Obj.FloatBox)) value = toNum(value, a.dt);
     // (a Python value into int64/uint64 through the admission, its original; a list or a tuple into a smaller
     // integer array refused by admitSmallInt above as np.array(value, dtype) refuses it (a NaN, an out-of-range
     // Python int; a NumPy scalar in it cast, wrapping into an unsigned dtype), then cast as an array)
-    return (src = value instanceof NDArray ? value : isWide(a.dt) || noneInto(a.dt, value) || hasStr(value) || (value instanceof PyArray && value.tc === "u") ? fromPy(value, a.dt, undefined, true) : operand(value).arr);
+    return (src = value instanceof NDArray ? value : isWide(a.dt) || noneInto(a.dt, value) || otherObject(value) || holdsOther(a.dt, value) ? itemInto(a.dt, value) : realParts(operand(value).arr, view));
   };
-  const r = resolveIndex(a, key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, () => conv(false)))));
+  // (Python complex numbers into a real array: refused, as float() or int() refuses them; a NumPy one loses its
+  // imaginary part, with the warning)
+  const realParts = (v: NDArray, view: boolean): NDArray => {
+    if (a.dt.cplx || a.dt.kind === "b") return v;
+    // (a sequence's items one by one; one with an __array__ in it is not asked again)
+    if (!(value instanceof PyComplex)) return v.dt.cplx && !holdsProtocol(value) ? fromPy(value, a.dt) : v;
+    return !view && isNpComplex(value) ? v : packed(a.dt, value);
+  };
+  const r = resolveIndex(a, key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, isRational(value) && !pastInt64(value) ? [] : valueShape(value, () => conv(false)))));
+  // (a Rational into a part with no elements: nothing is stored, and nothing of it is cast)
+  if ("view" in r && r.view.size === 0 && isRational(value)) return;
   // (one element, the index's integers taking every axis (no Ellipsis): the value packed as one, never broadcast down;
   // a sequence's refusal before any value's range, as NumPy's: a[0] = [1000] into int8 is the TypeError)
   if ("view" in r && r.view.ndim === 0 && !hasEllipsis(key)) {
@@ -3860,8 +4439,8 @@ function setitem(a: NDArray, key: any, value: any) {
     if (flat instanceof FlatIter) return assign(r.view, fillValue(a.dt, flat));
     value = elementValue(a.dt, value);
   }
+  const put = fpWatch && fpStored(a.dt, value) ? assignRaw : assign;
   if (skip) return;
-  value = asOperand(value);
   // (an object or string array is cast to the target dtype only for a nonempty assignment, after the index
   // and the original shape have been checked: an object's truth, int() or float(), a string parsed or its truth)
   if (value instanceof ObjArray || value instanceof StrArray) {
@@ -3871,11 +4450,22 @@ function setitem(a: NDArray, key: any, value: any) {
     }
     src = (value instanceof ObjArray ? objAstype(value, a.dt) : strAstype(value, a.dt)) as NDArray;
   }
-  if ("view" in r) return assign(r.view, viewValueCheck(r.view.shape, conv(true)));
+  if ("view" in r) {
+    const part = r.view;
+    // (a number or an array holds no lists to look into)
+    if (typeof value === "number" || value instanceof Obj.FloatBox || value instanceof NDArray) return put(part, viewValueCheck(part.shape, conv(true)));
+    // (nor does a list of plain numbers, into floats)
+    const plain = part.ndim > 0 && a.dt.kind === "f" && Array.isArray(value) ? flatFromPy(value, null) : null;
+    if (plain !== null) return put(part, viewValueCheck(part.shape, plain));
+    return intoPart(part.shape, value, a.dt, (v) => {
+      value = v;
+      return put(part, viewValueCheck(part.shape, conv(true)));
+    });
+  }
   const from = conv(false);
   const store = () => {
     const tmp = empty(r.shape, a.dt);
-    assign(tmp, from);
+    put(tmp, from);
     // (float32 by its bits, as assign's)
     const ad = f32Bits(a.data), td = f32Bits(tmp.data);
     if (a.dt.cplx) r.offsets.forEach((p, k) => ((ad[2 * p] = td[2 * k]), (ad[2 * p + 1] = td[2 * k + 1])));
@@ -4938,7 +5528,7 @@ function ipow(x: number, y: number): number {
 function operand(x: any): { arr: NDArray; weak: Weak | null } {
   x = unflat(x);
   if (x instanceof NDArray) return { arr: x, weak: null };
-  if (x instanceof ObjArray) objRefuse();
+  if (x instanceof ObjArray) return { arr: objNumbers(x), weak: null };
   const w = pyScalar(x);
   if (w !== null) {
     const a = empty([], w.dt ?? scalarDtype(w));
@@ -4954,6 +5544,7 @@ function operand(x: any): { arr: NDArray; weak: Weak | null } {
       a.data[0] = w.v;
     } else if (w.f32 !== undefined && a.data instanceof Float32Array) f32Bits(a.data)[0] = w.f32;
     else a.data[0] = castNum(a.dt, w.v);
+    if (fpWatch && w.dt === null) fpSoft.add(a);
     return { arr: a, weak: w.dt ? null : w };
   }
   return { arr: fromPy(x), weak: null };
@@ -5460,8 +6051,14 @@ let printing = false; // (whether one of them is "print")
 const scalarStatusText = { divide: "divide by zero", over: "overflow", under: "underflow", invalid: "invalid value" };
 function scalarStatus(flag: keyof typeof scalarModes, label: string): void {
   const mode = scalarModes[flag], kind = scalarStatusText[flag];
-  const msg = `${kind} encountered in ${label}`;
   if (mode === "ignore") return;
+  let held = fpHeld;
+  while (held !== null && held.casts && label === "cast") held = held.outer;
+  if (held !== null) {
+    if (!held.found.some((e) => e[0] === flag && e[1] === label)) held.found.push([flag, label]);
+    return;
+  }
+  const msg = `${kind} encountered in ${label}`;
   if (mode === "raise") raise(T.FloatingPointError, msg);
   if (mode === "call") raise(T.NameError, `python callback specified for ${kind} (in  ${label}) but no function found.`);
   if (mode === "log") raise(T.NameError, `log specified for ${kind} (in ${label}) but no object with write method found.`);
@@ -5469,6 +6066,617 @@ function scalarStatus(flag: keyof typeof scalarModes, label: string): void {
     const stream = Obj.getattr(Obj.hooks.importModule("sys"), "__stderr__");
     Obj.callObj(Obj.getattr(stream, "write"), [`Warning: ${msg}\n`]);
   } else Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 1]);
+}
+
+// Whether np.errstate asks for anything but NumPy's default warnings: then an operation's floating-point errors are
+// found from its operands and result (fpCheck), after it, and reported as the error state says.
+// (a number stored as one element: too large for float32, or a NumPy number, not Python's own, too small for it)
+function fpItem(v: any, parts: number[]): void {
+  if (parts.some((n) => floatCastOverflow(D.float32, n))) return;
+  if (parts.some((n) => Math.abs(f32(n)) < FP_TINY32 && f32(n) !== n) && pyScalar(v, true)?.dt) scalarStatus("under", "cast");
+}
+let fpWatch = false;
+// The errors found while an operation works: it reports them once its result is stored. Each operation has a list of its
+// own (fpCatch), put away with it however it ends, so that none sees another's; null, an error is reported at once.
+type FpKind = keyof typeof scalarModes;
+type FpFound = [FpKind, string][];
+// (casts: errors "in cast" are not kept, as a reduction casts its start before it works)
+type FpHeld = { found: FpFound; outer: FpHeld | null; casts: boolean };
+let fpHeld: FpHeld | null = null;
+function fpCatch(f: () => any, casts = false): [any, FpFound] {
+  const outer = fpHeld, found: FpFound = [];
+  fpHeld = { found, outer, casts };
+  try {
+    return [f(), found];
+  } finally {
+    fpHeld = outer;
+  }
+}
+// (each once, in NumPy's order: a label's division by zero, overflow, underflow, then invalid value)
+function fpSay(found: FpFound): void {
+  for (const label of new Set(found.map((e) => e[1])))
+    for (const kind of ["divide", "over", "under", "invalid"] as const) if (found.some((e) => e[0] === kind && e[1] === label)) scalarStatus(kind, label);
+}
+// (how many operations on 64-bit integers, wideScalarBinary, have reported for themselves, and how many Python numbers
+// too large for float32: an operation compares the counts before and after it, and finds neither again)
+let fpWides = 0, fpWeaks = 0;
+const fpMark = (): [number, number] => [fpWides, fpWeaks + fpCasts];
+const FP_TINY = 2 ** -1022, FP_TINY32 = 2 ** -126;
+// a finite nonzero double as [m, e], m * 2**e exactly
+function bigParts(x: number): [bigint, number] {
+  let e = 0;
+  if (Math.abs(x) < 2 ** -900) { x *= 2 ** 120; e -= 120; }
+  while (Math.abs(x) >= 2 ** 60) { x *= 2 ** -60; e += 60; }
+  while (!Number.isInteger(x)) { x *= 2 ** 30; e -= 30; }
+  return [BigInt(x), e];
+}
+const sameBig = ([a, i]: [bigint, number], [b, j]: [bigint, number]): boolean => (i >= j ? a << BigInt(i - j) === b : a === b << BigInt(j - i));
+const bigTimes = (x: number, y: number): [bigint, number] => {
+  const [a, i] = bigParts(x), [b, j] = bigParts(y);
+  return [a * b, i + j];
+};
+const bigPlus = ([a, i]: [bigint, number], [b, j]: [bigint, number]): [bigint, number] => (i >= j ? [(a << BigInt(i - j)) + b, j] : [a + (b << BigInt(j - i)), i]);
+const FP_SMALL = new Set(["arctan2", "sin", "exp"]);
+// (x itself for a tiny x: NumPy reports an underflow or not by the processor's instructions; here none)
+const FP_SAME = new Set(["tan", "arcsin", "arctan", "arctanh", "sinh", "expm1", "log1p"]);
+type FpFlags = { divide: boolean; over: boolean; under: boolean; invalid: boolean };
+// (x op y = r in a loop whose smallest normal number is tiny: the flags the operation raises, as IEEE 754 has them; a
+// quiet NaN operand raises none)
+function fpFlags(op: string, x: number, y: number, r: number, tiny: number, f: FpFlags): void {
+  if (op === "logaddexp") {
+    // (the larger plus log1p(exp(-|x - y|)), after an ordered comparison)
+    const d = Math.abs(tiny === FP_TINY ? x - y : f32(x - y));
+    if (x !== x || y !== y) f.invalid = true;
+    else if (Number.isFinite(x) && Number.isFinite(y)) {
+      if (d === Infinity || !Number.isFinite(r)) f.over = true;
+      else if (d > (tiny === FP_TINY ? 708.3964185322641 : 87.33654475055310)) f.under = true;
+    }
+    return;
+  }
+  if (x !== x || y !== y) return;
+  if (r !== r) {
+    f.invalid = true;
+    return;
+  }
+  const finite = Number.isFinite(x) && Number.isFinite(y);
+  if (!finite) return;
+  if (r === Infinity || r === -Infinity) {
+    const pole = op === "true_divide" || op === "floor_divide" ? y === 0 : op === "power" || op === "float_power" || op === "reciprocal" || op.startsWith("log") ? x === 0 || op === "log1p" : op === "arctanh";
+    if (op === "deg2rad") return; // (x * (pi / 180), which no finite x overflows)
+    if (pole) f.divide = true;
+    else f.over = true;
+    return;
+  }
+  // (float32's sine and cosine square x, and its exponential reads a subnormal x as an underflow)
+  if (tiny === FP_TINY32 && x !== 0 && (op === "exp" ? Math.abs(x) < tiny : (op === "sin" || op === "cos") && x * x < tiny)) f.under = true;
+  if (Math.abs(r) >= tiny || x === 0) return;
+  // (tiny and rounded; a function of the C library reports it exact or not)
+  if (FP_SMALL.has(op)) f.under = true;
+  else if (FP_SAME.has(op)) f.under ||= r !== x;
+  else if (op === "exp2") f.under ||= r === 0 || !Number.isInteger(x);
+  else if (op === "power" || op === "float_power") {
+    if (y === 2) fpFlags("square", x, 0, r, tiny, f);
+    else if (y === 1) f.under ||= op === "float_power"; // (power's: fpFind)
+    else f.under ||= r === 0 || tiny === FP_TINY || Math.pow(x, y) !== r;
+  }
+  else if (op === "hypot") f.under ||= y !== 0;
+  else if (op === "deg2rad" || op === "rad2deg") {
+    const by = op === "deg2rad" ? Math.PI / 180 : 180 / Math.PI;
+    if (r === 0 || !sameBig(bigTimes(x, tiny === FP_TINY ? by : f32(by)), bigParts(r))) f.under = true;
+  } else if (op === "multiply" || op === "square") {
+    if ((op === "square" || y !== 0) && (r === 0 || !sameBig(bigTimes(x, op === "square" ? x : y), bigParts(r)))) f.under = true;
+  } else if (op === "true_divide") {
+    if (r === 0 || !sameBig(bigTimes(r, y), bigParts(x))) f.under = true;
+  } else if (op === "reciprocal") {
+    if (r === 0 || !sameBig(bigTimes(r, x), [1n, 0])) f.under = true;
+  }
+}
+const fpFresh = (): FpFlags => ({ divide: false, over: false, under: false, invalid: false });
+// (the arithmetic of a loop in double or single precision, each operation's flags noted in f)
+function fpArith(single: boolean, f: FpFlags) {
+  const cast = single ? f32 : (v: number) => v, tiny = single ? FP_TINY32 : FP_TINY;
+  const note = (op: string, u: number, v: number, w: number): number => (fpFlags(op, u, v, w, tiny, f), w);
+  return {
+    add: (u: number, v: number) => note("add", u, v, cast(u + v)),
+    mul: (u: number, v: number) => note("multiply", u, v, cast(u * v)),
+    div: (u: number, v: number) => note("true_divide", u, v, cast(u / v)),
+    // (u v + w rounded once)
+    fused: (u: number, v: number, w: number) => {
+      if (u !== u || v !== v || w !== w) return;
+      const t = (single ? fma32 : fma64)(u, v, w);
+      if (t !== t) f.invalid = true;
+      else if (![u, v, w].every(Number.isFinite)) return;
+      else if (!Number.isFinite(t)) f.over = true;
+      else if (Math.abs(t) < tiny && u !== 0 && v !== 0 && !sameBig(bigPlus(bigTimes(u, v), bigParts(w)), bigParts(t))) f.under = true;
+    },
+    // (whether |u| >= |v|: an ordered comparison, invalid of a NaN)
+    ge: (u: number, v: number) => {
+      if (u !== u || v !== v) f.invalid = true;
+      return Math.abs(u) >= Math.abs(v);
+    },
+  };
+}
+// (a complex quotient's errors, by NumPy's loop: Smith's algorithm; reciprocal's, which leaves the numerator out)
+function fpComplexDivide(op: string, x: [number, number], y: [number, number], single: boolean, f: FpFlags): void {
+  const { add, mul, div, ge } = fpArith(single, f);
+  if (op === "reciprocal") {
+    const [a, b] = ge(x[0], x[1]) ? x : [x[1], x[0]];
+    const r = div(b, a), d = add(a, mul(b, r));
+    div(1, d);
+    div(r, d);
+    return;
+  }
+  const big = ge(y[0], y[1]);
+  if (big && y[0] === 0 && y[1] === 0) {
+    div(x[0], 0);
+    div(x[1], 0);
+    return;
+  }
+  const [a, b] = big ? y : [y[1], y[0]], rat = div(b, a), scl = div(1, add(a, mul(b, rat)));
+  mul(big ? add(x[0], mul(x[1], rat)) : add(mul(x[0], rat), x[1]), scl);
+  mul(big ? add(x[1], -mul(x[0], rat)) : add(mul(x[1], rat), -x[0]), scl);
+}
+function fpReport(f: FpFlags, label: string): void {
+  if (f.divide) scalarStatus("divide", label);
+  if (f.over) scalarStatus("over", label);
+  if (f.under) scalarStatus("under", label);
+  if (f.invalid) scalarStatus("invalid", label);
+}
+// Report the floating-point errors of op of x (and y) with result r, only where the mask is true; since: fpMark, before it.
+function fpCheck(op: string, label: string, x: any, y: any, r: any, mask: any, since: [number, number]): void {
+  if (fpWides !== since[0]) return;
+  if (fpWeaks + fpCasts === since[1]) fpWeak(x, y, r);
+  const f = fpFresh();
+  fpFind(op, x, y, r, mask, f, label.startsWith("scalar ") || (op === "power" && label === "accumulate"));
+  fpReport(f, label);
+}
+// (a Python number cast to the float32 or complex64 of the operation: too large for it, it is reported first. An array's
+// float or complex partner was reported as it was cast)
+function fpWeak(x: any, y: any, r: any): void {
+  const arrays = x instanceof NDArray || y instanceof NDArray;
+  let dt: DType | null | undefined;
+  for (const v of [x, y]) {
+    if (v instanceof NDArray || (arrays && typeof v !== "bigint") || (typeof v === "number" && Math.abs(v) < 2 ** 127)) continue;
+    const w = pyScalar(v, true);
+    if (w === null || w.dt !== null) continue;
+    dt ??= r instanceof NDArray ? r.dt : pyScalar(r, true)?.dt;
+    if (dt !== D.float32 && dt !== D.complex64) return;
+    if (!floatCastOverflow(D.float32, w.v) && w.im !== undefined) floatCastOverflow(D.float32, w.im);
+  }
+}
+// (scalar: of the operators of NumPy's numbers, which compute apart from its loops)
+function fpFind(op: string, x: any, y: any, r: any, mask: any, f: FpFlags, scalar = false): void {
+  if ([x, y, r].some((v) => v instanceof StrArray || v instanceof ObjArray)) return;
+  const one = y === undefined || y === null;
+  const A = operand(x).arr, B = one ? A : operand(y).arr, R = operand(r).arr, M = mask === null ? null : asarray(mask);
+  if (!("bifcu".includes(A.dt.kind) && "bifcu".includes(B.dt.kind))) return;
+  const shape = M ? broadcastShapes(R.shape, M.shape) : R.shape;
+  const sa = bstrides(A, shape), sb = bstrides(B, shape), sr = bstrides(R, shape), sm = M ? bstrides(M, shape) : sa;
+  // (an operand of double precision computes in it, though an in-place result is stored in single)
+  const wide = (v: any): boolean => {
+    const d = v instanceof NDArray ? v.dt : pyScalar(v, true)?.dt;
+    return !!d && (d === D.float64 || d === D.complex128 || (d.isInt && d.itemsize >= 4));
+  };
+  const single = (R.dt === D.float32 || R.dt === D.complex64) && !wide(x) && (one || !wide(y)), tiny = single ? FP_TINY32 : FP_TINY;
+  const cast = single ? f32 : (v: number) => v;
+  const ints = R.dt.isInt || R.dt.kind === "b";
+  const lowest = R.dt.isInt && R.dt.kind === "i" ? -(2 ** (8 * R.dt.itemsize - 1)) : NaN;
+  const ad = A.data, bd = B.data, rd = R.data, { add, mul, div, fused } = fpArith(single, f);
+  const each = (p: number, q: number, k: number) => {
+    if (ints) {
+      const u = ad[p], v = bd[q];
+      if (op === "reciprocal") { if (u === 0) f.divide = f.invalid = true; }
+      else if (op === "floor_divide" || op === "remainder") {
+        if (v === 0) f.divide = true;
+        else if (op === "floor_divide" && v === -1 && u === lowest) f.over = true;
+      }
+      return;
+    }
+    const x0 = cast(A.dt.cplx ? ad[2 * p] : ad[p]), y0 = cast(B.dt.cplx ? bd[2 * q] : bd[q]);
+    if (!R.dt.cplx) {
+      if (A.dt.cplx || B.dt.cplx) return;
+      fpFlags(op, x0, one ? 0 : y0, rd[k], tiny, f);
+      // (x ** 1.0 copies x where one exponent serves the whole loop; else pow computes it, and reports a subnormal x)
+      if (op === "power" && y0 === 1 && x0 !== 0 && Math.abs(x0) < tiny && (scalar ? !single || !Number.isInteger(Math.log2(Math.abs(x0))) : !(B.size === 1 || sb[shape.length - 1] === 0))) f.under = true;
+      if (op === "floor_divide" && Number.isFinite(x0) && Number.isFinite(y0) && y0 !== 0) {
+        // (NumPy's: (x - x % y) / y, and x / y for the zero's sign)
+        const m = x0 % y0, q = div(cast(x0 - m), y0);
+        if (q === 0 && (m === 0 || m < 0 === y0 < 0)) div(x0, y0);
+        if (Math.abs(q) === Infinity) f.invalid = true; // (its difference from its floor)
+      }
+      return;
+    }
+    const x1 = A.dt.cplx ? cast(ad[2 * p + 1]) : 0, y1 = one ? 0 : B.dt.cplx ? cast(bd[2 * q + 1]) : 0;
+    const r0 = rd[2 * k], r1 = rd[2 * k + 1];
+    if (op === "true_divide" || op === "reciprocal") return fpComplexDivide(op, [x0, x1], [y0, y1], single, f);
+    if (op === "multiply" || op === "square") {
+      const [u, v] = op === "square" ? [x0, x1] : [y0, y1];
+      if (!scalar) {
+        // (the loop multiplies by x's imaginary part, then fuses the other product and the sum)
+        fused(x0, u, -mul(x1, v));
+        fused(x0, v, mul(x1, u));
+        return;
+      }
+      add(mul(x0, u), -mul(x1, v));
+      add(mul(x0, v), mul(x1, u));
+      return;
+    }
+    const nan = (u: number, v: number) => u !== u || v !== v;
+    if (op === "power" || op === "float_power") {
+      // (cpow, exp(y log x): a NaN exponent, or an infinite one whose product with log x has a NaN)
+      // (a NaN only in its imaginary part raises none for a finite number. |x| is taken as 1 only for 1, -1, 1j and -1j:
+      // log keeps the digits a rounded |x| loses)
+      if ((y0 !== y0 && (y1 === 0 || (x0 === 0 && x1 === 0) || Math.abs(x0) === Infinity || Math.abs(x1) === Infinity)) || (y0 === y0 && y1 !== y1 && !(Number.isFinite(x0) && Number.isFinite(x1)))) f.invalid = true;
+      else if (y0 === y0 && y1 === y1 && (x0 !== 0 || x1 !== 0) && (Math.abs(y0) === Infinity || Math.abs(y1) === Infinity)) {
+        const u = Math.log(Math.hypot(x0, x1)) || (x0 !== 0 && x1 !== 0 ? 1e-17 : 0), v = Math.atan2(x1, x0);
+        if (nan(y0 * u - y1 * v, y0 * v + y1 * u)) f.invalid = true;
+      }
+    }
+    // (the C library's exponential and sine of a NaN and a finite imaginary part)
+    if ((op === "exp" || op === "sin") && x0 !== x0 && Number.isFinite(x1) && x1 !== 0) f.invalid = true;
+    if (nan(x0, x1) || (!one && nan(y0, y1))) return;
+    if (nan(r0, r1)) f.invalid = true;
+    // (exp(x) (cos y + i sin y): the exponential too small, or a part of the result)
+    if (op === "exp" && Number.isFinite(x0) && Number.isFinite(x1) && (Math.abs(r0) < tiny || (Math.abs(r1) < tiny && x1 !== 0))) f.under = true;
+    const low = (v: number) => v !== 0 && Math.abs(v) < tiny;
+    if ((op === "log" || op === "sin" || op === "cos") && (low(r0) || low(r1) || (op === "log" && r0 === 0 && x0 !== 0 && x1 !== 0))) f.under = true;
+    if (![x0, x1, one ? 0 : y0, y1].every(Number.isFinite)) return;
+    const zero = op.startsWith("log") || op === "power" || op === "float_power" ? x0 === 0 && x1 === 0 : false;
+    if (zero && (Math.abs(r0) === Infinity || Math.abs(r1) === Infinity)) f.divide = true;
+    else if (Math.abs(r0) === Infinity || Math.abs(r1) === Infinity || (r0 !== r0 && !zero)) f.over = true;
+  };
+  if (M) loop3(shape, sa, A.offset, sb, B.offset, sm, M.offset, (p, q, m, k) => { if (M.data[m]) each(p, q, fpAt(shape, sr, R.offset, k)); });
+  else if (R.isC()) loop2(shape, sa, A.offset, sb, B.offset, (p, q, k) => each(p, q, R.offset + k));
+  else loop2(shape, sa, A.offset, sb, B.offset, (p, q, k) => each(p, q, fpAt(shape, sr, R.offset, k)));
+}
+// (the storage position of the k-th element in C order)
+function fpAt(shape: number[], st: number[], offset: number, k: number): number {
+  for (let d = shape.length - 1; d >= 0; d--) {
+    offset += (k % shape[d]) * st[d];
+    k = Math.floor(k / shape[d]);
+  }
+  return offset;
+}
+// (a cast's errors: a finite number infinite in float32, or below its normal numbers and rounded)
+// (the arrays operand() made of a Python number, whose conversion reports an overflow but no underflow, as NumPy's)
+const fpSoft = new WeakSet<NDArray>();
+let fpCasts = 0; // (how many casts have reported: an operation's own look is left out where its copy reported already)
+function fpNarrowed(v: number, f: FpFlags): number {
+  const c = f32(v);
+  if (c !== v && Number.isFinite(v)) {
+    if (!Number.isFinite(c)) f.over = true;
+    else if (Math.abs(c) < FP_TINY32) f.under = true;
+  }
+  return c;
+}
+const fpNarrows = (from: DType, to: DType): boolean => (from === D.float64 || from === D.complex128) && (to === D.float32 || to === D.complex64);
+function fpCast(x: any, r: any, label = castLabel): void {
+  if (!(x instanceof NDArray) || !(r instanceof NDArray) || !fpNarrows(x.dt, r.dt)) return;
+  // (an operator reports its Python number itself: fpWeak)
+  const soft = fpSoft.has(x);
+  if (soft && label !== "cast") return;
+  const f = fpFresh(), w = x.dt.cplx ? 2 : 1, parts = r.dt.cplx ? w : 1;
+  loop1(x.shape, x.strides, x.offset, (p) => {
+    for (let i = 0; i < parts; i++) fpNarrowed(x.data[w * p + i], f);
+  });
+  if (soft) f.under = false;
+  if (f.over || f.under) fpCasts++;
+  fpReport(f, label);
+}
+// (value stored in a float32 or complex64 array: its numbers' errors, reported before any is stored, as NumPy converts a
+// number or a list first. False for a value holding anything else, whose array's cast reports)
+function fpStored(dt: DType, value: any): boolean {
+  if (dt !== D.float32 && dt !== D.complex64) return false;
+  const items: [any, number[]][] = [];
+  const walk = (v: any): boolean => {
+    if (Array.isArray(v)) return v.every(walk);
+    const w = typeof v === "bigint" || v instanceof NDArray || v instanceof PyComplex && !dt.cplx ? null : pyScalar(v);
+    if (w === null) return false;
+    return items.push([v, w.im === undefined ? [w.v] : [w.v, w.im]]) > 0;
+  };
+  if (!walk(value)) return false;
+  for (const [v, parts] of items) fpItem(v, parts);
+  return true;
+}
+// (a determinant's, a length's: an infinite result of operands without one overflowed, a NaN of operands without one is
+// invalid)
+function fpFold(label: string, r: any, xs: any[]): void {
+  if ([r, ...xs].some((v) => v instanceof StrArray || v instanceof ObjArray)) return;
+  const seen = (v: any): [boolean, boolean] => {
+    const a = operand(v).arr;
+    let nan = false, inf = false;
+    if (a.dt.kind !== "f" && !a.dt.cplx) return [false, false];
+    loop1(a.shape, a.strides, a.offset, (p) => {
+      for (const c of a.dt.cplx ? [a.data[2 * p], a.data[2 * p + 1]] : [a.data[p]]) {
+        if (c !== c) nan = true;
+        else if (c === Infinity || c === -Infinity) inf = true;
+      }
+    });
+    return [nan, inf];
+  };
+  const [nan, inf] = seen(r);
+  if (!nan && !inf) return;
+  const ins = xs.map(seen);
+  const noInf = !ins.some((v) => v[1]), noNan = !ins.some((v) => v[0]);
+  fpReport({ divide: false, over: noInf && (inf || (nan && noNan)), under: false, invalid: nan && noNan }, label);
+}
+// (a run's sum by NumPy's pairwise order, its errors noted in f)
+function fpPairwise(v: number[], o: number, n: number, add: (u: number, v: number) => number): number {
+  if (n < 8) {
+    let t = 0;
+    for (let i = 0; i < n; i++) t = add(t, v[o + i]);
+    return t;
+  }
+  if (n <= 128) {
+    const r = v.slice(o, o + 8);
+    let i = 8;
+    for (; i < n - (n % 8); i += 8) for (let j = 0; j < 8; j++) r[j] = add(r[j], v[o + i + j]);
+    let t = add(add(add(r[0], r[1]), add(r[2], r[3])), add(add(r[4], r[5]), add(r[6], r[7])));
+    for (; i < n; i++) t = add(t, v[o + i]);
+    return t;
+  }
+  let h = n >> 1;
+  h -= h % 8;
+  return add(fpPairwise(v, o, h, add), fpPairwise(v, o + h, n - h, add));
+}
+// A sum's or product's errors: op, add or multiply, over x's axes (null, all) from start (a complex number's parts, or
+// null), where the mask (of x's shape, or null) is true, with result r. A product is taken again step by step; a sum
+// only where its result is no finite number, as an infinity met on the way stays
+function fpReduce(op: "add" | "multiply", x: NDArray, axes: number[] | null, r: any, start: number[] | null, mask: NDArray | null): void {
+  const out = operand(r).arr, rt = out.dt, cplx = rt.cplx, single = rt === D.float32 || rt === D.complex64;
+  if (rt.kind !== "f" && !cplx) return;
+  const f = fpFresh(), nd = x.ndim, w = x.dt.cplx ? 2 : 1, d = x.data, { add, mul } = fpArith(single, f);
+  // (every element is cast, those the mask leaves out too)
+  if (fpNarrows(x.dt, rt)) loop1(x.shape, x.strides, x.offset, (p) => {
+    for (let i = 0; i < w; i++) fpNarrowed(d[w * p + i], f);
+  });
+  const cast = single ? f32 : (v: number) => v;
+  const re = (p: number) => cast(d[w * p]), im = (p: number) => (w === 2 ? cast(d[2 * p + 1]) : 0);
+  const ax = axes === null ? x.shape.map((_, i) => i) : [...axes].sort((u, v) => u - v), keep = x.shape.map((_, i) => i).filter((i) => !ax.includes(i));
+  // (the reduced elements in memory order)
+  const order = [...ax].sort((u, v) => Math.abs(x.strides[v]) - Math.abs(x.strides[u]) || u - v);
+  const shape = order.map((i) => x.shape[i]), st = order.map((i) => x.strides[i]), kshape = keep.map((i) => x.shape[i]), kst = keep.map((i) => x.strides[i]);
+  const ms = mask === null ? st : order.map((i) => mask.strides[i]), kms = mask === null ? kst : keep.map((i) => mask.strides[i]), md = mask === null ? null : mask.data;
+  const results: number[] = [];
+  if (op === "add") {
+    let bad = false;
+    loop1(out.shape, out.strides, out.offset, (p) => {
+      for (let i = 0; i < (cplx ? 2 : 1); i++) {
+        const v = out.data[cplx ? 2 * p + i : p];
+        results.push(v);
+        if (!Number.isFinite(v)) bad = true;
+      }
+    });
+    if (!bad) return fpReport(f, "reduce");
+  }
+  const note = (v: number, vs: number[], t: number) => {
+    // (v, the sum of vs, taken again as t: an infinity from finite numbers overflowed, a NaN from none is invalid)
+    if (Number.isFinite(v)) return;
+    const g = fpFresh(), arith = fpArith(single, g);
+    let s = t;
+    if (inner) s = arith.add(s, fpPairwise(vs, 0, vs.length, arith.add));
+    else for (const e of vs) s = arith.add(s, e);
+    if (g.over || ([t, ...vs].every(Number.isFinite))) f.over = true;
+    if (v !== v && (g.invalid || ![t, ...vs].some((e) => e !== e))) f.invalid = true;
+  };
+  const inner = md === null && (ax.length === nd || (ax.length === 1 && ax[0] === nd - 1));
+  loop2(kshape, kst, x.offset, kms, mask === null ? 0 : mask.offset, (p0, m0, k) => {
+    const [s0, s1] = start ?? [NaN, NaN];
+    if (op === "add") {
+      const parts = cplx ? 2 : 1;
+      for (let i = 0; i < parts; i++) {
+        if (Number.isFinite(results[parts * k + i])) continue;
+        const vs: number[] = [];
+        loop2(shape, st, p0, ms, m0, (p, q) => {
+          if (md === null || md[q]) vs.push(i ? im(p) : re(p));
+        });
+        note(results[parts * k + i], vs, start === null ? 0 : i ? s1 : s0);
+      }
+      return;
+    }
+    let first = start === null, a = first ? 1 : s0, b = first ? 0 : s1;
+    loop2(shape, st, p0, ms, m0, (p, q) => {
+      if (md !== null && !md[q]) return;
+      const u = re(p), v = im(p);
+      if (first) [a, b, first] = [u, v, false];
+      else if (cplx) [a, b] = [add(mul(a, u), -mul(b, v)), add(mul(a, v), mul(b, u))];
+      else a = mul(a, u);
+    });
+  });
+  fpReport(f, "reduce");
+}
+// (a running sum's or product's: each partial result from the one before it. Its elements are cast first)
+function fpAccumulate(op: "add" | "multiply", x: NDArray, axis: any, r: any): void {
+  const out = asarray(r);
+  if (out.dt.kind !== "f" && !out.dt.cplx) return;
+  if (axis === null) x = ravel(x);
+  const ax = axis === null ? 0 : axisInt(axis);
+  fpCast(x, out, "cast");
+  if (x.ndim === 0) x = ravel(x);
+  const t = moveAxisToEnd(x, normAxis(ax, x.ndim)), o = moveAxisToEnd(out, normAxis(ax, out.ndim)), n = o.shape[o.ndim - 1];
+  if (n < 2) return;
+  const part = (a: NDArray, from: number): NDArray => new NDArray(a.dt, a.data, [...a.shape.slice(0, -1), n - 1], a.strides, a.offset + from * a.strides[a.ndim - 1]);
+  const f = fpFresh();
+  fpFind(op, part(o, 0), part(t, 1), part(o, 1), null, f);
+  fpReport(f, "accumulate");
+}
+// The errors of a matrix product of a and b (dot: of np.dot's), as OpenBLAS computes it: a fused multiply-add rounds
+// once, so that a product too small for a normal number is an underflow only where its sum is too. In a matrix times a
+// vector the order of the sum depends on the shape: there an underflow is reported only if any order has one
+function fpProducts(label: string, a: NDArray, b: NDArray, dot = false): void {
+  const dt = promote(a.dt, b.dt), cplx = dt.cplx;
+  if ((dt.kind !== "f" && !cplx) || a.size === 0 || b.size === 0 || a.ndim === 0 || b.ndim === 0) return;
+  const single = dt === D.float32 || dt === D.complex64, tiny = single ? FP_TINY32 : FP_TINY, cast = single ? f32 : (v: number) => v;
+  const look = (x: NDArray): [number, number] => {
+    let hi = 0, lo = Infinity;
+    const w = x.dt.cplx ? 2 : 1;
+    loop1(x.shape, x.strides, x.offset, (p) => {
+      for (let i = 0; i < w; i++) {
+        const v = Math.abs(x.data[w * p + i]);
+        if (!(v <= hi)) hi = v !== v || v === Infinity ? Infinity : v;
+        if (v < lo && v !== 0) lo = v;
+      }
+    });
+    return [hi, lo];
+  };
+  const A = a.ndim === 1 ? reshape(a, [1, a.shape[0]]) : a, B = b.ndim === 1 ? reshape(b, [b.shape[0], 1]) : b;
+  const n = A.shape[A.ndim - 2], m = A.shape[A.ndim - 1], p = B.shape[B.ndim - 1], c = cplx ? 2 : 1;
+  const [ha, la] = look(A), [hb, lb] = look(B);
+  // (most products can't leave the normal numbers: nothing to look for)
+  const large = !(ha * hb * m * c < (single ? 2 ** 127 : 2 ** 1022)), small = scalarModes.under !== "ignore" && la * lb < tiny;
+  if (!large && !small) return;
+  const f = fpFresh(), fma = single ? fma32 : fma64;
+  const exact = (x: number, y: number, r: number): boolean => (r === 0 ? x === 0 || y === 0 : sameBig(bigTimes(x, y), bigParts(r)));
+  const plain = (x: number, y: number, s: number): number => {
+    const q = cast(x * y);
+    fpFlags("multiply", x, y, q, tiny, f);
+    const t = cast(s + q);
+    fpFlags("add", s, q, t, tiny, f);
+    return t;
+  };
+  const fused = (x: number, y: number, s: number, any: boolean): number => {
+    let t = cast(s + x * y);
+    if (!Number.isFinite(t)) {
+      t = Number.isFinite(s) && Number.isFinite(x) && Number.isFinite(y) ? fma(x, y, s) : t;
+      if (x === x && y === y && s === s) {
+        if (t !== t) f.invalid = true;
+        else if (!Number.isFinite(t) && Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(s)) f.over = true;
+      }
+    } else if (any && s === 0 && Math.abs(t) < tiny && !exact(x, y, t)) f.under = true;
+    return t;
+  };
+  const w0 = A.dt.cplx ? 2 : 1, w1 = B.dt.cplx ? 2 : 1, ad = A.data, bd = B.data;
+  const batch = broadcastShapes(A.shape.slice(0, -2), B.shape.slice(0, -2));
+  const Ab = bstrides(new NDArray(A.dt, ad, A.shape.slice(0, -2), A.strides.slice(0, -2), A.offset), batch), Bb = bstrides(new NDArray(B.dt, bd, B.shape.slice(0, -2), B.strides.slice(0, -2), B.offset), batch);
+  const si = A.strides[A.ndim - 2], sk = A.strides[A.ndim - 1], tk = B.strides[B.ndim - 2], tj = B.strides[B.ndim - 1];
+  const lone = n === 1 && p === 1, vector = (n === 1) !== (p === 1);
+  // (a dot product of unit-strided vectors: whole blocks fused into 16 sums (32 of float32), the rest a product, then
+  // a sum; any other stride, the latter alone)
+  const unit = (!dot && (a.dt !== dt || sk === 1) && (b.dt !== dt || tk === 1)) || (dot && (a.dt !== dt || sk === 1) && (b.dt !== dt || tk === 1));
+  const width = single ? 32 : 16;
+  loop2(batch, Ab, A.offset, Bb, B.offset, (p0, q0) => {
+    for (let i = 0; i < n; i++) for (let j = 0; j < p; j++) {
+      const x = p0 + i * si, y = q0 + j * tj;
+      for (let e = 0; e < c; e++) {
+        // (the real part, then the imaginary part: two products to each term)
+        const term = (k: number, g: number): [number, number] => {
+          const u = x + k * sk, v = y + k * tk;
+          if (!cplx) return [cast(ad[u]), cast(bd[v])];
+          const x0 = cast(ad[w0 * u]), x1 = w0 === 2 ? cast(ad[2 * u + 1]) : 0, y0 = cast(bd[w1 * v]), y1 = w1 === 2 ? cast(bd[2 * v + 1]) : 0;
+          return e === 0 ? (g === 0 ? [x0, y0] : [-x1, y1]) : g === 0 ? [x0, y1] : [x1, y0];
+        };
+        if (lone && !cplx) {
+          const whole = unit ? m - (m % width) : 0, sums = new Array(whole ? width : 1).fill(0);
+          for (let k = 0; k < whole; k++) sums[k % width] = fused(...term(k, 0), sums[k % width], true);
+          const plus = (s: number, t: number): number => {
+            const r = cast(s + t);
+            fpFlags("add", s, t, r, tiny, f);
+            return r;
+          };
+          // (the sums added four registers together, then the parts of one)
+          if (whole) {
+            const h = width / 8;
+            const reg = [0, 1, 2, 3].map((g) => Array.from({ length: h }, (_, l) => plus(sums[g * 2 * h + l], sums[g * 2 * h + l + h])));
+            let v = reg[0].map((_, l) => plus(plus(reg[0][l], reg[1][l]), plus(reg[2][l], reg[3][l])));
+            while (v.length > 1) v = Array.from({ length: v.length / 2 }, (_, l) => plus(v[2 * l], v[2 * l + 1]));
+            sums[0] = v[0];
+          }
+          let s = whole ? sums[0] : 0;
+          if (single) {
+            // (float32's remaining products are added in double precision, the sum rounded last)
+            for (let k = whole; k < m; k++) {
+              const [u, v] = term(k, 0), q = cast(u * v);
+              fpFlags("multiply", u, v, q, tiny, f);
+              if (q === q && s === s && s + q !== s + q) f.invalid = true;
+              s += q;
+            }
+            fpNarrowed(s, f);
+          } else for (let k = whole; k < m; k++) s = plain(...term(k, 0), s);
+          continue;
+        }
+        if (large) for (let k = 0, s = 0; k < m && s === s; k++) for (let g = 0; g < c; g++) s = fused(...term(k, g), s, false);
+        if (small && !f.under) {
+          let hit = false, s = 0;
+          for (let k = 0; k < m && Math.abs(s) < tiny; k++) for (let g = 0; g < c && Math.abs(s) < tiny; g++) {
+            const [u, v] = term(k, g), t = cast(u * v);
+            if (u !== 0 && v !== 0 && Math.abs(t) < tiny && !exact(u, v, t)) hit = true;
+            if (!(Math.abs(t) < tiny)) s = Infinity;
+            else s = cast(s + t);
+            if (hit && !vector) s = Infinity;
+          }
+          // (a vector's: every product was looked at, and none was a normal number)
+          if (hit && (!vector || Math.abs(s) < tiny)) f.under = true;
+        }
+      }
+    }
+  });
+  fpReport(f, label);
+}
+function matmulWatched(a: any, b: any): any {
+  const r = matmul(a, b);
+  if (fpWatch) fpProducts("matmul", operand(a).arr, operand(b).arr);
+  return r;
+}
+// (fpCheck, a divmod's two results together)
+function fpPairs(op: string, label: string, x: any, y: any, r: any, since: [number, number]): void {
+  if (op !== "divmod") return fpCheck(op, label, x, y, r, null, since);
+  if (fpWides !== since[0]) return;
+  const f = fpFresh();
+  fpFind("floor_divide", x, y, r[0], null, f);
+  fpFind("remainder", x, y, r[1], null, f);
+  fpReport(f, label);
+}
+// (whether o is another view of a's memory than a itself: NumPy computes into a copy of a then, given back only where no
+// error is raised)
+// (same: a itself counts too)
+function fpOverlaps(a: any, o: any, same = false): boolean {
+  if (!(o instanceof NDArray) || !(a instanceof NDArray) || o.data.buffer !== a.data.buffer || (!same && o === a) || !a.size || !o.size) return false;
+  const span = (x: NDArray): [number, number] => {
+    let lo = x.offset, hi = x.offset;
+    x.strides.forEach((s, i) => (s < 0 ? (lo += s * (x.shape[i] - 1)) : (hi += s * (x.shape[i] - 1))));
+    const w = x.dt.cplx ? 2 : 1, B = x.data.BYTES_PER_ELEMENT;
+    return [x.data.byteOffset + lo * w * B, x.data.byteOffset + (hi + 1) * w * B];
+  };
+  const [p, q] = span(a), [u, v] = span(o);
+  return u < q && p < v && (same || !(u === p && o.dt === a.dt && o.shape.length === a.shape.length && o.shape.every((n, i) => n === a.shape[i] && (n === 1 || o.strides[i] === a.strides[i]))));
+}
+// (an array operator, its errors reported; in place, from the operands as they were, once the array is written. own:
+// the operand the array's own loop takes, converted once; undefined for any other, whose own operation answers)
+function fpOperator(op: string, reflected: boolean, inplace: boolean, own: (o: any) => any, f: (a: NDArray, o: any) => any): (a: NDArray, o: any) => any {
+  const name = op === "true_divide" ? "divide" : op;
+  return (a: NDArray, o: any) => {
+    if (!fpWatch || !(a instanceof NDArray) || a instanceof StrArray || a instanceof ObjArray) return f(a, o);
+    const v = own(o);
+    if (v === undefined) return f(a, o);
+    // (x ** 2 and x ** -1 by a Python int are square and reciprocal, x ** 0.5 sqrt of a float or complex array)
+    const label = op === "power" && !reflected && typeof v === "number" ? (v === 2 ? "square" : v === -1 ? "reciprocal" : v === 0.5 && !a.dt.isInt && a.dt.kind !== "b" ? "sqrt" : name) : name;
+    if (!inplace) {
+      const since = fpMark(), r = f(a, v);
+      if (r !== NotImplemented) fpPairs(op, label, reflected ? v : a, reflected ? a : v, r, since);
+      return r;
+    }
+    const weak = v instanceof NDArray ? null : pyScalar(v, true);
+    const over = weak !== null && weak.dt === null && (a.dt === D.float32 || a.dt === D.complex64) && (floatCastOverflow(D.float32, weak.v) || (weak.im !== undefined && floatCastOverflow(D.float32, weak.im)));
+    const x = copy(a), y = v instanceof NDArray ? copy(v) : v, back = fpOverlaps(a, v), since = fpMark(), old = castLabel;
+    castLabel = name;
+    let r: any, found: FpFound;
+    try {
+      [r, found] = fpCatch(() => {
+        const s = f(a, v);
+        if (s !== NotImplemented) fpPairs(op, label, x, y, s, since);
+        return s;
+      });
+    } finally {
+      castLabel = old;
+    }
+    try {
+      fpSay(found.filter((e) => !(over && e[1] === "cast")));
+    } catch (e) {
+      if (back) assignRaw(a, x);
+      throw e;
+    }
+    return r;
+  };
 }
 
 function wideScalarFloat(op: string, left: Weak, right: Weak, label: string): any {
@@ -5495,6 +6703,7 @@ function wideScalarFloat(op: string, left: Weak, right: Weak, label: string): an
 const integralScalar = (w: Weak): boolean => w.kind === "i" || w.kind === "b";
 const scalarBig = (w: Weak): bigint => w.big ?? BigInt(w.v);
 function wideScalarBinary(op: string, a: Weak, b: Weak, operator: boolean): any {
+  fpWides++;
   const ct = a.dt === null ? weakType(b.dt!, a) : b.dt === null ? weakType(a.dt, b) : promote(a.dt, b.dt);
   const x = scalarBig(a), y = scalarBig(b);
   if (CMP_OPS[op]) return pyScalarOf(D.bool, [+CMP_OPS[op](x, y)], 0);
@@ -6023,6 +7232,81 @@ function maskedSum(a: NDArray, mask: NDArray, ax: number[], keepdims: boolean, r
 // (rounded) after each buffer and read again unless the iterator reuses its buffer; without an identity each result
 // starts from its first element, skipped as reduce_loop skips it.
 const NPY_BUFSIZE = 8192;
+type IterDim = { n: number; s: number[] };
+// (the iterator's dimensions, innermost first, each with every operand's stride: coalesced, then the buffering setup;
+// castOp the operands converted on the way, redOp the results of a reduction)
+function bufferPlan(dims: IterDim[], nop: number, castOp: boolean[], redOp: boolean[]) {
+  if (!dims.length) dims = [{ n: 1, s: new Array(nop).fill(0) }];
+  const co: IterDim[] = [{ n: dims[0].n, s: dims[0].s.slice() }];
+  for (let j = 1; j < dims.length; j++) {
+    const p = co[co.length - 1], q = dims[j];
+    let ok = true;
+    for (let k = 0; k < nop; k++) {
+      if (!((p.n === 1 && p.s[k] === 0) || (q.n === 1 && q.s[k] === 0)) && p.s[k] * p.n !== q.s[k]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      p.n *= q.n;
+      for (let k = 0; k < nop; k++) if (p.s[k] === 0) p.s[k] = q.s[k];
+    } else co.push({ n: q.n, s: q.s.slice() });
+  }
+  dims = co;
+  const nD = dims.length;
+  // npyiter_find_buffering_setup
+  let cost = 1;
+  for (let k = 0; k < nop; k++) if (castOp[k]) cost++;
+  const single = new Array(nop).fill(1), redOuter = new Array(nop).fill(0);
+  let outerReduce = 0, size = dims[0].n;
+  let bestDim = 0, bestCost = cost, bestSize = size, bestCore = 1;
+  for (let id = 1; id < nD; id++) {
+    if (outerReduce) break;
+    if (size >= NPY_BUFSIZE && cost > 1) break;
+    const prev = dims[id - 1], cur = dims[id];
+    for (let k = 0; k < nop; k++) {
+      if (single[k] === id) {
+        if (prev.s[k] * prev.n === cur.s[k]) {
+          single[k]++;
+          continue;
+        }
+        if (!castOp[k]) cost++;
+      }
+      if (redOp[k] && (cur.s[k] === 0 || prev.s[k] === 0)) redOuter[k] = outerReduce = id;
+    }
+    const core = size;
+    size *= cur.n;
+    if (size === 0) break;
+    const bs = size > NPY_BUFSIZE && cost > 1 ? NPY_BUFSIZE : size;
+    if (cost * bestSize <= bestCost * bs) {
+      bestCost = cost;
+      bestCore = core;
+      bestSize = size;
+      bestDim = id;
+    }
+  }
+  const usingReduce = outerReduce !== 0 && bestDim === outerReduce;
+  const rd = dims[outerReduce];
+  const isRed: boolean[] = [], buffered: boolean[] = [], oneStride: boolean[] = [], inSt: number[] = [], outerSt: number[] = [];
+  let mustBuffer = false;
+  for (let k = 0; k < nop; k++) {
+    const r = !usingReduce ? false : redOuter[k] === bestDim ? true : single[k] === bestDim && !castOp[k] ? true : rd.s[k] === 0 && single[k] <= bestDim;
+    let b = castOp[k];
+    const ss = single[k] + (r ? 1 : 0) > bestDim;
+    if (!ss) b = true;
+    if (b) {
+      if (r) [inSt[k], outerSt[k]] = rd.s[k] === 0 ? [1, 0] : [0, 1];
+      else if (ss && dims[0].s[k] === 0) [inSt[k], outerSt[k]] = [0, 0];
+      else [inSt[k], outerSt[k]] = [1, bestCore];
+    } else [inSt[k], outerSt[k]] = [dims[0].s[k], rd.s[k]];
+    isRed.push(r);
+    buffered.push(b);
+    oneStride.push(ss);
+    if (b) mustBuffer = true;
+  }
+  if (mustBuffer && NPY_BUFSIZE < bestSize) bestSize = bestCore * Math.floor(NPY_BUFSIZE / bestCore);
+  return { dims, usingReduce, isRed, buffered, oneStride, inSt, outerSt, bufsize: bestSize, core: bestCore, odim: bestDim };
+}
 // (two arrays whose memory may overlap, as solve_may_share_memory with max_work 1: their extents intersect)
 function extentsOverlap(x: NDArray, y: NDArray): boolean {
   if (x.size === 0 || y.size === 0 || x.data.buffer !== y.data.buffer) return false;
@@ -6206,7 +7490,7 @@ function admitFlat(c: NDArray, value: any, fortran: boolean, need: number) {
         return;
       }
       leaves++;
-      const w = typeof x === "string" ? null : pyScalar(x);
+      const w = typeof x === "string" ? null : pyScalar(x, isRational(x));
       if (w === null || w.dt !== null) other = true;
       else if (w.kind === "c" || (w.kind === "f" && kind !== "c") || (w.kind === "i" && kind === "b")) kind = w.kind;
     };
@@ -6268,80 +7552,8 @@ function iterReduce(a: NDArray, ax: number[], keepdims: boolean, rt: DType, o: I
   const castOut = !own && (out!.dt !== rt || isUnaligned(out!));
   // (the iterator's dimensions, innermost first, then coalesced: per operand (result, operand, mask) its stride)
   const nop = mask ? 3 : 2;
-  type Dim = { n: number; s: number[] };
-  let dims: Dim[] = perm.map((i) => ({ n: a.shape[i], s: sM ? [sO[i], sA[i], sM[i]] : [sO[i], sA[i]] }));
-  if (!dims.length) dims = [{ n: 1, s: new Array(nop).fill(0) }];
-  const co: Dim[] = [{ n: dims[0].n, s: dims[0].s.slice() }];
-  for (let j = 1; j < dims.length; j++) {
-    const p = co[co.length - 1], q = dims[j];
-    let ok = true;
-    for (let k = 0; k < nop; k++) {
-      if (!((p.n === 1 && p.s[k] === 0) || (q.n === 1 && q.s[k] === 0)) && p.s[k] * p.n !== q.s[k]) {
-        ok = false;
-        break;
-      }
-    }
-    if (ok) {
-      p.n *= q.n;
-      for (let k = 0; k < nop; k++) if (p.s[k] === 0) p.s[k] = q.s[k];
-    } else co.push({ n: q.n, s: q.s.slice() });
-  }
-  dims = co;
-  const nD = dims.length;
-  // npyiter_find_buffering_setup
-  const castOp = [castOut, castIn, false];
-  const redOp = [ax.length > 0, false, false];
-  let cost = 1;
-  for (let k = 0; k < nop; k++) if (castOp[k]) cost++;
-  const single = new Array(nop).fill(1), redOuter = new Array(nop).fill(0);
-  let outerReduce = 0, size = dims[0].n;
-  let bestDim = 0, bestCost = cost, bestSize = size, bestCore = 1;
-  for (let id = 1; id < nD; id++) {
-    if (outerReduce) break;
-    if (size >= NPY_BUFSIZE && cost > 1) break;
-    const prev = dims[id - 1], cur = dims[id];
-    for (let k = 0; k < nop; k++) {
-      if (single[k] === id) {
-        if (prev.s[k] * prev.n === cur.s[k]) {
-          single[k]++;
-          continue;
-        }
-        if (!castOp[k]) cost++;
-      }
-      if (redOp[k] && (cur.s[k] === 0 || prev.s[k] === 0)) redOuter[k] = outerReduce = id;
-    }
-    const core = size;
-    size *= cur.n;
-    if (size === 0) break;
-    const bs = size > NPY_BUFSIZE && cost > 1 ? NPY_BUFSIZE : size;
-    if (cost * bestSize <= bestCost * bs) {
-      bestCost = cost;
-      bestCore = core;
-      bestSize = size;
-      bestDim = id;
-    }
-  }
-  const usingReduce = outerReduce !== 0 && bestDim === outerReduce;
-  const rd = dims[outerReduce];
-  const isRed: boolean[] = [], buffered: boolean[] = [], oneStride: boolean[] = [], inSt: number[] = [], outerSt: number[] = [];
-  let mustBuffer = false;
-  for (let k = 0; k < nop; k++) {
-    const r = !usingReduce ? false : redOuter[k] === bestDim ? true : single[k] === bestDim && !castOp[k] ? true : rd.s[k] === 0 && single[k] <= bestDim;
-    let b = castOp[k];
-    const ss = single[k] + (r ? 1 : 0) > bestDim;
-    if (!ss) b = true;
-    if (b) {
-      if (r) [inSt[k], outerSt[k]] = rd.s[k] === 0 ? [1, 0] : [0, 1];
-      else if (ss && dims[0].s[k] === 0) [inSt[k], outerSt[k]] = [0, 0];
-      else [inSt[k], outerSt[k]] = [1, bestCore];
-    } else [inSt[k], outerSt[k]] = [dims[0].s[k], rd.s[k]];
-    isRed.push(r);
-    buffered.push(b);
-    oneStride.push(ss);
-    if (b) mustBuffer = true;
-  }
-  if (mustBuffer && NPY_BUFSIZE < bestSize) bestSize = bestCore * Math.floor(NPY_BUFSIZE / bestCore);
-  const bufsize = bestSize, core = bestCore, odim = bestDim;
+  const plan = bufferPlan(perm.map((i) => ({ n: a.shape[i], s: sM ? [sO[i], sA[i], sM[i]] : [sO[i], sA[i]] })), nop, [castOut, castIn, false], [ax.length > 0, false, false]);
+  const { dims, usingReduce, isRed, buffered, oneStride, inSt, outerSt, bufsize, core, odim } = plan, nD = dims.length;
   // (the allocated result and the buffers admitted together, before either is made)
   admitWork((own ? prod(rshape) * rt.itemsize : 0) + (a.size > 0 ? buffered.reduce((m, b) => m + (b ? 8 * bufsize : 0), 0) : 0), "the reduction");
   const res = own ? new NDArray(rt, new rt.ctor(prod(rshape)), rshape.slice(), rstrides) : out!;
@@ -6608,7 +7820,8 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
   // (the whole of a C-ordered bool or narrow integer array summed in its default int64 or uint64 (np.sum(s == "b"),
   // a resampling loop's count): one loop over the stored values, exact in doubles where every partial sum stays below
   // 2**53, as the fold below adds them; any order of exact integer additions gives the same total)
-  if (axs === null && mask === null && !part && !cast && !keepdims && a.ndim > 0 && rt === sumType(a.dt) && rt !== a.dt
+  // (a byte-swapped float32 is as narrow, and its sum's dtype is another one too, but its sums round)
+  if (axs === null && mask === null && !part && !cast && !keepdims && a.ndim > 0 && (a.dt.kind === "b" || a.dt.isInt) && rt === sumType(a.dt) && rt !== a.dt
       && a.size > 0 && a.size * 2 ** (8 * a.dt.itemsize) <= 2 ** 53 && a.isC()) {
     // (a bool element counts 1 whatever nonzero byte it holds (one from frombuffer of raw bytes, say), as NumPy's cast
     // to int64 reads it)
@@ -6671,7 +7884,7 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
       const ax = axs === null ? a.shape.map((_, i) => i) : [...new Set(axs)];
       r = iterReduce(a, ax, keepdims, rt, { out: null, mask: md, first, start: maskedStart, hasStart: sumHasStart, inner, fold, cast });
     }
-    if (!part) reduceFpErrors(r, a, sumHasStart ? maskedStart : 0, rt);
+    if (!part && !fpWatch) reduceFpErrors(r, a, sumHasStart ? maskedStart : 0, rt);
     return finish(r, axis, keepdims);
   }
   if (mask === null && sumHasStart) mask = new NDArray(D.bool, [1], a.shape.slice(), a.shape.map(() => 0));
@@ -9023,6 +10236,22 @@ function uniqueFloatSort(a: NDArray): NDArray | null {
   return out;
 }
 
+// A row sorted with -0 before 0 given its zeros in the order the unsorted row (data, from o) has them: a stable sort's.
+function stableZeros(data: any, o: number, n: number): (row: any, base: number) => void {
+  return (row, base) => {
+    // (the sorted row's first element that isn't below 0, a NaN counting as above it)
+    let lo = 0, hi = n;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (row[mid] < 0) lo = mid + 1;
+      else hi = mid;
+    }
+    // (no -0, or nothing but that: any order is the stable one)
+    if (lo === n || !Object.is(row[lo], -0)) return;
+    for (let i = 0, k = lo; i < n; i++) if (data[o + base + i] === 0) row[k++] = data[o + base + i];
+  };
+}
+
 function sortAxis(a: NDArray, axis: number, arg: boolean, stable = false): NDArray {
   // (every path's outputs and scratch, at most: two copies of a (contiguous,
   // and the result moved back), the output (int64 for argsort), and per
@@ -9050,9 +10279,12 @@ function sortAxis(a: NDArray, axis: number, arg: boolean, stable = false): NDArr
     const out = copy(t);
     const n = t.shape[t.ndim - 1];
     const f64 = out.data instanceof Float64Array;
+    // (these sorts put -0 before 0; a stable one keeps the two, which are equal, as they come)
+    const zeros = stable && a.dt.kind === "f" ? stableZeros(t.data, t.offset, n) : null;
     if (n > 1) for (let base = 0; base < out.size; base += n) {
       const row = out.data.subarray(base, base + n);
       if (!(f64 && wasmSort(row as Float64Array))) row.sort();
+      zeros?.(row, base);
     }
     const order = a.shape.map((_, i) => i).filter((i) => i !== axis);
     const inv = new Array(a.ndim);
@@ -9359,7 +10591,7 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
   let len = 0;
   // Discovery promotes numeric types together until the first text value.
   // After that each type widens the existing Unicode dtype independently.
-  let numeric: DType | null = null, text = given;
+  let numeric: DType | null = null, text = given, itemsAsText = false;
   const width = (dt: DType) => {
     if (text) len = Math.max(len, defaultLen(dt));
     else numeric = numeric ? promote(numeric, dt) : dt;
@@ -9371,7 +10603,7 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
   };
   const walk = (v: any, d: number) => {
     // Keep the same buffer shape and numeric dtype when discovery restarts for Unicode.
-    v = asOperand(v);
+    v = unflat(v);
     v = nestedBuffer(v) ?? v;
     // (an object array among strings: NumPy's object array, for a caller that takes one; np.array([[3, "z"], orow])
     // of an object array's row is a (2, 2) one)
@@ -9390,6 +10622,7 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
       }
       return;
     }
+    if (v !== null && typeof v === "object" && seqLike(v)) v = userSeq(v) ?? v;
     if (isSeq(v)) {
       if (d >= MAX_DIMS) nestedTooDeep();
       const items = seqItems(v);
@@ -9414,6 +10647,14 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
       len = Math.max(len, v.n);
       return;
     }
+    // (a Rational has items by index, q[0]: NumPy stores no such object as text; one past int64 makes the data objects)
+    if (isRational(v)) {
+      const w = pyScalar(v, true);
+      if (w === null && objOK && dtype === null) throw OBJS;
+      itemsAsText = true;
+      vals.push("");
+      return;
+    }
     const w = pyScalar(v);
     // (None, a dict, any object among strings: NumPy's object array, for a caller that takes one)
     if (w === null) {
@@ -9435,6 +10676,7 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
     else width(pyIntDtype(w));
   };
   walk(x, 0);
+  if (itemsAsText) raise(T.ValueError, "setting an array element with a sequence");
   if (numeric) len = Math.max(len, defaultLen(numeric));
   const n = sized ? sd.n : Math.max(1, len);
   const dt = sized ? sd : strDtype(n);
@@ -9455,7 +10697,7 @@ function plainStrLeaf(v: any): boolean {
 }
 // a value given to a string array (setitem, fill, full, where): each element
 // as str gives it
-const strOperand = (v: any): StrArray => ((v = unflat(v)) instanceof StrArray ? v : (strFromPy(v, strDtype(0)) as StrArray));
+const strOperand = (v: any): StrArray => ((v = unflat(v)) instanceof StrArray ? v : (wholeShape(v, () => strFromPy(v, strDtype(0))) as StrArray));
 
 // astype from a string array: to a string dtype (cut to its length), or a
 // number parsed from each element by Python's int, float or complex of the
@@ -9527,14 +10769,18 @@ function strItem(v: any): StrArray {
   return strOperand(v instanceof FlatIter ? F.str(v) : v);
 }
 function strSetitem(a: StrArray, key: any, value: any) {
+  conversion = ++conversions;
   writable(N(a));
   key = indexKey(key);
   // (the value read after the index, before an advanced index's arrays are bounded, as setitem's)
   let src: StrArray | null = null, skip = false;
-  const conv = (): StrArray => src ?? (src = strOperand(asOperand(value)));
+  // (a Rational into a part of the array: its array's text; one element takes none, strItem)
+  const conv = (): StrArray => src ?? (src = isRational(value) ? (fromPy(value, a.dt, undefined, true) as any) : strOperand(readData(unflat(value), MAX_DIMS, a.dt)));
   const r = resolveIndex(N(a), key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, conv))));
-  if (skip) return;
-  src = !("view" in r) ? conv() : r.view.ndim === 0 && !hasEllipsis(key) ? strItem(value) : viewValueCheck(r.view.shape, conv());
+  if (skip || ("view" in r && r.view.size === 0 && isRational(value))) return;
+  const part = "view" in r ? r.view.shape : null;
+  src = part === null ? conv() : part.length === 0 && !hasEllipsis(key) ? strItem(value)
+    : isRational(value) ? conv() : intoPart(part, value, a.dt, (value) => viewValueCheck(part, src ?? (part.length > 0 && !(value instanceof StrArray) ? (strFromPy(value, strDtype(0)) as StrArray) : conv())));
   // (overlapping: read from a copy)
   if (src.data === a.data) src = strCopy(src);
   const n = a.dt.n, d = a.data, sd = src.data;
@@ -9735,12 +10981,13 @@ function checkTextPromotion(w: Weak | null) {
   }
 }
 function strWhere(c: NDArray, x: any, y: any, inputs: any[]): StrArray | ObjArray {
-  const arrays = [x, y].map(v => anyArray(v) ? v : fromPy(v, null, undefined, true));
+  // (a Rational that has text as a number: its text)
+  const arrays = [x, y].map(v => anyArray(v) ? v : fromPy(v, isRational(v) && !pastInt64(v) ? strDtype(0) : null, undefined, true));
   promoteBytes(inputs, arrays);
   const [a, b] = arrays;
   if (isO(a) || isO(b)) return objWhere(c, a, b);
-  checkTextPromotion(pyScalar(x));
-  checkTextPromotion(pyScalar(y));
+  checkTextPromotion(pyScalar(x, true));
+  checkTextPromotion(pyScalar(y, true));
   const X = isS(a) ? a : numToStr(a, strDtype(0)), Y = isS(b) ? b : numToStr(b, strDtype(0));
   const shape = broadcastShapes(c.shape, X.shape, Y.shape);
   const out = strEmpty(shape, strDtype(Math.max(X.dt.n, Y.dt.n))), od = out.data;
@@ -9788,7 +11035,7 @@ const rs = (a: any, shape: number[]): any => (isS(a) ? strReshape(a, shape) : is
 const printed = (a: any): NDArray => (a instanceof StrArray ? N(a) : a instanceof ObjArray ? NO(a) : asarray(a));
 // a string array of a shape, every element v (as str gives it, cut to sd's length)
 function strFull(shape: number[], v: any, sd: StrDType | null): StrArray {
-  const src = sd !== null ? (strFromPy(v, sd) as StrArray) : strOperand(v);
+  const src = sd !== null ? (wholeShape(v, () => strFromPy(v, sd), sd) as StrArray) : strOperand(v);
   const a = strEmpty(shape, sd !== null && sd.n ? sd : src.dt);
   strSetitem(a, Obj.Ellipsis, src);
   return a;
@@ -9802,7 +11049,8 @@ function strFull(shape: number[], v: any, sd: StrDType | null): StrArray {
 // so that no numeric path takes one by accident. They have creation, astype,
 // shape operations and indexing, the comparisons (each element's own ==, <
 // ...), sort and argsort (by <, stable), unique, where, take, isin,
-// concatenate and printing; arithmetic and the other ufuncs refuse them.
+// concatenate and printing, and arithmetic: the ufuncs' object loops, by the
+// elements' own operators and methods, sums, products, maxima and matmul.
 export class ObjDType {
   name = "object";
   kind = "O";
@@ -9840,7 +11088,7 @@ export interface ObjArray {
 for (const k of ["size", "ndim", "isC"]) Object.defineProperty(ObjArray.prototype, k, Object.getOwnPropertyDescriptor(NDArray.prototype, k)!);
 
 export function objRefuse(): never {
-  return raise(T.NotImplementedError, "this operation on object arrays is not supported by sagebrush's numpy yet (object arrays have creation, astype, shape and indexing, comparisons, sort, unique, where, take, isin, concatenate and printing)");
+  return raise(T.NotImplementedError, "this operation on object arrays is not supported by sagebrush's numpy yet (object arrays have creation, astype, shape and indexing, comparisons, arithmetic, sums, products, maxima, matmul, sort, unique, where, take, isin, concatenate and printing)");
 }
 const isO = (a: any): a is ObjArray => a instanceof ObjArray;
 // (an object array where a generic helper reads only its shape, strides and
@@ -9941,7 +11189,10 @@ function dtypeScope<R>(f: () => R, memo: DtypeMemo = new Map()): R {
     dtypeMemo = prev;
   }
 }
+// (a numpy.matrix, lib/numpy/_matrix.py's class)
+const isMatrix = (x: any): boolean => Obj.lookupType(Obj.typeOf(x), "_reflected_first") !== undefined;
 function dtypeAttr(x: any): DType | StrDType | ObjDType | undefined {
+  if (!Obj.isType(x) && isMatrix(x)) raise(T.TypeError, "Cannot construct a dtype from an array");
   if (dtypeMemo !== null && Obj.isType(x) && dtypeMemo.has(x)) return dtypeMemo.get(x);
   const r = dtypeAttrRead(x);
   if (dtypeMemo !== null && Obj.isType(x)) dtypeMemo.set(x, r);
@@ -10029,11 +11280,69 @@ function elemObj(a: any, p: number): any {
   return pyPlain(a.dt, a.data, p);
 }
 
+// the array an item of the data makes of itself (__array__), null for any other item. One whose array isn't supported
+// here is a Refused; a pandas column or index of dates or categories is its values one by one when the dtype given is
+// object
+class Refused {
+  constructor(readonly error: unknown, readonly len: number) {}
+}
+function ownArray(v: any, discovered: boolean): any {
+  let m: any;
+  try {
+    m = arrayMethod(v);
+  } catch (e) {
+    // (a NumPy integer no double holds: a scalar; an __array__ whose own code raises AttributeError: none, as NumPy's)
+    if (!Obj.isinstance(e, T.NotImplementedError) && !Obj.isinstance(e, T.AttributeError)) throw e;
+    return null;
+  }
+  if (m === undefined) return null;
+  let refused: unknown = null;
+  // (asked for an object array first, when that is the dtype given, as NumPy asks; then for the array it has; then, a
+  // pandas column of text, by to_numpy alone; and as objects, a column's values as iterating gives them)
+  const ways = [() => viaArrayProtocol(v, OBJ_DT, undefined, true, m, true, [], true), () => viaArrayProtocol(v, null, undefined, true, m, true, [], true),
+    () => Obj.callObj(Obj.getattr(v, "to_numpy"), []),
+    () => Obj.callObj(Obj.getattr(Obj.hooks.importModule("numpy._creation"), "object_values"), [v])];
+  const pandas = Obj.typeOf(v).$mro.some((c: any) => c.$dict.get("__module__") === "pandas");
+  for (const way of discovered ? ways.slice(1, 3) : ways) {
+    try {
+      const a = way();
+      return anyArray(a) ? a : null;
+    } catch (e) {
+      if (!Obj.isinstance(e, T.NotImplementedError) && !(ways.indexOf(way) >= 2 && Obj.isinstance(e, T.AttributeError))) throw e;
+      refused ??= e;
+      // (no object of pandas: its own error)
+      if (!pandas) throw refused;
+    }
+  }
+  // (its elements are what the array would hold: never the item itself taken for one)
+  const shape = Obj.getattr(v, "shape", null);
+  if (!Array.isArray(shape) || typeof shape[0] !== "number") throw refused;
+  return new Refused(refused, shape[0]);
+}
+
+// (the objects from an item on asked for their arrays (ownArray) and a sequence of a class for its length, for the errors
+// of their methods)
+function askArrays(level: any[], inArr: Uint8Array, from: number, discovered: boolean, poll: () => void) {
+  let none: any = null;
+  for (let k = from; k < level.length; k++) {
+    poll();
+    const v = level[k];
+    if (v === null || typeof v !== "object" || inArr[k] !== 0 || v instanceof Obj.FloatBox || (Array.isArray(v) && (v as any).$cls === undefined) || anyArray(v)) continue;
+    const t = Obj.typeOf(v);
+    if (t === none) continue;
+    if (Obj.lookupType(t, "__array__") !== undefined || Obj.lookupType(t, "__array_interface__") !== undefined) ownArray(v, discovered);
+    else if (Obj.lookupType(t, "__getitem__") === undefined) none = t;
+    else if (seqLike(v)) hasLen(v);
+  }
+}
+
 // Python data -> an object array, as np.array(x, dtype=object): the shape is
 // the deepest one where every item at each depth is a list or tuple (or an
 // array) of the same length; what lies below is an element as it is (a
 // ragged list stays a list). A string is an element, never a sequence.
-function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArray {
+// limit: the most dimensions looked for, a target's when the data is assigned into it, as NumPy's: what lies deeper is
+// an element as it is. An x that is an array itself has all its own
+function objFromPy(x: any, discovered = false, seen?: { obj: boolean }, limit = OBJ_MAXDIMS): ObjArray {
   const shape: number[] = [];
   let level: any[] = [x];
   // (Stop is polled every 4096 items the walk reads or writes, in every loop: one wide list counts too, and
@@ -10054,13 +11363,31 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
     }
     return false;
   };
-  const nested = (v: any, k: number) => inArr[k] !== 2 && (anyArray(v) ? v.ndim > 0 : (isSeq(v) && !strLike(v)) || isOtherSeq(v) || v instanceof PyArray || nestedBufferType(v));
+  // (scalar: the class of the last items that are no sequence, one without __getitem__, looked up once for them all)
+  let scalar: any = null;
+  const nested = (v: any, k: number) => {
+    if (inArr[k] === 2 || v === null || typeof v !== "object") return false;
+    if (Array.isArray(v)) return true;
+    if (anyArray(v)) return v.ndim > 0;
+    const t = Obj.typeOf(v);
+    if (t === scalar) return false;
+    if (isSeq(v)) return !strLike(v);
+    if (Obj.lookupType(t, "__getitem__") === undefined) {
+      scalar = t;
+      return false;
+    }
+    return bufferItems(v) !== null || userSeq(v) !== null;
+  };
   // When discovery stops partway through an array, assignment must
   // broadcast the original array into the common prefix, even if empty.
-  // Revisit only the sequence levels already admitted by the walk.
+  // Revisit only the sequence levels already admitted by the walk, an
+  // item the walk read (a sequence of a class, an object with an array of
+  // its own) as what it was read as.
+  const opened = new Map<any, any>();
   const checkArrays = (v: any, depth: number) => {
     poll();
     if (depth === shape.length) return; // a whole object in one slot
+    v = opened.get(v) ?? v;
     if (anyArray(v)) {
       if (depth + v.ndim > shape.length) objectBroadcast(v.shape, shape.slice(depth));
     } else if (Array.isArray(v)) {
@@ -10074,9 +11401,10 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
   // element, so a list that contains itself ends; Stop is polled once a level)
   for (;;) {
     if (level.length === 0) break;
-    if (shape.length >= OBJ_MAXDIMS) {
+    if (shape.length >= limit) {
       // (data whose dtype was discovered, not given: deeper sequences are refused, as NumPy's)
-      if (discovered && some(nested)) tooDeep();
+      if (discovered && some(nested)) tooDeep(limit);
+      if (shape.length > 0) askArrays(level, inArr, 0, discovered, poll);
       cutArray();
       break;
     }
@@ -10086,33 +11414,66 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
     // (the views the next level makes, of arrays with two dimensions or more, and the values it takes from
     // one-dimensional arrays: counted before it is built)
     let views = 0, values = 0, rangeBytes = 0;
-    const flats: [number, any][] = [];
+    let read: [number, any][] | null = null;
+    // (an item whose elements aren't supported here: refused if the walk goes into this level, else kept whole)
+    let refused: Refused | null = null;
     for (let k = 0; k < level.length; k++) {
       poll();
       if (level[k] instanceof FlatIter && inArr[k] !== 2) {
-        flats.push([k, level[k]]);
+        (read ??= []).push([k, level[k]]);
         level[k] = flatArray(level[k]);
         inArr[k] = 1;
-      } else if (inArr[k] !== 2) {
-        // (a buffer's items are its values, exact, whatever they are)
-        const items = level[k] instanceof PyArray || nestedBufferType(level[k]) ? O.toArray(level[k]) : otherSeqItems(level[k]);
-        if (items !== null) {
-          flats.push([k, level[k]]);
-          level[k] = items;
-        }
       }
       const v = level[k];
       let len: number;
-      if (inArr[k] === 2) len = -1;
+      if (Array.isArray(v) && (v as any).$cls === undefined && inArr[k] !== 2) len = v.length; // (a plain list or tuple)
+      else if (inArr[k] === 2) len = -1;
       else if (anyArray(v)) {
+        if (shape.length === 0) limit = OBJ_MAXDIMS;
         len = v.ndim === 0 ? -1 : v.shape[0];
         if (v.ndim > 1) views += len;
         else if (v.ndim === 1) values += len;
-      } else if (isSeq(v) && !strLike(v)) {
+      } else if (ownIter(v) && !protocolSeq(v)) {
+        (read ??= []).push([k, v]);
+        level[k] = seqItems(v);
+        len = level[k].length;
+      } else if (isSeq(v) && !strLike(v) && (k > 0 && n < 0 || !protocolSeq(v))) {
         len = seqLen(v);
         if (!Array.isArray(v)) rangeBytes += len * rangeItemBytes(v);
-      } else len = -1;
+      } else {
+        let own = k > 0 && n < 0 ? null : ownArray(v, discovered);
+        const no = own instanceof Refused ? own : null;
+        if (no !== null) {
+          refused ??= no;
+          own = null;
+        }
+        if (own !== null && shape.length === 0) limit = OBJ_MAXDIMS;
+        if (own !== null && own.ndim === 0) {
+          // (x's own array without dimensions: its value; an item's, the item as it is)
+          if (shape.length === 0) return toObj(own);
+          own = null;
+        }
+        const items = own !== null || no !== null || (k > 0 && n < 0) ? null : bufferItems(v) !== null ? O.toArray(v) : userSeq(v);
+        len = no !== null ? no.len : own !== null ? own.shape[0] : items === null ? -1 : items.length;
+        if (own !== null) {
+          (read ??= []).push([k, v]);
+          level[k] = own;
+          inArr[k] = 1;
+          if (own.ndim > 1) views += len;
+          else values += len;
+        } else if (items !== null) {
+          (read ??= []).push([k, v]);
+          level[k] = items;
+        }
+      }
       if (len < 0 || (n >= 0 && len !== n)) {
+        // (NumPy asks the objects of this depth after it for their arrays all the same: an __array__'s error stands)
+        askArrays(level, inArr, k + 1, discovered, poll);
+        // (the sequences read stay the elements they are)
+        for (const [i, v0] of read ?? []) {
+          level[i] = v0;
+          inArr[i] = 0;
+        }
         ok = false;
         break;
       }
@@ -10120,16 +11481,13 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
     }
     if (!ok) {
       // (a discovered dtype: ragged data is NumPy's inhomogeneous-shape error; a given object dtype keeps its
-      // differing sequences as elements)
-      if (discovered && some(nested)) inhomogeneous(shape.length, shape);
-      // (a .flat or another sequence the walk doesn't go into stays the element itself)
-      for (const [k, f] of flats) {
-        level[k] = f;
-        inArr[k] = 0;
-      }
+      // differing sequences as elements). An item that was read is a sequence or an array
+      if (discovered && (read !== null || some(nested))) inhomogeneous(shape.length, shape);
       cutArray();
       break;
     }
+    if (refused !== null) throw refused.error;
+    for (const [k, v0] of read ?? []) opened.set(v0, level[k]);
     shape.push(n);
     // (the next level has as many items as the array so far has elements: admitted as an object array before
     // it is built, so shared sublists, [x, x] nested, can't grow the walk past it; and the walk's own memory
@@ -10169,11 +11527,24 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
     if (n === 0) {
       const f = level[0], start = shape.length - 1;
       if (anyArray(f)) {
-        for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) {
+        for (let i = 1; i < f.ndim; i++) {
           if (some((v) => !anyArray(v) || v.shape[i] !== f.shape[i])) break;
+          if (shape.length >= limit) {
+            if (discovered) tooDeep(limit);
+            break;
+          }
           shape.push(f.shape[i]);
         }
       }
+      // (a discovered dtype: an array that doesn't fit what the items before it left is ragged data; an empty
+      // sequence after arrays only ends the shape, NumPy's update_shape, and they are then broadcast)
+      let end = 0;
+      if (discovered && some((v) => {
+        const e = start + (anyArray(v) ? v.ndim : 1);
+        const ragged = end > 0 && anyArray(v) && (e !== end || v.shape.some((d: number, i: number) => i > 0 && d !== f.shape[i]));
+        end = e;
+        return ragged;
+      })) inhomogeneous(shape.length, shape);
       if (some((v) => anyArray(v) && start + v.ndim > shape.length)) checkArrays(x, 0);
       break;
     }
@@ -10244,6 +11615,9 @@ function toObj(a: NDArray | StrArray, order = "C"): ObjArray {
 // astype from an object array: object (a copy), a string dtype (each element
 // as str gives it), or a number (each as int(), float(), complex() or bool()
 // of it makes it, with Python's errors)
+// (whether an object is a sequence that is no text: a list, an array with axes, a buffer, a class of its own)
+const itemsOnly = (v: any): boolean => v !== null && typeof v === "object" && !(v instanceof Obj.FloatBox) && !strLike(v)
+  && (Array.isArray(v) || (anyArray(v) ? v.ndim > 0 : isSeq(v) || bufferItems(v) !== null || seqLike(v)));
 function objAstype(a: ObjArray, dtype: any, order = "K"): ObjArray | StrArray | NDArray {
   if (objSpec(dtype)) return objCopy(a, order);
   const sd = strSpec(dtype);
@@ -10252,6 +11626,7 @@ function objAstype(a: ObjArray, dtype: any, order = "K"): ObjArray | StrArray | 
     let width = 1;
     loop1(a.shape, a.strides, a.offset, (p) => {
       const v = a.data[p];
+      if (itemsOnly(v) || isRational(v)) raise(T.ValueError, "setting an array element with a sequence");
       const s = v instanceof Obj.PyBytes ? Ty.decode(v, "ascii") : strText(v);
       vals.push(s);
       // NumPy scalars supply their dtype's width, Python numbers their text.
@@ -10266,20 +11641,42 @@ function objAstype(a: ObjArray, dtype: any, order = "K"): ObjArray | StrArray | 
   const dt = toDtype(dtype);
   const out = empty(a.shape, dt), od = out.data;
   castLoop(NO(a), out, order, (p, k) => {
-    const v = a.data[p];
+    let v = a.data[p];
+    // (an array without dimensions among the objects: cast, as NumPy's setitem of one)
+    if (anyArray(v) && v.ndim === 0 && dt.kind !== "b") {
+      const c = v instanceof NDArray ? copy(v, dt) : ((v instanceof StrArray ? strAstype(v, dt) : objAstype(v, dt, "C")) as NDArray);
+      if (dt.cplx) [od[2 * k], od[2 * k + 1]] = [c.data[0], c.data[1]];
+      else od[k] = c.data[0];
+      return;
+    }
+    if (anyArray(v) && v.ndim > 0) v = elementValue(dt, v);
+    // (complex() takes no bytes: NumPy reads them as UTF-8 text)
+    if (dt.cplx && v instanceof Obj.PyBytes && !(v instanceof Obj.PyByteArray)) v = Obj.callObj(Obj.getattr(v, "decode"), ["utf-8"]);
     if (dt.kind === "b") od[k] = O.truth(v) ? 1 : 0;
+    else if (dt.kind === "u" && (isFloatScalar(v) || (v instanceof PyComplex && isNpComplex(v)))) od[k] = toNum(v, dt);
+    // (a NumPy integer into an unsigned dtype: cast)
+    else if (dt.kind === "u" && v instanceof Obj.PrimBox && scalarDt(Obj.typeOf(v))?.isInt) od[k] = wideItemTo(dt, scalarBig(pyScalar(v, true)!));
     else if (dt.isInt) {
       const w = pyScalar(Obj.callObj(T.int, [v]))!;
       checkWeak(dt, w);
       od[k] = castNum(dt, w.v);
     } else if (dt.cplx) {
       // (None: NaN in both parts, as NumPy's astype casts it)
+      if (itemsOnly(v) && !ownConversion(dt, v)) notNumber(dt, v);
       const c = v === null ? new PyComplex(NaN, NaN) : (Obj.callObj(T.complex, [v]) as PyComplex);
       od[2 * k] = c.re;
       od[2 * k + 1] = c.im;
+      if (fpWatch && dt === D.complex64) fpItem(v, [c.re, c.im]);
     } else {
-      const value = v === null ? NaN : toNum(Obj.callObj(T.float, [v]));
-      if (strLike(v) || v instanceof Obj.PyBytes) floatCastOverflow(dt, value);
+      let value = NaN;
+      try {
+        if (v !== null) value = toNum(Obj.callObj(T.float, [v]));
+      } catch (e) {
+        if (Obj.isinstance(e, T.Exception) && itemsOnly(v)) raise(T.ValueError, "setting an array element with a sequence.");
+        throw e;
+      }
+      if (fpWatch && dt === D.float32) fpItem(v, [value]);
+      else if (strLike(v) || v instanceof Obj.PyBytes) floatCastOverflow(dt, value);
       od[k] = castNum(dt, value);
     }
   });
@@ -10338,22 +11735,32 @@ function objSetitem(a: ObjArray, key: any, value: any) {
   key = indexKey(key);
   // (the value converted after the index, before an advanced index's arrays are bounded, as setitem's)
   let src: ObjArray | null = null, skip = false;
-  // (the value converted with the target's object dtype, as NumPy's: ragged or deep sequences stay elements)
-  const conv = (): ObjArray => {
+  // (the value converted with the target's object dtype, as NumPy's: ragged or deep sequences stay elements, no more
+  // dimensions looked for than the part assigned to has; all of them for a mask over the whole array)
+  const conv = (ndim: number): ObjArray => {
     if (src !== null) return src;
     const v = unflat(value);
-    return (src = v instanceof ObjArray ? v : v instanceof NDArray || v instanceof StrArray ? toObj(v) : objFromPy(v));
+    return (src = v instanceof ObjArray ? v : isRational(v) ? (fromPy(v, OBJ_DT, undefined, true) as any) : v instanceof NDArray || v instanceof StrArray ? toObj(v) : objFromPy(v, false, undefined, ndim));
   };
-  const r = resolveIndex(NO(a), key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, conv))));
+  const r = resolveIndex(NO(a), key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, () => conv(wholeMask(a.shape, single) ? OBJ_MAXDIMS : shape.length)))));
   // A single slot keeps the object itself. Ellipsis selects a 0-d view:
-  // an ndarray (or a .flat) still broadcasts into it, but a Python sequence stays whole.
-  if ("view" in r && r.view.ndim === 0 && value instanceof FlatIter && hasEllipsis(key)) value = unflat(value);
-  if ("view" in r && r.view.ndim === 0 && (!hasEllipsis(key) || !anyArray(value))) {
-    a.data[r.view.offset] = value;
-    return;
+  // an ndarray (a .flat, an object with an array of its own) still broadcasts into it, but a Python sequence stays whole.
+  if ("view" in r && r.view.ndim === 0) {
+    const whole = !hasEllipsis(key);
+    if (!whole && !anyArray(value)) {
+      const own = value instanceof FlatIter ? unflat(value) : ownArray(value, false);
+      if (own instanceof Refused) throw own.error;
+      value = own ?? value;
+      // (a Rational's array, broadcast: its element as Python's number)
+      if (isRational(value)) value = npScalarPlain(value);
+    }
+    if (whole || !anyArray(value)) {
+      a.data[r.view.offset] = value;
+      return;
+    }
   }
   if (skip) return;
-  src = conv();
+  src = conv("view" in r ? r.view.ndim : r.shape.length);
   if (src.data === a.data) src = objCopy(src);
   src = objInto(src, "view" in r ? r.view.shape : r.shape);
   const d = a.data, sd = src.data;
@@ -10548,7 +11955,7 @@ function objUnique(a: ObjArray): ObjArray {
 function objWhere(c: NDArray, x: any, y: any): ObjArray {
   // NumPy scalars pass through their array dtype before the cast to
   // object, so the selected element is a Python scalar.
-  const arm = (v: any) => pyScalar(v, true)?.dt ? toObj(fromPy(v)) : strLike(v) ? toObj(strScalarArray(v)) : objOperand(v);
+  const arm = (v: any) => isRational(v) ? objOperand(v) : pyScalar(v, true)?.dt ? toObj(fromPy(v)) : strLike(v) ? toObj(strScalarArray(v)) : objOperand(v);
   const X = arm(x), Y = arm(y);
   const shape = broadcastShapes(c.shape, X.shape, Y.shape);
   const out = objEmpty(shape), od = out.data;
@@ -10741,14 +12148,40 @@ const sageSeq = (o: any): boolean => {
 };
 // (an arithmetic operand: another sequence, a Sage one too, as the array NumPy makes of it, read once; one holding a
 // Fraction, a Decimal or an element of a finite field an object array, whose loop is Python's operators, objArith)
+// (and a list that holds a Rational or an int NumPy makes an object of: objects where one is past int64. A list no array is made of here stays as it is,
+// refused later in the operation's words)
+const holdsRational = (x: any, seen: Set<any>): boolean => {
+  if (!Array.isArray(x)) return isRational(x) || objectInt(x);
+  if (seen.has(x)) return false;
+  seen.add(x);
+  for (let i = 0; i < x.length; i++) if ((typeof x[i] === "object" && x[i] !== null && holdsRational(x[i], seen)) || objectInt(x[i])) return true;
+  return false;
+};
+const rationalList = (x: any): any => {
+  if (!Array.isArray(x) || !holdsRational(x, new Set())) return x;
+  try {
+    const r: any = fromPy(x, null, undefined, true);
+    return r instanceof StrArray ? x : r;
+  } catch (e) {
+    if (!Obj.isinstance(e, T.Exception)) throw e;
+    return x;
+  }
+};
+// (an object with an array of its own, asked for it once: one of objects has the object loop)
+const givesArray = (x: any): boolean => x !== null && typeof x === "object" && !anyArray(x) && !Array.isArray(x) && !(x instanceof Obj.FloatBox) && pyScalar(x, true) === null && !strLike(x) && arrayMethod(x) !== undefined;
 const arithOperand = (x: any): any => {
-  if (sageSeq(x)) return fromPy(x, null, undefined, true);
-  const v = asOperand(x);
+  if (sageSeq(x) || givesArray(x)) return fromPy(x, null, undefined, true);
+  const v = rationalList(asOperand(x));
   return Array.isArray(v) && v !== x ? fromPy(v, null, undefined, true) : v;
 };
 // (a list's items are those of the array NumPy makes of it: Python's numbers where that is one of numbers, so that a list
 // of np.uint8 doesn't wrap; where no such array is held here, a list of Python's own numbers as it is)
 const objSide = (x: any): ObjArray => {
+  if (isS(x) && !x.isC()) {
+    // (strings too in their memory order, the order the loop visits)
+    const C = likePerm(N(x), "K")?.slice().reverse();
+    if (C !== undefined) return objView(transpose(NO(toObj(strView(transpose(N(x), C)))), C.map((_, i) => C.indexOf(i))));
+  }
   if (anyArray(x) || !isSeq(x)) return objOperandK(x);
   try {
     return objOperandK(fromPy(x, null, undefined, true));
@@ -10758,11 +12191,47 @@ const objSide = (x: any): ObjArray => {
     return objOperandK(x);
   }
 };
-const objArith = (x: any, y: any, f: (x: any, y: any) => any): ObjArray => {
-  const X = objSide(x), Y = objSide(y), shape = broadcastShapes(X.shape, Y.shape), out = objEmpty(shape), od = out.data;
-  loop2(shape, bstrides(NO(X), shape), X.offset, bstrides(NO(Y), shape), Y.offset, (p, q, k) => (od[k] = f(X.data[p], Y.data[q])));
-  return out;
+// The one elementwise loop of objects: f of the operands' elements at each place where a mask holds (everywhere without
+// one), in the order NumPy's iterator visits them (ufuncPerm: the operands', out's and the mask's memory order), into
+// out, an object array, or a new one laid out in that order, None at the places the mask leaves out. Elements before one
+// that fails are written, as NumPy's; an operand that shares out's memory otherwise laid out is read before.
+const eachPlace = (shape: number[], sts: number[][], offs: number[], f: (at: number[]) => void): void => {
+  const n = prod(shape), nd = shape.length, m = sts.length, at = offs.slice(), idx = new Array(nd).fill(0);
+  for (let k = 0; k < n; k++) {
+    if ((k & 65535) === 65535) O.pollInterrupt();
+    f(at);
+    for (let d = nd - 1; d >= 0; d--) {
+      if (++idx[d] < shape[d]) {
+        for (let j = 0; j < m; j++) at[j] += sts[j][d];
+        break;
+      }
+      idx[d] = 0;
+      for (let j = 0; j < m; j++) at[j] -= sts[j][d] * (shape[d] - 1);
+    }
+  }
 };
+const objEach = (f: (...v: any[]) => any, xs: ObjArray[], where: NDArray | null = null, out: ObjArray | null = null, order = "K"): ObjArray => {
+  const arrs = [...xs.map(NO), ...(out === null ? [] : [NO(out)]), ...(where === null ? [] : [where])];
+  const shape = broadcastShapes(...arrs.map((a) => a.shape)), perm = ufuncPerm(arrs, order);
+  if (out !== null && (out.ndim !== shape.length || out.shape.some((n, i) => n !== shape[i]))) {
+    raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(out.shape)} doesn't match the broadcast shape ${shapeStr(shape)}`);
+  }
+  const X = xs.map((x) => (out !== null && x.data === out.data && !(x.offset === out.offset && x.ndim === out.ndim && x.strides.every((s, i) => s === out.strides[i] && x.shape[i] === out.shape[i])) ? objCopy(x) : x));
+  const r = out ?? (perm === null ? objEmpty(shape) : new ObjArray(OBJ_DT, objEmpty(shape).data, shape.slice(), stridesInOrder(shape, perm), 0, null));
+  if (out === null && where !== null) r.data.fill(null);
+  const C = perm === null ? shape.map((_, i) => i) : perm.slice().reverse(), rd = r.data, m = xs.length, wd = where?.data;
+  const ops = [...X.map(NO), NO(r), ...(where === null ? [] : [where])], sts = ops.map((a) => {
+    const st = bstrides(a, shape);
+    return C.map((i) => st[i]);
+  });
+  const D0 = X[0].data, D1 = m > 1 ? X[1].data : D0;
+  eachPlace(C.map((i) => shape[i]), sts, ops.map((a) => a.offset), (at) => {
+    if (wd !== undefined && !wd[at[m + 1]]) return;
+    rd[at[m]] = m === 1 ? f(D0[at[0]]) : m === 2 ? f(D0[at[0]], D1[at[1]]) : f(...X.map((x, i) => x.data[at[i]]));
+  });
+  return r;
+};
+const objArith = (x: any, y: any, f: (x: any, y: any) => any): ObjArray => objEach(f, [objSide(x), objSide(y)]);
 // (a @ b of objects, each entry the sum of products by Python's operators; the shapes and their errors matmul's own)
 const objMatmul = (x: any, y: any): any => {
   const X = objSide(x), Y = objSide(y), r = matmul(empty(X.shape, D.bool), empty(Y.shape, D.bool));
@@ -10776,7 +12245,7 @@ const objMatmul = (x: any, y: any): any => {
       for (let j = 0; j < p; j++) {
         let s: any = 0;
         for (let k = 0; k < m; k++) {
-          const v = O.binaryDunder(X.data[px + i * ix + k * kx], Y.data[py + j * jy + k * ky], "mul");
+          const v = objOp(X.data[px + i * ix + k * kx], Y.data[py + j * jy + k * ky], "mul");
           s = k === 0 ? v : O.binaryDunder(s, v, "add");
         }
         out.data[(b * n + i) * p + j] = s;
@@ -10792,17 +12261,217 @@ const noMethod = (op: string, x: any): never => raise(T.TypeError, `loop of ufun
 // (a ufunc of one such object array: Python's operator or function, else the element's method of the ufunc's name)
 const OBJ_UNARY: Record<string, (x: any) => any> = {
   negative: (x) => O.neg(x), positive: (x) => O.pos(x), absolute: (x) => Obj.callObj(Obj.getattr(Obj.hooks.importModule("builtins"), "abs"), [x]), square: (x) => O.binaryDunder(x, x, "mul"),
-  reciprocal: (x) => O.binaryDunder(1, x, "truediv"),
+  reciprocal: (x) => objOp(1, x, "truediv"),
+  invert: (x) => Obj.callObj(Obj.getattr(Obj.hooks.importModule("operator"), "invert"), [x]),
+  logical_not: (x) => !O.truth(x),
+  sign: (x) => (O.truth(O.richCompare(x, 0, "__lt__")) ? -1 : O.truth(O.richCompare(x, 0, "__gt__")) ? 1 : O.truth(O.richCompare(x, 0, "__eq__")) ? 0
+    : raise(T.TypeError, "unorderable types for comparison")),
 };
-const objUnary = (op: string, a: ObjArray): ObjArray => {
-  if (/^(is|signbit|spacing)/.test(op)) unsupportedInput(op);
-  const f = OBJ_UNARY[op] ?? (/^(floor|ceil|trunc)$/.test(op) ? (x: any) => Obj.callObj(Obj.getattr(Obj.hooks.importModule("math"), op), [x]) : (x: any) => {
-    const m = Obj.getattr(x, op, NO_ATTR);
-    return m === NO_ATTR ? noMethod(op, x) : Obj.callObj(m, []);
-  });
-  const out = objEmpty(a.shape);
-  loop1(a.shape, a.strides, a.offset, (p, k) => (out.data[k] = f(a.data[p])));
+// (the logarithm of n/d, d > 0, as a double, within a few units in its last place, also where n/d itself is past the
+// doubles: -Infinity of 0, NaN of a negative one)
+const ratioLog = (n: bigint, d: bigint): number => {
+  if (n <= 0n) return n === 0n ? -Infinity : NaN;
+  // (p/q as m 2**-s, m of 64 bits or so)
+  const parts = (p: bigint, q: bigint): [number, number] => {
+    const s = 64 - 4 * (p.toString(16).length - q.toString(16).length);
+    return [Number(s >= 0 ? (p << BigInt(s)) / q : p / (q << BigInt(-s))), s];
+  };
+  if (2n * n > d && n < 2n * d) {
+    if (n === d) return 0;
+    const [m, s] = parts(n > d ? n - d : d - n, d), t = m * 2 ** -s;
+    return glibcLog1p(n > d ? t : -t);
+  }
+  const [m, s] = parts(n, d), v = m * 2 ** -s;
+  return Number.isFinite(v) && v >= 2 ** -1022 ? glibcLog(v) : glibcLog(m) - s * Math.LN2;
+};
+// (np.log of objects, a Rational among them and the others real numbers: float64, where Sage's elements are symbolic;
+// null for any other objects, whose loop is the elements' log method)
+const rationalLog = (a: ObjArray): NDArray | null => {
+  const vals: any[] = [];
+  loop1(a.shape, a.strides, a.offset, (p) => vals.push(a.data[p]));
+  // (beside an integer each element is exact: objUnaryFunction)
+  if (!vals.some(isRational) || vals.some((x) => O.isPyInt(x) && typeof x !== "boolean")) return null;
+  const out = empty(a.shape, D.float64);
+  for (let k = 0; k < vals.length; k++) {
+    const x = vals[k];
+    let v: number;
+    if (isRational(x)) v = ratioLog(BigInt(rationalPart(x, "numerator")), BigInt(rationalPart(x, "denominator")));
+    else {
+      const w = pyScalar(x, true);
+      if (w === null || w.kind === "c") return null;
+      v = w.kind === "f" ? glibcLog(w.v) : ratioLog(scalarBig(w), 1n);
+      if (w.v !== w.v) { out.data[k] = v; continue; }
+    }
+    if (v === -Infinity) scalarStatus("divide", "log");
+    else if (v !== v) scalarStatus("invalid", "log");
+    out.data[k] = v;
+  }
   return out;
+};
+// A ufunc whose loop is the elements' method, of numbers that have no such method: Sage 10.10 raises a TypeError, np.sin of
+// [2^63, 1] say. The number itself where doubles hold it: the operands rounded to doubles, as a numeric array's are.
+// Not of an integer past the doubles, whose infinity is another number; nor the sine, cosine or tangent of one a double
+// only rounds, a number of another angle: the TypeError. null where the elements aren't all real numbers.
+const numberUnary = (op: string, a: ObjArray): any => {
+  const xs = objFloats(a, (x, w) => {
+    if (!Number.isFinite(w.v) || (w.inexact && /^(sin|cos|tan)$/.test(op))) noMethod(op, x);
+  });
+  return xs === null ? null : unary(op, xs);
+};
+const SAGE_FUNCTIONS = new Set(["exp", "log", "sqrt"]);
+const ownUnary = (op: string): boolean => OBJ_UNARY[op] !== undefined || /^(floor|ceil|trunc)$/.test(op);
+const NO_OBJECT_LOOP = /^(is|signbit|spacing|float_power|copysign|nextafter|logaddexp2?|ldexp|heaviside)/;
+// (the object loop's function of one element: Python's operator, else the element's method of the ufunc's name. In a
+// session of Sage's, exp, log and sqrt of an integer or a Rational are Sage's own, exact, as Sage 10.10 prints them, and
+// a number whose type has no such method, for which Sage raises a TypeError, gives its float64 value (numberUnary's))
+const objUnaryFunction = (op: string): ((x: any) => any) => {
+  if (NO_OBJECT_LOOP.test(op)) unsupportedInput(op);
+  if (OBJ_UNARY[op] !== undefined) return OBJ_UNARY[op];
+  if (/^(floor|ceil|trunc)$/.test(op)) return (x) => (O.isPyInt(x) && typeof x !== "boolean" ? x : Obj.callObj(Obj.getattr(Obj.hooks.importModule("math"), op), [x]));
+  const sage = op !== "conjugate" && sageInts();
+  return (x) => {
+    if (sage && SAGE_FUNCTIONS.has(op) && typeof x !== "boolean" && (O.isPyInt(x) || isRational(x))) return Obj.callObj(sageGlobal(op), [x]);
+    const m = Obj.getattr(x, op, NO_ATTR);
+    if (m !== NO_ATTR) return Obj.callObj(m, []);
+    const r = sage && typeof x !== "boolean" && !anyArray(x) && pyScalar(x, true) !== null ? numberUnary(op, objFull([], x)) : null;
+    return r === null ? noMethod(op, x) : O.mkfloat(r.data[r.offset]);
+  };
+};
+// (whether each element is computed by its own function: exp, log and sqrt, where an element is an integer or has the
+// method. Else an array of numbers gives the float64 array)
+const exactElements = (op: string, a: ObjArray): boolean => {
+  let own = false;
+  if (SAGE_FUNCTIONS.has(op)) loop1(a.shape, a.strides, a.offset, (p) => (own ||= (O.isPyInt(a.data[p]) && typeof a.data[p] !== "boolean") || Obj.getattr(a.data[p], op, NO_ATTR) !== NO_ATTR));
+  return own;
+};
+const objUnary = (op: string, a: ObjArray): any => {
+  if (!ownUnary(op) && op !== "conjugate" && (a.size || NO_OBJECT_LOOP.test(op)) && sageInts() && !exactElements(op, a)) {
+    const r = numberUnary(op, a);
+    if (r !== null) return r;
+  }
+  return objEach(objUnaryFunction(op), [a]);
+};
+// (of an int NumPy makes an object of: the object the loop gives)
+const intUnary = (op: string, x: any): any => {
+  const r = objUnary(op, objFromPy(x, true));
+  return isO(r) ? r.data[r.offset] : ret0(r);
+};
+// ------------------------------------------------------------------ reductions of objects
+// From NumPy's manual, "Universal functions (ufunc)": ufunc.reduce and ufunc.accumulate, and answers printed by
+// NumPy 2.5.1. The first element, then the operator with each of the others in turn; an identity only for none.
+const objPick = (max: boolean) => (u: any, v: any): any => (O.truth(max ? O.ge(u, v) : O.le(u, v)) ? u : v);
+const objClip = (x: any, lo: any, hi: any): any => objPick(false)(objPick(true)(x, lo), hi);
+// (the identities, given only where there is no element; the ufuncs not here have none)
+const OBJ_IDENTITY = new Map<string, any>([["add", 0], ["multiply", 1], ["logical_or", false], ["logical_and", true], ["logical_xor", false], ["bitwise_or", 0], ["bitwise_xor", 0],
+  ["bitwise_and", -1], ["hypot", 0]]);
+// The one reduction of objects, over the axes red: from start (NONE: from the first element, copied), then the operator
+// with each of the others where the mask holds, in the order NumPy's iterator visits them (iterAxisOrder over the strides
+// of the operand, out and the mask). Into an out of another dtype the partial results live in out: the first is cast into
+// it and read back, and so are those of each buffer of NumPy's iterator (bufferPlan), whose length depends on the
+// layout; castIn: the operand was no object array, so its elements go through a buffer too. The result is an object
+// array, not yet written into out.
+const NONE = {};
+const objReduce = (f: (u: any, v: any) => any, name: string, a: ObjArray, red: number[], keepdims: boolean, start: any = NONE, mask: NDArray | null = null, out: any = null, castIn = false): ObjArray => {
+  const nd = a.ndim, kept = a.shape.map((_, i) => i).filter((i) => !red.includes(i)), small = (st: number[]) => st.map((s, i) => (a.shape[i] === 1 ? 0 : s));
+  // (a result's strides by the operand's axes, 0 along a reduced one)
+  const along = (st: number[]): number[] => a.shape.map((_, i) => (red.includes(i) ? 0 : st[keepdims ? i : kept.indexOf(i)]));
+  const perm = iterAxisOrder(nd, [a.strides, ...(out === null ? [] : [along(out.strides)]), ...(mask === null ? [] : [mask.strides])].map(small));
+  const shape = keepdims ? a.shape.map((n, i) => (red.includes(i) ? 1 : n)) : kept.map((i) => a.shape[i]);
+  const inner = keepdims ? perm : perm.filter((i) => !red.includes(i)).map((i) => kept.indexOf(i)), size = prod(shape);
+  if (a.size === 0 && size > 0 && start === NONE) raise(T.ValueError, `zero-size array to reduction operation ${name} which has no identity`);
+  const r = new ObjArray(OBJ_DT, objEmpty(shape).data, shape, stridesInOrder(shape, inner), 0, null), rd: any[] = r.data;
+  const other = out !== null && !isO(out);
+  let last = -1;
+  const touched = new Set<number>(); // (the results of the buffer so far)
+  const through = (all = false): void => {
+    const at = all ? rd.map((_, j) => j) : [...touched];
+    touched.clear();
+    last = -1;
+    if (!at.length) return;
+    const v = toObj(objAstype(new ObjArray(OBJ_DT, at.map((j) => rd[j]), [at.length], [1], 0, null), out.dt) as any).data;
+    at.forEach((j, i) => (rd[j] = v[i]));
+  };
+  rd.fill(start);
+  if (start !== NONE && other && size > 0) through(true);
+  const C = perm.slice().reverse(), rs = along(r.strides), sts = [a.strides, rs, ...(mask === null ? [] : [mask.strides])].map((st) => C.map((i) => st[i]));
+  // (the elements visited, and how many there are when the buffer at hand ends)
+  let k = 0, end = Infinity, nextEnd = (): number => Infinity;
+  if (other && a.size > 0) {
+    const os = small(along(out.strides)), as = small(a.strides), ms = mask === null ? null : small(mask.strides);
+    const { dims, bufsize, core, odim } = bufferPlan(perm.map((i) => ({ n: a.shape[i], s: ms ? [os[i], as[i], ms[i]] : [os[i], as[i]] })), ms ? 3 : 2, [true, castIn, false], [red.length > 0, false, false]);
+    nextEnd = () => k + Math.min(bufsize, core * (dims[odim].n - (Math.floor(k / core) % dims[odim].n)));
+    end = nextEnd();
+  }
+  if (a.size > 0) eachPlace(C.map((i) => a.shape[i]), sts, [a.offset, 0, ...(mask === null ? [] : [mask.offset])], (at) => {
+    const j = at[1], x = a.data[at[0]];
+    if (mask === null || mask.data[at[2]]) {
+      if (rd[j] !== NONE) {
+        rd[j] = f(rd[j], x);
+        if (other && j !== last) touched.add((last = j));
+      }
+      else if (other) rd[j] = toObj(objAstype(new ObjArray(OBJ_DT, [x], [], [], 0, null), out.dt) as any).data[0];
+      else rd[j] = x;
+    }
+    if (++k === end) {
+      through();
+      end = nextEnd();
+    }
+  });
+  return r;
+};
+// (the element of a result without dimensions)
+const objValue = (r: any): any => (isO(r) && r.ndim === 0 ? r.data[r.offset] : r);
+// (sum, prod, max and min of a whole object array, no start or mask given)
+const objFold = (f: (u: any, v: any) => any, name: string, a: ObjArray, axis: any, keepdims: boolean, first = false): any => {
+  const start = a.size === 0 && !first && OBJ_IDENTITY.has(name) ? OBJ_IDENTITY.get(name) : NONE;
+  return objValue(objReduce(f, name, a, axesArg(axis, a.ndim) ?? a.shape.map((_, i) => i), keepdims, start));
+};
+const objAccumulate = (a: ObjArray, axis: any, f: (u: any, v: any) => any): ObjArray => {
+  if (axis !== null) refuseBoolAxis(axis, "an integer is required for the axis");
+  if (axis !== null) normAxis(intNum(axis), Math.max(a.ndim, 1));
+  if (axis === null || a.ndim === 0) a = objReshape(a, [a.size]);
+  const ax = axis === null ? 0 : normAxis(intNum(axis), a.ndim), n = a.shape[ax], perm = likePerm(NO(a), "K");
+  const out = objEmpty(a.shape), od = out.data;
+  if (perm !== null) out.strides = stridesInOrder(a.shape, perm);
+  if (a.size === 0) return out;
+  // (each line along the axis in turn, the lines in the memory order)
+  const C = (perm === null ? a.shape.map((_, i) => i) : perm.slice().reverse()).filter((i) => i !== ax), sa = a.strides[ax], so = out.strides[ax];
+  eachPlace(C.map((i) => a.shape[i]), [a.strides, out.strides].map((st) => C.map((i) => st[i])), [a.offset, 0], (at) => {
+    let v = (od[at[1]] = a.data[at[0]]);
+    for (let i = 1; i < n; i++) {
+      if ((i & 65535) === 65535) O.pollInterrupt();
+      v = od[at[1] + i * so] = f(v, a.data[at[0] + i * sa]);
+    }
+  });
+  return out;
+};
+// (its elements' truth)
+const objTruth = (a: ObjArray): NDArray => {
+  const out = empty(a.shape, D.bool);
+  loop1(a.shape, a.strides, a.offset, (p, k) => (out.data[k] = O.truth(a.data[p]) ? 1 : 0));
+  return out;
+};
+const objArgPick = (a: ObjArray, axis: any, max: boolean): any => {
+  if (axis !== null) refuseBoolAxis(axis, "an integer is required for the axis");
+  if (axis === null || a.ndim === 0) a = objReshape(a, [a.size]);
+  const ax = axis === null ? 0 : normAxis(intNum(axis), a.ndim), n = a.shape[ax];
+  if (n === 0) raise(T.ValueError, `attempt to get ${max ? "argmax" : "argmin"} of an empty sequence`);
+  const rest = a.shape.map((_, i) => i).filter((i) => i !== ax), v = transpose(NO(a), [...rest, ax]), out = empty(rest.map((i) => a.shape[i]), D.int64);
+  let best: any;
+  loop1(v.shape, v.strides, v.offset, (p, k) => {
+    const x = a.data[p], i = k % n;
+    if (i === 0 || O.truth(max ? O.gt(x, best) : O.lt(x, best))) {
+      best = x;
+      out.data[(k - i) / n] = i;
+    }
+  });
+  return finish(out, axis, false);
+};
+// (a reduction's operand: objects where dtype=object is asked for, else those cast to the dtype given)
+const reduced = (a: any, dtype: any): { a: any; dtype: any } => {
+  if (dtype !== null && objSpec(dtype)) return { a: objOperand(anyArray(a) ? a : fromPy(a, null, undefined, true)), dtype: null };
+  if (isO(a) && dtype !== null) return { a: objAstype(a, dtype), dtype };
+  return { a, dtype };
 };
 
 function flatIndexWarning(): void {
@@ -10975,19 +12644,71 @@ newBuiltinModule("_numpy", (m) => {
       if (v === null || typeof v !== "object" || v instanceof NDArray) continue;
       if (Array.isArray(v)) {
         if (nested && depth < MAX_DIMS && holdsMatrix(v, nested, depth + 1)) return true;
-      } else if (Obj.lookupType(Obj.typeOf(v), "_reflected_first") !== undefined) return true;
+      } else if (isMatrix(v)) return true;
     }
     return false;
   };
   fn("_holds_matrix", (xs: any, nested: any) => holdsMatrix(xs, nested === true, 0));
+  // lib/numpy's _keeps_matrix: the Python function g, which a call without a numpy.matrix among its arguments skips for
+  // f, called as it is (so such a call costs no tuple and dict of the arguments)
+  fn("_matrix_or", (g: any, f: any, nested: any) => {
+    const deep = nested === true;
+    const w: any = (...a: any[]) => (holdsMatrix(a, deep, 0) ? g(...a) : f(...a));
+    for (const k of Object.keys(g)) if (k !== "$kw" && k !== "$raw") w[k] = g[k];
+    w.$kw = (pos: any[], names: string[], values: any[]) =>
+      Obj.callKw(holdsMatrix(pos, deep, 0) || holdsMatrix(values, deep, 0) ? g : f, pos, names, values);
+    w.$kwPos = true;
+    return w;
+  });
   const opt = (x: any) => (x === undefined ? null : x);
   // (np.seterr's 'invalid' mode, for the casts' warning)
   fn("_set_invalid_mode", (mode: any, divide: any, over: any, under: any) => {
-    invalidMode = scalarModes.invalid = String(mode);
+    scalarModes.invalid = String(mode);
     scalarModes.divide = String(divide);
     scalarModes.over = String(over);
     scalarModes.under = String(under);
     printing = Object.values(scalarModes).includes("print");
+    fpWatch = Object.values(scalarModes).some((m) => m !== "ignore" && m !== "warn");
+    O.fpWatching.on = fpWatch;
+    return null;
+  });
+  // (a ufunc call's errors: its operation, its name, its operands, its result, its where= mask, and _fp_mark before it)
+  fn("_fp_check", (op: string, name: string, xs: any[], r: any, mask: any = null, since: any = null) => {
+    const from: [number, number] = since ?? fpMark();
+    if (op === "divmod") fpPairs(op, name, xs[0], xs[1], r, from);
+    else fpCheck(op, name, unflat(xs[0]), xs.length > 1 ? unflat(xs[1]) : null, r, mask, from);
+    return null;
+  });
+  fn("_fp_mark", () => tuple(fpMark()));
+  fn("_fp_fold", (name: string, r: any, xs: any[]) => {
+    fpFold(name, r, xs.map(unflat));
+    return null;
+  });
+  // (f() and the errors found while it ran, for _fp_say: (kind, name) pairs, kind of name's if kind is given)
+  // (casts: those "in cast" are reported at once)
+  fn("_fp_catch", (f: any, casts: any = false) => {
+    const [r, found] = fpCatch(() => Obj.callObj(f, []), O.truth(casts));
+    return tuple([r, found.map((e) => tuple(e))]);
+  });
+  fn("_fp_say", (found: any[]) => {
+    fpSay(found.map((e) => [e[0], e[1]]));
+    return null;
+  });
+  // (an error found by lib/numpy: true, it is kept with those of the operation at work; false, there is none)
+  fn("_fp_note", (kind: any, name: string) => {
+    if (fpHeld === null) return false;
+    scalarStatus(kind, name);
+    return true;
+  });
+  fn("_fp_cast", (x: any, r: any, name: string) => {
+    fpCast(x, r, name);
+    return null;
+  });
+  fn("_fp_overlaps", (a: any, o: any, same = false) => fpOverlaps(a, o, same));
+  fn("_fp_products", (name: string, a: any, b: any, dot: any = false) => {
+    const x = asarray(a), y = asarray(b);
+    // (objects raise their own errors)
+    if (!(x instanceof ObjArray) && !(y instanceof ObjArray)) fpProducts(name, x, y, O.truth(dot));
     return null;
   });
   // (the name a cast's warning gives its operation; returns the one it replaces)
@@ -11235,7 +12956,7 @@ newBuiltinModule("_numpy", (m) => {
     const each = (l: any): any => (!isSeq(l) ? flatItem(dt, l) : protocolSeq(l) ? l : seqItems(l).map(each));
     return each(v);
   };
-  const npNumber = (v: any): boolean => v !== null && typeof v === "object" && !anyArray(v) && (pyScalar(v, true)?.dt ?? null) !== null;
+  const npNumber = (v: any): boolean => v !== null && typeof v === "object" && !anyArray(v) && !isRational(v) && (pyScalar(v, true)?.dt ?? null) !== null;
   const flatItem = (dt: DType, v: any): any => {
     if (!npNumber(v)) return v;
     if (dt.kind === "u") return pyPlain(dt, copy(operand(v).arr, dt).data, 0);
@@ -11322,15 +13043,18 @@ newBuiltinModule("_numpy", (m) => {
     if (a instanceof NDArray) admitFlat(a, value, order === "F", snapshot ? 8 * idx.size : 0);
     const indices = snapshot ? copy(idx, D.int64) : idx;
     // (nothing selected: an array's elements are not cast, so one the runtime's 64-bit integers can't hold is no
-    // error; an empty cast gives its ComplexWarning)
-    if (a instanceof NDArray && isWide(a.dt) && value instanceof NDArray && value.dt !== a.dt) {
+    // error; an empty cast gives its ComplexWarning. A Rational that int64 holds likewise)
+    const held = a instanceof NDArray && isWide(a.dt) && isRational(value) && !pastInt64(value);
+    if (held || (a instanceof NDArray && isWide(a.dt) && value instanceof NDArray && value.dt !== a.dt)) {
       let any = !sel.mask && prod(sel.shape) > 0;
       if (sel.mask) loop1(sel.shape, sel.strides, sel.offset, (j) => { if (sel.mask!.data[j]) any = true; });
       if (!any) {
+        if (held) return null;
         asarray(new NDArray(value.dt, value.data, [0], [1], value.offset, value), a.dt);
         return null;
       }
     }
+    if (!isO(a)) value = readData(value, MAX_DIMS, a.dt);
     let values = construct(a instanceof NDArray && a.dt.isInt ? flatItems(a.dt, value) : value, a.dt, null, order);
     const n = values.size;
     if (!n) return null;
@@ -11505,18 +13229,52 @@ newBuiltinModule("_numpy", (m) => {
     return t === T.range || t === T.bytearray || t === T.memoryview || o instanceof PyArray ? fromPy(o, null, undefined, true) : o;
   };
   // (a ufunc of two operands, one a sequence of objects)
-  const objBinary = (op: string, x: any, y: any): any => {
+  const objFunction = (op: string): ((u: any, v: any) => any) => {
+    if (NO_OBJECT_LOOP.test(op)) unsupportedInput(op);
     const py = BINOPS.find((b) => b[1] === op)?.[0];
-    if (py !== undefined) return objArith(x, y, (u, v) => O.binaryDunder(u, v, py));
-    if (/^f?(max|min)/.test(op)) return objArith(x, y, (u, v) => (O.truth(/max/.test(op) ? O.ge(u, v) : O.le(u, v)) ? u : v));
-    if (op === "arctan2" || op === "hypot") return objArith(x, y, (u, v) => Obj.callObj(Obj.getattr(u, op), [v]));
-    return /^(float_power|copysign|nextafter|logaddexp2?|ldexp|heaviside)$/.test(op) ? unsupportedInput(op) : objRefuse();
+    if (py !== undefined) return (u, v) => objOp(u, v, py);
+    if (/^f?(max|min)/.test(op)) return objPick(/max/.test(op));
+    // (the operand Python's own and and or give)
+    if (op === "logical_and") return (u, v) => (O.truth(u) ? v : u);
+    if (op === "logical_or") return (u, v) => (O.truth(u) ? u : v);
+    if (OBJ_CMP[op]) return (u, v) => O.richCompare(u, v, OBJ_CMP[op]);
+    return /^(arctan2|hypot|fmod|logical_xor)$/.test(op) ? (u, v) => Obj.callObj(Obj.getattr(u, op), [v]) : objRefuse();
   };
+  const objBinary = (op: string, x: any, y: any): any => objArith(x, y, objFunction(op));
+  // (an int NumPy makes an object of beside an array of integers, in a session of Sage's: the object loop)
+  const besideLarge = (a: any, o: any): boolean => objectInt(o) && a instanceof NDArray && /[iub]/.test(a.dt.kind) && sageInts();
+  // (its result for Python: of two operands without dimensions the object itself)
+  const objResult = (op: string, x: any, y: any): any => objValue(objBinary(op, x, y));
+  // (lib/numpy/_object_loops.py's kernels: f a ufunc's name, or a Python function of the elements)
+  const loopOf = (f: any, n: number): ((...v: any[]) => any) => (typeof f !== "string" ? (...v) => Obj.callObj(f, v) : f === "clip" ? objClip : n === 1 ? objUnaryFunction(f) : objFunction(f));
+  fn("obj_loop", (f: any, xs: any, where: any = null, out: any = null, order: any = "K") => {
+    const X = (xs as any[]).map(objSide);
+    return objEach(loopOf(f, X.length), X, opt(where), opt(out), String(order));
+  });
+  fn("obj_reduce", (f: any, name: string, a: any, axes: any, keepdims: any, start: any = null, mask: any = null, out: any = null) =>
+    objReduce(loopOf(f, 2), name, objSide(a), (axes as any[]).map(intNum), !!keepdims, start === null ? NONE : start[0], opt(mask), opt(out), !isO(a)));
+  fn("obj_identity", (op: string) => (OBJ_IDENTITY.has(op) ? tuple([OBJ_IDENTITY.get(op)]) : null));
+  fn("obj_accumulate", (f: any, a: any, axis: any) => objAccumulate(objSide(a), axis, loopOf(f, 2)));
+  // (ufunc.at: a's elements at the flat positions pos, one after the other, each result cast to a's dtype at once)
+  fn("obj_at", (f: any, a: any, pos: any, b: any = null) => {
+    const own = isO(a), A = own ? a : toObj(a), P = asarray(pos), B = b === null ? null : objSide(b), g = loopOf(f, b === null ? 1 : 2);
+    loop1(P.shape, P.strides, P.offset, (p, k) => {
+      if ((k & 65535) === 65535) O.pollInterrupt();
+      const q = flatPos(A, P.data[p]), v = B === null ? g(A.data[q]) : g(A.data[q], B.data[flatPos(B, k)]);
+      A.data[q] = own ? v : toObj(objAstype(new ObjArray(OBJ_DT, [v], [], [], 0, null), a.dt) as any).data[0];
+    });
+    if (!own) assign(a, objAstype(A, a.dt) as NDArray);
+    return null;
+  });
+  // (.real of an object array for np.var: a Python complex number's real part, any other element itself)
+  fn("obj_real", (a: any) => objEach((x) => (x instanceof PyComplex ? O.mkfloat(x.re) : x), [a]));
   const boolOp = (op: string) => (op === "bitwise_and" ? "logical_and" : op === "bitwise_or" ? "logical_or" : op === "bitwise_xor" ? "logical_xor" : op);
   // (a decimal.Decimal or fractions.Fraction operand, one of a subclass too: no number NumPy discovers, so NumPy's
   // operator takes it as a 0-d object array and runs the object loop, stdNumberLoop)
   const stdNumber = (o: any): boolean => {
     if (o === null || typeof o !== "object" || o instanceof NDArray || o instanceof Obj.FloatBox) return false;
+    // (a Rational that is no operand is an integer past int64)
+    if (isRational(o)) return true;
     return Obj.typeOf(o).$mro.some((t: any) => t.$tpName === "decimal.Decimal" || (t.$name === "Fraction" && t.$dict.get("__module__") === "fractions"));
   };
   // A comparison of anything with an array or a NumPy scalar, each operand as the array NumPy makes of it: numbers;
@@ -11565,6 +13323,8 @@ newBuiltinModule("_numpy", (m) => {
     return { v: r };
   };
   const compare = (op: string, x: any, y: any, ufunc: boolean, where: NDArray | null = null, inLoop = false): any => {
+    // (an Integer of Sage's past int64 beside an array: the object loop, by value)
+    if ([[x, y], [y, x]].some(([u, v]) => objectInt(u) && v instanceof NDArray) && sageInts()) return objCompareOut(op, objOperandK(x), y, false, where);
     const X = cmpSide(x), Y = cmpSide(y);
     const special = (s: CmpSide) => s.v instanceof StrArray || s.bytes === true;
     const arrays = (): any[] => [X.v, Y.v].filter((v) => v instanceof NDArray || v instanceof StrArray || v instanceof ObjArray);
@@ -11714,20 +13474,49 @@ newBuiltinModule("_numpy", (m) => {
   const sageRefuses = (o: any, py: string): boolean => {
     return (py === "truediv" || py === "mul") && sageSeq(o) && (py === "truediv" || Obj.lookupType(Obj.typeOf(o), "inverse") !== undefined);
   };
+  // (an object array beside a Rational q: Python's operator on each element and the number q's array holds, Python's
+  // float or int, or q itself past int64. An int beside an integral q meets q itself where int and int would give a
+  // rounded float, in / and in a negative power of the int: the result is an exact Rational. left: q is the left operand)
+  const besideRational = (q: any, left: boolean, py: string): ((e: any) => any) => {
+    const Q = objSide(q), n = Q.data[Q.offset], w = rationalScalar(q);
+    const f = (e: any, s: any) => (left ? O.binaryDunder(s, e, py) : O.binaryDunder(e, s, py)), int = (e: any) => Obj.typeOf(e) === T.int;
+    if (w?.kind === "i" && py === "truediv") return (e) => f(e, int(e) ? q : n);
+    if (w?.kind === "i" && py === "pow" && !left && w.v < 0) return (e) => f(int(e) ? O.binaryDunder(O.binaryDunder(q, 0, "mul"), e, "add") : e, n);
+    return (e) => f(e, n);
+  };
+  // (its elements in memory order, the result laid out as the array; of an array of no dimensions the object itself)
+  const objRational = (x: any, y: any, py: string): any => {
+    const left = isRational(x), a: ObjArray = left ? y : x, f = besideRational(left ? x : y, left, py);
+    const p = likePerm(NO(a), "K"), v = p === null ? NO(a) : transpose(NO(a), p.slice().reverse()), out = objEmpty(v.shape);
+    loop1(v.shape, v.strides, v.offset, (i, k) => (out.data[k] = f(a.data[i])));
+    if (a.ndim === 0) return out.data[0];
+    return p === null ? out : new ObjArray(OBJ_DT, out.data, a.shape.slice(), stridesInOrder(a.shape, p), 0, null);
+  };
+  // (the operand an array's own loop takes, an array-like converted here, once; undefined for one with a hook of its own,
+  // strings, objects, and what is no operand)
+  const ownOperand = (o: any): any => {
+    if (overrideOf(o, true) !== undefined || priorityDefers(o)) return undefined;
+    let v = unflat(o);
+    if (!(v instanceof NDArray) && pyScalar(v) === null) {
+      v = arithOperand(bufferArray(v));
+      if (!anyArray(v) && pyScalar(v) === null && (Array.isArray(v) || hasArrayProtocol(v))) v = operand(v).arr;
+    }
+    return isOperand(v) && !isO(v) && !isS(v) ? v : undefined;
+  };
   for (const [py, op] of BINOPS) {
     // (o read once: beside a bool array its dtype is wanted before the operation)
     const pick = (a: NDArray, o: any) => (a.dt.kind === "b" && operand(o).arr.dt.kind === "b" ? boolOp(op) : op);
     const once = (a: NDArray, o: any) => (Array.isArray(o) && a.dt.kind === "b" ? operand(o).arr : o);
-    M(`__${py}__`, (a: NDArray, o: any) => {
+    M(`__${py}__`, fpOperator(op, false, false, ownOperand, (a: NDArray, o: any) => {
+      if (a instanceof NDArray) o = readRational(o);
       const au = overrideOf(o, true);
       // (numpy.matrix, a subclass in NumPy, so that Python asks its __rmul__, the matrix product, first)
       if (au !== undefined && py === "mul" && Obj.lookupType(Obj.typeOf(o), "_reflected_first") !== undefined) return NotImplemented;
       if (au !== undefined) return au === null || au === DEFER || lone(a, o, au) ? NotImplemented : viaUfunc(op, [a, o]);
       if (priorityDefers(o)) return NotImplemented;
-      const given = o;
-      o = sageArray(o) ?? arithOperand(bufferArray(o));
-      if (isO(o) && !isO(given)) return objArith(a, o, (x, y) => O.binaryDunder(x, y, py));
-      if (isO(a) || isO(o)) objRefuse();
+      o = arithOperand(bufferArray(o));
+      if (isO(a) && isRational(o)) return objRational(a, o, py);
+      if (isO(a) || isO(o) || besideLarge(a, o)) return objValue(objArith(a, o, (x, y) => objOp(x, y, py)));
       if (op === "add" && (isS(a) || isS(o))) return strAdd(a, o);
       if (!isOperand(o)) return (stdNumber(o) && !isS(a)) || lone0(a, o) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(x, y, py), false) : NotImplemented;
       const f = py === "pow" ? fastScalarPower(a, o) : null;
@@ -11736,32 +13525,47 @@ newBuiltinModule("_numpy", (m) => {
       if (f !== null) return operatorResult(arrayPower(f, a));
       o = once(a, o);
       return operatorResult(binaryK(pick(a, o), a, o));
-    }).$fresh = true;
-    M(`__r${py}__`, (a: NDArray, o: any) => {
+    })).$fresh = true;
+    M(`__r${py}__`, fpOperator(op, true, false, ownOperand, (a: NDArray, o: any) => {
+      if (a instanceof NDArray) o = readRational(o);
       const au = overrideOf(o);
       if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc(op, [o, a]);
       if (sageRefuses(o, py)) return NotImplemented;
-      const given = o;
-      o = sageArray(o) ?? arithOperand(bufferArray(o));
-      if (isO(o) && !isO(given)) return objArith(o, a, (x, y) => O.binaryDunder(x, y, py));
-      if (isO(a) || isO(o)) objRefuse();
+      o = arithOperand(bufferArray(o));
+      if (isO(a) && isRational(o)) return py === "mod" ? raise(T.TypeError, "no remainder of a Sage number by an array of objects") : objRational(o, a, py);
+      if (isO(a) || isO(o) || besideLarge(a, o)) return objValue(objArith(o, a, (x, y) => objOp(x, y, py)));
       if (op === "add" && (isS(a) || isS(o))) return strAdd(o, a);
       if (!isOperand(o)) return (stdNumber(o) && !isS(a)) || lone0(a, o) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(y, x, py), false) : NotImplemented;
       const w = a.ndim === 0 ? wide0(op, o, a) : undefined;
       if (w !== undefined) return w;
       o = once(a, o);
       return operatorResult(binaryK(pick(a, o), o, a));
-    }).$fresh = true;
-    M(`__i${py}__`, (a: NDArray, o: any) => {
+    })).$fresh = true;
+    M(`__i${py}__`, fpOperator(op, false, true, ownOperand, (a: NDArray, o: any) => {
+      if (a instanceof NDArray) o = readRational(o);
       const au = overrideOf(o, true);
       if (au === DEFER) return NotImplemented;
       if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc(op, [a, o], a);
       if (inplaceDefers(o)) return NotImplemented;
       // (a DataFrame's values are assigned into the array, which takes a (1, n) one as its n)
-      const assigned = priorityDefers(o), given = o;
-      o = sageArray(o) ?? arithOperand(bufferArray(o));
-      if (isO(o) && !isO(given) && !isO(a) && !isS(a)) ufuncTypeError(`Cannot cast ufunc '${op}' output from dtype('O') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
-      if (isO(a) || isO(o)) objRefuse();
+      const assigned = priorityDefers(o);
+      o = arithOperand(bufferArray(o));
+      if ((isO(o) || besideLarge(a, o)) && !isO(a) && !isS(a)) ufuncTypeError(`Cannot cast ufunc '${op}' output from dtype('O') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+      if (isO(a) && isRational(o)) {
+        // (element by element: those before one that fails are changed)
+        const f = besideRational(o, false, py);
+        writable(NO(a));
+        loop1(a.shape, a.strides, a.offset, (i) => (a.data[i] = f(a.data[i])));
+        return a;
+      }
+      if (isO(a)) {
+        outWritable(NO(a));
+        const y = objSide(o);
+        broadcastShapes(a.shape, y.shape, a.shape);
+        objEach((u, v) => objOp(u, v, py), [a, y], null, a);
+        return a;
+      }
+      if (isO(o)) objRefuse();
       if (op === "add" && isS(o) && !isS(a)) return strAdd(a, o);
       if (op === "add" && isS(a)) {
         outWritable(a);
@@ -11811,7 +13615,7 @@ newBuiltinModule("_numpy", (m) => {
       }
       assign(a, r);
       return a;
-    });
+    }));
   }
   // (@ is NumPy's matmul ufunc: an overriding operand is asked through numpy.matmul, as the other operators' ufuncs)
   M("__matmul__", (a: NDArray, o: any) => {
@@ -11819,34 +13623,36 @@ newBuiltinModule("_numpy", (m) => {
     if (au !== undefined) return au === null || au === DEFER ? NotImplemented : viaUfunc("matmul", [a, o]);
     if (matmulDefers(o)) return NotImplemented;
     const b = matmulSeq(o);
-    return isO(b) && !isO(o) && !isO(a) && !isS(a) ? objMatmul(a, b) : matmul(a, b);
+    return (isO(b) || isO(a)) && !isS(a) && !isS(b) ? objMatmul(a, b) : matmulWatched(a, b);
   });
   M("__rmatmul__", (a: NDArray, o: any) => {
     const au = overrideOf(o);
     if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc("matmul", [o, a]);
     const b = matmulSeq(o);
-    return isO(b) && !isO(o) && !isO(a) && !isS(a) ? objMatmul(b, a) : matmul(b, a);
+    return (isO(b) || isO(a)) && !isS(a) && !isS(b) ? objMatmul(b, a) : matmulWatched(b, a);
   });
-  M("__divmod__", (a: NDArray, o: any) => {
+  M("__divmod__", fpOperator("divmod", false, false, ownOperand, (a: NDArray, o: any) => {
+    if (a instanceof NDArray) o = readRational(o);
     if (Obj.lookupType(Obj.typeOf(o), "_reflected_first") !== undefined) return NotImplemented; // (numpy.matrix, as in *)
     const au = overrideOf(o, true);
     // (no divmod ufunc to ask an override through: its own reflected method, where it has one)
     if (au !== undefined && au !== true && Obj.lookupType(Obj.typeOf(o), "__rdivmod__") !== undefined) return NotImplemented;
     if ((au !== undefined && au !== true) || priorityDefers(o)) return NotImplemented;
     const items = arithOperand(bufferArray(o));
-    if (isO(items) && !isO(o)) unsupportedInput("divmod");
+    if (isO(items) || isO(a) || pastInt64(items) || besideLarge(a, items)) unsupportedInput("divmod");
     if (!isOperand(o = Array.isArray(items) ? operand(items).arr : items)) return NotImplemented;
     return tuple([ret0(binaryK("floor_divide", a, o)), ret0(binaryK("remainder", a, o))]);
-  });
-  M("__rdivmod__", (a: NDArray, o: any) => {
+  }));
+  M("__rdivmod__", fpOperator("divmod", true, false, ownOperand, (a: NDArray, o: any) => {
+    if (a instanceof NDArray) o = readRational(o);
     // (an override that refuses, or one of its own, which has no divmod ufunc to be asked through)
     const au = overrideOf(o);
     if (au === null) auRefuse(o);
     if (au !== undefined && au !== true) return NotImplemented;
     const items = arithOperand(bufferArray(o));
-    if (isO(items) && !isO(o)) unsupportedInput("divmod");
+    if (isO(items) || isO(a) || pastInt64(items) || besideLarge(a, items)) unsupportedInput("divmod");
     return !isOperand(o = Array.isArray(items) ? operand(items).arr : items) ? NotImplemented : tuple([ret0(binaryK("floor_divide", o, a)), ret0(binaryK("remainder", o, a))]);
-  });
+  }));
   O.registerArrayBytes((x: any) => {
     if (!(x instanceof NDArray) || !(x as NDArray).isC()) return undefined;
     const b = Obj.callObj(Obj.getattr(x, "tobytes"), []);
@@ -11857,29 +13663,30 @@ newBuiltinModule("_numpy", (m) => {
     // (the whole live array in C order for a flatiter on either side, independently of its cursor)
     const method = (left: FlatBase | FlatIter, o: any) => {
       const a = unflat(left);
+      if (a instanceof NDArray) o = readRational(o);
       // A flatiter operator passes its C-order array to an override.
       const au = overrideOf(o, true);
       if (au !== undefined) return au === null || au === DEFER ? NotImplemented : viaUfunc(op, [a, o]);
       if (priorityDefers(o)) return NotImplemented;
-      return compare(op, a, sageArray(o) ?? o, false);
+      return compare(op, a, o, false);
     };
     M(`__${py}__`, method);
     Ty.method(FI, `__${py}__`, method);
   }
-  M("__neg__", (a: NDArray) => (O.FRESH.v = ret0(unary("negative", a)))).$fresh = true;
+  M("__neg__", (a: NDArray) => isO(a) ? objValue(objUnary("negative", a)) : (O.FRESH.v = ret0(unary("negative", a)))).$fresh = true;
   // reuse a temporary operand t (see FRESH in ops.ts) for t op o or o op t
   const REUSE: Record<string, string> = { add: "add", sub: "subtract", mul: "multiply", truediv: "true_divide" };
   const plainOperand = (o: any) => (o instanceof NDArray ? Obj.typeOf(o) === A : typeof o === "number" || typeof o === "boolean" || o instanceof Obj.FloatBox);
   O.FRESH.inplace = (op: string, t: any, o: any, tLeft: boolean) => {
-    if (!(t instanceof NDArray) || t.dt.kind === "b" || !plainOperand(o)) return undefined;
+    if (!(t instanceof NDArray) || fpWatch || t.dt.kind === "b" || !plainOperand(o)) return undefined; // (watched: the operator's own way, which reports)
     const r = tLeft ? binary(REUSE[op], t, o, t, true) : binary(REUSE[op], o, t, t, true);
     if (r === undefined) return undefined;
     O.FRESH.v = r;
     return r;
   };
-  M("__pos__", (a: NDArray) => ret0(unary("positive", a)));
-  M("__abs__", (a: NDArray) => ret0(unary("absolute", a)));
-  M("__invert__", (a: NDArray) => ret0(unary("invert", a)));
+  M("__pos__", (a: NDArray) => isO(a) ? objValue(objUnary("positive", a)) : ret0(unary("positive", a)));
+  M("__abs__", (a: NDArray) => isO(a) ? objValue(objUnary("absolute", a)) : ret0(unary("absolute", a)));
+  M("__invert__", (a: NDArray) => isO(a) ? objValue(objUnary("invert", a)) : ret0(unary("invert", a)));
   M("__copy__", cp);
   M("__deepcopy__", (a: any, memo: any) => cp(a));
   // (ndarray.__array__(dtype=None, *, copy=None), array_getarray: the array itself unless its dtype is another or copy is
@@ -11942,6 +13749,11 @@ newBuiltinModule("_numpy", (m) => {
       loop1(a.shape, a.strides, a.offset, (p) => (a.data[p] = v));
     } else {
       writable(a);
+      // (a Rational whose integer part the dtype holds, into no elements: nothing is stored)
+      if (a.size === 0 && isWide(a.dt) && isRational(v)) {
+        const n = BigInt(rationalPart(v, "numerator")) / BigInt(rationalPart(v, "denominator"));
+        if (wrap64(a.dt, n) === n) return null;
+      }
       v = exactScalar(a, v) ?? v;
       if (v instanceof PyArray || isSeq(v) || isOtherSeq(v) || Obj.typeOf(v) === T.bytearray || Obj.typeOf(v) === T.memoryview) v = elementValue(a.dt, v);
       if (isSmallInt(a.dt) && !(v instanceof NDArray)) admitSmallInt(a.dt, v, true, true, false);
@@ -11951,12 +13763,14 @@ newBuiltinModule("_numpy", (m) => {
         const npFloat = typeName(v) === "float64" || typeName(v) === "float32";
         if (npFloat ? a.dt.kind !== "u" : (typeof v === "number" && !Number.isInteger(v)) || v instanceof Obj.FloatBox) v = toNum(v, a.dt);
       }
-      assign(a, fillValue(a.dt, v));
+      const one = fillValue(a.dt, v);
+      if (fpWatch && fpStored(a.dt, v)) assignRaw(a, one);
+      else assign(a, one);
     }
     return null;
   });
-  M("conj", (a: NDArray) => conj(a));
-  M("conjugate", (a: NDArray) => conj(a));
+  M("conj", (a: NDArray) => (isO(a) ? objValue(objUnary("conjugate", a)) : conj(a)));
+  M("conjugate", (a: NDArray) => (isO(a) ? objValue(objUnary("conjugate", a)) : conj(a)));
   M("__buffer__", (_a: NDArray, _flags: any) => raise(T.NotImplementedError, "NumPy ndarray buffer export is not supported yet"));
   M("view", (a: NDArray, dtype: any = undefined) => {
     const dt = dtype === undefined ? a.dt : anySpec(dtype);
@@ -12031,13 +13845,14 @@ newBuiltinModule("_numpy", (m) => {
   // array and asarray share the copy rules. A dtype conversion requires
   // storage, while a matching input can be reused when copy is None or False.
   function construct(obj: any, dtype: any, copyKw: any, order: string) {
+    // (an array asked for as it is)
+    if (obj instanceof NDArray && copyKw === null && order === "K" && (dtype === null || dtype === obj.dt) && !isComputed(obj)) return obj;
+    conversion = ++conversions;
     // (a list or tuple of numbers into a numeric dtype or none given, the common small call: nothing below applies to it)
     if ((dtype === null || dtype instanceof DType) && (copyKw === null || copyKw === true) && (Obj.typeOf(obj) === T.list || Obj.typeOf(obj) === T.tuple)) {
       const flat = flatFromPy(obj, dtype);
       if (flat !== null) return flat;
     }
-    // (an array asked for as it is)
-    if (obj instanceof NDArray && copyKw === null && order === "K" && (dtype === null || dtype === obj.dt) && !isComputed(obj)) return obj;
     if (typeof Obj.unbox(copyKw) === "string") raise(T.ValueError, "strings are not allowed for 'copy' keyword. Use True/False/None instead.");
     let mode = copyKw === null ? null : O.truth(copyKw);
     if (obj instanceof FlatIter) return arrayFromArray(flatArray(obj), dtype, mode === false ? false : null, order);
@@ -12057,11 +13872,22 @@ newBuiltinModule("_numpy", (m) => {
       if (cast) mode = null;
       obj = cast ?? sharedArray(obj);
     }
+    // (a Rational announces its array, which copy=False takes)
+    // (a cast of it is a copy, refused before the value is looked at)
+    if (mode === false && isRational(obj)) {
+      const own: any = { dt: rationalScalar(obj)?.dt ?? OBJ_DT };
+      if (dtype !== null && !sameDtype(own, anySpec(dtype))) raise(T.ValueError, NO_COPY_ERROR);
+      obj = fromPy(obj, null, undefined, true);
+    }
     if (mode === false && !anyArray(obj)) {
       const method = arrayMethod(obj);
       if (method === undefined) {
         // Python data is always copied. Its own errors (a dtype not understood, a ragged list) come first.
-        fromPy(obj, dtype, undefined, true);
+        if (dtype === null || !objSpec(dtype)) {
+          if (dtype !== null) dtypeFor(obj, dtype);
+          const dt = dtype === null ? null : anySpec(dtype);
+          checkRagged(obj, MAX_DIMS, dt instanceof StrDType && !dt.n ? null : dt);
+        }
         raise(T.ValueError, NO_COPY_ERROR);
       }
       if (dtype !== null) dtype = anySpec(dtype);
@@ -12087,7 +13913,11 @@ newBuiltinModule("_numpy", (m) => {
   fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0, order = "K") => dtypeScope(() => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
     // (the default skips the checks)
-    if (ndmin === 0) return construct(obj, dtype, copyFlag, order);
+    if (ndmin === 0) {
+      const before = fpCasts, r = construct(obj, dtype, copyFlag, order);
+      if (fpWatch && fpCasts === before) fpCast(obj, r);
+      return r;
+    }
     if (typeof ndmin !== "number" || ndmin !== (ndmin | 0)) {
       if (Obj.isinstance(ndmin, T.float)) raise(T.TypeError, "integer argument expected, got float");
       ndmin = O.index(ndmin);
@@ -12095,7 +13925,8 @@ newBuiltinModule("_numpy", (m) => {
     }
     const rank = Number(ndmin);
     if (rank > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
-    const r: any = construct(obj, dtype, copyFlag, order);
+    const before = fpCasts, r: any = construct(obj, dtype, copyFlag, order);
+    if (fpWatch && fpCasts === before) fpCast(obj, r);
     if (r.ndim >= rank) return r;
     // ndmin only inserts singleton axes. Preserve the offset, strides and
     // writeability of the existing view, even for a reversed or sliced input.
@@ -12109,8 +13940,14 @@ newBuiltinModule("_numpy", (m) => {
     const v = viewOf(new NDArray(r.dt, r.data, [...Array(pad).fill(1), ...r.shape], strides, r.offset, r.base ?? r), r);
     return isS(r) ? strView(v) : isO(r) ? objView(v) : v;
   }));
+  // (nested data as an object array of at most limit dimensions; discovered: deeper data refused)
+  fn("_object_array", (obj: any, limit: number, discovered = false) => objFromPy(obj, discovered, undefined, limit));
   fn("asarray", (obj: any, dtype: any = null, copyKw: any = null, order = "K") =>
-    dtypeScope(() => construct(obj, dtype, copyKw, order)));
+    dtypeScope(() => {
+      const before = fpCasts, r = construct(obj, dtype, copyKw, order);
+      if (fpWatch && fpCasts === before) fpCast(obj, r);
+      return r;
+    }));
   // Prove overlap by byte intervals for contiguous storage, including
   // a strided view wholly or partly inside its contiguous owner.
   fn("shares_memory", (a: NDArray, b: NDArray) => {
@@ -12164,6 +14001,9 @@ newBuiltinModule("_numpy", (m) => {
     return a;
   }));
   fn("full", (shape: any, value: any, dtype: any = null, like?: NDArray, order?: string) => dtypeScope(() => {
+    conversion = ++conversions;
+    // (a Rational: its array, cast as NumPy's copyto casts it)
+    if (isRational(value) && (dtype !== null || !pastInt64(value))) value = fromPy(value, dtype, undefined, true);
     // (an object dtype, or a value no number or string is, such as None: every element that value)
     // (or a Python int past both int64 and uint64, an object array's, as NumPy discovers it)
     if (objSpec(dtype) || (dtype === null && !anyArray(value) && !isSeq(value) && (pyScalar(value) === null || pyIntPastWide(pyScalar(value))) && !strLike(value))) return objFull(shapeOf(shape, OBJ_DT.itemsize), value);
@@ -12186,7 +14026,7 @@ newBuiltinModule("_numpy", (m) => {
     if (strArg(value)) {
       // (strings into a numeric dtype: parsed, as NumPy's np.full(2, '5', dtype=int))
       const a = emptyOf(shapeBig(shape), toDtype(dtype), like, order);
-      assign(a, strFromPy(value, dtype) as NDArray);
+      assign(a, wholeShape(value, () => strFromPy(value, dtype), dtype) as NDArray);
       return a;
     }
     if (dtype !== null && toDtype(dtype).isInt) {
@@ -12311,8 +14151,15 @@ newBuiltinModule("_numpy", (m) => {
       if (n > 0) put(0, originalStart);
       if (n > 1) put(1, O.add(start, step));
     } else {
-      if (n > 0) d[0] = castNum(dt, s0);
-      if (n > 1) d[w] = castNum(dt, second);
+      // (set as items: a Python integer past a narrow integer dtype refused, where a later value wraps; a value past
+      // float32's range an overflow in the cast)
+      const seed = (v: number) => {
+        if (dt.isInt && !isWide(dt) && Number.isFinite(v)) checkWeakRange(dt, pyScalar(Number.isSafeInteger(Math.trunc(v)) ? Math.trunc(v) : BigInt(Math.trunc(v)))!);
+        if (dt.ctor === Float32Array) floatCastOverflow(dt, v);
+        return castNum(dt, v);
+      };
+      if (n > 0) d[0] = seed(s0);
+      if (n > 1) d[w] = seed(second);
     }
     if (n > 2) {
       const x0 = d[0], x1 = d[w];
@@ -12378,11 +14225,14 @@ newBuiltinModule("_numpy", (m) => {
     // exactly; floored for an integer dtype before the cast
     // (each value computed and stored in one pass: no scratch array)
     const last = O.truth(endpoint) && n > 1 ? n - 1 : -1;
+    // (and cast as astype casts, with its warning)
     const floor = dt.kind === "i" || dt.kind === "u";
+    castInvalid = false;
     for (let i = 0; i < n; i++) {
       const y = i === last ? b : (div > 0 ? (step === 0 ? (i / div) * delta : i * step) : i * delta) + a;
-      out.data[(dt.cplx ? 2 : 1) * i] = castNum(dt, floor ? Math.floor(y) : y);
+      out.data[(dt.cplx ? 2 : 1) * i] = floor ? floatToInt(dt, Math.floor(y)) : castNum(dt, y);
     }
+    if (floor) warnInvalidCast();
     // (with retstep, also the step as NumPy's for float64 endpoints: delta / div, the float64 computed above, or
     // None for div <= 0, whose step is NumPy's Python nan; and div, so lib/numpy computes another endpoints' type's
     // step without reading endpoint again: it is read twice, for div and for the end point, never again, #B1349)
@@ -12412,24 +14262,38 @@ newBuiltinModule("_numpy", (m) => {
       ufuncOrder = old;
     }
   };
-  for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any, order: any = null) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : inOrder(order, () => binaryK(op, x, y))));
+  for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any, order: any = null) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objResult(op, x, y)) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objResult(op, x, y))
+    : !OBJ_CMP[op] && (pastInt64(x) || pastInt64(y)) ? objResult(op, x, y) : inOrder(order, () => binaryK(op, x, y))));
   // (a ufunc's own call, ufunc true: NotImplemented where an operand's type defines __array_ufunc__, NEP 13, so that the
   // ufunc asks it; a Python or NumPy scalar, a list and a plain value are passed without a type lookup)
   for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false, ufunc: boolean = false, order: any = null) => {
     // (an np.float64 or a Python float: unaryRaw's float64 0-d path on one-element buffers, the same kernels and
     // bits, without making the arrays, #4191)
+    x = readRational(x, true);
     const v = O.f64Scalar(x);
     if (v !== undefined) {
       const r = f64Unary(op, v);
       if (r !== undefined) return O.f64Make(r);
     }
     if (ufunc && overrides(x)) return NotImplemented;
-    if (isOtherSeq(x) || sageSeq(x)) {
+    if (Array.isArray(x) || isOtherSeq(x) || sageSeq(x) || givesArray(x)) {
       x = arithOperand(x);
-      if (isO(x)) return objUnary(op, x);
+    }
+    if (isO(x)) return (op === "log" ? rationalLog(x) : null) ?? objValue(objUnary(op, x));
+    if (objectInt(x)) return intUnary(op, x);
+    // (a Rational past int64: the object loop)
+    if (pastInt64(x)) {
+      const o = objFromPy(x, true);
+      return op === "log" ? pyScalarOf(D.float64, rationalLog(o)!.data, 0) : objUnary(op, o).data[0];
     }
     if (UN_BIG[op] !== undefined) {
       const w = pyScalar(x, true);
+      // (a Python int past 2**53 is an int64 or uint64 scalar, exactly)
+      if (w && w.dt === null && w.kind === "i" && w.big !== undefined) {
+        // (past those, an object: its own operator's Python int)
+        if (w.big < -(2n ** 63n) || w.big >= 2n ** 64n) return UN_BIG[op](w.big);
+        w.dt = w.big < 2n ** 63n ? D.int64 : D.uint64;
+      }
       if (w?.dt && isWide(w.dt)) {
         const r = UN_BIG[op](scalarBig(w)), wrapped = wrap64(w.dt, r);
         if (operator && (op === "negative" || op === "absolute") && wrapped !== r) scalarStatus("over", `scalar ${op}`);
@@ -12439,6 +14303,11 @@ newBuiltinModule("_numpy", (m) => {
     const scalar = square64Cached && scalar64(x) && !mulHint;
     const r = inOrder(order, () => unary(op, x, { ...mulHint, scalar }));
     if (op === "square" && r.dt === D.complex64 && !mulHint?.sources) square64Cached = true;
+    if (fpWatch && operator && (op === "negative" || op === "absolute") && !(x instanceof NDArray)) {
+      // (an integer scalar whose negative or absolute value wrapped)
+      const a = pyScalar(x, true), b = pyScalar(ret0(r), true);
+      if (a?.dt?.isInt && b && (op === "negative" || scalarBig(a) < 0n) && -scalarBig(a) !== scalarBig(b)) scalarStatus("over", `scalar ${op}`);
+    }
     // (a 0-d result, of a 0-d array too, NumPy's scalar)
     return ret0(r);
   });
@@ -12447,11 +14316,49 @@ newBuiltinModule("_numpy", (m) => {
     return w !== null && w.dt !== null && isWide(w.dt) && w.inexact === true;
   };
   fn("binary", (op: string, x: any, y: any, operator: boolean = false, ufunc: boolean = false, order: any = null, target: any = null, where: NDArray | true | null = null) => {
+    if (!fpWatch || !operator || CMP_OPS[op]) return binaryFn(op, x, y, operator, ufunc, order, target, where);
+    const since = fpMark();
+    const r = binaryFn(op, x, y, operator, ufunc, order, target, where);
+    if (r !== NotImplemented && op !== "divmod" && !op.startsWith("logical")) {
+      const scalars = !(x instanceof NDArray) && !(y instanceof NDArray), name = op === "true_divide" ? "divide" : op;
+      fpCheck(op, (scalars ? "scalar " : "") + name, x, y, r, null, since);
+      if (scalars && fpWides === since[0]) scalarWraps(op, x, y, r);
+    }
+    return r;
+  });
+  // (a scalar operator whose integer result wrapped: an overflow, as no array's is)
+  const scalarWraps = (op: string, x: any, y: any, r: any) => {
+    if (op !== "add" && op !== "subtract" && op !== "multiply") return;
+    const a = pyScalar(x, true), b = pyScalar(y, true), c = pyScalar(r, true);
+    if (!a || !b || !c || !integralScalar(a) || !integralScalar(b) || !c.dt?.isInt || a.dt?.kind === "b") return;
+    const u = scalarBig(a), v = scalarBig(b);
+    if ((op === "add" ? u + v : op === "subtract" ? u - v : u * v) !== scalarBig(c)) scalarStatus("over", `scalar ${op}`);
+  };
+  const binaryFn = (op: string, x: any, y: any, operator: boolean, ufunc: boolean, order: any, target: any, where: NDArray | true | null): any => {
+    // (a Rational beside an array or a number)
+    const number = (v: any): boolean => typeof v === "number" || v instanceof Obj.FloatBox || isRational(v);
+    if (isRational(x) || isRational(y)) {
+      const xa = x instanceof NDArray, ya = y instanceof NDArray;
+      if ((xa || number(x)) && (ya || number(y))) [x, y] = [readRational(x, !ya), readRational(y, !xa)];
+    }
     if (ufunc && (overrides(x) || overrides(y))) return NotImplemented;
     // A direct ufunc override sees the original iterators before conversion.
     const x0 = x, y0 = y, read = OBJ_CMP[op] ? asOperand : arithOperand;
     x = read(x);
     y = read(y);
+    if (objectInt(x) || objectInt(y)) {
+      // (a list beside one: its array)
+      if (sageInts()) [x, y] = [x, y].map((v) => (Array.isArray(v) ? fromPy(v, null, undefined, true) : v));
+      if ((isO(x) || isO(y)) && !OBJ_CMP[op]) return objResult(op, x, y);
+      const kind = (v: any): string => (v instanceof NDArray ? v.dt.kind : Array.isArray(v) ? "" : pyScalar(v, true)?.kind ?? "");
+      // (the loops that give one of the operands itself)
+      const picks = /^(f?(max|min)|logical_(and|or)$)/.test(op), loop = BINOPS.some((b) => b[1] === op) || picks, arrays = x instanceof NDArray || y instanceof NDArray;
+      // (integers in a session of Sage's: the object loop, where it has the operation)
+      if (loop && [x, y].every((v) => (picks ? /[iubfc]/ : /[iub]/).test(kind(v))) && sageInts()) return objResult(op, x, y);
+      const plain = (v: any) => O.isPyInt(v) || (sageInts() && /[iubf]/.test(kind(v)));
+      if (OBJ_CMP[op] && !arrays && plain(x) && plain(y)) return objCompareOut(op, objOperand(x), y);
+      for (const v of [x, y]) if (loop && objectInt(v) && !Number.isFinite(Number(v)) && kind(v === x ? y : x) !== "") raise(T.OverflowError, "int too large to convert to float");
+    }
     if (op === "divmod" || BIG_OPS[op] || CMP_OPS[op] || op === "true_divide") {
       // (a 0-d array as its scalar, in a ufunc's words)
       const zero = target === null && op !== "divmod" ? ret0 : (v: any) => v;
@@ -12466,7 +14373,13 @@ newBuiltinModule("_numpy", (m) => {
         && ((!ufunc && !operator && where === null) || op === "equal" || op === "not_equal" || (pyScalar(x, true)!.kind !== "c" && pyScalar(y, true)!.kind !== "c")))) return inOrder(order, () => compare(op, x, y, true, where === true ? null : where, !ufunc && !operator && where === null));
     // (an object array: a comparison pair by pair by Python's operator; any other ufunc refused)
     if ((isO(x) && !isO(x0)) || (isO(y) && !isO(y0))) return objBinary(op, x, y);
-    if (isO(x) || isO(y)) return objRefuse();
+    if (target === null && (where === null || where === true) && ((isO(x) && isRational(y0)) || (isO(y) && isRational(x0)))) {
+      const py = BINOPS.find((b) => b[1] === op)?.[0];
+      return py === undefined ? objResult(op, x, y) : objRational(isO(x) ? x : x0, isO(y) ? y : y0, py);
+    }
+    if (isO(x) || isO(y)) return objResult(op, x, y);
+    // (a Rational past int64: the object loop)
+    if (pastInt64(x) || pastInt64(y)) return objResult(op, x, y);
     if (op === "add") {
       // Discover the entire sequence, including mixed lists and cycles.
       if (Array.isArray(x)) x = fromPy(x, null, undefined, true);
@@ -12525,7 +14438,7 @@ newBuiltinModule("_numpy", (m) => {
     }
     // (a 0-d result, of 0-d arrays too, NumPy's scalar)
     return ret0(inOrder(order, () => binaryK(op, x, y, { ...mulHint, ufunc: !operator })));
-  });
+  };
   // The hint lives until ufunc.__call__ clears it in finally. Its presence
   // distinguishes even explicit default keywords from a bare square.
   let mulHint: ComplexLoop | null = null;
@@ -12536,6 +14449,10 @@ newBuiltinModule("_numpy", (m) => {
     return null;
   });
   fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, start: any = null) => {
+    if (isO(a) || (dtype !== null && objSpec(dtype))) {
+      ({ a, dtype } = reduced(a, dtype));
+      if (isO(a)) return objFold(objFunction("add"), "add", a, opt(axis), !!keepdims, !!first);
+    }
     [maskedStart, maskedStartIm] = opt(start) === null ? [0, 0] : toC(start);
     sumHasStart = opt(start) !== null;
     const x = loopArray(asarray(a));
@@ -12543,7 +14460,9 @@ newBuiltinModule("_numpy", (m) => {
     // broadcast, so the masked sum adds each run to it)
     const md = opt(mask) !== null ? loopArray(asarray(mask)) : null;
     try {
-      return sum(x, opt(axis), !!keepdims, opt(dtype), !!first, md);
+      const r = sum(x, opt(axis), !!keepdims, opt(dtype), !!first, md);
+      if (fpWatch) fpReduce("add", x, axesArg(opt(axis), x.ndim), r, sumHasStart ? [maskedStart, maskedStartIm] : null, md);
+      return r;
     } finally {
       maskedStart = maskedStartIm = 0;
       sumHasStart = false;
@@ -12565,7 +14484,7 @@ newBuiltinModule("_numpy", (m) => {
     const fold = rt === D.float32 ? (u: number, v: number) => f32(u + v) : (u: number, v: number) => u + v;
     const s0 = hasStart ? toNum(start) : 0;
     // (its floating-point errors read from the sums before they go into out, which may overlap the operand)
-    return iterReduce(x, ax, !!keepdims, rt, { out, mask: md, first: !!first, start: s0, hasStart, inner, fold, cast: false, check: (r) => reduceFpErrors(r, x, s0, rt) });
+    return iterReduce(x, ax, !!keepdims, rt, { out, mask: md, first: !!first, start: s0, hasStart, inner, fold, cast: false, check: (r) => (fpWatch ? fpReduce("add", x, axs, r, hasStart ? [s0, 0] : null, md) : reduceFpErrors(r, x, s0, rt)) });
   });
   // np.count_nonzero(a) of a whole real numeric array (a bool mask's count, say), as sum(a != 0) gives it: an
   // np.int64, the stored values tested directly, without the mask; None for any other operand
@@ -12611,11 +14530,16 @@ newBuiltinModule("_numpy", (m) => {
   });
   // sum((a - m)**2) over a whole C-contiguous float64 array, or None
   fn("sqdev_sum", (x: any, m: any) => {
+    if (isO(x)) return null;
     const a = asarray(x);
     if (a.dt !== D.float64 || !a.isC() || a.size === 0) return null;
     return 0 + pairwiseSqDev(a.data, a.offset, a.size, toNum(m));
   });
   fn("prod", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, initial: any = null, where: any = null) => {
+    if (isO(a) || (dtype !== null && objSpec(dtype))) {
+      ({ a, dtype } = reduced(a, dtype));
+      if (isO(a)) return objFold(objFunction("multiply"), "multiply", a, axis, !!keepdims);
+    }
     let x = loopArray(asarray(a));
     const rt = dtype !== null ? toDtype(dtype) : sumType(x.dt);
     // (a complex operand in a real dtype: its real parts with NumPy's ComplexWarning, as sum's (a bool dtype both parts))
@@ -12631,13 +14555,18 @@ newBuiltinModule("_numpy", (m) => {
 
     // (complex: real and imaginary parts multiplied together; a real fold
     // read only the real parts)
-    if (x.dt.cplx || rt.cplx) return finish(complexProd(x, axesArg(axis, x.ndim), !!keepdims, rt, initial === null ? null : toC(initial), m), axis, !!keepdims);
+    if (x.dt.cplx || rt.cplx) {
+      const r = complexProd(x, axesArg(axis, x.ndim), !!keepdims, rt, initial === null ? null : toC(initial), m);
+      if (fpWatch) fpReduce("multiply", x, axesArg(axis, x.ndim), r, initial === null ? null : toC(initial), m);
+      return finish(r, axis, !!keepdims);
+    }
     // (in rt, as NumPy's multiply loop: each element cast to rt, each product
     // rounded to it or wrapped to its integer width; from initial, in the
     // reduced elements' memory order: prodReduce)
     const init = initial === null ? 1 : rt.isInt ? toNum(initial, rt) : castNum(rt, toNum(initial));
     const r = prodReduce(x, axesArg(axis, x.ndim), !!keepdims, rt, init, initial !== null, m);
     warnInvalidReduce();
+    if (fpWatch) fpReduce("multiply", x, axesArg(axis, x.ndim), r, initial === null ? null : [init, 0], m);
     return finish(r, axis, !!keepdims);
   });
   // (whether two arrays are views of one buffer: a reduction's out= over its operand, B74)
@@ -12700,10 +14629,10 @@ newBuiltinModule("_numpy", (m) => {
     }
     return true;
   });
-  fn("amax", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => minmax(loopArray(asarray(a)), opt(axis), !!keepdims, true, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
-  fn("amin", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => minmax(loopArray(asarray(a)), opt(axis), !!keepdims, false, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
-  fn("argmax", (a: any, axis: any = null) => argminmax(isS(a) ? N(a) : loopArray(asarray(a)), opt(axis), true));
-  fn("argmin", (a: any, axis: any = null) => argminmax(isS(a) ? N(a) : loopArray(asarray(a)), opt(axis), false));
+  fn("amax", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => isO(a) ? objFold(objPick(true), "maximum", a, opt(axis), !!keepdims) : minmax(loopArray(asarray(a)), opt(axis), !!keepdims, true, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
+  fn("amin", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => isO(a) ? objFold(objPick(false), "minimum", a, opt(axis), !!keepdims) : minmax(loopArray(asarray(a)), opt(axis), !!keepdims, false, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
+  fn("argmax", (a: any, axis: any = null) => isO(a) ? objArgPick(a, opt(axis), true) : argminmax(isS(a) ? N(a) : loopArray(asarray(a)), opt(axis), true));
+  fn("argmin", (a: any, axis: any = null) => isO(a) ? objArgPick(a, opt(axis), false) : argminmax(isS(a) ? N(a) : loopArray(asarray(a)), opt(axis), false));
   // (all's or any's answer for a whole real C-contiguous array: the first element that decides it ends the search)
   const wholeTruth = (x: NDArray, all: boolean): any => {
     const d = x.data, end = x.offset + x.size;
@@ -12719,17 +14648,25 @@ newBuiltinModule("_numpy", (m) => {
     return finish(out, null, false);
   };
   fn("all", (a: any, axis: any = null, keepdims: any = false) => {
-    const x = loopArray(asarray(a));
+    const x = isO(a) ? objTruth(a) : loopArray(asarray(a));
     if (axis === null && !keepdims && !x.dt.cplx && x.isC()) return wholeTruth(x, true);
     return finish(reduceAxes(x.dt.cplx ? unary("logical_not", unary("logical_not", x)) : x, axesArg(axis, x.ndim), !!keepdims, D.bool, 1, (p, v) => +(p !== 0 && v !== 0)), axis, !!keepdims);
   });
   fn("any", (a: any, axis: any = null, keepdims: any = false) => {
-    const x = loopArray(asarray(a));
+    const x = isO(a) ? objTruth(a) : loopArray(asarray(a));
     if (axis === null && !keepdims && !x.dt.cplx && x.isC()) return wholeTruth(x, false);
     return finish(reduceAxes(x.dt.cplx ? unary("logical_not", unary("logical_not", x)) : x, axesArg(axis, x.ndim), !!keepdims, D.bool, 0, (p, v) => +(p !== 0 || v !== 0)), axis, !!keepdims);
   });
-  fn("cumsum", (a: any, axis: any = null, dtype: any = null) => cumulative(loopArray(asarray(a)), opt(axis), false, opt(dtype)));
-  fn("cumprod", (a: any, axis: any = null, dtype: any = null) => cumulative(loopArray(asarray(a)), opt(axis), true, opt(dtype)));
+  for (const [name, product] of [["cumsum", false], ["cumprod", true]] as const) fn(name, (a: any, axis: any = null, dtype: any = null) => {
+    dtype = opt(dtype);
+    if (isO(a) || (dtype !== null && objSpec(dtype))) {
+      ({ a, dtype } = reduced(a, dtype));
+      if (isO(a)) return objAccumulate(a, opt(axis), (u, v) => objOp(u, v, product ? "mul" : "add"));
+    }
+    const x = loopArray(asarray(a)), r = cumulative(x, opt(axis), product, dtype);
+    if (fpWatch) fpAccumulate(product ? "multiply" : "add", x, opt(axis), r);
+    return r;
+  });
   fn("reshape", (a: any, shape: any, order: any = "C", copyMode: any = 0) => {
     const o = String(order), c = Number(copyMode);
     const dims = shapeBig(shape);
@@ -12824,15 +14761,21 @@ newBuiltinModule("_numpy", (m) => {
     const x = anyArray(a) ? a : asarray(a), dt = anySpec(dtype);
     if (same && dt !== x.dt) return NotImplemented;
     if (!O.truth(copyFlag) && sameDtype(x, dt) && fitsOrder(x, order, true) && !isComputed(x)) return x;
-    const out = orderedCopy(x, dt, order);
+    const before = fpCasts, out = orderedCopy(x, dt, order);
+    if (fpWatch && fpCasts === before) fpCast(x, out);
     return out instanceof NDArray ? scalarMethod(a, out) : out;
   }));
-  fn("nonzero", (a: any) => tuple(nonzero(loopArray(asarray(a)))));
+  fn("nonzero", (a: any) => tuple(nonzero(isO(a) ? objTruth(a) : loopArray(asarray(a)))));
   // (c: the result C-contiguous, as NumPy's dot of more than two dimensions allocates it, its sums not gemv's; d:
   // "dot", the 1-D and 2-D products of NumPy's dot; "plain", each sum in order, not gemv's (MATLAB's mtimes))
   fn("imatmul", (a: any, o: any, check: any = null) => imatmul(a, o, check));
   fn("matmul", (a: any, b: any, c: any = false, d: any = null) => {
     const k = d === null ? "" : String(d);
+    if ((c || k === "dot") && a?.shape?.length && b?.shape?.length) {
+      const i = a.shape.length - 1, j = Math.max(b.shape.length - 2, 0), n = a.shape[i], m = b.shape[j];
+      if (n !== m) raise(T.ValueError, `shapes ${shapeStr(a.shape)} and ${shapeStr(b.shape)} not aligned: ${n} (dim ${i}) != ${m} (dim ${j})`);
+    }
+    if (isO(a) || isO(b)) return objMatmul(a, b);
     return matmul(a, b, !c, k === "dot" ? "dot" : c || k === "plain" ? "none" : "matmul");
   });
   fn("concatenate", (arrays: any, axis: any = 0) => {
@@ -12933,14 +14876,33 @@ newBuiltinModule("_numpy", (m) => {
   });
   // (lib/numpy's full: whether a list fill holds an item NumPy discovers as an object, and that list as the object
   // array NumPy's discovery makes of it, ragged data refused)
-  fn("holds_object_item", (x: any) => holdsObjectItem(x, 0));
-  fn("objects_discovered", (x: any) => objFromPy(x, true));
+  // (nested data with each sequence of a class of its own as the list of its items, read once, in at most limit
+  // dimensions: deeper data and a ragged shape refused)
+  fn("read_data", (x: any) => ((conversion = ++conversions), readData(x)));
+  fn("read_within", (x: any, limit: number) => ((conversion = ++conversions), checkRagged(x, limit)));
+  // (the same for a dtype asked for, which the data's own __array__ methods are asked for too)
+  fn("read_within_as", (x: any, rank: number, dtype: any) => {
+    conversion = ++conversions;
+    const dt = anySpec(dtype);
+    return checkRagged(x, rank, dt instanceof StrDType && !dt.n ? null : dt);
+  });
+  fn("holds_object_item", (x: any) => ((conversion = ++conversions), wholeShape(x, () => holdsObjectItem(x, 0))));
+  fn("check_ragged", (x: any) => (checkRagged(x), null));
+  fn("objects_discovered", (x: any) => ((conversion = ++conversions), wholeShape(x, () => objFromPy(x, true))));
   fn("broadcast_shapes", (...shapes: any[]) => tuple(broadcastShapes(...shapes.map(shapeArg))));
   // (lib/numpy's: a view over a copy no one else holds, made the owner of
   // that copy's data, as NumPy's asfortranarray result is)
   fn("_own", (a: any, allDtypes = false) => {
     if (!(a instanceof NDArray) && !(allDtypes && anyArray(a))) raise(T.TypeError, "_own: an ndarray is required");
     a.base = null;
+    return a;
+  });
+  // (a view over the memory of m, a matrix or, for a matrix's own array, an array: m is its base, and it the base of its
+  // own views. An array's base is an array where m is a matrix over one, as NumPy looks through bases of its class)
+  fn("_over", (a: NDArray, m: any) => {
+    const h = m instanceof NDArray ? null : (Obj.getattr(m, "_a") as NDArray), b = h !== null && h.base === null ? h.bufBase : null;
+    a.base = b instanceof NDArray ? b.base ?? b : null;
+    a.bufBase = a.base === null ? m : null;
     return a;
   });
   // unravel_index stores each coordinate tuple together, in the iterator order of
@@ -12987,7 +14949,9 @@ newBuiltinModule("_numpy", (m) => {
     if (Array.isArray(x)) x = fromPy(x, null, undefined, true);
     if (Array.isArray(y)) y = fromPy(y, null, undefined, true);
     if (strArg(x) || strArg(y)) return strWhere(asarray(c), x, y, [rawX, rawY]);
-    if (isO(x) || isO(y) || x === null || y === null) return objWhere(asarray(c), x, y);
+    // (a Decimal or Fraction is an object, as np.asarray has it, never its nearest double)
+    const std = (v: any) => !isRational(v) && stdNumber(v);
+    if (isO(x) || isO(y) || x === null || y === null || pastInt64(x) || pastInt64(y) || std(x) || std(y) || ((objectInt(x) || objectInt(y)) && sageInts())) return objWhere(asarray(c), x, y);
     const C = loopArray(asarray(c)), X = operand(x), Y = operand(y);
     const rt = resultType(X, Y);
     const shape = broadcastShapes(C.shape, X.arr.shape, Y.arr.shape);
@@ -13021,10 +14985,10 @@ newBuiltinModule("_numpy", (m) => {
     if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, false, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), false, O.truth(stable));
     if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, false) : strSort(a, normAxis(intNum(axis), a.ndim), false);
     const x = wideArray(asarray(a));
-    if (axis === null) return sortAxis(ravel(x), 0, false);
+    if (axis === null) return sortAxis(ravel(x), 0, false, O.truth(stable));
     // (the axis read as an index: a list or tuple is NumPy's TypeError, #1944; a float in sort's own words)
     if (typeName(axis) === "float") raise(T.TypeError, "integer argument expected, got float");
-    return sortAxis(x, normAxis(intNum(axis), x.ndim), false);
+    return sortAxis(x, normAxis(intNum(axis), x.ndim), false, O.truth(stable));
   });
   fn("argsort", (a: any, axis: any = -1, stable: any = false) => {
     a = unflat(a);
@@ -13038,6 +15002,8 @@ newBuiltinModule("_numpy", (m) => {
     return sortAxis(x, normAxis(intNum(axis), x.ndim), true, O.truth(stable));
   });
   fn("result_type", (...xs: any[]) => {
+    // (a matrix is an array: its type counts)
+    xs = xs.map((x) => (x !== null && typeof x === "object" && !(x instanceof DType) && !Obj.isType(x) && isMatrix(x) ? Obj.getattr(x, "_a") : x));
     // (a Python scalar is weak, NEP 50: np.result_type(1, 'i1') is int8)
     const dts: DType[] = [];
     const weak: Weak[] = [];
@@ -13540,9 +15506,9 @@ newBuiltinModule("_numpy", (m) => {
   // (lib/numpy's: asarray(x, float64) of data a function computes with in
   // floats, the one numeric path; a string array refused, as NumPy has no
   // loop for it (lib/numpy's own asarray with a dtype would parse it))
-  fn("floats", (x: any) => (x instanceof StrArray ? strRefuse() : x instanceof ObjArray ? objRefuse() : asarray(x, D.float64)));
+  fn("floats", (x: any) => (x instanceof StrArray ? strRefuse() : x instanceof ObjArray ? objNumbers(x) : asarray(x, D.float64)));
   // (lib/numpy's asarray(x) where only numbers may come: a string array or strings refused)
-  fn("numeric", (x: any) => (x instanceof NDArray ? x : x instanceof StrArray ? strRefuse() : x instanceof ObjArray ? objRefuse() : fromPy(x)));
+  fn("numeric", (x: any) => (x instanceof NDArray ? x : x instanceof StrArray ? strRefuse() : x instanceof ObjArray ? objNumbers(x) : fromPy(x)));
   fn("register_str", (cls: any) => {
     strScalar = cls;
     O.ndarrayBytes.ofStr = Obj.lookupType(cls, "__buffer__");
@@ -13677,8 +15643,76 @@ newBuiltinModule("_numpy", (m) => {
   fn("register_scalar", (name: string, cls: any) => {
     scalarCtors[name] = cls;
     typeDtypes.set(cls, D[name]);
+    if (name === "bool" || name === "float32") O.NP_RIGHT[name] = cls;
     return null;
   });
+  fn("is_rational", (x: any) => isRational(x));
+  // (whether x is a Python int NumPy makes an object of; sage: and this a session of Sage's)
+  fn("object_int", (x: any, sage: any = false) => objectInt(x) && (!sage || sageInts()));
+  // (a Rational q on the right of a NumPy scalar x, as the NumPy scalar its array holds. Two integers: exactly, in 64
+  // bits. Otherwise the float64 loop, each operand rounded to a double, its floating-point errors reported. null where
+  // the caller goes on: a complex x, whose array takes q, and a q past int64, whose own operator answers)
+  fn("scalar_rational", (op: string, x: any, q: any) => {
+    const w = rationalScalar(q), a = pyScalar(x, true)!;
+    if (op === "divmod" && (w === null || a.kind === "c")) unsupportedInput(op);
+    if (w === null || a.kind === "c") return null;
+    if (w.kind === "i" && integralScalar(a)) return wideScalarBinary(op, a, w, false);
+    const u = a.v, v = w.v, label = op === "true_divide" ? "divide" : op;
+    const float = (r: number) => pyScalarOf(D.float64, r !== r ? Float64Array.of(r) : [r], 0);
+    if (op === "divmod") {
+      const d = ffloordiv(u, v), m = fremainder(u, v);
+      if (v === 0 && u !== 0 && Number.isFinite(u)) scalarStatus("divide", label);
+      if (m !== m && u === u) scalarStatus("invalid", label);
+      return tuple([float(d), float(m)]);
+    }
+    if (CMP_OPS[op]) return pyScalarOf(D.bool, [+BIN[op].f(u, v)], 0);
+    if (op.startsWith("bitwise") || op.endsWith("_shift")) unsupportedInput(op);
+    let r: number;
+    if (op === "power") {
+      // (as the arrays of no dimensions: the loop of one exponent)
+      const zero = (n: number) => {
+        const z = empty([], D.float64);
+        z.data[0] = n;
+        return z;
+      };
+      const p = binaryK(op, a.inexact ? zero(u) : operand(x).arr, w.inexact ? zero(v) : readRational(q));
+      r = p.data[p.offset];
+    } else r = BIN[op].f(u, v);
+    if (r !== r) {
+      if (u === u) scalarStatus("invalid", label);
+    } else if (!Number.isFinite(r) && Number.isFinite(u) && Number.isFinite(v)) scalarStatus(op === "power" ? (u === 0 ? "divide" : "over") : v === 0 ? "divide" : "over", label);
+    return float(r);
+  });
+  // (q for a complex scalar's array: an int64 no double holds as the double its loop rounds it to)
+  fn("rational_operand", (q: any) => {
+    const w = rationalScalar(q);
+    return w !== null && w.inexact ? pyScalarOf(D.float64, [w.v], 0) : q;
+  });
+  // (whether the shortest decimal that names a finite float32 is its exact value: Sage reads the decimal, 1/10 for
+  // np.float32(0.1), a Rational's own operator here the value)
+  const decimal32 = (v: number): boolean => {
+    for (let p = 0; p < 9; p++) {
+      const s = v.toExponential(p);
+      if (Math.fround(Number(s)) !== v) continue;
+      const [m, e] = s.split("e"), [M, E] = v.toExponential(99).split("e");
+      return e === E && M.startsWith(m) && /^[.]?0*$/.test(M.slice(m.length));
+    }
+    return false;
+  };
+  // (a Rational on the left of np.bool or, in divmod, of np.float32: refused before its own operator where that, taking
+  // the one for a Python int and the other for a Python float, would give another number or type than Sage)
+  O.NP_RIGHT.check = (a: any, b: any, op: string) => {
+    const bool = Obj.typeOf(b) === O.NP_RIGHT.bool;
+    if (!(bool ? /^(floordiv|mod|divmod)$/ : /^divmod$/).test(op) || !isRational(a)) return;
+    if (bool) {
+      // (a fraction's // is its quotient, 1/2, where Sage rounds down, 0.0; an integer's is the same number)
+      if (op === "floordiv" && Number(rationalPart(a, "denominator")) === 1) return;
+    } else {
+      const v = pyScalar(b, true)!.v;
+      if (v === 0 || !Number.isFinite(v) || Number(rationalPart(a, "numerator")) === 0 || decimal32(v)) return;
+    }
+    raise(T.TypeError, "this operation between a Sage number and a NumPy scalar is not supported; convert one of them first");
+  };
   // (lib/numpy's set_printoptions validates and passes every option)
   fn("set_axis_error", (cls: any) => ((axisError = cls), null));
   fn("set_ufunc_type_error", (cls: any) => ((ufuncTypeErrorCls = cls), null));

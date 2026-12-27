@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Builder, arr, print, scalar, tuple, tyKey, union, verify } from "../src/jit/ir";
-import { MAX_ROUNDS, MAX_TUPLE_DEPTH, Refusal, infer, widen } from "../src/jit/infer";
+import { MAX_ROUNDS, Refusal, infer, widen } from "../src/jit/infer";
+import { MAX_TUPLE_DEPTH } from "../src/jit/types";
 import { NP_BOOL, NP_FLOAT, NP_INT, PYTHON, PY_BOOL, PY_FLOAT, PY_INT } from "../src/jit/contract-python";
 
 // The JIT's IR, its verifier and the shared inference with the Python contract (design/jit.md §2-§3.1).

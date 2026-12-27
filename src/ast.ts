@@ -11,7 +11,7 @@ export type Expr =
   | { k: "BoolOp"; line: number; op: "and" | "or"; values: Expr[] }
   | { k: "Compare"; line: number; left: Expr; ops: string[]; comparators: Expr[] }
   | { k: "IfExp"; line: number; test: Expr; body: Expr; orelse: Expr }
-  | { k: "Call"; line: number; func: Expr; args: Expr[]; keywords: Keyword[]; future?: boolean }
+  | { k: "Call"; line: number; func: Expr; args: Expr[]; keywords: Keyword[]; future?: number }
   | { k: "Attribute"; line: number; value: Expr; attr: string }
   | { k: "Subscript"; line: number; value: Expr; index: Expr }
   | { k: "Slice"; line: number; lower: Expr | null; upper: Expr | null; step: Expr | null }
@@ -81,7 +81,7 @@ export interface Alias {
 
 export type Stmt =
   | { k: "Expr"; line: number; value: Expr }
-  | { k: "Assign"; line: number; targets: Expr[]; value: Expr }
+  | { k: "Assign"; doc?: true; line: number; targets: Expr[]; value: Expr }
   | { k: "AugAssign"; line: number; target: Expr; op: string; value: Expr }
   // (simple: the target is a name, not in parentheses: only then is the
   // name annotated, and bound in a function by a bare annotation)
@@ -97,7 +97,7 @@ export type Stmt =
   | { k: "Pass"; line: number }
   // (annotations: the parameters' and the return's, in CPython's order, by
   // name; evaluated only when the function's __annotate__ is called)
-  | { k: "FunctionDef"; line: number; name: string; args: Params; body: Stmt[]; decorators: Expr[]; isAsync?: boolean; annotations?: [string, Expr][] }
+  | { k: "FunctionDef"; line: number; /** its last line */ end?: number; name: string; args: Params; body: Stmt[]; decorators: Expr[]; isAsync?: boolean; annotations?: [string, Expr][] }
   | { k: "ClassDef"; line: number; name: string; bases: Expr[]; keywords: Keyword[]; body: Stmt[]; decorators: Expr[]; nodoc?: boolean }
   | { k: "Import"; line: number; names: Alias[] }
   | { k: "ImportFrom"; line: number; module: string; level: number; names: Alias[] }
@@ -112,4 +112,8 @@ export type Stmt =
 export interface Module {
   body: Stmt[];
   lines: string[]; // source lines, for tracebacks
+  /** the __future__ features its code is compiled with: their CO_ flags (src/frontend.ts) */
+  future?: number;
+  /** its docstring, as compile()'s optimize leaves it (exec mode) */
+  doc?: string;
 }

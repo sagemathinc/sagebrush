@@ -1,13 +1,15 @@
 use crate::{
     Error::*,
     Fetch, Key, Result,
-    pack::{self, Cache, Index, Kind, MIB, Staged, Writer},
+    pack::{self, Cache, Index, Kind, MIB, Small, Staged, Writer},
     valid_id,
 };
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::Range;
+use std::sync::{Arc, Mutex, PoisonError};
 
 const VOLUME: &str = "/volume";
 const FILE_LIMIT: usize = 64 * MIB; // cloud-core.ts MAX_FILE_BYTES
@@ -105,8 +107,19 @@ pub struct Change {
     pub path: String,
     pub mtime_ms: i64,
     pub mode: Option<u32>,
+    // A file of the snapshot `of` (the base when there is none) that this path is to have the contents, time and mode of,
+    // none of them fetched.
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub of: Option<String>,
     #[serde(skip)]
     pub bytes: Option<Vec<u8>>,
+}
+impl Change {
+    fn writes(&self) -> bool {
+        self.bytes.is_some() || self.from.is_some()
+    }
 }
 
 #[derive(Deserialize)]
@@ -122,7 +135,7 @@ struct Summary {
     total_bytes_processed: Option<u64>,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct Node {
     name: String,
     #[serde(rename = "type")]
@@ -184,20 +197,39 @@ impl Node {
     }
 }
 
+// What a repository keeps between two reads: held for a moment only, never while something is fetched.
+fn held<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 pub struct Repo {
     key: Key,
     index: Index,
+    // The folder a file was read of last: its snapshot, its path, and what's in it. A folder's list is one blob, however
+    // many files it has: read again for each of them, a large folder's would take days. (A snapshot never changes, so it's
+    // never out of date.)
+    last: Mutex<Option<(String, String, Arc<Tree>)>>,
+    // …and the small packs its files were in.
+    small: Mutex<Small>,
 }
 impl Repo {
     pub fn new(key: Key) -> Self {
         Self {
             key,
             index: Index::default(),
+            last: Mutex::default(),
+            small: Mutex::default(),
         }
     }
     pub async fn load_index(&mut self, ids: Vec<String>, fetch: &mut impl Fetch) -> Result<()> {
+        held(&self.last).take();
+        *held(&self.small) = Small::default();
         self.index = Index::load(&self.key, fetch, ids).await?;
         Ok(())
+    }
+    /// These index files as one: its bytes, for the caller to store and name in their place.
+    pub async fn merge_index(&self, ids: &[String], fetch: &mut impl Fetch) -> Result<Vec<u8>> {
+        Index::merge(&self.key, fetch, ids).await
     }
     async fn load(&self, id: &str, fetch: &mut impl Fetch) -> Result<Snapshot> {
         let s: Snapshot = pack::metadata(&self.key, fetch, "snapshots", id).await?;
@@ -254,13 +286,14 @@ impl Repo {
         tree["volume"].dir_id()?;
         Ok(tree)
     }
-    async fn dir(
+    // What's in a folder: nothing when there's none; None when something on the way to it is no folder.
+    async fn folder(
         &self,
         id: &str,
         path: &str,
         fetch: &mut impl Fetch,
         cache: &mut Cache,
-    ) -> Result<Tree> {
+    ) -> Result<Option<Tree>> {
         let s = self.load(id, fetch).await?;
         let root = self.root(&s, fetch, cache).await?;
         let mut tree = self.tree(root["volume"].dir_id()?, fetch, cache).await?;
@@ -268,10 +301,45 @@ impl Repo {
             check(path)?;
             for part in path.split('/') {
                 let Some(n) = tree.get(part) else {
-                    return Ok(Tree::new());
+                    return Ok(Some(Tree::new()));
                 };
+                if n.kind != "dir" {
+                    return Ok(None);
+                }
                 tree = self.tree(n.dir_id()?, fetch, cache).await?;
             }
+        }
+        Ok(Some(tree))
+    }
+    async fn dir(
+        &self,
+        id: &str,
+        path: &str,
+        fetch: &mut impl Fetch,
+        cache: &mut Cache,
+    ) -> Result<Tree> {
+        self.folder(id, path, fetch, cache)
+            .await?
+            .ok_or(Unsupported)
+    }
+    // The folder a file is in, kept for the next one that's read of it.
+    async fn beside(
+        &self,
+        id: &str,
+        path: &str,
+        fetch: &mut impl Fetch,
+        cache: &mut Cache,
+    ) -> Result<Option<Arc<Tree>>> {
+        if let Some((of, at, tree)) = &*held(&self.last)
+            && of == id
+            && at == path
+        {
+            return Ok(Some(tree.clone()));
+        }
+        held(&self.last).take(); // (let go of before the next one comes)
+        let tree = self.folder(id, path, fetch, cache).await?.map(Arc::new);
+        if let Some(tree) = &tree {
+            *held(&self.last) = Some((id.into(), path.into(), tree.clone()));
         }
         Ok(tree)
     }
@@ -288,14 +356,54 @@ impl Repo {
     }
     pub async fn read(&self, id: &str, path: &str, fetch: &mut impl Fetch) -> Result<Vec<u8>> {
         check(path)?;
-        let mut cache = Cache::default();
+        let mut cache = Cache::with(std::mem::take(&mut *held(&self.small)));
         let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
-        let tree = self.dir(id, dir, fetch, &mut cache).await?;
+        let tree = self
+            .beside(id, dir, fetch, &mut cache)
+            .await?
+            .ok_or(Unsupported)?;
         let n = tree.get(name).ok_or(MissingBlob)?;
         if n.kind != "file" {
             return Err(Unsupported);
         }
-        self.bytes(n.size, &n.content, fetch, &mut cache).await
+        let bytes = self.bytes(n.size, &n.content, fetch, &mut cache).await?;
+        *held(&self.small) = cache.small();
+        Ok(bytes)
+    }
+
+    // Whether the snapshot has a file at `path` with exactly these bytes: its chunk list is that of `bytes`, cut where
+    // it says. No data pack is fetched, and nothing there is an answer (false), not an error.
+    pub async fn holds(
+        &self,
+        id: &str,
+        path: &str,
+        bytes: &[u8],
+        fetch: &mut impl Fetch,
+    ) -> Result<bool> {
+        check(path)?;
+        let mut cache = Cache::default();
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let Some(tree) = self.beside(id, dir, fetch, &mut cache).await? else {
+            return Ok(false);
+        };
+        let Some(n) = tree.get(name) else {
+            return Ok(false);
+        };
+        if n.kind != "file" || n.size != bytes.len() as u64 {
+            return Ok(false);
+        }
+        let mut rest = bytes;
+        for id in n.content.iter().flatten() {
+            let len = self.index.plain_len(Kind::Data, id)?;
+            let Some((part, after)) = rest.split_at_checked(len) else {
+                return Ok(false);
+            };
+            if crate::hash(part) != *id {
+                return Ok(false);
+            }
+            rest = after;
+        }
+        Ok(rest.is_empty())
     }
 
     // A file's bytes from its chunk list, each chunk checked, the total exactly its size.
@@ -310,13 +418,24 @@ impl Repo {
             return Err(TooLarge);
         }
         let mut out = Vec::new();
-        for id in content.iter().flatten() {
+        let ids = content.as_deref().unwrap_or_default();
+        // (where each chunk is in the file: one that comes again isn't asked for again)
+        let mut had = HashMap::<&String, Range<usize>>::new();
+        for (i, id) in ids.iter().enumerate() {
+            if let Some(at) = had.get(id) {
+                if out.len() + at.len() > size as usize {
+                    return Err(CorruptBlob);
+                }
+                out.extend_from_within(at.clone());
+                continue;
+            }
             let part = cache
-                .get(&self.key, &self.index, fetch, Kind::Data, id)
+                .next(&self.key, &self.index, fetch, Kind::Data, &ids[i..])
                 .await?;
             if out.len() + part.len() > size as usize {
                 return Err(CorruptBlob);
             }
+            had.insert(id, out.len()..out.len() + part.len());
             out.extend(part);
         }
         if out.len() != size as usize {
@@ -463,7 +582,7 @@ impl Repo {
                 return Err(Unsupported);
             }
             if let Some(&j) = last.get(&c.path) {
-                if changes[j].bytes.is_some() {
+                if changes[j].writes() {
                     wrote_before.insert(c.path.clone());
                 }
             }
@@ -474,7 +593,39 @@ impl Repo {
             .enumerate()
             .filter(|(i, c)| last[&c.path] == *i)
             .collect();
-        changes.sort_by_key(|(i, c)| (c.bytes.is_some(), *i));
+        changes.sort_by_key(|(i, c)| (c.writes(), *i));
+        // What each `from` names, looked up before anything is changed: a batch may delete the file, write it anew, or
+        // swap two names. Each directory is read once, however many of its files move.
+        let mut sources: BTreeMap<(String, String), Tree> = BTreeMap::new();
+        let mut moved: BTreeMap<String, Node> = BTreeMap::new();
+        for (_, c) in &changes {
+            let Some(from) = &c.from else { continue };
+            check(from)?;
+            if c.bytes.is_some() {
+                return Err(Unsupported);
+            }
+            let (dir, name) = from.rsplit_once('/').unwrap_or(("", from));
+            let id = c.of.as_deref().or(base).ok_or(Unsupported)?;
+            if c.of.is_some() && !valid_id(id) {
+                return Err(MissingBlob);
+            }
+            let at = (id.to_owned(), dir.to_owned());
+            if !sources.contains_key(&at) {
+                let tree = self.dir(id, dir, fetch, &mut cache).await?;
+                sources.insert(at.clone(), tree);
+            }
+            let mut node = match sources[&at].get(name) {
+                Some(n) if n.kind == "file" => n.clone(),
+                _ => return Err(Unsupported),
+            };
+            // (an earlier snapshot's file may be in packs that only its own index names: without that one loaded, the new
+            // snapshot would have a file nobody can read)
+            for id in node.content.iter().flatten() {
+                self.index.plain_len(Kind::Data, id)?;
+            }
+            node.name = escape(c.path.rsplit('/').next().unwrap());
+            moved.insert(c.path.clone(), node);
+        }
         // Parents precede children. Only traverse each changed directory once,
         // then emit in reverse order. Untouched siblings keep their subtree ids.
         root.get_mut("volume").unwrap().child = Some(1);
@@ -502,12 +653,13 @@ impl Repo {
             },
         ];
         'changes: for (_, c) in changes {
+            let writes = c.writes();
             let mut parts = c.path.split('/');
             let name = parts.next_back().unwrap();
             let mut at = 1;
             for part in parts {
                 if !dirs[at].tree.contains_key(part) {
-                    if c.bytes.is_none() {
+                    if !writes {
                         continue 'changes;
                     }
                     dirs[at].tree.insert(part.into(), Node::dir(part));
@@ -516,7 +668,7 @@ impl Repo {
                 let node = dirs[at].tree.get_mut(part).unwrap();
                 if node.kind != "dir" {
                     // (a delete under a file is a delete of a missing path: nothing to do, as in the stand-in)
-                    if c.bytes.is_none() {
+                    if !writes {
                         continue 'changes;
                     }
                     return Err(Unsupported);
@@ -566,9 +718,9 @@ impl Repo {
                 .is_some_and(|i| hollow(&dirs, i));
             let tree = &mut dirs[at].tree;
             if let Some(old) = tree.get(name) {
-                if old.kind == "dir" && !(emptied && c.bytes.is_some()) {
+                if old.kind == "dir" && !(emptied && writes) {
                     // (this batch wrote a file here first, and the delete only undoes it: the directory stays)
-                    if c.bytes.is_none() && wrote_before.contains(&c.path) {
+                    if !writes && wrote_before.contains(&c.path) {
                         continue 'changes;
                     }
                     // (a directory is deleted file by file: deleting its path is refused, never a silent no-op)
@@ -578,7 +730,11 @@ impl Repo {
                     size = size.checked_sub(old.size).ok_or(CorruptBlob)?;
                 }
             }
-            if let Some(bytes) = c.bytes {
+            if let Some(node) = moved.remove(&c.path) {
+                size = size.checked_add(node.size).ok_or(TooLarge)?;
+                tree.insert(name.into(), node);
+                dirs[at].dirty = true;
+            } else if let Some(bytes) = c.bytes {
                 if bytes.len() > FILE_LIMIT {
                     return Err(TooLarge);
                 }

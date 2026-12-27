@@ -2214,9 +2214,9 @@ mod tests {
     // long products of unlike arguments reduce at once, a symbolic phase staying a constant factor
     #[test]
     fn products_of_sines_and_cosines() {
-        check("sin(5*x)^4*cos(x)^2", Some("3/16*x + 3/32*sin(2*x) - 1/64*sin(8*x) - 1/40*sin(10*x) - 1/96*sin(12*x) + 1/576*sin(18*x) + 1/320*sin(20*x) + 1/704*sin(22*x)"));
+        check("sin(5*x)^4*cos(x)^2", Some("3/16*x + 1/704*sin(22*x) + 1/320*sin(20*x) + 1/576*sin(18*x) - 1/96*sin(12*x) - 1/40*sin(10*x) - 1/64*sin(8*x) + 3/32*sin(2*x)"));
         check("sin(x)*sin(b + x)", Some("1/2*x*cos(b) - 1/4*sin(b + 2*x)"));
-        check("sin(x)*sin(2*x)*sin(3*x)", Some("-1/8*cos(2*x) - 1/16*cos(4*x) + 1/24*cos(6*x)"));
+        check("sin(x)*sin(2*x)*sin(3*x)", Some("1/24*cos(6*x) - 1/16*cos(4*x) - 1/8*cos(2*x)"));
     }
 
     // an unevaluated integral differentiates under the sign, and in its own variable gives the integrand back

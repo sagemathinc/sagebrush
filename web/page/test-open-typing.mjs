@@ -22,6 +22,8 @@
 //  4g. text shown again after a refusal, while another tab writes the notebook: said, and stored once this one can;
 //      left before that: kept as a copy;
 //  4h. a takeover held before it leaves the page, another open failing meanwhile: the notebook goes on being saved;
+//  4h. (journal off) a notebook left and opened again while its save is out, and that save refused then: it is sent again
+//     by itself, and closing the page asks first until it has landed;
 //  5. the switch's reopen overtaken by an open, and an open met by the switch's reopen: both end with the notebook asked
 //     for shown and editable, and the reopen says it succeeded (else the page stays read-only until a reload); and the
 //     reopen doesn't wait for an open that was overtaken, nor for its own read once overtaken; one paused before it
@@ -110,6 +112,32 @@ try {
   for (const on of [false, true]) {
     const how = on ? "journal on" : "journal off", say = (ok, what, d) => check(ok, `[${how}] ${what}`, d);
     if (on) say((await journalOn()) && (await go()) && (await ev(`!!${NB}.store.journaled`)), "the page saves through the journal");
+    if (!on) {
+      // 4h. left and opened again while its save is out, and that save refused then: sent again by itself, and the page
+      // asks before closing until that has landed (a journal's store shows what it has queued itself; this comes first,
+      // as a case below turns the journal on)
+      const a = await create(), b = await create();
+      await open(a);
+      await ev(`(() => { const s = ${NB}.store; s.save = async () => { await new Promise((r) => { window.__say = r; }); return "not saved: the test's refusal"; }; })()`);
+      const took = await type(" + 16"), out = await until("!!window.__say");
+      const again = (await open(b)) && (await open(a)) && (await shown()).includes("+ 16");
+      await ev(`(() => { const s = ${NB}.store, save = s.save; window.__sent = 0; s.save = async (...x) => { window.__sent++; await new Promise((r) => { window.__let = r; }); s.save = save; return save.apply(s, x); }; })()`);
+      await ev("window.__say()");
+      say(took && out && again && (await until("window.__sent === 1")), "its save refused once it was opened again: sent again by itself", { took, out, again, sent: await ev("window.__sent") });
+      leave = false;
+      dialogs.length = 0;
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: 2, y: 2, button: "left", clickCount: 1 });
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 2, y: 2, button: "left", clickCount: 1 });
+      await send("Page.navigate", { url: "about:blank" });
+      await sleep(300);
+      say(J(dialogs) === J(["beforeunload"]) && (await ev(`!!${S}`)) && !(await stored(a)).includes("+ 16"), "…closing the page before that has landed asks first", { dialogs, stored: await stored(a) });
+      await ev("window.__let?.()");
+      say(await has(() => stored(a), "x = 0 + 16"), "…and it is stored", await stored(a));
+      await sleep(300);
+      dialogs.length = 0;
+      leave = true;
+      say((await go()) && !dialogs.length, "…closing the page then asks no more", dialogs);
+    }
     for (const same of [true, false]) {
       // 1, 2. typed, and an open before it is saved; the journal's save held between its start and its first write
       const a = await create(), b = same ? a : await create();

@@ -155,7 +155,7 @@ const result = (op: string, a: LtiAnswer) => `<p>${esc(op)}: the tool answered $
 
 // ---- re-authentication: a WorkOS session's forced sign-in (sessions.reauth_ms, /auth/login?reauth=1); with
 // AUTH_PROVIDER "local", the deployment's own password sign-in (web/cloud/portable/auth/http.ts /auth/login), which makes
-// a new session each time and records no reauth_ms: its session's creation is its sign-in
+// a new session each time: its session's creation is its sign-in (its reauth_ms is the same moment)
 
 /** When this session's person last signed in afresh (ms), or null */
 const reauthAt = (who: LtiGate["who"]) => (who.kind === "local" ? who.created * 1000 : who.reauthMs);

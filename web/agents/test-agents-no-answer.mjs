@@ -14,7 +14,7 @@ const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c
 let server;
 const sitePort = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const site = `http://127.0.0.1:${sitePort}`, url = `${site}/agents/?ui=next&speed=20&chat`;
-const B = await browser();
+const B = await browser({ plain: true });
 const click = (P, sel) => P.ev(`(document.querySelector(${JSON.stringify(sel)}).click(), true)`);
 /** The chat's cards: the buttons of each, or what it says instead of them. */
 const cards = (P) => P.ev(`[...document.querySelectorAll('#log .attention')].map((a) => [...a.querySelectorAll('.att-actions button')].map((b) => b.textContent).join('/') || a.querySelector('.att-state')?.textContent)`);

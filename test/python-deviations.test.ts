@@ -6,12 +6,73 @@ import { execFileSync } from "node:child_process";
 // change to that list.
 const run = (src: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" }).trim();
 
-test("every NaN is one object: the shared NaN as CPython's, NaNs computed apart equal inside containers", () => {
+test("parsed NaNs have distinct identities, unboxed arithmetic NaNs still share one", () => {
   // (as CPython's: one NaN object)
   assert.equal(run("import math\nx = float('nan')\nprint([x] == [x], math.nan in [math.nan], x in {x}, sorted([(x, 1), (x, 0)]))"), "True True True [(nan, 0), (nan, 1)]");
-  // (the deviation: NaNs computed apart)
-  assert.equal(run("x, y = float('nan'), float('nan')\nprint(x is y, [x] == [y], len({x, y}), hash(x))"), "True True 1 0");
-  assert.equal(run("d = {float('nan'): 1, float('nan'): 2}\nprint(len(d), d.get(float('nan')))"), "1 2");
+  // (separate conversions, still with a zero hash)
+  assert.equal(run("x, y = float('nan'), float('nan')\nprint(x is y, [x] == [y], len({x, y}), hash(x))"), "False False 2 0");
+  assert.equal(run("d = {float('nan'): 1, float('nan'): 2}\nprint(len(d), d.get(float('nan')))"), "2 None");
+  assert.equal(run("x, y = float(b'nan'), float('-nan')\nprint(len({x, x, y}), y in {x})"), "2 False");
+  assert.equal(run("x = float('inf')\nprint((x-x) is (x-x))"), "True");
+});
+
+test("NaN keys preserve identity through copies, set operations and equal-hash probes (CPython 3.14)", () => {
+  assert.equal(run(`
+x, y = float('nan'), float('nan')
+print(len({x, x}), len({x, y}), x in {x}, y in {x})
+print(len({x: 1, x: 2}), len({x: 1, y: 2}), {x: 1, x: 2}[x], y in {x: 1})
+d = {x: 1, y: 2}.copy()
+print(d.popitem()[0] is y, next(iter(d)) is x, d.pop(x), len(d))
+print(({x, y} - {x}) == {y}, ({x, y} & {y}) == {y}, len({x} | {y}))
+class Alias:
+    def __hash__(self):
+        return hash(x)
+    def __eq__(self, other):
+        return other is x
+print(Alias() in {x}, x in {Alias()}, {x: 1}.get(Alias()), Alias() in {x}.copy())
+class F(float): pass
+a, b = F(x), F(x)
+print(a is b, a in {x}, b in {a}, len({x, a, b}))
+`), `1 2 True False
+1 2 2 False
+True True 1 0
+True True 2
+True True 1 True
+False False False 3`);
+});
+
+test("100,000 parsed NaNs as set and dict keys", () => {
+  const src = `
+xs = [float("nan") for _ in range(100000)]
+s = set(xs)
+d = dict.fromkeys(xs)
+print(len(s), len(d), xs[-1] in s, xs[-1] in d, float("nan") in s, float("nan") in d)
+`;
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src],
+    { encoding: "utf8", timeout: 2000, killSignal: "SIGKILL" });
+  assert.equal(out.trim(), "100000 100000 True True False False");
+});
+
+test("NaN identity through float conversion and rounding (CPython 3.14)", () => {
+  assert.equal(run(`
+import math
+x = float('nan')
+class F(float):
+    pass
+class A:
+    def __float__(self):
+        return x
+for y in (float(x), float.from_number(x), float(A()), float.from_number(A()), round(x, 1), float(F(x)), float.from_number(F(x))):
+    print(x is y, x in [y], len({x, y}), {x: 42}.get(y))
+print(round(x, 1) is round(x, 1), float.from_number(math.nan) is math.nan)
+`), `True True 1 42
+True True 1 42
+True True 1 42
+False False 2 None
+False False 2 None
+False False 2 None
+False False 2 None
+False True`);
 });
 
 test("a lone surrogate is never joined into a pair: NotImplementedError; lone surrogates alone are CPython's", () => {
@@ -68,6 +129,10 @@ test("a str subclass's re template with its own __getitem__ and a backslash: Not
   assert.equal(run("import re\nclass T(str):\n    def __getitem__(self, i): return 'Y'\ntry:\n    re.match('a', 'a').expand(T('lit'))\nexcept NotImplementedError:\n    print('refused')"), "refused");
 });
 
+test("struct.iter_unpack holds a bytearray as a memoryview does: a re-size meanwhile is accepted, and one that takes its items away refused at the next", () => {
+  assert.equal(run("import struct\nb = bytearray(b'ab')\nit = struct.iter_unpack('B', b)\nb.append(33)\nprint(list(it), bytes(b))"), "[(97,), (98,)] b'ab!'");
+  assert.equal(run("import struct\nb = bytearray(b'abcd')\nit = struct.iter_unpack('B', b)\nprint(next(it))\ndel b[1:]\ntry: print(next(it))\nexcept BufferError: print('BufferError')"), "(97,)\nBufferError");
+});
 test("a memoryview never pins a bytearray's size: held views and with blocks alike; an abandoned generator's block too; a view shrunk under is refused", () => {
   assert.equal(run("b = bytearray(b'ab')\nv = memoryview(b)\ndel b[::2]\nprint(bytes(b))"), "b'b'");
   assert.equal(run("b = bytearray(b'ab')\nwith memoryview(b) as m:\n    del b[::2]\nprint(bytes(b))"), "b'b'");
@@ -151,6 +216,23 @@ test("NumPy functions that give a wrong value for a numpy.matrix: the ndarray's 
   assert.equal(of("np.concatenate([m, m], axis=None)"), "[[1, 2, 3, 4, 1, 2, 3, 4]]"); // (NumPy 2.5.1: ValueError)
 });
 
+test("scipy.linalg.ordqz and qz where SciPy 1.18.1 underflows or its iteration cycles", () => {
+  const code = [
+    "import warnings, numpy as np",
+    "from scipy.linalg import ordqz, qz",
+    "warnings.simplefilter('error')",
+    "print(ordqz([[1e-200, 2e-200], [0, -3e-200]], 1e200*np.eye(2), sort='lhp')[2].real)",
+    "print(ordqz(np.diag([1., 2.]), np.diag([1e-309, 2.]), sort='iuc', output='complex')[3].real.min() == 1e-309)",
+    "print(ordqz(np.diag([1., -1e-309]), np.diag([1e160, 1e-309]))[3].tolist())",
+    "alpha, beta = ordqz([[1e308, -1e308], [1e308, 1e308]], 1e308*np.eye(2))[2:4]",
+    "print(np.round(alpha / beta, 14).tolist())",
+    "a = np.array([[1, 1, 0], [0, 1, 1], [1, 0, 1]])",
+    "s, t, q, z = qz(a, np.eye(3))",
+    "print(abs(q @ s @ z.T - a).max() < 1e-14, abs(q @ t @ z.T - np.eye(3)).max() < 1e-14)",
+  ].join("\n");
+  assert.equal(run(code), "[-3.e-200  1.e-200]\nTrue\n[1e-309, 1e+160]\n[(1+1j), (1-1j)]\nTrue True");
+});
+
 test("ode's dop853 calls f once per stage (SciPy 1.18.1 reads an uninitialised flag and calls it again from the second run on)", () => {
   const prog = (name: string) => `from scipy.integrate import ode\nout = []\nfor k in range(3):\n    calls = [0]\n    def f(t, y):\n        calls[0] += 1\n        if t == .5: y[0] += 1\n        return [0.]\n    q = ode(f).set_integrator('${name}', first_step=.25, max_step=.25).set_initial_value([1.])\n    out.append((q.integrate(.5).tolist(), calls[0], q.integrate(1.).tolist()))\nprint(out[0], out[0] == out[1] == out[2])`;
   // (the deviation: SciPy 1.18.1 prints ([2.0], 25, [4.0]) False)
@@ -232,6 +314,18 @@ test("NumPy and pandas: more values nearer to the exact one", () => {
   for (const [ours, reference, exact] of near) assert.ok(Math.abs(ours - exact) < Math.abs(reference - exact));
 });
 
+test("NumPy: a polynomial beside a NumPy integer, and scalars NumPy refuses; Boolean weights of a histogram", () => {
+  const out = run([
+    "import math, numpy as np",
+    "print(repr(np.int64(3) - np.poly1d([1, 2])), repr(3 - np.poly1d([1, 2])))", // NumPy: array([2, 1]) first
+    "print(math.trunc(np.float32(1.5)), round(np.bool_(True)))", // NumPy: TypeError each
+    "try: np.sqrt(2**64)\nexcept TypeError as e: print(e)", // as NumPy: an array of objects
+    "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
+    "print(plt.hist([0, 0], bins=1, weights=[True, True])[0].tolist())", // Matplotlib: [1.0]
+  ].join("\n"));
+  assert.equal(out, "poly1d([-1,  1]) poly1d([-1,  1])\n1 1\nloop of ufunc does not support argument 0 of type int which has no callable sqrt method\n[2.0]");
+});
+
 test("NumPy, pandas and Matplotlib: answers the definition decides, or that depend on the reference's CPU", () => {
   const out = run(PANDAS + [
     "print(np.fft.irfft(np.array([7+0j])[:0], n=4).tolist(), np.fft.irfft(np.array([9+0j])[:0], n=4).tolist())",
@@ -302,4 +396,73 @@ test("SciPy: moments of Booleans, and of narrow truncated normal distributions",
     2.4999999958333336e-13, 1.9999999999996187e-25, 1.0000000015000001, 16.000160000266664, 1.0000000004e20, 1.1976042522152277e-8,
     7.0983198582735555e-23, 7.0983198582735555e-23, 1.0584498964091390e-92, -1.2, 1, 1];
   out.map(Number).forEach((v, i) => assert.ok(Math.abs(v - exact[i]) < 1e-9 * Math.abs(exact[i]), `${i}: ${v}`));
+});
+
+test("sin and cos give the float nearest to the exact value, also where glibc and NumPy do not", () => {
+  const out = run([
+    "import math, numpy as np",
+    "from fractions import Fraction",
+    "def exact(x, sine):",
+    "    X, s, n = Fraction(x), Fraction(0), int(sine)",
+    "    t = X if sine else Fraction(1)",
+    "    while abs(t) > Fraction(1, 2**140):",
+    "        s += t",
+    "        t = Fraction(round(-t * X * X / ((n + 1) * (n + 2)) * 2**200), 2**200)",
+    "        n += 2",
+    "    return float(s)",
+    "for f, x in ((np.cos, 1.31), (math.cos, 1.31), (np.sin, -6.501), (math.sin, -6.501), (math.cos, -1.764)):",
+    "    print(float(f(x)), float(f(x)) == exact(x, f in (np.sin, math.sin)))",
+  ].join("\n")).split("\n");
+  assert.deepEqual(out, [ // CPython and NumPy: 0.2578500325326696, -0.21609646799079418, -0.19200394107242125
+    "0.25785003253266964 True", "0.25785003253266964 True",
+    "-0.2160964679907942 True", "-0.2160964679907942 True", "-0.19200394107242127 True",
+  ]);
+});
+
+test("Matplotlib: an axis shared after bars were drawn keeps their categories; lines alone are placed anew", () => {
+  const out = run([
+    "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
+    "at = lambda l: [float(v) for v in l.get_xdata(orig=False)] if hasattr(l, 'get_xdata') else [float(p.get_x() + p.get_width()/2) for p in l]",
+    "def show(f, *ls):",
+    "    f.canvas.draw(); print([at(l) for l in ls], *[''.join(t.get_text() for t in x.get_xticklabels()) for x in f.axes])",
+    "f, (a, b) = plt.subplots(1, 2); r = a.bar(['A','B'], [1,2]); b.sharex(a); show(f, r, b.bar(['B','C'], [3,4]))",
+    "f, (a, b) = plt.subplots(1, 2); r = a.bar(['A','B'], [1,2]); b.sharex(a); show(f, r, b.plot(['C','B'], [3,4])[0])",
+    "f, (a, b) = plt.subplots(1, 2, sharex=True); r = b.bar(['A','B'], [1,2]); a.clear(); show(f, r, a.bar(['C','D'], [1,2]))",
+    "f, (a, b) = plt.subplots(1, 2); r = a.plot(['A','B'], [1,2])[0]; s = b.plot(['B','C'], [1,2])[0]; b.sharex(a); show(f, r, s)",
+    "f, (a, b) = plt.subplots(1, 2); r = a.plot(['A','B'], [1,2])[0]; s = b.bar(['B','C'], [1,2]); b.sharex(a); show(f, r, s)",
+  ].join("\n"));
+  // (Matplotlib: [0, 1] and [0, 1] each time, the ticks BC, CB, CD, AB, AB)
+  assert.equal(out, [
+    "[[0.0, 1.0], [1.0, 2.0]] ABC ABC",
+    "[[0.0, 1.0], [2.0, 1.0]] ABC ABC",
+    "[[0.0, 1.0], [2.0, 3.0]] ABCD ABCD",
+    "[[0.0, 1.0], [1.0, 2.0]] ABC ABC",
+    "[[2.0, 0.0], [0.0, 1.0]] BCA BCA",
+  ].join("\n"));
+});
+
+test("Matplotlib: an axis shared after a layout or a draw: automatic limits hold the lines placed anew, limits set by hand stay", () => {
+  const out = run([
+    "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
+    "at = lambda l, c: [float(v) for v in getattr(l, 'get_%sdata' % c)(orig=False)]",
+    "def show(tag, c, ls, *axs):",
+    "    axs[0].figure.canvas.draw(); print(tag, [at(l, c) for l in ls], *sorted({tuple(round(float(v), 3) for v in getattr(x, 'get_%slim' % c)()) for x in axs}))",
+    "for k, before in enumerate((lambda f: None, lambda f: f.tight_layout(), lambda f: f.canvas.draw())):",
+    "    f, (a, b) = plt.subplots(1, 2); l, = a.plot(['A','B'], [1,2]); b.bar(['C','D'], [3,4]); before(f); b.sharex(a); show('bar', 'x', [l], a, b)",
+    "    f, (a, b) = plt.subplots(1, 2); l, = a.plot(['A','B'], [1,2]); m, = b.plot(['C','D'], [3,4]); before(f); b.sharex(a); show('two', 'x', [l, m], a, b)",
+    "    f, (a, b) = plt.subplots(1, 2); l, = a.plot([1,2], ['A','B']); b.barh(['C','D'], [3,4]); before(f); b.sharey(a); show('sharey', 'y', [l], a, b)",
+    "    f, ax = plt.subplots(1, 3); ls = [x.plot(list(s), [1,2])[0] for x, s in zip(ax, ('AB', 'CD', 'EA'))]; before(f); ax[1].sharex(ax[0]); before(f); ax[2].sharex(ax[1]); show('three', 'x', ls, *ax)",
+    "    f, (a, b) = plt.subplots(1, 2); t = a.twinx(); l, = a.plot(['A','B'], [1,2]); n, = t.plot(['Q','B'], [5,6]); m, = b.plot(['C','D'], [3,4]); before(f); b.sharex(a); show('twinx', 'x', [l, n, m], a, b, t)",
+    "    f, (a, b) = plt.subplots(1, 2); l, = a.plot(['A','B'], [1,2]); a.set_xlim(-2, 7); m, = b.plot(['C','D'], [3,4]); before(f); b.sharex(a); show('set', 'x', [l, m], a, b)",
+    "    plt.close('all')",
+  ].join("\n"));
+  const rows = [
+    "bar [[2.0, 3.0]] (-0.57, 3.17)",
+    "two [[0.0, 1.0], [2.0, 3.0]] (-0.15, 3.15)",
+    "sharey [[2.0, 3.0]] (-0.57, 3.17)",
+    "three [[0.0, 1.0], [2.0, 3.0], [4.0, 0.0]] (-0.2, 4.2)",
+    "twinx [[0.0, 1.0], [2.0, 1.0], [3.0, 4.0]] (-0.2, 4.2)",
+    "set [[0.0, 1.0], [2.0, 3.0]] (-2.0, 7.0)",
+  ];
+  assert.equal(out, [...rows, ...rows, ...rows].join("\n"));
 });

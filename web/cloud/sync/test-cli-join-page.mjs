@@ -19,22 +19,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browser } from "../../agents/a14-cases.mjs";
 import { startCloud } from "./test-harness.mjs";
-import { useCrypto, webCrypto } from "../../workspace/fleet/core/index.mjs";
-import { keyFromSeed, keyId } from "../../workspace/fleet/core/ed25519.mjs";
-import { b64 as b64u, idOfBytes, newId, random, unb64 } from "../../workspace/fleet/core/bytes.mjs";
-import { canonText } from "../../workspace/fleet/core/canonical.mjs";
-import * as E from "../../workspace/e2e/core/index.mjs";
-import { cliTokenMessage } from "../../workspace/e2e/cli-token.mjs";
-import { CliJoinChannel, readCliCode } from "../../workspace/e2e/cli-join.mjs";
+import { startTerminal } from "./test-cli-terminal-harness.mjs";
+import { b64 as b64u, newId, random } from "../../workspace/fleet/core/bytes.mjs";
 
-useCrypto(webCrypto());
 const here = dirname(fileURLToPath(import.meta.url)), ws = join(here, "../../workspace"), J = JSON.stringify;
 let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail)?.slice(0, 700) : "")); if (!c) failures++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const build = (file, target) => execFileSync("bun", ["build", file, "--format", "esm", "--target", target], { encoding: "utf8", maxBuffer: 64 << 20 });
-const load = async (file) => import("data:text/javascript;base64," + Buffer.from(build(join(ws, file), "node")).toString("base64"));
-const [{ parsePhase, phaseText, commitOf, shortCode }, { hpke }] = await Promise.all([load("e2e/enroll-wire.ts"), load("e2e/hpke.ts")]);
 
 const A = "c4c4c4c4-0011-4c4c-8c4c-c4c4c4c4c411", OTHER = "c4c4c4c4-0012-4c4c-8c4c-c4c4c4c4c412";
 const sha = (b) => createHash("sha256").update(b).digest("hex"), hashA = sha("sagebrush-account\n" + A);
@@ -65,14 +57,18 @@ const cookie = await h.signIn(A);
 ok((await h.enable(cookie)).status === 200, "(sync on)");
 // (`before` a request reaches the server: a status it gets instead; `after`: a status in place of the server's answer)
 const lie = { off: false, account: null, one: null, before: null, after: null };
+// (what the page was told when it asked whether the site offers this: its last few answers, each with its time)
+const began = Date.now(), offered = [], asked = (status, body) => { offered.push([Date.now() - began, status, String(body).slice(0, 200)]); offered.splice(0, offered.length - 5); };
 const server = createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   if (u.pathname === "/s.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(js);
   if (!u.pathname.startsWith("/api/")) return res.writeHead(200, { "content-type": "text/html" }).end(html);
   const chunks = [];
   for await (const c of req) chunks.push(c);
-  const answer = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(body);
-  if (u.pathname === "/api/sync/v1/e2e/enroll-cli" && req.method === "GET") {
+  const offers = u.pathname === "/api/sync/v1/e2e/enroll-cli" && req.method === "GET";
+  if (offers) asked("asked", "");
+  const answer = (status, body) => (offers && asked(status, body), res).writeHead(status, { "content-type": "application/json" }).end(body);
+  if (offers) {
     if (lie.off) return answer(404, `{"error":"not found"}`);
     if (lie.account) return answer(200, J({ account: lie.account }));
   }
@@ -92,52 +88,7 @@ const OLD = 16 * 60_000;
 const objects = await h.mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync"), object = objects.get(objects.idFromName("acct:" + hashA));
 const codes = async () => (await object.testCodes()).map((c) => c.state);
 
-// ---- the terminal: as sb cloud login goes
-let addr = 0;
-const ask = async (token, method, path, json) => {
-  const r = await h.fetchAt(h.url, "/api/cloud/v1/" + path, { method, headers: { "cf-connecting-ip": `10.9.${++addr >> 8}.${addr & 255}`, ...(token ? { authorization: "Bearer " + token } : {}), ...(json ? { "content-type": "application/json" } : {}) }, ...(json ? { body: J(json) } : {}) });
-  return { status: r.status, ...JSON.parse((await r.text()) || "{}") };
-};
-const until = async (f, ms = 20000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) { const v = await f(); if (v) return v; } return null; };
-async function terminal(pasted, name) {
-  const code = await readCliCode(pasted), ctx = { aud: code.aud, account: idOfBytes(Uint8Array.from(Buffer.from(sha("sagebrush-account\n" + code.account).slice(0, 32), "hex"))) };
-  const sign = await keyFromSeed(random(32)), kem = await E.newKem(), id = newId(), nN = random(32), wire = new CliJoinChannel(code, "device");
-  const rec = { id, name, kind: "cli", sign: b64u(sign.raw), kem: b64u(kem.publicRaw) };
-  const first = { account: code.account, session: code.session, access: code.access, msg: await wire.seal(phaseText({ v: 1, account: ctx.account, device: rec, commit: await commitOf(rec, nN) })) };
-  const joined = await ask(null, "POST", "device/join", first), t = joined.token;
-  const message = (n, ms) => until(async () => { const r = await ask(t, "GET", "device/join/message/" + n); return r.status === 200 ? r.msg : null; }, ms);
-  let m2, at, last;
-  return {
-    id, code, joined, message,
-    async digits() {
-      m2 = parsePhase(2, await wire.open(await message(2)));
-      await ask(t, "POST", "device/join/message/3", { msg: await wire.seal(phaseText({ v: 1, nN: b64u(nN) })) });
-      return shortCode(code.session, rec, m2.device, nN, unb64(m2.nE));
-    },
-    async answer() {
-      const m4 = parsePhase(4, await wire.open(await message(4)));
-      at = await E.replayFrom((await ask(t, "GET", "device/join/chain?from=0")).entries.map((e) => new TextEncoder().encode(e)), ctx, {});
-      const by = at.devices.get(m2.device.id), want = E.nextBody(at, ctx, "add", { device: rec, pop: null });
-      if (by?.removed !== null || b64u(by.sign) !== m2.device.sign || at.head !== m2.head.hash || canonText(m4.draft) !== canonText(want)) throw new Error("not this device's add");
-      const mac = await E.respond(hpke, kem, unb64(m4.enc), await E.preEntryHash(want)), final = { ...want, pop: { enc: m4.enc, mac: b64u(mac) } };
-      const cosig = await sign.sign(E.signedBytes(E.CHAIN_TYPE, E.deviceSigner(m2.device.id, { key: await keyId("ed25519", unb64(m2.device.sign)) }), final));
-      last = await ask(t, "POST", "device/join/message/5", { msg: await wire.seal(phaseText({ v: 1, mac: b64u(mac), cosig: b64u(cosig) })) });
-      return last.status;
-    },
-    /** its own add, just after the head it checked; then its own token, and the epoch's secret opened */
-    async finish(ms) {
-      const news = await until(async () => { const r = await ask(t, "GET", `device/join/chain?from=${at.seq + 1}`); return r.entries?.length ? r.entries : null; }, ms);
-      if (!news) return null;
-      const state = (await E.applyChainEntry(at, new TextEncoder().encode(news[0]), ctx)).state;
-      if (b64u(state.devices.get(id).sign) !== rec.sign) throw new Error("another device's add");
-      const { challenge } = await ask(null, "POST", "device/challenge", { account: code.account, device: id });
-      const s = await ask(null, "POST", "device/token", { account: code.account, device: id, challenge, sig: b64u(await sign.sign(cliTokenMessage({ ...ctx, challenge, signer: id }))) });
-      const w = await ask(s.token, "GET", "device/wrapper");
-      const got = await E.openWrapper({ hpke, state, ctx, bytes: new TextEncoder().encode(w.wrapper), me: { kind: "device", id, recipient: kem }, seen: () => false });
-      return { token: s.token, opened: got.S.length === 32 };
-    },
-  };
-}
+const { ask, until, terminal } = startTerminal(h);
 const chain = async () => (await (await h.fetchAt(h.url, "/api/sync/v1/e2e/chain?from=0", { headers: { cookie, origin: h.url } })).json()).entries.length;
 
 const B = await browser();
@@ -148,28 +99,35 @@ try {
   await P.until(`window.ready === true`, 15000);
   await P.ev(`(async () => { const r = await K.DeviceKeys.create("laptop", e2eAccountOf(${J(hashA)})); await r.confirm(); return true; })()`);
   const ADD = "Add a command-line device…", MATCH = "They match: add this device";
-  const W = await P.ev(`({ SIGN_IN: Panel.CLI_SIGN_IN, MISMATCH: Panel.MISMATCH_LINE, LIST: Panel.CLI_LIST, INTRO: Panel.CLI_INTRO, CARE: Panel.CLI_CARE })`);
+  const W = await P.ev(`({ SIGN_IN: Panel.CLI_SIGN_IN, MISMATCH: Panel.MISMATCH_LINE, LIST: Panel.DEVICE_LIST, INTRO: Panel.CLI_INTRO, CARE: Panel.CLI_CARE })`);
   // (the button to add one comes when the site has said that it offers it, after the rest is shown)
-  const look = async () => { await P.until(`buttons().includes(${J(ADD)})`, lie.off || lie.account ? 500 : 5000).catch(() => {}); return P.ev(`({ text: text(), buttons: buttons(), dialog: !!dlg() })`); };
+  const look = async () => { await P.until(`buttons().includes(${J(ADD)})`, lie.off || lie.account ? 500 : 20000).catch(() => {}); return P.ev(`({ text: text(), buttons: buttons(), dialog: !!dlg() })`); };
   const draw = async () => { await P.ev(`section().refresh().then(() => true)`); await look(); };
-  /** the button, and the code the dialog then shows */
-  const start = async () => { await look(); await P.ev(`click(${J(ADD)})`); await P.until(`pres().length === 2`, 15000); return P.ev(`pres()[1]`); };
+  /** the button clicked, once it is there */
+  const add = async () => {
+    // (on a busy machine the site's answer, which brings the button, may take long)
+    const there = await P.until(`buttons().includes(${J(ADD)})`, 20000).then(() => true, () => false);
+    if (!there) { ok(false, "the button to add a command-line device is there in 20 s", { offered, ...(await look()) }); throw new Error("no button to add a command-line device"); }
+    await P.ev(`click(${J(ADD)})`);
+  };
+  /** …and the code the dialog then shows */
+  const start = async () => { await add(); await P.until(`pres().length === 2`, 15000); return P.ev(`pres()[1]`); };
   const digits = async () => { await P.until(`dlg() && [...dlg().querySelectorAll("button")].some((b) => b.textContent === ${J(MATCH)})`, 20000); return P.ev(`({ code: pres()[0], text: dlg().innerText })`); };
 
   // ---- where it is offered
   await draw();
-  ok(J((await look()).buttons) === J(["Approve a new device…", ADD]), "offered beside approving a browser", await look());
+  ok(J((await look()).buttons) === J(["Approve a new device…", ADD, "Replace recovery code…"]), "offered beside approving a browser", await look());
   for (const [what, l] of [["the site doesn't offer it", { off: true }], ["the server names another account", { account: OTHER }], ["the server names no account", { account: "x" }]]) {
     Object.assign(lie, l);
     await draw();
-    ok(J((await look()).buttons) === J(["Approve a new device…"]), `${what}: not offered`, await look());
+    ok(J((await look()).buttons) === J(["Approve a new device…", "Replace recovery code…"]), `${what}: not offered`, await look());
     Object.assign(lie, { off: false, account: null });
   }
 
   // ---- a recent sign-in first
   await signedIn(OLD);
   await draw();
-  await P.ev(`click(${J(ADD)})`);
+  await add();
   await P.until(`idle() && text().includes(Panel.CLI_SIGN_IN)`, 15000);
   {
     const a = await P.ev(`(() => { const a = document.querySelector("#box a[href^='/auth/']"); return { href: a?.getAttribute("href"), tab: a?.target, errors: document.querySelectorAll("#box .error").length, dialog: !!dlg() }; })()`);
@@ -207,7 +165,7 @@ try {
     await P.until(`idle() && text().includes("Added")`, 20000);
     const v = await look(), f = await t.finish();
     ok(f?.opened && (await chain()) === n + 1, "added: the terminal finds its add, signs in by itself and opens the account's epoch", f);
-    ok(v.text.includes(`Added the command-line device “${NAME}”.`) && v.text.includes(W.LIST) && J(v.buttons) === J(["Approve a new device…", ADD, "Remove…"]) && J(await inert()) === J({ els: 0, pwned: false }), "the section says so, and lists the device, its name as text", v);
+    ok(v.text.includes(`Added the command-line device “${NAME}”.`) && v.text.includes(W.LIST) && J(v.buttons) === J(["Approve a new device…", ADD, "Replace recovery code…", "Remove…"]) && J(await inert()) === J({ els: 0, pwned: false }), "the section says so, and lists the device, its name as text", v);
     kept = { ...f, id: t.id };
     ok((await terminal(code, "again")).joined.status === 403, "the code is used");
   }
@@ -297,7 +255,7 @@ try {
     await h.fetchAt(h.url, "/api/sync/v1/e2e/enroll-cli/" + s + "/cancel", { method: "POST", headers: { cookie, origin: h.url, "content-type": "application/json" }, body: "{}" });
     // (made at the server, the answer lost: six in a row, more than the four an account may have at once)
     lie.after = (m, p) => (m === "POST" && p.endsWith("/enroll-cli") ? 502 : null);
-    for (let i = 0; i < 6; i++) { await draw(); await P.ev(`click(${J(ADD)})`); await P.until(`idle() && !!document.querySelector("#box .error")`, 15000); }
+    for (let i = 0; i < 6; i++) { await draw(); await add(); await P.until(`idle() && !!document.querySelector("#box .error")`, 15000); }
     lie.after = null;
     ok(!(await codes()).includes("open"), "a code whose making got no answer is ended, so none keeps its place", await codes());
   }
@@ -363,27 +321,31 @@ try {
     const open = [];
     for (let i = 0; i < 5; i++) { const s = newId(), r = await post("", { session: s, access_hash: b64u(random(32)) }); if (r.status === 201) open.push(s); }
     await draw();
-    await P.ev(`click(${J(ADD)})`);
+    await add();
     await P.until(`idle() && document.querySelector("#box .error")`, 15000);
     ok((await look()).text.includes("Too many device setups"), "too many codes at once: said so", await look());
     for (const s of open) await post(`/${s}/cancel`, {});
   }
 
-  // ---- the list, and Remove: whatever the sign-in's age, and where none can be added
+  // ---- the list, and Remove: with a sign-in confirmed lately, and where none can be added
   {
     await signedIn(OLD);
     lie.off = true;
     await draw();
     const v = await look(), n = await chain();
-    ok(v.text.includes(NAME) && v.text.includes("slow box") && J(v.buttons) === J(["Approve a new device…", "Remove…", "Remove…"]), "both are listed, also where none can be added", v);
+    ok(v.text.includes(NAME) && v.text.includes("slow box") && J(v.buttons) === J(["Approve a new device…", "Replace recovery code…", "Remove…", "Remove…"]), "both are listed, also where none can be added", v);
     const mine = `[...document.querySelectorAll("#box li")].find((l) => l.textContent.includes("build server")).querySelector("button").click()`;
     await P.ev(`T.answer = false; ${mine}; true`);
     await sleep(500);
     ok((await chain()) === n && (await ask(kept.token, "GET", "device/wrapper")).status === 200, "asked first: not confirmed, nothing removed");
     await P.ev(`T.answer = true; ${mine}; true`);
+    await P.until(`idle() && text().includes(Panel.REMOVE_SIGN_IN)`, 20000);
+    ok((await chain()) === n && (await ask(kept.token, "GET", "device/wrapper")).status === 200 && (await P.ev(`!!document.querySelector("#box a[href^='/auth/login?reauth=1']")`)), "an old sign-in: asked to confirm it, nothing removed");
+    await signedIn(0);
+    await P.ev(`${mine}; true`);
     await P.until(`idle() && text().includes("Removed")`, 20000);
     const after = await look();
-    ok(J(after.buttons) === J(["Approve a new device…", "Remove…"]) && !after.text.split("Removed")[0].includes("build server") && (await P.ev(`T.confirms.at(-1)`)) === (await P.ev(`Panel.cliRemoveConfirm(${J(NAME)})`)), "removed: off the list", after);
+    ok(J(after.buttons) === J(["Approve a new device…", "Replace recovery code…", "Remove…"]) && !after.text.split("Removed")[0].includes("build server") && (await P.ev(`T.confirms.at(-1).startsWith("Remove the command-line device “" + ${J(NAME)} + "”, added ")`)), "removed: off the list", after);
     const r = await ask(kept.token, "GET", "device/wrapper");
     ok(r.status === 403 && r.error?.code === "removed" && (await chain()) === n + 1, "and its access has ended", r);
   }

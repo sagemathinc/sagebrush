@@ -991,10 +991,13 @@ if (part("1")) {
   const th = await slowCase(990, "h");
   ok(th.c.outcome === "done" && th.c.sends_in_protected === 1 && th.c.decision_to_end_ms <= 125_200 && th.wr.every((r) => r.ok) && th.afterW >= 2, `D4 r2, the handoff: a queued call reaching the front at decision + 9.9 s waits for the protected part (${JSON.stringify({ decision_to_end: th.c.decision_to_end_ms, sends: th.c.sends_in_protected, after: th.afterW })})`);
   // the correctness review's D4-2 trace (D4 r3 §4, the weaker guarantee): six retained assignment tickets (120 s each) wait out a hold
-  // of ≈ 5 s, then run one at a time, each ≈ 28 s (below the 30 s deadline): the fifth ticket expires DURING its call
+  // of ≈ 5 s, then run one at a time, each ≈ 25.5 s (below the 30 s deadline): the fifth ticket expires DURING its call
   // (which commits: definitive), the sixth AT THE FRONT (409 ticket_expired); the sixth's operation restarts with a new
   // ticket, and every operation's effect lands exactly once
-  await seam({ scale: 50, bucket: "reset" });
+  // (×5, not ×50: the fifth begins ≈ 13 s before its ticket's end and ends ≈ 12 s after it, and has 4.5 s left to its
+  // deadline, so a machine's pause of 2 s, or 0.9 s in a call, doesn't count; and the clock runs on all through the
+  // call, as its deadline's timer does, so a deadline cut to the ticket's rest is noticed)
+  await seam({ scale: 5, bucket: "reset" });
   const lease0 = (await q("SELECT until FROM sweep_lease")).until;
   const bump = [{ sql: "UPDATE sweep_lease SET until = until + 1 WHERE one = 1" }];
   const six = [];
@@ -1003,16 +1006,15 @@ if (part("1")) {
   const doneAt = [];
   const runs = six.map((t, i) => cgate("write", t.id, bump).then((o) => ((doneAt[i] = Date.now()), o)));
   await sleep(20);
-  await seam({ skew: 5000, seam: { op: "delay", ms: 560, count: 6, writes_only: true } });
-  // (the gate's clock at the release: ×50 from here, so each completion's gate time follows from its real time)
+  await seam({ skew: 5000, seam: { op: "delay", ms: 5100, count: 6, writes_only: true } });
+  // (the gate's clock at the release: ×5 from here, so each completion's gate time follows from its real time)
   const rel = await gstate();
   const relReal = Date.now(), relGate = rel.probe_meta.now;
   await seam({ hold: false });
   const outs = await Promise.all(runs);
-  const tk = (await gstate()).tickets;
   await seam({ skew: 0, scale: 1, clear_seam: true });
-  const gateDone = (i) => relGate + (doneAt[i] - relReal) * 50;
-  const expiresOf = (i) => tk.find((x) => x.id === six[i].id)?.expires ?? 0;
+  const gateDone = (i) => relGate + (doneAt[i] - relReal) * 5;
+  const expiresOf = (i) => six[i].expires;
   const atFront = outs.filter((o) => !o.ok && o.code === "ticket_expired").length;
   const during = outs.filter((o, i) => o.ok && gateDone(i) > expiresOf(i)).length;
   ok(atFront >= 1 && during >= 1 && outs.every((o) => o.ok || o.code === "ticket_expired"), `D4-2: after a hold, retained tickets' slow queued writes: at least one ticket expires DURING its call (the call commits: definitive) and at least one AT THE FRONT (409 ticket_expired) (${atFront} at the front, ${during} during a call; ${outs.map((o) => o.ok || o.code)})`);
@@ -1219,7 +1221,7 @@ if (part("2")) {
   }
   // (the VM evidence's own verifier, every attempt inspected: decision → end ≤ 125.2 s, the transaction counts, D4 r3)
   const vb = verifyBarrier({ mode: "barrier", started: barStarted, finished: new Date().toISOString(), probe: { ok: true, R: 29 }, barrier: { minutes: 30, invocation: "test-content.mjs barrier compressed30", started: barStarted, finished: barFinished, duration_s: barS, history: allHist } }, "compressed30");
-  ok(hist.length >= 2 && vb.length === 0 && hist.some((h) => h.revoked > 0), `(the verifier: ${vb.join("; ") || "clean"})` + `staggered uploads held for 30 gate-minutes: ${hist.length} checkpoints, each sent ≤ 135.1 s and ended ≤ 197.2 s after its due time, plus its alarms' firing delays (D4 r3) (${JSON.stringify(hist.map((h) => ({ sent_s: Math.round(h.due_to_sent_ms / 1000), end_s: Math.round(h.due_to_end_ms / 1000), fire_ms: h.fire_delays_ms, revoked: h.revoked })))})`);
+  ok(hist.length >= 2 && vb.length === 0 && hist.some((h) => h.revoked > 0), `(the verifier: ${vb.join("; ") || "clean"})` + `staggered uploads held for 30 gate-minutes: ${hist.length} checkpoints, each sent ≤ 135.1 s and ended ≤ 197.2 s after its due time, plus its alarms' firing delays and its timers' lateness (D4 r3) (${JSON.stringify(hist.map((h) => ({ late: h.timers_late_ms, sent_s: Math.round(h.due_to_sent_ms / 1000), end_s: Math.round(h.due_to_end_ms / 1000), fire_ms: h.fire_delays_ms, revoked: h.revoked })))})`);
 
   // ---- the sustained mixes (shortened in CI; 10 min real time on the VM): at the bucket's rate, with 8 clients
   const mix = async (name, op, seconds = 15) => {
@@ -1381,6 +1383,25 @@ if (part("2")) {
   const barWith = (o, r = {}) => ({ ...goodBar, ...r, barrier: { ...goodBar.barrier, ...o } });
   // (the correctness review's TEST-PRIVATE18-VERIFY-4: a long setup, a short loop, inside outer timestamps spanning 30 min)
   bad("a barrier with a long setup and a 10-min loop", barWith({ started: at(1200), finished: at(1800), duration_s: 600 }), "barrier:30min");
+  // (the ×30 run in CI: the first checkpoint past its bounds in job 160037173738, whose timers were 2.4 s late in real time)
+  const late0 = { sent: 0, end: 0, decision: 0, protected: 0 }, lateCi = { sent: 72_000, end: 72_300, decision: 72_300, protected: 72_300 };
+  const slowCi = { attempt: 2, due_at: 3, txn_ms: [1, 1], due_to_sent_ms: 143_878, due_to_end_ms: 177_000, decision_to_end_ms: 106_680, protected_ms: 106_680 };
+  const bar30 = (o, first = {}) => barWith({ invocation: "test-content.mjs barrier compressed30", started: at(1), finished: at(61), duration_s: 60, history: [att({ due_at: 1, timers_late_ms: late0 }), { outcome: "postponed", attempt: 1, due_at: 3, fire_delay_ms: 2, timers_late_ms: late0, ...first }, att({ timers_late_ms: late0, ...o })] }, { finished: at(70) });
+  const v30 = (o, first) => verifyBarrier(bar30({ ...slowCi, ...o }, first), "compressed30");
+  ok(v30({ timers_late_ms: lateCi }).length === 0, `verifier: ×30, a pause in the checkpoint's own timers is taken off (${v30({ timers_late_ms: lateCi }).join("; ")})`);
+  ok(v30({}).length === 2, `verifier refuses the same figures at ×30 when its timers were on time (${v30({}).join("; ")})`);
+  for (const [k, field, bound] of [["sent", "due_to_sent_ms", 135_100 + 7], ["end", "due_to_end_ms", 197_200 + 7], ["decision", "decision_to_end_ms", 125_200], ["protected", "protected_ms", 64_200]]) {
+    const at1 = (n) => v30({ due_to_sent_ms: 5000, due_to_end_ms: 5000, decision_to_end_ms: 5000, protected_ms: 5000, [field]: bound + 5000 + n, timers_late_ms: { ...late0, [k]: 5000 } });
+    ok(at1(0).length === 0 && at1(1).length === 1, `verifier: ×30, ${field}: its bound plus exactly the measured lateness, not 1 ms more (${JSON.stringify([at1(0), at1(1)])})`);
+  }
+  ok(v30({ timers_late_ms: undefined }).length === 1 && v30({ timers_late_ms: { ...lateCi, protected: -1 } }).length === 1 && v30({ timers_late_ms: { ...lateCi, sent: null } }).length === 1, "verifier refuses a ×30 attempt whose timers' lateness is missing or no number");
+  // (a pause of 4.8 s in the first attempt's entry wait, which then postpones: the retry is as late from the due time, and
+  // only from it)
+  const onTime = { due_to_sent_ms: 14_000, due_to_end_ms: 20_000, decision_to_end_ms: 6_000, protected_ms: 4_200 }, lateFirst = { timers_late_ms: { ...late0, sent: 141_000, end: 141_000 } };
+  const vFirst = [v30({ ...onTime, due_to_sent_ms: 212_098, due_to_end_ms: 214_408 }, lateFirst), v30({ ...onTime, due_to_sent_ms: 212_098, due_to_end_ms: 214_408 }), v30({ due_to_sent_ms: 212_098, due_to_end_ms: 214_408 }, lateFirst), v30(onTime, { timers_late_ms: undefined })];
+  ok(JSON.stringify(vFirst.map((x) => x.length)) === "[0,2,1,1]" && /protected/.test(vFirst[2][0]), `verifier: ×30, a postponed first attempt's lateness is taken off its retry's two figures from the due time, not off the others, and must be there (${JSON.stringify(vFirst)})`);
+  ok(v30({ due_to_sent_ms: 72_000, due_to_end_ms: 140_000, decision_to_end_ms: 68_000, protected_ms: 68_000, timers_late_ms: { sent: 0, end: 68_001, decision: 68_001, protected: 68_001 } }).length === 2, "verifier refuses a ×30 lateness above the figure it is part of");
+  bad("a real-speed barrier past its bounds, whatever lateness it records", barWith({ history: [att({ due_at: 1 }), att({ due_at: 2 }), { outcome: "postponed", attempt: 1, due_at: 3, fire_delay_ms: 2 }, att({ ...slowCi, timers_late_ms: lateCi })] }), "barrier:30min");
   // (the hardening review's TEST-PRIVATE18-VERIFY-2-R2: six-hour timestamps, but the body's minutes or invocation wrong)
   const t6 = at(21_700);
   const good6 = barWith({ minutes: 360, invocation: "vm-content-runs.mjs barrier 360", started: at(0.5), finished: at(21_600.6), duration_s: 21_600.1, history: Array.from({ length: 36 }, (_, i) => att({ due_at: i + 1 })) }, { finished: t6 });

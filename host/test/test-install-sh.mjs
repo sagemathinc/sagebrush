@@ -1,7 +1,8 @@
 // The one-line installer (host/install.sh) against a local release folder: the release keys (the active key, or the
 // recovery key's statement: a rollover, a revocation), the manifest's signature (OpenSSL 3) and expiry, the executable
 // bound to the manifest's own entry for this platform (sha256 and size), redirects kept to HTTPS, then `sagebrush-host
-// install --update-url B` with the person's options. The keys are the test's own, filled in as a release fills them.
+// install --update-url B --channel C` (the manifest's channel) with the person's options. The keys are the test's own,
+// filled in as a release fills them.
 //   bun host/test/test-install-sh.mjs
 // ci: checks.1 order=69 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
@@ -24,15 +25,15 @@ const stub = Buffer.from(`#!/bin/sh\necho "$@" > "$HOME/install-args"\nprintf '%
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const release = {}, redirects = {};
-const publish = ({ exe = stub, files, key = K, until = Date.now() + 30 * 86_400_000 } = {}) => {
+const publish = ({ exe = stub, files, key = K, channel = "dev", until = Date.now() + 30 * 86_400_000 } = {}) => {
   const f = files ?? { [plat]: { name: E, sha256: sha(exe), size: exe.length } };
-  const m = Buffer.from(JSON.stringify({ format: FORMAT, channel: "dev", version: "0.1.4", created: iso(Date.now() - 86_400_000), valid_until: iso(until), files: f }, null, 1) + "\n");
+  const m = Buffer.from(JSON.stringify({ format: FORMAT, channel, version: "0.1.4", created: iso(Date.now() - 86_400_000), valid_until: iso(until), files: f }, null, 1) + "\n");
   for (const k of Object.keys(release)) delete release[k];
   Object.assign(release, { "manifest.json": m, "manifest.sig": signManifest(m, key.privateKey) + "\n", [E]: exe });
 };
 const keys = (st, by = R) => { const b = Buffer.from(JSON.stringify({ format: KEYS_FORMAT, seq: 2, revoked: [], ...st }) + "\n"); release["keys.json"] = b; release["keys.sig"] = signManifest(b, by.privateKey) + "\n"; };
 const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) {
-  const n = new URL(req.url).pathname.slice(1);
+  const n = new URL(req.url).pathname.slice(1).replace(/^(dev|stable)\//, "");
   if (n in redirects) return Response.redirect(redirects[n], 302);
   return n in release ? new Response(release[n]) : new Response("no", { status: 404 });
 } });
@@ -47,7 +48,46 @@ const run = async (args = [], env = {}, file = script, cwd = undefined) => {
 publish();
 let r = await run([B, "--no-start", "--relay", "wss://relay.example/x"]);
 ok(r.code === 0 && /signature OK/.test(r.out) && /sha256 OK/.test(r.out), "a signed release: the signature and the sha256 check out", r.out);
-ok(r.args === `install --update-url ${B} --no-start --relay wss://relay.example/x`, "it runs install with the release URL and the person's options", r.args);
+ok(r.args === `install --update-url ${B} --channel dev --no-start --relay wss://relay.example/x`, "it runs install with the release URL and the person's options", r.args);
+for (const [channel, at] of [["stable", ""], ["stable", "/stable"], ["dev", "/dev/"]]) {
+  publish({ channel });
+  r = await run([B + at]);
+  ok(r.code === 0 && r.args === `install --update-url ${B}${at.replace(/\/$/, "")} --channel ${channel}`, `a ${channel} release${at ? ` in ${at}` : ""}: the host is told its channel, the one the signed manifest names`, r);
+}
+for (const [channel, at] of [["dev", "/stable"], ["stable", "/dev"]]) {
+  publish({ channel });
+  r = await run([B + at]);
+  ok(r.code !== 0 && r.out.includes(`the ${channel} channel, not this folder's`) && r.args === null, `a ${channel} release served in ${at}: refused, nothing run`, r);
+}
+// (one folder has one way to be written: none that hides its last name)
+for (const at of ["/stable//", "/stable///"]) {
+  publish({ channel: "dev" });
+  r = await run([B + at]);
+  ok(r.code !== 0 && r.out.includes("the dev channel, not this folder's") && r.args === null, `a dev release served in ${at}: refused, nothing run`, r);
+}
+for (const at of ["/stable/.", "/./stable", "/x/../stable", "//stable", "/st%61ble", "/stable%2F", "/stable?x", "/stable#x"]) {
+  publish({ channel: "dev" });
+  r = await run([B + at]);
+  ok(r.code !== 0 && /write the release URL plainly/.test(r.out) && r.args === null, `the folder written ${at}: refused, nothing run`, r);
+}
+// (the manifest's channel as the host reads it: signed, and still not one of the two)
+{
+  const raw = async (text) => { publish(); release["manifest.json"] = Buffer.from(text(release["manifest.json"].toString("utf8"))); release["manifest.sig"] = signManifest(release["manifest.json"], K.privateKey) + "\n"; return run([`${B}/stable`]); };
+  const line = '"channel": "dev"';
+  for (const [what, to] of [["a space in its channel", '"channel": "sta ble"'], ["a line end in its channel", '"channel": "sta\nble"'], ["another channel in a later object", `${line},\n "meta": {"channel": "stable"}`], ["another channel in an object before", `"meta": {"channel": "stable"},\n ${line}`],
+    ["a channel only in another object", '"meta": {"channel": "stable"}'], ["its channel twice", `${line},\n "channel": "stable"`], ["its channel written with escapes, too", `"channel": "stable",\n "\\u0063hannel": "dev"`]]) {
+    r = await raw((m) => { if (!m.includes(line)) throw new Error("the manifest isn't as this test has it"); return m.replace(line, () => to); });
+    ok(r.code !== 0 && r.args === null && /(names no channel|escaped characters)/.test(r.out), `a signed manifest with ${what}: refused, nothing run`, r);
+  }
+  r = await raw((m) => m.replace(line, '"channel"  :\n\t"stable"'));
+  ok(r.code === 0 && r.args === `install --update-url ${B}/stable --channel stable`, "(space around it is fine)", r);
+}
+for (const channel of [undefined, "beta"]) {
+  publish({ channel: channel ?? null });
+  r = await run([B]);
+  ok(r.code !== 0 && /names no channel/.test(r.out) && r.args === null, `a manifest ${channel ? `for the channel ${channel}` : "with no channel"}: refused, nothing run`, r);
+}
+publish();
 r = await run([B, "--no-start"], {}, bare);
 ok(r.code !== 0 && /no release key/.test(r.out) && r.args === null, "the repository's install.sh (no keys filled in) installs nothing", r.out);
 publish({ key: OTHER });
@@ -136,7 +176,7 @@ r = await run([B], { STUB_EXIT: "1", STUB_SAYS: "NOT STARTED. why" });
 ok(r.code === 1 && /NOT STARTED/.test(r.out) && !/Open this link|No link yet/.test(r.out) && Date.now() - t0 < 15_000, "install didn't start the host: install.sh exits 1 too, right away", r);
 t0 = Date.now();
 r = await run([B, "--now"], { STUB_SAYS: "the link" });
-ok(r.code === 0 && r.args === `install --update-url ${B} --now` && r.out.trim().endsWith("the link") && Date.now() - t0 < 15_000, "started: exit 0, install's own output last (it prints the link), --now handed on", r);
+ok(r.code === 0 && r.args === `install --update-url ${B} --channel dev --now` && r.out.trim().endsWith("the link") && Date.now() - t0 < 15_000, "started: exit 0, install's own output last (it prints the link), --now handed on", r);
 // (stopped while install waits: the download goes too)
 if (Bun.which("setsid")) {
   const T = join(home, "tmpdir");

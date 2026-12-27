@@ -36,15 +36,16 @@ def GroupAlgebra(G, R=ZZ):
     from _sage_ff import IntegerModRing_
     if not isinstance(G, PermutationGroup):
         raise NotImplementedError("expected a finite permutation group")
-    if G._labels is not None:
-        # The basis is written in the points 1..n.
-        raise NotImplementedError("group algebra of a permutation group on a domain other than 1..n")
+    if G._labels is not None and type(G) not in (_Generated, _Subgroup):
+        # The bases of the named groups are written in the points 1..n.
+        raise NotImplementedError("group algebra of a named permutation group on a domain other than 1..n")
     if R not in (ZZ, QQ, CC, _RR()) and not (isinstance(R, IntegerModRing_) and R.is_prime_field()):
         raise NotImplementedError("unsupported coefficient ring")
     # Symmetric group algebras are distinct even when the underlying
     # permutation group is equal to an explicitly generated one.
-    # Equality of permutation groups also ignores fixed points (S0 == S1).
-    key = (G._n if isinstance(G, SymmetricGroup) else None, G, R)
+    # Equality of permutation groups also ignores fixed points (S0 == S1)
+    # and the labels of the points.
+    key = (G._n if isinstance(G, SymmetricGroup) else None, G._labels, G, R)
     A = _parents.get(key)
     if A is None:
         A = _Algebra(G, R)
@@ -99,8 +100,66 @@ def _transversals(G):
                     reps.append(h*g)
         factors.append(reps)
         size += len(reps)
-        H = H.stabilizer(i+1)
+        H = H.stabilizer(H._point(i))
     return factors
+
+
+def _prime_steps(g, d):
+    """(p, x) for the powers x of g, of order d, that generate its cyclic
+    group in steps of prime index. Where g has cycles of different lengths,
+    x is a power of order a power of p."""
+    from sage_all import factor
+    seen, lengths = set(), set()
+    for i, j in enumerate(g._im):
+        if j != i and i not in seen:
+            k = 1
+            seen.add(i)
+            while j != i:
+                seen.add(j)
+                j = g._im[j]
+                k += 1
+            lengths.add(k)
+    step = d
+    for p, e in reversed(list(factor(d))):
+        p = int(p)
+        for _ in range(e):
+            step //= p
+            x = g**-step
+            if len(lengths) > 1:
+                m = d // step
+                q = 1
+                while m % p == 0:
+                    m //= p
+                    q *= p
+                x = x**(m*pow(m, -1, q))
+            yield p, x
+
+
+def _abelian_keys(G, gens):
+    """The elements of an abelian group given by gens, in Sage's usual
+    order: the group of the earlier generators varies first,
+    then each prime step of the next one. (Sage's order also depends on the
+    groups listed before.)"""
+    n = G._n
+    orders = [int(g.order()) for g in gens]
+    if G.order() <= 5000:
+        _guard(int(G.order())*(128 + 16*n), "Group basis elements")
+        elements = [G.one()]
+        seen = {elements[0]._im}
+        for g, d in zip(gens, orders):
+            earlier = elements
+            for p, x in _prime_steps(g, d):
+                if x._im in seen:
+                    continue
+                reps = [min((x**j*k for k in earlier), key=lambda h: h._im) for j in range(1, p)]
+                elements = elements + [r*h for r in reps for h in elements]
+                seen = {h._im for h in elements}
+        return elements
+    from math import prod
+    if prod(orders) != G.order():
+        return None
+    _guard(sum(orders)*(128 + 16*n), "Group basis transversals")
+    return [[x**j for j in range(p)] for g, d in zip(gens, orders) for p, x in _prime_steps(g, d)]
 
 
 def _basis_keys(G):
@@ -167,12 +226,11 @@ def _basis_keys(G):
             factors = [[G.one(), r.inverse()*v*r, v, r**2],
                        [G.one(), t.inverse(), t], [G.one(), b]]
         elif type(G) in (_Generated, _Subgroup) and gens and G.is_abelian():
-            from math import prod
-            orders = [int(g.order()) for g in gens]
-            if prod(orders) == G.order():
-                _guard(sum(orders)*(128 + 16*n), "Group basis transversals")
-                factors = [[g**-j for j in range(d)] for g, d in zip(gens, orders)]
-            else:
+            factors = _abelian_keys(G, gens)
+            if factors and not isinstance(factors[0], list):
+                yield from factors
+                return
+            if factors is None:
                 factors = _transversals(G)
         else:
             factors = _transversals(G)
@@ -336,7 +394,7 @@ class _Algebra:
             if isinstance(x, list) and not isinstance(x[0], tuple) and len(x) > self._G._n:
                 raise TypeError("too many permutation images")
         try:
-            if isinstance(x, str):
+            if isinstance(x, str) and self._G._labels is None:
                 # Check singleton cycles before the permutation constructor
                 # trims trailing fixed points or allocates an image vector.
                 x = _parse_cycles(x)

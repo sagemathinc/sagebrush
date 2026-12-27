@@ -69,7 +69,7 @@ try {
   ok(edited && H.grant && !H.grant.delegate, "the saved grant has Tasks off despite a later edit");
   await P.send("Emulation.setDeviceMetricsOverride", { width: 844, height: 560, deviceScaleFactor: 1, mobile: false });
   await pair();
-  ok((await P.ev(`${field}?.checked`)) === false, "next pairing uses the submitted Tasks choice, ignoring an edit during save");
+  ok((await P.ev(`${field}?.checked`)) === false, "the next pairing starts with Tasks unticked");
 
   const buttons = await P.ev(`(() => {
     const pos = b => {

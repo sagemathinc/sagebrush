@@ -21,6 +21,13 @@
 /** The protocol versions this host speaks. 1: the prototype's (Dec 2026). */
 export const PROTOCOL = { min: 1, max: 1 } as const;
 
+/** How a host is deployed, which is what its agents can reach. "account": the host program and its agents run as the
+ *  person's own user on that machine, and can do what that user can. It's the only way there is; another gets a name of
+ *  its own here. The host says it in its answer to hello, so that a page can tell the person: it's the host's word, and
+ *  nobody is given a right by it. */
+export type Deployment = "account";
+export const DEPLOYMENT: Deployment = "account";
+
 export type VersionRange = { min: number; max: number };
 
 /** A client's `hello.protocol`: a range, or one version as a bare number (the prototype's form). */
@@ -62,9 +69,11 @@ export const FAMILIES = {
   ping: "P1", // is the connection alive, and the host's time
   "peer.": "P1", // pairing, peer hosts
   "device.": "P1",
+  "link.": "P1", // the connection itself: a direct way in, beside the relay
   "chat.": "P2", // conversations, turns, steering
   "accounts.": "P2", // Claude/Codex subscriptions on the host
   "term.": "P2",
+  "usage.": "P2", // what the agents used, added up
   "clone.": "P2", // cloning a conversation, with its authority
   "page.": "P4", // the page answering the host's reads and writes of its files
   "host.": "P3", // activity, sessions, upgrades
@@ -74,6 +83,7 @@ export const FAMILIES = {
   "memory.": "P6", // agents together: memory, messages, cross-chat reading, search
   "messages.": "P6",
   "board.": "P6",
+  "global.": "P6", // the records of global notes and board threads, carried by the person's page
   "xchat.": "P6",
   "sensor.": "P7", // sensors, watches, wakes, fresh runs
   "watch.": "P7",
@@ -99,10 +109,10 @@ export function familyOf(method: string): string | null {
 // ---- bound contexts for wrapped keys
 
 /** What a wrap is for. A new purpose is a new value here, never a reuse of another's. */
-export const PURPOSES = ["epoch-to-device", "epoch-to-recovery", "volume-key", "volume-key-to-browser", "share"] as const;
+export const PURPOSES = ["epoch-to-device", "epoch-to-recovery", "volume-key", "volume-key-to-browser", "share", "account-record"] as const;
 export type Purpose = (typeof PURPOSES)[number];
 /** What kind of key is wrapped. */
-export const KEY_KINDS = ["epoch", "volume", "share"] as const;
+export const KEY_KINDS = ["epoch", "volume", "share", "record"] as const;
 export type KeyKind = (typeof KEY_KINDS)[number];
 /** Whom it's wrapped for (the Cloud drive's recipient_kind, cloud-drive-interfaces.md §7). */
 export const RECIPIENT_KINDS = ["account-epoch", "device", "recovery", "foreign"] as const;

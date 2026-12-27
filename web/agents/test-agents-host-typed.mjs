@@ -7,13 +7,15 @@
 // while a host's is shown. Also: the agents' folder is not the home folder (an attachment's and an agent's file's place);
 // a rename the host doesn't take; the keyboard's place in the list as it's drawn anew; what a Forget and a sign-out leave.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-typed.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -59,7 +61,7 @@ try {
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -104,6 +106,13 @@ try {
   // ---- paired; a first chat there, and one of this browser's own
   await go(`${origin}/agents/?speed=20&setup=1`);
   await ev(`(localStorage.clear(), sessionStorage.clear(), localStorage.setItem("sb-ui", "next"), true)`);
+  // (a note in it: an empty chat isn't listed but as the one shown)
+  await go(`${origin}/agents/?speed=20`);
+  await click("#threads .thread"); // (the page starts in Home)
+  await until(`!document.body.classList.contains("file-main")`, 5000);
+  await box(); await send("Input.insertText", { text: "a note of this browser's own" });
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 2 });
+  await sleep(600);
   exceptions = [];
   await go(`${origin}/agents/?speed=20#${H.transport.pairing().query}`);
   await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
@@ -122,6 +131,37 @@ try {
   ok("HT-attach-path", named === join(realpathSync(home), "Attachments", "data.csv") && existsSync(named), "a file attached: named by the path the agent finds it at", { line, named });
   await box(); await enter();
   await until(turns(2), 15000);
+
+  // ---- a chat begun with a greeting: called by what's said in it after, here and on the host; a name given it stays
+  await newThere(); await say("hi"); const G0 = await made();
+  const called = (id) => H.chats.list().find((c) => c.id === id)?.title, calls = async (id, t, ms = 5000) => { for (const x = Date.now(); Date.now() - x < ms; await sleep(50)) if (called(id) === t) return true; return false; };
+  const wasHi = called(G0);
+  await say("Factor 91"); await until(turns(2), 15000);
+  ok("HT-greeting", wasHi === "hi" && await calls(G0, "Factor 91") && await seen(`/Factor 91/.test(document.querySelector('#threads .thread[data-thread="${G0}"]').textContent)`, 5000), "a chat begun with \"hi\" is called by the next message that says more, on the host too", [wasHi, called(G0)]);
+  H.chats.set(G0, { title: "Mine" }); H.transport.notify("chat.list", { chats: H.chats.list() });
+  await say("and 93"); await until(turns(3), 15000); await sleep(300);
+  ok("HT-greeting-named", called(G0) === "Mine", "…and once it's named, that stays", called(G0));
+
+  // ---- an empty chat there, never named: listed while it's shown, and after if a file is open beside it
+  {
+    writeFileSync(join(home, "beside.txt"), "beside\n");
+    const [E1, E2] = [0, 1].map(() => H.chats.create("claude", "").id), row = (id) => `!!document.querySelector('#threads .thread[data-thread="${id}"]')`;
+    H.transport.notify("chat.list", { chats: H.chats.list() });
+    for (const [id, file] of [[E1, false], [E2, true]]) {
+      await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+      await until(`!!document.querySelector("#threads .thost .conn.on") && ${row(id)}`, 15000);
+      if (file) {
+        const at = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.textContent.includes("beside.txt"))`;
+        if (!(await seen(`!!${at}`, 3000))) await ev(`([...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => /lab box/.test(r.textContent))?.click(), true)`);
+        await until(`!!${at}`, 8000); await ev(`(${at}.click(), true)`);
+        await until(`/beside/.test(${text("#artifacts")})`, 8000);
+      }
+      await pick(A);
+      ok(file ? "HT-empty-file" : "HT-empty", (await ev(row(id))) === file, file ? "…with a file open beside it: still listed as another chat is shown" : "an empty chat of the host's, another chat shown: not listed", await ev(onPage));
+    }
+    for (const id of [E1, E2]) H.chats.remove(id);
+    H.transport.notify("chat.list", { chats: H.chats.list() });
+  }
 
   // ---- a message that fails while another chat is shown
   const realSend = H.chats.send.bind(H.chats);
@@ -200,6 +240,71 @@ try {
   if ((await ev(onPage)).includes(D)) await pick(D);
   ok("HT-new-words", /not sent yet/.test(await ev(inBox)), "…its words in its box", await ev(inBox));
 
+  // ---- new chats half written in two more tabs, open beside this one; both tabs then die (no page of theirs says goodbye)
+  {
+    const another = async (chat) => {
+      const t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json()), w = new WebSocket(t.webSocketDebuggerUrl), wait = new Map();
+      await new Promise((r) => (w.onopen = r));
+      let k = 0;
+      w.onmessage = (e) => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result); if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
+      const send = (method, params = {}) => new Promise((r) => { wait.set(++k, r); w.send(JSON.stringify({ id: k, method, params })); });
+      const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
+      const until = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr)) return true; throw new Error("timeout in another tab: " + expr); };
+      await send("Runtime.enable");
+      await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat=${chat ?? mine}` });
+      await until(`document.readyState === "complete" && !!document.querySelector("#editor .mb") && !!document.querySelector("#threads .thost .conn.on")`);
+      await sleep(500);
+      return { send, ev, until, die: async () => { void send("Page.crash"); await sleep(300); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`); w.close(); await sleep(300); } };
+    };
+    const half = async (words, agent) => {
+      const T = await another();
+      const list = await T.ev(onPage);
+      await T.ev(`(document.querySelector("#threads .thost .tnew-host").click(), true)`);
+      await T.until(`/^host-/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "")`);
+      const id = await T.ev(`document.querySelector("#threads .thread.on").dataset.thread`);
+      if (agent) {
+        await T.ev(`(document.querySelector("#who").click(), true)`);
+        await T.until(`!!document.querySelector("dialog.host-chat-dlg[open] select")`);
+        await T.ev(`(() => { const s = document.querySelector("dialog.host-chat-dlg select"); s.value = ${JSON.stringify(agent)}; s.dispatchEvent(new Event("change")); [...document.querySelectorAll("dialog.host-chat-dlg button")].find((b) => b.textContent === "Save").click(); return true; })()`);
+      }
+      await T.ev(`(() => { const e = document.querySelector("#editor"); (e.querySelector("textarea") ?? (e.querySelector(".mb-block").click(), e.querySelector("textarea"))).focus(); return true; })()`);
+      await T.send("Input.insertText", { text: words });
+      await sleep(700);
+      return { ...T, id, list };
+    };
+    const T1 = await half("half written in one tab", "codex"), T2 = await half("half written in another");
+    ok("HT-tabs-own", !T1.list.includes(D) && !T2.list.includes(D) && !T2.list.includes(T1.id), "a new chat open in one tab isn't in another's list", { D, one: T1.list, two: T2.list, id: T1.id });
+    // (this one loaded again while they're open: it takes neither, and keeps its own)
+    await go(`${origin}/agents/?speed=20&chat=${mine}`);
+    await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000); await sleep(500);
+    const open = await ev(onPage);
+    ok("HT-tabs-open", open.includes(D) && !open.includes(T1.id) && !open.includes(T2.id) && (await T1.ev(onPage)).includes(T1.id), "…nor taken from it by another that is loaded meanwhile", { open, D, ids: [T1.id, T2.id] });
+    // (as it came up it looks for closed tabs' chats three times in 5 s, and would take these over itself: past that)
+    await sleep(5500);
+    await T1.die(); await T2.die();
+    // (and one of a tab closed long ago: gone)
+    const old = `host-${(Date.now() - 9 * 86_400_000).toString(36)}-oldnewx`;
+    await ev(`(() => { const k = "sb-host-new-v1", l = JSON.parse(localStorage.getItem(k) ?? "[]"), d = "sagebrush-agents-drafts-v1"; l.push({ id: ${JSON.stringify(old)}, host: ${JSON.stringify(ID)}, page: "gone", at: Date.now() - 8 * 86400000, key: "k", choice: { agent: "claude" }, artifacts: [] }); localStorage.setItem(k, JSON.stringify(l)); localStorage.setItem(d, JSON.stringify({ ...JSON.parse(localStorage.getItem(d)), ${JSON.stringify(old)}: "words of long ago" })); return true; })()`);
+    const T3 = await another();
+    const back = await T3.until(`[${JSON.stringify(T1.id)}, ${JSON.stringify(T2.id)}].every((x) => ${onPage}.filter((y) => y === x).length === 1)`, 8000).catch(() => false), l3 = await T3.ev(onPage);
+    ok("HT-tabs-back", back && !l3.includes(D) && !l3.includes(old), "both tabs gone, the page opened in a new one: each half-written new chat is in the list again, once; one open elsewhere, or of long ago, isn't", { l3, ids: [T1.id, T2.id], D });
+    const shown = async (T, id) => { await T.ev(`(document.querySelector('#threads .thread[data-thread="${id}"]')?.click(), true)`); await sleep(500); return T.ev(`[document.querySelector("#who")?.innerText, [...document.querySelectorAll("#editor .mb-block, #editor textarea")].map((e) => e.value ?? e.innerText).join(" ")].join(" | ")`); };
+    const one = await shown(T3, T1.id), two = await shown(T3, T2.id);
+    ok("HT-tabs-words", /Codex/.test(one) && /half written in one tab/.test(one) && /half written in another/.test(two), "…with its words, and the agent chosen for it", { one, two });
+    // (that tab closed too, with what it took over and nothing new: they come back once more, here)
+    await T3.die();
+    await go(`${origin}/agents/?speed=20&chat=${mine}`);
+    ok("HT-tabs-again", await seen(`[${JSON.stringify(D)}, ${JSON.stringify(T1.id)}, ${JSON.stringify(T2.id)}].every((x) => ${onPage}.filter((y) => y === x).length === 1)`, 8000), "…and again after that one is closed, beside this tab's own", await ev(onPage));
+    // (one of them deleted here: gone for good)
+    await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000); await sleep(500);
+    await ev(`(document.querySelector('#threads .thread[data-thread="${T2.id}"]')?.closest(".trow").querySelector(".thread-more").click(), true)`);
+    await seen(`!!document.querySelector(".tmenu")`, 3000);
+    await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.trim() === "Delete")?.click(), true)`);
+    await sleep(300);
+    const k = (await ev(`JSON.parse(localStorage.getItem("sb-host-new-v1") ?? "[]")`)).map((x) => x.id), d2 = Object.keys(await drafts());
+    ok("HT-tabs-deleted", !k.includes(T2.id) && k.includes(T1.id) && !k.includes(old) && !d2.includes(T2.id), "…one deleted is kept no more", { k, d2, ids: [T1.id, T2.id, old] });
+  }
+
   // ---- a new chat asked for while the list is drawn anew before it's shown: it's the one shown
   await pick(mine);
   await ev(`(document.querySelector('#threads .thread[data-thread="${A}"]').closest(".trow").querySelector(".thread-more").click(), true)`);
@@ -223,6 +328,23 @@ try {
   await box(); await send("Input.insertText", { text: `long start ${"word ".repeat(15000)}long end` }); await sleep(500);
   await pick(mine); await pick(E);
   ok("HT-long", await ev(`(() => { const t = document.querySelector("#editor").innerText + (document.querySelector("#editor textarea")?.value ?? ""); return /long start/.test(t) && /long end/.test(t); })()`), "a very long text in the box, another chat opened and back: all there", await ev(`document.querySelector("#editor").innerText.length`));
+  const longIn = () => ev(`(() => { const t = document.querySelector("#editor").innerText + (document.querySelector("#editor textarea")?.value ?? ""); return /long start/.test(t) && /long end/.test(t); })()`);
+  const unkept = () => ev(`(() => { const n = document.querySelector("#draft-unkept"); return n?.checkVisibility() ? n.textContent : ""; })()`);
+  const quiet = await unkept();
+  await go(`${origin}/agents/?speed=20&chat=${mine}`);
+  await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+  await pick(E);
+  ok("HT-long-reload", quiet === "" && await longIn(), "…and over a reload", { quiet, n: await ev(`document.querySelector("#editor").innerText.length`) });
+  // (one too long even so: said at the box, there only, and not once it's short again)
+  const all = (t) => ev(`(() => { const b = document.querySelector("#editor textarea") ?? (document.querySelector("#editor .mb-block").click(), document.querySelector("#editor textarea")); b.focus(); b.value = ${t}; b.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  await all(`"long start " + "word ".repeat(110000) + "long end"`); await sleep(1500);
+  const tells = await unkept();
+  await pick(mine);
+  const there = await unkept();
+  await pick(E);
+  const again = await unkept();
+  await all(`"short"`); await sleep(600);
+  ok("HT-too-long-said", /too long to be kept/.test(tells) && there === "" && again === tells && (await unkept()) === "", "one too long to be kept: said at the box as it's typed, in its chat, until it's shorter", { tells, there, again, now: await unkept() });
   await ev(`(document.querySelector('#threads .thread[data-thread="${E}"]').closest(".trow").querySelector(".thread-more").click(), true)`);
   await until(`!!document.querySelector(".tmenu")`, 3000);
   await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.trim() === "Delete").click(), true)`);
@@ -310,6 +432,15 @@ try {
   await go(`${origin}/agents/?speed=20&ui=next&chat=${A}`);
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
 
+  // ---- a button of the list gone to with the keyboard before the page has started: the keyboard stays there
+  {
+    const src = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const t = setInterval(() => { const b = document.querySelector("#threads .thread-more"); if (b) { window.wentTo = true; b.focus(); clearInterval(t); } }, 1); })()` });
+    await go(`${origin}/agents/?speed=20&ui=next&chat=${A}`);
+    await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000); await sleep(1000);
+    ok("HT-focus-early", await ev(`window.wentTo && !!document.activeElement?.matches("#threads button")`), "a button of the list gone to while the page starts: the keyboard is still in the list", await ev(`[window.wentTo, document.activeElement?.outerHTML.slice(0, 200)]`));
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: src.identifier });
+  }
+
   // ---- the keyboard's place in the list, as it's drawn anew
   await ev(`(document.querySelector('#threads .thread[data-thread="${A}"]').closest(".trow").querySelector(".thread-more").focus(), true)`);
   H.chats.set(B, { title: "named on the host" }); H.transport.notify("chat.list", { chats: H.chats.list() });
@@ -366,7 +497,7 @@ try {
   const store = JSON.parse(left);
   delete store[0]["x-hosts"]; for (const k of Object.keys(store[0])) if (/chat-?s?(tore)?|index/i.test(k) && !/host/.test(k)) delete store[0][k];
   const traces = JSON.stringify(store);
-  ok("HT-signed-out", !traces.includes(ID) && ![A, B, C, D, "not sent yet", "words for the host", "for B", "another tab's", "unsaved"].some((x) => traces.includes(x)) && traces.includes("mine.txt"), "a sign-out: nothing of the host's chats, words or files in this browser's records", { has: [ID, A, B, C, D, "not sent yet", "words for the host", "for B", "another tab's", "unsaved"].filter((x) => traces.includes(x)), keys: Object.keys(store[0]).filter((k) => [ID, A, B, C, D].some((x) => store[0][k].includes(x))), session: Object.keys(store[1]) });
+  ok("HT-signed-out", !traces.includes(ID) && ![A, B, C, D, "not sent yet", "words for the host", "for B", "another tab's", "unsaved", "half written"].some((x) => traces.includes(x)) && traces.includes("mine.txt"), "a sign-out: nothing of the host's chats, words or files in this browser's records", { has: [ID, A, B, C, D, "not sent yet", "words for the host", "for B", "another tab's", "unsaved", "half written"].filter((x) => traces.includes(x)), keys: Object.keys(store[0]).filter((k) => [ID, A, B, C, D].some((x) => store[0][k].includes(x))), session: Object.keys(store[1]) });
   ok("HT-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

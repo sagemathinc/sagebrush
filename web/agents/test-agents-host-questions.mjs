@@ -7,6 +7,7 @@
 // and goes once; one closed elsewhere keeps its words; Dismiss starts no turn; narrow, the drawer is between the log and
 // the message box; a sign-out leaves nothing of it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-questions.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -65,7 +67,7 @@ try {
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -130,8 +132,16 @@ try {
   ok("HQ-two", A !== B && /^[a-z2-7]{16}$/.test(A) && /^[a-z2-7]{16}$/.test(B), "(two chats on the host, the second shown)", { A, B });
 
   // ---- asked in the first while the second is shown
+  // (the mouse going over the list, about to press a chat: it doesn't move down under it; it shows who waits once the mouse is gone)
+  const place = `document.querySelector('#threads .thread[data-thread="${B}"]').getBoundingClientRect()`, [lx, ly] = await ev(`(() => { const r = ${place}; return [r.x + 40, r.y + r.height / 2]; })()`), y0 = await ev(`${place}.top`);
+  const over = async (n) => { for (let i = 0; i < n; i++) { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: lx + (i % 2), y: ly }); await sleep(150); } };
+  await over(2);
   const asked = await H.tools.call(A, "ask_person", { questions: [{ title: "Branch", question: "Which branch should this go to?\n\nThe release is on **Friday**.", options: [{ label: "main", description: "goes out on Friday" }, "next"] }, { question: "What should the new page be called?" }] });
   ok("HQ-asked", /q1/.test(asked.text) && /q2/.test(asked.text), "(asked: two questions)", asked);
+  for (let i = 0; i < 50 && !(await ev(`!!document.querySelector('#threads .thread[data-thread="${A}"] .twait')`)); i++) await over(1);
+  await over(4);
+  ok("HQ-still", (await ev(`${place}.top`)) === y0 && await ev(`!!document.querySelector('#threads .thread[data-thread="${A}"] .twait') && !document.querySelector("#threads .asks-row")`), "the mouse over the list: no row moves under it, nor to the top as its agent works; the chat that waits is marked", { y0, y: await ev(`${place}.top`) });
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 300 });
   ok("HQ-inbox", await seen(`document.querySelectorAll("#threads .asks-row").length === 1 && document.querySelector("#threads .asks-n").textContent === "2"`, 8000), "the list says who waits, and for how many answers", await ev(side));
   const r0 = await ev(`${row()}?.innerText ?? ""`);
   ok("HQ-inbox-row", /Branch: Which branch should this go to\?/.test(r0) && /alpha chat/.test(r0) && /lab box/.test(r0) && /just now/.test(r0) && /1 more/.test(r0), "…each with its question, chat, computer and how long ago", r0);
@@ -173,6 +183,16 @@ try {
   ok("HQ-elsewhere", await seen(`/beta chat/.test(${log}) && !${drawer}`, 5000), "another chat: its own, without them");
   await click(`#threads .thread[data-thread="${A}"]`);
   ok("HQ-return", await seen(`${drawer}`, 5000), "back in the first: they're beside it again");
+  // (what a screen reader is told: a new question, also with the others open beside the chat; none it has as it's opened)
+  const told = `[...document.querySelectorAll("#said[role=log] > *")].map((x) => x.textContent).join("|")`;
+  await sleep(500);
+  const quiet = await ev(told);
+  await H.tools.call(A, "ask_person", { questions: [{ question: "Use green?" }] });
+  ok("HQ-told", quiet === "" && await seen(`/^[^|]* asks: Use green\\?$/.test(${told})`, 8000), "a screen reader is told of a new question, and of none that was there as the chat was opened", { quiet, now: await ev(told) });
+  await until(`document.querySelectorAll("#ask-drawer .ask").length === 2`, 5000);
+  const green = await ev(`[...document.querySelectorAll("#ask-drawer .ask")].find((a) => /Use green/.test(a.textContent)).dataset.q`);
+  await ev(`([...document.querySelectorAll(${JSON.stringify(ask(green) + " button")})].find((b) => /Dismiss/.test(b.textContent + b.title)).click(), true)`);
+  await until(`document.querySelectorAll("#ask-drawer .ask").length === 1`, 8000);
   await click("#ask-drawer .ask-x");
   ok("HQ-hide", (await seen(`!${drawer}`, 2000)) && /asks: What should the new page be called\?/.test(await ev(text("#host-ask"))), "hidden: a bar over the message box says it asks", await ev(text("#host-ask")));
   await sleep(500);
@@ -215,15 +235,15 @@ try {
   await H.tools.call(A, "ask_person", { questions: [{ question: "Colour?", options: ["red", "green", "blue"], multiple: true }, { question: "Size?" }] });
   await until(`!!document.querySelector("#host-ask button")`, 8000);
   await click("#host-ask button");
-  await until(`document.querySelectorAll("#ask-drawer .ask").length === 2 && document.querySelectorAll(${JSON.stringify(ask("q3") + " .ask-opt")}).length === 3`, 5000);
-  await ev(`(document.querySelectorAll(${JSON.stringify(ask("q3") + " .ask-opt")}).forEach((b, i) => { if (i !== 1) b.click(); }), true)`);
-  await into("q3", "not too bright");
+  await until(`document.querySelectorAll("#ask-drawer .ask").length === 2 && document.querySelectorAll(${JSON.stringify(ask("q4") + " .ask-opt")}).length === 3`, 5000);
+  await ev(`(document.querySelectorAll(${JSON.stringify(ask("q4") + " .ask-opt")}).forEach((b, i) => { if (i !== 1) b.click(); }), true)`);
+  await into("q4", "not too bright");
   const n0 = given().length;
-  H.chats.dismiss(A, "q3");
-  ok("HQ-closed", await seen(`/answered or dismissed elsewhere, or the agent took it back/.test(${text(ask("q3"))}) && !document.querySelector(${JSON.stringify(ask("q3") + " .ask-send")})`, 5000), "closed elsewhere: it says so, and the words stay", await ev(text("#ask-drawer")));
-  await click(ask("q3") + " .ask-move");
-  ok("HQ-move", await seen(`(document.querySelector("#editor textarea")?.value ?? ${text("#editor")}).includes("not too bright") && !document.querySelector(${JSON.stringify(ask("q3"))})`, 3000), "…and go to the message box", await ev(text("#editor")));
-  await click(ask("q4") + " .ask-dismiss");
+  H.chats.dismiss(A, "q4");
+  ok("HQ-closed", await seen(`/answered or dismissed elsewhere, or the agent took it back/.test(${text(ask("q4"))}) && !document.querySelector(${JSON.stringify(ask("q4") + " .ask-send")})`, 5000), "closed elsewhere: it says so, and the words stay", await ev(text("#ask-drawer")));
+  await click(ask("q4") + " .ask-move");
+  ok("HQ-move", await seen(`(document.querySelector("#editor textarea")?.value ?? ${text("#editor")}).includes("not too bright") && !document.querySelector(${JSON.stringify(ask("q4"))})`, 3000), "…and go to the message box", await ev(text("#editor")));
+  await click(ask("q5") + " .ask-dismiss");
   ok("HQ-dismiss", await seen(`!${drawer} && !document.querySelector("#threads .asks-h")`, 5000), "Dismiss closes a question");
   await sleep(700);
   ok("HQ-no-turn", given().length === n0 && H.chats.openQuestions(A).length === 0, "…starting no turn", given().slice(n0));
@@ -240,8 +260,18 @@ try {
   await click("#host-ask button");
   await until(`${drawer} && !!document.querySelector("#ask-drawer .ask-where")`, 5000);
   await ev(`(document.querySelector("#log").scrollTop = 0, true)`);
+  await ev(`(() => { let t0 = 0; new MutationObserver((l, o) => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains("turn") && !n.nextElementSibling && t0) { window.__anew = { ms: Math.round(performance.now() - t0), marked: n.classList.contains("ask-here") }; o.disconnect(); return; } }).observe(document.querySelector("#log"), { childList: true }); document.addEventListener("click", (e) => { if (e.target.closest?.(".ask-where")) t0 ||= performance.now(); }, true); return true; })()`);
   await click("#ask-drawer .ask-where");
-  ok("HQ-where", await seen(`(() => { const t = document.querySelector("#log .turn.ask-here"), l = document.querySelector("#log").getBoundingClientRect(); if (!t) return false; const r = t.getBoundingClientRect(); return t === [...document.querySelectorAll("#log .turn")].at(-1) && r.bottom <= l.bottom + 2 && r.bottom > l.top; })()`, 3000), "\"Show where it asked\" brings the log to that turn");
+  const marked = `(() => { const t = document.querySelector("#log .turn.ask-here"), l = document.querySelector("#log").getBoundingClientRect(); if (!t) return false; const r = t.getBoundingClientRect(); return t === [...document.querySelectorAll("#log .turn")].at(-1) && r.bottom <= l.bottom + 2 && r.bottom > l.top; })()`;
+  const looks = () => ev(`JSON.stringify([[...document.querySelectorAll("#log .turn")].map((t) => [t.className, Math.round(t.getBoundingClientRect().bottom)]), Math.round(document.querySelector("#log").getBoundingClientRect().bottom)])`);
+  ok("HQ-where", await seen(marked, 3000), "\"Show where it asked\" brings the log to that turn", await looks());
+  // (a turn that runs is drawn anew as more of it comes, and only then: the reply's first piece may have been drawn before
+  //  the click, so one more comes now. The first time counts, unless that was after the two seconds a mark lasts)
+  writeFileSync(`${process.env.STUB_HOLD}.more`, "and a little more ");
+  ok("HQ-where-stays", await seen(`!!window.__anew`, 8000) && await ev(`window.__anew.ms >= 2000 || window.__anew.marked`), "\u2026and it stays marked as that turn is drawn anew", await ev(`window.__anew`));
+  // (what an earlier mark had left of its two seconds doesn't shorten the next one)
+  const left = await ev(`(() => { const t = document.querySelector("#log .turn.ask-here") ?? [...document.querySelectorAll("#log .turn")].at(-1); t.style.animationDelay = "-1500ms"; document.querySelector("#ask-drawer .ask-where").click(); return document.querySelector("#log .turn.ask-here")?.getAnimations().map((a) => a.effect.getTiming().delay); })()`);
+  ok("HQ-where-again", left?.length === 1 && left[0] === 0, "…and asked again, it's marked for the full two seconds", left);
   // (the same in the Turns view)
   const viewed = (name) => ev(`(document.querySelector('.top [data-view="${name}"]').click(), true)`);
   await sleep(1700);
@@ -251,16 +281,16 @@ try {
   ok("HQ-where-turns", await seen(`(() => { const t = document.querySelector("#log .turn.ask-here"), l = document.querySelector("#log").getBoundingClientRect(); if (!t?.getClientRects().length) return false; const r = t.getBoundingClientRect(); return /turn that asks/.test(document.querySelector("#log").innerText) && r.bottom > l.top && r.top < l.bottom; })()`, 3000), "…and in the Turns view opens that turn", await ev(log));
   await viewed("log");
   await until(`document.querySelectorAll("#log .turn").length === 6`, 5000);
-  await into("q5", "now");
+  await into("q6", "now");
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await until(`!${drawer}`, 3000);
   await sleep(400);
   ok("HQ-escape-turn", await ev(`document.querySelector("#stop") && !document.querySelector("#stop").hidden`) && H.chats.list().find((c) => c.id === A)?.running === true, "Escape there hides them and stops no turn");
   await click("#host-ask button");
-  await until(`${drawer} && !!document.activeElement?.closest(${JSON.stringify(ask("q5"))})`, 3000);
+  await until(`${drawer} && !!document.activeElement?.closest(${JSON.stringify(ask("q6"))})`, 3000);
   await enter();
-  ok("HQ-steered", await seen(`[...document.querySelectorAll("#log .turn .inline-steer .tag.answers, #log .user .tag.answers")].some((e) => /Answers: Now or later\\?/.test(e.textContent))`, 8000) && given().filter((t) => /q5/.test(t)).length <= 1, "an answer while the turn runs goes to the agent, marked with its question", await ev(log));
-  rmSync(process.env.STUB_HOLD);
+  ok("HQ-steered", await seen(`[...document.querySelectorAll("#log .turn .inline-steer .tag.answers, #log .user .tag.answers")].some((e) => /Answers: Now or later\\?/.test(e.textContent))`, 8000) && given().filter((t) => /q6/.test(t)).length <= 1, "an answer while the turn runs goes to the agent, marked with its question", await ev(log));
+  for (const f of ["", ".more"]) rmSync(process.env.STUB_HOLD + f);
   await until(`!/Working|Thinking…/.test(${log})`, 15000);
 
   // ---- what's written is never lost, and the caret stays where the person put it
@@ -356,7 +386,9 @@ try {
   await until(`/old words/.test(localStorage.getItem(${JSON.stringify(KEY)}) ?? "")`, 3000);
   H.chats.dismiss(A, a);
   await until(`/answered or dismissed elsewhere/.test(${text(ask(a))})`, 5000);
-  await ev(`(() => { const t = document.querySelector(${JSON.stringify(ask(a) + " textarea")}); t.value = ""; t.dispatchEvent(new Event("input")); document.querySelector("#ask-drawer .ask-x").click(); return true; })()`);
+  // (looked at as it's hidden: the bar isn't drawn again until something happens in the chats)
+  const bar = await ev(`(() => { const t = document.querySelector(${JSON.stringify(ask(a) + " textarea")}); t.value = ""; t.dispatchEvent(new Event("input")); document.querySelector("#ask-drawer .ask-x").click(); return document.querySelector("#host-ask")?.innerText ?? null; })()`);
+  ok("HQ-erased-bar", bar === null, "a closed question's words taken out and hidden at once: no bar says that they weren't sent", bar);
   await sleep(600);
   ok("HQ-erased", await seen(`!(${drawer}) && !document.querySelector("#host-ask")`, 5000) && !/old words/.test((await ev(`localStorage.getItem(${JSON.stringify(KEY)})`)) ?? ""), "a closed question's words all taken out: they don't come back", await ev(`localStorage.getItem(${JSON.stringify(KEY)})`));
   await clear();
@@ -554,6 +586,19 @@ try {
   await into(H.chats.openQuestions(A)[0].id, "secret words");
   await sleep(500);
   ok("HQ-kept", /secret words/.test((await ev(`localStorage.getItem("sb-host-answers-v1")`)) ?? ""), "(its words kept)");
+
+  // ---- two asked at once, the first there is to say since the page was loaded: told in their order
+  const two2 = H.chats.create("claude", "Two questions").id;
+  await reload(`${origin}/agents/?speed=20&chat=${two2}`);
+  await until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${two2}"`, 15000); await sleep(1000);
+  const none = await ev(`!document.querySelector("#said")`);
+  await H.tools.call(two2, "ask_person", { questions: [{ question: "First of two?" }, { question: "Second of two?" }] });
+  const two = await seen(`/^[^|]*First of two\\?\\|[^|]*Second of two\\?$/.test(${told})`, 8000);
+  ok("HQ-told-order", none && two, "two questions at once, the first said since the page was loaded: told in their order", { none, now: await ev(told) });
+  await reload(`${origin}/agents/?speed=20&chat=${A}`);
+  await until(`/alpha chat/.test(${log}) && !!document.querySelector("#host-ask button")`, 10000);
+  await click("#host-ask button");
+  await until(drawer, 3000);
 
   // ---- a sign-out in another tab (words for a chat that isn't shown go too)
   await ev(`(() => { const k = "sb-host-answers-v1", v = JSON.parse(localStorage.getItem(k)); v[${JSON.stringify(`${B}/q1`)}] = { ...Object.values(v)[0], text: "secret words of another chat" }; localStorage.setItem(k, JSON.stringify(v)); return true; })()`);

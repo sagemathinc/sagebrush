@@ -40,7 +40,7 @@ export type ChangeBy = { author: Author };
 /** What isn't in a download of a folder: how many links, how many others, and the first of those others, each with why. */
 export type LeftOut = { links: number; others: number; first: { path: string; why: string }[] };
 /** A folder's files and folders (each before what's in it), and what was left out. */
-export type FolderWalk = { files: { path: string; size: number; mtime_ms: number }[]; folders: string[]; bytes: number; left: LeftOut };
+export type FolderWalk = { files: { path: string; size: number; mtime_ms: number }[]; folders: string[]; bytes: number; left: LeftOut; /** whether that's a saved copy of it (its files are to be read from there too), where the place may have one */ saved?: boolean };
 
 export type LocationStatus = "online" | "offline" | "locked";
 
@@ -71,18 +71,41 @@ export interface FileLocation {
    *  without one, with a dir that isn't a clean absolute path, or sharing its place with another, isn't reachable by
    *  address (it's still drawn in Files). */
   readonly place?: { name: string; dir?: string };
+  /** Its top is its place's home folder (a machine's): "/x" here is the address "place:~/x". That folder's own path there,
+   *  as the place last said it, then, where that is or goes through a link, its real one; none while it hasn't. A location
+   *  without it: its paths are the place's own. */
+  homes?(): readonly string[];
+  /** …asked for where it isn't known yet; none: the place can't say now. Never throws. */
+  homesSoon?(): Promise<readonly string[]>;
   writable(): boolean;
+  /** Whether another account was signed in here since this page opened it, so that nothing is written there from it, nor
+   *  kept for it (this browser's files). */
+  others?(): boolean;
   status(): LocationStatus;
-  /** Told when anything shown may have changed (its files, its status, a pending state); returns the unsubscribe. */
-  onChange(cb: () => void): () => void;
+  /** The person asks for something of it (a file pressed, Reload): connected now if it isn't, also where the page no
+   *  longer tries by itself. Whether it is. */
+  reach?(): Promise<boolean>;
+  /** its files come from a saved copy now, the place itself being out of reach (a host's folder saved in Cloud): when it
+   *  was saved. Read only; `status` stays "offline". Of `path`: whether what was read of it last came from there */
+  copied?(path?: string): { time: number } | null;
+  /** Told when anything shown may have changed (its files, its status, a pending state); returns the unsubscribe.
+   *  `path`: the file that's open, for a place that tells only of folders it has been asked about. */
+  onChange(cb: () => void, path?: string): () => void;
 
-  list(dir: string): Promise<LocationEntry[]>;
-  read(path: string): Promise<{ bytes: Uint8Array; version: string; sha256: string }>;
+  /** Include the entry at `wanted` (a full location path) even when the folder listing is cut short. */
+  list(dir: string, wanted?: string): Promise<LocationEntry[]>;
+  /** `max`: a larger file is refused by its size ("too_large"), the rest of it not read; `signal`: nothing more is read.
+   *  `copied`: the bytes are its saved copy's, not the place's own. */
+  read(path: string, o?: { max?: number; signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string; sha256: string; copied?: true }>;
+  /** the file as this browser last read or wrote it there, kept here (file-cache.ts): shown at once, then compared with
+   *  versions(); null: not kept. Never what the place has now. */
+  recent?(path: string): Promise<{ bytes: Uint8Array; version: string; sha256: string } | null>;
   /** caps.range: bytes [start, end) of a file, without reading the rest */
   readRange?(path: string, start: number, end: number): Promise<Uint8Array>;
   /** a file of any size for a download: its bytes in order, a part at a time, with the size of the whole; rejects if it
-   *  changed meanwhile */
-  readInParts?(path: string, part: (bytes: Uint8Array, size: number) => void, o?: { signal?: AbortSignal }): Promise<void>;
+   *  changed meanwhile. `saved`: from the place's saved copy (true), or from the place itself, however long it's away
+   *  (false); else from whichever is there now */
+  readInParts?(path: string, part: (bytes: Uint8Array, size: number) => void, o?: { signal?: AbortSignal; saved?: boolean }): Promise<void>;
   /** what's in a folder, all the way down, for a download (hidden files too, links not); rejects past `max` */
   walk?(dir: string, max: { files: number; folders: number; bytes: number }, o?: { signal?: AbortSignal; found?: (files: number) => void }): Promise<FolderWalk>;
   /** each path's version now, or missing */
@@ -112,6 +135,9 @@ export interface FileLocation {
   /** caps.pin: keep on this device, or stop */
   pin?(path: string, on: boolean): Promise<void>;
 }
+
+/** Whether a place's refusal says that the file isn't there: each kind of place has a word of its own for it. */
+export const isGone = (e: unknown) => ["missing", "not_found", "not_a_folder"].includes((e as { code?: string } | null)?.code ?? "");
 
 // (one registry per page, whichever bundle asks: the page's own and a lazy chunk (sagebrush-cloud.js, built apart, with
 //  its own copy of this module) register into, and the Files section reads from, the same one)

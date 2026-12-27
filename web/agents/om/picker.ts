@@ -12,6 +12,7 @@
 // one "Details" disclosure, closed. Keys are typed into a masked TEXT field (-webkit-text-security: Chrome, Safari,
 // Firefox 114+), never a password field, so no browser offers to save or update a "password" after using it.
 import { PERMISSIVE, type KeyInfo } from "./core-backends";
+import { focusBack } from "../../workspace/focus-back";
 import { leftWords, lineWarnings } from "./settings";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
 import { fitOf, gpuInfo, theEngine, withEngine, WEBLLM_MODELS } from "./webllm/engine";
@@ -44,7 +45,7 @@ function style() {
   .om-box p.om-sub { margin: 0 0 10px; color: var(--muted, #666); font-size: 13px; }
   .om-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line, #ddd); margin-bottom: 10px; }
   .om-tabs button { border: 0; background: none; padding: 7px 12px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; color: var(--muted, #666); }
-  .om-tabs button[aria-selected=true] { color: var(--ink, #111); border-bottom-color: var(--accent, #2a6df4); font-weight: 600; }
+  .om-tabs button[aria-selected=true] { color: var(--ink, #111); border-bottom-color: var(--accent2, #4a6b49); font-weight: 600; }
   .om-pane { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1 1 auto; }
   .om-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .om-row input[type=text], .om-row input[type=url] { flex: 1 1 220px; padding: 6px 8px; border: 1px solid var(--line, #ccc); border-radius: 8px; font: inherit; background: var(--bg, #fff); color: inherit; }
@@ -74,7 +75,7 @@ function style() {
   .om-more { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line, #eee); background: none; color: var(--muted, #666); font: inherit; font-size: 12px; padding: 3px 10px 3px 26px; cursor: pointer; }
   .om-more:hover { color: inherit; }
   .om-item:hover { background: var(--side, #f4f6f8); }
-  .om-item[aria-selected=true] { background: color-mix(in srgb, var(--accent, #2a6df4) 9%, transparent); }
+  .om-item[aria-selected=true] { background: color-mix(in srgb, var(--accent2, #4a6b49) 9%, transparent); }
   .om-item b { font-weight: 600; }
   .om-item .om-id { color: var(--muted, #666); font-size: 12px; font-family: ui-monospace, monospace; }
   .om-item .om-facts { grid-column: 1 / -1; font-size: 12px; color: var(--muted, #666); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
@@ -88,7 +89,7 @@ function style() {
   .om-foot { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 10px; }
   .om-foot .om-chosen { margin-right: auto; font-size: 13px; color: var(--muted, #666); }
   .om-foot button { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; font: inherit; cursor: pointer; }
-  .om-foot button.primary { background: var(--accent, #2a6df4); border-color: var(--accent, #2a6df4); color: #fff; }
+  .om-foot button.primary { background: var(--accent2, #4a6b49); border-color: var(--accent2, #4a6b49); color: #fff; }
   .om-foot button:disabled { opacity: .5; cursor: default; }
   .om-err { color: #a33; font-size: 13px; }
   .om-keyinfo { color: var(--muted, #666); font-size: 12px; }
@@ -97,7 +98,7 @@ function style() {
   .om-train-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: auto; }
   .om-train-btns button { white-space: nowrap; }
   .om-train button { padding: 3px 10px; border-radius: 7px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
-  .om-train button.primary { background: var(--accent, #2a6df4); color: #fff; border-color: var(--accent, #2a6df4); }
+  .om-train button.primary { background: var(--accent2, #4a6b49); color: #fff; border-color: var(--accent2, #4a6b49); }
   .om-train button.om-train-no { border: 0; background: none; padding: 2px 6px; font-size: 16px; line-height: 1; color: var(--muted, #666); }
   .om-keyinfo.om-warn, .om-warn { color: #a3530f; }
   .lp-opt.om-open-opt .lp-logo { color: #5b6656; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; }
@@ -136,27 +137,33 @@ export const allowedAlways = (): string[] => { try { const v = JSON.parse(localS
 const allowAlways = (id: string) => { try { localStorage.setItem(ALWAYS, JSON.stringify([...new Set([...allowedAlways(), id])])); } catch {} };
 /** The one inline question, one short line (the row above already names the model; the advice in its tooltip): allow
  *  for this chat (the primary), or always for this model; × (or another row) picks another. */
-function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | null) => void) {
+function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | null) => void, toHost?: string) {
   at.querySelector(".om-train")?.remove();
   const b = (cls: string, t: string, a: "chat" | "model" | null, title = "") => { const x = el("button", { type: "button", className: cls, textContent: t, title }); x.onclick = (e) => { e.stopPropagation(); box.remove(); done(a); }; return x; };
   const no = b("om-train-no", "×", null, "Not this one");
   no.setAttribute("aria-label", "Not this one");
   const box = el("div", { className: "om-train" },
     el("span", { className: "om-train-text", textContent: "Its providers may train on your prompts.", title: "Fine for public data, such as big tables of mathematical data." }),
-    el("div", { className: "om-train-btns" }, b("om-train-chat primary", "Allow for this chat", "chat"), b("om-train-model", "Always allow this model", "model"), no));
+    el("div", { className: "om-train-btns" }, ...(toHost ? [b("om-train-model primary", `Allow it on ${toHost}`, "model")] : [b("om-train-chat primary", "Allow for this chat", "chat"), b("om-train-model", "Always allow this model", "model")]), no));
   box.onclick = (e) => e.stopPropagation();
   at.append(box);
 }
 /** The picker: resolves with the model chosen (and its key kept as the person said), or null. `now`: the chat's model.
+ *  `to`: one for a host of the person's, which calls it: the model comes with the key typed (`_key`), nothing of it is
+ *  kept in this browser, and it closes if the host is forgotten (`gone`).
  *  The models IN this browser: only while this tab is open; the key stays here. */
-export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null> {
+export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone: AbortSignal }): Promise<(OpenModel & { _key?: string }) | null> {
+  const toHost = to?.host;
   style();
   return new Promise((done) => {
     const dlg = el("div", { className: "om-dlg" });
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Open model");
-    const close = (v: OpenModel | null) => { dlg.remove(); done(v); };
+    // (closed: nothing holds on to it, or to a key typed in it; the keyboard is where it was before)
+    const from = document.activeElement as HTMLElement | null, gone = () => close(null);
+    const close = (v: OpenModel | null) => { to?.gone.removeEventListener("abort", gone); dlg.remove(); if (to) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; focusBack(() => from, { preventScroll: true }); done(v); };
+    to?.gone.addEventListener("abort", gone, { once: true });
     const box = el("div", { className: "om-box" });
-    const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ["webllm", "This browser (WebLLM)"], ["endpoint", "Your endpoint"]];
+    const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
     let tab: Provider = now?.provider ?? ((() => { try { return localStorage.getItem(LAST) as Provider | null; } catch { return null; } })() ?? "openrouter");
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
     const tabBar = el("div", { className: "om-tabs", role: "tablist" });
@@ -164,10 +171,10 @@ export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null>
     // (every longer explanation, closed: what it is and does first, then the tab's own)
     const detBody = el("div", { className: "om-details-body" });
     const details = el("details", { className: "om-details" }, el("summary", { textContent: "Details" }), detBody);
-    const about = "It runs in this tab, and only while this tab is open: no sensors, nothing on its own. A model that calls tools reads and changes your files by address (in this browser; elsewhere only if you allow it in its settings), runs Python in this browser, and on OpenRouter can search the web.";
+    const about = toHost ? `${toHost} runs it, with or without this page open. It reads and changes files in its chat's folder there; what more it may do is yours to say, in the chat's settings.` : "It runs in this tab, and only while this tab is open: no sensors, nothing on its own. A model that calls tools reads and changes your files by address (in this browser; elsewhere only if you allow it in its settings), runs Python in this browser, and on OpenRouter can search the web.";
     const det: Det = (...n) => detBody.append(...n.map((x) => (typeof x === "string" ? para(x) : x)));
     const chosenLine = el("span", { className: "om-chosen" });
-    const use = el("button", { type: "button", className: "primary om-use", textContent: "Use this model", disabled: true });
+    const use = el("button", { type: "button", className: "primary om-use", textContent: toHost ? `Add it to ${toHost}` : "Use this model", disabled: true });
     const cancel = el("button", { type: "button", textContent: "Cancel" });
     cancel.onclick = () => close(null);
     let pick: (() => Picked | null) | null = null;
@@ -179,19 +186,19 @@ export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null>
     //  the choice, nor presses Use)
     let drawn = 0;
     const draw = () => {
-      try { localStorage.setItem(LAST, tab); } catch {}
+      if (!toHost) try { localStorage.setItem(LAST, tab); } catch {}
       tabBar.replaceChildren(...tabs.map(([k, label]) => { const b = el("button", { type: "button", textContent: label }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(k === tab)); b.dataset.tab = k; b.onclick = () => { tab = k; draw(); }; return b; }));
       const mine = ++drawn, live = () => mine === drawn && dlg.isConnected;
       setPick(null);
       const sp = (f: (() => Picked | null) | null, w?: string) => { if (live()) setPick(f, w); };
       detBody.replaceChildren(para(about, "om-about"));
       const go = () => { if (live()) use.click(); };
-      if (tab === "openrouter") drawOpenRouter(pane, now, sp, go, det);
+      if (tab === "openrouter") drawOpenRouter(pane, now, sp, go, det, toHost);
       else if (tab === "webllm") drawWebLLM(pane, now, sp, det);
-      else drawEndpoint(pane, now, sp, det);
+      else drawEndpoint(pane, now, sp, det, toHost);
     };
-    box.append(el("h2", { textContent: "Open model in this browser" }),
-      el("p", { className: "om-sub", textContent: "Runs in this tab. Your key stays in this browser." }),
+    box.append(el("h2", { textContent: toHost ? `Open model on ${toHost}` : "Open model in this browser" }),
+      el("p", { className: "om-sub", textContent: toHost ? `${toHost} runs it. Your key goes there and stays there.` : "Runs in this tab. Your key stays in this browser." }),
       tabBar, pane, details, el("div", { className: "om-foot" }, chosenLine, cancel, use));
     dlg.append(box);
     dlg.onpointerdown = (e) => { if (e.target === dlg) close(null); };
@@ -404,14 +411,14 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
       key.keep();
       if (allow === "model" && !toHost) allowAlways(m.id);
       return { provider: "openrouter", model: m.id, name: shortName(m.name, m.id), caps: m.caps, tools: m.tools, open: m.open, ...(m.inPerM === 0 && m.outPerM === 0 ? { free: true } : {}), ...(m.hf ? { hf: m.hf, licence: known(m) ?? null } : {}), ...(toHost ? { _key: key.value() } : {}), ...(allow ? { allowCollection: true, _allow: allow } : {}) };
-    }, `${shortName(m.name, m.id)} on OpenRouter${allow ? ` · free · may train (allowed ${allow === "model" ? "for this model, always" : "for this chat"})` : ""}`);
+    }, `${shortName(m.name, m.id)} on OpenRouter${allow ? ` · free · may train (allowed ${toHost ? `on ${toHost}` : allow === "model" ? "for this model, always" : "for this chat"})` : ""}`);
     // (a free model: once, inline, whether its providers may store or train on the prompts; never for one allowed always)
     if (freeModel(m) && !(!toHost && allowedAlways().includes(m.id))) {
       setPick(null);
       const row = list.querySelector<HTMLElement>(`.om-item[data-id="${CSS.escape(m.id)}"]`) ?? list;
       const answer = (a: "chat" | "model" | null) => { asking = null; if (a) { pickWith(a); go(); } else { sel = null; for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", "false"); } };
       asking = { m, answer };
-      askTrain(row, shortName(m.name, m.id), answer);
+      askTrain(row, shortName(m.name, m.id), answer, toHost);
     } else pickWith(freeModel(m) ? "model" : null);
     if (m.open && m.hf && !(m.hf in lic)) void licence(m.hf).then(() => fill());
   };
@@ -461,7 +468,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
       list.replaceChildren(...nodes);
     } else list.replaceChildren(...ms.slice(0, 300).map((m) => item(m)));
     if (ms.length > 300) list.append(el("p", { className: "om-note", textContent: `…and ${ms.length - 300} more: filter by name.` }));
-    if (asking) { const a = asking, row = list.querySelector<HTMLElement>(`.om-item[data-id="${CSS.escape(a.m.id)}"]`); if (row) askTrain(row, shortName(a.m.name, a.m.id), a.answer); }
+    if (asking) { const a = asking, row = list.querySelector<HTMLElement>(`.om-item[data-id="${CSS.escape(a.m.id)}"]`); if (row) askTrain(row, shortName(a.m.name, a.m.id), a.answer, toHost); }
   };
   q.oninput = fill; openOnly.onchange = fill;
   // (permissive only: each open model's licence looked up, a few at a time, then the list filtered)
@@ -557,7 +564,7 @@ function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setP
   const key = keyRow(was ? keySlot(was) : "", "Key (optional)", "that endpoint", true, toHost);
   const refresh = () => {
     const okBase = endpointBase(url.value);
-    err.textContent = url.value.trim() && !okBase ? "The URL is the endpoint's base: https://, or http:// only to this computer or a private address (ending in /v1 as a rule)." : "";
+    err.textContent = url.value.trim() && !okBase ? `The URL is the endpoint's base: https://, or http:// only to ${toHost ? `${toHost} itself` : "this computer"} or a private address (ending in /v1 as a rule).` : "";
     if (!okBase || !model.value.trim()) return setPick(null);
     const base = okBase, id = model.value.trim().slice(0, 128);
     setPick(() => {

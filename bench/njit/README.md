@@ -30,6 +30,7 @@ Each generated case checks both the result and the expected execution path.
 | Array identity and nested arrays | jit-differential compares which arrays are one object, within the return and back to the inputs. Generated tuple arguments exercise array ranks 0 through 3. |
 | Helpers that return tuples | jit-differential generates 300 functions (6,000 with `JIT_LONG=1`) that unpack, swap and keep what one or two compiled helpers return, always compiled and as ordinary calls. |
 | Dispatcher lifetime and fallback | njit counts weakly held captures after five collections and checks shadowing, recursion, changed bindings, range registration and decoration after import. |
+| Without a mark, in the browser | After the web build, run `node web/test-jit-auto.mjs` (Chromium): off, on, and a wrong result found and kept in the browser only. |
 | Random programs and prototype cases | jit-differential reuses the NumPy corpus and generates 300 programs by default, seeded with `0x1a51`. |
 
 ## What compiles
@@ -44,6 +45,10 @@ run as ordinary Python, and for each signature the line that was refused and why
 
 `bench/njit/array_ops.py` does the same for single operations on whole arrays, on rows of 3, 100 and 10,000 elements:
 [array_ops.md](array_ops.md). The same test runs it.
+
+Without a mark, behind the switch of [design/jit-auto.md](../../design/jit-auto.md) that is off: `auto_speed.py` compares each of
+these functions, and some that never compile, with the switch off and on (the same test runs it with `--check`), and
+`auto_cost.py` shows what the switch costs at worst.
 
 Operations on whole arrays that use each other's results are merged into one loop with no arrays in between:
 `(a[:-2] + a[1:-1] + a[2:]) / 3` reads each element once. A result that is not finite, or an integer past `2**53`, rolls
@@ -129,3 +134,23 @@ Linux, 8 vCPUs, Xeon at 2.80 GHz, Node 24.21.0. Times in microseconds per iterat
 call itself runs as ordinary Python; it is compiled only into the compiled functions that call it. A loop earns the
 0.1 microseconds back after about ten rounds: a function that only ever does three is slower marked, by that much.
 `_njit.always(True)` compiles everything that can be, for the tests.
+
+## `fastmath=True`
+
+Off by default. With it a compiled function calls the browser's `exp`, `log`, `sin`, `cos`, `tan`, their inverses, the
+hyperbolic functions and `**` instead of Sagebrush's own, whose results are those of ordinary Python. The browser's can
+differ in the last digits. A small difference can grow where terms cancel, and it can turn a comparison the other way.
+Errors and warnings are those of the unmarked function. Sums are not reordered.
+
+Milliseconds for 20,000 rounds of a loop, the same machine:
+
+| loop | unmarked | `@njit` | `@njit(fastmath=True)` |
+| --- | ---: | ---: | ---: |
+| Simpson's rule for `exp(-x) * sin(x)` | 14.1 | 10.9 | 0.54 |
+| `np.sin(a[i]) * np.cos(a[i]) + np.exp(-a[i])` | 177 | 23.2 | 1.5 |
+| `atan2`, `tanh` and `log10` | 20.9 | 15.0 | 1.3 |
+| `(1/r)**12 - (1/r)**6` | 8.2 | 5.1 | 1.3 |
+| `(i*0.001)**1.5` | 3.2 | 2.6 | 0.72 |
+| Black-Scholes (`math.log`, `math.erf`) | 13.2 | 5.5 | 4.6 |
+
+The relative difference of these results from the unmarked ones is $2 \cdot 10^{-16}$ for the first and 0 for the others.

@@ -29,6 +29,7 @@ import { createHash } from "node:crypto";
 export const DRIFT = [
   /^web\/cloud\/sync\/(?:doc|charge)\.ts$/,
   /^web\/cloud\/sync\/(?:dev-dbsize-probe\.mjs|dev-probe\.ts|dev-delete-probe\.(?:ts|mjs)|dev-purge-canary\.mjs|dev-volume-check\.mjs|size-fixture\.mts)$/,
+  /^web\/cloud\/hostrelay\/dev-session\.mjs$/,
   /(?:^|\/)migrations\//,
   /^web\/cloud\/[^/]+\/cloudflare\.config\.ts$/,
   /(?:^|\/)package(?:-lock)?\.json$/,

@@ -1,6 +1,7 @@
 // ci: checks.6 order=10
 // Stateless size gate: boundary, record integrity, normalization and event binding.
 // No build or network access.
+import { gz } from "./latex-group.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { evaluate, growthLimit, producerProblems, recordProblems, strictParse, measureFiles,
   examplesFiles, testedTransition, gateInputs, TOOLCHAIN, MAX_DEPTH, overCap, sha256,
-  CONTENT_BUNDLES, CONTENT_ALLOWANCE, limitOf, welcomeDirs, targetBranch, LATEX_BUNDLES, latexLimit, latexFiles, loadLatexRecipe, tracksLatexRecipe, recipeSha256, measure, makeRecord } from "./size-measure.mjs";
+  CONTENT_BUNDLES, CONTENT_ALLOWANCE, limitOf, welcomeDirs, targetBranch, LATEX_BUNDLES, latexLimit, isLatexChunk, latexChunkLimit, latexFiles, isPackModule, PACKS_FILE, loadLatexRecipe, tracksLatexRecipe, recipeSha256, measure, makeRecord } from "./size-measure.mjs";
 
 // (the runner's own event never reaches these cases: on a push to track/*, GITHUB_REF made an event without a ref, like
 // the push case below, a change into a track, which then needed origin/master in the case's scratch repository)
@@ -45,8 +46,31 @@ for (const b of ["examples/welcome", "cli/pyjs.cjs", "engine/sagebrush-worker.js
   assert.equal(compare({ [b]: 1000 }, { [b]: 1000 + 50001 }).ok, false, b);
   assert.match(compare({ [b]: 1000 }, { [b]: 1000 + 50001 }).problems[0], /both 2% and 50,000 B/);
 }
-// (the LaTeX group, #14607: 1% of its base, no 50,000 B floor; a new group (no base row) is reported, not failed; its lazy
-//  chunks keep the general limit)
+// (the algorithm packs' WebAssembly: an area's module at most 1,000,000 B in all, the command-line program's file of them
+// 1,500,000 B in a change and 8,000,000 B in all; `null`: a row the base doesn't have, held to the same limits)
+const AREA = "engine/lib/algos/scattered.wasm";
+for (const [b, base, after, ok] of [
+  [AREA, 575140, 626869, true], [AREA, 575140, 1000000, true], [AREA, 575140, 1000001, false], [AREA, 1000000, 1000001, false],
+  [AREA, 1200000, 1200000, true], [AREA, 1200000, 1200001, false], [AREA, 1200000, 1100000, true], [AREA, 0, 1000001, false],
+  [AREA, null, 1000000, true], [AREA, null, 1000001, false], [AREA, 1000000, null, true],
+  [PACKS_FILE, 2025885, 3525885, true], [PACKS_FILE, 2025885, 3525886, false], [PACKS_FILE, 6500000, 8000000, true], [PACKS_FILE, 6500000, 8000001, false],
+  [PACKS_FILE, 7900000, 8000000, true], [PACKS_FILE, 7900000, 8000001, false], [PACKS_FILE, 8100000, 8100000, true], [PACKS_FILE, 8100000, 8100001, false],
+  [PACKS_FILE, null, 1500000, true], [PACKS_FILE, null, 1500001, false],
+]) {
+  const r = compare(base === null ? {} : { [b]: base }, after === null ? {} : { [b]: after });
+  assert.equal(r.ok, ok, b + " " + base + " -> " + after);
+  if (!ok) assert.match(r.problems.join("; "), b === AREA ? /^\S+: growth \+\d+ exceeds \d+ bytes \(a pack area's module: at most 1,000,000 B in all\)$/ : /^\S+: growth \+\d+ exceeds \d+ bytes \(the packs' file: 1,500,000 B in a change, 8,000,000 B in all\)$/);
+}
+assert.deepEqual([limitOf(AREA, 0), limitOf(AREA, 575140), limitOf(AREA, 1200000)], [1000000, 424860, 0]);
+assert.deepEqual([limitOf(PACKS_FILE, 0), limitOf(PACKS_FILE, 7000000), limitOf(PACKS_FILE, 9000000)], [1500000, 1000000, 0]);
+// (the packs' other files, their index and their Python, and names that only look like these keep the code backstop)
+for (const b of ["engine/lib/algos/index", "engine/lib/algos/_packs/scattered_rbf.py", "engine/lib/algos/x/y.wasm", "engine/scattered.wasm", "cli/sagebrush-algos.bin.gz"]) {
+  assert.equal(isPackModule(b), false, b);
+  assert.equal(compare({ [b]: 1000 }, { [b]: 1000 + 50000 }).ok, true, b);
+  assert.match(compare({ [b]: 1000 }, { [b]: 1000 + 50001 }).problems[0], /both 2% and 50,000 B/);
+  assert.equal(compare({}, { [b]: 2000000 }).ok, true, "a new row of the others is reported, not failed");
+}
+// (the LaTeX group, #14607: 1% of its base, no 50,000 B floor; a new group (no base row) is reported, not failed)
 assert.deepEqual(LATEX_BUNDLES, ["latex/group", "latex/group.gzip"]);
 assert.equal(latexLimit(348352), 3483);
 assert.equal(latexLimit(119569), 1195);
@@ -59,7 +83,37 @@ for (const b of LATEX_BUNDLES) for (const [base, delta, ok] of [[348352, 3483, t
   if (!ok) assert.match(r.problems[0], /the LaTeX group's limit, 1% of its base/);
 }
 assert.equal(compare({}, { "latex/group": 348352, "latex/group.gzip": 119569 }).ok, true, "a first LaTeX row is new, not a failure");
-for (const b of ["latex/sagebrush-latex-bib", "latex/groupx"]) assert.equal(limitOf(b, 1000), 50000, b);
+// (each lazy LaTeX chunk: 2% of its base, at least 1,024 B raw and 400 B gzip; the exact boundary passes)
+const BIB = "latex/sagebrush-latex-bib", NAMES = "latex/sagebrush-latex-names", DOC = "latex/sagebrush-latex-comments-doc";
+// (whatever the file is called: a name outside [a-z0-9-] is no way out of the limit or the pair rule)
+const ODD = ["arrows.meta", "tikz_plot", "tikzPlot"].map((n) => "latex/sagebrush-latex-" + n);
+for (const b of [BIB, DOC, ...ODD, "latex/groupx"]) for (const row of [b, b + ".gzip"]) assert.equal(isLatexChunk(row), true, row);
+for (const b of ["latex/group", "latex/group.gzip", "engine/sagebrush-latex-bib", "cli/sagebrush-latex.cjs", "site/latex/x"]) assert.equal(isLatexChunk(b), false, b);
+assert.deepEqual([latexChunkLimit(BIB, 14094), latexChunkLimit(BIB + ".gzip", 5701), latexChunkLimit(NAMES, 96727), latexChunkLimit(NAMES + ".gzip", 35963)], [1024, 400, 1934, 719]);
+const chunkPair = (b, n) => { const raw = b.replace(/\.gzip$/, ""); return { [raw]: 90000, [raw + ".gzip"]: 30000, [b]: n }; };
+for (const [b, base, delta, ok] of [[BIB, 14094, 1024, true], [BIB, 14094, 1025, false], [BIB + ".gzip", 5701, 400, true], [BIB + ".gzip", 5701, 401, false],
+  [NAMES, 96727, 1934, true], [NAMES, 96727, 1935, false], [NAMES + ".gzip", 35963, 719, true], [NAMES + ".gzip", 35963, 720, false], [BIB, 0, 1025, false], [BIB, 14094, -9000, true]]) {
+  const r = compare(chunkPair(b, base), chunkPair(b, base + delta));
+  assert.equal(r.ok, ok, b + " " + base + "/" + delta);
+  if (!ok) { assert.equal(r.problems.length, 1); assert.match(r.problems[0], /a lazy LaTeX chunk's limit, 2% of its base and at least 1,024 B raw or 400 B gzip/); }
+  // (every row is in the table, below the limit too)
+  assert.deepEqual(r.rows.map((x) => x.bundle), Object.keys(chunkPair(b, base)).sort());
+}
+for (const b of ODD) {
+  // (the figures chunk's growth from 3650e391b5, +1,530 raw and +567 gzip, under another name)
+  const was = { [b]: 56726, [b + ".gzip"]: 21430 }, r = compare(was, { [b]: 58256, [b + ".gzip"]: 21997 });
+  assert.deepEqual(r.problems.map((p) => p.replace(/ \(.*/, "")), [b + ": growth +1530 exceeds 1134 bytes", b + ".gzip: growth +567 exceeds 428 bytes"]);
+  assert.match(compare(was, { [b]: 56726 }).problems.join("; "), /^merge: a lazy LaTeX chunk is measured incompletely/);
+}
+{
+  const b = "latex/sagebrush-latex-a.gzip";
+  assert.match(compare({}, { [b]: 9, [b + ".gzip"]: 9 }).problems.join("; "), /measured incompletely/, "a chunk whose own name ends in .gzip fails, not measured as another's gzip");
+}
+assert.equal(compare({}, { [BIB]: 14094, [BIB + ".gzip"]: 5701 }).ok, true, "a new chunk is reported as new (its ceiling is latex-group.mjs's)");
+for (const [who, r] of [["merge", compare({ [BIB]: 9, [BIB + ".gzip"]: 9 }, { [BIB]: 9 })], ["merge", compare({}, { [BIB + ".gzip"]: 9 })], ["base", compare({ [BIB]: 9 }, { [BIB]: 9, [BIB + ".gzip"]: 9 })]]) {
+  assert.equal(r.ok, false);
+  assert(r.problems.some((p) => p.startsWith(who + ": a lazy LaTeX chunk is measured incompletely (")), r.problems.join("; "));
+}
 // (#15685: a merge that no longer measures the group its base measured fails closed, and the two rows come as a pair on
 //  either side; a lazy chunk's row may still go, as the examples chunk did)
 {
@@ -86,7 +140,7 @@ for (const b of ["latex/sagebrush-latex-bib", "latex/groupx"]) assert.equal(limi
   const halfBase = compare({ "latex/group.gzip": 119569 }, both);
   assert.equal(halfBase.ok, false);
   assert(halfBase.problems.some((p) => /^base: the LaTeX group is measured incompletely/.test(p)), halfBase.problems.join("; "));
-  assert.equal(compare({ ...both, "latex/sagebrush-latex-examples": 12158 }, both).ok, true, "a lazy chunk's row may go (reported as removed)");
+  assert.equal(compare({ ...both, "latex/sagebrush-latex-examples": 12158, "latex/sagebrush-latex-examples.gzip": 4000 }, both).ok, true, "a lazy chunk's row may go (reported as removed)");
   assert.equal(compare({}, {}).ok, true, "no LaTeX editor on either side: nothing to measure");
 }
 {
@@ -108,6 +162,9 @@ for (const b of ["latex/sagebrush-latex-bib", "latex/groupx"]) assert.equal(limi
     const m = measureFiles(r.files, dir, { VERSION: "0.0.0", BUILD_ID: "id" }, r.extra, {});
     assert.equal(m.sizes["latex/group"], 500);
     assert.equal(m.sizes["latex/sagebrush-latex-bib"], 70);
+    assert.equal(m.sizes["latex/sagebrush-latex-bib.gzip"], gz(Buffer.from("d".repeat(70))), "the chunk's gzip, its own row");
+    assert.equal(Object.hasOwn(m.sizes, "latex/sagebrush-latex-run.gzip"), false, "a chunk not in the build has no row");
+    assert.deepEqual(Object.keys(m.sizes).filter(isLatexChunk).sort(), ["latex/sagebrush-latex-bib", "latex/sagebrush-latex-bib.gzip"], "the rows latexFiles makes are the ones the chunk limit is for");
     // (each build with its own tree's lazy list: a base whose latex-group.mjs still lists a chunk the merge removed
     //  counts that chunk as lazy, not in its eager group, so the removal can't hide the merge's growth; Codex's HOLD
     //  on 70968cc2, the examples chunk removed between a3f1e30b and 3655725a)
@@ -206,7 +263,7 @@ for (const b of ["latex/sagebrush-latex-bib", "latex/groupx"]) assert.equal(limi
     const r = evaluate({ merge: { record: M }, base: { commit: "base", record: N } });
     assert.equal(r.ok, false, "the folded chunk is the group's growth end to end: " + JSON.stringify(r.rows));
     assert.match(r.problems.join("; "), /latex\/group: growth \+900 exceeds 500 bytes/);
-    assert.deepEqual(r.rows.find((x) => x.bundle === "latex/sagebrush-latex-examples"), { bundle: "latex/sagebrush-latex-examples", base: 900, merge: 0, delta: -900, limit: 50000, note: "removed" });
+    assert.deepEqual(r.rows.find((x) => x.bundle === "latex/sagebrush-latex-examples"), { bundle: "latex/sagebrush-latex-examples", base: 900, merge: 0, delta: -900, limit: 1024, note: "removed" });
   } finally { for (const d of [baseDir, mergeDir]) rmSync(d, { recursive: true, force: true }); }
 }
 // (the measurement recipe is this script and the LaTeX group definition it imports: either changing is another recipe)
@@ -239,6 +296,11 @@ assert.equal(compare({ x: 1 }, { "\n| forged |": 1 }).ok, false);
 // bundle fails only when it is over the limit against both the track's base and the side.
 const sided = (base, side, merge, k = key) => evaluate({ merge: { record: record(merge, "merge", k) },
   base: { commit: "base", record: record(base, "base") }, side: { commit: "side".padEnd(40, "0"), record: record(side, "side".padEnd(40, "0")) } });
+// (the packs' file that master has and the track's base doesn't, or has smaller, is master's own growth)
+for (const base of [{}, { [PACKS_FILE]: 500000 }]) {
+  assert.equal(sided(base, { [PACKS_FILE]: 4000000 }, { [PACKS_FILE]: 5000000 }).ok, true);
+  assert.equal(sided(base, { [PACKS_FILE]: 4000000 }, { [PACKS_FILE]: 5500001 }).ok, false);
+}
 {
   // (#2200's shape: the track is far behind master; the growth is master's, within the limit against master)
   const r = sided({ "engine/lib/sci.pre": 2_046_211 }, { "engine/lib/sci.pre": 2_190_000 }, { "engine/lib/sci.pre": 2_193_988 });
@@ -522,10 +584,24 @@ try {
 } finally { rmSync(dir, { recursive: true, force: true }); }
 
 // Workflow wiring: base always rebuilt under this run's recipe/pins, no epochs,
-// and advice must not read the removed budget file.
+// and nothing reads the removed budget file.
 const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
-assert(!ci.includes("need_old")); assert(!ci.includes("--legacy")); assert(!ci.includes("size-advice.mjs --core"));
+assert(!ci.includes("need_old")); assert(!ci.includes("--legacy"));
 assert(ci.includes('bun-version: "' + TOOLCHAIN.bun + '"'));
+// (no workflow permissions block grants pull-requests: write, so a size check can never comment on a pull request;
+// an entry of a permissions: block, not the pins App's token input permission-pull-requests in the wasm-pins job)
+// (block or flow style, the value quoted or not; and write-all, which grants it too)
+const PR_WRITE = /(^|[{,])\s*pull-requests:\s*["']?write\b/m;
+const WRITE_ALL = /\bpermissions:\s*["']?write-all\b/;
+assert.doesNotMatch(ci, PR_WRITE);
+assert.doesNotMatch(ci, WRITE_ALL);
+for (const [what, text] of [
+  ["a permissions block", "permissions:\n  contents: read\n  pull-requests: write\n"],
+  ["a flow-style block", "permissions: { contents: read, pull-requests: write }\n"],
+  ["a quoted value", "permissions:\n  pull-requests: \"write\"\n"],
+]) assert.match(text, PR_WRITE, `${what} granting pull-requests: write is caught`);
+assert.match("    permissions: write-all\n", WRITE_ALL, "permissions: write-all is caught");
+assert.doesNotMatch("        with:\n          permission-pull-requests: write\n", PR_WRITE, "an App token's permission-pull-requests input is not a permissions entry");
 // (ci.yml's Node is the repository's .node-version, which every setup-node step reads)
 assert.equal(readFileSync(new URL("../.node-version", import.meta.url), "utf8"), TOOLCHAIN.node + "\n");
 assert(ci.includes("node-version-file: .node-version") && !ci.includes("node-version:"));
@@ -545,4 +621,13 @@ for (const r of [compare({ x: 1000 }, { x: 51001 }), compare({ "examples/corpus"
   assert(r.problems.every((q) => trackGrowth.test(q)), "growth wording matches the track-pull filter: " + r.problems);
 }
 assert(!recordProblems(undefined).some((q) => trackGrowth.test(q)), "a record problem is never excused as growth");
+// The recorder runs to its end: here to its complaint that there is no build. (It imports size-budget.mjs while it runs;
+// if that imported it back, node would leave with 13 and record nothing.)
+{
+  const empty = mkdtempSync(join(tmpdir(), "size-measure-"));
+  const r = spawnSync(process.execPath, [new URL("./size-measure.mjs", import.meta.url).pathname, "--census", "--root", empty], { encoding: "utf8" });
+  rmSync(empty, { recursive: true });
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /[Ee]rror: .*(isn't built|not built|recording requires node|web\/dist|build)/);
+}
 console.log("test-size-measure: stateless boundaries, records, normalization, transitions and CI all pass");

@@ -8,12 +8,17 @@
 // interrupt); a thread Codex can't resume for any other reason (a busy database, a provider or folder not found) stays
 // the conversation's, and the turn says why; only a thread Codex says it no longer has is replaced.
 import { spawn, type Subprocess } from "bun";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
+import { Asks, codexApproval, codexChanges, type Approve } from "./approvals.ts";
+import { heldFolder } from "./folder.ts";
+import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts";
+import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
-import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
+import { agentEnv, copyRecord, endOf, notSignedIn, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
 import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
+import { CodexMeter, usageEvent } from "../../../web/workspace/agent-chat/meters.mjs";
 
 export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
 // (what Codex says of a THREAD it doesn't have: only then is a new one started for the conversation; anything else not
@@ -21,6 +26,12 @@ export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
 export const NO_THREAD_RE = /\b(thread|rollout|conversation|session)\b[^.\n]{0,40}\b(not found|does not exist|doesn't exist|missing)\b|\bno (such )?(thread|rollout)\b|\bunknown (thread|conversation)\b|\bno rollout found\b/i;
 /** How long an interrupted turn's process gets to answer turn/interrupt before it's ended (the next turn waits for it). */
 const INTERRUPT_MS = 5_000;
+/** …and how long the commands of that turn are only held meanwhile, not ended yet. */
+const HELD_MS = 1_000;
+// (what a long turn used so far is logged this often, so a host killed outright loses no more than that of it)
+const USED_MS = 60_000;
+/** How long a turn waits to hear what Codex runs on by default (it says so in milliseconds). */
+const USUAL_MS = 3_000;
 /** Whether an error Codex reports is its subscription's limit: its structured kind first, then its words. */
 export function isLimitError(err: any): boolean {
   if (!err) return false;
@@ -29,21 +40,48 @@ export function isLimitError(err: any): boolean {
   if (/rateLimit|usageLimit/i.test(kind)) return true;
   return /usage limit|rate limit|too many requests|\b429\b/i.test(String(err.message ?? err));
 }
+const word = (x: unknown): x is string => typeof x === "string" && /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,127}$/.test(x);
+/** What a process's thread runs on now. */
+const runs = (me: Proc) => { const model = me.moved ?? me.model ?? undefined; return { model, effort: me.effort ?? (model ? me.levels.get(model) : undefined) }; };
+/** Whether an error Codex reports is its service refusing its sign-in, or the lack of one. (Another service it was set up
+ *  with has a key of its own: what that says is shown.) */
+export function isSignedOut(err: any): boolean {
+  if (!err) return false;
+  const info = err.codexErrorInfo ?? err.data?.codexErrorInfo, says = `${err.message ?? ""} ${err.additionalDetails ?? ""}`;
+  if (info === "unauthorized") return true;
+  const status = info && typeof info === "object" ? (Object.values(info)[0] as any)?.httpStatusCode : undefined;
+  return (status === 401 || /\b401 Unauthorized\b/.test(says)) && /\burl: (?:https|wss):\/\/(?:[a-z0-9-]+\.)*(?:openai|chatgpt)\.com\//.test(says);
+}
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
+type ModeOpts = ReturnType<typeof codexModeOpts>;
 type Msg = { method?: string; params?: any; id?: unknown; result?: any; error?: any };
-type Hooks = { onNote(m: Msg): void; end(outcome: string, message?: string): void };
+type Hooks = { onNote(m: Msg): void; /** what it runs on is known, or changed */ runsOn(): void; end(outcome: string, message?: string, ended?: Ended): void };
 type Proc = {
   p: Subprocess<"pipe", "pipe", "pipe">; place: Place; account: Account; dead: boolean; stale: boolean; wait: Map<number, (m: Msg) => void>;
-  turn: Hooks | null; thread: string | null; errTail: string; ready?: Promise<void>;
+  turn: Hooks | null; thread: string | null; /** the thread it was asked to go on with: Codex speaks of it as soon as it has it */ resumes: string | null; errTail: string; ready?: Promise<void>;
   /** turns starting on it (between ensure() and taking it): a drop then lets them finish, as one running does */
   claims: number;
   /** it has answered anything yet; it stopped before that, for want of room for its processes */
   said: boolean; noRoom: boolean;
+  /** what earlier turns left running, as this one began (their terminals stay with the thread; null: not known) */
+  before: Commands | null;
+  /** the turn stopped last, till Codex has answered that: ends its commands, which are held */
+  stopping?: () => void;
   /** its thread replaced one that was lost: the next turn's message is made again for it */
   anew?: boolean;
   /** while it starts: whether each turn that asked for it still wants it (the first, and every one that joined);
    *  read once its thread is known, then emptied */
   lives: (() => boolean)[];
+  /** its mode (another one: another process, the same thread), what it asked the person and waits for, and the changes
+   *  of files it said it would make, by item: what an approval of them is for */
+  mode: string; cwd: string; asks: Asks; changes: Map<string, string>;
+  /** the request that waits for each such item, with the changes the person is shown */
+  shown: Map<string, { ask: string; changes: string }>;
+  /** what it used (meters.mjs); the model and thinking level its thread runs on, as Codex says and as a turn chose since
+   *  (no level: the model's own default, `levels`); a model Codex moved this turn to; and how it's paid for */
+  meter: CodexMeter; model: string | null; effort: string | null; moved: string | null; levels: Map<string, string>; paid: "plan" | "key" | null;
+  /** what Codex runs on when nothing is chosen, as its configuration and its list have it */
+  usual: { model?: string; effort?: string }; asked: Promise<unknown>;
   req(method: string, params: unknown): Promise<Msg>; note(method: string, params?: unknown): void;
 };
 
@@ -66,7 +104,11 @@ export function findRollout(home: string, thread: string): string | null {
 }
 
 export type CodexOptions = {
+  /** the working folder its conversations run in; and the one of a conversation on any mode but the default (folder.ts:
+   *  without this, one starts nothing), with the temporary folders its sandbox must leave out */
   cwd: string;
+  heldIn?: (chat: string) => string;
+  temps?: () => { slashTmp: boolean; tmpdir: boolean };
   /** the program (programs.ts find()), and folders for its PATH (its helpers, rg among them) */
   bin: () => string;
   pathDirs?: () => string[];
@@ -82,8 +124,15 @@ export type CodexOptions = {
   onRateLimit?: (account: string, info: unknown) => void;
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
   onCompact?: (chat: string) => void;
-  /** the conversation's chosen model and thinking level (turn/start's model and effort) */
-  opts?: (chat: string) => { model?: string; effort?: string };
+  /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
+  onProcess?: (pid: number, runs: boolean) => void;
+  /** the conversation's chosen model and thinking level (turn/start's model and effort), and its sandbox and approval
+   *  policy (modes.ts; none: full access, never asking) */
+  opts?: (chat: string) => { model?: string; effort?: string; mode?: string };
+  /** what it asks before doing it, in a mode that asks (without this, all of it is refused), and -c overrides of any mode
+   *  but the default: the host's own tools it needn't ask about */
+  approve?: Approve;
+  quiet?: string[];
 };
 
 export class CodexDriver {
@@ -98,10 +147,11 @@ export class CodexDriver {
   constructor(private o: CodexOptions) {}
 
   running(chat: string) { return this.procs.has(chat); }
-  /** The process ends; a turn still on it ends too (never one left waiting on a process that's gone). */
+  /** The process ends, with the commands of a turn being stopped; a turn still on it ends too (never one left waiting on a process that's gone). */
   private kill(me: Proc) {
-    me.dead = true; this.all.delete(me);
+    me.dead = true; this.all.delete(me); me.asks.end();
     const h = me.turn; me.turn = null;
+    me.stopping?.();
     try { me.p.kill(9); } catch {}
     h?.end("error", "Codex stopped.");
   }
@@ -136,8 +186,10 @@ export class CodexDriver {
       if (!wanted()) throw e;
       return this.ensure(chat, account, live, tries + 1, since);
     };
-    const have = this.procs.get(chat);
-    if (have && !have.dead && have.account.id === account.id) {
+    const have = this.procs.get(chat), mode = this.o.opts?.(chat).mode;
+    // (one this host doesn't know throws: nothing starts)
+    const may: ModeOpts = codexModeOpts(mode), cwd = mode === undefined ? this.o.cwd : heldFolder(this.o.heldIn, chat);
+    if (have && !have.dead && have.account.id === account.id && have.mode === (mode ?? "") && have.cwd === cwd) {
       have.claims++;
       // (a turn joining a process that's still starting wants it too: its thread is recorded even if the process is
       //  dropped meanwhile, as long as some turn that asked for it still runs)
@@ -146,7 +198,7 @@ export class CodexDriver {
       return have;
     }
     if (have) this.drop(chat);
-    const home = codexHome(account), cwd = this.o.cwd;
+    const home = codexHome(account);
     // (the conversation's thread when this process started: if another process records one meanwhile, this one is
     //  stale and never records over it)
     const atSpawn = this.o.thread(chat);
@@ -156,7 +208,7 @@ export class CodexDriver {
     const k = this.o.kept?.(chat);
     if (k && existsSync(k.file) && !k.rel.split(/[\\/]/).includes("..")) {
       const to = join(home, k.rel);
-      if (!existsSync(to) || statSync(k.file).mtimeMs > statSync(to).mtimeMs) { mkdirSync(dirname(to), { recursive: true }); copyFileSync(k.file, to); }
+      if (!existsSync(to) || statSync(k.file).mtimeMs > statSync(to).mtimeMs) { mkdirSync(dirname(to), { recursive: true }); copyRecord(k.file, to); }
     }
     const dirs = this.o.pathDirs?.() ?? [];
     const env: Record<string, string | undefined> = {
@@ -165,14 +217,16 @@ export class CodexDriver {
     };
     const overrides = typeof this.o.overrides === "function" ? this.o.overrides(chat) : this.o.overrides;
     let p!: Proc["p"], place: Place | undefined;
-    try { place = placeFor([this.o.bin(), ...overrides, "app-server"], env, cwd); p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); }
+    try { place = placeFor([this.o.bin(), ...overrides, ...codexModeArgs(mode, this.o.temps?.()), ...(mode === undefined ? [] : this.o.quiet ?? []), "app-server"], env, cwd); p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); }
     catch (e) { place?.over(); if (isBusy(e)) return later(e); throw e; }
     const its = place;
     void p.exited.then(() => its.over());
     let n = 0;
     const send = (m: unknown) => { p.stdin.write(JSON.stringify(m) + "\n"); p.stdin.flush(); };
     const me: Proc = {
-      p, place: its, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1, lives: [live], said: false, noRoom: false,
+      p, place: its, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, resumes: null, errTail: "", claims: 1, lives: [live], said: false, noRoom: false, before: programNow(p.pid),
+      mode: mode ?? "", cwd, asks: new Asks(this.o.approve, chat), changes: new Map(), shown: new Map(),
+      meter: new CodexMeter(), model: null, effort: null, moved: null, levels: new Map(), paid: null, usual: {}, asked: Promise.resolve(),
       req: (method, params) => new Promise((resolve) => {
         if (me.dead) return resolve({ error: { message: "Codex stopped." } });
         const rid = ++n;
@@ -184,6 +238,8 @@ export class CodexDriver {
       }),
       note: (method, params) => { try { send({ jsonrpc: "2.0", method, ...(params ? { params } : {}) }); } catch {} },
     };
+    this.o.onProcess?.(p.pid, true);
+    void p.exited.then(() => this.o.onProcess?.(p.pid, false));
     this.procs.set(chat, me);
     this.all.add(me);
     const errDone = (async () => { for await (const b of p.stderr) me.errTail = (me.errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
@@ -198,37 +254,54 @@ export class CodexDriver {
           let m: Msg; try { m = JSON.parse(line); } catch { continue; }
           me.said = true;
           if (m.id !== undefined && !m.method && me.wait.has(m.id as number)) { me.wait.get(m.id as number)!(m); me.wait.delete(m.id as number); continue; }
-          // (a request from Codex (an approval): none is expected with approvals off; answered no, so nothing waits)
-          if (m.id !== undefined && m.method) { try { send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "not supported here" } }); } catch {} continue; }
+          if (m.id !== undefined && m.method) { this.asked(me, m, (x) => { if (!me.dead) try { send({ jsonrpc: "2.0", id: m.id, ...x }); } catch {} }); continue; }
           if (me.dead) continue;
+          if (m.method === "serverRequest/resolved") { me.asks.cancel(String(m.params?.requestId)); continue; }
+          // (as it last said them: they can still grow after it named them first)
+          const it = m.method === "item/started" && m.params?.item?.type === "fileChange" ? m.params.item : m.method === "item/fileChange/patchUpdated" ? { id: m.params?.itemId, changes: m.params?.changes } : null;
+          if (it) { const c = codexChanges(it.changes); if (c) me.changes.set(String(it.id), c); else me.changes.delete(String(it.id)); this.changed(me, String(it.id)); }
+          else if (m.method === "item/completed") { me.changes.delete(String(m.params?.item?.id)); me.shown.delete(String(m.params?.item?.id)); }
           if (m.method === "account/rateLimits/updated") safely(() => this.rateLimits(account.id, m.params?.rateLimits ?? m.params));
+          // (counted whether or not a turn waits for it: what comes between two turns is the next one's)
+          safely(() => {
+            const on = runs(me);
+            me.meter.note(m, me.thread ?? me.resumes, on.model, on.effort);
+            if (m.method === "thread/settings/updated" && m.params?.threadId === me.thread) { const x = m.params.threadSettings; if (word(x?.model)) me.model = x.model; me.effort = word(x?.effort) ? x.effort : null; me.turn?.runsOn(); }
+            if (m.method === "model/rerouted" && m.params?.threadId === me.thread && word(m.params.toModel)) { me.moved = m.params.toModel; me.turn?.runsOn(); }
+          });
           try { me.turn?.onNote(m); } catch {}
         }
       }
       const killed = me.dead;
       me.dead = true;
       this.all.delete(me);
+      me.asks.end();
       if (this.procs.get(chat) === me) this.procs.delete(chat);
       const h = me.turn; me.turn = null;
       // (why, for what waits for its answers too: it may be ended as it starts)
       let why = "";
+      // (the host may stop meanwhile, as when its service is stopped, its agents with it: the turn has an end then too)
+      const stopping = () => h?.end("interrupted");
+      this.waiting.add(stopping);
       if (!killed) {
         const over = await Promise.race([p.exited, Bun.sleep(2000)]) !== undefined;
         await Promise.race([errDone, Bun.sleep(500)]);
         if (over && p.signalCode === "SIGKILL" && its.outOfMemory()) why = noMemory("Codex");
         else me.noRoom = !me.said && (isBusy(me.errTail) || its.noRoom());
       }
+      this.waiting.delete(stopping);
       for (const r of me.wait.values()) r({ error: { message: why || "Codex stopped." } });
       me.wait.clear();
-      if (!killed) h?.end("error", why || tailOf(me.errTail, "Codex stopped."));
+      if (!killed) h?.end("error", why || tailOf(me.errTail, "Codex stopped."), why ? { by: "program", why: "memory" } : endOf(p));
     })().catch(() => {});
     me.ready = (async () => {
       const init = await me.req("initialize", { clientInfo: { name: "sagebrush-host", version: "1" } });
       if (init.error) throw new Error(String(init.error.message));
       me.note("initialized");
-      const opts = { cwd, approvalPolicy: "never", sandbox: "danger-full-access" };
+      const opts = { cwd, ...may };
       const known = this.o.thread(chat);
-      let r: Msg | null = known && THREAD_RE.test(known) ? await me.req("thread/resume", { threadId: known, ...opts, excludeTurns: true }) : null;
+      if (known && THREAD_RE.test(known)) me.resumes = known;
+      let r: Msg | null = me.resumes ? await me.req("thread/resume", { threadId: me.resumes, ...opts, excludeTurns: true }) : null;
       // (a passing failure (a busy database, a stopped process) keeps the conversation's thread: the turn fails and says
       //  why, and the next one tries again; only a thread Codex no longer has is replaced)
       if (r?.error && !NO_THREAD_RE.test(String(r.error.message ?? ""))) throw new Error(`Couldn't resume the conversation's Codex thread: ${String(r.error.message ?? "error")}`);
@@ -236,9 +309,24 @@ export class CodexDriver {
       if (r?.error) { me.anew = true; try { this.o.onCompact?.(chat); } catch {} }
       if (!r || r.error) r = await me.req("thread/start", opts);
       if (r.error) throw new Error(String(r.error.message));
+      // (as this computer's Codex settings, or its administrator's, have it: never run with more than was chosen)
+      const no = codexDiffers(mode, r.result);
+      if (no) throw new Error(`Codex doesn't keep to what this conversation may do: ${no}. Nothing was run`);
       const thread = r.result?.thread?.id;
       if (typeof thread !== "string" || !THREAD_RE.test(thread)) throw new Error("Codex didn't start a thread");
       me.thread = thread;
+      if (word(r.result.model)) me.model = r.result.model;
+      if (word(r.result.reasoningEffort)) me.effort = r.result.reasoningEffort;
+      // (each model's own thinking level, for a thread that names none; what runs when nothing is chosen; and whose
+      //  sign-in pays. Only a turn that goes back to that default waits for them)
+      const list = me.req("model/list", { includeHidden: true }).then((x) => {
+        for (const y of Array.isArray(x.result?.data) ? x.result.data : []) if (word(y?.model)) { if (word(y.defaultReasoningEffort)) me.levels.set(y.model, y.defaultReasoningEffort); if (y.isDefault === true) me.usual.model ??= y.model; }
+        me.turn?.runsOn();
+      });
+      const set = me.req("config/read", { cwd }).then((x) => { const c = x.result?.config; if (word(c?.model)) me.usual.model = c.model; if (word(c?.model_reasoning_effort)) me.usual.effort = c.model_reasoning_effort; });
+      me.asked = Promise.all([list, set]);
+      const provider = r.result.modelProvider;
+      void me.req("account/read", {}).then((x) => { const k = x.result?.account?.type; if (provider === undefined || provider === "openai") me.paid = k === "chatgpt" ? "plan" : k === "apiKey" ? "key" : null; });
       const wanted = me.lives.some((f) => f());
       me.lives = [];
       // (the thread is the conversation's even when this process was dropped while starting, if a turn that asked for
@@ -250,6 +338,21 @@ export class CodexDriver {
     try { await me.ready; }
     catch (e) { if (this.procs.get(chat) === me) this.procs.delete(chat); this.kill(me); if (me.noRoom) return later(e); throw e; }
     return me;
+  }
+
+  /** Codex asks before it does something (a mode that asks): the person decides, and it waits. Anything else it asks, or
+   *  with no turn running, is answered no, so nothing waits. */
+  private asked(me: Proc, m: Msg, send: (x: { result: unknown } | { error: unknown }) => void) {
+    const item = String(m.params?.itemId), changes = me.changes.get(item) ?? null, q = codexApproval(m.method!, m.params, changes);
+    if (!q) return send({ error: { code: -32601, message: "not supported here" } });
+    if (changes !== null && m.method === "item/fileChange/requestApproval") me.shown.set(item, { ask: String(m.id), changes });
+    me.asks.ask(String(m.id), me.turn ? q.a : null, (r) => send({ result: q.reply(r) }));
+  }
+
+  /** An item's changes were said again: the person was shown others, so their yes wouldn't be to these. */
+  private changed(me: Proc, item: string) {
+    const s = me.shown.get(item);
+    if (s && s.changes !== me.changes.get(item)) { me.shown.delete(item); me.asks.stale(s.ask); }
   }
 
   /** Codex's rate limits (primary: the 5-hour window, secondary: the week), in the shape the pool reads Claude's in. */
@@ -265,11 +368,12 @@ export class CodexDriver {
   /** A turn: `prompt` to the conversation's thread, its events to `emit`. A turn asked for while another runs in the
    *  same conversation waits for it to end. `anew` makes the prompt again, for a thread that replaced a lost one (it has
    *  nothing of what the conversation was given before). */
-  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, anew?: () => string, handing?: () => void): Turn {
+  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, anew?: () => string, handing?: (text: string) => string): Turn {
+    emit = thoughtsApart(emit);
     let finishP!: (o: string) => void;
     const done = new Promise<string>((r) => (finishP = r));
     const calls = new Map<string, { at: number; tool: string; on: string; input: string }>();
-    const st = { ended: false, limited: false, began: false };
+    const st = { ended: false, limited: false, began: false, out: false };
     let freeSlot!: () => void;
     const slot = new Promise<void>((r) => (freeSlot = r));
     const before = this.last.get(chat);
@@ -281,12 +385,20 @@ export class CodexDriver {
     // (a steer Codex took goes in with its next request: after a tool it ran, or as the person's message in its items)
     const reads = steerReads();
     let steerN = 0, sawFull = false, asked = "", prompted = false;
-    const used = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
-    let usedAny = false;
+    let at = 0, usedAt = 0, told = "";
+    // (what the turn used, so far or, at its end, in all)
+    const used = (over = false) => {
+      if (!mine) return;
+      usedAt = Date.now();
+      const e = usageEvent(over ? mine.meter.sum.take() : mine.meter.sum.list(), { duration_ms: usedAt - at, paid: mine.paid });
+      if (e) emit(e);
+    };
 
-    const end = (outcome: string, message?: string) => {
+    const end = (outcome: string, message?: string, by?: Ended) => {
       if (st.ended) return;
+      used(true);
       st.ended = true;
+      this.waiting.delete(stopWaiting);
       if (!st.began && before) void before.then(freeSlot, freeSlot);
       else if (hold) void hold.then(freeSlot, freeSlot);
       else freeSlot();
@@ -297,8 +409,9 @@ export class CodexDriver {
         const bad = safely(() => { const home = codexHome(me.account), f = findRollout(home, me.thread!); if (f) this.o.onRollout!(chat, f, relative(home, f)); });
         if (bad) emit({ type: "turn_error", code: "persist", message: `Couldn't keep Codex's record of the conversation: ${bad}`.slice(0, 2000) });
       }
-      if (outcome === "error") emit({ type: "turn_error", code: "codex", message: String(message ?? "Codex's turn failed.").slice(0, 2000) });
-      emit({ type: "turn_finished", outcome });
+      if (outcome === "error" && st.out) emit(notSignedIn("codex", account.id));
+      else if (outcome === "error") emit({ type: "turn_error", code: "codex", message: String(message ?? "Codex's turn failed.").slice(0, 2000) });
+      emit({ type: "turn_finished", outcome, ...(by ? { ended: by } : {}) });
       finishP(outcome);
     };
     const toolStarted = (id: string, tool: string, input: string) => {
@@ -325,26 +438,36 @@ export class CodexDriver {
     // (this turn lets go of its process: a dropped one ends now)
     const letGo = () => {
       const me = mine;
-      if (me?.turn === hooks) me.turn = null;
+      if (me?.turn === hooks) { me.turn = null; me.asks.refuse(); }
       if (me?.stale && !me.turn && !me.claims) this.kill(me);
     };
-    const finish = (status: string, err?: string, limit = false) => {
+    const finish = (status: string, err?: string, limit = false, by?: Ended) => {
       if (st.ended) return;
+      // (its process ends with it: the next one reads the sign-in anew)
+      if (st.out && status === "failed" && mine && this.procs.get(chat) === mine) this.drop(chat);
       letGo();
-      if (usedAny) { const cached = Math.min(used.cachedInputTokens, used.inputTokens); emit({ type: "turn_usage", usage: { input_tokens: used.inputTokens - cached, output_tokens: used.outputTokens, cache_read_tokens: cached } }); }
       if (status === "completed") end("completed");
       else if (status === "interrupted") end("interrupted");
       else {
         const words = err ?? lastError ?? "Codex's turn failed.";
         if (limit || sawFull || isLimitError({ message: words })) st.limited = true;
-        end("error", words);
+        end("error", words, by);
       }
     };
     const compacted = () => { try { this.o.onCompact?.(chat); } catch {} };
+    // (Codex keeps the sign-in it has in memory, also when it's refused and the person has signed in with another account
+    //  since: its process ends with this turn, and the next one reads the sign-in there is)
+    const refused = () => { if (this.procs.get(chat) === mine) this.drop(chat); };
     const hooks: Hooks = {
-      end: (outcome, message) => finish(outcome === "error" ? "failed" : outcome, message),
+      end: (outcome, message, by) => finish(outcome === "error" ? "failed" : outcome, message, false, by),
+      runsOn: () => {
+        if (st.ended || !mine) return;
+        const { model, effort } = runs(mine), e = { type: "turn_info", ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, s = JSON.stringify(e);
+        if ((model || effort) && s !== told) { told = s; emit(e); }
+      },
       onNote(m) {
         if (st.ended) return;
+        if (Date.now() - usedAt > USED_MS) used();
         const pr = m.params ?? {};
         // (the subscription full while this turn runs: a failure then is its limit)
         if (m.method === "account/rateLimits/updated") {
@@ -379,14 +502,15 @@ export class CodexDriver {
             const out = it.type === "commandExecution" ? it.aggregatedOutput : it.type === "mcpToolCall" ? (it.error?.message ?? (it.result?.content ?? []).map((x: any) => x?.text ?? "").join("")) : what(it);
             toolFinished(it.id, ok, String(out ?? ""), it.exitCode === 137 || wasKilled(String(out ?? "")));
           }
-        } else if (m.method === "thread/tokenUsage/updated" && pr.tokenUsage?.last) {
-          usedAny = true;
-          for (const key of Object.keys(used) as (keyof typeof used)[]) used[key] += Number(pr.tokenUsage.last[key]) || 0;
         } else if (m.method === "error" && pr.error?.message && !pr.willRetry) {
           lastError = String(pr.error.message);
           if (isLimitError(pr.error)) st.limited = true;
+          if (pr.error.codexErrorInfo === "unauthorized") refused();
+          st.out = isSignedOut(pr.error);
         } else if (m.method === "turn/completed" && pr.turn && pr.turn.id === codexTurn) {
+          if (pr.turn.error) st.out = isSignedOut(pr.turn.error);
           ended = { status: pr.turn.status, err: pr.turn.error?.message, limit: isLimitError(pr.turn.error) };
+          if (pr.turn.error?.codexErrorInfo === "unauthorized") refused();
           settle();
         }
       },
@@ -403,23 +527,38 @@ export class CodexDriver {
       finish(ended.status, ended.err, ended.limit || st.limited);
     };
     const start = async (t: string) => {
-      codexTurn = null; early = []; asked = t; prompted = false;
-      const o = this.o.opts?.(chat) ?? {};
-      try { handing?.(); } catch (e: any) { return finish("failed", `Codex wasn't given the message: ${e?.message ?? e}`); }
+      codexTurn = null; early = []; prompted = false;
+      const o = { ...this.o.opts?.(chat) };
+      // (Codex keeps what a turn chose for the thread's next ones, a thinking level for another model too: with nothing
+      //  chosen now, the thread goes back to what it runs on by default, as the page says it does)
+      const me = mine!;
+      me.moved = null;
+      if (!o.model || !o.effort) {
+        await Promise.race([me.asked, Bun.sleep(USUAL_MS)]);
+        if (st.ended) return;
+        const now = runs(me), model = o.model ?? me.usual.model, effort = o.effort ?? me.usual.effort ?? (model ? me.levels.get(model) : undefined);
+        if (!o.model && model && model !== now.model) o.model = model;
+        if (!o.effort && effort && effort !== (me.effort ?? me.levels.get(o.model ?? now.model ?? ""))) o.effort = effort;
+      }
+      try { asked = t = handing?.(t) ?? t; } catch (e: any) { return finish("failed", `Codex wasn't given the message: ${e?.message ?? e}`); }
+      if (o.model) me.model = o.model;
+      if (o.effort) me.effort = o.effort;
+      hooks.runsOn();
       const r = await mine!.req("turn/start", { threadId: mine!.thread, input: [{ type: "text", text: t }], ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}) });
       if (st.ended) return;
       if (r.error) return finish("failed", String(r.error.message), isLimitError(r.error));
       codexTurn = r.result?.turn?.id ?? null;
+      if (codexTurn) mine!.meter.turns.add(codexTurn);
       if (!codexTurn) return finish("failed", "Codex didn't start a turn");
       const held = early; early = [];
       for (const m of held) { const pr = m.params ?? {}; const of = pr.turnId ?? pr.turn?.id; if (!of || of === codexTurn) hooks.onNote(m); }
     };
     const stopWaiting = () => end("interrupted");
     const begin = async () => {
-      this.waiting.delete(stopWaiting);
       if (st.ended) return;
       if (this.stopped) return end("interrupted");
       st.began = true;
+      at = usedAt = Date.now();
       emit({ type: "turn_started" });
       try {
         const me = await this.ensure(chat, account, () => !st.ended);
@@ -429,7 +568,9 @@ export class CodexDriver {
           return end(this.stopped ? "interrupted" : "error", "Codex stopped.");
         }
         mine = me;
+        if (me.said) me.before = commandsNow(me.p.pid);
         me.turn = hooks;
+        this.waiting.delete(stopWaiting);
         // (its thread was lost: the message again, with what the new one hasn't been told)
         const lost = me.anew;
         me.anew = false;
@@ -438,7 +579,9 @@ export class CodexDriver {
     };
     this.last.set(chat, slot);
     void slot.then(() => { if (this.last.get(chat) === slot) this.last.delete(chat); });
-    if (before) { this.waiting.add(stopWaiting); void before.then(begin, begin); } else void begin();
+    // (till it has its process, which stopAll ends with its turn)
+    this.waiting.add(stopWaiting);
+    if (before) { void before.then(begin, begin); } else void begin();
     const self = this;
     const canSteer = () => !(st.ended || !mine || mine.dead || mine.turn !== hooks || !codexTurn);
     return {
@@ -451,12 +594,16 @@ export class CodexDriver {
         const me = mine;
         if (me && me.turn === hooks) {
           me.turn = null;
+          const cmds = me.stopping = holdCommands(me.p.pid, me.before);
           const endIt = () => { if (self.procs.get(chat) === me) self.procs.delete(chat); if (!me.dead) self.kill(me); };
           // (the next turn waits for Codex's answer: a refusal, or none in time, ends this process (it may still be
-          //  running this turn); either way the next turn starts on its own, never beside this one)
+          //  running this turn); either way the next turn starts on its own, never beside this one. The commands it
+          //  began are held till then, so it takes none of them for one that failed, and goes on; but not for long)
           if (codexTurn && !me.stale && !me.dead) {
+            const soon = setTimeout(cmds, HELD_MS);
             hold = Promise.race([me.req("turn/interrupt", { threadId: me.thread, turnId: codexTurn }), Bun.sleep(INTERRUPT_MS).then(() => ({ error: { message: "no answer" } }))])
-              .then((r: Msg) => { if (r.error && !me.turn && !me.claims) endIt(); });
+              .then((r: Msg) => { clearTimeout(soon); cmds(); me.stopping = undefined; if (r.error && !me.turn && !me.claims) endIt(); });
+            me.asks.refuse();
           } else endIt();
         }
         end("interrupted");

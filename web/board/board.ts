@@ -1853,7 +1853,7 @@ export class Board {
       // (links, buttons, controls, 3D views, and the fields of the item being
       // edited, stay theirs, but for the selected item's grip over them; its
       // frame drags it, as any item's does)
-      if (!gripPress && (e.target as Element).closest?.("a, " + FORM_CONTROLS + ", .board-code-out canvas, .board-editing :is(.mb, .be-md, .be-codebox, .board-code-out)")) return;
+      if (!gripPress && (e.target as Element).closest?.("a, " + FORM_CONTROLS + ", .board-code-out canvas, .board-editing :is(.mb, .me, .be-md, .be-codebox, .board-code-out)")) return;
       cancelAnimationFrame(this.flight);
       const touch = e.pointerType === "touch";
       if (e.pointerType === "pen") this.penSeen = true;

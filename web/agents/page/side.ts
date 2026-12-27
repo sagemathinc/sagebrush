@@ -8,14 +8,18 @@ import { mountBrowser } from "../../workspace/browser";
 import type { FileLocation, LocationEntry } from "../../workspace/locations";
 import { oneTab, openLocationFile } from "./location-file";
 import { mountFilesTree } from "./files";
+import { lockedWords } from "./locked";
+import { SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import { uiNext } from "./ui-flag";
 import { $, toast } from "./dom";
 import { draftsPending, readDrafts } from "./drafts";
 import { mayLeaveThread, renderArtifacts } from "./pane";
 import { renderAll } from "./render";
 import { current, isRunning, save, session, state } from "./session";
+import { hasPlaces } from "./may-use";
 import { FILES, fileMode, leaveFiles, paneOf, saveHome } from "./home";
-import { delegateUi, editor, pairing, setOpenArtifact, workspace } from "./state";
+import { agentChosen } from "./linux-frame";
+import { delegateUi, editor, hostAgents, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { addTab, type OpenInto, placeFor, type TabHow } from "./tabs";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
@@ -83,6 +87,23 @@ export function mountSideSplit() {
 let sideFiles: ReturnType<typeof mountBrowser> | null = null;
 /** The sidebar's files drawn again (a file made elsewhere, Home's New), once they're mounted. */
 export const refreshSideFiles = () => sideFiles?.refresh() ?? Promise.resolve();
+let openAgain = () => {}, hears = false;
+/** The files here are an account's, and it isn't signed in (workspace/signed-in.ts): said in their place, with the way back
+ *  (`open`: lockedWords'). */
+export function showLocked(on: boolean, open: () => void) {
+  const box = $("#side-files-body");
+  box.classList.toggle("locked", on);
+  box.querySelector(".files-locked")?.remove();
+  if (!on) return;
+  openAgain = open;
+  box.append(lockedWords(open));
+  if (hears) return;
+  hears = true;
+  // (said anew once this page has read who is signed in here, or another tab has)
+  const anew = () => box.querySelector(".files-locked")?.replaceWith(lockedWords(openAgain));
+  addEventListener(SIGNED_IN_EVENT, anew);
+  addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY) anew(); });
+}
 export function mountSideFiles() {
   if (sideFiles || !workspace) return;
   // (the next UI: the Files tree, every place's files (page/files.ts mountFilesTree); the classic UI: the file browser)
@@ -139,14 +160,23 @@ export async function openFromSide(e: Entry, how: "here" | "tab", tab: TabHow = 
   setOpenArtifact(id);
   renderArtifacts();
 }
+/** Whether somebody was chosen for this chat: an open model, Claude or Codex in the browser, a host's agent. A new chat
+ *  asked for is never this one: its first message would go to them. */
+const picked = (id: string) => !!pageAgent?.has(id) || !!agentChosen(id) || !!hostAgents?.has(id);
+/** The chat shown, a first visit's own: this browser's only one, and nobody has used it yet: nothing said in it, no file,
+ *  no agent, name or places of its own, and nothing in its box. */
+export function shownUnused(): boolean {
+  const t = state.threads.find((x) => x.id === state.current);
+  return !!t && state.threads.length === 1 && !picked(t.id) && !hasPlaces(t.id) && !t.entries.length && !t.artifacts.length && !t.pinned && t.title === "New chat" && !(editor.value.trim() || (draftsPending.get(t.id) ?? readDrafts()[t.id] ?? "").trim());
+}
 // (a new chat asked for from the Files page's Agents section: the chat shown, if it is still empty (the first visit's
-//  own fresh chat, say, with no draft in its composer), rather than a second empty one beside it; `starting`: asked for
+//  own fresh chat, say, with no draft in its composer and nobody chosen for it), rather than a second empty one beside it; `starting`: asked for
 //  by the address the page opened with)
 export const newFromFiles = (starting = false): void => {
   // (the next UI: Home shown is left for the chat first)
   if (fileMode) { void leaveFiles().then((ok) => { if (ok) newFromFiles(); }); return; }
   const id = current().id, draft = editor.value.trim() || (draftsPending.get(id) ?? readDrafts()[id] ?? "").trim();
-  if (delegateUi.showing() === null && current().entries.length === 0 && !draft) { setOpenArtifact(null); renderAll(); editor.focus(); return; }
+  if (delegateUi.showing() === null && current().entries.length === 0 && !draft && !picked(id)) { setOpenArtifact(null); renderAll(); editor.focus(); return; }
   // (the next UI, as the page starts: made at once, with nothing open yet to leave, so the address never names the chat
   //  before it and Back goes to where the person came from)
   if (starting && uiNext()) { session.newThread(); setOpenArtifact(null); return; }
@@ -210,6 +240,9 @@ export function mountSideToggle() {
   };
   new MutationObserver(back).observe(document.body, { attributeFilter: ["class"] });
   small.addEventListener("change", back);
+  // (open over the page, a press beside it closes it, and does nothing else there)
+  const side = document.querySelector<HTMLElement>("nav.side");
+  side?.addEventListener("click", (ev) => { if (ev.target === side && ev.clientX >= side.getBoundingClientRect().right) document.body.classList.remove("nav-open"); });
   addEventListener("keydown", (ev) => {
     if (ev.defaultPrevented || ev.altKey || ev.shiftKey || !(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== "b") return;
     if ((ev.target as HTMLElement | null)?.closest?.("[contenteditable=''],[contenteditable='true']")) return;

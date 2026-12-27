@@ -6,14 +6,17 @@
 // a chat removed from elsewhere with words in its box; a file with text not saved as its host is forgotten; the same
 // host paired again in the same page; Forget in the classic UI.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-more.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -50,7 +53,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
@@ -60,12 +63,12 @@ try {
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
-  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch (e) { return notYet(e); } };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -84,7 +87,7 @@ try {
     if (!(await ev(`!!document.querySelector("#editor textarea")`))) {
       const [x, y] = await ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-      await until(`!!document.querySelector("#editor textarea")`, 5000).catch(() => {});
+      await until(`!!document.querySelector("#editor textarea")`, 5000).catch(notYet);
     }
     await ev(`(document.querySelector("#editor textarea")?.focus(), true)`);
   };
@@ -92,13 +95,14 @@ try {
   const turns = (k) => `document.querySelectorAll("#log .turn").length === ${k} && !/Working|Thinking…/.test(${log})`;
 
   // (the page's messages to the host held back `__slow` ms, in order: what a slow line does; nothing heard from it while
-  //  `__deaf`)
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const s = WebSocket.prototype.send, q = []; let t = 0; window.__slow = +(sessionStorage.getItem('__slow0') ?? 0); const add = WebSocket.prototype.addEventListener, on = Object.getOwnPropertyDescriptor(WebSocket.prototype, "onmessage"), hear = (f) => f && function (e) { if (!window.__deaf) return f.call(this, e); }; WebSocket.prototype.addEventListener = function (k, f, ...r) { return add.call(this, k, k === "message" && typeof f === "function" ? hear(f) : f, ...r); }; Object.defineProperty(WebSocket.prototype, "onmessage", { ...on, set(f) { on.set.call(this, hear(f)); } }); const pump = () => { t = 0; while (q.length && q[0].at <= Date.now()) { const { w, x } = q.shift(); if (w.readyState === 1) s.call(w, x); } if (q.length) t = setTimeout(pump, q[0].at - Date.now()); }; WebSocket.prototype.send = function (x) { q.push({ at: Date.now() + (window.__slow ?? 0), w: this, x }); if (!t) pump(); }; })()` });
+  //  `__deaf`; `__line`: the line it wrote to last)
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const s = WebSocket.prototype.send, q = []; let t = 0; window.__slow = +(sessionStorage.getItem('__slow0') ?? 0); const add = WebSocket.prototype.addEventListener, on = Object.getOwnPropertyDescriptor(WebSocket.prototype, "onmessage"), hear = (f) => f && function (e) { if (!window.__deaf) return f.call(this, e); }; WebSocket.prototype.addEventListener = function (k, f, ...r) { return add.call(this, k, k === "message" && typeof f === "function" ? hear(f) : f, ...r); }; Object.defineProperty(WebSocket.prototype, "onmessage", { ...on, set(f) { on.set.call(this, hear(f)); } }); const pump = () => { t = 0; while (q.length && q[0].at <= Date.now()) { const { w, x } = q.shift(); if (w.readyState === 1) s.call(w, x); } if (q.length) t = setTimeout(pump, q[0].at - Date.now()); }; WebSocket.prototype.send = function (x) { window.__line = this; q.push({ at: Date.now() + (window.__slow ?? 0), w: this, x }); if (!t) pump(); }; })()` });
   // (and the page's opening held back while the session says so: its files wait for a lock)
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { if (!sessionStorage.getItem("__late")) return; const r = LockManager.prototype.request; window.__opening = true; setTimeout(() => (window.__opening = false), 3000); LockManager.prototype.request = async function (...a) { while (window.__opening) await new Promise((f) => setTimeout(f, 50)); return r.apply(this, a); }; })()` });
   const slow = (ms) => ev(`(window.__slow = ${ms}, true)`);
   const type = async (t) => { await box(); await send("Input.insertText", { text: t }); await sleep(60); };
-  const empty = async () => { await box(); await ev(`(document.querySelector("#editor textarea").select(), true)`); for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }); await sleep(100); };
+  // (paragraph by paragraph, from the last: what came back is above the one being written)
+  const empty = async () => { await box(); do { await ev(`(document.querySelector("#editor textarea").select(), true)`); for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }); await sleep(100); } while (await ev(`!!${inBox}.trim()`)); };
   const inBox = text("#editor"), chatNow = () => ev(`new URLSearchParams(location.search).get("chat")`);
   // (its row waited for: a host just paired again says it's connected before its chats are listed, and click() on a row
   //  that isn't there does nothing)
@@ -117,7 +121,7 @@ try {
   const menu = async (id, label) => { await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').closest(".trow").querySelector(".thread-more").click(), true)`); await until(`!!document.querySelector(".tmenu")`, 3000); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === ${JSON.stringify(label)}).click(), true)`); };
   const pinned = (id) => ev(`!!document.querySelector('#threads .thread[data-thread="${id}"]')?.closest(".trow").querySelector(".tpin")`);
   const dlg = `document.querySelector("dialog.host-chat-dlg[open]")`, select = (label) => `[...(${dlg}?.querySelectorAll("label.hcs-row") ?? [])].find((l) => l.firstChild.textContent === ${JSON.stringify(label)})?.querySelector("select")`;
-  const done = () => ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Done").click(), true)`);
+  const done = () => ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Save").click(), true)`);
   await go(`${origin}/agents/?speed=20&setup=1`);
   await gone();
   exceptions = [];
@@ -126,6 +130,30 @@ try {
   await say("the first chat");
   const A = await made();
 
+  // ---- Handle and tags…: what agents there write to each other by; and what holds for all of them there
+  {
+    const box = (label) => `[...(${dlg}?.querySelectorAll("label.hcs-row") ?? [])].find((l) => l.firstChild.textContent === ${JSON.stringify(label)})?.querySelector("input")`, tick = (i) => `${dlg}?.querySelectorAll(".clq-tick input")[${i}]`;
+    const open = async () => { await menu(A, "Handle and tags…"); return seen(`!!${dlg}?.querySelector(".primary:not(:disabled)")`, 8000); };
+    const fill = (label, v) => ev(`(Object.assign(${box(label)}, { value: ${JSON.stringify(v)} }), true)`), save = () => ev(`(${dlg}.querySelector(".primary").click(), true)`), closed = () => seen(`!${dlg}`, 8000);
+    const mine = () => H.messages.directory().find((x) => x.conversation === A), B = H.chats.create("codex", "Other one").id;
+    H.messages.setAgent(B, { handle: "builder", tags: ["paper"] });
+    ok("HM-names-open", await open() && (await ev(`${box("Handle")}.value + ${box("Tags")}.value`)) === "" && (await ev(`${tick(0)}.checked && !${tick(1)}.checked`)), "a chat's menu: Handle and tags…, none yet; its host's agents may read each other's chats, and their messages go", await ev(`${dlg}?.innerText`));
+    await fill("Handle", "builder"); await fill("Tags", "Paper, #data data"); await save();
+    ok("HM-names-taken", await seen(`/Not saved: .*@builder is taken/.test(${dlg}?.innerText ?? "")`, 8000) && !mine() && (await ev(`${box("Tags")}.value`)) === "Paper, #data data", "a handle another chat there has: said, what was typed stays", await ev(`${dlg}?.innerText`));
+    await fill("Handle", "@writer"); await save();
+    ok("HM-names-saved", await closed() && mine()?.handle === "writer" && mine().tags.join() === "paper,data", "saved on the host, the tags as they're meant", mine());
+    ok("HM-names-write", !(await H.tools.call(A, "send_message", { to: "builder", text: "hello builder" })).isError, "…and its agent can write to the one with a tag in common");
+    await open();
+    ok("HM-names-kept", await ev(`${box("Handle")}.value === "writer" && ${box("Handle")}.disabled && getComputedStyle(${box("Handle")}).opacity < 0.7 && ${box("Tags")}.value === "paper, data"`), "opened again: the handle is there for good, and looks it; the tags can change");
+    await fill("Tags", ""); await ev(`(${tick(0)}.click(), ${tick(1)}.click(), true)`); await save();
+    ok("HM-names-all", await closed() && !mine().tags.length && H.messages.isPaused() && !H.xchat.settings().agents, "no tag, their messages held, no reading of each other's chats: each saved", [mine(), H.messages.isPaused(), H.xchat.settings()]);
+    await open();
+    ok("HM-names-shown", await ev(`!${tick(0)}.checked && ${tick(1)}.checked`), "…and shown so the next time");
+    await ev(`(${tick(0)}.click(), ${tick(1)}.click(), true)`); await save();
+    ok("HM-names-back", await closed() && !H.messages.isPaused() && H.xchat.settings().agents, "…and back");
+    H.chats.remove(B); await sleep(300);
+  }
+
   // ---- a chat there has no notes: none is offered; a message too long to be sent: said, and a file of it instead
   await click("#send-mode");
   ok("HM-no-note", await ev(`document.querySelector("#send-primary").checkVisibility() && !document.querySelector("#note").checkVisibility()`), "the send menu offers no note in a chat there", await ev(text("#send-menu")));
@@ -133,11 +161,15 @@ try {
   const long = `start ${"word ".repeat(14_000)}end`, toastSays = text("#toast");
   await say(long);
   ok("HM-too-long", await seen(`/This message has 70,009 characters; at most 64,000 can be sent\\./.test(${toastSays})`, 5000) && said(A).length === 1 && /start/.test(await ev(`document.querySelector("#editor textarea")?.value ?? ${inBox}`)), "a message too long: how long it is and may be is said, and it stays in its box", { toast: await ev(toastSays), said: said(A).length });
+  await ev(`(document.querySelector("#toast .toast-act").focus(), true)`);
   await click("#toast .toast-act");
-  ok("HM-too-long-file", await seen(`/^File: [^\\n]*message\\.md$/.test(${inBox}.trim())`, 10000) && readFileSync(join(home, "Attachments", "message.md"), "utf8") === long, "…and attached as a file by one press, its line in the box instead", (await ev(inBox)).slice(0, 200));
+  ok("HM-too-long-file", await seen(`/^File: [^\\n]*message\\.md\`?$/.test(${inBox}.trim())`, 10000) && readFileSync(join(home, "Attachments", "message.md"), "utf8") === long, "…and attached as a file by one press, its line in the box instead", (await ev(inBox)).slice(0, 200));
+  await seen(`!!document.activeElement?.closest("#editor")`, 3000);
+  await send("Input.insertText", { text: " and this" });
+  ok("HM-too-long-go-on", await seen(`/message\\.md\\S* and this$/.test(${inBox}.trim())`, 3000), "…the keyboard in the box after it: what's typed goes on from there", (await ev(inBox)).slice(0, 200));
   await empty();
   // (blanks at its end: the same)
-  const blanks = "word ".repeat(12_801), fileLine = /^File: [^\n]*message[^\n]*\.md$/;
+  const blanks = "word ".repeat(12_801), fileLine = /^File: [^\n]*message[^\n]*\.md`?$/;
   await say(blanks); await seen(`/64,004 characters/.test(${toastSays})`, 5000); await click("#toast .toast-act");
   ok("HM-too-long-blanks", await seen(`${fileLine}.test(${inBox}.trim())`, 10000) && readFileSync(join(home, "Attachments", "message (2).md"), "utf8") === blanks, "…also one that ends in blanks, all of it", (await ev(inBox)).slice(0, 200));
   await empty();
@@ -165,6 +197,13 @@ try {
     await pick(A);
   }
 
+  // ---- a long message sent from the chat's end: the end stays in view, with its reply
+  {
+    const below = `(() => { const l = document.querySelector("#log"); return Math.round(l.scrollHeight - l.scrollTop - l.clientHeight); })()`, long = (n) => `${n}\n\n${"A long paragraph of many words. ".repeat(60)}`;
+    for (const n of ["first", "second"]) { const k = await ev(`document.querySelectorAll("#log .turn").length`); await say(long(n)); await until(turns(k + 1), 15000); await sleep(300); }
+    ok("HM-long-seen", (await ev(below)) < 5 && (await ev(`document.querySelector("#log").scrollHeight > document.querySelector("#log").clientHeight + 200`)), "a long message sent: the end of the chat is in view, with the reply", { below: await ev(below) });
+  }
+
   // ---- a model the host refuses: the message never runs with another
   await newThere();
   const N = await shownId();
@@ -186,16 +225,17 @@ try {
 
   // ---- a choice whose answer was lost, then the default: the default it is
   const pickIn = (label, at) => ev(`(() => { const s = ${select(label)}; s.selectedIndex = ${at}; s.dispatchEvent(new Event("change")); return s.value; })()`);
+  const pickTo = (label, v) => ev(`(() => { const s = ${select(label)}; s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event("change")); return s.value; })()`);
   const refuse = (first) => { at["chat.set"] = async (raw) => { if (first) await call0.call(line.table, "chat.set", raw, line.ctx); return { error: { code: -32000, message: "not now" } }; }; };
   const settle = async (words) => { await say(words); await until(`${inBox}.includes(${JSON.stringify(words)}) && !${log}.includes(${JSON.stringify(words)})`, 8000); await sleep(300); delete at["chat.set"]; };
   const newest = () => H.chats.list().reduce((a, b) => (b.created > a.created ? b : a)).id;
   await newThere();
   await click("#who"); await until(`(${select("Thinking")}?.options.length ?? 0) > 1`, 8000);
-  await pickIn("Thinking", 1); await done();
+  await pickTo("Thinking", "high"); await done();
   refuse(true); await settle("think as usual");
   const T0 = newest(), took = H.chats.get(T0).meta.effort;
   await click("#who"); await until(`(${select("Thinking")}?.options.length ?? 0) > 1`, 8000);
-  await pickIn("Thinking", 0); await done();
+  await pickTo("Thinking", ""); await done();
   await box(); await enter();
   const T = await made();
   ok("HM-lost-default", T === T0 && !!took && !H.chats.get(T).meta.effort && said(T).join() === "think as usual", "a choice the host took without saying so, then the default: the message runs with the default", { T, T0, took, effort: H.chats.get(T).meta.effort });
@@ -205,13 +245,13 @@ try {
   const refused = async (words) => { await newThere(); await click("#who"); await until(`(${select("Thinking")}?.options.length ?? 0) > 1`, 8000); await pickIn("Thinking", 1); await done(); refuse(false); await settle(words); return newest(); };
   const E1 = await refused("never mind this one"), D1 = await shownId();
   await empty();
-  await until(`!/never mind/.test(${inBox})`, 3000).catch(() => {});
+  await until(`!/never mind/.test(${inBox})`, 3000).catch(notYet);
   let lists = 0, removals = 0;
   at["chat.list"] = (raw) => { lists++; return call0.call(line.table, "chat.list", raw, line.ctx); };
   at["chat.remove"] = (raw) => { removals++; return call0.call(line.table, "chat.remove", raw, line.ctx); };
   await slow(650);
   await pick(A);
-  ok("HM-left-empty", await seen(`${onPage}.includes("${E1}") && !${onPage}.includes("${D1}")`, 5000), "a new chat refused and then left without a word in it: an empty chat of the host's list", await ev(onPage));
+  ok("HM-left-empty", await seen(`!${onPage}.includes("${E1}") && !${onPage}.includes("${D1}")`, 5000) && !!H.chats.get(E1), "a new chat refused and then left without a word in it: not listed, and still there on the host", await ev(onPage));
   let t0 = Date.now(); while (!lists && Date.now() - t0 < 1500) await sleep(20);
   await there("chat.send", { conversation: E1, id: "phone0", text: "written just then" });
   await sleep(2500);
@@ -274,11 +314,12 @@ try {
   ok("HM-effort", early === "high" && other === "high" && late === "high" && H.chats.get(A).meta.effort === "high", "the settings opened before the host's choices came: the thinking level set is shown and stays, another model chosen too", { early, other, late, there: H.chats.get(A).meta.effort });
 
   // ---- the host's own page: who is paired with it, and its chats as they work
-  at["device.list"] = async (raw) => { const r = await call0.call(line.table, "device.list", raw, line.ctx); r.result.devices.push({ name: "Firefox on Linux", lastUsed: Date.UTC(2026, 10, 3, 12) }); return r; };
+  at["host.facts"] = async (raw) => { const r = await call0.call(line.table, "host.facts", raw, line.ctx); r.result.devices.push({ name: "Firefox on Linux", lastUsed: Date.UTC(2026, 10, 3, 12) }); return r; };
   await click(`#threads .thost[data-key="host:${ID}"] .thost-name`);
+  await ev(`(document.querySelector("dialog.host-page-dlg[open] details.hp-details").open = true)`);
   const page = text("dialog.host-page-dlg[open]");
   ok("HM-paired-with", await seen(`/\\(this browser\\)/.test(${page}) && /Firefox on Linux, last used/.test(${page})`, 5000), "the host's page names the browsers paired with it", await ev(page));
-  delete at["device.list"];
+  delete at["host.facts"];
   ok("HM-idle", !/working now/.test(await ev(page)), "(nothing runs)");
   await ev(`(window.__forget = [...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => /^Forget/.test(b.textContent)), window.__forget.focus(), true)`);
   await there("chat.send", { conversation: A, id: "fromelsewhere", text: "slow and long" });
@@ -331,6 +372,12 @@ try {
     await until(`/Named meanwhile/.test(${side})`, 5000);
     await press("Escape");
     ok("HM-key-settings", !(await ev(`!!${dlg}`)) && (await on()) === W, "a chat's settings closed with Escape: the focus on its row again", { W, on: await on() });
+    // (closed, and the message box pressed in the same moment: the browser says that a dialog closed only after it did)
+    await keyed(W, "Agent and model…");
+    await until(`!!${dlg}`, 5000);
+    await ev(`(() => { ${dlg}.close(); const box = document.querySelector("#editor textarea, #editor .mb-block"); if (box.matches("textarea")) box.focus(); else for (const t of ["mousedown", "mouseup", "click"]) box.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, detail: 1 })); return true; })()`);
+    const inBox = () => ev(`!!document.activeElement?.closest("#editor")`), pressed = await inBox(); await sleep(300);
+    ok("HM-key-closed", pressed && (await inBox()), "…and stays in the message box pressed just as they closed", [pressed, await on()]);
     const l = await ev(onPage), next = l[l.indexOf(T) + 1] ?? l[l.indexOf(T) - 1];
     await keyed(T, "Delete");
     await until(`!${onPage}.includes("${T}")`, 8000); await sleep(200);
@@ -418,16 +465,27 @@ try {
   const theirs = `/written by the stub: example\\.txt/.test(${pane})`;
   await until(theirs, 15000); await sleep(1500);
   const F1 = await shownId();
-  let tell; const told = new Promise((r) => (tell = r)); let asked = 0;
-  at["chat.list"] = async () => { asked++; await told; };
+  // (its list, which names that folder, is refused till then, not held: a page that gets no answer reads the chat all the
+  //  same, but only once it has waited 15 s for one)
+  let asked = 0;
+  at["chat.list"] = async () => { asked++; return { error: { code: -32000, message: "not yet" } }; };
   // (nor does this browser have the chat kept, with its files where they are: only that it's in the host's list)
   await ev(`new Promise((done) => { const q = indexedDB.open("sagebrush-host-chats-v1"); q.onsuccess = () => { const names = [...q.result.objectStoreNames], t = q.result.transaction(names, "readwrite"); for (const n of names) t.objectStore(n).clear(); t.oncomplete = () => { q.result.close(); done(true); }; }; })`);
   await go(`${origin}/agents/?speed=20&chat=${F1}`);
   await until(`/tool example\\.txt/.test(${log})`, 15000);
   await until(`!!document.querySelector("#log [data-artifact]")`, 8000); await click("#log [data-artifact]");
-  let wrong = false; for (let i = 0; i < 20; i++) { wrong ||= await ev(`/LOCAL CONTENT/.test(${pane})`); await sleep(100); }
-  const early2 = await ev(pane); tell(); delete at["chat.list"];
-  ok("HM-same-name", asked > 0 && !wrong && await seen(theirs, 10000) && !(await ev(`/LOCAL CONTENT/.test(${pane})`)), "a file the agent on the host made, of a name this browser has too, before the host has said its folder: never this browser's, and the host's once it has", { asked, wrong, early: early2, pane: await ev(pane) });
+  let wrong = false; const look = async () => { wrong ||= await ev(`/LOCAL CONTENT/.test(${pane})`); };
+  for (let i = 0; i < 20; i++) { await look(); await sleep(100); }
+  const early2 = await ev(pane), unlisted = asked;
+  // (the file is another by now: what the page has of it so far came with the chat, and only the host's own file has these
+  //  words)
+  const file = join(hostOpts.work, "example.txt"), had = readFileSync(file, "utf8"), theirsNow = `/changed on the host since/.test(${pane})`;
+  writeFileSync(file, "changed on the host since\n");
+  // (then the line drops, and joined again the page asks for the list again, and gets it)
+  delete at["chat.list"]; await ev(`(window.__line.close(), true)`);
+  let read = false; for (const t = Date.now(); !read && Date.now() - t < 10000; await sleep(50)) { await look(); read = await ev(theirsNow); }
+  await sleep(300); await look();
+  ok("HM-same-name", unlisted > 0 && /written by the stub/.test(had) && /written by the stub/.test(early2) && read && !wrong, "a file the agent on the host made, of a name this browser has too, before the host has said its folder: never this browser's, and the host's own once it has", { unlisted, wrong, read, had, early: early2, pane: await ev(pane) });
 
   // ---- a file beside a chat there, typed in while the host is away, and the host forgotten
   writeFileSync(join(home, "notes.txt"), "first line\n");
@@ -451,6 +509,14 @@ try {
   ok("HM-unsaved-text", /typed while away/.test(await ev(`JSON.stringify({ ...sessionStorage })`)), "…with the text", await ev(`Object.keys(sessionStorage)`));
   await go(`${origin}/agents/?speed=20&home=1`);
   ok("HM-unsaved-reload", await seen(`/notes\\.txt/.test(${text("#artifacts")}) && /aren.t saved/.test(${text("#artifacts")})`, 8000), "…also after a reload", await ev(text("#artifacts")));
+
+  // (the host is forgotten for good: the text itself is there, to copy or download, under the host's name)
+  const barButton = (label) => `[...document.querySelectorAll("#artifacts .pane-bar button")].find((b) => b.textContent === ${JSON.stringify(label)})`;
+  const copied = `(async () => { let got = ""; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { got = t; } } }); ${barButton("Copy")}?.click(); await new Promise((r) => setTimeout(r, 200)); return got; })()`;
+  const saved = `(async () => { let got = ""; const f = URL.createObjectURL; URL.createObjectURL = (b) => { got = b; return f.call(URL, b); }; ${barButton("Download a copy")}?.click(); URL.createObjectURL = f; return got ? await got.text() : ""; })()`;
+  const shownText = async () => ({ pane: await ev(text("#artifacts")), copy: await ev(copied), file: await ev(saved) });
+  const s1 = await shownText();
+  ok("HM-unsaved-shown", /typed while away/.test(s1.pane) && /lab box was forgotten/.test(s1.pane) && !/machine:/.test(s1.pane) && s1.copy === "first line\ntyped while away" && s1.file === s1.copy, "…the text itself shown, the host by its name, with Copy and Download", s1);
 
   // ---- the same where this tab's storage is full: the text is only in the file's tab, which goes to Home as it is
   const again = async () => { H = startHost({ ...hostOpts, port: hostPort }); await gone(); await go(`${origin}/agents/?speed=20#${H.transport.pairing().query}`); await pairUp(); };
@@ -476,8 +542,31 @@ try {
   const copyName = `(async () => { let got = ""; const f = URL.createObjectURL; URL.createObjectURL = (b) => { got = b; return f.call(URL, b); }; [...document.querySelectorAll("#artifacts .pane-bar button")].find((b) => /Download/.test(b.textContent))?.click(); URL.createObjectURL = f; return got ? await got.text() : ""; })()`;
   ok("HM-unsaved-full", await seen(`document.body.classList.contains("file-main") && /notes\.txt/.test(${text("#artifacts")}) && [...document.querySelectorAll("#artifacts .pane-bar button")].some((b) => /Download/.test(b.textContent))`, 8000) && /typed with no room/.test(await ev(copyName)), "text not saved that this tab's storage had no room for, its host forgotten: in Home, to download", { pane: await ev(text("#artifacts")), home: await ev("document.body.className") });
 
+  // ---- a file open in Home with text not saved, the host forgotten in another tab
+  await go(`${origin}/nothing-here`).catch(notYet);
+  await again();
+  await ev(`(document.querySelector("#brand")?.click(), true)`);
+  await openAway("typed as another tab forgets");
+  const question = await ev(`(async () => { const k = "sb-host-file-kept:" + JSON.stringify(["machine:${ID}", "/c.py", "closed"]); localStorage.setItem(k, JSON.stringify({ text: "x", base: null, at: Date.now() })); const f = window.confirm; let q = ""; window.confirm = (t) => { q = t; return false; }; document.querySelector('#threads .thost[data-key="host:${ID}"] .thost-name').click(); await new Promise((r) => setTimeout(r, 300)); [...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => /^Forget/.test(b.textContent)).click(); await new Promise((r) => setTimeout(r, 100)); window.confirm = f; document.querySelector("dialog.host-page-dlg")?.close(); localStorage.removeItem(k); return q; })()`);
+  ok("HM-forget-says", /What you typed in c\.py isn't saved there yet/.test(question), "Forget: its question names the files whose unsaved text goes too", question);
+  {
+    const t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?${encodeURIComponent(`${origin}/nothing-here`)}`, { method: "PUT" }).then((r) => r.json()), w = new WebSocket(t.webSocketDebuggerUrl);
+    await socketOpen(w);
+    // (once that tab is on the site: before, it has no storage of the site's to take them out of)
+    let there = false;
+    for (const end = Date.now() + 10000; !there && Date.now() < end; await sleep(50)) {
+      const params = { expression: `location.origin === ${JSON.stringify(origin)} && (localStorage.removeItem("sb-hosts-v1"), true)`, returnByValue: true };
+      there = await browserCall("Runtime.evaluate", params, (r) => { w.onmessage = (e) => r(JSON.parse(e.data).result?.result?.value === true); w.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params })); });
+    }
+    if (!there) throw new Error("timeout: the other tab isn't on the site");
+    w.close(); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`);
+  }
+  await until(`!document.querySelector("#threads .thost")`, 10000); await sleep(300);
+  const s2 = await shownText();
+  ok("HM-unsaved-elsewhere", /typed as another tab forgets/.test(s2.pane) && /lab box was forgotten/.test(s2.pane) && !/machine:/.test(s2.pane) && /typed as another tab forgets/.test(s2.copy) && s2.file === s2.copy, "a host forgotten in another tab: the text of its file open here is shown, to copy or download", s2);
+
   // ---- a file there beside a chat of this browser's, typed in while the host is away, and a sign-out in another tab
-  await go(`${origin}/nothing-here`).catch(() => {});
+  await go(`${origin}/nothing-here`).catch(notYet);
   await again();
   await click(`#new`); await until(`!!document.querySelector(".new-menu")`, 3000);
   await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`);
@@ -516,11 +605,20 @@ try {
   await until(`!!document.querySelector("#sb-hosts-btn")`, 8000);
   await click("#sb-hosts-btn");
   await until(`!!document.querySelector("dialog.sb-hosts-dlg .sb-forget")`, 5000);
+  // (text of two files typed in tabs closed since: asked here too, each file told apart, and nothing gone on Cancel)
+  const asks = await ev(`(async () => { const ks = ["/a/report.txt", "/b/report.txt"].map((p) => "sb-host-file-kept:" + JSON.stringify([JSON.parse(localStorage.getItem("sb-hosts-v1"))[0].id, p, "closed"].map((x, i) => (i ? x : "machine:" + x)))); for (const k of ks) localStorage.setItem(k, JSON.stringify({ text: "x", base: null, at: Date.now() })); const f = window.confirm; let q = ""; window.confirm = (t) => { q = t; return false; }; document.querySelector("dialog.sb-hosts-dlg .sb-forget").click(); await new Promise((r) => setTimeout(r, 500)); window.confirm = f; const left = ks.filter((k) => localStorage.getItem(k)).length, hosts = JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length; for (const k of ks) localStorage.removeItem(k); return { q, left, hosts }; })()`);
+  ok("HM-forget-list", /\/a\/report\.txt, \/b\/report\.txt isn't saved there yet/.test(asks.q) && asks.left === 2 && asks.hosts === 1, "Forget in the hosts' list: asked where text would go with it, and Cancel keeps both", asks);
   await click("dialog.sb-hosts-dlg .sb-forget");
   await until(`JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length === 0`, 15000);
   await sleep(800);
   const k1 = JSON.parse(await ev(kept));
   ok("HM-classic", k0.dbs.includes("sagebrush-host-chats-v1") && k0.lists?.includes(A) && k0.drafts?.includes("words kept here") && !k1.dbs.includes("sagebrush-host-chats-v1") && !k1.lists?.includes(A) && !k1.drafts?.includes("words kept here"), "Forget in the classic UI: the list, the words and the copies the next UI kept go", { k0: { ...k0, lists: k0.lists?.length }, k1 });
+  // (copies still there when the next UI opens, their host forgotten: they go as it starts)
+  const COPY = `new Promise((ok) => { const o = indexedDB.open("sagebrush-host-chats-v1", 1); o.onupgradeneeded = () => { for (const s of ["chats", "seen"]) o.result.createObjectStore(s, { keyPath: ["host", "chat"] }); }; o.onsuccess = () => { const t = o.result.transaction(["chats", "seen"], "readwrite"); t.objectStore("chats").put({ host: "gone", chat: "c", at: 1, last: 1, turnSeq: 0, json: "{}" }); t.objectStore("seen").put({ host: "gone", chat: "c", at: 1 }); t.oncomplete = () => { o.result.close(); ok(true); }; }; })`;
+  await ev(COPY); const copyThere = JSON.parse(await ev(kept)).dbs.includes("sagebrush-host-chats-v1");
+  await go(`${origin}/agents/?speed=20&ui=next`);
+  let copyLeft = true; for (let i = 0; copyLeft && i < 50; i++) { await sleep(100); copyLeft = JSON.parse(await ev(kept)).dbs.includes("sagebrush-host-chats-v1"); }
+  ok("HM-next-start", copyThere && !copyLeft, "copies of a forgotten host's chats still there as the next UI opens: gone", { copyThere, copyLeft });
   ok("HM-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

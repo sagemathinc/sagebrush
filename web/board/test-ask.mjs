@@ -74,7 +74,8 @@ const note = (id) => node(id).then((x) => x?.note);
 
 try {
   for (const m of ["Page.enable", "Runtime.enable"]) await send(m);
-  await send("Page.navigate", { url: `${base}board/` });
+  // (what a note is written in here is the plain box; the Markdown editor has a suite of its own, test-md-notes.mjs)
+  await send("Page.navigate", { url: `${base}board/?editor=plain` });
   if (!(await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000))) throw new Error("the page's board was not shown");
   await ev("localStorage.clear()");
   await ev(`window.sagebrush.board.load(${JSON.stringify(DOC)}).then(() => 1)`);
@@ -463,6 +464,10 @@ try {
   // (page one's q: 5, wrong, "page one says no"; page two's: 2, right; page 1 shown)
   await onPage(1);
   await ev(`window.sagebrush.board.edit((d) => { d.pages.reverse(); }).then(() => 1)`);
+  await sleep(500);
+  pt = await ev(q$(Q, "?.textContent"));
+  check(/Page one: 1\?/.test(pt) && !/page two/.test(pt), "the pages reordered by an agent: the page looked at stays on the screen, now the second: " + String(pt).slice(0, 160));
+  await ev(`document.querySelector('[data-sbb="pgprev"]').click(), 1`);
   await onPage(2);
   await sleep(500);
   pt = await ev(q$(Q, ".textContent"));

@@ -327,6 +327,30 @@
    "pr": 20257
   },
   {
+   "name": "sage_all.graphs",
+   "kind": true,
+   "old": "(constant)",
+   "new": "(function)",
+   "reason": "The existing graph generator object now accepts calls to enumerate graphs of a given order, as in Sage 10.10. Its named graph constructors remain available.",
+   "pr": 20164
+  },
+  {
+   "name": "numpy.random.MT19937",
+   "kind": true,
+   "old": "(function)",
+   "new": "(class)",
+   "reason": "In NumPy, MT19937 is a class (isinstance(rng.bit_generator, np.random.PCG64)). The function that stood in for it takes the same calls. It returned a RandomState seeded the legacy way; the class is NumPy's bit generator, seeded by SeedSequence, whose stream differs, as NumPy's does.",
+   "pr": 22897
+  },
+  {
+   "name": "numpy.random.PCG64",
+   "kind": true,
+   "old": "(function)",
+   "new": "(class)",
+   "reason": "In NumPy, PCG64 is a class (isinstance(rng.bit_generator, np.random.PCG64)). The function that stood in for it takes the same calls.",
+   "pr": 22897
+  },
+  {
    "name": "matplotlib.pyplot.Axes.pie",
    "old": "(self, x, labels=, colors=, autopct=, startangle=, **kw=)",
    "new": "(self, x, explode=, labels=, colors=, autopct=, pctdistance=, shadow=, labeldistance=, startangle=, radius=, counterclock=, wedgeprops=, textprops=, center=, frame=, rotatelabels=, *, normalize=, hatch=, data=)",
@@ -385,6 +409,22 @@
    "upstream": "matplotlib 3.11.1",
    "reason": "Matplotlib 3.11.1's own Axes3D.scatter signature (inspect.signature): xs, ys, zs, zdir, s, c, depthshade, *args, keyword-only depthshade_minalpha and axlim_clip (its data= is taken in **kwargs here). The 3-D Axes inherited the 2-D signature, whose third positional argument is s where Matplotlib's is zs. Calling scatter on a 3-D Axes raised NotImplementedError before, so no call that worked changes its meaning.",
    "pr": 15224
+  },
+  {
+   "name": "tempfile.NamedTemporaryFile",
+   "kind": true,
+   "old": "(class)",
+   "new": "(function)",
+   "reason": "CPython 3.14.10's NamedTemporaryFile is a function that returns a _TemporaryFileWrapper; tempfile is now CPython's own module. The same calls work, with the same parameters; the class was Sagebrush's stand-in, and isinstance(f, tempfile.NamedTemporaryFile) is a TypeError in CPython.",
+   "pr": 23240
+  },
+  {
+   "name": "tempfile.NamedTemporaryFile.close",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "CPython 3.14.10",
+   "reason": "Never there upstream: NamedTemporaryFile is a function in CPython. The object it returns has close(), as before.",
+   "pr": 23240
   },
   {
    "name": "scipy.integrate.OdeSolver.fun",
@@ -881,6 +921,69 @@
    "pr": 22961
   },
   {
+   "name": "sage_all.Factorization.append",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.append: factor(6).append raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).append still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.clear",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.clear: factor(6).clear raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).clear still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.extend",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.extend: factor(6).extend raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).extend still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.insert",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.insert: factor(6).insert raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).insert still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.pop",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.pop: factor(6).pop raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).pop still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.remove",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.remove: factor(6).remove raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).remove still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.reverse",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.reverse: factor(6).reverse raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).reverse still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.QuadraticField",
+   "old": "(D, name=, names=, **kwds=)",
+   "new": "(D, name=, names=, embedding=, **kwds=)",
+   "reason": "Sage's own parameter embedding of QuadraticField (10.10): a value near the wanted root, or None for no embedding. The recorded signature took embedding= in **kwds and ignored it, so QuadraticField(5, embedding=None) gave the embedded field.",
+   "pr": 22995
+  },
+  {
    "name": "matplotlib.gridspec.GridSpec.subplots",
    "old": "(self, **kw=)",
    "new": "(self, *, sharex=, sharey=, squeeze=, subplot_kw=)",
@@ -979,6 +1082,13 @@
    "pr": 22961
   },
   {
+   "name": "sage_all.IntegerListsLex.rank",
+   "old": "(self, c)",
+   "new": "(self, x)",
+   "reason": "Sage 10.10's own parameter name, probed: P = IntegerListsLex(4, length=2); P.rank(x=P([3, 1])) is 1 and P.rank(c=P([3, 1])) is a TypeError there, so a call by keyword c= was never Sage code. By position nothing changes.",
+   "pr": 19924
+  },
+  {
    "name": "numpy.vectorize",
    "kind": true,
    "old": "(function)",
@@ -1006,6 +1116,131 @@
    "new": "(a, b=, overwrite_a=, overwrite_b=, check_finite=, homogeneous_eigvals=)",
    "reason": "SciPy 1.18.1's own signature: overwrite_b is its fourth parameter. The recorded one left it out, so check_finite was read from the fourth place, where SciPy reads overwrite_b. By keyword nothing changes.",
    "pr": 19780
+  },
+  {
+   "name": "sage_all.ClassFunction.exterior_power",
+   "old": "(self, k)",
+   "new": "(self, n)",
+   "reason": "Sage 10.10's own name of the parameter, probed on a character of SymmetricGroup(4): exterior_power(n=2).values() is [3, -1, -1, 0, 1] there and exterior_power(k=2) is a TypeError, so a call by keyword k= was never Sage code. By position nothing changes.",
+   "pr": 25083
+  },
+  {
+   "name": "sage_all.ClassFunction.symmetric_power",
+   "old": "(self, k)",
+   "new": "(self, n)",
+   "reason": "Sage 10.10's own name of the parameter, probed on a character of SymmetricGroup(4): symmetric_power(n=2).values() is [6, 2, 2, 0, 0] there and symmetric_power(k=2) is a TypeError, so a call by keyword k= was never Sage code. By position nothing changes.",
+   "pr": 25083
+  },
+  {
+   "name": "sympy.Float.is_integer",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's Float.is_integer is an assumption, a property (True, False or None), so `if v.is_integer:` works as there; the method inherited from float is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sympy.Integer.is_even",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's Integer.is_even is an assumption, a property (True, False or None), so `if v.is_even:` works as there; the method inherited from int is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sympy.Integer.is_integer",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's Integer.is_integer is an assumption, a property (True, False or None), so `if v.is_integer:` works as there; the method inherited from int is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sympy.Integer.is_odd",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's Integer.is_odd is an assumption, a property (True, False or None), so `if v.is_odd:` works as there; the method inherited from int is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sympy.Integer.is_zero",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's Integer.is_zero is an assumption, a property (True, False or None), so `if v.is_zero:` works as there; the method inherited from int is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sympy.NaN.is_integer",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's NaN.is_integer is an assumption, a property (True, False or None), so `if v.is_integer:` works as there; the method inherited from float is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "matplotlib.axes.Axes.plot",
+   "old": "(self, *args=, **kw=)",
+   "new": "(self, *args=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "matplotlib.axes.Axes.step",
+   "old": "(self, x, y, *args=, where=, **kw=)",
+   "new": "(self, x, y, *args=, where=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.plot",
+   "old": "(self, *args=, **kw=)",
+   "new": "(self, *args=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.step",
+   "old": "(self, x, y, *args=, where=, **kw=)",
+   "new": "(self, x, y, *args=, where=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.plot",
+   "old": "(self, *args=, **kw=)",
+   "new": "(self, *args=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.step",
+   "old": "(self, x, y, *args=, where=, **kw=)",
+   "new": "(self, x, y, *args=, where=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.step",
+   "old": "(self, x, y, *args=, where=, **kw=)",
+   "new": "(self, x, y, *args=, where=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.step",
+   "old": "(self, x, y, *args=, where=, **kw=)",
+   "new": "(self, x, y, *args=, where=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "sage_all.sqrt",
+   "old": "(x, prec=, extend=, all=)",
+   "new": "(x, *args=, **kwds=)",
+   "reason": "Sage 10.10's own sqrt signature, from the oracle's inspect.signature: (x, *args, **kwds). In Sage the second argument by position is extend for a residue, an element of a finite field or a p-adic number, and prec by keyword: sqrt(GF(7)(2), True) is 3, sqrt(GF(7)(2), prec=True) is 1.0, and only a signature that keeps the two apart can answer both. prec, extend and all are still taken by position and by keyword. Of 9,679 calls (55 numbers of all kinds, None, True, False and 20 by position and by keyword) 34 change, each from a wrong answer or an error to Sage's.",
+   "pr": 25761
   }
  ]
 }

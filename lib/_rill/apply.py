@@ -4,9 +4,9 @@ import math
 
 from . import mem
 from .args import Closure, match
-from .eval import Callback, NotSupported, RError, _Promise, _aliased, _condition
+from .eval import Callback, NotSupported, RError, _Element, _Promise, _aliased, _condition
 from .lists import RANK, _element, names_of
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, head_of, lgl, sym
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
@@ -15,6 +15,16 @@ FUN_CALL = Lang(sym("FUN"), [(None, Lang(sym("[["), [(None, sym("X")), (None, sy
 # -> FUN", "vapply -> FUN", "Map -> mapply -> <Anonymous>", "do.call -> f")
 FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vapply",), "Map": ("Map", "mapply"),
           "mapply": ("mapply",), "do.call": ("do.call",)}
+
+
+def called(sess, f, e, args):
+    """sess._apply()'s value for a builtin that calls f itself (outer(), aggregate()), a part's generator run to its
+    end."""
+    v = sess._apply(f, e, args)
+    if isinstance(v, Callback):
+        from .adapt import settled
+        return settled(sess, v, e, True)
+    return v
 
 
 def _data(value, caller):
@@ -44,6 +54,8 @@ def _flag(args, name, default, call):
 
 
 def _invoke(target, args, extra=(), shown=None):
+    if shown is FUN_CALL and not isinstance(args[0][1], _Promise) and args[0][1] is not MISSING:
+        args = [(None, _Element(args[0][1]))]
     return Callback.call(target, [*args, *extra], shown)
 
 
@@ -311,7 +323,7 @@ def _has_jump(v):
     while stack:
         v = stack.pop()
         if isinstance(v, Lang):
-            if isinstance(v.fn, Sym) and v.fn.name in ("break", "next"):
+            if head_of(v) in ("break", "next"):
                 return True
             stack.append(v.fn)
             stack.extend(a for _, a in v.args)
@@ -491,7 +503,7 @@ def ifelse(sess, call):
     from .base import coerce_elt
     sig = Closure("test", "yes", "no")
     args = sess._expand_dots(call.args)
-    plan = match(Lang(call.fn, args), sig, "ifelse")
+    plan = match(Lang(call.fn, args), sig, "ifelse", sess.options)
     vals = {formal: value for (_, value), formal in zip(args, plan)}
     if vals.get("test", MISSING) is MISSING:
         raise RError('argument "test" is missing, with no default', call)

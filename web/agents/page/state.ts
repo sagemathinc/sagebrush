@@ -5,24 +5,43 @@ import type { AgentPairing } from "../../workspace/agent-pair";
 import type { Workspace } from "../../workspace/api";
 import type { AgentCells } from "../notebook-artifact";
 import type { mountComposer } from "../../workspace/agent-chat/composer";
-import type { chatHere } from "../chat-here";
 import type { DelegateTasks } from "../delegate";
 import type { mountDelegate } from "../delegate-ui";
 import type { Host } from "./pane";
-import { linuxOrigin } from "../../workspace/linux-origin";
+import { linuxGiven, linuxMayNow } from "../../workspace/linux-may";
+import { signingOut } from "../../workspace/hostlink/sign-out";
+import { uiNext } from "./ui-flag";
 
-// (Claude and Codex in the browser (page/linux.ts, linux-frame.ts), declared before anything renders: only where this
-//  page has a Linux origin to frame (workspace/linux-origin.ts: DEV, or a loopback page given one), and, while they're
-//  new, only with localStorage lp-proto=1 (or on the prototype's own ports, 41959 and 41961, as before))
-export const LINUX_PROTO = !!linuxOrigin() && ((/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || location.port === "41961")) || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
+// (Claude and Codex in the browser (page/linux.ts, linux-frame.ts), known before anything renders: where this page has
+//  a Linux origin to frame (workspace/linux-origin.ts) and the site lets this account use them (workspace/linux-may.ts:
+//  its last answer here; page.ts sets it as the site answers). The classic page has them only on a loopback page given a
+//  Linux origin)
+export let LINUX_PROTO = uiNext() ? linuxMayNow() : linuxGiven();
+export function setLinuxProto(v: boolean) { LINUX_PROTO = v; }
+/** Set from a click on Sign out (or a word of one from another tab) till the site has said yes again (page/linux-may.ts). */
+export let linuxHeld = false;
+export function setLinuxHeld(v: boolean) { linuxHeld = v; }
+/** Whether anything may begin in Linux here, or go to an agent there, now: an account is known since the last sign-out
+ *  that was chosen in this browser, and it may. Everything that starts or sends asks this one: the session, for a message
+ *  sent, queued or tried again (session.ts mayDemo), and the frame's port, as each goes out (agent-frame-host.ts may). */
+export const linuxOpen = (): boolean => linuxGiven() || (LINUX_PROTO && !linuxHeld && !signingOut());
+/** The chats the scripted demo is at work in though Claude and Codex have come meanwhile (page/linux-may.ts): what was
+ *  written there was for it, and it answers till nothing waits, or the person chooses an agent there. */
+export const demoStill = new Set<string>();
+/** Whether chat `id` is one for them. */
+export const linuxFor = (id: string): boolean => LINUX_PROTO && !demoStill.has(id);
 // (the in-browser agents: each chat's own agent, chosen per chat; nothing starts until a turn needs it)
 type LinuxAgents = {
+  regrant(): void;
   agentOf(chat: string): { name: string; short: string } | null;
   turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string): import("../../workspace/agent-chat/session").LocalTurn;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
-  showChat(chat: string): void;
+  showChat(chat: string | null): void;
+  tell(chat: string, text: string): boolean;
   clear?(chat: string): void;
   setPreamble?(chat: string, log: string): void;
+  close?(why?: string): void;
+  release?(): void;
 };
 export let linuxClaude: LinuxAgents | null = null;
 // (an agent that runs in this page for some chats (the next UI's open models, page/open-models.ts): a chat it has goes
@@ -46,41 +65,101 @@ export type HostAgents = {
   thread(id: string): import("../../workspace/agent-chat/events").Thread | null;
   /** whether a chat is on a host (asks nothing of it) */
   has(id: string): boolean;
+  /** the names of the hosts that can't be reached and haven't said what chats they have since the page opened */
+  away(): string[];
   /** it's the one the page opened at, and it isn't known yet whose the hosts are: blank till then, nothing sent from it */
   opening(id: string): boolean;
+  /** a chat as this browser keeps it (asks nothing of its host) */
+  kept(id: string): Promise<import("../../workspace/agent-chat/events").Thread | null>;
+  /** whether all its host has of a chat is here; and the rest read: null once it is, else why it isn't */
+  whole(id: string): boolean;
+  read(id: string): Promise<string | null>;
+  /** the event of its host's log that a message began with (workspace/message-link.ts); null: its host doesn't say */
+  placeOf(id: string, entry: string, part?: string): Promise<number | null>;
   /** a new chat's id once its host has made it (any other id: itself) */
   nowId(id: string): string;
   /** a message there without an answer: its computer's name, and what the person can do with it */
   doubt(id: string, message: string): import("../../workspace/agent-chat/view").Unsent["doubt"];
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
-  label(id: string): { agent: string; model: string; host: string; state: "on" | "wait" | "" } | null;
+  label(id: string): { agent: string; model: string; /** its thinking level, if known */ effort: string; host: string; state: "on" | "wait" | ""; words: string } | null;
+  /** a file or folder was moved: the files open beside each chat of the hosts follow it (`f`: a chat's, true if one did),
+   *  those of chats kept in this browser and not opened yet too (`shut`: nothing of theirs is on the page) */
+  follow(path: string, f: (t: import("../../workspace/agent-chat/events").Thread, shut?: true) => boolean): Promise<void>;
+  /** its host was tried and isn't connected: why nothing more comes of a turn that ran, in words; else null */
+  lost(id: string): string | null;
   /** the computer a chat is on, by its id, with its name and its agent's as that computer lists it */
   about(id: string): { host: string; title: string; agent: string } | null;
+  /** whether what this browser kept of a host's chat is still being read */
+  keptUnread(id: string): boolean;
+  /** a chat as this browser has it now (asks nothing of its host) */
+  here(id: string): import("../../workspace/agent-chat/events").Thread | null;
+  /** every chat on a host, the last changed first */
+  ids(): string[];
   /** the chats with a turn running, on the computers connected now */
-  running(): { id: string; title: string; agent: string; host: string }[];
+  running(): { id: string; title: string; agent: string; host: string; turn?: string }[];
+  /** a turn whose agent's program couldn't be installed on its host, or isn't signed in there, tried again */
+  retry(id: string, turn: string): Promise<void>;
+  /** the person's Stop for its last turn, if that was cut off (not by them) and its agent would go on with it: null if not */
+  dontGoOn(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => Promise<void>) | null;
+  /** whether a message there can be sent again now (its host connected, nothing running in the chat); and it sent */
+  mayResend(id: string): boolean;
+  resend(id: string, text: string): Promise<void>;
+  /** what its agent may do there, to choose from the message box's + (null: its host or its agent has nothing to choose) */
+  use(id: string): import("./plus-menu").HostUse | null;
+  /** its host's sign-in for its agent, opened in a terminal there; what waited for it runs by itself after */
+  signIn(id: string, which: { agent: "claude" | "codex"; id: string }): void;
+  /** its agent starts afresh, once the person has said so in a dialog; whether there's anything to clear */
+  clear(id: string): Promise<void>;
+  clearable(id: string): boolean;
   /** its agent, model and thinking level, chosen in a dialog */
   settings(id: string): void;
+  /** the hosts to search with Search chats (host-search.ts), and that its box closed */
+  places(): import("../chat-search-ui").SearchPlace[];
+  searched(): void;
+  /** (tests) how many characters of their chats are in memory for that */
+  keptHere(): number;
+  /** whether a chat is on a host, once that host has listed its chats */
+  isOn(host: string, id: string): Promise<boolean>;
+  /** whether a chat there is still being read */
+  reading(id: string): boolean;
+  /** told as a host comes or goes */
+  readonly placesChanged: Set<() => void>;
+  /** a chat looked at far back, with only a part of it loaded (host-past.ts) */
+  readonly past: {
+    open(chat: string, seq: number): Promise<{ show(): void } | string>;
+    thread(): import("../../workspace/agent-chat/events").Thread | null;
+    whole(): import("../chat-search-ui").WholeChat | null;
+    state(): { chat: string; from: number; to: number; last: number; latest: boolean; shown: boolean } | null;
+  };
   /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
   hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
-  open(id: string): void;
+  /** resolves once it's shown, or stays closed */
+  open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;
-  panel(host: string): void;
+  /** the host's own window, at its sign-ins or its updates if that's what was pressed */
+  panel(host: string, view?: "main" | "signins" | "updates"): void;
   create(host: string): void;
+  /** the hosts a new chat can be made on, by name */
+  ours(): { id: string; name: string }[];
   rename(id: string, title: string): void;
   pin(id: string): void;
   remove(id: string): void;
   /** saves a file attached to a chat there, on its host: its path as the agent reads it */
   attach(id: string): ((name: string, bytes: Uint8Array) => Promise<string>) | null;
+  /** a picture attached to a chat there, by the path its agent has: a name for it and its bytes; null for any other path */
+  picture(id: string, path: string): { key: string; read(): Promise<Uint8Array> } | null;
+  /** the address of a file attached to a chat there, by the path its message has; null: another path, or not known yet */
+  attachedAt(id: string, path: string): string | null;
   /** files are being attached to a chat (a new one there isn't let go meanwhile), or no more */
   attaching(id: string, on: boolean): void;
 };
 export let hostAgents: HostAgents | null = null;
 export function setHostAgents(v: HostAgents | null) { hostAgents = v; }
 /** The chat's in-browser agent, if it has one. */
-export const linuxOf = (chat: string) => linuxClaude?.agentOf(chat) ?? null;
+export const linuxOf = (chat: string) => (demoStill.has(chat) ? null : linuxClaude?.agentOf(chat) ?? null);
 // (the message typed before Claude in browser was running: sent once it is signed in and ready)
 export let pendingFirst: string | null = null;
 // (the composer's placeholder, once the composer is mounted: renderHeader names the agent in it, for later renders too)
@@ -99,9 +178,6 @@ export let headKey = "";
 export const agentCellsByPath = new Map<string, Promise<AgentCells | null>>();
 // (connected on this page, or a reload record found: a chat made since isn't the demo's either)
 export let connectedHere = false;
-// (an attempt to one of your computers, between Chat here and its agent.ready: the header's "Connecting to …")
-export let connectingTo: string | null = null;
-export let waitingFor = false; // (its runner not connected yet: the header says it waits)
 // (the person in another artifact: the one shown is the one they last used in the pane (focused, pointed at, typed in);
 //  an artifact of the agent's own left shown, untouched, is no reason to keep the pane there)
 export let personIn: string | null = null;
@@ -109,13 +185,12 @@ export let personIn: string | null = null;
 // (a press in the chat list holds the pane's redraw too: renderArtifacts asks for it, the release draws it)
 export let artifactsPending = false;
 
-// The page's handles, made by page.ts in its order as the page starts (the composer, dictation, Delegate, Chat here's
-// section), each given here at once, for the modules that use them after.
+// The page's handles, made by page.ts in its order as the page starts (the composer, dictation, Delegate), each given
+// here at once, for the modules that use them after.
 export let editor: ReturnType<typeof mountComposer>;
 export let dictation: ReturnType<typeof mountDictation>;
 export let delegateTasks: DelegateTasks;
 export let delegateUi: ReturnType<typeof mountDelegate>;
-export let chatHereSection: ReturnType<typeof chatHere>;
 
 // The setters: another module changes these through them (an imported binding can't be assigned).
 export function setLinuxClaude(v: typeof linuxClaude) { linuxClaude = v; }
@@ -125,16 +200,17 @@ export function setPlaceholderTo(v: typeof placeholderTo) { placeholderTo = v; }
 export function setDraftOf(v: typeof draftOf) { draftOf = v; }
 export function setPairing(v: typeof pairing) { pairing = v; }
 export function setWorkspace(v: typeof workspace) { workspace = v; }
+/** What waits for this browser's files as the page starts (a file of theirs open beside the chat); null once they're open, or
+ *  can't be. */
+export let filesWait: (() => void)[] | null = [];
+export function filesKnown() { const l = filesWait; filesWait = null; for (const f of l ?? []) try { f(); } catch (e) { reportError(e); } }
 export function setOpenArtifact(v: typeof openArtifact) { openArtifact = v; }
 export function setFullscreen(v: typeof fullscreen) { fullscreen = v; }
 export function setHeadKey(v: typeof headKey) { headKey = v; }
 export function setConnectedHere(v: typeof connectedHere) { connectedHere = v; }
-export function setConnectingTo(v: typeof connectingTo) { connectingTo = v; }
-export function setWaitingFor(v: typeof waitingFor) { waitingFor = v; }
 export function setPersonIn(v: typeof personIn) { personIn = v; }
 export function setArtifactsPending(v: typeof artifactsPending) { artifactsPending = v; }
 export function setEditor(v: typeof editor) { editor = v; }
 export function setDictation(v: typeof dictation) { dictation = v; }
 export function setDelegateTasks(v: typeof delegateTasks) { delegateTasks = v; }
 export function setDelegateUi(v: typeof delegateUi) { delegateUi = v; }
-export function setChatHereSection(v: typeof chatHereSection) { chatHereSection = v; }

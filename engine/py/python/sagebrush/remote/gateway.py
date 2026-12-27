@@ -125,7 +125,7 @@ KIND_KEYS = ("exception", "result", "mark")  # (an event's kind: what _output_ki
 #  their largest encoding (6 bytes a code point, a JSON escape), whose chunk may precede the text that holds them, and
 #  1 KiB; so at most runEventBytes + KIND_SLACK a run, whatever its kernel sends)
 KIND_SLACK = 6 * (EVALUE_MAX + 64) + 1024
-# (a display's metadata (jupyter_child.py: at most its METADATA_MAX each) is charged to no retention either, so the
+# (a display's metadata is charged to no retention either, so the
 # same output is evicted at the same point as without it; a run keeps at most this much of it, an event past it
 # going on without its metadata)
 META_KEY = "metadata"
@@ -196,7 +196,7 @@ class ChildPort:
     def __init__(self, cwd=None, python=None, module="sagebrush.remote.child", args=()):
         self.cwd = cwd
         self.python = python or sys.executable
-        # (the kernel's module and its arguments: child.py's own kernel, or jupyter_child.py's, `remote --jupyter`)
+        # (the kernel's module and its arguments: child.py's own kernel; tests give another)
         self.module, self.args = module, list(args)
 
     def start(self, on_message, on_exit):
@@ -384,7 +384,7 @@ def _forget_when_empty(pgid, loop, tries=100):
 
 async def drain_groups(timeout=3.0):
     """At the runner's exit: wait until every kernel process group it ended is empty, at most `timeout` seconds,
-    then SIGKILL what is left, so no descendant outlives `sagebrush remote` (design §7 R8; astra's a3 note).
+    then SIGKILL what is left, so no descendant outlives this process (design §7 R8).
     Returns the pgids that still had members at the deadline."""
     loop = asyncio.get_running_loop()
     end = loop.time() + timeout
@@ -1279,7 +1279,7 @@ class Gateway:
             self._ensure_worker()
 
     def shutdown(self):
-        """Ctrl-C or SIGTERM on `sagebrush remote` (R8), or unpairing: the kernel's tree killed, the binding fenced."""
+        """The process's end (Ctrl-C, SIGTERM, or the stream closed): the kernel's tree killed, the binding fenced."""
         if self.idle_timer is not None:
             self.server.timers.clear_timeout(self.idle_timer)
             self.idle_timer = None

@@ -7,6 +7,9 @@
 // the chat's last few exchanges, given to the clone with its first message (the preamble a switch of agents uses).
 // A host's chat is cloned by its host (chat.clone, autohost src/main.ts cloneChat); a browser's here. Plain DOM.
 import { sinceClear, type Artifact, type Thread, type Turn, type UserEntry } from "../workspace/agent-chat/events";
+import { messageKey } from "../workspace/agent-chat/preface";
+import { focusBack } from "../workspace/focus-back";
+import { CLOSE_MENUS } from "./page/close-menus";
 
 /** `tags`, `coordinator`: the authority the person left ticked (all of the source's, by default) */
 export type CloneOpts = { summary: number; sensors: boolean; handle?: string; title: string; tags?: string[]; coordinator?: boolean };
@@ -48,11 +51,10 @@ function style() {
   .cl-box dd input { font: inherit; padding: 3px 6px; border: 1px solid var(--line, #ccc); border-radius: 6px; width: 16em; max-width: 100%; background: var(--bg, #fff); color: inherit; }
   .cl-box label.cl-opt { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; font-size: 13px; }
   .cl-box label.cl-opt input[type=number] { width: 3.5em; font: inherit; padding: 1px 4px; }
-  .cl-box .cl-not { font-size: 12px; color: var(--muted, #666); margin: 10px 0 0; }
   .cl-box .cl-err { color: #a33; font-size: 13px; min-height: 1em; margin: 6px 0 0; }
   .cl-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
   .cl-foot button { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; font: inherit; cursor: pointer; }
-  .cl-foot button.primary { background: var(--accent, #2a6df4); border-color: var(--accent, #2a6df4); color: #fff; }
+  .cl-foot button.primary { background: var(--accent2, #4a6b49); border-color: var(--accent2, #4a6b49); color: #fff; }
   ` }));
 }
 
@@ -62,19 +64,31 @@ export function openFilesOf(t: Thread): Artifact[] {
   return t.artifacts.filter((a) => !closed.has(a.id)).map((a) => ({ ...JSON.parse(JSON.stringify(a)), turn_id: "" }));
 }
 
+/** What a chat's agent knows of it: what came since its context was cleared, but for a sensor's sessions of their own. */
+const knownOf = (t: Thread) => sinceClear(t.entries).filter((e) => !(e.kind === "turn" && e.fresh));
 /** A chat's last `n` exchanges, as Markdown: the person's messages and the agent's words; never a note, nor a message
  *  still waiting in the queue (neither was sent), nor anything from before the last "Context cleared" line. */
 export function lastExchanges(t: Thread, n: number): string {
   // (a turn goes with the message it says it answers, one queued behind others too; one that says none, with the last. In
-  //  the order they were answered: a message sent before one that waited is answered before it)
+  //  the order they were answered: a message sent before one that waited is answered before it.
+  //  A message may stand below its first turn here, stopped before others ran and tried again after them (sinceClear))
   type Ex = { said: string[]; order: number };
-  const ex: Ex[] = [], of = new Map<string, Ex>();
+  const es = knownOf(t), ex: Ex[] = [], of = new Map<string, Ex>();
+  const said = new Map(es.flatMap((e) => (e.kind === "user" && e.mode !== "note" && e.mode !== "queued" && e.text.trim() ? [[messageKey(e.id), e as UserEntry & { from?: { handle: string } }] as const] : [])));
+  const begin = (k: string, order: number): Ex | undefined => {
+    const e = said.get(k);
+    if (!e || of.has(k)) return of.get(k);
+    const x: Ex = { said: [`**${e.from ? `@${e.from.handle}` : "Person"}:** ${e.text}`], order };
+    ex.push(x);
+    of.set(k, x);
+    return x;
+  };
   let i = 0;
-  for (const e of sinceClear(t.entries)) {
+  for (const e of es) {
     i++;
-    if (e.kind === "user") { const from = (e as UserEntry & { from?: { handle: string } }).from; if (e.mode !== "note" && e.mode !== "queued" && e.text.trim()) { const x: Ex = { said: [`**${from ? `@${from.handle}` : "Person"}:** ${e.text}`], order: i }; ex.push(x); of.set(e.id, x); } continue; }
-    const text = (e as Turn).parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
-    if (text) { const x = of.get((e as Turn).answers ?? "") ?? ex.at(-1) ?? (ex[0] = { said: [], order: i }); x.said.push(`**Agent:** ${text}`); x.order = i; }
+    if (e.kind === "user") { begin(messageKey(e.id), i); continue; }
+    const text = e.parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
+    if (text) { const x = begin(messageKey(e.answers ?? ""), i) ?? ex.at(-1) ?? (ex[0] = { said: [], order: i }); x.said.push(`**Agent:** ${text}`); x.order = i; }
   }
   ex.sort((a, b) => a.order - b.order);
   const s = ex.slice(-Math.max(1, n)).map((x) => x.said.join("\n\n")).join("\n\n");
@@ -89,7 +103,9 @@ export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
   return new Promise((done) => {
     const dlg = el("div", { className: "cl-dlg" });
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Clone this agent");
-    const close = (v: string | null) => { dlg.remove(); done(v); };
+    const from = document.activeElement as HTMLElement | null;
+    const none = () => close(null);
+    const close = (v: string | null) => { removeEventListener(CLOSE_MENUS, none); dlg.remove(); focusBack(() => from, { preventScroll: true }); done(v); };
     const h = d.hostOf(t), tt = t as Thread & { handle?: string; tags?: string[] };
     const files = openFilesOf(t);
     const title = el("input", { type: "text", value: `${t.title} (clone)`.slice(0, 120), className: "cl-title" });
@@ -101,8 +117,7 @@ export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
       ["Agent", `${d.agentWords(t)}${d.settingsWords(t) ? ` · ${d.settingsWords(t)}` : ""}`],
       ["Where", h ? `On ${h.host} (its working folder there)` : "In this browser"],
       ...(handle ? [["Handle", el("span", {}, "@", handle, el("small", { textContent: ` (this one is @${tt.handle}: handles are unique)` }))] as [string, Node]] : []),
-
-      ["Open files", files.length ? files.map((a) => a.title).slice(0, 6).join(", ") + (files.length > 6 ? `, and ${files.length - 6} more` : "") : "none"],
+      ...(files.length ? [["Open files", files.map((a) => a.title).slice(0, 6).join(", ") + (files.length > 6 ? `, and ${files.length - 6} more` : "")]] as [string, string][] : []),
     ];
     // (the same authority as the source, all of it ticked: one click clones it; unticking is possible, never needed)
     const au = h ? d.authorityOf?.(t) ?? { tags: tt.tags ?? [], coordinator: false } : null;
@@ -115,10 +130,10 @@ export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
     if (au) rows.push(["Authority", el("span", { className: "cl-auth" }, `Same authority as ${tt.handle ? `@${tt.handle}` : `"${t.title}"`}: tags `, ...(tagTicks.length ? tagTicks.flatMap((c, i) => [...(i ? [", "] : []), el("label", { className: "cl-tick" }, c, document.createTextNode(c.dataset.tag!))]) : ["none"]), scopesLine, ...(coordTick ? [" · ", el("label", { className: "cl-tick" }, coordTick, "coordinator")] : []))]);
     const dl = el("dl");
     for (const [k, v] of rows) dl.append(el("dt", { textContent: k }), el("dd", {}, v));
-    const turns = sinceClear(t.entries).filter((e) => e.kind === "turn").length;
+    const turns = knownOf(t).filter((e) => e.kind === "turn").length;
     const sum = el("input", { type: "checkbox", className: "cl-summary" }), n = el("input", { type: "number", min: "1", max: "20", value: "3", className: "cl-n" });
     n.setAttribute("aria-label", "How many exchanges");
-    const sumRow = el("label", { className: "cl-opt" }, sum, el("span", {}, "Start with a summary of this chat: its last ", n, " exchanges, given to the clone with its first message. Off: it starts fresh, knowing nothing of this chat."));
+    const sumRow = el("label", { className: "cl-opt" }, sum, el("span", {}, "Start with a summary of this chat: its last ", n, " exchanges."));
     if (!turns) { sum.disabled = true; sumRow.title = t.entries.some((e) => e.kind === "turn") ? "This chat has no exchanges since its context was cleared" : "This chat has no exchanges yet"; }
     else if (d.summarizes && !d.summarizes(t)) { sum.disabled = true; sumRow.title = "This chat's agent can't be given a summary from here: the clone starts fresh"; }
     const nSensors = d.sensorsOf(t);
@@ -139,14 +154,17 @@ export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
     };
     const box = el("div", { className: "cl-box" },
       el("h2", { textContent: "Clone this agent" }),
-      el("p", { textContent: "A new chat with the same agent and configuration, and an empty log." }),
+      el("p", { textContent: "A new, empty chat with the same agent and settings." }),
       dl, sumRow, sensRow,
-      el("p", { className: "cl-not", textContent: `Not copied: the messages and turns${h ? ", sensors and watches (unless ticked above), questions waiting for you" : ""}.` }),
       err, el("div", { className: "cl-foot" }, cancel, ok));
     dlg.append(box);
     dlg.onpointerdown = (e) => { if (e.target === dlg) close(null); };
-    dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(null); } });
+    dlg.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.stopPropagation(); close(null); }
+      else if (e.key === "Enter" && !e.isComposing && !e.repeat && e.target instanceof HTMLInputElement && !ok.disabled) { e.preventDefault(); ok.click(); }
+    });
     document.body.append(dlg);
+    addEventListener(CLOSE_MENUS, none);
     ok.focus();
   });
 }

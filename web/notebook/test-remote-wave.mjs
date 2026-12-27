@@ -13,7 +13,7 @@
 import { newWaveState, waveDecide, waveRecord, waveRunResult, waveInvalid, waveEnvelopeInvalid, jsonUtf8Bytes, sameDecision, WAVE_CAPS } from "../../src/wave-policy.ts";
 import { setTestHooks as setGateHooks } from "./remote-gate.js";
 import { payloadOf } from "./remote-kernel.js";
-import { PreviewGateway } from "./remote-ui.js";
+import { PreviewGateway } from "./remote-preview-fixture.js";
 import { requestRemoteRun } from "./stop-guard.js";
 import { page } from "./test-remote-gate.mjs";
 import { Reactive } from "../../src/notebook-reactive.ts";
@@ -273,6 +273,22 @@ export async function runWaveTests(check) {
     check(!names.has("z"), "forget-only wave: z removed from the preview interpreter");
     const posts = p.runPosts().slice(before).map((f) => JSON.parse(f.body));
     check(posts.length === 1 && posts[0].kind === "wave" && posts[0].payload.entries.length === 0 && posts[0].payload.forget.join() === "z", `one wave, no entries, z's name forgotten (${JSON.stringify(posts.map((x) => x.payload ?? x))})`);
+  });
+  for (const why of ["interrupted", "setup-failed", "busy"]) await control(`a forget-only wave not done (${why}): the next Run forgets the names first, once`, async () => {
+    const p = await page([["a", "a = 1"], ["z", "z = 5"]], { waves: true });
+    await p.gestureAll();
+    const b = [...p.fake.bindings.values()][0], prep = p.fake.prep, forgets = p.fake.forgets.length;
+    if (why === "busy") b.busy = "someone-else";
+    else p.fake.prep = () => why;
+    p.del("z");
+    await p.r().run([], { remove: ["z"] });
+    check(p.fake.forgets.length === forgets, "nothing forgotten");
+    if (why === "busy") b.busy = null;
+    else p.fake.prep = prep;
+    await p.gesture(["a"]);
+    await p.gesture(["a"]);
+    const posts = p.runPosts().map((f) => JSON.parse(f.body).payload.forget?.join());
+    check(p.fake.forgets.length === forgets + 1 && p.fake.forgets.at(-1).names.join() === "z" && posts.at(-2) === "z" && !posts.at(-1) && p.states.get("a")?.state === "done", `z forgotten with the next Run, and only then (${JSON.stringify(posts)})`);
   });
   // Preview 15d. The gateway has the checked entries, but has not run
   // the reader yet. Only the next gesture can send its edited text.

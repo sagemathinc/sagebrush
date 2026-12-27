@@ -17,6 +17,10 @@ from _matlab import _bs, _bi, _err, _istext, _text
 
 # (the options the optimset page documents, in its order)
 _OPTIONS = ["Display", "FunValCheck", "MaxFunEvals", "MaxIter", "OutputFcn", "PlotFcns", "TolFun", "TolX"]
+# (and the older names, from the optimoptions page's table, of those of the Optimization Toolbox solvers' options that
+# fsolve, fminunc, lsqcurvefit and linprog read from such a structure, lib/_matlab_optim._options; in a structure only
+# when they are set)
+_TOOLBOX_OPTIONS = ["Algorithm", "GradObj", "Jacobian", "TolCon"]
 
 # (each solver's defaults, as the optimset page gives them; a default that
 # depends on the problem, such as fminsearch's 200 times the number of
@@ -34,10 +38,11 @@ def _option_name(name, fname="optimset"):
     """an option's full name from enough leading characters, case ignored,
     as the optimset page allows"""
     low = name.lower()
-    exact = [o for o in _OPTIONS if o.lower() == low]
+    known = _OPTIONS + _TOOLBOX_OPTIONS
+    exact = [o for o in known if o.lower() == low]
     if exact:
         return exact[0]
-    hits = [o for o in _OPTIONS if o.lower().startswith(low)]
+    hits = [o for o in known if o.lower().startswith(low)]
     if len(hits) == 1 and low:
         return hits[0]
     if not hits:
@@ -54,12 +59,16 @@ def _check_value(name, v):
     not have, is refused"""
     if v is None or _is_empty(v):
         return v
-    if name in ("Display", "FunValCheck"):
+    if name == "Algorithm":
+        if not _istext(v):
+            raise _err("optimset: Algorithm must be text.")
+        return v
+    if name in ("Display", "FunValCheck", "GradObj", "Jacobian"):
         words = ("notify", "final", "off", "none", "iter") if name == "Display" else ("on", "off")
         if not _istext(v) or _text(v).lower() not in words:
             raise _err("optimset: %s must be %s." % (name, ", ".join("'%s'" % w for w in words[:-1]) + " or '%s'" % words[-1]))
         return _m.Char(_text(v).lower())
-    if name in ("MaxFunEvals", "MaxIter", "TolFun", "TolX"):
+    if name in ("MaxFunEvals", "MaxIter", "TolFun", "TolX", "TolCon"):
         ok = not _istext(v) and _m._isnumlike(v) and type(v) is not _m.Sparse and _m._numel(v) == 1 \
             and not np.iscomplexobj(_m._arr(v))
         x = float(_m._scalar(v)) if ok else _math.nan
@@ -104,7 +113,8 @@ def optimset_(nargout, *args):
     old structure if one is given; optimset(oldopts, newopts) takes
     newopts' nonempty values over oldopts'.  With neither arguments nor an
     output it lists the options and their values (in Sagebrush's own
-    format)"""
+    format).  The Optimization Toolbox names Algorithm, GradObj, Jacobian and
+    TolCon are taken too, for fsolve, fminunc, lsqcurvefit and linprog"""
     args = list(args)
     if not args:
         if nargout == 0:
@@ -1017,6 +1027,10 @@ def lsqnonneg_(nargout, *args):
 # whatever the integrand, warning "maximum iteration count reached")
 _QUAD_MAX_EVALS = 10001
 
+# (quad's check of a wide subinterval: the two further points, as fractions of its width, and the rounding allowed)
+_QUAD_CHECK = (0.1382, 0.6459)
+_QUAD_ROUND = 1e-13
+
 
 @_bi("quad")
 def quad_(nargout, fun, *args):
@@ -1034,7 +1048,12 @@ def quad_(nargout, fun, *args):
     subinterval is accepted, with the value R, when |R - T| is at most tol,
     or when it holds no machine number between its ends and its midpoint
     (with a warning that tol may not be met); otherwise its halves are
-    integrated in turn, to any depth.  (Its two tests are those of Gander
+    integrated in turn, to any depth.  Five equally spaced points can
+    miss an integrand altogether (sin(pi*x).^2 on [0, 4] is 0 at all of
+    them), so a subinterval of at least 1/16 of the whole, or inside one
+    that failed this check, is accepted only
+    if f at two more points, unequally spaced, is near the quartic through the five
+    (Sagebrush's own check, two evaluations; the value stays R).  (Its two tests are those of Gander
     and Gautschi, "Adaptive quadrature -- revisited", BIT 40, 2000, the
     reference the page gives, with the page's absolute tolerance.)
 
@@ -1118,6 +1137,27 @@ def quad_(nargout, fun, *args):
     def isfinite(v):
         return _math.isfinite(v.real) and _math.isfinite(v.imag)
 
+    def seen(lo, w, fs, share):
+        # (whether the five samples show the integrand: at two more points it differs from the quartic through them by
+        # little over the interval's width: by 15 tol, which is what |R - T| <= tol allows |T - S|, times share, or by rounding.
+        # An infinite or NaN value there is not that)
+        if lo + 0.1382 * w == lo or not w:
+            return True
+        big = max(max(abs(v.real), abs(v.imag)) for v in fs)
+        c = 2.0 ** -8 if big > 2.0 ** 1000 else 2.0 ** 60 if 0 < big < 2.0 ** -960 else 1.0
+        got = values([lo + s * w for s in _QUAD_CHECK])
+        for s, g in zip(_QUAD_CHECK, got):
+            p = 0.0
+            for i in range(5):
+                u = 1.0
+                for j in range(5):
+                    if j != i:
+                        u *= (4 * s - j) / (i - j)
+                p += u * (c * fs[i])
+            if not abs(w) * abs(c * g - p) <= c * max(15 * tol * share, _QUAD_ROUND * abs(w) * big):
+                return False
+        return True
+
     a, b = ends
     fa, fm, fb = values([a, (a + b) / 2, b])
     warned = set()
@@ -1130,7 +1170,7 @@ def quad_(nargout, fun, *args):
     # (the recursion as an explicit stack of intervals, each "new", or
     # waiting for its left or its right half; the halves' values are added
     # as the recursion would add them)
-    stack = [{"lo": a, "hi": b, "f": (fa, fm, fb), "state": "new"}]
+    stack = [{"lo": a, "hi": b, "f": (fa, fm, fb), "state": "new", "look": False}]
     result = None
     parts = []
     while stack:
@@ -1156,10 +1196,16 @@ def quad_(nargout, fun, *args):
             tiny = m <= min(lo, hi) or max(lo, hi) <= m
             # (no evaluations left for its halves' steps: this value)
             full = count[0] + 2 > _QUAD_MAX_EVALS
+            if met and finite and not (tiny or full) and (fr["look"] or abs(w) >= abs(b - a) / 16):
+                # (inside one that failed: its share of the whole interval, but at least 1/16, as such errors can add up)
+                share = min(1.0, max(abs(w / (b - a)), 0.0625)) if fr["look"] else 1.0
+                met = seen(lo, w, (f0, f1, f2, f3, f4), share)
+                # (samples that missed the integrand once can miss it in the halves too)
+                fr["look"] = not met
         if not (met or tiny or not finite or full):
             fr["state"] = "left"
             fr["quarters"] = (f1, f3)
-            stack.append({"lo": lo, "hi": m, "f": (f0, f1, f2), "state": "new"})
+            stack.append({"lo": lo, "hi": m, "f": (f0, f1, f2), "state": "new", "look": fr["look"]})
             continue
         if not finite:
             warn("finite", "quad: the integrand is Inf or NaN in the interval, so the result is not finite.")
@@ -1180,7 +1226,8 @@ def quad_(nargout, fun, *args):
                 parent["state"] = "right"
                 pm = (parent["lo"] + parent["hi"]) / 2
                 pf = parent["f"]
-                stack.append({"lo": pm, "hi": parent["hi"], "f": (pf[1], parent["quarters"][1], pf[2]), "state": "new"})
+                stack.append({"lo": pm, "hi": parent["hi"], "f": (pf[1], parent["quarters"][1], pf[2]), "state": "new",
+                              "look": parent["look"]})
                 break
             q = parent["left"] + q
             stack.pop()

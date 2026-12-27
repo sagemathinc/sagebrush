@@ -11,3 +11,18 @@ plain: 0 compiled calls, 1 call as ordinary Python, 0 undone
   with numbers: runs as ordinary Python. It has no loop, so it would not be faster compiled
 plain: 0 compiled calls, 1 call as ordinary Python, 0 undone
   with numbers: runs as ordinary Python. It has no loop, so it would not be faster compiled
+True False
+True False
+True True
+True True
+True False
+False
+False
+True
+Unrecognized fastmath flags: {'typo'}
+Unrecognized fastmath flags: {'typo'}
+Expected fastmath option(s) to be either a bool, dict or set
+Expected fastmath option(s) to be either a bool, dict or set
+Expected fastmath option(s) to be either a bool, dict or set
+True True
+True

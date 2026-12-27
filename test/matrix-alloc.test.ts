@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
 // Every range(), list(), list repetition and loop over a parameter in the
-// matrix and vector code (lib/_sage_matrix.py, lib/_sage_matrix_sr.py, lib/_sage_ffmat.py,
+// matrix and vector code (lib/_sage_matrix.py, lib/_sage_free_module.py, lib/_sage_matrix_sr.py, lib/_sage_ffmat.py,
 // lib/_sage_ffmat_more.py and lib/_sage_ffmat_bin.py, the matrix part of
 // lib/_sage_padic.py) is a reviewed site: its size is bounded
 // by data that already passed _shape, _bounded_list or _bounded_rows.  The

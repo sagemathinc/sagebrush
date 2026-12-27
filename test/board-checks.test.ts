@@ -130,7 +130,7 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "True True True",
     "ValueError: parse_expression: two numbers side by side: write 2*3",
     "True True",
-    "TypeError: same_permutation: the answer: '(1 2)' is not a permutation (invalid literal for int() with base 10: '1 2')",
+    "TypeError: same_permutation: the answer: '(1 2)' is not a permutation (invalid string to initialize a permutation)",
     "True True",
     "True True True True",
     "False 'off by $1$ (relative $5.56 \\\\times 10^{-309}$), more than the tolerance'",
@@ -138,10 +138,10 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "True True",
     "False",
     "True False",
-    "TypeError: same_permutation: the answer: '(1,\\t,2)' is not a permutation (cannot read '(1,\\t,2)' as cycles: an empty point)",
-    "TypeError: same_permutation: the answer: '(\\t)' is not a permutation (cannot read '(\\t)' as cycles: an empty point)",
-    "TypeError: same_permutation: the answer: '(1,2,)' is not a permutation (cannot read '(1,2,)' as cycles: an empty point)",
-    "TypeError: same_permutation: the answer: '( )' is not a permutation (cannot read '( )' as cycles: an empty point)",
+    "TypeError: same_permutation: the answer: '(1,\\t,2)' is not a permutation (invalid string to initialize a permutation)",
+    "TypeError: same_permutation: the answer: '(\\t)' is not a permutation (invalid string to initialize a permutation)",
+    "TypeError: same_permutation: the answer: '(1,2,)' is not a permutation (invalid string to initialize a permutation)",
+    "TypeError: same_permutation: the answer: '( )' is not a permutation (invalid string to initialize a permutation)",
     // (B1320, the second part)
     "True True",
     "True True",
@@ -168,9 +168,25 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     // (B1931)
     "False False False False False",
     "True [1] [1] [1] [1, 2] [1, '', 2]",
-    "True True True False False False False False",
-    "True False False False",
-    "False False False True True False False False",
+    "True True True False True False True False",
+    "True False True True",
+    "True True True True True False False False",
+    // (equal numbers of different types are one item, though their hashes differ)
+    "[True, True, True, True, True, True, True, True, True, True, True, True]",
+    "True True True False it is missing $2$; $5$ is not in it $0.500000000000000$ appears 2 times, not 1",
+    "[True, True, True, True, True, True, True, True, True, True, True]",
+    "[False, False, False, False, False, False, False]",
+    "[True, True, True, True, True, False, False]",
+    "True True",
+    // (what only rounds to the expected value isn't in its set; a text is no number; polynomials over two rings)
+    "[False, False, False, False, False, False, False, False, False]",
+    "[False, False, False, False, False, False, False, False, False]",
+    "True False True True False True False True",
+    // (fractions, symbolic polynomials, complex numbers and scalar matrices against what they equal, and against others)
+    "[True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]",
+    "[False, False, False, False, False, False, False, False, False, False, False, False, False, False]",
+    "True False True True",
+    "False False",
   ]);
 });
 

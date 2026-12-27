@@ -52,6 +52,23 @@ def _uses_grid(ax, bounds=True):
     return getattr(ax, "_grid", None) is not None and not ax._opts.get("exact") and getattr(ax, "_bounds", None) is None
 
 
+def moved(ax):
+    """An Axes put where its grid is now (subplots_adjust, GridSpec.update): a colorbar made with use_gridspec=False stays
+    where it was made, its parent in the whole cell; one placed again with it, and a 3-D Axes, have their whole box until
+    their own aspect is applied, as matplotlib's."""
+    cbs = getattr(ax, "_cbs", None) or ()
+    for g in cbs:
+        if g.get("frozen") is not None:
+            g["released"] = True
+        g["cell"] = getattr(ax, "_spec_box", None)
+    for c in ax.figure.axes if cbs else ():
+        owner = getattr(c, "_cb_of", None)
+        if owner is not None and owner[0] is ax and cbs[owner[1]].get("frozen") is None:
+            c._cb_drawn = False
+    if ax.__dict__.get("_square") is not None:
+        ax._square = None
+
+
 def _cell(ax, bounds=True):
     """The box an Axes was given, before any colorbar's room was taken from
     it: the bounds given (unless bounds=False: the box its grid or rect
@@ -211,6 +228,8 @@ def position(ax, original=False):
     # a colorbar's own box from the parent's cell as it was)
     before = getattr(parent, "_bounds_cbs", 0) if getattr(parent, "_bounds", None) is not None else 0
     pb = _cell(parent, bounds=k is None or k >= before)
+    if k is not None and cbs[k].get("cell") is not None and _uses_grid(parent, k >= before):
+        pb = cbs[k]["cell"]  # (the GridSpec's cell as it was when this colorbar was placed)
     for i, g in enumerate(cbs if k is None else cbs[:k + 1]):
         if k is None and i < before:
             continue
@@ -394,6 +413,9 @@ class TickText:
     def get_rotation(self):
         return self._rot
 
+    def get_visible(self):
+        return True  # (a hidden one isn't listed)
+
     def __repr__(self):
         x, y = self.get_position()
         return "Text(%r, %r, %r)" % (x, y, self._text)
@@ -433,7 +455,8 @@ def _tick_space(ax, a):
     p = ax._active_position()
     w, h = ax.figure._size
     length = (p.width * w if a == "x" else p.height * h) * 72
-    return max(2, min(9, int(math.floor(length / (ax._tick_size(a) * (3 if a == "x" else 2))))))
+    size = ax._tick_size(a) * (3 if a == "x" else 2)
+    return max(2, min(9, int(math.floor(length / size)))) if size > 0 else 9
 
 
 def ticklabels(ax, a):
@@ -572,3 +595,5 @@ def set_position(ax, pos):
     ax._bounds_cbs = len(getattr(ax, "_cbs", []))
     ax._opts["exact"] = True
     ax.__dict__.pop("_applied", None)
+    if ax.__dict__.get("_square") is not None:
+        ax._square = None  # (a 3-D one's)

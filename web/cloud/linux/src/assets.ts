@@ -12,18 +12,10 @@ export const UK3 = "unkernel-0.3.0-261211-8c60aa6";
 const JS = "text/javascript; charset=utf-8", TXT = "text/plain; charset=utf-8";
 // (the frame's rows: exactly the content types their R2 objects were uploaded with)
 const MJS = "text/javascript", PLAIN = "text/plain";
-/** What /linux/assets/ serves: path -> type, size, sha256 (the bytes uploaded; the Worker checks the size). */
-export const ASSETS: Record<string, { type: string; size: number; sha256: string }> = {
-  [`${UK}/web.mjs`]: { type: JS, size: 358213, sha256: "35402c8fc2c61664025d80f3d8aed0161cdb696851387341a71968398d9f2535" },
-  [`${UK}/_chunks/core.mjs`]: { type: JS, size: 475147, sha256: "ff385fd01d92c1a6038ac41f8e56842abbe24207904a2cc0a71fda4258c8a9b7" },
-  [`${UK}/unkernel.wasm`]: { type: "application/wasm", size: 11383241, sha256: "e6c748fc99516b98997122d92781bf95c13956b76f87e8011e2d714cad0247aa" },
-  [`${UK}/LICENSE`]: { type: TXT, size: 18002, sha256: "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c" },
-  [`${UK}/LICENSE-MIT`]: { type: TXT, size: 1083, sha256: "e2aa219a64c76b5bd06d177c4229a95edfff44a0276af9eb4b4b8e20c613e05e" },
-  [`${UK}/distros.json`]: { type: "application/json", size: 470, sha256: "93dff645db9796f3f1303d4d09cec15cf8e6e58e4732a02d41f15e96ad389e64" },
-  "debian-13.7-08e8344aae97.erofs": { type: "application/octet-stream", size: 72749056, sha256: "08e8344aae97cfa8b31226da553fe409e39592790d8ac5ddb9928f4530251587" },
-  // (the agent layer for Claude in this browser: Node and sagebrush-agent, no Anthropic package; built by
-  //  ../../site/agent-layer/build-agent-layer.sh, reproducibly, its sha256 and size as ../../site/agent-layer/expected.json says)
-  "agent-layer-c25881de02135642.ext4": { type: "application/octet-stream", size: 268435456, sha256: "c25881de02135642888ba68e1dc5e17a66ca230bcca402b2cf1f7fcf251f779d" },
+export type AssetList = Record<string, { type: string; size: number; sha256: string }>;
+/** What /linux/frame uses, served by every deployment: path -> type, size, sha256 (the bytes uploaded; the Worker checks
+ *  the size, copy-assets.mjs the sha256 as a bucket is filled). */
+export const FRAME_ASSETS: AssetList = {
   "xterm-6.0.0/xterm.mjs": { type: JS, size: 344970, sha256: "b336ec65a086c056d4804b3d4c2347da5663d3f23c3f25be866467bd8857ad59" },
   "xterm-6.0.0/xterm.css": { type: "text/css; charset=utf-8", size: 7112, sha256: "854a7c0fb70e8b1a083c16797ab827299fb18744f5ad34f227b48337e33293c6" },
   "xterm-6.0.0/LICENSE": { type: TXT, size: 1261, sha256: "b569f629d00f2626a8100df2a1798210535621e42164dfd426a6fe5aac7b0ccd" },
@@ -52,6 +44,20 @@ export const ASSETS: Record<string, { type: string; size: number; sha256: string
   //  sha256 (frame-client.js PROVIDED) before it runs. Codex: npm's tarball, unchanged; the guest checks npm's sha512)
   "agents/claude-2.1.354-linux-arm64.gz": { type: "application/gzip", size: 165508923, sha256: "f123dcaa0db5df5ca2448f181925cc703dc298493929e193ebccd49f3d7d9969" },
   "agents/codex-0.177.4-linux-arm64.tgz": { type: "application/gzip", size: 158903045, sha256: "bdc7e9f5645badfaac5af26f147e7c885bab95e98662c4d4d49fccffb0f90b1c" },
+};
+/** What /linux/assets/ serves on DEV: those, and what only the standalone /linux/ page uses. */
+export const ASSETS: AssetList = {
+  ...FRAME_ASSETS,
+  [`${UK}/web.mjs`]: { type: JS, size: 358213, sha256: "35402c8fc2c61664025d80f3d8aed0161cdb696851387341a71968398d9f2535" },
+  [`${UK}/_chunks/core.mjs`]: { type: JS, size: 475147, sha256: "ff385fd01d92c1a6038ac41f8e56842abbe24207904a2cc0a71fda4258c8a9b7" },
+  [`${UK}/unkernel.wasm`]: { type: "application/wasm", size: 11383241, sha256: "e6c748fc99516b98997122d92781bf95c13956b76f87e8011e2d714cad0247aa" },
+  [`${UK}/LICENSE`]: { type: TXT, size: 18002, sha256: "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c" },
+  [`${UK}/LICENSE-MIT`]: { type: TXT, size: 1083, sha256: "e2aa219a64c76b5bd06d177c4229a95edfff44a0276af9eb4b4b8e20c613e05e" },
+  [`${UK}/distros.json`]: { type: "application/json", size: 470, sha256: "93dff645db9796f3f1303d4d09cec15cf8e6e58e4732a02d41f15e96ad389e64" },
+  "debian-13.7-08e8344aae97.erofs": { type: "application/octet-stream", size: 72749056, sha256: "08e8344aae97cfa8b31226da553fe409e39592790d8ac5ddb9928f4530251587" },
+  // (the agent layer for Claude in this browser: Node and sagebrush-agent, no Anthropic package; built by
+  //  ../../site/agent-layer/build-agent-layer.sh, reproducibly, its sha256 and size as ../../site/agent-layer/expected.json says)
+  "agent-layer-c25881de02135642.ext4": { type: "application/octet-stream", size: 268435456, sha256: "c25881de02135642888ba68e1dc5e17a66ca230bcca402b2cf1f7fcf251f779d" },
 };
 export const keyOf = (path: string) => path.replace(/\//g, "--");
 

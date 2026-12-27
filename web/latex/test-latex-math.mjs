@@ -102,6 +102,20 @@ const TIKZ_LABEL = "\\begin{tikzpicture}\\node at (0,0) {$\\mathds{1}$};\\end{ti
   order.length = 0;
   const r3 = await withChunks(res({ needMath: true }), { beamer: load("beamer"), pythontex: load("py"), figures: load("figures"), math: load("math", true) }, () => res());
   check(order.join() === "math" && r3.problems.some((p) => p.kind === "mathfix") && r3.chunks[0].includes("The math fix-ups could not be loaded"), "a failed math chunk: the formulas as before, with the notice and its problem", { order, p: r3.problems });
+  // (a document that needs the math fix-ups and geometry's options: both fetched, geometry's last, whichever fails; a
+  //  failed one's notice and problem stay on what the other's rerender gives)
+  const both = async (math, geometry) => {
+    order.length = 0;
+    let m = false, g = false;
+    const now = () => res({ needMath: !m, needGeometry: !g });
+    const ld = (k, fail, set) => async () => { order.push(k); if (fail) throw new Error(k + " missing"); set(); };
+    const r = await withChunks(now(), { beamer: load("beamer"), pythontex: load("py"), figures: load("figures"), math: ld("math", math, () => { m = true; }), geometry: ld("geometry", geometry, () => { g = true; }) }, now);
+    const notices = [...r.chunks.join("").matchAll(/<div class="bounderr">([^<]*?) could not be loaded/g)].map((x) => x[1]).sort().join("+");
+    return [order.join(), r.problems.map((p) => p.kind).sort().join(), notices, !!r.needMath, !!r.needGeometry].join("|");
+  };
+  const mg = [await both(), await both(true), await both(false, true), await both(true, true)];
+  check(mg.join("\n") === ["math,geometry|||false|false", "math,geometry|mathfix|The math fix-ups|true|false", "math,geometry|geometry|geometry's page|false|true",
+    "math,geometry|geometry,mathfix|The math fix-ups+geometry's page|true|true"].join("\n"), "withChunks: the math fix-ups then geometry's, each fetched whichever fails, each failure's problem and notice there once", mg);
 }
 
 // ---- fix(): only what keeps the formula's meaning; anything else as written, so KaTeX and check still say it
@@ -271,6 +285,31 @@ for (const [name, body] of Object.entries(CASES)) {
   const up = doc("$\\mathbf{\\Qa}$ $\\Qa$ $\\mathbf{\\Qb}$ $\\boldsymbol{\\Qa}$ $\\mathbf\\Qa$", R_ + "\\DeclareMathSymbol{\\Qa}{\\mathalpha}{myrm}{65}\n\\DeclareMathSymbol{\\Qb}{\\mathord}{myrm}{65}\n");
   const upParts = html(up).split('<span class="katex">').slice(1).map((p) => (/class="mord (math[a-z]+)">A</.exec(p) || [])[1]);
   check(!up.problems.length && upParts.join() === "mathbf,mathrm,mathrm,mathrm,mathbf", "an OT1 \\mathalpha letter: bold in \\mathbf, braced or not; upright regular alone, as a \\mathord under \\mathbf and under \\boldsymbol", upParts);
+  // (a formula in a text command's argument is outside the alphabet around it; pdflatex: \mathbf{\Qa+\mbox{$\Qa$}} a bold
+  //  A and a regular one (cmbx10, cmr10), an alphabet of its own in the \mbox's formula kept)
+  const nest = doc("$\\mathbf{\\Qa+\\mbox{$\\Qa$}}$ $\\mathbf{\\Qa+\\text{x $\\Qa$}+\\Qa}$ $\\mathbf{\\mbox{$\\mathbf{\\Qa}$}}$ $\\mathbf{\\mbox{$\\mathsf\\Qa$}\\Qa}$", "\\usepackage{amsmath}\n" + R_ + "\\DeclareMathSymbol{\\Qa}{\\mathalpha}{myrm}{65}\n");
+  const nestParts = html(nest).split('<span class="katex">').slice(1).map((p) => [...p.matchAll(/class="mord (math[a-z]+)">A</g)].map((m) => m[1]).join("+"));
+  check(!nest.problems.length && nestParts.join() === "mathbf+mathrm,mathbf+mathrm+mathbf,mathbf,mathsf+mathbf", "a \\mathalpha letter in a \\mbox's or \\text's formula under \\mathbf: upright regular, the \\mbox's own alphabet kept", nestParts);
+  // (the alphabet a \mathalpha letter meets, by TeX's groups: a font declaration to the end of its group, a \left ...
+  //  \middle ... \right part or a cell; and what starts outside any alphabet. Each expected list is pdflatex's fonts for
+  //  the A's, Dec 22 2026: cmbx mathbf, cmr mathrm, cmss mathsf, cmti mathit, cmtt mathtt, cmsy mathcal)
+  const fontsOf = (f, pre = "") => { const r = doc("$" + f + "$", "\\usepackage{amsmath,color}\n" + R_ + "\\DeclareMathSymbol{\\Qa}{\\mathalpha}{myrm}{65}\n" + pre);
+    return kinds(r).concat([...html(r).matchAll(/class="mord (?:mtight )?(math[a-z]+)(?: mtight)?"[^>]*>A</g)].map((m) => m[1].slice(4))).join("+"); };
+  const same = (rows, what, pre) => { const bad = Object.entries(rows).map(([f, want]) => [f, want, fontsOf(f, pre)]).filter(([, want, got]) => want !== got); check(!bad.length, what, bad); };
+  same({ "\\mathbf{\\mbox{$\\bf \\Qa$}}": "bf", "\\mathbf{\\mbox{$\\sf \\Qa$}\\Qa}": "sf+bf", "\\bf\\Qa": "bf", "{\\it\\Qa}\\Qa": "it+rm", "{\\tt\\Qa}\\Qa": "tt+rm", "{\\cal\\Qa}\\Qa": "cal+rm", "{\\rm\\Qa}\\Qa": "rm+rm",
+    "\\left(\\bf\\Qa\\right)\\Qa": "bf+rm", "\\left(\\bf\\Qa\\middle|\\Qa\\right)\\Qa": "bf+rm+rm", "\\begin{matrix}\\bf\\Qa&\\Qa\\end{matrix}\\Qa": "bf+rm+rm", "\\begin{matrix}\\bf\\Qa\\\\\\Qa\\end{matrix}": "bf+rm" },
+  "a \\mathalpha letter after a font declaration (\\bf, \\sf, \\it, \\tt, \\cal, \\rm): in its alphabet to the end of the group, delimited part or cell, in a \\mbox's formula too");
+  same({ "\\mathbf{\\mbox{\\bf x $\\Qa$}}": "rm", "\\mathbf{\\fbox{$\\Qa$}\\Qa}": "rm+bf", "\\mathbf{\\raisebox{1pt}{$\\Qa$}\\Qa}": "rm+bf", "\\mathbf{\\colorbox{red}{$\\Qa$}\\Qa}": "rm+bf", "\\mathbf{\\fcolorbox{red}{blue}{$\\Qa$}\\Qa}": "rm+bf",
+    "\\mathbf{\\llap{$\\Qa$}\\Qa}": "rm+bf", "\\mathbf{\\boxed{\\Qa}\\Qa}": "rm+bf", "\\mathbf{\\underbrace{\\Qa}}": "rm", "\\mathbf{\\substack{\\Qa}}": "rm", "\\mathbf{\\operatorname{\\Qa}}": "rm", "\\mathbf{\\begin{matrix}\\Qa\\end{matrix}\\Qa}": "rm+bf" },
+  "what LaTeX sets outside the alphabet around it (text, boxes, \\boxed, \\underbrace, \\substack, \\operatorname, a matrix's cells): the letter upright regular there");
+  same({ "\\mathbf{\\frac{\\Qa}{\\Qa}}": "bf+bf", "\\mathbf{\\left(\\Qa\\right)}": "bf", "\\mathbf{x^\\Qa_{\\Qa}}": "bf+bf", "\\mathbf{\\textcolor{red}{\\Qa}}": "bf", "\\mathbf{\\text{a $\\mathsf{\\Qa}\\Qa$ b}\\Qa}": "sf+rm+bf" }, "and what it sets in the alphabet around it stays in it");
+  // (where KaTeX ends a declaration elsewhere than TeX: the letter is written in its own font, never a bare, italic one)
+  same({ "\\sqrt[\\rm n]{\\Qa}": "rm", "\\mathbf{\\sqrt[3]{\\Qa}\\Qa}": "rm+bf", "\\xleftarrow[\\rm\\Qa]{\\bf\\Qa}\\Qa": "bf+rm+rm", "{\\bf\\Qa\\over\\Qa}\\Qa": "bf+bf+rm", "{\\rm\\Qa\\over\\Qa}": "rm+rm", "\\begingroup\\bf\\Qa\\endgroup\\Qa": "bf+rm",
+    "\\bf x\\\\\\Qa": "bf", "\\mathbf*{\\Qa}": "rm", "\\bf\\boldsymbol{\\Qa}": "rm", "\\mathbf{\\overrightarrow{\\Qa}\\Qa}": "rm+bf", "\\mathbf{\\smash{\\Qa}}": "rm", "\\substack{\\bf\\Qa\\\\\\Qa}": "bf+rm",
+    "\\mathbf{\\smash[b]{\\Qa}}": "rm", "\\mathbf{\\xi[0,1)}\\Qa": "rm", "\\mathbf[\\Qa]": "rm", "\\mathbf{\\boxed[\\Qa]\\Qa}": "bf+bf", "\\mathbf{x\\mathsf[\\Qa]\\Qa}": "bf+bf" },
+  "optional arguments, \\over, \\begingroup, a line break outside a cell, \\mathbf*, \\boldsymbol after \\bf, arrows, \\smash: pdflatex's fonts");
+  // (a command the document defines is its own: \text a symbol, so the group after it is the alphabet's; pdflatex: cmr, cmbx)
+  same({ "\\mathbf{\\text{\\Qa}}": "rm+bf" }, "a document's \\DeclareMathSymbol{\\text}: a symbol, not a text command, the group after it still bold", "\\DeclareMathSymbol{\\text}{\\mathord}{myrm}{65}\n");
   // 6: OML's digits are old-style figures KaTeX doesn't draw: said
   const oml7 = doc("$\\Foo+7$", I_ + "\\DeclareMathSymbol{\\Foo}{\\mathord}{myit}{\"37}\n");
   check(said(oml7) === "Foo", "an OML digit (an old-style figure): said, not drawn as an ordinary 7", kinds(oml7));
@@ -315,6 +354,18 @@ for (const [name, body] of Object.entries(CASES)) {
   //  alphabet, a \mathord one keeps its font, and a \dd the document declares is its own, not physics')
   const both = doc("$\\vb{\\E}$ $\\vb{\\F}$ $\\nicefrac[\\mathbb]{\\E}{Z}$ $\\dd x$", "\\DeclareSymbolFont{myrm}{OT1}{cmr}{m}{n}\n\\DeclareMathSymbol{\\E}{\\mathalpha}{myrm}{\"45}\n\\DeclareMathSymbol{\\F}{\\mathord}{myrm}{\"46}\n\\DeclareMathSymbol{\\dd}{\\mathord}{myrm}{\"41}\n");
   check(!both.problems.length && /mathbf">E</.test(html(both)) && /mathrm">F</.test(html(both)) && !/mathbf">F</.test(html(both)) && /mathbb mtight">E</.test(html(both)) && /mathrm">A</.test(html(both)), "physics' commands around a document's own symbols", { p: kinds(both), h: html(both).slice(0, 400) });
+  // (the math alphabets with the physics and tabular fix-ups: what each letter's font is, in order. \vb's bold reaches
+  //  its letters but not a box's formula; a \textsc and a tabular's cell start outside the alphabet around them)
+  for (const [n, body, want] of [
+    ["\\vb around a \\mbox's formula", "$\\vb{\\Qa+\\mbox{$\\Qa$}}\\Qa$", "mathbf,mathrm,mathrm"],
+    ["\\mathbf around a \\textsc's formula", "$\\mathbf{\\Qa\\textsc{x $\\Qa$}}\\Qa$", "mathbf,mathrm,mathrm"],
+    ["\\bf before a tabular", "$\\bf\\Qa\\begin{tabular}{cc}$\\Qa$&$\\mathbf{\\Qa}$\\end{tabular}\\Qa$", "mathbf,mathrm,mathbf,mathbf"],
+    ["\\bf in \\qty(..), to its end", "$\\qty(\\bf\\Qa)\\Qa$", "mathbf,mathrm"],
+  ]) {
+    const r = doc(body, "\\DeclareSymbolFont{myrm}{OT1}{cmr}{m}{n}\n\\DeclareMathSymbol{\\Qa}{\\mathalpha}{myrm}{65}\n");
+    const got = [...html(r).matchAll(/class="mord (math[a-z]+)[^"]*">A</g)].map((m) => m[1]).join();
+    check(!r.problems.length && got === want, n + ": each letter in its own font", { p: kinds(r), got });
+  }
   // (the document's own definition wins over the fix-ups' macro)
   const own = doc("Words. $\\mathds{1}$ more.", "\\newcommand{\\mathds}[1]{\\mathbf{#1}}\n");
   check(/mathbf/.test(html(own)) && !/mathbb/.test(html(own)), "a document's own \\mathds is its own, not the fix-ups'", html(own).slice(0, 300));

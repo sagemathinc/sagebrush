@@ -31,6 +31,9 @@ export interface SafeOptions {
    * "click": each shown only when clicked (a document not written in this
    * browser: a remote picture can't be measured before it is decoded) */
   remote?: boolean | "click";
+  /** a picture with an address of the page's own (a file's path): its blob: URL and size if the page has it, else null
+   * (its alt text instead). Asked only for an address no rule here shows. */
+  picture?: (src: string) => Shown | null;
   /** the document's pictures' pixels (image-size.ts): the data: pictures shown here are counted in it; none, each on its own */
   pixels?: PixelBudget;
   /** an attachment that refers to a workspace image file ({"sagebrush/file": path}, image-store.ts): its blob: URL and
@@ -154,6 +157,13 @@ export function keepRemotePictures(from: ParentNode, to: ParentNode): void {
   for (const [k, img] of loaded) now.get(k)?.replaceWith(img);
 }
 
+/** The type of an attachment's picture that is shown, wherever it is in the bundle: PNG and then JPEG before the rest, as
+ * nbconvert's. */
+export function pictureOf(att: object): string | undefined {
+  const pictures = Object.keys(att).filter((mime) => DATA_IMG.test(`data:${mime};`));
+  return ["image/png", "image/jpeg"].find((m) => pictures.includes(m)) ?? pictures[0];
+}
+
 export function safeImage(src: string, o: SafeOptions = {}): string | null {
   const s = src.trim();
   const a = /^attachment:(.+)$/.exec(s);
@@ -167,10 +177,8 @@ export function safeImage(src: string, o: SafeOptions = {}): string | null {
       const p = filePathOf(att, o.fileFolder ?? null), got = p && o.fileImage ? o.fileImage(p) : null;
       return got && /^blob:/.test(got.url) && (o.pixels ?? new PixelBudget(Infinity)).take(got, "file\n" + p) === null ? got.url : null;
     }
-    // (the bundle's picture wherever it is in it, PNG and then JPEG before the rest as nbconvert's, its base64 maybe
-    //  split into lines, as nbformat allows)
-    const pictures = Object.keys(att).filter((mime) => DATA_IMG.test(`data:${mime};`));
-    const mime = ["image/png", "image/jpeg"].find((m) => pictures.includes(m)) ?? pictures[0];
+    // (its base64 maybe split into lines, as nbformat allows)
+    const mime = pictureOf(att);
     if (mime === undefined) return null;
     const data: unknown = att[mime], b64 = Array.isArray(data) ? data.join("") : data;
     if (typeof b64 !== "string") return null;
@@ -179,7 +187,9 @@ export function safeImage(src: string, o: SafeOptions = {}): string | null {
   }
   if (DATA_IMG.test(s)) return shownSize(s, o) ? s : null;
   if (o.remote !== false && /^https?:\/\/[^\s"'<>\\]+$/i.test(s)) return s;
-  return null;
+  if (/^https?:/i.test(s)) return null;
+  const own = o.picture?.(s);
+  return own && /^blob:/.test(own.url) && (o.pixels ?? new PixelBudget(Infinity)).take(own, "own\n" + s) === null ? own.url : null;
 }
 
 

@@ -30,6 +30,9 @@ Copyright (c) 2001 Python Software Foundation. See
 
 - `lib/`: standard-library modules copied unchanged from CPython 3.14, each
   marked "Copied unchanged from CPython 3.14" in its first line.
+- `engine/algo-linkage/src/cut.rs` (`up` and the loop of `cut_last_merges`) and `verify_cut` in
+  `engine/algo-linkage-check`: the heap of CPython 3.14.10's `Lib/heapq.py`, rewritten in Rust (the PSF License's
+  clause 3 on derivative works).
 - `lib/pyexpat.py`: CPython 3.14's `pyexpat` module, a C module there (`Modules/pyexpat.c`): its interface, messages,
   error object and character data buffering, ported to Python over the parser described under libexpat below.
 - `lib/_io_text.py`: CPython 3.14.10's `Lib/_pyio.py` `TextIOWrapper`, `BufferedReader`, `BufferedWriter` and
@@ -242,7 +245,8 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 
 ### NumPy (BSD 3-Clause)
 
-`lib/matplotlib/pyplot.py` (`_linspace_edges` and `_uniform_bin`, a histogram's equal bins, from
+`engine/algo-diffevol/src/stats.rs` (`sum`, from the pairwise summation in
+`numpy/_core/src/umath/loops_utils.h.src`), `lib/matplotlib/pyplot.py` (`_linspace_edges` and `_uniform_bin`, a histogram's equal bins, from
 `linspace` in `numpy/_core/function_base.py` and `histogram` in `numpy/lib/_histograms_impl.py`; and
 `_pairwise_sum`, a sum as NumPy's, from its pairwise summation in `numpy/_core/src/umath/loops_utils.h.src`),
 `lib/numpy/__init__.py` (`poly1d.__str__`, `_raise_power` and the legacy
@@ -251,7 +255,8 @@ polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 `numpy/lib/_polynomial_impl.py`; `common_type` and `mintypecode`, from
 `numpy/lib/_type_check_impl.py`; `mgrid` and `ogrid` from NumPy's `nd_grid`,
 `r_` and `c_` from its `AxisConcatenator`, and `ix_`, `index_exp`, `s_`,
-`ndindex` and `ndenumerate` in `numpy/lib/_index_tricks_impl.py`,
+`ndindex`, `ndenumerate` and `fill_diagonal` in `numpy/lib/_index_tricks_impl.py`,
+`indices` from `numpy/_core/numeric.py`,
 `block` from `numpy/_core/shape_base.py`, the complex-step points of `r_` and `c_`
 as `linspace` computes them
 (`numpy/_core/function_base.py`)), `lib/numpy/polynomial/` (NumPy's
@@ -273,6 +278,8 @@ sort and argsort of object arrays, `objQuick` and `objHeap`, from `npy_quicksort
 `npy_aquicksort`, `npy_heapsort` and `npy_aheapsort` in
 `numpy/_core/src/npysort/quicksort_generic.cpp` and `heapsort.cpp`, with the
 comparison of `OBJECT_compare` in `numpy/_core/src/multiarray/arraytypes.c.src`;
+the shape that an inhomogeneous array's error names, `raggedAgain`, from `update_shape` and
+`PyArray_DiscoverDTypeAndShape_Recursive` in `numpy/_core/src/multiarray/array_coercion.c`;
 `searchsorted`'s search, `searchF64` there and `_search_numeric` in `lib/numpy/__init__.py`, from
 `numpy/_core/src/npysort/binsearch.cpp`;
 `gradient`, `cov` and `corrcoef` in `lib/numpy/__init__.py`, from `numpy/lib/_function_base_impl.py`, and `ediff1d`,
@@ -282,14 +289,21 @@ size in an array's MemoryError, from `_ArrayMemoryError._size_to_string` in
 `numpy/_core/_exceptions.py`), `src/runtime/numpy_fft.ts` (whether `out=` shares the input's memory,
 `mayShareMemory` and `mayHaveInternalOverlap`, from `solve_may_share_memory`, `solve_may_have_internal_overlap` and
 their bounded Diophantine solver in `numpy/_core/src/common/mem_overlap.c`, by Pauli Virtanen),
-`src/runtime/numpy_random.ts`,
+`lib/numpy/_vectorize.py` (`np.vectorize`'s loop, from `vectorize` in `numpy/lib/_function_base_impl.py`; its
+order of the elements, `_axes`, from `npyiter_find_best_axis_ordering` in `numpy/_core/src/multiarray/nditer_constr.c`),
+`lib/numpy/_creation.py` (`linspace` of objects, from `numpy/_core/function_base.py`; `eye`, from
+`numpy/lib/_twodim_base_impl.py`; `arange` of NumPy scalars and objects, from `_calc_length` and `PyArray_ArangeObj` in
+`numpy/_core/src/multiarray/ctors.c`),
+`lib/numpy/random.py` and `lib/numpy/_random_more.py` (the conversions, checks and their order, `choice` and the seeding), `src/runtime/numpy_random.ts`,
 `src/runtime/ziggurat_data.ts` and `kernels/src/random.rs` (MT19937 with
 NumPy's seeding, PCG64 with SeedSequence, and the distributions) follow
 NumPy's code so that their output and random streams match NumPy's
 exactly. NumPy's random module is dual licensed by its authors under the
 University of Illinois/NCSA Open Source License and the BSD 3-Clause
 license. The MT19937 and PCG64 generators are by Makoto Matsumoto and
-Takuji Nishimura (BSD) and Melissa O'Neill (MIT OR Apache-2.0).
+Takuji Nishimura (BSD) and Melissa O'Neill (MIT OR Apache-2.0). The Philox generator is Copyright 2010-2012,
+D. E. Shaw Research, all rights reserved, under the three conditions and the disclaimer below, with D. E. Shaw
+Research in place of the NumPy Developers.
 
 `src/runtime/libm.ts`'s `numpyLogf` (the float32 log) ports `simd_log_FLOAT`, NumPy's AVX2/FMA3
 float32 log loop, from `numpy/_core/src/umath/loops_exponent_log.dispatch.c.src`, with its rational
@@ -461,6 +475,9 @@ The linear algebra tutorial and docstring examples in
 `test/scipy_linalg_cases.py` are adapted from SciPy 1.18.1 and the NumPy
 2.5.1 `matrix_rank`, `kron` and `LinAlgError` examples (see the NumPy notice above).
 
+The checks, messages and eigenvalue predicates of `qz` and `ordqz` in `lib/scipy/linalg.py` follow SciPy 1.18.1's
+`scipy/linalg/_decomp_qz.py`, and the "docs" pencils in `test/scipy_qz_cases.py` are its docstring examples.
+
 The sparse direct solver wrappers in `lib/scipy/sparse/linalg/_direct.py`
 and list-of-lists operations in `lib/scipy/sparse/_arrays.py` adapt SciPy
 1.18.1's `sparse/linalg/_dsolve/linsolve.py` and `sparse/_lil.py`. The
@@ -485,6 +502,14 @@ Motorola, Inc, under the same BSD 3-Clause terms.
 `lib/scipy/fft.py` follows SciPy 1.18.1's `scipy/fft/_duccfft` wrappers
 for argument handling, normalization and errors. `test/scipy_fft_examples.py`
 adapts the FFT tutorial, its example plots and scipy.fft docstring examples.
+
+`lib/scipy/cluster/hierarchy.py` adapts SciPy 1.18.1's `scipy/cluster/hierarchy`
+(argument checks, messages, `ClusterNode` and the MATLAB conversions), and the kernel
+`engine/algo-linkage` its `_hierarchy.pyx`, `_structures.pxi` and
+`_hierarchy_distance_update.pxi`. `lib/_packs/diffevol.py` and the kernel
+`engine/algo-diffevol` adapt `scipy/optimize/_differentialevolution.py`: the rules, the order
+of the random draws and of the floating-point operations. Each kernel's PROVENANCE.md names
+the functions; the licenses are in its folder.
 
 `lib/scipy/ndimage.py` follows SciPy 1.18.1 (`scipy/ndimage`), including its
 filter accumulation order, distance transforms and spline recursions. The
@@ -956,6 +981,11 @@ under contract No. W-7405-Eng-48. LLNL states that ODEPACK's solvers
 
 ### scikit-learn (BSD 3-Clause)
 
+`engine/algo-kmeans` follows the steps of scikit-learn 1.9.1's `sklearn/cluster/_kmeans.py`
+and `_k_means_common.pyx` (the stop rules, the relocation of empty clusters, greedy
+k-means++), and one function of `engine/algo-linkage` its `sklearn/cluster/_agglomerative.py`
+(the numbering of flat clusters); their PROVENANCE.md files name the functions.
+
 `engine/skltree` (`src/rng.rs`, `src/sort.rs`, `src/partition.rs`, and the
 tree code that builds on them) ports scikit-learn 1.9.1's C-level tree code
 line by line, to preserve scikit-learn's random draws, sorting order and
@@ -1164,6 +1194,9 @@ significant digits of its result and when it is a whole number's Float, as SymPy
 `lib/sympy`'s `//`, `%` and `divmod` of a Float below the normal range are ported from SymPy 1.14.0's `Float.__mod__`
 and `Number.__divmod__` (`sympy/core/numbers.py`) and mpmath's `mpf_mod` (mpmath 1.3.0, BSD 3-Clause, the
 remainder of the exact values rounded to 53 bits).
+
+`lib/sympy`'s sums, products and powers with `oo` and `-oo` follow SymPy 1.14.0's `Infinity` (`sympy/core/numbers.py`),
+`Add.flatten` (`sympy/core/add.py`), `Mul.flatten` (`sympy/core/mul.py`) and `Pow` (`sympy/core/power.py`).
 
 ```
 Copyright (c) 2006-2023 SymPy Development Team
@@ -1534,6 +1567,11 @@ ported from matplotlib 3.11.1's `Axes.scatter`, `MarkerStyle.is_filled` and `Pat
 color as its edge with matplotlib's warning, alpha replacing each color's own, and the colormap's bad color for a
 point left out. The changes (clause 3 below): rewritten over Sagebrush's colors and norms, without masked arrays
 (a left-out point's value is NaN for matplotlib's Colormap call) and without matplotlib's draw-time color cache.
+`lib/matplotlib/_axes_props.py` (an Axes' properties, given to its `set` or where it is made), `_steps.py`
+(`drawstyle=`) and `_live.py`'s `contour_grid` (`origin=` and `extent=`) are ported from matplotlib 3.11.1's
+`_AxesBase.__init__`, `Artist._update_props`, `Line2D.set_drawstyle` and `QuadContourSet._contour_args`: their orders,
+rules and error messages. The changes (clause 3 below): rewritten over Sagebrush's axes options, and values Sagebrush
+can't draw refused.
 `lib/matplotlib/_boxstyles.py` (the outlines of a text's `bbox=`: circle, ellipse, larrow, rarrow, darrow, round4,
 sawtooth and roundtooth) is ported from matplotlib 3.11.1's `patches.BoxStyle`: their parameters, defaults and error
 messages. The changes (clause 3 below): rewritten to give an SVG path instead of a `Path`.
@@ -1700,7 +1738,9 @@ SOFTWARE.
 ### fdlibm (log1p, and the elementary functions of fdlibm.ts)
 
 `src/runtime/libm.ts` and `kernels/src/libm.rs` port fdlibm's log1p (as in
-glibc's `sysdeps/ieee754/dbl-64/s_log1p.c`). `src/runtime/fdlibm.ts` ports
+glibc's `sysdeps/ieee754/dbl-64/s_log1p.c`). `glibcLog1pf` is its float version, `s_log1pf.c` as
+NetBSD's, OpenBSD's and newlib's libm have it under the same notice (conversion to float by
+Ian Lance Taylor, Cygnus Support, ian@cygnus.com). `src/runtime/fdlibm.ts` ports
 fdlibm's sin, cos, tan, asin, acos, atan, atan2, exp, expm1, log, log2, log10,
 log1p, sinh, cosh, tanh, asinh, acosh, atanh and hypot (most through the Rust
 libm crate and musl, below).
@@ -1880,6 +1920,17 @@ from Tavmjong Bah. For further information, contact: tavmjong @ free
 . fr.
 ```
 
+### rust-gsieve (MIT OR Apache-2.0)
+
+Copyright (c) 2026 Christopher Swenson
+
+- `engine/classgroup/src/nf/gsieve/`: index calculus for discrete logarithms modulo a prime (the Gaussian integer
+  method), ported from rust-gsieve with the engine's Stop checks and memory ledger added. rust-gsieve was written
+  clean-room for Sagebrush by its author, from D. Coppersmith, A. M. Odlyzko and R. Schroeppel, "Discrete logarithms
+  in GF(p)" (1986); B. A. LaMacchia and A. M. Odlyzko, "Computation of discrete logarithms in prime fields" (1991);
+  and R. Crandall and C. Pomerance, "Prime Numbers: A Computational Perspective", section 6.4. No code from PARI,
+  Sage, CADO-NFS or another implementation was read or copied.
+
 ### smalljac (used with the author's permission)
 
 The a_p engine (`engine/ap`) is an independent Rust implementation of
@@ -1915,15 +1966,23 @@ gives permission. Nothing else in PSAGE is covered.
 complex GEQRF, GEQP3 (LAQPS and LAQP2), GERQF, ORGQR/UNGQR and ORGRQ/UNGRQ,
 including LARFG, LARF, LARFT and LARFB, following LAPACK 3.12.0.
 
+`src/runtime/scipy_qz.ts` adapts DGGES and ZGGES (without their sorting), GGBAL's and GGBAK's permutations, GGHRD,
+DHGEQZ, ZHGEQZ, DLAG2, DLAGV2, ZLARTG, and TGSEN (IJOB = 0), TGEXC, TGEX2, GETC2 and GESC2, with the matrix that
+DTGSY2 builds, from the reference LAPACK 3.12.0 Fortran sources to TypeScript.
+
 `lib/_rill/mat.py` ports LAPACK's DGECON, DLACN2, DLATRS and DRSCL (the 1-norm condition estimate that
 R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference
 LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) to Python.
+
+`_negligible` in `lib/_matlab_matfun.py` follows the deflation test of LAPACK's ZLAHQR (M. Ahues and F. Tisseur, "A new
+deflation criterion for the QR algorithm", LAPACK Working Note 122).
 
 `kernels/geev`, `src/runtime/geev.ts` and the balancing and normalization in
 `src/runtime/numpy_linalg.ts` port LAPACK's DGEEV and what it calls (DGEBAL, DGEBAK, DGEHD2, DORG2R, DLARF1F,
 DLARFG, DHSEQR, DLAHQR, DLAQR0 to DLAQR5, DLANV2, DTREXC, DLAEXC, DLASY2, DLARFX, DTREVC3, DLALN2, DLADIV,
 DLAPY2, DLARTG, IPARMQ) from the reference LAPACK 3.12.1 Fortran sources (tag v3.12.1) to Rust and TypeScript, for
-the eigenvalues of a general real matrix in the order NumPy gives them. Its license:
+the eigenvalues of a general real matrix in the order NumPy gives them; and, for a symmetric matrix of up to 25
+rows, DSYEVD's path there (DSYTD2, DSTEQR, DLAEV2 and DORMTR). Its license:
 
     Copyright (c) 1992-2023 The University of Tennessee and The University
                             of Tennessee Research Foundation.  All rights
@@ -2015,6 +2074,323 @@ x86-64 `dnrm2` (`kernel/x86_64/nrm2.S`, github.com/OpenMathLib/OpenBLAS): its or
     documentation are those of the authors and should not be
     interpreted as representing official policies, either expressed
     or implied, of The University of Texas at Austin.
+
+### OpenBLAS: dsymv (BSD, The OpenBLAS Project)
+
+`symv` in `src/runtime/numpy_linalg.ts` does the operations of OpenBLAS's x86-64 `dsymv`
+(`kernel/x86_64/dsymv_L.c` and `dsymv_U.c`, github.com/OpenMathLib/OpenBLAS) in its order, four columns at a time
+from the lower triangle. Its license:
+
+    Copyright (c) 2013, The OpenBLAS Project
+    All rights reserved.
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are
+    met:
+    1. Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+    2. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+    3. Neither the name of the OpenBLAS project nor the names of
+    its contributors may be used to endorse or promote products
+    derived from this software without specific prior written permission.
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+    AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+    IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+    ARE DISCLAIMED. IN NO EVENT SHALL THE OPENBLAS PROJECT OR CONTRIBUTORS BE
+    LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+    DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+    SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+    CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+    OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
+    USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+### The packs' kernels
+
+What each kernel in `engine/algo-*` adapts, by area. Its PROVENANCE.md names the functions; the licenses are in its folder
+and, for the projects named, in their sections here. (Written by `scripts/packs.mjs sync` from the packs' NOTICE.txt.)
+
+approx:
+- `engine/algo-approx-taylor-diff`: SciPy 1.18.1's `scipy.differentiate` (`scipy/differentiate/_differentiate.py` and
+  `scipy/_lib/_elementwise_iterative_method.py`; BSD 3-Clause): `src/scipy.rs` follows `derivative`, and
+  `lib/_packs/approx_taylor_diff.py` its `derivative`, `jacobian` and `hessian` with their arguments and messages.
+
+arima: nothing.
+
+audio: nothing.
+
+bayes: nothing.
+
+bessel: nothing.
+
+biology: nothing.
+
+boundary: nothing.
+
+causal: nothing.
+
+charts: nothing.
+
+chebyshev: nothing.
+
+chemistry: nothing.
+
+choice: nothing.
+
+classify: nothing.
+
+cluster:
+- `engine/algo-kmeans`: scikit-learn's k-means: see the section scikit-learn.
+- `engine/algo-linkage`: SciPy's `scipy.cluster.hierarchy`, a function of scikit-learn and CPython's `heapq`: see the sections SciPy, scikit-learn and CPython.
+
+cones: nothing.
+
+contour: nothing.
+
+control: nothing.
+
+convex: nothing.
+
+counts: nothing.
+
+cubature: nothing.
+
+curves: nothing.
+
+cylinder: nothing.
+
+dates: nothing.
+
+density:
+- `engine/algo-density-dbscan`: The argument checks and messages of scikit-learn's `dbscan`, in `lib/_packs/density_dbscan.py`: see the section scikit-learn.
+- `engine/algo-density-hdbscan`: the single linkage tree, the condensed tree, the selection of clusters and the labels of scikit-learn 1.9.1's
+  `sklearn/cluster/_hdbscan/_linkage.pyx` and `_tree.pyx`, rewritten in Rust; `lib/_packs/density_hdbscan.py` follows
+  `HDBSCAN` of its `hdbscan.py` (BSD 3-Clause, `LICENSE-SCIKIT-LEARN.txt`): see the section scikit-learn.
+
+descent:
+- `engine/algo-descent-curve-fit`: statsmodels 0.15.0's `statsmodels/robust/robust_linear_model.py` (BSD 3-Clause, `LICENSE-STATSMODELS.txt`): the covariance `H1`
+  and the scale about zero of its `RLM`, as `m_estimator` and `mad` in `src/fit.rs`.
+  `lib/_packs/descent_curve_fit.py` adapts `curve_fit` of SciPy 1.18.1's `scipy/optimize/_minpack_py.py` (its arguments, checks
+  and messages): see the section SciPy.
+- `engine/algo-descent-large-unconstrained`: The arguments, messages and return codes in `lib/_packs/descent_large_unconstrained.py` follow SciPy 1.18.1's
+  `scipy/optimize/_trustregion_dogleg.py`, `_trustregion_krylov.py` and `_tnc.py` (BSD 3-Clause, see the section SciPy); the
+  kernel adapts no code.
+
+design: nothing.
+
+distributions: nothing.
+
+dynamics: nothing.
+
+eigen: nothing.
+
+eigs: nothing.
+
+ensemble: nothing.
+
+errors: nothing.
+
+factors: nothing.
+
+finance: nothing.
+
+forecast: nothing.
+
+frames: nothing.
+
+glm: nothing.
+
+hazards: nothing.
+
+hulls: nothing.
+
+hypergeo: nothing.
+
+hypothesis: nothing.
+
+image: nothing.
+
+interpolate: nothing.
+
+kernels: nothing.
+
+krylov: nothing.
+
+latent: nothing.
+
+layout: nothing.
+
+leastsq: nothing.
+
+linear: nothing.
+
+linmod: nothing.
+
+linprog: nothing.
+
+logits: nothing.
+
+loops: nothing.
+
+manifold: nothing.
+
+mateq: nothing.
+
+matfun: nothing.
+
+mesh: nothing.
+
+metrics:
+- `engine/algo-metrics-rank-metrics`: The test `published` in `tests/values.rs` takes its inputs and printed digits from the examples in the documentation
+  of scikit-learn 1.9.1's `sklearn/metrics/_ranking.py` and `_classification.py` (BSD-3-Clause; the licence is in
+  `LICENSE-SCIKIT-LEARN.txt`). The code follows the conventions of `roc_curve`, `det_curve` and `roc_auc_score` there;
+  no function is taken from them.
+
+mip: nothing.
+
+mixed: nothing.
+
+mixtures:
+- `engine/algo-mixtures-gmm-em`: The precision's Cholesky factor by reversed rows and columns (`from_precisions`) is adapted from
+  `_compute_precision_cholesky_from_precisions` of scikit-learn 1.9.1's `sklearn/mixture/_gaussian_mixture.py`, and
+  `lib/_packs/mixtures_gmm_em.py` (the starts, the checks of given parameters and their messages, the choice among several
+  starts) from that file and `sklearn/mixture/_base.py` (BSD-3-Clause).
+
+modes:
+- `engine/algo-modes-kde-meanshift`: `mean_shift`, `estimate_bandwidth`, `get_bin_seeds` and `MeanShift.fit` of scikit-learn 1.9.1's `sklearn/cluster/_mean_shift.py`,
+  the bandwidth rules and `sample` of its `sklearn/neighbors/_kde.py` (BSD-3-Clause), adapted in Rust; the trees, the sums
+  and the bounds are our own.
+
+multiple: nothing.
+
+multivariate: nothing.
+
+neural: nothing.
+
+nonlinear: nothing.
+
+normals: nothing.
+
+ode: nothing.
+
+optimize:
+- `engine/algo-diffevol`: SciPy's `differential_evolution` and NumPy's pairwise sum: see the sections SciPy and NumPy.
+- `engine/algo-optimize-dual-annealing`: `dual_annealing` (`_dual_annealing.py`) and `basinhopping` (`_basinhopping.py`) of SciPy 1.18.1's `scipy/optimize`
+  (BSD-3-Clause; the first also Copyright (c) 2018 Sylvain Gubian, Yang Xiang), rewritten in Rust and Python: see the
+  section SciPy.
+- `engine/algo-optimize-qap`: `quadratic_assignment` and its private helpers of SciPy 1.18.1's `scipy/optimize/_qap.py`, and the assignment of its
+  `scipy/optimize/rectangular_lsap/rectangular_lsap.cpp` (PM Larsen), rewritten in Rust; the argument checks and messages of the
+  same `_qap.py` in `lib/_packs/optimize_qap.py` (BSD 3-Clause): see the section SciPy.
+
+orthogonal: nothing.
+
+panel: nothing.
+
+partition:
+- `engine/algo-partition-birch`: `_CFNode.insert_cf_subcluster`, `_split_node`, `_CFSubcluster` and `Birch._fit` of scikit-learn 1.9.1's
+  `sklearn/cluster/_birch.py` (BSD-3-Clause), rewritten in Rust with an explicit path, and with BETULA's features by default;
+  `lib/_packs/partition_birch.py` has `_hc_cut` of its `sklearn/cluster/_agglomerative.py`.
+- `engine/algo-partition-kmeans-variants`: `MiniBatchKMeans` and `BisectingKMeans` of scikit-learn 1.9.1's `sklearn/cluster/_kmeans.py`,
+  `sklearn/cluster/_k_means_minibatch.pyx` and `sklearn/cluster/_bisect_k_means.py` (BSD-3-Clause), their steps rewritten in
+  Rust; the tests' random numbers follow S. Vigna's splitmix64.c (public domain).
+
+pde: nothing.
+
+penalised: nothing.
+
+physics: nothing.
+
+plant: nothing.
+
+polygons: nothing.
+
+power: nothing.
+
+quadprog: nothing.
+
+quadrature: nothing.
+
+quality: nothing.
+
+records:
+- `engine/algo-records-quantiles`: the expression in `key` of `src/select.rs` that turns the bits of a double into an integer of the same order, adapted from
+  `f64::total_cmp` in the Rust standard library's `core/num/f64.rs` (MIT or Apache-2.0; MIT text in `LICENSE-RUST.txt`).
+
+register: nothing.
+
+regress: nothing.
+
+repeated: nothing.
+
+resample: nothing.
+
+resistant: nothing.
+
+risks: nothing.
+
+roots:
+- `engine/algo-roots-poly-roots`: `hqr_real`, `hqr_complex`, `balance`, `eig2`, `larfg` and `zlarfg` adapt LAPACK 3.12.1's `dlahqr`, `zlahqr`, `dgebal`, `zgebal`, `dlanv2`,
+  `dlarfg` and `zlarfg`, and `companion_eigenvalues` the scaling of its `dgeev` (modified BSD, `LICENSE-LAPACK.txt`); the companion
+  matrix and the place of the roots at 0 are those of `roots` in NumPy 2.5.1's `numpy/lib/_polynomial_impl.py` (BSD 3-Clause,
+  `LICENSE-NUMPY.txt`).
+
+sampler: nothing.
+
+scattered: nothing.
+
+season: nothing.
+
+segment: nothing.
+
+sequence: nothing.
+
+shapes: nothing.
+
+signal: nothing.
+
+smooth: nothing.
+
+solvers: nothing.
+
+sparse: nothing.
+
+spatial: nothing.
+
+special: nothing.
+
+spectra: nothing.
+
+spectrum: nothing.
+
+statespace: nothing.
+
+survey: nothing.
+
+survival: nothing.
+
+tables: nothing.
+
+text:
+- `engine/algo-text-difflib`: `SequenceMatcher` and `get_close_matches` of CPython 3.14.10's `Lib/difflib.py`, rewritten in Rust
+  (the PSF License's clause 3 on derivative works); `engine/algo-text-difflib-check` has the extension rules of
+  `find_longest_match`.
+
+transforms: nothing.
+
+triangles: nothing.
+
+vision: nothing.
+
+volatility: nothing.
+
+wavelets: nothing.
+
+waves: nothing.
+
+windows: nothing.
+
+zeta: nothing.
 
 ## Python packages from PyPI (unchanged, pinned)
 
@@ -2175,10 +2551,93 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
   LICENSE file). It is in the Python package and the `sagebrush` npm
   package, whose license metadata say so.
 
-- `lib/_matlab_turbo.py`: Google's Turbo colormap table (Anton Mikhailov,
-  Google LLC, 2019), Apache License 2.0
-  ([LICENSE-APACHE](LICENSE-APACHE)), the table as published and as
-  matplotlib ships it.
+- `lib/_matlab_turbo.py` and the `turbo` table of `lib/_cmap_data.py`:
+  Google's Turbo colormap table (Anton Mikhailov, Google LLC, 2019), Apache
+  License 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), the table as published
+  and as matplotlib ships it.
+
+### ColorBrewer (Apache-2.0)
+
+`lib/_cmap_data.py` holds, with matplotlib's other colormaps, the ColorBrewer
+color schemes in the form matplotlib gives them: Blues, BrBG, BuGn, BuPu,
+GnBu, Greens, Greys, OrRd, Oranges, PRGn, PiYG, PuBu, PuBuGn, PuOr, PuRd,
+Purples, RdBu, RdGy, RdPu, RdYlBu, RdYlGn, Reds, Spectral, YlGn, YlGnBu,
+YlOrBr, YlOrRd, Accent, Dark2, Paired, Pastel1, Pastel2, Set1, Set2 and Set3.
+This product includes color specifications and designs developed by Cynthia
+Brewer (https://colorbrewer.org/). The license, as matplotlib ships it:
+
+    Apache-Style Software License for ColorBrewer software and ColorBrewer Color Schemes
+
+    Copyright (c) 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University.
+
+    Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software distributed
+    under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+    CONDITIONS OF ANY KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations under the License.
+
+The Apache License's text is in [LICENSE-APACHE](LICENSE-APACHE).
+
+### Yorick and Gist colormaps (BSD-style)
+
+The colormaps gist_earth, gist_gray, gist_heat, gist_ncar, gist_rainbow,
+gist_stern and gist_yarg of `lib/_cmap_data.py` (and their other spellings,
+gist_grey and gist_yerg) are Gist's, in the form matplotlib gives them. The
+license, as matplotlib ships it:
+
+    BSD-style license for gist/yorick colormaps.
+
+    Copyright:
+
+      Copyright (c) 1996.  The Regents of the University of California.
+                             All rights reserved.
+
+    Permission to use, copy, modify, and distribute this software for any
+    purpose without fee is hereby granted, provided that this entire
+    notice is included in all copies of any software which is or includes
+    a copy or modification of this software and in all copies of the
+    supporting documentation for such software.
+
+    This work was produced at the University of California, Lawrence
+    Livermore National Laboratory under contract no. W-7405-ENG-48 between
+    the U.S. Department of Energy and The Regents of the University of
+    California for the operation of UC LLNL.
+
+
+                                  DISCLAIMER
+
+    This software was prepared as an account of work sponsored by an
+    agency of the United States Government.  Neither the United States
+    Government nor the University of California nor any of their
+    employees, makes any warranty, express or implied, or assumes any
+    liability or responsibility for the accuracy, completeness, or
+    usefulness of any information, apparatus, product, or process
+    disclosed, or represents that its use would not infringe
+    privately-owned rights.  Reference herein to any specific commercial
+    products, process, or service by trade name, trademark, manufacturer,
+    or otherwise, does not necessarily constitute or imply its
+    endorsement, recommendation, or favoring by the United States
+    Government or the University of California.  The views and opinions of
+    authors expressed herein do not necessarily state or reflect those of
+    the United States Government or the University of California, and
+    shall not be used for advertising or product endorsement purposes.
+
+
+                                    AUTHOR
+
+    David H. Munro wrote Yorick and Gist.  Berkeley Yacc (byacc) generated
+    the Yorick parser.  The routines in Math are from LAPACK and FFTPACK;
+    MathC contains C translations by David H. Munro.  The algorithms for
+    Yorick's random number generator and several special functions in
+    Yorick/include were taken from Numerical Recipes by Press, et. al.,
+    although the Yorick implementations are unrelated to those in
+    Numerical Recipes.  A small amount of code in Gist was adapted from
+    the X11R4 release, copyright M.I.T. -- the complete copyright notice
+    may be found in the (unused) file Gist/host.c.
 
 ### Names of TeX packages and LaTeX commands (facts, names only)
 
@@ -2263,6 +2722,68 @@ Its source and build scripts are
 https://github.com/AppImage/type2-runtime/tree/20251108. The tools that only
 build the AppImage (linuxdeploy, its AppImage plugin and appimagetool, all MIT)
 are not in it.
+
+### werift 0.29.4 (MIT), in the agent host
+
+The `sagebrush-host` executables contain werift, a WebRTC library in TypeScript, for the direct connections with a
+browser (`host/src/link/direct-run.ts`), unmodified, and what it uses: multicast-dns 7.2.5, dns-packet 5.6.1,
+thunky 1.1.0 and @leichtgewicht/ip-codec 2.0.5, all MIT.
+
+Source: https://github.com/shinyoshiaki/werift-webrtc
+
+Copyright (c) shinyoshiaki (its package names the author, and no other holder)
+Copyright (c) 2015, 2016, 2018 Mathias Buus (multicast-dns, dns-packet, thunky)
+Copyright (c) 2021 Martin Heidegger (ip-codec)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+Portions of werift are ported from libwebrtc (BSD 3-Clause):
+
+Copyright (c) 2011, The WebRTC project authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+
+  * Neither the name of Google nor the names of its contributors may
+    be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### Plotly.js 3.1.0 (MIT)
 

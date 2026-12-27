@@ -12,11 +12,15 @@
 //
 //   node web/cloud/sync/test-cloud-volume.mjs
 //   SEED=<n> ROUNDS=1 node web/cloud/sync/test-cloud-volume.mjs    (one random round again; the first seed is printed)
+import { createHash } from "node:crypto";
 import { buildEntry, startCloud } from "./test-harness.mjs";
+import { fakeIndexedDB, KeyRange } from "../../workspace/fake-idb.mjs";
 
 const M = await import("data:text/javascript," + encodeURIComponent(buildEntry("test-cloud-volume-entry.ts")));
-const { VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, inOrder, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY } = M;
+const { VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, inOrder, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY, INDEX, small, RecordStore, IndexStore, INDEX_STORE } = M;
+globalThis.IDBKeyRange = KeyRange;
 
+const { myFilesFiles, Given, claimFor } = M;
 const { workspaceFiles } = await import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/cloud-volume-ws.ts")));
 
 const A = "c1c1c1c1-0005-4c1c-8c1c-c1c1c1c1c105", B = "c1c1c1c1-0006-4c1c-8c1c-c1c1c1c1c106";
@@ -92,6 +96,17 @@ function memFiles() {
       files.delete(p);
       return true;
     },
+    // (a folder whole: nothing of it, unless what is in it is exactly that as it goes)
+    async removeFolder(d, all) {
+      const inIt = () => [...files.keys()].filter((p) => p.startsWith(d + "/"));
+      for (const p of all.keys()) edit("remove", p);
+      for (const [p, sha] of all) if (!(await still(p, sha))) return false;
+      const go = inIt();
+      if (go.length !== all.size || !go.every((p) => all.has(p))) return false;
+      f.whole.push(d);
+      for (const p of go) { trash.push([p, files.get(p)]); files.delete(p); }
+      return true;
+    },
     async rename(a, b, expect) {
       edit("rename", a);
       if (!(await still(a, expect))) return "changed";
@@ -119,6 +134,8 @@ function memFiles() {
     names() {
       return f.paths().join(",");
     },
+    /** the folders that went to Trash as one */
+    whole: [],
     trashed(p) {
       return trash.filter(([q]) => q === p).map(([, b]) => dec.decode(b));
     },
@@ -160,9 +177,9 @@ function memWorkspace() {
     if (rev !== undefined && (e.kind === "folder" || (e.rev ?? 0) !== rev)) refuse("conflict", p + " was changed");
     return e;
   };
-  const set = (path, bytes, sha) => {
+  const set = (path, bytes, sha, ident) => {
     const old = entries.get(path), notebook = path.endsWith(".ipynb");
-    entries.set(path, { path, kind: notebook ? "notebook" : "file", fid: old?.fid ?? "file-" + ++fids, created: 1, rev: (old?.rev ?? 0) + 1, bytes, sha256: sha });
+    entries.set(path, { path, kind: notebook ? "notebook" : "file", fid: old?.fid ?? ident ?? "file-" + ++fids, created: 1, rev: (old?.rev ?? 0) + 1, bytes, sha256: sha });
   };
   const ws = {
     entries, trash, before: {}, identity: { workspace: "one", generation: 1 },
@@ -174,6 +191,8 @@ function memWorkspace() {
     },
     async stat(path) { return entries.get(path); },
     async list(root) { return [...entries.values()].filter((e) => e.path.startsWith(root + "/")); },
+    limits: { maxEntries: 100_000, maxFolderEntries: 10_000 },
+    async entryCount() { return entries.size; },
     mkdir: async (path) => { lookalike(path); parents(path); return entries.get(path) ?? ws.folder(path); },
     async putFile(path, bytes) {
       const sha = await sha256(bytes);
@@ -182,7 +201,7 @@ function memWorkspace() {
       if (entries.get(path)?.kind === "folder") refuse("exists", path + " is a folder, not a file");
       set(path, bytes, sha);
     },
-    async create(path, { content }) {
+    async create(path, { content, ident }) {
       if (path.endsWith(".ipynb")) {
         if (!Array.isArray(content?.cells)) refuse("invalid", path + " isn't a notebook");
         content = enc.encode(JSON.stringify(content));
@@ -192,7 +211,7 @@ function memWorkspace() {
       if (entries.has(path)) refuse("exists", path + " is there already");
       lookalike(path);
       parents(path);
-      set(path, content, sha);
+      set(path, content, sha, ident);
     },
     async write(path, bytes, { base, expect } = {}) {
       const sha = await sha256(bytes);
@@ -248,6 +267,87 @@ const FOLDERS = {
     };
   },
 };
+/** A folder that is an account's copy of its My files (my-files-ws.ts, as the sync sees it): files that aren't the
+ *  volume's (`held`), changes another account made to its files (`theirs`, each its own, forgotten once a sync that began
+ *  after it is done; `under`: what the account had there; `turns`: the times another account was in, forgotten likewise, and
+ *  `trashed`: the turn each file in Trash, by its identity, was put there in), contents it can't read (they begin with `later`) and a name it refuses. A file a sync makes is the volume's only
+ *  a moment after it's there (write's `between`). Each file has an identity (`id`), kept when it is edited or renamed; one
+ *  that isn't the account's and has the bytes of one that is, is in `twins`, by it. */
+FOLDERS.mine = (later) => {
+  const f = memFiles(), held = new Set(), theirs = new Map(), under = new Map(), ids = new Map(), twins = new Set(), let_go = new Set(), turns = new Set(), trashed = new Map();
+  let made = 0, yes = 0;
+  const id = (p) => ids.get(p), fresh = () => "file-" + ++made;
+  const sync = { ...f,
+    // (how many files it may hold: the person's own aren't stopped here)
+    most: Infinity,
+    fits() { if (f.files.size + yes >= sync.most) return false; yes++; return true; },
+    async list(skipped, others, apart, idents) {
+      yes = 0;
+      const was = new Map(ids), all = await f.list(), out = new Map();
+      for (const [p, sha] of all) if (held.has(p)) apart?.add(p); else { out.set(p, sha); if (was.has(p) && was.get(p) === id(p)) idents?.set(p, id(p)); }
+      return out;
+    },
+    refuses: (p) => p === "refused",
+    owned: async (p) => !f.files.has(p) || !held.has(p),
+    ident: fresh,
+    // (as the real one: known by its identity, but one let go before stays so)
+    async adopt(p, idents) { if (!f.files.has(p) || !idents.includes(id(p))) return null; if (!let_go.has(id(p))) held.delete(p); return id(p); },
+    async which(p, idents) { return f.files.has(p) && (!idents || idents.includes(id(p))) ? id(p) : null; },
+    // (one that's gone: as Trash says of that very file; not there, as with one renamed, it isn't known when it went, and so
+    //  whose doing it was, once another account was in)
+    async foreign(p, idents = []) {
+      if (f.files.has(p)) return theirs.has(p);
+      const is = idents.find((x) => trashed.has(x)), other = turns.size > 0 && (is === undefined || turns.has(trashed.get(is)));
+      if (other) sync.onBack?.(p);
+      return other;
+    },
+    async disown(p, sha) { const is = f.files.get(p), same = !!is && (await sha256(is)) === sha && f.files.get(p) === is; if (same) { held.add(p); let_go.add(id(p)); } return same; },
+    // (as the workspace's: asked in the read itself)
+    async read(p) { if (held.has(p)) throw new Error(p + " isn't the account's"); return f.read(p); },
+    async write(p, b, expect, ident = fresh(), between) {
+      if (dec.decode(b).startsWith(later)) return "unread";
+      if (f.files.has(p) && held.has(p)) return false;
+      const there = f.files.has(p);
+      if (!there && f.files.size >= sync.most) return "full";
+      if (!(await f.write(p, b, expect))) return false;
+      theirs.delete(p);
+      under.delete(p);
+      if (there) return true;
+      held.add(p);
+      ids.set(p, ident);
+      await between?.();
+      if (id(p) === ident) held.delete(p);
+      return true;
+    },
+    async remove(p, expect) {
+      if (held.has(p)) return false;
+      const is = id(p), done = await f.remove(p, expect);
+      if (done) { theirs.delete(p); ids.delete(p); trashed.set(is, null); }
+      return done;
+    },
+    async removeFolder(d, all) {
+      if ([...held].some((p) => p.startsWith(d + "/"))) return false;
+      const done = await f.removeFolder(d, all);
+      if (done) for (const p of all.keys()) { theirs.delete(p); ids.delete(p); }
+      return done;
+    },
+    async rename(a, b, expect) {
+      if (expect === undefined && f.files.has(a) && !held.has(a)) return "changed";
+      const out = f.files.has(a) ? await f.rename(a, b, expect) : "changed";
+      if (out === "done") { if (held.delete(a)) held.add(b); theirs.delete(a); theirs.delete(b); ids.set(b, id(a)); ids.delete(a); }
+      return out;
+    } };
+  return { ...f, sync, held, theirs, under, twins, turns, id, before: f.before, set onList(g) { f.afterList = g; },
+    // (another file there; `edit`: the one that is, changed, and whose it is stays as it was)
+    put(p, text, as = fresh()) { f.put(p, text); ids.set(p, as); held.delete(p); theirs.delete(p); },
+    edit(p, text) { f.put(p, text); theirs.delete(p); },
+    // (one that isn't the account's)
+    keep(p, text, as) { this.put(p, text, as); held.add(p); },
+    // (`turn`: the other account's, if it was that one's doing)
+    del(p, turn = null) { trashed.set(id(p), turn); this.leave(p); },
+    // (renamed: not in Trash)
+    leave(p) { f.del(p); ids.delete(p); held.delete(p); theirs.delete(p); } };
+};
 const memStore = () => {
   const m = new Map();
   return { get: (k) => m.get(k) ?? null, set: (k, v) => m.set(k, v) };
@@ -264,6 +364,7 @@ function memClient() {
     async keys() { return ["0".repeat(64)]; },
     async head() { return head; },
     async push(_vid, base) { if (base !== head.generation) throw stale(); return { push_id: "p" + ++pushes, lease_ms: 60000 }; },
+    async renew() { return { lease_ms: 60000 }; },
     async putObject(_vid, _push, name, b) { objects.set(name, b); },
     async commit(_vid, c) {
       if (c.base_generation !== head.generation) throw stale();
@@ -287,35 +388,117 @@ function memClient() {
  *  file holding it. At the end, at rest: each device holds what the volume does, but for the names it says are taken; every
  *  text not dropped is in one of them; every conflict copy made and still there was reported, by its tab or, that one closed, by a later one;
  *  and no text a person dropped is back, unless a conflict copy kept it, or someone renamed it, or the person dropped it while nobody could say
- *  whether an interrupted change to that folder had been made (`unsure`: a file missing then is brought back). */
-async function races(seed, count) {
+ *  whether an interrupted change to that folder had been made (`unsure`: a file missing then is brought back).
+ *
+ *  `mine`: both devices are My files copies (FOLDERS.mine). Then also, at any wait: a file made that isn't the account's, a
+ *  file of it written or removed by another account, contents one of the devices can't read, a name both refuse. A file
+ *  that isn't the account's may have the very bytes of one that is, and be edited, renamed or deleted after; and the
+ *  account's own are edited in place, in the middle of being made too. And no text that isn't the account's is ever in a
+ *  push, or lost; what another account wrote over or removed is back; and what is done to a file that isn't the account's
+ *  is never done to the one with the same bytes that is. */
+async function races(seed, count, mine = false) {
   let a = seed >>> 0;
   const random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
   const chance = (p) => random() < p, pick = (l) => l[Math.floor(random() * l.length)];
-  const PATHS = ["x", "x/y", "x/y/deep", "x/z", "k", "d/b", ...(chance(0.3) ? ["n.ipynb", "d/n.ipynb", "x/n.ipynb"] : []), ...(chance(0.3) ? ["\u00e9", "e\u0301", "\u00e9/q", "e\u0301/q"] : [])];
+  const PATHS = ["x", "x/y", "x/y/deep", "x/z", "k", "d/b", ...(mine ? (chance(0.3) ? ["refused"] : []) : chance(0.3) ? ["n.ipynb", "d/n.ipynb", "x/n.ipynb"] : []), ...(chance(0.3) ? ["\u00e9", "e\u0301", "\u00e9/q", "e\u0301/q"] : [])];
   const edits = pick([0.01, 0.04, 0.15]), others = pick([0, 0.02, 0.08]), faults = pick([0, 0, 0.02]), closes = pick([0, 0.01, 0.03]), most = pick([0, 1, 2]), lates = pick([0, 0, 0.15]), fulls = pick([0, 0, 0.03]);
-  const written = new Map(), dropped = new Set(), kept = new Set(), unsure = new Set(), notebooks = new Set(), renamed = new Set(), log = [];
+  const written = new Map(), dropped = new Set(), kept = new Set(), unsure = new Set(), notebooks = new Set(), renamed = new Set(), backs = new Set(), log = [];
   // (`left`: events still to come during syncs. Without an end to them, a push of one file at a time never catches up)
   // (`flying`: commits whose client was told they failed, and which land later)
   const flying = [];
+  const leaked = [];
   let quiet = true, texts = 0, clock = 1e12, left = 40, depth = 0;
+  // (half of the rounds: the index files made fewer as often as can be)
+  INDEX.many = seed % 2 ? 2 : 8;
   const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass);
   const devices = [];
+  const secret = (text) => /^(held|theirs) /.test(text); // (what isn't the account's)
 
   const names = (d) => d.f.paths();
+  /** p isn't the account's, though its bytes are those of a file that is */
+  const twin = (d, p) => !!d.f.twins?.has(d.f.id(p));
   /** no tab has p to report any more; `closed`: the copies of tabs closed since */
   const unsaid = (d, p) => { for (const t of [...d.tabs, d.closed]) t.made.delete(p); };
-  const drop = (d, p) => {
+  const drop = (d, p, edited) => {
     const text = d.f.text(p);
-    dropped.add(text);
-    (d.unsure ? unsure : d.recent).add(text);
+    // (one with another's bytes: that one is as it was)
+    if (!twin(d, p)) {
+      dropped.add(text);
+      backs.delete(shaNow(text));
+      if (d.unsure) unsure.add(text); else d.recent.set(text, p);
+    }
+    over(d, p);
     unsaid(d, p);
-    d.f.del(p);
+    if (edited === undefined) d.f.del(p); else d.f.edit(p, edited);
+  };
+  /** the person writes or deletes p, where another account had been at the account's own file since it was in sync: which of
+   *  the two they meant nobody can say, so that one may come back, and needn't */
+  const over = (d, p) => {
+    for (const [q, text] of d.f.under ?? []) if (q === p || inWay(q, p, false) !== null) { dropped.add(text); unsure.add(text); d.f.under.delete(q); }
   };
   /** an interrupted change to `d`'s folder: what was dropped there since it was last in sync, and is until it is again */
   const interrupted = (d) => {
     d.unsure = true;
-    for (const t of d.recent) unsure.add(t);
+    for (const t of d.recent.keys()) unsure.add(t);
+  };
+  const shaNow = (text) => createHash("sha256").update(text).digest("hex"), agreed = (d, p) => JSON.parse(d.base || "null")?.files?.[p];
+  /** a file that isn't the account's comes to p: what the person had replaced or deleted there since it was in sync, and what
+   *  Cloud has there or is being sent, may come back, for whose doing that was can't be told any more */
+  const untold = (d, p) => {
+    for (const [t, q] of d.recent) if (q === p) unsure.add(t);
+    for (const t of dropped) if (shaNow(t) === agreed(d, p) || d.journal.includes(shaNow(t))) unsure.add(t);
+  };
+  /** what isn't the account's own edit of its file (`mine`) */
+  const stranger = (d) => {
+    const here = names(d), p = chance(0.7) && here.length ? pick(here) : pick(PATHS), was = d.f.text(p);
+    if (names(d).some((q) => q !== p && inWay(q, p, false) !== null)) return;
+    // (one a sync is just making is the account's, before it's said to be)
+    const own = was !== undefined && !twin(d, p) && (!d.f.held.has(p) || !secret(was));
+    untold(d, p);
+    const turn = {};
+    d.f.turns.add(turn);
+    // (its own file changed, the bytes another's or not: still not the account's)
+    if (was !== undefined && !own && chance(0.4)) {
+      const text = `held ${++texts} by ${d.name}`;
+      count.reheld++;
+      log.push(`${p} on ${d.name}, not the account's, is edited: ${text} (was ${was})`);
+      written.set(text, p);
+      drop(d, p, text);
+      d.f.twins.delete(d.f.id(p));
+      return;
+    }
+    // (another account's change to the account's own file, or its file in place of it: Cloud's is back, if Cloud has it)
+    if (own) {
+      // (nor one that came back to its name while a sync ran, which may have sent it as gone: a new file, taken away before
+      //  any sync saw it. The browser's Trash has it)
+      if (agreed(d, p) !== shaNow(was) || d.tabs.some((x) => x.running && x.began < d.came.get(p))) { dropped.add(was); unsure.add(was); } else d.f.under.set(p, was);
+      unsaid(d, p);
+    }
+    if (own && chance(0.7)) {
+      if (chance(0.4)) { count.taken_out++; log.push(`another account removes ${p} on ${d.name} (${was})`); d.f.del(p, turn); return; }
+      const text = `theirs ${++texts} by ${d.name}`;
+      count.theirs++;
+      log.push(`another account writes ${p} on ${d.name}: ${text} (was ${was})`);
+      written.set(text, p);
+      d.f.put(p, text);
+      d.f.theirs.set(p, turn);
+      return;
+    }
+    // (…with the bytes the account's own file has there, on this device or the other)
+    const same = own && chance(0.5) ? was : devices.find((x) => x !== d)?.f.text(p);
+    if (was !== undefined && !own) drop(d, p);
+    if (same !== undefined && !secret(same) && !same.startsWith("later ") && chance(0.5)) {
+      count.twins++;
+      log.push(`${d.name} has ${p}, not the account's, with the bytes of one that is: ${same}`);
+      d.f.keep(p, same);
+      d.f.twins.add(d.f.id(p));
+      return;
+    }
+    const text = `held ${++texts} by ${d.name}`;
+    count.held++;
+    log.push(`${d.name} has ${p}, not the account's: ${text}`);
+    written.set(text, p);
+    d.f.keep(p, text);
   };
   /** a person's edit on `d`, all at once: a file written (what stands in its way gone first) or deleted */
   const person = (d) => {
@@ -327,10 +510,14 @@ async function races(seed, count) {
       return drop(d, p);
     }
     const p = here.length && chance(0.4) ? pick(here) : pick(PATHS);
+    over(d, p);
     // (a file renamed: its text goes on, under a name others may have, or may have had)
     const from = here.length && chance(0.2) && !p.endsWith(".ipynb") ? pick(here) : p, going = d.f.text(from);
-    if (from !== p) { unsaid(d, from); d.f.del(from); here.splice(here.indexOf(from), 1); }
-    for (const q of here) if (q === p || inWay(q, p, !!d.f.ws) !== null) drop(d, q);
+    const id = d.f.id?.(from), strange = twin(d, from) || (going !== undefined && secret(going));
+    // (written in place, now and then: the same file still. Not where another account has been, whose then it would be)
+    const here1 = mine && from === p && here.includes(p) && !strange && !d.f.theirs.has(p) && chance(0.5);
+    if (from !== p) { unsaid(d, from); over(d, from); (d.f.leave ?? d.f.del)(from); here.splice(here.indexOf(from), 1); }
+    if (!here1) for (const q of here) if (q === p || inWay(q, p, !!d.f.ws) !== null) drop(d, q);
     if (d.f.ws) for (const [q, e] of [...d.f.ws.entries]) if (q.startsWith(at) && (q === at + p || (inWay(q.slice(7), p, true) !== null && !(e.kind === "folder" && (at + p).startsWith(q + "/"))))) d.f.ws.entries.delete(q);
     if (d.f.ws && p.endsWith(".ipynb")) {
       count.notebooks++;
@@ -342,12 +529,16 @@ async function races(seed, count) {
       count.renames++;
       log.push(`${d.name} renames ${from} to ${p} (${going})`);
       renamed.add(going);
-      return d.f.put(p, going);
+      if (!here.includes(p)) d.came.set(p, ++clock);
+      d.f.put(p, going, id);
+      // (it stays whose it was. In place of the account's own, that one's back: whoever put it there, as far as can be told)
+      if (strange) { d.f.held.add(p); untold(d, p); }
+      return;
     }
-    const n = `text ${++texts} by ${d.name}`, text = p.endsWith(".ipynb") && chance(0.7) ? `{"cells":["${n}"]}` : n;
-    log.push(`${d.name} writes ${p}: ${text}`);
+    const n = `${mine && chance(0.15) ? (count.later++, `later ${d.name === "a" ? "b" : "a"}: `) : ""}text ${++texts} by ${d.name}`, text = p.endsWith(".ipynb") && chance(0.7) ? `{"cells":["${n}"]}` : n;
+    log.push(`${d.name} ${here1 ? "edits" : "writes"} ${p}: ${text}`);
     written.set(text, p);
-    d.f.put(p, text);
+    if (here1) { count.inPlace++; drop(d, p, text); } else d.f.put(p, text);
   };
   /** a file already in sync whose bytes go back to being on their way, or have come (the workspace adapter's only) */
   const download = (d, all) => {
@@ -364,6 +555,7 @@ async function races(seed, count) {
     if (quiet || left <= 0) return;
     if (flying.length && chance(0.2)) await flying.shift()();
     if (chance(edits)) { left--; person(d); }
+    if (mine && chance(edits / 2)) { left--; stranger(d); }
     if (chance(edits / 8)) download(d);
     if (chance(others) && depth < 2) {
       const o = pick(devices.flatMap((x) => x.tabs).filter((x) => !x.running));
@@ -415,6 +607,7 @@ async function races(seed, count) {
   /** a tab opened on `d`: its own sync and its own requests, on the device's folder and store */
   const tab = async (d) => {
     const t = { d, n: ++d.opened, made: new Set(), running: false, held: false };
+    let gone = false;
     t.closed = new Promise((r) => (t.close = r));
     const commit = async (...args) => {
       if (quiet || !chance(lates)) return base.commit(...args);
@@ -424,15 +617,21 @@ async function races(seed, count) {
     const client = waits(t, { ...base, commit }, ["head", "push", "putObject", "commit", "read"], "request");
     const reads = ["stat", "list", "contents", "sha", "read"], changes = ["mkdir", "putFile", "create", "write", "remove", "rename"];
     const own = { ...(d.f.ws ?? d.f.sync) }, has = (l) => l.filter((m) => own[m]);
+    if (mine) { const { write } = own; own.write = (p, b, sha, ident) => write(p, b, sha, ident, async () => { count.between++; await wait(t, "change"); }); }
     waits(t, own, has(reads), "read");
     waits(t, own, has(changes), "change");
     const files = d.f.ws ? workspaceFiles(own, d.f.ws.entries.get("/drive")) : own, rename = files.rename;
     files.rename = async (from, to, sha) => {
       kept.add(sha);
-      const r = await rename(from, to, sha);
+      // (another tab may see it, and report it, before this one goes on)
+      const told = d.said.delete(to), r = await rename(from, to, sha);
+      if (told && r !== "done") d.said.add(to);
+      // (a copy still to be reported, moved aside for not being the account's: to be reported by its new name.
+      //  Not one another tab has said already)
+      if (sha === undefined) { if (r === "done") { if (!d.said.has(from) && [...d.tabs, d.closed].some((x) => x.made.has(from))) { unsaid(d, from); if (!d.said.has(to)) t.made.add(to); } count.apart++; log.push(`${d.name} moves ${from} to ${to}, not the account's`); } return r; }
       // (a copy moved aside again has the new name from here on, whichever tab made it)
       if (r === "done") unsaid(d, from);
-      if (r === "done") { d.said.delete(to); if (d.f.text(to) !== undefined) t.made.add(to); count.copies++; log.push(`${d.name} keeps ${from} as ${to}`); }
+      if (r === "done") { if (d.f.text(to) !== undefined && !d.said.has(to)) t.made.add(to); count.copies++; log.push(`${d.name} keeps ${from} as ${to}`); }
       return r;
     };
     // (…and one the sync removed again, for another device had, is none to report)
@@ -440,34 +639,67 @@ async function races(seed, count) {
     files.remove = async (p, sha) => { const r = await remove(p, sha); if (r) unsaid(d, p); return r; };
     const repo = await VolumeSync.open(base, mockCore, vid, pass), edit = repo.edit.bind(repo);
     repo.edit = (from, changes, ...rest) => {
+      for (const c of changes) if (c.bytes && secret(dec.decode(c.bytes))) leaked.push(`${d.name} sends ${c.path}: ${dec.decode(c.bytes)}`);
       if (most && changes.filter((c) => c.bytes !== null).length > most) { count.splits++; return Promise.reject(new CoreError("TooLarge", "split")); }
       return edit(from, changes, ...rest);
     };
-    t.sync = new VolumeSync(files, { vid, client, repo, device: "dev-" + d.name, store: d.store, now: () => ++clock });
+    // (My files unlocks its volume once it is there: setRepo)
+    t.sync = new VolumeSync(files, { vid, client, ...(mine ? {} : { repo }), device: "dev-" + d.name, store: d.store, ...(d.rows ? { record: (key) => new RecordStore(key, null, d.idb.page({ gone: () => gone })) } : {}), now: () => ++clock });
+    void t.closed.then(() => { gone = true; });
+    if (mine) t.sync.setRepo(repo);
+    // (another account's turn is forgotten once a sync that began after it is done, and none that began before it runs on:
+    // one tab of My files syncs at a time)
+    if (mine) { let before = []; t.sync.onState((s) => { if (s.state === "pulling") before = [...d.f.turns]; else if (s.state === "idle" && d.tabs.every((x) => x === t || !x.running)) for (const turn of before) { d.f.turns.delete(turn); for (const [p, of] of d.f.theirs) if (of === turn) d.f.theirs.delete(p); } }); }
     return t;
   };
   const go = async (t) => {
     const d = t.d;
     if (d.tabs.some((x) => x.running)) interrupted(d);
     t.running = true;
+    t.began = ++clock;
     const s = await Promise.race([t.sync.sync(), t.closed]);
     t.running = false;
     if (!s) return null;
     log.push(`${d.name}'s tab ${t.n} synced: ${s.state} ${s.message ?? s.generation} ${s.conflicts?.join() ?? ""}${s.name_taken ? " taken: " + s.name_taken : ""}: ${d.f.names()}`);
     for (const c of s.conflicts ?? []) { d.said.add(c); for (const x of [t, d.closed]) x.made.delete(c); }
     // (in sync, and nothing left in the journal that may or may not have been done)
-    if (s.state === "idle" && !d.tabs.some((x) => x.running) && !/\n\[/.test(d.journal)) { d.unsure = false; d.recent = new Set(); }
+    if (s.state === "idle" && !d.tabs.some((x) => x.running) && !/\n\[/.test(d.journal)) { d.unsure = false; d.recent = new Map(); }
     if (s.state === "error" && /kept changing/.test(s.message)) count.gaveUp++;
     return s;
   };
   for (const name of ["a", "b"]) {
-    const d = { name, f: FOLDERS[chance(0.5) ? "memory" : "workspace"](), store: memStore(), journal: "", tabs: [], closed: { made: new Set() }, said: new Set(), opened: 0, recent: new Set(), unsure: false }, set = d.store.set;
+    const d = { name, f: mine ? FOLDERS.mine(`later ${name}`) : FOLDERS[chance(0.5) ? "memory" : "workspace"](), base: "", store: memStore(), journal: "", tabs: [], closed: { made: new Set() }, said: new Set(), opened: 0, recent: new Map(), came: new Map(), unsure: false }, set = d.store.set;
+    if (mine && chance(0.3)) d.f.sync.most = 1 + Math.floor(random() * 5);
+    // (its record a row a file)
+    if (mine && seed % 3) {
+      d.rows = true;
+      d.idb = fakeIndexedDB({ full: () => {
+        if (quiet || !chance(fulls)) return false;
+        count.full++;
+        interrupted(d);
+        for (const p of names(d)) unsure.add(d.f.text(p));
+        return true;
+      } });
+      const at = (s) => [...(d.idb.dbs.get("sagebrush-my-files-record")?.get(s)?.values() ?? [])];
+      Object.defineProperty(d, "base", { get: () => { const m = at("meta")[0]?.value.base; return m ? JSON.stringify({ ...m, files: Object.fromEntries(at("files").filter((e) => !e.key[0].endsWith(":idents")).map((e) => [e.key[1], e.value])) }) : ""; } });
+      Object.defineProperty(d, "journal", { get: () => at("texts").filter((e) => e.key[0].endsWith(":pull")).sort((x, y) => x.key[1] - y.key[1]).map((e) => e.value).join("") });
+    }
     d.store.set = (k, v) => {
-      if (!quiet && chance(fulls)) { count.full++; interrupted(d); throw new Error("storage is full"); }
+      if (!quiet && chance(fulls)) {
+        count.full++;
+        interrupted(d);
+        // (no note of a push about to be sent: should its reply be lost too, what it sent looks new here for good, whoever
+        //  deletes it since)
+        if (k.endsWith(":pull") && /\n\{[^\n]*\n$/.test(v)) for (const p of names(d)) if (v.includes(shaNow(d.f.text(p)))) unsure.add(d.f.text(p));
+        throw new Error("storage is full");
+      }
       if (k.endsWith(":pull")) d.journal = v;
+      else if (!k.endsWith(":copies")) d.base = v;
       set(k, v);
     };
     for (let n = chance(0.3) ? 2 : 1; n > 0; n--) d.tabs.push(await tab(d));
+    // (what Cloud has of one that went while another account was in is back)
+    if (mine) d.f.sync.onBack = (p) => { const was = agreed(d, p); if (was) backs.add(was); };
     devices.push(d);
   }
 
@@ -475,18 +707,22 @@ async function races(seed, count) {
   for (let i = 0; i < 8; i++) {
     const d = pick(devices);
     for (let n = Math.floor(random() * 4); n > 0; n--) person(d);
+    if (mine && chance(0.4)) stranger(d);
     await go(pick(d.tabs));
   }
   quiet = true;
   while (flying.length) await flying.shift()();
   for (const d of devices) download(d, true);
+  // (some have room again in the end, some don't)
+  for (const d of devices) if (mine && chance(0.5)) d.f.sync.most = Infinity;
   const fail = (what) => ({ what, seed, log, settings: { edits, others, faults, closes, most, folders: devices.map((d) => (d.f.ws ? "workspace" : "memory")) } });
-  let last = -1, taken;
+  let last = -1, taken, unread;
   for (let i = 0; ; i++) {
     const s = [];
     for (const t of devices.flatMap((d) => d.tabs)) s.push([t.d, await go(t)]);
     if (s.some(([, x]) => x.state !== "idle")) return fail("at rest, a sync isn't in sync: " + JSON.stringify(s.map(([, x]) => x)));
     taken = new Map(s.map(([d, x]) => [d, new Set(x.name_taken)]));
+    unread = new Map(s.map(([d, x]) => [d, new Set(x.unread)]));
     if (s.every(([, x]) => x.generation === last)) break;
     if (i > 10) return fail("the devices never come to rest");
     last = s.at(-1)[1].generation;
@@ -495,24 +731,235 @@ async function races(seed, count) {
   await new VolumeSync(third, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device: "dev-c", store: memStore() }).sync();
   const live = new Set(third.paths().map((p) => third.text(p)));
   for (const d of devices) {
-    const names_taken = taken.get(d), but = (f) => f.paths().filter((p) => !names_taken.has(p)).map((p) => p + " = " + f.text(p)).join(", ");
+    const names_taken = taken.get(d), absent = unread.get(d), but = (f) => f.paths().filter((p) => !names_taken.has(p) && !absent.has(p) && !d.f.held?.has(p)).map((p) => p + " = " + f.text(p)).join(", ");
     if (but(d.f) !== but(third)) return fail(`${d.name} and the volume differ:\n  ${d.name}: ${but(d.f)}\n  the volume: ${but(third)}\n  taken: ${[...names_taken]}`);
+    if (mine) count.noRoom += [...absent].filter((p) => d.f.files.size >= d.f.sync?.most).length;
+    for (const p of absent) if (p !== "refused" && !(d.f.files.size >= d.f.sync?.most) && !third.text(p)?.startsWith(`later ${d.name}`)) return fail(`${d.name} says it can't read ${p}, which it can: ${third.text(p)}`);
+    if (mine) {
+      const p = await d.tabs[0].sync.pending();
+      if (p.paths.some((x) => !names_taken.has(x))) return fail(`${d.name}, at rest, counts changes waiting: ${p.paths}`);
+      for (const [q, b] of d.f.files) if ((twin(d, q) || secret(dec.decode(b))) !== d.f.held.has(q)) return fail(`${d.name}'s ${q} (${dec.decode(b)}) is ${d.f.held.has(q) ? "held back, and is" : "taken for"} the account's`);
+    }
     // (a name is said to be taken only when it is: a notebook's, or with something in its way, here or there)
     const all = [...(d.f.ws ? [...d.f.ws.entries.values()].filter((e) => e.kind !== "folder").map((e) => e.path.slice(7)) : []), ...third.paths()];
-    for (const p of names_taken) if (!d.f.ws || (!p.endsWith(".ipynb") && !all.some((q) => inWay(q, p, true) !== null))) return fail(`${d.name} says ${p} is taken, and nothing takes it`);
+    for (const p of names_taken) if ((!d.f.ws && !mine) || (!p.endsWith(".ipynb") && !all.some((q) => inWay(q, p, true) !== null))) return fail(`${d.name} says ${p} is taken, and nothing takes it`);
     count.taken += names_taken.size;
-    for (const p of names(d)) live.add(d.f.text(p));
+    // (not an older version of one it can't read. But a file that isn't the account's is as much there at such a path as at any)
+    // (nor one with the same bytes that isn't the account's)
+    for (const p of names(d)) if ((!absent.has(p) || d.f.held?.has(p)) && !twin(d, p)) live.add(d.f.text(p));
   }
+  if (leaked.length) return fail("not the account's, and sent: " + leaked.join("; "));
   for (const t of written.keys()) if (!dropped.has(t) && !live.has(t)) return fail(`"${t}" (${written.get(t)}) is gone, and nobody replaced or deleted it`);
   for (const d of devices) for (const t of [...d.tabs, d.closed]) for (const c of t.made) if (d.f.text(c) !== undefined) return fail(`${d.name}'s conflict copy ${c} was never reported`);
   // (a file whose name a notebook took wasn't deleted, whatever the person meant)
+  // (nor was what Cloud had of one that went while another account was in, till the person drops that very version again)
+  const beside = (t) => backs.has(shaNow(t));
   const covered = (t) => [...notebooks].some((q) => q === written.get(t) || inWay(q, written.get(t), true) !== null);
-  for (const t of live) if (dropped.has(t) && !unsure.has(t) && !renamed.has(t) && !covered(t) && !kept.has(await sha256(enc.encode(t)))) return fail(`"${t}" is back, though it was replaced or deleted`);
+  for (const t of live) if (dropped.has(t) && !unsure.has(t) && !renamed.has(t) && !covered(t) && !beside(t) && !kept.has(await sha256(enc.encode(t)))) return fail(`"${t}" is back, though it was replaced or deleted`);
   count.back += [...live].filter((t) => dropped.has(t)).length;
   return null;
 }
 
-const h = await startCloud({ accounts: [A, B], cloud: true });
+/** One random round of a person's agents at work in My files: a browser with ten tabs open, an agent writing in each, and a
+ *  second browser of the same account with two more. Both are the real copy (my-files-ws.ts, over the workspace as above).
+ *  An agent does as its file tools do: it reads a file and, at some later moment, writes it back with a line of its own at
+ *  the revision it read, of the file its page gave it under that number (given.ts), which the other agents of that page
+ *  have listed, read or written meanwhile, or another in its place; writes one it only saw in a listing, at the revision
+ *  listed; makes one, now and then with the bytes another has; writes one whole, whatever is there; renames or deletes one. One tab of a browser syncs
+ *  at a time (the Web Lock), the next one once that is gone. At any wait of a sync: an agent's step in any tab of either
+ *  browser, a whole sync of the other browser, a tab closed for good (the one that syncs, often), the network gone for a
+ *  while, a request failing before or after it was served, a commit landing after its reply was lost.
+ *  At the end, with the network back: every line an agent was told is written, and no agent has since deleted or written
+ *  over in the file it was in, is in the account's files and in both browsers; both browsers have what the account has,
+ *  nothing waiting; a line no longer there is in the Trash of a browser, or was written over by an agent that was told so;
+ *  and every conflict copy still there was named to the person, in a tab still open or by the note the next one finds. */
+async function agents(seed, count) {
+  let a = seed >>> 0;
+  const random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
+  const chance = (p) => random() < p, pick = (l) => l[Math.floor(random() * l.length)];
+  const PATHS = ["notes.txt", "todo.txt", "src/a.py", "src/b.py", "src/lib/c.py", "src", "out/log.txt", "out"];
+  const busy = pick([0.02, 0.1, 0.3]), others = pick([0, 0.02, 0.06]), kills = pick([0, 0.01, 0.04]), faults = pick([0, 0, 0.02]), outages = pick([0, 0.01]), lates = pick([0, 0, 0.1]), most = pick([0, 0, 1, 3]);
+  const log = [], told = new Set(), dropped = new Set(), flying = [];
+  let quiet = true, lines = 0, clock = 1e12, left = 60, depth = 0;
+  INDEX.many = seed % 2 ? 2 : 8;
+  const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass);
+  const linesOf = (bytes) => dec.decode(bytes).split("\n").filter(Boolean);
+  const fail = (what) => ({ what, seed, log, settings: { busy, others, kills, faults, outages, lates, most } });
+
+  /** a tab: what its agents have read and not written back yet, and what its page gave them */
+  const page = (b) => ({ b, n: ++b.opened, reads: [], given: new Given(), gone: false });
+  const browser = (name, tabs) => {
+    const mem = memWorkspace(), folder = mem.folder, store = memStore();
+    // (the workspace's own answers, where the adapter reads more of them than a folder's does)
+    const ws = { ...mem,
+      list: async (root) => [...mem.entries.values()].filter((e) => root === "/" || e.path.startsWith(root + "/")),
+      async write(p, bytes, o) { await mem.write(p, bytes, o); const e = mem.entries.get(p); return { entry: e, rev: e.rev }; },
+      async create(p, o) { await mem.create(p, o); return mem.entries.get(p); } };
+    void folder;
+    const b = { name, mem, ws, store, off: false, tabs: [], opened: 0, said: new Set() };
+    for (let i = 0; i < tabs; i++) b.tabs.push(page(b));
+    return b;
+  };
+  const browsers = [browser("a", 10), browser("b", 2)];
+
+  /** the next step of the agent in `t`: what it was told, noted */
+  const step = async (t) => {
+    const { ws, mem, name } = t.b, who = `${name}${t.n}`;
+    const files = [...mem.entries.values()].filter((e) => e.kind === "file");
+    const said = async (what, f, then) => {
+      try { await f(); } catch (e) { if (!e.code) throw e; count.refused++; log.push(`${who}: ${what}: refused (${e.code})`); return; }
+      count[what.split(" ")[0]]++;
+      log.push(`${who}: ${what}`);
+      then?.();
+    };
+    const give = (e) => t.given.gave(e, e.rev), drop = (e) => { for (const l of linesOf(e.bytes)) dropped.add(l); };
+    if (t.reads.length > 2 || (t.reads.length && chance(0.4))) {
+      // (what one of them read or saw a while ago, at the number it was given it by: with its own line, or whole)
+      const { path, n, e, text = "" } = t.reads.splice(Math.floor(random() * t.reads.length), 1)[0], line = `line ${++lines} by ${who}`;
+      const { rev, ...expect } = t.given.at(path, n);
+      return said(`${e ? "rewrites" : "edits"} ${path} (${line})`, async () => give((await ws.write(path, enc.encode(text + line + "\n"), { base: rev, expect })).entry), () => { if (e) drop(e); told.add(line); });
+    }
+    if (files.length && chance(0.1)) {
+      // (all of them listed; one of them, perhaps, to be written)
+      count.lists++;
+      const seen = files.map((e) => ({ path: e.path, n: give(e), e }));
+      if (chance(0.4)) t.reads.push(pick(seen));
+      return;
+    }
+    if (files.length && chance(0.5)) {
+      const e = pick(files);
+      t.reads.push({ path: e.path, n: give(e), text: dec.decode(e.bytes) });
+      return;
+    }
+    const line = `line ${++lines} by ${who}`, p = "/" + (chance(0.3) ? `own/${who}.txt` : pick(PATHS));
+    const what = random();
+    if (files.length && chance(0.1)) { const { bytes } = pick(files); return said(`copies into ${p}`, () => ws.create(p, { content: bytes })); }
+    if (what < 0.5 || !files.length) return said(`creates ${p} (${line})`, () => ws.create(p, { content: enc.encode(line + "\n") }), () => told.add(line));
+    const e = pick(files);
+    // (a copy an agent has renamed or deleted is dealt with, whether or not it was named by then)
+    const dealt = () => t.b.said.add(e.path.slice(1));
+    if (what < 0.7) return said(`renames ${e.path} to ${p}`, () => ws.rename(e.path, p), dealt);
+    // (what it replaces or removes is what is there as it does)
+    let was = null;
+    if (what < 0.85) return said(`writes ${e.path} whole (${line})`, () => { mem.before.write = () => (was = mem.entries.get(e.path)); return ws.write(e.path, enc.encode(line + "\n")).finally(() => delete mem.before.write); }, () => { if (was) drop(was); told.add(line); });
+    return said(`deletes ${e.path}`, () => { mem.before.remove = () => (was = mem.entries.get(e.path)); return ws.remove(e.path).finally(() => delete mem.before.remove); }, () => { if (was) drop(was); dealt(); });
+  };
+
+  /** what may happen at one wait of a sync of `b`, in its tab `t` */
+  const wait = async (t, request) => {
+    if (quiet) return;
+    const b = t.b;
+    if (left > 0) {
+      if (flying.length && chance(0.2)) await flying.shift()();
+      while (left > 0 && chance(busy)) { left--; await step(pick(browsers.flatMap((x) => x.tabs))); }
+      if (chance(outages)) { left--; b.off = !b.off; count.outages++; log.push(`${b.name} is ${b.off ? "offline" : "online again"}`); }
+      if (chance(others) && depth < 1) { depth++; left--; await sync(pick(browsers.filter((x) => x !== b))); depth--; }
+      if (chance(kills / 2)) { left--; const o = pick(b.tabs); if (o !== t) { count.closes++; log.push(`${b.name}'s tab ${o.n} is closed`); reopen(o); } }
+      if (chance(kills)) {
+        left--;
+        count.kills++;
+        log.push(`${b.name}'s tab ${t.n}, which syncs, is killed`);
+        reopen(t);
+        t.close();
+        await new Promise(() => {});
+      }
+    }
+    if (request && b.off) throw new CloudError(0, "offline", "Failed to fetch");
+    if (request && left > 0 && chance(faults)) { left--; count.faults++; throw new CloudError(503, "unavailable", "injected"); }
+  };
+  /** a tab gone, with what its agent had read; another opened in its place */
+  const reopen = (t) => { t.gone = true; t.b.tabs[t.b.tabs.indexOf(t)] = page(t.b); };
+  const waits = (t, at, methods, request) => {
+    for (const m of methods) {
+      const f = at[m];
+      at[m] = async (...args) => {
+        if (t.held) return f(...args);
+        await wait(t, request);
+        t.held = true;
+        let out;
+        try { out = await f(...args); } finally { t.held = false; }
+        await wait(t, request);
+        return out;
+      };
+    }
+    return at;
+  };
+  /** the tab that has the lock, its sync made as it got it */
+  const holder = async (b) => {
+    if (b.holder && !b.holder.gone) return b.holder;
+    const t = (b.holder = pick(b.tabs));
+    t.closed = new Promise((r) => (t.close = r));
+    const commit = async (...args) => {
+      if (quiet || !chance(lates)) return base.commit(...args);
+      flying.push(() => base.commit(...args).then(() => { count.late++; log.push(`${b.name}'s late commit landed`); }, () => {}));
+      throw new CloudError(503, "unavailable", "timed out");
+    };
+    const client = waits(t, { ...base, commit }, ["head", "push", "putObject", "commit", "read"], true);
+    const own = waits(t, { ...b.ws }, ["stat", "list", "contents", "mkdir", "write", "create", "remove", "rename"], false);
+    const files = myFilesFiles(own, { scope: vid, store: b.store });
+    const { rename } = files;
+    files.rename = async (from, to, sha) => { const r = await rename(from, to, sha); if (r === "done") { count.conflicts++; log.push(`${b.name} keeps ${from} as ${to}`); } return r; };
+    const repo = await VolumeSync.open(base, mockCore, vid, pass), edit = repo.edit.bind(repo);
+    repo.edit = (from, changes, ...rest) => (most && changes.filter((c) => c.bytes !== null).length > most ? Promise.reject(new CoreError("TooLarge", "split")) : edit(from, changes, ...rest));
+    t.sync = new VolumeSync(files, { vid, client, device: "dev-" + b.name, store: b.store, now: () => ++clock });
+    t.sync.setRepo(repo);
+    return t;
+  };
+  const sync = async (b) => {
+    if (b.running) return null;
+    b.running = true;
+    const t = await holder(b), s = await Promise.race([t.sync.sync(), t.closed]);
+    b.running = false;
+    if (!s) return null;
+    log.push(`${b.name}'s tab ${t.n} synced: ${s.state} ${s.message ?? s.generation} ${s.conflicts?.join() ?? ""}`);
+    for (const c of s.conflicts ?? []) b.said.add(c);
+    return s;
+  };
+
+  quiet = false;
+  for (let i = 0; i < 14; i++) {
+    for (let n = Math.floor(random() * 8); n > 0; n--) await step(pick(browsers.flatMap((b) => b.tabs)));
+    const b = chance(0.7) ? browsers[0] : browsers[1];
+    if (chance(0.3)) b.off = false;
+    await sync(b);
+  }
+  quiet = true;
+  while (flying.length) await flying.shift()();
+  for (const b of browsers) b.off = false;
+  // (each browser's every line, now that it is to be in Cloud)
+  let last = -1;
+  for (let i = 0; ; i++) {
+    const s = [];
+    for (const b of browsers) s.push(await sync(b));
+    if (s.some((x) => x.state !== "idle" || x.name_taken || x.unread)) return fail("at rest, a sync isn't in sync: " + JSON.stringify(s));
+    if (s.every((x) => x.generation === last)) break;
+    if (i > 10) return fail("the browsers never come to rest");
+    last = s.at(-1).generation;
+  }
+  const third = memFiles();
+  await new VolumeSync(third, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device: "dev-c", store: memStore() }).sync();
+  const account = third.paths().map((p) => p + " = " + third.text(p)).join("");
+  const there = new Set(third.paths().flatMap((p) => linesOf(third.files.get(p))));
+  const trash = new Set(browsers.flatMap((b) => b.mem.trash.flatMap(([, bytes]) => (bytes ? linesOf(bytes) : []))));
+  for (const l of told) if (!there.has(l)) {
+    if (!dropped.has(l)) return fail(`"${l}", which its agent was told is saved, is nowhere, and no agent deleted it${trash.has(l) ? " (it is in Trash)" : ""}`);
+    count.gone++;
+  }
+  for (const b of browsers) {
+    const files = [...b.mem.entries.values()].filter((e) => e.kind === "file").sort((x, y) => (x.path < y.path ? -1 : 1));
+    const here = files.map((e) => e.path.slice(1) + " = " + dec.decode(e.bytes)).join("");
+    if (here !== account) return fail(`${b.name} and the account differ:\n${here}\n---\n${account}`);
+    const p = await b.holder.sync.pending();
+    if (p.count) return fail(`${b.name}, at rest, counts changes waiting: ${p.paths}`);
+    // (whose copy it is: the last to have moved it)
+    for (const e of files) if ([...e.path.matchAll(/\(conflict, dev-(\w)/g)].at(-1)?.[1] === b.name && !b.said.has(e.path.slice(1))) return fail(`${b.name}'s conflict copy ${e.path} was never named`);
+  }
+  return null;
+}
+
+// (an account may have VOLUME.perAccount cloud drives, and there are more here: past MANY, a new one is the next account's)
+const MORE = Array.from({ length: 9 }, (_, i) => `c1c1c1c1-0007-4c1c-8c1c-c1c1c1c1c1${10 + i}`), MANY = 90;
+const h = await startCloud({ accounts: [A, B, ...MORE], cloud: true });
 try {
   const browser = (cookie, o = {}) => (u, init = {}) => {
     const path = u.slice(h.url.length);
@@ -522,7 +969,16 @@ try {
     return h.fetchAt(h.url, path, { ...init, headers });
   };
   const cA1 = await h.signIn(A), cA2 = await h.signIn(A), cB = await h.signIn(B);
-  const client1 = new CloudClient(h.url, { fetch: browser(cA1) }), client2 = new CloudClient(h.url, { fetch: browser(cA2) });
+  // (the two devices, each signed in to all of MORE too: a request goes as the account its volume is of)
+  const made = new Map(), signed = [[cA1, cA2]];
+  const device = (i) => async (u, init = {}) => {
+    const now = Math.floor(made.size / MANY);
+    signed[now] ??= [await h.signIn(MORE[now - 1]), await h.signIn(MORE[now - 1])];
+    const r = await browser(signed[made.get(/\/volumes\/([a-z2-7]{26})/.exec(u)?.[1]) ?? now][i])(u, init);
+    if (r.ok && /\/volumes$/.test(u)) made.set((await r.clone().json()).vid, now);
+    return r;
+  };
+  const client1 = new CloudClient(h.url, { fetch: device(0) }), client2 = new CloudClient(h.url, { fetch: device(1) });
   const pass = "correct horse battery staple";
 
   // ---- a volume: made with its key file, unlocked by its passphrase, not by another
@@ -667,6 +1123,7 @@ try {
       loadIndex: (ids, f) => repo1.loadIndex(ids.filter((id) => !id.startsWith("ffff") || realIds.has(id)), f),
       snapshot: (...a) => repo1.snapshot(...a), list: (...a) => repo1.list(...a), read: (...a) => repo1.read(...a),
       diff: (...a) => repo1.diff(...a), edit: (...a) => repo1.edit(...a),
+      mergeIndex: async () => { throw new CoreError("CorruptBlob", "an index file"); },
     };
     for (const id of (await client1.head(vid)).index) realIds.add(id);
     const fs = memFiles();
@@ -674,8 +1131,10 @@ try {
     r = await s7.sync();
     ok(r.state === "idle", "at the index limit, nothing of ours to push: a pull is fine: " + JSON.stringify(r).slice(0, 120));
     fs.put("blocked.txt", "can't go yet");
-    r = await s7.sync();
-    ok(r.state === "needs-compaction" && r.index_files === 1000 && fs.text("blocked.txt") === "can't go yet", "at the index limit with a change: needs-compaction, the file kept, none blamed: " + JSON.stringify(r));
+    const warn = console.warn, said = [];
+    console.warn = (...x) => said.push(String(x[0]));
+    try { r = await s7.sync(); } finally { console.warn = warn; }
+    ok(said.length === 1 && r.state === "needs-compaction" && r.index_files === 1000 && fs.text("blocked.txt") === "can't go yet", "at the index limit with a change, its index files not to be made fewer: needs-compaction, the file kept, none blamed: " + JSON.stringify(r));
 
     const huge = new Uint8Array((64 << 20) + 1);
     f1.files.set("huge.bin", huge);
@@ -685,6 +1144,113 @@ try {
     await s2.sync();
     ok(f2.text("small-beside.txt") === "goes" && !f2.files.has("huge.bin"), "…the other changes pushed, the large file not");
     f1.files.delete("huge.bin");
+  }
+
+  // ---- the index files made fewer, in a push: HEAD never names many, and whatever it names, or ever named, is there
+  {
+    const many = INDEX.many;
+    try {
+      const v = await VolumeSync.create(client1, mockCore, pass), fa = memFiles(), fb = memFiles();
+      const open = async (files, client, device, o = {}) => new VolumeSync(files, { vid: v, client, repo: await VolumeSync.open(client, mockCore, v, pass), device, store: memStore(), ...o });
+      INDEX.many = 3;
+      const a = await open(fa, client1, "dev-a"), b = await open(fb, client2, "dev-b"), counts = [], heads = [];
+      const reads = async (h) => { // (what a HEAD names, by a reader of its own: how many files are in it)
+        const repo = await VolumeSync.open(client2, mockCore, v, pass), fetch = (k) => { const [kind, ...id] = k.split("/"); return client2.read(v, kind, id.at(-1)); };
+        await repo.loadIndex(h.index, fetch);
+        const snap = await repo.snapshot(h.snapshot, fetch), list = await repo.list(snap, "", fetch);
+        for (const n of list) await repo.read(snap, n.name, fetch);
+        return list.length;
+      };
+      let good = true;
+      for (let i = 0; i < 24; i++) {
+        const [f, s] = i % 3 === 2 ? [fb, b] : [fa, a];
+        await s.sync(); // (the other's)
+        f.put(`f${i}.txt`, `text ${i}`);
+        good &&= (await s.sync()).state === "idle";
+        const h = await client1.head(v);
+        counts.push(h.index.length); heads.push(h);
+      }
+      ok(good && Math.max(...counts) <= 7 && counts.filter((n, i) => n < counts[i - 1]).length > 3, "24 pushes by two devices, their index files made fewer now and then: " + counts.join(" "));
+      let all = true;
+      for (const [i, h] of heads.entries()) all &&= (await reads(h)) === i + 1;
+      ok(all, "…and each version ever is read whole by the HEAD of its time: nothing it names is gone");
+      // (two at the same moment, both making them fewer)
+      const due = async () => { const h = await client1.head(v); return small(await Promise.all(h.index.map(async (id) => ({ id, size: (await client1.read(v, "index", id)).length })))).length > 0; };
+      const until = async () => { while (!(await due())) { fa.put("more.txt", "more " + Math.random()); await a.sync(); } await b.sync(); };
+      await a.sync(); await until();
+      let go; const wait = new Promise((r) => (go = r)), there = Promise.withResolvers(), merged = { a: 0, b: 0 };
+      const count = async (who) => { const repo = await VolumeSync.open(client1, mockCore, v, pass), merge = repo.mergeIndex.bind(repo); repo.mergeIndex = async (...x) => { const got = await merge(...x); merged[who]++; return got; }; return repo; };
+      const slow = await open(fa, client1, "dev-a", { store: a.store, repo: await count("a"), hooks: { beforeCommit: async () => { there.resolve(); await wait; } } });
+      const quick = await open(fb, client2, "dev-b", { store: b.store, repo: await count("b") });
+      const g0 = (await client1.head(v)).generation;
+      fa.put("both-a.txt", "a's"); fb.put("both-b.txt", "b's");
+      const first = slow.sync(); await there.promise;
+      const second = await quick.sync(); go();
+      const late = await first, h2 = await client1.head(v);
+      await b.sync();
+      ok(merged.a >= 1 && merged.b === 1 && second.state === "idle" && late.state === "idle" && h2.generation === g0 + 2 && fa.text("both-b.txt") === "b's" && fb.text("both-a.txt") === "a's" && (await reads(h2)) === fa.files.size, "two devices at the same moment, each with index files made one: one commits, the other looks again, and both changes are there: " + JSON.stringify([merged, second.state, late.state, h2.index.length]));
+      // (closed between the upload and the commit)
+      await a.sync(); await until();
+      const was = await client1.head(v);
+      const cut = await open(fa, client1, "dev-a", { store: a.store, hooks: { beforeCommit: async () => { throw new Error("closed (test)"); } } });
+      fa.put("cut.txt", "cut");
+      const broke = await cut.sync().catch((e) => ({ state: "threw", message: e.message })), still = await client1.head(v);
+      const n = await reads(still), after = await (await open(fa, client1, "dev-a", { store: a.store })).sync(), h3 = await client1.head(v);
+      ok(broke.state !== "idle" && JSON.stringify(still) === JSON.stringify(was) && n === fa.files.size - 1 && after.state === "idle" && (await reads(h3)) === fa.files.size && h3.index.length < was.index.length, "closed before its commit: HEAD as it was, all of it there; the next one does it: " + JSON.stringify([broke, still.index.length, h3.index.length]));
+    } finally { INDEX.many = many; }
+  }
+  // (a volume that stands at the limit already, from before: out of it at the next change)
+  {
+    const many = INDEX.many, base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fs = memFiles();
+    try {
+      INDEX.many = Infinity;
+      const s = new VolumeSync(fs, { vid: v, client: base, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-a", store: memStore() });
+      for (let i = 0; i < 1000; i++) { fs.put(`f${i % 50}.txt`, `text ${i}`); await s.sync(); }
+      const full = (await base.head()).index.length;
+      INDEX.many = many;
+      fs.put("one.txt", "one more");
+      const r = await s.sync(), h = await base.head(), other = memFiles();
+      await new VolumeSync(other, { vid: v, client: base, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-b", store: memStore() }).sync();
+      ok(full === 1000 && r.state === "idle" && h.index.length < 10 && other.names() === fs.names() && other.text("f49.txt") === "text 999", `a volume of ${full} index files, then one change: it goes up, ${h.index.length} left, and a new device has everything: ` + JSON.stringify(r).slice(0, 100));
+    } finally { INDEX.many = many; }
+  }
+  // (never in the way of a change: the made one doesn't get up, on a slow line say; or comes out longer than one may be)
+  for (const [what, most, long] of [["the made one never gets up", 800, 0], ["no small one either", 1, 0], ["they come out long", Infinity, 9], ["…where HEAD has no more room", Infinity, 200]]) {
+    const was = { ...INDEX }, base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fs = memFiles(), tried = [], made = new Set();
+    try {
+      INDEX.many = Infinity; // (index files that nobody made fewer yet)
+      const start = new VolumeSync(fs, { vid: v, client: base, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-a", store: memStore() });
+      const n = long === 200 ? 1000 : 40;
+      for (let i = 0; i < n; i++) { fs.put(`f${i % 20}.txt`, `text ${i}`); await start.sync(); }
+      Object.assign(INDEX, { many: 8, max: 100_000, slow: 800 });
+      const repo = await VolumeSync.open(base, mockCore, v, pass), merge = repo.mergeIndex.bind(repo);
+      repo.mergeIndex = async (ids, f) => { const b = await merge(ids, f), out = ids.length > long && long ? enc.encode(dec.decode(b) + " ".repeat(INDEX.max)) : b; tried.push(ids.length); made.add(await sha256(out)); return out; };
+      const client = { ...base, putObject: async (vid, push, name, b) => { if (made.has(name) && b.length > most) throw new CloudError(408, "timeout", "too slow"); return base.putObject(vid, push, name, b); } };
+      const s = new VolumeSync(fs, { vid: v, client, repo, device: "dev-a", store: memStore() }), states = [];
+      await s.sync();
+      for (let i = 0; i < 4; i++) { fs.put("small.txt", "abc" + i); states.push((await s.sync()).state); }
+      const h = await base.head(), other = memFiles();
+      await new VolumeSync(other, { vid: v, client: base, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-b", store: memStore() }).sync();
+      ok(states.join() === "idle,idle,idle,idle" && h.generation === n + 4 && tried.length > 1 && other.text("small.txt") === "abc3" && other.names() === fs.names() && (most === 1 ? h.index.length === n + 4 : h.index.length < n), `index files made fewer never keep a change back: ${what}: each of four goes up; made of ${tried.join()}; ${n} index files, now ${h.index.length}`);
+    } finally { Object.assign(INDEX, was); }
+  }
+  // (which ones: never a big one for a few small, nor again and again)
+  {
+    const pushes = (start, n, each = () => 900) => {
+      let l = start.map((size, i) => ({ id: "s" + i, size })), own = 0, sent = 0, most = 0, biggest = 0;
+      for (let i = 0; i < n; i++) {
+        const ones = new Set(small(l, l.length >= 1000));
+        if (ones.size) { const size = l.reduce((s, f) => (ones.has(f.id) ? s + f.size : s), 0); l = [...l.filter((f) => !ones.has(f.id)), { id: "m" + i, size }]; sent += size; biggest = Math.max(biggest, size); }
+        const size = each(i); l.push({ id: "p" + i, size }); own += size; most = Math.max(most, l.length);
+      }
+      return { times: Math.round(sent / own * 10) / 10 + 1, most, biggest };
+    };
+    let x = 7; const any = () => { x = (x * 48271) % 2147483647; return 300 + Math.floor(2 ** ((x % 1000) / 80)); };
+    const sized = (l) => small(l.map((size, i) => ({ id: String(i), size }))).length;
+    ok(sized([548, 548, 548, 548, 1226, 1226, 1226, 1226]) === 8 && sized([500, 500, 500, 500, 2100, 2100, 2100, 2100]) === 0 && sized([10, 548, 548, 548, 548, 1226, 1226, 1226, 1226, 9000]) === 9 && sized(Array(7).fill(500)) === 0, "eight index files within a fourfold are made one, with all smaller ones, wherever that fourfold begins");
+    const all = [pushes([], 1000), pushes([], 10000), pushes([4e6], 10000), pushes(Array(100).fill(4e6), 10000), pushes([], 10000, any), pushes(Array(60).fill(1e6), 10000)];
+    // (the last: 60 MB that are there in 60 files, each sent again once, beside 9 MB of new ones)
+    ok(all.every((r, i) => r.times < (i < 5 ? 8 : 20) && r.biggest <= INDEX.max && r.most < 150) && all[1].most < 40, "1,000 and 10,000 pushes: each change's index entries sent a few times in all, in a big volume too, and never many files: " + JSON.stringify(all));
   }
 
   // ---- never empty: a volume that's gone, a HEAD that can't be read, a corrupted object
@@ -711,6 +1277,70 @@ try {
     const s4 = new VolumeSync(fresh, { vid, client: client1, repo: await VolumeSync.open(client1, mockCore, vid, pass), device: "dev-c", store: memStore() });
     r = await s4.sync();
     ok(r.state === "error" && /CorruptBlob/.test(r.message) && fresh.names() === "mine.txt" && fresh.trash.length === 0, "a corrupted snapshot: error (CorruptBlob), nothing applied, nothing removed: " + JSON.stringify(r));
+  }
+
+  // ---- no room in Cloud (cloud-limits.ts): what only deletes files goes up all the same, what others sent comes, the rest waits
+  {
+    const base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fa = memFiles(), fb = memFiles(), asked = [];
+    let full = null, stored = 0;
+    const client = { ...base, async push(vid, on, o = {}) {
+      asked.push(o);
+      if (full && !o.deletes) throw Object.assign(new CloudError(full.what === "stored" ? 507 : 429, "full", "no room"), { full });
+      return { ...(await base.push(vid, on)), stored, stored_max: 1000 };
+    } };
+    const open = async (files, device, c) => new VolumeSync(files, { vid: v, client: c, repo: await VolumeSync.open(c, mockCore, v, pass), device, store: memStore() });
+    const sa = await open(fa, "dev-a", client), sb = await open(fb, "dev-b", base);
+    for (const n of ["kept", "gone", "moved"]) fa.put(n, n);
+    const first = await sa.sync();
+    ok(first.state === "idle" && asked.length === 1 && asked[0].bytes > 0 && !asked[0].deletes && first.stored?.max === 1000 && first.stored.used === asked[0].bytes, "a push says how much it is, and is told what is stored: " + JSON.stringify([asked, first.stored]));
+    await sb.sync();
+    fb.put("theirs", "from b"); await sb.sync();
+    full = { what: "stored", used: 1000, max: 50e9 };
+    fa.del("gone"); fa.del("moved"); fa.put("moved-to", "moved"); fa.put("new.md", "new"); fa.put("kept", "changed");
+    const r = await sa.sync();
+    await sb.sync();
+    ok(r.state === "error" && r.full && /50 GB/.test(r.message) && /Nothing was lost/.test(r.message) && fa.text("theirs") === "from b", "no room: said, and what another device sent is here: " + JSON.stringify([r, fa.names()]));
+    ok(fb.names() === "kept,moved,theirs" && fb.text("kept") === "kept", "…the file deleted is deleted there; one that has another name now stays until that can go up; nothing else went: " + fb.names());
+    ok(asked.at(-1).deletes === true && (await sa.pending()).count === 4, "…the rest waits: " + JSON.stringify(await sa.pending()));
+    const again = await sa.sync();
+    ok(again.state === "error" && again.full && asked.at(-1).deletes === undefined, "…nothing to delete any more: no push but the one refused");
+    full = { what: "day", used: 1, max: 20e9, again_ms: 3 * 3600_000 - 5 };
+    ok(/20 GB/.test((await sa.sync()).message) && /in 3 hours/.test((await sa.sync()).message), "a day's limit: said, and when it goes on");
+    full = null;
+    const then = await sa.sync(); await sb.sync();
+    ok(then.state === "idle" && !then.full && fb.names() === "kept,moved-to,new.md,theirs" && fb.text("kept") === "changed", "…and with room again all of it goes up: " + fb.names());
+    // (renamed and changed since: which one it was isn't known, so none of its kind goes; and of two alike, one renamed, one stays: the first by name, for nothing here says which it was)
+    fa.put("a.txt", "a"); fa.put("b.md", "b"); fa.put("t1", "twin"); fa.put("t2", "twin"); await sa.sync();
+    full = { what: "stored", used: 1000, max: 50e9 };
+    fa.del("a.txt"); fa.put("a2.txt", "a, and more"); fa.del("b.md"); fa.del("t1"); fa.del("t2"); fa.put("t3", "twin");
+    const some = await sa.sync(); await sb.sync();
+    ok(some.full && fb.text("a.txt") === "a" && !fb.names().includes("b.md") && fb.text("t1") === "twin" && fb.text("t2") === undefined, "no room, a file renamed and changed: it stays there under its old name, and of two alike the first by name: " + fb.names());
+    full = null; await sa.sync(); await sb.sync();
+    ok(fb.names() === fa.names() && fb.text("a2.txt") === "a, and more" && fb.text("t3") === "twin", "…until there is room: " + fb.names());
+    // (what couldn't be uploaded isn't stored)
+    stored = 100; const put = client.putObject;
+    fa.put("big", "x".repeat(700)); client.putObject = async () => { throw new Error("the line is cut"); };
+    const cut = await sa.sync(); fa.del("big"); client.putObject = put;
+    const quiet = await sa.sync();
+    ok(cut.state === "error" && quiet.state === "idle" && quiet.stored?.used === 100, "an upload that failed isn't counted as stored: " + JSON.stringify([cut, quiet.stored]));
+    // (nor is there room for a deletion)
+    const all = { ...client, async push() { throw Object.assign(new CloudError(507, "full", "no room"), { full: { what: "stored", used: 55e9, max: 50e9 } }); } };
+    const fc = memFiles(), sc = await open(fc, "dev-c", all); await sc.sync();
+    fc.del("kept");
+    const none = await sc.sync();
+    ok(none.full && /What you delete here isn't deleted in Cloud either/.test(none.message) && !/is deleted in Cloud too/.test(none.message) && /What you delete is deleted in Cloud too/.test(some.message), "no room for a deletion either: said: " + JSON.stringify([none, some.message]));
+  }
+
+  // ---- an index file, or a snapshot, that came broken once: that look ends in an error, the next one asks again
+  for (const kind of ["index", "snapshots"]) for (const [what, broken] of [["cut short", (b) => b.slice(0, -1)], ["changed", (b) => { const x = b.slice(); x[x.length >> 1] ^= 1; return x; }]]) {
+    const base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fa = memFiles(), fb = memFiles();
+    const open = async (files, device, client) => new VolumeSync(files, { vid: v, client, repo: await VolumeSync.open(client, mockCore, v, pass), device, store: memStore() });
+    fa.put("a", "a");
+    await (await open(fa, "dev-a", base)).sync();
+    const asked = [], client = { ...base, async read(vid, k, ...x) { const b = await base.read(vid, k, ...x); if (k !== kind) return b; asked.push(k); return asked.length === 1 ? broken(b) : b; } };
+    const sb = await open(fb, "dev-b", client), first = await sb.sync(), none = fb.names(), then = await sb.sync(), n = asked.length;
+    await sb.sync();
+    ok(first.state === "error" && none === "" && then.state === "idle" && fb.text("a") === "a" && n === 2 && asked.length === 2, `${kind}: one that came ${what} is asked for again at the next look, and kept once it is whole: ` + JSON.stringify([first, then, n, asked.length]));
   }
 
   // ---- the page's ?cloud= hook: a new volume needs a strong passphrase; a wrong one asks again; cancel is null
@@ -1100,6 +1730,22 @@ try {
     }
   }
 
+  // ---- …and one whose pack came broken once: asked for again, in the same sync
+  for (const [what, broken] of [["cut short", (b) => b.slice(0, -1)], ["changed", (b) => { const x = b.slice(); x[x.length >> 1] ^= 1; return x; }]]) {
+    const base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fa = memFiles(), fb = memFiles(), first = new Set();
+    const sa = new VolumeSync(fa, { vid: v, client: base, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-a", store: memStore() });
+    for (const n of ["a", "b", "c"]) { fa.put(n, n); await sa.sync(); }
+    const asked = [], client = { ...base, async read(vid, kind, id, range) {
+      const b = await base.read(vid, kind, id, range);
+      if (kind === "data") asked.push(id);
+      if (kind !== "data" || first.size === 2 || first.has(id)) return b;
+      first.add(id);
+      return first.size === 2 ? broken(b) : b;
+    } };
+    const r = await new VolumeSync(fb, { vid: v, client, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-b", store: memStore() }).sync();
+    ok(r.state === "idle" && fb.names() === "a,b,c" && fb.text("b") === "b" && asked.length > new Set(asked).size, `a pack that came ${what} the first time is asked for again: ` + JSON.stringify([r.state, fb.names(), asked.length]));
+  }
+
   // ---- a local edit landing during a pull, at the exact step named: never written over, never in Trash. `a` is the
   // other device; `b` is the one pulling, over each kind of folder
   // (`clients`: other than the server's, as both of one in memory)
@@ -1210,6 +1856,88 @@ try {
     ok(s.state === "error" && /kept changing/.test(s.message) && d.b.text("x") === "typed " + (n - 1) && !d.sb.hasBase(), folder + ": a file changing at every try: an error, the last edit kept: " + JSON.stringify({ s, n }));
     s = await d.sb.sync();
     ok(s.state === "idle" && d.b.text("x") === "one" && d.b.text(COPY) === "typed " + (n - 1), folder + ": …and the next sync finishes: " + d.b.names());
+  }
+
+  // ---- an older snapshot under a newer number, or the same one: nothing here is undone. And a later commit by a device
+  // whose clock is behind is a later one
+  for (const more of [0, 1, 5]) {
+    const mem = memClient(), old = { ...mem }, d = await pair("memory", { clients: [mem, old] }), key = `sagebrush-cloud-volume:${d.v}:dev-b`;
+    d.a.put("x", "one");
+    await d.sa.sync();
+    const first = await mem.head();
+    d.a.put("x", "two");
+    d.a.put("y", "new");
+    await d.sa.sync();
+    await d.sb.sync();
+    const now = await mem.head(), base = d.store.get(key);
+    ok(d.b.text("x") === "two" && d.b.text("y") === "new" && now.generation === 2, "(b has both commits)");
+    old.head = async () => ({ ...first, generation: now.generation + more });
+    for (const sync of [d.sb, d.open()]) {
+      const s = await sync.sync();
+      ok(s.state === "error" && /older version/.test(s.message) && d.b.text("x") === "two" && d.b.text("y") === "new" && d.b.names() === "x,y" && d.b.trash.length === 0 && d.store.get(key) === base,
+        `the first commit again, as number ${now.generation + more}: an error, and nothing here changed: ` + JSON.stringify(s) + " " + d.b.names());
+    }
+    old.head = mem.head;
+    d.a.put("x", "three");
+    await d.sa.sync();
+    const s = await d.sb.sync();
+    ok(s.state === "idle" && d.b.text("x") === "three", "and with the right one again, in sync: " + JSON.stringify(s));
+  }
+  // (…nor on a device that let go of its copies since (`forget`), once or twice, whatever it still has here: files, only a
+  //  removal to send, or nothing. Nor is a volume with nothing in it taken for what it had)
+  for (const [has, wiped, left] of [["files", [], "x,y,z"], ["only a removal to send", ["x", "y", "z"], ""], ["nothing", ["x", "y", "z", "r"], ""]]) for (const times of [1, 2]) {
+    const mem = memClient(), old = { ...mem }, d = await pair("memory", { clients: [mem, old] }), key = `sagebrush-cloud-volume:${d.v}:dev-b`;
+    d.a.put("x", "one");
+    d.a.put("r", "one");
+    d.a.put("z", "z");
+    await d.sa.sync();
+    const first = await mem.head();
+    d.a.put("x", "two");
+    d.a.put("r", "two");
+    d.a.put("y", "new");
+    await d.sa.sync();
+    await d.sb.sync();
+    const all = d.sb.agreed().files, now = await mem.head(), gone = has !== "nothing";
+    if (gone) d.b.del("r");
+    for (let i = 0; i < times; i++) await d.open().forget(new Map(i ? [] : wiped.map((p) => [p, all[p]])));
+    for (const p of wiped) d.b.del(p);
+    const base = d.store.get(key), trash = d.b.trash.length;
+    for (const [what, head] of [["the first commit again", { ...first, generation: now.generation + 1 }], ["one with nothing in it", { ...first, generation: 0, snapshot: null, index: [] }]]) {
+      old.head = async () => head;
+      for (const sync of [d.open(), d.open()]) {
+        const s = await sync.sync();
+        ok(s.state === "error" && /older version/.test(s.message) && d.b.names() === left && (left === "" || (d.b.text("x") === "two" && d.b.text("y") === "new")) && d.b.trash.length === trash && d.store.get(key) === base && (await mem.head()).generation === now.generation,
+          `copies let go of (${times}), ${has} left here, and HEAD is ${what}: an error, nothing changed here or there, and the record as it was: ` + JSON.stringify(s) + " " + d.b.names());
+      }
+    }
+    // (the right one again, or a later one)
+    old.head = mem.head;
+    if (times === 2) { d.a.put("z", "later"); await d.sa.sync(); }
+    const s = await d.open().sync();
+    await d.sa.sync();
+    ok(s.state === "idle" && d.b.names() === (gone ? "x,y,z" : "r,x,y,z") && d.a.names() === d.b.names() && d.b.text("x") === "two" && d.b.text("y") === "new" && d.b.text("z") === (times === 2 ? "later" : "z") && !("seen" in JSON.parse(d.store.get(key))),
+      `…and with the right one, in sync, ${gone ? "the removal sent" : "all of it here again"}: ` + JSON.stringify(s) + " " + d.a.names() + " " + d.b.names());
+  }
+  for (const clock of ["behind", "behind, as an older version commits"]) {
+    const mem = memClient(), d = await pair("memory", { clients: [mem, mem] });
+    const repo = await VolumeSync.open(mem, mockCore, d.v, pass), edit = repo.edit.bind(repo), times = [];
+    repo.edit = async (on, batch, fetch, o) => {
+      const time_ms = clock === "behind" ? o.time_ms : 1000;
+      times.push([on?.time_ms ?? -1, time_ms]);
+      return await edit(on, batch, fetch, { ...o, time_ms });
+    };
+    const c = memFiles(), sc = new VolumeSync(c, { vid: d.v, client: mem, repo, device: "dev-c", store: memStore(), now: () => 1000 });
+    d.a.put("x", "one");
+    await d.sa.sync();
+    await d.sb.sync();
+    await sc.sync();
+    for (const text of ["two", "three"]) {
+      c.put("x", text);
+      await sc.sync();
+    }
+    const s = await d.sb.sync();
+    ok(s.state === "idle" && s.generation === 3 && d.b.text("x") === "three", `two commits by a device whose clock is ${clock}: taken: ` + JSON.stringify(s));
+    if (clock === "behind") ok(times.length === 2 && times.every(([on, t]) => t > on), "each commit's time is later than that of the one it's made on: " + JSON.stringify(times));
   }
 
   // ---- removed on the volume while its bytes were still to come here: the removal stands once they arrive
@@ -1637,6 +2365,58 @@ try {
       const s = await rest(d.open(), d.sa);
       ok(s.state === "idle" && all(d.a) === "d/y=y" && all(d.b) === "d/y=y" && (beside === "nothing" ? first.state === "error" : first.name_taken?.join() === "d" && d.b.kind("d/n.ipynb") === "notebook"),
         `${folder}: a folder's file made way for a file that wasn't written, ${beside} beside it, put back there, a reload: back here, never deleted there: ` + JSON.stringify({ first, s, a: all(d.a), b: all(d.b) }));
+    }
+    // (a folder removed or renamed there: here it goes to Trash whole; not one with anything else in it, and never what was
+    //  changed or made in it since. Closed right after it went: nothing of it comes back)
+    if (folder !== "workspace") for (const [what, here, want, whole] of [
+      ["renamed", null, "e/s/y=y e/x=x k=k", "d"], ["renamed, one file changed here", (b) => b.put("d/x", "mine"), "d/x=mine e/s/y=y e/x=x k=k", "d/s"],
+      ["renamed, a file made in it here", (b) => b.put("d/new", "mine"), "d/new=mine e/s/y=y e/x=x k=k", "d/s"], ["renamed, one inside changed here", (b) => b.put("d/s/y", "mine"), "d/s/y=mine e/s/y=y e/x=x k=k", ""],
+      ["renamed, one put in it as it goes", "late", "d/new=mine e/s/y=y e/x=x k=k", ""], ["renamed, the page closed as it's gone", "closed", "e/s/y=y e/x=x k=k", "d"] ]) {
+      const d = await pair(folder);
+      d.a.put("d/x", "x"); d.a.put("d/s/y", "y"); d.a.put("k", "k");
+      await d.sa.sync(); await d.sb.sync();
+      for (const p of ["d/x", "d/s/y"]) { d.a.put("e" + p.slice(1), d.a.text(p)); d.a.del(p); }
+      await d.sa.sync();
+      if (typeof here === "function") here(d.b);
+      const f = d.b.sync, go = f.removeFolder;
+      let first = null;
+      if (typeof here === "string") f.removeFolder = async (...x) => { f.removeFolder = go; if (here === "late") { d.b.put("d/new", "mine"); return go(...x); } await go(...x); first.closed(); return never(); };
+      const closed = new Promise((r) => (first = { closed: r }));
+      await Promise.race([d.sb.sync(), closed]);
+      const s = await rest(d.open(), d.sa);
+      ok(s.state === "idle" && s.conflicts.length === 0 && all(d.a) === want && all(d.b) === want && d.b.whole.join() === whole, `${folder}: a folder ${what}: ` + JSON.stringify({ s, a: all(d.a), b: all(d.b), whole: d.b.whole }));
+    }
+    // (…nor one with a file beside them that only the volume has, for it can't be read here)
+    if (folder !== "workspace") {
+      const d = await pair(folder), f = d.b.sync, write = f.write;
+      f.write = async (p, ...x) => (p === "d/n" ? "unread" : write(p, ...x));
+      d.a.put("d/x", "x"); d.a.put("d/n", "not here");
+      await d.sa.sync();
+      const first = await d.sb.sync();
+      d.a.del("d/x");
+      await d.sa.sync();
+      const s = await d.sb.sync();
+      ok(first.unread?.join() === "d/n" && s.unread?.join() === "d/n" && all(d.b) === "" && d.b.whole.length === 0 && all(d.a) === "d/n=not here", `${folder}: a folder's file removed there, one beside it only in the volume: that one goes by itself, not the folder: ` + JSON.stringify({ first, s, a: all(d.a), b: all(d.b), whole: d.b.whole }));
+    }
+    // (a folder removed there and a file made at its name, or above it: whole all the same, but for what was made or changed
+    //  here; closed right after it went, nothing of it is back)
+    if (folder !== "workspace") for (const [what, at, here, want, there, whole] of [
+      ["at its name", "d", null, "d=file", "d=file", "d"], ["at the name of the one around it", "o", null, "o=file", "o=file", "o"],
+      ["at its name, one inside changed here", "d", (b) => b.put("d/s/y", "mine"), "d=file", null, ""], ["at its name, one in it made here", "d", (b) => b.put("d/new", "mine"), "d=file", null, "d/s"],
+      ["at its name, the page closed as it's gone", "d", "closed", "d=file", "d=file", "d"] ]) {
+      const d = await pair(folder), o = at === "o" ? "o/d" : "d";
+      d.a.put(o + "/x", "x"); d.a.put(o + "/s/y", "y");
+      await d.sa.sync(); await d.sb.sync();
+      d.a.del(o + "/x"); d.a.del(o + "/s/y"); d.a.put(at, "file");
+      await d.sa.sync();
+      if (typeof here === "function") here(d.b);
+      const f = d.b.sync, go = f.removeFolder;
+      let shut = null;
+      const closed = new Promise((r) => (shut = r));
+      if (here === "closed") f.removeFolder = async (...x) => { f.removeFolder = go; await go(...x); shut(); return never(); };
+      await Promise.race([d.sb.sync(), closed]);
+      const s = await rest(d.open(), d.sa), b = all(d.b);
+      ok(s.state === "idle" && (there === null ? b.split(" ").includes(want) && b.includes("=mine") : b === want) && all(d.a) === b && d.b.whole.join() === whole, `${folder}: a folder removed there, a file ${what}: ` + JSON.stringify({ s, a: all(d.a), b, whole: d.b.whole }));
     }
     // (a file brought, the next one's bytes unreadable; the first removed there, and a reload)
     const d = await pair(folder), read = d.repo.read;
@@ -2625,6 +3405,1183 @@ try {
     ok(first.state === "error" && s.state === "idle" && s.conflicts.join() === (how === "kept" ? COPY : "") && again.conflicts.length === 0, `${folder}: a conflict copy ${how}, its page closed: said once by the next: ` + JSON.stringify({ first, s, again }));
   }
 
+  // ---- a My files copy: a file that isn't the account's where the account's own was. Who took that one away can't be told, so
+  // it isn't deleted for the account: it is back at its name, and the other is beside it, never sent
+  {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), repo = await VolumeSync.open(base, mockCore, vid, pass);
+    const d = FOLDERS.mine("later"), sync = new VolumeSync(d.sync, { vid, client: base, device: "dev-a", store: memStore() });
+    sync.setRepo(repo);
+    d.put("x", "the account's");
+    await sync.sync();
+    d.put("x", "someone else's");
+    d.held.add("x");
+    const s = await sync.sync(), copy = "x (conflict, dev-a)", other = memFiles();
+    await new VolumeSync(other, { vid, client: base, repo, device: "dev-b", store: memStore() }).sync();
+    ok(s.state === "idle" && d.text("x") === "the account's" && d.text(copy) === "someone else's" && d.held.has(copy) && other.paths().join() === "x" && other.text("x") === "the account's",
+      "My files: another's file where the account's was: the account's is back, the other beside it and never sent: " + JSON.stringify({ s, here: d.paths(), there: other.paths() }));
+  }
+
+  // ---- more files in the volume than this browser may hold: the ones there is no room for stay in the volume, and are said;
+  // the rest goes on, both ways; and they come once there is room
+  for (const [n, room] of [[10_001, 10_000], [30, 7], ...(process.env.ALL_FILES ? [[100_001, 100_000]] : [])]) {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles();
+    const open = async (files, device, client = base) => new VolumeSync(files, { vid, client, repo: await VolumeSync.open(client, mockCore, vid, pass), device, store: memStore() });
+    for (let i = 0; i < n; i++) there.put(`d/f${String(i).padStart(6, "0")}`, `text ${i}`);
+    const o = await open(there, "dev-b");
+    await o.sync();
+    const d = FOLDERS.mine("later");
+    d.sync.most = room;
+    let reads = 0;
+    const s = await open(d.sync, "dev-a", { ...base, read: (...a) => { reads++; return base.read(...a); } });
+    const first = await s.sync(), left = first.no_room ?? [], asked = reads;
+    ok(first.state === "idle" && d.files.size === room && left.length === n - room && first.unread.length === left.length && left.every((p) => !d.files.has(p) && there.files.has(p)), `My files: ${n} files in Cloud, room for ${room}: ${d.files.size} here, ${left.length} said to be only in Cloud`);
+    // (here: one changed; there: one of those only in Cloud changed. Both arrive; nothing is taken for deleted)
+    const [mine] = d.paths();
+    d.edit(mine, "changed here");
+    there.put(left[0], "changed there");
+    await o.sync();
+    const both = await s.sync(), p = await s.pending();
+    await o.sync();
+    ok(both.state === "idle" && both.no_room.length === n - room && p.count === 0 && there.text(mine) === "changed here" && there.files.size === n && there.text(left[0]) === "changed there", "…a change here goes up beside them, and none of them is taken for deleted: " + JSON.stringify({ state: both.state, n: both.no_room?.length, pending: p.count, there: there.files.size }));
+    // (again and again: nothing of them is asked for. The first of these reads what it sent itself)
+    await s.sync();
+    reads = 0;
+    const again = await s.sync();
+    ok(again.no_room.length === n - room && reads === 0, `…a look that finds nothing new asks for none of them (${reads}; the first asked ${asked} times)`);
+    // (room for one, by a deletion here; then for all)
+    d.del(d.paths().at(-1));
+    const one = await s.sync(), two = one.no_room?.length === (n - room - 1 || undefined) ? one : await s.sync();
+    ok(two.state === "idle" && (two.no_room?.length ?? 0) === n - room - 1 && d.files.size === room && d.text(left[0]) === "changed there", "…one deleted here, the next one comes in its place: " + JSON.stringify({ n: two.no_room?.length, here: d.files.size }));
+    d.sync.most = Infinity;
+    const all = await s.sync();
+    await o.sync();
+    ok(all.state === "idle" && !all.no_room && !all.unread && d.files.size === n - 1 && there.files.size === n - 1, "…and all of them once there is room: " + JSON.stringify({ here: d.files.size, there: there.files.size }));
+  }
+  // (one that our own commit deleted, its answer lost: read as there was no room for it before that was known, and never asked for after)
+  {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), d = FOLDERS.mine("later");
+    let land = null, fails = false;
+    const client = { ...base, commit: (...a) => { if (!fails) return base.commit(...a); land = () => base.commit(...a); throw new CloudError(503, "unavailable", "timed out"); } };
+    const s = new VolumeSync(d.sync, { vid, client, repo: await VolumeSync.open(base, mockCore, vid, pass), device: "dev-a", store: memStore() });
+    d.put("x", "one"); d.put("y", "two");
+    await s.sync();
+    d.del("x"); fails = true;
+    const lost = await s.sync();
+    d.keep("x", "another account's"); d.sync.most = 1;
+    const no = await s.sync();
+    fails = false;
+    await land();
+    d.put("z", "three"); d.sync.most = 9;
+    const l = [await s.sync(), await s.sync()], there = memFiles();
+    await new VolumeSync(there, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device: "dev-c", store: memStore() }).sync();
+    ok(lost.state === "error" && no.no_room?.join() === "x" && l.every((x) => x.state === "idle" && !x.unread) && there.names() === "y,z", "one there was no room for, deleted by a commit whose answer was lost: not asked for any more, and the rest goes on: " + JSON.stringify([lost.state, no, l, there.names()]));
+  }
+  // (…nor is one that commit says nothing of forgotten with it, whatever it is called: the note of what was sent is read back
+  //  from the storage by the next page. Without room here, or with something that isn't synced under its name)
+  for (const name of ["constructor", "toString", "__proto__"]) for (const how of ["no room", "its name taken"]) {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles(), d = how === "no room" ? FOLDERS.mine("later") : FOLDERS.workspace(), store = memStore();
+    let loses = false;
+    const client = { ...base, commit: async (...a) => { const r = await base.commit(...a); if (loses) { loses = false; throw new CloudError(503, "unavailable", "timed out"); } return r; } };
+    const page = async (f, c, device, s) => new VolumeSync(f, { vid, client: c, repo: await VolumeSync.open(base, mockCore, vid, pass), device, store: s });
+    const o = await page(there, base, "dev-b", memStore());
+    d.put("y", "one");
+    if (how === "no room") d.sync.most = 1; else d.notebook(name);
+    await (await page(d.sync, client, "dev-a", store)).sync();
+    there.put(name, "theirs");
+    await o.sync();
+    const first = await (await page(d.sync, client, "dev-a", store)).sync();
+    d.put("y", "two"); loses = true;
+    const lost = await (await page(d.sync, client, "dev-a", store)).sync(), next = await (await page(d.sync, client, "dev-a", store)).sync();
+    const left = (s) => (how === "no room" ? s.no_room : s.name_taken)?.join();
+    if (how === "no room") { d.sync.most = 9; d.put(name, "mine"); }
+    const then = await (await page(d.sync, client, "dev-a", store)).sync();
+    await o.sync();
+    ok(left(first) === name && lost.state === "error" && left(next) === name && there.text("y") === "two" && there.text(name) === "theirs" && (how !== "no room" || (then.conflicts.length === 1 && there.text(then.conflicts[0]) === "mine")),
+      `a file named ${name} that isn't here (${how}), after a commit of another whose answer was lost: still known, and never written over: ` + JSON.stringify([left(first), lost.state, left(next), then.conflicts, there.names()]));
+  }
+  // (one of them deleted there, one renamed into a full folder there, one of its names made here)
+  {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles(), d = FOLDERS.mine("later");
+    const open = async (files, device) => new VolumeSync(files, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device, store: memStore() });
+    const o = await open(there, "dev-b"), s = await open(d.sync, "dev-a");
+    for (const x of ["a", "b", "c", "d", "e"]) there.put(x, x);
+    await o.sync();
+    d.sync.most = 3;
+    const first = await s.sync();
+    there.del("e"); there.del("a"); there.put("a2", "a");
+    await o.sync();
+    await s.sync();
+    const then = await s.sync(), here = d.paths().join();
+    ok(first.no_room.join() === "d,e" && here.split(",").length === 3 && !d.files.has("e") && [...d.paths(), ...(then.no_room ?? [])].sort().join() === "a2,b,c,d" && d.trashed("a").join() === "a", "My files, full: a file renamed there, another deleted there: each is here or said to be only in Cloud: " + JSON.stringify([first.no_room, here, then.no_room]));
+    // (the person makes a file under the name of one only in Cloud)
+    const [only] = then.no_room;
+    d.put(only, "made here");
+    const s2 = await s.sync(), s3 = await s.sync();
+    await o.sync();
+    const texts = there.paths().map((x) => there.text(x));
+    ok(s3.state === "idle" && texts.includes("made here") && texts.includes(there.text(only)) && there.text(only) !== "made here", "…a file made here under such a name: both are kept: " + JSON.stringify([s2.conflicts, there.names(), d.names(), s3.no_room]));
+  }
+
+  // (room for one more, and the first of two can't be opened here: the other comes, by the same sync)
+  {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles(), d = FOLDERS.mine("later");
+    const open = async (files, device) => new VolumeSync(files, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device, store: memStore() });
+    const o = await open(there, "dev-b"), s = await open(d.sync, "dev-a");
+    d.sync.most = 1;
+    there.put("a", "later than this browser"); there.put("b", "b"); await o.sync();
+    const r = await s.sync();
+    ok(r.state === "idle" && d.paths().join() === "b" && r.unread?.join() === "a" && !r.no_room, "My files, nearly full, and a file it can't open: it takes no other's room: " + JSON.stringify([r, d.paths()]));
+  }
+  // (one deleted here, another made in its place; the one deleted was changed there, and changed back or not)
+  for (const back of [true, false]) {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles(), d = FOLDERS.mine("later");
+    const open = async (files, device) => new VolumeSync(files, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device, store: memStore() });
+    const o = await open(there, "dev-b"), s = await open(d.sync, "dev-a");
+    d.sync.most = 2;
+    there.put("a", "a"); there.put("b", "b");
+    await o.sync(); await s.sync();
+    d.del("a"); d.put("c", "c");
+    there.put("a", "changed there"); await o.sync();
+    if (back) { there.put("a", "a"); await o.sync(); }
+    const s1 = await s.sync(); await s.sync(); await o.sync();
+    ok(s1.state === "idle" && d.paths().join() === "b,c" && there.paths().join() === (back ? "b,c" : "a,b,c") && (back || there.text("a") === "changed there"), `My files, full: a file deleted here, changed there${back ? " and changed back: it is deleted there too" : ": what was changed stays in Cloud"}: ` + JSON.stringify([s1.state, d.paths(), there.paths()]));
+  }
+
+  // ---- a My files copy whose page storage has no room for the sync's note of a file it is about to make, and the sync cut off
+  // just after making it: the file isn't made without its note, so it is the account's once there is room, never held back
+  {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), repo = await VolumeSync.open(base, mockCore, vid, pass);
+    const other = memFiles();
+    other.put("x", "from Cloud");
+    await new VolumeSync(other, { vid, client: base, repo, device: "dev-b", store: memStore() }).sync();
+    const d = FOLDERS.mine("later"), store = memStore(), set = store.set, write = d.sync.write;
+    let full = true, cut = true;
+    store.set = (k, v) => { if (full && k.endsWith(":pull") && v.includes('["x"')) throw new Error("storage is full"); set(k, v); };
+    d.sync.write = (p, b, sha, ident) => write(p, b, sha, ident, async () => { if (cut) throw new Error("the disk failed"); });
+    const open = () => { const s = new VolumeSync(d.sync, { vid, client: base, device: "dev-a", store }); s.setRepo(repo); return s; };
+    const first = await open().sync(), made = d.text("x");
+    full = cut = false;
+    const s = await open().sync();
+    ok(first.state === "error" && /full/.test(first.message) && made === undefined && s.state === "idle" && d.text("x") === "from Cloud" && !d.held.has("x"),
+      "My files: no room to note a file about to be made: not made, said, and the account's once there is room: " + JSON.stringify({ first, made, s, held: [...d.held] }));
+  }
+
+  // ---- a file made here by a tab closed before it said whose it is, while another tab's sync kept a later base and found no
+  // room for the journal: still known for the account's by its identity, in the journal of the base before
+  {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), repo = await VolumeSync.open(base, mockCore, vid, pass);
+    const d = FOLDERS.mine("later"), store = memStore(), set = store.set, write = d.sync.write;
+    let full = false, made;
+    store.set = (k, v) => { if (k.endsWith(":pull") && (full || v.includes('"snapshot"'))) throw new Error("storage is full"); set(k, v); };
+    const open = (client = base) => { const s = new VolumeSync(d.sync, { vid, client, device: "dev-a", store }); s.setRepo(repo); return s; };
+    d.put("x", "one");
+    await open().sync();
+    d.edit("x", "two");
+    // (the first tab's push has landed, and its answer is on its way, as the second one makes x again and is closed)
+    d.sync.write = (p, b, sha, ident) => write(p, b, sha, ident, () => { made(); return new Promise(() => {}); });
+    const first = await open({ ...base, async commit(...a) {
+      const r = await base.commit(...a);
+      d.del("x");
+      await new Promise((r) => { made = r; void open().sync(); });
+      full = true;
+      return r;
+    } }).sync();
+    const cut = d.held.has("x");
+    full = false;
+    d.sync.write = write;
+    const s = await open().sync();
+    ok(first.state === "idle" && cut && s.state === "idle" && d.text("x") === "two" && !d.held.has("x") && d.paths().join() === "x",
+      "My files: a file made by a tab closed in the middle, the journal of a later base refused: the account's by its identity: " + JSON.stringify({ first, cut, s, held: [...d.held], here: d.paths() }));
+  }
+
+  // ---- a file made here, said to be the account's, and the sync stopped before that was written down; then someone else
+  // changes it. It is set aside, and nothing remembers it as one the sync made: it is never sent, however many syncs
+  // follow, whether or not the folder itself remembers that it was let go
+  for (const more of [0, 2]) for (const folder of ["as it is", "one that forgets"]) for (const change of ["edited", "edited and renamed", ...(more ? ["edited and put in another's place"] : [])]) {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), repo = await VolumeSync.open(base, mockCore, vid, pass);
+    const d = FOLDERS.mine("later"), store = memStore(), set = store.set, write = d.sync.write, other = memFiles(), sent = [];
+    let line = "";
+    store.set = (k, v) => { if (k.endsWith(":pull")) line = v; set(k, v); };
+    const edit = repo.edit.bind(repo);
+    repo.edit = (from, changes, ...rest) => { for (const c of changes) if (c.bytes) sent.push(dec.decode(c.bytes)); return edit(from, changes, ...rest); };
+    const open = () => { const s = new VolumeSync(d.sync, { vid, client: base, device: "dev-a", store }); s.setRepo(repo); return s; };
+    if (folder === "one that forgets") d.sync.adopt = async (p, idents) => { if (d.text(p) === undefined || !idents.includes(d.id(p))) return null; d.held.delete(p); return d.id(p); };
+    d.put("x", "the account's");
+    for (let i = 0; i < more; i++) d.put("y" + i, "more " + i);
+    await open().sync();
+    const were = sent.length;
+    // (taken away by someone else, so the sync writes it back; the page closed once it's there, and the account's)
+    const turn = {};
+    d.turns.add(turn);
+    d.del("x", turn);
+    await new Promise((cut) => { d.sync.write = async (...a) => { await write(...a); cut(); await new Promise(() => {}); }; void open().sync(); });
+    d.sync.write = write;
+    const noted = line.includes(d.id("x")) && !d.held.has("x");
+    const made = d.id("x");
+    d.edit("x", "someone else's");
+    const to = change === "edited" ? "x" : change === "edited and renamed" ? "z" : "y0";
+    if (to === "x") d.theirs.set("x", turn);
+    else { d.del("x", turn); d.put(to, "someone else's", made); d.theirs.set(to, turn); }
+    const one = await open().sync(), after = line, where = d.paths().find((p) => d.text(p) === "someone else's");
+    // (the time it was changed at is no longer known, once it was moved)
+    d.theirs.clear();
+    const two = await open().sync(), three = await open().sync();
+    await new VolumeSync(other, { vid, client: base, repo, device: "dev-b", store: memStore() }).sync();
+    ok(noted && [one, two, three].every((s) => s.state === "idle") && where !== undefined && d.held.has(where) && d.id(where) === made && !after.includes(made) && !sent.slice(were).includes("someone else's") && d.text("x") === "the account's" && (!more || d.text("y0") === "more 0") && other.paths().length === 1 + more && other.paths().every((p) => other.text(p) !== "someone else's"),
+      `My files: a file the sync made, ${change} by someone else, the page closed before (${more} more, the folder ${folder}): set aside, forgotten by the sync, never sent: ` + JSON.stringify({ noted, one, two, three, after, where, here: d.paths(), held: [...d.held], sent: sent.slice(were) }));
+  }
+  // (…nobody having changed it: no longer looked for either)
+  {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), repo = await VolumeSync.open(base, mockCore, vid, pass);
+    const d = FOLDERS.mine("later"), store = memStore(), set = store.set, write = d.sync.write, other = memFiles();
+    let line = "";
+    store.set = (k, v) => { if (k.endsWith(":pull")) line = v; set(k, v); };
+    const open = () => { const s = new VolumeSync(d.sync, { vid, client: base, device: "dev-a", store }); s.setRepo(repo); return s; };
+    other.put("x", "from Cloud");
+    other.put("y", "too");
+    await new VolumeSync(other, { vid, client: base, repo, device: "dev-b", store: memStore() }).sync();
+    // (y can't be written yet, so the base stays where it was)
+    await new Promise((cut) => { d.sync.write = async (...a) => { await write(...a); cut(); await new Promise(() => {}); }; void open().sync(); });
+    d.sync.write = (p, ...a) => (p === "y" ? Promise.reject(new Error("the disk failed")) : write(p, ...a));
+    const lastSaid = () => line.trim().split("\n").findLast((l) => l.startsWith('["x"')) ?? ""; // (a later line of x stands for those before it)
+    const before = lastSaid().includes(d.id("x")), s = await open().sync(), after = lastSaid().includes(d.id("x"));
+    d.sync.write = write;
+    const last = await open().sync();
+    ok(before && s.state === "error" && !after && last.state === "idle" && d.names() === "x,y" && d.held.size === 0, "My files: a file the sync made and said was the account's: its identity isn't kept past the next sync: " + JSON.stringify({ before, s, after, last, line }));
+  }
+  // (a file held back is given to no account, though a sync made it once: only the person moves it)
+  {
+    const b = { account: "a", vid: "v", at: 1, held: ["f1"], owners: { b: ["f2"] } };
+    ok(claimFor(b, "a", ["f1"]) === undefined && claimFor(b, "a", ["f2"]) === undefined && JSON.stringify(claimFor(b, "a", ["f1", "f2", "f3"]).owners) === '{"b":["f2"],"a":["f3"]}' && JSON.stringify(claimFor({ ...b, held: [] }, "a", ["f1"]).owners.a) === '["f1"]',
+      "My files: what is held back, or another account's, isn't given to this one");
+  }
+
+  // ---- a conflict copy another tab makes, and is closed, as this tab finds none of that name: still said, by the next one
+  for (const when of ["as this tab has looked for it", "after this tab has taken it off the list"]) {
+    const kept = new Map(), base = memClient(), d = await pair("memory", { clients: [base, base], store: { get: (k) => kept.get(k) ?? null, set: (k, v) => kept.set(k, v) } }), { sha, rename } = d.b.sync;
+    const list = (l) => { for (const k of kept.keys()) if (k.endsWith(":copies")) kept.set(k, l.length ? JSON.stringify(l) : ""); };
+    d.a.put("x", "one");
+    await d.sa.sync();
+    await d.sb.sync();
+    d.a.put("x", "two from a");
+    await d.sa.sync();
+    d.b.put("x", "edited");
+    if (when.startsWith("after")) d.b.sync.rename = async (...a) => { list([]); return rename(...a); };
+    const offline = { client: { ...base, push: () => Promise.reject(new CloudError(503, "unavailable", "injected")) } };
+    const closed = await d.open(offline).sync();
+    d.b.sync.rename = rename;
+    if (when.startsWith("as")) {
+      // (that copy deleted; this tab looks for it, and the other makes one of its name before it hears that it is gone)
+      d.b.del(COPY);
+      d.b.sync.sha = async (p) => {
+        const r = await sha(p);
+        if (p === COPY && r === null) { d.b.sync.sha = sha; list([COPY]); d.b.put(COPY, "edited again"); }
+        return r;
+      };
+      const s = await d.open().sync();
+      ok(d.b.sync.sha === sha && s.state === "idle" && !s.conflicts.includes(COPY), "(this tab found none: " + JSON.stringify(s) + ")");
+      d.b.sync.sha = sha;
+    }
+    const s = await d.open().sync(), again = await d.open().sync();
+    ok(closed.state === "error" && d.b.text(COPY) !== undefined && s.state === "idle" && s.conflicts.join() === COPY && again.conflicts.length === 0, `a conflict copy made by another tab, closed since, ${when}: said once by the next: ` + JSON.stringify({ closed, s, again }));
+  }
+
+  // ---- My files: a file that isn't the account's, with the bytes of one that is. Nothing done to it is done to the account's
+  const twoOf = async (before) => {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), repo = await VolumeSync.open(base, mockCore, vid, pass);
+    const d = FOLDERS.mine("later"), store = memStore(), other = memFiles();
+    const open = () => { const s = new VolumeSync(d.sync, { vid, client: base, device: "dev-a", store }); s.setRepo(repo); return s; };
+    const sb = new VolumeSync(other, { vid, client: base, repo, device: "dev-b", store: memStore() });
+    for (const [p, t] of Object.entries(before)) other.put(p, t);
+    await sb.sync();
+    return { d, other, open, sa: open(), sb };
+  };
+  for (const text of ["", "the same"]) for (const how of ["there before", "made just after the listing", "put where the account's was"]) {
+    const { d, other, sa, sb } = await twoOf({ "todo.txt": text }), mine = () => d.keep("todo.txt", text);
+    if (how === "there before") mine();
+    else if (how === "put where the account's was") { await sa.sync(); mine(); }
+    else d.onList = mine;
+    const s = await sa.sync(), p = await sa.pending(), kept = d.held.has("todo.txt");
+    d.del("todo.txt");
+    const gone = await sa.pending(), t = await sa.sync();
+    await sb.sync();
+    ok(s.state === "idle" && p.count === 0 && kept && gone.count === 0 && t.state === "idle" && other.text("todo.txt") === text && d.text("todo.txt") === text && !d.held.has("todo.txt"),
+      `My files: another's file with the account's bytes (${text || "empty"}, ${how}), deleted: the account's stays, and is written here: ` + JSON.stringify({ s, p, gone, t, there: other.paths(), here: d.paths() }));
+    mine();
+    await sa.sync();
+    d.edit("todo.txt", "local only");
+    const u = await sa.sync(), copy = "todo (conflict, dev-a).txt";
+    await sb.sync();
+    ok(u.state === "idle" && d.text("todo.txt") === text && d.text(copy) === "local only" && d.held.has(copy) && other.paths().join() === "todo.txt" && other.text("todo.txt") === text,
+      `…then one like it edited (${text || "empty"}, ${how}): never sent, and beside the account's: ` + JSON.stringify({ u, here: d.paths(), there: other.paths().map((x) => x + "=" + other.text(x)) }));
+  }
+  {
+    // (edited in the same sync's time, made just after the listing)
+    const { d, other, sa, sb } = await twoOf({ "todo.txt": "" });
+    d.onList = () => d.keep("todo.txt", "");
+    await sa.sync();
+    d.edit("todo.txt", "local only");
+    const s = await sa.sync();
+    await sb.sync();
+    ok(s.state === "idle" && other.text("todo.txt") === "" && other.paths().length === 1 && [...d.held].map((p) => d.text(p)).join() === "local only", "My files: another's empty file made during a pull of an empty one, then edited: never sent: " + JSON.stringify({ s, there: other.paths().map((x) => x + "=" + other.text(x)), held: [...d.held] }));
+  }
+  // (…a new file of the person's own in its place: both are kept)
+  {
+    const { d, other, sa, sb } = await twoOf({ x: "the account's" });
+    d.keep("x", "the account's");
+    await sa.sync();
+    d.put("x", "new here");
+    const s = await sa.sync(), copy = "x (conflict, dev-a)";
+    await sb.sync();
+    ok(s.state === "idle" && s.conflicts.join() === copy && [d, other].every((f) => f.text("x") === "the account's" && f.text(copy) === "new here"), "My files: the person's own new file where another's with the account's bytes was: both kept: " + JSON.stringify({ s, there: other.paths().map((x) => x + "=" + other.text(x)) }));
+  }
+  // (…deleted after a sync that found it so was cut off, its base not kept)
+  {
+    const { d, other, open, sb } = await twoOf({ a: "one", b: "two" }), write = d.sync.write;
+    d.keep("a", "one");
+    d.keep("b", "someone else's"); // (in the way of b, so b is written after a is looked at)
+    d.sync.write = (p, ...x) => (p === "b" ? Promise.reject(new Error("the disk failed")) : write(p, ...x));
+    const first = await open().sync();
+    d.sync.write = write;
+    d.del("a");
+    const s = await open().sync();
+    await sb.sync();
+    ok(first.state === "error" && s.state === "idle" && [d, other].every((f) => f.text("a") === "one" && f.text("b") === "two"), "My files: another's file with the account's bytes, deleted after a sync cut off: the account's stays: " + JSON.stringify({ first, s, here: d.paths(), there: other.paths() }));
+  }
+
+  // (…deleted between a pull's look at its bytes and at whose it is)
+  {
+    const { d, other, sa, sb } = await twoOf({ x: "one" }), { owned } = d.sync;
+    d.onList = () => d.keep("x", "one");
+    d.sync.owned = (p) => { d.sync.owned = owned; d.del("x"); return owned(p); };
+    await sa.sync();
+    const s = await sa.sync();
+    await sb.sync();
+    ok(s.state === "idle" && d.text("x") === "one" && other.text("x") === "one", "My files: another's file with the account's bytes, deleted just as a pull asks whose it is: the account's stays: " + JSON.stringify({ s, here: d.paths(), there: other.paths() }));
+  }
+  // (…a file of the account's, another account's by the time its bytes are read, and set apart again as it is asked about)
+  {
+    const { d, other, sa, sb } = await twoOf({}), { foreign } = d.sync;
+    d.put("x", "someone else's");
+    let asked = 0;
+    d.sync.foreign = async (p) => { if (++asked === 2) d.held.add("x"); return foreign(p); };
+    const s = await sa.sync();
+    await sb.sync();
+    ok(asked >= 2 && s.state === "idle" && other.paths().length === 0 && d.held.has("x"), "My files: a file held back just after it was read for sending: not sent: " + JSON.stringify({ s, asked, there: other.paths() }));
+  }
+
+  // ---- …and a file a sync made here and was cut off before saying whose it is: the account's by its identity, edited or
+  // renamed since, and never another put in its place with the same bytes
+  for (const [how, then, want] of [
+    ["as it was", () => {}, { here: "x=one", held: "", there: "x=one" }],
+    ["edited", (d) => d.edit("x", "one, edited"), { here: "x=one|x (conflict, dev-a)=one, edited", held: "", there: "x=one|x (conflict, dev-a)=one, edited" }],
+    ["renamed", (d) => { const id = d.id("x"); d.del("x"); d.keep("y", "one", id); }, { here: "x=one|y=one", held: "", there: "x=one|y=one" }],
+    ["replaced by another with its bytes", (d) => { d.del("x"); d.keep("x", "one"); }, { here: "x=one", held: "x", there: "x=one" }],
+  ]) {
+    const { d, other, open, sb } = await twoOf({ x: "one" }), write = d.sync.write;
+    d.sync.write = (p, b, sha, ident) => write(p, b, sha, ident, async () => { throw new Error("the disk failed"); });
+    const first = await open().sync(), made = d.text("x"), held = d.held.has("x");
+    d.sync.write = write;
+    then(d);
+    const s = await open().sync();
+    await sb.sync();
+    const is = { here: d.paths().map((p) => p + "=" + d.text(p)).join("|"), held: [...d.held].join("|"), there: other.paths().map((p) => p + "=" + other.text(p)).join("|") };
+    const sorted = (o) => JSON.stringify(Object.values(o).map((x) => x.split("|").sort()));
+    ok(first.state === "error" && made === "one" && held && s.state === "idle" && sorted(is) === sorted(want), `My files: a file made by a sync cut off just then, ${how}: ` + JSON.stringify({ first, s, is }));
+  }
+
+  // (…another account's by the time the next sync looks, which sets it aside and is cut off too: never the account's again)
+  {
+    const { d, other, open, sb } = await twoOf({ x: "one", z: "two" }), write = d.sync.write;
+    d.sync.write = (p, b, sha, ident) => write(p, b, sha, ident, async () => { throw new Error("the disk failed"); });
+    await open().sync();
+    d.edit("x", "someone else's");
+    d.theirs.set("x", {});
+    d.sync.write = (p, ...x) => (p === "z" ? Promise.reject(new Error("the disk failed")) : write(p, ...x));
+    const first = await open().sync(), copy = "x (conflict, dev-a)", held = d.held.has(copy);
+    d.sync.write = write;
+    const s = await open().sync();
+    await sb.sync();
+    ok(first.state === "error" && held && s.state === "idle" && d.held.has(copy) && d.text(copy) === "someone else's" && d.text("x") === "one" && other.paths().join() === "x,z",
+      "My files: a file made by a sync cut off, then changed by another account and set aside: never sent: " + JSON.stringify({ first, s, held: [...d.held], there: other.paths() }));
+  }
+  // (…made by another tab after this one had begun, and that tab closed just then)
+  {
+    const { d, open } = await twoOf({ x: "one" }), { write, list } = d.sync;
+    let making, began = new Promise((r) => (making = r)), once = true;
+    d.sync.write = (p, b, sha, ident) => write(p, b, sha, ident, () => { making(); return new Promise(() => {}); });
+    const gone = open();
+    d.sync.list = async (...sets) => { const l = await list(...sets); if (once) { once = false; d.sync.list = list; void gone.sync(); await began; d.sync.write = write; } return l; };
+    const s = await open().sync();
+    ok(s.state === "idle" && d.text("x") === "one" && !d.held.has("x") && d.paths().join() === "x", "My files: a file another tab was making as it was closed: the account's: " + JSON.stringify({ s, held: [...d.held], here: d.paths() }));
+  }
+
+  // ---- a notebook just pulled, saved by the person through another tab before the sync has read it back: their edit goes up
+  {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), repo = await VolumeSync.open(base, mockCore, vid, pass);
+    const nb = (code) => JSON.stringify({ cells: [{ cell_type: "code", id: "c1", metadata: {}, execution_count: null, outputs: [], source: [code] }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+    const other = memFiles();
+    other.put("n.ipynb", nb("1 + 1"));
+    const sb = new VolumeSync(other, { vid, client: base, repo, device: "dev-b", store: memStore() });
+    await sb.sync();
+    const mem = memWorkspace(), store = memStore(), doc = (e) => ({ ...JSON.parse(dec.decode(e.bytes)), rev: e.rev });
+    let save = true;
+    const ws = { ...mem,
+      list: async (root) => [...mem.entries.values()].filter((e) => root === "/" || e.path.startsWith(root + "/")),
+      contents: async (e) => (e.kind === "notebook" ? doc(e) : e.bytes),
+      read: async (p) => { const e = mem.entries.get(p), { rev, ...content } = doc(e); return { entry: { ...e }, content, rev }; },
+      async create(p, o) {
+        await mem.create(p, o);
+        const e = { ...mem.entries.get(p) };
+        // (the page's autosave: the document's next revision, its entry's time as it was)
+        if (save) { save = false; const now = doc(e); now.cells[0].code = "2 + 2"; mem.entries.set(p, { ...e, rev: e.rev + 1, bytes: enc.encode(JSON.stringify(now)) }); }
+        return e;
+      } };
+    const sa = new VolumeSync(myFilesFiles(ws, { scope: vid, store }), { vid, client: base, device: "dev-a", store });
+    sa.setRepo(repo);
+    const s = await sa.sync(), p = await sa.pending(), t = await sa.sync();
+    await sb.sync();
+    ok(!save && s.state === "idle" && t.state === "idle" && t.conflicts.length === 0 && other.text("n.ipynb").includes("2 + 2") && (p.count === 1 || s.generation === 2),
+      "My files: a notebook saved in another tab just after a sync made it: the edit is counted, and sent: " + JSON.stringify({ s, p, t, there: other.text("n.ipynb").slice(0, 200) }));
+  }
+
+  // ---- a file renamed, and renamed back, and then edited by another account in this browser (my-files-ws.ts, asked whose
+  // doing it was, with when each account was in): what Cloud has of it stays there, under the other name
+  for (const lost of [false, true]) {
+    const ws = memWorkspace(), store = memStore(), client = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(client, mockCore, pass), other = memFiles(), not = new Set();
+    let clock = 1000, turn = null, late = null, lose = false;
+    ws.list = async (root) => [...ws.entries.values()].filter((e) => root === "/" || e.path.startsWith(root + "/"));
+    const commit = async (...a) => { if (!lose) return client.commit(...a); lose = false; late = () => client.commit(...a); throw new CloudError(503, "unavailable", "timed out"); };
+    const files = myFilesFiles(ws, { scope: vid, store, owned: async () => (e) => !not.has(e.fid), disown: async (e) => void not.add(e.fid), away: async (at) => !!turn && (at === null || (at >= turn[0] && at <= turn[1])) });
+    const open = async (f, c, device, s) => new VolumeSync(f, { vid, client: c, repo: await VolumeSync.open(client, mockCore, vid, pass), device, store: s, now: () => ++clock });
+    const a = await open(files, { ...client, commit }, "dev-a", store), touch = (p) => { ws.entries.get(p).updated = clock; };
+    await ws.create("/notes", { content: enc.encode("mine") }); touch("/notes");
+    await a.sync();
+    await ws.rename("/notes", "/deep");
+    lose = lost;
+    const sent = await a.sync();
+    await ws.rename("/deep", "/notes");
+    await late?.();
+    turn = [clock + 5, clock + 50]; clock += 20;
+    await ws.write("/notes", enc.encode("theirs")); touch("/notes");
+    clock += 100;
+    const s = await a.sync();
+    await a.sync();
+    await (await open(other, client, "dev-c", memStore())).sync();
+    const here = [...ws.entries.values()].filter((e) => e.kind === "file" && !e.trashed).map((e) => e.path + "=" + dec.decode(e.bytes)).sort().join(" ");
+    ok(sent.state === (lost ? "error" : "idle") && s.state === "idle" && other.paths().map((p) => p + "=" + other.text(p)).join() === "deep=mine" && here === "/deep=mine /notes=theirs",
+      `My files: renamed and back, then edited by another account${lost ? ", the rename's reply lost" : ""}: Cloud keeps what it had, and the other's isn't sent, and both are here: ` + JSON.stringify([s.state, other.paths(), here]));
+  }
+
+  // ---- what counts as deleted here, where another account was in too: Trash says so of the very files in it, and
+  // nothing of others that had their names; no clock is asked which came first
+  {
+    const make = async () => {
+      const ws = memWorkspace(), kept = new Map(), store = { get: (k) => kept.get(k) ?? null, set: (k, v) => void kept.set(k, v), all: () => [...kept] }, client = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(client, mockCore, pass), not = new Set();
+      const d = { ws, store, client, clock: 1000, turn: null, late: null, lose: false, fail: false, bins: 0 };
+      ws.list = async (root, o) => [...ws.entries.values()].filter((e) => (root === "/" ? !e.path.startsWith("/Trash/") : e.path.startsWith(root + "/")) && (o?.recursive || e.path.lastIndexOf("/") === (root === "/" ? 0 : root.length)));
+      // (what a sync removes is in Trash too, and one name may be refused)
+      const { remove, create, write } = ws;
+      ws.write = async (path, ...a) => { await write(path, ...a); const entry = { ...ws.entries.get(path) }; return { entry, rev: entry.rev }; };
+      ws.remove = async (path, ...a) => { const was = [...ws.entries].filter(([p]) => p === path || p.startsWith(path + "/")); await remove(path, ...a); for (const [p, e] of was) ws.entries.set(p, e); d.bin(path); };
+      ws.create = async (path, o) => { if (path === d.cut) { d.cut = null; await create(path, o); not.add(ws.entries.get(path).fid); throw new Error("the page closed"); } if (path === d.refuse) { d.refuse = null; throw new Error("the disk failed"); } return create(path, o); };
+      const commit = async (...a) => { if (d.fail) { d.fail = false; throw new CloudError(503, "unavailable", "injected"); } if (!d.lose) return client.commit(...a); d.lose = false; d.late = () => client.commit(...a); throw new CloudError(503, "unavailable", "timed out"); };
+      const files = myFilesFiles(ws, { scope: vid, store, owned: async () => (e) => !not.has(e.fid), adopt: async (e) => void (e && not.delete(e.fid)), disown: async (e) => void not.add(e.fid), away: async (at) => !!d.turn && (at === null || (at >= d.turn[0] && at <= d.turn[1])) });
+      // (two changes of a file named "both" are put together by its lines, and of one named "both, and a copy" mine is kept too)
+      const merge = (path, ...of) => { const [b, m, t] = of.map((x) => dec.decode(x).split("|")); return path.startsWith("both") ? { bytes: enc.encode(b.map((x, i) => (m[i] === x ? t[i] : m[i])).join("|")), ...(path === "both" ? {} : { keepCopy: true }) } : null; };
+      const open = async (f, c, device, s) => new VolumeSync(f, { vid, client: c, repo: await VolumeSync.open(client, mockCore, vid, pass), device, store: s, now: () => ++d.clock, merge });
+      d.files = files;
+      d.sync = await open(files, { ...client, commit }, "dev-a", store);
+      d.write = async (path, text) => { const e = ws.entries.get(path); if (e) await ws.write(path, enc.encode(text)); else await ws.create(path, { content: enc.encode(text) }); ws.entries.get(path).updated = d.clock; };
+      // (a file, or a folder with what's in it, put in Trash)
+      d.bin = (path) => {
+        const top = "/Trash/" + ++d.bins;
+        if (!ws.entries.has(path)) ws.folder(path);
+        ws.move(path, top);
+        ws.entries.get(top).trashed = { from: path, at: ++d.clock, id: "bin-" + d.bins };
+      };
+      // (another account in this browser for a while, which writes `text` over the file)
+      d.other = async (path, text) => { d.turn = [d.clock + 5, d.clock + 50]; d.clock += 20; if (path) await d.write(path, text); d.clock += 100; };
+      d.here = () => [...ws.entries.values()].filter((e) => e.kind === "file" && !e.path.startsWith("/Trash/")).map((e) => e.path.slice(1) + "=" + dec.decode(e.bytes)).sort().join(" ");
+      d.there = memFiles();
+      d.elsewhere = await open(d.there, client, "dev-c", memStore());
+      d.cloud = async () => { await d.elsewhere.sync(); return d.there.paths().map((p) => p + "=" + d.there.text(p)).join(" "); };
+      return d;
+    };
+    const before = {
+      "one of that name before": async (d) => { await d.write("/deep", "old"); await d.sync.sync(); d.bin("/deep"); await d.sync.sync(); },
+      "…the clock set back": async (d) => { await d.write("/deep", "old"); await d.sync.sync(); d.clock += 1e6; d.bin("/deep"); await d.sync.sync(); d.clock -= 1e6; },
+      "two of that name before": async (d) => { for (const t of ["old", "older"]) { await d.write("/deep", t); await d.sync.sync(); d.bin("/deep"); await d.sync.sync(); } },
+      "…neither in sync before": async (d) => { for (const t of ["old", "older"]) { await d.write("/deep", t); d.bin("/deep"); } },
+      "one of that name before, from another device": async (d) => { d.there.put("deep", "old"); await d.elsewhere.sync(); await d.sync.sync(); d.there.del("deep"); await d.elsewhere.sync(); d.bin("/deep"); await d.sync.sync(); },
+    };
+    for (const [what, first] of Object.entries(before)) for (const lost of [false, true]) {
+      const d = await make();
+      await first(d);
+      await d.write("/notes", "mine");
+      await d.sync.sync();
+      await d.ws.rename("/notes", "/deep");
+      d.lose = lost;
+      const sent = await d.sync.sync();
+      await d.ws.rename("/deep", "/notes");
+      await d.late?.();
+      await d.other("/notes", "theirs");
+      const s = await d.sync.sync();
+      await d.sync.sync();
+      const cloud = await d.cloud();
+      ok(sent.state === (lost ? "error" : "idle") && s.state === "idle" && cloud === "deep=mine" && d.here() === "deep=mine notes=theirs", `My files: what counts as deleted here, ${what}${lost ? ", a reply lost" : ""}: ` + JSON.stringify([s.state, cloud, d.here()]));
+    }
+    // (in a folder that was deleted before)
+    for (const lost of [false, true]) {
+      const d = await make();
+      await d.write("/d/x", "old");
+      await d.sync.sync();
+      d.bin("/d");
+      await d.sync.sync();
+      await d.write("/d/x", "mine");
+      d.lose = lost;
+      await d.sync.sync();
+      await d.late?.();
+      await d.ws.rename("/d/x", "/y");
+      await d.other("/y", "theirs");
+      const s = await d.sync.sync();
+      await d.sync.sync();
+      const cloud = await d.cloud();
+      ok(s.state === "idle" && cloud === "d/x=mine" && d.here() === "d/x=mine y=theirs", `My files: what counts as deleted here, in a folder${lost ? ", a reply lost" : ""}: ` + JSON.stringify([s.state, cloud, d.here()]));
+    }
+    // (one that came from another device under a name deleted here before, renamed before the next sync)
+    {
+      const d = await make();
+      await d.write("/deep", "old");
+      await d.sync.sync();
+      d.bin("/deep");
+      await d.sync.sync();
+      await d.elsewhere.sync();
+      d.there.put("deep", "mine");
+      await d.elsewhere.sync();
+      await d.sync.sync();
+      await d.ws.rename("/deep", "/notes");
+      await d.other("/notes", "theirs");
+      const s = await d.sync.sync();
+      await d.sync.sync();
+      const cloud = await d.cloud();
+      ok(s.state === "idle" && cloud === "deep=mine" && d.here() === "deep=mine notes=theirs", "My files: what counts as deleted here, one from another device: " + JSON.stringify([s.state, cloud, d.here()]));
+    }
+    // (renamed, and the push that says so fails; edited by another account before the next one)
+    {
+      const d = await make();
+      await d.write("/deep", "old");
+      await d.sync.sync();
+      d.bin("/deep");
+      await d.sync.sync();
+      await d.write("/deep", "mine");
+      await d.sync.sync();
+      await d.ws.rename("/deep", "/notes");
+      d.fail = true;
+      const first = await d.sync.sync();
+      await d.other("/notes", "theirs");
+      const s = await d.sync.sync();
+      await d.sync.sync();
+      const cloud = await d.cloud();
+      ok(first.state === "error" && s.state === "idle" && cloud === "deep=mine" && d.here() === "deep=mine notes=theirs", "My files: what counts as deleted here, a push that failed: " + JSON.stringify([first.state, s.state, cloud, d.here()]));
+    }
+    // (what was in Trash is there no more: emptied, or put back beside the file, between two syncs)
+    for (const how of ["emptied", "one put back"]) for (const goes of [true, false]) {
+      const d = await make();
+      await d.write("/deep", "old");
+      await d.sync.sync();
+      d.bin("/deep");
+      await d.sync.sync();
+      await d.write("/deep", "mine");
+      await d.sync.sync();
+      if (how === "emptied") d.ws.entries.delete("/Trash/1");
+      else { d.ws.move("/Trash/1", "/deep (restored)"); delete d.ws.entries.get("/deep (restored)").trashed; }
+      if (goes) await d.ws.rename("/deep", "/notes");
+      await d.other(goes ? "/notes" : null, "theirs");
+      const s = await d.sync.sync();
+      await d.sync.sync();
+      const cloud = await d.cloud(), also = how === "emptied" ? [] : ["deep (restored)=old"];
+      ok(s.state === "idle" && cloud === ["deep=mine", ...also].join(" ") && d.here() === [...also, "deep=mine", ...(goes ? ["notes=theirs"] : [])].sort().join(" "), `My files: what counts as deleted here, Trash ${how}${goes ? "" : ", the file still here"}: ` + JSON.stringify([s.state, cloud, d.here()]));
+    }
+    // (deleted by the person since it was in sync: deleted in Cloud, whatever else Trash has, and whatever the clock says)
+    for (const old of [0, 1, 2]) for (const back of [0, 1e6]) for (const lost of [false, true]) {
+      const d = await make();
+      for (let i = 0; i < old; i++) { await d.write("/deep", "old " + i); await d.sync.sync(); d.bin("/deep"); await d.sync.sync(); }
+      await d.write("/deep", "mine");
+      await d.write("/keep", "kept");
+      await d.sync.sync();
+      d.clock += 1e6 - back;
+      await d.other(null);
+      d.bin("/deep");
+      d.lose = lost;
+      await d.sync.sync();
+      await d.late?.();
+      const s = await d.sync.sync(), cloud = await d.cloud();
+      ok(s.state === "idle" && cloud === "keep=kept" && d.here() === "keep=kept", `My files: a file deleted here after another account was in (${old} of its name before${back ? ", the clock set back" : ""}${lost ? ", the reply lost" : ""}): deleted in Cloud: ` + JSON.stringify([s.state, cloud, d.here()]));
+    }
+    // (a folder deleted, one of its files made again, and the push that says so fails: the others stay deleted)
+    {
+      const d = await make();
+      for (const p of ["/d/x", "/d/y", "/keep"]) await d.write(p, "one");
+      await d.sync.sync();
+      await d.other(null);
+      d.bin("/d");
+      await d.write("/d/x", "two");
+      d.fail = true;
+      const first = await d.sync.sync(), s = await d.sync.sync(), cloud = await d.cloud();
+      ok(first.state === "error" && s.state === "idle" && cloud === "d/x=two keep=one" && d.here() === "d/x=two keep=one", "My files: a folder deleted, one file of it made again, after another account was in; the push fails once: the others are deleted: " + JSON.stringify([first.state, s.state, cloud, d.here()]));
+    }
+    // (a record without the files' identities, as an older page writes it: whose doing it was isn't known, and the file is back)
+    const record = (d, change) => { let n = 0; for (const [k, v] of d.store.all()) if (v.startsWith("{") && v.includes('"idents":')) { const b = JSON.parse(v); change(b); d.store.set(k, JSON.stringify(b)); n++; } if (n !== 1) throw new Error("records changed: " + n); return d.sync.fresh(); };
+    {
+      const d = await make();
+      await d.write("/deep", "mine");
+      await d.sync.sync();
+      await record(d, (b) => { delete b.idents; });
+      await d.other(null);
+      d.bin("/deep");
+      const s = await d.sync.sync(), back = d.here();
+      d.bin("/deep");
+      await d.sync.sync();
+      const cloud = await d.cloud();
+      ok(s.state === "idle" && back === "deep=mine" && cloud === "" && d.here() === "", "My files: a file deleted here, by a record without identities: back, and deleted the next time: " + JSON.stringify([s.state, back, cloud, d.here()]));
+    }
+    // (each: what happens, and what Cloud has and what is here in the end)
+    const old = async (d, path = "/deep") => { await d.write(path, "old"); await d.sync.sync(); d.bin(path); await d.sync.sync(); };
+    const moved = async (d) => { await d.ws.rename("/deep", "/notes"); await d.other("/notes", "theirs"); }, both = ["deep=mine", "deep=mine notes=theirs"];
+    const rows = {
+      "in a folder deleted before, renamed, the push fails and Trash is emptied": [async (d) => {
+        await old(d, "/d/old"); d.bin("/d"); await d.sync.sync();
+        await d.write("/d/x", "mine"); await d.sync.sync();
+        await d.ws.rename("/d/x", "/notes"); d.fail = true; await d.sync.sync();
+        for (const p of [...d.ws.entries.keys()]) if (p.startsWith("/Trash/")) d.ws.entries.delete(p);
+        await d.other("/notes", "theirs");
+      }, "d/x=mine", "d/x=mine notes=theirs"],
+      "a pull put a file of its folder's name in Trash": [async (d) => {
+        await d.write("/d", "old"); await d.sync.sync(); await d.elsewhere.sync();
+        d.there.del("d"); d.there.put("d/x", "mine"); await d.elsewhere.sync(); await d.sync.sync();
+        await d.ws.rename("/d/x", "/notes"); await d.other("/notes", "theirs");
+      }, "d/x=mine", "d/x=mine notes=theirs"],
+      "one a pull brought before it failed": [async (d) => {
+        await old(d); await d.write("/keep", "one"); await d.sync.sync(); await d.elsewhere.sync();
+        d.there.put("deep", "mine"); d.there.put("z", "last"); await d.elsewhere.sync();
+        d.refuse = "/z"; if ((await d.sync.sync()).state !== "error" || !d.here().includes("deep=mine")) throw new Error("the pull didn't fail as it was to");
+        await moved(d);
+      }, "deep=mine keep=one z=last", "deep=mine keep=one notes=theirs z=last"],
+      "one a pull brought before it failed, deleted by the person": [async (d) => {
+        await d.write("/keep", "one"); await d.sync.sync(); await d.elsewhere.sync();
+        d.there.put("deep", "mine"); d.there.put("z", "last"); await d.elsewhere.sync();
+        d.refuse = "/z"; await d.sync.sync();
+        await d.other(null); d.bin("/deep");
+      }, "keep=one z=last", "keep=one z=last"],
+      "one a pull brought before it failed, deleted by the person, and the push fails once": [async (d) => {
+        await d.write("/keep", "one"); await d.sync.sync(); await d.elsewhere.sync();
+        d.there.put("deep", "mine"); d.there.put("z", "last"); await d.elsewhere.sync();
+        d.refuse = "/z"; await d.sync.sync();
+        await d.other(null); d.bin("/deep"); d.fail = true; if ((await d.sync.sync()).state !== "error") throw new Error("the push didn't fail");
+      }, "keep=one z=last", "keep=one z=last"],
+      "another of its name deleted since, the clock set back, and it by another account": [async (d) => {
+        await d.write("/deep", "mine"); await d.sync.sync();
+        await d.ws.rename("/deep", "/y"); await d.write("/deep", "temp"); d.clock += 1e6; d.bin("/deep"); d.clock -= 1e6;
+        await d.ws.rename("/y", "/deep");
+        d.turn = [d.clock, d.clock + 50]; d.bin("/deep"); d.clock += 100;
+      }, "deep=mine", "deep=mine"],
+      "a folder deleted, and made again in another spelling; the push fails once": [async (d) => {
+        await d.write("/e\u0301/x", "mine"); await d.sync.sync(); await d.other(null);
+        d.bin("/e\u0301"); await d.write("/\u00e9/y", "two"); d.fail = true; await d.sync.sync();
+      }, "\u00e9/y=two", "\u00e9/y=two"],
+      "renamed, and another put in its place and deleted": [async (d) => {
+        await d.write("/deep", "mine"); await d.sync.sync();
+        await d.ws.rename("/deep", "/notes"); await d.write("/deep", "another"); d.bin("/deep"); await d.other("/notes", "theirs");
+      }, ...both],
+      "…a push failing in between": [async (d) => {
+        await d.write("/deep", "mine"); await d.sync.sync();
+        await d.ws.rename("/deep", "/notes"); await d.write("/deep", "another"); d.fail = true; await d.sync.sync(); d.bin("/deep"); await d.other("/notes", "theirs");
+      }, ...both],
+      "its folder renamed and then deleted": [async (d) => {
+        await d.write("/d/x", "mine"); await d.write("/keep", "one"); await d.sync.sync(); await d.other(null);
+        d.ws.move("/d", "/e"); d.bin("/e");
+      }, "keep=one", "keep=one"],
+      "a record from before, with another of its name in Trash": [async (d) => {
+        await old(d); await d.write("/deep", "mine"); await d.sync.sync(); await record(d, (b) => { delete b.idents; }); await moved(d);
+      }, ...both],
+      "an older page synced since, and knows of no identities": [async (d) => {
+        await d.write("/deep", "first"); await d.sync.sync();
+        // (it sent another file's text, and left the first one's identity where it was)
+        const is = d.ws.entries.get("/deep").fid; let had;
+        d.bin("/deep"); await d.write("/deep", "mine"); await d.sync.sync();
+        await record(d, (b) => { had = b.idents.deep; b.idents.deep = [createHash("sha256").update("first").digest("hex"), is]; });
+        if (had?.[1] === is) throw new Error("the same file");
+        await moved(d);
+      }, ...both],
+      "an older page synced since, and knows of no identities; changed since, and the push fails after a pull": [async (d) => {
+        await d.write("/deep", "first"); await d.sync.sync();
+        // (it sent another file's text, and left the first one's identity where it was)
+        const is = d.ws.entries.get("/deep").fid; let had;
+        d.bin("/deep"); await d.write("/deep", "mine"); await d.sync.sync();
+        await record(d, (b) => { had = b.idents.deep; b.idents.deep = [createHash("sha256").update("first").digest("hex"), is]; });
+        if (had?.[1] === is) throw new Error("the same file");
+        await d.elsewhere.sync(); d.there.put("z", "last"); await d.elsewhere.sync(); await d.write("/deep", "mine 2"); d.fail = true;
+        if ((await d.sync.sync()).state !== "error" || d.here() !== "deep=mine 2 z=last") throw new Error("not as it was to be: " + d.here());
+        await moved(d);
+      }, "deep=mine z=last", "deep=mine notes=theirs z=last"],
+      "deleted, and Trash emptied": [async (d) => {
+        await d.write("/deep", "mine"); await d.sync.sync(); await d.other(null); d.bin("/deep"); d.ws.entries.delete("/Trash/1");
+      }, "deep=mine", "deep=mine"],
+      "replaced by another saved over it": [async (d) => {
+        await d.write("/deep", "first"); await d.sync.sync();
+        d.ws.entries.delete("/deep"); await d.write("/deep", "mine"); await d.sync.sync(); await moved(d);
+      }, ...both],
+      "replaced by another saved over it, and that one deleted by the person": [async (d) => {
+        await d.write("/deep", "first"); await d.sync.sync(); await d.other(null);
+        d.ws.entries.delete("/deep"); await d.write("/deep", "mine"); await d.sync.sync(); d.bin("/deep");
+      }, "", ""],
+      "in a folder deleted and put back": [async (d) => {
+        await d.write("/d/x", "mine"); await d.sync.sync(); d.bin("/d");
+        d.ws.move("/Trash/1", "/d"); delete d.ws.entries.get("/d").trashed;
+        await d.ws.rename("/d/x", "/notes"); await d.other("/notes", "theirs");
+      }, "d/x=mine", "d/x=mine notes=theirs"],
+      "deleted by another account, and then, back, by the person": [async (d) => {
+        await d.write("/deep", "mine"); await d.write("/keep", "one"); await d.sync.sync();
+        d.turn = [d.clock, d.clock + 50]; d.bin("/deep"); d.clock += 100; await d.sync.sync();
+        if (d.here() !== "deep=mine keep=one") throw new Error("not back: " + d.here());
+        d.bin("/deep");
+      }, "keep=one", "keep=one"],
+      "new here, its push's answer lost, and deleted": [async (d) => {
+        await d.write("/keep", "one"); await d.sync.sync(); await d.write("/deep", "mine"); d.lose = true; await d.sync.sync(); await d.late(); await d.other(null); d.bin("/deep");
+      }, "keep=one", "keep=one"],
+      "a conflict copy, deleted": [async (d) => {
+        await d.write("/deep", "first"); await d.sync.sync(); await d.elsewhere.sync(); d.there.put("deep", "there"); await d.elsewhere.sync(); await d.write("/deep", "mine"); await d.sync.sync();
+        if (d.here() !== "deep (conflict, dev-a)=mine deep=there") throw new Error("no conflict: " + d.here());
+        await d.other(null); d.bin("/deep (conflict, dev-a)");
+      }, "deep=there", "deep=there"],
+      "one a sync made and was cut off, taken up by the next, and deleted": [async (d) => {
+        await d.write("/keep", "one"); await d.sync.sync(); await d.elsewhere.sync(); d.there.put("deep", "mine"); await d.elsewhere.sync();
+        d.cut = "/deep"; const first = await d.sync.sync(), s = await d.sync.sync();
+        if (first.state !== "error" || s.state !== "idle" || d.here() !== "deep=mine keep=one") throw new Error("not taken up: " + JSON.stringify([first, s, d.here()]));
+        await d.other(null); d.bin("/deep");
+      }, "keep=one", "keep=one"],
+      "written back, then replaced by one with the same bytes": [async (d) => {
+        await d.write("/deep", "mine"); await d.sync.sync();
+        d.turn = [d.clock, d.clock + 50]; d.bin("/deep"); d.clock += 100; await d.sync.sync();
+        d.bin("/deep"); await d.write("/deep", "mine"); await d.sync.sync(); await moved(d);
+      }, ...both],
+      "written back by a sync that was cut off, and deleted": [async (d) => {
+        await d.write("/deep", "mine"); await d.write("/z", "last"); await d.sync.sync(); await d.other(null);
+        await d.ws.rename("/deep", "/deep 2"); await d.ws.rename("/z", "/z 2"); d.refuse = "/z";
+        if ((await d.sync.sync()).state !== "error" || d.here() !== "deep 2=mine deep=mine z 2=last") throw new Error("not cut off: " + d.here());
+        d.bin("/deep");
+      }, "deep 2=mine z=last z 2=last", "deep 2=mine z 2=last z=last"],
+      ...Object.fromEntries(["", ", the push failing once"].map((how) => ["written back by a sync that was cut off at that very file, and deleted" + how, [async (d) => {
+        await d.write("/deep", "mine"); await d.write("/z", "one"); await d.sync.sync(); await d.other(null);
+        await d.ws.rename("/deep", "/deep 2"); d.cut = "/deep";
+        if ((await d.sync.sync()).state !== "error" || d.here() !== "deep 2=mine deep=mine z=one") throw new Error("not cut off: " + d.here());
+        d.bin("/deep");
+        if (how) { d.fail = true; if ((await d.sync.sync()).state !== "error") throw new Error("the push didn't fail"); }
+      }, "deep 2=mine z=one", "deep 2=mine z=one"]])),
+      "changed by a pull that then failed, and deleted, the push failing once": [async (d) => {
+        await d.write("/deep", "before"); await d.write("/keep", "one"); await d.sync.sync(); await d.elsewhere.sync();
+        d.there.put("deep", "after"); d.there.put("z", "last"); await d.elsewhere.sync();
+        d.refuse = "/z"; if ((await d.sync.sync()).state !== "error" || d.here() !== "deep=after keep=one") throw new Error("not cut off: " + d.here());
+        await d.other(null); d.bin("/deep"); d.fail = true; if ((await d.sync.sync()).state !== "error") throw new Error("the push didn't fail");
+      }, "keep=one z=last", "keep=one z=last"],
+      "changed here, the push failing after a pull, and deleted": [async (d) => {
+        await d.write("/deep", "first"); await d.write("/keep", "one"); await d.sync.sync(); await d.elsewhere.sync();
+        d.there.put("z", "last"); await d.elsewhere.sync(); await d.write("/deep", "mine"); d.fail = true;
+        if ((await d.sync.sync()).state !== "error" || d.here() !== "deep=mine keep=one z=last") throw new Error("not as it was to be: " + d.here());
+        await d.other(null); d.bin("/deep");
+      }, "keep=one z=last", "keep=one z=last"],
+      "written back, renamed and deleted, and another of the same bytes in its place, renamed; the push fails": [async (d) => {
+        await d.write("/deep", "mine"); await d.sync.sync();
+        d.turn = [d.clock, d.clock + 50]; d.bin("/deep"); d.clock += 100; await d.sync.sync();
+        d.ws.entries.delete("/Trash/1"); await d.ws.rename("/deep", "/z"); d.bin("/z"); await d.write("/deep", "mine"); await d.sync.sync();
+        await d.ws.rename("/deep", "/notes"); d.fail = true; await d.sync.sync(); await d.other("/notes", "theirs");
+      }, ...both],
+      "saved again as it was sent, and deleted": [async (d) => {
+        await d.write("/deep", "first"); await d.write("/keep", "one"); await d.sync.sync(); await d.write("/deep", "mine");
+        const { read } = d.files; d.files.read = async (p) => { d.files.read = read; await d.write("/deep", "latest"); return read(p); };
+        await d.sync.sync(); if ((await d.cloud()) !== "deep=latest keep=one") throw new Error("not sent as saved: " + (await d.cloud()));
+        await d.other(null); d.bin("/deep");
+      }, "keep=one", "keep=one"],
+      ...Object.fromEntries(["", ", saved again before that", ", the push's answer lost", ", the push failing", ", saved again before that, the push failing"].flatMap((how) => ["both", "both, and a copy"].map((name) => [
+        `put together with another device's${name === "both" ? "" : ", mine kept beside it"}${how}, and deleted`, [async (d) => {
+          await d.write("/" + name, "a|b|c"); await d.write("/keep", "one"); await d.sync.sync(); await d.elsewhere.sync();
+          d.there.put(name, "a|b|C"); await d.elsewhere.sync(); await d.write("/" + name, "A|b|c");
+          // (listed, and then saved again)
+          if (how.includes("saved")) { const { list } = d.files; d.files.list = async (...a) => { d.files.list = list; const l = await list(...a); await d.write("/" + name, "AA|b|c"); return l; }; }
+          if (how.includes("lost")) d.lose = true; else if (how.includes("failing")) d.fail = true;
+          const s = await d.sync.sync(), mine = how.includes("saved") ? "AA|b|c" : "A|b|c", copy = `${name} (conflict, dev-a)`, all = [...(name === "both" ? [] : [`${copy}=${mine}`]), `${name}=${mine.replace("c", "C")}`, "keep=one"].sort().join(" ");
+          await d.late?.();
+          if (s.state !== (how.includes("push") ? "error" : "idle") || d.here() !== all) throw new Error("not put together: " + JSON.stringify([s, d.here(), all]));
+          await d.other(null); d.bin("/" + name); if (name !== "both") d.bin("/" + copy);
+        }, "keep=one", "keep=one"]]))),
+      "new from another device, and deleted here": [async (d) => {
+        await d.write("/keep", "one"); await d.sync.sync(); await d.elsewhere.sync(); d.there.put("deep", "mine"); await d.elsewhere.sync(); await d.sync.sync(); await d.other(null); d.bin("/deep");
+      }, "keep=one", "keep=one"],
+      "edited on another device, and deleted here": [async (d) => {
+        await d.write("/deep", "first"); await d.write("/keep", "one"); await d.sync.sync(); await d.elsewhere.sync(); d.there.put("deep", "mine"); await d.elsewhere.sync(); await d.sync.sync(); await d.other(null); d.bin("/deep");
+      }, "keep=one", "keep=one"],
+    };
+    // (…and of what stays when the copies of the other files here are deleted (`forget`), this one changed and not sent)
+    for (const goes of ["deleted", "renamed"]) {
+      const d = await make(), sha = (t) => sha256(enc.encode(t));
+      await d.write("/deep", "first"); await d.write("/keep", "one"); await d.sync.sync();
+      await d.write("/deep", "mine");
+      await d.sync.forget(new Map([["keep", await sha("one")]])); d.ws.entries.delete("/keep");
+      if (goes === "deleted") { await d.other(null); d.bin("/deep"); } else { await old(d, "/another"); await moved(d); }
+      const s = await d.sync.sync();
+      await d.sync.sync();
+      const cloud = await d.cloud(), want = goes === "deleted" ? ["keep=one", "keep=one"] : ["deep=mine keep=one", "deep=mine keep=one notes=theirs"];
+      ok(s.state === "idle" && cloud === want[0] && d.here() === want[1], `My files: what counts as deleted here, one that stayed when the others' copies were let go of, ${goes}: ` + JSON.stringify([s.state, cloud, d.here()]));
+    }
+    for (const [what, [does, there, here]] of Object.entries(rows)) {
+      const d = await make();
+      await does(d);
+      const s = await d.sync.sync();
+      await d.sync.sync();
+      const cloud = await d.cloud();
+      ok(s.state === "idle" && cloud === there && d.here() === here, `My files: what counts as deleted here, ${what}: ` + JSON.stringify([s.state, cloud, d.here()]));
+    }
+  }
+
+  // ---- what agents of one page were given (given.ts): one number, one file
+  {
+    const g = new Given(5), x = { path: "/a", kind: "file", fid: "x", created: 1, ref: "/a" }, y = { ...x, fid: "y" }, z = { ...x, fid: "z" };
+    const n = g.gave(x, 0), m = g.gave(y, 0), k = g.gave(z, 0);
+    ok(n === 0 && new Set([n, m, k]).size === 3 && Number.isSafeInteger(m) && g.gave(y, 0) === m && g.at("/a", n).fid === "x" && g.at("/a", m).fid === "y" && g.at("/a", m).rev === 0 && g.at("/a", k).fid === "z" && g.at("/b", n) === undefined,
+      "two files at one path and revision: each its own number, the same each time: " + JSON.stringify([n, m, k]));
+    ok(g.gave({ ...x, ref: "/was" }, 0) === n && g.gave({ ...y, ref: "/was" }, 0) === m, "…a data file moved and back is the one it was");
+    for (let i = 0; i < 6; i++) g.gave({ ...x, path: "/o" + i }, 0);
+    ok(g.at("/a", n) === undefined && g.at("/a", m) === undefined && g.at("/o5", 0) !== undefined, "…and only the latest given are remembered");
+  }
+
+  // ---- My files' record as rows in IndexedDB (record-store.ts)
+  {
+    const DB = "sagebrush-my-files-record", allOf = (idb, s) => [...(idb.dbs.get(DB)?.get(s)?.values() ?? [])], isIdent = (e) => e.key[0].endsWith(":idents"), rowsOf = (idb, s) => allOf(idb, s).filter((e) => s !== "files" || !isIdent(e));
+    // (what is kept: the record, as it is there)
+    const recordIn = (idb) => { const m = rowsOf(idb, "meta")[0]?.value.base; return m && { ...m, files: Object.fromEntries(rowsOf(idb, "files").map((e) => [e.key[1], e.value]).sort()) }; };
+    const setUp = async (idb = fakeIndexedDB()) => {
+      const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles(), d = FOLDERS.mine("later"), store = memStore(), sets = [];
+      const old = { get: store.get, set: (k, v) => { sets.push(v); x.onset?.(k, v); store.set(k, v); } };
+      const open = async (files, device, o) => new VolumeSync(files, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device, ...o });
+      const o = await open(there, "dev-b", { store: memStore() });
+      const x = { base, there, d, idb, old, sets, other: o, before: () => open(d.sync, "dev-a", { store: old }), page: (more = {}, s = old) => open(d.sync, "dev-a", { record: (key) => new RecordStore(key, s, idb.page(more)) }), key: "", text: () => store.get(x.key) };
+      x.key = (await x.before()).baseKey();
+      return x;
+    };
+    /** a record of before with something to lose: a file removed in Cloud, one removed here, one changed here */
+    const older = async (idb) => {
+      const x = await setUp(idb);
+      for (const n of ["a", "b", "c", "e"]) x.there.put(n, n + " one");
+      await x.other.sync();
+      const was = await (await x.before()).sync();
+      x.there.del("b");
+      await x.other.sync();
+      x.d.del("c"); x.d.edit("e", "e two");
+      return { ...x, was, text: x.text };
+    };
+    // (begun anew: `b`, removed in Cloud meanwhile, and `c`, removed here, are there again; of `e` both are kept)
+    const all = "a,b,c,e,e (conflict, dev-a)";
+    const right = async (x) => { await x.other.sync(); return [x.d, x.there].every((f) => f.names() === all && f.text("e") === "e one" && f.text("e (conflict, dev-a)") === "e two"); };
+    {
+      const x = await older();
+      const s = await x.page(), look = await s.pending();
+      ok(look.paths.join() === "a,b,e" && x.text() === "" && recordIn(x.idb) === undefined, "a record of before is dropped, not read: this browser is as one that never synced: " + look.paths);
+      const r = await s.sync();
+      ok(r.state === "idle" && r.conflicts.join() === "e (conflict, dev-a)" && (await right(x)), "…it compares contents: what is the same is agreed on, of what differs both are kept, and nothing is lost: " + JSON.stringify([r, x.d.names(), x.there.names()]));
+      const gen = (await x.base.head()).generation, r2 = await (await x.page()).sync();
+      ok(r2.state === "idle" && r2.conflicts.length === 0 && (await x.base.head()).generation === gen && Object.keys(recordIn(x.idb).files).sort().join() === all, "…once: the next page finds its record there: " + JSON.stringify(recordIn(x.idb)));
+      x.d.del("b"); x.there.del("c"); await x.other.sync();
+      await (await x.page()).sync(); await x.other.sync();
+      ok(x.d.names() === "a,e,e (conflict, dev-a)" && x.there.names() === x.d.names(), "…and what is deleted from then on, here or there, is deleted: " + x.d.names());
+      const had = recordIn(x.idb).files.a, p = await x.page();
+      x.d.edit("a", "a two");
+      await p.sync();
+      ok(rowsOf(x.idb, "files").length === 3 && recordIn(x.idb).files.a !== had, "…a row a file");
+    }
+    // closed after each step, and opened again
+    let cuts = 0;
+    for (let at = 1; at < 60; at++) {
+      const x = await older();
+      let gone = false, n = 0;
+      const step = () => { if (++n === at) gone = true; };
+      x.onset = step;
+      const idb = x.idb.page({ gone: () => gone, full: () => { step(); return false; } });
+      const files = { ...x.d.sync };
+      for (const m of ["write", "remove", "rename", "sha", "read"]) if (files[m]) files[m] = async (...a) => { step(); if (gone) return new Promise(() => {}); return x.d.sync[m](...a); };
+      const s = new VolumeSync(files, { vid: "a".repeat(26), client: { ...x.base, commit: async (...a) => { if (gone) return new Promise(() => {}); return x.base.commit(...a); } }, repo: await VolumeSync.open(x.base, mockCore, "a".repeat(26), "correct horse battery staple"), device: "dev-a", record: (key) => new RecordStore(key, { get: x.old.get, set: (k, v) => { step(); if (gone) throw new Error("closed (test)"); x.old.set(k, v); } }, idb) });
+      const done = await Promise.race([s.sync(), new Promise((r) => setTimeout(r, 60))]);
+      if (!gone) break;
+      cuts++;
+      const r = await (await x.page()).sync();
+      if (r.state !== "idle" || !(await right(x)) || x.text() !== "") { ok(false, `closed after step ${at} of beginning anew: ` + JSON.stringify([r, done, x.d.names(), x.there.names(), x.text()?.slice(0, 80)])); break; }
+    }
+    ok(cuts > 8, `closed after each of ${cuts} steps of dropping it and syncing, and opened again: everything is there`);
+    // a browser that is full, or has no IndexedDB
+    {
+      let full = true;
+      const x = await older(fakeIndexedDB({ full: () => full })), names = x.d.names(), s = await x.page(), r = await s.sync(), r2 = await s.sync();
+      ok(r.state === "error" && r.quota && r2.state === "error" && x.d.names() === names, "a browser that is full: said, and nothing is changed here: " + JSON.stringify([r, x.d.names()]));
+      full = false;
+      ok((await s.sync()).state === "idle" && (await right(x)), "…and once there is room it goes on, in the same page");
+      full = true;
+      x.d.edit("a", "a three"); x.there.put("more", "more"); await x.other.sync();
+      const r3 = await s.sync();
+      full = false;
+      const r4 = await (await x.page()).sync();
+      await x.other.sync();
+      ok(r3.state === "error" && r4.state === "idle" && x.d.names() === "a,b,c,e,e (conflict, dev-a),more" && x.there.names() === x.d.names() && x.there.text("a") === "a three" && x.d.text("a") === "a three", "…full again later, and then another page: everything is there, once: " + JSON.stringify([r3, x.d.names()]));
+    }
+    {
+      const x = await older(), names = x.d.names(), none = { open: () => { const r = { onerror: null, error: Object.assign(new Error("denied by the user"), { name: "SecurityError" }) }; setTimeout(() => r.onerror?.()); return r; } };
+      const s = new VolumeSync(x.d.sync, { vid: "a".repeat(26), client: x.base, repo: await VolumeSync.open(x.base, mockCore, "a".repeat(26), "correct horse battery staple"), device: "dev-a", record: (key) => new RecordStore(key, x.old, none) }), r = await s.sync();
+      ok(r.state === "error" && /didn't open its storage for My files \(denied by the user\)/.test(r.message) && x.d.names() === names, "a browser that refuses IndexedDB: said, and nothing is changed: " + JSON.stringify(r));
+    }
+    // a browser that is full, once it has moved: nothing is done, here or in Cloud, that isn't written first
+    for (const what of ["removed here", "changed here", "changed there", "removed there"]) {
+      let full = false;
+      const x = await setUp(fakeIndexedDB({ full: () => full }));
+      x.there.put("a", "one"); x.there.put("b", "b"); await x.other.sync();
+      const s = await x.page(); await s.sync();
+      if (what === "removed here") x.d.del("a"); else if (what === "changed here") x.d.edit("a", "two"); else { if (what === "removed there") x.there.del("a"); else x.there.put("a", "two"); await x.other.sync(); }
+      const was = [x.d.text("a"), (await x.base.head("a".repeat(26))).generation];
+      full = true;
+      const r = await s.sync(), now = [x.d.text("a"), (await x.base.head("a".repeat(26))).generation];
+      full = false;
+      ok(r.state === "error" && r.quota && JSON.stringify(now) === JSON.stringify(was), `a file ${what}, this browser full: said, and nothing is done: ` + JSON.stringify([r, was, now]));
+      // (…so what the person does then is known for theirs by the next page)
+      if (what !== "changed there" && what !== "removed there") x.d.put("a", "one"); else x.d.edit("a", "mine");
+      const r2 = await (await x.page()).sync(); await x.other.sync();
+      const texts = x.there.paths().map((p) => x.there.text(p));
+      ok(r2.state === "idle" && x.d.names() === x.there.names() && (what.endsWith(" here") ? x.d.names() === "a,b" && x.there.text("a") === "one" : texts.includes("mine")), "…and what is done here after that is kept by the next page: " + JSON.stringify([x.d.names(), texts]));
+    }
+    // two tabs that write their first record at the same time, the later one with an older one
+    {
+      const idb = fakeIndexedDB(), at = (generation) => ({ generation, snapshot: "s" + generation, files: { a: String(generation) } });
+      const a = new RecordStore("k", null, idb.page()), b = new RecordStore("k", null, idb.page());
+      await a.fresh(); await b.fresh();
+      a.keep(at(3)); b.keep(at(2));
+      const done = await Promise.allSettled([a.kept(), b.kept()]), then = recordIn(idb);
+      // (…and it hears so whenever it asks, until it has read what is there)
+      const later = await b.kept().then(() => "kept", (e) => e.message);
+      await b.fresh();
+      const seen = b.base();
+      b.keep(at(4)); await b.kept();
+      await a.fresh();
+      ok(done[0].status === "fulfilled" && done[1].status === "rejected" && then.generation === 3 && seen.generation === 3 && a.base().generation === 4 && /another tab/.test(later) && (await b.kept().then(() => true, () => false)), "two tabs write at once: the first one's stands, the other is told, also later, and goes on from it: " + JSON.stringify([later, done.map((d) => d.status), then?.generation, seen?.generation]));
+    }
+    // which file each was, in rows of its own: read back by the next page, only what is another written, and gone with the record
+    {
+      const idb = fakeIndexedDB(), is = (n, ident = "f" + n) => ["sha " + n, ident], base = (files, idents) => ({ generation: 1, snapshot: "s", files, idents });
+      const a = new RecordStore("k", null, idb.page()), ids = () => allOf(idb, "files").filter(isIdent).map((e) => e.key[1] + "=" + e.value).sort().join(" ");
+      await a.fresh();
+      a.keep(base({ a: "sha 1", b: "sha 2", ["__proto__"]: "sha 3" }, { a: is(1), b: is(2), ["__proto__"]: is(3) })); await a.kept();
+      const b = new RecordStore("k", null, idb.page()); await b.fresh();
+      const read = b.base(), one = ids();
+      b.keep({ ...read, idents: { a: is(1), b: is(2, "another") } }); await b.kept(); await a.fresh();
+      const two = ids(), seen = a.base().idents;
+      a.keep(null); await a.kept();
+      ok(one === "__proto__=sha 3,f3 a=sha 1,f1 b=sha 2,f2" && read.idents["__proto__"]?.[1] === "f3" && Object.keys(read.files).length === 3 && two === "a=sha 1,f1 b=sha 2,another" && seen.b[1] === "another" && allOf(idb, "files").length === 0,
+        "which file each was: kept beside the record, a row a file, and gone with it: " + JSON.stringify([one, two, allOf(idb, "files").length]));
+    }
+    // …said while a write of the record is under way that then fails: written with the next one
+    {
+      let full = true, refused = 0;
+      const idb = fakeIndexedDB({ full: () => { if (full) refused++; return full; } }), a = new RecordStore("k", null, idb.page()), one = { generation: 1, snapshot: "s", files: { a: "sha 1", b: "sha 2" }, idents: { a: ["sha 1", "f1"] } };
+      await a.fresh();
+      a.keep(one);
+      await Promise.resolve(); await Promise.resolve();
+      a.keep({ ...one, idents: { ...one.idents, b: ["sha 2", "f2"] } });
+      const e = await a.kept().then(() => null, (e) => e);
+      full = false;
+      await a.kept();
+      const b = new RecordStore("k", null, idb.page()); await b.fresh();
+      const got = JSON.stringify(b.base()?.idents);
+      ok(e?.name === "QuotaExceededError" && refused === 1 && got === '{"a":["sha 1","f1"],"b":["sha 2","f2"]}', "which file each was, said while a write that then fails is under way: kept by the next one: " + JSON.stringify([e?.name, refused, got]));
+    }
+    // another tab that counts while the copies here are being deleted from a record of before: a file deleted there stays deleted
+    {
+      const x = await setUp();
+      x.there.put("a", "one"); x.there.put("b", "b"); await x.other.sync(); await (await x.before()).sync();
+      const s = await x.page(), t = await x.page(), [e] = await Promise.all([s.forget(new Map([["a", await sha256(enc.encode("one"))]])).then(() => null, (e) => e), t.pending(), t.pending()]);
+      if (!e) x.d.del("a");
+      x.there.del("a"); await x.other.sync();
+      const r = await (await x.page()).sync(); await x.other.sync();
+      ok(!e && r.state === "idle" && x.d.names() === "b" && x.there.names() === "b", "letting go of the copies while another tab counts, from a record of before: done, and nothing comes back: " + JSON.stringify([e?.message, x.d.names(), x.there.names()]));
+    }
+    // a conflict copy made by a page that was closed: said by the next one, once
+    {
+      const x = await setUp();
+      x.there.put("a", "one"); await x.other.sync(); await (await x.page()).sync();
+      x.there.put("a", "there"); await x.other.sync(); x.d.edit("a", "here");
+      let gone = false;
+      const s = await x.page({ gone: () => gone });
+      s.o.hooks = { beforeCommit: async () => { gone = true; await new Promise(() => {}); } };
+      await Promise.race([s.sync(), new Promise((r) => setTimeout(r, 100))]);
+      const t = await x.page(), r1 = await t.sync(), r2 = await t.sync();
+      ok(gone && r1.conflicts?.join() === "a (conflict, dev-a)" && r2.conflicts?.length === 0, "a conflict copy of a page closed before it was sent: the next one says it, once: " + JSON.stringify([r1.conflicts, r2.conflicts]));
+    }
+    // this browser's copies about to be deleted, and no room to write that down: all is as it was
+    {
+      let full = false;
+      const x = await setUp(fakeIndexedDB({ full: () => full }));
+      x.there.put("a", "one"); x.there.put("b", "b"); await x.other.sync();
+      const s = await x.page(); await s.sync();
+      full = true;
+      const e = await s.forget(new Map([["a", await sha256(enc.encode("one"))]])).then(() => null, (e) => e), still = Object.keys(s.agreed().files).join();
+      full = false;
+      x.d.del("a");
+      const p = await s.pending(), r = await s.sync(); await x.other.sync();
+      ok(e?.name === "QuotaExceededError" && still === "a,b" && p.paths.join() === "a" && r.state === "idle" && x.there.names() === "b" && x.d.names() === "b", "letting go of the copies refused for want of room: a file deleted then is deleted, there too: " + JSON.stringify([e?.name, still, p.paths, x.there.names()]));
+    }
+    // two tabs: one that has read it, and another that syncs meanwhile
+    {
+      const x = await older(), s = await x.page(), t = await x.page();
+      await s.sync();
+      await t.sync();
+      x.d.edit("a", "a by the first");
+      const both = await Promise.all([s.sync(), t.sync()]), last = await s.sync();
+      x.d.edit("e", "e by the second");
+      const p = [await s.pending(), await t.pending()], r = await t.sync(), q = await s.pending();
+      await x.other.sync();
+      // (each write of the other's begins a sync anew: one of them may put it off until the next. In My files only one tab syncs)
+      ok(both.some((r) => r.state === "idle") && both.every((r) => r.state === "idle" || /will be tried again/.test(r.message)) && last.state === "idle" && p.every((y) => y.paths.join() === "e") && r.state === "idle" && q.count === 0 && x.there.names() === all && x.there.text("a") === "a by the first" && x.there.text("e") === "e by the second", "two tabs that sync at once: each goes by what the other wrote, nothing is there twice: " + JSON.stringify([both.map((r) => r.message ?? r.state), x.there.names(), q]));
+    }
+  }
+
+  // ---- the index files kept in the browser from page to page (index-store.ts)
+  {
+    const DB = "sagebrush-my-files-index", rows = (idb, s = "parts") => [...(idb.dbs.get(DB)?.get(s)?.values() ?? [])], warn = console.warn;
+    const setUp = async (idb = fakeIndexedDB(), other = "") => {
+      const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), of = vid + other, there = memFiles(), d = memFiles(), store = memStore(), asked = [];
+      const client = { ...base, read: (v, kind, ...a) => { if (kind === "index") asked.push(a[0]); return base.read(v, kind, ...a); } };
+      const open = async (files, device, c, o) => new VolumeSync(files, { vid, client: c, repo: await VolumeSync.open(base, mockCore, vid, pass), device, ...o });
+      const x = { base, vid, there, d, idb, asked, other: await open(there, "dev-b", base, { store: memStore() }), head: async () => (await base.head(vid)).index,
+        // (a page of this browser: opened, and synced once. What it asked Cloud for, of the index)
+        async page(more = {}, room = {}, now) {
+          x.index = new IndexStore(of, more.open ? more : idb.page(more), async () => room, now);
+          x.sync = await open(d, "dev-a", client, { store, index: x.index });
+          return x.look();
+        },
+        async look() { asked.length = 0; const s = await x.sync.sync(); await x.index.done(); return { state: s.state, asked: asked.length }; },
+        kept: () => rows(idb).filter((e) => e.key[0] === of).map((e) => e.key[1]).sort().join(), named: async () => (await x.head()).slice().sort().join() };
+      for (const n of ["a", "b", "c"]) { there.put(n, n + " one"); await x.other.sync(); }
+      return x;
+    };
+    const same = (x) => x.d.names() === x.there.names() && x.there.paths().every((p) => x.d.text(p) === x.there.text(p));
+    {
+      const x = await setUp(), first = await x.page(), again = await x.page();
+      ok(first.asked === 3 && again.asked === 0 && again.state === "idle" && x.kept() === (await x.named()), "the index, kept here: a page opened again asks Cloud for none of it: " + JSON.stringify([first, again]));
+      x.there.put("d", "d one"); await x.other.sync();
+      const one = await x.page();
+      ok(one.asked === 1 && same(x) && x.kept() === (await x.named()), "…and for the one that is new, after a change elsewhere: " + JSON.stringify(one));
+      x.d.put("e", "e one");
+      const sent = await x.look(), after = await x.look(), later = await x.page();
+      ok(sent.asked + after.asked + later.asked === 0 && x.kept() === (await x.named()), "…nor for what it sent itself: " + JSON.stringify([sent, after, later]));
+      // (many made one: those HEAD doesn't name any more go)
+      for (let i = 0; i < 12; i++) { x.d.put("f" + i, "f"); await x.look(); }
+      const n = (await x.head()).length;
+      ok(n < 12 && x.kept() === (await x.named()) && (await x.page()).asked === 0, `…kept are those HEAD names, no others: ${n}`);
+      await x.other.sync();
+      ok(same(x), "…and the files are right: " + x.d.names());
+    }
+    // (one that isn't what its name says: asked of Cloud, and put right)
+    {
+      const x = await setUp();
+      await x.page();
+      const [r1, r2] = rows(x.idb), was = r1.value;
+      r1.value = was.slice(); r1.value[r1.value.length >> 1] ^= 1; r2.value = "no bytes";
+      const s = await x.page(), again = await x.page();
+      ok(s.state === "idle" && s.asked === 2 && again.asked === 0 && rows(x.idb).every((e) => e.value instanceof Uint8Array), "the index, broken in this browser: those are asked of Cloud again, and kept right: " + JSON.stringify([s, again]));
+    }
+    // (a browser that refuses, doesn't answer, is full, or has little room)
+    {
+      const said = [];
+      console.warn = (...a) => said.push(a.map(String).join(" "));
+      INDEX_STORE.wait = 50;
+      const refuses = { open() { const r = {}; setTimeout(() => { r.error = new Error("denied"); r.onerror(); }); return r; } }, silent = { open: () => ({}) };
+      for (const [what, more, room] of [["that refuses IndexedDB", refuses], ["whose IndexedDB doesn't answer", silent], ["that is full", { full: () => true }], ["with little room", {}, { quota: 1000, usage: 990 }]]) {
+        said.length = 0;
+        const x = await setUp(), t = Date.now(), s = await x.page(more, room), ms = Date.now() - t, again = await x.page(more, room);
+        ok(s.state === "idle" && s.asked === 3 && again.asked === 3 && same(x) && rows(x.idb).length === 0 && ms < 2000 && said.length <= 4, `a browser ${what}: every page asks Cloud, as before: ` + JSON.stringify([s, again, ms, said]));
+      }
+      // (kept, and then little room: they go)
+      const x = await setUp();
+      await x.page(); x.there.put("d", "d one"); await x.other.sync();
+      const had = rows(x.idb).length, s = await x.page({}, { quota: 1000, usage: 990 });
+      ok(had === 3 && s.state === "idle" && rows(x.idb).length === 0 && same(x), "the index kept, and then little room: it goes: " + JSON.stringify([had, s]));
+      // (…also when nothing is new, and in a page that has been open a while)
+      const same3 = await setUp();
+      await same3.page();
+      const n3 = rows(same3.idb).length, un = await same3.page({}, { quota: 1000, usage: 990 });
+      ok(n3 === 3 && un.state === "idle" && rows(same3.idb).length === 0, "…also when the page finds nothing new in Cloud: " + JSON.stringify([n3, un, rows(same3.idb).length]));
+      const long = await setUp(), space = { quota: 1e12, usage: 0 }; let clock = 0;
+      await long.page({}, space, () => clock);
+      space.usage = 1e12 - 1; clock = 61_000; long.d.put("mine", "mine"); await long.look();
+      ok(rows(long.idb).length === 0 && long.d.names() === "a,b,c,mine", "…and when the room went while the page was open: " + rows(long.idb).length);
+      const idle = await setUp(), room = { quota: 1e12, usage: 0 }; let at = 0;
+      await idle.page({}, room, () => at);
+      room.usage = 1e12 - 1; at = 59_000; await idle.look();
+      const early = rows(idle.idb).length; at = 61_000; const quiet = await idle.look();
+      ok(early === 3 && quiet.state === "idle" && quiet.asked === 0 && rows(idle.idb).length === 0, "…also with nothing new since: looked at once a minute: " + JSON.stringify([early, quiet, rows(idle.idb).length]));
+      // (opening it failed once: it is tried anew, so what is kept can still be deleted)
+      {
+        const z = await setUp(); await z.page();
+        let bad = true;
+        const ok1 = z.idb.page({}), once = { open: (...a) => { if (!bad) return ok1.open(...a); bad = false; return refuses.open(); } };
+        await z.page(once);
+        await z.index.drop();
+        ok(!bad && rows(z.idb).length === 0, "IndexedDB refused once, and this browser's copies deleted after that: the index is gone too: " + rows(z.idb).length);
+      }
+      // (it doesn't answer any more: deleting it is given up in time)
+      for (const [what, hang] of [["the deletion", "tx"], ["the look at the room", "room"]]) {
+        const z = await setUp(); await z.page();
+        const real = z.idb.page({}), dead = { objectStore: () => new Proxy({}, { get: () => () => ({}) }), abort() {} };
+        const stuck = { open: (...a) => { const w = {}, q = real.open(...a); q.onsuccess = () => { w.result = hang === "tx" ? { transaction: () => dead } : q.result; w.onsuccess(); }; return w; } };
+        let looks = 0;
+        const i = new IndexStore(z.vid, stuck, hang === "room" ? () => { looks++; return new Promise(() => {}); } : async () => ({}));
+        i.put("x", new Uint8Array(1));
+        await new Promise((r) => setTimeout(r)); // (it is under way)
+        const t = Date.now(), e = await i.drop().then(() => null, (e) => e), ms = Date.now() - t;
+        ok(ms > 20 && ms < 400 && (hang === "room" ? looks === 1 && !e && rows(z.idb).length === 0 : !!e), `the index's end when ${what} never answers: given up in time: ` + JSON.stringify([ms, e?.message]));
+      }
+      INDEX_STORE.wait = 3000;
+      console.warn = warn;
+    }
+    // (this browser's copies deleted; and a volume nobody opens any more)
+    {
+      const idb = fakeIndexedDB(), x = await setUp(idb), y = await setUp(idb, "2"), day = 864e5;
+      await x.page({}, {}, () => 0); await y.page({}, {}, () => 29 * day);
+      const both = rows(idb).length;
+      y.there.put("d", "d"); await y.other.sync(); await y.page({}, {}, () => 31 * day);
+      ok(both === 6 && x.kept() === "" && y.kept() === (await y.named()), "the index of a volume not opened for 30 days goes, another's stays");
+      await x.page({}, {}, () => 31 * day);
+      const n = rows(idb).length;
+      y.there.put("e", "e"); await y.other.sync(); await y.page({}, {}, () => 31 * day);
+      // (first pushes and pulls that were cut short, by pages that never came back: they go as well)
+      const w = new IndexStore("w-first", idb.page({}), async () => ({}), () => 0);
+      w.put("one", new Uint8Array(1)); w.only(["one"]); await w.done();
+      const w2 = new IndexStore("w-cut", idb.page({}), async () => ({}), () => 0);
+      w2.put("two", new Uint8Array(1)); await w2.done();
+      const theirs = () => rows(idb).filter((e) => e.key[0].startsWith("w-")).length, before = theirs();
+      y.there.put("e2", "e2"); await y.other.sync(); await y.page({}, {}, () => 31 * day);
+      ok(before === 2 && theirs() === 0, "…also of one whose first sync was all there was, or was cut short: " + JSON.stringify([before, theirs()]));
+      // (a tab that stops writes nothing more, however much it had still to write)
+      let n120 = 0, stopped = null;
+      const many = new IndexStore("w-many", idb.page({ full: () => { if (++n120 === 5) stopped = many.stop(); return false; } }), async () => ({}), () => 31 * day);
+      for (let i = 0; i < 120; i++) many.put("p" + i, new Uint8Array(1));
+      await many.done(); await stopped;
+      const at = theirs(); await new Promise((r) => setTimeout(r, 50));
+      const other = new IndexStore("w-many", idb.page({}), async () => ({})); await other.drop();
+      await new Promise((r) => setTimeout(r, 50));
+      ok(at > 0 && at < 10 && theirs() === 0, "a tab that stops writes no more of it, so another can delete it: " + JSON.stringify([at, theirs()]));
+      const dropped = y.index.drop();
+      y.index.put("late", new Uint8Array(1));
+      await dropped; await y.index.done();
+      ok(n > 3 && y.kept() === "" && x.kept() === (await x.named()) && rows(idb, "used").length === 1, "…and one's own, when this browser's copies are deleted, also what was still to be written");
+    }
+  }
+
   // ---- two devices at random (races)
   {
     const first = Number(process.env.SEED ?? 16136), rounds = Number(process.env.ROUNDS ?? 1000), started = Date.now();
@@ -2640,6 +4597,37 @@ try {
     ok(rounds < 100 || Object.entries(count).every(([k, n]) => k === "gaveUp" || n > 0), "every kind of event came up: " + JSON.stringify(count));
   }
 
+  // ---- the same, on two My files copies: files that aren't the account's, another account's changes to its files, files a
+  // device can't read or won't have
+  {
+    const first = Number(process.env.SEED ?? 22037), rounds = Number(process.env.ROUNDS ?? 1000), started = Date.now();
+    const count = { edits: 0, copies: 0, splits: 0, faults: 0, replies: 0, disk: 0, closes: 0, tabs: 0, pending: 0, notebooks: 0, taken: 0, back: 0, gaveUp: 0, late: 0, full: 0, noRoom: 0, renames: 0, held: 0, twins: 0, reheld: 0, inPlace: 0, theirs: 0, taken_out: 0, later: 0, between: 0, apart: 0 }, wrong = [];
+    for (let i = 0; i < rounds; i++) {
+      const w = await races(first + i, count, true);
+      if (w) wrong.push(w);
+    }
+    console.log(`races, My files: seeds ${first} to ${first + rounds - 1}, ${((Date.now() - started) / 1000).toFixed(1)} s: ${JSON.stringify(count)}`);
+    for (const w of wrong.slice(0, 5)) console.log(`races, My files: SEED=${w.seed} ROUNDS=1 ${JSON.stringify(w.settings)}: ${w.what}`);
+    if (wrong.length) console.log("  " + wrong[0].log.join("\n  "));
+    ok(wrong.length === 0, `My files: ${wrong.length} of ${rounds} random rounds went wrong (seeds ${wrong.slice(0, 20).map((w) => w.seed).join(", ")})`);
+    ok(rounds < 100 || Object.entries(count).every(([k, n]) => ["gaveUp", "pending", "notebooks", "taken"].includes(k) || n > 0), "My files: every kind of event came up: " + JSON.stringify(count));
+  }
+
+  // ---- ten tabs of one browser with an agent in each, a second browser, on one My files (agents)
+  {
+    const first = Number(process.env.SEED ?? 50001), rounds = Number(process.env.ROUNDS ?? 1000), started = Date.now();
+    const count = { edits: 0, rewrites: 0, lists: 0, creates: 0, copies: 0, writes: 0, renames: 0, deletes: 0, refused: 0, conflicts: 0, kills: 0, closes: 0, faults: 0, outages: 0, late: 0, gone: 0 }, wrong = [];
+    for (let i = 0; i < rounds; i++) {
+      const w = await agents(first + i, count);
+      if (w) wrong.push(w);
+    }
+    console.log(`agents in ten tabs: seeds ${first} to ${first + rounds - 1}, ${((Date.now() - started) / 1000).toFixed(1)} s: ${JSON.stringify(count)}`);
+    for (const w of wrong.slice(0, 5)) console.log(`agents in ten tabs: SEED=${w.seed} ROUNDS=1 ${JSON.stringify(w.settings)}: ${w.what}`);
+    if (wrong.length) console.log("  " + wrong[0].log.join("\n  "));
+    ok(wrong.length === 0, `ten tabs: ${wrong.length} of ${rounds} random rounds went wrong (seeds ${wrong.slice(0, 20).map((w) => w.seed).join(", ")})`);
+    ok(rounds < 100 || Object.values(count).every((n) => n > 0), "ten tabs: every kind of event came up: " + JSON.stringify(count));
+  }
+
   // ---- conflict names
   const none = () => false;
   ok(conflictName("a/notes.txt", "dev-a", none) === "a/notes (conflict, dev-a).txt", "conflict name keeps the extension");
@@ -2651,8 +4639,10 @@ try {
   const wide = "😀".repeat(62) + ".txt", first = "😀".repeat(59) + " (conflict, d).txt";
   ok(conflictName(wide, "d", (p) => p === first) === "😀".repeat(58) + " (conflict, d 2).txt",
     "a taken name: room for the number too, counted in UTF-8, whole characters only");
-  const tooLong = await refused(Promise.resolve().then(() => conflictName("a." + "x".repeat(253), "d", none)));
-  ok(/extension/.test(tooLong?.message), "the extension and conflict suffix alone exceed 255 bytes: refused");
+  ok(conflictName("dir/a." + "x".repeat(253), "d", none) === "dir/a." + "x".repeat(239) + " (conflict, d)", "an ending too long to keep whole: the name shortened, its ending with it");
+  ok(conflictName("dir/notes.txt", "d", none, 25) === "dir/not (conflict, d).txt" && conflictName("dir/notes.text", "d", none, 19) === "dir/n (conflict, d)", "a path with little room: the name shortened to fit it, its ending last to go");
+  const tooLong = [await refused(Promise.resolve().then(() => conflictName("dir/notes.txt", "d", none, 18))), await refused(Promise.resolve().then(() => conflictName("a.txt", "d".repeat(255), none)))];
+  ok(tooLong.every((e) => /path is too long/.test(e?.message)), "no room for even one letter of the name: refused");
 } finally {
   await h.stop();
 }

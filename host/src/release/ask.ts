@@ -85,7 +85,8 @@ export type HostStatus = {
   notebooks?: number;
   ready?: string; draining?: { to: string; when: "idle" | "now"; waiting: number; paused?: boolean }; note?: { text: string };
 };
-export type PairAnswer = { link: string; expires: number; relay: boolean; port?: number };
+/** `off`: the relay the link names, by its address, doesn't bring anyone here now, and why (link/relaylink.ts RelayOff) */
+export type PairAnswer = { link: string; expires: number; relay: boolean; port?: number; off?: { at: string; why: string; token: boolean; down: boolean } };
 /** Text from an answer, or a file, on one line for a terminal: no control characters, and not endless. */
 export const plain = (s: unknown, max = 600) => String(s ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, max);
 const bad = (what: string): never => { throw new Error(`the host's answer has no usable ${what}`); };
@@ -112,7 +113,8 @@ export function checkPair(x: unknown): PairAnswer {
   if (!m) bad("link");
   const port = a.port === undefined ? undefined : portOf(a.port);
   if ((m![1] === undefined ? undefined : Number(m![1])) !== port) bad("port");
-  return { link, expires: int(a.expires, "expiry"), relay: a.relay === true, ...(port ? { port } : {}) };
+  const off = a.off === undefined ? null : map(a.off);
+  return { link, expires: int(a.expires, "expiry"), relay: a.relay === true, ...(port ? { port } : {}), ...(off ? { off: { at: plain(off.at, 200), why: plain(off.why, 200), token: off.token === true, down: off.down === true } } : {}) };
 }
 export type Done = { ok: true; to?: string; waiting?: number; notebooks?: number } | { ok: false; error: string };
 export function checkDone(x: unknown): Done {
@@ -120,7 +122,16 @@ export function checkDone(x: unknown): Done {
   if (a.ok !== true) return { ok: false, error: plain(a.error) || "no reason given" };
   return { ok: true, ...(a.to === undefined ? {} : { to: version(a.to) }), ...(a.waiting === undefined ? {} : { waiting: int(a.waiting, "number of turns") }), ...(a.notebooks === undefined ? {} : { notebooks: int(a.notebooks, "number of notebooks") }) };
 }
-const CHECKS = { status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
+export type PairedBrowser = { code: string; name: string; kind: string; added: number; lastUsed: number; /** signed out, since then */ out?: number; /** let go, as it wasn't used */ idle?: true };
+export const CODE_RE = /^[A-Z2-7]{4}(?:-[A-Z2-7]{4}){3}$/;
+export function checkBrowsers(x: unknown): PairedBrowser[] {
+  const l = map(x).browsers;
+  return (Array.isArray(l) ? l : bad("browsers")).map((v) => {
+    const b = map(v);
+    return { code: typeof b.code === "string" && CODE_RE.test(b.code) ? b.code : bad("code"), name: plain(b.name, 80), kind: plain(b.kind, 20), added: int(b.added, "time"), lastUsed: int(b.lastUsed, "time"), ...(b.out === undefined ? {} : { out: int(b.out, "time") }), ...(b.idle === true ? { idle: true as const } : {}) };
+  });
+}
+const CHECKS = { browsers: checkBrowsers, remove: checkDone, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
 type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };
 
 /** The host running on `dir`, asked; null: none answers there, or not as one would. */

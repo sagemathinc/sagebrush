@@ -56,7 +56,7 @@ fn by_the_fastest_part() {
         2*b + 3*sin(x) - x*sqrt((x - 4)^2); oo; ; -Infinity
         3*b*x + 2*exp(x) + erf(x); oo; ; +Infinity
         b*x^2/(x + 1) - b*x + erf(x); oo; ; -b + 1
-        b*x^2/(x + 1) - b*x + atan(x); oo; ; -b + 1/2*pi
+        b*x^2/(x + 1) - b*x + atan(x); oo; ; 1/2*pi - b
         x^2/(x + 1) - x + tanh(x); oo; ; 0
         b*x/log(x) - 3*sqrt(x + 1)/(sqrt((x - 4)^2) + 3*tanh(x)); oo; ; +Infinity*b
         erf(x) - x^2 + (x^(1/3) - exp(1/x))/log(x + 1); oo; ; -Infinity

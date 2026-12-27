@@ -18,6 +18,8 @@ field or Zmod(p), or a coefficient is an element of one.
 import math as _m
 import random as _random
 
+from _sage_ecpoint import affine_point, points_over
+
 
 def _sa():
     import sage_all
@@ -505,14 +507,34 @@ class EllipticCurvePointSet:
         return hash(("pointset", self._E))
 
     def __call__(self, *args):
-        return self._E(*args)
+        """The point with these coordinates; without any, the infinite one.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(GF(7), [1, 0]); E(GF(7))(), E(GF(7))(0, 0)
+            ((0 : 1 : 0), (0 : 0 : 1))
+
+        An element of a torsion subgroup is refused (but over QQ), as in Sage,
+        though the curve itself takes it::
+
+            sage: E = EllipticCurve(GF(5), [0, 1]); g = EllipticCurve(QQ, [0, 1]).torsion_subgroup().gen(0); E(g)
+            (2 : 3 : 1)
+            sage: E(GF(5))(g)
+            Traceback (most recent call last):
+            ...
+            TypeError: an element of Torsion Subgroup isomorphic to Z/6 associated to the Elliptic Curve defined by y^2 = x^3 + 1 over Rational Field is no point
+        """
+        if len(args) == 1 and type(args[0]).__name__ == "_TorsionElement" and self.base_ring() is not _sa().QQ:
+            raise TypeError("an element of %r is no point" % (args[0].parent(),))
+        return self._E(*args) if args else self._E(0)
 
     def __contains__(self, P):
         # (a point of this curve, as in Sage: not the integer 0, nor a point
-        # of another curve)
+        # of another curve, nor the group itself)
         # (a torsion subgroup's element is not one: its parent is the
         # subgroup, and it has no curve())
-        return getattr(P, "_group", None) is None and getattr(P, "curve", None) is not None and not isinstance(P, int) and P.curve() == self._E
+        return (getattr(P, "_group", None) is None and getattr(P, "curve", None) is not None
+                and not isinstance(P, (int, EllipticCurvePointSet)) and P.curve() == self._E)
 
     def base_ring(self):
         """The curve's field: QQ, or GF(p).
@@ -668,6 +690,9 @@ class EllipticCurvePoint_finite_field:
             n = int(n)
         if isinstance(n, _ff().IntegerMod):
             n = n._v
+        elif isinstance(n, _ff().FiniteFieldElement) and n.is_in_prime_field():
+            # (an element of GF(p) in a larger field counts as its residue)
+            n = _ff()._prime_field_constant(n)
         try:
             k = int(n)
         except (TypeError, ValueError):
@@ -1469,44 +1494,35 @@ class EllipticCurve_finite_field:
     point_at_infinity = zero
 
     def __call__(self, *args):
+        """A point from its coordinates, from 0 or from a point of another curve
+        (_sage_ecpoint); for a ring, the group of points over it.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(GF(7), [1, 3]); E(4, 1), E([4, 1]), E(1, 2, 2), E(0), E(1/2, -1)
+            ((4 : 1 : 1), (4 : 1 : 1), (4 : 1 : 1), (0 : 1 : 0), (4 : 6 : 1))
+            sage: E(EllipticCurve([1, 3])(11/49, 617/343))
+            (0 : 1 : 0)
+        """
         if len(args) == 1:
             t = args[0]
-            if isinstance(t, EllipticCurvePoint_finite_field):
-                if t._E == self:
-                    return t
-                args = t._coords()
-            elif _is_other_point(t):
-                args = tuple(t)
-            elif not isinstance(t, (tuple, list)) and _is_ring(t):
-                # (E(K): the group of points over K)
-                if t == self._R:
-                    return point_set(self)
-                if not _coerces(t, self._R(1)):
-                    raise ValueError("There must be a natural map S --> R, but S = %s and R = %s" % (self._R, t))
-                raise NotImplementedError("the points of %s over %s are not available in Sagebrush yet" % (self, t))
-            elif t == 0:
-                return self.zero()
-            elif isinstance(t, (tuple, list)):
-                from _sage_matrix import Vector
-                if not isinstance(t, Vector):
-                    args = tuple(t)
-        if len(args) not in (2, 3):
-            raise TypeError("v (=%s) must have 3 components" % (args,))
-        R = self._R
-        x, y = R(args[0]), R(args[1])
-        z = R(args[2]) if len(args) == 3 else R(1)
-        if not z:
-            if not x and y:
-                return self.zero()
-            if not x:
-                raise ValueError("%s does not define a valid projective point since all entries are zero" % ([x, y, z],))
-            raise TypeError("Coordinates %s do not define a point on %s" % ([x, y, z], self))
-        if z != 1:
-            x, y, z = x/z, y/z, R(1)
-        P = (x, y) if isinstance(self._C, _ExtensionLaw) else (_v(x), _v(y))
-        if not self._C.on_curve(*P):
-            raise TypeError("Coordinates %s do not define a point on %s" % ([x, y, z], self))
-        return EllipticCurvePoint_finite_field(self, P)
+            if isinstance(t, EllipticCurvePoint_finite_field) and t._E == self:
+                return t
+            if not isinstance(t, (tuple, list)) and _is_ring(t):
+                return points_over(t, self._R, lambda K: _natural_map(self._R, K), lambda: point_set(self), self)
+            args = (_one_argument(t),)
+        found = affine_point(args, self._R, self._holds, _point_data, self)
+        if found is None:
+            return self.zero()
+        return EllipticCurvePoint_finite_field(self, self._stored(*found))
+
+    def _stored(self, x, y):
+        """Two field elements as the points keep them: residues over GF(p)."""
+        return (x, y) if isinstance(self._C, _ExtensionLaw) else (_v(x), _v(y))
+
+    def _holds(self, x, y):
+        """Whether two field elements satisfy the equation."""
+        return self._C.on_curve(*self._stored(x, y))
 
     def point(self, P, check=True):
         """The point P (coordinates as a list or tuple, or 0), as Sage:
@@ -1518,9 +1534,12 @@ class EllipticCurve_finite_field:
             sage: E = EllipticCurve(GF(49, 'u'), [1, 1])
             sage: E.point(0, True), E.point([0, 1], True)
             ((0 : 1 : 0), (0 : 1 : 1))
+
+        A vector is no list of coordinates; one of zeros counts as 0::
+
+            sage: E.point(vector([0, 0]))
+            (0 : 1 : 0)
         """
-        if isinstance(P, (list, tuple)):
-            return self(*P)
         return self(P)
 
     def __contains__(self, t):
@@ -1569,16 +1588,29 @@ class EllipticCurve_finite_field:
             Traceback (most recent call last):
             ...
             ValueError: No point with x-coordinate 1 on Elliptic Curve defined by y^2 = x^3 + 7*x + 2 over Ring of integers modulo 11
+
+        For x in a larger field, the points over that field::
+
+            sage: E = EllipticCurve(GF(3), [1, 1]); K = GF(9, 'a'); E.lift_x(2, all=True), E.lift_x(K(2), all=True)
+            ([], [(2 : a + 1 : 1), (2 : 2*a + 2 : 1)])
         """
         if not _coerces(self._R, x):
             raise TypeError("Unable to construct a point with x in %s over %s" % (_sa().parent(x), self._R))
-        try:
-            xv = _v(self._R(x))
-        except ValueError:
-            # (x in an extension field and not in this one)
-            if extend:
-                raise NotImplementedError("lift_x(extend=True) with x outside %s is not available in Sagebrush yet" % (self._R,))
-            raise ValueError("No point with x-coordinate %s on %s" % (x, self)) from None
+        if isinstance(x, _ff().FiniteFieldElement) and isinstance(x.parent(), _ff().FiniteField_ext):
+            K = x.parent()
+            E = getattr(self, "_lifted", None)
+            if E is None or E._R != K:
+                E = self._lifted = self.change_ring(K)
+            if x.is_in_prime_field():
+                # (the points with y in GF(p), if there are any, are all of them, and quickly found)
+                pts = [EllipticCurvePoint_finite_field(E, (x, K(y))) for y in self._C.ys(_v(self._R(x)))]
+                if pts:
+                    return pts if all else pts[0]
+            try:
+                return E.lift_x(x, all, extend)
+            except ValueError:
+                raise ValueError("No point with x-coordinate %s on %s" % (x, self)) from None
+        xv = _v(self._R(x))
         pts = [EllipticCurvePoint_finite_field(self, (xv, y)) for y in self._C.ys(xv)]
         if extend and not pts:
             raise NotImplementedError("lift_x(extend=True) with y outside %s is not available in Sagebrush yet" % (self._R,))
@@ -1782,14 +1814,69 @@ def _extension_count(q, N, k):
 
 
 def _is_other_point(t):
-    # (a point of a curve over QQ, ZZ or Zmod(n))
-    return type(t).__name__ == "EllipticCurvePoint" and hasattr(t, "curve")
+    """Whether t is a point of an elliptic curve over any ring.  An element of a
+    torsion subgroup isn't: it is in every curve it converts to, as in Sage."""
+    return (type(t).__name__.startswith("EllipticCurvePoint") and hasattr(t, "curve")
+            and not isinstance(t, EllipticCurvePointSet))
+
+
+def _is_point(t):
+    """Whether t is such a point or an element of a torsion subgroup."""
+    return _is_other_point(t) or type(t).__name__ == "_TorsionElement"
+
+
+def projective_coordinates(t):
+    """The three coordinates of the point t: those of the point for an element
+    of a torsion subgroup too (its own list is of its coefficients), and
+    rationals for integers, which divide exactly (ints give a float)."""
+    if type(t).__name__ == "_TorsionElement":
+        t = t.element()
+    QQ = _sa().QQ
+    return tuple(QQ(c) if isinstance(c, int) else c for c in t)
+
+
+def _point_data(t):
+    """(False, the projective coordinates) of a point of an elliptic curve over
+    any field, or None.  (E(P) for a point of E itself never comes here.)"""
+    return (False, projective_coordinates(t)) if _is_point(t) else None
+
+
+def _one_argument(t):
+    """The single argument of E(...) for affine_point.  Vectors and polynomials
+    have a length: a zero of any of these stands for infinity like any other
+    zero, and another vector is refused (many of ours are lists)."""
+    if hasattr(t, "__len__") and hasattr(t, "is_zero"):
+        if t.is_zero():
+            return 0
+        if isinstance(t, (list, tuple)):
+            raise TypeError("v (=(%r,)) must have 3 components" % (t,))
+    return t
 
 
 def _is_ring(t):
-    from _sage_poly import QQ, ZZ
-    from _sage_modular import _is_RR
-    return t is QQ or t is ZZ or isinstance(t, (_ff().IntegerModRing_, _ff().FiniteField_ext)) or _is_RR(t)
+    """Whether t is a commutative ring (every one of ours but these two says
+    whether it is a field)."""
+    return hasattr(t, "is_field") or type(t).__name__ in ("Order", "QuotientRing_")
+
+
+def _natural_map(field, K):
+    """Whether the field has a natural map into the ring K, decided at the ring
+    of constants under K's polynomials, series, fractions and quotients.
+    1 has additive order p in the field, so K must have characteristic p; then
+    the integers modulo p map into K in one way.  A larger field needs a map we
+    know, and Sage 10.10 has none from GF(p) into Integers(p)."""
+    ff = _ff()
+    while not isinstance(K, (ff.IntegerModRing_, ff.FiniteField_ext)):
+        base = getattr(K, "base_ring", None)
+        below = base() if base is not None else K
+        if below is K:
+            return False
+        K = below
+    if int(K.characteristic()) != int(field.characteristic()):
+        return False
+    if isinstance(field, ff.IntegerModRing_):
+        return K._is_gf or not field._is_gf if isinstance(K, ff.IntegerModRing_) else True
+    return isinstance(K, ff.FiniteField_ext) and bool(K.has_coerce_map_from(field))
 
 
 def _coerces(R, x):
@@ -1919,6 +2006,48 @@ class _ExtensionLaw:
         z = slope*(slope+a1)-a2-x-u
         return z, slope*(x-z)-y-a1*z-a3
 
+    def ys(self, x):
+        """The y with (x, y) on the curve, in the order of the field's elements.
+
+        With h = a1 x + a3 and f = x^3 + a2 x^2 + a4 x + a6 they solve
+        y^2 + h y = f.  In characteristic 2 and for h != 0, y = h t with
+        t^2 + t = c = f/h^2.  t^2 + t has trace 0, so there is no t when
+        Tr(c) = 1.  Else take u with Tr(u) = 1 and let
+        t = sum_{0 < i < m} (c + c^2 + ... + c^(2^(i-1))) u^(2^i), m the degree:
+        in t^2 + t the factor of u^(2^i) is c for each 0 < i < m, and
+        that of u^(2^m) = u is c^2 + ... + c^(2^(m-1)) = c, in all c Tr(u) = c."""
+        F = self.F
+        a1, a2, a3, a4, a6 = self.a
+        h = a1*x+a3
+        f = ((x+a2)*x+a4)*x+a6
+        if F.characteristic() != 2:
+            d = h*h+4*f
+            r = None
+            if d.is_in_prime_field():
+                # (a root in GF(p), where there is one, takes a fraction of the time)
+                c = _sa().GF(F.characteristic())(_ff()._prime_field_constant(d))
+                if c.is_square():
+                    r = F(c.sqrt())
+            if r is None:
+                if not d.is_square():
+                    return []
+                r = d.sqrt()
+            return sorted({(r-h)/2, (-r-h)/2})
+        if not h:
+            return [f.sqrt()]
+        c = f/(h*h)
+        if c.trace():
+            return []
+        g = F.gen()
+        u = F(1)
+        while not u.trace():
+            u = u*g
+        t = part = F(0)
+        for _ in range(int(F.degree())-1):
+            part, u = part*part+c, u*u
+            t = t+part*u
+        return sorted({h*t, h*t+h})
+
     def points_from(self):
         a1, a2, a3, a4, a6 = self.a
         binary = self.F.characteristic() == 2
@@ -1948,10 +2077,46 @@ class _ExtensionCurve(_FieldCurve):
         self._C = _ExtensionLaw(self)
 
     __call__ = EllipticCurve_finite_field.__call__
+    _stored = EllipticCurve_finite_field._stored
+    _holds = EllipticCurve_finite_field._holds
     __contains__ = EllipticCurve_finite_field.__contains__
     point = EllipticCurve_finite_field.point
     zero = point_at_infinity = EllipticCurve_finite_field.zero
     is_on_curve = EllipticCurve_finite_field.is_on_curve
+
+    def lift_x(self, x, all=False, extend=False):
+        """A point with x-coordinate x (the one with the smaller y), or all of them.
+
+        EXAMPLES::
+
+            sage: K = GF(9, 'a'); a = K.gen(); E = EllipticCurve(K, [1, 1]); E.lift_x(a), E.lift_x(2, all=True)
+            ((a : a + 1 : 1), [(2 : a + 1 : 1), (2 : 2*a + 2 : 1)])
+            sage: E = EllipticCurve(GF(4, 'b'), [0, 0, 1, 0, 0]); E.lift_x(1, all=True), E.lift_x(1).curve() == E
+            ([(1 : b : 1), (1 : b + 1 : 1)], True)
+            sage: E = EllipticCurve(GF(8, 'b'), [1, 0, 0, 0, 1]); E.lift_x(1, all=True), E.lift_x(GF(8, 'b').gen(), all=True)
+            ([(1 : 0 : 1), (1 : 1 : 1)], [])
+        """
+        R = self._R
+        if not _coerces(R, x):
+            raise TypeError("Unable to construct a point with x in %s over %s" % (_sa().parent(x), R))
+        S = x.parent() if isinstance(x, _ff().FiniteFieldElement) else R
+        if S != R and not R.has_coerce_map_from(S):
+            if not S.has_coerce_map_from(R):
+                raise TypeError("Unable to construct a point with x in %s over %s" % (S, R))
+            raise NotImplementedError("lift_x with x in %s for a curve over %s is not available in Sagebrush yet" % (S, R))
+        x = R(x)
+        ys = self._C.ys(x)
+        if all and ys or all and not extend:
+            return [EllipticCurvePoint_finite_field(self, (x, y)) for y in ys]
+        if ys:
+            return EllipticCurvePoint_finite_field(self, (x, ys[0]))
+        if extend:
+            raise NotImplementedError("lift_x(extend=True) with y outside %s is not available in Sagebrush yet" % (R,))
+        raise ValueError("No point with x-coordinate %s on %s" % (x, self))
+
+    def is_x_coord(self, x):
+        return bool(self._C.ys(self._R(x)))
+
     change_ring = base_extend = EllipticCurve_finite_field.change_ring
     count_points = EllipticCurve_finite_field.count_points
     gens = EllipticCurve_finite_field.gens

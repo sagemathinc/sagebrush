@@ -10,67 +10,22 @@
 // - Hosts that can't be updated from here, one too old to say, and one that says anything at all.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-update.mjs
 //   SHOTS=<folder>: pictures of each state, in a light and a dark browser
-import { createHash, generateKeyPairSync } from "node:crypto";
-import { spawn } from "node:child_process";
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { startHost } from "../../host/src/main.ts";
-import { exeOf, FORMAT, layout, linkVersion, markHealthy, platformKey, signManifest, startFailed, startupCheck, switchTo } from "../../host/src/release/upgrade.ts";
-import { VerbTable } from "../../host/src/verbs.ts";
-import { check, tempHome, until } from "../../host/test/kit.mjs";
-import { startServe } from "../test-port.mjs";
+import "../own-home.mjs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { layout, linkVersion } from "../../host/src/release/upgrade.ts";
+import { check, until } from "../../host/test/kit.mjs";
 import { browser } from "./a14-cases.mjs";
+import { at, broken, DAY, dir, end, H, hold, letGo, OTHER, release, set, site, starts } from "./host-update-kit.mjs";
 
-const here = dirname(fileURLToPath(import.meta.url));
 const { ok, done } = check("agents-host-update");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let server;
-const site = `http://127.0.0.1:${await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port}`;
 
-// ---- the release folder
-const keys = () => { const { privateKey, publicKey } = generateKeyPairSync("ed25519"); return { privateKey, raw: Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url").toString("base64") }; };
-const K = keys(), OTHER = keys(), R = keys(), DAY = 86_400_000;
-let files = {}, away = false;
-const releases = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => { const n = new URL(r.url).pathname.slice(1); return away ? new Response("no", { status: 503 }) : n in files ? new Response(files[n]) : new Response("no", { status: 404 }); } });
-function release(version, { key = K, until = Date.now() + 30 * DAY, served } = {}) {
-  const exe = Buffer.from(`#!/bin/sh\necho ${version}\n`), name = `sagebrush-host-${platformKey()}`, iso = (t) => new Date(t).toISOString();
-  const m = Buffer.from(JSON.stringify({ format: FORMAT, channel: "dev", version, created: iso(until - 40 * DAY), valid_until: iso(until), files: { [platformKey()]: { name, sha256: createHash("sha256").update(exe).digest("hex"), size: exe.length } } }));
-  files = { "manifest.json": m, "manifest.sig": signManifest(m, key.privateKey), [name]: served ?? exe };
-}
-
-// ---- the host, and its service
-const home = tempHome("sb-agents-hostupd-"), dir = join(home, ".sagebrush-host"), STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
-process.env.STUB_LOG = join(home, "stub.log");
-process.env.STUB_HOLD = join(home, "hold");
-const hold = () => writeFileSync(process.env.STUB_HOLD, "hold on"), letGo = () => rmSync(process.env.STUB_HOLD, { force: true });
-for (const v of ["0.1.3"]) { mkdirSync(dirname(exeOf(dir, v)), { recursive: true, mode: 0o700 }); writeFileSync(exeOf(dir, v), "#!/bin/sh\n"); chmodSync(exeOf(dir, v), 0o755); switchTo(dir, v); }
-let H = null, port = 0, down = 300, ended = false;
-const broken = new Map(), starts = [];
-function boot() {
-  if (ended) return;
-  const v = linkVersion(layout(dir).current), s = startupCheck(dir, v);
-  starts.push(`${v}${s.action === "rolled-back" ? " back" : ""}`);
-  if (s.action === "rolled-back") { setTimeout(boot, 50); return; }
-  if (broken.has(v)) { startFailed(dir, v, broken.get(v)); setTimeout(boot, 50); return; }
-  H = startHost({
-    dir, name: "lab box", home, work: join(home, "work"), port, origins: [site], site, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {},
-    release: { version: v, updateUrl: `http://127.0.0.1:${releases.port}`, keys: { active: K.raw, recovery: R.raw }, channel: "dev", service: true, checkAfterMs: 3_600_000, exit: () => { const h = H; setTimeout(() => { try { h.stop(); } catch {} setTimeout(boot, down); }, 0); } },
-  });
-  port = H.transport.loopbackPort;
-  markHealthy(dir, v);
-}
-// (the host's calls: `at` one of them, answered before the host sees it)
-const at = {}, call0 = VerbTable.prototype.call;
-VerbTable.prototype.call = async function (name, raw, ctx) { return (await at[name]?.(raw)) ?? call0.call(this, name, raw, ctx); };
-release("0.1.3");
-boot();
-
-const B = await browser({ args: ["--window-size=1280,900"] });
+const B = await browser({ plain: true, args: ["--window-size=1280,900"] });
 try {
   const P = await B.tab();
   // (every text the page shows of the host as it goes, for what it must never say)
-  await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { window.__said = new Set(); const look = () => { for (const q of ["#toast", ".host-ver", "dialog.host-page-dlg dl", "#threads .thost-name"]) for (const e of document.querySelectorAll(q)) if (!e.hidden) window.__said.add((e.title ?? "") + "|" + e.innerText); }; new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true, attributes: true }); })()` });
+  await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { window.__said = new Set(); const look = () => { for (const q of ["#toast", ".host-ver", "dialog.host-page-dlg .hp-state", "dialog.host-page-dlg .hp-ver", "#threads .thost-name"]) for (const e of document.querySelectorAll(q)) if (!e.hidden) window.__said.add((e.title ?? "") + "|" + e.innerText); }; new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true, attributes: true }); })()` });
   const seen = async (expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
   const line = `(document.querySelector("dialog[open] .host-ver:not([hidden])")?.innerText.replace(/\\s+/g, " ") ?? "")`;
   const says = async (re, ms) => ({ ok: await seen(`${re}.test(${line})`, ms), line: await P.ev(line) });
@@ -78,7 +33,7 @@ try {
   const buttons = () => P.ev(`[...document.querySelectorAll("dialog[open] .host-ver-acts button")].map((b) => b.textContent)`);
   const sign = `document.querySelector("#threads .thost-upd")?.title ?? null`, toastNow = `(document.querySelector("#toast").hidden ? "" : document.querySelector("#toast").textContent)`;
   const ID = H.transport.keys.id;
-  const page = async () => { await P.ev(`(document.querySelector("dialog[open]")?.close(), document.querySelector('#threads .thost[data-key="host:${ID}"] .thost-name').click(), true)`); await P.until(`!!document.querySelector("dialog.host-page-dlg[open]")`); };
+  const page = async () => { await P.ev(`(document.querySelector("dialog[open]")?.close(), document.querySelector('#threads .thost[data-key="host:${ID}"] .thost-name').click(), true)`); await P.until(`!!document.querySelector("dialog.host-page-dlg[open]")`); await P.ev(`([...document.querySelectorAll("dialog.host-page-dlg .hp-ver button")][0].click(), true)`); };
   const close = () => P.ev(`(document.querySelector("dialog[open]")?.close(), true)`);
   const heard = () => P.ev(`[...window.__said]`), forget = () => P.ev(`(window.__said.clear(), true)`);
   const WRONG = /not connected|can't reach|couldn't be reached|closed \(|not sent|error|failed/i;
@@ -106,7 +61,9 @@ try {
   await P.until(`!!document.getElementById("sb-hosts-btn")`);
   await P.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
   const add = await P.ev(`({ text: document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-add").innerText, copy: !!document.querySelector("dialog.sb-hosts-dlg .sb-copy") })`);
-  ok(/can't be added from this site yet/.test(add.text) && !/curl|sagebrush host\b/.test(add.text) && !add.copy, "HU-add-none: a build that names no installer: hosts can't be added from here yet, and no command that wouldn't work", add);
+  // (a preview build serves its own beside the page, and says that one line)
+  const its = `curl -fsSL ${site}/host/install.sh | sh`, bare = add.text.replace(its, "");
+  ok((bare === add.text ? /can't be added from this site yet/.test(bare) && !add.copy : add.copy) && !/curl|sagebrush host\b/.test(bare), "HU-add-none: a build that names no installer: hosts can't be added from here yet, and no command that wouldn't work", add);
   await shot("add-none");
   await close();
 
@@ -129,7 +86,7 @@ try {
     ["expired", () => release("0.1.4", { until: Date.now() - DAY }), /past its date/, /expired/],
     ["badly signed", () => release("0.1.4", { key: OTHER }), /isn't signed the way this host requires/, /signature/],
     ["other bytes", () => release("0.1.4", { served: Buffer.from("#!/bin/sh\necho 9.9.9\n") }), /wasn't what its release says/, /sha256/],
-    ["no answer", () => { release("0.1.4"); away = true; }, /couldn't download/, /HTTP 503/],
+    ["no answer", () => { release("0.1.4"); set({ away: true }); }, /couldn't download/, /HTTP 503/],
   ];
   for (const [name, plant, plainly, own] of faults) {
     plant();
@@ -138,7 +95,7 @@ try {
     ok(s && l.startsWith("0.1.3, couldn't get updates") && /keeps running 0\.1\.3/.test(l) && own.test(t) && !own.test(l) && (await P.ev(sign)) === null, `HU-fault: a release ${name}: said plainly, nothing to install`, { l, t });
     if (name === "expired") await shot("expired");
   }
-  away = false;
+  set({ away: false });
 
   // ---- one is ready: a word on the heading, no popup
   await close();
@@ -174,10 +131,10 @@ try {
   await say("sent as it waits");
   ok(await seen(`/is updating: your message goes once that's done/.test(${toastNow})`) && (await P.ev(box)) === "sent as it waits" && !said("sent as it waits"), "HU-held: a message to a host that takes none just now stays in its box, and that's said", { box: await P.ev(box), toast: await P.ev(toastNow) });
   await page();
-  down = 1500;
+  set({ down: 1500 });
   letGo();
   r = await says(/^Restarting… /);
-  ok(r.ok && /connecting|restarting to update/.test(await P.ev(`document.querySelector("dialog.host-page-dlg dl").innerText`)), "HU-restarting: the turn over: \"Restarting…\"", r.line);
+  ok(r.ok && /connecting|restarting to update/.test(await P.ev(`document.querySelector("dialog.host-page-dlg .hp-state").textContent`)), "HU-restarting: the turn over: \"Restarting…\"", r.line);
   await shot("restarting");
   r = await says(/^0\.1\.3, .*0\.1\.4 didn't start there \(the disk is <b>full<\/b>\), so the host went back to 0\.1\.3\./, 20_000);
   ok(r.ok && starts.join() === "0.1.3,0.1.4,0.1.4,0.1.4 back,0.1.3", "HU-rolled-back: a version that doesn't start: back on the one before, with why, as text", { line: r.line, starts });
@@ -240,7 +197,7 @@ try {
     await P.send("Page.bringToFront"); // (a tab behind another draws no frames, and holds on to what it last drew)
   }
   await press("Update"); await says(/^Update to 0\.1\.6: 2 running turns there/); await forget();
-  down = 4000;
+  set({ down: 4000 });
   await press("Now");
   r = await says(/^Restarting… /, 15_000);
   await close();
@@ -259,7 +216,7 @@ try {
   release("0.1.7");
   await H.updater.check();
   await page(); await says(/0\.1\.7 is ready/); await forget();
-  down = 300;
+  set({ down: 300 });
   await running(0);
   H.admin.upgrade({ when: "idle" });
   r = await says(/^0\.1\.7, .*Updated from 0\.1\.6\./, 20_000);
@@ -417,7 +374,7 @@ try {
   r = await says(/^0\.1\.7, doesn't update itself /, 5000);
   ok(r.ok && /wasn't told where its updates come from/.test(r.line) && /How to update it/.test(r.line) && !(await buttons()).length, "HU-no-url: a host with no update URL: it doesn't update itself, and how to", r.line);
   await P.ev(`(document.querySelector("dialog[open] .host-ver details").open = true)`);
-  ok((await P.ev(line)).includes(`Run the host's installer (install.sh) again on that computer, from where you got it, with --dir ${dir}.`), "HU-by-hand: …by its installer, run again there, on the folder it's in", await P.ev(line));
+  ok((await P.ev(line)).includes(`Run the host's installer (install.sh) again on that host, from where you got it, with --dir ${dir}.`), "HU-by-hand: …by its installer, run again there, on the folder it's in", await P.ev(line));
   await shot("by-hand");
   tellPage({ service: false, ready: "0.1.8", status: "ready 0.1.8" });
   r = await says(/started by hand/);
@@ -471,11 +428,7 @@ try {
 } catch (e) {
   ok(false, `stopped: ${String(e?.stack ?? e).slice(0, 700)}`);
 } finally {
-  ended = true;
-  letGo();
-  try { H?.stop(); } catch {}
+  end();
   await B.close();
-  releases.stop(true);
-  server?.kill("SIGKILL");
 }
 done();

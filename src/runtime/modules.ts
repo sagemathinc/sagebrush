@@ -1,6 +1,6 @@
 // Module registry, import machinery, and builtin modules written in JS.
 
-import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj , classDelete } from "./object";
+import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, dictMeta, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj , classDelete } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
 import { bumpVersion, raiseNameError, unexpectedKeyword } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
@@ -34,15 +34,19 @@ export const loader: {
   cached?: (module: any, name?: string) => void;
   // A module file found on sys.path, about to run (raises to refuse it: web/worker.ts, the notebook's import rule).
   admit?: (name: string, file: string, source: string) => void;
-  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: boolean }) => any;
+  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: number; topAwait?: boolean; noImpliedDedent?: boolean; expression?: boolean }) => any;
+  /** The names a class body that begins on a line of a script binds, or those local to (or free in) the functions,
+   * lambdas and comprehensions that begin there; null if the script can't be read. */
+  localNames: (script: { lines: string[]; sage?: boolean; future?: number }, line: number, inClass: boolean) => Set<string> | null;
   graded: (name: string, m: any) => void;
-  astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => any;
+  astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number, barry?: boolean, noImpliedDedent?: boolean) => any;
   resource: (path: string) => string | null;
   resourceNames: (dir: string) => string[] | null;
   nsPath: (m: any) => any;
 } = {
   load: () => null,
   exec: () => null,
+  localNames: () => new Set(),
   graded: () => {},
   astTree: () => null,
   resource: () => null,
@@ -97,7 +101,7 @@ function fn(m: any, name: string, f: any) {
 // are the runtime's own, called only by its Python-written modules.
 export const ARITY: Record<string, Record<string, [number, number]>> = {
   // (os's functions are written (...a) to pass their errors through oserr)
-  os: { getcwd: [0, 0], chdir: [1, 1], listdir: [0, 1], mkdir: [1, 2], makedirs: [1, 3], remove: [1, 1], unlink: [1, 1], rmdir: [1, 1], rename: [2, 2], replace: [2, 2], stat: [1, 1], lstat: [1, 1], open: [2, 3], chmod: [2, 2], utime: [1, 2] },
+  os: { getcwd: [0, 0], chdir: [1, 1], listdir: [0, 1], mkdir: [1, 2], makedirs: [1, 3], remove: [1, 1], unlink: [1, 1], rmdir: [1, 1], rename: [2, 2], replace: [2, 2], stat: [1, 1], lstat: [1, 1], open: [2, 3], chmod: [2, 2], utime: [1, 2], },
   sys: { audit: [1, Infinity], getsizeof: [1, 2] },
   gc: { set_threshold: [1, 3] },
 };
@@ -344,9 +348,9 @@ newBuiltinModule("_pyjs_import", (m) => {
 // lib/ast.py's parser: CPython's AST of a str source, each node a tuple (its class name, a dict of its fields and
 // positions), or the SyntaxError compile() gives
 newBuiltinModule("_pyjs_ast", (m) => {
-  m.tree = builtin((src: any, filename: any, mode: any, version: any) => {
-    if (typeof src !== "string" || typeof filename !== "string" || typeof version !== "number" || !["exec", "eval", "single", "func_type"].includes(mode)) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec', 'eval', 'single' or 'func_type', feature_version: int)");
-    return loader.astTree(src, filename, mode, version < 0 ? undefined : version);
+  m.tree = builtin((src: any, filename: any, mode: any, version: any, barry: any = false, noImpliedDedent: any = false) => {
+    if (typeof src !== "string" || typeof filename !== "string" || typeof version !== "number" || !["exec", "eval", "single", "func_type"].includes(mode)) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec', 'eval', 'single' or 'func_type', feature_version: int, barry_as_FLUFL=False, dont_imply_dedent=False)");
+    return loader.astTree(src, filename, mode, version < 0 ? undefined : version, barry === true, noImpliedDedent === true);
   }, "tree");
   // (the str that compile() reads a bytes source as: its BOM, coding declaration or UTF-8, and their SyntaxErrors)
   m.source = builtin((src: any, filename: any) => {
@@ -415,7 +419,7 @@ export function builtinName(b: any, k: string, G?: any): any {
   if (v === undefined) {
     const lazy = G === undefined ? undefined : G[NS_LAZY];
     if (lazy !== undefined) {
-      const w = lazyName(lazy, k);
+      const w = lazyName(G, k);
       if (w !== undefined) return w;
     }
     // (annotationlib's fake-globals run of a function not compiled as an __annotate__ (a hand-written one), whose
@@ -455,9 +459,9 @@ export function nameLoad(G: any, b: any, k: string): any {
 // error, a domain that fails to import, is the load's own
 // (the session itself back: not one of its names; any exception, a KeyError included, is the domain's own and
 // propagates)
-export function lazyName(lazy: any, k: string): any {
-  const v = callObj(getattr(lazy, "_miss"), [k]);
-  return v === lazy ? undefined : v;
+export function lazyName(g: any, k: string): any {
+  const v = callObj(getattr(g[NS_LAZY], "_miss"), [k]);
+  return v === g[NS_LAZY] ? undefined : (dictMeta(globalsDict(g)).loads++, v);
 }
 // (the importing code's builtins' __import__, those it started with:
 // CPython's IMPORT_NAME, the frame's builtins)
@@ -529,7 +533,7 @@ export function importFrom(m: any, name: string): any {
   }
   // (a session's module, Sage mode's __main__: a Sage name not loaded yet, `from __main__ import X`)
   if (m[NS_LAZY] !== undefined) {
-    const lv = lazyName(m[NS_LAZY], name);
+    const lv = lazyName(m, name);
     if (lv !== undefined) return lv;
   }
   // an attribute from the module's __getattr__ (PEP 562, or a module
@@ -576,6 +580,8 @@ export function importStar(m: any, g: any) {
     const d = getattr(m, "__dict__", null);
     if (d === null) raise(T.ImportError, "from-import-* object has no __dict__ and no __all__");
     names = O.toArray(d).filter((k: any) => typeof k === "string" && !k.startsWith("_") && !k.startsWith("$"));
+    // (a session's names not loaded yet too, each loaded here; into the session itself, nothing to do)
+    if (realGlobals(g) !== m) names.push(...Ty.lazyUnloaded(m).filter((k) => !k.startsWith("_")));
   }
   for (const k of names) {
     if (typeof k !== "string") raise(T.TypeError, `Item in ${m.__name__}.__all__ must be str, not ${typeName(k)}`);
@@ -2603,7 +2609,7 @@ newBuiltinModule("_weakref", (m) => {
     if (r.h === undefined) {
       const o = r.w.deref();
       if (o === undefined) raise(T.TypeError, "weak object has gone away");
-      r.h = O.hashAny(o);
+      r.h = O.hashExact(o);
     }
     return r.h;
   });
@@ -2835,6 +2841,17 @@ function letGo(h: number, close: boolean): any {
 // (lib/_pyjs_open.py's _waiting: writes what waits in a file's buffers, before its descriptor is put away and its path may
 // come to name another file or none)
 let heldWaiting: any = null;
+// (lib/_pyjs_open.py's _touching: os cuts a file that a program's unclosed files may have written, as CPython's reference
+// counting has closed the dropped ones by then: (its (device, inode), None before and the size it is cut to after, the
+// descriptor given, null for os.open's O_TRUNC). What was cut and not told would be written again when the program ends)
+let heldTouching: any = null;
+function touching<R>(st: any, fd: number | null, size: number, f: () => R): R {
+  const key = heldTouching !== null && st?.isFile() ? tuple([st.dev, st.ino]) : null;
+  if (key !== null && fd !== null) callObj(heldTouching, [key, null, fd]);
+  const r = f();
+  if (key !== null) callObj(heldTouching, [key, size, fd]);
+  return r;
+}
 function lendDescriptors(most: number): void {
   const fs = require("fs");
   for (const h of heldOpen) {
@@ -2901,6 +2918,48 @@ newBuiltinModule("_fs", (m) => {
       return null;
     }
   });
+  // (a file read whole at its open, as a reader looks at it again, lib/_pyjs_open.py's _renew: its path from the root,
+  // so that a later chdir changes nothing, its (device, inode), its size, and what tells that it has been written since:
+  // null while it was written so lately that another write may leave it the same time. Null in the browser, whose open()
+  // to read asks for no stat, test/open-stream.test.ts: there a reader has what the file held at its open)
+  // And when it was made, a file that replaced the replaced one often having the first's inode again (undefined births:
+  // not asked yet; false where a stat gives the time of the last change for it, as libuv does without statx)
+  let lately: { path: string; st: any } | null = null, births: boolean | undefined;
+  const born = (st: any): number => {
+    if (births === undefined) {
+      try {
+        const own = fs.statSync(process.execPath);
+        births = own.birthtimeMs !== own.ctimeMs;
+      } catch {
+        births = false;
+      }
+    }
+    return births ? st.birthtimeMs : 0;
+  };
+  fn(m, "look", (path: any) => {
+    if (typeof fs.seekFd === "function") return null;
+    try {
+      if (typeof path !== "string") path = unbox(path);
+      // (open_stream, just before at an open, has asked the same)
+      const st = lately !== null && lately.path === path ? lately.st : fs.statSync(at(path));
+      lately = null;
+      if (!st.isFile()) return null;
+      const { size, mtimeMs: ms } = st, ago = Date.now() - ms;
+      const recent = size <= 1 << 20 && ago > -20 && ago < 20;
+      return tuple([path.startsWith("/") ? path : cwd() + "/" + path, `${st.dev}:${st.ino}`, size, recent ? null : `${size}:${ms}`, born(st)]);
+    } catch {
+      return null;
+    }
+  });
+  // (the bytes of a buffer, asked for as CPython's y* argument is: contiguous, of a class's own __buffer__(0))
+  fn(m, "buffer_bytes", (x: any) => {
+    const [b, release] = O.bytesHooks.take(x) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(x)}'`);
+    try {
+      return new PyBytes(b.slice());
+    } finally {
+      release();
+    }
+  });
   // (s's size in UTF-8; -1 when a lone surrogate leaves it none)
   fn(m, "utf8_size", (s: string) => {
     let n = s.length;
@@ -2930,8 +2989,8 @@ newBuiltinModule("_fs", (m) => {
     try {
       const up = mode.includes("+"), k = mode.includes("r") ? "r" : mode.includes("w") ? "w" : mode.includes("a") ? "a" : "x";
       // (the browser's takes Linux's numbers)
-      const c = shim ? { O_WRONLY: 1, O_RDWR: 2, O_CREAT: 64, O_EXCL: 128, O_TRUNC: 512, O_APPEND: 1024 } : fs.constants;
-      const flags = (up ? c.O_RDWR : c.O_WRONLY) | (k === "r" ? 0 : c.O_CREAT | (k === "w" ? c.O_TRUNC : k === "a" ? c.O_APPEND : c.O_EXCL));
+      const c = shim ? { O_RDONLY: 0, O_WRONLY: 1, O_RDWR: 2, O_CREAT: 64, O_EXCL: 128, O_TRUNC: 512, O_APPEND: 1024 } : fs.constants;
+      const flags = (up ? c.O_RDWR : k === "r" ? c.O_RDONLY : c.O_WRONLY) | (k === "r" ? 0 : c.O_CREAT | (k === "w" ? c.O_TRUNC : k === "a" ? c.O_APPEND : c.O_EXCL));
       const p = at(lent ? Number(O.index(file)) : file), B = (globalThis as any).Buffer;
       // (the path as the program wrote it, from the current folder: "link/../f" is the system's to follow, and "f/" to
       // refuse. A browser's has no links)
@@ -2939,7 +2998,7 @@ newBuiltinModule("_fs", (m) => {
       if (shim && !lent && fs.existsSync(path) && fs.statSync(path).isDirectory()) throw Object.assign(new Error("EISDIR"), { code: "EISDIR", errno: -21 });
       // (opening to append or to update changes nothing yet, so a browser's file the document may not change is refused
       // here, as CPython's open is, not at a write that a dropped file never makes)
-      if (shim && !lent && (k === "a" || k === "r") && fs.existsSync(path)) fs.accessSync(path, 2);
+      if (shim && !lent && (k === "a" || (k === "r" && up)) && fs.existsSync(path)) fs.accessSync(path, 2);
       // (opened to update and not there: what the notebook waits for, as a read of a missing file is, fs.ts's readData)
       if (shim && !lent && k === "r" && !fs.existsSync(path)) fs.existsRead(path);
       const fd: number = lent ? p : openHeld(path, flags);
@@ -2948,9 +3007,15 @@ newBuiltinModule("_fs", (m) => {
       try { st = fs.fstatSync(fd); } catch (e: any) {
         if (!shim || fd > 2) throw e; // (the page's standard streams have no stat)
       }
+      // (a folder's descriptor is no file: the error names what open() was given, and closes nothing)
+      if (lent && st !== null && st.isDirectory()) throw markRaised(callObj(T.IsADirectoryError, [21, "Is a directory", getattr(owner, "name")]));
+      // (an os.open descriptor becomes a file's: as those opened here)
+      if (shim && lent && st !== null && fd > 2) fs.holdFd(fd);
       const file1 = st !== null && st.isFile(), chr = st !== null && !!st.isCharacterDevice?.();
       const tty = chr && isatty(fd);
       const known = lent ? cliPos.get(fd) : undefined;
+      // (opened to append, a descriptor starts at the end, whether its own writes append or not)
+      if (known !== undefined && k === "a" && file1) known.pos = st.size;
       const h = nextHeld++;
       heldFiles.set(h, {
         fd, path, flags, lent, owner: new WeakRef(owner), own: O.truth(own), key: file1 ? [st.dev, st.ino, st.mode] : null, seq: lent && known === undefined,
@@ -2970,9 +3035,41 @@ newBuiltinModule("_fs", (m) => {
     heldWaiting = f;
     return null;
   });
+  fn(m, "on_touch", (f: any) => {
+    heldTouching = f;
+    return null;
+  });
+  // (a standard stream that is a file, read whole by open(0): closed; a page's stays)
+  fn(m, "close_standard", (fd: any) => {
+    if (shim) return null;
+    try {
+      fdGone(fd);
+      fs.closeSync(fd);
+    } catch (e: any) {
+      return fderr(e);
+    }
+    return null;
+  });
   fn(m, "unhold", (h: any, close: any) => {
     try {
       return letGo(Number(h), O.truth(close));
+    } catch (e: any) {
+      return fderr(e);
+    }
+  });
+  // (its descriptor's number, asked for: the program's to use from now on, so it is never put away, and os's calls on it
+  // share this file's position; as a descriptor the program gave, it is not closed again once the program has closed it)
+  fn(m, "hfileno", (h: any) => {
+    try {
+      const f = heldFile(h);
+      heldOpen.delete(Number(h));
+      f.lent = true;
+      heldLent.add(f);
+      if (!shim) {
+        checkedFds.add(f.fd);
+        if (f.at !== null && !f.seq) cliPos.set(f.fd, f.at);
+      }
+      return f.fd;
     } catch (e: any) {
       return fderr(e);
     }
@@ -3028,6 +3125,9 @@ newBuiltinModule("_fs", (m) => {
   op("hseek", (f, off: any, whence: any) => {
     if (f.at === null) throw Object.assign(new Error("ESPIPE"), { code: "ESPIPE", errno: -29 });
     const o = Number(off), w = Number(whence), c = f.at;
+    if (w !== 0 && w !== 1 && w !== 2) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    // (the program may have closed its descriptor)
+    if (f.lent && !shim) fs.fstatSync(f.fd);
     if (shim) return fs.seekFd(f.fd, o, w);
     if (f.key === null) return 0; // (a device, always at 0)
     if (w === 1 && o === 0) return c.pos;
@@ -3077,6 +3177,7 @@ newBuiltinModule("_fs", (m) => {
     } catch {
       return null;
     }
+    lately = typeof path === "string" ? { path, st } : null;
     const chr = !!st.isCharacterDevice?.();
     if (typeof path === "number") {
       if (!(chr || st.isFIFO?.() || st.isSocket?.())) return null;
@@ -3364,18 +3465,44 @@ newBuiltinModule("os", (m) => {
     const r = m.fspath(p);
     return isinstance(r, T.bytes) ? callObj(getattr(r, "decode"), ["utf-8", "surrogateescape"]) : String(unbox(r));
   };
+  const shimFs = typeof fs.seekFd === "function";
+  const noDirFd = (dir_fd: any) => {
+    if (dir_fd !== null) raise(T.NotImplementedError, "dir_fd unavailable on this platform");
+  };
   wrap("getcwd", () => cwd());
   wrap("chdir", (p: any) => (chdir(pathStr(p)), null));
   wrap("listdir", (p: any = ".") => {
-    const names: string[] = fs.readdirSync(at(pathStr(p === null ? "." : p)));
+    const dir = at(pathStr(p === null ? "." : p));
+    let names: string[] = fs.readdirSync(dir);
+    // (a name that isn't UTF-8, which node gives as U+FFFD: its odd bytes as surrogates, os.fsdecode's, so that it names the file)
+    if (!shimFs && names.some((n) => n.includes("\ufffd"))) {
+      names = fs.readdirSync(dir, "buffer").map((b: Uint8Array) => callObj(getattr(new PyBytes(new Uint8Array(b)), "decode"), ["utf-8", "surrogateescape"]));
+    }
     // (a bytes path lists bytes names, as CPython's)
     return p !== null && isinstance(m.fspath(p), T.bytes) ? names.map((n) => callObj(getattr(n, "encode"), ["utf-8", "surrogateescape"])) : names;
   });
-  wrap("mkdir", (p: any, _mode: any = 0o777) => (fs.mkdirSync(at(pathStr(p))), null));
-  wrap("makedirs", (p: any, _mode: any = 0o777, exist_ok: any = false) => {
-    const q = at(pathStr(p));
-    if (fs.existsSync(q) && !O.truth(exist_ok)) fs.mkdirSync(q);
-    fs.mkdirSync(q, { recursive: true });
+  wrap("mkdir", (p: any, mode: any = 0o777, dir_fd: any = null) => {
+    noDirFd(dir_fd);
+    const q = pathStr(p), md = cInt(mode);
+    // (its lowest bits alone, as the system reads them: -1 is all of them)
+    fs.mkdirSync(at(q), { mode: md & 0o7777 });
+    return null;
+  });
+  m.mkdir.$sig = { args: ["path", "mode"], posonly: 0, vararg: null, kwonly: ["dir_fd"], kwarg: null, defaults: [0o777], kwdefaults: { dir_fd: null } };
+  // (mode is the last folder's, those above it as mkdir makes them: two steps in the CLI, whose recursive one gives it to
+  // all. A browser's gives it to the last one only, and must be asked once: whether a document may make a folder is asked
+  // for the one it names, never for those above it, which it may not be allowed to change)
+  wrap("makedirs", (p: any, mode: any = 0o777, exist_ok: any = false) => {
+    const q = at(pathStr(p)), md = cInt(mode);
+    const last = typeof q === "string" ? /^(.*?)\/+([^/]+)\/*$/.exec(q) : null;
+    if (fs.existsSync(q)) {
+      if (!O.truth(exist_ok)) fs.mkdirSync(q);
+    } else if (!shimFs && last !== null && last[2] !== "." && last[2] !== "..") {
+      if (last[1] !== "") fs.mkdirSync(last[1], { recursive: true });
+      fs.mkdirSync(q, { mode: md });
+      return null;
+    }
+    fs.mkdirSync(q, { recursive: true, mode: md });
     return null;
   });
   m.makedirs.$sig = { args: ["name", "mode", "exist_ok"], posonly: 0, vararg: null, kwonly: [], kwarg: null };
@@ -3430,14 +3557,21 @@ newBuiltinModule("os", (m) => {
   });
   // (P3b-2, the design note the correctness and hardening reviews cleared: file descriptors, chmod, utime, access and the terminal's size,
   // which shutil needs. In the browser worker they are web/shims/fs.ts's own (its descriptor table, its live write
-  // checks, metadata kept for the session only); in the CLI, node's on the host's files. No call takes a descriptor in
-  // place of a path, or dir_fd: supports_fd and supports_dir_fd are empty, as on a platform without them)
-  m.supports_fd = callObj(T.set, [[]]);
+  // checks, metadata kept for the session only); in the CLI, node's on the host's files. Only truncate takes a descriptor in
+  // place of a path, and none dir_fd: supports_dir_fd is empty, as on a platform without it)
+  // (made at its first read, as supports_follow_symlinks)
+  const settleFd = (value: any) => Object.defineProperty(m, "supports_fd", { value, writable: true, enumerable: true, configurable: true });
+  Object.defineProperty(m, "supports_fd", {
+    enumerable: true,
+    configurable: true,
+    get: () => {
+      const v = callObj(T.set, [[m.truncate]]);
+      settleFd(v);
+      return v;
+    },
+    set: settleFd,
+  });
   m.supports_dir_fd = callObj(T.set, [[]]);
-  const shimFs = typeof fs.seekFd === "function";
-  const noDirFd = (dir_fd: any) => {
-    if (dir_fd !== null) raise(T.NotImplementedError, "dir_fd unavailable on this platform");
-  };
   // (an operation the browser's file system doesn't do: NotImplementedError, raised before any effect)
   const fdCall = <R>(f: () => R): R => {
     try {
@@ -3475,15 +3609,17 @@ newBuiltinModule("os", (m) => {
   wrap("open", (p: any, flags: any, mode: any = 0o777, dir_fd: any = null) => {
     noDirFd(dir_fd);
     const q = pathStr(p), fl = cInt(flags), md = cInt(mode);
+    let was: any = null;
+    if (heldTouching !== null && (fl & 512) !== 0) try { was = fs.statSync(at(q)); } catch {}
     if (shimFs) {
       try {
-        return fs.openSync(at(q), fl, md);
+        return touching(was, null, 0, () => fs.openSync(at(q), fl, md));
       } catch (e: any) {
         if (e?.unsupported) raise(T.NotImplementedError, String(e.message));
         throw e;
       }
     }
-    const fd = fs.openSync(at(q), hostOpenFlags(fl, fs.constants), md);
+    const fd = touching(was, null, 0, () => fs.openSync(at(q), hostOpenFlags(fl, fs.constants), md));
     cliPos.set(fd, { pos: 0, append: (fl & 1024) !== 0 });
     checkedFds.add(fd);
     return fd;
@@ -3514,17 +3650,21 @@ newBuiltinModule("os", (m) => {
   }));
   fn(m, "write", (fd: any, data: any) => fdCall(() => {
     const f = cInt(fd);
-    const b = O.bufferOf(data);
-    if (b === undefined || b === null) raise(T.TypeError, `a bytes-like object is required, not '${typeName(data)}'`);
-    fdOpen(f);
-    if (shimFs) {
-      const n = fs.writeSync(f, b);
-      return typeof n === "number" ? n : b!.length;
+    // (its bytes as they lie: a strided memoryview is refused, a class's own __buffer__ asked)
+    const [b, release] = O.bytesHooks.take(data) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(data)}'`);
+    try {
+      fdOpen(f);
+      if (shimFs) {
+        const n = fs.writeSync(f, b);
+        return typeof n === "number" ? n : b.length;
+      }
+      const c = cliPos.get(f);
+      const n = fs.writeSync(f, b, 0, b.length, c && !c.append ? c.pos : null);
+      if (c) c.pos = c.append ? fs.fstatSync(f).size : c.pos + n;
+      return n;
+    } finally {
+      release();
     }
-    const c = cliPos.get(f);
-    const n = fs.writeSync(f, b, 0, b!.length, c && !c.append ? c.pos : null);
-    if (c) c.pos = c.append ? fs.fstatSync(f).size : c.pos + n;
-    return n;
   }));
   fn(m, "lseek", (fd: any, pos: any, how: any) => fdCall(() => {
     const f = cInt(fd), off = Number(cWide(pos, "long")), wh = cInt(how);
@@ -3542,6 +3682,97 @@ newBuiltinModule("os", (m) => {
     c.pos = base + off;
     return c.pos;
   }));
+  // (CPython's os.fdopen, Lib/os.py: open() of a descriptor)
+  m.fdopen = builtin((fd: any, ...rest: any[]) => m.fdopen.$kw([fd, ...rest], [], []), "fdopen");
+  m.fdopen.$kw = (pos: any[], names: string[], values: any[]): any => {
+    if (pos.length === 0 && names.includes("fd")) {
+      const i = names.indexOf("fd");
+      pos = [values[i]];
+      names = names.filter((_, k) => k !== i);
+      values = values.filter((_, k) => k !== i);
+    }
+    if (pos.length === 0 || pos[0] === undefined) raise(T.TypeError, "fdopen() missing 1 required positional argument: 'fd'");
+    if (!isinstance(pos[0], T.int)) raise(T.TypeError, `invalid fd type (${callObj(T.str, [typeOf(pos[0])])}, expected integer)`);
+    return callKw(getattr(importModule("_pyjs_open"), "open"), pos, names, values);
+  };
+  // (os's function name with CPython's argument parsing: each of args given once, by place or by name)
+  const clinic = (name: string, args: string[]) => {
+    const f = m[name];
+    const call = (pos: any[], names: string[], values: any[]): any => {
+      const n = pos.length + names.length;
+      if (n > args.length) raise(T.TypeError, `${name}() takes at most ${args.length} argument${args.length === 1 ? "" : "s"} (${n} given)`);
+      const a = args.map((k, i) => {
+        if (i < pos.length) return pos[i];
+        const j = names.indexOf(k);
+        return j >= 0 ? values[j] : raise(T.TypeError, `${name}() missing required argument '${k}' (pos ${i + 1})`);
+      });
+      return f(...a);
+    };
+    fn(m, name, (...a: any[]) => call(a, [], []));
+    m[name].$kw = call;
+    m[name].$argRange = [args.length, args.length];
+  };
+  // (the file cut or extended to n bytes)
+  const cutTo = (f: number, n: number): null => {
+    if (n < 0) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    touching(fs.fstatSync(f), f, n, () => fs.ftruncateSync(f, n));
+    return null;
+  };
+  wrap("truncate", (p: any, length: any) => {
+    // (CPython's path_converter with a descriptor allowed)
+    const isPath = isinstance(p, T.str) || isinstance(p, T.bytes);
+    if (!isPath && getattr(p, "__index__", null) !== null) {
+      const f = BigInt(O.index(p)), n = Number(cWide(length, "long"));
+      if (f > 2147483647n) raise(T.OverflowError, "fd is greater than maximum");
+      if (f < -2147483648n) raise(T.OverflowError, "fd is less than minimum");
+      if (f === -1n) throw markRaised(callObj(T.OSError, [14, "Bad address", p]));
+      return fdCall(() => cutTo(fdOpen(Number(f)), n));
+    }
+    if (!isPath && getattr(p, "__fspath__", null) === null) raise(T.TypeError, `truncate: path should be string, bytes, os.PathLike or integer, not ${typeName(p)}`);
+    const q = pathStr(p), n = Number(cWide(length, "long"));
+    if (q.includes("\0")) raise(T.ValueError, "truncate: embedded null character in path");
+    // (a FIFO's open would wait for its reader: only a regular file can be cut)
+    const st = fs.statSync(at(q));
+    if (st.isDirectory()) throw Object.assign(new Error("EISDIR"), { code: "EISDIR", errno: -21 });
+    if (n < 0 || !st.isFile()) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    const fd = fs.openSync(at(q), shimFs ? 1 : fs.constants.O_WRONLY | (fs.constants.O_NONBLOCK ?? 0));
+    try {
+      return cutTo(fd, n);
+    } finally {
+      fs.closeSync(fd);
+    }
+  });
+  clinic("truncate", ["path", "length"]);
+  // (written to the disk itself: a browser's file is written when its write returns)
+  for (const name of ["fsync", "fdatasync"] as const) {
+    const sync = (fd: any) => fdCall(() => {
+      // (CPython's PyObject_AsFileDescriptor)
+      if (!isinstance(fd, T.int)) {
+        const fileno = getattr(fd, "fileno", null);
+        if (fileno === null) raise(T.TypeError, "argument must be an int, or have a fileno() method.");
+        fd = callObj(fileno, []);
+        if (!isinstance(fd, T.int)) raise(T.TypeError, "fileno() returned a non-integer");
+      }
+      const f = cInt(fd);
+      if (f < 0) raise(T.ValueError, `file descriptor cannot be a negative integer (${f})`);
+      fdOpen(f);
+      if (shimFs) fs.fstatSync(f);
+      else fs[`${name}Sync`](f);
+      return null;
+    });
+    fn(m, name, sync);
+    clinic(name, ["fd"]);
+  }
+  fn(m, "ftruncate", (...a: any[]) => {
+    if (a.length !== 2) raise(T.TypeError, `ftruncate expected 2 arguments, got ${a.length}`);
+    return fdCall(() => {
+      const f = cInt(a[0]);
+      const n = Number(cWide(a[1], "long"));
+      return cutTo(fdOpen(f), n);
+    });
+  });
+  m.ftruncate.$argRange = [2, 2];
+  m.ftruncate.$kw = (pos: any[], names: string[]) => (names.length ? raise(T.TypeError, "posix.ftruncate() takes no keyword arguments") : m.ftruncate(...pos));
   fn(m, "fstat", (fd: any) => fdCall(() => statResult(fs.fstatSync(fdOpen(cInt(fd))))));
   wrap("chmod", (p: any, mode: any, dir_fd: any = null, _follow_symlinks: any = true) => {
     noDirFd(dir_fd);

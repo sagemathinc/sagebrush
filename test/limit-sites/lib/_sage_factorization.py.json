@@ -1,0 +1,7 @@
+{
+ "lib/_sage_factorization.py :: _order :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, P, Q)) from None #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "names a mathematical precondition or describes a value; refuses no size"
+ }
+}

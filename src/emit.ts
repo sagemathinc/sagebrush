@@ -1,6 +1,7 @@
 // Python AST -> JavaScript.  See PLAN.md for the value representation and
 // the shapes of generated code.
 
+import { worthWatching } from "./jit/watch";
 import * as A from "./ast";
 import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, USE, annotationOnly, closureNames, sortedNames } from "./scope";
 
@@ -104,6 +105,10 @@ const MODULE_SITES = 4096;
 export interface Compiled {
   code: string;
   lineMap: number[];
+  /** The __future__ features it is compiled with (src/frontend.ts; none for the library's). */
+  future?: number;
+  /** Its functions know their script ($src). */
+  stamped?: boolean;
 }
 
 export class Emitter {
@@ -114,13 +119,21 @@ export class Emitter {
   private moduleSites = 0;
   // (whether a class body reads a global through $M)
   private usesM = false;
+  // (the __future__ features the code is compiled with, its functions' co_flags too)
+  private future = 0;
   private counter = 0;
   private cells = 0;
 
   constructor(
     private top: Scope,
     private builtinNames: Set<string>,
-    private moduleName: string
+    private moduleName: string,
+    /** Functions with loops may be compiled without a marker (src/jit/auto.ts). */
+    private auto = false,
+    /** Its functions know the script they are from: the compiler reads their source there (src/jit/compiler.ts). */
+    private stamped = false,
+    /** A module of the library or of a package: its sites' functions are shared (src/runtime/object.ts siteMaker). */
+    private library = false
   ) {}
 
   // ------------------------------------------------------------ output
@@ -154,7 +167,7 @@ export class Emitter {
   }
 
   site(kind: string, name: string, n?: number): string {
-    return this.hoist(`R.${kind}(${q(name)}${n === undefined ? "" : ", " + n})`);
+    return this.hoist(`R.${kind}(${q(name)}${n === undefined ? "" : ", " + n}${this.library ? ", 1" : ""})`);
   }
   fail(msg: string, line = this.line): never {
     throw new SyntaxErr(msg, line);
@@ -940,7 +953,7 @@ export class Emitter {
       if (lone) steps.push(`${pt} = R.starArgs(${pt}, ${builtin})`);
       steps.push(`R.kwDone(${nt})`);
       const callerLocals = scope.kind === "module" ? "null" : `() => ${localsExpr()}`;
-      return `(${steps.join(", ")}, R.introCall(${q(f.id)}, ${pt}, ${nt}, ${vt}, [], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${e.future ? ", true" : ""}))`;
+      return `(${steps.join(", ")}, R.introCall(${q(f.id)}, ${pt}, ${nt}, ${vt}, [], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${e.future ? `, ${e.future}` : ""}))`;
     }
     if (n < 1 || n > 3) return null;
     const slots: (A.Expr | undefined)[] = [...e.args];
@@ -963,7 +976,7 @@ export class Emitter {
     const callerLocals = scope.kind === "module" ? "null" : slots[1] === undefined && slots[2] === undefined ? localsExpr() : `() => ${localsExpr()}`;
     const fn = f.id === "eval" ? "R.evalIn" : "R.execIn";
     // (a function's exec and eval run in its globals, $G)
-    return `(${pre}${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${args[3] !== undefined ? `, ${args[3]}` : e.future && fn === "R.execIn" ? ", undefined" : ""}${e.future ? ", true" : ""}))`;
+    return `(${pre}${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${args[3] !== undefined ? `, ${args[3]}` : e.future && fn === "R.execIn" ? ", undefined" : ""}${e.future ? `, ${e.future}` : ""}))`;
   }
 
   // `tuple(x for ...)`, `sum(...)`, `any(...)` etc. on the builtin: run the
@@ -1183,8 +1196,9 @@ export class Emitter {
     this.fn = saved;
     // (its class cell, as a def's: sys._sagebrush_class_cell)
     const cell = usesClass ? this.classCellOf(scope) : null;
-    if (cell !== null) return `withClassCell(${this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig)}, ${cell})`;
-    return this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig);
+    const code = this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig);
+    const f = this.future ? `R.withCoFlags(${code}, ${this.future})` : code;
+    return cell !== null ? `withClassCell(${f}, ${cell})` : f;
   }
   lambdaCode(star: string, self: string, ps: string, pro: string[], decls: string[], live: boolean, body: string, scope: Scope, defaults: string, kwdefaults: string, sig: string): string {
     return `defn(function${star} ${self}(${ps}) { ${pro.join(" ")} ${decls.length ? `let ${decls.join(", ")}; ` : ""}${live ? `const $live = R.frameEnter(); try { return ${body}; } finally { R.frameLeave($live); }` : `return ${body};`} }, "<lambda>", ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, null, $g)`;
@@ -1556,12 +1570,18 @@ export class Emitter {
     for (const l of pro) this.w(l);
     if (locals.length + decls.length) this.w(`let ${[...locals, ...decls].join(", ")};`);
     if (live) this.w("const $live = R.frameEnter(); try {");
+    const hot = this.auto && !live && scope.qualname === st.name && worthWatching(st);
+    if (hot) this.w(`const $h = ${self}.$hot, $t = $h !== undefined && $h.on ? $h.enter([${p.args.map((a) => js(a.name)).join(", ")}]) : null; if ($t !== null && $t !== true) return $t.value; try {`);
     this.indent--;
     this.splice(lines);
     this.line = st.line;
     if (live) this.w("} finally { R.frameLeave($live); }");
+    if (hot) this.w("} finally { if ($t === true) $h.leave(); }");
     this.w(`}${scope.isAsync ? ")" : ""}, ${q(st.name)}, ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, ${doc}, $g);`);
     this.w(`${f}.$line = ${st.line};`);
+    if (this.future) this.w(`${f}.$coFlags |= ${this.future};`);
+    if (this.stamped && scope.qualname === st.name) this.w(`${f}.$src = $S;`);
+    if (hot) this.w(`R.hot(${f});`);
     // (the class cell its body, or a function in it, reads for __class__ or super(): CPython's free __class__, which
     // dataclasses' slots=True points at the class it makes again; sys._sagebrush_class_cell)
     const cell = usesClass ? this.classCellOf(scope) : null;
@@ -1755,7 +1775,8 @@ export class Emitter {
 
   // ------------------------------------------------------------ module
 
-  module(body: A.Stmt[], evalMode = false): Compiled {
+  module(body: A.Stmt[], evalMode = false, future = 0): Compiled {
+    this.future = future;
     this.fn = new Fn(this.top, null, "$module$$", null);
     if (evalMode) {
       if (body.length !== 1 || body[0].k !== "Expr") this.fail("invalid syntax", body[0]?.line ?? 1);
@@ -1780,7 +1801,7 @@ export class Emitter {
     // (a module's code that names a stack function is marked live while it runs, as such a function's: namesStack)
     const live = namesStack(body);
     const head = [
-      `(function $module$$${live ? LIVE_MARK : ""}($g, R) {`,
+      `(function $module$$${live ? LIVE_MARK : ""}($g, R${this.stamped ? ", $S" : ""}) {`,
       '"use strict";',
       `const {${RUNTIME_NAMES.join(", ")}} = R;`,
       "const $G = R.realGlobals($g);",
@@ -1805,7 +1826,7 @@ export class Emitter {
     }
     out.push("})");
     lineMap.push(0);
-    return { code: out.join("\n"), lineMap };
+    return { code: out.join("\n"), lineMap, stamped: this.stamped, future };
   }
 
 }

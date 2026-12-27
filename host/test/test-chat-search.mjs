@@ -4,6 +4,7 @@
 // the person's paired clients only.
 //   bun host/test/test-chat-search.mjs
 // ci: checks.1 order=67 runner=bun
+import "../../web/own-home.mjs";
 import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
@@ -14,16 +15,21 @@ import { startHost } from "../src/main.ts";
 import { openXchat } from "../src/xchat/xchat.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { ownEntries } from "../src/release/own.ts";
+import { partKey } from "../../web/workspace/message-link.ts";
 import { check, spawnTracked, tempHome, until } from "./kit.mjs";
 import { newDevice, pairedClient } from "./client.mjs";
 import { chatId, synthChat } from "./synth-chats.mjs";
 
-// (the child a test kills half way: it makes the index of the conversations it's given, and says when it has begun)
+// (the child that's killed half way: it makes the index of the conversations it's given, and is killed as it reads a log
+//  for the nth time, so at the same point on any machine)
 if (process.argv[2] === "child") {
-  const [, , , dir, idx] = process.argv, logs = open(dir);
-  const I = new ChatIndex({ dir: idx, ids: () => [...logs.keys()], get: (id) => logs.get(id) ?? null });
-  setInterval(() => { if (!I.ready) process.stdout.write("."); }, 5);
-  await new Promise(() => {});
+  const [, , , dir, idx, nth] = process.argv, logs = open(dir);
+  let reads = 0;
+  const read = () => { if (++reads === Number(nth)) process.kill(process.pid, "SIGKILL"); };
+  const I = new ChatIndex({ dir: idx, ids: () => [...logs.keys()], get: (id) => { const l = logs.get(id); return l ? { get last() { return l.last; }, get meta() { return l.meta; }, after: (...a) => (read(), l.after(...a)), pick: (...a) => (read(), l.pick(...a)) } : null; } });
+  await until(() => I.idle, 60_000);
+  console.log(reads);
+  process.exit(0);
 }
 function open(dir) { return new Map(readdirSync(dir).map((id) => [id, new ConversationLog(join(dir, id))])); }
 
@@ -46,7 +52,7 @@ const world = (make) => {
   w.find = (query, o = {}) => w.I.search({ query, ...o });
   // (an agent's search, through the index or by reading every text)
   w.agents = (query, me = [...w.logs.keys()][0], by = () => w.I) => {
-    const x = openXchat({ dir: join(home, "x"), chats: { get: (id) => w.logs.get(id) ?? null, list: () => [...w.logs.values()].map((l) => l.meta), isRunning: () => false }, ...(by ? { index: by } : {}) });
+    const x = openXchat({ dir: join(home, "x"), chats: { get: (id) => w.logs.get(id) ?? null, titleOf: (id) => w.logs.get(id)?.meta.title ?? "", list: () => [...w.logs.values()].map((l) => l.meta), isRunning: () => false }, ...(by ? { index: by } : {}) });
     return x.search(me, query);
   };
   w.turn = (id, turn, event) => w.logs.get(id).append("turn.event", { turn_id: turn, agent: "claude", event });
@@ -139,19 +145,36 @@ await w.start();
   x.I.stop();
 }
 
+// ---- where a message is: just said, and once its texts are in the file; one sent again, where it is now
+{
+  const p = blank(), log = () => p.logs.get(A), say = (id, text) => log().append("chat.message", { id, author: "person", text });
+  await p.start();
+  say("p1", "first"); say("p2", "taken back"); say("p2", "sent again"); p.turn(A, "t1", { type: "turn_started" });
+  for (const m of ["a", "b"]) for (const text of [`said ${m}`, " and more"]) p.turn(A, "t1", { type: "text_delta", message: m, revision: 0, text });
+  const last = log().last, seqs = [1, last - 5, last - 4, last - 3, last - 1], places = () => [p.I.seqOf(A, "p1"), p.I.seqOf(A, "p2"), p.I.seqOf(A, "t1"), ...["a", "b"].map((m) => p.I.seqOf(A, "t1", partKey(m)))];
+  const now = places();
+  p.turn(A, "t1", { type: "turn_finished", outcome: "completed" });
+  await p.quiet(); p.I.stop(); await p.start(); await p.quiet();
+  const kept = places();
+  ok(JSON.stringify(now) === JSON.stringify(seqs) && JSON.stringify(kept) === JSON.stringify(seqs), "where a message is, as it's said and after a start: one sent again is where it was sent last", { seqs, now, kept });
+  p.I.removed(A);
+  ok(p.I.seqOf(A, "p1") === null, "…and nowhere once its conversation is removed");
+  p.I.stop();
+}
+
 // ---- killed half way, and started again
 {
   const x = world((d) => { for (let i = 1; i <= 12; i++) synthChat(d, { id: chatId(i), title: `k${i}`, turns: 120, say: () => ({ calls: 4 }) }); });
-  let kills = 0;
-  for (let i = 0; i < 4; i++) {
-    const p = spawnTracked(process.execPath, [import.meta.filename, "child", x.chats, x.idx], { stdio: ["ignore", "pipe", "inherit"] });
-    await new Promise((r) => p.stdout.once("data", r));
-    await new Promise((r) => setTimeout(r, 120 + 90 * i));
-    const gone = new Promise((r) => p.on("exit", r));
-    p.kill("SIGKILL");
-    await gone; kills++;
+  // (each at another read; a whole run has 60 of them, so none of these comes to its end)
+  const ends = [], sizes = [];
+  for (const nth of [9, 10, 11, 12]) {
+    const p = spawnTracked(process.execPath, [import.meta.filename, "child", x.chats, x.idx, String(nth)], { stdio: ["ignore", "inherit", "inherit"] });
+    ends.push(await new Promise((r) => p.on("exit", (code, signal) => r(signal ?? code))));
+    sizes.push(x.rows().length);
   }
-  const half = x.rows().length;
+  // (opened only: it's given no log to go on with)
+  new ChatIndex({ dir: x.idx, ids: () => [...x.logs.keys()], get: () => null, log: (t) => x.said.push(t) }).stop();
+  const opened = x.rows().length;
   await x.start(); await x.quiet();
   x.I.stop();
   const after = x.rows();
@@ -159,10 +182,36 @@ await w.start();
   y.logs = x.logs;
   await y.start(); await y.quiet();
   y.I.stop();
-  ok(half > 0 && half < after.length, `killed ${kills} times on its way: what was in stays in`, { half, all: after.length });
+  ok(ends.every((e) => e === "SIGKILL") && sizes[0] > 0 && sizes.every((n, i) => n >= (sizes[i - 1] ?? 0) && n < after.length), `killed ${ends.length} times on its way: what was in stays in`, { ends, sizes, all: after.length });
+  ok(opened === sizes.at(-1) && !x.said.length, "…and is there as it's opened again, before anything is read anew", { opened, sizes, said: x.said });
   ok(JSON.stringify(after) === JSON.stringify(y.rows()), "…then all of it is, each text once, as in one made at once", { after: after.length, fresh: y.rows().length });
   await y.start();
   ok((await y.find("Question 7:")).hits.length > 10 && !y.said.length, "opened again with nothing new: as it was", y.said);
+
+  // ---- killed with texts to be written again: those not in yet, as a turn goes on in the next part of the log; and one
+  //      that was in, of a call that ends long after another began
+  const long = (i, turn_id = `t${i}`, ev = (event) => ["turn.event", { turn_id, agent: "claude", event }], call = (call, o) => ev({ type: "tool_call_finished", call, status: "ok", duration_ms: 1, ...o })) => [
+    ["chat.message", { id: `p${i}`, author: "person", text: "go", turn_id }], ev({ type: "turn_started" }),
+    ...["a", "b"].map((c) => ev({ type: "tool_call_started", call: c, tool: "terminal", name: "Bash", summary: `run ${c}` })),
+    ...Array.from({ length: 496 }, (_, n) => ev({ type: "tool_output", call: "b", text: `line ${n}\n` })),
+    call("b", { body: "done" }), call("a", { body: "x".repeat(135_000) + "tailword" }), ev({ type: "turn_finished", outcome: "completed" }),
+  ];
+  for (const [what, make, nth, had] of [
+    ["not in yet", { turns: 3, say: (i) => ({ calls: 4, ...(i === 2 ? { person: "x".repeat(1_048_600) } : {}) }) }, 2, false],
+    ["that were in", { turns: 1, events: long }, 3, true],
+  ]) {
+    const big = world((d) => synthChat(d, { id: A, title: "long", ...make }));
+    const p = spawnTracked(process.execPath, [import.meta.filename, "child", big.chats, big.idx, String(nth)], { stdio: ["ignore", "inherit", "inherit"] });
+    const end = await new Promise((r) => p.on("exit", (code, signal) => r(signal ?? code)));
+    const torn = new Database(join(big.idx, "index.db"), { readonly: true }), n = (sql) => torn.query(sql).get().n;
+    const stale = n("SELECT count(*) AS n FROM units WHERE stale = 1"), docs = n("SELECT count(*) AS n FROM docs WHERE unit IN (SELECT n FROM units WHERE stale = 1)");
+    torn.close();
+    await big.start(); await big.quiet(); big.I.stop();
+    const z = world(() => {});
+    z.logs = big.logs;
+    await z.start(); await z.quiet(); z.I.stop();
+    ok(end === "SIGKILL" && stale > 0 && docs > 0 === had && JSON.stringify(big.rows()) === JSON.stringify(z.rows()), `killed with texts ${what}, to be written again: they are, as in one made at once`, { end, stale, docs, rows: big.rows().length, fresh: z.rows().length });
+  }
 
   // ---- damaged
   y.I.stop();
@@ -265,6 +314,12 @@ await w.start();
   call("c7", "long"); over("c7", { body: `${"b".repeat(4200)}dragonfruit${"b".repeat(9000)}` }); call("c8", "a's"); over("c8", { body: "a".repeat(8050) }); await x.quiet();
   ok(await n("dragonfruit") === 1 && await n("…") === 0, "all of a long body, and nothing that isn't in it");
 
+  // (a result of another kind than text)
+  for (const [i, body] of [7, true, ["papaya"], { a: "papaya" }, { toString: 1 }].entries()) { call(`odd${i}`, `odd ${i}`); over(`odd${i}`, { body }); }
+  call("odd9", "odd 9"); over("odd9", { diff: { path: { toString: 1 }, before: "", after: "" } });
+  tell("odd", "after the papaya"); await x.quiet();
+  ok(!x.I.problem && x.I.ready && await n("after the papaya") === 1 && await n("papaya") === 3 && await n("odd 3") === 1, "a tool's result that isn't text, and one that can't be read as one: everything else is found", x.said);
+
   // (the index holds the redacted text: whole first, then in parts)
   for (const [id, at] of [["k1", 5990], ["k2", 31_985], ["k3", 30_990]]) { call(id, id); over(id, { body: `${"c".repeat(at)} ${KEY} the ${id} end${"c".repeat(3000)}` }); }
   write("k4", KEY.slice(0, 20)); x.turn(A, "t1", { type: "text_delta", message: "k4", revision: 1, text: `${KEY.slice(20)} was it` }); await x.quiet();
@@ -272,6 +327,33 @@ await w.start();
   ok(parts.every((k) => k === 0) && await n("[key] the k") === 3 && await n("[key] was it") === 1, "no part of a credential, wherever a long text is cut", parts);
   x.I.stop();
   ok(!x.rows().some((r) => r.text.includes(KEY.slice(0, 12))) && !readFileSync(join(x.idx, "index.db")).includes(KEY.slice(0, 12)), "…nor in its file");
+}
+
+// ---- an agent finds a text by what chat_read shows of it
+{
+  const x = blank(), KEY = `sk-ant-${"Ab1".repeat(12)}`, tell = (id, text) => x.logs.get(A).append("chat.message", { id, author: "person", text });
+  await x.start();
+  const inside = `${KEY.slice(0, 12)}\u200b${KEY.slice(12)}`, tail = `${KEY}\u200bplum`;
+  tell("i1", `the lychee ${inside}`); tell("i2", `the lychee ${tail}`); tell("i3", "the \u{1f469}\u200d\u{1f680} lychee"); await x.quiet();
+  for (const by of [() => x.I, null]) {
+    const got = await x.agents("lychee", A, by), none = [await x.agents(KEY.slice(0, 10), A, by), await x.agents("plum", A, by)], astro = await x.agents("\u{1f469}\u200d\u{1f680} lychee", A, by);
+    ok(got.split("the lychee [key]\n").length + (got.endsWith("the lychee [key]") ? 1 : 0) === 3 && none.every((r) => r.includes("(nothing found)")) && astro.includes("\u{1f469}\u{1f680} lychee"), `an agent finds a text by what it would read of it, ${by ? "through the index" : "or by reading every chat"}`, { got, none, astro });
+  }
+  // (hidden characters in a word: it's found by the word that is read; and in the query too)
+  tell("i4", "the blue\u200bberry\r\npie"); x.turn(A, "t9", { type: "turn_started" });
+  x.turn(A, "t9", { type: "message_revised", message: "m1", revision: 1 }); x.turn(A, "t9", { type: "text_delta", message: "m1", revision: 1, text: "a goose\u00ad" }); x.turn(A, "t9", { type: "text_delta", message: "m1", revision: 1, text: "\u2060berry too" });
+  x.turn(A, "t9", { type: "tool_call_started", call: "k1", tool: "terminal", name: "Bash", summary: "pick rasp\ufeffberry" });
+  for (const state of ["as it's written", "done"]) {
+    if (state === "done") x.turn(A, "t9", { type: "turn_finished", outcome: "completed" });
+    await x.quiet();
+    for (const by of [() => x.I, null]) {
+      const got = []; for (const q of ["blueberry", "BLUE\u200bberry", "blueberry\npie", "gooseberry too", "raspberry"]) got.push(await x.agents(q, A, by));
+      const none = await x.agents("\u200b\u200b\u200b", A, by);
+      ok(got.slice(0, 3).every((r) => r.includes("> the blueberry\n> pie") && r.split("UTC:").length === 2) && got[3].includes("> a gooseberry too") && got[4].includes("pick raspberry") && none.includes("(nothing found)"), `a word with hidden characters in it, ${state}: found as it's read, once, ${by ? "through the index" : "or by reading every chat"}`, { got, none });
+    }
+  }
+  ok((await x.find("blue\u200bberry")).hits.length === 1 && (await x.find("berry")).hits.length === 3, "…the person's own search has each text once, as the page has it", (await x.find("berry")).hits);
+  x.I.stop();
 }
 
 // ---- searched while it reads, and as conversations go
@@ -310,7 +392,7 @@ await w.start();
 {
   const x = blank(A, B); x.logs.get(A).append("chat.message", { id: "m", author: "person", text: "a marmot" }); await x.start();
   let now = 0, most = 0; const slow = { texts: async (...a) => { most = Math.max(most, ++now); await new Promise((f) => setTimeout(f, 5)); now--; return x.I.texts(...a); } };
-  const chats = { get: (id) => x.logs.get(id) ?? null, list: () => [...x.logs.values()].map((l) => l.meta), isRunning: () => false }, X = openXchat({ dir: join(home, "x"), chats, index: () => slow });
+  const chats = { get: (id) => x.logs.get(id) ?? null, titleOf: (id) => x.logs.get(id)?.meta.title ?? "", list: () => [...x.logs.values()].map((l) => l.meta), isRunning: () => false }, X = openXchat({ dir: join(home, "x"), chats, index: () => slow });
   const all = await Promise.all(Array.from({ length: 20 }, () => X.search(A, "marmot"))), found = all.filter((t) => t.includes("a marmot")).length;
   ok(most === 1 && found >= 5 && all.every((t) => t.includes("a marmot") || /wait for/.test(t)) && (await X.search(A, "marmot")).includes("a marmot"), "an agent's searches: one at a time, the ones beyond a few refused, and then it can search again", { most, found });
   let open; const gate = new Promise((f) => { open = f; }), Y = openXchat({ dir: join(home, "x"), chats, index: () => ({ texts: async (q, ...a) => { if (q === "slow one") await gate; return x.I.texts(q, ...a); } }) });
@@ -378,6 +460,13 @@ w.I.stop();
   const search = async (p) => { for (let i = 0; i < 100; i++) { const r = await client.call("chat.search", p); if (r.error || !r.result.reading) return r; await new Promise((f) => setTimeout(f, 50)); } };
   const r = await search({ query: "quokka" });
   ok(r.result?.hits.length === 1 && r.result.hits[0].conversation === C && r.result.hits[0].entry === "p3", "chat.search: a message far back in a conversation", r);
+  const place = async (p) => (await client.call("chat.place", { conversation: C, ...p })), first = (await client.call("chat.events", { conversation: C, after: 0, max: 200 })).result.events;
+  const began = (f) => first.find(f)?.seq, said = began((e) => e.method === "chat.message" && e.params.id === "p3"), told = began((e) => e.params.turn_id === "t3" && e.params.event?.type === "message_revised");
+  const got = [await place({ entry: "p3" }), await place({ entry: "t3", part: partKey("m3") }), await place({ entry: "t3" })].map((x) => x.result?.seq);
+  ok(said > 0 && got[0] === said && got[1] === told && got[2] > said && got[2] <= told, "chat.place: where the person's message, one of an agent's, and a turn began", { got, said, told });
+  const nowhere = [await place({ entry: "p999" }), await place({ entry: "t3", part: "zzzzzzz" }), await place({ entry: "p3' OR 1=1 --" })];
+  ok(nowhere.every((x) => x.result?.seq === null), "…null for one that isn't there, whatever the id is", nowhere);
+  ok((await place({ entry: 5 })).error?.code === -32602 && (await place({ conversation: chatId(999), entry: "p3" })).error?.code === -32602, "…and refused for no id, or no conversation");
   const id = (await client.call("chat.create", { agent: "claude" })).result.conversation.id;
   await client.call("chat.send", { conversation: id, id: "q1", text: "tell me of the axolotl" });
   ok(await until(async () => (await client.call("chat.search", { query: "axolotl" })).result?.hits.length === 2, 10_000), "what's said now, and the agent's answer to it");

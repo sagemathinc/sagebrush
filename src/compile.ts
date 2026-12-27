@@ -6,15 +6,15 @@ import { runInThisContext, Script } from "vm";
 import { createHash } from "crypto";
 import { homedir } from "os";
 import { initParser, parse, PySyntaxError } from "./parse";
-import { rawTree } from "./frontend";
+import { rawTree, CO_FUTURE_BARRY_AS_BDFL } from "./frontend";
 import { astValue } from "./ast-tree";
 import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { PyScanner } from "./py-scan";
-import { analyze, SyntaxErr } from "./scope";
-import { Emitter, Compiled } from "./emit";
+import { analyze, closureNames, Scope, SyntaxErr } from "./scope";
+import { Emitter, Compiled, cleanDoc } from "./emit";
 import { encodeLineMap, expandLineMap } from "./linemap";
-import { R, ENTRY_FILE, ENTRY_NAME, frameState } from "./runtime/index";
+import { R, ENTRY_FILE, ENTRY_NAME, frameState, type ScriptInfo, stacksAreText } from "./runtime/index";
 import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSError } from "./runtime/modules";
 import { dictDelete, StrLayout, callObj, getattr, isinstance, toPyExc } from "./runtime/object";
 import type { ParseWarning } from "../pyparse/src/index";
@@ -24,6 +24,9 @@ import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
 import { rememberNumpy } from "./jit/dispatch";
+import "./jit/matlab-dispatch";
+import { keep } from "./jit/auto";
+import { auto } from "./jit/state";
 import { intDigits } from "./runtime/format";
 import { readSource } from "./runtime/source-coding";
 
@@ -59,9 +62,20 @@ export interface CompileOptions {
   transform?: (tree: any) => void;
   /** a %%time or %%timeit cell's: the number of its lines before its body (magic-syntax.ts cellMagicBodyStart) */
   cellMagicBody?: number;
-  /** compile()'s optimize, and its or its caller's `from __future__ import annotations` (frontend.ts parse) */
+  /** compile()'s optimize, its or its caller's __future__ features, and PyCF_ALLOW_TOP_LEVEL_AWAIT (frontend.ts parse) */
   optimize?: number;
-  future?: boolean;
+  future?: number;
+  topAwait?: boolean;
+  /** compile()'s PyCF_DONT_IMPLY_DEDENT: single mode's source must end its own blocks */
+  noImpliedDedent?: boolean;
+  /** the source is an expression's (exec of a code object compiled to eval): a string there is no docstring */
+  expression?: boolean;
+  /** functions with loops may be compiled without a marker (src/jit/auto.ts) */
+  auto?: boolean;
+  /** its functions know their script: a person's code, whose cells define a name again and again */
+  stamped?: boolean;
+  /** a module of the library or of a package (src/emit.ts Emitter) */
+  library?: boolean;
   /** told the parser's SyntaxWarnings (syntaxWarnings: warnings.warn_explicit's), as they are found */
   warn?: (w: ParseWarning) => void;
 }
@@ -97,8 +111,17 @@ export function compile(source: string, filename: string, moduleName: string, ev
   const hook = opts.sage ? "__pyjs_sage_displayhook__" : "__pyjs_displayhook__";
   if (single === "cell") displayLast(mod.body, source, opts, hook);
   else if (single) displayExprs(mod.body, hook);
+  else if (mod.doc !== undefined && !evalMode && !opts.library && !opts.expression) {
+    // (a module's docstring is its __doc__, set where it stands, as CPython's compiler has it. Not the library's own
+    // files', whose texts are about this implementation)
+    const [st] = mod.body;
+    if (st?.k === "Expr" && st.value.k === "Const" && st.value.value.t === "str") {
+      const value: typeof st.value = { ...st.value, value: { t: "str", v: cleanDoc(st.value.value.v) } };
+      mod.body[0] = { k: "Assign", doc: true, line: st.line, targets: [{ k: "Name", line: st.line, id: "__doc__" }], value };
+    }
+  }
   try {
-    return new Emitter(analyze(mod), builtinNames, moduleName).module(mod.body, evalMode);
+    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library).module(mod.body, evalMode, mod.future);
   } catch (e) {
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;
@@ -355,7 +378,7 @@ const NO_DOCSTRINGS = (process.env?.SAGEBRUSH_PRECOMPILE_NODOC ?? "").split(",")
 const strippedDocs = (rel: string) => NO_DOCSTRINGS.some((p) => rel.startsWith(p));
 /** Removes the docstrings from CPython's tree: each class and function body's becomes a pass in its place (so the
  * body keeps its shape and no later string literal becomes the docstring), and a module's is removed (so a following
- * `from __future__` import stays first; a module docstring isn't compiled into the code in any case). */
+ * `from __future__` import stays first; a library module's docstring isn't compiled into the code in any case). */
 export function stripDocstrings(node: any): void {
   if (node === null || typeof node !== "object") return;
   if (Array.isArray(node)) {
@@ -388,19 +411,48 @@ if (recording !== null) {
 }
 
 const DIGEST_BYTES = 32;
+// A check of a function compiled without a marker found a wrong result: the report stays on this machine.
+if (process.versions?.node) keep.report = (text) => {
+  if (isConfined()) return "_njit.report() shows it";
+  let dir = process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
+  for (const d of ["", "sagebrush", "jit-reports"]) {
+    dir = join(dir, d);
+    if (!existsSync(dir)) mkdirSync(dir);
+  }
+  const file = join(dir, `${createHash("sha256").update(text).digest("hex").slice(0, 16)}.txt`);
+  writeAtomic(file, text);
+  return `the report is in ${file}`;
+};
+R.jitProblem = (line: string) => {
+  try { callObj(getattr(getattr(R.importModule("sys"), "stderr"), "write"), [line + "\n"]); } catch {}
+};
+
+/** Whether its functions may be compiled without a marker: the setting now, or one it can make itself (R.hot decides). */
+const watching = (source: string) => auto.on || /compile_loops|_njit/.test(source);
+
+/** A module's source: its text, or, for a file of the embedded library, what reads it (sourceOnUse). */
+type Source = string | (() => string);
+const textOf = (source: Source): string => (typeof source === "string" ? source : source());
+
 // The compiled module, from the cache when there.
-function compileCached(source: string, filename: string, name: string, sage: boolean, jsName: string): { compiled: Compiled; script: Script } {
-  const pre = precompiled(source, filename, name, sage);
+function compileCached(given: Source, filename: string, name: string, sage: boolean, jsName: string): { compiled: Compiled; script: Script } {
+  // (a file of the embedded library with a cache: the build id in the folder's name hashes the library's every file, so
+  // the file's name is its key, and with its code there its source is never read, nor its blob unpacked,
+  // src/lib-embed.ts)
+  const kept = typeof given === "function" && recording === null && compileCacheDir() !== null;
+  let source = kept ? "" : textOf(given);
+  const pre = kept ? null : precompiled(source, filename, name, sage);
   if (pre !== null) return { compiled: pre, script: new Script(pre.code, { filename: jsName }) };
   if (recording !== null && precompiledPath(filename) !== null) {
-    const compiled = compile(source, filename, name, false, false, strippedDocs(precompiledPath(filename)!) ? { sage, transform: stripDocstrings } : { sage });
+    const compiled = compile(source, filename, name, false, false, strippedDocs(precompiledPath(filename)!) ? { sage, library: true, transform: stripDocstrings } : { sage, library: true });
     recording[precompiledKey(name, sage)] = { code: compiled.code, lineMap: encodeLineMap(compiled.lineMap) as any, path: precompiledPath(filename)! };
     return { compiled, script: new Script(compiled.code, { filename: jsName }) };
   }
   // (a package's module too, by its checked bytes, which the key covers)
-  const dir = filename.startsWith(libDir()) || mounted.has(filename) ? compileCacheDir() : null;
+  const library = libRelPath(filename) !== null || mounted.has(filename);
+  const dir = library ? compileCacheDir() : null;
   if (dir !== null) {
-    const key = createHash("sha256").update(name + "\0" + (sage ? "1" : "0") + "\0" + source).digest("hex").slice(0, 32);
+    const key = createHash("sha256").update(name + "\0" + (sage ? "1" : "0") + "\0" + (kept ? "lib\0" + filename : source)).digest("hex").slice(0, 32);
     const jsonPath = join(dir, key + ".json");
     const v8Path = join(dir, key + ".v8");
     // an entry is used only when whole: its code's hash recorded beside it
@@ -414,7 +466,8 @@ function compileCached(source: string, filename: string, name: string, sage: boo
       if (lineMap !== null) compiled = { code: c.code, lineMap };
     } catch {}
     if (compiled === null) {
-      compiled = compile(source, filename, name, false, false, { sage, warn: syntaxWarnings(filename) });
+      if (kept) source = textOf(given);
+      compiled = compile(source, filename, name, false, false, { sage, library: true, warn: syntaxWarnings(filename) });
       writeAtomic(jsonPath, JSON.stringify({ code: compiled.code, lineMap: encodeLineMap(compiled.lineMap), sum: sum(compiled.code) }));
     }
     // V8's data is checked against the SHA-256 written before it: V8 checks its version, flags and source length but
@@ -436,7 +489,7 @@ function compileCached(source: string, filename: string, name: string, sage: boo
     }
     return { compiled, script };
   }
-  const compiled = compile(source, filename, name, false, false, { sage, warn: syntaxWarnings(filename) });
+  const compiled = compile(source, filename, name, false, false, { sage, auto: !library && watching(source), stamped: true, library, warn: syntaxWarnings(filename) });
   return { compiled, script: new Script(compiled.code, { filename: jsName }) };
 }
 
@@ -454,8 +507,8 @@ export function scriptName(path: string): string {
 // executions running, for sys._getframe's proof that a stack is complete
 // (src/runtime/index.ts).  Built from text, in a script of its own, so that
 // its name and script survive bundling and minification.
-const pyEntry: (code: any, g: any, R: any, state: typeof frameState) => any = runInThisContext(
-  `(function ${ENTRY_NAME}(code, g, R, state) { state.entryDepth++; try { return code(g, R); } finally { state.entryDepth--; } })`,
+const pyEntry: (code: any, g: any, R: any, state: typeof frameState, info: ScriptInfo) => any = runInThisContext(
+  `(function ${ENTRY_NAME}(code, g, R, state, info) { state.entryDepth++; try { return code(g, R, info); } finally { state.entryDepth--; } })`,
   { filename: ENTRY_FILE },
 );
 
@@ -466,7 +519,7 @@ const pyEntry: (code: any, g: any, R: any, state: typeof frameState) => any = ru
 let moduleRuns = 0;
 // (keys: the sys.modules names it is kept under, `name` unless given; pkg: its __package__, which relative imports read,
 // when that isn't its name's: the library's own sagebrush package, libraryPackage; `-m`'s __main__, runpy's)
-export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string, m: any = R.newModule(name)): any {
+export function execModule(source: Source, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string, m: any = R.newModule(name)): any {
   made?.(m);
   m.__file__ = filename;
   m.__package__ = pkg ?? (isPackage ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "");
@@ -488,11 +541,14 @@ export function execModule(source: string, filename: string, name: string, isPac
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
-  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), sage, module: true });
+  // (its lines: read when a traceback, a warning or the loop compiler asks for them)
+  let lines: string[] | undefined;
+  const info: ScriptInfo = { filename, get lines() { return (lines ??= textOf(source).split("\n")); }, lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(m), sage, module: true, get library() { return libRelPath(filename); }, stamped: compiled.stamped, future: compiled.future ?? 0 };
+  R.scripts.set(jsName, info);
   const fn = script.runInThisContext();
   try {
     if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
-    pyEntry(fn, m, R, frameState);
+    pyEntry(fn, m, R, frameState, info);
   } catch (e) {
     for (const k of keys) dictDelete(R.sysModules, k);
     throw e;
@@ -603,13 +659,16 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
     for (const w of held!.splice(0)) if (w.lineno < line || (w.lineno === line && w.offset < offset)) warn(w);
   };
   try {
-    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single" || mode === "check-single", warned ? copts : { ...copts, warn: held !== null ? (w) => held.push(w) : syntaxWarnings(filename) });
+    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single" || mode === "check-single", warned ? { ...copts, auto: watching(src), stamped: true } : { ...copts, auto: watching(src), stamped: true, warn: held !== null ? (w) => held.push(w) : syntaxWarnings(filename) });
     // (a cell typed with a line break after its last backslash, `print(1) \` and a line break, is read as IPython reads
     //  it, its line break not doubled: the continued line never ends, and the cell is incomplete input)
     //  (only a cell whose own last character is LF: one ending in CR, LF CR say, is a line break the session's LF
     //  completes, as IPython's added LF does)
     if (mode === "cell" && /\\\r?\n\n$/.test(src)) parse(src.slice(0, -1), filename, "exec", copts);
     if (mode === "check-single") checkSingle(src, filename, copts);
+    // (single mode's own grammar says whether the source ends its blocks; the compiler reads it as exec's.
+    //  Sage code, whose syntax that grammar doesn't have, is left to checkSingle)
+    if (mode === "check-single" && !copts.sage) rawTree(src, filename, "single", undefined, 0, undefined, ((copts.future ?? 0) & CO_FUTURE_BARRY_AS_BDFL) !== 0, copts.noImpliedDedent);
     if (held !== null) release(Infinity, 0);
   } catch (err) {
     let e = err;
@@ -628,13 +687,49 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
         e = w;
       }
     }
+    if (e instanceof PySyntaxError && e.type === "NotImplementedError") throw R.raiseExc(R.T.NotImplementedError(e.msg));
     if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && inCellMagicBody(incompleteCell(e, src, copts), copts)) || e);
     throw e;
   }
-  if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
+  if (mode === "check" || mode === "check-eval" || mode === "check-single") return compiled.future ?? 0;
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
-  R.scripts.set(jsName, { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns), sage: copts.sage });
-  return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState);
+  const info: ScriptInfo = { filename, lines: src.split("\n"), lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(ns), sage: copts.sage, stamped: true, optimize: copts.optimize, future: compiled.future ?? 0 };
+  R.scripts.set(jsName, info);
+  return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState, info);
+};
+
+// (parsed once for a script, and looked up once for a line: only a call of exec or eval by another name asks)
+const scopesOf = new WeakMap<object, { top: Scope | null; names: Map<string, Set<string>> }>();
+R.loader.localNames = (script, line, inClass): Set<string> | null => {
+  let known = scopesOf.get(script);
+  if (known === undefined) {
+    let top: Scope | null = null;
+    // (the text of an exec, a module or a cell; or eval's, which may be an expression over several lines)
+    for (const mode of ["exec", "eval"] as const) {
+      try {
+        top = analyze(parse(script.lines.join("\n"), "", mode, { sage: script.sage, future: script.future }));
+        break;
+      } catch {}
+    }
+    scopesOf.set(script, (known = { top, names: new Map() }));
+  }
+  if (known.top === null) return null;
+  const key = `${inClass}${line}`;
+  let names = known.names.get(key);
+  if (names !== undefined) return names;
+  known.names.set(key, (names = new Set()));
+  const visit = (s: Scope) => {
+    for (const [node, c] of s.children) {
+      if ((node as { line?: number }).line === line && (c.kind === "class") === inClass) {
+        for (const set of [c.bound, c.params, c.iterVars]) for (const n of set) if (!c.globals.has(n)) names.add(n);
+        // (an enclosing function's name only where the code here uses it, CPython's free variable)
+        if (!inClass) for (const n of closureNames(c).frees) names.add(n);
+      }
+      visit(c);
+    }
+  };
+  visit(known.top);
+  return names;
 };
 
 // importlib.resources over the files Sagebrush carries (lib/importlib/resources): a file of the embedded library or of
@@ -662,9 +757,9 @@ R.loader.resourceNames = (dir: string): string[] | null => {
 };
 
 // CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
-R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => {
+R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number, barry = false, noImpliedDedent = false) => {
   try {
-    return astValue(rawTree(src, filename, mode, syntaxWarnings(filename), intDigits.max, featureVersion));
+    return astValue(rawTree(src, filename, mode, syntaxWarnings(filename), intDigits.max, featureVersion, barry, noImpliedDedent));
   } catch (e) {
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
@@ -792,6 +887,10 @@ const fileRead = (p: string) => {
     throw (R.T as any).ImportError(String(e?.message ?? e));
   }
 };
+// A module's source to run it from: the CLI's embedded library's is read only when used (compileCached, execModule); any
+// other file's text, now (the browser's library too, whose missing part is an ImportError here, before the module is
+// registered).
+const sourceOnUse = (p: string): Source => (BUILD_ID !== undefined && embedded !== undefined && !mounted.has(p) && p.startsWith(LIB_VIRTUAL + "/") ? () => fileRead(p) : fileRead(p));
 export function libDir(): string {
   return embedded !== undefined ? LIB_VIRTUAL : resolvePath(__dirname, "../../lib");
 }
@@ -853,7 +952,7 @@ function libraryPackage(rest: string, also: string | null): any {
         libraryModules.set(rest, m);
         Object.defineProperty(m, R.IMPORT_NAME, { value: LIB_PACKAGE + rest, enumerable: false });
       };
-      return execModule(fileRead(file), file, PUBLIC_PACKAGE + rest, isPackage, false, made, keys, pkg);
+      return execModule(sourceOnUse(file), file, PUBLIC_PACKAGE + rest, isPackage, false, made, keys, pkg);
     } catch (e) {
       // (one that raised is gone from sys.modules, execModule, and from here: the next import runs it again)
       libraryModules.delete(rest);
@@ -908,8 +1007,8 @@ R.loader.load = (name: string) => {
 // A module file a sys.path search found: read once, offered to R.loader.admit (which may refuse it before any of
 // it runs: the notebook's import rule, web/worker.ts) with the very text that then runs.
 function execPathFile(dir: string, file: string, name: string, isPackage: boolean): any {
-  const text = fileRead(file);
-  if (R.loader.admit && !isVirtual(dir) && !mounted.has(file)) R.loader.admit(name, resolvePath(process.cwd(), cwdPath(file)), text);
+  const text = sourceOnUse(file);
+  if (R.loader.admit && !isVirtual(dir) && !mounted.has(file)) R.loader.admit(name, resolvePath(process.cwd(), cwdPath(file)), textOf(text));
   return execFile(text, file, name, isPackage);
 }
 // The portions of namespace package `leaf` in `dirs`, or null if a module or package of the name is there
@@ -967,7 +1066,7 @@ R.loader.nsPath = (m: any) => {
 // the module made from it is remembered as the set's, by identity, as soon as
 // it is made, for R.loader.graded's check when an import finds it in
 // sys.modules under any name.
-function execFile(text: string, file: string, name: string, isPackage: boolean): any {
+function execFile(text: Source, file: string, name: string, isPackage: boolean): any {
   const k = optKeys.get(file);
   if (k === undefined) return execModule(text, file, name, isPackage);
   gradedFile(k.id, name);

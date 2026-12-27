@@ -32,6 +32,8 @@ const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) conso
 // (the CLI's KaTeX exports its layout tree, a private export the sizes of TikZ nodes' text are read from)
 check("cli-katex-layout-tree", /renderToHTMLTree/.test(readFileSync(new URL("../../build/cli/sagebrush-latex.cjs", import.meta.url).pathname, "utf8")), null);
 const dir = mkdtempSync(join(tmpdir(), "sb-latex-cli-"));
+// (node's compile cache in it too, so nothing of the run is left in the shared one: the bundle run from a new folder would leave two files of 96 MB)
+process.env.NODE_COMPILE_CACHE = join(dir, "compile-cache");
 
 const TALK = String.raw`\documentclass[aspectratio=169]{beamer}
 \usetheme{Madrid}

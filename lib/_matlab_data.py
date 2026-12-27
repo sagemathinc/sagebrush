@@ -1,6 +1,6 @@
 """MATLAB's data analysis and signal functions, for lib/_matlab.py: filter,
-conv2 and filter2, gradient and del2, detrend, cov and corrcoef, prctile and
-quantile, and the moving-window statistics.  Each registers a built-in in
+conv2 and filter2, xcorr, gradient and del2, detrend, cov and corrcoef,
+prctile and quantile, and the moving-window statistics.  Each registers a built-in in
 _matlab's table (_bs/_bi), the same way lib/_matlab.py's do.  An option these
 do not implement is refused with an error, never ignored.
 """
@@ -203,6 +203,9 @@ def _conv2_shape(C, ma, na, mb, nb, shape):
         r0, c0 = mb // 2, nb // 2
         return C[r0:r0 + ma, c0:c0 + na]
     if shape == "valid":
+        if not mb or not nb:
+            # (an empty kernel needs no zero-padded edges: every position is valid, and every sum empty)
+            return np.zeros((ma, na), dtype=C.dtype)
         rows, cols = max(ma - mb + 1, 0), max(na - nb + 1, 0)
         return C[mb - 1:mb - 1 + rows, nb - 1:nb - 1 + cols] if rows and cols else np.zeros((rows, cols), dtype=C.dtype)
     return C
@@ -242,22 +245,38 @@ def filter2_(h, X, shape=None):
 
 # ------------------------------------------------------------------ gradient, del2
 
+def _off(x, *parts):
+    """where a step between finite coordinates (each of parts) passed the largest double"""
+    out = False
+    if all(np.isfinite(h).all() for h, *_ in parts):
+        return out
+    for h, *ends in parts:
+        out = out | ~np.isfinite(h)
+        for i in ends:
+            out = out & np.isfinite(x[i])
+    return out
+
+
 def _spacing(args, axes, shape):
-    """each axis's coordinates, from gradient's and del2's spacing arguments:
-    none (1), one for every axis, or one per axis (x's first: dimension 2)"""
+    """each axis's coordinates, with the power of 2 they are scaled by (not 1 for a single spacing next to the largest
+    double), from gradient's and del2's spacing arguments: none (1), one for every axis, or one per axis (x's first:
+    dimension 2)"""
     if len(args) not in (0, 1, len(axes)):
         raise _err("Invalid inputs: the number of spacing values must be 1 or the number of dimensions.")
     out = []
     for k, ax in enumerate(axes):
         n = shape[ax]
         h = args[0] if len(args) == 1 else (args[k] if args else 1.0)
-        H = _vec(h).real if not _istext(h) else None
+        H = _vec(h) if not _istext(h) else None
         if H is None:
             raise _err("Spacing values must be numeric.")
+        if np.iscomplexobj(H) and not np.any(H.imag):
+            H = H.real  # (complex(2, 0) as 2: complex arithmetic would make NaN of an infinite difference)
         if H.size == 1:
-            out.append(np.arange(n, dtype=np.float64) * float(H[0]))
+            s = 2.0 ** -60 if max(abs(H.real[0]), abs(H.imag[0])) > 2.0 ** 940 else 1.0
+            out.append((np.arange(n, dtype=np.float64) * (H[0] * s if s != 1.0 else H[0]), s))
         elif H.size == n:
-            out.append(np.asarray(H, dtype=np.float64))
+            out.append((H, 1.0))
         else:
             raise _err("The length of a spacing vector must match the size of F in its dimension.")
     return out
@@ -271,17 +290,22 @@ def _grad_axes(M):
     return [1, 0] + list(range(2, M.ndim))
 
 
-def _grad1(F, x):
-    """the derivative along axis 0 at coordinates x: central differences inside, one-sided at the ends"""
+def _grad1(F, x, s):
+    """the derivative along axis 0 at coordinates x / s: central differences inside, one-sided at the ends"""
     n = F.shape[0]
-    G = np.zeros(F.shape, dtype=F.dtype)
+    G = np.zeros(F.shape, dtype=np.result_type(F.dtype, x.dtype))
     if n < 2:
         return G
     x = x.reshape((-1,) + (1,) * (F.ndim - 1))
-    G[0] = (F[1] - F[0]) / (x[1] - x[0])
-    G[-1] = (F[-1] - F[-2]) / (x[-1] - x[-2])
-    if n > 2:
-        G[1:-1] = (F[2:] - F[:-2]) / (x[2:] - x[:-2])
+    F = F if s == 1.0 else F * s
+    first, last, after, before = slice(0, 1), slice(n - 1, n), slice(2, n), slice(0, n - 2)
+    for at, i, j in ((first, slice(1, 2), first), (last, last, slice(n - 2, n - 1)), (slice(1, n - 1), after, before)):
+        if i.start < i.stop:
+            h, D = x[i] - x[j], F[i] - F[j]
+            G[at] = _m._div(D, h)
+            off = _off(x, (h, i, j)) | _off(F, (D, i, j))
+            if np.any(off):
+                G[at] = np.where(off, _m._div(F[i] / 2 - F[j] / 2, x[i] / 2 - x[j] / 2), G[at])
     return G
 
 
@@ -294,29 +318,54 @@ def gradient_(nargout, F, *h):
     coords = _spacing(h, axes, M.shape)
     outs = []
     for ax, x in list(zip(axes, coords))[:max(nargout, 1)]:
-        G = np.moveaxis(_grad1(np.moveaxis(M, ax, 0), x), 0, ax)
+        G = np.moveaxis(_grad1(np.moveaxis(M, ax, 0), *x), 0, ax)
         outs.append(_out(G, _cls(F)))
     return outs if nargout > 1 else outs[0]
 
 
 def _extrapolate(xe, xa, ga, xb, gb):
     """the line through (xa, ga) and (xb, gb), at xe"""
-    return ga + (xe - xa) * (gb - ga) / (xb - xa)
+    r = ga + _m._div((xe - xa) * (gb - ga), xb - xa)
+    if not np.all(np.isfinite(r)):
+        r = np.where(np.isfinite(r), r, (ga / 4 + _m._div((xe - xa) * (gb / 4 - ga / 4), xb - xa)) * 4)
+    if max(abs(t) for x in (xe, xa, xb) for t in (x.real, x.imag)) > 2.0 ** 940:
+        # (a step may have passed the largest double)
+        t = 2.0 ** -60
+        r = np.where(np.isfinite(r), r, ga + _m._div((xe * t - xa * t) * (gb - ga), xb * t - xa * t))
+    return r
 
 
-def _del2_1(F, x):
-    """del2's term along axis 0: half the second derivative, by centered
+def _del2_1(F, x, s):
+    """del2's term along axis 0, at coordinates x / s: half the second derivative, by centered
     differences at the interior points; at the two ends, as MATLAB documents,
     the interior's second differences extrapolated linearly (from the two
     nearest; with one interior point, its value; with none, 0, as Octave's)"""
     n = F.shape[0]
-    G = np.zeros(F.shape, dtype=F.dtype)
+    G = np.zeros(F.shape, dtype=np.result_type(F.dtype, x.dtype))
     if n < 3:
         return G
     shp = (-1,) + (1,) * (F.ndim - 1)
     h = np.diff(x).reshape(shp)
     # (the three-point second derivative, halved: ((F+ - F)/h+ - (F - F-)/h-) / (h- + h+))
-    G[1:-1] = ((F[2:] - F[1:-1]) / h[1:] - (F[1:-1] - F[:-2]) / h[:-1]) / (h[:-1] + h[1:])
+    F = F if s == 1.0 else F * s * s
+    low, mid, high, y = slice(0, n - 2), slice(1, n - 1), slice(2, n), x.reshape(shp)
+
+    def half(y, h, F=F):
+        a, b = h[:-1], h[1:]
+        w, d = a + b, y[high] - y[low]
+        # (steps that go back, much longer than their sum: it is taken from the coordinates, or its digits cancel)
+        back = np.maximum(np.abs(a), np.abs(b)) > 4 * np.abs(d)
+        return _m._div(_m._div(F[high] - F[mid], b) - _m._div(F[mid] - F[low], a), np.where(back, d, w) if np.any(back) else w)
+
+    G[1:-1] = half(y, h)
+    off = _off(y, (h[:-1], low, mid), (h[1:], mid, high), (h[:-1] + h[1:], low, high)) \
+        | _off(F, (F[mid] - F[low], low, mid), (F[high] - F[mid], mid, high))
+    whole = np.isfinite(F) & np.isfinite(y)
+    off |= ~np.isfinite(G[1:-1]) & whole[low] & whole[mid] & whole[high]
+    if np.any(off):
+        # (large values over 2^6, so that their second differences stay in range too)
+        c = 2.0 ** -6 if float(np.max(np.abs(np.where(whole, F, 0)))) > 2.0 ** 900 else 1.0
+        G[1:-1] = np.where(off, half(y / 4, np.diff(y / 4, axis=0), F * c) * (0.0625 / c), G[1:-1])
     if n == 3:
         G[0] = G[-1] = G[1]
     else:
@@ -334,11 +383,95 @@ def del2_(U, *h):
     coords = _spacing(h, axes, M.shape)
     L = np.zeros(M.shape, dtype=M.dtype)
     for ax, x in zip(axes, coords):
-        L = L + np.moveaxis(_del2_1(np.moveaxis(M, ax, 0), x), 0, ax)
+        L = L + np.moveaxis(_del2_1(np.moveaxis(M, ax, 0), *x), 0, ax)
     return _out(L / max(M.ndim, 2), _cls(U))
 
 
 # ------------------------------------------------------------------ detrend
+
+# (the arrays of one xcorr per element of the longer vector: the padded vectors, their scaled copies and the engine's)
+_XCORR_ELEMENT = 8
+
+
+@_bi("xcorr")
+def xcorr_(nargout, x, *args):
+    """xcorr as its page describes for vectors: r(m) = sum over n of x(n+m) conj(y(n)), the
+    shorter vector padded with zeros, at lags -maxlag..maxlag (N - 1 by default, N the
+    longer length), with scaleopt 'none', 'biased' (r/N), 'unbiased' (r/(N - |m|)) or
+    'normalized' (or 'coeff': r over the zero-lag autocorrelations' geometric mean, so an
+    autocorrelation is 1 at lag 0); [r, lags] gives the lags too. r is oriented as x"""
+    args = list(args)
+    scale = "none"
+    if args and _istext(args[-1]):
+        scale = _text(args.pop()).lower()
+        scale = {"coeff": "normalized"}.get(scale, scale)
+        if scale not in ("none", "biased", "unbiased", "normalized"):
+            raise _err("xcorr: scaleopt must be 'none', 'biased', 'unbiased' or 'normalized'.")
+    y = None
+    maxlag = None
+    if args and _m._numel(args[0]) > 1 or (args and len(args) == 2):
+        y = args.pop(0)
+    if args:
+        maxlag = _m._int_arg(args.pop(0), "maximum lag")
+        if maxlag < 0:
+            raise _err("xcorr: the maximum lag must be a nonnegative integer.")
+    if args:
+        raise _err("xcorr: too many input arguments.")
+    for v in (x, y):
+        if v is None:
+            continue
+        c = _m.class_(v)
+        if c not in ("double", "single", "logical"):
+            raise _err("xcorr of %s input is not supported; it takes double or single vectors." % c)
+        d = _m._dims(v)
+        if len(d) > 2 or (d[0] > 1 and d[1] > 1):
+            raise _err("xcorr of a matrix (the correlations of all its columns) is not supported in Sagebrush; give it vectors.")
+    X = _m._farr(x).reshape(-1).astype(np.complex128 if _m._farr(x).dtype.kind == "c" else np.float64)
+    Y = X if y is None else _m._farr(y).reshape(-1)
+    if Y.dtype.kind == "c" and X.dtype.kind != "c":
+        X = X.astype(np.complex128)
+    N = max(X.size, Y.size)
+    if scale != "none" and y is not None and X.size != Y.size:
+        raise _err("xcorr: with scaleopt '%s', x and y must have the same length." % scale)
+    if N == 0:
+        raise _err("xcorr of empty vectors is not supported in Sagebrush.")
+    L = N - 1 if maxlag is None else maxlag
+    cplx = X.dtype.kind == "c" or Y.dtype.kind == "c"
+    M = min(L, N - 1)  # (past the longer length every product is with a padded zero)
+    # (per lag: r, its scaled copy and the result; the lags and their copy; the counts of 'unbiased' and what comes of
+    # them)
+    per = 3 + (2 if nargout >= 2 else 0) + (6 if scale == "unbiased" else 0)
+    _m._admit_bytes((16 if cplx else 8) * (per * (2 * L + 1) + _XCORR_ELEMENT * N), "xcorr at %d lags" % (2 * L + 1))
+    Xp = np.concatenate([X, np.zeros(N - X.size, dtype=X.dtype)])
+    Yp = np.concatenate([Y, np.zeros(N - Y.size, dtype=Y.dtype)])
+    if scale == "normalized":
+        # (normalized: x and y each scaled by its largest magnitude first, so that the
+        # scale cancels exactly and the energies can't overflow or underflow)
+        sx = float(np.max(np.abs(Xp)))
+        sy = float(np.max(np.abs(Yp)))
+        if sx == 0 or sy == 0 or not (_math.isfinite(sx) and _math.isfinite(sy)):
+            raise _err("xcorr: 'normalized' needs vectors that are finite and not all zero.")
+        Xp = Xp / sx
+        Yp = Yp / sy
+    out = np.zeros(2 * L + 1, dtype=np.complex128 if cplx else np.float64)
+    for m in range(-M, M + 1):  # (lag by lag: the work is the number of lags asked for times N)
+        out[m + L] = np.sum(Xp[m:] * np.conj(Yp[:N - m])) if m >= 0 else np.sum(Xp[:N + m] * np.conj(Yp[-m:]))
+    if scale == "biased":
+        out = out / N
+    elif scale == "unbiased":
+        lags_abs = np.abs(np.arange(-L, L + 1))
+        out = np.where(lags_abs < N, out / np.maximum(N - lags_abs, 1), 0)
+    elif scale == "normalized":
+        out = out / _math.sqrt(float(np.sum(np.abs(Xp) ** 2)) * float(np.sum(np.abs(Yp) ** 2)))
+    if out.dtype.kind == "c" and not np.any(out.imag):
+        out = out.real
+    cls = "single" if "single" in (_m.class_(x), _m.class_(y) if y is not None else "double") else "double"
+    col = _m._dims(x)[1] == 1 and _m._dims(x)[0] > 1
+    r = _m._finish(out.reshape((1, -1)) if col else out.reshape((-1, 1)), cls)
+    if nargout < 2:
+        return r
+    return [r, _m._box(np.arange(-L, L + 1, dtype=np.float64).reshape((-1, 1)))]
+
 
 @_bs("detrend")
 def detrend_(x, *args):
@@ -353,10 +486,10 @@ def detrend_(x, *args):
                 raise _err("detrend: the option '%s' is not supported in Sagebrush." % _text(a))
             deg = 0 if s == "constant" else 1
         else:
-            v = _scalar(a)
-            if v != _math.floor(v) or v < 0:
+            v = _m._arr(a).reshape(-1)[0] if _m._isnumlike(a) and _m._numel(a) == 1 else -1
+            if v.imag != 0 or not 0 <= v.real < _math.inf or v.real != _math.floor(v.real):
                 raise _err("Polynomial degree must be a nonnegative integer.")
-            deg = int(v)
+            deg = int(v.real)
     if len(args) > 1:
         raise _err("detrend: breakpoints and further options are not supported in Sagebrush.")
     M = _md(x)
@@ -401,6 +534,7 @@ def _variables(x, y=None):
     return M
 
 
+@np.errstate(invalid="ignore", over="ignore")
 def _cov(X, w):
     """the covariance of the columns, as MATLAB documents it:
     C(i, j) = sum(conj(x_i - mean x_i) .* (x_j - mean x_j)) / (n - 1), or / n
@@ -409,8 +543,12 @@ def _cov(X, w):
     n, k = X.shape
     if n == 0:
         return np.full((k, k), _math.nan)
-    Xc = X - np.sum(X, axis=0) / n
-    den = n - 1 if (w == 0 and n > 1) else n
+    return _products(X - np.sum(X, axis=0) / n, n - 1 if (w == 0 and n > 1) else n)
+
+
+def _products(Xc, den):
+    """the columns' inner products over den"""
+    k = Xc.shape[1]
     C = np.zeros((k, k), dtype=Xc.dtype)
     for i in range(k):
         for j in range(k):
@@ -462,7 +600,10 @@ def corrcoef_(nargout, x, *args):
             return _math.nan
         a, b = _vec(x)[0], _vec(y)[0]
         return 1.0 if a != b and a == a and b == b else _math.nan
-    C = _cov(_variables(x, y), 0)
+    X = _variables(x, y)
+    # (a coefficient doesn't change with a variable's unit: the squares of very large or very small deviations would
+    # leave the range)
+    C = _products(_centred(X, 0)[1], max(X.shape[0] - 1, 1)) if X.shape[0] else _cov(X, 0)
     # (as MATLAB documents: R(i, j) = C(i, j) / (sigma_i sigma_j), the
     # coefficients between -1 and 1, and the diagonal 1 by convention, also
     # for a constant variable; NaN for a variable with NaN, as Octave's)
@@ -490,6 +631,12 @@ _MOV_CELL = 40
 # (a moving statistic's arrays for each element: the data's copies, the counts, the accumulators and one offset's
 # shifted values and masks)
 _MOV_ELEMENT = 160
+# (offsets times elements, and 300 for each offset's own cost, from which a moving sum, mean or variance asks the kernel of
+# engine/algo-windows-roll-moments: there the loop takes as long as the kernel's first call.  Whether it is loaded already
+# doesn't count, so that a call gives the same digits each time)
+_MOV_KERNEL = 300_000
+# (elements from which fillmissing asks the kernel of engine/algo-frames-fill: below, the loop here takes less than fetching it)
+_FILL_KERNEL = 10_000
 
 
 def _missing_admit(A, what, axis, *others, fill=True, slices=False, extra=0):
@@ -891,7 +1038,7 @@ def fillmissing_(nargout, A, *args):
         # (a window reaching past the data's ends is cut there anyway, so it is never longer than the data: the same
         # result, with a moving median's work, each element's window sorted, bounded by the data's length)
         wins = (min(kb, max(Lw - 1, 0)), min(kf, max(Lw - 1, 0)))
-        if method == "movmedian":
+        if method == "movmedian" and _mov_kernel("median", Lw, Lw, *wins) is None:
             extra = (wins[0] + wins[1] + 1) * Lw * _MOV_CELL
     _missing_admit(A, "fillmissing", dim, *(o for o in (param, sp, loc) if o is not None and not _istext(o)), extra=extra)
     miss = _missing_locations(A, loc)
@@ -933,11 +1080,24 @@ def fillmissing_(nargout, A, *args):
         if cv.size not in (1, R):
             raise _err("fillmissing: the constant must be a scalar, or have one value for each vector filled.")
         consts = np.broadcast_to(cv, (R,))
-    out = F.copy()
-    tf = np.zeros(F.shape, dtype=bool)
-    for c in range(R):
-        if not Fm[:, c].any():
-            continue
+        if not np.any(cv.imag):
+            consts = consts.real
+    if isinstance(endv, complex) and endv.imag == 0:
+        endv = endv.real
+    if not np.iscomplexobj(F) and np.any(Fm) and (isinstance(endv, complex) or method == "constant" and np.iscomplexobj(consts)):
+        # (a complex fill value makes the result complex, an integer class's aside: it has no complex values)
+        if cls not in ("double", "single"):
+            raise _err("fillmissing: a complex fill value for data of class %s is not supported in Sagebrush." % cls)
+        F = F.astype(np.complex128)
+    out, tf, left = F.copy(), np.zeros(F.shape, dtype=bool), Fm.any(axis=0)
+    if F.size >= _FILL_KERNEL and method in ("previous", "next", "nearest", "linear") and left.any():
+        # (a compiled kernel fills the columns it can; without it, below)
+        try:
+            from _packs.frames_fill import fillmissing
+            out, tf, left = fillmissing(F, Fm, None if sp is None else t, method, endv, maxgap) or (out, tf, left)
+        except (ImportError, MemoryError, RuntimeError):
+            pass
+    for c in np.flatnonzero(left).tolist():
         p = consts[c] if method == "constant" else (wins if method in ("movmean", "movmedian") else None)
         out[:, c], tf[:, c] = _fill_vector(F[:, c], Fm[:, c], t, method, p, endv, maxgap)
     res = _from_front(out, how)
@@ -998,8 +1158,9 @@ def _quantile_impl(x, p, rest, scale, fname):
     out = np.zeros((P.size, F.shape[1]))
     for c in range(F.shape[1]):
         col = F[:, c]
-        S = np.sort(col[~np.isnan(col)])  # (NaN: missing)
-        out[:, c] = _quantiles(S, P)
+        S = col[~np.isnan(col)]  # (NaN: missing)
+        large = np._large_rows(S, "between", P, -0.5, 0)
+        out[:, c] = _quantiles(np.sort(S) if large is None else large, P)
     d = _m._dims(x)
     if dim is None and len(d) == 2 and min(d) <= 1 and P.size > 1:
         # (a vector A, no dim: Q has p's orientation, as the page says, a vector "with the
@@ -1045,6 +1206,14 @@ def _window(k):
 _NAN_FLAGS = ("includenan", "includemissing", "omitnan", "omitmissing")
 
 
+def _fill_value(v):
+    """a numeric scalar to fill with, as a float, or as a complex number when it has an imaginary part"""
+    if _m._isnumlike(v) and _m._numel(v) == 1 and np.iscomplexobj(_m._arr(v)):
+        z = complex(_m._arr(v).reshape(-1)[0])
+        return z if z.imag != 0 else z.real
+    return _scalar(v)
+
+
 def _mov_args(args, fname, takes_w):
     """(w, axis or None, omitnan, endpoints) from a moving statistic's options; a NaN is left out by default in
     movmax and movmin and kept in the others, as their pages say"""
@@ -1075,12 +1244,31 @@ def _mov_args(args, fname, takes_w):
                     if ends not in ("shrink", "discard", "fill"):
                         raise _err("Endpoints must be 'shrink', 'discard', 'fill', or a numeric scalar.")
                 else:
-                    ends = _scalar(e)
+                    ends = _fill_value(e)
             else:
                 raise _err("%s: the option '%s' is not supported in Sagebrush." % (fname, _text(a)))
         else:
             axis = _dim_value(a)
     return w, axis, omit, ends
+
+
+# (a moving minimum, maximum or median is the packs' kernel's from this many window elements on: below, the arrays here take
+# less than loading it)
+_MOV_ORDER = 200_000
+
+
+def _mov_kernel(stat, n, L, kb, kf):
+    """the packs' moving minimum, maximum and median, for n elements in vectors of length L, or None where the window is
+    small or there is no kernel (no connection): then _moving computes it here, in time and, for a median, memory that
+    grow with the window"""
+    if stat not in ("max", "min", "median") or n * (min(kb, L) + min(kf, L) + 1) < _MOV_ORDER:
+        return None
+    try:
+        from _packs import windows_roll_order
+        windows_roll_order.ready()
+        return windows_roll_order.moving
+    except (ImportError, RuntimeError):
+        return None
 
 
 def _moving(A, kb, kf, stat, w, omit, ends):
@@ -1089,6 +1277,26 @@ def _moving(A, kb, kf, stat, w, omit, ends):
     if ends == "discard" and kb + kf > L - 1:
         # (no window lies wholly inside the data, however long it is: the result is empty, with no work)
         return np.zeros((0, R), dtype=np.result_type(A.dtype, np.float64))
+    if isinstance(ends, complex) and np.isnan(ends):
+        ends = _math.nan  # (a missing value, whatever its other part)
+    if stat == "prod" and isinstance(ends, complex) and np.isfinite(ends) and A.size and not (np.iscomplexobj(A) and np.any(np.isinf(A))):
+        from _matlab_extremes import moving_prod
+        return moving_prod(A, kb, kf, omit, ends)
+    if stat == "prod" and isinstance(ends, complex) and not np.iscomplexobj(A):
+        return _moving_prod(A, kb, kf, omit, ends)
+    real = not np.iscomplexobj(A)
+    if (stat in ("sum", "mean", "var", "std") and real and not isinstance(ends, complex)
+            and min(kb + kf + 1, 2 * L) * (R and A.size + 300) >= _MOV_KERNEL):
+        try:
+            from _packs.windows_roll_moments import moving
+            res = moving(A, kb, kf, stat, w, omit, ends)
+            if res is not None:
+                return res
+        except (ImportError, MemoryError, RuntimeError):
+            pass  # (no connection, or no room for it: the loop over the window's offsets below)
+    kernel = _mov_kernel(stat, A.size, L, kb, kf) if real else None
+    if kernel is not None:
+        return kernel(A, kb, kf, stat, omit, ends, _m._median_middle)
     fill = ends == "fill" or not isinstance(ends, str)
     if fill:
         # (Endpoints "fill" or a value: the nonexisting elements are NaN (-Inf for movmax, Inf for
@@ -1139,6 +1347,14 @@ def _moving(A, kb, kf, stat, w, omit, ends):
             with np.errstate(over="ignore", invalid="ignore", under="ignore"):
                 if stat != "prod":
                     return acc + float(k) * v
+                if isinstance(v, complex):
+                    # (v^k by repeated squaring, k whole)
+                    p, s, k = np.complex128(1), np.complex128(v), int(k)
+                    while k:
+                        p = p * s if k & 1 else p
+                        k >>= 1
+                        s = s * s if k else s
+                    return acc * p
                 if np.iscomplexobj(acc) and np.isinf(v):
                     # (complex products with an infinite factor have NaN parts after two of them, as one at a time)
                     for _ in range(min(k, 2)):
@@ -1167,10 +1383,15 @@ def _moving(A, kb, kf, stat, w, omit, ends):
                 k = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1)
                 with np.errstate(over="ignore", invalid="ignore"):
                     # (only where the window passes an end: 0 times an infinite v would be NaN)
-                    acc = np.where((k > 0)[:, None], acc + (k.astype(np.float64) * v)[:, None], acc)
+                    acc = np.where((k > 0)[:, None], acc + _times_real(k.astype(np.float64), v)[:, None], acc)
         if stat in ("mean", "var", "std"):
             with np.errstate(invalid="ignore", divide="ignore"):
-                mean = acc / count
+                if np.iscomplexobj(acc):
+                    # (part by part; a window of real data without a value is NaN, not NaN + NaNi)
+                    im = np.where(acc.imag == 0, 0.0, acc.imag / count) if real else acc.imag / count
+                    mean = _m._cplx(acc.real / count, im)
+                else:
+                    mean = acc / count
             if stat == "mean":
                 res = mean
             else:
@@ -1183,7 +1404,7 @@ def _moving(A, kb, kf, stat, w, omit, ends):
                 # MATLAB's, though their mean may not round back to that value; equal infinities stay NaN)
                 first = np.full(A.shape, v, dtype=A.dtype) if vnum else np.zeros(A.shape, dtype=A.dtype)
                 seen = np.full(A.shape, bool(vnum))
-                same = np.ones(A.shape, dtype=bool)
+                same = np.full(A.shape, not vnum or bool(np.isfinite(v)))
                 for o in offs:
                     S, ok = shifted(o)
                     use = ok & ~np.isnan(S)
@@ -1239,6 +1460,61 @@ def _moving(A, kb, kf, stat, w, omit, ends):
     return res
 
 
+def _moving_std(A, kb, kf, stat, w, omit, ends):
+    """_moving's standard deviations, also where the squares of a window's values leave the range: there from the values
+    times a power of 2 of the window's own size"""
+    r = _moving(A, kb, kf, stat, w, omit, ends)
+    v = 0.0 if isinstance(ends, str) else ends
+    sizes = [np.abs(t) for t in ((A.real, A.imag) if np.iscomplexobj(A) else (A,))] + [np.abs(np.array([[np.real(v), np.imag(v)]], dtype=np.float64))]
+    far = lambda a: np.any((a > 2.0 ** 400) & (a < _math.inf) | (a > 0) & (a < 2.0 ** -400))
+    if not A.size or not r.size or not any([far(a) for a in sizes]):
+        return r
+    if np.iscomplexobj(A) or isinstance(v, complex):
+        # (the two parts apart, as either may be far smaller than the other)
+        gone = np.isnan(A)
+        a, b = (_moving_std(np.where(gone, _math.nan, t), kb, kf, stat, w, omit, ends if isinstance(ends, str) else u)
+                for t, u in ((np.real(A), float(np.real(v))), (np.imag(A), float(np.imag(v)))))
+        return np.where(np.isfinite(a) & np.isfinite(b), np.abs(_m._cplx(a, b)), r)
+    # (each window's largest magnitude: its exponent, in steps of 350)
+    top = _moving(np.abs(A), kb, kf, "max", 0, True, ends if ends in ("shrink", "discard") else 0.0 if isinstance(ends, str) or np.isnan(ends) else abs(ends))
+    band = np.array([round(_math.frexp(t)[1] / 350) if 0 < t < _math.inf else 0 for t in top.reshape(-1).tolist()], dtype=np.int64).reshape(top.shape)
+    for b in np.unique(band).tolist():
+        if b:
+            k = -350 * int(b)
+            u = ends if isinstance(ends, str) else float(_m._scale2(np.array([float(ends)]), k)[0])
+            r = np.where(band == b, _m._scale2(_moving(_m._scale2(A, k), kb, kf, stat, w, omit, u), -k), r)
+    return r
+
+
+def _moving_prod(A, kb, kf, omit, v):
+    """_moving's product for real data and a complex v with an infinite part outside it: each window's product of the data, real (a complex
+    one would make Inf + NaNi of an infinite element), times v's power, a zero part staying zero"""
+    L = A.shape[0]
+    P = _moving(A, kb, kf, "prod", 0, omit, "shrink")
+    i = np.arange(L)
+    out = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1)
+    re, im = np.ones(L), np.zeros(L)
+    for k in np.unique(out).tolist():
+        # (v^k by repeated squaring, from the first factor: 1 times it would make NaN of a part beside an infinite one)
+        p, s, n = None, v, int(k)
+        while n:
+            if n & 1:
+                p = s if p is None else _m._cmul(p, s, False)
+            n >>= 1
+            s = _m._cmul(s, s, False) if n else s
+        if p is not None:
+            re[out == k], im[out == k] = p.real, p.imag
+    with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+        re, im = (np.where(t[:, None] == 0, 0.0, P * t[:, None]) for t in (re, im))
+    nan = np.isnan(P)
+    return _m._cplx(np.where(nan, _math.nan, re), np.where(nan, 0.0, im))
+
+
+def _times_real(k, v):
+    """the real k times v, a complex v part by part (0 times an infinite part would be NaN)"""
+    return _m._cplx(k * v.real, np.zeros(k.shape) if v.imag == 0 else k * v.imag) if isinstance(v, complex) else k * v
+
+
 def _mov_fill_copies(n, nb):
     """how many of a moving median's nb fill values outside the data to sort with a window's n others"""
     return min(nb, n + 2)
@@ -1246,16 +1522,23 @@ def _mov_fill_copies(n, nb):
 
 def _mov_admit(x, fname, dims, axis, kb, kf, ends, median):
     """the moving statistic's work admitted before any copy of x: each element's arrays, and for a median each element's
-    window, cut at the data's length, sorted (with a fill, the copies of the fill value sorted with it)"""
+    window, cut at the data's length, sorted (with a fill, the copies of the fill value sorted with it) where it isn't the
+    packs' kernel that finds it"""
     n = _m._numel(x)
     L = dims[axis] if axis < len(dims) else 1
     need = n * _MOV_ELEMENT
     if median and not (ends == "discard" and kb + kf > L - 1):
         cb, cf = min(kb, max(L - 1, 0)), min(kf, max(L - 1, 0))
         rows = cb + cf + 1
-        if not isinstance(ends, str) and not _math.isnan(ends):
-            rows += _mov_fill_copies(rows, kb - cb + kf - cf)
-        need += rows * n * _MOV_CELL
+        filled = not isinstance(ends, str) and not _math.isnan(ends)
+        if _mov_kernel("median", n, L, kb, kf) is not None:
+            # (the kernel says what it needs itself; here only the data with the fill value around it, at most 5 L long,
+            # and the two middle values over all of that)
+            need += n * _MOV_ELEMENT if filled else 0
+        else:
+            if filled:
+                rows += _mov_fill_copies(rows, kb - cb + kf - cf)
+            need += rows * n * _MOV_CELL
     _m._admit_bytes(need, "%s of %d elements" % (fname, n))
 
 
@@ -1266,6 +1549,8 @@ def _mov(stat, fname, takes_w=False):
         dims = list(_m._dims(x))
         # (a dimension past x's last has length 1: no padding out to it)
         axis = _first_dim(tuple(dims)) if axis is None else min(axis, len(dims))
+        if isinstance(ends, complex) and stat in ("max", "min", "median"):
+            raise _err("%s: a complex value for 'Endpoints' is not supported in Sagebrush." % fname)
         _mov_admit(x, fname, dims, axis, kb, kf, ends, stat == "median")
         M = _md(x)
         if stat == "median" and np.iscomplexobj(M):
@@ -1273,7 +1558,9 @@ def _mov(stat, fname, takes_w=False):
         if stat in ("max", "min") and np.iscomplexobj(M):
             raise _err("%s: complex values are not supported in Sagebrush." % fname)
         F, how = _to_front(M, axis)
-        res = _out(_from_front(_moving(F, kb, kf, stat, w, omit, ends), how), _cls(x))
+        res = _out(_from_front((_moving_std if stat == "std" else _moving)(F, kb, kf, stat, w, omit, ends), how), _cls(x))
+        if isinstance(ends, complex) and _cls(x) == "single" and np.iscomplexobj(res) and not np.any(np.imag(res)):
+            res = _out(_md(res).real, "single")  # (an imaginary part below single's smallest value)
         if nargout >= 2 and stat in ("var", "std"):
             # ([S, M] = movstd(A, k): M is the moving mean over the same windows, movstd's and movvar's pages)
             mu = _out(_from_front(_moving(F, kb, kf, "mean", 0, omit, ends), how), _cls(x))
@@ -1320,17 +1607,57 @@ def zscore_(nargout, X, flag=None, dim=None):
     while M.ndim <= max(axes):
         M = M.reshape(M.shape + (1,))
     ax = tuple(axes)
-    n = _m._prod([M.shape[a] for a in axes])
-    with np.errstate(invalid="ignore", divide="ignore"):
-        mu = np.mean(M, axis=ax, keepdims=True) if n else np.full([1 if a in ax else s for a, s in enumerate(M.shape)], np.nan)
-        dev = M - mu
-        den = max(n - 1, 1) if w == 0 else max(n, 1)
-        sigma = np.sqrt(np.sum((dev * np.conj(dev)).real, axis=ax, keepdims=True) / den) if n else mu.real.copy()
-        Z = dev / np.where(sigma == 0, 1.0, sigma)
+    import _matlab_rescale
+    Z, mu, sigma = _matlab_rescale.zscore(M, int(w), ax)
     cls = _cls(X)
     if nargout <= 1:
         return _out(Z, cls)
     return [_out(Z, cls), _out(mu, cls), _out(sigma, cls)]
+
+
+def _centred(M, ax, ok=None, constant=True):
+    """(mean, D, k) of M over ax, an axis or a tuple of them, which stay with length 1, for its elements where ok (all by default): the
+    deviations from the mean are D / 2^k, k = 0 unless they are very large or very small, when D's squares would leave
+    the range otherwise. Equal elements have exactly their value as the mean, and deviations of 0 (constant: always, else
+    only where they are very large)"""
+    if np.iscomplexobj(M):
+        # (each part's mean and deviations by themselves: either may be far smaller than the other)
+        a, b = _centred(M.real, ax, ok, constant), _centred(M.imag, ax, ok, constant)
+        k = np.where(np.any(a[1] != 0, axis=ax, keepdims=True), a[2], b[2])
+        k = np.where(np.any(b[1] != 0, axis=ax, keepdims=True), np.minimum(k, b[2]), k)
+        D = [np.where(k == t[2], t[1], _shifted(t[1], k - t[2])) if np.any(k != t[2]) else t[1] for t in (a, b)]
+        join = lambda x, y: (lambda r: r.astype(np.complex64) if M.dtype == np.complex64 else r)(_m._cplx(x, y))
+        mean, D = join(a[0], b[0]), join(*D)
+        usual = (a[2] == 0) & (b[2] == 0) & np.any(D != 0, axis=ax, keepdims=True)
+        if np.any(usual):
+            with np.errstate(all="ignore"):
+                c = np.sum(M if ok is None else np.where(ok, M, 0), axis=ax, keepdims=True) /                     (_m._prod([M.shape[t] for t in (ax if type(ax) is tuple else (ax,))]) if ok is None else ok.sum(axis=ax, keepdims=True).astype(M.real.dtype))
+                mean, D = np.where(usual, c, mean), np.where(usual, M - c, D)
+        return mean, D, k
+    count = _m._prod([M.shape[a] for a in (ax if type(ax) is tuple else (ax,))])
+    small = M.dtype == np.float32
+    low, high = (40, 120) if small else (400, 1000)
+    if ok is None:
+        n, V, hi, lo = count, M, M.max(axis=ax, keepdims=True), M.min(axis=ax, keepdims=True)
+    else:
+        n, V = ok.sum(axis=ax, keepdims=True).astype(M.dtype), np.where(ok, M, 0)
+        hi, lo = (np.where(ok, M, t).max(axis=ax, keepdims=True) if t < 0 else np.where(ok, M, t).min(axis=ax, keepdims=True) for t in (-_math.inf, _math.inf))
+    exponents = lambda t: np.array([_math.frexp(v)[1] if 0 < v < _math.inf else 0 for v in t.astype(np.float64).reshape(-1).tolist()], dtype=np.int64).reshape(t.shape)
+    with np.errstate(all="ignore"):
+        top = np.maximum(np.abs(hi), np.abs(lo))
+        mean = np.sum(V, axis=ax, keepdims=True) / n
+        if np.any(np.isinf(mean) & np.isfinite(top)):
+            # (the sum of finite values overflowed)
+            t = 2.0 ** -(_math.ceil(_math.log2(max(count, 1))) + 1)
+            mean = np.where(np.isinf(mean) & np.isfinite(top), np.sum(V * t, axis=ax, keepdims=True) / n / t, mean)
+        same = (hi == lo) & np.isfinite(hi) & (constant | (exponents(top) > low))
+        mean = np.where(same, lo, mean)
+        # (the difference of the largest values may overflow: quarters)
+        q = np.where(exponents(top) > high, 2, 0)
+        D = np.where(same, 0, np.where(q > 0, M / 4 - mean / 4, M - mean)).astype(M.dtype)
+        e = exponents((np.abs(D) if ok is None else np.where(ok, np.abs(D), 0)).max(axis=ax, keepdims=True))
+        k = np.where(np.abs(e) > low, -e, 0)
+    return mean, _shifted(D, k) if np.any(k) else D, k - q
 
 
 # ------------------------------------------------------------------ rescale, normalize
@@ -1391,27 +1718,38 @@ def _col_median(S, n):
     return np.where(n == 0, _math.nan, med)
 
 
+def _shifted(F, k):
+    """F times 2^k, for whole numbers k (one for each column of F, or each part), in F's class (in two factors: 2^k alone may overflow)"""
+    h = k // 2
+    two = lambda e: np.array([_math.ldexp(1.0, t) for t in e.reshape(-1).tolist()], dtype=F.real.dtype).reshape(e.shape)
+    with np.errstate(over="ignore", under="ignore"):
+        return F * two(h) * two(k - h)
+
+
 def _col_mean(F, ok, n):
-    with np.errstate(invalid="ignore", divide="ignore"):
-        return np.where(ok, F, 0).sum(axis=0) / n.astype(F.real.dtype)
+    if not F.shape[0]:
+        return np.full(F.shape[1], _math.nan)
+    return _centred(F, 0, ok, False)[0][0]
 
 
-def _col_std(F, ok, n, mean):
+def _col_std(F, ok, n):
     """the standard deviation normalized by n - 1 (0 for one value), NaN omitted"""
-    d = np.where(ok, F - mean, 0)
+    if not F.shape[0]:
+        return np.full(F.shape[1], _math.nan)
+    _, d, k = _centred(F, 0, ok, False)
+    d = np.where(ok, d, 0)
     ss = (d * np.conj(d)).real.sum(axis=0)
     with np.errstate(invalid="ignore", divide="ignore"):
-        v = ss / np.maximum(n - 1, 1).astype(ss.dtype)
-    return np.where(n == 0, _math.nan, np.sqrt(v))
+        v = np.sqrt(ss / np.maximum(n - 1, 1).astype(ss.dtype))
+    return np.where(n == 0, _math.nan, _shifted(v, -k[0]) if np.any(k) else v)
 
 
 @_bi("rescale")
 def rescale_(nargout, A, *args):
     """R = rescale(A, l, u, 'InputMin', m, 'InputMax', M): A's elements scaled linearly to [l, u] (0 and 1 by default)
-    by the least and greatest of A's elements (NaN aside) unless given, results held to [l, u]; l, u, m and M
-    compatible with A (a row: by column, a column: by row); constant data gives l, or NaN when [l, u] holds an
-    infinity (MATLAB's rescale page), and an infinite extremum NaN everywhere.  single data gives single, all else
-    double"""
+    by the least and greatest of A's elements (NaN aside) unless given; l, u, m and M compatible with A (a row: by
+    column, a column: by row).  The arithmetic and its rules: lib/_matlab_rescale.py.  single data gives single, all
+    else double"""
     args = list(args)
     bounds = []
     while args and not _istext(args[0]):
@@ -1434,48 +1772,19 @@ def rescale_(nargout, A, *args):
     if np.iscomplexobj(_m._arr(A)) if _m._isnumlike(A) else True:
         raise _err("First argument must be a real numeric or logical array.", "MATLAB:rescale:InvalidA")
     M = _md(A)
-    with np.errstate(invalid="ignore"):
-        fin = M[~np.isnan(M)]
     lo, hi = (_real_data(_md(b), "rescale", "in its bounds") for b in bounds) if bounds else (np.zeros((1, 1)), np.ones((1, 1)))
-    if "inputmin" in opts:
-        m = _real_data(_md(opts["inputmin"]), "rescale", "in its bounds")
-    else:
-        m = np.full((1, 1), fin.min() if fin.size else _math.nan)
-    if "inputmax" in opts:
-        Mx = _real_data(_md(opts["inputmax"]), "rescale", "in its bounds")
-    else:
-        Mx = np.full((1, 1), fin.max() if fin.size else _math.nan)
+    given = [_real_data(_md(opts[k]), "rescale", "in its bounds") if k in opts else None for k in ("inputmin", "inputmax")]
+    # (an N-D size's trailing ones)
+    lo, hi, m, Mx = (b if b is None or b.ndim >= M.ndim else b.reshape(b.shape + (1,) * (M.ndim - b.ndim)) for b in [lo, hi] + given)
+    import _matlab_rescale
     try:
-        shape = np.broadcast_shapes(*(t.shape + (1,) * (M.ndim - t.ndim) if t.ndim < M.ndim else t.shape for t in (M, lo, hi, m, Mx)))
-    except ValueError:
-        raise _err("rescale: the bounds must be compatible with the size of A.")
-    if tuple(shape) != M.shape:
-        raise _err("rescale: the bounds must be compatible with the size of A.")
-    if np.any(lo > hi):
-        raise _err("Lower bound argument must be less than or equal to the upper bound argument.",
-                   "MATLAB:rescale:OutMinGreaterThanOutMax")
-    with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
-        # (elements outside [m, M] are held to [l, u] at the end, which is the page's setting them to m or M first)
-        X = M
-        # (the range's width over the data's, times each element's distance from the minimum, then held to [l, u]: of the
-        # forms tried, the one closest to MATLAB's results (observed MATLAB R2026b, 2026-11-24); a range so narrow that
-        # its reciprocal overflows gives NaN at the minimum and u elsewhere, as MATLAB's)
-        R = lo + (X - m) * ((hi - lo) / (Mx - m))
-        # (an interval so wide that u - l overflows, as [-1e308, 1e308]: its half-width, doubled at the end)
-        wide = np.isinf(hi - lo) & np.isfinite(lo) & np.isfinite(hi)
-        if np.any(wide):
-            R = np.where(wide, lo + (X - m) * ((hi / 2 - lo / 2) / (Mx - m)) * 2, R)
-        R = np.where(np.isnan(R), R, np.minimum(np.maximum(R, lo), hi))
-        # (where the range overflows, as for [-1e308 1e308], scaled by the extrema's largest magnitude first; an
-        # infinite extremum makes every element NaN, as MATLAB's do, observed MATLAB R2026b, 2026-11-24)
-        big = np.isinf(Mx - m) & np.isfinite(m) & np.isfinite(Mx)
-        if np.any(big):
-            sc = np.maximum(np.abs(m), np.abs(Mx))
-            R = np.where(big, lo + (X / sc - m / sc) / (Mx / sc - m / sc) * (hi - lo), R)
-        R = np.where(np.isinf(m) | np.isinf(Mx), _math.nan, R)
-        flat = (Mx == m) & ~np.isnan(M)
-        R = np.where(flat, np.where(np.isinf(lo) | np.isinf(hi), _math.nan, lo + np.zeros(R.shape)), R)
-    return _out(np.broadcast_to(R, M.shape), _cls(A))
+        R = _matlab_rescale.rescale(M, lo, hi, m, Mx)
+    except ValueError as e:
+        if "l must not exceed u" in str(e):
+            # (the identifier MATLAB R2026b printed, 2026-11-24, test/matlab-prep.test.ts; the words are ours)
+            raise _err(str(e), "MATLAB:rescale:OutMinGreaterThanOutMax")
+        raise _err(str(e))
+    return _out(R, _cls(A))
 
 
 _NORMALIZE_METHODS = ("zscore", "norm", "scale", "range", "center", "medianiqr")
@@ -1555,6 +1864,17 @@ def normalize_(nargout, A, *args):
         M = M.astype(np.complex64 if np.iscomplexobj(M) else np.float32)
     F, how = _to_front(M, axis)
     L, R = F.shape
+    text = lambda t: t is None or _istext(t)
+    unit = np.zeros(R, dtype=np.int64)
+    if L and (method in ("zscore", "norm", "medianiqr") or method == "scale" and text(scale) or method == "centerscale" and text(center) and text(scale)):
+        # (these don't change with the data's unit: columns whose sums, deviations or norms could overflow over a power
+        # of 2)
+        p = float(_scalar(mtype)) if method == "norm" and mtype is not None and not _istext(mtype) and _m._numel(mtype) == 1 else 1.0
+        up = 3 + _math.ceil(_math.log2(L) * min(max(1.0, 1 / p if p > 0 else 1.0), 40.0))
+        big = np.maximum(np.abs(F.real), np.abs(F.imag)) if np.iscomplexobj(F) else np.abs(F)
+        big = np.where(np.isnan(big), 0, big).max(axis=0).astype(np.float64)
+        unit = np.array([up if (120 if F.real.dtype == np.float32 else 1000) < _math.frexp(t)[1] and t < _math.inf else 0 for t in big.tolist()], dtype=np.int64)
+        F = _shifted(F, -unit) if np.any(unit) else F
     ok, n, S = _colstats(F) if not np.iscomplexobj(F) else (~np.isnan(F), (~np.isnan(F)).sum(axis=0), None)
 
     def needs_real(why):
@@ -1565,7 +1885,7 @@ def normalize_(nargout, A, *args):
         if kind == "mean":
             return _col_mean(F, ok, n)
         if kind == "std":
-            return _col_std(F, ok, n, _col_mean(F, ok, n))
+            return _col_std(F, ok, n)
         needs_real("'%s'" % kind)
         if kind == "median":
             return _col_median(S, n)
@@ -1607,8 +1927,17 @@ def normalize_(nargout, A, *args):
             if p == _math.inf:
                 Sc = np.where(n > 0, np.where(ok, np.abs(F), -_math.inf).max(axis=0) if L else zero, 0.0)
             else:
-                Sc = np.where(ok, Aab, 0) ** p
-                Sc = Sc.sum(axis=0) ** (1 / p)
+                Aab = np.where(ok, Aab, 0)
+                Sc = (Aab ** p).sum(axis=0) ** (1 / p)
+                # (the powers of finite values can overflow, or be so small that they lose digits: those columns over
+                # their largest magnitude)
+                top = Aab.max(axis=0) if L else zero
+                far = np.isfinite(top) & (top > 0)
+                q = np.where(far, top, one) ** p * L
+                far &= ~((q < np.finfo(q.dtype).max) & (q > np.finfo(q.dtype).tiny * 2.0 ** 60))
+                if np.any(far):
+                    u = np.where(far, top, one)
+                    Sc = np.where(far, u * ((Aab / u) ** p).sum(axis=0) ** (1 / p), Sc)
         C = zero
     elif method == "scale":
         t = _m.Char("std") if scale is None else scale
@@ -1644,10 +1973,21 @@ def normalize_(nargout, A, *args):
             # an infinity; C and S such that N = (A - C) ./ S, S 1 for constant data)
             flat = hi == lo
             N = a + (F - lo) / (hi - lo) * (b - a)
+            Sc = (hi - lo) / (b - a)
+            C = lo - a * Sc
+            wide = np.isinf(hi - lo) & np.isfinite(lo) & np.isfinite(hi)
+            if np.any(wide) or _math.isinf(b - a) and _math.isfinite(a) and _math.isfinite(b):
+                # (finite extrema, or a and b, so far apart that their difference overflows: halves)
+                t = np.where(wide, (F / 2 - lo / 2) / (hi / 2 - lo / 2), (F - lo) / (hi - lo))
+                N = a * (1 - t) + b * t if _math.isinf(b - a) else a + t * (b - a)
+                Sc = (hi / 2 - lo / 2) / (b / 2 - a / 2)
+                C = 2 * (lo / 2 - a * (Sc / 2))
+                # (both: by C and S, which keep an element far smaller than the extrema)
+                N = np.where(wide & np.isfinite(C) & np.isfinite(Sc) & (F != lo) & (F != hi),
+                             np.minimum(np.maximum((F / 2 - C / 2) / Sc * 2, a), b), N)
             const = _math.nan if _math.isinf(a) or _math.isinf(b) else a
             N = np.where(flat & ~np.isnan(F), const, N)
-            Sc = np.where(flat, 1.0, (hi - lo) / (b - a))
-            C = np.where(flat, lo - const, lo - a * Sc)
+            Sc, C = np.where(flat, 1.0, Sc), np.where(flat, lo - const, C)
         else:
             D = F - C
             if np.iscomplexobj(D) and not np.iscomplexobj(Sc):
@@ -1657,6 +1997,12 @@ def normalize_(nargout, A, *args):
                 N.imag = D.imag / Sc
             else:
                 N = D / Sc
+                # (a difference of finite values that overflows: halves)
+                over = np.isinf(D) & np.isfinite(F) & np.isfinite(C)
+                if np.any(over):
+                    N = np.where(over, (F / 2 - C / 2) / Sc * 2, N)
+    if np.any(unit):
+        C, Sc = _shifted(np.asarray(C, dtype=N.dtype), unit), _shifted(np.asarray(Sc, dtype=N.real.dtype), unit)
     cls = _cls(A)
     Nout = _out(_from_front(N, how), cls)
     if nargout <= 1:
@@ -1749,7 +2095,7 @@ def _field(args, fname):
 
 def _dd(F, axis, x):
     """F's derivative along axis at coordinates x: central differences inside, one-sided at the ends (gradient's)"""
-    return np.moveaxis(_grad1(np.moveaxis(F, axis, 0), x), 0, axis)
+    return np.moveaxis(_grad1(np.moveaxis(F, axis, 0), x, 1.0), 0, axis)
 
 
 @_bs("divergence")

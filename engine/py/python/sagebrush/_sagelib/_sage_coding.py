@@ -6,6 +6,7 @@ error-erasure decoding, channels, linear rank metric codes; linear feedback
 shift registers and Berlekamp-Massey; classical cryptosystems."""
 
 import itertools
+import math
 import operator as _operator
 import random as _random
 
@@ -388,20 +389,540 @@ class Encoder:
         return self.unencode_nocheck(c)
 
 
-def _systematic(G, positions=None):
-    """The generator matrix whose columns at the given positions (the pivots of the echelon form by
-    default) are the identity: (G at those columns)^-1 G, as Sage's; the positions were ignored."""
+# Rewritten from public sources: Sage's reference manual (Coding Theory: linear_code_no_metric, bch_code, grs_code),
+# printed answers of Sage 10.10, S. Fedorenko, "A simple algorithm for decoding Reed-Solomon codes and its relation
+# to the Welch-Berlekamp algorithm" (2005, arXiv cs/0501011, section III), S. Fedorenko, "A simple algorithm for
+# decoding both errors and erasures of Reed-Solomon codes" (2008, arXiv 0904.2861, section 3, equation (2)).
+
+_TICK_OPERATIONS = 65536
+_CHUNK = 16384
+
+_NOT_DISTINCT = "systematic positions must be a tuple of distinct integers in the range 0 to n-1 where n is the length of the code"
+_WRONG_NUMBER = "systematic_positions must be a tuple of length equal to the dimension of the code"
+_NOT_INFORMATION_SET = "systematic_positions are not an information set"
+_TOO_MANY_ERASURES = "Too many erasures in the received word"
+_NOT_ZERO_OR_ONE = "the entries of the erasure vector must be 0 or 1"
+_TOO_MANY_ERRORS = "Decoding failed because the number of errors exceeded the decoding radius"
+
+
+class _Meter:
+    """Counts operations and calls tick before more than TICK_OPERATIONS of them have passed since the last call."""
+
+    def __init__(self, tick):
+        self.tick, self.used = tick, 0
+
+    def spend(self, operations):
+        if self.tick is not None:
+            if self.used + operations > _TICK_OPERATIONS:
+                self.tick()
+                self.used = 0
+            self.used += operations
+
+
+def _add_multiple(target, source, factor, shift, meter):
+    """target[i + shift] += factor * source[i] for all i."""
+    for start in range(0, len(source), _CHUNK):
+        stop = min(start + _CHUNK, len(source))
+        meter.spend(2 * (stop - start))
+        for i in range(start, stop):
+            target[i + shift] = target[i + shift] + factor * source[i]
+
+
+def _strip(poly, zero):
+    while poly and poly[-1] == zero:
+        poly.pop()
+    return poly
+
+
+def _product(a, b, zero, meter):
+    if not a or not b:
+        return []
+    out = [zero] * (len(a) + len(b) - 1)
+    for i, c in enumerate(a):
+        _add_multiple(out, b, c, i, meter)
+    return out
+
+
+def _divide(a, b, zero, meter):
+    """(quotient, remainder) of a by b; the last coefficient of b is not zero."""
+    rest, top = list(a), len(b) - 1
+    quotient = [zero] * max(len(rest) - top, 0)
+    for d in range(len(rest) - top - 1, -1, -1):
+        meter.spend(2)
+        c = rest[d + top] / b[-1]
+        if not c == zero:
+            quotient[d] = c
+            _add_multiple(rest, b, zero - c, d, meter)
+    return quotient, _strip(rest[:top], zero)
+
+
+def _power(x, e, one, meter):
+    out = one
+    while e:
+        meter.spend(2)
+        if e & 1:
+            out = out * x
+        e >>= 1
+        if e:
+            x = x * x
+    return out
+
+
+# ------------------------------------------------------------ systematic form
+
+def _position(x):
+    """x as an int, or None if it is no integer: ints and rationals of denominator 1 only."""
+    if isinstance(x, int):
+        return int(x)
+    try:
+        if hasattr(x, "parent") and int(x.parent().characteristic()):
+            return None
+        parts = [v() if callable(v) else v for v in (x.numerator, x.denominator)]
+        v = int(parts[0]) if parts[1] == 1 else None
+        return v if v is not None and x == v else None  # (pi has the denominator 1)
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def _place(x, n):
+    """(value, kind) of a systematic position for a code of length n, value None if it is out of range or no integer.
+    Kinds: "" for a good one, "number" for an integral number that is no index (a float), "algebraic" for the
+    real and complex algebraic numbers and real intervals.  Read off printed answers: a residue v modulo m counts
+    as the integer v if v < n modulo m."""
+    if type(x) is not bool and type(x).__name__ in ("bool", "bool_"):  # numpy's, an int in our system
+        return None, "number"
+    if isinstance(x, int):
+        return (int(x) if 0 <= x < n else None), ""
+    parent, kind = getattr(x, "parent", None), "number"
+    try:
+        if callable(parent):
+            parent = parent()
+            name = str(parent)
+            if name.startswith("Complex ") or "-adic " in name:
+                return None, kind
+            if name.startswith(("Algebraic ", "Real Interval ")):
+                kind = "algebraic"
+            elif name in ("Integer Ring", "Rational Field", "Symbolic Ring"):
+                kind = ""
+            p = 0 if kind == "algebraic" else int(parent.characteristic())
+            if p:
+                if int(parent.order()) != p:  # a larger field: its constants
+                    c = [int(a) for a in x.polynomial().list()]
+                    v = 0 if not c else c[0] if len(c) == 1 else None
+                else:
+                    v, kind = int(x), ""
+                return (v if v is not None and v % p < n % p else None), kind
+        else:
+            v = _position(x)
+            if v is not None:
+                return (v if 0 <= v < n else None), ""
+            if not isinstance(x, float):
+                return None, kind
+        try:
+            v = int(x)
+        except TypeError:  # constant polynomials and intervals have no int in every system
+            v = next((i for i in range(n) if x == i), -1)
+        return (v if 0 <= v < n and x == v else None), kind
+    except (ArithmeticError, AttributeError, TypeError, ValueError, NotImplementedError):
+        return None, kind
+
+
+def _check_positions(positions, n, k):
+    """The systematic positions as a tuple, their entries as given; None if there are none.  Refused: entries
+    that are not distinct integers of 0..n-1, and a number of entries other than k."""
+    if positions is None or not positions:
+        return None
+    given = tuple(positions)
+    if not given:
+        return None
+    places = [_place(p, n) for p in given]
+    where = [p for p, _ in places]
+    plain = [p for p, kind in places if kind != "algebraic"]
+    if None in where or len(set(plain)) != len(plain):
+        raise ValueError(_NOT_DISTINCT)
+    if len(where) != k:
+        raise ValueError(_WRONG_NUMBER)
+    if any(kind == "algebraic" for _, kind in places):
+        raise IndexError("a systematic position must be an integer, not an algebraic number or an interval")
+    return given
+
+
+def _columns(M, js):
+    # (matrices over QQ and ZZ have no matrix_from_columns)
+    return M.matrix_from_columns(js) if hasattr(M, "matrix_from_columns") else M[:, js]
+
+
+def _systematic(G, positions):
+    """The generator matrix with the row space of the matrix G whose columns at the positions are the unit vectors
+    in this order; without positions the reduced echelon form (as many rows as G has).
+
+    A position that is an integral number but no index (1.0) is a TypeError, after the check that the positions
+    are an information set.  The result is unique: a generator matrix M with M_P = 1 is G_P^-1 G.  It is the
+    echelon form of the matrix with the columns at P put first, if its pivots are these columns."""
     if positions is None:
         return G.echelon_form()
-    P = [int(j) for j in positions]
-    k = G.nrows()
-    F = G.base_ring()
-    if len(P) != k:
-        raise ValueError("the number of systematic positions must be the dimension of the code")
-    A = _matrix(F, [[G[i, j] for j in P] for i in range(k)])
-    if A.rank() < k:
-        raise ValueError("the given positions are not an information set")
-    return A.inverse() * G
+    n = int(G.ncols())
+    places = [_place(p, n) for p in positions]
+    first = [p for p, _ in places]
+    taken = set(first)
+    order = first + [j for j in range(n) if j not in taken]
+    E = _columns(G, order).echelon_form()
+    if [int(j) for j in E.pivots()] != list(range(len(first))):
+        raise ValueError(_NOT_INFORMATION_SET)
+    if any(kind for _, kind in places):
+        raise TypeError("systematic positions must be integers")
+    back = [0] * n
+    for i, j in enumerate(order):
+        back[j] = i
+    return _columns(E, back)
+
+
+# ------------------------------------------------------------------ BCH codes
+
+def _cosets(q, n, start, jump, count):
+    """The defining set: all e q^i modulo n for e = start, start + jump, ... (count values), sorted."""
+    marked = [False] * n
+    for t in range(min(count, n)):
+        e = (start + t * jump) % n
+        while not marked[e]:
+            marked[e] = True
+            e = e * q % n
+    return [e for e in range(n) if marked[e]]
+
+
+def _parameter(x, n, name):
+    """The offset or the jump size x as an int (printed answers): a whole number that is an int, a float or an
+    element of ZZ, QQ, ZZ[x] or a real field, or a residue modulo a multiple of n."""
+    if isinstance(x, int):
+        return int(x)
+    refuse = TypeError("the %s must be an integer" % name)
+    parent = getattr(x, "parent", None)
+    if not callable(parent):
+        if isinstance(x, float) and x == int(x):
+            return int(x)
+        raise refuse
+    parent = parent()
+    text = str(parent)
+    if text.startswith("Univariate Polynomial Ring") and text.endswith("over Integer Ring"):
+        if not x == x[0]:
+            raise refuse
+        return int(x[0])
+    if text not in ("Integer Ring", "Rational Field") and not text.startswith("Real Field"):
+        p = int(parent.characteristic()) if text.startswith(("Ring of integers", "Finite Field")) else 0
+        if not p or parent.order() != p:
+            raise refuse
+        if p % n:
+            raise ArithmeticError("reduction modulo %d not defined" % n)
+        return int(x)
+    try:
+        v = int(x)
+    except (ArithmeticError, TypeError, ValueError):
+        raise refuse from None
+    if x != v:
+        raise refuse
+    return v
+
+
+def _distance(x, n):
+    """The designed distance x as an int, 1 <= x <= n.  A residue modulo m is compared with n modulo m (read off
+    printed answers)."""
+    error, v, top = TypeError("the designed distance must be an integer"), None, n
+    if not hasattr(x, "parent") and not isinstance(x, (int, float)):
+        raise error
+    if hasattr(x, "parent") and not isinstance(x, int):
+        try:
+            parent = x.parent()
+            m = int(parent.characteristic())
+            if m and parent.order() == m:
+                v, top = int(x), n % m
+        except (ArithmeticError, AttributeError, TypeError, ValueError, NotImplementedError):
+            pass
+    try:
+        inside = bool(1 <= (x if v is None else v)) and bool((x if v is None else v) <= top)
+    except (TypeError, NotImplementedError):
+        raise error from None
+    if not inside:
+        if v is None and _position(x) is None and not isinstance(x, float) and hasattr(x, "denominator") and 0 < x < n:
+            raise error  # 1/2
+        raise ValueError("designed_distance must belong to [1, n]")
+    v = _position(x) if v is None else v
+    if v is None or isinstance(x, float) or (hasattr(x, "parent") and str(x.parent()).startswith(("Algebraic ", "Number Field", "Univariate", "Multivariate"))):
+        raise error
+    return v
+
+
+def _check_bch(q, n, delta, offset, jump, tick=None):
+    """(n, delta, offset, jump, s) as ints, s the degree of the splitting field of x^n - 1 over the field of q
+    elements; or the error for parameters that define no BCH code."""
+    if not isinstance(n, int):
+        if isinstance(n, str) or not hasattr(n, "__add__"):
+            raise TypeError("the length must be an integer")
+        raise ValueError("length must be a Python int or a Sage Integer")
+    n = int(n)
+    if n < 1:
+        raise ValueError("designed_distance must belong to [1, n]")
+    delta = _distance(delta, n)
+    offset = _parameter(offset, n, "offset")
+    if math.gcd(n, q) != 1:
+        raise ArithmeticError("multiplicative order of %d not defined since it is not a unit modulo %d" % (q % n, n))
+    s, x, meter = 1, q % n, _Meter(tick)
+    while x != 1 % n:
+        meter.spend(1)
+        x = x * q % n
+        s += 1
+    refuse = ValueError("jump_size must be coprime with the order of the multiplicative group of the splitting field")
+    if hasattr(jump, "denominator") and str(getattr(jump, "parent", int)()) == "Rational Field" and _position(jump) is None:
+        raise refuse
+    given, jump = jump, _parameter(jump, n, "jump size")
+    # (a residue modulo m is prime to q^s - 1 if it is prime to gcd(q^s - 1, m): printed answers)
+    m = 0 if isinstance(given, int) or not hasattr(given, "parent") else int(given.parent().characteristic())
+    test = math.gcd(jump, m)
+    # gcd(test, q^s - 1) without the large number q^s
+    if (test == 0 and (q, s) != (2, 1)) or (test != 0 and math.gcd(test, pow(q, s, test) - 1) != 1):
+        raise refuse
+    return n, delta, offset, jump, s
+
+
+def _embedding_index(roots, p, by_degree=False):
+    """Which root of the modulus of the base field its generator is sent to, when the primitive root is given, or
+    when it is not and the modulus is no Conway polynomial: roots as coefficient lists (ints
+    modulo p, lowest power first).  The least one, comparing from the highest power down, in the order
+    0, p-1, ..., 1 of the coefficients; `by_degree`: the one of least degree, among these the least from the
+    constant term up in the same order (rules read off printed answers)."""
+    width = max(map(len, roots))
+    keys = [[-c % p for c in reversed(list(r) + [0] * (width - len(r)))] for r in roots]
+    if by_degree:
+        # a key without its leading zeros has the length of the degree plus 1
+        keys = [(width - next((i for i, c in enumerate(key) if c), width), key[::-1]) for key in keys]
+    return keys.index(min(keys))
+
+
+def _subfield_map(images, p):
+    """The inverse of the map of (x_1..x_k) to the sum of x_i images[i], modulo p, as a function: from a
+    coefficient list to the list of the x_i, or to None for a value that is not a sum.  images independent."""
+    k, d = len(images), len(images[0])
+    # columns: the images, then the unit matrix that records the row operations
+    rows = [[images[j][i] % p for j in range(k)] + [int(i == j) for j in range(d)] for i in range(d)]
+    for j in range(k):
+        i = next((i for i in range(j, d) if rows[i][j]), None)
+        if i is None:
+            raise ValueError("the images are not independent")
+        rows[i], rows[j] = rows[j], rows[i]
+        inverse = pow(rows[j][j], p - 2, p) if p > 2 else 1
+        rows[j] = [x * inverse % p for x in rows[j]]
+        for i in range(d):
+            if i != j and rows[i][j]:
+                c = rows[i][j]
+                rows[i] = [(x - c * y) % p for x, y in zip(rows[i], rows[j])]
+    solve = [row[k:] for row in rows]
+
+    def down(value):
+        x = [sum(a * b for a, b in zip(row, value)) % p for row in solve]
+        return None if any(x[k:]) else x[:k]
+    return down
+
+
+def _generator(rho, n, q, defining, down, one, tick=None):
+    """The generator polynomial: the product of x - rho^e over the defining set, a union of cosets.  `down`
+    takes an element of the splitting field to the base field, None if it is not there; `one` is the base field's."""
+    meter = _Meter(tick)
+    unit = rho / rho
+    nought = unit - unit
+    zero = one - one
+    g, left = [one], set(defining)
+    for e in defining:
+        if e not in left:
+            continue
+        factor = [unit]
+        while e in left:
+            left.remove(e)
+            factor = _product(factor, [nought - _power(rho, e, unit, meter), unit], nought, meter)
+            e = e * q % n
+        small = [down(c) for c in factor]
+        if any(c is None for c in small):
+            raise ArithmeticError("the generator polynomial does not lie over the base field")
+        g = _product(small, g, zero, meter)
+    return g
+
+
+def _generator_rows(g, n):
+    """The generator matrix with the rows x^i g."""
+    zero = g[-1] - g[-1]
+    return [[zero] * i + list(g) + [zero] * (n - len(g) - i) for i in range(n - len(g) + 1)]
+
+
+def _parity_rows(g, n, tick=None):
+    """The parity check matrix with the rows x^i times the reversed (x^n - 1)/g."""
+    one = g[-1] / g[-1]
+    zero = one - one
+    h, rest = _divide([zero - one] + [zero] * (n - 1) + [one], g, zero, _Meter(tick))
+    if rest:
+        raise ArithmeticError("the polynomial does not divide x^n - 1")
+    h.reverse()
+    return [[zero] * i + h + [zero] * (n - len(h) - i) for i in range(len(g) - 1)]
+
+
+def _grs_data(rho, n, offset, jump, delta, tick=None):
+    """(dimension, points, multipliers) of the GRS code of distance delta that contains the BCH code: points
+    rho^(jump i), multipliers rho^((jump - offset) i)/n, for i in 0..n-1."""
+    meter = _Meter(tick)
+    one = rho / rho
+    length, bit, m = one - one, one, n  # n as an element of the field
+    while m:
+        meter.spend(2)
+        if m & 1:
+            length = length + bit
+        bit = bit + bit
+        m >>= 1
+    step, turn = _power(rho, jump % n, one, meter), _power(rho, (jump - offset) % n, one, meter)
+    points, multipliers, x, v = [], [], one, one / length
+    for _ in range(n):
+        meter.spend(2)
+        points.append(x)
+        multipliers.append(v)
+        x, v = x * step, v * turn
+    return n - delta + 1, points, multipliers
+
+
+# ------------------------------------------------- errors and erasures (GRS)
+
+def _radius(n, k, erasures):
+    """How many errors can be corrected beside this number of erasures: (n - k - erasures)/2, rounded down for an
+    integer, a float and in ZZ[x].  Other numbers have no such meaning; the value of the formula in their ring is
+    given (as printed answers have it; residues are not compared with n - k)."""
+    e, room = erasures, n - k
+    refuse = TypeError("the number of erasures must be a number")
+    parent = None if isinstance(e, int) else getattr(e, "parent", None)
+    if callable(parent):
+        parent = parent()
+        name = str(parent)
+        polynomials = name.startswith(("Univariate Polynomial Ring", "Multivariate Polynomial Ring"))
+        if not name.startswith("Real Interval"):
+            if name.startswith(("Vector space", "Ambient free module", "Full MatrixSpace")):
+                raise refuse
+            p = int(parent.characteristic())
+            if p:
+                if not polynomials and parent.order() != p:
+                    raise refuse
+                return (room - e) / 2
+        try:
+            above = (not polynomials or e.is_constant()) and bool(e > room)
+        except TypeError:  # (a ring without an order)
+            above = False
+        if above:
+            raise ValueError("The number of erasures exceed decoding capability")
+        if name.startswith(("Symbolic", "Real Field", "Real Interval")):
+            raise refuse
+        return (room - e) // 2 if polynomials and name.endswith("Integer Ring") else (room - e) / 2
+    if not isinstance(e, (int, float)):
+        raise refuse
+    if e > room:
+        raise ValueError("The number of erasures exceed decoding capability")
+    return (room - (int(e) if isinstance(e, int) else e)) // 2
+
+
+def _too_many_erasures(n, k, erasures):
+    return erasures > n - k
+
+
+def _erasure_flags(entries, n, k):
+    """1 for each erased place, 0 for the others.  An entry other than 0 counts as an erasure; if one of them is
+    not 1, the vector is accepted only if at most k places are left (a rule read off printed answers)."""
+    flags = [int(not x == 0) for x in entries]
+    if sum(flags) < n - k and any(e and not x == 1 for e, x in zip(flags, entries)):
+        raise ValueError(_NOT_ZERO_OR_ONE)
+    return flags
+
+
+def _error_erasure_decode(points, multipliers, k, word, erased, tick=None):
+    """The k coefficients of the polynomial f of degree < k with multipliers[i] f(points[i]) = word[i] in all
+    but at most (m - k)//2 of the m places that are not erased; None if there is no such f, or m < k.
+    There is none either, and this is a ValueError, if the last division leaves no remainder but a quotient of
+    degree k or more (printed answers tell the two cases apart, and fix where Euclid stops for odd m - k).
+
+    Gao's algorithm: Euclid on prod (x - points[i]) and the interpolant of the word, stopped at the first
+    remainder of degree < floor((m + k)/2)."""
+    meter = _Meter(tick)
+    keep = [i for i, e in enumerate(erased) if not e]
+    m = len(keep)
+    if m < k:
+        return None
+    one = multipliers[keep[0]] / multipliers[keep[0]]
+    zero = one - one
+    whole = [one]
+    for i in keep:
+        meter.spend(1)
+        whole = _product([zero - points[i], one], whole, zero, meter)
+    interpolant = [zero] * m
+    for i in keep:
+        if word[i] == zero:
+            continue
+        a, quotient, x = points[i], [zero] * m, zero
+        for start in range(m, 0, -_CHUNK):  # whole/(x - a)
+            stop = max(start - _CHUNK, 0)
+            meter.spend(2 * (start - stop))
+            for j in range(start, stop, -1):
+                x = x * a + whole[j]
+                quotient[j - 1] = x
+        value = zero
+        for start in range(m, 0, -_CHUNK):  # its value at a
+            stop = max(start - _CHUNK, 0)
+            meter.spend(2 * (start - stop))
+            for j in range(start, stop, -1):
+                value = value * a + quotient[j - 1]
+        meter.spend(2)
+        _add_multiple(interpolant, quotient, word[i] / (multipliers[i] * value), 0, meter)
+    before, now = whole, _strip(interpolant, zero)
+    v_before, v = [], [one]
+    while now and len(now) - 1 >= (m + k) // 2:
+        quotient, rest = _divide(before, now, zero, meter)
+        v_next = _product(quotient, v, zero, meter)
+        for j, c in enumerate(v_next):
+            meter.spend(1)
+            v_next[j] = (v_before[j] if j < len(v_before) else zero) - c
+        before, now, v_before, v = now, rest, v, v_next
+    f, rest = _divide(now, v, zero, meter)
+    if rest:
+        return None
+    if len(_strip(f, zero)) > k:
+        raise ValueError("the polynomial that fits the word has degree %d, more than %d" % (len(f) - 1, k - 1))
+    # for odd m - k the division may succeed with one error more than the radius
+    errors = 0
+    for i in keep:
+        value = zero
+        for start in range(len(f), 0, -_CHUNK):
+            stop = max(start - _CHUNK, 0)
+            meter.spend(2 * (start - stop))
+            for j in range(start, stop, -1):
+                value = value * points[i] + f[j - 1]
+        meter.spend(1)
+        errors += not value * multipliers[i] == word[i]
+    if errors > (m - k) // 2:
+        return None
+    return f + [zero] * (k - len(f))
+
+
+# -------------------------------------------------------------------- equality
+
+def _bch_equal(a, b):
+    """BCH codes as tuples (base field, length, offset, jump size, defining set, field of the root, root):
+    the data Sage compares (length, offset, jump size, root), and the words (base field, defining set)."""
+    return len(a) == len(b) and all(x == y for x, y in zip(a, b))
+
+
+def _hamming_equal(a, b):
+    """Hamming codes as pairs (size of the field, order)."""
+    return a == b
+
+
+def _golay_equal(a, b):
+    """Golay codes as pairs (size of the field, extended)."""
+    return (a[0], bool(a[1])) == (b[0], bool(b[1]))
+
+
+def _same_words(a, b):
+    """Codes as triples (field, length, reduced echelon form of a generator matrix)."""
+    return a[0] == b[0] and a[1] == b[1] and [list(r) for r in a[2]] == [list(r) for r in b[2]]
 
 
 def _info_set(G):
@@ -631,13 +1152,20 @@ class _Cartesian:
         return e
 
 
-def _number_range(x, name):
-    """(least, most) from a number or a pair of numbers."""
-    if isinstance(x, (list, tuple)):
-        return x  # (as given: rounding 9/2 down to 4 would hide that it is too many)
-    if not isinstance(x, int):
-        raise ValueError("%s must be a tuple, a list, an Integer or a Python int" % name)
-    return x, x
+def _count_range(number, name):
+    """(number, number) for an integer; a list or tuple (least, most) as it
+    was given, as in Sage (rounding 9/2 down to 4 would hide that it is too
+    many); ValueError for anything else (1.5 errors were 1), a residue such
+    as Mod(1, 4) too."""
+    if isinstance(number, (list, tuple)):
+        return number
+    try:
+        if type(number).__name__ not in ("IntegerMod_int", "IntegerMod", "FiniteFieldElement"):
+            _operator.index(number)
+            return (number, number)
+    except TypeError:
+        pass
+    raise ValueError("%s must be a tuple, a list, an Integer or a Python int" % name)
 
 
 def _random_number(ends):
@@ -656,8 +1184,8 @@ class StaticErrorRateChannel(Channel):
     """
 
     def __init__(self, space, number_errors):
-        number_errors = _number_range(number_errors, "number_errors")
-        if number_errors[1] > int(space.dimension()):
+        number_errors = _count_range(number_errors, "number_errors")
+        if number_errors[1] > space.dimension():
             raise ValueError("There might be more errors than the dimension of the input space")
         Channel.__init__(self, space, space)
         self._number_errors = number_errors
@@ -706,8 +1234,8 @@ class ErrorErasureChannel(Channel):
     """
 
     def __init__(self, space, number_errors, number_erasures):
-        self._ne = _number_range(number_errors, "number_errors")
-        self._nr = _number_range(number_erasures, "number_erasures")
+        self._ne = _count_range(number_errors, "number_errors")
+        self._nr = _count_range(number_erasures, "number_erasures")
         n = int(space.dimension())
         if self._ne[1] + self._nr[1] > n:
             raise ValueError("The total number of errors and erasures cannot exceed the dimension of the input space")
@@ -718,7 +1246,7 @@ class ErrorErasureChannel(Channel):
             format_interval(self._ne), format_interval(self._nr), self._input_space, self._output_space)
 
     def number_errors(self):
-        """The number of errors.
+        """The number of errors (or the range).
 
         EXAMPLES::
 
@@ -728,12 +1256,14 @@ class ErrorErasureChannel(Channel):
         return self._ne
 
     def number_erasures(self):
-        """The number of erasures.
+        """The number of erasures (or the range).
 
         EXAMPLES::
 
             sage: channels.ErrorErasureChannel(GF(7)^5, 1, 2).number_erasures()
             (2, 2)
+            sage: channels.ErrorErasureChannel(GF(7)^5, 1, (0, 2)).number_erasures()
+            (0, 2)
         """
         return self._nr
 
@@ -749,13 +1279,13 @@ class ErrorErasureChannel(Channel):
         F = V.base_ring()
         n = int(V.dimension())
         w = list(message)
-        ne = _random_number(self._ne)
-        pos = _random.sample(range(n), ne + _random_number(self._nr))
+        errors, erasures = _random_number(self._ne), _random_number(self._nr)
+        pos = _random.sample(range(n), errors + erasures)
         nonzero = [x for x in _elements(F) if x != 0]
-        for i in pos[:ne]:
+        for i in pos[:errors]:
             w[i] = w[i] + _random.choice(nonzero)
         er = [0] * n
-        for i in pos[ne:]:
+        for i in pos[errors:]:
             w[i] = F(0)
             er[i] = 1
         return (_vector(F, w), _vector(_sa().GF(2), er))
@@ -849,62 +1379,36 @@ class AbstractLinearCode(AbstractCode):
         return M.__copy__() if isinstance(self, GolayCode) else _frozen(M)
 
     def systematic_generator_matrix(self, systematic_positions=None):
-        """The generator matrix in reduced echelon (systematic) form.
+        """The generator matrix whose columns at the systematic positions are the unit vectors, in the order of
+        the positions; without positions, the reduced row echelon form.
 
         EXAMPLES::
 
-            sage: G = matrix(GF(3), [[1, 2, 0, 0, 1, 2, 1], [0, 1, 0, 0, 2, 1, 0], [0, 0, 1, 2, 2, 2, 2]])
-            sage: LinearCode(G).systematic_generator_matrix()
-            [1 0 0 0 0 0 1]
-            [0 1 0 0 2 1 0]
-            [0 0 1 2 2 2 2]
-
-        Systematic in given positions: the identity in those columns, in
-        their order, as Sage's (they were ignored)::
-
-            sage: LinearCode(G).systematic_generator_matrix(systematic_positions=(4, 5, 6))
-            [1 1 1 2 1 0 0]
-            [1 2 1 2 0 1 0]
-            [1 0 0 0 0 0 1]
-            sage: LinearCode(G).systematic_generator_matrix(systematic_positions=(1, 2, 3))
+            sage: C = LinearCode(matrix(GF(3), [[1, 2, 1, 0], [2, 1, 1, 1]]))
+            sage: C.systematic_generator_matrix()
+            [1 2 0 1]
+            [0 0 1 2]
+            sage: C.systematic_generator_matrix([3, 2])
+            [1 2 0 1]
+            [1 2 1 0]
+            sage: C.systematic_generator_matrix([0, 1])
             Traceback (most recent call last):
             ...
             ValueError: systematic_positions are not an information set
-            sage: LinearCode(matrix(GF(5), [[1, 2]])).systematic_generator_matrix(systematic_positions=(1,))
-            [3 1]
         """
-        G = self.generator_matrix()
-        # (Sage's systematic encoder: no positions, or empty ones, give the
-        # echelon form; else distinct integers in range, as many as the rows)
-        pos = tuple(systematic_positions) if systematic_positions else None
-        if not pos:
-            # (an empty iterator, too: Sage tests the tuple it makes)
-            return _frozen(_systematic(G))
-        ZZ = _sa().ZZ
-
-        def integral(e):
-            # (Sage's e in ZZ: ZZ(e) == e, so '0' is not, and Mod(1, 7) is)
-            if isinstance(e, str):
-                return False
+        encoder = self._registered_encoders.get("Systematic", LinearCodeSystematicEncoder)
+        if systematic_positions:
+            positions = tuple(systematic_positions)
             try:
-                return ZZ(e) == e
-            except (TypeError, ValueError, ArithmeticError):
-                return False
-        if not all(integral(e) and 0 <= ZZ(e) < G.ncols() for e in pos) or len(pos) != len(set(pos)):
-            raise ValueError("systematic positions must be a tuple of distinct integers in the range 0 to n-1 where n is the length of the code")
-        if len(pos) != G.nrows():
-            raise ValueError("systematic_positions must be a tuple of length equal to the dimension of the code")
-        # (an inexact real such as 1.0 passes Sage's test but fails building
-        # its encoder, with this message)
-        if any(isinstance(e, float) or not getattr(getattr(e, "parent", lambda: ZZ)(), "is_exact", lambda: True)() for e in pos):
-            raise ValueError("Constructing the Systematic encoder failed, possibly due to missing or incorrect parameters.\n"
-                             "The constructor requires no arguments.\nIt takes the optional arguments ['systematic_positions'].\n"
-                             "See the documentation of sage.coding.linear_code_no_metric.LinearCodeSystematicEncoder for more details.")
-        pos = [int(ZZ(e)) for e in pos]
-        S = _sa().matrix(G.base_ring(), [[G[i, j] for j in pos] for i in range(G.nrows())])
-        if S.rank() < S.nrows():
-            raise ValueError("systematic_positions are not an information set")
-        return _frozen(_systematic(G, pos))
+                return encoder(self, positions).generator_matrix()
+            except TypeError:
+                # (positions such as 1.0, that are no indices; the text is the one Sage prints)
+                raise ValueError("Constructing the Systematic encoder failed, possibly due to missing or incorrect parameters.\n"
+                                 "The constructor requires no arguments.\nIt takes the optional arguments ['systematic_positions'].\n"
+                                 "See the documentation of sage.coding.linear_code_no_metric.LinearCodeSystematicEncoder for more details.") from None
+        if getattr(self, "_systematic_form", None) is None:
+            self._systematic_form = encoder(self).generator_matrix()
+        return self._systematic_form
 
     def information_set(self):
         """An information set (the pivots of the echelon form).
@@ -1141,52 +1645,140 @@ class LinearCodeGeneratorMatrixEncoder(Encoder):
             sage: LinearCode(G).encoder().generator_matrix() == G
             True
         """
-        return self._code._generator_matrix
+        G = getattr(self._code, "_generator_matrix", None)
+        return self._code.generator_matrix() if G is None else G
 
 
 class LinearCodeSystematicEncoder(Encoder):
-    """The encoder by the systematic generator matrix.
+    """The encoder whose codewords show the message at the systematic positions.
+
+    INPUT: a code, and optionally the positions (as many distinct integers from 0 to n-1 as the dimension, in
+    the order of the message; an information set).  Without them the pivots of the echelon form are taken.
 
     EXAMPLES::
 
-        sage: C = LinearCode(matrix(GF(3), [[1, 0, 0, 0, 1, 2, 1], [0, 1, 0, 0, 2, 1, 0], [0, 0, 1, 2, 2, 2, 2]])); C.encoder('Systematic')
-        Systematic encoder for [7, 3] linear code over GF(3)
+        sage: C = LinearCode(matrix(GF(3), [[1, 2, 1, 0], [2, 1, 1, 1]]))
+        sage: E = codes.encoders.LinearCodeSystematicEncoder(C, [3, 2]); E
+        Systematic encoder for [4, 2] linear code over GF(3)
+        sage: E.encode(vector(GF(3), [1, 2]))
+        (0, 0, 2, 1)
+        sage: E == codes.encoders.LinearCodeSystematicEncoder(C)
+        False
+        sage: codes.encoders.LinearCodeSystematicEncoder(C, [0, 1])
+        Traceback (most recent call last):
+        ...
+        ValueError: systematic_positions are not an information set
     """
 
     def __init__(self, code, systematic_positions=None):
+        if not isinstance(code, AbstractLinearCode):
+            raise TypeError("a systematic encoder needs a linear code")
         Encoder.__init__(self, code)
-        self._positions = tuple(int(j) for j in systematic_positions) if systematic_positions is not None else None
+        self._matrix = self._positions = None
+        if systematic_positions:
+            self._positions = _check_positions(systematic_positions, code._length, int(code.dimension()))
+            if self._positions is not None:
+                self._reduce()
 
     def _repr_(self):
         return "Systematic encoder for %s" % (self._code,)
 
+    def _latex_(self):
+        return "\\textnormal{Systematic encoder for }%s" % (_sa().latex(self._code),)
+
     def _base_matrix(self):
+        """Any generator matrix of the code: that of its own method, or its own, or that of its default encoder,
+        or, if that is this encoder, the right kernel of the parity check matrix."""
         C = self._code
-        return C._generator_matrix if hasattr(C, "_generator_matrix") else C.encoder(C._default_encoder_name if C._default_encoder_name != "Systematic" else None).generator_matrix()
+        if getattr(C.generator_matrix, "__func__", None) is not AbstractLinearCode.generator_matrix:
+            return C.generator_matrix()
+        G = getattr(C, "_generator_matrix", None)
+        if G is not None:
+            return G
+        default = C._registered_encoders.get(C._default_encoder_name)
+        if default is not None and not issubclass(default, LinearCodeSystematicEncoder):
+            return C.encoder().generator_matrix()
+        if type(C).parity_check_matrix is AbstractLinearCode.parity_check_matrix:
+            raise ValueError("a parity check matrix must be specified if LinearCodeSystematicEncoder is the default encoder")
+        return C.parity_check_matrix().right_kernel_matrix()
+
+    def _reduce(self):
+        C = self._code
+        F, n = C.base_field(), C._length
+        G = self._base_matrix()
+        if F.is_finite():
+            from _sage_ffmat import _admit_size
+            _admit_size(F, G.nrows(), n)
+        # (the zero BCH code has the 0 x 0 matrix over the integers)
+        self._matrix = _frozen(_systematic(G, self._positions) if G.nrows() else _sa().matrix(F, 0, n))
 
     def generator_matrix(self):
-        """The systematic generator matrix (identity at the systematic positions).
+        """The generator matrix with the unit vectors at the systematic positions.
 
         EXAMPLES::
 
-            sage: codes.HammingCode(GF(2), 3).encoder("Systematic").generator_matrix()[0]
-            (1, 0, 0, 0, 0, 1, 1)
-            sage: LinearCode(matrix(GF(5), [[1, 2]])).encoder("Systematic", systematic_positions=(1,)).generator_matrix()
-            [3 1]
+            sage: C = LinearCode(matrix(GF(2), [[1,1,0,0,1,0,1],[1,1,0,0,1,0,0],[0,0,1,0,0,1,0],[0,0,1,0,1,0,1]]))
+            sage: codes.encoders.LinearCodeSystematicEncoder(C).generator_matrix()
+            [1 1 0 0 0 1 0]
+            [0 0 1 0 0 1 0]
+            [0 0 0 0 1 1 0]
+            [0 0 0 0 0 0 1]
         """
-        return _frozen(_systematic(self._base_matrix(), self._positions))
+        if self._matrix is None:
+            self._reduce()
+        return self._matrix
 
     def systematic_positions(self):
-        """The systematic positions (the information set the encoder uses).
+        """The places of a codeword that hold the message, as a tuple in the order of the message.
 
         EXAMPLES::
 
-            sage: LinearCode(matrix(GF(5), [[1, 2]])).encoder("Systematic", systematic_positions=(1,)).systematic_positions()
-            (1,)
+            sage: C = LinearCode(matrix(GF(3), [[1, 2, 1, 0], [2, 1, 1, 1]])); E = codes.encoders.LinearCodeSystematicEncoder
+            sage: E(C).systematic_positions(), E(C, [3, 2]).systematic_positions()
+            ((0, 2), (3, 2))
         """
-        if self._positions is not None:
-            return self._positions
-        return tuple(_info_set(self._base_matrix()))
+        if self._positions is None:
+            self._positions = tuple(int(j) for j in self.generator_matrix().pivots())
+        return self._positions
+
+    def systematic_permutation(self):
+        """The permutation of 1, ..., n that lists the systematic positions first, then the others (each plus 1).
+
+        EXAMPLES::
+
+            sage: C = LinearCode(matrix(GF(3), [[1, 2, 1, 0], [2, 1, 1, 1]])); E = codes.encoders.LinearCodeSystematicEncoder
+            sage: E(C).systematic_permutation(), E(C, [3, 2]).systematic_permutation()
+            ([1, 3, 2, 4], [4, 3, 1, 2])
+        """
+        first = [int(p) for p in self.systematic_positions()]
+        taken = set(first)
+        return _sa().Permutation([p + 1 for p in first] + [j + 1 for j in range(self._code._length) if j not in taken])
+
+    def __call__(self, m):
+        return self.encode(m)
+
+    def unencode_nocheck(self, c):
+        """The message of a codeword, without a test that c is one (for another word the answer means nothing).
+
+        EXAMPLES::
+
+            sage: C = LinearCode(matrix(GF(3), [[1, 2, 1, 0], [2, 1, 1, 1]]))
+            sage: codes.encoders.LinearCodeSystematicEncoder(C, [3, 2]).unencode_nocheck(vector(GF(3), [0, 0, 2, 1]))
+            (1, 2)
+        """
+        if not self.generator_matrix().nrows():
+            return _vector(self._code.base_field(), [])
+        return Encoder.unencode_nocheck(self, c)
+
+    def __eq__(self, other):
+        # (the code and the positions in effect, in their order: none given is the same as the pivots given)
+        return isinstance(other, LinearCodeSystematicEncoder) and self._code == other._code and \
+            [int(p) for p in self.systematic_positions()] == [int(p) for p in other.systematic_positions()]
+
+    def __ne__(self, other):
+        return not self == other
+
+    __hash__ = None
 
 
 class LinearCodeSyndromeDecoder(Decoder):
@@ -1457,6 +2049,10 @@ class HammingCode(AbstractLinearCode):
         F, r = self._base_field, self._order
         if not r:
             raise ValueError("n (=-1) must be nonnegative")
+        from _sage_frac import QuotientRing_
+        if isinstance(F, QuotientRing_):
+            # (GF(5)[x]/(x^2 + 2) as a quotient ring; GF(25) has them, as in Sage)
+            raise TypeError("unable to enumerate points over %s" % (F,))
         _admit_size(F, r, self._length, 2)  # columns and the transposed matrix
         q = int(F.order())
         els = _elements(F)
@@ -1486,6 +2082,14 @@ class HammingCode(AbstractLinearCode):
         if self._H is None:
             self._H = self._build_parity_check()
         return self._H
+
+    def __eq__(self, other):
+        # (known without the matrix, which a quotient ring has not)
+        if isinstance(other, HammingCode) and (self._base_field, self._order) == (other._base_field, other._order):
+            return True
+        return super().__eq__(other)
+
+    __hash__ = AbstractLinearCode.__hash__
 
     def minimum_distance(self, algorithm=None):
         """3.
@@ -1553,170 +2157,333 @@ class GolayCode(AbstractLinearCode):
 
 # --------------------------------------------------------------- BCH codes
 
-class BCHCode(AbstractLinearCode):
-    """The cyclic BCH code with the prescribed consecutive powers as zeros.
+def _degree_over_prime(F):
+    """k for a field of p^k elements."""
+    p, q, k = int(F.characteristic()), int(F.order()), 0
+    while q > 1:
+        q //= p
+        k += 1
+    return k
 
-    A given primitive root must lie in the splitting field itself, as Sage's; and the cached generator
-    matrix is immutable, so changing it in place is refused and the encodings stay::
 
-        sage: try:
-        ....:     codes.BCHCode(GF(2), 3, 2, primitive_root=GF(16, 'b').gen()^5)
-        ....: except ValueError as e:
-        ....:     print(e)
-        primitive_root must be a primitive n-th root of unity
-        sage: C = codes.BCHCode(GF(2), 3, 2)
-        sage: try:
-        ....:     C.generator_matrix().rescale_col(0, 0)
-        ....: except ValueError:
-        ....:     print("immutable")
-        immutable
-        sage: C.encode(vector(GF(2), [1]))
-        (1, 1, 1)
+def _coordinates(x, d):
+    """The d coefficients of a field element in powers of the field's generator, as ints."""
+    if d == 1:
+        return [int(x)]
+    c = [int(a) for a in x.polynomial().list()]
+    return c + [0] * (d - len(c))
 
-    The supplied primitive root is used as given, in every field. Known
-    difference from Sage, by ruling (correctness over bug-compatibility,
-    #9431): Sage's default fields of odd characteristic and degree 2 below
-    2^16 elements (its Givaro backend) use the root's conjugate instead, so
-    over GF(9) Sage gives x + b + 2 where its PARI fields, GF(9, impl='pari_ffelt'),
-    and every larger field give x + 2*b, the generator here::
 
-        sage: F = GF(9, 'b'); codes.BCHCode(F, 8, 2, primitive_root=F.gen()).generator_polynomial()
-        x + 2*b
+class _FieldEmbedding:
+    """A map of a finite field F into a field S that contains it, and back (None for an element that is no image).
+    The generator of F goes to z^((|S|-1)/(|F|-1)), z the generator of S, if that is a root of its modulus (it is
+    for Conway polynomials), else to the root that _embedding_index picks; with `least` always to the latter."""
 
-    Sage conjugates the root in the same way, with either backend, over a
-    field whose modulus is not primitive: with a^2 = -1 and the root a, its
-    generator is x + a (the root -a); here it is x - a::
+    def __init__(self, F, S, least=False):
+        self._F, self._S = F, S
+        self._images = None
+        p, self._k, self._d = int(F.characteristic()), _degree_over_prime(F), _degree_over_prime(S)
+        if (F is S or F == S) and (self._k == 1 or not least):
+            return
+        w = S(1)
+        if self._k > 1:
+            modulus = [int(c) for c in F.modulus().list()]
+            w = S.gen() ** ((int(S.order()) - 1) // (int(F.order()) - 1))
+            value = S(0)
+            for c in reversed(modulus):
+                value = value * w + S(c)
+            if least or value != 0:
+                roots = [r[0] for r in _sa().PolynomialRing(S, "x")([S(c) for c in modulus]).roots()]
+                # (the implementation of the field S shows in the choice, for odd p only)
+                own = getattr(S, "_impl", None)
+                by_degree = p > 2 and (own == "pari_ffelt" or own is None and int(S.order()) >= 2 ** 16)
+                w = roots[_embedding_index([_coordinates(r, self._d) for r in roots], p, by_degree)]
+        self._images = [S(1)]
+        while len(self._images) < self._k:
+            self._images.append(self._images[-1] * w)
+        self._solve = _subfield_map([_coordinates(w, self._d) for w in self._images], p)
 
-        sage: K = GF(9, 'a', modulus=PolynomialRing(GF(3), 't')([1, 0, 1]))
-        sage: codes.BCHCode(K, 4, 2, primitive_root=K.gen()).generator_polynomial()
-        x + 2*a
-        sage: codes.BCHCode(F, 8, 2) == codes.BCHCode(F, 8, 2, primitive_root=F.gen())
-        True
-    """
+    def up(self, x):
+        if self._images is None:
+            return self._S(x)
+        out = self._S(0)
+        for c, w in zip(_coordinates(x, self._k), self._images):
+            out = out + self._S(c) * w
+        return out
 
-    _registered_encoders = {"Vector": LinearCodeGeneratorMatrixEncoder, "Systematic": LinearCodeSystematicEncoder}
-    _registered_decoders = dict(LinearCode._registered_decoders)
+    def down(self, x):
+        if self._images is None:
+            return self._F(x)
+        c = self._solve(_coordinates(x, self._d))
+        if c is None:
+            return None
+        if self._k == 1:
+            return self._F(c[0])
+        out, a = self._F(0), self._F.gen()
+        for t in reversed(c):
+            out = out * a + self._F(t)
+        return out
 
-    def __init__(self, base_field, length, designed_distance, primitive_root=None, offset=1, jump_size=1):
-        from math import gcd
-        from _sage_ffmat import _admit_vector
-        S, F = _sa(), base_field
-        n, delta = int(S.ZZ(length)), int(S.ZZ(designed_distance))
-        if not 1 <= delta <= n:
-            raise ValueError("designed_distance must belong to [1, n]")
-        q = int(F.order())
-        m = int(S.Mod(q, n).multiplicative_order()) if n > 1 else 1
-        order = q ** m - 1
-        jump = int(S.ZZ(jump_size))
-        if gcd(jump, order) != 1:
-            raise ValueError("jump_size must be coprime with the order of the multiplicative group of the splitting field")
-        offset = int(S.ZZ(offset))
-        if primitive_root is None:
-            K = F if m == 1 else S.GF(order + 1)
-            root = K(1) if n == 1 else K.multiplicative_generator() ** (order // n)
-        else:
-            root = primitive_root
-            if not hasattr(root, "parent") or not _has_order(root, n):
-                raise ValueError("primitive_root must be a primitive n-th root of unity")
-            K = root.parent()
-            # (in the splitting field GF(q^m) itself, as Sage's: a root of the right order in a larger
-            # field, GF(16) for GF(4), was accepted)
-            if not (K.is_field() and K.characteristic() == F.characteristic() and int(K.order()) == order + 1):
-                raise ValueError("primitive_root must be a primitive n-th root of unity")
 
-        self._given_root = root
-        self._offset, self._jump_size = offset, jump
-        self._grs = None
-        # The Frobenius closure gives all conjugate roots over F. The product
-        # of their distinct linear factors is the monic generator polynomial.
-        _admit_vector(K, n + 1)
-        exponents = set()
-        g = [K(1)]
-        for i in range(delta - 1):
-            e = (offset + jump * i) % n
-            while e not in exponents:
-                exponents.add(e)
-                g = _pmul(g, [-root ** e, K(1)], K(0))
-                e = e * q % n
-        if K is F or F.degree() == 1:
-            coefficients = [F(c) for c in g]
-        else:
-            import _sage_ffsub
-            def refuse():
-                return NotImplementedError("BCH generator polynomial requires coefficient descent to the base field")
-            budget = [_sage_ffsub.WORK]
-            coefficients = [_sage_ffsub.down(c, F, budget, refuse) for c in g]
-        self._root = root
-        self._generator_polynomial = S.PolynomialRing(F, "x")(coefficients)
-        # (the default decoder decodes up to the designed distance's radius, as Sage's: audit B1350 item 3)
-        AbstractLinearCode.__init__(self, F, n, "Vector", "UnderlyingGRS")
-        self._dimension = n - len(exponents)
-        self._designed_distance = delta
-        self._G = None
+def _is_finite_field(F):
+    try:
+        return bool(F.is_field() and F.is_finite())
+    except (AttributeError, NotImplementedError, TypeError):
+        return False
+
+
+def _splitting_field(F, s):
+    """The field of degree s over F, by the Conway polynomial and with the generator z<degree>; F itself, if it
+    is a prime field and s = 1."""
+    p, d = int(F.characteristic()), _degree_over_prime(F) * s
+    if d == 1:
+        return F
+    known = getattr(_sa(), "conway_polynomial", None)
+    if known is not None:
+        try:
+            known(p, d)
+        except (ArithmeticError, LookupError, NotImplementedError, RuntimeError, ValueError):
+            raise ValueError("no Conway polynomial of degree %d over GF(%d) is known here; give a primitive_root, an element "
+                             "of a field with %d^%d elements" % (d, p, p, d)) from None
+    # (without a name: the field a user gets by GF(p^d), whose elements are then equal to ours)
+    return _sa().GF(p ** d)
+
+
+class _BCHVectorEncoder(Encoder):
+    """Encoding by the generator polynomial: a message m_0, ..., m_{k-1} goes to the coefficients of m(x) g(x)."""
+
+    def __init__(self, code):
+        Encoder.__init__(self, code)
+        self._matrix = None
 
     def _repr_(self):
-        return "[%d, %d] BCH Code over %s with designed distance %d" % (
-            self._length, self._dimension, _field_name(self._base_field), self._designed_distance)
+        return "Vector-style encoder for %s" % (self._code,)
 
-    def generator_polynomial(self):
-        """The monic generator of the cyclic code."""
-        return self._generator_polynomial
+    def _latex_(self):
+        return "\\textnormal{Vector-style encoder for }%s" % (_sa().latex(self._code),)
 
-    def primitive_root(self):
-        """The primitive n-th root of unity the code is built on (the one given, else the default).
+    def generator_matrix(self):
+        """The generator matrix with the shifts of the generator polynomial as rows; for the zero code the matrix
+        without rows and columns over the integers."""
+        if self._matrix is None:
+            C = self._code
+            F, n, k = C._base_field, C._length, C._dimension
+            from _sage_ffmat import _admit_size
+            _admit_size(F, k, n)
+            self._matrix = _frozen(_matrix(F, _generator_rows(C._g, n)) if k else _sa().matrix(_sa().ZZ, 0, 0))
+        return self._matrix
+
+    def unencode_nocheck(self, c):
+        F = self._code._base_field
+        return _vector(F, _divide([F(x) for x in c], self._code._g, F(0), _Meter(None))[0])
+
+
+class BCHCode(AbstractLinearCode):
+    """The BCH code of a designed distance d: the words c of length n over the base field with
+    c(r^offset) = c(r^(offset + jump_size)) = ... = 0 for d - 1 powers of a primitive n-th root of unity r.
+
+    The root lies in the splitting field of x^n - 1; by default it is a power of the generator of the field
+    given by the Conway polynomial.  jump_size must be coprime to the number of nonzero elements of that field.
+    The argument b has no effect.
+
+    EXAMPLES::
+
+        sage: C = codes.BCHCode(GF(2), 15, 7); C
+        [15, 5] BCH Code over GF(2) with designed distance 7
+        sage: C.generator_polynomial()
+        x^10 + x^8 + x^5 + x^4 + x^2 + x + 1
+        sage: codes.BCHCode(GF(2), 15, 4, offset=1, jump_size=8).generator_polynomial()
+        x^8 + x^7 + x^6 + x^4 + 1
+        sage: codes.BCHCode(GF(2), 7, 8)
+        Traceback (most recent call last):
+        ...
+        ValueError: designed_distance must belong to [1, n]
+
+    Two codes are equal if they have the same base field, defining set, offset, jump size and root (a root in the
+    base field and the default root are compared through the embedding of the fields)::
+
+        sage: codes.BCHCode(GF(2), 15, 4) == codes.BCHCode(GF(2), 15, 5)
+        True
+        sage: F = GF(9, 'a'); codes.BCHCode(F, 8, 2) == codes.BCHCode(F, 8, 2, primitive_root=F.gen())
+        True
+
+    The code depends on how the base field is embedded in the field of the root; for a given root the generator
+    of the base field goes to another root of its modulus than for the default root::
+
+        sage: F = GF(9, 'a'); codes.BCHCode(F, 8, 2).generator_polynomial()
+        x + 2*a
+        sage: codes.BCHCode(F, 8, 2, primitive_root=F.gen()).generator_polynomial()
+        x + a + 2
+    """
+
+    _registered_encoders = {"Systematic": LinearCodeSystematicEncoder, "Vector": _BCHVectorEncoder}
+    _registered_decoders = dict(LinearCode._registered_decoders)
+
+    def __init__(self, base_field, length, designed_distance, primitive_root=None, offset=1, jump_size=1, b=0):
+        F = base_field
+        if not _is_finite_field(F):
+            raise ValueError("base_field has to be a finite field")
+        from _sage_ffmat import _admit_vector
+        if isinstance(length, int) and length > 0:
+            _admit_vector(F, int(length))
+        q, given_offset, given_jump = int(F.order()), offset, jump_size
+        n, delta, offset, jump, s = _check_bch(q, length, designed_distance, offset, jump_size)
+        if primitive_root is None:
+            S, given = _splitting_field(F, s), False
+            z = F.multiplicative_generator() if S is F else S.gen()
+            root = z ** ((int(S.order()) - 1) // n)
+            if not _has_order(root, n):
+                raise ValueError("no primitive n-th root of unity was found; give a primitive_root")
+        else:
+            root, given = primitive_root, True
+            S = root.parent() if hasattr(root, "parent") and not isinstance(root, int) else None
+            size, degree = 1, 0
+            if _is_finite_field(S):
+                while size < int(S.order()):
+                    size *= q
+                    degree += 1
+            if S is None or not degree or size != int(S.order()):
+                raise ValueError("primitive_root must belong to an extension of the base field")
+            if degree != s or not _has_order(root, n):
+                raise ValueError("primitive_root must be a primitive n-th root of unity")
+        AbstractLinearCode.__init__(self, F, n, "Vector", "UnderlyingGRS")
+        self._delta, self._offset, self._jump, self._root = delta, offset, jump, root
+        self._given = designed_distance, given_offset, given_jump
+        self._defining_set = _cosets(q, n, offset, jump, delta - 1)
+        self._dimension = n - len(self._defining_set)
+        self._embedding = _FieldEmbedding(F, S, least=given)
+        self._g = _generator(root, n, q, self._defining_set, self._embedding.down, F(1))
+        self._H = self._grs = self._compared_root = None
+
+    def _repr_(self):
+        return "[%d, %d] BCH Code over %s with designed distance %d" % (self._length, self._dimension, _field_name(self._base_field), self._delta)
+
+    def _latex_(self):
+        return "[%d, %d] \\textnormal{ BCH Code over } %s \\textnormal{ with designed distance } %d" % (
+            self._length, self._dimension, _sa().latex(self._base_field), self._delta)
+
+    def __eq__(self, other):
+        return isinstance(other, BCHCode) and _bch_equal(self._data(), other._data())
+
+    def __ne__(self, other):
+        return not self == other
+
+    __hash__ = None
+
+    def _data(self):
+        # (a root given in the base field is compared as its image in the field of the default root)
+        if self._compared_root is None:
+            F, root = self._base_field, self._root
+            if root.parent() == F and _degree_over_prime(F) > 1:
+                try:
+                    root = _FieldEmbedding(F, _splitting_field(F, 1)).up(root)
+                except ValueError:
+                    pass  # no Conway polynomial: no default root either
+            self._compared_root = root
+        root = self._compared_root
+        return (self._base_field, self._length, self._offset, self._jump, self._defining_set, root.parent(), root)
+
+    def decoder(self, decoder_name=None, *args, **kwargs):
+        """The decoder of the given name (the default one if None).
 
         EXAMPLES::
 
-            sage: codes.BCHCode(GF(2), 7, 3).primitive_root()
-            z3
+            sage: codes.BCHCode(GF(2), 15, 5).decoder()
+            Decoder through the underlying GRS code of [15, 7] BCH Code over GF(2) with designed distance 5
+            sage: codes.BCHCode(GF(2), 7, 1).decoder("Syndrome").decoding_radius()
+            0
         """
-        return self._given_root
+        try:
+            D = AbstractLinearCode.decoder(self, decoder_name, *args, **kwargs)
+        except TypeError as e:
+            raise ValueError("the decoder %s cannot be made with these arguments: %s" % (decoder_name or self._default_decoder_name, e)) from None
+        if self._dimension == self._length and isinstance(D, LinearCodeSyndromeDecoder) and D._table is None:
+            # (the parity check matrix has no columns; the only syndrome is the empty one)
+            s = _vector(self._base_field, [])
+            s.set_immutable()
+            D._table, D._tmax = {s: self.zero()}, 0
+        return D
 
-    def bch_to_grs(self):
-        """The GRS code over the splitting field that this code is a subfield subcode of, as Sage's: its
-        evaluation points are a_i = r^(jump*i) and its column multipliers a_i / (n r^(offset*i)), r the
-        primitive root, of dimension n - designed_distance + 1 (Codex review of #9431).
-
-        EXAMPLES::
-
-            sage: C = codes.BCHCode(GF(2), 7, 3); C.bch_to_grs()
-            [7, 5, 3] Reed-Solomon Code over GF(8)
-            sage: codes.BCHCode(GF(3), 8, 3).bch_to_grs().column_multipliers()
-            (2, 2, 2, 2, 2, 2, 2, 2)
-        """
-        if self._grs is None:
-            n = self._length
-            if n == 1:
-                # (Sage's: a code of length 1 has no underlying GRS code)
-                raise TypeError("a BCH code of length 1 has no underlying GRS code")
-            r = self._root
-            K = r.parent()
-            from _sage_ffmat import _admit_vector
-            _admit_vector(K, 2 * n)
-            pts = [r ** ((self._jump_size * i) % n) for i in range(n)]
-            nK = K(n)
-            mults = [pts[i] / (nK * r ** ((self._offset * i) % n)) for i in range(n)]
-            self._grs = GeneralizedReedSolomonCode(pts, n - self._designed_distance + 1, mults)
-        return self._grs
+    def _as_given(self, i):
+        x = self._given[i]
+        return _sa().Integer(x) if isinstance(x, int) and not isinstance(x, bool) else x
 
     def designed_distance(self):
-        """The designed distance."""
-        return _sa().Integer(self._designed_distance)
+        """The designed distance, as given (the minimum distance is at least this).
 
-    @property
-    def _generator_matrix(self):
-        if self._G is None:
-            from _sage_ffmat import _admit_size
-            F, k, n = self._base_field, self._dimension, self._length
-            _admit_size(F, k, n)
-            g, zero = self._generator_polynomial.list(), F(0)
-            rows = [[zero] * i + g + [zero] * (k - i - 1) for i in range(k)]
-            self._G = _frozen(_sa().matrix(F, k, n if k else 0, rows))
-        return self._G
+        EXAMPLES::
+
+            sage: codes.BCHCode(GF(2), 15, 4).designed_distance()
+            4
+        """
+        return self._as_given(0)
+
+    def offset(self):
+        """The exponent of the first of the consecutive zeros, as given.
+
+        EXAMPLES::
+
+            sage: codes.BCHCode(GF(2), 15, 4, offset=1).offset()
+            1
+        """
+        return self._as_given(1)
+
+    def jump_size(self):
+        """The step between the exponents of the consecutive zeros, as given.
+
+        EXAMPLES::
+
+            sage: codes.BCHCode(GF(2), 15, 4, jump_size=2).jump_size()
+            2
+        """
+        return self._as_given(2)
+
+    def primitive_root(self):
+        """The primitive n-th root of unity whose powers are the zeros of the code.
+
+        EXAMPLES::
+
+            sage: codes.BCHCode(GF(2), 21, 5).primitive_root()
+            z6^3
+            sage: codes.BCHCode(GF(7), 6, 3).primitive_root()
+            3
+        """
+        return self._root
+
+    def defining_set(self, primitive_root=None):
+        """The exponents e with c(r^e) = 0 for all codewords c, r the primitive root (of the code, if none is given).
+
+        EXAMPLES::
+
+            sage: codes.BCHCode(GF(2), 15, 3).defining_set()
+            [1, 2, 4, 8]
+            sage: C = codes.BCHCode(GF(2), 7, 3); C.defining_set(C.primitive_root()^3)
+            [3, 5, 6]
+        """
+        exponents, n = self._defining_set, self._length
+        if primitive_root is not None and primitive_root != self._root:
+            x, t = self._root, 1
+            while x != primitive_root and t < n:
+                x, t = x * self._root, t + 1
+            if t >= n or math.gcd(t, n) != 1:
+                raise ValueError("primitive_root must be a primitive n-th root of unity in the field of the code's root")
+            inverse = pow(t, -1, n)
+            exponents = sorted(e * inverse % n for e in exponents)
+        return [_sa().Integer(e) for e in exponents]
+
+    def generator_polynomial(self):
+        """The monic polynomial of least degree whose multiples are the codewords.
+
+        EXAMPLES::
+
+            sage: codes.BCHCode(GF(4, 'a'), 15, 3, jump_size=2).generator_polynomial()
+            x^4 + a*x^3 + a
+        """
+        return _sa().PolynomialRing(self._base_field, "x")(list(self._g))
 
     def parity_check_matrix(self):
-        """The cyclic code's parity check matrix, as Sage's: its rows the shifts of the reciprocal of the
-        check polynomial h = (x^n - 1)/g (audit B1350 item 2: a systematic form gave other syndromes).
+        """The matrix of the shifts of the reversed polynomial (x^n - 1)/g, g the generator polynomial; for the
+        whole space the matrix without rows and columns over the integers.
 
         EXAMPLES::
 
@@ -1724,92 +2491,239 @@ class BCHCode(AbstractLinearCode):
             [1 0 1 1 1 0 0]
             [0 1 0 1 1 1 0]
             [0 0 1 0 1 1 1]
+            sage: codes.BCHCode(GF(2), 7, 1).parity_check_matrix().dimensions()
+            (0, 0)
         """
-        if not self._dimension:
-            return _frozen(_sa().identity_matrix(self._base_field, self._length))
-        F, n, k = self._base_field, self._length, self._dimension
-        from _sage_ffmat import _admit_size
-        # (admitted before the rows are built, so a large code is a SagebrushMemoryError, not a heap abort;
-        # Codex review of #9431)
-        _admit_size(F, n - k, n)
-        R = self._generator_polynomial.parent()
-        x = R.gen()
-        h = (x ** n - 1) // self._generator_polynomial
-        hc = [F(c) for c in h.list()]
-        hc += [F(0)] * (k + 1 - len(hc))
-        hrev = list(reversed(hc[:k + 1]))
-        rows = [[F(0)] * i + hrev + [F(0)] * (n - k - 1 - i) for i in range(n - k)]
-        return _frozen(_matrix(F, rows))
+        if self._H is None:
+            F, n = self._base_field, self._length
+            m = n - self._dimension
+            from _sage_ffmat import _admit_size
+            _admit_size(F, m, n)
+            self._H = _frozen(_matrix(F, _parity_rows(self._g, n)) if m else _sa().matrix(_sa().ZZ, 0, 0))
+        return self._H
+
+    def bch_to_grs(self):
+        """The generalized Reed-Solomon code over the splitting field whose words over the base field are this
+        code; its minimum distance is the designed distance.  There is none for length 1.
+
+        EXAMPLES::
+
+            sage: C = codes.BCHCode(GF(2), 15, 3); C.bch_to_grs()
+            [15, 13, 3] Reed-Solomon Code over GF(16)
+            sage: codes.BCHCode(GF(3), 8, 3).bch_to_grs().column_multipliers()
+            (2, 2, 2, 2, 2, 2, 2, 2)
+        """
+        if self._length == 1:
+            raise TypeError("a BCH code of length 1 has no underlying generalized Reed-Solomon code")
+        if self._grs is None:
+            from _sage_ffmat import _admit_vector
+            _admit_vector(self._root.parent(), self._length)
+            k, points, multipliers = _grs_data(self._root, self._length, self._offset, self._jump, self._delta)
+            self._grs = GeneralizedReedSolomonCode(points, k, multipliers)
+        return self._grs
 
 
 class BCHUnderlyingGRSDecoder(Decoder):
-    """A BCH code's default decoder, as Sage's: the word, read in the splitting field, is decoded in the
-    underlying GRS code (bch_to_grs) by its decoder grs_decoder (KeyEquationSyndrome by default, with the
-    remaining keywords), and the codeword found must lie in the base field (a ValueError otherwise). Its
-    radius is that decoder's (audit B1350 item 3, Codex review of #9431).
+    """The decoder of a BCH code that decodes in the generalized Reed-Solomon code around it, by a decoder of
+    that code (its name, and the options it takes).
+
+    Up to decoding_radius() errors are always corrected.  For more errors the decoder of the GRS code decides:
+    it finds a word, perhaps farther away, or raises a DecodingError (a ZeroDivisionError for some words); a word
+    it finds with an entry outside the base field is a ValueError.
 
     EXAMPLES::
 
-        sage: B = codes.BCHCode(GF(2), 7, 3); D = B.decoder(); D.decoding_radius(), D.grs_decoder()
-        (1, Key equation decoder for [7, 5, 3] Reed-Solomon Code over GF(8))
-        sage: D.decode_to_code(vector(GF(2), [1, 0, 0, 0, 0, 0, 0]))
-        (0, 0, 0, 0, 0, 0, 0)
-        sage: codes.BCHCode(GF(2), 3, 2).decoder().decoding_radius()
-        0
+        sage: C = codes.BCHCode(GF(2), 15, 5); D = codes.decoders.BCHUnderlyingGRSDecoder(C); D
+        Decoder through the underlying GRS code of [15, 7] BCH Code over GF(2) with designed distance 5
+        sage: D.decode_to_code(vector(GF(2), [0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0]))
+        (1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0)
+        sage: D.decode_to_code(vector(GF(2), [0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0]))
+        Traceback (most recent call last):
+        ...
+        sage.coding.decoder.DecodingError: Decoding failed because the number of errors exceeded the decoding radius
     """
 
+    _NOT_A_WORD = "The word to decode has to be in the ambient space of the code"
+
     def __init__(self, code, grs_decoder="KeyEquationSyndrome", **kwargs):
-        if code._length == 1:
-            raise ValueError("a BCH code of length 1 has no decoder through an underlying GRS code")
         self._grs_code = code.bch_to_grs()
-        self._grs_decoder = self._grs_code.decoder(grs_decoder, **kwargs)
         Decoder.__init__(self, code, code.ambient_space(), "Vector")
+        try:
+            self._grs_decoder = self._grs_code.decoder(grs_decoder, **kwargs)
+        except TypeError as e:
+            raise ValueError("the decoder %s cannot be made with these arguments: %s" % (grs_decoder, e)) from None
 
     def _repr_(self):
         return "Decoder through the underlying GRS code of %s" % (self._code,)
 
+    def _latex_(self):
+        return "\\textnormal{Decoder through the underlying GRS code of } %s" % (_sa().latex(self._code),)
+
+    __hash__ = None
+
+    def decoder_type(self):
+        """What the decoder does, as a set of words."""
+        D = self._grs_decoder
+        if isinstance(D, GRSErrorErasureDecoder):
+            return D.decoder_type()
+        if isinstance(D, LinearCodeInformationSetDecoder):
+            return {"hard-decision", "bounded-distance", "might-fail", "not-always-closest", "probabilistic"}
+        if isinstance(D, LinearCodeSyndromeDecoder):
+            # (the GRS code has minimum distance n - k + 1, so more than (n - k)//2 errors can lead to a wrong word)
+            safe = D._max <= (self._grs_code._length - self._grs_code._dimension) // 2
+            return {"hard-decision", "bounded_distance", "always-succeed" if safe else "might-error"}
+        words = {"hard-decision", "always-succeed"}
+        if isinstance(D, LinearCodeNearestNeighborDecoder):
+            words.add("complete")
+        if isinstance(D, GRSGuruswamiSudanDecoder):
+            words.add("list-decoder")
+        return words
+
     def grs_code(self):
-        """The underlying GRS code."""
+        """The generalized Reed-Solomon code around the BCH code.
+
+        EXAMPLES::
+
+            sage: codes.decoders.BCHUnderlyingGRSDecoder(codes.BCHCode(GF(2), 15, 3)).grs_code()
+            [15, 13, 3] Reed-Solomon Code over GF(16)
+        """
         return self._grs_code
 
     def grs_decoder(self):
-        """The decoder of the underlying GRS code."""
+        """The decoder used for that code.
+
+        EXAMPLES::
+
+            sage: codes.decoders.BCHUnderlyingGRSDecoder(codes.BCHCode(GF(4, 'a'), 15, 3, jump_size=2)).grs_decoder()
+            Key equation decoder for [15, 13, 3] Generalized Reed-Solomon Code over GF(16)
+        """
         return self._grs_decoder
 
-    def decoder_type(self):
-        """Sage's types of this decoder."""
-        return {"always-succeed", "hard-decision"}
-
     def decoding_radius(self):
+        """The largest number of errors that are always corrected.
+
+        EXAMPLES::
+
+            sage: codes.decoders.BCHUnderlyingGRSDecoder(codes.BCHCode(GF(2), 15, 5)).decoding_radius()
+            2
+        """
         return self._grs_decoder.decoding_radius()
 
-    def decode_to_code(self, r):
-        C = self._code
-        F, n = C.base_field(), C._length
-        r = list(r)
-        if len(r) != n:
-            raise ValueError("The word to decode has to be in the ambient space of the code")
-        K = self._grs_code.base_field()
-        r = [F(a) for a in r]
-        if K is F:
-            return _vector(F, list(self._grs_decoder.decode_to_code(_vector(K, r))))
-        import _sage_ffsub
+    def bch_word_to_grs(self, c):
+        """The word with its entries taken to the field of the GRS code.
 
-        def refuse():
-            return ValueError("The decoded word is not in the base field of the BCH code")
-        budget = [_sage_ffsub.WORK]
-        # (the word read in the splitting field through the base field's embedding)
-        w = self._grs_decoder.decode_to_code(_vector(K, [_sage_ffsub.up(a, K, budget, refuse) for a in r]))
-        out = []
-        for c in w:
-            d = _sage_ffsub.down(c, F, budget, refuse)
-            if d is None:
-                raise refuse()
-            out.append(d)
-        return _vector(F, out)
+        EXAMPLES::
+
+            sage: D = codes.decoders.BCHUnderlyingGRSDecoder(codes.BCHCode(GF(2), 15, 5))
+            sage: D.bch_word_to_grs(vector(GF(2), [1] * 15)).parent()
+            Vector space of dimension 15 over Finite Field in z4 of size 2^4
+        """
+        E = self._code._embedding
+        return _vector(self._grs_code.base_field(), [E.up(self._entry(x)) for x in c])
+
+    def grs_word_to_bch(self, c):
+        """The word with its entries taken back to the base field; a ValueError if one is not in it.
+
+        EXAMPLES::
+
+            sage: D = codes.decoders.BCHUnderlyingGRSDecoder(codes.BCHCode(GF(2), 15, 5))
+            sage: D.grs_word_to_bch(vector(GF(16), [1] * 15)).parent()
+            Vector space of dimension 15 over Finite Field of size 2
+        """
+        out = self._word_over_base(c)
+        if out is None:
+            raise ValueError("the word has an entry that is not in the image of %s" % (self._code._base_field,))
+        return out
+
+    def _word_over_base(self, c):
+        S, E = self._grs_code.base_field(), self._code._embedding
+        F = self._code._base_field
+        out = [x if hasattr(x, "parent") and x.parent() is F and F is not S else E.down(S(x)) for x in c]
+        return None if any(x is None for x in out) else _vector(self._code._base_field, out)
+
+    def _entry(self, x):
+        """x as an element of the base field: by the field's conversion, whose errors pass through, except that an
+        element of a ring of another characteristic, a string and None are a ValueError; so is an element of a
+        larger finite field that is not in the base field."""
+        F = self._code._base_field
+        P = x.parent() if hasattr(x, "parent") and not isinstance(x, int) else None
+        if P is F or P == F:
+            return F(x)
+        if P is None:
+            if isinstance(x, float) and x == int(x) or isinstance(x, int):
+                return F(int(x))
+            if x is None or isinstance(x, str):
+                raise ValueError(self._NOT_A_WORD)
+            if hasattr(x, "__len__") or isinstance(x, float):
+                raise TypeError("%s cannot be converted into %s" % (x, F))
+            return F(x)
+        if _is_finite_field(P):
+            out = None
+            try:
+                if P == self._grs_code.base_field():
+                    out = self._code._embedding.down(x)
+                elif F.has_coerce_map_from(P):
+                    out = F(x)
+                elif P.has_coerce_map_from(F):
+                    y = F(x)
+                    out = y if P(y) == x else None
+            except (ArithmeticError, AttributeError, TypeError, ValueError):
+                out = None
+            if out is None:
+                raise ValueError(self._NOT_A_WORD)
+            return out
+        try:
+            p = int(P.characteristic())
+        except (AttributeError, NotImplementedError):
+            p = 0
+        if p % int(F.characteristic()):
+            raise ValueError(self._NOT_A_WORD)
+        if getattr(x, "is_constant", None) and hasattr(x, "constant_coefficient") and x.is_constant():
+            return self._entry(x.constant_coefficient())
+        if F.order() == F.characteristic() and str(P).startswith("Real Interval") and x == int(x.lower()):
+            return self._entry(int(x.lower()))
+        return F(x)
+
+    def decode_to_code(self, y):
+        """The codeword that the decoder of the GRS code finds for y (a list of codewords, if it is a list decoder:
+        then the words with an entry outside the base field are left out).
+
+        EXAMPLES::
+
+            sage: C = codes.BCHCode(GF(2), 15, 5)
+            sage: y = vector(GF(2), [1, 1, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0])
+            sage: codes.decoders.BCHUnderlyingGRSDecoder(C, "Gao").decode_to_code(y)
+            (1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0)
+            sage: codes.decoders.BCHUnderlyingGRSDecoder(C, "GuruswamiSudan", tau=2).decode_to_code(y)
+            [(1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0)]
+            sage: C = codes.BCHCode(GF(2), 7, 3, offset=2)
+            sage: C.decode_to_code(vector(GF(2), [1, 0, 1, 0, 1, 0, 1]))
+            Traceback (most recent call last):
+            ...
+            ValueError: the word has an entry that is not in the image of Finite Field of size 2
+        """
+        y = list(y)
+        if len(y) != self._code._length:
+            raise ValueError(self._NOT_A_WORD)
+        found = self._grs_decoder.decode_to_code(self.bch_word_to_grs(y))
+        if isinstance(found, list) and not hasattr(found, "base_ring"):
+            return [c for c in map(self._word_over_base, found) if c is not None]
+        return self.grs_word_to_bch(found)
 
     def decode_to_message(self, r):
-        return self.connected_encoder().unencode(self.decode_to_code(r))
+        """The message of the codeword (a list, if there is a list of codewords).
+
+        EXAMPLES::
+
+            sage: C = codes.BCHCode(GF(2), 15, 5); D = codes.decoders.BCHUnderlyingGRSDecoder(C)
+            sage: D.decode_to_message(vector(GF(2), [1] * 15))
+            (1, 1, 1, 1, 0, 0, 1)
+        """
+        E = self.connected_encoder()
+        c = self.decode_to_code(r)
+        if isinstance(c, list) and not hasattr(c, "base_ring"):
+            return [E.unencode_nocheck(w) for w in c]
+        return E.unencode_nocheck(c)
 
 
 BCHCode._registered_decoders = dict(BCHCode._registered_decoders)
@@ -2256,93 +3170,117 @@ class GRSKeyEquationSyndromeDecoder(GRSGaoDecoder):
 
 
 class GRSErrorErasureDecoder(Decoder):
-    """Decodes (word, erasure vector) pairs."""
+    """The decoder of errors and erasures.  It takes a pair: the received word, and a vector over GF(2) with a 1
+    at each erased place.  Gao's algorithm on the places that are not erased.
+
+    EXAMPLES::
+
+        sage: F = GF(13); C = codes.GeneralizedReedSolomonCode(F.list()[1:11], 4)
+        sage: D = codes.decoders.GRSErrorErasureDecoder(C); D
+        Error-Erasure decoder for [10, 4, 7] Reed-Solomon Code over GF(13)
+        sage: y = vector(F, [11, 10, 12, 1, 6, 10, 0, 11, 9, 5]); e = vector(GF(2), [0, 0, 0, 0, 0, 0, 0, 1, 1, 0])
+        sage: D.decode_to_code((y, e))
+        (10, 10, 12, 1, 1, 10, 0, 8, 6, 5)
+        sage: D.decode_to_code((y, vector(GF(2), [1] * 7 + [0] * 3)))
+        Traceback (most recent call last):
+        ...
+        sage.coding.decoder.DecodingError: Too many erasures in the received word
+    """
 
     def __init__(self, code):
-        Decoder.__init__(self, code, None, "EvaluationVector")
-
-    def input_space(self):
-        """The pairs (received word, erasure vector), as Sage's: the Cartesian product of the code's ambient
-        space and GF(2)^n (it was the ambient space alone, so no pair was in it; audit B1350 item 5)."""
-        C = self._code
-        return _Cartesian([_sa().VectorSpace(C.base_field(), C._length), _sa().VectorSpace(_sa().GF(2), C._length)])
+        if not isinstance(code, GeneralizedReedSolomonCode):
+            raise ValueError("code has to be a generalized Reed-Solomon code")
+        Decoder.__init__(self, code, _Cartesian([code.ambient_space(), _sa().VectorSpace(_sa().GF(2), code._length)]), "EvaluationVector")
 
     def _repr_(self):
         return "Error-Erasure decoder for %s" % (self._code,)
 
+    def _latex_(self):
+        return "\\textnormal{Error-Erasure decoder for }%s" % (_sa().latex(self._code),)
+
+    def __eq__(self, other):
+        return isinstance(other, GRSErrorErasureDecoder) and self._code == other._code
+
+    def __ne__(self, other):
+        return not self == other
+
+    __hash__ = None
+
+    @staticmethod
+    def decoder_type():
+        """What the decoder does, as a set of words."""
+        return {"error-erasure", "always-succeed"}
+
     def decoding_radius(self, number_erasures):
-        """The number of errors correctable in addition to the given erasures (floor division, a
-        float's too, as Sage's).
+        """The largest number of errors that are always corrected beside this number of erasures (for a number
+        that is no count the value of (n - k - number)/2, in its own ring).
 
         EXAMPLES::
 
-            sage: C = codes.GeneralizedReedSolomonCode(GF(5).list()[1:], 2, [GF(5)(x) for x in [1, 2, 3, 4]])
-            sage: D = C.decoder("ErrorErasure"); D.decoding_radius(1), D.decoding_radius(float(0.5))
-            (0, 0.0)
+            sage: C = codes.GeneralizedReedSolomonCode(GF(59).list()[:40], 12); D = C.decoder("ErrorErasure")
+            sage: D.decoding_radius(5)
+            11
+            sage: D.decoding_radius(-1)
+            14
+            sage: D.decoding_radius(30)
+            Traceback (most recent call last):
+            ...
+            ValueError: The number of erasures exceed decoding capability
+            sage: D.decoding_radius(float(5)), D.decoding_radius(1/2)
+            (11.0, 55/4)
         """
+        r = _radius(self._code._length, self._code._dimension, number_erasures)
+        return _sa().Integer(r) if isinstance(r, int) else r
+
+    @staticmethod
+    def _over_two(erasures, n):
+        """Whether it is a vector of length n over GF(2), by its values: over a ring that maps to GF(2), or over a
+        larger field of characteristic 2 with all entries 0 or 1."""
+        if _in_vector_space(erasures, _sa().GF(2), n):
+            return True
+        base = getattr(erasures, "base_ring", None) if hasattr(erasures, "__len__") else None
+        return base is not None and len(erasures) == n and _is_finite_field(base()) and int(base().characteristic()) == 2 and \
+            all(x == 0 or x == 1 for x in erasures)
+
+    def _coefficients(self, pair):
+        """The coefficients of the message polynomial."""
+        word, erasures = pair
         C = self._code
-        remaining = C._length - C._dimension - number_erasures
-        if remaining < 0:
-            raise ValueError("The number of erasures exceed decoding capability")
-        # (floor division for every type, as Sage's: a float's 1.5 gave 0.75, not 0.0)
-        if isinstance(remaining, int):
-            return _sa().Integer(remaining // 2)
-        return remaining // 2
+        F, n, k = C._base_field, C._length, C._dimension
+        if not self._over_two(erasures, n):
+            raise ValueError("The erasure vector has to be a vector over GF(2) of the same length as the code")
+        if not _vector_in(word, C.ambient_space()):
+            raise ValueError("The word to decode has to be in the ambient space of the code")
+        flags = _erasure_flags(list(erasures), n, k)
+        if _too_many_erasures(n, k, sum(flags)):
+            raise DecodingError(_TOO_MANY_ERASURES)
+        f = _error_erasure_decode(C._pts, C._mult, k, [F(x) for x in word], flags)
+        if f is None:
+            raise DecodingError(_TOO_MANY_ERRORS)
+        return f
 
     def decode_to_message(self, word_and_erasure_vector):
-        """The message from a (received word, erasure vector) pair.
+        """The coefficients of the polynomial of degree < k that fits the word at the places that are not
+        erased, but for as many errors as the decoding radius allows.
 
         EXAMPLES::
 
-            sage: C = codes.GeneralizedReedSolomonCode(GF(7).list()[1:7], 2)
-            sage: D = C.decoder("ErrorErasure"); r = vector(GF(7), [2, 0, 0, 5, 6, 0]); e = vector(GF(2), [0, 1, 1, 0, 0, 0])
-            sage: D.decode_to_message((r, e))
-            (1, 1)
-
-        Five erasures leave one evaluation, too few for a message of length 2::
-
-            sage: D.decode_to_message((r, vector(GF(2), [1, 1, 1, 1, 1, 0])))
-            Traceback (most recent call last):
-            ...
-            DecodingError: Too many erasures in the received word
-            sage: D.decode_to_message((vector(GF(7), [2, 0, 0, 5, 1, 1]), e))
-            Traceback (most recent call last):
-            ...
-            DecodingError: Decoding failed because the number of errors exceeded the decoding radius
-
-        An erasure is any nonzero entry of the mask, an integer one's 2 too, as Sage's; and a word over
-        a subfield is accepted::
-
-            sage: F.<a> = GF(4); G = codes.GeneralizedReedSolomonCode([F(1), a, a + 1], 1)
-            sage: G.decode_to_code((vector(F, [0, 0, 1]), vector(ZZ, [2, 2, 0])), "ErrorErasure")
-            (1, 1, 1)
-            sage: G.encode(vector(GF(2), [1])), G.decode_to_code(vector(GF(2), [1, 1, 1]), "Gao")
-            ((1, 1, 1), (1, 1, 1))
+            sage: F = GF(13); D = codes.GeneralizedReedSolomonCode(F.list()[1:11], 4).decoder("ErrorErasure")
+            sage: D.decode_to_message((vector(F, [11, 10, 12, 1, 6, 10, 0, 8, 6, 7]), vector(GF(2), 10)))
+            (1, 2, 3, 4)
         """
-        r, e = word_and_erasure_vector
-        C = self._code
-        F = C._base_field
-        if not _in_vector_space(r, F, C._length):
-            raise ValueError("The word to decode has to be in the ambient space of the code")
-        if not _in_vector_space(e, _sa().GF(2), C._length) and not _vector_in(e, _sa().VectorSpace(_sa().GF(2), C._length)):
-            # (a vector over GF(4) whose entries lie in GF(2) is an erasure vector too, as Sage's)
-            raise ValueError("The erasure vector has to be a vector over GF(2) of the same length as the code")
-        # (an erasure is any nonzero entry, as Sage's: an integer mask's 2 was reduced mod 2 to "kept")
-        keep = [i for i, value in enumerate(e) if value == 0]
-        # the punctured code has minimum distance len(keep) - k + 1, so at
-        # least k evaluations must survive for the message to be determined
-        if len(keep) < C._dimension:
-            raise DecodingError("Too many erasures in the received word")
-        pts = [C._pts[i] for i in keep]
-        ys = [F(r[i]) / C._mult[i] for i in keep]
-        f = _gao(F, pts, ys, C._dimension)
-        if f is None:
-            raise DecodingError("Decoding failed because the number of errors exceeded the decoding radius")
-        return _vector(F, f + [F(0)] * (C._dimension - len(f)))
+        return _vector(self._code._base_field, self._coefficients(word_and_erasure_vector))
 
-    def decode_to_code(self, word_and_erasure_vector):
-        m = self.decode_to_message(word_and_erasure_vector)
-        return self._code._evaluate(list(m))
+    def decode_to_code(self, r):
+        """The codeword of that polynomial, the erased places filled in.
+
+        EXAMPLES::
+
+            sage: F = GF(13); D = codes.GeneralizedReedSolomonCode(F.list()[1:11], 4).decoder("ErrorErasure")
+            sage: D.decode_to_code((vector(F, [11, 10, 12, 1, 6, 10, 0, 8, 6, 7]), vector(GF(2), 10)))
+            (10, 10, 12, 1, 1, 10, 0, 8, 6, 5)
+        """
+        return self._code._evaluate(self._coefficients(r))
 
 
 class GRSGuruswamiSudanDecoder(GRSGaoDecoder):
@@ -2463,7 +3401,6 @@ def _gs_parameters(n, k, tau):
     outnumber the n s (s + 1) / 2 interpolation conditions.  tau must be below the Johnson radius
     n - sqrt(n (k - 1)), compared exactly (at or past it no (s, l) exists: the search would not end)."""
     if not (0 <= tau < n and (n - tau) ** 2 > n * (k - 1)):
-        import math
         raise ValueError("The decoding radius must be less than the Johnson radius (which is %.2f)" % (n - math.sqrt(n * (k - 1))))
     w = k - 1
     s = 1
@@ -2783,11 +3720,12 @@ def lfsr_sequence(key, fill, n):
         finite = False
     if not finite:
         raise TypeError("universe of sequence must be a finite field")
+    # (2.7 and 5/2 terms are a TypeError, as in Sage; SR(3) is 3)
+    n = max(int(_sa()._index_value(n)) if _sa().parent(n) is _sa().SR else _operator.index(n), 0)
     k = len(fill)
     s = list(fill)
-    # (no terms for a negative n; a term's successor is computed with it, so
-    # that a key shorter than the fill is an error for every n > 0, as in Sage)
-    n = max(int(n), 0)
+    # (a term's successor is computed with it, so that a key shorter than the
+    # fill is an error for every n > 0, as in Sage)
     for i in range(n):
         t = key[0] * s[i]
         for j in range(1, k):
@@ -2805,9 +3743,11 @@ def lfsr_autocorrelation(L, p, k):
         sage: lfsr_autocorrelation(s, 15, 7), lfsr_autocorrelation(s, 15, 0)
         (4/15, 8/15)
     """
-    p, k = int(p), int(k)
+    if p is None or k is None:
+        raise TypeError("the period and the shift must be integers, not None")
+    p, k = int(_sa()._index_value(p)), int(_sa()._index_value(k))
     if p <= 0:
-        return _sa().ZZ(0)  # (an empty sum)
+        return _sa().Integer(0)
     from fractions import Fraction
     tot = sum(int(L[i]) * int(L[(i + k) % p]) for i in range(p))
     return _sa()._q(Fraction(tot, p))

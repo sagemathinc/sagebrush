@@ -12,18 +12,18 @@
 //   - `sagebrush-host install` over a running host (restart): the version it placed in versions/, or the same one again
 //     for new options, started the same way as an upgrade: drained first, then with the same health check and rollback.
 //   - An upgrade (or a rollback) drains: no new messages are taken (chat.send says the host is restarting), the running
-//     turns end ("idle") or are interrupted ("now"); then bin/current switches, the pending upgrade is written
+//     turns end ("idle") or are cut off ("now"); then bin/current switches, the pending upgrade is written
 //     (upgrade.ts: the new version has MAX_ATTEMPTS starts to come up healthy), and the host exits with RESTART_CODE for
 //     its service to start the new one. Asked for "idle", it first waits, for at most NOTEBOOKS_MS, while notebooks on
 //     this host hold variables a restart would lose, and messages are still taken meanwhile; status says how many, so the
 //     person can close them, or choose "now". Only under a service (SB_HOST_SERVICE, set by the units service.ts writes, and
 //     by the Docker entrypoint): without one, nothing would start the host again.
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmdirSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { command, isAlive } from "./advice.ts";
 import { SOCKET_MAX, beforeBoot, clearStaleSockets, makePrivateFolder, nobodyAt, plain, socketFolders, type PairAnswer } from "./ask.ts";
-import { Drain, RESTART_CODE, VERSION_RE, exeOf, isInstalled, layout, linkVersion, readNote, switchTo, writePending, type Updater, type When } from "./upgrade.ts";
+import { Drain, RESTART_CODE, VERSION_RE, beginTrial, exeOf, isInstalled, layout, linkVersion, put, readNote, restoreOlder, switchTo, type Updater, type When } from "./upgrade.ts";
 
 /** Set in the host's environment by its service: an upgrade restarts by exiting only under it. */
 export const SERVICE_ENV = "SB_HOST_SERVICE";
@@ -51,9 +51,14 @@ export type AdminOptions = {
   /** notebooks here that hold variables a restart would lose (kernels/kernels.ts holding), and how long "idle" waits */
   notebooks?: () => number;
   notebooksMs?: number;
+  /** how many terminals run (term/terms.ts): a restart ends them */
+  terminals?: () => number;
   updater: Updater | null;
   /** a new pairing link (main.ts), or null while the host isn't up */
-  pair?: () => PairAnswer | null;
+  pair?: () => Promise<PairAnswer | null>;
+  /** the browsers and apps paired with it, and forgetting one by its code (its key's fingerprint); null while it isn't up */
+  browsers?: () => { fingerprint: string; name: string; kind: string; added: number; lastUsed: number; /** it has no way in any more, since then */ left?: number; idle?: true }[] | null;
+  remove?: (code: string) => { ok: true } | { ok: false; error: string };
   /** its loopback port */
   port?: () => number | undefined;
   /** what a host that isn't up waits for */
@@ -70,6 +75,8 @@ export type AdminOptions = {
   exit?: (code: number) => void;
   /** whether a process is alive (default: signal 0); a test's own */
   alive?: (pid: number) => boolean;
+  /** how long until the record of its socket is tried again, when it couldn't be written (default: a minute) */
+  retryMs?: number;
   log?: (s: string) => void;
 };
 export type Admin = ReturnType<typeof startAdmin>;
@@ -83,12 +90,13 @@ export function startAdmin(o: AdminOptions) {
   const waits = () => ({ waiting: o.chats.busy(), ...(notebooks() ? { notebooks: notebooks() } : {}) });
 
   const status = () => {
-    const n = readNote(o.dir);
+    const n = readNote(o.dir), terminals = o.terminals?.() ?? 0;
     return {
       version: o.version, dir: o.dir, pid: process.pid, service, installed: isInstalled(o.dir), turns: o.chats.busy(),
       ...(notebooks() ? { notebooks: notebooks() } : {}),
       ...(o.updater ? o.updater.snapshot() : { status: "no updates (not installed from a release)", url: false }),
       ...(upgrading ? { draining: { to: upgrading.to, when: upgrading.drain.when, waiting: o.chats.busy(), paused: !!o.chats.paused } } : {}),
+      ...(terminals ? { terminals } : {}),
       ...(n && Date.now() - n.at < NOTE_MS ? { note: n } : {}),
     };
   };
@@ -181,7 +189,7 @@ export function startAdmin(o: AdminOptions) {
       // (the pending record first: if it can't be written, nothing is switched; if the switch then fails, it's removed)
       try {
         // (the same version again, for new options, has nothing to be rolled back to)
-        if (to !== o.version) writePending(o.dir, { from: o.version, to, attempts: 0, at: Date.now() });
+        if (to !== o.version) beginTrial(o.dir, o.version, to);
       } catch (e: any) {
         log(`[upgrade] couldn't record the upgrade to ${to}, so nothing is switched: ${e?.message ?? e}`);
         over();
@@ -198,6 +206,8 @@ export function startAdmin(o: AdminOptions) {
       log(`[upgrade] bin/current is ${to}: restarting`);
       try { o.beforeRestart?.(); } catch {}
       stop();
+      // (a rollback during this version's trial: what it brought up to its own formats, as `to` can read it)
+      try { restoreOlder(o.dir, to, log); } catch (e: any) { log(`[upgrade] ${e?.message ?? e}`); }
       (o.exit ?? ((c) => process.exit(c)))(RESTART_CODE);
     });
     return { ok: true, to, ...waits() };
@@ -218,10 +228,19 @@ export function startAdmin(o: AdminOptions) {
       // (started and turns: for an install over this host; a host without them is from before it could be asked to restart)
       if (path === "/admin/status") return Response.json({ ...status(), started, ...(o.port?.() ? { port: o.port() } : {}), ...(o.waiting ? { waiting: o.waiting } : {}) });
       if (path === "/admin/pair") {
-        const p = o.pair?.();
+        const p = await o.pair?.();
         if (!p) return new Response("not up yet", { status: 503 });
         log("[pair] a new pairing link was made on this computer (the one before it no longer works)");
         return Response.json(p);
+      }
+      if (path === "/admin/browsers") {
+        const l = o.browsers?.();
+        // (never a key: the code is enough to name one)
+        return l ? Response.json({ browsers: l.map(({ fingerprint, name, kind, added, lastUsed, left, idle }) => ({ code: fingerprint, name, kind, added, lastUsed, ...(left && !idle ? { out: left } : {}), ...(idle ? { idle } : {}) })) }) : new Response("not up yet", { status: 503 });
+      }
+      if (path === "/admin/remove") {
+        if (!o.remove) return new Response("not up yet", { status: 503 });
+        try { return Response.json(o.remove(String(body?.code ?? ""))); } catch (e) { return Response.json({ ok: false, error: `it couldn't be written down, so nothing changed: ${(e as Error)?.message ?? e}` }); }
       }
       if (path === "/admin/restart") return Response.json(upgrade({ when: body?.when, install: String(body?.to ?? "") }));
       if (path === "/admin/check") { await o.updater?.check(); return Response.json({ ...status(), started }); }
@@ -244,31 +263,37 @@ export function startAdmin(o: AdminOptions) {
   //  container started again above all, that's soon some other program. Something must still listen where it did)
   const alive = o.alive ?? isAlive;
   let stopped = false;
+  // (where it can't be written, on a full disk say, the host runs all the same, and it's tried again)
+  let told = false, again: ReturnType<typeof setTimeout> | undefined;
   const claim = () => {
     if (!socket || stopped) return;
-    mkdirSync(join(file, ".."), { recursive: true, mode: 0o700 });
-    const tmp = `${file}.tmp-${randomBytes(4).toString("hex")}`;
-    writeFileSync(tmp, JSON.stringify({ socket, token, pid: process.pid }) + "\n", { mode: 0o600 });
-    renameSync(tmp, file);
+    try { put(file, JSON.stringify({ socket, token, pid: process.pid }) + "\n"); if (told) log("[upgrade] the pair and upgrade commands reach this host now"); told = false; } catch (e: any) {
+      if (!told) log(`[upgrade] couldn't write ${file} (${e?.message ?? e}): the pair, upgrade and install commands can't reach this host until that works. It tries again every minute`);
+      told = true;
+      again = setTimeout(begin, o.retryMs ?? 60_000); again.unref?.();
+    }
   };
-  let other: { pid: number; at: Parameters<typeof nobodyAt>[0] | null } | null = null;
-  try {
-    const a = JSON.parse(readFileSync(file, "utf8"));
-    if (Number.isSafeInteger(a?.pid) && a.pid !== process.pid && alive(a.pid) && !beforeBoot(file)) other = { pid: a.pid, at: typeof a.socket === "string" ? { unix: a.socket } : Number.isInteger(a.port) ? { hostname: "127.0.0.1", port: a.port } : null };
-  } catch {}
-  if (!other?.at) claim();
-  else {
-    const { pid, at } = other;
-    void nobodyAt(at).then((gone) => {
-      if (!gone) log(`[upgrade] another host (pid ${pid}) is running on ${o.dir}: the pair and upgrade commands reach that one, not this`);
-      else try { claim(); } catch (e: any) { log(`[upgrade] couldn't write ${file}: ${e?.message ?? e}`); }
-    });
+  function begin() {
+    let other: { pid: number; at: Parameters<typeof nobodyAt>[0] | null } | null = null;
+    try {
+      const a = JSON.parse(readFileSync(file, "utf8"));
+      if (Number.isSafeInteger(a?.pid) && a.pid !== process.pid && alive(a.pid) && !beforeBoot(file)) other = { pid: a.pid, at: typeof a.socket === "string" ? { unix: a.socket } : Number.isInteger(a.port) ? { hostname: "127.0.0.1", port: a.port } : null };
+    } catch {}
+    if (!other?.at) claim();
+    else {
+      const { pid, at } = other;
+      void nobodyAt(at).then((gone) => {
+        if (!gone) log(`[upgrade] another host (pid ${pid}) is running on ${o.dir}: the pair and upgrade commands reach that one, not this`);
+        else claim();
+      });
+    }
   }
+  begin();
   // (only our own file is removed at stop: never one another host wrote since)
   const ours = () => { try { return JSON.parse(readFileSync(file, "utf8"))?.token === token; } catch { return false; } };
 
   function stop() {
-    stopped = true;
+    stopped = true; clearTimeout(again);
     try { server?.stop(true); } catch {}
     if (socket) {
       try { unlinkSync(socket); } catch {}

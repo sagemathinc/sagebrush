@@ -1,4 +1,8 @@
 {
+ "lib/_sage_matrix_more.py :: _bracket :: raise NotImplementedError(\"Cannot bound this LLL parameter exactly. Use a real algebraic value.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_matrix_more.py :: _kwd_dims :: raise NotImplementedError(\"matrix(..., nrows=, ncols=) with these entries is not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -13,6 +17,10 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "an LLL parameter that is neither rational nor algebraic (pi/4) can't be compared exactly, so it is refused; not a cap"
+ },
+ "lib/_sage_matrix_more.py :: _parameters.sign :: raise NotImplementedError(\"Cannot certify this LLL bound. Use real algebraic parameters.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_matrix_more.py :: _sr_entry :: exact form for here is NotImplementedError.\"\"\" #0": {
   "class": "none",
@@ -88,5 +96,25 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "eigen*(B) over RDF/CDF not implemented yet (B was ignored): an unsupported feature (Sage: LAPACK), not a cap"
+ },
+ "lib/_sage_matrix_more.py :: solve_in_polynomials :: except (ArithmeticError, NotImplementedError, TypeError, ValueError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "an entry the ring's division can't decide becomes the NotImplementedError raised below; nothing is capped"
+ },
+ "lib/_sage_matrix_more.py :: solve_in_polynomials :: raise NotImplementedError(\"solve_right(extend=False) over %r is not available for this matrix in sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "polynomials over an inexact field don't tell whether a solution lies in the ring; not a cap"
+ },
+ "lib/_sage_matrix_more.py :: solve_in_polynomials :: raise NotImplementedError(\"solve_right(extend=False) over %r is not available for this matrix in sagebrush yet\" % (R,)) from None #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "polynomials over an inexact field don't tell whether a solution lies in the ring; not a cap"
+ },
+ "lib/_sage_matrix_more.py :: solve_in_polynomials :: raise NotImplementedError(\"solve_right(extend=False) over %r with several solutions over the fractions is not available in sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a solution in polynomials among several over the fractions needs a division with remainder, which this ring lacks; not a cap"
  }
 }

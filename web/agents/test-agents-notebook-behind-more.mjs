@@ -1,10 +1,11 @@
-// ci: web-artifacts.1 order=55 runner=bun chrome
+// ci: web-artifacts-files.1 order=55 runner=bun chrome
 // More of notebooks that go on when nobody looks at them (test-agents-notebook-behind.mjs): what must not end one, or make
 // a second of the same file. A click on another file, a deletion called off, many opened after it, Shut down and a Run
 // elsewhere; and what's said of one: its tab where another is shown, its interpreter's state, Activity over the board; and
 // at a sign-out, one left as its chat was being made on its host.
 //   (build web/dist first: SAGEBRUSH_AGENTS=1 bun web/build.ts)
 //   CHROME=google-chrome bun web/agents/test-agents-notebook-behind-more.mjs
+import "../own-home.mjs";
 import { CODE, H, ok, sleep, suite } from "./notebook-behind-rig.mjs";
 
 await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell, out, run, idle, opened, show, chats, toChat, newChat, current, act, shut, exceptions }) => {
@@ -14,10 +15,10 @@ await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell,
   const open = async (name) => { await show(name); await until(`${tab(name)}?.classList.contains("on")`, 10000); await opened(); };
   const first = async () => { await run("first"); await until(`/made x/.test(${out("first")}) && ${idle("first")}`, 60000); };
   const long = async () => { await run("long"); await until(`${cell("long")}.classList.contains("running")`, 60000); };
-  const book = (name) => `[...document.querySelectorAll(".act-books .act-run")].find((b) => b.innerText.includes(${JSON.stringify(name)}))`;
+  const book = (name) => `[...document.querySelectorAll(".act-notebooks .act-run")].find((b) => b.innerText.includes(${JSON.stringify(name)}))`;
   const inBook = (name, what) => `[...(${book(name)}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(what)})`;
-  const books = `document.querySelectorAll(".act-books .act-run").length`;
-  const shutDown = async (name) => { await until(`!!${book(name)}`, 5000); if (await ev(`!!${inBook(name, "Stop")}`)) await press(inBook(name, "Stop")); await until(`!!${inBook(name, "Shut down")}`, 10000); await press(inBook(name, "Shut down")); };
+  const books = `document.querySelectorAll(".act-notebooks .act-run").length`;
+  const shutDown = async (name) => { await until(`!!${book(name)}`, 5000); if (await ev(`!!${inBook(name, "Stop")}`)) await press(inBook(name, "Stop")); await until(`!!${inBook(name, "Shut down")}`, 10000); await sleep(600); await press(inBook(name, "Shut down")); };
   const state = `document.querySelector("#artifacts .pane-host:not([hidden]) .hnb-kstate")`;
   const start = async () => { await press(state); await until(`[...document.querySelectorAll(".hnb-kacts button")].some((b) => b.offsetParent && b.textContent === "Start")`, 5000); await press(`[...document.querySelectorAll(".hnb-kacts button")].find((b) => b.offsetParent && b.textContent === "Start")`); await until(`${state}.textContent === "idle"`, 60000); };
   const running = `document.querySelector("#close-running")`;
@@ -40,7 +41,7 @@ await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell,
   // (one whose interpreter was started by hand, no cell run)
   await start();
   await act();
-  ok("NM-started", await seen(`/Idle in this browser/.test(${book("n1.ipynb")}?.innerText)`, 5000), "an interpreter started by hand is listed in Activity", await ev(`document.querySelector(".act-books")?.innerText`));
+  ok("NM-started", await seen(`/Idle in this browser/.test(${book("n1.ipynb")}?.innerText)`, 5000), "an interpreter started by hand is listed in Activity", await ev(`document.querySelector(".act-notebooks")?.innerText`));
   await shut();
   await open("n2.ipynb");
   ok("NM-started-kept", (await kernels()) === 2 && await ev(`!!${tab("n1.ipynb")}`), "…and a click on another file doesn't end it", [await kernels(), await ev(`document.querySelector("#artifacts .tabs")?.innerText`)]);

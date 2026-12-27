@@ -1,0 +1,819 @@
+# Generated from ../test_integer_symbolic.sage by Sage's preparser (run_cpython.py --regen).
+_sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6); _sage_const_7 = Integer(7); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9); _sage_const_10 = Integer(10); _sage_const_11 = Integer(11); _sage_const_12 = Integer(12); _sage_const_243 = Integer(243); _sage_const_2p5 = RealNumber('2.5'); _sage_const_40 = Integer(40); _sage_const_1000 = Integer(1000); _sage_const_20 = Integer(20); _sage_const_8p0 = RealNumber('8.0'); _sage_const_163 = Integer(163); _sage_const_300 = Integer(300); _sage_const_100 = Integer(100); _sage_const_7p0 = RealNumber('7.0'); _sage_const_5p0 = RealNumber('5.0'); _sage_const_125 = Integer(125); _sage_const_16 = Integer(16); _sage_const_25 = Integer(25); _sage_const_256 = Integer(256); _sage_const_36 = Integer(36); _sage_const_216 = Integer(216); _sage_const_1001 = Integer(1001); _sage_const_999 = Integer(999); _sage_const_0 = Integer(0); _sage_const_1024 = Integer(1024); _sage_const_30 = Integer(30); _sage_const_60 = Integer(60); _sage_const_50 = Integer(50); _sage_const_90 = Integer(90); _sage_const_91 = Integer(91); _sage_const_64 = Integer(64); _sage_const_80 = Integer(80); _sage_const_98 = Integer(98); _sage_const_97 = Integer(97); _sage_const_70 = Integer(70); _sage_const_200 = Integer(200); _sage_const_27 = Integer(27); _sage_const_343 = Integer(343); _sage_const_78 = Integer(78); _sage_const_17 = Integer(17); _sage_const_21 = Integer(21); _sage_const_171 = Integer(171); _sage_const_24 = Integer(24); _sage_const_44 = Integer(44); _sage_const_55 = Integer(55); _sage_const_400 = Integer(400); _sage_const_53 = Integer(53); _sage_const_1p0 = RealNumber('1.0'); _sage_const_2187 = Integer(2187)# Integers from exact symbolic constants (Sage 10.10).  The inputs Sage refuses
+# and Sagebrush proves are in test_integer_symbolic.deviations.md.
+def show(label, f):
+    try:
+        v = f()
+        print(label, "->", v)
+    except Exception as e:
+        print(label, "!!", type(e).__name__)
+
+# k from log(b^k)/log(b)
+powers = {_sage_const_2 : [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 , _sage_const_5 , _sage_const_6 , _sage_const_7 , _sage_const_8 , _sage_const_9 , _sage_const_10 , _sage_const_11 , _sage_const_12 ],
+          _sage_const_3 : [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 , _sage_const_5 , _sage_const_6 , _sage_const_7 , _sage_const_8 , _sage_const_9 , _sage_const_10 , _sage_const_11 , _sage_const_12 ],
+          _sage_const_4 : [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 , _sage_const_5 , _sage_const_6 , _sage_const_7 , _sage_const_8 , _sage_const_9 , _sage_const_10 , _sage_const_11 , _sage_const_12 ],
+          _sage_const_5 : [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 , _sage_const_5 , _sage_const_6 , _sage_const_7 , _sage_const_8 , _sage_const_9 , _sage_const_10 , _sage_const_11 , _sage_const_12 ],
+          _sage_const_6 : [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 , _sage_const_5 , _sage_const_6 , _sage_const_7 , _sage_const_8 , _sage_const_9 , _sage_const_10 , _sage_const_11 ],
+          _sage_const_7 : [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 , _sage_const_5 , _sage_const_6 , _sage_const_7 , _sage_const_8 , _sage_const_9 , _sage_const_10 ],
+          _sage_const_8 : [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 , _sage_const_5 , _sage_const_6 , _sage_const_7 , _sage_const_8 , _sage_const_9 , _sage_const_10 ],
+          _sage_const_9 : [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 , _sage_const_5 , _sage_const_6 , _sage_const_7 , _sage_const_8 , _sage_const_9 ],
+          _sage_const_10 : [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 , _sage_const_5 , _sage_const_6 , _sage_const_7 , _sage_const_8 , _sage_const_9 ],
+          _sage_const_11 : [_sage_const_1 ],
+          _sage_const_12 : [_sage_const_1 ]}
+for b in sorted(powers):
+    print(b, [Integer(log(b**k)/log(b)) == k for k in powers[b]])
+
+show("Integer(4*sinh(log(2)))", lambda: Integer(_sage_const_4 *sinh(log(_sage_const_2 ))))
+show("Integer(4*cosh(log(2)))", lambda: Integer(_sage_const_4 *cosh(log(_sage_const_2 ))))
+show("Integer(5*tanh(log(2)))", lambda: Integer(_sage_const_5 *tanh(log(_sage_const_2 ))))
+show("Integer(5*tanh(log(3)))", lambda: Integer(_sage_const_5 *tanh(log(_sage_const_3 ))))
+show("DihedralGroup(log(243)/log(3)).order()", lambda: DihedralGroup(log(_sage_const_243 )/log(_sage_const_3 )).order())
+show("ZZ(log(243)/log(3))", lambda: ZZ(log(_sage_const_243 )/log(_sage_const_3 )))
+show("Integer(SR(2.5))", lambda: Integer(SR(_sage_const_2p5 )))
+show("Integer(3*log(4)/log(8))", lambda: Integer(_sage_const_3 *log(_sage_const_4 )/log(_sage_const_8 )))
+show("Integer(log(4)/log(8))", lambda: Integer(log(_sage_const_4 )/log(_sage_const_8 )))
+show("Integer(log(10)/log(3))", lambda: Integer(log(_sage_const_10 )/log(_sage_const_3 )))
+show("Integer(log(3^40+1)/log(3))", lambda: Integer(log(_sage_const_3 **_sage_const_40 +_sage_const_1 )/log(_sage_const_3 )))
+show("Integer(log(2^1000+1)/log(2))", lambda: Integer(log(_sage_const_2 **_sage_const_1000 +_sage_const_1 )/log(_sage_const_2 )))
+show("Integer(-log(243)/log(3))", lambda: Integer(-log(_sage_const_243 )/log(_sage_const_3 )))
+show("Integer(log(243)/log(3)+1)", lambda: Integer(log(_sage_const_243 )/log(_sage_const_3 )+_sage_const_1 ))
+show("Integer(10^20*log(243)/log(3))", lambda: Integer(_sage_const_10 **_sage_const_20 *log(_sage_const_243 )/log(_sage_const_3 )))
+show("Integer(2^(log(5)/log(2)))", lambda: Integer(_sage_const_2 **(log(_sage_const_5 )/log(_sage_const_2 ))))
+show("Integer(exp(2*log(5)))", lambda: Integer(exp(_sage_const_2 *log(_sage_const_5 ))))
+show("Integer(log(8.0)/log(2))", lambda: Integer(log(_sage_const_8p0 )/log(_sage_const_2 )))
+show("Integer(pi*10^20)", lambda: Integer(pi*_sage_const_10 **_sage_const_20 ))
+show("Integer(exp(pi*sqrt(163)))", lambda: Integer(exp(pi*sqrt(_sage_const_163 ))))
+show("Integer(3+exp(SR(-300)))", lambda: Integer(_sage_const_3 +exp(SR(-_sage_const_300 ))))
+show("Integer(tanh(SR(100)))", lambda: Integer(tanh(SR(_sage_const_100 ))))
+show("Integer(euler_gamma)", lambda: Integer(euler_gamma))
+show("Integer(I)", lambda: Integer(I))
+show("Integer(SR(oo))", lambda: Integer(SR(oo)))
+show("Integer(SR(x))", lambda: Integer(SR(x)))
+show("Integer(sqrt(2)*sqrt(8))", lambda: Integer(sqrt(_sage_const_2 )*sqrt(_sage_const_8 )))
+show("GF(log(243)/log(3)).order()", lambda: GF(log(_sage_const_243 )/log(_sage_const_3 )).order())
+show("Mod(2,6) % (log(243)/log(3)-2)", lambda: Mod(_sage_const_2 ,_sage_const_6 ) % (log(_sage_const_243 )/log(_sage_const_3 )-_sage_const_2 ))
+
+# The order of a residue ring or finite field is decided, not truncated.
+show("Zmod(log(1000)/log(10))", lambda: Zmod(log(_sage_const_1000 )/log(_sage_const_10 )))
+show("Zmod(log(243)/log(3))", lambda: Zmod(log(_sage_const_243 )/log(_sage_const_3 )))
+show("Zmod(pi)", lambda: Zmod(pi))
+show("Zmod(sqrt(2))", lambda: Zmod(sqrt(_sage_const_2 )))
+show("Zmod(SR(7)/2)", lambda: Zmod(SR(_sage_const_7 )/_sage_const_2 ))
+show("Zmod(QQ(7)/2)", lambda: Zmod(QQ(_sage_const_7 )/_sage_const_2 ))
+show("Zmod(2.5)", lambda: Zmod(_sage_const_2p5 ))
+show("Zmod(7.0)", lambda: Zmod(_sage_const_7p0 ))
+show("GF(pi)", lambda: GF(pi))
+show("GF(2.5)", lambda: GF(_sage_const_2p5 ))
+show("GF(5.0)", lambda: GF(_sage_const_5p0 ))
+show("GF(SR(5.0))", lambda: GF(SR(_sage_const_5p0 )))
+
+# Nested forms: each decided part is replaced by its value, and values that
+# are only close to an integer are refused.
+def integers(rows):
+    for label, f in rows:
+        try:
+            print(label, "->", Integer(f()))
+        except Exception as e:
+            print(label, "!!", type(e).__name__)
+
+integers([
+    ("(log(8)/log(2))", lambda: (log(_sage_const_8 )/log(_sage_const_2 ))),
+    ("sqrt((log(8)/log(2))^2)", lambda: sqrt((log(_sage_const_8 )/log(_sage_const_2 ))**_sage_const_2 )),
+    ("1/(log(8)/log(2))", lambda: _sage_const_1 /(log(_sage_const_8 )/log(_sage_const_2 ))),
+    ("ceil((log(8)/log(2))/2)", lambda: ceil((log(_sage_const_8 )/log(_sage_const_2 ))/_sage_const_2 )),
+    ("sgn((log(8)/log(2))-7)", lambda: sgn((log(_sage_const_8 )/log(_sage_const_2 ))-_sage_const_7 )),
+    ("factorial(log(8)/log(2))", lambda: factorial(log(_sage_const_8 )/log(_sage_const_2 ))),
+    ("sin(pi*(log(8)/log(2)))", lambda: sin(pi*(log(_sage_const_8 )/log(_sage_const_2 )))),
+    ("sinh(arcsinh(log(8)/log(2)))", lambda: sinh(arcsinh(log(_sage_const_8 )/log(_sage_const_2 )))),
+    ("(log(8)/log(2))+floor(e)", lambda: (log(_sage_const_8 )/log(_sage_const_2 ))+floor(e)),
+    ("(log(9)/log(3))^2", lambda: (log(_sage_const_9 )/log(_sage_const_3 ))**_sage_const_2 ),
+    ("(log(9)/log(3))^3-1", lambda: (log(_sage_const_9 )/log(_sage_const_3 ))**_sage_const_3 -_sage_const_1 ),
+    ("ceil(log(9)/log(3))", lambda: ceil(log(_sage_const_9 )/log(_sage_const_3 ))),
+    ("ceil((log(9)/log(3))-1/3)", lambda: ceil((log(_sage_const_9 )/log(_sage_const_3 ))-_sage_const_1 /_sage_const_3 )),
+    ("exp(log(log(9)/log(3)))", lambda: exp(log(log(_sage_const_9 )/log(_sage_const_3 )))),
+    ("2^(log(9)/log(3))", lambda: _sage_const_2 **(log(_sage_const_9 )/log(_sage_const_3 ))),
+    ("cos(pi*(log(9)/log(3))/2)", lambda: cos(pi*(log(_sage_const_9 )/log(_sage_const_3 ))/_sage_const_2 )),
+    ("binomial(log(9)/log(3),2)", lambda: binomial(log(_sage_const_9 )/log(_sage_const_3 ),_sage_const_2 )),
+    ("floor(pi*(log(9)/log(3)))", lambda: floor(pi*(log(_sage_const_9 )/log(_sage_const_3 )))),
+    ("(log(243)/log(3))", lambda: (log(_sage_const_243 )/log(_sage_const_3 ))),
+    ("sqrt((log(243)/log(3))^2)", lambda: sqrt((log(_sage_const_243 )/log(_sage_const_3 ))**_sage_const_2 )),
+    ("1/(log(243)/log(3))", lambda: _sage_const_1 /(log(_sage_const_243 )/log(_sage_const_3 ))),
+    ("ceil((log(243)/log(3))/2)", lambda: ceil((log(_sage_const_243 )/log(_sage_const_3 ))/_sage_const_2 )),
+    ("sgn((log(243)/log(3))-7)", lambda: sgn((log(_sage_const_243 )/log(_sage_const_3 ))-_sage_const_7 )),
+    ("factorial(log(243)/log(3))", lambda: factorial(log(_sage_const_243 )/log(_sage_const_3 ))),
+    ("sin(pi*(log(243)/log(3)))", lambda: sin(pi*(log(_sage_const_243 )/log(_sage_const_3 )))),
+    ("sinh(arcsinh(log(243)/log(3)))", lambda: sinh(arcsinh(log(_sage_const_243 )/log(_sage_const_3 )))),
+    ("(log(243)/log(3))+floor(e)", lambda: (log(_sage_const_243 )/log(_sage_const_3 ))+floor(e)),
+    ("(log(125)/log(5))^2", lambda: (log(_sage_const_125 )/log(_sage_const_5 ))**_sage_const_2 ),
+    ("(log(125)/log(5))^3-1", lambda: (log(_sage_const_125 )/log(_sage_const_5 ))**_sage_const_3 -_sage_const_1 ),
+    ("ceil(log(125)/log(5))", lambda: ceil(log(_sage_const_125 )/log(_sage_const_5 ))),
+    ("ceil((log(125)/log(5))-1/3)", lambda: ceil((log(_sage_const_125 )/log(_sage_const_5 ))-_sage_const_1 /_sage_const_3 )),
+    ("exp(log(log(125)/log(5)))", lambda: exp(log(log(_sage_const_125 )/log(_sage_const_5 )))),
+    ("2^(log(125)/log(5))", lambda: _sage_const_2 **(log(_sage_const_125 )/log(_sage_const_5 ))),
+    ("cos(pi*(log(125)/log(5))/2)", lambda: cos(pi*(log(_sage_const_125 )/log(_sage_const_5 ))/_sage_const_2 )),
+    ("binomial(log(125)/log(5),2)", lambda: binomial(log(_sage_const_125 )/log(_sage_const_5 ),_sage_const_2 )),
+    ("floor(pi*(log(125)/log(5)))", lambda: floor(pi*(log(_sage_const_125 )/log(_sage_const_5 )))),
+    ("(log(4)/log(8))", lambda: (log(_sage_const_4 )/log(_sage_const_8 ))),
+    ("sqrt((log(4)/log(8))^2)", lambda: sqrt((log(_sage_const_4 )/log(_sage_const_8 ))**_sage_const_2 )),
+    ("1/(log(4)/log(8))", lambda: _sage_const_1 /(log(_sage_const_4 )/log(_sage_const_8 ))),
+    ("ceil((log(4)/log(8))/2)", lambda: ceil((log(_sage_const_4 )/log(_sage_const_8 ))/_sage_const_2 )),
+    ("sgn((log(4)/log(8))-7)", lambda: sgn((log(_sage_const_4 )/log(_sage_const_8 ))-_sage_const_7 )),
+    ("factorial(log(4)/log(8))", lambda: factorial(log(_sage_const_4 )/log(_sage_const_8 ))),
+    ("sin(pi*(log(4)/log(8)))", lambda: sin(pi*(log(_sage_const_4 )/log(_sage_const_8 )))),
+    ("sinh(arcsinh(log(4)/log(8)))", lambda: sinh(arcsinh(log(_sage_const_4 )/log(_sage_const_8 )))),
+    ("(log(4)/log(8))*(sqrt(2)+1)*(sqrt(2)-1)", lambda: (log(_sage_const_4 )/log(_sage_const_8 ))*(sqrt(_sage_const_2 )+_sage_const_1 )*(sqrt(_sage_const_2 )-_sage_const_1 )),
+    ("(log(4)/log(8))+floor(e)", lambda: (log(_sage_const_4 )/log(_sage_const_8 ))+floor(e)),
+    ("(log(8)/log(4))^2", lambda: (log(_sage_const_8 )/log(_sage_const_4 ))**_sage_const_2 ),
+    ("(log(8)/log(4))^3-1", lambda: (log(_sage_const_8 )/log(_sage_const_4 ))**_sage_const_3 -_sage_const_1 ),
+    ("ceil(log(8)/log(4))", lambda: ceil(log(_sage_const_8 )/log(_sage_const_4 ))),
+    ("ceil((log(8)/log(4))-1/3)", lambda: ceil((log(_sage_const_8 )/log(_sage_const_4 ))-_sage_const_1 /_sage_const_3 )),
+    ("exp(log(log(8)/log(4)))", lambda: exp(log(log(_sage_const_8 )/log(_sage_const_4 )))),
+    ("2^(log(8)/log(4))", lambda: _sage_const_2 **(log(_sage_const_8 )/log(_sage_const_4 ))),
+    ("cos(pi*(log(8)/log(4))/2)", lambda: cos(pi*(log(_sage_const_8 )/log(_sage_const_4 ))/_sage_const_2 )),
+    ("floor(pi*(log(8)/log(4)))", lambda: floor(pi*(log(_sage_const_8 )/log(_sage_const_4 )))),
+    ("1/(log(1/8)/log(2))", lambda: _sage_const_1 /(log(_sage_const_1 /_sage_const_8 )/log(_sage_const_2 ))),
+    ("ceil((log(1/8)/log(2))/2)", lambda: ceil((log(_sage_const_1 /_sage_const_8 )/log(_sage_const_2 ))/_sage_const_2 )),
+    ("sgn((log(1/8)/log(2))-7)", lambda: sgn((log(_sage_const_1 /_sage_const_8 )/log(_sage_const_2 ))-_sage_const_7 )),
+    ("factorial(log(1/8)/log(2))", lambda: factorial(log(_sage_const_1 /_sage_const_8 )/log(_sage_const_2 ))),
+    ("(4*sinh(log(2)))^2", lambda: (_sage_const_4 *sinh(log(_sage_const_2 )))**_sage_const_2 ),
+    ("(4*sinh(log(2)))^3-1", lambda: (_sage_const_4 *sinh(log(_sage_const_2 )))**_sage_const_3 -_sage_const_1 ),
+    ("ceil(4*sinh(log(2)))", lambda: ceil(_sage_const_4 *sinh(log(_sage_const_2 )))),
+    ("ceil((4*sinh(log(2)))-1/3)", lambda: ceil((_sage_const_4 *sinh(log(_sage_const_2 )))-_sage_const_1 /_sage_const_3 )),
+    ("exp(log(4*sinh(log(2))))", lambda: exp(log(_sage_const_4 *sinh(log(_sage_const_2 ))))),
+    ("2^(4*sinh(log(2)))", lambda: _sage_const_2 **(_sage_const_4 *sinh(log(_sage_const_2 )))),
+    ("cos(pi*(4*sinh(log(2)))/2)", lambda: cos(pi*(_sage_const_4 *sinh(log(_sage_const_2 )))/_sage_const_2 )),
+    ("binomial(4*sinh(log(2)),2)", lambda: binomial(_sage_const_4 *sinh(log(_sage_const_2 )),_sage_const_2 )),
+    ("floor(pi*(4*sinh(log(2))))", lambda: floor(pi*(_sage_const_4 *sinh(log(_sage_const_2 ))))),
+    ("(exp(log(7)/log(2)*log(2)))", lambda: (exp(log(_sage_const_7 )/log(_sage_const_2 )*log(_sage_const_2 )))),
+    ("sqrt((exp(log(7)/log(2)*log(2)))^2)", lambda: sqrt((exp(log(_sage_const_7 )/log(_sage_const_2 )*log(_sage_const_2 )))**_sage_const_2 )),
+    ("1/(exp(log(7)/log(2)*log(2)))", lambda: _sage_const_1 /(exp(log(_sage_const_7 )/log(_sage_const_2 )*log(_sage_const_2 )))),
+    ("ceil((exp(log(7)/log(2)*log(2)))/2)", lambda: ceil((exp(log(_sage_const_7 )/log(_sage_const_2 )*log(_sage_const_2 )))/_sage_const_2 )),
+    ("sgn((exp(log(7)/log(2)*log(2)))-7)", lambda: sgn((exp(log(_sage_const_7 )/log(_sage_const_2 )*log(_sage_const_2 )))-_sage_const_7 )),
+    ("factorial(exp(log(7)/log(2)*log(2)))", lambda: factorial(exp(log(_sage_const_7 )/log(_sage_const_2 )*log(_sage_const_2 )))),
+    ("sin(pi*(exp(log(7)/log(2)*log(2))))", lambda: sin(pi*(exp(log(_sage_const_7 )/log(_sage_const_2 )*log(_sage_const_2 ))))),
+    ("sinh(arcsinh(exp(log(7)/log(2)*log(2))))", lambda: sinh(arcsinh(exp(log(_sage_const_7 )/log(_sage_const_2 )*log(_sage_const_2 ))))),
+    ("(exp(log(7)/log(2)*log(2)))+floor(e)", lambda: (exp(log(_sage_const_7 )/log(_sage_const_2 )*log(_sage_const_2 )))+floor(e)),
+    ("(sqrt(log(16)/log(2)))^2", lambda: (sqrt(log(_sage_const_16 )/log(_sage_const_2 )))**_sage_const_2 ),
+    ("(sqrt(log(16)/log(2)))^3-1", lambda: (sqrt(log(_sage_const_16 )/log(_sage_const_2 )))**_sage_const_3 -_sage_const_1 ),
+    ("ceil(sqrt(log(16)/log(2)))", lambda: ceil(sqrt(log(_sage_const_16 )/log(_sage_const_2 )))),
+    ("ceil((sqrt(log(16)/log(2)))-1/3)", lambda: ceil((sqrt(log(_sage_const_16 )/log(_sage_const_2 )))-_sage_const_1 /_sage_const_3 )),
+    ("exp(log(sqrt(log(16)/log(2))))", lambda: exp(log(sqrt(log(_sage_const_16 )/log(_sage_const_2 ))))),
+    ("2^(sqrt(log(16)/log(2)))", lambda: _sage_const_2 **(sqrt(log(_sage_const_16 )/log(_sage_const_2 )))),
+    ("cos(pi*(sqrt(log(16)/log(2)))/2)", lambda: cos(pi*(sqrt(log(_sage_const_16 )/log(_sage_const_2 )))/_sage_const_2 )),
+    ("binomial(sqrt(log(16)/log(2)),2)", lambda: binomial(sqrt(log(_sage_const_16 )/log(_sage_const_2 )),_sage_const_2 )),
+    ("floor(pi*(sqrt(log(16)/log(2))))", lambda: floor(pi*(sqrt(log(_sage_const_16 )/log(_sage_const_2 ))))),
+    ("(floor(log(1000)/log(10)))", lambda: (floor(log(_sage_const_1000 )/log(_sage_const_10 )))),
+    ("sqrt((floor(log(1000)/log(10)))^2)", lambda: sqrt((floor(log(_sage_const_1000 )/log(_sage_const_10 )))**_sage_const_2 )),
+    ("1/(floor(log(1000)/log(10)))", lambda: _sage_const_1 /(floor(log(_sage_const_1000 )/log(_sage_const_10 )))),
+    ("ceil((floor(log(1000)/log(10)))/2)", lambda: ceil((floor(log(_sage_const_1000 )/log(_sage_const_10 )))/_sage_const_2 )),
+    ("sgn((floor(log(1000)/log(10)))-7)", lambda: sgn((floor(log(_sage_const_1000 )/log(_sage_const_10 )))-_sage_const_7 )),
+    ("factorial(floor(log(1000)/log(10)))", lambda: factorial(floor(log(_sage_const_1000 )/log(_sage_const_10 )))),
+    ("sin(pi*(floor(log(1000)/log(10))))", lambda: sin(pi*(floor(log(_sage_const_1000 )/log(_sage_const_10 ))))),
+    ("sinh(arcsinh(floor(log(1000)/log(10))))", lambda: sinh(arcsinh(floor(log(_sage_const_1000 )/log(_sage_const_10 ))))),
+    ("(floor(log(1000)/log(10)))+floor(e)", lambda: (floor(log(_sage_const_1000 )/log(_sage_const_10 )))+floor(e)),
+    ("(log(8)/log(2))*(log(8)/log(2))", lambda: (log(_sage_const_8 )/log(_sage_const_2 ))*(log(_sage_const_8 )/log(_sage_const_2 ))),
+    ("(log(8)/log(2))*(log(9)/log(3))", lambda: (log(_sage_const_8 )/log(_sage_const_2 ))*(log(_sage_const_9 )/log(_sage_const_3 ))),
+    ("(log(8)/log(2))*(log(243)/log(3))", lambda: (log(_sage_const_8 )/log(_sage_const_2 ))*(log(_sage_const_243 )/log(_sage_const_3 ))),
+    ("(log(8)/log(2))*(log(125)/log(5))", lambda: (log(_sage_const_8 )/log(_sage_const_2 ))*(log(_sage_const_125 )/log(_sage_const_5 ))),
+    ("(log(8)/log(2))*(log(4)/log(8))", lambda: (log(_sage_const_8 )/log(_sage_const_2 ))*(log(_sage_const_4 )/log(_sage_const_8 ))),
+    ("(log(8)/log(2))*(log(8)/log(4))", lambda: (log(_sage_const_8 )/log(_sage_const_2 ))*(log(_sage_const_8 )/log(_sage_const_4 ))),
+    ("(log(8)/log(2))*(4*sinh(log(2)))", lambda: (log(_sage_const_8 )/log(_sage_const_2 ))*(_sage_const_4 *sinh(log(_sage_const_2 )))),
+    ("(log(9)/log(3))*(log(9)/log(3))", lambda: (log(_sage_const_9 )/log(_sage_const_3 ))*(log(_sage_const_9 )/log(_sage_const_3 ))),
+    ("(log(9)/log(3))*(log(243)/log(3))", lambda: (log(_sage_const_9 )/log(_sage_const_3 ))*(log(_sage_const_243 )/log(_sage_const_3 ))),
+    ("(log(9)/log(3))*(log(125)/log(5))", lambda: (log(_sage_const_9 )/log(_sage_const_3 ))*(log(_sage_const_125 )/log(_sage_const_5 ))),
+    ("(log(9)/log(3))*(log(4)/log(8))", lambda: (log(_sage_const_9 )/log(_sage_const_3 ))*(log(_sage_const_4 )/log(_sage_const_8 ))),
+    ("(log(9)/log(3))*(log(8)/log(4))", lambda: (log(_sage_const_9 )/log(_sage_const_3 ))*(log(_sage_const_8 )/log(_sage_const_4 ))),
+    ("(log(9)/log(3))*(4*sinh(log(2)))", lambda: (log(_sage_const_9 )/log(_sage_const_3 ))*(_sage_const_4 *sinh(log(_sage_const_2 )))),
+    ("(log(243)/log(3))*(log(243)/log(3))", lambda: (log(_sage_const_243 )/log(_sage_const_3 ))*(log(_sage_const_243 )/log(_sage_const_3 ))),
+    ("(log(243)/log(3))*(log(125)/log(5))", lambda: (log(_sage_const_243 )/log(_sage_const_3 ))*(log(_sage_const_125 )/log(_sage_const_5 ))),
+    ("(log(243)/log(3))*(log(4)/log(8))", lambda: (log(_sage_const_243 )/log(_sage_const_3 ))*(log(_sage_const_4 )/log(_sage_const_8 ))),
+    ("(log(243)/log(3))*(log(8)/log(4))", lambda: (log(_sage_const_243 )/log(_sage_const_3 ))*(log(_sage_const_8 )/log(_sage_const_4 ))),
+    ("(log(243)/log(3))*(4*sinh(log(2)))", lambda: (log(_sage_const_243 )/log(_sage_const_3 ))*(_sage_const_4 *sinh(log(_sage_const_2 )))),
+    ("(log(125)/log(5))*(log(125)/log(5))", lambda: (log(_sage_const_125 )/log(_sage_const_5 ))*(log(_sage_const_125 )/log(_sage_const_5 ))),
+    ("(log(125)/log(5))*(log(4)/log(8))", lambda: (log(_sage_const_125 )/log(_sage_const_5 ))*(log(_sage_const_4 )/log(_sage_const_8 ))),
+    ("(log(125)/log(5))*(log(8)/log(4))", lambda: (log(_sage_const_125 )/log(_sage_const_5 ))*(log(_sage_const_8 )/log(_sage_const_4 ))),
+    ("(log(125)/log(5))*(4*sinh(log(2)))", lambda: (log(_sage_const_125 )/log(_sage_const_5 ))*(_sage_const_4 *sinh(log(_sage_const_2 )))),
+    ("(log(4)/log(8))*(log(4)/log(8))", lambda: (log(_sage_const_4 )/log(_sage_const_8 ))*(log(_sage_const_4 )/log(_sage_const_8 ))),
+    ("(log(4)/log(8))*(log(8)/log(4))", lambda: (log(_sage_const_4 )/log(_sage_const_8 ))*(log(_sage_const_8 )/log(_sage_const_4 ))),
+    ("(log(4)/log(8))*(4*sinh(log(2)))", lambda: (log(_sage_const_4 )/log(_sage_const_8 ))*(_sage_const_4 *sinh(log(_sage_const_2 )))),
+    ("(log(8)/log(4))*(log(8)/log(4))", lambda: (log(_sage_const_8 )/log(_sage_const_4 ))*(log(_sage_const_8 )/log(_sage_const_4 ))),
+    ("(log(8)/log(4))*(log(1/8)/log(2))", lambda: (log(_sage_const_8 )/log(_sage_const_4 ))*(log(_sage_const_1 /_sage_const_8 )/log(_sage_const_2 ))),
+    ("(log(8)/log(4))*(4*sinh(log(2)))", lambda: (log(_sage_const_8 )/log(_sage_const_4 ))*(_sage_const_4 *sinh(log(_sage_const_2 )))),
+    ("(4*sinh(log(2)))*(4*sinh(log(2)))", lambda: (_sage_const_4 *sinh(log(_sage_const_2 )))*(_sage_const_4 *sinh(log(_sage_const_2 )))),
+    ("(log(8)/log(2))*(log(8)/log(2))-floor(log(8)/log(2))", lambda: (log(_sage_const_8 )/log(_sage_const_2 ))*(log(_sage_const_8 )/log(_sage_const_2 ))-floor(log(_sage_const_8 )/log(_sage_const_2 ))),
+    ("sqrt((log(8)/log(2))^2*(log(9)/log(3))^2)", lambda: sqrt((log(_sage_const_8 )/log(_sage_const_2 ))**_sage_const_2 *(log(_sage_const_9 )/log(_sage_const_3 ))**_sage_const_2 )),
+    ("factorial(log(8)/log(2))/(log(9)/log(3))", lambda: factorial(log(_sage_const_8 )/log(_sage_const_2 ))/(log(_sage_const_9 )/log(_sage_const_3 ))),
+    ("(log(8)/log(2))*(log(243)/log(3))-floor(log(8)/log(2))", lambda: (log(_sage_const_8 )/log(_sage_const_2 ))*(log(_sage_const_243 )/log(_sage_const_3 ))-floor(log(_sage_const_8 )/log(_sage_const_2 ))),
+    ("sqrt((log(9)/log(3))^2*(log(8)/log(2))^2)", lambda: sqrt((log(_sage_const_9 )/log(_sage_const_3 ))**_sage_const_2 *(log(_sage_const_8 )/log(_sage_const_2 ))**_sage_const_2 )),
+    ("factorial(log(9)/log(3))/(log(8)/log(2))", lambda: factorial(log(_sage_const_9 )/log(_sage_const_3 ))/(log(_sage_const_8 )/log(_sage_const_2 ))),
+    ("log((2^(log(9)/log(3)))^(log(9)/log(3)))/log(2)", lambda: log((_sage_const_2 **(log(_sage_const_9 )/log(_sage_const_3 )))**(log(_sage_const_9 )/log(_sage_const_3 )))/log(_sage_const_2 )),
+    ("floor((log(9)/log(3))*(log(243)/log(3))/4)", lambda: floor((log(_sage_const_9 )/log(_sage_const_3 ))*(log(_sage_const_243 )/log(_sage_const_3 ))/_sage_const_4 )),
+    ("(log(243)/log(3))^(log(8)/log(2))", lambda: (log(_sage_const_243 )/log(_sage_const_3 ))**(log(_sage_const_8 )/log(_sage_const_2 ))),
+    ("log((2^(log(243)/log(3)))^(log(8)/log(2)))/log(2)", lambda: log((_sage_const_2 **(log(_sage_const_243 )/log(_sage_const_3 )))**(log(_sage_const_8 )/log(_sage_const_2 )))/log(_sage_const_2 )),
+    ("floor((log(243)/log(3))*(log(9)/log(3))/4)", lambda: floor((log(_sage_const_243 )/log(_sage_const_3 ))*(log(_sage_const_9 )/log(_sage_const_3 ))/_sage_const_4 )),
+    ("sqrt((log(243)/log(3))^2*(log(243)/log(3))^2)", lambda: sqrt((log(_sage_const_243 )/log(_sage_const_3 ))**_sage_const_2 *(log(_sage_const_243 )/log(_sage_const_3 ))**_sage_const_2 )),
+    ("factorial(log(243)/log(3))/(log(243)/log(3))", lambda: factorial(log(_sage_const_243 )/log(_sage_const_3 ))/(log(_sage_const_243 )/log(_sage_const_3 ))),
+    ("log(log(e^e))", lambda: log(log(e**e))),
+    ("log(log(exp(exp(SR(1)))))", lambda: log(log(exp(exp(SR(_sage_const_1 )))))),
+    ("sin(arcsin(SR(1)/3))*3", lambda: sin(arcsin(SR(_sage_const_1 )/_sage_const_3 ))*_sage_const_3 ),
+    ("cos(arccos(SR(1)/3))*3", lambda: cos(arccos(SR(_sage_const_1 )/_sage_const_3 ))*_sage_const_3 ),
+    ("tan(arctan(SR(1)/3))*3", lambda: tan(arctan(SR(_sage_const_1 )/_sage_const_3 ))*_sage_const_3 ),
+    ("cos(arcsin(SR(3)/5))*5", lambda: cos(arcsin(SR(_sage_const_3 )/_sage_const_5 ))*_sage_const_5 ),
+    ("sin(arccos(SR(3)/5))*5", lambda: sin(arccos(SR(_sage_const_3 )/_sage_const_5 ))*_sage_const_5 ),
+    ("tan(arcsin(SR(3)/5))*4", lambda: tan(arcsin(SR(_sage_const_3 )/_sage_const_5 ))*_sage_const_4 ),
+    ("sin(arctan(SR(3)/4))*5", lambda: sin(arctan(SR(_sage_const_3 )/_sage_const_4 ))*_sage_const_5 ),
+    ("cos(arctan(SR(3)/4))*5", lambda: cos(arctan(SR(_sage_const_3 )/_sage_const_4 ))*_sage_const_5 ),
+    ("cosh(arccosh(SR(3)))", lambda: cosh(arccosh(SR(_sage_const_3 )))),
+    ("cosh(arcsinh(SR(3)/4))*4", lambda: cosh(arcsinh(SR(_sage_const_3 )/_sage_const_4 ))*_sage_const_4 ),
+    ("sinh(arccosh(SR(5)/3))*3", lambda: sinh(arccosh(SR(_sage_const_5 )/_sage_const_3 ))*_sage_const_3 ),
+    ("1/cos(arccos(SR(1)/3))", lambda: _sage_const_1 /cos(arccos(SR(_sage_const_1 )/_sage_const_3 ))),
+    ("cot(arctan(SR(1)/3))", lambda: cot(arctan(SR(_sage_const_1 )/_sage_const_3 ))),
+    ("exp(arcsinh(SR(3)/4))", lambda: exp(arcsinh(SR(_sage_const_3 )/_sage_const_4 ))),
+    ("exp(arccosh(SR(5)/4))", lambda: exp(arccosh(SR(_sage_const_5 )/_sage_const_4 ))),
+    ("exp(arctanh(SR(3)/5))", lambda: exp(arctanh(SR(_sage_const_3 )/_sage_const_5 ))),
+    ("exp(2*arctanh(SR(1)/3))", lambda: exp(_sage_const_2 *arctanh(SR(_sage_const_1 )/_sage_const_3 ))),
+    ("arcsin(sin(SR(1)))", lambda: arcsin(sin(SR(_sage_const_1 )))),
+    ("arccos(cos(SR(1)))", lambda: arccos(cos(SR(_sage_const_1 )))),
+    ("arccos(cos(SR(5)))", lambda: arccos(cos(SR(_sage_const_5 )))),
+    ("arcsinh(sinh(SR(2)))", lambda: arcsinh(sinh(SR(_sage_const_2 )))),
+    ("arccosh(cosh(SR(2)))", lambda: arccosh(cosh(SR(_sage_const_2 )))),
+    ("arccosh(cosh(SR(-2)))", lambda: arccosh(cosh(SR(-_sage_const_2 )))),
+    ("log(e^(I*pi))/(I*pi)", lambda: log(e**(I*pi))/(I*pi)),
+    ("log(exp(7*I))/I", lambda: log(exp(_sage_const_7 *I))/I),
+    ("exp(I*pi*log(8)/log(2))", lambda: exp(I*pi*log(_sage_const_8 )/log(_sage_const_2 ))),
+    ("exp(SR(3))*exp(SR(-3))", lambda: exp(SR(_sage_const_3 ))*exp(SR(-_sage_const_3 ))),
+    ("exp(SR(1)/2)^2/e", lambda: exp(SR(_sage_const_1 )/_sage_const_2 )**_sage_const_2 /e),
+    ("cosh(log(2))+sinh(log(2))", lambda: cosh(log(_sage_const_2 ))+sinh(log(_sage_const_2 ))),
+    ("cosh(log(3))*3", lambda: cosh(log(_sage_const_3 ))*_sage_const_3 ),
+    ("tanh(log(2))*5", lambda: tanh(log(_sage_const_2 ))*_sage_const_5 ),
+    ("coth(log(2))*3", lambda: coth(log(_sage_const_2 ))*_sage_const_3 ),
+    ("coth(log(3))*4", lambda: coth(log(_sage_const_3 ))*_sage_const_4 ),
+    ("sech(log(2))*5", lambda: sech(log(_sage_const_2 ))*_sage_const_5 ),
+    ("csch(log(2))*3", lambda: csch(log(_sage_const_2 ))*_sage_const_3 ),
+    ("exp(log(2)-log(4))*2", lambda: exp(log(_sage_const_2 )-log(_sage_const_4 ))*_sage_const_2 ),
+    ("exp(log(6)/2)^2", lambda: exp(log(_sage_const_6 )/_sage_const_2 )**_sage_const_2 ),
+    ("exp(3*log(2)/3)", lambda: exp(_sage_const_3 *log(_sage_const_2 )/_sage_const_3 )),
+    ("2^(log(9)/log(4))", lambda: _sage_const_2 **(log(_sage_const_9 )/log(_sage_const_4 ))),
+    ("10^(log(7)/log(10))", lambda: _sage_const_10 **(log(_sage_const_7 )/log(_sage_const_10 ))),
+    ("5^(log(4)/log(25))", lambda: _sage_const_5 **(log(_sage_const_4 )/log(_sage_const_25 ))),
+    ("sqrt(5)^(log(9)/log(5))", lambda: sqrt(_sage_const_5 )**(log(_sage_const_9 )/log(_sage_const_5 ))),
+    ("log(log(9)/log(3))/log(2)", lambda: log(log(_sage_const_9 )/log(_sage_const_3 ))/log(_sage_const_2 )),
+    ("log(log(256)/log(2))/log(2)", lambda: log(log(_sage_const_256 )/log(_sage_const_2 ))/log(_sage_const_2 )),
+    ("log(log(log(2^16)/log(2))/log(2))/log(2)", lambda: log(log(log(_sage_const_2 **_sage_const_16 )/log(_sage_const_2 ))/log(_sage_const_2 ))/log(_sage_const_2 )),
+    ("log(e^5)", lambda: log(e**_sage_const_5 )),
+    ("log(e^2)*log(e^3)", lambda: log(e**_sage_const_2 )*log(e**_sage_const_3 )),
+    ("log(10)/log(100)*4", lambda: log(_sage_const_10 )/log(_sage_const_100 )*_sage_const_4 ),
+    ("log(36)/log(6)", lambda: log(_sage_const_36 )/log(_sage_const_6 )),
+    ("log(216)/log(6)*log(100)/log(10)", lambda: log(_sage_const_216 )/log(_sage_const_6 )*log(_sage_const_100 )/log(_sage_const_10 )),
+    ("floor(log(2^100)/log(2))", lambda: floor(log(_sage_const_2 **_sage_const_100 )/log(_sage_const_2 ))),
+    ("ceil(log(2^100)/log(2))", lambda: ceil(log(_sage_const_2 **_sage_const_100 )/log(_sage_const_2 ))),
+    ("floor(log(2^100-1)/log(2))", lambda: floor(log(_sage_const_2 **_sage_const_100 -_sage_const_1 )/log(_sage_const_2 ))),
+    ("ceil(log(2^100+1)/log(2))", lambda: ceil(log(_sage_const_2 **_sage_const_100 +_sage_const_1 )/log(_sage_const_2 ))),
+    ("floor(log(1001)/log(10))", lambda: floor(log(_sage_const_1001 )/log(_sage_const_10 ))),
+    ("ceil(log(999)/log(10))", lambda: ceil(log(_sage_const_999 )/log(_sage_const_10 ))),
+    ("floor(sqrt(SR(2))*10^20)", lambda: floor(sqrt(SR(_sage_const_2 ))*_sage_const_10 **_sage_const_20 )),
+    ("floor(pi*10^20)+ceil(e)", lambda: floor(pi*_sage_const_10 **_sage_const_20 )+ceil(e)),
+    ("floor(exp(pi*sqrt(163)))", lambda: floor(exp(pi*sqrt(_sage_const_163 )))),
+    ("floor(-pi)", lambda: floor(-pi)),
+    ("ceil(-pi)", lambda: ceil(-pi)),
+    ("floor(e^pi)-floor(pi^e)", lambda: floor(e**pi)-floor(pi**e)),
+    ("sgn(pi-3)", lambda: sgn(pi-_sage_const_3 )),
+    ("sgn(3-pi)", lambda: sgn(_sage_const_3 -pi)),
+    ("abs(3+4*I)", lambda: abs(_sage_const_3 +_sage_const_4 *I)),
+    ("abs(exp(I))", lambda: abs(exp(I))),
+    ("abs(e^(2*I))*3", lambda: abs(e**(_sage_const_2 *I))*_sage_const_3 ),
+    ("conjugate(1+I)*(1+I)", lambda: conjugate(_sage_const_1 +I)*(_sage_const_1 +I)),
+    ("(1+I)*(1-I)", lambda: (_sage_const_1 +I)*(_sage_const_1 -I)),
+    ("(1+I)^4", lambda: (_sage_const_1 +I)**_sage_const_4 ),
+    ("exp(I*pi/7)^7", lambda: exp(I*pi/_sage_const_7 )**_sage_const_7 ),
+    ("cos(pi/7)*0+4", lambda: cos(pi/_sage_const_7 )*_sage_const_0 +_sage_const_4 ),
+    ("cos(pi/3)*8", lambda: cos(pi/_sage_const_3 )*_sage_const_8 ),
+    ("sqrt(8)/sqrt(2)", lambda: sqrt(_sage_const_8 )/sqrt(_sage_const_2 )),
+    ("sqrt(2)*sqrt(2+0*pi)", lambda: sqrt(_sage_const_2 )*sqrt(_sage_const_2 +_sage_const_0 *pi)),
+    ("SR(8)^(1/3)", lambda: SR(_sage_const_8 )**(_sage_const_1 /_sage_const_3 )),
+    ("SR(2)^(1/2)*SR(2)^(1/2)", lambda: SR(_sage_const_2 )**(_sage_const_1 /_sage_const_2 )*SR(_sage_const_2 )**(_sage_const_1 /_sage_const_2 )),
+    ("sqrt(pi^2)/pi", lambda: sqrt(pi**_sage_const_2 )/pi),
+    ("sqrt(pi)^2/pi", lambda: sqrt(pi)**_sage_const_2 /pi),
+    ("sqrt(4*pi)/sqrt(pi)", lambda: sqrt(_sage_const_4 *pi)/sqrt(pi)),
+    ("sqrt(e^2)/e", lambda: sqrt(e**_sage_const_2 )/e),
+    ("sqrt(e)^2/e", lambda: sqrt(e)**_sage_const_2 /e),
+    ("gamma(SR(1)/2)^2/pi", lambda: gamma(SR(_sage_const_1 )/_sage_const_2 )**_sage_const_2 /pi),
+    ("gamma(SR(7))", lambda: gamma(SR(_sage_const_7 ))),
+    ("factorial(SR(6))/factorial(SR(5))", lambda: factorial(SR(_sage_const_6 ))/factorial(SR(_sage_const_5 ))),
+    ("zeta(SR(2))/pi^2*6", lambda: zeta(SR(_sage_const_2 ))/pi**_sage_const_2 *_sage_const_6 ),
+    ("binomial(SR(10),3)", lambda: binomial(SR(_sage_const_10 ),_sage_const_3 )),
+    ("erf(SR(0))", lambda: erf(SR(_sage_const_0 ))),
+    ("arcsin(SR(1))/pi*2", lambda: arcsin(SR(_sage_const_1 ))/pi*_sage_const_2 ),
+    ("arctan(SR(1))*4/pi", lambda: arctan(SR(_sage_const_1 ))*_sage_const_4 /pi),
+    ("arctan2(SR(1),SR(1))*4/pi", lambda: arctan2(SR(_sage_const_1 ),SR(_sage_const_1 ))*_sage_const_4 /pi),
+    ("arccos(SR(-1))/pi", lambda: arccos(SR(-_sage_const_1 ))/pi),
+    ("sin(pi/6)*2", lambda: sin(pi/_sage_const_6 )*_sage_const_2 ),
+    ("cos(pi/5)-cos(2*pi/5)+1/2", lambda: cos(pi/_sage_const_5 )-cos(_sage_const_2 *pi/_sage_const_5 )+_sage_const_1 /_sage_const_2 ),
+    ("tan(pi/8)+1-sqrt(2)", lambda: tan(pi/_sage_const_8 )+_sage_const_1 -sqrt(_sage_const_2 )),
+    ("pi/pi", lambda: pi/pi),
+    ("floor(floor(pi)+log(8)/log(2))", lambda: floor(floor(pi)+log(_sage_const_8 )/log(_sage_const_2 ))),
+    ("sqrt(floor(log(1000)/log(10))+log(8)/log(4)*4)", lambda: sqrt(floor(log(_sage_const_1000 )/log(_sage_const_10 ))+log(_sage_const_8 )/log(_sage_const_4 )*_sage_const_4 )),
+    ("floor(sqrt(log(1024)/log(2)))", lambda: floor(sqrt(log(_sage_const_1024 )/log(_sage_const_2 )))),
+    ("ceil(sqrt(log(1024)/log(2)))", lambda: ceil(sqrt(log(_sage_const_1024 )/log(_sage_const_2 )))),
+    ("floor(log(factorial(10))/log(10))", lambda: floor(log(factorial(_sage_const_10 ))/log(_sage_const_10 ))),
+    ("factorial(floor(pi))", lambda: factorial(floor(pi))),
+    ("factorial(log(8)/log(2))+log(9)/log(3)", lambda: factorial(log(_sage_const_8 )/log(_sage_const_2 ))+log(_sage_const_9 )/log(_sage_const_3 )),
+    ("2^floor(pi)", lambda: _sage_const_2 **floor(pi)),
+    ("(-1)^(log(8)/log(2))", lambda: (-_sage_const_1 )**(log(_sage_const_8 )/log(_sage_const_2 ))),
+    ("(-2)^(log(8)/log(2))", lambda: (-_sage_const_2 )**(log(_sage_const_8 )/log(_sage_const_2 ))),
+    ("coth(SR(30))", lambda: coth(SR(_sage_const_30 ))),
+    ("coth(SR(100))", lambda: coth(SR(_sage_const_100 ))),
+    ("coth(SR(300))", lambda: coth(SR(_sage_const_300 ))),
+    ("cosh(SR(30))/sinh(SR(30))", lambda: cosh(SR(_sage_const_30 ))/sinh(SR(_sage_const_30 ))),
+    ("1+csch(SR(30))", lambda: _sage_const_1 +csch(SR(_sage_const_30 ))),
+    ("1/(1-exp(SR(-60)))", lambda: _sage_const_1 /(_sage_const_1 -exp(SR(-_sage_const_60 )))),
+    ("tanh(SR(30))", lambda: tanh(SR(_sage_const_30 ))),
+    ("tanh(SR(300))", lambda: tanh(SR(_sage_const_300 ))),
+    ("sech(SR(100))+2", lambda: sech(SR(_sage_const_100 ))+_sage_const_2 ),
+    ("exp(SR(-1000))+3", lambda: exp(SR(-_sage_const_1000 ))+_sage_const_3 ),
+    ("exp(SR(100))/(exp(SR(100))+1)", lambda: exp(SR(_sage_const_100 ))/(exp(SR(_sage_const_100 ))+_sage_const_1 )),
+    ("(1+exp(SR(-50)))^3", lambda: (_sage_const_1 +exp(SR(-_sage_const_50 )))**_sage_const_3 ),
+    ("(1+exp(SR(-90))+exp(SR(-91)))^20", lambda: (_sage_const_1 +exp(SR(-_sage_const_90 ))+exp(SR(-_sage_const_91 )))**_sage_const_20 ),
+    ("log(8)/log(2)+exp(SR(-60))", lambda: log(_sage_const_8 )/log(_sage_const_2 )+exp(SR(-_sage_const_60 ))),
+    ("log(8)/log(2)*log(3^40+1)/log(3)", lambda: log(_sage_const_8 )/log(_sage_const_2 )*log(_sage_const_3 **_sage_const_40 +_sage_const_1 )/log(_sage_const_3 )),
+    ("log(3^40+1)/log(3)+log(9)/log(3)", lambda: log(_sage_const_3 **_sage_const_40 +_sage_const_1 )/log(_sage_const_3 )+log(_sage_const_9 )/log(_sage_const_3 )),
+    ("sqrt(log(2^64+1)/log(2))", lambda: sqrt(log(_sage_const_2 **_sage_const_64 +_sage_const_1 )/log(_sage_const_2 ))),
+    ("sqrt(log(16)/log(2)+exp(SR(-80)))", lambda: sqrt(log(_sage_const_16 )/log(_sage_const_2 )+exp(SR(-_sage_const_80 )))),
+    ("floor(log(8)/log(2))+exp(SR(-80))", lambda: floor(log(_sage_const_8 )/log(_sage_const_2 ))+exp(SR(-_sage_const_80 ))),
+    ("sin(arcsin(SR(1)/3))*3+1/10^30", lambda: sin(arcsin(SR(_sage_const_1 )/_sage_const_3 ))*_sage_const_3 +_sage_const_1 /_sage_const_10 **_sage_const_30 ),
+    ("sin(arcsin(SR(1)/3))*3+pi/10^30", lambda: sin(arcsin(SR(_sage_const_1 )/_sage_const_3 ))*_sage_const_3 +pi/_sage_const_10 **_sage_const_30 ),
+    ("log(log(e^e))+exp(SR(-90))", lambda: log(log(e**e))+exp(SR(-_sage_const_90 ))),
+    ("log(log(e^e+exp(SR(-90))))", lambda: log(log(e**e+exp(SR(-_sage_const_90 ))))),
+    ("log(exp(SR(3))+exp(SR(-90)))", lambda: log(exp(SR(_sage_const_3 ))+exp(SR(-_sage_const_90 )))),
+    ("pi*10^20", lambda: pi*_sage_const_10 **_sage_const_20 ),
+    ("pi*10^30+log(8)/log(2)", lambda: pi*_sage_const_10 **_sage_const_30 +log(_sage_const_8 )/log(_sage_const_2 )),
+    ("exp(pi*sqrt(163))", lambda: exp(pi*sqrt(_sage_const_163 ))),
+    ("exp(pi*sqrt(163))-floor(exp(pi*sqrt(163)))+1", lambda: exp(pi*sqrt(_sage_const_163 ))-floor(exp(pi*sqrt(_sage_const_163 )))+_sage_const_1 ),
+    ("cos(SR(10)^-30)", lambda: cos(SR(_sage_const_10 )**-_sage_const_30 )),
+    ("cos(SR(10)^-30)*log(8)/log(2)", lambda: cos(SR(_sage_const_10 )**-_sage_const_30 )*log(_sage_const_8 )/log(_sage_const_2 )),
+    ("sum(cos(SR(i)) for i in range(1,98))", lambda: sum(cos(SR(i)) for i in range(_sage_const_1 ,_sage_const_98 ))),
+    ("sum(cos(SR(i)) for i in range(1,98))-sum(cos(SR(i)) for i in range(1,97))-cos(SR(97))+1", lambda: sum(cos(SR(i)) for i in range(_sage_const_1 ,_sage_const_98 ))-sum(cos(SR(i)) for i in range(_sage_const_1 ,_sage_const_97 ))-cos(SR(_sage_const_97 ))+_sage_const_1 ),
+    ("sum(sin(SR(i)) for i in range(1,98))", lambda: sum(sin(SR(i)) for i in range(_sage_const_1 ,_sage_const_98 ))),
+    ("1/tanh(SR(60))", lambda: _sage_const_1 /tanh(SR(_sage_const_60 ))),
+    ("cosh(SR(1)/10^20)", lambda: cosh(SR(_sage_const_1 )/_sage_const_10 **_sage_const_20 )),
+    ("(cosh(SR(60))/sinh(SR(60)))^5", lambda: (cosh(SR(_sage_const_60 ))/sinh(SR(_sage_const_60 )))**_sage_const_5 ),
+    ("erf(SR(10))", lambda: erf(SR(_sage_const_10 ))),
+    ("sqrt(1+exp(SR(-100)))", lambda: sqrt(_sage_const_1 +exp(SR(-_sage_const_100 )))),
+    ("(sqrt(2)+1)*(sqrt(2)-1)+exp(SR(-70))", lambda: (sqrt(_sage_const_2 )+_sage_const_1 )*(sqrt(_sage_const_2 )-_sage_const_1 )+exp(SR(-_sage_const_70 ))),
+    ("log(2^200+1)/log(2)", lambda: log(_sage_const_2 **_sage_const_200 +_sage_const_1 )/log(_sage_const_2 )),
+    ("log(2^200+1)/log(2)*log(8)/log(2)", lambda: log(_sage_const_2 **_sage_const_200 +_sage_const_1 )/log(_sage_const_2 )*log(_sage_const_8 )/log(_sage_const_2 )),
+    ("floor(log(2^200+1)/log(2))+tanh(SR(90))", lambda: floor(log(_sage_const_2 **_sage_const_200 +_sage_const_1 )/log(_sage_const_2 ))+tanh(SR(_sage_const_90 ))),
+    ("abs(tanh(SR(90)))", lambda: abs(tanh(SR(_sage_const_90 )))),
+    ("max_symbolic(tanh(SR(90)),tanh(SR(91)))", lambda: max_symbolic(tanh(SR(_sage_const_90 )),tanh(SR(_sage_const_91 )))),
+    ("exp(log(5)+exp(SR(-90)))", lambda: exp(log(_sage_const_5 )+exp(SR(-_sage_const_90 )))),
+    ("gamma(3+exp(SR(-90)))", lambda: gamma(_sage_const_3 +exp(SR(-_sage_const_90 )))),
+    ("arctan(tan(SR(1)))+exp(SR(-80))", lambda: arctan(tan(SR(_sage_const_1 )))+exp(SR(-_sage_const_80 ))),
+])
+
+class OnlyInt:
+    def __int__(self):
+        return _sage_const_7 
+
+class OnlyIndex:
+    def __index__(self):
+        return _sage_const_7 
+
+for order in (OnlyInt(), OnlyIndex()):
+    show("GF of an object", lambda: GF(order))
+    show("Zmod of an object", lambda: Zmod(order))
+
+# Integers through erf, gamma, arg, conjugate and real and imaginary parts,
+# and floors of functions that come close to an integer without reaching it.
+import math
+show("round(erfc(SR(2)/3)+erf(SR(2)/3)-1+(-7))", lambda: round(erfc(SR(_sage_const_2 )/_sage_const_3 )+erf(SR(_sage_const_2 )/_sage_const_3 )-_sage_const_1 +(-_sage_const_7 )))
+show("floor(erfc(-pi)+erfc(pi)+(-7))", lambda: floor(erfc(-pi)+erfc(pi)+(-_sage_const_7 )))
+show("Zmod((erf(SR(1))+erfc(SR(1))+-3)*0+12)", lambda: Zmod((erf(SR(_sage_const_1 ))+erfc(SR(_sage_const_1 ))+-_sage_const_3 )*_sage_const_0 +_sage_const_12 ))
+show("ceil(erf(SR(-1))+erf(SR(1))+(-3))", lambda: ceil(erf(SR(-_sage_const_1 ))+erf(SR(_sage_const_1 ))+(-_sage_const_3 )))
+show("round(erfc(SR(2)/3)+erf(SR(2)/3)-1+(-2))", lambda: round(erfc(SR(_sage_const_2 )/_sage_const_3 )+erf(SR(_sage_const_2 )/_sage_const_3 )-_sage_const_1 +(-_sage_const_2 )))
+show("floor(erfc(-pi)+erfc(pi)+(-2))", lambda: floor(erfc(-pi)+erfc(pi)+(-_sage_const_2 )))
+show("ceil(erf(SR(-1))+erf(SR(1))+(0))", lambda: ceil(erf(SR(-_sage_const_1 ))+erf(SR(_sage_const_1 ))+(_sage_const_0 )))
+show("round(erfc(SR(2)/3)+erf(SR(2)/3)-1+(1))", lambda: round(erfc(SR(_sage_const_2 )/_sage_const_3 )+erf(SR(_sage_const_2 )/_sage_const_3 )-_sage_const_1 +(_sage_const_1 )))
+show("floor(erfc(-pi)+erfc(pi)+(1))", lambda: floor(erfc(-pi)+erfc(pi)+(_sage_const_1 )))
+show("ceil(erf(SR(-1))+erf(SR(1))+(4))", lambda: ceil(erf(SR(-_sage_const_1 ))+erf(SR(_sage_const_1 ))+(_sage_const_4 )))
+show("round(erfc(SR(2)/3)+erf(SR(2)/3)-1+(9))", lambda: round(erfc(SR(_sage_const_2 )/_sage_const_3 )+erf(SR(_sage_const_2 )/_sage_const_3 )-_sage_const_1 +(_sage_const_9 )))
+show("floor(erfc(-pi)+erfc(pi)+(9))", lambda: floor(erfc(-pi)+erfc(pi)+(_sage_const_9 )))
+show("GF((erf(sqrt(2))+erfc(sqrt(2)))*0+7)", lambda: GF((erf(sqrt(_sage_const_2 ))+erfc(sqrt(_sage_const_2 )))*_sage_const_0 +_sage_const_7 ))
+show("round(gamma(SR(1)/3+3)/gamma(SR(1)/3)*27)", lambda: round(gamma(SR(_sage_const_1 )/_sage_const_3 +_sage_const_3 )/gamma(SR(_sage_const_1 )/_sage_const_3 )*_sage_const_27 ))
+show("floor(gamma(SR(1)/3-2)/gamma(SR(1)/3)*10)", lambda: floor(gamma(SR(_sage_const_1 )/_sage_const_3 -_sage_const_2 )/gamma(SR(_sage_const_1 )/_sage_const_3 )*_sage_const_10 ))
+show("int(factorial(SR(1)/3)/gamma(SR(1)/3)*3)", lambda: int(factorial(SR(_sage_const_1 )/_sage_const_3 )/gamma(SR(_sage_const_1 )/_sage_const_3 )*_sage_const_3 ))
+show("ceil(gamma(SR(1)/4+3)/gamma(SR(1)/4)*64)", lambda: ceil(gamma(SR(_sage_const_1 )/_sage_const_4 +_sage_const_3 )/gamma(SR(_sage_const_1 )/_sage_const_4 )*_sage_const_64 ))
+show("round(factorial(SR(1)/4)/gamma(SR(1)/4)*4)", lambda: round(factorial(SR(_sage_const_1 )/_sage_const_4 )/gamma(SR(_sage_const_1 )/_sage_const_4 )*_sage_const_4 ))
+show("floor(gamma(SR(2)/5+3)/gamma(SR(2)/5)*125)", lambda: floor(gamma(SR(_sage_const_2 )/_sage_const_5 +_sage_const_3 )/gamma(SR(_sage_const_2 )/_sage_const_5 )*_sage_const_125 ))
+show("Zmod((gamma(SR(2)/5)*gamma(1-SR(2)/5)*sin(pi*2/5)/pi)*0+12)", lambda: Zmod((gamma(SR(_sage_const_2 )/_sage_const_5 )*gamma(_sage_const_1 -SR(_sage_const_2 )/_sage_const_5 )*sin(pi*_sage_const_2 /_sage_const_5 )/pi)*_sage_const_0 +_sage_const_12 ))
+show("ceil(factorial(SR(2)/5)/gamma(SR(2)/5)*5)", lambda: ceil(factorial(SR(_sage_const_2 )/_sage_const_5 )/gamma(SR(_sage_const_2 )/_sage_const_5 )*_sage_const_5 ))
+show("round(gamma(SR(3)/7)*gamma(1-SR(3)/7)*sin(pi*3/7)/pi)", lambda: round(gamma(SR(_sage_const_3 )/_sage_const_7 )*gamma(_sage_const_1 -SR(_sage_const_3 )/_sage_const_7 )*sin(pi*_sage_const_3 /_sage_const_7 )/pi))
+show("floor(factorial(SR(3)/7)/gamma(SR(3)/7)*7)", lambda: floor(factorial(SR(_sage_const_3 )/_sage_const_7 )/gamma(SR(_sage_const_3 )/_sage_const_7 )*_sage_const_7 ))
+show("round(gamma(SR(1)/6+1)/gamma(SR(1)/6)*6)", lambda: round(gamma(SR(_sage_const_1 )/_sage_const_6 +_sage_const_1 )/gamma(SR(_sage_const_1 )/_sage_const_6 )*_sage_const_6 ))
+show("ceil(gamma(SR(3)/4+1)/gamma(SR(3)/4)*4)", lambda: ceil(gamma(SR(_sage_const_3 )/_sage_const_4 +_sage_const_1 )/gamma(SR(_sage_const_3 )/_sage_const_4 )*_sage_const_4 ))
+show("round(gamma(SR(3)/4-2)/gamma(SR(3)/4)*5)", lambda: round(gamma(SR(_sage_const_3 )/_sage_const_4 -_sage_const_2 )/gamma(SR(_sage_const_3 )/_sage_const_4 )*_sage_const_5 ))
+show("floor(gamma(SR(1)/7+1)/gamma(SR(1)/7)*7)", lambda: floor(gamma(SR(_sage_const_1 )/_sage_const_7 +_sage_const_1 )/gamma(SR(_sage_const_1 )/_sage_const_7 )*_sage_const_7 ))
+show("GF((gamma(SR(1)/7+3)/gamma(SR(1)/7)*343)*0+7)", lambda: GF((gamma(SR(_sage_const_1 )/_sage_const_7 +_sage_const_3 )/gamma(SR(_sage_const_1 )/_sage_const_7 )*_sage_const_343 )*_sage_const_0 +_sage_const_7 ))
+show("ceil(gamma(SR(1)/7-2)/gamma(SR(1)/7)*78)", lambda: ceil(gamma(SR(_sage_const_1 )/_sage_const_7 -_sage_const_2 )/gamma(SR(_sage_const_1 )/_sage_const_7 )*_sage_const_78 ))
+show("round(gamma(SR(2)/3+3)/gamma(SR(2)/3)*27)", lambda: round(gamma(SR(_sage_const_2 )/_sage_const_3 +_sage_const_3 )/gamma(SR(_sage_const_2 )/_sage_const_3 )*_sage_const_27 ))
+show("floor(gamma(SR(2)/3-2)/gamma(SR(2)/3)*4)", lambda: floor(gamma(SR(_sage_const_2 )/_sage_const_3 -_sage_const_2 )/gamma(SR(_sage_const_2 )/_sage_const_3 )*_sage_const_4 ))
+show("int(factorial(SR(2)/3)/gamma(SR(2)/3)*3)", lambda: int(factorial(SR(_sage_const_2 )/_sage_const_3 )/gamma(SR(_sage_const_2 )/_sage_const_3 )*_sage_const_3 ))
+show("ceil(gamma(SR(1)/10+3)/gamma(SR(1)/10)*1000)", lambda: ceil(gamma(SR(_sage_const_1 )/_sage_const_10 +_sage_const_3 )/gamma(SR(_sage_const_1 )/_sage_const_10 )*_sage_const_1000 ))
+show("round(factorial(SR(1)/10)/gamma(SR(1)/10)*10)", lambda: round(factorial(SR(_sage_const_1 )/_sage_const_10 )/gamma(SR(_sage_const_1 )/_sage_const_10 )*_sage_const_10 ))
+show("floor(gamma(SR(5)/2)*4/(3*sqrt(pi)))", lambda: floor(gamma(SR(_sage_const_5 )/_sage_const_2 )*_sage_const_4 /(_sage_const_3 *sqrt(pi))))
+show("Zmod((gamma(SR(-1)/2)/sqrt(pi))*0+12)", lambda: Zmod((gamma(SR(-_sage_const_1 )/_sage_const_2 )/sqrt(pi))*_sage_const_0 +_sage_const_12 ))
+show("ceil(gamma(1+sqrt(2))/gamma(sqrt(2))/sqrt(2))", lambda: ceil(gamma(_sage_const_1 +sqrt(_sage_const_2 ))/gamma(sqrt(_sage_const_2 ))/sqrt(_sage_const_2 )))
+show("round(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi)", lambda: round(gamma(SR(_sage_const_1 )/_sage_const_3 )*gamma(SR(_sage_const_2 )/_sage_const_3 )*sqrt(_sage_const_3 )/pi))
+show("Zmod(abs(real_part(log(SR(-1)))-log(-SR(-1)))+7)", lambda: Zmod(abs(real_part(log(SR(-_sage_const_1 )))-log(-SR(-_sage_const_1 )))+_sage_const_7 ))
+show("ZZ((conjugate(log(SR(-2)))+log(SR(-2)))/2-log(-SR(-2)))", lambda: ZZ((conjugate(log(SR(-_sage_const_2 )))+log(SR(-_sage_const_2 )))/_sage_const_2 -log(-SR(-_sage_const_2 ))))
+show("round((conjugate(log(SR(-5)))+log(SR(-5)))/2-log(-SR(-5)))", lambda: round((conjugate(log(SR(-_sage_const_5 )))+log(SR(-_sage_const_5 )))/_sage_const_2 -log(-SR(-_sage_const_5 ))))
+show("GF((arg(SR(-1/7))/pi)*0+7)", lambda: GF((arg(SR(-_sage_const_1 /_sage_const_7 ))/pi)*_sage_const_0 +_sage_const_7 ))
+show("Integer(2*arg(I)/pi)", lambda: Integer(_sage_const_2 *arg(I)/pi))
+show("floor((I)*conjugate(I)/abs(I)^2)", lambda: floor((I)*conjugate(I)/abs(I)**_sage_const_2 ))
+show("int(2*imag_part(log(-I))/pi)", lambda: int(_sage_const_2 *imag_part(log(-I))/pi))
+show("Integer((-I)*conjugate(-I)/abs(-I)^2)", lambda: Integer((-I)*conjugate(-I)/abs(-I)**_sage_const_2 ))
+show("round(2*arg(I/5)/pi)", lambda: round(_sage_const_2 *arg(I/_sage_const_5 )/pi))
+show("ZZ((I/5)*conjugate(I/5)/abs(I/5)^2)", lambda: ZZ((I/_sage_const_5 )*conjugate(I/_sage_const_5 )/abs(I/_sage_const_5 )**_sage_const_2 ))
+show("ceil(2*arg(-I*sqrt(2))/pi)", lambda: ceil(_sage_const_2 *arg(-I*sqrt(_sage_const_2 ))/pi))
+show("round((-I*sqrt(2))*conjugate(-I*sqrt(2))/abs(-I*sqrt(2))^2)", lambda: round((-I*sqrt(_sage_const_2 ))*conjugate(-I*sqrt(_sage_const_2 ))/abs(-I*sqrt(_sage_const_2 ))**_sage_const_2 ))
+show("floor(arg(-1+I)*4/pi)", lambda: floor(arg(-_sage_const_1 +I)*_sage_const_4 /pi))
+show("GF((arg(-1-I)*4/pi)*0+7)", lambda: GF((arg(-_sage_const_1 -I)*_sage_const_4 /pi)*_sage_const_0 +_sage_const_7 ))
+show("ceil(arg(1+I*sqrt(3))*3/pi)", lambda: ceil(arg(_sage_const_1 +I*sqrt(_sage_const_3 ))*_sage_const_3 /pi))
+show("round(arg(exp(I*pi/5))*5/pi)", lambda: round(arg(exp(I*pi/_sage_const_5 ))*_sage_const_5 /pi))
+show("int(imag_part(pi+7*I))", lambda: int(imag_part(pi+_sage_const_7 *I)))
+show("Zmod((real_part(1/(1+I*pi))*(1+pi^2))*0+12)", lambda: Zmod((real_part(_sage_const_1 /(_sage_const_1 +I*pi))*(_sage_const_1 +pi**_sage_const_2 ))*_sage_const_0 +_sage_const_12 ))
+show("Zmod(abs(conjugate(log(SR(-1)))*I/pi)+7)", lambda: Zmod(abs(conjugate(log(SR(-_sage_const_1 )))*I/pi)+_sage_const_7 ))
+show("ceil(conjugate(sqrt(SR(-4)))*I)", lambda: ceil(conjugate(sqrt(SR(-_sage_const_4 )))*I))
+show("floor(log(I)^2*4/pi^2)", lambda: floor(log(I)**_sage_const_2 *_sage_const_4 /pi**_sage_const_2 ))
+show("ZZ(log(-I)*2*I/pi)", lambda: ZZ(log(-I)*_sage_const_2 *I/pi))
+show("ceil(log(I^3)*2*I/pi)", lambda: ceil(log(I**_sage_const_3 )*_sage_const_2 *I/pi))
+show("GF((abs(3+4*I))*0+7)", lambda: GF((abs(_sage_const_3 +_sage_const_4 *I))*_sage_const_0 +_sage_const_7 ))
+show("ceil(real_part(floor(log(SR(1000))/log(SR(10)))))", lambda: ceil(real_part(floor(log(SR(_sage_const_1000 ))/log(SR(_sage_const_10 ))))))
+show("Integer(log(SR(243))/log(SR(3)))", lambda: Integer(log(SR(_sage_const_243 ))/log(SR(_sage_const_3 ))))
+show("round(log(SR(1024),2))", lambda: round(log(SR(_sage_const_1024 ),_sage_const_2 )))
+show("int((sqrt(5)+1)*(sqrt(5)-1))", lambda: int((sqrt(_sage_const_5 )+_sage_const_1 )*(sqrt(_sage_const_5 )-_sage_const_1 )))
+show("ceil(sin(SR(1))^2+cos(SR(1))^2)", lambda: ceil(sin(SR(_sage_const_1 ))**_sage_const_2 +cos(SR(_sage_const_1 ))**_sage_const_2 ))
+show("Integer(exp(3*log(SR(2))))", lambda: Integer(exp(_sage_const_3 *log(SR(_sage_const_2 )))))
+show("round(sinh(log(SR(3)))*6)", lambda: round(sinh(log(SR(_sage_const_3 )))*_sage_const_6 ))
+show("floor(arctan(SR(1))*4/pi)", lambda: floor(arctan(SR(_sage_const_1 ))*_sage_const_4 /pi))
+show("Zmod((arctan(SR(2))/pi+arctan(SR(1)/2)/pi+1/2)*0+12)", lambda: Zmod((arctan(SR(_sage_const_2 ))/pi+arctan(SR(_sage_const_1 )/_sage_const_2 )/pi+_sage_const_1 /_sage_const_2 )*_sage_const_0 +_sage_const_12 ))
+show("ceil((1+sqrt(5))^3/8-((1+sqrt(5))/2*2+1)+0)", lambda: ceil((_sage_const_1 +sqrt(_sage_const_5 ))**_sage_const_3 /_sage_const_8 -((_sage_const_1 +sqrt(_sage_const_5 ))/_sage_const_2 *_sage_const_2 +_sage_const_1 )+_sage_const_0 ))
+show("Integer(sqrt(SR(10)^40))", lambda: Integer(sqrt(SR(_sage_const_10 )**_sage_const_40 )))
+show("round(e^log(SR(17)))", lambda: round(e**log(SR(_sage_const_17 ))))
+show("floor(cos(pi/5)*4-sqrt(5))", lambda: floor(cos(pi/_sage_const_5 )*_sage_const_4 -sqrt(_sage_const_5 )))
+show("ceil(max_symbolic(SR(3),e))", lambda: ceil(max_symbolic(SR(_sage_const_3 ),e)))
+show("Integer(abs(-SR(6)))", lambda: Integer(abs(-SR(_sage_const_6 ))))
+show("round(SR(3)*pi/pi)", lambda: round(SR(_sage_const_3 )*pi/pi))
+show("Integer(ceil(exp(-SR(10^2))))", lambda: Integer(ceil(exp(-SR(_sage_const_10 **_sage_const_2 )))))
+show("floor(1/cosh(SR(10^2)))", lambda: floor(_sage_const_1 /cosh(SR(_sage_const_10 **_sage_const_2 ))))
+show("ceil(1/sinh(SR(10^2)))", lambda: ceil(_sage_const_1 /sinh(SR(_sage_const_10 **_sage_const_2 ))))
+show("round(erf(SR(10^2)))", lambda: round(erf(SR(_sage_const_10 **_sage_const_2 ))))
+show("int(erfc(SR(10^2)))", lambda: int(erfc(SR(_sage_const_10 **_sage_const_2 ))))
+show("floor(3+exp(-SR(10^2)))", lambda: floor(_sage_const_3 +exp(-SR(_sage_const_10 **_sage_const_2 ))))
+show("ceil(-2-exp(-SR(10^2)))", lambda: ceil(-_sage_const_2 -exp(-SR(_sage_const_10 **_sage_const_2 ))))
+show("round(5*tanh(SR(10^2)))", lambda: round(_sage_const_5 *tanh(SR(_sage_const_10 **_sage_const_2 ))))
+show("int(2-3*erfc(SR(10^2)))", lambda: int(_sage_const_2 -_sage_const_3 *erfc(SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(floor(1/(1+exp(-SR(10^2)))))", lambda: Integer(floor(_sage_const_1 /(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_2 ))))))
+show("Integer(ceil(tanh(SR(10^2))^3))", lambda: Integer(ceil(tanh(SR(_sage_const_10 **_sage_const_2 ))**_sage_const_3 )))
+show("floor(exp(-SR(10^6)))", lambda: floor(exp(-SR(_sage_const_10 **_sage_const_6 ))))
+show("ceil(tanh(SR(10^6)))", lambda: ceil(tanh(SR(_sage_const_10 **_sage_const_6 ))))
+show("round(coth(SR(10^6)))", lambda: round(coth(SR(_sage_const_10 **_sage_const_6 ))))
+show("int(1/cosh(SR(10^6)))", lambda: int(_sage_const_1 /cosh(SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(floor(1/sinh(SR(10^6))))", lambda: Integer(floor(_sage_const_1 /sinh(SR(_sage_const_10 **_sage_const_6 )))))
+show("Integer(ceil(erf(SR(10^6))))", lambda: Integer(ceil(erf(SR(_sage_const_10 **_sage_const_6 )))))
+show("floor(tanh(-SR(10^6)))", lambda: floor(tanh(-SR(_sage_const_10 **_sage_const_6 ))))
+show("ceil(sech(SR(10^6)))", lambda: ceil(sech(SR(_sage_const_10 **_sage_const_6 ))))
+show("round(csch(-SR(10^6)))", lambda: round(csch(-SR(_sage_const_10 **_sage_const_6 ))))
+show("int(3+exp(-SR(10^6)))", lambda: int(_sage_const_3 +exp(-SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(ceil(5*tanh(SR(10^6))))", lambda: Integer(ceil(_sage_const_5 *tanh(SR(_sage_const_10 **_sage_const_6 )))))
+show("round(exp(exp(-SR(10^6))))", lambda: round(exp(exp(-SR(_sage_const_10 **_sage_const_6 )))))
+show("int(exp(-SR(10^20)))", lambda: int(exp(-SR(_sage_const_10 **_sage_const_20 ))))
+show("round(erfc(-SR(10^20)))", lambda: round(erfc(-SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(floor(sech(SR(10^20))))", lambda: Integer(floor(sech(SR(_sage_const_10 **_sage_const_20 )))))
+show("Integer(ceil(csch(-SR(10^20))))", lambda: Integer(ceil(csch(-SR(_sage_const_10 **_sage_const_20 )))))
+show("round(1/(1+exp(-SR(10^20))))", lambda: round(_sage_const_1 /(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_20 )))))
+show("Integer(floor(sqrt(1+exp(-SR(10^20)))))", lambda: Integer(floor(sqrt(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_20 ))))))
+show("floor(coth(SR(10^30)))", lambda: floor(coth(SR(_sage_const_10 **_sage_const_30 ))))
+show("round(1/sinh(SR(10^30)))", lambda: round(_sage_const_1 /sinh(SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(ceil(erfc(-SR(10^30))))", lambda: Integer(ceil(erfc(-SR(_sage_const_10 **_sage_const_30 )))))
+show("round(-2-exp(-SR(10^30)))", lambda: round(-_sage_const_2 -exp(-SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(ceil(1/(1+exp(-SR(10^30)))))", lambda: Integer(ceil(_sage_const_1 /(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_30 ))))))
+show("floor(exp(exp(-SR(10^30))))", lambda: floor(exp(exp(-SR(_sage_const_10 **_sage_const_30 )))))
+show("ceil(3+exp(SR(-90)))", lambda: ceil(_sage_const_3 +exp(SR(-_sage_const_90 ))))
+show("round(3-exp(SR(-90)))", lambda: round(_sage_const_3 -exp(SR(-_sage_const_90 ))))
+show("int(real_part(3+exp(SR(-90))))", lambda: int(real_part(_sage_const_3 +exp(SR(-_sage_const_90 )))))
+show("floor(tanh(SR(60)))", lambda: floor(tanh(SR(_sage_const_60 ))))
+show("ceil(coth(SR(60))+2)", lambda: ceil(coth(SR(_sage_const_60 ))+_sage_const_2 ))
+show("round(arg(-1+I*exp(SR(-90)))/pi)", lambda: round(arg(-_sage_const_1 +I*exp(SR(-_sage_const_90 )))/pi))
+show("int(arg(SR(-1)-I*exp(SR(-90)))/pi)", lambda: int(arg(SR(-_sage_const_1 )-I*exp(SR(-_sage_const_90 )))/pi))
+show("Integer(floor(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi+exp(SR(-100))))", lambda: Integer(floor(gamma(SR(_sage_const_1 )/_sage_const_3 )*gamma(SR(_sage_const_2 )/_sage_const_3 )*sqrt(_sage_const_3 )/pi+exp(SR(-_sage_const_100 )))))
+show("Integer(ceil(log(SR(243))/log(SR(3))-exp(SR(-100))))", lambda: Integer(ceil(log(SR(_sage_const_243 ))/log(SR(_sage_const_3 ))-exp(SR(-_sage_const_100 )))))
+show("ceil(exp(pi*sqrt(163)))", lambda: ceil(exp(pi*sqrt(_sage_const_163 ))))
+show("floor(erf(SR(1))+erfc(SR(1))+-7)", lambda: floor(erf(SR(_sage_const_1 ))+erfc(SR(_sage_const_1 ))+-_sage_const_7 ))
+show("floor(erf(SR(1))+erfc(SR(1))+-2)", lambda: floor(erf(SR(_sage_const_1 ))+erfc(SR(_sage_const_1 ))+-_sage_const_2 ))
+show("floor(erf(SR(1))+erfc(SR(1))+1)", lambda: floor(erf(SR(_sage_const_1 ))+erfc(SR(_sage_const_1 ))+_sage_const_1 ))
+show("floor(erf(SR(1))+erfc(SR(1))+9)", lambda: floor(erf(SR(_sage_const_1 ))+erfc(SR(_sage_const_1 ))+_sage_const_9 ))
+show("round(erfc(SR(100))+erf(SR(100)))", lambda: round(erfc(SR(_sage_const_100 ))+erf(SR(_sage_const_100 ))))
+show("floor(gamma(SR(1)/3+1)/gamma(SR(1)/3)*3)", lambda: floor(gamma(SR(_sage_const_1 )/_sage_const_3 +_sage_const_1 )/gamma(SR(_sage_const_1 )/_sage_const_3 )*_sage_const_3 ))
+show("floor(gamma(SR(1)/4-2)/gamma(SR(1)/4)*21)", lambda: floor(gamma(SR(_sage_const_1 )/_sage_const_4 -_sage_const_2 )/gamma(SR(_sage_const_1 )/_sage_const_4 )*_sage_const_21 ))
+show("floor(gamma(SR(3)/7+3)/gamma(SR(3)/7)*343)", lambda: floor(gamma(SR(_sage_const_3 )/_sage_const_7 +_sage_const_3 )/gamma(SR(_sage_const_3 )/_sage_const_7 )*_sage_const_343 ))
+show("round(gamma(SR(5)/6)*gamma(1-SR(5)/6)*sin(pi*5/6)/pi)", lambda: round(gamma(SR(_sage_const_5 )/_sage_const_6 )*gamma(_sage_const_1 -SR(_sage_const_5 )/_sage_const_6 )*sin(pi*_sage_const_5 /_sage_const_6 )/pi))
+show("floor(factorial(SR(5)/6)/gamma(SR(5)/6)*6)", lambda: floor(factorial(SR(_sage_const_5 )/_sage_const_6 )/gamma(SR(_sage_const_5 )/_sage_const_6 )*_sage_const_6 ))
+show("floor(gamma(SR(2)/3+1)/gamma(SR(2)/3)*3)", lambda: floor(gamma(SR(_sage_const_2 )/_sage_const_3 +_sage_const_1 )/gamma(SR(_sage_const_2 )/_sage_const_3 )*_sage_const_3 ))
+show("floor(gamma(SR(1)/10-2)/gamma(SR(1)/10)*171)", lambda: floor(gamma(SR(_sage_const_1 )/_sage_const_10 -_sage_const_2 )/gamma(SR(_sage_const_1 )/_sage_const_10 )*_sage_const_171 ))
+show("Integer(factorial(SR(1)/2)*2/sqrt(pi))", lambda: Integer(factorial(SR(_sage_const_1 )/_sage_const_2 )*_sage_const_2 /sqrt(pi)))
+show("floor(gamma(pi+1)/gamma(pi)/pi)", lambda: floor(gamma(pi+_sage_const_1 )/gamma(pi)/pi))
+show("Integer(arg(SR(-1))/pi)", lambda: Integer(arg(SR(-_sage_const_1 ))/pi))
+show("Integer(2*arg(-I)/pi)", lambda: Integer(_sage_const_2 *arg(-I)/pi))
+show("Integer((3*I)*conjugate(3*I)/abs(3*I)^2)", lambda: Integer((_sage_const_3 *I)*conjugate(_sage_const_3 *I)/abs(_sage_const_3 *I)**_sage_const_2 ))
+show("floor(arg(exp(2*I)))", lambda: floor(arg(exp(_sage_const_2 *I))))
+show("int(real_part(exp(2+I))/(cos(1)*exp(SR(2))))", lambda: int(real_part(exp(_sage_const_2 +I))/(cos(_sage_const_1 )*exp(SR(_sage_const_2 )))))
+show("Integer(conjugate(exp(I*pi/4))^4)", lambda: Integer(conjugate(exp(I*pi/_sage_const_4 ))**_sage_const_4 ))
+show("Integer(abs(log(SR(-1)))/pi)", lambda: Integer(abs(log(SR(-_sage_const_1 )))/pi))
+show("floor(exp(3*log(SR(2))))", lambda: floor(exp(_sage_const_3 *log(SR(_sage_const_2 )))))
+show("Integer(binomial(SR(10),3))", lambda: Integer(binomial(SR(_sage_const_10 ),_sage_const_3 )))
+show("floor(coth(SR(10^2)))", lambda: floor(coth(SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(ceil(erfc(-SR(10^2))))", lambda: Integer(ceil(erfc(-SR(_sage_const_10 **_sage_const_2 )))))
+show("floor(csch(-SR(10^2)))", lambda: floor(csch(-SR(_sage_const_10 **_sage_const_2 ))))
+show("ceil(3+exp(-SR(10^2)))", lambda: ceil(_sage_const_3 +exp(-SR(_sage_const_10 **_sage_const_2 ))))
+show("floor(exp(exp(-SR(10^2))))", lambda: floor(exp(exp(-SR(_sage_const_10 **_sage_const_2 )))))
+show("ceil(exp(-SR(10^6)))", lambda: ceil(exp(-SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(floor(3+exp(-SR(10^6))))", lambda: Integer(floor(_sage_const_3 +exp(-SR(_sage_const_10 **_sage_const_6 )))))
+show("Integer(ceil(-2-exp(-SR(10^6))))", lambda: Integer(ceil(-_sage_const_2 -exp(-SR(_sage_const_10 **_sage_const_6 )))))
+show("ceil(tanh(SR(10^6))^3)", lambda: ceil(tanh(SR(_sage_const_10 **_sage_const_6 ))**_sage_const_3 ))
+show("round(sqrt(1+exp(-SR(10^6))))", lambda: round(sqrt(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_6 )))))
+show("int(exp(exp(-SR(10^6))))", lambda: int(exp(exp(-SR(_sage_const_10 **_sage_const_6 )))))
+show("Integer(floor(exp(-SR(10^20))))", lambda: Integer(floor(exp(-SR(_sage_const_10 **_sage_const_20 )))))
+show("Integer(ceil(tanh(SR(10^20))))", lambda: Integer(ceil(tanh(SR(_sage_const_10 **_sage_const_20 )))))
+show("floor(1/sinh(SR(10^20)))", lambda: floor(_sage_const_1 /sinh(SR(_sage_const_10 **_sage_const_20 ))))
+show("ceil(erf(SR(10^20)))", lambda: ceil(erf(SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(floor(tanh(-SR(10^20))))", lambda: Integer(floor(tanh(-SR(_sage_const_10 **_sage_const_20 )))))
+show("ceil(5*tanh(SR(10^20)))", lambda: ceil(_sage_const_5 *tanh(SR(_sage_const_10 **_sage_const_20 ))))
+show("floor(tanh(SR(10^30)))", lambda: floor(tanh(SR(_sage_const_10 **_sage_const_30 ))))
+show("round(1/cosh(SR(10^30)))", lambda: round(_sage_const_1 /cosh(SR(_sage_const_10 **_sage_const_30 ))))
+show("floor(sech(SR(10^30)))", lambda: floor(sech(SR(_sage_const_10 **_sage_const_30 ))))
+show("ceil(csch(-SR(10^30)))", lambda: ceil(csch(-SR(_sage_const_10 **_sage_const_30 ))))
+show("round(3+exp(-SR(10^30)))", lambda: round(_sage_const_3 +exp(-SR(_sage_const_10 **_sage_const_30 ))))
+show("int(-2-exp(-SR(10^30)))", lambda: int(-_sage_const_2 -exp(-SR(_sage_const_10 **_sage_const_30 ))))
+show("floor(sqrt(1+exp(-SR(10^30))))", lambda: floor(sqrt(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_30 )))))
+show("int(3-exp(SR(-90)))", lambda: int(_sage_const_3 -exp(SR(-_sage_const_90 ))))
+show("int(arg(-1+I*exp(SR(-90)))/pi)", lambda: int(arg(-_sage_const_1 +I*exp(SR(-_sage_const_90 )))/pi))
+show("Integer(floor(arg(SR(-1)-I*exp(SR(-90)))/pi))", lambda: Integer(floor(arg(SR(-_sage_const_1 )-I*exp(SR(-_sage_const_90 )))/pi)))
+show("floor(conjugate(3+exp(SR(-90))))", lambda: floor(conjugate(_sage_const_3 +exp(SR(-_sage_const_90 )))))
+show("floor(erfc(SR(2)/3)+erf(SR(2)/3)-1+(-3))", lambda: floor(erfc(SR(_sage_const_2 )/_sage_const_3 )+erf(SR(_sage_const_2 )/_sage_const_3 )-_sage_const_1 +(-_sage_const_3 )))
+show("floor(erfc(SR(2)/3)+erf(SR(2)/3)-1+(0))", lambda: floor(erfc(SR(_sage_const_2 )/_sage_const_3 )+erf(SR(_sage_const_2 )/_sage_const_3 )-_sage_const_1 +(_sage_const_0 )))
+show("floor(erfc(SR(2)/3)+erf(SR(2)/3)-1+(4))", lambda: floor(erfc(SR(_sage_const_2 )/_sage_const_3 )+erf(SR(_sage_const_2 )/_sage_const_3 )-_sage_const_1 +(_sage_const_4 )))
+show("floor(gamma(SR(1)/4+1)/gamma(SR(1)/4)*4)", lambda: floor(gamma(SR(_sage_const_1 )/_sage_const_4 +_sage_const_1 )/gamma(SR(_sage_const_1 )/_sage_const_4 )*_sage_const_4 ))
+show("floor(gamma(SR(2)/5-2)/gamma(SR(2)/5)*24)", lambda: floor(gamma(SR(_sage_const_2 )/_sage_const_5 -_sage_const_2 )/gamma(SR(_sage_const_2 )/_sage_const_5 )*_sage_const_24 ))
+show("floor(gamma(SR(5)/6+3)/gamma(SR(5)/6)*216)", lambda: floor(gamma(SR(_sage_const_5 )/_sage_const_6 +_sage_const_3 )/gamma(SR(_sage_const_5 )/_sage_const_6 )*_sage_const_216 ))
+show("round(gamma(SR(1)/6)*gamma(1-SR(1)/6)*sin(pi*1/6)/pi)", lambda: round(gamma(SR(_sage_const_1 )/_sage_const_6 )*gamma(_sage_const_1 -SR(_sage_const_1 )/_sage_const_6 )*sin(pi*_sage_const_1 /_sage_const_6 )/pi))
+show("floor(factorial(SR(1)/6)/gamma(SR(1)/6)*6)", lambda: floor(factorial(SR(_sage_const_1 )/_sage_const_6 )/gamma(SR(_sage_const_1 )/_sage_const_6 )*_sage_const_6 ))
+show("floor(gamma(SR(1)/10+1)/gamma(SR(1)/10)*10)", lambda: floor(gamma(SR(_sage_const_1 )/_sage_const_10 +_sage_const_1 )/gamma(SR(_sage_const_1 )/_sage_const_10 )*_sage_const_10 ))
+show("Integer(gamma(SR(1)/2)^2/pi)", lambda: Integer(gamma(SR(_sage_const_1 )/_sage_const_2 )**_sage_const_2 /pi))
+show("Integer(arg(SR(-2))/pi)", lambda: Integer(arg(SR(-_sage_const_2 ))/pi))
+show("Integer(log(I)+log(conjugate(I)))", lambda: Integer(log(I)+log(conjugate(I))))
+show("Integer(2*arg(3*I)/pi)", lambda: Integer(_sage_const_2 *arg(_sage_const_3 *I)/pi))
+show("Integer((-I*pi)*conjugate(-I*pi)/abs(-I*pi)^2)", lambda: Integer((-I*pi)*conjugate(-I*pi)/abs(-I*pi)**_sage_const_2 ))
+show("Integer(arg(1+I)*4/pi)", lambda: Integer(arg(_sage_const_1 +I)*_sage_const_4 /pi))
+show("floor(arg(sqrt(3)+I)*6/pi)", lambda: floor(arg(sqrt(_sage_const_3 )+I)*_sage_const_6 /pi))
+show("ceil(arg(exp(2*I)))", lambda: ceil(arg(exp(_sage_const_2 *I))))
+show("Integer(log(SR(-1))^2/pi^2)", lambda: Integer(log(SR(-_sage_const_1 ))**_sage_const_2 /pi**_sage_const_2 ))
+show("round(sqrt(3+2*sqrt(2))-sqrt(2))", lambda: round(sqrt(_sage_const_3 +_sage_const_2 *sqrt(_sage_const_2 ))-sqrt(_sage_const_2 )))
+show("floor(cosh(SR(2))^2-sinh(SR(2))^2)", lambda: floor(cosh(SR(_sage_const_2 ))**_sage_const_2 -sinh(SR(_sage_const_2 ))**_sage_const_2 ))
+show("Integer(cosh(log(SR(2)))*4)", lambda: Integer(cosh(log(SR(_sage_const_2 )))*_sage_const_4 ))
+show("Integer(log(e^12))", lambda: Integer(log(e**_sage_const_12 )))
+show("floor(sech(SR(10^2)))", lambda: floor(sech(SR(_sage_const_10 **_sage_const_2 ))))
+show("int(-2-exp(-SR(10^2)))", lambda: int(-_sage_const_2 -exp(-SR(_sage_const_10 **_sage_const_2 ))))
+show("floor(sqrt(1+exp(-SR(10^2))))", lambda: floor(sqrt(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_2 )))))
+show("ceil(exp(exp(-SR(10^2))))", lambda: ceil(exp(exp(-SR(_sage_const_10 **_sage_const_2 )))))
+show("floor(erfc(SR(10^6)))", lambda: floor(erfc(SR(_sage_const_10 **_sage_const_6 ))))
+show("ceil(erfc(-SR(10^6)))", lambda: ceil(erfc(-SR(_sage_const_10 **_sage_const_6 ))))
+show("floor(2-3*erfc(SR(10^6)))", lambda: floor(_sage_const_2 -_sage_const_3 *erfc(SR(_sage_const_10 **_sage_const_6 ))))
+show("ceil(1/(1+exp(-SR(10^6))))", lambda: ceil(_sage_const_1 /(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_6 )))))
+show("int(sqrt(1+exp(-SR(10^6))))", lambda: int(sqrt(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_6 )))))
+show("floor(1/cosh(SR(10^20)))", lambda: floor(_sage_const_1 /cosh(SR(_sage_const_10 **_sage_const_20 ))))
+show("floor(3+exp(-SR(10^20)))", lambda: floor(_sage_const_3 +exp(-SR(_sage_const_10 **_sage_const_20 ))))
+show("ceil(-2-exp(-SR(10^20)))", lambda: ceil(-_sage_const_2 -exp(-SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(ceil(tanh(SR(10^20))^3))", lambda: Integer(ceil(tanh(SR(_sage_const_10 **_sage_const_20 ))**_sage_const_3 )))
+show("floor(exp(-SR(10^30)))", lambda: floor(exp(-SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(ceil(erf(SR(10^30))))", lambda: Integer(ceil(erf(SR(_sage_const_10 **_sage_const_30 )))))
+show("floor(tanh(-SR(10^30)))", lambda: floor(tanh(-SR(_sage_const_10 **_sage_const_30 ))))
+show("int(3+exp(-SR(10^30)))", lambda: int(_sage_const_3 +exp(-SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(ceil(5*tanh(SR(10^30))))", lambda: Integer(ceil(_sage_const_5 *tanh(SR(_sage_const_10 **_sage_const_30 )))))
+show("floor(tanh(SR(10^30))^3)", lambda: floor(tanh(SR(_sage_const_10 **_sage_const_30 ))**_sage_const_3 ))
+show("int(3+exp(SR(-90)))", lambda: int(_sage_const_3 +exp(SR(-_sage_const_90 ))))
+show("floor(2-erfc(SR(12)))", lambda: floor(_sage_const_2 -erfc(SR(_sage_const_12 ))))
+show("ceil(erf(SR(12))+exp(SR(-200)))", lambda: ceil(erf(SR(_sage_const_12 ))+exp(SR(-_sage_const_200 ))))
+show("ceil(conjugate(3+exp(SR(-90))))", lambda: ceil(conjugate(_sage_const_3 +exp(SR(-_sage_const_90 )))))
+show("int(exp(pi*sqrt(163)))", lambda: int(exp(pi*sqrt(_sage_const_163 ))))
+show("floor(erf(SR(-1))+erf(SR(1))+(-7))", lambda: floor(erf(SR(-_sage_const_1 ))+erf(SR(_sage_const_1 ))+(-_sage_const_7 )))
+show("floor(erf(SR(-1))+erf(SR(1))+(-2))", lambda: floor(erf(SR(-_sage_const_1 ))+erf(SR(_sage_const_1 ))+(-_sage_const_2 )))
+show("floor(erf(SR(-1))+erf(SR(1))+(1))", lambda: floor(erf(SR(-_sage_const_1 ))+erf(SR(_sage_const_1 ))+(_sage_const_1 )))
+show("floor(erf(SR(-1))+erf(SR(1))+(9))", lambda: floor(erf(SR(-_sage_const_1 ))+erf(SR(_sage_const_1 ))+(_sage_const_9 )))
+show("floor(gamma(SR(2)/5+1)/gamma(SR(2)/5)*5)", lambda: floor(gamma(SR(_sage_const_2 )/_sage_const_5 +_sage_const_1 )/gamma(SR(_sage_const_2 )/_sage_const_5 )*_sage_const_5 ))
+show("floor(gamma(SR(3)/7-2)/gamma(SR(3)/7)*44)", lambda: floor(gamma(SR(_sage_const_3 )/_sage_const_7 -_sage_const_2 )/gamma(SR(_sage_const_3 )/_sage_const_7 )*_sage_const_44 ))
+show("floor(gamma(SR(1)/6+3)/gamma(SR(1)/6)*216)", lambda: floor(gamma(SR(_sage_const_1 )/_sage_const_6 +_sage_const_3 )/gamma(SR(_sage_const_1 )/_sage_const_6 )*_sage_const_216 ))
+show("round(gamma(SR(3)/4)*gamma(1-SR(3)/4)*sin(pi*3/4)/pi)", lambda: round(gamma(SR(_sage_const_3 )/_sage_const_4 )*gamma(_sage_const_1 -SR(_sage_const_3 )/_sage_const_4 )*sin(pi*_sage_const_3 /_sage_const_4 )/pi))
+show("floor(factorial(SR(3)/4)/gamma(SR(3)/4)*4)", lambda: floor(factorial(SR(_sage_const_3 )/_sage_const_4 )/gamma(SR(_sage_const_3 )/_sage_const_4 )*_sage_const_4 ))
+show("Integer(gamma(SR(7)))", lambda: Integer(gamma(SR(_sage_const_7 ))))
+show("Integer((conjugate(log(SR(-1)))+log(SR(-1)))/2-log(-SR(-1)))", lambda: Integer((conjugate(log(SR(-_sage_const_1 )))+log(SR(-_sage_const_1 )))/_sage_const_2 -log(-SR(-_sage_const_1 ))))
+show("Integer(arg(SR(-5))/pi)", lambda: Integer(arg(SR(-_sage_const_5 ))/pi))
+show("Integer(log(-I)+log(conjugate(-I)))", lambda: Integer(log(-I)+log(conjugate(-I))))
+show("Integer((I*e)*conjugate(I*e)/abs(I*e)^2)", lambda: Integer((I*e)*conjugate(I*e)/abs(I*e)**_sage_const_2 ))
+show("floor(arg(-pi)/pi)", lambda: floor(arg(-pi)/pi))
+show("floor(sqrt(SR(2))*sqrt(SR(3))-sqrt(SR(6))+4)", lambda: floor(sqrt(SR(_sage_const_2 ))*sqrt(SR(_sage_const_3 ))-sqrt(SR(_sage_const_6 ))+_sage_const_4 ))
+show("Integer(tan(arctan(SR(5))))", lambda: Integer(tan(arctan(SR(_sage_const_5 )))))
+show("floor(exp(-SR(10^2)))", lambda: floor(exp(-SR(_sage_const_10 **_sage_const_2 ))))
+show("ceil(tanh(SR(10^2)))", lambda: ceil(tanh(SR(_sage_const_10 **_sage_const_2 ))))
+show("floor(tanh(-SR(10^2)))", lambda: floor(tanh(-SR(_sage_const_10 **_sage_const_2 ))))
+show("ceil(sqrt(1+exp(-SR(10^2))))", lambda: ceil(sqrt(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_2 )))))
+show("floor(coth(SR(10^20)))", lambda: floor(coth(SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(ceil(1/(1+exp(-SR(10^20)))))", lambda: Integer(ceil(_sage_const_1 /(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_20 ))))))
+show("floor(exp(exp(-SR(10^20))))", lambda: floor(exp(exp(-SR(_sage_const_10 **_sage_const_20 )))))
+show("int(exp(exp(-SR(10^30))))", lambda: int(exp(exp(-SR(_sage_const_10 **_sage_const_30 )))))
+show("floor(log(SR(243))/log(SR(3))-exp(SR(-100)))", lambda: floor(log(SR(_sage_const_243 ))/log(SR(_sage_const_3 ))-exp(SR(-_sage_const_100 ))))
+show("floor(erfc(-pi)+erfc(pi)+(-3))", lambda: floor(erfc(-pi)+erfc(pi)+(-_sage_const_3 )))
+show("floor(erfc(-pi)+erfc(pi)+(0))", lambda: floor(erfc(-pi)+erfc(pi)+(_sage_const_0 )))
+show("floor(erfc(-pi)+erfc(pi)+(4))", lambda: floor(erfc(-pi)+erfc(pi)+(_sage_const_4 )))
+show("floor(gamma(SR(3)/7+1)/gamma(SR(3)/7)*7)", lambda: floor(gamma(SR(_sage_const_3 )/_sage_const_7 +_sage_const_1 )/gamma(SR(_sage_const_3 )/_sage_const_7 )*_sage_const_7 ))
+show("floor(gamma(SR(5)/6-2)/gamma(SR(5)/6)*7)", lambda: floor(gamma(SR(_sage_const_5 )/_sage_const_6 -_sage_const_2 )/gamma(SR(_sage_const_5 )/_sage_const_6 )*_sage_const_7 ))
+show("floor(gamma(SR(3)/4+3)/gamma(SR(3)/4)*64)", lambda: floor(gamma(SR(_sage_const_3 )/_sage_const_4 +_sage_const_3 )/gamma(SR(_sage_const_3 )/_sage_const_4 )*_sage_const_64 ))
+show("round(gamma(SR(1)/7)*gamma(1-SR(1)/7)*sin(pi*1/7)/pi)", lambda: round(gamma(SR(_sage_const_1 )/_sage_const_7 )*gamma(_sage_const_1 -SR(_sage_const_1 )/_sage_const_7 )*sin(pi*_sage_const_1 /_sage_const_7 )/pi))
+show("floor(factorial(SR(1)/7)/gamma(SR(1)/7)*7)", lambda: floor(factorial(SR(_sage_const_1 )/_sage_const_7 )/gamma(SR(_sage_const_1 )/_sage_const_7 )*_sage_const_7 ))
+show("Integer(gamma(SR(-1)/2)/sqrt(pi))", lambda: Integer(gamma(SR(-_sage_const_1 )/_sage_const_2 )/sqrt(pi)))
+show("Integer(arg(SR(-1/7))/pi)", lambda: Integer(arg(SR(-_sage_const_1 /_sage_const_7 ))/pi))
+show("floor(2*arg(-I*pi)/pi)", lambda: floor(_sage_const_2 *arg(-I*pi)/pi))
+show("Integer(arg(-1-I)*4/pi)", lambda: Integer(arg(-_sage_const_1 -I)*_sage_const_4 /pi))
+show("floor(arg(exp(I)))", lambda: floor(arg(exp(I))))
+show("Integer(conjugate(log(SR(-1)))*I/pi)", lambda: Integer(conjugate(log(SR(-_sage_const_1 )))*I/pi))
+show("Integer(abs(3+4*I))", lambda: Integer(abs(_sage_const_3 +_sage_const_4 *I)))
+show("round(sum(cos(2*pi*k/11) for k in range(11)))", lambda: round(sum(cos(_sage_const_2 *pi*k/_sage_const_11 ) for k in range(_sage_const_11 ))))
+show("floor((2+sqrt(3))^4+(2-sqrt(3))^4)", lambda: floor((_sage_const_2 +sqrt(_sage_const_3 ))**_sage_const_4 +(_sage_const_2 -sqrt(_sage_const_3 ))**_sage_const_4 ))
+show("Integer(sin(pi/10)*4-sqrt(5))", lambda: Integer(sin(pi/_sage_const_10 )*_sage_const_4 -sqrt(_sage_const_5 )))
+show("floor(1/(1+exp(-SR(10^2))))", lambda: floor(_sage_const_1 /(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_2 )))))
+show("int(-2-exp(-SR(10^20)))", lambda: int(-_sage_const_2 -exp(-SR(_sage_const_10 **_sage_const_20 ))))
+show("floor(sqrt(1+exp(-SR(10^20))))", lambda: floor(sqrt(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_20 )))))
+show("ceil(1/(1+exp(-SR(10^30))))", lambda: ceil(_sage_const_1 /(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_30 )))))
+show("int(sqrt(1+exp(-SR(10^30))))", lambda: int(sqrt(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_30 )))))
+show("floor(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi+exp(SR(-100)))", lambda: floor(gamma(SR(_sage_const_1 )/_sage_const_3 )*gamma(SR(_sage_const_2 )/_sage_const_3 )*sqrt(_sage_const_3 )/pi+exp(SR(-_sage_const_100 ))))
+show("floor(erf(SR(1))+erfc(SR(1))+-3)", lambda: floor(erf(SR(_sage_const_1 ))+erfc(SR(_sage_const_1 ))+-_sage_const_3 ))
+show("floor(erf(SR(1))+erfc(SR(1))+0)", lambda: floor(erf(SR(_sage_const_1 ))+erfc(SR(_sage_const_1 ))+_sage_const_0 ))
+show("floor(erf(SR(1))+erfc(SR(1))+4)", lambda: floor(erf(SR(_sage_const_1 ))+erfc(SR(_sage_const_1 ))+_sage_const_4 ))
+show("floor(erf(sqrt(2))+erfc(sqrt(2)))", lambda: floor(erf(sqrt(_sage_const_2 ))+erfc(sqrt(_sage_const_2 ))))
+show("ceil((erf(SR(3))+erfc(SR(3)))^5)", lambda: ceil((erf(SR(_sage_const_3 ))+erfc(SR(_sage_const_3 )))**_sage_const_5 ))
+show("round(gamma(SR(1)/3)*gamma(1-SR(1)/3)*sin(pi*1/3)/pi)", lambda: round(gamma(SR(_sage_const_1 )/_sage_const_3 )*gamma(_sage_const_1 -SR(_sage_const_1 )/_sage_const_3 )*sin(pi*_sage_const_1 /_sage_const_3 )/pi))
+show("floor(gamma(SR(5)/6+1)/gamma(SR(5)/6)*6)", lambda: floor(gamma(SR(_sage_const_5 )/_sage_const_6 +_sage_const_1 )/gamma(SR(_sage_const_5 )/_sage_const_6 )*_sage_const_6 ))
+show("floor(gamma(SR(1)/6-2)/gamma(SR(1)/6)*55)", lambda: floor(gamma(SR(_sage_const_1 )/_sage_const_6 -_sage_const_2 )/gamma(SR(_sage_const_1 )/_sage_const_6 )*_sage_const_55 ))
+show("floor(gamma(SR(1)/7+3)/gamma(SR(1)/7)*343)", lambda: floor(gamma(SR(_sage_const_1 )/_sage_const_7 +_sage_const_3 )/gamma(SR(_sage_const_1 )/_sage_const_7 )*_sage_const_343 ))
+show("round(gamma(SR(2)/3)*gamma(1-SR(2)/3)*sin(pi*2/3)/pi)", lambda: round(gamma(SR(_sage_const_2 )/_sage_const_3 )*gamma(_sage_const_1 -SR(_sage_const_2 )/_sage_const_3 )*sin(pi*_sage_const_2 /_sage_const_3 )/pi))
+show("round(gamma(SR(1)/4)*gamma(SR(3)/4)/(pi*sqrt(2)))", lambda: round(gamma(SR(_sage_const_1 )/_sage_const_4 )*gamma(SR(_sage_const_3 )/_sage_const_4 )/(pi*sqrt(_sage_const_2 ))))
+show("floor(2*arg(I*e)/pi)", lambda: floor(_sage_const_2 *arg(I*e)/pi))
+show("ceil(arg(exp(I)))", lambda: ceil(arg(exp(I))))
+show("ceil(-2-exp(-SR(10^6)))", lambda: ceil(-_sage_const_2 -exp(-SR(_sage_const_10 **_sage_const_6 ))))
+show("int(3+exp(-SR(10^20)))", lambda: int(_sage_const_3 +exp(-SR(_sage_const_10 **_sage_const_20 ))))
+show("int(exp(-SR(10^30)))", lambda: int(exp(-SR(_sage_const_10 **_sage_const_30 ))))
+show("round(gamma(SR(1)/4)*gamma(1-SR(1)/4)*sin(pi*1/4)/pi)", lambda: round(gamma(SR(_sage_const_1 )/_sage_const_4 )*gamma(_sage_const_1 -SR(_sage_const_1 )/_sage_const_4 )*sin(pi*_sage_const_1 /_sage_const_4 )/pi))
+show("round(gamma(SR(1)/10)*gamma(1-SR(1)/10)*sin(pi*1/10)/pi)", lambda: round(gamma(SR(_sage_const_1 )/_sage_const_10 )*gamma(_sage_const_1 -SR(_sage_const_1 )/_sage_const_10 )*sin(pi*_sage_const_1 /_sage_const_10 )/pi))
+show("round((7+5*sqrt(2))^(SR(1)/3)-sqrt(2))", lambda: round((_sage_const_7 +_sage_const_5 *sqrt(_sage_const_2 ))**(SR(_sage_const_1 )/_sage_const_3 )-sqrt(_sage_const_2 )))
+show("Integer(ceil(1/(1+exp(-SR(10^6)))))", lambda: Integer(ceil(_sage_const_1 /(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_6 ))))))
+show("int(exp(exp(-SR(10^20))))", lambda: int(exp(exp(-SR(_sage_const_10 **_sage_const_20 )))))
+show("Integer(ceil(erf(SR(12))+exp(SR(-200))))", lambda: Integer(ceil(erf(SR(_sage_const_12 ))+exp(SR(-_sage_const_200 )))))
+show("round(gamma(SR(2)/5)*gamma(1-SR(2)/5)*sin(pi*2/5)/pi)", lambda: round(gamma(SR(_sage_const_2 )/_sage_const_5 )*gamma(_sage_const_1 -SR(_sage_const_2 )/_sage_const_5 )*sin(pi*_sage_const_2 /_sage_const_5 )/pi))
+show("round(arctan(SR(2))/pi+arctan(SR(1)/2)/pi+1/2)", lambda: round(arctan(SR(_sage_const_2 ))/pi+arctan(SR(_sage_const_1 )/_sage_const_2 )/pi+_sage_const_1 /_sage_const_2 ))
+show("round(SR(5)/2)", lambda: round(SR(_sage_const_5 )/_sage_const_2 ))
+show("round(SR(-5)/2)", lambda: round(SR(-_sage_const_5 )/_sage_const_2 ))
+show("round(SR(7)/2)", lambda: round(SR(_sage_const_7 )/_sage_const_2 ))
+show("round(sqrt(2)*10)", lambda: round(sqrt(_sage_const_2 )*_sage_const_10 ))
+show("round(-pi)", lambda: round(-pi))
+show("round(-3*pi)", lambda: round(-_sage_const_3 *pi))
+show("round(log(SR(1000))/log(SR(10)))", lambda: round(log(SR(_sage_const_1000 ))/log(SR(_sage_const_10 ))))
+show("round(3+exp(SR(-90)))", lambda: round(_sage_const_3 +exp(SR(-_sage_const_90 ))))
+show("round(SR(5)/2+exp(SR(-90)))", lambda: round(SR(_sage_const_5 )/_sage_const_2 +exp(SR(-_sage_const_90 ))))
+show("round(SR(5)/2-exp(SR(-90)))", lambda: round(SR(_sage_const_5 )/_sage_const_2 -exp(SR(-_sage_const_90 ))))
+show("round(pi,2)", lambda: round(pi,_sage_const_2 ))
+show("round(x)", lambda: round(x))
+show("(SR(5)/2).round()", lambda: (SR(_sage_const_5 )/_sage_const_2 ).round())
+show("(-sqrt(2)).round()", lambda: (-sqrt(_sage_const_2 )).round())
+show("math.floor(log(SR(1000))/log(SR(10)))", lambda: math.floor(log(SR(_sage_const_1000 ))/log(SR(_sage_const_10 ))))
+show("floor(sqrt(2)*sqrt(3)-sqrt(6))", lambda: floor(sqrt(_sage_const_2 )*sqrt(_sage_const_3 )-sqrt(_sage_const_6 )))
+show("floor((sqrt(SR(2))+1)*(sqrt(SR(2))-1))", lambda: floor((sqrt(SR(_sage_const_2 ))+_sage_const_1 )*(sqrt(SR(_sage_const_2 ))-_sage_const_1 )))
+show("ceil((sqrt(SR(2))+1)*(sqrt(SR(2))-1))", lambda: ceil((sqrt(SR(_sage_const_2 ))+_sage_const_1 )*(sqrt(SR(_sage_const_2 ))-_sage_const_1 )))
+show("Integer(coth(SR(10^2)))", lambda: Integer(coth(SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(csch(-SR(10^2)))", lambda: Integer(csch(-SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(exp(exp(-SR(10^2))))", lambda: Integer(exp(exp(-SR(_sage_const_10 **_sage_const_2 )))))
+show("Integer(erfc(-SR(10^6)))", lambda: Integer(erfc(-SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(1/(1+exp(-SR(10^6))))", lambda: Integer(_sage_const_1 /(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_6 )))))
+show("Integer(1/sinh(SR(10^20)))", lambda: Integer(_sage_const_1 /sinh(SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(-2-exp(-SR(10^20)))", lambda: Integer(-_sage_const_2 -exp(-SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(tanh(SR(10^30)))", lambda: Integer(tanh(SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(sech(SR(10^30)))", lambda: Integer(sech(SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(sqrt(1+exp(-SR(10^30))))", lambda: Integer(sqrt(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_30 )))))
+show("Integer(erf(SR(12))+exp(SR(-200)))", lambda: Integer(erf(SR(_sage_const_12 ))+exp(SR(-_sage_const_200 ))))
+show("Integer(conjugate(3+exp(SR(-90))))", lambda: Integer(conjugate(_sage_const_3 +exp(SR(-_sage_const_90 )))))
+show("Integer(tanh(SR(10^2)))", lambda: Integer(tanh(SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(sech(SR(10^2)))", lambda: Integer(sech(SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(sqrt(1+exp(-SR(10^2))))", lambda: Integer(sqrt(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_2 )))))
+show("Integer(erfc(SR(10^6)))", lambda: Integer(erfc(SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(2-3*erfc(SR(10^6)))", lambda: Integer(_sage_const_2 -_sage_const_3 *erfc(SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(1/cosh(SR(10^20)))", lambda: Integer(_sage_const_1 /cosh(SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(3+exp(-SR(10^20)))", lambda: Integer(_sage_const_3 +exp(-SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(exp(-SR(10^30)))", lambda: Integer(exp(-SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(tanh(-SR(10^30)))", lambda: Integer(tanh(-SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(tanh(SR(10^30))^3)", lambda: Integer(tanh(SR(_sage_const_10 **_sage_const_30 ))**_sage_const_3 ))
+show("Integer(2-erfc(SR(12)))", lambda: Integer(_sage_const_2 -erfc(SR(_sage_const_12 ))))
+show("Integer(abs(3+I*exp(SR(-80))))", lambda: Integer(abs(_sage_const_3 +I*exp(SR(-_sage_const_80 )))))
+show("Integer(exp(-SR(10^2)))", lambda: Integer(exp(-SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(tanh(-SR(10^2)))", lambda: Integer(tanh(-SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(tanh(SR(10^2))^3)", lambda: Integer(tanh(SR(_sage_const_10 **_sage_const_2 ))**_sage_const_3 ))
+show("Integer(erf(SR(10^6)))", lambda: Integer(erf(SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(5*tanh(SR(10^6)))", lambda: Integer(_sage_const_5 *tanh(SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(coth(SR(10^20)))", lambda: Integer(coth(SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(csch(-SR(10^20)))", lambda: Integer(csch(-SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(exp(exp(-SR(10^20))))", lambda: Integer(exp(exp(-SR(_sage_const_10 **_sage_const_20 )))))
+show("Integer(erfc(-SR(10^30)))", lambda: Integer(erfc(-SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(1/(1+exp(-SR(10^30))))", lambda: Integer(_sage_const_1 /(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_30 )))))
+show("Integer(log(SR(243))/log(SR(3))-exp(SR(-100)))", lambda: Integer(log(SR(_sage_const_243 ))/log(SR(_sage_const_3 ))-exp(SR(-_sage_const_100 ))))
+show("Integer(erfc(-SR(10^2)))", lambda: Integer(erfc(-SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(1/(1+exp(-SR(10^2))))", lambda: Integer(_sage_const_1 /(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_2 )))))
+show("Integer(1/sinh(SR(10^6)))", lambda: Integer(_sage_const_1 /sinh(SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(-2-exp(-SR(10^6)))", lambda: Integer(-_sage_const_2 -exp(-SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(tanh(SR(10^20)))", lambda: Integer(tanh(SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(sech(SR(10^20)))", lambda: Integer(sech(SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(sqrt(1+exp(-SR(10^20))))", lambda: Integer(sqrt(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_20 )))))
+show("Integer(erfc(SR(10^30)))", lambda: Integer(erfc(SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(2-3*erfc(SR(10^30)))", lambda: Integer(_sage_const_2 -_sage_const_3 *erfc(SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi+exp(SR(-100)))", lambda: Integer(gamma(SR(_sage_const_1 )/_sage_const_3 )*gamma(SR(_sage_const_2 )/_sage_const_3 )*sqrt(_sage_const_3 )/pi+exp(SR(-_sage_const_100 ))))
+show("Integer(erfc(SR(10^2)))", lambda: Integer(erfc(SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(2-3*erfc(SR(10^2)))", lambda: Integer(_sage_const_2 -_sage_const_3 *erfc(SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(1/cosh(SR(10^6)))", lambda: Integer(_sage_const_1 /cosh(SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(3+exp(-SR(10^6)))", lambda: Integer(_sage_const_3 +exp(-SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(exp(-SR(10^20)))", lambda: Integer(exp(-SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(tanh(-SR(10^20)))", lambda: Integer(tanh(-SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(tanh(SR(10^20))^3)", lambda: Integer(tanh(SR(_sage_const_10 **_sage_const_20 ))**_sage_const_3 ))
+show("Integer(erf(SR(10^30)))", lambda: Integer(erf(SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(5*tanh(SR(10^30)))", lambda: Integer(_sage_const_5 *tanh(SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(arg(SR(-1)-I*exp(SR(-90)))/pi)", lambda: Integer(arg(SR(-_sage_const_1 )-I*exp(SR(-_sage_const_90 )))/pi))
+show("Integer(erf(SR(10^2)))", lambda: Integer(erf(SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(5*tanh(SR(10^2)))", lambda: Integer(_sage_const_5 *tanh(SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(coth(SR(10^6)))", lambda: Integer(coth(SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(csch(-SR(10^6)))", lambda: Integer(csch(-SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(exp(exp(-SR(10^6))))", lambda: Integer(exp(exp(-SR(_sage_const_10 **_sage_const_6 )))))
+show("Integer(erfc(-SR(10^20)))", lambda: Integer(erfc(-SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(1/(1+exp(-SR(10^20))))", lambda: Integer(_sage_const_1 /(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_20 )))))
+show("Integer(1/sinh(SR(10^30)))", lambda: Integer(_sage_const_1 /sinh(SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(-2-exp(-SR(10^30)))", lambda: Integer(-_sage_const_2 -exp(-SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(3-exp(SR(-90)))", lambda: Integer(_sage_const_3 -exp(SR(-_sage_const_90 ))))
+show("Integer(arg(-1+I*exp(SR(-90)))/pi)", lambda: Integer(arg(-_sage_const_1 +I*exp(SR(-_sage_const_90 )))/pi))
+show("Integer(1/sinh(SR(10^2)))", lambda: Integer(_sage_const_1 /sinh(SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(-2-exp(-SR(10^2)))", lambda: Integer(-_sage_const_2 -exp(-SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(tanh(SR(10^6)))", lambda: Integer(tanh(SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(sech(SR(10^6)))", lambda: Integer(sech(SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(sqrt(1+exp(-SR(10^6))))", lambda: Integer(sqrt(_sage_const_1 +exp(-SR(_sage_const_10 **_sage_const_6 )))))
+show("Integer(erfc(SR(10^20)))", lambda: Integer(erfc(SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(2-3*erfc(SR(10^20)))", lambda: Integer(_sage_const_2 -_sage_const_3 *erfc(SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(1/cosh(SR(10^30)))", lambda: Integer(_sage_const_1 /cosh(SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(3+exp(-SR(10^30)))", lambda: Integer(_sage_const_3 +exp(-SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(3+exp(SR(-90)))", lambda: Integer(_sage_const_3 +exp(SR(-_sage_const_90 ))))
+show("Integer(coth(SR(60))+2)", lambda: Integer(coth(SR(_sage_const_60 ))+_sage_const_2 ))
+show("Integer(exp(pi*sqrt(163)))", lambda: Integer(exp(pi*sqrt(_sage_const_163 ))))
+show("Integer(1/cosh(SR(10^2)))", lambda: Integer(_sage_const_1 /cosh(SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(3+exp(-SR(10^2)))", lambda: Integer(_sage_const_3 +exp(-SR(_sage_const_10 **_sage_const_2 ))))
+show("Integer(exp(-SR(10^6)))", lambda: Integer(exp(-SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(tanh(-SR(10^6)))", lambda: Integer(tanh(-SR(_sage_const_10 **_sage_const_6 ))))
+show("Integer(tanh(SR(10^6))^3)", lambda: Integer(tanh(SR(_sage_const_10 **_sage_const_6 ))**_sage_const_3 ))
+show("Integer(erf(SR(10^20)))", lambda: Integer(erf(SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(5*tanh(SR(10^20)))", lambda: Integer(_sage_const_5 *tanh(SR(_sage_const_10 **_sage_const_20 ))))
+show("Integer(coth(SR(10^30)))", lambda: Integer(coth(SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(csch(-SR(10^30)))", lambda: Integer(csch(-SR(_sage_const_10 **_sage_const_30 ))))
+show("Integer(exp(exp(-SR(10^30))))", lambda: Integer(exp(exp(-SR(_sage_const_10 **_sage_const_30 )))))
+show("Integer(tanh(SR(60)))", lambda: Integer(tanh(SR(_sage_const_60 ))))
+show("imag_part(floor(log(SR(1000))/log(SR(10))))", lambda: imag_part(floor(log(SR(_sage_const_1000 ))/log(SR(_sage_const_10 )))))
+show("imag_part(ceil(-4+(1-tanh(SR(60)))))", lambda: imag_part(ceil(-_sage_const_4 +(_sage_const_1 -tanh(SR(_sage_const_60 ))))))
+show("real_part(SR(2.5)+I)", lambda: real_part(SR(_sage_const_2p5 )+I))
+show("imag_part(SR(2.5)+I)", lambda: imag_part(SR(_sage_const_2p5 )+I))
+show("real_part(exp(log(SR(-3))))", lambda: real_part(exp(log(SR(-_sage_const_3 )))))
+show("imag_part(exp(log(SR(-3))))", lambda: imag_part(exp(log(SR(-_sage_const_3 )))))
+show("arg(SR(-3))", lambda: arg(SR(-_sage_const_3 )))
+show("arg(I*pi)", lambda: arg(I*pi))
+show("arg(-I*pi)", lambda: arg(-I*pi))
+show("arg(1+I)", lambda: arg(_sage_const_1 +I))
+show("arg(-pi)", lambda: arg(-pi))
+show("arg(-1-I)", lambda: arg(-_sage_const_1 -I))
+show("arg(SR(3))", lambda: arg(SR(_sage_const_3 )))
+show("arg(log(SR(-1)))", lambda: arg(log(SR(-_sage_const_1 ))))
+show("arg(exp(4*I))", lambda: arg(exp(_sage_const_4 *I)))
+show("arg(sqrt(3)+I)", lambda: arg(sqrt(_sage_const_3 )+I))
+
+# Quotients of logarithms of numbers next to 1.
+v = log(_sage_const_1 +_sage_const_3 /_sage_const_10 **_sage_const_400 )/log(_sage_const_1 +_sage_const_2 /_sage_const_10 **_sage_const_400 )
+show("Integer of a quotient of logarithms next to 0", lambda: Integer(v))
+show("ZZ of it", lambda: ZZ(v))
+show("its floor and ceiling", lambda: [floor(v), ceil(v)])
+show("of numbers on both sides of 1", lambda: Integer(log(_sage_const_1 -_sage_const_1 /_sage_const_10 **_sage_const_400 )/log(_sage_const_1 +_sage_const_1 /_sage_const_10 **_sage_const_400 )))
+show("a multiple of 1", lambda: Integer(_sage_const_3 *log(_sage_const_1 +_sage_const_2 /_sage_const_10 **_sage_const_400 )/log(_sage_const_1 +_sage_const_2 /_sage_const_10 **_sage_const_400 )))
+show("next to 1 at two distances", lambda: Integer(log(_sage_const_1 +_sage_const_1 /_sage_const_10 **_sage_const_20 )/log(_sage_const_1 +_sage_const_1 /_sage_const_10 **_sage_const_400 )))
+# round with a precision.
+for w in (SR(_sage_const_2 **_sage_const_60 +_sage_const_1 ), SR(_sage_const_5 /_sage_const_2 ), SR(_sage_const_7 /_sage_const_2 ), SR(_sage_const_2 **_sage_const_70 ), SR(_sage_const_2 **_sage_const_53 +_sage_const_1 )/_sage_const_2 , pi, sqrt(SR(_sage_const_2 ))*_sage_const_10 **_sage_const_20 , -SR(_sage_const_7 /_sage_const_2 )):
+    show("round(%s, 0)" % w, lambda: [round(w, _sage_const_0 ), round(w, _sage_const_0 ).parent(), int(round(w, _sage_const_0 ))])
+for name, w in (("1", _sage_const_1 ), ("2r", 2 ), ("-1", -_sage_const_1 ), ("2/1", _sage_const_2 /_sage_const_1 ), ("SR(2)", SR(_sage_const_2 )), ("True", True), ("GF(5)(2)", GF(_sage_const_5 )(_sage_const_2 )), ("400", _sage_const_400 ), ("None", None), ("SR(0)", SR(_sage_const_0 )), ("0/1", _sage_const_0 /_sage_const_1 ), ("1/2", _sage_const_1 /_sage_const_2 ), ("SR(1/2)", SR(_sage_const_1 /_sage_const_2 )), ("'1'", '1'), ("1.0", _sage_const_1p0 ), ("1.0r", 1.0 ), ("2.5", _sage_const_2p5 ), ("sqrt(2)", sqrt(_sage_const_2 )), ("x", x)):
+    show("round(pi, %s)" % name, lambda: [round(pi, w), round(pi, w).parent()])
+show("halves go to the even side", lambda: [round(w) for w in (SR(_sage_const_5 )/_sage_const_2 , SR(_sage_const_7 )/_sage_const_2 , -SR(_sage_const_5 )/_sage_const_2 , SR(_sage_const_1 )/_sage_const_2 , log(SR(_sage_const_243 ))/log(SR(_sage_const_9 )), log(SR(_sage_const_2187 ))/log(SR(_sage_const_9 )))])

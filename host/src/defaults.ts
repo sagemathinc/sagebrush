@@ -23,7 +23,7 @@ export const DEFAULTS = {
 
   // ---- each connection to the host (transport.ts)
   /** time from a connection's channel to its hello */
-  helloMs: 10_000,
+  helloMs: 30_000,
   /** the largest message taken before hello (a hello is small) */
   helloBytes: 8192,
   /** a connection that sends nothing this long is closed (the client reconnects) */
@@ -32,8 +32,36 @@ export const DEFAULTS = {
   maxInflight: 64,
   /** loopback connections at once (link/loopback.ts) */
   loopbackConns: 64,
+  // ---- the person's other hosts (peers/peers.ts, transport.ts)
+  /** those one host works with at once */
+  linkedHosts: 32,
+  /** calls of one other host's at once after a quiet spell (all its records take some 260), then a minute; past them its
+   *  connection is closed */
+  hostCallBurst: 300, hostCallsPerMinute: 120,
+  /** …and what it says is new, in a minute (main.ts says it at most ten times a second) */
+  hostNotesPerMinute: 1000,
+  /** the largest call of another host's: a message of the longest text, however it's escaped (messages.ts MAX_TEXT) */
+  hostCallBytes: 512 << 10,
+  /** a quiet connection between two hosts says it's there this often (the relay ends one that's quiet for pipeIdleMs) */
+  hostPingMs: 4 * MIN,
+  /** a host that isn't there is tried again after this long: it says so itself once it is */
+  hostAwayMs: 5 * MIN,
+  /** …and one that couldn't be reached otherwise, after 1 s, 2 s, and so on up to this */
+  hostRetryMs: MIN,
+
   /** pipes the host takes from the relay at once (link/relaylink.ts; the relay has its own limit per id) */
   linkPipes: 64,
+  /** direct connections (link/direct.ts) */
+  direct: {
+    /** offers taken in a minute, from one device and in all: each opens ports for a moment */
+    offersPerDevice: 6, offers: 20,
+    /** open or being tried at once, of one device (its tabs) and in all */
+    connsPerDevice: 8, conns: 32,
+    /** ms for one to be up, the browser's key shown, or its ports are closed */
+    openMs: 10_000,
+    /** ms the process that holds them stays with none left */
+    idleMs: 10_000,
+  },
 
   // ---- the relay (relay/relay.ts)
   relay: {
@@ -61,7 +89,29 @@ export const DEFAULTS = {
     socketIdleS: 120,
     /** bytes a client may send before the host accepts */
     heldBytes: 256 << 10,
-    /** bytes waiting to be sent to one side of a pipe (a reader that stopped reading) before the pipe is closed */
-    bufferedBytes: 1 << 20,
+    /** bytes that may wait to be sent to one side of a pipe: more than the channel's largest message (16 MiB), which is
+     *  sent in one go and waits here when the reader's line is slow */
+    bufferedBytes: 20 << 20,
+    /** a side with more than this waiting has stopped reading when it takes nothing… */
+    stalledBytes: 1 << 20,
+    /** …for this many ms: then the pipe is closed */
+    stalledMs: 60_000,
+    /** bytes that may wait in all the pipes to one host id, both ways: past it, the pipe with the most waiting is closed */
+    bufferedBytesPerId: 64 << 20,
+    /** (ends that say what they've read, relay/marks.ts) a mark goes out once this much is unproven… */
+    markBytes: 256 << 10,
+    /** …a sender keeps at most this much unproven: a larger message goes in parts… */
+    windowBytes: 2 << 20,
+    /** …less when many pipes are open to one host id (windowOf), but never less than this */
+    leastWindowBytes: 64 << 10,
+    /** …the hosted relay, whose sockets don't say what waits, counts what's unproven for one host id: at most this */
+    unprovenBytesPerId: 32 << 20,
+    /** …and what readers of pipes already ended hadn't said they read, while their sockets are still there: past this the
+     *  object starts again (more than the channel's largest message, 16 MiB, which one ended pipe can leave) */
+    closedBytesPerId: 24 << 20,
+    /** …and a mark goes out for less than markBytes too, this many ms later */
+    quietMs: 5000,
+    /** …and a reader has, besides stalledMs, the time at this rate */
+    slowestBytesPerS: 25_000,
   },
 } as const;

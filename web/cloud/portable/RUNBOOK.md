@@ -9,9 +9,9 @@
 > The short way, an upgrade, a restore on a new machine, a power cut and a full disk were rehearsed on empty Ubuntu 24.04
 > machines with a certificate of our own (`--cert`).
 >
-> **Notebooks aren't synced on this site yet.** With sync on, a person's other files follow them to their other devices.
-> A notebook's content stays in the browser it was made in, and the site's backups don't hold it. Tell your people this
-> before they start: download a notebook to keep a copy, and to move it to another device (upload it there).
+> **This site doesn't sync notebooks or files between devices.** They stay in the browser they were made in, and the
+> site's backups don't hold them. Tell your people this before they start: download a notebook or file to keep a copy,
+> and to move it to another device (upload it there).
 >
 > To try Sagebrush on your own computer first, use the Docker image and its QUICKSTART.md. That setup is for
 > evaluation; this runbook is for a production deployment.
@@ -186,7 +186,7 @@ sudo systemctl reload caddy
 
 Caddy gets the certificates itself. It also passes each visitor's address to Sagebrush, and Sagebrush trusts that address only from 127.0.0.1, where Caddy runs. With a proxy elsewhere, set `trusted_proxy` in `config.json` to its address. Otherwise everyone counts as one address (see the next paragraph).
 
-**Many people behind one address** (a classroom, a university network): Sagebrush sends one address at most 100 files at once. Whoever asks for one more is told to try again in a few seconds, and a synced workspace does that by itself. To change the number, stop the service, set `"downloads_per_address": 400` in `/var/lib/sagebrush/site/config.json`, and start it again.
+**Many people behind one address** (a classroom, a campus network): Sagebrush sends one address at most 100 files at once. Whoever asks for one more is told to try again in a few seconds. To change the number, stop the service, set `"downloads_per_address": 400` in `/var/lib/sagebrush/site/config.json`, and start it again.
 
 ## 7. Sign in
 
@@ -227,7 +227,19 @@ $S disable someone@example.edu         # ends their sessions; they can't sign in
 $S enable someone@example.edu
 $S promote someone@example.edu
 $S demote someone@example.edu
+$S delete someone@example.edu          # shows what the account holds; deletes nothing
 ```
+
+**Deleting an account** needs the server running, and the email a second time:
+
+```sh
+$S delete someone@example.edu --confirm someone@example.edu
+```
+
+- It ends the account's sessions and disables it. Then it deletes its shared files (their links stop working), its connected computers and relay tokens, the folders its hosts saved here (section 16), and everything an earlier release synced for it. Nobody else's files are touched. It can't be undone.
+- If something couldn't be deleted yet, the command says what is still there and exits with an error. The account stays disabled. The server goes on by itself once a day; to go on sooner, run the same command again after five minutes.
+- The last active admin can't be deleted: promote somebody else first.
+- What stays: backups made before, and the site's log of admin commands, which keeps the email. Files in the person's own browser aren't on the site.
 
 ## 9. Storage
 
@@ -281,7 +293,7 @@ The site serves its own release's engines, and keeps serving the previous releas
 
 A backup is a copy of the whole site taken while the server is stopped, encrypted as one file. It goes to a directory or to an S3-compatible bucket. It holds every account, every file the server has and the site's configuration, secrets included.
 
-**Notebooks and boards are not in it,** except the copies people have shared by link. They are kept in each person's own browser. With sync on, a self-hosted site carries data files (tables, images and the like) between a person's devices; of a notebook, the other devices and the server only learn the name. Tell people this. To keep a copy of their notebooks, they open the menu under their initial, "Sync and storage", and press "Export all current files (.zip)" in each browser they use.
+**Notebooks, boards and people's own files are not in it,** except the copies people have shared by link, and what an earlier release synced ("Files that an earlier release synced", below). They are kept in each person's own browser. Tell people this. To keep a copy of their notebooks, they open the menu under their initial, "Sync and storage", and press "Export all current files (.zip)" in each browser they use.
 
 What is and isn't encrypted:
 - **The stored backup is.** `backup` encrypts the archive as it streams it out, so no unencrypted copy of the archive is ever written.
@@ -411,17 +423,11 @@ You need the backup, the backup key, and the release the site ran or a newer one
 
 The restore doesn't put the backup key on the new machine. The next backup doesn't need it, but keep your copies: the key stays the same.
 
-### After a restore: people who use sync
+### Files that an earlier release synced
 
-Their browsers may hold changes that are newer than the backup. Sagebrush can't bring the two together by itself yet, and there is no way to do it by hand that is safe without downloads:
+Earlier releases could sync people's files to the server, where whoever runs the server could read them. This release doesn't: nobody can turn sync on, and nothing goes up or comes down. What was synced before is still on the server's disk, in the backups made since, and in every new one; this release doesn't delete it. To delete one account with everything synced for it, use `delete` (section 8). A file that a browser had only listed, and not downloaded yet, can't be downloaded there any more. A browser that had sync on turns it off by itself, and keeps its files.
 
-- A browser that changed something after the backup stops syncing, and says so.
-- A browser that only received changes after the backup doesn't stop. It can say "Synced" and still not get what others change from now on. Reloading the page doesn't help.
-
-So ask everyone who syncs to do this, before they go on working:
-
-1. In every browser they use, download the files that were changed since the backup.
-2. In one of them, use "Delete my synced data", then turn on sync again. The other browsers then start again too. Where two browsers hold different versions of a file, one version can be lost without notice: compare with the downloads.
+An earlier release offers sync again. If you have to go back to one, tell your people not to turn sync on there: their files would go to the server as before.
 
 ### Recovering the data without Sagebrush
 
@@ -449,7 +455,7 @@ Restore your latest backup into a scratch directory now and then, and run `check
 
 The server keeps a record of what its disk may hold, in `/var/lib/sagebrush/site/state/disk-state.json`:
 - **"armed"** while the databases are in use. Before the first database statement (a read too) or bucket write after a quiet spell, the record is made "armed" and durable; only then does that statement run. It goes back to "clean" once there has been no statement and no open transaction for about 2 seconds.
-- **"poisoned"** after a disk error: an I/O error, a full disk or quota, a failed `fsync`, or a database that turns out to be damaged.
+- **"poisoned"** after a disk error: an I/O error, a full disk or quota, a failed `fsync`, a database that turns out to be damaged, or a stored file that is missing or not the size it was stored with (nothing of it is served).
   - At that moment the server stops serving altogether: while the process lives, every new request on both origins answers 503, and a WebSocket message closes its socket. If even the "poisoned" record can't be written, the process ends at once (SIGKILL).
   - It keeps every database open and unchanged until it is stopped. Don't restart the service: it would refuse to start until the machine has been rebooted, and people would see Caddy's "502" instead.
   - On a full disk it first frees `state/reserve` (1 MiB, made at `init`), so the record fits.
@@ -469,8 +475,9 @@ This takes about a second on a small site and minutes on a large one: it reads e
   - **ext4 and XFS** work, with their usual options (ext4 with its own journal, as it is made by default), on a local or cloud disk. ext4 is what we test every time.
   - **Docker** works when the data is in a volume, as in QUICKSTART.md, and the host's own file system is one of these.
   - **Everything else can't,** and is refused as before: ZFS, btrfs, ext4 mounted with `data=journal`, `tmpfs`, network file systems, and a Docker container's own layer. There a kill while the record is "armed" still needs a reboot, or a restart of the container's host.
-  - **To know before you need it:** `sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server check --data /var/lib/sagebrush/site` says whether this disk can be compared. It writes and removes a small file in each data directory to see.
+  - **To know before you need it:** `sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server check --data /var/lib/sagebrush/site` says whether this disk can be compared. It writes and removes a small file in each data directory to see, and fails if the disk takes no writes.
 - **When a check finds a problem,** it names it. Restore from a backup (section 12). This is so even when only one stored file is damaged: the server can't set it aside yet.
+- **When the reason names a file of the release** (`bucket read (engine/…)`): the installed program is damaged, not the site's data. `check` lists the files that are wrong. Remove that release's folder and unpack its download again (sections 1 and 2) before you reboot.
 
 systemd tries a few times and then gives up ("Start request repeated too quickly"). The reason is further up in `journalctl -u sagebrush`. A reboot starts the service again.
 
@@ -534,7 +541,7 @@ The relay limits how many connections one address may open a minute (120, of whi
 - **If the proxy connects from another address** (another machine, or a container network), set `trusted_proxy` to that address and restart. Otherwise everyone counts as one address and shares one limit, so one busy person can keep everybody else out. The server logs a warning at start if the site is HTTPS with no `trusted_proxy`, and once if `X-Forwarded-For` arrives from any other address.
 - The proxy must pass WebSockets through at `/relay/`. Caddy does.
 
-Connections that haven't yet said who they are are also few: at most 64 in all and 32 from one address. Past that the oldest is closed for the new one, so strangers who hold connections open don't keep others out this way. Browsers signed in here are counted apart, by account.
+Connections that haven't yet said who they are are also few: at most 64 in all and 32 from one address (an IPv6 address counts by its /64). Past that the oldest is closed for the new one, so strangers who hold connections open don't keep others out this way. Browsers signed in here are counted apart, by account.
 
 ### What the relay can and can't see
 
@@ -551,7 +558,7 @@ Connections that haven't yet said who they are are also few: at most 64 in all a
 - **Resetting or changing a password, demoting an admin, and changing how someone signs in** end every connection the person's browser sessions opened, also one whose session had already ended. Relay tokens keep working: revoke those too if a computer was lost.
 - **When a session expires,** the connections it opened end too. Using the relay alone doesn't keep a session alive; using the site does.
 - **Signing in again without signing out** leaves the earlier session, and its connections, until that session ends or one of the above happens. To end it at once, reset the password.
-- **A connection whose reader stops reading** is ended (code 4413) once about 1 MiB waits for it.
+- **A connection whose reader stops reading** is ended after 60 seconds, when more than 1 MiB waits for it. A slow reader isn't cut off, unless more than 20 MiB waits for it, or its line is so slow (under about 1 Mbit/s) that one large message takes minutes: that connection can end, and is made again. All connections to one host together may have 64 MiB waiting; past that, the one with the most waiting is ended.
 - **Restarting the server** ends all of them. Hosts register again by themselves.
 
 ### Plain HTTP
@@ -570,9 +577,15 @@ People's notebooks and boards are kept in their own browsers, under the site's a
 sudo systemctl disable --now sagebrush
 sudo rm /etc/systemd/system/sagebrush.service
 sudo systemctl daemon-reload
-sudo sed -i --follow-symlinks '\|^import /etc/caddy/sagebrush\.caddy$|d' /etc/caddy/Caddyfile
+sudo sed -i -E --follow-symlinks '\|^[[:space:]]*import[[:space:]]+["`]?/etc/caddy/sagebrush\.caddy["`]?([[:space:]]+#.*)?[[:space:]]*$|d' /etc/caddy/Caddyfile
+! sudo grep -nE '(^|[^[:alnum:]_.-])sagebrush\.caddy([^[:alnum:]_.-]|$)' /etc/caddy/Caddyfile
+```
+
+If the last command prints a line that imports `/etc/caddy/sagebrush.caddy` (or just `sagebrush.caddy`, the same file), take that line out of `/etc/caddy/Caddyfile` by hand. Leave every other line. Then:
+
+```sh
 sudo rm -f /etc/caddy/sagebrush.caddy /etc/caddy/sagebrush.crt /etc/caddy/sagebrush.key
-[ -s /etc/caddy/Caddyfile ] || echo "# no sites" | sudo tee /etc/caddy/Caddyfile
+sudo test -s /etc/caddy/Caddyfile || echo "# no sites" | sudo tee /etc/caddy/Caddyfile
 sudo systemctl reload caddy
 sudo rm -r /opt/sagebrush
 ```
@@ -588,6 +601,14 @@ sudo rm -r /opt/sagebrush
 
 **This deletes every account and every file on the site.** Backups you keep in `/var/lib/sagebrush` go too, and so does the backup key, without which no backup can be restored.
 
+First see whether all of it is really there:
+
+```sh
+sudo find /var/lib/sagebrush /var/lib/sagebrush/ -type l -ls
+```
+
+If that prints a link, the data is where the link points, and the next command removes only the link. Note where that is, and delete that folder too, once you have looked at what else is in it.
+
 ```sh
 sudo rm -r /var/lib/sagebrush
 sudo userdel sagebrush
@@ -596,3 +617,23 @@ sudo userdel sagebrush
 If you made `/etc/sagebrush/backup.env` (section 12), delete it as well: it holds the bucket's credentials. Backups in a bucket stay there until you delete them.
 
 Then delete the DNS records of the site's two names, and don't give the names to anyone else: browsers still hold people's notebooks under them.
+
+## 16. Hosts' folders
+
+A person can have one folder of each of their agent hosts saved on the site, so they can open its files while the host is off. **It is off unless you turn it on.**
+
+```sh
+D="sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server drive --data /var/lib/sagebrush/site"
+$D on --accounts you@example.edu,someone@example.edu   # only these accounts
+$D on                                                  # or every account
+$D on --bytes 50000000000                              # how much each host may take (20 GB unless you say)
+$D off                                                 # what is stored stays (a deleted account's is removed)
+sudo systemctl restart sagebrush                       # either takes effect at the next start
+```
+
+- **`on` sets who may use it anew each time:** without `--accounts` that is every account, strangers too if people can make their own.
+- **It can take a lot of disk:** up to 20 hosts for each account, each up to its limit. It is in `data/host-drives`, and backups include it (section 12).
+- **Files are encrypted on the host.** The site keeps no key to them, so you can't read them, and you can't get them back for someone who has lost the host and every browser paired with it.
+- **Keep `drives.store_key` in `config.json`.** Without it nothing stored can be reached. A backup has it.
+- A host sends what it saves to `/sb-store/` on the site. The proxy must let request bodies of up to 64 MB through there. Caddy does.
+- An account's deletion takes its hosts' copies with it, also while this is off. Someone who deletes everything they shared keeps them: each host's copy is deleted on its own.

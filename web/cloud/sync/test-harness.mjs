@@ -206,6 +206,9 @@ export class SyncAccount extends Account {
 }
 export class SyncVolume extends Volume {
   async testUnhandled() { return unhandled; }
+  /** (when this life of the object began: later, once it has been out of memory) */
+  born = Date.now();
+  async testBorn() { return this.born; }
   async testFailCopy() { this.failCopy = true; }
   // (the next get throws, as a transient bucket failure)
   async testFailGet() { this.failGet = true; }
@@ -228,6 +231,17 @@ export class SyncVolume extends Volume {
   async testLosePut(a) { this.losePut = a.suffix; }
   /** (the next volume's row can't be written) */
   async testFailIntent() { this.failIntent = true; }
+  // (the alarm going off now, and when it is next set for)
+  async testAlarm() { await this.ctx.storage.deleteAlarm(); await this.alarm(); return this.ctx.storage.getAlarm(); }
+  async testAlarmAt() { return this.ctx.storage.getAlarm(); }
+  // (a registry from before there were jobs, or rows)
+  async testDropTables(a) { for (const t of a.tables) this.ctx.storage.sql.exec("DROP TABLE IF EXISTS " + t); await this.ctx.storage.deleteAlarm(); }
+  /** (the account's purge of its volumes fails, until told otherwise) */
+  async testFailPurge(a) { this.failPurge = a.on; }
+  async purgeVolumes(a) {
+    if (this.failPurge) throw new Error("the volumes' purge failed");
+    return super.purgeVolumes(a);
+  }
   async volumeIntent(a) {
     if (this.failIntent) { this.failIntent = false; throw new Error("the row failed"); }
     return super.volumeIntent(a);

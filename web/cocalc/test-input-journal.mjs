@@ -138,6 +138,17 @@ await row("H-37 versions poll counts each outside change once, also while asking
     [0, "outside", cells, chars, "outside Sagebrush (author unknown)"]));
   assert.ok(!("author" in t.sealed()[0]));
 });
+await row("typed right before the history is cleared, not in it yet: forgotten with it; typed after: kept", async () => {
+  const t = await setup();
+  t.edit("a");
+  assert.ok(t.input.rec);
+  t.store.recorder.clearedNow();
+  assert.equal(t.input.rec, null);
+  t.input.flush();
+  assert.deepEqual(t.events(), []);
+  t.edit("b"); t.input.flush();
+  assert.ok(t.events().length > 0);
+});
 await row("H-37 old files without cell ids and an outputs-only save", async () => {
   const legacy = (code, count) => JSON.stringify({ cells: [code, "same"].map((source) =>
     ({ cell_type: "code", source, execution_count: count, outputs: [] })) });
@@ -631,6 +642,13 @@ for (const first of ["load", "attach"]) await row("a conflict cancelled, the not
   await t.store.reload(); await soon();
   t.fake.touch(path, file("aXXXbYZ", "cd")); await t.store.check(); await soon();
   assert.deepEqual(outsides(t), [outside(1, 1), outside(1, 2)]);
+});
+await row("a Markdown cell in the new editor: its changes and its caret, the page's own changes not", async () => {
+  const t = await setup(), j = t.store.inputJournal, e = { isTrusted: true };
+  j.typed({ e, type: "insertText", chars: 1 }, "c0", 3); j.moved(e, "c0", 3); j.moved(e, "c0", 1); j.moved(e, "c0", 1);
+  j.typed({ e: null, type: "", chars: 0 }, "c0", 9); j.moved(e, "c0", 9); j.typed({ e, type: "insertFromPaste", chars: 12 }, "c1", 12);
+  j.flush();
+  assert.deepEqual(t.events().map((x) => [0, ...x.slice(1)]), [[0, "insertText", "c0", 1], [0, "cursor", "c0", 1], [0, "insertFromPaste", "c1", 12]]);
 });
 await row("an outside edit seen while a save is out, then the notebook closed: recorded", async () => {
   const t = await lossy();

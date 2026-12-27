@@ -230,6 +230,8 @@ export const ENV_REVIEWED = {
   SAGEBRUSH_CPUS_OVERRIDE: "ci.yml's workflow env: read by scripts/ci-cpus.sh, which ci.yml's nightly-red job doesn't run",
   NUMERIC_CORPUS_GAINS: "ci.yml's workflow env: \"report\" or empty, read by the numeric-corpus gains report (the node-tests shards' gains step and its upload); ci.yml's nightly-red job runs neither",
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: "ci.yml's workflow env: the Actions cache toolkit's download timeout; a job that can write restores no cache",
+  GIT_HTTP_LOW_SPEED_LIMIT: "ci.yml's workflow env: git's own limit, bytes a second, below which a transfer counts as stalled; it can only end a transfer, not choose what git reads or runs",
+  GIT_HTTP_LOW_SPEED_TIME: "ci.yml's workflow env: the seconds of such a stall after which git gives up",
   // (cloud-dev.yml and cloud-prod.yml, the hosted service's deploys: read by their own steps and the hosted service's deploy scripts)
   GITHUB_TOKEN: "the deploy scripts' token for deployment records and the failure issue (attempt.mjs, record.mjs, issue.mjs)",
   REPO: "the repository those records are in (the same scripts)",

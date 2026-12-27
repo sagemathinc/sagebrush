@@ -30,6 +30,8 @@ const server = http.createServer(async (req, res) => {
   s.chain = s.chain.then(async () => {
     if (body.init) return;
     const [word, arg] = String(body.code).split(" "), say = (text) => post({ id, stream: "stdout", text });
+    // (one interrupted before it began: the interpreter says only that)
+    if (word === "skip") return void post({ id, skipped: true });
     post({ id, start: true });
     if (word === "echo") say(arg);
     if (word === "where") say(JSON.stringify({ pid: process.pid, cwd: process.cwd(), folder, what, env: Object.keys(process.env) }));

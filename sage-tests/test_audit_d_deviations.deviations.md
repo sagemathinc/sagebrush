@@ -15,5 +15,5 @@ Every line but lines 5 and 13 (the same in both) is Sagebrush's output; Sage's v
 - Line 19, mu = 3/5 + 10^-20 with eta = 3/5: Sage returns True three times. mu is greater than eta.
 - Line 20, mu = isqrt(10^60/3)/10^30 with eta = sqrt(3)/3: Sage returns False. mu^2 <= 1/3, so mu <= eta (and the rows have equal lengths up to the projection, so Lovasz's condition holds).
 - Line 21, eta = sqrt(delta) exactly: Sage returns True, without a check of eta against delta. The bounds that LLL-reduction gives need eta < sqrt(delta), and Sagebrush raises TypeError otherwise.
-- Line 22, `delta=pi/4`: Sage computes with a double near it. Sagebrush compares exactly, which it can do for rational and algebraic numbers only, and says so.
+- Line 22, `delta=pi/4`: Sage computes with a double near it. Sagebrush encloses pi/4 in intervals until each comparison is decided. The two print the same reduced basis.
 - Line 23, `taylor(x - 1, x, 1, 0)`, `taylor(x + 1, x, 1, -1)` and `taylor(5, x, 1, -1)`: what Sage gives depends on its Maxima. In a fresh process, Sage 10.10 with Maxima 5.50.0 prints 0 for each; Sage 10.9 with Maxima 5.49.0 raises TypeError ("unable to make sense of Maxima expression") for the first two and prints 0 for the third. 0 is right: x - 1 is its own expansion at 1 and has no term of degree 0 or less, and x + 1 = 2 + (x - 1) and 5 have none of degree below 0.

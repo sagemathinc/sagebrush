@@ -82,7 +82,8 @@ const atCap = {
 }
 const cases = [
   ["LAZY files", { files: CAPS.files + 1, stored: CAPS.files + 1, maxEntry: 1 }],
-  ["LAZY stored bytes", { files: 5, stored: CAPS.stored + 1, maxEntry: CAPS.maxEntry }],
+  // (in the fewest entries of at most the entry cap that hold it)
+  ["LAZY stored bytes", { files: Math.ceil((CAPS.stored + 1) / CAPS.maxEntry), stored: CAPS.stored + 1, maxEntry: CAPS.maxEntry }],
   ["LAZY transfer bytes (estimate)", { transfer: CAPS.transfer + 1 }],
   ["largest LAZY file", { files: 2, stored: CAPS.maxEntry + 1, maxEntry: CAPS.maxEntry + 1 }],
   ["offline-inventory.json raw", { invRaw: CAPS.inventoryRaw + 1 }],

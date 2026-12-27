@@ -20,7 +20,9 @@ import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
 import { locations, type FileLocation, type LocationEntry } from "../../workspace/locations";
-import { addressOf } from "../../workspace/address";
+import { addressOf, resolve } from "../../workspace/address";
+import { mayUse, pinPlaces, placesFor } from "./may-use";
+import { myFilesView } from "./my-files";
 
 type Chunk = typeof import("../om/chunk");
 const thread = (id: string) => state.threads.find((t) => t.id === id) as OMThread | undefined;
@@ -37,6 +39,7 @@ const fileDeps = {
   // (into the chat whose agent asked: another may be shown by the time the call answers)
   open: (loc: FileLocation, e: LocationEntry, _shown: string, chat?: string) => openLocationFile(loc, e, chat),
   person: personName,
+  cloud: () => { const v = myFilesView(); return !!v && v.state !== "other-account"; },
   katex: () => (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<{ renderToString?: (tex: string, o: Record<string, unknown>) => string }>)
     .then((m) => (typeof m.renderToString === "function" ? { renderToString: m.renderToString } : null), () => null),
 };
@@ -55,21 +58,26 @@ function openFiles(chat: string): { address: string; shown?: boolean }[] {
     if (!a.path || (closed.has(a.id) && !(shownHere && openArtifact === a.id))) continue;
     const loc = locs.find((l) => l.id === (a.location ?? "browser"));
     const address = loc ? addressOf(loc, a.path) : null;
-    if (address && !leftOut(t, address)) out.push({ address, ...(shownHere && openArtifact === a.id ? { shown: true } : {}) });
+    if (loc && address && !leftOut(t, address) && mayUse(chat, loc, a.path) !== "off") out.push({ address, ...(shownHere && openArtifact === a.id ? { shown: true } : {}) });
   }
   return out;
 }
+/** Those of them whose place is still open to the chat as its turn starts. */
+const stillOpen = (chat: string, files: { address: string; shown?: boolean }[]) => files.filter((f) => { try { const r = resolve(f.address); return mayUse(chat, r.loc, r.path) !== "off"; } catch { return false; } });
 /** notebook_check's code cells for Claude or Codex in the browser (page/linux.ts): run on a copy by the chunk's runner,
  *  in the notebook's language (`mode`), as an open model's are (the chunk fetched if it isn't here yet; null if it can't be: they aren't run). */
 export const runCellsHere = (cells: string[], signal?: AbortSignal, mode?: string) =>
   (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.runCells(cells, signal, mode), () => null);
+/** My files as Claude's or Codex's Linux has them (page/linux.ts), in the same chunk. */
+export const linuxCloudHere = (...a: ConstructorParameters<Chunk["LinuxCloud"]>) =>
+  (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => new c.LinuxCloud(...a));
 /** The person opened a file beside a chat (its tab, its card, the Files tree). */
 hooks.fileOpened.push((t, id) => { if (openedAgain(t as OMThread, t.artifacts.find((a) => a.id === id)?.path)) save(); });
 let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = null;
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, context: openFiles }) }),
+    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, places: (chat) => placesFor(chat), context: openFiles }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;
@@ -79,6 +87,7 @@ function load() {
  *  before the chunk is here (Stop, a steer) is kept and given to it. `opened`: the files open beside the chat as the
  *  person sent the message (openFiles, taken by the session then), whatever they open while it waits or loads. */
 function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = openFiles(chat)): LocalTurn {
+  pinPlaces(chat);
   let inner: LocalTurn | null = null, stopped = false;
   const end = (outcome: "interrupted" | "error") => { emit({ type: "turn_finished", outcome }); doneR(); };
   const steers: string[] = [];
@@ -86,7 +95,7 @@ function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = o
   const done = new Promise<void>((r) => (doneR = r));
   load().then(({ om }) => {
     if (stopped) return;
-    inner = om.turn(prompt, emit, chat, opened);
+    inner = om.turn(prompt, emit, chat, stillOpen(chat, opened));
     for (const s of steers.splice(0)) inner.steer?.(s);
     void inner.done.then(doneR);
   }, (e) => {
@@ -115,6 +124,14 @@ export async function chooseOpenModel(t = current()) {
   session.agentChanged(t);
   renderAll();
   renderHeader();
+}
+
+/** An open model for one of the person's hosts: chosen in the same picker, with its key (`_key`: given to the host
+ *  once, kept nowhere here). `gone`: the host was forgotten, so the picker closes. */
+export async function pickForHost(host: string, gone: AbortSignal): Promise<(OpenModel & { _key?: string }) | null> {
+  let got: Awaited<ReturnType<typeof load>>;
+  try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return null; }
+  return gone.aborted ? null : got.c.pickOpenModel(null, { host, gone });
 }
 
 /** The chat back to the page's usual agent: its open model forgotten (its key stays in this browser). */
@@ -150,7 +167,7 @@ function drawForChat(t: { id: string }) {
   info.querySelector(".om-who")?.remove();
   const box = document.createElement("p");
   box.className = "om-who";
-  const b = (cls: string, text: string, run: () => void) => { const x = document.createElement("button"); x.type = "button"; x.className = cls; x.textContent = text; x.onclick = () => { info.hidden = true; run(); }; return x; };
+  const b = (cls: string, text: string, run: () => void) => { const x = document.createElement("button"); x.type = "button"; x.className = cls; x.textContent = text; x.onclick = () => { info.hidden = true; $("#who").setAttribute("aria-expanded", "false"); $("#who").focus(); run(); }; return x; };
   if (m) {
     info.textContent = `This chat's agent is ${labelOf(m)}, running in this tab (only while it's open). Your key stays in this browser.`;
     box.append(b("om-who-change", "Change the model…", () => void chooseOpenModel()), " ", b("om-who-stop", "Stop using it", () => stopOpenModel()));

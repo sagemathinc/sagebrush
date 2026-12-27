@@ -4,6 +4,7 @@
 // Codex's next message when they change), with a note's checks shown from the one checker.
 //   bun host/test/test-memory-host.mjs
 // ci: checks.1 order=60 runner=bun
+import "../../web/own-home.mjs";
 import { chmodSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";
@@ -45,6 +46,15 @@ try {
   const grp = (await client.call("memory.write", { kind: "fact", description: "Only for the lab group", scope: "group:lab" })).result.note.id;
   ok((await H.tools.call(c2, "memory_read", { id: grp })).isError && !(await H.tools.call(c2, "memory_search", { query: "lab group" })).text.includes(grp), "a note in a scope the conversation isn't in: memory_read refuses it, search doesn't show it");
   await client.call("memory.change", { id: grp, archived: true });
+  {
+    // (memory masks a known key as notes' bodies do: on the wire)
+    const K = "quagga-key-9", q = (await client.call("memory.write", { kind: "brief", name: `run-${K}`, description: "Run it", scope: `group:${K}` })).result.note, told = () => client.notes.filter((n) => n.method === "memory.note" && n.params.note.id === q.id).map((n) => n.params.note);
+    await until(() => told().length === 1);
+    const m = (await client.call("models.add", { provider: "endpoint", model: "small", base: "http://127.0.0.1:9/v1", key: K })).result;
+    const off = (await client.call("memory.change", { id: q.id, archived: true })).result?.note;
+    await until(() => told().length === 2);
+    ok(m && told()[0].name === `run-${K}` && [told()[1], off].every((n) => n?.archived && n.name === "run-[key]" && n.scope === "group:[key]"), "memory masks a known key as notes' bodies do: on the wire", [told(), off]);
+  }
 
   // ---- the person's verbs and notifications
   const dw = await client.call("memory.write", { kind: "decision", description: "Releases use two keys: active and recovery", body: "decided Dec 20" });
@@ -55,6 +65,18 @@ try {
   const pg = await client.call("memory.list", { max: 1 });
   const pg2 = await client.call("memory.list", { max: 1, after: pg.result.notes[0].id });
   ok(pg.result.more === true && pg2.result.notes.length === 1 && pg2.result.notes[0].id !== pg.result.notes[0].id && pg2.result.more === false, "memory.list in pages (after, max)");
+  const newest = Math.max(...list.result.notes.map((n) => n.updated)), from = async (since) => (await client.call("memory.list", { since })).result?.notes.map((n) => n.updated);
+  const late = await from(newest);
+  ok((await from(1)).length === 2 && late.length > 0 && late.every((u) => u === newest) && !(await from(newest + 1)).length && (await client.call("memory.list", { since: 0 })).error?.code === -32602, "memory.list since a time: those made or changed from it on");
+  {
+    // (a clock at its start: such a note is listed as any other)
+    const n = H.memory.get(id), was = n.updated; n.updated = 0;
+    const [plain, all] = [await client.call("memory.list", {}), await client.call("memory.list", { archived: true })];
+    ok([plain, all].every((r) => r.result.notes.some((x) => x.id === id && x.updated === 0)), "memory.list without a time: every note, one of time 0 too", [plain, all].map((r) => r.result?.notes?.length));
+    n.updated = was;
+    const some = (await client.call("memory.list", { since: newest })).result, every = all.result.notes;
+    ok(every.length > some.notes.length && [some, plain.result].every((r) => r.count === every.length && r.versions === every.reduce((x, y) => x + y.version, 0)), "memory.list says how many notes there are in all, and their versions' sum", [some.count, some.versions, every.length]);
+  }
   ok((await client.call("memory.list", { max: 0 })).error?.code === -32602 && (await client.call("memory.list", { after: "x" })).error?.code === -32602, "memory.list: max and after checked");
   const ed = await client.call("memory.edit", { id, body: "run warm.sh, then wait a minute" });
   ok(ed.result?.note?.version === 2 && (await client.call("memory.changes", {})).result.entries.length === 1, "memory.edit: in place, in the change log");

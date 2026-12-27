@@ -25,6 +25,10 @@ const compileOnce = () => (modulePromise ??= load().catch((e) => { modulePromise
 declare const __SB_CLOUD_CORE_HASH__: string | undefined;
 const PINNED: string | null = typeof __SB_CLOUD_CORE_HASH__ === "string" ? __SB_CLOUD_CORE_HASH__ : null;
 
+/** The module's bytes from a program that carries them in itself (the agent host's executable, whose build checked them
+ *  against their pin): used instead of a fetch. Before the first use of the core. */
+export function useCoreModule(bytes: BufferSource): void { modulePromise = WebAssembly.compile(bytes); }
+
 async function load() {
   const url = PINNED ? new URL(`sagebrush-cloud-core.wasm?h=${PINNED.slice(0, 16)}`, import.meta.url) : new URL("../../wasm/sagebrush-cloud-core.wasm", import.meta.url);
   const res = await fetch(url);
@@ -81,11 +85,16 @@ async function instance() {
         }
         api.clear();
         try {
-          send(await fetch!(text));
+          // ("<key>#<a>-<b>": of that object, the bytes from a to b)
+          const [, key, a, b] = /^(.*?)(?:#(\d+)-(\d+))?$/.exec(text)!;
+          send(a === undefined ? await fetch!(key) : await fetch!(key, { start: Number(a), end: Number(b) }));
         } catch (e) {
           api.clear();
           api.step(); // unwind the waiting operation, preserving the loaded index
-          if ((e as { status?: number })?.status === 404) throw new CoreError("MissingBlob", text);
+          const status = (e as { status?: number })?.status;
+          if (status === 404) throw new CoreError("MissingBlob", text);
+          // (the object ends before the part its index names)
+          if (status === 416) throw new CoreError("CorruptBlob", text);
           throw e;
         }
       }
@@ -99,12 +108,14 @@ async function instance() {
 function repository(call: Awaited<ReturnType<typeof instance>>): Repo {
   return {
     async loadIndex(ids, fetch) { await call({ op: "loadIndex", ids }, fetch); },
+    async mergeIndex(ids, fetch) { return (await call({ op: "mergeIndex", ids }, fetch)).bytes[0]; },
     async snapshot(id, fetch) { return (await call<Snapshot>({ op: "snapshot", id }, fetch)).meta; },
     async list({ id }, dir, fetch) {
       const { meta } = await call<Node[]>({ op: "list", id, dir }, fetch);
       return meta.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     },
     async read({ id }, path, fetch) { return (await call({ op: "read", id, path }, fetch)).bytes[0]; },
+    async holds({ id }, path, bytes, fetch) { return (await call<boolean>({ op: "holds", id, path }, fetch, [bytes])).meta; },
     async diff(base, head, fetch) {
       const { meta } = await call<DiffEntry[]>({ op: "diff", base: base?.id, head: head.id }, fetch);
       return meta.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
@@ -116,8 +127,13 @@ function repository(call: Awaited<ReturnType<typeof instance>>): Repo {
       //  delete only undoes the batch's own file, and over a directory leaves the directory, as the stand-in does, #13581.
       //  That write is superseded there, never applied, so it can't refuse the batch either)
       const last = new Map(changes.map((c, i) => [c.path, i]));
-      const wroteBefore = new Set(changes.filter((c, i) => c.bytes !== null && last.get(c.path) !== i).map((c) => c.path));
-      const rows = changes.filter((c, i) => last.get(c.path) === i).flatMap(({ bytes, ...c }) => {
+      const wroteBefore = new Set(changes.filter((c, i) => (c.bytes !== null || c.from !== undefined) && last.get(c.path) !== i).map((c) => c.path));
+      const rows = changes.filter((c, i) => last.get(c.path) === i).flatMap(({ path, bytes, from, of, mtime_ms, mode }) => {
+        const c = { path, mtime_ms, mode };
+        if (from !== undefined) {
+          if (bytes !== null) throw new CoreError("Unsupported", `${path}: both bytes and another file's`);
+          return [{ ...c, from, of }]; // (no `write`: a core that doesn't know `from` refuses the row, where false would delete the path)
+        }
         if (bytes !== null) {
           if (bytes.length > MAX_FILE_BYTES) throw new CoreError("TooLarge", c.path);
           args.push(bytes);
@@ -163,6 +179,15 @@ export const wasmCore: Core = {
   async open(config, keyFile, passphrase) {
     const call = await instance();
     await call({ op: "open" }, undefined, [enc.encode(passphrase), config, keyFile]);
+    return repository(call);
+  },
+  async newVolume() {
+    const { bytes: [config, key] } = await (await instance())({ op: "make" });
+    return { config, key };
+  },
+  async openWithKey(config, key) {
+    const call = await instance();
+    await call({ op: "openMaster" }, undefined, [key, config]);
     return repository(call);
   },
 };

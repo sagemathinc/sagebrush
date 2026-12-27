@@ -24,6 +24,11 @@ export interface Options {
   // true where text isn't a notebook's (a chat's, a board's): \(...\) and \[...\] are math too, as language models and
   // LaTeX write it. In Jupyter's Markdown, and so by default, they are escaped punctuation, and \\(...\\) is math
   texParens?: boolean;
+  // true for a person's message: its lines are kept as written, where Markdown runs a paragraph's together
+  lines?: boolean;
+  // a chat's: a link's address the page has a use of its own for (a message's, workspace/message-link.ts), as the HTML to
+  // show; null: any other, whose rule is below. `text`: the link's words alone, escaped (no markup of theirs)
+  link?: (href: string, text: string) => string | null;
   // a cell's attachments: name -> {mime: base64, or a list of its lines}
   attachments?: Record<string, Record<string, string | string[]>> | null;
   // false for what code produced: no images from other sites (an image's
@@ -110,7 +115,7 @@ function trimLines(tokens: Token[], ids = false, after = false): boolean {
 }
 
 export function render(src: string, opts: Options = {}): string {
-  const md = new Marked({ gfm: true, breaks: false });
+  const md = new Marked({ gfm: true, breaks: !!opts.lines });
   // (the equations of the text being read, out of Marked's way (markdown-scan.ts), and put back: `written` in what isn't
   // shown as Markdown, before any check of it, and in the page's HTML at the end)
   const reading = { texParens: opts.texParens, colons: !!opts.myst, dollars: opts.headingIds };
@@ -173,7 +178,9 @@ export function render(src: string, opts: Options = {}): string {
         const text = this.parser.parseInline(t.tokens);
         // (Marked leaves character references in a link's address as written: read once, as a browser reads an
         // attribute value, before the check (`#a&amp;b` is `#a&b`, and a reference spelling a scheme is caught))
-        const href = markdownLink(decodeHTMLAttribute(written(t.href)));
+        const at = decodeHTMLAttribute(written(t.href)), own = opts.link?.(at, text.replace(/<[^>]*>/g, "").replace(/</g, "&lt;"));
+        if (own) return own;
+        const href = markdownLink(at);
         if (href === null) return text;
         const ext = /^https?:/i.test(href);
         return `<a href="${esc(href)}"${t.title ? ` title="${esc(written(t.title))}"` : ""}${ext ? ' target="_blank" rel="noopener noreferrer"' : ""}>${text}</a>`;
@@ -240,6 +247,8 @@ export function render(src: string, opts: Options = {}): string {
     }
   }
   try {
+    // (a line that ends in a <br> of its own is broken once)
+    if (opts.lines) md.walkTokens(tokens, (t) => { const l = (t as { tokens?: Token[] }).tokens; if (l) for (let i = l.length; --i > 0; ) if (l[i]!.type === "br" && l[i - 1]!.type === "html" && /^<br\s*\/?>$/i.test(l[i - 1]!.raw)) l.splice(i, 1); });
     return shown(md.parser(tokens));
   } catch (e) {
     if (!tooDeep(e)) throw e;

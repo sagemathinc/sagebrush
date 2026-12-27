@@ -5,22 +5,23 @@
 // never guessed. What a message says is untrusted: what's shown is the address as the tools read it (production's
 // parser, web/workspace/address.ts, through address-text.ts), and a chip is made of DOM nodes and textContent, never
 // of markup from the message.
-import { BROWSER_PLACE, format, type Address } from "../workspace/address";
+import { BROWSER_PLACE, format, fromHome, type Address } from "../workspace/address";
 import { CLOUD, findAddresses, parseKnown } from "../workspace/address-text";
+import { fileIcon, icon } from "../workspace/icons";
 
 export type ChipPlaces = {
   known(place: string): boolean;
   /** a machine's: live or offline; ambiguous: two locations claim it, so it can't be opened; null: always there (Cloud,
    *  this browser) */
   state(a: Address): "live" | "offline" | "ambiguous" | null;
-  /** a machine's home folder, to show its paths with ~ (null: not known here) */
-  home(place: string): string | null;
+  /** the path of a machine's home folder that `path` is under, to show it with ~ (null: under none known here) */
+  home(place: string, path: string): string | null;
   /** the place as a person reads it: "Cloud", "This browser", a machine's name */
   label(place: string): string;
 };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 // (a message's inline code is code, unless its whole text is an address; a tool row's line, in its summary, may hold one)
-const SKIP = "pre, :not(summary) > code, a, .sb-chip, textarea, script, style, .katex, .math, .copy-msg, button";
+const SKIP = "pre, :not(summary) > code, a, .sb-chip, .cut-address, textarea, script, style, .katex, .math, .copy-msg, button";
 /** Whether a text may hold an address at all (a quick test before the walk). */
 const MAYBE = /:\/|:~/;
 /** A place without a live/offline badge: Cloud and this browser. */
@@ -28,12 +29,12 @@ const unbadged = (place: string) => place === CLOUD || place === BROWSER_PLACE;
 
 /** A path's folder as shown: ~ for the home folder on a machine. */
 export function folderText(a: Address, p: ChipPlaces): string {
-  const dir = a.path.replace(/\/[^/]*$/, "") || "/", home = unbadged(a.place) ? null : p.home(a.place);
-  return home && (dir === home || dir.startsWith(home + "/")) ? "~" + dir.slice(home.length) : dir;
+  const dir = a.path.replace(/\/[^/]*$/, "") || "/";
+  return unbadged(a.place) ? dir : fromHome(dir, p.home(a.place, a.path));
 }
 /** An address as shown and copied: as the tools write it (~/… under a machine's home, where it's known). */
 export function shownAddress(a: Address, p: ChipPlaces): string {
-  try { return format(a, unbadged(a.place) ? null : p.home(a.place)); } catch { return format(a); }
+  try { return format(unbadged(a.place) ? a : { ...a, path: fromHome(a.path, p.home(a.place, a.path)) }); } catch { return format(a); }
 }
 /** `written`: the address as the message has it, where that isn't its canonical text: what Find looks in. */
 export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElement {
@@ -44,7 +45,9 @@ export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElemen
   c.setAttribute("role", "link");
   c.tabIndex = 0;
   const name = a.path.split("/").pop() || "/";
-  c.append(el("span", "chip-ic", a.place === CLOUD ? "☁" : /\.ipynb$/i.test(name) ? "📓" : "📄"), el("b", "chip-name", name));
+  const ic = el("span", "chip-ic");
+  ic.append(icon(a.place === CLOUD ? "mine" : fileIcon(name)));
+  c.append(ic, el("b", "chip-name", name));
   if (a.lines) c.append(el("span", "chip-lines", `:${a.lines[0]}${a.lines[1] !== a.lines[0] ? `-${a.lines[1]}` : ""}`));
   c.append(el("span", "chip-place", p.label(a.place)), el("span", "chip-dir", folderText(a, p)));
   if (!unbadged(a.place)) c.append(el("span", "chip-badge"));
@@ -54,8 +57,14 @@ export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElemen
 function paintChip(c: HTMLElement, p: ChipPlaces) {
   const a = parseKnown(c.dataset.addr ?? "", () => true);
   if (!a) return;
+  // (made before its place had said where its home folder is: as it's written now)
+  const text = shownAddress(a, p), dir = c.querySelector(".chip-dir");
+  if (text !== c.dataset.addr) { c.dataset.written ??= c.dataset.addr!; c.dataset.addr = text; if (dir) dir.textContent = folderText(a, p); }
   const st = p.state(a), off = st === "offline" || st === "ambiguous";
   c.classList.toggle("offline", off);
+  // (this browser's files are "My files" from when My files is on: a chip from before too)
+  const place = a.place === BROWSER_PLACE ? c.querySelector(".chip-place") : null;
+  if (place) place.textContent = p.label(a.place);
   const b = c.querySelector(".chip-badge");
   if (b) { b.className = `chip-badge ${st === "live" ? "live" : "off"}`; b.textContent = off ? st : ""; }
   c.title = `${c.dataset.addr}${st === "offline" ? ` (${p.label(a.place)} is offline)` : st === "ambiguous" ? " (two places here have this name: rename one)" : ""}: click to open`;
@@ -80,6 +89,29 @@ export function chipify(root: ParentNode, p: ChipPlaces) {
     const frag = document.createDocumentFragment();
     let at = 0;
     for (const h of hits) { frag.append(s.slice(at, h.start), chipFor(h.addr, p, s.slice(h.start, h.end))); at = h.end; }
+    frag.append(s.slice(at));
+    t.replaceWith(frag);
+  }
+}
+/** In a line across the chat (what woke its agent): an address in quotation marks made a chip, which stands for them too.
+ *  One cut short ("…") isn't one. */
+export function chipQuoted(line: Element, p: ChipPlaces) {
+  const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  const texts: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (MAYBE.test(n.nodeValue ?? "")) texts.push(n as Text);
+  for (const t of texts) {
+    const s = t.nodeValue ?? "", frag = document.createDocumentFragment();
+    let at = 0;
+    for (const m of s.matchAll(/"(?:[^"\\]|\\.)*(?:"|$)/g)) {
+      let text = "";
+      try { text = JSON.parse(m[0]); } catch {}
+      const a = text.endsWith("…") ? null : parseKnown(text, p.known);
+      // A wake summary may end inside the quotation. Keep the whole fragment out of the plain-text scan too.
+      if (!a && !m[0].includes("…")) continue;
+      frag.append(s.slice(at, m.index), a ? chipFor(a, p, text) : el("span", "cut-address", m[0]));
+      at = m.index + m[0].length;
+    }
+    if (!at) continue;
     frag.append(s.slice(at));
     t.replaceWith(frag);
   }
@@ -155,6 +187,7 @@ function withFormulas(s: Selection): { range: Range; math: HTMLElement[] } {
 export function installChipCopy() {
   document.addEventListener("copy", (e) => {
     const s = getSelection();
+    putBack?.(); // (copied again at once: the message as it is drawn, not what stood in for the last copy)
     if (e.defaultPrevented || !s || s.isCollapsed || !e.clipboardData) return;
     const r = s.getRangeAt(0);
     const whole = elementAt(r.commonAncestorContainer)?.closest<HTMLElement>(".sb-chip");
@@ -175,6 +208,7 @@ export function installChipCopy() {
     e.clipboardData.setData("text/plain", text);
   });
 }
+let putBack: (() => void) | null = null;
 /** The browser's own copy, as text and as HTML, with the formulas and chips as their text for the moment it takes: the
  *  words, blanks, bold and lists around them are as in any other copy. */
 function copyDrawn(s: Selection, range: Range, math: HTMLElement[]) {
@@ -190,10 +224,21 @@ function copyDrawn(s: Selection, range: Range, math: HTMLElement[]) {
   });
   s.removeAllRanges(); s.addRange(range);
   const at = s.getRangeAt(0).cloneRange();
-  setTimeout(() => {
+  const back = putBack = () => {
+    if (putBack !== back) return;
+    putBack = null;
     const same = s.rangeCount > 0 && s.getRangeAt(0).compareBoundaryPoints(Range.START_TO_START, at) === 0 && s.getRangeAt(0).compareBoundaryPoints(Range.END_TO_END, at) === 0;
+    // (another selection by now, an end of it in one of these: with the whole of it, or without what nothing is selected of)
+    const now = !same && s.rangeCount && !s.isCollapsed ? s.getRangeAt(0) : null, forward = !!now && s.anchorNode === now.startContainer && s.anchorOffset === now.startOffset;
+    const end = (n: Node, i: number, first: boolean): [Node, number] | null => {
+      const e = drawn.find((d) => d.e.contains(n))?.e, all = n.nodeType === Node.TEXT_NODE ? n.textContent!.length : n.childNodes.length;
+      return e?.parentNode ? [e.parentNode, [...e.parentNode.childNodes].indexOf(e) + (first === (first ? i < all : i > 0) ? 0 : 1)] : null;
+    };
+    const a = now && end(s.anchorNode!, s.anchorOffset, forward), f = now && end(s.focusNode!, s.focusOffset, !forward), to = [a ?? [s.anchorNode, s.anchorOffset], f ?? [s.focusNode, s.focusOffset]] as [Node, number][];
     for (const { e, as, was, style } of drawn) if (as.parentNode === e) { e.replaceChildren(...was); if (style === null) e.removeAttribute("style"); else e.setAttribute("style", style); }
     // (the selection as the person made it, unless it's another by now)
     if (same && anchorNode?.isConnected && focusNode?.isConnected) s.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
-  });
+    else if (a || f) s.setBaseAndExtent(...to[0]!, ...to[1]!);
+  };
+  setTimeout(back);
 }

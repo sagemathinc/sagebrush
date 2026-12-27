@@ -7,15 +7,23 @@
 //   POST /api/relay/v1/tokens               {label} -> {id, token}: a new relay token (the token shown only here)
 //   GET  /api/relay/v1/tokens               -> {tokens: [{id, label, created, last_used, last_host, revoked}]}
 //   POST /api/relay/v1/tokens/revoke        {id} -> {ok}: it admits nothing from now on, and every host it admitted ends
+//   POST /api/relay/v1/keys                 {account, pub, until, sig, label} -> {id}: this key, of an agent outside (host/docs/
+//                                           outside.md), is let in as the account's, with no token. sig: the key's own, over
+//                                           joinText(this relay's origin, until), from the link its program printed.
+//                                           account: whom the page means; another one's session is refused
+//   GET  /api/relay/v1/keys                 -> {account, keys: [{id, label, created, last_used}]}
+//   POST /api/relay/v1/keys/remove          {id} -> {ok}: gone, and all it has open ends
 // The token routes are the site's: signed in, same origin, an allowed account (HOST_RELAY_ACCOUNTS).
 // A host's relay URL is this site's origin plus /relay (wss://dev.sagebrush.space/relay); hosts sign for the origin
 // (host/src/relay/wire.ts relayOrigin), so a signature made for another relay fails here.
-// Inert, 404, until bound: HOST_RELAY (the Durable Object), SHARE_DB (migration 0023) and HOST_RELAY_ACCOUNTS. Sockets
-// are limited per IP by HOST_RELAY_PREAUTH (opens per minute) and registrations by HOST_RELAY_REG, when bound.
+// Inert, 404, until bound: HOST_RELAY (the Durable Object), SHARE_DB and HOST_RELAY_ACCOUNTS; bound without migration
+// 0023, the token routes answer 503 and no socket is admitted. Sockets
+// are limited per IP (an IPv6 address by its /64) by HOST_RELAY_PREAUTH (opens per minute) and registrations by HOST_RELAY_REG, when bound.
 // It logs nothing about a socket: no token, no address, no payload.
-import { relayOrigin, ID_RE, PIPE_RE } from "../../../host/src/relay/wire.ts";
-import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
-import { accountAllowed, MAX_REVOKED, MAX_TOKENS, newToken, PRUNE_HOSTS, PRUNE_TOKENS, tokenHash, type HostRelayEnv } from "./tokens.ts";
+import { idOf, joinText, relayOrigin, ID_RE, PIPE_RE, unb64u, verifySig } from "../../../host/src/relay/wire.ts";
+import { sourceOf } from "../share/source.ts";
+import { sessionResult, type Ctx, type D1, type ShareEnv } from "../share/server.ts";
+import { accountAllowed, KEY_ID, keyHash, keyId, MAX_KEYS, MAX_REVOKED, MAX_TOKENS, newToken, PRUNE_HOSTS, PRUNE_TOKENS, tokenHash, type HostRelayEnv } from "./tokens.ts";
 
 type Limiter = { limit(o: { key: string }): Promise<{ success: boolean }> };
 export interface HostRelayServerEnv extends ShareEnv, HostRelayEnv {
@@ -47,7 +55,10 @@ export async function handleHostRelay(req: Request, env: HostRelayServerEnv, ctx
   if (!p.startsWith("/relay/v1/") && !p.startsWith("/api/relay/v1/")) return null;
   if (!bound(env)) return null;
   if (p.startsWith("/relay/v1/")) return socket(req, env, ctx, url);
-  return tokens(req, env, ctx, url);
+  try { return await tokens(req, env, ctx, url); }
+  // (the relay is bound, but its tables aren't there yet: migration 0023 not applied to this site's database.  The
+  // sockets need no such line: relay.ts admits nobody when a token can't be looked up)
+  catch (e) { if (/no such table: relay_/i.test(String((e as Error)?.message))) return err(503, "the relay isn't ready on this site yet"); throw e; }
 }
 
 async function socket(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL): Promise<Response> {
@@ -56,7 +67,8 @@ async function socket(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
   const id = url.searchParams.get("host") ?? "";
   if (!["host", "accept", "connect"].includes(leg) || !ID_RE.test(id)) return err(404, "not found");
   if (leg === "accept" && !PIPE_RE.test(url.searchParams.get("pipe") ?? "")) return err(404, "not found");
-  const ip = req.headers.get("cf-connecting-ip") ?? "?";
+  // (an IPv6 client by its /64, as one connection is given: it can use any address in it)
+  const ip = sourceOf(req.headers.get("cf-connecting-ip"));
   if (env.HOST_RELAY_PREAUTH && !(await env.HOST_RELAY_PREAUTH.limit({ key: ip })).success) return err(429, "too many connections");
   if (leg === "host" && env.HOST_RELAY_REG && !(await env.HOST_RELAY_REG.limit({ key: ip })).success) return err(429, "too many registrations");
   // (only headers set here reach the object: a client's own x-hr-* are never copied)
@@ -68,8 +80,8 @@ async function socket(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
     if (s === "unavailable") return err(503, "sign-in can't be checked right now; try again soon");
     if (s && accountAllowed(env, s.id)) {
       headers["x-hr-account"] = s.id;
-      // (only a self-hosted site ends a session's pipes, and only there does the object keep which session it was)
-      if (env.HOST_RELAY_SELF) headers["x-hr-session"] = s.session;
+      // (which session it was, by its token's hash: the pipe ends with it)
+      headers["x-hr-session"] = s.session;
     }
   }
   const q = leg === "accept" ? `?pipe=${url.searchParams.get("pipe")}` : "";
@@ -84,16 +96,53 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
   if (!accountAllowed(env, s.id)) return err(403, "the relay isn't enabled for this account");
   const now = Math.floor(Date.now() / 1000);
   if (url.pathname === "/api/relay/v1/tokens" && req.method === "GET") {
-    const rows = await db.prepare("SELECT id, label, created, last_used, last_host, revoked FROM relay_tokens WHERE account_id = ?1 ORDER BY created DESC").bind(s.id).all();
+    const rows = await db.prepare("SELECT id, label, created, last_used, last_host, revoked FROM relay_tokens WHERE account_id = ?1 AND id NOT LIKE 'rk%' ORDER BY created DESC").bind(s.id).all();
     return json({ tokens: (rows as { results?: unknown[] }).results ?? [] });
+  }
+  if (url.pathname === "/api/relay/v1/keys" && req.method === "GET") {
+    const rows = await db.prepare("SELECT substr(id, 3) AS id, label, created, last_used FROM relay_tokens WHERE account_id = ?1 AND id LIKE 'rk%' ORDER BY created DESC").bind(s.id).all();
+    return json({ account: s.id, keys: (rows as { results?: unknown[] }).results ?? [] });
   }
   if (req.method !== "POST") return err(405, "method not allowed");
   if (!sameSite(req)) return err(403, "cross-site request");
-  let b: { label?: unknown; id?: unknown };
+  let b: { label?: unknown; id?: unknown; pub?: unknown; until?: unknown; sig?: unknown; account?: unknown };
   try { b = await req.json(); } catch { return err(400, "invalid_request"); }
+  const label = typeof b?.label === "string" ? b.label.trim() : "", noLabel = !label || label.length > 100 || /[\u0000-\u001f\u007f]/.test(label) ? err(400, "a label is 1 to 100 printable characters") : null;
+  if (url.pathname === "/api/relay/v1/keys") {
+    if (noLabel) return noLabel;
+    // (its record is that account's: somebody else may have signed in in another tab since the page asked who is)
+    if (b.account !== s.id) return err(409, "other account");
+    const pub = unb64u(b?.pub, 32), until = b?.until;
+    if (!pub || typeof until !== "number" || !Number.isSafeInteger(until) || !verifySig(pub, joinText(relayOrigin(url.origin), until), b.sig)) return err(400, "bad signature");
+    // (its link is good for a quarter of an hour; an hour allows for a clock that's off)
+    if (until <= Date.now() || until > Date.now() + 3_600_000) return err(410, "this link is too old");
+    const id = idOf(pub);
+    // (one statement, as for a token: under the cap, and only while the session is live and its account isn't being deleted.
+    // A key is one account's: another's is never taken over)
+    const ins = await db.prepare(`INSERT INTO relay_tokens (id, hash, account_id, label, created)
+      SELECT ?1, ?2, ?3, ?4, ?5
+      WHERE (SELECT COUNT(*) FROM relay_tokens WHERE account_id = ?3 AND id LIKE 'rk%' AND id <> ?1) < ?6
+        AND EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?7 AND s.account_id = ?3 AND a.deleting IS NULL)
+      ON CONFLICT (id) DO UPDATE SET label = excluded.label WHERE relay_tokens.account_id = excluded.account_id`)
+      .bind(keyId(id), keyHash(id), s.id, label, now, MAX_KEYS, s.session).run();
+    if ((ins as { meta?: { changes?: number } }).meta?.changes) return json({ id });
+    const has = await db.prepare("SELECT account_id FROM relay_tokens WHERE id = ?1").bind(keyId(id)).first<{ account_id: string }>();
+    return has && has.account_id !== s.id ? err(409, "taken") : (await live(db, s)) ? err(409, "full") : err(401, "not signed in");
+  }
+  if (url.pathname === "/api/relay/v1/keys/remove") {
+    if (typeof b?.id !== "string" || !KEY_ID.test(keyId(b.id))) return err(400, "invalid_request");
+    const id = keyId(b.id);
+    // (the row first, and the hosts read after: a host the key registers just now is either among them, or finds it gone
+    // as it looks once more)
+    await db.prepare("DELETE FROM relay_tokens WHERE id = ?1 AND account_id = ?2").bind(id, s.id).run();
+    // A retry may find neither row: a key used only by a client never registered a host.
+    // Ask the account's hosts again, limiting the cleanup to this account's sockets.
+    await endToken(env, id, await hostsUnder(db, id, s.id), s.id);
+    await db.prepare("DELETE FROM relay_token_hosts WHERE token_id = ?1 AND account_id = ?2").bind(id, s.id).run();
+    return json({ ok: true });
+  }
   if (url.pathname === "/api/relay/v1/tokens") {
-    const label = typeof b?.label === "string" ? b.label.trim() : "";
-    if (!label || label.length > 100 || /[\u0000-\u001f\u007f]/.test(label)) return err(400, "a label is 1 to 100 printable characters");
+    if (noLabel) return noLabel;
     // (revoked tokens' rows stay for the person's list, but not without end: the oldest past MAX_REVOKED go now, and
     // their hosts' rows with them, in the same batch)
     await db.batch([
@@ -105,12 +154,11 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
     // isn't being deleted, so a creation that overlaps a purge can't leave a row after it)
     const ins = await db.prepare(`INSERT INTO relay_tokens (id, hash, account_id, label, created)
       SELECT ?1, ?2, ?3, ?4, ?5
-      WHERE (SELECT COUNT(*) FROM relay_tokens WHERE account_id = ?3 AND revoked IS NULL) < ?6
+      WHERE (SELECT COUNT(*) FROM relay_tokens WHERE account_id = ?3 AND revoked IS NULL AND id NOT LIKE 'rk%') < ?6
         AND EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?7 AND s.account_id = ?3 AND a.deleting IS NULL)`)
       .bind(id, await tokenHash(token), s.id, label, now, MAX_TOKENS, s.session).run();
     if (!((ins as { meta?: { changes?: number } }).meta?.changes)) {
-      const live = await db.prepare("SELECT 1 AS x FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?1 AND s.account_id = ?2 AND a.deleting IS NULL").bind(s.session, s.id).first();
-      return live ? err(409, `at most ${MAX_TOKENS} tokens: revoke one first`) : err(401, "not signed in");
+      return (await live(db, s)) ? err(409, `at most ${MAX_TOKENS} tokens: revoke one first`) : err(401, "not signed in");
     }
     return json({ id, token });
   }
@@ -121,19 +169,45 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
     // (every host it admitted ends now, not at its next reconnect: each wrote its id here before it was acknowledged.  And
     // every pipe a client opened with it: that can be to any host of this account, registered with any of its live tokens,
     // so each of those is asked too, after the token's own)
-    const hosts = await db.prepare(`SELECT host FROM relay_token_hosts WHERE account_id = ?2
-      AND (token_id = ?1 OR token_id IN (SELECT id FROM relay_tokens WHERE account_id = ?2 AND revoked IS NULL)) GROUP BY host ORDER BY MAX(token_id = ?1) DESC`).bind(b.id, s.id).all<{ host: string }>();
-    await Promise.all(((hosts as { results?: { host: string }[] }).results ?? []).filter((h) => ID_RE.test(h.host)).map((h) =>
-      env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(h.host)).fetch(`https://relay/revoke-token?token=${b.id}`, { headers: { "x-hr-id": h.host } }).catch(() => {})));
+    await endToken(env, b.id, await hostsUnder(db, b.id, s.id));
     return json({ ok: true });
   }
   return err(404, "not found");
+}
+
+const live = (db: D1, s: { id: string; session: string }) => db.prepare("SELECT 1 AS x FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?1 AND s.account_id = ?2 AND a.deleting IS NULL").bind(s.session, s.id).first();
+/** The hosts where a token, or a key, may have something open: all of its account's, those it registered first. */
+async function hostsUnder(db: D1, id: string, account: string): Promise<string[]> {
+  const hosts = await db.prepare(`SELECT host FROM relay_token_hosts WHERE account_id = ?2
+    AND (token_id = ?1 OR token_id IN (SELECT id FROM relay_tokens WHERE account_id = ?2 AND revoked IS NULL)) GROUP BY host ORDER BY MAX(token_id = ?1) DESC`).bind(id, account).all<{ host: string }>();
+  return ((hosts as { results?: { host: string }[] }).results ?? []).map((h) => h.host).filter((h) => ID_RE.test(h));
+}
+const endToken = (env: HostRelayServerEnv, id: string, hosts: string[], account?: string) => Promise.all(hosts.map((h) =>
+  env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(h)).fetch(`https://relay/revoke-token?token=${id}`, { headers: { "x-hr-id": h, ...(account ? { "x-hr-account": account } : {}) } }).catch(() => {})));
+
+/** What an account has open at the hosted relay ends now: the pipes these sessions of it admitted (signed out), or, without
+ *  `sessions`, all its hosts' registrations and all its pipes (disabled, deleted). Every host its tokens list is asked.
+ *  Best effort, a few seconds at most: one that isn't reached ends by itself, a pipe within recheckMs, a host's link with
+ *  no pipe within hostRecheckMs (relay.ts). A self-hosted site ends its own (HOST_RELAY_SELF). */
+export async function endHostRelay(env: ShareEnv, account: string, reason: string, sessions?: string[]): Promise<void> {
+  const { HOST_RELAY: ns, HOST_RELAY_SELF: self, SHARE_DB: db } = env as HostRelayServerEnv;
+  if (!ns || !db || self || sessions?.length === 0) return;
+  let failed = 0;
+  try {
+    const rows = await db.prepare("SELECT DISTINCT host FROM relay_token_hosts WHERE account_id = ?1").bind(account).all<{ host: string }>();
+    const body = JSON.stringify({ which: sessions ? { sessions } : { account }, reason });
+    await Promise.all(((rows as { results?: { host: string }[] }).results ?? []).filter((h) => ID_RE.test(h.host)).map((h) =>
+      ns.get(ns.idFromName(h.host)).fetch("https://relay/end", { method: "POST", body, headers: { "x-hr-id": h.host }, signal: AbortSignal.timeout(5000) }).then((r) => { if (!r.ok) failed++; }, () => { failed++; })));
+  } catch (e) { if (!/no such table/i.test(String((e as Error)?.message))) failed++; }
+  if (failed) console.log(JSON.stringify({ code: "host_relay_end_failed", count: failed }));
 }
 
 /** An account's relay rows, for its deletion (share/server.ts's purge); nothing where migration 0023 isn't applied. */
 export async function purgeHostRelay(env: ShareEnv, account: string): Promise<void> {
   const db = env.SHARE_DB;
   if (!db) return;
+  // (what it has open first, while its hosts are still listed; the account is marked as being deleted, so none comes back)
+  await endHostRelay(env, account, "this account's data was deleted");
   try {
     await db.batch([
       db.prepare("DELETE FROM relay_tokens WHERE account_id = ?1").bind(account),

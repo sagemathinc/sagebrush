@@ -35,7 +35,7 @@ per element of data, are reserved (as strings) for as long as expr runs.
 
 from . import mem
 from .eval import LazyArg, NotSupported, RError, _LoopJump
-from .values import NULL, Lang, RList, RVector, sym
+from .values import NULL, Lang, RList, RVector, Sym, sym, plain
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
 # they are no frame of R's "Calls:" line, so an argument evaluated for one is evaluated in eval's own context)
@@ -56,18 +56,26 @@ def _eval_error(message):
     return err
 
 
+# (generics by their help pages, whose own errors name no method, so base.METHODS doesn't list them)
+GENERICS = frozenset(("median", "quantile"))
+
+
+def _is_generic(name):
+    from .base import METHODS
+    return name in METHODS or name in GENERICS
+
+
 def _closure_frames(calls):
     """The frames R adds for the calls whose arguments were being evaluated, outermost first: a primitive adds
     none, a generic its own name (its argument is forced where it dispatches); any other closure is refused."""
-    from .base import METHODS
     out = []
     for c in calls:
         name = getattr(c.fn, "name", None)
         if name in PRIMITIVES:
             continue
-        if name not in METHODS:
+        if not _is_generic(name):
             raise NotSupported("an error or warning inside with() while %s()'s arguments are evaluated" % name)
-        out.append(METHODS[name][0])
+        out.append(name)
     return out
 
 
@@ -79,12 +87,11 @@ def _pending(sess, base):
 def warning_call(sess):
     """The call R names for a warning raised inside with() without a call of its own: the innermost closure whose
     argument is being evaluated, else eval's."""
-    from .base import METHODS
     for c in reversed(_pending(sess, sess.scopes[-1][1])):
         name = getattr(c.fn, "name", None)
         if name in PRIMITIVES:
             continue
-        if name not in METHODS:
+        if not _is_generic(name):
             raise NotSupported("a warning inside with() while %s()'s arguments are evaluated" % name)
         # (a copy: the generic's own call, which its method's renaming of its warnings doesn't reach)
         return Lang(c.fn, c.args)
@@ -112,7 +119,7 @@ def _scope(data):
                 if n and n not in scope:
                     scope[n] = v
         return scope
-    if isinstance(data, RVector) and not data.attrs:
+    if isinstance(data, RVector) and plain(data):
         if data.type in ("character", "logical", "complex"):
             raise _eval_error("invalid 'envir' argument of type '%s'" % data.type)
         if data.type in ("integer", "double") and len(data.data) != 1:
@@ -165,12 +172,14 @@ def with_(sess, call, args):
             err.frames = FRAMES
             raise err
         except RError as err:
+            if err.bare:
+                raise
             frames = list(FRAMES) + _closure_frames(getattr(err, "pending", None) or ())
             if err.call is None:
                 if not err.message.startswith("object '"):
                     raise NotSupported("this error inside with()")
                 err.call = EVAL_CALL
-            elif err.frames is None:
+            elif err.frames is None and not isinstance(err.call, Sym):
                 # (Rill leaves frames unset where R's only frame is the call's function: a closure is one, a
                 # primitive none, and a function that isn't found none)
                 name = getattr(err.call.fn, "name", None)

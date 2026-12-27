@@ -6,11 +6,12 @@
 //!
 //! Every export runs inside `guarded`: a panic whose payload is
 //! `sagebrush_interrupt::Interrupted` becomes the typed "interrupted" error,
-//! and the next call works; any other panic is a fault, after which every
+//! and the next call works ("no_memory" when it was memory that ran short:
+//! spare.rs); any other panic is a fault, after which every
 //! call in this process is refused (the host retires the process).
 
-use napi::bindgen_prelude::{Buffer, Uint8Array};
-use napi::{Env, Error, JsFunction, JsTypedArray, NapiRaw, Result, Status, TypedArrayType};
+use napi::bindgen_prelude::{Either, Uint8Array};
+use napi::{Env, Error, JsArrayBuffer, JsFunction, JsTypedArray, NapiRaw, Result, Status, TypedArrayType};
 use napi_derive::napi;
 use sagebrush_interrupt::node_host;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -97,11 +98,17 @@ pub fn set_run(env: Env, id: u32) -> Result<()> {
 
 /// The error code of an interrupted call (the session's Stop).
 const INTERRUPTED: &str = "interrupted";
+/// The error code of a call the computer didn't give its memory (spare.rs): the next call works.
+const NO_MEMORY: &str = "no_memory";
 /// The error code of a fault (an unexpected panic): the process is retired.
 const ENGINE_FAULT: &str = "engine_fault";
 
 fn coded(code: &str, message: String) -> Error {
     Error::new(Status::GenericFailure, format!("{}: {}", code, message))
+}
+
+fn no_memory() -> Error {
+    coded(NO_MEMORY, "the computer couldn't give the memory needed".into())
 }
 
 thread_local! {
@@ -182,7 +189,11 @@ fn run_undo<T>(f: impl FnOnce() -> T, undo: impl FnOnce(&T)) -> Result<T> {
     }
     sagebrush_interrupt::quiet_hook();
     HOST_INTERRUPT.with(|h| h.set(false));
+    let call = crate::spare::Call::enter();
     let out = catch_unwind(AssertUnwindSafe(f));
+    let short = call.short();
+    // (the call's spare memory goes back before the reply is made)
+    drop(call);
     // (r3.5: the total source's KeyboardInterrupt is the call's interrupt,
     // whether or not a check reached it before the call ended)
     let host_interrupt = HOST_INTERRUPT.with(|h| h.replace(false));
@@ -192,10 +203,20 @@ fn run_undo<T>(f: impl FnOnce() -> T, undo: impl FnOnce(&T)) -> Result<T> {
             sagebrush_interrupt::clear();
             Err(coded(INTERRUPTED, "the computation was interrupted".into()))
         }
+        // (asked to stop for want of memory, and it returned: a loop that ends early on a Stop may have left its
+        // value unfinished, and a wrong answer is worse than none)
+        Ok(v) if short => {
+            undo(&v);
+            Err(no_memory())
+        }
         Ok(v) => Ok(v),
         Err(payload) => {
             if payload.downcast_ref::<sagebrush_interrupt::Interrupted>().is_some() {
                 sagebrush_interrupt::clear();
+                // (stopped for want of memory, unless the session's own Stop came too)
+                if short && !node_host::stopped() {
+                    return Err(no_memory());
+                }
                 Err(coded(INTERRUPTED, "the computation was interrupted".into()))
             } else {
                 FAULTED.store(true, SeqCst);
@@ -210,46 +231,84 @@ fn run_undo<T>(f: impl FnOnce() -> T, undo: impl FnOnce(&T)) -> Result<T> {
     }
 }
 
+/// A text request: a string, or its UTF-8 bytes.  A string is copied by
+/// N-API into memory of the addon's own, and that copy can't be refused: when
+/// the computer doesn't give the memory, and the spare isn't enough, the
+/// process ends.  The bytes are
+/// JavaScript's, read where they are, and JavaScript's refusal to make them is
+/// an exception: the runtime sends every large request so (nativeText).
+type Text = Either<String, Uint8Array>;
+
+fn text(req: &Text) -> Result<&str> {
+    let s = match req {
+        Either::A(s) => s,
+        Either::B(b) => std::str::from_utf8(b).map_err(|e| coded("bad_request", format!("the request is not UTF-8: {}", e)))?,
+    };
+    // (a large request's parsed form, its numbers and their first copies: about four times its text, spare.rs)
+    if s.len() >= crate::spare::LARGE && !crate::spare::room(4 * s.len()) {
+        return Err(no_memory());
+    }
+    Ok(s)
+}
+
 /// A JSON engine call (engine/web's sb_call): `{"fn": NAME, ...}` to
 /// `{"ok": ...}` or `{"error": ...}`.
 #[napi(js_name = "engineCall")]
-pub fn engine_call(env: Env, req: String) -> Result<String> {
+pub fn engine_call(env: Env, req: Text) -> Result<String> {
+    let req = text(&req)?;
     guarded(&env, || {
         sagebrush_web::new_run();
-        sagebrush_web::call(&req)
+        sagebrush_web::call(req)
     })
 }
 
 /// A symbolic-engine call (engine/web's sb_sym_call).
 #[napi(js_name = "symCall")]
-pub fn sym_call(env: Env, req: String) -> Result<String> {
+pub fn sym_call(env: Env, req: Text) -> Result<String> {
+    let req = text(&req)?;
     guarded(&env, || {
         sagebrush_web::new_run();
-        sagebrush_sym::api::call(&req)
+        sagebrush_sym::api::call(req)
     })
+}
+
+/// A binary reply as a plain Uint8Array over an ArrayBuffer of its own size,
+/// in memory that JavaScript allocates and frees: the addon hands out none of
+/// its own.  JavaScript's constructor makes it, so a reply too large to
+/// allocate is its RangeError, which the caller can catch.
+fn reply_array(env: &Env, reply: &[u8]) -> Result<JsTypedArray> {
+    let make: JsFunction = env.get_global()?.get_named_property("ArrayBuffer")?;
+    let made = make.new_instance(&[env.create_double(reply.len() as f64)?])?;
+    let mut memory = JsArrayBuffer::try_from(made.into_unknown())?.into_value()?;
+    let to: &mut [u8] = memory.as_mut();
+    if to.len() != reply.len() {
+        return Err(coded("bad_reply", format!("an ArrayBuffer of {} bytes for a reply of {}", to.len(), reply.len())));
+    }
+    to.copy_from_slice(reply);
+    memory.into_raw().into_typedarray(TypedArrayType::Uint8, reply.len(), 0)
 }
 
 /// A multivariate polynomial call (engine/web's sb_mp_call): the request's
 /// bytes as given (its byteOffset and length honoured), a fresh reply.
 #[napi(js_name = "mpCall")]
-pub fn mp_call(env: Env, req: Uint8Array) -> Result<Buffer> {
+pub fn mp_call(env: Env, req: Uint8Array) -> Result<JsTypedArray> {
     let bytes: &[u8] = &req;
-    guarded(&env, || {
+    let reply = guarded(&env, || {
         sagebrush_web::new_run();
         sagebrush_mpoly::call_framed(bytes)
-    })
-    .map(Buffer::from)
+    })?;
+    reply_array(&env, &reply)
 }
 
 /// A binary call (engine/web's sb_bin_call).
 #[napi(js_name = "binCall")]
-pub fn bin_call(env: Env, req: Uint8Array) -> Result<Buffer> {
+pub fn bin_call(env: Env, req: Uint8Array) -> Result<JsTypedArray> {
     let bytes: &[u8] = &req;
-    guarded(&env, || {
+    let reply = guarded(&env, || {
         sagebrush_web::new_run();
         sagebrush_web::bin_ops::call_bin(bytes)
-    })
-    .map(Buffer::from)
+    })?;
+    reply_array(&env, &reply)
 }
 
 /// The last symbolic-engine error (engine/web's sb_last_error): `""` or

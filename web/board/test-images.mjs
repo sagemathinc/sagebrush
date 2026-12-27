@@ -62,7 +62,8 @@ const png = (w, h, noisy = false, name = "pic.png") => `(async () => {
 const paste = (file) => ev(`(async () => { const dt = new DataTransfer(); dt.items.add(await ${file}); document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true })); return 1; })()`);
 try {
   for (const m of ["Page.enable", "Runtime.enable", "Log.enable", "DOM.enable"]) await send(m);
-  const url = `${base}board/?mermaid=${encodeURIComponent("flowchart LR\n a[First] --> b[Second]")}`;
+  // (what a note is written in here is the plain box; the Markdown editor has a suite of its own, test-md-notes.mjs)
+  const url = `${base}board/?editor=plain&mermaid=${encodeURIComponent("flowchart LR\n a[First] --> b[Second]")}`;
   await send("Page.navigate", { url });
   await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000);
   await ev("localStorage.clear(), window.sagebrush.board.editing(true), 1");

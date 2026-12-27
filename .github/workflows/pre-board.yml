@@ -18,6 +18,8 @@ name: pre-board
 
 env:
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "90"
   # (as on a train: a passing program not on its expected-pass list is reported, not failed)
   NUMERIC_CORPUS_GAINS: report
 
@@ -315,7 +317,7 @@ jobs:
       matrix:
         shard: [1, 2]
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

@@ -55,7 +55,15 @@
   "owner": "the E2E key chain and enrollment mailbox on the sync server",
   "reason": "E2E key chain and enrollment mailbox host bounds on the account's sync object: entries since the last reset (a reserve for removal and recovery; a reset at any length), current devices, live sessions, a page or lookup. Never membership."
  },
- "web/sync/e2e-chain.ts :: stale :: const all = this.sql.exec(\"SELECT entry FROM e2e_chain WHERE seq >= ? ORDER BY seq LIMIT ?\", from, E2E.page).toArray() as Row[]; #0": {
+ "web/sync/e2e-chain.ts :: stale :: const all = this.sql.exec(\"SELECT seq, entry FROM e2e_chain WHERE seq >= ? ORDER BY seq LIMIT ?\", from, E2E.page).toArray() as Row[]; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the E2E key chain and enrollment mailbox on the sync server",
+  "reason": "E2E key chain and enrollment mailbox host bounds on the account's sync object: entries since the last reset (a reserve for removal and recovery; a reset at any length), current devices, live sessions, a page or lookup. Never membership."
+ },
+ "web/sync/e2e-chain.ts :: stale :: const at = new Map(kept ? (this.sql.exec(\"SELECT seq, at FROM e2e_times WHERE seq >= ? ORDER BY seq LIMIT ?\", from, E2E.page).toArray() as Row[]).map((r) => [Number(r.seq), Number(r.at)]) : []); #0": {
   "class": "1",
   "disposition": {
    "1": "shared"

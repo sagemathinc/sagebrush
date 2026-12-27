@@ -9,6 +9,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realp
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as ownLatexRecipe from "./latex-group.mjs";
+import { gz } from "./latex-group.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
 const root = join(dirname(SELF), "..");
@@ -229,15 +230,27 @@ export function examplesFiles(rootDir) {
   return files;
 }
 
+// (the packs' files, lib/algos/<sha256>.*, web/algos-chunk.mts: a row for each area's module and each Python file, by the
+// name their index gives them)
+export function packNames(engine, names) {
+  const at = names.find((n) => /^lib\/algos\/index-[0-9a-f]{64}\.json$/.test(n));
+  if (at === undefined) return {};
+  const { areas, python } = JSON.parse(readFileSync(join(engine, at), "utf8")), out = { [at]: "engine/lib/algos/index" };
+  for (const [area, sha] of Object.entries(areas)) out[`lib/algos/${sha}.wasm`] = `engine/lib/algos/${area}.wasm`;
+  for (const [path, sha] of Object.entries(python)) out[`lib/algos/${sha}.json`] = `engine/lib/algos/${path}`;
+  return out;
+}
+
 export function buildFiles(rootDir, latexRecipe = ownLatexRecipe) {
   const files = {};
   const dist = join(rootDir, "web", "dist");
   const latest = JSON.parse(readFileSync(join(dist, "engine", "latest.json"), "utf8"));
   const engine = join(dist, "engine", latest.id);
   const manifest = JSON.parse(readFileSync(join(engine, "manifest.json"), "utf8"));
+  const packs = packNames(engine, Object.keys(manifest.files));
   for (const [name, f] of Object.entries(manifest.files)) {
     const m = /^lib\/(.+)\.(src|pre)\.[0-9a-f]{16}\.json$/.exec(name);
-    const key = m ? `engine/lib/${m[1]}.${m[2]}` : name.startsWith("lib/tzdata/") ? "engine/lib/tzdata" : `engine/${name}`;
+    const key = m ? `engine/lib/${m[1]}.${m[2]}` : name.startsWith("lib/tzdata/") ? "engine/lib/tzdata" : packs[name] ?? `engine/${name}`;
     const file = join(engine, name);
     (files[key] ??= []).push(existsSync(file) ? file : f.size);
   }
@@ -247,6 +260,9 @@ export function buildFiles(rootDir, latexRecipe = ownLatexRecipe) {
   if (existsSync(join(rootDir, "build", "cli", "sagebrush-latex.cjs"))) files["cli/sagebrush-latex.cjs"] = [join(rootDir, "build", "cli", "sagebrush-latex.cjs")];
   const side = join(rootDir, "build", "cli", "page-sidecar.bin");
   if (existsSync(side)) files["cli/page-sidecar.bin"] = [side];
+  // (the packs' modules, beside it too: scripts/algos-archive.mjs)
+  const packsFile = join(rootDir, "build", "cli", "sagebrush-algos.bin");
+  if (existsSync(packsFile)) files["cli/sagebrush-algos.bin"] = [packsFile];
   Object.assign(files, examplesFiles(rootDir));
   const latex = latexFiles(rootDir, latexRecipe);
   Object.assign(files, latex.files);
@@ -255,7 +271,8 @@ export function buildFiles(rootDir, latexRecipe = ownLatexRecipe) {
 
 // The LaTeX editor's group and its lazy chunks (#14607), as scripts/latex-group.mjs reads them from web/dist: the
 // group's JS as one row (latex/group, raw bytes) and its gzip as another (latex/group.gzip, the sum of each file's own
-// zlib level 9), and each lazy chunk present as its own row (latex/sagebrush-latex-<name>). Measured on the base and
+// zlib level 9), and each lazy chunk present as two rows of its own, raw and gzip the same way
+// (latex/sagebrush-latex-<name> and ….gzip). Measured on the base and
 // the merge by the same job, so the gate compares like with like; a build without the LaTeX editor has none of them.
 // Each build is measured with its own tree's group definition (loadLatexRecipe: that tree's scripts/latex-group.mjs),
 // because which chunks are lazy is the build's own: a chunk a change removes or renames would otherwise count in the
@@ -293,9 +310,13 @@ export function latexFiles(rootDir, { latexGroup, LATEX_LAZY } = ownLatexRecipe)
   })(dist);
   const g = latexGroup(all);
   if (!g.js.length) return { files: {}, extra: {} };
-  const files = { "latex/group": g.js.map((n) => all.get(n)) };
-  for (const n of Object.values(LATEX_LAZY)) if (all.has(n)) files["latex/" + n.slice("dist/".length).replace(/\.js$/, "")] = [all.get(n)];
-  return { files, extra: { "latex/group.gzip": g.gzip } };
+  const files = { "latex/group": g.js.map((n) => all.get(n)) }, extra = { "latex/group.gzip": g.gzip };
+  for (const n of Object.values(LATEX_LAZY)) if (all.has(n)) {
+    const row = "latex/" + n.slice("dist/".length).replace(/\.js$/, "");
+    files[row] = [all.get(n)];
+    extra[row + ".gzip"] = gz(readFileSync(all.get(n)));
+  }
+  return { files, extra };
 }
 
 export async function measure(rootDir) {
@@ -356,11 +377,28 @@ export const growthLimit = (base) => Math.max(Math.floor(base / 50), ABSOLUTE_AL
 export const CONTENT_BUNDLES = ["examples/corpus", "site/examples", "examples/index.json"];
 export const CONTENT_ALLOWANCE = 256_000; // decimal KB, not KiB
 // The LaTeX editor's group (#14607): loaded whenever a LaTeX document is opened, so its own per-change limit, 1% of the
-// base with no 50,000 B floor (about 3.5 KB raw and 1.2 KB gzip at 348 KB / 120 KB). Its lazy chunks keep the general
-// limit and their own caps in scripts/latex-group.mjs. scripts/latex-group.mjs's LATEX_CAPS stays as a long-term ceiling.
+// base with no 50,000 B floor (about 3.5 KB raw and 1.2 KB gzip at 348 KB / 120 KB). scripts/latex-group.mjs's LATEX_CAPS
+// stays as a long-term ceiling.
+// Each of its lazy chunks, raw and gzip: 2% of the base, at least 1,024 B raw and 400 B gzip (most chunks are a few KB, so
+// the general 50,000 B would never stop one). Their long-term ceilings are LATEX_LAZY_CAPS, beside the group's.
 export const LATEX_BUNDLES = ["latex/group", "latex/group.gzip"];
 export const latexLimit = (base) => Math.floor(base / 100);
-export const limitOf = (bundle, base) => (CONTENT_BUNDLES.includes(bundle) ? CONTENT_ALLOWANCE : LATEX_BUNDLES.includes(bundle) ? latexLimit(base) : growthLimit(base));
+// (every latex/ row that isn't the group's, whatever the file is called: a pattern for the names would leave a chunk it
+// doesn't match, such as sagebrush-latex-a.meta.js or …-tikz_plot.js, on the general 50,000 B. A chunk whose own name ends
+// in .gzip can't be told from another's gzip row; the pair rule below fails it.)
+export const isLatexChunk = (bundle) => bundle.startsWith("latex/") && !LATEX_BUNDLES.includes(bundle);
+export const LATEX_CHUNK_FLOOR = { raw: 1024, gzip: 400 };
+export const latexChunkLimit = (bundle, base) => Math.max(Math.floor(base / 50), bundle.endsWith(".gzip") ? LATEX_CHUNK_FLOOR.gzip : LATEX_CHUNK_FLOOR.raw);
+// The algorithm packs' WebAssembly (engine/algos-<area>): an area's module is fetched at the first call into it, so what
+// counts is its whole size, at most 1,000,000 B, and one change may take it there. The command-line program's file of all
+// the modules grows with each group of packs: by at most 1,500,000 B in a change, and to 8,000,000 B in all. A new row of
+// either is held to its limit too, from a base of zero (evaluate). A pack's Python files keep the backstop above.
+export const isPackModule = (bundle) => /^engine\/lib\/algos\/[^/]+\.wasm$/.test(bundle);
+export const PACKS_FILE = "cli/sagebrush-algos.bin";
+export const PACK_MODULE_CAP = 1_000_000, PACKS_FILE_GROWTH = 1_500_000, PACKS_FILE_CAP = 8_000_000; // decimal, not MiB
+const isPacks = (bundle) => bundle === PACKS_FILE || isPackModule(bundle);
+export const packsLimit = (bundle, base) => Math.max(0, bundle === PACKS_FILE ? Math.min(PACKS_FILE_GROWTH, PACKS_FILE_CAP - base) : PACK_MODULE_CAP - base);
+export const limitOf = (bundle, base) => (isPacks(bundle) ? packsLimit(bundle, base) : CONTENT_BUNDLES.includes(bundle) ? CONTENT_ALLOWANCE : LATEX_BUNDLES.includes(bundle) ? latexLimit(base) : isLatexChunk(bundle) ? latexChunkLimit(bundle, base) : growthLimit(base));
 const fmt = (n) => n > 0 ? "+" + n : String(n);
 
 // side: a change into a track that merges master in (testedTransition's side) is also compared with that master
@@ -377,6 +415,11 @@ export function evaluate({ mode = "transition", merge, base, side }) {
     if (!R) continue;
     const has = LATEX_BUNDLES.filter((b) => Object.hasOwn(R.sizes, b));
     if (has.length && has.length !== LATEX_BUNDLES.length) problems.push(who + ": the LaTeX group is measured incompletely (" + has.join(", ") + " without " + LATEX_BUNDLES.filter((b) => !has.includes(b)).join(", ") + ")");
+    // (and each lazy chunk's two)
+    for (const b of Object.keys(R.sizes).filter(isLatexChunk)) {
+      const other = b.endsWith(".gzip") ? b.slice(0, -".gzip".length) : b + ".gzip";
+      if (!Object.hasOwn(R.sizes, other)) problems.push(who + ": a lazy LaTeX chunk is measured incompletely (" + b + " without " + other + ")");
+    }
   }
   if (problems.length) return { ok: false, problems, notes, rows };
   if (M.key.bun !== TOOLCHAIN.bun || M.key.node !== TOOLCHAIN.node)
@@ -401,14 +444,15 @@ export function evaluate({ mode = "transition", merge, base, side }) {
       const delta = after - before, limit = limitOf(bundle, before);
       const note = !Object.hasOwn(N.sizes, bundle) ? "new" : !Object.hasOwn(M.sizes, bundle) ? "removed" : "";
       rows.push({ bundle, base: before, merge: after, delta, limit, note });
-      if (Object.hasOwn(N.sizes, bundle) && delta > limit && side && Object.hasOwn(S.sizes, bundle)) {
+      const gated = Object.hasOwn(N.sizes, bundle) || isPacks(bundle);
+      if (gated && delta > limit && side && Object.hasOwn(S.sizes, bundle)) {
         const sideDelta = after - S.sizes[bundle];
         if (sideDelta <= limitOf(bundle, S.sizes[bundle])) {
           notes.push(bundle + ": " + fmt(delta) + " over the track's base, but " + fmt(sideDelta) + " against master " + side.commit.slice(0, 12) + ": master's own growth, which passed this gate on master");
           continue;
         }
       }
-      if (Object.hasOwn(N.sizes, bundle) && delta > limit) problems.push(bundle + ": growth " + fmt(delta) + " exceeds " + limit + " bytes " + (CONTENT_BUNDLES.includes(bundle) ? "(the examples content limit, 256,000 B)" : LATEX_BUNDLES.includes(bundle) ? "(the LaTeX group's limit, 1% of its base: a smaller change, or a size review's size-accepted)" : "(both 2% and 50,000 B)"));
+      if (gated && delta > limit) problems.push(bundle + ": growth " + fmt(delta) + " exceeds " + limit + " bytes " + (bundle === PACKS_FILE ? "(the packs' file: 1,500,000 B in a change, 8,000,000 B in all)" : isPackModule(bundle) ? "(a pack area's module: at most 1,000,000 B in all)" : CONTENT_BUNDLES.includes(bundle) ? "(the examples content limit, 256,000 B)" : LATEX_BUNDLES.includes(bundle) ? "(the LaTeX group's limit, 1% of its base: a smaller change, or a size review's size-accepted)" : isLatexChunk(bundle) ? "(a lazy LaTeX chunk's limit, 2% of its base and at least 1,024 B raw or 400 B gzip: a smaller change, or a size review's size-accepted)" : "(both 2% and 50,000 B)"));
     }
   }
   return { ok: problems.length === 0, problems, notes, rows };
@@ -519,7 +563,7 @@ export function producerProblems(rec, commit, tree, job, env = process.env) {
 
 async function gate() {
   const t = testedTransition(), lines = ["## Per-change size comparison", "",
-    "Backstop: existing-bundle growth must exceed both 2% of the base and 50,000 bytes to fail; the examples gallery's content (" + CONTENT_BUNDLES.join(", ") + "), fetched only when the gallery is opened, fails above 256,000 bytes; the LaTeX editor's group (" + LATEX_BUNDLES.join(", ") + ") fails above 1% of its base, and fails when the merge no longer measures it. Equality passes. New bundles are reported, not gated.", ""];
+    "Backstop: existing-bundle growth must exceed both 2% of the base and 50,000 bytes to fail; the examples gallery's content (" + CONTENT_BUNDLES.join(", ") + "), fetched only when the gallery is opened, fails above 256,000 bytes; the LaTeX editor's group (" + LATEX_BUNDLES.join(", ") + ") fails above 1% of its base, and fails when the merge no longer measures it; each of its lazy chunks fails above 2% of its base, at least 1,024 bytes raw or 400 gzip. Equality passes. New bundles are reported, not gated.", ""];
   let result;
   try {
     if (process.argv.includes("--docs-only")) {

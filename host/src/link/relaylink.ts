@@ -4,8 +4,11 @@
 // no good at another; its sign-in token goes with the registration (the relay's admission), and only over TLS or to
 // this machine (tokenGoesSafely).
 import { DEFAULTS } from "../defaults.ts";
+import { theirLine } from "../memory/read.ts";
 import { relayBase, relayUrl } from "../relay/address.ts";
+import { paced, READS } from "../relay/paced.ts";
 import { acceptText, b64u, PIPE_RE, registerText, relayOrigin } from "../relay/wire.ts";
+import { MAX_TEXT } from "./channel.mjs";
 import type { RawSock } from "./conn.ts";
 import type { HostKeys } from "./keys.ts";
 
@@ -29,6 +32,19 @@ export function dial(url: string): WebSocket {
   return new WebSocket(u.href, { headers: { Host: host } } as never);
 }
 
+/** A line that has stopped doesn't finish a close either, so nothing here would hear that its pipe is over: it's cut off
+ *  this long after one. */
+const CUT_MS = 2000;
+
+/** This much waiting for a pipe's line (a few of the largest messages): it takes too little, or nothing any more, and all
+ *  its page is told would add up here. The pipe is ended at once (a close would wait behind the rest): the page connects
+ *  again, and reads what it missed. */
+const WAITS_MAX = 4 * MAX_TEXT;
+
+/** Why nobody reaches this host over its relay now, in words that follow "the relay at …". token: a relay token of the
+ *  person's is what's missing; down: it's the relay that doesn't answer, not this host that's refused. */
+export type RelayOff = { why: string; token?: boolean; down?: boolean };
+
 export type RelayLinkOptions = {
   relay: string;
   keys: HostKeys;
@@ -37,6 +53,8 @@ export type RelayLinkOptions = {
   log: (s: string) => void;
   /** a pipe opened: its raw socket; answer with what to do with its messages and its close */
   accept(raw: RawSock): { message(m: string | Uint8Array): void; closed(): void };
+  /** it's connected to the relay (again) */
+  onUp?(): void;
   /** pipes at once (the relay has its own limit per id too) */
   maxPipes?: number;
 };
@@ -48,7 +66,7 @@ export function relayLink(o: RelayLinkOptions) {
   if (o.token && !tokenGoesSafely(o.relay))
     throw new Error(`not sending the sign-in token to ${origin}: it would cross the network unencrypted. Use a wss: or https: relay (plain ws: is only for this machine)`);
   const pipes = new Set<WebSocket>();
-  let up = false, stopped = false, state = "connecting", control: WebSocket | null = null;
+  let up = false, stopped = false, state = "connecting", off: RelayOff | null = null, control: WebSocket | null = null;
   let wake: (() => void) | null = null, timer: ReturnType<typeof setTimeout> | undefined;
 
   function pipe(id: string) {
@@ -56,14 +74,26 @@ export function relayLink(o: RelayLinkOptions) {
     const ws = dial(relayUrl(base, `/v1/accept?pipe=${id}&host=${keys.id}`));
     ws.binaryType = "arraybuffer";
     pipes.add(ws);
+    // (what this host sends waits here while the other end is behind, not at the relay)
+    const line = paced((m) => { if (ws.readyState !== WebSocket.OPEN) return; ws.send(m); if (ws.bufferedAmount > WAITS_MAX) ws.terminate(); }, () => raw.close(4413, "too much waiting for a reader"));
     const raw: RawSock = {
-      send: (b) => { if (ws.readyState === WebSocket.OPEN) ws.send(b); },
-      close: (code, reason) => { try { ws.close(code, reason); } catch {} },
+      send: (b) => { if (ws.readyState === WebSocket.OPEN) line.send(b); },
+      close: (code, reason) => {
+        const shut = () => { try { ws.close(code, reason); } catch {} };
+        // (closed for being quiet, or too far behind: the line may have stopped. Any other close waits for what was sent,
+        //  also what waits here)
+        if (code !== 4408 && code !== 4413) return line.finish(shut);
+        line.stop(); shut();
+        setTimeout(() => ws.terminate(), CUT_MS).unref();
+      },
     };
     const h = o.accept(raw);
-    ws.onopen = () => ws.send(JSON.stringify({ t: "accept", id: keys.id, sig: keys.sign(acceptText(origin, id)) }));
-    ws.onmessage = (e) => h.message(typeof e.data === "string" ? e.data : new Uint8Array(e.data as ArrayBuffer));
-    ws.onclose = () => { pipes.delete(ws); h.closed(); };
+    ws.onopen = () => ws.send(JSON.stringify({ t: "accept", id: keys.id, sig: keys.sign(acceptText(origin, id)), ...READS }));
+    ws.onmessage = (e) => {
+      if (typeof e.data !== "string") h.message(new Uint8Array(e.data as ArrayBuffer));
+      else if (!line.heard(e.data)) h.message(e.data);
+    };
+    ws.onclose = () => { pipes.delete(ws); line.stop(); h.closed(); };
     ws.onerror = () => {};
   }
 
@@ -76,20 +106,21 @@ export function relayLink(o: RelayLinkOptions) {
         let m: any; try { m = JSON.parse(String(e.data)); } catch { return; }
         if (m?.t === "challenge" && typeof m.nonce === "string" && !up)
           ws.send(JSON.stringify({ t: "register", pub: b64u(keys.signPub), sig: keys.sign(registerText(origin, m.nonce)), ...(o.token ? { token: o.token } : {}) }));
-        else if (m?.t === "ok" && m.id === keys.id) { up = true; state = "up"; backoff = 1000; o.log(`connected to the relay at ${origin} as ${keys.id}`); }
+        else if (m?.t === "ok" && m.id === keys.id) { up = true; state = "up"; off = null; backoff = 1000; o.log(`connected to the relay at ${origin} as ${keys.id}`); o.onUp?.(); }
         else if (m?.t === "open" && up && typeof m.pipe === "string" && PIPE_RE.test(m.pipe)) pipe(m.pipe);
       };
       const c = await closed;
       if (control === ws) control = null;
-      if (up) o.log(`the relay connection closed (${c.code}${c.reason ? " " + c.reason : ""}); reconnecting`);
+      off = up ? null : { why: "can't be reached", down: true };
+      if (up) o.log(`the relay connection closed (${c.code}${c.reason ? " " + theirLine(c.reason) : ""}); reconnecting`);
       up = false;
       if (stopped) break;
       // (another process registered this same host: it wins, and this one stops trying)
-      if (c.code === 4409) { state = "replaced"; o.log("another process registered this host at the relay: this one stopped using it"); return; }
-      if (c.code === 4403) { state = "not admitted"; o.log("the relay didn't admit this host: sign in (its token), then it tries again"); backoff = Math.max(backoff, 30_000); }
+      if (c.code === 4409) { state = "replaced"; off = { why: "has this same host from another process, so it sends nobody to this one" }; o.log("another process registered this host at the relay: this one stopped using it"); return; }
+      if (c.code === 4403) { state = "not admitted"; off = { why: o.token ? "doesn't take this host's relay token" : "refuses this host: it has no relay token", token: true }; o.log("the relay didn't admit this host: sign in (its token), then it tries again"); backoff = Math.max(backoff, 30_000); }
       // (said by the relay itself: too many hosts with this token)
-      else if (c.code === 4429) { state = "refused"; o.log(`the relay refused this host: ${c.reason || "too many hosts"}`); backoff = Math.max(backoff, 30_000); }
-      else if (c.code === 4401) { state = "refused"; o.log(`the relay refused this host's signature: is ${origin} the relay's own address?`); backoff = Math.max(backoff, 30_000); }
+      else if (c.code === 4429) { state = "refused"; off = { why: `refuses this host: ${theirLine(c.reason) || "too many hosts"}` }; o.log(`the relay refused this host: ${theirLine(c.reason) || "too many hosts"}`); backoff = Math.max(backoff, 30_000); }
+      else if (c.code === 4401) { state = "refused"; off = { why: "refuses this host's signature: it may have another address of its own" }; o.log(`the relay refused this host's signature: is ${origin} the relay's own address?`); backoff = Math.max(backoff, 30_000); }
       else state = "connecting";
       // (stop() clears the wait, so a stopped link leaves no timer behind and the process can exit)
       await new Promise<void>((r) => { wake = r; timer = setTimeout(r, backoff); });
@@ -100,6 +131,9 @@ export function relayLink(o: RelayLinkOptions) {
   return {
     get up() { return up; },
     get state() { return state; },
+    /** null: the host is reached over it, or that isn't known yet (known waits till it is, at most `ms`) */
+    get off() { return off; },
+    async known(ms: number) { for (const end = Date.now() + ms; !up && !off && !stopped && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50)); },
     stop() {
       stopped = true; clearTimeout(timer); wake?.();
       try { control?.close(1000); } catch {}

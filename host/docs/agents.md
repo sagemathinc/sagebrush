@@ -29,7 +29,30 @@ as the page sees them, the MCP tools and the subscription pool come in the next 
 - `codex login --device-auth`.
 
 The host reads `auth status` / `login status` to know whether an account is signed in. A yes is cached for 10
-minutes and a no for 5 seconds, so a fresh sign-in shows at once.
+minutes and a no for 5 seconds, so a fresh sign-in shows at once. Codex keeps the sign-in it started with in memory:
+once a sign-in's terminal has ended, or a turn failed because the sign-in was refused, the next turn has a new process.
+
+## What an agent may do
+
+Each conversation's agent has a mode, its program's own (`src/agents/modes.ts`): Claude Code's permission modes, or
+Codex's sandbox and approvals. The default does everything without asking. The program is what holds to its mode; the
+host only passes it on, and shows the person what the program asks.
+
+The host and its agents run as the person's own user, so by default an agent can read and change what that user can. The
+host says that this is how it's deployed in its answer to `hello` (`deployment: "account"`, the only way there is), and
+the page says it in words where a host is added and in the host's own window. It's the host's word, for the person to
+read: nothing is allowed because of it.
+
+- **On any other mode it works in a folder of its own** (`src/agents/folder.ts`), never the home folder or one that holds
+  the host's files: the one the person chose for the conversation, else the host's `--work` folder if that will do, else
+  `~/sagebrush-agents`. It's looked at anew at each start; one that won't do starts nothing.
+- **Codex's sandbox is as the mode's words say**, whatever `~/.codex/config.toml` adds: no network for its commands, and
+  no other folder to change files in. If Codex says it runs a thread otherwise, nothing is run.
+- **A mode is the program's it was chosen for.** On another program, a conversation held back gets one that asks, also
+  after an open model in between, till the person chooses; back on its own, it has that mode again. A client that makes a
+  new chat on an open model after a mode was chosen for it sets the mode first, on its agent, and then the open model.
+- **A host put back to a version from before modes** leaves such a conversation closed, and its log says to upgrade: its
+  `meta.json` is version 2. The others open as ever.
 
 ## Turns
 
@@ -38,9 +61,39 @@ A driver turns the program's output into the page's turn events (`src/agents/tur
 - `message_revised` and `text_delta`;
 - `thinking_delta`;
 - `tool_call_started` and `tool_call_finished` (`src/agents/tools.ts` puts a call in words);
-- `turn_usage`;
-- `artifact` (a file the agent wrote in its folder, shown beside the chat);
+- `turn_usage` (what the turn used: below);
+- `artifact` (a file the agent wrote in its folder, shown beside the chat: `path` in the host's working folder, or `file`,
+  its whole path, in a folder chosen for the conversation that isn't in that one);
 - `turn_error` and `turn_finished`.
+
+**What a turn used:** each turn's record in the chat's log is its last `turn_usage` event (a long turn logs one a
+minute, so a host killed outright loses little of it; the last one counts, never their sum). Beside the turn's whole
+(`usage`) it has:
+- `models`: per model, and per who used it (`by: "subagent"` for a subagent, `from` for an open model's provider): the
+  model, its thinking level, tokens (new input, cache read, cache write and how much of that is kept for an hour, output,
+  thinking where it's told apart), web searches, `cost_usd` where the program or provider reports it, and `big`: the part of
+  the tokens that went with prompts long enough for a dearer price. Where nobody reports the cost, `est_usd` is what the
+  tokens come to through the provider's API, and `prices` the date of the price table that says so
+  (`web/workspace/agent-chat/prices.ts`: each price from the provider's own page, with its address and date; a model that
+  isn't in it has no cost);
+- `duration_ms`;
+- `paid`: `plan` (a subscription), `extra` (beyond what it includes) or `key` (an API key).
+
+What isn't known isn't there, and an older record without these reads as before. A turn that was stopped or failed has
+its record too: what it had used by then. The counting is in `web/workspace/agent-chat/meters.mjs`, one for the host and
+for the agents in the page:
+- Claude Code reports each model's totals for the whole session, over a resume too: a turn's are the difference.
+- Codex repeats a request's tokens after an interrupt, a compaction and a resume: only what its total grew by counts.
+- A subagent's tokens are under the model it ran on.
+
+**All of it, added up:** `src/chats/usage-book.ts` keeps a sum per conversation, quarter hour, agent, model and way of paying
+(`usage/usage.db`, numbers and ids only), made again from the logs whenever it's missing or damaged. `usage.get` gives
+the days and the conversations of a stretch of time, `usage.rows` every row of it. The Agents page's Usage window
+(`web/agents/usage/`) adds up all of the person's hosts and this browser's own chats, by the same lines
+(`web/workspace/agent-chat/use-sums.ts`), and says what isn't in the sum: a host that's away or too old, and tokens no
+price is known of.
+
+`turn_info` says the model and thinking level a turn runs on, as the program itself says, and again when it moves.
 
 **Streaming (Claude Code):** its partial messages are sent in batches as revision 1 of a text block. The whole
 message replaces them as revision 2 of the same id, so nothing is shown twice.
@@ -66,6 +119,19 @@ running in it), and the next turn starts on a new one.
 it included. `stopAll` (the host stopping) ends every process at once, a dropped one too, and every turn running,
 starting or waiting ends "interrupted"; nothing is delivered after. A process that ends under a turn always ends that
 turn too.
+
+**Who ended it:** a turn that was cut off says who by, in its last event (`ended`: `src/chats/endings.ts`): the
+person, the host (it stopped, or restarted for an upgrade), or the agent's own program (ended by a signal, out of
+memory). An agent's own record can say that the person stopped it when nobody did, so its next turn begins with one
+line from the host that says who it was, once; never before a command. The person's Stop is on disk before anything is
+ended or dropped, and counts for its turn also when that was cut off, or over, just before; never for a later turn. It
+stands until they write again: it's said with every message from another agent, and every wake, before that. A turn
+with no end in the log is one the host was killed in: the host never says that the person didn't press Stop, only that
+it had received none. Another agent's message, a watch and a schedule never end a running turn: they wait for its end.
+
+**Isolation:** agents run as the person's own user, so any of them can end every other agent's program, and the host
+itself (one careless `pkill` is enough). Only an isolation profile (agents as separate users, in containers, or in
+microVMs) prevents that.
 
 **The host's own callbacks** (keeping a transcript or rollout, the subscription pool) never hold up a turn: a failure
 to keep something is said in the turn (`turn_error` with code `persist`), and the turn still settles. A Codex
@@ -101,6 +167,23 @@ driver notes each process `/model` was sent to, and a model chosen after that (`
 started with) ends it: the next turn starts a new one, on the same session, with the chosen model's ID. With no model
 chosen since, the process is kept, on the model `/model` switched it to.
 
+## What runs when nothing is chosen
+
+`chat.models` says it: `claude.models[].defaultEffort`, `codex.default` (`{model, name, effort?}`) and
+`codex.models[].defaultEffort`. The programs themselves are asked (`src/agents/models.ts`), with no
+model called: `codex app-server`'s `model/list` and `config/read`, so the person's `config.toml` counts, and Claude
+Code's `get_settings` for each model offered (no folder's settings are read for it). Claude Code answers with its own
+level for the model, and runs a chat on it: an `effortLevel` in the person's `settings.json` doesn't count for the way
+the host runs it (2.1.354). The answers are kept in `models.json` in the host's folder and given at once; the programs
+are asked again behind that, at the first ask after a start and then hourly, and a different answer is told to every
+client (`chat.models`). What a program doesn't say isn't there.
+
+Codex keeps what a turn chose (its model, its thinking level, the level for another model too) for the thread's next
+turns. When the person goes back to no choice, the host names the default in the turn itself, so the default is what runs.
+
+An agent is told which model and thinking level it runs as: Claude Code and Codex after the first message of a
+conversation, and again after a change or a compaction; an open model in its instructions.
+
 ## Sessions and threads
 
 Each conversation has its own Claude Code session, kept across processes:
@@ -115,7 +198,9 @@ thread, and the turn says why.
 **The host keeps a copy of both** (Claude Code's transcript and Codex's rollout). It puts the copy back where the
 program looks for it when that copy is newer, for example a new account or a new host restoring the conversation. For
 a working folder longer than Claude Code keeps in a project folder's name, that name ends in a hash of Claude Code's
-own; the host notes it beside its copy (`<copy>.project`), so a new account's transcript goes to the same place.
+own; the host notes it beside its copy (`<copy>.project`), so a new account's transcript goes to the same place. Claude
+Code also looks for a session by the folder it runs in, so a conversation that goes on in another folder has its newest
+transcript put there first.
 
 ## What other users can see
 
@@ -141,6 +226,6 @@ of the folder is not followed.
 
 ## Tests
 
-`test/test-agents.mjs` and `test/test-drivers.mjs` use stand-in programs (`test/stubs/claude`, `test/stubs/codex`)
+`test/test-agents.mjs`, `test/test-drivers.mjs` and `test/test-usage.mjs` (what each turn used) use stand-in programs (`test/stubs/claude`, `test/stubs/codex`)
 and a stand-in registry, so they need no model and no network. The real programs are exercised by the weekly
 real-turn run, not in PR CI.

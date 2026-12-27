@@ -1,5 +1,5 @@
-// What the search index finds is what a reading of the whole conversations finds: random conversations (steers, revisions,
-// messages sent again, retried and failed calls, streamed output, late events, credentials, odd characters, texts of the
+// What the search index finds is what a reading of the whole conversations finds: random conversations (steers, some
+// waiting again, revisions, messages sent again, retried and failed calls, streamed output, late events, credentials, odd characters, texts of the
 // same millisecond), an index closed, killed and opened again at random events, and at random times the same search made
 // both ways: the person's against the page's own thread (hostlink/host-chats.ts, agent-chat/search.ts), an agent's
 // against xchat's scan of every text. Another run: SEED=n; a longer one: STEPS=n.
@@ -86,6 +86,8 @@ function happen(c) {
   else if (a < 0.14 && c.steer) { const state = pick(["delivered", "delivered", "delivered", "queued", "dropped"]); if (state === "delivered") c.went.add(c.steer); log("chat.receipt", { id: c.steer, state }); c.steer = null; }
   // (taken back: only one the agent hasn't had)
   else if (a < 0.143 && c.sent.length) { const id = pick(c.sent.slice(-6)); if (!c.went.has(id)) { log("chat.receipt", { id, state: "dropped", reason: "withdrawn" }); if (c.steer === id) c.steer = null; } }
+  // (delivered, and its turn was over before the agent had it)
+  else if (a < 0.146 && c.went.size) { const id = pick([...c.went].slice(-3)); log("chat.receipt", { id, state: "queued", reason: "ended" }); }
   else if (a < 0.15 && c.sent.length) { const id = pick(c.sent.slice(-6)); say("person", { id }); if (chance(0.3)) c.steer = id; }
   else if (a < 0.17) say(pick(["agent", "host"]), { ...(chance(0.7) ? { id: `x${c.n++}`, from: "bob" } : {}), ...(chance(0.4) ? { text: `[watch w0123abcd] ${words(5)}` } : {}) });
   else if (a < 0.24 || (a < 0.5 && !t.m.length)) { const m = chance(0.7) || !t.m.length ? { id: `m${c.n++}`, rev: 0 } : pick(t.m); if (!t.m.includes(m)) t.m.push(m); m.rev++; ev({ type: "message_revised", message: m.id, revision: m.rev }); }
@@ -122,8 +124,8 @@ let looks = 0, found = 0, asked = 0;
 const wrong = [];
 const differ = (what, d) => { if (wrong.length < 5) wrong.push({ what, ...d }); };
 const slow = () => performance.now();
-const byIndex = openXchat({ dir: join(home, "x1"), chats: { get: (id) => logs.get(id), ids: () => [...logs.keys()], list: () => chats.map((c) => c.l.meta), isRunning: () => false }, index: () => I, now: slow });
-const byScan = openXchat({ dir: join(home, "x2"), chats: { get: (id) => logs.get(id), ids: () => [...logs.keys()], list: () => chats.map((c) => c.l.meta), isRunning: () => false }, now: slow });
+const byIndex = openXchat({ dir: join(home, "x1"), chats: { get: (id) => logs.get(id), titleOf: (id) => logs.get(id)?.meta.title ?? "", ids: () => [...logs.keys()], list: () => chats.map((c) => c.l.meta), isRunning: () => false }, index: () => I, now: slow });
+const byScan = openXchat({ dir: join(home, "x2"), chats: { get: (id) => logs.get(id), titleOf: (id) => logs.get(id)?.meta.title ?? "", ids: () => [...logs.keys()], list: () => chats.map((c) => c.l.meta), isRunning: () => false }, now: slow });
 
 // (the clock is the conversations', so not Date's)
 const until = async (f, what) => { const end = performance.now() + 20_000; while (!f()) { if (performance.now() > end) { differ(`${what}: never`, { said, problem: I.problem }); return; } await new Promise((r) => setTimeout(r, 2)); } };

@@ -19,3 +19,11 @@ export function commandLine(line: string): HTMLElement {
   p.append(code, " ", copy);
   return p;
 }
+
+/** Under a token's row, always (./relay-tokens.ts). */
+export const TOKEN_ONCE = "A token is shown once. Make one for each host.";
+/** The room of the token's row and the list of tokens, as ./relay-tokens.ts lays them out, for while that is loaded. */
+export function tokenRoom(): { make: HTMLElement; list: HTMLElement } {
+  const el = (name: string, cls: string, ...kids: (Node | string)[]) => { const e = document.createElement(name); e.className = cls; e.append(...kids); return e; };
+  return { make: el("div", "sb-relay-make", el("div", "sb-relay-row"), el("p", "sb-relay-msg muted small", TOKEN_ONCE)), list: el("details", "sb-relay-tokens", el("summary", "small", "Relay tokens")) };
+}

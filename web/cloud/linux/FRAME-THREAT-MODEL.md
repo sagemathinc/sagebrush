@@ -17,15 +17,48 @@ so the limits below are the whole of what it can do outside its own Linux.
   - Run verbs (run_notebook, run_file, latex_build) are allowed on this browser's files, during the turn.
   - A picture (PNG, JPEG, GIF, WebP) is read as an image: the page checks its size in pixels before it decodes it, draws
     it again at most 1568 pixels across, and sends that drawing (a PNG or JPEG), never the file's own bytes.
+- **My files as a folder:** where the person has My files on, the guest has it mounted at `/cloud`, and any program in it
+  can use it, not only the agents' tools. The guest is one machine for every chat in the tab, so an operation can't say
+  whose it is. The page answers each one (`agent-frame-host.ts`, `web/agents/page/linux-cloud.ts`,
+  `web/agents/om/linux-cloud.ts`):
+  - only while a turn the page sent on the current port runs, and not from the moment the person presses Stop;
+  - within what every chat at work may do: what is off for one of them isn't there for any, and while Claude and Codex
+    both work it is only read;
+  - only paths below `/cloud`, each argument checked, at most 4 MiB an operation and 512 at once;
+  - a file that was there before is changed only over the version the program had, never renamed or removed; what the
+    agent made in this turn may be, and goes to the Trash. A notebook or a board, and the folders of mounted volumes,
+    are only read. The Trash isn't there;
+  - where one turn is stopped and another goes on, a file open to write just then may be cut in the middle: it replaces
+    nothing, what was written is saved beside it, and the person is told;
+  - each change is credited to the agent that made it.
 - **The pictures of the person's message:** sent with it. Only this browser's attachments (`/Attachments/<folder>/<name>`)
   that the message itself names (as the chat's own Markdown reads it; a file attached under another name if its bytes
   are a picture's), never a web address or a picture named in a conversation carried over, at most 8 and
   8 MiB of base64 together, drawn again as above. The page picks and checks them, and the frame checks them again
   (`web/workspace/message-pictures.ts`).
+- **Its terminal's window:** the frame's terminal is a tab in the page's terminal panel. The frame can ask for its tab to be
+  shown or hidden, and says how it's going in a line of plain text. It never takes a host's shell away from the person using
+  it. A browser lets a frame take the keyboard at any time; the page takes it back when it sees that a tab out of sight has
+  it. The page tells it the colours to draw in, and nothing else; what's typed in it is typed in the frame, and the page
+  never sees it.
 - **No other access:** no shell on the person's computer, no keys, no page storage. The app origin and the Linux origin
-  share no storage.
+  share no storage. Each account has a disk of its own there, with its agents' sign-ins on it. The frame
+  asks the site who is signed in right before each message goes to an agent, at each opening of its terminal, and every
+  5 minutes; from a click on Sign out on, the page has it give nothing new to an agent. With somebody else signed in,
+  its Linux ends, and nothing begins in that frame again.
 - **The network:** only through the relay. The relay connects only to an allow list of hosts, on port 443, with no IP
-  literals or private addresses.
+  literals or private addresses. The page's policy (`connect-src`) names one relay, the deployment's own
+  (`deployments.ts`), and the frame refuses any other address the site gives it.
+  - Each connection takes a token of its own, asked of the site when it is made. It is sent as a WebSocket subprotocol,
+    never in an address (DEV's relay still takes it there: `RELAY_BY_QUERY`), and the guest never has it.
+  - An account the site or the relay turns off: nothing new connects, and its running turns end.
+  - In production the list is the agents' own services only. The agents are told so, and Claude Code's WebFetch, which
+    fetches from the guest itself, is off.
+
+## Deployments
+
+DEV and production each have their own Worker, origin, private bucket, asset key and relay; nothing is shared, and a pass
+or a cookie of one opens nothing on the other. Production serves the frame and the frame's files only.
 
 ## What does not bound it
 

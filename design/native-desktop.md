@@ -197,6 +197,8 @@ r4's A-vs-B timings stay withdrawn: the PyPI wheel came from a different commit.
 
 ### 4.3 One engine for local, remote, CI and agents
 
+*Dec 24 2026: `sagebrush remote`, the CPython runner this section names, is gone. A person's own computers are agent hosts now (host/README.md).*
+
 - **"Your computer" (#778)** today runs `uvx sagebrush@latest remote --loopback`, which is **CPython** with the PyO3 engine, as William chose ("uvx only", Nov 6).
 - **Merging means the engine also speaks the relay transport.** The page then talks to "Your computer" with the same protocol and client as to the desktop subprocess.
 - **The CPython runner stays as an option** (William, §1: "Yes, keep CPython as an option"). "Your computer" can run the engine (pyjs) or the existing CPython runner (`uvx sagebrush remote`), for people's own Python and packages.

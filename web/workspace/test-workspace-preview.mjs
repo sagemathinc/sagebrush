@@ -432,6 +432,9 @@ try {
   };
   await ev(`(() => { const v = ${SV}; v.style.overflowY = "scroll"; return 1; })()`);
   await drawAfter("Fit width");
+  // (a width that changes just then, a scrollbar come beside the viewer, is drawn again: for a moment the canvas has the
+  //  new size and data-scale is still the drawing's before. Read once the two agree, and fit the viewer as it is)
+  await until(`(() => { const [w, s, v] = ${zoomRead}; return w === v - 8 && w === Math.round(72 * s); })()`);
   const [zw0, zs0, zv0] = await ev(zoomRead);
   await drawAfter("Zoom in");
   const [zw1, zs1, zv1] = await ev(zoomRead);

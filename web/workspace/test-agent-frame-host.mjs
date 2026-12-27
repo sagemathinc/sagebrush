@@ -8,12 +8,14 @@
 // (csp-policy.mts). A message's pictures (message-pictures.ts): which it names, the port's limits, sent with its turn or
 // steer once read, only to a frame that takes them, and said when they don't go. A stand-in frame on real MessagePorts.
 //   bun web/workspace/test-agent-frame-host.mjs
-import { ACTOR, cleanDraft, cleanResult, FRAME_PROTOCOL, hostFrame, MAX_PROMPT } from "./agent-frame-host.ts";
+import { CLOUD_ROOT } from "./cloud-at.ts";
+import { ACTOR, cleanDraft, cleanResult, FRAME_PROTOCOL, hostFrame, MAX_PROMPT, MAX_FILE_OPS } from "./agent-frame-host.ts";
 import { attachmentsNamed, cleanPictures, messagePictures, PICTURES_DATA_MAX, PICTURES_MAX } from "./message-pictures.ts";
 import { PICTURE_DATA_MAX } from "./model-picture.ts";
 import { LINUX_FRAME_ORIGIN, linuxOriginFor } from "./linux-origin.ts";
 import { agentsPagePolicy, LINUX_FRAME_ORIGINS, machinePagePolicy } from "../csp-policy.mts";
-import { frameRunSide, linuxGrant, readablePlaces, RUN_NAMES, runArgs } from "../agents/page/linux-grant.ts";
+import { frameRunSide, linuxGrant, RUN_NAMES, runArgs } from "../agents/page/linux-grant.ts";
+import { GLOBAL_INSTRUCTION, GLOBAL_TOOLS } from "../agents/page/global-tools.ts";
 import { runParams, runVerbsFor } from "./run-holder.ts";
 import { FILE_TOOLS } from "../agents/om/file-tools.ts";
 import { CLOUD_KIND } from "../cloud-volume/location.ts";
@@ -33,14 +35,14 @@ function setup(over = {}) {
   const seen = [];
   const contentWindow = { postMessage(m, origin, transfer) { posted.push({ m, origin, n: transfer?.length ?? 0 }); if (transfer?.[0]) { framePort = transfer[0]; framePort.onmessage = (e) => seen.push(e.data); } } };
   const frame = { contentWindow };
-  const log = { calls: [], ready: [], status: [], show: [], catalog: [], lost: 0, steerLost: [], unsaid: [], dropped: [], refused: [] };
+  const log = { calls: [], ready: [], status: [], show: [], catalog: [], lost: 0, unsaid: [], dropped: [], refused: [] };
   const grant = { tools: [{ name: "read", description: "a file", inputSchema: { type: "object" } }, { name: "run_file", description: "run", inputSchema: { type: "object" } }], instructions: "GRANT" };
   let answer = async (c) => ({ content: [{ type: "text", text: `answer to ${c.name}` }] });
   const host = hostFrame({
     win, frame, origin: LINUX, grant: () => grant,
     call: (c, signal) => { log.calls.push({ ...c, signal }); return answer(c, signal); },
     ready: (v) => log.ready.push(v), status: (s) => log.status.push(s), show: (on) => log.show.push(on), catalog: (m) => log.catalog.push(m),
-    lost: () => log.lost++, steerLost: (c) => log.steerLost.push(c), unsaid: (c) => log.unsaid.push(c), dropped: (w) => log.dropped.push(w), refused: (w) => log.refused.push(w),
+    lost: () => log.lost++, unsaid: (c) => log.unsaid.push(c), dropped: (w) => log.dropped.push(w), refused: (w) => log.refused.push(w),
     ...over,
   });
   const hello = (data = { hello: { v: 1 } }, origin = LINUX, source = contentWindow) => { for (const f of listeners) f({ data, origin, source }); };
@@ -70,6 +72,23 @@ function setup(over = {}) {
   await tick();
   ok(JSON.stringify(t.seen[0]) === JSON.stringify({ grant: t.grant }) && t.seen[1]?.turn?.chat === "c1" && t.seen[1].turn.agent === "claude" && t.seen[1].turn.model === "claude-opus-5-6" && t.seen[1].turn.effort === "high", "the grant first, then what was asked before the frame connected", t.seen);
   ok(early.steer("x") === false, "no steer before the frame says the turn takes one");
+}
+
+// ---- the look: after the grant, before anything asked for; again when it changes, and to a frame that loads again
+{
+  let look = { light: false, colors: { background: "#0e1116" } }, dressed = 0;
+  const t = setup({ look: () => look, dressed: () => dressed++ });
+  t.host.relook();
+  t.host.terminal();
+  t.hello(); await tick();
+  ok(JSON.stringify(t.seen.map((m) => Object.keys(m)[0])) === '["grant","look","terminal"]' && JSON.stringify(t.seen[1].look) === JSON.stringify(look), "the look goes right after the grant, before what was asked for", t.seen);
+  look = { light: true, colors: { background: "#ffffff" } };
+  t.host.relook(); await tick();
+  ok(t.seen.at(-1).look?.light === true && t.seen.length === 4, "  ...and again when it changes");
+  t.fromFrame({ dressed: {} }); t.fromFrame({ dressed: { x: 1 } }); await tick();
+  ok(dressed === 1 && t.log.dropped.join() === "malformed dressed", "  ...the frame's answer to it, and no other", [dressed, t.log.dropped]);
+  t.seen.length = 0; t.hello(); await tick();
+  ok(t.seen[1]?.look?.light === true, "  ...a frame that loads again is told it");
 }
 
 // ---- the port: malformed messages refused, never acted on
@@ -195,16 +214,119 @@ function setup(over = {}) {
   ok(turn.steer("more") === false, "before the frame says the turn takes steers: refused (queued by the session instead)");
   t.fromFrame({ steerable: { turn: id, on: true } });
   await tick();
-  const steered = turn.steer("more");
+  ok(turn.steer("more") === false && !t.seen.some((m) => m.steer), "a frame that doesn't say what becomes of a steer (an older one): none is sent to it");
+  t.fromFrame({ tells: { steers: true } });
   await tick();
-  ok(steered === true && JSON.stringify(t.seen.at(-1)) === JSON.stringify({ steer: { turn: id, text: "more" } }), "once steerable: the steer goes to the frame");
-  t.fromFrame({ steerLost: { turn: id } });
+  const told = [], steer = (text) => { const g = turn.steer(text); void Promise.resolve(g).then((ok) => told.push([text, ok])); return g; };
+  const steered = steer("more");
   await tick();
-  ok(t.log.steerLost.at(-1) === "c3", "a steer the frame couldn't deliver: said, for its chat");
+  ok(steered instanceof Promise && JSON.stringify(t.seen.at(-1)) === JSON.stringify({ steer: { turn: id, n: 1, text: "more" } }) && !told.length, "once steerable: the steer goes to the frame, numbered, and isn't said to be delivered yet", told);
+  steer("and more"); steer("the last");
+  t.fromFrame({ steered: { turn: id, n: 2, ok: false } }); t.fromFrame({ steered: { turn: id, n: 1, ok: true } }); t.fromFrame({ steered: { turn: id, n: 1, ok: false } }); t.fromFrame({ steered: { turn: id, n: 9, ok: true } });
+  await tick();
+  ok(JSON.stringify(told) === JSON.stringify([["and more", false], ["more", true]]), "each is delivered, or not, as the frame says of its number, once", told);
+  for (const bad of [{ turn: id, n: 3 }, { turn: id, n: 3, ok: "yes" }, { turn: id, n: -1, ok: true }, { turn: id, n: 3, ok: true, x: 1 }]) t.fromFrame({ steered: bad });
+  t.fromFrame({ tells: { steers: false } });
+  await tick();
+  ok(told.length === 2 && t.log.dropped.length === 5, "a malformed word of one: refused, and it says nothing", [told, t.log.dropped]);
   turn.interrupt();
   await tick();
   ok(JSON.stringify(t.seen.at(-1)) === JSON.stringify({ interrupt: { turn: id } }), "Stop: interrupt sent");
   ok(t.host.running().length === 0, "  ...and from then on it isn't a running turn that a reload would stop");
+  t.host.close();
+  await tick();
+  ok(JSON.stringify(told.at(-1)) === JSON.stringify(["the last", false]) && told.length === 3, "the frame closed before it said anything of a steer: not delivered", told);
+}
+
+// ---- what may not go (somebody is signing out): it waits here, and the frame is told to give nothing new
+{
+  let may = false;
+  const t = setup({ may: () => may }), ended = [];
+  const kinds = () => t.seen.map((m) => Object.keys(m)[0]).join();
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "asked before" }, (d) => ended.push(d));
+  t.hello();
+  t.fromFrame({ tells: { steers: true } });
+  await tick();
+  ok(kinds() === "grant,hold" && t.seen.at(-1).hold.on === true, "the frame connects while nothing may go: the turn waits, and the frame is told", t.seen);
+  t.host.terminal(); t.host.clear("c9"); t.host.release?.();
+  await tick();
+  ok(kinds() === "grant,hold,clear", "...nor does its terminal start, but a chat is forgotten at once; said once", kinds());
+  may = true; t.host.release?.();
+  await tick();
+  ok(kinds() === "grant,hold,clear,hold,turn,terminal" && t.seen[3].hold.on === false, "it may again: the frame is told, and what waited goes, in order", kinds());
+  const id = t.seen.find((m) => m.turn).turn.id;
+  t.fromFrame({ steerable: { turn: id, on: true } });
+  await tick();
+  // (no release yet: asked as each goes out)
+  may = false;
+  const h = t.host.turn({ chat: "c2", agent: "claude", model: "", effort: "", prompt: "asked after" }, (d) => ended.push(d));
+  await tick();
+  ok(!t.seen.some((m) => m.turn?.chat === "c2") && t.seen.at(-1).hold?.on === true, "from then on nothing goes, though nobody has said so to the port yet", t.seen.slice(-2));
+  h.interrupt();
+  ok(ended.at(-1)?.outcome === "interrupted", "...one stopped while it waits ends");
+  t.host.turn({ chat: "c3", agent: "claude", model: "", effort: "", prompt: "asked last" }, (d) => ended.push(d));
+  t.host.close("Linux in this tab was closed.");
+  may = true; t.host.release?.();
+  await tick();
+  ok(!t.seen.some((m) => /asked (after|last)/.test(m.turn?.prompt ?? "")) && ended.at(-1)?.type === "turn_finished" && ended.at(-1).outcome === "error", "...and the frame closed meanwhile: what waited never goes, its turn ends", ended.slice(-2));
+}
+{
+  let may = true;
+  const t = setup({ may: () => may });
+  t.hello(); t.fromFrame({ tells: { steers: true } });
+  await tick();
+  const turn = t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "go" }, () => {});
+  await tick();
+  const id = t.seen.find((m) => m.turn).turn.id;
+  t.fromFrame({ steerable: { turn: id, on: true } });
+  await tick();
+  may = false;
+  ok(turn.steer("no") === false, "a steer while nothing may go: not taken");
+  turn.interrupt();
+  await tick();
+  ok(JSON.stringify(t.seen.at(-1)) === JSON.stringify({ interrupt: { turn: id } }), "...but Stop goes at once");
+}
+// (the frame loads again meanwhile: a turn that waited is ended here, a word to one not delivered, so neither goes to the
+//  new frame once it may; the terminal the person asked for does)
+{
+  let may = true;
+  const t = setup({ may: () => may }), ended = [], told = [];
+  const goes = () => t.seen.map((m) => Object.keys(m)[0]).join();
+  may = false;
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "asked before" }, (d) => ended.push(d));
+  t.hello(); t.fromFrame({ tells: { steers: true } });
+  await tick();
+  t.host.terminal();
+  t.hello(); t.fromFrame({ tells: { steers: true } });
+  await tick();
+  const said = ended.map((d) => d.message ?? d.outcome).join();
+  may = true; t.host.release();
+  await tick();
+  ok(said === "Linux in this tab restarted; this turn stopped.,error" && goes() === "grant,hold,grant,hold,hold,terminal", "a frame that loads again while nothing may go: the turn that waited is said to have stopped, and never goes; the terminal does", { said, goes: goes() });
+  const turn = t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "go" }, () => {});
+  await tick();
+  t.fromFrame({ steerable: { turn: t.seen.at(-1).turn.id, on: true } });
+  await tick();
+  let read;
+  void turn.steer("a word", new Promise((r) => (read = r))).then((x) => told.push(x));
+  may = false; read({ pictures: [], left: [] });
+  await tick();
+  t.hello();
+  await tick();
+  may = true; t.host.release();
+  await tick();
+  ok(told.join() === "false" && !t.seen.some((m) => m.steer), "...a word to a running turn that waited: not delivered, and never sent", { told, goes: goes() });
+  t.host.close();
+}
+{
+  const t = setup(), emitted = [];
+  t.hello();
+  await tick();
+  const turn = t.host.turn({ chat: "c3", agent: "codex", model: "", effort: "", prompt: "go" }, (d) => emitted.push(d));
+  await tick();
+  const id = t.seen.find((m) => m.turn)?.turn.id;
+  turn.interrupt();
+  await tick();
   t.fromFrame({ event: { turn: id, draft: { type: "turn_finished", outcome: "interrupted" } } });
   await tick();
   ok(emitted.at(-1)?.outcome === "interrupted" && t.host.running().length === 0, "  ...and the frame's turn_finished ends it");
@@ -326,6 +448,101 @@ function setup(over = {}) {
 }
 
 // ---- a message's pictures: which it names (this browser's attachments only), and the port's limits
+// ---- My files at /cloud there: offered to a frame that can, each operation checked, answered only while a turn is at work
+{
+  const ops = [], ends = [], AT = CLOUD_ROOT;
+  let on = true, stops = 0, reply = async () => ({ value: 1 });
+  const cloud = { on: () => on, says: "CLOUD", op: (f, who) => { ops.push({ ...f, who }); return reply(f); }, stopping: () => stops++, ended: (cut, left, more) => ends.push([cut, left.map((w) => w.chat).join(), ...(more ? ["more"] : [])]) };
+  const make = () => { const t = setup({ cloud }); t.hello(); return t; };
+  const filed = (t) => t.seen.filter((m) => m.filed).map((m) => m.filed), J = JSON.stringify;
+  const start = (t, chat = "c1", agent = "claude") => { t.host.turn({ chat, agent, model: "", effort: "", prompt: "hi" }, () => {}); };
+  const turnId = (t, chat = "c1") => t.seen.findLast((m) => m.turn?.chat === chat).turn.id;
+  const end = (t, id, outcome = "completed") => t.fromFrame({ event: { turn: id, draft: { type: "turn_finished", outcome } } });
+  const stat = (id, path = AT + "/My files/x") => ({ file: { id, op: "stat", args: { path } } });
+
+  // (a frame from before /cloud: never told of it, its operations refused)
+  const old = make(); start(old); await tick();
+  old.fromFrame(stat(1)); await tick();
+  ok(J(old.seen[0]) === J({ grant: old.grant }) && !old.seen.some((m) => m.mount) && filed(old)[0]?.code === "EACCES" && !ops.length, "a frame that doesn't say it can mount /cloud: not told of it, and nothing answered", old.seen);
+
+  const t = make(); t.fromFrame({ mount: { can: true } }); await tick();
+  const g = t.seen.findLast((m) => m.grant).grant;
+  ok(g.instructions === "GRANT CLOUD" && J(g.tools) === J(t.grant.tools) && J(t.seen.at(-1)) === J({ mount: { on: true } }), "one that can: told it's on, with the line about it among the instructions", t.seen);
+  t.fromFrame(stat(1)); await tick();
+  ok(filed(t)[0]?.code === "EACCES" && !ops.length, "no turn at work: refused, the page's files not asked");
+  start(t); await tick();
+  t.fromFrame(stat(2)); await tick();
+  ok(J(filed(t)[1]) === J({ id: 2, value: 1 }) && J(ops) === J([{ op: "stat", args: { path: AT + "/My files/x" }, who: [{ chat: "c1", agent: "claude", actor: "agent:claude-in-browser" }] }]), "a turn at work: answered, for that chat and agent", ops);
+  reply = async () => ({ bytes: new Uint8Array([1, 2]) });
+  t.fromFrame({ file: { id: 3, op: "read", args: { h: 1, pos: 0, max: 10 } } });
+  t.fromFrame({ file: { id: 4, op: "write", args: { h: 1, pos: 0 }, body: new Uint8Array([7]) } }); await tick();
+  ok(filed(t)[2].bytes instanceof Uint8Array && filed(t)[2].bytes.length === 2 && ops[2].body?.[0] === 7, "bytes both ways");
+  reply = async () => ({ code: "ENOENT", message: "no such file" });
+  t.fromFrame(stat(5)); await tick();
+  reply = async () => { throw new Error("broke"); };
+  t.fromFrame(stat(6)); await tick();
+  ok(J(filed(t).slice(-2)) === J([{ id: 5, code: "ENOENT", message: "no such file" }, { id: 6, code: "EIO", message: "broke" }]), "an operation's error, by its name; one that threw: EIO", filed(t).slice(-2));
+  reply = async () => ({ value: 1 });
+
+  // (malformed: refused, never asked of the page's files)
+  const F = (op, args, more = {}) => ({ file: { id: 9, op, args, ...more } }), P = AT + "/My files/x", b = new Uint8Array(1);
+  const bad = [F("exec", { path: P }), F("constructor", {}), F("stat", {}), F("stat", { path: P, more: 1 }), F("stat", { path: "/etc/passwd" }), F("stat", { path: AT + "y" }), F("stat", { path: AT + "/../x" }), F("stat", { path: AT + "//x" }), F("stat", { path: AT + "/./x" }), F("stat", { path: AT + "/x/" }), F("stat", { path: AT + "/a\0b" }), F("stat", { path: AT + "/" + "x".repeat(4096) }), F("stat", { path: 7 }),
+    F("rename", { from: P, to: "/tmp/x" }), F("open", { path: P, write: 1, trunc: false }), F("read", { h: 0, pos: 0, max: 1 }), F("read", { h: 1, pos: -1, max: 1 }), F("read", { h: 1, pos: 0, max: (4 << 20) + 1 }), F("read", { h: 1, pos: 0.5, max: 1 }), F("write", { h: 1, pos: 0 }), F("write", { h: 1, pos: 0 }, { body: "text" }), F("write", { h: 1, pos: 0 }, { body: new Uint8Array((4 << 20) + 1) }), F("stat", { path: P }, { body: b }), F("truncate", { path: P, size: -1 }), { file: { op: "stat", args: { path: P } } }, { mount: { can: "yes" } }, { cloud: {} }];
+  const n0 = ops.length, d0 = t.log.dropped.length;
+  for (const m of bad) t.fromFrame(m);
+  await tick(20);
+  ok(ops.length === n0 && t.log.dropped.length === d0 + bad.length, `${bad.length} malformed operations (a path outside /cloud or with .. in it, sizes, a body where none goes): refused`, [ops.length - n0, t.log.dropped.length - d0]);
+
+  // (two chats at work; one stopped isn't from then on, and an answer that comes after the last is held back)
+  start(t, "c2", "codex"); await tick();
+  t.fromFrame(stat(20)); await tick();
+  ok(ops.at(-1).who.map((w) => w.actor).join() === "agent:claude-in-browser,agent:codex-in-browser", "two at work: an operation is for both");
+  end(t, turnId(t, "c2")); await tick();
+  ok(J(ends) === J([[false, "c1"]]), "a turn over: said, with those still at work", ends);
+  let let_; reply = () => new Promise((r) => (let_ = () => r({ value: "late" })));
+  t.fromFrame(stat(21)); await tick();
+  end(t, turnId(t)); await tick();
+  let_(); await tick();
+  ok(filed(t).at(-1).id === 21 && filed(t).at(-1).code === "EACCES" && J(ends.at(-1)) === J([false, ""]), "an answer that comes once no turn is at work: not given", filed(t).at(-1));
+  reply = async () => ({ value: 1 });
+  const h = t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "again" }, () => {}); await tick();
+  h.interrupt();
+  ok(stops === 1, "Stop: said at once, before the turn has ended"); h.interrupt(); ok(stops === 1, "…once");
+  const n1 = ops.length;
+  t.fromFrame(stat(22)); await tick();
+  ok(ops.length === n1 && filed(t).at(-1).code === "EACCES", "Stop: refused from that moment, before the agent has ended");
+  end(t, turnId(t), "interrupted"); await tick();
+  ok(J(ends.at(-1)) === J([true, ""]), "…and said to have been stopped");
+
+  // (two stopped: the first to end says another is on its way)
+  const [one, two] = ["c1", "c2"].map((chat) => t.host.turn({ chat, agent: "claude", model: "", effort: "", prompt: "x" }, () => {})); await tick();
+  one.interrupt(); two.interrupt();
+  end(t, turnId(t), "interrupted"); end(t, turnId(t, "c2"), "interrupted"); await tick();
+  ok(stops === 3 && J(ends.slice(-2)) === J([[true, "", "more"], [true, ""]]), "two stopped at once: said of the first that the other is still ending", ends.slice(-2));
+
+  // (turned off while Linux runs)
+  start(t); await tick();
+  on = false;
+  t.fromFrame(stat(24)); await tick();
+  ok(ops.length === n1 && filed(t).at(-1).code === "EACCES", "turned off, and the frame not told yet: refused already");
+  t.host.regrant(); await tick();
+  t.fromFrame(stat(23)); await tick();
+  ok(J(t.seen.findLast((m) => m.mount)) === J({ mount: { on: false } }) && t.seen.findLast((m) => m.grant).grant.instructions === "GRANT" && ops.length === n1 && filed(t).at(-1).code === "EACCES", "turned off: said, its line gone, nothing answered");
+  on = true; t.host.regrant(); await tick();
+  // (too many at once)
+  reply = () => new Promise(() => {});
+  for (let i = 0; i < MAX_FILE_OPS + 1; i++) t.fromFrame(stat(100 + i));
+  await tick(30);
+  ok(ops.length === n1 + MAX_FILE_OPS && filed(t).at(-1).code === "EBUSY", "operations not yet answered have an end", [ops.length - n1, filed(t).at(-1)]);
+  // (the frame loads again: its turns ended, said once each; the new one says again what it can)
+  t.hello(); await tick();
+  ok(J(ends.at(-1)) === J([true, ""]) && t.seen.at(-1).grant?.instructions === "GRANT", "the frame loaded again: its turn over, and /cloud not offered until it says it can");
+  reply = async () => ({ value: 1 });
+  t.fromFrame({ mount: { can: true } }); start(t); await tick();
+  t.fromFrame(stat(1)); await tick();
+  ok(J(filed(t).at(-1)) === J({ id: 1, value: 1 }), "…then as before, those never answered not counted");
+}
+
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "image/png", data: PNG, ...over });
 {
@@ -365,11 +582,27 @@ const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "im
   ok(messagePictures("no picture", () => { throw new Error("read"); }) === null && asked.length === 8 && m.pictures.length === 6 && m.left.length === 4 && /still there/.test(m.left[0].why) && /damaged/.test(m.left[1].why) && /at most 8/.test(m.left[2].why), "a message's pictures read: at most 8 files; one that's gone, one that's damaged and those past 8 said, the others sent", { asked, left: m.left });
 }
 
+// ---- the frame says that it can't be used now: told to the page, before its turns end; and the page closes it, in words
+{
+  const said = [], events = [];
+  const t = setup({ off: (why, text) => { said.push([why, text]); if (why === "other") t.host.close(text); } });
+  t.hello(); await tick();
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "hi" }, (d) => events.push(d));
+  await tick();
+  for (const bad of [{ why: "maybe", text: "x" }, { why: "out" }, { why: "out", text: "x".repeat(301) }, { why: "out", text: "x", more: 1 }]) t.fromFrame({ off: bad });
+  await tick();
+  ok(said.length === 0 && t.log.dropped.filter((w) => w === "malformed off").length === 4, "off, malformed: refused", t.log.dropped);
+  t.fromFrame({ off: { why: "out", text: "Signed out." } }); await tick();
+  ok(JSON.stringify(said) === JSON.stringify([["out", "Signed out."]]) && events.length === 0, "off: the page is told, and ends nothing by itself", { said, events });
+  t.fromFrame({ off: { why: "other", text: "Somebody else." } }); await tick();
+  ok(JSON.stringify(events) === JSON.stringify([{ type: "turn_error", code: "linux", message: "Somebody else." }, { type: "turn_finished", outcome: "error" }]) && !t.host.connected(), "closed with the reason: its turns end with those words, once", events);
+}
+
 // ---- pictures with a turn and a steer: sent once read, to a frame that takes them; to an older one, said
 {
   const later = () => { let done; const p = new Promise((r) => (done = r)); return { p, done }; };
   const turnOf = (t) => t.seen.filter((m) => m.turn).at(-1)?.turn;
-  const start = (o = {}) => { const t = setup(); t.hello(); if (o.takes !== false) t.fromFrame({ takes: { pictures: true } }); if (o.ready !== false) t.fromFrame({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }); return t; };
+  const start = (o = {}) => { const t = setup(); t.hello(); t.fromFrame({ tells: { steers: true } }); if (o.takes !== false) t.fromFrame({ takes: { pictures: true } }); if (o.ready !== false) t.fromFrame({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }); return t; };
   const ask = (t, pictures, prompt = "look", emit = () => {}) => t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt, pictures }, emit);
   let t = start(), w = later();
   await tick();
@@ -392,21 +625,22 @@ const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "im
   const steers = () => t.seen.filter((m) => m.steer).map((m) => m.steer);
   const running = start(); await tick(); const h = ask(running, null); await tick(); running.fromFrame({ steerable: { turn: turnOf(running).id, on: true } }); await tick();
   t = running; w = later();
-  ok(h.steer("one", w.p) === true && h.steer("two") === true, "a steer with pictures, then one without: both taken");
+  const gone = [], follow = (h, text, p) => { const g = h.steer(text, p); void Promise.resolve(g).then((ok) => gone.push(`${text} ${ok}`)); return g instanceof Promise; };
+  ok(follow(h, "one", w.p) && follow(h, "two"), "a steer with pictures, then one without: both taken");
   await tick();
   ok(steers().length === 0, "  ...neither sent before the first's pictures are read");
   w.done({ pictures: [pic(1)], left: [] });
   await tick();
   ok(steers().map((s) => s.text).join() === "one,two" && steers()[0].pictures?.length === 1 && !("pictures" in steers()[1]), "  ...then both, in order, the pictures with their own", steers().map((s) => [s.text, s.pictures?.length]));
-  w = later(); h.steer("late", w.p);
+  w = later(); follow(h, "late", w.p);
   t.fromFrame({ event: { turn: turnOf(t).id, draft: { type: "turn_finished", outcome: "completed" } } });
   await tick(); w.done({ pictures: [pic(1)], left: [] }); await tick();
-  ok(steers().length === 2 && t.log.steerLost.at(-1) === "c1", "a steer whose turn ended while its pictures were read: not sent, said lost");
+  ok(steers().length === 2 && gone.join() === "late false", "a steer whose turn ended while its pictures were read: not sent, and said so", gone);
   // (Stop, before the frame says the turn is over: a steer waiting for its pictures doesn't go, nor one after it)
   {
     const t = start(); await tick(); const h = ask(t, null); await tick(); t.fromFrame({ steerable: { turn: turnOf(t).id, on: true } }); await tick();
-    const w = later(); h.steer("waiting", w.p); h.steer("after it"); h.interrupt(); w.done({ pictures: [pic(1)], left: [] }); await tick();
-    ok(!t.seen.some((m) => m.steer) && t.seen.some((m) => m.interrupt) && t.log.steerLost.length === 2, "Stop while a steer's pictures are read: it isn't sent, nor the one after it; both said lost", t.seen.map((m) => Object.keys(m)[0]));
+    const w = later(); follow(h, "waiting", w.p); follow(h, "after it"); h.interrupt(); w.done({ pictures: [pic(1)], left: [] }); await tick();
+    ok(!t.seen.some((m) => m.steer) && t.seen.some((m) => m.interrupt) && gone.slice(1).join() === "waiting false,after it false", "Stop while a steer's pictures are read: it isn't sent, nor the one after it; both said so", t.seen.map((m) => Object.keys(m)[0]));
   }
   // (turns stopped before any frame is ready keep nothing of their pictures)
   if (typeof Bun !== "undefined") {
@@ -450,6 +684,33 @@ const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "im
   for (const m of [{ takes: { pictures: "yes" } }, { takes: {} }, { takes: { pictures: true, files: true } }, { event: { turn: turnOf(t).id, draft: { type: "text_delta", message: "m", revision: 1, text: "x", pictures: [pic(1)] } } }]) t.fromFrame(m);
   await tick(10);
   ok(t.seen.filter((m) => m.refused).length === refused + 4, "a malformed takes, or a picture from the frame in an event: refused");
+  // (what the page adds to a message, the person's memory, and whether it went)
+  {
+    const t = start(); await tick();
+    const turn = (prompt, more, emit = () => {}) => { const said = []; const h = t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt, more }, emit, (sent) => said.push(sent)); return { h, said }; };
+    const begin = async () => { t.fromFrame({ steerable: { turn: turnOf(t).id, on: true } }); await tick(); };
+    const w = later(), a = turn("hello", w.p); await tick();
+    ok(!t.seen.some((m) => m.turn), "a turn whose words from memory are still looked for: not sent yet");
+    w.done("\n\n[memory]"); await tick();
+    ok(turnOf(t).prompt === "hello\n\n[memory]" && !a.said.length, "  ...they go after the message", turnOf(t));
+    await begin();
+    ok(a.said.join() === "true", "  ...and once the agent has it, the page is told they went");
+    const long = "x".repeat(MAX_PROMPT - 5), b = turn(long, Promise.resolve("\n\n[memory]")); await tick(); await begin();
+    ok(turnOf(t).prompt === long && b.said.join() === "false", "no room for them: the message goes whole without, and the page is told they didn't");
+    const c = turn("again", Promise.reject(new Error("no"))); await tick(); await begin();
+    ok(turnOf(t).prompt === "again" && c.said.join() === "false", "they can't be read: the message goes as it is");
+    const x = later(), gone = turn("stopped", x.p); await tick(); gone.h.interrupt(); await gone.h.done; x.done("late"); await tick();
+    ok(turnOf(t).prompt === "again" && !gone.said.length, "Stop while they're looked for: never sent");
+  }
+  // (…which may still go or no longer, asked as the turn leaves, however long it waited for the frame)
+  for (const may of [true, false]) {
+    const t = setup(), said = []; let still = true;
+    t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "hello", more: Promise.resolve("\n\n[memory]"), still: () => still }, () => {}, (sent) => said.push(sent));
+    await tick(20); still = may;
+    t.hello(); t.fromFrame({ tells: { steers: true } }); t.fromFrame({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }); await tick();
+    const got = turnOf(t)?.prompt; t.fromFrame({ steerable: { turn: turnOf(t)?.id, on: true } }); await tick();
+    ok(got === (may ? "hello\n\n[memory]" : "hello") && said.join() === String(may), may ? "words from memory that waited with the turn for the frame, and still may go: they go" : "…that may no longer go by then: the message goes without them, and the page is told they didn't", [got, said]);
+  }
 }
 
 // ---- cleanDraft and cleanResult on their own
@@ -464,9 +725,11 @@ ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({
 {
   const g = linuxGrant();
   const names = g.tools.map((t) => t.name);
-  ok(JSON.stringify(names) === JSON.stringify([...FILE_TOOLS.map((t) => t.name), "run_notebook", "run_file", "latex_build"]), "the grant: exactly the address file tools and the three run verbs", names);
+  ok(JSON.stringify(names) === JSON.stringify([...FILE_TOOLS.map((t) => t.name), "find_message", "run_notebook", "run_file", "latex_build"]), "the grant: exactly the address file tools, the one that looks in its own chat and the three run verbs", names);
   ok(!names.some((n) => /^workspace_|shell|exec|term|key/.test(n)), "  ...no workspace verbs, shell, exec, terminal or keys");
   ok(g.tools.every((t) => /^[a-z][a-z0-9_]{0,63}$/.test(t.name) && t.inputSchema.type === "object" && t.inputSchema.additionalProperties === false && t.description.length <= 8192) && JSON.stringify(g).length < 64 << 10 && g.instructions.length <= 16384, "  ...each a plain name and a closed object schema, within the frame's bounds");
+  const more = linuxGrant({ tools: GLOBAL_TOOLS, instruction: ` ${GLOBAL_INSTRUCTION}` });
+  ok(more.tools.length === g.tools.length + 12 && more.tools.slice(g.tools.length).every((t) => /^(memory|board)_[a-z]+$/.test(t.name) && t.inputSchema.additionalProperties === false && t.description.length <= 8192) && !more.tools.some((t) => /confirm|import|approve|pin/.test(t.name)) && JSON.stringify(more).length < 64 << 10 && more.instructions.length <= 16384, "  ...with the memory and the board: twelve more, none that confirms, uploads or pins, within the same bounds", more.tools.map((t) => t.name));
   ok(g.instructions.includes("by address") && /run_notebook/.test(g.instructions), "  ...its instructions: the files by address, and the run verbs");
   ok(RUN_NAMES.has("latex_build") && runArgs("latex_build", { path: "browser:/a/b.tex", pages: [1, 2] }).path === "/a/b.tex" && runArgs("run_file", { path: "//x.py" }).path === "/x.py", "run verbs: this browser's paths, browser:/ accepted");
   for (const [name, a] of [["run_file", { path: "cloud:/My files/x.py" }], ["run_file", { path: "x.py" }], ["run_file", { path: "/x.py", timeout_s: 601 }], ["latex_build", { path: "/x.md" }], ["latex_build", { path: "/x.tex", pages: [1, 2, 3, 4, 5] }], ["run_notebook", { path: "/x.ipynb", cmd: "rm" }], ["run_file", { path: 7 }]]) {
@@ -489,8 +752,9 @@ ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({
 // ---- a run verb's call ends with its turn: the run's grant is in force only while the turn runs, and the run is told
 {
   const ac = new AbortController();
-  const got = [];
-  const side = frameRunSide({ actor: ACTOR.claude, agent: "Claude in your browser", signal: ac.signal, open: () => true, context: { conversation: "c1", turnId: "T1" }, done: (v) => got.push(v) });
+  const got = [], told = [];
+  let may = "write";
+  const side = frameRunSide({ actor: ACTOR.claude, agent: "Claude in your browser", signal: ac.signal, open: () => true, folders: ["/"], may: () => may, changed: (f) => { told.push(f); return () => {}; }, context: { conversation: "c1", turnId: "T1" }, done: (v) => got.push(v) });
   ok(side.current(side.grant) && side.live.state() === "granted" && side.live.grant() === side.grant && side.grant.run === true && JSON.stringify(side.grant.folders) === JSON.stringify(["/"]) && side.context.turnId === "T1", "a run verb's side while its turn runs: this browser's whole workspace, May run code, bound to the chat's turn");
   // (the run verbs themselves (run-holder.ts runVerbsFor), with a run held at its first step until the test lets it go)
   globalThis.document ??= (() => { const node = () => ({ append() {}, remove() {}, setAttribute() {} }); return { createElement: node, head: node(), body: node() }; })();
@@ -518,23 +782,73 @@ ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({
 
 // ---- where the frame comes from: a fixed map; the page's frame-src
 {
-  ok(JSON.stringify(LINUX_FRAME_ORIGIN) === JSON.stringify({ "https://dev.sagebrush.space": "https://linux-dev.sagebrush.space" }) && Object.values(LINUX_FRAME_ORIGIN).every((o) => LINUX_FRAME_ORIGINS.includes(o)), "the Linux origin: DEV's app frames DEV's Linux origin, which the Agents page's frame-src names; nothing else");
+  ok(JSON.stringify(LINUX_FRAME_ORIGIN) === JSON.stringify({ "https://dev.sagebrush.space": "https://linux-dev.sagebrush.space", "https://sagebrush.space": "https://linux.sagebrush.space" }) && JSON.stringify(Object.values(LINUX_FRAME_ORIGIN)) === JSON.stringify(LINUX_FRAME_ORIGINS), "the Linux origin: DEV's app frames DEV's, production's frames production's, and the Agents page's frame-src names those two; nothing else");
   const at = (u) => { const x = new URL(u); return { origin: x.origin, hostname: x.hostname }; };
   ok(linuxOriginFor(at("https://dev.sagebrush.space/agents/"), null) === LINUX && linuxOriginFor(at("https://dev.sagebrush.space/agents/"), "http://localhost:9") === LINUX, "DEV: its Linux origin, whatever localStorage says");
-  ok(linuxOriginFor(at("https://sagebrush.space/agents/"), "https://linux-dev.sagebrush.space") === null && linuxOriginFor(at("https://sagebrush.space/agents/"), "http://localhost:9") === null, "PROD (and any other hosted origin): none, whatever localStorage says");
+  ok([null, "https://linux-dev.sagebrush.space", "http://localhost:9"].every((s) => linuxOriginFor(at("https://sagebrush.space/agents/"), s) === "https://linux.sagebrush.space"), "production: its own Linux origin, whatever localStorage says");
+  ok(["https://preview.sagebrush.space", "https://www.sagebrush.space", "http://sagebrush.space", "https://sagebrush.space.evil.example"].every((o) => [null, "https://linux.sagebrush.space", "http://localhost:9"].every((s) => linuxOriginFor(at(o + "/agents/"), s) === null)), "any other hosted origin: none, whatever localStorage says");
   ok(linuxOriginFor(at("http://localhost:5000/agents/"), "http://localhost:5001") === "http://localhost:5001" && linuxOriginFor(at("http://127.0.0.1:5000/agents/"), "http://127.0.0.1:5001") === "http://127.0.0.1:5001", "a loopback page: a loopback Linux origin from localStorage (a developer's server, the tests)");
   ok([["http://localhost:5000/", "https://evil.example"], ["http://localhost:5000/", "http://localhost:5000"], ["http://localhost:5000/", "http://localhost:5001/x"], ["http://localhost:5000/", "*"], ["http://localhost:5000/", "http://evil.localhost:1"]].every(([p, s]) => linuxOriginFor(at(p), s) === null), "  ...never another site, the page's own origin, a path, a wildcard or a subdomain");
   const p = agentsPagePolicy(["'sha256-x'"]);
-  ok(/(^|; )frame-src 'self' https:\/\/linux-dev\.sagebrush\.space(;|$)/.test(p) && p.replace(/frame-src [^;]*/, "") === machinePagePolicy(["'sha256-x'"], "'none'").replace(/frame-src [^;]*/, ""), "the Agents page's policy: frame-src 'self' and the Linux origin exactly; everything else the machine page's, framed by none", p);
+  ok(/(^|; )frame-src 'self' https:\/\/linux-dev\.sagebrush\.space https:\/\/linux\.sagebrush\.space(;|$)/.test(p) && p.replace(/frame-src [^;]*/, "") === machinePagePolicy(["'sha256-x'"], "'none'").replace(/frame-src [^;]*/, ""), "the Agents page's policy: frame-src 'self' and the two Linux origins exactly; everything else the machine page's, framed by none", p);
 }
 
 
-// ---- what an agent in the browser may read (William, Dec 21: "My files by default")
+// ---- a run follows what the person lets the chat use of this browser's files, while it runs: only narrowed
 {
-  const all = [{ id: "browser", kind: "browser" }, { id: "machine:m1", kind: "machine" }, { id: "cloud:v1", kind: CLOUD_KIND }];
-  ok(JSON.stringify(readablePlaces(all, false).map((l) => l.id)) === JSON.stringify(["browser"]), "by default only this browser's files: not the person's computers, not Cloud");
-  ok(JSON.stringify(readablePlaces(all, true).map((l) => l.id)) === JSON.stringify(["browser", "machine:m1", "cloud:v1"]), "with the chat's switch on: every Files place");
-  ok(readablePlaces([{ id: "machine:m1", kind: "machine" }], false).length === 0, "no browser place and the switch off: nothing to read");
+  let may = "write", hear = () => {};
+  const mk = () => frameRunSide({ actor: ACTOR.claude, agent: "Claude", signal: new AbortController().signal, open: () => true, folders: ["/"], may: () => may, changed: (f) => { hear = f; return () => {}; }, done: () => {} });
+  let side = mk(), heard = 0;
+  side.onChange(() => heard++);
+  ok(side.grant.write === true && side.live.grant() === side.grant && !("context" in side), "read and write: its code may write; without a chat's turn given, none is said");
+  may = "read"; hear();
+  ok(heard === 1 && side.live.state() === "granted" && side.live.grant().write === false, "made read only: told, and its writes end");
+  may = "write";
+  ok(side.live.grant().write === false, "opened again: not for the run going on");
+  may = "off";
+  ok(side.live.state() === "closed" && side.live.grant() === null && !side.current(side.grant), "turned off: the run's grant is gone");
+  may = "read"; side = mk();
+  ok(side.grant.write === false && side.current(side.grant), "read only from the start: it runs, and writes nothing");
+}
+
+// ---- what a chat's agents may use (page/may-use.ts): kept per chat, read again at each question
+{
+  const store = new Map();
+  let full = false;
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { if (full) throw new Error("full"); store.set(k, String(v)); }, removeItem: (k) => store.delete(k) };
+  const M = await import("../agents/page/may-use.ts");
+  const mine = { id: "browser", kind: "browser", label: "This browser", caps: { history: true } }, vol = { id: "cloud:v1", kind: CLOUD_KIND, label: "Papers", caps: {} }, moon = { id: "machine:m1", kind: "machine", label: "moon", caps: {} }, deep = { ...moon, id: "machine:m2", label: "deep", caps: { history: true } };
+  const all = [mine, vol, moon, deep], ids = all.map((l) => l.id), of = (c) => all.map((l) => M.mayUse(c, l)).join();
+  ok(of("a") === "write,off,off,off", "nothing chosen: this browser's files read and written, the rest off", of("a"));
+  M.setPlace("a", null, "read", ids);
+  ok(of("a") === "read,read,read,read" && M.mayUse("a", { ...moon, id: "machine:new" }) === "read" && of("b") === "write,off,off,off", "all places read: a new one too, this chat only");
+  M.setPlace("a", null, "write", ids);
+  ok(of("a") === "write,read,read,write", "all read and write: only where agents' changes are kept in history", of("a"));
+  M.setPlace("a", "machine:m1", "off", ids);
+  ok(of("a") === "write,read,off,write" && M.mayUse("a", { ...moon, id: "machine:new" }) === "off", "one place off after that: the others as they were, one that comes later off", of("a"));
+  ok(M.mayUse("a", mine, "/Cloud/v1/x.md") === "write" && M.mayUse("b", mine, "/Cloud/v1/x.md") === "off" && M.mayUse("b", mine, "/Clouds/v1/x.md") === "write", "a Cloud volume mounted in this browser's files: as that volume is");
+  ok(JSON.stringify(M.placesFor("b", () => all).locations().map((l) => l.id)) === '["browser"]' && JSON.stringify(M.placesFor("b", () => all).closed().labels) === '["Papers","moon","deep"]', "the file tools' side: the places open, and the labels of the others");
+  // (the default for new chats: those there are keep theirs)
+  M.pinPlaces("old");
+  M.useForNew("a", ["c"]);
+  ok(M.isForNew("a", ids) && of("new") === of("a") && of("old") === "write,off,off,off" && of("c") === "write,off,off,off", "Use for new chats: a chat there is keeps what it had");
+  for (const bad of ["{", "null", "[]", '{"all":"everything"}', '{"at":[]}', '{"at":{"browser":"admin"}}']) { store.set("sb-may-use:x", bad); ok(M.mayUse("x", mine) === "off" && M.mayUse("x", moon) === "off", `kept as ${bad}: nothing is open`); }
+  store.set("sb-may-use:x", '{"at":{"machine:m1":"read"}}');
+  ok(of("x") === "write,off,read,off", "a place not named: as if not chosen", of("x"));
+  // (the classic page's checkbox: the others read too, whichever come; and how it stands)
+  const later = { ...moon, id: "machine:new" };
+  store.set("sb-may-use:k", '{"at":{}}');
+  ok(!M.readsOthers("k", ids) && M.setOthers("k", true) && M.readsOthers("k", ids) && of("k") === "write,read,read,read" && M.mayUse("k", later) === "read" && M.mayUse("k", mine, "/Cloud/v9/x") === "read", "the others read: every one, a later one too, none changed", of("k"));
+  M.setPlace("k", "machine:m1", "off", ids);
+  ok(of("k") === "write,read,off,read" && M.mayUse("k", later) === "off", "…one place off after that: a later one is off", of("k"));
+  M.setPlace("k", "browser", "read", ids); M.setOthers("k", false);
+  ok(!M.readsOthers("k", ids) && of("k") === "read,off,off,off", "…unticked: this browser's files alone, as they were", of("k"));
+  store.set("sb-may-use:x", '{"at":{"browser":"write"},"others":"write"}');
+  ok(of("x") === "write,off,off,off", "…and no more than read is ever taken from it", of("x"));
+  M.setPlace("m", "cloud:v1", "read", ids);
+  ok(M.openMounts("m", ["v1", "v2"]).join() === "v1" && M.openMounts("m", []).length === 0, "of the volumes mounted here, those that are open");
+  full = true;
+  ok(M.setPlace("a", null, "off", ids) === false && of("a") === "off,off,off,off", "storage full: said, and it holds in this page");
 }
 
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);

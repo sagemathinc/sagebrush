@@ -8,6 +8,7 @@ coercion and printing, matched to Sage's (used as a black-box oracle)."""
 import operator as _operator
 from fractions import Fraction as _F
 
+from _parents import member as _member, _is_real
 from _padic import Padic as _Padic, PrecisionError, NotASquare
 
 
@@ -541,11 +542,7 @@ class pAdicGeneric_:
         return self._element(_Padic.from_rational(p, q, cap, absprec=absprec, relprec=relprec))
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return not _is_real(x) and _member(self, x)
 
 
 class pAdicRingCappedRelative(pAdicGeneric_):
@@ -1402,48 +1399,51 @@ class pAdicCappedRelativeElement:
         y = self._x.exp(P._prec, None if algorithm == "generic" else n)
         return P._element(y if n is None else y.add_bigoh(n))
 
+    # rewritten from public sources: Sage p-adic generic element manual,
+    # Sage 10.10 printed answers
     def square_root(self, extend=True, all=False, algorithm=None):
-        """The square root whose reduction is below p/2 (for p = 2,
-        congruent to 1 mod 4), as Sage chooses; all=True gives both.
+        """A square root in this parent, or both roots if all=True.
+        Choose the smaller leading unit digit (unit 1 mod 4 at 2).
+        Exact zero always gives zero. At 2 a nonzero square loses one
+        relative digit. Raise PrecisionError if squarehood is undecided.
+
+        For a nonsquare, extensions are not implemented. With extend=False
+        raise ValueError or return [] if all=True. The choices None, 'pari'
+        and 'sage' for algorithm all use the same Newton lift.
 
         EXAMPLES::
 
-            sage: Zp(5, 6)(-1).sqrt()
-            2 + 5 + 2*5^2 + 5^3 + 3*5^4 + 4*5^5 + O(5^6)
-            sage: Zp(5, 6)(4).sqrt(all=True)
-            [2 + O(5^6), 3 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6)]
-            sage: Zp(5, 6)(3).sqrt(extend=False)
-            Traceback (most recent call last):
-            ...
-            ValueError: element is not a square
+            sage: Qp(2, 5)(9).sqrt(all=True)
+            [1 + 2^2 + 2^3 + O(2^4), 1 + 2 + O(2^4)]
+            sage: Zp(5, 5)(2).square_root(extend=False, all=True)
+            []
         """
+        if algorithm not in (None, "pari", "sage"):
+            raise ValueError("algorithm must be None, 'pari' or 'sage'")
         P = self._parent
-        x = self._x
-        if x.p == 2 and x.r is not None and x.r < 3:
-            raise PrecisionError("not enough precision to be sure that this element has a square root")
         try:
-            y = x.sqrt(P._prec)
+            y = self._x.sqrt(P._prec)
         except NotASquare:
             if extend:
                 raise NotImplementedError("extending using the sqrt function not yet implemented")
             if all:
                 return []
             raise ValueError("element is not a square")
-        r = P._element(y)
-        if all:
-            return [r, -r] if not y.is_zero() else [r]
-        return r
+        root = P._element(y)
+        return [root, -root] if all and not y.is_exact_zero() else root
 
     sqrt = square_root
 
     def is_square(self):
-        """Whether self is a square (PrecisionError when the precision
-        cannot decide).
+        """Whether this is a square in its parent. Raise PrecisionError
+        if the known digits do not decide.
 
         EXAMPLES::
 
-            sage: Zp(5, 6)(25).is_square(), Zp(5, 6)(5).is_square(), Zp(2, 10)(17).is_square()
-            (True, False, True)
+            sage: Zp(5)(0).is_square()
+            True
+            sage: Zp(2, 2)(3).is_square()
+            False
         """
         return self._x.is_square()
 
@@ -1902,7 +1902,7 @@ class PadicMatrix:
         if isinstance(o, PadicMatrix):
             a, m = self._common(o, "*")
             return a._product(m)
-        if type(o).__name__ in ("Vector", "FFVector", "SeriesVector", "Matrix", "FFMatrix"):
+        if getattr(type(o), "_is_vector", False) or type(o).__name__ in ("Matrix", "FFMatrix"):
             raise TypeError("a matrix over %r times %s is not available in sagebrush yet" % (self._base, type(o).__name__))
         P, c = _scalar_parent(self._base, o)
         a = self._over(P)
@@ -2050,7 +2050,11 @@ class PadicMatrixSpace:
         sage: M([1, 5, 25, 7])
         [    1 + O(5^4)     5 + O(5^5)]
         [  5^2 + O(5^6) 2 + 5 + O(5^4)]
+        sage: M({(1, 0): 5, (0, 1): 3, (0, -1): 0}).list()
+        [0, 0, 5 + O(5^5), 0]
     """
+
+    _sparse = False  # (sparse=True changes only how a dict is read)
 
     def __init__(self, base, nrows, ncols):
         self._base = base
@@ -2094,6 +2098,9 @@ class PadicMatrixSpace:
             if entries.dimensions() != (self._nrows, self._ncols):
                 raise TypeError("the matrix has the wrong dimensions")
             return PadicMatrix(self._base, entries._rows, self._ncols)
+        if isinstance(entries, dict):
+            # (the entries by position; its keys were read as the entries)
+            return _sa().matrix(self._base, self._nrows, self._ncols, entries, sparse=self._sparse)
         return padic_matrix(self._base, self._nrows, self._ncols, entries)
 
 

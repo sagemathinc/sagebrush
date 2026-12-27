@@ -74,6 +74,8 @@ ws.onmessage = (ev) => {
   if (m.method === "Fetch.requestPaused" && onPaused) onPaused(m.params);
 };
 const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+// (what's asked for is seen here, and can be held, only when it doesn't go by the page's service worker)
+const noWorker = () => send("Network.setBypassServiceWorker", { bypass: true });
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 1500)); return r.result?.value; };
 const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } return false; };
 // (the Navigation API's traversals made late, as a slow browser's (the U8 rows): traversal i (1, 2, ...) lands, or is
@@ -138,6 +140,9 @@ try {
   // ---- no flag (on by default; ?latex=1 below is ignored, kept from when it was the switch)
   await go(base);
   await until(`!!${W}`, 60000);
+  // (left only once the first visit's notebook is this browser's current one, and listed: a page left before that has
+  //  the next one make a Welcome of its own, listed late, so again after a section below has removed the first)
+  if (!(await until(`(async () => { const id = localStorage.getItem("sagebrush-current"); return !!id && (await ${W}.stat("/Welcome.ipynb"))?.ref === id; })()`, 60000))) throw new Error("the first visit's /Welcome.ipynb not open and listed within 60 s");
   await ev(`localStorage.removeItem("sagebrush-latex-preview"); true`);
   // (LATEX_PAGE_PART: CI runs the sections before "opening, the banner" as part 1 and the rest as part 2, at the same
   //  time (WORKERS in scripts/web-tests.mjs); unset, all of them in order. The two blocks are not re-indented, so the
@@ -1324,6 +1329,28 @@ try {
     const d5 = await sideDoc(), texts = d5.threads.filter((t) => !t.deleted.value).map((t) => t.messages[0].text.value);
     const racedOnce = await ev(`window.__raced`);
     check(racedOnce === 1 && texts.includes("Agent: which Lemma 2?") && texts.includes("Which definitions?") && d5.threads.length === 5, "comments: a page comment racing an agent's write: one conflict, merged, both kept", { racedOnce, texts });
+    // (…and racing another file put at its path, as a sync does, at the same revision: that one isn't written over)
+    const other = C.addThread(d5, { anchor: C.makeAnchor(TEX2, TEX2.indexOf("Lemma 2"), TEX2.indexOf("Lemma 2") + 7, undefined), text: "From another device", author: "agent:claude" });
+    await ev(`(() => { window.__raced = 0; window.__sbTexCommentsWrite = async () => { if (window.__raced) return; window.__raced = 1;
+      const w = ${W}, bytes = new TextEncoder().encode(${J(C.serialize(other.doc))}), was = await w.stat(${J(SIDE)});
+      await w.remove(${J(SIDE)}); let e = await w.create(${J(SIDE)}, { content: bytes });
+      const real = (e) => e.realRev ?? e.rev ?? 0; // (a second file at a revision already given has a number of its own)
+      while (real(e) < real(was)) e = (await w.write(${J(SIDE)}, bytes, { base: e.rev ?? 0 })).entry;
+      window.__replaced = { rev: [real(was), real(e)], other: was.fid !== e.fid }; }; return true; })()`);
+    await ev(`(() => { const t = document.querySelector(".tex-src"), i = t.value.indexOf("definitions"); t.focus(); t.setSelectionRange(i, i + "definitions".length); return true; })()`);
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "m", code: "KeyM", modifiers: 1 | 2, windowsVirtualKeyCode: 77 });
+    await post("Written over another file?");
+    await sleep(2000);
+    const replaced = await ev(`window.__replaced`), both = (await sideDoc()).threads.map((t) => t.messages[0].text.value);
+    check(replaced?.other && replaced.rev[0] === replaced.rev[1] && both.includes("From another device") && both.includes("Written over another file?"), "comments: a page comment racing another file put at the comments' path, at the same revision: both kept", { replaced, both });
+    // (the page shown again with nothing changed in the file: nothing is drawn again, a reply being typed least of all)
+    await ev(`(delete window.__sbTexCommentsWrite, window.dispatchEvent(new Event("focus")), true)`);
+    await sleep(1000);
+    const drawn = `performance.getEntriesByName("tex-comments-drawn").length`, drawnBefore = await ev(drawn);
+    await ev(`(window.dispatchEvent(new Event("focus")), true)`);
+    await sleep(1000);
+    const drawnAfter = await ev(drawn);
+    check(drawnBefore > 0 && drawnAfter === drawnBefore, "comments: the page shown again, its comments file unchanged: not drawn again", { drawnBefore, drawnAfter });
     // (5) the person's edits: anchors follow them, and Save writes them back for the saved text
     const before = C.list(d5, TEX2, { all: true }).threads.find((t) => t.id === t3.id);
     await ev(`(() => { const t = document.querySelector(".tex-src"), i = t.value.indexOf("\\\\begin{document}") + 17; t.setRangeText("Inserted line.\\n\\n", i, i, "end"); t.dispatchEvent(new Event("input")); return true; })()`);
@@ -1494,16 +1521,68 @@ try {
       const saved9 = await tex9(), a9 = (await side9()).threads.find((t) => t.id === r9a.id).anchor.value;
       check(!saved9.includes("MORE TEXT") && saved9.includes("Zero. Alpha") && a9.textSha === C.sha256(saved9) && saved9.slice(a9.start, a9.end) === "Beta words" && a9.quote === "Beta words", "comments: an edit while the save's .tex write is held: the anchors written are the saved text's, each on its own words", { quote: a9.quote, at: saved9.slice(a9.start, a9.end) });
       await ev(`(window.__h2.r(), delete window.__sbTexSaveWrite, true)`); await savedNow();
+      // (the anchors are written after "Saved ✓": wait for this save's to be done, the page's own work after the write too,
+      //  or it takes (b)'s one agent write for itself, and (b)'s own then skips the thread it changed; then the file has them)
+      const settled9 = async () => {
+        let tx = null, own = "";
+        for (let i = 0; i < 100; i++) { tx = await tex9(); own = await ev(`document.querySelector(".tex-src").value`); if (tx === own && await savedNow(1000)) break; await sleep(100); }
+        const done = await ev(`Promise.race([Promise.resolve(window.__sbTexAnchored).then(() => "done", (e) => "failed: " + e), new Promise((r) => setTimeout(() => r("still writing"), 10000))])`);
+        const v = (await side9()).threads.find((t) => t.id === r9a.id).anchor.value;
+        return { ok: tx === own && done === "done" && v.textSha === C.sha256(tx), written: tx === own, done, hash: v.textSha === C.sha256(tx) };
+      };
+      const before9 = await settled9();
+      check(before9.ok, "comments: the save after a held one writes the anchors of its own text", before9);
+      // (and with that save's anchors still being written as the next save starts: the page's own write isn't another's,
+      //  and still isn't when a reply written meanwhile makes the later write start again)
+      await ev(`(() => { window.__held9 = []; window.__sbTexCommentsWrite = async () => { if (window.__held9.length < 2) await new Promise((r) => window.__held9.push(r)); };
+        const t = document.querySelector(".tex-src"); t.setRangeText("One. ", 0, 0, "end"); t.dispatchEvent(new Event("input")); return true; })()`);
+      await ctrlS(); const held9 = await until(`window.__held9.length === 1`, 10000), sha9 = async () => (await side9()).threads.find((t) => t.id === r9a.id).anchor.value.textSha, was9 = await sha9();
+      await ev(`(() => { const t = document.querySelector(".tex-src"); t.setRangeText("Two. ", 0, 0, "end"); t.dispatchEvent(new Event("input")); return true; })()`);
+      await ctrlS(); for (let i = 0; i < 100 && !(await tex9()).startsWith("Two. "); i++) await sleep(100);
+      // (the earlier save's write lands first, then the reply, then the later save's)
+      await ev(`(window.__held9[0]?.(), true)`); for (let i = 0; i < 100 && await sha9() === was9; i++) await sleep(100);
+      const again9 = await until(`window.__held9.length === 2`, 10000), told9 = C.serialize(C.reply(await side9(), r9a.id, { text: "meanwhile", author: "agent:claude" }).doc);
+      await ev(`${W}.read(${J(S9)}).then((r) => ${W}.write(${J(S9)}, new TextEncoder().encode(${J(told9)}), { base: r.entry.rev ?? 0 })).then(() => (window.__held9[1]?.(), true))`);
+      const both9 = await settled9(), kept9 = (await side9()).threads.find((t) => t.id === r9a.id).messages.length === 2; await ev(`(delete window.__sbTexCommentsWrite, true)`);
+      check(held9 && again9 && kept9 && both9.ok, "comments: a save made while the one before still writes its anchors: they are written for the later text", { held: held9, again: again9, kept: kept9, ...both9 });
       // (b) another edit written; the agent reattaches the gamma thread just before the page's anchor write
       const texAt = await ev(`document.querySelector(".tex-src").value`), gi = texAt.indexOf("A last line");
       const cur9 = await side9(), agentDoc = C.reattach(cur9, r9b.id, C.makeAnchor(texAt, gi, gi + 11), { author: "agent:claude" }).doc;
       await ev(`(() => { window.__raced9 = 0; window.__sbTexCommentsWrite = async () => { if (window.__raced9) return; window.__raced9 = 1;
         const r = await ${W}.read(${J(S9)}); await ${W}.write(${J(S9)}, new TextEncoder().encode(${J(C.serialize(agentDoc))}), { base: r.entry.rev ?? 0 }); };
         const t = document.querySelector(".tex-src"), i = t.value.indexOf("\\end{document}"); t.setRangeText("% (b)\\n", i, i, "end"); t.dispatchEvent(new Event("input")); return true; })()`);
-      await ctrlS(); await savedNow(); await sleep(2000);
+      await ctrlS(); await savedNow(); await until(`window.__raced9 === 1`, 10000); const after9 = await settled9();
       await ev(`(delete window.__sbTexCommentsWrite, true)`);
       const saved9b = await tex9(), f9 = await side9(), g9 = f9.threads.find((t) => t.id === r9b.id).anchor.value, b9 = f9.threads.find((t) => t.id === r9a.id).anchor.value;
-      check(await ev(`window.__raced9`) === 1 && g9.quote === "A last line" && g9.by === undefined && f9.threads.find((t) => t.id === r9b.id).anchor.by === "agent:claude" && b9.textSha === C.sha256(saved9b) && saved9b.slice(b9.start, b9.end) === "Beta words", "comments: an agent's reattachment landing during the page's anchor write survives the retry (the page skips that thread), the other anchor written for the saved text", { g: g9.quote, by: f9.threads.find((t) => t.id === r9b.id).anchor.by, b: saved9b.slice(b9.start, b9.end) });
+      check(await ev(`window.__raced9`) === 1 && g9.quote === "A last line" && g9.by === undefined && f9.threads.find((t) => t.id === r9b.id).anchor.by === "agent:claude" && b9.textSha === C.sha256(saved9b) && saved9b.slice(b9.start, b9.end) === "Beta words", "comments: an agent's reattachment landing during the page's anchor write survives the retry (the page skips that thread), the other anchor written for the saved text", { g: g9.quote, by: f9.threads.find((t) => t.id === r9b.id).anchor.by, b: saved9b.slice(b9.start, b9.end), raced: await ev(`window.__raced9`), hash: b9.textSha === C.sha256(saved9b), inValue: g9.by === undefined ? "none" : g9.by, after: after9 });
+    }
+    // (10) another file opened while two saves' anchors are still to be written, a reply written before the first lands:
+    // the later save's anchors are written all the same (else the comment is found at the same words further down)
+    {
+      const T = "\\documentclass{article}\n\\begin{document}\nFirst: Beta words here.\n\nSecond: Beta words there.\n\\end{document}\n", S = "/cm/leave.tex.comments.json", s0 = T.indexOf("Beta words");
+      const f10 = await mk("/cm/leave.tex", enc(T)), other = await mk("/cm/leave-other.tex", enc("\\documentclass{article}\n\\begin{document}\nAnother file.\n\\end{document}\n"));
+      const r10 = C.addThread(C.emptyDoc({}), { anchor: C.makeAnchor(T, s0, s0 + 10), text: "on the first", author: "person:me" });
+      await mk(S, enc(C.serialize(r10.doc)));
+      const panel0 = await ev(`(() => { const v = localStorage.getItem("sagebrush-files-sidebar"); localStorage.setItem("sagebrush-files-sidebar", "1"); return v; })()`);
+      await open(f10);
+      await until(`document.querySelectorAll(${BUB}).length === 1`, 20000);
+      const row = `document.querySelector('.frow[data-path="/cm/leave-other.tex"]')`, listed = await until(`!!${row} || (document.querySelector('.frow[data-path="/cm"]')?.click(), false)`, 20000);
+      const side = async () => C.parse(new TextDecoder().decode(new Uint8Array(await bytesOf(S))), {}), tex = async () => new TextDecoder().decode(new Uint8Array(await bytesOf("/cm/leave.tex")));
+      const put = (at, ins) => ev(`(() => { const t = document.querySelector(".tex-src"), i = t.value.indexOf(${J(at)}); t.setRangeText(${J(ins)}, i, i, "end"); t.dispatchEvent(new Event("input")); return true; })()`);
+      const has = async (q) => { for (let i = 0; i < 100; i++) { if ((await tex()).includes(q)) return true; await sleep(100); } return false; };
+      await ev(`(() => { window.__held10 = null; window.__sbTexCommentsWrite = async () => { if (!window.__held10) await new Promise((r) => (window.__held10 = r)); }; return true; })()`);
+      await put("First:", "Intro. "); await ctrlS(); const held = await until(`!!window.__held10`, 10000);
+      await put("words here", "new "); await ctrlS(); const wrote = await has("Beta new words here");
+      // (in place, by its row in the files: the page's own writes go on)
+      await ev(`(() => { ${row}?.click(); return true; })()`);
+      const left = listed && await until(`!!window.__held10 && document.querySelector(".tex-src")?.value.includes("Another file.") && new URLSearchParams(location.search).get("tex") === ${J(other)}`, 20000);
+      const told = C.serialize(C.reply(await side(), r10.id, { text: "meanwhile", author: "agent:claude" }).doc);
+      await ev(`${W}.read(${J(S)}).then((r) => ${W}.write(${J(S)}, new TextEncoder().encode(${J(told)}), { base: r.entry.rev ?? 0 })).then(() => (window.__held10?.(), true))`);
+      const now = await tex(); let t10 = null;
+      for (let i = 0; i < 100; i++) { t10 = (await side()).threads.find((t) => t.id === r10.id); if (t10.anchor.value.textSha === C.sha256(now)) break; await sleep(100); }
+      const v = t10.anchor.value;
+      check(held && wrote && left && t10.messages.length === 2 && v.textSha === C.sha256(now) && v.start === now.indexOf("Beta new words") && now.slice(v.start, v.end) === "Beta new words", "comments: another file opened while two saves' anchors are written: the later text's are written, the comment stays on its words", { held, wrote, left, messages: t10.messages.length, hash: v.textSha === C.sha256(now), at: now.slice(v.start, v.end) });
+      await ev(`(${panel0 === null ? `localStorage.removeItem("sagebrush-files-sidebar")` : `localStorage.setItem("sagebrush-files-sidebar", ${J(panel0)})`}, true)`);
     }
     check(errors.length === e0, "comments: no page errors", errors.slice(e0, e0 + 3));
     await ev(`(delete window.__sbTexCommentsWrite, true)`);
@@ -3404,7 +3483,7 @@ try {
     //  URL), so a failure is never kept)
     let runRefused = 0;
     onPaused = (p) => { if (!runRefused++) send("Fetch.failRequest", { requestId: p.requestId, errorReason: "ConnectionFailed" }); else send("Fetch.continueRequest", { requestId: p.requestId }); };
-    await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-run.js*" }] });
+    await noWorker(); await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-run.js*" }] });
     await ev(`(document.querySelector(".tex-status").textContent = "", document.querySelector(".tex-head .tex-run").click(), 1)`);
     const refusedSaid = await statusIs(/^Not run: Run's code couldn't be loaded; press Run again$/, 15000);
     const refusedRun = { refused: runRefused, said: refusedSaid, label: await ev(`document.querySelector(".tex-head .tex-run").textContent`), results: await resultsOf("/t/run.tex"), fetched: runChunk().map((x) => [x.url.replace(/^.*\//, ""), x.status]) };
@@ -3543,7 +3622,7 @@ try {
         await send("Network.setCacheDisabled", { cacheDisabled: true });
         const e0 = errors.length;
         onPaused = (p) => { send("Fetch.failRequest", { requestId: p.requestId, errorReason: "ConnectionFailed" }); };
-        await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-hl.js*" }] });
+        await noWorker(); await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-hl.js*" }] });
         await open(fhl);
         await until(`!!${PRE}`, 20000);
         await sleep(1500);
@@ -3554,7 +3633,7 @@ try {
         //  it comes the newest render's block is the one coloured)
         let held = null;
         onPaused = (p) => { held = p.requestId; };
-        await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-hl.js*" }] });
+        await noWorker(); await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-hl.js*" }] });
         await open(fhl);
         await until(`!!${PRE}`, 20000);
         for (let i = 0; i < 100 && !held; i++) await sleep(100);
@@ -3573,7 +3652,7 @@ try {
         const fother = await mk("/t/hl-other.tex", enc(blockDoc(block("OTHER = 1"))));
         held = null;
         onPaused = (p) => { held = p.requestId; };
-        await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-hl.js*" }] });
+        await noWorker(); await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-hl.js*" }] });
         await open(fhl);
         await until(`!!${PRE}`, 20000);
         for (let i = 0; i < 100 && !held; i++) await sleep(100);
@@ -4259,7 +4338,7 @@ The end.
       //  draw): the widget waits, and the next render loads the chunk by a URL of its own (?try=) and draws it)
       let iaRefused = 0;
       onPaused = (p) => { if (!iaRefused++) send("Fetch.failRequest", { requestId: p.requestId, errorReason: "ConnectionFailed" }); else send("Fetch.continueRequest", { requestId: p.requestId }); };
-      await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-interact.js*" }] });
+      await noWorker(); await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-interact.js*" }] });
       await send("Network.setCacheDisabled", { cacheDisabled: true });
       const n0 = requests.length;
       await open(await ev(`new URLSearchParams(location.search).get("tex")`));

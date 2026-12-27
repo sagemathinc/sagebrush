@@ -88,8 +88,6 @@ def _design(sess, terms, data, call):
     attrs = terms.attrs
     if attrs["response"].data[0] != 1:
         raise NotSupported("lm() without a response")
-    if any(o != 1 for o in attrs["order"].data):
-        raise NotSupported("lm() with interaction terms (model.matrix comes later)")
     exprs = [e for _, e in attrs["variables"].args]
     labels = attrs["term.labels"].data
     if fmt.deparse(exprs[0]) in labels:
@@ -106,6 +104,9 @@ def _design(sess, terms, data, call):
             n = len(v.data)
         elif len(v.data) != n:
             raise RError("variable lengths differ (found for '%s')" % fmt.deparse(e), call)
+    # (after the variables, whose errors come first in R 4.5.3: lm(y ~ x * z) without y is "object 'y' not found")
+    if any(o != 1 for o in attrs["order"].data):
+        raise NotSupported("lm() with interaction terms (model.matrix comes later)")
     p = len(labels) + (1 if attrs["intercept"].data[0] else 0)
     if p == 0:
         raise NotSupported("lm() with no coefficients")
@@ -381,7 +382,7 @@ def _formatC(x, d):
 def print_summary_lm(sess, v, digits=None):
     """print.summary.lm, digits = max(3, digits - 3) by default, with the stars as options(show.signif.stars)."""
     from . import coefmat
-    from .stats import _quantiles, signif_digits, zapsmall
+    from .stats import quantile_values_bytes, quartiles, signif_digits, zapsmall
     write = sess.write_out
     d = max(3, sess.options["digits"] - 3) if digits is None else digits
     scipen = sess.options["scipen"]
@@ -391,7 +392,11 @@ def print_summary_lm(sess, v, digits=None):
     rank, rdf, p = _get(v, "df").data
     write("Residuals:\n")
     if rdf > 5:
-        q = _quantiles(sess, list(resid.data), [0.0, 0.25, 0.5, 0.75, 1.0], False, 7, None)
+        if any(e is None or e != e for e in resid.data):
+            raise NotSupported("printing the summary of a linear model whose residuals are missing")
+        n = len(resid.data)
+        with mem.reserve(5, "double", (n, "list"), extra_bytes=quantile_values_bytes(n, 5)):
+            q = quartiles(list(resid.data), 7)
         q = zapsmall(q, d + 1)
         fmt._print_named(fmt.format_real(q, d, scipen), ["Min", "1Q", "Median", "3Q", "Max"], write, opts)
     elif rdf > 0:

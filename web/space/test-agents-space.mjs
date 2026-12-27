@@ -7,7 +7,7 @@
 // agent's write between a click and its saving is kept, the selection put on it; a note's HTML is only formatting;
 // the pane reads no files for the view.
 //   (after a site build: bun web/build.ts)   CHROME=chromium bun web/space/test-agents-space.mjs
-// (condensed from web/agents/test-agents-artifacts.mjs: its pairing and stand-in)
+// (condensed from web/agents/test-artifacts-kit.mjs: its pairing and stand-in)
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -112,8 +112,16 @@ await ev(`(() => { const all = [...document.querySelectorAll('label')].find((l) 
 await until(`document.querySelector('#connect').textContent === 'Connected'`);
 ok(true, "paired");
 await ev(`document.querySelector('#new').click()`);
-await until(`!!document.querySelector('[data-try]')?.offsetParent`);
-await ev(`document.querySelector('[data-try]').click()`);
+// (the message box: already being written in as the page leaves it, or a block to click)
+await until(`!!document.querySelector('#editor .mb-block, #editor textarea')`);
+if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
+  const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+}
+await until(`!!document.querySelector('#editor textarea')`);
+await ev(`document.querySelector('#editor textarea').focus()`);
+await send("Input.insertText", { text: "Show me the space" });
+await ev(`document.querySelector('#send').click()`);
 for (let t = Date.now(); !notes.some((m) => m.method === "chat.message") && Date.now() - t < 5000; ) await sleep(50);
 conv = notes.find((m) => m.method === "chat.message")?.params.conversation;
 if (!conv) throw new Error("no chat.message from the page");
@@ -337,7 +345,9 @@ ok(/only Open in 3D reads your files/.test(refused), "a read asked of the Agents
   // (selected at once, before the viewer selects what the file names: the person's selection stays)
   await until(shown, 30000);
   await ev(`(window.__old = true, (${W}).select(${JSON.stringify(one)}), setTimeout(() => { ${HIDE}; ${SHOW}; }, 130), true)`);
-  const row = `document.querySelector('#side-files-body .frow[data-path="${path}"]')`;
+  const row = `document.querySelector('#side-files-body .ft-row[data-place="browser"][data-path="${path}"]')`;
+  // (in front again, over the tab opened above: Files draws in the page's frames, and a hidden page has none)
+  await send("Page.bringToFront");
   await until(`!window.__old && !!${row}`, 30000);
   await ev(`(${row}.click(), true)`);
   await until(shown, 30000);

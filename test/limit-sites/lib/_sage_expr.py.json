@@ -24,6 +24,10 @@
   "owner": "Sage kernel",
   "reason": "the closed-form strategy's cutoff (symbolic_sum's direct-sum bound, 2000 prefix terms of shifts in all): past it the exact unevaluated sum is returned; not an error, a truncation or a limit on what can be represented (ruling LIMIT-1, #781)"
  },
+ "lib/_sage_expr.py :: Expression.__bool__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_expr.py :: Expression.__format__ :: raise TypeError(\"unsupported format string passed to sage.symbolic.expression.Expression.__format__\") #0": {
   "class": "none",
   "owner": "Sage compatibility",
@@ -134,6 +138,11 @@
   "owner": "Sage kernel",
   "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
  },
+ "lib/_sage_expr.py :: _AlgebraicWire.image :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a number without radicals stays in the expression as itself: not a cap"
+ },
  "lib/_sage_expr.py :: _Latex.__call__ :: if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]: #0": {
   "class": "none",
   "owner": "visualization/display",
@@ -159,20 +168,14 @@
   "owner": "Sage symbolic ring",
   "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
  },
- "lib/_sage_expr.py :: _SymbolicRing.__call__ :: raise NotImplementedError(\"%r, an algebraic number that is not rational or a Gaussian rational, \" #0": {
-  "class": "coverage",
-  "owner": "sage kernel",
-  "reason": "SR() of an irrational algebraic number (QQbar, AA): Sage keeps it as a numeric constant printed as its interval, which sagebrush's symbolic numbers can't represent yet; refused as not available, never a wrong value; not a resource cap"
- },
- "lib/_sage_expr.py :: _algebraic_mpoly :: raise NotImplementedError(\"symbolic conversion requires quadratic algebraic coefficients\") #0": {
-  "class": "coverage",
-  "owner": "symbolic engine",
-  "reason": "Exact conversion to radicals handles quadratic algebraic coefficients, with higher degrees left unimplemented."
- },
  "lib/_sage_expr.py :: _assume_simplify :: \"\"\"The assumptions' simplifications, applied through e (Maxima's simplify #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "a docstring naming Maxima (Sage's simplify); it refuses nothing"
+ },
+ "lib/_sage_expr.py :: _at_most_one :: except (ArithmeticError, RuntimeError, TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel"
  },
  "lib/_sage_expr.py :: _ball :: except (NotImplementedError, MemoryError, ValueError, ArithmeticError): #0": {
   "class": "none",
@@ -183,16 +186,6 @@
   "class": "none",
   "owner": "Sage symbolic ring",
   "reason": "function()'s nargs is a C int, with Sage's own error; no resource"
- },
- "lib/_sage_expr.py :: _cc_function :: element of CC, or NotImplementedError past the doubles, never a #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
- },
- "lib/_sage_expr.py :: _cc_function :: raise NotImplementedError(\"%s(%s): the value in CC, past the double range, is not available in sagebrush yet\" #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "a CC value past the doubles: Sage's CC has MPFR's exponents and sagebrush's holds doubles, so a result whose part is past them (computed in the 53-bit MP field, as Sage's) is refused, never an infinity or a lost bit; an unsupported case, not a resource cap"
  },
  "lib/_sage_expr.py :: _chebyshev :: raise NotImplementedError(\"%s needs a nonnegative integer degree and a polynomial, exact or symbolic argument\" % name) #0": {
   "class": "coverage",
@@ -309,11 +302,6 @@
   "owner": "Sage kernel",
   "reason": "an exception list, refuses nothing"
  },
- "lib/_sage_expr.py :: _function.f :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "an element of CC whose engine value was refused past the doubles goes to the 53-bit MP field; refuses nothing itself"
- },
  "lib/_sage_expr.py :: _held_quadrature :: except (TypeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage numerics",
@@ -328,6 +316,11 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "a sample 0*oo with no exact value either: it stays NaN, as in C"
+ },
+ "lib/_sage_expr.py :: _held_sample :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, SyntaxError): #0": {
+  "class": "none",
+  "owner": "Sage-mode numerical integration",
+  "reason": "an integrand whose parts have no compiled form is sampled without the check of its parts"
  },
  "lib/_sage_expr.py :: _ilt_term :: raise NotImplementedError(\"inverse_laplace: no inverse known for %s\" % F) #0": {
   "class": "coverage",
@@ -359,17 +352,6 @@
   "owner": "symbolic expressions",
   "reason": "a ring without quo_rem: the quotient is found by long division"
  },
- "lib/_sage_expr.py :: _in_ring :: most = _sage_poly._MAX_DENSE_COEFFS #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "explained": true,
-  "owner": "univariate polynomials/runtime memory",
-  "row": "inv-13"
- },
  "lib/_sage_expr.py :: _in_ring.fraction :: raise (NotImplementedError if algebraic else TypeError)(\"%s is not a variable of %r\" % (foreign[0], ring)) #0": {
   "class": "none",
   "owner": "symbolic expressions",
@@ -380,7 +362,7 @@
   "owner": "symbolic engine",
   "reason": "a docstring: numbers past 2^20000 in size are compared as they are printed when two assumptions are matched; nothing is refused"
  },
- "lib/_sage_expr.py :: _integer_if_constant :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+ "lib/_sage_expr.py :: _integer_if_constant.refined :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, MemoryError): #0": {
   "class": "none",
   "owner": "sage kernel",
   "reason": "a constant with no real interval (a non-real one: floor(4*I + 3)) keeps the symbolic floor or ceil, as Sage; it refuses nothing"
@@ -409,6 +391,11 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
+ },
+ "lib/_sage_expr.py :: _lifted :: sage: arctan2(f, g), max_symbolic(f, g, 1), erf(f)(0), matrix([[f, 1]]).apply_map(sin) # sagebrush only #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "The name of Sage's function max_symbolic, called for callable expressions; not a limit."
  },
  "lib/_sage_expr.py :: _limit_at :: \"\"\"The engine's limit of the expression string s, by way of 1/v where #0": {
   "class": "none",
@@ -469,6 +456,10 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr.py :: _log_form :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_expr.py :: _mp_call_value :: or NotImplementedError.\"\"\" #0": {
   "class": "none",
@@ -544,6 +535,16 @@
   "class": "coverage",
   "owner": "sage kernel",
   "reason": "ComplexField(p) numbers in symbolic expressions: a case not represented yet (a function Sage computes with Arb or PARI, an infinite or undefined value, a part past 2^+-4096, an element of CC past the doubles), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _named_constants :: NotImplementedError: the constant khinchin is not available in sagebrush yet (var('khinchin') makes a variable of that name) #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Expected output of the example for a constant that is not available."
+ },
+ "lib/_sage_expr.py :: _named_constants :: raise NotImplementedError(\"the constant %s is not available in sagebrush yet (var('%s') makes a variable of that name)\" % (n, n)) #0": {
+  "class": "coverage",
+  "owner": "symbolic engine",
+  "reason": "catalan, khinchin, glaisher, twinprime and mertens have no numerical evaluation yet: refused by name instead of a free variable; not a resource cap"
  },
  "lib/_sage_expr.py :: _negative_field_log :: raise NotImplementedError(\"symbolic logarithms of negative RealField elements at this precision are not available\") #0": {
   "class": "coverage",
@@ -624,10 +625,20 @@
   "owner": "Sage-mode symbolic sums",
   "reason": "a mathematical limit (the summand's value at an infinity), not a cap"
  },
- "lib/_sage_expr.py :: _symbolic_sum :: raise ValueError(\"Computation failed since Maxima requested additional constraints; using the 'assume' command \" #0": {
+ "lib/_sage_expr.py :: _to_s :: raise NotImplementedError(\"%s, an element of CC past the double range, has no symbolic form in sagebrush yet\" % (v,)) #0": {
   "class": "coverage",
-  "owner": "Sage-mode symbolic sums",
-  "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
+  "owner": "sage kernel",
+  "reason": "ComplexField(p) numbers in symbolic expressions: a case not represented yet (a function Sage computes with Arb or PARI, an infinite or undefined value, a part past 2^+-4096, an element of CC past the doubles), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _watch.watch :: except (ArithmeticError, ValueError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode numerical integration",
+  "reason": "a part without a value at the sample tells nothing: the value of the whole integrand stands"
+ },
+ "lib/_sage_expr.py :: _watch.watch :: except (ArithmeticError, ValueError, TypeError, NotImplementedError): #1": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "a part without a value among the doubles is one to compute again: no refusal"
  },
  "lib/_sage_expr.py :: bessel_I :: raise NotImplementedError(\"bessel_I needs an integer order and a real number\") #0": {
   "class": "coverage",
@@ -638,6 +649,14 @@
   "class": "none",
   "owner": "Sage symbolic ring",
   "reason": "Retry a separable equation after extracting a positive scale factor."
+ },
+ "lib/_sage_expr.py :: fast_callable :: raise NotImplementedError(\"Choose ZZ, QQ, a floating field or a real interval field.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_expr.py :: fast_callable.compile_term.apply :: raise NotImplementedError(\"Use a positive interval for a nonintegral power.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_expr.py :: find_root :: NotImplementedError: Brent's method failed to find a zero for f on the interval #0": {
   "class": "none",
@@ -678,6 +697,16 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "The symbolic maximum is a mathematical operation."
+ },
+ "lib/_sage_expr.py :: max_symbolic :: r = _lifted(max_symbolic, args) #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "The name of Sage's function max_symbolic, called for callable expressions; not a limit."
+ },
+ "lib/_sage_expr.py :: max_symbolic :: r = _lifted(max_symbolic, args) #1": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "The name of Sage's function max_symbolic, called for callable expressions; not a limit."
  },
  "lib/_sage_expr.py :: max_symbolic :: raise NotImplementedError(\"symbolic maximum of an empty iterator\") #0": {
   "class": "coverage",
@@ -898,10 +927,5 @@
   "class": "coverage",
   "owner": "symbolic sums",
   "reason": "doctests' expected output for that refusal (the review's N11, N13, N15 pins), not a cap"
- },
- "lib/_sage_expr.py :: symbolic_sum :: ValueError: Computation failed since Maxima requested additional constraints; using the 'assume' command before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for more details) #0": {
-  "class": "coverage",
-  "owner": "Sage-mode symbolic sums",
-  "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  }
 }

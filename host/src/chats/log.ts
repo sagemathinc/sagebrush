@@ -1,14 +1,16 @@
 // A conversation's event log. The host is its only writer, and numbers every event (seq, from 1, never reused); a
 // client keeps its own copy and asks for "everything after N", and nothing is ever edited in place, so catching up
 // costs only what's new. On disk, per conversation (a folder named by its id):
-//   meta.json             what the conversation is: a versioned state file (state-file.ts, CHAT_META)
+//   meta.json             what the conversation is: a versioned state file (state-file.ts, CHAT_META, CHAT_META_HELD)
 //   live.jsonl            the events since the last closed chunk, one JSON object per line, appended
+//   waiting.json          only while messages wait, for the turn before them, for their agent's program, or to be tried
+//                         again: what they came with that no event says (Waits), so they're given as they were sent
 //   chunks/<a>-<b>.jsonl  closed chunks of events a..b, never changed again (Cloud keeps them as they close)
 // An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's; one that starts a turn of
 // its own names it, turn_id), "chat.receipt" (what became of a message: delivered into a running turn, queued for the
-// next one, started with the next one, or dropped), "chat.ask" and "chat.dismiss" (questions.ts) or "turn.event" (a turn's event, as the drivers emit them, with the
+// next one, started with the next one, or dropped), "chat.ask" and "chat.dismiss" (questions.ts), "chat.stop" (endings.ts) or "turn.event" (a turn's event, as the drivers emit them, with the
 // agent that ran it). Messages and receipts are synced to disk as they're written (what a restart recovers from). The line format's version is meta's `log`; a log newer than this host reads is refused.
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
@@ -24,17 +26,29 @@ export type ChatMeta = {
   thread?: string;
   /** the person's choices for it: a model, a thinking level */
   model?: string; effort?: string;
+  /** what its agent may do without asking (agents/modes.ts); none: everything, as its program's default here */
+  mode?: string;
+  /** the folder the person chose for it to work in while it's on such a mode (agents/folder.ts); none: the host's */
+  folder?: string;
+  /** it's held back, on an agent that has no modes: the next agent that has them gets one that asks */
+  held?: true;
   /** the same choices as they were for the agents it isn't on now: back on one, they're its own again */
-  others?: Partial<Record<ChatAgent, { model?: string; effort?: string }>>;
+  others?: Partial<Record<ChatAgent, { model?: string; effort?: string; mode?: string }>>;
   /** what its agent last asked the person, as a host before questions had ids kept it (questions.ts works them out from
    *  the log instead): read, never written */
   asking?: string;
   /** the key its maker gave it (chat.create key): the same one again is this conversation, never a second */
   key?: string;
+  /** where in its log its agent last started afresh (Chats.clear) */
+  cleared?: number;
 };
 
 export const LOG_FORMAT = 1;
 export const CHAT_ID_RE = /^[a-z2-7]{16}$/;
+/** How the id begins that a message of another host's has here (messages/away.ts). That host sends it again until its agent
+ *  has it, so what became of it has to be right whenever this one stops: it counts as had once it's written down that its
+ *  agent is being given it (a receipt, "dispatching"). */
+export const AWAY_ID = "ap-";
 const SESSION_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
 // (a model or effort goes on an agent's argv as the value of --model or --effort: it starts with a letter or digit, so
@@ -50,8 +64,12 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.thread === undefined || (typeof m.thread === "string" && THREAD_RE.test(m.thread)))
   && (m.model === undefined || (typeof m.model === "string" && OPT_RE.test(m.model)))
   && (m.effort === undefined || (typeof m.effort === "string" && OPT_RE.test(m.effort)))
+  && (m.mode === undefined || (typeof m.mode === "string" && OPT_RE.test(m.mode)))
   && (m.others === undefined || (typeof m.others === "object" && m.others !== null && Object.entries(m.others).every(([a, c]: [string, any]) => (CHAT_AGENTS as readonly string[]).includes(a) && !!c && typeof c === "object"
-    && [c.model, c.effort].every((v) => v === undefined || (typeof v === "string" && OPT_RE.test(v))))))
+    && [c.model, c.effort, c.mode].every((v) => v === undefined || (typeof v === "string" && OPT_RE.test(v))))))
+  && (m.folder === undefined || (typeof m.folder === "string" && m.folder.length > 0 && m.folder.length <= 1024))
+  && (m.held === undefined || m.held === true)
+  && (m.cleared === undefined || (Number.isSafeInteger(m.cleared) && m.cleared > 0))
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
 export const CHAT_META: StateFormat<ChatMeta | null> = {
@@ -60,7 +78,32 @@ export const CHAT_META: StateFormat<ChatMeta | null> = {
   initial: () => null,
   check(d) { if (!isMeta(d)) throw new Error("a conversation's meta"); return d; },
 };
+/** The same, of a conversation whose agent may not do everything (or one of its agents mayn't): a later version, so a
+ *  host put back to one from before modes leaves it closed (it says to upgrade), rather than run it without its limits.
+ *  One no longer held back is written as version 1 again. */
+const CHAT_META_HELD: StateFormat<ChatMeta | null> = { ...CHAT_META, version: 2 };
+const isHeld = (m: ChatMeta) => m.mode !== undefined || m.held === true || Object.values(m.others ?? {}).some((c) => c?.mode !== undefined);
+export function readMeta(path: string): ChatMeta | null {
+  let v: unknown;
+  try { v = JSON.parse(readFileSync(path, "utf8"))?.v; } catch {}
+  return readState(path, v === 2 ? CHAT_META_HELD : CHAT_META);
+}
 export const validOption = (s: string) => OPT_RE.test(s);
+
+/** What no event says of what waits: the turn that waits for its program (`turn`), with the model and thinking level it
+ *  started with; the turn whose agent wasn't signed in, and is by now, but no turn could begin yet (`go`); and what was
+ *  open beside the chat as each message was sent (by the message's id). */
+export type Waits = { turn?: { id: string; model?: string; effort?: string }; go?: string; context: Record<string, unknown> };
+export const WAITING: StateFormat<Waits | null> = {
+  name: "waiting messages",
+  version: 1,
+  initial: () => null,
+  check(d: any) {
+    const t = d?.turn ?? { id: "" };
+    if (!d?.context || typeof d.context !== "object" || typeof t.id !== "string" || !["undefined", "string"].includes(typeof d.go) || [t.model, t.effort].some((v) => v !== undefined && !(typeof v === "string" && OPT_RE.test(v)))) throw new Error("what waits");
+    return d;
+  },
+};
 
 const chunkName = /^(\d{12})-(\d{12})\.jsonl$/;
 const pad = (n: number) => String(n).padStart(12, "0");
@@ -68,6 +111,8 @@ const pad = (n: number) => String(n).padStart(12, "0");
 export class ConversationLog {
   readonly dir: string;
   meta: ChatMeta;
+  /** what no event says of what waits, if anything does (saveWaits) */
+  waits: Waits | null = null;
   private live: LogEvent[] = [];
   private chunks: { a: number; b: number; file: string }[] = [];
   last = 0;
@@ -84,10 +129,12 @@ export class ConversationLog {
     mkdirSync(join(dir, "chunks"), { recursive: true, mode: 0o700 });
     if (meta) { this.meta = meta; this.saveMeta(); }
     else {
-      const m = readState(join(dir, "meta.json"), CHAT_META);
+      const m = readMeta(join(dir, "meta.json"));
       if (!m) throw new Error(`${dir}: no conversation here`);
       if (m.log > LOG_FORMAT) throw new Error(`${dir}: its log was written by a newer host (format ${m.log}; this host reads up to ${LOG_FORMAT}): upgrade this host`);
       this.meta = m;
+      // (one that can't be read costs the messages what they came with, never the conversation)
+      try { this.waits = readState(join(dir, "waiting.json"), WAITING); } catch {}
     }
     for (const f of readdirSync(join(dir, "chunks"))) {
       const m = chunkName.exec(f);
@@ -131,7 +178,14 @@ export class ConversationLog {
   }
 
   /** Write the meta (or `next`, which becomes the meta only once it's on disk). */
-  saveMeta(next: ChatMeta = this.meta) { writeState(join(this.dir, "meta.json"), CHAT_META, next); this.meta = next; }
+  saveMeta(next: ChatMeta = this.meta) { writeState(join(this.dir, "meta.json"), isHeld(next) ? CHAT_META_HELD : CHAT_META, next); this.meta = next; }
+
+  /** Write what a restart needs of what waits; null: nothing. */
+  saveWaits(next: Waits | null) {
+    const f = join(this.dir, "waiting.json");
+    if (next) writeState(f, WAITING, next); else if (existsSync(f)) rmSync(f, { force: true });
+    this.waits = next;
+  }
 
   /** A new event: numbered, and on disk before anyone hears of it; with `sync` (messages and receipts, what a restart
    *  recovers from), synced to the disk too before this returns. */
@@ -198,6 +252,20 @@ export class ConversationLog {
       if (e?.seq !== n) throw new Error(`event ${n} isn't in its log`);
       return e;
     });
+  }
+
+  /** Events after `n` whose line has one of `words`, a chunk's at a time, each with the number of the last event looked at
+   *  (only those lines are parsed: a long log's few events of one kind, cheaply). */
+  *having(n: number, words: readonly string[]): Generator<{ events: LogEvent[]; upto: number }> {
+    const has = (l: string) => words.some((w) => l.includes(w));
+    let upto = n;
+    // (by its number, not its place: chunks are added while this is read)
+    for (let c; (c = this.chunks.find((c) => c.b > upto));) {
+      const text = readFileSync(c.file, "utf8"), events = has(text) ? text.split("\n").filter(has).map((l) => JSON.parse(l) as LogEvent).filter((e) => e.seq > upto) : [];
+      upto = c.b;
+      yield { events, upto };
+    }
+    if (this.last > upto) yield { events: this.live.filter((e) => e.seq > upto && has(JSON.stringify(e))), upto: this.last };
   }
 
   /** Events after `n`, in order, at most `max` of them and about `maxBytes` of JSON (always at least one): the rest

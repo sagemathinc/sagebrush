@@ -1,0 +1,1665 @@
+K[t](w) -> refused
+K[t](a) -> refused
+K[t](w^2 + 1) -> refused
+K[t](a*t) -> refused
+K[t](t + w) -> refused
+K[t](t) -> t
+K[t](t^2 + 1) -> t^2 + 1
+K[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+K[t](1/2*t) -> 1/2*t
+K[t](1/t) -> refused
+K[t](t/w) -> refused
+K[t](sin(t)) -> refused
+K[t](3) -> 3
+K[t](0) -> 0
+K[t](sqrt(2)*t) -> a*t
+K[t](pi) -> refused
+Frac(K[t])(w) -> refused
+Frac(K[t])(a*t) -> refused
+Frac(K[t])(t) -> t
+Frac(K[t])(1/3*t) -> 1/3*t
+Frac(K[t])(1/t) -> 1/t
+Frac(K[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(K[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(K[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(K[t])(1/w) -> refused
+Frac(K[t])(sin(t)) -> refused
+C3[t](w) -> refused
+C3[t](a) -> refused
+C3[t](w^2 + 1) -> refused
+C3[t](a*t) -> refused
+C3[t](t + w) -> refused
+C3[t](t) -> t
+C3[t](t^2 + 1) -> t^2 + 1
+C3[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+C3[t](1/2*t) -> 1/2*t
+C3[t](1/t) -> refused
+C3[t](t/w) -> refused
+C3[t](sin(t)) -> refused
+C3[t](3) -> 3
+C3[t](0) -> 0
+C3[t](sqrt(2)*t) -> refused
+C3[t](pi) -> refused
+Frac(C3[t])(w) -> refused
+Frac(C3[t])(a*t) -> refused
+Frac(C3[t])(t) -> t
+Frac(C3[t])(1/3*t) -> 1/3*t
+Frac(C3[t])(1/t) -> 1/t
+Frac(C3[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(C3[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(C3[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(C3[t])(1/w) -> refused
+Frac(C3[t])(sin(t)) -> refused
+QQbar[t](w) -> refused
+QQbar[t](a) -> refused
+QQbar[t](w^2 + 1) -> refused
+QQbar[t](a*t) -> refused
+QQbar[t](t + w) -> refused
+QQbar[t](t) -> t
+QQbar[t](t^2 + 1) -> t^2 + 1
+QQbar[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+QQbar[t](1/2*t) -> 1/2*t
+QQbar[t](1/t) -> refused
+QQbar[t](t/w) -> refused
+QQbar[t](sin(t)) -> ValueError
+QQbar[t](3) -> 3
+QQbar[t](0) -> 0
+QQbar[t](sqrt(2)*t) -> 1.414213562373095?*t
+QQbar[t](pi) -> refused
+Frac(QQbar[t])(w) -> refused
+Frac(QQbar[t])(a*t) -> refused
+Frac(QQbar[t])(t) -> t
+Frac(QQbar[t])(1/3*t) -> 1/3*t
+Frac(QQbar[t])(1/t) -> 1/t
+Frac(QQbar[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(QQbar[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(QQbar[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(QQbar[t])(1/w) -> refused
+Frac(QQbar[t])(sin(t)) -> ValueError
+AA[t](w) -> refused
+AA[t](a) -> refused
+AA[t](w^2 + 1) -> refused
+AA[t](a*t) -> refused
+AA[t](t + w) -> refused
+AA[t](t) -> t
+AA[t](t^2 + 1) -> t^2 + 1
+AA[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+AA[t](1/2*t) -> 1/2*t
+AA[t](1/t) -> refused
+AA[t](t/w) -> refused
+AA[t](sin(t)) -> ValueError
+AA[t](3) -> 3
+AA[t](0) -> 0
+AA[t](sqrt(2)*t) -> 1.414213562373095?*t
+AA[t](pi) -> refused
+Frac(AA[t])(w) -> refused
+Frac(AA[t])(a*t) -> refused
+Frac(AA[t])(t) -> t
+Frac(AA[t])(1/3*t) -> 1/3*t
+Frac(AA[t])(1/t) -> 1/t
+Frac(AA[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(AA[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(AA[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(AA[t])(1/w) -> refused
+Frac(AA[t])(sin(t)) -> ValueError
+GF5[t](w) -> refused
+GF5[t](a) -> refused
+GF5[t](w^2 + 1) -> refused
+GF5[t](a*t) -> refused
+GF5[t](t + w) -> refused
+GF5[t](t) -> t
+GF5[t](t^2 + 1) -> t^2 + 1
+GF5[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+GF5[t](1/2*t) -> 3*t
+GF5[t](1/t) -> ValueError
+GF5[t](t/w) -> refused
+GF5[t](sin(t)) -> refused
+GF5[t](3) -> 3
+GF5[t](0) -> 0
+GF5[t](sqrt(2)*t) -> refused
+GF5[t](pi) -> refused
+Frac(GF5[t])(w) -> refused
+Frac(GF5[t])(a*t) -> refused
+Frac(GF5[t])(t) -> t
+Frac(GF5[t])(1/3*t) -> 2*t
+Frac(GF5[t])(1/t) -> 1/t
+Frac(GF5[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(GF5[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(GF5[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(GF5[t])(1/w) -> refused
+Frac(GF5[t])(sin(t)) -> refused
+GF9[t](w) -> refused
+GF9[t](a) -> refused
+GF9[t](w^2 + 1) -> refused
+GF9[t](a*t) -> refused
+GF9[t](t + w) -> refused
+GF9[t](t) -> t
+GF9[t](t^2 + 1) -> t^2 + 1
+GF9[t]((t + 1)^3) -> t^3 + 1
+GF9[t](1/2*t) -> 2*t
+GF9[t](1/t) -> refused
+GF9[t](t/w) -> refused
+GF9[t](sin(t)) -> refused
+GF9[t](3) -> 0
+GF9[t](0) -> 0
+GF9[t](sqrt(2)*t) -> refused
+GF9[t](pi) -> refused
+Frac(GF9[t])(w) -> refused
+Frac(GF9[t])(a*t) -> refused
+Frac(GF9[t])(t) -> t
+Frac(GF9[t])(1/3*t) -> ZeroDivisionError
+Frac(GF9[t])(1/t) -> 1/t
+Frac(GF9[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(GF9[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(GF9[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(GF9[t])(1/w) -> refused
+Frac(GF9[t])(sin(t)) -> refused
+Z8[t](w) -> refused
+Z8[t](a) -> refused
+Z8[t](w^2 + 1) -> refused
+Z8[t](a*t) -> refused
+Z8[t](t + w) -> refused
+Z8[t](t) -> t
+Z8[t](t^2 + 1) -> t^2 + 1
+Z8[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+Z8[t](1/2*t) -> ZeroDivisionError
+Z8[t](1/t) -> refused
+Z8[t](t/w) -> refused
+Z8[t](sin(t)) -> refused
+Z8[t](3) -> 3
+Z8[t](0) -> 0
+Z8[t](sqrt(2)*t) -> refused
+Z8[t](pi) -> refused
+GF2[t](w) -> refused
+GF2[t](a) -> refused
+GF2[t](w^2 + 1) -> refused
+GF2[t](a*t) -> refused
+GF2[t](t + w) -> refused
+GF2[t](t) -> t
+GF2[t](t^2 + 1) -> t^2 + 1
+GF2[t]((t + 1)^3) -> t^3 + t^2 + t + 1
+GF2[t](1/2*t) -> ZeroDivisionError
+GF2[t](1/t) -> refused
+GF2[t](t/w) -> refused
+GF2[t](sin(t)) -> refused
+GF2[t](3) -> 1
+GF2[t](0) -> 0
+GF2[t](sqrt(2)*t) -> refused
+GF2[t](pi) -> refused
+Frac(GF2[t])(w) -> refused
+Frac(GF2[t])(a*t) -> refused
+Frac(GF2[t])(t) -> t
+Frac(GF2[t])(1/3*t) -> t
+Frac(GF2[t])(1/t) -> 1/t
+Frac(GF2[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(GF2[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(GF2[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(GF2[t])(1/w) -> refused
+Frac(GF2[t])(sin(t)) -> refused
+QQ[t](w) -> refused
+QQ[t](a) -> refused
+QQ[t](w^2 + 1) -> refused
+QQ[t](a*t) -> refused
+QQ[t](t + w) -> refused
+QQ[t](t) -> t
+QQ[t](t^2 + 1) -> t^2 + 1
+QQ[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+QQ[t](1/2*t) -> 1/2*t
+QQ[t](1/t) -> refused
+QQ[t](t/w) -> refused
+QQ[t](sin(t)) -> refused
+QQ[t](3) -> 3
+QQ[t](0) -> 0
+QQ[t](sqrt(2)*t) -> refused
+QQ[t](pi) -> refused
+Frac(QQ[t])(w) -> refused
+Frac(QQ[t])(a*t) -> refused
+Frac(QQ[t])(t) -> t
+Frac(QQ[t])(1/3*t) -> 1/3*t
+Frac(QQ[t])(1/t) -> 1/t
+Frac(QQ[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(QQ[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(QQ[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(QQ[t])(1/w) -> refused
+Frac(QQ[t])(sin(t)) -> refused
+ZZ[t](w) -> refused
+ZZ[t](a) -> refused
+ZZ[t](w^2 + 1) -> refused
+ZZ[t](a*t) -> refused
+ZZ[t](t + w) -> refused
+ZZ[t](t) -> t
+ZZ[t](t^2 + 1) -> t^2 + 1
+ZZ[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
+ZZ[t](1/2*t) -> refused
+ZZ[t](1/t) -> refused
+ZZ[t](t/w) -> refused
+ZZ[t](sin(t)) -> refused
+ZZ[t](3) -> 3
+ZZ[t](0) -> 0
+ZZ[t](sqrt(2)*t) -> refused
+ZZ[t](pi) -> refused
+Frac(ZZ[t])(w) -> refused
+Frac(ZZ[t])(a*t) -> refused
+Frac(ZZ[t])(t) -> t
+Frac(ZZ[t])(1/3*t) -> t/3
+Frac(ZZ[t])(1/t) -> 1/t
+Frac(ZZ[t])(t + 1/t^2) -> (t^3 + 1)/t^2
+Frac(ZZ[t])(1/(1/t + 1)) -> t/(t + 1)
+Frac(ZZ[t])((t^2 - 1)/(t - 1)) -> t + 1
+Frac(ZZ[t])(1/w) -> refused
+Frac(ZZ[t])(sin(t)) -> refused
+Zp[t](w) -> refused
+Zp[t](a) -> refused
+Zp[t](w^2 + 1) -> refused
+Zp[t](a*t) -> refused
+Zp[t](t + w) -> refused
+Zp[t](t) -> (1 + O(5^3))*t
+Zp[t](t^2 + 1) -> (1 + O(5^3))*t^2 + 1 + O(5^3)
+Zp[t]((t + 1)^3) -> (1 + O(5^3))*t^3 + (3 + O(5^3))*t^2 + (3 + O(5^3))*t + 1 + O(5^3)
+Zp[t](1/2*t) -> (3 + 2*5 + 2*5^2 + O(5^3))*t
+Zp[t](1/t) -> refused
+Zp[t](t/w) -> refused
+Zp[t](sin(t)) -> refused
+Zp[t](3) -> 3 + O(5^3)
+Zp[t](0) -> 0
+Zp[t](sqrt(2)*t) -> refused
+Zp[t](pi) -> refused
+QQ[[t]](w) -> refused
+QQ[[t]](w^2 + 1) -> refused
+QQ[[t]](a*t) -> refused
+QQ[[t]](t) -> t
+QQ[[t]]((t + 1)^3) -> 1 + 3*t + 3*t^2 + t^3
+QQ[[t]](3) -> 3
+QQ[[t]](1/t) -> refused
+QQ[[t]] g + w -> refused
+QQ[[t]] g == w -> False
+GF5[[t]](w) -> refused
+GF5[[t]](w^2 + 1) -> refused
+GF5[[t]](a*t) -> refused
+GF5[[t]](t) -> t
+GF5[[t]]((t + 1)^3) -> 1 + 3*t + 3*t^2 + t^3
+GF5[[t]](3) -> 3
+GF5[[t]](1/t) -> ValueError
+GF5[[t]] g + w -> refused
+GF5[[t]] g == w -> False
+QQ((t))(w) -> refused
+QQ((t))(w^2 + 1) -> refused
+QQ((t))(a*t) -> refused
+QQ((t))(t) -> t
+QQ((t))((t + 1)^3) -> 1 + 3*t + 3*t^2 + t^3
+QQ((t))(3) -> 3
+QQ((t))(1/t) -> refused
+QQ((t)) g + w -> refused
+QQ((t)) g == w -> False
+ZZ[[t]](w) -> refused
+ZZ[[t]](w^2 + 1) -> refused
+ZZ[[t]](a*t) -> refused
+ZZ[[t]](t) -> t
+ZZ[[t]]((t + 1)^3) -> 1 + 3*t + 3*t^2 + t^3
+ZZ[[t]](3) -> 3
+ZZ[[t]](1/t) -> refused
+ZZ[[t]] g + w -> refused
+ZZ[[t]] g == w -> False
+QQ[t]/(t^2 + t + 1)(w) -> refused
+QQ[t]/(t^2 + t + 1)(t) -> u
+QQ[t]/(t^2 + t + 1)(t^2) -> -u - 1
+QQ[t]/(t^2 + t + 1)(t*w) -> refused
+GF5[t]/(t^2 + t + 1)(w) -> refused
+GF5[t]/(t^2 + t + 1)(t) -> u
+GF5[t]/(t^2 + t + 1)(t^2) -> 4*u + 4
+GF5[t]/(t^2 + t + 1)(t*w) -> refused
+K x = t: x*w -> t*w
+K x = t: w*x -> t*w
+K x = t: x + w -> t + w
+K x = t: w - x -> -t + w
+K x = t: x/w -> t/w
+K x = t: w/x -> w/t
+K x = t: x == w -> t == w
+K x = t: w == x -> w == t
+K x = t: x != w -> t != w
+K x = t: x < w -> t < w
+K x = t: w >= x -> w >= t
+K x = t: bool(x == w) -> False
+K x = t: SR(2)*x -> 2*t
+K x = t: sin(x) -> sin(t)
+K x = t: SR(x) -> t
+K x = t: vector*w -> (t*w, w)
+K x = t: w*vector -> (t*w, w)
+K x = t: matrix*w -> [t*w]
+K x = t: matrix*vector -> (t*w)
+K x = F(t): x*w -> t*w
+K x = F(t): w*x -> t*w
+K x = F(t): x + w -> t + w
+K x = F(t): w - x -> -t + w
+K x = F(t): x/w -> t/w
+K x = F(t): w/x -> w/t
+K x = F(t): x == w -> t == w
+K x = F(t): w == x -> w == t
+K x = F(t): x != w -> t != w
+K x = F(t): x < w -> t < w
+K x = F(t): w >= x -> w >= t
+K x = F(t): bool(x == w) -> False
+K x = F(t): SR(2)*x -> 2*t
+K x = F(t): sin(x) -> sin(t)
+K x = F(t): SR(x) -> t
+K x = F(t): vector*w -> (t*w, w)
+K x = F(t): w*vector -> (t*w, w)
+K x = F(t): matrix*w -> [t*w]
+K x = F(t): matrix*vector -> (t*w)
+K x = F(1/t): x*w -> w/t
+K x = F(1/t): w*x -> w/t
+K x = F(1/t): x + w -> w + 1/t
+K x = F(1/t): w - x -> w - 1/t
+K x = F(1/t): x/w -> 1/(t*w)
+K x = F(1/t): w/x -> t*w
+K x = F(1/t): x == w -> (1/t) == w
+K x = F(1/t): w == x -> w == (1/t)
+K x = F(1/t): x != w -> (1/t) != w
+K x = F(1/t): x < w -> (1/t) < w
+K x = F(1/t): w >= x -> w >= (1/t)
+K x = F(1/t): bool(x == w) -> False
+K x = F(1/t): SR(2)*x -> 2/t
+K x = F(1/t): sin(x) -> sin(1/t)
+K x = F(1/t): SR(x) -> 1/t
+K x = F(1/t): vector*w -> (w/t, w)
+K x = F(1/t): w*vector -> (w/t, w)
+K x = F(1/t): matrix*w -> [w/t]
+K x = F(1/t): matrix*vector -> (w/t)
+K P(3)*w -> 3*w
+K t, 1/t, sin(t) in Frac -> [True, True, False]
+K t, 1/t in P -> [True, False]
+K vector(P, [w]) -> refused
+K vector(P, [t, 1]) -> (t, 1)
+K vector(F, [t, 1/t]) -> (t, 1/t)
+QQ x = t: x*w -> t*w
+QQ x = t: w*x -> t*w
+QQ x = t: x + w -> t + w
+QQ x = t: w - x -> -t + w
+QQ x = t: x/w -> t/w
+QQ x = t: w/x -> w/t
+QQ x = t: x == w -> t == w
+QQ x = t: w == x -> w == t
+QQ x = t: x != w -> t != w
+QQ x = t: x < w -> t < w
+QQ x = t: w >= x -> w >= t
+QQ x = t: bool(x == w) -> False
+QQ x = t: SR(2)*x -> 2*t
+QQ x = t: sin(x) -> sin(t)
+QQ x = t: SR(x) -> t
+QQ x = t: vector*w -> (t*w, w)
+QQ x = t: w*vector -> (t*w, w)
+QQ x = t: matrix*w -> [t*w]
+QQ x = t: matrix*vector -> (t*w)
+QQ x = F(t): x*w -> t*w
+QQ x = F(t): w*x -> t*w
+QQ x = F(t): x + w -> t + w
+QQ x = F(t): w - x -> -t + w
+QQ x = F(t): x/w -> t/w
+QQ x = F(t): w/x -> w/t
+QQ x = F(t): x == w -> t == w
+QQ x = F(t): w == x -> w == t
+QQ x = F(t): x != w -> t != w
+QQ x = F(t): x < w -> t < w
+QQ x = F(t): w >= x -> w >= t
+QQ x = F(t): bool(x == w) -> False
+QQ x = F(t): SR(2)*x -> 2*t
+QQ x = F(t): sin(x) -> sin(t)
+QQ x = F(t): SR(x) -> t
+QQ x = F(t): vector*w -> (t*w, w)
+QQ x = F(t): w*vector -> (t*w, w)
+QQ x = F(t): matrix*w -> [t*w]
+QQ x = F(t): matrix*vector -> (t*w)
+QQ x = F(1/t): x*w -> w/t
+QQ x = F(1/t): w*x -> w/t
+QQ x = F(1/t): x + w -> w + 1/t
+QQ x = F(1/t): w - x -> w - 1/t
+QQ x = F(1/t): x/w -> 1/(t*w)
+QQ x = F(1/t): w/x -> t*w
+QQ x = F(1/t): x == w -> (1/t) == w
+QQ x = F(1/t): w == x -> w == (1/t)
+QQ x = F(1/t): x != w -> (1/t) != w
+QQ x = F(1/t): x < w -> (1/t) < w
+QQ x = F(1/t): w >= x -> w >= (1/t)
+QQ x = F(1/t): bool(x == w) -> False
+QQ x = F(1/t): SR(2)*x -> 2/t
+QQ x = F(1/t): sin(x) -> sin(1/t)
+QQ x = F(1/t): SR(x) -> 1/t
+QQ x = F(1/t): vector*w -> (w/t, w)
+QQ x = F(1/t): w*vector -> (w/t, w)
+QQ x = F(1/t): matrix*w -> [w/t]
+QQ x = F(1/t): matrix*vector -> (w/t)
+QQ P(3)*w -> 3*w
+QQ t, 1/t, sin(t) in Frac -> [True, True, False]
+QQ t, 1/t in P -> [True, False]
+QQ vector(P, [w]) -> refused
+QQ vector(P, [t, 1]) -> (t, 1)
+QQ vector(F, [t, 1/t]) -> (t, 1/t)
+ZZ x = t: x*w -> t*w
+ZZ x = t: w*x -> t*w
+ZZ x = t: x + w -> t + w
+ZZ x = t: w - x -> -t + w
+ZZ x = t: x/w -> t/w
+ZZ x = t: w/x -> w/t
+ZZ x = t: x == w -> t == w
+ZZ x = t: w == x -> w == t
+ZZ x = t: x != w -> t != w
+ZZ x = t: x < w -> t < w
+ZZ x = t: w >= x -> w >= t
+ZZ x = t: bool(x == w) -> False
+ZZ x = t: SR(2)*x -> 2*t
+ZZ x = t: sin(x) -> sin(t)
+ZZ x = t: SR(x) -> t
+ZZ x = t: vector*w -> (t*w, w)
+ZZ x = t: w*vector -> (t*w, w)
+ZZ x = t: matrix*w -> [t*w]
+ZZ x = t: matrix*vector -> (t*w)
+ZZ x = F(t): x*w -> t*w
+ZZ x = F(t): w*x -> t*w
+ZZ x = F(t): x + w -> t + w
+ZZ x = F(t): w - x -> -t + w
+ZZ x = F(t): x/w -> t/w
+ZZ x = F(t): w/x -> w/t
+ZZ x = F(t): x == w -> t == w
+ZZ x = F(t): w == x -> w == t
+ZZ x = F(t): x != w -> t != w
+ZZ x = F(t): x < w -> t < w
+ZZ x = F(t): w >= x -> w >= t
+ZZ x = F(t): bool(x == w) -> False
+ZZ x = F(t): SR(2)*x -> 2*t
+ZZ x = F(t): sin(x) -> sin(t)
+ZZ x = F(t): SR(x) -> t
+ZZ x = F(t): vector*w -> (t*w, w)
+ZZ x = F(t): w*vector -> (t*w, w)
+ZZ x = F(t): matrix*w -> [t*w]
+ZZ x = F(t): matrix*vector -> (t*w)
+ZZ x = F(1/t): x*w -> w/t
+ZZ x = F(1/t): w*x -> w/t
+ZZ x = F(1/t): x + w -> w + 1/t
+ZZ x = F(1/t): w - x -> w - 1/t
+ZZ x = F(1/t): x/w -> 1/(t*w)
+ZZ x = F(1/t): w/x -> t*w
+ZZ x = F(1/t): x == w -> (1/t) == w
+ZZ x = F(1/t): w == x -> w == (1/t)
+ZZ x = F(1/t): x != w -> (1/t) != w
+ZZ x = F(1/t): x < w -> (1/t) < w
+ZZ x = F(1/t): w >= x -> w >= (1/t)
+ZZ x = F(1/t): bool(x == w) -> False
+ZZ x = F(1/t): SR(2)*x -> 2/t
+ZZ x = F(1/t): sin(x) -> sin(1/t)
+ZZ x = F(1/t): SR(x) -> 1/t
+ZZ x = F(1/t): vector*w -> (w/t, w)
+ZZ x = F(1/t): w*vector -> (w/t, w)
+ZZ x = F(1/t): matrix*w -> [w/t]
+ZZ x = F(1/t): matrix*vector -> (w/t)
+ZZ P(3)*w -> 3*w
+ZZ t, 1/t, sin(t) in Frac -> [True, True, False]
+ZZ t, 1/t in P -> [True, False]
+ZZ vector(P, [w]) -> refused
+ZZ vector(P, [t, 1]) -> (t, 1)
+ZZ vector(F, [t, 1/t]) -> (t, 1/t)
+GF5 x = t: x*w -> refused
+GF5 x = t: w*x -> refused
+GF5 x = t: x + w -> refused
+GF5 x = t: w - x -> refused
+GF5 x = t: x/w -> refused
+GF5 x = t: w/x -> refused
+GF5 x = t: x == w -> False
+GF5 x = t: w == x -> False
+GF5 x = t: x != w -> True
+GF5 x = t: x < w -> refused
+GF5 x = t: w >= x -> refused
+GF5 x = t: bool(x == w) -> False
+GF5 x = t: SR(2)*x -> refused
+GF5 x = t: sin(x) -> refused
+GF5 x = t: SR(x) -> refused
+GF5 x = t: vector*w -> refused
+GF5 x = t: w*vector -> refused
+GF5 x = t: matrix*w -> refused
+GF5 x = t: matrix*vector -> refused
+GF5 x = F(t): x*w -> refused
+GF5 x = F(t): w*x -> refused
+GF5 x = F(t): x + w -> refused
+GF5 x = F(t): w - x -> refused
+GF5 x = F(t): x/w -> refused
+GF5 x = F(t): w/x -> refused
+GF5 x = F(t): x == w -> False
+GF5 x = F(t): w == x -> False
+GF5 x = F(t): x != w -> True
+GF5 x = F(t): x < w -> refused
+GF5 x = F(t): w >= x -> refused
+GF5 x = F(t): bool(x == w) -> False
+GF5 x = F(t): SR(2)*x -> refused
+GF5 x = F(t): sin(x) -> refused
+GF5 x = F(t): SR(x) -> refused
+GF5 x = F(t): vector*w -> refused
+GF5 x = F(t): w*vector -> refused
+GF5 x = F(t): matrix*w -> refused
+GF5 x = F(t): matrix*vector -> refused
+GF5 x = F(1/t): x*w -> refused
+GF5 x = F(1/t): w*x -> refused
+GF5 x = F(1/t): x + w -> refused
+GF5 x = F(1/t): w - x -> refused
+GF5 x = F(1/t): x/w -> refused
+GF5 x = F(1/t): w/x -> refused
+GF5 x = F(1/t): x == w -> False
+GF5 x = F(1/t): w == x -> False
+GF5 x = F(1/t): x != w -> True
+GF5 x = F(1/t): x < w -> refused
+GF5 x = F(1/t): w >= x -> refused
+GF5 x = F(1/t): bool(x == w) -> False
+GF5 x = F(1/t): SR(2)*x -> refused
+GF5 x = F(1/t): sin(x) -> refused
+GF5 x = F(1/t): SR(x) -> refused
+GF5 x = F(1/t): vector*w -> refused
+GF5 x = F(1/t): w*vector -> refused
+GF5 x = F(1/t): matrix*w -> refused
+GF5 x = F(1/t): matrix*vector -> refused
+GF5 P(3)*w -> refused
+GF5 t, 1/t, sin(t) in Frac -> [False, False, False]
+GF5 t, 1/t in P -> [False, False]
+GF5 vector(P, [w]) -> refused
+GF5 vector(P, [t, 1]) -> (t, 1)
+GF5 vector(F, [t, 1/t]) -> (t, 1/t)
+GF9 x = t: x*w -> refused
+GF9 x = t: w*x -> refused
+GF9 x = t: x + w -> refused
+GF9 x = t: w - x -> refused
+GF9 x = t: x/w -> refused
+GF9 x = t: w/x -> refused
+GF9 x = t: x == w -> False
+GF9 x = t: w == x -> False
+GF9 x = t: x != w -> True
+GF9 x = t: x < w -> refused
+GF9 x = t: w >= x -> refused
+GF9 x = t: bool(x == w) -> False
+GF9 x = t: SR(2)*x -> refused
+GF9 x = t: sin(x) -> refused
+GF9 x = t: SR(x) -> refused
+GF9 x = t: vector*w -> refused
+GF9 x = t: w*vector -> refused
+GF9 x = t: matrix*w -> refused
+GF9 x = t: matrix*vector -> refused
+GF9 x = F(t): x*w -> refused
+GF9 x = F(t): w*x -> refused
+GF9 x = F(t): x + w -> refused
+GF9 x = F(t): w - x -> refused
+GF9 x = F(t): x/w -> refused
+GF9 x = F(t): w/x -> refused
+GF9 x = F(t): x == w -> False
+GF9 x = F(t): w == x -> False
+GF9 x = F(t): x != w -> True
+GF9 x = F(t): x < w -> refused
+GF9 x = F(t): w >= x -> refused
+GF9 x = F(t): bool(x == w) -> False
+GF9 x = F(t): SR(2)*x -> refused
+GF9 x = F(t): sin(x) -> refused
+GF9 x = F(t): SR(x) -> refused
+GF9 x = F(t): vector*w -> refused
+GF9 x = F(t): w*vector -> refused
+GF9 x = F(t): matrix*w -> refused
+GF9 x = F(t): matrix*vector -> refused
+GF9 x = F(1/t): x*w -> refused
+GF9 x = F(1/t): w*x -> refused
+GF9 x = F(1/t): x + w -> refused
+GF9 x = F(1/t): w - x -> refused
+GF9 x = F(1/t): x/w -> refused
+GF9 x = F(1/t): w/x -> refused
+GF9 x = F(1/t): x == w -> False
+GF9 x = F(1/t): w == x -> False
+GF9 x = F(1/t): x != w -> True
+GF9 x = F(1/t): x < w -> refused
+GF9 x = F(1/t): w >= x -> refused
+GF9 x = F(1/t): bool(x == w) -> False
+GF9 x = F(1/t): SR(2)*x -> refused
+GF9 x = F(1/t): sin(x) -> refused
+GF9 x = F(1/t): SR(x) -> refused
+GF9 x = F(1/t): vector*w -> refused
+GF9 x = F(1/t): w*vector -> refused
+GF9 x = F(1/t): matrix*w -> refused
+GF9 x = F(1/t): matrix*vector -> refused
+GF9 P(3)*w -> refused
+GF9 t, 1/t, sin(t) in Frac -> [False, False, False]
+GF9 t, 1/t in P -> [False, False]
+GF9 vector(P, [w]) -> refused
+GF9 vector(P, [t, 1]) -> (t, 1)
+GF9 vector(F, [t, 1/t]) -> (t, 1/t)
+vector(QQ, [w]) -> refused
+vector(ZZ, [SR(3), 2]) -> (3, 2)
+QQ[t]/f, t -> u
+QQ[t]/f, t: in -> False
+QQ[t]/f, t: g + v -> refused
+QQ[t]/f, t: v - g -> refused
+QQ[t]/f, t: v*g -> refused
+QQ[t]/f, t: g/v -> refused
+QQ[t]/f, t: g == v -> False
+QQ[t]/f, t: v == g -> False
+QQ[t]/f, t: g != v -> True
+QQ[t]/f, 3 -> 3
+QQ[t]/f, 3: in -> False
+QQ[t]/f, 3: g + v -> refused
+QQ[t]/f, 3: v - g -> refused
+QQ[t]/f, 3: v*g -> refused
+QQ[t]/f, 3: g/v -> refused
+QQ[t]/f, 3: g == v -> False
+QQ[t]/f, 3: v == g -> False
+QQ[t]/f, 3: g != v -> True
+QQ[t]/f, (t^2 - 1)/(t - 1) -> u + 1
+QQ[t]/f, (t^2 - 1)/(t - 1): in -> False
+QQ[t]/f, (t^2 - 1)/(t - 1): g + v -> refused
+QQ[t]/f, (t^2 - 1)/(t - 1): v - g -> refused
+QQ[t]/f, (t^2 - 1)/(t - 1): v*g -> refused
+QQ[t]/f, (t^2 - 1)/(t - 1): g/v -> refused
+QQ[t]/f, (t^2 - 1)/(t - 1): g == v -> False
+QQ[t]/f, (t^2 - 1)/(t - 1): v == g -> False
+QQ[t]/f, (t^2 - 1)/(t - 1): g != v -> True
+GF5[t]/f, t -> u
+GF5[t]/f, t: in -> False
+GF5[t]/f, t: g + v -> refused
+GF5[t]/f, t: v - g -> refused
+GF5[t]/f, t: v*g -> refused
+GF5[t]/f, t: g/v -> refused
+GF5[t]/f, t: g == v -> False
+GF5[t]/f, t: v == g -> False
+GF5[t]/f, t: g != v -> True
+GF5[t]/f, 3 -> 3
+GF5[t]/f, 3: in -> False
+GF5[t]/f, 3: g + v -> refused
+GF5[t]/f, 3: v - g -> refused
+GF5[t]/f, 3: v*g -> refused
+GF5[t]/f, 3: g/v -> refused
+GF5[t]/f, 3: g == v -> False
+GF5[t]/f, 3: v == g -> False
+GF5[t]/f, 3: g != v -> True
+GF5[t]/f, (t^2 - 1)/(t - 1) -> u + 1
+GF5[t]/f, (t^2 - 1)/(t - 1): in -> False
+GF5[t]/f, (t^2 - 1)/(t - 1): g + v -> refused
+GF5[t]/f, (t^2 - 1)/(t - 1): v - g -> refused
+GF5[t]/f, (t^2 - 1)/(t - 1): v*g -> refused
+GF5[t]/f, (t^2 - 1)/(t - 1): g/v -> refused
+GF5[t]/f, (t^2 - 1)/(t - 1): g == v -> False
+GF5[t]/f, (t^2 - 1)/(t - 1): v == g -> False
+GF5[t]/f, (t^2 - 1)/(t - 1): g != v -> True
+GF9[t]/f, t -> u
+GF9[t]/f, t: in -> False
+GF9[t]/f, t: g + v -> refused
+GF9[t]/f, t: v - g -> refused
+GF9[t]/f, t: v*g -> refused
+GF9[t]/f, t: g/v -> refused
+GF9[t]/f, t: g == v -> False
+GF9[t]/f, t: v == g -> False
+GF9[t]/f, t: g != v -> True
+GF9[t]/f, 3 -> 0
+GF9[t]/f, 3: in -> False
+GF9[t]/f, 3: g + v -> refused
+GF9[t]/f, 3: v - g -> refused
+GF9[t]/f, 3: v*g -> refused
+GF9[t]/f, 3: g/v -> refused
+GF9[t]/f, 3: g == v -> False
+GF9[t]/f, 3: v == g -> False
+GF9[t]/f, 3: g != v -> True
+GF9[t]/f, (t^2 - 1)/(t - 1) -> u + 1
+GF9[t]/f, (t^2 - 1)/(t - 1): in -> False
+GF9[t]/f, (t^2 - 1)/(t - 1): g + v -> refused
+GF9[t]/f, (t^2 - 1)/(t - 1): v - g -> refused
+GF9[t]/f, (t^2 - 1)/(t - 1): v*g -> refused
+GF9[t]/f, (t^2 - 1)/(t - 1): g/v -> refused
+GF9[t]/f, (t^2 - 1)/(t - 1): g == v -> False
+GF9[t]/f, (t^2 - 1)/(t - 1): v == g -> False
+GF9[t]/f, (t^2 - 1)/(t - 1): g != v -> True
+AA[t]/f, t -> u
+AA[t]/f, t: in -> False
+AA[t]/f, t: g + v -> refused
+AA[t]/f, t: v - g -> refused
+AA[t]/f, t: v*g -> refused
+AA[t]/f, t: g/v -> refused
+AA[t]/f, t: g == v -> False
+AA[t]/f, t: v == g -> False
+AA[t]/f, t: g != v -> True
+AA[t]/f, 3 -> 3
+AA[t]/f, 3: in -> False
+AA[t]/f, 3: g + v -> refused
+AA[t]/f, 3: v - g -> refused
+AA[t]/f, 3: v*g -> refused
+AA[t]/f, 3: g/v -> refused
+AA[t]/f, 3: g == v -> False
+AA[t]/f, 3: v == g -> False
+AA[t]/f, 3: g != v -> True
+AA[t]/f, (t^2 - 1)/(t - 1) -> u + 1
+AA[t]/f, (t^2 - 1)/(t - 1): in -> False
+AA[t]/f, (t^2 - 1)/(t - 1): g + v -> refused
+AA[t]/f, (t^2 - 1)/(t - 1): v - g -> refused
+AA[t]/f, (t^2 - 1)/(t - 1): v*g -> refused
+AA[t]/f, (t^2 - 1)/(t - 1): g/v -> refused
+AA[t]/f, (t^2 - 1)/(t - 1): g == v -> False
+AA[t]/f, (t^2 - 1)/(t - 1): v == g -> False
+AA[t]/f, (t^2 - 1)/(t - 1): g != v -> True
+QQ[[t]], t -> t
+QQ[[t]], t: in -> False
+QQ[[t]], t: g + v -> refused
+QQ[[t]], t: v - g -> refused
+QQ[[t]], t: v*g -> refused
+QQ[[t]], t: g/v -> refused
+QQ[[t]], t: g == v -> False
+QQ[[t]], t: v == g -> False
+QQ[[t]], t: g != v -> True
+QQ[[t]], 3 -> 3
+QQ[[t]], 3: g == v -> False
+QQ[[t]], 3: v == g -> False
+QQ[[t]], 3: g != v -> True
+QQ[[t]], (t^2 - 1)/(t - 1) -> 1 + t
+QQ[[t]], (t^2 - 1)/(t - 1): in -> False
+QQ[[t]], (t^2 - 1)/(t - 1): g + v -> refused
+QQ[[t]], (t^2 - 1)/(t - 1): v - g -> refused
+QQ[[t]], (t^2 - 1)/(t - 1): v*g -> refused
+QQ[[t]], (t^2 - 1)/(t - 1): g/v -> refused
+QQ[[t]], (t^2 - 1)/(t - 1): g == v -> False
+QQ[[t]], (t^2 - 1)/(t - 1): v == g -> False
+QQ[[t]], (t^2 - 1)/(t - 1): g != v -> True
+GF5[[t]], t -> t
+GF5[[t]], t: in -> False
+GF5[[t]], t: g + v -> refused
+GF5[[t]], t: v - g -> refused
+GF5[[t]], t: v*g -> refused
+GF5[[t]], t: g/v -> refused
+GF5[[t]], t: g == v -> False
+GF5[[t]], t: v == g -> False
+GF5[[t]], t: g != v -> True
+GF5[[t]], 3 -> 3
+GF5[[t]], 3: g == v -> False
+GF5[[t]], 3: v == g -> False
+GF5[[t]], 3: g != v -> True
+GF5[[t]], (t^2 - 1)/(t - 1) -> 1 + t
+GF5[[t]], (t^2 - 1)/(t - 1): in -> False
+GF5[[t]], (t^2 - 1)/(t - 1): g + v -> refused
+GF5[[t]], (t^2 - 1)/(t - 1): v - g -> refused
+GF5[[t]], (t^2 - 1)/(t - 1): v*g -> refused
+GF5[[t]], (t^2 - 1)/(t - 1): g/v -> refused
+GF5[[t]], (t^2 - 1)/(t - 1): g == v -> False
+GF5[[t]], (t^2 - 1)/(t - 1): v == g -> False
+GF5[[t]], (t^2 - 1)/(t - 1): g != v -> True
+QQ((t)), t -> t
+QQ((t)), t: in -> False
+QQ((t)), t: g + v -> refused
+QQ((t)), t: v - g -> refused
+QQ((t)), t: v*g -> refused
+QQ((t)), t: g/v -> refused
+QQ((t)), t: g == v -> False
+QQ((t)), t: v == g -> False
+QQ((t)), t: g != v -> True
+QQ((t)), 3 -> 3
+QQ((t)), 3: g == v -> False
+QQ((t)), 3: v == g -> False
+QQ((t)), 3: g != v -> True
+QQ((t)), (t^2 - 1)/(t - 1) -> 1 + t
+QQ((t)), (t^2 - 1)/(t - 1): in -> False
+QQ((t)), (t^2 - 1)/(t - 1): g + v -> refused
+QQ((t)), (t^2 - 1)/(t - 1): v - g -> refused
+QQ((t)), (t^2 - 1)/(t - 1): v*g -> refused
+QQ((t)), (t^2 - 1)/(t - 1): g/v -> refused
+QQ((t)), (t^2 - 1)/(t - 1): g == v -> False
+QQ((t)), (t^2 - 1)/(t - 1): v == g -> False
+QQ((t)), (t^2 - 1)/(t - 1): g != v -> True
+GF5((t)), t -> t
+GF5((t)), t: in -> False
+GF5((t)), t: g + v -> refused
+GF5((t)), t: v - g -> refused
+GF5((t)), t: v*g -> refused
+GF5((t)), t: g/v -> refused
+GF5((t)), t: g == v -> False
+GF5((t)), t: v == g -> False
+GF5((t)), t: g != v -> True
+GF5((t)), 3 -> 3
+GF5((t)), 3: g == v -> False
+GF5((t)), 3: v == g -> False
+GF5((t)), 3: g != v -> True
+GF5((t)), (t^2 - 1)/(t - 1) -> 1 + t
+GF5((t)), (t^2 - 1)/(t - 1): in -> False
+GF5((t)), (t^2 - 1)/(t - 1): g + v -> refused
+GF5((t)), (t^2 - 1)/(t - 1): v - g -> refused
+GF5((t)), (t^2 - 1)/(t - 1): v*g -> refused
+GF5((t)), (t^2 - 1)/(t - 1): g/v -> refused
+GF5((t)), (t^2 - 1)/(t - 1): g == v -> False
+GF5((t)), (t^2 - 1)/(t - 1): v == g -> False
+GF5((t)), (t^2 - 1)/(t - 1): g != v -> True
+SR -> (True, True, False, False, t*t, 1/(t - t), True, w)
+QQ[s][t](s*t + 1) -> s*t + 1
+Frac(QQ[s][t])(s*t + 1) -> s*t + 1
+QQ[s][t](1/2*t + 1) -> 1/2*t + 1
+Frac(QQ[s][t])(1/2*t + 1) -> 1/2*t + 1
+QQ[s][t]((t^2 - 1)/(t - 1)) -> t + 1
+Frac(QQ[s][t])((t^2 - 1)/(t - 1)) -> t + 1
+QQ[s][t](1/t) -> refused
+Frac(QQ[s][t])(1/t) -> 1/t
+QQ[s][t](1/(s*t + 1)) -> refused
+Frac(QQ[s][t])(1/(s*t + 1)) -> 1/(s*t + 1)
+QQ[s][t](w) -> refused
+Frac(QQ[s][t])(w) -> refused
+QQ[s][t](t + 1/5) -> t + 1/5
+Frac(QQ[s][t])(t + 1/5) -> t + 1/5
+Frac(QQ[s][t])(t/s) -> t/s
+QQ(s)[t](s*t + 1) -> s*t + 1
+Frac(QQ(s)[t])(s*t + 1) -> s*t + 1
+QQ(s)[t](1/2*t + 1) -> 1/2*t + 1
+Frac(QQ(s)[t])(1/2*t + 1) -> 1/2*t + 1
+QQ(s)[t]((t^2 - 1)/(t - 1)) -> t + 1
+Frac(QQ(s)[t])((t^2 - 1)/(t - 1)) -> t + 1
+QQ(s)[t](1/t) -> refused
+Frac(QQ(s)[t])(1/t) -> 1/t
+QQ(s)[t](1/(s*t + 1)) -> refused
+Frac(QQ(s)[t])(1/(s*t + 1)) -> 1/s/(t + 1/s)
+QQ(s)[t](w) -> refused
+Frac(QQ(s)[t])(w) -> refused
+QQ(s)[t](t + 1/5) -> t + 1/5
+Frac(QQ(s)[t])(t + 1/5) -> t + 1/5
+Frac(QQ(s)[t])(t/s) -> 1/s*t
+GF5[s][t](s*t + 1) -> s*t + 1
+Frac(GF5[s][t])(s*t + 1) -> s*t + 1
+GF5[s][t](1/2*t + 1) -> 3*t + 1
+Frac(GF5[s][t])(1/2*t + 1) -> 3*t + 1
+GF5[s][t]((t^2 - 1)/(t - 1)) -> t + 1
+Frac(GF5[s][t])((t^2 - 1)/(t - 1)) -> t + 1
+GF5[s][t](1/t) -> refused
+Frac(GF5[s][t])(1/t) -> 1/t
+GF5[s][t](1/(s*t + 1)) -> refused
+Frac(GF5[s][t])(1/(s*t + 1)) -> 1/(s*t + 1)
+GF5[s][t](w) -> refused
+Frac(GF5[s][t])(w) -> refused
+GF5[s][t](t + 1/5) -> ZeroDivisionError
+Frac(GF5[s][t])(t + 1/5) -> ZeroDivisionError
+Frac(GF5[s][t])(t/s) -> t/s
+ZZ[s][t](s*t + 1) -> s*t + 1
+Frac(ZZ[s][t])(s*t + 1) -> s*t + 1
+ZZ[s][t](1/2*t + 1) -> refused
+Frac(ZZ[s][t])(1/2*t + 1) -> (t + 2)/2
+ZZ[s][t]((t^2 - 1)/(t - 1)) -> t + 1
+Frac(ZZ[s][t])((t^2 - 1)/(t - 1)) -> t + 1
+ZZ[s][t](1/t) -> refused
+Frac(ZZ[s][t])(1/t) -> 1/t
+ZZ[s][t](1/(s*t + 1)) -> refused
+Frac(ZZ[s][t])(1/(s*t + 1)) -> 1/(s*t + 1)
+ZZ[s][t](w) -> refused
+Frac(ZZ[s][t])(w) -> refused
+ZZ[s][t](t + 1/5) -> refused
+Frac(ZZ[s][t])(t + 1/5) -> (5*t + 1)/5
+Frac(ZZ[s][t])(t/s) -> t/s
+QQ(s)[t](t/s) -> 1/s*t
+GF5[s][t] g, t -> (False, False, False)
+GF5[s][t] g + t -> refused
+GF5[s][t] t - g -> refused
+GF5[s][t] g, s*t + 1 -> (False, False, False)
+GF5[s][t] g + s*t + 1 -> refused
+GF5[s][t] s*t + 1 - g -> refused
+GF5[s][t] g, w -> (False, False, False)
+GF5[s][t] g + w -> refused
+GF5[s][t] w - g -> refused
+ZZ[t](1/2*t + 1) -> refused
+Frac(ZZ[t])(1/2*t + 1) -> (t + 2)/2
+ZZ[t](1/2*t + 1/3) -> refused
+Frac(ZZ[t])(1/2*t + 1/3) -> (3*t + 2)/6
+ZZ[t](1/t + 1/2) -> refused
+Frac(ZZ[t])(1/t + 1/2) -> (t + 2)/(2*t)
+ZZ[t]((3*t + 2)/(t - 14)) -> refused
+Frac(ZZ[t])((3*t + 2)/(t - 14)) -> (3*t + 2)/(t - 14)
+ZZ[t](t + 1) -> t + 1
+Frac(ZZ[t])(t + 1) -> t + 1
+ZZ[t](t + 1) -> t + 1
+Frac(ZZ[t])(t + 1) -> t + 1
+ZZ[t](1/2*t) -> refused
+Frac(ZZ[t])(1/2*t) -> t/2
+GF5[t](t + 1/5) -> ZeroDivisionError
+GF5[t](1/2*t) -> 3*t
+GF5[t](1/3*t) -> 2*t
+GF5[t](1/t) -> ValueError
+GF5[t](sin(t)) -> refused
+GF5[t]((t^2 - 1)/(t - 1)) -> t + 1
+GF5[t](t + 1/t) -> ValueError
+GF9[t](t + 1/5) -> t + 2
+GF9[t](1/2*t) -> 2*t
+GF9[t](1/3*t) -> ZeroDivisionError
+GF9[t](1/t) -> refused
+GF9[t](sin(t)) -> refused
+GF9[t]((t^2 - 1)/(t - 1)) -> t + 1
+GF9[t](t + 1/t) -> refused
+Z8[t](t + 1/5) -> t + 5
+Z8[t](1/2*t) -> ZeroDivisionError
+Z8[t](1/3*t) -> 3*t
+Z8[t](1/t) -> refused
+Z8[t](sin(t)) -> refused
+Z8[t](t + 1/t) -> refused
+AA[t](t + 1/5) -> t + 1/5
+AA[t](1/2*t) -> 1/2*t
+AA[t](1/3*t) -> 1/3*t
+AA[t](1/t) -> refused
+AA[t](sin(t)) -> ValueError
+AA[t]((t^2 - 1)/(t - 1)) -> t + 1
+AA[t](t + 1/t) -> refused
+Zp[t](t + 1/5) -> ValueError
+Zp[t](1/2*t) -> (3 + 2*5 + 2*5^2 + O(5^3))*t
+Zp[t](1/3*t) -> (2 + 3*5 + 5^2 + O(5^3))*t
+Zp[t](1/t) -> refused
+Zp[t](sin(t)) -> refused
+Zp[t](t + 1/t) -> refused
+Qp[t](t + 1/5) -> (1 + O(5^3))*t + 5^-1 + O(5^2)
+Qp[t](1/2*t) -> (3 + 2*5 + 2*5^2 + O(5^3))*t
+Qp[t](1/3*t) -> (2 + 3*5 + 5^2 + O(5^3))*t
+Qp[t](1/t) -> refused
+Qp[t](sin(t)) -> refused
+Qp[t](t + 1/t) -> refused
+vector(GF5[t], [t, 1]) -> (t, 1)
+vector(GF5[t], [t, 1]) ring -> True
+5*vector(GF5[t], [t, 1]) -> (0, 0)
+vector(GF5[t], [3, 1]) -> (3, 1)
+vector(GF5[t], [3, 1]) ring -> True
+5*vector(GF5[t], [3, 1]) -> (0, 0)
+vector(GF5[t], [pi, 1]) -> refused
+vector(GF5[t], [pi, 1]) ring -> refused
+5*vector(GF5[t], [pi, 1]) -> refused
+vector(GF5[t], [1/t, 1]) -> ValueError
+vector(GF5[t], [1/t, 1]) ring -> ValueError
+5*vector(GF5[t], [1/t, 1]) -> ValueError
+vector(QQ[t], [t, 1]) -> (t, 1)
+vector(QQ[t], [t, 1]) ring -> True
+5*vector(QQ[t], [t, 1]) -> (5*t, 5)
+vector(QQ[t], [3, 1]) -> (3, 1)
+vector(QQ[t], [3, 1]) ring -> True
+5*vector(QQ[t], [3, 1]) -> (15, 5)
+vector(QQ[t], [pi, 1]) -> refused
+vector(QQ[t], [pi, 1]) ring -> refused
+5*vector(QQ[t], [pi, 1]) -> refused
+vector(QQ[t], [1/t, 1]) -> refused
+vector(QQ[t], [1/t, 1]) ring -> refused
+5*vector(QQ[t], [1/t, 1]) -> refused
+vector(Frac(QQ[t]), [t, 1]) -> (t, 1)
+vector(Frac(QQ[t]), [t, 1]) ring -> True
+5*vector(Frac(QQ[t]), [t, 1]) -> (5*t, 5)
+vector(Frac(QQ[t]), [3, 1]) -> (3, 1)
+vector(Frac(QQ[t]), [3, 1]) ring -> True
+5*vector(Frac(QQ[t]), [3, 1]) -> (15, 5)
+vector(Frac(QQ[t]), [pi, 1]) -> refused
+vector(Frac(QQ[t]), [pi, 1]) ring -> refused
+5*vector(Frac(QQ[t]), [pi, 1]) -> refused
+vector(Frac(QQ[t]), [1/t, 1]) -> (1/t, 1)
+vector(Frac(QQ[t]), [1/t, 1]) ring -> True
+5*vector(Frac(QQ[t]), [1/t, 1]) -> (5/t, 5)
+vector(RR, [t, 1]) -> refused
+vector(RR, [t, 1]) ring -> refused
+5*vector(RR, [t, 1]) -> refused
+vector(RR, [3, 1]) -> (3.00000000000000, 1.00000000000000)
+vector(RR, [3, 1]) ring -> True
+5*vector(RR, [3, 1]) -> (15.0000000000000, 5.00000000000000)
+vector(RR, [pi, 1]) -> (3.14159265358979, 1.00000000000000)
+vector(RR, [pi, 1]) ring -> True
+5*vector(RR, [pi, 1]) -> (15.7079632679490, 5.00000000000000)
+vector(RR, [1/t, 1]) -> refused
+vector(RR, [1/t, 1]) ring -> refused
+5*vector(RR, [1/t, 1]) -> refused
+vector(ZZ, [t, 1]) -> refused
+vector(ZZ, [t, 1]) ring -> refused
+5*vector(ZZ, [t, 1]) -> refused
+vector(ZZ, [3, 1]) -> (3, 1)
+vector(ZZ, [3, 1]) ring -> True
+5*vector(ZZ, [3, 1]) -> (15, 5)
+vector(ZZ, [pi, 1]) -> refused
+vector(ZZ, [pi, 1]) ring -> refused
+5*vector(ZZ, [pi, 1]) -> refused
+vector(ZZ, [1/t, 1]) -> refused
+vector(ZZ, [1/t, 1]) ring -> refused
+5*vector(ZZ, [1/t, 1]) -> refused
+RealField(30) pi -> (3.1415927, True, True)
+RealField(30) pi constant -> (True, True, True, (3.1415927, 1.0000000))
+RealField(30) e -> (2.7182818, True, True)
+RealField(30) e constant -> (True, True, True, (2.7182818, 1.0000000))
+RealField(30) sqrt(2) -> (1.4142136, True, True)
+RealField(30) sqrt(2) constant -> (True, True, True, (1.4142136, 1.0000000))
+RealField(30) pi*t -> (3.1415927*t, True, True)
+RealField(30) sqrt(2)*t^2 + e*t + pi -> (1.4142136*t^2 + 2.7182818*t + 3.1415927, True, True)
+RealField(30) t/3 + 1/7 -> (0.33333333*t + 0.14285714, True, True)
+RealField(30) (10^30 + 1)*t + sin(1) -> (1.0000000e30*t + 0.84147098, True, True)
+RealField(30) 't + 1/3' -> t + 0.33333333
+RealField(30) '0.1*t^2 + 2/7' -> 0.10000000*t^2 + 0.28571429
+RealField(30) '1.5e30*t + 1e-3' -> 1.5000000e30*t + 0.0010000000
+RealField(30) '1/3' -> 0.33333333
+ComplexField(30) pi -> (3.1415927, True, True)
+ComplexField(30) pi constant -> (True, True, True, (3.1415927, 1.0000000))
+ComplexField(30) e -> (2.7182818, True, True)
+ComplexField(30) e constant -> (True, True, True, (2.7182818, 1.0000000))
+ComplexField(30) sqrt(2) -> (1.4142136, True, True)
+ComplexField(30) sqrt(2) constant -> (True, True, True, (1.4142136, 1.0000000))
+ComplexField(30) pi*t -> (3.1415927*t, True, True)
+ComplexField(30) sqrt(2)*t^2 + e*t + pi -> (1.4142136*t^2 + 2.7182818*t + 3.1415927, True, True)
+ComplexField(30) t/3 + 1/7 -> (0.33333333*t + 0.14285714, True, True)
+ComplexField(30) (10^30 + 1)*t + sin(1) -> (1.0000000e30*t + 0.84147098, True, True)
+ComplexField(30) 't + 1/3' -> t + 0.33333333
+ComplexField(30) '0.1*t^2 + 2/7' -> 0.10000000*t^2 + 0.28571429
+ComplexField(30) '1.5e30*t + 1e-3' -> 1.5000000e30*t + 0.0010000000
+ComplexField(30) '1/3' -> 0.33333333
+Frac(RealField(30)[t]) -> (3.1415927, 3.1415927*t, 3.1415927/t)
+RIF(30) series -> (3.14159266?, 3.14159266? + 1.41421357?*t^2, 0.333333334?*t)
+RIF(30) series w -> refused
+RIF(30) series -> (3.14159266?, 3.14159266? + 1.41421357?*t^2, 0.333333334?*t)
+RIF(30) series w -> refused
+RealField(53) pi -> (3.14159265358979, True, True)
+RealField(53) pi constant -> (True, True, True, (3.14159265358979, 1.00000000000000))
+RealField(53) e -> (2.71828182845905, True, True)
+RealField(53) e constant -> (True, True, True, (2.71828182845905, 1.00000000000000))
+RealField(53) sqrt(2) -> (1.41421356237310, True, True)
+RealField(53) sqrt(2) constant -> (True, True, True, (1.41421356237310, 1.00000000000000))
+RealField(53) pi*t -> (3.14159265358979*t, True, True)
+RealField(53) sqrt(2)*t^2 + e*t + pi -> (1.41421356237310*t^2 + 2.71828182845905*t + 3.14159265358979, True, True)
+RealField(53) t/3 + 1/7 -> (0.333333333333333*t + 0.142857142857143, True, True)
+RealField(53) (10^30 + 1)*t + sin(1) -> (1.00000000000000e30*t + 0.841470984807897, True, True)
+RealField(53) 't + 1/3' -> t + 0.333333333333333
+RealField(53) '0.1*t^2 + 2/7' -> 0.100000000000000*t^2 + 0.285714285714286
+RealField(53) '1.5e30*t + 1e-3' -> 1.50000000000000e30*t + 0.00100000000000000
+RealField(53) '1/3' -> 0.333333333333333
+ComplexField(53) pi -> (3.14159265358979, True, True)
+ComplexField(53) pi constant -> (True, True, True, (3.14159265358979, 1.00000000000000))
+ComplexField(53) e -> (2.71828182845905, True, True)
+ComplexField(53) e constant -> (True, True, True, (2.71828182845905, 1.00000000000000))
+ComplexField(53) pi*t -> (3.14159265358979*t, True, True)
+ComplexField(53) t/3 + 1/7 -> (0.333333333333333*t + 0.142857142857143, True, True)
+ComplexField(53) (10^30 + 1)*t + sin(1) -> (1.00000000000000e30*t + 0.841470984807897, True, True)
+ComplexField(53) 't + 1/3' -> t + 0.333333333333333
+ComplexField(53) '0.1*t^2 + 2/7' -> 0.100000000000000*t^2 + 0.285714285714286
+ComplexField(53) '1.5e30*t + 1e-3' -> 1.50000000000000e30*t + 0.00100000000000000
+ComplexField(53) '1/3' -> 0.333333333333333
+Frac(RealField(53)[t]) -> (3.14159265358979, 3.14159265358979*t, 3.14159265358979/t)
+RIF(53) series -> (3.141592653589794?, 3.141592653589794? + 1.414213562373095?*t^2, 0.3333333333333334?*t)
+RIF(53) series w -> refused
+RIF(53) series -> (3.141592653589794?, 3.141592653589794? + 1.414213562373095?*t^2, 0.3333333333333334?*t)
+RIF(53) series w -> refused
+RealField(100) pi -> (3.1415926535897932384626433833, True, True)
+RealField(100) pi constant -> (True, True, True, (3.1415926535897932384626433833, 1.0000000000000000000000000000))
+RealField(100) e -> (2.7182818284590452353602874714, True, True)
+RealField(100) e constant -> (True, True, True, (2.7182818284590452353602874714, 1.0000000000000000000000000000))
+RealField(100) sqrt(2) -> (1.4142135623730950488016887242, True, True)
+RealField(100) sqrt(2) constant -> (True, True, True, (1.4142135623730950488016887242, 1.0000000000000000000000000000))
+RealField(100) pi*t -> (3.1415926535897932384626433833*t, True, True)
+RealField(100) sqrt(2)*t^2 + e*t + pi -> (1.4142135623730950488016887242*t^2 + 2.7182818284590452353602874714*t + 3.1415926535897932384626433833, True, True)
+RealField(100) t/3 + 1/7 -> (0.33333333333333333333333333333*t + 0.14285714285714285714285714286, True, True)
+RealField(100) (10^30 + 1)*t + sin(1) -> (1.0000000000000000000000000000e30*t + 0.84147098480789650665250232163, True, True)
+RealField(100) 't + 1/3' -> t + 0.33333333333333333333333333333
+RealField(100) '0.1*t^2 + 2/7' -> 0.10000000000000000000000000000*t^2 + 0.28571428571428571428571428571
+RealField(100) '1.5e30*t + 1e-3' -> 1.5000000000000000000000000000e30*t + 0.0010000000000000000000000000000
+RealField(100) '1/3' -> 0.33333333333333333333333333333
+ComplexField(100) pi -> (3.1415926535897932384626433833, True, True)
+ComplexField(100) pi constant -> (True, True, True, (3.1415926535897932384626433833, 1.0000000000000000000000000000))
+ComplexField(100) e -> (2.7182818284590452353602874714, True, True)
+ComplexField(100) e constant -> (True, True, True, (2.7182818284590452353602874714, 1.0000000000000000000000000000))
+ComplexField(100) sqrt(2) -> (1.4142135623730950488016887242, True, True)
+ComplexField(100) sqrt(2) constant -> (True, True, True, (1.4142135623730950488016887242, 1.0000000000000000000000000000))
+ComplexField(100) pi*t -> (3.1415926535897932384626433833*t, True, True)
+ComplexField(100) sqrt(2)*t^2 + e*t + pi -> (1.4142135623730950488016887242*t^2 + 2.7182818284590452353602874714*t + 3.1415926535897932384626433833, True, True)
+ComplexField(100) t/3 + 1/7 -> (0.33333333333333333333333333333*t + 0.14285714285714285714285714286, True, True)
+ComplexField(100) (10^30 + 1)*t + sin(1) -> (1.0000000000000000000000000000e30*t + 0.84147098480789650665250232163, True, True)
+ComplexField(100) 't + 1/3' -> t + 0.33333333333333333333333333333
+ComplexField(100) '0.1*t^2 + 2/7' -> 0.10000000000000000000000000000*t^2 + 0.28571428571428571428571428571
+ComplexField(100) '1.5e30*t + 1e-3' -> 1.5000000000000000000000000000e30*t + 0.0010000000000000000000000000000
+ComplexField(100) '1/3' -> 0.33333333333333333333333333333
+Frac(RealField(100)[t]) -> (3.1415926535897932384626433833, 3.1415926535897932384626433833*t, 3.1415926535897932384626433833/t)
+RIF(100) series -> (3.14159265358979323846264338328?, 3.14159265358979323846264338328? + 1.414213562373095048801688724210?*t^2, 0.333333333333333333333333333334?*t)
+RIF(100) series w -> refused
+RIF(100) series -> (3.14159265358979323846264338328?, 3.14159265358979323846264338328? + 1.414213562373095048801688724210?*t^2, 0.333333333333333333333333333334?*t)
+RIF(100) series w -> refused
+RealField(200) pi -> (3.1415926535897932384626433832795028841971693993751058209749, True, True)
+RealField(200) pi constant -> (True, True, True, (3.1415926535897932384626433832795028841971693993751058209749, 1.0000000000000000000000000000000000000000000000000000000000))
+RealField(200) e -> (2.7182818284590452353602874713526624977572470936999595749670, True, True)
+RealField(200) e constant -> (True, True, True, (2.7182818284590452353602874713526624977572470936999595749670, 1.0000000000000000000000000000000000000000000000000000000000))
+RealField(200) sqrt(2) -> (1.4142135623730950488016887242096980785696718753769480731767, True, True)
+RealField(200) sqrt(2) constant -> (True, True, True, (1.4142135623730950488016887242096980785696718753769480731767, 1.0000000000000000000000000000000000000000000000000000000000))
+RealField(200) pi*t -> (3.1415926535897932384626433832795028841971693993751058209749*t, True, True)
+RealField(200) sqrt(2)*t^2 + e*t + pi -> (1.4142135623730950488016887242096980785696718753769480731767*t^2 + 2.7182818284590452353602874713526624977572470936999595749670*t + 3.1415926535897932384626433832795028841971693993751058209749, True, True)
+RealField(200) t/3 + 1/7 -> (0.33333333333333333333333333333333333333333333333333333333333*t + 0.14285714285714285714285714285714285714285714285714285714286, True, True)
+RealField(200) (10^30 + 1)*t + sin(1) -> (1.0000000000000000000000000000010000000000000000000000000000e30*t + 0.84147098480789650665250232163029899962256306079837106567275, True, True)
+RealField(200) 't + 1/3' -> t + 0.33333333333333333333333333333333333333333333333333333333333
+RealField(200) '0.1*t^2 + 2/7' -> 0.10000000000000000000000000000000000000000000000000000000000*t^2 + 0.28571428571428571428571428571428571428571428571428571428571
+RealField(200) '1.5e30*t + 1e-3' -> 1.5000000000000000000000000000000000000000000000000000000000e30*t + 0.0010000000000000000000000000000000000000000000000000000000000
+RealField(200) '1/3' -> 0.33333333333333333333333333333333333333333333333333333333333
+ComplexField(200) pi -> (3.1415926535897932384626433832795028841971693993751058209749, True, True)
+ComplexField(200) pi constant -> (True, True, True, (3.1415926535897932384626433832795028841971693993751058209749, 1.0000000000000000000000000000000000000000000000000000000000))
+ComplexField(200) e -> (2.7182818284590452353602874713526624977572470936999595749670, True, True)
+ComplexField(200) e constant -> (True, True, True, (2.7182818284590452353602874713526624977572470936999595749670, 1.0000000000000000000000000000000000000000000000000000000000))
+ComplexField(200) sqrt(2) -> (1.4142135623730950488016887242096980785696718753769480731767, True, True)
+ComplexField(200) sqrt(2) constant -> (True, True, True, (1.4142135623730950488016887242096980785696718753769480731767, 1.0000000000000000000000000000000000000000000000000000000000))
+ComplexField(200) pi*t -> (3.1415926535897932384626433832795028841971693993751058209749*t, True, True)
+ComplexField(200) sqrt(2)*t^2 + e*t + pi -> (1.4142135623730950488016887242096980785696718753769480731767*t^2 + 2.7182818284590452353602874713526624977572470936999595749670*t + 3.1415926535897932384626433832795028841971693993751058209749, True, True)
+ComplexField(200) t/3 + 1/7 -> (0.33333333333333333333333333333333333333333333333333333333333*t + 0.14285714285714285714285714285714285714285714285714285714286, True, True)
+ComplexField(200) (10^30 + 1)*t + sin(1) -> (1.0000000000000000000000000000010000000000000000000000000000e30*t + 0.84147098480789650665250232163029899962256306079837106567275, True, True)
+ComplexField(200) 't + 1/3' -> t + 0.33333333333333333333333333333333333333333333333333333333333
+ComplexField(200) '0.1*t^2 + 2/7' -> 0.10000000000000000000000000000000000000000000000000000000000*t^2 + 0.28571428571428571428571428571428571428571428571428571428571
+ComplexField(200) '1.5e30*t + 1e-3' -> 1.5000000000000000000000000000000000000000000000000000000000e30*t + 0.0010000000000000000000000000000000000000000000000000000000000
+ComplexField(200) '1/3' -> 0.33333333333333333333333333333333333333333333333333333333333
+Frac(RealField(200)[t]) -> (3.1415926535897932384626433832795028841971693993751058209749, 3.1415926535897932384626433832795028841971693993751058209749*t, 3.1415926535897932384626433832795028841971693993751058209749/t)
+RIF(200) series -> (3.14159265358979323846264338327950288419716939937510582097495?, 3.14159265358979323846264338327950288419716939937510582097495? + 1.414213562373095048801688724209698078569671875376948073176680?*t^2, 0.333333333333333333333333333333333333333333333333333333333334?*t)
+RIF(200) series w -> refused
+RIF(200) series -> (3.14159265358979323846264338327950288419716939937510582097495?, 3.14159265358979323846264338327950288419716939937510582097495? + 1.414213562373095048801688724209698078569671875376948073176680?*t^2, 0.333333333333333333333333333333333333333333333333333333333334?*t)
+RIF(200) series w -> refused
+ComplexField(100) pi + I -> (3.1415926535897932384626433833 + I, I*t, 3.1415926535897932384626433833*I*t)
+QQ[[x]] Power Series Ring in t over Power Series Ring in x over Rational Field(t) -> t
+QQ[[x]] Power Series Ring in t over Power Series Ring in x over Rational Field(1/2*t^2 + 1) -> 1 + 1/2*t^2
+QQ[[x]] Power Series Ring in t over Power Series Ring in x over Rational Field(3) -> 3
+QQ[[x]] Power Series Ring in t over Power Series Ring in x over Rational Field(w) -> refused
+QQ[[x]] Power Series Ring in t over Power Series Ring in x over Rational Field(t*w) -> refused
+QQ[[x]] Power Series Ring in t over Power Series Ring in x over Rational Field(pi) -> refused
+QQ[[x]] Power Series Ring in t over Power Series Ring in x over Rational Field(t*x) -> x*t
+QQ[[x]] Power Series Ring in t over Power Series Ring in x over Rational Field(s*t) -> refused
+QQ[[x]] Laurent Series Ring in t over Power Series Ring in x over Rational Field(t) -> t
+QQ[[x]] Laurent Series Ring in t over Power Series Ring in x over Rational Field(1/2*t^2 + 1) -> 1 + 1/2*t^2
+QQ[[x]] Laurent Series Ring in t over Power Series Ring in x over Rational Field(3) -> 3
+QQ[[x]] Laurent Series Ring in t over Power Series Ring in x over Rational Field(w) -> refused
+QQ[[x]] Laurent Series Ring in t over Power Series Ring in x over Rational Field(t*w) -> refused
+QQ[[x]] Laurent Series Ring in t over Power Series Ring in x over Rational Field(pi) -> refused
+QQ[[x]] Laurent Series Ring in t over Power Series Ring in x over Rational Field(t*x) -> x*t
+QQ[[x]] Laurent Series Ring in t over Power Series Ring in x over Rational Field(s*t) -> refused
+QQ((x)) Power Series Ring in t over Laurent Series Ring in x over Rational Field(t) -> t
+QQ((x)) Power Series Ring in t over Laurent Series Ring in x over Rational Field(1/2*t^2 + 1) -> 1 + 1/2*t^2
+QQ((x)) Power Series Ring in t over Laurent Series Ring in x over Rational Field(3) -> 3
+QQ((x)) Power Series Ring in t over Laurent Series Ring in x over Rational Field(w) -> refused
+QQ((x)) Power Series Ring in t over Laurent Series Ring in x over Rational Field(t*w) -> refused
+QQ((x)) Power Series Ring in t over Laurent Series Ring in x over Rational Field(pi) -> refused
+QQ((x)) Power Series Ring in t over Laurent Series Ring in x over Rational Field(t*x) -> x*t
+QQ((x)) Power Series Ring in t over Laurent Series Ring in x over Rational Field(s*t) -> refused
+QQ((x)) Laurent Series Ring in t over Laurent Series Ring in x over Rational Field(t) -> t
+QQ((x)) Laurent Series Ring in t over Laurent Series Ring in x over Rational Field(1/2*t^2 + 1) -> 1 + 1/2*t^2
+QQ((x)) Laurent Series Ring in t over Laurent Series Ring in x over Rational Field(3) -> 3
+QQ((x)) Laurent Series Ring in t over Laurent Series Ring in x over Rational Field(w) -> refused
+QQ((x)) Laurent Series Ring in t over Laurent Series Ring in x over Rational Field(t*w) -> refused
+QQ((x)) Laurent Series Ring in t over Laurent Series Ring in x over Rational Field(pi) -> refused
+QQ((x)) Laurent Series Ring in t over Laurent Series Ring in x over Rational Field(t*x) -> x*t
+QQ((x)) Laurent Series Ring in t over Laurent Series Ring in x over Rational Field(s*t) -> refused
+ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t) -> t
+ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(1/2*t^2 + 1) -> refused
+ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(3) -> 3
+ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(w) -> refused
+ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t*w) -> refused
+ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(pi) -> refused
+ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t*x) -> refused
+ZZ[(1 + sqrt 5)/2] Power Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(s*t) -> refused
+ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t) -> t
+ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(1/2*t^2 + 1) -> refused
+ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(3) -> 3
+ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(w) -> refused
+ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t*w) -> refused
+ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(pi) -> refused
+ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(t*x) -> refused
+ZZ[(1 + sqrt 5)/2] Laurent Series Ring in t over Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?(s*t) -> refused
+QQ[i] Power Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(t) -> t
+QQ[i] Power Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(1/2*t^2 + 1) -> 1 + 1/2*t^2
+QQ[i] Power Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(3) -> 3
+QQ[i] Power Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(w) -> refused
+QQ[i] Power Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(t*w) -> refused
+QQ[i] Power Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(pi) -> refused
+QQ[i] Power Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(t*x) -> refused
+QQ[i] Power Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(s*t) -> refused
+QQ[i] Laurent Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(t) -> t
+QQ[i] Laurent Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(1/2*t^2 + 1) -> 1 + 1/2*t^2
+QQ[i] Laurent Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(3) -> 3
+QQ[i] Laurent Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(w) -> refused
+QQ[i] Laurent Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(t*w) -> refused
+QQ[i] Laurent Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(pi) -> refused
+QQ[i] Laurent Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(t*x) -> refused
+QQ[i] Laurent Series Ring in t over Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1(s*t) -> refused
+RealField(100)[x] Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(t) -> 1.0000000000000000000000000000*t
+RealField(100)[x] Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(1/2*t^2 + 1) -> 1.0000000000000000000000000000 + 0.50000000000000000000000000000*t^2
+RealField(100)[x] Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(3) -> 3.0000000000000000000000000000
+RealField(100)[x] Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(w) -> refused
+RealField(100)[x] Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(t*w) -> refused
+RealField(100)[x] Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(pi) -> 3.1415926535897932384626433833
+RealField(100)[x] Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(t*x) -> x*t
+RealField(100)[x] Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(s*t) -> refused
+RealField(100)[x] Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(t) -> 1.0000000000000000000000000000*t
+RealField(100)[x] Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(1/2*t^2 + 1) -> 1.0000000000000000000000000000 + 0.50000000000000000000000000000*t^2
+RealField(100)[x] Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(3) -> 3.0000000000000000000000000000
+RealField(100)[x] Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(w) -> refused
+RealField(100)[x] Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(t*w) -> refused
+RealField(100)[x] Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(pi) -> 3.1415926535897932384626433833
+RealField(100)[x] Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(t*x) -> x*t
+RealField(100)[x] Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision(s*t) -> refused
+QQ[x, y] Power Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(t) -> t
+QQ[x, y] Power Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(1/2*t^2 + 1) -> 1 + 1/2*t^2
+QQ[x, y] Power Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(3) -> 3
+QQ[x, y] Power Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(w) -> refused
+QQ[x, y] Power Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(t*w) -> refused
+QQ[x, y] Power Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(pi) -> refused
+QQ[x, y] Power Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(t*x) -> x*t
+QQ[x, y] Power Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(s*t) -> refused
+QQ[x, y] Laurent Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(t) -> t
+QQ[x, y] Laurent Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(1/2*t^2 + 1) -> 1 + 1/2*t^2
+QQ[x, y] Laurent Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(3) -> 3
+QQ[x, y] Laurent Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(w) -> refused
+QQ[x, y] Laurent Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(t*w) -> refused
+QQ[x, y] Laurent Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(pi) -> refused
+QQ[x, y] Laurent Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(t*x) -> x*t
+QQ[x, y] Laurent Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field(s*t) -> refused
+GF9 Power Series Ring in t over Finite Field in b of size 3^2(t) -> t
+GF9 Power Series Ring in t over Finite Field in b of size 3^2(1/2*t^2 + 1) -> 1 + 2*t^2
+GF9 Power Series Ring in t over Finite Field in b of size 3^2(3) -> 0
+GF9 Power Series Ring in t over Finite Field in b of size 3^2(w) -> refused
+GF9 Power Series Ring in t over Finite Field in b of size 3^2(t*w) -> refused
+GF9 Power Series Ring in t over Finite Field in b of size 3^2(pi) -> refused
+GF9 Power Series Ring in t over Finite Field in b of size 3^2(t*x) -> refused
+GF9 Power Series Ring in t over Finite Field in b of size 3^2(s*t) -> refused
+GF9 Power Series Ring in t over Finite Field in b of size 3^2((t^2 - 1)/(t - 1)) -> 1 + t
+GF9 Laurent Series Ring in t over Finite Field in b of size 3^2(t) -> t
+GF9 Laurent Series Ring in t over Finite Field in b of size 3^2(1/2*t^2 + 1) -> 1 + 2*t^2
+GF9 Laurent Series Ring in t over Finite Field in b of size 3^2(3) -> 0
+GF9 Laurent Series Ring in t over Finite Field in b of size 3^2(w) -> refused
+GF9 Laurent Series Ring in t over Finite Field in b of size 3^2(t*w) -> refused
+GF9 Laurent Series Ring in t over Finite Field in b of size 3^2(pi) -> refused
+GF9 Laurent Series Ring in t over Finite Field in b of size 3^2(t*x) -> refused
+GF9 Laurent Series Ring in t over Finite Field in b of size 3^2(s*t) -> refused
+GF9 Laurent Series Ring in t over Finite Field in b of size 3^2((t^2 - 1)/(t - 1)) -> 1 + t
+QQ(s) Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(t) -> t
+QQ(s) Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(1/2*t^2 + 1) -> 1 + 1/2*t^2
+QQ(s) Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(3) -> 3
+QQ(s) Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(w) -> refused
+QQ(s) Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(t*w) -> refused
+QQ(s) Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(pi) -> refused
+QQ(s) Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(t*x) -> refused
+QQ(s) Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(s*t) -> s*t
+QQ(s) Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field((t^2 - 1)/(t - 1)) -> 1 + t
+QQ(s) Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(t) -> t
+QQ(s) Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(1/2*t^2 + 1) -> 1 + 1/2*t^2
+QQ(s) Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(3) -> 3
+QQ(s) Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(w) -> refused
+QQ(s) Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(t*w) -> refused
+QQ(s) Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(pi) -> refused
+QQ(s) Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(t*x) -> refused
+QQ(s) Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field(s*t) -> s*t
+QQ(s) Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in s over Rational Field((t^2 - 1)/(t - 1)) -> 1 + t
+Zp Power Series Ring in t over 5-adic Ring with capped relative precision 3(t) -> (1 + O(5^3))*t
+Zp Power Series Ring in t over 5-adic Ring with capped relative precision 3(1/2*t^2 + 1) -> 1 + O(5^3) + (3 + 2*5 + 2*5^2 + O(5^3))*t^2
+Zp Power Series Ring in t over 5-adic Ring with capped relative precision 3(3) -> 3 + O(5^3)
+Zp Power Series Ring in t over 5-adic Ring with capped relative precision 3(w) -> refused
+Zp Power Series Ring in t over 5-adic Ring with capped relative precision 3(t*w) -> refused
+Zp Power Series Ring in t over 5-adic Ring with capped relative precision 3(pi) -> refused
+Zp Power Series Ring in t over 5-adic Ring with capped relative precision 3(t*x) -> refused
+Zp Power Series Ring in t over 5-adic Ring with capped relative precision 3(s*t) -> refused
+Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3(t) -> (1 + O(5^3))*t
+Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3(1/2*t^2 + 1) -> (1 + O(5^3)) + (3 + 2*5 + 2*5^2 + O(5^3))*t^2
+Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3(3) -> (3 + O(5^3))
+Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3(w) -> refused
+Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3(t*w) -> refused
+Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3(pi) -> refused
+Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3(t*x) -> refused
+Zp Laurent Series Ring in t over 5-adic Ring with capped relative precision 3(s*t) -> refused
+K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t) -> t
+K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(1/2*t^2 + 1) -> 1 + 1/2*t^2
+K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(3) -> 3
+K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(w) -> refused
+K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t*w) -> refused
+K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(pi) -> refused
+K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t*x) -> refused
+K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(s*t) -> refused
+K Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?((t^2 - 1)/(t - 1)) -> 1 + t
+K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t) -> t
+K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(1/2*t^2 + 1) -> 1 + 1/2*t^2
+K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(3) -> 3
+K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(w) -> refused
+K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t*w) -> refused
+K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(pi) -> refused
+K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(t*x) -> refused
+K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?(s*t) -> refused
+K Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?((t^2 - 1)/(t - 1)) -> 1 + t
+QQbar Power Series Ring in t over Algebraic Field(t) -> t
+QQbar Power Series Ring in t over Algebraic Field(1/2*t^2 + 1) -> 1 + 1/2*t^2
+QQbar Power Series Ring in t over Algebraic Field(3) -> 3
+QQbar Power Series Ring in t over Algebraic Field(w) -> refused
+QQbar Power Series Ring in t over Algebraic Field(t*w) -> refused
+QQbar Power Series Ring in t over Algebraic Field(pi) -> refused
+QQbar Power Series Ring in t over Algebraic Field(t*x) -> refused
+QQbar Power Series Ring in t over Algebraic Field(s*t) -> refused
+QQbar Laurent Series Ring in t over Algebraic Field(t) -> t
+QQbar Laurent Series Ring in t over Algebraic Field(1/2*t^2 + 1) -> 1 + 1/2*t^2
+QQbar Laurent Series Ring in t over Algebraic Field(3) -> 3
+QQbar Laurent Series Ring in t over Algebraic Field(w) -> refused
+QQbar Laurent Series Ring in t over Algebraic Field(t*w) -> refused
+QQbar Laurent Series Ring in t over Algebraic Field(pi) -> refused
+QQbar Laurent Series Ring in t over Algebraic Field(t*x) -> refused
+QQbar Laurent Series Ring in t over Algebraic Field(s*t) -> refused
+vectors over QQ[t]: v == u -> True
+vectors over QQ[t]: u == v -> True
+vectors over QQ[t]: v != u -> False
+vectors over QQ[t]: v == (1, 2) -> False
+vectors over QQ[t]: v == (g + 1, 1) -> False
+vectors over QQ[t]: v + u -> (2*t, 2)
+vectors over QQ[t]: v - u -> (0, 0)
+vectors over QQ[t]: v*u -> t^2 + 1
+vectors over QQ[t]: g*v -> (t^2, t)
+vectors over QQ[t]: 3*v -> (3*t, 3)
+vectors over QQ[t]: -v -> (-t, -1)
+vectors over QQ[t]: v == 0 -> False
+vectors over QQ[t]: v - v == 0 -> True
+vectors over ZZ[t]: v == u -> True
+vectors over ZZ[t]: u == v -> True
+vectors over ZZ[t]: v != u -> False
+vectors over ZZ[t]: v == (1, 2) -> False
+vectors over ZZ[t]: v == (g + 1, 1) -> False
+vectors over ZZ[t]: v + u -> (2*t, 2)
+vectors over ZZ[t]: v - u -> (0, 0)
+vectors over ZZ[t]: v*u -> t^2 + 1
+vectors over ZZ[t]: g*v -> (t^2, t)
+vectors over ZZ[t]: 3*v -> (3*t, 3)
+vectors over ZZ[t]: -v -> (-t, -1)
+vectors over ZZ[t]: v == 0 -> False
+vectors over ZZ[t]: v - v == 0 -> True
+vectors over K[t]: v == u -> True
+vectors over K[t]: u == v -> True
+vectors over K[t]: v != u -> False
+vectors over K[t]: v == (1, 2) -> False
+vectors over K[t]: v == (g + 1, 1) -> False
+vectors over K[t]: v + u -> (2*t, 2)
+vectors over K[t]: v - u -> (0, 0)
+vectors over K[t]: v*u -> t^2 + 1
+vectors over K[t]: g*v -> (t^2, t)
+vectors over K[t]: 3*v -> (3*t, 3)
+vectors over K[t]: -v -> (-t, -1)
+vectors over K[t]: v == 0 -> False
+vectors over K[t]: v - v == 0 -> True
+vectors over AA[t]: v == u -> True
+vectors over AA[t]: u == v -> True
+vectors over AA[t]: v != u -> False
+vectors over AA[t]: v == (1, 2) -> False
+vectors over AA[t]: v == (g + 1, 1) -> False
+vectors over AA[t]: v + u -> (2*t, 2)
+vectors over AA[t]: v - u -> (0, 0)
+vectors over AA[t]: v*u -> t^2 + 1
+vectors over AA[t]: g*v -> (t^2, t)
+vectors over AA[t]: 3*v -> (3*t, 3)
+vectors over AA[t]: -v -> (-t, -1)
+vectors over AA[t]: v == 0 -> False
+vectors over AA[t]: v - v == 0 -> True
+vectors over RR[t]: v == u -> True
+vectors over RR[t]: u == v -> True
+vectors over RR[t]: v != u -> False
+vectors over RR[t]: v == (1, 2) -> False
+vectors over RR[t]: v == (g + 1, 1) -> False
+vectors over RR[t]: v + u -> (2.00000000000000*t, 2.00000000000000)
+vectors over RR[t]: v - u -> (0, 0)
+vectors over RR[t]: v*u -> t^2 + 1.00000000000000
+vectors over RR[t]: g*v -> (t^2, t)
+vectors over RR[t]: 3*v -> (3.00000000000000*t, 3.00000000000000)
+vectors over RR[t]: -v -> (-t, -1.00000000000000)
+vectors over RR[t]: v == 0 -> False
+vectors over RR[t]: v - v == 0 -> True
+vectors over RealField(100)[t]: v == u -> True
+vectors over RealField(100)[t]: u == v -> True
+vectors over RealField(100)[t]: v != u -> False
+vectors over RealField(100)[t]: v == (1, 2) -> False
+vectors over RealField(100)[t]: v == (g + 1, 1) -> False
+vectors over RealField(100)[t]: v + u -> (2.0000000000000000000000000000*t, 2.0000000000000000000000000000)
+vectors over RealField(100)[t]: v - u -> (0, 0)
+vectors over RealField(100)[t]: v*u -> t^2 + 1.0000000000000000000000000000
+vectors over RealField(100)[t]: g*v -> (t^2, t)
+vectors over RealField(100)[t]: 3*v -> (3.0000000000000000000000000000*t, 3.0000000000000000000000000000)
+vectors over RealField(100)[t]: -v -> (-t, -1.0000000000000000000000000000)
+vectors over RealField(100)[t]: v == 0 -> False
+vectors over RealField(100)[t]: v - v == 0 -> True
+vectors over CDF[t]: v == u -> True
+vectors over CDF[t]: u == v -> True
+vectors over CDF[t]: v != u -> False
+vectors over CDF[t]: v == (1, 2) -> False
+vectors over CDF[t]: v == (g + 1, 1) -> False
+vectors over CDF[t]: v + u -> (2.0*t, 2.0)
+vectors over CDF[t]: v - u -> (0, 0)
+vectors over CDF[t]: v*u -> t^2 + 1.0
+vectors over CDF[t]: g*v -> (t^2, t)
+vectors over CDF[t]: 3*v -> (3.0*t, 3.0)
+vectors over CDF[t]: -v -> (-t, -1.0)
+vectors over CDF[t]: v == 0 -> False
+vectors over CDF[t]: v - v == 0 -> True
+vectors over GF5[t]: v == u -> True
+vectors over GF5[t]: u == v -> True
+vectors over GF5[t]: v != u -> False
+vectors over GF5[t]: v == (1, 2) -> False
+vectors over GF5[t]: v == (g + 1, 1) -> False
+vectors over GF5[t]: v + u -> (2*t, 2)
+vectors over GF5[t]: v - u -> (0, 0)
+vectors over GF5[t]: v*u -> t^2 + 1
+vectors over GF5[t]: g*v -> (t^2, t)
+vectors over GF5[t]: 3*v -> (3*t, 3)
+vectors over GF5[t]: -v -> (4*t, 4)
+vectors over GF5[t]: v == 0 -> False
+vectors over GF5[t]: v - v == 0 -> True
+vectors over GF9[t]: v == u -> True
+vectors over GF9[t]: u == v -> True
+vectors over GF9[t]: v != u -> False
+vectors over GF9[t]: v == (1, 2) -> False
+vectors over GF9[t]: v == (g + 1, 1) -> False
+vectors over GF9[t]: v + u -> (2*t, 2)
+vectors over GF9[t]: v - u -> (0, 0)
+vectors over GF9[t]: v*u -> t^2 + 1
+vectors over GF9[t]: g*v -> (t^2, t)
+vectors over GF9[t]: 3*v -> (0, 0)
+vectors over GF9[t]: -v -> (2*t, 2)
+vectors over GF9[t]: v == 0 -> False
+vectors over GF9[t]: v - v == 0 -> True
+vectors over Zp[t]: v == u -> True
+vectors over Zp[t]: u == v -> True
+vectors over Zp[t]: v != u -> False
+vectors over Zp[t]: v == (1, 2) -> False
+vectors over Zp[t]: v == (g + 1, 1) -> False
+vectors over Zp[t]: v + u -> ((2 + O(5^3))*t, 2 + O(5^3))
+vectors over Zp[t]: v - u -> (O(5^3)*t, O(5^3))
+vectors over Zp[t]: v*u -> (1 + O(5^3))*t^2 + 1 + O(5^3)
+vectors over Zp[t]: g*v -> ((1 + O(5^3))*t^2, (1 + O(5^3))*t)
+vectors over Zp[t]: 3*v -> ((3 + O(5^3))*t, 3 + O(5^3))
+vectors over Zp[t]: -v -> ((4 + 4*5 + 4*5^2 + O(5^3))*t, 4 + 4*5 + 4*5^2 + O(5^3))
+vectors over Zp[t]: v == 0 -> False
+vectors over Zp[t]: v - v == 0 -> True
+vectors over QQ[s][t]: v == u -> True
+vectors over QQ[s][t]: u == v -> True
+vectors over QQ[s][t]: v != u -> False
+vectors over QQ[s][t]: v == (1, 2) -> False
+vectors over QQ[s][t]: v == (g + 1, 1) -> False
+vectors over QQ[s][t]: v + u -> (2*t, 2)
+vectors over QQ[s][t]: v - u -> (0, 0)
+vectors over QQ[s][t]: v*u -> t^2 + 1
+vectors over QQ[s][t]: 3*v -> (3*t, 3)
+vectors over QQ[s][t]: -v -> (-t, -1)
+vectors over QQ[s][t]: v == 0 -> False
+vectors over QQ[s][t]: v - v == 0 -> True
+True True False
+False False False True
+True True True False
+False False False True
+True True
+True True
+True True
+Frac(QQ[t])(0.500000000000000*t) -> 1/2*t
+0.500000000000000*t in Frac(QQ[t]) -> True
+Frac(QQ[t])(1.50000000000000*t + 0.250000000000000) -> 3/2*t + 1/4
+1.50000000000000*t + 0.250000000000000 in Frac(QQ[t]) -> True
+Frac(QQ[t])(2.00000000000000*t) -> 2*t
+2.00000000000000*t in Frac(QQ[t]) -> True
+Frac(QQ[t])(0.100000000000000) -> 1/10
+0.100000000000000 in Frac(QQ[t]) -> True
+Frac(QQ[t])(t == 1) -> t - 1
+t == 1 in Frac(QQ[t]) -> False
+Frac(ZZ[t])(0.500000000000000*t) -> refused
+0.500000000000000*t in Frac(ZZ[t]) -> False
+Frac(ZZ[t])(1.50000000000000*t + 0.250000000000000) -> refused
+1.50000000000000*t + 0.250000000000000 in Frac(ZZ[t]) -> False
+Frac(ZZ[t])(2.00000000000000*t) -> 2*t
+2.00000000000000*t in Frac(ZZ[t]) -> True
+Frac(ZZ[t])(0.100000000000000) -> refused
+0.100000000000000 in Frac(ZZ[t]) -> False
+Frac(ZZ[t])(t == 1) -> t - 1
+t == 1 in Frac(ZZ[t]) -> False
+Frac(K[t])(0.500000000000000*t) -> 1/2*t
+0.500000000000000*t in Frac(K[t]) -> True
+Frac(K[t])(1.50000000000000*t + 0.250000000000000) -> 3/2*t + 1/4
+1.50000000000000*t + 0.250000000000000 in Frac(K[t]) -> True
+Frac(K[t])(2.00000000000000*t) -> 2*t
+2.00000000000000*t in Frac(K[t]) -> True
+Frac(K[t])(0.100000000000000) -> 1/10
+0.100000000000000 in Frac(K[t]) -> True
+Frac(K[t])(t == 1) -> t - 1
+t == 1 in Frac(K[t]) -> False
+QQ: vector(L, [t, 1]) == over fractions -> (True, True)
+QQ: vector(L, [0, 1]) == over fractions -> (True, True)
+QQ: vector(L, [t + 1, 1]) == over fractions -> (True, True)
+QQ: == from the generator -> (True, False)
+QQ: == over SR -> (False, False, False)
+QQ: == unequal ones -> (False, False, False)
+QQ: its ring and sum -> (Laurent Series Ring in t over Rational Field, (2*t, 2), (3*t, 3), 1 + t^2, True)
+ZZ: vector(L, [t, 1]) == over fractions -> (True, True)
+ZZ: vector(L, [0, 1]) == over fractions -> (True, True)
+ZZ: vector(L, [t + 1, 1]) == over fractions -> (True, True)
+ZZ: == from the generator -> (True, False)
+ZZ: == over SR -> (False, False, False)
+ZZ: == unequal ones -> (False, False, False)
+ZZ: its ring and sum -> (Laurent Series Ring in t over Integer Ring, (2*t, 2), (3*t, 3), 1 + t^2, True)
+c polynomial and X -> (False, True, False, True)
+c polynomial and T -> (False, True, False, True)
+c polynomial and 1 -> (False, True, False, True)
+c polynomial: order -> refused
+c polynomial: SR -> refused
+c fraction and X -> (False, True, False, True)
+c fraction and T -> (False, True, False, True)
+c fraction and 1 -> (False, True, False, True)
+c fraction: order -> refused
+c fraction: SR -> refused
+c one and X -> (False, True, False, True)
+c one and T -> (False, True, False, True)
+c one and 1 -> (False, True, False, True)
+c one: order -> refused
+c one: SR -> refused
+d polynomial and X -> (False, True, False, True)
+d polynomial and T -> (False, True, False, True)
+d polynomial and 1 -> (False, True, False, True)
+d polynomial: order -> refused
+d polynomial: SR -> refused
+d fraction and X -> (False, True, False, True)
+d fraction and T -> (False, True, False, True)
+d fraction and 1 -> (False, True, False, True)
+d fraction: order -> refused
+d fraction: SR -> refused
+d one and X -> (False, True, False, True)
+d one and T -> (False, True, False, True)
+d one and 1 -> (False, True, False, True)
+d one: order -> refused
+d one: SR -> refused
+Zp and Univariate Polynomial Ring in s over Rational Field -> (True, True, False)
+Zp and Fraction Field of Univariate Polynomial Ring in s over Rational Field -> (True, True, False)
+Zp and Rational Field -> (True, True, False)
+Laurent QQ and Univariate Polynomial Ring in s over Rational Field -> (True, True, False)
+Laurent QQ and Fraction Field of Univariate Polynomial Ring in s over Rational Field -> (True, True, False)
+Laurent QQ and Rational Field -> (True, True, False)
+Laurent QQ and Univariate Polynomial Ring in s over 5-adic Ring with capped relative precision 20 -> (True, True, False)
+Laurent QQ and Symbolic Ring -> (False, False, False)
+Laurent QQ and Multivariate Polynomial Ring in s, u over Rational Field -> (False, False, False)
+Laurent QQ and Univariate Polynomial Ring in s over Univariate Polynomial Ring in v over Rational Field -> (False, False, False)
+Laurent ZZ and Univariate Polynomial Ring in s over Rational Field -> (True, True, False)
+Laurent ZZ and Fraction Field of Univariate Polynomial Ring in s over Rational Field -> (True, True, False)
+Laurent ZZ and Rational Field -> (True, True, False)
+Laurent ZZ and Univariate Polynomial Ring in s over 5-adic Ring with capped relative precision 20 -> (True, True, False)
+Laurent ZZ and Symbolic Ring -> (False, False, False)
+Laurent ZZ and Multivariate Polynomial Ring in s, u over Rational Field -> (False, False, False)
+Laurent ZZ and Univariate Polynomial Ring in s over Univariate Polynomial Ring in v over Rational Field -> (False, False, False)
+Laurent GF and Univariate Polynomial Ring in s over Rational Field -> (False, False, False)
+Laurent GF and Fraction Field of Univariate Polynomial Ring in s over Rational Field -> (False, False, False)
+Laurent GF and Rational Field -> (False, False, False)
+Integer Ring Laure 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Integer Ring Laure 2.? -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Integer Ring Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Integer Ring Laure 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Integer Ring Power 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Integer Ring Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Integer Ring Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Integer Ring Power 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Rational Field Laure 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Rational Field Laure 2.? -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Rational Field Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Rational Field Laure 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Rational Field Power 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Rational Field Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Rational Field Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Rational Field Power 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Laure 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Laure 2.? -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Laure 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Power 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Power 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Laure 1 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Laure 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Laure 0 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Power 1 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Number Field in c with defining polynomial v^3 - 2 Power 0 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Algebraic Real Field Laure 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Algebraic Real Field Laure 2.? -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Algebraic Real Field Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Algebraic Real Field Laure 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Algebraic Real Field Power 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Algebraic Real Field Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Algebraic Real Field Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Algebraic Real Field Power 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Algebraic Field Laure 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Algebraic Field Laure 2.? -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Algebraic Field Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Algebraic Field Laure 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Algebraic Field Power 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Algebraic Field Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Algebraic Field Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Algebraic Field Power 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Univariate Polynomial Ring in s over Rational Field Laure 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Univariate Polynomial Ring in s over Rational Field Laure 2.? -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Univariate Polynomial Ring in s over Rational Field Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Univariate Polynomial Ring in s over Rational Field Laure 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Univariate Polynomial Ring in s over Rational Field Power 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (True, True, False, False)]
+Univariate Polynomial Ring in s over Rational Field Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Univariate Polynomial Ring in s over Rational Field Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Univariate Polynomial Ring in s over Rational Field Power 0 -> [(False, False, True, True), (True, True, False, False), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Laure 1 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Laure 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Laure 0 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Power 1 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Real Field with 53 bits of precision Power 0 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Laure 1 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Laure 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Laure 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Laure 0 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Power 1 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Power 1.414213562373095? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+Finite Field of size 7 Power 0 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+vectors over Laurent Series Ring in t over Rational Field and Real Interval Field with 53 bits of precision -> (True, True, False)
+vectors over Laurent Series Ring in t over Rational Field and Algebraic Real Field -> (False, False, False)
+vectors over Laurent Series Ring in t over Rational Field and Algebraic Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Rational Field and Real Field with 53 bits of precision -> (True, True, False)
+vectors over Laurent Series Ring in t over Rational Field and Univariate Polynomial Ring in t over Rational Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Rational Field and Laurent Series Ring in t over Rational Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? and Real Interval Field with 53 bits of precision -> (True, True, False)
+vectors over Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? and Algebraic Real Field -> (False, False, False)
+vectors over Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? and Algebraic Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? and Real Field with 53 bits of precision -> (True, True, False)
+vectors over Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? and Univariate Polynomial Ring in t over Rational Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? and Laurent Series Ring in t over Rational Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Real Field and Real Interval Field with 53 bits of precision -> (False, False, False)
+vectors over Laurent Series Ring in t over Algebraic Real Field and Algebraic Real Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Real Field and Algebraic Field -> (False, False, False)
+vectors over Laurent Series Ring in t over Algebraic Real Field and Real Field with 53 bits of precision -> (False, False, False)
+vectors over Laurent Series Ring in t over Algebraic Real Field and Univariate Polynomial Ring in t over Rational Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Real Field and Laurent Series Ring in t over Rational Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Field and Real Interval Field with 53 bits of precision -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Field and Algebraic Real Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Field and Algebraic Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Field and Real Field with 53 bits of precision -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Field and Univariate Polynomial Ring in t over Rational Field -> (True, True, False)
+vectors over Laurent Series Ring in t over Algebraic Field and Laurent Series Ring in t over Rational Field -> (True, True, False)
+intervals Laure 1 -> [(True, True, False, False), (True, True, False, False), (False, False, True, True), (True, True, False, False)]
+intervals Laure 2.? -> [(True, True, False, False), (True, True, False, False), (False, False, True, True), (True, True, False, False)]
+intervals Laure 3 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+intervals Power 1 -> [(True, True, False, False), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+intervals Power 2.? -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+intervals Power 3 -> [(False, False, True, True), (False, False, True, True), (False, False, True, True), (False, False, True, True)]
+an interval into real series -> False

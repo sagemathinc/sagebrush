@@ -8,12 +8,13 @@
 #      manifest hasn't expired (valid_until);
 #   3. downloads this platform's executable and refuses it unless its sha256 and size are the ones the manifest's own
 #      entry for this platform names;
-#   4. runs `sagebrush-host install --update-url B` (it copies itself into ~/.sagebrush-host, writes the systemd --user
-#      unit or the LaunchAgent and starts it; later versions download by themselves, each checked by the host); a
-#      relative --dir or --work is from the folder this was run in (SB_CALLER_CWD), not this script's temporary one.
-#      Once the host answers, it prints the pairing link, for the browser you want to pair (the pairing is in the
-#      link's #fragment). This script ends as that command does: 0 only if the version installed is the one running
-#      (or with --no-start).
+#   4. runs `sagebrush-host install --update-url B --channel C` (it copies itself into ~/.sagebrush-host, writes the
+#      systemd --user unit or the LaunchAgent and starts it; later versions download by themselves, each checked by the
+#      host). C is the channel the manifest names, dev or stable: the host takes only that channel's releases, until the
+#      other channel's install.sh is run here. A relative --dir or --work is from the folder this was run in
+#      (SB_CALLER_CWD), not this script's temporary one. Once the host answers, it prints the pairing link, for the
+#      browser you want to pair (the pairing is in the link's #fragment). This script ends as that command does: 0 only
+#      if the version installed is the one running (or with --no-start).
 # Run again on a computer that has the host: it restarts into the new version, keeping the options it had, once its
 # running turns end (--now stops them). An older version than the one there is refused, unless --allow-downgrade is given.
 # Signatures are checked with OpenSSL 3. Where no OpenSSL here can check Ed25519, it says so and relies on HTTPS for
@@ -91,6 +92,17 @@ host() {
   until=$(printf '%s' "$m" | sed -n 's/.*"valid_until":"\([0-9TZ:.-]*\)".*/\1/p')
   [ -n "$until" ] || die "the manifest has no valid_until"
   [ "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \< "$until" ] || die "the manifest expired ($until): an old release, or a frozen one; refusing it"
+  # (its channel, which the host then follows; a folder named after a channel serves that one only. As the host reads
+  #  it: the manifest's own field, named once, outside any other object, and its value as written, spaces in it too)
+  channel= before=${m%%\"channel\":*} rest=${m#*\"channel\":}
+  case $m in *\\*) die "the manifest has escaped characters" ;; esac
+  case ${before#?} in *[\{\[]*) ;; *)
+    case $rest in *'"channel":'*) ;; *)
+      channel=$(tr '\n\r\t' '   ' <manifest.json | sed -n 's/.*"channel" *: *"\([a-z]*\)" *[,}].*/\1/p') ;;
+    esac ;;
+  esac
+  case $channel in dev|stable) ;; *) die "the manifest names no channel (dev or stable)" ;; esac
+  case ${B##*/} in dev|stable) [ "${B##*/}" = "$channel" ] || die "the manifest is for the $channel channel, not this folder's (${B##*/}): refusing it" ;; esac
   # 3. this platform's own entry in files (entries hold no braces: the complete ones before it, then ours, inside files)
   after=${m#*\"files\":\{}
   [ "$after" != "$m" ] || die "the manifest has no files"
@@ -108,17 +120,20 @@ host() {
   echo "$E: sha256 OK"
   chmod +x "$E"
   # 4. install, start, and the link
-  SB_CALLER_CWD=$here "./$E" install --update-url "$B" "$@" </dev/null
+  SB_CALLER_CWD=$here "./$E" install --update-url "$B" --channel "$channel" "$@" </dev/null
 }
 
 main() {
   B=${1:-}; [ -n "$B" ] || die "usage: curl -fsSL \$B/install.sh | sh -s \$B [options]"
-  shift; B=${B%/}
+  shift
+  while [ "$B" != "${B%/}" ]; do B=${B%/}; done
   case $B in
     https://*) PROTO='=https' ;;
     http://127.0.0.1[:/]*|http://localhost[:/]*) PROTO='=http,https' ;;
     *) die "the release URL must be https: $B" ;;
   esac
+  # (one way to write a folder, so that its last name is the folder's: no empty or dot parts, no query, no letter encoded)
+  case ${B#*://}/ in *//*|*/./*|*/../*|*[?\#]*|*%[4-7]*|*%2[EeFf]*) die "write the release URL plainly, without //, /./, /../, ?, # or encoded letters: $B" ;; esac
   command -v curl >/dev/null 2>&1 || die "curl isn't installed here"
   here=$(pwd)
   # (the download goes when this ends, however it ends: some shells run the EXIT trap only on a plain exit)

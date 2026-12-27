@@ -109,6 +109,75 @@ def _plain_parts(e):
     return tuple(parts)
 
 
+def symbolic_parts(e):
+    """(real part, imaginary part) of an expression with variables: written out for sums, products, small integer
+    powers, exp, sin, cos, sinh and cosh, each variable that isn't known to be real by its own real_part(x) and
+    imag_part(x); anything else stays real_part(...).
+
+    EXAMPLES::
+
+        sage: from _sage_parts import symbolic_parts  # sagebrush only
+        sage: symbolic_parts(sin(x))  # sagebrush only
+        (cosh(imag_part(x))*sin(real_part(x)), cos(real_part(x))*sinh(imag_part(x)))
+    """
+    from _sage_expr import _is_real, _expr, _one, _exact_part, Expression, exp, sin, cos, sinh, cosh
+    zero = _expr(0)
+
+    def held(e):
+        return _one("fun", "real_part", e._s), _one("fun", "imag_part", e._s)
+
+    def times(u, v):
+        return u[0] * v[0] - u[1] * v[1], u[0] * v[1] + u[1] * v[0]
+
+    def parts(e):
+        if not e._names():
+            return _exact_part(e, 0), _exact_part(e, 1)
+        if _is_real(e):
+            return e, zero
+        op = e._op()
+        args = [Expression(t) for t in op[1:]] if op[0] != "symbol" else []
+        if op[0] in ("add", "mul"):
+            out = parts(args[0])
+            for t in args[1:]:
+                p = parts(t)
+                out = times(out, p) if op[0] == "mul" else (out[0] + p[0], out[1] + p[1])
+            return out
+        if op[0] == "pow":
+            if op[1] == "ce":
+                a, b = parts(args[1])
+                return exp(a) * cos(b), exp(a) * sin(b)
+            m = _re.fullmatch(r"n(-?\d{1,2})/1;", op[2])
+            if m is None or abs(int(m[1])) > 16 and args[0]._op()[0] != "symbol":
+                return held(e)
+            n, p = int(m[1]), parts(args[0])
+            out = p
+            if abs(n) > 1:
+                # (the binomial formula: of (a + b*I)^n the terms with an even power of b, and with an odd one)
+                out = [zero, zero]
+                for j in range(abs(n) + 1):
+                    out[j % 2] += (-1) ** (j // 2) * _comb(abs(n), j) * p[0] ** (abs(n) - j) * p[1] ** j
+                out = tuple(t.expand() for t in out)
+            if n > 0:
+                return out
+            size = (p[0] ** 2 + p[1] ** 2) ** -n
+            return out[0] / size, -out[1] / size
+        if len(args) == 1:
+            if op[0] in ("fun:abs", "fun:arg", "fun:real_part", "fun:imag_part"):
+                return e, zero
+            if op[0] == "fun:conjugate":
+                a, b = parts(args[0])
+                return a, -b
+            if op[0] in ("fun:sin", "fun:cos", "fun:sinh", "fun:cosh"):
+                a, b = parts(args[0])
+                return {"fun:sin": lambda: (sin(a) * cosh(b), cos(a) * sinh(b)),
+                        "fun:cos": lambda: (cos(a) * cosh(b), -sin(a) * sinh(b)),
+                        "fun:sinh": lambda: (sinh(a) * cos(b), cosh(a) * sin(b)),
+                        "fun:cosh": lambda: (cosh(a) * cos(b), sinh(a) * sin(b))}[op[0]]()
+        return held(e)
+
+    return parts(e)
+
+
 def constant_part(e, k):
     """The real (k = 0) or the imaginary (k = 1) part of the constant e: a closed form that passes _as_good, else a
     double (rounded from a certified enclosure where there is one).
@@ -120,6 +189,12 @@ def constant_part(e, k):
         (log(sqrt(3)), 0.498015668118356)
     """
     from _sage_expr import _deeper, _expr
+    if hasattr(e._s, "atoms"):
+        # (an algebraic number as a radical, where it is one: sqrt(2), not a decimal)
+        try:
+            e = type(e)(e._s.image())
+        except NotImplementedError:
+            pass
     deep = _deeper(e._s, 200)
     if deep:
         p = _plain_parts(e)

@@ -2,14 +2,18 @@
 // prototype's key), the release's install.sh (the production keys filled in, the same refusals), the unsigned manifest,
 // and the signer (release/sign.sh, OpenSSL and jq only): it recomputes each executable's sha256 and size before
 // signing, renews a manifest's validity, signs a key statement with the recovery key, and refuses a key file others
-// can read. What it signs, the host accepts. Then the publisher (release/publish.mjs) on a stand-in bucket, and the
-// workflow (.github/workflows/host-release.yml): who holds which secret, and what runs beside it.
+// can read. What it signs, the host accepts. Then the publisher (release/publish.mjs) on a stand-in bucket, the
+// way from dev to stable (release/promote.mjs: dev's own files, never a build), the commit a build is made from
+// (release/commit.mjs: master's own, with a green ci run), and the workflow
+// (.github/workflows/host-release.yml): who holds which secret, and what runs beside it.
 //   bun host/test/test-release-tools.mjs
 // ci: checks.1 order=72 runner=bun
-import { generateKeyPairSync } from "node:crypto";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildKeys } from "../build.ts";
+import { MODULES, sourceOf } from "../../scripts/wasm-modules.mjs";
+import { buildKeys, checkCore } from "../build.ts";
+import { checkCommit, firstParents } from "../release/commit.mjs";
 import { installScript } from "../release/install-sh.ts";
 import { checkNewer, unsignedManifest } from "../release/manifest.ts";
 import { PROTOTYPE_KEY, releaseKeysProblem } from "../src/release/key.ts";
@@ -30,6 +34,40 @@ const k = buildKeys(undefined, { active: A.raw, recovery: R.raw });
 ok(k.active === A.raw && k.recovery === R.raw, "production keys that are set and aren't the prototype's: embedded");
 ok(buildKeys({ active: A.raw, recovery: "" }).active === A.raw, "a test or developer build may pass its own keys");
 ok(/--keys/.test(throws(() => buildKeys({ active: "x", recovery: "" }))), "…but they must be keys");
+{
+  const src = readFileSync(new URL("../build.ts", import.meta.url), "utf8");
+  const b = Bun.spawnSync(["bun", new URL("../build.ts", import.meta.url).pathname, "--channel", "stable", "--targets", "native", "--out", "/nonexistent"], { stdout: "pipe", stderr: "pipe" });
+  const eq = Bun.spawnSync(["bun", new URL("../build.ts", import.meta.url).pathname, "--channel=stable", "--targets", "native", "--out", "/nonexistent"], { stdout: "pipe", stderr: "pipe" });
+  ok(eq.exitCode !== 0 && /a build is for every channel/.test(eq.stderr.toString()), "…written --channel=stable too", eq.stderr.toString());
+  ok(!/SB_CHANNEL/.test(src) && b.exitCode !== 0 && /a build is for every channel/.test(b.stderr.toString()), "no channel goes into a build: one asked for is refused", b.stderr.toString());
+}
+
+// ---- the core a build carries: a release only the pinned one; a build with keys of its own also the one built here, while
+// the pin is another source's (a stand-in checkout with no scripts, so nothing is fetched)
+{
+  const root = tempHome("sbcore-"), name = "sagebrush-cloud-core.wasm", at = (f) => join(root, "wasm", f), put = (f, v) => writeFileSync(at(f), typeof v === "string" ? v : JSON.stringify(v));
+  const id = (t) => ({ sha256: createHash("sha256").update(t).digest("hex"), bytes: t.length }), git = (...a) => Bun.spawnSync(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", ...a]);
+  const real = JSON.parse(readFileSync(new URL("../../wasm/pins.json", import.meta.url), "utf8"));
+  // (a module new in this change has no pin yet)
+  const modules = Object.fromEntries(MODULES.map((m) => [m, real.modules[m] ?? { ...real.modules[name], ...id(m) }]));
+  const pins = (source) => put("pins.json", { ...real, source, modules: { ...modules, [name]: { ...real.modules[name], ...id("the pinned core") } } });
+  const takes = (own) => throws(() => checkCore(root, own)) === "";
+  mkdirSync(join(root, "wasm")); git("init", "-q"); git("commit", "-q", "--allow-empty", "-m", "a");
+  const mine = sourceOf(root), another = "0".repeat(64);
+  pins(another); put(name, "the pinned core");
+  ok(takes(false) && takes(true), "the pinned core: any build carries it");
+  put(name, "the core built here");
+  ok(!takes(false), "a release refuses a core built here, also while the pin is another source's");
+  ok(takes(true), "…a test's own build carries it then");
+  pins(mine);
+  ok(typeof mine === "string" && !takes(true), "…and not once the pin is this source's: those bytes are something else");
+  put(`${name}.local.json`, id("the core built here"));
+  ok(takes(true) && !takes(false), "one its builder's sidecar names: a test's own build only");
+  put(`${name}.local.json`, id("another one")); pins(another); put(".installed.json", { [name]: id("the core built here") });
+  ok(!takes(true), "one fetched for an earlier pin isn't one built here: refused");
+  rmSync(at(name));
+  ok(!takes(true) && !takes(false), "no core at all: refused");
+}
 
 // ---- the release's install.sh
 const src = readFileSync(new URL("../install.sh", import.meta.url), "utf8");
@@ -145,12 +183,13 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
   writeFileSync(k2File, K2.pem, { mode: 0o600 });
   let count = 0;
   /** A signed release's folder, as the workflow's first two jobs make it. */
-  const release = (version, { channel = "dev", key = keyFile, body = "", ks = keys, days = 45, now } = {}) => {
+  const release = (version, { channel = "dev", key = keyFile, body = "", ks = keys, tail = "", say = (m) => m, days = 45, now } = {}) => {
     const d = join(dir, `rel-${++count}`);
     mkdirSync(d);
     for (const p of PLATFORMS) writeFileSync(join(d, exeName(version, p)), `${p} of ${version}${body}\n`);
-    writeFileSync(join(d, "manifest.json"), JSON.stringify(unsignedManifest({ version, channel, validDays: days, now, files: Object.fromEntries(PLATFORMS.map((p) => [p, join(d, exeName(version, p))])) }), null, 1) + "\n");
-    writeFileSync(join(d, "install.sh"), installScript(ks));
+    const script = Buffer.from(installScript(ks) + tail);
+    writeFileSync(join(d, "install.sh"), script);
+    writeFileSync(join(d, "manifest.json"), JSON.stringify(say(unsignedManifest({ version, channel, validDays: days, now, script, files: Object.fromEntries(PLATFORMS.map((p) => [p, join(d, exeName(version, p))])) })), null, 1) + "\n");
     const r = sign(["manifest", d], key);
     if (r.code) throw new Error(r.out);
     return d;
@@ -224,6 +263,27 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
   await refused("an extra file", changed((d) => writeFileSync(join(d, "active.pem"), "x")), /active\.pem extra/);
   await refused("a link in place of an executable", changed((d) => { rmSync(join(d, exe)); symlinkSync(join(one, exe), join(d, exe)); }), /isn't a regular file/);
   await refused("an install.sh changed after signing", changed((d) => writeFileSync(join(d, "install.sh"), "echo hi\n")), /install\.sh isn't this commit's/);
+  {
+    // (built from an older commit, whose install.sh isn't this checkout's)
+    const commit = "c".repeat(40), src = readFileSync(new URL("../install.sh", import.meta.url), "utf8") + "# older\n", older = release("0.1.1", { tail: "# older\n", say: (m) => ({ ...m, commit }) }), o = bucket();
+    await go(older, o, "0.1.1", { built: { commit, script: src, over: "none" } });
+    ok(JSON.parse(o.objects[at("manifest.json")]).commit === commit && hostTakes(o.objects, "0.1.0") && o.objects[at("install.sh")].toString().endsWith("# older\n"), "a release from an older commit, with that commit's install.sh: published, its manifest names the commit, and a host takes it");
+    const says = async (d, built) => { const s = bucket(), w = await why(() => go(d, s, "0.1.1", { built })); return s.puts.length ? "written" : w; };
+    ok(/install\.sh isn't this commit's/.test(await says(older, null)) && /install\.sh isn't this commit's/.test(await says(release("0.1.1", { say: (m) => ({ ...m, commit }) }), { commit, script: src, over: "none" })), "…an install.sh that isn't that commit's: refused, nothing written");
+    ok(/built from c+, not d+/.test(await says(older, { commit: "d".repeat(40), script: src, over: "none" })) && /built from undefined/.test(await says(release("0.1.1", { tail: "# older\n" }), { commit, script: src, over: "none" })), "…a manifest that names another commit, or none: refused, nothing written");
+    // (checked when dev had 0.1.1; its publishing fails, another release is published, and then only the publishing is repeated)
+    const built = (c, over) => ({ commit: c.repeat(40), script: src, over }), from = (v, c) => release(v, { tail: "# older\n", say: (m) => ({ ...m, commit: c.repeat(40) }) }), three = from("0.1.3", "b"), failed = bucket({ ...o.objects }, { failOn: at(exeName("0.1.3", PLATFORMS[0])) });
+    ok(/PUT/.test(await why(() => go(three, failed, "0.1.3", { built: built("b", "0.1.1") }))), "publishing fails at its first write");
+    const again = bucket({ ...failed.objects }), after = bucket({ ...failed.objects });
+    await go(three, again, "0.1.3", { built: built("b", "0.1.1") });
+    ok(JSON.parse(again.objects[at("manifest.json")]).version === "0.1.3", "…and repeated, with dev as it was, it's finished");
+    const more = again.puts.length; await go(three, again, "0.1.3", { built: built("b", "0.1.1") });
+    ok(again.puts.length === more, "…and once more, with all of it there: nothing to do");
+    await go(from("0.1.2", "d"), after, "0.1.2", { built: built("d", "0.1.1") });
+    const n = after.puts.length, w = await why(() => go(three, after, "0.1.3", { built: built("b", "0.1.1") }));
+    ok(/checked when dev had 0\.1\.1, and now it has 0\.1\.2/.test(w) && after.puts.length === n && JSON.parse(after.objects[at("manifest.json")]).version === "0.1.2", "…repeated after another release was published: refused, nothing written", w);
+    ok(/when dev had no release, and now it has 0\.1\.1/.test(await why(() => go(three, bucket({ ...o.objects }), "0.1.3", { built: built("b", "none") }))) && /when dev had 0\.1\.1, and now it has no release/.test(await why(() => go(three, bucket(), "0.1.3", { built: built("b", "0.1.1") }))) && /when dev had undefined/.test(await why(() => go(three, bucket(), "0.1.3", { built: built("b") }))), "…the same where dev had none, has none any more, or it isn't said what it had");
+  }
   await refused("a signed install.sh with other keys in it", release("0.1.1", { ks: { active: A.raw, recovery: K2.raw } }), /install\.sh isn't this commit's/);
   await refused("an install.sh.sig that isn't its signature", changed((d) => writeFileSync(join(d, "install.sh.sig"), readFileSync(join(d, "manifest.sig")))), /install\.sh's signature/);
   await refused("an install.sh.sha256 that isn't its", changed((d) => writeFileSync(join(d, "install.sh.sha256"), `${"0".repeat(64)}  install.sh\n`)), /install\.sh\.sha256/);
@@ -293,7 +353,10 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
   const S = { active: A.raw, recovery: R2.raw };
   for (const channel of ["dev", "stable"]) for (const [was, given] of [[S2, statement(3, [A.raw], [], r2File)], [null, statement(3, [A.raw], [], r2File)], [S2, null], [null, null]]) {
     const b = bucket();
+    // (stable takes what dev has)
+    if (channel === "stable") await go(release("0.1.1"), b, "0.1.1");
     await go(release("0.1.1", { channel }), b, "0.1.1", { channel, statement: was });
+    if (channel === "stable") await go(release("0.1.2"), b, "0.1.2");
     await unwritten(`${channel}: a new recovery key, ${was ? "a" : "no"} statement there, ${given ? "one" : "none"} given`, release("0.1.2", { channel, ks: S }), "0.1.2", b.objects, /changing the recovery key has no path/, { channel, keys: S, statement: given });
     await go(release("0.1.2", { channel }), b, "0.1.2", { channel });
     ok(JSON.parse(b.objects[`host/${channel}/manifest.json`]).version === "0.1.2", "…and an ordinary release still goes there");
@@ -318,38 +381,252 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
   const half = join(dir, "half"); mkdirSync(half); writeFileSync(join(half, "keys.json"), S2.json);
   ok(/go together/.test(throws(() => givenStatement(half))) && givenStatement(join(dir, "nothing-here")) === null, "keys.json without keys.sig: refused; neither: none given");
 
+  // ---- from dev to stable: dev's own files, with a manifest that names them for stable
+  {
+    const { promote } = await import("../release/promote.mjs");
+    const BASE = "https://releases.example/host", stable = (n) => `host/stable/${n}`;
+    const serve = (objects, asked = []) => async (url) => { const k = String(url).replace("https://releases.example/", ""); asked.push(k); return k in objects ? new Response(objects[k]) : new Response("no", { status: 404 }); };
+    const take = (objects, version, o = {}) => { const out = join(dir, `take-${++count}`); return promote({ version, base: BASE, out, keys, fetcher: serve(objects), log: () => {}, ...o }).then((m) => ({ m, out })); };
+    const signed = (d, key = keyFile) => { const r = sign(["manifest", d], key); if (r.code) throw new Error(r.out); return d; };
+    const ORDER = (version) => [...PLATFORMS.map((p) => exeName(version, p)), "keys.sig", "keys.json", "install.sh.sha256", "install.sh.sig", "install.sh", "manifest.sig", "manifest.json"];
+    /** `objects` with dev's publication of the folder `d`, stopped before it wrote `stop`. */
+    const into = (objects, d, version, stop, st = null) => {
+      for (const n of ORDER(version)) { if (n === stop) break; if (n.startsWith("keys.")) { if (st) objects[at(n)] = n === "keys.sig" ? st.sig : st.json; } else objects[at(n)] = readFileSync(join(d, n)); }
+      return objects;
+    };
+    const D = bucket();
+    await go(release("0.1.1"), D, "0.1.1");
+    await go(release("0.1.2"), D, "0.1.2");
+    const { m, out } = await take(D.objects, "0.1.2"), dm = JSON.parse(D.objects[at("manifest.json")]);
+    const { readdirSync } = await import("node:fs");
+    ok(m.channel === "stable" && m.version === "0.1.2" && JSON.stringify(m.files) === JSON.stringify(dm.files) && readdirSync(out).sort().join() === [...PLATFORMS.map((p) => exeName("0.1.2", p)), "install.sh", "manifest.json"].sort().join(), "promote: a stable manifest naming dev's files by the same names, sizes and sha256s, unsigned", m);
+    ok(PLATFORMS.every((p) => readFileSync(join(out, exeName("0.1.2", p))).equals(D.objects[at(exeName("0.1.2", p))])) && readFileSync(join(out, "install.sh")).equals(D.objects[at("install.sh")]), "…and the files themselves, byte for byte");
+    signed(out);
+    const dev0 = JSON.stringify(D.objects[at("manifest.json")]);
+    await go(out, D, "0.1.2", { channel: "stable" });
+    ok(PLATFORMS.every((p) => D.objects[stable(exeName("0.1.2", p))].equals(D.objects[at(exeName("0.1.2", p))])) && D.objects[stable("install.sh")].equals(D.objects[at("install.sh")]) && JSON.stringify(D.objects[at("manifest.json")]) === dev0, "signed and published: stable has dev's files, and dev is as it was");
+    const takes = (channel, running) => verifyManifest(D.objects[stable("manifest.json")], D.objects[stable("manifest.sig")].toString(), A.raw, running, { channel });
+    ok(takes("stable", "0.1.1").ok && /stable channel, not this host's dev/.test(takes("dev", "0.1.1").why), "a host that follows stable takes it, one that follows dev doesn't", takes("dev", "0.1.1"));
+
+    const takesOf = (o) => verifyManifest(o[stable("manifest.json")], o[stable("manifest.sig")].toString(), A.raw, "0.1.1", { channel: "stable" }).ok;
+
+    // (what promote refuses, with nothing made)
+    const wont = async (what, objects, version, re, o = {}) => { const name = `take-${++count}`, e = await why(() => promote({ version, base: BASE, out: join(dir, name), keys, fetcher: serve({ ...objects }), log: () => {}, ...o })), left = readdirSync(dir).filter((n) => n.startsWith(name)); ok(re.test(e) && !left.length, `promote, ${what}: refused, nothing left on disk`, { e, left }); };
+    const D2 = Object.fromEntries(Object.entries(D.objects).filter(([k]) => k.startsWith("host/dev/")));
+    const devWith = async (d, version, o = {}) => { const b = bucket(); await go(d, b, version, o); return b.objects; };
+    await wont("a version dev had before", D2, "0.1.1", /publishes 0\.1\.2, not 0\.1\.1/);
+    await wont("a version dev never had", D2, "0.1.3", /publishes 0\.1\.2, not 0\.1\.3/);
+    await wont("the version stable has", D.objects, "0.1.2", /isn't newer than 0\.1\.2/);
+    await wont("nothing in dev", {}, "0.1.2", /has no manifest\.json/);
+    await wont("a manifest changed since it was signed", { ...D2, [at("manifest.json")]: Buffer.concat([D2[at("manifest.json")], Buffer.from(" ")]) }, "0.1.2", /signature doesn't match/);
+    await wont("a manifest signed by another key", { ...D2, [at("manifest.sig")]: readFileSync(join(release("0.1.2", { key: k2File }), "manifest.sig")) }, "0.1.2", /signature doesn't match/);
+    await wont("dev's manifest past its date", D2, "0.1.2", /expired/, { now: Date.now() + 50 * 86_400_000 });
+    await wont("a stable manifest in dev's folder", { ...D2, [at("manifest.json")]: D.objects[stable("manifest.json")], [at("manifest.sig")]: D.objects[stable("manifest.sig")] }, "0.1.2", /stable channel/);
+    await wont("an executable with other bytes", { ...D2, [at(exeName("0.1.2", "linux-arm64"))]: Buffer.from("linux-arm64 of 0.1.!\n") }, "0.1.2", /isn't the one dev's manifest names/);
+    await wont("an executable missing", Object.fromEntries(Object.entries(D2).filter(([k]) => k !== at(exeName("0.1.2", "darwin-x64")))), "0.1.2", /has no sagebrush-host-0\.1\.2-darwin-x64/);
+    await wont("an install.sh changed since it was signed", { ...D2, [at("install.sh")]: Buffer.concat([D2[at("install.sh")], Buffer.from("echo hi\n")]) }, "0.1.2", /install\.sh's signature/);
+    await wont("a key statement the recovery key didn't sign", { ...D2, [at("keys.json")]: S2.json, [at("keys.sig")]: S3.sig }, "0.1.2", /isn't signed by the recovery key/);
+    await wont("a release by a key revoked since", { ...D2, [at("keys.json")]: S3.json, [at("keys.sig")]: S3.sig }, "0.1.2", /signature doesn't match/);
+    await wont("a pre-release version", D2, "0.1.2-dev", /not a release version/);
+    {
+      // (the commit dev's was built from goes along, and stable's can't name another)
+      const commit = "c".repeat(40), src = readFileSync(new URL("../install.sh", import.meta.url), "utf8"), o = await devWith(release("0.1.2", { say: (m) => ({ ...m, commit }) }), "0.1.2", { built: { commit, script: src, over: "none" } }), { m: made } = await take(o, "0.1.2");
+      ok(made.commit === commit && made.channel === "stable", "promote: stable's manifest names the commit dev's does", made);
+      const s3 = bucket({ ...o }), before = Object.keys(o).length, w = await why(() => go(release("0.1.2", { channel: "stable", say: (m) => ({ ...m, commit: "d".repeat(40) }) }), s3, "0.1.2", { channel: "stable" }));
+      ok(/doesn't name the commit dev's does/.test(w) && Object.keys(s3.objects).length === before, "a stable manifest that names another commit: refused, nothing written", w);
+    }
+    {
+      // (what stable has can't be told: never taken as nothing)
+      const f = serve(D2), e = await why(() => promote({ version: "0.1.2", base: BASE, out: join(dir, `take-${++count}`), keys, log: () => {}, fetcher: async (u) => (/\/stable\//.test(String(u)) ? new Response("busy", { status: 503 }) : f(u)) }));
+      ok(/HTTP 503/.test(e), "promote, stable's version can't be read: refused", e);
+    }
+    {
+      // (a release from before the channel came from the install: its program follows dev whatever installs it)
+      const before = release("0.1.2", { say: ({ channel_by_install, install_sh, ...m }) => m }), o = into({}, before, "0.1.2"), re = /from before a host's channel came from its install/;
+      await wont("a release from before a host's channel came from its install", o, "0.1.2", re);
+      await unwritten("stable: that release", release("0.1.2", { channel: "stable" }), "0.1.2", o, re, { channel: "stable" });
+      // (its install.sh doesn't change that: a newer one there already, by a publication stopped after it)
+      const mixed = into({ ...o }, release("0.1.3"), "0.1.3", "manifest.sig");
+      await wont("that release beside a newer one's install.sh", mixed, "0.1.2", re);
+      await unwritten("stable: that release beside a newer one's install.sh", release("0.1.2", { channel: "stable" }), "0.1.2", mixed, re, { channel: "stable" });
+      await refused("stable: a release that doesn't say its programs follow their install's channel", release("0.1.2", { channel: "stable", say: ({ channel_by_install, ...m }) => m }), /follow their install's channel/, "0.1.2", { channel: "stable" });
+      await refused("a manifest that names another install.sh", release("0.1.2", { say: (m) => ({ ...m, install_sh: "0".repeat(64) }) }), /doesn't name this install\.sh/, "0.1.2");
+    }
+    ok((await take(await devWith(release("0.1.2", { key: k2File }), "0.1.2", { statement: S3 }), "0.1.2")).m.version === "0.1.2", "a release by the key dev's own statement names: promoted");
+
+    // (the publisher looks at dev's folder itself, whatever it was given)
+    const stableOf = (version, o = {}) => release(version, { channel: "stable", ...o });
+    const nope = (what, d, version, objects, re) => unwritten(`stable: ${what}`, d, version, objects, re, { channel: "stable" });
+    await nope("a release dev never had", stableOf("0.1.2"), "0.1.2", {}, /isn't in host\/dev\/ with these bytes/);
+    await nope("the version dev has, built again", stableOf("0.1.2", { body: "!" }), "0.1.2", D2, /isn't in host\/dev\/ with these bytes/);
+    await nope("executables put in dev with no manifest", stableOf("0.1.2"), "0.1.2", Object.fromEntries(Object.entries(D2).filter(([k]) => !/manifest/.test(k))), /host\/dev\/: it has no manifest\.json/);
+    await nope("a version newer than dev's manifest", stableOf("0.1.3"), "0.1.3", { ...D2, ...Object.fromEntries(PLATFORMS.map((p) => [at(exeName("0.1.3", p)), Buffer.from(`${p} of 0.1.3\n`)])) }, /publishes 0\.1\.2, not 0\.1\.3/);
+    await nope("another install.sh than dev's", stableOf("0.1.2", { tail: "\n" }), "0.1.2", D2, /install\.sh isn't the one in host\/dev\//);
+    await refused("stable: an install.sh with other keys", stableOf("0.1.2", { ks: { active: A.raw, recovery: K2.raw } }), /doesn't have this commit's release keys/, "0.1.2", { channel: "stable" });
+    // (dev's next publication stopped at each of its writes, or dev gone on: promote and the publisher both judge dev as
+    //  its own hosts do, so either all of it is 0.1.2 still, or nothing is made and nothing is written)
+    const later = release("0.1.3", { tail: "# later\n" }), byK2 = release("0.1.3", { key: k2File, tail: "# later\n" }), ready = signed((await take(D2, "0.1.2")).out);
+    for (const [what, d, st] of [["", later, null], [", with a key statement", byK2, S3]]) {
+      const got = [];
+      for (const n of [...ORDER("0.1.3").filter((x) => st || !x.startsWith("keys.")), null]) {
+        const o = into({ ...D2 }, d, "0.1.3", n, st), s = bucket({ ...o });
+        const e1 = await why(() => take(o, "0.1.2")), e2 = await why(() => go(ready, s, "0.1.2", { channel: "stable" }));
+        got.push([n, !e1, !e2, !!e2 && s.puts.length > 0, e1.replace(/^.*?host\/dev\/: /, ""), e2.replace(/^.*?host\/dev\/: /, "")]);
+      }
+      const whole = got.filter(([, p, q]) => p && q).map(([n]) => n);
+      ok(got.every(([, p, q, wrote, a, b]) => p === q && a === b && !wrote) && whole.join() === [...PLATFORMS.map((p) => exeName("0.1.3", p)), st ? "keys.sig" : "install.sh.sha256"].join(), `dev's next release${what}, stopped at each of its writes: 0.1.2 goes on until the first shared file changes, and then neither promote nor the publisher takes it`, got);
+    }
+    // (dev's own statement says which keys dev's release may have; stable's hosts have theirs)
+    {
+      const o = into({}, release("0.1.2", { key: k2File }), "0.1.2", undefined, S3), s = bucket(o), d = signed((await take(o, "0.1.2")).out);
+      await go(d, s, "0.1.2", { channel: "stable" });
+      ok(takesOf(s.objects), "a dev release by the key dev's own statement names, promoted and published in stable by the built-in one");
+    }
+
+    // (never published in dev, or no longer what dev publishes, and stable has none of it)
+    await nope("a version whose publication in dev was abandoned", stableOf("0.1.2"), "0.1.2", into(into(into({}, release("0.1.1"), "0.1.1"), release("0.1.2"), "0.1.2", "manifest.sig"), later, "0.1.3"), /publishes 0\.1\.3, not 0\.1\.2/);
+    await nope("a version dev had before", ready, "0.1.2", into({ ...D2 }, later, "0.1.3"), /publishes 0\.1\.3, not 0\.1\.2/);
+    // (stable's run stopped at each of its writes, dev since gone on with another install.sh, and other keys: finished with
+    //  the same signed files, from its first executable on)
+    {
+      const o = into({ ...D2 }, release("0.1.2", { tail: "# dev's own\n" }), "0.1.2"), d = signed((await take(o, "0.1.2")).out), got = [];
+      for (const n of ORDER("0.1.2").filter((x) => !x.startsWith("keys."))) {
+        const s = bucket({ ...o }, { failOn: stable(n) }), e1 = await why(() => go(d, s, "0.1.2", { channel: "stable" }));
+        const t = bucket(into(s.objects, byK2, "0.1.3", undefined, S3)), e2 = await why(() => go(d, t, "0.1.2", { channel: "stable" }));
+        got.push([n, /500/.test(e1), e2, !e2 && takesOf(t.objects) && t.objects[stable("install.sh")].equals(readFileSync(join(d, "install.sh")))]);
+      }
+      ok(got.every(([, stopped, e, fine], i) => stopped && (i === 0 ? /publishes 0\.1\.3, not 0\.1\.2/.test(e) : fine)), "stable: a run stopped at any write after its first is finished on the same signed files, whatever dev has by then; one that wrote nothing isn't begun again", got);
+    }
+    // (as the workflow runs it: plain Node, with nothing installed)
+    const node = (...a) => { const r = Bun.spawnSync(["node", new URL("../release/promote.mjs", import.meta.url).pathname, ...a], { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" }); return `${r.exitCode} ${r.stderr}`; };
+    const none = node("--version", "0.1.2", "--base", "", "--out", join(dir, "n1")), plainHttp = node("--version", "0.1.2", "--base", "http://releases.example/host", "--out", join(dir, "n1"));
+    ok([none, plainHttp].every((t) => /^1 [^]*FAILED: --base: an https/.test(t)), "plain Node runs promote, which refuses without the releases' https address (the repository's variable unset)", [none, plainHttp]);
+  }
+
   // (the client: only these objects)
   const good = [exeName("0.1.1", "darwin-x64"), "install.sh", "install.sh.sig", "install.sh.sha256", "manifest.json", "manifest.sig", "keys.json", "keys.sig"];
   ok(good.every((n) => KEYS.test(`host/dev/${n}`) && KEYS.test(`host/stable/${n}`)) && !["agent/x.tgz", "install.sh", "host/beta/manifest.json", "host/dev/../install.sh", "host/dev/sagebrush-host-linux-x64", "host/dev/manifest.json.sig"].some((k) => KEYS.test(k)), "the publisher names only a release's objects, in host/dev/ and host/stable/");
   const env = { R2_ACCOUNT_ID: "0".repeat(32), AWS_ACCESS_KEY_ID: "a", AWS_SECRET_ACCESS_KEY: "b" };
   ok(/refused object key/.test(await why(() => s3FromEnv(env, async () => new Response(null, { status: 404 })).get("engine/x/manifest.json"))) && Object.keys(env).every((k) => /isn't set/.test(throws(() => s3FromEnv({ ...env, [k]: "" })))), "…and refuses any other, or a missing credential");
   // (as the workflow runs it: plain Node, with nothing installed)
-  const node = Bun.spawnSync(["node", new URL("../release/publish.mjs", import.meta.url).pathname, one, "dev", "0.1.1"], { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" });
+  const node = Bun.spawnSync(["node", new URL("../release/publish.mjs", import.meta.url).pathname, one, "dev", "0.1.1", "a".repeat(40), new URL("../install.sh", import.meta.url).pathname, "none"], { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" });
   ok(node.exitCode === 1 && /^FAILED: R2_ACCOUNT_ID isn't set/m.test(node.stderr.toString()), "plain Node runs the publisher, which refuses without the credential", node.stderr.toString());
+  const cli = (...a) => Bun.spawnSync(["node", new URL("../release/publish.mjs", import.meta.url).pathname, ...a], { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" }).stderr.toString(), sh = new URL("../install.sh", import.meta.url).pathname;
+  ok([[one, "dev", "0.1.1"], [one, "dev", "0.1.1", "a".repeat(40)], [one, "dev", "0.1.1", "master", sh, "none"], [one, "dev", "0.1.1", "a".repeat(40), sh], [one, "dev", "0.1.1", "a".repeat(40), sh, ""], [one, "stable", "0.1.1", "a".repeat(40), sh, "none"]].every((a) => /FAILED: usage/.test(cli(...a))) && /R2_ACCOUNT_ID isn't set/.test(cli(one, "stable", "0.1.1")), "for dev it needs the commit, its install.sh and what dev had, for stable none of them");
+}
+
+// ---- the commit a dev release is built from
+{
+  const home = tempHome("release-commit"), git = (...a) => { const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...a], { cwd: home, stdout: "pipe", stderr: "pipe" }); if (r.exitCode) throw new Error(r.stderr.toString()); return r.stdout.toString().trim(); };
+  const commit = (t) => { git("commit", "-q", "--allow-empty", "-m", t); return git("rev-parse", "HEAD"); };
+  git("init", "-q", "-b", "master"); mkdirSync(join(home, "host/src/release"), { recursive: true }); writeFileSync(join(home, "host/src/release/key.ts"), "");
+  const one = commit("one"); git("checkout", "-q", "-b", "side"); const inner = commit("inside a branch"); git("checkout", "-q", "master"); const two = commit("two");
+  git("merge", "-q", "--no-ff", "-m", "the merge", "side"); const three = git("rev-parse", "HEAD"); git("checkout", "-q", "side"); const never = commit("never merged"); git("checkout", "-q", "master");
+  const line = firstParents(home), CI = ".github/workflows/ci.yml";
+  ok(line.map((l) => l.slice(41)).join() === "the merge,two,one", "master's first-parent line, newest first, without a merged branch's own commits", line);
+  const run = (o = {}) => ({ head_sha: two, head_branch: "master", event: "push", path: CI, status: "completed", conclusion: "success", html_url: "https://run", ...o });
+  let asked; const keyFile = (active = "a", more = "") => `// keys\nexport const PRODUCTION = { active: "${active}", recovery: "r" } as const;\n${more}`, noRelease = () => new Response("", { status: 404 });
+  const world = ({ runs = [run()], keys = () => new Response(keyFile()), dev = noRelease } = {}) => async (url, init) => {
+    const u = String(url);
+    if (u.includes("/runs?")) { asked = { url: u, init }; return Response.json({ workflow_runs: runs }); }
+    if (u.startsWith("https://api.github.com/repos/o/r/contents/host/src/release/key.ts?ref=")) return keys(u);
+    if (u === "https://rel/dev/manifest.json" && !init.headers.authorization) return dev();
+    throw new Error(`asked for ${u}`);
+  }, answers = (...runs) => world({ runs });
+  const tried = async (o) => { try { return await checkCommit({ commit: two, repo: "o/r", line, keys: keyFile(), published: "https://rel/dev/", token: "tok", fetcher: answers(run()), ...o }); } catch (e) { return String(e?.message ?? e); } };
+  const good = await tried();
+  ok(good.sha === two && good.behind === 1 && good.title === "two" && good.run === "https://run" && good.last === null, "an older commit of master with a green ci run is taken", good);
+  ok(asked.url === `https://api.github.com/repos/o/r/actions/workflows/ci.yml/runs?head_sha=${two}&branch=master&event=push&per_page=100` && asked.init.headers.authorization === "Bearer tok" && asked.init.redirect === "error", "…having asked for that commit's own runs", asked.url);
+  ok((await tried({ commit: three, fetcher: answers(run({ head_sha: three })) })).behind === 0, "master's newest is taken too");
+  for (const [sha, what] of [[inner, "a commit inside a merged branch"], [never, "one never merged"], ["0".repeat(40), "one that doesn't exist"]]) ok(/isn't on master's first-parent line/.test(await tried({ commit: sha, fetcher: answers(run({ head_sha: sha })) })), `${what} is refused, whatever its ci run says`);
+  const names = []; for (const c of ["", "master", two.slice(0, 12), `A${two.slice(1)}`, `${two} `, `${two}\n`, `--${two}`]) if (!/said in full/.test(await tried({ commit: c }))) names.push(c);
+  ok(!names.length, "a branch, a short name, or anything but 40 characters is refused", names);
+  const red = []; for (const o of [{ conclusion: "failure" }, { conclusion: "cancelled" }, { conclusion: "skipped" }, { conclusion: "timed_out" }, { conclusion: null }]) if (!/ended with/.test(await tried({ fetcher: answers(run(o)) }))) red.push(o);
+  ok(!red.length, "a ci run that didn't succeed: refused", red);
+  ok(/isn't over \(in_progress\)/.test(await tried({ fetcher: answers(run({ status: "in_progress", conclusion: null })) })), "one that isn't over: refused");
+  ok(/ended with failure/.test(await tried({ fetcher: answers(run(), run({ conclusion: "failure" })) })), "two runs, one of them red: refused");
+  const other = []; for (const o of [{ head_sha: one }, { head_branch: "side" }, { event: "pull_request" }, { event: "workflow_dispatch" }, { path: ".github/workflows/other.yml" }]) if (!/has no ci run/.test(await tried({ fetcher: answers(run(o)) }))) other.push(o);
+  ok(!other.length && /has no ci run/.test(await tried({ fetcher: answers() })), "another commit's, branch's, event's or workflow's green run doesn't count, nor does none", other);
+  ok(/HTTP 403/.test(await tried({ fetcher: async () => new Response("", { status: 403 }) })) && /couldn't read .* no network/.test(await tried({ fetcher: async () => { throw new Error("no network"); } })) && /HTTP 404/.test(await tried({ fetcher: async () => noRelease() })), "GitHub can't say: refused");
+  // (its keys: master's)
+  let ref; ok((await tried({ fetcher: world({ keys: (u) => { ref = u.split("ref=")[1]; return new Response(keyFile("a", "// more since\n")); } }) })).sha === two && ref === two, "the release keys are read at that commit; another change to their file doesn't matter");
+  ok(/other release keys than master/.test(await tried({ fetcher: world({ keys: () => new Response(keyFile("old")) }) })), "a commit with other release keys than master's: refused");
+  ok(/couldn't read \w+'s release keys/.test(await tried({ fetcher: world({ keys: noRelease }) })) && /couldn't read master's release keys/.test(await tried({ keys: "" })) && /HTTP 500/.test(await tried({ fetcher: world({ keys: () => new Response("", { status: 500 }) }) })), "…or whose keys, or master's, can't be read");
+  // (the release dev has)
+  const dev = (commit, o = {}) => world({ dev: () => Response.json({ format: "sagebrush-host-release", channel: "dev", version: "0.1.9", ...(commit ? { commit } : {}), ...o }) });
+  ok([one, two].every((c) => line.some((l) => l.startsWith(c))) && (await tried({ fetcher: dev(one) })).last.commit === one && (await tried({ fetcher: dev(two) })).last.version === "0.1.9", "newer than the commit of dev's release, or the same: taken");
+  ok(/is older than \w+, which the release dev has, 0\.1\.9/.test(await tried({ fetcher: dev(three) })) && (await tried({ fetcher: dev(three), older: true })).sha === two, "older than it: refused, unless that's said to be meant");
+  ok(/isn't on master's first-parent line: say/.test(await tried({ fetcher: dev(never) })) && (await tried({ fetcher: dev(never), older: true })).sha === two, "dev's release from a commit that isn't master's: the same");
+  ok((await tried({ fetcher: dev(null) })).last.commit === null, "a release from before manifests named their commit: taken, and said");
+  ok(/HTTP 500/.test(await tried({ older: true, fetcher: world({ dev: () => new Response("", { status: 500 }) }) })) && /isn't one of dev's/.test(await tried({ fetcher: world({ dev: () => new Response("<html>") }) })) && /isn't one of dev's/.test(await tried({ fetcher: dev(one, { channel: "stable" }) })), "dev's release can't be read: refused");
+  Bun.spawnSync(["git", "clone", "-q", "--depth", "1", `file://${home}`, "shallow"], { cwd: home });
+  ok(/whole history/.test(throws(() => firstParents(join(home, "shallow")))), "a checkout without the whole history: refused");
+  // (as the workflow runs it: plain Node, with nothing installed)
+  const out = join(home, "output"), node = Bun.spawnSync(["node", new URL("../release/commit.mjs", import.meta.url).pathname, "--commit", inner, "--repo", "o/r", "--published", "https://rel.invalid/dev"], { cwd: home, env: { PATH: process.env.PATH, GITHUB_OUTPUT: out }, stdout: "pipe", stderr: "pipe" });
+  ok(node.exitCode === 1 && /^FAILED: \w+ isn't on master's first-parent line/m.test(node.stderr.toString()) && !existsSync(out), "plain Node runs it: refused, it fails and gives the build no commit", node.stderr.toString());
+  // (…and one that's taken, with an internet of its own)
+  const net = join(home, "net.mjs"), gives = (dev) => {
+    writeFileSync(net, `globalThis.fetch = async (u) => { u = String(u); return u.includes("/runs?") ? Response.json({ workflow_runs: [${JSON.stringify(run())}] }) : u.includes("/contents/") ? new Response(${JSON.stringify(keyFile())}) : ${dev ? `Response.json(${JSON.stringify(dev)})` : `new Response("", { status: 404 })`}; };\n`);
+    rmSync(out, { force: true }); writeFileSync(join(home, "host/src/release/key.ts"), keyFile());
+    const r = Bun.spawnSync(["node", "--import", net, new URL("../release/commit.mjs", import.meta.url).pathname, "--commit", two, "--repo", "o/r", "--published", "https://rel.invalid/dev"], { cwd: home, env: { PATH: process.env.PATH, GITHUB_OUTPUT: out }, stdout: "pipe", stderr: "pipe" });
+    return existsSync(out) ? readFileSync(out, "utf8") : r.stderr.toString();
+  }, was = { format: "sagebrush-host-release", channel: "dev", version: "0.1.9", commit: one };
+  ok(gives(null) === `sha=${two}\nover=none\n` && gives(was) === `sha=${two}\nover=0.1.9\n`, "taken: it gives the commit, and the release dev has, which it was checked against", [gives(null), gives(was)]);
+  ok(/isn't one of dev's/.test(gives({ ...was, version: "0.1.9\nsha=x" })), "a version that isn't one: refused, never given on");
 }
 
 // ---- the workflow
 {
   const text = readFileSync(new URL("../../.github/workflows/host-release.yml", import.meta.url), "utf8"), wf = Bun.YAML.parse(text);
-  const { build, sign: signing, publish } = wf.jobs, runsOf = (j) => j.steps.map((s) => s.run).filter(Boolean), usesOf = (j) => j.steps.map((s) => s.uses?.split("@")[0]).filter(Boolean);
+  const { commit, build, promote, sign: signing, publish } = wf.jobs, runsOf = (j) => j.steps.map((s) => s.run).filter(Boolean), usesOf = (j) => j.steps.map((s) => s.uses?.split("@")[0]).filter(Boolean);
   const secretsOf = (j) => [...new Set([...JSON.stringify(j).matchAll(/secrets\.(\w+)/g)].map((m) => m[1]))].sort().join();
-  ok(JSON.stringify(Object.keys(wf.on)) === '["workflow_dispatch"]' && build.if === "github.repository == 'sagemathinc/sagebrush' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'", "started by hand only, on this repository's master only");
-  ok(JSON.stringify(Object.keys(wf.jobs)) === '["build","sign","publish"]' && signing.needs === "build" && publish.needs === "sign" && !signing.if && !publish.if, "build, then sign, then publish, each only after the one before succeeded");
-  ok(JSON.stringify(wf.permissions) === "{}" && Object.values(wf.jobs).every((j) => JSON.stringify(j.permissions) === '{"contents":"read"}') && wf.concurrency.group === "host-release" && wf.concurrency["cancel-in-progress"] === false, "every job only reads the repository; one release at a time, never cancelled by another");
-  ok(!build.environment && secretsOf(build) === "", "build: no environment, no secret");
+  ok(JSON.stringify(Object.keys(wf.on)) === '["workflow_dispatch"]' && ["dev", "stable"].every((c, i) => [build, promote][i].if === `github.repository == 'sagemathinc/sagebrush' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.channel == '${c}'`), "started by hand only, on this repository's master only; dev builds, stable promotes, never both");
+  ok(JSON.stringify(Object.keys(wf.jobs)) === '["commit","build","promote","sign","publish"]' && JSON.stringify(signing.needs) === '["build","promote"]' && JSON.stringify(publish.needs) === '["commit","sign"]' && build.needs === "commit" && !commit.needs && !promote.needs, "the commit, then build; or promote; then sign, then publish");
+  ok(commit.if === build.if && !commit.environment && secretsOf(commit) === "" && usesOf(commit).join() === "actions/checkout,actions/setup-node" && commit.steps[0].with["fetch-depth"] === 0 && !commit.steps[0].with.ref && JSON.stringify(runsOf(commit)) === JSON.stringify(['node host/release/commit.mjs --commit "$COMMIT" --repo "$GITHUB_REPOSITORY" --published "${BASE%/}/dev" ${OLDER:+"$OLDER"}']), "the commit is checked by master's own commit.mjs alone, with master's whole history and no secret", runsOf(commit));
+  const from = build.steps.find((s) => s.uses?.startsWith("actions/checkout@"));
+  ok(commit.outputs.sha === "${{ steps.commit.outputs.sha }}" && commit.steps.at(-1).id === "commit" && commit.steps.at(-1).env.COMMIT === "${{ inputs.commit }}" && from.with.ref === "${{ needs.commit.outputs.sha }}" && build.steps[0].env.SHA === from.with.ref && !/inputs\.commit/.test(JSON.stringify(build)), "build checks out the commit that was checked, never the input itself");
+  const first = (env) => Bun.spawnSync(["bash", "-eo", "pipefail", "-c", build.steps[0].run], { env: { PATH: process.env.PATH, V: "0.1.23", D: "45", ...env } }).exitCode;
+  ok(first({ SHA: "a".repeat(40) }) === 0 && ["", "master", "a".repeat(39)].every((SHA) => first({ SHA }) !== 0), "…and stops if there is none, before it checks out anything");
+  const none = (COMMIT) => Bun.spawnSync(["bash", "-eo", "pipefail", "-c", runsOf(promote)[0]], { env: { PATH: process.env.PATH, COMMIT } }).exitCode;
+  ok(none("") === 0 && none("a".repeat(40)) !== 0, "stable refuses a commit: it takes dev's files");
+  const others = [signing, promote, publish].flatMap((j) => j.steps.filter((s) => s.uses?.startsWith("actions/checkout@") && s.with.ref));
+  ok(others.length === 1 && others[0].with.ref === from.with.ref && others[0].with.path === "built" && others[0].with["sparse-checkout"] === "host/install.sh" && others[0].if === "inputs.channel == 'dev'" && others[0].with["persist-credentials"] === false, "promote, sign and publish use master's own programs: of the commit, publish gets install.sh alone, in a folder of its own, to compare with");
+  ok(wf.on.workflow_dispatch.inputs.older.type === "boolean" && wf.on.workflow_dispatch.inputs.older.default === false && commit.steps.at(-1).env.OLDER === "${{ inputs.older && '--older' || '' }}" && commit.steps.at(-1).env.BASE === "${{ vars.HOST_RELEASE_BASE }}", "a commit older than dev's release only if the person says so");
+  ok(wf["run-name"].includes("inputs.commit"), "the run's name says the commit, for the person who approves the signing");
+  // (their conditions, as GitHub would work them out: a job that needs one that was skipped is skipped too, unless it says when it runs)
+  const runs = (job, needs, cancelled = false) => new Function("needs", "cancelled", `return ${/^\$\{\{ (.*) \}\}$/.exec(job.if)[1]}`)(Object.fromEntries(Object.entries(needs).map(([k, result]) => [k, { result }])), () => cancelled);
+  const R4 = ["success", "failure", "cancelled", "skipped"], pairs = R4.flatMap((b) => R4.map((p) => [b, p])).filter(([b, p]) => runs(signing, { build: b, promote: p }));
+  ok(JSON.stringify(pairs) === '[["success","skipped"],["skipped","success"]]' && !runs(signing, { build: "success", promote: "skipped" }, true), "sign runs only once the one job of its channel succeeded, the other not having run", pairs);
+  ok(R4.filter((s) => runs(publish, { sign: s })).join() === "success" && !runs(publish, { sign: "success" }, true), "publish runs only once sign succeeded");
+  ok(JSON.stringify(wf.on.workflow_dispatch.inputs.channel.options) === '["dev","stable"]' && wf.on.workflow_dispatch.inputs.channel.type === "choice" && wf.on.workflow_dispatch.inputs.channel.default === "dev", "the channel is one of the two, dev unless chosen");
+  ok(JSON.stringify(wf.permissions) === "{}" && Object.entries(wf.jobs).every(([k, j]) => JSON.stringify(j.permissions) === (k === "commit" ? '{"contents":"read","actions":"read"}' : '{"contents":"read"}')) && wf.concurrency.group === "host-release" && wf.concurrency["cancel-in-progress"] === false, "every job only reads the repository; one release at a time, never cancelled by another");
+  ok(!build.environment && secretsOf(build) === "" && !promote.environment && secretsOf(promote) === "", "build and promote: no environment, no secret");
+  ok(JSON.stringify(runsOf(promote).slice(1)) === JSON.stringify(['node host/release/promote.mjs --version "$V" --valid-days "$D" --base "$BASE" --out release']) && usesOf(promote).join() === "actions/checkout,actions/setup-node,actions/upload-artifact", "promote builds and installs nothing: it runs promote.mjs alone", runsOf(promote));
+  ok(!/inputs\.channel/.test(JSON.stringify(build.steps)) && !/\bstable\b/.test(runsOf(build).join("\n")) && /--channel dev /.test(runsOf(build).at(-1)) && /--published "\$\{BASE%\/\}\/dev"/.test(runsOf(build).at(-1)), "a build is for dev, whatever the inputs say");
   ok(signing.environment === "host-release" && secretsOf(signing) === "HOST_RELEASE_KEY", "sign: the signing key, and no other secret", secretsOf(signing));
   ok(publish.environment === "wasm-publish" && secretsOf(publish) === "R2_ACCESS_KEY_ID,R2_ACCOUNT_ID,R2_SECRET_ACCESS_KEY", "publish: the bucket's credential, never the signing key", secretsOf(publish));
   ok((text.match(/\bsecrets\b/g) ?? []).length === 4 && !/secrets\s*\[|toJSON/.test(text), "no other mention of a secret");
   const sparse = signing.steps[0].with["sparse-checkout"].trim().split(/\s+/).join();
   ok(sparse === "host/release/sign.sh,host/src/release/key.ts" && usesOf(signing).join() === "actions/checkout,actions/download-artifact,actions/upload-artifact" && runsOf(signing).length === 1 && !/^\s*(?:bun|node|npm|pnpm|npx)\b/m.test(runsOf(signing)[0]), "sign checks out the signer and key.ts alone, and runs only the signer");
-  ok(JSON.stringify(runsOf(publish)) === JSON.stringify(['node host/release/publish.mjs "$RUNNER_TEMP/release" "$C" "$V"']) && usesOf(publish).join() === "actions/checkout,actions/setup-node,actions/download-artifact", "publish installs nothing, and runs only the publisher", runsOf(publish));
+  ok(JSON.stringify(runsOf(publish)) === JSON.stringify(['node host/release/publish.mjs "$RUNNER_TEMP/release" "$C" "$V" ${SHA:+"$SHA" built/host/install.sh "$OVER"}']) && usesOf(publish).join() === "actions/checkout,actions/setup-node,actions/download-artifact,actions/checkout", "publish installs nothing, and runs only the publisher", runsOf(publish));
   const step = publish.steps.at(-1);
-  ok(step.env.C === "${{ inputs.channel }}" && step.env.V === "${{ inputs.version }}" && step.env.AWS_ACCESS_KEY_ID === "${{ secrets.R2_ACCESS_KEY_ID }}" && step.env.AWS_SECRET_ACCESS_KEY === "${{ secrets.R2_SECRET_ACCESS_KEY }}" && step.env.R2_ACCOUNT_ID === "${{ secrets.R2_ACCOUNT_ID }}", "…with the inputs and the credential under the names it reads");
+  ok(step.env.SHA === from.with.ref && step.env.OVER === "${{ needs.commit.outputs.over }}" && commit.outputs.over === "${{ steps.commit.outputs.over }}" && step.env.C === "${{ inputs.channel }}" && step.env.V === "${{ inputs.version }}" && step.env.AWS_ACCESS_KEY_ID === "${{ secrets.R2_ACCESS_KEY_ID }}" && step.env.AWS_SECRET_ACCESS_KEY === "${{ secrets.R2_SECRET_ACCESS_KEY }}" && step.env.R2_ACCOUNT_ID === "${{ secrets.R2_ACCOUNT_ID }}", "…with the inputs and the credential under the names it reads");
   const artifact = (j, what) => j.steps.filter((s) => s.uses?.startsWith(`actions/${what}-artifact@`)).map((s) => s.with.name).join();
-  ok(artifact(build, "upload") === "host-release-unsigned" && artifact(signing, "download") === "host-release-unsigned" && artifact(signing, "upload") === "host-release-signed" && artifact(publish, "download") === "host-release-signed" && publish.steps.find((s) => s.uses?.startsWith("actions/download-artifact@")).with.path === "${{ runner.temp }}/release", "each job hands its own artifact to the next: only what sign made is published");
+  ok(artifact(build, "upload") === "host-release-unsigned" && artifact(promote, "upload") === "host-release-unsigned" && artifact(signing, "download") === "host-release-unsigned" && artifact(signing, "upload") === "host-release-signed" && artifact(publish, "download") === "host-release-signed" && publish.steps.find((s) => s.uses?.startsWith("actions/download-artifact@")).with.path === "${{ runner.temp }}/release", "each job hands its own artifact to the next: only what sign made is published");
   const made = runsOf(build).at(-1);
-  ok(/manifest\.ts [^\n]*--published/.test(made) && /HOST_RELEASE_BASE/.test(made) && /mv "release\/sagebrush-host-\$p" "release\/sagebrush-host-\$V-\$p"/.test(made) && ["linux-x64", "linux-arm64", "darwin-arm64", "darwin-x64"].every((p) => made.includes(`${p}="release/sagebrush-host-$V-${p}"`)), "build passes the channel's published folder to manifest.ts, and refuses without one; each executable is named by its version");
-  ok(runsOf(build).concat(runsOf(signing), runsOf(publish)).every((r) => !r.includes("${{")), "no input is pasted into a script");
+  ok(/manifest\.ts [^\n]*--published [^\n]*--commit "\$SHA"/.test(made) && made.includes('[ "$(jq -r .commit release/manifest.json)" = "$SHA" ] ||') && build.steps.at(-2).env.SHA === from.with.ref && /HOST_RELEASE_BASE/.test(made) && /mv "release\/sagebrush-host-\$p" "release\/sagebrush-host-\$V-\$p"/.test(made) && ["linux-x64", "linux-arm64", "darwin-arm64", "darwin-x64"].every((p) => made.includes(`${p}="release/sagebrush-host-$V-${p}"`)), "build passes the channel's published folder to manifest.ts, and refuses without one; each executable is named by its version");
+  {
+    // (what the workflow does after the commit's own manifest.ts, which may be from before it knew --commit)
+    const home = tempHome("release-manifest"), f = join(home, "release/manifest.json"), exe = join(home, "x"), c = "c".repeat(40); mkdirSync(join(home, "release")); writeFileSync(exe, "x");
+    const m = unsignedManifest({ version: "0.1.23", channel: "dev", validDays: 45, files: { "linux-x64": exe } }), ends = (o) => { writeFileSync(f, JSON.stringify(o, null, 1) + "\n"); const r = Bun.spawnSync(["bash", "-eo", "pipefail", "-c", made.slice(made.indexOf("jq --indent"))], { cwd: home, env: { PATH: process.env.PATH, SHA: c }, stdout: "pipe" }); return r.exitCode ? r.stdout.toString() : readFileSync(f, "utf8"); };
+    ok(ends(m) === JSON.stringify({ ...m, commit: c }, null, 1) + "\n", "a manifest made by a commit from before manifests named theirs: the commit is put in, and nothing else is changed", ends(m));
+    ok(ends({ ...m, commit: c }) === JSON.stringify({ ...m, commit: c }, null, 1) + "\n" && /names another commit/.test(ends({ ...m, commit: "d".repeat(40) })), "…one that names it stays as it is, and one that names another stops the build");
+    writeFileSync(join(home, "release/install.sh"), "x");
+    const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("", { status: 404 }) }), cli = async (...a) => { rmSync(f, { force: true }); const r = Bun.spawn([process.execPath, new URL("../release/manifest.ts", import.meta.url).pathname, "--version", "0.1.23", "--channel", "dev", "--out", join(home, "release"), "--published", `http://127.0.0.1:${srv.port}`, `linux-x64=${exe}`, ...a], { stdout: "ignore", stderr: "pipe" }), e = await new Response(r.stderr).text(); await r.exited; return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")).commit ?? "none" : e; };
+    ok(await cli("--commit", c) === c && await cli() === "none" && /--commit=c+: the value goes after a space/.test(await cli(`--commit=${c}`)) && /--commit: 40 characters/.test(await cli("--commit")), "manifest.ts names the commit it's given, and refuses one said otherwise or left out");
+    srv.stop(true);
+  }
+  ok(runsOf(build).concat(runsOf(promote), runsOf(signing), runsOf(publish)).every((r) => !r.includes("${{")), "no input is pasted into a script");
   ok([...text.matchAll(/uses: (\S+)/g)].every((m) => /@[0-9a-f]{40}$/.test(m[1])) && Object.values(wf.jobs).every((j) => j.steps[0].with?.["persist-credentials"] === false || j.steps[1].with?.["persist-credentials"] === false), "every action pinned by commit; checkouts keep no token");
 }
 done();

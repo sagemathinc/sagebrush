@@ -18,6 +18,7 @@ a black-box oracle.
 from fractions import Fraction as _F
 
 import _parents
+from _parents import member as _member, _is_real
 from _padic import Padic as _Padic, _vp as _integer_val_unit
 from _sage_padic import (PrecisionError, _prec_arg, _int_exponent, _exact_number,
                          _prime_power_exponent, _check_padic_memory, pAdicCappedRelativeElement)
@@ -540,11 +541,12 @@ class EisensteinExtensionGeneric:
         return el
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
+        # (of a ring of polynomials in several variables or over another such ring only the zero, and of a field of
+        # fractions nothing, as in Sage)
+        if (_parents._is_a(x, _parents._FRACTIONS) or type(x).__name__ == "QuotientRingElement"
+                or _parents._is_a(x, _parents._SEVERAL + _parents._TOWER) and x != 0):
             return False
+        return not _is_real(x) and _member(self, x)
 
 
 class EisensteinExtensionFieldCappedRelative(EisensteinExtensionGeneric):
@@ -1957,20 +1959,16 @@ class Polynomial_padic:
         return r
 
     def _order(self, o, op):
-        """self op o: by degree, then by the coefficients from the leading one down.
-
-        EXAMPLES::
-
-            sage: R.<t> = Zp(3)[]; t < t^2, t > 5
-            (True, True)
-        """
-        if not (type(o) is Polynomial_padic or isinstance(o, (_Padic, pAdicCappedRelativeElement)) or _parents.is_exact_number(o)):
+        if o is None:
+            return op(1, 0)
+        try:
+            pair = self._common(o)
+        except TypeError:
+            from _sage_order import incompatible
+            return incompatible(self, o, op)
+        if pair is None:
             return NotImplemented
-        t = self._common(o)
-        if t is None:
-            return NotImplemented
-        a, b = ([c if c is not None else 0 for c in f._c[:f.degree() + 1]] for f in t)
-        return _parents.polynomial_order(a, b, op)
+        return _parents.polynomial_order(pair[0], pair[1], op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
@@ -2003,6 +2001,7 @@ class Polynomial_padic:
         """The exponent of the lowest term not zero (+Infinity for none);
         with val_of_var, the variable's valuation, the least of v(c_i) +
         i val_of_var over the coefficients (an inexact zero O(p^n) counting n).
+        val_of_var is a real number: a polynomial there is a TypeError.
 
         EXAMPLES::
 
@@ -2010,6 +2009,10 @@ class Polynomial_padic:
             sage: f = 25 + 5*y + y^2
             sage: f.valuation(), f.valuation(5), f.valuation(1/2), (y^3 + 5*y).valuation(), P(0).valuation()
             (0, 2, 1, 1, +Infinity)
+            sage: f.valuation(y)
+            Traceback (most recent call last):
+            ...
+            TypeError: the valuation of the variable is a real number, not an element of Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 20
         """
         if val_of_var is None:
             for i, c in enumerate(self._c):
@@ -2017,8 +2020,30 @@ class Polynomial_padic:
                     return _sa().Integer(i)
             return _sa().infinity
         I = _sa().Integer
-        vs = [I(c.valuation()) + I(i) * val_of_var for i, c in enumerate(self._c) if c is not None and not c._x.is_exact_zero()]
-        return min(vs) if vs else _sa().infinity
+        terms = [(i, c.valuation()) for i, c in enumerate(self._c) if c is not None and not c._x.is_exact_zero()]
+        if not terms:
+            return _sa().infinity
+        # (an allow list: multiples of polynomials, fractions, series, residues and p-adic numbers can be formed and
+        # even compared, but they are no valuations)
+        T, number = type(val_of_var), True
+        if T.__module__ == "numpy":
+            if hasattr(T, "__index__"):
+                # (as an int: a product in np.int8 overflows)
+                val_of_var = val_of_var.__index__()
+            number = isinstance(val_of_var, int) or isinstance(val_of_var, float)
+        elif isinstance(val_of_var, complex) or T.__name__ in ("ComplexNumberMP", "_WideComplex", "ComplexDoubleElement"):
+            number = complex(val_of_var).imag == 0
+        elif T.__name__ == "Expression":
+            # (x and I can't be compared with a number)
+            try:
+                float(val_of_var)
+            except TypeError:
+                number = False
+        elif not isinstance(val_of_var, (int, float, _sa()._Fraction)):
+            number = T.__name__ in ("RealNumberMP", "_RealLiteralMP", "RealIntervalElement", "AlgebraicReal", "AlgebraicNumber", "NumberFieldElement")
+        if not number:
+            raise TypeError("the valuation of the variable is a real number, not an element of %s" % (_sa().parent(val_of_var),))
+        return min(I(v) + I(i) * val_of_var for i, v in terms)
 
     def pseudo_quo_rem(self, other):
         """(Q, R) with d^e self = Q other + R, d the leading coefficient of
@@ -2169,7 +2194,8 @@ class Polynomial_padic:
             unit = K(_F(unit.lift()) / _F(p) ** (shift + c), unit.precision_absolute() - shift - c)
             F = PolyFactorization(items, unit, field=True, by_exponent=True)
             if c:
-                F[:] = [(self._R(K(p)), c)] + list(F)
+                from _parents import _remake_factorization
+                F = _remake_factorization(PolyFactorization, [(self._R(K(p)), c)] + list(F), F.__dict__)
             return F
         return PolyFactorization(items, unit, field=True, by_exponent=True)
 

@@ -273,6 +273,32 @@ def _tie_bits(K, roots, t):
     return degree * (size.numerator // size.denominator).bit_length()
 
 
+def _ordered_roots(K):
+    """The images of K's generator by real part, then imaginary part, kept with the field.  sorted() proves two real
+    parts equal in every comparison, which takes seconds in degree 12; here each conjugate pair is proved once."""
+    done = K.__dict__.get("_ordered_root_cache")
+    if done is not None:
+        return done
+    balls = sorted(((r._ball(60), r) for r in K._algebraic_roots()), key=lambda t: t[0][0])
+    groups = []
+    for t in balls:
+        if groups and t[0][0] - groups[-1][-1][0][0] <= t[0][2] + groups[-1][-1][0][2]:
+            groups[-1].append(t)
+        else:
+            groups.append([t])
+    out = []
+    for g in groups:
+        first, *rest = [r for _, r in g if r._is_real() or _upper(r)] or [None]
+        g.sort(key=lambda t: t[0][1])
+        apart = all(b[0][1] - a[0][1] > a[0][2] + b[0][2] for a, b in zip(g, g[1:]))
+        if len(g) == 1 or apart and first is not None and all(first.real() == r.real() for r in rest):
+            out += [r for _, r in g]
+        else:
+            out += sorted(r for _, r in g)
+    K._ordered_root_cache = out
+    return out
+
+
 def _embeddings(self, K):
     from _sage_nf import _sa
     sa = _sa()
@@ -296,14 +322,14 @@ def _embeddings(self, K):
         lower = sorted(r for r in roots if not _upper(r))
         roots = upper + lower
     else:
-        roots = sorted(r for r in self._algebraic_roots() if not real or r._is_real())
+        roots = [r for r in _ordered_roots(self) if not real or r._is_real()]
     return [_FieldEmbedding(self, K, r) for r in roots]
 
 
 def _places(self, all_complex, prec):
     from _sage_nf import _sa
     C = _sa().CDF if prec == 53 else _sa().ComplexField(53 if prec is None else prec)
-    roots = sorted(r for r in self._algebraic_roots() if _upper(r))
+    roots = [r for r in _ordered_roots(self) if _upper(r)]
     if all_complex:
         real = [_FieldEmbedding(self, C, C(_interval_approx(r, C.precision())))
                 for r in self._algebraic_roots() if r._is_real()]
@@ -392,6 +418,7 @@ def _numerical_approx(self, prec, digits, algorithm):
     from _sage_nf import _cyclo_order, _q, _sa
     import _sage_qqbar, _sage_real
     sa = _sa()
+    self = self._K(self)  # (an element of an order too)
     if prec is None:
         prec = 53 if digits is None else _sage_real.digits_to_prec(digits)
     p = _sage_real._prec_int(prec)

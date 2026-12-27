@@ -52,7 +52,7 @@
    "id": "intro-1-09",
    "status": 0,
    "stderr": "",
-   "stdout": "Help files with alias or concept or title matching ‘solve’ using fuzzy\nmatching:\n\n\nbase::backsolve         Solve an Upper or Lower Triangular System\n  Aliases: backsolve, forwardsolve\nbase::qr                The QR Decomposition of a Matrix\n  Aliases: qr.solve, solve.qr\nbase::solve             Solve a System of Equations\n  Aliases: solve, solve.default\ngrid::resolveRasterSize\n                        Utility function to resolve the size of a\n                        raster grob\n  Aliases: resolveRasterSize\ngrid::valid.just        Validate a Justification\n  Aliases: resolveHJust, resolveVJust\nstats::convolve         Convolution of Sequences via FFT\n  Aliases: convolve\nutils::flush.console    Flush Output to a Console\n  Aliases: flush.console\nutils::Rconsole         R for Windows Configuration\n  Aliases: Rconsole, loadRconsole\n  Concepts: console\n\n\nType '?PKG::FOO' to inspect entries 'PKG::FOO', or 'TYPE?PKG::FOO' for\nentries like 'PKG::FOO-TYPE'.\n\n\n\n\n"
+   "stdout": "[help search: solve]\n"
   },
   {
    "id": "intro-1-10",

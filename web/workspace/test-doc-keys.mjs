@@ -175,10 +175,15 @@ try {
       const noKeys = await code(() => q.find(${J(DOC)}, st.decls[0].cekId, 1));
       b.missing.delete(1);
       const back = await code(() => q.find(${J(DOC)}, st.decls[0].cekId, 1));
-      return { first, second, declares: st.calls.declare, n: st.decls.length, noKeys, back };
+      // (keys that couldn't be read are asked for again; those that don't verify aren't: DocSync's noKey tells by the code)
+      const why = (c) => { c.missing.add(1); return K.docKeys({ epochs: c.api, declarations: st.api }).find(${J(DOC)}, st.decls[0].cekId, 1).then(() => "ok", (e) => [e.code ?? null, e.message]); };
+      const c = account(${J(FILLS)}), d = account(${J(FILLS)});
+      d.api.refused = (n) => n === 1;
+      return { first, second, declares: st.calls.declare, n: st.decls.length, noKeys, back, unread: await why(c), refused: await why(d) };
     })()`);
     ok(r.first === "offline" && r.second === "ok" && r.declares === 2 && r.n === 1, "K-8: a declaration that fails fails the sealing, and the next asks again (nothing cached)", r);
-    ok(/epoch 1's keys/.test(r.noKeys) && r.back === "ok", "K-8: a device without the generation's epoch keys refuses to open it, and opens it once it has them", r);
+    ok(r.noKeys === "keys_unread" && r.back === "ok", "K-8: a device without the generation's epoch keys refuses to open it, and opens it once it has them", r);
+    ok(r.unread[0] === "keys_unread" && r.refused[0] === null && /don't verify/.test(r.refused[1]), "K-8: keys that couldn't be read say so, for another try; those that don't verify say that, for none", r);
   }
 
   // ---- K-10: a declaration refused "stale" (the chain moved on before it went up) is minted again, once

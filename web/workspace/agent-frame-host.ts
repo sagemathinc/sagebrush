@@ -26,8 +26,21 @@
 // checked here as the frame checks them. Only to a frame that says it takes them ({ takes: { pictures: true } }, before
 // its ready); to an older one the message goes with a line saying where the agent can look at them. A turn or steer waits
 // for its pictures (and its turn for that ready): nothing of it is sent before, and Stop meanwhile means it never is.
+// Nothing that begins something there or goes to an agent leaves while `may` says no (somebody is signing out: the page's
+// rule, page/linux-may.ts): it waits here, and a frame that knows of it ({ tells: { steers: true } }, before its ready)
+// is told to give its agents nothing new meanwhile either. A steer is delivered once that frame has said that its agent
+// was given it, and isn't if the frame goes first; a frame that doesn't say is sent none (the message waits its turn).
 // The answers themselves come from the page's own tools (`call`): the address-based file tools and the run verbs.
+//
+// My files in that Linux (/cloud): a frame that can mount it says { mount: { can: true } }, and is told { mount: { on } }
+// when the page offers it (`cloud.on()`), with a line about it in the grant's instructions. From then on each operation of
+// the mounted file system comes as { file: { id, op, args, body? } } (FILE_OPS below, each argument checked) and is
+// answered { filed: { id, value | bytes | code, message } }. Linux is one machine for every chat here, so an operation
+// can't say whose it is: it is answered only while a turn of this port runs (not one the person stopped), and `cloud.op`
+// is given all of those, for what every one of them may.
 
+import { CLOUD_ROOT } from "./cloud-at";
+import { modelsOf, paidOf } from "./agent-chat/usage";
 import { cleanPictures, leftNote, olderNote, SHORT_NOTE, type MessagePictures, type Picture } from "./message-pictures";
 
 export const FRAME_PROTOCOL = 1;
@@ -40,11 +53,21 @@ export type ToolResult = { content: ToolContent[]; isError?: boolean };
 export type FrameCall = { chat: string; agent: AgentId; actor: string; name: string; args: Record<string, unknown> };
 export type CodexModel = { slug: string; name: string; efforts: string[]; isDefault: boolean; defaultEffort: string | null };
 export type Draft = Record<string, unknown> & { type: string };
-export type FrameTurn = { interrupt(): void; answer(): void; steer(text: string, pictures?: Promise<MessagePictures> | null): boolean; done: Promise<void> };
+export type FrameTurn = { interrupt(): void; answer(): void; /** false: it can't take one now. Else whether its agent was given it: false once the turn ended or the frame went first */
+  steer(text: string, pictures?: Promise<MessagePictures> | null): false | Promise<boolean>; done: Promise<void> };
+
+/** How the page's terminals look now: a frame that knows of it ({ dressed: {} } is its answer) draws its terminal so, with no
+ *  head or colours of its own; an older one refuses it, and looks as it always has. */
+export type FrameLook = { light: boolean; /** xterm's names for them, each #rrggbb */ colors: Record<string, string> };
 
 type PortLike = { postMessage(m: unknown): void; onmessage: ((e: { data: unknown; ports?: readonly unknown[] }) => void) | null; close?(): void };
 type ChannelLike = { port1: PortLike; port2: unknown };
 type WindowLike = { postMessage(m: unknown, targetOrigin: string, transfer?: unknown[]): void };
+/** An operation of the file system mounted at /cloud, checked; and its answer. */
+export type FileOp = { op: string; args: Record<string, unknown>; body?: Uint8Array };
+export type FileAnswer = { value: unknown } | { bytes: Uint8Array } | { code: string; message: string };
+/** A turn running in the frame now. */
+export type AtWork = { chat: string; agent: AgentId; actor: string };
 export interface FrameHostOptions {
   /** the page's window: where the frame's hello arrives */
   win: { addEventListener(t: "message", f: (e: MessageEvent) => void): void; removeEventListener(t: "message", f: (e: MessageEvent) => void): void };
@@ -54,22 +77,35 @@ export interface FrameHostOptions {
   origin: string;
   /** what the guest may use now: the tools listed to its MCP servers, and the lines its instructions get about them */
   grant(): ToolGrant;
+  /** the look for its terminal, if the page has one for it */
+  look?(): FrameLook | null;
+  /** it draws itself so now */
+  dressed?(): void;
   /** a checked call's answer (never throws for a refusal: an isError result) */
   call(c: FrameCall, signal: AbortSignal): Promise<ToolResult>;
   ready?(v: { claude: string; codex: string }): void;
   status?(s: { text: string; frac: number | null; short: string }): void;
   show?(on: boolean): void;
   catalog?(codex: CodexModel[]): void;
-  /** a steer whose turn had ended before it reached the agent (not delivered) */
-  steerLost?(chat: string): void;
+  /** Whether anything new may go to the frame now: a turn, a word to one, its terminal. What may not waits here (release),
+   *  and never goes if the frame is closed first. Asked at each, also as a frame is ready; absent: always */
+  may?(): boolean;
   /** a message went without a picture, and is so long that its agent couldn't be told */
   unsaid?(chat: string): void;
+  /** the site says to the frame that it can't be used now: another account is signed in, this one may not, nobody is
+   *  (said before its turns end, so nothing that waits is sent there; `text`: in words) */
+  off?(why: "other" | "off" | "out", text: string): void;
   /** the frame went away with turns running (they are ended) */
   lost?(): void;
   /** a message the frame refused (this page sent something it didn't take) */
   refused?(why: string): void;
   /** a message from the frame this page refused (for tests and the console) */
   dropped?(why: string): void;
+  /** My files at /cloud there: whether it's offered now; the line the agents are told; an operation, by the turns at work
+   *  (one or more); the person pressed Stop (its programs may be
+   *  ended in the middle of a file from now on); and a turn's end (`cut`: it was stopped, or failed), with the turns still
+   *  at work, and whether another is being stopped */
+  cloud?: { on(): boolean; says: string; op(f: FileOp, who: AtWork[]): Promise<FileAnswer>; stopping(): void; ended(cut: boolean, left: AtWork[], stopping: boolean): void };
   /** for tests: the channel to hand over */
   channel?(): ChannelLike;
 }
@@ -78,18 +114,23 @@ export interface FrameHost {
    *  frame shows its agent took the prompt (steerable, or its first text, tool call or usage, or completed); never for a
    *  turn that ended before that (its agent failed to start, it was stopped while queued). `pictures`: the message's,
    *  being read; the turn is sent once they are */
-  turn(t: { chat: string; agent: AgentId; model: string; effort: string; prompt: string; pictures?: Promise<MessagePictures> | null }, emit: (d: Draft) => void, accepted?: () => void): FrameTurn;
+  turn(t: { chat: string; agent: AgentId; model: string; effort: string; prompt: string; pictures?: Promise<MessagePictures> | null; /** text of the page's to go after the prompt, once it's there and if there's room */ more?: Promise<string>; /** whether that may still go: asked as the turn is sent, which may be long after */ still?: () => boolean }, emit: (d: Draft) => void, accepted?: (/** whether `more` went with it */ more: boolean) => void): FrameTurn;
   /** the chat's agent forgets (a new session or thread at its next turn) */
   clear(chat: string): void;
   /** boot Linux if needed and show its terminal */
   terminal(): void;
+  /** what `may` says has changed: what waited goes, or the frame is told to give its agents nothing new meanwhile */
+  release(): void;
   /** send the grant again (it changed) */
   regrant(): void;
+  /** send the look again (it changed) */
+  relook(): void;
   /** whether the frame took the port */
   connected(): boolean;
   /** the chats with a turn running in the frame now */
   running(): string[];
-  close(): void;
+  /** `why`: what the turns that end with it say */
+  close(why?: string): void;
 }
 
 // ---- the rules
@@ -132,8 +173,8 @@ export function cleanDraft(d: unknown): Draft | null {
     case "turn_usage": {
       const u = d.usage;
       const ks = ["input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"];
-      return keysAre(d, ["type", "usage"]) && keysAre(u, ["input_tokens", "output_tokens"], ["cache_read_tokens", "cache_write_tokens"]) && ks.every((k) => u[k] === undefined || n(u[k]))
-        ? { type: "turn_usage", usage: Object.fromEntries(ks.filter((k) => u[k] !== undefined).map((k) => [k, u[k]])) } : null;
+      return keysAre(d, ["type", "usage"], ["models", "paid", "duration_ms"]) && keysAre(u, ["input_tokens", "output_tokens"], ["cache_read_tokens", "cache_write_tokens"]) && ks.every((k) => u[k] === undefined || n(u[k]))
+        ? { type: "turn_usage", usage: Object.fromEntries(ks.filter((k) => u[k] !== undefined).map((k) => [k, u[k]])), ...(d.models !== undefined ? { models: modelsOf(d.models) } : {}), ...(paidOf(d.paid) ? { paid: paidOf(d.paid) } : {}), ...(n(d.duration_ms) ? { duration_ms: d.duration_ms } : {}) } : null;
     }
     case "turn_error": return keysAre(d, ["type", "code", "message"]) && okArg(d.code) && str(d.message, 2000) ? { type: "turn_error", code: d.code, message: d.message } : null;
     case "turn_finished": return keysAre(d, ["type", "outcome"]) && (d.outcome === "completed" || d.outcome === "interrupted" || d.outcome === "error") ? { type: "turn_finished", outcome: d.outcome } : null;
@@ -150,42 +191,85 @@ export function cleanResult(r: ToolResult): ToolResult {
   return { content: content.length ? content : [{ type: "text", text: r?.isError ? "refused" : "no answer" }], ...(r?.isError ? { isError: true } : {}) };
 }
 const refusal = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
+/** The operations below /cloud, and each argument's rule. */
+export const MAX_FILE_PART = 4 << 20;
+/** Operations asked and not yet answered, at most (Linux itself asks far fewer at once). */
+export const MAX_FILE_OPS = 512;
+const okPath = (p: unknown): p is string => str(p, 4096) && !p.includes("\0") && (p === CLOUD_ROOT || (p.startsWith(`${CLOUD_ROOT}/`) && p.slice(1).split("/").every((x) => x !== "" && x !== "." && x !== "..")));
+const okHandle = (h: unknown): h is number => int(h) && h > 0;
+const okPos = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+const okBool = (b: unknown): b is boolean => typeof b === "boolean";
+const FILE_OPS: Record<string, Record<string, (v: unknown) => boolean>> = {
+  stat: { path: okPath }, list: { path: okPath }, open: { path: okPath, write: okBool, trunc: okBool }, create: { path: okPath },
+  read: { h: okHandle, pos: okPos, max: (n) => okPos(n) && n <= MAX_FILE_PART }, fstat: { h: okHandle }, write: { h: okHandle, pos: okPos }, size: { h: okHandle, size: okPos },
+  truncate: { path: okPath, size: okPos }, sync: { h: okHandle }, close: { h: okHandle },
+  mkdir: { path: okPath }, remove: { path: okPath }, rename: { from: okPath, to: okPath },
+};
+const okFile = (f: unknown): boolean => {
+  if (!keysAre(f, ["id", "op", "args"], ["body"]) || !int(f.id) || typeof f.op !== "string" || !Object.hasOwn(FILE_OPS, f.op)) return false;
+  const rule = FILE_OPS[f.op], a = f.args;
+  if (!keysAre(a, Object.keys(rule)) || !Object.keys(rule).every((k) => rule[k](a[k]))) return false;
+  return f.op === "write" ? f.body instanceof Uint8Array && f.body.buffer instanceof ArrayBuffer && f.body.length <= MAX_FILE_PART : !Object.hasOwn(f, "body");
+};
 /** The rules for what the frame sends. */
 const IN: Record<string, (v: any) => boolean> = {
   ready: (r) => keysAre(r, ["v", "claude", "codex"]) && r.v === FRAME_PROTOCOL && str(r.claude, 32) && VERSION.test(r.claude) && str(r.codex, 32) && VERSION.test(r.codex),
   takes: (t) => keysAre(t, ["pictures"]) && t.pictures === true,
+  off: (x) => keysAre(x, ["why", "text"]) && (x.why === "other" || x.why === "off" || x.why === "out") && str(x.text, 300),
   status: (s) => keysAre(s, ["text", "frac", "short"]) && str(s.text, 2000) && str(s.short, 80) && (s.frac === null || (typeof s.frac === "number" && s.frac >= 0 && s.frac <= 1)),
   show: (s) => keysAre(s, ["on"]) && typeof s.on === "boolean",
   event: (e) => keysAre(e, ["turn", "draft"]) && int(e.turn) && isObj(e.draft),
   steerable: (s) => keysAre(s, ["turn", "on"]) && int(s.turn) && typeof s.on === "boolean",
-  steerLost: (s) => keysAre(s, ["turn"]) && int(s.turn),
+  tells: (t) => keysAre(t, ["steers"]) && t.steers === true,
+  steered: (s) => keysAre(s, ["turn", "n", "ok"]) && int(s.turn) && int(s.n) && typeof s.ok === "boolean",
   catalog: (c) => keysAre(c, ["codex"]) && Array.isArray(c.codex) && c.codex.length <= 40 && c.codex.every((m: unknown) =>
     keysAre(m, ["slug", "name", "efforts", "isDefault", "defaultEffort"]) && okArg(m.slug) && str(m.name, 60) && Array.isArray(m.efforts) && m.efforts.length <= 8 && (m.efforts as unknown[]).every(okArg) &&
     typeof m.isDefault === "boolean" && (m.defaultEffort === null || okArg(m.defaultEffort))),
   call: (c) => keysAre(c, ["id", "chat", "actor", "name", "args"]) && int(c.id) && okChat(c.chat) && typeof c.actor === "string" && ACTORS.has(c.actor) && typeof c.name === "string" && TOOL_NAME.test(c.name) && isObj(c.args) && jsonSize(c.args) <= MAX_TEXT + 65536,
+  mount: (c) => keysAre(c, ["can"]) && c.can === true,
+  file: okFile,
   refused: (r) => keysAre(r, ["why"]) && str(r.why, 200),
+  dressed: (d) => keysAre(d, []),
 };
 
 /** Host the frame: wait for its hello, hand it a port, and serve it under the grant. */
 export function hostFrame(o: FrameHostOptions): FrameHost {
   let port: PortLike | null = null;
-  let pending: unknown[] = [];
+  const pending: unknown[] = [];
   let nextTurn = 0;
   // (gen: the port the turn was sent on, numbered as ports are handed over; 0 while it waits for one. A call is answered
   //  only for a chat whose turn was sent on the port it came from)
   //  msg: the turn message itself, while it waits in `pending` for a port (taken out if the turn ends first)
   //  held: it waits for its pictures, so it isn't in `pending` yet; wake: ends its wait for a frame's ready;
   //  steers: the steers before, while one waits for its own; stopping: the person pressed Stop, so those waiting don't go
-  type Running = { chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController; gen: number; msg: unknown; accepted?: () => void; held?: boolean; wake?: () => void; steers?: Promise<void>; stopping?: boolean };
+  type Running = { chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController; gen: number; msg: unknown; accepted?: (more: boolean) => void; more?: boolean; held?: boolean; wake?: () => void; steers?: Promise<void>; stopping?: boolean };
   // (whether the frame on this port takes pictures; and the turns with pictures waiting for its ready, which tells)
   let takes = false, readied = false;
+  // (whether it says of each steer whether its agent was given it: to one that doesn't, none is sent, for nobody could
+  //  say what became of it; and those it hasn't spoken of yet, by their numbers. `held`: it was told to give nothing new)
+  let tells = false, held = false, steerNo = 0;
+  const steers = new Map<number, (given: boolean) => void>();
+  const steerless = () => { for (const f of [...steers.values()]) f(false); };
   const atReady = new Set<() => void>();
+  // (whether the frame on this port can mount /cloud, whether it was told to, and its operations not yet answered)
+  let canCloud = false, cloudOn = false, asked = 0;
   let portGen = 0;
   const turns = new Map<number, Running>();
-  const send = (m: unknown) => { if (port) port.postMessage(m); else pending.push(m); };
+  /** a turn with the page's own text after its prompt: takes that away, if it may no longer go */
+  const without = new WeakMap<object, () => void>();
+  /** The one way out for what begins something there or goes to an agent. */
+  const send = (m: unknown) => { pending.push(m); release(); };
+  function release() {
+    const may = o.may?.() ?? true;
+    if (port && tells && held === may) { held = !may; port.postMessage({ hold: { on: held } }); }
+    if (!port || !may) return;
+    for (const m of pending.splice(0)) { without.get(m as object)?.(); port.postMessage(m); }
+  }
+  const stop = (id: number) => { port?.postMessage({ interrupt: { turn: id } }); };
+  const relook = () => { const l = o.look?.(); if (port && l) port.postMessage({ look: { light: l.light, colors: { ...l.colors } } }); };
   const drop = (why: string) => { o.dropped?.(why); if (port) port.postMessage({ refused: { why } }); };
   /** The frame took this turn's prompt: said once. */
-  const took = (t: Running) => { const f = t.accepted; t.accepted = undefined; f?.(); };
+  const took = (t: Running) => { const f = t.accepted; t.accepted = undefined; f?.(t.more === true); };
   /** A turn still waiting for a port: taken out of the queue (never sent); true if it was there. */
   const unqueue = (t: Running) => { if (t.held) { t.held = false; t.wake?.(); return true; } const i = pending.indexOf(t.msg); if (i < 0) return false; pending.splice(i, 1); return true; };
   /** The words and pictures that go to this frame: its pictures checked, and what the agent is told of those that don't. */
@@ -196,8 +280,19 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     if (said === undefined) o.unsaid?.(chat);
     return { text: text + (said ?? ""), ...(takes && pictures.length ? { pictures } : {}) };
   };
+  /** The turns at work on this port (one the person stopped isn't, from that moment). */
+  const atWork = (): AtWork[] => [...turns.values()].filter((t) => t.gen && t.gen === portGen && !t.stopping).map((t) => ({ chat: t.chat, agent: t.agent, actor: ACTOR[t.agent] }));
+  const ended = (t: Running, cut: boolean) => { if (t.gen) o.cloud?.ended(cut, atWork(), [...turns.values()].some((x) => x.gen === portGen && !!x.stopping)); };
+  /** The grant, and whether /cloud is there, as they are now. */
+  const tellGrant = (p: PortLike) => {
+    const g = o.grant();
+    cloudOn = canCloud && !!o.cloud?.on();
+    p.postMessage({ grant: cloudOn ? { tools: g.tools, instructions: `${g.instructions} ${o.cloud!.says}`.trim() } : g });
+    if (canCloud) p.postMessage({ mount: { on: cloudOn } });
+  };
   /** Every running turn ended here (the frame went away): an error, and turn_finished, once each. */
   const endAll = (message: string) => {
+    steerless();
     for (const [id, t] of [...turns]) {
       turns.delete(id);
       t.held = false; t.wake?.();
@@ -205,26 +300,31 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
       t.emit({ type: "turn_error", code: "linux", message });
       t.emit({ type: "turn_finished", outcome: "error" });
       t.end();
+      ended(t, true);
     }
   };
   const onHello = (e: MessageEvent) => {
     const w = o.frame.contentWindow;
     if (!w || e.source !== w || e.origin !== o.origin) return;
     if (oneKey(e.data) !== "hello" || !keysAre(e.data.hello, ["v"]) || e.data.hello.v !== FRAME_PROTOCOL) return;
-    // (the frame loaded again: what ran in the one before is gone)
-    if (port) { if (turns.size) { endAll("Linux in this tab restarted; this turn stopped."); o.lost?.(); } try { port.close?.(); } catch {} port = null; }
+    // (the frame loaded again: what ran in the one before is gone, and so is what still waited for it, a turn ended here or
+    //  a word to one: this frame is never given those, only a terminal asked for)
+    if (port) pending.push(...pending.splice(0).filter((m) => !["turn", "steer"].includes(oneKey(m)!)));
+    if (port) { steerless(); if (turns.size) { endAll("Linux in this tab restarted; this turn stopped."); o.lost?.(); } try { port.close?.(); } catch {} port = null; }
     const ch = o.channel?.() ?? (new MessageChannel() as unknown as ChannelLike);
     const mine = ch.port1;
     ch.port1.onmessage = (e) => onPort(e, mine);
     w.postMessage({ connect: { v: FRAME_PROTOCOL } }, o.origin, [ch.port2]);
     port = ch.port1;
     portGen++;
-    takes = readied = false;
+    takes = readied = tells = held = canCloud = false;
+    asked = 0;
     // (turns asked for before any port: sent now, on this one; one waiting for its pictures, when it is sent)
     for (const t of turns.values()) if (!t.gen && !t.held) t.gen = portGen;
-    port.postMessage({ grant: o.grant() });
-    const queued = pending; pending = [];
-    for (const m of queued) port.postMessage(m);
+    tellGrant(port);
+    // (before what was asked for: it's drawn so from the start)
+    relook();
+    release();
   };
   o.win.addEventListener("message", onHello);
 
@@ -243,6 +343,23 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     if (t.ac.signal.aborted) r = refusal("The turn ended before this answered.");
     answer(r);
   }
+  /** An operation below /cloud: answered on the port it came from, and only while some turn is at work, before and after. */
+  async function onFile(f: { id: number } & FileOp, from: PortLike) {
+    const no = (code: string, message: string): FileAnswer => ({ code, message });
+    const over = no("EACCES", "My files are there only while an agent works on a turn.");
+    const answer = (r: FileAnswer) => { if (port === from) from.postMessage({ filed: "bytes" in r ? { id: f.id, bytes: r.bytes } : "code" in r ? { id: f.id, code: r.code, message: r.message.slice(0, 2000) } : { id: f.id, value: r.value } }); };
+    if (!cloudOn || !o.cloud?.on()) return answer(no("EACCES", "My files aren't open to Linux in this tab now."));
+    const who = atWork();
+    if (!who.length) return answer(over);
+    if (asked >= MAX_FILE_OPS) return answer(no("EBUSY", "too many operations at once"));
+    asked++;
+    let r: FileAnswer;
+    try { r = await o.cloud.op({ op: f.op, args: f.args, ...(f.body ? { body: f.body } : {}) }, who); }
+    catch (e) { r = no("EIO", String((e as Error)?.message ?? e)); }
+    if (port !== from) return;
+    asked--;
+    answer(atWork().length ? r : over);
+  }
   function onPort(e: { data: unknown; ports?: readonly unknown[] }, from: PortLike) {
     if (from !== port) return;
     const m = e.data, k = oneKey(m);
@@ -250,14 +367,19 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     const v = (m as Record<string, any>)[k];
     switch (k) {
       case "takes": takes = true; return;
+      case "tells": tells = true; return release();
+      case "steered": return steers.get(v.n)?.(v.ok);
+      case "off": return o.off?.(v.why, v.text);
       case "ready": { readied = true; for (const f of [...atReady]) f(); return o.ready?.({ claude: v.claude, codex: v.codex }); }
       case "status": return o.status?.({ text: v.text, frac: v.frac, short: v.short });
       case "show": return o.show?.(v.on);
       case "catalog": return o.catalog?.(v.codex.map((x: CodexModel) => ({ slug: x.slug, name: x.name, efforts: [...x.efforts], isDefault: x.isDefault, defaultEffort: x.defaultEffort })));
+      case "dressed": return o.dressed?.();
       case "refused": return o.refused?.(v.why);
       case "steerable": { const t = turns.get(v.turn); if (t) { t.steerable = v.on; if (v.on) took(t); } return; }
-      case "steerLost": { const t = turns.get(v.turn); return o.steerLost?.(t?.chat ?? ""); }
       case "call": return void onCall(v, from);
+      case "mount": canCloud = true; if (o.cloud) tellGrant(from); return;
+      case "file": return void onFile(v, from);
       case "event": {
         const t = turns.get(v.turn);
         if (!t) return drop("event for no running turn");
@@ -265,7 +387,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
         if (!d) return drop("malformed event");
         if (d.type === "text_delta" || d.type === "tool_call_started" || d.type === "turn_usage" || (d.type === "turn_finished" && d.outcome === "completed")) took(t);
         t.emit(d);
-        if (d.type === "turn_finished") { turns.delete(v.turn); t.ac.abort(); t.end(); }
+        if (d.type === "turn_finished") { turns.delete(v.turn); t.ac.abort(); t.end(); ended(t, d.outcome !== "completed"); }
         return;
       }
     }
@@ -285,20 +407,23 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
         return { interrupt() {}, answer() {}, steer: () => false, done };
       }
       const msg = { turn: { id, chat: t.chat, agent: t.agent, model: okArg(t.model) ? t.model : "", effort: okArg(t.effort) ? t.effort : "", prompt: t.prompt } };
-      const me: Running = { chat: t.chat, agent: t.agent, emit, steerable: false, end, ac: new AbortController(), gen: port && !t.pictures ? portGen : 0, msg, ...(t.pictures ? { held: true } : {}), ...(accepted ? { accepted } : {}) };
+      const me: Running = { chat: t.chat, agent: t.agent, emit, steerable: false, end, ac: new AbortController(), gen: port && !t.pictures && !t.more ? portGen : 0, msg, ...(t.pictures || t.more ? { held: true } : {}), ...(accepted ? { accepted } : {}) };
       // (one turn per chat here: one still running in the chat is stopped first, as the frame does; one still queued for a
       //  port is taken out, never sent)
-      for (const [x, r] of turns) if (r.chat === t.chat) { turns.delete(x); r.ac.abort(); if (!unqueue(r)) send({ interrupt: { turn: x } }); r.emit({ type: "turn_finished", outcome: "interrupted" }); r.end(); }
+      for (const [x, r] of turns) if (r.chat === t.chat) { turns.delete(x); r.ac.abort(); if (!unqueue(r)) stop(x); r.emit({ type: "turn_finished", outcome: "interrupted" }); r.end(); ended(r, true); }
       turns.set(id, me);
-      if (!t.pictures) send(msg);
-      else void t.pictures.catch((): MessagePictures => ({ pictures: [], left: [] })).then(async (m) => {
+      if (!t.pictures && !t.more) send(msg);
+      else void (t.pictures ?? Promise.resolve<MessagePictures>({ pictures: [], left: [] })).catch((): MessagePictures => ({ pictures: [], left: [] })).then(async (m) => {
+        const more = (await t.more?.catch(() => "")) ?? "";
         // (its wait ends with it, so nothing keeps the pictures of a turn that was stopped)
-        if (!readied && turns.get(id) === me && me.held) await new Promise<void>((r) => { const f = () => { atReady.delete(f); me.wake = undefined; r(); }; me.wake = f; atReady.add(f); });
+        if (t.pictures && !readied && turns.get(id) === me && me.held) await new Promise<void>((r) => { const f = () => { atReady.delete(f); me.wake = undefined; r(); }; me.wake = f; atReady.add(f); });
         // (ended meanwhile (Stop, another turn in the chat, the frame gone): never sent)
         if (turns.get(id) !== me || !me.held) return;
         me.held = false;
         const { text, pictures } = withPictures(t.chat, t.prompt, m);
-        Object.assign(msg.turn, { prompt: text }, pictures ? { pictures } : {});
+        me.more = !!more && text.length + more.length <= MAX_PROMPT;
+        Object.assign(msg.turn, { prompt: me.more ? text + more : text }, pictures ? { pictures } : {});
+        if (me.more && t.still) without.set(msg, () => { if (!t.still!()) { me.more = false; Object.assign(msg.turn, { prompt: text }); } });
         me.gen = port ? portGen : 0;
         send(msg);
       });
@@ -307,35 +432,40 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
           if (turns.get(id) !== me) return;
           // (Stop before the frame connected: the turn taken out of the queue and ended here, never sent)
           if (unqueue(me)) { turns.delete(id); me.ac.abort(); emit({ type: "turn_finished", outcome: "interrupted" }); end(); return; }
+          if (!me.stopping && me.gen) o.cloud?.stopping();
           me.stopping = true;
-          send({ interrupt: { turn: id } });
+          stop(id);
           // (the frame says interrupted; if it doesn't (it's gone), the turn ends here anyway)
-          setTimeout(() => { if (turns.get(id) === me) { turns.delete(id); me.ac.abort(); emit({ type: "turn_finished", outcome: "interrupted" }); end(); } }, 5000);
+          setTimeout(() => { if (turns.get(id) === me) { turns.delete(id); me.ac.abort(); emit({ type: "turn_finished", outcome: "interrupted" }); end(); ended(me, true); } }, 5000);
         },
         answer() {},
         steer(text, pictures) {
-          if (turns.get(id) !== me || !me.steerable || typeof text !== "string" || !text || text.length > MAX_PROMPT) return false;
-          if (!pictures && !me.steers) { send({ steer: { turn: id, text } }); return true; }
-          // (after the steers before it; its turn stopped or ended meanwhile: said lost, as one that reached the frame too
-          //  late)
+          if (turns.get(id) !== me || !me.steerable || !tells || !(o.may?.() ?? true) || typeof text !== "string" || !text || text.length > MAX_PROMPT) return false;
+          const n = ++steerNo;
+          const given = new Promise<boolean>((r) => steers.set(n, (ok) => { steers.delete(n); r(ok); }));
+          const sent = (s: { text: string; pictures?: Picture[] }) => send({ steer: { turn: id, n, ...s } });
+          if (!pictures && !me.steers) { sent({ text }); return given; }
+          // (after the steers before it; its turn stopped or ended meanwhile: not given)
           const go = async () => {
             const m = await pictures?.catch(() => null);
-            if (turns.get(id) !== me || !me.steerable || me.stopping) return o.steerLost?.(me.chat);
-            const s = m ? withPictures(me.chat, text, m) : { text };
-            send({ steer: { turn: id, ...s } });
+            if (turns.get(id) !== me || !me.steerable || me.stopping) return steers.get(n)?.(false);
+            sent(m ? withPictures(me.chat, text, m) : { text });
           };
           const mine: Promise<void> = (me.steers ?? Promise.resolve()).then(go).finally(() => { if (me.steers === mine) me.steers = undefined; });
           me.steers = mine;
-          return true;
+          return given;
         },
         done,
       };
     },
-    clear(chat) { if (okChat(chat)) send({ clear: { chat } }); },
+    // (what an agent forgets: at once, also while nothing may begin, for this frame may go before it may again)
+    clear(chat) { if (okChat(chat)) { if (port) port.postMessage({ clear: { chat } }); else send({ clear: { chat } }); } },
     terminal() { send({ terminal: {} }); },
-    regrant() { if (port) port.postMessage({ grant: o.grant() }); },
+    release,
+    relook,
+    regrant() { if (port) tellGrant(port); },
     connected: () => !!port,
     running: () => [...turns.values()].filter((t) => !t.stopping).map((t) => t.chat),
-    close() { o.win.removeEventListener("message", onHello); endAll("Linux in this tab was closed."); try { port?.close?.(); } catch {} port = null; },
+    close(why = "Linux in this tab was closed.") { o.win.removeEventListener("message", onHello); endAll(why); try { port?.close?.(); } catch {} port = null; },
   };
 }

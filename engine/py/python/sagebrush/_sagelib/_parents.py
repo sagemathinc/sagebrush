@@ -45,6 +45,7 @@ EXAMPLES::
 
 import operator as _op
 from fractions import Fraction as _Fraction
+from sys import modules as _modules
 from weakref import ref as _ref
 
 __all__ = ["CoercionException", "Parent", "Element", "Map", "IdentityMorphism", "CompositeMap",
@@ -184,107 +185,492 @@ def parent_of(x):
     p = getattr(x, "parent", None)
     if p is not None and callable(p) and not isinstance(x, type):
         try:
-            return p()
+            P = p()
+            # (an element of an order of a number field counts as one of the field)
+            return x._K if T.__name__ == "NumberFieldElement" else P
         except TypeError:
             pass
     return T
 
 
-def _in_one_parent(a, b):
-    """a and b in one parent where one's coerces into the other's: 1/10 and
-    0.1 in RR, 2 and t in ZZ[t].  As they are otherwise."""
-    P, Q = parent_of(a), parent_of(b)
-    if P is not Q and not (isinstance(P, type) or isinstance(Q, type)):
-        # (polynomial rings over a number field have no such method, and number fields don't answer for every ring:
-        # the two values' own comparison decides then)
-        try:
-            if hasattr(Q, "has_coerce_map_from") and Q.has_coerce_map_from(P):
-                return Q(a), b
-            if hasattr(P, "has_coerce_map_from") and P.has_coerce_map_from(Q):
-                return a, P(b)
-        except (TypeError, ValueError, NotImplementedError):
-            pass
-    return a, b
+_POLYNOMIALS = (("_sage_poly", "Polynomial"), ("_sage_ff", "Polynomial_ff"), ("_sage_nfpoly", "Polynomial_nf"),
+                ("_sage_rpoly", "PolynomialInexact"), ("_sage_mpoly", "MPolynomial"), ("_sage_tower", "_TowerPolynomial"))
+_TOWER = (("_sage_tower", "_TowerPolynomial"),)
+_FRACTIONS = (("_sage_frac", "FractionFieldElement"), ("_sage_mpoly", "MFraction"))
+_SERIES = (("_sage_series", "Series"),)
+_SEVERAL = (("_sage_mpoly", "MPolynomial"), ("_sage_mpoly", "MFraction"))
+_NUMBER_FIELD = (("_sage_nf", "NumberFieldElement"),)
+_ALGEBRAIC = (("_sage_qqbar", "AlgebraicNumber"),)
+_INTERVAL = (("_sage_real", "RealIntervalElement"),)
+_BIG_FLOAT = (("_sage_real", "RealNumberMP"),)
+_POLYNOMIALS_SERIES = _POLYNOMIALS + _SERIES
+_OF_POLYNOMIALS = _POLYNOMIALS + _FRACTIONS
+
+_KINDS = {}  # (a type, id of one of the tuples above): whether it is one of the classes
 
 
-def _same_value(a, b):
-    """Whether two values or units of factorizations are equal."""
+def _is_a(x, classes):
+    """Whether x is of one of the classes (module, name; one of the tuples
+    above), a module not yet imported having no elements."""
+    T = type(x)
+    r = _KINDS.get((T, id(classes)))
+    if r is None:
+        # (a type of a module that isn't imported yet has no elements, so the answer for a type is final)
+        r = _KINDS[T, id(classes)] = any(
+            c is not None and issubclass(T, c) for c in (getattr(_modules.get(mod), name, None) for mod, name in classes))
+    return r
+
+
+def _series_value(x):
+    """x, or the constant that a series over other rings is, exactly."""
+    while _is_a(x, _SERIES) and x._prec is None and (not x._c or x._v == 0 and len(x._c) == 1):
+        x = x._c[0] if x._c else x._R._base(0)
+    return x
+
+
+def _characteristic(x):
+    """The characteristic of x's parent, 0 when it has none."""
+    return _ring_characteristic(parent_of(x))
+
+
+def _ring_characteristic(R):
     try:
-        a, b = _in_one_parent(a, b)
-        return bool(a == b)
-    except NotImplementedError:
-        # (a number field, or polynomials over one, with real numbers: no
-        # common parent yet.  A rational number is compared as one)
-        QQ = _ZZ[0].fraction_field()
+        if not hasattr(R, "characteristic") and hasattr(R, "ring"):
+            R = R.ring()  # (a field of fractions)
+        return 0 if _over_symbols(R) else int(getattr(R, "characteristic", int)())
+    except (TypeError, NotImplementedError):
+        return 0
+
+
+def _over_symbols(R):
+    """Whether R is SR or a ring over it."""
+    while not getattr(R, "_symbolic_ring", False):
+        B = R.base_ring() if hasattr(R, "base_ring") else R
+        if B is R:
+            return False
+        R = B
+    return True
+
+
+def _is_real(x):
+    """Whether x is a real number of a limited precision (a float, an element
+    of RR, RDF or RealField(p); not an interval)."""
+    return isinstance(x, float) or _is_a(x, _BIG_FLOAT)
+
+
+def _finite(x):
+    return bool(x - x == 0)
+
+
+def _rational(x):
+    """x as an element of QQ when x is a rational number of a number field,
+    of AA or QQbar, or of the symbolic ring, else None."""
+    if _is_a(x, _NUMBER_FIELD) or _is_a(x, _ALGEBRAIC) or getattr(parent_of(x), "_symbolic_ring", False):
         try:
-            return bool((a if isinstance(a, float) else QQ(a)) == (b if isinstance(b, float) else QQ(b)))
-        except (TypeError, ValueError):
+            return _parent_QQ()(x._rational_())
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
             pass
-        raise
+    return None
 
 
-class FactorizationOrder:
-    """Sage's comparison of two factorizations, for the classes that are
-    lists of (factor, exponent) pairs with a unit and value(): by the values,
-    then by the units, then by the lists.  What isn't such a factorization,
-    a list too, is never equal to one and has no order with one.
+def _layer(x):
+    """(kind, constant): what x is among the elements of rings over another
+    ring: "constant" with its value there, "other" for a polynomial, a
+    fraction or a series that is not constant, and None for a number."""
+    if type(x) is int:
+        return None, None
+    if _is_a(x, _POLYNOMIALS):
+        return ("constant", x.constant_coefficient()) if x.degree() <= 0 else ("other", None)
+    if _is_a(x, _FRACTIONS):
+        n, d = x.numerator(), x.denominator()
+        if n.degree() > 0 or d.degree() > 0:
+            return "other", None
+        n, d = n.constant_coefficient(), d.constant_coefficient()
+        if d == 1:
+            return "constant", n
+        return "constant", (_parent_QQ()(n) / d if isinstance(n, int) else n / d)
+    if _is_a(x, _SERIES):
+        if x._prec is None and (not x._c or x._v == 0 and len(x._c) == 1):
+            return "constant", x._c[0] if x._c else x._R._base(0)
+        return "other", None
+    return None, None
+
+
+def _has_embedding(K):
+    """Whether the number field K has an embedding in the complex numbers."""
+    return getattr(K, "_emb", None) is not None or getattr(K, "_cyclotomic_order", None) is not None
+
+
+def _embedded(x, real):
+    """Whether x, an element of a number field, has a value in the real
+    (real=True) or the complex numbers: its field has an embedding, and x is
+    rational or the embedding is a real one for the real numbers."""
+    K = x._K  # (x may be an element of an order)
+    if not _has_embedding(K):
+        return False
+    return not real or _rational(x) is not None or getattr(K, "_cyclotomic_order", None) is None and "I" not in str(K._emb)
+
+
+def _parent_QQ():
+    return _modules["_sage_poly"].QQ
+
+
+def _rules():
+    """lib/_sage_member.py, the rules of `x in R`, loaded at the first one
+    that needs them."""
+    global _member_rules
+    if _member_rules is None:
+        import _sage_member
+        _member_rules = _sage_member
+    return _member_rules
+
+
+_member_rules = None
+
+
+def in_no_ring(x):
+    """Whether x is an element of no ring, though it may convert into one
+    when that is asked for, QQ(x): a cusp, a Hecke operator, an element of
+    an additive group.  It never coerces: it is in no ring, and no
+    coefficient or entry.
 
     EXAMPLES::
 
-        sage: factor(12) == factor(12), factor(12) == list(factor(12)), factor(12.0) == factor(12)
-        (True, False, False)
-        sage: factor(7) < factor(12), sorted([factor(3.0), factor(1), factor(2.5)])
-        (True, [1, 2.50000000000000, 3.00000000000000])
-        sage: factor(12) < [(13, 1)]
-        Traceback (most recent call last):
-        ...
-        TypeError: '<' not supported between instances of 'Factorization' and 'list'
+        sage: import _parents
+        sage: _parents.in_no_ring(Cusp(1/2)), _parents.in_no_ring(1/2), Cusp(1/2) in QQ['x'], QQ(Cusp(1/2))
+        (True, False, False, 1/2)
     """
-    __slots__ = ()
+    return getattr(type(x), "_no_scalar", False)
+
+
+def member(R, x):
+    return _rules().member(R, x)
+
+
+def number_field_member(K, x):
+    return _rules().number_field_member(K, x)
+
+
+def value_member(R, x):
+    return _rules().value_member(R, x)
+
+
+def polynomial_member(R, x, B=None):
+    return not in_no_ring(x) and _rules().polynomial_member(R, x, B)
+
+
+def fraction_member(F, x):
+    return not in_no_ring(x) and _rules().fraction_member(F, x)
+
+
+def series_member(R, x):
+    return not in_no_ring(x) and _rules().series_member(R, x)
+
+
+def matrix_member(M, x):
+    return _rules().matrix_member(M, x)
+
+
+def _in_one_parent(a, b):
+    """Coerce a pair in the model, preserving both operands on an identity map."""
+    P, Q = parent_of(a), parent_of(b)
+    if P is Q:
+        return a, b
+    plan = coercion_model._plan(P, Q, _op.eq)
+    if plan is not None:
+        _, left, right, _ = plan
+        return (left(a) if left else a, right(b) if right else b)
+    return None
+
+
+def _same_value(a, b):
+    """Compare even identical operands by value (a NaN is unordered)."""
+    return bool(a == b)
+
+
+class _NotOfFactorization:
+    """A list method that a factorization doesn't have."""
+
+    def __init__(self, name):
+        self._name = name
+
+    def __get__(self, F, cls=None):
+        raise AttributeError("'%s' object has no attribute '%s'" % ((cls or type(F)).__name__, self._name))
+
+
+def _remake_factorization(cls, pairs, state):
+    F = cls.__new__(cls)
+    list.extend(F, pairs)
+    F.__dict__.update(state)
+    return F
+
+
+def _arithmetic():
+    import _sage_factorization
+    return _sage_factorization
+
+
+class FactorizationOrder:
+    """A sequence of powers with a unit. Compare product, unit, then powers.
+
+    EXAMPLES::
+
+        sage: factor(-12) < factor(-2), factor(8) > factor(6)
+        (True, True)
+        sage: F = factor(-12/5); hash(F) == hash((F.unit(), tuple(F)))
+        True
+    """
+    _factor_type = "factorization.Factorization"
+    _unit = 1
+    _scalar = False
+    _ordered_product = False
+
+    for _name in ("append", "clear", "extend", "insert", "pop", "remove", "reverse",
+                  "__delitem__", "__iadd__", "__imul__"):
+        locals()[_name] = _NotOfFactorization(_name)
+
+    def __reduce__(self):
+        return _remake_factorization, (type(self), list(self), self.__dict__)
+
+    def __hash__(self):
+        return hash((getattr(self, "_unit", 1), tuple(self)))
+
+    def unit(self):
+        """The unit, including the sign of a rational factorization."""
+        return self._unit
+
+    def value(self):
+        """Multiply the powers, taking reciprocals in QQ."""
+        v = self._unit
+        for p, e in self:
+            if e < 0 and isinstance(p, int):
+                p = _parent_QQ()(p)
+            v *= p ** e
+        return v
+
+    expand = prod = value
+
+    def __add__(self, other):
+        return _arithmetic()._add(self, other)
+
+    __radd__ = __add__
+
+    def __mul__(self, other):
+        return _arithmetic()._multiply(self, other)
+
+    def __rmul__(self, other):
+        if not self.is_commutative():
+            import sage_all
+            return sage_all.Factorization([(other, 1)]) * self
+        return self * other
+
+    def __pow__(self, n):
+        return _arithmetic()._power(self, n)
+
+    def __invert__(self):
+        return _arithmetic()._invert(self)
+
+    def __setitem__(self, index, item):
+        raise TypeError("factorization entries cannot be assigned")
+
+    def __neg__(self):
+        return _remake_factorization(type(self), list(self), dict(self.__dict__, _unit=-self._unit))
+
+    def __sub__(self, other):
+        return self.value() - (other.value() if isinstance(other, FactorizationOrder) else other)
+
+    def __rsub__(self, other):
+        return other - self.value()
+
+    def __truediv__(self, other):
+        return _arithmetic()._multiply(self, other, -1)
+
+    def is_integral(self):
+        return all(e >= 0 for p, e in self)
+
+    def is_commutative(self):
+        return not self._ordered_product
+
+    def universe(self):
+        return parent_of(self[0][0]) if self else parent_of(self._unit)
+
+    def radical(self):
+        if not self.is_integral():
+            raise ValueError("negative powers have no integral radical")
+        return _remake_factorization(type(self), [(p, 1) for p, e in self], dict(self.__dict__, _unit=1))
+
+    def base_change(self, ring):
+        import sage_all
+        return sage_all.Factorization([(ring(p), e) for p, e in self], ring(self._unit), sort=False)
+
+    def _combine(self, other, choose):
+        import sage_all
+        if not self.is_commutative() or not other.is_commutative():
+            raise NotImplementedError("Choose a commutative ring to compute a factorization gcd or lcm.")
+        left, right = dict(self), dict(other)
+        bases = ([p for p in left if p in right] if choose is min else dict.fromkeys(list(left) + list(right)))
+        powers = [(p, choose(left.get(p, 0), right.get(p, 0))) for p in bases]
+        return sage_all.Factorization(powers)
+
+    def gcd(self, other):
+        return self._combine(other, min)
+
+    def lcm(self, other):
+        return self._combine(other, max)
+
+    def subs(self, *args, **kwds):
+        import sage_all
+        def sub(p):
+            if (hasattr(p, "nrows") and p.base_ring() is not sage_all.SR
+                    and not hasattr(p.base_ring(), "variable_names")):
+                return p
+            if hasattr(p, "subs"):
+                return p.subs(*args, **kwds)
+            if hasattr(parent_of(p), "is_abelian"):
+                raise TypeError("Permutation factors do not support substitution.")
+            return p
+
+        if len(args) > 1:
+            raise TypeError("Supply a single substitution mapping.")
+        if self and args and _is_a(self[0][0], _POLYNOMIALS):
+            if _is_a(self[0][0], _SEVERAL):
+                if not isinstance(args[0], dict):
+                    raise AttributeError("Use a mapping to substitute in a multivariate factorization.")
+            elif not args[0]:
+                args = ()
+        unit = sub(self._unit)
+        pairs = [(sub(p), e) for p, e in self]
+        if not unit or any(not p and e > 0 for p, e in pairs):
+            return self.universe()(0)
+        return sage_all.Factorization(pairs, unit)
+
+    __call__ = subs
+
+    def _ordered(self, other, op, symbol):
+        """Comparison hook for the arithmetic module."""
+        return self._compare_factorization(other, op)
+
+    def _compare_factorization(self, other, op):
+        if not isinstance(other, FactorizationOrder):
+            if op in SIGNS and (is_exact_number(other) or not isinstance(parent_of(other), type)):
+                reverse = {_op.lt: ">", _op.le: ">=", _op.gt: "<", _op.ge: "<="}
+                kind = self._factor_type
+                raise TypeError("unsupported operand parent(s) for %s: '%s' and '<class 'sage.structure.%s'>'"
+                                % (reverse[op], parent_of(other), kind))
+            if isinstance(other, list):
+                if op in (_op.eq, _op.ne):
+                    return op is _op.ne
+                raise TypeError("'%s' not supported between instances of '%s' and '%s'"
+                                % (SIGNS[op], type(self).__name__, type(other).__name__))
+            return NotImplemented
+        if hasattr(self, "_order_ideals") or hasattr(other, "_order_ideals"):
+            if op in (_op.eq, _op.ne):
+                return op(list(self), list(other))
+            return op(_arithmetic()._order(self, other, SIGNS[op]), 0)
+        for a, b in ((self.value(), other.value()), (self._unit, other._unit)):
+            if not _same_value(a, b):
+                return op(a, b)
+        for (p, e), (q, f) in zip(self, other):
+            if not _same_value(p, q):
+                return op(p, q)
+            if e != f:
+                return op(e, f)
+        return op(len(self), len(other))
 
     def __eq__(self, other):
-        if not issubclass(type(other), FactorizationOrder):
-            # (not NotImplemented for a list: its own comparison would answer)
-            return False if issubclass(type(other), list) else NotImplemented
-        # (all three must agree; the values, the most work, last)
-        if not list.__eq__(self, other):
-            return False
-        return _same_value(self.unit(), other.unit()) and _same_value(self.value(), other.value())
+        return self._compare_factorization(other, _op.eq)
 
     def __ne__(self, other):
-        r = self.__eq__(other)
-        return r if r is NotImplemented else not r
-
-    __hash__ = None
-
-    def _ordered(self, other, op, sign):
-        if not issubclass(type(other), FactorizationOrder):
-            raise TypeError("'%s' not supported between instances of '%s' and '%s'" % (
-                sign, type(self).__name__, type(other).__name__))
-        a, b = self.value(), other.value()
-        if _same_value(a, b):
-            a, b = self.unit(), other.unit()
-            if _same_value(a, b):
-                return op(list(self), list(other))
-        a, b = _in_one_parent(a, b)
-        try:
-            return op(a, b)
-        except (AttributeError, NotImplementedError):
-            pass  # (values without an order here, such as polynomials over a number field)
-        raise TypeError("'%s' not supported between instances of '%s' and '%s'" % (
-            sign, type(a).__name__, type(b).__name__))
+        return self._compare_factorization(other, _op.ne)
 
     def __lt__(self, other):
-        return self._ordered(other, _op.lt, "<")
+        return self._compare_factorization(other, _op.lt)
 
     def __le__(self, other):
-        return self._ordered(other, _op.le, "<=")
+        return self._compare_factorization(other, _op.le)
 
     def __gt__(self, other):
-        return self._ordered(other, _op.gt, ">")
+        return self._compare_factorization(other, _op.gt)
 
     def __ge__(self, other):
-        return self._ordered(other, _op.ge, ">=")
+        return self._compare_factorization(other, _op.ge)
+
+    # rewritten from public sources: Sage 10.10 printed answers, DECISIONS-10 §§7–8
+    def _set_powers(self, pairs, unit, scalar, sort=True):
+        if not scalar and pairs and not _is_a(pairs[0][0], _POLYNOMIALS):
+            parent = parent_of(pairs[0][0])
+            if hasattr(parent, "is_commutative"):
+                self._ordered_product = not parent.is_commutative()
+            elif hasattr(parent, "nrows") and hasattr(parent, "ncols"):
+                self._ordered_product = parent.nrows() > 1
+            elif hasattr(parent, "is_abelian"):
+                self._ordered_product = not parent.is_abelian()
+            if not self.is_commutative() or hasattr(parent, "is_abelian") or hasattr(parent, "nrows"):
+                if isinstance(unit, int) and unit == 1:
+                    unit = parent.one()
+            if hasattr(parent, "nrows") and self.is_commutative():
+                # Scalar matrices may also be mutable and hence unhashable.
+                entries = {}
+                for p, e in pairs:
+                    k = p[0, 0] if parent.nrows() else 1
+                    entries[k] = entries.get(k, 0) + e
+                keys = sorted(entries) if sort else entries
+                list.__init__(self, [(parent(k), entries[k]) for k in keys if entries[k]])
+                self._unit, self._scalar = unit, scalar
+                return
+        if not self.is_commutative():
+            terms = []
+            for p, e in pairs:
+                if terms and terms[-1][0] == p:
+                    e += terms.pop()[1]
+                if e:
+                    terms.append((p, e))
+            list.__init__(self, terms)
+            self._unit, self._scalar = unit, scalar
+            return
+        powers = {}
+        for p, e in pairs:
+            powers[p] = powers.get(p, 0) + e
+        terms = [(p, e) for p, e in powers.items() if e]
+        list.__init__(self, terms)
+        self._unit = unit
+        self._scalar = scalar
+        if sort:
+            self.sort()
+
+    def sort(self):
+        if not self.is_commutative():
+            return
+        if self and all(_is_a(p, _POLYNOMIALS) or type(p).__name__ == "Polynomial_padic" for p, e in self):
+            list.sort(self, key=lambda t: (t[0].degree(), t[1], t[0]))
+        elif self and type(self[0][0]).__name__ == "Expression":
+            list.sort(self, key=lambda t: t[0])
+        elif not hasattr(self, "_order_ideals"):
+            list.sort(self)
+
+    def simplify(self):
+        self._set_powers(list(self), self._unit, self._scalar, sort=False)
+
+    def __repr__(self):
+        if not self:
+            return str(self._unit)
+        parts = []
+        if self._unit != (1 if self.is_commutative() else self.universe().one()):
+            parts.append(str(self._unit) if self._scalar else "(%s)" % self._unit)
+        for p, e in self:
+            s = str(p)
+            if (parts or len(self) > 1 or e != 1) and (" + " in s or " - " in s or "\n" in s or not self._scalar and s.startswith("-")):
+                s = "(%s)" % s
+            parts.append(s if e == 1 else "%s^%d" % (s, e))
+        return " * ".join(parts)
+
+    def _latex_(self):
+        from _sage_poly import _latex_factorization
+        from _sage_expr import latex
+        if not self:
+            return str(latex(self._unit))
+        u = None if self._unit == 1 else str(latex(self._unit))
+        return _latex_factorization([(str(latex(p)), e) for p, e in self], u, self._scalar)
 
 
 # an order's operator, as it is written
@@ -292,71 +678,100 @@ SIGNS = {_op.lt: "<", _op.le: "<=", _op.gt: ">", _op.ge: ">="}
 
 
 def is_exact_number(x):
-    """Whether x is an integer or a rational number, which every ring of characteristic 0 (an integer: every
-    ring) takes by coercion."""
-    return issubclass(type(x), (int, _Fraction))
+    """Whether x is an exact scalar for numerical comparison."""
+    return isinstance(x, (int, _Fraction)) or _is_a(x, _ALGEBRAIC) or _is_a(x, _NUMBER_FIELD)
 
 
 def order_methods():
-    """__lt__, __le__, __gt__ and __ge__ of a class that answers all four in _order(other, op)."""
-    return (lambda self, other: self._order(other, _op.lt), lambda self, other: self._order(other, _op.le),
-            lambda self, other: self._order(other, _op.gt), lambda self, other: self._order(other, _op.ge))
+    """The four Python ordering methods of a class with _order(self, other, op)."""
+    def method(op):
+        return lambda self, other: self._order(other, op)
+    return tuple(method(op) for op in (_op.lt, _op.le, _op.gt, _op.ge))
 
 
 def coefficient_index(i):
-    """i as the exponent of a coefficient: an integer, or what stands for one (4/2, an element of Zmod(n)), as in
-    Sage.  Anything else is a TypeError: a polynomial, which can be compared with 0 too, is no exponent.
-
-    EXAMPLES::
-
-        sage: R.<t> = QQ[]; f = t^2 + 3*t; f[1], f[4/2], f[-1], f[5]
-        (3, 1, 0, 0)
-        sage: f[t]
-        Traceback (most recent call last):
-        ...
-        TypeError: 'Polynomial' object cannot be interpreted as an integer
-    """
-    if type(i).__name__ == "Expression":
-        from sage_all import ZZ
-        return int(ZZ(i))
-    return i if issubclass(type(i), int) else _op.index(i)
+    """An integral power, using Python's index protocol."""
+    if type(i).__name__ == "Expression" and i._s.startswith("n"):
+        i = i.pyobject()
+    return _op.index(i)
 
 
 def polynomial_order(a, b, op):
-    """op (operator.lt, le, gt or ge) of two polynomials given by their coefficients, constant first, none of
-    them a leading zero.  As Sage: the larger degree is the larger polynomial (0 counts as a constant), then the
-    first coefficients that differ decide, from the leading one down.
+    """Compare in a common polynomial ring, highest power first.
 
     EXAMPLES::
 
-        sage: import operator; from _parents import polynomial_order
-        sage: polynomial_order([5, 1], [0, 0, 1], operator.lt), polynomial_order([], [-1], operator.lt)
-        (True, False)
+        sage: x = ZZ['x'].gen()
+        sage: -1 < 0*x < -x, 5*x + 1 <= GF(5)['x'](1)
+        (True, True)
     """
-    if len(a) <= 1 and len(b) <= 1:
-        return bool(op(a[0] if a else 0, b[0] if b else 0))
-    if len(a) != len(b):
-        return op(len(a), len(b))
-    strict, weak = (_op.lt, _op.le) if op in (_op.lt, _op.le) else (_op.gt, _op.ge)
-    for x, y in zip(reversed(a), reversed(b)):
-        if x == y:
-            continue
-        if strict(x, y):
-            return True
-        if not weak(x, y):
-            return False
-    return op is weak
+    if b is None:
+        return op(1, 0)
+    if type(b).__name__ == "Expression":
+        from _sage_order import symbolic
+        return symbolic(a, b, op)
+    if type(b).__name__ in ("_SeriesPolynomial", "FractionFieldElement"):
+        return NotImplemented
+    if _is_a(b, _SERIES):
+        if _is_a(a, _TOWER):
+            return op(*a._series_pair(b, "<"))
+        return NotImplemented
+    if _is_a(a, _TOWER) and not a.parent()._symbolic and _is_a(b, _ALGEBRAIC):
+        if a.base_ring().base_ring() in (_ZZ[0], _parent_QQ()):
+            return op(1, 0) if a.degree() > 0 else op(a[0], b)
+    if _is_a(b, _SEVERAL):
+        if _is_a(a, _TOWER):
+            if a.parent()._symbolic:
+                if _characteristic(b):
+                    from _sage_order import incompatible
+                    return incompatible(a, b, op)
+                from sage_all import SR
+                value = SR(b._num) / SR(b._den) if _is_a(b, _FRACTIONS) else SR(b)
+                return op(a, a.parent()([value]))
+            return op(*a._pair(b))
+        # Its ring owns variable merging, also for constants and zero.
+        return NotImplemented
+    if type(b).__name__ == "RealIntervalElement":
+        if _is_a(a, (("_sage_rpoly", "PolynomialInexact"),)):
+            from _sage_order import incompatible
+            return incompatible(a, b, op)
+        from sage_all import AA, QQbar, QQ, ZZ
+        base = a.base_ring()
+        if base in (ZZ, QQ, AA):
+            return op(1, 0) if a.degree() > 0 else op(b.parent()(a[0]), b)
+        if a.degree() > 0 and (base is QQbar or _has_embedding(base)):
+            return op(1, 0)
+    if _is_a(b, _POLYNOMIALS):
+        left = getattr(a.parent(), "_symbolic", False)
+        if left != getattr(b.parent(), "_symbolic", False):
+            symbolic_poly, ordinary = (a, b) if left else (b, a)
+            base = ordinary.base_ring()
+            needs_place = (type(base).__name__ == "NumberField_absolute" or
+                           getattr(base, "_use_generic_polynomials", False) and
+                           not type(base).__name__.startswith("_Algebraic"))
+            if _characteristic(ordinary) or (needs_place and not _has_embedding(base)):
+                from _sage_order import incompatible
+                return incompatible(a, b, op)
+            if symbolic_poly.degree() > 0:
+                return op(int(left), int(not left))
+            return op(symbolic_poly[0], b) if left else op(a, symbolic_poly[0])
+    if type(a) is not type(b) or a.parent() is not b.parent():
+        from _sage_order import polynomial_pair, mixed_polynomial
+        result = mixed_polynomial(a, b, op)
+        if result is not None:
+            return result
+        pair = polynomial_pair(a, b, op)
+        if pair is None or pair is NotImplemented:
+            return NotImplemented if pair is NotImplemented else op is _op.ne
+        a, b = pair
+    from _sage_order import coefficient_order
+    return coefficient_order(a, b, op)
 
 
 def complex_order(a, b, op):
-    """op of two complex numbers given as (real part, imaginary part): the real parts decide, then the
-    imaginary parts, as in Sage.  A NaN that is reached is neither smaller, equal nor larger."""
-    for x, y in zip(a, b):
-        if x != x or y != y:
-            return False
-        if x != y:
-            return bool(op(x, y))
-    return op in (_op.le, _op.ge)
+    """Compare the real components first, including for mixed precisions."""
+    from _sage_real import _complex_compare
+    return _complex_compare(a, b, op)
 
 
 class SetPythonType:
@@ -438,6 +853,7 @@ class Map:
     """
 
     _kind = "Coercion map"
+    _only = False  # (whether there is no other ring morphism from this domain to this codomain)
 
     def __init__(self, domain, codomain, fn=None, kind=None, injective=None, surjective=None):
         self._domain = SetPythonType(domain) if isinstance(domain, type) else domain
@@ -486,16 +902,13 @@ class Map:
         return s if d is None else s + "\n  Defn:   " + d
 
     def _key(self):
-        return (type(self), self._kind, id(self._domain), id(self._codomain))
+        return (self._only or (type(self), self._kind), id(self._domain), id(self._codomain))
 
     def __eq__(self, other):
-        return isinstance(other, Map) and self._key() == other._key()
-
-    def __ne__(self, other):
-        return not self.__eq__(other)
+        return self._key() == other._key() if isinstance(other, Map) else NotImplemented
 
     def __hash__(self):
-        return hash(self._key())
+        return hash((id(self._domain), id(self._codomain)))  # (that of an equal finite field morphism)
 
     def is_injective(self):
         if self._injective is None:
@@ -560,6 +973,7 @@ class CompositeMap(Map):
     def __init__(self, first, second):
         Map.__init__(self, first._domain, second._codomain)
         self._first, self._second = first, second
+        self._only = first._only and second._only
 
     def _call_(self, x):
         return self._second._call_(self._first._call_(x))
@@ -570,7 +984,7 @@ class CompositeMap(Map):
                          + ["          " + b[0]] + ["        " + t for t in b[1:]])
 
     def _key(self):
-        return (CompositeMap, self._first._key(), self._second._key())
+        return Map._key(self) if self._only else (CompositeMap, self._first._key(), self._second._key())
 
     def first(self):
         return self._first
@@ -743,7 +1157,9 @@ class ParentMethods:
             return False   # a finite domain is a field
         B = self.base_ring()
         if B is not self and B != self:
-            return B.is_integral_domain()
+            while not hasattr(B, "is_integral_domain") and not B.is_field():
+                B = B.base_ring()  # (RR['z'])
+            return not hasattr(B, "is_integral_domain") or B.is_integral_domain()
         return True
 
     def _all_names_(self):

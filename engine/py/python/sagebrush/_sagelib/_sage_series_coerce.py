@@ -11,6 +11,7 @@ QQ, and x times the y of QQ['y'] was x^2.
 import cmath
 from math import gcd, isqrt, lcm
 
+import _parents
 import _sage_series as _s
 
 _POLY_RINGS = ("PolynomialRing_", "MPolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_", "PolynomialRingInexact")
@@ -124,8 +125,17 @@ def _quadratic(K):
 
 def _generator_image(A, T):
     """The image of the generator of the number field A in the number field T that contains it, both
-    embedded in the complex numbers: None when there is none, a NotImplementedError for fields this
-    has no rule for (cyclotomic and quadratic fields, and copies of a field, have one)."""
+    embedded in the complex numbers: None when there is none.  Cyclotomic and quadratic fields, and copies
+    of a field, have a formula; for others it is the root in T of A's polynomial that is the same number.
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ, 'x'); K.<a> = QuadraticField(2); L.<w> = NumberField(x^4 - 2, embedding=1)
+        sage: L(a), a + w, L.has_coerce_map_from(K), K.has_coerce_map_from(L), QuadraticField(3).gen() in L
+        (w^2, w^2 + w, True, False, False)
+        sage: M.<v> = NumberField(x^4 - 2, embedding=CC(0, 1)); M(a), M.coerce(a)
+        (-v^2, -v^2)
+    """
     if _embedded_real(A) is None or _embedded_real(T) is None or T._n % A._n:
         return None
     m, n = _order(A), _order(T)
@@ -139,7 +149,8 @@ def _generator_image(A, T):
         return T.gen()
     p, q = _quadratic(A), _quadratic(T)
     if p is None or q is None and not n:
-        raise _missing(A, T)
+        from _sage_nf_more import _algebraic
+        return _root_in(T, A._uf, _algebraic(A.gen()))
     a, b, D, e = p
     if q is not None:
         a2, b2, D2, e2 = q
@@ -155,6 +166,35 @@ def _generator_image(A, T):
         z = zeta(abs(d))
         root = sum((T(int(_s._sa().kronecker(d, k))) * z ** k for k in range(abs(d))), T(0)) * isqrt(D // d)
     return (root * e - b) / (2 * a)
+
+
+def _root_in(T, f, z):
+    """The element of the embedded number field T that is the number z, a root of the irreducible polynomial f
+    (rational coefficients, constant first); None when z is not in T."""
+    from _sage_nf import _monic_model
+    from _sage_nf_more import _algebraic
+    h, t, n = _monic_model(f)[0], T._f, _order(T)
+    # (a simple root of T's polynomial modulo p embeds T, and then z, in Q_p: h, monic and integral, has a root
+    # modulo p.  For a cyclotomic field of order n, p = 1 modulo n)
+    value = lambda c, x, p: sum(int(a) * pow(x, i, p) for i, a in enumerate(c)) % p
+    dt, sa = [i * a for i, a in enumerate(t)][1:], _s._sa()
+    if n:
+        primes, p = [], 1
+        while len(primes) < 10:
+            p += n
+            if sa.is_prime(p):
+                primes.append(p)
+    else:
+        primes = [p for p in sa.primes(100) if any(value(t, x, p) == 0 != value(dt, x, p) for x in range(p))]
+    for p in primes:
+        X = sa.PolynomialRing(sa.GF(p), "x").gen()
+        m = X.parent()([int(a) % p for a in h])
+        if (pow(X, p, m) - X).gcd(m).degree() == 0:
+            return None
+    for r, _ in T["x"](list(f)).roots():
+        if _algebraic(r) == z:
+            return r
+    return None
 
 
 def _number_fields(A, B):
@@ -371,7 +411,7 @@ def target(R, o):
              _laurent_common_ring(B, P._base) if laurent else _laurent_common_ring(P._base, B))
         laurent = laurent or P._laurent
     else:
-        P = _s._inexact_parent(o) or o.parent()
+        P = _s._inexact_parent(o) or _parents.parent_of(o)
         N = P._R if _is_fraction_field(P) else P
         if not _is_poly_ring(N) and type(N).__name__ != "PolynomialRing_padic_":
             if _is_poly_ring(B):
@@ -434,7 +474,7 @@ def scalar_kind(o, B):
     P = _s._inexact_parent(o)
     if P is None:
         try:
-            P = o.parent()
+            P = _parents.parent_of(o)
         except Exception:
             return None
     k = None if P is B else _kind(P)
@@ -491,7 +531,7 @@ def equal(f, o):
             return lifted == o
         g = o if isinstance(o, _s.Series) else None
         if (g is not None and _s._number_field(g._R._base) and embeds(f._R._base)
-                or type(o).__name__ == "NumberFieldElement" and o.parent() is not f._R._base and embeds(f._R._base)):
+                or type(o).__name__ == "NumberFieldElement" and o._K is not f._R._base and embeds(f._R._base)):
             h = f._coerce(o)
             return None if h is None else f == h
     except TypeError:
@@ -503,6 +543,122 @@ def equal(f, o):
             raise
         return eq
     return None
+
+
+def _descent(B, laurent):
+    """(the ring of numbers below the series over B, whether an interval that overlaps a number is equal to it,
+    whether a zero is never equal to an interval but 0): Sage compares the coefficients of a Laurent series by != and
+    those of a power series, or of a polynomial in several variables, by ==."""
+    strict, multi = not laurent, False
+    loose = laurent
+    while _kind(B) is None and B is not _s._sa().SR and type(B).__name__ != "RealIntervalField_":
+        t = type(B).__name__
+        if t == "QuotientRing_":
+            return None, False, False
+        if isinstance(B, _s.SeriesRing_):
+            strict = strict or not B._laurent
+            loose = not strict
+        elif t == "MPolynomialRing_":
+            loose, multi = False, True
+        A = B.ring() if _is_fraction_field(B) else B.base_ring()
+        if A is B:
+            break
+        B = A
+    return B, loose and B is not _s._sa().SR, multi
+
+
+def _constant_number(c, strict):
+    """The number that c is, for a coefficient c of a series: a number, or a constant polynomial, series or fraction;
+    None for another.  strict: below a power series, where an uncertain coefficient is equal to nothing."""
+    t = type(c).__name__
+    if t == "Expression":
+        return c
+    if t in ("FractionFieldElement", "MFraction"):
+        n, d = _constant_number(c.numerator(), strict), _constant_number(c.denominator(), strict)
+        return None if n is None or d is None else n / d
+    if isinstance(c, _s.Series):
+        return _constant_term(c, strict)
+    if callable(getattr(c, "constant_coefficient", None)) and callable(getattr(c, "degree", None)):
+        return _constant_number(c.constant_coefficient(), strict) if c.degree() <= 0 else None
+    return c
+
+
+def _constant_term(f, strict):
+    """The number that the series f is, up to its precision, or None."""
+    strict = strict or not f._R._laurent
+    interval = type(f._R._base).__name__ == "RealIntervalField_"
+    r = 0
+    for k, c in enumerate(f._c, f._v):
+        if f._prec is not None and k >= f._prec:
+            break
+        series = isinstance(c, _s.Series)
+        nested = series and isinstance(c._R._base, _s.SeriesRing_)
+        known = not series or c._prec is None
+        if strict and f._prec is None and not known and not (nested and not c._R._base._laurent):
+            return None  # (1 + O(u^3) as a coefficient of a power series known exactly)
+        if (k or not interval) and not (c != 0 if interval and not strict else not _s._vanishes(c)):
+            if series and known and _constant_term(c, strict) is None:
+                return None  # (O(u^2)*w, a power series in w known exactly)
+            continue
+        n = _constant_number(_s._out(c), strict) if series or not k else None
+        if series and c._R._laurent and not strict and (k or f._prec is not None) and type(n).__name__ == "RealIntervalElement" and not n != 0:
+            continue  # (an interval with 0 in it, as the coefficient of a Laurent series)
+        if k or n is None:
+            return None
+        r = n
+    return r
+
+
+def equal_interval(f, i):
+    """Whether the series f and the real interval i may be equal, as Sage's comparison over the common ring:
+    f is a constant whose interval overlaps i (for a power series, and over symbolic expressions, polynomials in
+    several variables or power series: is i, a single number), over an exact ring that maps to the real numbers or
+    over intervals.
+
+    EXAMPLES::
+
+        sage: R.<t> = LaurentSeriesRing(QQ); R(1) == RIF(1, 2), RIF(1) == R(1), R(3) == RIF(1, 2), 1 + t == RIF(1)
+        (True, True, False, False)
+        sage: 1 + O(t) == RIF(1), LaurentSeriesRing(RR, 't')(1) == RIF(1)
+        (True, False)
+        sage: S = QQ[['t']]; S(1) == RIF(1), S(1) == RIF(1, 2)
+        (True, False)
+        sage: L = LaurentSeriesRing(SR, 't'); L(1) == RIF(1), L(1) == RIF(1, 2), L(pi) == RIF(1)
+        (True, False, False)
+        sage: U.<u> = QQ[[]]; c = 1 + O(u^3); PowerSeriesRing(U, 't')(c) == RIF(1), LaurentSeriesRing(U, 't')(c) == RIF(1)
+        (False, True)
+
+    A constant term that is unknown may be any number::
+
+        sage: t = S.gen(); f = 1 + O(t); (f - 1)/t, (f - 1)/t == RIF(1)
+        (O(t^0), True)
+    """
+    B, loose, multi = _descent(f._R._base, f._R._laurent)
+    if B is None or B is not _s._sa().SR and type(B).__name__ != "RealIntervalField_" and (B.characteristic() or not B.is_exact()):
+        return False
+    if _s._number_field(B):
+        from _sage_nf import _nf_embedded
+        if not _nf_embedded(B):
+            return False
+    c = _constant_term(f, False)
+    if c is None:
+        return False
+    if f._prec is not None and f._prec <= 0:
+        return True  # (O(t^0): nothing is known of the constant term)
+    if type(c).__name__ == "Expression":
+        if c.is_numeric() and (i._lo != i._hi if i._lo <= 0 <= i._hi and not f._R._laurent else not i._lo <= 0 <= i._hi):
+            from _sage_expr import _call
+            if _call("number", c._s)[0] not in ("q", "z"):
+                # (as Sage: there is no sum of the two; an interval is not taken for a number that was rounded)
+                raise TypeError("unsupported operand parent(s) for +: '%s' and '%s'" % (i.parent(), _s._sa().parent(c.pyobject())))
+        return i._lo == i._hi and bool(c == _s._sa().QQ(i._lo))
+    if type(c).__name__ == "NumberFieldElement" and c._is_rational():
+        c = c._c[0]
+    try:
+        x = i.parent()(c)
+        return not i != x if loose and not (multi and x == 0) else i == x
+    except (TypeError, ValueError):
+        return False  # (a number that is not real)
 
 
 def _equal_polynomial(f, o):
@@ -520,6 +676,8 @@ def _equal_polynomial(f, o):
             return False
         d[int(e[0])] = c
     if f._prec is not None:
+        if d and not f:
+            return False  # (in QQ[[x]][y] O(x^2) is the polynomial 0, which x^2 is not)
         d = {e: c for e, c in d.items() if e < f._prec}
     g = f if T is f._R._base else f._over(T)
     top = g._v + len(g._c)
@@ -534,7 +692,7 @@ def _coefficients(o, R):
     as its series over its own field); None where there is no rule."""
     if isinstance(o, _s.Series):
         return o._R._base, {o._v + i: c for i, c in enumerate(o._c) if not _s._is_zero(c)}, o._prec
-    P = _s._inexact_parent(o) or o.parent()
+    P = _s._inexact_parent(o) or _parents.parent_of(o)
     if _is_fraction_field(P):
         if R._name not in _vars(P):
             return P, {} if _s._is_zero(o) else {0: o}, None
@@ -578,7 +736,7 @@ def _equal_without_ring(f, o):
 def _constant(c):
     """(True, c as a number) for a number, or a constant polynomial or fraction; (False, None) for
     one that has a variable; None when that is not known."""
-    P = _s._inexact_parent(c) or c.parent()
+    P = _s._inexact_parent(c) or _parents.parent_of(c)
     if _is_fraction_field(P):
         n, d = _constant(c.numerator()), _constant(c.denominator())
         if n is None or d is None or _kind(P._R.base_ring()) == "inexact":
@@ -608,7 +766,7 @@ def _differ(a, b):
 def _value(c):
     """(a complex number near c, the size of the terms it is a sum of) for c in a real or complex
     field, AA, QQbar or an embedded cyclotomic or quadratic field; else None."""
-    P = _s._inexact_parent(c) or c.parent()
+    P = _s._inexact_parent(c) or _parents.parent_of(c)
     if _kind(P) != "nf":
         z = complex(_s._sa().CC(c))
         return z, abs(z)
@@ -651,6 +809,9 @@ def from_symbolic(e, B):
             return B(from_symbolic(e.numerator(), P)) / B(from_symbolic(d, P))
     series = isinstance(B, _s.SeriesRing_)
     if not (series or _is_poly_ring(B) or type(B).__name__ == "_TowerRing"):
+        if not set(e._names()) <= set(_letters(B)):
+            # (the x of QQ[x]/(x^2 + 1), whose elements are written in i, is not one of them)
+            raise TypeError("unable to convert %s to an element of %r" % (e, B))
         try:
             return B(e)
         except TypeError:
@@ -675,9 +836,25 @@ def from_symbolic(e, B):
             for i, name in enumerate(names):
                 terms = {m[:i] + (j,) + m[i + 1:]: c for m, a in terms.items() for j, c in enumerate(_in_powers(a, name, B))}
         return B({m: from_symbolic(c, k) for m, c in terms.items()})
-    cs = [e] if _s._symbolic_base(B) else _in_powers(e, names[0], B)
+    try:
+        cs = [e] if _s._symbolic_base(B) else _in_powers(e, names[0], B)
+    except TypeError:
+        if not series:
+            raise
+        # (a quotient that is a polynomial, (t^2 - 1)/(t - 1) is t + 1, or the polynomial ring's error)
+        return B(_s._sa().PolynomialRing(k, names[0])(e))
     cs = [from_symbolic(c, k) for c in cs]
     return _s.Series(B, 0, cs, None) if series else B(cs)
+
+
+def _letters(R):
+    """The variables a ring's elements are written in, those of its coefficients included; () for a ring of numbers."""
+    if not (hasattr(R, "variable_names") or hasattr(R, "variable_name")):
+        return ()
+    k = R.base_ring() if hasattr(R, "base_ring") else R  # (none over Zp and Qp)
+    if type(k).__name__ == "_FractionField":
+        k = k.ring()
+    return _s._names(R) + (() if k is R else _letters(k))
 
 
 def _in_powers(e, name, B):

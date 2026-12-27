@@ -22,9 +22,13 @@ import { decrypt, encrypt, newKey, readKey, sealRecord, type BackupRecord } from
 import type { BackupManifest } from "../backup/backup.ts";
 import { END, header, padding, type TarEntry } from "../backup/tar.ts";
 import { restoreLeftovers } from "../backup/markers.ts";
+import { DiskBackend } from "../../store/backend-disk.ts";
+import { FileLedgers } from "../../store/ledger-disk.ts";
 
 const root = process.argv[2];
 if (!root) throw new Error("usage: backup-e2e.ts <run-dir>");
+// (restore refuses to work in a folder others may write to, whatever the umask of who runs this)
+process.umask(0o022);
 rmSync(root, { recursive: true, force: true });
 mkdirSync(root, { recursive: true, mode: 0o755 });
 chmodSync(root, 0o755);
@@ -125,6 +129,14 @@ writer.close();
   const b = new PortableDiskBucket(join(site, "bucket"));
   await b.put("users/x/file.bin", new Uint8Array(randomBytes(300_000)));
 }
+// (a saved host's folder: an object of the longest name there is, and the store's own database)
+const DRIVE_KEY = `vols/v_${"a".repeat(26)}/repo/data/${"ab".repeat(33).replace(/^(..)/, "$1/")}`, DRIVE_BYTES = new Uint8Array(randomBytes(70_000));
+const driveBytes = async (dir: string) => { const g = await new DiskBackend(join(dir, "data", "host-drives")).get("sb", DRIVE_KEY); return g?.body ? new Uint8Array(await new Response(g.body as BodyInit).arrayBuffer()) : null; };
+{
+  const dir = join(site, "data", "host-drives");
+  await new DiskBackend(dir).put("sb", DRIVE_KEY, DRIVE_BYTES, { size: DRIVE_BYTES.length });
+  new FileLedgers(dir);
+}
 ok(walBefore > 0, `the object had WAL frames (${walBefore} bytes)`);
 
 // ---- backup: its refusals, then one archive
@@ -165,6 +177,7 @@ let manifest1: BackupManifest;
   manifest1 = JSON.parse(String(x.stdout));
   ok(tv.status === 0 && JSON.stringify(listed.slice(1)) === JSON.stringify(manifest1.files.map((f) => `${f.path} ${f.size}`)) && listed[0].startsWith("MANIFEST.json "), "GNU tar lists the decrypted plaintext exactly as its manifest (MANIFEST.json first)");
   ok(manifest1.files.some((f) => f.path === "data/objects/TestObject/" + "a".repeat(64) + ".sqlite") && manifest1.files.some((f) => f.path.startsWith("bucket/")) && !manifest1.files.some((f) => /lock|control\.sock|-shm$/.test(f.path)), "it has the object and the bucket, and no lock, socket or -shm");
+  ok(manifest1.files.some((f) => f.path === "data/host-drives/ledger.sqlite") && manifest1.files.filter((f) => f.path.startsWith("data/host-drives/buckets/")).length >= 1, "and the saved hosts' folders, with their store's database");
   rmSync(priv, { recursive: true });
 }
 {
@@ -270,6 +283,7 @@ ok(!readdirSync(root).some((n) => n.includes("RESTORE-INCOMPLETE") || n.startsWi
   ok(["session_key", "control_secret", "url_key"].every((k) => c[k] !== cfg0[k] && c[k].length >= 40) && c.public_url === cfg0.public_url && c.backup_recipient === cfg0.backup_recipient, "the three keys are new; everything else in the config is the same");
   const o = new Database(join(into, "data", "objects", "TestObject", "a".repeat(64) + ".sqlite"), { readonly: true });
   ok((o.query("SELECT COUNT(*) AS n FROM t").get() as { n: number }).n === 3, "the object's rows, WAL frames included, are all there");
+  ok(Buffer.compare((await driveBytes(into)) ?? new Uint8Array(), DRIVE_BYTES) === 0, "and what a host saved is read there");
   o.close();
   const db = new Database(join(into, "data", "share.sqlite"), { readonly: true });
   const old = new Database(join(site, "data", "share.sqlite"), { readonly: true });
@@ -500,6 +514,25 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
   const t = join(crashRoot, "no-test-flag");
   const x = run(["restore", "--from", bk, "--id", id1, "--into", t, "--key", keyFile], { SAGEBRUSH_TEST_RESTORE_EXIT_AT: "1" });
   ok(x.status === 0 && !existsSync(join(t, "RESTORE-INCOMPLETE")), "without SAGEBRUSH_TEST=1 the crash hook does nothing");
+}
+
+// ---- a disk that fails the restore, not the archive: said as it is, nothing left behind, and the same command again works
+{
+  const t = join(crashRoot, "full"), args = ["restore", "--from", bk, "--id", id1, "--into", t, "--key", keyFile];
+  // (no file may grow at all: the marker is made, and its first byte refused)
+  const x = spawnSync("bash", ["-c", `trap '' XFSZ; ulimit -f 0; exec "$@"`, "-", process.execPath, CLI, ...args], { encoding: "utf8", timeout: 120_000 });
+  ok(x.status !== 0 && /EFBIG/.test(x.stderr) && restoreLeftovers(t).length === 0 && !existsSync(t), `a restore whose marker can't be written: says why, and leaves none (${x.status}: ${x.stderr.trim().slice(0, 300)}; ${restoreLeftovers(t).join()})`);
+  const shim = join(root, "disk-fail.so"), cc = spawnSync("cc", ["-shared", "-fPIC", "-O2", "-o", shim, join(import.meta.dir, "fsync-fail.c"), "-ldl"], { encoding: "utf8" });
+  if (cc.status !== 0) throw new Error("building the shim failed: " + cc.stderr);
+  const y = run(args, { LD_PRELOAD: shim, SB_ROFS_MATCH: "/state" });
+  ok(y.status !== 0 && /EROFS/.test(y.stderr) && !/decrypt/.test(y.stderr) && restoreLeftovers(t).length === 0 && !existsSync(t), `a disk that refuses one of its folders: said as the disk's, not the key's (${y.status}: ${y.stderr.trim().slice(0, 300)})`);
+  // (its marker isn't synced, and can't be removed either: the first error is said, then the other)
+  writeFileSync(join(root, "failing"), "");
+  const w = run(args, { LD_PRELOAD: shim, SB_FSYNC_FAIL_FILE: join(root, "failing"), SB_FSYNC_FAIL_MATCH: "RESTORE-INCOMPLETE", SB_ROFS_MATCH: "RESTORE-INCOMPLETE" });
+  ok(w.status !== 0 && /EIO.*cleaning up.*EROFS/s.test(w.stderr) && restoreLeftovers(t).length === 1, `a marker the disk neither keeps nor lets go of: what failed first is said first (${w.status}: ${w.stderr.trim().slice(0, 300)})`);
+  for (const f of restoreLeftovers(t)) rmSync(f);
+  const z = run(args);
+  ok(z.status === 0, `…and the same restore again succeeds (${z.stderr.trim().slice(0, 200)})`);
 }
 
 // ---- S3: SeaweedFS on loopback, labelled a drill

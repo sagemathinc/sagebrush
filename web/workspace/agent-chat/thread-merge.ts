@@ -15,16 +15,18 @@
 // - The agents' logs: the place in each run's log the further one, with what neither copy has of it (agent_gap).
 // - The chat's other fields (its title, its pin, its open tabs), which only a person changes, are merged three ways
 //   against `base`, the copy this tab last read or wrote: the side that changed a field since then wins it; changed in both,
-//   or without a base, the same one of the two for both tabs.
+//   or without a base, the same one of the two for both tabs. A title the person gave wins over one the page made.
 //
 // Nothing is dropped but a message the person removed before it went (`removed`). Deleting a whole chat is the store's (a
 // tombstone), never a merge's. A merge that brings nothing new from `mine` gives `theirs` exactly (the same JSON).
 import type { Artifact, Gap, Part, RunPlace, Thread, ToolCall, Turn, UserEntry } from "./events";
 import { chatAgent, withoutWithheld } from "./events";
 import { mergeReader } from "./reader-model";
+import { messageKey } from "./preface";
+import { isNamed, titled, titleOf } from "./title";
 
 type Entry = UserEntry | Turn;
-export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + e.id);
+export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + messageKey(e.id));
 
 /** `first` with what only `second` has put in: every item of both, once; `pick` chooses between the two copies of an
  *  item both have; `only`, which of second's may go in. Each goes just before the item that follows it in `second`
@@ -111,8 +113,9 @@ export function places(entries: Entry[]): number[] {
 
 const RECEIPT: Record<string, number> = { steering: 1, queued: 2, delivered: 3, rejected: 3 };
 /** How far on a copy of the person's message is: gone, its receipt (final ones last), settled; else what was last said of
- *  one that waits, and as last said, marked not sent before waiting (its Send button is the person's). */
-const userRank = (u: UserEntry) => [u.mode === "queued" ? 0 : 1, RECEIPT[u.receipt ?? ""] ?? 0, u.settled ? 1 : 0, u.v ?? 0, u.unsent ? 1 : 0];
+ *  one that waits, and as last said, marked not sent before waiting (its Send button is the person's). Of two that have
+ *  gone, first the one with the id it went out under (preface.ts), which the agent's receipts, turns and log name. */
+const userRank = (u: UserEntry) => [u.mode === "queued" ? 0 : 1, RECEIPT[u.receipt ?? ""] ?? 0, u.settled ? 1 : 0, u.mode !== "queued" && messageKey(u.id) !== u.id ? 1 : 0, u.v ?? 0, u.unsent ? 1 : 0];
 const furtherUser = (m: UserEntry, t: UserEntry) => further(m, t, userRank);
 
 // ---- turns
@@ -121,7 +124,7 @@ const isSteer = (p: Part) => p.kind === "steer";
 /** Whether a turn has ended as its agent, or its log, says: not only by a page that found it left running (`left`). */
 const ended = (t: Turn) => !!t.outcome && !t.left;
 /** What a turn holds, apart from what is merged by its own rule below. */
-const content = (t: Turn) => ({ parts: t.parts.filter((p) => !isSteer(p)), info: t.info, meta: t.meta, prep_ms: t.prep_ms, error: t.error, usage: t.usage });
+const content = (t: Turn) => ({ parts: t.parts.filter((p) => !isSteer(p)), info: t.info, meta: t.meta, prep_ms: t.prep_ms, error: t.error, usage: t.usage, models: t.models, paid: t.paid });
 /** How far on a copy of a turn's words is: by its agent's numbers, where both have one; its messages' revisions (a
  *  revision starts a message over, often shorter: "OK" after "long answer" is further on), then the number of its parts,
  *  then how much it holds. */
@@ -302,7 +305,7 @@ export function mergeList3<T>(base: T[] | undefined, mine: T[], theirs: T[], key
 //  word (`v`); `removed` only ever grows; the runs' places (agent_seq, agent_since, agent_name, agent_gap, agent_runs, and
 //  agent_instance, the latest run) go by the agent's own numbers; the folders before the one now (omOld), and omBack's
 //  files till a later clear, are only ever added)
-export const OWN = new Set(["omBack", "omOld", "id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent_since", "agent_name", "agent_gap", "agent_runs", "agent", "queue", "removed", "reader"]);
+export const OWN = new Set(["omBack", "omOld", "id", "named", "made", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent_since", "agent_name", "agent_gap", "agent_runs", "agent", "queue", "removed", "reader"]);
 
 // (an open model's working folder (web/agents/om/folder.ts): its name and the clear it was named at say one thing
 //  together, so they come from one copy; the folders before it (omOld, with the other copy's own) and the files of older
@@ -390,6 +393,22 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
     const v = mc && tc ? (old ? (B ? m : t !== undefined ? t : m) : either(m, t)) : mc ? m : t;
     if (v !== undefined) out[k] = v;
   }
+  // (a title the person gave wins over one the page made of the chat's messages, whichever came last; where the page made
+  //  both, it's the one all the messages together give, in their order here: the same for either tab)
+  const [mn, tn] = [mine, theirs].map((t) => (t.named ? 2 : isNamed(t) ? 1 : 0));
+  let made: string | undefined;
+  if (mn || tn) {
+    if (mn !== tn) out.title = (mn > tn ? mine : theirs).title;
+    if (mine.named || theirs.named) out.named = true;
+    // (what an older page's name for it left of the page's own: never taken for the title's mark)
+    else made = mn > tn ? mine.made : tn > mn ? theirs.made : (either(mine.made, theirs.made) as string | undefined);
+    if (made === out.title) made = undefined;
+  } else {
+    const all: Thread = { ...theirs, entries };
+    titled(all, titleOf(all));
+    out.title = all.title; made = all.made;
+  }
+  if (made !== undefined) out.made = made;
   const side = folderSide(M, T, B, entries, old, folder);
   for (const k of FOLDER) if (side[k] !== undefined) out[k] = side[k];
   const before = oldOf(M, T, out.omFolder);

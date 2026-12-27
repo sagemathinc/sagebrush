@@ -5,7 +5,7 @@
 // an empty chain is plain sync, and the chunk is never fetched; a
 // chain with this browser's device is sealed sync with its keys and the whole sealing kit; a chain with no device here,
 // or one this device refused, is no sync, with the reason, never plain; and an answer that can't be read is no sync
-// for now, tried again.
+// for now, tried again; so is one after a recovery, until the person said which other browsers stay.
 //   bun web/workspace/test-sync-e2e-start.mjs
 import { join } from "node:path";
 
@@ -40,25 +40,28 @@ const chunk = ({ keys = null, code = null, fail = false } = {}) => {
 };
 /** This browser's E2E state (a device or a pin), in memory: the account hashes it holds; `fail` makes reading it throw. */
 const hereOf = (have = [], fail = false) => ({ sealed: async (h) => { if (fail) throw new Error("idb"); return have.includes(h); } });
-const run = (srv, ch, here = hereOf(), contentSealed = true) => S.e2eStart({ hash: H, get: srv.get, chunk: ch.load, here, contentSealed });
+/** Which other browsers stay, still to be said or not, in memory: the E2E accounts it is still to be said for. */
+const unsaid = { accounts: new Set(), told: null, fail: false };
+const others = { unsaid: async (a) => { if (unsaid.fail) throw new Error("idb"); return unsaid.accounts.has(a); }, on: (a, f) => { unsaid.told = { a, f }; return () => { unsaid.told = null; }; } };
+const run = (srv, ch, here = hereOf(), contentSealed = true) => S.e2eStart({ hash: H, get: srv.get, chunk: ch.load, here, others, contentSealed });
 const entries = { account: ACC, entries: ["genesis"] };
 
-// ---- plain: the routes off, or no chain; the chunk never fetched
-for (const [what, srv] of [["the E2E routes off (404)", server(404, {})], ["an empty chain", server(200, { account: ACC, entries: [] })]]) {
+// ---- no sync without keys: the routes off (not available on this site), or no chain yet (to be set up); the chunk never fetched
+for (const [what, srv, want] of [["the E2E routes off (404)", server(404, {}), { kind: "blocked", reason: S.NOT_HERE, retry: false }], ["an empty chain", server(200, { account: ACC, entries: [] }), { kind: "setup" }]]) {
   const ch = chunk({ keys: {} });
   const r = await run(srv, ch);
-  ok(r.kind === "plain" && ch.loads === 0 && srv.asked[0] === "/api/sync/v1/e2e/chain?from=0", `${what}: plain sync, and the E2E chunk isn't fetched`, { r, loads: ch.loads });
+  ok(JSON.stringify(r) === JSON.stringify(want) && ch.loads === 0 && srv.asked[0] === "/api/sync/v1/e2e/chain?from=0", `${what}: ${want.kind === "setup" ? "sync to be set up" : "no sync, not available on this site"}, and the E2E chunk isn't fetched`, { r, loads: ch.loads });
 }
 
-// ---- E2E state for the account in this browser (genesis or a load wrote a device or a pin): the server saying there's no chain is never plain (a downgrade), and the chunk isn't needed
-for (const [what, srv] of [["the E2E routes off (404)", server(404, {})], ["an empty chain", server(200, { account: ACC, entries: [] })]]) {
+// ---- E2E state for the account in this browser (genesis or a load wrote a device or a pin): the server saying there's no chain is a downgrade, never a setup, and the chunk isn't needed
+for (const [what, srv, reason] of [["the E2E routes off (404)", server(404, {}), S.DOWNGRADED], ["an empty chain", server(200, { account: ACC, entries: [] }), S.DOWNGRADED]]) {
   const ch = chunk({ keys: {} });
   const r = await run(srv, ch, hereOf([H]));
-  ok(r.kind === "blocked" && r.reason === S.DOWNGRADED && r.retry === false && ch.loads === 0, `this browser's device or pin for the account, and ${what}: no sync, with the reason, never plain`, r);
+  ok(r.kind === "blocked" && r.reason === reason && r.retry === false && ch.loads === 0, `this browser's device or pin for the account, and ${what}: no sync, with the reason, never set up again`, r);
 }
 {
-  const other = await run(server(404, {}), chunk(), hereOf(["another account"]));
-  ok(other.kind === "plain", "another account's E2E state doesn't block this one: plain on a 404", other);
+  const other = await run(server(200, { account: ACC, entries: [] }), chunk(), hereOf(["another account"]));
+  ok(other.kind === "setup", "another account's E2E state doesn't block this one: to be set up", other);
   const keys = { account: "a", device: { id: "d" }, recoveryUnconfirmed: false };
   const r = await run(server(200, entries), chunk({ keys }), hereOf([H]));
   ok(r.kind === "sealed" && r.e2e.keys === keys, "E2E state here, and a chain with this browser's device: sealed sync, as without the mark", r);
@@ -68,6 +71,37 @@ for (const [what, srv] of [["the E2E routes off (404)", server(404, {})], ["an e
   }
   const none = await run(server(200, entries), chunk({ keys: null }), hereOf([H]));
   ok(none.kind === "blocked" && none.reason === S.NO_DEVICE, "E2E state here (a pin, the device gone), and a chain: no sync, set it up again", none);
+}
+
+// ---- in with the recovery code: held until the person said which of the account's other browsers stay (e2e/others-stay.ts)
+{
+  const keys = { account: "a", device: { id: "d" }, recoveryUnconfirmed: true };
+  // (the mark is set before the keys are there, and here only as they are read)
+  const c = chunk({ keys }), load = c.load;
+  c.load = async () => { const m = await load(); return { ...m, DeviceKeys: { load: async () => { unsaid.accounts.add(ACC); return m.DeviceKeys.load(); } } }; };
+  const held = await run(server(200, entries), c, hereOf([H]));
+  ok(held.kind === "blocked" && held.reason === S.OTHERS_UNSAID && held.retry === true, "which other browsers stay isn't said yet: no sync for now, tried again", held);
+  // (what the try again waits for besides its time: told of it, or said between the look and the listening)
+  let calls = 0;
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  const stop = held.until(() => calls++);
+  await settle();
+  unsaid.told.f(true);
+  const before = [calls, unsaid.told.a === ACC];
+  unsaid.told.f(false);
+  const after = calls;
+  stop();
+  unsaid.accounts.delete(ACC);
+  held.until(() => calls++)();
+  await settle();
+  ok(before[0] === 0 && before[1] && after === 1 && calls === 2 && unsaid.told === null, "it calls back once it's said, also when that was before it listened", { before, after, calls });
+  unsaid.fail = true;
+  const lost = await run(server(200, entries), chunk({ keys }), hereOf([H]));
+  unsaid.fail = false;
+  ok(lost.kind === "blocked" && lost.reason === S.UNREADABLE && lost.retry === true, "whether it's said can't be read: no sync for now, tried again", lost);
+  unsaid.accounts.add("another account");
+  const said = await run(server(200, entries), chunk({ keys }), hereOf([H]));
+  ok(said.kind === "sealed" && said.e2e.keys === keys, "it is said: sealed sync; another account's open question doesn't hold this one", said);
 }
 
 // ---- the account binding: the chain answer's E2E account must be the one this page derives for the signed-in account
@@ -102,15 +136,15 @@ for (const [what, srv] of [["the E2E routes off (404)", server(404, {})], ["an e
 // reason, never a client that would send file contents as they are; the device loaded either way, so its fork marks apply
 {
   ok(S.CONTENT_SEALED === true, "as shipped, the sync client seals file contents (CONTENT_SEALED true)");
-  const shipped = await S.e2eStart({ hash: H, get: server(200, entries).get, chunk: chunk({ keys: { account: "a", device: { id: "d" }, recoveryUnconfirmed: false } }).load, here: hereOf([H]) });
+  const shipped = await S.e2eStart({ hash: H, others, get: server(200, entries).get, chunk: chunk({ keys: { account: "a", device: { id: "d" }, recoveryUnconfirmed: false } }).load, here: hereOf([H]) });
   ok(shipped.kind === "sealed" && ["sealFile", "openFile", "sealedSize"].every((k) => shipped.e2e.kit[k] !== undefined), "as shipped, a chain and this browser's device: sealed sync, its kit sealing files too (sealFile, openFile, sealedSize)", shipped.kind === "sealed" ? Object.keys(shipped.e2e.kit) : shipped);
   let loaded = 0;
   const ch = chunk({ keys: { account: "a", device: { id: "d" }, recoveryUnconfirmed: false } });
   const load = ch.load;
   ch.load = async () => { const m = await load(); return { ...m, DeviceKeys: { load: async () => { loaded++; return m.DeviceKeys.load(); } } }; };
-  const r = await S.e2eStart({ hash: H, get: server(200, entries).get, chunk: ch.load, here: hereOf([H]), contentSealed: false });
+  const r = await S.e2eStart({ hash: H, others, get: server(200, entries).get, chunk: ch.load, here: hereOf([H]), contentSealed: false });
   ok(r.kind === "blocked" && r.reason === S.CONTENTS_PENDING && r.retry === false && loaded === 1, "contents not sealed: a chain and this browser's device is no sync (the reason: encrypted file contents not yet), the device loaded and verified", { r, loaded });
-  const forked = await S.e2eStart({ hash: H, get: server(200, entries).get, chunk: chunk({ code: "chain_fork" }).load, here: hereOf([H]), contentSealed: false });
+  const forked = await S.e2eStart({ hash: H, others, get: server(200, entries).get, chunk: chunk({ code: "chain_fork" }).load, here: hereOf([H]), contentSealed: false });
   ok(forked.kind === "blocked" && forked.reason === S.FORKED, "contents not sealed: a refused chain still says so (forked), not only that contents aren't sealed", forked);
 }
 

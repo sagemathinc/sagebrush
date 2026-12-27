@@ -3,6 +3,8 @@
 //                         [--files-url URL] [--listen-files HOST:PORT] [--trusted-proxy ADDR] [--relay] [--signup]
 //   sagebrush-server relay --data DIR on [--accounts EMAIL,EMAIL]|off     the site's own relay for people's hosts (off unless
 //                         init had --relay): on from the server's next start; off at once, ending what is open
+//   sagebrush-server drive --data DIR on [--accounts EMAIL,EMAIL] [--bytes N]|off   a place for people's hosts' folders, saved
+//                         encrypted in the data directory (off at first); from the server's next start
 //   sagebrush-server signup --data DIR on|off       whether people can make their own accounts (built-in sign-in; off
 //                                                  unless init had --signup); from the server's next start
 //   sagebrush-server serve --data DIR [--share DIR] [--previous DIR]
@@ -10,6 +12,7 @@
 //   sagebrush-server --version
 //   sagebrush-server admin --data DIR <create|reset|disable|enable|promote|demote|set-limit|list> [EMAIL] [--admin]
 //                          [--storage BYTES --max-file BYTES]
+//   sagebrush-server admin --data DIR delete EMAIL [--confirm EMAIL]
 //   sagebrush-server admin --data DIR relay-token EMAIL [--label NAME] | relay-tokens EMAIL | relay-revoke EMAIL ID
 //   sagebrush-server backup --data DIR --to DEST [--s3-endpoint URL] [--loopback-drill]
 //   sagebrush-server restore --from DEST (--id ID | --latest) --into DIR --key FILE|- [--s3-endpoint URL] [--loopback-drill]
@@ -37,7 +40,7 @@ import { migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
-import { DiskGate, freshSite, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate } from "./disk-gate.ts";
+import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
 
 export interface SiteConfig {
   v: 1;
@@ -58,6 +61,10 @@ export interface SiteConfig {
   /** the site's own relay for people's hosts (web/cloud/hostrelay), and who may use it: every account ("*"), or these
    * emails.  Absent: off.  `sagebrush-server relay on|off` changes it. */
   relay?: { accounts: "*" | string[] };
+  /** the site's own store for people's hosts' folders (host-drives.ts): who may use it, its two keys (made by the first
+   * `sagebrush-server drive on`), and the bytes each host's copy may take.  `on` false: off, its keys kept (without them
+   * what's stored can't be reached again). */
+  drives?: { on: boolean; accounts: "*" | string[]; store_key: string; admin_key: string; bytes?: number };
   /** sign-up (built-in sign-in only): whoever can reach the site can make a user account.  Absent or false: only an
    * admin makes them.  `sagebrush-server signup on|off` changes it, from the server's next start. */
   signup?: boolean;
@@ -206,6 +213,7 @@ function writeConfig(dir: string, c: SiteConfig) {
   closeSync(d);
 }
 export function readConfig(dir: string): SiteConfig {
+  siteThere(dir);
   const p = paths(dir).config;
   const st = lstatSync(p);
   if ((st.mode & 0o077) !== 0) die(`${p} is readable by others (chmod 600 it)`);
@@ -219,6 +227,8 @@ export function readConfig(dir: string): SiteConfig {
 async function ensureKeyFile(dir: string, raw: string | undefined): Promise<{ file: string; recipient: string; mac: Uint8Array }> {
   const file = resolve(raw ?? `${dir}.backup-key`);
   if (file === dir || file.startsWith(dir + "/")) die("the backup key goes outside the data directory (a backup of the directory mustn't carry the key that opens it)");
+  // (an init stopped between making the file and writing it: an empty file holds no key)
+  if (existsSync(file) && lstatSync(file).isFile() && lstatSync(file).size === 0) unlinkSync(file);
   if (existsSync(file)) {
     const k = await readKey(file).catch((e) => die(`${file}: ${(e as Error).message}`));
     return { file, recipient: await recipientOf(k.identity), mac: k.mac };
@@ -238,6 +248,7 @@ async function openDb(dir: string): Promise<Database> {
   mkdirSync(p.data, { recursive: true, mode: 0o700 });
   const db = openDatabase(join(p.data, "share.sqlite"));
   db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000");
+  syncNew(join(p.data, "share.sqlite"));
   migrate(db, [{ prefix: "share", files: await migrationsOf("share") }, { prefix: "selfhost", files: await migrationsOf("selfhost") }, { prefix: "site", files: await migrationsOf("site") }]);
   return db;
 }
@@ -282,13 +293,18 @@ async function init(argv: string[]) {
     c = { ...c, public_url: new URL(c.public_url).origin, files_url: new URL(c.files_url!).origin };
     writeConfig(dir, c);
   }
-  const db = await openDb(dir);
-  const existing = db.query("SELECT v FROM selfhost_meta WHERE k = 'bootstrapped'").get();
-  if (existing) {
-    const a = byEmail(db, email);
-    if (c.auth === "workos" && a?.role === "admin") return console.log(`Already set up; ${email} is invited as the admin (WorkOS).`);
-    die("this site is already set up. To get a new one-time password for an admin, run: sagebrush-server admin reset EMAIL");
+  // (set up before, and maybe cut short right after: nothing is opened to write, and the disk-state record is left for
+  // serve to decide.  Exit 3, for a script that runs init again: this address is an admin's already)
+  if (setUp(dir, email)) {
+    if (c.auth === "workos") return console.log(`Already set up; ${email} is invited as the admin (WorkOS).`);
+    console.error(`sagebrush-server: this site is already set up, and ${email} is an admin of it. For a new one-time password, run: sagebrush-server admin reset ${email}`);
+    process.exit(3);
   }
+  if (setUp(dir)) die("this site is already set up, with another admin. To get a new one-time password for an admin, run: sagebrush-server admin reset EMAIL");
+  // (recorded as being written to before the first database is: whatever keeps the record from being made stops init here,
+  // while it can still be run again; "clean" at the end, when they are closed)
+  siteBegun(paths(dir).state);
+  const db = await openDb(dir);
   if (c.auth === "builtin") {
     const otp = makeOtp();
     // (offline, once: init holds its lock and no server runs, so the process's scrypt gate is free; busy can't happen,
@@ -315,10 +331,13 @@ async function admin(argv: string[]) {
   if (op === "relay-token") {
     const wrong = relayProblem(c.relay);
     if (wrong) die(wrong);
+    // (before the token is made: it is shown once, with the relay's address)
+    const badOrigin = originProblems(c);
+    if (badOrigin.length) die(badOrigin.join("; "));
     if (!c.relay) die("the relay is off: turn it on first (sagebrush-server relay --data DIR on)");
     if (c.relay!.accounts !== "*" && !c.relay!.accounts.includes(canonEmail(email ?? "") ?? "")) die("the relay isn't on for that account (sagebrush-server relay --data DIR on --accounts ...)");
   }
-  const cmd: ControlRequest = { op, email, role: argv.includes("--admin") ? "admin" : "user", storage: Number(arg(argv, "storage")), max_file: Number(arg(argv, "max-file")), label: arg(argv, "label"), id };
+  const cmd: ControlRequest = { op, email, role: argv.includes("--admin") ? "admin" : "user", storage: Number(arg(argv, "storage")), max_file: Number(arg(argv, "max-file")), label: arg(argv, "label"), id, confirm: arg(argv, "confirm") };
   const lockDb = takeLock(paths(dir).serverLock);
   let answer;
   if (lockDb) {
@@ -343,14 +362,40 @@ async function admin(argv: string[]) {
     setGate(null);
     lockDb.close();
   } else {
-    const r = await fetch("http://localhost/", { unix: paths(dir).control, method: "POST", headers: { authorization: `Bearer ${c.control_secret}`, "content-type": "application/json" }, body: JSON.stringify(cmd) } as RequestInit);
-    answer = await r.json();
+    const ask = async (c2: unknown = cmd) => (await fetch("http://localhost/", { unix: paths(dir).control, method: "POST", headers: { authorization: `Bearer ${c.control_secret}`, "content-type": "application/json" }, body: JSON.stringify(c2) } as RequestInit)).json();
+    answer = await ask();
+    // (a deletion goes on in the server; asked again until it's done, for three minutes at most: what was synced goes in
+    // steps half a minute apart)
+    if (answer.deleted?.done === false) console.log("Deleting.  This can take a minute or two.");
+    const begun = answer.deleted?.done === false;
+    for (const until = Date.now() + 180_000; answer.deleted?.done === false && Date.now() < until; ) answer = await ask();
+    // (the server's own job may have ended it between two questions: the account is then no longer there)
+    if (begun && !answer.ok) {
+      const l = await ask({ op: "list" });
+      if (l.accounts && !l.accounts.some((a: { email: string }) => a.email === canonEmail(email))) answer = { ok: true, deleted: { done: true } };
+    }
   }
   if (!answer.ok) die(answer.error);
   if (answer.accounts) for (const a of answer.accounts) console.log(`${a.email}\t${a.role}\t${a.status}${a.must_change ? "\t(password to set)" : ""}`);
   if (answer.otp) console.log(`One-time password for ${email} (shown only now): ${answer.otp}`);
   if (answer.relay_tokens) for (const t of answer.relay_tokens) console.log(`${t.id}\t${t.label}\t${t.revoked ? "revoked" : t.last_used ? `last used ${new Date(t.last_used * 1000).toISOString()}` : "not used yet"}`);
-  if (answer.relay_token) console.log(`Relay token for ${email} (shown only now): ${answer.relay_token}\nIt lets a host register as that account's.  On the host, put it in SB_RELAY_TOKEN and start the host with:\n  --relay ${c.public_url.replace(/^http/, "ws")}/relay --site ${c.public_url}`);
+  if (answer.relay_token) console.log(`Relay token for ${email} (shown only now): ${answer.relay_token}\nIt lets a host register as that account's.  On the host, put it in SB_RELAY_TOKEN and start the host with:\n  --relay ${relayAt(c)} --site ${originOf(c)}`);
+  if (answer.holds) {
+    const h = answer.holds, n = (k: number, what: string) => `${k} ${what}${k === 1 ? "" : "s"}`;
+    console.log(`${email} holds, on this site:
+  synced by an earlier release: ${n(h.synced_files, "data file")} (${h.synced_bytes} bytes)${h.synced_total === null ? "; its notebooks couldn't be counted" : `; with notebooks and boards ${h.synced_total} bytes in all, as storage is counted`}
+  shared: ${n(h.shares, "share")}, ${n(h.shared_files, "stored file")} (${h.shared_bytes} bytes); their links stop working
+  saved by its hosts, encrypted: ${n(h.host_folders, "folder")} (${h.host_bytes === null ? "their size isn't known now" : `${h.host_bytes} bytes`})
+  ${n(h.remotes, "connected computer")}, ${n(h.relay_tokens, "relay token")}, ${n(h.sessions, "session")}
+Nothing was deleted.  To delete the account and all of this, for good, run the same command with: --confirm ${email}
+Backups made before keep their copy.`);
+    return;
+  }
+  if (answer.deleted) {
+    if (!answer.deleted.done) die(`not finished: ${email} is disabled, and this is still there: ${answer.deleted.left.join("; ")}.  The server goes on by itself once a day; to go on sooner, run the same command again in five minutes`);
+    console.log(`Deleted: ${email}, and everything this site held for it.  Backups made before keep their copy.`);
+    return;
+  }
   if (!answer.accounts && !answer.otp && !answer.relay_tokens && !answer.relay_token) console.log("Done.");
 }
 
@@ -369,6 +414,8 @@ async function serve(argv: string[]) {
   const bad = originProblems(c);
   const relayBad = relayProblem(c.relay);
   if (relayBad) bad.push(relayBad);
+  const drivesBad = drivesProblem(c.drives);
+  if (drivesBad) bad.push(drivesBad);
   const downloadsBad = downloadsProblem(c.downloads_per_address);
   if (downloadsBad) bad.push(downloadsBad);
   if (bad.length) die(bad.join("; "));
@@ -391,6 +438,7 @@ async function serve(argv: string[]) {
   const rec = recovery(p.state, [p.data, p.state], [p.bucket], () => integrityChild(dir), (armed) => compareChild(dir, armed));
   if (!rec.ok) die(rec.message);
   if (rec.note) console.log(`Disk state: ${rec.note}.`);
+  if (!setUp(dir)) die(UNFINISHED);
   const g = new DiskGate(p.state);
   setGate(g);
   keepStopped(g);
@@ -464,13 +512,18 @@ async function serve(argv: string[]) {
       dataDir: p.data, stateDir: p.state, bucket: new PortableDiskBucket(p.bucket), hostname: host, port: Number(portS),
       auth: c.auth === "builtin" ? { mode: "builtin", origin: pub.origin, signup: c.signup === true } : undefined,
       site: { origin: pub.origin, filesOrigin: new URL(c.files_url!).origin, assets, engines, filesHostname: fhost, filesPort: Number(fportS), downloadsPerAddress: c.downloads_per_address, dailyHourUtc: c.daily_hour_utc ?? 9 },
-      vars: { SESSION_KEY: c.session_key, DEFAULT_LIMITS: JSON.stringify(c.default_limits), SYNC_PLAN: JSON.stringify({ ...c.default_limits, sync: { enabled: true, version_bytes: 10 * 2 ** 20, read_bytes_per_day: 10 * GB } }), SYNC_ADMIT: "all", SYNC_URL_KEY: c.url_key, AUTH_PROVIDER: "local" },
+      vars: { SESSION_KEY: c.session_key, DEFAULT_LIMITS: JSON.stringify(c.default_limits), SYNC_PLAN: JSON.stringify({ ...c.default_limits, sync: { enabled: true, version_bytes: 10 * 2 ** 20, read_bytes_per_day: 10 * GB } }), AUTH_PROVIDER: "local" },
       trustedProxy: c.trusted_proxy ?? undefined,
+      // (nobody's files are synced on a self-hosted site: they would be readable on its server.  What an earlier release
+      // synced stays stored: SYNC_PLAN keeps sync on, as an account that reads a plan without it takes its membership as
+      // ended, and its synced files are deleted 90 days later)
+      sync: false,
       relay: c.relay,
+      drives: c.drives && { ...c.drives, off: !c.drives.on },
     });
     site = s;
     const { controlHandler } = await import("./auth/control.ts");
-    ctl = Bun.serve({ unix: p.control, fetch: controlHandler(s.d1.db, s.revoke, c.control_secret, c.auth, s.relay) });
+    ctl = Bun.serve({ unix: p.control, fetch: controlHandler(s.d1.db, s.revoke, c.control_secret, c.auth, s.relay, s.del) });
     (await import("node:fs")).chmodSync(p.control, 0o600);
     console.log(`Serving ${c.public_url} (listening on ${c.listen}), files at ${c.files_url} (on ${c.listen_files}).${c.relay ? ` The relay is on, for ${relayFor(c.relay)}.` : ""}${s.locked.length ? ` ${s.locked.length} account(s) left locked by an unfinished change: run the same admin command again.` : ""}`);
   }
@@ -489,6 +542,7 @@ function installed(): { assets?: { n: number; cloud: string; core: string; engin
 /** The backup's locks: the server stopped (its lock free) and nothing changing the config (init's lock); held until the
  * process ends */
 function coldLocks(dir: string): Database[] {
+  siteThere(dir);
   const server = takeLock(paths(dir).serverLock);
   if (!server) die("the server is running for this directory: stop it first (a backup is a cold copy)");
   const initL = takeLock(paths(dir).initLock);
@@ -551,7 +605,7 @@ async function restore(argv: string[]) {
     const r = await runRestore({ store, id: id ?? null, into: into!, key, knownMigrations: known });
     console.log(`${r.record.drill ? "DRILL backup: " : ""}Restored ${r.record.id} (made ${r.record.created}) into ${resolve(into!)}: ${r.files} files.\nEvery session and pending sign-in was ended (${r.sessionsEnded}), every account's generation advanced, and the site's session, control and file-link signing keys replaced: everyone, ${r.accounts} account(s), signs in again, and signed file links from before no longer work.\nStart it with: sagebrush-server serve --data ${resolve(into!)}`);
   } catch (e) {
-    if (e instanceof BackupError || (e as Error).name === "S3Error" || ["ENOENT", "EACCES", "EPERM"].includes((e as NodeJS.ErrnoException).code ?? "")) die((e as Error).message);
+    if (e instanceof BackupError || (e as Error).name === "S3Error" || /^E[A-Z0-9]+$/.test((e as NodeJS.ErrnoException).code ?? "")) die((e as Error).message);
     throw e;
   }
 }
@@ -681,12 +735,25 @@ async function check(argv: string[]) {
   const relayBad = relayProblem(c.relay);
   const downloadsBad = downloadsProblem(c.downloads_per_address);
   if (downloadsBad) say(false, downloadsBad);
+  const drivesBad = drivesProblem(c.drives);
+  if (drivesBad) say(false, drivesBad);
+  else console.log(c.drives?.on ? `note hosts' folders can be saved here, for ${relayFor(c.drives)}` : "note hosts' folders can't be saved here (sagebrush-server drive on)");
   if (relayBad) say(false, relayBad);
   else console.log(c.relay ? `note the relay for people's hosts is on, for ${relayFor(c.relay)}` : "note the relay for people's hosts is off");
   console.log(c.backup_recipient ? `note backups are encrypted to ${c.backup_recipient.slice(0, 12)}…; its key file isn't checked here (keep it off this machine too)` : "note no backup key: run sagebrush-server backup-key before the first backup");
+  let lost: string | null;
+  try {
+    lost = indexLost(paths(dir).bucket, diskGood);
+  } catch (e) {
+    lost = `${join(paths(dir).bucket, "index.sqlite")}: ${(e as Error).message}`;
+  }
+  if (lost) say(false, `${lost}: restore the site from a backup (RUNBOOK.md)`);
   const dbFile = join(paths(dir).data, "share.sqlite");
-  if (!diskGood) console.log("note the databases weren't read: the disk-state record isn't clean (above)");
-  else if (existsSync(dbFile)) {
+  if (!diskGood) console.log("note the databases weren't read: the disk-state record isn't clean (above). If this site's init was cut short, run the same init again");
+  // (an init cut short can leave any of the tables out: nothing more of the database is read then)
+  else if (!setUp(dir)) say(false, UNFINISHED);
+  else {
+    say(true, "init finished: the first admin was made");
     const db = new Database(dbFile, { readonly: true });
     const names = new Set((db.query("SELECT name FROM portable_migrations").all() as { name: string }[]).map((r) => r.name));
     const want: string[] = [];
@@ -707,14 +774,16 @@ async function check(argv: string[]) {
     const t = (v: unknown) => (typeof v === "number" ? new Date(v * 1000).toISOString() : "never");
     console.log(`note daily jobs: last attempt ${job?.last_attempt_day || "never"} (${t(job?.last_attempt_at)}), last success ${t(job?.last_success_at)}${job?.last_error ? `, last error: ${job.last_error}` : ""}`);
     db.close();
-  } else console.log("note no database yet (init makes it)");
+  }
   const share = resolve(arg(argv, "share") ?? process.env.SAGEBRUSH_SHARE ?? join(dirname(process.execPath), "..", "share"));
   const manifestFile = join(share, "..", "MANIFEST.json");
   if (existsSync(manifestFile)) {
     const m = JSON.parse(readFileSync(manifestFile, "utf8")) as { files: Record<string, { sha256: string; size: number }> };
     const root = dirname(manifestFile);
     let bad2 = 0;
-    for (const [rel, e] of Object.entries(m.files)) {
+    // (a list with nothing in it, or only itself, says nothing of the files)
+    if (!Object.keys(m.files ?? {}).some((f) => f !== "MANIFEST.json")) say(false, `${manifestFile} lists no files: the download isn't whole`);
+    for (const [rel, e] of Object.entries(m.files ?? {})) {
       if (rel === "MANIFEST.json") continue;
       const f = join(root, rel);
       let okFile = false;
@@ -731,7 +800,7 @@ async function check(argv: string[]) {
         if (bad2 <= 10) console.log(`FAIL the installed file ${rel} differs from the release's manifest`);
       }
     }
-    say(bad2 === 0, `the installed release: ${Object.keys(m.files).length} files against MANIFEST.json${bad2 ? `, ${bad2} differ` : ""}`);
+    say(bad2 === 0, `the installed release: ${Object.keys(m.files ?? {}).length} files against MANIFEST.json${bad2 ? `, ${bad2} differ` : ""}`);
   } else console.log(`note no release MANIFEST.json at ${manifestFile} (a source checkout)`);
   process.exit(failed ? 1 : 0);
 }
@@ -758,13 +827,56 @@ export function relayProblem(r: unknown): string | null {
   const no = a.find((e) => typeof e !== "string" || canonEmail(e) !== e);
   return no === undefined ? null : `config.json: relay.accounts: ${JSON.stringify(no)} isn't an email address as this site writes it (lower case): ${fix}`;
 }
+/** What's wrong with the config's place for hosts' folders, or null: never read as "every account", nor served with a key
+ * that isn't one */
+export function drivesProblem(d: unknown): string | null {
+  if (d === undefined) return null;
+  const x = d as { on?: unknown; accounts?: unknown; store_key?: unknown; admin_key?: unknown; bytes?: unknown } | null, fix = "set it again with sagebrush-server drive --data DIR on";
+  if (typeof x?.on !== "boolean") return `config.json: drives.on is true or false: ${fix}`;
+  const who = relayProblem({ accounts: x.accounts });
+  if (who) return `config.json: drives.accounts is "*" or a list of emails, lower case: ${fix}`;
+  if (![x.store_key, x.admin_key].every((k) => typeof k === "string" && /^[A-Za-z0-9_-]{43}$/.test(k))) return "config.json: drives.store_key and drives.admin_key are 32 bytes each, base64url: put back the ones a backup has (new ones can't open what's stored)";
+  return x.bytes === undefined || (Number.isSafeInteger(x.bytes) && (x.bytes as number) > 0) ? null : "config.json: drives.bytes is a whole number of bytes";
+}
 /** What's wrong with the config's downloads_per_address, or null */
 export function downloadsProblem(n: unknown): string | null {
   return n === undefined || (Number.isSafeInteger(n) && (n as number) > 0) ? null : "config.json: downloads_per_address is a whole number from 1 up (or leave it out: 100)";
 }
+/** Refused where no site is yet, before a lock's file is made there: a first start takes a folder with anything in it for
+ * a first start that failed */
+function siteThere(dir: string): void {
+  if (!existsSync(paths(dir).config)) die(`no site in ${dir} yet: sagebrush-server init makes it`);
+}
+/** Whether init went on to its end: the first admin made (and `email`'s account an admin, where one is given).  The
+ * database is only read */
+function setUp(dir: string, email?: string): boolean {
+  const f = join(paths(dir).data, "share.sqlite");
+  if (!existsSync(f)) return false;
+  const db = new Database(f, { readonly: true });
+  try {
+    const has = (t: string) => !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
+    if (!has("selfhost_meta") || !has("selfhost_accounts") || !db.query("SELECT 1 FROM selfhost_meta WHERE k = 'bootstrapped'").get()) return false;
+    return email === undefined || byEmail(db, email)?.role === "admin";
+  } catch (e) {
+    // (init killed in the database's first write, before anything was in it)
+    if (halfMade(f, e)) return false;
+    throw e;
+  } finally {
+    db.close();
+  }
+}
+const UNFINISHED = "this site has no first admin: its init was cut short. Run the same init again";
+/** The site's origin and its relay's address, in the one spelling the pages and the hosts take (config.json may be
+ * written by hand) */
+function originOf(c: SiteConfig): string {
+  return new URL(c.public_url).origin;
+}
+const relayAt = (c: SiteConfig) => `${originOf(c).replace(/^http/, "ws")}/relay`;
+
 /** init's lock, for a command that reads the config, changes it and writes it back: taken before the read, so two of them
  * never undo each other.  (The server may be running.) */
 function configLock(dir: string): Database {
+  siteThere(dir);
   const lockDb = takeLock(paths(dir).initLock);
   if (!lockDb) die("an init, a backup or another command that changes the config is running for this directory: nothing was changed, try again when it's done");
   return lockDb!;
@@ -811,7 +923,48 @@ async function relay(argv: string[]) {
   }
   writeConfig(dir, { ...c, relay: { accounts } });
   lockDb.close();
-  console.log(`The relay is on, for ${relayFor({ accounts })}, at ${c.public_url.replace(/^http/, "ws")}/relay, when the server next starts.${accounts === "*" ? "\nEvery account means strangers too, if people can make their own accounts here: --accounts EMAIL,EMAIL names who may use it." : ""}`);
+  console.log(`The relay is on, for ${relayFor({ accounts })}, at ${relayAt(c)}, when the server next starts.${accounts === "*" ? "\nEvery account means strangers too, if people can make their own accounts here: --accounts EMAIL,EMAIL names who may use it." : ""}`);
+}
+
+/** A place for people's hosts' folders, on or off, in the config; a running server reads it at its next start.  Off keeps
+ * the keys and what's stored: on again, it's all there. */
+async function drive(argv: string[]) {
+  const usage = "drive --data DIR on [--accounts EMAIL,EMAIL] [--bytes N] | off";
+  const opt: Record<string, string> = {}, words: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const at = argv[i], m = /^--([^=]*)(?:=(.*))?$/s.exec(at);
+    if (!m) { words.push(at); continue; }
+    const v = m[2] ?? argv[++i];
+    if (!["data", "accounts", "bytes"].includes(m[1]) || m[1] in opt || !v || (m[2] === undefined && v.startsWith("--"))) die(`${at}: not understood. ${usage}`);
+    opt[m[1]] = v;
+  }
+  if (words.length !== 1 || (words[0] !== "on" && words[0] !== "off") || (words[0] === "off" && ("accounts" in opt || "bytes" in opt))) die(usage);
+  const dir = dataDir(opt.data);
+  const lockDb = configLock(dir);
+  const c = readConfig(dir), wrong = drivesProblem(c.drives);
+  if (wrong && !/drives\.accounts|drives\.on|drives\.bytes/.test(wrong)) die(wrong);
+  if (words[0] === "off") {
+    if (c.drives) writeConfig(dir, { ...c, drives: { ...c.drives, on: false } });
+    lockDb.close();
+    return console.log("Hosts' folders are no longer saved here, when the server next starts. What is stored stays.");
+  }
+  const bad = originProblems(c);
+  if (bad.length) die(`hosts' folders need the site's own origin: ${bad.join("; ")}`);
+  let accounts: "*" | string[] = "*";
+  if ("accounts" in opt) {
+    accounts = opt.accounts.split(",").map((e) => e.trim()).filter(Boolean).map((e) => canonEmail(e) ?? die(`--accounts: ${e} isn't an email address this site accepts`));
+    if (!accounts.length) die("--accounts EMAIL,EMAIL");
+  }
+  const bytes = opt.bytes === undefined ? c.drives?.bytes : Number(opt.bytes);
+  if (bytes !== undefined && !(Number.isSafeInteger(bytes) && bytes > 0)) die("--bytes: a whole number of bytes, for each host");
+  const key = () => randomBytes(32).toString("base64url");
+  const drives = { on: true, accounts, store_key: c.drives?.store_key ?? key(), admin_key: c.drives?.admin_key ?? key(), ...(bytes ? { bytes } : {}) };
+  // (a key that isn't one, behind what this command just mended)
+  const still = drivesProblem(drives);
+  if (still) die(still);
+  writeConfig(dir, { ...c, drives });
+  lockDb.close();
+  console.log(`People's hosts can save a folder each here, encrypted, for ${relayFor({ accounts })}, when the server next starts: up to ${Math.round((bytes ?? 20e9) / 1e9)} GB a host, in ${join(paths(dir).data, "host-drives")}.${accounts === "*" ? "\nEvery account means strangers too, if people can make their own accounts here: --accounts names who may." : ""}`);
 }
 
 /** Sign-up on or off, in the config; a running server reads it at its next start */
@@ -834,8 +987,8 @@ export async function main(argv: string[]) {
     version();
     process.exit(0);
   }
-  const run = { init, serve, admin, relay, signup, check, backup, restore, "backup-key": backupKey, integrity }[cmd as string] ?? null;
-  if (!run) die("usage: sagebrush-server init|serve|admin|relay|signup|check|backup|restore|backup-key ... | --version");
+  const run = { init, serve, admin, relay, drive, signup, check, backup, restore, "backup-key": backupKey, integrity }[cmd as string] ?? null;
+  if (!run) die("usage: sagebrush-server init|serve|admin|relay|drive|signup|check|backup|restore|backup-key ... | --version");
   await run!(rest);
 }
 

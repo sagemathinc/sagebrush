@@ -1,0 +1,38 @@
+{
+ "engine/algo-linkage/src/lib.rs ::  :: pub const MAX_LEAVES: usize = 1 << 30; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "clustering and minimization kernels",
+  "reason": "what the address space can index (products of sizes in a usize, ids in 32 bits); the host refuses for memory, explained, long before (src/runtime/algos.ts)"
+ },
+ "engine/algo-linkage/src/lib.rs ::  :: pub const MAX_POINTS: usize = usize::MAX.isqrt(); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "clustering and minimization kernels",
+  "reason": "what the address space can index (products of sizes in a usize, ids in 32 bits); the host refuses for memory, explained, long before (src/runtime/algos.ts)"
+ },
+ "engine/algo-linkage/src/lib.rs :: check_condensed :: fn check_condensed(n: usize, d: &[f64], limit: f64, ticker: &mut Ticker) -> Result<(), Error> { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage/src/lib.rs :: check_condensed :: if part.iter().any(|&x| x > limit) { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage/src/lib.rs :: fmt :: Error::BadOption => write!(f, \"number of clusters or threshold out of range\"), #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage/src/lib.rs :: fmt :: Error::TooLarge => write!(f, \"a distance is too large\"), #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

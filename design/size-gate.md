@@ -51,6 +51,44 @@ Two notes on the bundles:
   content limit lets the installer grow by up to the same 256,000 bytes per change.
   For an installer of tens of MB, that was accepted.
 
+### The LaTeX editor's group and its lazy chunks
+
+The editor's group (`latex/group` and `latex/group.gzip`) fails above **1% of its
+base**, with no floor. Each lazy chunk has two rows, `latex/sagebrush-latex-<name>`
+and `….gzip`, and fails when either grows over its limit:
+
+| row | limit |
+|---|---|
+| raw | 2% of the base, at least 1,024 bytes |
+| gzip | 2% of the base, at least 400 bytes |
+
+Most chunks are a few KB, so the general 50,000 bytes would never stop one. The
+exact boundary passes. Over it, make the change smaller or get a size review's
+`size-accepted` (below). Every chunk's rows are in the table, also when nothing
+grew.
+
+`scripts/latex-group.mjs` keeps one long-term ceiling per chunk, in whole KiB,
+with what must stay out of the chunk. The size review may raise a chunk's; the
+group's own (`LATEX_CAPS`) takes the coordinator's ruling. A new chunk needs
+its line there in the same pull request: without one,
+`scripts/test-latex-group-budget.mjs` fails. No file holds a chunk's exact size.
+
+### The algorithm packs' WebAssembly
+
+Two kinds of row have limits of their own. Both are also held to them when the
+row is new, from a base of zero:
+
+| row | limit |
+|---|---|
+| `engine/lib/algos/<area>.wasm` | 1,000,000 bytes in all, so a change may add what is left to that |
+| `cli/sagebrush-algos.bin` | 1,500,000 bytes a change, and 8,000,000 in all |
+
+An area's module is fetched at the first call into it, so what a person waits
+for is its whole size. The second file holds all the modules for the
+command-line program and grows with each group of packs; near 8,000,000 bytes
+it needs a decision on how the program gets them. The exact boundary passes. A
+pack's Python files keep the rule at the top of this page.
+
 ### Track pulls
 
 A track's pull into master (`track/math`, `track/numeric`, ...) sums every pull
@@ -147,6 +185,6 @@ remains report-only; it is not this gate's baseline.
 
 ```sh
 node scripts/test-size-measure.mjs
-node scripts/test-size-advice.mjs
+node scripts/test-latex-group-budget.mjs   # needs bun web/build.ts first
 node scripts/test-npm-pack-metrics.mjs
 ```

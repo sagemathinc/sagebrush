@@ -12,8 +12,17 @@ export const OFFLINE_CAPS = Object.freeze({
   // 72 MiB (was 64 MiB, plan-b8-offline §3). Re-based Dec 19 2026 (coordinator ruling, SIZE): master's catalog reached
   // 67,154,080 stored bytes at 92a1da7e (#19034's train, mainly #18759's growth of every compiled .pre), 45,216 over
   // 64 MiB, through ordinary library growth with no single outlier; this leaves about 8.3 MB of headroom.
-  stored: 72 * 1024 * 1024,
-  transfer: 16 * 1024 * 1024,
+  // 80 MiB from Dec 25 2026 (coordinator ruling, SIZE): 75,139,391 stored bytes at 36ea7e8b, 358,081 under 72 MiB, again
+  // ordinary growth (about 1 MB in 12 hours); this leaves about 8.7 MB. sw.js (catalogOk) and
+  // scripts/offline-size-gate.mjs (CAPS) hold the same number.
+  // 92 MiB from Dec 27 2026 (coordinator ruling): raised once for all the work known then. 80,792,888 stored bytes in
+  // #25759's build (8a24d5ce); MATLAB's two stacks, R's remaining parts, the open Sage, Magma and Python changes and the packs'
+  // Python add about 15.9 MB, and #25194 takes 5.9 MB out: about 90.8 MB, so about 6% stays free.
+  stored: 92 * 1024 * 1024,
+  // 18 MiB (was 16 MiB) from Dec 25 2026 (coordinator ruling): 15,853,684 at fe7c2164, 5.5% left; at that ratio of
+  // transfer to stored, 16 MiB would be reached at about 79.5 MB stored, before the stored cap.
+  // 20 MiB from Dec 27 2026 (the same ruling): 17,100,549 then, about 18.9 MB with the same work.
+  transfer: 20 * 1024 * 1024,
   maxEntry: 16 * 1024 * 1024,
   inventoryRaw: 8192,
   inventoryGzip: 3072,
@@ -55,7 +64,7 @@ const MODES: { id: string; title: string; prefix: string; exact?: string; needs?
   // R: notebooks, boards and the Terminal)
   { id: "rill", title: "R", prefix: "rill", needs: ["python", "modules"] },
   // (every Sprig group is named sprig-*, so this item owns them all: design/sprig-mvp.md §6.1.  Hidden until the page
-  // can run Sprig, S7's worker)
+  // can run Sprig, S7's worker; none in the built inventory now, as web/build.ts's ONLINE_ONLY names its one group)
   { id: "sprig", title: "Sprig", prefix: "sprig", needs: ["python", "sage", "modules"], hidden: true },
 ];
 

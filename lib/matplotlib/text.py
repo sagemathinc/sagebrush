@@ -130,6 +130,14 @@ def _alpha(alpha):
     return alpha
 
 
+def _tick_css(c):
+    """a tick mark's or label's color c as drawn, checked as matplotlib checks it"""
+    from matplotlib.colors import to_rgba
+    from matplotlib.pyplot import _css_own_alpha
+    _check_color(c)
+    return _css_own_alpha(to_rgba(c))
+
+
 def _check_color(color):
     # (an invalid colour its ValueError, as matplotlib's set_color; one Sagebrush's converter cannot read yet (an
     # xkcd: name) kept as given, as before)
@@ -163,6 +171,30 @@ _PROPS = frozenset("""agg_filter animated antialiased clip_box clip_on clip_path
     fontfeatures fontname fontproperties fontsize fontstretch fontvariant fontweight gid in_layout label language linespacing
     ma math_fontfamily mouseover multialignment name parse_math path_effects picker rasterized size sketch_params snap stretch
     text transform transform_rotates_text url usetex variant weight wrap zorder""".split())
+
+
+# (the values of those that change the picture with which it is as drawn here, None beside them; for the others, their
+# caller reads them or nothing is drawn differently)
+_SANS = ("sans-serif", "sans serif", "sans", "DejaVu Sans")
+_DATA = object()  # (a Text given no transform: the data of the Axes it is added to; None is the figure's pixels)
+_USUAL = {"agg_filter": (), "antialiased": (True,), "clip_box": (), "clip_on": (False,), "clip_path": (), "family": _SANS,
+          "fontfamily": _SANS, "fontname": _SANS, "name": _SANS, "fontfeatures": (), "fontstretch": ("normal", 500),
+          "stretch": ("normal", 500), "fontvariant": ("normal",), "variant": ("normal",), "in_layout": (True,), "language": (),
+          "linespacing": (1.2, "normal"), "ma": ("left",), "multialignment": ("left",), "math_fontfamily": ("dejavusans",),
+          "parse_math": (True,), "path_effects": (), "sketch_params": (), "snap": (), "transform": (),
+          "transform_rotates_text": (False,), "usetex": (False,), "wrap": (False,)}
+
+
+def _undrawn(t, k, v, title):
+    """a warning for a property that would change the picture and isn't drawn here (nothing for one line's linespacing or
+    alignment of lines, nor for what ax.text reads itself)"""
+    if v is None or not title and k in ("clip_on", "in_layout", "ma", "multialignment", "transform") \
+            or k in ("linespacing", "ma", "multialignment") and "\n" not in t.get_text():
+        return
+    v = v[0] if isinstance(v, (list, tuple)) and v and k in ("family", "fontfamily", "fontname", "name") else v
+    if not any(v is u or type(v) in (str, bool, int, float) and v == u for u in _USUAL[k]) and not (k == "path_effects" and not v):
+        import warnings
+        warnings.warn("Text: %s is not drawn by Sagebrush's matplotlib yet" % k, UserWarning, stacklevel=4)
 
 
 _NAMES = {"ha": "horizontalalignment", "va": "verticalalignment", "c": "color", "fontstyle": "style"}
@@ -208,6 +240,10 @@ def _set_props(t, kw, error, title=False, new=False):
             _Boxed.set_bbox(t, v)
         elif k == "backgroundcolor":
             _Boxed.set_backgroundcolor(t, v)
+        elif k == "text" and not new:
+            t.set_text(v)
+        elif k in _USUAL:
+            _undrawn(t, k, v, title or not hasattr(t, "_prim"))
         elif k not in _PROPS:
             raise AttributeError(error % (k,))
 
@@ -361,9 +397,9 @@ class Text(_Boxed):
         self._rotation = _rotation(kwargs.pop("rotation", 0))
         box = kwargs.pop("bbox", None)
         self._zorder = kwargs.pop("zorder", 3)
-        self._clip_on = kwargs.pop("clip_on", False)
+        self._clip_on = kwargs.pop("clip_on", True)
         self._alpha = _alpha(kwargs.pop("alpha", None))
-        self._transform = kwargs.pop("transform", None)
+        self._transform = kwargs.pop("transform", _DATA)
         # (its style, and rotation_mode as given)
         self._slant, self._mode = _font_style(kwargs.pop("style", kwargs.pop("fontstyle", None))), None
         self._va_given = False  # (an axis label's va given, not the one of its side)
@@ -512,9 +548,15 @@ class Text(_Boxed):
             self._prim.options["zorder"] = z
 
     def get_transform(self):
-        return self._transform if self._transform is not None or self.axes is None else self.axes.transData
+        if self._transform is _DATA:
+            return None if self.axes is None else self.axes.transData
+        from matplotlib.transforms import IdentityTransform
+        return IdentityTransform() if self._transform is None else self._transform
 
     def set_transform(self, t):
+        if self._prim is not None and self.axes is not None:
+            self.axes._moved([self._prim], t)
+            self._prim.options.pop("coords", None)  # (the place moved to says it)
         self._transform = t
 
     def draw(self, renderer):

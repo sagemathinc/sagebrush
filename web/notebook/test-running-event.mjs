@@ -70,6 +70,12 @@ try {
   check(J(m.runAll?.last?.cells.map((c) => [text(c), c.n])) === J([[printed(1), "1"], [printed(32), "2"], [printed(2), "3"]]), "...and at the end the new ones", m.runAll?.last);
   check(text(m.leave?.cells[0]) === printed(1) && /^(line\n){3,}$/.test(text(m.leave?.cells[1])) && isOld(m.leave?.cells[2]), "the page left during a run: what that cell has printed so far is saved, and a waiting cell's result kept", m.leave);
   check(m.seed?.mid === 0 && m.seed.saves === 1 && m.seed.seed && text(m.seed.cell) === "", "a reactive notebook's first run, which makes its seed: one save, at its end", m.seed);
+  for (const how of ["kernel", "done", "skipped", "none"]) {
+    const v = Array.isArray(m.stopForgetting) ? m.stopForgetting.find((x) => x.how === how) : m.stopForgetting, all = ["forget w", "v = 2", "print 100"], stop = how !== "none";
+    check(J(v?.stopped) === J(stop ? all.slice(0, 1) : all) && J(v.waits) === J([stop, stop]) && J(v.next) === J(all) && v.left === 0,
+      stop ? `Stop while an edited cell's names are forgotten (${how}): no cell starts, all wait; the next Run all forgets them, then runs the cells`
+        : "an edited cell's names not forgotten, without a Stop: the cells are asked for all the same, and the next Run all forgets the names first", v);
+  }
   check(m.widget?.bar && m.widget.running && J(m.widget.mid) === J(["typed"]) && m.widget.saves === 2, "a progress bar moved by another cell's run: what is typed is saved meanwhile, once", m.widget);
   check(m.merge?.mid?.length >= 1 && m.merge.mid.every((d) => isOld(d.cells[0]) && d.cells[0].metadata?.sagebrush?.failed === true) && text(m.merge.last.cells[0]) === printed(20) && J(m.merge.last.cells[0].metadata) === J({ tags: ["x", "theirs"] }) && J(m.merge.last.cells.slice(1).map((c) => c.code)) === J(["typed", "theirs"]), "a save merged with an edit from elsewhere during a run: both edits, and the run's own result", m.merge);
   check(J(m.marks?.map?.((v) => [v.out, v.tags, v.mark ?? null])) === J([[printed(1), ["theirs"], true], [printed(1), ["theirs"], null], ["there\n", ["theirs"], true], ["there\n", ["theirs"], null]]), "an edit from elsewhere merged during a run: the result saved has its own marks, with the merged tags", m.marks);
@@ -101,8 +107,14 @@ try {
   const told = (v) => /SyntaxError/.test(v?.said[0]) && /in a cycle/.test(v?.said[1]) && /in a cycle/.test(v?.said[2]) && /SyntaxError/.test(v?.said[3]) && v.said[4] === null && J(v.error) === J([true, true, true, true, false]);
   check(J(oe?.opened.cells) === J([...keptBad, ["ok", "5", "OK\n"]]) && told(oe?.opened), "cells with a syntax error or in a cycle, opened: their saved outputs kept, the error said over them (#2891)", oe?.opened);
   check(J(oe?.exported) === J([[1, "saved\n"], [2, "P\n"], [3, "Q\n"], [4, ""], [5, "OK\n"]]), "...and in the download", oe?.exported);
-  check(J(oe?.otherRun.cells.slice(0, 4)) === J(keptBad) && told(oe?.otherRun) && J(oe?.record.slice(0, 4)) === J(keptBad), "...kept when another cell is run, on the page and in the saved notebook", { run: oe?.otherRun, record: oe?.record });
-  check(J(oe?.back.cells) === J(oe?.otherRun.cells) && J(oe?.backRun.cells.slice(0, 4)) === J(keptBad) && told(oe?.backRun) && J(oe?.backRun.record.slice(0, 4)) === J(keptBad), "...and after another notebook is shown and this one again, a cell run and saved", { back: oe?.back, run: oe?.backRun });
+  // (the page and the saved notebook each on their own, the cells first: a failure says which it was)
+  check(J(oe?.otherRun.cells.slice(0, 4)) === J(keptBad), "...kept when another cell is run, on the page", oe?.otherRun.cells);
+  check(told(oe?.otherRun), "...and the errors still said over them", { error: oe?.otherRun.error, said: oe?.otherRun.said });
+  check(J(oe?.record.slice(0, 4)) === J(keptBad), "...and kept in the saved notebook", oe?.record);
+  check(J(oe?.back.cells) === J(oe?.otherRun.cells), "...and after another notebook is shown and this one again", oe?.back.cells);
+  check(J(oe?.backRun.cells.slice(0, 4)) === J(keptBad), "...a cell run there: kept on the page", oe?.backRun.cells);
+  check(told(oe?.backRun), "...the errors still said", { error: oe?.backRun.error, said: oe?.backRun.said });
+  check(J(oe?.backRun.record.slice(0, 4)) === J(keptBad), "...and kept in the saved notebook", oe?.backRun.record);
   check(oe?.itselfRun.cells[0][2] === "its own SyntaxError\n" && oe?.itselfRun.said[0] === null && J(oe?.itselfRun.cells.slice(1, 4)) === J(keptBad.slice(1)), "the cell itself run: its saved output replaced, the others' kept", oe?.itselfRun);
   check(J(oe?.saidOnce.cells[0]) === J(["bad", "1", "its own SyntaxError\n"]) && oe.saidOnce.said[0] === null, "...said once: its own output, no line over it, when another cell is run", oe?.saidOnce);
   check(oe?.mended.said[0] === null && oe.mended.error[0] === false && /in a cycle/.test(oe.mended.said[1]), "the cell mended and run: its error gone", oe?.mended);
@@ -169,6 +181,12 @@ try {
       J((v.detached ?? v.exported).map((c) => c.execution_count)) === "[1,2]" &&
       (kind !== "insertAway" || [v.detached, v.record, v.editor.cells, v.exported].every((cs) => cs[1].outputs[1]?.execution_count === 2)),
       `${kind}: renumber the original result at its current position before reopen`, v);
+  }
+  for (const kind of ["readOnly", "readOnlyOther"]) {
+    const v = r.late[kind], [rev, n] = v.before;
+    check(J(n) === '["9"]' && J(v.held) === J(v.before), `${kind}: nothing is stored while the notebook is read-only`, v);
+    check(J(v.after) === J(kind === "readOnly" ? [rev + 1, ["1"]] : v.before) && J(v.later) === J(v.after),
+      kind === "readOnly" ? "readOnly: the number shown is stored once it can be edited, once" : "readOnlyOther: another notebook opened meanwhile: the first one's record stays as it was", v);
   }
   const recovery = r.late.recover;
   check(recovery.attempts === 2 && recovery.copy?.outputs[0].text === "[1] 2\n" &&

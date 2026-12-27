@@ -34,6 +34,9 @@ export interface SyncEnv {
    * included); anything else, or unset, admits only the lists.  One variable, so closing admission again is
    * unbinding it */
   SYNC_ADMIT?: string;
+  /** "1": the notebook page's own sync is closed: nobody begins it, and an account that has it reads and deletes what is
+   * stored, and writes nothing (closed()). The lists above say, as before, whose requests are answered at all. Unset: open */
+  SYNC_CLOSED?: string;
   /** DEV only, a text binding in the reviewed config: comma-separated synthetic account ids that may sync too (the
    * DEV end-to-end check's accounts); never bound in production, and unset means none */
   SYNC_TEST_ACCOUNTS?: string;
@@ -41,14 +44,9 @@ export interface SyncEnv {
   SYNC_URL_KEY?: string;
   /** design/tiered-files.md step 3 (chunked files): "1" turns it on, and only where SHARE_DEV is "1" (DEV); unset, off */
   SYNC_TIERED?: string;
-  /** design/agent-endpoint.md (fs-sync step 1a): "1" turns on agents' grants and /api/agent/v1/, and only where
-   * SHARE_DEV is "1" (DEV) and GRANT_TAG_KEY is bound; unset, off */
-  SYNC_AGENT?: string;
   /** design/e2e-encryption.md PR 2c: "1" turns on the E2E key chain and the enrollment mailbox, and only where
    * SHARE_DEV is "1" (DEV); unset, off */
   SYNC_E2E?: string;
-  /** the key of a grant token's tag (design/agent-endpoint.md §2): a secret, the owner's; without it agents are off */
-  GRANT_TAG_KEY?: string;
   COCALC_ORIGIN?: string;
   COCALC_CLIENT_SECRET?: string;
   SHARE_DEV?: string;
@@ -90,17 +88,20 @@ export function tieredOn(env: SyncEnv): boolean {
   return env.SYNC_TIERED === "1" && env.SHARE_DEV === "1";
 }
 
-/** Whether agents' grants and requests are on (design/agent-endpoint.md, fs-sync step 1a): SYNC_AGENT "1" on DEV only
- * (SHARE_DEV "1"), with a tag key bound, so a stray binding in production turns nothing on. */
-export function agentOn(env: SyncEnv): boolean {
-  return env.SYNC_AGENT === "1" && env.SHARE_DEV === "1" && !!env.GRANT_TAG_KEY;
-}
-
 /** Whether the E2E key chain and the enrollment mailbox are on (design/e2e-encryption.md, PR 2c): SYNC_E2E "1" on DEV
  * only (SHARE_DEV "1"), so a stray binding in production turns nothing on. */
 export function e2eOn(env: SyncEnv): boolean {
   return env.SYNC_E2E === "1" && env.SHARE_DEV === "1";
 }
+
+/** Whether the notebook page's own sync takes nothing new (SYNC_CLOSED "1"). What is kept says nothing of it: an account
+ * is as its plan has it, so no plan's end is counted from here, and unset it goes on as it was. My files isn't meant. */
+export function closed(env: SyncEnv): boolean {
+  return env.SYNC_CLOSED === "1";
+}
+/** …as said to whoever asks to begin, and to whoever writes */
+export const CLOSED_BEGIN = "This sync can't be turned on any more. Your files stay in this browser.";
+export const CLOSED_WRITE = "this sync takes no changes any more; what it has can be read and deleted";
 
 /** Whether `account` may sync here (§11): every signed-in account when SYNC_ADMIT is exactly "all" (its plan governs
  * the rest: sync on or off, storage, files, reads); else only those listed, in SYNC_ACCOUNTS or, on DEV only (SHARE_DEV

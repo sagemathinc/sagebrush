@@ -485,7 +485,7 @@ e = (X + 0.5*Y + 1)*(X + Rational(10000000000000001, 20000000000000000)*Y + 2)
 print(e)
 # (SymPy prints the sum X**Y + Y; the facade's term order is the printer's, unchanged here, and the factors stay in
 # SymPy's order)
-print((Y + X**Y)*(Y - 1), ((Y - 1)/(Y + X**Y))._repr_latex_())
+print((X**Y + Y)*(Y - 1), ((Y - 1)/(Y + X**Y))._repr_latex_())
 print((X + 1)*(X + Integer(2)**Rational(1, 2)), 1/((X + 1)*(X + Integer(2)**Rational(1, 2))))
 g = 0.5*Y
 for _ in range(8):
@@ -517,7 +517,7 @@ print(g)
     "(1 + (1 + (1 + (1 + (1 + (1 + (1 + (Y + 1)/X)/X)/X)/X)/X)/X)/X)/X $\\displaystyle \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{Y + 1}{X}}{X}}{X}}{X}}{X}}{X}}{X}}{X}$",
     "X + sqrt(2) $\\displaystyle X + \\sqrt{2}$",
     "(X + 0.5*Y + 1)*(X + 10000000000000001*Y/20000000000000000 + 2)",
-    "(Y + X**Y)*(Y - 1) $\\displaystyle \\frac{Y - 1}{Y + X^{Y}}$",
+    "(X**Y + Y)*(Y - 1) $\\displaystyle \\frac{Y - 1}{X^{Y} + Y}$",
     "(X + 1)*(X + sqrt(2)) 1/((X + 1)*(X + sqrt(2)))",
     "(1 + (1 + (1 + (1 + (1 + (1 + (1 + (0.5*Y + 1)/X)/X)/X)/X)/X)/X)/X)/X",
     "",
@@ -991,14 +991,14 @@ for f in (lambda: sympify("1.0000000000000001") > 1, lambda: sympify("1e-400") >
 test("sympy: a comparison with a symbol and sympify of a function call are refused by name", () => {
   const out = py(`
 from sympy import sympify, Symbol
-for f in (lambda: Symbol("X") < 0, lambda: sympify("sin(x)"), lambda: sympify("I")**2, lambda: sympify("x + E"),
+for f in (lambda: Symbol("X") < 0, lambda: sympify("sinh(x)"), lambda: sympify("I")**2, lambda: sympify("x + E"),
           lambda: sympify("2*pi"), lambda: sympify("gamma + 1"), lambda: sympify("0**-1"), lambda: sympify("x + True")):
     try:
         f()
     except NotImplementedError as e:
         print(str(e).split(" is not part")[0])
 `);
-  assert.equal(out, ["a comparison with a symbol (SymPy's Relational)", "sympify of a function call (sin(...))",
+  assert.equal(out, ["a comparison with a symbol (SymPy's Relational)", "sympify of a function call (sinh(...))",
     "sympify of 'I' (a SymPy constant, function or class)", "sympify of 'E' (a SymPy constant, function or class)",
     "sympify of 'pi' (a SymPy constant, function or class)", "sympify of 'gamma' (a SymPy constant, function or class)",
     "sympify of 0 to a negative power (SymPy's zoo)", "sympify of 'True' (a SymPy constant, function or class)", ""].join("\n"));
@@ -1128,7 +1128,7 @@ for f in (lambda: sp.symbols("n", integer=True), lambda: sp.Symbol("s", nonnegat
   // (#13899 review, item 7: the engine keys symbols by name, so an expression never has a positive t and another t)
   const assumptions = " is not part of Sagebrush's sympy, which takes the names, seq, real=True and positive=True";
   const covered = " is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols(), real=True and positive=True), " +
-    "Rational, N, evalf (n), sqrt, pi, sympify of a string, numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots, " +
+    "Rational, N, evalf (n), sqrt, exp, log, sin, cos, tan, pi, E, sympify of a string, numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots, " +
     "nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)";
   const mixed = "an expression with both a positive symbol t and a t that isn't positive" +
     covered.replace("sympy, which", "sympy (its symbols are keyed by name), which");
@@ -1365,9 +1365,8 @@ print(before, [m for m in ('_sage_poly', 'sage_all') if m in sys.modules])
 });
 
 // The engine writes oo*(Y - 1) as oo*Y - oo, which is not the same at Y = 0
-// (SymPy: -oo and nan) or Y = 2 (oo and nan), so a further replacement in it
-// is refused; a complex power of -oo too.
-test("sympy: a replacement in a sum of several infinite terms, and a root of -oo, are refused", () => {
+// (nan) or Y = 2 (nan): kept as SymPy keeps it.  A root of -oo is refused.
+test("sympy: a replacement in a product with an infinity as SymPy's, and a root of -oo refused", () => {
   const out = py(`
 from sympy import sqrt
 from sympy.abc import X, Y, Z
@@ -1380,5 +1379,316 @@ for f in (lambda: (X*(Y - 1)).subs([(X, inf), (Y, 0)]), lambda: (X*(Y - 1)).subs
     except NotImplementedError:
         print("NotImplementedError")
 `);
-  assert.equal(out, "NotImplementedError\n".repeat(5) + "nan\noo*Y + 2\n");
+  assert.equal(out, "-oo\noo\nnan\n" + "NotImplementedError\n".repeat(2) + "nan\noo*Y + 2\n");
+});
+
+test("sympy: exp, log, sin, cos and tan have SymPy's values, normal forms, derivatives, subs, expand and printed forms", () => {
+  const out = py(`
+from sympy import E, Matrix, N, cos, diff, exp, expand, latex, log, pi, sin, sqrt, symbols, sympify, tan
+from sympy.abc import x, y
+r, p = symbols("r", real=True), symbols("p", positive=True)
+for v in [exp(x)*exp(y), exp(x)*exp(2*x), exp(x)/exp(x), exp(1), exp(2*log(x)), exp(x + log(y)), exp(x)**2, E**x,
+          sin(-x), cos(x - y) - cos(y - x), tan(1 - x), sin(x + pi), cos(x + pi/2), sin(pi/3), cos(pi/5), sin(pi/12),
+          tan(pi/8), sin(pi/7), cos(2*pi), log(1), log(E**2), log(exp(r)), log(exp(x)), log(sympify("1/8")), sin(2), sin(0.5),
+          exp(-2.5), N(sin(1), 30), N(exp(pi)), float(log(10)), sin(1) < sympify("17/20"), sqrt(sin(r)**2),
+          diff(sin(2*x)*exp(-x), x), diff(log(x**2 + 1), x), diff(tan(x), x), diff(x**sin(x), x), diff(cos(x)**3, x),
+          (x*exp(x)).subs(x, 0), (x*sin(y)).subs({x: 2, y: pi/6}), exp(2*x).subs(exp(x), y), exp(x).subs(x, 0.5),
+          expand(exp(x + y)), expand(log(p*x)), expand((sin(x) + 1)**2), expand(sin(x*(x + 1))),
+          Matrix([y, -sin(x) - y/4]).jacobian([x, y]), Matrix([y, -sin(x) - y/4]).jacobian([x, y]).subs(x, pi),
+          sympify("sin(x)*exp(-x**2)"), x + pi/3 - 1, 1 - exp(-x), x*sin(x) + x**2 + cos(x)]:
+    print(v)
+for v in [exp(-x**2/2)/sqrt(2*pi), sin(x)**2 + log(x)**2, exp(x)**y, 1/sin(x), exp(-2)*x, x - exp(-1), sqrt(cos(x)), E*x]:
+    print(latex(v))
+`);
+  assert.equal(out, [
+    "exp(x)*exp(y)",
+    "exp(3*x)",
+    "1",
+    "E",
+    "x**2",
+    "y*exp(x)",
+    "exp(2*x)",
+    "exp(x)",
+    "-sin(x)",
+    "0",
+    "-tan(x - 1)",
+    "-sin(x)",
+    "-sin(x)",
+    "sqrt(3)/2",
+    "1/4 + sqrt(5)/4",
+    "-sqrt(2)/4 + sqrt(6)/4",
+    "-1 + sqrt(2)",
+    "sin(pi/7)",
+    "1",
+    "0",
+    "2",
+    "r",
+    "log(exp(x))",
+    "-log(8)",
+    "sin(2)",
+    "0.479425538604203",
+    "0.0820849986238988",
+    "0.841470984807896506652502321630",
+    "23.1406926327793",
+    "2.302585092994046",
+    "True",
+    "Abs(sin(r))",
+    "-exp(-x)*sin(2*x) + 2*exp(-x)*cos(2*x)",
+    "2*x/(x**2 + 1)",
+    "tan(x)**2 + 1",
+    "x**sin(x)*(log(x)*cos(x) + sin(x)/x)",
+    "-3*sin(x)*cos(x)**2",
+    "0",
+    "1",
+    "y**2",
+    "1.64872127070013",
+    "exp(x)*exp(y)",
+    "log(p) + log(x)",
+    "sin(x)**2 + 2*sin(x) + 1",
+    "sin(x**2 + x)",
+    "Matrix([[0, 1], [-cos(x), -1/4]])",
+    "Matrix([[0, 1], [1, -1/4]])",
+    "exp(-x**2)*sin(x)",
+    "x - 1 + pi/3",
+    "1 - exp(-x)",
+    "x**2 + x*sin(x) + cos(x)",
+    "\\frac{\\sqrt{2} e^{- \\frac{x^{2}}{2}}}{2 \\sqrt{\\pi}}",
+    "\\log{\\left(x \\right)}^{2} + \\sin^{2}{\\left(x \\right)}",
+    "\\left(e^{x}\\right)^{y}",
+    "\\frac{1}{\\sin{\\left(x \\right)}}",
+    "\\frac{x}{e^{2}}",
+    "x - e^{-1}",
+    "\\sqrt{\\cos{\\left(x \\right)}}",
+    "e x",
+    "",
+  ].join("\n"));
+});
+
+// (SymPy: zoo, nan, zoo, a complex number, -cot(x), an interval and a sum with I)
+test("sympy: exp, log, sin, cos and tan refuse what SymPy answers with zoo, nan, I or cot", () => {
+  const out = py(`
+from sympy import exp, log, pi, sin, symbols, tan
+from sympy.abc import x
+for f in (lambda: log(0), lambda: (x*log(x)).subs(x, 0), lambda: tan(pi/2), lambda: log(-2), lambda: tan(x + pi/2),
+          lambda: sin(float("inf")), lambda: log(x).subs(x, -1.5), lambda: sin(True), lambda: exp(exp(x)).subs(x, 100).subs(x, 1)):
+    try:
+        print(f())
+    except NotImplementedError:
+        print("NotImplementedError")
+`);
+  assert.equal(out, "NotImplementedError\n".repeat(8) + "exp(exp(100))\n");
+});
+
+// (the lines SymPy 1.14.0 prints for this program)
+test("sympy: oo, -oo and nan, arithmetic, sums and products with them, sympify of them and the assumptions is_real and the like", () => {
+  const out = py(`
+from sympy import *
+from sympy import oo, nan
+import math
+x, y = symbols("x y"); p = symbols("p", positive=True); r = symbols("r", real=True); f = Function("f")
+def show(v):
+    try: print(v, "->", eval(v))
+    except Exception as e: print(v, "!!", type(e).__name__)
+for v in """oo|-oo|oo - oo|oo*0|0*oo|2/oo|oo/oo|oo/0|-oo/0|oo//2|oo//-2|5//oo|oo % 2|5 % oo|Integer(5) % oo|Float(2.5) % oo|Rational(1, 2) % oo|Integer(5) % float("inf")|divmod(oo, 2)|divmod(5, oo)|divmod(-5, oo)|1**oo|Integer(1)**oo|(-1)**oo|1.0**oo|2**oo|Rational(1, 2)**oo|Rational(1, 2)**-oo|2**-oo|0**oo|oo**0|oo**-1|oo**oo|(-oo)**3|(-oo)**2|(-oo)**oo|oo**Rational(1, 2)
+Float("inf") is oo|oo + 1 is oo|--oo is oo|oo == float("inf")|type(oo).__name__|type(-oo).__name__|int(oo)|round(oo)|math.floor(-oo)|math.ceil(oo)|float(-oo)|max(oo, 3)|pi < oo|oo < nan|oo.evalf()|oo.subs(oo, 1)|x.subs(oo, 1)|(x + oo).subs(oo, 5)
+pi*oo|pi + oo|sqrt(2)*oo|oo*(sqrt(2) - 2)|p*oo|-p*oo|p + oo|r + oo|r - oo|oo*r|oo*x|oo*x*x|x + oo|x - oo|3 - oo*x|oo*(x + 1)|-(oo*(x + 1))|2*(x + oo)|oo*x - oo*x|x/oo|oo/x|pi/oo|oo//p|x**oo|oo**x|oo**p|oo**-p|(p + 1)**oo|(oo*x)**2|1/(oo*x)|sqrt(oo*x)|oo*x*0|oo*f(x)|exp(oo*x)|exp(x + oo)|exp(-oo)|log(oo)
+(x*(y - 1)).subs(x, oo)|(x*(y - 1)).subs(x, oo).subs(y, 1)|(x**2 + 1).subs(x, -oo)|(x - x**2).subs(x, oo)|(x/(x + 1)).subs(x, oo)|exp(-x).subs(x, oo)|(x*y).subs({x: oo, y: 0})|(x*p).subs(x, oo)|r.subs(r, -oo)|(x + 1).evalf(subs={x: oo})|diff(oo*x**2, x)|diff(x**oo, x)|expand(oo*(x + 1))|Matrix([oo, x]).subs(x, 1)
+latex(oo)|latex(-oo)|latex(oo*x)|latex(oo*(x + 1))|latex(x - oo)|latex(x**-oo)|latex(oo**x)|latex(Matrix([oo, -oo]))|oo._repr_latex_()
+sympify("oo")|sympify("-oo")|sympify("oo+1")|sympify("nan")|sympify("x+oo")|sympify("log(8,2)")|sympify("log(8,)")|sympify("log(x,2)")|sympify("log(9,3)*x")|sympify("log(x,y)")|sympify("log(0.5,2)")|sympify("log(2*(3+x),x)")|sympify("sin(x,2)")|sympify("exp()")|sympify("log()")|sympify("log(1,2,3)")|sympify("1,2)")|log(oo, 2)|log(8, oo)|log(pi, pi)
+nan == nan|oo - oo == nan|nan + 1|Integer(3).diff(x)|Float(2.5).diff(x)|Integer(3).free_symbols|(x + oo).free_symbols""".replace("\\n", "|").split("|"):
+    show(v)
+facts = "real positive negative zero nonzero nonnegative nonpositive finite infinite integer rational number even odd extended_real extended_positive extended_negative".split()
+for v in "oo|-oo|nan|Integer(0)|Integer(-4)|Integer(3)|Float(2.5)|Float(2.0)|Float(0.0)|Rational(1, 2)|pi|sqrt(2) + 1|x|r|p|x + 1|1/x|f(x)|r + 1|r**2|-r**2|r**2 + 1|p - 1|1/p|exp(r)*2 + p".split("|"):
+    print(v, "".join({True: "T", False: "F", None: "-"}[getattr(eval(v), "is_" + a)] for a in facts))
+`);
+  assert.equal(out, [
+    "oo -> oo",
+    "-oo -> -oo",
+    "oo - oo -> nan",
+    "oo*0 -> nan",
+    "0*oo -> nan",
+    "2/oo -> 0",
+    "oo/oo -> nan",
+    "oo/0 -> oo",
+    "-oo/0 -> -oo",
+    "oo//2 -> oo",
+    "oo//-2 -> -oo",
+    "5//oo -> 0",
+    "oo % 2 -> nan",
+    "5 % oo -> nan",
+    "Integer(5) % oo -> nan",
+    "Float(2.5) % oo -> nan",
+    "Rational(1, 2) % oo -> nan",
+    "Integer(5) % float(\"inf\") -> nan",
+    "divmod(oo, 2) -> (nan, nan)",
+    "divmod(5, oo) -> (0, 5)",
+    "divmod(-5, oo) -> (-1, oo)",
+    "1**oo -> nan",
+    "Integer(1)**oo -> nan",
+    "(-1)**oo -> nan",
+    "1.0**oo -> nan",
+    "2**oo -> oo",
+    "Rational(1, 2)**oo -> 0",
+    "Rational(1, 2)**-oo -> oo",
+    "2**-oo -> 0",
+    "0**oo -> 0",
+    "oo**0 -> 1",
+    "oo**-1 -> 0",
+    "oo**oo -> oo",
+    "(-oo)**3 -> -oo",
+    "(-oo)**2 -> oo",
+    "(-oo)**oo -> nan",
+    "oo**Rational(1, 2) -> oo",
+    "Float(\"inf\") is oo -> True",
+    "oo + 1 is oo -> True",
+    "--oo is oo -> True",
+    "oo == float(\"inf\") -> True",
+    "type(oo).__name__ -> Infinity",
+    "type(-oo).__name__ -> NegativeInfinity",
+    "int(oo) !! TypeError",
+    "round(oo) -> oo",
+    "math.floor(-oo) -> -oo",
+    "math.ceil(oo) -> oo",
+    "float(-oo) -> -inf",
+    "max(oo, 3) -> oo",
+    "pi < oo -> True",
+    "oo < nan !! TypeError",
+    "oo.evalf() -> oo",
+    "oo.subs(oo, 1) -> 1",
+    "x.subs(oo, 1) -> x",
+    "(x + oo).subs(oo, 5) -> x + 5",
+    "pi*oo -> oo",
+    "pi + oo -> oo",
+    "sqrt(2)*oo -> oo",
+    "oo*(sqrt(2) - 2) -> -oo",
+    "p*oo -> oo",
+    "-p*oo -> -oo",
+    "p + oo -> oo",
+    "r + oo -> oo",
+    "r - oo -> -oo",
+    "oo*r -> oo*r",
+    "oo*x -> oo*x",
+    "oo*x*x -> oo*x**2",
+    "x + oo -> x + oo",
+    "x - oo -> x - oo",
+    "3 - oo*x -> -oo*x + 3",
+    "oo*(x + 1) -> oo*(x + 1)",
+    "-(oo*(x + 1)) -> -oo*(x + 1)",
+    "2*(x + oo) -> 2*x + oo",
+    "oo*x - oo*x -> nan",
+    "x/oo -> 0",
+    "oo/x -> oo/x",
+    "pi/oo -> 0",
+    "oo//p -> oo",
+    "x**oo -> x**oo",
+    "oo**x -> oo**x",
+    "oo**p -> oo",
+    "oo**-p -> 0",
+    "(p + 1)**oo -> oo",
+    "(oo*x)**2 -> oo*x**2",
+    "1/(oo*x) -> 0",
+    "sqrt(oo*x) -> oo*sqrt(x)",
+    "oo*x*0 -> nan",
+    "oo*f(x) -> oo*f(x)",
+    "exp(oo*x) -> exp(oo*x)",
+    "exp(x + oo) -> oo*exp(x)",
+    "exp(-oo) -> 0",
+    "log(oo) -> oo",
+    "(x*(y - 1)).subs(x, oo) -> oo*(y - 1)",
+    "(x*(y - 1)).subs(x, oo).subs(y, 1) -> nan",
+    "(x**2 + 1).subs(x, -oo) -> oo",
+    "(x - x**2).subs(x, oo) -> nan",
+    "(x/(x + 1)).subs(x, oo) -> nan",
+    "exp(-x).subs(x, oo) -> 0",
+    "(x*y).subs({x: oo, y: 0}) -> nan",
+    "(x*p).subs(x, oo) -> oo",
+    "r.subs(r, -oo) -> -oo",
+    "(x + 1).evalf(subs={x: oo}) -> oo",
+    "diff(oo*x**2, x) -> oo*x",
+    "diff(x**oo, x) -> oo*x**oo",
+    "expand(oo*(x + 1)) -> oo*x + oo",
+    "Matrix([oo, x]).subs(x, 1) -> Matrix([[oo], [1]])",
+    "latex(oo) -> \\infty",
+    "latex(-oo) -> -\\infty",
+    "latex(oo*x) -> \\infty x",
+    "latex(oo*(x + 1)) -> \\infty \\left(x + 1\\right)",
+    "latex(x - oo) -> x - \\infty",
+    "latex(x**-oo) -> x^{-\\infty}",
+    "latex(oo**x) -> \\infty^{x}",
+    "latex(Matrix([oo, -oo])) -> \\left[\\begin{matrix}\\infty\\\\-\\infty\\end{matrix}\\right]",
+    "oo._repr_latex_() -> $\\displaystyle \\infty$",
+    "sympify(\"oo\") -> oo",
+    "sympify(\"-oo\") -> -oo",
+    "sympify(\"oo+1\") -> oo",
+    "sympify(\"nan\") -> nan",
+    "sympify(\"x+oo\") -> x + oo",
+    "sympify(\"log(8,2)\") -> 3",
+    "sympify(\"log(8,)\") -> log(8)",
+    "sympify(\"log(x,2)\") -> log(x)/log(2)",
+    "sympify(\"log(9,3)*x\") -> 2*x",
+    "sympify(\"log(x,y)\") -> log(x)/log(y)",
+    "sympify(\"log(0.5,2)\") -> -0.693147180559945/log(2)",
+    "sympify(\"log(2*(3+x),x)\") -> log(2*x + 6)/log(x)",
+    "sympify(\"sin(x,2)\") !! TypeError",
+    "sympify(\"exp()\") !! TypeError",
+    "sympify(\"log()\") !! TypeError",
+    "sympify(\"log(1,2,3)\") !! TypeError",
+    "sympify(\"1,2)\") !! SympifyError",
+    "log(oo, 2) -> oo",
+    "log(8, oo) -> 0",
+    "log(pi, pi) -> 1",
+    "nan == nan -> True",
+    "oo - oo == nan -> True",
+    "nan + 1 -> nan",
+    "Integer(3).diff(x) -> 0",
+    "Float(2.5).diff(x) -> 0",
+    "Integer(3).free_symbols -> set()",
+    "(x + oo).free_symbols -> {x}",
+    "oo FFFFFFFFTFFTFFTTF",
+    "-oo FFFFFFFFTFFTFFTFT",
+    "nan -----------T-----",
+    "Integer(0) TFFTFTTTFTTTTFTFF",
+    "Integer(-4) TFTFTFTTFTTTTFTFT",
+    "Integer(3) TTFFTTFTFTTTFTTTF",
+    "Float(2.5) TTFFTTFTFF-TFFTTF",
+    "Float(2.0) TTFFTTFTF--T--TTF",
+    "Float(0.0) TFFTFTTTFT-TTFTFF",
+    "Rational(1, 2) TTFFTTFTFFTTFFTTF",
+    "pi TTFFTTFTFFFTFFTTF",
+    "sqrt(2) + 1 TTFFTTFTFFFTFFTTF",
+    "x -----------F-----",
+    "r T------TF--F--T--",
+    "p TTFFTTFTF--F--TTF",
+    "x + 1 -----------F-----",
+    "1/x -----------F-----",
+    "f(x) -----------F-----",
+    "r + 1 T------TF--F--T--",
+    "r**2 T-F--T-TF--F--T-F",
+    "-r**2 TF----TTF--F--TF-",
+    "r**2 + 1 TTFFTTFTF--F--TTF",
+    "p - 1 T------TF--F--T--",
+    "1/p TTFFTTFTF--F--TTF",
+    "exp(r)*2 + p TTFFTTFTF--F--TTF",
+    "",
+  ].join("\n"));
+});
+
+// (SymPy 1.14.0 contradicts itself in the first two lines, and gives the values here with an Integer, in divmod or for a
+// power 2**-oo: -1//oo is 0 there with an int, (-1.5)**-oo nan, pi**-oo stays, oo + True is a TypeError and the
+// derivative nan; the rest are its zoo, I, intervals, and what this module can't decide)
+test("sympy: the value where SymPy contradicts itself on an infinity, and what is refused", () => {
+  const out = py(`
+from sympy import *
+from sympy import oo
+x, y = symbols("x y"); p = symbols("p", positive=True); r = symbols("r", real=True)
+print(-1//oo, Integer(-1)//oo, 5//-oo, -p//oo, divmod(-5, oo), divmod(-pi, oo))
+print((-1.5)**-oo, oo + True, diff(oo*x*y, x), (1 - 2*x).evalf(subs={x: oo}), exp(-x).evalf(subs={x: oo}))
+for v in """(-2)**oo|0**-oo|oo*x/0|(-oo)**0.5|oo**0.0|sin(oo)|sin(oo*x)|x//oo|oo//x|solve(x + oo)|(x + oo).evalf()|log(x, 1)
+(r**2 + r + 1).is_negative|(1/r).is_zero|exp(x).is_zero|(pi + E).is_rational|(-p - 1)**oo|(pi - 5)**oo|(oo**x).subs(x, 0.0)|(x**oo*x**y).subs(x, 1)|(x**2 - x).evalf(subs={x: oo})|(r**0.0).is_real|log(2, 1.0)""".replace("\\n", "|").split("|"):
+    try:
+        print(v, eval(v))
+    except (NotImplementedError, ZeroDivisionError):
+        pass
+`);
+  assert.equal(out, "-1 -1 -1 -1 (-1, oo) (-1, nan)\n0 oo oo*y -oo 0\n");
 });

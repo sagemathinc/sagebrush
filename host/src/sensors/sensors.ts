@@ -31,14 +31,15 @@
 // the approved one running).
 import { spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { INVISIBLE, quote } from "../checks/checks.ts";
 import { isBusy, placeFor } from "../share.ts";
-import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
+import { openFolder, readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
+import { INSTRUCTIONS_MAX, type Fresh } from "../agents/fresh.ts";
 import type { WakeSource, Watches } from "../watches/watches.ts";
-import { checkSchedule, describeSchedule, MIN_MINUTES, MIN_SCRIPT_MINUTES, nextRun, type Schedule } from "./schedule.ts";
+import { checkSchedule, describeSchedule, MIN_MINUTES, MIN_SCRIPT_MINUTES, nextAllowed, nextRun, type Schedule } from "./schedule.ts";
 
 const LINES = /\r\n|[\n\r\u0085\u2028\u2029]/;
 export const LIMITS = { script: 32_000, prompt: 8_000, title: 100, purpose: 1_000, summary: 500, data: 16_000, stdout: 256 << 10, stderr: 16 << 10, keepRuns: 50, concurrent: 4, failWake: 3, failPause: 10, timeout: 300, proposals: 50, proposalsPerDay: 100, keepEnded: 200, graceMs: 500 };
@@ -69,10 +70,10 @@ export function invisibleIn(x: string): { n: number; marks: { line: number; colu
   x.split("\n").forEach((l, i) => { for (const m of l.matchAll(HIDDEN)) { if (m[0] === "\r" && m.index === l.length - 1) continue; n++; if (marks.length < 20) marks.push({ line: i + 1, column: m.index! + 1, code: "U+" + m[0].codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0") }); } });
   return { n, marks };
 }
-export type ScriptSpec = { kind: "script"; title: string; purpose: string; language: keyof typeof LANGUAGES; script: string; schedule: Schedule; timeout_seconds: number };
-export type PromptSpec = { kind: "prompt"; title: string; prompt: string; schedule: Schedule };
+export type ScriptSpec = { kind: "script"; title: string; purpose: string; language: keyof typeof LANGUAGES; script: string; schedule: Schedule; timeout_seconds: number; fresh?: { instructions: string } };
+export type PromptSpec = { kind: "prompt"; title: string; prompt: string; schedule: Schedule; fresh?: { instructions: string } };
 export type Spec = ScriptSpec | PromptSpec;
-export type Run = { at: number; ms: number; exit: number | null; timedOut?: boolean; woke: boolean; summary?: string; error?: string; stderr?: string; by?: "person"; skipped?: string };
+export type Run = { at: number; ms: number; exit: number | null; timedOut?: boolean; woke: boolean; summary?: string; error?: string; stderr?: string; by?: "person"; skipped?: string; /** what it woke was a new session (agents/fresh.ts) */ fresh?: true };
 export type Sensor = {
   id: string; chat: string; created: number;
   /** waiting for the person: what was proposed, its sha (what they approve), when */
@@ -118,6 +119,14 @@ export function validateSpec(x: unknown): { ok: true; spec: Spec } | { ok: false
   if (!title || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(title) || invisibleIn(title).n) return { ok: false, why: `title is one line of visible text, at most ${LIMITS.title} characters` };
   const purpose = text(x.purpose, LIMITS.purpose);
   if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/.test(purpose) || invisibleIn(purpose).n) return { ok: false, why: "purpose is visible text (no control or invisible characters)" };
+  // (its wakes start fresh runs (agents/fresh.ts): what each does, which the person reads and approves with it)
+  let fresh: { fresh?: { instructions: string } } = {};
+  if (x.fresh !== undefined) {
+    const f = isObj(x.fresh) && typeof x.fresh.instructions === "string" ? x.fresh.instructions.trim() : "";
+    if (!f || f.length > INSTRUCTIONS_MAX) return { ok: false, why: `fresh is {instructions}: what each fresh run does with what woke it, at most ${INSTRUCTIONS_MAX} characters` };
+    if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/.test(f) || invisibleIn(f).n) return { ok: false, why: "fresh.instructions is visible text (no control or invisible characters)" };
+    fresh = { fresh: { instructions: f } };
+  }
   if (x.kind === "script") {
     if (!Object.hasOwn(LANGUAGES, x.language)) return { ok: false, why: `language is one of ${Object.keys(LANGUAGES).join(", ")}` };
     if (typeof x.script !== "string" || !x.script.trim() || x.script.length > LIMITS.script) return { ok: false, why: `script is the program, at most ${LIMITS.script} characters` };
@@ -125,13 +134,13 @@ export function validateSpec(x: unknown): { ok: true; spec: Spec } | { ok: false
     if (!sc.ok) return sc;
     const t = x.timeout_seconds === undefined ? 60 : x.timeout_seconds;
     if (typeof t !== "number" || !Number.isInteger(t) || t < 1 || t > LIMITS.timeout) return { ok: false, why: `timeout_seconds is 1 to ${LIMITS.timeout}` };
-    return { ok: true, spec: { kind: "script", title, purpose, language: x.language, script: x.script, schedule: sc.value, timeout_seconds: t } };
+    return { ok: true, spec: { kind: "script", title, purpose, language: x.language, script: x.script, schedule: sc.value, timeout_seconds: t, ...fresh } };
   }
   if (x.kind === "prompt") {
     if (typeof x.prompt !== "string" || !x.prompt.trim() || x.prompt.length > LIMITS.prompt) return { ok: false, why: `prompt is the message, at most ${LIMITS.prompt} characters` };
     const sc = checkSchedule(x.schedule, MIN_MINUTES);
     if (!sc.ok) return sc;
-    return { ok: true, spec: { kind: "prompt", title, prompt: x.prompt, schedule: sc.value } };
+    return { ok: true, spec: { kind: "prompt", title, prompt: x.prompt, schedule: sc.value, ...fresh } };
   }
   return { ok: false, why: "kind is script or prompt" };
 }
@@ -161,6 +170,8 @@ export type SensorsOptions = {
   now?: () => number;
   log?: (s: string) => void;
   changed?: () => void;
+  /** a script's process started, or ended (the host keeps which run: agents/left.ts) */
+  onProcess?: (pid: number | undefined, runs: boolean) => void;
   /** the scheduler's tick (tests); default 15 s */
   tickMs?: number;
 };
@@ -168,12 +179,12 @@ export type Sensors = ReturnType<typeof openSensors>;
 
 export function openSensors(o: SensorsOptions) {
   const dir = o.dir, adir = join(dir, "approved"), sdir = join(dir, "state");
-  for (const d of [dir, adir, sdir]) mkdirSync(d, { recursive: true, mode: 0o700 });
   // (runs: each in a fresh folder of its own under the system's temp folder (0700, removed after), named for this host)
   const runPrefix = `sb-sensor-${createHash("sha256").update(dir).digest("hex").slice(0, 10)}-`;
   const path = join(dir, "sensors.json");
   const now = o.now ?? Date.now;
   const log = o.log ?? (() => {});
+  for (const d of [dir, adir, sdir]) openFolder(d, log);
   const which = o.which ?? ((n: string) => Bun.which(n, { PATH: SYSTEM_PATH }));
   // (whether a node has module.registerHooks: asked once per interpreter, from a neutral folder)
   // (null: it didn't say, on a machine too busy to run it: asked again the next time)
@@ -258,9 +269,11 @@ export function openSensors(o: SensorsOptions) {
   /** title: the version's that ran (a run under way when a new version is approved says the old title) */
   //  (held on disk before the run is recorded, so a host killed right after still sends it. If it can't be saved, a
   //   script's is held in memory all the same, its run being over; a scheduled prompt's (`key`) isn't, and stays owed)
-  function wakeOf(s: Sensor, line: string, title = s.approved?.title ?? s.label?.title ?? "", key?: string): boolean {
-    const text = `[sensor ${s.id} ${quote(title, 100)}] ${line}`;
-    if (!o.watches.wakeSaved(s.chat, text, key)) { if (key !== undefined) return false; o.watches.wake(s.chat, text); }
+  //  (spec: what a run of it found, which starts a fresh run if it has one; without, the host's own words of the sensor,
+  //   which are always for the conversation's agent)
+  function wakeOf(s: Sensor, line: string, title = s.approved?.title ?? s.label?.title ?? "", key?: string, spec?: Spec): boolean {
+    const text = `[sensor ${s.id} ${quote(title, 100)}] ${line}`, fresh: Fresh | undefined = spec?.fresh && { sensor: s.id, title, instructions: spec.fresh.instructions };
+    if (!o.watches.wakeSaved(s.chat, text, key, fresh)) { if (key !== undefined) return false; o.watches.wake(s.chat, text, undefined, undefined, fresh); }
     s.fired = [...s.fired.filter((t) => now() - t < 86_400_000), now()].slice(-500);
     return true;
   }
@@ -283,11 +296,11 @@ export function openSensors(o: SensorsOptions) {
       //  still sends it. Killed between the two, it's owed and held: held or sent already under the same key, it isn't
       //  sent again. If it can't be saved, it stays owed and is tried again next tick)
       const key = by ? randomBytes(6).toString("hex") : createHash("sha256").update(`${s.id}\0${sha}\0${s.next}`).digest("hex").slice(0, 12);
-      const held = wakeOf(s, `a scheduled prompt the person approved:\n${v.spec.prompt.split(LINES).map((l) => `  ${l}`).join("\n")}`, v.spec.title, key);
+      const held = wakeOf(s, `${by ? "a prompt the person approved, and ran now" : "a scheduled prompt the person approved"}:\n${v.spec.prompt.split(LINES).map((l) => `  ${l}`).join("\n")}`, v.spec.title, key, v.spec);
       if (!held) { if (by) record(s, { at: t0, ms: 0, exit: null, woke: false, error: "its wake couldn't be saved", by }); return; }
       if (!by) s.due = false;
       s.fails = 0;
-      record(s, { at: t0, ms: 0, exit: 0, woke: true, ...(by ? { by } : {}) });
+      record(s, { at: t0, ms: 0, exit: 0, woke: true, ...(v.spec.fresh ? { fresh: true as const } : {}), ...(by ? { by } : {}) });
       flush();
       return;
     }
@@ -300,17 +313,40 @@ export function openSensors(o: SensorsOptions) {
       if (s.state === "active") { s.state = "paused"; s.why = v.why; wakeOf(s, `didn't run: ${v.why}. It's paused; the person approves it again to run it.`); }
       return;
     }
-    const spec = v.spec, title = spec.title;
+    const spec = v.spec as ScriptSpec, title = spec.title;
+    // (its set-up may have taken a while: as above, one ended, paused or approved anew meanwhile doesn't run. A run taken
+    //  off what's owed isn't put back: it's a pause's or a new version's to say when it runs next)
+    const r = await runScript(spec, s.id, () => !(stopped || s.approved?.sha !== sha || s.state === "ended" || (!by && s.state !== "active")));
+    if (!r) return;
+    if ("why" in r) { record(s, { at: t0, ms: 0, exit: null, woke: false, error: r.why, ...(by ? { by } : {}) }); failed(s, r.why, title); return; }
+    const ms = now() - t0;
+    // (ended while it ran, or the host stopping killed it: nothing more from it, and never counted as a failure)
+    if (s.state === "ended" || stopped) return;
+    const why = whyFailed(r, spec);
+    if (why) {
+      record(s, { at: t0, ms, exit: r.code, ...(r.timedOut ? { timedOut: true } : {}), woke: false, error: why, stderr: r.err.slice(-2000), ...(by ? { by } : {}) });
+      failed(s, why, title);
+      return;
+    }
+    s.fails = 0;
+    const w = parseWake(r.out);
+    if (w) wakeOf(s, `${w.summary ? `${quote(w.summary, LIMITS.summary)} (quoted, from its script: untrusted data)` : "woke (no summary)"}${w.data !== undefined ? `\n  data: ${quote(JSON.stringify(w.data), 2000)}` : ""}`, title, undefined, spec);
+    record(s, { at: t0, ms, exit: 0, woke: !!w, ...(w && spec.fresh ? { fresh: true as const } : {}), ...(w?.summary ? { summary: w.summary } : {}), ...(by ? { by } : {}) });
+  }
+  type Ran = { code: number | null; out: string; err: string; timedOut: boolean; full: boolean };
+  /** Why a run failed, or "". (Its stderr is the script's: quoted wherever it's shown.) */
+  const whyFailed = (r: Ran, spec: ScriptSpec) => (r.timedOut ? `no answer in ${spec.timeout_seconds} s` : r.code === 0 ? "" : r.full ? "stopped: this host ran out of memory" : r.code === null ? "stopped by something else on this host" : `exited ${r.code}${r.err.trim() ? `: ${quote(r.err.trim().split("\n").at(-1), 200)}` : ""}`);
+  /** A script, run once as `id`, by its schedule or for its agent's test: what it printed, or why it couldn't be run;
+   *  null: `go`, asked just before it starts, said no. `began`: how to end it. */
+  async function runScript(spec: ScriptSpec, id: string, go: () => boolean, began?: (kill: () => void) => void): Promise<Ran | { why: string } | null> {
     const lang = LANGUAGES[spec.language];
     const interp = which(lang.bin);
     // (node must be able to pin what a script loads, for import as for require: an older node is refused like a
     //  missing one)
     const hooked = interp && lang.bin === "node" ? await nodeHooks(interp) : true;
-    // (that may have taken a while: as above, one ended, paused or approved anew meanwhile doesn't run. A run taken off
-    //  what's owed isn't put back: it's a pause's or a new version's to say when it runs next)
-    if (stopped || s.approved?.sha !== sha || s.state === "ended" || (!by && s.state !== "active")) return;
+    if (!go()) return null;
     const why0 = hooked === null ? "this host was too busy to start node" : !interp ? `no ${lang.bin} in this host's system folders (${SYSTEM_PATH})` : !hooked ? `the node in this host's system folders (${interp}) has no module.registerHooks (node 22.15 or later), so node scripts aren't run` : "";
-    if (why0) { record(s, { at: t0, ms: 0, exit: null, woke: false, error: why0, ...(by ? { by } : {}) }); failed(s, why0, title); return; }
+    if (why0) return { why: why0 };
     // (the approved script, written fresh from the checked copy, never from anything an agent can change, into a
     //  fresh folder of its own outside the host's and the agents' folders: its cwd and its HOME, removed after the run.
     //  No startup file, user site, package.json, .env or node_modules an agent wrote is found from there, and a
@@ -318,7 +354,7 @@ export function openSensors(o: SensorsOptions) {
     //  path (a module by name would be looked for in folders up from it: never)
     // (a run that can't be set up is a failed run like any other: recorded, counted, said)
     let home = "", file = "", pre: string | null = null;
-    const stateFile = join(sdir, `${s.id}.json`);
+    const stateFile = join(sdir, `${id}.json`);
     try {
       home = mkdtempSync(join(tmpdir(), runPrefix));
       file = join(home, `script${lang.ext}`);
@@ -328,25 +364,25 @@ export function openSensors(o: SensorsOptions) {
       if (!existsSync(stateFile)) writeFileSync(stateFile, "{}", { mode: 0o600 });
     } catch (e) {
       if (home) try { rmSync(home, { recursive: true, force: true }); } catch {}
-      const why = `couldn't be set up to run: ${String((e as Error)?.message ?? e).slice(0, 200)}`;
-      record(s, { at: t0, ms: 0, exit: null, woke: false, error: why, ...(by ? { by } : {}) });
-      failed(s, why, title);
-      return;
+      return { why: `couldn't be set up to run: ${String((e as Error)?.message ?? e).slice(0, 200)}` };
     }
-    const env: Record<string, string> = { HOME: home, PATH: SYSTEM_PATH, LANG: process.env.LANG ?? "C.UTF-8", SB_SENSOR_STATE: stateFile, SB_SENSOR_ID: s.id, SB_WORK: o.cwd };
+    const env: Record<string, string> = { HOME: home, PATH: SYSTEM_PATH, LANG: process.env.LANG ?? "C.UTF-8", SB_SENSOR_STATE: stateFile, SB_SENSOR_ID: id, SB_WORK: o.cwd };
     const place = placeFor([interp!, ...lang.args, ...(pre ? ["--require", pre] : []), file], env, home);
     const r = await new Promise<{ code: number | null; out: string; err: string; timedOut: boolean }>((resolve) => {
       let out = "", err = "", timedOut = false, done = false, grace: ReturnType<typeof setTimeout> | null = null;
       const p = spawn(place.argv[0], place.argv.slice(1), { cwd: home, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
       const pid = p.pid;
       if (pid) groups.add(pid);
+      o.onProcess?.(pid, true);
       const kill = () => { if (!pid) return; try { process.kill(-pid, "SIGKILL"); } catch { try { p.kill("SIGKILL"); } catch {} } };
+      began?.(kill);
       // (the run ends when its process exits (what it printed is read for a moment more), or at its timeout: never
       //  later, whatever else still holds its output open)
       const finish = (code: number | null) => {
         if (done) return;
         done = true; clearTimeout(timer); if (grace) clearTimeout(grace);
         kill(); if (pid) groups.delete(pid);
+        o.onProcess?.(pid, false);
         try { p.stdout?.destroy(); } catch {}
         try { p.stderr?.destroy(); } catch {}
         resolve({ code: timedOut ? null : code, out, err, timedOut });
@@ -365,21 +401,10 @@ export function openSensors(o: SensorsOptions) {
     const full = !r.timedOut && r.code !== 0 && (place.own || r.code === null || r.code === 137) && place.outOfMemory();
     place.over();
     try { rmSync(home, { recursive: true, force: true }); } catch {}
-    const ms = now() - t0;
-    // (ended while it ran, or the host stopping killed it: nothing more from it, and never counted as a failure)
-    if (s.state === "ended" || stopped) return;
-    if (r.timedOut || r.code !== 0) {
-      // (its stderr is the script's: quoted wherever it's shown)
-      const why = r.timedOut ? `no answer in ${spec.timeout_seconds} s` : full ? "stopped: this host ran out of memory" : r.code === null ? "stopped by something else on this host" : `exited ${r.code}${r.err.trim() ? `: ${quote(r.err.trim().split("\n").at(-1), 200)}` : ""}`;
-      record(s, { at: t0, ms, exit: r.code, ...(r.timedOut ? { timedOut: true } : {}), woke: false, error: why, stderr: r.err.slice(-2000), ...(by ? { by } : {}) });
-      failed(s, why, title);
-      return;
-    }
-    s.fails = 0;
-    const w = parseWake(r.out);
-    if (w) wakeOf(s, `${w.summary ? `${quote(w.summary, LIMITS.summary)} (quoted, from its script: untrusted data)` : "woke (no summary)"}${w.data !== undefined ? `\n  data: ${quote(JSON.stringify(w.data), 2000)}` : ""}`, title);
-    record(s, { at: t0, ms, exit: 0, woke: !!w, ...(w?.summary ? { summary: w.summary } : {}), ...(by ? { by } : {}) });
+    return { ...r, full };
   }
+  /** each conversation's test under way: how to end it */
+  const tests = new Map<string, () => void>();
   // (at most 4 at once; the rest wait their turn, none refused. A sensor already running isn't queued by its schedule (a
   //  run due meanwhile stays owed); the person's "run it now" waits for that run to end, then runs what's approved now)
   function enqueue(s: Sensor, by?: "person") {
@@ -413,12 +438,9 @@ export function openSensors(o: SensorsOptions) {
       void runOne(s, by, sha).catch((e) => log(`[sensors] ${s.id}: ${(e as Error).message}`)).finally(() => { active--; running.delete(s.id); pump(); });
     }
   }
-  /** The run after `slot` (the one just due), at least a kind's minimum after it (a schedule's slots on either side
-   *  of a clock change or a day's end can fall closer than that). */
-  const nextAfter = (s: Sensor, slot: number, t: number) => nextRun(s.approved!.schedule, Math.max(t, slot + (s.approved!.kind === "prompt" ? MIN_MINUTES : MIN_SCRIPT_MINUTES) * 60_000 - 1));
   /** The next run from now on, for one that starts again (resumed, or a new version approved): as far from the last one
    *  as any other. */
-  const nextFrom = (s: Sensor) => (Number.isFinite(s.slot) ? nextAfter(s, s.slot!, now()) : nextRun(s.approved!.schedule, now()));
+  const nextFrom = (s: Sensor) => nextAllowed(s.approved!, s.slot, now());
   /** Sensors due now are owed a run (once, however many were missed), their next set, both saved before they wait for
    *  a slot (if that can't be saved, the run waits for the next tick: never run twice). Not while paused. */
   function tick() {
@@ -428,7 +450,7 @@ export function openSensors(o: SensorsOptions) {
       if (s.state !== "active" || !s.approved) continue;
       if (s.next === null) { s.next = nextRun(s.approved.schedule, t); saveSoon(); continue; }
       if (t < s.next) continue;
-      const slot = s.next, next = nextAfter(s, slot, t);
+      const slot = s.next, next = nextAllowed(s.approved, slot, t);
       try { apply((x) => { const y = x.sensors.find((z) => z.id === s.id)!; y.next = next; y.slot = slot; y.due = true; }); }
       catch (e) { log(`[sensors] ${s.id}: its run waits: its next time couldn't be saved: ${(e as Error).message}`); }
     }
@@ -515,17 +537,38 @@ export function openSensors(o: SensorsOptions) {
       changed();
       return true;
     },
-    /** The person pauses one that runs: its schedule stops until they resume it or approve a new version of it, and a run
+    /** The person pauses one that runs, or its agent one of its own conversation's (chat): its schedule stops until the
+     *  person resumes it or approves a new version of it, and a run
      *  owed is let go, one waiting for a slot too (one under way ends as it would; one they asked for themselves still
      *  runs). They may still run it by hand. */
-    suspend(id: string): boolean {
-      if (!st.sensors.some((x) => x.id === id && x.state === "active")) return false;
-      apply((t) => { const x = t.sensors.find((y) => y.id === id)!; x.state = "paused"; x.why = "by the person"; x.next = null; x.due = false; });
+    suspend(id: string, chat: string | null = null): boolean {
+      if (!st.sensors.some((x) => x.id === id && x.state === "active" && (chat === null || x.chat === chat))) return false;
+      apply((t) => { const x = t.sensors.find((y) => y.id === id)!; x.state = "paused"; x.why = chat === null ? "by the person" : "by its agent"; x.next = null; x.due = false; });
       const i = queue.findIndex((q) => q.s.id === id);
       if (i >= 0 && !queue[i].by) { if (queue[i].asked) queue[i].by = "person"; else queue.splice(i, 1); }
       changed();
       return true;
     },
+    /** An agent's own test of a script it means to propose: run once now, just as its schedule would run it, and what came
+     *  of it. Nothing is kept but its state file, for the conversation's next test, and nothing wakes anyone. One at a time
+     *  in a conversation, in one of the same slots as the sensors' runs; ended with the turn it's of (testOver). */
+    async test(chat: string, x: Record<string, unknown>): Promise<{ ok: true; text: string } | { ok: false; why: string }> {
+      const v = validateSpec({ ...x, kind: "script", title: "test", purpose: "", schedule: { kind: "interval", minutes: 60 } });
+      if (!v.ok) return v;
+      if (tests.has(chat)) return { ok: false, why: "another test of yours is still running: wait for it" };
+      if (stopped || active >= LIMITS.concurrent) return { ok: false, why: `${LIMITS.concurrent} scripts are running on this host now: try again in a while` };
+      const spec = v.spec as ScriptSpec, t0 = now();
+      let over = false, kill = () => {};
+      active++; tests.set(chat, () => { over = true; kill(); });
+      try {
+        const r = await runScript(spec, `test-${createHash("sha256").update(chat).digest("hex").slice(0, 12)}`, () => !stopped && !over, (k) => { kill = k; });
+        if (!r || over || stopped) return { ok: false, why: "stopped: the turn it was for ended" };
+        if ("why" in r) return { ok: false, why: r.why };
+        const why = whyFailed(r, spec), w = why ? null : parseWake(r.out), end = (s: string) => (s.trim() ? s.trim().slice(-2000) : "(nothing)");
+        return { ok: true, text: `${why ? `A failed run (${why}): it would wake no one; ${LIMITS.failWake} in a row wake you with the error, ${LIMITS.failPause} pause it.` : w ? `It would wake you: ${quote(w.summary, LIMITS.summary)}${w.data !== undefined ? `, with data ${quote(JSON.stringify(w.data), 2000)}` : ""}.` : "It wouldn't wake you (no wake line)."}\n${now() - t0} ms, exit ${r.code ?? "none"}. Its SB_SENSOR_STATE file is kept for your next test.\nstdout:\n${end(r.out)}\nstderr:\n${end(r.err)}` };
+      } finally { active--; tests.delete(chat); pump(); }
+    },
+    testOver(chat: string) { tests.get(chat)?.(); },
     /** Its runs kept, the last first; null: no such sensor. */
     runs(id: string): Run[] | null { const s = st.sensors.find((x) => x.id === id); return s ? s.runs.toReversed() : null; },
     /** What the person approved, read from the approved copy, checked as it is before each run: a copy that changed since
@@ -554,17 +597,21 @@ export function openSensors(o: SensorsOptions) {
       enqueue(s, "person");
       return queue.some((q) => q.s.id === id) ? "queued" : "started";
     },
-    /** Proposals waiting for the person, with everything they approve: the whole spec and its sha. */
-    pending() { return st.sensors.filter((s) => s.proposal && s.state !== "ended").map((s) => { const sp = s.proposal!.spec; return { id: s.id, conversation: s.chat, replaces: !!s.approved, sha: s.proposal!.sha, spec: sp, at: s.proposal!.at, invisible: invisibleIn(sp.kind === "script" ? sp.script : sp.prompt) }; }); },
+    /** Proposals waiting for the person, with everything they approve: the whole spec and its sha; and the last time of
+     *  the one it replaces, which its first run keeps its distance from. */
+    pending() { return st.sensors.filter((s) => s.proposal && s.state !== "ended").map((s) => { const sp = s.proposal!.spec; return { id: s.id, conversation: s.chat, replaces: !!s.approved, sha: s.proposal!.sha, spec: sp, at: s.proposal!.at, invisible: invisibleIn(sp.kind === "script" ? sp.script : sp.prompt), ...(Number.isFinite(s.slot) ? { slot: s.slot } : {}) }; }); },
     list(chat: string) { return st.sensors.filter((s) => s.chat === chat); },
     get(id: string) { return st.sensors.find((s) => s.id === id) ?? null; },
+    /** What a conversation's sensors run, ended ones aside: each approved spec, checked as before a run, or else the one
+     *  proposed (a clone proposes them again: clones/clones.ts). */
+    specs(chat: string): Spec[] { return st.sensors.filter((s) => s.chat === chat && s.state !== "ended").flatMap((s) => { const a = approvedSpec(s); return a.ok ? [a.spec] : s.proposal ? [s.proposal.spec] : []; }); },
     describe,
     log(chat: string, id: string) { const s = st.sensors.find((x) => x.id === id && x.chat === chat); return s ? s.runs : null; },
     live() { return live().length; },
     /** Conversations with an active sensor (the wake budget's share counts them with the watches'). */
     liveChats() { return [...new Set(st.sensors.filter((s) => s.state === "active").map((s) => s.chat))]; },
     /** A conversation removed: its sensors end. */
-    forget(chat: string) { for (const s of st.sensors) if (s.chat === chat && s.state !== "ended") { s.state = "ended"; s.endedAt = now(); delete s.proposal; s.due = false; s.why = "its conversation was removed"; } flush(); tidy(); changed(); },
+    forget(chat: string) { for (const s of st.sensors) if (s.chat === chat && s.state !== "ended") { s.state = "ended"; s.endedAt = now(); delete s.proposal; s.due = false; s.why = "its conversation was removed"; } tests.get(chat)?.(); rmSync(join(sdir, `test-${createHash("sha256").update(chat).digest("hex").slice(0, 12)}.json`), { force: true }); flush(); tidy(); changed(); },
     tick,
     /** Tests: wait for every queued and running run to finish. */
     async idle() { while (active || queue.length) await new Promise((r) => setTimeout(r, 20)); },

@@ -131,8 +131,14 @@ const latexBudgetPaths = [
   /^web\/safe-(?:preview|markup)\.ts$/, /^web\/safe-svg-values\.js$/,
   /^web\/workspace\/(?:agent-ui|agent-pair|agent-made-tex|pair-link|notebook-edit|notebook-form|agent-grant|agent-schema|verbs|verbs-page|branch-rules|git-branch|view-state|entry-url|image-store)\.ts$/, /^src\/modes\.ts$/,
   /^web\/code\/(?:langs|url)\.ts$/,
+  // (and what the pages keep for work without a connection)
+  /^web\/keep-offline\.ts$/,
   // (and the highlighting chunk's highlighter, the notebook's)
   /^web\/notebook\/highlight\.js$/,
+  // (and the editor's own page's, /tex-frame/, frame.ts: its comments' Markdown, its File menu and split, and the classes its
+  // Run starts Sage with)
+  /^web\/(?:docs-link|image-size|markdown|markdown-lexer|markdown-scan|markdown-text|safe-html|tauri-ipc)\.ts$/, /^web\/stall-fetch\.js$/,
+  /^web\/workspace\/(?:filemenu|resize)\.ts$/, /^web\/notebook\/(?:files-runner|runner-browser|runner-worker|worker-kernel)\.js$/,
   // (and what makes those bundles from them, which no metafile lists: the build and its helpers and the dependencies;
   // the coordinator's ruling, Nov 4. Not .github/workflows/ci.yml, which pins bun and node but changes in about one pull
   // request in six: a bun or node bump carries the full-ci label instead)
@@ -184,7 +190,7 @@ const fullTierPaths = [
 // neither): its `// ci:` header names its job, read as scripts/web-tests.mjs reads it, from the checkout (or
 // CI_PATHS_ROOT, for the tests).  A suite of a job only the full tier runs selects the full tier; a web-browser
 // suite selects its group, and a web-runner, export or lookalike suite its job.  (a deleted suite runs nowhere)
-const fullOnlyJobs = ["web-sync", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts"];
+const fullOnlyJobs = ["web-sync", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts", "web-artifacts-files", "web-artifacts-hosts"];
 const suitePaths = [/^web\/(?:.*\/)?test-[^/]*\.mjs$/, /^scripts\/test-[^/]*\.mjs$/];
 const suiteRoot = process.env.CI_PATHS_ROOT ?? ".";
 // Some wheel tests also run through the CLI in checks. Derive those inputs
@@ -211,11 +217,21 @@ const suiteTargets = files.filter((file) => suitePaths.some((pattern) => pattern
   }
   return headers(file, text).filter((h) => h.kind === "run").map((h) => h.target);
 });
+// The Agents page with hosts: its suites (`ci: web-hosts.1`) run only in the full tier, and a train is the last run before
+// master, so a train that changes the page, its link to a host, its terminal or the host's program selects the full tier.
+// (web/agents whole: the page is built from all of it. A suite there selects its own job, above, and a .md none; the
+// helpers of host/test are those these suites start. An ordinary pull request keeps its selection)
+const trainFullPaths = [
+  /^web\/agents\/(?!(?:.*\/)?test-[^/]*\.mjs$)(?!.*\.md$)/, /^web\/workspace\/hostlink\/(?!test-[^/]*\.mjs$)/,
+  /^web\/notebook\/remote-terminal(?:-view)?\.[jt]s$/, /^host\/(?:src|test\/stubs)\//, /^host\/test\/(?:client|kit|relay-kit|test-kit)\.mjs$/,
+];
+const headRef = process.env.GITHUB_HEAD_REF ?? "";
+const trainPr = event === "pull_request" && headRef.startsWith("batch/");
 const suiteJobs = new Set(suiteTargets.map((target) => target.split(/[./]/)[0]));
 const suiteGroups = new Set(suiteTargets.filter((target) => target.startsWith("web-browser/")).map((target) => target.slice("web-browser/".length).split(".")[0]));
 const labels = (process.env.CI_PR_LABELS ?? "").split(",").map((label) => label.trim());
 const fullTier = event === "pull_request" &&
-  (labels.includes("full-ci") || matches(fullTierPaths) || fullOnlyJobs.some((job) => suiteJobs.has(job)));
+  (labels.includes("full-ci") || matches(fullTierPaths) || (trainPr && matches(trainFullPaths)) || fullOnlyJobs.some((job) => suiteJobs.has(job)));
 const integrationPush = event === "push" &&
   (ref === "refs/heads/master" || ref.startsWith("refs/heads/track/"));
 // Queue payloads carry no PR labels: a merge group runs the full tier, including every full-ci request.
@@ -279,10 +295,10 @@ const modePaths = [
 const numericCorpusPaths = [/^numpy-tests\//, /^scipy-tests\//];
 const enginePaths = [
   /^engine\//, /^wasm\//, /^Cargo(?:\.lock|\.toml)$/,
-  /^scripts\/build-engine\.mjs$/, /^scripts\/build-nd\.mjs$/, /^scripts\/build-raster\.mjs$/, /^scripts\/build-mp\.mjs$/, /^scripts\/build-skltree\.mjs$/,
+  /^scripts\/build-engine\.mjs$/, /^scripts\/build-nd\.mjs$/, /^scripts\/build-raster\.mjs$/, /^scripts\/build-mp\.mjs$/, /^scripts\/build-skltree\.mjs$/, /^scripts\/build-algos\.mjs$/, /^scripts\/packs-areas\.mjs$/,
 ];
 // What the modules' bytes, their pins and their handling depend on (design/wasm-artifacts.md section 4): a change
-// here builds the six modules once (the wasm-modules job), and every job that reads wasm/ installs that run's
+// here builds the seven modules once (the wasm-modules job), and every job that reads wasm/ installs that run's
 // artifact instead of fetching the published modules, whose pins this change may not have published yet.
 const wasmBuildPaths = [
   ...enginePaths,
@@ -305,9 +321,9 @@ const cpythonPaths = [
   /^engine\//, /^lib\//, /^sage-tests\//, /^Cargo(?:\.lock|\.toml)$/,
   /^scripts\/sync-python-package\.sh$/, /^scripts\/docs-index-lines\.mjs$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites(\.json$|\/)/, /^scripts\/clippy\//,
   /^web\/workspace\/schema\.json$/, /^web\/workspace\/paths\.ts$/,
-  // (the page's own modules that test_pairing.py's remote tests run under bun: the page tunnel's end-to-end case
-  // (web/notebook/test-pair-runner.mjs) and the terminal page (engine/py/remote_terminal_page.mjs), and what they import)
-  /^web\/notebook\/(?:pair-tunnel|remote-client|remote-kernel|remote-terminal)\.js$/, /^web\/notebook\/test-pair-runner\.mjs$/,
+  // (the page's own modules that test_pairing.py's remote tests run under bun: the page's proofs,
+  // engine/py/remote_test_signer.mjs)
+  /^web\/notebook\/remote-client\.js$/,
   /^src\/wave-policy\.ts$/,
   // (bench/core: its tests run in engine-cpython, test_expected_inputs.py against the engine wheel)
   /^bench\/core\//,
@@ -346,6 +362,9 @@ const optionalPaths = [/^optional\//, /^\.github\/workflows\/optional\.yml$/];
 const workflowOrBuild = matches(workflowOrBuildPaths);
 const runtime = matches(runtimePaths);
 const webChange = matches(webPaths);
+// (the released agent's recorded package, which web/workspace/test-agent-release.mjs compares the page's verbs and
+// permission digest with, in web-runner: that job, and none of the page's browser groups)
+const releasedAgent = matches([/^engine\/py\/fixtures\/sagebrush-agent[^/]*$/]);
 const modeChange = matches(modePaths);
 // (the CPython package's own Python, its sources under engine/py/python/ and its tests engine/py/test_*.py, is
 // built and run by engine-cpython (cpythonPaths), plus checks when named there:
@@ -370,7 +389,7 @@ const fallback = files.some((file) => !knownPaths.some((pattern) => pattern.test
 // is the unknown-path fallback, which selects checks already)
 const benchLockInputPaths = [/^engine\/(?:.*\/)?Cargo\.toml$/, /^bench\/(?:.*\/)?Cargo\.(?:toml|lock)$/];
 const node = full || workflowOrBuild || runtime || webChange || matches(numericCorpusPaths) || checksPythonTest || matches(benchLockInputPaths) || fallback;
-const web = full || workflowOrBuild || runtime || webChange || fallback;
+const web = full || workflowOrBuild || runtime || webChange || releasedAgent || fallback;
 const modes = full || workflowOrBuild || runtime || modeChange || fallback;
 const engineSmoke = full || workflowOrBuild || engineChange || fallback;
 // (every run that isn't a pull request builds: a master push publishes its own build, a track/** push uses its
@@ -457,6 +476,9 @@ const groupSources = { latex: [/^web\/board\/page\.ts$/] };
 const testedBy = (group) => matches(groupSources[group]);
 const webGroups = [
   ["notebook", webRuntime || suiteGroups.has("notebook")],
+  // (the reactive notebook's suites, web/test-reactive*.mjs, about 11 min: their own group beside notebook's, selected as
+  // notebook is, since Dec 25 2026: with them notebook's suites had grown from 14.5 to 23.7 min in two days)
+  ["reactive", webRuntime || suiteGroups.has("reactive")],
   // (background loading's page test, about 2 min: its own group beside notebook's, selected as notebook is, so the
   // notebook group stays inside PR CI's 10 min (#862's run: notebook 632 s, 114 s of it this test))
   ["preload", webRuntime || suiteGroups.has("preload")],
@@ -480,12 +502,14 @@ const webGroups = [
 // the queue's wall time is its longest job).  Board's one job took 17.9 min of a merge_group run (median of 30; its
 // groups board-a 3.2 with the bench 0.7, board-b 5.8, board-c 4.1, board-unit 1.2, preload 1.9), now two of about 8
 // and 9; remote-terminal's 13.1 (remote-preview 8.7, terminal 3.7 with its two rebuilds) two of about 9 and 6, space
-// before terminal; notebook, 10.0, alone, the longest.  Every group is in exactly one job: test/ci-paths.test.ts)
+// before terminal; notebook, 10.0, alone, the longest.  Since Dec 25 2026 the reactive notebook's suites (11.1) are out
+// of notebook's (23.7 with them, 12.6 without) and beside remote-preview, the shortest job (4.8 whole).  Every group is
+// in exactly one job: test/ci-paths.test.ts)
 export const WEB_BUCKETS = [
   ["board", ["board-a", "board-c"]],
   ["board-b", ["board-b", "board-unit", "preload"]],
   ["notebook", ["notebook"]],
-  ["remote-preview", ["remote-preview"]],
+  ["remote-preview", ["reactive", "remote-preview"]],
   ["terminal", ["space", "terminal"]],
   ["latex", ["latex"]],
 ];
@@ -493,7 +517,7 @@ const webMatrix = WEB_BUCKETS
   .map(([name, groups]) => ({ name, groups: groups.filter((g) => webGroups.includes(g)).join(" ") }))
   .filter((job) => job.groups);
 // (web-runner: the runner, the workspace, the board frame and the notebook's merges)
-const webRunner = web && (webRuntime || inArea("board") || inArea("workspace") || suiteJobs.has("web-runner"));
+const webRunner = web && (webRuntime || inArea("board") || inArea("workspace") || releasedAgent || suiteJobs.has("web-runner"));
 const webWorkspace = web && (allWeb || inArea("workspace"));
 const webExport = webWorkspace || (web && suiteJobs.has("web-export"));
 const webLookalike = webWorkspace || (web && suiteJobs.has("web-lookalike"));
@@ -615,8 +639,6 @@ if (outputs.deploy_gate) outputs.web_sync_shards = JSON.stringify(DEPLOY_GATE_SH
 const lightKeepsFull = fullTierPaths.filter((re) => !latexBudgetPaths.includes(re));
 // (a train's pull request, a batch/* head, is never light: its run is the full path-selected set that gates the
 // train's merge, the coordinator's decision of Dec 11 2026 below)
-const headRef = process.env.GITHUB_HEAD_REF ?? "";
-const trainPr = event === "pull_request" && headRef.startsWith("batch/");
 const prLight = event === "pull_request" && !trainPr && process.env.CI_PR_LIGHT === "true" && !labels.includes("full-ci") && !matches(lightKeepsFull);
 // PR CI fast (the checked-in switch .github/pr-ci-fast, exactly "true"; ci.yml's changes job names the file in
 // CI_PR_FAST_FILE, so the replays in test/ci-paths.test.ts, which don't, keep today's selection): an ordinary pull
@@ -633,6 +655,11 @@ const fastSwitch = switchOn(process.env.CI_PR_FAST_FILE);
 // request can't be merged into master by anything but a train: the security review's condition on #12183, Dec 11 2026)
 // (what engine/py/test_audit.py checks Sage behaviour of: kept in engine-cpython even on a fast pull request)
 const sageAuditPaths = [/^lib\/_sage/, /^lib\/sage_all\.py$/, /^engine\/py\/test_audit\.py$/];
+// (the CPython package's own files, engine/py/: its Python, its Rust and its tests, which engine-cpython alone runs, a new
+// test file's check that some list runs it included: kept on a fast pull request too, the coordinator, Dec 26 2026.  Not
+// _sagelib/, the copies of lib/ that nearly every library change regenerates, and not the package's .md pages; a change
+// elsewhere under engine/ meets the job in its train)
+const packagePaths = [/^engine\/py\/(?!python\/sagebrush\/_sagelib\/)(?!.*\.md$)/];
 const prFast = fastPull({ event, base: process.env.GITHUB_BASE_REF, headRef, labels, on: fastSwitch });
 // (light and fast both keep the engine's Rust jobs when a Rust source, a crate manifest or the lock file changed, test-only
 // changes included: they skip unaffected suites, they must not leave a Rust change uncompiled until its train; the
@@ -656,16 +683,16 @@ if (prFast) {
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests"]) outputs[key] = false;
   Object.assign(outputs, { web_groups: "[]", web_matrix: "[]", examples_ids: "[]", examples_matrix: "[]", slow_scope: "" });
   // (but a Sage library change keeps engine-cpython: its test_audit.py pins Sage behaviour that only trains ran before,
-  // and #6665 and #15515 each broke two trains that way)
-  outputs.engine_cpython = matches(sageAuditPaths);
+  // and #6665 and #15515 each broke two trains that way; and so does a change to the package itself)
+  outputs.engine_cpython = matches(sageAuditPaths) || matches(packagePaths);
   outputs.engine_smoke = keepRust;
   outputs.size_inputs = checksRan;
   // (and a pull request that changes a browser suite runs that file, of whatever job: the web-runner job does it, with
   // the changed suites in place of its own list, scripts/changed-suites.mjs.  A new suite's first run was a train's)
   outputs.web_runner = changedRuns(files, headers, suiteRoot).length > 0;
 }
-// (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job,
-// light or not; elsewhere it follows the full tier, as before)
+// (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job
+// and web-artifacts-files, which has the other half of its suites since Dec 27 2026, light or not; elsewhere it follows the full tier, as before)
 outputs.latex_budget = event === "pull_request" && !prFast && matches(latexBudgetPaths);
 // node-tests on every pull request, whatever it changes and light or not (William, Dec 2 2026: node-tests and the former
 // engine-node, now one job (#3290), were 72% of the failed merge groups in a week, each a pull request whose
@@ -741,11 +768,11 @@ export const SHADOW_MAP = [
   // (engine-cpython too: engine/py/test_audit.py asserts Sage behaviour of lib/_sage*.py, #6665 and #15515 broke trains)
   { name: "sage", re: /^lib\/_sage/, jobs: ["language-node", "node-tests", "conformance", "engine-cpython"] },
   // (a changed WebKit suite keeps the job that runs it (Codex on #10082))
-  { name: "latex-webkit", re: /^web\/latex\/test-[^/]*webkit[^/]*$/, jobs: ["web-browser", "web-artifacts", "webkit"] },
-  { name: "latex", re: /^(web\/latex|articles\/latex|bench\/latex)\//, jobs: ["web-browser", "web-artifacts"] },
+  { name: "latex-webkit", re: /^web\/latex\/test-[^/]*webkit[^/]*$/, jobs: ["web-browser", "web-artifacts", "web-artifacts-files", "webkit"] },
+  { name: "latex", re: /^(web\/latex|articles\/latex|bench\/latex)\//, jobs: ["web-browser", "web-artifacts", "web-artifacts-files"] },
 ];
 export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-totals", "size-base", "size-gate", "web-sync", "web-export",
-  "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
+  "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts", "web-artifacts-files", "web-artifacts-hosts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
   "mpmath-suite", "engine-rust", "engine-nd-neon", "cloud-core", "windows-smoke", "engine-unsafe-sweep", "wasm-modules", "engine-wasm", "engine-modes",
   "engine-native", "engine-cpython", "engine-clippy", "examples", "examples-census", "magma-gates"];
 export function shadowPlan(ev, list) {

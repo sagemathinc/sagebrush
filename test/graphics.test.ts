@@ -360,17 +360,14 @@ print(matrix_plot(M) + point((1, 1), color='red'))
 # the orientation: flip_y (the default) inverts the y axis, row 0 at the top, the picture as stored; flip_y=False,
 # row 0 at the bottom, the picture drawn flipped; and integer ticks
 # constant data (vmin = vmax): the colormap's first color, as matplotlib's Normalize (all white in Greys); vmin
-# above vmax refused, as matplotlib does; and pyplot's imshow (the shared lookup) likewise
+# above vmax refused when it is drawn, as matplotlib does; and pyplot's imshow (the shared lookup) likewise
 print(cells(matrix_plot(matrix(ZZ, 2, 3))), cells(matrix_plot([[5, 5]], cmap='viridis')))
 try:
-    matrix_plot(M, vmin=5, vmax=1)
+    matrix_plot(M, vmin=5, vmax=1)._svg()
 except ValueError as e:
     print(e)
-# a list of colors (a ListedColormap in Sage) is refused, not drawn with another map
-try:
-    matrix_plot([[0, 1]], cmap=['red', 'blue'])
-except NotImplementedError as e:
-    print(e)
+# a list of colors (a ListedColormap in Sage): the cells have these colors
+print(cells(matrix_plot([[0, 1]], cmap=['red', 'blue'])))
 # explicit equal vmin and vmax: constant too, the first color
 print(cells(matrix_plot([[1, 3]], vmin=2, vmax=2)))
 import matplotlib.pyplot as plt
@@ -403,12 +400,225 @@ for fy in (True, False):
   assert.equal(lines[13], "Graphics object consisting of 2 graphics primitives");
   assert.equal(lines[14], "[[(255, 255, 255, 255), (255, 255, 255, 255), (255, 255, 255, 255)], [(255, 255, 255, 255), (255, 255, 255, 255), (255, 255, 255, 255)]] [[(68, 1, 84, 255), (68, 1, 84, 255)]]");
   assert.equal(lines[15], "minvalue must be less than or equal to maxvalue");
-  assert.equal(lines[16], "matrix_plot's cmap as a list of colors is not implemented in Sagebrush: use a colormap's name");
+  assert.equal(lines[16], "[[(255, 0, 0, 255), (0, 0, 255, 255)]]");
   // (matplotlib's Normalize(2, 2): every value 0, Greys' first color)
   assert.equal(lines[17], "[[(255, 255, 255, 255), (255, 255, 255, 255)]]");
   assert.equal(lines[18], "[[(68, 1, 84, 255), (68, 1, 84, 255)], [(68, 1, 84, 255), (68, 1, 84, 255)]]");
   assert.equal(lines[19], "True True [0.0, 1.0, 2.0, 3.0] [0.0, 1.0, 2.0] False");
   assert.equal(lines[20], "False False [0.0, 1.0, 2.0, 3.0] [0.0, 1.0, 2.0] True");
+});
+
+// rewritten from public sources: matplotlib's colorbar documentation and Sage's manual page on graphics arrays and
+// insets; the layout and the refusals are ours (design/sage-deviations/plotting.md)
+test("matrix_plot colorbars: beside a picture, with an overlay, in an array, two of them; refusals in words", () => {
+  const out = cli("--sage", "-c", `
+from matplotlib.colors import BoundaryNorm, Normalize
+V = [[0, 1, 2]]
+def bars(g):
+    panels, size = g._panels()
+    return [(len(p.primitives[0].bar.fields), [t for _, t in p.marks]) for p, _ in panels[1:]], size
+one, size = bars(matrix_plot(V, colorbar=True, cmap=['red', 'green', 'blue']))
+two, size2 = bars(matrix_plot(V, colorbar=True) + matrix_plot(V, colorbar=True, norm=BoundaryNorm([0, 1, 2], int(2))))
+print(one, len(two), size2[0] > size[0], size[1] >= 300)
+g = matrix_plot(V, colorbar=True)
+ends = lambda g: [(p.primitives[0].bar.scale.lo, p.primitives[0].bar.scale.hi) for p, _ in g._panels()[0][1:]]
+print(bars(g) == bars(g + point((1, 0))), ends(g + point((40, 40))))
+# every place lies on the figure, and no two of them overlap
+def apart(g):
+    boxes = [b for _, b in g._panels()[0]]
+    inside = all(x >= 0 and y >= 0 and x + w <= 1 + 1e-9 and y + h <= 1 + 1e-9 for x, y, w, h in boxes)
+    return inside and all(a[0] + a[2] <= b[0] + 1e-9 or b[0] + b[2] <= a[0] + 1e-9 or a[1] + a[3] <= b[1] + 1e-9 or b[1] + b[3] <= a[1] + 1e-9
+                          for i, a in enumerate(boxes) for b in boxes[:i])
+for o in ({}, {'colorbar_orientation': 'horizontal'}, {'colorbar_options': {'shrink': 0.5, 'extend': 'both', 'label': 'height'}}):
+    h = matrix_plot(V, colorbar=True, **o)
+    print(apart(h), apart(h + h), apart(h + matrix_plot(V, colorbar=True)))
+s = graphics_array([g, g + point((0, 0)), plot(x)])._svg()
+print(s.count('<image'), s.count('class="sb-panel"'))
+s = matrix_plot(V, colorbar=True, colorbar_options={'extend': 'both', 'label': 'height', 'ticks': [0, 2]})._svg()
+print('height' in s, '>1.00<' in s)
+class Falling(Normalize):
+    def __call__(self, v, clip=None):
+        return 1 - Normalize.__call__(self, v, clip)
+for o in ({'norm': 'symlog'}, {'norm': 'logit'}, {'norm': Falling(0, 2), 'colorbar': True}, {'colorbar': True, 'colorbar_options': {'aspect': 5}},
+          {'colorbar': True, 'colorbar_options': {'foo': 5}}, {'norm': 'nonorm'}, {'cmap': 5}, {'cmap': 'nomap'}, {'cmap': ['nocolor']},
+          {'norm': Normalize(0, 1), 'vmin': 0}, {'vmin': 2, 'vmax': 1, 'colorbar': True}):
+    try:
+        matrix_plot(V, **o)._svg()
+        print("drawn", o)
+    except Exception as e:
+        print(type(e).__name__, str(e)[:60])
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "[(3, ['0.00', '0.25', '0.50', '0.75', '1.00', '1.25', '1.50', '1.75', '2.00'])] 2 True True",
+    "True [(0.0, 2.0)]",
+    "True True True",
+    "True True True",
+    "True True True",
+    "4 5",
+    "True False",
+    "NotImplementedError matrix_plot does not support norm='symlog': give 'linear', '",
+    "NotImplementedError matrix_plot does not support norm='logit': give 'linear', 'l",
+    "NotImplementedError a colorbar needs a norm that rises from 0 to 1 without a jum",
+    "NotImplementedError colorbar_options=dict(aspect=...) is not supported",
+    "TypeError Colorbar.__init__() got an unexpected keyword argument 'foo'",
+    "ValueError Invalid norm str name; the following values are supported: l",
+    "TypeError cmap must be the name of a colormap, a list of colors or a m",
+    'RuntimeError Color map nomap not known (type "import matplotlib; list(mat',
+    "ValueError unknown color 'nocolor'",
+    "ValueError Passing a Normalize instance simultaneously with vmin/vmax i",
+    "ValueError minvalue must be less than or equal to maxvalue",
+  ]);
+});
+
+test("a colorbar's small ticks, its offset text and a matrix picture's column numbers are drawn and have their room", () => {
+  // (the plain panel of _graphics draws none of the small ticks, and leaves the numbers above no room: these are sage_plot_fields' own)
+  const out = cli("--sage", "-c", `
+import re, sys
+V = [[1, 2, 5], [10, 40, 90]]
+def tag(t):
+    return float(re.search(r' x="([^"]+)"', t)[1]), float(re.search(r' y="([^"]+)"', t)[1])
+for way, small in (('vertical', 'h2.3'), ('horizontal', 'v2.3')):
+    s = matrix_plot(V, norm='log', colorbar=True, colorbar_orientation=way)._svg()
+    marks = re.findall(r'M([0-9.]+) ([0-9.]+)' + small, s)
+    print(way, len(marks), len({m[1 if way == 'vertical' else 0] for m in marks}), len({m[0 if way == 'vertical' else 1] for m in marks}))
+    # their labels, where there is less than a decade
+    s = matrix_plot([[2, 3, 7]], norm='log', colorbar=True, colorbar_orientation=way)._svg()
+    print(re.findall(r'>([0-9])×10<', s))
+    # the offset text on the figure, above an upright bar or below a lying one
+    s = matrix_plot([[1000000, 1000001, 1000002]], colorbar=True, colorbar_orientation=way)._svg()
+    t = re.findall(r'<text[^>]*>[^<]*1e6[^<]*</text>', s)
+    w, h = [float(v) for v in re.search(r'viewBox="0 0 ([0-9.]+) ([0-9.]+)"', s).groups()]
+    left, top, wide, high = [float(v) for v in re.findall(r'data-box="([^"]+)"', s)[1].split()]
+    print(len(t), all(0 < tag(u)[0] <= w and 0 < tag(u)[1] <= h for u in t),
+          [tag(u)[1] < top if way == 'vertical' else tag(u)[1] > top + high for u in t])
+for size in (6, 10, 20):
+    s = matrix_plot(V, fontsize=size, title='TT')._svg()
+    top = float(re.search(r'data-box="[0-9.]+ ([0-9.]+)', s)[1])
+    texts = {re.sub('<[^>]*>', '', t): tag(t)[1] for t in re.findall(r'<text.*?</text>', s)}
+    em = size * 100 / 72
+    # number 2 names a column only: above the plot area and on the figure, the title above the numbers
+    print(size, em * 0.9 < texts['2'] < top, texts['TT'] < texts['2'] - 0.9 * em, texts['TT'] > 0)
+print([m for m in sys.modules if m.split('.')[0] == 'matplotlib'])
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "vertical 16 16 1", // 2, ..., 9, 20, ..., 90
+    "['2', '3', '4', '6']",
+    "1 True [True]",
+    "horizontal 16 16 1",
+    "['2', '3', '4', '6']",
+    "1 True [True]",
+    "6 True True True",
+    "10 True True True",
+    "20 True True True",
+    "[]",
+  ]);
+});
+
+test("poles are found beside a sample as well as between two; a jump, a steep line and a corner are none", () => {
+  const out = cli("--sage", "-c", `
+import math
+wrong = []
+for i in (9, 25):
+    for k in (0, 1, -1, 2, -30, 3000, 10**7):
+        c = -4 + 8*i/39.0
+        c += k*math.ulp(c)
+        for g, pieces in ((lambda t: 1/(t-c), 2), (lambda t: 1/(t-c)^2, 2), (lambda t: 1.0 if t > c else -1.0, 1), (lambda t: 1e6*(t-c), 1), (lambda t: abs(t-c), 1)):
+            n = len(plot(g, (-4, 4), detect_poles=True, randomize=False, plot_points=40))
+            if n != pieces:
+                wrong.append((i, k, pieces, n))
+print(wrong)
+# each branch stays on its side of the pole: no step from one side to the other, no sample at the pole itself
+for f, lo, hi in ((tan(x), 0, pi), (1/cos(x), 0, pi), (cot(x), -pi/2, pi/2), (1/x, -1, 1), (lambda t: 1/(t-1), -4, 4), (lambda t: 1/(t-1)^2, -4, 4), (sec(x), 0, 2*pi)):
+    G = plot(f, (lo, hi), detect_poles=True, randomize=False)
+    print([("-" if p.ydata[0] < 0 else "+") + ("-" if p.ydata[-1] < 0 else "+") for p in G], all(abs(y) < 1e6 for p in G for y in p.ydata),
+          max(sum(1 for u, v in zip(p.ydata, p.ydata[1:]) if u*v < 0 and abs(u - v) > 10) for p in G))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "[]",
+    "['++', '--'] True 0",
+    "['++', '--'] True 0",
+    "['--', '++'] True 0",
+    "['--', '++'] True 0",
+    "['--', '++'] True 0",
+    "['++', '++'] True 0",
+    "['++', '--', '++'] True 0",
+  ]);
+});
+
+test("a colorbar of a norm that clips has only the ticks inside its scale, not those outside at its ends", () => {
+  const out = cli("--sage", "-c", `
+import re
+import numpy as np
+from matplotlib.colors import Normalize, LogNorm
+class Own:
+    vmin = vmax = None
+    def autoscale_None(self, A):
+        self.vmin, self.vmax = float(A.min()), float(A.max())
+    def __call__(self, A):
+        if self.vmin is None:
+            self.autoscale_None(A)
+        return np.clip((A - self.vmin)/(self.vmax - self.vmin), 0, 1)
+def bar(rows, norm, **o):
+    svg = matrix_plot(rows, norm=norm, colorbar=True, ticks=[[], []], **o)._svg()
+    print([re.sub("<[^>]*>|\\u200b", "", t) for t in re.findall(r"<text[^>]*>(.*?)</text>", svg)])
+for c in (False, True):
+    bar([[12, 30, 48]], Normalize(clip=c))
+    bar([[2, 10, 50]], LogNorm(clip=c))
+    bar([[12, 30, 48]], Normalize(clip=c), colorbar_options={"ticks": [0, 12, 20, 48, 60]})
+bar([[12, 30, 48]], Own())
+`);
+  // (the ticks between the limits of the bar's axis are those of Sage 10.10's figure; which small ones have a label is
+  // matplotlib 3.11's rule, the same without clip)
+  const three = ["['15', '20', '25', '30', '35', '40', '45']", "['101', '2×100', '3×100', '4×100', '6×100', '2×101', '3×101', '4×101']", "['12', '20', '48']"];
+  assert.deepEqual(out.trim().split("\n"), [...three, ...three, three[0]]);
+});
+
+test("graphics_array: memory is asked for by its rows as well as its cells; multi_graphics places and draws insets", () => {
+  const out = cli("--sage", "-c", `
+import _capacity
+g = point((0, 0))
+real = _capacity.heap_figure
+def ask(**o):
+    try:
+        return repr(graphics_array([g], **o))
+    except MemoryError as e:
+        return type(e).__name__
+_capacity.heap_figure = lambda: 4 * 4 * 256
+print(ask(nrows=50), ask(ncols=50), ask(nrows=2, ncols=50), ask(nrows=2, ncols=2))
+_capacity.heap_figure = real
+print(ask(nrows=10**15), ask(ncols=10**15))
+import re
+def panels(p):
+    return [[float(v) for v in b.split()] for b in re.findall(r'data-box="([^"]*)"', p._svg())]
+red = circle((0, 0), 1, color='red')
+m = multi_graphics([plot(x, (x, 0, 1)), (red, (0.2, 0.55, 0.3, 0.3))])
+a, b = panels(m)
+print(a, b)
+s = m._svg()
+print(s.count('fill="white"'), multi_graphics([plot(x), (circle((0, 0), 1, transparent=True), (0.2, 0.5, 0.3, 0.3))])._svg().count('fill="white"'))
+k = panels(graphics_array([plot(x), plot(x^2)]).inset(red))
+print(len(k), k[2][0] > k[1][0])
+print(len(panels(graphics_array([g, g, g], ncols=2))), len(panels(graphics_array([matrix_plot([[0, 1]], colorbar=True), g]))))
+for f in (lambda: graphics_array([g, 1]), lambda: graphics_array([g, g]).__setitem__(slice(0, 1), [1]), lambda: graphics_array([g]).__setitem__(0, 1), lambda: multi_graphics([g]).append(1), lambda: graphics_array([g]).save('a.png', foo=1)):
+    try:
+        f()
+    except TypeError as e:
+        print(e)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "SagebrushMemoryError SagebrushMemoryError SagebrushMemoryError Graphics Array of size 2 x 2",
+    "SagebrushMemoryError SagebrushMemoryError",
+    // (0.125, 0.11, 0.775, 0.77) and (0.2, 0.55, 0.3, 0.3) of a canvas of 640 by 480, the circle's box square in the middle of its own
+    "[80.0, 57.6, 496.0, 369.6] [152.0, 72.0, 144.0, 144.0]",
+    "1 0",
+    "3 True",
+    "3 3",
+    "every element of array must be a Graphics object",
+    "every element of array must be a Graphics object",
+    "every element of array must be a Graphics object",
+    "a Graphics object is expected, not 1",
+    "Graphics.matplotlib() got an unexpected keyword argument 'foo'",
+  ]);
 });
 
 test("a framed plot with axes=False keeps its tick labels, as Sage draws it", () => {
@@ -495,6 +705,335 @@ g.pixel_size(u)
   assert.deepEqual(out.trim().split("\n"), Array(4).fill("True True True True"));
 });
 
+test("Sage extras: a rotated ellipse, an open elliptical sector and a disk outline", () => {
+  const [ellipse, arc, disk] = cli("--sage", "-c", `
+for g in [ellipse((0,0),2,1,angle=pi/2,fill=True,facecolor='red',edgecolor='green'),
+          arc((0,0),2,1,sector=(0,pi/4),color='red',xmin=0,xmax=2,ymin=0,ymax=2),
+          disk((0,1),2,(0,pi/2),fill=False,thickness=2)]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.match(ellipse, /data-xr="-1.0 1.0" data-yr="-2.0 2.0"/);
+  assert.match(ellipse, /Z" fill="red" stroke="green"/);
+  // The 45-degree ray intersects x^2/4 + y^2 = 1 at x = y = 2/sqrt(5).
+  const [, left, top, width, height] = /data-box="(\S+) (\S+) (\S+) ([^"]+)"/.exec(arc)!.map(Number);
+  const [, x, y] = /L([\d.]+) ([\d.]+)" fill="none" stroke="red"/.exec(arc)!.map(Number);
+  assert.ok(Math.abs(x - left - width / Math.sqrt(5)) < 0.01);
+  assert.ok(Math.abs(y - top - height * (1 - 1 / Math.sqrt(5))) < 0.01);
+  assert.match(disk, /M239.5 231L458.5 231L.*239.5 12Z" fill="none" stroke="blue" stroke-width="3"/);
+});
+
+test("Sage extras: histogram bins, bar widths, scatter markers and horizontal steps", () => {
+  const [bins, edges, bars, scatter, step, gaps] = cli("--sage", "-c", `
+data = [1,1,2,3,5,8]
+v = [(0,1),(1,3),(2,2)]
+for g in [histogram(data,bins=4), histogram(data,bins=[1,2,4,8]), bar_chart([1,3,2]),
+          scatter_plot([(1,4),(2,3),(4,7)]), plot_step_function(v), plot_step_function(v,vertical_lines=False)]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  const sizes = (svg: string) => [...svg.matchAll(/<rect [^>]*width="([\d.]+)" height="([\d.]+)" fill=/g)]
+    .map(m => [+m[1], +m[2]]);
+  assert.deepEqual(sizes(bins), [[152.5, 458], [152.5, 152.67], [152.5, 152.67], [152.5, 152.67]]);
+  assert.deepEqual(sizes(edges), [[87.14, 458], [174.29, 458], [348.57, 458]]);
+  assert.deepEqual(sizes(bars).map(r => r[1]), [146.79, 440.38, 293.59, 0]);
+  assert.equal(scatter.match(/<circle [^>]*r="4.91" fill="#fec7b8" stroke="black"/g)?.length, 3);
+  assert.match(step, /d="M12 470L317 470L317 12L622 12L622 241"/);
+  assert.deepEqual(gaps.match(/d="M[^"]+"/g), ['d="M12 470L317 470"', 'd="M317 12L622 12"']);
+});
+
+test("Sage extras: logarithmic axes and spacing", () => {
+  const out = cli("--sage", "-c", `
+K = dict(randomize=False,plot_points=3,adaptive_recursion=0)
+pts = [(1,1),(10,10),(100,100)]
+for g in [list_plot_semilogx(pts),list_plot_semilogy([2,4,8,16],base=2),list_plot_loglog(pts),
+          plot_semilogx(x,(x,1,100),**K),plot_semilogy(2^x,(x,0,4),**K),plot_loglog(x^3,(x,1,100),**K)]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.deepEqual(out.map(s => [s.includes('data-xlog="1"'), s.includes('data-ylog="1"')]),
+    [[true, false], [false, true], [true, true], [true, false], [false, true], [true, true]]);
+  assert.match(out[1], /data-yr="1\.0 24\.0"/);
+  assert.deepEqual([...out[1].matchAll(/cy="([\d.]+)"/g)].map(m => +m[1]), [370.11, 270.22, 170.32, 70.43]);
+  assert.match(out[5], /d="M25\.37 466\.56L317\.64 240\.84L609\.9 15\.11"/);
+  const ticks = cli("--sage", "-c", "print(list_plot_semilogy([1,3,9,27],base=3)._svg())");
+  assert.deepEqual([...ticks.matchAll(/>3<tspan [^>]*>(\d+)<\/tspan>/g)].map(m => +m[1]), [0, 1, 2, 3]);
+  assert.match(cli("--sage", "-c", `
+try: histogram([1,2], bins=10^12)
+except MemoryError as e: print(type(e).__name__)
+`), /SagebrushMemoryError/);
+});
+
+test("Sage extras: marker edges, axes fractions, outlines, fill and contour layers", () => {
+  const [point, text, polygon, fill, curves, region] = cli("--sage", "-c", `
+y = var("y")
+for g in [point((1,1),markeredgecolor="red",marker="s"),
+          text("hi",(0.25,0.75),axis_coords=True,xmin=0,xmax=100,ymin=0,ymax=100),
+          polygon([(0,0),(1,0),(1,1)],fill=False,edgecolor='red'),
+          parametric_plot((x,x^2),(x,0,1),fill=True,plot_points=3,adaptive_recursion=0,randomize=False),
+          implicit_plot(x*y,(x,-2,2),(y,-2,2),contours=[-1,0,1],plot_points=(17,13),color="red"),
+          region_plot(x>y,(x,-2,2),(y,-2,2),bordercol="red",plot_points=7)]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.match(point, /<rect [^>]*fill="blue" stroke="red"/);
+  assert.match(text, /<text x="164.5" y="126.5"/);
+  assert.match(polygon, /Z" fill="none" stroke="blue"/);
+  assert.match(fill, /Z" fill="#808080" fill-opacity="0.5".*stroke="blue"/);
+  assert.equal(curves.match(/stroke="red"/g)?.length, 3);
+  assert.match(region, /fill="blue".*stroke="red"/);
+});
+
+test("Sage integer contours preserve the zero set and zero widths suppress strokes", () => {
+  const [curves, edges, region, line] = cli("--sage", "-c", `
+y = var("y")
+X, Y = (x,-2,2), (y,-2,2)
+for g in [implicit_plot(x,X,Y,contours=2,plot_points=9),
+          implicit_plot(x,X,Y,contours=3,plot_points=9),
+          region_plot(x>y,X,Y,plot_points=9,borderwidth=0),
+          implicit_plot(x-y,X,Y,plot_points=9,linewidth=0)]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  const [, left, , width] = /data-box="(\S+) (\S+) (\S+) /.exec(curves)!.map(Number);
+  const xs = (svg: string) => [...svg.matchAll(/<path d="M([\d.]+) [^"]+" fill="none" stroke="blue"/g)]
+    .map(m => Math.round((4 * (+m[1] - left) / width - 2) * 100) / 100);
+  assert.deepEqual(xs(curves), [-1.5, 0, 1.5]);
+  assert.deepEqual(xs(edges), [-2, -1, 0, 1]);
+  assert.match(region, /fill="blue"/);
+  assert.doesNotMatch(region, /stroke="black"/);
+  assert.doesNotMatch(line, /stroke="blue"/);
+});
+
+test("Sage sector paths distinguish equal angles, a negative radius and clipped endpoints", () => {
+  const [arc, disk, signed, clipped] = cli("--sage", "-c", `
+for g in [arc((0,0),2,1,sector=(0,0)),disk((0,0),1,(0,0)),
+          disk((0,0),-2,(0,pi)),arc((0,0),2,1,sector=(0,pi/4))]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  const points = (svg: string) => [...svg.matchAll(/[ML]([-\d.]+) ([-\d.]+)/g)].map(m => [+m[1], +m[2]]);
+  assert.deepEqual(points(arc), [[622, 167.25], [622, 167.25]]);
+  assert.deepEqual(points(disk), [[239.5, 231], [458.5, 231], [458.5, 231]]);
+  assert.ok(points(signed).some(([, y]) => y > 231));
+  assert.ok(points(signed).every(([, y]) => y >= 231));
+  assert.match(clipped, /data-xr="1\.41421\d* 2.0" data-yr="0.0 0\.70710\d*"/);
+  assert.match(clipped, /clip-path=/);
+  assert.ok(points(clipped).at(-1)![0] < 0);
+});
+
+test("Sage histogram geometry and named refusals", () => {
+  const [cum, narrow, bottom, horizontal, log, aligned, ...errors] = cli("--sage", "-c", `
+for opts in [dict(cumulative=True),dict(rwidth=0.5),dict(bottom=1),dict(orientation='horizontal'),
+             dict(log=True),dict(range=(0,5),align="left")]:
+    print(histogram([1,2,3],bins=2,**opts)._svg(axes=False).replace(chr(10), ""))
+for options in [dict(bins='auto'),dict(histtype='step'),dict(stacked=True),dict(hatch='/')]:
+    try: histogram([[1,2],[3,4]],**options)
+    except NotImplementedError as e: print(e)
+`).trim().split("\n");
+  assert.match(cum, /data-yr="0 2".*clip-path=.*y="-217" width="305" height="687"/);
+  assert.match(narrow, /x="88.25" y="241" width="152.5"/);
+  assert.match(bottom, /y="12" width="305" height="229"/);
+  assert.match(horizontal, /width="610" height="229"/);
+  assert.match(log, /data-ylog="1"/);
+  assert.doesNotMatch(log, /height="0" fill=/);
+  assert.match(aligned, /data-xr="0.0 5.0".*x="-140.5" y="12" width="305"/);
+  assert.deepEqual(errors.map(s => s.split("=").shift()!.split(" ").pop()), ["bins", "histtype", "stacked", "hatch"]);
+});
+
+test("Sage log axes omit nonpositive points and label narrow ranges in each base", () => {
+  const [narrow, paired, ellipse, ...empty] = cli("--sage", "-c", `
+pts = [(5,5),(6,6),(7,7)]
+K = dict(randomize=False,plot_points=3,adaptive_recursion=0)
+for g in [list_plot_loglog(pts,base=2),list_plot_loglog(pts,base=[2,3]),ellipse((3,4),2,1,scale=("semilogy",2))]:
+    print(g._svg().replace(chr(10), ""))
+for g in [plot_semilogy(-x,(x,1,2),**K),plot_loglog(-x,(x,1,2),**K),list_plot_semilogy([-2,-1])]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.match(narrow, /data-xr="4.0 8.0" data-yr="4.0 8.0"/);
+  assert.deepEqual([...narrow.matchAll(/>2<tspan [^>]*>(\d+)<\/tspan>/g)].map(m => +m[1]), [2, 3, 2, 3]);
+  assert.match(paired, /data-xr="4.0 8.0" data-yr="3.0 9.0"/);
+  assert.match(ellipse, /data-ylog="1".*>2<tspan/);
+  for (const svg of empty) {
+    assert.match(svg, /data-ylog="1"/);
+    assert.doesNotMatch(svg, /<circle|<path/);
+  }
+});
+
+test("Sage per-point sizes and colors, implicit colormaps and zero hue", () => {
+  const [scatter, contour, ellipse, arc, bars, step] = cli("--sage", "-c", `
+y = var("y")
+for g in [scatter_plot([(1,2),(2,3)],facecolor=["red","blue"],markersize=[10,20]),
+          implicit_plot(x-y,(x,-2,2),(y,-2,2),cmap=["red"],plot_points=9),
+          ellipse((0,0),2,1,fill=True,hue=0),arc((0,0),2,1,hue=0,thickness=2),
+          bar_chart([1,2],hue=0),plot_step_function([(1,2),(2,1),(3,3)],hue=0,thickness=2)]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.match(scatter, /r="2.2" fill="red".*r="3.11" fill="blue"/);
+  assert.match(contour, /stroke="red"/);
+  for (const svg of [ellipse, bars]) assert.match(svg, /fill="#ff0000"/);
+  for (const svg of [arc, step]) assert.match(svg, /stroke="#ff0000" stroke-width="3"/);
+});
+
+test("Sage tangent curves, implicit color precedence and discrete contour shades", () => {
+  const [ten, twenty, positive, empty, named, listed, levels, gray] = cli("--sage", "-c", `
+y = var("y")
+X, Y = (x,-2,2), (y,-2,2)
+for g in [implicit_plot(-x^2,X,Y,plot_points=10), implicit_plot(-x^2,X,Y,plot_points=20),
+          implicit_plot(x^2,X,Y,plot_points=10), implicit_plot(-x^2-1,X,Y,plot_points=10),
+          implicit_plot(x,X,Y,plot_points=9,color='red',cmap='gray'),
+          implicit_plot(x,X,Y,plot_points=9,color='red',cmap=['blue']),
+          contour_plot(x,X,Y,plot_points=9,contours=2,fill=False),
+          contour_plot(x,X,Y,plot_points=9,contours=2,fill=False,cmap="gray")]:
+    print(g._svg(axes=False,frame=False).replace(chr(10), ""))
+`).trim().split("\n");
+  for (const [svg, root] of [[ten, 0.330128], [twenty, 0.229264], [positive, 0.330128]] as const) {
+    const [, left, top, w, h] = /data-box="(\S+) (\S+) (\S+) ([^"]+)"/.exec(svg)!.map(Number);
+    const path = /<path d="([^"]+)" fill="none" stroke="blue"/.exec(svg);
+    assert.ok(path, "missing tangent contour");
+    const lines = path[1].split("M").slice(1);
+    assert.equal(lines.length, 2);
+    const xs = lines.map(line => {
+      const points = line.split("L").map(pt => pt.split(" ").map(Number));
+      const ys = points.map(p => p[1]);
+      assert.ok(Math.abs(Math.min(...ys) - top) < 0.02 && Math.abs(Math.max(...ys) - top - h) < 0.02);
+      return 4 * (points[0][0] - left) / w - 2;
+    }).sort((a, b) => a - b);
+    assert.ok(Math.abs(xs[0] + root) < 0.001 && Math.abs(xs[1] - root) < 0.001);
+  }
+  const strokes = (s: string) => [...s.matchAll(/<path [^>]*stroke="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(strokes(empty), []);
+  for (const svg of [named, listed]) assert.deepEqual(strokes(svg), ["red"]);
+  assert.deepEqual(strokes(levels), ["#000000", "#808080", "#808080"]);
+  assert.deepEqual(strokes(gray), ["#404040", "#808080", "#c0c0c0"]);
+});
+
+test("Sage shallow implicit fields fill the sampled rectangle", () => {
+  const [quadratic, quartic, positive, boundary, steeper, invalid] = cli("--sage", "-c", `
+y = var("y")
+X, Y = (x,-1,1), (y,-2,2)
+for g in [implicit_plot(-x^2/10,X,Y,plot_points=10),
+          implicit_plot(-x^4,(x,-0.2,0.2),(y,-1,1)),
+          implicit_plot(x^2/10,X,Y,plot_points=(11,10),color="red"),
+          implicit_plot(x^2/9,X,Y,plot_points=10),
+          implicit_plot(x^2/8,X,Y,plot_points=10)]:
+    print(g._svg(axes=False,frame=False).replace(chr(10), ""))
+g = implicit_plot(x,(x,-2,2),Y,color=None,cmap=["red"],plot_points=9)
+try: print(g._svg())
+except TypeError as e: print(type(e).__name__)
+`).trim().split("\n");
+  for (const [svg, color] of [[quadratic, "blue"], [quartic, "blue"], [positive, "red"], [boundary, "blue"]]) {
+    const [, left, top, w, h] = /data-box="(\S+) (\S+) (\S+) ([^"]+)"/.exec(svg)!.map(Number);
+    const path = /<path d="M([^"]+)Z" fill="([^"]+)"/.exec(svg);
+    assert.ok(path, "missing filled contour");
+    assert.equal(path[2], color);
+    const corners = path[1].split("L").map(p => p.split(" ").map(Number));
+    assert.equal(corners.length, 4);
+    for (const x of [left, left + w]) for (const y of [top, top + h]) {
+      assert.ok(corners.some(([a, b]) => Math.abs(a - x) < 0.02 && Math.abs(b - y) < 0.02));
+    }
+  }
+  assert.match(steeper, /<path d="M[^M"]+M[^M"]+" fill="none" stroke="blue"/);
+  assert.equal(invalid, "TypeError");
+});
+
+test("Sage logarithmic tick labels and positive histogram baselines", () => {
+  const [density, joined, narrow, baseline] = cli("--sage", "-c", `
+for g in [histogram([1,2,3],bins=2,density=True,log=True),
+          list_plot_semilogy([0,2,3,4],plotjoined=True), list_plot_semilogy([0,5,5.2,5.4]),
+          histogram([1,2,3],bins=2,log=True,bottom=1)]:
+    print(g._svg().replace(chr(10), ""))
+`).trim().split("\n");
+  const labels = (s: string) => [...s.matchAll(/<text [^>]*text-anchor="end"[^>]*>([^<]+)/g)].map(m => m[1]);
+  assert.deepEqual(labels(density), ["0.35", "0.40", "0.45", "0.50", "0.55", "0.60", "0.65"]);
+  assert.deepEqual(labels(joined), ["2×10", "3×10", "4×10"]);
+  assert.equal(joined.match(/×10<tspan [^>]*>0<\/tspan>/g)?.length, 3);
+  assert.deepEqual(labels(narrow), ["5×10", "5.1×10", "5.2×10", "5.3×10", "5.4×10", "5.5×10"]);
+  assert.match(baseline, /data-yr="1\.0 2\.04"/);
+  assert.deepEqual(labels(baseline), ["1.0", "1.2", "1.4", "1.6", "1.8", "2.0"]);
+});
+
+test("Sage histogram transparency and group outlines", () => {
+  const [rgba, grouped] = cli("--sage", "-c", `
+for g in [histogram([1,1,2],bins=2,color=[(1,0,0,0.5)]),
+          histogram([[1,2],[3,4]],bins=2,color=("red","blue"),edgecolor=["green","black"])]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  const paints = (s: string) => [...s.matchAll(/<rect [^>]*fill="([^"]+)" stroke="([^"]+)"/g)].map(m => m.slice(1));
+  assert.deepEqual(paints(rgba), [["rgba(255, 0, 0, 0.5)", "black"], ["rgba(255, 0, 0, 0.5)", "black"]]);
+  assert.deepEqual(paints(grouped), [["red", "green"], ["red", "green"], ["blue", "black"], ["blue", "black"]]);
+});
+
+test("Sage scatter inherited edges and default faces", () => {
+  const [green, mixed, squares] = cli("--sage", "-c", `
+pts = [(1,1),(2,2)]
+for g in [scatter_plot(pts,facecolor="green",edgecolor="face"),
+          scatter_plot(pts,facecolor=["red","blue"],edgecolor="face"),
+          scatter_plot(pts,marker="s",facecolor=None)]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.equal(green.match(/<circle [^>]*fill="green" stroke="green"/g)?.length, 2);
+  assert.match(mixed, /fill="red" stroke="red".*fill="blue" stroke="blue"/);
+  assert.equal(squares.match(/<rect [^>]*fill="#1f77b4" stroke="black"/g)?.length, 2);
+});
+
+test("Sage log powers, nonpositive endpoints and clipped joins", () => {
+  const [decimal, binary, lower, upper, joined, across, points] = cli("--sage", "-c", `
+for g in [list_plot_semilogy([2,4,8,16]), list_plot_semilogy([5,6,7],base=2,ymin=5,ymax=7),
+          list_plot_semilogy([1,2,3],ymin=0), list_plot_semilogx([(1,1),(3,2)],xmax=-1),
+          list_plot_semilogy([1,-1,2],plotjoined=True,axes=False),
+          list_plot_semilogx([(1,1),(0,2),(2,3)],plotjoined=True,axes=False),
+          list_plot_semilogy([1,-1,2],axes=False)]:
+    print(g._svg().replace(chr(10), ""))
+`).trim().split("\n");
+  const labels = (svg: string) => [...svg.matchAll(/>(\d+)<tspan [^>]*>(\d+)<\/tspan>/g)].map(m => m.slice(1));
+  assert.deepEqual(labels(decimal), [["10", "0"], ["10", "1"]]);
+  assert.deepEqual(labels(binary), [["2", "2"], ["2", "3"]]);
+  assert.match(lower, /data-yr="0\.9465508\d* 3\.06"/);
+  assert.match(upper, /data-xr="1\.04 3\.1694019\d*"/);
+  for (const [svg, axis, edge] of [[joined, 1, 470], [across, 0, 12]] as const) {
+    const d = /<path d="([^"]+)" fill="none"/.exec(svg)![1];
+    assert.equal(d.replace(/[^ML]/g, ""), "MLML");
+    const coords = d.split(/[ML]/).slice(1).map(p => p.split(" ").map(Number));
+    assert.equal(coords[1][axis], edge);
+    assert.equal(coords[2][axis], edge);
+    assert.ok(Math.abs(coords[1][1 - axis] - coords[2][1 - axis]) > 400);
+  }
+  assert.equal(points.match(/<circle /g)?.length, 2);
+});
+
+test("Sage log histogram limits, dataset paints and bar chart viewport", () => {
+  const [equal, cum, grouped, single, rgb, bars, constant] = cli("--sage", "-c", `
+for g in [histogram([1,1,2,2],bins=2,log=True), histogram([1,2,3],bins=2,cumulative=True,log=True),
+          histogram([[1,2],[3,4]],bins=2,color=("red","blue")), histogram([1,2],bins=2,color=["red"]),
+          histogram([1,2],bins=2,color=(1,0,0)), bar_chart([2,4]), bar_chart([2,2])]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.match(equal, /data-yr="0\.8912509\d* 2\.04"/);
+  assert.match(cum, /data-yr="0\.9465508\d* 2\.04"/);
+  const heights = [...equal.matchAll(/<rect [^>]*height="([\d.]+)" fill=/g)].map(m => +m[1]);
+  assert.equal(heights.length, 2);
+  assert.ok(heights.every(h => h > 445 && h < 458));
+  const fills = (s: string) => [...s.matchAll(/<rect [^>]*fill="([^"]+)"/g)].map(m => m[1]);
+  assert.match(grouped, /data-xr="0 4.0"/);
+  assert.deepEqual(fills(grouped), ["red", "red", "blue", "blue"]);
+  assert.deepEqual(fills(single), ["red", "red"]);
+  assert.deepEqual(fills(rgb), ["#ff0000", "#ff0000"]);
+  assert.match(bars, /data-xr="-0\.04 2\.04" data-yr="1\.96 4\.04".*clip-path=/);
+  assert.match(constant, /data-yr="0\.96 3\.04"/);
+  const ys = [...bars.matchAll(/<rect [^>]*y="([\d.]+)" [^>]*fill=/g)].map(m => +m[1]);
+  assert.deepEqual(ys, [461.19, 20.81]);
+});
+
+test("Sage scatter outlines and ellipse stroke width", () => {
+  const [pentagon, hexagon, plus, ellipse] = cli("--sage", "-c", `
+for m in ("p", "h", "P"):
+    g = scatter_plot([(1,1),(2,2)],marker=m,facecolor=["red","blue"],markersize=[10,20])
+    print(g._svg(axes=False).replace(chr(10), ""))
+print(ellipse((0,0),2,1,thickness=2)._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  for (const [svg, sides] of [[pentagon, 5], [hexagon, 6], [plus, 12]] as const) {
+    const shapes = [...svg.matchAll(/<path d="M([^"]+)Z" fill="([^"]+)"/g)];
+    assert.deepEqual(shapes.map(m => m[2]), ["red", "blue"]);
+    for (const shape of shapes) assert.equal(shape[1].split("L").length, sides);
+  }
+  assert.match(ellipse, /stroke="blue" stroke-width="3"/);
+});
+
 test("Sage renders reversed contours, complex phase images and styled polar curves", () => {
   const dir = mkdtempSync(join(tmpdir(), "sbplot-"));
   try {
@@ -526,4 +1065,14 @@ a.save('${dir}/automatic.svg', axes=False)
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("Sage stroke scaling applies once to both the primitive and its legend", () => {
+  const svgs = cli("--sage", "-c", `
+opts = dict(color="red", thickness=2, legend_label="curve")
+for g in [polar_plot(1,(x,0,pi),**opts), ellipse((0,0),2,1,**opts), disk((0,0),1,(0,pi),**opts)]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.equal(svgs.length, 3);
+  for (const svg of svgs) assert.equal(svg.match(/stroke="red" stroke-width="3"/g)?.length, 2);
 });

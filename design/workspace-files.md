@@ -52,7 +52,7 @@
 | A board's pictures | IndexedDB `sagebrush-board-images` | the picture's name | web/board/images.ts:28 |
 | Slow code outputs (a cache) | IndexedDB `sagebrush-outputs` | | web/board/outcache.ts:164 |
 | Remote and CoCalc boards (a cache) | IndexedDB, `IdbDocCache` | | web/board/cached.ts:82-95; bounded open in web/board/idb-open.ts |
-| The last notebook, its language | localStorage `sagebrush-current`, `sagebrush-mode` | | web/index.html:1950-2049 |
+| The last notebook, its language (each tab's own notebook, which its reload opens) | localStorage `sagebrush-current`, `sagebrush-mode` (sessionStorage `sagebrush-tab-notebook`) | | web/index.html:1950-2049 |
 | Shared collections | R2 and D1 on the server; served from the configured files origin (`web/content-domains.mts`) at `/c/<collection>/<sha256>` | collection id and version hash | design/sharing.md; web/share/, web/files/ |
 
 **One rule from stores.js:47-52 carries over:** an existing database is never upgraded, because an older tab or the installed app would block the upgrade. Every new store therefore goes in a **new database**.
@@ -743,7 +743,7 @@ The index of step 1 (§2.2) is this API. It is written once (`web/workspace/api.
    - Driving a page by CDP stays for headless automation only: it would need the person's profile run with a debugging port, which is itself an attack surface. (Proposed by the python agent, Oct 19.)
    - The wire protocol is `design/workspace-agent-protocol.md`.
    - **With sync,** they talk to the sync service directly (surface 3).
-3. **Anywhere, with sync:** an authenticated agent endpoint on the sync service (§7.3), which relays (design/agent-endpoint.md §4).
+3. **Anywhere, with sync:** an authenticated agent endpoint on the sync service (§7.3). Built for `list` and `stat` only, and removed since: it needed an index the server could read.
    - Under end-to-end encryption the server can't read the workspace, so it admits a request only by the grant's token, rate and expiry, and forwards it opaquely to an online, trusted device of the person's: an open tab, the desktop app, the sagebrush CLI or an Autonomous VM.
    - That device checks the grant's sealed scope, does the verb through this API, and makes the signed, sealed ops or patches, credited to the agent.
    - This lets cocalc.ai agents, or Claude Code and Codex running anywhere, work in a person's workspace without a page open, as long as one of the person's devices is online. When none is, the request waits ("waiting for one of your devices"); the server never answers it from its own copy.
@@ -803,7 +803,7 @@ Each needs **either an explicit confirmation from the person at the time, or a s
   - **may run code**, or not (§8.3);
   - an expiry, and a rate limit.
 - **The token** is held by the account object, which stores only its hash. Revoking it takes effect immediately and closes the agent's sockets.
-- **Every request** is checked against the grant, and logged: time, agent, verb, path. Under end-to-end encryption, the server checks only the token, rate, expiry and revocation; the person's device that answers checks the scope and writes the log row, encrypted (design/agent-endpoint.md §3, §8).
+- **Every request** is checked against the grant, and logged: time, agent, verb, path. Under end-to-end encryption, the server checks only the token, rate, expiry and revocation; the person's device that answers checks the scope and writes the log row, encrypted.
 - **An "Agents with access" panel,** in the Sync panel and in the file browser's ⋯, lists every grant with its scope and last use, its log, and Revoke.
 - A file an agent can see shows a small marker in the browser.
 - **The rule from the start of §8 holds here:** nothing leaves the device unless sync is on and a grant exists. An in-page agent (surface 1) is the exception only because it *is* the person's own page.
@@ -984,3 +984,29 @@ Steps 1 to 6 don't depend on sync. Step 1 includes `window.sagebrush.workspace` 
 - "Free space used by old copies" is offered, never automatic;
 - the File menu as in §3;
 - sync entirely on Cloudflare, built to scale.
+
+## My files: which account a change is of
+
+A browser's files can be one account's copy of its My files (`web/workspace/my-files-bind.ts`). Only that account's changes go
+to its Cloud; what can't be told is kept in this browser, held back, and asked about ("Move them to Cloud").
+
+- **When.** `web/workspace/signed-in.ts` keeps who was signed in here from when to when, as the pages read it. A change made in
+  another account's time is not the files' account's. The list is bounded, but nothing drops off it: two times that follow each
+  other become one, and one that covers two accounts is nobody's own.
+- **Seen to.** Once a copy has everything in Cloud, the other accounts' times that ended by then no longer count *for that
+  copy*: noted with it (`myfiles-past:<vid>`), never in the shared list.
+- **A page that stays open.** Each page keeps, from before it opens the files, which account was in last and the number of that
+  change (`accountsSeen`). Once another account has been in (`othersSince`), whoever is in by then, the page writes nothing
+  more: asked before the workspace's lock, with it, and in the change's own transaction (a notebook's and a board's contents
+  have one of their own, which asks; their entry's then only notes what is written). It says so, and what is typed in it
+  is still there to be copied. The same account, signed out and in again, is no change; nor is the first one a page reads, if it
+  is the files' own. Room is kept in the browser's storage for this (`sagebrush-signed-in-room`), so it's written also when
+  that is full.
+- **What a page keeps outside the files.** A board's pending copy, the LaTeX editor's draft, the text of a file open beside a
+  chat and TimeTravel's versions would be taken for the files' account's own by the next page. So none is written on such a
+  page either; one from before the change of account stays as it is. While the files are closed, boards made and examples
+  changed are kept apart, as notebooks are (`sagebrush-signed-out-board:`), and what is typed in a notebook then comes along
+  only if no other account has been in since its page began, or since nobody was signed in (`typed-kept.ts`).
+- **What isn't known.** All this goes by what the pages here have read. An account that was signed in and out again without any
+  page having had an answer who it is leaves no trace, and what was typed meanwhile in a page already open counts as the files'
+  account's.
