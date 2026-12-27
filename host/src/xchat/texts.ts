@@ -6,12 +6,14 @@ import type { LogEvent } from "../chats/log.ts";
 import { INVISIBLE } from "../checks/checks.ts";
 import { scrubCredentials } from "../secrets.ts";
 
-/** `shown`: the text as it's read, every credential's shape replaced (shownOf), once it was asked for; `id`: a message's own */
-export type Text = { seq: number; t: number; who: string; text: string; shown?: string; id?: string };
+/** `entry`, `part`: where the page shows it (its message or turn, and the message's id in that turn); none: it doesn't.
+ *  `shown`: the text as it's read, every credential's shape replaced (shownOf), once it was asked for; `id`: a message's own */
+export type Text = { seq: number; t: number; who: string; text: string; entry?: string; part?: string; shown?: string; id?: string; /** of a sensor's new session (agents/fresh.ts), not of the conversation's agent */ fresh?: true };
 /** who a tool call's line is by */
 export const TOOL = "the agent's tool";
-export type Texts = { last: number; texts: Text[]; partial: Map<string, { x: Text | null; rev: number }>; chars: number };
-export const noTexts = (): Texts => ({ last: 0, texts: [], partial: new Map(), chars: 0 });
+/** `ours`: the last event of a turn of an agent of this computer's (Claude Code, Codex), not of an open model */
+export type Texts = { last: number; ours: number; texts: Text[]; partial: Map<string, { x: Text | null; rev: number }>; chars: number; /** the messages new sessions answer, and those sessions' turns */ fresh: Set<unknown> };
+export const noTexts = (): Texts => ({ last: 0, ours: 0, texts: [], partial: new Map(), chars: 0, fresh: new Set() });
 
 /** Every kind of line break a "\n", invisible characters dropped. */
 export const visible = (s: string) => s.replace(/\r\n?|[\u0085\u2028\u2029\v\f]/g, "\n").replace(INVISIBLE, "");
@@ -26,14 +28,17 @@ export const takenBack = (e: LogEvent) => e.method === "chat.receipt" && e.param
 export function addText(c: Texts, e: LogEvent) {
   const p = e.params as any;
   c.last = e.seq;
-  const push = (who: string, text: string) => { if (!text) return; const x: Text = { seq: e.seq, t: e.t, who, text }; c.texts.push(x); c.chars += text.length; return x; };
+  const push = (who: string, text: string, entry?: unknown, part?: string) => { if (!text) return; const x: Text = { seq: e.seq, t: e.t, who, text, ...(typeof entry === "string" ? { entry } : {}), ...(part !== undefined ? { part } : {}), ...(c.fresh.has(p.turn_id ?? p.id) ? { fresh: true as const } : {}) }; c.texts.push(x); c.chars += text.length; return x; };
   const say = (x: Text, text: string) => { c.chars += text.length - x.text.length; x.text = text; delete x.shown; };
   if (e.method === "chat.message" && typeof p.text === "string") {
-    const x = push(p.author === "agent" ? `@${String(p.from ?? "an agent").slice(0, 40)}` : p.author === "host" ? "this host" : "the person", p.text);
+    if (p.fresh) c.fresh.add(p.id).add(p.turn_id ?? p.id);
+    const x = push(p.author === "agent" ? `@${String(p.from ?? "an agent").slice(0, 40)}` : p.author === "host" ? "this host" : "the person", p.text, p.author === "agent" ? undefined : p.id);
     if (x && typeof p.id === "string") x.id = p.id;
   } else if (takenBack(e)) c.texts = c.texts.filter((x) => x.id !== p.id || ((c.chars -= x.text.length), false));
   else if (e.method === "turn.event" && p.event && typeof p.event === "object") {
     const ev = p.event;
+    if (p.agent !== "open") c.ours = e.seq;
+    if (ev.type === "turn_started" && Array.isArray(p.messages) && p.messages.some((m: unknown) => c.fresh.has(m))) c.fresh.add(p.turn_id);
     // (a message's text: a revision starts it again; each delta of that revision is appended)
     const key = `${p.turn_id}:${ev.message}`;
     if (ev.type === "message_revised") {
@@ -44,7 +49,7 @@ export function addText(c: Texts, e: LogEvent) {
       const had = c.partial.get(key), rev = Number(ev.revision) || 0;
       if (had?.x && rev > had.rev) { say(had.x, ""); had.rev = rev; }
       if (had?.x) say(had.x, had.x.text + ev.text);
-      else { const x = push("the agent", ev.text); if (x) c.partial.set(key, { x, rev }); }
+      else { const x = push("the agent", ev.text, p.turn_id, String(ev.message)); if (x) c.partial.set(key, { x, rev }); }
     } else if (ev.type === "tool_call_started" && typeof ev.summary === "string") {
       const x = push(TOOL, `${String(ev.name ?? ev.tool ?? "tool").slice(0, 40)}: ${ev.summary}`);
       if (x) c.partial.set(`${p.turn_id}:tool:${String(ev.call)}`, { x, rev: 0 });
