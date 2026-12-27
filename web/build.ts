@@ -690,7 +690,14 @@ const UPSTREAM_FILES: string[] = [];
 const katexDir = join(here, "..", "node_modules", "katex", "dist");
 const KATEX = ["katex/katex.min.css", ...readdirSync(join(katexDir, "fonts")).filter((f) => f.endsWith(".woff2")).sort().map((f) => "katex/fonts/" + f)];
 mkdirSync(join(DIST, "katex", "fonts"), { recursive: true });
-for (const f of KATEX) copyFileSync(join(katexDir, f.slice("katex/".length)), join(DIST, f));
+// Deliver the typefaces with the stylesheet. A separate font request can finish after the three-second
+// fallback and move every line of a long document. Keep the individual files for pages linking them directly.
+{
+  const { katexFontsInline } = await import("./board/export.ts");
+  const css = katexFontsInline(readFileSync(join(katexDir, "katex.min.css"), "utf8"), (f) => "data:font/woff2;base64," + readFileSync(join(katexDir, f)).toString("base64"));
+  writeFileSync(join(DIST, "katex", "katex.min.css"), css);
+  for (const f of KATEX) if (f.endsWith(".woff2")) copyFileSync(join(katexDir, f.slice("katex/".length)), join(DIST, f));
+}
 // The atlas (web/atlas): its page script and engine worker, and llms.txt.
 // Its pages are rendered by the site's Worker; its data (web/dist/atlas/data)
 // comes from scripts/build-atlas.mjs and is not in git.
@@ -841,8 +848,8 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
 // the exported board's page with every part inline but the document, which
 // its parent posts (export.ts frameHtml)
 {
-  const { frameHtml, katexFontsInline } = await import("./board/export.ts");
-  const css = katexFontsInline(readFileSync(join(DIST, "katex", "katex.min.css"), "utf8"), (f) => "data:font/woff2;base64," + readFileSync(join(DIST, "katex", f)).toString("base64"));
+  const { frameHtml } = await import("./board/export.ts");
+  const css = readFileSync(join(DIST, "katex", "katex.min.css"), "utf8");
   mkdirSync(join(DIST, "frame", "board"), { recursive: true });
   // (the page without sync, for the frame (inlined) and for exports: dist/board/board-nosync.js, which the site's
   // "Download as HTML" fetches beside board.js (export.ts), so an export click fetches less than board.js, never the

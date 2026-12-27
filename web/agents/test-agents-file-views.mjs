@@ -805,6 +805,30 @@ try {
   await look("off.md"); if (!(await ev(`!!${shown}.querySelector('.mb-edit textarea')`))) await edit(".mb-edit textarea");
   ok("FV-md-off", await ev(`!!${shown}.querySelector('.mb-edit textarea') && !${shown}.querySelector('.me') && ${plain}.hidden`), "?editor=plain: a file's plain editor too");
 
+  // A cold start. Hold font requests past the three-second fallback. Write in the chat while the file is loading.
+  FILES["/long.md"] = Array.from({ length: 80 }, (_, i) => "Paragraph " + i + " with $x^2 + \\mathbb{Q} + \\frac{1}{a}$ and words after the formula.").join("\n\n") + "\n\nFinish.";
+  await send("Network.setCacheDisabled", { cacheDisabled: true });
+  await fresh(1440, "&ui=next"); await register(); await until(`!!${row("long.md")}`);
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*KaTeX_*" }] });
+  await press(row("long.md"));
+  await until(`!!${shown}?.querySelector(".place-view p")`);
+  await ev(`(document.querySelector("#editor .mb-block").click(), document.querySelector("#editor textarea").focus(), true)`);
+  await send("Input.insertText", { text: "Draft $x^2+1$ ending." });
+  await ev(`(document.querySelector("#editor textarea").blur(), true)`);
+  const draftWords = () => ev(`(${positions})(document.querySelector('#editor'), document.querySelector('#editor'))`);
+  const readable = await ev(`${shown}.querySelector(".place-view p").checkVisibility({ visibilityProperty: true, opacityProperty: true })`);
+  await until(`${shown}.querySelectorAll(".place-view .katex").length === 80 && !!document.querySelector("#editor .katex")`, 8500);
+  const fileAt = await atWords(), draftAt = await draftWords();
+  await send("Fetch.disable");
+  await ev(`document.fonts.ready.then(() => true)`);
+  const fileShift = shifts(fileAt, await atWords()), draftShift = shifts(draftAt, await draftWords());
+  ok("FV-md-cold", readable && !!fileAt.Finish && !fileShift.length, "a cold start with 80 formulas: readable, then still when the fonts arrive", fileShift.slice(-3));
+  ok("FV-md-draft", !!draftAt.ending && !draftShift.length, "the draft beside it stays put too", draftShift.slice(-3));
+  await press(toggle); await until(`${shown}.querySelectorAll(".me-c .katex").length === 80`);
+  const editShift = shifts(fileAt, await atWords());
+  ok("FV-md-cold-edit", !editShift.length, "the same long file on Edit", editShift.slice(-3));
+  await send("Network.setCacheDisabled", { cacheDisabled: false });
+
   // ---- the classic UI: its pane head as it was
   await fresh(1440, "&ui=classic");
   ok("FV-classic", (await ev(`document.body.classList.contains('ui-next')`)) === false, "the classic UI is the one shown");
