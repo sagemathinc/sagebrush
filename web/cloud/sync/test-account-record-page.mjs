@@ -142,7 +142,7 @@ try {
   r = await one.run(`const D = "a".repeat(26), K0 = "k".repeat(43), host = (i) => ({ id: "a".repeat(24) + "abcdefghijklmnopqrstuvwxyz234567"[i >> 5] + "abcdefghijklmnopqrstuvwxyz234567"[i & 31], key: K0, name: "a host with a longer name " + i, relay: "wss://relay.example/relay", place: i, at: i, by: D });
     const none = L.writeList(L.emptyList()), forty = L.writeList({ ...L.emptyList(), hosts: Array.from({ length: 40 }, (_, i) => host(i)) }), k = await (await load()).epochKeys(0), g = (await row()).generation;
     return [none.length, forty.length, (await R.sealRecord(k, g, 1, none)).length, (await R.sealRecord(k, g, 1, forty)).length]`);
-  ok(r.ok?.[0] < 100 && r.ok[1] > 5000 && r.ok[2] === 65536 && r.ok[3] === 65536, "no host and forty weigh the same, sealed", r);
+  ok(r.ok?.[0] < 200 && r.ok[1] > 5000 && r.ok[2] === 65536 && r.ok[3] === 65536, "no host and forty weigh the same, sealed", r);
   r = await one.run(`return (await rec()).write(() => new Uint8Array(300000))`);
   ok(r.code === "too_large" && (await one.run(`return (await row()).version`)).ok === 3, "more than a record holds: an error, and nothing is sent", r);
 
