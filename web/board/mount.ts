@@ -100,6 +100,8 @@ export interface BoardStore {
    * board still shows what it showed when this came (no edit meanwhile, while its pictures were read); `f` resolves
    * to false when it stood down.  Returns: stop. */
   subscribe?(f: (doc: BoardDoc, notice?: string, from?: { held?: true; fenced?: true }) => unknown): () => void;
+  /** Apply an undo or redo over intervening changes from this store. Without it, forget those steps. */
+  rebase?(base: BoardDoc, target: BoardDoc, now: BoardDoc): BoardDoc | null;
   /** Whether Edit is offered (`hidden`: not at all) and allowed now (not: left, with `why` said), as it
    * changes, the current state at once.  None: always.  Returns: stop. */
   editing?(f: (s: { allowed: boolean; hidden?: boolean; why?: string }) => void): () => void;
@@ -1567,12 +1569,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     remember(prev);
   }, (d) => pageOf(d, pageIx));
   editor.isActive = mine;
+  editor.rebase = host.store?.rebase;
   editor.which = () => loadGen;
   // a document from elsewhere (the store's: another person's change, or the
   // remote's, newer than the copy shown first): shown in place, the same
   // document (its camera, outputs and history kept), once the first is; the
-  // undo steps before it forgotten, so that an undo cannot write the older
-  // document back over it
+  // undo steps rebased or forgotten so they cannot overwrite it
   // (one after another: an older one never drawn over a newer; resolved once shown, for the store)
   let elsewhere: Promise<unknown> = opened ?? Promise.resolve();
   const unsubscribe = host.store?.subscribe?.((d, note, from) => {
@@ -1592,7 +1594,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         $("runpaused").title = wasTitle;
         return false;
       }
-      editor.forget();
+      editor.elsewhere(prev);
       remember(prev);
       if (note) say(note);
       return true;
@@ -2849,6 +2851,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
      * the host leaves the board, whichever way (the correctness review's CORR-BCD-1). */
     keepWriting: () => editor.keepAll(),
     writing: () => editor.writing,
+    busy: () => editor.busy(),
     /** Its code's interpreters (codes.ts), and a Stop for what runs in them. */
     kernel: () => code?.kernel() ?? "",
     stop: () => code?.interrupt(),

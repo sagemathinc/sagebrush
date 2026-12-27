@@ -55,6 +55,7 @@ import { boardPictureFiles, copyBoardPictures, filePictureNames } from "../works
 import { BoardHistory, SCHEMA, fromRecords, type HistoryModule, type Records } from "./history";
 import { BoardRecordStore, boardKind, journalId } from "./journal";
 import { canon, boardMerge3 } from "./merge";
+import { editRecords, fromEditRecords } from "./lossless";
 // (a TimeTravel version's merge (history.ts recordInto): the journal's ledger, no deadline, the same on every device)
 const pageMerge = (base: any[], head: any[], local: any[]) => boardMerge3(base, head, local, { work: 2_000_000 });
 import { mountBoard, type BoardHost, type BoardTimeTravel } from "./mount";
@@ -729,6 +730,7 @@ if (fromParent) {
             // changes may name pictures this browser doesn't hold, fetched before they are shown)
             const p = m.pictures === "by-reference" ? (pics = new PictureChannel((x, t) => port.postMessage(x, t ?? []), { blob: (n) => host.images.blob(n), put: (b) => host.images.put(b) })) : null;
             const ch = (editCh = new EditChannel(m.text, revision, (x) => port.postMessage(x), {
+              busy: () => mountedYet ? mounted.busy() : null,
               // (resolved once the editor shows it: the channel takes the user's actions against what they see)
               show: (d, note) => {
                 const toEditor = () => Promise.all([...editSubs].map((f) => f(d, note)));
@@ -1561,6 +1563,10 @@ const host: BoardHost = {
     } : {}),
     // (a frame: the host's changes, and whether Edit is offered at all)
     ...(fromParent ? {
+      rebase(base: BoardDoc, target: BoardDoc, now: BoardDoc) {
+        const r = pageMerge(editRecords(base), editRecords(target), editRecords(now));
+        return "refused" in r || r.reports.length ? null : fromEditRecords(r.records);
+      },
       subscribe(f: (d: BoardDoc, notice?: string) => void | Promise<void>) { editSubs.add(f); return () => { editSubs.delete(f); }; },
       editing(f: (s: EditingState) => void) { editingSubs.add(f); f(editingNow); return () => { editingSubs.delete(f); }; },
     } : {}),
