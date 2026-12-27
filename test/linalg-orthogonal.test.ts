@@ -190,13 +190,34 @@ print(p[0, 1], abs((a @ p)[0, 1]) < 1e-12, abs(p[2:, 2:] / [[2e7, -1], [-1e7, 1]
 print(np.linalg.pinv(np.diag([np.nan, 0]), hermitian=True).tolist())
 t = 1e-14
 print(abs(np.linalg.pinv(np.array([[0, t, 0], [0, t, 1], [0, 0, 1], [1, 0, 1]]))[1, 3]) < 1e-9)
-# (50 columns at most are looked at for small values)
+# (what the bidiagonal form loses is looked for in 50 columns at most)
 for n in (50, 51):
     a = np.eye(n) * 1e142
     a[0, 2], a[1, 1], a[2, 1] = 1e142, 1, 5e141
     e = np.eye(n)
     e[0, 0], e[0, 1] = 1e-20, 1
-    # (of the last NumPy finds the small value at every size)
+    # (of the last the bidiagonal form keeps it)
     print(n, *(abs(np.linalg.svdvals(x)[-1] / s - 1) < 1e-9 for x, s in ((a, (2 / 3) ** .5), (np.vstack([a, a[:40] * 0]), (2 / 3) ** .5), (e, 5e-41 ** .5))))
-`, "['0'] 1 inf\n['7.071068e-31', '3.162278e-31'] 1 1.414214e+31\n['4.472136e-251'] 2 inf\n['1', '4.472136e-08', '1e-20'] 4 2.236068e+20\n-1.0 True True\n[[0.0, 0.0], [0.0, 0.0]]\nTrue\n50 True True True\n51 False False False\n");
+`, "['0'] 1 inf\n['7.071068e-31', '3.162278e-31'] 1 1.414214e+31\n['4.472136e-251'] 2 inf\n['1', '4.472136e-08', '1e-20'] 4 2.236068e+20\n-1.0 True True\n[[0.0, 0.0], [0.0, 0.0]]\nTrue\n50 True True True\n51 False False True\n");
+});
+
+// (the least singular value of each by 420 digits)
+test("small singular values of matrices of more than 50 columns, with their vectors", () => {
+  run(HEAD + `
+def show(a, least):
+    u, s, vh = np.linalg.svd(a, full_matrices=False)
+    one = np.eye(len(s))
+    print(all(abs(x[-1] / least - 1) < 1e-12 for x in (s, np.linalg.svdvals(a))), abs((u * s) @ vh - a).max() < 1e-13 * s[0],
+          abs(u.T @ u - one).max() < 1e-13, abs(vh @ vh.T - one).max() < 1e-13, bool(np.all(s[:-1] >= s[1:])))
+for n in (51, 64, 101):
+    a = np.eye(n)
+    a[0, 0], a[0, 1] = 1e-20, 1
+    show(a, 5e-41 ** .5)
+    show(np.vstack([a, a[:9] * 0]), 5e-41 ** .5)
+    show(np.vstack([a, a[:9] * 0]).T, 5e-41 ** .5)
+    show(a[::-1, ::-1], 5e-41 ** .5)
+    show(np.diag(10. ** -np.arange(n)), 10. ** (1 - n))
+a = np.ones((60, 60))
+print(np.linalg.matrix_rank(a), np.linalg.matrix_rank(np.zeros((60, 60))), np.linalg.svdvals(np.zeros((60, 60))).any(), abs(np.linalg.pinv(a) - 1 / 3600).max() < 1e-15)
+`, "True True True True True\n".repeat(15) + "1 0 False True\n");
 });

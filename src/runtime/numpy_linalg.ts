@@ -790,13 +790,13 @@ function las2(f: number, g: number, h: number): number {
   const fhmn = Math.min(fa, ha), fhmx = Math.max(fa, ha);
   if (fhmn === 0) return 0;
   if (ga < fhmx) {
-    const as = 1 + fhmn / fhmx, at = (fhmx - fhmn) / fhmx, au = (ga / fhmx) ** 2;
+    const as = 1 + fhmn / fhmx, at = (fhmx - fhmn) / fhmx, q = ga / fhmx, au = q * q;
     return fhmn * (2 / (Math.sqrt(as * as + au) + Math.sqrt(at * at + au)));
   }
   const au = fhmx / ga;
   if (au === 0) return (fhmn * fhmx) / ga;
   const as = 1 + fhmn / fhmx, at = (fhmx - fhmn) / fhmx;
-  const c = 1 / (Math.sqrt(1 + (as * au) ** 2) + Math.sqrt(1 + (at * au) ** 2));
+  const x = as * au, y = at * au, c = 1 / (Math.sqrt(1 + x * x) + Math.sqrt(1 + y * y));
   const r = fhmn * c * au;
   return r + r;
 }
@@ -982,7 +982,8 @@ function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nv
           sll = Math.abs(D(m));
           shift = las2(D(ll), E(ll), D(ll + 1));
         }
-        if (sll > 0 && (shift / sll) ** 2 < LS_EPS) shift = 0;
+        const q = shift / sll;
+        if (sll > 0 && q * q < LS_EPS) shift = 0;
       }
       iter += m - ll;
       const mm = m - ll + 1;
@@ -2369,6 +2370,12 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     for (let i = 0; i < n; i++) V[i][k] = 0;
     V[k][k] = 1;
   }
+  if (n > GRADED_COLUMNS && spread(n, s, e)) {
+    const rows = (X: Float64Array[], len: number) => Float64Array.from({ length: n * len }, (_, t) => X[t % len][Math.floor(t / len)]);
+    const ut = rows(U, m), vt = rows(V, n);
+    if (!bdsqr(n, s, e, vt, n, ut, m, true)) linalgError("SVD did not converge");
+    return [columns(ut, n, m), s, columns(vt, n, n)];
+  }
   const pp = p - 1, eps = 2 ** -52, tiny = TINY;
   let iter = 0;
   while (p > 0) {
@@ -2503,9 +2510,10 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
   return [Ucols, s.slice(0, n), Vcols];
 }
 
-// gkrSVD, which takes what is small beside the largest singular value for 0, so svd([[1e-50, 1, 0], [0, 1, 1], [0, 0,
-// 1]]) had 0 for 5.77e-51.  So where its singular values span GRADED or more, they are found again by dbdsqr's iteration
-// (bdsqr), which keeps each one's own digits; of GRADED_COLUMNS columns at most, as this runs outside WebAssembly.  The
+// gkrSVD's own iteration takes what is small beside the largest singular value for 0, so svd([[1e-50, 1, 0], [0, 1, 1], [0, 0,
+// 1]]) had 0 for 5.77e-51.  So where the singular values span GRADED or more, dbdsqr's iteration (bdsqr) finds them, which
+// keeps each one's own digits: above GRADED_COLUMNS columns gkrSVD itself takes it, where a bound on the bidiagonal matrix
+// (spread) says that they may; up to there they are found again.  The
 // bidiagonal matrix itself may have lost them, though: svdvals([[1e142, 0, 1e142], [0, 1, 0], [0, 0, 1e142]]) had 0 for 1.
 // So where they differ from scaledSVD's, and those are proved right (certified), the result is that one
 // (refinedSVD, of the whole matrix: a tall one's QR below loses them too).  Anything else stays as it was.
@@ -2524,7 +2532,25 @@ function graded(S: Float64Array): boolean {
   return most < Infinity && most > 0 && least * GRADED <= most;
 }
 
-// (of GRADED_COLUMNS columns at most too: it takes 5 times as long there, 10 ms more, and 10 times and more above.  vectors: whether
+// Whether the singular values of the n x n bidiagonal (d, e) may span GRADED or more: the least of the numbers mu, dbdsqr's
+// bound, is at most sqrt(n) times the smallest one, and at least a sqrt(n)-th of it
+function spread(n: number, d: Float64Array, e: Float64Array): boolean {
+  let mu = Math.abs(d[0]), least = mu, most = mu;
+  for (let i = 1; i < n; i++) {
+    const x = Math.abs(d[i]), y = Math.abs(e[i - 1]);
+    most = Math.max(most, x, y);
+    if (mu !== 0) mu = x * (mu / (mu + y));
+    if (mu < least) least = mu;
+  }
+  return most < Infinity && most > 0 && least * GRADED <= most;
+}
+
+// the n rows of x, each of length len
+function columns(x: Float64Array, n: number, len: number): Float64Array[] {
+  return Array.from({ length: n }, (_, j) => x.slice(j * len, j * len + len));
+}
+
+// (of GRADED_COLUMNS columns at most: it takes 5 times as long there, 10 ms more, and 10 times and more above.  vectors: whether
 // U and V are wanted; inverse: for a pseudoinverse)
 function refinedSVD(A: Float64Array, m: number, n: number, found: [Float64Array[], Float64Array, Float64Array[]], vectors: boolean, inverse: boolean) {
   if (n > GRADED_COLUMNS || !graded(found[1])) return found;
@@ -2545,8 +2571,7 @@ function refinedSVD(A: Float64Array, m: number, n: number, found: [Float64Array[
 function bidiagonalSVD(A: Float64Array, m: number, n: number): [Float64Array[], Float64Array, Float64Array[]] | null {
   const { d, e, ut, vt } = bidiagonal(A, m, n, n, false);
   if (!bdsqr(n, d, e, vt, n, ut, m, true)) return null;
-  const rows = (x: Float64Array, len: number) => Array.from({ length: n }, (_, j) => x.slice(j * len, j * len + len));
-  return [rows(ut, m), d, rows(vt, n)];
+  return [columns(ut, n, m), d, columns(vt, n, n)];
 }
 
 // the m x n A (row-major, m >= n) as U B V^T: B's diagonal d and the one above it e, k rows of U^T and all of V^T
