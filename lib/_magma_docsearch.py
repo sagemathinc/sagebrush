@@ -2535,6 +2535,22 @@ def _with_example(summary, example):
     return summary + ("\n\nExample:\n\n" + "\n".join("    " + line for line in example.split("\n")) if example else "")
 
 
+def _own(name, types):
+    """Whether the class of the first of these types has the intrinsic itself (its _own_intrinsics): a form of it, which
+    SIGNATURES may say, without a registered signature."""
+    import _magma
+    import _magma_curves
+    owner = {"CrvEll": _magma_curves.MCurveFF, "PtEll": _magma_curves.MPointFF, "GrpPerm": _magma._MSymGroup, "GrpPermElt": _magma._MPerm}.get(types[0])
+    return owner is not None and name in getattr(owner, "_own_intrinsics", ())
+
+
+def _own_forms(name):
+    """The forms of SIGNATURES that _own knows and that aren't registered: [(types, summary, example)]."""
+    registered = {tuple(types) for types, _, _ in _signatures(name) or ()}
+    return [(tuple(t.split(", ")), text, example) for t, (text, example) in SIGNATURES.get(name, {}).items()
+            if tuple(t.split(", ")) not in registered and _own(name, t.split(", "))]
+
+
 def build_index():
     """[{name, module, kind, signature, summary, doc, examples, open_problem,
     language, areas}] for Magma mode's intrinsics, by name; one for each
@@ -2545,6 +2561,20 @@ def build_index():
         if name not in TABLE:
             continue  # (test/docsearch fails for these)
         areas, summary = TABLE[name]
+        for types, text, example in _own_forms(name):
+            out.append({
+                "name": name,
+                "key": _sig_key(name, types),
+                "module": "magma",
+                "kind": "function",
+                "signature": "(%s)" % ", ".join("<%s>" % t for t in types),
+                "summary": text,
+                "doc": _with_example(text, example),
+                "examples": sum(1 for line in example.split("\n") if line.startswith("> ")),
+                "open_problem": False,
+                "language": "magma",
+                "areas": areas,
+            })
         sigs = _signatures(name)
         if sigs:
             listing = "\n".join("    %s%s%s" % (name, _sig_text(f, types, ret), "" if f else "    (not supported yet)")
@@ -2592,7 +2622,8 @@ def check():
     missing, extra = sorted(bound - set(TABLE)), sorted(set(TABLE) - bound)
     # (and each implemented signature of an intrinsic of several needs its
     # own summary and example: name(types) is missing, or extra)
-    have = {_sig_key(n, t.split(", ")) for n, sigs in SIGNATURES.items() for t in sigs}
+    own = {_sig_key(n, types) for n in SIGNATURES if n in bound for types, _, _ in _own_forms(n)}
+    have = {_sig_key(n, t.split(", ")) for n, sigs in SIGNATURES.items() for t in sigs} - own
     want = {_sig_key(n, types) for n in bound for types, f, _ in _signatures(n) if f is not None}
     missing += sorted(want - have)
     extra += sorted(have - want)
