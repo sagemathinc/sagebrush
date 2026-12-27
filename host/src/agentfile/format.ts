@@ -75,7 +75,7 @@ const EVENTS: Record<string, Record<string, Kind>> = {
 const TURN: Record<string, Record<string, Kind>> = {
   turn_started: {}, turn_info: { model: "s", effort: "s" }, message_revised: { message: "s", revision: "n" }, text_delta: { message: "s", revision: "n", text: "s" }, message_truncated: { message: "s", revision: "n" },
   thinking_delta: { text: "s" }, tool_call_started: { call: "s", tool: "s", name: "s", summary: "s", input: "s" },
-  tool_call_finished: { call: "s", status: "s", summary: "s", duration_ms: "n", body: "s", body_cut: "b", diff: "o" }, turn_meta: { subject: "s", priority: "s" },
+  tool_call_finished: { call: "s", status: "s", summary: "s", duration_ms: "n", body: "s", body_cut: "b", diff: "o", picture: "o" }, turn_meta: { subject: "s", priority: "s" },
   turn_error: { code: "s", message: "s" }, turn_finished: { outcome: "s" },
 };
 const IS: Record<Kind, (v: unknown) => boolean> = { s: (v) => typeof v === "string", n: (v) => typeof v === "number" && Number.isFinite(v), b: (v) => typeof v === "boolean", o: (v) => !!v && typeof v === "object" && !Array.isArray(v), l: Array.isArray };
@@ -96,6 +96,7 @@ export function eventOf(x: any): Event | null {
     const ev = p.event, t = ev && Object.hasOwn(TURN, ev.type) ? TURN[ev.type] : null;
     if (!t || !ID(p.turn_id)) return null;
     p.event = { type: ev.type, ...pick(ev, t) };
+    if (p.event.picture) { p.event.picture = pick(p.event.picture, { path: "s", w: "n", h: "n" }); if (!p.event.picture.path) delete p.event.picture; }
     if (p.event.diff) p.event.diff = pick(p.event.diff, { path: "s", before: "s", after: "s" });
     if (ev.type === "turn_finished" && !["completed", "interrupted", "error"].includes(ev.outcome)) p.event.outcome = "completed";
     if (p.messages) { if (ev.type === "turn_started") p.messages = p.messages.filter(ID); else delete p.messages; }

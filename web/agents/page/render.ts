@@ -525,6 +525,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
       setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
     // (the person's own words within it: their lines, and the pictures they attached. An agent's show none of these)
     md: chatMd, said,
+    ...(uiNext() ? { picture: pictures.shown } : {}),
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ended: (t: Turn) => endedOf(thread, t),
