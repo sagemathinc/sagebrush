@@ -52,6 +52,7 @@ one rule: the host's own folder (its keys, devices, admin token, conversations) 
 | `src/term/terms.ts`, `src/verbs/term.ts` | the person's terminals on this host, for their paired browsers only: `term.open`, `term.attach`, `term.input`, `term.ack`, `term.resize`, `term.close`, `term.end`, `term.list`; `term.data` and `term.exit` to the pages attached ([docs/terminal.md](docs/terminal.md)) |
 | `src/tools/file-tools.ts` | the agents' `ls`, `read`, `write`, `edit`, `search`, `copy`, `move`, `trash`, by address (`<place>:~/…`, `<place>:/…`) |
 | `src/tools/check-tools.ts` | the agents' `latex_build`, `notebook_check` and `open`: a .tex built and seen, a notebook's cells run, a file shown beside the chat ([docs/tools.md](docs/tools.md)) |
+| `src/tools/whiteboard-tools.ts` | the agents' five whiteboard tools, the browser's own by the same code: read, add, change, delete, run ([docs/tools.md](docs/tools.md)) |
 
 ## P8a, open models
 

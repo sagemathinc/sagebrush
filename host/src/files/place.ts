@@ -578,6 +578,22 @@ export class Place {
     try { moveNoReplace(abs, join(this.trashDir, id), this.race, { dev: l.dev, ino: l.ino }); } catch (e) { try { unlinkSync(meta); } catch {} throw fsError(e); }
     return item;
   }
+  /** A file as it was, put in the Trash before an agent changes it: `data`, called `name`, which a restore puts beside
+   *  `p` (in the home folder, if `p` is on another disk). `p` itself isn't touched. */
+  keep(p: unknown, name: string, data: Uint8Array): TrashItem {
+    const real = this.reach(absOf(p)), base = bytesCut(name.replace(/[\u0000-\u001f/]/g, ""), 150) || "item";
+    try {
+      mkdirSync(join(this.trashDir, ".meta"), { recursive: true, mode: 0o700 });
+      const dir = statSync(dirname(real)).dev === statSync(this.trashDir).dev ? dirname(real) : this.home, now = Date.now();
+      let id = `${now}-${base}`;
+      for (let i = 2; exists(join(this.trashDir, id)) || exists(join(this.trashDir, ".meta", id + ".json")); i++) id = `${now}-${i}-${base}`;
+      const item: TrashItem = { id, path: join(dir, base), time: now, kind: "file", size: data.length }, meta = join(this.trashDir, ".meta", id + ".json"), tmp = `${meta}.${process.pid}.part`;
+      // (the file whole before its record: what the Trash lists is there)
+      try { writeFileSync(join(this.trashDir, id), data, { mode: 0o600, flag: "wx" }); writeFileSync(tmp, JSON.stringify(item), { mode: 0o600 }); renameSync(tmp, meta); }
+      catch (e) { for (const f of [tmp, join(this.trashDir, id)]) try { unlinkSync(f); } catch {} throw e; }
+      return item;
+    } catch (e) { throw fsError(e); }
+  }
   trashList(): TrashItem[] {
     let names: string[] = []; try { names = readdirSync(join(this.trashDir, ".meta")); } catch {}
     return names.filter((n) => n.endsWith(".json")).flatMap((n) => {

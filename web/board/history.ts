@@ -43,8 +43,9 @@ interface PatchHistoryLike {
   init(): Promise<unknown>;
   on(f: () => void): () => void;
   committed(): Records | null;
-  commit(next: Records): unknown;
+  commit(next: Records, meta?: unknown): unknown;
   versions(): Version[];
+  metaOf?(time: string): unknown;
   valueAt(time: string): Records;
   patches(): unknown[];
   close(): void;
@@ -54,7 +55,7 @@ export interface HistoryModule {
   PatchHistory: new (store: unknown, codec: unknown) => PatchHistoryLike;
   createImmerDbCodec(schema: object): unknown;
 }
-export interface Version { time: string; ms: number; index: number }
+export interface Version { time: string; ms: number; index: number; meta?: unknown }
 
 export const SCHEMA = { primaryKeys: ["type", "page", "id"], stringCols: ["title", "text", "code", "detail", "label", "intro"] };
 const TYPES = ["doc", "page", "item", "edge"];
@@ -194,15 +195,15 @@ export function docOfHeadIn(h: { committed(): Records | null }): BoardBase {
  * `d` doesn't would be undone: the notebooks' reverted edit, Nov 13).  With `merge` (boardMerge3), a three-way merge;
  * without, only over a head that is the base (a history no one else wrote since), and nothing otherwise (said); null
  * while the history is (re)opened (BoardHistory.record's, and the board journal's history's: journal.ts).  No base:
- * refused. */
-export function recordInto(h: { committed(): Records | null; commit(next: Records): unknown }, d: BoardDoc, base: BoardBase, merge?: RecordMerge) {
+ * refused. `meta`: who made it, an agent's change ({author, step}: workspace/author.ts). */
+export function recordInto(h: { committed(): Records | null; commit(next: Records, meta?: unknown): unknown }, d: BoardDoc, base: BoardBase, merge?: RecordMerge, meta?: unknown) {
   if (!base) throw new Error("history: a version needs the board its edit was made from");
   const cur = h.committed();
   // (the history (re)opening: nothing kept now, the next version made once it is open has this change too)
   if (!cur) return PENDING;
   const next = mergedInto(cur, d, base, merge);
   // (not kept: said apart from "nothing changed" (commit's null), so a page can tell them apart)
-  return next ? h.commit(next) : NOT_KEPT;
+  return next ? meta === undefined ? h.commit(next) : h.commit(next, meta) : NOT_KEPT;
 }
 /** The head with what `d` changed since `base` merged in; null if it can't be (no merge, and the head isn't the base). */
 export function mergedInto(cur: Records, d: BoardDoc, base: BoardBase, merge?: RecordMerge): Records | null {
@@ -255,8 +256,9 @@ export class BoardHistory {
   record(d: BoardDoc, base: BoardBase) { return recordInto(this.h, d, base, this.merge); }
   /** The head as a board (no versions: `{noVersions: true}`). */
   docOfHead(): BoardBase { return docOfHeadIn(this.h); }
-  /** The versions, oldest first. */
-  versions(): Version[] { return this.h.versions(); }
+  /** The versions, oldest first; an agent's change with its `meta` (workspace/author.ts versionLine). */
+  versions(): Version[] { return this.h.versions().map((v) => { const meta = this.metaOf(v.time); return meta ? { ...v, meta } : v; }); }
+  metaOf(time: string): unknown { return this.h.metaOf?.(time) ?? null; }
   /** The board at a version. */
   docAt(time: string): BoardDoc { return fromRecords(this.h.valueAt(time)); }
   /** The patches (for agents and tests). */

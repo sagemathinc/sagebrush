@@ -34,7 +34,7 @@ import { submit } from "./send";
 import { current, state } from "./session";
 import { addMarker } from "./sidebar";
 import { demoStill, editor, linuxClaude, linuxOf, linuxOpen, pageAgent, pendingFirst, setLinuxClaude, setPendingFirst, workspace } from "./state";
-import { chooseOpenModel, hasOpenModel, linuxCloudHere, runCellsHere, stopOpenModel } from "./open-models";
+import { chooseOpenModel, hasOpenModel, linuxCloudHere, runCellsHere, stopOpenModel, whiteboardsHere } from "./open-models";
 import { uiNext } from "./ui-flag";
 import { PI_MARK, PI_TITLE } from "../../workspace/agent-chat/pi-mark";
 import type { Thread } from "../../workspace/agent-chat/events";
@@ -84,6 +84,7 @@ function filesFor(c: FrameCall): FileToolsDeps {
     sees: true,
     // (notebook_check's code cells, run on a copy in a fresh interpreter, as an open model's are)
     runCells: runCellsHere,
+    whiteboards: whiteboardsHere,
   };
 }
 const cloud = linuxCloudSide({

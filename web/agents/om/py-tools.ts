@@ -271,7 +271,7 @@ export function runCells(cells: string[], signal?: AbortSignal, mode = "python")
         if (signal?.aborted || left <= 0) { out.push({ ok: false, error: signal?.aborted ? "not run: stopped" : `not run: the check's ${CHECK_MS / 1000} s limit` }); continue; }
         if (!code.trim()) { out.push({ ok: true }); continue; }
         const r = await py.exec(code, Math.min(CELL_MS, left), signal, null, Math.min(START_MS, left));
-        out.push(r.error ? { ok: false, error: r.text.trim().split("\n").filter(Boolean).at(-1)?.slice(0, 300) ?? "failed" } : { ok: true });
+        out.push(r.error ? { ok: false, error: r.text.trim().split("\n").filter(Boolean).at(-1)?.slice(0, 300) ?? "failed", text: clip(r.text) } : { ok: true, ...(r.text.trim() ? { text: clip(r.text) } : {}) });
       }
       return out;
     } finally { py.close(); }

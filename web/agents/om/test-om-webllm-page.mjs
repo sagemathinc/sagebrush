@@ -258,7 +258,7 @@ try {
   const sp = await ev(`(() => { const t = ${lastTurn}; return { text: ${TEXT}(t) }; })()`);
   const said = /spiral done: saved=([^|]+)\|tools=([^|]+)\|size=(\d+)\|sys=(\d+)/.exec(sp.text);
   const budget = (2048 - 512 - 300) * 3;
-  ok("W-lean-tools", said && said[2] === "ls,read,write,edit,open,notebook_check,run_python,search,final" && Number(said[4]) + 1500 <= budget && Number(said[3]) <= budget, "its steps are offered the lean tools, the system prompt leaves room for a turn, and each request fits the 2,048-token budget", said?.slice(1));
+  ok("W-lean-tools", said && said[2] === "ls,read,write,edit,open,notebook_check,run_python,search,final" && Number(said[4]) + 1500 <= budget && Number(said[3]) <= budget, "its steps are offered the lean tools (at 2,048 tokens without the whiteboards'), the system prompt leaves room for a turn, and each request fits the 2,048-token budget", said?.slice(1));
   const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
   const folder = said?.[1]?.slice("browser:".length) ?? "";
   const png = folder ? await ev(`${REG}.read(${JSON.stringify(folder + "spiral.png")}).then((r) => [...r.bytes.slice(0, 4)], () => null)`) : null;
