@@ -4,6 +4,9 @@
 // at each change, as chat.list, as ever: with many chats and windows that was most of what the host did.
 // And a chat's events, as they come: to a page that says which chats it shows (chat.follow), only those chats' (with many
 // agents at work, a page that shows none of them got all they did); to one that doesn't say, an older one, all.
+import { briefEvent } from "./brief.ts";
+import type { LogEvent } from "./log.ts";
+
 type Row = { id: string; last?: number; updated?: number; running?: boolean };
 type Conn = { id: string; onClose(f: () => void): unknown };
 /** Something for each browser's connection, by its id (transport.ts). */
@@ -18,7 +21,7 @@ export class ListChanges {
   private n = 0;
   private told = new Map<string, string>();
   private takes = new Set<string>();
-  private follows = new Map<string, Set<string>>();
+  private follows = new Map<string, { chats: Set<string>; brief: boolean }>();
   constructor(private list: () => Row[], private each: Each) {}
 
   /** Something in the list may have changed: everyone is told. */
@@ -35,14 +38,20 @@ export class ListChanges {
   }
 
   /** The chats a connection is told the events of, from now on. */
-  follow(conn: Conn, chats: string[]) {
+  follow(conn: Conn, chats: string[], brief = false) {
     if (!this.follows.has(conn.id)) conn.onClose(() => this.follows.delete(conn.id));
-    this.follows.set(conn.id, new Set(chats));
+    this.follows.set(conn.id, { chats: new Set(chats), brief });
   }
   /** Something happened in a chat. */
-  happened(chat: string, event: unknown) {
+  happened(chat: string, event: LogEvent) {
     const m = { method: "chat.event", params: { event } };
-    this.each((conn) => (this.follows.get(conn)?.has(chat) ?? true ? m : null));
+    let short: typeof m | undefined;
+    this.each((conn) => {
+      const f = this.follows.get(conn);
+      if (f && !f.chats.has(chat)) return null;
+      if (!f?.brief) return m;
+      return short ??= { method: m.method, params: { event: briefEvent(event) } };
+    });
   }
 
   private changed(all: Row[]) {
