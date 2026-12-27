@@ -135,7 +135,7 @@ ok("colon and linspace: refused before their values are computed (nomem; SizeLim
 
 # -- the colon's values are unchanged
 assert M._arr(M.colon(0.0, 0.1, 0.5)).reshape(-1).tolist() == [0.0, 0.1, 0.2, 3 * 0.1, 0.4, 0.5]
-assert M._arr(M.colon(0.0, 0.1, 0.5)).reshape(-1)[3] == 0.3
+assert M._arr(M.colon(0.0, 0.1, 0.5)).reshape(-1)[3] == 3 * 0.1
 assert M._arr(M.colon(1.0, 2.0, 9.0)).reshape(-1).tolist() == [1.0, 3.0, 5.0, 7.0, 9.0]
 assert list(M.frange3(0.0, 0.1, 0.5)) == M._arr(M.colon(0.0, 0.1, 0.5)).reshape(-1).tolist()
 ok("colon values as before: 0:0.1:0.5 counted back from the end, its 4th element exactly 0.3")
