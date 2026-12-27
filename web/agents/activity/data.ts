@@ -6,6 +6,7 @@
 import type { HostLink } from "../page/host-live";
 import { asker, type Computers, NO_METHOD } from "../window/computers";
 import type { Schedule } from "../../../host/src/sensors/schedule";
+import type { HeldWakes as Held } from "../../../host/src/watches/held";
 
 /** Something that can wake an agent, as the computer's one list has it. */
 export type Item = {
@@ -21,7 +22,8 @@ type Fresh = { instructions: string };
 /** What an agent proposed, whole: `sha` is what the person approves. slot: the last time on its schedule of the one it
  *  replaces. */
 export type Proposal = { id: string; slot?: number; conversation: string; replaces: boolean; sha: string; spec: Spec; at: number; invisible: { n: number; marks: { line: number; column: number; code: string }[] } };
-export type Held = { conversation: string; n: number; oldest: number; why: string };
+/** (an older host says only `why`) */
+type Kept = Omit<Held, "reason"> & { reason?: Held["reason"] };
 /** raised: how much of the limit was allowed for 24 hours (an older host doesn't say) */
 export type Budget = { limit: number; used: number; daily: number | null; paidDaily?: number; raised?: number; formula: string };
 /** One computer's. */
@@ -30,7 +32,7 @@ export type Host = {
   /** whether that computer can say (an older host program can't); undefined until it was asked */
   has?: boolean;
   failed?: string;
-  items: Item[]; proposals: Proposal[]; held: Held[]; paused: boolean; budget: Budget | null;
+  items: Item[]; proposals: Proposal[]; held: Kept[]; paused: boolean; budget: Budget | null;
 };
 /** A watch that ended is listed for a day: it can wake no one. */
 export const ended = (i: Item) => i.state.startsWith("ended");
@@ -60,7 +62,7 @@ export function openActivity(o: Computers & { changed: () => void }) {
       const why = [list, wait].map((x) => x.error?.message ?? (x.closed || x.timeout ? "no answer" : "")).find(Boolean);
       // (still connected, and it didn't answer: asked again, less and less often; what it last said stays)
       if (why) { m.h.failed = why; m.retry = setTimeout(() => void load(id), Math.min(60_000, 2500 * 2 ** ++m.tries)); return; }
-      const l = list.result as { items: Item[]; paused: boolean; held: Held[]; budget: Budget };
+      const l = list.result as { items: Item[]; paused: boolean; held: Kept[]; budget: Budget };
       m.tries = 0;
       Object.assign(m.h, { has: true, failed: undefined, items: l.items, paused: l.paused, held: l.held, budget: l.budget, proposals: (wait.result as { proposals: Proposal[] }).proposals });
     })().finally(() => {
@@ -120,13 +122,46 @@ export function wakeWords(i: Item, on: string): string {
   if (i.kind === "pr" || i.kind === "repo") return `When something happens on ${i.what}`;
   return cap(whatOf(i));
 }
+/** Why wakes aren't sent, as an older host said it: in words alone. */
+function oldWhy(why: string): Partial<Held> {
+  const chat = /reached its limit of (\d+) wakes/.exec(why), host = /wake budget is used \((\d+) of (\d+)/.exec(why), share = /^this conversation used (\d+) wakes/.exec(why);
+  return why.startsWith("waiting") ? { reason: "soon" } : /paused/.test(why) ? { reason: "paused" } : why.startsWith("delivery failed") ? { reason: "failing" }
+    : chat ? { reason: "limit", limit: { of: "chat", used: Number(chat[1]), limit: Number(chat[1]) } } : host ? { reason: "limit", limit: { of: "host", used: Number(host[1]), limit: Number(host[2]) } }
+    : share ? { reason: "limit", limit: { of: "share", used: Number(share[1]), limit: 0 } } : {};
+}
+/** What a person is told of wakes that haven't reached their agent. `holds`: something holds them, and `act` is what the
+ *  person may do about it; else it's an ordinary wait, which ends by itself and is said as one: never a warning. */
+export type Wait = { words: string; holds: boolean; act?: "resume" | "raise" | "raise-chat" };
+export const pausedWords = (h: Host) => `Wake-ups are paused on ${h.name}.`;
+/** Every place that shows them says it by this. `who`: their agent, in the middle of a sentence; `running`: whether a turn
+ *  of its runs, if the page knows. null: nothing to say (one that has just come, about to be sent). */
+export function waitOf(h: Host, kept: Kept, who: string, running?: boolean, now = Date.now()): Wait | null {
+  // (a name others call it by isn't changed at a sentence's start)
+  const first = who.replace(/^the /, "The ");
+  const x: Kept = kept.reason ? kept : { ...kept, ...oldWhy(kept.why) }, one = (x.lines ?? x.n) === 1, n = (k: number) => k.toLocaleString("en");
+  const what = x.lines ? `${n(x.lines)} new ${one ? "line" : "lines"}` : `${n(x.n)} ${one ? "update" : "updates"}`, came = `${what} came. ${first} sees ${one ? "it" : "them"}`, wait = `${what} ${one ? "waits" : "wait"}`;
+  const at = (t: number) => new Date(t).toLocaleString([], { ...(now - t > 43_200_000 ? { month: "short", day: "numeric" } : {}), hour: "2-digit", minute: "2-digit" });
+  const calm = (when: string): Wait => ({ words: `${came} ${when}.`, holds: false }), l = x.limit;
+  switch (x.reason) {
+    case "busy": case "soon": return (running ?? x.reason === "busy") ? calm("when this turn ends") : now - x.oldest > 60_000 ? calm("soon") : null;
+    case "restart": return calm(`once ${h.name} has restarted`);
+    case "later": return calm(`at ${at(x.until ?? now)}: a paid model's reminders come a few minutes apart`);
+    case "paused": return { words: `${pausedWords(h)} ${wait} until you resume.`, holds: true, act: "resume" };
+    case "failing": return { words: `${wait}: ${one ? "it hasn't" : "they haven't"} reached ${who}, tried since ${at(x.since ?? x.oldest)}${x.error ? ` (${x.error})` : ""}. ${h.name} tries again by itself: look into it only if this lasts.`, holds: true };
+    case "limit": return l?.of === "chat" ? { words: `${first} has used its ${n(l.limit)} wake-ups for today. ${wait}.`, holds: true, act: "raise-chat" }
+      : l?.of === "share" ? { words: `${first} has used ${n(l.used)} wake-ups today, far more than the other agents on ${h.name}. ${wait}.`, holds: true, act: "raise" }
+      : { words: `All ${n(l?.limit ?? 0)} wake-ups for today on ${h.name} are used. ${wait}.`, holds: true, act: "raise" };
+  }
+  return { words: `${wait}: ${x.why}.`, holds: true };
+}
 /** What can start one chat's agent by itself: each that's live, the next to run first, those that are paused last; how many
- *  wake it now; and the wakes kept back for it, with why ("" for none; one just come, about to be sent, isn't). */
-export function wakesOf(h: Host, conversation: string, now = Date.now()) {
-  const kept = h.held.find((x) => x.conversation === conversation && (now - x.oldest > 60_000 || !x.why.startsWith("waiting")));
+ *  wake it now; and what's to be said of wakes that haven't reached it (null: nothing). */
+export function wakesOf(h: Host, conversation: string, who = "the agent", running?: boolean, now = Date.now()) {
+  const kept = h.held.find((x) => x.conversation === conversation);
   const items = inChat(h, conversation).items.filter((i) => !i.state.startsWith("waiting")).sort((a, b) => Number(asleep(h, a)) - Number(asleep(h, b)) || (a.next ?? Infinity) - (b.next ?? Infinity));
   const n = items.filter((i) => !asleep(h, i)).length;
-  return { n, held: kept ? { n: kept.n, why: kept.why } : null, rows: items.map((i) => ({ id: i.id, words: wakeWords(i, h.name), title: `${whatOf(i)}${i.next && !asleep(h, i) ? `\nNext: ${runAt(i.next)}` : ""}`, paused: asleep(h, i) })) };
+  const wait: Wait | null = kept ? waitOf(h, kept, who, running, now) : null;
+  return { n, wait: wait ?? (h.paused && items.length ? { words: pausedWords(h), holds: true, act: "resume" as const } : null), rows: items.map((i) => ({ id: i.id, words: wakeWords(i, h.name), title: `${whatOf(i)}${i.next && !asleep(h, i) ? `\nNext: ${runAt(i.next)}` : ""}`, paused: asleep(h, i) })) };
 }
 export type Activity = ReturnType<typeof openActivity>;
 /** What can wake one conversation, on its computer: the proposals, and what's live. */

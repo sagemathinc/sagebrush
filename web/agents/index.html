@@ -205,7 +205,7 @@
   .pp-as, .pp-at, .pp-wake { color: var(--muted); font-size: 12px; }
   .pp-name { font-weight: 600; } .pp-at { max-width: 14ch; } .pp-as { justify-self: end; max-width: 100%; }
   .pp-now { grid-area: 2 / 1; } .pp-wake { grid-area: 2 / 2 / 3 / 4; justify-self: end; max-width: 100%; }
-  .pp-line { grid-area: 3 / 1 / 4 / 4; color: var(--muted); }
+  .pp-line { grid-area: 3 / 1 / 4 / 4; color: var(--muted); } .pp-line.holds { color: light-dark(#9a4a07, #e5b567); }
   .pp-row:has(.pp-wake:empty) .pp-now { grid-column: 1 / -1; }
   .pp-now .dot, .pp-ask { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; }
   .pp-ask { background: #b45309; }
@@ -563,7 +563,7 @@
   /* (the keys, once there's something to send: the empty prompt shows none, #1806; the place is kept, nothing moves) */
   .composer .hint kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--side); }
   /* (in the row's free space, never asking for more: what follows it stays on the row) */
-  #queued { font-size: 12px; color: var(--accent); flex: 1000 1 0; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #queued { font-size: 12px; color: var(--muted); flex: 1000 1 0; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .composer .row:has(#stop:not([hidden])):has(#queued:not(:empty)) :is(#stop, #send-mode) { padding-left: 4px; padding-right: 4px; }
   #send { background: var(--ink); color: light-dark(#fff, #10140f); border-color: var(--ink); }
   #send[aria-disabled="true"] { opacity: .45; cursor: default; }
@@ -1283,11 +1283,12 @@
   /* (the clock's list: over the page) */
   .composer .row #chat-activity.held { color: light-dark(#9a4a07, #e5b567); }
   #wakes-list { position: fixed; z-index: 60; box-sizing: border-box; display: flex; flex-direction: column; width: min(440px, calc(100vw - 16px)); padding: 10px 6px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 8px 24px #0000002a; font-size: 13.5px; line-height: 19px; }
-  #wakes-list .wl-h { padding: 0 8px 4px; font-weight: 600; } #wakes-list .wl-note { margin: 0; padding: 2px 8px 6px; color: light-dark(#9a4a07, #e5b567); }
+  #wakes-list .wl-h { padding: 0 8px 4px; font-weight: 600; } #wakes-list .wl-note { margin: 0; padding: 2px 8px 6px; color: var(--muted); } #wakes-list .wl-note.holds { color: light-dark(#9a4a07, #e5b567); }
+  #wakes-list .wl-act { padding: 0; border: 0; background: none; color: var(--accent2); font: inherit; font-weight: 600; cursor: pointer; } #wakes-list .wl-act:hover { text-decoration: underline; }
   #wakes-list .wl-rows { flex: 0 1 auto; min-height: 40px; max-height: 250px; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0; list-style: none; border-radius: 6px; }
   #wakes-list li { padding: 5px 8px; overflow-wrap: anywhere; } #wakes-list li + li { border-top: 1px solid var(--line); } #wakes-list li.off { color: var(--muted); } #wakes-list li small { margin-left: 8px; font-size: 12px; }
   #wakes-list .wl-more { flex: none; align-self: flex-start; margin-top: 4px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--accent2); font: inherit; cursor: pointer; } #wakes-list .wl-more:hover { text-decoration: underline; }
-  #wakes-list :is(.wl-rows, .wl-more):focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
+  #wakes-list :is(.wl-rows, .wl-more, .wl-act):focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
   #activity-btn:focus-visible, #activity-strip > button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
   /* (the dialog that asks whether to pair: its buttons as the other host dialogs') */
   dialog.sb-hosts-dlg .row:has(> .sb-yes) { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }

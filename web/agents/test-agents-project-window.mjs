@@ -103,6 +103,25 @@ await rig("agents-project-window", async (K) => {
   for (const k of [S, `host:${K.idOf(H1)}`]) await K.press(`${K.sec(k)} .tcaret`);
   await K.size(1400, 900); await P.ev(`(document.querySelector("nav.side").removeAttribute("style"), true)`);
 
+  // ---- a wake-up that comes as an agent works waits for its turn's end: said so on its line, as an ordinary thing; what
+  // does hold one is said as that, in the left list's words too
+  await name(S); await are(["x"], 300);
+  H1.chats.send(relay, { id: "count", text: "slower Count" });
+  await seen(`/running since/.test(${text(relay)})`, 3000);
+  H1.watches.add(relay, { kind: "time", in_minutes: 0, note: "Look" }); H1.watches.tick();
+  const lineOf = () => P.ev(`(() => { const e = ${one(relay)}.querySelector(".pp-line"), row = document.querySelector('#threads .thread[data-thread="${relay}"]'); row.onfocus(); return { words: e.textContent.trim(), holds: e.classList.contains("holds"), plain: getComputedStyle(e).color === getComputedStyle(${one(relay)}.querySelector(".pp-wake")).color, tip: row.title.split("\\n").includes(e.textContent.trim()) }; })()`);
+  await seen(`/update came/.test(${text(relay)})`, 3000);
+  const calm = await lineOf();
+  ok(calm.words === "1 update came. relay-tests sees it when this turn ends." && !calm.holds && calm.plain && calm.tip, "PW-wait: what comes during a turn waits for its end: said calmly", calm);
+  await K.shot("wait-light"); await K.dark(true); await K.shot("wait-dark"); await K.dark(false);
+  H1.watches.setPaused(true); await seen(`/are paused/.test(${text(relay)})`, 3000);
+  const held = await lineOf();
+  ok(held.words === "Wake-ups are paused on lite. 1 update waits until you resume." && held.holds && !held.plain && held.tip, "PW-held: paused by the person: said as what holds it", held);
+  await K.shot("held-light"); await K.dark(true); await K.shot("held-dark"); await K.dark(false);
+  H1.watches.setPaused(false);
+  await until(() => !H1.watches.held().length && !H1.chats.isRunning(relay), 15_000);
+  await P.ev(`(${D}.close(), true)`);
+
   // ---- an agent's line is the way to its chat; one that isn't connected says so
   await name(S); await are(["x"], 300);
   await P.ev(`(${D}.querySelector('.pp-row[data-agent="${relay}"]').click(), true)`);
