@@ -2678,13 +2678,14 @@ export function createNotebook(root, opts = {}) {
           return cell ? execCell(cell, code, forget, scoped, extra, null, k).then((x) => { markEdited(cell); return x; }) : Promise.resolve({ ok: false, ms: 0, stopped: true });
         },
         // (a Stop meanwhile is the whole action's, not this step's, which has often done its work already: heard from the
-        // kernel ("interrupt"), or said in the step's own end)
+        // kernel ("interrupt"), or said in the step's own end: interrupted, or skipped in the queue. Not run for another
+        // reason (`kept`: no connection, say), it isn't a Stop: the cells are asked for, and say why they don't run)
         forget: (names, ids = [], extra) => !live() ? Promise.resolve() : new Promise((ok) => {
           let stopped = false;
           const off = k.on?.("interrupt", () => { stopped = true; });
-          const resolve = (over) => { off?.(); ok({ stopped: stopped || over === true }); };
+          const resolve = (over, kept) => { off?.(); ok({ stopped: stopped || over, kept }); };
           k.execute("", { mode, forget: names, ...(extra ?? {}) }, {
-            start() {}, out() {}, display() {}, interact() {}, clear() {}, done: (_ms, info) => resolve(!!info?.interrupted), skipped: () => resolve(),
+            start() {}, out() {}, display() {}, interact() {}, clear() {}, done: (_ms, info) => resolve(!!info?.interrupted, false), skipped: (info) => resolve(!info?.notRun, true),
             stopped(message, title) {
               // A standalone removal has no execCell sink. Its owners may
               // include cells that have already been deleted.
@@ -2692,8 +2693,8 @@ export function createNotebook(root, opts = {}) {
                 const cell = cellById(id);
                 if (cell) appendText(cell.out, message, true);
               }
-              // (`title`: the removal itself failed, as said above; else it was stopped, or never ran)
-              resolve(!title);
+              // (`title`: the removal itself failed, as said above, and would again)
+              resolve(false, !title);
             },
           });
         }),

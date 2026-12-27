@@ -89,9 +89,10 @@ export interface ReactiveHost {
   execute(id: string, code: string, forget: string[], scoped?: Record<string, string>, run?: { explicit: true; evict?: string[] }): Promise<ExecResult>;
   /**
    * Delete global names now (a cell edited, deleted or broken); `cells`: the cells that defined them. `stopped`: a Stop
-   * came while it was under way, for the whole action: the cells still to run in it are not started.
+   * came while it was under way, for the whole action: the cells still to run in it are not started. `kept`: it wasn't
+   * done (not sent, say). Either way the names may still be there: they are deleted before the next action's cells.
    */
-  forget(names: string[], cells?: string[]): Promise<{ stopped?: boolean } | void>;
+  forget(names: string[], cells?: string[]): Promise<{ stopped?: boolean; kept?: boolean } | void>;
   /** a cell's state changed */
   status(id: string, s: CellState): void;
   /**
@@ -322,6 +323,9 @@ export class Reactive {
   private inFlight = 0;
   // (a Stop reached the running action while names were being forgotten, between its cells: none of them starts any more)
   private halted = false;
+  // (names to delete that may still be there, their deletion stopped or never run in `action`: deleted before the cells
+  // of the next one, unless a cell has defined them since; gone with the interpreter)
+  private owed: { names: Set<string>; cells: Set<string>; session: number; action: number } | null = null;
   /** the running action's consent (remote approval), while it still holds */
   private consent: unknown = undefined;
   // each cell's run output, with the epoch it was derived in (its registration, the graph's version,
@@ -1341,7 +1345,7 @@ export class Reactive {
     // names another valid cell still defines, as it last ran (#1477's write-only names), stay
     for (const n of [...forgetNow]) if ((this.graph.definers.get(n) ?? []).some((d) => !changed.has(d) && !errors.has(d))) forgetNow.delete(n);
     // (with a host that sends waves, they go in the wave, before its first entry: execute)
-    const initialForget = forgetNow.size ? { names: [...forgetNow], cells: [...forgetCells] } : null;
+    const initialForget = this.withOwed(forgetNow.size ? { names: [...forgetNow], cells: [...forgetCells] } : null);
     if (initialForget && !this.host.executeWave && this.actionSession === this.session) await this.forgetNames(initialForget.names, initialForget.cells);
 
     for (const [n, us] of this.graph.updatersOf) if ((updatersBefore.get(n) ?? us.join()) !== us.join()) oldMutations.add(n);
@@ -1430,7 +1434,26 @@ export class Reactive {
   }
 
   private async forgetNames(names: string[], cells: string[]): Promise<void> {
-    if ((await this.host.forget(names, cells))?.stopped) this.halted = true;
+    const r = await this.host.forget(names, cells);
+    if (r?.stopped) this.halted = true;
+    if (r?.stopped || r?.kept) this.owe({ names, cells });
+  }
+  private owe(f: { names: string[]; cells: string[] }): void {
+    if (this.actionSession !== this.session) return;
+    const o = this.owed?.session === this.session ? this.owed : null;
+    this.owed = { names: new Set([...(o?.names ?? []), ...f.names]), cells: new Set([...(o?.cells ?? []), ...f.cells]), session: this.session, action: this.action };
+  }
+  // (`f`, with what an earlier action left)
+  private withOwed(f: { names: string[]; cells: string[] } | null): { names: string[]; cells: string[] } | null {
+    const o = this.owed;
+    if (!o || o.action === this.action) return f;
+    this.owed = null;
+    if (o.session !== this.session || !o.names.size) return f;
+    return { names: [...new Set([...o.names, ...(f?.names ?? [])])], cells: [...new Set([...o.cells, ...(f?.cells ?? [])])] };
+  }
+  // (a cell that ran: the names it defines are its own now)
+  private redefined(id: string, r: ExecResult): void {
+    if (this.owed && !(r.stopped && !r.interrupted)) for (const n of this.defsOf(id)) this.owed.names.delete(n);
   }
 
   // (the cells this action leaves alone (unseen), with what is said of each: no round of it runs one)
@@ -1448,8 +1471,10 @@ export class Reactive {
     if (this.host.refused?.()) {
       const waits = [...required, ...optional];
       for (const id of waits) this.markStale(id, "loaded");
+      if (initialForget) this.owe(initialForget);
       return this.report([], waits, [], []);
     }
+    initialForget = this.withOwed(initialForget);
     const forgetFirst = async () => {
       if (!initialForget) return;
       const f = initialForget;
@@ -1567,6 +1592,9 @@ export class Reactive {
         }
         return this.report([], [...stale], [], []);
       }
+      // (stopped, or not sent, before any cell ran: so may the names' deletion have been)
+      if (w && initialForget && !w.results.some((r) => r && !(r.stopped && !r.interrupted)) &&
+        order.some((_, k) => w.results[k]?.stopped || (w.decisions[k]?.kind ?? "stale") === "stale" && ((w.decisions[k] as { why?: string })?.why ?? "interrupted") === "interrupted")) this.owe(initialForget);
       if (w) return this.afterWave(w, order, required, stale, budget, all, followAgain);
       // (not formed: nothing was built, sent or charged for it; cell by cell, below)
     }
@@ -1672,6 +1700,7 @@ export class Reactive {
       }
       ran.push(id);
       this.stale.delete(id);
+      this.redefined(id, r);
       // (what it ran against first: rememberFiles's own checks see it)
       this.noteModules(id, r.files);
       this.rememberFiles(id, r.files, order, ran, followUp);
@@ -1805,6 +1834,7 @@ export class Reactive {
       const r = w.results[k] ?? { ok: false, ms: 0, stopped: true };
       ran.push(id);
       this.stale.delete(id);
+      this.redefined(id, r);
       // (what it ran against first: rememberFiles's own checks see it)
       this.noteModules(id, r.files);
       this.rememberFiles(id, r.files, order, ran, followUp);

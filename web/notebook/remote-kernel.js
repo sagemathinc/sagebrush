@@ -938,6 +938,7 @@ export class RemoteKernel {
   /** Interrupt what is running (the gateway signals the kernel); queued runs, never sent, are stopped before they ran. */
   interrupt() {
     if (this.shared && !this.driving) return this.emit("status", `error: Stop: ${actorName(this.session.driver?.actor, this.session.self)} is driving`);
+    this.emit("interrupt"); // (told first, as Sagebrush's own kernel does)
     for (const j of this.queue.splice(0)) j.sink.stopped(NOTES.stoppedBeforeStart);
     const job = this.current, lc = this.lc;
     if (!job?.lc || lc.phase !== "ready") return;

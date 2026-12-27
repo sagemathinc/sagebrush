@@ -932,6 +932,7 @@ for (const host of ["cell by cell", "waves"]) {
     const report = await r.runAll();
     assert.deepEqual(forgot.map((f) => f.names), [["w", "x"]]);
     assert.equal(executed.length, 0);
+    forgot.length = 0;
     // (cells that won't run: not asked about either)
     if (host === "cell by cell") assert.deepEqual(events, ["begin", "end"]);
     assert.deepEqual([report.ran, [...report.stale].sort()], [[], ["c0", "c1", "c2"]]);
@@ -942,8 +943,83 @@ for (const host of ["cell by cell", "waves"]) {
     await r.runAll();
     assert.deepEqual(executed.map((e) => e.id), ["c0", "c1", "c2"]);
     assert.equal(r.stale.size, 0);
+    // (what the stopped step may have left goes with them, once)
+    assert.deepEqual(forgot.map((f) => f.names), [["w", "x"]]);
+    await r.runAll();
+    assert.equal(forgot.length, 1);
   });
 }
+
+test("names whose deletion was stopped, or not done, go before the next action's cells, unless defined again since or the interpreter restarted", async () => {
+  const start = async (answer: { stopped?: boolean; kept?: boolean }) => {
+    const h = hooked(["w = 1", "print(globals().get('w', 'gone'))"]);
+    await h.r.runAll();
+    h.cells[0].code = "v = 2";
+    let say: { stopped?: boolean; kept?: boolean } = answer;
+    const forget = h.r.host.forget;
+    h.r.host.forget = async (names, cs) => { await forget(names, cs); const x = say; say = {}; return x; };
+    h.executed.length = 0;
+    await h.r.runAll();
+    assert.deepEqual(h.executed.map((e) => e.id), answer.stopped ? [] : ["c0", "c1"]); // (not done: no Stop, the cells are asked for)
+    assert.deepEqual(h.forgot, [{ names: ["w"], cells: ["c0"] }]);
+    h.forgot.length = 0;
+    return h;
+  };
+  for (const answer of [{ stopped: true }, { kept: true }, { stopped: true, kept: true }]) {
+    // nothing edited: by themselves, once
+    const a = await start(answer);
+    await a.r.runAll();
+    await a.r.runAll();
+    assert.deepEqual(a.forgot, [{ names: ["w"], cells: ["c0"] }]);
+    // an action of a changed file's readers, too
+    const f = await start(answer);
+    f.r.graph.readersOf = () => ["c1"];
+    await f.r.filesChanged(["F"]);
+    assert.deepEqual(f.forgot, [{ names: ["w"], cells: ["c0"] }]);
+    // a host that sends waves: in the wave
+    const w = await start(answer);
+    const sent: unknown[] = [];
+    w.r.host.executeWave = async (plan) => { sent.push(plan.forget); return null; };
+    await w.r.runAll();
+    assert.deepEqual(sent, [{ names: ["w"], cells: ["c0"] }]);
+    assert.equal(w.forgot.length, 1);
+    // the interpreter restarted: nothing to delete
+    const s = await start(answer);
+    s.r.restarted();
+    await s.r.runAll();
+    assert.equal(s.forgot.length, 0);
+  }
+  // defined again by a cell that ran after the deletion failed: that cell's now
+  const h = hooked(["w = 1", "print(1)"]);
+  await h.r.runAll();
+  h.cells[0].code = "v = 2";
+  h.cells[1].code = "w = 5";
+  const forget = h.r.host.forget;
+  h.r.host.forget = async (names, cs) => { await forget(names, cs); return { kept: true }; };
+  await h.r.runAll();
+  assert.deepEqual(h.forgot.map((x) => x.names), [["w"]]);
+  await h.r.runAll();
+  assert.equal(h.forgot.length, 1);
+});
+
+test("a wave stopped, or not sent, before any of its cells ran: its names' deletion goes with the next one", async () => {
+  for (const ran of [false, true]) {
+    const h = hooked(["w = 1", "print(1)"]);
+    await h.r.runAll();
+    h.cells[0].code = "v = 2";
+    const sent: (string[] | undefined)[] = [];
+    let first = true;
+    h.r.host.executeWave = async (plan) => {
+      sent.push(plan.forget?.names);
+      const stop = first;
+      first = false;
+      return { decisions: plan.entries.map(() => ({ kind: "run" as const })), results: plan.entries.map((_, k) => (stop && !(ran && k === 0) ? { ok: false, ms: 0, stopped: true } : { ok: true, ms: 1 })) };
+    };
+    await h.r.runAll();
+    await h.r.runAll();
+    assert.deepEqual(sent, [["w"], ran ? undefined : ["w"]]);
+  }
+});
 
 test("a Stop while names are forgotten after the cells ran: the reader of a file written then waits, not run", async () => {
   for (const stopped of [false, true]) {
