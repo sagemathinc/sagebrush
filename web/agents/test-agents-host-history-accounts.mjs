@@ -84,6 +84,13 @@ async function cases(A, B) {
     await fresh(); await made("b", Y, "b at y"); await A.T.open("m", X); await sleep(80); await A.T.type("m", "b at x"); await A.T.account("a"); await A.T.rename(X, Y); await A.T.settled(); await sleep(80);
     const oy = await looks("b", Y), ox = await A.T.look(X);
     ok("HA-rename-left-open", has(oy, "b at y") && !has(oy, "b at x") && has(ox, "b at x"), "renamed by another account than the one it was left open by: that one's two stay as they were", { oy, ox });
+    await A.T.account("a"); await A.T.account("b"); await A.T.type("m", "b later"); await A.T.settled(); await sleep(80);
+    const later = [await A.T.look(X), await A.T.look(Y)];
+    ok("HA-rename-back", !has(later[0], "b later") && has(later[1], "b later") && has(later[1], "b at y"), "…and once it's back, what it types there is in the history of its new name", later);
+    // (closed, and renamed, with a version still to be written)
+    await fresh(); await A.T.account("a"); await A.T.hold(); await A.T.open("m", X); await A.T.type("m", "a1"); await A.T.close("m"); await A.T.rename(X, Y); await sleep(50); await A.T.account("b"); await A.T.free(); await A.T.settled(); await sleep(100); await A.T.settled();
+    const cy = await looks("a", Y);
+    ok("HA-rename-written", has(cy, "a1"), "one closed and renamed with a version still to be written: that is under its new name too", cy);
     // (the note of it outlives the sign-out, for whoever made them; and the page that would have done it)
     await fresh(); await made("b", X, "b1"); await made("a", X, "a1"); await B.go(url); await B.T.hold(); await A.T.rename(X, Y); await sleep(50); await A.T.account(null); await A.go(url); await B.T.free(); await A.T.settled(); await sleep(100); await A.T.settled();
     const ry = await looks("a", Y), rb = await looks("b", Y);
@@ -154,7 +161,9 @@ async function any(tabs, seed) {
   /** whose may be under a name, ever: a rename there by one of those is over what they had */
   const ever = new Map(paths.map((p) => [p, new Set()]));
   const say = (...a) => log.push(a.join(" "));
-  const settle = async () => { if (held) { await held.T.free(); held = null; } for (let i = 0; i < 2; i++) { await tabs[0].T.settled(); await sleep(40); } };
+  /** a clear that waits takes what is written meanwhile too */
+  let clears = [];
+  const settle = async () => { clears = []; if (held) { await held.T.free(); held = null; } for (let i = 0; i < 2; i++) { await tabs[0].T.settled(); await sleep(40); } };
   const as = async (id, t = pick(tabs)) => { say("account", id); await t.T.account(id); who = id; ins.push({ id, n }); };
   for (let i = 0; i < 90; i++) {
     const t = pick(tabs), mine = [...open].filter(([, b]) => b.t === t), r = rnd(100);
@@ -164,14 +173,14 @@ async function any(tabs, seed) {
       const [k, b] = pick(mine), text = `t${n++}`;
       if (b.of === null) b.of = who;
       say(tabs.indexOf(t), "type", k, b.path, text, b.of, who); await t.T.type(k, text);
-      texts.set(text, { of: b.of, late: b.of !== who, n: n - 1, k, paths: new Set([b.path]), t, maybe: false }); ever.get(b.path).add(b.of);
+      texts.set(text, { of: b.of, late: b.of !== who, n: n - 1, k, paths: new Set([b.path]), t, maybe: clears.some((c) => c.path === b.path && (c.of === b.of || b.of === null)) }); ever.get(b.path).add(b.of);
       await sleep(2 + rnd(8));
     } else if (r < 77 && mine.length) { const [k] = pick(mine); say("close", k); await t.T.close(k); open.delete(k); }
     else if (r < 83) { if (held) { say("free"); await held.T.free(); held = null; } else { say("hold"); await t.T.hold(); held = t; } }
     else if (r < 85 && mine.length) {
       // (their own of that notebook goes, and no other's)
       const [k, b] = pick(mine);
-      if (b.of === who) { say("clear", k, b.path, b.of); await t.ev(`(T.clear(${J(k)}), true)`); for (const x of texts.values()) if ((x.of === b.of || x.of === null) && x.paths.has(b.path)) x.maybe = true; }
+      if (b.of === who) { say("clear", k, b.path, b.of); clears.push({ path: b.path, of: b.of }); await t.ev(`(T.clear(${J(k)}), true)`); for (const x of texts.values()) if ((x.of === b.of || x.of === null) && x.paths.has(b.path)) x.maybe = true; }
       // (nobody's page may hear of an account as that is done)
       if (b.of === null) { await t.T.close(k); open.delete(k); }
     } else if (r < 92) {

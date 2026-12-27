@@ -50,7 +50,7 @@ export function notebookModule(): Promise<any> {
 /** A place's file or folder has another name now: the TimeTravel histories kept under the old one go on under the new.
  *  Those of notebooks that go on as they are are taken along by them (renamed). One opened meanwhile waits. */
 export function movedHistories(from: At, to: At): Promise<unknown> {
-  const who = tabOwner(), theirs = Promise.all(taking.values());
+  const who = tabOwner(), names = [...taking.values()], theirs = Promise.all(writing).then(() => Promise.all(names));
   histories = histories.then(async () => renamedIn(from, to, who, new Set(await theirs))).catch((e) => console.warn("history:", e));
   return Promise.all([histories, ...taking.keys()]);
 }
@@ -74,6 +74,8 @@ let histories: Promise<void> = finish("histories", (from, to, who) => renamedIn(
 const taking = new Map<Promise<void>, Promise<string>>();
 /** …and by whose, from where and to where: of two of one notebook the second brings only what it adds */
 const moves = new Map<string, Promise<void>>();
+/** what those closed (or left open by another account) still write under the old name: first */
+const writing = new Set<Promise<void>>();
 /** What TimeTravel says on a page left open from before. */
 const OTHER_NOW = "The account signed in here has changed since this page was opened: reload it to use TimeTravel.";
 
@@ -452,21 +454,24 @@ export function notebookChrome(o: {
     top.append(sec);
     let h: any = null, view: any = null, why = "", store: any = null, begun: Promise<void> | null = null;
     /** whose history it is: the account of the page as it was opened */
-    let whose = tabOwner();
+    let whose = tabOwner(), elsewhere = false;
     // (what waits for the history, with whose it is and when it was typed)
     const queue: { doc: any; base: any; who: string | null; at: number }[] = [];
     /** Whether it's still theirs. (Another account is in, or nobody, and this page hasn't heard it yet: it shows and adds nothing.)
      *  Nobody's goes on as the account's that signs in, in that one's history. */
     const mine = () => {
       const now = ownerNow();
-      if (now === whose || whose !== null) return now === whose;
-      whose = now;
+      if (now !== whose && whose !== null) return false;
+      // (or its file was renamed while another account was in: the history it has under its new name)
+      if (now === whose && !elsewhere) return true;
+      whose = now; elsewhere = false;
       if (!begun) return true;
-      const at = key, before = [...taking.keys()];
+      const at = key, before = [histories, ...taking.keys()];
       h?.close(); h = null;
-      begun = begun.then(() => Promise.all([store?.appending, ...before])).then(() => me.open(at));
+      begun = begun.then(() => Promise.all([store?.appending, ...before])).then(() => me.open(at, null));
       return true;
     };
+    const written = () => { const p: Promise<void> = Promise.resolve(begun).then(() => store?.appending).catch(() => {}).finally(() => writing.delete(p)); writing.add(p); };
     const versions = () => (mine() && h?.versions()) || [];
     function draw(toEnd = false) {
       const vs = versions(), atEnd = +slider.value === +slider.max;
@@ -517,12 +522,12 @@ export function notebookChrome(o: {
       show,
       /** the history opened (this notebook's, in this browser's history database), from the document as it opened */
       start() { return (begun = me.open()); },
-      async open(at = key): Promise<void> {
+      async open(at = key, first: Promise<void> | null = histories): Promise<void> {
         const who = whose, mod = o.mod();
         if (alive) queue.push({ doc: o.comp().snapshot(), base: "head", who, at: Date.now() });
         try {
           const [hmod, db] = await Promise.all([historyModule(), mod.openHistoryDb()]);
-          await histories;
+          await first;
           // (closed meanwhile: what was typed in it is kept all the same)
           if (!alive && !queue.some((q) => q.who === who && q.base !== "head")) return;
           if (!db) { why = "TimeTravel needs this browser's storage, which is not available here."; return; }
@@ -544,11 +549,11 @@ export function notebookChrome(o: {
       },
       /** its file has another name now: its history goes on under that */
       renamed(now: string) {
+        // (left open from before the account changed: its history isn't this one's to take along. renameHistories sees to it)
+        if (whose !== tabOwner()) { key = now; elsewhere = true; return written(); }
         const who = whose, was = key, move = JSON.stringify([who, was, now]), first = moves.get(move);
-        // (left open from before the account changed: it isn't that one's doing, as in renameHistories)
-        const where = who !== tabOwner() ? "free" : first ? "beside" : "over";
         key = now;
-        const p: Promise<void> = Promise.all([begun, first]).then(async () => store?.renameTo(await settled(store.db, now, who), where)).catch((e: unknown) => console.warn("history:", e)).finally(() => { taking.delete(p); if (moves.get(move) === p) moves.delete(move); });
+        const p: Promise<void> = Promise.all([begun, first]).then(async () => store?.renameTo(await settled(store.db, now, who), first ? "beside" : "over")).catch((e: unknown) => console.warn("history:", e)).finally(() => { taking.delete(p); if (moves.get(move) === p) moves.delete(move); });
         moves.set(move, p);
         taking.set(p, hashOf(who).then((w) => historyOfAccount(w, was)));
       },
@@ -556,7 +561,7 @@ export function notebookChrome(o: {
         if (!base || !mine()) return;
         if (h) h.record(doc, base); else queue.push({ doc, base, who: whose, at: Date.now() });
       },
-      close() { try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
+      close() { written(); try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
     };
     return me;
   }
