@@ -4,7 +4,7 @@
 import warnings
 import numpy as np
 from scipy.optimize import BFGS, SR1, Bounds, LinearConstraint, NonlinearConstraint, minimize, rosen, rosen_der, rosen_hess
-from scipy.sparse import csr_array, coo_array
+from scipy.sparse import csr_array, csc_array, coo_array
 
 warnings.simplefilter("ignore")
 try:
@@ -376,3 +376,39 @@ for level, kw in ((2, {}), (3, {"bounds": [(.5, 2)]}), (2, {"constraints": Linea
         s = minimize(lambda x: x[0] ** 2, [1.], method=T, options={"verbose": level}, **kw)
     table = [[c.strip() for c in line.split("|")[1:-1]] for line in said.getvalue().splitlines() if line.startswith("|")]
     print("verbose", level, s.success, table[0][:4], len({len(r) for r in table}) == 1, [int(r[0]) for r in table[2:]] == list(range(1, s.nit + 1)), "Number of iterations: %d," % s.nit in said.getvalue())
+# sparse derivatives with an entry that x0 doesn't have: in a Jacobian, first asked for on the way inside or later, or in a Hessian only
+ball = NonlinearConstraint(lambda x: x @ x, -np.inf, 4, jac=lambda x: csr_array([2 * x]), keep_feasible=True)
+line = LinearConstraint(csr_array([[1., -1.]]), -np.inf, 1, keep_feasible=True)
+balls = [NonlinearConstraint(lambda x: x @ x, -np.inf, 4, jac=lambda x, kind=kind: kind(np.array([2 * x])), keep_feasible=True) for kind in (csc_array, coo_array)]
+turn = NonlinearConstraint(lambda x: x @ x, -np.inf, 4, jac=lambda x: csr_array([2 * x]) if x[1] == 0 else np.array([2 * x]), keep_feasible=True)
+
+
+def plain(x):
+    return (x[0] - 1.4) ** 2 + (x[1] - .6) ** 2
+
+
+def bent(x):
+    return plain(x) + x[0] ** 2 * x[1] ** 2
+
+
+def slope(x):
+    return np.array([2 * (x[0] - 1.4) + 2 * x[0] * x[1] ** 2, 2 * (x[1] - .6) + 2 * x[0] ** 2 * x[1]])
+
+
+def curve(x):
+    return csr_array([[2 + 2 * x[1] ** 2, 4 * x[0] * x[1]], [4 * x[0] * x[1], 2 + 2 * x[0] ** 2]])
+
+
+off = [(1.25, None), FREE]
+for name, f, x0, kw in (("the way inside", plain, [.5, 0.], dict(bounds=off, constraints=[ball, line])),
+                        ("the way inside, by columns", plain, [.5, 0.], dict(bounds=off, constraints=[balls[0], line])),
+                        ("the way inside, by places", plain, [.5, 0.], dict(bounds=off, constraints=[balls[1], line])),
+                        ("the way inside, one row", plain, [.5, 0.], dict(bounds=[FREE, (.25, None)], constraints=[ball])),
+                        ("later", plain, [.5, 0.], dict(constraints=[ball, line])),
+                        ("x0 on the edge", lambda x: (x[0] - 1.4) ** 2 + (x[1] + 3) ** 2, [2., 0.], dict(constraints=[ball])),
+                        ("then a full matrix", plain, [.5, 0.], dict(bounds=off, constraints=[turn, line])),
+                        ("the Hessian only", bent, [.5, 0.], dict(jac=slope, hess=curve, constraints=line)),
+                        ("the Hessian only, from outside", bent, [.5, 0.], dict(jac=slope, hess=curve, bounds=off, constraints=line))):
+    steps = []
+    s = minimize(f, x0, method=T, callback=lambda x, state: steps.append(state.nit) and False, **kw)
+    print("a new entry,", name, s.success, (s.x.round(3) + 0.).tolist(), s.jac[0].shape, bool(s.constr_violation <= 1e-8), steps == list(range(steps[0], steps[0] + len(steps))))

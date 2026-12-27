@@ -229,3 +229,16 @@ for a, b in (([[-4, 8, 12, 8], [2, -4, -6, -4]], [56, -25]), ([[2, -4, -6, -4], 
     print("a point of two rows", s.status, s.success, bool(np.all(np.dot(a, s.x) <= np.add(b, 1e-6))) if s.success else None)
 s = milp([0] * 4, integrality=[1, 1, 1, 0], constraints=([[-4, 8, 12, 8], [2, -4, -6, -4]], [50, -INF], [56, INF]), options={"time_limit": 20})
 print("beside a row without sides", s.status, s.success)
+# Without costs a point near 0 is looked for first; what that search doesn't find it says nothing about
+for name, a, low, high, kw in (("one equation", [[-25, 75, -150]], 125, 125, {}), ("two rows", [[-1, 3, -6], [100, -300, 600]], -INF, [5.11, -481], {"bounds": free}),
+                               ("far away", [[1, 0, 0], [0, 1, -1]], [0, 5000], [1, 5000], {}), ("far below", [[1, 1, 0]], -90000, -80000, {"bounds": ([0, -INF, 0], INF)})):
+    s = milp([0] * 3, integrality=[0, 1, 1], constraints=(a, low, high), options={"time_limit": 20}, **kw)
+    v = np.dot(a, s.x) if s.success else np.nan
+    print("no costs,", name, s.status, s.success, bool(np.all((v >= np.subtract(low, 1e-6)) & (v <= np.add(high, 1e-6)))), s.success and s.x[1:].tolist() == s.x[1:].round().tolist(), s.fun)
+end("no costs, none at all", [0] * 3, integrality=[0, 1, 1], constraints=([[1, 1, 1], [1, 1, 1]], [2, -INF], [INF, 1]))
+end("no costs, none in integers", [0] * 3, integrality=[0, 1, 1], constraints=([[0, 2, 3], [0, 1, 1], [1, 0, 0]], [1, -INF, 0], [1, INF, 1]))
+# (the limit of nodes is one for both searches)
+hard = dict(integrality=[0, 1, 1], constraints=([[-25, 75, -150]], 125, 125))
+for nodes in (0, 1):
+    s = milp([0] * 3, options={"node_limit": nodes}, **hard)
+    print("no costs, node_limit", nodes, s.success or s.status in (1, 4), s.x is None or bool(abs(np.dot([-25, 75, -150], s.x) - 125) < 1e-6))

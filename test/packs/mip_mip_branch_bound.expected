@@ -100,3 +100,11 @@ whole solution of two 0 1.0 [1.0, 0.0]
 a point of two rows 0 True True
 a point of two rows 0 True True
 beside a row without sides 0 True
+no costs, one equation 0 True True True 0.0
+no costs, two rows 0 True True True 0.0
+no costs, far away 0 True True True 0.0
+no costs, far below 0 True True True 0.0
+no whole solution, no costs, none at all 2 False True
+no whole solution, no costs, none in integers 2 False True
+no costs, node_limit 0 True True
+no costs, node_limit 1 True True

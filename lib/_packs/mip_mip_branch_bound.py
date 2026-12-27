@@ -8,6 +8,7 @@ and hard problems take it much longer (engine/algo-mip-mip-branch-bound/RESULTS.
 
 import time
 import warnings
+from copy import copy
 from fractions import Fraction
 from math import ceil, floor, gcd, lcm
 from operator import index
@@ -441,6 +442,38 @@ def _run(p, rel, gap, nodes=-1, end=None, start=None, safe=False, c=None, whole=
     return _Answer(int(status), x, numbers)
 
 
+def _near_point(p, nodes, end):
+    """Without costs every point is an optimum, but the search can go away from all of them for ever along integers without a
+    bound.  So these are looked for near 0 first, or near the one bound they have: within 30, then within 1000, each for a limited
+    number of nodes (the search goes through the values of a variable one by one).  An _Answer: with x, a point that has been
+    checked against the problem itself; without x it says nothing about the problem but that the caller's own limit of time (_TIME)
+    or of nodes (all in `nodes`) has been reached."""
+    none = _Answer(_NODES)
+    wide = (p.whole != 0) & ~(np.isfinite(p.lb) & np.isfinite(p.ub))
+    if p.c.any() or not wide.any():
+        return none
+    for reach, most in ((30, 1000), (1000, 5000)):
+        left = most if nodes < 0 else min(nodes - none.nodes, most)
+        if left <= 0:
+            break
+        q = copy(p)
+        q.lb, q.ub = np.where(wide, np.maximum(p.lb, np.minimum(-reach, p.ub - reach)), p.lb), np.where(wide, np.minimum(p.ub, np.maximum(reach, p.lb + reach)), p.ub)
+        a = _run(q, 0, 0, left, end)
+        none.nodes += a.nodes
+        if a.x is not None:
+            terms = p.vals * a.x[p.cols]
+            row, size = (np.bincount(p.rows, v, minlength=p.bl.size) for v in (terms, np.abs(terms)))
+            off = _NEAR + 1e-15 * size
+            if (np.all((p.bl - off <= row) & (row <= p.bu + off)) and np.all((p.lb <= a.x) & (a.x <= p.ub))
+                    and np.all((a.x == np.rint(a.x)) | (p.whole == 0))):
+                a.status, a.fun, a.bound, a.proved, a.nodes = _OPTIMAL, 0.0, 0.0, True, none.nodes
+                return a
+        if a.status == _TIME:
+            none.status = _TIME
+            break
+    return none
+
+
 def _solve(p, rel, gap, nodes=-1, end=None, start=None):
     """The optimum, or what is known when a limit is reached.
 
@@ -449,7 +482,11 @@ def _solve(p, rel, gap, nodes=-1, end=None, start=None):
     and what these don't confirm is called unproved."""
     if _no_whole_point(p.equal):
         return _Answer(_INFEASIBLE)
-    a = _run(p, rel, gap, nodes, end, start)
+    near = _near_point(p, nodes, end)
+    if near.x is not None or near.status == _TIME or 0 < nodes <= near.nodes:
+        return near
+    a = _run(p, rel, gap, nodes if nodes < 0 else nodes - near.nodes, end, start)
+    a.nodes += near.nodes
     if a.proved or a.status not in (_OPTIMAL, _INFEASIBLE) or p.spread() <= 1e10:
         return a
     again = max(1000, 10 * a.nodes)

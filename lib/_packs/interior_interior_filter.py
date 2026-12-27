@@ -199,15 +199,26 @@ class _Constraint:
         return divmod(self.places.keys, self.n)
 
     def entries(self, x):
-        """the Jacobian's entries in the pattern's order"""
+        """the Jacobian's entries in the pattern's order; _Wider if there is one that the pattern didn't have, and now has"""
         if self.linear:
             return self.vals
         J = self.jacobian(x)
         if self.places is None:
             return _full(J, self.n).reshape(-1)
         if not _sparse(J):
-            return J[self.pattern()]
+            if not callable(self.con.jac):
+                return J[self.pattern()]
+            from scipy.sparse import coo_array
+            J = coo_array(J)  # (sparse at x0, and now it isn't)
         return self.places.values(J)
+
+    def all_entries(self, x):
+        """The same outside a call of the kernel, which was given the pattern: rows, columns and entries that belong together."""
+        try:
+            v = self.entries(x)
+        except _Wider:
+            v = self.entries(x)
+        return *self.pattern(), v
 
     def matrix(self, vals):
         """the Jacobian as SciPy gives it back"""
@@ -470,8 +481,10 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
         count += 1
         if count <= told:
             return go_on  # (a run made again with more room: this step was told before)
-        told = count
         x, (it, error, mu), rest = X[0, :n].copy(), X[0, n:n + 3].tolist(), X[0, n + 3:].copy()
+        if callback is not None and not rest.size:
+            vals = np.concatenate([np.zeros(0)] + [c.entries(x) for c in cons])  # (_Wider: the run is made again, and this step told then)
+        told = count
         f = objective.seen.get(x.tobytes())
         if f is None:
             f = objective.value(x)
@@ -493,7 +506,6 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
         else:
             # (on the way back to the constraints the method has no multipliers of the problem: the last ones it had)
             (y, z), g = kept, objective.gradient(x)
-            vals = np.concatenate([np.zeros(0)] + [c.entries(x) for c in cons])
         state.update(slopes(y, z, g, vals))
         state.optimality = np.float64(np.max(np.abs(state.lagrangian_grad), initial=0))
         try:
@@ -590,7 +602,9 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
 
     def entries_at(x):
         """the Jacobian: its rows, columns and entries"""
-        return tuple(np.concatenate(p) for p in zip(*[(c.pattern()[0] + offsets[i], c.pattern()[1], c.entries(x)) for i, c in enumerate(cons)]))
+        parts = [c.all_entries(x) for c in cons]
+        return tuple(np.concatenate([np.zeros(0, t)] + p) for t, p in ((int, [r + offsets[i] for i, (r, _, _) in enumerate(parts)]),
+                                                                       (int, [k for _, k, _ in parts]), (float, [v for _, _, v in parts])))
 
     def face():
         """For bounds and linear rows with keep_feasible that leave no point strictly inside: x >= 1 and x <= 1, or x + y <= 0 with both
@@ -878,7 +892,7 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
 
     def instead(got):
         """the answer with x0 in its place, and which conditions hold there: none where x0 isn't allowed itself"""
-        g, vals = objective.gradient(x0), np.concatenate([np.zeros(0)] + [c.entries(x0) for c in cons])
+        g, vals = objective.gradient(x0), entries_at(x0)[2]
         level, y, z = conditions(x0, first, got[2], g, vals) if violation(x0) <= gtol else (0, None, None)
         if not level:
             y, z = np.zeros(offsets[-1]), np.zeros(n)
@@ -927,6 +941,8 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
     if how != 6:
         last_nit = before + int(iterations) + 1
 
+    if vals.size != sum(c.pattern()[0].size for c in cons):
+        vals = entries_at(x)[2]  # (a sparse Jacobian has got an entry since then)
     mend(x, y, z, g, vals)
     if how == 6:
         status, message = 3, None
