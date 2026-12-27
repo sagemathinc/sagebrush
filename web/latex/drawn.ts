@@ -20,6 +20,30 @@ const el = (cls: string) => { const e = document.createElement("div"); e.classNa
 const hide = (w: HTMLElement, h: boolean) => { w.hidden = h; w.style.display = h ? "none" : ""; };
 const R = (e: Element) => e.getBoundingClientRect();
 
+// A placeholder has one text node. asWords folds spaces and omits MathML and SVG, so match a
+// selection endpoint by its non-space character on the selected side of the boundary.
+function keepSelection(el: HTMLElement) {
+  const s = getSelection(), text = el.firstChild;
+  if (!text || s?.type !== "Range" || (s.anchorNode !== text && s.focusNode !== text)) return;
+  const range = s.getRangeAt(0);
+  const point = (node: Node, off: number) => {
+    if (node !== text) return (): [Node, number] => [node, off];
+    const end = node === range.endContainer && off === range.endOffset;
+    let left = (text.textContent!.slice(0, off).match(/\S/g)?.length ?? 0) + (end ? 0 : 1);
+    return (): [Node, number] => {
+      if (!left) return [el, 0];
+      const it = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n; (n = it.nextNode());) {
+        if (n.parentElement?.closest("math,svg")) continue;
+        for (const m of n.textContent!.matchAll(/\S/g)) if (--left === 0) return [n, m.index + (end ? 1 : 0)];
+      }
+      return [el, el.childNodes.length];
+    };
+  };
+  const a = point(s.anchorNode!, s.anchorOffset), b = point(s.focusNode!, s.focusOffset);
+  return () => s.setBaseAndExtent(...a(), ...b());
+}
+
 export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
   /** the page's one pass over the renderer's HTML (safe-preview.ts safePreviewHtml): nothing goes in without it */
   safe(html: string): string;
@@ -51,7 +75,11 @@ export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
   const kids = (c: Chunk) => [...(c.el.children as HTMLCollectionOf<HTMLElement>)];
   const draw = (cs: Chunk[]) => {
     cs = cs.filter((c) => !c.drawn);
-    for (const c of cs) { c.el.replaceChildren(...c.ps.map(piece)); c.el.style.cssText = ""; drawn(c); lay(kids(c)); }
+    for (const c of cs) {
+      const restore = keepSelection(c.el);
+      c.el.replaceChildren(...c.ps.map(piece)); c.el.style.cssText = ""; drawn(c); lay(kids(c));
+      restore?.();
+    }
     for (const c of cs) { release(kids(c)); if (c.px) { real += c.el.offsetHeight; guess += c.px; } }
     if (guess > 2000) scale = Math.min(3, Math.max(0.3, real / guess));
   };
