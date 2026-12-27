@@ -4,7 +4,7 @@ name: cloud-dev-d1-inspect
 #                 the rows of its migrations tables (names and timestamps), and the fleet database's time-travel bookmark.
 #   count-deletions  read-only, DEV's share database: how many records of deletions there are, and of accounts' deletions how
 #                 many are open and at which step (one row of six numbers; no account, name or id).  Fails unless none is
-#                 open: asked right before a switch that lets such deletions go further.
+#                 open.
 #   mark-applied  one write, to DEV's fleet database only: record a prefix of the fleet migration files (0001 up to some
 #                 N, the input names, in file order) as applied in cf's own migrations table, never running a file.  It
 #                 takes the time-travel bookmark first (the undo), checks read-only that nothing is recorded, writes cf's own
