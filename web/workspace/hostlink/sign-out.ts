@@ -104,7 +104,7 @@ export const HOSTS_ARRANGED = "sb-hosts-arranged";
 /** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
  *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). FILE_KEPT_PREFIX: the same of the
- *  hosts' files in localStorage, for after the tab is closed (kept-files.ts; the page's name third in the JSON). */
+ *  hosts' files in localStorage, for after the tab is closed (kept-files.ts; the draft's id third in the JSON). */
 export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", HOME_TABS_KEY = "sb-home-tabs-v1", SIDE_ORDER_KEY = "sb-side-order", SIDE_FOLDED_KEY = "sb-side-folded", UNSAVED_PREFIX = "sb-location-unsaved:", FILE_KEPT_PREFIX = "sb-host-file-kept:";
 /** The Files tree's own (files-tree.ts): the listings last seen, the folders open, the places seen, the large folders,
  *  and the addresses of the files opened last. */
