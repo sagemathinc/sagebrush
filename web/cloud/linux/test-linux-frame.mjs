@@ -39,7 +39,7 @@
 //   - the app origin can't see the guest's storage (a credential canary written in the frame).
 //   CHROME=/usr/bin/chromium bun web/cloud/linux/test-linux-frame.mjs
 import { createHmac, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -48,6 +48,7 @@ import production from "./src/prod.ts";
 import { DEPLOYMENTS } from "./deployments.ts";
 import { devtoolsPort } from "../../test-port.mjs";
 import { hostFrame } from "../../workspace/agent-frame-host.ts";
+import { DRAWN_MAX } from "../../workspace/drawn.ts";
 import { cleanPictures } from "../../workspace/message-pictures.ts";
 
 let failures = 0, count = 0;
@@ -664,6 +665,7 @@ try {
     { type: "imageView", path: "/root/plot.png" }, { type: "sleep", durationMs: 3000 }, { type: "hookPrompt" },
     { type: "teleport", status: "completed" }, { type: "teleport", status: "completed" }, { type: "<b>", status: "completed" },
   ])}; true`);
+  ok(readFileSync(new URL("./src/frame-client.js", import.meta.url), "utf8").includes(`const DRAWN_MAX = ${String(DRAWN_MAX).replace(/\B(?=(\d{3})+$)/g, "_")};`), "a drawn picture's largest size is the same in the frame as in the page");
   await codexTurn(780, "d1", "", "", "items");
   ok(await until(() => finished(780, "completed"), 5000), "a Codex turn that draws: completed");
   const from780 = JSON.parse(await ev(`JSON.stringify(__h.log.filter((m) => m.drew || m.event?.turn === 780).map((m) => m.drew ? { drew: [m.drew.turn, m.drew.call, m.drew.bytes instanceof Uint8Array, btoa(String.fromCharCode(...m.drew.bytes))] } : m.event.draft))`));
