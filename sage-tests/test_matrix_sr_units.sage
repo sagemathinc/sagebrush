@@ -34,3 +34,24 @@ for l, f in [("[0, 1]", I([RIF(0, 1)])), ("[1, 2]", I([RIF(1, 2)])), ("0", I(0))
              ("O(5^3) + u", L([K(0, 3), 1])), ("1 + O(q^2)*y", 1 + Y([0, O(q^2)]))]:
     A = matrix([[f]])
     show(l, A.is_invertible); show(l, A.is_singular); show(l, A.rank)
+
+print("-- rational numbers beside series over ZZ")
+Z3 = Z[['t']]
+for e in [2 + Z.gen(), 2 + w, 2 + Z.gen() + Z3.gen()]:
+    J = matrix([[e, 0], [0, 1]]); C = matrix([[e], [0]])
+    for c in [QQ(1), QQ(0), 1/2, 1, 0]:
+        show((e, c.parent()), lambda: [(A.is_invertible(), A.transpose().is_invertible()) for A in [
+            matrix([[e, c], [0, 1]]), matrix(2, 2, {(0, 0): e, (0, 1): c, (1, 1): 1}), matrix([vector([e, 0]), vector([c, 1])]), diagonal_matrix([e, 1 + 0*c]),
+            C.augment(matrix(c.parent(), [[c], [1]])), J + matrix(c.parent(), [[0, c], [0, 0]]), matrix(c.parent(), [[0, c], [0, 0]]) - J, J*matrix(c.parent(), [[1, c], [0, 1]]),
+            matrix([[e, 0, c], [0, 1, 0]])[:, :2], -matrix([[e, c], [0, 1]]), matrix([[e, c], [0, 1]])^2]])
+        show("det", lambda: matrix([[e, c], [0, 1]]).det().parent()); show("scalars", lambda: [(J + c).is_invertible(), (J*c).is_invertible(), (c - J).is_invertible()])
+
+print("-- interval and p-adic coefficients, long exponents")
+for B in [RIF, Qp(5), Zmod(4)]:
+    x, y = PolynomialRing(B, 'x,y').gens()
+    for f in [x^0, x, 1 + x, 2 + 2*x*y, 1 + 2*x]:
+        show("", lambda: (matrix([[f]]).is_invertible(), matrix([[f]]).is_singular()))
+for B in [Zp(5), RIF]:
+    t = B[['q']]['t'].gen()
+    show("", lambda: [matrix([[f]]).is_invertible() for f in [t, t^0, 1 + t, 1 + 2*t]])
+w = LaurentSeriesRing(QQ, 'w').gen(); show("", lambda: matrix([[w^(2^60)]]).is_invertible())

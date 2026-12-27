@@ -58,3 +58,68 @@ O(5^3) + u | 1
 1 + O(q^2)*y | NotImplementedError
 1 + O(q^2)*y | False
 1 + O(q^2)*y | 1
+-- rational numbers beside series over ZZ
+(2 + q, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Power Series Ring in q over Rational Field
+scalars | [True, True, False]
+(2 + q, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Power Series Ring in q over Rational Field
+scalars | [True, False, True]
+(2 + q, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Power Series Ring in q over Rational Field
+scalars | [True, True, True]
+(2 + q, Integer Ring) | [(False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False)]
+det | Power Series Ring in q over Integer Ring
+scalars | [False, False, False]
+(2 + q, Integer Ring) | [(False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False)]
+det | Power Series Ring in q over Integer Ring
+scalars | [False, False, False]
+(2 + w, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Laurent Series Ring in w over Rational Field
+scalars | [True, True, False]
+(2 + w, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Laurent Series Ring in w over Rational Field
+scalars | [True, False, True]
+(2 + w, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Laurent Series Ring in w over Rational Field
+scalars | [True, True, True]
+(2 + w, Integer Ring) | [(False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False)]
+det | Laurent Series Ring in w over Integer Ring
+scalars | [False, False, False]
+(2 + w, Integer Ring) | [(False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False)]
+det | Laurent Series Ring in w over Integer Ring
+scalars | [False, False, False]
+(2 + q + t, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Power Series Ring in t over Power Series Ring in q over Rational Field
+scalars | [True, True, False]
+(2 + q + t, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Power Series Ring in t over Power Series Ring in q over Rational Field
+scalars | [True, False, True]
+(2 + q + t, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Power Series Ring in t over Power Series Ring in q over Rational Field
+scalars | [True, True, True]
+(2 + q + t, Integer Ring) | [(False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False)]
+det | Power Series Ring in t over Power Series Ring in q over Integer Ring
+scalars | [False, False, False]
+(2 + q + t, Integer Ring) | [(False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False)]
+det | Power Series Ring in t over Power Series Ring in q over Integer Ring
+scalars | [False, False, False]
+-- interval and p-adic coefficients, long exponents
+ | (True, False)
+ | (False, False)
+ | (False, False)
+ | (False, False)
+ | (False, False)
+ | (True, False)
+ | (False, False)
+ | (False, False)
+ | (False, False)
+ | (False, False)
+ | (True, False)
+ | (False, False)
+ | (False, False)
+ | (False, False)
+ | (True, False)
+ | [False, True, False, False]
+ | [False, True, False, False]
+ | True

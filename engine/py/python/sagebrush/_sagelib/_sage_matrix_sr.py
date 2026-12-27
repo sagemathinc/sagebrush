@@ -526,8 +526,9 @@ def _coefficients(e):
     if not _poly_elt(e) and not isinstance(getattr(e, "_ring", None), PolynomialRing_):   # (S[y] over series S)
         return None
     if type(e).__name__.startswith("MPoly"):
-        c = e.constant_coefficient()
-        return [c, *(e - c).coefficients()], True
+        d = {tuple(m): c for m, c in e.dict().items()}
+        one = (0,) * e.parent().ngens()
+        return [d.pop(one, 0), *d.values()], True
     return list(e.list()) or [0], True
 
 
@@ -726,17 +727,30 @@ def is_singular(a):
 def _entries_ring(a):
     """The ring in which the entries of a loose matrix meet, that of their sum; None where they don't add."""
     try:
-        t = sum(x for r in a._rows for x in r)
+        # (their zeros are enough, and short: w^(2^60) + 1 is not)
+        rings = []
+        for x in (x for r in a._rows for x in r):
+            P = x.parent() if hasattr(x, "parent") else None
+            if P is not None and not any(P is Q for Q in rings):
+                rings.append(P)
+        t = sum(P(0) for P in rings)
     except (TypeError, ValueError, ArithmeticError):
         return None
     R = t.parent() if hasattr(t, "parent") else None
     return R if callable(R) else None
 
 
+def _domain(B):
+    """Whether B has no zero divisors, asked of the ring at its bottom: series and polynomials over a domain are one."""
+    from _sage_series import _is_domain, _is_padic, _poly_base, _series_base
+    while _series_base(B) or _poly_base(B):
+        B = B.base_ring()
+    return _is_padic(B) or _is_domain(B)
+
+
 def _nilpotent(e, B):
     """Whether a power of the element e of B is 0; None where the terms that are known don't tell."""
-    from _sage_series import _is_domain
-    if _is_domain(B):
+    if _domain(B):
         return _null(e)
     cs = _coefficients(e)
     if cs is not None:
@@ -762,7 +776,7 @@ def _unit(e, R=None):
         sage: Y.<y> = S[]; _unit(y), _unit(Y(q)), _unit(Y(1 + q)), _unit(1 + O(q^2)*y)
         (False, False, True, None)
     """
-    from _sage_series import Series, _is_domain, _is_padic, _is_unit
+    from _sage_series import Series, _is_padic, _is_unit
     if R is None:
         R = e.parent() if hasattr(e, "parent") else None
     cs = _coefficients(e)
@@ -783,7 +797,7 @@ def _unit(e, R=None):
     for c, z in zip(cs, zeros):
         if z is not True:
             u = None if z is None else _unit(B(c), B)
-            return None if u is False and not _is_domain(B) else u
+            return None if u is False and not _domain(B) else u
     return False if exact else None
 
 
