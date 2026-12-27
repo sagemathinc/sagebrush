@@ -51,6 +51,7 @@ def _out(a, output, shape=None, complex_result=False):
     return out
 
 
+@np._quiet
 def _put(out, data):
     # The C filters write npy_bool through an unsigned byte. In
     # particular a floating result between -1 and 1 becomes False.
@@ -1577,7 +1578,7 @@ def center_of_mass(input, labels=None, index=None):
     result = []
     for axis, n in enumerate(a.shape):
         grid = np.arange(n, dtype=float).reshape((n,) + (1,) * (a.ndim - axis - 1))
-        result.append(np.divide(sum_labels(a * grid, labels, index), total))
+        result.append(sum_labels(a * grid, labels, index) / total)
     if np.isscalar(total):
         return tuple(result)
     return list(zip(*result))
@@ -1966,6 +1967,7 @@ def rotate(input, angle, axes=(1, 0), reshape=True, output=None, order=3,
     return out
 
 
+@np._quiet
 def _fourier(input, parameters, n, axis, output, kind):
     a = _array(input)
     axis = _axis(axis, a.ndim)
