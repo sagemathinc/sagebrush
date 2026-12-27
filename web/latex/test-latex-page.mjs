@@ -761,6 +761,16 @@ try {
         check(frozen && r.asks.length === 1 && r.asks[0].ro === true && r.asks[0].lost === lost && r.ro === false && r.url === fa && r.at === 0 && r.src.includes(mark) && !r.saw,
           `U8-HOLD (grader H2, H4${lost ? ", H7" : ""}): two leaves at once, the write failing${lost ? " and the draft not kept" : ""}: asked once, ${lost ? "LEAVE_LOST" : "LEAVE"}, the editor still frozen while asked; declined, editable again on the file's entry, its text kept`, { frozen, r });
       }
+      // (10b) no room in the browser for a draft: what is typed is written to the file all the same, and Saved
+      {
+        const mark = "% no room for a draft";
+        await writesWork(); await saveStateIs(/^Saved/);
+        await ev(`(() => { window.__lsSet = localStorage.setItem; localStorage.setItem = function (k, v) { if (String(k).startsWith("sb-tex-draft:")) throw new Error("test: storage full"); return window.__lsSet.call(localStorage, k, v); };
+          const t = document.querySelector(".tex-src"); t.value += ${JSON.stringify(mark + "\n")}; t.dispatchEvent(new Event("input")); return true; })()`);
+        const at = await ev(`document.querySelector(".tex-savestate").textContent`), saved = await saveStateIs(/^Saved/), file = await textOf(fa);
+        await ev(`(localStorage.setItem = window.__lsSet, delete window.__lsSet, true)`);
+        check(/^Not saved: this browser couldn't keep a copy/.test(at) && saved && file.includes(mark), "no room for a draft: it says so, and the file is written all the same", { at, saved, file: file.slice(-40) });
+      }
       // (11) (the test review L6) no Navigation API, the history on an entry of another script's (unnumbered, as a pushState of
       // its own leaves it) while the switch to B waits on A's close: A asked for again is pushed as a new entry, and
       // what waits for that runs at once: A opens there, editable; B never shown; A's edit written
