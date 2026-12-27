@@ -637,6 +637,8 @@ def _equal_polynomial(f, o):
             return False
         d[int(e[0])] = c
     if f._prec is not None:
+        if d and not f:
+            return False  # (in QQ[[x]][y] O(x^2) is the polynomial 0, which x^2 is not)
         d = {e: c for e, c in d.items() if e < f._prec}
     g = f if T is f._R._base else f._over(T)
     top = g._v + len(g._c)
