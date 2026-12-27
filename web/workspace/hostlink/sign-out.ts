@@ -100,6 +100,11 @@ export const FIRST_PAINT_KEY = "sb-first-paint-v1";
 /** What the person's projects are called (agents/project-names.ts), as the page's copy of the global records last said:
  *  goes at a sign-out, with that copy. */
 export const PROJECTS_KEY = "sb-projects-v1";
+/** Which last days of agents outside this browser has told the person of (agents/page/outside.ts): goes at a sign-out. */
+export const OUTSIDE_SAID = "sb-outside-said-v1";
+/** An agent outside's link that waits for the person's yes or no, in the tab's storage, for a quarter of an hour at most
+ *  (agents/page/outside-link.ts, which takes it out at a sign-out). */
+export const OUTSIDE_ASKS = "sb-outside-asks-v1";
 /** A new chat for a host, not made there yet: its id. */
 export const newHostChat = () => `host-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 export const isNewHostChat = (id: string) => id.startsWith("host-");
@@ -171,7 +176,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
     return { ...v, tabs, ...(tabs.some((t: any) => t?.id === v.open) ? {} : { open: null }) };
   });
   forgetFiles(host, edit);
-  if (host === undefined && !tab) try { localStorage.removeItem(PROJECTS_KEY); } catch {}
+  if (host === undefined && !tab) try { localStorage.removeItem(PROJECTS_KEY); localStorage.removeItem(OUTSIDE_SAID); } catch {}
   const section = (k: unknown) => typeof k === "string" && (host === undefined ? /^(host|project):/.test(k) : k === `host:${host}`);
   edit(SIDE_ORDER_KEY, (v) => (Array.isArray(v) ? v.filter((k) => !section(k)) : v));
   edit(SIDE_FOLDED_KEY, (v) => without(v, section));

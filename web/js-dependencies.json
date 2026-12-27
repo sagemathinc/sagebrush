@@ -92,6 +92,24 @@
    ]
   },
   {
+   "name": "@noble/curves",
+   "version": "1.9.7",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/@noble+curves@1.9.7/node_modules/@noble/curves",
+   "in": [
+    "the Agents page's agents outside (agents/outside.js)"
+   ]
+  },
+  {
+   "name": "@noble/hashes",
+   "version": "1.8.0",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/@noble+hashes@1.8.0/node_modules/@noble/hashes",
+   "in": [
+    "the Agents page's agents outside (agents/outside.js)"
+   ]
+  },
+  {
    "name": "@preact/signals-core",
    "version": "1.14.4",
    "license": "MIT",

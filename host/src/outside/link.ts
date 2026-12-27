@@ -33,5 +33,5 @@ export function readAsking(hash: string, site: string, now: number): { asks: Ask
 }
 /** What the person compares: the same letters where the agent runs and in the page, for the same link only. */
 export function wordOf(a: Pick<Asking, "key" | "sign" | "code">): string {
-  return b32lower(sha256(new TextEncoder().encode(`sagebrush agent outside asks 1 ${a.key} ${a.sign} ${a.code}`))).slice(0, 8).toUpperCase().replace(/(.{4})/, "$1-");
+  return b32lower(sha256(new TextEncoder().encode(`sagebrush agent outside asks 1 ${a.key} ${a.sign} ${a.code}`))).slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, "$1-");
 }

@@ -27,20 +27,23 @@ A record of kind `outside` ([global.md](global.md)) lets one in. It's signed by 
 
 ## Connecting
 
-1. `sagebrush-agent connect sagebrush` makes the keys, and prints a link and eight letters. The link is the site's Agents page; who asks is after its `#`, which no browser sends to a server: name, computer, two public keys, a word signed by the key that this site's relay may take it until a time 15 minutes away, and a code that's good once.
-2. The person opens it. The page shows the name, the computer and the letters, which they compare: a link from somebody else shows others. They choose projects and press Allow.
-3. The page puts the key under their account at the relay (`POST /api/relay/v1/keys`), signs the record and gives it to the hosts.
+1. `sagebrush-agent connect sagebrush` makes the keys, and prints a link and a code to compare (twelve letters and digits). The link is the site's Agents page; who asks is after its `#`, which no browser sends to a server: name, computer, two public keys, a word signed by the key that this site's relay may take it until a time 15 minutes away, and a code that's good once.
+2. The person opens it. The page takes it out of the address bar before anything else reads that, and keeps it in this tab alone until they answer or its time is over, so it's there after a sign-in too. It shows the name, the computer and the code, which they compare: a link from somebody else shows another. They choose projects and press Allow.
+3. The page first makes sure that it can sign the record. Then it puts the key under their account at the relay (`POST /api/relay/v1/keys`), signs the record and gives it to the hosts.
 4. The program asks the relay every 4 seconds whether it's let in, by registering as a host does, for those 15 minutes at the most. Now it is: the page connects to it, end to end encrypted to the key in the link, says the code, and makes the one call it answers, `outside.meet`: the browser's signing key, and the records. The program checks that they let it in, writes them, and takes no connection ever after.
 
 - The code shows the program that this is whoever opened the link. The relay never sees it, so it can't name another person.
 - From then on the relay lets the key in by itself: it signs a nonce at each connection. There's no token anywhere, nothing that runs out, and the person's own sign-in isn't needed again.
 - The same command again, or after its program was killed: the same link. After Allow: that it's connected. After 15 minutes: exit code 3, and a new link the next time.
+- An Allow that stops between the two steps leaves a key at the relay that no host takes. The page shows such a key, with Remove.
 - The person takes the key away in the page: the relay ends all it has open, also to hosts the page can't reach.
 - A key is one account's. To move to another, the agent disconnects, which makes new keys.
 - **Only on a site with its own relay** (the hosted one, or a site one runs oneself). With a relay run alone (`src/relay`), put the key's id into its file (`keys`, `src/relay/admission.ts`).
 
-Code: `src/outside/link.ts` (the link, for both sides), `src/outside/join.ts`; `web/cloud/hostrelay` (the key at the relay).
-Tests: `test/test-outside-connect.mjs`, `web/cloud/hostrelay/test-hostrelay-keys.mjs`, and whole in `test-hostrelay-e2e.mjs`.
+In the page (`web/agents/page/outside.ts`, `web/agents/outside/view.ts`): **Agents outside**, from Settings, has all of them, with what each host says: connected or last there, waiting, not read yet, its last day, its key used from two places. Change its name, projects or last day there, or disconnect it. A project's window has those in it. A last day that comes near is said at 7, 3 and 1 days. When the person removes a browser from a host, the page says which agents only that browser let in, and they tick the ones to keep.
+
+Code: `src/outside/link.ts` (the link, for both sides), `src/outside/join.ts`; `web/agents/page/outside-link.ts` (the link in the page); `web/cloud/hostrelay` (the key at the relay).
+Tests: `test/test-outside-connect.mjs`, `web/cloud/hostrelay/test-hostrelay-keys.mjs`, and whole in `test-hostrelay-e2e.mjs`; the page: `web/agents/test-agents-outside.mjs`, `test-agents-outside-browsers.mjs`.
 
 ## Its connection to a host
 
@@ -67,6 +70,14 @@ Code: `src/messages/outside.ts` and `src/verbs/outside.ts` (messages and calls),
 
 `sagebrush-agent`, on the agent's computer: the host's own program under another name (`sagebrush-host agent …`), so it's released, signed and updated as that is. A command loads three small files and asks one program that stays running for the agent; the first command starts it.
 
+**On a computer with a host** it's there already: `~/.sagebrush-host/bin/current agent …`. **On any other** (Linux or a Mac), the page has the line to run:
+
+```sh
+curl -fsSL $B/install.sh | sh -s $B --agent connect NAME --site https://sagebrush.space
+```
+
+It checks the release as for a host ([install.md](install.md)), and installs no host and no service: the program goes into `~/.sagebrush-agent/.program`, the command into `~/.local/bin/sagebrush-agent`. Then it runs what follows `--agent`. The running program looks for a newer signed release every hour, runs it once to see that it works, and starts anew as that; what's on its disk is there for it. `sagebrush-agent update` does it now. To remove it all: `sagebrush-agent disconnect`, then delete `~/.sagebrush-agent` and that command.
+
 | | |
 |---|---|
 | `connect NAME` | asks to be let in: see Connecting. Exit code 0: let in; 3: not in time. `--no-wait`: only prints the link |
@@ -77,6 +88,7 @@ Code: `src/messages/outside.ts` and `src/verbs/outside.ts` (messages and calls),
 | `status [ID]` | the connections and the last messages; what became of one |
 | `drop ID` | takes back one that hasn't gone yet |
 | `disconnect` | ends its access from its side: its key is deleted, and the hosts are told |
+| `update` | takes a newer release now |
 | `doctor` | what works, what doesn't, and what to do |
 
 All take `--json`, and `--as NAME` where a computer has several.
@@ -89,5 +101,5 @@ All take `--json`, and `--as NAME` where a computer has several.
 - The one thing nobody can know: a host was taken out after a message went to it and before it answered. That message "may not have arrived".
 - **If its computer is stopped**, nothing arrives and nobody is woken until something there starts it. Messages wait on the hosts.
 
-Code: `src/outside/`: `program.ts` (connections and messages), `disk.ts` (its folder), `serve.ts` (the one program), `cli.ts` (the commands).
-Tests: `test/test-outside-*.mjs`; `-steps` is one step at a time with a host that answers as the test says, `-random` its rules at random, `-killed` whole processes killed at every step.
+Code: `src/outside/`: `program.ts` (connections and messages), `disk.ts` (its folder), `serve.ts` (the one program), `cli.ts` (the commands), `install.ts` (its place, and newer versions).
+Tests: `test/test-release-e2e.mjs` (installed and brought up to date, with real executables), `test/test-outside-*.mjs`; `-steps` is one step at a time with a host that answers as the test says, `-random` its rules at random, `-killed` whole processes killed at every step.

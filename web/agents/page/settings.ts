@@ -7,6 +7,7 @@ import { setTheme, theme, onTheme, type Theme } from "../../workspace/theme";
 import { HOSTS_KEY } from "../../workspace/hostlink/sign-out";
 import { SIGNED_IN_EVENT, SIGNED_IN_KEY, signedInHere } from "../../workspace/signed-in";
 import { DICTATION_COPY, dictationOn, setDictation } from "../dictation";
+import { inWords, onOutside, openOutside } from "./outside";
 import { setTermLook, termLook, type TermLook } from "./host-term";
 import { dictation } from "./state";
 import { uiNext } from "./ui-flag";
@@ -46,10 +47,14 @@ export function openSettings(returnTo: () => HTMLElement | null) {
   // (each host's own, in Activity: page/activity.ts)
   const act = document.getElementById("activity-btn");
   if (act && !act.hidden && hasHosts()) sections.push({ title: "Wake-ups", body: [row("How often your agents may start by themselves, on each host", Object.assign(document.createElement("button"), { type: "button", className: "om-change", textContent: "Activity…", onclick: () => { d.close(); act.click(); } }))] });
+  // (those that run where there is no host: page/outside.ts)
+  const words = Object.assign(document.createElement("span"), { textContent: inWords() }), told = () => { words.textContent = inWords(); };
+  if (uiNext() && hasHosts()) sections.push({ title: "Agents outside", body: [row(words, Object.assign(document.createElement("button"), { type: "button", className: "om-change", textContent: "Open…", onclick: () => { d.close(); void openOutside(); } }))] });
   const d: HTMLDialogElement = settingsDialog(sections, returnTo, "Settings");
   // (changed in another tab meanwhile)
   const off = onTheme(() => { for (const i of look.querySelectorAll("input")) i.checked = i.value === theme(); });
-  d.addEventListener("close", off);
+  onOutside.add(told);
+  d.addEventListener("close", () => { off(); onOutside.delete(told); });
   d.querySelector<HTMLElement>("input:checked")?.focus();
 }
 

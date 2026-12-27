@@ -28,6 +28,8 @@ export type PeersOptions = {
   device: (key: string) => boolean;
   /** who this host works with, or is connected to, may have changed */
   changed: () => void;
+  /** …and which agents outside are let in, or what as */
+  letsChanged?: () => void;
   /** connected to one (again), by its id */
   connected?: (id: string) => void;
   log: (s: string) => void;
@@ -45,7 +47,7 @@ export function openPeers(o: PeersOptions) {
   // (it takes only: what it has, the others take)
   // (…and nothing more of what a host gave once it isn't one of them)
   const carry = openCarry({ digest: global.digest, get: global.get, gone: global.gone, add: (l, from, ages) => global.addAll(l, from, ages, () => ![...outs.values()].some((x) => x.host.id === from)), onChange: () => () => {} }, undefined, o.log);
-  let at = "", own = false, with1 = new Map<string, HostData>(), lets = new Map<string, Agent>(), stopped = false;
+  let at = "", own = false, with1 = new Map<string, HostData>(), lets = new Map<string, Agent>(), saidLets = "[]", stopped = false;
   const words = (): Whose => { const roots = o.signers(); return { keys: trustedKeys(roots, global.all()), left: trustedKeys([...roots, ...o.left()], global.all()), ever: everTheirs(o.ever(), global.all()) }; };
 
   /** The hosts this one works with now, by key. */
@@ -83,6 +85,8 @@ export function openPeers(o: PeersOptions) {
       else { const n: Other = { key, host, budget: budget(DEFAULTS.hostCallBurst * 0.9, DEFAULTS.hostCallsPerMinute * 0.9), tries: 0, last: -Infinity }; outs.set(key, n); soon(n, 0); }
     }
     o.changed();
+    const now1 = JSON.stringify([...lets]);
+    if (now1 !== saidLets) { saidLets = now1; o.letsChanged?.(); }
   }
   /** A call to a host, no more of them than it takes (transport.ts): with none left it waits its turn. */
   async function ask(x: Other, method: string, params: unknown, within?: number): Promise<Reply> {

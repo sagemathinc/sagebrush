@@ -17,6 +17,8 @@
 // (first: the pairing code leaves the address bar before anything else runs)
 // (first: whether the next UI is on, before anything draws; page/ui-flag.ts)
 import { uiNext } from "./page/ui-flag";
+// (an agent outside's link: read and taken out of the address bar before anything else reads the URL)
+import "./page/outside-link";
 import { isHostChat } from "../workspace/hostlink/sign-out";
 import "../workspace/pair-link";
 // (a host's pairing link: its fragment read and taken out of the address bar before anything else reads the URL)
@@ -103,6 +105,7 @@ import { mountBoardPlace } from "./page/board";
 import "./page/activity";
 import "./page/usage";
 import "./page/memory";
+import "./page/outside";
 import { startsIn } from "./page/projects";
 import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)

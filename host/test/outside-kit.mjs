@@ -15,13 +15,13 @@ import { freePort, spawnTracked } from "./kit.mjs";
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 export const P1 = `pj-${"a".repeat(16)}`, P2 = `pj-${"b".repeat(16)}`;
 
-/** The relay, that lets in who has a token. again: started anew on its port. */
-export async function relayAt(home) {
+/** The relay, that lets in who has a token; `origin`: that of the site it's reached at. again: started anew on its port. */
+export async function relayAt(home, origin) {
   const keys = [], said = () => writeState(tokens, TOKENS, { tokens: [{ sha256: tokenHash(token), account: "acct-me" }], keys });
   const token = `outside-${crypto.randomUUID()}`, port = await freePort(), url = `ws://127.0.0.1:${port}`, tokens = join(home, "tokens.json");
   said();
   let p;
-  const start = async () => { p = spawnTracked(process.execPath, [new URL("../src/relay/main.ts", import.meta.url).pathname, "--port", String(port), "--origin", url, "--tokens", tokens], { stdio: ["ignore", "pipe", "pipe"] }); await new Promise((r) => p.stdout.on("data", (b) => /listening/.test(String(b)) && r())); };
+  const start = async () => { p = spawnTracked(process.execPath, [new URL("../src/relay/main.ts", import.meta.url).pathname, "--port", String(port), "--origin", origin ?? url, "--tokens", tokens], { stdio: ["ignore", "pipe", "pipe"] }); await new Promise((r) => p.stdout.on("data", (b) => /listening/.test(String(b)) && r())); };
   await start();
   return { url, token, at: { url, token }, /** a key let in, as the site's page asks it to; and not any more (what's open stays: only the hosted relay ends that) */ letKey(id) { keys.push({ id, account: "acct-me" }); said(); }, noKey(id) { keys.splice(keys.findIndex((k) => k.id === id), 1); said(); }, stop: () => new Promise((r) => { p.once("exit", r); p.kill("SIGKILL"); }), again: start };
 }
@@ -39,8 +39,8 @@ export async function person(relay) {
   const sign = async (kind, of, data) => { const was = last.get(of), r = { v: 2, kind, of, after: was ? [idOf(was)] : [], n: 1 + (was?.n ?? 0), by: { key }, data }, s = { ...r, sig: Buffer.from(await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, Buffer.from(textOf(r)))).toString("base64url") }; last.set(of, s); return s; };
   return {
     key, sign, device,
-    /** paired with a host: a connection to it, that said the browser's key */
-    async pair(H) { const { client } = await pairedClient({ url: `${relay.url}/v1/connect?host=${H.idOf}`, hostId: H.idOf, hostKey: H.transport.keys.noise.raw, token: relay.token, device }, { kind: "browser", code: H.pairingLink().code }); const r = await client.call("global.hello", { key }); if (r.error) throw new Error(r.error.message); return client; },
+    /** paired with a host: a connection to it, that said the browser's key; near: at its own port */
+    async pair(H, near = false) { const id = H.transport.keys.id, { client } = await pairedClient({ url: near ? `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush` : `${relay.url}/v1/connect?host=${id}`, hostId: id, hostKey: H.transport.keys.noise.raw, token: near ? undefined : relay.token, device }, { kind: "browser", code: H.pairingLink().code }); const r = await client.call("global.hello", { key }); if (r.error) throw new Error(r.error.message); return client; },
     host: (H, linked = true) => sign("host", H.keyOf, { id: H.idOf, name: H.called, linked }),
     lets: (a, projects = [P1], more = {}) => sign("outside", a.key, { name: a.name ?? "sagebrush", computer: a.computer ?? "work laptop", id: a.id, on: true, projects, ...more }),
     project: (id, name) => sign("project", id, { name }),

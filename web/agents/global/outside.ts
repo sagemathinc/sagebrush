@@ -23,8 +23,8 @@ export function openOutside(copy: Copy, now: () => number = Date.now) {
   const get = (key: string) => all().find((x) => x.key === key);
   /** What was last said of one, by whomever: what a later version of the page keeps in it stays. */
   const last = (key: string): OutsideData | undefined => { const l: Kept[] = copy.of(key).filter((k) => k.rec.kind === "outside"); return (tips(l.filter((k) => k.person)).at(-1) ?? tips(l).at(-1))?.rec.data as OutsideData | undefined; };
-  const make = async (list: [string, OutsideData][]): Promise<Done> => {
-    try { const [r] = await copy.makeAll(list.map(([of, data]) => ({ kind: "outside" as const, of, data, by: "person" as const })), true); return "why" in r ? r : { key: list[0][0] }; } catch (e) { return { why: String((e as Error)?.message ?? e) }; }
+  const make = async (list: [string, OutsideData][], check = false): Promise<Done> => {
+    try { const [r] = await copy.makeAll(list.map(([of, data]) => ({ kind: "outside" as const, of, data, by: "person" as const })), true, check); return r && "why" in r ? r : { key: list[0][0] }; } catch (e) { return { why: String((e as Error)?.message ?? e) }; }
   };
   /** Why it can't have this name, or null. */
   function no(name: string, but: (string | undefined)[]): string | null {
@@ -43,7 +43,7 @@ export function openOutside(copy: Copy, now: () => number = Date.now) {
     before: (a: Asks) => all().find((x) => x.name === a.name && x.key !== a.key),
     /** The person lets it in, to these projects. instead: the key of the one whose place it takes (its name, and what waits
      *  for it), which is let in no more: both, or neither. */
-    allow: (a: Asks, projects: string[], o: { until?: number; instead?: string } = {}): Promise<Done> => copy.turn(async () => {
+    allow: (a: Asks, projects: string[], o: { until?: number; instead?: string; /** nothing is kept: whether it could be */ only?: "check" } = {}): Promise<Done> => copy.turn(async () => {
       const why = no(a.name, [a.key, o.instead]), old = o.instead !== undefined && o.instead !== a.key ? last(o.instead) : undefined, l = all();
       if (why) return { why };
       if (!projects.length) return { why: "Choose a project for it." };
@@ -51,7 +51,7 @@ export function openOutside(copy: Copy, now: () => number = Date.now) {
       if (l.filter((x) => x.key !== a.key && x.key !== o.instead).length >= OUTSIDE_MAX) return { why: `There are ${OUTSIDE_MAX} agents outside already.` };
       const { until: _u, replaces: _r, ...was } = last(a.key) ?? ({} as OutsideData);
       const data: OutsideData = { ...was, name: a.name, computer: oneLine(a.computer).replace(/[\p{C}]+/gu, "").slice(0, 80).trim() || "a computer", id: a.id, on: true, projects: [...new Set(projects)], ...(o.until !== undefined ? { until: o.until } : {}), ...(old ? { replaces: o.instead } : {}) };
-      return make([[a.key, data], ...(old ? [[o.instead!, { ...old, on: false }] as [string, OutsideData]] : [])]);
+      return make([[a.key, data], ...(old ? [[o.instead!, { ...old, on: false }] as [string, OutsideData]] : [])], o.only === "check");
     }),
     /** Another name, other projects, another last day (null: none). */
     change: (key: string, what: { name?: string; projects?: string[]; until?: number | null }) => next(key, { ...(what.name !== undefined ? { name: what.name } : {}), ...(what.projects ? { projects: what.projects } : {}), ...(what.until !== undefined ? { until: what.until ?? undefined } : {}) }),
