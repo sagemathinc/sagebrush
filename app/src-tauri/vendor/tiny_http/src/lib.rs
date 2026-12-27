@@ -243,6 +243,25 @@ impl Server {
         listener: L,
         ssl_config: Option<SslConfig>,
     ) -> Result<Server, Box<dyn Error + Send + Sync + 'static>> {
+        Self::start(listener, ssl_config, None)
+    }
+
+    /// (Sagebrush, VENDORED.md) A server whose requests `answer` gets, each on its connection's own thread, and the
+    /// next one of that connection after it returns; and each error of taking a connection.  `recv` and its kin
+    /// have nothing to give.  Dropping the server ends it.
+    pub fn answering<L: Into<Listener>>(
+        listener: L,
+        answer: impl Fn(IoResult<Request>) + Send + Sync + 'static,
+    ) -> Result<Server, Box<dyn Error + Send + Sync + 'static>> {
+        Self::start(listener, None, Some(Arc::new(answer)))
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn start<L: Into<Listener>>(
+        listener: L,
+        ssl_config: Option<SslConfig>,
+        answer: Option<Arc<dyn Fn(IoResult<Request>) + Send + Sync>>,
+    ) -> Result<Server, Box<dyn Error + Send + Sync + 'static>> {
         let listener = listener.into();
         // building the "close" variable
         let close_trigger = Arc::new(AtomicBool::new(false));
@@ -322,8 +341,15 @@ impl Server {
                     Ok(client) => {
                         let messages = inside_messages.clone();
                         let mut client = Some(client);
+                        let answer = answer.clone();
                         tasks_pool.spawn(Box::new(move || {
                             if let Some(client) = client.take() {
+                                if let Some(answer) = &answer {
+                                    for rq in client {
+                                        answer(Ok(rq));
+                                    }
+                                    return;
+                                }
                                 // Synchronization is needed for HTTPS requests to avoid a deadlock
                                 if client.secure() {
                                     let (sender, receiver) = mpsc::channel();
@@ -342,7 +368,10 @@ impl Server {
 
                     Err(e) => {
                         log::error!("Error accepting new client: {}", e);
-                        inside_messages.push(e.into());
+                        match &answer {
+                            Some(answer) => answer(Err(e)),
+                            None => inside_messages.push(e.into()),
+                        }
                         // (Sagebrush, VENDORED.md: the next connection is waited for, after a pause as the same error
                         // can come at once again.  Upstream stops here, so one connection that failed, as one its
                         // visitor dropped while it waited can on Windows, was the last the server ever took.)
