@@ -253,6 +253,16 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   const n = editor(f, d, t), r = await n.saver.recover(f.text);
   check("recovered-draft-written-is-over", until === "old draft" && f.text === "newer text" && !a.draft() && !r.recovered && n.text === "newer text" && !n.stale, { until, f: f.text, a: a.draft(), r, n: n.text });
 }
+// ...but what the other tab, open still, types after that stays.
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t);
+  a.type("theirs 1"); t.q = [];
+  const e = editor(f, d, t); d.putFail = new Error("full");
+  await e.saver.recover(f.text);
+  d.putFail = null; a.type("theirs 2"); t.q = [];
+  await e.saver.flush();
+  check("recovered-draft-newer-stays", f.text === "theirs 1" && a.draft()?.text === "theirs 2", { f: f.text, a: a.draft() });
+}
 
 // Undo while the previous text is on its way to the file. It still matches the old
 // baseline when the draft fails. A change elsewhere then prevents saving the undo.
