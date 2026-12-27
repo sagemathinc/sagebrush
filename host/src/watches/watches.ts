@@ -753,6 +753,8 @@ export function openWatches(o: WatchesOptions) {
     } catch (e: any) {
       // (not there at the first look: all of it is new when it appears)
       if (e?.code === "ENOENT" && w.seen?.offset === undefined) { (w.seen ??= {}).offset = 0; saveSoon(); }
+      // A rotated log may stay absent after the hourly slot opens.
+      if (e?.code === "ENOENT") sendQueued(w);
       checks.set(w.id, { at: now(), ok: false, error: e?.code === "ENOENT" ? "the file isn't there (yet)" : String(e?.code ?? e?.message ?? e) });
     } finally { if (fd >= 0) try { closeSync(fd); } catch {} }
   }
