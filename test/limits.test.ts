@@ -471,6 +471,10 @@ test("graphs.orientation_work: a weighted orientation past it is refused, and no
   const code = "G = Graph([(i, j, (7*i*i + 13*j*j + i*j) % 97 + 1) for i in range(9) for j in range(i)])\ntry:\n    print(G.minimum_outdegree_orientation(use_edge_labels=True).size())\nexcept NotImplementedError as e:\n    print(e)";
   assert.equal(run(["--limits", file("orientation.json", '{"graphs.orientation_work": 1}'), "--sage", "-c", code]).stdout, "this weighted orientation takes more than the limit graphs.orientation_work\n");
   assert.equal(run(["--sage", "-c", code]).stdout, "36\n");
+  // (equal weights are oriented in a shorter way, which counts too)
+  const equal = code.replace("(7*i*i + 13*j*j + i*j) % 97 + 1", "2").replace("use_edge_labels", "by_weight");
+  assert.equal(run(["--limits", file("orientation.json", '{"graphs.orientation_work": 1}'), "--sage", "-c", equal]).stdout, "this weighted orientation takes more than the limit graphs.orientation_work\n");
+  assert.equal(run(["--sage", "-c", equal]).stdout, "36\n");
 });
 
 test("sagebrush.limit: the value SAGEBRUSH_LIMITS sets", () => {

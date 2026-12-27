@@ -3041,6 +3041,7 @@ jobs:
           # (histograms and array arguments: the Sage tests that need NumPy)
           python3 sage-tests/run_cpython.py -v --numpy
           python3 engine/py/test_multiset_counts.py
+          python3 engine/py/test_graph_int.py
           python3 engine/py/test_modular_forms.py
           python3 engine/py/test_cusp_hecke.py
           python3 engine/py/test_zz_gcd.py

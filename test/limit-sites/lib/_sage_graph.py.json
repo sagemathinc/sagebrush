@@ -192,6 +192,11 @@
   "owner": "Sage graphs",
   "reason": "an except clause: an entry or label that is no number is told apart, no size is limited"
  },
+ "lib/_sage_graph.py :: _graph_matrix :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "matrix() has no matrices over this ring by its name: the matrix is made from its entries; no limit"
+ },
  "lib/_sage_graph.py :: _guard_graph_memory :: if need > limit: #0": {
   "class": "2",
   "disposition": {

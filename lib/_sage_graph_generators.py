@@ -5,7 +5,7 @@ import math
 from fractions import Fraction as _Frac
 
 import _sage_graph_search as _search
-from _sage_graph import DiGraph, Graph, _circle, _guard_graph_memory, _has_iter, _is_matrix, _is_vector, _sa
+from _sage_graph import DiGraph, Graph, _circle, _guard_graph_memory, _has_iter, _is_matrix, _is_vector, _sa, _whole_entry
 
 
 # rewritten from public sources: Sage 10.10 reference manual (Basic graphs, Various families of graphs, Various small graphs, Random graphs, Common digraphs) and its printed answers; V. Batagelj and U. Brandes, Efficient generation of large random networks, Phys. Rev. E 71, 036113 (2005), Alg. 1; P. L. Krapivsky and S. Redner, Network growth by copying, Phys. Rev. E 71, 036118 (2005), sections II and III; V. Chvatal, The smallest triangle-free 4-chromatic 4-regular graph, J. Combin. Theory 9 (1970)
@@ -17,13 +17,15 @@ _HOUSE_POS = {0: (-1, 0), 1: (1, 0), 2: (-1, 1), 3: (1, 1), 4: (0, 2)}
 
 
 def _graph_count(x, what="n"):
-    """x as an int, if it is an integer or a rational number with denominator
-    1; a TypeError for anything else.
+    """x as an int, if it is an integer, a rational number with denominator 1
+    or a symbolic expression that is an integer; a TypeError for anything else.
 
     EXAMPLES::
 
         sage: graphs.PathGraph(6/2)
         Path graph: Graph on 3 vertices
+        sage: graphs.CycleGraph(SR(3))
+        Cycle graph: Graph on 3 vertices
         sage: graphs.PathGraph(3.0)
         Traceback (most recent call last):
         ...
@@ -34,8 +36,13 @@ def _graph_count(x, what="n"):
         return index(x)
     except TypeError:
         pass
-    if _sa().parent(x) is _sa().QQ and x.denominator() == 1:
+    parent = _sa().parent(x)
+    if parent is _sa().QQ and x.denominator() == 1:
         return index(x.numerator())
+    if parent is _sa().SR:
+        whole = _whole_entry(x)
+        if whole is not None:
+            return whole
     raise TypeError("%s must be an integer, not %r" % (what, x))
 
 
@@ -193,22 +200,38 @@ def _cube_positions(n, names, embedding):
 
 def _letters(k, strings):
     """The letters of an alphabet k for DeBruijn: as strings, those that print
-    alike only once; or, if they aren't needed, their number.
+    alike only once; or, if they aren't needed, their number. For an integer k
+    a range: DeBruijn writes the letters out, once their number is admitted.
+
+    A bool, and a Python int where it is another type than Integer, stands for
+    the letters 1, ..., k, and not for the integers' digraph (found from
+    printed answers).
 
     EXAMPLES::
 
         sage: digraphs.DeBruijn('aba', 1).order(), digraphs.DeBruijn('aba', 1, vertices='integers').order()
         (2, 3)
+        sage: digraphs.DeBruijn(1, 2).vertices(sort=True), digraphs.DeBruijn(True, 2).vertices(sort=True)
+        (['00'], ['11'])
     """
     try:
-        k = _graph_count(k)
+        count = _graph_count(k)
     except TypeError:
         pass
     else:
-        if k < 0:
+        if not isinstance(k, int):
+            # (a residue is no number of letters)
+            parent = _sa().parent(k)
+            characteristic = getattr(parent, "characteristic", None)
+            if callable(characteristic) and characteristic() != 0:
+                raise TypeError("k must be an integer or an alphabet, not an element of %s" % parent)
+        if count < 0:
             raise ValueError("an alphabet cannot have a negative number of letters")
-        # (the letters are written out by DeBruijn, once their number is admitted)
-        return k
+        if not isinstance(k, int) or (not isinstance(k, bool) and isinstance(k, type(_sa().ZZ(1)))):
+            return range(count)
+        if not strings:
+            raise TypeError("with vertices='integers' k must be an Integer or an alphabet, not the Python %s %r" % (type(k).__name__, k))
+        return range(1, count + 1)
     finite = getattr(k, "cardinality", None)
     if callable(finite):
         try:
@@ -284,7 +307,7 @@ class _GraphGenerators:
         """Disjointness graph of the k-subsets of 1 through n."""
         from _sage_combinat import _int, Set
         from itertools import combinations
-        n, k = _int(n), _int(k)
+        n, k = _graph_count(n), _int(k)
         if n <= 0:
             raise ValueError("Parameter n should be a strictly positive integer")
         if not 0 < k <= n:
@@ -317,8 +340,12 @@ class _GraphGenerators:
 
             sage: graphs.CycleGraph(5).edges(sort=True, labels=False)
             [(0, 1), (0, 4), (1, 2), (2, 3), (3, 4)]
+            sage: graphs.CycleGraph(5/2)
+            Traceback (most recent call last):
+            ...
+            TypeError: n must be an integer, not 5/2
         """
-        n = int(n)
+        n = _graph_count(n)
         if n < 0:
             raise ValueError("parameter n must be a positive integer")
         return self._make("Cycle graph", n, [(i, (i + 1) % n) for i in range(n)] if n > 2 else [(i, i + 1) for i in range(n - 1)], _circle_layout(range(n)))
@@ -363,7 +390,7 @@ class _GraphGenerators:
             sage: graphs.CompleteGraph(4).size()
             6
         """
-        n = int(n)
+        n = _graph_count(n)
         return self._make("Complete graph", n, [(i, j) for i in range(n) for j in range(i + 1, n)], _circle_layout(range(n)))
 
     def StarGraph(self, n):
@@ -374,7 +401,7 @@ class _GraphGenerators:
             sage: graphs.StarGraph(3).edges(sort=True, labels=False)
             [(0, 1), (0, 2), (0, 3)]
         """
-        n = max(int(n), 0)
+        n = max(_graph_count(n), 0)
         return self._make("Star graph", n + 1, [(0, i) for i in range(1, n + 1)], {0: (0, 0), **_circle(range(1, n + 1), digits=10)})
 
     def WheelGraph(self, n, immutable=False):
@@ -418,7 +445,7 @@ class _GraphGenerators:
             sage: graphs.CompleteBipartiteGraph(2, 3).size()
             6
         """
-        p, q = int(p), int(q)
+        p, q = _graph_count(p, "p"), _graph_count(q, "q")
         if p < 0 or q < 0:
             raise ValueError("the arguments p(=%d) and q(=%d) must be positive integers" % (p, q))
         # (the parts in two rows as wide as the larger one is long, the first
@@ -695,7 +722,8 @@ class _DiGraphGenerators:
         alphabet, with an arc from each word to those that one gets by dropping
         its first letter and adding one at its end, which is the arc's label.
 
-        - k: the number of letters, which then are 0, ..., k - 1, or a list,
+        - k: the number of letters, which then are 0, ..., k - 1 (for a Python
+          int that isn't an Integer, and for True: 1, ..., k), or a list,
           tuple, string or range of letters;
         - vertices: 'strings', the words written out, with commas if a letter
           has more than one character, or 'integers', the numbers of the words
@@ -724,10 +752,12 @@ class _DiGraphGenerators:
         if n < 0:
             raise ValueError("words cannot have a negative length")
         letters = _letters(k, strings)
-        if isinstance(letters, int):
-            size, longest = letters, len(str(letters))
-            # (an integer for k is printed as one; the number of an alphabet's letters isn't)
-            k = letters if not _has_iter(k) else k
+        if isinstance(letters, range):
+            # (len() has a limit; an integer for k is printed as one)
+            k = size = letters.stop - letters.start
+            longest = len(str(size))
+        elif isinstance(letters, int):
+            size, longest = letters, 0
         else:
             size, longest = len(letters), max(map(len, letters), default=0)
         # (no letters: no words, not even the empty one)
@@ -736,8 +766,7 @@ class _DiGraphGenerators:
         if not strings:
             names = range(order)
         else:
-            if isinstance(letters, int):
-                letters = [str(i) for i in range(size)]
+            letters = list(map(str, letters))
             names = [("" if all(len(a) == 1 for a in word) else ",").join(word)
                      for word in itertools.product(letters, repeat=n)] if size else []
             if len(set(names)) < order:
@@ -758,7 +787,7 @@ class _DiGraphGenerators:
             sage: digraphs.Circuit(3).edges(sort=True, labels=False)
             [(0, 1), (1, 2), (2, 0)]
         """
-        n = int(n)
+        n = _graph_count(n)
         if n < 0:
             raise ValueError("the number of vertices cannot be strictly negative")
         D = DiGraph(name="Circuit", loops=n == 1)

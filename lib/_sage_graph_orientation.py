@@ -2,6 +2,7 @@
 of Graph.minimum_outdegree_orientation."""
 import heapq
 import math
+from fractions import Fraction as _Frac
 
 from _sage_graph import _Clock, _ratio, _sa
 
@@ -83,7 +84,7 @@ def _finite_weights(weights):
 
         sage: from _sage_graph_orientation import _finite_weights
         sage: _finite_weights([1, -oo, -3]), _finite_weights([1, oo])
-        ([1, -13, -3], None)
+        ([1, -17, -3], None)
         sage: _finite_weights([oo, -oo])
         Traceback (most recent call last):
         ...
@@ -96,31 +97,419 @@ def _finite_weights(weights):
         return None
     if -1 not in sizes:
         return weights
-    R, m = _sa().RealField(300), 0
+    signs, m = _Signs(), 0
     for w, size in zip(weights, sizes):
         if not size:
-            v = abs(R(w))
-            if _infinite(v):
+            r = signs.bounds(signs.form(_exact_weight(w)), 320)
+            if r is None:
                 raise NotImplementedError("weights that are too large for our real numbers cannot be compared")
-            m += int(v.ceil()) + 1
+            low, high, x, d, _ = r
+            high = max(-low, high)
+            m += (high << x if x > 0 else high >> -x) // d + 2
     return [-1 - 2 * m if size else w for w, size in zip(weights, sizes)]
 
 
-def _sums_as_ints(weights):
+def _root_bits(e, nodes):
+    """(a, b) such that the algebraic number e is U/L for algebraic integers U
+    and L all of whose conjugates are at most 2^a and 2^b in size. Both are in
+    the field made by the roots in nodes, {root: degree}. A TypeError if e is
+    not seen to be algebraic by its form.
+
+    EXAMPLES::
+
+        sage: from _sage_graph_orientation import _root_bits
+        sage: nodes = {}; _root_bits(sqrt(2) + 1/3, nodes), list(nodes.values())
+        ((4, 2), [2])
+    """
+    from _sage_expr import Expression, _atom, _ball_signs
+
+    def plus(x, y):
+        return max(x[0] + y[1], x[1] + y[0]) + 1, x[1] + y[1]
+
+    def fraction(p, q):
+        return (abs(p) - 1).bit_length() if p else 0, (q - 1).bit_length()
+
+    def element(v):
+        c = [_ratio(x) for x in v._c] or [(0, 1)]
+        if v._gen is None:
+            return fraction(*c[0])
+        g = [_ratio(x) for x in v._gen.g]
+        common = math.lcm(*(q for _, q in g))
+        g = [abs(p) * (common // q) for p, q in g]
+        nodes["field", id(v._gen)] = len(g) - 1
+        # (Cauchy: a root is at most 1 + max |g_i/g_n|; g_n times it is integral)
+        root = fraction(g[-1] + max(g[:-1]), 1)[0], fraction(g[-1], 1)[0]
+        total = fraction(*c[-1])
+        for x in reversed(c[:-1]):
+            total = plus((total[0] + root[0], total[1] + root[1]), fraction(*x))
+        return total
+
+    if not isinstance(e, Expression):
+        return element(e)
+    s = e._s
+    if _atom(s) is not None:
+        return element(_atom(s))
+    if s[:1] == "n":
+        return fraction(*map(int, s[1:-1].split("/")))
+    if s[:1] == "z":
+        nodes["i"] = 2
+        x, y = [fraction(*map(int, t.split("/"))) for t in s[1:].split(";")[:2]]
+        return plus(x, y)
+    kind, *parts = e._op()
+    if kind in ("add", "mul"):
+        total = None
+        for t in parts:
+            x = _root_bits(Expression(t), nodes)
+            total = x if total is None else plus(total, x) if kind == "add" else (total[0] + x[0], total[1] + x[1])
+        return total
+    if kind == "pow" and parts[1][:1] == "n":
+        x, y = _root_bits(Expression(parts[0]), nodes)
+        p, q = map(int, parts[1][1:-1].split("/"))
+        if q > 1:
+            # (the root of U/L is that of U*L^(q - 1), divided by L)
+            nodes[q, parts[0]] = q
+            x = -(-(x + (q - 1) * y) // q)
+        return (x * p, y * p) if p >= 0 else (y * -p, x * -p)
+    if kind in ("fun:sin", "fun:cos", "fun:tan"):
+        turn = Expression(parts[0]) / _sa().pi
+        if turn._s[:1] == "n":
+            # twice the sine or cosine is integral, and so is every conjugate at most 2
+            nodes["i"], nodes["turn", turn._s] = 2, 2 * int(turn._s[1:-1].split("/")[1])
+            return 1, 1
+    if kind == "fun:abs" and _ball_signs(Expression(parts[0]), 128)[1] == 0:
+        return _root_bits(Expression(parts[0]), nodes)
+    raise TypeError("%s is not seen to be algebraic" % (e,))
+
+
+def _with_logs(e):
+    """The constant e with sinh, cosh, tanh, arcsinh, arctan, arcsin and arccos
+    of real numbers written with exp and log."""
+    from _sage_expr import Expression, _ball_signs
+    kind, *parts = e._op()
+    if not parts or not (kind in ("add", "mul", "pow") or kind.startswith("fun:")):
+        return e
+    parts = [_with_logs(Expression(t)) for t in parts]
+    if kind in ("add", "mul"):
+        total = parts[0]
+        for t in parts[1:]:
+            total = total + t if kind == "add" else total * t
+        return total
+    if kind == "pow":
+        return parts[0] ** parts[1]
+    sa, x = _sa(), parts[0]
+    exp, log, i = sa.exp, sa.log, sa.SR(sa.I)
+    if len(parts) == 1 and _ball_signs(x, 128)[1] == 0:
+        if kind in ("fun:sinh", "fun:cosh"):
+            return (exp(x) - exp(-x) if kind == "fun:sinh" else exp(x) + exp(-x)) / 2
+        if kind == "fun:tanh":
+            return (exp(x) - exp(-x)) / (exp(x) + exp(-x))
+        if kind == "fun:arcsinh":
+            return log(x + sa.sqrt(x * x + 1))
+        if kind == "fun:arctan":
+            return (log(1 + i * x) - log(1 - i * x)) / (2 * i)
+        if kind in ("fun:arcsin", "fun:arccos") and _ball_signs(1 - x * x, 128)[0] == 1:
+            y = -i * log(i * x + sa.sqrt(1 - x * x))
+            return y if kind == "fun:arcsin" else sa.pi / 2 - y
+    return e
+
+
+def _log_of(e):
+    """The logarithm of a positive constant, that of each factor and power
+    apart. A TypeError if a factor isn't seen to be positive."""
+    from _sage_expr import Expression, _ball_signs, _const_sign
+    if _ball_signs(e, 128) != (1, 0) and _const_sign(e) != 1:
+        raise TypeError("not seen to be positive")
+    kind, *parts = e._op()
+    if kind == "mul":
+        return sum(_log_of(Expression(t)) for t in parts)
+    if kind == "pow" and _ball_signs(Expression(parts[1]), 128)[1] == 0:
+        return Expression(parts[1]) * _log_of(Expression(parts[0]))
+    return _sa().log(e)
+
+
+class _Signs:
+    """The exact signs of sums of real weights that are rational, algebraic or
+    symbolic.
+
+    A sum is a dictionary {atom: rational coefficient}, without zeros. An atom
+    is None (the number 1), ("a", an element of AA) or ("s", the wire form of
+    a symbolic constant). Its sign is known when an enclosure, computed to
+    more and more bits, doesn't contain 0. That it is 0 has to be proved:
+
+    - for algebraic numbers by a bound. A nonzero algebraic integer U, of a
+      field of degree at most d and with all conjugates at most 2^a in size,
+      is at least 2^(-a(d - 1)) in size, since the product of the conjugates
+      is a whole number and not 0; so U/L is at least 2^(-a(d - 1) - b) if L
+      is at most 2^b (C. Burnikel, S. Funke, K. Mehlhorn, S. Schirra and
+      S. Schmitt, A separation bound for real algebraic expressions, ESA 2001);
+    - for others by our symbolic ring, whose == is a proof where it says that
+      constants without floats are equal. (That it doesn't say so is none that
+      they are different.)
+
+    Two numbers may be close because they are equal but for a tiny part. So
+    the sum is tried without that part first, and if it is 0, this relation
+    takes one atom out of all later sums. If nothing is proved, and 81920 bits
+    don't separate a sum from 0, that is a NotImplementedError.
+
+    EXAMPLES::
+
+        sage: from _sage_graph_orientation import _Signs
+        sage: s = _Signs()
+        sage: x, y, z = s.form(sqrt(2)*sqrt(3)), s.form(sqrt(6)), s.form(sqrt(6) - 10^-9000)
+        sage: s.sign(s.plus(x, y, -1)), s.sign(s.plus(x, z, -1)), s.sign(s.plus(z, x, -1))
+        (0, 1, -1)
+    """
+
+    def __init__(self, clock=None):
+        self.clock = clock or _Clock(None)
+        self.relations, self.boxes = [], {}
+
+    @staticmethod
+    def plus(x, y, c=1):
+        """x + c*y"""
+        total = dict(x)
+        for k, v in y.items():
+            v = total.get(k, 0) + c * v
+            if v:
+                total[k] = v
+            else:
+                total.pop(k, None)
+        return total
+
+    def form(self, w):
+        """A weight as such a sum."""
+        from _sage_expr import Expression, _atom, _exact_values
+        try:
+            w = _Frac(*_ratio(w))
+            return {None: w} if w else {}
+        except TypeError:
+            pass
+        if not isinstance(w, Expression):
+            if w._gen is None:
+                return self.form(w._q())
+            QQ = _sa().QQ
+            first, scale = [_Frac(*_ratio(x)) for x in (w._c[0], next(x for x in w._c[1:] if x))]
+            w = (w - QQ(first.numerator) / first.denominator) / (QQ(scale.numerator) / scale.denominator)
+            return self.plus({("a", w): scale}, {None: first} if first else {})
+        # (a float in it is the exact fraction that it is)
+        w = _exact_values(w._log2_value())
+        if w is None:
+            raise NotImplementedError("weights with this symbolic value cannot be compared")
+        kind, *parts = w._op()
+        total = {}
+        for s in parts if kind == "add" else [w._s]:
+            c, t = _Frac(1), Expression(s)
+            kind, *parts = t._op()
+            if kind == "mul":
+                numbers = [x for x in parts if x[:1] == "n"]
+                for x in numbers:
+                    c *= _Frac(x[1:-1])
+                if numbers:
+                    t = t * (_sa().QQ(c.denominator) / c.numerator)
+            if t._s[:1] == "n":
+                t = {None: _Frac(t._s[1:-1])}
+            else:
+                t = self.form(_atom(t._s)) if _atom(t._s) is not None else {("s", t._s): _Frac(1)}
+            total = self.plus(total, t, c)
+        return total
+
+    def box(self, atom, bits):
+        """(low, high, x, rough): an enclosure low*2^x to high*2^x of an atom;
+        rough if more bits don't make it narrower; None if these bits are too
+        few."""
+        if (atom, bits) in self.boxes:
+            return self.boxes[atom, bits]
+        import _sage_expr
+        self.clock(bits >> 6)
+        rough = False
+        if atom[0] == "a":
+            try:
+                v, _, r = atom[1]._ball(bits * 3 // 10 + 4)
+            except (ArithmeticError, ValueError) as error:
+                raise NotImplementedError("weights that are too close to each other cannot be compared") from error
+        else:
+            e = _sage_expr.Expression(atom[1])
+            r = _sage_expr._ball(e, bits)
+            if r is None:
+                return None
+            if r != "base":
+                ((p, x), (q, y)), ((low, _), (high, _)) = r
+                if low > 0 or high < 0:
+                    raise ValueError("%s is no real number" % (e,))
+                z = min(x, y)
+                if max(x, y) - z > 1 << 28:
+                    return None
+                r = self.boxes[atom, bits] = p << x - z, q << y - z, z, False
+                return r
+            # (zeta, erf, ...: only some digits, with a bound for their error)
+            import _sage_expr_const
+            r = _sage_expr_const._ball(e, 0) if _sage_expr_const._real(e, 0) else None
+            if r is None:
+                raise NotImplementedError("weights with the value %s cannot be compared" % (e,))
+            (v, r), rough = [_Frac(*_ratio(x.exact_rational())) for x in r], True
+            r *= 4
+        v, r = _Frac(v), _Frac(r)
+        x = bits + 8 + max(0, v.denominator.bit_length() - abs(v.numerator).bit_length())
+        low, high = v - r, v + r
+        r = self.boxes[atom, bits] = ((low.numerator << x) // low.denominator, -((-high.numerator << x) // high.denominator), -x, rough)
+        return r
+
+    def bounds(self, form, bits):
+        """(low, high, x, d, rough): the sum is from low*2^x/d to high*2^x/d."""
+        d, rows, rough = math.lcm(*(c.denominator for c in form.values())), [], False
+        for atom, c in form.items():
+            c = c.numerator * (d // c.denominator)
+            r = (1, 1, 0, False) if atom is None else self.box(atom, bits)
+            if r is None:
+                return None
+            low, high, x, y = r
+            rows.append((c * low, c * high, x) if c > 0 else (c * high, c * low, x))
+            rough = rough or y
+        x = min((x for _, _, x in rows), default=0)
+        if any(y - x > 1 << 28 for _, _, y in rows):
+            raise NotImplementedError("weights that are too large or too small for our real numbers cannot be compared")
+        return sum(low << y - x for low, _, y in rows), sum(high << y - x for _, high, y in rows), x, d, rough
+
+    def reduced(self, form):
+        for atom, relation in self.relations:
+            if atom in form:
+                form = self.plus(form, relation, -form[atom] / relation[atom])
+        return form
+
+    def value(self, atom):
+        from _sage_expr import Expression
+        return atom[1] if atom[0] == "a" else Expression(atom[1])
+
+    def gap(self, form):
+        """b such that the sum is 0 or at least 2^-b in size, or None if it is
+        not seen to be algebraic."""
+        nodes, total = {}, (0, 0)
+        try:
+            for atom, c in form.items():
+                x, y = _root_bits(self.value(atom), nodes) if atom else (0, 0)
+                x, y = x + abs(c.numerator).bit_length(), y + c.denominator.bit_length()
+                total = max(total[0] + y, total[1] + x) + 1, total[1] + y
+        except TypeError:
+            return None
+        return (math.prod(nodes.values()) - 1) * total[0] + total[1]
+
+    def symbolic(self, form):
+        """The sum as an element of our symbolic ring."""
+        sa = _sa()
+        total = sa.SR(0)
+        for atom, c in form.items():
+            c = sa.QQ(c.numerator) / c.denominator
+            total = total + (c * sa.SR(self.value(atom)) if atom else c)
+        return total
+
+    def proved(self, form):
+        """Whether our symbolic ring proves that the sum is 0: as it is, with
+        logarithms, or, if it has two terms, by the logarithm of their ratio."""
+        def ratio():
+            (a, x), (b, y) = form.items()
+            if (x > 0) == (y > 0):
+                raise TypeError("not of different signs")
+            return _log_of(self.symbolic({a: abs(x)})) - _log_of(self.symbolic({b: abs(y)}))
+        for make in (lambda: self.symbolic(form), lambda: _with_logs(self.symbolic(form)), ratio):
+            if make is ratio and len(form) != 2:
+                break
+            self.clock(1000)
+            try:
+                e = make()
+                if bool(e == 0) or bool(e.expand() == 0):
+                    return True
+                rest = self.reduced(self.form(e.expand()))
+                while rest and make is not ratio and rest != form and self.pair(rest):
+                    rest = self.reduced(rest)
+                if not rest:
+                    return True
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError, RecursionError):
+                pass
+        return False
+
+    def zero(self, form):
+        """Whether the sum is proved to be 0, by its bound if that is near."""
+        gap = self.gap(form)
+        return self.sign(form) == 0 if gap is not None and gap <= 1 << 16 else self.proved(form)
+
+    def pair(self, form):
+        """Whether some atom of the sum is found to be a rational multiple of
+        another one; this relation is kept."""
+        size = {}
+        for atom in form:
+            r = self.bounds({atom: _Frac(1)}, 320)
+            if r is not None and not r[-1] and r[0]:
+                size[atom] = r[0] * _Frac(2) ** r[2]
+        for a in size:
+            for b in size:
+                if a is None or a == b:
+                    continue
+                c = (size[a] / size[b]).limit_denominator(1 << 30)
+                if c and abs(size[a] / size[b] - c) * 2 ** 200 < abs(c):
+                    relation = {a: _Frac(1), b: -c}
+                    if self.zero(relation):
+                        self.relate(relation)
+                        return True
+        return False
+
+    def sign(self, form):
+        """-1, 0 or 1."""
+        form = self.reduced(form)
+        bits, gap, tried = 320, None, False
+        while form:
+            if len(form) == 1 and None in form:
+                return 1 if form[None] > 0 else -1
+            r, rough = self.bounds(form, bits), False
+            if r is not None:
+                low, high, x, d, rough = r
+                if low > 0 or high < 0:
+                    return 1 if low > 0 else -1
+                if gap is not None and max(-low, high).bit_length() + x - d.bit_length() < -gap:
+                    break
+            if (bits > 1000 or rough) and not tried:
+                tried, gap = True, self.gap(form)
+                # the same without what is tiny beside the rest
+                most = max(map(abs, form.values()))
+                head = {k: (c / most).limit_denominator(1 << 100) for k, c in form.items()}
+                head = {k: c for k, c in head.items() if c}
+                hard = gap is None or gap > 1 << 16
+                if head != {k: c / most for k, c in form.items()} and any(head) and self.zero(head):
+                    self.relate(head)
+                elif hard and self.proved(form):
+                    break
+                elif not hard or not self.pair(form):
+                    continue
+                form, bits, gap, tried = self.reduced(form), 320, None, False
+                continue
+            if r is None and bits > 20000:
+                raise NotImplementedError("weights that are too large for our real numbers, or whose value they cannot give to so many digits, cannot be compared")
+            if gap is None and (rough or bits > 80000) or bits > 1 << 26:
+                raise NotImplementedError("these weights cannot be compared: a difference of two sums is less than 2^-%d, "
+                                          "and it is not known whether it is 0" % (40 if rough else bits - bits // 64))
+            bits *= 2
+        if form:
+            self.relate(form)
+        return 0
+
+    def relate(self, form):
+        """Keep that this sum is 0."""
+        form = self.reduced(form)
+        atom = next((k for k in form if k), None)
+        if atom:
+            self.relations.append((atom, form))
+
+
+def _sums_as_ints(weights, clock=None):
     """Integers that stand for real weights without exact fractions, and less
     for their sums and differences (with fewer than 2^60 terms).
 
     Each integer holds an approximation, 200 bits long for the largest weight,
     and below it, 64 bits for each weight, how often each occurs (weights that
-    are equal, as far as our rings can tell, are counted together).
-    These add up like the weights, fast and without error. The approximations
-    decide which of two sums is less, unless they are very close. Then the
-    difference itself decides, a sum of the weights: by its sign, or, of a
-    symbolic one, whose sign our symbolic ring may not know, by its value to
-    1300 bits after the point, or after the first bit of the smallest weight
-    if that is less than 1 (0 if the first 1200 are 0). The third result is
-    a difference from which on two sums compare as the integers do. Weights beyond the
-    range of our real numbers, like exp(exp(100)), are a NotImplementedError.
+    are proved equal are counted together). These add up like the weights,
+    fast and without error. The approximations decide which of two sums is
+    less, unless they are very close. Then the sign of the difference itself
+    decides, which _Signs finds exactly, or refuses. The third result is a
+    difference from which on two sums compare as the integers do.
 
     EXAMPLES::
 
@@ -128,48 +517,66 @@ def _sums_as_ints(weights):
         sage: (a, b, c), less, near = _sums_as_ints([sqrt(2), sqrt(8), sqrt(2) + 10^-90])
         sage: less(a, b), less(a + a, b), less(b, a + a), less(a, c), less(c + c, b)
         (True, False, False, True, False)
+        sage: (a, b), less, near = _sums_as_ints([pi, pi + 10^-20000])
+        sage: less(a, b), less(b, a), less(a + b, b + a)
+        (True, False, False)
     """
-    sa = _sa()
-    R = sa.RealField(300)
-    values = [R(w) for w in weights]
-    top = max(abs(v) for v in values)
-    if _infinite(top) != 0 or not top:
-        raise NotImplementedError("weights that are too large or too small for our real numbers cannot be compared")
-    kinds, near, alike, which = [], [], {}, []
-    for w, v in zip(weights, values):
-        v = int((v / top * R(2) ** 200).round())
-        for i in alike.setdefault(v >> 100, []):
-            if bool(w - kinds[i] == 0):
+    signs = _Signs(clock)
+    forms = [signs.form(w) for w in weights]
+    forms = [signs.reduced(f) if signs.sign(f) else {} for f in forms]
+    if not any(forms):
+        return [0] * len(weights), lambda a, b: a < b, 0
+    bits, off = 320, 1
+    while off:
+        # each value from low to high, in units so small that the largest has 400 bits
+        rows, bits = [signs.bounds(f, bits) for f in forms], 2 * bits
+        if None in rows:
+            if bits > 40000:
+                raise NotImplementedError("weights that are too large or too small for our real numbers cannot be compared")
+            continue
+        unit = max(max(-low, high).bit_length() + x - d.bit_length() for low, high, x, d, _ in rows if high or low) - 400
+
+        def units(y, x, d):
+            return (y << x - unit) // d if x >= unit else y // (d << unit - x)
+        rows = [(units(low, x, d), units(high, x, d) + 1, rough) for low, high, x, d, rough in rows]
+        top = max(max(low, -high) for low, high, _ in rows)
+        if top > 0:
+            off = (max(high - low for low, high, _ in rows) << 200) // top
+            if any(rough for _, _, rough in rows):
                 break
+    kinds, near, alike, which = [], [], {}, []
+    for f, (low, high, _) in zip(forms, rows):
+        v = ((low + high << 200) + top) // (2 * top)
+        for i in alike.setdefault(v >> 100, []):
+            try:
+                if f == kinds[i] or signs.sign(signs.plus(f, kinds[i], -1)) == 0:
+                    break
+            except NotImplementedError:
+                pass  # (it may not matter)
         else:
             i = len(kinds)
-            kinds.append(w)
+            kinds.append(f)
             near.append(v)
             alike[v >> 100].append(i)
         which.append(i)
     low = 64 * len(kinds)
-    # (the logarithms to the base 2 of the smallest and the largest number that count)
-    small, large = [float(v.log() / R(2).log()) for v in (min([R(1)] + [abs(v) for v in values if v]), max(R(1), top))]
-    F = sa.RealField(int(large - small) + 1300)
+    # (errors of at most one unit for each term cannot reach 2^80; larger ones, of zeta(3) and the like, count)
+    unsure = max(80, (off + 1).bit_length() + (8 * len(weights) ** 2).bit_length()) if off else 80
     known = {}
 
     def sign(rest):
-        total = 0
-        for w in kinds:
+        total = {}
+        for f in kinds:
             c = ((rest + (1 << 63)) & ((1 << 64) - 1)) - (1 << 63)
             rest = (rest - c) >> 64
             if c:
-                total = total + sa.Integer(c) * w
-        if type(total).__name__ != "Expression":
-            return bool(total < 0)
-        if bool(total == 0):
-            return False
-        return bool(F(total) < -F(2) ** (int(small) - 1200))
+                total = signs.plus(total, f, c)
+        return signs.sign(total) < 0
 
     def less(a, b):
         d = a - b
         about = d >> low
-        if about >> 80 not in (0, -1):
+        if about >> unsure not in (0, -1):
             return about < 0
         rest = d - (about << low)
         if not rest:
@@ -177,10 +584,10 @@ def _sums_as_ints(weights):
         if rest not in known:
             known[rest] = sign(rest)
         return known[rest]
-    return [(near[i] << low) + (1 << 64 * i) for i in which], less, 1 << low + 81
+    return [(near[i] << low) + (1 << 64 * i) for i in which], less, 1 << low + unsure + 1
 
 
-def _least_outdegree(n, ends, tick=None):
+def _least_outdegree(n, ends, tick=None, clock=None):
     """An orientation whose largest outdegree is as small as possible.
 
     Paths are reversed that lead from a vertex of the largest outdegree k to
@@ -198,7 +605,8 @@ def _least_outdegree(n, ends, tick=None):
         sage: max(tails.count(v) for v in range(4))
         2
     """
-    clock = _Clock(tick)
+    clock = clock or _Clock(tick)
+    clock(n + len(ends))
     tails, leaving = [], [[] for _ in range(n)]
     for e, (a, b) in enumerate(ends):
         tail = a if len(leaving[a]) <= len(leaving[b]) else b
@@ -206,6 +614,7 @@ def _least_outdegree(n, ends, tick=None):
         leaving[tail].append(e)
     k = max(map(len, leaving), default=0)
     while k > 1:
+        clock(n)
         sources = [v for v in range(n) if len(leaving[v]) == k]
         if not sources:
             k -= 1
@@ -1151,6 +1560,7 @@ def _least_load(n, ends, weights, tick=None):
     if not ends:
         return []
     clock = _work_clock(tick)
+    clock(n + len(ends))
     weights = [_exact_weight(w) for w in weights]
     try:
         # numbers with exact fractions: whole multiples of one of them
@@ -1162,10 +1572,10 @@ def _least_load(n, ends, weights, tick=None):
         whole = True
     except TypeError:
         whole = False
-        weights, less, near = _sums_as_ints(weights)
+        weights, less, near = _sums_as_ints(weights, clock)
     same = all(not less(w, weights[0]) and not less(weights[0], w) for w in weights)
     if same and less(0, weights[0]):
-        return _least_outdegree(n, ends, tick)
+        return _least_outdegree(n, ends, clock=clock)
 
     # the components, each with its edges, the heaviest first
     top = list(range(n))

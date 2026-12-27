@@ -105,6 +105,10 @@ def _no_dictionary(data, format):
         kind = IndexError if isinstance(e, IndexError) else ValueError if isinstance(e, ValueError) else TypeError
     return kind("format %r needs a dictionary, not %r" % (format, type(data).__name__))
 
+def _check_ring(ring):
+    if not hasattr(ring, "characteristic"):
+        raise TypeError("base_ring must be a ring, not %r" % (ring,))
+
 def _graph_matrix(ring, n, entries, immutable):
     """The n x n matrix with the entries {(i, j): value}, over the ring or,
     if it is None, over the one that they have in common."""
@@ -114,9 +118,20 @@ def _graph_matrix(ring, n, entries, immutable):
             rows[i][j] = x
         M = _sa().matrix(rows)
     else:
-        if not hasattr(ring, "characteristic"):
-            raise TypeError("base_ring must be a ring, not %r" % (ring,))
-        M = _filled(ring, n, entries)
+        _check_ring(ring)
+        try:
+            M = _filled(ring, n, entries)
+        except NotImplementedError:
+            # (matrix() has no matrices over polynomials by the ring's name, but it has them by their entries)
+            if not n:
+                raise
+            zero = ring(0)
+            rows = [[zero] * n for _ in range(n)]
+            for (i, j), x in entries.items():
+                rows[i][j] = ring(x)
+            M = _sa().matrix(rows)
+            if M.base_ring() != ring:
+                raise
     if immutable:
         M.set_immutable()
     return M
@@ -953,6 +968,31 @@ def _converted(ring, w):
         return ring(sa.ZZ(w))
 
 
+def _weight_in(ring, w):
+    """A weight as an element of ring: ring(w), and a residue as _converted()
+    has it (but not in p-adic numbers, which take none of another modulus). A
+    text that the ring can't read is a TypeError, but a ValueError over RDF and
+    the fields of complex numbers.
+
+    EXAMPLES::
+
+        sage: from _sage_graph import _weight_in
+        sage: _weight_in(QQ, '1/2'), _weight_in(QQ, GF(7)(3)), _weight_in(ZZ['x'], '3').parent()
+        (1/2, 3, Univariate Polynomial Ring in x over Integer Ring)
+        sage: _weight_in(RR, 'x')
+        Traceback (most recent call last):
+        ...
+        TypeError: 'x' is no element of Real Field with 53 bits of precision
+    """
+    sa = _sa()
+    try:
+        return ring(w) if hasattr(ring, "prime") else _converted(ring, w)
+    except (NameError, ValueError):
+        if not isinstance(w, str) or ring is sa.RDF or _complex_bits(ring) is not None:
+            raise
+        raise TypeError("%r is no element of %s" % (w, ring)) from None
+
+
 def _weighted_edges(graph, order, weighted, base_ring=None, **given):
     """(ring, number of rows, whether they are arcs, [(i, j, weight)]), i and
     j being places in order: an undirected edge once, parallel edges together.
@@ -1694,8 +1734,8 @@ class GenericGraph:
             sage: Graph(DiGraph([(0, 1, 'a'), (1, 0, 'b')]), multiedges=True).edges(sort=True)
             [(0, 1, 'a'), (0, 1, 'b')]
             sage: D = DiGraph([(0, 0), (0, 1)], loops=True)
-            sage: D.allow_loops(False, check=False); D.copy().edges(sort=True, labels=False)
-            [(0, 1)]
+            sage: D.allow_loops(False, check=False); D.copy().edges(sort=True, labels=False), D.copy().in_degree()
+            ([(0, 1)], [0, 1])
         """
         self._loops = data._loops if loops is None else loops
         self._multiedges = data._multiedges if multiedges is None else multiedges
@@ -1721,6 +1761,8 @@ class GenericGraph:
                     if self._directed and data._loops:
                         raise ValueError("loops=False, but the graph has loops")
                     del row[v]
+                    if self._directed:
+                        del inn[v][v]
         if not self._multiedges and data._multiedges:
             for row in adj.values():
                 for labels in row.values():
@@ -3052,9 +3094,10 @@ class GenericGraph:
         are parallel edges.
 
         An edge without a label counts as default_weight; if that is None too
-        it is a ValueError. The matrix is over base_ring, by default the ring
-        that the weights have in common. The other arguments are
-        adjacency_matrix()'s.
+        it is a ValueError. The matrix is over base_ring, into which every
+        weight is converted (the error is the ring's if that can't be done),
+        by default over the ring that the weights have in common. The other
+        arguments are adjacency_matrix()'s.
 
         EXAMPLES::
 
@@ -3065,6 +3108,14 @@ class GenericGraph:
             sage: DiGraph([(0, 1), (1, 1, 3)], loops=True).weighted_adjacency_matrix(default_weight=2)
             [0 2]
             [0 3]
+            sage: Graph([(0, 1, '3'), (1, 2, 1/2)]).weighted_adjacency_matrix(base_ring=GF(5))
+            [0 3 0]
+            [3 0 3]
+            [0 3 0]
+            sage: Graph([(0, 1, sqrt(2))]).weighted_adjacency_matrix(base_ring=QQ)
+            Traceback (most recent call last):
+            ...
+            TypeError: ...
             sage: Graph([(0, 1)]).weighted_adjacency_matrix()
             Traceback (most recent call last):
             ...
@@ -3082,11 +3133,19 @@ class GenericGraph:
                     x = default_weight
                     if x is None:
                         raise ValueError("the edge %r has no label: give its weight as default_weight" % ((u, v, None),))
-                if not _is_weight(x):
+                if base_ring is None and not _is_weight(x):
                     raise TypeError("%r cannot be the weight of the edge from %r to %r: it is in no ring" % (x, u, v))
                 entries[i, index[v]] = x
         if base_ring is None and not entries:
             base_ring = _sa().ZZ
+        elif base_ring is not None:
+            _check_ring(base_ring)
+            parent, plain = _sa().parent, (int, type(_sa().Integer(0)))
+            for (i, j), x in entries.items():
+                if type(x) in plain or parent(x) is base_ring:
+                    continue  # (every ring has the integers: the matrix converts them itself)
+                # (an undirected edge's weight only once)
+                entries[i, j] = entries[j, i] if i > j and not self._directed else _weight_in(base_ring, x)
         return _graph_matrix(base_ring, len(order), entries, immutable)
 
     def laplacian_matrix(self, weighted=None, vertices=None, **kwds):
@@ -3445,11 +3504,31 @@ class GenericGraph:
     def __copy__(self):
         return self.copy(immutable=False)
 
+    def __getstate__(self):
+        """What pickle and deepcopy() store: as copy() without the loops that
+        are no longer allowed.
+
+        EXAMPLES::
+
+            sage: from copy import deepcopy
+            sage: D = DiGraph([(0, 0), (0, 1)], loops=True); D.allow_loops(False, check=False)
+            sage: deepcopy(D).edges(sort=True, labels=False), deepcopy(D).in_degree()
+            ([(0, 1)], [0, 1])
+        """
+        state = self.__dict__
+        if self._loops or not any(v in row for v, row in self._adj.items()):
+            return state
+        places = self._spots()
+        # (the lists of labels stay the ones that both ends' rows share)
+        rows = ({v: {w: row[w] for w in self._near(row, places) if w != v} if v in row else row for v, row in side.items()}
+                for side in (self._adj, self._in))
+        return dict(state, **dict(zip(("_adj", "_in"), rows)))
+
     def __deepcopy__(self, memo):
         from copy import deepcopy
         H = object.__new__(type(self))
         memo[id(self)] = H
-        H.__dict__.update(deepcopy(self.__dict__, memo))
+        H.__dict__.update(deepcopy(self.__getstate__(), memo))
         # (parallel edges are turned round, as in any other copy)
         H._adj, H._in = H._stored_anew(H._listed(sort_vertices=False))
         if not H._immutable:
@@ -4151,9 +4230,12 @@ def _real_number(x):
         return int(middle) if middle == int(middle) else middle
     if kind.__name__ == "Expression":
         # (an exact rational value; else a value there must be: x and I have none)
-        near = sa.RealField(64)(x)
-        if near != near:
-            return float("nan")
+        from _sage_expr import _ball_signs
+        if x._names() or _ball_signs(x, 128)[1] != 0:
+            # (not simply a number whose imaginary part is 0)
+            near = sa.RealField(64)(x)
+            if near != near:
+                return float("nan")
         try:
             exact = sa.QQ(x)
             if not (exact - x):
@@ -4809,7 +4891,12 @@ class Graph(GenericGraph):
         any label, a triple only the specified label."""
         if inplace:
             self._check_mutable()
-        g = Graph(name="Subgraph of (%s)" % self._name, weighted=self._weighted, loops=self._loops, multiedges=self._multiedges)
+        # Loops that are no longer allowed (allow_loops(False, check=False))
+        # stay in a graph changed in place; a copy leaves them out, unless
+        # edges or edge_property pick them: then it is a ValueError.
+        dropped = not self._loops and not inplace and edges is None and edge_property is None
+        g = Graph(name="Subgraph of (%s)" % self._name, weighted=self._weighted, loops=self._loops or inplace,
+                  multiedges=self._multiedges)
         if vertices in self:
             vertices = [vertices]
         for v in self if vertices is None else vertices:
@@ -4833,7 +4920,7 @@ class Graph(GenericGraph):
             places = None if edge_property is None or inplace else dict.fromkeys(self)
             found = self._listed(places, sort_vertices=places is None or edges is not None)
         for u, v, labels in found:
-            if u not in g or v not in g:
+            if u not in g or v not in g or dropped and u == v:
                 continue
             mine = [edges is None] * len(labels)
             mine = picked.get((u, v), picked.get((v, u), mine))
@@ -4844,6 +4931,7 @@ class Graph(GenericGraph):
             g._pos = {v: self._pos[v] for v in g if v in self._pos}
         if not inplace:
             return _as_parts(g, self)
+        g._loops = self._loops
         self.__dict__.clear()
         self.__dict__.update(g.__dict__)
 
@@ -5237,7 +5325,7 @@ class Graph(GenericGraph):
             ...
             ValueError: an orientation needs a graph that doesn't allow loops
         """
-        from _sage_graph_orientation import _finite_weights, _infinite, _least_load, _least_outdegree
+        from _sage_graph_orientation import _finite_weights, _infinite, _least_load, _least_outdegree, _work_clock
         if self._loops:
             raise ValueError("an orientation needs a graph that doesn't allow loops")
         if self._multiedges:
@@ -5263,7 +5351,10 @@ class Graph(GenericGraph):
                     raise ValueError("the weight of the edge %r is NaN" % (e,))
                 weights.append(w)
             weights = _finite_weights(weights)
-            tails = _least_outdegree(len(order), ends) if weights is None else _least_load(len(order), ends, weights)
+            if weights is None:
+                tails = _least_outdegree(len(order), ends, clock=_work_clock(None))
+            else:
+                tails = _least_load(len(order), ends, weights)
         else:
             tails = _least_outdegree(len(order), ends)
         D = DiGraph(name="Orientation of " + (self._name or ""), weighted=self._weighted, pos=self._pos,
