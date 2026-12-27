@@ -917,7 +917,7 @@ import { missedNotice, pairedAuthor, versionLine } from "./workspace/author.ts";
 import { uiNextOn } from "./workspace/ui-next-read.ts";
 import { installAgentHistory, takeMissed, Workspace, D11, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, askAboutNewBrowsers, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
 import { mountBrowser } from "./workspace/browser.ts";
-import { mountAccount } from "./workspace/account.ts";
+import { followFiles, mountAccount } from "./workspace/account.ts";
 import { filesBound, filesLocked, OTHERS_WHY } from "./workspace/signed-in.ts";
 // (the LaTeX editor's entry; a build without it takes this line out before bundling: web/build.ts)
 import { latexBoot, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";
@@ -6141,6 +6141,9 @@ const wsReady = (async () => {
     } catch (e) { console.warn("grants.json:", e); }
     if (lockedAtLoad && !filesLocked()) { location.reload(); return null; }
     ws = w;
+    // (another account, or nobody, is signed in here since: nothing more is saved from this page, nor read of its files; a
+    //  LaTeX or code file saves itself within a second of the last key)
+    if (!LOCAL) followFiles({ others: () => w.others, flush: async () => { saveNow(); await nb.saved(); if (/[?&](tex|code)=/.test(location.search)) await new Promise((r) => setTimeout(r, 1000)); }, close: (why) => { docGen++; pageRunGone?.(); setSaveGate(() => why); w.letGo(why); db?.close(); } });
     if (!LOCAL) watchFiles(w);
     // DEV cloud drive wiring, to be replaced by the Files panel's Cloud location (C1).
     if (new URLSearchParams(location.search).has("cloud")) import(new URL("sagebrush-cloud.js", location.href).href)

@@ -912,8 +912,12 @@ export class Workspace {
     this.closed = true;
     for (const f of this.closedSubs) try { f(); } catch (e) { console.warn("workspace onClosed:", e); }
   }
-  // (closed by another page's upgrade: said, not an IndexedDB error)
+  /** This page lets go of the files, for good: a change asked for from now on is refused, saying `why`. */
+  letGo(why: string) { this.left = why; this.closed = true; this.close(); }
+  private left = "";
+  // (closed by another page's upgrade, or let go of: said, not an IndexedDB error)
   private open() {
+    if (this.left) throw new WorkspaceError("locked", this.left);
     if (this.closed) throw new WorkspaceError("storage", "your files were upgraded by a newer Sagebrush page: reload this page to use them");
   }
 
@@ -923,10 +927,11 @@ export class Workspace {
   seen = accountsSeen();
   /** The account whose files these are now (bound by another tab since this page opened: the browser's own workspace says so). */
   private boundTo(): string | null { return this.filesOf ?? (this.ws.name === WS_DB ? filesBound() : null); }
-  /** Whether another account was signed in here while this page had these files open: then nothing is written from it. */
-  get others(): boolean { const of = this.boundTo(); return of !== null && othersSince(this.seen, of); }
+  /** Whether another account was signed in here while this page had these files open, or it let go of them (letGo): then
+   *  nothing is written from it. */
+  get others(): boolean { if (this.left) return true; const of = this.boundTo(); return of !== null && othersSince(this.seen, of); }
   /** Why nothing is written from this page any more, or null. */
-  get othersWhy(): string | null { return this.others ? OTHERS_WHY : null; }
+  get othersWhy(): string | null { return this.others ? this.left || OTHERS_WHY : null; }
   /** (contents.ts asks it too, in each of its transactions.) */
   own() { if (this.others) throw new WorkspaceError("locked", OTHERS_WHY); }
   /** The store of the notebook `ref`, which asks this in each write's own transaction. */

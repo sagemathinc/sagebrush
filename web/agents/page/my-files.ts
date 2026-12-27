@@ -75,7 +75,8 @@ async function opened(): Promise<boolean> {
   opening: () => { const b = filesBound(); return mf?.sync || !uiNext() || b === null || lockedFor(b) ? null : opened(); },
   signOut: (unsent: number | null, leave?: () => Promise<boolean>) => (mf?.sync && ui ? ui.signOut(unsent, leave) : null),
   begun: async () => (await ui?.begun()) ?? false,
-  close: () => { mf?.stop(); workspace?.close(); },
+  close: (why: string) => { mf?.stop(); workspace?.letGo(why); },
+  others: () => !!workspace?.others,
   unsaved: () => [...hosts.values()].filter((h) => { try { return !!h.unsaved?.(); } catch { return false; } }).length,
 };
 
