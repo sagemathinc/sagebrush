@@ -619,7 +619,12 @@ def arithmetic(sess, call, args):
         raise _method(call, name, 'unary %s is not defined for "Date" objects' % op)
     y = args[1][1]
     if has_class(x, "difftime") or has_class(y, "difftime"):
-        raise NotSupported("arithmetic mixing Date and difftime values")
+        span = x if has_class(x, "difftime") else y
+        if not (_is_time_difference(span) and span.attrs["units"].data[0] == "days" and (op == "+" or span is y)
+                and all(e is None or e != e or math.isfinite(e) and e == math.floor(e) for e in span.data)):
+            raise NotSupported("arithmetic mixing Date and difftime values")
+        # (whole days, added to a date or taken from it, are a number of days: d + (e - d) is e)
+        x, y = (_unclassed(v) if v is span else v for v in (x, y))
     if op == "+" and _is_date(x) and _is_date(y):
         raise _method(call, name, 'binary %s is not defined for "Date" objects' % op)
     if op == "-" and not _is_date(x):
