@@ -1,0 +1,17 @@
+{
+ "engine/algo-descent-curve-fit/tests/steps_and_refusals.rs :: arrays_that_are_too_short_and_values_that_overflow :: let top = halton(u64::MAX, 3).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/steps_and_refusals.rs :: the_orthogonal_offset_counts_the_rank :: let f = fit_odr(&m, d, &[20.0, 20.0], &OdrOptions { max_iter: 1, ..Default::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/steps_and_refusals.rs :: the_rank_never_exceeds_the_rows :: fn the_rank_never_exceeds_the_rows() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
