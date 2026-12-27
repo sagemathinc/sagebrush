@@ -153,7 +153,11 @@ try {
   ok(await seen(`JSON.stringify(${LIST}).includes("Fix the login page @lite")`), "(listed there still)", await list());
 
   // ---- dragged
-  await P.ev(`(() => { const d = new DataTransfer(), a = document.querySelector('${row(loose)}').parentElement, b = document.querySelector('${sec(CC)}'), e = (t, on) => on.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: d })); e("dragstart", a); e("dragover", b); e("drop", b); return true; })()`);
+  {
+    const at = (sel) => P.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return { x: Math.round(r.left + 40), y: Math.round(r.top + r.height / 2) }; })()`), mouse = (type, p) => P.send("Input.dispatchMouseEvent", { type, ...p, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    const from = await at(row(loose)); await mouse("mousePressed", from); await mouse("mouseMoved", { x: from.x + 9, y: from.y + 9 });
+    const to = await at(sec(CC)); await mouse("mouseMoved", to); await mouse("mouseReleased", to);
+  }
   ok(await until(() => H1.messages.tagsOf(loose).join() === CC) && (await shut()), "PJ-drag: a chat dragged onto a project: it's in it, with no window (test-agents-project-drag.mjs has the rest)", H1.messages.directory());
   await windowOf(loose); await fill("Name for messages", "try-out"); await go();
   ok(await shut() && await until(() => H1.messages.handleOf(loose) === "try-out"), "…and its name changed in its window", H1.messages.directory());

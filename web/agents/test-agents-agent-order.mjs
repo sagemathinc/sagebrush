@@ -51,7 +51,7 @@ await rig("agents-agent-order", async (K) => {
   ok(await is(LITE, "Eve,Ada,Dot,Ben,Cai"), "AO-new: a new agent is at the top");
   const f = chat(H1, "Fay"); H1.chats.send(f, { id: "f1", text: "Hello" }); await is(LITE, "Fay,Eve,Ada,Dot,Ben,Cai"); await works(H1, e); await sleep(1000);
   ok(await is(LITE, "Fay,Eve,Ada,Dot,Ben,Cai"), "…the newest first, whichever works");
-  const { identifier } = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__drawn = []; new MutationObserver(() => { if (document.querySelector("#threads .thost:not(:has(.thost-name))")) return; const l = document.querySelector("#threads") && (${K.LIST}.find((s) => s[0] === "On lite") ?? []).slice(1).join(); if (l && window.__drawn.at(-1) !== l) window.__drawn.push(l); }).observe(document, { childList: true, subtree: true });` });
+  const { identifier } = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__drawn = []; new MutationObserver(() => { /* (a list half drawn: its next change) */ try { const l = document.querySelector("#threads") && (${K.LIST}.find((s) => s[0] === "On lite") ?? []).slice(1).join(); if (l && window.__drawn.at(-1) !== l) window.__drawn.push(l); } catch {} }).observe(document, { childList: true, subtree: true });` });
   await K.open(); await sleep(1500);
   ok((await P.ev(`window.__drawn.join(" ")`)) === "Fay,Eve,Ada,Dot,Ben,Cai", "AO-reload: the page opened again: in that order from its first drawing", await P.ev(`window.__drawn`));
   await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
@@ -160,4 +160,11 @@ await rig("agents-agent-order", async (K) => {
   ok(await is("In this browser", "One,Three,Two") && (await pmenu(`#threads .thost[data-key="browser"]`)) === "Sort by newest", "AO-own: this browser's own chats are sorted the same way");
   await K.open();
   ok(await is("In this browser", "One,Three,Two") && !JSON.stringify([...H1.global.all()].map((k) => k.rec.data)).includes(mine[0]), "…after a reload too, and only here");
+
+  // ---- one that only this browser has keeps its place, whoever sorts the others
+  const l = (await part(K, PJ)).split(","), who = { Fay: f, Eve: e, Ada: a };
+  g = await K.drag(K.row(mine[0])); await g.over(await by(who[l[1]])); await g.drop(); await away();
+  ok(await is(PJ, [l[0], "One", l[1], l[2]].join()) && await is(PJ, l.join(), Q), "AO-only-here: a chat of this browser's own among a project's: here it is at its place, and elsewhere it isn't listed");
+  await sleep(1500); await press(Q, who[l[2]], "Move up");
+  ok(await is(PJ, [l[0], l[2], l[1]].join(), Q) && await is(PJ, [l[0], "One", l[2], l[1]].join()), "…and the other browser sorts the rest: it stays where it was");
 });
