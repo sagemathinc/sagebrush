@@ -4,11 +4,33 @@ number fields, _sage_padic_ext over Qp and Zp), imported on first use:
 pseudo-division, valuations and Newton slopes, interpolation, the extended gcd
 over ZZ, resultants over a field and roots modulo a composite integer."""
 from fractions import Fraction as _F
+from math import gcd
 
 
 def _sa():
     import sage_all
     return sage_all
+
+
+def _is_unit(f):
+    """Whether the polynomial f, in one or several variables, is a unit: its constant term is one and its other
+    coefficients are nilpotent (there are none but 0 without divisors of zero)."""
+    B = f.base_ring()
+    if hasattr(f, "constant_coefficient"):
+        c = f.constant_coefficient()
+    else:
+        c = f[0]
+    n = int(B.characteristic()) if type(B).__name__ == "IntegerModRing_" else 0
+    if n and not B.is_field():
+        c = int(c)
+        others = [int(x) for x in f.coefficients()]
+        others.remove(c) if c else None
+        return gcd(c, n) == 1 and all(pow(x, n.bit_length(), n) == 0 for x in others)
+    if not f.is_constant():
+        return False
+    if B is _sa().ZZ:
+        return c == 1 or c == -1
+    return bool(c) if getattr(B, "_symbolic_ring", False) or B.is_field() else bool(c.is_unit())
 
 
 # ---- the operands' common ring

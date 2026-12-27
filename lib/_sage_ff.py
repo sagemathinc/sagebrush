@@ -5465,6 +5465,17 @@ class Polynomial_ff:
         """
         return self.parent().fraction_field()(1) / self
 
+    def is_unit(self):
+        """Whether the polynomial has an inverse in its ring.
+
+        EXAMPLES::
+
+            sage: R.<x> = Zmod(8)[]; (4*x + 3).is_unit(), (x + 1).is_unit(), GF(5)['x'](2).is_unit(), R(2).is_unit()
+            (True, False, True, False)
+        """
+        from _sage_polyops import _is_unit
+        return _is_unit(self)
+
     def is_constant(self):
         """Whether the degree is at most 0.
 

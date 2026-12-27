@@ -2083,6 +2083,17 @@ class Polynomial:
         import _sage_nt_more
         return _sage_nt_more.polynomial_is_square(self, root)
 
+    def is_unit(self):
+        """Whether the polynomial has an inverse in its ring.
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]; R(-1).is_unit(), R(2).is_unit(), QQ['x'](2).is_unit(), (x + 1).is_unit()
+            (True, False, True, False)
+        """
+        from _sage_polyops import _is_unit
+        return _is_unit(self)
+
     def is_constant(self):
         """Whether the degree is at most 0.
 

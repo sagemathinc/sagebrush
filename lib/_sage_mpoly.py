@@ -2320,6 +2320,17 @@ class MPolynomial:
         import _sage_nt_more
         return _sage_nt_more.polynomial_is_square(self, root)
 
+    def is_unit(self):
+        """Whether the polynomial has an inverse in its ring.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = ZZ[]; R(-1).is_unit(), R(2).is_unit(), (2*x + 1).is_unit(), (x/2 + 1 - x/2).is_unit(), (2*Zmod(4)['x,y'].gen(0) + 1).is_unit()
+            (True, False, False, True, True)
+        """
+        from _sage_polyops import _is_unit
+        return _is_unit(self)
+
     def is_constant(self):
         """Whether the polynomial is a constant.
 
