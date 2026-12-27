@@ -308,6 +308,8 @@ class _Dom:
             return x
         if type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber") and x._gen is None:
             return _F(x._q())
+        if self.base is not _sa().ZZ and (type(x) is float or hasattr(x, "exact_rational") or type(x).__name__ == "RealDoubleElement"):
+            return _F(_sa().QQ(x))  # (0.1 is 1/10 in QQ[x, y], as in QQ)
         try:
             return _F(x)
         except (TypeError, ValueError):
@@ -880,8 +882,8 @@ class MPolynomialRing_(_ParentMethods):
         EXAMPLES::
 
             sage: R.<x,y> = QQ[]
-            sage: R(3), R('x^2 + y'), R({(1, 2): 5})
-            (3, x^2 + y, 5*x*y^2)
+            sage: R(3), R('x^2 + y'), R({(1, 2): 5}), R(0.1)
+            (3, x^2 + y, 5*x*y^2, 1/10)
             sage: ZZ['z', 'x'](x + 2*y), ZZ['y', 'x', 'w'](x*y)
             (z + 2*x, y*x)
             sage: R(GF(5)['x,y,z'].gen()-1), R(GF(5)['x,y'].gen()-1)
@@ -1003,7 +1005,7 @@ class MPolynomialRing_(_ParentMethods):
                 # (the symbol t is a constant of SR['t, u'], not its variable)
                 return MPolynomial(self, {(0,) * self._n: x})
             # a symbolic expression in the variables
-            return _eval_string(self, repr(x))
+            return _eval_string(self, repr(x), True)
         if isinstance(x, MFraction):
             if x._den.is_constant():
                 # (the quotient first, then its conversion, which refuses a coefficient this ring has not)
@@ -1320,18 +1322,41 @@ def _map_vars(f, R, convert=False):
     return MPolynomial(R, _integral(R, d))
 
 
-def _eval_string(R, s):
-    import re
-    s = s.replace("^", "**")
-    s = re.sub(r"(\d+)/(\d+)", r"_Q(\1, \2)", s)
-    ns = dict(zip(R._names, R.gens()))
-    ns["_Q"] = lambda a, b: R(_F(a, b))
-    ns["I"] = None
+def _eval_string(R, s, expression=False):
+    """The polynomial a string writes, its integers constants of R: 1/3 is
+    exact, and in x^2/2 the power comes before the quotient.  The generators
+    of the base ring have their names too.  A decimal is read over real and
+    complex fields only, and in an expression.
+
+    EXAMPLES::
+
+        sage: R = QQ['x,y']; R('x^2/2'), R('x + 1 / 3').parent() is R, R('3/4^2 - y^2^2/2')
+        (1/2*x^2, True, -1/2*y^4 + 3/16)
+        sage: QQ['s']['x,y']('s^2/2*x + 0.5*y'), GF(9, 'b')['x,y']('b*x/2')
+        (1/2*s^2*x + 1/2*y, (-b)*x)
+        sage: for S, s in ((R, '0.5*x'), (ZZ['x,y'], 'x/2')):
+        ....:     try: S(s)
+        ....:     except TypeError: print('TypeError')
+        TypeError
+        TypeError
+    """
+    from _sage_ff import _eval_str
+    B, kind = R._base, _ring_kind(R._base)
+    nested = _nested(B)
+    if nested:
+        names = {n: R(g) for n, g in zip(_own_names(nested[0]), B.gens())}
+    elif kind in ("nf", "ff"):
+        names = {B.variable_name(): R(B.gen())}
+    else:
+        names = {}
+    names.update(zip(R._names, R.gens()))
+    decimals = "exact" if kind in ("real", "complex") else expression or bool(nested)
     try:
-        v = eval(s, {"__builtins__": {}}, ns)
-    except Exception as e:
-        raise TypeError("unable to convert %r into %r" % (s, R))
-    return R(v) if not isinstance(v, MPolynomial) else v
+        return R(_eval_str(s, R._names[0], R.gen(0), R, names, decimals=decimals))
+    except (MemoryError, ZeroDivisionError):
+        raise
+    except Exception:
+        raise TypeError("unable to convert %r into %r" % (s, R)) from None
 
 
 # ------------------------------------------------------------------ common parents
