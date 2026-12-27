@@ -17,19 +17,26 @@ import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { PRICES_VERSION } from "../../../web/workspace/agent-chat/prices.ts";
 import { MODEL_RE } from "../../../web/workspace/agent-chat/usage.ts";
-import { type Kind, SUMS, type Sums, type Use, usesOf, zero } from "../../../web/workspace/agent-chat/use-sums.ts";
+import { type Kind, SUMS as COUNTS, type Sums as Counts, type Use, usesOf, zero as noCounts } from "../../../web/workspace/agent-chat/use-sums.ts";
 import { CHAT_ID_RE, ConversationLog, type LogEvent } from "./log.ts";
 
-export const BOOK_VERSION = 2;
+export const BOOK_VERSION = 3;
 export const QUARTER_HOUR = 900_000;
 /** the conversations given with an answer, the most used first; and the rows in a page of usage.rows */
 export const MAX_CHATS = 200, PAGE_ROWS = 2000;
 const REST_MS = 2, KEEP_MS = 30_000, RETRY_MS = 5000;
 
+// The estimate is a part of the cost. Keep it through aggregation, as reported and estimated
+// charges can have the same model, provider and payment method.
+const SUMS = [...COUNTS, "guess"] as const;
+type Sums = Counts & { guess: number };
+const zero = (): Sums => ({ ...noCounts(), guess: 0 });
+const money = (k: keyof Sums) => k === "usd" || k === "guess";
+
 export type DayUse = { day: string } & Kind & Partial<Sums>;
 /** `spent`: the part of its usd that was charged by the token (prices.ts isCharged), the rest being what a subscription's part
  *  would have cost; `guess`: the part of that which is an estimate */
-export type ChatUse = { chat: string; gone?: true; spent?: number; guess?: number } & Partial<Sums>;
+export type ChatUse = { chat: string; gone?: true; spent?: number } & Partial<Sums>;
 export type UsageAsk = { from: number; to: number; tz: string };
 export type UsageAnswer = {
   days: DayUse[]; chats: ChatUse[];
@@ -53,7 +60,7 @@ const own = (e: unknown) => damaged(e) || /^SQLITE_/.test(String((e as { code?: 
 const cents = (x: number) => Math.round(x * 1e6) / 1e6;
 /** (isCharged, as SQL) */
 const KEYED = "u.src = '' AND u.paid IN ('key', 'extra')", CHARGED = `(u.src IN ('openrouter', 'own') OR ${KEYED})`;
-const slim = (s: Sums): Partial<Sums> => Object.fromEntries(SUMS.filter((k) => s[k]).map((k) => [k, k === "usd" ? cents(s[k]) : s[k]]));
+const slim = (s: Sums): Partial<Sums> => Object.fromEntries(SUMS.filter((k) => s[k]).map((k) => [k, money(k) ? cents(s[k]) : s[k]]));
 /** The day a time is in, where the person is ("2026-12-24"). Throws for a time zone there isn't. */
 export function dayIn(tz: string): (slot: number) => string {
   const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }), had = new Map<number, string>();
@@ -102,7 +109,7 @@ export class UsageBook {
         if (v !== 0) throw Object.assign(new Error(`version ${v}`), { code: "SQLITE_SCHEMA" });
         db.transaction(() => {
           db!.run("CREATE TABLE chats (n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, upto INTEGER NOT NULL, turn TEXT NOT NULL, last TEXT NOT NULL, gone INTEGER NOT NULL, prices TEXT NOT NULL)");
-          db!.run(`CREATE TABLE used (slot INTEGER NOT NULL, chat INTEGER NOT NULL, agent TEXT NOT NULL, model TEXT NOT NULL, src TEXT NOT NULL, paid TEXT NOT NULL, ${SUMS.map((k) => `"${k}" ${k === "usd" ? "REAL" : "INTEGER"} NOT NULL`).join(", ")}, PRIMARY KEY (slot, chat, agent, model, src, paid)) WITHOUT ROWID`);
+          db!.run(`CREATE TABLE used (slot INTEGER NOT NULL, chat INTEGER NOT NULL, agent TEXT NOT NULL, model TEXT NOT NULL, src TEXT NOT NULL, paid TEXT NOT NULL, ${SUMS.map((k) => `"${k}" ${money(k) ? "REAL" : "INTEGER"} NOT NULL`).join(", ")}, PRIMARY KEY (slot, chat, agent, model, src, paid)) WITHOUT ROWID`);
           db!.run("CREATE INDEX by_chat ON used (chat)");
           db!.run(`PRAGMA user_version = ${BOOK_VERSION}`);
         })();
@@ -160,7 +167,7 @@ export class UsageBook {
       // (what the turn said before is in the sums already: only the rest of it is new)
       for (const [list, by] of [[next, 1], [c.last, -1]] as const) for (const { agent, model, src, paid, ...x } of list) {
         const key = JSON.stringify([slot, agent, model, src, paid]), r = add.get(key) ?? { slot, agent, model, src, paid, ...zero() };
-        for (const k of SUMS) r[k] += by * x[k];
+        for (const k of SUMS) r[k] += by * (x[k] ?? 0);
         add.set(key, r);
       }
       c.last = next;
@@ -292,11 +299,11 @@ export class UsageBook {
       for (const k of SUMS) x[k] += r[k];
       days.set(key, x);
     }
-    const chats = this.stmt(`SELECT c.id AS chat, c.gone AS gone, ${sum}, SUM(CASE WHEN ${CHARGED} THEN u.usd ELSE 0 END) AS spent, SUM(CASE WHEN ${KEYED} THEN u.usd ELSE 0 END) AS guess FROM used u JOIN chats c ON c.n = u.chat WHERE slot >= ? AND slot < ? GROUP BY c.n ORDER BY SUM(u.usd) DESC, SUM(u.input + u.read + u.write + u.output) DESC, c.id`).all(from, to) as ({ chat: string; gone: number; spent: number; guess: number } & Sums)[];
+    const chats = this.stmt(`SELECT c.id AS chat, c.gone AS gone, ${sum}, SUM(CASE WHEN ${CHARGED} THEN u.usd ELSE 0 END) AS spent FROM used u JOIN chats c ON c.n = u.chat WHERE slot >= ? AND slot < ? GROUP BY c.n ORDER BY SUM(u.usd) DESC, SUM(u.input + u.read + u.write + u.output) DESC, c.id`).all(from, to) as ({ chat: string; gone: number; spent: number } & Sums)[];
     const first = (this.stmt("SELECT MIN(slot) AS h FROM used").get() as { h: number | null }).h;
     return {
       days: [...days.values()].map(({ day, agent, model, src, paid, ...s }) => ({ day, agent, model, src, paid, ...slim(s) })).sort((x, y) => (x.day < y.day ? -1 : x.day > y.day ? 1 : 0)),
-      chats: chats.slice(0, MAX_CHATS).map(({ chat, gone, spent, guess, ...s }) => ({ chat, ...(gone ? { gone: true as const } : {}), ...slim(s), ...(spent ? { spent: cents(spent) } : {}), ...(guess ? { guess: cents(guess) } : {}) })),
+      chats: chats.slice(0, MAX_CHATS).map(({ chat, gone, spent, ...s }) => ({ chat, ...(gone ? { gone: true as const } : {}), ...slim(s), ...(spent ? { spent: cents(spent) } : {}) })),
       more: Math.max(0, chats.length - MAX_CHATS), first: first === null ? null : first * QUARTER_HOUR, ...(this.progress ? { reading: { ...this.progress } } : {}),
       split: true, ...(this.unread.size ? { unread: [...this.unread].slice(0, MAX_CHATS) } : {}),
     };
