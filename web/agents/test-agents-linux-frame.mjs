@@ -108,9 +108,10 @@ try {
   await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
   await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
   const url = `${APP}/agents/?speed=20&ui=next&chat`;
-  await send("Page.navigate", { url });
+  // (the frame's address set from an address of this site that has no page: nothing is wiped under a page that runs)
+  await send("Page.navigate", { url: `${APP}/agents/manifest.none` });
   await until(`location.origin === ${JSON.stringify(APP)} && document.readyState === 'complete'`);
-  await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); localStorage.setItem("lp-linux-origin", ${JSON.stringify(LINUX)}); })()`);
+  await ev(`localStorage.setItem("lp-linux-origin", ${JSON.stringify(LINUX)})`);
   await send("Page.navigate", { url });
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000);
   const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
