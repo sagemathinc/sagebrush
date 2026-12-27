@@ -1,0 +1,7 @@
+{
+ "lib/_matlab_linspace.py :: linspace :: end the inner points are the limit of (1-t)*x1 + t*x2, 0 < t < 1: the #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "matched text that refuses nothing: the mathematical limit in a docstring"
+ }
+}
