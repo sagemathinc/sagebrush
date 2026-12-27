@@ -147,7 +147,8 @@ const E = {
    * operand is another array or `a` itself, element for element.
    */
   direct(c: Ctx, a: NDArray, last: boolean, own: boolean, shape: number[], from: NDArray[]): boolean {
-    const like = (x: NDArray) => x.offset === a.offset && x.ndim === a.ndim && x.shape.every((n, k) => n === a.shape[k]) && x.strides.every((n, k) => n === a.strides[k]);
+    // (two arrays over one buffer can count their elements from different bytes of it, or in elements of another size)
+    const like = (x: NDArray) => x.offset === a.offset && x.data.byteOffset === a.data.byteOffset && x.data.BYTES_PER_ELEMENT === a.data.BYTES_PER_ELEMENT && x.ndim === a.ndim && x.shape.every((n, k) => n === a.shape[k]) && x.strides.every((n, k) => n === a.strides[k]);
     if (shape.length !== a.ndim || shape.some((n, k) => n !== a.shape[k]) || !a.isC() || !from.every(x => x.data.buffer !== a.data.buffer || like(x))) return false;
     if (own || c.snaps?.has(a.data)) return true;
     if ((last && !c.deep) || a.size * 4 < a.data.length) return false;

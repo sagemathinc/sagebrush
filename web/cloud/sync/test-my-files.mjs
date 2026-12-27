@@ -1396,8 +1396,11 @@ try {
     p = await newTab("mf-65", count);
     await p.ev(boot); await trySend(p);
     const again = await p.ev(`asked()`);
+    // (without the other tab of this browser: what that one has asked Cloud for first is kept here for this one too)
+    await offline(b, true); await b.until(`navigator.onLine === false`);
     await a.ev(`put("/index-65.txt", "one more")`); await trySend(a); await trySend(p);
     const one = await p.ev(`asked()`), came = await p.ev(`get("/index-65.txt")`);
+    await offline(b, false); await b.until(`navigator.onLine === true`);
     ok(there > 1 && again === 0 && one >= 1 && one <= 2 && came === "one more", "65: the index is kept here: a page opened again asks for none of it, and then for what is new", { there, again, one, came });
     // (a tab that stops syncing while it still writes some of it: another tab takes over once that is done, not before)
     const q = await newTab("mf-65", count);
@@ -2157,6 +2160,9 @@ try {
     await as(p, B); await as(p, null); await fresh(v); await v.ev(`(window.at0 = m.signedIn.accountAsked(), sleep(5))`); await as(p, A);
     const lateOwn = [await others(v)]; await as(v, A, "at0"); lateOwn.push(await others(v)); await as(p, B); await as(p, A); lateOwn.push(await others(v));
     ok(J(lateOwn) === "[true,false,true]", "45: …a page's own account is its own also where its answer comes after another page's", lateOwn);
+    // (its first answer comes as another page has just written the next account's number, and not yet the rest)
+    await fresh(v); await v.ev(`(localStorage.setItem("sagebrush-signed-in-count", Date.now() + 1000 + " somebody-else " + seen0.n), true)`); await as(v, A);
+    ok(await others(v), "45: …another account's number, there as a page reads its own first: never taken for its own");
     // (what a page kept while nobody was signed in is for whoever comes in next, also where another account was in before that)
     const next = async (...who) => { await as(p, B); await as(p, null); await fresh(u); await as(u, null); const seen = await u.ev(`m.signedIn.pageSeen()`); await p.ev(`sleep(5)`); for (const w of who) await as(p, w); return p.ev(`m.accountHash(${J(A)}).then((me) => m.signedIn.othersSinceKept(${J(seen)}, me))`); };
     const out = [await next(A), await next(null, A), await next(B, A), await next(B, null, A)];

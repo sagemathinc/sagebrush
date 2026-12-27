@@ -10046,6 +10046,11 @@ def expm_(x):
             return _unmat(np.diag(np.exp(d)))
         return _unmat(np.full((n, n), _math.nan))
     import _matlab_matfun as mn
+    if n > 1:
+        parts = mn._apart(M)
+        if parts:
+            # (independent blocks, each with its own squarings: a large one's would lose a small one's digits)
+            return _unmat(mn._by_parts(M, parts, lambda B: (np.exp(B) if B.size == 1 else np.array(_mat(expm_(_unmat(B)))),))[0])
     if n:
         p = mn._tri_perm(M)
         if p is not None:

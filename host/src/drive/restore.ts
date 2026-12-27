@@ -9,7 +9,7 @@
 import { randomBytes } from "node:crypto";
 import { closeSync, constants, fchmodSync, fsyncSync, futimesSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, statfsSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import type { Core } from "../../../web/workspace/cloud-core.ts";
+import { partsOf, type Core } from "../../../web/workspace/cloud-core.ts";
 import { FsError, moveNoReplace, realish, under } from "../files/place.ts";
 import type { VolumeStore } from "./s3.ts";
 import { parseHead, SaveError } from "./save.ts";
@@ -55,7 +55,7 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
   if (!repo) throw new SaveError("password", "the saved copy was made with another password");
   const packs = new Map<string, Uint8Array>();
   let held = 0;
-  const fetch = async (k: string) => {
+  const fetch = partsOf(async (k: string) => {
     const had = packs.get(k);
     if (had) { packs.delete(k); packs.set(k, had); return had; }
     const r = await store.get(`repo/${k}`);
@@ -63,7 +63,7 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
     packs.set(k, r.body); held += r.body.length;
     for (const [x, y] of packs) { if (held <= CACHE_MAX || x === k) break; packs.delete(x); held -= y.length; }
     return r.body;
-  };
+  });
   await repo.loadIndex(head.index, fetch);
   const snap = await repo.snapshot(head.snapshot, fetch);
   if (job.at !== undefined && snap.time_ms < job.at) throw new SaveError("broken", "the site has an older copy than the last one saved");

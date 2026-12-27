@@ -86,13 +86,14 @@ import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, shownUnused, toFiles } from "./page/side";
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
-import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
+import { loadAfresh, loading, onCalledOff, reload, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
 import { mountPlus } from "./page/plus-menu";
 import { workspaceOpened } from "./page/my-files";
 import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { followFiles } from "../workspace/account";
+import { othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
 import "./page/memory";
@@ -205,6 +206,31 @@ async function comeBack() {
   if (!kept) return stay(true);
   // (and once more with everything held, right before it goes: what was changed while the others answered)
   loadAfresh(allKept);
+}
+/** The newer build's Reload (page/page-version.ts): once everything in the pane and the chats is saved, what was opened or
+ * changed meanwhile too. What can't be keeps the page, which goes on as before. */
+async function reloadKept() {
+  const goOn = () => {
+    if (back) return stay(true);
+    setHold("");
+    for (const h of hosts.values()) h.stay?.();
+    // (what isn't saved asks by itself when the page is left, as ever)
+    askFirst(false); unsure.clear(); chatsLate = false;
+  };
+  // (and once more with everything held, right before it goes)
+  for (const hold of ["", "all"] as const) {
+    if (hold) setHold(hold);
+    let asked: Host[];
+    do {
+      asked = [...hosts.values()];
+      if (await allKept()) continue;
+      const where = chatsHere || chatsLate || chatStore?.leaveAtRisk() ? "a chat" : "an open file";
+      goOn();
+      return toast(`Not reloaded: a change in ${where} isn't saved. To reload without it, use the browser's own Reload.`, 8000);
+    } while ([...hosts.values()].some((h) => !asked.includes(h)));
+  }
+  await new Promise((off) => reload(off));
+  goOn();
 }
 /** What a document that stays says of itself: `unsaved`, that a change is in it alone. */
 function older(unsaved: boolean) {
@@ -425,7 +451,7 @@ if (uiNext()) {
   }, () => void (stayedLinux(), home === undefined ? renderAll() : goHome(true, home)));
 }
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
-if (uiNext()) watchPageBuild();
+if (uiNext()) watchPageBuild({ reload: reloadKept });
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
 mountBoardPlace();
@@ -486,12 +512,18 @@ installAgentHistory({
   IdbStore,
 });
 let retrying = false;
+/** What it does with the files it has open is said by its account hooks (page/my-files.ts). */
+const HOOKED = { close() {} };
 let stopReviewButton: (() => void) | null = null; // (the "Review changes" button shown while a branch exists)
 async function openWorkspace(again = false): Promise<boolean> {
   let why = "", locked = false;
   try {
     followFiles(); // (also where the page shows no account: signed out in another tab, it lets the files go too)
-    setWorkspace(await Workspace.open());
+    const w = await Workspace.open();
+    // (what this page has may be another account's, in here since it was loaded)
+    if (again && othersHere()) { w.letGo(OTHERS_WHY); throw Object.assign(new Error(OTHERS_WHY), { code: "locked" }); }
+    setWorkspace(w);
+    followFiles(HOOKED);
     mountSideFiles();
     // (the next UI, signed in: My files, this workspace its local copy, where the site has it)
     workspaceOpened();
