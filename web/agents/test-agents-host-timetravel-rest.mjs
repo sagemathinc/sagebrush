@@ -108,15 +108,15 @@ await suite(async (first) => {
   await as("acct-2"); HOST.silent = false; await hostAgain(); await A.online(); await B.online();
   await A.openFile("theirs.md"); await A.type("\nThe second's.\n"); await A.all("/proj/theirs.md"); await A.travel(); await sleep(1500);
   const secret = /Only the first/;
-  ok("HT-account", had >= 3 && !(await A.back(secret)), "another account signs in here and has the same host: the first one's versions, which hadn't gone, aren't shown to them", [had, await A.info()]);
+  ok("HT-account", had >= 3 && !(await A.back(secret)), "another account with the same host here: each has its own versions, also those no host has yet", [had, await A.info()]);
   await A.leave();
   await B.openFile("theirs.md"); await B.travel(); await B.manyAre(2); await sleep(1000);
-  ok("HT-account-host", await B.many() >= 2 && !(await B.back(secret)), "…nor sent to the host as theirs", await B.info());
+  ok("HT-account-host", await B.many() >= 2 && !(await B.back(secret)), "…and only its own go to the host", await B.info());
   await B.leave();
   await as("acct-1");
 
   const back = await wait(async () => { await B.openFile("theirs.md"); await B.travel(); await sleep(1000); const r = await B.back(secret); await B.leave(); return r; }, 30000);
-  ok("HT-account-back", !!back, "the first one back: theirs are here again, and go to the host", [back, await A.kept(), await A.sent()]);
+  ok("HT-account-back", !!back, "the first one back: its own are here again, and go to the host", [back, await A.kept(), await A.sent()]);
   ok("HT-rest-quiet", ![A, B].flatMap((P) => P.exceptions).length, "nothing thrown in the pages", [A, B].map((P) => P.exceptions));
   H2.stop(); rmSync(far, { recursive: true, force: true });
 });
