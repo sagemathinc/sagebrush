@@ -22,7 +22,7 @@ _NAMES = ("left", "right")
 _SHARED = ("YAxis", "YAxisLocation", "YGrid", "YMinorGrid")
 _OWN = ("ylabel", "color_index", "series_index", "index_set", "children", "palette", "own_styles")
 # The line styles a side's lines go through.  MathWorks' pages don't list them.  These are the first six of the seven
-# that MATLAB prints, as quoted on MATLAB Answers; the seventh isn't known here, so a seventh line is refused.
+# that MATLAB prints, as quoted on MATLAB Answers (threads 601309 and 421583); the seventh isn't known here, so a seventh line is refused.
 _STYLES = ("-", "--", ":", "-.", "o-", "^-")
 
 

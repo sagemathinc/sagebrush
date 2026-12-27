@@ -59,7 +59,7 @@
     "differs": [
       "Refused by name (Sagebrush:validateattributes:UnsupportedAttributes), because MATLAB's page doesn't say what holds: 'increasing' and its like for a row that is not in that order; a 'size' that differs from the input's only in further dimensions of 1; attributes about values for text, cells and other classes that are not numeric or logical.",
       "Refused by the same name: complex values in 'integer', 'even', 'odd', 'binary', the bounds and the orders; a complex value without an imaginary part in 'real', 'positive' and 'nonnegative'.",
-      "Not confirmed: the wording for the attributes whose message MATLAB's documentation doesn't show, such as 'square' and 'even'. Where MATLAB's error identifier isn't known, it begins with Sagebrush: instead of MATLAB:."
+      "The words of the message are Sagebrush's own for the attributes whose message MATLAB's documentation doesn't show, such as 'square' and 'even'. Where MATLAB's error identifier isn't known, it is one of Sagebrush's own, such as Sagebrush:validateattributes:not_square."
     ],
     "status": "partial",
     "see_also": [
