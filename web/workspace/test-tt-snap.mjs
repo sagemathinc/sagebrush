@@ -38,7 +38,7 @@ async function plain(p) {
 const all = async (r) => { while (await r.back()); await r.settle(); const l = []; for (const { env } of r.list()) l.push([env.time, textOf(await r.value(env.time)), JSON.stringify(env.parents)]); return { whole: r.whole, l }; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-const TT0 = { ...L.TT }, SNAP0 = { ...S.SNAP }, stats = { versions: 0, snaps: 0, late: 0, merges: 0, partly: 0, damaged: 0, used: 0 };
+const TT0 = { ...L.TT }, SNAP0 = { ...S.SNAP }, stats = { versions: 0, snaps: 0, late: 0, merges: 0, partly: 0 };
 async function run(seed) {
   const names = rng(seed ^ 0x5bd1e995), real = crypto.getRandomValues;
   crypto.getRandomValues = (a) => { for (let i = 0; i < a.length; i++) a[i] = names() * 256; return a; };
@@ -139,6 +139,11 @@ async function run(seed) {
   const d = textOf(await f.value(id(N - 1000)));
   Reader.LONG = L0;
   ok(typeof d === "string" && d.includes(`line ${N - 1000} `) && !d.includes(`line ${N - 999} `) && f.list().length > 1900 && f.read.files - got.files <= 16, "one far back: the list from there on in one step, and its document from the snapshots next to it", [f.list().length, got, f.read]);
+
+  // (a snapshot of the last version of all, as one is whenever it was just made: that version is known as any other)
+  const g = await (await Reader.open(p.opened(), codec)).snapshot(), all = p.opened();
+  const top1 = await Reader.open({ ...all, snaps: [...all.snaps, { name: g.name, size: g.bytes.length, tag: "" }], get: async (l) => new Map([...await all.get(l.filter((n) => n !== g.name)), ...(l.includes(g.name) ? [[g.name, g.bytes]] : [])]) }, codec), q = await top1.quick(id(N - 1));
+  ok(top1.list().length === 1 && q && textOf(q) === lines.join("\n") && top1.base(id(N - 1)) === id(N - 2) && top1.read.files <= 2, "a snapshot of the newest: its document is known at once, and what it was made on", [top1.list().length, !!q, top1.base(id(N - 1)), top1.read]);
 
   // ---- the same as a page shows it (web/timetravel/everywhere.ts, worker.ts), with its worker here: the last ones, and the
   //      rest only as somebody goes there
