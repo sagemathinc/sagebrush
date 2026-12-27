@@ -375,6 +375,8 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
 export const onlyHere = (): Promise<boolean | null> => ofCopy(false, (s) => s.getAll(), (l: { from?: unknown; there?: unknown; rec?: { data?: { linked?: unknown } } }[]) => l.some((x) => !x.from && !x.there && !x.rec?.data?.linked));
 /** Whether this browser has any of what all the person's agents share, but what this page said by itself. Null: as above. */
 export const copyKept = (): Promise<boolean | null> => ofCopy(false, (s) => s.getAll(), (l: { rec?: { data?: { linked?: unknown } } }[]) => l.some((x) => !x.rec?.data?.linked));
+/** Made without its tables, as a page before this one could leave it: it holds nothing, and nothing can be kept in it. */
+const hollow = (db: IDBDatabase): boolean => !db.objectStoreNames.contains("records");
 const ofCopy = <R, T>(nothing: T, ask: (s: IDBObjectStore) => IDBRequest<any>, say: (r: R) => T): Promise<T | null> => within(new Promise<T | null>((done) => {
   try {
     const r = indexedDB.open(GLOBAL_DB);
@@ -384,6 +386,7 @@ const ofCopy = <R, T>(nothing: T, ask: (s: IDBObjectStore) => IDBRequest<any>, s
     r.onerror = () => done(none ? nothing : null);
     r.onsuccess = () => {
       const db = r.result, over = (x: T | null) => { db.close(); done(x); };
+      if (hollow(db)) return over(nothing);
       try { const l = ask(db.transaction("records").objectStore("records")); l.onsuccess = () => over(say(l.result)); l.onerror = () => over(null); } catch { over(null); }
     };
     // (a browser with no storage at all: nothing was ever kept in it)
@@ -410,6 +413,8 @@ const keepOnlyHere = (turn: AbortSignal): Promise<boolean> => new Promise<boolea
     r.onsuccess = () => {
       db = r.result;
       if (over) return db.close();
+      // (deleted, so that it's made whole at its next use; asked for before it's let go of, so ahead of whoever asks later)
+      if (hollow(db)) { const gone = deleteDb(GLOBAL_DB, true); db.close(); return void gone.then(end); }
       try {
         t = db.transaction(["records", "meta"], "readwrite");
         const c = t.objectStore("records").openCursor();
@@ -500,7 +505,9 @@ const settled = (at: string, from?: number) => inTurn<boolean | "changed">(async
   const p = leaving(), was = ownerNow();
   // (its own deletion was done, and nobody has been seen signed in since: what's written for all agents, and on no host, was
   //  written signed out. It stays, and the next one to sign in is asked whose it is)
-  const since = was === null && p?.gone && (await onlyHere()) && (await keepOnlyHere(turn));
+  const here = was === null && p?.gone ? await onlyHere() : false, since = here && (await keepOnlyHere(turn));
+  // (not known, or not done, as the storage gives no answer: nothing goes, and it's asked again)
+  if (mine() && (here === null || (here && !since))) return false;
   if (!mine() || stamp() !== at) return "changed";
   // (another tab has done it: what is here now was paired since)
   if (p || (from !== undefined && was !== null)) {

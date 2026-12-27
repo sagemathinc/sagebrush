@@ -94,6 +94,14 @@ try {
     const l = await now(OWNER, WHOSE);
     ok(begun && said && same(l, "mine,old", { c0: 1 }, "acct-1", null), "a copy that can't be gone through in 3 s: not done is the answer, and nothing goes after it", { begun, said, l });
   }
+  {
+    await start("/turn", { [LEAVING]: J({ at: Date.now() - 1000, of: "acct-1", gone: true }) }, [["mine", false], ["old", true]]);
+    await P.ev(`(() => { window.holdCursor = true; void S.askOwner(async () => ({ state: "out" })).then((w) => { window.whose = w; }); return true; })()`);
+    const begun = await seen(`held === 1`), said = await seen(`window.whose === "unsure"`, 8000);
+    await P.ev(`(letGo(), true)`); await sleep(500);
+    const l = await now(), again = await P.ev(`S.askOwner(async () => ({ state: "out" }))`), then = await now(LEAVING);
+    ok(begun && said && same(l, "mine,old", null) && again === "out" && same(then, "mine", null, null), "…what was written since a sign-out isn't lost with it: asked again, it stays", { begun, said, l, again, then });
+  }
   // ---- marked as theirs by a page that was left, or closed, before it had taken out the rest: the next one does it
   for (const [posts, kept, mark] of [[[["mine", false], ["old", true]], "mine", "of:acct-1"], [[["old", true]], "", null]]) {
     await start("/turn", { [OWNER]: "acct-1", [WHOSE]: "of:acct-1" }, posts, { c0: 1 });
