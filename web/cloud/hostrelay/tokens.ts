@@ -31,6 +31,13 @@ export function relaySelf(env: HostRelayEnv, account: string): boolean {
 }
 /** Active tokens an account may have at once */
 export const MAX_TOKENS = 50;
+/** An agent outside (host/docs/outside.md) is let in by its key, which its person's page put under their account: a row of
+ *  this table with no secret in it.  Its id is "rk" and the key's relay id; its `hash` is no SHA-256, so no token there is
+ *  can match it: only a signature by the key does (relay.ts). Everything else, its end too, is as a token's. */
+export const MAX_KEYS = 16;
+export const KEY_ID = /^rk[a-z2-7]{26}$/;
+export const keyId = (id: string) => `rk${id}`;
+export const keyHash = (id: string) => `key:${id}`;
 /** An account's revoked tokens kept in its list; as a token is made, the oldest past them go (PRUNE_TOKENS: the account,
  *  MAX_REVOKED), and their hosts' rows with them (PRUNE_HOSTS: the account), in one transaction */
 export const MAX_REVOKED = 50;
@@ -64,7 +71,13 @@ export async function tokenById(env: HostRelayEnv, id: unknown): Promise<{ accou
 }
 /** A relay token's account (and its id), or null: unknown, revoked, malformed, or an account disabled or no longer allowed. */
 export async function tokenAccount(env: HostRelayEnv, token: unknown): Promise<{ account: string; id: string } | null> {
-  if (typeof token !== "string" || token.length < 16 || token.length > 200 || !env.SHARE_DB) return null;
-  const row = await env.SHARE_DB.prepare(`SELECT id, account_id FROM relay_tokens WHERE hash = ?1 AND revoked IS NULL AND ${ENABLED}`).bind(await tokenHash(token)).first<{ id: string; account_id: string }>();
+  if (typeof token !== "string" || token.length < 16 || token.length > 200) return null;
+  return admitted(env, await tokenHash(token));
+}
+/** The same for a key, by its relay id: asked only once a signature showed that who comes has it. */
+export const keyAccount = (env: HostRelayEnv, id: string) => admitted(env, keyHash(id));
+async function admitted(env: HostRelayEnv, hash: string): Promise<{ account: string; id: string } | null> {
+  if (!env.SHARE_DB) return null;
+  const row = await env.SHARE_DB.prepare(`SELECT id, account_id FROM relay_tokens WHERE hash = ?1 AND revoked IS NULL AND ${ENABLED}`).bind(hash).first<{ id: string; account_id: string }>();
   return row && accountAllowed(env, row.account_id) ? { account: row.account_id, id: row.id } : null;
 }

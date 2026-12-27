@@ -7,7 +7,7 @@
   "class": "none",
   "owner": "notebook"
  },
- "src/exact-json.ts :: putNumbers :: for (const path of Object.keys(numbers ?? {}).slice(0, NOTES_MAX + 1)) try { #0": {
+ "src/exact-json.ts :: putNumbers :: export function putNumbers(item: any, most = NOTES_MAX + 1): any { #0": {
   "class": "none",
   "owner": "notebook"
  },
@@ -24,6 +24,10 @@
   "owner": "notebook"
  },
  "src/exact-json.ts :: takeNumbers :: let numbers: Record<string, string> = {}, room = PATHS_MAX; #0": {
+  "class": "none",
+  "owner": "notebook"
+ },
+ "src/exact-json.ts :: versionAttachments :: export const versionAttachments = (c: any): any => putNumbers({ metadata: { sagebrush: { numbers: c.numbers } }, attachments: c.attachments }, 10 * NOTES_MAX).attachments; #0": {
   "class": "none",
   "owner": "notebook"
  }

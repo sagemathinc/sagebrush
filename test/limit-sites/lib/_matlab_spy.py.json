@@ -1,0 +1,32 @@
+{
+ "lib/_matlab_spy.py ::  :: _MAX_ASPECT = 10.0 # [spy], version history R2023a: \"a 1-to-10 limit\" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the plot's axis limits, the default marker's greatest size and the box's aspect ratio, which MathWorks' page keeps within 1 to 10"
+ },
+ "lib/_matlab_spy.py ::  :: _MAX_SIZE = 12.0 #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the plot's axis limits, the default marker's greatest size and the box's aspect ratio, which MathWorks' page keeps within 1 to 10"
+ },
+ "lib/_matlab_spy.py ::  :: stays readable when small) and its size, the limits 0 to n+1 and 0 to m+1 for #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the plot's axis limits, the default marker's greatest size and the box's aspect ratio, which MathWorks' page keeps within 1 to 10"
+ },
+ "lib/_matlab_spy.py :: _box_aspect :: return (1.0, min(h / w, _MAX_ASPECT), 1.0) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the plot's axis limits, the default marker's greatest size and the box's aspect ratio, which MathWorks' page keeps within 1 to 10"
+ },
+ "lib/_matlab_spy.py :: _box_aspect :: return (min(w / h, _MAX_ASPECT), 1.0, 1.0) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the plot's axis limits, the default marker's greatest size and the box's aspect ratio, which MathWorks' page keeps within 1 to 10"
+ },
+ "lib/_matlab_spy.py :: _default_size :: return round(min(max(_FILL * pitch, _MIN_SIZE), _MAX_SIZE), 2) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the plot's axis limits, the default marker's greatest size and the box's aspect ratio, which MathWorks' page keeps within 1 to 10"
+ }
+}

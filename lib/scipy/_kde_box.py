@@ -245,6 +245,9 @@ def _box(cov, low, high, maxpts, rng):
     lattices = {}
     for i in range(len(low)):
         lo, hi = low[i], high[i]
+        if np.isnan(lo).any() or np.isnan(hi).any():
+            result[i] = math.nan  # (not the 0, or 1, that a comparison with NaN leaves)
+            continue
         sign = (-1)**int(np.sum(hi < lo))
         lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
         if n == 2:
