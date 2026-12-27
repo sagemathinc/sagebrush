@@ -318,9 +318,11 @@ for (const [dies, when] of [["took", "once the hosts were in place, before they 
   A.row = { ...between, version: A.row.version + 1 }; before(A); await a.sync(); const again = names(a); await all();
   ok(again === "h" && names(a) === "h" && names(b) === "h" && !A.list().hosts.some((g) => g.id === x.id), "signed out and in again: what this browser's last list says is gone stays gone, though that one puts it back", [again, names(a), names(b)]);
   // (this browser had that version itself: what it noted then)
-  const C = account(), c = C.browser("c"); await c.sync(); pair(c, h); pair(c, x); await c.sync(); const had = C.row, at = C.list().hosts.find((g) => g.id === x.id).at; before(C, x); c.kept = c.seen = C.row; C.row.version += 1; c.past.add(C.row);
+  const C = account(), c = C.browser("c"), two = machine({ name: "two" }); await c.sync(); pair(c, h); pair(c, x); pair(c, two); await c.sync(); const had = C.row, at = C.list().hosts.find((g) => g.id === x.id).at; before(C, x); c.kept = c.seen = C.row; C.row.version += 1; c.past.add(C.row);
   c.on(() => { forgetHostRecord(x.id); const f = JSON.parse(localStorage.getItem(HOSTS_ACCOUNT)); delete f.hosts[x.id]; f.over = { [x.id]: at }; localStorage.setItem(HOSTS_ACCOUNT, JSON.stringify(f)); }); c.past.delete(had); c.open();
-  C.row = had; await c.sync(); ok(names(c) === "h" && !c.on(() => c.hosts.found().length) && C.list().gone.hosts.some((g) => g.id === x.id), "what this browser itself noted as gone in that version counts, and goes into the list", [names(c), C.list().gone]);
+  // (a page that closed before the list said it: noted still. And what such a browser takes out meanwhile is gone here all the same)
+  before(C); console.warn = () => {}; c.dies = "took"; await c.sync(); const two2 = names(c); before(C, two); await c.sync(); c.dies = null; console.warn = warn; c.open();
+  C.row = had; await c.sync(); ok(two2 === "h,two" && names(c) === "h" && !c.on(() => c.hosts.found().length) && C.list().gone.hosts.some((g) => g.id === x.id), "what this browser itself noted as gone in that version counts, and goes into the list; what such a browser takes out now is gone too", [two2, names(c), C.list().gone]);
   await c.sync(); await c.sync(); ok(!c.on(() => localStorage.getItem(HOSTS_ACCOUNT)).includes('"over"'), "…and isn't kept here once the list says it");
 }
 // ---- the forty-first, another key, one that can't be kept here, paired while signed out

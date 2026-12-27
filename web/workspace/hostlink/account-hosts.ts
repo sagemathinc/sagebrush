@@ -231,19 +231,20 @@ export class AccountHosts {
       if (!(await ours())) return false;
       if (r.usable === false && r.why === "waiting") { this.wait(true); return true; }
       // (what this browser took last tells what changed here only while it still has what it took)
-      const had = goneBefore(account), last = r.base ? withGone(readList(r.base), had) : null, base = followed(account) ? last : null;
+      const took = r.base ? readList(r.base) : null, base = followed(account) ? took : null;
+      // (with what this browser itself noted as gone, before the list said so)
+      const last = withGone(took ?? { ...emptyList(), gone: goneNone() }, goneBefore(account));
       if (r.usable === false && r.why === "removed" && !r.base && !this.orOlder) { this.wait(true); return true; }
       // (one from before what this browser has seen: written over with what it took last; what is only there is asked about)
       const its = r.usable ? readList(r.data) : r.usable === false && r.why === "older" && r.there ? readList(r.there) : null;
-      const none = { ...emptyList(), gone: goneNone() };
-      const all = withGone(its && r.usable ? its : its ? fromEarlier(last ?? none, its) : last ?? none, had), silent = !(r.usable ? its : last ?? none)!.gone;
+      const all = its && r.usable ? its : its ? fromEarlier(last, its) : last, silent = !(r.usable ? its! : took ?? last).gone;
       await this.check(base, all);
       const before = new Set(hostRecords().map((h) => h.id)), key = await (this.o.signer ?? (async () => (await signKey()).key))().catch(() => undefined);
       if (!(await ours())) return false;
       // (a signing key without its browser's own word goes, but this browser's own, which is signed below)
       const own = (l: AccountList) => ({ ...l, signers: l.signers.filter((s) => this.signerOf(s) || (s.by === me && s.key === key)) }), there = own(all);
       const my = this.browser(me);
-      const s = settle(account, base && own(base), there, me, this.now(), { key, counts: (id) => this.counts(id), adder: (h) => this.signerOf(h), mayAdopt: my?.code === false, silent, gone: last?.gone });
+      const s = settle(account, base && own(base), there, me, this.now(), { key, counts: (id) => this.counts(id), adder: (h) => this.signerOf(h), mayAdopt: my?.code === false, silent, gone: last.gone });
       await this.swept(before);
       if (r.usable) { if (r.old) this.old = true; await r.took(); }
       this.wait(false);
