@@ -50,6 +50,8 @@ def _vec(v, op=None):
 
 def _check_attrs(*vs):
     for v in vs:
+        if has_class(v, "difftime"):
+            raise NotSupported("this operation on time differences (as.numeric() of one works)")
         if v.attrs and not set(v.attrs) <= {"names", "dim", "dimnames"}:
             raise NotSupported("operands with attributes other than names, dim and dimnames")
 
@@ -489,7 +491,7 @@ def arith(sess, call, args):
         from .dates import arithmetic
         return arithmetic(sess, call, args)
     if any(has_class(v, "difftime") for _, v in args):
-        raise NotSupported("arithmetic on difftime values")
+        raise NotSupported("this operation on time differences (as.numeric() of one works)")
     if any(_factor_kind(v) for _, v in args):
         return _factor_ops(sess, call, op, [_vec(v) for _, v in args])
     if any(_is_dim_table(v) for _, v in args):
@@ -821,7 +823,7 @@ def combine(sess, call, args):
         if not isinstance(v, RVector):
             raise NotSupported("c() of this type")
         if v.attrs and set(v.attrs) != {"names"}:
-            raise NotSupported("c() of values with attributes other than names")
+            raise NotSupported("c() of time differences (as.numeric() of one works)" if has_class(v, "difftime") else "c() of values with attributes other than names")
         named = named or name is not None or bool(v.attrs)
         vals.append((name, v))
     if not vals:
