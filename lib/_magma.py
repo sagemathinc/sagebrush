@@ -20172,7 +20172,8 @@ def _common_kind(name, args):
 # (what Sort(~S) and Reverse(~S) take, by reference; the other intrinsics' calls by reference aren't checked)
 # (the intrinsics with a form that changes its first argument, Append(~S, x): src/magma.ts's IN_PLACE; given a reference
 # any other one, or one of these at another place, is Magma's "Bad argument types", its variable left as it is)
-_IN_PLACE = frozenset("Append AssignNames ChangeUniverse Exclude ExtractRep Include Insert Prune Remove Reverse Rotate Sort Undefine".split())
+# (InsertBlock isn't in src/magma.ts's IN_PLACE: Magma has other words for its variable without a value)
+_IN_PLACE = frozenset("Append AssignNames ChangeUniverse Exclude ExtractRep Include Insert InsertBlock Prune Remove Reverse Rotate Sort Undefine".split())
 _BY_REF_TYPES = {"Sort": ("SeqEnum", "SetIndx"), "Reverse": ("SeqEnum",)}
 
 

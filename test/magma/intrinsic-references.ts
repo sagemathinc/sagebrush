@@ -43,3 +43,14 @@ test("jInvariant, aInvariants and qExpansion change nothing", () => {
     ["E; jInvariant(E); aInvariants(E); g := jInvariant; g(E); f := Newforms(CuspForms(11,2))[1][1]; g := qExpansion(f,3); f;", "Elliptic Curve defined by y^2 = x^3 - x over Rational Field 1728 [ 0, 0, 0, -1, 0 ] 1728 q - 2*q^2 - q^3 + 2*q^4 + q^5 + 2*q^6 - 2*q^7 - 2*q^9 - 2*q^10 + q^11 + O(q^12)"],
   ]);
 });
+
+test("InsertBlock changes its first argument by reference, and that one alone", () => {
+  rows([
+    ["M := ZeroMatrix(Integers(),2,2); K := M; InsertBlock(~M,Matrix(1,[9]),1,1); M; K;", "[9 0] [0 0] [0 0] [0 0]"],
+    ["S := [M]; InsertBlock(~S[1],Matrix(1,[7]),2,2); S[1]; M;", "[9 0] [0 7] [9 0] [0 0]"],
+    ["P := ZeroMatrix(GF(5),2,2); InsertBlock(~P,Matrix(GF(5),1,[3]),1,2); P;", "[0 3] [0 0]"],
+    ["procedure q(~A) InsertBlock(~A,Matrix(1,[8]),1,1); end procedure; q(~M); M; InsertBlock(M,Matrix(1,[5]),2,1); M;", "[8 0] [0 0] [8 0] [5 0] [8 0] [0 0]"],
+    ["B := Matrix(1,[4]); InsertBlock(M,~B,1,1); B;", "Runtime error in 'InsertBlock': Bad argument types Argument types given: AlgMatElt[RngInt], AlgMatElt[RngInt] ~, RngIntElt, RngIntElt [4]"],
+    ["InsertBlock(~M,~B,1,1); M;", "Runtime error in 'InsertBlock': Bad argument types Argument types given: AlgMatElt[RngInt] ~, AlgMatElt[RngInt] ~, RngIntElt, RngIntElt [8 0] [0 0]"],
+  ]);
+});
