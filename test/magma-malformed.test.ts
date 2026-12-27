@@ -142,6 +142,14 @@ test("nested for loops: 89 levels (87 in a function) are translated and 100 refu
   }
 });
 
+// (a stack that runs out before the nesting bound is reached: refused in the same words, and the session's or the
+// file's other statements are as they were)
+test("a stack too small for 100 levels: the statement is refused, never an escaped RangeError", () => {
+  const fors = "for i in [1] do\n".repeat(100) + "print i;\n" + "end for;\n".repeat(100);
+  const srcs = [deep("(", ")", 100), deep("-(", ")", 100), fors, `function F()\n${fors}return 0;\nend function;\nF();\n`];
+  for (const stack of [220, 200, 170]) assert.deepEqual(translate(srcs, stack), srcs.map(() => "refused"), `stack ${stack}`);
+});
+
 // (Magma's traceback shows the references otherwise)
 test("a witness that finds nothing unassigns every reference to its variable: a read through another is Magma's error", () => {
   const run = (call: string) => spawnSync(process.execPath, [CLI, "--magma"], { encoding: "utf8", input:

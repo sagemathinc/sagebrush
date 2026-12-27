@@ -32,7 +32,8 @@ export const parseWork = { fails: 0, statements: 0 };
 // (Magma 2.18-5 itself runs 5000 nested parentheses), never a host or Python error (test/magma-malformed.test.ts):
 // - MAX_NESTING, the parser's one budget: every recursive step of the parse charges it (statements, expressions,
 //   each sign, not, select branch and time prefix), so mixed constructs add up as the recursion does.  Measured
-//   with a 250 KB JS stack, the worst step costs about 1.4 KB, and 100 steps leave room for the caller's frames.
+//   with a 250 KB JS stack, the worst step costs about 2.4 KB, so 100 steps only just fit there; a statement that
+//   does overflow the stack is refused in the same words (Parser.program).
 // - The generated Python, against the engine compiler, whose stack use grows with brackets and indentation
 //   together: the deepest bracket nesting it compiles is about B0 - I/5 at indentation I, with B0 = 183 at
 //   Node's default stack, 108 at 600 KB, 69 at 400 KB and 39 at 250 KB, and indentation is limited to about
@@ -44,6 +45,8 @@ export const parseWork = { fails: 0, statements: 0 };
 export const MAX_NESTING = 100, MAX_PY_NEST = 50, MAX_PY_BLOCKS = 90, CHAIN_FLAT = 32, MAX_OPS = 2000;
 export const TOO_DEEP = "this statement is nested too deeply for Sagebrush";
 export const TOO_LONG = "this expression is too long for Sagebrush";
+/** Whether an error is the host's stack overflow (V8's and Safari's RangeError, Firefox's InternalError). */
+const stackOverflow = (e: unknown) => e instanceof Error && /^(?:Maximum call stack size exceeded|too much recursion)/.test(e.message);
 
 // ------------------------------------------------------------------ lexer
 
@@ -814,7 +817,9 @@ class Parser {
             if (names) this.emit(`_m._unset(globals(), [${names}])`);
           });
         }
-      } catch (e) {
+      } catch (err) {
+        // (the host's stack ran out before MAX_NESTING, as it can where the stack is small: the same refusal)
+        const e = stackOverflow(err) ? new MagmaSyntaxError(TOO_DEEP, t.line, t.col, true, true) : err;
         // (a construct Sagebrush doesn't have yet: said so, where it is)
         const u = e instanceof MagmaSyntaxError && !e.verbatim ? this.unsupported(i0, this.i) : null;
         // (the line the statement is dropped through, in a session: the error's)
