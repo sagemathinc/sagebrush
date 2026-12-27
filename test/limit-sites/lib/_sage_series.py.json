@@ -44,6 +44,11 @@
   "owner": "series rings",
   "reason": "a series with intervals over nested series isn't available yet (an unsupported feature, not a cap)"
  },
+ "lib/_sage_series.py :: Series._over :: raise NotImplementedError(\"intervals as symbols are not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "real intervals taken into the symbolic ring aren't available yet (an unsupported feature, not a cap)"
+ },
  "lib/_sage_series.py :: Series._poly_target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self._R, P)) #0": {
   "class": "none",
   "owner": "sage kernel",
@@ -158,10 +163,40 @@
   "owner": "power series",
   "reason": "the memory guard of a series' dense coefficient list (a dict of exponents): its slots against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
+ "lib/_sage_series.py :: _beside_vector.equal :: except (NotImplementedError, TypeError) as e: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "== with an operand that has no common ring: decided by the names of the variables, or the refusal goes on"
+ },
+ "lib/_sage_series.py :: _beside_vector.equal :: if type(o).__name__ == \"RealIntervalElement\" or type(e) is NotImplementedError and rests_on_rounding(self, o): #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "an interval, or a rounded image beside a rounded number: the refusal of the comparison goes on instead of a guessed False; not a cap"
+ },
  "lib/_sage_series.py :: _beside_vector.g :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "series rings",
   "reason": "an equality that the common ring can't decide is asked of the numerators; else the refusal is passed on; refuses nothing itself"
+ },
+ "lib/_sage_series.py :: _beside_vector.g :: except NotImplementedError: #1": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "an operation without a common ring here: the general rule by the names is tried next, or the refusal goes on"
+ },
+ "lib/_sage_series.py :: _beside_vector.g :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, *((Q, R) if reflected else (R, Q)))) #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a TypeError for operands without a common ring (a coercion refusal, as Sage's); refuses nothing for size"
+ },
+ "lib/_sage_series.py :: _beside_vector.g :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, *((o.parent(), R) if reflected else (R, o.parent())))) #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a TypeError for operands without a common ring (a coercion refusal, as Sage's); refuses nothing for size"
+ },
+ "lib/_sage_series.py :: _beside_vector.g :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%s'\" % (op, R, t.__name__)) #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a TypeError for operands without a common ring (a coercion refusal, as Sage's); refuses nothing for size"
  },
  "lib/_sage_series.py :: _characteristic_zero :: except (TypeError, AttributeError, NotImplementedError): #0": {
   "class": "none",

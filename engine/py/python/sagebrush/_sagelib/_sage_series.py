@@ -359,7 +359,7 @@ class SeriesRing_(_ParentMethods):
             sage: QQ[['x']].is_field(), LaurentSeriesRing(QQ, 'x').is_field()
             (False, True)
         """
-        return self._laurent and self._base.is_field()
+        return self._laurent and (type(self._base).__name__ == "_SymbolicRing" or self._base.is_field())
 
     def laurent_series_ring(self):
         """The Laurent series ring with the same variable.
@@ -389,7 +389,7 @@ class SeriesRing_(_ParentMethods):
             sage: PowerSeriesRing(GF(7), 'T').characteristic()
             7
         """
-        return self._base.characteristic()
+        return self._base.characteristic() if hasattr(self._base, "characteristic") else 0  # (intervals)
 
     def zero(self):
         """0.
@@ -472,12 +472,26 @@ class SeriesRing_(_ParentMethods):
 
     def _element(self, x, prec):
         """x converted, to precision prec."""
+        if type(x) is _F and _symbols_in_x(self):
+            raise TypeError("unable to convert the fraction %s to an element of %r" % (x, self))
+        if type(x) is not Series and (zero := _residue_beside_symbols(self, x, "+")) is not None:
+            if not zero:
+                raise TypeError("no conversion of %r into %r: symbols and residues don't meet" % (x.parent(), self))
+            x = 0
+        if type(x) is Series or type(x).__name__ in ("MPolynomial", "MFraction", "FractionFieldElement", "_TowerPolynomial") or _poly_elt(x):
+            from _sage_series_coerce import converted
+            r = converted(x, self, prec) if getattr(x, "_R", None) is not self else None
+            if r is not None:
+                return r
         if isinstance(x, Series):
+            from _sage_series_coerce import _holds_series
             if x._R is self:
                 r = x
-            elif x._R is self._base or _inner_variable(self, x._R):
+            elif x._R is self._base or _inner_variable(self, x._R) and _holds_series(self._base, x._R):
                 # (a coefficient, in the other variable: S(s) over QQ[[s]] is s, not y)
                 r = Series(self, 0, [self._base(x)], None)
+            elif x._prec is None and _inner_variable(self, x._R) and (c := self._attempt(x)) is not None:
+                r = Series(self, 0, [c], None)
             else:
                 if not self._laurent and x._v < 0:
                     raise TypeError("self is not a power series")
@@ -514,6 +528,10 @@ class SeriesRing_(_ParentMethods):
         # variable is called (a in QQ['a'][[x]], and x in QQ['x'][[x]]: Sage's a*x, x*x); another
         # polynomial in the series variable gives its coefficients, one in another variable is
         # converted by the base
+        from _sage_common_ring import beside_symbols, value_beside_symbols
+        if beside_symbols(self, x):
+            r = value_beside_symbols(self, x)
+            return r.add_bigoh(prec) if prec is not None else r
         if type(x).__name__ == "MPolynomial" and not _coerces_base(x, self._base):
             r = self._by_variables(x)
             return r.add_bigoh(prec) if prec is not None else r
@@ -523,20 +541,40 @@ class SeriesRing_(_ParentMethods):
         if type(x).__name__ == "_SeriesPolynomial":
             if not x.is_constant():
                 raise TypeError("%s is not a constant polynomial" % (x,))
-            return self._element(x[0], prec)
+            try:
+                x = Series(self, 0, [self._base(x[0])], None)
+            except (TypeError, ValueError):
+                x = x[0]
+            return self._element(x, prec)
         if (type(x).__name__ == "MFraction" and (_symbolic_base(self._base) or not _coerces_base(x, self._base))
                 or type(x).__name__ == "FractionFieldElement" and not (type(x.numerator()).__name__ == "_TowerPolynomial" and self._in_base(x))):
             n = x.numerator()
             try:
-                r = self._own(self(n) / self(x.denominator()), x) if n else Series(self, 0, [], None)
+                # (0/y of polynomials in several variables converts where 1/y does)
+                r = self._own(self(n if n else 1) / self(x.denominator()), x) if n or type(x).__name__ == "MFraction" and not _series_base(self._base) else None
+                r = r if n else Series(self, 0, [], None)
             except (ArithmeticError, ValueError):
                 if type(n).__name__ != "MPolynomial":
                     raise
                 raise TypeError("unable to convert %s to an element of %r" % (x, self)) from None
             return r.add_bigoh(prec) if prec is not None else r
-        c = self._base(x)
+        c = self._symbol(x)
         r = Series(self, 0, [c], None)
         return r.add_bigoh(prec) if prec is not None else r
+
+    def _symbol(self, x):
+        """x in the base; over SR polynomials and fractions in several variables too, as symbols."""
+        if type(self._base).__name__ != "_SymbolicRing" or type(x).__name__ not in ("MFraction", "FractionFieldElement", "_TowerPolynomial"):
+            return self._base(x)
+        from _sage_series_coerce import symbols
+        return symbols(x)
+
+    def _attempt(self, x):
+        """x in the base, or None."""
+        try:
+            return self._base(x)
+        except (TypeError, ValueError, ArithmeticError):
+            return None
 
     def _own(self, r, x):
         """The quotient r, to which x converts, as an element of this ring: division may lead to Laurent series
@@ -622,23 +660,25 @@ class SeriesRing_(_ParentMethods):
             sage: x, y = QQ['x,y'].gens(); S = PowerSeriesRing(Frac(QQ['y']), 'x', default_prec=2); S(x/y), S(1/(x + y))
             (1/y*x, 1/y - 1/y^2*x + O(x^2))
         """
+        from _sage_series_coerce import _under, base_variables, holds_polynomials, in_one_variable, is_number_ring
         names = [str(n) for n in _names(x.parent())]
-        own = self._name
-        if _tower_under(self._base):
+        own = None if holds_polynomials(self._base, names, x.parent().base_ring()) else self._name
+        if own is None and _tower_under(self._base) and self._name in names:
             B = self._base.ring() if type(self._base).__name__ == "_FractionField" else self._base
-            outer = [str(n) for n in _names(B)]
-            inner = B.base_ring()
-            if own in outer and set(names) <= set(outer) | {str(n) for n in (_names(inner) if _poly_base(inner) else ())}:
-                own = None
+            own = None if self._name in [str(n) for n in _names(B)] else self._name
+        if own in names and len(names) == 2 and is_number_ring(x.parent().base_ring()):
+            return Series(self, 0, in_one_variable(x, self, names.index(own)), None)
         if own not in names:
             try:
                 return Series(self, 0, [self._base(x)], None)
             except (TypeError, ValueError):
                 pass  # (by the names, below)
         terms, gens = x.dict(), {}
+        K, last = x.parent().base_ring(), _under(self._base)[-1]
+        if not is_number_ring(K) and _finite(last) and int(last.order()) != int(last.characteristic()) and not _ring_coerces(K, self._base):
+            raise TypeError("unable to convert %s to an element of %r" % (x, self))  # (GF(9) takes no variable)
         if any(k for e in terms for n, k in zip(names, e) if n != own):
-            from _sage_common_ring import variables
-            gens = variables(self)
+            gens = base_variables(self._base)
         c = {}
         for e, a in terms.items():
             a, at = self._coefficient(a), 0
@@ -778,7 +818,7 @@ def _knows(R, name):
 
 def _levels(T):
     """The variables of the ring T of polynomials in two levels, the inner ones first."""
-    return [*map(str, T._inner.variable_names()), T._name]
+    return [T._name] if T._symbolic else [*map(str, T._inner.variable_names()), T._name]
 
 
 def _is_symbolic(o):
@@ -835,6 +875,8 @@ def _coerces_into(x, B):
 
 def _ring_coerces(P, B):
     if _same_ring(P, B):
+        return True
+    if type(B).__name__ == "_FractionField" and _poly_base(P) and _ring_coerces(P, B.ring()):
         return True
     if _poly_base(P) or type(P).__name__ == "_TowerRing":
         names, over = _names(P), _names(B) if _poly_base(B) else (B._name,) if _series_base(B) else ()
@@ -2209,6 +2251,8 @@ class Series:
                     return o._over(self._R._base, laurent=self._R._laurent or o._R._laurent)
             if _number_field(o._R._base) and _foreign_field(o._R._base, self._R._base) and any(not _is_zero(c) for c in o._c):
                 raise TypeError("no canonical coercion from %s to %s" % (o._R, self._R))
+            if o._R._name == self._R._name and _symbolic_base(self._R._base) and not _symbolic_base(o._R._base):
+                return o._over(self._R._base)
             return self._R(o)
         if type(o).__name__ == "NumberFieldElement" and o._K is not self._R._base:
             from _sage_series_coerce import convert, embeds
@@ -2219,7 +2263,8 @@ class Series:
         if type(self._R._base).__name__ == "_TowerRing" and _polynomial(o) or type(o).__name__ == "_TowerPolynomial" and not o.parent()._symbolic:
             # (nested polynomials convert by the names of the variables, y of ZZ['y'] in ZZ['x']['y'])
             import _sage_common_ring
-            return _sage_common_ring.convert(o, o.parent(), self._R)
+            if _sage_common_ring.known(self._R):
+                return _sage_common_ring.convert(o, o.parent(), self._R)
         if type(self._R._base).__name__ == "PolynomialRingInexact" and _polynomial(o) and _names(o.parent()) == _names(self._R._base):
             # (the a of QQ['a'] is a coefficient over RR['a']: it was read as the series variable)
             o = self._R._base(o)
@@ -2450,7 +2495,7 @@ class Series:
             # common ring, as Sage)
             if T and not (scalar and T is not B and (int(T.characteristic()) == 1 or type(T).__name__ == "ResidueField")):
                 return T
-        elif type(B).__name__ != "_SymbolicRing" and B.characteristic() != 0:
+        elif type(B).__name__ != "_SymbolicRing" and hasattr(B, "characteristic") and B.characteristic() != 0:
             return B  # (a fraction field over GF(p), ...: its own conversion decides)
         raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % ((op or "+").lstrip("r"), self._R, S))
 
@@ -2521,6 +2566,15 @@ class Series:
         lau = R._laurent if laurent is None else laurent
         S = (LaurentSeriesRing if lau else PowerSeriesRing)(base, R._name, R._dp if dp is None else dp,
                                                                sparse=R._sparse if sparse is None else sparse)
+        if _symbolic_base(base):
+            # (variables and numbers are symbols there)
+            from _sage_series_coerce import _bottom as numbers, _under
+            if self._c and type(numbers(R._base)).__name__ == "RealIntervalField_":
+                raise NotImplementedError("intervals as symbols are not available in sagebrush yet")
+            if type(base).__name__ != "_SymbolicRing" and not _symbolic_base(R._base) and not any(map(_series_base, _under(R._base))):
+                from _sage_common_ring import value_beside_symbols
+                return Series(S, self._v, [value_beside_symbols(S, c)._coef(0) for c in self._c], self._prec)
+            return Series(S, self._v, [S._symbol(c) for c in self._c], self._prec)
         if type(base).__name__ == "_TowerRing" or type(R._base).__name__ == "_TowerRing":
             import _sage_common_ring
             f = _sage_common_ring.by_names(R._base, S)
@@ -2756,6 +2810,12 @@ class Series:
         if self._residue_target(o, "/") is not None:
             return self._lift_base(o, "/").__truediv__(o)
         B = self._R._base
+        if type(B).__name__ == "_TowerRing" and B._symbolic and (isinstance(o, (int, _F)) or _is_symbolic(o) or _inexact_parent(o) is not None):
+            # (a symbol, not 0, is a unit of SR['x'])
+            c = B.base_ring()(_inexact_parent(o)(o) if isinstance(o, float) else o)
+            if _is_zero(c):
+                raise ZeroDivisionError("symbolic division by zero")
+            return Series(self._R, self._v, [x * (1 / c) for x in self._c], self._prec)
         if type(o).__name__ == "FractionFieldElement" and _names(o.parent()._R) == (self._R._name,):
             # (1/(1 + p), p in QQ['x'], divides as a series, not as a scalar: x/(1/(1 + p)) over QQ['a'] was (a + 1)*x)
             t = self._common_target(o)
@@ -3438,6 +3498,90 @@ class Series:
 
     O = add_bigoh
 
+    def laurent_series(self):
+        """The power series as a Laurent series.
+
+        EXAMPLES::
+
+            sage: t = QQ[['t']].gen(); f = (1 + t + O(t^3)).laurent_series(); f, f.parent()
+            (1 + t + O(t^3), Laurent Series Ring in t over Rational Field)
+        """
+        if self._R._laurent:
+            raise AttributeError("a Laurent series has no attribute 'laurent_series'")
+        return Series(self._R.laurent_series_ring(), self._v, self._c, self._prec)
+
+    def change_ring(self, R):
+        """The series with its coefficients converted to R.
+
+        EXAMPLES::
+
+            sage: t = ZZ[['t']].gen(); f = (1 + 2*t + 3*t^2 + O(t^4)).change_ring(GF(3)); f, f.base_ring()
+            (1 + 2*t + O(t^4), Finite Field of size 3)
+        """
+        return self.map_coefficients(R, R)
+
+    def map_coefficients(self, f, new_base_ring=None):
+        """The series with f(c) for each coefficient c that is not 0, over the same ring or a new one.
+
+        EXAMPLES::
+
+            sage: t = QQ[['t']].gen(); (1 + t^2 + O(t^4)).map_coefficients(lambda c: c + 1)
+            2 + 2*t^2 + O(t^4)
+        """
+        K = self._R._base if new_base_ring is None else new_base_ring
+        S = (LaurentSeriesRing if self._R._laurent else PowerSeriesRing)(K, self._R._name, self._R._dp, sparse=self._R._sparse)
+        return Series(S, self._v, [K(0) if _is_zero(c) else K(f(c)) for c in self._c], self._prec)
+
+    def V(self, n):
+        """The series with x^n for its variable x.
+
+        EXAMPLES::
+
+            sage: t = QQ[['t']].gen(); (1 + 2*t + O(t^3)).V(2)
+            1 + 2*t^2 + O(t^6)
+        """
+        n = int(n)
+        if n < 1:
+            raise ValueError("n must be positive")
+        _admit_slots(n * len(self._c), "a series in a power of its variable")
+        c = [self._R._base(0)] * (n * (len(self._c) - 1) + 1 if self._c else 0)
+        c[::n] = self._c
+        return Series(self._R, n * self._v, c, None if self._prec is None else n * self._prec)
+
+    def nth_root(self, n, prec=None):
+        """The n-th root, whose leading coefficient is the root of this one's; that of an exact Laurent series to the
+        default precision.
+
+        EXAMPLES::
+
+            sage: t = QQ[['t']].gen(); (1 + 2*t + t^2).nth_root(2), (8 + 12*t + O(t^2)).nth_root(3)
+            (1 + t, 2 + t + O(t^2))
+            sage: x = SR['x'].gen(); t = PowerSeriesRing(SR['x'], 't').gen(); (1 + x*t + O(t^3)).nth_root(2)
+            1 + 1/2*x*t - 1/8*x^2*t^2 + O(t^3)
+        """
+        n, R = int(n), self._R
+        if n < 1:
+            raise ValueError("n (=%d) must be positive" % n)
+        if not self._c:
+            if R._laurent:
+                raise TypeError("no root of a Laurent series without a known term")
+            return Series(R, 0, [], None if self._prec is None else self._prec // n)
+        from _sage_series_coerce import _bottom as numbers
+        if n > 1 and len(self._c) > 1 and numbers(R._base) is _sa().ZZ:
+            raise ArithmeticError("exponent not invertible in base ring")
+        f = self if prec is None or prec <= R._dp else self._over(R._base, dp=int(prec))
+        if n == 1:
+            r = f
+        elif len(f._c) == 1 and f._prec is not None:
+            r = Series(f._R, f._v, f._c, None)._rpow(_F(1, n))
+            r = r.add_bigoh(r._v + f._prec - f._v)
+        else:
+            r = f._rpow(_F(1, n))
+        r = Series(R, r._v, r._c, r._prec)
+        if R._laurent and r._prec is None:
+            r = r.add_bigoh(r._v + R._dp)
+        return r if prec is None else r.add_bigoh(prec)
+
     def truncate(self, prec=None):
         """The polynomial of the terms below prec.
 
@@ -3879,6 +4023,8 @@ class Series:
             if name is None:
                 raise ValueError("the square root generates an extension, so you must specify the name of the square root") from None
             raise NotImplementedError("the extension of %s by a square root" % (self._R,)) from None
+        if type(self._R._base).__name__ == "_TowerRing" and self._R._base._symbolic and not self._R._laurent and self._v + len(self._c) > 1:
+            r = r._over(_frac(self._R._base))  # (as over other polynomials)
         if not all:
             return r
         return [r] if not r._c or -r == r else [r, -r]
@@ -3907,6 +4053,12 @@ class Series:
                 raise ValueError("unable to take the square root of %s" % c0)
             raise TypeError("the leading coefficient %s is not known" % c0)
         F = _frac(R._base)
+        if type(R._base).__name__ == "_TowerRing" and R._base._symbolic:
+            # (the root of a polynomial over SR is known here for a number; its halves are in SR['x'])
+            k = c0.list()[0] if c0.degree() == 0 else None
+            if k is None or k._names():
+                raise ValueError("unable to take the square root of %s" % c0)
+            root, F = self._base_sqrt(k) if root is None else root, R._base
         if _series_base(R._base) and F is not R._base and not (self._v == 0 and len(self._c) == 1):
             # (by twice the root of the leading coefficient, which can be a unit: QQ[[s]])
             r0 = self._base_sqrt(c0) if root is None else root
@@ -4400,6 +4552,126 @@ _WITHIN = {"__add__": "_sum", "__radd__": "_sum", "__sub__": "_difference", "__r
 _PLAIN = ("int", "Rational", "Series", "Polynomial", "MPolynomial", "RealNumber", "IntegerMod_int")
 
 
+def _no_fraction(R, t):
+    """Whether the ring R of series has no sum with a fraction of the type t: only for Python's own fractions, one with
+    residues for numbers and one over SR['x'].
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: from fractions import Fraction
+        sage: x = PowerSeriesRing(Frac(GF(5)['a']), 'x').gen(); x + 1/2, 1/2 - x, x*(1/2), x == 1/2
+        (3 + x, 3 + 4*x, 3*x, False)
+        sage: for f in (x, PowerSeriesRing(SR['a'], 'x').gen()):
+        ....:     for g in (lambda: f + Fraction(1, 2), lambda: Fraction(1, 2) - f):
+        ....:         try: g()
+        ....:         except TypeError: print("no common ring")
+        no common ring
+        no common ring
+        no common ring
+        no common ring
+        sage: try: f.parent()(Fraction(1, 2))
+        ....: except TypeError: print("no element")
+        no element
+    """
+    if t is not _F:
+        return False
+    known = _facts(R, t)
+    if "fraction" not in known:
+        from _sage_series_coerce import _bottom as numbers
+        known["fraction"] = _symbols_in_x(R) or _finite(numbers(R._base))
+    return known["fraction"]
+
+
+def _symbols_in_x(R):
+    """Whether the series ring R is one over SR['x']."""
+    return type(R._base).__name__ == "_TowerRing" and R._base._symbolic
+
+
+def _residue_beside_symbols(R, o, op):
+    """Whether o, an element with residues for numbers, is a 0 that series over SR, or over polynomials or series
+    over SR, take for the operation op, one of + - * and ==; None when o or R is something else.  (No other residue
+    meets a symbol.)
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: x = PowerSeriesRing(SR, 'x').gen(); z = PolynomialRing(GF(7), 'x')(0); z + x, x - z, z == 0*x, 0*x == z
+        (x, x, True, True)
+        sage: for S in (SR, SR['z']):
+        ....:     try: PowerSeriesRing(S, 'x').gen() + GF(5)['y'].gen()
+        ....:     except TypeError: print("no common ring")
+        no common ring
+        no common ring
+    """
+    if type(o) in (Series, int) or not hasattr(o, "parent") or not _symbolic_base(R._base):
+        return None
+    from _sage_series_coerce import _bottom as numbers
+    P = o.parent()
+    if not _finite(K := numbers(P)):
+        return None
+    if op == "/" or type(o).__name__ == "MFraction" or not _is_zero(o):
+        return False
+    fraction = type(o).__name__ == "FractionFieldElement"
+    if fraction and type(K).__name__ != "IntegerModRing_":
+        return False
+    names = [str(n) for n in _names(P)] if not fraction and P is not K else []
+
+    def taken(R):
+        B = R._base
+        return not R._laurent or len(names) > 1 or names == [R._name] or fraction and (
+            type(B).__name__ in ("_SymbolicRing", "_FractionField")) or type(B) is SeriesRing_ and (fraction or taken(B))
+
+    return taken(R) if op != "*" else len(names) > 1 or type(R._base) is SeriesRing_ and taken(R._base)
+
+
+def _among_symbols(f, S):
+    """The series f as a constant of the ring S of series in another variable, just one of the two over SR: f where S
+    is no such ring, or the one over numbers.  A TypeError unless series in f's variable are under S.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: x = QQ[['x']].gen(); y = PowerSeriesRing(PowerSeriesRing(SR, 'x'), 'y').gen(); x*y - y, y - x*y
+        ((-1 + x)*y, (1 - x)*y)
+        sage: for g in (lambda: PowerSeriesRing(SR['x'], 'y').gen() + x, lambda: x + PowerSeriesRing(SR, 'y').gen()):
+        ....:     try: g()
+        ....:     except TypeError: print("no common ring")
+        no common ring
+        no common ring
+    """
+    R = f._R
+    known = _facts(R, S)
+    if "symbols" not in known:
+        from _sage_series_coerce import _is_fraction_field, _with_symbols
+        way = None
+        if R._name != S._name and _symbolic_base(R._base) != _symbolic_base(S._base):
+            K, B, way = (R, S, []) if _symbolic_base(S._base) else (S, R, [])
+            while not (type(B) is SeriesRing_ and B._name == K._name):
+                way.append(B)
+                B = B.ring() if _is_fraction_field(B) else None if type(B).__name__ == "_SymbolicRing" else B.base_ring()
+                if B is None:
+                    break
+            if B is None or K._laurent and not B._laurent or _with_symbols(K._base) is None:
+                way = False
+            else:
+                way = [B, *reversed(way)] if K is R else None
+        known["symbols"] = way
+    way = known["symbols"]
+    if way is False:
+        raise TypeError("%r and %r have no common ring" % (R, S))
+    if way:
+        T = way[0]
+        g = f._over(T._base, laurent=T._laurent)
+        f = Series(T, g._v, g._c, g._prec)
+        for T in way[1:]:
+            f = Series(T, 0, [f], None) if type(T) is SeriesRing_ else T(f)
+    return f
+
+
 def _stays(f, o, Q, op):
     """Whether o, of the ring or type Q, leaves the series f in its ring for the operation op, whatever the value
     of o: an integer, an element of the coefficients, a series, or a rational number where target() says so."""
@@ -4444,6 +4716,8 @@ def _beside_vector(name, f):
 
     def g(self, o):
         R, t = self._R, type(o)
+        if op in "+-" and isinstance(o, _F) and _no_fraction(R, t):
+            raise TypeError("unsupported operand parent(s) for %s: '%r' and '%s'" % (op, R, t.__name__))
         # (most operations: with a number, a coefficient or a series that leaves self in its ring)
         Q = o._R if t is Series else t if t is int or t.__name__ == "Rational" else o.parent() if t.__name__ in _PLAIN else None
         known = None
@@ -4456,11 +4730,46 @@ def _beside_vector(name, f):
                     return not r if name == "__ne__" else r
                 except TypeError:
                     pass  # (below, for the text with the operands that were written)
+        if t is Series and Q._name != R._name:
+            try:
+                a, b = _among_symbols(self, Q), _among_symbols(o, R)
+            except TypeError:
+                if op == "==":
+                    return name == "__ne__"
+                raise TypeError("%s for %s: '%r' and '%r'" % (_REFUSED, op, *((Q, R) if reflected else (R, Q)))) from None
+            if a is not self or b is not o:
+                return getattr(a, name)(b)
         kind = t.__name__
         if kind in ("Vector", "FFVector") and name in ("__mul__", "__rmul__"):
             return _series_multiple(o, self, name == "__mul__")
         if kind in ("Vector", "SeriesVector", "FFVector"):
             return NotImplemented
+        if t is not Series and Q is not int:
+            zero = _residue_beside_symbols(R, o, op)
+            if zero:
+                return getattr(self, name)(0)
+            if zero is False:
+                if op == "==":
+                    return name == "__ne__"
+                raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, *((o.parent(), R) if reflected else (R, o.parent()))))
+            import _sage_common_ring
+            from _sage_common_ring import beside_symbols, value_beside_symbols
+            if beside_symbols(R, o):
+                return getattr(self, name)(value_beside_symbols(R, o))
+            if type(R._base).__name__ == "_SymbolicRing" and (
+                    kind in ("_TowerPolynomial", "MPolynomial") and o.parent().base_ring() is R._base or kind == "FractionFieldElement"):
+                Q = o.parent()
+                P = Q._R if kind == "FractionFieldElement" else Q
+                if P.base_ring() is R._base and [str(n) for n in _names(P)] != [R._name]:
+                    # (SR[z] and SR[[x]] have no common ring; SR[x] lies in SR[[x]])
+                    if op == "==":
+                        return name == "__ne__"
+                    raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, *((Q, R) if reflected else (R, Q))))
+            if op != "==" and R._laurent and _series_base(R._base) and kind in ("_TowerPolynomial", "FractionFieldElement"):
+                from _sage_series_coerce import other_order
+                pair = other_order(*((o, self, o.parent(), R) if reflected else (self, o, R, o.parent())))
+                if pair is not None:
+                    return _sage_common_ring._apart(op, *pair)
         if (op == "==" or not reflected) and t is not Series and _defers(self, o):
             if op != "==":
                 return NotImplemented
@@ -4485,6 +4794,11 @@ def _beside_vector(name, f):
                 if Q is None or not str(e).startswith(_REFUSED):
                     raise
                 refusal = _refused(op, *((Q, R) if reflected else (R, Q)), str(e))
+            except NotImplementedError:
+                d = self if reflected else o
+                if op == "/" and type(d) is Series and not d._c and d._prec is None and _symbolic_base(d._R._base):
+                    raise ZeroDivisionError("division by zero")  # (1/0, 1 with an interval, which is no symbol here)
+                raise
             else:
                 if known is not None and name not in known:
                     known[name] = r is not NotImplemented and (_stays(self, o, Q, op) if within else Q is R or Q is int)
@@ -4500,8 +4814,31 @@ def _beside_vector(name, f):
                     raise
                 r = False  # (Laurent series and fractions in several variables have no common parent, as Sage)
         return not r if name == "__ne__" else r
-    g.__name__, g.__doc__, g.__wrapped__ = f.__name__, f.__doc__, f
-    return g
+    def equal(self, o):
+        from _sage_series_coerce import beside_intervals, over_series_polynomials, rests_on_rounding, same_by_names
+        if type(o) is Series and o._R is not self._R:
+            r = beside_intervals(self, o, True)
+            if r is not None:
+                return r is (name == "__eq__")
+        try:
+            r = g(self, o)
+            if r is not (name == "__ne__") or not _poly_elt(o) or not over_series_polynomials(self._R._base):
+                import _sage_common_ring
+                if type(o) is Series and r is (name == "__eq__") and _sage_common_ring.by_numbers(self._R, o._R) == "apart":
+                    return not r  # (O(x^3) over GF(5) and over QQ)
+                return r
+        except (NotImplementedError, TypeError) as e:
+            if type(o).__name__ == "RealIntervalElement" or type(e) is NotImplementedError and rests_on_rounding(self, o):
+                raise  # (1.0 as a symbol beside an interval that may contain it: neither equal nor unequal)
+            r = beside_intervals(self, o, False) if type(o) is Series else None
+            if r is not None:
+                return r is (name == "__eq__")
+        # (== is False where no common ring is found, and doesn't raise; what is the same by the names is equal)
+        return same_by_names(self, o) is (name == "__eq__")
+
+    h = equal if op == "==" else g
+    h.__name__, h.__doc__, h.__wrapped__ = f.__name__, f.__doc__, f
+    return h
 
 
 for _k in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__truediv__", "__rtruediv__", "__eq__", "__ne__"):
