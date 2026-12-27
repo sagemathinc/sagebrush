@@ -155,7 +155,7 @@ const PROBE = `(() => { if (window !== top) return;
 const windows = {};
 async function openWindow(name) {
   const B = await browser({ plain: name === "B" });
-  const W = (windows[name] = { name, B, P: null, doing: "", did: [], pauses: [], toasts: [], memory: [], errors: [], shown: null, dice: dice(seed + name.charCodeAt(0)), free: true, profiles: [] });
+  const W = (windows[name] = { name, B, P: null, doing: "", did: [], pauses: [], toasts: [], memory: [], weighed: [], own: [], errors: [], shown: null, dice: dice(seed + name.charCodeAt(0)), free: true, profiles: [] });
   B.handlers.add((m) => { if (m.method === "Page.javascriptDialogOpening") void B.send("Page.handleJavaScriptDialog", { accept: true }, m.sessionId).catch(() => {}); });
   await tab(W);
   return W;
@@ -171,7 +171,8 @@ const does = (W, what) => { W.doing = what; W.did.push({ at: Date.now(), what })
 async function drain(W) {
   let s;
   try { s = await W.P.ev(`(() => { const S = window.__stress; if (!S) return null; return { gaps: S.gaps.splice(0), toasts: S.toasts.splice(0) }; })()`, {}, 15_000); } catch { return; }
-  for (const g of s?.gaps ?? []) W.pauses.push({ ...g, what: W.did.findLast((x) => x.at <= g.at - g.ms / 2)?.what ?? "" });
+  // (the page stands still as its memory is weighed, by this test's own asking: that's no fault of the page's)
+  for (const g of s?.gaps ?? []) if (W.weighed.some((x) => g.at - g.ms >= x.from - 30 && g.at <= x.to)) W.own.push(g); else W.pauses.push({ ...g, what: W.did.findLast((x) => x.at <= g.at - g.ms / 2)?.what ?? "" });
   for (const t of s?.toasts ?? []) W.toasts.push(`${at()} ${t}`);
   if (has("profile") && s?.gaps.length) try { const { profile } = await W.P.send("Profiler.stop"); await W.P.send("Profiler.start"); W.profiles.push({ gaps: s.gaps, top: topOf(profile) }); } catch {}
 }
@@ -305,7 +306,7 @@ try {
     }
     await sleep(1000);
   } })());
-  const weigh = async (W) => { try { await W.P.send("HeapProfiler.collectGarbage"); const { metrics } = await W.P.send("Performance.getMetrics"), m = Object.fromEntries(metrics.map((x) => [x.name, x.value])); W.memory.push({ t: Number(at()), heap: Math.round(m.JSHeapUsedSize / 2 ** 20 * 10) / 10, nodes: m.Nodes, listeners: m.JSEventListeners }); } catch {} };
+  const weigh = async (W) => { try { const from = Date.now(); await W.P.send("HeapProfiler.collectGarbage"); await W.P.ev("new Promise((r) => setTimeout(r, 40))"); W.weighed.push({ from, to: Date.now() }); const { metrics } = await W.P.send("Performance.getMetrics"), m = Object.fromEntries(metrics.map((x) => [x.name, x.value])); W.memory.push({ t: Number(at()), heap: Math.round(m.JSHeapUsedSize / 2 ** 20 * 10) / 10, nodes: m.Nodes, listeners: m.JSEventListeners }); } catch {} };
 
   // ---- what the two windows do
   const LOC = `[...document.querySelectorAll("#side-files-body .ft-row")]`, file = (name) => `${LOC}.find((r) => r.dataset.path?.split("/").pop() === ${JS(name)})`;
@@ -453,7 +454,7 @@ finally {
   mkdirSync(out, { recursive: true });
   const f = file;
   writeFileSync(`${f}.txt`, lines2.join("\n") + "\n\n" + story.join("\n") + "\n");
-  writeFileSync(`${f}.json`, JS({ seed, minutes, note, faults, ledger, hostPauses: hp.slice(0, 200), hostMemory, hostLog: hostLog.slice(-3000), windows: W2.map(({ name, pauses, memory, toasts, errors, profiles, did }) => ({ name, pauses, memory, toasts, errors, profiles, did })) }, null, 1));
+  writeFileSync(`${f}.json`, JS({ seed, minutes, note, faults, ledger, hostPauses: hp.slice(0, 200), hostMemory, hostLog: hostLog.slice(-3000), windows: W2.map(({ name, pauses, memory, weighed, own, toasts, errors, profiles, did }) => ({ name, pauses, memory, weighed, own, toasts, errors, profiles, did })) }, null, 1));
   console.log(`\n${lines2.join("\n")}\n\n${f}.txt\nagain: CHROME=google-chrome bun web/agents/stress.mjs --seed ${seed}${minutes === 0.6 ? "" : ` --minutes ${minutes}`}`);
   await Promise.all(W2.map((W) => W.B.close().catch(() => {})));
   if (hostUp) { hostUp = false; host.kill("SIGTERM"); await Promise.race([new Promise((r) => host.once("exit", r)), sleep(5000)]); }
