@@ -90,10 +90,11 @@ export function openPeers(o: PeersOptions) {
   }
   /** A call to a host, no more of them than it takes (transport.ts): with none left it waits its turn. */
   async function ask(x: Other, method: string, params: unknown, within?: number): Promise<Reply> {
-    const wait = x.budget.spend(performance.now());
+    const start = performance.now(), wait = x.budget.spend(start);
     if (wait) await new Promise<void>((r) => { setTimeout(r, wait).unref?.(); });
-    if (within !== undefined && within <= wait) return { closed: { code: 4408, reason: "too late" } };
-    return x.call?.call(method, params, within && within - wait) ?? { closed: { code: 4404, reason: "not connected" } };
+    const spent = performance.now() - start;
+    if (within !== undefined && within <= spent) return { closed: { code: 4408, reason: "too late" } };
+    return x.call?.call(method, params, within && within - spent) ?? { closed: { code: 4404, reason: "not connected" } };
   }
   function soon(x: Other, ms: number) {
     clearTimeout(x.timer);

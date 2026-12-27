@@ -112,7 +112,7 @@ const RATES_STATE: StateFormat<Rates> = {
 
 /** what messages need of the conversations (Chats) */
 type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "became" | "titleOf"> & Partial<Pick<Chats, "isRunning" | "turnOf" | "givenNow" | "resolveSenders">>;
-export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; /** the person's agents outside */ outsiders?: Outsiders; log?: (s: string) => void; /** about: which message it's of, and it's on disk when this returns; again: it may have been said already. False: not now */ alert?: (conversation: string, text: string, about?: string, again?: boolean) => boolean | void; now?: () => number; retryMs?: number; /** how long another host's list of agents is waited for */ listMs?: number;
+export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; /** the person's agents outside */ outsiders?: Outsiders; log?: (s: string) => void; /** about: which message it's of, and it's on disk when this returns; again: it may have been said already. False: not now */ alert?: (conversation: string, text: string, about?: string, again?: boolean) => boolean | void; now?: () => number; elapsed?: () => number; retryMs?: number; /** how long another host's list of agents is waited for */ listMs?: number;
   /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value (one
    *  shorter than 16 characters: masked) */
   known?: () => readonly string[];
@@ -134,7 +134,7 @@ type Who = { /** what it's counted under */ key: string; shown: string };
 
 export function openMessages(o: MessagesOptions) {
   const log = o.log ?? (() => {});
-  const now = o.now ?? Date.now;
+  const now = o.now ?? Date.now, elapsed = o.elapsed ?? (() => performance.now());
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   const path = join(o.dir, "agents.json");
   let st: State = readState(path, MESSAGES_STATE);
@@ -315,7 +315,7 @@ export function openMessages(o: MessagesOptions) {
   /** An agent's message, from its own conversation (the host's word for who sends), to a handle, here or on another host
    *  (handle@host). Says what became of it. */
   function send(fromConversation: string, toRaw: unknown, textRaw: unknown, withinMinutes?: unknown): string | Promise<string> {
-    const at = now();
+    const began = elapsed(), at = now();
     if (!st.paused && st.held.length) flushHeld();
     const me = entry(fromConversation);
     if (!me?.handle) return "Not sent: this conversation has no handle, so it can't send messages. The person gives it one.";
@@ -328,7 +328,7 @@ export function openMessages(o: MessagesOptions) {
     const whole = typeof toRaw === "string" ? toRaw.trim().replace(/^@/, "").toLowerCase() : "", [to, host, more] = whole.split("@");
     const mins = typeof withinMinutes === "number" ? withinMinutes : undefined, one = more === undefined && HANDLE_RE.test(to);
     if (one && o.outsiders && host === OUTSIDE) return desk.send(fromConversation, to, text, at, mins);
-    if (one && o.others && host !== undefined && host !== o.others.place) return away.send(fromConversation, to, host, text, at, mins);
+    if (one && o.others && host !== undefined && host !== o.others.place) return away.send(fromConversation, to, host, text, at, began, mins);
     const here = one && (host === undefined || !!o.others);
     if (here && to === me.handle) return "That's you.";
     if (!here || !named(to).length) return `There's no agent @${whole.slice(0, 110)} here (list_agents shows who you can write to).`;
@@ -393,7 +393,7 @@ export function openMessages(o: MessagesOptions) {
   }
 
   const core: Core = { state: () => st, commit, entry, named, hadName, mask, keyOf, sendKey, hash, known: () => o.known?.() ?? [], sends, settleSends, sentAt, keepRates, guard, alertOnce, alert: (conv, text, about, again) => o.alert?.(conv, text, about, again) !== false, deliver, chats: o.chats, log, now, listMs: o.listMs };
-  const away = openAway(core, o.others), desk = openDesk(core, away, o.outsiders, share);
+  const away = openAway(core, o.others, elapsed), desk = openDesk(core, away, o.outsiders, share);
 
   /** The person's pause: held while on; on resume, what's held is delivered (see flushHeld). */
   function setPaused(on: boolean): { ok: true; delivered: number; discarded: number } | { ok: false; why: string } {

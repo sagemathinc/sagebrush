@@ -39,7 +39,7 @@ function world(names, o = {}) {
     if (gone) { W.off(a.i, b.i); setTimeout(() => W.on(a.i, b.i), 0); }
     return gone || !up(a, b) || b.run !== its || a.run !== run ? closed : { result: JSON.parse(JSON.stringify(r)) };
   };
-  const open = (h) => { h.run = {}; h.M = openMessages({ dir: h.dir, chats: h.chats, now, log: (l) => h.lines.push(l), retryMs: o.retryMs ?? 3_600_000, listMs: o.listMs, alert: (c, text, about, again) => { if (W.dies?.(h, "before")) throw new Error("killed"); const r = h.chats.notice(c, text, about, again); if (W.dies?.(h, "after")) throw new Error("killed"); return r; }, others: { place: h.place, list: () => W.hosts.filter((x) => joined(h, x)).map((x) => ({ id: x.id, name: x.name, connected: up(h, x) })), call: call(h, h.run), secret: (id, use) => (joined(h, by(id)) ? createHash("sha256").update([h.id, id].sort().join() + use).digest() : null) } }); h.up = true; };
+  const open = (h) => { h.run = {}; h.M = openMessages({ dir: h.dir, chats: h.chats, now: () => now() + (h.skew ?? 0), elapsed: now, log: (l) => h.lines.push(l), retryMs: o.retryMs ?? 3_600_000, listMs: o.listMs, alert: (c, text, about, again) => { if (W.dies?.(h, "before")) throw new Error("killed"); const r = h.chats.notice(c, text, about, again); if (W.dies?.(h, "after")) throw new Error("killed"); return r; }, others: { place: h.place, list: () => W.hosts.filter((x) => joined(h, x)).map((x) => ({ id: x.id, name: x.name, connected: up(h, x) })), call: call(h, h.run), secret: (id, use) => (joined(h, by(id)) ? createHash("sha256").update([h.id, id].sort().join() + use).digest() : null) } }); h.up = true; };
   names.forEach((n, i) => { const h = { i, name: n, place: n.toLowerCase().replace(/ /g, "-"), id: o.ids?.[i] ?? "abcdefgh"[i].repeat(26), dir: join(dir, String(i)), chats: mkChats(now, o.lazy), lines: [], up: false }; mkdirSync(h.dir, { recursive: true }); W.hosts.push(h); });
   for (const h of W.hosts) open(h);
   const both = (i, j, f) => { const [a, b] = [W.hosts[i], W.hosts[j]]; return Promise.all([f(a, b), f(b, a)]); };
@@ -128,6 +128,25 @@ const two = async (names = ["Studio", "Big server"], o) => { const W = world(nam
   W.slow = async (_a, _b, m) => { if (m === "peer.message") W.t += 2500; };
   const s2 = await W.send(0, a, "a-1-0@big-server", "only now too", 0.03);
   ok(/^Not sent: the 0\.03 minutes/.test(s) && /^Not delivered: its deadline passed/.test(s2) && !B.chats.texts(b).length && !A.M.held().length, "its time counts from the call: over while the other host is asked who's there, or on its way", [s, s2, B.chats.texts(b)]);
+  W.end();
+}
+for (const [seconds, skew, restart, transit, expected] of [
+  [120, -1, false, 0, "deadline passed"],
+  [5, 1, false, 0, "delivered"],
+  [55, -1, false, 10, "deadline passed"],
+  [5, -1, true, 0, "too old to tell"],
+]) {
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts;
+  await A.M.reachableAway(a); W.off(0, 1);
+  const sent = await W.send(0, a, "a-1-0@big-server", "one minute only", 1);
+  if (restart) W.halt(0);
+  A.skew = skew * 3_600_000; W.t += seconds * 1000;
+  if (restart) await W.start(0);
+  W.slow = async (_a, _b, m) => { if (m === "peer.message") W.t += transit * 1000; };
+  await W.on(0, 1);
+  const got = B.chats.texts(b), notices = A.chats.notices(a);
+  ok(/^Held:/.test(sent) && !A.M.held().length && (expected === "delivered" ? got.length === 1 && !notices.length : !got.length && notices.length === 1 && notices[0].includes(expected)),
+    `a one-minute message after ${seconds}s, sender clock ${skew}h, ${transit}s in transit${restart ? ", restarted" : ""}: ${expected}`, [sent, got, notices]);
   W.end();
 }
 // ================= a host that's taken out

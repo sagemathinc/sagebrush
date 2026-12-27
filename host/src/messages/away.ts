@@ -47,7 +47,7 @@ export const idHere = (from: string, id: string) => `${AWAY_ID}${createHash("sha
 export const PAGE = 200;
 const ASKED_MS = 10_000, LIST_MS = 10_000, CALL_MS = 60_000, ASK_MAX = 100, SAME_MS = 20_000, SOON_MS = 2000, HOUR = 3_600_000, DAY = 24 * HOUR;
 
-export function openAway(c: Core, others: Others | undefined) {
+export function openAway(c: Core, others: Others | undefined, elapsed: () => number) {
   const { log, now, chats } = c, list = () => others?.list() ?? [];
   const isOther = (id: string) => list().some((h) => h.id === id), connected = (id: string) => list().some((h) => h.id === id && h.connected);
 
@@ -178,7 +178,17 @@ export function openAway(c: Core, others: Others | undefined) {
     }
     return true;
   }
-  const late = (m: Held) => !!m.expires && m.expires < now();
+  // A process-local deadline follows copies of a held message but never goes into JSON.
+  // On restart only the wall time remains. If the send is in the future we can't date it.
+  const until = Symbol("deadline");
+  type Timed = Held & { [until]?: number };
+  for (const m of c.state().held as Timed[]) if (m.host && !m.outside && m.expires !== undefined) {
+    const wall = now();
+    if (wall >= m.at) m[until] = elapsed() + (m.expires - wall);
+  }
+  const left = (m: Timed) => m.expires === undefined ? Infinity : (m[until] ?? -Infinity) - elapsed();
+  const late = (m: Timed) => left(m) <= 0;
+  const expired = (m: Timed) => ({ no: m[until] === undefined ? "too old to tell whether its deadline passed." : "its deadline passed." });
   /** Give one to its host. again: that said it has no such agent for the tags it was told of. */
   async function give(id: string, m0: Held, again = false): Promise<End> {
     const place = placeNow(id) ?? m0.place ?? "it", tags = () => c.entry(m0.fromConversation)?.tags ?? [], away = { later: `${place} isn't connected now`, all: true as const };
@@ -188,7 +198,7 @@ export function openAway(c: Core, others: Others | undefined) {
     if (!m || cut.has(m.id)) return { no: "it isn't held any more." };
     if (c.state().paused) return { later: "the person paused messages between agents on this host", all: true };
     const end = (r: { no: string }) => (over(m!, r) ? r : { later: "what became of it can't be written on this host now" });
-    if (late(m)) return end({ no: "its deadline passed." });
+    if (late(m)) return end(expired(m));
     if (!c.entry(m.fromConversation)?.handle) return end({ no: "its sender has no name for agents any more." });
     const both = shared(id, m.to, tags());
     if (!both.length) return end({ no: `no agent @${m.to} there shares a tag with @${m.from} any more.` });
@@ -196,7 +206,7 @@ export function openAway(c: Core, others: Others | undefined) {
     if (!m.went) try { change(new Set([m.id]), { went: true }); m = still(m)!; } catch (e) { return { later: `it couldn't be kept on this host (${(e as Error).message})`, all: true }; }
     const pair = pairOf(m), before = held(id).filter((x) => x.there && pairOf(x) === pair).at(-1);
     back.delete(m.id);
-    const r = await others!.call(id, "peer.message", { id: m.id, from: m.from, tags: both.map((t) => tagAs(id, t)), to: m.to, text: c.mask(m).text, ...(before ? { after: before.id } : {}) }, Math.min(CALL_MS, (m.expires ?? Infinity) - now())), x = r.result;
+    const r = await others!.call(id, "peer.message", { id: m.id, from: m.from, tags: both.map((t) => tagAs(id, t)), to: m.to, text: c.mask(m).text, ...(before ? { after: before.id } : {}) }, Math.min(CALL_MS, left(m))), x = r.result;
     if (!still(m)) return { no: "it isn't held any more." };
     const is = settle(m, x);
     if (is) return is;
@@ -210,7 +220,7 @@ export function openAway(c: Core, others: Others | undefined) {
     }
     if (typeof x?.no === "string") { back.add(m.id); return end({ no: `${place} didn't take it: ${oneOf(NO, x.no) ?? "it gave no reason"}.` }); }
     if (typeof x?.later === "string") { back.add(m.id); return { later: `on ${place}, ${oneOf(LATER, x.later) ?? "it can't be taken now"}`, ...(x.later === "paused" || x.later === "many" ? { all: true as const } : {}), ...(x.later === "order" ? { order: true } : {}) }; }
-    if (r.error?.code === ERR.LATE) { back.add(m.id); if (late(m)) return end({ no: "its deadline passed." }); }
+    if (r.error?.code === ERR.LATE) { back.add(m.id); if (late(m)) return end(expired(m)); }
     return r.closed || !connected(id) ? away : { later: `${place} couldn't take it now` };
   }
   /** One go through what waits for a host. first: ask what became of those in a queue there too. */
@@ -219,7 +229,7 @@ export function openAway(c: Core, others: Others | undefined) {
     let all = c.state().paused ? "the person paused messages between agents on this host" : "";
     const known = !connected(id) ? false : await ask(id, held(id).filter((m) => maybe(m) || (first && m.there)));
     if (!known) all ||= connected(id) ? `${place} can't say now what became of those before it` : `${place} isn't connected now`;
-    for (const m of held(id)) if (!m.there && !maybe(m) && late(m)) over(m, { no: "its deadline passed." });
+    for (const m of held(id)) if (!m.there && !maybe(m) && late(m)) over(m, expired(m));
     for (const again = new Set<string>(); !all; ) {
       const m = held(id).find((x) => !x.there && !off.has(pairOf(x)));
       if (!m) break;
@@ -262,10 +272,11 @@ export function openAway(c: Core, others: Others | undefined) {
     return p;
   }
   /** at: when it was called. */
-  async function send(fromConversation: string, handle: string, name: string, text: string, at: number, mins?: number): Promise<string> {
+  async function send(fromConversation: string, handle: string, name: string, text: string, at: number, began: number, mins?: number): Promise<string> {
     const host = hostBy(name);
     if (Array.isArray(host)) return host.length ? `Not sent: "${name}" could be any of ${host.map((p) => `"${p}"`).join(", ")}: write @${handle}@ and one of those.` : `There's no host "${name.slice(0, 70)}" that works with this one (list_agents shows who you can write to).`;
     const { id, place } = host, to = `@${handle}@${place}`, expires = mins ? at + mins * 60_000 : undefined;
+    const deadline = mins ? began + mins * 60_000 : Infinity;
     let end!: Promise<End>;
     const m = await inLine(`${fromConversation}>${handle}@${id}`, async (): Promise<Held | string> => {
       const tags = () => c.entry(fromConversation)?.tags ?? [];
@@ -279,17 +290,18 @@ export function openAway(c: Core, others: Others | undefined) {
       const was = find();
       if (was && (was.there || maybe(was)) && connected(id)) await ask(id, [was]);
       let same = find();
-      if (same && !same.there && !maybe(same) && late(same)) { over(same, { no: "its deadline passed." }); same = find(); }
+      if (same && !same.there && !maybe(same) && late(same)) { over(same, expired(same)); same = find(); }
       if (same) return same.there ? `This same message to ${to} already waits in its queue; it goes once.` : `This same message to ${to} is already held; it goes once.`;
       c.settleSends(now());
       const prev = c.sends.get(key);
       if (prev) { prev.n++; return `Delivered to ${to} ${Math.round((now() - prev.at) / 1000)} s ago already: the same message isn't sent twice.`; }
-      if (expires !== undefined && expires < now()) return `Not sent: the ${mins} minutes it's good for were over before ${place} said who's there.`;
+      if (deadline <= elapsed()) return `Not sent: the ${mins} minutes it's good for were over before ${place} said who's there.`;
       const g = c.guard({ key: fromConversation, shown: me.handle }, { key: `${handle}@${id}`, shown: to.slice(1) }, text, fromConversation);
       if ("no" in g) return `Not sent: ${g.no}`;
       const st = c.state();
       if (st.held.length >= MAX_HELD) return `Not sent: ${MAX_HELD} messages wait already; wait for the person.`;
-      const m = c.mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(expires !== undefined ? { expires } : {}), ...(connected(id) && !st.paused ? { went: true as const } : {}) });
+      const m: Timed = c.mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(expires !== undefined ? { expires } : {}), ...(connected(id) && !st.paused ? { went: true as const } : {}) });
+      if (mins) m[until] = deadline;
       // (on disk before it goes: whatever stops this host now, it goes on from there)
       back.add(m.id);
       end = new Promise<End>((done) => {
