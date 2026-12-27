@@ -19,7 +19,7 @@ import { connect } from "node:net";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browser } from "../../agents/a14-cases.mjs";
-import { offerSync } from "../../workspace/ref-chain.mjs";
+import { offerSync } from "../../workspace/offer-sync.mjs";
 import { startCloud } from "./test-harness.mjs";
 
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "../../dist"), OLD = process.env.OLD_SITE, J = JSON.stringify;

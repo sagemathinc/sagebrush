@@ -2,6 +2,7 @@
 // routes: the server's own store (web/sync/e2e-chain.ts) over SQLite in memory, one for each account, answering
 // /api/sync/v1/e2e/{chain,wrapper,keyring,enroll} as web/sync/server.ts does.  Each entry accepted becomes the chain the
 // reference server checks sealed ops against; the first marks what the account synced in the clear (reference-server.ts).
+import { offerSync } from "./offer-sync.mjs";
 import { Database } from "bun:sqlite";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,14 +78,6 @@ export async function openStorage(b) {
   await b.ev(`document.querySelector("#wssidebar .fh button[aria-label=More]").click()`);
   return b.until(`(() => { const x = [...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === "Storage…"); x?.click(); return !!x; })()`, 5000);
 }
-/** `b`'s workspace offered sync as a browser that synced before is (sync-pins.ts OFFER_KEY): one that never did isn't. */
-export const offerSync = (b) => b.ev(`new Promise((ok) => {
-  const r = indexedDB.open("sagebrush-workspace");
-  // (no such database yet: not made here)
-  r.onupgradeneeded = () => r.transaction.abort();
-  r.onerror = () => ok(false);
-  r.onsuccess = () => { const db = r.result, tx = db.transaction("meta", "readwrite"); tx.objectStore("meta").put(true, "offer-sync-in-tests"); tx.oncomplete = () => { db.close(); ok(true); }; tx.onabort = () => { db.close(); ok(false); }; };
-})`);
 /** "Turn on sync…" pressed in `b`, as a person does it: the account's first browser saves the recovery code it is shown;
  * a later one is set up from `by` (one that has the keys), its digits typed there; one with keys is just turned on.
  * `last`, if given, is done just before the last step of a first browser (sync is turned on as its dialog closes).
