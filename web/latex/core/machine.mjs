@@ -42,7 +42,7 @@ export class Intern {
 export class BoundError extends Error { constructor(code, detail) { super(code + (detail ? ": " + detail : "")); this.code = code; this.detail = detail; } }
 export class StopError extends Error { constructor() { super("STOPPED"); this.code = "STOPPED"; } }
 
-const NO_CKPT_ENV = /^(?:tabular|tabularx|tabulary|longtable|array|supertabular|xtabular|tikzpicture|picture|pspicture|math|displaymath|equation|align|alignat|flalign|gather|multline|eqnarray|split|cases|[a-zA-Z]*matrix|verbatim|lstlisting|columns)\*?$/;
+const NO_CKPT_ENV = /^(?:(?:long|super|x)?tab|array|(?:tikz|ps)?picture|math|displaym|equation|align|flalign|gather|multline|eqnarray|split|cases|\w*matrix|verb|lst|columns)/;
 export const MAX_CKPT = 65536;
 export const DEFAULT_LIMITS = {
   // §8.1: document budget max(B0, k * T) and unit budget max(B1, k * T_u), where T and T_u

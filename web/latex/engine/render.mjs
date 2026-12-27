@@ -324,9 +324,8 @@ class Flow {
     if (!h.trim()) { if (pg) this.pageBreak(); return; }
     if (this.inline) { const it = this.cur().items; if (it.length) it.push(" "); it.push(h); return; }
     const cls = [this.pni ? "ni" : "", this.pal ? "al-" + this.pal : ""].filter(Boolean).join(" ");
-    // (\hangindent: every line but the first further in, or, \hangafter 0, all)
-    const w = this.hang, hang = w && this.hangs !== "no" ? ' style="padding-left:' + w + (this.hangs ? "" : ";text-indent:" + (this.pni ? "calc(0em - " : "calc(1.5em - ") + w + ")") + '"' : "";
-    this.hang = this.hangs = "";
+    // (a hanging paragraph's shape, engine/lengths.mjs)
+    const hang = this.hang?.(this) ?? ""; this.hang = null;
     this.cur().items.push('<div class="p' + (cls ? " " + cls : "") + '"' + hang + ">" + h + "</div>");
     this.atRoot(this.parPos);
     if (pg) this.pageBreak();
@@ -649,6 +648,7 @@ class Renderer {
     // (in the preamble, a command the preview doesn't know draws nothing and isn't said, unless check finds it misspelt:
     //  packages.ts classify, "Undefined control sequence")
     if (this.inPreamble) { this.prePush({ kind: "precommand", name, ...this.where() }); return; }
+    if (name === "addvspace" || name === "hangindent") this.needLengths = true;
     this.stats.unknownCommands++; this.unknown.set(name, (this.unknown.get(name) || 0) + 1);
     this.problem("command", name);
     flow.html('<span class="unk" title="not supported in this prototype">\\' + esc(name) + "</span>", st);
@@ -1147,7 +1147,7 @@ class Renderer {
     // (n.own: the document's own words of a pseudocode row, for its layout alone)
     if (!this.draws(name)) { this.unk(name, flow, st); return i + (n.own || 0); }
     if (name.startsWith("\u0001")) { flow.text(name === "\u0001~" ? " " : name.slice(1), st); return i; }
-    if (name === "par") { if (!flow.runs && flow.afterDisplay) flow.noindent = false; flow.afterDisplay = false; flow.par(); flow.hang = flow.hangs = ""; return i; }
+    if (name === "par") { if (!flow.runs && flow.afterDisplay) flow.noindent = false; flow.afterDisplay = false; flow.par(); flow.hang = null; return i; }
     if (name === "[") { const r = this.mathUntil(nodes, i, (x) => this.csName(x) === "]"); if (!r.closed) this.unclosedMath("\\[", r.m, true, flow, ctx); else this.displayMath(r.m, flow, true); return r.j; }
     if (name === "(") { const r = this.mathUntil(nodes, i, (x) => this.csName(x) === ")"); if (!r.closed) this.unclosedMath("\\(", r.m, false, flow, ctx); else flow.html(this.math(this.mathStr(r.m), false), st); return r.j; }
     if (Object.hasOwn(CMDS, name)) return CMDS[name].call(this, nodes, i, ctx, flow);
@@ -2416,15 +2416,6 @@ const CMDS = {
   todo: function (nodes, i, ctx, flow) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="marginpar todo">' + this.inline(a, Object.assign({}, ctx, { st: { al: "" } })) + "</span>", ctx.st); return j; },
   hspace: function (nodes, i, ctx, flow) { const [, j0] = this.star(nodes, i); const [a, j] = this.arg(nodes, j0); const w = this.dim(a, ctx); this.unknownLength(a, w); flow.html('<span class="hsp" style="width:' + (w || "0") + '"></span>', ctx.st); return j; },
   vspace: function (nodes, i, ctx, flow) { const [, j0] = this.star(nodes, i); const [a, j] = this.arg(nodes, j0); const h = this.dim(a, ctx, true); this.unknownLength(a, h); flow.block('<div class="vsp" style="height:' + (h && !h.startsWith("-") ? h : "0") + '"></div>'); return j; },
-  // (\addvspace: the larger of it and the space before it)
-  addvspace: function (nodes, i, ctx, flow) {
-    const k = CMDS.vspace.call(this, nodes, i, ctx, flow), it = flow.cur().items, [b, a] = [1, 2].map((n) => /^<div class="vsp" style="height:([^"]*)"><\/div>$/.exec(it[it.length - n])?.[1]);
-    if (a && b) it.splice(-2, 2, '<div class="vsp" style="height:max(' + a + "," + b + ')"></div>');
-    return k;
-  },
-  hangindent: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i, ctx, false, true); flow.hang = /-/.test(d) ? "" : d; return j; },
-  "sb@hangall": (nodes, i, ctx, flow) => { flow.hangs = "all"; return i; },
-  "sb@hangno": (nodes, i, ctx, flow) => { flow.hangs = "no"; return i; },
   vskip: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i, ctx, true, true); flow.block('<div class="vsp" style="height:' + (d || "0") + '"></div>'); return j; },
   hskip: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i, ctx); flow.html('<span class="hsp" style="width:' + (d || "0") + '"></span>', ctx.st); return j; },
   kern: function (nodes, i, ctx, flow) { const [d, j] = this.dimen(nodes, i, ctx, false); flow.html('<span class="hsp" style="width:' + (d || "0") + '"></span>', ctx.st); return j; },
@@ -2596,7 +2587,7 @@ Renderer.prototype.makebox = function (nodes, i, ctx, flow, framed) {
 //  document's own lengths, sums and expressions of them, \kern's and \hskip's amounts and the assignments. Until then such
 //  a length is none, an assignment not read, and the render says it needs it (needLengths). A number and a unit, or a share
 //  of the line, is read here)
-export function installLengths(m) { m.install(Renderer.prototype, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim }); }
+export function installLengths(m) { m.install(Renderer.prototype, { CMDS, LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim }); }
 Object.assign(Renderer.prototype, {
   setLen() {}, boxw() {}, gapRunin(s, ctx, was) { if ((s.match(/\\[A-Za-z@]+/g) ?? []).some((n) => this.lenNames.has(n))) this.needLengths = true; return was; }, dimText(s) { this.needLengths = true; return cssDim(s); }, theLen() { this.needLengths = true; return ""; },
   lengthAssign(nodes, i) { this.needLengths = true; return i; }, dimen(nodes, i) { this.needLengths = true; return ["", i]; },

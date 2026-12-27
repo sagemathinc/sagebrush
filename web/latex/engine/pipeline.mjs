@@ -88,7 +88,7 @@ export const withJournals = async (r, load, again) => (r.needJournals ? withChun
 export const declaresFigures = (text) => has(text, "\\begin{tikzpicture}") || has(text, "\\begin{picture}");
 // (TeX programming, engine/programming.mjs, a lazy chunk: what ifthen or etoolbox loaded asks for, or one of these names read
 //  anywhere, LaTeX's scratch counters among them: in a number or a test (\ifdefined\newtoks) they leave no trace of their own)
-const SCRATCH = ["@tempcnta", "@tempcntb", "count@", "@ne", "tw@", "thr@@", "m@ne"], PROGRAMMING = ["ifmmode", "ifdim", "ensuremath", "newcount", "newtoks", "loop", "uppercase", "lowercase", "MakeUppercase", "MakeLowercase"];
+const SCRATCH = ["@tempcnta", "@tempcntb", "count@", "@ne", "tw@", "thr@@", "m@ne"], PROGRAMMING = ["ifmmode", "ensuremath", "newcount", "newtoks", "loop", "uppercase", "lowercase", "MakeUppercase", "MakeLowercase"];
 export const declaresProgramming = (text) => declaresPkg(text, "ifthen") || declaresPkg(text, "etoolbox") || new RegExp("\\\\(?:" + PROGRAMMING.concat(SCRATCH).join("|") + ")(?![A-Za-z])").test(text);
 let programming = false;
 export function installProgramming(m) { m.install(Machine.prototype); programming = true; }
@@ -373,7 +373,8 @@ export class Engine {
       needExam: !!out.needExam,
       needBoxes: !!out.needBoxes,
       needFigures: !!out.needFigures,
-      needProgramming: wantsProgramming(events, res.intern),
+      // (and what else its chunk has, met in the text)
+      needProgramming: wantsProgramming(events, res.intern) || !programming && out.stats.unknown.some(([n]) => /penalty$|tolerance$|badness$|^(?:ifdim|pdfstrcmp|looseness|hang)/.test(n)),
       needTables: !!out.needTables, needLengths: !!out.needLengths,
       needFrontmatter: !!out.needFrontmatter,
       needAlgorithms: !!out.needAlgorithms,
