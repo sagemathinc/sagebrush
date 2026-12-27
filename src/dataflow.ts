@@ -1193,13 +1193,11 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   const injectedBy = new Map([...injects].map((n) => [n, injectCalls.get(n)!.values().next().value!.func.id as string]));
   if (opts.mode === "matlab") {
     // (MATLAB's ans is every bare expression's value: no cell's to share; and
-    // the translation's own machinery reads globals(), locals() and, in its handlers, BaseException, a name the
-    // cell reads only when it names it: then the translation looks it up by its text. A variable the cell names
-    // globals or locals is _k_globals, below)
+    // the translation's own machinery reads globals() and locals(), and no other name of Python's. A variable
+    // the cell names globals or locals is _k_globals, below)
     defs.delete("ans");
     for (const n of ["ans", "globals", "locals"]) refs.delete(n);
     const mn = mnames!;
-    if (!mn.lookups.has("BaseException")) refs.delete("BaseException");
     // (the names the translation spells another way or passes as text: matlabNames, read before the visit)
     for (const n of mn.keywordDefs) defs.add(n);
     // (and read: the translation looks it up by its text, "_k_lambda" in globals())

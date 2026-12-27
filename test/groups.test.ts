@@ -1459,3 +1459,37 @@ print(P.algebra(QQ).gens(), PermutationGroup([[('x','z')]], domain=['x','y','z']
 `);
   assert.equal(out, "False False 6 False\nFalse False 6\n(('a','c'),) (('x','z'),)\n");
 });
+
+test("character tables of larger groups: C240 within the default memory, each value made once, the relations between rows", () => {
+  // (the work is counted, not timed; an abelian group's table needs nothing of the engine but its elements)
+  const out = cli("--sage", "-c", `
+import sage_permgroup, _sage_characters
+asked, traces = [], []
+call, trace = sage_permgroup._call, _sage_characters._trace
+def counted(query, **args):
+    asked.append(args.get("what"))
+    return call(query, **args)
+def traced(m, spectrum):
+    traces.append(m)
+    return trace(m, spectrum)
+sage_permgroup._call, _sage_characters._trace = counted, traced
+T = CyclicPermutationGroup(240).character_table()
+print(T.dimensions(), T.base_ring(), ["characters"] in asked, len(traces))
+z = T[1, 1]
+print(z.multiplicative_order(), len(set(T.column(1))), all(r[1]*r[238] == r[239] and r[0] == 1 for r in T.rows()), len(T.str().split(chr(10))))
+for G in [PSL(2, 49), MathieuGroup(22), MathieuGroup(11), PermutationGroup([[(1,2,3,4)],[(1,3)],[(5,6,7,8)],[(5,7)]])]:
+    del traces[:]
+    T = G.character_table(); sizes = [int(c.cardinality()) for c in G.conjugacy_classes()]; n = int(G.order())
+    values = set(x for r in T.rows() for x in r); place = {x: complex(x) for x in values}; rows = [[place[x] for x in r] for r in T.rows()]
+    print(len(rows), sorted(T.column(0)), len(traces) <= len(values)*len(set(g.order() for g in G.conjugacy_classes_representatives())),
+          all(abs(sum(x*y.conjugate()*s for x, y, s in zip(a, b, sizes)) - (n if i == j else 0)) < 1e-6*n for i, a in enumerate(rows) for j, b in enumerate(rows)))
+`);
+  assert.deepEqual(out.trim().split("\n").map((line) => line.replace(/^(\d+) \[.*\] /, "$1 ")), [
+    "(240, 240) Cyclotomic Field of order 240 and degree 64 False 240",
+    "2 240 True 240",
+    "27 True True",
+    "12 True True",
+    "10 True True",
+    "25 True True",
+  ]);
+});
