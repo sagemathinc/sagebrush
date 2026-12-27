@@ -67,7 +67,7 @@ const pad = (n: number) => String(n).padStart(12, "0"), CHUNK = 500;
  *  have what came with it (until then it's in <chat>/files): the one with what's attached to the chats here, as only
  *  that's shown in a message (web/agents/page/pictures.ts). */
 export type Place = { conversation: string; session: string; chat: string; cwd: string; files: string; provider?: string; /** another person made it: their messages are never taken for this one's */ theirs?: boolean; /** its context isn't to be gone on with, only quoted */ quoted?: boolean };
-export type Unpacked = { events: number; messages: number; dropped: number; files: number; context: boolean; /** where its agent last started afresh */ cleared?: number; /** the summary its context began with, where that is only quoted */ summary?: string; /** the end of the chat, quoted (xchat.ts), for an agent that begins without that context */ end?: string };
+export type Unpacked = { events: number; messages: number; /** questions its agent asked */ asked: number; dropped: number; files: number; context: boolean; /** where its agent last started afresh */ cleared?: number; /** the summary its context began with, where that is only quoted */ summary?: string; /** the end of the chat, quoted (xchat.ts), for an agent that begins without that context */ end?: string };
 export async function unpack(o: Opened, to: Place, known: readonly string[] = [], now = Date.now()): Promise<Unpacked> {
   // The host owns the staging folder. Make only its immediate children, so a cancelled
   // import cannot come back even if the host stopped between two writes.
@@ -113,5 +113,5 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
   const summary = to.quoted && x ? summaryOf(x.text) : undefined;
   if (x && !to.quoted) { put(join(to.chat, "agent", program === "claude" ? "claude-transcript.jsonl" : "codex-rollout.jsonl"), x.text); if (program === "codex") put(join(to.chat, "agent", "codex-rollout.rel"), rolloutName(to.session, now)); }
   const context = !!x && !to.quoted, end = context ? "" : endOf(texts.texts, cleared ?? 0, 12, known);
-  return { events: seq, messages: settle.messages, dropped, files: names.size, context, ...(end ? { end } : {}), ...(cleared ? { cleared } : {}), ...(summary ? { summary } : {}) };
+  return { events: seq, messages: settle.messages, asked: settle.asked, dropped, files: names.size, context, ...(end ? { end } : {}), ...(cleared ? { cleared } : {}), ...(summary ? { summary } : {}) };
 }

@@ -289,10 +289,11 @@ export class Chats {
     this.notes.set(chat, [...(this.notes.get(chat) ?? []), text]);
   }
 
-  private open(l: ConversationLog, made = false) {
+  /** `made`: nothing in its log is to be looked at; `askedBefore`: how many questions it has, all over. */
+  private open(l: ConversationLog, made = false, askedBefore = 0) {
     // (each event as it's written, as when it's read back: what's open is always what the log says)
     let ready = false;
-    const qs = new Questions(() => { if (ready && this.logs.get(l.meta.id) === l) this.o.onList?.(); });
+    const qs = new Questions(() => { if (ready && this.logs.get(l.meta.id) === l) this.o.onList?.(); }, askedBefore);
     const ends = new Endings();
     // (killed as it was cleared, before its log said so)
     if (!made && (l.meta.cleared ?? 0) > l.last) try { l.append("chat.cleared", {}, true); } catch (e) { this.o.log?.(`[chats] ${l.meta.id}: that it was cleared isn't in its log yet (${(e as Error).message})`); }
@@ -642,8 +643,9 @@ export class Chats {
     return shown(meta);
   }
 
-  /** A conversation made elsewhere (agentfile/take.ts), in the folder `from`: moved in whole, or not at all. */
-  adopt(from: string, meta: ChatMeta): void {
+  /** A conversation made elsewhere (agentfile/take.ts), in the folder `from`: moved in whole, or not at all. `asked`: how
+   *  many questions its agent asked there (the next one is numbered after them). */
+  adopt(from: string, meta: ChatMeta, asked: number): void {
     if (this.logs.size >= MAX_CHATS) throw new Error(`at most ${MAX_CHATS} conversations on a host`);
     if (this.exists(meta.id)) throw new Error("there's such a conversation already");
     const to = join(this.o.dir, meta.id);
@@ -651,7 +653,7 @@ export class Chats {
     renameSync(from, to);
     // (its log is whole and over: nothing in it runs, waits or asks, so it's opened as a new one's, not read through: a long
     //  one would hold up everything else)
-    try { this.open(new ConversationLog(to), true); }
+    try { this.open(new ConversationLog(to), true, asked); }
     catch (e) { this.logs.delete(meta.id); renameSync(to, from); throw e; }
     this.o.onList?.();
   }

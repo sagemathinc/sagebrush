@@ -84,7 +84,6 @@ const pick = (p: Record<string, unknown>, id: string, at: number): Question => (
 });
 
 export class Questions {
-  private n = 0;
   private openQs: Question[] = [];
   /** ones without an id of their own in the log (an older host's) */
   private old = new Set<string>();
@@ -104,8 +103,8 @@ export class Questions {
   /** the last turn that ended, and whether it completed (a message's receipt can come after its turn's last event) */
   private ended: { turn: string; completed: boolean } | null = null;
 
-  /** `changed`: what's open changed. */
-  constructor(private changed: () => void = () => {}) {}
+  /** `changed`: what's open changed. `n`: how many the conversation has had already, all of them over. */
+  constructor(private changed: () => void = () => {}, private n = 0) {}
 
   /** One event of the log, in its order. */
   apply(e: Ev) {
@@ -163,6 +162,8 @@ export class Questions {
   neverHad(message: string, question: string) { return !!this.failed.get(message)?.includes(question); }
   /** Whether there was ever one by that id. */
   wasAsked(id: string) { return QUESTION_ID_RE.test(id) && num(id) <= this.n; }
+  /** How many it has had. */
+  asked() { return this.n; }
   /** The id the next one gets. */
   nextId() { return `q${this.n + 1}`; }
   /** The dismissals to tell the agent of with these messages. */
