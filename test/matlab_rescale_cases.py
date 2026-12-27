@@ -122,6 +122,13 @@ def check_null():
     refuses(null_rational, np.array([[1e-300, 1e300]]), 0)
 
 
+def square_root(q):
+    """Square root of a positive Fraction to at least 50 digits."""
+    e = (q.denominator.bit_length() - q.numerator.bit_length()) // 2 + 200
+    s = q * F(4)**e
+    return F(math.isqrt(s.numerator // s.denominator)) / F(2)**e
+
+
 def exact_z(v, w):
     """Exact mean, and z and sigma from 60-digit square roots."""
     q = [F(float(t)) for t in v]
@@ -213,11 +220,97 @@ def check_zscore():
     same(mu, [[alone[1][0, 0], inf, -inf, nan, nan, inf]])
     same(sd, [[alone[2][0, 0]] + [nan] * 5])
     assert np.isnan(z[:, 1:]).all()
+    for x, want in (([1, complex(3, inf)], complex(2, inf)),
+                    ([complex(inf, 1), complex(-inf, 2)], complex(nan, 1.5)),
+                    ([complex(-inf, 7), complex(1, 7)], complex(-inf, 7)),
+                    ([complex(nan, 1), complex(1, inf)], complex(nan, nan))):
+        z, mu, sd = zscore(np.array([x]), 0, 1)
+        same([mu[0, 0].real, mu[0, 0].imag], [want.real, want.imag])
+        assert np.isnan(z.real).all() and np.isnan(z.imag).all()
+        assert np.isnan(sd).all()
     z, mu, sd = zscore(np.array([[1 + 1j, 1], [2, complex(0, inf)]]), 0, 0)
     assert np.isfinite(z[:, 0]).all() and np.isnan(z[:, 1]).all()
     refuses(zscore, np.ones((3, 1)), [1, 2, 3], 0)
     refuses(zscore, np.ones((3, 1)), 2, 0)
     refuses(zscore, np.ones((3, 1)), 0, 2)
+
+
+def mixed(n, single):
+    """Random data of mixed sizes and signs, often with a cancelling sum."""
+    span = rnd.choice([0, 3, 40, 120] if single else [0, 3, 60, 300, 1000])
+    v = [rnd.uniform(-1, 1) * 2.0**rnd.randint(-span, span) for _ in range(n)]
+    if rnd.random() < .6:
+        for i in range(0, n - 1, 2):
+            v[i + 1] = -v[i]
+        if rnd.random() < .5:
+            v[-1] = rnd.uniform(-1, 1) * 2.0**-span
+    if rnd.random() < .2:
+        v = [v[0]] * n
+    rnd.shuffle(v)
+    return v
+
+
+def close(got, want, single, noise=F(0)):
+    """Relative accuracy, down to the subnormal range of the class."""
+    got = float(got)
+    if single:
+        big, tiny, rel = F(2)**128, F(2)**-149, F(1, 2**24)
+    else:
+        big, tiny, rel = F(2)**1024, F(2)**-1074, F(0)
+    if abs(want) >= big * (1 - F(1, 2**20)):
+        return math.isinf(got) or abs(F(got) - want) <= F(1, 10**6) * abs(want)
+    return abs(F(got) - want) <= (rel + 16 * U) * abs(want) + 2 * tiny + noise
+
+
+def check_zscore_mixed():
+    i = np.array([[1., 2, 3]])
+    for x, s in ((i + 1e200j, 1), (1e-200 * i + 1j, 1e-200),
+                 (1e-160 * i + 1j, 1e-160)):
+        for y, ax in ((x, 1), (x.T, 0)):
+            z, mu, sd = zscore(y, 0, ax)
+            assert np.abs(z.ravel() - [-1, 0, 1]).max() < 1e-15
+            assert abs(sd[0, 0] / s - 1) < 1e-15
+    same(zscore(np.array([[1e140, -1e140, 1e-200]]))[1],
+         [[3.3333333333333335e-201]])
+    same(zscore(np.array([[1e30, -1e30, 1e-30]], np.float32))[1],
+         np.array([[3.3333333e-31]], np.float32))
+    z = zscore(np.array([[3e38, -3e38, 1]], np.float32))[0]
+    assert abs(float(z[0, 2]) - 2.2222e-39) < 1e-43
+
+    for trial in range(400):
+        single, cplx = trial % 2 == 1, trial % 4 >= 2
+        n = rnd.randint(2, 12)
+        rows = rnd.choice([1, 3, 12])      # 12: the vectorised path
+        w = rnd.randint(0, 1)
+        x = np.empty((rows, n), [np.float64, np.float32, np.complex128,
+                                 np.complex64][trial % 4])
+        for r in range(rows):
+            if cplx:
+                x[r].real, x[r].imag = mixed(n, single), mixed(n, single)
+            else:
+                x[r] = mixed(n, single)
+        z, mu, sd = zscore(x, w, 1)
+        zt, mut, sdt = zscore(np.asfortranarray(x.T), w, 0)
+        same(zt.T, z), same(mut.T, mu), same(sdt.T, sd)
+        for r in range(rows):
+            pairs = [(np.real, x[r].real)]
+            if cplx:
+                pairs.append((np.imag, x[r].imag))
+            q = [[F(float(t)) for t in p] for _, p in pairs]
+            means = [sum(p) / n for p in q]
+            var = sum(sum((t - m)**2 for t in p) for p, m in zip(q, means))
+            var /= n if w else n - 1
+            if var == 0:
+                assert (z[r] == 0).all() and sd[r, 0] == 0
+                continue
+            root = square_root(var)
+            assert close(sd[r, 0], root, single)
+            for (part, _), p, m in zip(pairs, q, means):
+                assert close(part(mu[r, 0]), m, single), (x[r], w)
+                # Second-order rest of the mean, relative to the largest entry.
+                noise = 64 * U * U * max(map(abs, p)) / root
+                for g, t in zip(part(z[r]), p):
+                    assert close(g, (t - m) / root, single, noise), (x[r], w)
 
 
 def check_rescale():
@@ -269,6 +362,22 @@ def check_rescale():
             near = min(e - F(l), F(u) - e)
             assert err <= 6 * U * near + 2 * U * abs(e) + 2 * tiny, (v, l, u)
 
+    # Tiny elements under a map that sends 0 to 0: relative accuracy.
+    same(rescale(np.array([[-1., 1e-20, 1]]), -1, 1), [[-1, 1e-20, 1]])
+    same(rescale(np.array([[-1., 0, -0.0, 1]]), -1, 1), [[-1, 0, 0, 1]])
+    for _ in range(1000):
+        i, j = rnd.randint(1, 9999), rnd.randint(1, 9999)
+        e, g = rnd.randint(-900, 1000), rnd.randint(-900, 1000)
+        m = 2 * rnd.randint(1, 2**37) + 1
+        p, q = -math.ldexp(i * m, e - 53), math.ldexp(j * m, e - 53)
+        l, u = -math.ldexp(i, g), math.ldexp(j, g)
+        v = [p] + [rnd.uniform(-1, 1) * min(-p, q) * 2.0**-rnd.randint(0, 90)
+                   for _ in range(5)] + [q]
+        for x, r in zip(v[1:-1], rescale(np.array([v]), l, u)[0, 1:-1]):
+            e_ = F(x) * F(u) / F(q)
+            # Not tiny: up to 20 bits may have cancelled.
+            rel = 4 if abs(x) < 2.0**-20 * min(-p, q) else 2**24
+            assert abs(F(float(r)) - e_) <= rel * U * abs(e_) + tiny
     # Single: the ends are l and u rounded to single.
     for _ in range(300):
         l, u = sorted((rnd.uniform(-1, 1), rnd.uniform(-1, 1)))
@@ -324,6 +433,6 @@ def check_rescale():
     refuses(rescale, a + 1j)
 
 
-for test in (check_null, check_zscore, check_rescale):
+for test in (check_null, check_zscore, check_zscore_mixed, check_rescale):
     test()
     print(test.__name__, "ok")

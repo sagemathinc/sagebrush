@@ -23,7 +23,7 @@ for (const part of ["fixed", "count", "single", "computed", "chains", "chains1",
 test("the rank rule and the basic solution", () => cases("rank", [], /^\d+ checks passed$/m));
 test("mat2str's text read back", () => cases("mat2str", [], /^\d+ checks passed$/m));
 test("interp1's lines and ppval", () => cases("interp", [], /^ok test_size$/m));
-test("null(A,'r'), zscore, rescale", () => cases("rescale", [], /^check_null ok\ncheck_zscore ok\ncheck_rescale ok$/m));
+test("null(A,'r'), zscore, rescale", () => cases("rescale", [], /^check_null ok\ncheck_zscore ok\ncheck_zscore_mixed ok\ncheck_rescale ok$/m));
 test("spy's plan", () => cases("spy", [], /^all passed$/m));
 test("subplot's positions", () => cases("subplot", [], /^all checks passed$/m));
 test("the texts of sqrtm, logm and funm", () => cases("matfun_texts", [], /^ok: 11 texts, 4 rules$/m));
