@@ -17,6 +17,7 @@ import { b64u } from "../src/relay/wire.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { openOutsideConns, registerOutsideVerbs } from "../src/verbs/outside.ts";
 import { mkChats } from "./chats-kit.mjs";
+import { budget } from "../src/link/budget.ts";
 import { check, tempHome } from "./kit.mjs";
 import { P1, person } from "./outside-kit.mjs";
 
@@ -42,6 +43,8 @@ async function run(seed, steps, log = false) {
   }
   const kill = (h) => { h.up = false; h.run++; h.M.stop(); for (const c of [...h.conns]) c.end(1006, "killed"); h.chats.restart(); };
   let seq = 0;
+  /** Marked as read by its agent; and it stays so. */
+  const read = new Set(), unread = new Set(), still = () => { for (const k of read) if (P.disk.ins.has(k) && !P.disk.ins.get(k).read) unread.add(k); }, mark = (which) => { still(); try { for (const k of P.p.done(which).done) read.add(k); } catch {} };
   /** The connection of the program to a host, as link/dialhost.ts makes one: any answer may be lost, and the line with it. */
   const dial = (life) => async ({ to, onNote }) => {
     const h = hosts.find((x) => x.id === to.id); await sleep(rnd() * 3);
@@ -51,10 +54,11 @@ async function run(seed, steps, log = false) {
     const ctx = { peer: { kind: "outside", id: key }, protocol: 1, signal: new AbortController().signal, conn: { key, via: "relay", id: `c${++seq}`, paired: true, pair() {}, notify: (m, p) => { if (over) return false; setTimeout(() => { if (!over && life.on) onNote(m, p); }, rnd() * 2); return true; }, onClose: (f) => { hooks.push(f); } } };
     const call = (m, p = {}) => new Promise((done) => {
       if (over || !life.on) { done({ closed: over ?? { code: 1006, reason: "" } }); return; }
+      if (m === "outside.hello" && maybe(0.3)) setTimeout(() => { if (life.on) mark("all"); }, 1);
       waits.add(done); const wire = JSON.stringify(p), fin1 = (r) => { if (waits.delete(done)) done(r); };
       setTimeout(async () => {
         // (lost on its way there, or its answer on the way back)
-        if (over || h.run !== run) return; if (maybe(W.lose ?? 0)) { c.end(1006, "cut"); return; }
+        if (over || h.run !== run) return; if (maybe(Math.max(W.lose ?? 0, m === "outside.took" ? 0.2 : 0))) { c.end(1006, "cut"); return; }
         const r = await table.call(m, JSON.parse(wire), ctx);
         said.push(`h${h.i} run ${run} ${ctx.conn.id} ${m} ${wire.slice(0, 700)} => ${JSON.stringify(r).slice(0, 700)}`);
         if (over || h.run !== run) return; if (maybe(W.lose ?? 0)) { c.end(1006, "cut"); return; }
@@ -70,7 +74,7 @@ async function run(seed, steps, log = false) {
     const life = { on: true }, disk = openDisk(pdir, (l) => said.push(`disk ${l}`));
     for (const k of ["in", "out", "know"]) { const f = disk[k]; disk[k] = (v) => { if (!life.on) throw new Error("dead"); if (P.full) throw new Error("ENOSPC: no space left on device"); if (P.die && !--P.die) { if (maybe(0.5)) f(v); life.on = false; W.kills = (W.kills ?? 0) + 1; throw new Error("killed"); } return f(v); }; }
     P.life = life; P.disk = disk;
-    P.p = openProgram({ disk, keys: K, version: "t", log: (l) => said.push(`p ${l}`), now, dial: dial(life), times: { retryMs: 12, awayMs: 12, laterMs: 8, waitMs: 25, sleepMs: 20 } });
+    P.p = openProgram({ disk, keys: K, version: "t", log: (l) => said.push(`p ${l}`), now, dial: dial(life), budget: () => budget(1e9, 1e9), times: { retryMs: 12, awayMs: 12, laterMs: 8, waitMs: 25, sleepMs: 20 } });
   }
   for (const h of hosts) { mkdirSync(join(dir, `h${h.i}`), { recursive: true }); up(h); for (const k of [0, 1]) { const c = `${"abcd"[h.i * 2 + k]}`.repeat(16); h.chats.add(c); h.M.setAgent(c, { handle: `agent-${h.i}${k}`, tags: [P1] }); h.agents.push({ h, c, handle: `agent-${h.i}${k}` }); } }
   start();
@@ -90,7 +94,7 @@ async function run(seed, steps, log = false) {
     else if (x < 0.82) { P.die = 1 + Math.floor(rnd() * 8); }
     else if (x < 0.86) { const h = pick(hosts); if (h.up) h.M.setPaused(!h.M.isPaused()); }
     else if (x < 0.9) { for (const h of hosts) for (const c of [...h.conns]) c.end(1006, "cut"); W.cut = maybe(0.5); }
-    else if (x < 0.94) { if (P.life.on) try { P.p.done(maybe(0.5) ? "all" : [1 + Math.floor(rnd() * 40)]); } catch {} }
+    else if (x < 0.94) { if (P.life.on) mark(maybe(0.5) ? "all" : [1 + Math.floor(rnd() * 40)]); }
     else if (x < 0.95) P.full = !P.full && maybe(0.5);
     else if (x < 0.97) { const h = pick(hosts); h.full = !h.full && maybe(0.5); chmodSync(join(dir, `h${h.i}`), h.full ? 0o500 : 0o700); }
     else if (x < 0.99) { const m = pick([...P.disk.outs.values()].slice(-6)); if (m && P.life.on) P.p.drop(m.id); }
@@ -104,7 +108,8 @@ async function run(seed, steps, log = false) {
   // (as a command does whose program was killed before it answered: it asks again, with its id for the send)
   for (const r of out) if (!r.none && !r.a) { r.late = true; r.a = await P.p.send(r.names, r.text, r.o); }
   const quiet = () => [...P.disk.outs.values()].every((m) => m.state === "over") && hosts.every((h) => !h.M.held().length);
-  for (let k = 0; k < 400 && !quiet(); k++) { W.t += 61_000; for (const a of agents) { a.h.chats.finish(a.c); a.h.D.happened(a.c); } for (const h of hosts) h.M.setPaused(false); P.p.kick(); await sleep(15); }
+  // (a long run leaves a lot to bring)
+  for (let k = 0; k < Math.max(400, steps) && !quiet(); k++) { W.t += 61_000; for (const a of agents) { a.h.chats.finish(a.c); a.h.D.happened(a.c); } for (const h of hosts) h.M.setPaused(false); P.p.kick(); await sleep(15); }
   await sleep(60);
 
   // ---- what it came to
@@ -130,6 +135,7 @@ async function run(seed, steps, log = false) {
     if (c && told && !/may not/.test(told)) bad.push(["called undelivered, and it came", r.text, told]);
     if (c) fine++;
   }
+  still(); if (unread.size) bad.push(["marked as read, and unread again", [...unread]]);
   for (const a of agents) if (!inOrder(mine.filter((m) => m.from === `${a.handle}@${a.h.place}`).map((m) => m.text))) bad.push(["out of order here", a.handle]);
   void idHere;
   P.p.stop(); for (const h of hosts) h.M.stop();

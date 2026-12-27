@@ -470,7 +470,12 @@ try {
   M6.stop(); M6 = open("r2-6", c6, { alert: (c, x) => al.push(x) });
   M6.send(A1, "beta", "after restart, same minute");
   ok(al.filter((x) => /30 messages in a minute/.test(x)).length === 1, "the person is told once per window, across a restart", al);
-  M6.stop();
+  // (the clock is put back an hour: what's dated ahead of it is no reason to hold a message back, or to say nothing)
+  t += 61_000; const f1 = M6.send(A1, "beta", "ready?"); t += 30_000 - 3_600_000; const n6 = c6.sent.length, f2 = M6.send(A1, "beta", "ready?");
+  ok(/^Delivered to @beta\.$/.test(f1) && /^Delivered to @beta\.$/.test(f2) && c6.sent.length === n6 + 1, "the clock was put back an hour since the same text was sent: it's a new message", [f1, f2]);
+  for (let i = 0; i <= 31; i++) M6.send(A1, "beta", `distinct again ${i} ${"y".repeat(i % 5)}`);
+  ok(al.filter((x) => /30 messages in a minute/.test(x)).length === 2, "…and the person is told of a limit, though they were told of one at a time that's ahead now", al);
+  t += 3_600_000; M6.stop();
 }
 
 // ---- the final review round ("r3-N:" its finding): on the real conversations, with the stand-in agent

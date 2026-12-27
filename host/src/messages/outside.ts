@@ -83,7 +83,8 @@ export function openDesk(c: Core, away: ReturnType<typeof openAway>, o: Outsider
     const told = m.text === text ? "" : MASKED, paused = c.state().paused, there = o!.connected(x.id);
     if (paused || !there) away.tell(m.id, { later: "" }); else o!.tell(x.id);
     const r = await end;
-    if ("no" in r) return `Not delivered: ${r.no}`;
+    // (its program was given it, and nobody can say whether it came)
+    if ("no" in r) return `${r.unsure ? "It may not have been delivered" : "Not delivered"}: ${r.no}`;
     if ("ok" in r) return `Delivered to ${to}: it's on its computer.${told}`;
     return `Held: ${paused ? "the person paused messages between agents on this host" : there ? "it's on its way" : `${to} isn't connected now${lastSeen(x.id)}`}. It goes as soon as it can.${m.expires ? ` If that isn't by ${new Date(m.expires).toISOString().slice(0, 16).replace("T", " ")} UTC, it's discarded.` : ""}${told}`;
   }

@@ -33,7 +33,7 @@ import { stateWords } from "./words.ts";
 
 export type Times = { pingMs: number; retryMs: number; awayMs: number; waitMs: number; laterMs: number; sleepMs: number };
 const TIMES: Times = { pingMs: DEFAULTS.hostPingMs, retryMs: 60_000, awayMs: 5 * 60_000, waitMs: 10_000, laterMs: 30_000, sleepMs: 5000 };
-export type ProgramOptions = { disk: Disk; keys: HostKeys; version: string; log: (s: string) => void; now?: () => number; times?: Partial<Times>; dial?: (o: DialOptions) => ReturnType<typeof dialHost> };
+export type ProgramOptions = { disk: Disk; keys: HostKeys; version: string; log: (s: string) => void; now?: () => number; times?: Partial<Times>; /** calls to one host */ budget?: () => Budget; dial?: (o: DialOptions) => ReturnType<typeof dialHost> };
 
 /** One of the person's hosts. why: why it isn't connected; refused: that's its word (verbs/device.ts hello: data.reason) */
 type Line = { key: string; id: string; name: string; call?: HostCall; /** …and it took its hello */ on?: boolean; budget: Budget; dialing?: boolean; tries: number; last: number; timer?: ReturnType<typeof setTimeout>; ping?: ReturnType<typeof setInterval>; why?: string; refused?: string; since?: number; /** how far its clock is from this one, in ms */ off?: number; run?: { again: boolean; all: boolean; first: boolean } };
@@ -50,6 +50,8 @@ export function openProgram(o: ProgramOptions) {
   const { disk, keys, log } = o, now = o.now ?? Date.now, T = { ...TIMES, ...o.times }, me = b64u(keys.noise.raw), dial = o.dial ?? dialHost;
   const lines = new Map<string, Line>(), heard = new Set<() => void>();
   let stopped = false, trouble = "";
+  /** the hosts that are asked again after a while (later) */
+  const laters = new Map<string, { all: boolean; t: ReturnType<typeof setTimeout> }>();
   /** Something changed that a command may wait for. */
   const stir = () => { for (const f of [...heard]) f(); };
   const wait = (is: () => boolean, ms: number, signal?: AbortSignal) => new Promise<void>((done) => {
@@ -57,8 +59,8 @@ export function openProgram(o: ProgramOptions) {
     const end = () => { heard.delete(f); clearTimeout(t); signal?.removeEventListener("abort", end); done(); }, f = () => { if (stopped || is()) end(); }, t = setTimeout(end, ms);
     heard.add(f); signal?.addEventListener("abort", end);
   });
-  /** What's written, or why it can't be: a disk that's full stops only that. */
-  const written = (f: () => void): boolean => { try { f(); if (trouble) { trouble = ""; log("its folder can be written again"); } return true; } catch (e) { const why = theirLine((e as Error).message); if (why !== trouble) log(`its folder can't be written: ${why}`); trouble = why; return false; } };
+  /** What's written, or why it can't be: a disk that's full stops only that, and what wasn't done for it is tried again. */
+  const written = (f: () => void): boolean => { try { f(); if (trouble) { trouble = ""; log("its folder can be written again"); } return true; } catch (e) { const why = theirLine((e as Error).message); if (why !== trouble) log(`its folder can't be written: ${why}`); trouble = why; for (const l of lines.values()) later(l, true); return false; } };
 
   // ---- whose hosts, and whether it's let in
   const kept = (): Kept[] => disk.known.records.map((r) => ({ id: idOf(r.rec), rec: r.rec, person: r.person, since: 0 }));
@@ -86,7 +88,7 @@ export function openProgram(o: ProgramOptions) {
     if (stopped) return;
     const hosts = disk.me.left ? new Map() : linkedHosts(all.filter((k) => isSigned(k.rec.by)), whose());
     for (const l of [...lines.values()]) if (hosts.get(l.key)?.id !== l.id) { lines.delete(l.key); clearTimeout(l.timer); clearInterval(l.ping); l.call?.close(1000, "not one of the person's hosts any more"); }
-    for (const [key, h] of hosts) { const l = lines.get(key); if (l) l.name = h.name; else { const n: Line = { key, id: h.id, name: h.name, budget: budget(DEFAULTS.hostCallBurst * 0.9, DEFAULTS.hostCallsPerMinute * 0.9), tries: 0, last: -Infinity }; lines.set(key, n); soon(n, 0); } }
+    for (const [key, h] of hosts) { const l = lines.get(key); if (l) l.name = h.name; else { const n: Line = { key, id: h.id, name: h.name, budget: o.budget?.() ?? budget(DEFAULTS.hostCallBurst * 0.9, DEFAULTS.hostCallsPerMinute * 0.9), tries: 0, last: -Infinity }; lines.set(key, n); soon(n, 0); } }
     // (what was for one that's gone: known before anything else is asked, or never)
     for (const m of disk.outs.values()) if (m.state !== "over" && ![...lines.values()].some((l) => l.id === m.host)) {
       const had = m.state === "there" && (m.became?.state === "started" || m.became?.state === "starting");
@@ -146,7 +148,8 @@ export function openProgram(o: ProgramOptions) {
     }
     // (the ticket on disk before anything else: a program started again shows the last one)
     if (!written(() => disk.know({ called: String(x.me?.called ?? disk.me.name), projects: Array.isArray(x.me?.projects) ? x.me.projects : [], hosts: { ...disk.known.hosts, [l.id]: { ...saidBy(l.id), id: l.id, name: l.name, place: theirLine(x.host?.place) || l.name, ticket: String(x.ticket), ...(x.twice ? { twice: Number(x.twice) } : {}), at: now() } } }))) { l.call = undefined; clearInterval(l.ping); r.close(1000, "no room"); l.why = "this computer's disk can't be written"; soon(l, T.retryMs); stir(); return; }
-    for (const m of have) written(() => disk.in({ ...m, told: true }));
+    // (as they are now: they may have been marked as read since it asked)
+    for (const { n } of have) { const m = disk.ins.get(n); if (m) written(() => disk.in({ ...m, told: true })); }
     l.on = true; l.since = now(); l.refused = l.why = undefined; l.off = Number.isFinite(x.host?.time) ? x.host.time - now() : undefined;
     log(`connected to ${placeOf(l)}`);
     if (x.twice) notice(`twice ${l.id} ${x.twice}`, `This agent's key was used from another place (${placeOf(l)} saw it at ${new Date(Number(x.twice)).toISOString().slice(0, 16).replace("T", " ")} UTC): a copy of its folder, or one put back from a backup. If you don't know of one, tell the person.`);
@@ -163,7 +166,7 @@ export function openProgram(o: ProgramOptions) {
     const r = (l.run = { again: true, all: everything, first });
     void (async () => {
       try { while (r.again && l.on && !stopped) { const { all: a, first: f } = r; r.again = r.all = r.first = false; await pass(l, a, f); } }
-      catch (e) { log(`with ${placeOf(l)}: ${theirLine((e as Error).message)}`); }
+      catch (e) { log(`with ${placeOf(l)}: ${theirLine((e as Error).message)}`); later(l); }
       finally { l.run = undefined; stir(); }
     })();
   }
@@ -182,7 +185,10 @@ export function openProgram(o: ProgramOptions) {
     await give(l);
     await take(l);
     const read = [...disk.ins.values()].filter((m) => m.host === l.id && m.read && !m.readTold);
-    for (let i = 0; i < read.length; i += ASK) if ((await ask(l, "outside.done", { ids: read.slice(i, i + ASK).map((m) => m.id) })).result) for (const m of read.slice(i, i + ASK)) written(() => disk.in({ ...disk.ins.get(m.n)!, readTold: true }));
+    for (let i = 0; i < read.length; i += ASK) {
+      if (!(await ask(l, "outside.done", { ids: read.slice(i, i + ASK).map((m) => m.id) })).result) { later(l); break; }
+      for (const m of read.slice(i, i + ASK)) written(() => disk.in({ ...disk.ins.get(m.n)!, readTold: true }));
+    }
     if (first) disk.tidy();
   }
   async function askAgents(l: Line) {
@@ -218,9 +224,9 @@ export function openProgram(o: ProgramOptions) {
     const l1 = mine(l.id).filter((m) => m.went);
     for (let i = 0; i < l1.length; i += ASK) {
       const part = l1.slice(i, i + ASK), r = (await ask(l, "outside.became", { messages: part.map((m) => ({ id: m.id, to: m.to })) })).result?.states;
-      if (!Array.isArray(r) || r.length !== part.length) return false;
+      if (!Array.isArray(r) || r.length !== part.length) { later(l); return false; }
       // (it isn't there: it never came, or was dropped as its host stopped. It goes, in its place)
-      part.forEach((m, k) => { if (r[k]) settle(m, r[k]); else { const { went: _w, became: _b, ...v } = m; written(() => disk.out({ ...v, state: "waits" })); } });
+      part.forEach((m0, k) => { const m = disk.outs.get(m0.n); if (!m || m.state === "over") return; if (r[k]) settle(m, r[k]); else { const { went: _w, became: _b, ...v } = m; written(() => disk.out({ ...v, state: "waits" })); } });
     }
     return true;
   }
@@ -235,7 +241,7 @@ export function openProgram(o: ProgramOptions) {
       if (!written(() => disk.out({ ...m, went: true }))) return;
       const before = l1.filter((x) => x.to === m.to && x.n < m.n && x.state === "there" && x.became?.state !== "started").at(-1);
       const r = (await ask(l, "outside.send", { id: m.id, to: m.to, text: m.text, ...(before ? { after: before.id } : {}) })).result, v = disk.outs.get(m.n)!;
-      if (!r) { stir(); return; }
+      if (!r) { later(l); stir(); return; }
       if (typeof r.state === "string") { settle(v, r); continue; }
       if (r.no !== undefined) { if (!end(v, { no: said(NO, r.no) })) return; continue; }
       // (not now: it stays first of those to that agent)
@@ -245,15 +251,21 @@ export function openProgram(o: ProgramOptions) {
       off.add(m.to); later(l); stir();
     }
   }
-  /** What a host doesn't take now is tried again after a while. */
-  const laters = new Map<string, ReturnType<typeof setTimeout>>();
-  function later(l: Line) { if (!laters.has(l.id) && !stopped) laters.set(l.id, setTimeout(() => { laters.delete(l.id); if (l.on) go(l); }, T.laterMs)); }
+  /** What a host doesn't take now, or didn't answer, or couldn't be written here, is tried again after a while. */
+  function later(l: Line, everything = false) {
+    const on = laters.get(l.id);
+    if (on) { on.all ||= everything; return; }
+    if (stopped) return;
+    const x = { all: everything, t: setTimeout(() => { laters.delete(l.id); const y = lineOf(l.id); if (y?.on) go(y, x.all); }, T.laterMs) };
+    laters.set(l.id, x);
+  }
 
   // ---- to it
   async function take(l: Line) {
     for (let more = true; more && l.on; ) {
       const r = (await ask(l, "outside.take")).result;
-      if (!Array.isArray(r?.messages) || !r.messages.length) return;
+      if (!Array.isArray(r?.messages)) { later(l); return; }
+      if (!r.messages.length) return;
       const got: string[] = [];
       for (const m of r.messages as Given[]) {
         if (typeof m?.id !== "string" || typeof m.text !== "string" || typeof m.from !== "string") continue;
@@ -266,7 +278,7 @@ export function openProgram(o: ProgramOptions) {
         got.push(m.id);
       }
       if (!got.length) { later(l); return; }
-      if (!(await ask(l, "outside.took", { ids: got })).result) return;
+      if (!(await ask(l, "outside.took", { ids: got })).result) { later(l); return; }
       const ids = new Set(got);
       for (const m of [...disk.ins.values()]) if (m.host === l.id && ids.has(m.id) && !m.told) written(() => disk.in({ ...m, told: true }));
       more = r.more === true || got.length < r.messages.length;
@@ -411,7 +423,7 @@ export function openProgram(o: ProgramOptions) {
       const ok = m.state === "waits" && !m.went && written(() => disk.out({ ...m, state: "over", why: undefined, no: "you took it back" }));
       return { id: m.id, to: name1(m), ok, state: ok ? "Taken back: it doesn't go." : `Not taken back: ${words(m)}` };
     }),
-    stop() { stopped = true; clearInterval(clock); clearInterval(hourly); for (const t of laters.values()) clearTimeout(t); for (const l of lines.values()) { clearTimeout(l.timer); clearInterval(l.ping); l.call?.close(1000, "the program is stopping"); } stir(); },
+    stop() { stopped = true; clearInterval(clock); clearInterval(hourly); for (const x of laters.values()) clearTimeout(x.t); for (const l of lines.values()) { clearTimeout(l.timer); clearInterval(l.ping); l.call?.close(1000, "the program is stopping"); } stir(); },
   };
 }
 /** Why a host doesn't let it in, for the agent. */
