@@ -735,9 +735,35 @@ class SeriesRing_(_ParentMethods):
                 and not _coerces_into(x, self._base) and _variable_of(x) in (None, self._name))
 
     def __contains__(self, x):
+        """Whether x is an element of this ring.  A Laurent series is no element of a ring of power series, one
+        without negative powers neither, but where the coefficients hold it.
+
+        rewritten from public sources: printed answers of Sage 10.10.
+
+        EXAMPLES::
+
+            sage: z = LaurentSeriesRing(QQ, 'z').gen(); R = QQ[['z']]
+            sage: 1 + z + O(z^3) in R, 1 + z in R, R(1 + z + O(z^3)) in R, R.gen() in z.parent()
+            (False, False, True, True)
+            sage: 1 + I in CC[['z']], 1 + I in QuadraticField(-1, 'j')[['z']], 1 + I in R
+            (True, True, False)
+        """
+        z = _gaussian_number(self, x)
+        if z is not x:
+            from _sage_series_coerce import converter, embeds
+            K, i = _numbers_under(self), z.parent().gen()
+            try:
+                if embeds(K) and converter(i.parent(), K)(i) is not None:
+                    return True  # (a + b*I, where the coefficients have the number I)
+            except NotImplementedError:
+                pass
         if _foreign_symbol(x, self._base):
             return False  # (a symbolic q converts, but is not equal to the series q)
         if isinstance(x, Series) and not self._laurent:
+            if x._R._laurent:
+                from _sage_series_coerce import _holds_series
+                if not _holds_series(self._base, x._R):
+                    return False
             B, S = _bottom_ring(self), _bottom_ring(x._R)
             T = _residue_ring(B, S) if _residues(S) else False
             if T is not False and T != B:
@@ -865,6 +891,64 @@ def _tower_under(B):
     from _sage_common_ring import layered
     B = B.ring() if type(B).__name__ == "_FractionField" else B
     return layered(B) and (layered(B.base_ring()) or _series_base(B.base_ring()))
+
+
+def _gaussian_number(R, o):
+    """The operand o beside series in R: a number a + b*I, a and b rational, that was made from I and rational numbers
+    is an element of the number field Q(I), I the imaginary unit, though it is written as a symbolic expression.  Any
+    other o, and every o beside symbolic coefficients, is returned as it is: SR(2)*I, sqrt(-4) and pi are symbolic.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: q = CC[['q']].gen(); q + 2*I, (1 + I)*q - 1, q == 2*I
+        (2.00000000000000*I + 1.00000000000000*q, -1.00000000000000 + (1.00000000000000 + 1.00000000000000*I)*q, False)
+        sage: t = QQ[['t']].gen(); t/(2*I), (t + I^2).parent()
+        (-1/2*I*t, Power Series Ring in t over Number Field in I with defining polynomial x^2 + 1 with I = 1*I)
+        sage: vector([t, 1])*(1 + I), (1 + I)/(1 - t + O(t^3))
+        (((I + 1)*t, I + 1), I + 1 + (I + 1)*t + (I + 1)*t^2 + O(t^3))
+        sage: i = QuadraticField(-1, 'i').gen(); CC[['t']].gen() + i/2, (QQbar[['t']].gen()*(1 - i))[1]
+        (0.500000000000000*I + 1.00000000000000*t, -I + 1)
+        sage: for c in (pi, SR(2)*I, sqrt(-4)):
+        ....:     try: t + c
+        ....:     except TypeError: print("TypeError")
+        TypeError
+        TypeError
+        TypeError
+    """
+    if type(o).__name__ != "Expression" or not getattr(o, "_gaussian", False) or _symbolic_base(R._base):
+        return o
+    from _sage_series_coerce import _quadratic
+    K, (a, b) = _numbers_under(R), o._gaussian_value().list()
+    q = _quadratic(K) if _number_field(K) else None
+    if q is not None and q[:3] == (1, 0, -4):
+        return K([a, b*q[3]])  # (Q(I) itself, whatever its generator, I or -I, is called)
+    return _sa().QuadraticField(-1, "I")([a, b])
+
+
+def _refuses_gaussian(R, z, op):
+    """Whether series in R have no operation op with the number z = a + b*I (_gaussian_number) though z*x is defined for
+    x in a larger ring: with polynomials over ZZ or QQ for coefficients z/x ("r/"), with their fractions z/x, and
+    everything but == when b is not 0.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: q = QQ['a'][['q']].gen(); (1 + q)/I
+        -I - I*q
+        sage: for f in (lambda: I/(1 + q), lambda: I + PowerSeriesRing(Frac(QQ['a']), 'q').gen()):
+        ....:     try: f()
+        ....:     except TypeError: print("TypeError")
+        TypeError
+        TypeError
+    """
+    B = R._base
+    fractions = type(B).__name__ == "_FractionField"
+    if not (fractions or _poly_base(B)) or _numbers_under(B) not in (_sa().ZZ, _sa().QQ):
+        return False
+    return op == "r/" or fractions and op != "==" and not z._is_rational()
 
 
 def _symbolic_factor(R, o):
@@ -1176,7 +1260,9 @@ def _vector_scaled(v, c, left, divide):
     quotient c's inverse as a Laurent series, or in the field of fractions of its own ring."""
     from _sage_matrix import SeriesVector
     import _sage_common_ring
-    R, C = v.base_ring(), _sage_common_ring._parent(c)
+    R = v.base_ring()
+    c = _gaussian_number(R, c)
+    C = _sage_common_ring._parent(c)
     if C is None:
         return NotImplemented
     if divide:
@@ -1452,6 +1538,12 @@ def _is_padic(B):
     return type(B).__name__ in ("pAdicRingCappedRelative", "pAdicFieldCappedRelative")
 
 
+def _padic_extension(B):
+    """Whether B is an unramified or an Eisenstein extension of Zp or Qp."""
+    return type(B).__name__ in ("UnramifiedExtensionRing", "UnramifiedExtensionField",
+                                "EisensteinExtensionRingCappedRelative", "EisensteinExtensionFieldCappedRelative")
+
+
 def _finite_base(B):
     return type(B).__name__ in ("IntegerModRing_", "FiniteField_ext", "ResidueField")
 
@@ -1690,9 +1782,12 @@ def _inexact(c):
     return hasattr(c, "_x") and type(c).__name__ in ("pAdicCappedRelativeElement", "EisensteinExtensionElement") and not c._x.is_exact_zero()
 
 
+_PADIC_ELEMENTS = ("pAdicCappedRelativeElement", "EisensteinExtensionElement", "UnramifiedExtensionElement")
+
+
 def _is_zero(c):
     # (a p-adic coefficient O(p^n) is kept, as Sage prints it: O(5)*T)
-    if hasattr(c, "_x") and type(c).__name__ in ("pAdicCappedRelativeElement", "EisensteinExtensionElement"):
+    if hasattr(c, "_x") and type(c).__name__ in _PADIC_ELEMENTS:
         return c._x.is_exact_zero()
     if isinstance(c, Series):
         return not c._c and c._prec is None  # (O(s^3) is kept too)
@@ -4662,7 +4757,7 @@ class Series:
         """
         if kwds or len(x) != 1:
             return self._call_by_name(x, kwds)
-        x = x[0]
+        x = _gaussian_number(self._R, x[0])
         if isinstance(x, Series) and _series_base(self._R._base):
             if _inner_variable(self._R, x._R):
                 return self._at_coefficient(x)
@@ -5069,7 +5164,11 @@ def _beside_vector(name, f):
     asked = "r/" if reflected and op == "/" else op
 
     def g(self, o):
-        R, t = self._R, type(o)
+        R, c = self._R, o
+        o = _gaussian_number(R, o)
+        if o is not c and _refuses_gaussian(R, o, asked):
+            raise self._refusal(o, op, reflected)
+        t = type(o)
         if op in "+-" and isinstance(o, _F) and _no_fraction(R, t):
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%s'" % (op, R, t.__name__))
         # (most operations: with a number, a coefficient or a series that leaves self in its ring)
@@ -5120,6 +5219,27 @@ def _beside_vector(name, f):
                 return NotImplemented
             r = o.__eq__(self)
             return r if r is NotImplemented or name == "__eq__" else not r
+        if kind in ("FractionFieldElement", "MFraction", "NumberFieldElement") and _padic_extension(_numbers_under(R)):
+            from _sage_series_coerce import beside_padic_extension
+            # (a number field has no map into the extensions of Qp)
+            pair = beside_padic_extension(self, o, asked) if kind != "NumberFieldElement" else None
+            if pair is None:
+                if op == "==":
+                    same = False
+                    if kind == "MFraction" and not R._laurent:  # (1/(1 + z) in QQ(z, w))
+                        n, d = o.numerator(), o.denominator()
+                        if {str(v) for v in n.variables() + d.variables()} <= {R._name}:
+                            try:
+                                same = self*R(d) == R(n)
+                            except (TypeError, ValueError, ArithmeticError):
+                                pass
+                    return same is (name == "__eq__")
+                raise self._refusal(o, op, reflected)
+            if asked == "/" and o != 0:
+                return pair[0]*pair[1]  # (the second is 1/o)
+            if asked == "r/" and self == 0:
+                raise ZeroDivisionError("division by a series that is not distinguishable from 0")
+            return getattr(pair[0], name)(pair[1])
         # fractions of polynomials beside a series, or in its coefficients: the common ring decides
         import _sage_common_ring
         if name == "__truediv__" and (_polynomial(o) or kind == "_TowerPolynomial") and not _integral_domain(_numbers_under(o.parent())):
@@ -5160,6 +5280,7 @@ def _beside_vector(name, f):
                 r = False  # (Laurent series and fractions in several variables have no common parent, as Sage)
         return not r if name == "__ne__" else r
     def equal(self, o):
+        o = _gaussian_number(self._R, o)
         from _sage_series_coerce import beside_intervals, over_series_polynomials, rests_on_rounding, same_by_names
         if type(o) is Series and o._R is not self._R:
             r = beside_intervals(self, o, True)
@@ -5231,7 +5352,7 @@ def _mono(name, e):
 
 def _term(c, e, name, laurent=False):
     """(negative, text) of the term c*x^e."""
-    if type(c).__name__ in ("pAdicCappedRelativeElement", "EisensteinExtensionElement"):
+    if type(c).__name__ in _PADIC_ELEMENTS:
         # (Sage: a p-adic coefficient is not atomic: it is parenthesized
         # whenever it shows a + or a -, as (O(5^-1))*T, and so is the
         # constant term of a Laurent series then)
