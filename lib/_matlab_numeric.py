@@ -360,6 +360,8 @@ def polyint_(p, k=0.0):
     c = _poly_row(p)
     n = c.size
     # (the constant may be complex, as the page says, also when p is real)
+    if _m._isnumlike(k) and _m._numel(k) > 1:
+        raise _err("polyint: the constant of integration must be a scalar, not %d values." % _m._numel(k))
     kv = _arr(k).reshape(-1)[0] if _m._isnumlike(k) and _arr(k).dtype.kind == "c" and _m._numel(k) else _scalar(k)
     r = np.zeros(n + 1, dtype=np.complex128 if isinstance(kv, (complex, np.complexfloating)) else c.dtype)
     r[:n] = c / np.arange(n, 0, -1)
@@ -563,7 +565,11 @@ def _spline_pp(x, y):
             order = 3
             f12 = (yv[1] - yv[0]) / (X[1] - X[0])
             f23 = (yv[2] - yv[1]) / (X[2] - X[1])
-            f123 = (f23 - f12) / (X[2] - X[0]) if abs(f23 - f12) > 2.0 ** -49 * abs(f12) else 0.0
+            # (a second difference within the rounding of the first is a straight line's: the two parts of a complex
+            # one apart, as either may be far smaller than the other)
+            bend = lambda a, b: b - a if abs(b - a) > 2.0 ** -49 * abs(a) else 0.0
+            f123 = (complex(bend(f12.real, f23.real), bend(f12.imag, f23.imag)) if np.iscomplexobj(yv) else bend(f12, f23)) \
+                / (X[2] - X[0])
             rows.append(np.array([[f123, f12 - f123 * (X[1] - X[0]), yv[0]]]))
         else:
             d = _m._spline_slopes(list(X), [float(t) for t in yv], dense) if not np.iscomplexobj(yv) else \
@@ -633,7 +639,39 @@ def _pchip_pp(x, y, name="pchip"):
     return X, C, dim, vec
 
 
-def _pp_or_values(builder, x, y, xq):
+def _ordinary(X, y, spline=False):
+    """whether a cubic through the values y (real) at the sorted points X has its slopes, and their products with the
+    steps, well inside the range of doubles. (With an infinity or NaN nothing is to be gained: True)"""
+    X, y = np.asarray(X, dtype=np.float64), np.asarray(y, dtype=np.float64)
+    if not (np.all(np.isfinite(X)) and np.all(np.isfinite(y))):
+        return True
+    top, h = float(np.max(np.abs(y))), np.diff(X)
+    if spline and h.size > 1 and max(float(np.max(h[1:] / h[:-1])), float(np.max(h[:-1] / h[1:]))) > 2.0 ** 20:
+        # (a step far smaller than the next: a spline's equations lose the digits of their ratio)
+        return False
+    return max(abs(float(X[0])), abs(float(X[-1]))) < 2.0 ** 200 and float(np.min(h)) > 2.0 ** -200 \
+        and (top == 0 or 2.0 ** -300 < top < 2.0 ** 300)
+
+
+def _wide_cubic(*args):
+    import _matlab_numeric_more  # (loaded here: only data far from 1 need it, and it isn't in MATLAB's start)
+    return _matlab_numeric_more._wide_cubic(*args)
+
+
+def _cubic_values(kind, X, y, qs, usual, slopes=None):
+    """the values at qs of the cubic interpolant kind through the real values y at the sorted points X: usual() in the
+    arithmetic of doubles, and _wide_cubic's where that leaves their range"""
+    if not _ordinary(X, y, kind == "spline") or slopes is not None and not _ordinary([0.0, 1.0], slopes):
+        return _wide_cubic(kind, X, y, qs, slopes)
+    r = usual()
+    if np.all(np.isfinite(X)) and np.all(np.isfinite(y)):
+        redo = (np.abs(qs) > 2.0 ** 200) & np.isfinite(qs)
+        if np.any(redo):
+            r[redo] = _wide_cubic(kind, X, y, qs[redo], slopes)
+    return r
+
+
+def _pp_or_values(kind, x, y, xq):
     # (single data give a single result, computed in double and rounded)
     # (the samples with a NaN value left out, for all the values at that site: the pages say that only generated code
     # keeps them)
@@ -650,11 +688,28 @@ def _pp_or_values(builder, x, y, xq):
             if S.size < 2:
                 raise _err("There must be at least two data sites whose values are not NaN.")
             sites = (_box(np.array(S.reshape((-1, 1)))), _unmat(Y))
-    X, C, dim, _ = builder(*sites)
+    builder = _spline_pp if kind == "spline" else lambda a, b: _pchip_pp(a, b, kind)
     if xq is None:
+        X, C, dim, _ = builder(*sites)
         return _pp(X, C, X.size - 1, C.shape[1], dims if len(dims) > 1 else dim, _m._float_class(x), _m._float_class(x, y))
     qs = _arr(xq).astype(np.float64).reshape(-1)
-    vals = _ppval(X, C, dim, qs)
+    parts = [Y.real, Y.imag] if np.iscomplexobj(Y) else [Y]
+    far = S.size > 1 and Y.shape[1] == S.size + 2 * ends and np.all(np.isfinite(S)) and np.all(np.isfinite(Y))
+    if far and not all([_ordinary(S, r[ends:r.size - ends], kind == "spline") and (not ends or _ordinary([0.0, 1.0], [r[0], r[-1]])) for P in parts for r in P]):
+        # (points, values or slopes far from 1)
+        _cubic_admit(kind, S.size, Y.shape[0], Y.shape[0] * len(parts), 0)
+        vals = [np.array([_wide_cubic(kind, S.tolist(), r[ends:r.size - ends].tolist(), qs, [float(r[0]), float(r[-1])] if ends else None)
+                          for r in P]) for P in parts]
+        vals = vals[0] if len(parts) == 1 else _m._cplx(*vals)
+    else:
+        X, C, dim, _ = builder(*sites)
+        vals = _ppval(X, C, dim, qs)
+        redo = (np.abs(qs) > 2.0 ** 200) & np.isfinite(qs)
+        if far and np.any(redo):
+            for i in range(dim):
+                v = [_wide_cubic(kind, S.tolist(), P[i, ends:P.shape[1] - ends].tolist(), qs[redo], [float(P[i, 0]), float(P[i, -1])] if ends else None)
+                     for P in parts]
+                vals[i, redo] = v[0] if len(v) == 1 else _m._cplx(*v)
     # (at a data site its value, which the piece that ends there only rounds to)
     k = np.minimum(np.searchsorted(S, qs), S.size - 1)
     at = S[k] == qs
@@ -669,12 +724,12 @@ def _single_of(r, *xs):
 
 @_bs("spline")
 def spline_(x, y, xq=None):
-    return _pp_or_values(_spline_pp, x, y, xq)
+    return _pp_or_values("spline", x, y, xq)
 
 
 @_bs("pchip")
 def pchip_(x, y, xq=None):
-    return _pp_or_values(_pchip_pp, x, y, xq)
+    return _pp_or_values("pchip", x, y, xq)
 
 
 @_bs("makima")
@@ -688,7 +743,7 @@ def makima_(x, y, xq=None):
             raise _err("makima: %s must be real%s." % (("x", ", without NaN") if a is x else ("xq", "")))
     if _m._numel(x) < 2:
         raise _err("makima: at least two data sites are needed.")
-    return _pp_or_values(lambda a, b: _pchip_pp(a, b, "makima"), x, y, xq)
+    return _pp_or_values("makima", x, y, xq)
 
 
 @_bs("ppval")

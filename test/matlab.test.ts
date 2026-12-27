@@ -150,7 +150,7 @@ test("arguments blocks: defaults, conversions, validators, name-value options", 
   r = a;
 end`);
   assert.match(code, /_m\.split_nv\(_a, 2, \["Scale"\]\)/);
-  assert.match(code, /if isinstance\(b, _m\.Undef\): b = _m\.hcat\(\[1\.0, 2\.0\]\)/);
+  assert.match(code, /if _m\._is_a\(b, _m\.Undef\): b = _m\.hcat\(\[1\.0, 2\.0\]\)/);
   assert.match(code, /_m\.arg_check\(a, None, "double", 1\)/);
   assert.match(code, /_m\.arg_check\(b, \[1, None\], None, 2\)/);
   assert.match(code, /_m\.validate\(lambda: _m\.call\(_m\.fn\("mustBePositive"\), \[_t\], 0\), "Scale"\)/);
@@ -261,8 +261,8 @@ test("reactive notebook: a MATLAB cell's definitions and references (src/dataflo
   assert.deepEqual(names("f(y)\n3 + 4\nans"), [[], ["f", "y"]]);
   assert.deepEqual(names("for k = 1:n\n  s = s + k;\nend"), [["k", "s"], ["n", "s"]]);
   // (audit B1299: names the translation spells another way or passes as text. A variable named like a Python
-  // keyword (_k_lambda), globals and locals too (Codex on #5367), and BaseException when the cell names it, which the
-  // translation's own handlers otherwise read; a string 'BaseException' does not name it)
+  // keyword (_k_lambda), globals and locals too (Codex on #5367), and BaseException only when the cell names it, not a
+  // string 'BaseException')
   assert.deepEqual(names("lambda = 1;"), [["lambda"], []]);
   assert.deepEqual(names("y = lambda;"), [["y"], ["lambda"]]);
   assert.deepEqual(names("disp(globals); y = locals;"), [["y"], ["disp", "globals", "locals"]]);
