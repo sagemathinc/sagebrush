@@ -4,20 +4,22 @@
 import { isSigned, topOf } from "../../../host/src/global/records";
 import type { Copy } from "./copy";
 
+/** `was`: the order it had, while it goes by the latest activity (no `ids`) */
+type Order = { ids: string[]; was?: string[] };
 export function openOrders(copy: Copy) {
-  const now = (of: string) => topOf(copy.of(of).filter((k) => k.rec.kind === "order" && k.person && isSigned(k.rec.by)))?.rec.data as { ids: string[] } | undefined;
+  const now = (of: string) => topOf(copy.of(of).filter((k) => k.rec.kind === "order" && k.person && isSigned(k.rec.by)))?.rec.data as Order | undefined;
   return {
     /** All there are, by the project's or the host's id. */
-    all(): Map<string, string[]> {
-      const out = new Map<string, string[]>();
-      for (const of of new Set([...copy.all()].filter((k) => k.rec.kind === "order").map((k) => k.rec.of))) { const d = now(of); if (d) out.set(of.slice(3), d.ids); }
+    all(): Map<string, Order> {
+      const out = new Map<string, Order>();
+      for (const of of new Set([...copy.all()].filter((k) => k.rec.kind === "order").map((k) => k.rec.of))) { const d = now(of); if (d) out.set(of.slice(3), { ids: d.ids, was: Array.isArray(d.was) ? d.was.filter((x) => typeof x === "string") : undefined }); }
       return out;
     },
-    /** null once it's kept, or why not. (What a later version of the page keeps in it stays.) No ids: by the latest activity. */
-    set: (id: string, ids: string[]): Promise<string | null> => copy.turn(async () => {
-      const of = `or-${id}`, was = now(of);
-      if (JSON.stringify(was?.ids ?? []) === JSON.stringify(ids)) return null;
-      try { await copy.make("order", of, { ...was, ids }, "person"); return null; } catch (e) { return String((e as Error)?.message ?? e); }
+    /** null once it's kept, or why not. (What a later version of the page keeps in it stays.) No ids: by the latest activity, and `last` is the order it had. */
+    set: (id: string, ids: string[], last: string[] = []): Promise<string | null> => copy.turn(async () => {
+      const of = `or-${id}`, { was, ...d } = now(of) ?? { ids: [] }, next = !ids.length && last.length ? last : undefined;
+      if (JSON.stringify([d.ids, was ?? []]) === JSON.stringify([ids, next ?? []])) return null;
+      try { await copy.make("order", of, { ...d, ids, ...(next ? { was: next } : {}) }, "person"); return null; } catch (e) { return String((e as Error)?.message ?? e); }
     }),
   };
 }

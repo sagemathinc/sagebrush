@@ -203,7 +203,8 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   const section = (k: unknown) => typeof k === "string" && (host === undefined ? /^(host|project):/.test(k) : k === `host:${host}`);
   edit(SIDE_ORDER_KEY, (v) => (Array.isArray(v) ? v.filter((k) => !section(k)) : v));
   edit(SIDE_FOLDED_KEY, (v) => without(v, section));
-  edit(AGENT_ORDER_KEY, (v) => without(v, host === undefined ? (k) => k !== "browser" : section));
+  // ("was:<part>": the order a part had before)
+  edit(AGENT_ORDER_KEY, (v) => without(v, (k) => { const part = k.replace(/^was:/, ""); return host === undefined ? part !== "browser" : section(part); }));
   // (by the hosts' names there, not their ids: every place but this browser and Cloud is one)
   if (host === undefined) edit(FILES_RECENT_KEY, (v) => (Array.isArray(v) ? v.filter((x) => /^(browser|cloud):/.test(String(x))) : v));
   // (…but what's kept of such text for after its tab is closed goes with a host forgotten too; `of`: an account's, of its

@@ -19,7 +19,7 @@ import { uiNext } from "./ui-flag";
 import { agoNode } from "./questions";
 import { SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
 import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
-import { arranged, byActivity, onAgentOrder, orderOf, type Place, place } from "./agent-order";
+import { arranged, byActivity, byHand, onAgentOrder, orderOf, type Place, place } from "./agent-order";
 import { listedIn, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
 import { onAccountHosts } from "./host-follow";
@@ -382,10 +382,9 @@ export function renderSidebar() {
         if (asked && cuts) asked.title += `, ${cuts.title}`;
         on.append(...both); marks.append(on);
       }
-      // (a computer's, or this browser's: only once its agents are in an order of the person's, to go back)
-      const more = pid || orderOf(s.key) ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: pid ? (emptyProject(pid) ? "About, rename, sort or remove this project" : "About, rename or sort this project") : `How the agents ${id ? "on" : "in"} ${s.name2} are sorted` }) : null;
+      const more = pid || uiNext() || orderOf(s.key) ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: pid ? (emptyProject(pid) ? "About, rename, sort or remove this project" : "About, rename or sort this project") : `How the agents ${id ? "on" : "in"} ${s.name2} are sorted` }) : null;
       // (a heading without one keeps its room, so that the counts are under one another)
-      if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => (pid ? projectMenu(pid, more) : sectionMenu(s.key, more, (item) => sortBack(s.key, item))); }
+      if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => (pid ? projectMenu(pid, more) : sectionMenu(s.key, more, (item) => sortItem(s.key, item))); }
       head.append(caret, name, ...(marks ? [marks] : []), ...waits, ...(upd ? [upd] : []), ...(busy ? [busy] : []), ...(s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count), title: `${s.count} ${s.count === 1 ? "agent" : "agents"}` })] : []), ...(more ? [more] : groups.length || sections.some((x) => orderOf(x.key)) ? [Object.assign(document.createElement("span"), { className: "tmore-room" })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
@@ -630,9 +629,18 @@ function dragRow(e: PointerEvent, wrap: HTMLElement, t: Thread, lift: () => void
 }
 /** A finger is held on a row: from then on it doesn't scroll the list. */
 let fingerHeld = false;
-/** A part's ⋯: what goes back to the order by the latest activity, while it has one of the person's. */
-export function sortBack(part: string, item: (label: string, f: () => void) => void) {
-  if (orderOf(part)) item(part === "browser" ? "Sort by newest" : "Sort by latest activity", () => { order = new Map(); byActivity(part); });
+/** A part's ⋯: by the latest activity (ticked: it is now), or in the person's own order: the one it had, else as it is now. */
+export function sortItem(part: string, item: (label: string, f: () => void, danger: boolean, on: boolean) => void) {
+  const on = !orderOf(part);
+  item(part === "browser" ? "Sort by newest" : "Sort by latest activity", () => {
+    // (changed in another browser while the menu was open: it is as this press wants it)
+    if (on !== !orderOf(part)) return;
+    // (as the list shows them: it keeps still under the pointer, whatever they do)
+    const all = drawn(), i = all.findIndex((x) => x.matches(".thost") && x.dataset.key === part), rows = i < 0 ? [] : partAt(all, i).in.flatMap((x) => (x.matches(".trow") ? idIn(x) ?? [] : []));
+    order = new Map();
+    if (!on) byActivity(part);
+    else if (byHand(part, rows)) toast("The agents stay in this order now. Drag one to move it.", 5000);
+  }, false, on);
 }
 /** The sign of a project's coordinator, in words too. */
 export function leadSign(project: string): HTMLElement {

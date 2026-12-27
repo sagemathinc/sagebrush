@@ -126,7 +126,7 @@ try {
     set("sb-host-chat-lists-v1", { ${H.id}: [{ id: "${CHAT}", title: "Quiet moduli", agent: "claude", created: 1, updated: 2, last: 1, questions: [{ id: "q1", text: "Which vault first?", at: 3 }] }] });
     set("sb-host-answers-v1", { "${CHAT}/q1": { text: "the vault on the left", at: 3 } });
     set("sb-host-chat-pins-v1", { ${CHAT}: true });
-    set("sb-projects-v1", [{ id: "pj-${"v".repeat(16)}", name: "The vault project" }]); set("sb-side-folded", { "project:pj-${"v".repeat(16)}": true }); set("sb-agent-order-v1", { "project:pj-${"v".repeat(16)}": ["${CHAT}"], "host:${H.id}": ["${CHAT}"], unsaved: ["host:${H.id}"], browser: ["mine1"] });
+    set("sb-projects-v1", [{ id: "pj-${"v".repeat(16)}", name: "The vault project" }]); set("sb-side-folded", { "project:pj-${"v".repeat(16)}": true }); set("sb-agent-order-v1", { "project:pj-${"v".repeat(16)}": ["${CHAT}"], "host:${H.id}": ["${CHAT}"], "was:project:pj-${"v".repeat(16)}": ["${CHAT}"], "was:host:${H.id}": ["${CHAT}"], unsaved: ["host:${H.id}"], browser: ["mine1"] });
     set("sagebrush-agents-drafts-v1", { ...JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}"), ${CHAT}: "words for the lab box" });
     const id = "machine:${H.id}:/secret-plan.txt";
     set("sb-home-tabs-v1", { tabs: [{ id, kind: "code", title: "secret-plan.txt", path: "/secret-plan.txt", location: "machine:${H.id}" }], open: ${open ? "id" : "null"} });
