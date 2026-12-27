@@ -1,4 +1,14 @@
 {
+ "lib/_magma_everyday.py ::  :: _ENTRIES_MAX = 30 * 10 ** 6 # (about half a gigabyte of sequences) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "partitions listed: the memory of all their parts (30 million, about half a gigabyte of sequences), their number known before any is made"
+ },
  "lib/_magma_everyday.py ::  :: from _magma import (MReal, MRange, MSeq, MSet, MagmaError, _COLLECT_MAX, _Fraction, _NOVAL, _arg_error, _bad_types, #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -23,5 +33,25 @@
   },
   "owner": "Magma compatibility",
   "reason": "partitions and subsequences listed: the collection bound, their number known before any is made"
+ },
+ "lib/_magma_everyday.py :: _room_for_parts :: if count * each > _ENTRIES_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "partitions listed: the memory of all their parts (30 million, about half a gigabyte of sequences), their number known before any is made"
+ },
+ "lib/_magma_everyday.py :: _room_for_parts :: raise MagmaError(\"partitions of more than %d parts in all are not supported yet\" % _ENTRIES_MAX, \"'%s'\" % name) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "partitions listed: the memory of all their parts (30 million, about half a gigabyte of sequences), their number known before any is made"
  }
 }

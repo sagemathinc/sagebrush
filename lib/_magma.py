@@ -6639,7 +6639,8 @@ def _cmpeq(a, b):
     except Exception as e:
         if getattr(e, "_memory_refusal", False):
             raise
-        return a is b and _is_err(a)  # (error objects have no eq)
+        # (error objects and arrays have no eq)
+        return a is b and _is_err(a) or isinstance(a, _AssocBase) and isinstance(b, _AssocBase) and a.tag is b.tag
 
 
 def _same(a, b):
@@ -15236,6 +15237,8 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
     Insert (the declared universe, else that of an element); Magma's
     errors if not."""
     _no_poly_seq(name, s, x)
+    if isinstance(x, _AssocBase) and isinstance(s, MSeq) and isinstance(_first_defined(s), _AssocBase):
+        return x  # (arrays of any indexes)
     u = getattr(s, "universe", None)
     if u is None and _POINTS:
         u = _points_space(s)
@@ -19107,7 +19110,7 @@ for _n in ("Parent", "Type", "ISA", "Sprint", "Sprintf", "Polynomial"):
 # is said by _field)
 for _n in ("Signature", "IntegralBasis", "ClassNumber", "ClassGroup", "UnitGroup", "Regulator", "UnitRank", "Decomposition"):
     _FF_SIGS[_n] = lambda a: False
-_FF_SIGS["AssociativeArray"] = lambda a: len(a) == 1 and isinstance(a[0], _MFinField)
+_FF_SIGS["AssociativeArray"] = lambda a: len(a) == 1 and isinstance(a[0], (_MFinField, _MFFPolyRing, _MFFVecSpace))
 for _n in ("ExactQuotient", "IsPower"):
     _FF_SIGS[_n] = lambda a: any(isinstance(x, _MFFPoly) or _is_ff(x) for x in a)
 _FF_SIGS["MaximalOrder"] = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly)
@@ -19116,10 +19119,12 @@ for _n in ("BaseRing", "CoefficientRing"):
 for _n in ("Basis", "Zero"):
     _FF_SIGS[_n] = lambda a: (len(a) == 1 and isinstance(a[0], _MFFVecSpace)) or None
 # (those that only move a collection's elements, or count them: any collection)
-for _n in ("Seqset", "SequenceToSet", "Set", "Setseq", "SetToSequence", "IsEmpty", "Remove", "Subsets"):
+for _n in ("Seqset", "SequenceToSet", "Set", "Setseq", "SetToSequence", "IsEmpty", "Remove", "Subsets", "Rotate",
+           "IsDefined", "Subsequences", "Permutations"):
     _FF_SIGS[_n] = lambda a: (_ff_collection(a) and all(map(_int, a[1:]))) or None
 for _n in ("Append", "Include", "Exclude", "Insert", "Index", "Position", "Reverse", "Multiplicity"):
     _FF_SIGS[_n] = _ff_collection
+_FF_SIGS["Partition"] = lambda a: _ff_collection(a) or None
 
 
 for _n in _CURVES + ["EllipticCurve"]:

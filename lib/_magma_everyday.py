@@ -330,54 +330,72 @@ def NumberOfPartitions(*args):
     return _count_partitions(args[0])
 
 
-def _partitions(name, n, parts, k=None):
-    """The partitions of n into parts from a decreasing list (into k of them), the largest first."""
-    # (can[i][m]: how many there are of m with parts from i on; with k, of m into j parts: no branch is empty, and
-    # their number is known before any is made)
-    out, cur = [], []
-    memo = {}
+_ENTRIES_MAX = 30 * 10 ** 6  # (about half a gigabyte of sequences)
 
-    def count(i, m, j):
-        if m == 0:
-            return int(j in (None, 0))
-        if i == len(parts) or j == 0:
-            return 0
-        key = (i, m, j)
-        if key not in memo:
-            memo[key] = count(i + 1, m, j) + (count(i, m - parts[i], None if j is None else j - 1) if parts[i] <= m else 0)
-        return memo[key]
 
-    todo = [(0, n, k)]
-    # (filled from the last part on and by m upwards, so that count nests no deeper than one step)
-    for i in range(len(parts) - 1, -1, -1):
-        for m in range(1, n + 1):
-            for j in ((None,) if k is None else range(k + 1)):
-                count(i, m, j)
-    _room(name, count(0, n, k))
+def _part_counts(name, n, parts, k=None):
+    """The number of partitions of n into parts from an increasing list (into k of them), or a refusal as soon as some
+    of the parts alone give more than fit: the coefficients of the product of 1/(1 - y x^p), one factor at a time,
+    each power of y one large integer with a slot of w bits for each x^m."""
+    rows, w, ways = [1] + [0] * (k or 0), 1, 0
+    for t, p in enumerate(parts, 1):
+        # (at most prod (n/p + 1) ways for the parts so far, t^k ways to choose k of t, and 2^(4 sqrt n) partitions at all)
+        ways += (n // p + 1).bit_length()
+        need = min(ways, 4 * _math.isqrt(n) + 4, ways if k is None else k * t.bit_length()) + 1
+        if need > w:
+            rows, w = [_spread(r, w, max(need, 2 * w), n) for r in rows], max(need, 2 * w)
+        mask = (1 << (n + 1) * w) - 1
+        if k is None:
+            q = p
+            while q <= n:  # (1/(1 - x^p) = (1 + x^p)(1 + x^2p)(1 + x^4p) ...)
+                rows[0] = (rows[0] + (rows[0] << q * w)) & mask
+                q *= 2
+        else:
+            for j in range(1, k + 1):
+                if rows[j - 1]:
+                    rows[j] = (rows[j] + (rows[j - 1] << p * w)) & mask
+        _room(name, rows[-1] >> n * w)
+    return rows[-1] >> n * w
 
-    def walk(i, m, j):
-        while True:
-            if m == 0:
-                if j in (None, 0):
-                    out.append(_m._seq(list(cur)) if cur else MSeq([], _m._ZZ))
-                return
-            while i < len(parts) and (parts[i] > m or not count(i, m - parts[i], None if j is None else j - 1)):
-                i += 1
-            if i == len(parts) or j == 0:
-                return
-            cur.append(parts[i])
-            yield i, m - parts[i], None if j is None else j - 1
-            cur.pop()
-            i += 1
 
-    # (a stack of the walks, not Python's: a partition can have thousands of parts)
-    stack = [walk(*todo[0])]
+def _room_for_parts(name, count, each):
+    """Refuse count partitions of at least `each` parts when their parts together are too many."""
+    if count * each > _ENTRIES_MAX:
+        raise MagmaError("partitions of more than %d parts in all are not supported yet" % _ENTRIES_MAX, "'%s'" % name)
+    return count
+
+
+def _spread(r, w, to, n):
+    """The n + 1 slots of w bits of r, in slots of `to` bits: halved again and again."""
+    def go(r, m):
+        if not r or m == 1:
+            return r
+        h = m // 2
+        return go(r & ((1 << h * w) - 1), h) | go(r >> h * w, m - h) << h * to
+    return go(r, n + 1)
+
+
+def _walk(n, k, choices):
+    """The partitions made of one choice of a part after another, choices(state, m, j) giving (part, next state), for
+    the rest m into j parts (None: any number); by a stack of its own, as a partition can have thousands of parts."""
+    if n == 0:
+        return _m._seq([MSeq([], _m._ZZ)] if not k else [])
+    out, cur, stack = [], [], [(n, k, choices(None, n, k))]
     while stack:
-        step = next(stack[-1], None)
+        m, j, it = stack[-1]
+        step = next(it, None)
         if step is None:
             stack.pop()
-        else:
-            stack.append(walk(*step))
+            if cur:
+                cur.pop()
+            continue
+        part, state = step
+        if part == m:
+            out.append(_m._seq(cur + [part]))
+            continue
+        cur.append(part)
+        j = None if j is None else j - 1
+        stack.append((m - part, j, choices(state, m - part, j)))
     return _m._seq(out)
 
 
@@ -392,20 +410,54 @@ def Partitions(*args):
     if k is None:
         # (p(n) grows with n: what p(100) has is past the room already)
         _room("Partitions", _count_partitions(min(n, 100)))
-    return _partitions("Partitions", n, list(range(n, 0, -1)), k)
+        return _walk(n, None, lambda last, m, j: ((p, p) for p in range(min(last or m, m), 0, -1)))
+    if n and not 0 < k <= n:
+        return _m._seq([])
+    if n:
+        # (n into k parts: n - k into at most k, or by the conjugate into parts of at most k)
+        most = min(k, n - k)
+        _room("Partitions", _count_partitions(100) if most >= 100 else 0)
+        _room_for_parts("Partitions", _part_counts("Partitions", n - k, range(1, most + 1)), k)
+    return _walk(n, k, lambda last, m, j: ((p, p) for p in range(min(last or m, m - j + 1), (m - 1) // j, -1)))
 
 
 def RestrictedPartitions(*args):
-    _want("RestrictedPartitions", args, "nE", "nnE")
+    name = "RestrictedPartitions"
+    _want(name, args, "nE", "nnE")
     n, s = args[0], args[-1]
     if n < 0:
-        raise _arg_error("RestrictedPartitions", "Argument 1 is not non-negative")
+        raise _arg_error(name, "Argument 1 is not non-negative")
     if not all(_int(x) and 0 < x < 1 << 30 for x in s):
-        raise _arg_error("RestrictedPartitions", "Set elements must be positive single integers")
+        raise _arg_error(name, "Set elements must be positive single integers")
     k = args[1] if len(args) == 3 else None
     if k is not None and k < 0:
-        raise _arg_error("RestrictedPartitions", "Argument 2 (%d) is not small and non-negative" % k)
-    return _partitions("RestrictedPartitions", n, sorted((x for x in s if x <= n), reverse=True), k)
+        raise _arg_error(name, "Argument 2 (%d) is not small and non-negative" % k)
+    parts = sorted(x for x in s if x <= n)
+    g = _math.gcd(*parts)
+    if n and (not parts or n % g or k is not None and not parts[0] * k <= n <= parts[-1] * k):
+        return _m._seq([])
+    if not n or not _room_for_parts(name, _part_counts(name, n // g, [p // g for p in parts], k), n // parts[-1] if k is None else k):
+        return _walk(n, k, lambda *_: iter(()))
+    # (ends[t][j]: the bits m for which m is a sum of the first t parts, of j of them with k: so no choice is a dead end)
+    mask, ends = (1 << n + 1) - 1, [[1] + [0] * (k or 0)]
+    for p in parts:
+        row = list(ends[-1])
+        if k is None:
+            q = p
+            while q <= n:
+                row[0] |= row[0] << q & mask
+                q *= 2
+        else:
+            for j in range(1, k + 1):
+                row[j] |= row[j - 1] << p & mask
+        ends.append(row)
+
+    def choices(t, m, j):
+        for t in range(len(parts) if t is None else t, 0, -1):
+            p = parts[t - 1]
+            if p <= m and ends[t][0 if j is None else j - 1] >> m - p & 1:
+                yield p, t
+    return _walk(n, k, choices)
 
 
 # ---- sequences and sets
@@ -419,11 +471,13 @@ def Rotate(*args):
     _want("Rotate", args, "Sn")
     s, n = args
     _m._complete(s, "Rotate", "Sequence 1 must be complete")
+    size = s.size() if isinstance(s, MRange) else len(s)
+    n = -n % size if size else 0
+    if not n:
+        return s  # (a range moved by nothing stays one)
+    _room("Rotate", size if isinstance(s, MRange) else 0)
     items = list(s)
-    if not items:
-        return s
-    n = -n % len(items)
-    return _like(s, items[n:] + items[:n]) if n else s  # (a range moved by nothing stays one)
+    return _like(s, items[n:] + items[:n])
 
 
 def Partition(*args):
@@ -431,26 +485,28 @@ def Partition(*args):
     s, p = args
     if not len(s) if not isinstance(s, MRange) else not s.size():
         raise _arg_error("Partition", "Sequence argument 1 must be non-empty")
-    items = list(s)
+    size = s.size() if isinstance(s, MRange) else len(s)
     if _int(p):
         if p <= 0:
             raise _arg_error("Partition", "Argument 2 must be > 0")
-        if len(items) % p:
+        if size % p:
             raise _arg_error("Partition", "Argument 2 must be a divisor of sequence length")
-        lengths = [p] * (len(items) // p)
+        _room("Partition", size // p)
+        lengths = [p] * (size // p)
     else:
-        lengths = list(p)
-        if not lengths:
+        if not (p.size() if isinstance(p, MRange) else len(p)):
             raise _arg_error("Partition", "Sequence argument 2 must be non-empty")
         if not _is_int_seq(p):
             raise _bad_types("Partition", args)
-        if any(x <= 0 for x in lengths) or sum(lengths) != len(items):
+        _room("Partition", p.size() if isinstance(p, MRange) else 0)
+        lengths = list(p)
+        if any(x <= 0 for x in lengths) or sum(lengths) != size:
             raise _arg_error("Partition", "Illegal sequence 2")
     _m._complete(s, "Partition", "Sequence 1 must be complete")
-    out, at = [], 0
+    items, out, at = None if isinstance(s, MRange) else list(s), [], 0
     for n in lengths:
-        # (a piece of a range is a range, printed as one, but for a single number)
-        out.append(MRange(items[at], items[at + n - 1], s.c) if isinstance(s, MRange) and n > 1 else _like(s, items[at:at + n]))
+        # (a piece of a range is a range, printed as one, but for a single number; its ends are computed, not listed)
+        out.append(MRange(s[at], s[at + n - 1], s.c) if isinstance(s, MRange) and n > 1 else _like(s, [s[at]] if isinstance(s, MRange) else items[at:at + n]))
         at += n
     return _m._seq(out)
 
