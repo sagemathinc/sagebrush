@@ -42,7 +42,7 @@ import { migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
-import { ONLY_ITS_LOG, storeCounts, storeLost } from "./store-check.ts";
+import { ONLY_ITS_LOG, storeCounts, storeLost, SWEEP_OWED, sweepHeld } from "./store-check.ts";
 import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, onlyItsLog, openDatabase, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
 
 export interface SiteConfig {
@@ -795,6 +795,9 @@ async function check(argv: string[]) {
       if (!lost || n.missing) say(n.missing === 0, n.missing ? `${n.missing} of the ${n.listed} files the site's database lists aren't in ${store}: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file the site's database lists is in its store (${n.listed})`);
       if (!lost || n.damaged) say(n.damaged === 0, n.damaged ? `${n.damaged} of the ${n.indexed} files in ${store} are missing or have another size than they were stored with: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file in its store has its size (${n.indexed})`);
       if (n.unnamed) console.log(`note ${n.unnamed} file(s) in ${join(store, "data")} that its index doesn't name (${n.missing + n.damaged ? "its index may be older than they are: RUNBOOK.md, section 12, before anything else" : "an upload or a deletion that was cut short leaves such files; the next deletion of an account removes them"})`);
+      const held = sweepHeld(dbFile, store), owed = sweepOwed(dbFile);
+      if (held) console.log(`note while ${held}, the site removes none of the files that its index doesn't name${owed ? `. A cleanup has waited for this since ${owed}` : ""}. It ends when the right index is back, or the files are taken out of the site's lists (RUNBOOK.md, section 12)`);
+      else if (owed) console.log(`note files that the index doesn't name have waited since ${owed} to be removed, and nothing holds that back any more: the server does it at its next start, or with its daily jobs`);
     }
   } catch (e) {
     say(false, `${store}: ${(e as Error).message}`);
@@ -912,6 +915,17 @@ function setUp(dir: string, email?: string): boolean {
     // (init killed in the database's first write, before anything was in it)
     if (halfMade(f, e)) return false;
     throw e;
+  } finally {
+    db.close();
+  }
+}
+/** Since when a cleanup of the store waits (auth/delete.ts); null: none does */
+function sweepOwed(shareDb: string): string | null {
+  const db = new Database(shareDb, { readonly: true });
+  try {
+    if (!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'selfhost_meta'").get()) return null;
+    const r = db.query("SELECT v FROM selfhost_meta WHERE k = ?").get(SWEEP_OWED) as { v: string } | null;
+    return r && new Date(Number(r.v) * 1000).toISOString();
   } finally {
     db.close();
   }

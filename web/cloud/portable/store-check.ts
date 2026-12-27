@@ -56,6 +56,7 @@ function indexOf(bucket: string): { has(key: string): boolean; file(key: string)
 
 /** Why the site's bucket can't be the one its database was written with, so that it must not be opened; null: it can */
 export function storeLost(shareDb: string, bucket: string): string | null {
+  isThere(bucket);
   const lost = indexLost(bucket);
   if (lost) return lost;
   let n = 0, ids: Set<string>;
@@ -73,6 +74,26 @@ export function storeLost(shareDb: string, bucket: string): string | null {
   // (the index may be older than the files, or made anew over them)
   const files = bucketFiles(join(bucket, "data")).filter((f) => !ids.has(f)).length;
   return `${bucket}: none of the ${n} files the site's database lists is there (${files ? `its data folder has ${files} files that its index doesn't name: they may be the same ones, with an index that isn't theirs` : "if the folder is on a disk of its own: is that mounted?"})`;
+}
+
+/** In selfhost_meta: since when (seconds) files that the store's index doesn't name wait to be removed (auth/delete.ts) */
+export const SWEEP_OWED = "sweep_owed";
+
+/** Why the store's files that its index doesn't name must stay for now; null: they may go.  While a file the site's
+ * database lists isn't where the index says, the index may be older than the files, and that one among them */
+export function sweepHeld(shareDb: string, bucket: string): string | null {
+  try {
+    const index = indexOf(bucket);
+    try {
+      let n = 0;
+      for (const key of listed(shareDb)) if (!index.file(key)) n++;
+      return n ? `${n} of the files the site's database lists aren't where the index of ${bucket} says` : null;
+    } finally {
+      index.close();
+    }
+  } catch (e) {
+    return `${bucket} can't be compared with the site's database (${(e as Error).message})`;
+  }
 }
 
 export interface StoreCounts {

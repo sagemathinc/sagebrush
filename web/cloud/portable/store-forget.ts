@@ -33,6 +33,8 @@ const has = (db: Database, table: string) => !!db.query("SELECT 1 FROM sqlite_ma
 export function lostFiles(shareDb: string, bucket: string): Lost | string {
   const data = join(bucket, "data");
   const there = new Set<string>(), ids = new Set<string>(), gone: Uint8Array[] = [], cut: string[] = [];
+  // (looked at itself: of a link that leads nowhere, what is inside is only "not there")
+  isThere(bucket);
   if (onlyItsLog(shareDb)) throw new Error(ONLY_ITS_LOG(shareDb));
   const db0 = openIndex(bucket), table = db0 !== null;
   if (db0) {

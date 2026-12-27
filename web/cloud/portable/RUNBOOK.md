@@ -239,6 +239,7 @@ $S delete someone@example.edu --confirm someone@example.edu
 - It ends the account's sessions and disables it. Then it deletes its shared files (their links stop working), its connected computers and relay tokens, the folders its hosts saved here (section 16), and everything an earlier release synced for it. Nobody else's files are touched. It can't be undone.
 - If something couldn't be deleted yet, the command says what is still there and exits with an error. The account stays disabled. The server goes on by itself once a day; to go on sooner, run the same command again after five minutes.
 - The last active admin can't be deleted: promote somebody else first.
+- While files of the site are missing from its store (`check` says so), files there that the store's index doesn't name are kept, since the missing ones may be among them. If a deletion was once cut short, some of a deleted person's files can be among them too: nobody can tell which. The server removes them by itself, at its next start or with its daily jobs, once nothing is missing any more (section 12).
 - What stays: backups made before, and the site's log of admin commands, which keeps the email. Files in the person's own browser aren't on the site.
 
 ## 9. Storage
@@ -465,7 +466,7 @@ It changes nothing yet: it says how many files are gone. Run it again with that 
 - No file is removed, and everything that is still there stays. The links to what is gone stop working, and a share with nothing left is removed. People can share it again.
 - A version of a share that lost only its list of files, and still has files, is left as it is: its link doesn't work, and `check` goes on counting its list as missing until its owner deletes that share.
 - Only what the disk says isn't there counts as gone. If the folder can't be read (another owner after a disk was mounted again, for example), the command stops: give it back to the `sagebrush` user.
-- It also stops when the store has files that its index doesn't name. The index is then probably older than the files: copied without `index.sqlite-wal`, or an old one put back. Put the right index back. Until then don't start the server: the site removes files its index doesn't name. If there is no other index, move the files the command names to a folder outside the site's directory, and keep them.
+- It also stops when the store has files that its index doesn't name. The index is then probably older than the files: copied without `index.sqlite-wal`, or an old one put back. Put the right index back. Until then don't start the server: what people add would go into the wrong index. (It removes none of these files while any are missing.) If there is no other index, move the files the command names to a folder outside the site's directory, and keep them.
 - A file that is there with another size is left as it is. To go on without it, move it away, and run the command again.
 - It first copies the database beside itself, as `data/share.sqlite.before-…` (and `bucket/index.sqlite.before-…`, if that changes too). Delete these copies when all is well: people you delete later are still in them, and in every backup made while they are there.
 - If the store has files but its index is gone, nobody can say which file is which. The command then asks you to move the `bucket` folder out of the site's directory. Keep it.

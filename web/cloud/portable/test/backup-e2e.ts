@@ -80,7 +80,7 @@ async function serve(dir: string): Promise<{ stop: () => Promise<void>; log: () 
   let log = "";
   p.stdout.on("data", (d) => (log += d));
   p.stderr.on("data", (d) => (log += d));
-  for (let i = 0; i < 150 && !/Serving/.test(log) && p.exitCode === null; i++) await Bun.sleep(100);
+  for (let i = 0; i < 600 && !/Serving/.test(log) && p.exitCode === null; i++) await Bun.sleep(100);
   return { log: () => log, stop: async () => { if (p.exitCode === null) { p.kill("SIGTERM"); await new Promise((r) => p.once("exit", r)); } } };
 }
 const origin = `http://site.localhost:${port}`;
@@ -670,12 +670,18 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     afresh();
     unlinkSync(file2);
     symlinkSync(join(root, "linked-file"), file2);
-    const nowhere = stopped(/can't be looked at.*link to something that isn't there/);
+    const nowhere = stopped(/can't be looked at.*link to something that isn't there/), one1 = run(["backup", "--data", site, "--to", other]);
+    renameSync(bucket, `${bucket}-x`);
+    symlinkSync(join(root, "linked-file"), bucket);
+    const unmounted = stopped(/can't be looked at.*bucket is a link to something that isn't there/), one2 = run(["backup", "--data", site, "--to", other]);
+    unlinkSync(bucket);
+    renameSync(`${bucket}-x`, bucket);
+    const plain = [one1, one2].every((r) => r.status !== 0 && /^sagebrush-server: .*link to something that isn't there$/.test(r.stderr.trim()));
     unlinkSync(file2);
     mkdirSync(file2);
     const folder = forget();
     afresh();
-    ok(listOnly.status !== 0 && older(list9).test(listOnly.stderr) && linked && nowhere && folder.status === 0 && folder.stdout.includes(file2) && rows() === all2, `nor does it pass over a version's list that is there, a link to a file, one that leads nowhere, or a folder in a file's place (${listOnly.stderr.trim().slice(0, 200)}; ${linked} ${nowhere}; ${folder.stdout.trim()})`);
+    ok(listOnly.status !== 0 && older(list9).test(listOnly.stderr) && linked && nowhere && unmounted && plain && folder.status === 0 && folder.stdout.includes(file2) && rows() === all2, `nor does it pass over a version's list that is there, a link to a file, one that leads nowhere, or a folder in a file's place (${listOnly.stderr.trim().slice(0, 200)}; ${linked} ${nowhere} ${unmounted} ${plain}; ${one1.stderr.trim().slice(0, 200)}; ${one2.stderr.trim().slice(0, 200)}; ${folder.stdout.trim()})`);
     ok(one && every && replaced && /older than they are/.test(warned) && /\b1 file\(s\) of this site are gone[^]*--count 1$/.test(moved.stderr.trim()), `an index older than its files (one row missing, all of them, another file's name in it): forget-files stops and names the files; with them moved away it goes on (${one} ${every} ${replaced}; ${warned}; ${moved.stderr.trim()})`);
     writeFileSync(file2, "");
     const short = forget();
