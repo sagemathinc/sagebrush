@@ -122,6 +122,8 @@ for (const name of ["SIGN_OUT_EVERYWHERE", "SYNC_E2E", "CLOUD_CLI", "CLOUD_CLI_J
   const at = [...cfg.matchAll(new RegExp(`\\b${name}\\b`, "g"))].map((m) => m.index);
   ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config names ${name} only inside a dev branch (${at.length} mention(s))`);
 }
+// (the sweep of cloud volumes nothing was ever saved to: on nowhere, until the owner's yes)
+ok(!/\bCLOUD_SWEEP\s*:/.test(cfg), "the config switches CLOUD_SWEEP on nowhere");
 // (and web/site/cloudflare.config.ts, the older copy of the site, names the same DEV Worker: its sync server hasn't the
 // refusal for accounts without keys, so encrypted sync is never switched on from there)
 {
