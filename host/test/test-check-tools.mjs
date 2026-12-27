@@ -27,12 +27,13 @@ process.env.TMPDIR = tmp;
 // (the program's stand-in: what it's given is in RAN; a word in the file's text says what it does)
 const RAN = join(home, "ran.log"), PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from("page two")]);
 writeFileSync(join(home, "sb.mjs"), `
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { getPriority } from "node:os";
+import { getPriority, tmpdir } from "node:os";
 const a = process.argv.slice(2), file = a[2], text = readFileSync(file, "utf8"), at = (n) => a[a.indexOf(n) + 1];
+const profile = a[0] === "latex" && /hang/.test(text) ? mkdtempSync(tmpdir() + "/sb-latex-") : undefined;
 const child = /child/.test(text) ? spawn("sleep", ["300"], { stdio: "inherit" }).pid : undefined;
-appendFileSync(${JSON.stringify(RAN)}, JSON.stringify({ a, cwd: process.cwd(), pid: process.pid, priority: getPriority(), child, env: Object.keys(process.env) }) + "\\n");
+appendFileSync(${JSON.stringify(RAN)}, JSON.stringify({ a, cwd: process.cwd(), pid: process.pid, priority: getPriority(), child, profile, env: Object.keys(process.env) }) + "\\n");
 if (/hang/.test(text)) await new Promise((r) => setTimeout(r, 60000));
 if (/dies/.test(text)) { console.error("Error: no browser here"); process.exit(3); }
 if (/flood/.test(text)) { for (;;) await new Promise((r) => process.stdout.write("x".repeat(1 << 16), r)); }
@@ -160,6 +161,9 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
   const late = await T.call("a", "notebook_check", { path: "lab:~/work/hang.ipynb" }), p = ran().at(-1);
   ok(late.isError && /didn't finish in time/.test(late.text) && await until(() => !alive(p.pid) && !alive(p.child), 5000).then(() => true, () => false), "past its time: ended, with what it started", late);
   ok(seen.length === 2 && seen[0][0] === p.pid && seen[0][1] === true && seen[1][0] === p.pid && seen[1][1] === false, "the host knows of it while it runs", seen);
+  file("work/paper/hang.tex", "hang");
+  const build = await T.call("a", "latex_build", { path: "lab:~/work/paper/hang.tex" }), profile = ran().at(-1).profile;
+  ok(build.isError && /didn't finish in time/.test(build.text) && profile && !existsSync(profile), "a timed-out build leaves no Chrome profile in the temporary folder", { build, profile });
   const much = await T.call("a", "notebook_check", { path: "lab:~/work/flood.ipynb" }), f = ran().at(-1).pid;
   ok(much.isError && /more than this host reads/.test(much.text) && await until(() => !alive(f), 5000).then(() => true, () => false), "one that prints without end: ended", much);
   const runs = ["a", "b"].map((c) => T.call(c, "notebook_check", { path: "lab:~/work/hang.ipynb" }));

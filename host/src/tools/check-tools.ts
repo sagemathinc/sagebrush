@@ -46,13 +46,16 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
   const last = (r: Ran) => (r.err || r.out).trim().split("\n").slice(-3).join(" ").slice(0, 400);
 
   /** The program, run once for `chat`: what it printed. It leads a group of its own, all of which ends with it. */
-  function sagebrush(chat: string, args: string[], cwd: string, ms: number): Promise<Ran> {
+  function sagebrush(chat: string, args: string[], cwd: string, ms: number, tmp?: string): Promise<Ran> {
     const cmd = o.command();
     if (!cmd) throw new FsError("the sagebrush program isn't on this host, so this can't be done here (the person installs it: curl -fsSL https://get.sagebrush.space/install.sh | sh)");
     if (running.has(chat)) throw new FsError("another build or check of yours is still running: wait for it");
     if (running.size >= L.atOnce) throw new FsError(`${running.size} builds and checks are running on this host now: try again in a while`);
     return new Promise((done, fail) => {
-      const env = agentEnv() as NodeJS.ProcessEnv, place = placeFor([...cmd, ...args], env, cwd);
+      const env = agentEnv() as NodeJS.ProcessEnv;
+      // Keep Chrome's profile under the build folder, even if the renderer is killed before its cleanup.
+      if (tmp) env.TMPDIR = env.TEMP = env.TMP = tmp;
+      const place = placeFor([...cmd, ...args], env, cwd);
       let p: ReturnType<typeof spawn>;
       try { p = spawn(place.argv[0], place.argv.slice(1), { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, env }); }
       catch (e) { place.over(); throw e; }
@@ -92,7 +95,7 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
       const tmp = mkdtempSync(join(tmpdir(), "sb-latex-build-"));
       try {
         mkdirSync(join(tmp, "out"));
-        const run = await sagebrush(chat, ["latex", "render", r.abs, "-o", join(tmp, "out", "doc.html"), "--png", join(tmp, "png"), "--json"], dir, L.buildMs), j = report(run);
+        const run = await sagebrush(chat, ["latex", "render", r.abs, "-o", join(tmp, "out", "doc.html"), "--png", join(tmp, "png"), "--json"], dir, L.buildMs, tmp), j = report(run);
         if (!j?.check) throw new FsError(`the build didn't finish${run.late ? " in time" : ""}: ${last(run)}`);
         const probs: any[] = Array.isArray(j.check.problems) ? j.check.problems : [], shots: any[] = Array.isArray(j.png?.pages) ? j.png.pages : [];
         const errors = probs.filter((p) => p.severity === "error").length, unit = j.check.class === "beamer" ? "frame" : "page";
