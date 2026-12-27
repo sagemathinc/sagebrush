@@ -509,6 +509,41 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(de && !de.message.includes(KEY) && /\[key\]/.test(de.message) && /Tried 5 times/.test(de.message), "a passing failure is tried again (4 more times), then said; a key in a provider's error is scrubbed", de);
 }
 {
+  // The previous turn has answered but its session is still closing. Hold that last step.
+  let release, finish;
+  gate = new Promise((r) => (release = r));
+  script = () => ({ text: "done" });
+  const { id, L } = newChat("queued handover");
+  H.chats.send(id, { id: "before", text: "first" });
+  H.chats.send(id, { id: "waiting", text: "second" });
+  H.chats.openModels.last.set(id, new Promise((r) => (finish = r)));
+  gate = null; release();
+  await until(() => finished(L).length === 1 && H.chats.isRunning(id));
+  const receipts = () => L.after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.id === "waiting");
+  const before = receipts().map((e) => e.params.state);
+  finish();
+  await until(() => finished(L).length === 2);
+  const start = L.after(0, 1e9).find((e) => e.params.event?.type === "turn_started" && e.params.messages?.includes("waiting"));
+  ok(before.join() === "queued" && receipts().at(-1)?.params.state === "started" && receipts().at(-1).seq > start?.seq,
+    "until the open model begins its next turn a restart still sees the queued message", before);
+}
+{
+  const { id, L } = newChat("stop during handover");
+  let finish;
+  H.chats.openModels.last.set(id, new Promise((r) => (finish = r)));
+  H.chats.send(id, { id: "first", text: "first" });
+  H.chats.send(id, { id: "next", text: "second" });
+  let next;
+  H.chats.openModels.last.set(id, new Promise((r) => (next = r)));
+  finish();
+  await until(() => finished(L).length === 1 && H.chats.isRunning(id));
+  H.chats.interrupt(id);
+  next();
+  await until(() => !H.chats.isRunning(id));
+  ok(L.after(0, 1e9).some((e) => e.method === "chat.receipt" && e.params.id === "next" && e.params.state === "dropped"),
+    "Stop before the queued open-model turn begins says its message was dropped");
+}
+{
   // (interrupt, a turn waiting behind another, stopAll)
   let release; gate = new Promise((r) => (release = r));
   script = () => ({ text: "late" });

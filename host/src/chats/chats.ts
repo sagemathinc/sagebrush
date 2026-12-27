@@ -1107,6 +1107,13 @@ export class Chats {
     // (a wake: what can't be written before its agent is given it means it isn't, and it goes again when it can be)
     const b = this.begun.get(chat), woke = b?.turn === turnId ? b : null;
     const notGiven = () => { if (woke && !woke.given && this.begun.get(chat) === woke) this.unhad([[chat, woke]]); };
+    // An open model may still be closing its previous session when turn() returns.
+    // Until its synced start, keep the queued receipts for recovery after a host stop.
+    let waitingOpen = agent === "open";
+    const started = () => {
+      waitingOpen = false;
+      for (const x of msgs) { this.fate(chat, x.id, "started"); if (x.id !== own && !again) this.receipt(l, { id: x.id, state: "started", turn_id: turnId }); }
+    };
     // (true: it was written)
     const emit = (event: Record<string, unknown>): boolean => {
       const starts = event.type === "turn_started";
@@ -1131,8 +1138,14 @@ export class Chats {
       if (!live()) return false;
       // (cut off by the host's stop: said, never as the person's own Stop, nor that as this)
       if ((this.stopping || t && this.cut.has(t)) && event.type === "turn_finished" && event.outcome === "interrupted" && (event.ended as Ended).by !== "person") { emit(CUT_OFF); event = { ...event, outcome: "error" }; }
-      try { const owing = this.payOwed(l); if (owing) throw owing; l.append("turn.event", { turn_id: turnId, agent, event, ...(starts ? { messages: msgs.map((x) => x.id) } : {}) }, starts || event.type === "model_prep" && event.state === "ready"); if (starts && !ready) this.tidyWaits(l); if (event.type === "turn_finished" || woke?.given && !BEGUN.has(String(event.type))) this.begun.delete(chat); return true; }
-      catch (e) {
+      try {
+        const owing = this.payOwed(l); if (owing) throw owing;
+        l.append("turn.event", { turn_id: turnId, agent, event, ...(starts ? { messages: msgs.map((x) => x.id) } : {}) }, starts || event.type === "model_prep" && event.state === "ready");
+        if (starts && !ready) this.tidyWaits(l);
+        if (starts && waitingOpen) started();
+        if (event.type === "turn_finished" || woke?.given && !BEGUN.has(String(event.type))) this.begun.delete(chat);
+        return true;
+      } catch (e) {
         // (how a turn ended is kept, once it can be: else a restart would say that the host was killed in it.
         //  How far an install is needn't be; that it failed, and how a turn whose agent was given nothing ended, is, once
         //  it can be: a restart would take that turn up again)
@@ -1213,7 +1226,7 @@ export class Chats {
     }
     catch (e) { this.cutSaid.delete(turnId); this.freshRuns.delete(chat); try { this.o.onStarted?.(l.meta, false); } catch {} throw e; }
     if (notes.length) this.notes.set(chat, (this.notes.get(chat) ?? []).slice(notes.length));
-    for (const x of msgs) { this.fate(chat, x.id, "started"); if (x.id !== own && !again) this.receipt(l, { id: x.id, state: "started", turn_id: turnId }); }
+    if (agent !== "open") started();
     const mine = t;
     this.running.set(chat, mine);
     this.telling.set(chat, (e) => this.running.get(chat) === mine && !over && emit(e));
@@ -1234,6 +1247,8 @@ export class Chats {
       if (out && live()) this.ungiven.set(chat, { turn: turnId, program: agentName(agent as AgentKind), msgs: msgs.filter((x) => !(lost && x.host)), failed: true, out: true });
       else if (u?.turn === turnId && !u.failed) { if (ungiven) Object.assign(u, { failed: true, msgs: msgs.filter((x) => !(lost && x.host)) }); else this.ungiven.delete(chat); }
       if (!live()) return; // (removed while it ran: its folder is aside, nothing more is written)
+      if (waitingOpen && !this.stopping && !this.cut.has(mine))
+        this.drop(l, msgs.filter((x) => !x.host && !x.away && x.id !== own), stopped ? undefined : "not_started");
       if (mine.limited) { try { this.o.onLimited?.(l.meta); } catch {} }
       if (out) { try { this.o.onSignedOut?.(l.meta); } catch {} }
       // (its last event says which messages its agent had; if that couldn't be written, their receipts do)
