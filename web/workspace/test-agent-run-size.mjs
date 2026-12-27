@@ -211,9 +211,11 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // master 99d26920's 188,357 / 68,890: 188,540 / 68,934 on the shipped build, + 64 each
 // Dec 27 2026, Run refuses code whose part of the preview didn't load: 188,561 / 68,964 on the shipped build, + 64 each
 // (and both together: 188,744 / 69,011 on the shipped build, + 64 each)
+// Dec 27 2026, a .tex of My files that is only listed here is fetched as it's opened (#25088): 188,749 / 69,077 measured by CI on
+// the shipped build of the merge with master, + 64 each
 // Dec 27 2026, a paired agent's .tex opens in the LaTeX page: the page module takes the kept drafts, and whether another
-// account's page is open, from the frame's host instead of from its own store alone: 188,755 / 69,098 on the shipped build, + 64 each
-const AGG_RAW = 188819, AGG_GZIP = 69162;
+// account's page is open, from the frame's host instead of from its own store alone: 188,827 / 69,124 on the shipped build of the merge with master, + 64 each
+const AGG_RAW = 188891, AGG_GZIP = 69188;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
