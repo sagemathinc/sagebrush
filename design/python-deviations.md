@@ -373,7 +373,7 @@ if it had one dimension.  Sagebrush gives the value the function has for the sam
 | Input | NumPy 2.5.1 | Sagebrush |
 |---|---|---|
 | `np.median(m)` | `matrix([[1., 2., 3., 4.]])` | `2.5` |
-| `np.nanmedian(m)`, `np.percentile(m, 50)`, `np.quantile(m, 0.5)` | `matrix([[1., 2., 3., 4.]])` | `2.5` |
+| `np.nanmedian(m)`, `np.percentile(m, 50)`, `np.quantile(m, 0.5)`, `np.nanpercentile(m, 50)`, `np.nanquantile(m, 0.5)` | `matrix([[1., 2., 3., 4.]])` | `2.5` |
 | `np.linalg.vector_norm(m)` | `array([1., 2., 3., 4.])` | `5.477225575051661` |
 | `np.vdot(m, m)` | `matrix([[1]])` | `30` |
 | `np.roll(m, 1)` | `matrix([[1, 2], [3, 4]])` | `matrix([[4, 1], [2, 3]])` |
