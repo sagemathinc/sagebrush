@@ -129,7 +129,9 @@ test("quadgk and integral that are exactly 0: one finite waypoint on a line, and
 
 test("quadgk with waypoints 2^-46 apart, and of a function that is 0", () => {
   const r = run([
-    "h = 2^-46; [q, e] = quadgk(pulse(1, h), 0, 2, 'Waypoints', [1 1+h]); disp([e > 0, abs(q - 1) < 1e-14])",
+    // (the 63 doubles inside the pulse are each sampled and the integral is exact, so a bound of 0 is right; the bound asked
+    // for before, above 0, came from our own earlier code)
+    "h = 2^-46; [q, e] = quadgk(pulse(1, h), 0, 2, 'Waypoints', [1 1+h]); disp([abs(q - 1) <= e, abs(q - 1) < 1e-14])",
     "disp([quadgk(@(x) 0*x, 0, 2, 'Waypoints', [1 1+1e-9]), quadgk(@(x) 0*x, 0, 2, 'Waypoints', 1)])",
   ]);
   assert.deepEqual((r.stdout + r.stderr).trim().split(/\s+/), ["1", "1", "0", "0"]);
