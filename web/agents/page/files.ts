@@ -7,6 +7,7 @@ import { langOf } from "../../code/langs";
 import { modeKey, modeOf, rememberMode, type DocMode } from "../../doc-mode";
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import { guardGestures, type Guard } from "../notebook-artifact";
+import { lineView } from "./to-line";
 import { toast, toastKept } from "./dom";
 import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
@@ -16,7 +17,7 @@ import { FILES, homeRenamed, paneOf, saveHome } from "./home";
 import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, type Host } from "./pane";
 import { movedKernels } from "./host-kernel";
 import { noted } from "../moves";
-import { historyOf, movedHistories } from "../notebook-chrome";
+import { movedHistories } from "../notebook-chrome";
 import { movedKept, placeArtifact } from "./location-file";
 import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
@@ -70,7 +71,7 @@ export type Released = { ok: true } | { ok: false; why: string };
 type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 // (a code or text file's colours, as the code page's (web/code/tokens.ts): up to this many characters; plain above)
 const FILE_COLOR_MAX = 256 * 1024;
-export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): FileHost {
+export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved: HTMLElement): FileHost {
   const path = a.path!;
   if (a.kind === "markdown") void mdComing();
   // (✎ Edit / View, before the status: shown for a code or text file, below)
@@ -272,7 +273,8 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const resized = new ResizeObserver(fit);
         resized.observe(ta);
         // (let go with the editor, when the pane lets this file go)
-        destroyEditor = () => resized.disconnect();
+        const lines = lineView(threadId, "browser", path, () => (mode === "edit" ? ta : view));
+        destroyEditor = () => { resized.disconnect(); lines.off(); };
         const show = () => {
           // (its label says what it does: no aria-pressed beside it, which would say the opposite)
           toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
@@ -306,6 +308,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
           paint(hl, t + "\n"); fit();
         };
         show();
+        lines.drawn();
       }
       drew();
     },
@@ -487,7 +490,7 @@ type TreeOpen = { openEntry: (e: Entry, how: "here" | "tab", tab?: TabHow, into?
 let tree: Files | null = null;
 /** The tree, once mounted (tests and later slices: its search, the shown row). */
 export const filesTree = () => tree;
-const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "💻" : loc.kind === CLOUD_PLACE ? "☁" : "🖥");
+const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "laptop" : loc.kind === CLOUD_PLACE ? "mine" : "computer");
 /** a host that's connected, but hasn't answered just now (page/host-live.ts) */
 const silentHost = (loc: FileLocation) => loc.kind === "machine" && isQuiet(loc.id.slice("machine:".length));
 // (a place's line: whether it's live, and whether the person changes files there from here)
@@ -500,6 +503,8 @@ function placeLine(loc: FileLocation): string {
   const saving = loc.kind === "machine" ? driveLine(loc.id.slice("machine:".length)) : null;
   return saving ?? (loc.writable() ? "connected" : "read only here");
 }
+/** the lines that say a place is as it should be: a dot is enough */
+const QUIET = new Set(["connected", "on this device"]);
 // (the tree's messages: the page's toast, with Undo where what was done can be undone, as the prototype's)
 const treeToast = (text: string, o: { ms?: number; undo?: () => unknown; near?: boolean } = {}) => toast(text, o.ms ?? 2500, o.undo ? { label: "Undo", run: o.undo } : undefined, o.near);
 /** The 3D view (web/workspace/space3d.ts, a chunk of its own, /sagebrush-space3d.js, fetched at the first 3D action) of
@@ -523,8 +528,8 @@ const letGo = async (h: Host, a: Artifact, place: string, path: string) => {
   await h.dispose?.();
 };
 /** What has a file or folder open that was moved, in a chat (or Home): its tabs go with it. True: one did. `shut`: a copy
- *  of the chat that nothing is open of. `went` is given the histories of the notebooks that go on, which take them along. */
-export function following(from: TreeAddr, to: TreeAddr, went = new Set<string>()): (t: Thread, shut?: true) => boolean {
+ *  of the chat that nothing is open of. */
+export function following(from: TreeAddr, to: TreeAddr): (t: Thread, shut?: true) => boolean {
   const under = (p: string) => p === from.path || p.startsWith(from.path === "/" ? "/" : from.path + "/");
   return (t: Thread, shut?: true) => {
     let changed = false;
@@ -553,7 +558,7 @@ export function following(from: TreeAddr, to: TreeAddr, went = new Set<string>()
         if (o) { hosts.delete(o.key); o.el.remove(); void o.dispose?.(); }
       }
       // (a notebook with a kernel goes on as it is, under its new name)
-      if (h && from.place === to.place && !there && h.moved?.(now)) { went.add(historyOf(from.place, art.path)); hosts.delete(k); h.key = hostKey(t.id, id); hosts.set(h.key, h); h.el.inert = false; }
+      if (h && from.place === to.place && !there && h.moved?.(now)) { hosts.delete(k); h.key = hostKey(t.id, id); hosts.set(h.key, h); h.el.inert = false; }
       else if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
       if (there) { delete art.location; delete art.lang; Object.assign(art, there, { turn_id: art.turn_id, ...(its ? { body: art.body } : {}) }); }
       else if (next.lang && next.path!.split(".").pop() !== art.path.split(".").pop()) art.lang = next.lang;
@@ -575,12 +580,14 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser"));
   const ios = new WeakMap<FileLocation, PlaceIO>();
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
-  // (this browser's files, where My files is on: "☁ My files", its status line; the same files, the same place id, so
+  // (the hosts first, this browser's files last, whichever was known first: the same order after a reload)
+  const rank = (l: FileLocation) => l.kind === "machine" ? 0 : l.id === "browser" ? 2 : 1;
+  // (this browser's files, where My files is on: "My files", its status line; the same files, the same place id, so
   //  every address and open file stays as it was: this browser's storage is My files' copy, never a place of its own.
   //  Offline it stays usable (local first): only its line says offline)
-  const places = (): TreePlace[] => locations().map((loc) => {
+  const places = (): TreePlace[] => locations().sort((a, b) => rank(a) - rank(b)).map((loc) => {
     const mine = loc.id === "browser" ? myFilesView() : null;
-    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine || loc.status() === "online" || loc.copied?.() ? "connected" : "offline", ...(loc.copied?.() ? { copied: true } : {}), slow: silentHost(loc), line: mine ? mine.line : placeLine(loc), icon: mine ? "☁" : placeIcon(loc), writable: loc.writable(), kind: loc.kind, draws: loc.kind === "browser" };
+    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine || loc.status() === "online" || loc.copied?.() ? "connected" : "offline", ...(loc.copied?.() ? { copied: true } : {}), slow: silentHost(loc), line: mine ? mine.line : placeLine(loc), quiet: mine ? mine.line === "saved" : QUIET.has(placeLine(loc)), icon: mine ? "mine" : placeIcon(loc), writable: loc.writable(), kind: loc.kind };
   });
   // (an artifact's file as the tree names it: a place's own, or this browser's)
   const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);
@@ -599,13 +606,14 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       else asPlace(loc);
     },
     // (a file or folder about to move: what's open of it beside the chat saved first)
-    moving: async (a) => {
+    moving: async (a, to) => {
       const under = (p: string | null) => p !== null && (p === a.path || p.startsWith(a.path === "/" ? "/" : a.path + "/"));
-      const open = [...hosts.entries()].filter(([key]) => { const f = fileOfHost(key); return f?.place === a.place && under(f.path); }).map(([, h]) => h);
+      const open = [...hosts.entries()].filter(([key]) => { const f = fileOfHost(key); return f?.place === a.place && under(f.path); });
+      const pathThen = (key: string) => (to.place === a.place ? to.path + fileOfHost(key)!.path!.slice(a.path.length) : undefined);
       // (nothing typed in it from here till it's moved: it would go to the file as it was, left behind)
-      const back = () => { for (const h of open) { h.el.inert = false; h.stay?.(); } };
-      for (const h of open) h.el.inert = true;
-      try { await Promise.all(open.map((h) => (h.settle ? h.settle() : h.flush?.().catch(() => {})))); } catch (e) { back(); throw e; }
+      const back = () => { for (const [, h] of open) { h.el.inert = false; h.stay?.(); } };
+      for (const [, h] of open) h.el.inert = true;
+      try { await Promise.all(open.map(([key, h]) => (h.settle ? h.settle(pathThen(key)) : h.flush?.().catch(() => {})))); } catch (e) { back(); throw e; }
       return back;
     },
     // (a file or folder moved or renamed, within a place or to another one: each tab of it, or of what's in it, follows it:
@@ -614,12 +622,12 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       movedKept(from, to);
       movedKernels(from.place, from.path, from.place === to.place ? to.path : null);
       for (const f of hooks.fileMoved) f(from, to);
-      const went = new Set<string>(), follow = following(from, to, went);
+      const follow = following(from, to);
       if (follow(FILES)) saveHome();
       if (state.threads.map((t) => follow(t)).some(Boolean)) save();
       noted(from, to, () => ({
         ...(hostAgents ? { chats: hostAgents.follow(from.path, follow) } : {}),
-        ...(from.place !== "browser" && to.place !== "browser" ? { histories: movedHistories(from, to, went) } : {}),
+        ...(from.place !== "browser" && to.place !== "browser" ? { histories: movedHistories(from, to) } : {}),
       }));
       setHeadKey("");
       renderArtifacts();

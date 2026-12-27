@@ -1123,7 +1123,7 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
     if (lazy !== undefined) {
       // (the session itself back: not one of its names, modules.ts lazyName)
       const v = callObj(getattr(lazy, "_miss"), [name]);
-      if (v !== lazy) return v;
+      if (v !== lazy) return dictMeta(globalsDict(o)).loads++, v;
     }
     if (dflt !== undefined) return dflt;
     raiseMissing(`module '${o.__name__}' has no attribute '${name}'`, ownMissing(o), name, o, key);
@@ -2106,10 +2106,12 @@ export interface DictMeta {
   // (the reversed() of its values that took no keys yet, if any: told just
   // before a key is deleted, so that it takes them as they were)
   rev: WeakRef<{ keep(): void }> | null;
+  // (the lazy names, NS_LAZY, that a first use put there: a loop over the dict isn't disturbed by those)
+  loads: number;
 }
 
 export function dictMeta(d: PyDict): DictMeta {
-  return (d.$it ??= { clears: 0, ver: 0, shared: false, rev: null });
+  return (d.$it ??= { clears: 0, ver: 0, shared: false, rev: null, loads: 0 });
 }
 
 // A store into a dict that has had an iterator: one over a key already

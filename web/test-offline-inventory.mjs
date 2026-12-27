@@ -96,7 +96,7 @@ ok(!refuses(() => build(lazy(OFFLINE_CAPS.files), 1, 1), /./), "K2: exactly the 
 ok(refuses(() => build(lazy(OFFLINE_CAPS.files + 1), 1, 1), /files >/), "K2: one file over the cap is refused");
 {
   // (split into equal entries under the entry cap, so only the stored cap is at its boundary: the first count over the
-  // fewest that divides the cap exactly; 80 MiB in 6 isn't whole bytes, in 8 it's 10 MiB each)
+  // fewest that divides the cap exactly; 92 MiB in 7 isn't whole bytes, in 8 it's 11.5 MiB each)
   let n = Math.ceil(OFFLINE_CAPS.stored / OFFLINE_CAPS.maxEntry) + 1;
   while (OFFLINE_CAPS.stored % n) n++;
   const each = OFFLINE_CAPS.stored / n;

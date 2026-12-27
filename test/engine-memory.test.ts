@@ -89,4 +89,6 @@ test("an engine call whose request or reply the computer can't give the memory f
   assert.deepEqual(kind(past), ["RuntimeError", "Sagebrush engine: Invalid typed array length: 9"]);
   assert.deepEqual(kind(new RangeError("offset is out of bounds")), ["RuntimeError", "Sagebrush engine: offset is out of bounds"]);
   assert.deepEqual(kind(new Error("bad_reply: x")), ["RuntimeError", "Sagebrush engine: bad_reply: x"]);
+  // (the native engine's own refusal, engine/node/src/spare.rs)
+  assert.deepEqual(kind(new Error("no_memory: the computer couldn't give the memory needed")), ["MemoryError", "the computer couldn't give the memory needed"]);
 });

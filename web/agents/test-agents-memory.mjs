@@ -115,9 +115,11 @@ try {
   const at = (q) => ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); if (!e || e.disabled) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   //  (a list drawn anew between the look and the click can put something else there: such a click is caught before it does
   //   anything, and made again)
+  /** …once it stays there: a list that's still filling moves its rows */
+  const settled = async (q) => { let p = await at(q); for (let i = 0, was; p && i < 50 && String(was) !== String(p); i++) { was = p; await sleep(40); p = await at(q); } return p; };
   const mouse = async (q) => {
     for (let i = 0; i < 20; i++) {
-      const p = await at(q);
+      const p = await settled(q);
       if (!p) return false;
       await ev(`(window.aim?.abort(), window.aim = new AbortController(), window.hit = null, window.addEventListener("click", (e) => { window.aim.abort(); window.hit = !!document.querySelector(${JSON.stringify(q)})?.contains(e.target); if (!window.hit) { e.stopImmediatePropagation(); e.preventDefault(); } }, { capture: true, signal: window.aim.signal }), true)`);
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 });
@@ -329,7 +331,7 @@ try {
   // ---- one of their messages
   await seen(`!!document.querySelector("#log .user .remember-msg")`);
   // (whether its buttons show, and lie over anything else of it, each other, or the answer's Copy)
-  const places = (first = 'document.querySelector("#log .user")') => ev(`(() => { const u = ${first}, b = [...u.querySelectorAll(":scope > .copy-msg")], r = (e) => e.getBoundingClientRect(), over = (x, y) => r(x).left < r(y).right && r(y).left < r(x).right && r(x).top < r(y).bottom && r(y).top < r(x).bottom, rest = [...u.children].filter((x) => !b.includes(x)); return { n: b.length, rest: rest.length, shown: b.map((x) => Number(getComputedStyle(x).opacity)), over: b.some((x) => rest.concat(...document.querySelectorAll("#log .turn > .copy-msg")).some((y) => over(x, y))) || over(b[0], b[1]) }; })()`);
+  const places = (first = 'document.querySelector("#log .user")') => ev(`(() => { const u = ${first}, b = [...u.querySelectorAll(":scope > .copy-msg")], r = (e) => e.getBoundingClientRect(), over = (x, y) => r(x).left < r(y).right && r(y).left < r(x).right && r(x).top < r(y).bottom && r(y).top < r(x).bottom, rest = [...u.children].filter((x) => !b.includes(x)); return { n: b.length, rest: rest.length, shown: b.map((x) => Number(getComputedStyle(x).opacity)), over: b.some((x) => rest.concat(...document.querySelectorAll("#log .turn > .copy-msg")).some((y) => over(x, y))) || b.some((x, i) => b.slice(i + 1).some((y) => over(x, y))) }; })()`);
   const point = async (q) => { const p = await at(q); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p[0], y: p[1] }); };
   // (headless Chromium is a touch screen to CSS, (hover: none): those rules are off while the mouse's are checked)
   const noTouch = (on) => ev(`(() => { let n = 0; for (const x of document.styleSheets) for (const r of x.cssRules) if (r instanceof CSSMediaRule && /copy-msg/.test(r.cssText) && (${on} ? /hover: none/.test(r.media.mediaText) : r.media.mediaText === "not all")) { r.media.mediaText = ${on} ? "not all" : "(hover: none)"; n++; } return n; })()`);
@@ -339,15 +341,15 @@ try {
   const away = await places(); await point("#log .user .bubble"); await sleep(100);
   const beside = await places(); await point("#log .user .remember-msg"); await sleep(100);
   const there = await places();
-  ok("M-place", off > 0 && away.shown.join() === "0,0" && beside.shown.join() === "1,1" && !beside.over && there.shown.join() === "1,1", "the pointer on a short message: Remember and Copy show, cover none of its words, and stay as it goes to them", [off, away, beside, there]);
+  ok("M-place", off > 0 && away.shown.join() === "0,0,0" && beside.shown.join() === "1,1,1" && !beside.over && there.shown.join() === "1,1,1", "the pointer on a short message: Copy link, Remember and Copy show, cover none of its words, and stay as it goes to them", [off, away, beside, there]);
   await shot("remember-place");
   await fonts(24); const big = await places(); await fonts(0);
-  ok("M-place-fonts", big.n === 2 && !big.over, "nor with larger letters", big);
+  ok("M-place-fonts", big.n === 3 && !big.over, "nor with larger letters", big);
   await noTouch(false);
   const phone = async (on) => { await send("Emulation.setTouchEmulationEnabled", on ? { enabled: true, maxTouchPoints: 1 } : { enabled: false }); if (on) await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); else await wide(); await sleep(300); };
   await phone(true);
   const touch = await places(); await fonts(20); const touch20 = await places(); await fonts(24); const touch24 = await places(); await fonts(0);
-  ok("M-place-phone", await ev(`matchMedia("(hover: none)").matches`) && [touch, touch20, touch24].every((x) => x.n === 2 && x.shown.every((o) => o > 0.7) && !x.over), "on a phone, where they always show, neither, with larger letters too", [touch, touch20, touch24]);
+  ok("M-place-phone", await ev(`matchMedia("(hover: none)").matches`) && [touch, touch20, touch24].every((x) => x.n === 3 && x.shown.every((o) => o > 0.7) && !x.over), "on a phone, where they always show, neither, with larger letters too", [touch, touch20, touch24]);
   await shot("remember-phone", 390, 780, true);
   await phone(false);
   await mouse("#log .user .remember-msg");
@@ -679,7 +681,7 @@ try {
     ok("M-steer", await seen(`!!${mine("never on a Sunday")}?.closest(".inline-steer")`), "one said while a turn runs has Remember too", await text("#log"));
     // (what became of it is said under it, and its buttons are under that)
     await phone(true); const said1 = await places(`${mine("never on a Sunday")}.closest(".user")`); await fonts(24); const said2 = await places(`${mine("never on a Sunday")}.closest(".user")`); await shot("remember-steer", 390, 780, true); await fonts(0); await phone(false);
-    ok("M-place-steer", [said1, said2].every((x) => x.n === 2 && x.rest === 2 && !x.over), "its buttons leave what became of it readable, with larger letters too", [said1, said2]);
+    ok("M-place-steer", [said1, said2].every((x) => x.n === 3 && x.rest === 2 && !x.over), "its buttons leave what became of it readable, with larger letters too", [said1, said2]);
     await ev(`(() => { const t = ${mine("just these")}.closest(".user").querySelector(".bubble"), w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT).nextNode(), r = document.createRange(), i = w.data.indexOf("just"); r.setStart(w, i); r.setEnd(w, i + 4); getSelection().removeAllRanges(); getSelection().addRange(r); ${mine("just these")}.focus(); })()`);
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
     ok("M-key", await seen(`document.querySelector(${JSON.stringify(key("line new"))})?.value === "just"`), "Remember pressed from the keyboard: the part selected", await value("line new"));

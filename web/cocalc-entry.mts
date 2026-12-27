@@ -29,8 +29,9 @@ import { fileURLToPath } from "node:url";
 
 /** The site's top-level directories that serve pages other than the notebook's: never on the entry. (examples: the
  * gallery's pages, in every dist since #18147; on the entry as before, none: its File ▸ Examples… says they aren't
- * available there. Serving its data without its pages would want a security read of its own) */
-export const LEFT_OUT = ["agents", "s", "gh", "space", "frame", "embed", "board", "atlas", "badge", "fallback", "vendor", "examples"];
+ * available there. Serving its data without its pages would want a security read of its own.
+ * tex-frame: the LaTeX editor for a place's file in the Agents page's pane, which only that page opens) */
+export const LEFT_OUT = ["agents", "s", "gh", "space", "frame", "embed", "board", "atlas", "badge", "fallback", "vendor", "examples", "tex-frame"];
 /** The pages the entry serves: the notebook page and its code runner (the site's and each engine's). */
 export const PAGES = [/^index\.html$/, /^runner\/index\.html$/, /^engine\/[0-9a-f]{20}\/runner\/index\.html$/];
 /** The other files the entry serves, by kind: none is a page a browser runs script in (served with its type and
@@ -95,7 +96,9 @@ export function entryPage(html: string): string {
 }
 
 /** The service worker, its record of the notebook page ("./") made the entry's: the page's SHA-256 and size, and the
- * entry's page headers (the policy and X-Frame-Options of _headers' "/" rule), which it serves a kept copy with. */
+ * entry's page headers (the policy and X-Frame-Options of _headers' "/" rule), which it serves a kept copy with. The
+ * left-out directories go from its PAGES: a page is kept for use offline only once all its files are, and the LaTeX
+ * editor's list names one of them. */
 export function entryServiceWorker(sw: string, page: Uint8Array, headers: string): string {
   const at = sw.indexOf("const DIGESTS = "), end = sw.indexOf(";\n", at);
   if (at < 0 || end < 0 || sw.indexOf("const DIGESTS = ", at + 1) >= 0) throw new Error("sw.js: not one DIGESTS");
@@ -107,7 +110,11 @@ export function entryServiceWorker(sw: string, page: Uint8Array, headers: string
   const csp = get("Content-Security-Policy"), xfo = get("X-Frame-Options");
   if (!csp || !xfo) throw new Error("_headers: no policy for /");
   digests["./"] = { ...rec, sha256: createHash("sha256").update(page).digest("hex"), size: page.length, headers: { ...rec.headers, "Content-Security-Policy": csp, "X-Frame-Options": xfo } };
-  return sw.slice(0, at + 16) + JSON.stringify(digests) + sw.slice(end);
+  const made = sw.slice(0, at + 16) + JSON.stringify(digests) + sw.slice(end);
+  const from = made.indexOf("const PAGES = "), to = made.indexOf(";\n", from);
+  if (from < 0 || to < 0 || made.indexOf("const PAGES = ", from + 1) >= 0) throw new Error("sw.js: not one PAGES");
+  const here = Object.entries(JSON.parse(made.slice(from + 14, to)) as Record<string, string[]>).filter(([p]) => !leftOut("/" + p));
+  return made.slice(0, from + 14) + JSON.stringify(Object.fromEntries(here.map(([p, files]) => [p, files.filter((f) => !leftOut("/" + f))]))) + made.slice(to);
 }
 
 function files(dir: string, base = dir): string[] {

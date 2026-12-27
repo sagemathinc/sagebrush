@@ -1130,6 +1130,61 @@
    "new": "(self, n)",
    "reason": "Sage 10.10's own name of the parameter, probed on a character of SymmetricGroup(4): symmetric_power(n=2).values() is [6, 2, 2, 0, 0] there and symmetric_power(k=2) is a TypeError, so a call by keyword k= was never Sage code. By position nothing changes.",
    "pr": 25083
+  },
+  {
+   "name": "sympy.Float.is_integer",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's Float.is_integer is an assumption, a property (True, False or None), so `if v.is_integer:` works as there; the method inherited from float is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sympy.Integer.is_even",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's Integer.is_even is an assumption, a property (True, False or None), so `if v.is_even:` works as there; the method inherited from int is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sympy.Integer.is_integer",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's Integer.is_integer is an assumption, a property (True, False or None), so `if v.is_integer:` works as there; the method inherited from int is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sympy.Integer.is_odd",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's Integer.is_odd is an assumption, a property (True, False or None), so `if v.is_odd:` works as there; the method inherited from int is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sympy.Integer.is_zero",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's Integer.is_zero is an assumption, a property (True, False or None), so `if v.is_zero:` works as there; the method inherited from int is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sympy.NaN.is_integer",
+   "kind": true,
+   "old": "(function)",
+   "new": "(constant)",
+   "reason": "SymPy 1.14.0's NaN.is_integer is an assumption, a property (True, False or None), so `if v.is_integer:` works as there; the method inherited from float is an object, true in such a test whatever the number.",
+   "pr": 25833
+  },
+  {
+   "name": "sage_all.sqrt",
+   "old": "(x, prec=, extend=, all=)",
+   "new": "(x, *args=, **kwds=)",
+   "reason": "Sage 10.10's own sqrt signature, from the oracle's inspect.signature: (x, *args, **kwds). In Sage the second argument by position is extend for a residue, an element of a finite field or a p-adic number, and prec by keyword: sqrt(GF(7)(2), True) is 3, sqrt(GF(7)(2), prec=True) is 1.0, and only a signature that keeps the two apart can answer both. prec, extend and all are still taken by position and by keyword. Of 9,679 calls (55 numbers of all kinds, None, True, False and 20 by position and by keyword) 34 change, each from a wrong answer or an error to Sage's.",
+   "pr": 25761
   }
  ]
 }
