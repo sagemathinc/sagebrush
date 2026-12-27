@@ -289,6 +289,18 @@ const said = (at, h, path, b = by) => ({ at, k: 0, by: b, h, path });
   is((await N.give(new N.Names(z.lines, 9), [], by, hid(9), "moved")).from, hid(1), "…also once it is moved");
 }
 {
+  // where the file that was at a path went, for who doesn't know yet: with its folder; one that ended, nowhere, and one put in its
+  // place is the one that went on; one put back elsewhere is there
+  const ended = (at, k, ...l) => ({ at, k, by, ended: l, ms: 1 }), folder = { at: 3, k: 0, by, move: "d", to: "e" }, A = said(1, hid(1), "d/x"), B = { ...said(2, hid(2), "d/x"), k: 1 }, y = { ...said(1, hid(3), "d/y"), k: 1 };
+  for (const [what, was, now, ...l] of [
+    ["its folder renamed", [hid(1), "e/x"], hid(1)], ["it ended before that", null, undefined, ended(2, 0, "d/x")], ["…with another in its place", [hid(2), "e/x"], hid(2), ended(2, 0, "d/x"), B],
+    ["…another ended", [hid(1), "e/x"], hid(1), ended(2, 0, "d/y")], ["it ended after that", null, undefined, ended(4, 0, "e/x")], ["…and was put back elsewhere", [hid(1), "z"], undefined, ended(4, 0, "e/x"), said(5, hid(1), "z")]]) {
+    const x = index(); await x.add(A, y, folder, ...l);
+    const w = new N.Names(x.lines, 9), got = await w.was("d/x");
+    is([got ? [got.h, got.path] : null, await w.at("e/x")], [was, now], `where the file went that was at a path: ${what}`);
+  }
+}
+{
   // found by its contents: one history and one file, or nothing
   const x = index(), s = "ab".repeat(32), t = "cd".repeat(32);
   await x.add(said(1, hid(30), "a.ipynb"), said(1, hid(31), "b.ipynb"), said(1, hid(32), "c.ipynb"), { lost: s, h: hid(30), at: 3 }, { lost: t, h: hid(31), at: 3 }, { lost: t, h: hid(32), at: 3 });

@@ -176,16 +176,17 @@ export class Names {
     return last?.e.h;
   }
   /** Of the histories whose file was at `path` and is elsewhere by now, the one that left it last, with its file's path now:
-   *  for who doesn't know yet that it went, by whatever renames, its own or its folders'. */
+   *  for who doesn't know yet that it went, by whatever renames, its own or its folders'. (One whose file ended is nowhere, and
+   *  goes with no folder, until it's given a file again.) */
   async was(path: string): Promise<{ h: string; path: string } | undefined> {
     const moves = await this.renames(), hs = await this.saidOf(path);
     let last: { h: string; path: string; left: Said } | undefined;
     for (const h of hs) {
       // (where it was, one after another: its own lines, and the folders renamed between them)
-      const all: (Entry | Move)[] = [...(await this.entries(byHistory(h), (e) => e.h === h)), ...moves].sort(order);
+      const all: (Entry | Event)[] = [...(await this.entries(byHistory(h), (e) => e.h === h)), ...(await this.events())].sort(order);
       let at: string | null = null, left: Said | null = null;
       for (const x of all) {
-        const to: string | null = "forgotten" in x ? null : "path" in x ? x.path : at === null ? null : under(at, x.move, x.to) ?? at;
+        const to: string | null = "forgotten" in x ? null : "path" in x ? x.path : at === null ? null : "ended" in x ? (x.ended.includes(at) ? null : at) : under(at, x.move, x.to) ?? at;
         if (at === path && to !== path) left = x;
         at = to;
       }
