@@ -877,7 +877,7 @@ export class HostChats {
         if (!u || u.marker && p.state !== "delivered") break;
         if (p.state === "delivered") {
           // (what a watch saw, into the running turn: the same line, where it went in)
-          if (u.marker) { const turn = runningTurn(t); if (turn && !turn.parts.some((x) => x.kind === "steer" && x.id === u.id)) turn.parts.push({ kind: "steer", id: u.id }); break; }
+          if (u.marker) { const turn = runningTurn(t, "agent"); if (turn && !turn.parts.some((x) => x.kind === "steer" && x.id === u.id)) turn.parts.push({ kind: "steer", id: u.id }); break; }
           u.mode = "steer"; u.receipt = "delivered"; delete u.settled;
           // (it went into the running turn: shown there, where it went in, before what the agent says after it)
           const turn = runningTurn(t);
