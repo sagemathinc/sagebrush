@@ -1,7 +1,7 @@
 // The page's own memory and board, answered as a host answers its verbs (host/src/verbs/), so that their windows show
 // it as one more place, "Every host". Called by what the person presses in the page, and nothing else.
 import type { Board } from "./board";
-import type { Reply } from "./carry";
+import type { Reply } from "../../../host/src/global/carry";
 import type { Notes } from "./notes";
 
 const PAGE = 500;
@@ -12,7 +12,7 @@ export function openServe(notes: Notes, board?: Board) {
       case "memory.list": {
         const l = [...notes.all().values()].filter((n) => p.archived === true || !n.archived).sort((a, b) => (a.id < b.id ? -1 : 1)), from = p.after ? l.findIndex((n) => n.id > p.after) : 0;
         const rest = from < 0 ? [] : l.slice(from), max = Math.min(p.max ?? PAGE, PAGE);
-        return { result: { notes: rest.slice(0, max), more: rest.length > max } };
+        return { result: { notes: rest.slice(0, max).map((n) => ({ ...n, place: notes.place(n.id)?.[0] })), more: rest.length > max } };
       }
       case "memory.search": return { result: { notes: String(p.query ?? "").trim() ? notes.search(String(p.query), new Set(["global"]), { limit: Math.min(p.max ?? 20, 100), replaced: false }).filter((x) => x.s > 0).map((x) => x.n) : [] } };
       case "memory.write": return done(await notes.write(p, "person"));

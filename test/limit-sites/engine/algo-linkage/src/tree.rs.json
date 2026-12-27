@@ -1,0 +1,7 @@
+{
+ "engine/algo-linkage/src/tree.rs :: from_rows :: if rows.len() >= crate::MAX_LEAVES { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

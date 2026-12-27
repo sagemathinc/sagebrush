@@ -4,21 +4,6 @@
   "owner": "number fields",
   "reason": "The cache evicts entries without restricting a computation."
  },
- "lib/_sage_nf_ideal.py :: IdealFactorization._order_ideals :: raise NotImplementedError(\"the order of fractional ideals that are not integral is not available in sagebrush yet\") #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "Sage orders such ideals by their Hermite bases; Sagebrush refuses the order it has not modelled, nothing else"
- },
- "lib/_sage_nf_ideal.py :: IdealFactorization :: ....: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "ordinary error or text",
-  "reason": "an example in a docstring that shows the refusal"
- },
- "lib/_sage_nf_ideal.py :: _hermite_rest :: raise NotImplementedError(\"the order of two ideals with the same least integer is not available over %r in sagebrush yet\" % (K,)) #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "Sage orders such ideals by their Hermite bases; Sagebrush refuses the order it has not modelled, nothing else"
- },
  "lib/_sage_nf_ideal.py :: IdealFactorization._order_ideals :: raise TypeError(\"unsupported operand parent(s): ideals of two number fields\") #0": {
   "class": "none",
   "owner": "ordinary error or text",
@@ -168,6 +153,10 @@
   "class": "none",
   "owner": "number fields",
   "reason": "The mathematical term maximal order in a docstring, a name or a map."
+ },
+ "lib/_sage_nf_ideal.py :: _hermite_rest :: raise NotImplementedError(\"Cannot order ideals with the same least integer over %r. Compare their lattice bases explicitly.\" % K) #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_nf_ideal.py :: _hilbert_symbol :: raise NotImplementedError(\"a finite prime ideal is required\") #0": {
   "class": "coverage",

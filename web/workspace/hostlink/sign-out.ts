@@ -1,7 +1,7 @@
 // Signing out forgets this browser's hosts: every host record (the hosts' pinned keys, hosts.ts), this browser's
 // device key (device-key.ts), this browser's copies of the hosts' chats, and every open host connection, in this tab and in this site's other tabs. The next
 // person to sign in on this browser then can't reach those hosts: there's nothing to find them by, and no key they
-// know. (A host still lists the old key until it's removed there, or let go after 90 days unused; nothing can use it.)
+// know. (A host still lists the old key, as signed out if it was connected and so heard of it, until it's removed there; nothing can use it.)
 // - Light: no Noise code, so a page's account menu can import it without loading the host client.
 // - Every connection host-client.ts opens is tracked here while it's open, so forgetHosts closes it.
 // - The other tabs hear it on a BroadcastChannel (and from a mark of its own in the storage, FORGET_MARK, set and
@@ -13,7 +13,8 @@
 //   once it has answered does. So a sign-out begun is kept (LEAVING_KEY: since when, and whose the hosts were), and ends
 //   with the first of these (settled, ownerSeen), in whichever tab, also one loaded after the first has closed:
 //     the site says          what is here now (kept or paired since the sign-out began)
-//     nobody is signed in    goes, all of it, whoever's: records, keys, copies, owner
+//     nobody is signed in    goes, all of it, whoever's: records, keys, copies, owner. (But not what was written for all
+//                            their agents since, signed out: as whenever nobody is signed in, the next one is asked)
 //     the same person        stays: the sign-out failed, or they are signed in again. (Asked before the sign-out's own
 //                            answer it may still be under way: it stays begun, a minute at most)
 //     somebody else          goes, as at any change of account; what they pair after that is theirs
@@ -35,7 +36,7 @@
 // - Nothing paired: the same steps, each doing nothing. Twice: the same.
 
 import { within } from "../../board/idb-open";
-import { signedInHere } from "../signed-in";
+import { doubted, signedInHere } from "../signed-in";
 
 /** The host records' localStorage key (hosts.ts). */
 export const HOSTS_KEY = "sb-hosts-v1";
@@ -50,6 +51,8 @@ export const HOST_CHATS_DB = "sagebrush-host-chats-v1";
  *  turned that off (agents/page/global.ts). */
 export const GLOBAL_DB = "sagebrush-global-v1", CHAT_MEMORY_OFF = "sb-chat-memory-off-v1";
 export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1", HOST_NEW = "sb-host-new-v1";
+/** What opens the copies of the hosts' folders saved in Cloud (copy-access.ts), sealed. */
+export const HOST_COPIES_DB = "sagebrush-host-copies-v1";
 /** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
 export const HOST_SENT = "sb-host-sent-v1";
 /** What's written for the agents' questions there and not sent, by chat and question ("<chat>/<question>";
@@ -76,6 +79,8 @@ export const HOST_EARLY = "sb-host-early-v1";
 export const HOST_FACTS = "sb-host-facts-v1";
 /** Which kernel on a host each of its notebooks had here (agents/page/host-kernel.ts), by the place and the path. */
 export const HOST_KERNELS = "sb-host-kernels-v1";
+/** The files moved whose other traces here haven't all followed yet (agents/moves.ts): a list, each with where it was and is. */
+export const FILES_MOVED = "sb-files-moved-v1";
 /** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
  *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). FILE_KEPT_PREFIX: the same of the
@@ -138,6 +143,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(FILES_KEEP_KEY, (v) => (v.lists && typeof v.lists === "object" ? { ...v, lists: without(v.lists, its) } : v));
   edit(FILES_BIG_KEY, (v) => without(v, its));
   edit(HOST_KERNELS, (v) => without(v, its));
+  edit(FILES_MOVED, (v) => (Array.isArray(v) ? v.filter((x) => !at(x?.from?.place) && !at(x?.to?.place)) : v));
   for (const k of [FILES_OPEN_KEY, FILES_SEEN_KEY]) edit(k, (v) => (Array.isArray(v) ? v.filter((x) => !its(x)) : v));
   const section = (k: unknown) => typeof k === "string" && (host === undefined ? k.startsWith("host:") : k === `host:${host}`);
   edit(SIDE_ORDER_KEY, (v) => (Array.isArray(v) ? v.filter((k) => !section(k)) : v));
@@ -158,10 +164,10 @@ export const FORGET_CHANNEL = "sagebrush-hosts-forget";
 export const FORGET_MARK = "sb-hosts-forget";
 /** The localStorage key with the id of the account these hosts are of: the last one seen signed in here. */
 export const OWNER_KEY = "sb-hosts-owner";
-/** The localStorage key of a sign-out that has begun and isn't known to be over: {at, of}, when, and the account these
- *  hosts were of ("" if not known). */
+/** The localStorage key of a sign-out that has begun and isn't known to be over: {at, of, gone}, when, the account these
+ *  hosts were of ("" if not known), and that what it deletes is known to be gone. */
 export const LEAVING_KEY = "sb-hosts-leaving", LEAVING_MS = 60_000;
-type Leaving = { at: number; of: string };
+type Leaving = { at: number; of: string; gone?: true };
 /** Set as an account is first seen signed in here with none known before: what the global copy (GLOBAL_DB) has from this
  *  browser was written while nobody was signed in. Whose it is the person says first (agents/page/global-whose.ts); until
  *  then it's given to no host and no agent, and only their answer, or a sign-out they chose, deletes it. Or OF and an
@@ -313,43 +319,57 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
 
 /** Whether something the person or this page's agents wrote for all their agents (agents/global/db.ts) is in this browser
  *  only, as no host has it: a sign-out deletes it for good. Null: that can't be told, as the browser doesn't answer in 3 s
- *  or can't read what it has; then the person is asked too. */
-export const onlyHere = (): Promise<boolean | null> => within(new Promise<boolean | null>((done) => {
+ *  or can't read what it has; then the person is asked too. (Not that a host works with the others: this page said that by
+ *  itself, and says it again.) */
+export const onlyHere = (): Promise<boolean | null> => ofCopy(false, (s) => s.getAll(), (l: { from?: unknown; there?: unknown; rec?: { data?: { linked?: unknown } } }[]) => l.some((x) => !x.from && !x.there && !x.rec?.data?.linked));
+/** Whether this browser has any of what all the person's agents share (which hosts work together isn't that). Null: as above. */
+export const copyKept = (): Promise<boolean | null> => ofCopy(false, (s) => s.getAll(), (l: { rec?: { kind?: unknown } }[]) => l.some((x) => x.rec?.kind !== "host"));
+/** Made without its tables, as a page before this one could leave it: it holds nothing, and nothing can be kept in it. */
+const hollow = (db: IDBDatabase): boolean => !db.objectStoreNames.contains("records");
+const ofCopy = <R, T>(nothing: T, ask: (s: IDBObjectStore) => IDBRequest<any>, say: (r: R) => T): Promise<T | null> => within(new Promise<T | null>((done) => {
   try {
     const r = indexedDB.open(GLOBAL_DB);
     let none = false;
     // (there is none: not made for this)
     r.onupgradeneeded = () => { none = true; r.transaction!.abort(); };
-    r.onerror = () => done(none ? false : null);
+    r.onerror = () => done(none ? nothing : null);
     r.onsuccess = () => {
-      const db = r.result, over = (x: boolean | null) => { db.close(); done(x); };
-      try { const l = db.transaction("records").objectStore("records").getAll(); l.onsuccess = () => over(l.result.some((x) => !x.from && !x.there)); l.onerror = () => over(null); } catch { over(null); }
+      const db = r.result, over = (x: T | null) => { db.close(); done(x); };
+      if (hollow(db)) return over(nothing);
+      try { const l = ask(db.transaction("records").objectStore("records")); l.onsuccess = () => over(say(l.result)); l.onerror = () => over(null); } catch { over(null); }
     };
     // (a browser with no storage at all: nothing was ever kept in it)
-  } catch { done(false); }
+  } catch { done(nothing); }
 }), 3000, null);
 
-/** Of the global records only what no host has stays in this browser: true when that's done. */
+/** Of the global records only what no host has stays in this browser (as in onlyHere): true when that's done. */
 const keepOnlyHere = (): Promise<boolean> => within(new Promise<boolean>((done) => {
   try {
     const r = indexedDB.open(GLOBAL_DB);
-    r.onerror = () => done(false);
+    let none = false;
+    // (there is none, as another tab has deleted it: not made for this, which would leave one that can hold nothing)
+    r.onupgradeneeded = () => { none = true; r.transaction!.abort(); };
+    r.onerror = () => done(none);
     r.onsuccess = () => {
       const db = r.result, over = (x: boolean) => { db.close(); done(x); };
+      // (deleted, so that it's made whole at its next use; asked for before it's let go of, so ahead of whoever asks later)
+      if (hollow(db)) { const gone = deleteDb(GLOBAL_DB, true); db.close(); return void gone.then(done); }
       try {
         const t = db.transaction(["records", "meta"], "readwrite"), c = t.objectStore("records").openCursor();
         t.oncomplete = () => over(true); t.onabort = t.onerror = () => over(false);
-        c.onsuccess = () => { const at = c.result; if (!at) return; if (at.value.from || at.value.there) at.delete(); at.continue(); };
+        c.onsuccess = () => { const at = c.result; if (!at) return; if (at.value.from || at.value.there || at.value.rec?.data?.linked) at.delete(); at.continue(); };
         // (what this browser's chats were told of the board)
         t.objectStore("meta").delete("told");
       } catch { over(false); }
     };
-  } catch { done(false); }
+    // (as in ofCopy)
+  } catch { done(true); }
 }), 3000, false);
 
-/** The keys, the copies of the chats and of the global records: true when all are known to be gone (`sure`, as for deleteDb).
- *  Records whose they are the person hasn't said yet stay, but at a sign-out, which has asked about them. */
-const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
+/** The keys, the copies of the chats and of the global records, and what opens the folders saved in Cloud: true when all are
+ *  known to be gone (`sure`, as for deleteDb). Records whose they are the person hasn't said yet stay, but at a sign-out,
+ *  which has asked about them. */
+const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(HOST_COPIES_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
 
 /** This tab's part at once, and the other tabs told: `id`, the account that is signed in now (none: a sign-out; "":
  *  nobody, for what is about to be paired here, which goes on). */
@@ -394,6 +414,7 @@ export async function forgetHosts(ask?: () => Promise<unknown>, read?: () => Pro
   if (ask) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ at: from, of: ownerNow() ?? links.said ?? before?.of ?? "" })); } catch {}
   forgetNow();
   const gone = deleteAll();
+  void gone.then((sure) => { const p = leaving(); if (sure && p?.at === from) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ ...p, gone: true })); } catch {} });
   if (ask) {
     try { await ask(); } catch {}
     for (let i = 0; read && i < 4; i++) {
@@ -421,13 +442,20 @@ const stay = () => { try { localStorage.removeItem(LEAVING_KEY); } catch {} };
 const settled = (at: string, from?: number) => inTurn(async (): Promise<boolean | "changed"> => {
   if (stamp() !== at) return "changed";
   const p = leaving(), was = ownerNow();
+  // (its own deletion was done, and nobody has been seen signed in since, or somebody who hasn't said yet whose it is: what's
+  //  written for all agents, and on no host, was written signed out. It stays, and the next one to sign in is asked)
+  const lost = !!p?.gone && (was === null || (copyWaits() && copyOf() === null));
+  // (not known, as the storage gives no answer: nothing goes, and it's asked again. What a host has goes from the copy, never
+  //  the copy itself: something may be written to it at any moment)
+  if (lost && ((await onlyHere()) === null || !(await keepOnlyHere()))) return false;
+  if (stamp() !== at) return "changed";
   // (another tab has done it: what is here now was paired since)
   if (p || (from !== undefined && was !== null)) {
     // (from here on nobody's, till the keys are gone)
     if (!p) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ at: from, of: was })); } catch {}
     if (was !== null || hostsHere()) forgetNow(from === undefined ? "" : undefined);
     const now = stamp();
-    if (!(await deleteAll(true))) return false;
+    if (!(await deleteAll(true, lost || undefined))) return false;
     if (stamp() !== now) return "changed";
     stay();
   }
@@ -439,12 +467,15 @@ const settled = (at: string, from?: number) => inTurn(async (): Promise<boolean 
 /** The id of the account this browser's hosts are of, as last known. */
 export const ownerNow = (): string | null => { try { return localStorage.getItem(OWNER_KEY); } catch { return null; } };
 /** Whether this browser's hosts, and what's kept of their chats, are out of sight: they're an account's, and nobody is
- *  signed in here, as this browser last heard (../signed-in.ts; no answer isn't that). Read from the storage, so a page
- *  knows it as it starts, and every tab alike. */
-export const hostsHidden = (): boolean => signedInHere() === "" && ownerNow() !== null && !/^(\[\])?$/.test(hostsHere());
+ *  signed in here, as this browser last heard, or it isn't certain that it's still them (../signed-in.ts; no answer isn't
+ *  that). Read from the storage, so a page knows it as it starts, and every tab alike. */
+export const hostsHidden = (): boolean => copyHidden() && !/^(\[\])?$/.test(hostsHere());
 /** Whether this browser's copy of what all the person's agents share (GLOBAL_DB) is out of sight: it's an account's, and
  *  nobody is signed in here. Also with no host paired. */
-export const copyHidden = (): boolean => signedInHere() === "" && ownerNow() !== null;
+export const copyHidden = (): boolean => { const o = ownerNow(); return o !== null && (signedInHere() === "" || doubted(o)); };
+/** Whether it isn't certain who is signed in: the site has named another account once (../signed-in.ts), also where nobody
+ *  was signed in till then. */
+export const inDoubt = (): boolean => { const o = ownerNow(); return o !== null && doubted(o); };
 const hostsHere = (): string => { try { return localStorage.getItem(HOSTS_KEY) ?? ""; } catch { return ""; } };
 /** What an answer is good for: no sign-out heard, or known to be over, and the same owner and hosts here, since it was
  *  asked for. */
@@ -482,10 +513,14 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
   if (stamp() !== at) return "changed";
   // (a sign-out begun: whose the hosts were, till it's over)
   const p = leaving(), kept = ownerNow(), was = kept ?? (p?.of || null), other = was !== null && was !== id;
+  // (its deletion was done, so what's written for all agents, and on no host, was written signed out: as in `settled`)
+  const lost = kept === null && !!p?.gone && !copyWaits();
+  if (lost && ((await onlyHere()) === null || !(await keepOnlyHere()))) return false;
+  if (stamp() !== at) return "changed";
   if (other) {
     forgetNow(id);
     const now = stamp();
-    if (!(await deleteAll(true))) return false;
+    if (!(await deleteAll(true, lost || undefined))) return false;
     if (stamp() !== now) return "changed";
   }
   // (what waits for one account goes as another one is here)
@@ -496,15 +531,17 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
     if (stamp() !== now) return "changed";
     copySettled();
   }
-  // (none known before: what was written here till now, nobody was signed in for)
-  if (was === null && links.unmarked?.waits) links.unmarked.id = id;
-  else if (was === null && !copyWaits() && links.unmarked?.id !== id) {
+  // (none known before: what was written here till now, nobody was signed in for. Also with nothing there a moment ago: it may
+  //  have come since, and a copy that has nothing isn't asked about)
+  const nobodys = was === null || lost;
+  if (nobodys && links.unmarked?.waits) links.unmarked.id = id;
+  else if (nobodys && !copyWaits() && links.unmarked?.id !== id) {
     // (a full storage: it waits in this page all the same, and no owner is kept either, so the next page asks again)
     try { localStorage.setItem(COPY_WHOSE, "1"); } catch { links.unmarked = { id, waits: true }; }
     try { if (typeof window !== "undefined") window.dispatchEvent(new Event(COPY_ASK)); } catch {}
   }
   // (a full storage: the last one's id goes all the same, and the hosts are the first account's seen after)
-  if (kept !== id && !(was === null && links.unmarked?.waits)) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
+  if (kept !== id && !(nobodys && links.unmarked?.waits)) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
   if (of === id) try { if (typeof window !== "undefined") window.dispatchEvent(new Event(COPY_ASK)); } catch {}
   tabNow();
   if (p && (other || Date.now() - p.at > LEAVING_MS)) stay();

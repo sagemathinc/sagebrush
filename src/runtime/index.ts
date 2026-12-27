@@ -26,7 +26,8 @@ import * as Prog from "./progress";
 import "./raster";
 import "./plot3d";
 import "./mpcore";
-import "./skltree";
+import "./distances";
+import "./algos-load";
 import "./ld80";
 import * as Cx from "./complex";
 import * as FO from "./file-once";
@@ -1593,7 +1594,8 @@ function pyFrames(sites: any[]): Frame[] {
     if (kind === "module" || raw === "") name = "<module>";
     const at = cs.getEnclosingLineNumber?.();
     const fn = at === undefined ? `${info.filename}:${name}` : `${info.filename}:${at}:${cs.getEnclosingColumnNumber?.()}`;
-    frames.push({ file: info.filename, line: pyLine, name, text: Ty.stripChars(info.lines[pyLine - 1] ?? "", null, true, true), fn, kind, info, first: at === undefined ? undefined : info.lineMap[at], marked });
+    // (its line's text only when a traceback shows it: a library module's source is read then, src/compile.ts sourceOnUse)
+    frames.push({ file: info.filename, line: pyLine, name, get text() { return Ty.stripChars(info.lines[pyLine - 1] ?? "", null, true, true); }, fn, kind, info, first: at === undefined ? undefined : info.lineMap[at], marked });
   }
   return frames.reverse();
 }

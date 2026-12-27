@@ -1,0 +1,25 @@
+{
+ "engine/algo-kmeans/src/data.rs ::  :: use crate::{Error, Points, Values, MAX_COLUMNS, MAX_ROWS}; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-kmeans/src/data.rs :: check_size :: if s.n > MAX_ROWS || s.d > MAX_COLUMNS { Err(Error::TooLarge) } else { Ok(()) } #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "clustering and minimization kernels",
+  "reason": "what the address space can index (products of sizes in a usize, ids in 32 bits); the host refuses for memory, explained, long before (src/runtime/algos.ts)"
+ },
+ "engine/algo-kmeans/src/data.rs :: distance_below :: if sum >= limit { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-kmeans/src/data.rs :: distance_below :: pub fn distance_below(x: &[f64], c: &[f64], limit: f64) -> f64 { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

@@ -4,12 +4,20 @@ Status: implemented (sections 1 to 11), and since Nov 28 2026 section 13: **a pu
 master's CI commits it after the merge. Where an earlier section says a pull request commits its pin, or a stale pin
 fails a run, section 13 replaces it.
 
-**Since the browser cloud core (Dec 2026) there are six modules** (`sagebrush-cloud-core.wasm`, built by
+**Since the clustering and minimization kernels (Dec 2026) there are seven modules:** `sagebrush-algos.wasm`, built by
+`scripts/build-algos.mjs`, holds the packs' kernels (clustering, optimization and further areas). It is one pinned file, but
+nobody downloads it: inside is a module for each area (the crates engine/algos-<area>, named in
+`engine/algo-host/areas.json`), each in a custom section of its own (`scripts/algos-archive.mjs`). The web build writes each
+to `lib/algos/<sha256>.wasm`, which a page fetches at the first call of one of its kernels, so a module stays under about
+300 KB compressed; the command line has them, compressed, in `sagebrush-algos.bin` beside its bundle. A further kernel or
+area changes nothing in the pins' module set, CI or the build scripts.
+
+**Since the browser cloud core (Dec 2026) there were six** (`sagebrush-cloud-core.wasm`, built by
 `scripts/build-cloud-core.mjs` from `cloud-core/`, its own crate with the same pinned toolchain; see section 13,
 "Adding a module"). **Since the decision-tree kernel (Nov 2026) there were five:** `sagebrush-skltree.wasm`, built by
 `scripts/build-skltree.mjs` (engine/skltree), joined the four below under the same rule. Where this design says
-"four" or "five", read "six": current pins name all six (pending ones may omit a module just added: section 13,
-"Adding a module"), and every check covers all six.
+"four", "five" or "six", read "seven": current pins name all seven (pending ones may omit a module just added: section 13,
+"Adding a module"), and every check covers all seven.
 
 The four WebAssembly modules in `wasm/` are build outputs of Rust code in `engine/`:
 
@@ -20,6 +28,7 @@ The four WebAssembly modules in `wasm/` are build outputs of Rust code in `engin
 | `sagebrush-mp.wasm` | `scripts/build-mp.mjs` | 207,943 |
 | `sagebrush-nd.wasm` | `scripts/build-nd.mjs` | 72,841 |
 | `sagebrush-skltree.wasm` | `scripts/build-skltree.mjs` | (added later) |
+| `sagebrush-algos.wasm` | `scripts/build-algos.mjs` | (added later) |
 
 **Today:**
 - All four are committed, so that building Sagebrush doesn't need Rust.

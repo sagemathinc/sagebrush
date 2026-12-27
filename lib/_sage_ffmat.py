@@ -15,7 +15,7 @@ from math import gcd as _gcd
 import _sage_ff as _ff
 from fractions import Fraction as _F
 from _parents import _is_expression
-from _sage_matrix import _meet_symbolic, _symbolic_entry, _symbolic_equal
+from _sage_matrix import _meet_symbolic, _symbolic_entry, _symbolic_equal, _integer_order, _integer_orders
 
 
 def _sa():
@@ -425,10 +425,16 @@ class _NFCharge:
         self.limit = _heap_limit() // _HEAP_SHARE
 
     def row(self, r):
+        sizes = {}  # (one object at many places in a row is measured once, and charged at each)
         for x in r:
-            t = self.unit
-            for c in x._c:
-                t += 2 * (_int_heap(c.numerator) + _int_heap(c.denominator))
+            kept = sizes.get(id(x))
+            if kept is not None and kept[0] is x:
+                t = kept[1]
+            else:
+                t = self.unit
+                for c in x._c:
+                    t += 2 * (_int_heap(c.numerator) + _int_heap(c.denominator))
+                sizes[id(x)] = x, t  # (with x: see str())
             self.total += t
         if self.total > self.limit:
             # (the memory guard's refusal, as _admit_size's: the charge so far
@@ -1710,7 +1716,7 @@ def _coerced_eq(x, y):
     or False, or NotImplemented when y is nothing it compares with.  Entry
     by entry, without a copy of either operand."""
     groups = _sys.modules.get("_sage_groups")
-    if groups is not None and isinstance(y, groups._MatrixGroupElement):
+    if getattr(type(y), "_no_scalar", False) or groups is not None and isinstance(y, groups._MatrixGroupElement):
         return y == x
     # A nonconstant polynomial cannot equal a matrix of constants.
     # Compare constant polynomials by their scalar coefficients.
@@ -2231,8 +2237,10 @@ class FFVector:
         return hash(tuple(self._e))
 
     def _order(self, o, op):
-        """self op o for "<", "<=", ">", ">=", when either is over a number
-        field; NotImplemented otherwise."""
+        """Compare with integral zero or a vector over a number field."""
+        if type(o) in (int, bool):
+            from _sage_order import _relations
+            return _integer_order(self, o, _relations[op])
         S = _vec_base(o)
         if S is None or not (_nf_ring(self._base) or _nf_ring(S)) or len(o) != len(self._e):
             return NotImplemented
@@ -2961,13 +2969,22 @@ class FFMatrix:
         else:
             cell = lambda x: rep_mapping.get(x, repr(x))
         limit = _allocation_allowance()
-        cells, size = [], 0
+        cells, size, texts = [], 0, {}
         for r in self._rows:
             row = []
             for x in r:
                 if rep_mapping is not None and self._base in (_sa().ZZ, _sa().QQ):
                     x = self._base(x)
-                s = cell(x)
+                kept = texts.get(id(x)) if cell is repr else None
+                if kept is not None and kept[0] is x:
+                    s = kept[1]
+                else:
+                    s = cell(x)
+                    if cell is repr:
+                        # (one object at many places, as in a character table, is written once.  x may be made just above
+                        # and is kept, so that no later object gets its id; and two objects can have one id in
+                        # Sagebrush's Python, id(-1) == id(-2), so the kept one must be x itself)
+                        texts[id(x)] = x, s
                 size += 64 + 4 * len(s)
                 if size > limit:
                     _check_allocation("Formatting a matrix", size, limit, "one matrix string")
@@ -3132,6 +3149,8 @@ class FFMatrix:
             [1, 2, 3, 4]
         """
         return [x for r in self._rows for x in r]
+
+    __lt__, __le__, __gt__, __ge__ = _integer_orders()
 
     def __eq__(self, o):
         # through coercion, as Sage: the images in the common parent
