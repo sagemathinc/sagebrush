@@ -116,7 +116,7 @@ export class AutoSaver {
     this.stop();
     for (;;) {
       if (this.writing) { await this.writing; continue; }
-      if (!this.ui.dirty()) { await this.clean(); return true; }
+      if (!this.ui.dirty()) { this.clean(); return true; }
       if (this.ui.blocked()) { this.show({ k: "blocked" }); return false; }
       const g = this.gen;
       this.writing = this.writeOnce(g);
@@ -124,21 +124,20 @@ export class AutoSaver {
       this.writing = null;
       if (!ok) return false;
       // (typed during the write: the next one scheduled, as after any edit; nothing typed: written, Saved)
-      if (!this.ui.dirty()) await this.clean();
+      if (!this.ui.dirty()) this.clean();
       else if (!this.disposed && this.timer === null) this.schedule();
       return true;
     }
   }
 
   /** The text is the file's, nothing being written: what drafts of this writer are left are of texts given up (a later
-   * one's put may have failed), so they go before it says Saved, else the next page would put one over the file. Not
-   * while the bar asks, nor with another account in (shut): they stay. */
-  private async clean(): Promise<void> {
-    for (let g = -1; !this.ui.dirty() && !this.writing; ) {
-      const asks = this.ui.blocked();
-      if (asks || g === this.gen || this.io.shut?.()) { if (!asks || !this.failed) this.show({ k: asks ? "blocked" : "saved" }); return; }
-      await this.drop(g = this.gen);
-    }
+   * one's put may have failed), so they go as it says Saved, else the next page would put one over the file. Not
+   * while the bar asks, nor with another account in (shut): they stay. Not waited for: a switch never hangs on the
+   * browser's database, and the next page's read of it comes after the removal. */
+  private clean(): void {
+    if (this.ui.blocked()) { if (!this.failed) this.show({ k: "blocked" }); return; }
+    if (this.gen && !this.io.shut?.()) void this.drop(this.gen);
+    this.show({ k: "saved" });
   }
 
   private async writeOnce(g: number): Promise<boolean> {
@@ -218,7 +217,7 @@ export class AutoSaver {
     for (let tried = -1; ;) {
       const g = this.gen, on = this.under();
       if (on) { await on; continue; }
-      if (!this.ui.dirty()) { await this.flush(); if (this.gen === g) return true; continue; }
+      if (!this.ui.dirty()) return this.flush();
       if (!this.ui.blocked() && tried !== g) { tried = g; await this.flush(); continue; }
       const durable = await this.putting;
       if (this.gen === g && !this.under()) return durable;

@@ -534,6 +534,13 @@ for (const how of ["debounce", "switch", "close"]) {
   check("given-up-" + how, at === "failed" && ok === true && asked === 0 && !e.draft() && (how === "close" || e.saver.state.k === "saved"), { at, ok, asked, st: e.saver.state, d: e.draft() });
   check("given-up-" + how + "-reopened", (await reopened(f, d, t)) === "A long", f.text);
 }
+// (the browser's database never answering: leaving a file with nothing unsaved doesn't wait for it, edited before or not)
+for (const edited of [false, true]) {
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  if (edited) { e.type("B"); e.type("A"); }
+  d.drop = () => new Promise(() => {}); let r = null; void e.saver.settle().then((x) => (r = x)); await settle();
+  check("leaving-waits-for-no-database-" + edited, r === true && e.saver.state.k === "saved", { r, st: e.saver.state });
+}
 // (the same during a write: B being written, X typed, then B again with its draft refused)
 {
   const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
