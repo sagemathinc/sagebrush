@@ -87,8 +87,8 @@ const home = tempHome();
   // (…and some given as one, beside another)
   const as = (l) => hasEach(l, [{ words: "one", sum: sumOf("one and two"), as: "m1" }, { words: "two", sum: sumOf("one and two"), as: "m1" }, { words: "go on" }], [], at).join(), u = [as(said("one and two")), as(said("one and two, a note", "go on")), as(said("go on")), as(said("one and two", "else"))];
   ok(u.join(" ") === "has,has,hasnt has,has,has hasnt,hasnt,has has,has,unknown", "…some that were given as one: all of them, or none", u);
-  const first = "> go on\n\ngo", also = [{ words: "go" }, { words: "", sum: sumOf(first) }], u = [hasEach(said(first), g("go on"), also, at), hasEach(said(first, "go on [a note]"), g("go on"), also, at)];
-  ok(u.join(" ") === "hasnt has", "…nor by the turn's first line, which is known whole, though it has the same words in it", u);
+  const first = "> go on\n\ngo", also = [{ words: "go" }, { words: "", sum: sumOf(first) }], whole = [hasEach(said(first), g("go on"), also, at), hasEach(said(first, "go on [a note]"), g("go on"), also, at)];
+  ok(whole.join(" ") === "hasnt has", "…nor by the turn's first line, which is known whole, though it has the same words in it", whole);
   const t = (l, more = {}) => hasTurn(l, ["one", "two"], sumOf("one two and a note"), { ...at, ...more }), s = [t(said("one two and a note")), t(said("before that: two")), t([]), t([{ did: true, at: at.at - 5 }]), t([{ did: true, at: at.at + 5 }]), t(said("another")), t("none"), t(null), t([], { boot: "x" })];
   ok(s.join() === "has,has,hasnt,hasnt,unknown,unknown,hasnt,unknown,unknown", "…and a turn's own, which go as one", s);
 }
