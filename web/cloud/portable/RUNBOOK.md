@@ -357,7 +357,7 @@ sudo systemctl start sagebrush
   ```
 
   A backup on this machine is lost with this machine: copy its folder, `<id>`, to another one.
-- `backup` refuses while the server runs. It also refuses if `check` reports a problem it would copy: an unfinished restore, an object the server refused, a file store that isn't complete, or a disk-state record that isn't "clean" (see "After a disk error").
+- `backup` refuses while the server runs. It also refuses if `check` reports a problem it would copy: an unfinished restore, an object the server refused, a file store that has none of the files the database lists, or a disk-state record that isn't "clean" (see "After a disk error"). When only some of the files are missing, it makes the backup and warns: run `check`.
 - Each backup is `<id>/backup.tar.age`, then `<id>/COMPLETE.json`, which is written last. An upload that didn't finish has no `COMPLETE.json` and is never restored.
 
 ### Restoring
@@ -462,7 +462,8 @@ sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server forget-files --dat
 
 It changes nothing yet: it says how many files are gone. Run it again with that number, for example `--count 3`, and it takes those files out of the site's lists. Then start the server again.
 
-- No file is removed, and everything that is still there stays. The links to what is gone stop working. People can share it again.
+- No file is removed, and everything that is still there stays. The links to what is gone stop working, and a share with nothing left is removed. People can share it again.
+- A version of a share that lost only its list of files, and still has files, is left as it is: its link doesn't work, and `check` goes on counting its list as missing until its owner deletes that share.
 - Only what the disk says isn't there counts as gone. If the folder can't be read (another owner after a disk was mounted again, for example), the command stops: give it back to the `sagebrush` user.
 - It also stops when the store has files that its index doesn't name. The index is then probably older than the files: copied without `index.sqlite-wal`, or an old one put back. Put the right index back. Until then don't start the server: the site removes files its index doesn't name. If there is no other index, move the files the command names to a folder outside the site's directory, and keep them.
 - A file that is there with another size is left as it is. To go on without it, move it away, and run the command again.

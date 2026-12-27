@@ -584,13 +584,27 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
       db.run("INSERT INTO versions (hash, collection, owner, created, size, manifest_key, manifest_bytes) VALUES (?, 'c', 'a', 1, 1, ?, 1)", [v, `a/m/${v}`]);
       db.run("INSERT INTO version_blobs VALUES (?, ?)", [v, h]);
     }
+    // (v0: an older version of v2's share, with its list; v3: a share of its own, all of it gone)
+    await new PortableDiskBucket(bucket).put("a/m/v0", "x");
+    for (const [v, c, created] of [["v0", "c2", 0], ["v2", "c2", 1], ["v3", "c3", 1]] as [string, string, number][]) {
+      db.run("INSERT INTO collections (id, owner, title, created, updated, latest) VALUES (?, 'a', 't', 1, 1, ?) ON CONFLICT (id) DO UPDATE SET latest = excluded.latest", [c, v]);
+      if (v === "v2") db.run("UPDATE versions SET collection = 'c2' WHERE hash = 'v2'");
+      else db.run("INSERT INTO versions (hash, collection, owner, created, size, manifest_key, manifest_bytes) VALUES (?, ?, 'a', ?, 1, ?, 1)", [v, c, created, `a/m/${v}`]);
+      db.run("INSERT INTO upload_receipts (owner, attempt_hash, request_digest, collection, version, state, created) VALUES ('a', ?, 'd', ?, ?, 'committed', 1)", [v, c, v]);
+    }
+    const shares = () => [db.query("SELECT id || ' ' || latest AS x FROM collections WHERE owner = 'a' ORDER BY id").all(), db.query("SELECT version || ' ' || state AS x FROM upload_receipts WHERE owner = 'a' ORDER BY 1").all()].flat().map((r) => (r as { x: string }).x).join(", ");
     unlinkSync(at("a/x/2")!);
     const before = [rows(), files()].join("|"), asked = forget(), wrong = forget("--count", "7"), same = [rows(), files()].join("|") === before;
-    const done = forget("--count", "2"), copy = readdirSync(join(site, "data")).filter((f) => /^share\.sqlite\.before-\d{8}T\d{9}Z$/.test(f));
+    const done = forget("--count", "3"), copy = readdirSync(join(site, "data")).filter((f) => /^share\.sqlite\.before-\d{8}T\d{9}Z$/.test(f));
     const c = copy.length === 1 ? new Database(join(site, "data", copy[0]), { readonly: true }) : null, had = c && (c.query("SELECT count(*) AS n FROM holdings WHERE account_id = 'a'").get() as { n: number }).n;
     c?.close();
-    ok(none.status === 0 && /No file is missing/.test(none.stdout) && asked.status !== 0 && /2 file\(s\).*are gone[^]*--count 2$/m.test(asked.stderr) && wrong.status !== 0 && /not 7: nothing was changed/.test(wrong.stderr) && same, `forget-files says how many files are gone, and changes nothing without that number (${none.stdout.trim()}; ${asked.stderr.trim()}; ${wrong.stderr.trim()}; ${same})`);
-    ok(done.status === 0 && /1 more version/.test(done.stdout) && rows() === "h1 v1 v1" && files() === before.split("|")[1] && !at("a/x/2") && !!at("a/x/1") && had === 2 && (lstatSync(join(site, "data", copy[0])).mode & 0o777) === 0o600, `with it, only the rows of what is gone go: a version with a file left stays, every file stays, and a copy is kept (${done.status} ${done.stdout.trim()} ${done.stderr.trim()}; ${rows()}; ${had})`);
+    ok(none.status === 0 && /No file is missing/.test(none.stdout) && asked.status !== 0 && /3 file\(s\).*are gone[^]*--count 3$/m.test(asked.stderr) && wrong.status !== 0 && /not 7: nothing was changed/.test(wrong.stderr) && same, `forget-files says how many files are gone, and changes nothing without that number (${none.stdout.trim()}; ${asked.stderr.trim()}; ${wrong.stderr.trim()}; ${same})`);
+    ok(done.status === 0 && /1 version\(s\) of shares have lost their list/.test(done.stdout) && rows() === "h1 v0,v1 v1" && files() === before.split("|")[1] && !at("a/x/2") && !!at("a/x/1") && had === 2 && (lstatSync(join(site, "data", copy[0])).mode & 0o777) === 0o600, `with it, only the rows of what is gone go: a version with a file left stays, every file stays, and a copy is kept (${done.status} ${done.stdout.trim()} ${done.stderr.trim()}; ${rows()}; ${had})`);
+    ok(shares() === "c2 v0, v0 committed, v2 retired, v3 retired", `a share whose newest version is gone shows the one before, one without any is gone, and their uploads' receipts are retired (${shares()})`);
+    const more = forget(), left = checked();
+    ok(more.status === 0 && /Nothing more can be taken out.*1 version\(s\).*check goes on counting/.test(more.stdout) && /^FAIL 1 of the 3 files/.test(left), `asked again it says what is left, as check does (${more.stdout.trim()}; ${left})`);
+    const part = run(["backup", "--data", site, "--to", join(root, "backups-part")]);
+    ok(part.status === 0 && /^WARNING: the site has lost 1 file\(s\)/m.test(part.stderr), `a backup of a site that lost some of its files says so (${part.status} ${part.stderr.trim()})`);
     const s1 = await serve(site);
     await s1.stop();
     // (all of them gone, with the folder: refused, the step taken, served)
@@ -601,7 +615,7 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     const s2 = await serve(site);
     await s2.stop();
     const saved = run(["backup", "--data", site, "--to", join(root, "backups-after")]);
-    ok(/Serving/.test(s1.log()) && !/Serving/.test(refused.log()) && all === 2 && step.status === 0 && /Serving/.test(s2.log()) && saved.status === 0, `after it the site is served and backed up again, also when every file is gone (${all}; ${step.stderr.trim()}; ${saved.stderr.trim()}; ${s2.log().slice(-200)})`);
+    ok(/Serving/.test(s1.log()) && !/Serving/.test(refused.log()) && all === 3 && step.status === 0 && /Serving/.test(s2.log()) && saved.status === 0 && !saved.stderr.includes("WARNING"), `after it the site is served and backed up again, also when every file is gone (${all}; ${step.stderr.trim()}; ${saved.stderr.trim()}; ${s2.log().slice(-200)})`);
     // (files whose index is gone: nobody can say what they are)
     rmSync(bucket, { recursive: true });
     cpSync(aside, bucket, { recursive: true });
@@ -632,7 +646,7 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     inIndex("DELETE FROM objects WHERE key = ?", key("a/x/2"));
     const one = stopped(older(file2)), warned = checked();
     inIndex("DELETE FROM objects");
-    const every = stopped(older(file2)) && /^FAIL.*data folder has \d+ files: they may be the same ones/.test(checked());
+    const every = stopped(older(file2)) && /^FAIL.*data folder has \d+ files that its index doesn't name: they may be the same ones/.test(checked());
     afresh();
     inIndex("UPDATE objects SET id = ? WHERE key = ?", "f".repeat(32), key("a/x/2"));
     const replaced = stopped(older(file2));
@@ -655,6 +669,26 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     try { if (typeof lost2 !== "string") forgetFiles(shareDb, bucket, lost2, "S"); } catch (e) { failed = (e as Error).message; }
     ok(/before-S exists/.test(failed) && copyNames().join() === `${shareDb}.before-S` && !!at("a/x/2") && rows() === all2, `when a copy can't be made, those begun are removed and nothing is changed (${failed}; ${copyNames()})`);
     afresh();
+    // (the site's own files are gone, and one that its database doesn't list is there: it stands for none of them)
+    await new PortableDiskBucket(bucket).put("s/other", "y");
+    for (const k of ["a/x/1", "a/x/2"]) unlinkSync(at(k)!);
+    const only = storeLost(shareDb, bucket), counted = checked();
+    afresh();
+    ok(/none of the 2 files .* is there \(if the folder/.test(only ?? "") && /FAIL 2 of the \d+ files .*another size/.test(counted), `another file in the store doesn't stand for the site's own, and check says how many are gone (${only}; ${counted})`);
+    // (killed in the first write of its index, and never used)
+    const young = join(root, "young"), y = join(young, "index.sqlite");
+    mkdirSync(join(young, "data"), { recursive: true });
+    const d = new Database(y, { create: true });
+    d.run("PRAGMA journal_mode = WAL");
+    d.close();
+    const journal = Buffer.alloc(512);
+    journal.write("d9d505f920a163d7", "hex");
+    writeFileSync(`${y}-journal`, journal);
+    const none0 = join(root, "none.sqlite");
+    new Database(none0, { create: true }).run("CREATE TABLE x (y)");
+    let begun = "";
+    try { const l = lostFiles(none0, young); begun = `${storeLost(none0, young)} ${typeof l === "string" ? l : l.count} ${existsSync(`${y}-journal`)}`; } catch (e) { begun = (e as Error).message; }
+    ok(begun === "null 0 true", `a store whose index was killed in its first write, with no file yet, isn't lost (${begun})`);
     const bare = join(root, "bare.sqlite"), said2: string[] = [];
     writeFileSync(bare, "");
     writeFileSync(`${bare}-wal`, "log");

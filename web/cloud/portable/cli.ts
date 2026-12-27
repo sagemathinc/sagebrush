@@ -585,8 +585,9 @@ async function backup(argv: string[]) {
     setGate(null);
     for (const l of locks) l.close();
     console.log(`${store.drill ? "DRILL (http on this machine, not a backup to rely on): " : ""}Backed up ${dir}: ${r.files} files (${r.databases} databases), ${r.record.bytes} bytes encrypted, to ${store.where} as ${r.record.id}.`);
+    if (r.without) console.error(`WARNING: the site has lost ${r.without} file(s), or parts of them, and this backup is without them too. Run check, and see RUNBOOK.md, section 12.`);
   } catch (e) {
-    if (e instanceof BackupError || (e as Error).name === "S3Error") die((e as Error).message);
+    if (e instanceof BackupError || (e as Error).name === "S3Error" || /^E[A-Z0-9]+$/.test((e as NodeJS.ErrnoException).code ?? "")) die((e as Error).message);
     throw e;
   }
 }
@@ -697,9 +698,9 @@ async function forget(argv: string[]) {
     return die(`the site's files can't be looked at, so nobody can say what is gone: ${(e as Error).message}. Nothing was changed`);
   }
   if (typeof lost === "string") return die(lost);
-  const kept = lost.kept ? `  ${lost.kept} more version(s) of shares have lost their list of files, but not the files: they are left as they are, and their links don't work.` : "";
+  const kept = lost.kept.length ? `  ${lost.kept.length} version(s) of shares have lost their list of files, but not the files: they are left as they are, their links don't work, and check goes on counting their lists as missing until their owners delete those shares.` : "";
   const cut = lost.cut.length ? `\n${lost.cut.length} more file(s) are there with another size than they were stored with, and are left as they are. To go on without them for good, move them to a folder outside the site's directory and run this again:\n${lost.cut.map((f) => `  ${f}`).join("\n")}` : "";
-  if (!lost.count) return console.log(`No file is missing: nothing to do.${kept}${cut}`);
+  if (!lost.count) return console.log(`${lost.kept.length ? "Nothing more can be taken out of the site's lists." : "No file is missing: nothing to do."}${kept}${cut}`);
   const what = `${lost.count} file(s) of this site are gone (looked for in ${p.bucket})`;
   if (given === undefined) return die(`${what}.${kept}${cut}\nIf they are on a disk that isn't mounted, or in a backup, stop here: mount it, or restore the backup.\nTo go on without them for good, run the same command with --count ${lost.count}`);
   if (given !== String(lost.count)) die(`${what}, not ${given}: nothing was changed`);
@@ -789,10 +790,10 @@ async function check(argv: string[]) {
   try {
     const lost = diskGood ? storeLost(dbFile, store) : indexLost(store, false);
     if (lost) say(false, `${lost}: restore the site from a backup, or see RUNBOOK.md, section 12`);
-    else if (diskGood) {
+    if (diskGood) {
       const n = storeCounts(dbFile, store);
-      say(n.missing === 0, n.missing ? `${n.missing} of the ${n.listed} files the site's database lists aren't in ${store}: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file the site's database lists is in its store (${n.listed})`);
-      say(n.damaged === 0, n.damaged ? `${n.damaged} of the ${n.indexed} files in ${store} are missing or have another size than they were stored with: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file in its store has its size (${n.indexed})`);
+      if (!lost || n.missing) say(n.missing === 0, n.missing ? `${n.missing} of the ${n.listed} files the site's database lists aren't in ${store}: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file the site's database lists is in its store (${n.listed})`);
+      if (!lost || n.damaged) say(n.damaged === 0, n.damaged ? `${n.damaged} of the ${n.indexed} files in ${store} are missing or have another size than they were stored with: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file in its store has its size (${n.indexed})`);
       if (n.unnamed) console.log(`note ${n.unnamed} file(s) in ${join(store, "data")} that its index doesn't name (${n.missing + n.damaged ? "its index may be older than they are: RUNBOOK.md, section 12, before anything else" : "an upload or a deletion that was cut short leaves such files; the next deletion of an account removes them"})`);
     }
   } catch (e) {

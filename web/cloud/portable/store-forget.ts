@@ -1,7 +1,7 @@
 // The way out for a site that has lost files and has no backup (cli.ts forget-files): the rows of files that aren't there
 // are taken out, so that the site can be served again with what it still has.  Never done by itself.
 // - Only rows go: of share.sqlite, a shared file's (holdings), and a share version's whose list of files is gone and that
-//   has none of its files left; of the store's index, those whose file isn't there.  No file is removed.
+//   has none of its files left (and with its last version the share, as when its owner deletes it); of the store's index, those whose file isn't there.  No file is removed.
 // - A version whose list is gone but that still has files keeps its row: without it nothing would use those files, and
 //   the daily job would delete them.
 // - Gone is only what the disk says isn't there; what can't be looked at stops this.
@@ -11,14 +11,14 @@ import { Database } from "bun:sqlite";
 import { rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { bucketFiles, fsyncPath, isThere, onlyItsLog, openDatabase } from "./disk-gate.ts";
-import { ONLY_ITS_LOG } from "./store-check.ts";
+import { ONLY_ITS_LOG, openIndex } from "./store-check.ts";
 
 export interface Lost {
   /** the keys of shared files, and the hashes of share versions, whose rows would go */
   files: string[];
   versions: string[];
-  /** share versions whose list is gone, but not all their files: left as they are */
-  kept: number;
+  /** share versions (their hashes) whose list is gone, but not all their files: left as they are */
+  kept: string[];
   /** the keys the store's index lists without their file */
   indexed: Uint8Array[];
   /** files that are there with another size than they were stored with: left as they are */
@@ -31,15 +31,13 @@ const has = (db: Database, table: string) => !!db.query("SELECT 1 FROM sqlite_ma
 
 /** What is lost, or why nobody can say (a store with files that no index names).  Only read; throws when something can't be */
 export function lostFiles(shareDb: string, bucket: string): Lost | string {
-  const index = join(bucket, "index.sqlite"), data = join(bucket, "data");
+  const data = join(bucket, "data");
   const there = new Set<string>(), ids = new Set<string>(), gone: Uint8Array[] = [], cut: string[] = [];
   if (onlyItsLog(shareDb)) throw new Error(ONLY_ITS_LOG(shareDb));
-  let table = false;
-  if (isThere(index) && !onlyItsLog(index)) {
-    const db = new Database(index, { readonly: true });
+  const db0 = openIndex(bucket), table = db0 !== null;
+  if (db0) {
     try {
-      table = has(db, "objects");
-      if (table) for (const r of db.query("SELECT key, id, size FROM objects").iterate() as Iterable<{ key: Uint8Array; id: string; size: number }>) {
+      for (const r of db0.query("SELECT key, id, size FROM objects").iterate() as Iterable<{ key: Uint8Array; id: string; size: number }>) {
         const st = statSync(join(data, r.id), { throwIfNoEntry: false });
         ids.add(r.id);
         if (!st) gone.push(r.key);
@@ -49,12 +47,12 @@ export function lostFiles(shareDb: string, bucket: string): Lost | string {
         }
       }
     } finally {
-      db.close();
+      db0.close();
     }
   }
   const unnamed = bucketFiles(data).filter((f) => !ids.has(f));
   if (unnamed.length && !table) return `${bucket} has ${unnamed.length} files, and no index that says what they are. Move that folder out of the site's directory and keep it, then run this again`;
-  const lost: Lost = { files: [], versions: [], kept: 0, indexed: gone, cut, count: 0 };
+  const lost: Lost = { files: [], versions: [], kept: [], indexed: gone, cut, count: 0 };
   const keys = new Set(gone.map((k) => new TextDecoder().decode(k)));
   const db = new Database(shareDb, { readonly: true });
   try {
@@ -63,7 +61,7 @@ export function lostFiles(shareDb: string, bucket: string): Lost | string {
       const its = db.query("SELECT h.key FROM version_blobs b JOIN holdings h ON h.sha256 = b.sha256 AND h.account_id = ?2 WHERE b.version = ?1");
       for (const r of db.query("SELECT hash, owner, manifest_key FROM versions").all() as { hash: string; owner: string; manifest_key: string }[]) {
         if (there.has(r.manifest_key)) continue;
-        if ((its.all(r.hash, r.owner) as { key: string }[]).some((h) => there.has(h.key))) lost.kept++;
+        if ((its.all(r.hash, r.owner) as { key: string }[]).some((h) => there.has(h.key))) lost.kept.push(r.hash);
         else {
           lost.versions.push(r.hash);
           keys.add(r.manifest_key);
@@ -123,9 +121,23 @@ export function forgetFiles(shareDb: string, bucket: string, lost: Lost, stamp: 
   if (todo.includes(index)) change(index, (db) => { for (const k of lost.indexed) db.query("DELETE FROM objects WHERE key = ?").run(k); });
   if (todo.includes(shareDb)) change(shareDb, (db) => {
     for (const k of lost.files) db.query("DELETE FROM holdings WHERE key = ?").run(k);
+    // (as the site's own deletion of a share does: web/cloud/share/server.ts deleteCollection.  An upload's receipt that
+    // names a version that is gone would answer a retry with its dead link)
+    const now = Math.floor(Date.now() / 1000), shares = new Set<string>(), receipts = has(db, "upload_receipts");
     for (const h of lost.versions) {
+      const v = db.query("SELECT collection FROM versions WHERE hash = ?").get(h) as { collection: string } | null;
+      if (v) shares.add(v.collection);
+      if (receipts) db.query("UPDATE upload_receipts SET state = 'retired', retired = ?2 WHERE version = ?1 AND state = 'committed'").run(h, now);
       db.query("DELETE FROM version_blobs WHERE version = ?").run(h);
       db.query("DELETE FROM versions WHERE hash = ?").run(h);
+    }
+    for (const c of shares) {
+      const left = (db.query("SELECT hash FROM versions WHERE collection = ? ORDER BY created DESC, rowid DESC").all(c) as { hash: string }[]).map((r) => r.hash);
+      if (left.length) db.query("UPDATE collections SET latest = ?2 WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM versions WHERE hash = latest)").run(c, left.find((h) => !lost.kept.includes(h)) ?? left[0]);
+      else {
+        db.query("DELETE FROM collections WHERE id = ?").run(c);
+        if (receipts) db.query("UPDATE upload_receipts SET state = 'retired', retired = ?2 WHERE collection = ?1 AND state = 'committed'").run(c, now);
+      }
     }
   });
   return copies;

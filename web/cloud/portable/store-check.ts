@@ -4,7 +4,7 @@
 import { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { bucketFiles, indexLost, isThere, onlyItsLog } from "./disk-gate.ts";
+import { bucketFiles, halfMade, indexLost, isThere, onlyItsLog } from "./disk-gate.ts";
 
 /** (SQLite, asked anything of such a database, would remove the log, which has all there is of it) */
 export const ONLY_ITS_LOG = (f: string) => `${f} is empty, with its log still beside it: it isn't opened. Restore the site from a backup`;
@@ -24,15 +24,32 @@ function* listed(shareDb: string): Generator<string> {
   }
 }
 
-/** Whether the bucket's index has a key; every key is missing from a bucket without an index, or without its table */
-function indexOf(bucket: string): { has(key: string): boolean; rows(): { id: string; size: number }[]; close(): void } {
+/** The bucket's index, null for a bucket without one, or without its table (none yet, or killed in its first write).  The
+ * caller closes it */
+export function openIndex(bucket: string): Database | null {
   const f = join(bucket, "index.sqlite");
-  const db = isThere(f) && !onlyItsLog(f) ? new Database(f, { readonly: true }) : null;
-  const none = { has: () => false, rows: () => [], close: () => db?.close() };
-  if (!db?.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'objects'").get()) return none;
-  const one = db.query("SELECT 1 FROM objects WHERE key = ?");
+  if (!isThere(f) || onlyItsLog(f)) return null;
+  const db = new Database(f, { readonly: true });
+  try {
+    if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'objects'").get()) return db;
+  } catch (e) {
+    if (!halfMade(f, e)) {
+      db.close();
+      throw e;
+    }
+  }
+  db.close();
+  return null;
+}
+
+/** Whether the bucket's index has a key, and whether that key's file is there too; every key is missing without an index */
+function indexOf(bucket: string): { has(key: string): boolean; file(key: string): boolean; rows(): { id: string; size: number }[]; close(): void } {
+  const db = openIndex(bucket);
+  if (!db) return { has: () => false, file: () => false, rows: () => [], close: () => {} };
+  const one = db.query("SELECT id FROM objects WHERE key = ?"), id = (key: string) => (one.get(new TextEncoder().encode(key)) as { id: string } | null)?.id;
   return {
-    has: (key) => !!one.get(new TextEncoder().encode(key)),
+    has: (key) => id(key) !== undefined,
+    file: (key) => { const i = id(key); return i !== undefined && isThere(join(bucket, "data", i)); },
     rows: () => db.query("SELECT id, size FROM objects").all() as { id: string; size: number }[],
     close: () => db.close(),
   };
@@ -42,20 +59,21 @@ function indexOf(bucket: string): { has(key: string): boolean; rows(): { id: str
 export function storeLost(shareDb: string, bucket: string): string | null {
   const lost = indexLost(bucket);
   if (lost) return lost;
-  let n = 0;
+  let n = 0, ids: Set<string>;
   const index = indexOf(bucket);
   try {
     for (const key of listed(shareDb)) {
-      if (index.has(key)) return null;
+      if (index.file(key)) return null;
       n++;
     }
+    if (!n) return null;
+    ids = new Set(index.rows().map((r) => r.id));
   } finally {
     index.close();
   }
-  if (!n) return null;
-  // (its index names none of them, and may be older than they are, or made anew over them)
-  const files = bucketFiles(join(bucket, "data")).length;
-  return `${bucket}: none of the ${n} files the site's database lists is ${files ? `in its index, and its data folder has ${files} files: they may be the same ones, with an index that isn't theirs` : "there (if the folder is on a disk of its own: is that mounted?)"}`;
+  // (the index may be older than the files, or made anew over them)
+  const files = bucketFiles(join(bucket, "data")).filter((f) => !ids.has(f)).length;
+  return `${bucket}: none of the ${n} files the site's database lists is there (${files ? `its data folder has ${files} files that its index doesn't name: they may be the same ones, with an index that isn't theirs` : "if the folder is on a disk of its own: is that mounted?"})`;
 }
 
 export interface StoreCounts {
