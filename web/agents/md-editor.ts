@@ -31,7 +31,7 @@ const PAGE_CSS = `
 .me.doc .me-c blockquote { border: 0; padding: 0; color: inherit; margin: 1em 40px; } .me.doc .me-c :is(ul, ol) { padding-left: 40px; } .me.doc .me-c li :is(p, ul, ol) { margin: 0; }
 .me.doc .me-c .me-loose > li { margin: 0; } .me.doc .me-c .me-loose > li > .me-li > :is(p, ul, ol) { margin: 1em 0; }
 .me.doc .me-rawh { background: none; padding: 0; border-radius: 0; overflow: visible; } /* (over the field, letter by letter: not as a block of code) */
-.me.doc .me-cb { position: relative; border: 0; } .me.doc .me-cb pre { padding: 16px 18px; } .me.doc .me-cb pre, .me.doc .me-cb pre code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: none; }
+.me.doc .me-cb { margin: 0; position: relative; border: 0; } .me.doc .me-cb pre { padding: 16px 18px; } .me.doc .me-cb pre, .me.doc .me-cb pre code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: none; }
 .me.doc .me-cb .me-ch { position: absolute; z-index: 1; top: 0; right: 0; opacity: 0; background: var(--code); border-radius: 8px; } .me.doc .me-cb:is(:hover, :focus-within) .me-ch { opacity: 1; }
 `;
 /** The editor's own styles, once; and the page's for it (by themselves: a notebook's cell in the page has its own,

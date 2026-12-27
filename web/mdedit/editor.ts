@@ -437,7 +437,7 @@ export class Editor {
       ns.forEach((x, i) => {
         if (x.t === "text") put(to, document.createTextNode(x.text ?? T.slice(x.s, x.e)), x.s, x.e, x.text === undefined ? "t" : "x");
         else if (x.t === "tag") { const t = h("span", "me-tag"); put(t, document.createTextNode(T.slice(x.s, x.e)), x.s, x.e, "t"); to.append(t); }
-        else if (x.t === "nl") put(to, document.createTextNode(x.hard || this.o.breaks !== false ? "\n" : " "), x.s, x.e, "x");
+        else if (x.t === "nl") put(to, document.createTextNode(x.hard || n.type === "code" || this.o.breaks !== false ? "\n" : " "), x.s, x.e, "x");
         else if (x.t === "mark") {
           const t = h(TAG[x.tag] ?? "span", x.tag === "mention" ? "me-mention" : "");
           if (x.tag === "a") { const u = safe(x.href); if (u !== null) { t.href = u; t.rel = "noopener noreferrer"; } t.title = u === null ? x.href : `${x.href}\n${MAC ? "⌘" : "Ctrl+"}click opens it`; }
