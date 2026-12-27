@@ -329,7 +329,10 @@ def fractions(a, b, op):
         ((2*y + x)/(y^2 + x*y), x/(y + x), (x*y - 1 + x^2)/(y + x), True, 1/(2*y + 2*x), y + x, Fraction Field of Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field)
     """
     def parts(f):
-        return (f._num, f._den) if hasattr(f, "_den") else (f, 1)
+        if hasattr(f, "_den"):
+            return f._num, f._den
+        # (1/2 is 1/2, and not the polynomial 1/2 over 1: 1/y + 1/2 is (y + 2)/(2*y))
+        return (f.numerator(), f.denominator()) if type(f) is _poly._sa().Rational else (f, 1)
     (n, d), (p, q) = parts(a), parts(b)
     whole = [f for f in (n, d, p, q) if isinstance(f, (_SeriesPolynomial, _series.Series))]
     if not isinstance(whole[0], _SeriesPolynomial):
@@ -340,6 +343,10 @@ def fractions(a, b, op):
     P = whole[0]._ring
     for f in (n, d, p, q):
         P = _common(P, f, op)
+    if P._base.is_field():
+        # (over the Laurent series the denominators are monic)
+        n, d = parts(a) if hasattr(a, "_den") else (a, 1)
+        p, q = parts(b) if hasattr(b, "_den") else (b, 1)
     make, into = _frac.FractionFieldElement, P._into
     return make(into(n), into(d), False), make(into(p), into(q), False)
 

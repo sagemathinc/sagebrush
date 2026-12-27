@@ -953,15 +953,15 @@ class FractionFieldElement:
 
     @staticmethod
     def _made(num, den, reduce=True):
-        """num/den as the result of an operation: over a real or complex field with a monic denominator (the common
-        factors stay), as Sage's.
+        """num/den as the result of an operation: over a real or complex field, or one of Laurent series, with a
+        monic denominator (the common factors stay), as Sage's.
 
         EXAMPLES::
 
             sage: w = RR['w'].gen(); f = 1/(4*w); f, f*1, -f, 1/f, f^2, f + w, f*f - f
             (1.00000000000000/(4.00000000000000*w), 0.250000000000000/w, -0.250000000000000/w, 4.00000000000000*w, 0.0625000000000000/w^2, (w^2 + 0.250000000000000)/w, (-0.250000000000000*w^2 + 0.0625000000000000*w)/w^3)
         """
-        if type(den).__name__ == "PolynomialInexact" and den:
+        if (type(den).__name__ == "PolynomialInexact" or type(den).__name__ == "_SeriesPolynomial" and den._ring._base.is_field()) and den:
             lc = den.leading_coefficient()
             if lc != 1:
                 inv = 1 / lc
@@ -1045,7 +1045,7 @@ class FractionFieldElement:
         n, d = _plain_repr(self._num), _plain_repr(self._den)
         if not _atomic_num(n) or n[0] == "-" and type(self._num).__name__ == "_SeriesPolynomial":
             n = "(" + n + ")"
-        if not _atomic_den(d):
+        if not _atomic_den(d) or d[0] == "-" and type(self._den).__name__ == "_SeriesPolynomial":
             d = "(" + d + ")"
         return n + "/" + d
 
@@ -1168,7 +1168,7 @@ class FractionFieldElement:
                 Y = self._num.parent()
                 return FractionFieldElement(Y.zero(), Y.one())
             return self * FractionFieldElement._made(o._den, o._num)  # (as Sage: its last bits)
-        return FractionFieldElement(self._num * o._den, self._den * o._num)
+        return FractionFieldElement._made(self._num * o._den, self._den * o._num)
 
     def __rtruediv__(self, o):
         self, o = _pair(self, o, "/", True)
