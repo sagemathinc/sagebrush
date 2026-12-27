@@ -22,18 +22,20 @@ _FAILS = (TypeError, ValueError, ArithmeticError, AttributeError, NotImplemented
 # ------------------------------------------------------------------ operands
 
 def _operand(M, how):
-    """(ring, rows, number of columns, whether M is a vector) of a matrix or
-    vector M; rows are M's own stored entries, not to be changed.  ring is
-    None when only the entries tell it."""
+    """(ring, rows, number of columns, whether M is a vector, whether its
+    entries are known to be elements of ring) of a matrix or vector M; rows
+    are M's own stored entries, not to be changed.  ring is None when only
+    the entries tell it."""
     if getattr(M, "_is_ffmatrix", False):
-        return M._base, None, M._ncols, False
+        return M._base, None, M._ncols, False, True
     if isinstance(M, _sm.Matrix):
         R = M._poly
-        if R is None:
-            R = M._base
-            if R is _sm._sa().SR and _sm._ffmat()._unrecorded(M):
-                R = None
-        return R, M._rows, M.ncols(), False
+        if R is not None:
+            return R, M._rows, M.ncols(), False, True
+        R = M._base
+        if R is _sm._sa().SR and _sm._ffmat()._unrecorded(M):
+            R = None
+        return R, M._rows, M.ncols(), False, False
     if isinstance(M, _sm.Vector):
         R = M._ring if M._ring is not None else M.base_ring()
         e = list(list.__iter__(M))
@@ -45,13 +47,13 @@ def _operand(M, how):
         # (a vector of callable expressions)
         R, e = _sm._sa().SR, list(M)
     elif type(M).__name__ == "PadicMatrix":
-        return M._base, M._rows, M._ncols, False
+        return M._base, M._rows, M._ncols, False, True
     else:
         what = "None" if M is None else type(M).__name__
         raise TypeError("%s needs a matrix or a vector, not %s" % (how, what))
     if how == "augment":
-        return R, [[x] for x in e], 1, True
-    return R, [e], len(e), True
+        return R, [[x] for x in e], 1, True, False
+    return R, [e], len(e), True, False
 
 
 def _odd(entries):
@@ -63,16 +65,17 @@ def _odd(entries):
 
 
 def _entries_ring(rows):
-    """The ring where the entries of a matrix that records none meet."""
-    sa, P, seen = _sm._sa(), None, set()
+    """(the ring where the entries of a matrix that records none meet, whether
+    each is an element of it)."""
+    sa, P, seen = _sm._sa(), None, {}
     for r in rows:
         for x in r:
             S = sa.ZZ if isinstance(x, int) else sa.QQ if isinstance(x, _sm._F) else x.parent()
             if id(S) in seen:
                 continue
-            seen.add(id(S))
+            seen[id(S)] = S
             P = S if P is None else _common(P, S)
-    return P
+    return P, len(seen) == 1
 
 
 # ------------------------------------------------------------------ the ring
@@ -113,8 +116,11 @@ def _find_common(R, S):
     if ff._mod_ring(R) and ff._mod_ring(S):
         T = ff._mod_pushout(R, S)
         if T is None and all(isinstance(X, ff._ff.FiniteField_ext) for X in (R, S)):
-            # (GF(4) and GF(8) in GF(64))
-            T = ff._ff._ff_common(R, S)
+            # (GF(4) and GF(8) in GF(64); a NotImplementedError where that is too large for the sum)
+            try:
+                T = (R.gen() + S.gen()).parent()
+            except TypeError:
+                pass
         return T
     if type(R).__name__ == type(S).__name__ == "RealIntervalField_":
         # (the lower precision: an interval of the higher one lies in one of it, not the other way)
@@ -274,11 +280,8 @@ def _elements(rows, T):
     """rows, the entries of a matrix or vector over T, every one an element of
     T: one that was given by its entries still holds a number, or an element
     of a smaller ring, as it came (7 beside t of GF(5)[[t]], whose class is 2)."""
-    sa = _sm._sa()
-    if T is sa.ZZ or T is sa.QQ:
-        return rows
     number = (int, _sm._F)
-    if T is sa.SR:
+    if T is _sm._sa().SR:
         f = lambda x: _sm._symbolic_entry(x) if isinstance(x, number) else x
         plain = lambda r: any(issubclass(t, number) for t in set(map(type, r)))
     else:
@@ -287,9 +290,11 @@ def _elements(rows, T):
     return [[f(x) for x in r] for r in rows] if any(map(plain, rows)) else rows
 
 
-def _converted(rows, S, T):
+def _converted(rows, S, T, own):
+    """rows, entries of a matrix or vector over S, in T; own: they are known
+    to be elements of S."""
     if S is T:
-        return _elements(rows, T)
+        return rows if own else _elements(rows, T)
     f = _converter(S, T)
     if f is None:
         return rows
@@ -358,8 +363,8 @@ def join(A, B, how, subdivide=False):
         [  1   2 1/2]
     """
     across = how == "augment"
-    S, below, b, vec = _operand(B, how)
-    R, rows, a, _ = _operand(A, how)
+    S, below, b, vec, own_b = _operand(B, how)
+    R, rows, a, _, own_a = _operand(A, how)
     m = A.nrows()
     k = B.nrows() if not vec else len(below)
     if across and m != k or not across and a != b:
@@ -370,24 +375,26 @@ def join(A, B, how, subdivide=False):
     height, width = (m, a + b) if across else (m + k, a)
 
     if R is None:
-        R = _entries_ring(rows)
+        R, own_a = _entries_ring(rows)
     if S is None:
-        S = _entries_ring(below)
-    T = _common(R, S)
-    M, ff = None, _sm._ffmat()
-    # (the whole result, before a row of it is made)
-    if ff._is_ff(T) or ff._nf_ring(T):
+        S, own_b = _entries_ring(below)
+    T, sa = _common(R, S), _sm._sa()
+    M, plain = None, T is sa.ZZ or T is sa.QQ
+    # (the whole result is admitted before a row of it is made)
+    ff = None if plain else _sm._ffmat()
+    if plain or not (ff._is_ff(T) or ff._nf_ring(T)):
+        _sm._shape(height, width)
+    else:
         ff._admit_size(T, height, width)
         if T is R and T is S and rows is None and below is None:
             M = _words(A, B, across, height, width, ff)
-    else:
-        _sm._shape(height, width)
     if M is None:
-        if isinstance(B, _sm.Vector) and (S is _sm._sa().QQ or S is _sm._sa().ZZ):
+        rows = A._rows if rows is None else rows
+        below = B._rows if below is None else below
+        if isinstance(B, _sm.Vector) and (S is sa.QQ or S is sa.ZZ):
             below = [[_sm._norm(x) for x in r] for r in below]
-        # (an FFMatrix holds elements of its ring alone)
-        rows = A._rows if rows is None and T is R else _converted(A._rows if rows is None else rows, R, T)
-        below = B._rows if below is None and T is S else _converted(B._rows if below is None else below, S, T)
+        if not plain:
+            rows, below = _converted(rows, R, T, own_a), _converted(below, S, T, own_b)
         if across:
             rows = [[*r, *s] for r, s in zip(rows, below)]
         else:
