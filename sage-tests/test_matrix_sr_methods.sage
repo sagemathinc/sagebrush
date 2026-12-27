@@ -110,3 +110,5 @@ for M in (matrix(SR, [[1, 2, 3]]), matrix(SR, [[x, y, 1]]), matrix(SR, [[1, x, 0
 print(matrix(SR, [[1, 2, 3]]).right_kernel(basis='pivot') == matrix(SR, [[1, 2, 4]]).right_kernel())
 # a matrix of power series keeps its entries' ring and their precision
 R.<q> = PowerSeriesRing(QQ); print(matrix([[1 + O(q), 1], [1, q^5]]).det(), matrix([[1 + q + O(q^3), q], [2, q^2 + O(q^4)]]).det())
+# entries known to a precision only (O(q^3) == 0) are no zeros; a plain 0 is the ring's exact 0
+for M in [matrix([[1, 1], [O(q^3), q^4]]), matrix([[0, 1], [1, O(q^5)]]), matrix([[q, 0], [0, O(q^7)]]), matrix(3, 3, [1, O(q^2), q, O(q^4), 1, 0, q, 0, 1 + O(q^6)]), matrix([[O(q^2), 0, 1], [1, q, 0], [0, 1, q^3]])]: print(M.det(), M.transpose().det())

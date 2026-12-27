@@ -506,6 +506,20 @@ class _RingEntries:
         return False
 
 
+class _LooseEntries(_RingEntries):
+    """Entries of a ring sagebrush doesn't record: an entry is skipped as
+    zero only if it is exactly 0; one that compares equal to 0 with a finite
+    precision (O(q^3) == 0 for a power series) carries that precision."""
+
+    def is_plain_zero(self, e):
+        if not e == 0:
+            return False
+        prec = getattr(e, "prec", None)
+        if not callable(prec):
+            return True
+        return str(prec()) == "+Infinity"
+
+
 def _symbolic_rows(rows):
     """(the rows with entries in SR, their context)."""
     rows = [[_entry(x) for x in r] for r in rows]
@@ -581,7 +595,10 @@ def _square_rows(a):
     if P is None and _loose(a):
         e = next(x for r in a._rows for x in r if not isinstance(x, (int, _F)))
         R = e.parent() if hasattr(e, "parent") else None
-        return a._rows, _RingEntries(R if callable(R) else lambda n: e * 0 + n), None
+        ring = R if callable(R) else lambda n: e * 0 + n
+        # (integers as elements of the ring: an exact 0, where a plain 0 times O(q^2) is O(q^2))
+        rows = [[ring(x) if type(x) is int else x for x in r] for r in a._rows]
+        return rows, _LooseEntries(ring), None
     return (*(_symbolic_rows(a._rows) if P is None else _ring_rows(a._rows, P)), P)
 
 
