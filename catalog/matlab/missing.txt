@@ -67,7 +67,6 @@ clf
 clim
 clock
 close
-colon
 colorbar
 colormap
 colororder
