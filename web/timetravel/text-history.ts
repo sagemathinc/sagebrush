@@ -122,7 +122,7 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
     close() {
       flush();
       over = true;
-      if (!kept || !turn) return Promise.resolve();
+      if (!turn) return Promise.resolve();
       return turn.then(() => kept).then((k) => k?.close()).catch(() => {});
     },
   };

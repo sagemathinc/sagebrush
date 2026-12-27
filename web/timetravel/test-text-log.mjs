@@ -24,6 +24,15 @@ const open = (s) => new TextLog({ PatchHistory, createImmerDbCodec }, s.tab()).i
 const texts = (l) => l.versions().map((v) => l.textAt(v.time));
 const AGENT = { kind: "agent", actor: "agent:claude", label: "Claude Code", place: "this browser", person: null };
 {
+  const events = [], module = "data:text/javascript," + encodeURIComponent("export function keep(key, o) { return o; }");
+  const h = textHistory({ module, key: () => "first", typed: (text) => events.push(text), close: () => events.push("closed") });
+  const old = globalThis.window;
+  globalThis.window = globalThis;
+  try { h.opened("base"); h.typed("first"); await h.close(); }
+  finally { if (old === undefined) delete globalThis.window; else globalThis.window = old; }
+  ok("TL-close-first", events.join() === "first,closed", "closing flushes the first edit and releases its history before returning", events);
+}
+{
   // (a rename waits for the file's closing history, even as its bundle is being fetched)
   const events = [], module = "data:text/javascript," + encodeURIComponent("export function keep(key, o) { return o; }");
   let moves = Promise.resolve();
