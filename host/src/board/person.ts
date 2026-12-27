@@ -25,6 +25,8 @@ export type PersonPost = {
   thread: string; title: string; scope: string;
   /** only these agents (handles); empty: every agent in the scope */
   to: string[];
+  /** …and their conversations: it's theirs under any name, and nobody else's who has that name later */
+  for?: string[];
   n: number; at: number; device: string; text: string;
   /** it holds until then */
   until?: number;
@@ -41,7 +43,7 @@ export type R<T> = ({ ok: true } & T) | { ok: false; why: string };
 export const PERSON_MAX = 5000;
 const ID = /^p[0-9a-f]{10}$/, THREAD = /^t[0-9a-f]{10}$/;
 const mark = (x: any) => !!x && Number.isFinite(x.at) && typeof x.device === "string" && !!x.device;
-const isPost = (p: any): p is PersonPost => !!p && ID.test(p.id) && THREAD.test(p.thread) && typeof p.title === "string" && typeof p.scope === "string" && Array.isArray(p.to) && p.to.every((h: unknown) => typeof h === "string")
+const isPost = (p: any): p is PersonPost => !!p && ID.test(p.id) && THREAD.test(p.thread) && typeof p.title === "string" && typeof p.scope === "string" && Array.isArray(p.to) && p.to.every((h: unknown) => typeof h === "string") && (p.for === undefined || (Array.isArray(p.for) && p.for.every((c: unknown) => typeof c === "string")))
   && Number.isSafeInteger(p.n) && p.n > 0 && mark(p) && typeof p.text === "string" && (p.until === undefined || Number.isFinite(p.until)) && Number.isSafeInteger(p.version) && p.version > 0
   && (p.changed === undefined || mark(p.changed)) && (p.ended === undefined || (mark(p.ended) && ["withdrawn", "done"].includes(p.ended.how))) && (p.doubt === undefined || p.doubt === true);
 const FILE_STATE: StateFormat<File | null> = {
@@ -80,7 +82,7 @@ export function openPerson(o: PersonOptions) {
   //  signs can pass for it)
   const at = (m?: { at: number; device: string }) => (m ? [m.at, m.device] : null);
   const macOf = (f: Omit<File, "mac">) => createHmac("sha256", Buffer.from(o.macKey)).update(JSON.stringify(["board posts by the person, v1", f.host, f.place, f.moved ?? 0, f.seq,
-    f.posts.map((p) => [p.id, p.thread, p.title, p.scope, p.to, p.n, p.at, p.device, p.text, p.until ?? null, p.version, at(p.changed), p.ended ? [...at(p.ended)!, p.ended.how] : null, p.doubt === true])])).digest("hex");
+    f.posts.map((p) => [p.id, p.thread, p.title, p.scope, p.to, p.n, p.at, p.device, p.text, p.until ?? null, p.version, at(p.changed), p.ended ? [...at(p.ended)!, p.ended.how] : null, p.doubt === true, ...(p.for ? [p.for] : [])])])).digest("hex");
   const same = (a: string, b: string) => { const x = Buffer.from(a, "hex"), y = Buffer.from(b, "hex"); return x.length === 32 && y.length === 32 && timingSafeEqual(x, y); };
 
   let posts = new Map<string, PersonPost>(), seq = 0, /** why nothing can be written, or null */ stuck: string | null = null, /** why what's here is in doubt, or null */ doubt: string | null = null;
@@ -130,7 +132,7 @@ export function openPerson(o: PersonOptions) {
 
   return {
     /** Make one: its thread, title and scope are the board's to give (store.ts). */
-    add(input: { id?: string; thread: string; title: string; scope: string; to: string[]; n: number; text: string; until?: number }, by: Device): R<{ post: PersonPost }> {
+    add(input: { id?: string; thread: string; title: string; scope: string; to: string[]; for?: string[]; n: number; text: string; until?: number }, by: Device): R<{ post: PersonPost }> {
       const why = blocked(by);
       if (why) return no(why);
       // (full: the one that ended longest ago goes, if that was a while ago)
@@ -142,18 +144,18 @@ export function openPerson(o: PersonOptions) {
       }
       let id = "";
       do id = `p${randomBytes(5).toString("hex")}`; while (posts.has(id));
-      const p: PersonPost = { id, thread: input.thread, title: input.title, scope: input.scope, to: [...input.to], n: input.n, at: now(), device: by.device, text: input.text, ...(input.until !== undefined ? { until: input.until } : {}), version: 1 };
+      const p: PersonPost = { id, thread: input.thread, title: input.title, scope: input.scope, to: [...input.to], ...(input.for?.length ? { for: [...input.for] } : {}), n: input.n, at: now(), device: by.device, text: input.text, ...(input.until !== undefined ? { until: input.until } : {}), version: 1 };
       put(p);
       return { ok: true, post: p };
     },
     /** Change its words, whom it's for, or its end date (null: none). */
-    change(id: string, what: { text?: string; to?: string[]; until?: number | null }, by: Device): R<{ post: PersonPost }> {
+    change(id: string, what: { text?: string; to?: string[]; for?: string[]; until?: number | null }, by: Device): R<{ post: PersonPost }> {
       const why = blocked(by), p = posts.get(id);
       if (why) return no(why);
       if (!p) return no("there's no such post of yours");
       if (p.ended || p.doubt) return no(p.doubt ? "this host can't vouch for it: keep it or withdraw it first" : "it no longer holds: post a new one");
-      const { until, ...rest } = p, u = what.until === undefined ? until : what.until ?? undefined;
-      const next: PersonPost = { ...rest, ...(what.text !== undefined ? { text: what.text } : {}), ...(what.to ? { to: [...what.to] } : {}), ...(u !== undefined ? { until: u } : {}), version: p.version + 1, changed: { at: now(), device: by.device } };
+      const { until, for: whose, ...rest } = p, f = what.to ? what.for : whose, u = what.until === undefined ? until : what.until ?? undefined;
+      const next: PersonPost = { ...rest, ...(what.text !== undefined ? { text: what.text } : {}), ...(what.to ? { to: [...what.to] } : {}), ...(f?.length ? { for: [...f] } : {}), ...(u !== undefined ? { until: u } : {}), version: p.version + 1, changed: { at: now(), device: by.device } };
       put(next);
       return { ok: true, post: next };
     },

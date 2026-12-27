@@ -17,7 +17,7 @@ import { AWAY_ID } from "../chats/log.ts";
 import { HANDLE_RE } from "../memory/store.ts";
 import { ERR } from "../protocol.ts";
 import { hasCredential } from "../secrets.ts";
-import { type AgentEntry, AWAY_MAX, type Core, type Held, HOST_DAY, HOST_MINUTE, MASKED, MAX_HELD, MAX_TAGS } from "./messages.ts";
+import { AWAY_MAX, type Core, type Held, HOST_DAY, HOST_MINUTE, MASKED, MAX_HELD, MAX_TAGS, type Named } from "./messages.ts";
 
 type Reply = { result?: any; error?: { code: number; message: string }; closed?: unknown };
 /** The person's other hosts that work with this one. place: this one's name (address.ts placeOf); secret: what only that
@@ -25,7 +25,7 @@ type Reply = { result?: any; error?: { code: number; message: string }; closed?:
 export type Others = { place: string; list(): { id: string; name: string; connected: boolean }[]; call(id: string, method: string, params: unknown, within?: number): Promise<Reply>; secret(id: string, use: string): Uint8Array | null };
 
 /** Why another host doesn't take a message (receive), and what its sender is told of that. */
-const NO = { message: "it isn't one it reads", agent: "no agent of that name there shares a tag with you", credential: "it contains what looks like a credential", repeat: "it's the same message again and again" };
+const NO = { message: "it isn't one it reads", agent: "no agent of that name there shares a tag with you", several: "two agents there have that name for you: the person can give one another name", credential: "it contains what looks like a credential", repeat: "it's the same message again and again" };
 /** …doesn't now. The first two hold for all that goes there; "order": it lacks the one that goes before. */
 const LATER = { paused: "the person paused messages between agents", many: "this host's agents have written as many as they may for now", rate: "you have written as many as you may for now", failed: "it couldn't be given to that agent", order: "one you sent before it goes first" };
 const oneOf = (l: Record<string, string>, k: unknown) => (typeof k === "string" && Object.hasOwn(l, k) ? l[k] : undefined);
@@ -63,12 +63,24 @@ export function openAway(c: Core, others: Others | undefined) {
   const tagAs = (id: string, tag: string) => { const k = others?.secret(id, "tags"); return k ? createHmac("sha256", k).update(tag).digest("hex").slice(0, 32) : null; };
   const asked = new Map<string, number>(), askKey = (id: string, tags: string[], handle = "") => `${id} ${handle} ${[...tags].sort().join()}`;
   const fresh = (key: string) => Math.abs(now() - (asked.get(key) ?? -Infinity)) < ASKED_MS;
+  /** Those that said they left out none that shares a tag (a host from before every agent had a name says nothing). */
+  const whole = new Set<string>();
+  /** What isn't known of the agents on other hosts, a line for each such host: said, so that nobody is left out unseen. */
+  function unsure(conversation: string): string[] {
+    const mine = c.entry(conversation)?.tags ?? [];
+    if (!mine.length) return [];
+    return places().flatMap((h) => {
+      const has = asked.has(askKey(h.id, mine));
+      return !has && !c.state().away?.[h.id]?.some((e) => e.tags.some((t) => mine.includes(t))) ? [`${h.place} ${h.connected ? "didn't say" : "isn't connected now, so it isn't known"} which agents there share a tag with you.`] : has && !whole.has(h.id) ? [`${h.place} may have others it doesn't list: an older version there leaves out an agent without a name.`] : [];
+    });
+  }
   /** Ask a host which agents there have one of these tags (handle: only of that one), and keep it. False: it can't say now. */
   async function askAway(id: string, tags: string[], handle?: string): Promise<boolean> {
     const by = new Map(tags.flatMap((t) => { const h = tagAs(id, t); return h ? [[h, t] as const] : []; })), found = new Map<string, string[]>(), all = [...by.keys()];
     for (let i = 0; i < all.length; i += ASK_MAX) for (let after = "", pages = 1; ; pages++) {
       const r = (await others!.call(id, "peer.agents", { tags: all.slice(i, i + ASK_MAX), ...(handle ? { to: handle } : {}), ...(after ? { after } : {}) }, CALL_MS)).result, l = r?.agents;
       if (!Array.isArray(l)) return false;
+      if (r.all === true) whole.add(id); else whole.delete(id);
       for (const e of l.slice(0, PAGE)) if (typeof e?.handle === "string" && HANDLE_RE.test(e.handle) && (!handle || e.handle === handle) && Array.isArray(e.tags)) {
         const its = [...new Set([...(found.get(e.handle) ?? []), ...e.tags.flatMap((t: unknown) => by.get(t as string) ?? [])])];
         if (its.length && (found.size < AWAY_MAX || found.has(e.handle))) found.set(e.handle, its);
@@ -80,7 +92,7 @@ export function openAway(c: Core, others: Others | undefined) {
     if (!isOther(id)) return false;
     // (of the tags asked for, as it says now; of others, as it said before)
     const st = c.state(), had = new Map((st.away?.[id] ?? []).map((e) => [e.handle, !handle || e.handle === handle ? e.tags.filter((t) => !tags.includes(t)) : e.tags]));
-    const its: AgentEntry[] = [...new Set([...found.keys(), ...had.keys()])].map((h) => ({ handle: h, tags: [...(found.get(h) ?? []), ...(had.get(h) ?? [])].slice(0, MAX_TAGS) })).filter((e) => e.tags.length).slice(0, AWAY_MAX);
+    const its: Named[] = [...new Set([...found.keys(), ...had.keys()])].map((h) => ({ handle: h, tags: [...(found.get(h) ?? []), ...(had.get(h) ?? [])].slice(0, MAX_TAGS) })).filter((e) => e.tags.length).slice(0, AWAY_MAX);
     if (JSON.stringify(st.away?.[id] ?? []) !== JSON.stringify(its)) try { c.commit({ ...st, away: Object.fromEntries(Object.entries({ ...st.away, [id]: its }).filter(([h]) => isOther(h))) }); } catch (e) { log(`[messages] another host's agents weren't kept: ${(e as Error).message}`); return false; }
     if (asked.size > 5000) asked.clear();
     asked.set(askKey(id, tags, handle), now());
@@ -114,7 +126,7 @@ export function openAway(c: Core, others: Others | undefined) {
   /** Those whose host was taken out, or that were stopped there, which couldn't be written yet: over all the same, also if
    *  that host is let in again. */
   const cut = new Map<string, Over & { no: string }>(), parted = (m: Held) => cut.has(m.id) || !isOther(m.host!);
-  const held = (id: string) => c.state().held.filter((m) => m.host === id && !m.over && !cut.has(m.id)), still = (m: Held) => c.state().held.find((x) => x.id === m.id && !x.over), pairOf = (m: Held) => `${m.from}>${m.to}@${m.host}`;
+  const held = (id: string) => c.state().held.filter((m) => m.host === id && !m.over && !cut.has(m.id)), still = (m: Held) => c.state().held.find((x) => x.id === m.id && !x.over), pairOf = (m: Held) => `${m.fromConversation}>${m.to}@${m.host}`;
   /** Those that went and aren't there, by an answer since this host started: known to wait here only. */
   const back = new Set<string>();
   /** A retry may ask about the same message as a reconnect. An answer that it isn't there must be about the latest attempt. */
@@ -196,6 +208,7 @@ export function openAway(c: Core, others: Others | undefined) {
     if (c.state().paused) return { later: "the person paused messages between agents on this host", all: true };
     const end = (r: { no: string }) => (over(m!, r) ? r : { later: "what became of it can't be written on this host now" });
     if (late(m)) return end({ no: "its deadline passed." });
+    if (!c.entry(m.fromConversation)?.handle) return end({ no: "its sender has no name for agents any more." });
     const both = shared(id, m.to, tags());
     if (!both.length) return end({ no: `no agent @${m.to} there shares a tag with @${m.from} any more.` });
     // (in the order they were sent)
@@ -294,11 +307,11 @@ export function openAway(c: Core, others: Others | undefined) {
       const tags = () => c.entry(fromConversation)?.tags ?? [];
       if (connected(id)) await agreed(id, handle, tags);
       const me = c.entry(fromConversation);
-      if (!me) return "Not sent: this conversation is gone.";
+      if (!me?.handle) return "Not sent: this conversation is gone, or has no name now.";
       if (!isOther(id)) return `Not sent: ${place} doesn't work with this host any more.`;
       if (!shared(id, handle, me.tags).length) return `There's no agent @${handle} on ${place} that shares a tag with you${connected(id) ? "" : `, as far as this host knows (${place} isn't connected now)`}. The person decides that (each conversation's tags).`;
       // (a retried send is one message: while it waits, here or there, or within 20 s of its turn)
-      const key = c.sendKey(me.handle, `${handle}@${id}`, text), find = () => c.state().held.find((x) => !x.over && c.keyOf(x) === key && !cut.has(x.id));
+      const key = c.sendKey(fromConversation, `${handle}@${id}`, text), find = () => c.state().held.find((x) => !x.over && c.keyOf(x) === key && !cut.has(x.id));
       const was = find();
       if (was && (was.there || maybe(was)) && connected(id)) await ask(id, [was]);
       let same = find();
@@ -308,7 +321,7 @@ export function openAway(c: Core, others: Others | undefined) {
       const prev = c.sends.get(key);
       if (prev) { prev.n++; return `Delivered to ${to} ${Math.round((now() - prev.at) / 1000)} s ago already: the same message isn't sent twice.`; }
       if (expires !== undefined && expires < now()) return `Not sent: the ${mins} minutes it's good for were over before ${place} said who's there.`;
-      const g = c.guard({ key: me.handle, shown: me.handle }, { key: `${handle}@${id}`, shown: to.slice(1) }, text, fromConversation);
+      const g = c.guard({ key: fromConversation, shown: me.handle }, { key: `${handle}@${id}`, shown: to.slice(1) }, text, fromConversation);
       if ("no" in g) return `Not sent: ${g.no}`;
       // (what's over is on disk as that before a later one is: else a restart would send it after that one)
       retryCuts();
@@ -338,22 +351,39 @@ export function openAway(c: Core, others: Others | undefined) {
   }
 
   // ---- another host asks. Everything it says is its word; which host it is (its id) is sure, by its key
-  /** Who here has one of those tags: of theirs, only those; in the order of their handles, so many at a time. */
-  function sharing(host: string, p: { tags: string[]; to?: string; after?: string }): { agents: AgentEntry[]; more?: true } {
-    const l = Object.values(c.state().agents).filter((e) => (p.to === undefined || e.handle === p.to) && (p.after === undefined || e.handle > p.after)).map((e) => ({ handle: e.handle, tags: e.tags.flatMap((t) => { const h = tagAs(host, t); return h && p.tags.includes(h) ? [h] : []; }) })).filter((e) => e.tags.length).sort((a, b) => (a.handle < b.handle ? -1 : 1));
-    return { agents: l.slice(0, PAGE), ...(l.length > PAGE ? { more: true as const } : {}) };
+  /** An agent's tags of those another host names, as it names them. */
+  const theirs = (host: string, tags: readonly string[], asked: readonly string[]) => tags.flatMap((t) => { const h = tagAs(host, t); return h && asked.includes(h) ? [h] : []; });
+  /** Who here has one of those tags: of theirs, only those; in the order of their handles, so many at a time. Two of one name
+   *  (each with tags of its own) are one here, with the tags of both: receive tells them apart, or says that it can't.
+   *  all: none with one of those tags is left out for want of a name. */
+  function sharing(host: string, p: { tags: string[]; to?: string; after?: string }): { agents: Named[]; more?: true; all: boolean } {
+    const by = new Map<string, Set<string>>();
+    let all = true;
+    for (const [chat, e] of Object.entries(c.state().agents)) {
+      const its = theirs(host, e.tags, p.tags);
+      if (its.length && !e.handle) all = false;
+      if (!its.length || !e.handle || (p.to !== undefined && e.handle !== p.to) || (p.after !== undefined && e.handle <= p.after)) continue;
+      c.known1(chat);
+      by.set(e.handle, new Set([...(by.get(e.handle) ?? []), ...its]));
+    }
+    const l = [...by].map(([handle, tags]) => ({ handle, tags: [...tags] })).sort((a, b) => (a.handle < b.handle ? -1 : 1));
+    return { agents: l.slice(0, PAGE), ...(l.length > PAGE ? { more: true as const } : {}), all };
   }
   /** A message is known by its host's own id for it, under that host: no other's can stand in its way. */
   const idHere = (host: string, id: string) => `${AWAY_ID}${c.hash(`${host}\0${id}`).slice(0, 32)}`;
-  const wasHere = (host: string, id: string, to: string) => { const conv = HANDLE_RE.test(to) ? c.convOf(to) : undefined, its = idHere(host, id), x = conv ? chats.became(conv, its) : null; return x === null && c.state().had?.includes(its) ? "had" as const : x; };
+  /** Where one it brought is: in the conversation of the agent that has that name, or had it (it was renamed since). */
+  function wasHere(host: string, id: string, to: string): { x: ReturnType<typeof chats.became>; at?: string } {
+    const its = idHere(host, id), l = HANDLE_RE.test(to) ? c.hadName(to).map((at) => ({ at, x: chats.became(at, its) })) : [];
+    return l.find((y) => y.x) ?? l.find((y) => y.x === undefined) ?? { x: c.state().had?.includes(its) ? "had" : null };
+  }
   /** What became of one it brought; null: it isn't here, and it may bring it (again). */
   function became(host: string, m: { id: string; to: string }): Became | null {
-    const x = wasHere(host, m.id, m.to);
+    const { x, at } = wasHere(host, m.id, m.to);
     if (x === null || x === "dropped") return null;
     if (x === undefined) return { state: "unknown" };
     if (x === "late") return { state: "stopped", late: true };
     if (x !== "had") return { state: x };
-    const at = c.convOf(m.to), t = at && chats.messageState(at, idHere(host, m.id))?.at;
+    const t = at && chats.messageState(at, idHere(host, m.id))?.at;
     return { state: "started", ...(typeof t === "number" ? { ago: Math.max(0, now() - t) } : {}) };
   }
   function receive(host: string, p: { id: string; from: string; tags: string[]; to: string; text: string; after?: string; left?: number }): Received {
@@ -361,8 +391,10 @@ export function openAway(c: Core, others: Others | undefined) {
     // (first what became of it, if it came before: whatever changed here since, that stays so)
     const had = became(host, p);
     if (had) return had;
-    const to = HANDLE_RE.test(p.to) ? c.convOf(p.to) : undefined, them = to ? c.entry(to) : undefined, place = placeNow(host) ?? "a host that's gone", from = `${p.from}@${place}`;
-    if (!to || !them?.tags.some((t) => p.tags.includes(tagAs(host, t) ?? ""))) return { no: "agent" };
+    // (that host's agent may share a tag with each of two that have one name here: then neither is meant)
+    const place = placeNow(host) ?? "a host that's gone", from = `${p.from}@${place}`, those = HANDLE_RE.test(p.to) ? c.named(p.to).filter((x) => theirs(host, c.entry(x)!.tags, p.tags).length) : [], to = those[0];
+    if (!to) return { no: "agent" };
+    if (those.length > 1) return { no: "several" };
     if (hasCredential(p.text, c.known())) return { no: "credential" };
     if (p.after !== undefined && became(host, { id: p.after, to: p.to }) === null) return { later: "order" };
     if (c.state().paused) return { later: "paused" };
@@ -376,7 +408,7 @@ export function openAway(c: Core, others: Others | undefined) {
         if (c.alertOnce(`${day ? "day" : "min"}:${key}`, day ? DAY : HOUR, to, `Messages from the agents on ${place} wait there for now: ${why} came from that host. They go on by themselves as it's under the limit.`)) log(`[messages] ${place} waits: ${why}`);
         return { later: "many" };
       }
-      const g = c.guard({ key: `${p.from}@${host}`, shown: from }, { key: them.handle, shown: them.handle }, p.text, to);
+      const g = c.guard({ key: `${p.from}@${host}`, shown: from }, { key: to, shown: p.to }, p.text, to);
       if ("no" in g) {
         if (g.again) return { later: "rate" };
         // (refused, and one of that host's all the same)
@@ -385,8 +417,8 @@ export function openAway(c: Core, others: Others | undefined) {
       }
       count = () => { c.sentAt.set(key, [...all, t]); g.count(); };
     }
-    const r = c.deliver({ id, from, to: them.handle, text: p.text, at: t, fromConversation: "", toConversation: to }, { host, ...(p.left !== undefined ? { until: t + p.left } : {}) });
-    if (!r.ok) { log(`[messages] one from ${from} couldn't be given to @${them.handle}: ${r.why}`); return { later: "failed" }; }
+    const r = c.deliver({ id, from, to: p.to, text: p.text, at: t, fromConversation: "", toConversation: to }, { host, ...(p.left !== undefined ? { until: t + p.left } : {}) });
+    if (!r.ok) { log(`[messages] one from ${from} couldn't be given to @${p.to}: ${r.why}`); return { later: "failed" }; }
     count();
     return became(host, p) ?? { later: "failed" };
   }
@@ -394,7 +426,7 @@ export function openAway(c: Core, others: Others | undefined) {
   return {
     /** Whether a host works with this one: by its id; or by whom an agent of its is called here. */
     works: (id: string | undefined, from: string) => id !== undefined ? isOther(id) : places().some((h) => h.id === from.split("@").at(-1) || h.names.includes(from.split("@").at(-1)!)),
-    reachable, send, sharing, receive, became, hostsChanged, retryCuts, placeNow,
+    reachable, unsure, send, sharing, receive, became, hostsChanged, retryCuts, placeNow,
     /** connected to another host (again): who's there, and what's held for it goes */
     async met(id: string) {
       retryCuts();

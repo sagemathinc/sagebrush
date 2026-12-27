@@ -73,7 +73,7 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   const list = await tool(A, docs, "list_agents");
   ok(/@tests@big-server \(tags: landing\) on another host/.test(list) && !/secret|hidden|qa|plain|title/.test(list.replace("their titles are the person's", "")), "list_agents: who shares a tag there, by handle@host, with only the tags they share and no title", list);
   const raw = (await A.peers.call(B.transport.keys.id, "peer.agents", { tags: ["landing", "hidden2"].map((t) => tagOf(A, B, t)) })).result;
-  ok(JSON.stringify(raw) === JSON.stringify({ agents: [{ handle: "tests", tags: [tagOf(B, A, "landing")] }] }), "…which is all the other host says of them", raw);
+  ok(JSON.stringify(raw) === JSON.stringify({ agents: [{ handle: "tests", tags: [tagOf(B, A, "landing")] }], all: true }), "…which is all the other host says of them", raw);
   const sent = await tool(A, docs, "send_message", { to: "@tests@big-server", text: "Please run the landing tests\nand tell me." });
   ok(sent === "Delivered to @tests@big-server." && came(B, tests).length === 1 && came(B, tests)[0].from === "docs@studio", "a message to the agent on the other host: it's there, from docs@studio", [sent, came(B, tests)]);
   const reply = () => JSON.stringify(log(B, tests));
@@ -85,7 +85,7 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   // (a host that doesn't look itself, as one of another version: this one does)
   const put = (id, text) => A.peers.call(B.transport.keys.id, "peer.message", { id, from: "docs", tags: [tagOf(A, B, "landing")], to: "tests", text }), took = await put("with-a-key", `use ghp_${"a".repeat(36)}`);
   ok(took.result?.no === "credential" && came(B, tests).length === 1, "…nor taken from a host that sends it all the same", took);
-  ok(/no handle/.test(await tool(B, plain, "send_message", { to: "docs@studio", text: "x" })) && /no handle/.test(await tool(B, plain, "list_agents")), "a conversation the person gave no handle: sends none, and is told of nobody");
+  ok(/shares a tag/.test(await tool(B, plain, "send_message", { to: "docs@studio", text: "x" })) && /You are @plain\. No other agent shares a tag with you/.test(await tool(B, plain, "list_agents")), "a conversation with no tag: it has a name, sends to none, and is told of nobody", await tool(B, plain, "list_agents"));
   const e = await tool(A, docs, "send_message", { to: "secret", text: "x" });
   ok(/no agent @secret here/.test(e), "a handle with no host is one here", e);
 }

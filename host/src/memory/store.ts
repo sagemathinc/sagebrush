@@ -33,7 +33,7 @@ import { join } from "node:path";
 import { type Check, type CheckResult, type Checker, checkKey, renderCheck, validateCheck, validateChecks } from "../checks/checks.ts";
 import { filesIn, openFolder, readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import { hasCredential, inName, MASKED, scrubCredentials } from "../secrets.ts";
-import { BRIEF_NAME, cutLine, DESC_MAX, EVERY, fingerprintOf, forEvery, HANDLE_RE, ID_RE, IMPORT_MAX, inTurn, type Kind, KINDS, lineKey, type LogEntry, markedIn, type Note, NOTE_MAX, openReader, OWN_WORD, type Places, PRIVATE_GLOBAL, type R, sameTriggers, SCOPE_RE, TRIGGERS_MAX, triggersOf, type Who, wordsOf } from "./read.ts";
+import { BRIEF_NAME, cutLine, DESC_MAX, EVERY, fingerprintOf, forEvery, HANDLE_RE, ID_RE, IMPORT_MAX, inTurn, isFor, type Kind, KINDS, lineKey, type LogEntry, markedIn, type Note, NOTE_MAX, openReader, OWN_WORD, type Places, PRIVATE_GLOBAL, type R, sameTriggers, SCOPE_RE, TRIGGERS_MAX, triggersOf, type Who, wordsOf } from "./read.ts";
 
 export * from "./read.ts";
 
@@ -128,6 +128,7 @@ export function dec(text: string): Note | null {
   if (n.upload !== undefined && (typeof n.upload !== "string" || !/^[0-9a-z]{1,40}$/.test(n.upload))) return null;
   if (n.beside !== undefined && (!Array.isArray(n.beside) || !n.beside.every((b) => b && okStr(b.description, DESC_MAX) && okStr(b.body, NOTE_MAX) && (b.triggers === undefined || (Array.isArray(b.triggers) && b.triggers.every((t) => okStr(t, 60)))) && Number.isFinite(b.at) && (b.archived === undefined || b.archived === true)))) return null;
   if (n.mac !== undefined && (typeof n.mac !== "string" || !/^[0-9a-f]{64}$/.test(n.mac))) return null;
+  if (n.for !== undefined && (typeof n.for !== "string" || !/^[a-z2-7]{16}$/.test(n.for))) return null;
   if (n.to !== undefined && (typeof n.to !== "string" || !HANDLE_RE.test(n.to))) return null;
   if (n.from !== undefined && (typeof n.from !== "string" || !HANDLE_RE.test(n.from))) return null;
   delete (n as any).untrusted;
@@ -187,12 +188,11 @@ export type MemoryOptions = {
   shared?: (id: string) => boolean;
   /** where a note for every host stands among them (global/store.ts, place) */
   place?: Places;
-  /** whether a handle names an agent the person has (a handoff's `to`) */
-  handleExists?: (handle: string) => boolean;
-  /** whether an agent's conversation may hand off to a handle (it has a handle and they share a tag: messages.ts) */
-  mayHandOff?: (conversation: string, to: string) => boolean;
-  /** the tags of an agent (by handle), and of a conversation's agent: a handoff in a group both must be in */
-  tagsOfHandle?: (handle: string) => readonly string[];
+  /** the conversations with a handle that a scope reaches (a handoff's `to`; messages.ts) */
+  agentsNamed?: (handle: string, scope: string) => readonly string[];
+  /** the conversation an agent means by a handle, if it may hand off to it (it has a handle and they share a tag) */
+  handOffTo?: (conversation: string, to: string) => string | undefined;
+  /** a conversation's tags: a handoff in a group both must be in */
   tagsOf?: (conversation: string) => readonly string[];
   /** an agent's writes stopped at the backstop: the person is told, in its conversation */
   alert?: (conversation: string, text: string) => void;
@@ -337,18 +337,22 @@ export function openMemory(o: MemoryOptions) {
     if (kind === "brief") {
       replaces ??= inTurn([...notes.values()].filter((x) => x.kind === "brief" && x.name === name && x.scope === scope && !x.superseded_by && !x.archived), o.place).at(-1)?.id;
     }
-    let to: string | undefined;
+    let to: string | undefined, whose: string | undefined;
     if (kind === "handoff") {
       to = typeof input.to === "string" ? input.to.trim().replace(/^@/, "").toLowerCase() : "";
-      if (!HANDLE_RE.test(to)) return { ok: false, why: "a handoff needs to: the handle of the agent it's for" };
-      if (o.handleExists && !o.handleExists(to)) return { ok: false, why: `no agent @${to} here (list_agents shows them)` };
+      if (!HANDLE_RE.test(to)) return { ok: false, why: "a handoff needs to: the name of the agent it's for" };
+      const there = o.agentsNamed?.(to, "host"), here = scope.startsWith("group:") ? o.agentsNamed?.(to, scope) : there;
+      if (there && !there.length) return { ok: false, why: `no agent @${to} here (list_agents shows them)` };
       // (in a group: its recipient must be in it, and an agent writing it too, or one of them could never read it)
       if (scope.startsWith("group:")) {
         const g = scope.slice(6);
-        if (o.tagsOfHandle && !o.tagsOfHandle(to).includes(g)) return { ok: false, why: `@${to} isn't in group ${g} (its tags), so it could never read a handoff there; use scope host, or a group it's in` };
+        if (here && !here.length) return { ok: false, why: `@${to} isn't in group ${g} (its tags), so it could never read a handoff there; use scope host, or a group it's in` };
         if (who.by === "agent" && o.tagsOf && !o.tagsOf(who.conversation).includes(g)) return { ok: false, why: `you aren't in group ${g} (your tags), so you could never read that handoff; use scope host, or a group you're in` };
       }
-      if (who.by === "agent" && (!who.handle || !(o.mayHandOff?.(who.conversation, to) ?? false))) return { ok: false, why: who.handle ? `you and @${to} share no tag, so you can't hand off to it` : "you have no handle, so you can't hand off; the person gives a conversation its handle" };
+      if (who.by === "person" && here && here.length > 1) return { ok: false, why: `there are ${here.length} agents called @${to} here: write it in the group of the one you mean` };
+      // (kept for the conversation: another agent may have that name later, or in another group)
+      whose = who.by === "person" ? here?.[0] : who.handle ? o.handOffTo?.(who.conversation, to) : undefined;
+      if (who.by === "agent" && whose === undefined) return { ok: false, why: who.handle ? `you and @${to} share no tag, so you can't hand off to it` : "you have no name yet, so you can't hand off: try again" };
     } else if (input.to !== undefined) return { ok: false, why: "to is for a handoff (kind handoff)" };
     if (replaces !== undefined && (!ID_RE.test(replaces) || !notes.has(replaces))) return { ok: false, why: `no note ${String(replaces).slice(0, 40)} to replace` };
     const old = replaces ? notes.get(replaces)! : undefined;
@@ -357,7 +361,7 @@ export function openMemory(o: MemoryOptions) {
     // (what other hosts wrote for every host never uses up this host's own room)
     const held = heldIn(scope);
     if (held >= NOTES_MAX + (who.by === "person" ? 1000 : 0)) return { ok: false, why: `memory holds ${held} notes, its limit; archive or replace some first` };
-    const dup = [...notes.values()].find((x) => x.kind === kind && x.scope === scope && !x.archived && !x.superseded_by && (input === given ? x : masked(x, kn)).description.toLowerCase() === description.toLowerCase() && x.to === to && x.id !== replaces);
+    const dup = [...notes.values()].find((x) => x.kind === kind && x.scope === scope && !x.archived && !x.superseded_by && (input === given ? x : masked(x, kn)).description.toLowerCase() === description.toLowerCase() && x.to === to && x.for === (whose || undefined) && x.id !== replaces);
     if (dup) return { ok: false, why: `that's already kept as ${dup.id}; to change it, write it again with replaces: "${dup.id}"` };
     // (an agent's writes an hour: past the backstop, refused and the person told; past the soft limit, a warning)
     const warns: string[] = input === given ? [] : [MASKED];
@@ -386,7 +390,7 @@ export function openMemory(o: MemoryOptions) {
       provenance: who.by === "person" ? "confirmed" : OWN_WORD(kind) ? "relayed" : "agent",
       ...(replaces ? { replaces } : {}),
       ...(name ? { name } : {}),
-      ...(to ? { to, ...(who.by === "agent" && who.handle ? { from: who.handle } : {}) } : {}),
+      ...(to ? { to, ...(whose ? { for: whose } : {}), ...(who.by === "agent" && who.handle ? { from: who.handle } : {}) } : {}),
       ...(triggers.length ? { triggers } : {}),
       ...(ex.pr ? { pr: ex.pr } : {}),
       ...(ex.checks ? { checks: ex.checks } : {}),
@@ -630,7 +634,7 @@ export function openMemory(o: MemoryOptions) {
     if (!n) return { ok: false, why: `no note ${String(id).slice(0, 40)}` };
     if (who.by === "agent") {
       if (what.pinned !== undefined || what.confirm !== undefined || what.approve !== undefined) return { ok: false, why: "only the person pins notes, confirms decisions or approves briefs" };
-      const forMe = n.kind === "handoff" && !!who.handle && n.to === who.handle && what.archived === true;
+      const forMe = isFor(n, who) && what.archived === true;
       if (n.provenance === "confirmed" && !forMe) return { ok: false, why: "a note the person confirmed is theirs to change" };
       // (a handoff is the recipient's to archive once it's done: never its writer's, so it can't vanish before delivery)
       if (n.scope === "global" && (n.pinned || n.approved)) return { ok: false, why: "a note the person pinned or approved for every host is theirs to change" };

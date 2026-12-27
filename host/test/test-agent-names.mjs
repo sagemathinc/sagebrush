@@ -1,0 +1,95 @@
+// Agents' names for messages: one agent's wherever it's used, changed by the person; and what was held, handed off or posted
+// for an agent stays its own under a new name.
+//   bun host/test/test-agent-names.mjs
+// ci: checks.1 order=97 runner=bun
+import "../../web/own-home.mjs";
+import { createHmac } from "node:crypto";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { startHost } from "../src/main.ts";
+import { openMessages, REPEATS } from "../src/messages/messages.ts";
+import { newDevice, pairedClient } from "./client.mjs";
+import { check, tempHome } from "./kit.mjs";
+
+const { ok, done } = check("agent-names");
+const home = tempHome(), STUBS = new URL("./stubs/", import.meta.url).pathname;
+chmodSync(join(STUBS, "claude"), 0o755);
+process.env.STUB_LOG = join(home, "stub.log");
+const SB = "crew-a", CC = "crew-c";
+
+// ================= an agent's name: one agent's wherever it's used
+{
+  const id = (c) => c.repeat(16).slice(0, 16), open = (dir, more = {}) => {
+    const chats = new Map(), sent = [];
+    const host = { get: (c) => (chats.get(c) ? { meta: { title: `T ${c[0]}` } } : null), titleOf: (c) => `T ${c[0]}`, exists: (c) => chats.has(c), send: (c, m) => { sent.push({ c, ...m }); return "sent"; }, messageState: () => null, became: (c, m) => (sent.some((x) => x.c === c && x.id === m) ? "had" : null) };
+    for (const c of "abcdef") chats.set(id(c), true);
+    mkdirSync(join(home, dir), { recursive: true });
+    const M = openMessages({ dir: join(home, dir), chats: host, retryMs: 3_600_000, ...more });
+    return { M, sent, chats, set: (c, handle, ...tags) => { const r = M.setAgent(id(c), { ...(handle === undefined ? {} : { handle }), tags }); return r.ok ? "ok" : r.why; }, send: (c, to, text = `hello ${"abcdefghijkl"[sent.length]}`) => M.send(id(c), to, text) };
+  };
+  // (another host, which names tags as the two do)
+  const FAR = "a".repeat(26), others = { place: "lite", list: () => [{ id: FAR, name: "Far", connected: true }], call: async () => ({ closed: {} }), secret: () => new Uint8Array(32) };
+  const tagAs = (t) => createHmac("sha256", new Uint8Array(32)).update(t).digest("hex").slice(0, 32), far = (M) => M.sharing(FAR, { tags: [tagAs(SB)] }).agents;
+  const w = open("names", { others });
+  ok(w.set("a", "tests", SB) === "ok" && w.set("b", "tests", CC) === "ok", "two groups each have a tests");
+  ok(/@tests already there/.test(w.set("c", "tests", SB)), "one group has one");
+  w.set("c", "docs", SB); w.set("d", "relay", CC);
+  ok(/Delivered/.test(w.send("c", "tests")) && w.sent.at(-1).c === id("a") && /Delivered/.test(w.send("d", "@tests")) && w.sent.at(-1).c === id("b"), "each group's agents write to their own", w.sent);
+  ok(/two agents called @tests/.test(w.set("c", undefined, SB, CC)) && w.M.tagsOf(id("c")).join() === SB, "an agent that could write to both: refused, nothing changed", w.set("c", undefined, SB, CC));
+  ok(w.set("b", "checks", CC) === "ok" && w.set("c", undefined, SB, CC) === "ok" && /Delivered/.test(w.send("c", "checks")) && w.sent.at(-1).c === id("b") && /Delivered/.test(w.send("c", "tests")) && w.sent.at(-1).c === id("a"), "…one of them renamed: then it may");
+  ok(/for one of those it could write to/.test(w.set("e", "relay", SB)), "a name that would be two agents' to a third: refused", w.set("e", "relay", SB));
+  ok(/has another name now/.test(w.set("d", "tests", CC)), "the name an agent gave up goes to no other there");
+  ok(w.set("a", undefined) === "ok" && /@tests was another agent's/.test(w.set("e", "tests", SB)) && w.set("a", undefined, SB) === "ok" && /Delivered/.test(w.send("c", "tests")), "…nor when it left the group; it comes back under its own");
+  w.M.forget(id("a")); w.chats.delete(id("a"));
+  ok(/is gone/.test(w.set("e", "tests", SB)) && w.set("e", "tests", "elsewhere") === "ok", "…nor when it's removed; where none of them can write to it, it's free");
+  ok(w.set("e", "", SB) === "ok" && w.M.handleOf(id("e")) === "t-e" && w.M.tagsOf(id("e")).join() === SB && /Delivered/.test(w.send("e", "docs")) && /Delivered/.test(w.send("c", w.M.handleOf(id("e")))) && far(w.M).some((x) => x.handle === w.M.handleOf(id("e"))), "in a group with its name taken away: it has the host's own for it, so it writes and is written to", w.M.handleOf(id("e")));
+  ok(JSON.parse(readFileSync(join(home, "names/agents.json"), "utf8")).data.agents[id("e")].tags.join() === SB && open("names").M.tagsOf(id("e")).join() === SB, "kept across a restart");
+  // (renamed while a message waits)
+  const h = open("held");
+  h.set("a", "tests", SB); h.set("c", "docs", SB); h.M.setPaused(true);
+  h.send("c", "tests", "wait for it"); h.set("a", "checks", SB); h.set("c", "writer", SB);
+  ok(h.M.held()[0]?.to === "checks" && /already held/.test(h.send("c", "checks", "wait for it")) && h.M.setPaused(false).delivered === 1 && h.sent[0].c === id("a") && h.sent[0].from === "writer", "a message that waits goes to the agent it was for, under the names they have now, once", h.sent);
+  // (the guards know an agent by its conversation: a new name is no fresh start)
+  const g = open("guards"); g.set("a", "tests", SB); g.set("c", "docs", SB);
+  for (let i = 1; i < REPEATS; i++) g.send("c", "tests", "attempt");
+  g.set("c", "writer", SB);
+  ok(/same message/.test(g.send("c", "tests", "attempt")), "a new name doesn't reset what's counted against an agent");
+  // (another host's agent, in both)
+  const r = open("away", { others }); r.set("a", "tests", SB); r.set("b", "tests", CC);
+  const get = (tags, n = 1) => r.M.receive(FAR, { id: `am-${n}`, from: "far", tags: tags.map(tagAs), to: "tests", text: "hi" });
+  ok(get([SB, CC]).no === "several" && !r.sent.length && get([CC]).state === "started" && r.sent[0].c === id("b") && get([], 2).no === "agent", "a message from another host to a name two have for its sender: refused, never a guess", r.sent);
+  // (a file from before)
+  mkdirSync(join(home, "v1")); writeFileSync(join(home, "v1/agents.json"), JSON.stringify({ v: 1, data: { agents: { [id("a")]: { handle: "tests", tags: ["old"] } }, paused: false, held: [], retired: ["gone-one"] } }));
+  const o = open("v1");
+  ok(o.M.handleOf(id("a")) === "tests" && /gone-one was another/.test(o.set("b", "gone-one", SB)), "a host's file from before: its agents as they were, its given-up names taken everywhere");
+}
+
+// ================= the whole host: a handoff, and an instruction of the person's, are kept for the agent they were for
+const H = startHost({ dir: join(home, "state"), name: "lite", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: null }, log: () => {} });
+try {
+  const p = H.pairingLink(), { client } = await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: p.code });
+  const tool = async (chat, name, args = {}) => { const r = await H.tools.call(chat, name, args); return (r.isError ? "NO " : "") + r.text; };
+  const mk = async (title) => (await client.call("chat.create", { agent: "claude", title })).result.conversation.id, [a, b, c, d] = [await mk("one"), await mk("two"), await mk("three"), await mk("four")];
+  const set = (conversation, x) => client.call("messages.set", { conversation, ...x });
+  await set(a, { handle: "tests", tags: [SB] }); await set(b, { handle: "docs", tags: [SB] }); await set(c, { handle: "tests", tags: [CC] });
+  ok(H.tools.names().every((n) => !/handle|rename|tag/.test(n)) && (await tool(a, "messages.set", { conversation: a, handle: "x" })).startsWith("NO"), "no tool names an agent, or gives it a tag");
+  const hand = /[a-z0-9]{6,12}-[0-9a-f]{8}/.exec(await tool(b, "memory_write", { kind: "handoff", to: "tests", description: "Rerun heron" }))[0];
+  ok(H.memory.get(hand).for === a && (await tool(a, "memory_read", { id: hand })).includes("Rerun heron") && (await tool(c, "memory_read", { id: hand })).startsWith("NO"), "a handoff to @tests: the one in its writer's group, never the other of that name");
+  await set(a, { handle: "checks" });
+  ok((await tool(a, "memory_read", { id: hand })).includes("Rerun heron") && H.memory.forTurn(a, "x", H.memory.scopesFor([SB]), { handle: "checks" }).includes("Rerun heron"), "…its own under a new name too");
+  await set(a, { handle: "tests" });
+  const P = { device: "d" }, two = H.board.personPost({ title: "T", text: "Stop the heron.", to: ["tests"] }, P), one = H.board.personPost({ title: "T", text: "Stop the heron.", to: ["tests"], scope: `group:${SB}` }, P);
+  ok(!two.ok && /2 agents called @tests/.test(two.why) && one.ok && one.post.for.join() === a, "the person's post to a name two agents have: in a group, never for the whole host", two);
+  await set(a, { handle: "checks" });
+  const its = (chat, handle, tags) => H.board.isFor(one.post, { scopes: H.board.scopesFor(tags), handle, conversation: chat });
+  ok(its(a, "checks", [SB]) && !its(d, "tests", [SB]), "…it's that agent's instruction under any name, and nobody else's");
+  const both = await tool(c, "memory_write", { kind: "handoff", to: "docs", description: "Not yours" });
+  ok(/^NO .*share no tag/.test(both), "no handoff into another group", both);
+
+  // (a person's post, its agent renamed before it had a turn)
+  const turn = (chat) => H.board.forTurn(chat, H.board.scopesFor(H.messages.tagsOf(chat)), H.messages.handleOf(chat), false, "claude");
+  ok(turn(a).includes("Stop the heron.") && !turn(c).includes("Stop the heron."), "…given to it with its next turn, and not to the other one of that name");
+  ok(H.board.personChange(one.post.id, { text: "Stop the heron now." }, P).ok && H.board.person.get(one.post.id).for.join() === a, "…and changed, it's still that agent's");
+} finally { await H.stop(); }
+
+done();

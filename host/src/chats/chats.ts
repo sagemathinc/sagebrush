@@ -107,6 +107,8 @@ export type ChatsOptions = {
   onList?: () => void;
   /** whether another host still works with this one: by its id, or (one that came before that was noted) by who it was from */
   works?: (host: string | undefined, from: string) => boolean;
+  /** a conversation was made, or its first message has just said what it's called (messages.ts: its agent's name) */
+  onNamed?: (chat: string) => void;
   /** what a turn's agent is given for the person's message (memory appended, P6); the log keeps the message as sent.
    *  A failure gives the agent the message as it is. */
   augment?: (meta: ChatMeta, text: string, given: string) => string;
@@ -888,6 +890,7 @@ export class Chats {
     const id = chatId((x) => this.exists(x)), now = Date.now();
     const meta: ChatMeta = { id, title: title.slice(0, 200), agent, created: now, updated: now, log: LOG_FORMAT, session: randomUUID(), started: false, ...(key ? { key } : {}) };
     this.open(new ConversationLog(join(this.o.dir, id), meta), true);
+    this.o.onNamed?.(id);
     this.o.onList?.();
     return shown(meta);
   }
@@ -1074,11 +1077,14 @@ export class Chats {
     // (where the person is, as of the last message taken from them: what waited, and the turns they don't start, go by it too)
     const zone = m.from ? null : zoneSaid(m.zone);
     if (zone !== null && (l.meta.zone ?? "") !== zone) { l.meta.zone = zone || undefined; try { l.saveMeta(); } catch {} }
-    const r = this.queueOrStart(l, chat, msg, { steer: m.steer && !m.from, turnId });
+    // (its agent's name too, before that agent reads a word)
+    if (name !== was) { this.names.set(chat, name); this.o.onNamed?.(chat); }
+    let r: SendResult;
+    try { r = this.queueOrStart(l, chat, msg, { steer: m.steer && !m.from, turnId }); } catch (e) { if (name !== was) this.names.set(chat, was); throw e; }
     // A resend can start a turn of its own. Supersede its earlier dropped
     // receipt just as when the same id is queued or steered again.
     if (resent && turnId && r === "started" && l.meta.agent === "open") this.receipt(l, { id: m.id, state: "started", turn_id: turnId });
-    if (name !== was) { this.names.set(chat, name); this.o.onList?.(); }
+    if (name !== was) this.o.onList?.();
     // (a title kept of an older page's making may be given anew by it)
     else if (l.meta.title) this.names.delete(chat);
     return r;

@@ -1,5 +1,5 @@
 // The verbs of messages between agents (P6, part 2; messages/messages.ts), for the person's clients.
-//   messages.set {conversation, handle?, tags?}   -> {agent}       (a handle once, never changed; tags any time)
+//   messages.set {conversation, handle?, tags?}   -> {agent}       (handle: its name for messages; "": the host makes one from its title)
 //   messages.list {}                               -> {agents, paused, held}
 //   messages.pause {paused}                        -> {paused, delivered, discarded}
 import { CHAT_ID_RE } from "../chats/log.ts";

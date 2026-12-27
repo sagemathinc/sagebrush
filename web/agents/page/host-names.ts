@@ -25,12 +25,12 @@ async function names(A: Has, chat: string) {
   const host = p.record.name, h = callerOf(p.link), d = A.dialog("host-chat-dlg", "Name and tags"), body = el("div", { className: "hcs hcs-names" });
   headFor(d.querySelector("h3")!, "Name and tags", aboutChat(chat));
   const field = (label: string, x: HTMLInputElement) => { x.setAttribute("autocapitalize", "none"); return el("label", { className: "hcs-row" }, el("span", { textContent: label }), x); };
-  const handle = el("input", { type: "text", maxLength: 41, placeholder: "paper-writer", spellcheck: false, disabled: true }), tags = el("input", { type: "text", maxLength: 450, placeholder: "paper, data", spellcheck: false, disabled: true });
+  const handle = el("input", { type: "text", maxLength: 41, placeholder: "made from its title", spellcheck: false, disabled: true }), tags = el("input", { type: "text", maxLength: 450, placeholder: "paper, data", spellcheck: false, disabled: true });
   const note = el("p", { className: "clq-note" }), ok = el("button", { type: "button", className: "primary", textContent: "Save", disabled: true });
   let shown = ""; // (what the host has, as it's shown here)
   note.setAttribute("role", "status");
   body.append(field("Name for messages", handle), field("Tags", tags));
-  d.append(body, el("p", { className: "muted", textContent: "Agents that have a tag in common can write to each other, by these names." }),
+  d.append(body, el("p", { className: "muted", textContent: "Agents that have a tag in common can write to each other, by these names. A name you change goes to no other agent they know, and what waits for this one still reaches it." }),
     el("p", { className: "muted hn-all" }, `What all agents on ${host} may do (read each other's chats, write to each other) is set in `, el("button", { type: "button", className: "linkish", textContent: `${host}'s own window`, onclick: () => { const now = [handle.value, tags.value]; if (!tags.disabled && now.join("\n") !== shown) typed.set(chat, { name: now[0]!, tags: now[1]! }); d.close(); A.panel(p.record.id, "agents"); } }), "."), note,
     el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), ok));
   d.showModal();
@@ -43,16 +43,14 @@ async function names(A: Has, chat: string) {
   handle.value = had; tags.value = tagged.join(", "); shown = [handle.value, tags.value].join("\n");
   const was = typed.get(chat);
   typed.delete(chat);
-  if (was) { if (!had) handle.value = was.name; tags.value = was.tags; note.textContent = "What you typed here before isn't saved yet."; }
-  // (once given it's the chat's for good: others may have written it down)
-  handle.disabled = !!had; handle.title = had ? "This name never changes" : ""; handle.style.opacity = had ? ".55" : "";
-  tags.disabled = ok.disabled = false;
+  if (was) { handle.value = was.name; tags.value = was.tags; note.textContent = "What you typed here before isn't saved yet."; }
+  handle.disabled = tags.disabled = ok.disabled = false;
   (had ? tags : handle).focus();
   ok.onclick = async () => {
-    const name = handle.value.trim(), want = tagsOf(tags.value);
-    if ((!had && name) || want.join() !== tagged.join()) {
+    const name = handle.value.trim(), renamed = name.replace(/^@/, "").toLowerCase() !== had, want = tagsOf(tags.value);
+    if (renamed || want.join() !== tagged.join()) {
       ok.disabled = true; note.textContent = "";
-      const r = await h.call("messages.set", { conversation: chat, ...(!had && name ? { handle: name } : {}), tags: want });
+      const r = await h.call("messages.set", { conversation: chat, ...(renamed ? { handle: name } : {}), tags: want });
       if (!r.result) { note.textContent = `Not saved: ${why(r)}.`; ok.disabled = false; return; }
       typed.delete(chat);
     }
