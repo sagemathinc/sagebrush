@@ -104,7 +104,8 @@ once: what was queued (another host's agent's too, in its place), a message whos
 (`delivered`, no `read`), which gets a `queued` receipt then, so another stop doesn't lose it. After the person's Stop
 nothing that waited runs, also if the host was killed right after it. Sent again meanwhile, it's a duplicate. A turn's `turn_started` event names the messages it has
 (`messages`, their ids); from there on they ran. Dropped at the start (`restart`), so it can be sent again: a message sent
-more than a day ago (but for what waits behind a turn that goes on, below), and one that was never accepted (neither a
+more than a day ago (but for what waits behind a turn that goes on, below;
+another host's agent's is `late` then, and that host is told), and one that was never accepted (neither a
 receipt nor a turn). An update that can't wait for the turns (`now`) does the same: it cuts them off, and starts none.
 If it's then given up, or fails, and the host goes on, so does what waited. While an update waits for the turns, no other
 begins: a message is `queued` (`update`), whether a turn ran or not (another agent's, sent to a turn that still runs, only
