@@ -510,6 +510,8 @@ try {
   // (its machine away: the space as it was last read here, only to look at; back: read again, and edited)
   await ev(`(document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/Room.space.json"]').click(), true)`);
   await until(`!${shown}?.querySelector('.space-frame')`, 5000).catch(() => {});
+  // (the list has it again first: one read while the file was gone, and not again before the machine went, is without it)
+  await until(`!!${row("Room.space.json")}`, 10000);
   await ev(`(window.__testLoc.go(true), window.__wrote = window.__testLoc.writes, true)`);
   await press(row("Room.space.json"));
   const D = `${shown}?.querySelector('.space-frame')?.contentDocument`, tool = (c) => ev(`(${D}.querySelector('[data-c="${c}"]').click(), true)`);
