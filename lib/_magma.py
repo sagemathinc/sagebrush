@@ -16271,10 +16271,63 @@ def CremonaReference(E):
 _AbGroup = _AbElt = _MPolyQuotient = _MADE = ()
 
 
-def AbelianGroup(orders):
-    """A direct sum of cyclic groups, in the order of the given generators."""
+def AbelianGroup(*args):
+    """A direct sum of cyclic groups, in the order of the given generators;
+    AbelianGroup(GrpAb, Q) is the same group, AbelianGroup(GrpPerm, Q) one of
+    permutations, and that of GrpPC, GrpFP or GrpGPC is refused in words
+    (checked against Magma 2.18)."""
+    C = args[0] if len(args) == 2 and isinstance(args[0], _Cat) else None
+    Q = args[-1] if args else None
+    seq = isinstance(Q, (MSeq, MRange))
+    if (len(args) != 1 if C is None else not seq or C not in ("GrpPerm", "GrpAb", "GrpPC", "GrpFP", "GrpGPC")) or (
+            isinstance(Q, _Cat) or seq and not _of_integers(Q)):
+        raise _bad_types("AbelianGroup", args, _call_pos("AbelianGroup"))
+    if C == "GrpPerm":
+        return _abelian_perm_group(Q)
+    if isinstance(Q, MSeq) and any(d is _UNDEF for d in Q):
+        raise _undefined_order()
+    if C is not None and C != "GrpAb":
+        raise _no_category("AbelianGroup", C)
     import _magma_constructors
-    return _magma_constructors.AbelianGroup(orders)
+    return _magma_constructors.AbelianGroup(Q)
+
+
+def _of_integers(Q):
+    """Whether the sequence Q is one of integers, or the null sequence []. An
+    empty one is told by its universe, declared or left by the elements it
+    had: [Rationals()|] and an emptied [1/2] are SeqEnum[FldRatElt] in Magma."""
+    u = _fixed_universe(Q)
+    if u is not None:
+        return u is _ZZ
+    if len(Q):
+        return _elt_type(Q) == "RngIntElt"
+    w = _universe(Q)
+    return w is None or type(w[1]) is int
+
+
+def _undefined_order():
+    return MagmaError("Undefined sequence element", "'AbelianGroup'", True, _call_pos("AbelianGroup"))
+
+
+def _abelian_perm_group(Q):
+    """AbelianGroup(GrpPerm, Q): a cycle for each entry, on consecutive
+    points. An entry 1 has a point and no generator."""
+    if isinstance(Q, MRange) and Q.size() > _COLLECT_MAX:
+        raise _collect_refusal()
+    Q = list(Q)
+    for i, d in enumerate(Q, 1):
+        if d is _UNDEF:
+            raise _undefined_order()
+        if d < 1:
+            raise MagmaError("Argument 2 index %d (%d) should be >= 1" % (i, d), "'AbelianGroup'", True, _call_pos("AbelianGroup"))
+    if sum(Q) * sum(d > 1 for d in Q) > _COLLECT_MAX:
+        raise _collect_refusal()  # (its generators are lists of all the points, collections)
+    return _groups().abelian(Q)
+
+
+def _no_category(name, C):
+    """The refusal of a group of category C that Magma has and Sagebrush doesn't."""
+    return MagmaError("%s of the category %s is not supported yet" % (name, C), "'%s'" % name)
 
 
 def _invariant_group(invs):
@@ -19575,6 +19628,27 @@ def _symmetric_group(n):
     return _sym(n, "SymmetricGroup")
 
 
+@_signature("SymmetricGroup", "Cat", "SetEnum", ret="Grp")
+@_signature("SymmetricGroup", "Cat", "RngIntElt", ret="Grp")
+def _symmetric_group_cat(C, n):
+    return _sym_cat(C, n, "SymmetricGroup")
+
+
+@_signature("Sym", "Cat", "SetEnum", ret="Grp")
+@_signature("Sym", "Cat", "RngIntElt", ret="Grp")
+def _sym_cat(C, n, name="Sym"):
+    """Sym(GrpPerm, n) is Sym(n), as Magma's, and Sym(GrpFP, n) is refused in
+    words; Magma has no other category, and GrpFP for an integer only
+    (checked against Magma 2.18)."""
+    if C != "GrpPerm" and (C != "GrpFP" or isinstance(n, MSet)):
+        raise _bad_types(name, (C, n), _call_pos(name))
+    if C != "GrpPerm":
+        raise _no_category(name, C)
+    if not isinstance(n, MSet) and n < 1:
+        raise MagmaError("Argument 2 (%d) should be >= 1" % n, "'%s'" % name, True, _call_pos(name))
+    return _sym(n, name)
+
+
 @_signature("Sym", "SetEnum", ret="GrpPerm")
 @_signature("Sym", "RngIntElt", ret="GrpPerm")
 def _sym(n, name="Sym"):
@@ -19683,7 +19757,7 @@ def DihedralGroup(*args):
             # (both arguments in the types given, as Magma lists them)
             raise _bad_types("DihedralGroup", args, _call_pos("DihedralGroup"))
         if args[0] != "GrpPerm":
-            raise MagmaError("DihedralGroup of the category %s is not supported yet" % args[0], "'DihedralGroup'")
+            raise _no_category("DihedralGroup", args[0])
         args, which = args[1:], 2
     if len(args) != 1:
         raise _bad_types("DihedralGroup", args)
@@ -19820,6 +19894,19 @@ def _alt(n):
     return _groups().alt(n)
 
 
+@_signature("Alt", "Cat", "RngIntElt", ret="Grp")
+def _alt_cat(C, n):
+    """Alt(GrpPerm, n) is Alt(n), as Magma's, and Alt(GrpFP, n) is refused in
+    words; Magma has no other category (checked against Magma 2.18)."""
+    if C not in ("GrpPerm", "GrpFP"):
+        raise _bad_types("Alt", (C, n), _call_pos("Alt"))
+    if C != "GrpPerm":
+        raise _no_category("Alt", C)
+    if n < 1:
+        raise MagmaError("Argument 2 (%d) should be >= 1" % n, "'Alt'", True, _call_pos("Alt"))
+    return _alt(n)
+
+
 @_signature("CyclicGroup", "RngIntElt", ret="GrpPerm")
 def _cyclic_group(n):
     """The cyclic group of order n, generated by (1, 2, ..., n)."""
@@ -19839,7 +19926,7 @@ def _cyclic_group_cat(C, n):
     if C not in ("GrpPerm", "GrpAb", "GrpPC", "GrpFP", "GrpGPC"):
         raise _bad_types("CyclicGroup", (C, n), _call_pos("CyclicGroup"))  # (a category Magma has none for: GrpMat, GrpPermElt)
     if C != "GrpPerm":
-        raise MagmaError("CyclicGroup of the category %s is not supported yet" % C, "'CyclicGroup'")
+        raise _no_category("CyclicGroup", C)
     if n < 1:
         raise MagmaError("Argument 2 (%d) should be >= 1" % n, "'CyclicGroup'", True, _call_pos("CyclicGroup"))
     return _cyclic_group(n)
@@ -20112,6 +20199,7 @@ _STR_ARGS = {"Error": None, "SetVerbose": None, "GetVerbose": None, "IsVerbose":
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
+             "AbelianGroup": {0}, "Alt": {0}, "Sym": {0}, "SymmetricGroup": {0},
              "CyclicGroup": {0}, "DihedralGroup": {0}}  # (a category is a string underneath: CyclicGroup(GrpPerm, n))
 # Intrinsics taking integers only, at these positions: a rational there,
 # an integral one too (Rationals()!4, 8/2), is Magma's "Bad argument types"
