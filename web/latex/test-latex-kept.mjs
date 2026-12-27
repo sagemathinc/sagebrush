@@ -63,14 +63,13 @@ const kept = (P) => P.ev(`(async () => {
   return out;
 })()`);
 
-const open = async (P, p, f, word = "first", first = () => {}) => {
+const open = async (P, p, f, word = "first") => {
   await P.send("Page.bringToFront");
   if (p === PLACES.page) await go(P, `/?latex=1&tex=${await A.ev(`${W}.stat(${J("/" + f)}).then((e) => e.fid)`)}`, `!!${src(p)}`);
   else {
     await go(P, "/agents/?speed=20", `!!window.__pageFiles?.w`);
     if (p.place === LOC) { await P.until(`!!${row(LOC, "proj")}`, 20_000); for (let i = 0; i < 5 && !(await seen(P, `!!${row(LOC, f)}`, 3000)); i++) await P.ev(`(${row(LOC, "proj")}.click(), 1)`); }
     await P.until(`!!${row(p.place, f)}`, 20_000);
-    await first();
     await P.ev(`(${row(p.place, f)}.click(), 1)`);
   }
   await P.until(`new RegExp(${J(word)}).test(${text(p)}) && !${src(p)}.readOnly && !!${p.win}.document.querySelector(".tex-page[data-view]")`, 30_000);
@@ -121,11 +120,17 @@ try {
   // ---- which text goes where
   const T = `the text`, fresh = async (p, words = "The first.") => { const f = `t${++n}.tex`; await write(p, f, tex(words)); return f; };
   /** the place takes no write from page P; or takes it and never answers; or has it on its way for good ("hangs") */
-  const stop = (P, p, how) => P.ev(`(() => {
-    const on = (o, name) => { const was = o[name].bind(o); o[name] = (...a) => ${how === "refuses" ? `Promise.reject(new Error("not now"))` : how === "hangs" ? "new Promise(() => {})" : `(void was(...a).catch(() => {}), new Promise(() => {}))`}; };
-    ${p === PLACES.page ? `on(window.__pageFiles?.w ?? window.__sbTexWs, "write")` : `on(globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${J(p.place)}), "writeIfUnchanged")`};
+  const stopping = (p, how) => `(() => {
+    const on = (o, name) => { if (!o || o[name].stopped) return; const was = o[name].bind(o); o[name] = (...a) => ${/^refuses/.test(how) ? `Promise.reject(new Error("not now"))` : how === "hangs" ? "new Promise(() => {})" : `(void was(...a).catch(() => {}), new Promise(() => {}))`}; o[name].stopped = true; };
+    // (a host's place is made anew as its connection comes up)
+    const now = () => ${p === PLACES.page ? `on(window.__pageFiles?.w ?? window.__sbTexWs, "write")` : `on(globalThis[Symbol.for("sagebrush.file-locations.v1")]?.registered.get(${J(p.place)}), "writeIfUnchanged")`};${how === "refuses all" ? `
+    const all = () => on(globalThis[Symbol.for("sagebrush.file-locations.v1")]?.registered.get(${J(p.place)}), "create"); all(); setInterval(all, 5);` : ""}
+    now(); setInterval(now, 5);
     return true;
-  })()`);
+  })()`;
+  const stop = (P, p, how) => P.ev(stopping(p, how));
+  // (from the page's start: it may open the file it showed last by itself)
+  const stopNext = (P, p, how) => P.send("Page.addScriptToEvaluateOnNewDocument", { source: stopping(p, how) });
   const close = (P) => HOW["the tab closed"](P);
   const step = async (name, f) => { try { await f(); } catch (e) { ok(false, name + ": stopped", String(e?.message ?? e).slice(0, 400)); } };
   if (!only || only.includes("rules")) for (const p of [PLACES.browser, PLACES.host]) {
@@ -186,9 +191,9 @@ try {
       // (that write lands only after the next page has read the file and put the text back)
       const f = await fresh(p);
       let P = await B.tab();
-      await open(P, p, f, "first", () => stop(P, p, "hangs")); await P.send("Page.bringToFront"); await caret(P, p, "first"); await keys(P, "abcd"); await sleep(1200); await keys(P, "ef");
+      await stopNext(P, p, "hangs"); await open(P, p, f); await P.send("Page.bringToFront"); await caret(P, p, "first"); await keys(P, "abcd"); await sleep(1200); await keys(P, "ef");
       P = await close(P);
-      await open(P, p, f, "firstabcdef", () => stop(P, p, "refuses"));
+      await stopNext(P, p, "refuses"); await open(P, p, f, "firstabcdef");
       await write(p, f, tex("The firstabcd.")); await sleep(1500);
       const asks = await P.ev(bar(p)), t = await P.ev(text(p));
       ok(!asks && /firstabcdef/.test(t), `${p.name}: its last write lands only after ${T} was put back: it's no other's change, nothing is asked`, { asks, t });
@@ -201,13 +206,15 @@ try {
       await P.send("Page.bringToFront"); await caret(P, p, "first"); await keys(P, "back");
       P = await close(P);
       // (put back, and taken out again before it's written)
-      await open(P, p, f, "firstback", () => stop(P, p, "refuses"));
+      await stopNext(P, p, p === PLACES.host ? "refuses all" : "refuses"); await open(P, p, f, "firstback");
       await caret(P, p, "firstback"); await P.ev(`(() => { const t = ${src(p)}, i = t.value.indexOf("back"); t.setSelectionRange(i, i + 4); ${p.win}.document.execCommand("delete"); return true; })()`);
-      const beside = f.replace(".tex", " (unsaved).tex"), there = await until(async () => /firstback/.test(await Promise.resolve().then(() => read(p, beside)).catch(() => "")));
+      // (kept beside the file; on a host that takes nothing just now, marked instead, and only asked about)
+      const beside = f.replace(".tex", " (unsaved).tex"), there = p === PLACES.host || await until(async () => /firstback/.test(await Promise.resolve().then(() => read(p, beside)).catch(() => "")));
+      if (p === PLACES.host) await sleep(1500);
       P = await close(P);
-      if ((await read(p, f)) !== was) await write(p, f, was);
       await open(P, p, f); await sleep(2000);
-      ok(there && !/firstback/.test(await P.ev(text(p))) && (await read(p, f)) === was, `${p.name}: put back, and taken out again by the person: it doesn't come back by itself, and is kept beside the file`, { there, text: await P.ev(text(p)), file: await read(p, f) });
+      const t = await P.ev(text(p)), asks = await P.ev(bar(p)), file = await read(p, f);
+      ok(there && file === was && (p === PLACES.host ? /firstback/.test(t) && /took it back/.test(asks) : !/firstback/.test(t)), `${p.name}: put back, and taken out again by the person: it isn't put in the file by itself, and ${p === PLACES.host ? "is still there to choose" : "is kept beside the file"}`, { there, t, asks, file });
       await P.send("Page.close");
     });
   }
