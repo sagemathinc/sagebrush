@@ -46,3 +46,17 @@ test("no complex number is prime", () => {
     ["C := ComplexField(); IsPrime(C!1); IsPrime(1.5); IsIrreducible(C!2);", "false false false"],
   ]);
 });
+
+test("an arithmetic function of a range is Magma's error", () => {
+  rows([
+    ["EulerPhi([1..2]);", "Runtime error in 'EulerPhi': Bad argument types Argument types given: SeqEnum[RngIntElt]"],
+    ["MoebiusMu([1..2]);", "Runtime error in 'MoebiusMu': Bad argument types Argument types given: SeqEnum[RngIntElt]"],
+    ["NumberOfDivisors([1..2]);", "Runtime error in 'NumberOfDivisors': Bad argument types Argument types given: SeqEnum[RngIntElt]"],
+    ["SumOfDivisors([1..2]);", "Runtime error in 'SumOfDivisors': Bad argument types Argument types given: SeqEnum[RngIntElt]"],
+    ["PrimeDivisors([1..2]);", "Runtime error in 'PrimeDivisors': Bad argument types Argument types given: SeqEnum[RngIntElt]"],
+    ["IsPrime([1..2]);", "Runtime error in 'IsPrime': Bad argument types Argument types given: SeqEnum[RngIntElt]"],
+    ["IsProbablePrime([1..2]);", "Runtime error in 'IsProbablePrime': Bad argument types Argument types given: SeqEnum[RngIntElt]"],
+    ["DivisorSigma(1,[1..2]);", "Runtime error in 'DivisorSigma': Bad argument types Argument types given: RngIntElt, SeqEnum[RngIntElt]"],
+    ["IsPrimePower([1..2]);", "Runtime error in 'IsPrimePower': Bad argument types Argument types given: SeqEnum[RngIntElt]"],
+  ]);
+});

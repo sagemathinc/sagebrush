@@ -9727,7 +9727,7 @@ _CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntElt
                "List Rec RecFrmt RngUPolElt RngUPol RngMPolElt RngMPol RngInt FldRat Map FldFin FldFinElt "
                # (and those of signatures: ISA(AlgMatElt, MtrxS))
                "GrpPermElt GrpPerm RngIntResElt RngIntRes ModTupRngElt ModTupFldElt ModTupRng ModTupFld AlgMatElt ModMatRngElt ModMatFldElt MtrxS Mtrx RngElt FldElt FldAlgElt FldNumElt FldQuadElt "
-               "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe RngSerPow RngSerLaur FldCom RngSerPowElt RngSerLaurElt FldComElt FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngOrdIdl RngOrdElt RngQuad Rng Fld Str Cat Any "
+               "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe RngSerPow RngSerLaur FldCom RngSerPowElt RngSerLaurElt FldComElt FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngOrdIdl RngOrdElt RngQuad RngQuadElt RngCycElt Rng Fld Str Cat Any "
                # (group categories CyclicGroup takes, refused in words: _cyclic_group_cat)
                "GrpAb GrpAbElt GrpPC GrpFP GrpGPC RngCyc").split()
 for _c in _CATEGORIES:
@@ -12085,7 +12085,7 @@ def IsPrime(n, *, Proof=None):
 
 
 def IsProbablePrime(n, *, Bases=None):
-    if isinstance(n, MSeq):
+    if isinstance(n, (MSeq, MRange)):
         raise _bad_types("IsProbablePrime", (n,))
     if Bases is not None and Bases <= 0:
         raise MagmaError("Value for 'Bases' must be small and positive", "'IsProbablePrime'")
@@ -12339,7 +12339,7 @@ def EulerPhi(n):
         n = _MIntFact(n, n.universe)
     if isinstance(n, _MIntFact):
         return _math.prod((p - 1) * p ** max(e - 1, 0) for p, e in _pairs("EulerPhi", n))
-    if isinstance(n, MSeq):
+    if isinstance(n, (MSeq, MRange)):
         raise _bad_types("EulerPhi", (n,))
     if n < 1:
         raise _arg_error("EulerPhi", "Argument 1 is not positive")
@@ -17099,11 +17099,17 @@ def _mod_result(r, op, a, b=None):
     return _MModMat(r._base, r._rows, r.ncols()) if mod else r
 
 
+def _first_now(x):
+    """The first defined element that the sequence x has now, None without one or for a range: its value, where
+    _first_defined's only stands for the universe (Q[1] := [1, 2] doesn't change that one)."""
+    return None if isinstance(x, MRange) else next((y for y in x if y is not _UNDEF), None)
+
+
 def _vector_row(V, x):
     """The entries of the vector V!x, x a sequence, and Magma's words for the k-th that isn't in V's ring: x's own elements,
     or those of its one row, V![[1, 2]].  (Checked against Magma 2.18-5.)"""
     size = lambda s: s.size() if isinstance(s, MRange) else len(s)
-    k, row = size(x), None if isinstance(x, MRange) else _first_defined(x)
+    k, row = size(x), _first_now(x)
     if isinstance(row, (_MVector, _MFFVec)):
         raise MagmaError("Illegal coercion\nLHS: %s\nRHS: [%s]" % (V._cat(), _type_of(row)), "'!'", False)
     rows = isinstance(row, (MSeq, MRange)) and k != V.n
@@ -18227,7 +18233,7 @@ def _ffvec_coerce(V, x):
         return _MFFVec(F, out)
     if isinstance(x, (MSeq, MRange)):
         row, words = _vector_row(V, x)
-        if row is not x or isinstance(_first_defined(x), MSeq):
+        if row is not x or isinstance(_first_now(x), MSeq):
             # (a row, or entries that are sequences: a matrix of one row, by its rules)
             return _ffmore()._ffm_from_sequence(_MFFMatSpace(F, 1, V.n), x, None)._magma_index(1)
         out = []

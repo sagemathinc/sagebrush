@@ -62,3 +62,17 @@ test("a sequence that is no vector is an error at the map, and vectors have an i
     ["V![1/3,1];", "Runtime error in '!': Cannot coerce sequence element 1 into the coefficient ring"],
   ]);
 });
+
+test("a row put in place of another is the vector's, a range is its coordinates; the categories of orders' elements", () => {
+  rows([
+    ["W := VectorSpace(Rationals(),2); h := map<W -> W | v :-> 2*v>; Q := [[3,4]]; Q[1] := [1,2]; Q; W!Q; h(Q); Q[1] := [7,8]; W!Q; Q[1][1] := 9; W!Q;", "[ [ 1, 2 ] ] (1 2) (2 4) (7 8) (9 8)"],
+    ["Q[1] := [1,2,3]; W!Q;", "Runtime error in '!': All sequences in sequence must have 2 elements for coercion into this matrix"],
+    ["R := RSpace(Integers(),2); Q := [[1,2,3]]; Q[1] := [5,6]; R!Q; Remove(~Q,1); Append(~Q,[7,7]); R!Q;", "(5 6) (7 7)"],
+    ["V := VectorSpace(GF(3),2); g := map<V -> V | v :-> 2*v>; Q := [[1,1]]; Q[1] := [1,2]; V!Q; g(Q);", "(1 2) (2 1)"],
+    ["V![1..2]; g([1..2]); V![[1..2]]; g([[1..2]]); W![1..2]; h([1..2]); R![[1..2]];", "(1 2) (2 1) (1 2) (2 1) (1 2) (2 4) (1 2)"],
+    ["V![1..3];", "Runtime error in '!': Sequence argument length (3) should be 2 to be coerced into a matrix or vector"],
+    ["S := [V.1]; Append(~S,[1..2]); S; Index(S,[1..2]); [1..2] in S; sub<V | V.1>![1..1 by 1];", "[ (1 0), (1 2) ] 2 true Runtime error in '!': Sequence argument length (1) should be 2 to be coerced into a matrix or vector"],
+    ["O := MaximalOrder(QuadraticField(5)); C := MaximalOrder(CyclotomicField(5)); Type(O!1) eq RngQuadElt; Type(C!1) eq RngCycElt; RngQuadElt; RngCycElt; ISA(RngQuadElt,RngOrdElt); ISA(RngCycElt,FldElt);", "true true RngQuadElt RngCycElt true false"],
+    ["r := rec<recformat<a : RngQuadElt> | a := O!2>; r`a;", "2"],
+  ]);
+});
