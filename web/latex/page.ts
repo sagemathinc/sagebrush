@@ -1257,11 +1257,12 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       if (r.entry.remote) { onItsWay(by); return; }
       waits = 0;
       const j = judge(r);
-      if (!conflict && edits === e0 && src.value === savedText) {
+      const same = j.o.kind === "text" && j.o.text === src.value;
+      if (same || !conflict && edits === e0 && src.value === savedText) {
         // (no unsaved edits, before the read and after it: their text here; one the editor can't show leaves this
-        //  text, and Save off)
+        //  text, and Save off. Or theirs is this very text, as when another tab found the same draft and wrote it first:
+        //  saved, nothing to ask)
         if (j.o.kind !== "text") { setSaveable(false, j.why); say(`${changedBy(by)} into one the editor can't show: ${j.why}`); return; }
-        const same = j.o.text === src.value;
         install(j.o.text, rev, j.o.eol, j.ok, j.why);
         if (!same) say(by === "elsewhere" ? "Updated elsewhere" : "Updated by " + by);
         return;

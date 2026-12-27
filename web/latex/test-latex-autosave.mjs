@@ -650,6 +650,18 @@ for (const edited of [false, true]) {
   check("random-orders", !bad && saved > 400, bad ?? saved);
 }
 
+// ---- another tab wrote this very text first, and a look at the file found it so while this page's own write was still to
+// be refused: saved, nothing asked, no draft left
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), page = fakePage(f); let refuse;
+  page.io.write = () => new Promise((r) => (refuse = () => r("blocked")));
+  const e = editor(f, d, t, page);
+  e.type("the same"); const flushed = e.saver.flush(); await tick();
+  f.outside("the same"); page.savedText = f.text; page.docRev = f.rev; e.saver.settled();
+  refuse(); const ok = await flushed; await settle();
+  check("same-text-refused-late-is-saved", ok && f.writes === 0 && !e.draft() && e.saver.state.k === "saved", { ok, st: e.saver.state, d: e.draft() });
+}
+
 const failed = results.filter(([, ok]) => !ok);
 console.log(`${results.length - failed.length}/${results.length} autosave checks passed`);
 if (failed.length) process.exit(1);

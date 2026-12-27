@@ -174,7 +174,8 @@ export class AutoSaver {
       if (!this.ui.dirty()) return true;
       this.fail(errorText(e)); return false;
     }
-    if (r !== "saved") { this.show({ k: r }); return false; }
+    // (refused too, unless a look at the file during the write found this very text there)
+    if (r !== "saved") { this.show({ k: r }); return !this.ui.dirty(); }
     await this.drop(g);
     this.retire(text);
     return true;
