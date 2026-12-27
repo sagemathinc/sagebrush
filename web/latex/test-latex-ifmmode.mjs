@@ -31,7 +31,7 @@ export const CASES = [
   ["", "\\begin{align*}\\protect\\m&\\protect\\m\\\\\\m&\\protect\\m\\end{align*}", "=MTMM"],   // (read column by column)
   // (a bracket is a cell's text where the environment has no option; \def, \newcommand end the start; \cr begins a row)
   ["", "$\\begin{matrix}[x]\\m\\end{matrix}\\begin{array}[t]{c}\\m\\end{array}\\begin{aligned}[t]\\m\\end{aligned}$\\begin{align*}[x]\\m\\end{align*}", "=MTTM"],
-  ["", "$\\begin{array}{c}\\def\\a{x}\\m\\cr\\m\\cr\\newcommand{\\var}{x}\\m\\end{array}$", "=MTM"],
+  ["", "$\\begin{array}{c}\\def\\a{x}\\m\\cr\\m\\cr\\newcommand{\\var}{x}\\m\\cr\\stepcounter{page}\\m\\end{array}$", "=MTMM"],
   ["", "\\begin{gather*}1\\m\\\\1\\m\\end{gather*}\\m\\begin{multline*}1\\m\\\\1\\m\\end{multline*}\\m", "1M 1M T 1M 1M T"],
   ["", "\\begin{eqnarray*}1\\m&=&1\\m\\end{eqnarray*}\\m\\begin{displaymath}\\m\\end{displaymath}\\m\\begin{math}\\m\\end{math}\\m", "1M = 1M T M TM T"],
   ["", "\\begin{alignat*}{2}1\\m&=1\\m\\end{alignat*}\\m\\begin{flalign*}1\\m&=1\\m\\end{flalign*}\\m", "1M = 1M T 1M = 1M T"],

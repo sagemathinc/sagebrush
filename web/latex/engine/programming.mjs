@@ -165,21 +165,10 @@ function mathMode(M) {
     for (; args-- && i < to; pass()) if (this.ev[i]?.k === "o") { let d = 0; do { const x = this.ev[i++]; d += x?.k === "o" ? 1 : x?.k === "c" ? -1 : 0; } while (i < to && d); }
     return i >= to;
   };
-  M.inCell = function () { this.cellIn = { g: this.groups.at(-1), n: this.ev.length }; };
+  M.inCell = function () { if (this.ev) this.cellIn = { g: this.groups.at(-1), n: this.ev.length }; };
   for (const f of ["callMacro", "callLMacro"]) { const call = M[f]; M[f] = function (cs, m) { if (m.prot || m.robust || m.dflt != null) this.inCell(); return call.call(this, cs, m); }; }
-  const fin = M.finishAssignment; M.finishAssignment = function () { this.inCell(); return fin.call(this); };
-  // (what \linewidth and \textwidth are to each other: the columns, by \twocolumn and \onecolumn too, and whether the text sets one)
-  const put = M.put; M.put = function (t) {
-    const n = isCs(t) && this.inBody ? this.intern.name(t) : "";
-    if (/^(one|two)column$/.test(n)) this.setS("sb:cols", n, true);
-    else if (/^((line|text|column)width|hsize)$/.test(n)) {
-      let i = this.ev.length - 1; const back = () => { while (i >= 0 && (this.ev[i] === SPACE_TOK || /pos$/.test(this.ev[i]?.k))) i--; return this.ev[i]; };
-      let e = back(); if (e?.k === "o") { i--; e = back(); if (!/^(setlength|addtolength|setto(width|height|depth))$/.test(nameOf(this, e ?? null))) e = 0; }
-      if (e !== 0 && (typeof e !== "number" || isCs(e) || catOf(e) !== CAT.OTHER)) this.setS("sb:wset", 1, true);
-    }
-    return put.call(this, t);
-  };
-  M.oneWidth = function () { return !this.getS("sb:wset") && !this.groups.some((g) => g.kind === "brace" && this.argOwner(g, TEXT)) && classFlag(this, "@twocolumn") === false && !this.getS("opt:cls")?.data.some((o) => this.toks2str(o).trim() === "twocolumn"); };
+  for (const f of ["finishAssignment", "regSet"]) { const set = M[f]; M[f] = function (...a) { this.inCell(); return set.apply(this, a); }; }
+  const put = M.put; M.put = function (t) { if (isCs(t) && this.inBody) { const n = this.intern.name(t); if (/^(one|two)column$/.test(n)) this.setS("sb:cols", n, true); } return put.call(this, t); };
   const nc = M.newCounter; M.newCounter = function (name, w) { if (name === "chapter" && this.getS("sb:cls")) this.setS("sb:ownch", 1, true); return nc.call(this, name, w); };
   // (\tag*{...}: the star is no argument)
   M.starTag = function (g) { const { e, i, n } = this.argsBefore(g); return e === other("*") && !n && nameOf(this, this.ev[i - 1] ?? null) === "tag"; };
