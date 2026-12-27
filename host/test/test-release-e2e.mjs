@@ -781,7 +781,12 @@ esac`);
     writeFileSync(unitF, direct); await exec(join(bin, "systemctl"), ["--user", "daemon-reload"], { PATH });
     { const q = kid.pid; kid.kill("SIGTERM"); await until(async () => kid && kid.pid !== q && (await st())?.port, 10_000, 100); }
     mkdirSync(join(exeOf(D, "0.1.6"), ".."), { recursive: true }); copyFileSync(late6, exeOf(D, "0.1.6"));
-    for (const [what, go] of [["its own update, its service running bin/current", () => adminCall(D, "restart", { to: "0.1.6", when: "now" })], ["an install, its service running bin/start", () => inst(late6, ["install"])], ["the same install again: run again, not gone back from at once", () => inst(late6, ["install"])]]) {
+    for (const [what, go] of [["its own update, its service running bin/current", () => adminCall(D, "restart", { to: "0.1.6", when: "now" })], ["an install, its service running bin/start", () => inst(late6, ["install"])], ["an install after a build of it that ended at once: its starts aren't held against this one", async () => {
+      rmSync(exeOf(D, "0.1.6")); copyFileSync(dead, exeOf(D, "0.1.6"));
+      const p = kid.pid; await adminCall(D, "restart", { to: "0.1.6", when: "now" });
+      await until(async () => { const x = await st(); return x?.version === "0.1.5" && x.pid !== p && x.port; }, 30_000, 100);
+      await inst(late6, ["install"]);
+    }]]) {
       const pid = kid.pid, runs = [], see = setInterval(() => { try { const v = devices()[0]; if (runs.at(-1) !== v) runs.push(v); } catch {} }, 50);
       await go();
       s = await until(async () => { const x = await st(); return x?.version === "0.1.5" && x.pid !== pid && !x.waiting && x.port && x; }, 60_000, 100);
