@@ -3446,16 +3446,17 @@ try {
     await open().sync();
     const were = sent.length;
     // (taken away by someone else, so the sync writes it back; the page closed once it's there, and the account's)
-    d.del("x");
-    d.theirs.set("x", {});
+    const turn = {};
+    d.turns.add(turn);
+    d.del("x", turn);
     await new Promise((cut) => { d.sync.write = async (...a) => { await write(...a); cut(); await new Promise(() => {}); }; void open().sync(); });
     d.sync.write = write;
     const noted = line.includes(d.id("x")) && !d.held.has("x");
     const made = d.id("x");
     d.edit("x", "someone else's");
     const to = change === "edited" ? "x" : change === "edited and renamed" ? "z" : "y0";
-    if (to !== "x") { d.del("x"); d.put(to, "someone else's", made); d.theirs.set(to, {}); }
-    d.theirs.set("x", {});
+    if (to === "x") d.theirs.set("x", turn);
+    else { d.del("x", turn); d.put(to, "someone else's", made); d.theirs.set(to, turn); }
     const one = await open().sync(), after = line, where = d.paths().find((p) => d.text(p) === "someone else's");
     // (the time it was changed at is no longer known, once it was moved)
     d.theirs.clear();
