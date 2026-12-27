@@ -1,5 +1,5 @@
 # Generated from ../test_qqbar_branches.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_8 = Integer(8); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6); _sage_const_0 = Integer(0); _sage_const_200 = Integer(200); _sage_const_10 = Integer(10); _sage_const_20 = Integer(20); _sage_const_53 = Integer(53); _sage_const_30 = Integer(30); _sage_const_100 = Integer(100); _sage_const_1075 = Integer(1075); _sage_const_1024 = Integer(1024); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_1100 = Integer(1100); _sage_const_800 = Integer(800); _sage_const_400 = Integer(400); _sage_const_15 = Integer(15); _sage_const_2000 = Integer(2000); _sage_const_1en20 = RealNumber('1e-20'); _sage_const_1en7 = RealNumber('1e-7'); _sage_const_1en4 = RealNumber('1e-4'); _sage_const_50 = Integer(50); _sage_const_1000 = Integer(1000); _sage_const_500 = Integer(500); _sage_const_401 = Integer(401)# QQbar and AA: hashes of equal numbers, principal roots, rounding, precision.
+_sage_const_8 = Integer(8); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6); _sage_const_0 = Integer(0); _sage_const_200 = Integer(200); _sage_const_10 = Integer(10); _sage_const_20 = Integer(20); _sage_const_53 = Integer(53); _sage_const_30 = Integer(30); _sage_const_100 = Integer(100); _sage_const_1075 = Integer(1075); _sage_const_1024 = Integer(1024); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_1100 = Integer(1100); _sage_const_800 = Integer(800); _sage_const_400 = Integer(400); _sage_const_15 = Integer(15); _sage_const_2000 = Integer(2000); _sage_const_1en20 = RealNumber('1e-20'); _sage_const_1en7 = RealNumber('1e-7'); _sage_const_1en4 = RealNumber('1e-4'); _sage_const_50 = Integer(50); _sage_const_1000 = Integer(1000); _sage_const_500 = Integer(500); _sage_const_401 = Integer(401); _sage_const_12 = Integer(12)# QQbar and AA: hashes of equal numbers, principal roots, rounding, precision.
 
 def row(label, f):
     try: r = str(f())
@@ -193,3 +193,37 @@ row('SR(3)^r2', lambda: SR(_sage_const_3 )**r2)
 row('[f.n(prec=53,digits=3) for f in (sin(1),exp(1),pi,sqrt(2))]', lambda: [f.n(prec=_sage_const_53 ,digits=_sage_const_3 ) for f in (sin(_sage_const_1 ),exp(_sage_const_1 ),pi,sqrt(_sage_const_2 ))])
 row('sin(1).n(prec=100,digits=3)', lambda: sin(_sage_const_1 ).n(prec=_sage_const_100 ,digits=_sage_const_3 ))
 row('QQbar(1).norm().parent()', lambda: QQbar(_sage_const_1 ).norm().parent())
+# one number written in several ways, each beside the first: ==, !=, in, a difference, a singular matrix, abs; then different numbers
+def ways(r, s, q):
+    n, d = numerator(q), denominator(q)
+    W = [r**SR(q), SR(r)**SR(q), QQbar(r)**q, SR(QQbar(r)**q), s**q, (QQbar(r)**(_sage_const_1 /d))**n, r**SR(_sage_const_1 /d)*r**SR((n-_sage_const_1 )/d)]
+    return W + [r**q, SR(r**q), _sage_const_1 /r**SR(-q)] if r > _sage_const_0  else W
+def alike(r, s, q):
+    W = ways(r, s, q)
+    P = [(W[_sage_const_0 ], w) for w in W] + [(w, W[_sage_const_0 ]) for w in W]
+    V = [r**SR(q + _sage_const_1 /_sage_const_7 ), -W[_sage_const_0 ], W[_sage_const_4 ] + SR(_sage_const_10 )**(-_sage_const_20 ), W[_sage_const_2 ] + QQbar(_sage_const_10 )**(-_sage_const_12 )]
+    return (all(bool(a == b) for a, b in P), any(bool(a != b) for a, b in P), all(a in [b] for a, b in P[:len(W)]), all(bool(a - b == _sage_const_0 ) for a, b in P[:len(W)]),
+            all(bool(matrix(SR, [[a, b], [_sage_const_1 , _sage_const_1 ]]).is_singular()) for a, b in P[:_sage_const_4 ]), all(bool(abs(SR(a)) == abs(SR(b))) for a, b in P[:_sage_const_4 ]),
+            any(bool(a == v) or bool(v == a) or v in [a] for a in W[:_sage_const_3 ] for v in V), all(bool(a != v) for a in W[:_sage_const_3 ] for v in V), len(W))
+r3 = AA(_sage_const_3 ).sqrt(); c2 = AA(_sage_const_2 )**(_sage_const_1 /_sage_const_3 )
+for q in (_sage_const_3 /_sage_const_4 , _sage_const_7 /_sage_const_4 , _sage_const_3 /_sage_const_5 , -_sage_const_5 /_sage_const_6 ):
+    row('alike(sqrt(2), %s)' % q, lambda: alike(r2, sqrt(_sage_const_2 ), q))
+for q in (-_sage_const_3 /_sage_const_4 , _sage_const_4 /_sage_const_7 ):
+    row('alike(sqrt(3), %s)' % q, lambda: alike(r3, sqrt(_sage_const_3 ), q))
+    row('alike(1+sqrt(2), %s)' % q, lambda: alike(_sage_const_1  + r2, _sage_const_1  + sqrt(_sage_const_2 ), q))
+    row('alike(-sqrt(2), %s)' % q, lambda: alike(-r2, -sqrt(_sage_const_2 ), q))
+    row('alike(2^(1/3), %s)' % q, lambda: alike(c2, _sage_const_2 **(_sage_const_1 /_sage_const_3 ), q))
+row('bool(SR(8)^(1/8) == SR(2)^(3/8))', lambda: bool(SR(_sage_const_8 )**(_sage_const_1 /_sage_const_8 ) == SR(_sage_const_2 )**(_sage_const_3 /_sage_const_8 )))
+row('bool(SR(8)^(1/8) != SR(2)^(3/8))', lambda: bool(SR(_sage_const_8 )**(_sage_const_1 /_sage_const_8 ) != SR(_sage_const_2 )**(_sage_const_3 /_sage_const_8 )))
+row('bool(SR(8)^(1/8) <= SR(2)^(3/8))', lambda: bool(SR(_sage_const_8 )**(_sage_const_1 /_sage_const_8 ) <= SR(_sage_const_2 )**(_sage_const_3 /_sage_const_8 )))
+row('bool(SR(8)^(1/8) < SR(2)^(3/8))', lambda: bool(SR(_sage_const_8 )**(_sage_const_1 /_sage_const_8 ) < SR(_sage_const_2 )**(_sage_const_3 /_sage_const_8 )))
+row('bool(r2^SR(3/4) <= r2^(3/4))', lambda: bool(r2**SR(_sage_const_3 /_sage_const_4 ) <= r2**(_sage_const_3 /_sage_const_4 )))
+row('bool(r2^SR(3/4) < r2^(3/4))', lambda: bool(r2**SR(_sage_const_3 /_sage_const_4 ) < r2**(_sage_const_3 /_sage_const_4 )))
+row('bool(r2^(3/4) == SR(2)^(3/8))', lambda: bool(r2**(_sage_const_3 /_sage_const_4 ) == SR(_sage_const_2 )**(_sage_const_3 /_sage_const_8 )))
+row('bool(r2^SR(1/3)*r3^SR(1/5) == r3^(1/5)*r2^(1/3))', lambda: bool(r2**SR(_sage_const_1 /_sage_const_3 )*r3**SR(_sage_const_1 /_sage_const_5 ) == r3**(_sage_const_1 /_sage_const_5 )*r2**(_sage_const_1 /_sage_const_3 )))
+row('bool(r2^(1/2)*r3^(1/2) == SR(6)^(1/4))', lambda: bool(r2**(_sage_const_1 /_sage_const_2 )*r3**(_sage_const_1 /_sage_const_2 ) == SR(_sage_const_6 )**(_sage_const_1 /_sage_const_4 )))
+row('bool(r2^(3/4) == pi)', lambda: bool(r2**(_sage_const_3 /_sage_const_4 ) == pi))
+row('bool((1+r2)^SR(3) == 7+5*r2)', lambda: bool((_sage_const_1 +r2)**SR(_sage_const_3 ) == _sage_const_7 +_sage_const_5 *r2))
+row('(SR(8)^(1/8) - SR(2)^(3/8)).is_zero()', lambda: (SR(_sage_const_8 )**(_sage_const_1 /_sage_const_8 ) - SR(_sage_const_2 )**(_sage_const_3 /_sage_const_8 )).is_zero())
+row('(SR(8)^(1/8) - SR(2)^(3/7)).is_zero()', lambda: (SR(_sage_const_8 )**(_sage_const_1 /_sage_const_8 ) - SR(_sage_const_2 )**(_sage_const_3 /_sage_const_7 )).is_zero())
+row('bool(abs((-sqrt(2))^(1/5)) == abs((-r2)^SR(1/5)))', lambda: bool(abs((-sqrt(_sage_const_2 ))**(_sage_const_1 /_sage_const_5 )) == abs((-r2)**SR(_sage_const_1 /_sage_const_5 ))))

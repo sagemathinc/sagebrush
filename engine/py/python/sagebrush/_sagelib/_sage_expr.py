@@ -918,6 +918,12 @@ def _unequal(a, b):
     return not any(_has_float(t) for t in ((b,) if a.is_numeric() else (a,) if b.is_numeric() else (a, b)))
 
 
+def _equal_algebraic(a, b):
+    """Whether two constants are the same algebraic number, exactly, or None (undecided); in the lazy _sage_expr_more."""
+    import _sage_expr_more
+    return _sage_expr_more._equal_algebraic(a, b)
+
+
 def _has_float(e):
     return e._op()[0] in ("float", "mp", "mpc") or any(_has_float(t) for t in e.operands())
 
@@ -1818,7 +1824,14 @@ class Expression:
                     return self.operator()(a.pyobject(), b.pyobject())
                 if a._s == b._s or _atoms()._signs_out((a - b)._s, True) == "n0/1;":
                     return self.operator()(0, 0)
+                if not (a - b).variables():
+                    # (one of the two may have another name, or none: r^SR(3/4) beside r^(3/4), or 2^(3/8))
+                    equal = _equal_algebraic(a, b)
+                    if equal or equal is False and _relop(self._op()[0][4:]) in ("==", "!="):
+                        return self.operator()(0, 0 if equal else 1)
             elif _atoms()._signs_out(self._s, True) == "n0/1;":
+                return False
+            elif not self.variables() and _equal_algebraic(self, Expression("n0/1;")):
                 return False
             try:
                 return bool(Expression(self._s.image()))
@@ -1891,6 +1904,8 @@ class Expression:
                 xs = _exact_sign(a - b) if not z and not (a - b).variables() and _call("const_sign", (a - b)._s)[0] == "" else None
                 if xs is not None:
                     z = xs == 0
+                elif not z and not (a - b).variables():
+                    z = bool(_equal_algebraic(a, b))
                 if not z and _ASSUMPTIONS and (a - b).variables() and _implied("==", a - b) is True:
                     # (the assumptions pin a - b to 0: x >= 0 and x <= 0)
                     z = True
@@ -1921,7 +1936,7 @@ class Expression:
             # constants: only a certified sign of a - b decides (exact for
             # rationals and algebraic numbers); undecided and not real are False, as in Sage
             sg = _const_sign(_difference(a, b))
-            if sg is None and (_log_form(a - b) or _zero_over_logs(a - b)):
+            if sg is None and (_equal_algebraic(a, b) or _log_form(a - b) or _zero_over_logs(a - b)):
                 sg = 0  # (log(8)/log(2) <= 3: proved equal, as == is)
             return sg is not None and {"<": sg < 0, "<=": sg <= 0, ">": sg > 0, ">=": sg >= 0}[kind]
         return not self.is_zero()
@@ -2222,7 +2237,8 @@ class Expression:
         proved = _log_form(self)
         if proved is not None:
             return proved
-        return _call("is_zero", self._s)[0] == "1" or _zero_at_exact_floats(self) or _zero_over_logs(self)
+        return (_call("is_zero", self._s)[0] == "1" or _zero_at_exact_floats(self) or _zero_over_logs(self)
+                or not self.variables() and bool(_equal_algebraic(self, Expression("n0/1;"))))
 
     def _zero_status(self):
         """True when the expression is proved identically zero, False when it is proved not to be (it takes a nonzero

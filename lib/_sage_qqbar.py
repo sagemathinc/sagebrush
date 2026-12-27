@@ -1309,6 +1309,8 @@ class AlgebraicNumber:
             if gauss:
                 exact = True  # Gaussian rationals stay exact, as in Sage
             return T(gen, c, None if exact else civ(), gauss)
+        if op == "-" and a._equal_value(b) or op == "+" and a._equal_value(-b):
+            return T(None, [0], None)  # (no field of both generators)
         return _combine(a, b, op, T, civ())
 
     def _gauss_like(self):
@@ -2811,6 +2813,12 @@ def _from_expr(e, real_radicals=False):
     if tag == "neg":
         return -convert(args[0])
     if tag == "fun:abs" and len(args) == 1:
+        power = args[0]._op()
+        if power[0] == "pow":
+            # (|b^q| is |b|^q: no field of b^q and its conjugate)
+            b, x = (convert(_sage_expr.Expression(t)) for t in power[1:])
+            if x._is_rational():
+                return abs(b) ** x._q()
         return abs(convert(args[0]))
     if tag in ("fun:cos", "fun:sin", "fun:tan") and len(args) == 1:
         q = _pi_multiple(args[0])

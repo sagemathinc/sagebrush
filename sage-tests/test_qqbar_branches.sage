@@ -192,3 +192,37 @@ row('SR(3)^r2', lambda: SR(3)^r2)
 row('[f.n(prec=53,digits=3) for f in (sin(1),exp(1),pi,sqrt(2))]', lambda: [f.n(prec=53,digits=3) for f in (sin(1),exp(1),pi,sqrt(2))])
 row('sin(1).n(prec=100,digits=3)', lambda: sin(1).n(prec=100,digits=3))
 row('QQbar(1).norm().parent()', lambda: QQbar(1).norm().parent())
+# one number written in several ways, each beside the first: ==, !=, in, a difference, a singular matrix, abs; then different numbers
+def ways(r, s, q):
+    n, d = numerator(q), denominator(q)
+    W = [r^SR(q), SR(r)^SR(q), QQbar(r)^q, SR(QQbar(r)^q), s^q, (QQbar(r)^(1/d))^n, r^SR(1/d)*r^SR((n-1)/d)]
+    return W + [r^q, SR(r^q), 1/r^SR(-q)] if r > 0 else W
+def alike(r, s, q):
+    W = ways(r, s, q)
+    P = [(W[0], w) for w in W] + [(w, W[0]) for w in W]
+    V = [r^SR(q + 1/7), -W[0], W[4] + SR(10)^(-20), W[2] + QQbar(10)^(-12)]
+    return (all(bool(a == b) for a, b in P), any(bool(a != b) for a, b in P), all(a in [b] for a, b in P[:len(W)]), all(bool(a - b == 0) for a, b in P[:len(W)]),
+            all(bool(matrix(SR, [[a, b], [1, 1]]).is_singular()) for a, b in P[:4]), all(bool(abs(SR(a)) == abs(SR(b))) for a, b in P[:4]),
+            any(bool(a == v) or bool(v == a) or v in [a] for a in W[:3] for v in V), all(bool(a != v) for a in W[:3] for v in V), len(W))
+r3 = AA(3).sqrt(); c2 = AA(2)^(1/3)
+for q in (3/4, 7/4, 3/5, -5/6):
+    row('alike(sqrt(2), %s)' % q, lambda: alike(r2, sqrt(2), q))
+for q in (-3/4, 4/7):
+    row('alike(sqrt(3), %s)' % q, lambda: alike(r3, sqrt(3), q))
+    row('alike(1+sqrt(2), %s)' % q, lambda: alike(1 + r2, 1 + sqrt(2), q))
+    row('alike(-sqrt(2), %s)' % q, lambda: alike(-r2, -sqrt(2), q))
+    row('alike(2^(1/3), %s)' % q, lambda: alike(c2, 2^(1/3), q))
+row('bool(SR(8)^(1/8) == SR(2)^(3/8))', lambda: bool(SR(8)^(1/8) == SR(2)^(3/8)))
+row('bool(SR(8)^(1/8) != SR(2)^(3/8))', lambda: bool(SR(8)^(1/8) != SR(2)^(3/8)))
+row('bool(SR(8)^(1/8) <= SR(2)^(3/8))', lambda: bool(SR(8)^(1/8) <= SR(2)^(3/8)))
+row('bool(SR(8)^(1/8) < SR(2)^(3/8))', lambda: bool(SR(8)^(1/8) < SR(2)^(3/8)))
+row('bool(r2^SR(3/4) <= r2^(3/4))', lambda: bool(r2^SR(3/4) <= r2^(3/4)))
+row('bool(r2^SR(3/4) < r2^(3/4))', lambda: bool(r2^SR(3/4) < r2^(3/4)))
+row('bool(r2^(3/4) == SR(2)^(3/8))', lambda: bool(r2^(3/4) == SR(2)^(3/8)))
+row('bool(r2^SR(1/3)*r3^SR(1/5) == r3^(1/5)*r2^(1/3))', lambda: bool(r2^SR(1/3)*r3^SR(1/5) == r3^(1/5)*r2^(1/3)))
+row('bool(r2^(1/2)*r3^(1/2) == SR(6)^(1/4))', lambda: bool(r2^(1/2)*r3^(1/2) == SR(6)^(1/4)))
+row('bool(r2^(3/4) == pi)', lambda: bool(r2^(3/4) == pi))
+row('bool((1+r2)^SR(3) == 7+5*r2)', lambda: bool((1+r2)^SR(3) == 7+5*r2))
+row('(SR(8)^(1/8) - SR(2)^(3/8)).is_zero()', lambda: (SR(8)^(1/8) - SR(2)^(3/8)).is_zero())
+row('(SR(8)^(1/8) - SR(2)^(3/7)).is_zero()', lambda: (SR(8)^(1/8) - SR(2)^(3/7)).is_zero())
+row('bool(abs((-sqrt(2))^(1/5)) == abs((-r2)^SR(1/5)))', lambda: bool(abs((-sqrt(2))^(1/5)) == abs((-r2)^SR(1/5))))
