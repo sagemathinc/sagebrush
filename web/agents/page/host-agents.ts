@@ -554,7 +554,14 @@ function catchUp(l: Live): Promise<void> {
   l.catching = l.chats.resume().finally(() => caughtUp(l));
   return l.catching;
 }
-function caughtUp(l: Live) { l.catching = null; if (l.link.client && l.gen !== l.link.gen) void catchUp(l); else { redraw(); goFirst(l); } }
+function caughtUp(l: Live) {
+  l.catching = null;
+  if (l.link.client && l.gen !== l.link.gen) { void catchUp(l); return; }
+  redraw();
+  // (its chat again too, though nothing new came for it: a message in doubt can be sent again from now on)
+  if (up && hostOf(state.current) === l) renderThread();
+  goFirst(l);
+}
 /** The host's connection, opened again if it dropped; false (and said) when it can't be. */
 async function ensure(l: Live, quiet = false): Promise<boolean> {
   if (live.get(l.record.id) !== l) return false; // (forgotten, or paired anew: never reached by what was before)
