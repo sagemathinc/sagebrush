@@ -1845,6 +1845,19 @@ An entry that is 0 only to its precision, such as `O(5^6)`, may be 0 or not. `K`
 An inverse over `Zp` can have more digits in Sage than the entries determine: row `p Z 13` of
 `sage-tests/test_matrix_entries_ops.sage`, whose deviations file has the reasons and all other differences between two rings.
 
+## Matrices over two rings that are equal, and spaces with one span
+
+`A == B` is True when some ring has both rings' elements and the entries agree there, and False when no ring does, as in Sage. Two
+spaces are equal when they have the same span. Sage's answers for vectors over larger rings, and the pairs that Sagebrush refuses,
+are in `sage-tests/test_matrix_entries_meet.deviations.md`.
+
+| Input | Sage 10.10 | Sagebrush | Why Sagebrush's is right |
+|---|---|---|---|
+| `A = matrix(RIF, [[1, 2], [3, 4]]); A.row_space() == (2*A).row_space()` | `False` | `True` | Both are the whole plane: the determinant isn't 0. |
+| `matrix([[QQ[['t']].gen(), 1]]).row_space()` | the module of `(t, 1)` | `NotImplementedError` | Only spaces over a field are computed yet. |
+
+Pinned by `sage-tests/test_matrix_entries_meet.sage`.
+
 ## Functions of callable expressions keep the arguments
 
 With `a = var('a'); f(x) = a*x; h(y) = y + a`, a function of `f` is a callable expression with the arguments of `f`, so that `sin(f)(3)`

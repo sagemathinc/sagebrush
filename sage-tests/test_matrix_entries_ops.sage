@@ -2,36 +2,31 @@
 # other rings: where they meet, what is refused, ==, and what is computed from them. 'refused' is any exception.
 # SKIP: rows recorded in test_matrix_entries_ops.deviations.md.
 SKIP = set('''
-m2_11 t6_Us_mp t6_T_mp t6_RIF_cp t6_RIF_mp p_SR== p_pred p_aug p_st 3b pow1 5a MZZ/cL MZZ/cLT MZZ/cQi MZZ/cRIF MZZ+cRIF MZZ+cAA MQQ/cL MQQ/cLT MQQ/cQi MQQ/cRIF
-MQQ+cRIF MQQ+cAA MU/cU vU*MUZ MU*vUZ MU/cUZ MU==cUZ MU*cT vU*ML MU/cL MU==cL MU*cLT MU/cLT MU==cQi U+RIF U*RIF vU+RIF vU.RIF vU*MRIF MU*vRIF cU*MRIF MU*cRIF
-MU/cRIF MU+cRIF cU*vRIF MU==cRIF MU/cG U+AA U*AA vU+AA vU*MAA MU*vAA cU*MAA MU/cAA MU+cAA cU*vAA MU==cAA U==K U+K U*K vU==K cU*MK MU/cK MU+cK MU==cK vUZ*MU
-MUZ*vU MUZ==cU MUZ/cUZ vUZ*MT MUZ*vT MUZ==cT vUZ*ML MUZ/cL MUZ==cL vUZ*MLT MUZ/cLT MUZ==cLT MUZ==cQi MUZ==cQ5 UZ+RIF UZ*RIF vUZ+RIF vUZ.RIF vUZ*MRIF MUZ*vRIF
-cUZ*MRIF MUZ*cRIF MUZ/cRIF MUZ+cRIF cUZ*vRIF MUZ==cRIF UZ+G UZ*G vUZ.G vUZ*MG MUZ*vG cUZ*MG MUZ/cG MUZ+cG MUZ==cG UZ+AA UZ*AA vUZ+AA vUZ*MAA MUZ*vAA cUZ*MAA
-MUZ/cAA MUZ+cAA cUZ*vAA MUZ==cAA UZ==K UZ+K UZ*K vUZ==K cUZ*MK MUZ/cK MUZ+cK MUZ==cK MT/cZZ cT*vQQ cT*MU cT*vU vT*MUZ MT*vUZ MT/cUZ MT==cUZ MT/cT cT*ML cT*vL
-vT*MLT MT/cLT MT==cLT MT==cQ5 T+G T*G vT.G vT*MG MT*vG cT*MG MT/cG MT+cG ML*vU ML/cU ML==cU ML*vUZ ML/cUZ ML==cUZ ML*cT ML/cL ML*cLT ML/cLT ML==cQi L+RIF L*RIF
-vL+RIF vL.RIF vL*MRIF ML*vRIF cL*MRIF ML*cRIF ML/cRIF ML+cRIF cL*vRIF ML==cRIF ML/cG L+AA L*AA vL*MAA ML*vAA cL*MAA ML/cAA ML+cAA cL*vAA ML==cAA L==K L+K L*K
-vL*MK cL*MK ML/cK ML+cK ML==cK MLT/cZZ cLT*vQQ cLT*MU cLT*vU MLT*vUZ MLT/cUZ MLT==cUZ MLT*vT MLT/cT MLT==cT cLT*ML cLT*vL MLT/cLT MLT==cQ5 LT+G LT*G vLT+G vLT.G
-vLT*MG MLT*vG cLT*MG MLT/cG MLT+cG MQi==cU MQi==cUZ MQi==cL MQi/cQi Qi==RIF vQi==RIF MQi==cRIF Qi==AA Qi+AA Qi*AA vQi==AA vQi*MAA MQi*vAA cQi*MAA MQi/cAA
-MQi+cAA MQi==cAA Qi==K Qi+K Qi*K vQi==K vQi+K vQi.K vQi*MK MQi*vK cQi*MK MQi*cK MQi/cK MQi+cK cQi*vK MQi==cK MQ5/cZZ MQ5==cUZ MQ5==cT MQ5==cLT Q5+G Q5*G vQ5+G
-vQ5.G vQ5*MG MQ5*vG cQ5*MG MQ5/cG MQ5+cG cQ5*vG cRIF*MZZ cRIF*vZZ cRIF*MQQ cRIF*vQQ RIF+U RIF*U vRIF+U vRIF.U vRIF*MU MRIF*vU cRIF*MU MRIF*cU MRIF+cU cRIF*vU
-MRIF==cU RIF+UZ RIF*UZ vRIF+UZ vRIF.UZ vRIF*MUZ MRIF*vUZ cRIF*MUZ MRIF*cUZ MRIF+cUZ cRIF*vUZ MRIF==cUZ RIF+L RIF*L vRIF+L vRIF.L vRIF*ML MRIF*vL cRIF*ML MRIF*cL
-MRIF/cL MRIF+cL cRIF*vL MRIF==cL RIF==Qi vRIF==Qi MRIF==cQi cRIF*MRIF MRIF/cRIF MRIF+cRIF cRIF*vRIF RIF==AA vRIF==AA vRIF*MAA cRIF*MAA MRIF/cAA MRIF+cAA
-cRIF*vAA MRIF==cAA vRIF==K MRIF==cK cG*vU G+UZ G*UZ vG+UZ vG.UZ vG*MUZ MG*vUZ MG*cUZ MG+cUZ MG==cUZ G+T G*T vG+T vG.T vG*MT MG*vT MG*cT MG+cT G+LT G*LT vG+LT
-vG.LT vG*MLT MG*vLT MG*cLT MG/cLT MG+cLT G+Q5 G*Q5 vG+Q5 vG.Q5 vG*MQ5 MG*vQ5 MG*cQ5 MG+cQ5 AA+U AA*U vAA*MU MAA*vU MAA*cU MAA+cU MAA==cU AA+UZ AA*UZ vAA*MUZ
-MAA*vUZ MAA*cUZ MAA+cUZ MAA==cUZ AA+L AA*L vAA*ML MAA*vL MAA*cL MAA/cL MAA+cL MAA==cL AA==Qi AA+Qi AA*Qi vAA==Qi vAA*MQi MAA*vQi MAA*cQi MAA/cQi MAA+cQi
-MAA==cQi AA==RIF vAA==RIF vAA+RIF vAA.RIF vAA*MRIF MAA*vRIF MAA*cRIF MAA/cRIF MAA+cRIF MAA==cRIF AA==K vAA==K MAA==cK K==U K+U K*U vK==U vK*MU MK*cU MK+cU K==UZ
-K+UZ K*UZ vK==UZ vK*MUZ MK*cUZ MK+cUZ K==L K+L K*L vK*ML MK*vL MK*cL MK/cL MK+cL K==Qi K+Qi K*Qi vK==Qi vK+Qi vK.Qi vK*MQi MK*vQi cK*MQi MK*cQi MK/cQi MK+cQi
-cK*vQi vK==RIF vK==AA k_Laurent_Series_Ring_in_t_over_Rational_Field_rk2 k_Laurent_Series_Ring_in_t_over_Rational_Field_rs
-k_Power_Series_Ring_in_t_over_Rational_Field_rk k_Power_Series_Ring_in_t_over_Rational_Field_rk2 k_Power_Series_Ring_in_t_over_Rational_Field_rs
-k_Power_Series_Ring_in_t_over_Rational_Field_b k_Power_Series_Ring_in_t_over_Rational_Field_dim k_Real_Interval_Field_with_53_bits_of_precision_rk
-k_Real_Interval_Field_with_53_bits_of_precision_rk2 k_Real_Interval_Field_with_53_bits_of_precision_rs k_Real_Interval_Field_with_53_bits_of_precision_b
-k_Real_Interval_Field_with_53_bits_of_precision_cp2 k_5-adic_Field_with_capped_relative_precision_6_rk2 k_5-adic_Field_with_capped_relative_precision_6_rs
-p_Q_1_inv p_Q_9_inv p_Q_10_inv p_Q_11_rank p_Q_11_unit p_Q_11_solve p_Q_11_left p_Q_11_ker p_Q_13_det p_Q_15_inv p_Q_15_det p_Q_15_solve p_Q_15_left p_Q_18_det
-p_Q_19_det p_Z_0_rank p_Z_0_unit p_Z_1_rank p_Z_1_unit p_Z_2_solve p_Z_2_left p_Z_3_rank p_Z_3_unit p_Z_4_rank p_Z_4_unit p_Z_5_rank p_Z_5_unit p_Z_6_rank
-p_Z_6_unit p_Z_7_rank p_Z_7_unit p_Z_8_rank p_Z_8_unit p_Z_9_inv p_Z_9_rank p_Z_9_unit p_Z_10_rank p_Z_10_unit p_Z_11_rank p_Z_11_unit p_Z_12_rank p_Z_12_unit
-p_Z_13_inv p_Z_13_rank p_Z_13_unit p_Z_13_solve p_Z_14_rank p_Z_14_unit p_Z_15_rank p_Z_15_unit p_Z_16_rank p_Z_16_unit p_Z_17_rank p_Z_17_unit p_Z_18_inv
-p_Z_18_rank p_Z_18_unit p_Z_18_solve p_Z_18_left p_Z_19_rank p_Z_19_unit p_Z_20_rank p_Z_20_unit p_Z_21_rank p_Z_21_unit p_Z_22_rank p_Z_22_unit p_Z_23_rank
-p_Z_23_unit
+m2_11 t6_Us_mp t6_T_mp t6_RIF_cp t6_RIF_mp p_SR== p_pred p_aug p_st 3b pow1 5a MZZ/cL MZZ/cLT MZZ/cQi MZZ/cRIF MZZ+cRIF MZZ+cAA MQQ/cL MQQ/cLT MQQ/cQi
+MQQ/cRIF MQQ+cRIF MQQ+cAA MU/cU vU*MUZ MU*vUZ MU/cUZ MU*cT vU*ML MU/cL MU*cLT MU/cLT U+RIF U*RIF vU+RIF vU.RIF vU*MRIF MU*vRIF cU*MRIF MU*cRIF MU/cRIF MU+cRIF
+cU*vRIF MU/cG U+AA U*AA vU+AA vU*MAA MU*vAA cU*MAA MU/cAA MU+cAA cU*vAA U+K U*K cU*MK MU/cK MU+cK vUZ*MU MUZ*vU MUZ/cUZ vUZ*MT MUZ*vT vUZ*ML MUZ/cL vUZ*MLT
+MUZ/cLT UZ+RIF UZ*RIF vUZ+RIF vUZ.RIF vUZ*MRIF MUZ*vRIF cUZ*MRIF MUZ*cRIF MUZ/cRIF MUZ+cRIF cUZ*vRIF UZ+G UZ*G vUZ.G vUZ*MG MUZ*vG cUZ*MG MUZ/cG MUZ+cG UZ+AA
+UZ*AA vUZ+AA vUZ*MAA MUZ*vAA cUZ*MAA MUZ/cAA MUZ+cAA cUZ*vAA UZ+K UZ*K cUZ*MK MUZ/cK MUZ+cK MT/cZZ cT*vQQ cT*MU cT*vU vT*MUZ MT*vUZ MT/cUZ MT/cT cT*ML cT*vL
+vT*MLT MT/cLT T+G T*G vT.G vT*MG MT*vG cT*MG MT/cG MT+cG ML*vU ML/cU ML*vUZ ML/cUZ ML*cT ML/cL ML*cLT ML/cLT L+RIF L*RIF vL+RIF vL.RIF vL*MRIF ML*vRIF cL*MRIF
+ML*cRIF ML/cRIF ML+cRIF cL*vRIF ML/cG L+AA L*AA vL*MAA ML*vAA cL*MAA ML/cAA ML+cAA cL*vAA L+K L*K vL*MK cL*MK ML/cK ML+cK MLT/cZZ cLT*vQQ cLT*MU cLT*vU
+MLT*vUZ MLT/cUZ MLT*vT MLT/cT cLT*ML cLT*vL MLT/cLT LT+G LT*G vLT+G vLT.G vLT*MG MLT*vG cLT*MG MLT/cG MLT+cG MQi/cQi Qi+AA Qi*AA vQi*MAA MQi*vAA cQi*MAA
+MQi/cAA MQi+cAA Qi+K Qi*K vQi+K vQi.K vQi*MK MQi*vK cQi*MK MQi*cK MQi/cK MQi+cK cQi*vK MQ5/cZZ Q5+G Q5*G vQ5+G vQ5.G vQ5*MG MQ5*vG cQ5*MG MQ5/cG MQ5+cG cQ5*vG
+cRIF*MZZ cRIF*vZZ cRIF*MQQ cRIF*vQQ RIF+U RIF*U vRIF+U vRIF.U vRIF*MU MRIF*vU cRIF*MU MRIF*cU MRIF+cU cRIF*vU RIF+UZ RIF*UZ vRIF+UZ vRIF.UZ vRIF*MUZ MRIF*vUZ
+cRIF*MUZ MRIF*cUZ MRIF+cUZ cRIF*vUZ RIF+L RIF*L vRIF+L vRIF.L vRIF*ML MRIF*vL cRIF*ML MRIF*cL MRIF/cL MRIF+cL cRIF*vL cRIF*MRIF MRIF/cRIF MRIF+cRIF cRIF*vRIF
+vRIF*MAA cRIF*MAA MRIF/cAA MRIF+cAA cRIF*vAA cG*vU G+UZ G*UZ vG+UZ vG.UZ vG*MUZ MG*vUZ MG*cUZ MG+cUZ G+T G*T vG+T vG.T vG*MT MG*vT MG*cT MG+cT G+LT G*LT vG+LT
+vG.LT vG*MLT MG*vLT MG*cLT MG/cLT MG+cLT G+Q5 G*Q5 vG+Q5 vG.Q5 vG*MQ5 MG*vQ5 MG*cQ5 MG+cQ5 AA+U AA*U vAA*MU MAA*vU MAA*cU MAA+cU AA+UZ AA*UZ vAA*MUZ MAA*vUZ
+MAA*cUZ MAA+cUZ AA+L AA*L vAA*ML MAA*vL MAA*cL MAA/cL MAA+cL AA+Qi AA*Qi vAA*MQi MAA*vQi MAA*cQi MAA/cQi MAA+cQi vAA+RIF vAA.RIF vAA*MRIF MAA*vRIF MAA*cRIF
+MAA/cRIF MAA+cRIF K+U K*U vK*MU MK*cU MK+cU K+UZ K*UZ vK*MUZ MK*cUZ MK+cUZ K+L K*L vK*ML MK*vL MK*cL MK/cL MK+cL K+Qi K*Qi vK+Qi vK.Qi vK*MQi MK*vQi cK*MQi
+MK*cQi MK/cQi MK+cQi cK*vQi k_Laurent_Series_Ring_in_t_over_Rational_Field_rk2 k_Laurent_Series_Ring_in_t_over_Rational_Field_rs
+k_Power_Series_Ring_in_t_over_Rational_Field_rk k_Power_Series_Ring_in_t_over_Rational_Field_rk2 k_Power_Series_Ring_in_t_over_Rational_Field_b
+k_Power_Series_Ring_in_t_over_Rational_Field_dim k_Real_Interval_Field_with_53_bits_of_precision_rk k_Real_Interval_Field_with_53_bits_of_precision_rk2
+k_Real_Interval_Field_with_53_bits_of_precision_rs k_Real_Interval_Field_with_53_bits_of_precision_b k_Real_Interval_Field_with_53_bits_of_precision_cp2
+k_5-adic_Field_with_capped_relative_precision_6_rk2 k_5-adic_Field_with_capped_relative_precision_6_rs p_Q_1_inv p_Q_9_inv p_Q_10_inv p_Q_11_rank p_Q_11_unit
+p_Q_11_solve p_Q_11_left p_Q_11_ker p_Q_13_det p_Q_15_inv p_Q_15_det p_Q_15_solve p_Q_15_left p_Q_18_det p_Q_19_det p_Z_0_rank p_Z_0_unit p_Z_1_rank
+p_Z_1_unit p_Z_2_solve p_Z_2_left p_Z_3_rank p_Z_3_unit p_Z_4_rank p_Z_4_unit p_Z_5_rank p_Z_5_unit p_Z_6_rank p_Z_6_unit p_Z_7_rank p_Z_7_unit p_Z_8_rank
+p_Z_8_unit p_Z_9_inv p_Z_9_rank p_Z_9_unit p_Z_10_rank p_Z_10_unit p_Z_11_rank p_Z_11_unit p_Z_12_rank p_Z_12_unit p_Z_13_inv p_Z_13_rank p_Z_13_unit
+p_Z_13_solve p_Z_14_rank p_Z_14_unit p_Z_15_rank p_Z_15_unit p_Z_16_rank p_Z_16_unit p_Z_17_rank p_Z_17_unit p_Z_18_inv p_Z_18_rank p_Z_18_unit p_Z_18_solve
+p_Z_18_left p_Z_19_rank p_Z_19_unit p_Z_20_rank p_Z_20_unit p_Z_21_rank p_Z_21_unit p_Z_22_rank p_Z_22_unit p_Z_23_rank p_Z_23_unit
 '''.split())
 def ask(n, f):
     if n.replace(' ', '_') in SKIP: return

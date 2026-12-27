@@ -2100,15 +2100,18 @@ class PadicMatrix:
                     from _sage_ffmat import _integral_zero
                     return _integral_zero(o) and all(x == 0 for r in self._rows for x in r)
                 a, m = self._with_scalar(_number_of(o))
-        except TypeError:
-            return False
-        except NotImplementedError:
-            # (another ring's matrix, or a scalar that isn't p-adic)
-            if _is_vector(o):
+        except TypeError as e:
+            from _sage_ffmat import _shape
+            if not _is_matrix(o) or isinstance(o, PadicMatrix) or _shape(o)[1] is o.base_ring():
                 return False
-            if _is_matrix(o) and not _apart(self._base, o.base_ring()):
-                raise
-            return False
+            import _sage_entries
+            return _sage_entries.equal_apart(self, o, NotImplementedError(str(e)))
+        except NotImplementedError as e:
+            # (another ring's matrix, or a scalar that isn't p-adic)
+            if not _is_matrix(o) or _apart(self._base, o.base_ring()):
+                return False
+            import _sage_entries
+            return _sage_entries.equal_apart(self, o, e)
         return m.dimensions() == a.dimensions() and all(x == y for r, t in zip(a._rows, m._rows) for x, y in zip(r, t))
 
     def __ne__(self, o):
@@ -2438,8 +2441,8 @@ class PadicMatrix:
 
 class EntrySpace:
     """The space of vectors over Qp, or over another field whose matrices
-    hold their entries (Laurent series, intervals, QQ[z]/(f)), with a reduced
-    echelon basis: a kernel.
+    hold their entries (Laurent series, intervals, QQ[z]/(f)): a kernel or a
+    row space.  Two are equal when they have the same reduced echelon basis.
 
     EXAMPLES::
 
@@ -2450,10 +2453,21 @@ class EntrySpace:
         [         0          0 1 + O(5^2)]
         sage: V.dimension(), V.degree(), V.basis_matrix().rank(), V.basis()[0] in V, vector([1, 0, 0]) in V
         (2, 3, 2, True, False)
+        sage: A = matrix(LaurentSeriesRing(QQ, 't'), [[1, 2]]); V = A.right_kernel(basis='pivot')
+        sage: V == A.right_kernel(), V != A.right_kernel(), V.basis()[0] in V, vector([2, 1]) in V
+        (True, False, True, False)
     """
 
     def __init__(self, base, degree, rows):
-        self._base, self._degree, self._rows = base, degree, rows
+        self._base, self._degree, self._rows, self._echelon = base, degree, rows, None
+
+    def _reduced(self):
+        """The matrix whose rows are the reduced echelon basis (that of a
+        space over Qp is its basis)."""
+        if self._echelon is None:
+            B = self.basis_matrix()
+            self._echelon = B if _is_padic_ring(self._base) or not self._rows else B.rref()
+        return self._echelon
 
     def __repr__(self):
         return "Vector space of degree %d and dimension %d over %r\nBasis matrix:\n%r" % (self._degree, len(self._rows), self._base, self.basis_matrix())
@@ -2486,18 +2500,64 @@ class EntrySpace:
     rank = dimension
 
     def __contains__(self, v):
+        """Whether v, converted into the space's ring, equals v and is a
+        combination of the basis (over intervals: certainly, as their ==).
+
+        TESTS::
+
+            sage: V = matrix(RIF, [[1, 2]]).right_kernel(); vector([2, -1]) in V, vector([2, 1]) in V, vector(GF(5), [0, 0]) in V, 0 in V
+            (True, False, False, True)
+        """
+        if isinstance(v, int):
+            return v == 0
         if not _is_vector(v) or len(v) != self._degree:
             return False
-        if type(self._base).__name__ == "RealIntervalField_":
-            raise NotImplementedError("whether a vector of intervals is in a space isn't decided by them")
-        w = self.basis_matrix()._vector([self._base(x) for x in v])
-        for r in self._rows:
-            j = next(j for j, x in enumerate(r) if not x.is_zero())
+        from sage_all import AA, QQ, RDF
+        import _sage_entries
+        import _sage_matrix_sr
+        F, R, field = self._base, v.base_ring(), True
+        numbers, padic, unknown = _sage_entries._number_sort(R), _is_padic_ring(F), False
+        if type(F).__name__ == "QuotientRing_" and numbers not in (None, "ZZ", "QQ") and not (numbers == "mod" and R.characteristic() == R.cardinality()):
+            # (over the larger field R the classes by F's modulus are a field, or they aren't and no space has both)
+            unknown = (numbers == "padic" or R is RDF) and not F.characteristic()
+            field = unknown or numbers == "nf" and R["x"]([R(c) for c in F.modulus().list()]).is_irreducible()
+        elif padic or type(F).__name__ == "RealIntervalField_":
+            built = _sage_entries._built(R)
+            if padic and numbers is None and not R.is_field():
+                unknown = field = built is not None and built[0] == "poly" and len(built[2]) == 1
+            elif not padic:
+                unknown = R is AA or numbers is None and not R.is_field()
+
+        def entry(x):
+            try:
+                return F(x)
+            except (TypeError, ValueError, ArithmeticError, AttributeError):
+                if numbers is None and type(x).__name__ == "Series" and not padic and R(x[0]) == x:
+                    return F(x[0])  # (a constant)
+                if numbers in (None, "nf") and type(F).__name__ != "SeriesRing_":
+                    return F(QQ(x))
+                if numbers is not None and x == 0:
+                    return F(0)
+                raise
+        try:
+            w = self.basis_matrix()._vector([entry(x) for x in v])
+        except (TypeError, ValueError, ArithmeticError, AttributeError):
+            return False
+        if not field or not unknown and not w == v:  # (vector(GF(5), [0, 0]) isn't in one over QQ[z]/(f), as in Sage)
+            return False
+        for r in self._reduced()._rows if len(self._rows) < self._degree else ():
+            j = next(j for j, x in enumerate(r) if not x == 0)
             w = w - self.basis_matrix()._vector(r) * w[j]
-        return all(x.is_zero() for x in w)
+        if len(self._rows) < self._degree and not all(bool(x == 0) for x in w):
+            return False
+        if unknown:
+            raise NotImplementedError("whether a vector over %r is in a space over %r isn't known in sagebrush yet" % (R, F))
+        return True
 
     def __eq__(self, o):
-        return isinstance(o, EntrySpace) and (self._base, self._degree, len(self._rows)) == (o._base, o._degree, len(o._rows)) and self.basis_matrix() == o.basis_matrix()
+        if not isinstance(o, EntrySpace) or (self._base, self._degree, len(self._rows)) != (o._base, o._degree, len(o._rows)):
+            return False
+        return self._reduced() == o._reduced()
 
     __hash__ = None
 
@@ -2595,7 +2655,7 @@ def _meet(P, R, op, a, b):
 
 def vector_times(v, M):
     """v M for a vector v over a p-adic ring and a matrix M that isn't p-adic."""
-    P = _meet(v._ring, M.base_ring(), "*", v, M)
+    P = _meet(v.base_ring(), M.base_ring(), "*", v, M)
     return PadicMatrix(P, M._rows, M.ncols())._times_vector(v, True)
 
 

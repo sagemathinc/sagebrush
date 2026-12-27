@@ -938,7 +938,10 @@ def _never_meet(R, S):
             if C is P:
                 return 0
             P = C
-        return int(P.characteristic())
+        try:
+            return int(P.characteristic())
+        except AttributeError:
+            return 0  # (series of intervals)
 
     m, n = characteristic(R), characteristic(S)
     if m and n:
@@ -1595,7 +1598,7 @@ def _shape(x):
     if getattr(x, "_is_ffmatrix", False):
         return ("matrix", x._base, x._rows, x._ncols)
     if isinstance(x, _sage_matrix.Matrix):
-        return ("matrix", x._poly or x._held() or x._base, x._rows, x.ncols())
+        return ("matrix", x._poly or x._held() or _padic_polynomials(x) or x._base, x._rows, x.ncols())
     if isinstance(x, FFVector):
         return ("vector", x._base, (x._e,), len(x._e))
     if isinstance(x, _sage_matrix.Vector):
@@ -1604,6 +1607,13 @@ def _shape(x):
     if S is not None or type(x) is float:
         return ("scalar", S, None, None)
     return None
+
+
+def _padic_polynomials(M):
+    """The ring of a matrix of polynomials over Zp or Qp, which it doesn't record; else None."""
+    if M._base is not _sa().SR or "_sage_padic_ext" not in _sys.modules:
+        return None
+    return next((x.parent() for r in M._rows for x in r if type(x).__name__ == "Polynomial_padic"), None)
 
 
 def _entries(rows):
@@ -1776,6 +1786,8 @@ def _compare_over(R, S):
         A, B = _numerators(R), _numerators(S)
         if A is R and B is S:
             raise
+        if hasattr(R, "cover_ring") or hasattr(S, "cover_ring"):
+            return None, False  # (classes of polynomials meet no fractions)
         return _meet_ring(A, B), True
 
 
@@ -1794,6 +1806,14 @@ def _coerced_eq(x, y):
     """Sage's x == y for a Sage-mode matrix or vector x (see above): True
     or False, or NotImplemented when y is nothing it compares with.  Entry
     by entry, without a copy of either operand."""
+    try:
+        return _coerced(x, y)
+    except NotImplementedError as e:
+        import _sage_entries
+        return _sage_entries.equal_apart(x, y, e)
+
+
+def _coerced(x, y):
     groups = _sys.modules.get("_sage_groups")
     if getattr(type(y), "_no_scalar", False) or groups is not None and isinstance(y, groups._MatrixGroupElement):
         return y == x
@@ -1874,6 +1894,8 @@ def _coerced_eq(x, y):
     if kind == "vector" and "PolynomialRing_padic_" in (N := {type(_numerators(S)).__name__ for S in (R, b[1])}) and "MPolynomialRing_" not in N:
         # (p-adic polynomials, which _compare_over doesn't model)
         return _entries_equal(rows, b[2])
+    if kind == "matrix" and "PolynomialRing_padic_" in {type(_numerators(S)).__name__ for S in (R, b[1])}:
+        raise NotImplementedError("comparing a matrix over %r with one over %r is not available in sagebrush yet" % (R, b[1]))
     names, padic = {type(R).__name__, type(b[1]).__name__}, any(map(_sage_matrix._is_padic, (R, b[1])))
     laurent = getattr(R, "_laurent", False) or getattr(b[1], "_laurent", False)
     if names & _POLYNOMIAL_RINGS and (padic or "SeriesRing_" in names and _variables(R) & _variables(b[1]) and not (laurent and kind == "vector")):
@@ -1886,6 +1908,8 @@ def _coerced_eq(x, y):
         return False  # (QQ doesn't map into GF(5)[['t']], though 1/2 is in it)
     try:
         P, field = _compare_over(R, b[1])
+        if P is None and (_tower(R) and _ring_class(b[1]) is None or _tower(b[1]) and _ring_class(R) is None):
+            raise NotImplementedError("comparing a %s over %r with one over %r is not available in sagebrush yet" % (kind, R, b[1]))
     except NotImplementedError:
         # (a residue or a Laurent series may equal a polynomial of another degree)
         if not {type(R).__name__, type(b[1]).__name__} & {"QuotientRing_", "SeriesRing_"} and _degrees_differ(R, b[1], _entries(rows), _entries(b[2])):
@@ -1903,6 +1927,8 @@ def _coerced_eq(x, y):
             return False  # (Sage has no vectors over AA[[t]], but matrices)
         import _sage_entries
         P, field = _sage_entries.common(R, b[1]), False
+        if P is None:
+            raise
     if P is None:
         return False
     if field:

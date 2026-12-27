@@ -100,6 +100,8 @@ def _exact_rows(base, rows):
 
         sage: matrix(QQ, [[0.1, SR(3)]]), matrix(QQ, 1, 1, lambda i, j: 0.1), vector(QQ, [0.1])
         ([1/10    3], [1/10], (1/10))
+        sage: matrix(ZZ, 1, 1, lambda i, j: Qp(5, 6)(-1)), matrix(ZZ, [[Qp(5, 6)(-1)]])
+        ([15624], [15624])
         sage: matrix(QQ, [[pi]])
         Traceback (most recent call last):
         ...
@@ -616,6 +618,8 @@ def _exact_in(base, x):
         return _norm(base(x))
     if base is sa.QQ and type(x) is list and len(x) == 1 and x[0] is not None:
         return _exact_in(base, x[0])
+    if type(x).__name__ == "pAdicCappedRelativeElement":
+        return _norm(base(x))  # (the number its digits give: -1 in Zp(5, 6) is 15624 in ZZ)
     refused = lambda: TypeError("unable to convert %r to %s" % (x, "a rational" if base is sa.QQ else "an integer"))
     if isinstance(x, sa._Expr):
         # Recover the real before QQ chooses a rational or ZZ checks integrality.
@@ -2961,6 +2965,11 @@ class Matrix:
                 raise TypeError("no conversion of %r to %r" % (self._poly, R))
             return Matrix(R, _inferred_rows(R, self._rows), self.ncols())
         if _ffmat()._poly_ring(R) or type(R).__name__ in ("MPolynomialRing_", "_FractionField"):
+            if type(R).__name__ == "MPolynomialRing_" and R.base_ring() is _sa().QQ and type(self._held()).__name__ == "QuotientRing_":
+                import _sage_matrix_sr
+                A = _sage_matrix_sr.over_constants(self, self._held())
+                if A is not None:
+                    return A.change_ring(R)
             if self._base is _sa().SR and self._poly is None:
                 self = _loose_matrix([[_sr_rational(x) for x in r] for r in self._rows], self.ncols())
             return _in_ring(R, Matrix(self._base, [list(r) for r in self._rows], self.ncols()) if self._poly is R else self)
@@ -3645,9 +3654,9 @@ class Matrix:
             rows = self.hermite_form()._rows
         elif self._held() is not None:
             import _sage_matrix_sr
-            rows = self.rref()._rows[:int(self.rank())]
-            if _sage_matrix_sr._in_a_field(self):
-                return _sage_matrix_sr._space_over(self, rows, self.ncols())
+            if not _sage_matrix_sr._in_a_field(self):
+                raise NotImplementedError("the row space of a matrix over %r is not available in sagebrush yet" % (self._held(),))
+            return _sage_matrix_sr._space_over(self, self.rref()._rows[:int(self.rank())], self.ncols())
         else:
             rows = self._rref()[0]
         from _sage_free_module import FreeModule_
@@ -6030,6 +6039,11 @@ def _as_held(A, M):
 _PADIC = frozenset(("PadicMatrix", "pAdicCappedRelativeElement", "pAdicRingCappedRelative", "pAdicFieldCappedRelative"))
 
 
+def _is_padic_vector(v):
+    # (the result of an operation has no _ring: its entries tell)
+    return type(v._ring or _held_ring((v,))).__name__ in _PADIC
+
+
 def _over_one(f, op, left=False):
     """The method f of a matrix or vector, for op, that first takes the two
     operands to the ring where they meet when either has polynomials or is
@@ -6037,12 +6051,12 @@ def _over_one(f, op, left=False):
     @_ft.wraps(f)
     def g(self, *args, **kw):
         o = args[0] if args else None
-        if type(o).__name__ in _PADIC or isinstance(o, Vector) and type(o._ring).__name__ in _PADIC and isinstance(self, Matrix):
+        if type(o).__name__ in _PADIC or isinstance(o, Vector) and isinstance(self, Matrix) and _is_padic_vector(o):
             import _sage_padic
             r = _sage_padic.beside(self, o, op, left)
             if r is not None:
                 return r
-        elif isinstance(o, Matrix) and isinstance(self, Vector) and op == "*" and type(self._ring).__name__ in _PADIC:
+        elif isinstance(o, Matrix) and isinstance(self, Vector) and op == "*" and _is_padic_vector(self):
             import _sage_padic
             return _sage_padic.vector_times(self, o)
         if op in _ARITHMETIC and ((R := _apart_ring(self)) is not None or (R := _apart_ring(o)) is not None):
@@ -6893,7 +6907,7 @@ def matrix(*args, **kwds):
         if base is not sa.ZZ and base is not sa.QQ:
             raise NotImplementedError("matrices over %r with p-adic entries are not available in sagebrush yet" % (base,))
         # (the number that the digits give, as Sage reads them)
-        rows = [[base(x) if isinstance(x, _sage_padic.pAdicCappedRelativeElement) else x for x in r] for r in rows]
+        rows = [[_exact_in(base, x) if isinstance(x, _sage_padic.pAdicCappedRelativeElement) else x for x in r] for r in rows]
     if base is None:
         if _kinds(rows) & 2:
             # (each entry in the ring where all of them meet)

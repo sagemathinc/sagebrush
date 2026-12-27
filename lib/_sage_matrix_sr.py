@@ -1189,6 +1189,12 @@ def _space_over(a, rows, n):
         sage: Q = QQ['z'].quotient(polygen(QQ)^2 + 1, 'w'); A = matrix(QQ, [[1, 2]])
         sage: K = A.change_ring(Q).right_kernel(); K.base_ring() is Q, K.basis()[0][0].parent() is Q, A.change_ring(RIF).row_space().base_ring()
         (True, True, Real Interval Field with 53 bits of precision)
+        sage: matrix([[QQ[['t']].gen(), 1]]).row_space()
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the row space of a matrix over Power Series Ring in t over Rational Field is not available in sagebrush yet
+        sage: M = matrix(Q, [[2, 1/2]]).change_ring(QQ['x', 'y']); M, M.base_ring()
+        ([  2 1/2], Multivariate Polynomial Ring in x, y over Rational Field)
     """
     import _sage_entries
     from _sage_padic import EntrySpace

@@ -14,7 +14,7 @@
   "owner": "p-adic linear algebra",
   "row": "inv-9"
  },
- "lib/_sage_padic.py :: EntrySpace.__contains__ :: raise NotImplementedError(\"whether a vector of intervals is in a space isn't decided by them\") #0": {
+ "lib/_sage_padic.py :: EntrySpace.__contains__ :: raise NotImplementedError(\"whether a vector over %r is in a space over %r isn't known in sagebrush yet\" % (R, F)) #0": {
   "class": "coverage",
   "owner": "Sage-mode matrices (entries and their ring)",
   "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
@@ -24,7 +24,12 @@
   "owner": "Sage-mode matrices (entries and their ring)",
   "reason": "a doctest's expected-exception line or a docstring; not a cap"
  },
- "lib/_sage_padic.py :: PadicMatrix.__eq__ :: except NotImplementedError: #0": {
+ "lib/_sage_padic.py :: PadicMatrix.__eq__ :: except NotImplementedError as e: #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
+ "lib/_sage_padic.py :: PadicMatrix.__eq__ :: return _sage_entries.equal_apart(self, o, NotImplementedError(str(e))) #0": {
   "class": "none",
   "owner": "Sage-mode matrices (entries and their ring)",
   "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"

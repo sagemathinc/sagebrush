@@ -522,6 +522,7 @@ cU*MUZ | ([2, 4, 6, 8], Power Series Ring in t over Rational Field)
 MU*cUZ | ([2, 4, 6, 8], Power Series Ring in t over Rational Field)
 MU+cUZ | ([3, 2, 3, 6], Power Series Ring in t over Rational Field)
 cU*vUZ | ([2, 4], Power Series Ring in t over Rational Field)
+MU==cUZ | True
 U==T | False
 U+T | refused
 U*T | refused
@@ -546,6 +547,7 @@ cU*ML | ([2, 4, 6, 8], Laurent Series Ring in t over Rational Field)
 MU*cL | ([2, 4, 6, 8], Laurent Series Ring in t over Rational Field)
 MU+cL | ([3, 2, 3, 6], Laurent Series Ring in t over Rational Field)
 cU*vL | ([2, 4], Laurent Series Ring in t over Rational Field)
+MU==cL | True
 U==LT | False
 U+LT | refused
 U*LT | refused
@@ -571,6 +573,7 @@ MU*cQi | refused
 MU/cQi | refused
 MU+cQi | refused
 cU*vQi | refused
+MU==cQi | False
 U==Q5 | False
 U+Q5 | refused
 U*Q5 | refused
@@ -587,6 +590,7 @@ cU*vQ5 | refused
 MU==cQ5 | False
 U==RIF | True
 vU==RIF | True
+MU==cRIF | True
 U==G | False
 U+G | refused
 U*G | refused
@@ -604,12 +608,16 @@ U==AA | True
 vU==AA | False
 vU.AA | refused
 MU*cAA | ([2, 4, 6, 8], Power Series Ring in t over Algebraic Real Field)
+MU==cAA | True
+U==K | True
+vU==K | True
 vU+K | ([2 + O(5^6), 4 + O(5^6)], Power Series Ring in t over 5-adic Field with capped relative precision 6)
 vU.K | (5 + O(5^6), Power Series Ring in t over 5-adic Field with capped relative precision 6)
 vU*MK | ([2 + 5 + O(5^6), 2*5 + O(5^6)], Power Series Ring in t over 5-adic Field with capped relative precision 6)
 MU*vK | ([5 + O(5^6), 1 + 2*5 + O(5^6)], Power Series Ring in t over 5-adic Field with capped relative precision 6)
 MU*cK | ([2 + O(5^6), 4 + O(5^6), 1 + 5 + O(5^6), 3 + 5 + O(5^6)], Power Series Ring in t over 5-adic Field with capped relative precision 6)
 cU*vK | ([2 + O(5^6), 4 + O(5^6)], Power Series Ring in t over 5-adic Field with capped relative precision 6)
+MU==cK | True
 UZ==ZZ | True
 UZ+ZZ | ([2, 4, 6, 8], Power Series Ring in t over Integer Ring)
 UZ*ZZ | ([7, 10, 15, 22], Power Series Ring in t over Integer Ring)
@@ -649,6 +657,7 @@ MUZ*cU | ([2, 4, 6, 8], Power Series Ring in t over Rational Field)
 MUZ/cU | refused
 MUZ+cU | ([3, 2, 3, 6], Power Series Ring in t over Rational Field)
 cUZ*vU | ([2, 4], Power Series Ring in t over Rational Field)
+MUZ==cU | True
 UZ==UZ | True
 UZ+UZ | ([2, 4, 6, 8], Power Series Ring in t over Integer Ring)
 UZ*UZ | ([7, 10, 15, 22], Power Series Ring in t over Integer Ring)
@@ -673,6 +682,7 @@ MUZ*cT | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
 MUZ/cT | refused
 MUZ+cT | ([3, 2, 3, 1], Power Series Ring in t over Finite Field of size 5)
 cUZ*vT | ([2, 4], Power Series Ring in t over Finite Field of size 5)
+MUZ==cT | True
 UZ==L | True
 UZ+L | ([2, 4, 6, 8], Laurent Series Ring in t over Rational Field)
 UZ*L | ([7, 10, 15, 22], Laurent Series Ring in t over Rational Field)
@@ -684,6 +694,7 @@ cUZ*ML | ([2, 4, 6, 8], Laurent Series Ring in t over Rational Field)
 MUZ*cL | ([2, 4, 6, 8], Laurent Series Ring in t over Rational Field)
 MUZ+cL | ([3, 2, 3, 6], Laurent Series Ring in t over Rational Field)
 cUZ*vL | ([2, 4], Laurent Series Ring in t over Rational Field)
+MUZ==cL | True
 UZ==LT | True
 UZ+LT | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
 UZ*LT | ([2, 0, 0, 2], Laurent Series Ring in t over Finite Field of size 5)
@@ -695,6 +706,7 @@ cUZ*MLT | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
 MUZ*cLT | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
 MUZ+cLT | ([3, 2, 3, 1], Laurent Series Ring in t over Finite Field of size 5)
 cUZ*vLT | ([2, 4], Laurent Series Ring in t over Finite Field of size 5)
+MUZ==cLT | True
 UZ==Qi | False
 UZ+Qi | refused
 UZ*Qi | refused
@@ -708,6 +720,7 @@ MUZ*cQi | refused
 MUZ/cQi | refused
 MUZ+cQi | refused
 cUZ*vQi | refused
+MUZ==cQi | False
 UZ==Q5 | False
 UZ+Q5 | refused
 UZ*Q5 | refused
@@ -721,23 +734,30 @@ MUZ*cQ5 | refused
 MUZ/cQ5 | refused
 MUZ+cQ5 | refused
 cUZ*vQ5 | refused
+MUZ==cQ5 | False
 UZ==RIF | True
 vUZ==RIF | True
+MUZ==cRIF | True
 UZ==G | True
 vUZ==G | True
 vUZ+G | ([2, 4], Power Series Ring in t over Finite Field of size 5)
 MUZ*cG | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
 cUZ*vG | ([2, 4], Power Series Ring in t over Finite Field of size 5)
+MUZ==cG | True
 UZ==AA | True
 vUZ==AA | False
 vUZ.AA | refused
 MUZ*cAA | ([2, 4, 6, 8], Power Series Ring in t over Algebraic Real Field)
+MUZ==cAA | True
+UZ==K | True
+vUZ==K | True
 vUZ+K | ([2 + O(5^6), 4 + O(5^6)], Power Series Ring in t over 5-adic Field with capped relative precision 6)
 vUZ.K | (5 + O(5^6), Power Series Ring in t over 5-adic Field with capped relative precision 6)
 vUZ*MK | ([2 + 5 + O(5^6), 2*5 + O(5^6)], Power Series Ring in t over 5-adic Field with capped relative precision 6)
 MUZ*vK | ([5 + O(5^6), 1 + 2*5 + O(5^6)], Power Series Ring in t over 5-adic Field with capped relative precision 6)
 MUZ*cK | ([2 + O(5^6), 4 + O(5^6), 1 + 5 + O(5^6), 3 + 5 + O(5^6)], Power Series Ring in t over 5-adic Field with capped relative precision 6)
 cUZ*vK | ([2 + O(5^6), 4 + O(5^6)], Power Series Ring in t over 5-adic Field with capped relative precision 6)
+MUZ==cK | True
 T==ZZ | True
 T+ZZ | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
 T*ZZ | ([2, 0, 0, 2], Power Series Ring in t over Finite Field of size 5)
@@ -786,6 +806,7 @@ cT*MUZ | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
 MT*cUZ | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
 MT+cUZ | ([3, 2, 3, 1], Power Series Ring in t over Finite Field of size 5)
 cT*vUZ | ([2, 4], Power Series Ring in t over Finite Field of size 5)
+MT==cUZ | True
 T==T | True
 T+T | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
 T*T | ([2, 0, 0, 2], Power Series Ring in t over Finite Field of size 5)
@@ -822,6 +843,7 @@ cT*MLT | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
 MT*cLT | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
 MT+cLT | ([3, 2, 3, 1], Laurent Series Ring in t over Finite Field of size 5)
 cT*vLT | ([2, 4], Laurent Series Ring in t over Finite Field of size 5)
+MT==cLT | True
 T==Qi | False
 T+Qi | refused
 T*Qi | refused
@@ -849,6 +871,7 @@ MT*cQ5 | refused
 MT/cQ5 | refused
 MT+cQ5 | refused
 cT*vQ5 | refused
+MT==cQ5 | False
 T==RIF | False
 T+RIF | refused
 T*RIF | refused
@@ -936,6 +959,7 @@ cL*MU | ([2, 4, 6, 8], Laurent Series Ring in t over Rational Field)
 ML*cU | ([2, 4, 6, 8], Laurent Series Ring in t over Rational Field)
 ML+cU | ([3, 2, 3, 6], Laurent Series Ring in t over Rational Field)
 cL*vU | ([2, 4], Laurent Series Ring in t over Rational Field)
+ML==cU | True
 L==UZ | True
 L+UZ | ([2, 4, 6, 8], Laurent Series Ring in t over Rational Field)
 L*UZ | ([7, 10, 15, 22], Laurent Series Ring in t over Rational Field)
@@ -947,6 +971,7 @@ cL*MUZ | ([2, 4, 6, 8], Laurent Series Ring in t over Rational Field)
 ML*cUZ | ([2, 4, 6, 8], Laurent Series Ring in t over Rational Field)
 ML+cUZ | ([3, 2, 3, 6], Laurent Series Ring in t over Rational Field)
 cL*vUZ | ([2, 4], Laurent Series Ring in t over Rational Field)
+ML==cUZ | True
 L==T | False
 L+T | refused
 L*T | refused
@@ -998,6 +1023,7 @@ ML*cQi | refused
 ML/cQi | refused
 ML+cQi | refused
 cL*vQi | refused
+ML==cQi | False
 L==Q5 | False
 L+Q5 | refused
 L*Q5 | refused
@@ -1014,6 +1040,7 @@ cL*vQ5 | refused
 ML==cQ5 | False
 L==RIF | True
 vL==RIF | True
+ML==cRIF | True
 L==G | False
 L+G | refused
 L*G | refused
@@ -1032,12 +1059,15 @@ vL==AA | False
 vL+AA | refused
 vL.AA | refused
 ML*cAA | ([2, 4, 6, 8], Laurent Series Ring in t over Algebraic Real Field)
+ML==cAA | True
+L==K | True
 vL==K | True
 vL+K | ([(2 + O(5^6)), (4 + O(5^6))], Laurent Series Ring in t over 5-adic Field with capped relative precision 6)
 vL.K | ((5 + O(5^6)), Laurent Series Ring in t over 5-adic Field with capped relative precision 6)
 ML*vK | ([(5 + O(5^6)), (1 + 2*5 + O(5^6))], Laurent Series Ring in t over 5-adic Field with capped relative precision 6)
 ML*cK | ([(2 + O(5^6)), (4 + O(5^6)), (1 + 5 + O(5^6)), (3 + 5 + O(5^6))], Laurent Series Ring in t over 5-adic Field with capped relative precision 6)
 cL*vK | ([(2 + O(5^6)), (4 + O(5^6))], Laurent Series Ring in t over 5-adic Field with capped relative precision 6)
+ML==cK | True
 LT==ZZ | True
 LT+ZZ | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
 LT*ZZ | ([2, 0, 0, 2], Laurent Series Ring in t over Finite Field of size 5)
@@ -1087,6 +1117,7 @@ cLT*MUZ | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
 MLT*cUZ | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
 MLT+cUZ | ([3, 2, 3, 1], Laurent Series Ring in t over Finite Field of size 5)
 cLT*vUZ | ([2, 4], Laurent Series Ring in t over Finite Field of size 5)
+MLT==cUZ | True
 LT==T | True
 LT+T | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
 LT*T | ([2, 0, 0, 2], Laurent Series Ring in t over Finite Field of size 5)
@@ -1098,6 +1129,7 @@ cLT*MT | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
 MLT*cT | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
 MLT+cT | ([3, 2, 3, 1], Laurent Series Ring in t over Finite Field of size 5)
 cLT*vT | ([2, 4], Laurent Series Ring in t over Finite Field of size 5)
+MLT==cT | True
 LT==L | False
 LT+L | refused
 LT*L | refused
@@ -1150,6 +1182,7 @@ MLT*cQ5 | refused
 MLT/cQ5 | refused
 MLT+cQ5 | refused
 cLT*vQ5 | refused
+MLT==cQ5 | False
 LT==RIF | False
 LT+RIF | refused
 LT*RIF | refused
@@ -1238,6 +1271,7 @@ MQi*cU | refused
 MQi/cU | refused
 MQi+cU | refused
 cQi*vU | refused
+MQi==cU | False
 Qi==UZ | False
 Qi+UZ | refused
 Qi*UZ | refused
@@ -1251,6 +1285,7 @@ MQi*cUZ | refused
 MQi/cUZ | refused
 MQi+cUZ | refused
 cQi*vUZ | refused
+MQi==cUZ | False
 Qi==T | False
 Qi+T | refused
 Qi*T | refused
@@ -1278,6 +1313,7 @@ MQi*cL | refused
 MQi/cL | refused
 MQi+cL | refused
 cQi*vL | refused
+MQi==cL | False
 Qi==LT | False
 Qi+LT | refused
 Qi*LT | refused
@@ -1319,8 +1355,10 @@ MQi/cQ5 | refused
 MQi+cQ5 | refused
 cQi*vQ5 | refused
 MQi==cQ5 | False
+Qi==RIF | False
 Qi+RIF | refused
 Qi*RIF | refused
+vQi==RIF | False
 vQi+RIF | refused
 vQi.RIF | refused
 vQi*MRIF | refused
@@ -1330,6 +1368,7 @@ MQi*cRIF | refused
 MQi/cRIF | refused
 MQi+cRIF | refused
 cQi*vRIF | refused
+MQi==cRIF | False
 Qi==G | False
 Qi+G | refused
 Qi*G | refused
@@ -1344,10 +1383,16 @@ MQi/cG | refused
 MQi+cG | refused
 cQi*vG | refused
 MQi==cG | False
+Qi==AA | True
+vQi==AA | False
 vQi+AA | refused
 vQi.AA | refused
 MQi*cAA | ([2, 4, 6, 8], Univariate Quotient Polynomial Ring in w over Algebraic Real Field with modulus z^2 + 1)
 cQi*vAA | refused
+MQi==cAA | True
+Qi==K | True
+vQi==K | True
+MQi==cK | True
 Q5==ZZ | True
 Q5+ZZ | ([2, 4, 1, 3], Univariate Quotient Polynomial Ring in r over Finite Field of size 5 with modulus z^2)
 Q5*ZZ | ([2, 0, 0, 2], Univariate Quotient Polynomial Ring in r over Finite Field of size 5 with modulus z^2)
@@ -1402,6 +1447,7 @@ MQ5*cUZ | refused
 MQ5/cUZ | refused
 MQ5+cUZ | refused
 cQ5*vUZ | refused
+MQ5==cUZ | False
 Q5==T | False
 Q5+T | refused
 Q5*T | refused
@@ -1415,6 +1461,7 @@ MQ5*cT | refused
 MQ5/cT | refused
 MQ5+cT | refused
 cQ5*vT | refused
+MQ5==cT | False
 Q5==L | False
 Q5+L | refused
 Q5*L | refused
@@ -1442,6 +1489,7 @@ MQ5*cLT | refused
 MQ5/cLT | refused
 MQ5+cLT | refused
 cQ5*vLT | refused
+MQ5==cLT | False
 Q5==Qi | False
 Q5+Qi | refused
 Q5*Qi | refused
@@ -1543,9 +1591,11 @@ MRIF==cQQ | True
 RIF==U | True
 vRIF==U | True
 MRIF/cU | refused
+MRIF==cU | True
 RIF==UZ | True
 vRIF==UZ | True
 MRIF/cUZ | refused
+MRIF==cUZ | True
 RIF==T | False
 RIF+T | refused
 RIF*T | refused
@@ -1562,6 +1612,7 @@ cRIF*vT | refused
 MRIF==cT | False
 RIF==L | True
 vRIF==L | True
+MRIF==cL | True
 RIF==LT | False
 RIF+LT | refused
 RIF*LT | refused
@@ -1576,8 +1627,10 @@ MRIF/cLT | refused
 MRIF+cLT | refused
 cRIF*vLT | refused
 MRIF==cLT | False
+RIF==Qi | False
 RIF+Qi | refused
 RIF*Qi | refused
+vRIF==Qi | False
 vRIF+Qi | refused
 vRIF.Qi | refused
 vRIF*MQi | refused
@@ -1587,6 +1640,7 @@ MRIF*cQi | refused
 MRIF/cQi | refused
 MRIF+cQi | refused
 cRIF*vQi | refused
+MRIF==cQi | False
 RIF==Q5 | False
 RIF+Q5 | refused
 RIF*Q5 | refused
@@ -1625,15 +1679,19 @@ MRIF/cG | refused
 MRIF+cG | refused
 cRIF*vG | refused
 MRIF==cG | False
+RIF==AA | True
 RIF+AA | ([2, 4, 6, 8], Real Interval Field with 53 bits of precision)
 RIF*AA | ([7, 10, 15, 22], Real Interval Field with 53 bits of precision)
+vRIF==AA | True
 vRIF+AA | ([2, 4], Real Interval Field with 53 bits of precision)
 vRIF.AA | (5, Real Interval Field with 53 bits of precision)
 MRIF*vAA | ([5, 11], Real Interval Field with 53 bits of precision)
 MRIF*cAA | ([2, 4, 6, 8], Real Interval Field with 53 bits of precision)
+MRIF==cAA | True
 RIF==K | False
 RIF+K | refused
 RIF*K | refused
+vRIF==K | False
 vRIF+K | refused
 vRIF.K | refused
 vRIF*MK | refused
@@ -1643,6 +1701,7 @@ MRIF*cK | refused
 MRIF/cK | refused
 MRIF+cK | refused
 cRIF*vK | refused
+MRIF==cK | False
 G==ZZ | True
 G+ZZ | ([2, 4, 1, 3], Finite Field of size 5)
 G*ZZ | ([2, 0, 0, 2], Finite Field of size 5)
@@ -1689,6 +1748,7 @@ vG==UZ | True
 cG*MUZ | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
 MG/cUZ | refused
 cG*vUZ | ([2, 4], Power Series Ring in t over Finite Field of size 5)
+MG==cUZ | True
 G==T | True
 vG==T | True
 cG*MT | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
@@ -1825,6 +1885,7 @@ vAA.U | refused
 cAA*MU | ([2, 4, 6, 8], Power Series Ring in t over Algebraic Real Field)
 MAA/cU | refused
 cAA*vU | ([2, 4], Power Series Ring in t over Algebraic Real Field)
+MAA==cU | True
 AA==UZ | True
 vAA==UZ | False
 vAA+UZ | refused
@@ -1832,6 +1893,7 @@ vAA.UZ | refused
 cAA*MUZ | ([2, 4, 6, 8], Power Series Ring in t over Algebraic Real Field)
 MAA/cUZ | refused
 cAA*vUZ | ([2, 4], Power Series Ring in t over Algebraic Real Field)
+MAA==cUZ | True
 AA==T | False
 AA+T | refused
 AA*T | refused
@@ -1852,6 +1914,7 @@ vAA+L | refused
 vAA.L | refused
 cAA*ML | ([2, 4, 6, 8], Laurent Series Ring in t over Algebraic Real Field)
 cAA*vL | ([2, 4], Laurent Series Ring in t over Algebraic Real Field)
+MAA==cL | True
 AA==LT | False
 AA+LT | refused
 AA*LT | refused
@@ -1866,10 +1929,13 @@ MAA/cLT | refused
 MAA+cLT | refused
 cAA*vLT | refused
 MAA==cLT | False
+AA==Qi | True
+vAA==Qi | False
 vAA+Qi | refused
 vAA.Qi | refused
 cAA*MQi | ([2, 4, 6, 8], Univariate Quotient Polynomial Ring in w over Algebraic Real Field with modulus z^2 + 1)
 cAA*vQi | ([2, 4], Univariate Quotient Polynomial Ring in w over Algebraic Real Field with modulus z^2 + 1)
+MAA==cQi | True
 AA==Q5 | False
 AA+Q5 | refused
 AA*Q5 | refused
@@ -1884,10 +1950,13 @@ MAA/cQ5 | refused
 MAA+cQ5 | refused
 cAA*vQ5 | refused
 MAA==cQ5 | False
+AA==RIF | True
 AA+RIF | ([2, 4, 6, 8], Real Interval Field with 53 bits of precision)
 AA*RIF | ([7, 10, 15, 22], Real Interval Field with 53 bits of precision)
+vAA==RIF | True
 cAA*MRIF | ([2, 4, 6, 8], Real Interval Field with 53 bits of precision)
 cAA*vRIF | ([2, 4], Real Interval Field with 53 bits of precision)
+MAA==cRIF | True
 AA==G | False
 AA+G | refused
 AA*G | refused
@@ -1916,8 +1985,10 @@ MAA/cAA | ([1/2, 1, 3/2, 2], Algebraic Real Field)
 MAA+cAA | ([3, 2, 3, 6], Algebraic Real Field)
 cAA*vAA | ([2, 4], Algebraic Real Field)
 MAA==cAA | True
+AA==K | False
 AA+K | refused
 AA*K | refused
+vAA==K | False
 vAA+K | refused
 vAA.K | refused
 vAA*MK | refused
@@ -1927,6 +1998,7 @@ MAA*cK | refused
 MAA/cK | refused
 MAA+cK | refused
 cAA*vK | refused
+MAA==cK | False
 K==ZZ | True
 K+ZZ | ([2 + O(5^6), 4 + O(5^6), 1 + 5 + O(5^6), 3 + 5 + O(5^6)], 5-adic Field with capped relative precision 6)
 K*ZZ | ([2 + 5 + O(5^6), 2*5 + O(5^6), 3*5 + O(5^6), 2 + 4*5 + O(5^6)], 5-adic Field with capped relative precision 6)
@@ -1955,6 +2027,8 @@ MK/cQQ | ([3 + 2*5 + 2*5^2 + 2*5^3 + 2*5^4 + 2*5^5 + O(5^6), 1 + O(5^6), 4 + 2*5
 MK+cQQ | ([3 + O(5^6), 2 + O(5^6), 3 + O(5^6), 1 + 5 + O(5^6)], 5-adic Field with capped relative precision 6)
 cK*vQQ | ([2 + O(5^6), 4 + O(5^6)], 5-adic Field with capped relative precision 6)
 MK==cQQ | True
+K==U | True
+vK==U | True
 vK+U | ([2 + O(5^6), 4 + O(5^6)], Power Series Ring in t over 5-adic Field with capped relative precision 6)
 vK.U | (5 + O(5^6), Power Series Ring in t over 5-adic Field with capped relative precision 6)
 MK*vU | ([5 + O(5^6), 1 + 2*5 + O(5^6)], Power Series Ring in t over 5-adic Field with capped relative precision 6)
@@ -1962,6 +2036,8 @@ cK*MU | ([2 + O(5^6), 4 + O(5^6), 1 + 5 + O(5^6), 3 + 5 + O(5^6)], Power Series 
 MK/cU | refused
 cK*vU | ([2 + O(5^6), 4 + O(5^6)], Power Series Ring in t over 5-adic Field with capped relative precision 6)
 MK==cU | True
+K==UZ | True
+vK==UZ | True
 vK+UZ | ([2 + O(5^6), 4 + O(5^6)], Power Series Ring in t over 5-adic Field with capped relative precision 6)
 vK.UZ | (5 + O(5^6), Power Series Ring in t over 5-adic Field with capped relative precision 6)
 MK*vUZ | ([5 + O(5^6), 1 + 2*5 + O(5^6)], Power Series Ring in t over 5-adic Field with capped relative precision 6)
@@ -1983,6 +2059,7 @@ MK/cT | refused
 MK+cT | refused
 cK*vT | refused
 MK==cT | False
+K==L | True
 vK==L | True
 vK+L | ([(2 + O(5^6)), (4 + O(5^6))], Laurent Series Ring in t over 5-adic Field with capped relative precision 6)
 vK.L | ((5 + O(5^6)), Laurent Series Ring in t over 5-adic Field with capped relative precision 6)
@@ -2003,6 +2080,8 @@ MK/cLT | refused
 MK+cLT | refused
 cK*vLT | refused
 MK==cLT | False
+K==Qi | True
+vK==Qi | True
 MK==cQi | True
 K==Q5 | False
 K+Q5 | refused
@@ -2021,6 +2100,7 @@ MK==cQ5 | False
 K==RIF | False
 K+RIF | refused
 K*RIF | refused
+vK==RIF | False
 vK+RIF | refused
 vK.RIF | refused
 vK*MRIF | refused
@@ -2048,6 +2128,7 @@ MK==cG | False
 K==AA | False
 K+AA | refused
 K*AA | refused
+vK==AA | False
 vK+AA | refused
 vK.AA | refused
 vK*MAA | refused
@@ -2090,6 +2171,7 @@ k Laurent Series Ring in t over Rational Field cp2 | y^2 - 6*y - 3
 k Laurent Series Ring in t over Rational Field cl | refused
 k Laurent Series Ring in t over Rational Field j | refused
 k Laurent Series Ring in t over Rational Field dim | 1
+k Power Series Ring in t over Rational Field rs | refused
 k Power Series Ring in t over Rational Field z | (True, True, False, False)
 k Power Series Ring in t over Rational Field cp | refused
 k Power Series Ring in t over Rational Field cp2 | y^2 - 6*y - 3

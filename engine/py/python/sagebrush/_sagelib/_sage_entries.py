@@ -478,3 +478,401 @@ def base_extend(obj, R):
         if not (_goes(B, R, _sm._ffmat()) if held else R.has_coerce_map_from(B)):
             raise TypeError("no base extension defined")
     return obj.change_ring(R)
+
+
+# ---- == where the two rings meet in one that no matrix here has: Sage compares the images of both sides in the ring
+# where they meet, and has them unequal where there is none. That ring has a basis over its numbers: the powers of the
+# variables (below the degree of the modulus, for classes), so the coefficients tell, compared where they meet.
+
+_CLASSES = ("ZZ", "QQ", "SR", "nf", "rel", "AA", "QQbar", "num", "mod")
+
+
+def _number_sort(R):
+    """What numbers R has: a class of _ring_class, "padic", "interval", or None for a ring of others."""
+    c = _sm._ffmat()._ring_class(R)
+    return c if c in _CLASSES else "interval" if type(R).__name__ == "RealIntervalField_" else "padic" if _sm._is_padic(R) else None
+
+
+def _built(R):
+    """(sort, ring of the coefficients, names of the variables) of a ring of "poly"nomials, "fractions" of them,
+    "series" or "classes" of polynomials; of "numbers" without names; a "tower" is polynomials over series; None for another."""
+    if _number_sort(R) is not None:
+        return "numbers", R, ()
+    N, t = _sm._ffmat()._numerators(R), type(R).__name__
+    if t in _QUOTIENTS:
+        N = R.cover_ring()
+    elif not (type(N).__name__ in _POWERS):
+        return None
+    names = tuple(map(str, N.gens())) if type(N).__name__ == "MPolynomialRing_" else (str(N.variable_name()),)
+    if type(N).__name__ in ("_TowerRing", "_SeriesPolynomialRing") and (C := _built(N.base_ring())) is not None and C[0] in ("numbers", "poly", "series"):
+        return "tower" if C[0] == "series" else "fractions" if N is not R else "poly", C[1], (str(N.variable_name()), *C[2])
+    sort = "classes" if t in _QUOTIENTS else "fractions" if N is not R else "series" if t == "SeriesRing_" else "poly"
+    return (sort, N.base_ring(), names) if _number_sort(N.base_ring()) is not None else None
+
+
+_POWERS = frozenset(("PolynomialRing_", "PolynomialRing_nf_", "PolynomialRing_ff_", "PolynomialRingInexact", "PolynomialRing_padic_", "MPolynomialRing_", "SeriesRing_", "_TowerRing", "_SeriesPolynomialRing"))
+
+
+def _numbers_meet(A, B):
+    """Whether a ring takes the numbers of A and of B: True, False, or None where that isn't known here."""
+    ff, a, b = _sm._ffmat(), _number_sort(A), _number_sort(B)
+    if A is B or A == B or "ZZ" in (a, b):
+        return True
+    if "padic" in (a, b):
+        # (no canonical map between p-adic and real, algebraic or symbolic numbers, nor into Z/n)
+        return A._p == B._p if a == b else "QQ" in (a, b)
+    if "mod" in (a, b):
+        return a == b and ff._vector_pushout(A, B) is not None
+    if "rel" in (a, b):
+        # (a tower K(b) over K, which has no embedding here)
+        T, K = (A, B) if a == "rel" else (B, A)
+        return b == a and None or "QQ" in (a, b) or (None if _number_sort(K) == "nf" or ff._embedded(T.base_field()) else False)
+    if "interval" in (a, b):
+        # (a rounded number is no interval, _goes)
+        K = B if a == "interval" else A
+        return False if "num" in (a, b) else True if _number_sort(K) != "nf" or ff._embedded(K) else None
+    if {a, b} == {"nf", "num"}:
+        return ff._embedded(A if a == "nf" else B)
+    try:
+        return ff._vector_pushout(A, B) is not None
+    except NotImplementedError:
+        return None
+
+
+def _numbers_below(R):
+    """The numbers from which R is made: the ring of its coefficients' coefficients, and so on."""
+    while _number_sort(R) is None:
+        N = R.cover_ring() if type(R).__name__ in _QUOTIENTS else _sm._ffmat()._numerators(R)
+        N = N.base_ring() if N is R else N
+        if N is R:
+            return _sm._sa().ZZ
+        R = N
+    return R
+
+
+def _rings_meet(R, S, kind):
+    """Whether matrices, or vectors (kind), over R and S have a common ring: True, False, or None."""
+    X, Y = _built(R), _built(S)
+    if X is None or Y is None:
+        return None if _numbers_meet(_numbers_below(R), _numbers_below(S)) is not False else False
+    if X[0] == "numbers":
+        R, S, X, Y = S, R, Y, X
+    (s, A, names), (t, B, others), sa = X, Y, _sm._sa()
+    if s == "numbers":
+        return _numbers_meet(A, B)
+    m = _numbers_meet(A, B)
+    if m is False:
+        return False
+    if t != "numbers" and not set(names) & set(others) and sa.SR not in (A, B):
+        return False  # (polynomials in x and in y)
+    if B is sa.SR and s in ("classes", "series") and A is not sa.SR and t != "series" or A is sa.SR and t in ("classes", "series") and B is not sa.SR and s != "series":
+        return False  # (a class or a series has no symbolic value)
+    if "tower" in (s, t):
+        return m if t == "numbers" else None
+    if kind == "vector" and sa.AA in (A, B):
+        return False  # (Sage has no vectors over a ring made from AA, but matrices)
+    if "classes" in (s, t):
+        return m and _classes_meet(R, S, X, Y, kind) if s == "classes" else m and _classes_meet(S, R, Y, X, kind)
+    if t == "numbers":
+        # (K without an embedding: Sage has a ring for its matrices beside intervals, none for those of K['x'])
+        return False if m is None and _number_sort(B) == "interval" else m
+    if names != others or "fractions" in (s, t) and not {_number_sort(A), _number_sort(B)} <= {"ZZ", "QQ", "padic"}:
+        return None
+    return m
+
+
+def _classes_meet(R, S, X, Y, kind):
+    """_rings_meet for a quotient ring R, whose numbers meet those of S."""
+    (_, A, names), (t, B, others) = X, Y
+    b = {_number_sort(A), _number_sort(B)}
+    if t == "fractions":
+        return False  # (1/f, for the modulus f)
+    if hasattr(R, "defining_ideal"):
+        # (in several variables Sage has such classes only over numbers of fields that aren't towers, and no vectors)
+        if b & {"rel", "AA", "QQbar", "num", "padic", "interval"} or t == "series" or t == "classes" and A is not B and not hasattr(S, "defining_ideal"):
+            return False
+        if kind == "vector" and B is not _sm._sa().ZZ:
+            return None
+        if t == "classes":
+            ff = _sm._ffmat()
+            if hasattr(S, "defining_ideal"):
+                return _goes(S, R, ff) or _goes(R, S, ff)
+            # (where the modulus is in the ideal, Sage's answers follow no rule that we know)
+            return None if set(others) <= set(names) and bool(R(R.cover_ring()(S.modulus())) == 0) else False
+        return True if set(others) <= set(names) else None
+    if hasattr(S, "defining_ideal"):
+        return _classes_meet(S, R, Y, X, kind)
+    if t == "series":
+        return False
+    if "interval" in b:
+        return False  # (intervals, whose sums and products don't distribute, have no classes)
+    if "padic" in b and not _squarefree(R):
+        return False  # (a double root isn't told by the digits)
+    if any((_sm._ffmat()._num_kind(Q) or (True,))[:2] == (False, False) for Q in (A, B)):
+        return None  # (RR, where Sage has no ring though it has one over RDF and CC)
+    if t != "classes":
+        return True if t == "numbers" or set(names) <= set(others) else None
+    g = _common_modulus(R, S, A, B)
+    return None if g is None else g != 1
+
+
+def _squarefree(R):
+    """Whether the modulus of R, over ZZ or QQ, has no double root; False over other numbers."""
+    f = R.modulus()
+    if _number_sort(R.cover_ring().base_ring()) not in ("ZZ", "QQ"):
+        return False
+    f = _sm._sa().QQ["x"](f.list())
+    return f.gcd(f.derivative()).degree() == 0
+
+
+def _common_modulus(R, S, A, B):
+    """The greatest common divisor of the moduli of two quotient rings of polynomials in one variable, over the field
+    that has both rings' numbers: their classes meet in the classes by it (1 where they don't meet). None where that
+    field is another than QQ and GF(p), and for coprime moduli over ZZ and QQ that have a common root modulo a prime."""
+    QQ, a, b = _sm._sa().QQ, _number_sort(A), _number_sort(B)
+    F = QQ if {a, b} <= {"ZZ", "QQ"} else A if a == "mod" and b in ("ZZ", "mod") else B if b == "mod" and a == "ZZ" else None
+    if F is None or F is not QQ and not F.is_field():
+        return None
+    P = F["x"]
+    f, g = (P([F(c) for c in X.modulus().list()]) for X in (R, S))
+    d = f.gcd(g)
+    if F is QQ and a != b and not d.degree() and all(QQ(c).denominator() == 1 for h in (f, g) for c in h.list()) and abs(f.resultant(g)) != 1:
+        return None
+    return d if d.degree() else 1
+
+
+def _terms(x):
+    """(coefficients by monomial, precision, denominator's coefficients) of an element, a monomial being the exponents
+    of its variables; the precision and the denominator are None where x is exact and whole."""
+    t = type(x).__name__
+    if t in ("QuotientElement", "QuotientRingElement"):
+        return _terms(x.lift())
+    if t in ("FractionFieldElement", "MFraction"):
+        (n, _, _), (d, _, _) = _terms(x._num), _terms(x._den)
+        if set(d) <= {()}:
+            c = d[()]
+            return {m: _sm._sa().QQ(v) / c if isinstance(v, (int, _sm._F)) else v / c for m, v in n.items()}, None, None
+        return n, None, d
+    if t == "Series":
+        P, v, p = x.parent(), x.valuation(), x.prec()
+        v = int(v) if isinstance(v, int) else 0  # (or +Infinity, of 0)
+        name = str(P.variable_name())
+        return {_power(name, i): c for i, c in enumerate(x.list(), v if P._laurent else 0)}, int(p) if isinstance(p, int) else None, None
+    if t == "MPolynomial":
+        names = [str(g) for g in x.parent().gens()]
+        return {tuple(sorted((n, int(e)) for n, e in zip(names, es) if e)): c for es, c in x.dict().items()}, None, None
+    if t in _sm._POLYNOMIALS or t == "Polynomial_padic":
+        name = str(x.parent().variable_name())
+        out = {}
+        for i, c in x.dict().items() if hasattr(x, "dict") else enumerate(x.list()):
+            inner, p, _ = _terms(c) if type(c).__name__ in _sm._POLYNOMIALS or type(c).__name__ == "Series" else ({(): c}, None, None)
+            if p is not None:
+                raise ArithmeticError("the terms aren't all known")
+            for m, d in inner.items():
+                out[tuple(sorted((*_power(name, int(i)), *m)))] = d
+        return out, None, None
+    return {(): x}, None, None
+
+
+def _power(name, i):
+    return ((name, i),) if i else ()
+
+
+def _same_number(c, d, A, B):
+    """Whether c of A and d of B, rings of numbers that meet, are equal where they meet; None if that isn't known."""
+    rational = lambda x: isinstance(x, (int, _sm._F)) or type(x).__name__ in ("Integer", "Rational")
+    a, b, sa = _number_sort(A), _number_sort(B), _sm._sa()
+    if rational(d) and not rational(c):
+        c, d, A, B, a, b = d, c, B, A, b, a
+    try:
+        if rational(d):
+            P = A if a == "mod" else B if b == "mod" else sa.QQ
+            return bool(P(c) == P(d))
+        if rational(c):
+            return bool((B.fraction_field() if b == "padic" and not B._field else B)(c) == d) if type(d).__name__ != "Expression" else bool(sa.SR(c) == d)
+        if a == b and a in ("padic", "interval"):
+            return bool(c == d)
+        if "interval" in (a, b):
+            # (an interval equals a number only as a point, which no irrational number has; of a symbolic one we can't tell)
+            if a == "interval":
+                c, a, d = d, b, c
+            if a == "SR" and _rational(c) is None and not c.variables():
+                return bool(c == sa.QQ(d.lower())) if d.lower() == d.upper() else None
+            q = _rational(c)
+            return q is not None and bool(d.parent()(q) == d)
+        return bool(sa.vector(A, [c]) == sa.vector(B, [d]))
+    except _FAILS:
+        return None
+
+
+def _rational(x):
+    try:
+        return _sm._sa().QQ(x)
+    except _FAILS:
+        return None
+
+
+def _same_entry(u, v, A, B, f):
+    """Whether the entries u and v, over the numbers A and B, are equal where they meet, f the modulus there of
+    classes in one variable (its coefficients and the variable) or None. None if that isn't known."""
+    try:
+        (U, p, x), (V, q, y) = _terms(u), _terms(v)
+    except _FAILS:
+        return None
+    if x or y:
+        if x and y or x and set(V) <= {()} and q is None or y and set(U) <= {()} and p is None:
+            return None if x and y else False
+        if not {_number_sort(A), _number_sort(B)} <= {"ZZ", "QQ"}:
+            return None
+        if y:
+            U, V, p, q, x = V, U, q, p, y
+        (name,) = {n for m in (*x, *V) for n, _ in m}
+        low = min((e for m in V for _, e in m), default=0) if q is None else 0
+        if low < 0 or any(e < 0 for m in V for _, e in m):
+            return None
+        W = {}
+        for m, c in V.items():
+            for n, d in x.items():
+                k = _power(name, sum(e for _, e in (*m, *n)))
+                W[k] = W.get(k, 0) + c * d
+        V = W
+    if f is not None:
+        U, V = _reduced(U, *f), _reduced(V, *f)
+        if U is None or V is None:
+            return None
+    n, known = min((k for k in (p, q) if k is not None), default=None), True
+    for m in {**U, **V}:
+        if n is None or sum(e for _, e in m) < n:
+            e = _same_number(U.get(m, 0), V.get(m, 0), A, B)
+            if e is False:
+                return False
+            known = known and e
+    return True if known else None
+
+
+def _reduced(U, f, name):
+    """The coefficients U of a polynomial modulo f, a list of rational or modular numbers, in the variable name."""
+    n, U = len(f) - 1, dict(U)
+    if max((e for m in U for v, e in m if v == name), default=0) > 4096:
+        return None
+    try:
+        while True:
+            m = max(U, key=lambda m: dict(m).get(name, 0), default=())
+            k = dict(m).get(name, 0)
+            if k < n:
+                return U
+            c = U.pop(m)
+            for j in range(n):
+                w = tuple(sorted((*(p for p in m if p[0] != name), *_power(name, k - n + j))))
+                U[w] = U.get(w, 0) - c * f[j]
+    except _FAILS:
+        return None
+
+
+def _same_class(u, v, R, S, I):
+    """Whether u of R and v of S are equal as classes by an ideal of polynomials, which R (0 in I) or S (1 in I) has."""
+    k = 0 if len(I) == 1 and I[0] == 0 or len(I) == 2 and _goes(S, R, _sm._ffmat()) else 1
+    T, w, z = (R, v, u) if k == 0 else (S, u, v)
+    try:
+        w = T(T.cover_ring()(w.lift() if hasattr(w, "lift") and type(w).__name__.startswith("Quotient") else w))
+        return bool(T(z) == w)
+    except _FAILS:
+        return None
+
+
+def _class_and_series(R, A, B, kind, rows, others):
+    """Whether matrices or vectors (kind) over R, classes of polynomials in x, and over a ring of power series in x are
+    equal, or None; A and B are their rings of numbers. The series over a field that has both, by the modulus f of R, are
+    0 unless f(0) = 0; there Sage takes a class for its representative, so that only 0 is 0. Where f(0) = 0 it says
+    False of all but zero matrices, as we always did; that isn't explained by the mathematics."""
+    sorts, unit = {_number_sort(A), _number_sort(B)}, R.modulus()[0] != 0
+    zero = lambda M: all(x == 0 for r in M for x in list.__iter__(r))
+    if unit and sorts <= {"ZZ", "QQ", "nf", "mod", "padic", "AA"}:
+        return zero(rows)
+    if unit and ("num" in sorts or kind == "vector"):
+        return None
+    if kind == "vector" and sorts & {"num", "interval"}:
+        # (with rounded numbers some are equal: none that differ at x = 0)
+        try:
+            same = all(x.lift()[0] - y[0] == 0 for r, s in zip(rows, others) for x, y in zip(list.__iter__(r), list.__iter__(s)))
+        except _FAILS:
+            same = True
+        return None if same else False
+    return False if not (zero(rows) and zero(others)) else kind == "matrix" or None
+
+
+def equal_apart(x, y, missing):
+    """x == y for matrices or vectors, or a matrix and a number, over rings whose common ring has no matrices here:
+    by the coefficients of the entries. Where it isn't known whether there is such a ring, unequal entries tell that
+    x and y are unequal, with one or without; else the error missing.
+
+    EXAMPLES::
+
+        sage: Z.<z> = ZZ['z'].quotient(polygen(ZZ, 'z')^2 - 2); W.<w> = QQ['w'].quotient(polygen(QQ, 'w')^2 + 1); I2 = identity_matrix(QQ, 2)
+        sage: M = matrix([[z, 1], [0, 1]]); O = z^0*matrix(Z, I2); M == 1/2, M == I2, O == I2, O == matrix(W, I2), M in [I2.change_ring(RR), M]
+        (False, False, True, False, True)
+        sage: O == I2.change_ring(GF(7)), O == I2.change_ring(QuadraticField(3)), M == I2.change_ring(SR)
+        (True, True, False)
+        sage: x = polygen(QQ, 'x'); K = Qp(5); matrix([[x, 1], [0, 1]]) == I2.change_ring(K), matrix(QQ['x'], I2) == I2.change_ring(K)
+        (False, True)
+        sage: t = QQ[['t']].gen(); matrix([[t, 1], [0, 1]]) == 0.5
+        False
+        sage: C = GF(5)['x'].quotient(polygen(GF(5))^2 + 3); vector(C, [1, 0]) == vector(GF(5)[['x']], [1, 0]), vector(C, [0, 0]) == vector(GF(5)[['x']], [1, 0])
+        (False, True)
+    """
+    ff = _sm._ffmat()
+    shape = lambda v: ("matrix", v.base_ring(), v._rows, v.ncols()) if type(v).__name__ == "PadicMatrix" else ff._shape(v)
+    a, b = shape(x), shape(y)
+    if a is None or b is None or a[0] == "scalar":
+        raise missing
+    kind, R, rows, ncols = a
+    S, others = b[1], b[2]
+    if b[0] != "scalar" and (kind, len(rows), ncols) != (b[0], len(others), b[3]) or b[0] == "scalar" and (kind == "vector" or len(rows) != ncols):
+        raise missing
+    X, Y = _built(R), _built(S)
+    if (X is None or Y is None) and _rings_meet(R, S, kind) is False:
+        return False
+    if X is None or Y is None or X[0] == Y[0] == "numbers" and not {_number_sort(R), _number_sort(S)} & {"interval", "padic"}:
+        raise missing
+    known = _rings_meet(R, S, kind)
+    A, B, f = X[1], Y[1], None
+    Q = [T for T, (s, *_) in ((R, X), (S, Y)) if s == "classes" and not hasattr(T, "defining_ideal")]
+    if Q and "series" in (X[0], Y[0]) and X[2] == Y[2]:
+        # (Sage has a ring for the two, 0 mostly, where the classes' numbers are a field and the series have no 1/x)
+        m, AA, SR = _numbers_meet(A, B), _sm._sa().AA, _sm._sa().SR
+        if m is False or any(getattr(T, "_laurent", False) for T in (R, S)):
+            return False
+        if b[0] == "scalar":
+            if A is B:
+                return False
+            raise missing
+        if not Q[0].cover_ring().base_ring().is_field() or A is not B and AA in (A, B) or kind == "matrix" and SR in (A, B):
+            return False
+        same = _class_and_series(Q[0], A, B, kind, *((rows, others) if X[0] == "classes" else (others, rows)))
+        if same is None or same and m is None:
+            raise missing
+        return same
+    if Q and set(X[2]) & set(Y[2]):
+        f = _common_modulus(*Q, A, B) if len(Q) == 2 else Q[0].modulus()
+        if f is None or f == 1 and b[0] == "scalar" and S.cover_ring().base_ring() is _sm._sa().ZZ:
+            raise missing  # (nor is it known beside a number that is a class by a coprime modulus)
+    if known is False:
+        return False
+    if f is not None:
+        f = f.list()
+        if f[-1] != 1:
+            f = [(_sm._sa().QQ(c) if isinstance(c, (int, _sm._F)) else c) / f[-1] for c in f]
+        f = f, str(Q[0].cover_ring().variable_name())
+    I = [k for k, T in enumerate((R, S)) if hasattr(T, "defining_ideal")]
+    for i, r in enumerate(rows):
+        s = others[i] if b[0] != "scalar" else [y if i == j else 0 for j in range(ncols)]
+        for u, v in zip(list.__iter__(r), list.__iter__(s)):
+            e = _same_class(u, v, R, S, I) if I and X[2] and Y[2] else None
+            if e is None and (not I or len(I) == 1 and set(_terms((v, u)[I[0]])[0]) <= {()}):
+                e = _same_entry(u, v, A, B, f)
+            if e is False:
+                return False
+            known = known and e
+    if known:
+        return True
+    raise missing

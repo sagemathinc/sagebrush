@@ -109,6 +109,11 @@
   "owner": "symbolic linear algebra",
   "reason": "the echelon form over a power series ring keeps a non-unit pivot (Sage does too); rref() answers over the fractions; not a cap"
  },
+ "lib/_sage_matrix_sr.py :: _space_over :: NotImplementedError: the row space of a matrix over Power Series Ring in t over Rational Field is not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
  "lib/_sage_matrix_sr.py :: _sr_guard :: \"\"\"A symbolic r x w workspace: at most _SR_MAX rows and columns.\"\"\" #0": {
   "class": "2",
   "disposition": {
