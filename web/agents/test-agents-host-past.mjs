@@ -400,7 +400,8 @@ try {
   ok("HP-end-still", i11.by < 1 && stayed(x11, await places()), "…and what's being read stays where it is", { ...i11, x11, now: await places() });
   await anew();
   const n12 = (await answers()).length;
-  await ev(`(document.querySelector("#log").scrollTop = 900, true)`);
+  // (a person's scroll begins with their wheel or finger: from then on the page doesn't bring the chat back to where it was left)
+  await ev(`(() => { const l = document.querySelector("#log"); l.dispatchEvent(new WheelEvent("wheel", { bubbles: true })); l.scrollTop = 900; return true; })()`);
   const x12 = await places();
   await sleep(200);
   const n13 = (await answers()).length;
