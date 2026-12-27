@@ -530,7 +530,7 @@ export class Machine extends CoreMachine {
     const g = this.top(); if (this.boxText(g)) return; g.named = true;
     for (const x of this.groups) g.let = x.kind === "math" || (g.let && !this.boxText(x));
   }
-  emitTok(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
+  emitTok(t) { if (++this.nev > MAX_EVENTS) this.tooMuch(); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
   //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
   loadOwner(kind, name, opts = "") {
@@ -590,7 +590,7 @@ export class Machine extends CoreMachine {
   lentName(nm) { return this.getS("lent:" + nm) ?? (this.lent.has(nm) ? nm : undefined); }
   loaded(kind, name) { return !!this.getS("ld:" + kind + ":" + name); }
   exprBad(text) { this.mark({ k: "err", code: "expr", text }); }
-  mark(o) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(o); this.reserve(32); }
+  mark(o) { if (++this.nev > MAX_EVENTS) this.tooMuch(); this.ev.push(o); this.reserve(32); }
   // where an item's command was read (R3.1-1 "at"): each frame's read point, bottom up, the main file's relative to H
   // (so an edit above doesn't move it)
   placeOf() {
@@ -738,7 +738,14 @@ export class Machine extends CoreMachine {
   numeric(f) { const was = this.inNum; this.inNum = true; try { return f(); } finally { this.inNum = was; } }
   noNumber() { this.mark({ k: "lists" }); this.pushList(this.str2toks("0")); }
   mean(t) { const m = super.mean(t); return m === undefined && this.inNum ? (t === this.valTok ? VALUE : this.numCs?.(t)) : m; }
-  charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
+  // (a macro that never ends reads nothing more of the source: only a run that has got no further in it, for
+  //  TIME_LIMIT_MS or MAX_EVENTS pieces of output, is stopped; a long document's is not)
+  charge(n) {
+    super.charge(n); if (this.sincePoll !== 0) return;
+    if (this.timeSrc !== this.srcTokens) { this.timeSrc = this.srcTokens; this.deadline = Date.now() + TIME_LIMIT_MS; }
+    else if (Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME");
+  }
+  tooMuch() { if (this.outSrc === this.srcTokens) throw new BoundError("E-BOUND-OUTPUT", "events"); this.outSrc = this.srcTokens; this.nev = 1; }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") { this.top().at = this.ev.length; this.mark({ k: "o" }); } }
   // (a } or \egroup too many, which TeX goes on without: no brace is open, or the last group is \begingroup's. In a
   //  command's argument the } is that argument's end, whatever was left open in it)
