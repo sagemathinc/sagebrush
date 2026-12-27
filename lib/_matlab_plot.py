@@ -310,9 +310,18 @@ class GObj(_m.HandleObj):
         except _m.MatlabError:
             # (MATLAB's objects have many more properties than are modeled here:
             # one set is kept, so that get returns it, and has no effect on the drawing)
-            k = name
-            self.props[k] = None
-        self.set_prop(k, _converted(self, k, value))
+            k = None
+        keep = dict(self.props)
+        try:
+            if k is None:
+                k = name
+                self.props[k] = None
+            self.set_prop(k, _converted(self, k, value))
+        except BaseException:
+            # (a refused value leaves every property as it was)
+            self.props.clear()
+            self.props.update(keep)
+            raise
         self.touch()
         for g in _AFTER:
             g()

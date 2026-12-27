@@ -2090,7 +2090,7 @@ def _transposed(a):
             raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
         pos = np.arange(len(a.a)).reshape(d[1], d[0]).T.reshape(-1)
         return a._like(a.a[pos], (d[1], d[0]))
-    if t is float or t is bool or t is complex or t is Obj:
+    if t is float or t is bool or t is complex or t is Obj or isinstance(a, HandleObj):
         return a
     if t is np.ndarray:
         if a.ndim > 2:
@@ -4459,6 +4459,40 @@ def _new_field(name):
     return name
 
 
+def _set_part(obj, name, path, i, v):
+    """obj.name(...) = v of a handle object (path from i on): the property is set to its value with that part changed; when
+    it is read-only, or refuses the new value, it keeps the one it has"""
+    inner = obj.mget(name)
+    if isinstance(inner, HandleObj) or name.lower() == "userdata":
+        nv = _asg(inner, path, i, v)
+        if nv is not inner or type(nv) is np.ndarray or getattr(obj, "sets_parts", False):
+            obj.mset(name, nv)
+        return
+    if type(inner) is np.ndarray and i == len(path) - 1 and path[i][0] == "p":
+        # (an array's elements change in place, which costs nothing for its size, and are put back if they are refused;
+        # an array that grows is a new one)
+        at = path[i][1]
+        old = None
+        grows = len(at) == 1 and type(at[0]) is float and at[0] > inner.size
+        if not grows:
+            try:
+                old = cp(index(inner, at))
+            except MatlabError:
+                inner = cp(inner)
+        nv = _asg(inner, path, i, v)
+        try:
+            obj.mset(name, nv)
+        except BaseException:
+            if nv is inner and old is not None:
+                _assign_paren(inner, at, old)
+            raise
+        return
+    nv = _asg(cp(inner), path, i, v)
+    if type(nv) is not HandleArr or type(inner) is not HandleArr or nv.shape != inner.shape \
+            or any(a is not b for a, b in zip(nv.a, inner.a)):
+        obj.mset(name, nv)
+
+
 def _asg(cur, path, i, v):
     kind, arg = path[i]
     last = i == len(path) - 1
@@ -4480,10 +4514,7 @@ def _asg(cur, path, i, v):
         if last:
             cur.mset(arg, v)
         else:
-            inner = cur.mget(arg)
-            nv = _asg(inner, path, i + 1, v)
-            if nv is not inner or type(nv) is np.ndarray or getattr(cur, "sets_parts", False):
-                cur.mset(arg, nv)
+            _set_part(cur, arg, path, i + 1, v)
         return cur
     if kind == "f" and type(cur) is HandleArr:
         if not last:
