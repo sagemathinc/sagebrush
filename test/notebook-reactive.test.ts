@@ -573,6 +573,21 @@ test("a file update while reattaching a running cell still delivers that run, wi
   assert.ok(nb.r.stale.has("c1"));
 });
 
+test("a reader replaced while reconnecting stays stale on a later Run of its writer", async () => {
+  const nb = await shared(["x = 1; print(x)", "print(x + 1)"]);
+  const sent: string[] = [];
+  nb.r.host.execute = async (_id, code) => { sent.push(code); return { ok: true, ms: 1 }; };
+  const back = nb.r.run(["c0"], { goesOn: { readers: true } });
+  nb.write(1, "print(88)");
+  await back;
+  assert.deepEqual(sent, ["x = 1; print(x)"]);
+  await nb.r.run(["c0"]);
+  assert.deepEqual(sent, ["x = 1; print(x)", "x = 1; print(x)"]);
+  assert.ok(nb.r.stale.has("c1"));
+  await nb.r.run(["c1"]);
+  assert.equal(sent.at(-1), "print(88)");
+});
+
 test("what a waiting Run leaves alone is decided once: no later round runs it, nothing else is touched", async () => {
   // Run all, Run stale: what runs doesn't bring back a cell below it that was left alone
   for (const how of ["all", "stale"]) {

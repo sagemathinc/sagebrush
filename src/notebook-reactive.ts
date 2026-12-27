@@ -1232,6 +1232,9 @@ export class Reactive {
       const before = seen;
       if (cells.length !== before.size || cells.some((c) => !before.has(c.id) || before.get(c.id)?.version !== c.version)) {
         this.goesOn.readers = false;
+        // The running cells keep their old source for this attachment only. A reader replaced
+        // meanwhile must still wait for its new source to be submitted, even on a later Run.
+        for (const c of cells) if (before.get(c.id)?.version !== c.version && !ids.includes(c.id)) this.waitsForRun.add(c.id);
         cells = cells.map((c) => ids.includes(c.id) ? { ...c, ...before.get(c.id) } : c);
       }
       seen = undefined;
