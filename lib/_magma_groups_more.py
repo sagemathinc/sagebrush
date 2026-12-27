@@ -127,7 +127,8 @@ def iterate(G):
 def Set(*args):
     _want("Set", args, "G")
     G = args[0]
-    _g._admit_points(_g.order(G) * G._n)
+    size = _g.order(G)
+    _g._admit_points(max(size, size * (G._n + 25) // 130))  # (an element of degree n takes some 8n + 200 bytes, as one of a collection up to n = 105)
     return MSet(iterate(G), universe=G)
 
 
@@ -273,6 +274,12 @@ def image(x, g, pos=None, where="'^'"):
     """x^g for a set, a sequence or a tuple of points, or of such, however deep."""
     show_points(g)
 
+    def among(items, y):
+        # (the images' own: conjugates lie in g's group, not in the subgroup y's elements are from; none keep y's)
+        if not items:
+            return _m._declared(y)
+        return items[0].G if isinstance(items[0], _MPerm) else None
+
     def one(y):
         if _int(y) and 1 <= y <= g.G._n:
             return g.images[y - 1]
@@ -281,9 +288,11 @@ def image(x, g, pos=None, where="'^'"):
         if isinstance(y, (MSeq, MRange)):
             if any(z is _m._UNDEF for z in y):
                 raise MagmaError("a sequence with undefined entries to the power of a permutation is not supported yet", "'^'", True, pos)
-            return MSeq([one(z) for z in y], _m._declared(y))
+            items = [one(z) for z in y]
+            return MSeq(items, among(items, y))
         if isinstance(y, MSet):
-            return MSet([one(z) for z in y], y.kind, _m._declared(y))
+            items = [one(z) for z in y]
+            return MSet(items, y.kind, among(items, y))
         if type(y) is MTuple:
             return MTuple(one(z) for z in y)
         raise MagmaError("Cannot apply permutation to this object", where, True, pos)
@@ -295,8 +304,6 @@ def _frozen(x):
     """x, a point or a collection of such, as a dictionary key: equal for equal ones."""
     if isinstance(x, MSet):
         items = [_frozen(y) for y in x.items] if x.kind != "multi" else [_frozen(y) for y in x]
-        if x.kind == "indexed":
-            return (x.kind,) + tuple(items)
         return (x.kind, frozenset((y, items.count(y)) for y in items) if x.kind == "multi" else frozenset(items))
     if isinstance(x, (MSeq, MRange, MTuple)):
         return (type(x) is MTuple,) + tuple(_frozen(y) for y in x)
@@ -311,7 +318,7 @@ def orbit(G, x, where, pos=None):
     gens = [_MPerm(G, g) for g in _used(G)] or [G._identity()]
     if _int(x) and 1 <= x <= G._n:
         return _g._gset(_g._orbit_points(G, x))
-    out = [x]
+    out = [image(x, G._identity(), pos, where)]
     seen = {_frozen(x)}
     for y in out:
         for g in gens:
@@ -329,6 +336,8 @@ def Orbit(*args):
         raise _bad_types("Orbit", args, _m._call_pos("Orbit"))
     if isinstance(args[1], (MSeq, MRange, MSet, MTuple)):
         return orbit(*args, "'Orbit'", _m._call_pos("Orbit"))
+    if isinstance(args[1], _MPerm):
+        raise MagmaError("Orbit of an element of a group is not supported yet", "'Orbit'", True, _m._call_pos("Orbit"))
     return _g.orbit(*args)
 
 
@@ -602,7 +611,7 @@ def IsPerfect(*args):
 
 def _prime_power(n):
     """(p, d) with n = p^d, or None."""
-    f = list(_m.Factorization(n))
+    f = _m._first(_m.Factorization(n))
     return (int(f[0][0]), int(f[0][1])) if len(f) == 1 else None
 
 
