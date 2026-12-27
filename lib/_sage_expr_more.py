@@ -1407,7 +1407,7 @@ def _limit_exponentials(f, v, a):
 
 def _rate_sign(b, rate, up):
     """The sign of rate*log(b), so that b^(rate*v) grows with v (1) or decreases (-1), 0 for a constant, or None if the
-    assumptions don't tell.  A b that can be negative or 0 counts only where the power goes to 0 (abs(b) < 1)."""
+    assumptions don't tell.  A b that can be negative or 0 counts only where the power goes to 0 (abs(b) < 1, or > 1)."""
     r = _E._const_sign(rate) if not rate.variables() else 1 if bool(rate > 0) else -1 if bool(rate < 0) else None
     if r == 0:
         return 0
@@ -1418,7 +1418,7 @@ def _rate_sign(b, rate, up):
     if not b.variables():
         s = _E._const_sign(b - 1) if _E._const_sign(b) == 1 else None
         return None if s is None else s * r
-    if bool(b > 1):
+    if bool(b > 1) or r == -up and bool(abs(b) > 1):
         return r
     if bool(b < 1) and (bool(b > 0) or r == up and bool(b > -1)):
         return -r

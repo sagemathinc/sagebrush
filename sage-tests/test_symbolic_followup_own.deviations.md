@@ -23,5 +23,9 @@
 | `RIF(zeta(3))`, `RIF(real(gamma(1+I)))` | `1.202056903159594?`, `TypeError` | `1.202056903159595?`, `0.4980156681183561?` | Another interval about the same number; the part is real |
 | `assume(a > -1, a < 0)`; `limit(a^x, x=-oo)`, with `+ 3`, with a minus sign; `assume(a > 0, a < 1)`; `limit((-a)^x, x=-oo)`; `assume(abs(a) > 1)`; `limit(a^x, x=oo)` | `Infinity` | `ValueError` | The power has no limit; its size grows |
 | `assume(abs(a) > 1, a > 0)`; `limit(a^x, x=oo)` and the like | `ValueError` | `+Infinity`, `0`, `0` | `a` is more than 1 |
+| `assume(a, 'real', abs(a) > 1)` or `assume(abs(a) > 1, a < 0)`; `limit(a^(-x), x=oo)`, `limit(a^x, x=-oo)` | `ValueError` | `0` | The size of the power goes to 0, whatever the sign of `a`. With `abs(a) > 1` alone it is `0` in both |
+| `(sin(f, hold=True) + g)(2, 3)` for `f(x) = 0`, `g(y) = y^2`, and with `log(f, hold=True)` for `f(x) = 1` | `9` | `sin(0) + 9`, `log(1) + 9` | Sage ignores `hold=True` for a callable expression. The arguments are `(x, y)` in both, and `unhold()` keeps them |
+| `erf(f)`, `arctan2(f, h)`, `polylog(2, f)`, `erf(f, hold=True)`, for callable expressions `f` and `h` | `TypeError` | a callable expression | As for `sin(f)`; also where the value is 0 |
+| `zeta(1 + 1/10^25).n(60)`, `zeta(1 - 1/10^25).n(80)` | `TypeError` | `1.0000000000000000e25`, `-1.0000000000000000000000e25` | $\zeta(1+t)$ is $1/t+\gamma$ up to a multiple of $t$ |
 | `solve(x*(exp(x) - 2)*sqrt(x - 1) == 0, x)` | `[x == 0, x == 1, x == log(2)]` | the equation | These aren't all solutions. `explicit_solutions=True` gives the three |
 | `solve((x + 3)*(cos(x) - 1)*(exp(I*x) - 1) == 0, x)`, `solve(x*(exp(x) - 2)*(cos(x) - x) == 0, x, explicit_solutions=True)` | one solution of each factor | also `x == 2*pi*z` and `x == 2*I*pi*z + log(2)` for the integers `z` | All solutions of the factors that can be solved |

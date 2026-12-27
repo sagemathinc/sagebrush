@@ -143,3 +143,30 @@ T('sin(0,hold=True)*2+x, (sin(0,hold=True)*2+x).unhold(), exp(0,hold=True), exp(
 T('zeta(2,hold=True), zeta(2,hold=True).unhold(), sin(cos(0,hold=True)), arctan2(1,1,hold=True), log(1.0,hold=True)+1', lambda: (zeta(2,hold=True), zeta(2,hold=True).unhold(), sin(cos(0,hold=True)), arctan2(1,1,hold=True), log(1.0,hold=True)+1))
 T('bool(gamma(3,hold=True)==2), log(1,hold=True).n(100), erf(0,hold=True).n(), sin(pi,hold=True).simplify()', lambda: (bool(gamma(3,hold=True)==2), log(1,hold=True).n(100), erf(0,hold=True).n(), sin(pi,hold=True).simplify()))
 T('factorial(3,hold=True), factorial(3,hold=True).unhold(), log(e^x,hold=True), log(AA(1),hold=True)', lambda: (factorial(3,hold=True), factorial(3,hold=True).unhold(), log(e^x,hold=True), log(AA(1),hold=True)))
+
+# a callable expression whose value is 0 keeps its arguments
+zero(x) = 0
+one(x) = 1
+right(x) = pi/2
+even(x) = -2
+square(y) = y^2
+T('(sin(zero)+square).arguments(), (sin(zero)+square)(2,3), (sin(zero)+square).gradient()(2,3)', lambda: ((sin(zero)+square).arguments(), (sin(zero)+square)(2,3), (sin(zero)+square).gradient()(2,3)))
+T('(log(one)+square).arguments(), (log(one)+square)(2,3), (log(one)+square).gradient()(2,3)', lambda: ((log(one)+square).arguments(), (log(one)+square)(2,3), (log(one)+square).gradient()(2,3)))
+T('(cos(right)+square).arguments(), (cos(right)+square)(2,3), (cos(right)+square).gradient()(2,3)', lambda: ((cos(right)+square).arguments(), (cos(right)+square)(2,3), (cos(right)+square).gradient()(2,3)))
+T('(zeta(even)+square).arguments(), (zeta(even)+square)(2,3), (zeta(even)+square).gradient()(2,3)', lambda: ((zeta(even)+square).arguments(), (zeta(even)+square)(2,3), (zeta(even)+square).gradient()(2,3)))
+T('(log_gamma(one)+square).arguments(), (log_gamma(one)+square)(2,3), (log_gamma(one)+square).gradient()(2,3)', lambda: ((log_gamma(one)+square).arguments(), (log_gamma(one)+square)(2,3), (log_gamma(one)+square).gradient()(2,3)))
+T('sin(zero), log(one), cos(right), zeta(even), sin(sin(zero)), sin(zero).arguments(), bool(sin(zero))', lambda: (sin(zero), log(one), cos(right), zeta(even), sin(sin(zero)), sin(zero).arguments(), bool(sin(zero))))
+T('(sin(zero)*square+cos(right)).arguments(), (sin(zero)-square)(2,3), (abs(log(one))+square)(2,3)', lambda: ((sin(zero)*square+cos(right)).arguments(), (sin(zero)-square)(2,3), (abs(log(one))+square)(2,3)))
+
+# a base with abs(a) > 1 in a power that goes to 0
+T('assume(abs(a)>1) ;; limit(a^(-x),x=oo), limit(a^x,x=-oo), limit((-a)^(-x),x=oo), limit(a^(-x)+3,x=oo), limit(x*a^(-x),x=oo)', lambda: (limit(a^(-x),x=oo), limit(a^x,x=-oo), limit((-a)^(-x),x=oo), limit(a^(-x)+3,x=oo), limit(x*a^(-x),x=oo)), (abs(a)>1,))
+T('assume(a<-1) ;; limit(a^(-x),x=oo), limit(a^x,x=-oo), limit((2*a)^(-x),x=oo)', lambda: (limit(a^(-x),x=oo), limit(a^x,x=-oo), limit((2*a)^(-x),x=oo)), (a<-1,))
+T('assume(abs(a)>=1) ;; limit(a^(-x),x=oo)', lambda: (limit(a^(-x),x=oo)), (abs(a)>=1,))
+T('assume(abs(a)>1) ;; limit(a^(-x)*exp(x),x=oo)', lambda: (limit(a^(-x)*exp(x),x=oo)), (abs(a)>1,))
+
+# log(e^c) with a c that isn't real, and an assumption about abs(a) in the place of another
+T('log(exp(5*I)), log(exp(2+7*I))', lambda: (log(exp(5*I)), log(exp(2+7*I))))
+T('[assume(abs(a)<1), bool(a<3), forget(abs(a)<1), assume(abs(a)<5), bool(a<3), bool(a<6)]', lambda: ([assume(abs(a)<1), bool(a<3), forget(abs(a)<1), assume(abs(a)<5), bool(a<3), bool(a<6)]))
+
+# zeta far to the left
+T('RealField(100)(zeta(-20000/3).n(300)), RealField(100)(zeta(-6001/3).n(200)), ComplexField(80)(zeta(-1001/3+I).n(200))', lambda: (RealField(100)(zeta(-20000/3).n(300)), RealField(100)(zeta(-6001/3).n(200)), ComplexField(80)(zeta(-1001/3+I).n(200))))

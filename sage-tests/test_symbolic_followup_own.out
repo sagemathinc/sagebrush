@@ -35,3 +35,12 @@ assume(abs(a)>1, a>0) ;; limit(a^x,x=oo), limit(a^x,x=-oo), limit((1/a)^x,x=oo) 
 solve(x*(exp(x)-2)*sqrt(x-1)==0,x) -> [0 == sqrt(x - 1)*x*e^x - 2*sqrt(x - 1)*x]
 [str(s).replace(str(s.variables()[-1]),'z') if len(s.variables())>1 else str(s) for s in solve((x+3)*(cos(x)-1)*(exp(I*x)-1)==0,x)] -> ['x == 2*pi*z', 'x == -3']
 len(solve(x*(exp(x)-2)*(cos(x)-x)==0,x,explicit_solutions=True)) -> 2
+assume(a, 'real', abs(a)>1) ;; limit(a^(-x),x=oo), limit(a^x,x=-oo) -> (0, 0)
+assume(abs(a)>1, a<0) ;; limit(a^(-x),x=oo) -> 0
+(sin(zero,hold=True)+square).arguments(), (sin(zero,hold=True)+square)(2,3), (sin(zero,hold=True)+square).gradient()(2,3) -> ((x, y), sin(0) + 9, (0, 6))
+(log(one,hold=True)+square).arguments(), (log(one,hold=True)+square)(2,3), (log(one,hold=True)+square).gradient()(2,3) -> ((x, y), log(1) + 9, (0, 6))
+(erf(zero)+square).arguments(), (erf(zero)+square)(2,3), (erf(zero)+square).gradient()(2,3) -> ((x, y), 9, (0, 6))
+(arctan2(zero,one)+square).arguments(), (arctan2(zero,one)+square)(2,3), (arctan2(zero,one)+square).gradient()(2,3) -> ((x, y), 9, (0, 6))
+(polylog(2,zero)+square).arguments(), (polylog(2,zero)+square)(2,3), (polylog(2,zero)+square).gradient()(2,3) -> ((x, y), 9, (0, 6))
+sin(zero,hold=True), erf(zero,hold=True).unhold(), (sin(zero,hold=True)+square).unhold().arguments() -> (x |--> sin(0), x |--> 0, (x, y))
+zeta(1+1/10^25).n(60), zeta(1-1/10^25).n(80) -> (1.0000000000000000e25, -1.0000000000000000000000e25)

@@ -4409,10 +4409,13 @@ def _gamma(q, prec):
         shift += 1
     # log Gamma(x) = (x - 1/2) log x - x + log(2 pi)/2 + sum B_2k / (2k (2k-1) x^(2k-1))
     lg = (x - R(_F(1, 2))) * x.log() - x + (2 * R.pi()).log() / 2
-    B = _bernoulli_list(2 * N + 2)
+    # (about prec/10 terms count for an x of 0.35*prec; the list of all N took 11 times as long)
+    B = _bernoulli_list(2 * min(N, prec // 8 + 10))
     xp = x
     x2 = x * x
     for k in range(1, N):
+        if 2 * k >= len(B):
+            B = _bernoulli_list(2 * min(N, 2 * k))
         t = R(B[2 * k]) / (R(2 * k * (2 * k - 1)) * xp)
         lg = lg + t
         xp = xp * x2

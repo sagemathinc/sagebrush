@@ -7354,7 +7354,8 @@ def _function(name, numeric=None, cnumeric=None):
         else:
             _check_call(name, args, kw)
             _no_strings(args)
-        r = _lifted(f, args, kw) or _held_call(name, args, kw)
+        r = _lifted(f, args, kw)
+        r = _held_call(name, args, kw) if r is None else r   # (a callable with the value 0 is false)
         if r is not None:
             return r
         if len(args) == 1 and not kw and type(args[0]).__name__ in ("ComplexNumber", "_WideComplex"):
@@ -7497,7 +7498,8 @@ def _special_function(name, nargs=(1,)):
         if len(args) not in nargs:
             raise TypeError("%s() takes %s arguments (%d given)" % (name, " or ".join(map(str, nargs)), len(args)))
         _no_strings(args)
-        r = _lifted(f, args, kw) or _held_call(name, args, kw)
+        r = _lifted(f, args, kw)
+        r = _held_call(name, args, kw) if r is None else r   # (a callable with the value 0 is false)
         if r is not None:
             return r
         if name == "zeta" and type(args[0]) is not bool and isinstance(args[0], int) and args[0] < 0 and args[0] % 2 == 0:

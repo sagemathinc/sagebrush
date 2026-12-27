@@ -449,7 +449,8 @@ def _gamma_or_zeta(name, z, W):
         if 4 * x < -1:
             if n > 10 ** 4:
                 raise ValueError("too far to the left")
-            m += 1 << int(3 + (1.5708 * (float(y) + 0.25) + math.lgamma(1.25 - float(x))) / 0.6931)
+            # (|zeta(1 - t)| <= 2*(2*pi)^-re(t)*exp(pi*|im(t)|/2)*gamma(re(t))*zeta(3/2) for re(t) >= 3/2)
+            m += 1 << max(0, int(4 + (1.5708 * (float(y) + 0.25) + math.lgamma(1.25 - float(x)) - 1.8378 * (0.75 - float(x))) / 0.6931))
         r = 2 * h * m / c + (size + m) / (1 << (W - 4))
     parts = [_tidy(t, r) for t in parts]
     return parts[0], parts[1] if len(parts) == 2 else _ZERO

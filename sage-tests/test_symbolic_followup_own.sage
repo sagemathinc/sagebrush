@@ -71,3 +71,21 @@ T('assume(abs(a)>1, a>0) ;; limit(a^x,x=oo), limit(a^x,x=-oo), limit((1/a)^x,x=o
 T('solve(x*(exp(x)-2)*sqrt(x-1)==0,x)', lambda: (solve(x*(exp(x)-2)*sqrt(x-1)==0,x)))
 T("[str(s).replace(str(s.variables()[-1]),'z') if len(s.variables())>1 else str(s) for s in solve((x+3)*(cos(x)-1)*(exp(I*x)-1)==0,x)]", lambda: ([str(s).replace(str(s.variables()[-1]),'z') if len(s.variables())>1 else str(s) for s in solve((x+3)*(cos(x)-1)*(exp(I*x)-1)==0,x)]))
 T('len(solve(x*(exp(x)-2)*(cos(x)-x)==0,x,explicit_solutions=True))', lambda: (len(solve(x*(exp(x)-2)*(cos(x)-x)==0,x,explicit_solutions=True))))
+
+# a real base with abs(a) > 1 in a power that goes to 0
+T("assume(a, 'real', abs(a)>1) ;; limit(a^(-x),x=oo), limit(a^x,x=-oo)", lambda: (limit(a^(-x),x=oo), limit(a^x,x=-oo)), (a, 'real'), (abs(a)>1,))
+T('assume(abs(a)>1, a<0) ;; limit(a^(-x),x=oo)', lambda: (limit(a^(-x),x=oo)), (abs(a)>1,), (a<0,))
+
+# a callable expression whose value is 0 keeps its arguments
+zero(x) = 0
+one(x) = 1
+square(y) = y^2
+T('(sin(zero,hold=True)+square).arguments(), (sin(zero,hold=True)+square)(2,3), (sin(zero,hold=True)+square).gradient()(2,3)', lambda: ((sin(zero,hold=True)+square).arguments(), (sin(zero,hold=True)+square)(2,3), (sin(zero,hold=True)+square).gradient()(2,3)))
+T('(log(one,hold=True)+square).arguments(), (log(one,hold=True)+square)(2,3), (log(one,hold=True)+square).gradient()(2,3)', lambda: ((log(one,hold=True)+square).arguments(), (log(one,hold=True)+square)(2,3), (log(one,hold=True)+square).gradient()(2,3)))
+T('(erf(zero)+square).arguments(), (erf(zero)+square)(2,3), (erf(zero)+square).gradient()(2,3)', lambda: ((erf(zero)+square).arguments(), (erf(zero)+square)(2,3), (erf(zero)+square).gradient()(2,3)))
+T('(arctan2(zero,one)+square).arguments(), (arctan2(zero,one)+square)(2,3), (arctan2(zero,one)+square).gradient()(2,3)', lambda: ((arctan2(zero,one)+square).arguments(), (arctan2(zero,one)+square)(2,3), (arctan2(zero,one)+square).gradient()(2,3)))
+T('(polylog(2,zero)+square).arguments(), (polylog(2,zero)+square)(2,3), (polylog(2,zero)+square).gradient()(2,3)', lambda: ((polylog(2,zero)+square).arguments(), (polylog(2,zero)+square)(2,3), (polylog(2,zero)+square).gradient()(2,3)))
+T('sin(zero,hold=True), erf(zero,hold=True).unhold(), (sin(zero,hold=True)+square).unhold().arguments()', lambda: (sin(zero,hold=True), erf(zero,hold=True).unhold(), (sin(zero,hold=True)+square).unhold().arguments()))
+
+# the bound of zeta's derivative beside its pole
+T('zeta(1+1/10^25).n(60), zeta(1-1/10^25).n(80)', lambda: (zeta(1+1/10^25).n(60), zeta(1-1/10^25).n(80)))
