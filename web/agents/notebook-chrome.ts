@@ -476,13 +476,12 @@ export function notebookChrome(o: {
       if (now !== whose && whose !== null) return false;
       // (or its file was renamed while another account was in: the history it has under its new name)
       if (now === whose && !elsewhere) return true;
-      const was = whose;
       whose = now; elsewhere = false;
       if (!begun) return true;
-      const at = key, first = before(), n = ++turn;
+      const at = key, first = before(), n = ++turn, old = h;
       h?.close(); h = null;
       // (what was typed before that and still waits is written first, as whose it was)
-      begun = begun.then(() => store?.appending).then(() => (queue.some((q) => q.n === n - 1 && q.base !== "head") ? me.open(at, was, first, n - 1) : undefined)).then(() => me.open(at, now, first, n));
+      begun = begun.then(() => old?.settled()).then(() => store?.appending).then(() => me.open(at, now, first, n));
       written();
       return true;
     };
@@ -496,7 +495,7 @@ export function notebookChrome(o: {
       revert.disabled = !v || v.index === vs.length - 1;
       prev.disabled = !v || v.index === 0;
       next.disabled = !v || v.index === vs.length - 1;
-      if (!v) { info.textContent = !mine() ? OTHER_NOW : why || (h ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); return; }
+      if (!v) { info.textContent = !mine() ? OTHER_NOW : why || (h && !h.clearing ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); return; }
       info.textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}`;
       const doc = h.docAt(v.time);
       view ??= o.mod().createNotebook(viewRoot, { readOnly: true, mode: doc.mode, assetBase: SITE.href, remotePictures: "click" });
@@ -546,23 +545,20 @@ export function notebookChrome(o: {
           // (closed meanwhile: what was typed in it is kept all the same)
           if (!alive && !queue.some((q) => q.n === n && q.base !== "head")) return;
           if (!db) { why = "TimeTravel needs this browser's storage, which is not available here."; return; }
-          const its = new mod.IdbPatchStore(db, await settled(db, at, who)), append = its.append.bind(its), hh = new hmod.NotebookHistory(its);
+          const its = new mod.IdbPatchStore(db, await settled(db, at, who)), hh = new hmod.NotebookHistory(its).keepDated();
           store = its;
-          await hh.init();
-          // (each with the time it was typed: by that it's known whose it is, where nobody was signed in)
+          // (another one of this notebook here may be reading it anew: after that)
+          do { await hh.clearing?.done; await hh.init(); } while (hh.clearing);
           const waited = () => {
             for (const q of queue.splice(0)) {
               if (q.n !== n) { queue.push(q); continue; }
-              its.append = (env: any, from: any) => append({ ...env, wall: q.at }, from);
-              hh.record(q.doc, q.base === "head" ? hh.docOfHead() : q.base);
+              hh.record(q.doc, q.base === "head" ? hh.docOfHead() : q.base, undefined, q.at);
             }
-            its.append = append;
           };
           waited();
           if (!alive || n !== turn) return hh.close();
           h = hh;
-          // (it was being read anew as something was typed: another tab had cleared it, or it moved)
-          h.on(() => { if (hh.session && queue.length) waited(); if (!sec.hidden) draw(false); });
+          h.on(() => { if (!sec.hidden) draw(false); });
           if (!sec.hidden) draw(true);
         } catch (e) { why = `TimeTravel couldn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; if (!sec.hidden) draw(true); }
       },
@@ -576,15 +572,17 @@ export function notebookChrome(o: {
         key = now;
         const taken = before(true).then(async () => {
           if (!store) return null;
-          await store.renameTo(await settled(store.db, now, who), (await first) ? "beside" : "over", at);
-          return historyOfAccount(await hashOf(who), was);
+          const w = await hashOf(who);
+          // (what the first brought is there: not given to whom it's of before theirs are there too, renameHistories)
+          if (await first) await store.renameTo(historyOfAccount(w, now), "beside", at); else await store.renameTo(await settled(store.db, now, who), "over", at);
+          return historyOfAccount(w, was);
         }).catch((e: unknown) => { console.warn("history:", e); return null; });
         taking.push({ who, was, taken });
         histories = taken;
       },
       record(doc: any, base: any) {
         if (!base || !mine()) return;
-        if (h?.session) h.record(doc, base); else queue.push({ doc, base, n: turn, at: Date.now() });
+        if (h) h.record(doc, base); else queue.push({ doc, base, n: turn, at: Date.now() });
       },
       close() { written(); try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
     };

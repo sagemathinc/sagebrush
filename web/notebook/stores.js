@@ -875,6 +875,9 @@ export class IdbPatchStore {
     this.journal = opts.journal ?? null; this.t1s = new Map();
     // (the versions not kept, their history having been cleared meanwhile; `lost`: told of each)
     this.lost = null;
+    // (`whole(env)`: a version whose own were not cleared but went to another name or account: as it's kept then, made from
+    //  none; null: it isn't)
+    this.whole = null;
     // (`opts.owner()`: the {project, account} a version made now is to be saved for, null for none: UNSAVED above)
     this.owner = opts.owner ?? null;
     // (`opts.followPhase`, for a writer whose saves are the same before and after the journal's activation (boards'
@@ -1063,7 +1066,7 @@ export class IdbPatchStore {
     // ends: {kept: true} once the row is written, else {refused}, never left waiting)
     const t = this.expect(time);
     this.queue(async () => {
-      const env = JSON.parse(text);
+      let env = JSON.parse(text);
       if (this.owned && this.fence === undefined) this.bindFence((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence);
       await underLock(!this.owned || lockedUpdates.has(this), async () => {
       const why = this.owned ? await primaryRefusal(this.db, this.fence) : null;
@@ -1082,6 +1085,8 @@ export class IdbPatchStore {
             if (!left) return write();
             for (const p of env.parents) st.getKey([this.id, p]).onsuccess = (e) => {
               if (e.target.result === undefined && !out) {
+                const own = this.whole?.(env);
+                if (own) { env = own; return write(); }
                 out = { refused: "the history was cleared meanwhile", cleared: true };
                 // (what it started again from: its first version)
                 st.openKeyCursor(this.range()).onsuccess = (e) => { out.at = e.target.result?.primaryKey[1]; };

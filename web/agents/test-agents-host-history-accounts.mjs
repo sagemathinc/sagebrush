@@ -113,8 +113,8 @@ async function cases(A, B) {
     ok("HA-rename-again", !!note && has(once, "a at x") && has(once, "a since"), "a rename that the next page does once more loses nothing", once);
     // (open in another tab too, under the name it had and the one it gets)
     await fresh(); await made("a", X, "a at x"); await made("a", Y, "a at y"); await B.go(url); await B.T.opened("x", X); await B.T.type("x", "x once", "t"); await B.T.opened("y", Y); await B.T.type("y", "y once", "u"); await B.T.settled(); await A.T.rename(X, Y); await A.T.settled(); await sleep(100); await B.T.type("x", "x once, and later", "t"); await B.T.type("y", "y once, and later", "u"); await B.T.settled(); await sleep(80);
-    const tx = await A.T.look(X), ty = await A.T.look(Y);
-    ok("HA-rename-tabs", has(tx, "x once, and later") && !has(tx, "a at x") && has(ty, "y once, and later") && has(ty, "a at x"), "renamed while it, and the one it goes over, are open in another tab: what is typed there after is kept, whole", { tx, ty });
+    const tx = await A.T.look(X), ty = await A.T.look(Y), told = await B.T.seen("y");
+    ok("HA-rename-tabs", has(tx, "x once, and later") && !has(tx, "a at x") && has(ty, "y once, and later") && has(ty, "a at x") && has(told, "a at x"), "renamed while it, and the one it goes over, are open in another tab: what is typed there after is kept, whole, and it's shown there", { tx, ty, told });
     // (the note of it outlives the sign-out, for whoever made them; and the page that would have done it)
     await fresh(); await made("b", X, "b1"); await made("a", X, "a1"); await made("a", Y, "a at y"); await B.go(url); await B.T.hold(); await A.T.rename(X, Y); await sleep(50); await A.T.account(null); await A.go(url); await B.T.free(); await A.T.settled(); await sleep(100); await A.T.settled();
     const ry = await looks("a", Y), rb = await looks("b", Y);
@@ -165,9 +165,11 @@ async function cases(A, B) {
     const u = [await A.T.look(X), await A.T.look(Y)];
     ok("HA-left-open-soon", none(u[0], "b1", "b2") && has(u[1], "b1") && has(u[1], "b2"), "left open before its history had opened, and renamed meanwhile: what is typed once its account is back is under the new name", u);
     // (written one by one while the rename is done, with somebody in by then)
-    await fresh(); await made("b", X, "b1"); await made("a", "/q.ipynb", "q"); await A.T.account(null); await A.T.opened("m", X); await A.T.settled(); await A.T.hold(); await A.T.rename("/q.ipynb", "/r.ipynb"); const many = ["n1", "n2", "n3", "n4", "n5", "n6"]; for (const t of many) await A.T.type("m", t); await A.T.rename(X, Y); await A.T.account("b"); await quiet();
+    for (const two of [false, true]) {
+    await fresh(); await made("b", X, "b1"); await made("a", "/q.ipynb", "q"); await A.T.account(null); await A.T.opened("m", X); if (two) await A.T.opened("n", X); await A.T.settled(); await A.T.hold(); await A.T.rename("/q.ipynb", "/r.ipynb"); const many = ["n1", "n2", "n3", "n4", "n5", "n6"]; for (const t of many) await A.T.type("m", t); await A.T.rename(X, Y); await A.T.account("b"); await quiet();
     const w = [await A.T.look(X), await A.T.look(Y)];
-    ok("HA-rename-whole", none(w[0], "b1", ...many) && ["b1", ...many].every((t) => has(w[1], t)), "renamed while much of it is still to be written, and an account in by then: all of it is under the new name", w);
+    ok(`HA-rename-whole${two ? "-two" : ""}`, none(w[0], "b1", ...many) && ["b1", ...many].every((t) => has(w[1], t)), `renamed${two ? ", open twice," : ""} while much of it is still to be written, and an account in by then: all of it is under the new name`, w);
+    }
   }
   { // ---- nobody signed in
     await fresh(); await made(null, X, "n1"); await A.T.account("a"); await A.T.account(null); const none = await A.T.look(X); const b = await looks("b", X), a = await looks("a", X);
@@ -176,6 +178,8 @@ async function cases(A, B) {
     await A.T.account("b"); await A.T.type("m", "late"); const stale = await A.T.seen("m"), b2 = await A.T.look(X), a2 = await looks("a", X);
     ok("HA-nobody-goes-on", ["n1", "a1"].every((t) => has(m, t)) && all(b2).length === 0 && ["n1", "a1", "a2"].every((t) => has(a2, t)) && !has(a2, "late"), "a notebook left open goes on as the account's that signs in, and what is typed in it then is that one's", { m, b2, a2 });
     ok("HA-stale-says", typeof stale === "string" && /account signed in here has changed/.test(stale), "a page left open from before the account changed shows none of it, and says why", stale);
+    await fresh(); await A.T.opened("m", X); await A.T.type("m", "n1"); await A.T.settled(); await A.T.account("a"); await A.T.account(null); const left = await A.T.look(X);
+    ok("HA-nobody-left", Array.isArray(left) && !has(left, "n1"), "one that is open still, opened again once what it had is an account's: it begins with the notebook as it is", left);
     // (nobody, then two accounts, in a page that stays open and hears of neither: each version was made from the one before)
     await fresh(); await A.T.opened("m", X); await A.T.type("m", "n1", "t"); await A.T.account("a"); await A.T.account(null); await A.T.type("m", "n1 and n2", "t"); await A.T.settled(); await sleep(60);
     const nb = await looks("b", X), na = await looks("a", X);
@@ -184,6 +188,11 @@ async function cases(A, B) {
     await fresh(); await B.go(url); await A.T.opened("m", X); await A.T.type("m", "n1"); await A.T.settled(); await B.T.account("a"); await B.T.look(X); await B.T.account(null); await sleep(50); await A.T.type("m", "n2"); await A.T.settled(); await sleep(60);
     const n = await B.T.look(X), va = await looks("b", X), vb = await looks("a", X);
     ok("HA-nobody-between", has(n, "n2") && !has(n, "n1") && has(va, "n2") && !has(va, "n1") && has(vb, "n1") && !has(vb, "n2"), "…also with an account in and out in another tab meanwhile", { n, va, vb });
+    // (typed in two tabs, written after an account has had what was there)
+    await fresh(); await B.go(url); await A.T.opened("m", X); await A.T.type("m", "n1"); await A.T.settled(); await B.T.opened("k", X); await A.T.hold(); for (const t of ["n2", "n3", "n4"]) await A.T.type("m", t); await sleep(20);
+    await B.T.account("a"); await B.T.open("l", X); await sleep(60); await B.T.account(null); await B.T.type("k", "n5"); await sleep(30); await A.T.free(); await A.T.settled(); await B.T.settled(); await sleep(80);
+    const wb = await looks("b", X), wa = await looks("a", X);
+    ok("HA-nobody-apart", ["n2", "n3", "n4"].every((t) => has(wa, t) && !has(wb, t)) && has(wb, "n5") && !has(wa, "n5"), "…and typed in two tabs, written after an account had been: no version has in it what was typed after", { wb, wa });
     // (an account that came and went before what it was to have was written gets nothing that was made after)
     await fresh(); await A.T.opened("m", X); await A.T.opened("n", X); await A.T.hold(); await A.T.type("m", "n1"); await A.T.account("a"); await A.T.type("m", "a1"); await A.T.account(null); await A.T.type("n", "n2"); await sleep(30); await A.T.free(); await A.T.settled(); await sleep(100); await A.T.settled();
     const gb = await looks("b", X), ga = await looks("a", X);
@@ -333,11 +342,12 @@ async function any(tabs, seed) {
       const got = await tabs[0].T.look(p);
       if (typeof got === "string") wrong.push(`${v} at ${p}: ${got}`);
       else for (const x of got) for (const t of x) l.set(t, (l.get(t) ?? new Set()).add(p));
-      for (const x of got) for (const t of x) { const m = texts.get(t), of = m.of ?? next(m.n) ?? null; if (m.late) wrong.push(`${v} sees ${t}, typed in a page left open`); else if (of !== v && (m.of !== null || x.length === 1)) wrong.push(`${v} sees ${t}, of ${of}, at ${p}`); }
+      if (typeof got !== "string") for (const x of got) for (const t of x) { const m = texts.get(t) ?? { right: new Set(), late: 'unknown', of: null, n: 0 }, of = m.of ?? next(m.n) ?? null; if (m.late) wrong.push(`${v} sees ${t}, typed in a page left open`); else if (of !== v && (m.of !== null || x.length === 1)) wrong.push(`${v} sees ${t}, of ${of}, at ${p}`); }
     }
   }
   for (const [t, m] of texts) { const of = m.of ?? next(m.n) ?? null; if (!m.late && !m.maybe && of !== null && !seen.get(of).has(t)) wrong.push(`${t}, of ${of}, made at ${[...m.paths][0]}, is lost`); }
-  for (const [v, l] of seen) for (const [t, at] of l) { const { right } = texts.get(t); if (![...at].every((p) => right.has(p))) wrong.push(`${t}, seen by ${v}, is at ${[...at]}, not at ${[...right]}`); }
+  // (it may be under another one too: a version typed later in a tab that wasn't told has all that its notebook had)
+  for (const [v, l] of seen) for (const [t, at] of l) { const { right } = texts.get(t) ?? { right: new Set(["unknown"]) }; if (![...at].some((p) => right.has(p))) wrong.push(`${t}, seen by ${v}, is at ${[...at]}, not at ${[...right]}`); }
   ok(`HA-any-${seed}`, !wrong.length, `${texts.size} versions in any order (${[...texts.values()].filter((x) => !x.late && !x.maybe).length} to find): everyone's own, and all of it`, wrong.slice(0, 6));
   if (wrong.length && process.env.LOG) console.log(log.join("\n"), "\n" + (await tabs[0].T.rows()).map((r) => r.join(" ").replace("place:machine:a:", "")).join("\n"));
 }
