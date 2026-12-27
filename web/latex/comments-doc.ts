@@ -139,10 +139,12 @@ export function attachDocComments(ed: View, o: DocCommentsOpts) {
     } catch (e: any) { if (life.signal.aborted) return; error = "The comments file can't be read: " + String(e?.message ?? e); loaded = true; }
     await placeAll();
   };
-  const write = async (op: (d: any) => { doc: any; id?: string }, draft = ""): Promise<string | undefined> => {
+  // (`landed`: called when the file has it, the editor closed meanwhile or not; a closed one is told nothing else)
+  const write = async (op: (d: any) => { doc: any; id?: string }, draft = "", landed?: () => void): Promise<string | undefined> => {
     if (!sizeOk(ed.getText())) { error = refused; queueDraw(); showList(); return undefined; }
     try {
       const res = await C.update(o.io, op, { file: o.file, draft });
+      landed?.();
       if (life.signal.aborted) return;
       // (the next reload reads the file again: its base after this write isn't known here)
       doc = res.doc; base = undefined; error = "";
@@ -478,17 +480,18 @@ export function attachDocComments(ed: View, o: DocCommentsOpts) {
     /** The .tex was saved as `snap.text`: its placed anchors written again for it (their offsets and its hash). A thread
      * whose anchor was written since the snapshot (an agent reattached it) is left as it is, checked against the file
      * as each attempt re-reads it. One save's after another's: an anchor this page's save before wrote since the snapshot
-     * isn't another's, so it is written for this text too. */
+     * isn't another's, so it is written for this text too. All of it is done though the editor is closed meanwhile (another
+     * file opened): the text is saved, so its anchors are its own. */
     saved: (snap: { text: string; at: Map<string, { s: number; e: number; op: string }> } | null | undefined) => (saves = saves.then(async () => {
       if (!snap || snap.text.length > C.LIMITS.sourceUnits) return;
       let t0 = performance.now();
-      const sha = await hashOf(snap.text, async () => { if (performance.now() - t0 < SLICE_MS) return false; await frame(); t0 = performance.now(); return life.signal.aborted; });
+      const sha = await hashOf(snap.text, async () => { if (performance.now() - t0 < SLICE_MS) return false; await frame(); t0 = performance.now(); return false; });
       if (sha === null) return;
       const todo = [...snap.at].filter(([id, p]) => { const a = live().find((t: any) => t.id === id)?.anchor.value; return a && (a.textSha !== sha || a.start !== p.s || a.end !== p.e); });
       if (!todo.length) return;
       // (an attempt that lost to another's write is made anew: only what landed counts as this page's)
       let mine = new Map<string, string>();
-      const done = await write((d) => {
+      await write((d) => {
         let x = d; mine = new Map();
         for (const [id, p] of todo) {
           const t = x.threads.find((y: any) => y.id === id);
@@ -497,8 +500,7 @@ export function attachDocComments(ed: View, o: DocCommentsOpts) {
           mine.set(id, x.threads.find((y: any) => y.id === id).anchor.op);
         }
         return { doc: x };
-      });
-      if (done !== undefined) for (const [id, op] of mine) ownOps.set(id, op);
+      }, "", () => { for (const [id, op] of mine) ownOps.set(id, op); });
     }).catch(() => {})),
     count: () => live().filter((t: any) => !t.resolved.value).length,
     destroy: () => {
