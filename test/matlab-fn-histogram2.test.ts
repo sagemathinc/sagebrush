@@ -52,7 +52,7 @@ describe("histcounts2, histogram2 and the normalizations", { concurrency: true }
       ["disp(histcounts([1 NaN 9 2], [0 2 8], 'Normalization', 'percentage'))", "25 25"],
       ["h = histogram([1 2 2 7], [0 2 8]); h.Normalization = 'percentage'; disp(h.Values(:)'), h.BinEdges = [0 2 4 8]; disp(h.Values(:)'), h.Normalization = 'count'; disp(h.Values(:)')", "25 75 25 50 25 1 2 1"],
       // (a default set for histograms: theirs without a Normalization of their own)
-      ["set(groot, 'DefaultHistogramNormalization', 'cdf'); h = histogram([1 2 2 7], [0 2 8]); g = histogram([1 2 2 7], [0 2 8], 'Normalization', 'count'); set(groot, 'DefaultHistogramNormalization', 'remove'); disp(h.Values(:)'), disp(g.Values(:)')", "0.2500 1.0000 1 3"],
+      ["set(groot, 'DefaultHistogramNormalization', 'cdf'); h = histogram([1 2 2 7], [0 2 8]); disp(h.Values(:)'), g = histogram([1 2 2 7], [0 2 8], 'Normalization', 'count'); disp(g.Values(:)'), set(groot, 'DefaultHistogramNormalization', 'remove')", "0.2500 1.0000 1 3"],
       ["histogram([1 2], [0 2 8], 'Normalization', 'percent')", "Invalid 'Normalization' value 'percent'."],
       ["histcounts([1 2], [0 2 8], 'Normalization', 'percent')", "Invalid 'Normalization' value 'percent'."],
     ]);

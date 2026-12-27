@@ -466,10 +466,10 @@ methods and validation, and dynamic properties are still to come.
 - **Refused when the class loads, with a clear error:** property
   validation, `Dependent` members, property get and set methods, the method
   `subsindex`, the class attributes `InferiorClasses` and
-  `AllowedSubclasses`, superclasses built into MATLAB other than `handle` and `event.EventData`, two members of one
-  name where a superclass's is private, and a handle class's own `delete`:
-  MATLAB also calls it when the last variable holding the object goes
-  away, which Sagebrush can't tell.
+  `AllowedSubclasses`, superclasses built into MATLAB other than `handle` and
+  `event.EventData`, two members of one name where a superclass's is private,
+  and a handle class's own `delete`: MATLAB also calls it when the last
+  variable holding the object goes away, which Sagebrush can't tell.
 - **Inheritance:** a class has its superclasses' members after its own
   (`_inherit`), each with the class that defines it (`owner`), whose access
   counts. `obj@Super(args)` and `method@Super(obj, args)` reach the runtime
@@ -532,7 +532,9 @@ methods and validation, and dynamic properties are still to come.
     `repmat`, `flip`, ...); such an object found inside the value that the
     functions `subsref` and `subsasgn` are given; `end` when the class has
     its own `size` or `numel` and no `end`; `[]` assigned to `()` through
-    the function `subsasgn`.
+    the function `subsasgn`; an inherited `subsref` or `subsasgn` where a
+    method of the superclass indexes an object of the subclass, or the other
+    way round (`builtin('subsref', ...)` there works).
 
 ## Display
 
