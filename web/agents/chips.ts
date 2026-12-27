@@ -57,6 +57,9 @@ export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElemen
 function paintChip(c: HTMLElement, p: ChipPlaces) {
   const a = parseKnown(c.dataset.addr ?? "", () => true);
   if (!a) return;
+  // (made before its place had said where its home folder is: as it's written now)
+  const text = shownAddress(a, p), dir = c.querySelector(".chip-dir");
+  if (text !== c.dataset.addr) { c.dataset.written ??= c.dataset.addr!; c.dataset.addr = text; if (dir) dir.textContent = folderText(a, p); }
   const st = p.state(a), off = st === "offline" || st === "ambiguous";
   c.classList.toggle("offline", off);
   const b = c.querySelector(".chip-badge");

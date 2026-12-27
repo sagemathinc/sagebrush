@@ -157,7 +157,8 @@ function start() {
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      const now = JSON.stringify([placeNames().map((p) => [p, locsOf(p).map((l) => l.status())]), clashes()]);
+      for (const l of locations()) if (l.home?.() === null && l.status() === "online") void l.homeSoon?.().then((h) => { if (h !== null) repaint(); });
+      const now = JSON.stringify([placeNames().map((p) => [p, locsOf(p).map((l) => [l.status(), l.home?.()])]), clashes()]);
       if (now === was) return;
       was = now;
       const log = document.getElementById("log");

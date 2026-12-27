@@ -20,7 +20,7 @@ import { check, until } from "../../../host/test/kit.mjs";
 import { fileCache } from "../file-cache.ts";
 import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./host-location.ts";
 import { LocationDoc } from "../location-doc.ts";
-import { addressOf, HomeUnknown, names, OutsideHome, resolve, resolveSoon } from "../address.ts";
+import { addressOf, HomeUnknown, names as nameable, OutsideHome, resolve, resolveSoon } from "../address.ts";
 import { fileTools } from "../../agents/om/file-tools.ts";
 import { download, DOWNLOAD_MAX, leftWords } from "../place-download.ts";
 import { ENTRIES_MAX, walk } from "./host-download.ts";
@@ -93,7 +93,7 @@ try {
     ok(F.home() === home, "where its home folder is, once a file of it was read", F.home());
     const G = hostLocation(conn, { id: "fresh-home2", label: "test host", place: "test-host" });
     let early = null; try { resolve(`test-host:${home}/notes.md`, [G]); } catch (e) { early = e; }
-    ok(early instanceof HomeUnknown && names(`test-host:${home}/notes.md`, [G]) && G.home() === null, "host:/abs before that: not known yet, and never read as a path of the home folder", early?.message);
+    ok(early instanceof HomeUnknown && nameable(`test-host:${home}/notes.md`, [G]) && G.home() === null, "host:/abs before that: not known yet, and never read as a path of the home folder", early?.message);
     const r1 = await resolveSoon(`test-host:${home}/notes.md:3-4`, [G]);
     ok(r1.path === "/notes.md" && r1.shown === "test-host:~/notes.md:3-4" && dec((await G.read(r1.path)).bytes) === "# notes\n", "…the host is asked: the same file, by the same address as ~/…", r1);
     ok((await resolveSoon(`test-host:${home}`, all)).path === "/" && resolve("test-host:~", all).path === "/", "the home folder itself, either way: the top");
