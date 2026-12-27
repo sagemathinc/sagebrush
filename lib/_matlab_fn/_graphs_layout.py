@@ -3,7 +3,8 @@
 MATLAB's documentation names the methods and says what each is for, not the coordinates.  These are Sagebrush's own:
 - circle: the unit circle about the origin, as documented; the first node at angle 0, the others counterclockwise.
 - force: each edge a spring, each pair of nodes repelling, moved a bounded and shrinking distance in each iteration (the
-  forces of Fruchterman and Reingold's method, which the documentation names: d^2/k along an edge, k^2/d between nodes).
+  forces of Fruchterman and Reingold's method, which the documentation names: d^2/k along an edge, k^2/d between nodes;
+  "Graph Drawing by Force-directed Placement", Software: Practice and Experience 21 (1991), 1129-1164, page 1133).
 - layered: every edge goes from a layer to a later one; the order within the layers by the means of the neighbours'
   places, the places by least squares.
 - subspace: derived here.  The distances from a few nodes far from each other, as vectors with an entry for each node,
