@@ -176,6 +176,11 @@ class _TowerRing(_poly.PolynomialRing_):
                                             or q and B.is_field() and not p and (k is _poly.ZZ or k is _poly.QQ or type(k).__name__.startswith("NumberField"))
                                             and type(B).__name__ in ("FiniteField_ext", "IntegerModRing_")):
                 return self(0)
+        if op is None and not S._laurent and hasattr(A, "gens") and hasattr(B, "variable_name") and not hasattr(B, "_inner") and (
+                str(B.variable_name()) in names[:names.index(str(S.variable_name()))]) and _multi._coerces_into(B, A):
+            # (the z of QQ['x'][['z']] is that of QQ['x,z'])
+            x = A.gens()[names.index(str(S.variable_name()))]
+            return _TowerPolynomial(self, [self._base(sum((A(c) * x ** (s._v + i) for i, c in enumerate(s._c)), A(0)))])
         finite = p and B.characteristic() == p and type(B).__name__ in ("FiniteField_ext", "IntegerModRing_")
         if not (B is k or B is _poly.ZZ or B is _poly.QQ and not p and k is not _poly.ZZ
                 or finite and (type(B).__name__ == "IntegerModRing_" or op and k.cardinality() == p)):

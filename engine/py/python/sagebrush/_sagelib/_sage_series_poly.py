@@ -130,7 +130,14 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
         elif isinstance(x, dict):
             x = _poly._dict_coeffs(S, x)
         elif (isinstance(x, _series.Series) or hasattr(x, "variable_name") and hasattr(x, "list")) and x.parent() is not S and not self._is_coefficient(x):
-            # (as Sage: another ring's polynomial or power series gives its coefficients, whatever its variable)
+            # (as Sage: another ring's polynomial or power series gives its coefficients, whatever its variable;
+            # the list of a Laurent series says nothing of its powers)
+            if getattr(x.parent(), "_laurent", False):
+                if x._v == 0 and len(x._c) == 1 and S._laurent or not any(x._c):
+                    return self(x._c)
+                if not S._laurent:
+                    raise TypeError("unable to convert %r to an element of %r" % (x, self))
+                return self._constant(x)
             x = x.list()
         if isinstance(x, (list, tuple)):
             _admit(len(x), "Converting coefficients to a polynomial")
@@ -155,7 +162,7 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
         """Whether x, a polynomial or a series, is in a ring that maps to the coefficients' (or in none that gives a list)."""
         S, laurent = self._base, getattr(x.parent(), "_laurent", False)
         if str(x.parent().variable_name()) != S._name:
-            return laurent
+            return False
         try:
             return laurent and x.parent()._base is S._base or _series_parent(S.gen() + x.parent().gen(), S._name) is S
         except (TypeError, NotImplementedError):
@@ -179,14 +186,21 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
         EXAMPLES::
 
             sage: t = QQ[['x']].gen(); y = QQ['x']['y'].gen(); F = (y + t).parent().fraction_field()
+            sage: F(1 + 1/LaurentSeriesRing(QQ, 'y').gen())
+            (y + 1)/y
             sage: F(1/LaurentSeriesRing(QQ, 'x').gen()), F(1/y), F(QQ['x,y'].gen()), F(t + O(t^3)), 1/t in F, y + t in F
             (1/x, 1/y, x, x + O(x^3), True, True)
         """
         make = _frac.FractionFieldElement
         if hasattr(x, "_den"):
             return self.fraction(x._num) / self.fraction(x._den)
+        if isinstance(x, _series.Series) and x._R._laurent and x._prec is None and (
+                self._name != self._base._name and x.parent().characteristic() == self.characteristic()) and (
+                x._R._name == self._name or not x._v and len(x._c) <= 1):
+            y = self.gen()
+            return make(sum((self(c) * y ** i for i, c in enumerate(x._c)), self(0)) * y ** max(x._v, 0), y ** max(-x._v, 0), False)
         if isinstance(x, _series.Series) and x._v < 0 and any(x._c) and x._R._name == self._base._name and not self._base._laurent:
-            return make(self(x.shift(-x._v)), self(self._base.gen() ** -x._v), False)
+            return make(self._constant(x.shift(-x._v)), self(self._base.gen() ** -x._v), False)
         return make(self(x), self(1), False)
 
 
