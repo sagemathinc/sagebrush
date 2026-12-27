@@ -155,7 +155,8 @@ export class MyVersions {
     return {
       // (sent at once, rather than with the next push of files: a move waits for it)
       place: { id: drive.id, read: (f) => drive.read(f), moved: (l) => drive.moved(l), close() {},
-        add: (f, l, o) => { const went = drive.add(f, l, o); setTimeout(() => void drive.now(true).catch((e) => console.warn("history:", e)), 200); return went; } },
+        // (none of it was typed here: it is this file's, whatever it was before)
+        add: (f, l, o) => { const went = drive.add(f, l, { ...o, cut: Infinity }); setTimeout(() => void drive.now(true).catch((e) => console.warn("history:", e)), 200); return went; } },
       file: async (path, kind) => { const doc = await docOf(path); return doc ? { path: path.slice(1).normalize("NFC"), kind, doc } : null; },
       own: async (path) => { const doc = await docOf(path); return doc ? this.ownOf(doc) : []; },
       // (its identity here, which it keeps in the Trash too, and its history in the drive)

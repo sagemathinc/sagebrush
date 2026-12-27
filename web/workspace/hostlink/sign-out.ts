@@ -36,7 +36,8 @@
 // - Nothing paired: the same steps, each doing nothing. Twice: the same.
 
 import { within } from "../../board/idb-open";
-import { doubted, signedInHere } from "../signed-in";
+import { doubted, OWNER_KEY, ownerNow, signedInHere } from "../signed-in";
+export { OWNER_KEY, ownerNow };
 
 /** The host records' localStorage key (hosts.ts). */
 export const HOSTS_KEY = "sb-hosts-v1";
@@ -148,7 +149,8 @@ function forgetFiles(host: string | undefined, edit: Edit) {
   edit(FILES_BIG_KEY, (v) => without(v, its));
   edit(HOST_KERNELS, (v) => without(v, its));
   edit(FILES_AT_KEY, (v) => (its(v.key) ? {} : v), () => sessionStorage);
-  edit(FILES_MOVED, (v) => (Array.isArray(v) ? v.filter((x) => !at(x?.from?.place) && !at(x?.to?.place)) : v));
+  // (at a sign-out the kept versions of what was moved are still to follow it: those stay, for the account that made them)
+  edit(FILES_MOVED, (v) => (Array.isArray(v) ? v.flatMap((x) => (!at(x?.from?.place) && !at(x?.to?.place) ? [x] : host === undefined && Array.isArray(x.left) && x.left.includes("histories") ? [{ ...x, left: ["histories"] }] : [])) : v));
   for (const k of [FILES_OPEN_KEY, FILES_SEEN_KEY]) edit(k, (v) => (Array.isArray(v) ? v.filter((x) => !its(x)) : v));
 }
 /** What this browser saw of a host and only shows again: its sign-ins and models, the names of its files. For one that let
@@ -211,8 +213,6 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
 export const FORGET_CHANNEL = "sagebrush-hosts-forget";
 /** The localStorage key a sign-out sets for a moment, for a tab that doesn't hear the channel. */
 export const FORGET_MARK = "sb-hosts-forget";
-/** The localStorage key with the id of the account these hosts are of: the last one seen signed in here. */
-export const OWNER_KEY = "sb-hosts-owner";
 /** The localStorage key of a sign-out that has begun and isn't known to be over: {at, of, gone}, when, the account these
  *  hosts were of ("" if not known), and that what it deletes is known to be gone. */
 export const LEAVING_KEY = "sb-hosts-leaving", LEAVING_MS = 60_000;
@@ -533,8 +533,6 @@ const settled = (at: string, from?: number) => inTurn<boolean | "changed">(async
   return true;
 }, "changed");
 
-/** The id of the account this browser's hosts are of, as last known. */
-export const ownerNow = (): string | null => { try { return localStorage.getItem(OWNER_KEY); } catch { return null; } };
 /** Whether this browser's hosts, and what's kept of their chats, are out of sight: they're an account's, and nobody is
  *  signed in here, as this browser last heard, or it isn't certain that it's still them (../signed-in.ts; no answer isn't
  *  that). Read from the storage, so a page knows it as it starts, and every tab alike. */
@@ -557,6 +555,9 @@ links.loaded ??= stamp();
 const TAB_KEY = "sb-tab-of";
 const tabOf = (): string | null => { try { return sessionStorage.getItem(TAB_KEY); } catch { return null; } };
 const setTabOf = (id: string) => { try { sessionStorage.setItem(TAB_KEY, id); } catch {} };
+/** The account this tab's page is of, also while it hasn't heard yet that another one is in, or nobody (ownerNow): whose doing
+ *  is what is done there. */
+export const tabOwner = (): string | null => tabOf() || ownerNow();
 /** What was nobody's is the account's that the hosts are of now. */
 const tabNow = () => { if (!tabOf()) setTabOf(ownerNow() ?? ""); };
 // (a browser that keeps no storage for this page: even asking for sessionStorage throws, so only inside a try)

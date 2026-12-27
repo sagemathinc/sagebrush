@@ -78,6 +78,35 @@ try {
   await ev(`(${at("ttslider")}.value = "690", ${at("ttslider")}.dispatchEvent(new Event("input")), ${at("ttslider")}.value = "3", ${at("ttslider")}.dispatchEvent(new Event("input")), true)`);
   ok(await until(`/^Version 4 of 761/.test(${says})`), "dragged on to the fourth while a step is read: it's shown", await bar());
   ok(same(await ev(`(async () => { const b = window.sagebrush.board, l = await b.versions(); return [l.length, (await b.version(20)).title]; })()`), [761, "mark 20."]), "an agent that asks for the versions is told of all", null);
+  // (edited while the list is made anew for a version of another tab that slept: before any reload the edit is in it)
+  await go(search); await travel();
+  const late = async () => {
+    const h = await import("/sagebrush-history.js"), codec = h.createImmerDbCodec({ primaryKeys: ["type", "page", "id"], stringCols: ["title", "text", "code", "detail", "label", "intro"] });
+    const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-board-history"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const rows = await new Promise((ok, no) => { const r = db.transaction("history").objectStore("history").getAll(); r.onsuccess = () => ok(r.result.filter((x) => x.env && x.nb.startsWith("board:local:"))); r.onerror = () => no(r.error); });
+    const tab = await new h.PatchHistory({ loadInitial: async () => ({ patches: rows.slice(0, 5).map((x) => x.env), hasMore: false }), append: () => true, subscribe: () => () => {} }, codec).init();
+    const env = JSON.parse(JSON.stringify(tab.commit(tab.committed().set({ type: "doc", page: "", id: "", title: "yesterday" })))), id = rows[0].nb, rebuild = h.PatchHistory.prototype.rebuild;
+    h.PatchHistory.prototype.rebuild = function (...x) {
+      if (!window.active) { window.active = this; const f = this.store.loadFrom.bind(this.store); this.store.loadFrom = async (...y) => { const got = await f(...y); await new Promise((ok) => { window.release = ok; }); this.store.loadFrom = f; return got; }; }
+      return rebuild.apply(this, x);
+    };
+    await new Promise((ok, no) => { const tx = db.transaction("history", "readwrite"); tx.objectStore("history").put({ nb: id, time: env.time, env }); tx.oncomplete = ok; tx.onabort = () => no(tx.error); });
+    new BroadcastChannel("sagebrush-history").postMessage({ from: "yesterday", id, env });
+    db.close();
+    return rows.length;
+  };
+  const rows = await ev(`(${late})()`), again = await until("!!window.release");
+  await ev(`window.sagebrush.board.edit((d) => { d.title = "my latest edit"; }).then(() => 1)`);
+  await until("active.versions().length + active.earlier() > 761"); await ev("active.store.appending.then(() => 1)");
+  await ev("(release(), Promise.resolve(active.rebuilding).then(() => 1))"); await sleep(400);
+  const said = await ev(`(async () => { const b = window.sagebrush.board, l = await b.versions(); return [l.length, (await b.version(l.length - 2)).title, (await b.version(l.length - 1)).title]; })()`);
+  // (the panel, open all the while, as it is touched; and opened anew)
+  await moved(760); await until(`${at("ttslider")}.max === "762"`, 5000); await moved(762);
+  const shown = [await until(`/^Version 763 of 763/.test(${says})`, 5000), await bar()], title = await ev("document.title");
+  await ev(`(${at("ttclose")}.click(), true)`); await travel(); shown.push(await bar());
+  await go(search);
+  const fresh = await ev(`window.sagebrush.board.versions().then((l) => l.length)`);
+  ok(rows === 761 && again && same(said, [763, "yesterday", "my latest edit"]) && shown[0] && same(shown[2], ["Version 763 of 763", "762", "762"]) && title.startsWith("my latest edit") && fresh === 763, "edited while the list is made anew for a late version: TimeTravel ends with the edit, before any reload", [rows, again, said, shown, title, fresh]);
 } catch (e) { ok(false, "the suite ran to its end: " + (e?.stack ?? e)); } finally { chrome.kill("SIGKILL"); await sleep(200); rmSync(profile, { recursive: true, force: true }); }
 console.log(failed ? `${failed} of ${count} FAILED` : `${count}/${count} checks passed`);
 process.exit(failed ? 1 : 0);

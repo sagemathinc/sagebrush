@@ -113,7 +113,7 @@ export function between(parts: readonly Listed[], from: Snap | null, to: Snap | 
     // (the log is as it was then; or it wasn't there yet)
     if (to ? !b || (a && a.n >= b.n) : a && a.k === last.k && a.tag === last.tag) continue;
     for (const p of l) if (p.next > (a?.n ?? 0) && (!b || p.k < b.n)) names.push(p.name);
-    if (a || b) cut.set(log, { ...(a ? { after: a.id } : {}), ...(b ? { upTo: b.id } : {}) });
+    if (a || b) cut.set(log, { ...(a ? { after: a } : {}), ...(b ? { upTo: b } : {}) });
   }
   return { names, cut };
 }

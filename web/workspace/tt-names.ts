@@ -141,38 +141,52 @@ export class Names {
     }
     let h = await (over ? new Names(this.lines, this.head, this.mine, over) : this).at(p);
     if (!h || (was && h !== was.h)) { const then = await new Names(this.lines, Math.min(this.head, at)).at(path); if (!h || then !== h) h = was?.h && !then ? undefined : then; }
+    // (it left, and came back)
+    if (over && h && (await this.at(p)) === h) over = undefined;
     return { ...(h ? { h } : {}), ...(over ? { over } : {}) };
   }
   /** When a file at `path` was last said to be there no more. */
   async endedAt(path: string): Promise<Ended | undefined> { return (await this.events()).findLast((x): x is Ended => "ended" in x && x.ended.includes(path)); }
+  /** The histories said to be of a file at `path` at some time. */
+  private async saidOf(path: string): Promise<Set<string>> {
+    // (the names it may have been said under: this one, and those the folders above it had)
+    const names = new Set([path]), hs = new Set<string>();
+    for (const m of (await this.renames()).toReversed()) for (const p of [...names]) { const was = under(p, m.to, m.move); if (was !== null) names.add(was); }
+    for (const p of names) for (const e of await this.entries(await byPath(p), (x) => "path" in x && x.path === p)) hs.add(e.h);
+    return hs;
+  }
+  /** The commits in which something was said that may have changed which history the file at `path` has. */
+  async when(path: string): Promise<number[]> {
+    const at = new Set((await this.events()).map((x) => x.at));
+    for (const h of await this.saidOf(path)) for (const e of await this.entries(byHistory(h), (x) => x.h === h)) at.add(e.at);
+    return [...at].sort((a, b) => a - b);
+  }
+  /** Whether a history began with a file at `path`, rather than came there with one. */
+  async begunAt(h: string, path: string): Promise<boolean> {
+    const e = (await this.entries(byHistory(h), (x) => x.h === h)).sort(order)[0];
+    return !!e && "path" in e && e.path === path;
+  }
   /** The history of the file at `path`. */
   async at(path: string): Promise<string | undefined> {
-    // (the names it may have been said under: this one, and those the folders above it had)
-    const names = new Set([path]);
-    for (const m of (await this.renames()).toReversed()) for (const p of [...names]) { const was = under(p, m.to, m.move); if (was !== null) names.add(was); }
-    const hs = new Set<string>();
-    for (const p of names) for (const e of await this.entries(await byPath(p), (x) => "path" in x && x.path === p)) hs.add(e.h);
     let last: Held | undefined;
-    for (const h of hs) {
+    for (const h of await this.saidOf(path)) {
       const x = await this.held(h);
       if (x?.path === path && !x.gone && (!last || (later(x.by, last.by) || (h > last.e.h ? 1 : -1)) > 0)) last = x;
     }
     return last?.e.h;
   }
   /** Of the histories whose file was at `path` and is elsewhere by now, the one that left it last, with its file's path now:
-   *  for who doesn't know yet that it went, by whatever renames, its own or its folders'. */
+   *  for who doesn't know yet that it went, by whatever renames, its own or its folders'. (One whose file ended is nowhere, and
+   *  goes with no folder, until it's given a file again.) */
   async was(path: string): Promise<{ h: string; path: string } | undefined> {
-    const moves = await this.renames(), names = new Set([path]);
-    for (const m of moves.toReversed()) for (const p of [...names]) { const was = under(p, m.to, m.move); if (was !== null) names.add(was); }
-    const hs = new Set<string>();
-    for (const p of names) for (const e of await this.entries(await byPath(p), (x) => "path" in x && x.path === p)) hs.add(e.h);
+    const moves = await this.renames(), hs = await this.saidOf(path);
     let last: { h: string; path: string; left: Said } | undefined;
     for (const h of hs) {
       // (where it was, one after another: its own lines, and the folders renamed between them)
-      const all: (Entry | Move)[] = [...(await this.entries(byHistory(h), (e) => e.h === h)), ...moves].sort(order);
+      const all: (Entry | Event)[] = [...(await this.entries(byHistory(h), (e) => e.h === h)), ...(await this.events())].sort(order);
       let at: string | null = null, left: Said | null = null;
       for (const x of all) {
-        const to: string | null = "forgotten" in x ? null : "path" in x ? x.path : at === null ? null : under(at, x.move, x.to) ?? at;
+        const to: string | null = "forgotten" in x ? null : "path" in x ? x.path : at === null ? null : "ended" in x ? (x.ended.includes(at) ? null : at) : under(at, x.move, x.to) ?? at;
         if (at === path && to !== path) left = x;
         at = to;
       }

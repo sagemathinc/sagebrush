@@ -450,7 +450,7 @@ export function startHost(o: HostOptions) {
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     // (and their versions, for TimeTravel in each of the person's browsers: only in the host's own folder)
     const history = everywhereOn() ? new Histories({ dir: o.dir, log }) : null;
-    place = new Place({ home, dir: o.dir, told: history === null ? undefined : (what, path, to) => (what === "wrote" ? history.wrote(path) : history[what](path, to!)) });
+    place = new Place({ home, dir: o.dir, told: history === null ? undefined : (what, path, to) => (what === "wrote" || what === "made" ? history[what](path) : history[what](path, to!)) });
     if (history) registerHistoryVerbs(verbs, { history, place, name: (key) => transport?.sessions.list().devices.find((d) => d.key === key)?.name ?? "" });
     const placeName = () => placeOf(o.name);
     files = registerFsVerbs(verbs, { place, placeName, log, moved: (from, to) => kernels?.moved(from, to) });

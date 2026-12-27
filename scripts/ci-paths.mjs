@@ -125,7 +125,8 @@ const latexBudgetPaths = [
   // chunk's kept views (view-state.ts, design/view-state.md); and an entry's page address, which the pairing adds to
   // its answers (entry-url.ts, with the code page's languages and address))
   // (the agent pairing chunk's doc-protocol.ts: also a sync path, fullTierPaths, but listed here for latex_budget)
-  /^web\/sync-protocol\/doc-protocol\.ts$/,
+  // (…and protocol.ts, whose words the notebook's TimeTravel reads, with whose page it is: signed-in.ts)
+  /^web\/sync-protocol\/(?:doc-)?protocol\.ts$/, /^web\/workspace\/signed-in\.ts$/,
   // (the preview's last pass before the page and the rules it shares with the site's other sanitizer: safe-preview.ts,
   // safe-markup.ts, safe-svg-values.js; also security paths, fullTierPaths)
   /^web\/safe-(?:preview|markup)\.ts$/, /^web\/safe-svg-values\.js$/,
