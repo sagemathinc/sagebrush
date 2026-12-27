@@ -116,6 +116,20 @@ try {
   })()`);
   check(followed.join() === "2,#p3", "the address follows the open page after an insertion: " + followed);
 
+  // Removing a page must leave the survivor identifiable even if both pages are blank.
+  const survivor = await ev(`(async () => {
+    const m = window.__m, el = document.body.appendChild(document.createElement("div"));
+    const doc = { pages: [{ id: "a", nodes: [] }, { id: "b", title: "Second", nodes: [] }] };
+    let saved;
+    const b = m.mountBoard(el, { images: m.host.images, store: { load: async () => ({ doc }), save(d) { saved = d; } } });
+    await b.agent.opened();
+    el.querySelector("[data-sbb=rmpage]").click();
+    for (let i = 0; i < 100 && !saved; i++) await new Promise(requestAnimationFrame);
+    await b.destroy(); el.remove();
+    return saved?.pages?.map(p => [p.id, p.title]);
+  })()`);
+  check(JSON.stringify(survivor) === '[["b","Second"]]', "the last page keeps its name and id after deletion");
+
   // Two editors add a blank page at the same position before either sees the other's edit.
   // Merge in each direction, then add a note to the page each editor still has open.
   const pages = await ev(`(async () => {

@@ -124,6 +124,66 @@ const itemIds = d => {
   }
 }
 
+// Page positions shift on insertion and deletion. Only a change in the
+// relative order of surviving old pages is a reorder.
+{
+  const page = id => ({ id, title: "Page " + id, nodes: [{ id: "n" + id, text: id }] });
+  const board = ids => ({ pages: Array.from(ids, page) });
+  const order = d => d.pages?.map(p => p.id).join("") ?? "";
+  const both = (base, left, right, name, ok) => {
+    for (const [a, b] of [[left, right], [right, left]]) {
+      const { doc, conflicts } = merge3(base, a, b);
+      check(ok(doc, conflicts) && !formatError(doc), name + ": " + order(doc) + " with " + itemIds(doc));
+    }
+  };
+  const base = board("abc"), remove = board("ac"), canvas = { nodes: page("a").nodes };
+  both(base, board("bc"), board("caxb"), "reorder and insert across a deletion", d => order(d) === "caxb" && itemIds(d).join() === "nb,nc,nx");
+  both(base, remove, board("abxc"), "insert and delete beside it", d => order(d) === "axc" && itemIds(d).join() === "na,nc,nx");
+  both(base, remove, board("bc"), "different deletions", d => order(d) === "c" && itemIds(d).join() === "nc");
+  both(board("ab"), canvas, { nodes: page("b").nodes }, "different deletions down to the canvas", d => !order(d) && !itemIds(d).length);
+  both(board("ab"), canvas, board("axb"), "remove the last page and add one", d => order(d) === "ax" && itemIds(d).join() === "na,nx");
+  const added = board("ab");
+  added.pages[1].nodes.unshift({ id: "z", text: "new" });
+  both(board("ab"), canvas, added, "added on the deleted page", d => order(d) === "a" && node(d, "z")?.text === "new" && !node(d, "nb"));
+  const moved = board("ab");
+  moved.pages[1].nodes.unshift(moved.pages[0].nodes.pop());
+  both(board("ab"), canvas, moved, "cut to the deleted page", d => order(d) === "a" && itemIds(d).join() === "na");
+  const edited = board("ab");
+  edited.pages[1].nodes.unshift({ id: "first" });
+  edited.pages[1].nodes[1].text = "changed";
+  both(board("ab"), canvas, edited, "shift and edit on the deleted page", d => order(d) === "a" && node(d, "nb")?.text === "changed" && !!node(d, "first"));
+  const renamed = board("ab");
+  renamed.pages[1].title = "Revised";
+  both(board("ab"), canvas, renamed, "rename against deletion", (d, c) => order(d) === "ab" && d.pages[1].title === "Revised" && c.some(x => x.page === "b"));
+  both(board("ab"), canvas, board("ba"), "reorder against deletion", (d, c) => order(d) === "ba" && c.some(x => x.page === "b"));
+
+  // Every round drops a page on one side. Mix in insertions, a second
+  // deletion, a new or moved note, a rename or an actual reorder.
+  let seed = 109;
+  const pick = n => Math.floor(((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32) * n);
+  for (let i = 0; i < Number(process.argv[2] ?? 300); i++) {
+    const ids = "abcdef".slice(0, 3 + pick(4)), gone = ids[pick(ids.length)];
+    const old = board(ids), a = board(ids.replace(gone, "")), b = board(ids);
+    const p = b.pages.find(p => p.id === gone), others = b.pages.filter(q => q !== p);
+    const op = i % 6;
+    if (op === 0) b.pages.splice(b.pages.indexOf(others[pick(others.length)]), 1);
+    if (op === 1) p.nodes.splice(pick(2), 0, { id: "added", text: "added" });
+    if (op === 2) p.nodes.splice(pick(2), 0, others[pick(others.length)].nodes.pop());
+    if (op === 3) p.title = "Renamed";
+    if (op === 4 && i % 12 === 4) b.pages.reverse();
+    else if (op === 4) {
+      const k = b.pages.indexOf(p);
+      b.pages.splice(k, 1);
+      b.pages.splice(k ? k - 1 : 1, 0, p);
+    }
+    b.pages.splice(pick(b.pages.length + 1), 0, page("x"));
+    const wanted = b.pages.filter(q => q !== p || op === 3 || op === 4).map(q => q.id).join("");
+    const notes = itemIds(b).filter(id => id !== "n" + gone).join();
+    both(old, a, b, "random page edit " + i + " wants " + wanted, d => order(d) === wanted && itemIds(d).join() === notes &&
+      (op !== 3 || d.pages.find(q => q.id === gone)?.title === "Renamed"));
+  }
+}
+
 // A decoder can also receive raw history records without going through
 // the cached merge. Repeated group ids must never expand the same subtree twice.
 {

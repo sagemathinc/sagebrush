@@ -164,10 +164,13 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
     }
   }
   const baseRecs = toRecords(base);
+  if (base.pages?.length) {
+    ours = matchCanvas(base, baseRecs, ours);
+    theirs = matchCanvas(base, baseRecs, theirs);
+  }
   const oRecs = aligned(baseRecs, toRecords(ours), "o"), tRecs = aligned(baseRecs, toRecords(theirs), "t");
   // (pages that cannot be told apart: ours, and said so, CORR-EB9-2)
   if (!oRecs || !tRecs) return { doc: cleanDoc(ours), conflicts: [{ type: "page", page: "", id: "", field: "pages" }] };
-  alignInsertions(baseRecs, oRecs, tRecs);
   // A cut to another page changes the item's page, not its identity.
   // Only follow an existing id that names a single item in every version
   // where it occurs. Reused ids and independent additions stay page-local.
@@ -182,11 +185,20 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
   const key = (r: any) => r.type === "item" && movable.has(r.id) ? JSON.stringify(["item", null, r.id]) : recKey(r);
   const by = (rs: any[]) => new Map(rs.map((r) => [key(r), r]));
   const B = by(baseRecs), O = by(oRecs), T = by(tRecs), out: any[] = [], conflicts: Conflict[] = [];
+  const moved = crossed(B, O, T);
+  alignPageOrder(baseRecs, oRecs, tRecs);
   alignParallelEdges(B, O, T, canon);
   for (const k of new Set([...B.keys(), ...O.keys(), ...T.keys()])) {
     const b = B.get(k), o = O.get(k), t = T.get(k);
     let r: any;
-    if (same(o, b)) r = t;
+    // A deletion wins over an untouched page or item, even if inserting
+    // or removing a neighbour changed its index. An actual move survives.
+    if ((b?.type === "page" || b?.type === "item") && (!o || !t)) {
+      r = o ?? t;
+      if (!r || (!moved.has(r) && canon({ ...r, pos: b.pos }) === canon(b))) continue;
+      conflicts.push({ type: r.type, page: r.page, id: r.id, field: "" });
+    }
+    else if (same(o, b)) r = t;
     else if (same(t, b) || same(o, t)) r = o;
     // (removed on one side, changed on the other: kept, changed)
     else if (!o || !t) { r = o ?? t; const x = o ?? t; conflicts.push({ type: x.type, page: x.page, id: x.id, field: "" }); }
@@ -261,17 +273,77 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
   return { doc: cleanDoc(doc), conflicts };
 }
 
-// For insertions on both sides, compare positions within the same gap only.
-// Keep each side's order and use the page id to break a tie between new pages.
-// A deletion or a move of a shared page falls back to the ordinary record merge.
-function alignInsertions(base: any[], ours: any[], theirs: any[]) {
+// Older editors flattened the last page into the canvas. Recover its
+// identity only on a unique match, using the same test as an anonymous page.
+function matchCanvas(base: BoardDoc, baseRecs: any[], side: BoardDoc): BoardDoc {
+  if (side.pages?.length) return side;
+  const copy = { ...side }, page = promoteCanvas(copy)[0];
+  delete page.id;
+  delete page.title;
+  const matched = aligned(baseRecs, toRecords(copy), "canvas")?.find(r => r.type === "page");
+  const old = matched && base.pages!.find(p => p.id === matched.page);
+  if (!old) return side;
+  const { id, title, template, uses } = old;
+  return { ...copy, pages: [{ id, title, template, uses, ...page }] };
+}
+
+// An old page or item moved within its list if it crossed an old sibling.
+// Records arrive in list order. Scan both ways to find both ends of every
+// crossing, even if an insertion also put one back at its old index.
+function crossed(base: Map<string, any>, ...sides: Map<string, any>[]) {
+  const moved = new Set<object>();
+  for (const side of sides) {
+    const lists = new Map<string, { record: object; pos: number }[]>();
+    for (const [k, r] of side) {
+      if (r.type !== "page" && r.type !== "item") continue;
+      const was = base.get(k);
+      if (!was || was.page !== r.page || was.parent !== r.parent) continue;
+      const list = r.type === "page" ? "" : JSON.stringify([r.page, r.parent]);
+      if (!lists.has(list)) lists.set(list, []);
+      lists.get(list)!.push({ record: r, pos: was.pos });
+    }
+    for (const list of lists.values()) {
+      let hi = -1, lo = Infinity;
+      for (const { record, pos } of list) {
+        if (pos < hi) moved.add(record);
+        hi = Math.max(hi, pos);
+      }
+      for (let i = list.length - 1; i >= 0; i--) {
+        const { record, pos } = list[i];
+        if (pos > lo) moved.add(record);
+        lo = Math.min(lo, pos);
+      }
+    }
+  }
+  return moved;
+}
+
+function alignPageOrder(base: any[], ours: any[], theirs: any[]) {
   const ids = (rs: any[]): string[] => rs.filter(r => r.type === "page").map(r => r.page);
-  const old = ids(base), a = ids(ours), b = ids(theirs);
-  if (a.length <= old.length || b.length <= old.length) return;
-  const was = new Set(old), left = new Set(a), right = new Set(b);
-  if (!same(a.filter(id => was.has(id)), old) ||
-      !same(a.filter(id => right.has(id)), b.filter(id => left.has(id)))) return;
-  if (old.some(id => !right.has(id))) return;
+  const old = ids(base);
+  let a = ids(ours), b = ids(theirs);
+  // Where shared pages agree, merge insertions between them. Include
+  // holes left by deletions until the page records have been compared.
+  const left = new Set(a), right = new Set(b);
+  const x = a.filter(id => right.has(id)), y = b.filter(id => left.has(id));
+  if (!same(x, y)) {
+    // One tab reordered the shared pages. Follow it, keeping the other
+    // tab's insertions beside their predecessors. If both reordered them
+    // differently, leave the competing positions to the field merge.
+    const common = old.filter(id => left.has(id) && right.has(id));
+    const follow = (side: string[], shared: Set<string>, order: string[]) => {
+      const before: string[] = [], runs = new Map<string, string[]>();
+      let run = before;
+      for (const id of side) {
+        if (shared.has(id)) { run = []; runs.set(id, run); }
+        run.push(id);
+      }
+      return before.concat(order.flatMap(id => runs.get(id)!));
+    };
+    if (same(x, common)) a = follow(a, right, y);
+    else if (same(y, common)) b = follow(b, left, x);
+    else return;
+  }
   const pos = new Map<string, number>();
   let i = 0, j = 0;
   while (i < a.length || j < b.length) {
@@ -279,7 +351,7 @@ function alignInsertions(base: any[], ours: any[], theirs: any[]) {
     else if (j === b.length || left.has(b[j]) || (!right.has(a[i]) && a[i] < b[j])) pos.set(a[i++], pos.size);
     else pos.set(b[j++], pos.size);
   }
-  for (const rs of [base, ours, theirs]) for (const r of rs) if (r.type === "page") r.pos = pos.get(r.page);
+  for (const rs of [base, ours, theirs]) for (const r of rs) if (r.type === "page" && pos.has(r.page)) r.pos = pos.get(r.page);
 }
 
 // A side's pages without ids (a document from elsewhere: the store gives
