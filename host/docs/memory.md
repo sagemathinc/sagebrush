@@ -98,13 +98,23 @@ A message goes to a handle on this host, or to `handle@host` on another of the p
 - The sender is the calling conversation's handle, from the tool endpoint's token.
 
 **On another host**
-- `list_agents` shows who there shares a tag, with only the tags they share, and no chat's title. The same tag on two hosts is one group. A name that two agents there have for the sender (it's in both their projects) is refused, never guessed.
+- `list_agents` shows who there shares a tag, with only the tags they share, what each does now, and no chat's title. The same tag on two hosts is one group. A name that two agents there have for the sender (it's in both their projects) is refused, never guessed.
 - A message is written to this host's disk first. If the other host isn't connected, is paused, or has had as many as it takes for now, it's held here (at most 1,000 in all), listed by `messages.list`, and goes in its turn as soon as it can. The sender is told that it's held and why.
 - It arrives once: the other host knows the message's id, so a try whose answer was lost is no second message.
 - Which host it's from is the receiving host's own word, from the record the person signed. The handle and tags are the sending host's word.
 - Both hosts ask for a shared tag, and both count the guards below. From one other host, whatever agents it names, at most 60 a minute and 1,000 a day are taken.
 - One that will never be taken (no such agent, its time passed, the host taken out) is no longer held, and a line in the sender's conversation says why.
 - It's as good as a message from an agent here, and no better: quoted, never the person's words, and no answer to a question or an approval that waits for them. An agent with no handle gets none.
+
+**When a turn ends without an answer** (`src/messages/ends.ts`)
+- Whoever sent a message hears from the host, once, when the turn that had it is cut short, or it's never given to its agent: who, when, why, the provider's sentence quoted, and what is sensible now. It's a wake of the host's, never a message of the agent's or the person's; those that come close together are one.
+- Why is one of ten kinds, by what the program or provider says in fields, else by words that are its own, else `unknown` with its sentence (`web/workspace/agent-chat/turn-end.ts`): filter, limit, credit, signin, overloaded, network, program, host, stopped, unknown.
+- `expect_reply` on `send_message`: also told when that turn ended well and nothing was sent back. `tell_after_minutes`: told when it hasn't begun by then.
+- A project's coordinator is told of every turn of its agents that ended badly, whoever began it, but for the person's own Stop. News of about a minute goes together. A fault that isn't the work's (limit, credit, signin, overloaded, network) is said once for an agent until a turn of its ends well.
+- A notice is never the cause of another: a turn that only had notices and ends badly itself is nobody's news.
+- Between two hosts, what became of a message goes by `peer.ended` until the sender's host has taken it. That host says it from its own note of the message, so another's word on a message it wasn't sent is nothing.
+- `list_agents` says for each agent whether it works, is idle, waits for the person or was stopped, why and since when, how many messages wait there, whose it hasn't answered, and the start of what it wrote last (not told to an agent on an open model).
+- A chat whose provider's filter refused twice in a row, the second time before the agent did anything, or refused to compact it, is refused whatever it's asked. Its wakes wait until its context is cleared, by the person, or once a day by its project's coordinator (`clear_agent`). Nothing is retried with other words, or sent to another provider.
 
 **Guards.** The person is told when one stops an agent. Nothing is dropped silently.
 - A third near-identical message in a row to the same agent is refused.

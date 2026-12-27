@@ -362,6 +362,8 @@ try {
   ok(wokenBy(wake) === 'Woken by “disk "C"”: "at 91%", and 1 more', "a wake in one line: what woke it, not what it quotes", wokenBy(wake));
   ok(wokenBy('[sensor s0123abcd "standup"] a prompt the person approved, and ran now:\n  Plan.') === "Woken by “standup”, which you ran", "…a prompt the person ran");
   ok(wokenBy('[sensor s0123abcd "standup"] a scheduled prompt the person approved:\n  Plan.') === "Woken by “standup”, on its schedule" && wokenBy("anything else") === "Woken by its computer", "…a prompt on its schedule; and a wake it can't read");
+  const told = "[From this host (Sagebrush), about other agents' turns. x]\n[turn ended] @docs@studio's turn was cut short: flagged by the provider. The provider said: \"x\".\n[not begun] @tests hasn't begun on your message of today (\"a\"), 5 minutes after";
+  ok(wokenBy(told) === "Its computer told it: @docs@studio's turn was cut short: flagged by the provider, and 1 more", "…the host's word on other agents' turns", wokenBy(told));
   const wid = "cdefghijklmnopqr", w = (seq, method, params) => ({ seq, t: seq, method, params: { conversation: wid, ...params } });
   const log6 = [w(1, "chat.message", { id: "h1", author: "host", text: wake }), w(2, "chat.receipt", { id: "h1", state: "queued" }), w(3, "chat.receipt", { id: "h1", state: "delivered" }), w(4, "chat.message", { id: "h1", author: "host", text: wake }), w(5, "chat.message", { id: "x1", author: "someone", text: "no" })];
   const W = new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: log6.filter((x) => x.seq > p.after), last: 5 } } : { result: { chats: [] } }) });

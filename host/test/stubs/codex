@@ -10,6 +10,10 @@
 //              interrupt leaves it running, as Codex does
 //   "quiet …"  once two steers came it says which it took in (the first only, for "quiet one …"), runs a command, then waits
 //   "ratelimited"  the subscription is full (100% of the 5-hour window) and the turn fails as Codex's rate limit
+//   "do:X,Y…"   in the person's message, or another agent's (quoted): each in turn. gate-F: it waits until the file F is
+//               beside $STUB_LOG; step: a command, finished; filter, limit, credit, overloaded, status-N, network, odd,
+//               compact (its compaction refused): the turn ends so, in Codex's own words; die: the program ends; else it replies. While the file $STUB_DOWN is
+//               there, every message ends as "overloaded"
 //   "ask C"    it wants to run the command C ("touch P" makes the file P), as its approval policy and sandbox have it:
 //              does it, asks for it and waits for the answer, or doesn't; "patch P" the same with a change to the file P,
 //              "patchlate P" with one that grows while it waits,
@@ -40,7 +44,7 @@
 // under $CODEX_HOME/sessions.
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const argv = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -156,6 +160,26 @@ async function runTurn(id, given) {
     if (t.interrupted) return;
     note("item/completed", { turnId: id, item: { ...item, aggregatedOutput: "made\n", exitCode: 0, status: "completed" } });
     await sleep(300);
+  }
+  const cut = (httpStatusCode) => ({ responseStreamDisconnected: { httpStatusCode } }), ends = {
+    filter: ["This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request.", "cyberPolicy"], limit: ["You've hit your usage limit. Try again at 7:05 PM.", "usageLimitExceeded"],
+    compact: ["Error running remote compact task: This content was flagged for possible cybersecurity risk.", "other"],
+    credit: ["You've reached your spend limit.", "apiKeySpendLimitExceeded"], overloaded: ["Selected model is at capacity. Please try a different model.", "serverOverloaded"], network: ["stream disconnected before completion: error sending request", cut(null)], odd: ["Something nobody has seen", "aKindOfTomorrow"],
+  };
+  for (const x of process.env.STUB_DOWN && existsSync(process.env.STUB_DOWN) ? ["overloaded"] : /^(?:> )?do:(\S+)/m.exec(text)?.[1].split(",") ?? []) {
+    if (x.startsWith("gate-")) while (!t.interrupted && !existsSync(join(dirname(process.env.STUB_LOG), x))) await sleep(25);
+    if (t.interrupted) return;
+    if (x.startsWith("gate-")) continue;
+    if (x === "die") { process.stderr.write("stub: out of cheese\n"); process.exit(5); }
+    if (x === "step") {
+      const item = { type: "commandExecution", id: `${id}-d${Math.random()}`, command: "make" };
+      note("item/started", { turnId: id, item }); note("item/completed", { turnId: id, item: { ...item, aggregatedOutput: "made\n", exitCode: 0, status: "completed" } });
+      continue;
+    }
+    const [message, codexErrorInfo] = ends[x] ?? [`exceeded retry limit, last status: ${x.slice(7)}`, cut(Number(x.slice(7)))], error = { message, codexErrorInfo, additionalDetails: null };
+    note("error", { turnId: id, willRetry: false, error });
+    note("turn/completed", { turn: { id, status: "failed", error } });
+    t.done = true; return;
   }
   const asked = /^(ask|patchlate|patch|usetool|perms)(?: (.*))?$/s.exec(text);
   if (asked) {

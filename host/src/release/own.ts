@@ -33,7 +33,7 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   chats: (n, p) => (/^[a-z2-7]{16}$/.test(n) && existsSync(join(p, "meta.json"))) || (n === ".removed" && isFolder(p)),
   global: (n, p) => files("ages.json", "roomed.json")(n, p) || (n === "records" && isFolder(p) && every(p, (c) => RECORD_FILE.test(c) && isFile(join(p, c)))),
   memory: (n, p) => files("changes.json", "undone.json")(n, p) || (n === "notes" && isFolder(p)),
-  messages: files("agents.json", "rates.json"),
+  messages: files("agents.json", "rates.json", "ends.json"),
   board: (n, p) => files("told.json", "person.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && every(p, (c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
   xchat: files("settings.json"),
   history: (n, p) => (/^(state\.json|last\.jsonl|\.last\.jsonl\.[0-9a-f]{12}\.tmp)$/.test(n) && isFile(p)) || (/^(doc|names)$/.test(n) && packed(p, 4)),

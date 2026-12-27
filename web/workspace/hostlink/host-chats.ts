@@ -945,8 +945,11 @@ export class HostChats {
 /** What a wake says, in one line: each watch's or sensor's own words start a line (what they quote never does: it's
  *  indented, or in quotes on the same line). fresh: a new session answers it, not the chat's agent. */
 export function wokenBy(text: string, fresh = false): string {
-  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s), said: string[] = [], lines = text.split("\n");
+  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s), said: string[] = [], news: string[] = [], lines = text.split("\n");
   for (const [i, l] of lines.entries()) {
+    // (the host's word on another agent's turn: host/src/messages/ends.ts)
+    const e = /^\[(?:turn ended|not begun|project)\] (.*)$/.exec(l)?.[1];
+    if (e) { const m = /^(@\S+'s turn was cut short: [^.]*|@\S+ couldn't begin: [^.]*|@\S+ finished its turn without an answer|@\S+ never got|@\S+ hasn't begun|In project (?:"(?:[^"\\]|\\.)*"|\S+), .*?ended badly)/.exec(e)?.[1]; news.push(cut(!m ? "of another agent's turn" : /(got|begun)$/.test(m) ? `${m}${m.endsWith("begun") ? " on" : ""} its message` : m, 160)); }
     const s = /^\[sensor s[0-9a-f]{8} ("(?:[^"\\]|\\.)*")\] (.*)$/.exec(l), w = !s && /^\[watch w[0-9a-f]{8}[^\]]*\] (.*)$/.exec(l);
     if (s) {
       let title = "a sensor";
@@ -955,6 +958,8 @@ export function wokenBy(text: string, fresh = false): string {
     } else if (w) said.push(cut(w[1], 160));
     else if (l.startsWith("[the message board] ")) said.push("your post on the board");
   }
+  if (!said.length && news.length) return `Its computer told it: ${news[0]}${news.length > 1 ? `, and ${news.length - 1} more` : ""}`;
+  said.push(...news);
   return !said.length ? "Woken by its computer" : `${fresh ? "New session for" : "Woken by"} ${said[0]}${said.length > 1 ? `, and ${said.length - 1} more` : ""}`;
 }
 /** A stretch of a conversation's log as a thread of its own, wherever in the log it is: what a person looks at far back

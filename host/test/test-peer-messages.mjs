@@ -68,8 +68,8 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   ok(await until(async () => (await tool(A, docs, "memory_search", { query: "heron fixture" })).includes("heron fixture")), "what it learns: found here");
   const list = await tool(A, docs, "list_agents");
   ok(/@tests@big-server \(tags: landing\) on another host/.test(list) && !/secret|hidden|qa|plain|title/.test(list.replace("their titles are the person's", "")), "list_agents: who shares a tag there, by handle@host, with only the tags they share and no title", list);
-  const raw = (await A.peers.call(B.transport.keys.id, "peer.agents", { tags: ["landing", "hidden2"] })).result;
-  ok(JSON.stringify(raw) === JSON.stringify({ agents: [{ handle: "tests", tags: ["landing"] }] }), "…which is all the other host says of them", raw);
+  const raw = (await A.peers.call(B.transport.keys.id, "peer.agents", { tags: ["landing", "hidden2"] })).result, state = raw?.agents?.[0]?.state;
+  ok(JSON.stringify(raw) === JSON.stringify({ agents: [{ handle: "tests", tags: ["landing"], state: { is: state?.is, at: state?.at } }] }) && ["idle", "working"].includes(state.is), "…which is all the other host says of them", raw);
   const sent = await tool(A, docs, "send_message", { to: "@tests@big-server", text: "Please run the landing tests\nand tell me." });
   ok(sent === "Delivered to @tests@big-server." && came(B, tests).length === 1 && came(B, tests)[0].from === "docs@studio", "a message to the agent on the other host: it's there, from docs@studio", [sent, came(B, tests)]);
   const reply = () => JSON.stringify(log(B, tests));
