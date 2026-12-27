@@ -6837,7 +6837,7 @@ function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
   }
   // (NumPy casts C's 1.0 / 0 back: the least int32 or int64, 0 in the other integer types)
   const pole = rt.name === "int64" ? -(2 ** 63) : rt.name === "int32" ? -(2 ** 31) : 0;
-  const f = op === "reciprocal" && rt.isInt ? (x: number) => (x === 0 ? pole : Math.trunc(1 / x)) : spec.f;
+  const f = op === "reciprocal" && rt.isInt ? (x: number) => (x === 0 ? pole : Math.trunc(1 / x) + 0) : spec.f;
   if (rt.isInt && rt.ctor === Float64Array && op !== "reciprocal") loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = castNum(rt, f(ad[p]))));
   else loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = f(ad[p])));
   return out;
@@ -15084,11 +15084,11 @@ newBuiltinModule("_numpy", (m) => {
     if (!Number.isSafeInteger(N) || N < 0) raise(T.ValueError, "`bins` must be a positive integer");
     admitArray([N], D.int64, 8 * N);
     const counts = new Float64Array(N);
-    const d = a.data, norm = N / (H - L);
+    const d = a.data, span = H - L; // (N / span can overflow)
     for (let i = 0; i < a.size; i++) {
       const v = d[i];
       if (!(v >= L && v <= H)) continue;
-      let k = Math.trunc((v - L) * norm);
+      let k = Math.trunc((v - L) / span * N);
       if (k >= N) k = N - 1;
       if (v < e[k]) k--;
       else if (k < N - 1 && v >= e[k + 1]) k++;

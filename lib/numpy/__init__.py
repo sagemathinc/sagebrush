@@ -9368,18 +9368,24 @@ def _histogram_args(a, weights):
 
 
 def _histogram_range(a, range):
-    # (the outer edges: the given range or the data's; a number of another library is read as a float)
+    # (the outer edges: the given range or the data's; a number of another library is read as a float, an array of no
+    # dimensions keeps its type)
+    def finite(v):
+        if isinstance(v, (str, bytes)):
+            raise TypeError("ufunc 'isfinite' not supported for the input types, and the inputs could not be safely "
+                            "coerced to any supported types according to the casting rule ''safe''")
+        return isfinite(v) if isinstance(v, (generic, ndarray, complex)) else _math.isfinite(v)
     if range is not None:
-        lo, hi = [v if isinstance(v, (int, float, generic)) else float(v) for v in range]
+        lo, hi = [v if isinstance(v, (int, float, complex, str, bytes, generic, ndarray)) else float(v) for v in range]
         if lo > hi:
             raise ValueError("max must be larger than min in range parameter.")
-        if not (_math.isfinite(lo) and _math.isfinite(hi)):
+        if not (finite(lo) and finite(hi)):
             raise ValueError(f"supplied range of [{lo}, {hi}] is not finite")
     elif a.size == 0:
         lo, hi = 0, 1
     else:
         lo, hi = a.min(), a.max()
-        if not (_math.isfinite(lo) and _math.isfinite(hi)):
+        if not (finite(lo) and finite(hi)):
             raise ValueError(f"autodetected range of [{lo}, {hi}] is not finite")
     if lo == hi:
         lo, hi = lo - 0.5, hi + 0.5
@@ -9389,7 +9395,6 @@ def _histogram_range(a, range):
 def _histogram_edges(a, bins, range, weights):
     # (the edges, and whether they are a number of equal bins)
     import operator
-    bins = _scalar_arg(bins)
     if isinstance(bins, str):
         from numpy._on_demand import _histogram_estimate
         lo, hi, n = _histogram_estimate(a, str(bins), range, weights)
@@ -9403,7 +9408,7 @@ def _histogram_edges(a, bins, range, weights):
         lo, hi = _histogram_range(a, range)
     else:
         edges = asarray(bins)
-        if edges.dtype.kind not in "biuf":
+        if edges.dtype.kind not in "biufc":
             edges = _floats(bins)
         if edges.ndim != 1:
             raise ValueError("`bins` must be 1d, when an array")
@@ -9420,34 +9425,41 @@ def _histogram_edges(a, bins, range, weights):
 def histogram(a, bins=10, range=None, density=None, weights=None):
     a, weights = _histogram_args(a, weights)
     edges, uniform = _histogram_edges(a, bins, range, weights)
-    if weights is not None:
-        hist = _weighted_histogram(a, weights, edges.tolist(), uniform)
+    if uniform and edges.dtype.kind == "c" and (weights is None or weights.dtype.kind != "O"):
+        from numpy._on_demand import _histogram_complex
+        hist = _histogram_complex(a, weights, edges)
+    elif weights is not None:
+        hist = _weighted_histogram(a, weights, edges, uniform)
     elif uniform:
         hist = _np.hist_uniform(a, edges[0], edges[-1], edges.size - 1, edges)
     else:
-        # (the values below each edge, the last edge's own included)
-        a = sort(a)
-        cum = searchsorted(a, edges, "left")
-        if cum.size:
-            cum[-1] = searchsorted(a, edges[-1], "right")
+        cum = _histogram_places(sort(a), edges)
         hist = cum[1:] - cum[:-1]
     if density:
         hist = hist / array(diff(edges), dtype=float64) / _sum0(hist)
     return hist, edges
 
 
-def _weighted_histogram(a, wa, e, uniform):
+def _histogram_places(a, edges):
+    # (how many of the sorted values are below each edge, the last edge's own included)
+    n = searchsorted(a, edges, "left")
+    if n.size:
+        n[-1] = searchsorted(a, edges[-1], "right")
+    return n
+
+
+def _weighted_histogram(a, wa, edges, uniform):
     """NumPy's weighted histogram, in the weights' dtype: for a number of bins, each bin's weights summed in
     float64 in order (its bincount) and cast back; for edges, blocks of 65536 values sorted by value, their weights'
     running sums in the weights' dtype read at each edge and added up, then differenced, so a sum rounds as NumPy's
     (a weight of 1.0 after 1e16 is lost) and an infinite weight makes NaN in later bins. Bool weights with edges
     raise NumPy's UFuncTypeError, its running sum being int64."""
-    import bisect
-    if wa.shape != a.shape:
-        raise ValueError("weights should have the same shape as a.")
-    nb, lo, hi, kind = len(e) - 1, e[0], e[-1], wa.dtype.kind
-    av, wv = a.tolist(), wa.tolist()
+    nb, kind = edges.size - 1, wa.dtype.kind
+    if nb < 0:
+        return empty(0, dtype=wa.dtype)
     if uniform and kind != "O":
+        e, av, wv = edges.tolist(), a.tolist(), wa.tolist()
+        lo, hi = e[0], e[-1]
         # (NumPy's bincount, a block of 65536 values at a time, each block's sums cast to the weights' dtype and
         # added up in it)
         total = zeros(nb, dtype=wa.dtype)
@@ -9470,20 +9482,16 @@ def _weighted_histogram(a, wa, e, uniform):
     # (object weights, for a number of bins too, take this path in NumPy, summed as Python sums them)
     exact = kind in "iuO"
     cum = [0] * (nb + 1) if exact else zeros(nb + 1, dtype=wa.dtype)
-    for s in _builtins.range(0, len(av), 65536):
-        pairs = sorted(((v, x) for v, x in zip(av[s:s + 65536], wv[s:s + 65536]) if v == v), key=lambda p: p[0])
-        sa = [p[0] for p in pairs]
+    for s in _builtins.range(0, a.size, 65536):
+        order = argsort(a[s:s + 65536], kind="stable")
+        idx, sw = _histogram_places(a[s:s + 65536][order], edges), wa[s:s + 65536][order]
         if exact:
             cw = [0]
-            for p in pairs:
-                cw.append(cw[-1] + p[1])
+            for x in sw.tolist():
+                cw.append(cw[-1] + x)
+            cum = [c + cw[i] for c, i in zip(cum, idx.tolist())]
         else:
-            cw = concatenate((zeros(1, dtype=wa.dtype), _cumsum0(array([p[1] for p in pairs], dtype=wa.dtype))))
-        idx = [bisect.bisect_left(sa, x) for x in e[:-1]] + [bisect.bisect_right(sa, hi)]
-        if exact:
-            cum = [c + cw[i] for c, i in zip(cum, idx)]
-        else:
-            cum = cum + cw[array(idx, dtype=int64)]
+            cum = cum + concatenate((zeros(1, dtype=wa.dtype), _cumsum0(sw)))[idx]
     if kind == "O":
         return array([cum[i + 1] - cum[i] for i in _builtins.range(nb)], dtype=object)
     if exact:

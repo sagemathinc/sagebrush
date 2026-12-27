@@ -1368,5 +1368,24 @@ def _histogram_estimate(a, name, range, weights):
         return lo, hi, 1
     if a.dtype.kind in "iu" and width < 1:
         width = 1
-    span = float(hi) - float(lo) if a.dtype.kind in "iu" else hi - lo
+    # (np.subtract: the span of two Python floats is a float64, not of the width's type)
+    span = np.float64(int(hi) - int(lo)) if np.result_type(lo, hi).kind in "iu" else np.subtract(hi, lo)
     return lo, hi, int(np.ceil(span / width))
+
+
+def _histogram_complex(a, weights, edges):
+    """np.histogram's counts for equal bins between complex edges: the order is by the real part, then the imaginary."""
+    n = edges.size - 1
+    lo, hi = edges[0], edges[-1]
+    keep = (a >= lo) & (a <= hi)
+    a = a[keep].astype(edges.dtype)
+    k = ((a - lo) / (hi - lo) * n).astype(np.int64)
+    k[k == n] -= 1
+    k[a < edges[k]] -= 1
+    k[(a >= edges[k + 1]) & (k != n - 1)] += 1
+    if weights is None:
+        return np.bincount(k, minlength=n)
+    w = weights[keep]
+    if w.dtype.kind == "c":
+        return (np.bincount(k, w.real, n) + 1j * np.bincount(k, w.imag, n)).astype(w.dtype)
+    return np.bincount(k, w, n).astype(w.dtype)
