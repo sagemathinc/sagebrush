@@ -689,7 +689,7 @@ for (const own of [false, true]) {
 // ---- at random
 {
   let seed = Number(process.env.SEED ?? 1);
-  const rnd = (k) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % k; };
+  const rnd = (k) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >> 8) % k; };
   let bad = null, rounds = 0;
   for (; rounds < 150 && !bad; rounds++) {
     const s0 = seed; const A = account(), B = [A.browser("0")]; await B[0].sync();
@@ -735,7 +735,7 @@ for (const own of [false, true]) {
 // ---- at random, with earlier versions handed out
 {
   let seed = Number(process.env.SEED ?? 1) + 50, bad = null, back = 0, asked = 0, rounds = 0;
-  const rnd = (k) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % k; };
+  const rnd = (k) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >> 8) % k; };
   for (; rounds < 100 && !bad; rounds++) {
     const A = account(), B = [A.browser("0")], log = [], forgot = new Set(), paired = new Set(), rows = []; await B[0].sync();
     for (let i = 1; i < 3; i++) { B.push(A.browser(String(i), { by: B[0] })); await B[0].sync(); await B[i].sync(); }

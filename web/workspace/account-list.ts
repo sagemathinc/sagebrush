@@ -227,7 +227,9 @@ export function mergeLists(base: AccountList | null, mine: AccountList, theirs: 
       return [same(x, w) ? y : same(y, w) ? x : y.at !== x.at ? (y.at > x.at ? y : x) : JSON.stringify(y) < JSON.stringify(x) ? y : x];
     });
   };
-  const its = goneTo(theirs.gone), pins = three(pinKey, (a) => a.pins, (p) => !!theirs.gone && hosts.some((h) => h.id === p.host) && p.at > Math.max(its.pin(p), theirs.gone.pinsTo)), found = three(byId, foundIn, (h) => !T.has(h.id) && !takenOut(theirs, h));
+  const its = goneTo(theirs.gone), pins = three(pinKey, (a) => a.pins, (p) => !!theirs.gone && hosts.some((h) => h.id === p.host) && p.at > Math.max(its.pin(p), theirs.gone.pinsTo)), found = three(byId, foundIn, (h) => !T.has(h.id) && !takenOut(theirs, h))
+    // (in use before, and taken out in one, while the other only found it: that pairing is taken out)
+    .filter((h) => { const w = B.get(h.id); return !w || h.at > w.at || ((M.has(h.id) || Fm.has(h.id)) && (T.has(h.id) || Ft.has(h.id))); });
   // (what was there, and isn't in one of the two, was taken out there: said from now on)
   const now = mapOf(hosts, byId), still = mapOf(pins, pinKey), waits = new Set(found.map(byId)), every = [b, mine, theirs].flatMap((l) => l.pins), last = (l: Pin[]) => Math.max(0, ...l.map((p) => p.at));
   const out = [...b.hosts, ...b.found].filter((h) => (now.has(h.id) ? now.get(h.id)!.at > h.at : !waits.has(h.id))).map((h): GoneHost => ({ id: h.id, at: h.at, pins: now.has(h.id) ? 0 : last(every.filter((p) => p.host === h.id)) }));
