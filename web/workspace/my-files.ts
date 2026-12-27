@@ -1129,21 +1129,21 @@ export class MyFiles {
   private usedAt = -1;
 
   // ---- looking back: a file's earlier versions (cloud-history.ts)
-  private past: { of: DriveHistory; until: ReturnType<typeof setTimeout> } | null = null;
-  private forgetPast() { if (this.past) clearTimeout(this.past.until); this.past = null; }
+  private before: { of: DriveHistory; until: ReturnType<typeof setTimeout> } | null = null;
+  private forgetPast() { if (this.before) clearTimeout(this.before.until); this.before = null; }
   /** What My files was, read from Cloud (it needs the network). Any tab's: the sync isn't asked, nor in its way. */
   async history(): Promise<DriveHistory> {
     const { sync } = this;
     if (!sync || this.away()) throw new Error("My files isn't open here");
     if (!this.online()) throw new Error("this browser is offline, and earlier versions are in Cloud");
-    if (!this.past) {
+    if (!this.before) {
       const o = await this.h.keys.open(sync.vid).catch((e) => { if (e instanceof NeedsKeys) return null; throw e; });
       if (!o || this.sync !== sync || this.stopped) throw new Error("My files isn't open here yet");
-      this.past ??= { of: new DriveHistory(o.repo, this.client, sync.vid, () => this.sync === sync && !this.stopped && !this.away()), until: setTimeout(() => {}, 0) };
+      this.before ??= { of: new DriveHistory(o.repo, this.client, sync.vid, () => this.sync === sync && !this.stopped && !this.away()), until: setTimeout(() => {}, 0) };
     }
-    clearTimeout(this.past.until);
-    this.past.until = setTimeout(() => this.forgetPast(), MY_FILES.pastMs);
-    return this.past.of;
+    clearTimeout(this.before.until);
+    this.before.until = setTimeout(() => this.forgetPast(), MY_FILES.pastMs);
+    return this.before.of;
   }
   /** The file at `path` ("/a/b.txt") made what it was in `v`, as a new version. What is there now has to be in Cloud
    *  first, so it stays one of the file's versions: a file with changes Cloud doesn't have is left as it is. Null when it is

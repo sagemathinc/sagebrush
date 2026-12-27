@@ -291,13 +291,13 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       if (!e) throw new Error(`${rel}: no such file`);
       // (every read for a push asks again: a file that isn't the account's is never sent, whatever asked for it)
       if (!(await mine(e))) throw new NotOwned(rel);
-      const c = (await ws.contents(e)) as { rev?: number; updated?: number } | undefined, b = await textOf(e, c);
+      const nth = (e.ref && saves.get(e.ref)) || 0, c = (await ws.contents(e)) as { rev?: number; updated?: number } | undefined, b = await textOf(e, c);
       if (b === null) throw new Error(`${rel}: its contents aren't in this browser`);
       // (a document: known by this text from now on, not by one hashed a moment ago, nor, put back as it was pulled, by the
       //  bytes it came from: this is what the volume is to have)
       if (e.kind !== "file") {
         const s = await sha256(b), a = load<Aliases>("aliases"), k = rel.normalize("NFC");
-        docSha.set(identOf(e), { entry: e.updated, rev: `${c!.rev ?? ""} ${c!.updated ?? ""}`, at: Date.now(), sha: s });
+        docSha.set(identOf(e), { entry: e.updated, rev: `${c!.rev ?? ""} ${c!.updated ?? ""}`, at: Date.now(), sha: s, saves: nth });
         if (a[k]?.local === s) { delete a[k]; save("aliases", a); }
       }
       return b;
