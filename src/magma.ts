@@ -281,6 +281,7 @@ export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose " +
   "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
   "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo " +
+  "Coefficient Exp Pi Precision " +
   "Abs DivisorSigma Floor Gamma0 IsPrime Seqint " +
   "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
   "Stabiliser Stabilizer Submatrix Subsets Subgroups SylowSubgroup Sym SymmetricGroup Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +

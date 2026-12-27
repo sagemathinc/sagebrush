@@ -25,8 +25,8 @@ single 1x1 1
 single 1x2 [-0.9296875 1.6953125]
 single 1x3 [Inf+1.25i Inf+1.5i Inf+2i]
 single 1x2 [1.25+NaNi 1.75+NaNi]
-single 1x1 Inf+1.5i
-single 1x1 Inf+1.5i
+single 1x1 Inf+3i
+single 1x1 Inf+6i
 single 1x2 [-Inf+0.5i Inf+2.5i]
 single 1x2 [7 7]
 double 1x3 [Inf+1.25i Inf+1.5i Inf+2i]
