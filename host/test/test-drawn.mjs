@@ -8,7 +8,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, 
 import { join } from "node:path";
 import { imageSizeOf } from "../../web/image-size.ts";
 import { open } from "../../web/zip/read.ts";
-import { keepDrawn, PICTURE_MAX } from "../src/agents/drawn.ts";
+import { DRAWN_MAX } from "../../web/workspace/drawn.ts";
+import { keepDrawn } from "../src/agents/drawn.ts";
 import { startHost } from "../src/main.ts";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -79,7 +80,7 @@ try {
   // ---- the place it's kept in can't be written
   const T = join(home, "taken"); writeFileSync(T, "");
   ok(/couldn't be kept here \(\w+\)/.test(keepDrawn(T, png.toString("base64")).why ?? "") && "why" in keepDrawn(att, "") && "why" in keepDrawn(att, undefined) && "why" in keepDrawn(att, { length: 5 }) && kept().length === before + 1, "it can't be kept, or nothing came: why, and nothing half written");
-  ok("why" in keepDrawn(att, "A".repeat(PICTURE_MAX * 2)) && kept().length === before + 1, "far too much of it is refused before it's read");
+  ok("why" in keepDrawn(att, "A".repeat(DRAWN_MAX * 2)) && kept().length === before + 1, "far too much of it is refused before it's read");
 
   // ---- the host starts again, and the chat has it
   H.stop(); H = start();
