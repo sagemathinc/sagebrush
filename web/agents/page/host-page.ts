@@ -108,6 +108,9 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
   }
   link.state.add(draw); link.notify.add(others.told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
   d.addEventListener("close", () => { watch(false); link.state.delete(draw); link.notify.delete(others.told); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
+  // (its times, "resets in 14 minutes", go on)
+  const ticks = setInterval(draw, 20_000);
+  d.addEventListener("close", () => clearInterval(ticks));
   show(first); draw();
   d.showModal();
   if (link.client) void facts.afresh(); else { void openLink(r, link); draw(); }

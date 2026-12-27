@@ -3,7 +3,7 @@
 // ci: checks.1 order=51 runner=bun
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { availableAt, pick, Pool, score, turnCost } from "../src/pool.ts";
+import { availableAt, pick, Pool, score, turnCost, usedOf } from "../src/pool.ts";
 import { check, tempHome } from "./kit.mjs";
 
 const { ok, done } = check("pool");
@@ -68,6 +68,19 @@ q.report("a", { status: "allowed", rateLimitType: "five_hour", resetsAt: s(now +
 ok(q.members[0].limited_until === s(now + 30 * H) * 1000, "…but an \"allowed\" for the five-hour window doesn't clear a weekly limit");
 q.report("a", { status: "allowed", rateLimitType: "seven_day", resetsAt: s(now + 30 * H), utilization: 0.1 }, now + 2000);
 ok(q.members[0].limited_until === undefined, "a later \"allowed\" for the week clears the weekly limit (review #12)");
+
+// ---- what the person's clients are told of it (usedOf)
+{
+  const p = new Pool(null, ["a", "b"]), at = s(now + 2 * H) * 1000, wk = s(now + 30 * H) * 1000;
+  ok(eq(usedOf(p.members[0], now), {}), "nothing reported yet: nothing is said, not 0", usedOf(p.members[0], now));
+  p.report("a", { rateLimitType: "five_hour", utilization: 0.42, resetsAt: at / 1000 }, now); p.report("a", { rateLimitType: "seven_day", utilization: 0.07, resetsAt: wk / 1000 }, now + 5);
+  ok(eq(usedOf(p.members[0], now), { five: { used: 0.42, resets: at }, week: { used: 0.07, resets: wk }, at: now + 5 }), "both windows, their resets, and when that was heard", usedOf(p.members[0], now));
+  p.report("a", { status: "allowed", rateLimitType: "five_hour", resetsAt: at / 1000 }, now + 60_000);
+  ok(usedOf(p.members[0], now).at === now + 5, "a report that says no utilization isn't news of it", usedOf(p.members[0], now));
+  p.report("a", { status: "rejected", rateLimitType: "seven_day_opus", resetsAt: wk / 1000 }, now + 10); p.report("a", { rateLimitType: "seven_day", utilization: 0.37, resetsAt: wk / 1000 }, now + 20);
+  ok(usedOf(p.members[0], now).limited === wk && usedOf(p.members[0], now).week.used === 0.37, "one model's week is full while the week isn't: how much is used, said without a status, doesn't lift the limit", usedOf(p.members[0], now));
+  ok(usedOf(p.members[0], wk + 1).limited === undefined && eq(usedOf(p.members[1], now), {}), "a limit that has ended isn't told, nor another subscription's");
+}
 const before = q.samples.length;
 for (const x of [-0.01, 1.01, NaN, Infinity]) q.sample(x);
 ok(q.samples.length === before, "samples outside 0..1 (and not numbers) are dropped");

@@ -100,6 +100,7 @@ export function privateMode(mode: number, platform: string = process.platform): 
 type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; /** its program said it was interrupted, which the host never asks of it */ cut?: true; /** Claude Code said that it isn't signed in */ out: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; /** what it said it runs on, last; when it began, and when it last said what it used */ info: string; at: number; usedAt: number; end(outcome: string, message?: string, ended?: Ended): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
+const LIMITS_MS = 60_000;
 type Proc = {
   p: Subprocess<"pipe", "pipe", "pipe">; place: Place; account: Account; cwd: string; opts: string; owner: TurnState | null; pending: number;
   idle: ReturnType<typeof setTimeout> | undefined; model: string | null; stale: boolean; dead: boolean;
@@ -110,6 +111,8 @@ type Proc = {
   /** what it used (meters.mjs); the thinking level it says it runs at; how it's paid for, as far as it says; and what
    *  we asked it (a control request, by its id) */
   meter: ClaudeMeter; effort: string | null; paid: "plan" | "extra" | "key" | null; asked: Map<string, (r: any) => void>;
+  /** when it was last asked how much of its subscription is used */
+  limitsAt?: number;
   /** it has said anything yet but what we asked it of itself: before that, nothing of the turn has been done */
   said: boolean;
   /** what earlier turns left running, as this one began (null: not known) */
@@ -283,7 +286,7 @@ export class ClaudeDriver {
     this.o.onProcess?.(p.pid, true);
     void p.exited.then(() => this.o.onProcess?.(p.pid, false));
     // (a session going on: how much it had used already, before anything more is)
-    if (began) this.query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => me.meter.totals(r?.session?.model_usage));
+    if (began) this.query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => { me.meter.totals(r?.session?.model_usage); this.limits(me, r); });
     let errTail = "";
     const errDone = (async () => { for await (const b of p.stderr) errTail = (errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
     (async () => {
@@ -332,6 +335,22 @@ export class ClaudeDriver {
     me.asked.set(id, then);
     try { me.p.stdin.write(JSON.stringify({ type: "control_request", request_id: id, request }) + "\n"); me.p.stdin.flush(); } catch {}
   }
+  /** How much of the subscription is used, from its answer to get_usage (utilization in percent, resets_at as ISO time): to
+   *  onRateLimit as rate_limit_event says it, but with no status. A limit hit is told, and lifted, by that event alone:
+   *  the week of one model may be full while the whole week isn't. */
+  private limits(me: Proc, r: any) {
+    for (const type of ["five_hour", "seven_day"] as const) {
+      const w = r?.rate_limits?.[type], resetsAt = Math.floor(Date.parse(w?.resets_at) / 1000);
+      if (typeof w?.utilization === "number" && Number.isFinite(resetsAt)) safely(() => this.o.onRateLimit?.(me.account.id, { rateLimitType: type, utilization: w.utilization / 100, resetsAt }));
+    }
+  }
+  /** Asked as a turn ends, at most once in this long (Claude Code asks its server for it). */
+  private askLimits(me: Proc) {
+    const now = Date.now();
+    if (me.paid === "key" || now - (me.limitsAt ?? 0) < LIMITS_MS) return;
+    me.limitsAt = now;
+    this.query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => this.limits(me, r));
+  }
   /** What the turn runs on, said when it's known and when it changes. */
   private runsOn(me: Proc, t: TurnState | null) {
     if (!t || t.ended || !me.model) return;
@@ -363,7 +382,7 @@ export class ClaudeDriver {
       if (bad) me.owner?.emit({ type: "turn_error", code: "persist", message: `Couldn't keep that the conversation's session started: ${bad}`.slice(0, 2000) });
     }
     // (counted whether or not a turn waits for it: what Claude Code did between two turns is the next one's)
-    if (m.type === "result") me.meter.result(m, me.model, me.effort);
+    if (m.type === "result") { me.meter.result(m, me.model, me.effort); this.askLimits(me); }
     const t = me.owner;
     if (m.type === "control_cancel_request") return me.asks.cancel(String(m.request_id));
     if (m.type === "control_request") return this.asked(chat, me, m);

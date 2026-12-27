@@ -6,6 +6,7 @@ import { isCharged, PRICE_PAGES } from "../../workspace/agent-chat/prices";
 import { modelWords, usdWords } from "../../workspace/agent-chat/use-box";
 import { el, type Kid, makeWindow, plural, type Props } from "../window/window";
 import { add, apiOf, bars, csv, dayAt, dayOf, type DayUse, HERE, type Range, stretch, summed, type Sums, ticks, tokens, type Usage, zero } from "./data";
+import { limits, type Used, wordsOf } from "./limits";
 import css from "./usage.css" with { type: "text" };
 
 export type ViewOptions = {
@@ -13,7 +14,10 @@ export type ViewOptions = {
   /** a chat's title, where it's known; its place's id with it */
   title: (place: string, chat: string) => string | null;
   openChat: (id: string) => void;
+  /** the subscriptions signed in to on the person's computers, with how much of each is used */
+  subs: () => Sub[];
 };
+export type Sub = { place: string; where: string; program: string; name: string; who: string; usage: Used };
 export type View = { open(): void; changed(): void; gone(): void };
 
 const RANGES: [Range, string][] = [["today", "Today"], ["7", "7 days"], ["30", "30 days"], ["month", "This month"], ["all", "All"]];
@@ -39,6 +43,7 @@ export function mountUsage(o: ViewOptions): View {
   /** the place shown ("*": all of them); whether every chat is listed; the bar looked at */
   let only = "*", all = false, at = -1, busy = false, said = "", timer: ReturnType<typeof setInterval> | undefined;
 
+  const subs = () => { const l = places(); return o.subs().filter((s) => l.some((p) => p.id === s.place)); };
   const places = () => { const l = usage.places(); return l.some((p) => p.id === only) ? l.filter((p) => p.id === only) : l; };
   function choose(r: Range) { at = -1; all = false; said = ""; usage.set(r); win.draw(); }
   async function save() {
@@ -142,6 +147,8 @@ export function mountUsage(o: ViewOptions): View {
 
     return [row, head,
       ...(not.length || reading.length || torn.length ? [el("div", "use-not", { role: "status" }, ...not.map((p) => el("div", "", {}, p.answer ? `${p.no}: what it last said is counted.` : `Not counted: ${p.no}.`)), ...reading.map((p) => el("div", "", {}, `${p.name} is still adding up its older chats (${p.answer!.reading!.done} of ${p.answer!.reading!.total}).`)), ...torn.map((p) => el("div", "", {}, unreadWords(p.name, p.answer!.unread!.map((c) => o.title(p.id, c))))))] : []),
+      subs().length > 0 && el("section", "use-subs", {}, el("h4", "", {}, "Subscriptions"), ...subs().map((s) => el("div", "use-subscription", {},
+        el("div", "", {}, el("b", "", {}, s.program), ` ${s.name}`, el("small", "", {}, [s.who, new Set(subs().map((x) => x.place)).size > 1 ? `on ${s.where}` : ""].filter(Boolean).join(" · "))), limits(s.usage).el))),
       total > 0 && chart(bars(days, from, to), sum.usd > 0 ? "usd" : "tokens"),
       total > 0 && el("section", "", {}, el("h4", "", {}, "Models"), table("models", ["Model", "New input", "From cache", "Output", "Paid", "API price"], byModel.map((m) => { const c = two(m.days); return [
         el("span", "", { title: m.model }, m.model ? modelWords(m.model) : "Not recorded", m.src && el("small", "", {}, ` ${SRC[m.src] ?? m.src}`)),
@@ -153,13 +160,13 @@ export function mountUsage(o: ViewOptions): View {
   }
   const win = makeWindow({
     label: "Usage",
-    sig: () => JSON.stringify([usage.range, only, all, busy, said, dayOf(Date.now()), usage.places().map((p) => [p.id, p.name, p.asking && !p.answer, p.no, p.answer, p.answer?.chats.slice(0, 200).map((c) => o.title(p.id, c.chat))])]),
+    sig: () => JSON.stringify([usage.range, only, all, busy, said, dayOf(Date.now()), usage.places().map((p) => [p.id, p.name, p.asking && !p.answer, p.no, p.answer, p.answer?.chats.slice(0, 200).map((c) => o.title(p.id, c.chat))]), subs().map((s) => [s.place, s.where, s.program, s.name, s.who, wordsOf(s.usage)])]),
     title: () => [el("span", "", {}, "Usage")],
     body, said: () => said,
     closed: () => { clearInterval(timer); usage.stop(); said = ""; at = -1; all = false; },
   });
   return {
-    open() { const was = win.shown; if (!was) { usage.refresh(true); timer = setInterval(() => usage.refresh(), EVERY_MS); } win.open(); },
+    open() { const was = win.shown; if (!was) { usage.refresh(true); timer = setInterval(() => { usage.refresh(); win.draw(); }, EVERY_MS); } win.open(); },
     changed: () => { if (win.shown) win.draw(); },
     gone() { usage.forget(); only = "*"; win.close(); },
   };
