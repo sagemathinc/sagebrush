@@ -6,7 +6,8 @@
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
 import { askOwner, copyOf, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
-import { accountAsked, doubtHere, filesLocked, olderThanKnown, outdated, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
+import { accountAsked, doubtHere, filesLocked, olderThanKnown, outdated, setSignedInHere, signedInHere, OTHERS_WHY, SIGNED_IN_KEY } from "./signed-in";
+import { showReloadNotice } from "./notice";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -243,28 +244,52 @@ export function openAccountDialog(a: { email: string; id: string }, opts: { pare
 //  were as this page loaded)
 const lockedAtLoad = filesLocked();
 let leaving = false, listening = false;
-/** Another account, or nobody, is signed in here now: a page that has the files open saves what it can and loads again,
- *  without them; an edit that couldn't be saved is asked about first (stay: the page lets go of the files all the same,
- *  the text still there to copy). `back`: also a page without them, when their account is signed in again. */
+/** What a page does with the files it has open (followFiles): `flush` ends the saves under way; `unsaved`: how many edits
+ *  aren't saved after; `others`: whether another account was in here since it opened them (Workspace.others); `close` lets go
+ *  of the files, for good: `why` is what a save says from then on. */
+export type OpenFiles = { flush?: () => unknown; unsaved?: () => number; others?: () => boolean; close: (why: string) => void };
+const opened = new Set<OpenFiles>();
+const NOBODY = "you're signed out, so this page can't save to these files any more: its text is still here to copy; sign in and reload it to go on";
+/** Another account, or nobody, is signed in here now: a page that has the files open saves what it can, lets go of them and
+ *  loads again, without them; an edit that couldn't be saved is asked about first. Told to stay, here or at the browser's
+ *  own question, the page still has the text, to copy, and saves nothing any more, whoever is signed in after. So is a page
+ *  that heard of another account only once that one had gone (`others`), and it isn't loaded again unasked. `back`: also a
+ *  page loaded without the files, when their account is signed in again; one that has opened them since (a shared
+ *  collection's, say) follows a sign-out as any other does. */
 async function followLock(back: boolean) {
-  const locked = filesLocked();
-  if (leaving || locked === lockedAtLoad || (!locked && !back)) return;
+  const locked = filesLocked(), files = [...opened, { ...pageHooks(), flush: undefined }];
+  const others = !locked && files.some((f) => f.others?.());
+  if (leaving || !(others || (locked ? opened.size > 0 || !lockedAtLoad : back && lockedAtLoad))) return;
   leaving = true;
-  if (locked) {
-    await flushPage(3000);
-    const k = unsavedOpen();
-    if (k > 0 && !confirm(unsavedQuestion(k, "Leave it anyway?"))) return void pageHooks().close?.();
+  if (locked || others || opened.size > 0) {
+    if (!others) await Promise.all([flushPage(3000), Promise.race([Promise.all(files.map(async (f) => f.flush?.())).catch(() => {}), new Promise((r) => setTimeout(r, 3000))])]);
+    if (!locked && !others) return location.reload();
+    const k = others ? 0 : files.reduce((n, f) => n + (f.unsaved?.() ?? 0), 0);
+    const stay = others || (k > 0 && !confirm(unsavedQuestion(k, "Leave it anyway?")));
+    // (before the page is loaded again: the browser may ask too, and what comes of that isn't told)
+    const why = others || signedInHere() ? OTHERS_WHY : NOBODY;
+    for (const f of files) try { f.close?.(why); } catch (e) { console.warn("letting go of the files:", e); }
+    // (seen only where the page stays: a question of the browser's holds this back)
+    setTimeout(() => showReloadNotice(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`), stay ? 0 : 2000);
+    if (stay) return;
   }
   location.reload();
 }
 
-/** This page follows who is signed in here from now on (once): called by every page that opens the workspace, whether or
- *  not it shows the account. */
-export function followFiles() {
+/** This page follows who is signed in here from now on: called by every page that opens the workspace, before it does,
+ *  whether or not it shows the account; and with what it has open, once it has (the Agents page's: PageHooks). */
+export function followFiles(files?: OpenFiles) {
+  if (files) {
+    opened.add(files);
+    // (signed out just as they were opened: heard of already, before this)
+    if (filesLocked()) void followLock(false);
+  }
   if (listening) return;
   listening = true;
-  // (signed in or out in another tab: this one follows)
+  // (signed in or out in another tab: this one follows; also one come back to as it was left)
   addEventListener("storage", (ev) => { if (ev.key === SIGNED_IN_KEY) void followLock(false); });
+  addEventListener("pageshow", (ev) => { if (ev.persisted) void followLock(false); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void followLock(false); });
 }
 
 /** The account in `slot` (an element in the page's bar, right of Share); `destroy()` stops a pending read. `look`:
@@ -429,11 +454,11 @@ const SITE_KEY_DB = "sagebrush-site-key-v1";
 /** What a page tells the account control (the Agents page sets them): `flush` saves its open files' edits and sends My
  *  files' changes; `unsent` counts the changes still not in Cloud after (null: it can't be known yet); `unsaved` the open files whose edits still
  *  aren't saved after (a save refused: changed elsewhere meanwhile), which leaving the page would drop. */
-/** `close`: lets go of the workspace. `signOut`: asks whether to sign out, and does what it means here, given how many
+/** `close`: lets go of the workspace, for good (`why`: what a save says then). `others`: OpenFiles'. `signOut`: asks whether to sign out, and does what it means here, given how many
  *  changes aren't in Cloud (null: not known), once `leave` (what's open let go of) says it may; null where that is the plain question's.
  *  `opening`: whether that can be asked, once My files has opened here or can't; null: nothing to wait for. `begun`: whether
  *  something begun here may still make this browser one of the account's. */
-type PageHooks = { opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: () => void; signOut?: (unsent: number | null, leave?: () => Promise<boolean>) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
+type PageHooks = { opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: (why: string) => void; others?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };

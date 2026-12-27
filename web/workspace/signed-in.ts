@@ -13,6 +13,7 @@
 // page that had it open lets it go (account.ts). The account that is known here without the network counts as signed in,
 // so all of it works offline.
 import { accountHash } from "../sync-protocol/protocol";
+import { COUNT_KEY } from "./seen-at-load";
 
 export const SIGNED_IN_KEY = "sagebrush-signed-in";
 /** said in the tab that wrote it (the others have the storage's event) */
@@ -31,10 +32,9 @@ const ASKED_KEY = "sagebrush-signed-in-asked";
 export const DOUBT_KEY = "sagebrush-signed-in-doubt";
 /** said in the tab in which that begins or ends (the others have the storage's event) */
 export const DOUBT_EVENT = "sagebrush:signed-in-doubt";
-/** "<n> <account> <m>": the account signed in here last, and a number that grows whenever another one than the last comes in (the
+/** COUNT_KEY, "<n> <account> <m>": the account signed in here last, and a number that grows whenever another one than the last comes in (the
  *  same one, signed out and in again, changes nothing). 1: the first ever; from then on the time, or one more than it was: a
  *  tab whose view of this is behind never puts back a number that has been. `m`: the number before. */
-const COUNT_KEY = "sagebrush-signed-in-count";
 /** One account's (or nobody's, "") time here: `read`, when a page read it; `from`, since when it may have been signed in
  *  (the first page that asked and had no answer yet, before `read`); `to`, when another took over (null: still). */
 type Turn = { who: string; read: number; from: number; to: number | null };
@@ -51,8 +51,9 @@ let firstHere: { who: string; before: number; with: number } | null = null;
  *  the one known here now; if it isn't, no number is its. */
 function readFirst(who: string, known = true) {
   if (!who || firstHere) return;
-  const c = known ? /^(\d+) \S+ (\d+)$/.exec(get(COUNT_KEY) ?? "") : null;
-  firstHere = { who, before: Number(c?.[2] ?? -1), with: Number(c?.[1] ?? -1) };
+  // (`who`'s own number only: another tab writes the number before the name)
+  const c = known ? /^(\d+) (\S+) (\d+)$/.exec(get(COUNT_KEY) ?? "") : null, its = c?.[2] === who;
+  firstHere = { who, before: its ? Number(c![3]) : -1, with: its ? Number(c![1]) : -1 };
 }
 
 const get = (k: string): string | null => { try { return typeof localStorage === "undefined" ? null : localStorage.getItem(k); } catch { return null; } };
@@ -85,8 +86,13 @@ export type Seen = { n: number; who: string; out?: number };
 /** Which account was in here last, and the number of that change: read afresh each time, at once, so it can be asked in a
  *  transaction. A page keeps it from before it opens what is one account's, and asks othersSince before it writes there. */
 export function accountsSeen(): Seen {
-  const m = /^(\d+) (\S+)(?: \d+)?$/.exec(get(COUNT_KEY) ?? "");
-  return m ? { n: Number(m[1]), who: m[2] } : { n: 0, who: turns().findLast((t) => t.who !== "")?.who ?? "" };
+  const kept = seenThen(get(COUNT_KEY));
+  return kept.n ? kept : { n: 0, who: turns().findLast((t) => t.who !== "")?.who ?? "" };
+}
+/** The same as a page kept it as it was loaded (seen-at-load.ts); none then: nobody had ever been in. */
+export function seenThen(kept: string | null): Seen {
+  const m = /^(\d+) (\S+)(?: \d+)?$/.exec(kept ?? "");
+  return m ? { n: Number(m[1]), who: m[2] } : { n: 0, who: "" };
 }
 /** Whether another account than `owner` was in here since `before`, whoever is in now. (Nobody had ever been, and `owner` is
  *  the first: no.) */
