@@ -159,6 +159,77 @@ class _Number:
         return _Number(-self.v, self.kinds)
 
 
+def _factors(e):
+    return e.operands() if e._op()[0] == "mul" else [e]
+
+
+def _sum_power(t):
+    """(s, n) for the factor t = s^n, s a sum and n an integer, else None."""
+    n = 1
+    if t._op()[0] == "pow":
+        t, n = t.operands()
+        n = _sr_rational(n)
+    return (t, n) if isinstance(n, int) and t._op()[0] == "add" else None
+
+
+def _turnable(f):
+    """Whether the sum f has no term as I*x, with a complex coefficient: Sage leaves (I*x + 1)*(-I*x - 1)."""
+    return not any(u._op()[0] == "complex" for t in f.operands() if t._op()[0] == "mul" for u in t.operands())
+
+
+def _joined(e):
+    """e, where a sum and its negative that are both factors in it are one factor: (x + 1)*(-x - 1) is -(x + 1)^2."""
+    known, seen, todo, twice = {}, set(), [e], False
+    while todo:
+        t = todo.pop()
+        if t._s in seen:
+            continue
+        seen.add(t._s)
+        op = t._op()[0]
+        if op == "add":
+            todo.extend(t.operands())
+        elif op in ("mul", "pow"):
+            sums = [p[0] for p in map(_sum_power, _factors(t)) if p]
+            here = {f._s: f for f in sums}
+            # (-((x + 1)*(-x - 1)) prints as (x + 1)*(x + 1))
+            twice = twice or len(here) < len(sums)
+            known.update(here)
+            todo.extend(sums)
+    turned = {k for k, f in known.items() if str(f)[:1] == "-" and (-f)._s in known and _turnable(f)}
+    if not turned and not twice:
+        return e
+    done = {}
+
+    def build(t):
+        r = done.get(t._s)
+        if r is not None:
+            return r
+        op, r = t._op()[0], t
+        if op == "add":
+            r = _sr(0)
+            for u in t.operands():
+                r = r + build(u)
+        elif op in ("mul", "pow"):
+            # (the number last, as -1*(x + 1) is -x - 1)
+            r, c = _sr(1), _sr(1)
+            for u in _factors(t):
+                p = _sum_power(u)
+                if p:
+                    f, n = p
+                    if f._s in turned:
+                        f, c = -f, -c if n % 2 else c
+                    u = build(f) ** n
+                elif u.is_numeric():
+                    c = c * u
+                    continue
+                r = r * u
+            r = r * c
+        done[t._s] = r
+        return r
+
+    return build(e)
+
+
 class _Entries:
     """Entries in SR.  is_zero(e) is False when e has a nonzero value at a
     point, certified by an enclosure, so that e isn't zero identically; with
@@ -214,6 +285,19 @@ class _Entries:
 
     def is_plain_zero(self, e):
         return _is_expression(e) and e.is_trivial_zero()
+
+    def joined(self, e):
+        """The determinant e, where a sum and its negative are one factor: only once it is whole, as a term
+        with t^2 cancels t*t, but not (-t)*(-t).
+
+        EXAMPLES::
+
+            sage: matrix(SR, [[0, x + 1], [-x - 1, 0]]).det(), matrix(SR, [[0, 1/(x + 1)], [-x - 1, 0]]).det()
+            ((x + 1)^2, 1)
+            sage: t = 1 - x; matrix(SR, [[t, t^2 - 1], [1, t]]).det()
+            1
+        """
+        return _joined(e) if _is_expression(e) else e
 
     def size(self, e):
         return _chars(e)
@@ -484,6 +568,9 @@ class _Entries:
 
 class _RingEntries:
     """Entries in the ring P of polynomials or their fractions."""
+
+    def joined(self, e):
+        return e
 
     def __init__(self, P):
         self.zero, self.one = P(0), P(1)
