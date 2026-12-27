@@ -162,7 +162,7 @@ export async function openPage(other = false) {
     await send("Runtime.enable"); await send("Page.enable");
     await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     await send("Page.navigate", { url }); await seen(loaded);
-    return { ev, seen, press: async (sel) => { await seen(`!!${sel}`); return ev(`(${sel}.click(), true)`); }, close: async () => { await send("Page.navigate", { url: "about:blank" }); await sleep(500); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`); w.close(); await sleep(300); } };
+    return { ev, seen, again: async () => { await send("Page.reload"); await sleep(1000); await seen(loaded); }, press: async (sel) => { await seen(`!!${sel}`); return ev(`(${sel}.click(), true)`); }, close: async () => { await send("Page.navigate", { url: "about:blank" }); await sleep(500); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`); w.close(); await sleep(300); } };
   };
 
   const made = { tab, ev, seen, until, send, press, key, rename, go, kernels, left, shot, frameCalls, inFrame, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };

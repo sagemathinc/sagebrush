@@ -191,6 +191,13 @@ await suite(async ({ tab: another, ev, seen, until, press, rename, row, go, send
   refuse(false); await again("ended.py"); await type("original"); await sleep(1500);
   await away(); await tabHas(key3, copy3); await go(at); await show("ended.py"); await sleep(1500);
   ok("FQ-ended", read("ended.py") === "original" && (await shown()) === "original" && !(await bar()), "…and a copy from before it was saved and undone, in the same tab", { file: read("ended.py"), shown: await shown(), bar: await bar() });
+  // (a tab the browser had put to sleep types on in a text that is open here by now: what is saved here settles no more than it had)
+  await make("later.py"); refuse(true); await type("typed here"); await again("later.py"); await sleep(1500);
+  const wrote = await ev(`(() => { for (const k of Object.keys(localStorage)) if (k.includes("later.py")) try { const v = JSON.parse(localStorage.getItem(k)); if (v?.text === "typed here") { localStorage.setItem(k, JSON.stringify({ ...v, text: "typed here, and later there", at: v.at + 1 })); return true; } } catch {} return false; })()`);
+  refuse(false); for (let i = 0; i < 40 && read("later.py") !== "typed here"; i++) await sleep(250);
+  await sleep(1000);
+  const later = await ev(`Object.keys(localStorage).filter((k) => k.includes("later.py")).some((k) => localStorage.getItem(k).includes("and later there"))`);
+  ok("FQ-later", wrote && read("later.py") === "typed here" && later, "what was typed after the text saved here, in another tab: it's still kept", { wrote, file: read("later.py"), later });
   await make("aged.py"); refuse(true); await type("typed long ago");
   await send("Page.navigate", { url: origin(at) + "/nothing-here" }); await sleep(1000);
   await ev(`(() => { for (const s of [sessionStorage, localStorage]) for (const k of Object.keys(s)) if (k.includes("aged.py")) try { const v = JSON.parse(s.getItem(k)); if (v?.at) { v.at -= 31 * 86400000; s.setItem(k, JSON.stringify(v)); } } catch {} return true; })()`);
@@ -228,23 +235,42 @@ await suite(async ({ tab: another, ev, seen, until, press, rename, row, go, send
   //  still the last. The stores really full here)
   await fill("behind", false, false);
   const others = `document.querySelector("#artifacts .pane-host:not([hidden]) textarea.lf-edit")?.value ?? document.querySelector("#artifacts .pane-host:not([hidden]) .file-body")?.innerText ?? ""`;
-  for (const open of [false, true]) {
-    const name = `behind${open ? 2 : 1}.py`, seven = "final content\n".repeat(500);
+  // (the browser's store full but for 2,048 characters; and those gone again)
+  const brim = `(() => { let n = 0; for (let m = 2 ** 23; m >= 1; m = Math.floor(m / 2)) for (;;) try { localStorage.setItem("fill" + n, "a".repeat(m)); n++; } catch { break; } const big = localStorage.getItem("fill0"); localStorage.setItem("fill0", big.slice(2048)); return n; })()`;
+  const freed = `(Object.keys(localStorage).filter((k) => k.startsWith("fill")).forEach((k) => localStorage.removeItem(k)), Object.keys(localStorage).filter((k) => k.startsWith("fill")).length)`;
+  // (`typed`: something typed there, after that tab was loaded again)
+  for (const [nth, open, typed] of [[1, false, false], [2, true, false], [3, false, true]]) {
+    const name = `behind${nth}.py`, seven = "final content\n".repeat(500);
     await make(name); refuse(true); await type("short");
-    const left = await ev(`(() => { let n = 0; for (let m = 2 ** 23; m >= 1; m = Math.floor(m / 2)) for (;;) try { localStorage.setItem("fill" + n, "a".repeat(m)); n++; } catch { break; } const big = localStorage.getItem("fill0"); localStorage.setItem("fill0", big.slice(2048)); return n; })()`);
+    const left = await ev(brim);
     await type(seven);
     await away();
     const Q = await another(at);
-    if (!(await Q.seen(`!!${row(name)}`, 3000))) await Q.press(row("proj"));
-    await Q.press(row(name));
-    const saw = await Q.seen(`(${others}) === "short"`, 10000);
+    const look = async () => { if (!(await Q.seen(`!!${row(name)}`, 3000))) await Q.press(row("proj")); await Q.press(row(name)); return Q.seen(`(${others}) === "short"`, 10000); };
+    let saw = await look();
     await sleep(1500);
-    if (!open) { await Q.close(); await ev(`(Object.keys(localStorage).filter((k) => /^fill\d/.test(k)).forEach((k) => localStorage.removeItem(k)), true)`); }
+    if (typed) {
+      await Q.again(); saw = saw && await look();
+      if (!(await Q.ev(`!!${field}`))) await Q.press(edit);
+      await Q.seen(`!!${field}`); await Q.ev(`(() => { const t = ${field}; t.value = "short plus edits"; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`); await sleep(1200);
+    }
+    if (!open) { await Q.close(); saw = saw && (await ev(freed)) === 0; }
     refuse(false); await send("Page.bringToFront");
     await go(at); await show(name).catch(() => {}); await sleep(2500);
-    ok(open ? "FQ-behind-open" : "FQ-behind", left > 0 && saw && read(name) === seven && (await shown()) === seven, open ? "…that tab still open, and no more room: the same" : "an earlier text only opened in another tab, which is closed: this tab's later one is back, and saved", { saw, file: read(name).slice(0, 20), shown: (await shown())?.slice(0, 20), bar: await bar() });
-    if (open) { await Q.close(); await ev(`(Object.keys(localStorage).filter((k) => /^fill\d/.test(k)).forEach((k) => localStorage.removeItem(k)), true)`); }
+    const other = (await stored(name)).flat();
+    ok(["FQ-behind", "FQ-behind-open", "FQ-behind-typed"][nth - 1], left > 0 && saw && read(name) === seven && (await shown()) === seven && other.includes("short plus edits") === typed, ["an earlier text only opened in another tab, which is closed: this tab's later one is back, and saved", "…that tab still open, and no more room: the same", "…that tab loaded again, and more typed there: this tab's text is back and saved, and what was typed there is still kept"][nth - 1], { saw, file: read(name).slice(0, 20), shown: (await shown())?.slice(0, 20), bar: await bar(), kept: other.map((x) => x.slice(0, 20)) });
+    if (open) { await Q.close(); await ev(freed); }
   }
+
+  // (a tab's text of a file renamed since, while it has another under the new name: both are there after)
+  await make("name1.py"); refuse(true); await type("one"); await fill("name1.py", false, true); await type("one, and the last of it");
+  await away();
+  const [k1, v1] = await ev(`((k) => [k, sessionStorage.getItem(k)])(${mine("name1.py")})`);
+  // (as another page would, that renamed the file with the text a closed page had left of it)
+  await ev(`(() => { const k = Object.keys(localStorage).find((k) => k.startsWith("sb-host-file-kept:") && k.includes("name1.py")); localStorage.setItem(k.replace("name1.py", "name2.py"), localStorage.getItem(k)); localStorage.removeItem(k); const v = JSON.parse(${JSON.stringify(v1)}); sessionStorage.setItem(${JSON.stringify(k1.replace("name1.py", "name2.py"))}, JSON.stringify({ ...v, text: "another", page: "d-anothertext" })); return true; })()`);
+  refuse(false); await fill("name1.py", false, false); await go(at); await sleep(3000);
+  const names = (await stored("name2.py")).flat().concat((await stored("name1.py")).flat());
+  ok("FQ-renamed", names.includes("one, and the last of it") && names.includes("another"), "a file renamed, and two texts of it in a tab, one under each name: neither is gone", names);
 
   // ---- at random (SEEDS, ROUNDS), in three tabs, one after the other, each with a store of its own: typed, undone, saves
   //      refused or not, either store full or not, any tab loaded again at any moment. After each step:
@@ -256,13 +282,17 @@ await suite(async ({ tab: another, ev, seen, until, press, rename, row, go, send
     let x = seed * 2654435761 >>> 0;
     const rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };
     const name = `random${seed}.py`, log = [], wrong = [], tabs = [null, null, null], short = (t) => (t === null ? null : t.slice(0, 5));
-    await make(name); refuse(true);
+    // (every other one begins with the browser's store really full, of other things)
+    await ev(freed); await make(name); if (seed % 2) await ev(brim); refuse(true);
     // (a text: `from`: those it was typed after, the nearest first; `ver`: the file's version it is of; `old`: put back as an
     //  earlier one, `on`: typed on from such a one)
     let no = 0, ver = 0, full = [false, false], refused = true, disk = "original", alive = new Set(), it = null, tabNo = 0;
     const check = (what, good, detail) => { if (!good) wrong.push({ step: log.length, what, detail, log: log.slice(-14) }); };
-    const done = (y) => { for (const z of [...alive]) if (z === y || y.from.includes(z)) alive.delete(z); };
-    const kept = () => stored(name);
+    const done = (y) => { for (const z of [...alive]) if (z === y || z === y.of || y.from.includes(z)) alive.delete(z); };
+    const kept = () => ev(`[sessionStorage, localStorage].map((s) => Object.keys(s).filter((k) => k.includes(${JSON.stringify(name)}) && /^sb-(host-file-kept|location-unsaved):/.test(k)).map((k) => { const { text, at } = JSON.parse(s.getItem(k)); return { text, at }; }))`);
+    // (which text a record is of: its words, and when they were typed. That is known once a store has it; one typed again is another)
+    const made = new Set(), is = (y) => (x) => x.text === y.text && (y.at === undefined ? !made.has(x.at) : x.at === y.at);
+    const known = (l) => { if (it && it.at === undefined) { const x = l.find(is(it)); if (x) { it.at = x.at; made.add(x.at); } } };
     const settle = async (chosen = false) => {
       const bars = await bar(), at = await shown(), now = read(name);
       check("the text is shown", at === (it ? it.text : now), [short(at), short(it?.text ?? now)]);
@@ -274,15 +304,42 @@ await suite(async ({ tab: another, ev, seen, until, press, rename, row, go, send
       } else if (it && !it.old && !it.on && it.ver === ver && !refused && it.text !== now) check("saved", false, [short(now), short(it.text)]);
       if (it && (chosen || it.text === now)) { done(it); it = null; }
     };
+    // (the page goes; this tab again, or another, each with its own copy)
+    const page = async (next) => {
+      await away();
+      const mineNow = await ev(`((k) => (k ? [k, sessionStorage.getItem(k)] : null))(${mine(name)})`);
+      tabs[tabNo] = mineNow;
+      known((await kept()).flat());
+      if (next !== tabNo) { if (mineNow) await tabHas(mineNow[0], null); if (tabs[next]) await tabHas(...tabs[next]); tabNo = next; }
+      const [inTab, inAll] = await kept(), has = (y) => inTab.some(is(y)) || inAll.some(is(y));
+      const saves = tabs.flatMap((t) => (t ? [JSON.parse(t[1])] : [])), anywhere = (y) => has(y) || saves.some(is(y));
+      // (nowhere any more: the nearest before it that is somewhere is the last there is)
+      for (const y of [...alive]) if (!anywhere(y)) { alive.delete(y); const z = y.from.find(anywhere); if (z && ![...alive].some((a) => a.from.includes(z))) { z.old = true; z.on = false; z.first = null; alive.add(z); } }
+      // (what this tab may show: a last text it has, or, where it has none, what it has of an earlier one)
+      const may = [...alive].filter(has), before = [...alive].filter((y) => !has(y)).flatMap((y) => y.from.filter(has).slice(0, 1));
+      log.push(`tab ${tabNo}: ${inTab.map((x) => short(x.text))} | ${inAll.map((x) => short(x.text))}`);
+      await go(at); await show(name); await sleep(1500);
+      const s = await shown(), f = read(name), after = (await kept()).flat();
+      if (may.length) {
+        for (const y of may) check(`the last text ${short(y.text)} is shown, saved or kept`, s === y.text || f === y.text || after.some(is(y)), [short(s), short(f), after.map((x) => short(x.text))]);
+        it = may.find((y) => y.text === s) ?? before.find((y) => y.text === s) ?? null;
+      } else it = before.find((y) => y.text === s) ?? null;
+      // (one others were typed after is only looked at: it isn't a last text for that)
+      if (it && !may.includes(it)) it = { ...it, of: it.of ?? it, old: true, on: false };
+      if (it) it.first = it.old ? it.text : null;
+      // (none of them: the file as it is, with nothing asked)
+      if (!it && may.length && !may.some((y) => y.text === f)) check("a last text is shown", false, [short(s), may.map((y) => short(y.text))]);
+      await settle();
+    };
     for (let i = 0; i < Number(process.env.ROUNDS ?? 22) && !wrong.length; i++) {
-      const what = rnd(14);
+      const what = rnd(16);
       const typed = async (t) => {
-        const was = it, line = was ? [was, ...was.from] : [];
-        const back = was && was.first === t;
+        const was = it && (it.of ?? it), line = was ? [was, ...was.from] : [], seen = it;
+        const back = seen && seen.first === t;
         if (was) alive.delete(was);
-        it = { text: t, from: line, ver: was?.ver ?? ver, first: was?.first ?? null, old: !!back, on: !back && !!(was?.old || was?.on) };
+        it = { text: t, from: line, ver: seen?.ver ?? ver, first: seen?.first ?? null, old: !!back, on: !back && !!(seen?.old || seen?.on) };
         alive.add(it);
-        await type(t); await settle();
+        await type(t); known((await kept()).flat()); await settle();
       };
       if (what < 5) { const t = `t${++no} ` + "y".repeat([4, 150, 1200][rnd(3)]); log.push(`type ${short(t)} ${t.length}`); await typed(t); }
       else if (what === 5 && it) { const t = it.from[0]?.text ?? "original"; if (t === it.text) continue; log.push(`undo to ${short(t)}`); await typed(t); }
@@ -292,36 +349,20 @@ await suite(async ({ tab: another, ev, seen, until, press, rename, row, go, send
         const keep = rnd(2); log.push(keep ? "keep mine" : "reload theirs");
         await press1(keep ? "Keep mine" : "Reload theirs"); await sleep(1500);
         const its = it; if (keep) await settle(true); else { done(its); it = null; await settle(true); }
-      } else if (what > 8) {
-        // (the page goes; this tab again, or another, each with its own copy)
-        await away();
-        const mineNow = await ev(`((k) => (k ? [k, sessionStorage.getItem(k)] : null))(${mine(name)})`), next = what > 12 ? tabNo : rnd(3);
-        tabs[tabNo] = mineNow;
-        if (next !== tabNo) { if (mineNow) await tabHas(mineNow[0], null); if (tabs[next]) await tabHas(...tabs[next]); tabNo = next; }
-        const [inTab, inAll] = await kept(), has = (y) => inTab.includes(y.text) || inAll.includes(y.text);
-        const saves = tabs.flatMap((t) => (t ? [JSON.parse(t[1]).text] : [])), anywhere = (y) => has(y) || saves.includes(y.text);
-        // (nowhere any more: the nearest before it that is somewhere is the last there is)
-        for (const y of [...alive]) if (!anywhere(y)) { alive.delete(y); const z = y.from.find(anywhere); if (z && ![...alive].some((a) => a.from.includes(z))) { z.old = true; z.on = false; z.first = null; alive.add(z); } }
-        // (what this tab may show: a last text it has, or, where it has none, what it has of an earlier one)
-        const may = [...alive].filter(has), before = [...alive].filter((y) => !has(y)).flatMap((y) => y.from.filter(has).slice(0, 1));
-        log.push(`tab ${tabNo}: ${inTab.map(short)} | ${inAll.map(short)}`);
-        await go(at); await show(name); await sleep(1500);
-        const s = await shown(), f = read(name), after = (await kept()).flat();
-        if (may.length) {
-          for (const y of may) check(`the last text ${short(y.text)} is shown, saved or kept`, s === y.text || f === y.text || after.includes(y.text), [short(s), short(f), after.map(short)]);
-          it = may.find((y) => y.text === s) ?? before.find((y) => y.text === s) ?? null;
-        } else it = before.find((y) => y.text === s) ?? null;
-        if (it && !may.includes(it)) it = { ...it, from: it.from, old: true, on: false, view: true };
-        if (it) { it.first = it.old ? it.text : null; if (it.view) alive.add(it); }
-        // (none of them: the file as it is, with nothing asked)
-        if (!it && may.length && !may.some((y) => y.text === f)) check("a last text is shown", false, [short(s), may.map((y) => short(y.text))]);
-        await settle();
-      }
+      } else if (what > 13) {
+        // (another tab: opened, loaded again, more typed there, and back, with room everywhere)
+        const back = tabNo, there = (tabNo + 1 + rnd(2)) % 3;
+        await page(there); if (wrong.length) break;
+        await page(there); if (wrong.length) break;
+        const t = `t${++no} more`; log.push(`type ${short(t)} ${t.length}`); await typed(t); if (wrong.length) break;
+        full = [false, false]; log.push(`full ${full}`); await fill(name, ...full); await ev(freed);
+        await page(back);
+      } else if (what > 8) await page(what > 12 ? tabNo : rnd(3));
     }
     refuse(false);
     ok(`FQ-random-${seed}`, !wrong.length, `${log.length} steps at random in three tabs (typed, undone, refused, either store full or not, any tab loaded again, asked): the last text is there`, wrong);
   }
-  refuse(false);
+  refuse(false); await ev(freed);
 
   // ---- signed out in another tab, with a text waiting that had room nowhere (its file renamed, its tab not shown): it isn't
   //      written down as this page goes, room by then or not
