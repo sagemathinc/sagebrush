@@ -17,7 +17,7 @@
 // document, another document shown, the takeover failed, no field to type it into, or past the 5000 kept) is counted,
 // and the page says how many input actions weren't applied.
 
-import { docValue, ENVELOPE } from "../workspace/notebook-form";
+import { docValue, ENVELOPE, showsRecord } from "../workspace/notebook-form";
 import { authorOf, type Author } from "../workspace/author";
 /** What the page says of input made while this tab was taking over that wasn't applied (`n` input actions: a key, a
  * paste, a cursor move): not replayed into the document, not a storage failure. */
@@ -74,12 +74,9 @@ function docOk(d: any): boolean {
 }
 // (two documents equal as whole documents: every field but the store's envelope, each cell whole)
 const sameDoc = (a: any, b: any) => docValue(a) === docValue(b);
-// (a record with no cells is shown with one blank code cell, which it gets with the next save: whether that is all that
-// `shown` has beside `rec`)
-const blankOver = (shown: any, rec: any) => {
-  const [c, more] = rec.cells?.length ? [] : shown.cells ?? [];
-  return !!c && !more && (c.type ?? "code") === "code" && !c.code && !c.outputs?.length && !Object.keys(c.metadata ?? {}).length && c.ms == null && sameDoc({ ...shown, cells: [] }, rec);
-};
+// (cells shown over a record with none: at most the one blank cell it's shown with, which showsRecord takes for no change
+// whoever put it there, so which one it is is asked beside it)
+const overNone = (shown: any, rec: any) => !rec.cells?.length && !!shown.cells?.length;
 // (a record as a document: the store's own fields left out)
 const plainDoc = (r: any) => { if (!r) return null; const { j: _j, hash: _h, unjournaled: _u, rev: _r, updated: _d, baseRev: _b, at: _a, from: _f, proof: _p, ...doc } = r; return doc; };
 
@@ -443,8 +440,9 @@ export function writerHandover(page: HandoverPage) {
     // (typed here since that save, or a base that isn't the record's revision: a conflict, with what is there now)
     const shown = page.shownDoc!();
     if (shown == null) return end(req, w, { t: "lost", req });
-    const blank = blankOver(shown, rec) && docValue(shown) === saved ? saved : undefined;
-    if (!(blank || sameDoc(shown, rec)) || (w.base !== null && rec.rev !== w.base)) return end(req, w, { t: "conflict", req, current: plainDoc(rec) });
+    // (a cell shown over a record with none: that very blank one, or a conflict)
+    const none = overNone(shown, rec), blank = none && showsRecord(rec, shown) && docValue(shown) === saved ? saved : undefined;
+    if (!(none ? blank : showsRecord(rec, shown)) || (w.base !== null && rec.rev !== w.base)) return end(req, w, { t: "conflict", req, current: plainDoc(rec) });
     // (an agent's write: only while this notebook's TimeTravel is recording, its latest version the notebook as it is
     // now (every save is one under the journal), so the state before the change is kept; else refused, nothing written)
     if (w.author && !(await st.recordingHolds?.(rec).catch(() => false))) return end(req, w, { t: "failed", req, why: "TimeTravel isn't recording this notebook now (paused, or still catching up), so an agent's change to it couldn't be kept in its history" });
@@ -472,7 +470,7 @@ export function writerHandover(page: HandoverPage) {
     const shown = page.shownDoc!();
     if (shown == null) return end(req, w, { t: "lost", req });
     if (!now) return end(req, w, { t: "failed", req, why: "its record couldn't be read" });
-    if (now.rev !== w.rec.rev || !(w.blank ? docValue(shown) === w.blank : sameDoc(shown, w.rec))) return end(req, w, { t: "conflict", req, current: plainDoc(now) });
+    if (now.rev !== w.rec.rev || !(w.blank ? docValue(shown) === w.blank : !overNone(shown, w.rec) && showsRecord(w.rec, shown))) return end(req, w, { t: "conflict", req, current: plainDoc(now) });
     // (a whole write: the notebook-level fields it doesn't name go, as a write with no holder leaves the record)
     const gone = Object.fromEntries(Object.keys(shown).filter((k) => k !== "cells" && k !== "mode" && !ENVELOPE.includes(k) && !(k in w.doc)).map((k) => [k, undefined]));
     const next = { ...gone, ...w.doc, mode: w.doc.mode ?? w.rec.mode, rev: w.rec.rev };
@@ -495,13 +493,15 @@ export function writerHandover(page: HandoverPage) {
       return end(req, w, { t: "failed", req, why: `the change couldn't be saved there (${String((e as Error)?.message ?? e).slice(0, 200)})` });
     }
     const rec = await st.loadRecord().catch(() => null);
-    if (w.author && !mark?.time && (!rec || rec.rev === w.rec.rev)) {
+    // (a write of what is there already saves nothing, and one that changes nothing a version holds has none due)
+    const same = sameDoc(wrote, w.rec), unversioned = same || (!!st.history?.versionKey && st.history.versionKey(next) === st.history.versionKey(w.rec));
+    if (w.author && !mark?.time && !same && (!rec || rec.rev === w.rec.rev)) {
       revert(w, wrote, st);
       return end(req, w, { t: "failed", req, why: "the change couldn't be saved there with its version kept in TimeTravel" });
     }
     await pause("wrote", req);
     // (its version not kept with the author: said, the write stands)
-    const late = w.author && !mark?.time ? { late: "TimeTravel didn't keep this change as a version of its own: it is kept with the notebook's next version" } : {};
+    const late = w.author && !mark?.time && !unversioned ? { late: "TimeTravel didn't keep this change as a version of its own: it is kept with the notebook's next version" } : {};
     end(req, w, { t: "wrote", req, rev: rec?.rev ?? null, ...late });
   }
 

@@ -37,6 +37,7 @@
 import { NO_VERSIONS, PatchHistory, createImmerDbCodec, decodePatchId, authoredTooLarge, AUTHORED_PAYLOAD_MAX } from "./patch-history.js";
 export { authoredTooLarge, AUTHORED_PAYLOAD_MAX };
 import { dbMerge3, mergeDbStrings } from "./db-merge3.ts";
+import { attachmentNotes, mergeRecord, mergedRecord } from "../../src/exact-json.ts";
 import { diffMain, encodePatchId, makeClientId, mergeStrings3, MemoryPatchStore } from "patchflow";
 import { BUNDLE } from "./bundle.js";
 export { NO_VERSIONS, decodePatchId };
@@ -52,15 +53,33 @@ export const SCHEMA = { primaryKeys: ["type", "id"], stringCols: ["input"] };
 // (db-merge3.ts) as the codec's merge3 (plan-exact-only r1: no mode, no other rule).  patchflow reads it each time it
 // computes a value; a linear history (one writer) reads the same with or without it (test-merge-mode-chain.mjs))
 const plain = createImmerDbCodec(SCHEMA);
-const codec = { ...plain, merge3: dbMerge3((s) => plain.fromString(s), (d) => plain.toString(d), SCHEMA) };
+const records3 = dbMerge3((s) => plain.fromString(s), (d) => plain.toString(d), SCHEMA);
+// (a cell's attachments and the notes of their numbers (cellRecord) are two fields: merged as one, so that no note is ever
+//  put on another side's number)
+const noted = (d) => d.get({ type: "cell" }).some((c) => c.numbers);
+/** The lines to merge of each of `sides` (the base first; each its records), a number that one says nothing of as another has it. */
+const linesOf = (sides) => {
+  const known = new Map();
+  for (const r of sides.flat()) if (r.type === "cell" && r.numbers && r.attachments) known.set(r.id, [...(known.get(r.id) ?? []), mergeRecord(r)]);
+  return sides.map((rs) => rs.map((r) => JSON.stringify(mergeRecord(r, r.type === "cell" ? known.get(r.id) : undefined))).join("\n"));
+};
+const recordsIn = (lines) => lines.split("\n").filter((l) => l !== "").map((l) => JSON.parse(l));
+const codec = {
+  ...plain,
+  merge3(base, a, b, ancestors) {
+    if (![base, a, b].some(noted)) return records3(base, a, b, ancestors);
+    const [l0, la, lb, ...more] = linesOf([base, a, b, ...(ancestors ?? [])].map((d) => recordsIn(plain.toString(d))));
+    return plain.fromString(recordsIn(mergeDbStrings({ ...SCHEMA, base: l0, a: la, b: lb, ...(ancestors ? { ancestors: more } : {}) })).map((r) => JSON.stringify(mergedRecord(r))).join("\n"));
+  },
+};
 /** The notebook histories' codec (for tests: test-merge-mode-chain.mjs). */
 export const notebookCodec = codec;
 // (the merges outside the patch graph, CoCalc's way (plan-exact-only r1): the store's and the editor's)
 /** The store's merge of a notebook's records (journal.js notebookKind.apply): db-merge3.ts's own mergeDbStrings over
  * them, `b` the later side.  Never a clash. */
 export function exactRecords3(base, a, b) {
-  const lines = (rs) => rs.map((r) => JSON.stringify(r)).join("\n");
-  return mergeDbStrings({ ...SCHEMA, base: lines(base), a: lines(a), b: lines(b) }).split("\n").filter((l) => l !== "").map((l) => JSON.parse(l));
+  const [l0, la, lb] = linesOf([base, a, b]);
+  return recordsIn(mergeDbStrings({ ...SCHEMA, base: l0, a: la, b: lb })).map(mergedRecord);
 }
 /** An edit of a text (base -> local) merged into a newer version of it (base -> remote), as cocalc-ai's mergeText
  * (sync/editor/generic/string-merge3.ts at 0b8b7547, written here from its rules, not copied): nothing either side
@@ -108,8 +127,10 @@ const MODE = { python3: "python", sagemath: "sage", magma: "magma", matlab: "mat
 
 function cellRecord(c, i) {
   // (a Markdown or raw cell's attachments are part of its content: restored with it (raw: #21909))
+  // (and the notes of its numbers that JSON doesn't keep (src/exact-json.ts), which are in its metadata otherwise)
+  const own = (c.type === "markdown" || c.type === "raw") && !!c.attachments, numbers = own ? "numbers" in c ? c.numbers : attachmentNotes(c) : null;
   return { type: "cell", id: c.id, pos: i, input: c.code ?? "", cell_type: c.type === "markdown" || c.type === "raw" ? c.type : "code",
-           ...((c.type === "markdown" || c.type === "raw") && c.attachments ? { attachments: c.attachments } : {}) };
+           ...(own ? { attachments: c.attachments } : {}), ...(numbers ? { numbers } : {}) };
 }
 /** A notebook document (web/notebook/types.ts) as records. */
 export function toRecords(doc) {
@@ -132,7 +153,7 @@ export function fromRecords(d) {
   // (by position, then id: cells at one position (two devices' inserts) in one order on every device)
   const cells = d.get({ type: "cell" }).slice().sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((r) => (r.cell_type === "markdown" || r.cell_type === "raw"
-      ? { id: r.id, type: r.cell_type, code: r.input ?? "", ...(r.attachments ? { attachments: r.attachments } : {}) }
+      ? { id: r.id, type: r.cell_type, code: r.input ?? "", ...(r.attachments ? { attachments: r.attachments, ...(r.numbers || attachmentNotes(r) ? { numbers: r.numbers ?? null } : {}) } : {}) }
       : { id: r.id, code: r.input ?? "" }));
   return { mode: MODE[kernel] ?? "python", cells };
 }
@@ -203,7 +224,7 @@ export class NotebookHistory extends PatchHistory {
         seen ??= new Set(this.editTimes().map(t => this.metaOf(t)?.autosaveId).filter(Boolean));
         if (!seen.has(row.autosaveId)) {
           if (!this.head()) await this.keepVersion(row.base);
-          await this.keepVersion(row.doc, { autosaveId: row.autosaveId });
+          await this.keepVersion(row.doc, { ...row.by, autosaveId: row.autosaveId });
           seen.add(row.autosaveId);
         }
         // The append is durable. A failed acknowledgement must not

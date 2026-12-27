@@ -117,6 +117,7 @@ NAMES = {
     'RealIntervalField': '_sage_real',
     'RealNumber': '_sage_lang',
     'RootSystem': '_sage_lie',
+    'SL': '_sage_groups',
     'SR': '_sage_expr',
     'Sandpile': '_sage_sandpile',
     'SandpileConfig': '_sage_sandpile',
@@ -366,7 +367,7 @@ NAMES = {
 # module -> the Sage-layer modules it imports at module level
 DEPS = {
     '_sage_additive_groups': ('_sage_groups',),
-    '_sage_characters': ('_sage_nf',),
+    '_sage_characters': ('_sage_nf', 'sage_permgroup'),
     '_sage_crystals': ('_sage_lie',),
     '_sage_dirichlet': ('_sage_modular',),
     '_sage_enumerated': ('_sage_combinat',),
@@ -378,10 +379,13 @@ DEPS = {
     '_sage_graph_plot': ('_sage_graph', 'sage_plot'),
     '_sage_group_algebra': ('_sage_matrix', '_sage_poly', 'sage_permgroup'),
     '_sage_hmf': ('_sage_lang',),
+    '_sage_matrix': ('_sage_cc',),
     '_sage_modular': ('_sage_poly',),
+    '_sage_nf': ('_sage_poly',),
     '_sage_nf_ideal': ('_sage_nf',),
     '_sage_padic_qq': ('_sage_padic',),
     '_sage_poly': ('_sage_frac',),
+    '_sage_real': ('_sage_cc',),
     'sage_plot_fields': ('sage_plot',),
 }
 
@@ -398,6 +402,7 @@ OVERRIDES = {
     'mod': '_sage_ff',
     'plot': 'sage_plot',
     'rank': '_sage_manifolds',
+    'sign': '_sage_expr',
     'vector': '_sage_matrix',
 }
 
@@ -532,6 +537,7 @@ ALL = (
     'RealNumber',
     'Reals',
     'RootSystem',
+    'SL',
     'SR',
     'Sandpile',
     'SandpileConfig',
@@ -1152,6 +1158,7 @@ SHIM_NAMES = {
     'galois_group': 'sage_permgroup',
     'grad': '_sage_manifolds',
     'groebner_basis': '_sage_mpoly',
+    'hash_key': '_sage_poly',
     'is_exact_algebraic': '_sage_ff',
     'is_generic_polynomial': '_sage_ff',
     'jupyter_bundle': 'sage_plot3d',

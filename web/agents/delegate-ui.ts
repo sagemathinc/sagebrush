@@ -123,7 +123,7 @@ class MissingDoc extends Error {}
  * ask. */
 export function grantField(p: AgentPairing): { nodes: Node[]; grant(): { delegate?: true } } | null {
   const hello = p.hello;
-  if (p.link || !hello?.features?.includes("delegate.1")) return null;
+  if (!hello?.features?.includes("delegate.1")) return null;
   const box = el("input", { type: "checkbox" });
   const label = el("label", {}, box, "Tasks");
   const note = el("div", { className: "note", textContent: `${hello.agent.name.trim().slice(0, 40) || "The agent"} may work in the background on its own copy of the documents you choose, and propose the changes back to you. This page may then read every task of this agent installation.` });

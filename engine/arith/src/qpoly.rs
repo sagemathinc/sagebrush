@@ -24,13 +24,14 @@
 //! token or coefficient; the peak's rows are the design's ledger (phase A;
 //! phase B's scaling, product and reduction), each a checked closed form.
 
-use crate::coprime::{self, divexact_in_place, gcd_in_place, Fault, Meter};
+use crate::coprime::{self, divexact_in_place, gcd_in_place, zeroed, Fault, Meter};
 use crate::counted;
-use crate::zmul::{self, hex, mul_words_schoolbook, schoolbook_work, unpack_digits, SCHOOLBOOK_WORDS};
+use crate::ledger::{ask, unlent, Lent, REFUSED};
+use crate::zmul::{self, hex, mul_words_schoolbook, schoolbook_work, schoolbook_work64, unpack_digits, SCHOOLBOOK_WORDS};
 use crate::zseries::{bl, preview, INTERNAL_PREFIX};
 use crate::zpoly::{self, compose_charge, ZPoly, COMPOSE_WORK};
 use num_traits::{One, Zero};
-use sagebrush_bigint::ntt::{mul_words_local, mul_words_local_peak, mul_words_local_work};
+use sagebrush_bigint::ntt::{mul_words_local, mul_words_local_peak, mul_words_local_peak64, mul_words_local_work64};
 use sagebrush_bigint::{for_each_u64_limb, from_limbs, BigInt, Sign};
 
 /// The reply's bytes (the reply is also within the peak; its own cap makes
@@ -45,6 +46,9 @@ pub struct Caps {
 }
 
 pub const CAPS: Caps = Caps { int: zmul::CAPS, reply: REPLY_MAX };
+
+/// No caps ([`zmul::NO_CAPS`]): the ops', whose memory is reserved instead.
+pub const NO_CAPS: Caps = Caps { int: zmul::NO_CAPS, reply: u64::MAX };
 
 const HOW: &str = "a smaller product per call";
 const MIB: u64 = 1 << 20;
@@ -130,7 +134,7 @@ impl Factor<'_> {
 }
 
 fn canonical(d: &str, zero_ok: bool) -> bool {
-    !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) && (!d.starts_with('0') || (zero_ok && d == "0"))
+    !d.is_empty() && crate::zseries::all_hex(d) && (!d.starts_with('0') || (zero_ok && d == "0"))
 }
 
 /// A token's parts: (negative, numerator digits, denominator digits).
@@ -164,16 +168,26 @@ fn nibble(c: u8) -> u64 {
 /// ("-0" refused), at most 2^24 of them (the request bounds them), each part
 /// at most zmul's TOKEN_DIGITS_MAX digits.  One pass; nothing allocated.
 pub fn scan(text: &str) -> Result<Factor<'_>, String> {
-    scan_with(text, false)
+    scan_with(text, false, zmul::REQUEST_MAX, zmul::TOKEN_DIGITS_MAX)
+}
+
+/// [`scan`] with any number of tokens of any length ([`NO_CAPS`]).
+pub fn scan_any(text: &str) -> Result<Factor<'_>, String> {
+    scan_with(text, false, u64::MAX, usize::MAX)
 }
 
 /// [`scan`] for integer tokens only, `-?(0|[1-9a-f][0-9a-f]*)` (zpoly_divrem's
 /// grammar, poly_mul's).
 pub fn scan_ints(text: &str) -> Result<Factor<'_>, String> {
-    scan_with(text, true)
+    scan_with(text, true, zmul::REQUEST_MAX, zmul::TOKEN_DIGITS_MAX)
 }
 
-fn scan_with(text: &str, ints: bool) -> Result<Factor<'_>, String> {
+/// [`scan_ints`] with any number of tokens of any length ([`NO_CAPS`]).
+pub fn scan_ints_any(text: &str) -> Result<Factor<'_>, String> {
+    scan_with(text, true, u64::MAX, usize::MAX)
+}
+
+fn scan_with(text: &str, ints: bool, max_tokens: u64, max_digits: usize) -> Result<Factor<'_>, String> {
     let mut f = Factor { text, tokens: 0, all_zero: true, num_bits: 0, n_max: 0, d_max: 0, sd: 0, n_sum: 0, d_sum: 0, a1: 0, a2: 0, nz_tokens: 0, nz_d_sum: 0, nz_a1: 0, nz_a2: 0 };
     if text.is_empty() {
         return Ok(f);
@@ -185,19 +199,26 @@ fn scan_with(text: &str, ints: bool) -> Result<Factor<'_>, String> {
             format!("{:?} is not a hex rational (-?(0|[1-9a-f][0-9a-f]*)(/[1-9a-f][0-9a-f]*)?)", preview(tok, 40))
         }
     };
+    // (the text since the last check, for long tokens)
+    let mut since = 0usize;
     for (i, tok) in text.split(',').enumerate() {
         if i & 0xfff == 0 {
             sagebrush_interrupt::check_coarse();
         }
-        if i as u64 >= zmul::REQUEST_MAX {
-            return Err(format!("more than {} coefficients", zmul::REQUEST_MAX));
+        if i as u64 >= max_tokens {
+            return Err(format!("more than {} coefficients", max_tokens));
+        }
+        since += tok.len();
+        if since >= 1 << 20 {
+            since = 0;
+            sagebrush_interrupt::check_coarse();
         }
         let (neg, n, d) = parts(tok);
         if (ints && tok.contains('/')) || !canonical(n, true) || (neg && n == "0") || !canonical(d, false) {
             return Err(bad(tok));
         }
-        if n.len() > zmul::TOKEN_DIGITS_MAX || d.len() > zmul::TOKEN_DIGITS_MAX {
-            return Err(format!("a coefficient of more than {} hex digits", zmul::TOKEN_DIGITS_MAX));
+        if n.len() > max_digits || d.len() > max_digits {
+            return Err(format!("a coefficient of more than {} hex digits", max_digits));
         }
         let (ln, ld) = (limbs(n), limbs(d));
         let bits_d = 4 * (d.len() as u64 - 1) + (8 - (nibble(d.as_bytes()[0]) as u8).leading_zeros() as u64);
@@ -408,10 +429,10 @@ pub struct Lcms {
 /// buffers of the admitted row, freed on return but for L_a and L_b.
 pub fn lcms_metered(a: &Factor, b: &Factor, plan: &PlanA, m: &mut Meter) -> Result<Lcms, Fault> {
     let (lam, d) = (plan.lam as usize, plan.d_max as usize);
-    let mut la = vec![0u64; plan.lam_a as usize + 1];
-    let mut lb = vec![0u64; plan.lam_b as usize + 1];
+    let mut la = zeroed(plan.lam_a as usize + 1)?;
+    let mut lb = zeroed(plan.lam_b as usize + 1)?;
     let ws = coprime::workspace_words(plan.lam).ok_or(Fault::Invariant)? as usize;
-    let mut s = LcmScratch { ws: vec![0u64; ws], q: vec![0u64; d + 1], kx: vec![0u64; d + 1], ky: vec![0u64; d], prod: vec![0u64; lam + 1] };
+    let mut s = LcmScratch { ws: zeroed(ws)?, q: zeroed(d + 1)?, kx: zeroed(d + 1)?, ky: zeroed(d)?, prod: zeroed(lam + 1)? };
     let na = lcm(a, &mut la, &mut s, m, false)?;
     let nb = lcm(b, &mut lb, &mut s, m, false)?;
     Ok(Lcms { la, lb, na, nb, used: m.used() })
@@ -424,6 +445,7 @@ pub fn lcms(a: &Factor, b: &Factor, plan: &PlanA) -> Result<Lcms, String> {
     lcms_metered(a, b, plan, &mut m).map_err(|f| match f {
         Fault::Overrun => format!("the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)", plan.limit),
         Fault::Invariant => internal("the lcm", f),
+        Fault::Memory => REFUSED.to_string(),
     })
 }
 
@@ -510,7 +532,7 @@ pub fn admit_b(a: &Factor, b: &Factor, l: &Lcms, plan: &PlanA, r: u64, caps: &Ca
     let reply = terms.checked_mul(per).and_then(|x| x.checked_add(terms - 1 + 9)).ok_or_else(ovf)?;
     over("the reply's bytes", reply, caps.reply)?;
     let schoolbook = wa.min(wb) <= SCHOOLBOOK_WORDS;
-    let backend = if schoolbook { schoolbook_work(wa as usize, wb as usize) } else { mul_words_local_work(wa as usize, wb as usize) }.ok_or_else(ovf)?;
+    let backend = if schoolbook { schoolbook_work64(wa, wb) } else { mul_words_local_work64(wa, wb) }.ok_or_else(ovf)?;
     let lc = ws + 2;
     // (the parts the meter doesn't count, then those it does)
     let unmetered = sum(&[Some(4 * m), Some(backend), terms.checked_mul(8 * (ws + 1) + 8)]).ok_or_else(ovf)?;
@@ -529,7 +551,7 @@ pub fn admit_b(a: &Factor, b: &Factor, l: &Lcms, plan: &PlanA, r: u64, caps: &Ca
     let (lam, ns, ds) = (lam_a.max(lam_b), a.n_max.max(b.n_max), a.d_max.max(b.d_max));
     let scale = sum(&[lam.checked_mul(3), ns.checked_mul(2), ds.checked_mul(2), Some(3)]).and_then(|x| x.checked_mul(8)).ok_or_else(ovf)?;
     let row_scale = sum(&[Some(base), Some(scale), Some(16 * m)]).ok_or_else(ovf)?;
-    let backend_peak = if schoolbook { Some(8 * m) } else { mul_words_local_peak(wa as usize, wb as usize) }.ok_or_else(ovf)?;
+    let backend_peak = if schoolbook { Some(8 * m) } else { mul_words_local_peak64(wa, wb) }.ok_or_else(ovf)?;
     let row_product = sum(&[Some(base), Some(8 * m), Some(backend_peak)]).ok_or_else(ovf)?;
     let hi = lc.max(ld);
     let red = sum(&[
@@ -726,7 +748,7 @@ pub fn emit(p: &mut Scaled, plan: &PlanB, out: &mut String) -> Result<u64, Strin
         }
         reduce(&t[..nc], neg, &d[..nd], &mut s, out, meter).map_err(|f| match f {
             Fault::Overrun => format!("the coefficients' reduction needs more than {} word operations (fewer or smaller coefficients per call)", left),
-            Fault::Invariant => internal("a coefficient's reduction", f),
+            Fault::Invariant | Fault::Memory => internal("a coefficient's reduction", f),
         })?;
         kept = out.len();
         Ok(())
@@ -739,13 +761,22 @@ pub fn emit(p: &mut Scaled, plan: &PlanB, out: &mut String) -> Result<u64, Strin
 /// bound only after the product (the transforms and the reply are never
 /// live together), or the refusal.  `r` is the request's bytes.
 pub fn reply(a: &Factor, b: &Factor, r: u64, caps: &Caps) -> Result<String, String> {
+    reply_reserved(a, b, r, caps, |_| Ok(()))
+}
+
+/// [`reply`], each phase's peak given to `reserve` before anything of that
+/// phase is allocated, and what it returns held while the phase runs.
+pub fn reply_reserved<H>(a: &Factor, b: &Factor, r: u64, caps: &Caps, mut reserve: impl FnMut(u64) -> Result<H, String>) -> Result<String, String> {
     // (an empty or all-zero factor: the zero polynomial, before any length
     // arithmetic)
     let Some(plan_a) = admit_a(a, b, r, caps)? else {
         return Ok("{\"ok\":\"\"}".to_string());
     };
+    let held = reserve(plan_a.peak)?;
     let l = lcms(a, b, &plan_a)?;
     let plan = admit_b(a, b, &l, &plan_a, r, caps)?;
+    drop(held);
+    let _held = reserve(plan.peak)?;
     let mut p = product(a, b, l, &plan)?;
     sagebrush_interrupt::check_coarse();
     let mut out = String::with_capacity(plan.reply as usize);
@@ -827,19 +858,35 @@ pub fn clear_work(f: &Factor, lam: u64) -> Option<u64> {
     ])
 }
 
-/// qpoly_clear's reply, exactly: `{"ok":{"d":"` (12 bytes), L's
+/// qpoly_clear's reply, at most: `{"ok":{"d":"` (12 bytes), L's
 /// ceil(bits(L) / 4) digits, `","c":"` (7), then per token a sign and at most
 /// ceil((B_n + bits(L)) / 4) digits (|n_i (L / d_i)| <= |n_i| L < 2^(B_n +
 /// bits(L))), l - 1 commas, and `"}}` (3).  For l >= 1; None on overflow.
+/// The tokens' digits are also at most 16 per limb of their numerators, and a
+/// sign and ceil(bits(L) / 4) + 1 for each nonzero one, with one for each zero
+/// (its `0`): the smaller of the two, for a polynomial of mostly zeros or one
+/// with a single long numerator.
 pub fn clear_reply_bound(f: &Factor, bits_l: u64) -> Option<u64> {
     let per = f.num_bits.checked_add(bits_l)?.div_ceil(4).checked_add(1)?;
-    sum(&[Some(22), Some(bits_l.div_ceil(4)), f.tokens.checked_mul(per), Some(f.tokens - 1)])
+    let each = sum(&[f.n_sum.checked_mul(16), f.nz_tokens.checked_mul(bits_l.div_ceil(4).checked_add(2)?), Some(f.tokens - f.nz_tokens)]);
+    let body = match (f.tokens.checked_mul(per), each) {
+        (Some(x), Some(y)) => x.min(y),
+        (x, y) => x.or(y)?,
+    };
+    sum(&[Some(22), Some(bits_l.div_ceil(4)), Some(body), Some(f.tokens - 1)])
+}
+
+/// An empty reply with room for `bytes`, allocated fallibly.
+fn room(bytes: u64) -> Result<String, Fault> {
+    let mut out = String::new();
+    out.try_reserve_exact(usize::try_from(bytes).map_err(|_| Fault::Memory)?).map_err(|_| Fault::Memory)?;
+    Ok(out)
 }
 
 /// The scaling's buffers for qpoly_clear (qpoly_mul's ScaleScratch).
-fn clear_scratch(f: &Factor, nl: usize) -> ScaleScratch {
+fn clear_scratch(f: &Factor, nl: usize) -> Result<ScaleScratch, Fault> {
     let (ns, ds) = (f.n_max as usize, f.d_max as usize);
-    ScaleScratch { num: vec![0u64; ns], den: vec![0u64; ds], kx: vec![0u64; nl + 1], q: vec![0u64; nl + 1], prod: vec![0u64; nl + ns + 1] }
+    Ok(ScaleScratch { num: zeroed(ns)?, den: zeroed(ds)?, kx: zeroed(nl + 1)?, q: zeroed(nl + 1)?, prod: zeroed(nl + ns + 1)? })
 }
 
 /// Phase B's admission for qpoly_clear, from the actual lcm: the work
@@ -867,13 +914,21 @@ pub fn admit_clear_b(f: &Factor, l: &[u64], plan: &PlanClear, used: u64, r: u64,
 /// The whole qpoly_clear call on a scanned factor: `{"ok":{"d":...,"c":...}}`
 /// or the refusal (no partial reply).  `r` is the request's bytes.
 pub fn clear_reply(f: &Factor, r: u64, caps: &Caps) -> Result<String, String> {
+    clear_reply_lent(f, r, caps, None)
+}
+
+/// [`clear_reply`], each phase's peak past [`crate::ledger::UNASKED`] asked of
+/// `lender` before anything of that phase is allocated.
+pub fn clear_reply_lent(f: &Factor, r: u64, caps: &Caps, lender: Lent) -> Result<String, String> {
     let Some(plan) = admit_clear(f, r, caps)? else {
         return Ok("{\"ok\":{\"d\":\"1\",\"c\":\"\"}}".to_string());
     };
     let mut m = Meter::new(plan.limit);
-    clear_metered(f, r, caps, &plan, &mut m).map_err(|e| match e {
+    ask(&lender, plan.peak - r, 0)?;
+    clear_metered_lent(f, r, caps, &plan, &mut m, &lender).map_err(|e| match e {
         ClearError::Refused(s) => s,
         ClearError::Fault(Fault::Overrun, true) => format!("the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)", plan.limit),
+        ClearError::Fault(Fault::Memory, _) => unlent(&lender, plan.peak - r),
         ClearError::Fault(f, _) => internal("the cleared denominators", f),
     })
 }
@@ -889,9 +944,9 @@ pub enum ClearError {
 /// admission needs it).
 pub fn clear_lcm(f: &Factor, plan: &PlanClear, m: &mut Meter) -> Result<Vec<u64>, Fault> {
     let (lam, d) = (plan.lam as usize, plan.d_max as usize);
-    let mut l = vec![0u64; lam + 1];
+    let mut l = zeroed(lam + 1)?;
     let ws = coprime::workspace_words(plan.lam).ok_or(Fault::Invariant)? as usize;
-    let mut s = LcmScratch { ws: vec![0u64; ws], q: vec![0u64; d + 1], kx: vec![0u64; d + 1], ky: vec![0u64; d], prod: vec![0u64; lam + 1] };
+    let mut s = LcmScratch { ws: zeroed(ws)?, q: zeroed(d + 1)?, kx: zeroed(d + 1)?, ky: zeroed(d)?, prod: zeroed(lam + 1)? };
     let nl = lcm(f, &mut l, &mut s, m, true)?;
     l.truncate(nl);
     Ok(l)
@@ -899,21 +954,21 @@ pub fn clear_lcm(f: &Factor, plan: &PlanClear, m: &mut Meter) -> Result<Vec<u64>
 
 /// [`clear_reply`] on the caller's meter (tests read it after a refusal).
 pub fn clear_metered(f: &Factor, r: u64, caps: &Caps, plan: &PlanClear, m: &mut Meter) -> Result<String, ClearError> {
-    let (lam, d) = (plan.lam as usize, plan.d_max as usize);
-    let mut l = vec![0u64; lam + 1];
-    let nl = {
-        let ws = coprime::workspace_words(plan.lam).ok_or(ClearError::Fault(Fault::Invariant, false))? as usize;
-        let mut s = LcmScratch { ws: vec![0u64; ws], q: vec![0u64; d + 1], kx: vec![0u64; d + 1], ky: vec![0u64; d], prod: vec![0u64; lam + 1] };
-        lcm(f, &mut l, &mut s, m, true).map_err(|e| ClearError::Fault(e, true))?
-    };
-    let (bound, _) = admit_clear_b(f, &l[..nl], plan, m.used(), r, caps).map_err(ClearError::Refused)?;
+    clear_metered_lent(f, r, caps, plan, m, &None)
+}
+
+fn clear_metered_lent(f: &Factor, r: u64, caps: &Caps, plan: &PlanClear, m: &mut Meter, lender: &Lent) -> Result<String, ClearError> {
+    let l = clear_lcm(f, plan, m).map_err(|e| ClearError::Fault(e, true))?;
+    let nl = l.len();
+    let (bound, peak) = admit_clear_b(f, &l, plan, m.used(), r, caps).map_err(ClearError::Refused)?;
+    ask(lender, peak - r, 8 * l.capacity() as u64).map_err(ClearError::Refused)?;
     let fault = |e| ClearError::Fault(e, false);
-    let mut out = String::with_capacity(bound as usize);
+    let mut out = room(bound).map_err(fault)?;
     out.push_str("{\"ok\":{\"d\":\"");
     m.add(nl + 1).map_err(fault)?;
     hex(&mut out, &l[..nl]);
     out.push_str("\",\"c\":\"");
-    let mut s = clear_scratch(f, nl);
+    let mut s = clear_scratch(f, nl).map_err(fault)?;
     for (i, tok) in f.text.split(',').enumerate() {
         if i > 0 {
             out.push(',');
@@ -946,14 +1001,16 @@ fn compose_fault(fault: Fault) -> String {
     match fault {
         Fault::Overrun => COMPOSE_WORK.to_string(),
         Fault::Invariant => internal("the composition", fault),
+        Fault::Memory => REFUSED.to_string(),
     }
 }
 
 /// Clear the coefficients on the caller's meter, keeping the integers in
 /// memory for composition instead of making and parsing a qpoly_clear reply.
 fn compose_coeffs(f: &Factor, len: usize, d: &[u64], m: &mut Meter) -> Result<ZPoly, String> {
-    let mut scratch = clear_scratch(f, d.len());
-    let mut coeffs = Vec::with_capacity(len);
+    let mut scratch = clear_scratch(f, d.len()).map_err(compose_fault)?;
+    let mut coeffs = Vec::new();
+    coeffs.try_reserve_exact(len).map_err(|_| REFUSED.to_string())?;
     for tok in f.text.split(',').take(len) {
         let (negative, n, den) = parts(tok);
         let nn = parse_hex(n, &mut scratch.num, m).map_err(compose_fault)?;
@@ -1027,7 +1084,7 @@ pub fn compose_reply<R>(
     }
     let nb = if na == 1 { 0 } else { crate::pdivrem::norm_len(b) };
     let constant = if nb == 0 {
-        Some(scan(a.text.split(',').next().unwrap())?)
+        Some(scan_any(a.text.split(',').next().unwrap())?)
     } else {
         None
     };
@@ -1035,13 +1092,12 @@ pub fn compose_reply<R>(
     if a.all_zero {
         return Ok("{\"ok\":\"\"}".to_string());
     }
-    let caps = Caps { int: zmul::Caps { peak: u64::MAX, ..zmul::CAPS }, ..CAPS };
+    let caps = NO_CAPS;
     let plan_a = admit_clear(a, request, &caps)?.unwrap();
     let plan_b = if nb == 0 { None } else { admit_clear(b, request, &caps)? };
-    // The denominators' lcms run within the clearing admission's own work
-    // bound. The composition itself has no work cap (the engine cost
-    // policy): an accounting meter counts its work and polls Stop, and its
-    // memory is reserved on the ledger first.
+    // Neither the denominators' lcms nor the composition has a work cap (the
+    // engine cost policy): their meters count the work and poll Stop, and
+    // their memory is reserved on the ledger first.
     let mut clear_meter = Meter::new(plan_a.limit);
     let _clear = reserve(plan_a.row + plan_b.map_or(0, |plan| plan.row))?;
     let da = if a.sd == a.tokens { vec![1] } else { clear_lcm(a, &plan_a, &mut clear_meter).map_err(compose_fault)? };
@@ -1073,14 +1129,15 @@ pub fn compose_reply<R>(
 }
 
 fn emit_composition(f: &[BigInt], d: &BigInt, bound: usize, m: &mut Meter) -> Result<String, String> {
-    let mut out = String::with_capacity(bound);
+    let mut out = room(bound as u64).map_err(compose_fault)?;
     out.push_str("{\"ok\":\"");
     let dw = d.to_u64_digits().1;
     let hi = zpoly::max_bits(f).div_ceil(64).max(dw.len() as u64) as usize;
-    let mut scratch = (!d.is_one()).then(|| ReduceScratch {
-        ws: vec![0; coprime::workspace_words(hi as u64).unwrap() as usize],
-        kx: vec![0; hi + 1], ky: vec![0; hi + 1], q1: vec![0; hi + 1], q2: vec![0; dw.len() + 1],
+    let buffers = || Ok(ReduceScratch {
+        ws: zeroed(coprime::workspace_words(hi as u64).ok_or(Fault::Memory)? as usize)?,
+        kx: zeroed(hi + 1)?, ky: zeroed(hi + 1)?, q1: zeroed(hi + 1)?, q2: zeroed(dw.len() + 1)?,
     });
+    let mut scratch = if d.is_one() { None } else { Some(buffers().map_err(compose_fault)?) };
     let mut words = Vec::with_capacity(hi);
     for (i, c) in f.iter().enumerate() {
         if i != 0 {
