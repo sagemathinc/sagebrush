@@ -1,0 +1,12 @@
+{
+ "engine/algo-chebfun-chebfun1d/tests/basic.rs :: all :: all(\"max\", |g| p.max(g)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/basic.rs :: err :: (0..2000).map(|i| a + (b - a) * ((i as f64 * 0.6180339887498949) % 1.0)).map(|x| (p.eval(x).unwrap() - f(x)).abs()).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

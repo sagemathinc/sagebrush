@@ -1,0 +1,17 @@
+{
+ "engine/algo-numerals-number-format/src/error.rs :: fmt :: Error::BadProbability => \"not a probability, or a limit below the last decimal shown\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/src/error.rs :: fmt :: Error::Overflow => \"the number is too large for a double\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/src/error.rs :: fmt :: Error::TooLarge => \"the input or output is too large\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

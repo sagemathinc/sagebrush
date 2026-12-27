@@ -230,6 +230,46 @@ fn masses() {
     }
 }
 
+/// alpha near -1/2, where alpha - 1/2 isn't a double (mpmath, 60 digits)
+#[test]
+fn gegenbauer_near_minus_a_half() {
+    let own = |alpha, n| rule(&Weight::Gegenbauer { alpha }, n, Ends::Free, Mass::Own, &mut || false).unwrap();
+    for (alpha, mass, middle, inner) in [
+        (-0.5 + 1e-13, 10002442259569.395178, 1.3333333333332515259, 0.84519177394703990287),
+        (-0.49999999999999983, 6004799503160662.7196, 1.3333333333333331971, 0.84519177394736349007),
+        (-0.499999, 1000001.3863204325791, 1.333332515059872692, 0.84518853189184240205),
+        (-0.4999, 10001.38622596509464, 1.3332515131592339354, 0.84486763969776054728),
+    ] {
+        let (one, three, twenty) = (own(alpha, 1), own(alpha, 3), own(alpha, 20));
+        for r in [&one, &three, &twenty] {
+            near(r.mass, mass, 2.0);
+            near(r.weights.iter().sum(), mass, 4.0);
+        }
+        near(one.weights[0], mass, 2.0);
+        near(three.weights[1], middle, 2.0);
+        near(twenty.weights[1], inner, 2.0);
+    }
+    // elsewhere it is the Jacobi rule
+    for (alpha, n) in [(0.25, 7), (3.0, 20), (1000.5, 40)] {
+        check(Weight::Gegenbauer { alpha }, n, Ends::Free);
+        let (g, j) = (own(alpha, n), rule(&Weight::Jacobi { s: alpha - 0.5, t: alpha - 0.5 }, n, Ends::Free, Mass::Own, &mut || false).unwrap());
+        assert!(g.nodes == j.nodes && g.weights == j.weights && g.mass == j.mass);
+    }
+    for alpha in [-0.5, -0.6, 1.1e10, f64::NAN, f64::INFINITY] {
+        assert_eq!(rule(&Weight::Gegenbauer { alpha }, 2, Ends::Free, Mass::Own, &mut || false).map(|_| ()), Err(Error::Parameter));
+    }
+}
+
+/// `mass` up to the largest double (mpmath), where e^log_mass is infinite or off in the 13th digit
+#[test]
+fn a_mass_near_the_largest_double() {
+    for (s, t, mass) in [(1033.013, 0.0, 1.7963994258885569807e308), (1000.5, 0.3, 4.2066768889835399981e297), (5000.0, 5001.0, 0.025064402970913805575)] {
+        let r = rule(&Weight::Jacobi { s, t }, 3, Ends::Free, Mass::Own, &mut || false).unwrap();
+        near(r.mass, mass, 2.0);
+    }
+    assert_eq!(rule(&Weight::Jacobi { s: 1033.02, t: 0.0 }, 3, Ends::Free, Mass::Own, &mut || false).unwrap().mass, f64::INFINITY);
+}
+
 #[test]
 fn symmetric_rules_are_exactly_symmetric() {
     for n in [1, 2, 3, 10, 11, 200, 201] {

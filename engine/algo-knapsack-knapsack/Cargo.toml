@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-knapsack-knapsack"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "0/1, bounded and unbounded knapsack with an optimal or canonical solution, and an FPTAS"
+
+[lib]
+name = "knapsack"
+
+[lints]
+workspace = true

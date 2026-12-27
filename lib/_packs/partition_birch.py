@@ -53,6 +53,8 @@ def _points(X):
     """The points as the kernels take them (values; row starts and column indices if they are sparse), and their shape."""
     if hasattr(X, "tocsr"):
         X = X.tocsr()
+        if X.dtype.kind == "c":
+            raise ValueError("Complex data not supported")
         if not X.has_canonical_format:
             X = X.copy()
             X.sum_duplicates()

@@ -1,0 +1,82 @@
+{
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: both :: let to = (a + b).min(c + d).min(max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: both :: pub fn both(&mut self, a: i32, b: i32, c: i32, d: i32, max: i32) -> Option<i32> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: nine :: if let Some(i) = self.both(c, f, g, h, max) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: nine :: let (Some(c), Some(f), Some(g), Some(h)) = (self.side(a, b, max), self.side(d, e, max), self.side(a, d, max), self.side(b, e, max)) else { continue }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: nine :: let (a, b, d, e) = (self.range(0, max), self.range(0, max), self.range(0, max), self.range(0, max)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: nine :: pub fn nine(&mut self, max: i32) -> [[i32; 3]; 3] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: side :: let (from, to) = ((a - b).abs(), (a + b).min(max)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: side :: pub fn side(&mut self, a: i32, b: i32, max: i32) -> Option<i32> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: six :: if let Some(f) = self.both(a, e, d, b, max) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: six :: let (a, b, d) = (self.range(0, max), self.range(0, max), self.range(0, max)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: six :: let Some(c) = self.side(a, b, max) else { continue }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: six :: let Some(e) = self.side(d, c, max) else { continue }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: six :: pub fn six(&mut self, max: i32) -> [i32; 6] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: three :: let (a, b) = (self.range(0, max), self.range(0, max)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: three :: let Some(c) = self.side(a, b, max) else { continue }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/common/mod.rs :: three :: pub fn three(&mut self, max: i32) -> ([i32; 3], [i32; 3]) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

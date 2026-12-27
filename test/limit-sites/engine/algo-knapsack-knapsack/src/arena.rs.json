@@ -1,0 +1,52 @@
+{
+ "engine/algo-knapsack-knapsack/src/arena.rs :: admit :: if want >= u32::MAX as usize { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/arena.rs :: admit :: let spare = (meter.memory_limit as u128).saturating_sub(other) / NODE; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/arena.rs :: admit :: return Err(Stop::Limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/arena.rs :: admit :: return Err(Stop::Limit); #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/arena.rs :: admit :: self.nodes.try_reserve_exact(size as usize - self.nodes.len()).map_err(|_| Stop::Limit)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/arena.rs :: admit :: self.pieces.try_reserve_exact(size - self.pieces.len()).map_err(|_| Stop::Limit)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/arena.rs :: pieces_count_towards_the_memory_limit :: assert_eq!(Arena::new().admit(0, 100, &meter).is_ok(), fits, \"{limit}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/arena.rs :: pieces_count_towards_the_memory_limit :: fn pieces_count_towards_the_memory_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/arena.rs :: pieces_count_towards_the_memory_limit :: for (limit, fits) in [(204, true), (203, false), (100, false)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/arena.rs :: pieces_count_towards_the_memory_limit :: let meter = Meter::new(&Options { memory_limit: limit, ..Options::default() }, &mut no); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

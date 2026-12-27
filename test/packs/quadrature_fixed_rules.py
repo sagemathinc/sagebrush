@@ -66,6 +66,8 @@ for tag, a, kw in [
         ("nan", [1, np.nan, 3, 4], {}), ("inf", [1, 2, 3, np.inf], {}), ("nan x", [1, 2, 3], {"x": [0, np.nan, 1]}),
         ("empty", np.zeros((0, 4)), {}), ("strided", y[:, ::-1][:, ::2], {}), ("3-D", np.arange(24.0).reshape(2, 3, 4) ** 2, {"axis": 1})]:
     show("cumulative_simpson " + tag, cumulative_simpson(a, **kw))
+for tag, i in [("2j", 2j), ("1+2j", 1 + 2j), ("complex64", np.complex64(1j)), ("list", [2j]), ("real", 3)]:
+    show("cumulative_simpson complex x, initial " + tag, cumulative_simpson([1, 2, 3], x=[0j, 1 + 0j, 2 + 0j], initial=i))
 frozen = np.arange(5.0) ** 2
 frozen.flags.writeable = False
 show("romb line", romb(frozen))

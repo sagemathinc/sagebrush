@@ -1,0 +1,52 @@
+{
+ "engine/algo-choosek-choose-k/src/linkage.rs :: average_linkage :: if best.0 == usize::MAX || order(l, best.1) == Ordering::Less { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/src/linkage.rs :: average_linkage :: let most = max_unit(n); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/src/linkage.rs :: average_linkage :: let mut best = (usize::MAX, Link { sum: 0, count: 0 }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/src/linkage.rs :: average_linkage :: let mut near = filled(n, (usize::MAX, Link { sum: 0, count: 0 }), \"linkage\")?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/src/linkage.rs :: average_linkage :: use super::max_unit; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/src/linkage.rs :: max_unit :: (1 << 38).min(u64::MAX / (n / 2 * n.div_ceil(2)).max(1)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/src/linkage.rs :: max_unit :: fn max_unit(n: usize) -> u64 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/src/linkage.rs :: the_unit_leaves_room_for_every_sum :: assert!(max_unit(16384) < 1 << 38); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/src/linkage.rs :: the_unit_leaves_room_for_every_sum :: assert!(max_unit(n) as u128 * pairs <= u64::MAX as u128, \"{n}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/src/linkage.rs :: the_unit_leaves_room_for_every_sum :: assert_eq!((max_unit(5000), max_unit(16383)), (1 << 38, 1 << 38)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

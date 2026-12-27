@@ -1,0 +1,17 @@
+{
+ "engine/algo-tours-tsp-local-check/tests/run.rs :: certified_answers :: max_depth: 3 + r.below(60), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local-check/tests/run.rs :: whole_range :: Data::Real(300, (0..90_000).map(|x| f64::MAX / 1456.0 / (1 + ((x / 300) ^ (x % 300))) as f64).collect()), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local-check/tests/run.rs :: whole_range :: let edge = i64::MAX / (4 * (300 + 64)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

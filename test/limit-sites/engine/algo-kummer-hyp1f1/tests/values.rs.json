@@ -1,0 +1,27 @@
+{
+ "engine/algo-kummer-hyp1f1/tests/values.rs :: a_result_that_misses_its_accuracy_says_so :: for max_bits in [128, 200, 256, 400] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/tests/values.rs :: a_result_that_misses_its_accuracy_says_so :: for max_steps in [10, 300, 100_000] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/tests/values.rs :: a_result_that_misses_its_accuracy_says_so :: let e = hyp1f1_with(-2000.5, 3.25, 40.0, &Options { max_steps, max_bits, scaled: false, stop: None }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/tests/values.rs :: a_result_that_misses_its_accuracy_says_so :: let e = hyperu_with(-3000.5, 2.0, 30.0, &Options { max_steps: 50, max_bits: 128, scaled: false, stop: None }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/tests/values.rs :: far_left_with_a_polynomial_factor :: for x in [-1.0000001e18, -3e18, -1e50, -1e300, -f64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,182 @@
+{
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const CMA_A_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const CMA_BOTH_EVALS_STOPS: &[&str] = &[\"TolFun\", \"EqualFunValues\", \"MaxEvals\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const CMA_BOTH_GENS_STOPS: &[&str] = &[\"TolFun\", \"EqualFunValues\", \"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const CMA_B_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const CMA_C_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const CMA_D_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const CMA_EVALS_STOPS: &[&str] = &[\"MaxEvals\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const CMA_E_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const CMA_FIXED_PENALTY_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const CMA_FIXED_REFLECT_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const CMA_F_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const CMA_H_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const GA_BITS_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const GA_BLEND_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const GA_DEFAULT_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const GA_ENDS_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const GA_FIXED_BLEND_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const GA_FIXED_SBX_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const GA_FIXED_SCATTERED_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const GA_INT_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const GA_SBX_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const PERM_INVERSION_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const PERM_SWAP_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const PSO_ADAPTIVE_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const PSO_FIXED_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const PSO_GLOBAL_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const PSO_RING_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const PSO_TIES_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const SA_AUTO_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const SA_BOLTZMANN_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const SA_BOTH_STOPS: &[&str] = &[\"Stall\", \"MaxEvals\", \"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const SA_EDGE_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const SA_FAST_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const SA_FIXED_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const SA_OPEN_STOPS: &[&str] = &[\"MaxGenerations\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/fixed/mod.rs ::  :: pub const SA_SCALE_STOPS: &[&str] = &[\"MaxEvals\"]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

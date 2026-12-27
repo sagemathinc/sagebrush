@@ -1,0 +1,20 @@
+[package]
+name = "sagebrush-algos-wigner-wigner"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Wigner 3j, 6j and 9j symbols, Clebsch-Gordan, Racah W and Gaunt coefficients: exact, correctly rounded, and families of 3j symbols in double precision"
+
+[lib]
+name = "sf_wigner"
+
+[features]
+# declared for src/dd.rs, which tests it; off, so that no fused multiply-add is ever used
+std = []
+
+[dev-dependencies]
+sf_wigner_check = { path = "../algo-wigner-wigner-check", package = "sagebrush-algos-wigner-wigner-check" }
+sagebrush-bigint = { path = "../bigint" }
+
+[lints]
+workspace = true

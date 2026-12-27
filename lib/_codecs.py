@@ -8,6 +8,7 @@
 # decode() override isn't consulted, and an argument of the wrong type is
 # refused with the codec function's message.
 
+import _fs
 from _unicodecs import codec_name as _codec_name
 
 # (the C function a codec's encoder is, as CPython names it in its messages)
@@ -42,8 +43,4 @@ def decode(obj, encoding="utf-8", errors="strict"):
         if obj[:3] == b"\xef\xbb\xbf":
             obj = obj[3:]
         name = encoding = "utf-8"
-    try:
-        data = memoryview(obj)
-    except TypeError:
-        raise TypeError(f"a bytes-like object is required, not '{type(obj).__name__}'") from None
-    return bytes(data).decode(encoding, errors)
+    return _fs.buffer_bytes(obj).decode(encoding, errors)

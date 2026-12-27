@@ -644,7 +644,9 @@ def incomplete(phi, m, second):
     if phi == 0:
         return phi if not second and m < 0 else 0.0
     if abs(phi) >= 2.0 ** 52:
-        raise _S.NotCovered("amplitude too large for period reduction")
+        # (reducing phi takes more digits of pi than a double has)
+        from _packs import elliptic_carlson
+        return elliptic_carlson.incomplete(phi, m, second)
     periods = math.floor(phi / half)
     periods += periods % 2
     t = phi - periods * half
@@ -656,6 +658,14 @@ def incomplete(phi, m, second):
         offset = periods * (_S._ellipe1(m) if second else _S._ellipk1(m))
     x = math.cos(t) ** 2
     y = x + (1 - m) * s * s
+    if y < 1e-10 and not second:
+        # F is sensitive to phi here, and x is mostly the rounding error of t
+        try:
+            from _packs import elliptic_carlson
+        except ImportError:
+            pass
+        else:
+            return elliptic_carlson.incomplete(phi, m, second)
     z = 1.0
     factor, correction = 1.0, 0.0
     while max(y, z) - x > 1e-8 * x:

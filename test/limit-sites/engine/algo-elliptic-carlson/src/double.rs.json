@@ -1,0 +1,17 @@
+{
+ "engine/algo-elliptic-carlson/src/double.rs :: real :: let b = adapt(WANT, 96, CAP, f)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/double.rs :: rounding_to_nearest_even :: assert_eq!(n(&[(1, 1024), (-1, 970), (-1, 0)]), f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/double.rs :: to_val :: const CAP: u64 = 12288; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

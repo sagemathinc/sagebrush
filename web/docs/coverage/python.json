@@ -351,7 +351,8 @@
       "title": "Special functions (scipy.special)",
       "catalog": {
         "files": [
-          "scipy-special.json"
+          "scipy-special.json",
+          "sympy.json"
         ],
         "tags": []
       },
@@ -432,6 +433,20 @@
         "optional/sklearn/tests"
       ],
       "search": "sklearn"
+    },
+    {
+      "id": "sagebrush-own",
+      "title": "Sagebrush's own algorithms (sagebrush.optimize, cluster, signal, text, approx, linkage, numbers)",
+      "catalog": {
+        "files": [
+          "sagebrush.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "test/packs"
+      ],
+      "search": "sagebrush.optimize"
     },
     {
       "id": "numba",

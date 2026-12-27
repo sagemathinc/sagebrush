@@ -661,8 +661,9 @@ statement (the driver's loop, `lsoda`, `stoda` and their helpers), which
 `odeint` runs by default.
 
 `lib/scipy/special.py` follows SciPy 1.18's `scipy/special`: the argument
-handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
-(`_basic.py`), `logsumexp`, `softmax` and `log_softmax` (`_logsumexp.py`),
+handling of `comb`, `perm`, `factorial`, `factorial2`, `factorialk` and
+`stirling2` (with `lib/_packs/combinatorial_combinatorial_float.py`) and the formula of
+`polygamma` (`_basic.py`), `logsumexp`, `softmax` and `log_softmax` (`_logsumexp.py`),
 and the formulas of `log_ndtr` (`_faddeeva.cxx`); its ufuncs' type
 resolution, poles and domains follow SciPy's behaviour. Its integer-degree
 polynomial evaluators, Gauss quadrature conventions and spherical Bessel
@@ -1192,6 +1193,9 @@ significant digits of its result and when it is a whole number's Float, as SymPy
 `lib/sympy`'s `//`, `%` and `divmod` of a Float below the normal range are ported from SymPy 1.14.0's `Float.__mod__`
 and `Number.__divmod__` (`sympy/core/numbers.py`) and mpmath's `mpf_mod` (mpmath 1.3.0, BSD 3-Clause, the
 remainder of the exact values rounded to 53 bits).
+
+`lib/sympy`'s sums, products and powers with `oo` and `-oo` follow SymPy 1.14.0's `Infinity` (`sympy/core/numbers.py`),
+`Add.flatten` (`sympy/core/add.py`), `Mul.flatten` (`sympy/core/mul.py`) and `Pow` (`sympy/core/power.py`).
 
 ```
 Copyright (c) 2006-2023 SymPy Development Team
@@ -1969,6 +1973,9 @@ DTGSY2 builds, from the reference LAPACK 3.12.0 Fortran sources to TypeScript.
 R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference
 LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) to Python.
 
+`_negligible` in `lib/_matlab_matfun.py` follows the deflation test of LAPACK's ZLAHQR (M. Ahues and F. Tisseur, "A new
+deflation criterion for the QR algorithm", LAPACK Working Note 122).
+
 `kernels/geev`, `src/runtime/geev.ts` and the balancing and normalization in
 `src/runtime/numpy_linalg.ts` port LAPACK's DGEEV and what it calls (DGEBAL, DGEBAK, DGEHD2, DORG2R, DLARF1F,
 DLARFG, DHSEQR, DLAHQR, DLAQR0 to DLAQR5, DLANV2, DTREXC, DLAEXC, DLASY2, DLARFX, DTREVC3, DLALN2, DLADIV,
@@ -2130,6 +2137,11 @@ certify: nothing.
 
 charts: nothing.
 
+chebfun:
+- `engine/algo-chebfun-chebfun1d`: the colleague matrix's eigenvalues: `dlahqr.f`, `dlarfg.f`, `dlanv2.f` and `dgebal.f` of LAPACK 3.2 (BSD-3-Clause,
+  LICENSE-LAPACK.txt); its scaling: `chebcompanion` of NumPy 2.5.1's `numpy/polynomial/chebyshev.py` (BSD-3-Clause,
+  LICENSE-NUMPY.txt).
+
 chebyshev:
 - `engine/algo-chebyshev-barycentric`: SciPy's `BarycentricInterpolator` and `KroghInterpolator` (`scipy/interpolate/_polyint.py`): arguments, checks,
   shapes, the formula for given weights and Newton's form for high derivatives, in `lib/_packs/chebyshev_barycentric.py`: see
@@ -2139,11 +2151,15 @@ chemistry: nothing.
 
 choice: nothing.
 
+choosek: nothing.
+
 classify: nothing.
 
 cluster:
 - `engine/algo-kmeans`: scikit-learn's k-means: see the section scikit-learn.
 - `engine/algo-linkage`: SciPy's `scipy.cluster.hierarchy`, a function of scikit-learn and CPython's `heapq`: see the sections SciPy, scikit-learn and CPython.
+
+combinatorial: nothing.
 
 cones: nothing.
 
@@ -2165,6 +2181,8 @@ curves: nothing.
 cylinder: nothing.
 
 dates: nothing.
+
+denoise: nothing.
 
 density:
 - `engine/algo-density-dbscan`: The argument checks and messages of scikit-learn's `dbscan`, in `lib/_packs/density_dbscan.py`: see the section scikit-learn.
@@ -2194,9 +2212,17 @@ eigen: nothing.
 
 eigs: nothing.
 
+elliptic: nothing.
+
 ensemble: nothing.
 
 errors: nothing.
+
+evolution:
+- `engine/algo-evolution-evolutionary`: The eigenvalues of a symmetric matrix (`src/eig.rs`) are adapted from `dsytd2.f` and `dsteqr.f` of LAPACK 3.3.1 (BSD 3-Clause);
+  the random numbers (`src/rng.rs`) from `xoshiro256plusplus.c` and `splitmix64.c` by D. Blackman and S. Vigna (public domain).
+
+expint: nothing.
 
 factors: nothing.
 
@@ -2237,7 +2263,11 @@ interpolate:
 
 kernels: nothing.
 
+knapsack: nothing.
+
 krylov: nothing.
+
+kummer: nothing.
 
 latent: nothing.
 
@@ -2245,7 +2275,11 @@ layout: nothing.
 
 leastsq: nothing.
 
+legendre: nothing.
+
 linear: nothing.
+
+linkage: nothing.
 
 linmod: nothing.
 
@@ -2267,6 +2301,8 @@ matfun: nothing.
 mathieu:
 - `engine/algo-mathieu-mathieu`: SciPy's rule for how many coefficients `mathieu_even_coef` and `mathieu_odd_coef` return (in `lib/_packs/mathieu_mathieu.py`): see the section SciPy.
 
+medoids: nothing.
+
 mesh: nothing.
 
 metrics:
@@ -2279,6 +2315,8 @@ metrics:
   of scikit-learn 1.9.1's `sklearn/metrics/_ranking.py` and `_classification.py` (BSD-3-Clause; the licence is in
   `LICENSE-SCIKIT-LEARN.txt`). The code follows the conventions of `roc_curve`, `det_curve` and `roc_auc_score` there;
   no function is taken from them.
+
+minimax: nothing.
 
 mip:
 - `engine/algo-mip-mip-branch-bound`: `milp` and its helpers in `lib/_packs/mip_mip_branch_bound.py` follow SciPy 1.18.1's `scipy/optimize/_milp.py` (BSD 3-Clause)
@@ -2309,6 +2347,11 @@ nonlinear:
   as `lib/scipy/optimize.py` does in `NonlinearConstraint`, `LinearConstraint` and `fmin_slsqp` (BSD 3-Clause): see the section SciPy.
 
 normals: nothing.
+
+numerals:
+- `engine/algo-numerals-number-format`: The rule of `FloatArrayFormatter.get_result_as_array` (scientific or fixed) and of `_trim_zeros_float` (common zeros
+  trimmed down to one) of pandas 3.1.2's `pandas/io/formats/format.py` (BSD-3-Clause, `LICENSE-pandas.txt`), written anew
+  in Rust on exact digits: `layout` and `ColumnOptions::pandas_style` in `src/column.rs`.
 
 ode: nothing.
 
@@ -2349,6 +2392,10 @@ polyfit:
   numpy/polynomial/_polybase.py (BSD 3-Clause, LICENSE-NUMPY.txt). Everything else was written for this crate.
 
 polygons: nothing.
+
+polynomials:
+- `engine/algo-polynomials-orthopoly`: The argument checks, messages and weight functions of `scipy.special`'s `legendre`, `jacobi`, `chebyt`, ... and of their `orthopoly1d`, in
+  `lib/_packs/polynomials_orthopoly.py`, follow SciPy 1.18.1's `scipy/special/_orthogonal.py` (BSD 3-Clause). The Rust code adapts none of it.
 
 power: nothing.
 
@@ -2433,6 +2480,8 @@ spectra: nothing.
 
 spectrum: nothing.
 
+spheroidal: nothing.
+
 statespace: nothing.
 
 survey: nothing.
@@ -2446,9 +2495,11 @@ text:
   (the PSF License's clause 3 on derivative works); `engine/algo-text-difflib-check` has the extension rules of
   `find_longest_match`.
 
+tours: nothing.
+
 transforms:
 - `engine/algo-transforms-hankel-abel`: `_bs_three_point` of PyAbel 0.9.1's `abel/dasch.py` (MIT): the closed forms of its cell integrals, in `src/abel.rs`.
-- `engine/algo-transforms-oscillatory-weighted`: The weighted integration rules and their adaptive loops (`dqawoe`, `dqawfe`, `dqawce`, `dqawse`, `dqc25f`, `dqc25c`,
+- `engine/algo-transforms-oscillatory-weighted`: The weighted integration rules and their adaptive loops (`dqawoe`, `dqawce`, `dqawse`, `dqc25f`, `dqc25c`,
   `dqc25s`, `dqmomo`, `dqk15w`, `dqcheb`, `dqpsrt`) of QUADPACK (public domain), rewritten in Rust after SciPy 1.18.1's
   `scipy/integrate/__quadpack.c` (BSD-3-Clause, `LICENSE-SCIPY.txt` beside the source); tests with the integrands of
   SLATEC's quick checks (public domain).
@@ -2463,7 +2514,14 @@ wavelets: nothing.
 
 waves: nothing.
 
+wigner: nothing.
+
 windows: nothing.
+
+words:
+- `engine/algo-words-phonetic-stem`: The listing "The full algorithm in Snowball" of the Snowball project's English stemmer (snowballstem.org, change list up to
+  3.1.0; BSD-3-Clause), rewritten in Rust as `porter2_stem`; and tables made from the Unicode Character Database 16.0.0
+  (Unicode License v3).
 
 zeta: nothing.
 
@@ -2626,10 +2684,93 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
   LICENSE file). It is in the Python package and the `sagebrush` npm
   package, whose license metadata say so.
 
-- `lib/_matlab_turbo.py`: Google's Turbo colormap table (Anton Mikhailov,
-  Google LLC, 2019), Apache License 2.0
-  ([LICENSE-APACHE](LICENSE-APACHE)), the table as published and as
-  matplotlib ships it.
+- `lib/_matlab_turbo.py` and the `turbo` table of `lib/_cmap_data.py`:
+  Google's Turbo colormap table (Anton Mikhailov, Google LLC, 2019), Apache
+  License 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), the table as published
+  and as matplotlib ships it.
+
+### ColorBrewer (Apache-2.0)
+
+`lib/_cmap_data.py` holds, with matplotlib's other colormaps, the ColorBrewer
+color schemes in the form matplotlib gives them: Blues, BrBG, BuGn, BuPu,
+GnBu, Greens, Greys, OrRd, Oranges, PRGn, PiYG, PuBu, PuBuGn, PuOr, PuRd,
+Purples, RdBu, RdGy, RdPu, RdYlBu, RdYlGn, Reds, Spectral, YlGn, YlGnBu,
+YlOrBr, YlOrRd, Accent, Dark2, Paired, Pastel1, Pastel2, Set1, Set2 and Set3.
+This product includes color specifications and designs developed by Cynthia
+Brewer (https://colorbrewer.org/). The license, as matplotlib ships it:
+
+    Apache-Style Software License for ColorBrewer software and ColorBrewer Color Schemes
+
+    Copyright (c) 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University.
+
+    Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software distributed
+    under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+    CONDITIONS OF ANY KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations under the License.
+
+The Apache License's text is in [LICENSE-APACHE](LICENSE-APACHE).
+
+### Yorick and Gist colormaps (BSD-style)
+
+The colormaps gist_earth, gist_gray, gist_heat, gist_ncar, gist_rainbow,
+gist_stern and gist_yarg of `lib/_cmap_data.py` (and their other spellings,
+gist_grey and gist_yerg) are Gist's, in the form matplotlib gives them. The
+license, as matplotlib ships it:
+
+    BSD-style license for gist/yorick colormaps.
+
+    Copyright:
+
+      Copyright (c) 1996.  The Regents of the University of California.
+                             All rights reserved.
+
+    Permission to use, copy, modify, and distribute this software for any
+    purpose without fee is hereby granted, provided that this entire
+    notice is included in all copies of any software which is or includes
+    a copy or modification of this software and in all copies of the
+    supporting documentation for such software.
+
+    This work was produced at the University of California, Lawrence
+    Livermore National Laboratory under contract no. W-7405-ENG-48 between
+    the U.S. Department of Energy and The Regents of the University of
+    California for the operation of UC LLNL.
+
+
+                                  DISCLAIMER
+
+    This software was prepared as an account of work sponsored by an
+    agency of the United States Government.  Neither the United States
+    Government nor the University of California nor any of their
+    employees, makes any warranty, express or implied, or assumes any
+    liability or responsibility for the accuracy, completeness, or
+    usefulness of any information, apparatus, product, or process
+    disclosed, or represents that its use would not infringe
+    privately-owned rights.  Reference herein to any specific commercial
+    products, process, or service by trade name, trademark, manufacturer,
+    or otherwise, does not necessarily constitute or imply its
+    endorsement, recommendation, or favoring by the United States
+    Government or the University of California.  The views and opinions of
+    authors expressed herein do not necessarily state or reflect those of
+    the United States Government or the University of California, and
+    shall not be used for advertising or product endorsement purposes.
+
+
+                                    AUTHOR
+
+    David H. Munro wrote Yorick and Gist.  Berkeley Yacc (byacc) generated
+    the Yorick parser.  The routines in Math are from LAPACK and FFTPACK;
+    MathC contains C translations by David H. Munro.  The algorithms for
+    Yorick's random number generator and several special functions in
+    Yorick/include were taken from Numerical Recipes by Press, et. al.,
+    although the Yorick implementations are unrelated to those in
+    Numerical Recipes.  A small amount of code in Gist was adapted from
+    the X11R4 release, copyright M.I.T. -- the complete copyright notice
+    may be found in the (unused) file Gist/host.c.
 
 ### Names of TeX packages and LaTeX commands (facts, names only)
 

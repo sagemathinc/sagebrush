@@ -1,0 +1,14 @@
+[package]
+name = "sagebrush-algos-wigner-wigner-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "sf_wigner_check"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+
+[lints]
+workspace = true

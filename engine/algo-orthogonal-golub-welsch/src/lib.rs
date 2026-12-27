@@ -88,6 +88,8 @@ pub enum Weight {
     Chebyshev2,
     /// (1-x)^s (1+x)^t on [-1, 1], s, t > -1
     Jacobi { s: f64, t: f64 },
+    /// (1-x^2)^(alpha - 1/2) on [-1, 1], alpha > -1/2: near -1/2 alpha - 1/2 can't be given to `Jacobi` as a double
+    Gegenbauer { alpha: f64 },
     /// x^s e^(-x) on [0, inf), s > -1
     Laguerre { s: f64 },
     /// |x|^(2s) e^(-x^2), s > -1/2
@@ -134,6 +136,8 @@ pub struct Rule {
     pub log_weights: Vec<f64>,
     /// logarithm of the total mass
     pub log_mass: f64,
+    /// the total mass, rounded; 0 or infinite outside the range of a double
+    pub mass: f64,
     /// how many entries of `weights` are 0, subnormal or infinite (use `log_weights` for those)
     pub out_of_range: usize,
 }
@@ -526,6 +530,7 @@ fn finish(v: Vec<Raw>, lm: Dw, stop: Stop) -> Result<Rule, Error> {
         weights: Vec::with_capacity(v.len()),
         log_weights: fill(v.len(), stop, |i| (ln(m / v[i].s) + LN2 * (v[i].e + e) as f64).hi)?,
         log_mass: lm.hi,
+        mass: ldexp(m.hi, e),
         out_of_range: 0,
     };
     for q in &v {

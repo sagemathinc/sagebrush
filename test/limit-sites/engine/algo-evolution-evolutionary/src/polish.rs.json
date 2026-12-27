@@ -1,0 +1,17 @@
+{
+ "engine/algo-evolution-evolutionary/src/polish.rs ::  :: pub max_evals: u64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/polish.rs :: default :: Polish { step: 0.01, tol: 1e-9, max_evals: 100_000 } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/polish.rs :: run :: if used.saturating_add(tries.len() as u64) > self.max_evals { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

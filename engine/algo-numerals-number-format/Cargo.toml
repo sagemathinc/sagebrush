@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-numerals-number-format"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Rounding, column formats, SI prefixes, grouping, uncertainty notation and reading of numbers for tables"
+
+[lib]
+name = "tb_number_format"
+
+[dependencies]
+sagebrush-interrupt = { path = "../interrupt" }
+
+[lints]
+workspace = true

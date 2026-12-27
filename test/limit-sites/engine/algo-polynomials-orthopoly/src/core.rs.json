@@ -1,0 +1,17 @@
+{
+ "engine/algo-polynomials-orthopoly/src/core.rs ::  :: const TABLE_MAX: u64 = 1 << 16; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polynomials-orthopoly/src/core.rs ::  :: pub const DEGREE_MAX: u64 = 1 << 53; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polynomials-orthopoly/src/core.rs :: new :: if table && n <= TABLE_MAX && !zero && !matches!(p.kind, Kind::T | Kind::U) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

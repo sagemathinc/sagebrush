@@ -131,12 +131,7 @@ for z in [complex(1000, 1), complex(1000, -1), complex(1000, 0.0), complex(1000,
           complex(0.0, -0.0), complex(1e-310, 1e-310)]:
     out("expm1(%r) large" % (z,), lambda: sc.expm1(z))
 out("zeta(2, -999999.5) bound", lambda: sc.zeta(2, -999999.5))
-out("eval_legendre(1000000, 0.3) bound", lambda: sc.eval_legendre(1000000, 0.3))
-out("eval_legendre(-1000001, 0.3) bound", lambda: sc.eval_legendre(-1000001, 0.3))
-# (the call's total variable work at the bound: the hardening review's R5 ruling; a
-# negative degree is charged after P_{-n-1} = P_n, so 500000 + 499999)
-out("eval_legendre([500000, 500000], 0.3) aggregate", lambda: sc.eval_legendre(np.array([500000, 500000]), 0.3))
-out("eval_legendre([-500001, -500000], 0.3) aggregate", lambda: sc.eval_legendre(np.array([-500001, -500000]), 0.3))
+# (eval_legendre at such degrees is test/packs/polynomials_orthopoly.py's: SciPy's recurrence has lost 3e-14 there)
 out("zeta(2, [-499999.5, -499999.5]) aggregate", lambda: sc.zeta(2, np.array([-499999.5, -499999.5])))
 # (non-finite arguments declare no work and keep their guarded values, alone
 # and mixed into a broadcast)

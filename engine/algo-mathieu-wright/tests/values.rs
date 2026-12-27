@@ -319,8 +319,8 @@ fn balls(n: usize) {
     }
     assert!(wright_bessel_ball(0.0, 0.0, 1.0, 60, never).unwrap().is_exact());
     assert_eq!(log_wright_bessel_ball(1.0, 0.0, 0.0, 60, never).unwrap_err(), Error::Range);
-    assert_eq!(wright_bessel_ball(1.0, 1.0, 1.0, 52, never).unwrap_err(), Error::Precision);
-    assert_eq!(wright_omega_ball(1.0, 1.0, 99_993, never).unwrap_err(), Error::Precision);
+    assert_eq!(wright_bessel_ball(1.0, 1.0, 1.0, MIN_PREC - 1, never).unwrap_err(), Error::Precision);
+    assert_eq!(wright_omega_ball(1.0, 1.0, MAX_PREC_OMEGA + 1, never).unwrap_err(), Error::Precision);
     assert_eq!(wright_omega_ball(1e11, 1.0, 60, never).unwrap_err(), Error::Range);
     // P = 10^20 is beyond the index; P = 3 10^14 is only long, and ends when it is told to
     assert_eq!(wright_bessel_ball(1.0, 1.0, 1e40, 60, never).unwrap_err(), Error::Limit);

@@ -1,0 +1,12 @@
+{
+ "engine/algos-knapsack/src/knapsack.rs :: wide :: Status::Limit => 2.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-knapsack/src/knapsack.rs :: wide :: let options = Options { canonical: canonical != 0.0, method: Method::Auto, work_limit: joined(w0, w1), memory_limit: memory as u64 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

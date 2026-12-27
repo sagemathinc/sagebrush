@@ -9,7 +9,7 @@ mod rows;
 mod sort;
 
 pub use average::{average, multiclass_auc, Average, Averaged, Measure, Scheme};
-pub use loss::{binary_brier, binary_log_loss, brier, log_loss, Halve, LogLoss, Loss, Precision};
+pub use loss::{binary_brier, binary_log_loss, brier, log_loss, rows_off, Halve, LogLoss, Loss, Precision};
 pub use ranking::{Curve, PartialAuc, Ranking, Score, Status};
 pub use rows::{coverage, dcg, ndcg, ranking_average_precision, ranking_loss, top_k, Rows, Ties};
 

@@ -1,0 +1,24 @@
+[package]
+name = "sagebrush-algos-elliptic-carlson"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Carlson's symmetric elliptic integrals and Legendre's incomplete integrals, with error bounds"
+
+[lib]
+name = "sf_carlson"
+
+[features]
+default = ["std"]
+std = []
+
+[dependencies]
+sagebrush-ball = { path = "../ball" }
+sagebrush-bigint = { path = "../bigint" }
+sagebrush-interrupt = { path = "../interrupt" }
+
+[dev-dependencies]
+carlson_check = { path = "../algo-elliptic-carlson-check", package = "sagebrush-algos-elliptic-carlson-check" }
+
+[lints]
+workspace = true

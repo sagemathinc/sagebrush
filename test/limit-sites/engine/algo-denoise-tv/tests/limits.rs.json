@@ -1,0 +1,97 @@
+{
+ "engine/algo-denoise-tv/tests/limits.rs :: asked_by_pixels :: let a = isotropic(&y, rows, cols, l, 0.0, rounds, usize::MAX, &|| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: cancel :: stops(1, 30, |c| isotropic(&vec![1.0; 200_000], 1, 200_000, 1.0, 0.0, 20, usize::MAX, c)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: cancel :: stops(1, 30, |c| isotropic(&y, 200, 300, 1e9, 0.0, 20, usize::MAX, c)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: cancel :: stops(3, 60, |c| line(&y, Penalty::Same(9.0), m, Step::Exact, usize::MAX, c)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: cancel :: stops(5, 60, |c| path(&y, Step::Exact, usize::MAX, c)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: cancel :: stops(7, 60, |c| isotropic(&y, 200, 300, 9.0, 0.0, 20, usize::MAX, c)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: cancel :: stops(97, 300, |c| grid(&y, [1, 200, 300], Near::Faces, GridPenalty::Same(9.0), Step::Exact, usize::MAX, c)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: words :: assert_eq!(a.values(119, GO), Err(Error::Limit { words: 120 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: words :: assert_eq!(g.values(w - 1, GO), Err(Error::Limit { words: w as u128 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: words :: assert_eq!(grid(&y, dims, near, p, Step::Exact, w - 1, GO), Err(Error::Limit { words: w as u128 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: words :: assert_eq!(isotropic(&y, 10, 12, 2.0, 1e-3, 50, w - 1, GO), Err(Error::Limit { words: w as u128 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: words :: assert_eq!(line(&y, Penalty::Same(2.0), m, Step::Exact, w - 1, GO), Err(Error::Limit { words: w as u128 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: words :: assert_eq!(odd(&[usize::MAX]).values(usize::MAX, GO), Err(Error::Size)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: words :: assert_eq!(path(&y, Step::Exact, w - 1, GO), Err(Error::Limit { words: w as u128 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: words :: let a = line(&y, Penalty::Same(2.0), Method::String, Step::Exact, usize::MAX, GO).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: words :: let g = grid(&y, [1, 10, 12], Near::Faces, GridPenalty::Same(2.0), Step::Exact, usize::MAX, GO).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: words_do_not_wrap :: assert!(grid_words(u64::MAX, 4, true) > 1 << 68); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: words_do_not_wrap :: assert!(w > u32::MAX as u128); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/tests/limits.rs :: words_do_not_wrap :: assert_eq!(isotropic_words(u64::MAX, u64::MAX), u128::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

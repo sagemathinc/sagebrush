@@ -1,0 +1,20 @@
+[package]
+name = "sagebrush-algos-legendre-legendre"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Associated Legendre functions P and Q of integer degree and order, their derivatives, and spherical harmonics"
+
+[lib]
+name = "spf_legendre"
+
+[features]
+default = ["std"]
+std = []
+
+[dependencies]
+sagebrush-ball = { path = "../ball" }
+sagebrush-bigint = { path = "../bigint" }
+
+[lints]
+workspace = true

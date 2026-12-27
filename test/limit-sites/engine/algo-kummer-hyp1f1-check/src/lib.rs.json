@@ -1,0 +1,12 @@
+{
+ "engine/algo-kummer-hyp1f1-check/src/lib.rs :: check_u :: if (s.abs() << 53u32) <= m.clone() * BigInt::from(ulps) { Ok(()) } else { Err(format!(\"{what} fails by {:.3e} units of 2^-53\", s.to_f64().unwrap_or(f64::MAX) / m.to_f64().unwrap_or(1.0) * 9007199254740992.0)) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1-check/src/lib.rs :: near :: Err(format!(\"off by about {:.3e} units of 2^-53\", (d.to_f64().unwrap_or(f64::MAX) / n.to_f64().unwrap_or(1.0)) * 9007199254740992.0)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

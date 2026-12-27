@@ -1,0 +1,22 @@
+{
+ "engine/algo-numerals-number-format/src/round.rs ::  :: use crate::{Basis, Dec, Error, Mode, MAX_PLACES}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/src/round.rs :: check_digits :: if (1..=MAX_PLACES).contains(&s) { Ok(()) } else { Err(Error::BadDigits) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/src/round.rs :: check_places :: if d <= MAX_PLACES { Ok(()) } else { Err(Error::BadDigits) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/src/round.rs :: round_decimals :: if d.unsigned_abs() as usize > MAX_PLACES { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

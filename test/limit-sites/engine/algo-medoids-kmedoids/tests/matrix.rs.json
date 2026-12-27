@@ -1,0 +1,32 @@
+{
+ "engine/algo-medoids-kmedoids/tests/matrix.rs :: exact_beyond_the_checker :: assert_eq!(kmedoids_check::exact(&g, k, u64::MAX, &claim(&e)), Ok(())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/matrix.rs :: exact_beyond_the_checker :: assert_eq!(p.exact(k, e.passes - 1, &mut never()), Err(Error::NodeLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/matrix.rs :: exact_beyond_the_checker :: let e = p.exact(k, u64::MAX, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/matrix.rs :: large_integers :: let d = Data::I(zero_diagonal(n, |_, _| i64::MAX - r.below(3) as i64 * (t % 5), t % 2 == 0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/matrix.rs :: large_integers :: let w = Data::I((0..n).map(|_| i64::MAX - r.below(2) as i64).collect()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/matrix.rs :: weights_are_copies :: let (a, b) = (a.exact(k, u64::MAX, &mut never()).unwrap(), b.exact(k, u64::MAX, &mut never()).unwrap()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

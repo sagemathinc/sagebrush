@@ -2,7 +2,7 @@
 
 Names as in `test_numpy_rational.sage`: `h = 1/2`, `z = QQ(4)`, `big = QQ(2^100)`; `i` is the int64 array [1, 2, 3], `f` the float64 array [0.5, 1.5], `c` the complex128 array [1j, 2]. Errors by class.
 
-Counted over a larger grid of 1353 rows: 66 differ (groups 1 to 6). Groups 7 to 9 are from later runs; there `b = QQ(2^63)`.
+Counted over a larger grid of 1353 rows: 66 differ (groups 1 to 6). Groups 7 to 10 are from later runs; there `b = QQ(2^63)`.
 
 **1. `s % a`, `s ^ a`, `divmod(s, a)`: Sage refuses, we treat both sides alike (47 rows, by choice).** `a % s`, `a ^ s` and `divmod(a, s)` have an answer, and the same rule gives one for the other side: `%` 15 rows, `divmod` 14, `^` 18. In 13 of the `^` rows both refuse, with another class of error; one of those, `i ^ big`, has the array on the left.
 
@@ -58,17 +58,11 @@ Counted over a larger grid of 1353 rows: 66 differ (groups 1 to 6). Groups 7 to 
 | `np.log([1/2, b])` | [log(1/2), log(9223372036854775808)], object | [-0.6931471805599453, 43.66827237527655], float64 |
 | `np.log(-b)` | I*pi + log(9223372036854775808), symbolic | nan, float64 |
 
-**8. Not supported yet for whole numbers past int64: refused.** NotImplementedError, for `np.invert` a TypeError.
+**8. `np.invert` and `np.float_power` of whole numbers past int64.** For Sage `~b` is the inverse of `b`; NumPy's `invert` flips bits, which a Rational has none of. `np.float_power` has no loop of objects; both refuse with a TypeError.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
-| `np.positive(b)`, `np.conjugate(b)` | 9223372036854775808 | refused |
-| `np.square(b)` | 85070591730234615865843651857942052864 | refused |
-| `np.invert(b)` | 1/9223372036854775808 | refused |
-| `np.sign(b)`, `np.sign(-b)` | 1, -1 | refused |
-| `np.floor_divide(b, QQ(4))` | 2305843009213693952 | refused |
-| `np.remainder(b, QQ(4))` | 0 | refused |
-| `np.float_power(b, QQ(4))` | TypeError | refused |
+| `np.invert(b)` | 1/9223372036854775808 | TypeError |
 
 **9. Rounding whole numbers past int64 (by choice).** `np.floor` of a whole number is that number. Sage's answer for `factorial(25)/2` is another one, 35651584 too large. `np.trunc` is the same rule; Sage's Rational has no `__trunc__`.
 
@@ -76,3 +70,9 @@ Counted over a larger grid of 1353 rows: 66 differ (groups 1 to 6). Groups 7 to 
 |---|---|---|
 | `np.floor(factorial(25)/2)` | 7755605021665493027651584 | 7755605021665492992000000 |
 | `np.trunc(b)` | TypeError | 9223372036854775808 |
+
+**10. `np.exp` of a whole number past int64 (by choice).** It is the exact power of e, as Sage gives for the integer `2^63` and for `exp(b)`; Sage's Rational has no `exp` method, so its `np.exp` refuses.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `np.exp(b)` | TypeError | e^9223372036854775808 |

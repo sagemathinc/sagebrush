@@ -1,0 +1,62 @@
+{
+ "engine/algo-knapsack-knapsack/src/reduce.rs ::  :: pub cap: u64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/reduce.rs ::  :: use crate::{Bound, Error, Meter, Stop, MAX_ITEMS}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/reduce.rs :: period :: fn period(p: &[u64], w: &[u64], b: &[Bound], bound: &[u64], cap: u64, canonical: bool, meter: &mut Meter) -> Result<Option<(usize, u64)>, Stop> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/reduce.rs :: period :: let k = (cap as u128).saturating_sub(used) / w[i] as u128; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/reduce.rs :: reduce :: Ok(Reduced { n, cap, groups, members, bound, fixed, fixed_weight, base, unit_p, unit_w }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/reduce.rs :: reduce :: bound[j] = bound[j].min(cap / w[j]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/reduce.rs :: reduce :: cap -= k * w[i]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/reduce.rs :: reduce :: cap /= unit_w; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/reduce.rs :: reduce :: g.u = g.u.saturating_add(bound[i]).min(cap / g.w); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/reduce.rs :: reduce :: if n > MAX_ITEMS { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/reduce.rs :: reduce :: let mut cap = capacity; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/reduce.rs :: stopped :: Stop::Limit => Error::Memory, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

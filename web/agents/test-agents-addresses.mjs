@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=25 runner=bun chrome
+// ci: web-artifacts-files.1 order=25 runner=bun chrome
 // The next UI's file addresses in chat (page landing N6b: page/addresses.ts, chips.ts, at-menu.ts). An address of a
 // registered place (browser:/…, a machine's <place>:/… or ~/…) in the person's message, an agent's text and a tool's
 // row is a chip; a click on one opens its file beside the chat (This browser's as the Files section opens it, a
@@ -186,6 +186,12 @@ try {
   const opened = await maybe(`!!document.querySelector('#artifacts [data-tab="/notes/plan.md"].on, #artifacts .tab.on[data-tab="/notes/plan.md"]')`, 10000);
   ok("OPEN-browser", opened, "a click on an agent's chip: its file opened beside the chat, the tab shown", await ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab + (t.classList.contains('on') ? ' (on)' : ''))`));
   ok("OPEN-recent", (await ev(`JSON.parse(localStorage.getItem('sb-files-recent-v1') ?? '[]')[0]`)) === "browser:/notes/plan.md", "…and it's the first of the recent files");
+  // (offline, with a saved copy of another home folder: refused, saying why, and no tab or recent file is left)
+  await ev(`(() => { const L = ${REG}.get('machine:test'); window.__was = L.list; L.copied = () => ({ time: 1 }); L.list = async () => { throw Object.assign(new Error('testbox has another home folder now'), { code: 'home_moved' }); }; window.__testbox('offline'); return true; })()`);
+  await click(`(document.querySelector('#log .turn .msg .sb-chip[data-addr="testbox:/home/u/fit.py"]'))`);
+  const movedSaid = await maybe(`[...document.body.querySelectorAll('*')].some((x) => !x.children.length && /^Can't open testbox:.*another home folder now$/.test(x.textContent))`, 5000);
+  ok("OPEN-moved-copy", movedSaid && await ev(`!document.querySelector('#artifacts [data-tab="loc:machine:test:/home/u/fit.py"]') && !(localStorage.getItem('sb-files-recent-v1') ?? '').includes('fit.py')`), "a machine away whose saved copy is of another home folder: the click is refused, with no tab and no recent file", movedSaid);
+  await ev(`(() => { const L = ${REG}.get('machine:test'); L.list = window.__was; delete L.copied; window.__testbox('online'); return true; })()`);
   await ev(`(document.querySelector('#log .turn .msg .sb-chip[data-addr="testbox:/home/u/fit.py"]').focus(), true)`);
   await key("Enter", 0, "Enter", 13);
   const mopened = await maybe(`!!document.querySelector('#artifacts .tab.on[data-tab="loc:machine:test:/home/u/fit.py"]')`, 10000);
@@ -443,6 +449,26 @@ try {
   const writing = await maybe(`!!document.querySelector('#editor textarea')`, 3000);
   await sleep(600);
   ok("COMP-chip", writing && JSON.stringify([await tabs(), await recents()]) === before, "a click on a chip in the composer: writing goes on there, no file opened", { before, now: [await tabs(), await recents()] });
+  // (a press in the chat, held as a person holds it, with the caret in the message box and the chat at its end, as
+  //  the box gets taller and the chat has less room; what is pressed stays under the pointer, so the click opens it)
+  {
+    const sent = `document.querySelector('#log .user .sb-chip[data-addr="browser:/plan.md"]')`;
+    const chat = () => ev(`(() => { const L = document.querySelector('#log'), r = ${sent}.getBoundingClientRect(); return { x: r.x + 20, y: r.y + r.height / 2, tall: L.clientHeight, left: Math.round(L.scrollHeight - L.scrollTop - L.clientHeight), over: L.scrollHeight - L.clientHeight }; })()`);
+    await ev(`(() => { const L = document.querySelector('#log'); for (const d of L.querySelectorAll('details.thinking')) d.open = true; L.scrollTop = L.scrollHeight; return true; })()`);
+    await sleep(100);
+    const p0 = await chat();
+    await mouse(p0.x, p0.y, "mouseMoved", { button: "none", clickCount: 0 });
+    await mouse(p0.x, p0.y, "mousePressed");
+    // (leaving the box doesn't change its height, so it's changed here)
+    await ev(`(document.querySelector('#editor').style.minHeight = "70px", true)`);
+    await sleep(150);
+    const p1 = await chat();
+    await mouse(p0.x, p0.y, "mouseReleased");
+    const opened = await maybe(`!!document.querySelector('#artifacts .tab.on[data-tab="/plan.md"]')`, 8000);
+    const ended = await maybe(`(() => { const L = document.querySelector('#log'); return L.scrollHeight - L.scrollTop - L.clientHeight < 2; })()`, 2000);
+    await ev(`(document.querySelector('#editor').style.minHeight = "", true)`);
+    ok("CHAT-press", p0.over > 0 && p0.left < 2 && p1.tall < p0.tall && p1.y === p0.y && opened && ended, "a press in the chat while the message box changes its height: what is pressed stays under the pointer, its click counts, and the chat's end is in view after it", { p0, p1, opened, ended });
+  }
   // (a tab closed is no longer open: the open file first, the closed one a recent one)
   const open = async (addr, tab) => { await click(`(document.querySelector('#log .user .sb-chip[data-addr="${addr}"]'))`); await maybe(`!!document.querySelector('#artifacts .tab.on[data-tab="${tab}"]')`, 8000); };
   await open("browser:/plan.md", "/plan.md");

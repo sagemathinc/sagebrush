@@ -1,0 +1,17 @@
+{
+ "engine/algos-minimax/src/remez.rs :: poles :: Status::NoiseLimit => 1.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-minimax/src/remez.rs :: poles :: let [a, b, m, k, tol, f_rel_err, max_iter, weighted] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-minimax/src/remez.rs :: poles :: let r = caller.end(best(&p, &Options { tol, f_rel_err, max_iter: max_iter as usize, cancel: &cancel }))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

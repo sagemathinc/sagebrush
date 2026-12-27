@@ -46,6 +46,26 @@ test("a pack's manifest and its kernels, however they are written, in a checkout
     assert.equal(left().length, 2);
     writeFileSync(join(at, pack, "Cargo.toml"), own + '\n[dependencies]\nsagebrush-interrupt = { path = "../interrupt", optional = true }\n\n[features]\ndefault = ["dep:sagebrush-interrupt"]\n');
     assert.deepEqual(left(), []);
+    // the same where the names are in single quotes
+    writeFileSync(join(at, pack, "Cargo.toml"), own + "\n[dependencies]\nsagebrush-interrupt = { path = \"../interrupt\", optional = true }\n\n[features]\ndefault = ['dep:sagebrush-interrupt']\n");
+    assert.deepEqual(left(), []);
+    // engine/nd is allowed, and with a feature that brings the ledger in it isn't: one that the pack's own features turn on,
+    // or a pack's that is built on it; under a header with a comment too
+    const nd = (features: string, more = "", head = "[dependencies]") => {
+      writeFileSync(join(at, pack, "Cargo.toml"), own + `\n${head}\nsagebrush-nd = { path = "../nd", features = [${features}] }\n${more}`);
+      return problems(at);
+    };
+    const ledger = /algo-text-difflib\/Cargo\.toml: sagebrush-nd = .*has no ledger/;
+    assert.deepEqual(nd('"library"'), []);
+    assert.match(nd('"library"', '\n[features]\ndefault = ["sagebrush-nd/parallel"]\n').join("\n"), ledger);
+    assert.match(nd('"library"', "\n[features]\ndefault = ['more']\nmore = ['sagebrush-nd/parallel']\n", "[dependencies] # more").join("\n"), ledger);
+    // (a feature that nothing turns on brings nothing in)
+    assert.deepEqual(nd('"library"', '\n[features]\nmore = ["sagebrush-nd/parallel"]\n'), []);
+    assert.match(run("sync", "--check"), /^$|ok/);
+    const user = "engine/algo-kmeans", theirs = readFileSync(join(at, user, "Cargo.toml"), "utf8");
+    writeFileSync(join(at, user, "Cargo.toml"), theirs.replace(/^\[dependencies\]\n|$(?![\s\S])/m, (m) => (m || "\n[dependencies]\n") + 'sagebrush-algos-text-difflib = { path = "../algo-text-difflib", features = ["more"] }\n'));
+    assert.match(problems(at).join("\n"), /algo-kmeans\/Cargo\.toml: sagebrush-algos-text-difflib = .*has no ledger/);
+    writeFileSync(join(at, user, "Cargo.toml"), theirs);
     // a dependency in a table of its own, and a license by its file: said, not passed over
     for (const [more, want] of [['\n[dependencies.sagebrush-ledger]\npath = "../ledger"\n', /dependencies\.sagebrush-ledger/], ["", /license/]] as const) {
       writeFileSync(join(at, pack, "Cargo.toml"), (more ? own : own.replace(/^license = .*$/m, 'license-file = "COPYING"')) + more);
@@ -66,6 +86,28 @@ test("a pack's manifest and its kernels, however they are written, in a checkout
     writeFileSync(join(at, "new/Cargo.toml"), '[package]\nname = "new"\nversion = "0.1.0"\nlicense-file = "COPYING"\n');
     assert.match(run("add", join(at, "new"), "text", "new"), /license-file/);
     assert.ok(!existsSync(join(at, "engine/algo-text-new")));
+    // a pack that is refused later leaves nothing behind either, nor does its check crate; put right, it comes in
+    const table = '\n[dependencies.sagebrush-interrupt]\npath = "../interrupt"\n', good = '[package]\nname = "new"\nversion = "0.1.0"\nlicense = "MIT OR Apache-2.0"\n';
+    mkdirSync(join(at, "new/check/src"), { recursive: true });
+    writeFileSync(join(at, "new/check/src/lib.rs"), "");
+    for (const [first, second] of [[good + table, good], [good, good + table]]) {
+      writeFileSync(join(at, "new/Cargo.toml"), first);
+      writeFileSync(join(at, "new/check/Cargo.toml"), second);
+      assert.match(run("add", join(at, "new"), "text", "new"), /each dependency on one line/);
+      assert.ok(!existsSync(join(at, "engine/algo-text-new")) && !existsSync(join(at, "engine/algo-text-new-check")));
+    }
+    writeFileSync(join(at, "new/check/Cargo.toml"), good);
+    // (nor does one whose library is not in src, which is all that is copied; its Cargo.toml is as good as any)
+    mkdirSync(join(at, "layout"));
+    writeFileSync(join(at, "layout/lib.rs"), "");
+    for (const f of ["SPEC.md", "PROVENANCE.md"]) writeFileSync(join(at, "layout", f), "");
+    writeFileSync(join(at, "layout/Cargo.toml"), good + '\n[lib]\npath = "lib.rs"\n');
+    for (let k = 0; k < 2; k++) {
+      assert.match(run("add", join(at, "layout"), "text", "layout"), /its library is not src\/lib\.rs/);
+      assert.ok(!existsSync(join(at, "engine/algo-text-layout")));
+    }
+    assert.equal(run("add", join(at, "new"), "text", "new"), "ok");
+    assert.ok(existsSync(join(at, "engine/algo-text-new-check/Cargo.toml")));
   } finally {
     rmSync(at, { recursive: true, force: true });
   }

@@ -1,0 +1,32 @@
+{
+ "engine/algo-numerals-number-format/tests/edges.rs :: column_ends :: let w = |max_width| ColumnOptions { notation: Notation::Range { below: 0.0, above: 1e6, max_width }, ..p(0) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/edges.rs :: decimals_ends :: assert_eq!((small.to_fixed(1_000_001, false).unwrap().len(), small.to_fixed(i32::MAX as usize - 2, false)), (1_000_003, Err(Error::TooLarge))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/edges.rs :: decimals_ends :: assert_eq!((ten_to(1_000_000), ten_to(i32::MAX - 2)), (Ok(1_000_001), Err(Error::TooLarge))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/edges.rs :: no_limit_below_the_arithmetic :: fn no_limit_below_the_arithmetic() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/edges.rs :: uncertainty_ends :: const MOST: i32 = MAX_PLACES as i32; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/edges.rs :: uncertainty_ends :: let p = |limit| format_p_value(0.5, &PValueOptions { limit, ..PValueOptions::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

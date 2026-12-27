@@ -1,0 +1,527 @@
+{
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: a_uniform_population_leaves_its_bounds :: let far = |x: &[f64]| x.iter().zip(goal).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: a_uniform_population_leaves_its_bounds :: let limits = Limits { target: Some(tol), max_generations: Some(2000), ..Limits::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: a_uniform_population_leaves_its_bounds :: let o = GaOptions { population: Some(size), integer, mutation, stall: 3000, limits, ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: all_reasons :: assert_eq!(ga(46, None).stops, [Stop::Stall, Stop::MaxGenerations]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: all_reasons :: assert_eq!(perm(46, None).stops, [Stop::Stall, Stop::MaxGenerations]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: all_reasons :: assert_eq!(pso(25, None).stops, [Stop::Stall, Stop::MaxGenerations]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: all_reasons :: let all = [Stop::Target, Stop::Stall, Stop::MaxEvals, Stop::MaxGenerations]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: all_reasons :: let o = SaOptions { chains: 2, temperature: Some(1.0), stall: Some(3), limits: ending(4, 10, Some(0.9999999)), ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: all_reasons :: let o = |evals, target| GaOptions { population: Some(10), stall: 3, limits: ending(4, evals, target), ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: all_reasons :: let o = |evals, target| PermOptions { population: Some(10), stall: 3, limits: ending(4, evals, target), ..PermOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: all_reasons :: let o = |evals, target| PsoOptions { swarm: 5, stall: 3, limits: ending(4, evals, target), ..PsoOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: cancel_and_polish :: assert_eq!(s.stops, [Stop::MaxGenerations, Stop::Cancelled]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: cancel_and_polish :: assert_eq!(whole.stops, [Stop::MaxGenerations]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: compass_steps :: assert_eq!((s.x, s.f, s.evals, s.stops), (vec![4.5, 0.0], 0.125, 13, vec![Stop::MaxEvals])); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: compass_steps :: let o = CmaOptions { limits: Limits { polish, ..limited(1) }, ..CmaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: compass_steps :: let polish = Some(Polish { step: 0.25, tol: 0.1, max_evals: 12 }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: defaults :: assert!(s.stops.contains(&Stop::MaxEvals) && s.evals <= 10_000 && s.evals + last > 10_000); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: defaults :: assert_eq!((s.stops, s.evals), (vec![Stop::MaxEvals], 3000)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: defaults :: assert_eq!((s.stops, s.evals), (vec![Stop::MaxGenerations], 200 * 40)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: defaults :: assert_eq!((s.stops, s.evals), (vec![Stop::MaxGenerations], 50 + 99 * 47)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: defaults :: assert_eq!((s.stops, s.evals), (vec![Stop::MaxGenerations], 50 + 99 * 47)); #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: defaults :: assert_eq!(Limits::default().table_rows, 10_000); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: defaults :: assert_eq!(Polish::default(), Polish { step: 0.01, tol: 1e-9, max_evals: 100_000 }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: defaults :: let o = CmaOptions { lambda: Some(3), tol_fun: 0.0, tol_x: Some(0.0), restarts: Restarts::Ipop { max_restarts: 99 }, bounds: BoundMode::Reflect, ..CmaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: diagonal_above_200 :: let limits = Limits { max_generations: Some(2), ..Limits::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: diagonal_above_200 :: let o = CmaOptions { diagonal, limits, ..CmaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: draws_run_out_late :: let o = CmaOptions { restarts: Restarts::Ipop { max_restarts: 3 }, ..CmaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: ending :: Limits { max_evals: Some(evals), max_generations: Some(k), target, ..Limits::default() } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: ending :: fn ending(k: u64, evals: u64, target: Option<f64>) -> Limits { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: errors :: \"the problem has no variables\", \"the problem or the population is too large\", \"unusable bounds for coordinate 3\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: errors :: (Limits { max_evals: Some(0), ..Limits::default() }, \"max_evals\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: errors :: (Limits { max_generations: Some(0), ..Limits::default() }, \"max_generations\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: errors :: (Limits { polish: Some(Polish { step: 0.0, ..Polish::default() }), ..Limits::default() }, \"polish step\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: errors :: (Limits { polish: Some(Polish { tol: 0.0, ..Polish::default() }), ..Limits::default() }, \"polish tol\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: errors :: (Limits { target: Some(nan), ..Limits::default() }, \"target\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: errors :: assert_eq!(cma(&x, 1.0, &l, &u, CmaOptions { lambda: Some(usize::MAX), ..d() }), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: errors :: assert_eq!(cma(&x, 1.0, &l, &u, CmaOptions { limits, ..d() }), Error::BadOption(what)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: errors :: assert_eq!(perm(3, None, PermOptions { limits, ..d() }), Error::BadOption(\"polish of a permutation\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: errors :: assert_eq!(perm(usize::MAX, None, d()), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: errors :: assert_eq!(pso(PsoOptions { limits: limited(39), ..d() }, &u), Error::BadOption(\"max_evals below one generation\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: errors :: assert_eq!(pso(PsoOptions { swarm: usize::MAX, ..d() }, &u), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: errors :: assert_eq!(sa(SaOptions { chains: usize::MAX, ..d() }), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: errors :: for (limits, what) in [ #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: errors :: let limits = Limits { polish: Some(Polish::default()), ..Limits::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: every :: let limits = Limits { polish: Some(Polish { max_evals: 300, ..Polish::default() }), ..limited(evals) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: every :: let o = CmaOptions { bounds, restarts, diagonal: Some(diagonal), limits: limits.clone(), ..CmaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: every :: let o = GaOptions { crossover, mutation, selection, population: Some(20), mutation_probability: Some(0.3), limits: limits.clone(), ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: every :: let o = PsoOptions { topology, swarm: 12, limits: limits.clone(), ..PsoOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: every :: let o = SaOptions { schedule, reanneal: 5, chains: 2, limits: limits.clone(), ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: every :: let restarts = Restarts::Bipop { max_restarts: 5 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: every_stopping_rule :: Stop::Stagnation, Stop::Target, Stop::Stall, Stop::MaxEvals, Stop::MaxGenerations, Stop::MaxRestarts, Stop::PopulationLimit, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: every_stopping_rule :: assert_eq!(cma_stops(sphere, &[1.0; 3], 0.5, CmaOptions { limits: limited(50), ..base() }), [Stop::MaxEvals]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: every_stopping_rule :: assert_eq!(cma_stops(sphere, &[1.0; 3], 0.5, ipop(1)), [Stop::TolFun, Stop::MaxRestarts]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: every_stopping_rule :: assert_eq!(cma_stops(|_| 1.0, &[1.0; 8], 0.5, doubling), [Stop::MaxEvals]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: every_stopping_rule :: let doubling = CmaOptions { tol_fun: INF, tol_x: Some(INF), lambda: Some(100), limits: limited(1000), ..ipop(9) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: every_stopping_rule :: let ipop = |max_restarts| CmaOptions { restarts: Restarts::Ipop { max_restarts }, ..CmaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: every_stopping_rule :: let target = CmaOptions { limits: Limits { target: Some(1e-3), ..Limits::default() }, ..base() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: huge_increases :: for (up, want) in [(1.5e308, f64::MAX), (1e307, 4.4814201177245494e307)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: huge_increases :: let o = SaOptions { limits: Limits { max_generations: Some(1), ..Limits::default() }, ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: instance :: .fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: integer_polish_steps :: let limits = Limits { polish, max_generations: Some(1), ..Limits::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: integer_polish_steps :: let o = GaOptions { population: Some(2), elite: Some(1), integer: vec![true], limits, ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: integer_polish_steps :: let polish = Some(Polish { step: 1.0, tol: 1e-9, max_evals: 400 }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: limited :: Limits { max_evals: Some(evals), ..Limits::default() } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: limited :: fn limited(evals: u64) -> Limits { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: many_trial_points_come_in_blocks :: let o = SaOptions { limits: Limits { target: Some(INF), polish, ..Limits::default() }, ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: many_trial_points_come_in_blocks :: let o = SaOptions { temperature: Some(1.0), reanneal: 1, limits: Limits { max_generations: Some(1), ..Limits::default() }, ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: many_trial_points_come_in_blocks :: let polish = Some(Polish { step: 0.25, tol: 1e-3, max_evals: 2 * n as u64 }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: one :: let limits = Limits { polish: Some(Polish { max_evals: 300, ..Polish::default() }), ..limited(evals) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: one :: let o = GaOptions { crossover, mutation, selection, population: Some(20), mutation_probability: Some(0.3), limits, ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: one :: let o = PsoOptions { topology, swarm: 12, limits, ..PsoOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: one :: let o = SaOptions { schedule, reanneal: 5, chains: 2, limits, ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: one :: limits, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: one :: restarts: Restarts::Bipop { max_restarts: 5 }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: parameters_are_checked :: (p.c_1, p.c_mu, p.eig_gap) = (0.0, 0.0, u64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: parameters_are_checked :: for v in [0, 2, u64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: polish_and_table :: let limits = Limits { table_rows: 3, polish, max_generations: Some(5), ..Limits::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: polish_and_table :: let o = GaOptions { population: Some(2), elite: Some(1), integer: vec![true; 2], limits: Limits { max_generations: Some(1), ..limits }, ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: polish_and_table :: let o = GaOptions { population: Some(2), elite: Some(1), limits: Limits { max_generations: Some(1), polish: Some(steps), ..Limits::default() }, ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: polish_and_table :: let o = PermOptions { limits: Limits { polish: None, ..limits.clone() }, ..PermOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: polish_and_table :: let o = SaOptions { limits: limits.clone(), ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: polish_and_table :: let polish = Some(Polish { step: 0.25, tol: 1e-3, max_evals: 1000 }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: polish_and_table :: let steps = Polish { step: 0.25, tol: 0.1, max_evals: 1000 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: polished :: 0 => minimize_cma(&x, 0.3, &lo, &hi, &CmaOptions { limits, ..CmaOptions::default() }, seed(1), f, cancel), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: polished :: 1 => minimize_pso(Some(&x), &lo, &hi, &PsoOptions { limits, ..PsoOptions::default() }, seed(1), f, cancel), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: polished :: 2 => minimize_ga(Some(&x), &lo, &hi, &GaOptions { limits, ..GaOptions::default() }, seed(1), f, None, cancel), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: polished :: _ => minimize_sa(&x, &lo, &hi, &SaOptions { limits, ..SaOptions::default() }, seed(1), f, cancel), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: polished :: let limits = Limits { max_generations: Some(3), polish: Some(Polish::default()), ..Limits::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: sbx_moves_bits :: assert_eq!((s.stops, last.len()), (vec![Stop::MaxGenerations], 2 * n)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: sbx_moves_bits :: limits: Limits { max_generations: Some(2), ..Limits::default() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: sizes_have_no_limit :: assert_eq!(minimize_pso(None, &[0.0], &[1.0], &o, seed(1), f, &mut never).unwrap().stops, [Stop::MaxGenerations]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: sizes_have_no_limit :: assert_eq!(minimize_pso(None, &[0.0], &[1.0], &o, seed(1), f, &mut never).unwrap().stops, [Stop::Stall, Stop::MaxGenerations]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: sizes_have_no_limit :: fn sizes_have_no_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: sizes_have_no_limit :: let done = |s: Solution, evals| assert_eq!((s.stops, s.evals, s.table.len()), (vec![Stop::MaxGenerations], evals, 1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: sizes_have_no_limit :: let o = CmaOptions { lambda: Some(4), limits: one(), ..CmaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: sizes_have_no_limit :: let o = GaOptions { limits: one(), selection: Selection::Tournament(1001), ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: sizes_have_no_limit :: let o = PsoOptions { stall: usize::MAX, limits: Limits { max_generations: Some(30), ..Limits::default() }, ..PsoOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: sizes_have_no_limit :: let o = PsoOptions { swarm: (1 << 16) + 1, limits: one(), ..PsoOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: sizes_have_no_limit :: let one = || Limits { max_generations: Some(1), table_rows: usize::MAX, ..Limits::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: sphere_and_rosenbrock :: if r.f <= target { r.evals } else { u64::MAX } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: sphere_and_rosenbrock :: let limits = Limits { target: Some(target), ..Limits::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: sphere_and_rosenbrock :: let o = CmaOptions { limits, ..CmaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: start_at_target :: let b = minimize_sa(&[0.3], &[-1.0], &[1.0], &SaOptions { limits, ..SaOptions::default() }, seed(1), f, &mut never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: start_at_target :: let limits = Limits { target: Some(1.0), ..Limits::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: start_at_target :: let o = CmaOptions { limits: limits.clone(), restarts: Restarts::Ipop { max_restarts: 3 }, ..CmaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

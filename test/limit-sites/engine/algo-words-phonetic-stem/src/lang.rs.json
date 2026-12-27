@@ -1,0 +1,7 @@
+{
+ "engine/algo-words-phonetic-stem/src/lang.rs :: guess :: let missing = categories.iter().map(Profile::len).fold(document.len(), usize::max) as u64; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

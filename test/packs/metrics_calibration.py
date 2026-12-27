@@ -189,3 +189,8 @@ def refused_halfway():
 
 
 print("refused after the start:", refused_halfway())
+
+# weights and values of very different sizes
+for y, w in (([2., 0., 1e250], [1e-90] * 3), ([3e-5, 1e-5, 1e200], [1e-99, 3e-99, 1]), ([2., 0., 5.], [1e99, 1e99, 1e-99])):
+    s = isotonic_regression(y, weights=w)
+    print("far apart", ["%.10g" % v for v in s.x])

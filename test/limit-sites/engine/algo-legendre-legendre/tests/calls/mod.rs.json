@@ -1,0 +1,7 @@
+{
+ "engine/algo-legendre-legendre/tests/calls/mod.rs ::  :: pub use spf_legendre::{Branch, Error, Harmonic, Norm, Table, C, N_MAX}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

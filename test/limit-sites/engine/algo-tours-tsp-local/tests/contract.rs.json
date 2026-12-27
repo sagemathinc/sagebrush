@@ -1,0 +1,117 @@
+{
+ "engine/algo-tours-tsp-local/tests/contract.rs :: a_shorter_search_is_not_called_finished :: let opt = Options { start: Start::Given(&order), neighbors: 33, max_depth: 100, certify: false, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: errors :: assert!(go(&points, &Options { max_depth: most, ..d }).is_ok()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: errors :: assert!(go(&sym, &Options { max_depth: usize::MAX, ..d }).is_ok()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: errors :: assert_eq!(bad(Instance::matrix_f64(2, &[0.0, f64::MAX, 1.0, 0.0])), TooLarge(1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: errors :: assert_eq!(bad(Instance::matrix_f64(usize::MAX, &[])), TooManyCities); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: errors :: assert_eq!(bad(Instance::matrix_i64(2, &[0, 1, i64::MAX, 0])), TooLarge(2)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: errors :: assert_eq!(fails(&points, Options { max_depth: most + 1, ..d }), BadOption); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: errors :: assert_eq!(fails(&sym, Options { max_depth: 2, ..d }), BadOption); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: errors :: for (rounding, most) in [(Rounding::None, 2000), (Rounding::Nearest, usize::MAX)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: errors :: if most < usize::MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: extreme_scales :: let big = f64::MAX / (4.0 * (n as f64 + 64.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: extreme_scales :: let big = i64::MAX / (4 * (n as i64 + 64)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: kicks_end :: let limit = |n: usize, a: &[f64], opt: &Options| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: kicks_end :: limit(17, &a, &Options { kicks: 100, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: kicks_end :: limit(8, &a, &Options { kicks: 100, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: kicks_end :: limit(n, &a, &Options { improve, kicks: 100, seed: round, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: limits :: fn limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: limits :: for (rounding, limit) in [(Rounding::None, a), (Rounding::Nearest, b)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: limits :: let f = f64::MAX / 264.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: limits :: let i = i64::MAX / (4 * 66); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: limits :: xs[1] = limit / 8.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: limits :: xs[1] = limit; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/contract.rs :: random_bits :: max_depth: (next() % 110) as usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

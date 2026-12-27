@@ -1,0 +1,37 @@
+{
+ "engine/algo-tours-tsp-local/src/asym.rs :: certify :: self.thr = M::C::threshold(length(&self.order)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/asym.rs :: kick :: if !M::C::threshold(now).outdates(self.thr) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/asym.rs :: kick :: if M::C::threshold(shortest).outdates(self.searched) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/asym.rs :: kick :: let own = M::C::threshold(shortest); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/asym.rs :: kick :: self.thr = M::C::threshold(now); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/asym.rs :: kick :: self.thr = M::C::threshold(shortest + new); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/asym.rs :: kick :: while finished && M::C::threshold(shortest - self.gain).outdates(self.thr) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

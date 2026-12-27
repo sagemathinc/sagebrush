@@ -58,6 +58,12 @@ exact = [
     ("(x-1)^3", lambda: np.poly1d([1, 1, 1], r=True).roots.tolist(), [1.0, 1.0, 1.0]),
     ("(x-1)^3", lambda: np.poly1d([1, -3, 3, -1]).r.tolist(), [1.0, 1.0, 1.0]),
     ("(x-2)^2 (x+3)^4", lambda: np.sort(np.roots(np.poly([2, 2, -3, -3, -3, -3])).real).tolist(), [-3.0] * 4 + [2.0] * 2),
+    # (whole roots of a high multiplicity beside others; coefficients whose products are below every double)
+    ("(x-1)^13 (x-3)", lambda: np.sort(np.roots(np.poly([1] * 13 + [3]))).tolist(), [1.0] * 13 + [3.0]),
+    ("(x-1)^8 (x-2)^8 (x-3)^8", lambda: P.polyroots(np.poly([1, 2, 3] * 8)[::-1]).tolist(), [1.0] * 8 + [2.0] * 8 + [3.0] * 8),
+    ("(x-1)^10 (x-2)^10 (2x+1)", lambda: np.sort(np.roots(np.polymul(np.poly([1, 2] * 10), [2, 1]))).tolist(), [-0.5] + [1.0] * 10 + [2.0] * 10),
+    ("(x+4)^12 (x-5)^7 (x-1)^5", lambda: np.sort(np.roots(np.poly([-4] * 12 + [5] * 7 + [1] * 5))).tolist(), [-4.0] * 12 + [1.0] * 5 + [5.0] * 7),
+    ("2^-1074 (x-1)^3", lambda: np.roots([2.0**-1074, -3 * 2.0**-1074, 3 * 2.0**-1074, -2.0**-1074]).tolist(), [1.0, 1.0, 1.0]),
     ("moduli 1e200 to 1e-200", lambda: off(np.roots([1, -1e200, 1e200, -1]), np.array([1e200, 1, 1e-200])) < 3e-16, True),
     ("ratios beyond the doubles", lambda: off(np.roots([1e-300, 1, 1e300]), 1e300 * np.array([-0.5 - 0.75 ** 0.5 * 1j, -0.5 + 0.75 ** 0.5 * 1j])) < 5e-16, True),
     ("x^7 - 1e20 x^6 + 1e40", lambda: off(np.roots([1.0, -1e20, 0, 0, 0, 0, 0, 1e40])[0], 1e20) < 3e-16, True),
@@ -75,6 +81,10 @@ for q in ([], [0, 0], [5], [0, 0, 2, 0, 0], [0, 2, -3], (1, -3, 2), [1, 2, 3, 0,
           np.arange(12.).reshape(3, 4)[:, 1], np.array([1, -3, 2], ">f8"), [True, True]):
     z, w = np.roots(q), error(P.polyroots, q)
     print("types:", z.dtype, z.shape, np.round(z, 5).tolist(), (w.dtype, np.round(w, 5).tolist()) if isinstance(w, np.ndarray) else w)
+# complex64: sorted after they are rounded, so that the imaginary parts decide between equal real ones
+for q in ([0, 0, 2 + 1e-8j, -2, 1], [2, -2 + 1e-9j, 1]):
+    z = P.polyroots(np.array(q, np.complex64))
+    print("complex64:", z.dtype, np.round(z, 5).tolist())
 print("domain:", np.round(Polynomial([1, 2, 3, -4], domain=[0, 2]).roots(), 6).tolist())
 
 # what the kernel has no answer for is as before

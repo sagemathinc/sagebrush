@@ -1,0 +1,47 @@
+{
+ "engine/algo-chebfun-chebfun1d/src/roots.rs ::  :: const MAX_DEPTH: u32 = 50; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/roots.rs :: cancel_is_asked_often_enough :: bad.push(format!(\"{what}: {k} > {limit}\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/roots.rs :: cancel_is_asked_often_enough :: if k > limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/roots.rs :: cancel_is_asked_often_enough :: let mut test = |what: &str, limit: usize| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/roots.rs :: cancel_is_asked_often_enough :: test(\"max\", block + most * n); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/roots.rs :: series_roots :: Err(Error::NoConvergence) if nd.depth < MAX_DEPTH => split = true, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/roots.rs :: series_roots :: let far = w.iter().filter(|x| !x.zero).max_by(|a, b| a.p.abs().total_cmp(&b.p.abs())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/roots.rs :: series_roots :: let most = leaves.chunk_by(|a, b| a == b).max_by_key(|c| c.len()).map_or((0, 0), |c| (c[0], c.len())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/roots.rs :: series_roots :: let mut split = !flat && nd.c.len() > LEAF_DEGREE + 1 && nd.depth < MAX_DEPTH; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

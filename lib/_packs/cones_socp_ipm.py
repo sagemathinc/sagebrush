@@ -13,7 +13,7 @@ import _algos
 
 import _matlab as _m
 from _matlab import Char, _err, _isnumlike, _istext, _text
-from _matlab_optim import _display, _empty, _num, _options, _say, _struct
+from _matlab_optim import _display, _empty, _fill_bound, _num, _options, _say, _struct
 
 OPTIMAL, INFEASIBLE, UNBOUNDED, NEARLY_OPTIMAL, STALLED = 0, 1, 2, 3, 6
 _FINE = 1e-12  # (the least tolerance the kernel takes)
@@ -96,26 +96,15 @@ def _rows(M, r, n, what, right):
         return (none, none, np.zeros(0)), np.zeros(0)
     m, k, rows, cols, values = _entries(M, what)
     if k != n:
-        raise _err("The number of columns in %s must be the same as the number of elements of f." % what)
+        raise _err("coneprog: %s must have a column for each element of f (%d), not %d." % (what, n, k))
     r = np.zeros(0) if _isempty(r) else _vector(r, right, inf=right == "b")
     if r.size != m:
-        raise _err("The number of rows in %s must be the same as the number of elements of %s." % (what, right))
+        raise _err("coneprog: %s must have an element for each row of %s (%d), not %d." % (right, what, m, r.size))
     return (rows, cols, values), r
 
 
-def _bounds(v, n, which, fill):
-    out = np.full(n, fill)
-    if _isempty(v):
-        return out
-    b = _vector(v, "lb" if which == "lower" else "ub", inf=True)
-    tag = "Lb" if which == "lower" else "Ub"
-    if b.size < n:
-        _m.warning_("Length of %s bounds is < length(x); filling in missing %s bounds with %s." % (which, which, "-Inf" if fill < 0 else "+Inf"),
-                    "optimlib:checkbounds:Pad%sWith%sInf" % (tag, "Minus" if fill < 0 else ""))
-    elif b.size > n:
-        _m.warning_("Length of %s bounds is > length(x); ignoring extra bounds." % which, "optimlib:checkbounds:IgnoringExtra%ss" % tag)
-    out[:min(n, b.size)] = b[:n]
-    return out
+def _bounds(v, n, what, fill):
+    return np.full(n, fill) if _isempty(v) else _fill_bound(_vector(v, what, inf=True), n, fill, what)
 
 
 def _cones(v, n):
@@ -157,13 +146,14 @@ def _from_problem(p):
 # ------------------------------------------------------------------ coneprog
 
 _SOLVERS = ("auto", "augmented", "normal", "normal-dense", "prodchol", "schur")
+# (1 is the page's example; the others are the page's words about these exit flags, but for 0 and the ends of -7 and -10)
 _MESSAGES = {
     1: "Optimal solution found.",
-    0: "Solver stopped prematurely.\n\nconeprog stopped because it exceeded the iteration limit.",
-    -2: "No feasible solution found.\n\nconeprog stopped because no point satisfies the constraints.",
-    -3: "Problem is unbounded.",
-    -7: "coneprog stopped because no further progress could be made: x does not satisfy the tolerances.",
-    -10: "coneprog stopped because the problem is numerically unstable: neither a solution nor a proof that there is none was found.",
+    0: "coneprog has taken as many iterations as options.MaxIterations allows.",
+    -2: "No feasible point was found.",
+    -3: "The problem is unbounded.",
+    -7: "The search direction became too small. No further progress could be made.\n\nx does not satisfy the tolerances.",
+    -10: "The problem is numerically unstable.\n\nNeither a solution nor a proof that there is none was found.",
 }
 
 
@@ -176,15 +166,15 @@ def coneprog(nargout, args):
     if len(args) == 1 and type(args[0]) is _m.Struct:
         args = _from_problem(args[0])
     elif len(args) < 2:
-        raise _err("Not enough input arguments.", "MATLAB:minrhs")
+        raise _err("Not enough input arguments.")
     elif len(args) > 9:
-        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+        raise _err("Too many input arguments.")
     f, soc, Ai, bi, Ae, be, lb, ub, options = list(args) + [None] * (9 - len(args))
     f = _vector(f, "f")
     n = f.size
     Ai, bi = _rows(Ai, bi, n, "A", "b")
     Ae, be = _rows(Ae, be, n, "Aeq", "beq")
-    lo, hi = _bounds(lb, n, "lower", -np.inf), _bounds(ub, n, "upper", np.inf)
+    lo, hi = _bounds(lb, n, "lb", -np.inf), _bounds(ub, n, "ub", np.inf)
     cones = _cones(soc, n)
     d = _options(options, "coneprog")
     display, maxiter = _display(d), _num(d, "MaxIterations")

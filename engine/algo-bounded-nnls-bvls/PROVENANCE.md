@@ -46,7 +46,7 @@ binary integer arithmetic, without a source, in round 3; they replace the expans
 (Bareiss) elimination, written from its standard definition. The exact minimiser of any data (round 4) uses whole numbers of any length (schoolbook sums and products), the Laplace expansion of a determinant over sets of columns, and Cramer's rule, from their definitions. `check/exact.py` (rational arithmetic, `fractions`) enumerates active sets by the KKT conditions; also own, no source.
 
 The duality bound is the entry's; its proof is in SPEC.md. Own choices, without a source:
-- the start at the point nearest 0, the scaled gradient rule, the computed decrease test, the second part in double-double, the corrections with double-double gradients, the copy of the factor for a change that is undone;
+- the start at the point nearest 0, the computed decrease test, the second part in double-double, the corrections with double-double gradients, the copy of the factor for a change that is undone;
 - the certificate with w. Since round 4 its second test is relative to the terms of each column (rounds 2 and 3 measured with radii 2 max(abs(x_j), norm(b)/norm(a_j)), which the round 3 reviews showed to miss optima). That a small relative wrong sign is removed by relative changes of the entries
   is the usual componentwise backward error argument; the construction and the proof in SPEC.md are the author's. Constants 4 eps, 2^-48, 2^-80, 2^-90, 2^-95, 2^-20: chosen, and tested by the mutants;
 - setting x_j to 0 in rows that may be empty (round 5), judged by the certificate, which has no floor of its own any more;

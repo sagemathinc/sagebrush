@@ -1,4 +1,4 @@
-//! The kernels for orthogonal polynomials and their quadrature rules: the area's wasm module (engine/algo-host says what a row of the table is).
+//! The kernels for Gauss quadrature rules: the area's wasm module (engine/algo-host says what a row of the table is).
 //! Written by scripts/packs.mjs sync, from the files beside this one.
 #![cfg(target_arch = "wasm32")]
 

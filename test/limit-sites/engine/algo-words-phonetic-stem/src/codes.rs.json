@@ -1,0 +1,27 @@
+{
+ "engine/algo-words-phonetic-stem/src/codes.rs :: cut :: Some(0) => Err(Error::BadParameter(\"max_len must be at least 1\")), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-words-phonetic-stem/src/codes.rs :: cut :: match max_len { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-words-phonetic-stem/src/codes.rs :: cut :: pub(crate) fn cut(code: &mut Vec<u8>, max_len: Option<usize>) -> Result<(), Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-words-phonetic-stem/src/codes.rs :: nysiis :: cut(&mut out, max_len)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-words-phonetic-stem/src/codes.rs :: nysiis :: pub fn nysiis(word: &str, max_len: Option<usize>, cancel: Cancel) -> Result<String, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

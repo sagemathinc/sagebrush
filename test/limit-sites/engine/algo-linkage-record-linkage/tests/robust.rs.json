@@ -1,0 +1,77 @@
+{
+ "engine/algo-linkage-record-linkage/tests/robust.rs :: bad_input_is_an_error :: assert!(block(Pass::Sorted { keys: vec![Key::Column(1)], window: 1 }) && block(Pass::Tokens { column: 0, max_block: 5 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/robust.rs :: bad_input_is_an_error :: let jw = |w, n, t: &[f64]| Comparator::JaroWinkler { prefix_weight: w, max_prefix: n, thresholds: t.to_vec() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/robust.rs :: bad_input_is_an_error :: let wide = Pass::Sorted { keys: vec![Key::Column(1)], window: usize::MAX }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/robust.rs :: best :: (0..w.len()).filter(|j| used >> j & 1 == 0).map(|j| row[j] + best(w, i + 1, used | 1 << j)).fold(skip, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/robust.rs :: em_on_random_counts :: let x = em(&PatternCounts::new(l, c).unwrap(), &EmOptions { max_iter: 300, ..Default::default() }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/robust.rs :: every_long_call_can_be_cancelled :: assert_eq!(full.pairs(usize::MAX, &stop), Err(Error::Cancelled)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/robust.rs :: long_lists_are_sorted :: (\"pattern_space\", &|x| pattern_space(&model, usize::MAX, x).map(|_| ())), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/robust.rs :: long_lists_are_sorted :: assert_eq!(all.iter().map(|e| e.threshold).collect::<Vec<_>>(), [6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.0]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/robust.rs :: long_texts :: for m in [Measure::Jaro, Measure::JaroWinkler { prefix_weight: 0.1, max_prefix: 4 }, Measure::Levenshtein, Measure::LevenshteinSimilarity] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/robust.rs :: repeated_tokens :: assert_eq!(b.pairs(99, &never), Ok(want), \"{words:?} {max_block}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/robust.rs :: repeated_tokens :: let b = Blocker::new(&a, two.then_some(&b), &[Pass::Tokens { column: 0, max_block }], &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/robust.rs :: repeated_tokens :: let max_block = 2 + t / 2 % 4; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/robust.rs :: repeated_tokens :: let small = |x: &u64| words.iter().filter(|v| v.contains(x)).count() <= max_block; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/robust.rs :: tokens_in_many_blocks :: let b = Blocker::new(&t, None, &[Pass::Tokens { column: 0, max_block: usize::MAX }], &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/robust.rs :: tokens_in_many_blocks :: let got = b.pairs(usize::MAX, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

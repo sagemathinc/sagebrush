@@ -1,0 +1,12 @@
+{
+ "engine/algo-chebfun-chebfun1d/tests/stress_ops.rs :: wild :: 1 => f64::MAX * self.unit(), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/stress_ops.rs :: wild_coefficients :: let ends = [(-1.0, 1.0), (-f64::MAX, f64::MAX), (0.0, 1e-280), (1e6, 1e6 + 1.0), (-3.0, 1e300), (-5e-280, 1.0)]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

@@ -1,0 +1,32 @@
+{
+ "engine/algo-numerals-number-format/tests/round2.rs :: p_value_limits :: fn p_value_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/round2.rs :: p_value_limits :: let o = |limit, leading_zero| PValueOptions { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/round2.rs :: p_value_limits :: let show = |p, limit| format_p_value(p, &o(limit, true)).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/round2.rs :: p_value_limits :: places: 4, limit, leading_zero, rounding: Rounding { basis, ..Rounding::default() }, ..PValueOptions::default() #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/round2.rs :: range_with_min_decimals :: let o = |min_decimals, max_width, trim| ColumnOptions { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/round2.rs :: range_with_min_decimals :: notation: Notation::Range { below: 1e-6, above: 1e6, max_width }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

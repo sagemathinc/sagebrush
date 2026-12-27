@@ -1,4 +1,4 @@
-//! Lambert W on every branch: W_k(z) as a ball that is proved to contain the value, at 53 to 100000 bits, its
+//! Lambert W on every branch: W_k(z) as a ball that is proved to contain the value, at 53 to 1000000 bits, its
 //! derivative and its Taylor coefficients, and correctly rounded doubles. SPEC.md has the definitions and the proofs.
 //!
 //! ```
@@ -19,14 +19,18 @@ mod trial;
 
 pub use ball::{derivative, lambertw};
 pub use double::{lambertw_f64, real_f64};
-pub use taylor::{taylor, MAX_TERMS};
+pub use elem::exp_f64;
+pub use taylor::taylor;
+// (a caller makes and reads balls without naming the engine's crates)
+pub use sagebrush_ball as balls;
+pub use sagebrush_bigint as integers;
 
 /// The precisions that can be asked for, in bits.
 pub const MIN_PREC: u64 = 53;
-pub const MAX_PREC: u64 = 100_000;
-/// The largest working precision. (The engine's long products are safe below 256000 bits, on wasm32 for factors
-/// below 128000 bits: no factor here has more than MAX_WP + 200 bits, no dividend more than twice that.)
-pub(crate) const MAX_WP: u64 = 112_000;
+pub const MAX_PREC: u64 = 1_000_000;
+/// The largest working precision: the engine keeps a radius within 2^20 bits of its midpoint (`GAP`), so no ball
+/// can be narrower; the rest is for the guard bits of `elem.rs`.
+pub(crate) const MAX_WP: u64 = 1_040_000;
 /// A part of z is 0, or its modulus is at least 2^(-MAX_EXPONENT - 1) and below 2^MAX_EXPONENT.
 pub const MAX_EXPONENT: i64 = 1 << 36;
 
@@ -44,8 +48,6 @@ pub enum Error {
     Undetermined,
     /// The value is not real (`real_f64`).
     NotReal,
-    /// The number of Taylor coefficients is not in 1 ..= MAX_TERMS.
-    Terms,
     /// The largest working precision is not enough.
     PrecisionLimit,
     /// No trial value could be proved. Not known to happen.
@@ -58,12 +60,11 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Error::NotFinite => "the argument is not finite",
-            Error::Precision => "the precision is not between 53 and 100000 bits",
+            Error::Precision => "the precision is not between 53 and 1000000 bits",
             Error::Range => "the exponent of the argument is out of range",
             Error::Pole => "W_k(0) is infinite for k != 0",
             Error::Undetermined => "the argument meets a branch point or both sides of a cut",
             Error::NotReal => "the value is not real",
-            Error::Terms => "the number of coefficients is not between 1 and 1000",
             Error::PrecisionLimit => "the largest working precision is not enough",
             Error::NoTrialValue => "no trial value could be proved",
             Error::Cancelled => "cancelled",

@@ -1,0 +1,62 @@
+{
+ "engine/algo-knapsack-knapsack/tests/fixed.rs :: approximation_without_a_search :: assert_eq!((s.value, s.upper_bound, s.status), (290, 293, Status::Limit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/tests/fixed.rs :: approximation_without_a_search :: let none = Options { work_limit: 0, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/tests/fixed.rs :: bound_at_a_work_limit :: assert_eq!((s.value, s.upper_bound, s.status, s.work, s.method), (98, 117, Status::Limit, 6, Used::Core)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/tests/fixed.rs :: bound_at_a_work_limit :: fn bound_at_a_work_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/tests/fixed.rs :: bound_at_a_work_limit :: let o = Options { method: Method::Core, work_limit: 6, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/tests/fixed.rs :: bound_at_a_work_limit :: let s = go(&p, &w, &[Finite(1); 6], 93, &Options { work_limit: u64::MAX, ..o }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/tests/fixed.rs :: constants_and_texts :: assert_eq!((o.canonical, o.method, o.work_limit, o.memory_limit), (false, Method::Auto, u64::MAX, 1_342_177_280)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/tests/fixed.rs :: constants_and_texts :: assert_eq!(MAX_ITEMS, 67_108_864); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/tests/fixed.rs :: first_solutions :: assert_eq!((s.status, s.canonical, s.work), (Status::Limit, false, 0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/tests/fixed.rs :: first_solutions :: let s = go(p, w, &b, c, &Options { method, work_limit: 0, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/tests/fixed.rs :: large :: c: u64::MAX - (1 << 60), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/tests/fixed.rs :: optimal_and_canonical :: let s = go(&t.p, &t.w, &t.b, t.c, &Options { method, work_limit: 0, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

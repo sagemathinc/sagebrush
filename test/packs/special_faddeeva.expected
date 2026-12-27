@@ -1,0 +1,138 @@
+wofz ndarray complex128 (20,) (-7.336148209e-02, -1.386827159e-01) (1.864374233e-05, -1.803021053e-01) (1.822205300e-02, -1.782453705e-01) (7.878278184e-02, -5.059991166e-02) (-9.750078128e+00, 4.306302616e-01) (3.678794412e-01, -6.071577058e-01) (3.693863378e-01, -4.272247363e-01) (1.067977384e-01, -2.060408871e-02) (2.556568164e+01, 0.0) (1.000000000e+00, 0.0) (7.345993346e-01, 0.0) (1.107046377e-01, 0.0) (6.025518438e+00, 2.117873326e+01) (8.521437890e-01, 4.061527263e-01) (6.552440615e-01, 2.536125483e-01) (1.100616448e-01, 8.485184765e-03) (-1.135663068e-01, 1.653566950e-01) (6.823280528e-04, 2.283551821e-01) (3.062600562e-02, 2.227997405e-01) (8.718065099e-02, 4.568951125e-02)
+wofz ndarray complex128 (12,) (0.0, -0.0) (0.0, -1.881678487e-02) (1.930454136e-03, -2.517230246e-01) (1.000000000e+00, -0.0) (1.000000000e+00, 0.0) (1.000000000e+00, 1.128379167e-09) (6.126263942e-01, 5.760421433e-01) (1.053992246e-01, 4.832273301e-01) (6.639677200e-36, 6.308209006e-02) (0.0, 5.641895836e-06) (0.0, 0.0) (nan, nan)
+wofz complex64 ndarray complex64 (2,) (3.912340105e-01, 1.272024065e-01) (-6.467357278e-02, 1.737308502e-01)
+wofz long ndarray complex128 (4,) (1.234098041e-04, -2.011573170e-01) (1.061933542e-01, -4.840319168e-01) (9.999749168e-01, 5.651220191e-03) (1.030445355e-01, 4.808135550e-01)
+wofz complex128 complex128 () (3.678794412e-01, 6.071577058e-01)
+wofz complex64 complex64 () (3.678794503e-01, 6.071577072e-01)
+wofz complex128 complex128 () (1.930454136e-03, 2.517230246e-01)
+wofz complex128 complex128 () (4.275835762e-01, 0.0)
+wofz complex64 complex64 () (7.788007855e-01, 4.789251685e-01)
+wofz complex64 complex64 () (1.831563935e-02, 3.400262296e-01)
+wofz ndarray complex128 (2,) (3.678794412e-01, 6.071577058e-01) (1.831563889e-02, 3.400262171e-01)
+wofz ndarray complex128 (0,)
+wofz ndarray complex128 (0, 3)
+wofz ndarray complex128 (1, 1) (7.788007831e-01, 4.789251729e-01)
+wofz TypeError ufunc 'wofz' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+wofz TypeError ufunc 'wofz' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+wofz TypeError ufunc 'wofz' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+wofz ndarray complex128 (3, 2) (1.000000000e+00, 0.0) (1.234098041e-04, 2.011573170e-01) (3.678794412e-01, 6.071577058e-01) (1.125351747e-07, 1.459535899e-01) (1.831563889e-02, 3.400262171e-01) (1.388794386e-11, 1.152459618e-01)
+wofz ndarray complex128 (3,) (1.603810891e-28, 7.108811174e-02) (1.125351747e-07, 1.459535899e-01) (1.000000000e+00, 0.0)
+dawsn ndarray complex128 (20,) (-1.230981333e-01, 6.492474004e-02) (-1.597885805e-01, -0.0) (-1.579824327e-01, -1.615606710e-02) (-1.189602358e+06, -1.579551124e+04) (1.354492818e-01, 4.430577846e+00) (-5.380795069e-01, -0.0) (-5.800417350e-01, -3.293995573e-02) (1.277109864e+10, -1.969751734e+10) (0.0, -1.119292583e+01) (0.0, -0.0) (0.0, 3.186650016e-01) (0.0, 6.381268056e+10) (9.410272508e+00, -2.539045558e+00) (3.599434819e-01, -0.0) (4.211749224e-01, 2.219337884e-01) (-4.115308777e+10, -3.554355789e+10) (1.410158164e-01, 9.511091905e-02) (2.023745109e-01, -0.0) (1.981119727e-01, -2.717413300e-02) (4.164173846e+07, -1.272006914e+07)
+dawsn ndarray float64 (12,) -0.0 -1.667594140e-02 -2.230837222e-01 -0.0 0.0 1.000000000e-09 5.105040576e-01 4.282490711e-01 5.590504672e-02 5.000000000e-06 0.0 nan
+dawsn complex64 ndarray complex64 (2,) (1.691449642e+00, 6.669619679e-01) (1.540480256e-01, 5.760091916e-02)
+dawsn long ndarray float64 (4,) -1.782710306e-01 -4.289621175e-01 5.008263495e-03 4.261099185e-01
+dawsn float64 float64 () 5.380795069e-01
+dawsn float32 float32 () 5.380795002e-01
+dawsn float64 float64 () 2.230837222e-01
+dawsn complex128 complex128 () (0.0, 2.030078469e+00)
+dawsn float32 float32 () 4.244363904e-01
+dawsn float32 float32 () 3.013404012e-01
+dawsn ndarray float64 (2,) 5.380795069e-01 3.013403889e-01
+dawsn ndarray float64 (0,)
+dawsn ndarray float64 (0, 3)
+dawsn ndarray float64 (1, 1) 4.244363835e-01
+dawsn TypeError ufunc 'dawsn' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+dawsn TypeError ufunc 'dawsn' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+dawsn TypeError ufunc 'dawsn' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+dawsn ndarray float64 (3, 2) 0.0 1.782710306e-01 5.380795069e-01 1.293480012e-01 3.013403889e-01 1.021340744e-01
+dawsn ndarray float64 (3,) 6.300019871e-02 1.293480012e-01 0.0
+erf ndarray complex128 (20,) (-1.000000371e+00, 3.624202728e-05) (-9.999969423e-01, 0.0) (-1.000001578e+00, 2.937493648e-06) (-1.060665098e+05, 6.998316129e+04) (-1.863592657e+00, 1.161240521e+00) (-8.427007929e-01, 0.0) (-8.806171797e-01, 1.206248116e-01) (1.078693116e+09, -2.783777029e+09) (0.0, -5.837725374e+00) (0.0, 0.0) (0.0, 3.489493388e-01) (0.0, 8.298273881e+09) (4.204108158e+00, -2.819506753e+00) (4.283923550e-01, 0.0) (4.644372130e-01, 2.944398078e-01) (-4.930159141e+09, -5.033238834e+09) (1.001480995e+00, -4.405780041e-04) (9.998656673e-01, 0.0) (1.000021634e+00, 1.447163704e-04) (4.807957192e+06, 1.035701092e+06)
+erf ndarray float64 (12,) -1.000000000e+00 -1.000000000e+00 -9.995930480e-01 -0.0 0.0 1.128379167e-09 6.778011938e-01 9.661051465e-01 1.000000000e+00 1.000000000e+00 1.000000000e+00 nan
+erf complex64 ndarray complex64 (2,) (1.204847574e+00, 1.024400830e+00) (9.999423623e-01, -7.717956123e-07)
+erf long ndarray float64 (4,) -9.999779095e-01 -9.658062035e-01 5.651267442e-03 9.669886032e-01
+erf float64 float64 () 8.427007929e-01
+erf float32 float32 () 8.427007794e-01
+erf float64 float64 () 9.995930480e-01
+erf complex128 complex128 () (0.0, 1.650425759e+00)
+erf float32 float32 () 5.204998851e-01
+erf float32 float32 () 9.953222871e-01
+erf ndarray float64 (2,) 8.427007929e-01 9.953222650e-01
+erf ndarray float64 (0,)
+erf ndarray float64 (0, 3)
+erf ndarray float64 (1, 1) 5.204998778e-01
+erf TypeError ufunc 'erf' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+erf TypeError ufunc 'erf' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+erf TypeError ufunc 'erf' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+erf ndarray float64 (3, 2) 0.0 9.999779095e-01 8.427007929e-01 9.999999846e-01 9.953222650e-01 1.000000000e+00
+erf ndarray float64 (3,) 1.000000000e+00 9.999999846e-01 0.0
+erfc ndarray complex128 (20,) (2.000000371e+00, -3.624202728e-05) (1.999996942e+00, 0.0) (2.000001578e+00, -2.937493648e-06) (1.060675098e+05, -6.998316129e+04) (2.863592657e+00, -1.161240521e+00) (1.842700793e+00, 0.0) (1.880617180e+00, -1.206248116e-01) (-1.078693115e+09, 2.783777029e+09) (1.000000000e+00, 5.837725374e+00) (1.000000000e+00, -0.0) (1.000000000e+00, -3.489493388e-01) (1.000000000e+00, -8.298273881e+09) (-3.204108158e+00, 2.819506753e+00) (5.716076450e-01, 0.0) (5.355627870e-01, -2.944398078e-01) (4.930159142e+09, 5.033238834e+09) (-1.480994896e-03, 4.405780041e-04) (1.343327399e-04, 0.0) (-2.163443110e-05, -1.447163704e-04) (-4.807956192e+06, -1.035701092e+06)
+erfc ndarray float64 (12,) 2.000000000e+00 2.000000000e+00 1.999593048e+00 1.000000000e+00 1.000000000e+00 9.999999989e-01 3.221988062e-01 3.389485352e-02 4.137031747e-37 0.0 0.0 nan
+erfc complex64 ndarray complex64 (2,) (-2.048475593e-01, -1.024400830e+00) (5.761386637e-05, 7.717956123e-07)
+erfc long ndarray float64 (4,) 1.999977910e+00 1.965806204e+00 9.943487326e-01 3.301139683e-02
+erfc float64 float64 () 1.572992071e-01
+erfc float32 float32 () 1.572992057e-01
+erfc float64 float64 () 4.069520174e-04
+erfc complex128 complex128 () (1.000000000e+00, -1.650425759e+00)
+erfc float32 float32 () 4.795001149e-01
+erfc float32 float32 () 4.677734803e-03
+erfc ndarray float64 (2,) 1.572992071e-01 4.677734981e-03
+erfc ndarray float64 (0,)
+erfc ndarray float64 (0, 3)
+erfc ndarray float64 (1, 1) 4.795001222e-01
+erfc TypeError ufunc 'erfc' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+erfc TypeError ufunc 'erfc' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+erfc TypeError ufunc 'erfc' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+erfc ndarray float64 (3, 2) 1.000000000e+00 2.209049700e-05 1.572992071e-01 1.541725790e-08 4.677734981e-03 1.537459794e-12
+erfc ndarray float64 (3,) 1.122429717e-29 1.541725790e-08 1.000000000e+00
+erfcx ndarray complex128 (20,) (-3.499142230e+03, -7.518453518e+03) (1.072744359e+05, -0.0) (-3.900884519e+04, -8.994710081e+04) (-5.317569686e-02, -7.831184295e-02) (-6.149623739e-01, 2.084761176e-01) (5.008980081e+00, -0.0) (3.686810273e+00, -2.885372406e+00) (-2.300313266e-02, -1.103328325e-01) (7.730474044e-02, 4.512838448e-01) (1.000000000e+00, -0.0) (9.139311853e-01, -3.189156828e-01) (1.388794386e-11, -1.152459618e-01) (1.617016351e-01, 3.518025811e-01) (6.707877853e-01, -0.0) (6.329960323e-01, -1.702026355e-01) (9.560213684e-03, -1.144274717e-01) (1.539928285e-01, 8.325445020e-02) (1.968741273e-01, -0.0) (1.950282055e-01, -1.940908002e-02) (4.874950649e-02, -8.743254443e-02)
+erfcx ndarray float64 (12,) inf inf 1.035814843e+03 1.000000000e+00 1.000000000e+00 9.999999989e-01 5.259303373e-01 3.215854165e-01 6.230772404e-02 5.641895835e-06 0.0 nan
+erfcx complex64 ndarray complex64 (2,) (3.549003303e-01, -3.428717256e-01) (1.642611325e-01, 5.019713566e-02)
+erfcx long ndarray float64 (4,) 1.620598885e+04 1.851157464e+01 9.943736747e-01 3.203604798e-01
+erfcx float64 float64 () 4.275835762e-01
+erfcx float32 float32 () 4.275835752e-01
+erfcx float64 float64 () 2.108063641e-01
+erfcx complex128 complex128 () (3.678794412e-01, -6.071577058e-01)
+erfcx float32 float32 () 6.156903505e-01
+erfcx float32 float32 () 2.553956807e-01
+erfcx ndarray float64 (2,) 4.275835762e-01 2.553956763e-01
+erfcx ndarray float64 (0,)
+erfcx ndarray float64 (0, 3)
+erfcx ndarray float64 (1, 1) 6.156903442e-01
+erfcx TypeError ufunc 'erfcx' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+erfcx TypeError ufunc 'erfcx' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+erfcx TypeError ufunc 'erfcx' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+erfcx ndarray float64 (3, 2) 1.000000000e+00 1.790011512e-01 4.275835762e-01 1.369994576e-01 2.553956763e-01 1.107046377e-01
+erfcx ndarray float64 (3,) 6.998516620e-02 1.369994576e-01 1.000000000e+00
+erfi ndarray complex128 (20,) (5.184105025e+02, 3.939979676e+02) (-9.670918110e+03, 0.0) (2.657048220e+03, 8.372735074e+03) (-5.818061868e-08, 1.000000038e+00) (2.926281770e-02, -1.050631707e+00) (-1.650425759e+00, 0.0) (-1.394139712e+00, 8.419015189e-01) (2.846018382e-12, 1.000000000e+00) (0.0, -9.763483833e-01) (0.0, 0.0) (0.0, 3.286267595e-01) (0.0, 1.000000000e+00) (2.719023132e-02, -9.973526128e-01) (4.766246397e-01, 0.0) (4.312520362e-01, 3.820432326e-01) (-1.447903292e-12, 1.000000000e+00) (-4.162892395e+00, -2.134251883e+01) (3.346706634e+02, 0.0) (2.629409415e+01, 3.010812461e+02) (1.425369924e-09, 1.000000001e+00)
+erfi ndarray float64 (12,) -inf -inf -1.303957550e+02 -0.0 0.0 1.128379167e-09 9.402829338e-01 4.584733257e+00 9.500776644e+33 inf inf nan
+erfi complex64 ndarray complex64 (2,) (1.879734695e-01, 9.507097006e-01) (4.433888855e+02, 3.308153992e+02)
+erfi long ndarray float64 (4,) -1.629994623e+03 -4.558024561e+00 5.651361945e-03 4.666075232e+00
+erfi float64 float64 () 1.650425759e+00
+erfi float32 float32 () 1.650425792e+00
+erfi float64 float64 () 1.303957550e+02
+erfi complex128 complex128 () (0.0, 8.427007929e-01)
+erfi float32 float32 () 6.149520874e-01
+erfi float32 float32 () 1.856480217e+01
+erfi ndarray float64 (2,) 1.650425759e+00 1.856480241e+01
+erfi ndarray float64 (0,)
+erfi ndarray float64 (0, 3)
+erfi ndarray float64 (1, 1) 6.149520947e-01
+erfi TypeError ufunc 'erfi' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+erfi TypeError ufunc 'erfi' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+erfi TypeError ufunc 'erfi' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+erfi ndarray float64 (3, 2) 0.0 1.629994623e+03 1.650425759e+00 1.296959731e+06 1.856480241e+01 8.298273881e+09
+erfi ndarray float64 (3,) 4.432449746e+26 1.296959731e+06 0.0
+no argument TypeError wofz() takes from 1 to 2 positional arguments but 0 were given
+fresnel ndarray float64 (7,) 0.0 -1.411699801e-02 4.382591474e-01 4.920422538e-01 -5.058236669e-01 5.000000000e-01 nan
+fresnel ndarray float64 (7,) 0.0 -2.994009761e-01 7.798934004e-01 4.999984169e-01 -4.975886097e-01 5.000000000e-01 nan
+fresnel float32 float32 () 4.999976456e-01
+fresnel float32 float32 () 5.090945959e-01
+voigt ndarray float64 (3, 3) 4.547284088e-01 1.495415573e-01 4.962514929e-02 3.433657666e-01 1.810106844e-01 5.829039792e-02 1.540351338e-01 1.401196662e-01 1.060403135e-01
+voigt normal ndarray float64 (3,) 2.129653370e-01 2.659615203e-01 7.597324016e-03
+voigt float64 float64 () 1.657956627e-01
+voigt float64 float64 () inf
+voigt float64 float64 () 0.0
+voigt float64 float64 () 0.0
+voigt float64 float64 () nan
+voigt float64 float64 () nan
+voigt float32 float32 () 1.657956690e-01
+voigt ndarray float64 (0,)
+voigt ValueError operands could not be broadcast together with shapes (3,) (2,) ()
+voigt TypeError ufunc 'voigt_profile' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+voigt TypeError voigt_profile() takes from 3 to 4 positional arguments but 2 were given
+exact: 14 of 14 []
+beyond the doubles: 8.269681287964995e+90 (inf+infj) 1.0 (1+0j) True
+fresnel: [(0.5000109663298015, 0.500023334695318), (0.5000000021282939, 0.50000000022989), (0.5, 0.5)]
+voigt: [5.0522711358096554e-15, 3.548631778627982e-16, 3.183098957330877e-12, nan, nan]
+refused after the start: 0
+in blocks: True True

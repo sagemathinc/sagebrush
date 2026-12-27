@@ -160,8 +160,9 @@ fn indices(v: Vec<u32>) -> Vec<usize> {
 
 /// Minimize f(x) with cl <= c(x) <= cu, xl <= x <= xu.  Arrays: a start, xl, xu, cl, cu, the rows and the columns of the
 /// Jacobian's entries, the numbers of those that are constant and their values, the rows and columns of one triangle of the
-/// Hessian's entries or None.  Numbers: tol, the largest violation, dual residual and complementarity (`Options`), the most
-/// iterations, the least step, the first barrier parameter, how the Hessian is had (above), 1 if there is a gradient, 1 if
+/// Hessian's entries or None, and None or 1 for each constraint that holds at every iterate (`Problem::kept`).  Numbers: tol, the
+/// largest violation, dual residual and complementarity (`Options`), the most iterations, the least step, the first barrier
+/// parameter, how far the start is moved from a side (`Options::push`), how the Hessian is had (above), 1 if there is a gradient, 1 if
 /// there is a Jacobian, 1 if the last function is called, `fill`.  Functions, each with one row: f; its gradient; c; the
 /// Jacobian's entries; the entries of sigma f'' + sum w_i c_i'' at (x, sigma, w); after each iteration, with (x, iteration,
 /// error, mu) and, but in the restoration phase, the multipliers of c and of x, the gradient and the Jacobian's entries, 1 to stop.
@@ -173,11 +174,11 @@ pub const SOLVE: Kernel = Kernel {
     // (the lists of the KKT matrix's entries and the vectors of a point, for the problem and its restoration, which are there
     // together: see `Size` and engine/algo-interior-interior-filter/SPEC.md, "Cost")
     need: |x, len| {
-        let (&[_, _, _, _, _, _, _, mode, _, _, _, fill], &[n, _, _, m, _, nj, _, _, _, nh, _]) = (x, len) else { return Need::default() };
+        let (&[_, _, _, _, _, _, _, _, mode, _, _, _, fill], &[n, _, _, m, _, nj, _, _, _, nh, _, _]) = (x, len) else { return Need::default() };
         Size { n, m, nj, nh, pairs: pairs(mode), full: false, fill }.need(8.0 * (3.0 * n + 2.0 * m + nj + 8.0))
     },
     run: |call| {
-        let [tol, viol_tol, dual_tol, compl_tol, max_iter, step_tol, mu0, mode, has_grad, has_jac, watched, fill] = call.numbers()?;
+        let [tol, viol_tol, dual_tol, compl_tol, max_iter, step_tol, mu0, push, mode, has_grad, has_jac, watched, fill] = call.numbers()?;
         let (x0, xl, xu) = (call.f64s(0)?, call.f64s(1)?, call.f64s(2)?);
         let (cl, cu) = (call.f64s(3)?, call.f64s(4)?);
         let pattern = Pattern::new(indices(call.u32s(5)?), indices(call.u32s(6)?));
@@ -204,6 +205,7 @@ pub const SOLVE: Kernel = Kernel {
             p.jac = Some(Box::new(|x, j| ask(JAC, x, j)));
         }
         p.hess_pattern = hessian;
+        p.kept = call.u32s_or_none(11)?.unwrap_or_default().into_iter().map(|k| k != 0).collect();
         if mode == EXACT {
             p.hess = Some(Box::new(|x, sigma, w, h| ask_with(HESS, x, &[&[sigma], w], h)));
         }
@@ -215,6 +217,7 @@ pub const SOLVE: Kernel = Kernel {
             max_iter: max_iter as usize,
             step_tol,
             mu0,
+            push,
             relax_c: 1e-10, // (as `fmincon` has it: SPEC.md, "Choices")
             strict_compl: true,
             hessian: options_hessian(mode),

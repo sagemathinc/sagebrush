@@ -1,0 +1,198 @@
+1. values
+0 0 1.0 0.3190000551468927 -0.3486023994702691
+1 4 6.5 40.78417645039129 1.1247263194130206
+3 9 10.462 139.99319789658736 43.43667993099181
+2 2 0.01 6.000014285694849 5.999985714266278
+0 3 25.0 167.9530940884726 -480.1640247084025
+0 210 1.0 44310.50000352637 44309.49999788421
+5 1050 1050.0 1689912.152106558 587441.4776560572
+pro_ang1 0 0 1.0 0.125 0.9975097213669947 -0.039813920605575974
+obl_ang1 0 0 1.0 -0.875 1.1387520107339304 -0.32949172028059354
+pro_rad1 0 0 1.0 1.5 0.7589013136491579 -0.4259606279468896
+obl_rad1 0 0 1.0 0.5 0.8571130451606415 -0.15217104823097952
+pro_rad2 0 0 1.0 1.5 -0.26296321654627575 1.2017530612268923
+obl_rad2 0 0 1.0 0.5 -0.6890905745631529 1.055706292380339
+pro_ang1 1 4 6.5 0.125 -0.8477188225631042 -5.384190056538245
+obl_ang1 1 4 6.5 -0.875 -2.2916581613256066 40.55874148854398
+pro_rad1 1 4 6.5 1.0009765625 0.024021834402191678 12.284045119901503
+obl_rad1 1 4 6.5 0.0 0.0 0.41253472820559955
+pro_rad2 1 4 6.5 1.0009765625 -3.2103816334255333 1635.774958175734
+obl_rad2 1 4 6.5 0.0 -0.37292897622301463 0.4956609844994492
+pro_ang1 3 9 10.462 0.125 -29.274161977374764 2482.080755314024
+obl_ang1 3 9 10.462 -0.875 94.89384977117382 -4586.3034021519725
+pro_rad1 3 9 10.462 1.3 0.12334191968552106 0.08720522333131035
+obl_rad1 3 9 10.462 1.8 0.041051032923610765 -0.2846238183133684
+pro_rad2 3 9 10.462 1.3 -0.05664654886582418 1.0830680130890293
+obl_rad2 3 9 10.462 1.8 0.030584952436392927 0.33709735477593694
+pro_ang1 0 3 25.0 0.125 -0.11694054545999426 0.038494284848658196
+obl_ang1 0 3 25.0 -0.875 3150703.7235727306 -45136432.217475474
+pro_rad1 0 3 25.0 9.0 -0.0026752920100273046 0.08998165193910089
+obl_rad1 0 3 25.0 0.01 0.009281548557402191 0.9131895885630757
+pro_rad2 0 3 25.0 9.0 -0.0035709978239120274 -0.06678736977636981
+obl_rad2 0 3 25.0 0.01 -0.041728530345614745 0.20362345039923216
+2. as SciPy
+broadcast tuple ndarray float64 (2, 3) ['-0.184762753', '-0.412633378', '-0.145610575', '1.05216785', '-0.111909045', '-1.61262803']
+broadcast tuple ndarray float64 (2, 3) ['1.50841699', '-0.125496016', '-1.91665749', '1.89526627', '6.15130347', '2.26367903']
+modes mixed tuple ndarray float64 (4,) ['0.0433540662', '-0.0620985074', '0.0700400961', '0.236393833']
+modes mixed tuple ndarray float64 (4,) ['0.213503676', '-0.257085694', '-0.438015722', '0.20366522']
+read-only tuple ndarray float64 (3,) ['0.296731333', '0.574072399', '0.813716164']
+read-only tuple ndarray float64 (3,) ['2.90212617', '2.61402001', '2.15163027']
+strides tuple ndarray float64 (2, 2) ['-0.293126184', '-0.111856531', '-0.275996551', '-0.369812724']
+strides tuple ndarray float64 (2, 2) ['1.38412934', '2.2486309', '-1.14191092', '-0.707976161']
+Fortran tuple ndarray float64 (2, 3) ['-0.283831758', '-0.324232911', '-0.361377352', '-0.466742927', '-0.479408136', '-0.485351833']
+Fortran tuple ndarray float64 (2, 3) ['-1.25586514', '-1.16571569', '-1.06037288', '-0.4742013', '-0.28246682', '-0.0707294894']
+float32 tuple ndarray float64 (2,) ['-0.38820211', '-0.0655926891']
+float32 tuple ndarray float64 (2,) ['0.885761578', '1.67023127']
+empty tuple ndarray float64 (0, 3) []
+empty tuple ndarray float64 (0, 3) []
+no modes ndarray ndarray float64 (6,) ['nan', '6.42469914', 'nan', 'nan', 'nan', 'nan']
+outside tuple ndarray float64 (4,) ['nan', 'nan', '0.487753178', 'nan']
+outside tuple ndarray float64 (4,) ['nan', 'nan', '0.926953481', 'nan']
+given cv tuple ndarray float64 (2,) ['0.198097729', '-0.084713246']
+given cv tuple ndarray float64 (2,) ['0.331142108', '-0.315697861']
+sequence ndarray ndarray float64 (5,) ['1.11855339', '4.22274733', '10.1632451', '18.0976552', '28.0657068']
+out tuple ndarray float64 (2, 2) ['0.487753178', '0.453977848', '0.487753178', '0.453977848']
+out tuple ndarray float32 (2, 2) ['0.926953495', '0.73025465', '0.926953495', '0.73025465']
+where ndarray ndarray float64 (2,) ['2.59308458', '9']
+text TypeError ufunc 'pro_cv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+complex TypeError ufunc 'pro_cv' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+few TypeError pro_ang1() takes from 4 to 6 positional arguments but 3 were given
+keyword TypeError pro_cv() got an unexpected keyword argument 'foo'
+shapes ValueError operands could not be broadcast together with shapes (2,) (3,) ()
+out alone TypeError 'out' must be a tuple of arrays
+out short ValueError non-broadcastable output operand with shape (1,) doesn't match the broadcast shape (1,2)
+list ValueError Arguments must be scalars.
+half ValueError Modes must be integers.
+n < m ValueError negative dimensions are not allowed
+text c TypeError must be real number, not str
+pro_ang1 second read-only ValueError output array is read-only
+  left ['42', '43'] ['7', '8']
+pro_ang1 second of integers UFuncTypeError Cannot cast ufunc 'pro_ang1' output 5 from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+  left ['42', '43'] ['7', '8']
+pro_ang1 second too long ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8', '9']
+pro_ang1 second a list TypeError return arrays must be of ArrayType
+  left ['42', '43'] ['7', '8']
+pro_ang1 second ... TypeError must use `...` as `out=...` and not per-operand/in a tuple
+  left ['42', '43'] Ellipsis
+pro_ang1 where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+pro_ang1 where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+pro_ang1 where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8']
+pro_ang1 where bool tuple ndarray float64 (2,) ['0.297339629', '43']
+pro_ang1 where bool tuple ndarray float64 (2,) ['0.973452919', '8']
+  left ['0.297339629', '43'] ['0.973452919', '8']
+obl_ang1 second read-only ValueError output array is read-only
+  left ['42', '43'] ['7', '8']
+obl_ang1 second of integers UFuncTypeError Cannot cast ufunc 'obl_ang1' output 5 from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+  left ['42', '43'] ['7', '8']
+obl_ang1 second too long ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8', '9']
+obl_ang1 second a list TypeError return arrays must be of ArrayType
+  left ['42', '43'] ['7', '8']
+obl_ang1 second ... TypeError must use `...` as `out=...` and not per-operand/in a tuple
+  left ['42', '43'] Ellipsis
+obl_ang1 where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+obl_ang1 where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+obl_ang1 where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8']
+obl_ang1 where bool tuple ndarray float64 (2,) ['0.302739418', '43']
+obl_ang1 where bool tuple ndarray float64 (2,) ['1.02745326', '8']
+  left ['0.302739418', '43'] ['1.02745326', '8']
+pro_rad1 second read-only ValueError output array is read-only
+  left ['42', '43'] ['7', '8']
+pro_rad1 second of integers UFuncTypeError Cannot cast ufunc 'pro_rad1' output 5 from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+  left ['42', '43'] ['7', '8']
+pro_rad1 second too long ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8', '9']
+pro_rad1 second a list TypeError return arrays must be of ArrayType
+  left ['42', '43'] ['7', '8']
+pro_rad1 second ... TypeError must use `...` as `out=...` and not per-operand/in a tuple
+  left ['42', '43'] Ellipsis
+pro_rad1 where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+pro_rad1 where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+pro_rad1 where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8']
+pro_rad1 where bool tuple ndarray float64 (2,) ['0.380320961', '43']
+pro_rad1 where bool tuple ndarray float64 (2,) ['0.18983814', '8']
+  left ['0.380320961', '43'] ['0.18983814', '8']
+obl_rad1 second read-only ValueError output array is read-only
+  left ['42', '43'] ['7', '8']
+obl_rad1 second of integers UFuncTypeError Cannot cast ufunc 'obl_rad1' output 5 from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+  left ['42', '43'] ['7', '8']
+obl_rad1 second too long ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8', '9']
+obl_rad1 second a list TypeError return arrays must be of ArrayType
+  left ['42', '43'] ['7', '8']
+obl_rad1 second ... TypeError must use `...` as `out=...` and not per-operand/in a tuple
+  left ['42', '43'] Ellipsis
+obl_rad1 where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+obl_rad1 where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+obl_rad1 where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8']
+obl_rad1 where bool tuple ndarray float64 (2,) ['0.34961764', '43']
+obl_rad1 where bool tuple ndarray float64 (2,) ['0.172080932', '8']
+  left ['0.34961764', '43'] ['0.172080932', '8']
+pro_rad2 second read-only ValueError output array is read-only
+  left ['42', '43'] ['7', '8']
+pro_rad2 second of integers UFuncTypeError Cannot cast ufunc 'pro_rad2' output 5 from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+  left ['42', '43'] ['7', '8']
+pro_rad2 second too long ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8', '9']
+pro_rad2 second a list TypeError return arrays must be of ArrayType
+  left ['42', '43'] ['7', '8']
+pro_rad2 second ... TypeError must use `...` as `out=...` and not per-operand/in a tuple
+  left ['42', '43'] Ellipsis
+pro_rad2 where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+pro_rad2 where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+pro_rad2 where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8']
+pro_rad2 where bool tuple ndarray float64 (2,) ['-1.3948349', '43']
+pro_rad2 where bool tuple ndarray float64 (2,) ['3.11442866', '8']
+  left ['-1.3948349', '43'] ['3.11442866', '8']
+pro_cv where TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43']
+pro_cv where TypeError Cannot cast array data from dtype('int8') to dtype('bool') according to the rule 'safe'
+  left ['42', '43']
+pro_cv where ndarray ndarray float64 (2,) ['2.59308458', '43']
+  left ['2.59308458', '43']
+obl_cv where TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43']
+obl_cv where TypeError Cannot cast array data from dtype('int8') to dtype('bool') according to the rule 'safe'
+  left ['42', '43']
+obl_cv where ndarray ndarray float64 (2,) ['1.39320631', '43']
+  left ['1.39320631', '43']
+out=... tuple ndarray float64 () ['0.487753178']
+out=... tuple ndarray float64 () ['0.926953481']
+out=None TypeError 'out' must be a tuple of arrays
+... in its place TypeError out=... is only allowed as a keyword argument.
+3. not as SciPy
+the ends tuple ndarray float64 (4,) ['1', '0', '0', '0']
+the ends tuple ndarray float64 (4,) ['0', '-inf', '-30', '0']
+x = 1 tuple float64 float64 () ['-inf']
+x = 1 tuple float64 float64 () ['inf']
+c < 0 ndarray ndarray float64 (2,) ['10.1632451', '10.1632451']
+c < 0 tuple float64 float64 () ['nan']
+c < 0 tuple float64 float64 () ['nan']
+no number ndarray ndarray float64 (3,) ['nan', 'nan', 'nan']
+another cv tuple ndarray float64 (2,) ['nan', '0.487753178']
+another cv tuple ndarray float64 (2,) ['nan', '0.926953481']
+another cv tuple float64 float64 () ['nan']
+another cv tuple float64 float64 () ['nan']
+all float32 float32 float32 float32 () ['2.59308457']
+m < 0 ValueError Modes must be nonnegative.
+(251,)
+4. memory
+more than 5 calls ran: True | refused at the start: True | refused after it: 0
+5. an array whose middle place needs more bits than a call starts with
+-0.23438727291047043 -0.0001513954222849983 0.3090164031451289 0.7573777647482549 -0.9972137681867302 0.19844280412240162

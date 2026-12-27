@@ -1,0 +1,7 @@
+{
+ "engine/algo-choosek-choose-k/tests/common.rs :: km :: let s = maximin_starts(x, k, 0, &go).map_err(|e| e.to_string())?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

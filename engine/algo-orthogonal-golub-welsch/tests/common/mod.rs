@@ -26,6 +26,10 @@ pub fn matrix(w: Weight, n: usize) -> (Vec<Big>, Vec<Big>) {
         Weight::Chebyshev1 => chk::jacobi(-0.5, -0.5, n),
         Weight::Chebyshev2 => chk::jacobi(0.5, 0.5, n),
         Weight::Jacobi { s, t } => chk::jacobi(s, t, n),
+        Weight::Gegenbauer { alpha } => {
+            assert_eq!((alpha - 0.5) + 0.5, alpha, "the check takes alpha - 1/2 as a double");
+            chk::jacobi(alpha - 0.5, alpha - 0.5, n)
+        }
         Weight::Laguerre { s } => chk::laguerre(s, n),
         Weight::Hermite { s } => chk::hermite(s, n),
         Weight::MeixnerPollaczek { lambda, phi } => {

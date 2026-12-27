@@ -1,0 +1,32 @@
+{
+ "engine/algo-elliptic-carlson/src/legendre.rs ::  :: use crate::ball::{adapt, cap, check_ball, check_prec, ladder, place, rc_at, rc_pv_at, rd_at, rf_at, rj_at, rj_pv_at, Place}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/legendre.rs :: exact_value :: adapt(prec, prec + 32 + prec / 16, cap(prec), &|p| point(kind, n, phi, m, p)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/legendre.rs :: reduce :: if short <= 0 || lost >= LOST_MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/legendre.rs :: reduce :: let short = if co.is_positive() { (p as i64).saturating_sub(r.rel_accuracy_bits().min(co.rel_accuracy_bits())) } else { i64::MAX }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/legendre.rs :: reduce :: lost = (lost + (short as u64).clamp(16, p + 16)).min(LOST_MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/legendre.rs :: top :: const LOST_MAX: u64 = 30_000; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

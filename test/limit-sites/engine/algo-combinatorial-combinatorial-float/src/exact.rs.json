@@ -1,0 +1,12 @@
+{
+ "engine/algo-combinatorial-combinatorial-float/src/exact.rs ::  :: use crate::{Error, MAX_FACTORS}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-combinatorial-combinatorial-float/src/exact.rs :: count :: small(n).filter(|&c| c <= MAX_FACTORS).ok_or(Error::TooLarge) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

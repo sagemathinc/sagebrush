@@ -7,6 +7,14 @@ import { hyp1f1 as M, hyperu as U, status } from "../src/runtime/hyp1f1";
 import { WORK_MAX, bigM, bigTerminating, bigU, dyadic, plus } from "../src/runtime/hyp1f1-big";
 import { tgamma, erf, erfc } from "../src/runtime/fdlibm";
 
+// (the polls of the kernels' module, whichever test made its instance)
+let polls = 0, stopAt = Infinity;
+const S = require("../src/runtime/skltree"), algoInstance = S.algoInstance;
+S.algoInstance = (of: any, host: any, beside: bigint) => algoInstance(of, (...a: number[]) => {
+  if (++polls === stopAt) require("../src/runtime/interrupt").requestCtrlC();
+  return host(...a);
+}, beside);
+
 function close(x: number, y: number, tol = 5e-13, what: any = "") {
   assert.ok(x === y || (Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - y) <= tol * Math.abs(y)), `${what} ${x} versus ${y}`);
 }
@@ -39,6 +47,11 @@ def attempt(which, a, b, x, n):
     except (MemoryError, NotImplementedError, KeyboardInterrupt) as exc:
         return type(exc).__name__ + " " + str(exc)
     return "ok"
+def beyond():
+    try:
+        hyp1f1([1, 1.5], 2.5, [1j, 1e30 + 1e30j])
+    except NotImplementedError as exc:
+        return "NotImplementedError " + str(exc)
 `);
   const saved = ARRAY_LIMITS.bytes;
   try {
@@ -51,8 +64,9 @@ def attempt(which, a, b, x, n):
   } finally {
     ARRAY_LIMITS.bytes = saved;
   }
-  assert.match(call("attempt", 1, 26.10260941841582, -9685.637171044247, 3395.392312241716, 2),
-    /^NotImplementedError scipy\.special\.hyp1f1\(26\.10260941841582, -9685\.637171044247, 3395\.392312241716\): /);
+  // An element that this kernel refuses goes to the pack's (lib/_packs/kummer_hyp1f1.py), which names what no arithmetic here reaches.
+  assert.equal(call("attempt", 1, 3916.2421847431883, -6278.4961874587425, 989.055980931676, 2), "ok");
+  assert.match(call("beyond"), /^NotImplementedError scipy\.special\.hyp1f1\(1\.5, 2\.5, \(1e\+30\+1e\+30j\)\): /);
   try {
     requestCtrlC();
     assert.match(call("attempt", 0, 1.5, 2.5, 20, 2048), /^KeyboardInterrupt/);
@@ -99,6 +113,39 @@ def attempt(which, a, b, x, n):
     }
   } finally {
     ops.pollInterrupt = saved;
+    takeCtrlC();
+  }
+});
+
+// One point that takes seconds, and many that take microseconds: the pack's kernel asks in both, and the next call works.
+test("the pack's kernel can be interrupted, within a point and between points", async () => {
+  const { requestCtrlC, takeCtrlC } = require("../src/runtime/interrupt");
+  try {
+    const call = await session(`
+import numpy as np
+from scipy.special import hyp0f1, hyp1f1
+def attempt(which):
+    try:
+        if which == 0:
+            hyp1f1(-31106.731149210405, 26250.179433327165, 4458.281585845564)
+        else:
+            hyp0f1(np.linspace(1, 2, 20000), 2j)
+    except KeyboardInterrupt:
+        return "interrupted"
+    return "ok"
+`);
+    // (each point of the array asks once as it begins)
+    for (const [which, at] of [[0, 1], [0, 500], [1, 5], [1, 20000]]) {
+      polls = 0, stopAt = at;
+      const t = Date.now();
+      assert.equal(call("attempt", which), "interrupted", `${which} ${at}`);
+      assert.ok(polls <= at + 1 && Date.now() - t < 5000, `${which} ${at}: ${polls} polls, ${Date.now() - t} ms`);
+      takeCtrlC();
+    }
+    stopAt = Infinity;
+    assert.equal(call("attempt", 1), "ok");
+  } finally {
+    stopAt = Infinity;
     takeCtrlC();
   }
 });

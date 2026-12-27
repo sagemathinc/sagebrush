@@ -1,0 +1,17 @@
+{
+ "engine/algo-minimax-remez/src/exact.rs :: new :: k: r.k.min(crate::MAX_DEGREE), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/src/exact.rs :: new :: m: r.m.min(crate::MAX_DEGREE), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/src/exact.rs :: reported_errors_are_those_of_r :: let ok = matches!(r.status, Status::Converged | Status::NoiseLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

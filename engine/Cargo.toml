@@ -40,6 +40,9 @@ members = [
     "algo-certify-certify",
     # charts
     "algos-charts",
+    # chebfun
+    "algos-chebfun",
+    "algo-chebfun-chebfun1d",
     # chebyshev
     "algos-chebyshev",
     "algo-chebyshev-barycentric",
@@ -48,6 +51,9 @@ members = [
     "algos-chemistry",
     # choice
     "algos-choice",
+    # choosek
+    "algos-choosek",
+    "algo-choosek-choose-k",
     # classify
     "algos-classify",
     # cluster
@@ -55,7 +61,10 @@ members = [
     "algo-kmeans",
     "algo-kmeans-check",
     "algo-linkage",
-    "algo-linkage-check",
+    # combinatorial
+    "algos-combinatorial",
+    "algo-combinatorial-combinatorial-float",
+    "algo-combinatorial-combinatorial-float-check",
     # cones
     "algos-cones",
     "algo-cones-sdp-ipm",
@@ -81,6 +90,10 @@ members = [
     "algo-cylinder-kelvin-struve",
     # dates
     "algos-dates",
+    # denoise
+    "algos-denoise",
+    "algo-denoise-tv",
+    "algo-denoise-tv-check",
     # density
     "algos-density",
     "algo-density-dbscan",
@@ -102,10 +115,21 @@ members = [
     "algos-eigen",
     # eigs
     "algos-eigs",
+    # elliptic
+    "algos-elliptic",
+    "algo-elliptic-carlson",
+    "algo-elliptic-carlson-check",
     # ensemble
     "algos-ensemble",
     # errors
     "algos-errors",
+    # evolution
+    "algos-evolution",
+    "algo-evolution-evolutionary",
+    # expint
+    "algos-expint",
+    "algo-expint-expint",
+    "algo-expint-expint-check",
     # factors
     "algos-factors",
     # finance
@@ -125,6 +149,8 @@ members = [
     "algos-hulls",
     # hypergeo
     "algos-hypergeo",
+    "algo-hypergeo-hyp2f1",
+    "algo-hypergeo-hyp2f1-check",
     # hypothesis
     "algos-hypothesis",
     # image
@@ -141,16 +167,31 @@ members = [
     "algo-interpolate-scipy-splines",
     # kernels
     "algos-kernels",
+    # knapsack
+    "algos-knapsack",
+    "algo-knapsack-knapsack",
+    "algo-knapsack-knapsack-check",
     # krylov
     "algos-krylov",
+    # kummer
+    "algos-kummer",
+    "algo-kummer-hyp1f1",
+    "algo-kummer-hyp1f1-check",
     # latent
     "algos-latent",
     # layout
     "algos-layout",
     # leastsq
     "algos-leastsq",
+    # legendre
+    "algos-legendre",
+    "algo-legendre-legendre",
     # linear
     "algos-linear",
+    # linkage
+    "algos-linkage",
+    "algo-linkage-check",
+    "algo-linkage-record-linkage",
     # linmod
     "algos-linmod",
     # linprog
@@ -173,6 +214,10 @@ members = [
     "algo-mathieu-mathieu",
     "algo-mathieu-wright",
     "algo-mathieu-wright-check",
+    # medoids
+    "algos-medoids",
+    "algo-medoids-kmedoids",
+    "algo-medoids-kmedoids-check",
     # mesh
     "algos-mesh",
     # metrics
@@ -181,6 +226,9 @@ members = [
     "algo-metrics-calibration-check",
     "algo-metrics-cluster-metrics",
     "algo-metrics-rank-metrics",
+    # minimax
+    "algos-minimax",
+    "algo-minimax-remez",
     # mip
     "algos-mip",
     "algo-mip-mip-branch-bound",
@@ -206,6 +254,9 @@ members = [
     "algo-nonlinear-sqp-filter",
     # normals
     "algos-normals",
+    # numerals
+    "algos-numerals",
+    "algo-numerals-number-format",
     # ode
     "algos-ode",
     # optimize
@@ -248,6 +299,9 @@ members = [
     "algo-polyfit-lsq-polyfit-check",
     # polygons
     "algos-polygons",
+    # polynomials
+    "algos-polynomials",
+    "algo-polynomials-orthopoly",
     # power
     "algos-power",
     # quadprog
@@ -328,6 +382,9 @@ members = [
     "algos-spectra",
     # spectrum
     "algos-spectrum",
+    # spheroidal
+    "algos-spheroidal",
+    "algo-spheroidal-spheroidal",
     # statespace
     "algos-statespace",
     # survey
@@ -340,6 +397,10 @@ members = [
     "algos-text",
     "algo-text-difflib",
     "algo-text-difflib-check",
+    # tours
+    "algos-tours",
+    "algo-tours-tsp-local",
+    "algo-tours-tsp-local-check",
     # transforms
     "algos-transforms",
     "algo-transforms-hankel-abel",
@@ -355,16 +416,25 @@ members = [
     "algos-wavelets",
     # waves
     "algos-waves",
+    # wigner
+    "algos-wigner",
+    "algo-wigner-wigner",
+    "algo-wigner-wigner-check",
     # windows
     "algos-windows",
     "algo-windows-roll-moments",
     "algo-windows-roll-moments-check",
     "algo-windows-roll-order",
     "algo-windows-roll-order-check",
+    # words
+    "algos-words",
+    "algo-words-phonetic-stem",
     # zeta
     "algos-zeta",
     "algo-zeta-misc-elementary",
     "algo-zeta-misc-elementary-check",
+    "algo-zeta-zeta-polylog",
+    "algo-zeta-zeta-polylog-check",
 ]
 
 # Unsafe code is the trusted boundary of the engine ledger's safe-Rust proof

@@ -46,6 +46,11 @@ for n in (5, 120):
           integrate.fixed_quad(lambda x, k: np.array([x, x ** k]), 0, 1, (3,), n)[0].round(12).tolist())
 for a, b in ((np.float32(0), 1), (0, 1j)):
     print("fixed_quad", integrate.fixed_quad(lambda x: x.real, a, b)[0].dtype, integrate.fixed_quad(np.sin, a, 1)[1])
+row("largest mass", s.roots_jacobi, 1, 1033.013, 0, mu=True)
+row("largest mass", s.roots_jacobi, 120, 1033.013, 0, mu=True)
+row("mass", s.roots_jacobi, 5, 1000.5, .3, mu=True)
+x, w, m = s.roots_gegenbauer(20, -.5 + 1e-13, mu=True)
+print("the weights' sum near -1/2 %.12f %.12e %.12e" % (w.sum() / m, m, s.roots_gegenbauer(1, -0.49999999999999983)[1][0]))
 for a, b, n in ((0, np.inf, 5), (0, 1, 0), (0, 1, 2.5)):
     row("fixed_quad", integrate.fixed_quad, np.sin.__call__ and abs, a, b, (), n)
 
@@ -73,6 +78,9 @@ def error(tag, f, *args, **kw):
 # both parameters near -1 (SciPy: a node outside [-1, 1], weights off by a factor of 2)
 near("near -1", s.roots_jacobi(3, -1 + 1e-12, -1 + 1e-13), (0, -0.9999999999999667, 4998445757351.087), (1, -3.7497782656696103e-13, 1.3333333333328832), (2, 0.9999999999996667, 500011061104.466))
 near("near -1/2", s.roots_gegenbauer(20, -.5 + 2e-14), (0, -1.0, 25019997929833.984), (1, -0.9807437048939138, 0.8451917739472993), (2, -0.935934498812665, 0.4610446122376919))
+near("near -1/2", s.roots_gegenbauer(20, -.5 + 1e-13), (0, -0.99999999999999947381, 5001221129781.9011653), (1, -0.98074370489391249938, 0.84519177394703990287))
+near("near -1/2", s.roots_gegenbauer(20, -0.49999999999999983), (0, -1.0, 3002399751580328.5634), (1, -0.98074370489391416914, 0.84519177394736349007))
+near("near -1/2", s.roots_gegenbauer(20, -.499999), (0, -0.99999999473684002784, 499997.89674173743011), (1, -0.98074368816439149631, 0.84518853189184240205))
 near("end weights", s.roots_jacobi(130, 2, -.999), (0, -0.9999998833925117, 3965.309656572201), (64, -0.029924660638193913, 0.02621214432959471))
 near("end weights", s.roots_legendre(1000), (0, -0.9999971112980756, 7.413338416432072e-06), (300, -0.5862599378030929, 0.002543804098773543))
 near("end weights", legendre.leggauss(1000), (0, -0.9999971112980756, 7.413338416432072e-06), (300, -0.5862599378030929, 0.002543804098773543))

@@ -28,6 +28,34 @@ box True [0.5, 0.375, 0.3, 0.1, 0.009] 6.2181 ['fun', 'jac', 'message', 'nfev', 
 outside True [0.5, 0.262, 0.078, 0.015, 0.0] True
 fmin_tnc [0.0, 0.0, 0.36204, 1.0] True int
 -1
+scaled 1.0 True 1.0 0.0 True
+scaled 1.0 True 1.0 0.0 True
+scaled 1000.0 True 1.0 0.0 True
+scaled 1000.0 True 1.0 0.0 True
+scaled 10000000.0 True 1.0 0.0 True
+scaled 10000000.0 True 1.0 0.0 True
+scaled 10000000000.0 True 1.0 0.0 True
+scaled 1e-06 True 1.0 0.0 True
+scaled 1e-12 True 1.0 0.0 True
+scaled, two True 1.0 1.0
+sizes [3e-07, 2e-06] True 66.6667
+sizes [50000.0, 50000.0] True 66.6667
+sizes [20000000.0, 50000000.0] True 66.6667
+sizes [1e-06, 10000.0] True 66.6667
+size 1e7 True True
+out of calls 15 True
+out of calls 20 True
+out of calls 3 False
+out of calls 40 True
+out of calls 100 True
+scale [0.0, 1] [1.0, 2.0] 0
+scale [0.0, 0] [1.0, 0.0] 5
+scale [1.0, 0.01] [2.0, 2.0] 0
+scale [-1.0, 1] [2.0, 2.0] 0
+scale [1.0] tnc: vector sizes must be equal
+scale [1.0, 1, 1] tnc: vector sizes must be equal
+scale [1.0, 1.0]
+offset ValueError tnc: vector sizes must be equal
 maxfun False 3 Max. number of function evaluations reached [-1.0, -1.0, -1.0, -1.0, -1.0]
 not a number False 4 Linear search failed [1.0, 2.0]
 stopped False 99 `callback` raised `StopIteration`. [4.512, -4.518, 4.509, -4.463]
@@ -51,3 +79,4 @@ TNC ValueError An upper bound is less than the corresponding lower bound.
 TNC no error
 TNC ValueError tnc: gradient must have shape (len(x0),)
 raised in f ZeroDivisionError division by zero
+float32 True True

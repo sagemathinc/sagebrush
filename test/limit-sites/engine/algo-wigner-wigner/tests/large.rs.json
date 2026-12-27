@@ -1,0 +1,72 @@
+{
+ "engine/algo-wigner-wigner/tests/large.rs :: errors :: assert!(f([2, 2, 2], [i32::MAX - 1, i32::MAX - 1, 4], s).unwrap().is_zero()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/large.rs :: errors :: assert!(f([i32::MAX - 1, 0, 0], [0; 3], s).unwrap().is_zero()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/large.rs :: errors :: assert!(f([i32::MAX - 1; 3], [i32::MAX - 1, 2, 0], s).unwrap().is_zero()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/large.rs :: errors :: assert!(racah_w([0, 0, 0, 0, 0, i32::MAX], s).unwrap().is_zero()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/large.rs :: errors :: assert_eq!(wigner_6j([2, 2, 2], [2, 2, i32::MAX], s), Ok(wigner_3j([0, 0, 2], [0; 3], s).unwrap())); // 0 #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/large.rs :: errors :: assert_eq!(wigner_9j([[0; 3], [0; 3], [0, 0, i32::MAX]], s).map(|x| x.is_zero()), Ok(true)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/large.rs :: gaunts :: let (j, m) = r.three(max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/large.rs :: gaunts :: let max = sizes[n % 8]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/large.rs :: random_nine_j :: certify(Symbol::NineJ(r.nine(max))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/large.rs :: random_nine_j :: for (max, n) in [(6, 400), (20, 200), (80, 40), (400, 6)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/large.rs :: six_j :: for &(max, n) in sizes { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/large.rs :: six_j :: let j = r.six(max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/large.rs :: three_j :: for &(max, n) in sizes { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/large.rs :: three_j :: let (j, m) = r.three(max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

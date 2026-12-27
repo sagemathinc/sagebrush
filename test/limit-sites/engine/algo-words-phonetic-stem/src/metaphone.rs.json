@@ -1,0 +1,12 @@
+{
+ "engine/algo-words-phonetic-stem/src/metaphone.rs :: metaphone :: cut(&mut out, max_len)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-words-phonetic-stem/src/metaphone.rs :: metaphone :: pub fn metaphone(word: &str, rules: MetaphoneRules, max_len: Option<usize>, cancel: Cancel) -> Result<String, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

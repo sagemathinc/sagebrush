@@ -56,7 +56,7 @@ fn run(s: f64) -> f64 {
 }
 
 /// Two measures on the line.  Arrays: points, weights or None, points, weights or None.  Number: 0 for W_1, 1 for the energy
-/// distance.  Result: [the distance].
+/// distance.  The weights of the two may have different sums.  Result: [the distance].
 pub const LINE: Kernel = Kernel {
     name: "transport_line",
     what: "a distance of two samples",
@@ -70,7 +70,9 @@ pub const LINE: Kernel = Kernel {
         let [energy] = call.numbers()?;
         let (x, a, y, b) = (call.f64s(0)?, call.f64s_or_none(1)?, call.f64s(2)?, call.f64s_or_none(3)?);
         let (a, b, stop) = (a.as_deref(), b.as_deref(), Cancel::new(&stop));
-        let distance = if energy != 0.0 {
+        let distance = if a.is_some() || b.is_some() {
+            ot::distance_by_shares(&x, a, &y, b, energy != 0.0, stop)
+        } else if energy != 0.0 {
             ot::energy_distance(&x, a, &y, b, stop).map(|r| r.distance)
         } else {
             ot::wasserstein_1d(&x, a, &y, b, 1.0, stop).map(|r| r.distance)

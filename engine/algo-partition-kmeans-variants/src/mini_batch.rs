@@ -59,6 +59,8 @@ pub struct MiniBatch {
     pub smoothed: Option<f64>,
     /// How many times a centre was replaced.
     pub replaced: u64,
+    /// The rows gone by since the last test for light centres, for `mini_batch_from`; below 10 k.
+    pub since: usize,
 }
 
 fn check_batches(b: &Batches, n: usize, k: usize, replace: bool, meter: &mut Meter) -> Result<(), Error> {
@@ -172,6 +174,23 @@ pub fn mini_batch(
     options: &MiniBatchOptions,
     cancel: &mut dyn FnMut() -> bool,
 ) -> Result<MiniBatch, Error> {
+    mini_batch_from(points, sample_weights, start, counts, 0, k, batches, options, cancel)
+}
+
+/// The same, going on from an earlier result with its centres, `counts` and `since`: the light centres are tested for, and
+/// replaced, as without the break. The stop rules begin anew.
+#[allow(clippy::too_many_arguments)]
+pub fn mini_batch_from(
+    points: &Points,
+    sample_weights: Option<&[f64]>,
+    start: &[f64],
+    counts: Option<&[f64]>,
+    since: usize,
+    k: usize,
+    batches: &Batches,
+    options: &MiniBatchOptions,
+    cancel: &mut dyn FnMut() -> bool,
+) -> Result<MiniBatch, Error> {
     shape(points, k)?;
     let (n, d) = (points.rows, points.columns);
     let o = options;
@@ -216,7 +235,7 @@ pub fn mini_batch(
     let mut touched = filled(false, k, meter)?;
     let mut old = filled(0f64, if o.tol > 0.0 { k * d } else { 0 }, meter)?;
     let (mut from, mut pick) = (0, 0);
-    let (mut since, mut replaced) = (0usize, 0u64);
+    let (mut since, mut replaced) = (since, 0u64);
     let (mut smoothed, mut least, mut idle) = (None::<f64>, None::<f64>, 0u32);
     let (mut steps, mut stop) = (0, MiniBatchStop::Batches);
     for &to in batches.ends {
@@ -278,7 +297,7 @@ pub fn mini_batch(
         meter.add(1)?;
     }
     let smoothed = smoothed.map(|e| w.inertia(e, shift));
-    Ok(MiniBatch { centers: out, counts: before, labels, inertia: all.inertia(inertia, shift), steps, stop, smoothed, replaced })
+    Ok(MiniBatch { centers: out, counts: before, labels, inertia: all.inertia(inertia, shift), steps, stop, smoothed, replaced, since })
 }
 
 impl State {

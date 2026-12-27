@@ -109,3 +109,18 @@ False 2 The maximum number of iterations allowed has been reached. 2
 [('RuntimeWarning', 'Method anderson does not use the jacobian (jac).'), ('OptimizeWarning', 'Unknown solver options: foo')]
 True True
 unknown ('ValueError', 'Unknown solver foo')
+steep broyden1 float64 True True True
+steep anderson float64 True True True
+steep krylov float64 True True True
+at the start krylov float32 True float64 True True
+at the start krylov float32 True float64 True True
+at the start krylov float64 True float64 True True
+at the start krylov int64 True float64 True True
+at the start broyden1 float32 True
+at the start broyden1 float32 True
+at the start broyden1 float64 True float64 True True
+at the start broyden1 int64 True float64 True True
+at the start anderson float32 True
+at the start anderson float32 True
+at the start anderson float64 True float64 True True
+at the start anderson int64 True float64 True True

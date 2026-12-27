@@ -203,8 +203,12 @@ def _formula_derivative(self, x, der):
 
 
 def _given(self):
-    # (SciPy's object is used with other weights by setting the attribute too)
-    return self._saved is None or self.wi is not self._wi
+    # (SciPy's object is used with other weights by setting the attribute, or numbers in it, too)
+    return self._saved is None or _changed(self)
+
+
+def _changed(self):
+    return self._wi is None or not np.array_equal(self.wi, self._wi, equal_nan=True)
 
 
 def _ready(self):
@@ -348,7 +352,7 @@ def _weigh(self, xi, first, scale):
             # (times 2^whole in two steps: more than the number range has)
             wi = 1 / hi * 2.0 ** (np.floor(power) - power) * 2.0 ** half * 2.0 ** (whole - half)
     self.xi, self._x, self._saved, self._scale = xi, x, saved, scale
-    self.wi = self._wi = wi
+    self.wi, self._wi = wi, wi.copy()
 
 
 def set_yi(self, yi, axis):
@@ -369,7 +373,7 @@ def add_xi(self, xi, yi):
         y = np.vstack((self.yi, yi))
     elif self.yi is not None:
         raise ValueError("No update to yi provided!")
-    if self.wi is not self._wi:
+    if _changed(self):
         raise ValueError("add_xi needs the weights that BarycentricInterpolator computes: these were given as `wi`")
     x = np.concatenate((self.xi, xi)).astype(np.float64)
     if y is not None and len(y) != len(x):

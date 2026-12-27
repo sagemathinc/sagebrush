@@ -1,0 +1,42 @@
+{
+ "engine/algo-spheroidal-spheroidal/src/lib.rs ::  :: pub const C_MAX: f64 = N_MAX as f64; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/src/lib.rs ::  :: pub const N_MAX: i64 = 1 << 28; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/src/lib.rs :: first_at :: if let Some(v) = self.radial(x, limit)? { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/src/lib.rs :: first_at :: let limit = Value { value: if self.md.n == 0 { 1.0 } else { 0.0 }, derivative: if steep { f64::INFINITY } else { 0.0 } }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/src/lib.rs :: fmt :: Error::NoConvergence => \"precision limit reached\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/src/lib.rs :: fmt :: Error::TooLarge => \"n or c is too large\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/src/lib.rs :: new :: Ok(Spheroidal { md: Mode { oblate: kind == Kind::Oblate, m, n, c }, levels: Levels::default(), best: None, enough: [0; 4], allowed: usize::MAX }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/src/lib.rs :: new :: if n > N_MAX || c.abs() > C_MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
