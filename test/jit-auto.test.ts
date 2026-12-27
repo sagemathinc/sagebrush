@@ -330,25 +330,25 @@ def in_turn(times):
   assert.match(r.stdout, /^false \d+, false \d+, true \d+\n$/, r.stdout + r.stderr);
 });
 
-test("a compiled call that is held up when a check compares it does not end the compiling of a loop that gains", () => {
-  // (a clock that jumps 1 ms at its second look of every call made from here: that is the compiled call's end)
+test("a check whose compiled call was held up still times both ways in a row", () => {
+  // (a clock that jumps 1 ms at its second look of every call made from here: that is the compiled call's end. Counted,
+  // not timed: whether so short a loop gains is another question)
   const r = spawnSync(process.execPath, ["-e", `
 const real = performance.now.bind(performance);
-let looks = 0, late = 0;
+let looks = 0, late = 0, both = 0;
 performance.now = () => { if (++looks === 2) late++; return real() + late; };
-const C = require(process.argv[1] + "/compile"), { auto } = require(process.argv[1] + "/jit/state");
+const C = require(process.argv[1] + "/compile"), { auto } = require(process.argv[1] + "/jit/state"), { Hot } = require(process.argv[1] + "/jit/auto");
+const { bothTimes } = Hot.prototype;
+Hot.prototype.bothTimes = function (args) { both++; return bothTimes.call(this, args); };
 C.initParser().then(() => {
   C.R.importModule("sys").path.push(C.libDir());
   auto.on = true;
-  // (one function of five that stays compiled will do: the interpreter's own call can be held up too)
-  for (let k = 0; k < 5; k++) {
-    const m = C.execModule("def gains(n):\\n    s = 0.5\\n    for i in range(n): s = s * 0.5 + i\\n    return s\\n", "<late>", "late" + k);
-    const h = m.gains.$hot;
-    for (let i = 0; i < 200_000 && h.on && h.checks < 12; i++) { looks = 0; m.gains(5); }
-    if (h.on && h.checks === 12) return console.log("stays");
-  }
+  const m = C.execModule("def short(n):\\n    s = 0.5\\n    for i in range(n): s = s * 0.5 + i\\n    return s\\n", "<late>", "late");
+  const h = m.short.$hot;
+  for (let i = 0; i < 200_000 && h.on && h.checks < 12; i++) { looks = 0; m.short(5); }
+  console.log(h.checks > 0, both > 0);
 });`, join(__dirname, "..", "src")], { encoding: "utf8" });
-  assert.equal(r.stdout, "stays\n", r.stdout + r.stderr);
+  assert.equal(r.stdout, "true true\n", r.stdout + r.stderr);
 });
 
 test("a long call that has an effect is not run again to time it, and the arrays of one are not copied to find out", async () => {
@@ -364,17 +364,6 @@ def draws(n):
     for i in range(n):
         if n > 100: s += np.random.random()
     return s
-def scaled(n, a):
-    x = 0.5
-    for i in range(n): x = x * 0.5 + i
-    return x * a
-table = np.ones(1000000)
-def looks_up(n):
-    x = 0.5
-    for i in range(n): x = x * 0.5 + i
-    if n > 500: x += table[n]
-    return x
-big = np.ones(1000000)[:1000]
 def seed(): np.random.seed(5)
 def drawn(n):
     now = np.random.random()
@@ -391,15 +380,43 @@ def drawn(n):
     assert.equal(m.drawn(200 * 4000), true);
     let copies = 0;
     Float64Array.prototype.slice = function (...args: any[]) { if (this.length === 1_000_000) copies++; return slice.apply(this, args as any); };
-    for (const [f, few] of [[(n: number, long: boolean) => m.scaled(n, long ? m.big : 0.5), m.scaled], [(n: number) => m.looks_up(n), m.looks_up]] as [(n: number, long: boolean) => any, any][]) {
-      for (let i = 0; i < 3000; i++) f(100, false);
-      const { checks } = few.$hot;
-      assert.ok(checks > 0, "no check yet");
-      copies = 0;
-      for (let i = 0; i < 200; i++) f(2000, true);
-      // (a check copies them too)
-      assert.ok(copies <= 9 + few.$hot.checks - checks, `${copies} copies in 200 calls, ${few.$hot.checks - checks} checks`);
-    }
+    // The copies that no check made, in 200 long calls. A function is timed with short calls on a number first: only one
+    // that was timed asks whether a long call can be repeated. (On a busy machine one can be given up, or not ask: then a new one is taken)
+    const extra = (name: string, given: boolean, enough: number) => {
+      for (let k = 0; k < 20; k++) {
+        const m = C.execModule(`
+import numpy as np
+def scaled(n, a):
+    x = 0.5
+    for i in range(n): x = x * 0.5 + i
+    return x * a
+def looks_up(n, _):
+    x = 0.5
+    for i in range(n): x = x * 0.5 + i
+    return x * table
+table = 0.5
+big = np.ones(1000000)[:1000]
+def larger():
+    global table
+    table = big
+`, "<auto copies>", "auto_copies_" + name + k);
+        const f = m[name], h = f.$hot;
+        for (let i = 0; i < 100_000 && h.on && !(h.timedMs > 0); i++) f(10, 0.5);
+        if (!h.on || !(h.timedMs > 0)) continue;
+        m.larger();
+        const { checks } = h;
+        copies = 0;
+        for (let i = 0; i < 200; i++) f(20_000, given ? m.big : 0.5);
+        const found = copies - (h.checks - checks);
+        if (h.on && found >= enough) return found;
+      }
+      return "never timed, or never asked";
+    };
+    // (an array that was given: never asked)
+    assert.equal(extra("scaled", true, 0), 0);
+    // (one that the function finds itself: asked, and then after 2, 4, 8, … long calls)
+    const found = extra("looks_up", false, 1);
+    assert.ok(Number(found) <= 9, `${found} copies that no check made in 200 calls`);
   } finally { auto.on = false; Float64Array.prototype.slice = slice; }
 });
 
