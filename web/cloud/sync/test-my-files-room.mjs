@@ -162,7 +162,13 @@ try {
   // ---- 1. the oldest go, once they are read back from Cloud
   await a.ev(`(async () => { for (let i = 0; i < 8; i++) { await big("/f" + i + ".bin"); await new Promise((r) => setTimeout(r, 5)); } await ws.create("/n.ipynb", { content: { mode: "python", cells: [{ code: "x".repeat(5000) }] } }); await big("/kept/k.bin", 3000); })()`);
   await flush(a);
-  const all = await a.ev(`account()`), bytes = await a.ev(`Promise.all([0, 1, 2, 3].map((i) => text("/f" + i + ".bin")))`), g0 = await a.ev(`generation()`);
+  const all = await a.ev(`account()`), g0 = await a.ev(`generation()`);
+  const [bytes, oldest] = await a.ev(`(async () => {
+    const bytes = await Promise.all([0, 1, 2, 3].map((i) => text("/f" + i + ".bin")));
+    const { here } = await mf.room.look();
+    return [bytes, M.oldest(here.filter((f) => f.path.startsWith("/f")), 0, 5000, Date.now())];
+  })()`);
+  ok(J(oldest) === J(["/f4.bin", "/f5.bin", "/f6.bin", "/f7.bin"]), "1: a look just after the reads counts them already", oldest);
   ok((await a.ev(`mf.space()`)).taken === 11000, "1: what is here is said", await a.ev(`mf.space()`));
   // (f0 to f3 were read again just now; a file made while no tab could read it back stays)
   await a.ev(`keep("/kept", true)`);
@@ -202,6 +208,15 @@ try {
 
   // (chosen to go, and while the other tabs are asked what they have open one is kept, a folder too, and one is opened)
   await a.ev(`mf.setSpace(1e9)`);
+  // The other tab opens a file after saying which it has open, before the chosen files go.
+  await a.ev(`big("/late/other.bin").then(() => big("/late/old.bin"))`);
+  await flush(a);
+  await a.until(`mf.read.files().then((l) => l.has("late/other.bin") && l.has("late/old.bin"))`, 30000);
+  await a.ev(`(window.since = Date.now(), mf.openNow())`);
+  await a2.ev(`ws.readUpTo("/late/other.bin", 1000).then(() => opened = ["/late/other.bin"])`);
+  const letGo = await a.ev(`mf.read.files().then((l) => mf.sync.letGo(new Map([...l].filter(([p]) => p.startsWith("late/"))), since))`);
+  ok(J(letGo) === J(["late/old.bin"]) && (await stays(a)).includes("/late/other.bin"), "2: opened in the other tab after it answered, the file stays", letGo);
+  await a2.ev(`opened = []`);
   await a.ev(`big("/late/keep.bin").then(() => big("/late/in/k.bin")).then(() => big("/late/open.bin")).then(() => big("/late/go.bin"))`);
   await flush(a);
   await sleep(600);

@@ -207,7 +207,7 @@ export async function letGo(ws: Workspace, vid: string, files: { path: string; s
         await fenceCheck(tx, some.map((f) => f.path));
         const st = tx.objectStore("entries"), done: boolean[] = [], keeps = new Map<string, boolean>([["/", false]]);
         const kept = async (p: string): Promise<boolean> => { if (!keeps.has(p)) keeps.set(p, !!((await req(st.get(p))) as Entry | undefined)?.keep || (await kept(parentOf(p)))); return keeps.get(p)!; };
-        const usedSince = async (id: string) => Math.max(noting?.get(id) ?? 0, Number(await req(tx.objectStore("meta").get(USED + id))) || 0) >= since;
+        const usedSince = async (id: string) => Number(await req(tx.objectStore("meta").get(USED + id))) >= since;
         for (const { path, sha, mark } of some) {
           const e: Entry | undefined = await req(st.get(path));
           const is = !!e && e.kind === "file" && !!e.migrated && e.blob === undefined && !!e.fid && e.sha256 === sha && !e.remote && !e.missing && !e.cloud && !e.trashed && !within(path, TRASH) && !(await pinOfCurrent(tx, e.fid, sha)) && !(await kept(path)) && !(e.ident && (await usedSince(e.ident)));
@@ -307,16 +307,17 @@ export async function keptBy(ws: Workspace, path: string): Promise<string | null
 }
 
 const USED = "myfiles:used:", usedRange = () => IDBKeyRange.bound(USED, USED + "\uffff");
-let noting: Map<string, number> | null = null;
-/** The file `id` was used at `t`: written down with the others of that moment. */
-export function used(ws: Workspace, id: string, t: number): void {
-  if (noting) return void noting.set(id, t);
-  const now = (noting = new Map([[id, t]]));
-  setTimeout(() => {
-    noting = null;
-    void inTx(ws.ws, "meta", "readwrite", async (tx) => { for (const [k, at] of now) tx.objectStore("meta").put(at, USED + k); }).catch((e) => console.warn("my files: used", e));
-  }, 200);
-}
+/** Record a use of a file whose contents are kept elsewhere. */
+export const used = (ws: Workspace, id: string, t: number): Promise<void> =>
+  inTx(ws.ws, "meta", "readwrite", async (tx) => { tx.objectStore("meta").put(t, USED + id); });
+/** Read the bytes and record the use together. Even a tab that already chose the file checks this record
+ *  in the transaction that lets go of it. */
+export const readUsed = (ws: Workspace, fid: string, id: string): Promise<Uint8Array | undefined> =>
+  inTx(ws.ws, ["fileBytes", "meta"], "readwrite", async (tx) => {
+    const bytes = await req(tx.objectStore("fileBytes").get(fid));
+    if (bytes !== undefined) tx.objectStore("meta").put(Date.now(), USED + id);
+    return bytes;
+  });
 /** When each file was used, by its identity; what is noted of files that aren't `here` any more goes. */
 export const usedAt = (ws: Workspace, here: ReadonlySet<string>): Promise<Map<string, number>> => inTx(ws.ws, "meta", "readwrite", async (tx) => {
   const st = tx.objectStore("meta"), [keys, at] = await Promise.all([req(st.getAllKeys(usedRange())), req(st.getAll(usedRange()))]), out = new Map<string, number>();
