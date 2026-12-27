@@ -14,15 +14,27 @@
 //
 // Bounds, so that the record always fits: hosts, the length of each text, pins (the oldest go), and vouchers (the oldest
 // go: whoever signed one makes it anew), and signing keys (a few of each browser's, which has a new one after a sign-out). A host too many isn't dropped in silence: `left` says which.
+//
+// Who added a host, and whose a signing key is, each entry says itself: its browser signs that with its own key in the
+// account (`sig`, over hostEntryText or signerEntryText), and a reader checks it by the key chain (hostlink/
+// account-hosts.ts). An entry without a good one is nobody's: it isn't lost, but nothing is done by its word.
+import type { AccountNamed } from "../../host/src/link/vouch.ts";
+
 export const LIST = Object.freeze({ hosts: 40, name: 80, relay: 200, pins: 500, vouchers: 400, signers: 120, each: 8 });
 
-export type ListedHost = { id: string; /** its channel key, pinned */ key: string; name: string; relay?: string; port?: number; /** where it stands in the order */ place: number; /** when it was paired */ at: number; /** the device that added it (its id in the key chain) */ by: string };
+export type ListedHost = { id: string; /** its channel key, pinned */ key: string; name: string; relay?: string; port?: number; /** where it stands in the order */ place: number; /** when it was paired */ at: number; /** the device that added it (its id in the key chain) */ by: string; /** …in its own word */ sig?: string };
 export type Pin = { host: string; chat: string; at: number };
 /** A voucher without what the reader knows already: the account, the host's key, and who the two browsers are. */
 export type ListedVoucher = { host: string; to: string; by: string; at: number; sig: string };
 /** A key the browser `by` signs with, or did before it was signed out. */
-export type ListedSigner = { by: string; key: string; at: number };
+export type ListedSigner = { by: string; key: string; at: number; sig?: string };
 export type AccountList = { hosts: ListedHost[]; /** where the browser's own chats stand among them */ here: number; pins: Pin[]; vouchers: ListedVoucher[]; signers: ListedSigner[] };
+
+export const HOST_ENTRY_LABEL = "sagebrush.e2e.account-host.v1", SIGNER_ENTRY_LABEL = "sagebrush.e2e.account-signer.v1";
+/** What a browser signs for a host it adds (a name, an address and a place may change without it), and for the key it signs
+ *  with what the person says to their agents. */
+export const hostEntryText = (of: AccountNamed, h: Pick<ListedHost, "by" | "id" | "key" | "at">) => `${HOST_ENTRY_LABEL}\n${JSON.stringify([of.site, of.account, of.generation, h.by, h.id, h.key, h.at])}`;
+export const signerEntryText = (of: AccountNamed, s: Pick<ListedSigner, "by" | "key" | "at">) => `${SIGNER_ENTRY_LABEL}\n${JSON.stringify([of.site, of.account, of.generation, s.by, s.key, s.at])}`;
 
 const HOST = /^[a-z2-7]{26}$/, KEY = /^[A-Za-z0-9_-]{43}$/, DEVICE = HOST, SIG = /^[A-Za-z0-9_-]{86}$/, SIGNER = /^[A-Za-z0-9_-]{87}$/, CHAT = /^[\x21-\x7e]{1,80}$/, RELAY = /^wss?:\/\/[\x21-\x7e]+$/;
 // (a name is shown: no line breaks, no hidden or turning characters, no half of a pair)
@@ -40,7 +52,7 @@ function hostOf(x: unknown): ListedHost | null {
   const ok = typeof h.id === "string" && HOST.test(h.id) && typeof h.key === "string" && KEY.test(h.key) && typeof h.name === "string" && NAME.test(h.name) && [...h.name].length <= LIST.name
     && (h.relay === undefined || (typeof h.relay === "string" && h.relay.length <= LIST.relay && RELAY.test(h.relay))) && (h.port === undefined || (Number.isInteger(h.port) && (h.port as number) > 0 && (h.port as number) < 65536))
     && (h.relay !== undefined || h.port !== undefined) && place(h.place) && time(h.at) && typeof h.by === "string" && DEVICE.test(h.by);
-  return ok ? { id: h.id as string, key: h.key as string, name: h.name as string, ...(h.relay !== undefined ? { relay: h.relay as string } : {}), ...(h.port !== undefined ? { port: h.port as number } : {}), place: h.place as number, at: h.at as number, by: h.by as string } : null;
+  return ok ? { id: h.id as string, key: h.key as string, name: h.name as string, ...(h.relay !== undefined ? { relay: h.relay as string } : {}), ...(h.port !== undefined ? { port: h.port as number } : {}), place: h.place as number, at: h.at as number, by: h.by as string, ...signed(h) } : null;
 }
 const pinOf = (x: unknown): Pin | null => { const p = obj(x); return typeof p.host === "string" && HOST.test(p.host) && typeof p.chat === "string" && CHAT.test(p.chat) && time(p.at) ? { host: p.host, chat: p.chat, at: p.at } : null; };
 const voucherOf = (x: unknown): ListedVoucher | null => {
@@ -48,7 +60,8 @@ const voucherOf = (x: unknown): ListedVoucher | null => {
   return typeof v.host === "string" && HOST.test(v.host) && typeof v.to === "string" && DEVICE.test(v.to) && typeof v.by === "string" && DEVICE.test(v.by) && time(v.at) && typeof v.sig === "string" && SIG.test(v.sig)
     ? { host: v.host, to: v.to, by: v.by, at: v.at, sig: v.sig } : null;
 };
-const signerOf = (x: unknown): ListedSigner | null => { const s = obj(x); return typeof s.by === "string" && DEVICE.test(s.by) && typeof s.key === "string" && SIGNER.test(s.key) && time(s.at) ? { by: s.by, key: s.key, at: s.at } : null; };
+const signerOf = (x: unknown): ListedSigner | null => { const s = obj(x); return typeof s.by === "string" && DEVICE.test(s.by) && typeof s.key === "string" && SIGNER.test(s.key) && time(s.at) ? { by: s.by, key: s.key, at: s.at, ...signed(s) } : null; };
+const signed = (x: unknown): { sig?: string } => { const s = obj(x).sig; return typeof s === "string" && SIG.test(s) ? { sig: s } : {}; };
 const byId = (h: ListedHost) => h.id, pinKey = (p: Pin) => `${p.host} ${p.chat}`, vKey = (v: ListedVoucher) => `${v.host} ${v.to}`, sKey = (s: ListedSigner) => s.key;
 const mapOf = <T>(l: T[], key: (x: T) => string) => new Map(l.map((x) => [key(x), x]));
 const lastOf = <T extends { at: number }>(l: T[], key: (x: T) => string, max: number) => {
@@ -122,13 +135,6 @@ export function mergeLists(base: AccountList | null, mine: AccountList, theirs: 
   };
   const { list, left } = whole({ hosts, here: base && mine.here !== b.here ? mine.here : theirs.here, pins: three(pinKey, (a) => a.pins), vouchers: three(vKey, (a) => a.vouchers), signers: three(sKey, (a) => a.signers) }, new Set(T.keys()));
   return { list, left, otherKey };
-}
-
-/** `now` as the version after `before`, which device `signer` signed: a host or a signing key new in it was added by that
- *  device, whatever it says itself. */
-export function addedBy(before: AccountList, now: AccountList, signer: string): AccountList {
-  const had = mapOf(before.hosts, byId), keys = mapOf(before.signers, sKey);
-  return { ...now, signers: now.signers.map((s) => ({ ...s, by: keys.get(s.key)?.by ?? signer })), hosts: now.hosts.map((h) => { const w = had.get(h.id); return w && w.at === h.at ? (w.by === h.by ? h : { ...h, by: w.by }) : { ...h, by: signer }; }) };
 }
 
 /** The list with one section (a host's id, or "browser": the browser's own chats) moved before another (null: to the end).

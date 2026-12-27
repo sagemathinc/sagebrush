@@ -12,7 +12,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { b32lower, b64u, signer } from "../../../host/src/relay/wire.ts";
+import { b32lower, b64u, signer, verifySig } from "../../../host/src/relay/wire.ts";
 import { Sessions } from "../../../host/src/sessions.ts";
 import { inOrder, readList, writeList } from "../account-list.ts";
 
@@ -65,7 +65,7 @@ function account() {
       return true;
     } };
     B.open = () => {
-      const keys = { current: B.device, chunk: async () => ({ forgetRecord: async () => { B.kept = null; } }), id: async () => A.e2e, onChange: () => () => {} };
+      const keys = { current: B.device, chunk: async () => ({ verifyStrict: async (key, text, sig) => sig.length === 64 && verifySig(key, new TextDecoder().decode(text), b64u(sig)), forgetRecord: async () => { B.kept = null; } }), id: async () => A.e2e, onChange: () => () => {} };
       B.keys = keys;
       B.hosts = new AccountHosts({ account: A.id, keys, ours: async () => true, now: () => clock, record: () => B.record, signer: async () => (B.signs ??= randomBytes(65).toString("base64url")) });
       return B;
@@ -193,9 +193,11 @@ const forget = (B, h) => B.on(() => { forgetKept(h.id); forgetHostRecord(h.id); 
 {
   const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), h = machine(), h2 = machine();
   await a.sync(); await b.sync(); await a.sync(); pair(b, h); await b.sync();
-  const l = A.list(); l.hosts[0].by = a.id; A.row = { ...A.row, data: writeList(l) };
+  const l = A.list(); l.hosts[0].by = a.id; A.row = { ...A.row, data: writeList(l) }; await a.sync();
+  ok(names(a) === "" && a.hosts.addedBy(a.id).length === 0 && a.on(() => a.hosts.adder(h.id)) === null, "a host the list says another browser added than the one that signed it: nothing is done with it", A.list().hosts);
+  await b.sync();
   await a.sync();
-  ok(a.hosts.addedBy(b.id).length === 1 && a.hosts.addedBy(a.id).length === 0 && a.on(() => a.hosts.adder(h.id)) === "b", "a host is by the browser that signed the list it came in, whatever the list says", A.list().hosts);
+  ok(a.hosts.addedBy(b.id).length === 1 && a.hosts.addedBy(a.id).length === 0 && a.on(() => a.hosts.adder(h.id)) === "b", "…till a browser that has it says so in its own word", A.list().hosts);
   const good = A.row, v = good.version + 1;
   A.row = { ...good, version: v, data: new TextEncoder().encode(JSON.stringify({ v: 2 })) }; pair(a, h2); await a.sync();
   ok(a.hosts.newer && A.row.version === v && names(a) === [h.name, h2.name].sort().join(), "a list by a newer Sagebrush: said, not written over, and the hosts here stay", [a.hosts.newer, A.row.version - v, names(a)]);
@@ -330,6 +332,65 @@ for (const own of [false, true]) {
   if (own) { pair(a, mine); a.on(() => setAlone(hostRecords().find((r) => r.id === mine.id), true)); }
   opened = 0; await a.on(() => a.hosts.gone());
   ok(own ? names(a) === mine.name && opened === 1 : names(a) === "" && opened === 2, own ? "…one of this browser alone stays: only the key of the one that goes is deleted" : "…and with the last of them the key they shared, besides its own", [names(a), opened]);
+}
+// ---- a browser that waits for the person's word, and what it adds
+{
+  const A = account(), a = A.browser("a"), own = machine({ name: "own" }); pair(a, own); await a.sync();
+  const b = A.browser("b", { by: a }); await a.on(() => a.hosts.approved(b.id)); a.hosts.stop(); await b.sync(); await a.sync(); await b.sync();
+  const x = A.browser("x", { code: true }); x.hosts.orOlder = true; await x.sync(); await a.sync(); await b.sync();
+  const signs = (B) => B.on(() => accountSigners()), asks = (B) => B.on(() => B.hosts.asks().map((q) => [q.name, q.hosts.join(), q.added.join()].join("/")).join(";"));
+  // (as a program of its own would write it, twice, so that the others miss a version)
+  const write = async (change) => { await x.sync(); for (let i = 0; i < 2; i++) { const l = A.list(); change(l); A.row = { version: A.row.version + 1, data: writeList(l), signer: x.id, at: ++A.seq, epoch: A.epoch }; } };
+  await write((l) => { for (const s of l.signers) if (s.key === x.signs) s.by = b.id; });
+  await a.sync();
+  ok(!signs(a).includes(x.signs) && signs(a).includes(b.signs), "a signing key listed as another browser's: it isn't the person's, though versions were missed", A.list().signers);
+  await x.sync(); await write((l) => { for (const s of l.signers) if (s.key === x.signs) s.by = a.id; }); await a.sync(); await b.sync();
+  ok(!signs(b).includes(x.signs), "…nor listed as this browser's own, which signs only what it has itself", A.list().signers);
+  const theirs = machine({ name: "theirs" }); pair(x, theirs); await x.sync(); await a.sync(); await b.sync();
+  ok(names(a) === "own" && names(b) === "own" && A.list().hosts.length === 2 && a.on(() => a.hosts.names().join()) === "own", "a host it adds stays in the list, and isn't kept in the others", [names(a), names(b), A.list().hosts]);
+  ok(asks(a) === "x//theirs" && a.on(() => a.hosts.addedBy(x.id).map((h) => h.name).join()) === "theirs", "…the question names it, and so does the removal", asks(a));
+  const c = A.browser("c", { by: a }); await a.on(() => a.hosts.approved(c.id)); a.hosts.stop(); await c.sync();
+  ok(names(c) === "own" && asks(c) === "x//theirs", "…also in a browser that comes later", names(c));
+  await write((l) => { for (const h of l.hosts) if (h.name === "theirs") h.by = a.id; }); await a.sync(); await b.sync(); await a.sync();
+  ok(names(a) === "own" && names(b) === "own", "…listed as another browser's, neither", [names(a), names(b)]);
+  await x.sync(); await a.on(() => a.hosts.letIn(x.id)); a.hosts.stop();
+  ok(names(a) === "own,theirs" && names(b) === "own" && asks(a) === "" && signs(a).includes(x.signs) && a.on(() => a.hosts.adder(theirs.id)) === "x", "let in at the person's word: its host is kept there, and only there", [names(a), names(b), asks(a)]);
+  const second = machine({ name: "second" }); pair(x, second); await x.sync(); await b.sync(); await a.sync();
+  A.remove(x); await b.on(() => b.hosts.forget(b.hosts.addedBy(x.id).filter((h) => h.name === "second").map((h) => h.id))); b.hosts.stop(); await b.sync();
+  ok(!A.list().hosts.some((h) => h.name === "second"), "removed, and a host it added forgotten with it, from a browser that never kept it", A.list().hosts.map((h) => h.name));
+  await a.sync(); await b.sync(); await c.sync();
+  ok([a, b, c].every((B) => names(B) === "own,theirs") && a.on(() => a.hosts.adder(theirs.id)) === null, "…one that a browser of the person's has stays, by that one's word now, and comes to the others", [names(a), names(b), names(c)]);
+}
+{
+  const A = account(), a = A.browser("a"), h = machine({ name: "h" }); pair(a, h); await a.sync();
+  const b = A.browser("b", { by: a }); await a.on(() => a.hosts.approved(b.id)); a.hosts.stop(); await b.sync(); await a.sync(); await b.sync();
+  const was = A.list().hosts[0];
+  A.remove(a); await b.sync(); const c = A.browser("c", { by: b }); await b.on(() => b.hosts.approved(c.id)); b.hosts.stop(); await c.sync();
+  ok(names(b) === "h" && names(c) === "h" && b.on(() => b.hosts.addedBy(b.id).length) === 1, "the browser that added a host is removed: the host stays, and comes to a browser that's added after", [names(b), names(c)]);
+  // the same entry again, once the host is forgotten
+  const x = A.browser("x", { code: true }); x.hosts.orOlder = true; await x.sync(); await b.sync(); await c.sync();
+  const entry = A.list().hosts[0]; forget(b, h); await b.sync(); await c.sync(); const gone = names(b) + names(c);
+  const l = A.list(); l.hosts.push(entry); A.row = { version: A.row.version + 1, data: writeList(l), signer: x.id, at: ++A.seq, epoch: A.epoch };
+  await b.sync(); await c.sync();
+  ok(gone === "" && names(b) === "" && names(c) === "" && A.list().hosts.length === 0, "a host forgotten: its old entry doesn't bring it back", [gone, names(b), names(c)]);
+  pair(b, h); await b.sync(); await c.sync();
+  ok(names(c) === "h", "…paired again, it's back", names(c));
+}
+{
+  const A = account(), a = A.browser("a"), x = A.browser("x", { code: true }), h = machine({ name: "h" }); await a.sync(); x.hosts.orOlder = true; await x.sync();
+  pair(x, h); await x.sync(); await a.sync(); pair(a, h); await a.sync(); const c = A.browser("c", { by: a }); await a.on(() => a.hosts.approved(c.id)); a.hosts.stop(); await c.sync(); await x.sync(); const v = A.row.version; await a.sync(); await x.sync(); await c.sync(); await a.sync();
+  ok(names(a) === "h" && names(c) === "h" && names(x) === "h" && A.row.version === v, "a host paired in both: this browser's word counts for the later ones, and the two don't write over each other for ever", [names(c), A.row.version - v]);
+  const y = A.browser("y", { code: true }); y.hosts.orOlder = true; A.remove(a); A.remove(c); await y.sync(); pair(y, h); await y.sync(); await x.sync(); await y.sync(); await x.sync(); await y.sync(); const w = A.row.version; await x.sync(); await y.sync(); await x.sync();
+  ok(A.row.version === w, "…nor do two that both came in with the code", A.row.version - w);
+}
+// ---- what is said of the hosts after a removal
+{
+  const A = account(), a = A.browser("a"), L = ["met", "new", "old", "off"].map((name) => machine({ name })); for (const h of L) pair(a, h); await a.sync();
+  const b = A.browser("b", { by: a }); await a.on(() => a.hosts.approved(b.id)); a.hosts.stop(); await b.sync(); await a.sync();
+  a.on(() => { a.hosts.heard(L[0].id, [a.key, b.key]); a.hosts.heard(L[1].id, [a.key]); }); a.hosts.stop();
+  a.hosts.connect({ drop: async () => {}, tell: async () => new Map([[L[0].id, "unsure"], [L[1].id, "unsure"], [L[2].id, "older"]]) });
+  const sure = a.on(() => a.hosts.knownAt(b.id)); A.remove(b); const said = await a.on(() => a.hosts.removed(sure)); a.hosts.stop();
+  ok(sure.join() === L[0].id && said.startsWith("met doesn't let it in any more. new may still know it from before. If it's listed under “Paired with” in that host's window, remove it there.") && /off isn't connected/.test(said) && /old needs an update/.test(said), "after a removal: a host that knew who it was doesn't let it in; one with browsers it can't tell apart may, and where to look", said);
 }
 // ---- at random
 {

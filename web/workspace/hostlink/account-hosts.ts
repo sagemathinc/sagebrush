@@ -12,17 +12,21 @@
 //   that much. It's the person's word (`letIn`), or its own approval in this browser, that lets it in.
 // - What the account's browsers sign with is in the list too, so what the person wrote or named in one, a project say, is
 //   theirs in the others without comparing codes. Not of one that waits for their word.
+// - Who added a host or a signing key is that browser's own signed word in the entry, checked here by the key chain, never
+//   what the list says. A host added by one that waits for the person's word stays in the list, and isn't kept, opened or
+//   given anything here until they let that browser in.
 // - What a host says it knows is what drops a voucher or makes a new one, so two browsers don't undo each other's.
 import { channelText, VOUCHED_KINDS, voucherText, type AccountNamed, type Identity } from "../../../host/src/link/vouch.ts";
-import { addedBy, emptyList, NewerList, readList, sameList, writeList, type AccountList, type ListedHost, type ListedVoucher } from "../account-list";
+import { emptyList, hostEntryText, NewerList, readList, sameList, signerEntryText, writeList, type AccountList, type ListedHost, type ListedSigner, type ListedVoucher } from "../account-list";
 import type { Chunk, Device } from "../my-files-keys";
 import type { AccountRecord, RecordRead } from "../e2e/account-record";
-import { aloneHosts, followed, leaveAccount, letIn, localList, setAlone, setIn, setLetIn, settle } from "./account-local";
+import { aloneHosts, followed, leaveAccount, letIn, setAlone, setIn, setLetIn, setNot, settle } from "./account-local";
 import { copyHidden, forgetKept, HOSTS_ARRANGED, HOSTS_FORGOTTEN, HOSTS_KEY, linkEpoch, ownerNow } from "./sign-out";
 import { keepOnlyHosts } from "./chat-cache";
 import { forgetHostRecord, hostRecords, HOSTS_CHANGED } from "./hosts";
 import { idbStore, resetDeviceKey } from "./device-key";
 import { signKey } from "./sign-key";
+import { unb64u } from "../../../host/src/relay/wire.ts";
 
 const DAY = 86_400_000;
 export const ACCOUNT_HOSTS = {
@@ -41,7 +45,9 @@ export const ACCOUNT_HOSTS = {
 };
 
 /** What a host answered as it was told which browsers the account removed; "away": not connected. */
-export type Told = "told" | "older" | "away";
+export type Told = "told" | "older" | "away"
+  /** told, and it has browsers that never said who they are: one of them may be a removed one */
+  | "unsure";
 /** The page's connections to its hosts (agents/page/host-follow.ts). */
 export interface Connections {
   /** Tell each host that is connected which browsers the account has removed. */
@@ -51,7 +57,7 @@ export interface Connections {
 }
 type Browser = { id: string; name: string; kind: string; key: string; by: string | null; code: boolean; added: number; removed: boolean; at: number | null };
 /** A browser of the account that a host doesn't know yet, and that the person is asked about first. */
-export type Asked = { id: string; name: string; at: number | null; /** who let it in, if it didn't come in with the code itself */ by: string | null; hosts: string[] };
+export type Asked = { id: string; name: string; at: number | null; /** who let it in, if it didn't come in with the code itself */ by: string | null; /** the hosts it can't use yet */ hosts: string[]; /** hosts it added, which aren't used here until then */ added: string[] };
 type Keys = { readonly current: Device | null; chunk(): Promise<Chunk>; id(): Promise<string>; onChange(f: () => void): () => void };
 type Options = {
   account: string; keys: Keys;
@@ -94,6 +100,8 @@ export class AccountHosts {
   private readonly knows = new Map<string, ReadonlySet<string>>();
   /** the browsers to sign for at every host, whatever is known of them there: just approved, or let in */
   private readonly fresh = new Set<string>();
+  /** the entries' signatures looked at so far: whether each is good */
+  private readonly checked = new Map<string, boolean>();
   private orOlder = false;
   private running: Promise<void> | null = null;
   private more = false;
@@ -123,8 +131,10 @@ export class AccountHosts {
   get ready(): boolean { return this.here && !!this.device && !!this.of; }
   /** Whether this browser follows the account's list by now. */
   get follows(): boolean { return this.here && this.list !== null; }
-  /** The account's hosts; none while it isn't certain that it's signed in. */
-  private get hosts(): ListedHost[] { return this.here ? this.list?.hosts ?? [] : []; }
+  /** The account's hosts, also those that wait for the person's word; none while it isn't certain that it's signed in. */
+  private get listed(): ListedHost[] { return this.here ? this.list?.hosts ?? [] : []; }
+  /** …the ones this browser uses. */
+  private get hosts(): ListedHost[] { const not = followed(this.o.account)?.not ?? []; return this.listed.filter((h) => !not.includes(h.id)); }
 
   // ---- in step
   /** Looked at in a moment. */
@@ -175,6 +185,33 @@ export class AccountHosts {
   private others() { return this.devices.filter((x) => !x.removed && vouched(x.kind) && x.id !== this.device?.device.id); }
   /** Whether what a browser signs is the person's word here: one of the account's now, and not one that waits for theirs. */
   private counts(id: string) { const x = this.browser(id); return !!x && !x.removed && vouched(x.kind) && this.mayUse(x); }
+  /** Look at what these entries' browsers signed. */
+  private async check(...lists: (AccountList | null)[]) {
+    const of = this.of!, all = lists.flatMap((l) => (l ? [...l.hosts.map((h) => [h, hostEntryText(of, h)] as const), ...l.signers.map((s) => [s, signerEntryText(of, s)] as const)] : []));
+    for (const [e, text] of all) {
+      const key = this.browser(e.by)?.key, id = `${key} ${e.sig} ${text}`;
+      if (!key || !e.sig || this.checked.has(id)) continue;
+      const { verifyStrict } = await this.o.keys.chunk();
+      this.checked.set(id, await verifyStrict(unb64u(key, 32)!, new TextEncoder().encode(text), unb64u(e.sig, 64) ?? new Uint8Array()));
+    }
+  }
+  /** The browser of the account, removed since or not, that signed this entry of its own; null: nobody known. */
+  private signerOf(e: ListedHost | ListedSigner): Browser | null {
+    const x = this.browser(e.by), text = this.of && ("id" in e ? hostEntryText(this.of, e) : signerEntryText(this.of, e));
+    return x && this.checked.get(`${x.key} ${e.sig} ${text}`) ? x : null;
+  }
+  /** `l` with this browser's own entries signed: the hosts it has itself, and the key it signs with, `key`; nothing else
+   *  that the list may say is its. */
+  private async signed(d: Device, l: AccountList, key?: string): Promise<AccountList> {
+    const of = this.of!, f = followed(this.o.account), has = new Map(hostRecords().map((r) => [r.id, r.key])), sign = async (text: string) => b64u(await d.device.sign(new TextEncoder().encode(text)));
+    const mine = (e: ListedHost | ListedSigner) => e.by === d.device.id && !this.signerOf(e) && ("id" in e ? !!f?.hosts[e.id] && has.get(e.id) === e.key : e.key === key);
+    const out = {
+      ...l, hosts: await Promise.all(l.hosts.map(async (h) => (mine(h) ? { ...h, sig: await sign(hostEntryText(of, h)) } : h))),
+      signers: await Promise.all(l.signers.map(async (s) => (mine(s) ? { ...s, sig: await sign(signerEntryText(of, s)) } : s))),
+    };
+    await this.check(out);
+    return out;
+  }
   private mayUse(x: Browser) { return !x.code || x.by === this.device?.device.id || letIn().includes(x.id); }
 
   /** Whether this browser could (whose its hosts are may not be known yet). */
@@ -194,17 +231,20 @@ export class AccountHosts {
       // (what this browser took last tells what changed here only while it still has what it took)
       const base = followed(account) && r.base ? readList(r.base) : null;
       if (r.usable === false && r.why === "removed" && !r.base && !this.orOlder) { this.wait(true); return true; }
-      let there = r.usable ? readList(r.data) : base ?? emptyList();
-      if (r.usable && r.next && base) there = addedBy(base, there, r.signer);
+      const all = r.usable ? readList(r.data) : base ?? emptyList();
+      await this.check(base, all);
       const before = new Set(hostRecords().map((h) => h.id)), key = await (this.o.signer ?? (async () => (await signKey()).key))().catch(() => undefined);
       if (!(await ours())) return false;
-      const s = settle(account, base, there, me, this.now(), { key, counts: (id) => this.counts(id) });
+      // (a signing key without its browser's own word goes, but this browser's own, which is signed below)
+      const own = (l: AccountList) => ({ ...l, signers: l.signers.filter((s) => this.signerOf(s) || (s.by === me && s.key === key)) }), there = own(all);
+      const my = this.browser(me);
+      const s = settle(account, base && own(base), there, me, this.now(), { key, counts: (id) => this.counts(id), adder: (h) => this.signerOf(h), mayAdopt: my?.code === false });
       await this.swept(before);
       if (r.usable) { if (r.old) this.old = true; await r.took(); }
       this.wait(false);
       this.newer = false;
       const fresh = [...this.fresh].filter((id) => this.browser(id));
-      const want: AccountList = { ...s.list, vouchers: await this.vouchers(d, s.list), signers: s.list.signers.filter((x) => this.browser(x.by)?.removed === false) };
+      const want: AccountList = await this.signed(d, { ...s.list, vouchers: await this.vouchers(d, s.list), signers: s.list.signers.filter((x) => this.browser(x.by)?.removed === false) }, key);
       const due = !r.usable || !r.current || !sameList(want, readList(r.data)) || this.others().some((x) => x.added > r.at);
       if (due) {
         const wrote = await rec.write((now) => (same(now, r) ? writeList(want) : null), { orOlder: this.orOlder });
@@ -299,17 +339,22 @@ export class AccountHosts {
     this.orOlder = true;
     await within(this.wrote(), ACCOUNT_HOSTS.writeMs, false);
   }
-  /** The hosts that the browser `id` added. */
-  addedBy(id: string): ListedHost[] { return this.hosts.filter((h) => h.by === id); }
-  /** After a removal: the record without it, and the hosts told. In words, for the dialog. */
-  async removed(): Promise<string> {
+  /** The hosts that the browser `id` added, in its own word. */
+  addedBy(id: string): ListedHost[] { return this.listed.filter((h) => this.signerOf(h)?.id === id); }
+  /** Which hosts know the browser `id` as the account's, by what they said: they refuse it for certain once told. */
+  knownAt(id: string): string[] { const key = this.browser(id)?.key; return key ? this.hosts.filter((h) => this.knows.get(h.id)?.has(key)).map((h) => h.id) : []; }
+  /** After a removal: the record without it, and the hosts told. In words, for the dialog. `sure`: the hosts that knew who
+   *  it was (`knownAt`, before it was removed). */
+  async removed(sure: string[] = []): Promise<string> {
     await within(this.wrote(), ACCOUNT_HOSTS.writeMs, false);
     const hosts = this.hosts;
     if (!hosts.length) return "";
     const told = this.conns ? await within(this.conns.tell(this.removedKeys()), ACCOUNT_HOSTS.tellMs, new Map<string, Told>()) : new Map<string, Told>();
-    const of = (t: Told) => hosts.filter((h) => (told.get(h.id) ?? "away") === t).map((h) => h.name), know = of("told"), older = of("older"), away = of("away");
+    const now = (h: ListedHost) => { const t = told.get(h.id) ?? "away"; return t === "unsure" && sure.includes(h.id) ? "told" : t; };
+    const of = (t: Told) => hosts.filter((h) => now(h) === t).map((h) => h.name), know = of("told"), older = of("older"), away = of("away"), unsure = of("unsure");
     return [
       know.length ? `${and(know)} ${know.length === 1 ? "doesn't" : "don't"} let it in any more.` : "",
+      unsure.length ? `${and(unsure)} may still know it from before. If it's listed under “Paired with” in ${unsure.length === 1 ? "that host's window" : "those hosts' windows"}, remove it there.` : "",
       away.length ? `${and(away)} ${away.length === 1 ? "isn't" : "aren't"} connected, and still ${away.length === 1 ? "lets" : "let"} it in until one of your browsers reaches ${away.length === 1 ? "it" : "them"}.` : "",
       older.length ? `${and(older)} ${older.length === 1 ? "needs" : "need"} an update to be told.` : "",
     ].filter(Boolean).join(" ");
@@ -320,22 +365,23 @@ export class AccountHosts {
     const f = followed(this.o.account);
     return this.others().filter((x) => !this.mayUse(x)).flatMap((x): Asked[] => {
       const hosts = this.hosts.filter((h) => f?.hosts[h.id]?.in && this.knows.has(h.id) && !this.knows.get(h.id)!.has(x.key)).map((h) => h.name);
-      return hosts.length ? [{ id: x.id, name: x.name, at: x.at, by: (x.by && this.browser(x.by)?.name) || null, hosts }] : [];
+      const added = this.addedBy(x.id).filter((h) => f?.not.includes(h.id)).map((h) => h.name);
+      return hosts.length || added.length ? [{ id: x.id, name: x.name, at: x.at, by: (x.by && this.browser(x.by)?.name) || null, hosts, added }] : [];
     });
   }
   async letIn(id: string): Promise<boolean> { setLetIn(id); return this.approved(id); }
   /** Forget these hosts, in all the account's browsers. */
   async forget(ids: string[]): Promise<void> {
     const before = new Set(hostRecords().map((h) => h.id));
-    for (const h of this.hosts.filter((x) => ids.includes(x.id))) {
+    for (const h of this.listed.filter((x) => ids.includes(x.id))) {
       await within(this.conns?.drop(h, this.devices.filter((x) => !x.removed && vouched(x.kind)).map((x) => x.key), true) ?? Promise.resolve(), ACCOUNT_HOSTS.tellMs, undefined);
-      forgetKept(h.id); forgetHostRecord(h.id);
+      forgetKept(h.id); forgetHostRecord(h.id); setNot(this.o.account, h.id);
     }
     await this.swept(before);
     await within(this.wrote(), ACCOUNT_HOSTS.writeMs, false);
   }
   /** The name of the browser that added a host, for the list; null: this one, or not known. */
-  adder(host: string): string | null { const by = this.hosts.find((h) => h.id === host)?.by; return by && by !== this.device?.device.id ? this.browser(by)?.name ?? null : null; }
+  adder(host: string): string | null { const h = this.hosts.find((x) => x.id === host), by = h && this.signerOf(h); return by && by.id !== this.device?.device.id ? by.name : null; }
   /** The hosts of this browser alone, and one put in the account. */
   alone(): string[] { return aloneHosts().map((h) => h.id); }
   keep(id: string) { const r = hostRecords().find((h) => h.id === id); if (r) { setAlone(r, false); this.tell(); this.soon(0); } }

@@ -47,6 +47,10 @@ export const LABELS = Object.freeze({
   // account-record.mjs, the server's and the client's; the wrap of its key has host/src/protocol.ts's wrapAad)
   accountRecord: "sagebrush.e2e.account-record.v1",
   accountRecordData: "sagebrush.e2e.account-record-data.v1",
+  // ---- what a browser signs for its own entries in that list: a host it adds, and the key it signs with what the person
+  // says to their agents (spelled in ../account-list.ts)
+  accountHost: "sagebrush.e2e.account-host.v1",
+  accountSigner: "sagebrush.e2e.account-signer.v1",
   // ---- what a device signs to get its cloud token: spelled in cloud-token.mjs (the server's and the client's)
   cloudToken: "sagebrush.e2e.cloud-token.v1",
   // ---- a command-line device's sign-in: what it signs for its token (cli-token.mjs), and the hash its token carries of

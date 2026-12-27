@@ -224,7 +224,7 @@ export class KeysUI {
     if (this.code) return say("code", `Your new recovery code isn't in use yet: ${this.opens(this.code)}`, act("Finish", () => void this.newCode()));
     if (d.recoveryUnconfirmed && !this.sheet) return say("unsaved", "You haven't saved a recovery code. Without one, nobody can open your files if you lose this browser.", act("Get a new code", () => void this.newCode()));
     const x = this.hosts?.asks()[0];
-    if (x) return say("letin", `“${x.name}” came in with the recovery code. It can't use your hosts yet.`, act("Answer", () => void this.letIn(x)));
+    if (x) return say("letin", `“${x.name}” came in with the recovery code. ${x.hosts.length ? "It can't use your hosts yet." : `It added ${and(x.added)}.`}`, act("Answer", () => void this.letIn(x)));
     return null;
   }
   /** Which code opens what, while one is being replaced. */
@@ -699,7 +699,8 @@ export class KeysUI {
       const d = this.keys.current, on = x.at === null ? "" : ` on ${new Date(x.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
       if (!d) return;
       const said = await b.ask([p(x.by ? `“${x.name}” was let in${on} by “${x.by}”, which came in with the recovery code.` : `“${x.name}” came in with the recovery code${on}.`),
-        p(`If it's yours, let it use your hosts: ${list(x.hosts)}. If it isn't, remove it: somebody has your recovery code.`)], [{ label: "Remove it" }, { label: "Let it in", primary: true }]);
+        ...(x.added.length ? [p(`It added ${and(x.added)}, which ${x.added.length === 1 ? "isn't" : "aren't"} used here until you let it in.`)] : []),
+        p(`If it's yours, let it ${x.hosts.length ? `use your hosts: ${list(x.hosts)}` : "in"}. If it isn't, remove it: somebody has your recovery code.`)], [{ label: "Remove it" }, { label: "Let it in", primary: true }]);
       if (said === "Let it in") { b.say([p("Letting it in…")]); await this.hosts!.letIn(x.id); return; }
       b.name(`Remove “${x.name}”?`);
       const words = await this.remove(b, d, x);
@@ -711,11 +712,12 @@ export class KeysUI {
     const its = (this.hosts?.addedBy(x.id) ?? []).map((host) => ({ host, box: h("input", { type: "checkbox", checked: true }) as HTMLInputElement }));
     const ticks = its.length ? [p("It added these hosts. The ticked ones are forgotten in all your browsers:"), h("div", { className: "mfk-list" }, ...its.map((t) => h("label", { className: "mfk-tick" }, t.box, h("span", { textContent: t.host.name }))))] : [];
     if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p(`It can't open your files${this.hosts?.names().length ? ", or use your hosts," : ""} any more. If it's opened again, it deletes its copies of what is in Cloud. What somebody took from it before stays theirs.`), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : []), ...ticks], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") return null;
+    const sure = this.hosts?.knownAt(x.id);
     await b.signedIn("Removing it…", () => this.drop(d, x.id));
     await this.lastStep(b);
     const gone = its.filter((t) => t.box.checked).map((t) => t.host.id);
     if (gone.length) await this.hosts!.forget(gone);
-    const hosts = (await this.hosts?.removed()) ?? "";
+    const hosts = (await this.hosts?.removed(sure)) ?? "";
     return [this.keys.unfinished ? `Removed “${x.name}”, but it isn't finished yet: a new browser can't open your files until it is. It's tried again by itself.` : `Removed “${x.name}”.`, hosts].filter(Boolean).join(" ");
   }
   /** What was approved and waits for a confirmed sign-in: added, or not, by the person's word. */

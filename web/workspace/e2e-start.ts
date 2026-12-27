@@ -4,6 +4,7 @@
 // account's command-line devices, so a page without them carries none of this code.
 export { begunHere, DeviceKeys, DeviceKeysError, forgetKeys, resetDevice, startOverEnrollment } from "./e2e/device-keys";
 export { AccountRecord, forgetRecord, keptRecord, RecordError } from "./e2e/account-record";
+export { verifyStrict } from "./e2e/core/sealed-prims.mjs";
 export { openAll, sealAgain, unfinished, VolumeKeys, waitsForRemoval } from "./e2e/volume-keys";
 export { HOST_VOLUME_ID } from "./e2e/volume-key.mjs";
 export { hostSecret, openHostSecret } from "./e2e/host-secret";

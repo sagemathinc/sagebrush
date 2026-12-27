@@ -42,6 +42,8 @@ for await (const line of console) {
   if (what === "pair") say(H.transport.pairing().query);
   else if (what === "devices") say(H.transport.sessions.list().devices.map((d) => ({ name: d.name, identity: d.identity ?? null })));
   else if (what === "id") say(H.transport.keys.id);
+  // (a browser paired long ago, which never said who it is)
+  else if (what === "unsaid") say(H.transport.sessions.hello(Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url"), { code: H.transport.pairing().code, kind: "browser", name: arg }).ok);
   else if (what === "chat") say(H.chats.create("claude", arg).id);
 }
 `);

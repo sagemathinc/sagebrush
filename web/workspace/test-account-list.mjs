@@ -3,7 +3,8 @@
 // (a host removed while another browser is away, both changing the order at once, one paired again since), who added a
 // host, and moving one.
 //   bun web/workspace/test-account-list.mjs
-import { addedBy, emptyList, inOrder, LIST, listName, mergeLists, moveIn, NewerList, readList, sameList, writeList } from "./account-list.ts";
+import { emptyList, HOST_ENTRY_LABEL, hostEntryText, inOrder, LIST, listName, mergeLists, moveIn, NewerList, readList, sameList, SIGNER_ENTRY_LABEL, signerEntryText, writeList } from "./account-list.ts";
+import { LABELS } from "./e2e/labels.ts";
 import { RECORD_MAX, RECORD_OVERHEAD, RECORD_SIZES } from "./e2e/account-record.mjs";
 
 let failures = 0, count = 0;
@@ -35,10 +36,10 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 }
 // ---- its bounds: the largest there can be still fits
 {
-  const wide = "\u{1f600}".repeat(LIST.name), hosts = Array.from({ length: 60 }, (_, i) => host(i, { name: wide, relay: `wss://${"r".repeat(LIST.relay - 6)}`, port: 65535, place: -(i + 1) / 3, at: 9e15 - i }));
+  const wide = "\u{1f600}".repeat(LIST.name), hosts = Array.from({ length: 60 }, (_, i) => host(i, { name: wide, relay: `wss://${"r".repeat(LIST.relay - 6)}`, port: 65535, place: -(i + 1) / 3, at: 9e15 - i, sig: "s".repeat(86) }));
   const pins = Array.from({ length: 900 }, (_, i) => ({ host: id(20 + (i % 40)), chat: "~".repeat(74) + String(i).padStart(6, "0"), at: 9e15 - 900 + i }));
   const vouchers = Array.from({ length: 900 }, (_, i) => ({ host: id(20 + (i % 40)), to: id(2000 + i), by: D, at: 9e15 - 900 + i, sig: "s".repeat(86) }));
-  const signers = Array.from({ length: 200 }, (_, i) => ({ by: id(3000 + i), key: String(i).padStart(87, "S"), at: 9e15 - 200 + i }));
+  const signers = Array.from({ length: 200 }, (_, i) => ({ by: id(3000 + i), key: String(i).padStart(87, "S"), at: 9e15 - 200 + i, sig: "s".repeat(86) }));
   const data = writeList(L(hosts, { pins, vouchers, signers })), l = readList(data);
   ok(l.hosts.length === LIST.hosts && l.pins.length === LIST.pins && l.vouchers.length === LIST.vouchers && l.signers.length === LIST.signers && data.length <= RECORD_MAX, `40 hosts, 500 pins, 400 vouchers and 120 signing keys with the longest texts fit the record (${data.length} of ${RECORD_MAX} bytes)`, [l.hosts.length, l.pins.length, l.vouchers.length]);
   ok(l.pins.some((p) => p.at === 9e15 - 1) && !l.pins.some((p) => p.at === 9e15 - 900) && !l.vouchers.some((v) => v.at === 9e15 - 900), "past the bound the oldest pins and vouchers go");
@@ -103,8 +104,6 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(sameList(readList(writeList(base)), base) && of(readList(new TextEncoder().encode(JSON.stringify({ v: 1, hosts: [], here: 0, pins: [], vouchers: [], signers: [S(D, 1), { ...S(D, 2), key: "short" }, { ...S(D, 3), by: "x" }] })))) === "D1" && readList(new TextEncoder().encode('{"v":1,"hosts":[]}')).signers.length === 0, "…read as they were written; one that isn't a key is left out, and a list without any has none");
   const many = readList(writeList(L([], { signers: Array.from({ length: LIST.each + 3 }, (_, i) => S(D, i + 1)).concat(S(E, 1000, 0)) })));
   ok(many.signers.length === LIST.each + 1 && !many.signers.some((s) => s.by === D && s.at <= 3) && many.signers.some((s) => s.by === E), "…of one browser the newest few, so none pushes out another's", of(many));
-  const l = addedBy(base, L([], { signers: [{ ...S(D, 1), by: E }, S(D, 2)] }), E);
-  ok(l.signers.map((s) => s.by).join() === `${D},${E}`, "…and one new in a version is whoever signed that version's", l.signers);
 }
 // ---- the same again changes nothing
 {
@@ -121,12 +120,17 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(once, "500 random pairs of changes: merged again after a page that closed in the middle, the same");
   ok(end, "…and the other browser ends with the very same list");
 }
-// ---- who added a host
+// ---- a browser's own word in an entry
 {
-  const before = L([host(1, { by: D })]), now = L([host(1, { by: E }), host(2, { by: D })]);
-  const l = addedBy(before, now, E);
-  ok(l.hosts[0].by === D && l.hosts[1].by === E, "a host new in a version was added by whoever signed it, and one there before keeps who added it, whatever the entries say", l.hosts.map((h) => h.by));
-  ok(addedBy(before, L([host(1, { by: D, at: 9999 })]), E).hosts[0].by === E, "…one paired again too");
+  const sig = "s".repeat(86), S = { by: D, key: "S".repeat(87), at: 1 }, l = readList(writeList(L([host(1, { sig }), host(2)], { signers: [{ ...S, sig }] })));
+  ok(l.hosts[0].sig === sig && !("sig" in l.hosts[1]) && l.signers[0].sig === sig, "an entry keeps its browser's signature, and one without stays without", l);
+  const odd = readList(new TextEncoder().encode(JSON.stringify({ v: 1, here: 0, hosts: [host(1, { sig: "short" })], pins: [], vouchers: [], signers: [{ ...S, sig: 5 }] })));
+  ok(odd.hosts.length === 1 && !("sig" in odd.hosts[0]) && odd.signers.length === 1 && !("sig" in odd.signers[0]), "…one that isn't a signature is left out, not the entry");
+  const of = { site: "https://sagebrush.space", account: "a", generation: "g" }, h = host(1, { by: D }), t = hostEntryText(of, h), k = signerEntryText(of, S);
+  ok(t.startsWith(`${LABELS.accountHost}\n[`) && k.startsWith(`${LABELS.accountSigner}\n[`) && HOST_ENTRY_LABEL === LABELS.accountHost && SIGNER_ENTRY_LABEL === LABELS.accountSigner, "what is signed begins with a label of its own, which is in the list of them all");
+  const others = [{ ...of, site: "https://x.example" }, { ...of, account: "b" }, { ...of, generation: "h" }].map((o) => [hostEntryText(o, h), signerEntryText(o, S)]);
+  ok(new Set([t, k, ...others.flat(), ...[{ by: E }, { id: id(2) }, { key: "z".repeat(43) }, { at: 5 }].map((x) => hostEntryText(of, { ...h, ...x })), ...[{ by: E }, { key: "T".repeat(87) }, { at: 2 }].map((x) => signerEntryText(of, { ...S, ...x }))]).size === 15, "…and names the account, the browser, the host or the key, and when");
+  ok(hostEntryText(of, { ...h, name: "other", relay: "wss://y.example", place: 9 }) === t, "…a name, an address or a place changes without it");
 }
 // ---- moving
 {

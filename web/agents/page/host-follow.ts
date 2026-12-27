@@ -16,7 +16,7 @@ const subs = new Set<() => void>();
 /** `f` whenever they change. */
 export const onAccountHosts = (f: () => void) => { subs.add(f); return () => void subs.delete(f); };
 
-type Listed = { key?: unknown; identity?: unknown; current?: unknown; idle?: unknown };
+type Listed = { key?: unknown; kind?: unknown; identity?: unknown; current?: unknown; idle?: unknown };
 type Open = { client: object; takes: boolean; said: boolean; /** the browsers it was told are removed */ told: string };
 const opens = new Map<string, Open>();
 /** what a host that refused this browser was shown */
@@ -48,7 +48,8 @@ async function say(L: HostLink): Promise<Told> {
   const l = (await c.call("device.list", {})).result as { devices?: Listed[]; left?: Listed[] } | undefined;
   // (one that signed out there comes back by itself: it's known)
   if (Array.isArray(l?.devices)) f.heard(L.record.id, [...l.devices, ...(Array.isArray(l.left) ? l.left.filter((x) => x?.idle !== true) : [])].flatMap((x) => (typeof x?.identity === "string" ? [x.identity] : [])));
-  return "told";
+  // (one paired before browsers said who they are, and not opened since: it may be one that was removed)
+  return l?.devices?.every((x) => x?.current === true || typeof x?.identity === "string" || (x?.kind !== "browser" && x?.kind !== "app")) ? "told" : "unsure";
 }
 /** A connection that's gone: what its host said counts no more. */
 const ended = () => { for (const [id, o] of opens) if (!allLinks().some((L) => L.record.id === id && L.client === o.client)) { opens.delete(id); F?.unheard(id); } };
