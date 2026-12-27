@@ -279,5 +279,11 @@ for (const [pre, body] of [["\\newcommand{\\sectionname}{\\sage{1+1}}", "\\secti
     h.includes('See <a class="ref" href="#sec-1">1</a> and [<a href="#bib-1">1</a>] again'), "one link per contents entry", h);
 }
 
+// An unnumbered heading has its own link destination, even where the reference number is inherited.
+{
+  const h = new Engine().update(doc(H, "\\section{Intro}\\section*{After}\\label{a}\\nameref{a} (\\ref{a})")).chunks.join("");
+  check(h.includes('<a class="ref" href="#sec-2">After</a> (<a class="ref" href="#sec-2">1</a>)'), "label after a starred section", h);
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the names a document prints, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
