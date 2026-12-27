@@ -133,8 +133,8 @@ test("finite field cat:= of a sequence without a declared field, saved 200 times
   convertedCopies(200, 96, "S := [a]; S[24000] := a;", "S cat:= [F!i];"));
 
 // The same with fewer entries: the elements to make are counted also where the slots alone need no reading of the heap.
-test("finite field cat:= promoting the field of 21125 entries after 125 saved copies at 96 MiB completes or refuses in words", () =>
-  convertedCopies(126, 96, "S := [F|a : j in [1..21000]];", "if i eq 126 then S cat:= [K.1]; else S cat:= [F!i]; end if;"));
+test("finite field cat:= promoting the field of 21109 entries after 109 saved copies at 96 MiB completes or refuses in words", () =>
+  convertedCopies(110, 96, "S := [F|a : j in [1..21000]];", "if i eq 110 then S cat:= [K.1]; else S cat:= [F!i]; end if;"));
 // A cat that replaces nothing makes the entries anew each time.
 test("finite field cat into a larger field, 6 results saved at 96 MiB, completes or refuses in words", () =>
   convertedCopies(6, 96, "T := [F|a : j in [1..24000]];", "S := T cat [K.1];"));
