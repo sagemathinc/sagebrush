@@ -64,6 +64,9 @@ export interface SaverUI {
 
 export interface Timers { set(f: () => void, ms: number): unknown; clear(h: unknown): void }
 
+/** What an error says, for the save line */
+export const errorText = (e: any): string => String(e?.message ?? e).slice(0, 200);
+
 export class AutoSaver {
   gen = 0;
   private writing: Promise<boolean> | null = null;
@@ -102,8 +105,9 @@ export class AutoSaver {
   private fail(why: string) { this.show({ k: "failed", why }); }
   /** A writer's drafts of this file up to gen `upTo` removed (its own) */
   private drop(upTo: number, writer = this.id.writerId) { return this.drafts.drop(this.id.fid, writer, upTo).catch(() => {}); }
+  private stop() { if (this.timer !== null) this.timers.clear(this.timer); this.timer = null; }
   private schedule() {
-    if (this.timer !== null) this.timers.clear(this.timer);
+    this.stop();
     this.timer = this.timers.set(() => { this.timer = null; void this.flush(); }, DEBOUNCE_MS);
   }
 
@@ -121,7 +125,7 @@ export class AutoSaver {
     const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now() };
     const kept = (e: unknown) => {
       if (g !== this.gen || g === this.savedGen) return;
-      this.draftError = "this browser couldn't keep a copy of your edits (" + String((e as Error)?.message ?? e).slice(0, 120) + ")";
+      this.draftError = "this browser couldn't keep a copy of your edits (" + errorText(e) + ")";
       this.fail(this.draftError);
     };
     try {
@@ -140,7 +144,7 @@ export class AutoSaver {
   /** Write what is pending now (Ctrl+S, blur, hidden, pagehide, a switch, the debounce): true once the editor's text
    * as of this call is written (or nothing was pending), false if a write failed or the page's bar is asking. */
   async flush(): Promise<boolean> {
-    if (this.timer !== null) { this.timers.clear(this.timer); this.timer = null; }
+    this.stop();
     for (;;) {
       if (this.writing) { await this.writing; continue; }
       if (this.ui.blocked()) { this.show({ k: "blocked" }); return false; }
@@ -148,7 +152,7 @@ export class AutoSaver {
       this.writing = this.writeOnce();
       const ok = await this.writing;
       this.writing = null;
-      if (!ok) return false;
+      if (!ok) return ok;
       // (typed during the write: the next one scheduled, as after any edit; nothing typed: written, Saved)
       if (!this.ui.dirty()) this.clean();
       else if (!this.disposed && this.timer === null) this.schedule();
@@ -164,7 +168,7 @@ export class AutoSaver {
     catch (e: any) {
       // (refused, and the text is the file's again meanwhile: nothing is unsaved)
       if (!this.ui.dirty()) return true;
-      this.fail(String(e?.message ?? e).slice(0, 200)); return false;
+      this.fail(errorText(e)); return false;
     }
     if (r !== "saved") { this.show({ k: r }); return false; }
     await this.retire(g, text);
@@ -193,7 +197,7 @@ export class AutoSaver {
 
   /** The page's bar is asking: nothing written until it is settled. */
   held(): void {
-    if (this.timer !== null) { this.timers.clear(this.timer); this.timer = null; }
+    this.stop();
     this.show({ k: "blocked" });
   }
 
@@ -210,19 +214,19 @@ export class AutoSaver {
    * in the editor and written (made on an older revision: the page's bar asks first, nothing written). Several: each
    * kept as a version first, none chosen; their count returned. Drafts equal to the file are dropped. The editor is
    * read-only until this is resolved (the correctness review U8-RECOVERY-1), and a draft never replaces text edited meanwhile. */
-  async recover(savedText: string): Promise<{ recovered: number; kept: number; remaining: number }> {
-    const gen0 = this.gen;
+  async recover(savedText: string): Promise<{ recovered: number; kept: number }> {
+    const gen0 = this.gen, none = { recovered: 0, kept: 0 };
     this.ui.readOnly(true);
     try {
       const all = await this.drafts.all(this.id.fid).catch(() => [] as Draft[]);
       // (another account was in since: all of them stay as they are, for the next page)
-      if (this.io.shut?.()) return { recovered: 0, kept: 0, remaining: 0 };
+      if (this.io.shut?.()) return none;
       // (per writer, its highest gen)
       const best = new Map<string, Draft>();
-      for (const d of all) if (d.writerId !== this.id.writerId && (!best.has(d.writerId) || best.get(d.writerId)!.gen < d.gen)) best.set(d.writerId, d);
+      for (const d of all) if (d.writerId !== this.id.writerId && !(best.get(d.writerId)!?.gen >= d.gen)) best.set(d.writerId, d);
       const live = [...best.values()].filter((d) => d.text !== savedText);
       for (const d of best.values()) if (d.text === savedText) await this.drop(d.gen, d.writerId);
-      if (this.disposed || !live.length || this.io.shut?.()) return { recovered: 0, kept: 0, remaining: 0 };
+      if (this.disposed || !live.length || this.io.shut?.()) return none;
       if (live.length === 1 && this.gen === gen0 && !this.ui.blocked()) {
         const d = live[0];
         // (made on an older revision: the bar first, before anything waits, so no write can go out before the person
@@ -234,17 +238,16 @@ export class AutoSaver {
         // (the text now in this writer's draft: the other writer's dropped once that is durable. No room for it: written
         //  to the file now, as it is, before anything is typed over it)
         if (await this.putting) await this.retire(0, d.text); else void this.flush();
-        return { recovered: 1, kept: 0, remaining: 0 };
+        return { ...none, recovered: 1 };
       }
       // (several, or an edit made meanwhile: each kept as a version, none chosen)
       let kept = 0;
       for (const d of live) {
         if (this.io.shut?.()) break;
-        try { await this.io.keepVersion(d.text); await this.drafts.drop(d.fid, d.writerId, d.gen); kept++; } catch {}
+        try { await this.io.keepVersion(d.text); await this.drop(d.gen, d.writerId); kept++; } catch {}
       }
-      const remaining = this.io.shut?.() ? 0 : live.length - kept;
-      if ((this.others = remaining)) void this.flush();
-      return { recovered: 0, kept, remaining };
+      if (!this.io.shut?.() && (this.others = live.length - kept)) void this.flush();
+      return { ...none, kept };
     } finally { if (!this.disposed) this.ui.readOnly(false); }
   }
 
@@ -256,11 +259,8 @@ export class AutoSaver {
     for (;;) {
       const g = this.gen;
       if (this.pending && !this.ui.blocked()) await this.flush();
-      if (this.gen !== g) continue;
-      if (!this.pending) return true;
-      const durable = await this.putting;
-      if (this.gen !== g) continue;
-      return durable;
+      const safe = !this.pending || await this.putting;
+      if (this.gen === g) return safe;
     }
   }
 

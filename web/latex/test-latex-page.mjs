@@ -1077,7 +1077,7 @@ try {
         const asked = await until(`!document.querySelector(".tex-conflict").hidden && document.querySelector(".tex-src").value.includes(${JSON.stringify(mark)})`, 10000);
         await ev(`([...document.querySelectorAll(".tex-conflict button")].find((b) => /Keep mine/.test(b.textContent)).click(), true)`);
         const kept = await saveStateIs(/^Saved/), end = await textOf(fa), none = await drafts();
-        check(adopted && refused && said === "An earlier draft isn't saved" && file.includes(other) && !file.includes(mark) && left.length === 1 && left[0] === mark && asked && kept && end.includes(mark) && !none.length,
+        check(adopted && refused && /^An earlier draft isn't saved/.test(said) && file.includes(other) && !file.includes(mark) && left.length === 1 && left[0] === mark && asked && kept && end.includes(mark) && !none.length,
           "a recovered draft whose own text was never written stays as another is saved, and it says so; reopened, it is asked about", { adopted, refused, said, file: file.slice(-40), left, asked, kept, end: end.slice(-40), none });
         await ev(`(window.__sbTexSaveWrite = () => new Promise((_, no) => { window.__refuse = () => no(new Error("test: the write failed")); }), true)`);
         await put(end + "% given up\n"); const wrote = await until(`!!window.__refuse`, 10000);

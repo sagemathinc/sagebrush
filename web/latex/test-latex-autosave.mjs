@@ -334,7 +334,7 @@ for (const keep of [false, true]) {
   const e = editor(f, d, t);
   e.page.io.keepVersion = async (text) => { if (text === "B") throw new Error("disk full"); f.versions.push(text); };
   const r = await e.saver.recover(f.text);
-  check("recovery-partial-warning", r.kept === 1 && r.remaining === 1 && !a.draft() && b.draft()?.text === "B", r);
+  check("recovery-partial-warning", r.kept === 1 && e.saver.state.k === "left" && !a.draft() && b.draft()?.text === "B", { r, st: e.saver.state });
 }
 
 // ---- 10. two editors of one file (two tabs): each its own draft, never replacing the other's
