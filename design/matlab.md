@@ -411,7 +411,9 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     `max(m,n)*eps*abs(R(1,1))`, up to the first that isn't: Sagebrush's
     rule, which gives the three tolerances printed on MathWorks' pages. Its norms are
     scaled, as LAPACK's are, so entries near 1e154 or 1e-308 neither
-    overflow nor underflow. A NaN or Inf in A gives NaN throughout.
+    overflow nor underflow. The right-hand side is not scaled, so its small
+    entries stay beside large ones: `[1 0;0 1;0 0]\[1e300;1e-100;0]` is
+    `[1e300;1e-100]`. A NaN or Inf in A gives NaN throughout.
     Column norms within $10^{-12}$ relative of the largest count as tied,
     and the first is the pivot (LAPACK's first maximum), so columns of
     equal norm, such as `magic(8)`'s fifth and sixth after two steps, are
@@ -983,7 +985,8 @@ eigenvector signs (LAPACK's), and `uint64` beyond $2^{53}$.
   committed expected output.
   - **`test_*.out` comes from GNU Octave.** Display differs between MATLAB
     and Octave (Octave prints `x = 5`), so these tests print values with
-    `show.m`: class, size and `mat2str(x, 17)`, in which the two agree. The
+    `show.m`: class, size and `mat2str(x, 17)`, in which the two agree for
+    real numbers; a complex element is written part by part. The
     comparison is then exact to the bit, not to 4 displayed digits.
     Results that depend on LAPACK's order of operations are rounded.
   - **`test_*.matlab.out` is MATLAB's own output,** written by hand from the
@@ -1029,11 +1032,16 @@ since it compares against the committed outputs.
 - **`mat2str` of a char array** works in MATLAB (`'it''s'`). Octave rejects
   it. Line breaks and other characters that a literal can't hold are
   written with `char([...])`. With `'class'`, the class is always named,
-  `double(2.5)` too: the page shows only an integer class. Integers keep
-  all their digits. A precision that isn't a positive integer is refused.
-- **`interp1`** gives NaN for a NaN query point, also with a number for the
-  values outside the range, a constant line's value at Inf, and -Inf between
-  the values -Inf and 3. The documentation settles none of these.
+  `double(2.5)` and `logical(true)` too, but not around text; a complex
+  number that isn't finite is `NaN+1i*Inf`, and an element without an
+  imaginary part is its real part alone, `[1+2i 3]` (one run in MATLAB
+  R2026b (26.2) Update 2, 2026-12-27, made with permission for these
+  questions only). Integers keep all their digits unless a precision is
+  given, which is Sagebrush's choice. A precision that isn't a positive integer is refused.
+- **`interp1`** gives NaN for a NaN query point, with every method, also with
+  a number for the values outside the range (the same run), a constant
+  line's value at Inf, and -Inf between the values -Inf and 3. The
+  documentation doesn't settle the last two.
 - **`mat2str(zeros(1,0))`** is `zeros(1,0)` in MATLAB and `[]` in Octave.
 - **`contains`**, `split`, `replace` and string arrays are not in Octave 11.
 - **`dec2bin(-1.5)`** rounds down, to -2's `11111110`, as its page says.

@@ -18,7 +18,7 @@ function cases(name: string, args: string[], want: RegExp): void {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, want);
 }
-for (const part of ["fixed", "count", "single", "computed", "chains", "chains1", "ends", "extreme", "array"])
+for (const part of ["fixed", "count", "single", "computed", "chains", "chains1", "ends", "whole", "extreme", "array"])
   test(`a:d:b against exact arithmetic: ${part}`, () => cases("colon", [part, "1", "4"], /^\w+ +seed 1: \d+ cases ok/m));
 test("the rank rule and the basic solution", () => cases("rank", [], /^\d+ checks passed$/m));
 test("mat2str's text read back", () => cases("mat2str", [], /^\d+ checks passed$/m));
@@ -104,6 +104,59 @@ test("mat2str: 'class', no sign for a zero, refusals in words", () => {
     "'uint16([256 512])'\n'0'\nmat2str: the precision must be a positive integer.\n" +
     "mat2str: the option after the matrix is 'class' or a number of digits, not 'foo'.\n" +
     "mat2str: the input must be a numeric, logical, character or string array, not cell.\n");
+});
+
+test("ranges of whole numbers beyond 2^52 are exact: vector and loop", () => {
+  assert.equal(matlab(`x = -9007199254740991:3002399751580331:3; n = 0; t = 0;
+for t = -9007199254740991:3002399751580331:3, n = n + 1; end
+fprintf('%d %d %d %d\\n', x(end), numel(x), t, n);
+`), "2 4 2 4\n");
+});
+
+test("a rectangular A\\b and b/A keep the small entries of b beside large ones", () => {
+  assert.equal(matlab(`A = [1 0;0 1;0 0]; b = [1e300;1e-100;0];
+fprintf('%d', isequal(A\\b, [1e300;1e-100]), isequal(b.'/A.', [1e300 1e-100]), isequal(A\\[b flipud(b)], [1e300 0;1e-100 1e-100]));
+% (the largest numbers, small ones beside them; and an entry that is out of range leaves the other)
+fprintf('%d', isequal(A\\[1.7e308;1e-310;0], [1.7e308;1e-310]), isequal([1e-5 0;0 1;0 0]\\[1e305;1e-310;0], [Inf;1e-310]));
+% (Q'b overflows: solved again, scaled)
+x = [1 0;1 0;1 0;0 1]\\[1.7e308;1.7e308;1.7e308;1e-100]; fprintf('%d', abs(x(1)/1.7e308 - 1) < 1e-14, abs(x(2)/1e-100 - 1) < 1e-14);
+% (R overflows)
+x = [1.7e308 0;1.7e308 0;0 1e300]\\[1.7e308;1.7e308;1e200]; fprintf('%d', abs(x(1) - 1) < 1e-14, abs(x(2)/1e-100 - 1) < 1e-14);
+fprintf('\\n');
+`), "111111111\n");
+});
+
+test("A\\b: swapped rows are only swapped, and a column that is used up is no pivot", () => {
+  assert.equal(matlab(`x = [0 1;1 0;0 0]\\[1e300;1e-100;0]; fprintf('%d', isequal(x, [1e-100;1e300]));
+% (rank 2: columns 1 and 3; column 2 is half of column 1)
+x = [10 5 4;0 0 1;0 0 0;0 0 0]\\[1;1;0;0]; fprintf('%d', norm(x - [-.3;0;1]) < 1e-15);
+fprintf('\\n');
+`), "11\n");
+});
+
+test("sqrtm and logm of a number whose modulus overflows", () => {
+  assert.equal(matlab(`z = complex(realmax, realmax); lastwarn('');
+s = sqrtm(z); l = logm(z); w = complex(1.4730945569055655e154, 6.101757441282702e153); v = complex(710.1292864836639, 0.7853981633974483);
+fprintf('%d %d [%s]\\n', abs(s/w - 1) < 1e-14, abs(l/v - 1) < 1e-14, lastwarn);
+`), "1 1 []\n");
+});
+
+test("mat2str: complex numbers that aren't finite, a character above U+FFFF, every digit of an integer", () => {
+  const out = matlab(["mat2str(complex(NaN,Inf))", "mat2str(complex([NaN 1],[Inf -Inf]))", "mat2str(complex(1,NaN))", "mat2str(single([1+2i 3]),'class')", "mat2str(complex(1,0))",
+    "mat2str([1.5 2],'class')", "mat2str([true false],'class')", "mat2str('ab','class')", "mat2str('\u{1F600}')", "mat2str(int64(1234567890123456),'class')"].map((c) => `disp(${c})`).join("\n"));
+  assert.equal(out, "NaN+1i*Inf\n[NaN+1i*Inf 1-1i*Inf]\n1+1i*NaN\nsingle([1+2i 3])\n1\ndouble([1.5 2])\nlogical([true false])\n'ab'\n'\u{1F600}'\nint64(1234567890123456)\n");
+});
+
+test("interp1 at a NaN query is NaN: eight methods, plain, with 'extrap' and with an extrapolation value", () => {
+  const out = matlab(`m = {'linear','nearest','next','previous','pchip','cubic','makima','spline'};
+for k = 1:8
+  a = interp1(1:4,[1 4 9 16],[NaN 2 NaN],m{k}); b = interp1(1:4,[1 4 9 16],[NaN 2 NaN],m{k},'extrap'); c = interp1(1:4,[1 4 9 16],[NaN 2 9],m{k},7);
+  d = interp1([1 2],[3 4],NaN,'nearest',7);
+  fprintf('%d', isnan(a) == [1 0 1], isnan(b) == [1 0 1], isnan(c) == [1 0 0], c(3) == 7, isnan(d));
+end
+fprintf('\\n%s\\n', mat2str(interp1(1:4,[1 4 9 16],[NaN 2.5 9],'linear',0)));
+`);
+  assert.equal(out, "1".repeat(88) + "\n[NaN 6.5 0]\n");
 });
 
 test("interp1 and ppval without a query, or without values", () => {

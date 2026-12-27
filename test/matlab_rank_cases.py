@@ -1,4 +1,6 @@
 """Tests of lib/_matlab_rank.py."""
+from fractions import Fraction as F
+
 import numpy as np
 
 import _matlab_rank as rr
@@ -180,4 +182,116 @@ for bad in (np.nan, np.inf, -np.inf, complex(0, np.nan)):
     ok(refused(rr.solve, np.eye(2), [0, 1], np.array([1, bad]), 2))
 ok(refused(rr.solve, np.eye(2), [1, 2], np.ones(2), 2))      # 1-based perm
 ok(refused(rr.solve, np.diag([1., 0]), [0, 1], np.ones(2), 2))
+
+# 7. Wide range, against exact rational arithmetic.
+def cf(z):
+    z = complex(z)
+    return F(z.real), F(z.imag)
+
+
+def exact(T, c):
+    """The exact solution of T x = c as pairs (re, im) of fractions."""
+    n = len(c)
+    x = [None] * n
+    for i in range(n - 1, -1, -1):
+        re, im = cf(c[i])
+        for j in range(i + 1, n):
+            a, b = cf(T[i, j])
+            re -= a * x[j][0] - b * x[j][1]
+            im -= a * x[j][1] + b * x[j][0]
+        a, b = cf(T[i, i])
+        s = a * a + b * b
+        x[i] = (re * a + im * b) / s, (im * a - re * b) / s
+    return x
+
+
+def bound(T, x):
+    """The size of the error of substitution, row by row from the last: the
+    rounding of the row's terms plus the errors of the entries below, over the
+    diagonal entry.  |re|+|im| stands for the
+    modulus above and max(|re|, |im|) below."""
+    n = len(x)
+    up = [[sum(map(abs, cf(T[i, j]))) for j in range(n)] for i in range(n)]
+    w = [F(0)] * n
+    for i in range(n - 1, -1, -1):
+        s = sum(up[i][j] * (x[j] + w[j]) for j in range(i, n))
+        w[i] = s / max(map(abs, cf(T[i, i])))
+    return w
+
+
+def compare(T, C, X, info, tag):
+    """X is the exact solution up to the bound and one rounding into range."""
+    n = T.shape[0]
+    top, eta = F(float(info.max)), F(2)**(-149 if info is sgl else -1074)
+    real = not np.any(np.imag(T))
+    for k in range(C.shape[1]):
+        x = exact(T, C[:, k])
+        if real:        # the two parts are separate systems
+            w = list(zip(*(bound(T, [abs(v[q]) for v in x]) for q in (0, 1))))
+        else:
+            w = [(v, v) for v in bound(T, [abs(v[0]) + abs(v[1]) for v in x])]
+        for i in range(n):
+            z = complex(X[i, k])
+            for q, got in enumerate((z.real, z.imag)):
+                err = 8 * (n + 2) * F(2)**-53 * w[i][q] + eta
+                err += F(float(info.eps)) * abs(x[i][q])
+                if np.isinf(got):
+                    ok(abs(x[i][q]) + err >= top and
+                       (x[i][q] > 0) == (got > 0), tag, i, k, got)
+                else:
+                    ok(abs(F(got) - x[i][q]) <= err, tag, i, k, got,
+                       float(w[i][q]) if w[i][q] < top else "big")
+
+
+dbl, sgl = np.finfo(np.float64), np.finfo(np.float32)
+X, r, _ = lstsq(np.array([[1., 0], [0, 1], [0, 0]]), np.array([1e300, 1e-100, 0]))
+ok(r == 2 and X[0] == 1e300 and X[1] == 1e-100, X)
+b = np.array([1e308, 1e-308, 1., 5e-324, -1e200])
+X = rr.solve(np.eye(5), np.arange(5), np.c_[b, b[::-1], b * 0 + 1], 5)
+ok(np.array_equal(X, np.c_[b, b[::-1], b * 0 + 1]))
+z = np.array([complex(1e300, 1e-100), complex(-1e-308, 1e308)])
+ok(np.array_equal(rr.solve(np.eye(2), [1, 0], z, 2), z[::-1]))
+ok(np.array_equal(rr.solve(np.eye(2) + 0j, [0, 1], z, 2), z))
+f = np.array([1e38, 1e-38, 1e-45], np.float32)
+ok(np.array_equal(rr.solve(np.eye(3, dtype=np.float32), [0, 1, 2], f, 3), f))
+# Finite results whose plain intermediates overflow; one overflowing entry
+# leaves the others alone.
+T = np.array([[1e300, 1e300], [0, 1e-10]])
+X = rr.solve(T, [0, 1], np.array([1e300, 1e10]), 2)
+ok(abs(X[0] + 1e20) <= 1e5 and abs(X[1] - 1e20) <= 1e5, X)
+X = rr.solve(np.diag([1., 1e-200, 1]), [0, 1, 2], np.array([1e-100, 1e200, 3]), 3)
+ok(X[0] == 1e-100 and np.isposinf(X[1]) and X[2] == 3, X)
+
+wide = 0
+for trial in range(240):
+    cplx, single, narrow = trial % 2, trial // 2 % 2, trial // 4 % 2
+    n = 1 + trial % 5
+    info, cls = (sgl, np.float32) if single else (dbl, np.float64)
+    span = 37 if single else 307
+
+    def draw(shape, span):
+        def part():
+            v = rng.uniform(1, 10, shape) * rng.choice([-1, 1], shape)
+            return v * 10.0 ** rng.integers(-span, span + 1, shape)
+        v = part() * (rng.random(shape) < .8)
+        return v + 1j * part() if cplx else v
+    # Half with an ordinary R and a wide C, half with both wide.
+    T = np.triu(draw((n, n), 1 if narrow else span))
+    if trial % 3 == 0:
+        T = T.real
+    T[np.diag_indices(n)] = np.where(np.diag(T) == 0, 1, np.diag(T))
+    T = T.astype(np.result_type(cls, np.complex64) if np.iscomplexobj(T) else cls)
+    C = draw((n, 3), span)
+    C = C.astype(np.result_type(cls, np.complex64) if cplx else cls)
+    p = rng.permutation(n)
+    X = rr.solve(T, p, C, n)
+    compare(T, C, X[p], info, ("wide", trial, n, cplx, single))
+    # The path for wide data must be right on ordinary data as well.
+    T = np.triu(rng.uniform(1, 2, (n, n))).astype(complex if cplx else float)
+    C = draw((n, 2), 2)
+    compare(T, C, rr._substitute_wide(T, C, np.result_type(T, C)), dbl,
+            ("ordinary", trial))
+    wide += not rr._substitute(T, C, np.result_type(T, C))[1].all()
+ok(wide == 0, wide)      # ordinary data stay on the ordinary path
+
 print(count, "checks passed")

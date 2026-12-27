@@ -956,10 +956,11 @@ def interp1_n(*args):
     nanq = qs != qs
     outside = (qs < lo) | (qs > hi) | nanq
     if extrap is not None and extrap != "extrap":
-        fill, fv = outside, _scalar(extrap)
+        fill, fv = outside & ~nanq, _scalar(extrap)
     else:
         fill, fv = (outside if extrap != "extrap" and not nofill else np.zeros(qs.size, dtype=bool)), _math.nan
-    # (a NaN query that is not filled gives NaN; the rest are interpolated)
+    # (a NaN query gives NaN for every method, with 'extrap' and with an extrapolation value too: one run in MATLAB
+    # R2026b (26.2) Update 2, 2026-12-27, made with permission for this question only)
     nan_left = nanq & ~fill
     live = ~(fill | nan_left)
     k = np.clip(np.searchsorted(Xa, qs, side="right") - 1, 0, len(X) - 2)

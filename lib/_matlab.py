@@ -1396,6 +1396,8 @@ def _solve(A, B, eps=_EPS, near=False):
         raise _err("Matrix dimensions must agree.", "MATLAB:dimagree")
     if not (A.size and B.size and np.all(np.isfinite(A)) and (_extreme(A) or _extreme(B))):
         return _solve1(A, B, 0, eps, near)
+    if m != n:
+        return _solve_rectangular(A, B, near)
     # (values near the ends of the double range: a right-hand side whose solution comes out Inf or NaN is solved again,
     # by itself, with A and it scaled by powers of two; every other solution is kept, as scaling could round A's
     # smallest values, unless the elimination overflowed without a trace: 1/Inf is 0)
@@ -1420,6 +1422,24 @@ def _solve(A, B, eps=_EPS, near=False):
                 again = True
                 more += w
     _give(more if again else notes)
+    return X
+
+
+def _solve_rectangular(A, B, near):
+    """A \\ B for a rectangular A, where A or B has values near the ends of the double range. A and B are taken as they
+    are, as scaling would round the smallest entries of a right-hand side beside its large ones. Only where Q R or Q' B
+    overflowed (its columns of X are NaN) those columns are solved again, with A's and then also the column's own largest
+    value brought to 2^1000"""
+    X, notes = _held(_qr_solve, A, B, 0, near)
+    ka = _extreme(A)
+    for scaled in (False, True):
+        js = [j for j in range(B.shape[1]) if np.any(np.isnan(X[:, j])) and np.all(np.isfinite(B[:, j]))]
+        if js and (ka or scaled):
+            ks = [_extreme(B[:, j]) if scaled else 0 for j in js]
+            Y, notes = _held(_qr_solve, _scale2(A, ka), np.stack([_scale2(B[:, j], k) for j, k in zip(js, ks)], axis=1), ka, near)
+            for i, j in enumerate(js):
+                X[:, j] = _scale2(Y[:, i], ka - ks[i])
+    _give(notes)
     return X
 
 
@@ -1571,10 +1591,18 @@ def _qr_solve(A, B, ka=0, near=False):
                 perm[[j, q]] = perm[[q, j]]
                 norms[[j, q]] = norms[[q, j]]
         x = R[j:, j].copy()
+        only = np.flatnonzero(x)
+        if only.size == 1 and only[0] > 0:
+            # (one entry, below the diagonal: the rows swapped, as a reflection would add up right-hand sides' entries
+            # of any two sizes and lose the small one)
+            q = j + int(only[0])
+            for M in (R, Y):
+                M[[j, q]] = M[[q, j]]
+            x = R[j:, j].copy()
         alpha = x[0]
         xnorm = float(_col_norms(x[1:].reshape((-1, 1)))[0]) if x.size > 1 else 0.0
         if xnorm == 0 and (not cplx or alpha.imag == 0):
-            if near:
+            if j + 1 < n:
                 norms[j + 1:] = _col_norms(R[j + 1:, j + 1:])
             continue
         beta = -_math.copysign(_math.hypot(abs(alpha), xnorm), alpha.real)

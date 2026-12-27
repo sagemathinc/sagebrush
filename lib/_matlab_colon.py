@@ -14,7 +14,8 @@ https://www.mathworks.com/help/matlab/ref/for.html ("for")
 The pages give no tolerance.  It is Sagebrush's own, derived in design/matlab-ranges.md.
 
 The elements.  Element k is a + k*d in double arithmetic, the product rounded
-and then the sum, as the page writes it (whole numbers: exactly).  Element 0 is a; a last element that
+and then the sum, as the page writes it; for whole a and d it is the
+exact value rounded once.  Element 0 is a; a last element that
 lands on b by the rule below is b; none is past b.
 
 The count.  Let N0 = floor((b-a)/d), exactly.  Element N0+1 lies past b by
@@ -24,6 +25,8 @@ x > 0.  It counts as b itself in two cases.
     a decimal of up to 15 digits (6 in single) stored exactly, and s is the
     rounding error of b-a (for steps computed as (b-a)/n).  If d is stored
     exactly and a or b is no such number, x <= |d|/10**4 is asked as well.
+    In a whole range with such a step, whole ends above 2**53 (2**24) that
+    are no short decimals are taken as exact: h = 0.
   * Numbers that were computed: if d is not whole and a, d or b is neither
     whole nor such a decimal, the same with 16*u*|v| for h(v) of those
     (u = 2**-53, in single 2**-24), and x <= |d|/10**4.
@@ -110,6 +113,28 @@ def _difference_error(a, b, exact, single):
     return abs(_units(c) - exact) if math.isfinite(c) else 0
 
 
+def _needs_integers(a, d, b, N, single):
+    """Whether a + k*d, k <= N, for whole a and d must be computed in whole
+    numbers to be the exact value rounded once.  Decided without rounding."""
+    A, D = int(a), int(d)
+    if N * (abs(D) // (D & -D)) > 1 << 53:
+        return True                 # some k*d is no double
+    # Else k*d is exact and the sum rounded once.  In single the caller rounds
+    # again, so there the sum must be a double as well.
+    grid = (A | D) & -(A | D)
+    return single and max(abs(A), abs(int(b))) // grid >= 1 << 53
+
+
+def _round_whole(x, single):
+    """The whole number x as a double, or rounded once to single."""
+    extra = abs(x).bit_length() - 24
+    if single and extra > 0:        # to nearest, ties to even
+        m = abs(x)
+        m = (m + (1 << extra - 1) - 1 + (m >> extra & 1)) >> extra << extra
+        x = m if x > 0 else -m
+    return float(x)
+
+
 def _decimal(x, single):
     """(j, e) with j*10**e the decimal of at most 15 (single: 6) digits that
     rounds to x, or None.  There is at most one for a normal number: such
@@ -158,6 +183,13 @@ def plan(a, d, b, single=False):
     ha, ea, a_short = _error(a, single)
     hd, ed, d_short = _error(d, single)
     hb, eb, b_short = _error(b, single)
+    if hd == 0 and d == math.floor(d) and a == math.floor(a) \
+            and b == math.floor(b):
+        # A whole range: ends that are no short decimals are what they are.
+        if not a_short:
+            ha = ea = 0
+        if not b_short:
+            hb = eb = 0
     ends = ha + hb
     wide = ea + eb
     if hd:
@@ -179,10 +211,10 @@ def plan(a, d, b, single=False):
     if not end_is_b and N and 2 * rest < step and rest <= ends + N * hd \
             and (free or _PLAIN * rest <= step):
         end_is_b = True
-    top = 2.0 ** 53                 # whole numbers that stay whole
-    integers = (N * abs(d) > top if N <= top else False) and \
+    # Below 2**51 every k*d and every sum of whole numbers is exact anyway.
+    integers = max(abs(a), abs(d), abs(b)) >= 2.0 ** 51 and \
         a == math.floor(a) and d == math.floor(d) and \
-        max(abs(a), abs(d), abs(b)) <= top
+        _needs_integers(a, d, b, N, single)
     return Plan(N + 1, a, d, b, single, end_is_b, integers)
 
 
@@ -196,7 +228,7 @@ def element(p, k):
     if p.end_is_b and k == p.n - 1:
         return b + 0.0
     if p.integers:
-        return float(int(a) + k * int(d))
+        return _round_whole(int(a) + k * int(d), p.single)
     if k <= 1 << 53:
         t = k * d
     else:                           # k*d rounded once, though k isn't a double
@@ -241,8 +273,8 @@ def blocks(p, first=_CHUNK):
 def _part(p, part, lo):
     """Elements lo, lo+1, ... (at most _CHUNK of them) into the vector part."""
     a, d, b, n = p.a, p.d, p.b, p.n
-    if p.integers:                  # all below 2**55: exact in int64
-        part[:] = np.arange(lo, lo + len(part), dtype=np.int64) * int(d) + int(a)
+    if p.integers:
+        _fill_whole(p, part, lo)
     elif n > 1:
         halves = math.isinf((n - 1) * d)
         if halves:
@@ -259,3 +291,25 @@ def _part(p, part, lo):
         part[-1] = b + 0.0
     if lo == 0:
         part[0] = p.a
+
+
+def _fill_whole(p, out, lo):
+    """Elements lo, lo+1, ... of a whole range, each the exact value rounded once, into the vector out."""
+    m = len(out) - 1
+    A, D = int(p.a), int(p.d)
+    grid = (A | D) & -(A | D)
+    A = A // grid + lo * (D // grid)    # element lo
+    D //= grid
+    if m and m * abs(D) <= 1 << 53 and (max(abs(A), abs(A + m * D)) <= 1 << 53 if p.single else int(float(A)) == A):
+        # (in doubles, as Sagebrush's int64 arrays end at 2**53: A and each k*D are exact, so the sum rounds once; in
+        # single the sum is exact as well, and the conversion rounds)
+        k = np.arange(m + 1, dtype=float)
+        k *= float(D)
+        k += float(A)
+        out[:] = k.astype(np.float32) if p.single else k
+        with np.errstate(over="ignore"):    # a last element past b, which
+            out *= float(grid)              # _part() replaces by b
+        return
+    for k in range(m + 1):
+        out[k] = _round_whole((A + k * D) * grid, p.single) \
+            if lo + k < p.n - 1 or not p.end_is_b else p.b

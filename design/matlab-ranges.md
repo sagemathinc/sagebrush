@@ -120,7 +120,13 @@ It supposes normal numbers, not subnormal ones.
   `0:0.1:1e7` (d is off by 1.5e-9, times 1e8 steps is more than a step) has
   100000000 elements, not 100000001.
 - **Subnormal numbers** have few digits; the same limit |d|/2 decides.
-- **Whole numbers above 2^53 (2^24)** may be rounded or not; they count as rounded.
+- **Whole numbers above 2^53 (2^24)** may be rounded or not. If a, d and b are all whole and
+  d is known exactly (up to 2^53 (2^24), or a short decimal stored exactly, like 1e20),
+  the ends are taken as exact, so the count is floor((b-a)/d) + 1 of the numbers as stored,
+  and the last element is not moved to b. This is our choice, following fix((k-j)/i).
+  Exceptions: an end that is a short decimal not stored exactly (1e23) keeps its h, for the
+  15-digit promise. A larger step that isn't known exactly keeps h too: 0:1e20/3:1e20 is
+  a computed step and has 4 elements, the last one b.
 - **Numbers that were computed**: section 2.7. `0:0.1:1-eps` is the case to know.
 
 ### 2.4 The value of element k
@@ -152,9 +158,18 @@ The end element: the pages say k is the last value when the increment "lines up 
 land on k", and `for` shows 0 at the end of 1.0:-0.2:0.0. So where the count says that the last
 element is b, it is b itself, bit for bit. If it doesn't land on b, it is fl(a + fl(N d)).
 
-Whole a and d up to 2^53: k d can exceed 2^53 though a + k d doesn't (a and b of
-opposite signs), so these are computed in integers, exactly. If k d overflows, both terms
-are halved and the sum doubled.
+**Whole a and d: the exact value of a + k d, rounded once**, whatever the size of k d. k d can
+need more than 53 bits though a + k d doesn't (a and b of opposite signs). Whether that can
+happen is decided in whole numbers: with d = d' 2^t, d' odd, all k d are doubles if N |d'| <= 2^53.
+The rounded product N*|d| would not do: it misses N |d| = 2^53 + 1, and
+-9007199254740991:3002399751580331:3 would end at 1, not 2.
+
+In single, whole values above 2^53 would be rounded twice, to double here and to single by
+the caller, which can differ from rounding once. If such a sum may not be a double, `element`
+and `array` return the value already rounded to single, once; the caller's rounding leaves
+it alone. Values up to 2^53 are doubles, so the single limit 2^24 needs nothing more here.
+
+If k d overflows for other a and d, both terms are halved and the sum doubled.
 
 In single the caller rounds these doubles to single.
 
@@ -168,7 +183,10 @@ at a give equal neighbours. All this survives the caller's rounding to single.
 
 ### 2.6 `array` equals `element`
 
-The same operations in the same order, in blocks of 32768 in the result itself.
+The same operations in the same order, in blocks of 32768 in the result itself. Whole ranges
+that need it are computed after dividing a and d by their common power of 2, each block from
+its own first element A, a whole number: A + k d in doubles, where A and all k d are doubles, so
+that the sum is the one rounding (in single, where the sums are doubles too); else one by one.
 
 ### 2.7 Numbers that were computed
 

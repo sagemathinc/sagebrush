@@ -299,7 +299,6 @@ lt
 lu
 magic
 mat2cell
-mat2str
 material
 mesh
 meshgrid

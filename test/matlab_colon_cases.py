@@ -1,6 +1,7 @@
 """Tests of lib/_matlab_colon.py (a:d:b): [part [seed [seconds]]]
 
-Parts: fixed, count, single, computed, chains, chains1, ends, extreme, array; without arguments all of them.
+Parts: fixed, count, single, computed, chains, chains1, ends,
+whole, extreme, array; without arguments all of them.
 The truth is computed here from the decimals as written, in Fractions/whole
 numbers, independently of the module.
 """
@@ -171,8 +172,7 @@ def fixed():
     # Ends whose difference overflows; whole numbers near 2**53; -0.
     big = sys.float_info.max
     is_(full(-big, big, big), [-big, 0.0, big])
-    is_(full(big, -big / 2, -big), [big, big / 2, 0.0,
-         (big / 2 - 3 * (big / 4)) * 2, -big])    # the product rounded, in halves
+    is_(full(big, -big / 2, -big), [big, big / 2, 0.0, -big / 2, -big])
     t = 2.0 ** 53
     is_(full(t - 7, 7, t - 1), [t - 7])
     is_(full(t - 14, 7, t), [t - 14, t - 7, t])
@@ -356,6 +356,9 @@ def rule(a, d, b, single):
         return half, max(half, 16 * u * F(v) + F(1, 2 ** 1075)), False
 
     (ha, ea, sa), (hd, ed, sd), (hb, eb, sb) = map(errors, (a, d, b))
+    if hd == 0 and all(v == math.floor(v) for v in (a, d, b)):
+        ha, ea = (ha, ea) if sa else (F(0), F(0))
+        hb, eb = (hb, eb) if sb else (F(0), F(0))
     q = (fb - fa) / fd
     n = math.floor(q)
     past = (n + 1 - q) * abs(fd)
@@ -422,6 +425,97 @@ def ends(rnd, stop):
         if p.n == m + 2 and past > near and past * 10 ** 4 > abs(F(d)):
             fail("past a plain end", a, d, b)
         ordered(p, some(p.n, rnd), d, single)
+    return done
+
+
+def once(x, single):
+    """The whole number x rounded once, by comparing the neighbours exactly."""
+    y = f32(float(x)) if single else float(x)
+    if abs(x) <= 2 ** 24:
+        return y
+    if not single:
+        return y
+    c = [float(v) for v in (np.nextafter(np.float32(y), np.float32(-np.inf)),
+                            np.float32(y),
+                            np.nextafter(np.float32(y), np.float32(np.inf)))]
+    c = [v for v in c if math.isfinite(v)]
+    near = min(abs(int(v) - x) for v in c)
+    c = [v for v in c if abs(int(v) - x) == near]
+    if len(c) == 2:                 # a tie: the even one
+        c = [v for v in c if int(math.frexp(v)[0] * 2 ** 24) % 2 == 0]
+    return c[0]
+
+
+def whole_range(a, d, b, single, rnd=None):
+    """Compare a whole range with whole numbers; False if some end or step is
+    a short decimal not stored exactly, or the step isn't known exactly."""
+    bits = 24 if single else 53
+    i, j, m = int(a), int(d), int(b)
+    for v in (a, b, d):
+        written = short(v, single) and v != 0
+        exact = written and F("%.5e" % v if single else "%.14e" % v) == F(v)
+        if abs(v) > 2.0 ** bits and (written != exact or v == d and not exact):
+            return False
+    p = plan(a, d, b, single)
+    n = max((m - i) // j + 1, 0)
+    if p.n != n:
+        fail("whole count", i, j, m, single, p.n, n)
+    ks = range(n) if n <= 60 else sorted(
+        set(some(n, rnd or random)) | {n // 2, n // 2 + 1, n - 3})
+    v = same(p) if n <= 3000 else None
+    for k in ks:
+        want = once(i + k * j, single)
+        got = [element(p, k)] + ([] if v is None else [float(v[k])])
+        for x in got:
+            if (f32(x) if single else x) != want:
+                fail("whole value", i, j, m, single, "k", k, x, want)
+    return True
+
+
+def whole(rnd, stop):
+    """Whole ranges near 2**53 and 2**24 and far above, against integers."""
+    t = 2 ** 53
+    if same(plan(-9007199254740991, 3002399751580331, 3)).tolist() != \
+            [-9007199254740991.0, -6004799503160660.0, -3002399751580329.0, 2.0]:
+        fail("the reported range")
+    for a, d, b in ((-t + 1, 3002399751580331, 3), (t - 1, -3002399751580331, -3),
+                    (-t, t - 1, t), (-t, 1, -t + 9), (t, 2, t + 20),
+                    (2 ** 60, 3, 2 ** 60 + 1024), (-2 ** 62, 2 ** 53 - 1, 2 ** 62),
+                    (0, 2 ** 53 - 1, 2 ** 70), (1, 3, 2 ** 53 + 4)):
+        if not whole_range(float(a), float(d), float(b), False):
+            if d != 2 ** 53 - 1:
+                fail("not compared", a, d, b)
+    done = compared = 0
+    while done & 255 or time.time() < stop:
+        done += 1
+        single = rnd.random() < .5
+        bits = 24 if single else 53
+        to = (lambda x: f32(float(x))) if single else float
+        c = rnd.random()
+        if c < .4:                  # k*d within a few units of the limit
+            n = rnd.randint(1, 40)
+            lim = 2 ** rnd.choice((bits, bits, bits + 1, 53))
+            d = (lim + rnd.randint(-3, 3 * n)) // n
+            a = -rnd.randint(lim // 2 - 9, lim) \
+                + rnd.randint(0, 3)
+            b = a + n * d + rnd.randint(0, 3)
+        elif c < .7:                # around 2**bits and up to 2**(bits+12)
+            s = 2 ** (bits + rnd.randint(-1, 12))
+            a = rnd.choice((-1, 1)) * (s + rnd.randint(-999, 999))
+            d = rnd.randint(1, 10 ** rnd.randint(1, 7))
+            b = a + rnd.randint(0, 2000) * d + rnd.randint(-5, 5)
+        else:                       # any size
+            a, b = (rnd.choice((-1, 1)) * int(2 ** rnd.uniform(0, 120))
+                    for _ in "ab")
+            d = max(1, min(abs(b - a) // rnd.randint(1, 99), 2 ** bits)) \
+                if rnd.random() < .5 else rnd.randint(1, 2 ** bits)
+        if rnd.random() < .5:
+            a, d, b = -a, -d, -b
+        a, d, b = to(a), to(d), to(b)
+        if d == 0:
+            continue
+        compared += whole_range(a, d, b, single, rnd)
+    print("   (%d of them compared)" % compared)
     return done
 
 
@@ -519,6 +613,7 @@ PARTS = {
     "chains": chains,
     "chains1": lambda r, s: chains(r, s, True),
     "ends": ends,
+    "whole": whole,
     "extreme": extreme,
     "array": arrays,
 }
@@ -526,7 +621,7 @@ PARTS = {
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1
-    seconds = float(sys.argv[3]) if len(sys.argv) > 3 else 5
+    seconds = float(sys.argv[3]) if len(sys.argv) > 3 else 4.5
     for name in PARTS if which == "all" else [which]:
         t = time.time()
         got = PARTS[name](random.Random(seed), t + seconds)

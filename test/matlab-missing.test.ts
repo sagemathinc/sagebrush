@@ -69,7 +69,7 @@ test("rmmissing: entries of a vector, rows or columns of a matrix, MinNumMissing
   assert.deepEqual(field(got, "min0"), ["[1 0]", "[true true true]"]);
   assert.deepEqual(field(got, "loc"), ["[1 3]", "[false true false true]"]);
   assert.deepEqual(field(got, "cls"), ["single", "[1 2 3]", "int8", "[true false]"]);
-  assert.deepEqual(field(got, "cplx"), ["[1+2i 3+0i]"]);
+  assert.deepEqual(field(got, "cplx"), ["[1+2i 3]"]);
   assert.deepEqual(field(got, "empty"), ["[0 3]", "[1 0]"]);
   assert.deepEqual(field(got, "nd"), ["[1 2 2]"]);
   assert.match(field(got, "badmin")[0], /nonnegative integer/);

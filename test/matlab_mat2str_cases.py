@@ -3,6 +3,8 @@
 The evaluator below reads only the forms the module writes, by the rules of
 the pages named in the module: literals are doubles, class(x) converts, a
 class around one integer literal keeps every digit, a+bi is a sum.
+a+1i*Inf is read as the pair of parts it was written from; whether MATLAB's
+own arithmetic gives that number back is not claimed.
 """
 
 import math
@@ -19,7 +21,7 @@ INTS = [f"{u}int{b}" for u in ("", "u") for b in (8, 16, 32, 64)]
 TOKEN = re.compile(
     r"(?P<num>(?:\d+\.?\d*(?:e[+-]\d+)?)i?)|(?P<str>'(?:[^'\n\r]|'')*')"
     r'|(?P<dstr>"(?:[^"\n\r]|"")*")'
-    r"|(?P<name>[A-Za-z]\w*)|(?P<op>[-+\[\]();, ])")
+    r"|(?P<name>[A-Za-z]\w*)|(?P<op>[-+*\[\]();, ])")
 
 
 def as_single(x):
@@ -28,9 +30,11 @@ def as_single(x):
 
 
 class Reader:
-    """Values are (class, m, n, list of rows of elements); char elements are code units."""
+    """Values are (class, m, n, list of rows of elements); char elements are code units,
+    or whole characters with units=False."""
 
-    def __init__(self, text):
+    def __init__(self, text, units=True):
+        self.units = units
         self.toks, at = [], 0
         while at < len(text):
             hit = TOKEN.match(text, at)
@@ -65,6 +69,12 @@ class Reader:
             sign = self.take()[1]
             a, b = one(v), one(self.atom())
             assert isinstance(b, complex)
+            if self.peek() == "*":
+                self.take()
+                part = one(self.atom())
+                assert b == 1j and not math.isfinite(part)
+                v = scalar("double", complex(a, part if sign == "+" else -part))
+                continue
             im = 0.0 + b.imag if sign == "+" else 0.0 - b.imag
             re_ = a + b.real if sign == "+" else a - b.real
             v = scalar("double", complex(re_, im))
@@ -77,8 +87,7 @@ class Reader:
                 return scalar("double", complex(0.0, float(s[:-1])))
             return scalar("double", float(s))
         if kind == "str":
-            data = s[1:-1].replace("''", "'").encode("utf-16-le", "surrogatepass")
-            row = [u for (u,) in struct.iter_unpack("<H", data)]
+            row = elements(s[1:-1].replace("''", "'"), self.units)
             return ("char", 1, len(row), [row]) if row else ("char", 0, 0, [])
         if kind == "dstr":
             return scalar("string", s[1:-1].replace('""', '"'))
@@ -158,6 +167,12 @@ class Reader:
         return (kinds.pop(), len(rows), len(rows[0]), rows)
 
 
+def elements(text, units=True):
+    if not units:
+        return [ord(c) for c in text]
+    return [u for (u,) in struct.iter_unpack("<H", text.encode("utf-16-le", "surrogatepass"))]
+
+
 def scalar(cls, x):
     return (cls, 1, 1, [[x]])
 
@@ -167,8 +182,8 @@ def one(v):
     return v[3][0][0]
 
 
-def ev(text):
-    return Reader(text).whole()
+def ev(text, units=True):
+    return Reader(text, units).whole()
 
 
 def near(got, want, digits, single=False):
@@ -219,6 +234,31 @@ def page_examples():
     same(ev(m(x, "uint16")), ("double", 1, 2, x))
 
 
+def matlab_run():
+    """Every row of the table printed by one run in MATLAB R2026b (26.2) Update 2 on 2026-12-27, made with
+    permission for these questions only."""
+    inf, nan, pi = math.inf, math.nan, as_single(math.pi)
+    for rows, cls, n, wc, want in [
+        ([[1, -2], [3, 4]], "int8", None, True, "int8([1 -2;3 4])"),
+        ([[pi]], "single", None, True, "single(3.14159274101257)"),
+        ([[pi]], "single", 4, True, "single(3.142)"),
+        ([[1.5, 2.0]], "double", None, True, "double([1.5 2])"),
+        ([[True, False]], "logical", None, True, "logical([true false])"),
+        (["ab"], "char", None, True, "'ab'"),
+        ([[5]], "uint8", None, True, "uint8(5)"),
+        ([[1 + 2j, 3 + 0j]], "single", None, True, "single([1+2i 3])"),
+        ([[complex(nan, inf)]], "double", None, False, "NaN+1i*Inf"),
+        ([[complex(nan, inf), complex(1, -inf)]], "double", None, False, "[NaN+1i*Inf 1-1i*Inf]"),
+        ([[complex(1, nan)]], "double", None, False, "1+1i*NaN"),
+    ]:
+        same(m(rows, cls, n, wc), want)
+    # Not rows of the table: they follow from its rules together.
+    same(m([[complex(1, -nan)]], "double"), "1+1i*NaN")
+    same(m([[complex(nan, inf)]], "single", with_class=True), "single(NaN+1i*Inf)")
+    same(m([[complex(1, 0)]], "double"), "1")
+    same(m([[complex(-0.0, inf)]], "double"), "-0+1i*Inf")
+
+
 def fixed_texts():
     inf, nan = math.inf, math.nan
     same(m([[math.pi]], "double"), "3.14159265358979")
@@ -228,8 +268,8 @@ def fixed_texts():
     same(m([[1.0, nan], [-inf, inf]], "double"), "[1 NaN;-Inf Inf]")
     same(m([[-0.0]], "double"), "-0")
     same(m([[1 + 2j, 3 - 4j]], "double"), "[1+2i 3-4i]")
-    same(m([[1.0, 2j]], "double"), "[1+0i 0+2i]")
-    same(m([[complex(nan, inf), complex(1, -0.0)]], "double"), "[complex(NaN,Inf) complex(1,-0)]")
+    same(m([[1.0, 2j]], "double"), "[1 0+2i]")
+    same(m([[complex(nan, inf), complex(1, -0.0)]], "double"), "[NaN+1i*Inf complex(1,-0)]")
     same(m([[complex(inf, 1)]], "double"), "Inf+1i")
     same(m([[1.5]], "double", with_class=True), "double(1.5)")
     same(m([[as_single(0.1)]], "single", with_class=True), "single(0.100000001490116)")
@@ -273,6 +313,36 @@ def strings():
         same(ev(m(rows, "string", with_class=rng.random() < 0.5)), ("string", h, w, rows))
 
 
+def wide():
+    """Characters above U+FFFF, with the width in characters or in code units."""
+    e = "\U0001F600"
+    for shape in (None, (1, 1), (1, 2)):
+        same(m([e], "char", shape=shape), f"'{e}'")
+    for shape in (None, (1, 3), (1, 4)):
+        same(m([f"a{e}b"], "char", shape=shape), f"'a{e}b'")
+        same(m([f"a{e}\n"], "char", shape=shape), f"['a{e}' char(10)]")
+    same(m([e, "a"], "char", shape=(2, 1)), f"['{e}';'a']")
+    same(m([e, "a"], "char"), f"['{e}';'a']")
+    same(m([e, "ab"], "char", shape=(2, 2)), f"['{e}';'ab']")
+    same(m([e + "\r\n", "a'b"], "char", shape=(2, 3)), f"['{e}' char([13 10]);'a''b']")
+    same(m([[f"{e}\n"]], "string"), f"string(['{e}' char(10)])")
+    refuses([e], "char", shape=(1, 3))
+    refuses([e, "abc"], "char")
+    refuses([e], "char", shape=(1, 0))
+    refuses([e, "a"], "char", shape=(2, 2))
+    rng = random.Random(3)
+    for _ in range(4000):
+        h, w = rng.randint(1, 3), rng.randint(1, 4)
+        rows = ["".join(rng.choice(f"ab' \n{e}\U0001D54F\ud800") for _ in range(w)) for _ in range(h)]
+        text = m(rows, "char", shape=(h, w))
+        same(ev(text, units=False), ("char", h, w, [elements(r, False) for r in rows]))
+        by_units = [elements(r) for r in rows]
+        if len({len(r) for r in by_units}) == 1:
+            wide_ = len(by_units[0])
+            same(m(rows, "char", shape=(h, wide_)), text)
+            same(ev(text), ("char", h, wide_, by_units))
+
+
 def empties():
     for cls in ["double", "single", "logical", "char", "string", *INTS]:
         for shape in [(0, 0), (0, 3), (2, 0), (1, 0)]:
@@ -303,9 +373,17 @@ def rounded():
     same(m([[255, 7]], "uint8", 2, True), "uint8([2.6e+02 7])")
     same(m([[99]], "int8", 1), "1e+02")
     same(m([[-125, 100]], "int8", 2), "[-1.2e+02 1e+02]")
-    same(m([[2**60]], "int64"), "1.15292150460685e+18")
+    same(m([[2**60]], "int64"), "1152921504606846976")
+    same(m([[2**60]], "int64", 15), "1.15292150460685e+18")
+    x = 1234567890123456
+    same(m([[x]], "int64", with_class=True), f"int64({x})")
+    same(m([[x]], "int64", 15, True), "int64(1.23456789012346e+15)")
+    for cls in INTS:
+        info = np.iinfo(cls)
+        ends = [[int(info.min), int(info.max)]]
+        same(ev(m(ends, cls, with_class=True)), (cls, 1, 2, ends))
     v = 72057594035891654
-    same(m([[v]], "int64", with_class=True), "int64(7.20575940358917e+16)")
+    same(m([[v]], "int64", 15, True), "int64(7.20575940358917e+16)")
     same(m([[v]], "int64", 16), "7.205759403589165e+16")
     same(m([[v, 1]], "int64", 16, True), "int64([7.205759403589165e+16 1])")
     same(m([[v, 1]], "int64", 17, True), f"[int64({v}) int64(1)]")
@@ -346,7 +424,7 @@ def round_trips():
         cls = rng.choice(["double", "double", "single", "single", "logical", "char", *INTS])
         wc = rng.random() < 0.5
         n = rng.choice([None, 1, 2, 5, 9, 15, 17, 25])
-        digits = n or 15
+        digits = n or (20 if cls in INTS else 15)
         if cls in ("double", "single"):
             s = cls == "single"
             z = rng.random() < 0.4
@@ -389,7 +467,7 @@ def round_trips():
 
 
 if __name__ == "__main__":
-    for test in (page_examples, fixed_texts, strings, empties, refusals, rounded, round_trips):
+    for test in (page_examples, matlab_run, fixed_texts, strings, wide, empties, refusals, rounded, round_trips):
         test()
         print("ok", test.__name__)
     print(count, "checks passed")

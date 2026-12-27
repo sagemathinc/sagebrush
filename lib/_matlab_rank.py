@@ -32,7 +32,8 @@ Rule for the solution (solve)
 Sagebrush's own additions: the stop at the first small entry (R(1:r,1:r) would
 hold a negligible pivot otherwise), the floor for subnormal R(1,1), where
 rounding errors stop shrinking, rank >= 1 for a nonzero matrix, the scaling by
-powers of two, and ValueError for NaN and Inf.
+powers of two, the substitution in numbers of unbounded range for data of very
+wide range, and ValueError for NaN and Inf.
 """
 
 import numpy as np
@@ -67,6 +68,132 @@ def _ldexp(M, e):
     out = np.empty_like(M)
     out.real = _pow2.ldexp(M.real, e)
     out.imag = _pow2.ldexp(M.imag, e)
+    return out
+
+
+def _parts(M):
+    return (M.real, M.imag) if M.dtype.kind == "c" else (M,)
+
+
+def _within(M, low, high):
+    """For each column: is every nonzero real or imaginary part of M between
+    2**low and 2**high in magnitude?  False for NaN and Inf."""
+    good = np.ones(M.shape[1], bool)
+    for P in _parts(M):
+        P = np.abs(P)
+        good &= np.all((P == 0) | ((P >= 2.0**low) & (P <= 2.0**high)), axis=0)
+    return good
+
+
+def _spread(M):
+    """The difference of the largest and the smallest binary exponent among the
+    nonzero real and imaginary parts of M."""
+    e = np.concatenate([_pow2.exponent(P[P != 0]) for P in _parts(M)])
+    return int(e.max()) - int(e.min()) if e.size else 0
+
+
+def _substitute(T, C, dtype):
+    """(Y, good): T Y = C in floating point, T and each column of C scaled near
+    1 by a power of two.
+
+    good[j] says that nothing in column j can have been lost by underflow or
+    overflow: the factors of every product lie between 2**-400 and 2**400, those
+    from T above 2**-301, and sums of such products do not underflow.
+    """
+    r, k = C.shape
+    if _spread(T) > 300:
+        return np.zeros((r, k), dtype), np.zeros(k, bool)
+    good = np.array([_spread(C[:, j]) <= 400 for j in range(k)], bool)
+    er = _exponent(T)
+    T = _ldexp(T, -er)
+    ec = [_exponent(C[:, j]) for j in range(k)]
+    Y = np.empty((r, k), dtype)
+    with np.errstate(all="ignore"):
+        for j, e in enumerate(ec):
+            Y[:, j] = _ldexp(C[:, j], -e)
+        for i in range(r - 1, -1, -1):
+            num = Y[i] - T[i, i + 1:] @ Y[i + 1:]
+            Y[i] = num / T[i, i]
+            good &= _within(np.stack([num, Y[i]]), -400, 400)
+        for j, e in enumerate(ec):
+            Y[:, j] = _ldexp(Y[:, j], e - er)
+    return Y, good
+
+
+# Numbers of unbounded range: pairs (f, e) for f * 2**e, with 1/2 <= |f| < 1 or
+# f = 0, e = 0.  Each operation rounds once, to 53 bits, and never under- or
+# overflows.
+
+def _wide(f, e=0):
+    d = np.asarray(_pow2.exponent(f), dtype=np.int64)
+    return _pow2.ldexp(f, -d), np.where(f == 0, 0, d + e)
+
+
+def _narrow(x):
+    # Exponents outside +-5000 give 0 or Inf anyway.
+    return _pow2.ldexp(x[0], np.clip(x[1], -5000, 5000))
+
+
+def _mul(x, y):
+    return _wide(x[0] * y[0], x[1] + y[1])
+
+
+def _div(x, y):
+    return _wide(x[0] / y[0], x[1] - y[1])
+
+
+def _neg(x):
+    return -x[0], x[1]
+
+
+def _add(x, y):
+    # A zero must not set the common exponent.
+    e = np.where(x[0] == 0, y[1], np.where(y[0] == 0, x[1],
+                                           np.maximum(x[1], y[1])))
+    # A term more than 100 binary places down cannot change the rounded sum.
+    f = sum(_pow2.ldexp(z[0], np.clip(z[1] - e, -100, 0))
+            for z in (x, y))
+    return _wide(f, e)
+
+
+def _substitute_wide(T, C, dtype):
+    """T Y = C by substitution, column by column of T, in numbers of unbounded
+    range; only the final Y is rounded into the range of double.
+
+    Real and imaginary parts have exponents of their own, so that a small part
+    beside a large one is kept too.
+    """
+    Tr, Ti = _wide(T.real), _wide(T.imag)
+    Yr, Yi = _wide(C.real), _wide(C.imag)
+
+    def at(x, *index):
+        return x[0][index], x[1][index]
+
+    with np.errstate(over="ignore", under="ignore"):
+        for i in range(T.shape[0] - 1, -1, -1):
+            dr, di = at(Tr, i, i), at(Ti, i, i)
+            yr, yi = at(Yr, i), at(Yi, i)
+            if di[0] == 0:
+                yr, yi = _div(yr, dr), _div(yi, dr)
+            else:
+                size = _add(_mul(dr, dr), _mul(di, di))
+                yr, yi = (
+                    _div(_add(_mul(yr, dr), _mul(yi, di)), size),
+                    _div(_add(_mul(yi, dr), _neg(_mul(yr, di))), size))
+            tr = at(Tr, slice(i), slice(i, i + 1))
+            ti = at(Ti, slice(i), slice(i, i + 1))
+            above = slice(i)
+            nr = _add(_add(at(Yr, above), _neg(_mul(tr, yr))), _mul(ti, yi))
+            ni = _add(_add(at(Yi, above), _neg(_mul(tr, yi))),
+                      _neg(_mul(ti, yr)))
+            for Y, y, new in ((Yr, yr, nr), (Yi, yi, ni)):
+                for part in (0, 1):
+                    Y[part][i] = y[part]
+                    Y[part][above] = new[part]
+        out = np.empty(C.shape, dtype)
+        out.real = _narrow(Yr)
+        if dtype.kind == "c":
+            out.imag = _narrow(Yi)
     return out
 
 
@@ -126,8 +253,9 @@ def solve(R, perm, C, r):
     perm is 0-based.  R(1:r,1:r) Y = C(1:r,:) is solved by back substitution;
     X[perm[:r]] = Y and the other n - r rows are exactly zero.  C may be a
     vector (then X is one) or a matrix, with at least r rows.  The work is done
-    in double and rounded to single if R or C is of single class.  A solution
-    outside the range of the class overflows to Inf.
+    in double and rounded to single if R or C is of single class.  An entry of
+    X outside the range of the class overflows to Inf or underflows; nothing
+    under- or overflows on the way (_substitute, _substitute_wide).
     """
     R = np.asarray(R)
     if R.ndim != 2:
@@ -150,21 +278,12 @@ def solve(R, perm, C, r):
     dtype = np.result_type(R, C)
     X = np.zeros((n, C.shape[1]), dtype)
     if r:
-        # Powers of two bring R and each column of C near 1: this changes no
-        # digit and keeps the intermediate sums within the range.
-        er = _exponent(R[:r])
-        T = _ldexp(R[:r, :r], -er)
+        T, C = R[:r, :r], C[:r]
         if np.any(np.diagonal(T) == 0):
             raise ValueError("R has a zero among its first r diagonal entries")
-        ec = [_exponent(C[:r, j]) for j in range(C.shape[1])]
-        Y = np.empty((r, C.shape[1]), dtype)
-        for j, e in enumerate(ec):
-            Y[:, j] = _ldexp(C[:r, j], -e)
-        for i in range(r - 1, -1, -1):
-            Y[i] = (Y[i] - T[i, i + 1:] @ Y[i + 1:]) / T[i, i]
-        with np.errstate(over="ignore", under="ignore"):
-            for j, e in enumerate(ec):
-                Y[:, j] = _ldexp(Y[:, j], e - er)
+        Y, good = _substitute(T, C, dtype)
+        if not good.all():
+            Y[:, ~good] = _substitute_wide(T, C[:, ~good], dtype)
         X[perm[:r]] = Y
     if single_r or single_c:
         with np.errstate(over="ignore", under="ignore"):

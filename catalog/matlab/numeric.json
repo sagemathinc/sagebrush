@@ -67,7 +67,7 @@
     "kind": "function",
     "signature": "vq = interp1(x, v, xq)\nvq = interp1(x, v, xq, method)\nvq = interp1(x, v, xq, method, extrapolation)\nvq = interp1(v, xq)",
     "summary": "One-dimensional interpolation of sample values at query points: linear by default, or nearest, next, previous, pchip or spline.",
-    "doc": "x must be distinct and is sorted if it isn't. `v` may be a matrix, a column of values per column. Outside x the result is NaN, except for 'pchip' and 'spline', which extrapolate; `extrapolation` is 'extrap' or a value to use. 'cubic' is 'pchip'. An infinite value or an infinite query point gives the limit of the line.",
+    "doc": "x must be distinct and is sorted if it isn't. `v` may be a matrix, a column of values per column. Outside x the result is NaN, except for 'pchip' and 'spline', which extrapolate; `extrapolation` is 'extrap' or a value to use. 'cubic' is 'pchip'. An infinite value or an infinite query point gives the limit of the line. A NaN query point gives NaN for every method, also where `extrapolation` is given (one run in MATLAB R2026b (26.2) Update 2, 2026-12-27).",
     "examples": [
       {
         "code": "interp1([1 2 3], [10 20 30], 2.5)",
@@ -83,7 +83,6 @@
       }
     ],
     "differs": [
-      "A NaN query point gives NaN, also where `extrapolation` is a value: the documentation doesn't say which.",
       "The piecewise polynomial form, pp = interp1(x, v, method, 'pp'), is refused.",
       "Repeated or NaN sample points, and an unknown method, are refused.",
       "Complex query points are refused.",

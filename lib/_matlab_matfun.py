@@ -8,6 +8,7 @@ web/lib-chunks.mts).
 
 import cmath as _cmath
 import math as _math
+from fractions import Fraction
 
 import numpy as np
 
@@ -825,7 +826,7 @@ def sqrtm(nargout, x):
     if nargout < 2:
         # (the page: no warning where the residual is asked for)
         lam, eps = _spectrum(A, x)
-        if singular(np.abs(lam), len(lam), eps):
+        if singular(lam, len(lam), eps):
             _m.warning_(*reversed(sqrtm_singular()))
         elif residual_too_large(residual, len(lam), _class_eps(x)):
             _m.warning_(*reversed(sqrtm_inaccurate(residual)))
@@ -877,7 +878,8 @@ def _sqrtm_residual(A, X):
     X by the same power of 2 (exactly), so that X^2 and the norms stay in range: 3e200's is about eps"""
     if not A.size:
         return 0.0
-    big = float(np.max(np.abs(A)))
+    # (the largest real or imaginary part: the modulus of a finite number may overflow)
+    big = float(max(np.max(np.abs(A.real)), np.max(np.abs(A.imag))))
     if big == 0 or not _math.isfinite(big):
         return 0.0 if big == 0 else float("nan")
     e = _math.frexp(big)[1] // 2
@@ -1033,7 +1035,7 @@ def logm(nargout, x):
         F, ok = _logm(A)
         L = _box(np.array(F.T))
     lam, eps = _spectrum(A, x)
-    if singular(np.abs(lam), n, eps):
+    if singular(lam, n, eps):
         _m.warning_(*reversed(logm_singular()))
     elif on_negative_axis(lam, n, eps):
         _m.warning_(*reversed(logm_negative_eigenvalue()))
@@ -1651,24 +1653,56 @@ def funm_no_derivatives(fun_name, order):
 
 # When to show them
 
-def _moduli(values):
-    out = [abs(v) for v in values]
-    if not all(_math.isfinite(v) for v in out):
-        raise ValueError("the eigenvalues must be finite")
+def _finite_complex(values):
+    out = [complex(v) for v in values]
+    if not all(_math.isfinite(z.real) and _math.isfinite(z.imag) for z in out):
+        raise ValueError("the real and imaginary parts must be finite")
     return out
+
+
+def scaled_moduli(eigenvalues):
+    """The moduli, as a list of finite floats, safe to pass to singular.
+
+    If a modulus would overflow although both parts are finite, all moduli are
+    halved; that is enough, as abs(z) <= sqrt(2)*realmax < 2*realmax.
+    Otherwise they are returned as they are. A nonzero modulus never becomes
+    zero. NaN or Inf in a part raises ValueError.
+    """
+    lam = _finite_complex(eigenvalues)
+    r = [_math.hypot(z.real, z.imag) for z in lam]
+    if all(_math.isfinite(v) for v in r):
+        return r
+    return [
+        max(_math.hypot(z.real / 2, z.imag / 2), _math.ulp(0.0)) if z else 0.0
+        for z in lam
+    ]
 
 
 def singular(eigenvalue_moduli, n, eps):
     """True if the smallest modulus is at most n*eps times the largest.
 
-    The moduli are those of the diagonal of the triangular Schur factor. That
-    factor belongs to a matrix A + E with norm(E) <= p(n)*eps*norm(A) [LUG];
-    p(n) = n, and the largest modulus in place of norm(A), are our choices.
-    Pass eps = 0 if A was triangular to begin with: its diagonal is exact, so
-    only a true zero counts. An empty A is not singular.
+    The caller may pass any of these, for the diagonal of the triangular Schur
+    factor:
+
+    - the moduli themselves, if all are finite;
+    - the moduli all scaled by one common power of two, since only their ratio
+      matters, provided no nonzero one becomes zero; scaled_moduli does this;
+    - the eigenvalues themselves, real or complex, with finite parts.
+
+    An infinite or NaN entry raises ValueError: a modulus that has already
+    overflowed can't be repaired here.
+
+    The Schur factor belongs to a matrix A + E with
+    norm(E) <= p(n)*eps*norm(A) [LUG]; p(n) = n, and the largest modulus in
+    place of norm(A), are our choices. Pass eps = 0 if A was triangular to
+    begin with: its diagonal is exact, so only a true zero counts. An empty A
+    is not singular.
     """
-    r = _moduli(eigenvalue_moduli)
-    return bool(r) and min(r) <= n * eps * max(r)
+    r = scaled_moduli(eigenvalue_moduli)
+    if not r:
+        return False
+    # Fractions, so that n*eps*max neither underflows nor rounds.
+    return Fraction(min(r)) <= int(n) * Fraction(float(eps)) * Fraction(max(r))
 
 
 def on_negative_axis(eigenvalues, n, eps):
@@ -1676,12 +1710,17 @@ def on_negative_axis(eigenvalues, n, eps):
 
     That is: real part below zero and abs(imaginary part) <= n*eps*(largest
     modulus). Eigenvalues that are zero up to the same tolerance are left to
-    singular. eps = 0 asks for exactly negative real ones.
+    singular. eps = 0 asks for exactly negative real ones. Pass the
+    eigenvalues unscaled; any with finite parts will do, others raise
+    ValueError.
     """
-    lam = [complex(v) for v in eigenvalues]
-    r = _moduli(lam)
-    tol = n * eps * max(r, default=0.0)
-    return any(z.real < 0 and abs(z.imag) <= tol < m for z, m in zip(lam, r))
+    # Exact squares in place of moduli: no overflow, underflow or rounding.
+    lam = [(Fraction(z.real), Fraction(z.imag))
+           for z in _finite_complex(eigenvalues)]
+    squares = [x * x + y * y for x, y in lam]
+    tol2 = (int(n) * Fraction(float(eps))) ** 2 * max(squares, default=0)
+    return any(x < 0 and y * y <= tol2 < m
+               for (x, y), m in zip(lam, squares))
 
 
 def residual_too_large(relative_residual, n, eps):
