@@ -27,6 +27,7 @@ export const LATEX_LAZY = {
   JOURNALS: "dist/sagebrush-latex-journals.js",
   LISTS: "dist/sagebrush-latex-lists.js",
   INTERNALS: "dist/sagebrush-latex-internals.js",
+  REDRAW: "dist/sagebrush-latex-redraw.js",
   DOCNAMES: "dist/sagebrush-latex-docnames.js",
   NATBIB: "dist/sagebrush-latex-natbib.js",
   PROGRAMMING: "dist/sagebrush-latex-programming.js",
@@ -94,11 +95,12 @@ export const LATEX_LAZY_CAPS = {
   INTERACT: kib("the LaTeX interact chunk", 11, 5),
   // (LaTeX's own programming commands, engine/internals.mjs: \@startsection, \@for, a package's options, short verbatim
   //  characters; the main group has their names only)
-  INTERNALS: kib("the LaTeX programming commands chunk", 9, 4),
+  INTERNALS: kib("the LaTeX programming commands chunk", 10, 4),
   // (the astronomy journal abbreviations' text, engine/journals.mjs: fetched when a document uses one)
   JOURNALS: kib("the LaTeX journal abbreviations chunk", 3, 1),
-  // (lengths of the document's own, expressions and \kern's, engine/lengths.mjs: fetched when a document has one)
-  LENGTHS: kib("the LaTeX lengths chunk", 10, 5),
+  // (lengths of the document's own, expressions and \kern's, boxes with a width, saved boxes and \char,
+  //  engine/lengths.mjs: fetched when a document has one)
+  LENGTHS: kib("the LaTeX lengths chunk", 14, 7),
   // (the lists' options, engine/lists.mjs: enumitem's and enumerate's labels, resume and series, calc's expressions:
   //  fetched when a document loads one of them)
   LISTS: kib("the LaTeX lists chunk", 32, 13),
@@ -113,16 +115,18 @@ export const LATEX_LAZY_CAPS = {
   PRESENT: kib("the LaTeX presenter's chunk", 7, 3),
   // (TeX programming, engine/programming.mjs: fetched when a document has \newcount, \loop, \ifmmode or \MakeUppercase,
   //  or loads ifthen or etoolbox)
-  PROGRAMMING: kib("the LaTeX programming chunk", 37, 15),
+  PROGRAMMING: kib("the LaTeX programming chunk", 40, 16),
   // (PythonTeX's results pass, engine/pythontex.mjs: fetched only when a document has a result to read back, never for
   //  one that only has PythonTeX items)
   PYTHONTEX: kib("the LaTeX PythonTeX results chunk", 6, 3),
+  // (a long document drawn in steps and its edits in part, engine/redraw.mjs: fetched when a text has 100,000 characters)
+  REDRAW: kib("the LaTeX partial drawing chunk", 13, 6),
   // (cleveref's and \nameref's texts, engine/refnames.mjs)
   REFNAMES: kib("the LaTeX reference names chunk", 6, 3),
   // (Run's code, run-core.mjs: fetched on the first Run. The page imports it only lazily, never eagerly)
   RUN: kib("the LaTeX Run chunk", 22, 9),
   // (how code items' results are shown, engine/sageshow.mjs)
-  SAGESHOW: kib("the LaTeX code results chunk", 10, 5),
+  SAGESHOW: kib("the LaTeX code results chunk", 12, 5),
   // (a shared talk's view: loaded by the share page, for a .tex only)
   SHARE: kib("the LaTeX shared talk's chunk", 5, 3),
   // (tabular, tabular*, tabularx and longtable, engine/tables.mjs: fetched when a document has a table)

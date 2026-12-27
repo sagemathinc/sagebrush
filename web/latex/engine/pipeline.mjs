@@ -1,11 +1,11 @@
 // The demo pipeline: text -> D4 expansion (cold, or incremental from the previous version) -> events -> HTML chunks.
 // Used by the Web Worker (worker.mjs) and by the node CLI (tools/render-file.mjs).
-import { coldRun, incremental } from "./incremental-demo.mjs";
-import { render, installStale, algorithms, docNames, frontmatter } from "./render.mjs";
-import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError, setLocalSty, localStyRead, newClock, setClock, clockMoved, INTERNALS, hasInternals } from "./demo-machine.mjs";
+import { coldRun, coldSteps, incrementalSteps, whole } from "./incremental-demo.mjs";
+import { renderSteps, starter, installStale, algorithms, docNames, frontmatter } from "./render.mjs";
+import { setPosEpoch, world, setInputResolver, setPyResults, Machine, BoundError, setLocalSty, localStyRead, newClock, setClock, clockMoved, INTERNALS, hasInternals } from "./demo-machine.mjs";
 import { itemOf, itemKey, isPy, isCodeEnv, STALE_TITLE } from "./sagetex.mjs";
 
-const LIMITS = { B0: 1e8, B1: 5e7, k: 1e6, ku: 1e6, safetyWork: 3e8 };   // bounded: a runaway document stops with a bound error
+const LIMITS = { B0: 1e8, B1: 5e7, k: 1e6, ku: 1e6, safetyWork: Infinity };   // bounded: a runaway document stops with a bound error
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 export function diffEdit(a, b) {   // the single edit turning a into b (common prefix and suffix), or null if equal
@@ -89,14 +89,15 @@ export const declaresFigures = (text) => has(text, "\\begin{tikzpicture}") || ha
 // (TeX programming, engine/programming.mjs, a lazy chunk: what ifthen or etoolbox loaded asks for, or one of these names read
 //  anywhere, LaTeX's scratch counters among them: in a number or a test (\ifdefined\newtoks) they leave no trace of their own)
 const SCRATCH = ["@tempcnta", "@tempcntb", "count@", "@ne", "tw@", "thr@@", "m@ne"], PROGRAMMING = ["ifmmode", "ensuremath", "newcount", "newtoks", "loop", "uppercase", "lowercase", "MakeUppercase", "MakeLowercase"];
-export const declaresProgramming = (text) => declaresPkg(text, "ifthen") || declaresPkg(text, "etoolbox") || new RegExp("\\\\(?:" + PROGRAMMING.concat(SCRATCH).join("|") + ")(?![A-Za-z])").test(text);
+// (and TeX's own numbers and comparisons there)
+const NUMBERS = "[A-Za-z]*(?:penalty|tolerance|badness)|ifdim|pdfstrcmp|looseness|hangafter", IS_NUMBER = new RegExp("^(?:" + NUMBERS + ")$");
+export const declaresProgramming = (text) => declaresPkg(text, "ifthen") || declaresPkg(text, "etoolbox") || new RegExp("\\\\(?:" + PROGRAMMING.concat(SCRATCH, NUMBERS).join("|") + ")(?![A-Za-z])").test(text);
 let programming = false;
 export function installProgramming(m) { m.install(Machine.prototype); programming = true; }
 function wantsProgramming(events, intern) {
-  if (programming) return false;
   // (\loop, a name documents give their own macros, only where it is run and undefined)
   const loop = intern.ids.has("loop") ? intern.tok("loop") : null;
-  return PROGRAMMING.concat(SCRATCH).some((n) => n !== "loop" && intern.ids.has(n)) || events.some((e) => typeof e === "number" ? e === loop : e.k === "pkg" && e.names.some((n) => /^(ifthen|etoolbox)$/.test(n)));
+  return PROGRAMMING.concat(SCRATCH).some((n) => n !== "loop" && intern.ids.has(n)) || intern.names.some((n) => IS_NUMBER.test(n)) || events.some((e) => typeof e === "number" ? e === loop : e.k === "pkg" && e.names.some((n) => /^(ifthen|etoolbox)$/.test(n)));
 }
 // (the same for the tables' chunk: a tabular, tabular*, tabularx or longtable written in the document's body, not in a
 //  comment, a \verb or a verbatim listing. A preamble's macro may never be used: a table it makes is needTables', one render later)
@@ -111,7 +112,7 @@ export const declaresTables = (text) => {
   return false;
 };
 // (and the lengths': a length made, an expression or a bare TeX space)
-export const declaresLengths = (text) => /\\(?:new(?:length|dimen|skip)|(?:dim|glue)expr|[hv]skip|kern)(?![A-Za-z@])/.test(text);
+export const declaresLengths = (text) => /\\(?:new(?:length|dimen|skip)|(?:dim|glue)expr|[hv]skip|kern|(?:par|make|frame|raise|s|save|use)box|symbol|char)(?![A-Za-z@])/.test(text);
 /** The same for cleveref's and \nameref's texts and footnotes' own formats (engine/refnames.mjs), and for how code items are shown (sageshow.mjs). */
 export const declaresRefNames = (text) => /\\(?:[cC]ref|nameref|the(?:mp)?footnote)(?![A-Za-z])/.test(text);
 export const declaresSage = (text) => /\\(?:begin *\{)?(?:sage|py|magma)/.test(text);
@@ -177,7 +178,7 @@ async function withChunk(r, what, kind, load, again) {
 // (whether the document needs the names chunk, docnames.mjs: it uses \figurename or its like or \sectionautorefname, loads
 //  babel, gives the caption package a name=, or has \autoref and a name of its own, hyperref's next choice: \lemmaname)
 const DOC_NAME = /^(?:(?:contents|ref|bib|figure|table|part|chapter|appendix|abstract|proof|listfigure|listtable|index)name|.+autorefname)$/;
-const wantsNames = (I, events, texts) => !docNames && (I.names.some((x) => DOC_NAME.test(x)) || events.some((e) => e.k === "pkg" && (e.names.includes("babel") || (e.names.some((x) => /^(sub)?caption$/.test(x)) && texts.some((t) => /name\s*=/.test(t)))) || (e.k === "ref" && e.cmd === "autoref" && texts.some((t) => /\\(?:(?:new|renew|provide)command\*?\s*\{?|[gx]?def\s*)\\[A-Za-z@]+name(?![A-Za-z@])/.test(t)))));
+const wantsNames = (I, events, texts) => (I.names.some((x) => DOC_NAME.test(x)) || events.some((e) => e.k === "pkg" && (e.names.includes("babel") || (e.names.some((x) => /^(sub)?caption$/.test(x)) && texts.some((t) => /name\s*=/.test(t)))) || (e.k === "ref" && e.cmd === "autoref" && texts.some((t) => /\\(?:(?:new|renew|provide)command\*?\s*\{?|[gx]?def\s*)\\[A-Za-z@]+name(?![A-Za-z@])/.test(t)))));
 export async function withChunks(r, {
   beamer,
   frontmatter,
@@ -242,6 +243,9 @@ export function installPythontex(m) {
     coldRun: (files) => coldRun(files, "main.tex", { limits: LIMITS, Tmin: 1500 }) });
 }
 
+// (a text this long keeps places in its page for the next edit: engine/redraw.mjs)
+const KEEP_FROM = 100000;
+export const declaresRedraw = (text) => text.length >= KEEP_FROM;
 export class Engine {
   constructor(opts = {}) { this.opts = opts; this.prev = null; this.text = null; this.epoch = 0; this.inputs = null; this.inputsKey = ""; }
   // sage: SageTeX S1's item states from the page's executor ({states}); kept until the next one is given
@@ -249,7 +253,23 @@ export class Engine {
   // the page's from the workspace, the CLI's from its folder); kept until the next is given; when they change, the
   // document is expanded again from the start (an included file's macros apply everywhere after it)
   // again: this call is update's own, the second run below
-  update(text, { cold = false, sage, inputs, again = false } = {}) {
+  update(text, opts) { this.running?.drop(); return whole(this.steps(text, opts)); }
+  // the same in steps, for a long document: {step(ms), drop()}, engine/redraw.mjs. step: about ms of it, then {done: false,
+  // at, chunks?} (chunks: the first pages, once, before the rest is known) or {done: true, result}; drop: the engine as
+  // before. Without that chunk, or for a short document, the first step is all of it.
+  start(text, opts) {
+    this.running?.drop();
+    return starter && text.length >= (this.opts.keepFrom ?? KEEP_FROM) ? starter(this, text, opts) : { step: () => ({ done: true, result: this.update(text, opts) }), drop() {} };
+  }
+  world(a) { docNames?.setKinds(this.kinds); return world(a); }
+  // (the chunks a page asks for that its renderer doesn't know of; one that came while it was read, in steps, too)
+  asks(events, intern, out, texts) {
+    return {
+      needProgramming: !this.programming && wantsProgramming(events, intern), needDocNames: !this.docNames && wantsNames(intern, events, texts),
+      needPy: out.sageItems.some((it, n) => isPy(it) && !it.err && /^(ok|stale)$/.test(out.sageStates?.[n]?.s)),
+    };
+  }
+  *steps(text, { cold = false, sage, inputs, again = false } = {}) {
     // A newly installed package command can change expansion from the preamble
     // onwards. Invalidate this engine's checkpoints and results pass together.
     if (this.docNames !== docNames) { this.docNames = docNames; cold = true; this.rp = null; }
@@ -274,13 +294,15 @@ export class Engine {
     setInputResolver(this.inputs ? this.inputs.resolve : null, this.inputs?.jobname ?? null);
     const files = new Map([["main.tex", text], ...(this.inputs ? [...this.inputs.files].filter(([k]) => k !== "main.tex") : [])]);
     let res, mode, inc = null;
+    const all = () => coldSteps(files, "main.tex", { limits: LIMITS, Tmin: 1500, pause: () => now() > this.until });
     // (the document's own packages are always tried first; a run that fell back to leaving them out is decided afresh at
     //  the next update, from the start (the edit may have removed the package, or made another fail))
     setLocalSty(true);
     if (this.fellBack) cold = true;
-    // (calc's expressions come with a chunk, installed since the last run: expanded again)
-    if (this.calc !== (this.calc = !!Machine.prototype.calcInt)) cold = true;
-    if (this.internals !== (this.internals = hasInternals())) cold = true;
+    // (calc's expressions, natbib's settings and a code item's text come with chunks: one installed since the last run,
+    //  and the document is expanded again)
+    const P = Machine.prototype, parts = [P.calcInt, P.natSetting, P.sageArg, hasInternals()].filter(Boolean).length;
+    if (this.parts !== (this.parts = parts)) cold = true;
     // (one clock for a whole result: a minute or a day later, a document that prints it is expanded again)
     if (this.clock && clockMoved(this.clock)) cold = true;
     if (!this.clock || cold) this.clock = newClock();
@@ -289,9 +311,9 @@ export class Engine {
     this.fellBack = null;
     const edit = this.prev && this.text !== null ? diffEdit(this.text, text) : null;
     if (!cold && this.prev && this.prev.outcome === "ok" && edit) {
-      inc = incremental(this.prev, edit); res = inc.res; mode = inc.stats.mode;
+      inc = yield* incrementalSteps(this.prev, edit); res = inc.res; mode = inc.stats.mode;
     } else if (!cold && this.prev && this.text === text) { res = this.prev; mode = "unchanged"; }
-    else { res = coldRun(files, "main.tex", { limits: LIMITS, Tmin: 1500 }); mode = "cold"; }
+    else { res = yield* all(); mode = "cold"; }
     // (the packages of its own the document has read: a cold run's, plus those an incremental run read again)
     this.styRead = mode === "cold" ? localStyRead() : [...new Set([...(this.styRead || []), ...localStyRead()])];
     // (they took the expansion past a bound (a style's size commands in a loop, a ruler's counters), or swallowed the
@@ -301,7 +323,7 @@ export class Engine {
     const bound = res.outcome !== "ok" && /^E-BOUND/.test(String(res.outcome));
     if ((bound || !hasDoc(res)) && this.styRead.length) {
       setLocalSty(false);
-      const again = coldRun(files, "main.tex", { limits: LIMITS, Tmin: 1500 });
+      const again = yield* all();
       if (again.outcome === "ok" && hasDoc(again)) {
         // (each package of its own the document asks for, said once: those left out, read or not before the failure)
         const names = new Set();
@@ -319,28 +341,33 @@ export class Engine {
     //  move by its length change; markers made in this run are already right; an \begin's line, "bpos", too,
     //  which an environment's error refers to)
     const shift = edit && mode !== "cold" ? { end: edit.end, d: edit.text.length - (edit.end - edit.start) } : null;
-    for (const u of res.units) if (u.ev) for (let k = 0; k < u.ev.length; k++) {
-      const e = u.ev[k];
-      // (and a code item's id, H: demo-machine.mjs item)
-      if (typeof e !== "number" && e.ep !== undefined && e.ep !== this.epoch) { const f = e.k === "pos" || e.k === "bpos" ? "at" : "h"; if (shift && e[f] >= shift.end) e[f] += shift.d; e.ep = this.epoch; }
-      if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
-      events.push(e);
+    if (shift) this.moved = { shift, undo: inc.undo, epoch: this.epoch };   // (what drop puts back)
+    // (mk: a unit's events that aren't characters, kept with it)
+    for (const u of res.units) if (u.ev) {
+      for (const e of (u.mk ??= u.ev.filter((e) => typeof e !== "number"))) {
+        // (and a code item's id, H: demo-machine.mjs item)
+        if (e.ep !== undefined && e.ep !== this.epoch) { const f = e.k === "pos" || e.k === "bpos" ? "at" : "h"; if (shift && e[f] >= shift.end) e[f] += shift.d; e.ep = this.epoch; }
+        if (e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
+      }
+      for (const e of u.ev) events.push(e);
     }
     // (only the package exclusion flags reach the renderer, for unsupported options/customizations; it retains no
     //  source text and neither this option nor the renderer's opts participates in an expansion or chunk-cache key)
     // (src: the text and its files, read during the render only, for a heading's afterskip given by a length: lengths.mjs)
-    const renderOpts = { ...this.opts, algorithmExcluded: algorithms?.exclusions(events), src: () => [...files.values()].join("\n") };
-    let out = render(events, res.intern, renderOpts), outcome = res.outcome;
+    const renderOpts = { ...this.opts, refs: mode === "cold" ? null : this.refs, keep: text.length >= (this.opts.keepFrom ?? KEEP_FROM), last: mode === "cold" ? null : this.last, shift, pause: () => now() > this.until, algorithmExcluded: algorithms?.exclusions(events), src: () => [...files.values()].join("\n") };
+    let out = yield* renderSteps(events, res.intern, renderOpts), outcome = res.outcome;
+    this.refs = out.refs; this.last = out.last;
     // (the page as the results pass draws it, when there are PythonTeX results to read back; the same text and results:
     //  the last one's, not expanded again)
     const tk = this.inputsKey + "\u0000" + text;
     // (a saved result, ok or stale, of a PythonTeX item: the results pass, or, until its chunk is here, needPy)
-    const needPy = out.sageItems.some((it, n) => isPy(it) && !it.err && /^(ok|stale)$/.test(out.sageStates?.[n]?.s));
+    const asks = this.asks(events, res.intern, out, [...files.values()]), needPy = asks.needPy;
+    asks.needPy &&= !resultsPass;
     const rp = needPy && resultsPass ? resultsPass(events, out, files, this.rp && this.rp.tk === tk ? this.rp : null) : null;
     this.rp = rp && Object.assign(rp, { tk });
     if (rp) {
       const S = out;
-      out = render(rp.ev, rp.res.intern, Object.assign({}, renderOpts, { sage: { states: rp.states } }));
+      out = yield* renderSteps(rp.ev, rp.res.intern, Object.assign({}, renderOpts, { sage: { states: rp.states } }));
       out.sageItems = S.sageItems; out.sageStates = S.sageStates;
       if (rp.res.outcome !== "ok") outcome = rp.res.outcome;
       for (const e of rp.ev) if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
@@ -348,7 +375,7 @@ export class Engine {
     // (an \autoref whose name holds commands: only the name its label's kind has is run, and the kinds are known now: the
     //  document once more when they aren't those it was run with, as LaTeX's second run has them from its .aux)
     const kindsKey = JSON.stringify([...(out.autoKinds ?? [])].sort());
-    if (kindsKey !== (this.kindsKey ?? "[]") && !again) { this.kinds = out.autoKinds; this.kindsKey = kindsKey; return this.update(text, { cold: true, again: true }); }
+    if (kindsKey !== (this.kindsKey ?? "[]") && !again) { this.kinds = out.autoKinds; this.kindsKey = kindsKey; return yield* this.steps(text, { cold: true, again: true }); }
     // (each of the document's own packages left out, at its \usepackage: check says why; on the page as drawn last, the
     //  results pass's too)
     if (this.fellBack) for (const n of this.fellBack.names) out.problems.push({ kind: "localpkg", name: n, why: this.fellBack.why, at: -1 });
@@ -360,7 +387,7 @@ export class Engine {
       out.chunks.unshift('<div class="bounderr inputmiss">Not read: ' + out.inputMisses.map((m) => "\\input{" + escHtml(m.name) + "}: " + escHtml(m.why)).join("; ") + ".</div>");
     }
     if (outcome !== "ok") {
-      const why = { "E-BOUND-TIME": "it ran over the 2.5 s time limit (a macro that never stops expanding?)", "E-BOUND-OUTPUT": "it produced too much output (a macro that never stops expanding?)", "E-BOUND-WORK": "it exceeded the work budget (a macro that never stops expanding?)" }[outcome] || "a bound was exceeded";
+      const why = { "E-BOUND-TIME": "it ran for 2.5 s without getting any further (a macro that never stops expanding?)", "E-BOUND-OUTPUT": "it produced 3 million characters without getting any further (a macro that never stops expanding?)", "E-BOUND-WORK": "it exceeded the work budget (a macro that never stops expanding?)" }[outcome] || "a bound was exceeded";
       out.chunkPos.unshift(-1);
       out.chunks.unshift('<div class="bounderr">Expansion stopped (' + String(outcome).replace(/[^A-Z0-9-]/g, "") + "): " + why + ". The preview shows the output up to that point.</div>");
     }
@@ -372,7 +399,7 @@ export class Engine {
       needExam: !!out.needExam,
       needBoxes: !!out.needBoxes,
       needFigures: !!out.needFigures,
-      needProgramming: wantsProgramming(events, res.intern),
+      ...asks,
       needTables: !!out.needTables, needLengths: !!out.needLengths,
       needFrontmatter: !!out.needFrontmatter,
       needAlgorithms: !!out.needAlgorithms,
@@ -380,12 +407,10 @@ export class Engine {
       needGeometry: !!out.needGeometry,
       needJournals: !!out.needJournals,
       needLists: !!out.needLists, needInternals: !!out.needInternals,
-      needDocNames: wantsNames(res.intern, events, [...files.values()]),
       needMath: !!out.needMath,
       needNatbib: !!out.needNatbib,
       needRefNames: !!out.needRefNames,
       needSageShow: !!out.needSageShow,
-      needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,
         reused: inc ? inc.stats.reusedUnits : 0, reexpanded: inc ? inc.stats.reexpandedUnits : res.units.length, chars: text.length,

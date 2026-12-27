@@ -73,6 +73,7 @@ const LATEX_BUNDLES = [
   ["engine/journals.mjs", "sagebrush-latex-journals.js"],
   ["engine/lists.mjs", "sagebrush-latex-lists.js"],
   ["engine/internals.mjs", "sagebrush-latex-internals.js"],
+  ["engine/redraw.mjs", "sagebrush-latex-redraw.js"],
   ["engine/mathfix.mjs", "sagebrush-latex-math.js"],
   ["names.ts", "sagebrush-latex-names.js"],
   ["engine/natbib.mjs", "sagebrush-latex-natbib.js"],

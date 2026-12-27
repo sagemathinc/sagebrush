@@ -84,6 +84,7 @@ if (!checkOnly) {
     "sagebrush-latex-journals.js",
     "sagebrush-latex-lists.js",
     "sagebrush-latex-internals.js",
+    "sagebrush-latex-redraw.js",
     "sagebrush-latex-math.js",
     "sagebrush-latex-names.js",
     "sagebrush-latex-natbib.js",

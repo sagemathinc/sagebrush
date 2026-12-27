@@ -42,6 +42,8 @@ export class Intern {
 export class BoundError extends Error { constructor(code, detail) { super(code + (detail ? ": " + detail : "")); this.code = code; this.detail = detail; } }
 export class StopError extends Error { constructor() { super("STOPPED"); this.code = "STOPPED"; } }
 
+const NO_CKPT_ENV = /^(?:(?:long|super|x)?tab|array|(?:tikz|ps)?picture|math|displaym|equation|align|flalign|gather|multline|eqnarray|split|cases|\w*matrix|verb|lst|columns)/;
+export const MAX_CKPT = 65536;
 export const DEFAULT_LIMITS = {
   // §8.1: document budget max(B0, k * T) and unit budget max(B1, k * T_u), where T and T_u
   // are the source tokens read so far (each token of the file text counted once per read).
@@ -585,8 +587,7 @@ export class Machine {
   // ---------------- conditionals
   pushCond(kind) { if (this.conds.length >= this.limits.conds) throw new BoundError("E-BOUND-IF"); this.conds.push(kind); }
   // skip tokens of the false branch; stops after \else (want 'else'), at \or (for \ifcase), or after \fi
-  skipBranch(stopAtElse, orCount) {
-    let depth = 0;
+  skipBranch(stopAtElse, orCount, depth = 0) {
     for (;;) {
       const t = this.nextRaw();
       if (t === null) { this.d("E-INCOMPLETE-IF"); return "eof"; }
@@ -600,10 +601,27 @@ export class Machine {
       if (depth === 0 && m.name === "or" && orCount !== undefined) { if (--orCount.n === 0) return "or"; }
     }
   }
-  condResult(b) {
+  // (a number read in a test: an \else, \or or \fi just after it ends the number, not the test, as TeX's \relax there does:
+  //  stopTok, taken away again; one more, in a test that isn't whole, is left out. Then then(what f read, the test's place
+  //  in conds: one begun in the number may still be open above it)
+  condNum(f, then) {
+    const k = this.conds.length; this.pushCond("num");
+    const v = f.call(this), t = this.nextRaw(); if (t !== null && t !== this.stopTok) this.back(t);
+    then.call(this, v, k);
+  }
+  condEnd(t) {
+    const k = this.conds.length - 1; if (!/^num/.test(this.conds[k])) return false;
+    if (this.conds[k] === "num") { this.conds[k] = "num!"; this.pushList([this.stopTok ??= this.csTok("sb@stop"), t]); }
+    return true;
+  }
+  condResult(b, k) {
     if (this.unlessNext) { b = !b; this.unlessNext = false; }
-    this.pushCond("if");
-    if (!b) { const r = this.skipBranch(true); if (r === "else") this.conds[this.conds.length - 1] = "else"; }
+    if (k === undefined) { k = this.conds.length; this.pushCond("if"); } else this.conds[k] = "if";
+    if (!b) this.condSkip(k);
+  }
+  condSkip(k, n) {
+    const open = this.conds.length - 1 - k; this.conds.length = k + 1;
+    if (this.skipBranch(true, n, open) === "else") this.conds[k] = "else";
   }
 
   // ---------------- groups
@@ -663,10 +681,13 @@ export class Machine {
   }
 
   // ---------------- the stomach (main loop)
-  run() {
+  // (true: stopped at a checkpoint, as pause() asked: called again, it goes on from there)
+  run(pause) {
     setCurrentIntern(this.intern);
     for (;;) {
-      if (this.inBody && this.groups.length === this.docLevel) this.maybeCheckpoint();
+      const n = this.checkpoints.length;
+      if (this.inBody && this.groups.length >= this.docLevel) this.maybeCheckpoint();
+      if (pause && this.checkpoints.length > n && pause()) return true;
       const t = this.nextX();
       if (t === null) break;
       this.step(t);
@@ -719,21 +740,25 @@ export class Machine {
     if (f === null || !this.atLineStart(f)) return;
     if (f.ckptChecked === f.pos) return;
     f.ckptChecked = f.pos;
-    if (!this.quiescent()) return;
+    if (!this.openAtCkpt() || !this.quiescent()) return;
     let e = f.text.indexOf("\n", f.pos); if (e < 0) e = f.text.length;
     const next = f.text.slice(f.pos, e);
     const isSection = this.ckptRegex.test(next);
     const isBlank = /^[ \t]*\r?$/.test(next) && this.tokensSinceCkpt >= this.Tmin;
     if (!isSection && !isBlank) return;
-    if ((this.ckptBase || 0) + this.checkpoints.length >= 4096) return;   // unit cap (§8.1), whole document: later candidates coalesce
+    if ((this.ckptBase || 0) + this.checkpoints.length >= MAX_CKPT) return;   // unit cap (§8.1), whole document: later candidates coalesce
     this.makeCheckpoint();
   }
+  // (inside an environment or a \begingroup too, a document's chapters each in one: a group whose whole state is what
+  //  ckGroup keeps. A table's, a formula's, an argument's isn't)
+  openAtCkpt() { for (let i = this.docLevel; i < this.groups.length; i++) { const g = this.groups[i]; if (g.kind !== "semi" && (g.kind !== "env" || NO_CKPT_ENV.test(g.env))) return false; } return true; }
+  ckGroup(g) { return { kind: g.kind, env: g.env, raw: g.raw, bm: g.bm, saved: new Map(g.saved), after: g.after.slice(), ...(g.ctrBack ? { ctrBack: new Map(g.ctrBack) } : {}) }; }
   mainPos() { const f = this.stack.find((x) => x.kind === "file" && x.path === this.mainPath); return f ? f.pos : -1; }
   makeCheckpoint() {
     this.finishUnit(this.checkpoints.length);
     const ck = {
       A: this.A, C: this.C,
-      groups: this.groups.map((g) => ({ kind: g.kind, env: g.env, raw: g.raw, bm: g.bm, saved: new Map(g.saved), after: g.after.slice() })),
+      groups: this.groups.map((g) => this.ckGroup(g)),
       // complete reader state (§7.2): an outer file may be mid-line (e.g. after "\input{x}"); keep its line state
       readers: this.stack.filter((f) => f.kind === "file").map((f) => ({ path: f.path, pos: f.pos, lineStart: f.lineStart ?? f.pos, li: f.li, st: f.st, partial: !this.atLineStart(f), endinput: !!f.endinput })),
       mainPos: this.mainPos(), docLevel: this.docLevel, inBody: this.inBody,
@@ -755,7 +780,7 @@ export class Machine {
   restore(ck, files, delta = 0) {
     this.files = files;
     this.A = ck.A; this.C = ck.C;
-    this.groups = ck.groups.map((g) => ({ kind: g.kind, env: g.env, raw: g.raw, bm: g.bm, saved: new Map(g.saved), after: g.after.slice() }));
+    this.groups = ck.groups.map((g) => this.ckGroup(g));
     this.stack = [];
     for (const r of ck.readers) {
       const text = files.get(r.path);
@@ -773,7 +798,7 @@ export class Machine {
     setCurrentIntern(this.intern);
     this.out = { n: 0, h1: 0x811c9dc5, h2: 0x01000193 }; this.unitOut = { n: 0, h1: 0x811c9dc5, h2: 0x01000193 };   // only unit digests carry meaning
     this.readSet = new Set(); this.writeSet = new Set(); this.tokensSinceCkpt = 0;
-    this.checkpoints = []; this.units = [];
+    this.checkpoints = []; this.units = []; this.backs = this.groups.some((g) => g.ctrBack);
     this.endDocument = false; this.lastNoexpand = false; this.noexpandNext = false; this.unlessNext = false;
     this.logN = ck.logN || 0; this.memBytes = ck.memBytes || 0; this.ckptBase = ck.nCheckpoints || 0;
   }
@@ -838,9 +863,10 @@ export class Machine {
     P.xprim("endinput", function () { const f = this.topFile(); if (f) f.endinput = true; });
     // conditionals
     const C = (name, fn) => P.xprim(name, function () { this.condResult(fn.call(this)); }, true);
+    const N = (name, fn) => P.xprim(name, function () { this.condNum(fn, this.condResult); }, true);
     C("iftrue", () => true); C("iffalse", () => false);
-    C("ifnum", function () { const a = this.scanInt(); const r = this.skipSpacesX(); const b = this.scanInt(); const op = r === null ? 61 : codeOf(r); return op === 60 ? a < b : op === 62 ? a > b : a === b; });
-    C("ifodd", function () { return (this.scanInt() & 1) === 1; });
+    N("ifnum", function () { const a = this.scanInt(), r = this.skipSpacesX(), cs = r !== null && isCs(r); if (cs) this.back(r); const b = this.scanInt(), op = r === null || cs ? 61 : codeOf(r); return op === 60 ? a < b : op === 62 ? a > b : a === b; });
+    N("ifodd", function () { return (this.scanInt() & 1) === 1; });
     C("ifx", function () { const a = this.nextRaw(), b = this.nextRaw(); for (const t of [a, b]) if (t !== null && isCs(t) && this.mean(t) === undefined && !/^@?undefined$/.test(this.intern.name(t))) this.condUnsure?.(); return this.sameMeaning(a, b); });
     C("if", function () { const a = this.nextXNonCs(), b = this.nextXNonCs(); return a.code === b.code; });
     C("ifcat", function () { const a = this.nextXNonCs(), b = this.nextXNonCs(); return a.cat === b.cat; });
@@ -848,19 +874,16 @@ export class Machine {
     C("ifdefined", function () { const t = this.nextRaw(); const m = t === null ? undefined : this.mean(t); if (m === undefined && t !== null && isCs(t)) this.condUnsure?.(); return m !== undefined && !(m.type === "prim" && m.name === "relax" && false); });
     C("ifcsname", function () { let s = ""; for (;;) { const t = this.nextX(); if (t === null) break; if (isCs(t)) { if (this.intern.name(t) === "endcsname") break; continue; } s += String.fromCodePoint(codeOf(t)); } const d = this.getS("m:" + s) !== undefined; if (!d) this.condUnsure?.(); return d; });
     P.xprim("ifcase", function () {
-      const n = this.scanInt(); this.pushCond("case");
-      if (n === 0) return;
-      const r = this.skipBranch(true, { n });
-      if (r === "else") this.conds[this.conds.length - 1] = "else";
+      this.condNum(this.scanInt, function (n, k) { this.conds[k] = "case"; if (n) this.condSkip(k, { n }); });
     }, true);
     P.xprim("unless", function () {
       const t = this.nextRaw(); const m = t === null ? undefined : this.mean(t);
       if (!m || !m.cond || m.name === "ifcase") { this.d("E-UNLESS"); return; }
       this.unlessNext = true; this.back(t);
     });
-    P.xprim("else", function () { const top = this.conds[this.conds.length - 1]; if (!top) { this.d("E-EXTRA-ELSE"); return; } this.skipBranch(false); });
-    P.xprim("or", function () { const top = this.conds[this.conds.length - 1]; if (!top) { this.d("E-EXTRA-OR"); return; } this.skipBranch(false); });
-    P.xprim("fi", function () { if (!this.conds.length) { this.d("E-EXTRA-FI"); return; } this.conds.pop(); this.condPopped?.(); });
+    P.xprim("else", function (t) { if (this.condEnd(t)) return; const top = this.conds[this.conds.length - 1]; if (!top) { this.d("E-EXTRA-ELSE"); return; } this.skipBranch(false); });
+    P.xprim("or", function (t) { if (this.condEnd(t)) return; const top = this.conds[this.conds.length - 1]; if (!top) { this.d("E-EXTRA-OR"); return; } this.skipBranch(false); });
+    P.xprim("fi", function (t) { if (this.condEnd(t)) return; if (!this.conds.length) { this.d("E-EXTRA-FI"); return; } this.conds.pop(); this.condPopped?.(); });
     // --- unexpandable
     P.prim("relax", function () {});
     // (where no number is read, before a length's unit or a register, as in \hspace{\numexpr2*\value{q}\relax pt}, or in text:
