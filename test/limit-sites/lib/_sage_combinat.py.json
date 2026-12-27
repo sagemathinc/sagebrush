@@ -24,7 +24,7 @@
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Compositions.__init__ :: (\"min_length\", min_length), (\"max_length\", max_length), (\"min_slope\", min_slope), (\"max_slope\", max_slope) #0": {
+ "lib/_sage_combinat.py :: Compositions.__init__ :: (\"min_length\", min_length), (\"max_length\", max_length), (\"max_slope\", max_slope) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
@@ -34,7 +34,7 @@
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Compositions.__init__ :: max_length=None, min_slope=None, max_slope=None): #0": {
+ "lib/_sage_combinat.py :: Compositions.__init__ :: max_length=None, min_slope=_NOT_GIVEN, max_slope=None): #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
