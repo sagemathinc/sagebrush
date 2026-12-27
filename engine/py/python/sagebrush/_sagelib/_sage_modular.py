@@ -105,7 +105,7 @@ def _coordinate(c):
     refuses comes back as it is, for the space to judge."""
     if isinstance(c, (int, _Fr)):
         return c
-    if c is None or isinstance(c, (str, tuple, list)) or type(c).__name__ == "_Cusp":
+    if c is None or isinstance(c, (str, tuple, list)) or type(c).__name__ in ("_Cusp", "Decimal"):
         raise TypeError("unable to convert %r to a rational" % (c,))
     if getattr(c, "_lit", None) is not None:
         c = _plain_real(c)
@@ -938,10 +938,9 @@ class _CuspsSet:
         return Cusp(a, b)
 
     def __contains__(self, x):
-        try:
-            return bool(self(x) == x)
-        except (TypeError, ValueError, NotImplementedError, ArithmeticError):
-            return False
+        # (exactly what equals a cusp: a conversion that is refused, or that Cusps(x) makes of a real number, is none)
+        from _parents import _numpy_kind
+        return _numpy_kind(type(x)) != "bool" and Cusp(0)._other(x) is not None
 
     def __eq__(self, other):
         return isinstance(other, _CuspsSet)
@@ -1596,53 +1595,78 @@ class HeckeOperator:
 def _as_constant(K, x):
     """x read as a constant of K, as Sage's comparison of x with a Hecke
     operator over K reads it: None when x isn't of a ring whose constants
-    map to K; else (c,), with c None when x isn't a constant; () for the
-    matrix without entries, which every constant equals.
+    map to K; else (c,), with c None when x isn't a constant; () when every
+    constant equals x, as the matrix without entries and O(q^0).  Every
+    coefficient and entry goes to K first, so 1 + 5*x is 1 over GF(5).
 
     EXAMPLES::
 
         sage: from _sage_modular import _as_constant
-        sage: [_as_constant(QQ, x) for x in [2, 1/2, 2.0, GF(5)(2), 'a', matrix(QQ, 2, 2, 3), matrix(QQ, 0, 0)]]
-        [(2,), (1/2,), None, None, None, (3,), ()]
-        sage: R.<x> = ZZ[]; [_as_constant(GF(7), a) for a in [9, 1/2, R(9), x, QQ['x'](2)]]
-        [(2,), None, (2,), (None,), None]
+        sage: [_as_constant(QQ, x) for x in [2, 1/2, 2.0, GF(5)(2), 'a', matrix(QQ, 2, 2, 3), matrix(QQ, 0, 0), O(QQ[['q']].gen()^0)]]
+        [(2,), (1/2,), None, None, None, (3,), (), ()]
+        sage: R.<x> = ZZ[]; [_as_constant(GF(7), a) for a in [9, 1/2, R(9), x, QQ['x'](2), 7*x + 1, matrix([[1, 7], [0, 8]])]]
+        [(2,), None, (2,), (None,), None, (1,), (1,)]
     """
-    from operator import index
     from sage_all import QQ, ZZ, Rational, parent
     import _parents
-    if isinstance(x, int) or type(x).__module__ == "numpy" and type(x).__name__.startswith(("int", "uint")):
-        return (K(index(x)),)
-    if isinstance(x, _Fr) and not isinstance(x, Rational):
-        return None  # (Python's own)
-    constant, empty = True, False
-    R = parent(x)
-    while True:
-        if _parents._is_a(x, _parents._POLYNOMIALS_SERIES):
-            c = x.constant_coefficient() if hasattr(x, "constant_coefficient") else x[0]
-            constant = constant and bool(x == c)
-            R, x = R.base_ring(), c
-            continue
-        from _sage_ffmat import _shape
+    kind = _parents._numpy_kind(type(x))
+    if isinstance(x, int) or kind in ("int", "bool"):
+        return (K(int(x)),)
+    if kind or isinstance(x, _Fr) and not isinstance(x, Rational) or _parents.in_no_ring(x):
+        return None  # (a Python Fraction is in no ring)
+    from _sage_ffmat import _shape
+
+    def scalars(x):
+        """x's coefficient ring, its constants and what must be 0."""
+        if _parents._is_a(x, _parents._SERIES):
+            R, v = x.parent().base_ring(), x._v
+            return R, [c for i, c in enumerate(x._c) if v + i == 0] or ([] if x._prec is not None and x._prec <= 0 else [R(0)]), [
+                c for i, c in enumerate(x._c) if v + i]
+        if _parents._is_a(x, _parents._POLYNOMIALS):
+            R = x.base_ring()
+            if hasattr(x, "constant_coefficient"):
+                c = x.constant_coefficient()
+                y = x - c
+                return R, [c], y.coefficients() if y else []
+            return R, [x[0]], [c for c in x.list()[1:]]
         s = _shape(x)
         if s is None or s[0] != "matrix":
-            break
-        _, R, rows, ncols = s
-        if len(rows) != ncols:
             return None
-        empty = empty or not ncols
-        x = R(rows[0][0] if ncols else 0)
-        constant = constant and all(bool(a == (x if i == j else 0)) for i, r in enumerate(rows) for j, a in enumerate(list.__iter__(r)))
-    if isinstance(R, type) or not (R is ZZ or R == K or R == QQ and not K.characteristic() or _maps_to(R, K)):
-        return None
-    return () if empty else (K(x) if constant else None,)
+        _, R, rows, n = s
+        if len(rows) != n:
+            return R, None, None
+        rows = [list(list.__iter__(r)) for r in rows]
+        return R, [R(r[i]) for i, r in enumerate(rows)], [R(a) for i, r in enumerate(rows) for j, a in enumerate(r) if i != j]
+
+    def constant(x, R):
+        """None when x's ring doesn't map to K, else () or (c,)."""
+        t = scalars(x)
+        if t is None:
+            if isinstance(R, type) or not (R is ZZ or R == K or R == QQ and not K.characteristic() or _maps_to(R, K)):
+                return None
+            return (K(x),)
+        S, same, zero = t
+        if same is None or constant(S(0), S) is None:
+            return None
+        cs = [c for c in (constant(e, S) for e in same) if c]
+        if any(c and c != (0,) for c in (constant(e, S) for e in zero)) or any(c != cs[0] for c in cs):
+            return (None,)
+        return cs[0] if cs else ()
+
+    return constant(x, parent(x))
 
 
 def _maps_to(R, K):
-    """Whether the ring R is a field or ring of residues or a cyclotomic field inside K, a finite or a cyclotomic field."""
-    from sage_all import QQ
-    if K == QQ or not hasattr(R, "characteristic") or not hasattr(R, "is_exact") or not R.is_exact():
+    """Whether the ring R, not QQ or ZZ, maps to K, a finite or a cyclotomic
+    field: only a ring of residues or finite field of K's characteristic
+    does to the first, and a number field to the second."""
+    from _sage_nf import NumberField_absolute
+    p = K.characteristic()
+    if not p:
+        return isinstance(K, NumberField_absolute) and isinstance(R, NumberField_absolute) and K.has_coerce_map_from(R)
+    if type(R).__name__ not in ("IntegerModRing_", "FiniteField_ext") and not _is_finite_field(R):
         return False
-    return K.has_coerce_map_from(R)
+    return R.characteristic() % p == 0 and K.has_coerce_map_from(R)
 
 
 def _positive_index(n):

@@ -2162,7 +2162,7 @@ class NumberFieldElement(_RationalValue):
         return hash(tuple([hash_key(a) for a in self._c]))
 
     def __eq__(self, other):
-        if type(other).__name__ == "ndarray":
+        if type(other).__name__ == "ndarray" or getattr(type(other), "_no_scalar", False):
             return NotImplemented  # (the array answers for each of its values)
         if type(other).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
             return NotImplemented  # (compared in QQbar, through the field's embedding; without one, unequal)

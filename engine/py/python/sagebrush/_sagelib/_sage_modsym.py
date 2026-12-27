@@ -16,6 +16,7 @@ Farey paths from the right. T_n is Merel's sum over the integer matrices [a, b; 
 d > c >= 0, and its matrix's rows are the images of the basis (Sage's
 matrices act on the right)."""
 from fractions import Fraction as _Fr
+from _parents import _SERIES, _is_a, _numpy_kind
 from math import gcd as _gcd, comb as _comb, lcm as _lcm
 
 # ---- admission: every container this module builds is charged, in
@@ -1727,8 +1728,9 @@ from _sage_modular import (Gamma0, ModularSymbols, _factor, _gamma0_index, _divi
                            _positive_level)
 
 def _is_infinite(x):
-    """Whether x is oo or -oo (the same point of P^1(Q)), not text that says so."""
-    return not isinstance(x, (int, str, float)) and str(x) in ("+Infinity", "-Infinity", "Infinity")
+    """Whether x is oo or -oo (the same point of P^1(Q)), not text that says
+    so, and not SR(oo), an element of the symbolic ring."""
+    return not getattr(x, "_sr_infinity", False) and not isinstance(x, (int, str, float)) and str(x) in ("+Infinity", "-Infinity", "Infinity")
 
 
 def _cusp_fraction(a, b=None):
@@ -1740,6 +1742,8 @@ def _cusp_fraction(a, b=None):
     if b is None:
         # (the usual arguments first)
         if isinstance(a, int):
+            if _numpy_kind(type(a)) == "bool":
+                raise TypeError("unable to convert %r to a cusp" % (a,))  # (NumPy's bool is no integer)
             return int(a), 1
         if type(a).__name__ == "Rational":
             return int(a.numerator()), int(a.denominator())
@@ -1747,10 +1751,12 @@ def _cusp_fraction(a, b=None):
     from _sage_modular import _to_qq
     if a is None:
         raise TypeError("unable to convert None to a cusp")
-    if b is None and isinstance(a, (tuple, list)):
+    if b is None and isinstance(a, (tuple, list)) and not hasattr(a, "base_ring"):
         if len(a) != 2 or None in a:
             raise TypeError("unable to convert %r to a cusp" % (a,))
         return int(ZZ(a[0])), int(ZZ(a[1]))
+    if _is_a(a, _SERIES):
+        raise TypeError("unable to convert %r to a cusp" % (a,))
     if isinstance(a, _Cusp):
         p, q = a._a, a._b
     elif _is_infinite(a):
@@ -1764,6 +1770,8 @@ def _cusp_fraction(a, b=None):
             if callable(getattr(P, "order", None)) and P.order() != P.characteristic():
                 raise
             x = ZZ(a)
+        if not isinstance(x, (int, _Fr)):
+            raise TypeError("unable to convert %r to a cusp" % (a,))
         p, q = int(x.numerator()), int(x.denominator())
     if b is None:
         return p, q
@@ -1787,7 +1795,19 @@ class _Cusp:
         [0, 1/6, 1/4, 1/3, 1/2, Infinity]
         sage: Gamma0(12).cusps()[0].parent()
         Set P^1(QQ) of all cusps
+
+    A cusp is no number: it converts where that is asked for, QQ(c), and
+    is no coefficient or entry of its own accord::
+
+        sage: c = Cusp(1/2); QQ(c), GF(5)(c), vector(QQ, [c]), c in QQ['x'], QQ[['q']](1) == Cusp(1)
+        (1/2, 3, (1/2), False, False)
+        sage: QQ[['q']].gen() + c
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand type(s) for +: 'Series' and '_Cusp'
     """
+
+    _no_scalar = True  # (_parents.in_no_ring)
 
     def __init__(self, a, b=None):
         if type(a) is not int or type(b) is not int:
@@ -1822,11 +1842,14 @@ class _Cusp:
         return Cusps
 
     def _other(self, x):
-        """x as a cusp for a comparison, or None: integers, rational numbers
-        and oo only, as in Sage (Cusp(1/2) == 0.5 is False)."""
+        """x as a cusp for a comparison, or None: integers (NumPy's too),
+        elements of QQ and oo only, as in Sage (Cusp(1/2) == 0.5 is False,
+        and so is Cusp(1/2) == Fraction(1, 2), Python's)."""
         if isinstance(x, _Cusp):
             return x
-        if isinstance(x, (int, _Fr)) or type(x).__name__ == "Rational" or _is_infinite(x):
+        if _numpy_kind(type(x)) in ("int", "bool"):
+            return _Cusp(int(x))
+        if isinstance(x, int) or type(x).__name__ == "Rational" or _is_infinite(x):
             return _Cusp(x)
         return None
 
@@ -1901,6 +1924,12 @@ class _Cusp:
             sage: Cusp(1/2).galois_action(3, 11), Cusp(2/3).galois_action(6, 11), Cusp(0).galois_action(3, 11)
             (1/8, 2/17, 11/4)
 
+        At level 1 there is one cusp only, and the result is Infinity or 0,
+        as Sage chooses them::
+
+            sage: [Cusp(a/7).galois_action(1, 1) for a in (0, 1, 2, -1)]
+            [0, Infinity, 0, Infinity]
+
         In lowest terms, with a positive denominator (Sage 10.10 has -5/-7
         and 0/-1 here)::
 
@@ -1913,7 +1942,9 @@ class _Cusp:
             return self
         if N == 0 or _gcd(t, N) != 1:
             raise ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (t, N))
-        u, v = self._a, self._b * (pow(t, -1, N) if N > 1 else 1)
+        if N == 1:
+            return _Cusp(1, 0) if abs(self._a) == 1 else _Cusp(0)
+        u, v = self._a, self._b * pow(t, -1, N)
         if u == 0:
             u = N if v not in (1, N - 1) else 0
         elif _gcd(u, v) != 1:

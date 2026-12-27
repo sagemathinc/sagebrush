@@ -1695,6 +1695,8 @@ class Series:
             return None
         if _residues(self._R._base) and (isinstance(o, float) or _inexact_parent(o) is not None):
             return None
+        if _parents.in_no_ring(o):
+            return None
         if type(o).__name__ == "MFraction" and self._R._base in (_sa().ZZ, _sa().QQ):
             return None  # (a constant one converts, but QQ(x,y) and QQ[[t]] have no common parent)
         if type(self._R._base).__name__ == "PolynomialRingInexact" and _polynomial(o) and _names(o.parent()) == _names(self._R._base):
@@ -2682,8 +2684,8 @@ class Series:
             sage: s + O(s^3) == s, R([s + O(s^3), 1]) == R([s, 1])  # sagebrush only
             (True, True)
         """
-        if type(o).__name__ in ("ndarray", "HeckeOperator"):
-            return NotImplemented  # (the array answers for each of its values; the operator for constants)
+        if type(o).__name__ == "ndarray" or _parents.in_no_ring(o):
+            return NotImplemented  # (the array answers for each of its values)
         if type(o).__name__ == "MFraction":
             return self._several_variables(o, _parents._op.eq)
         if type(o).__name__ == "FractionFieldElement":

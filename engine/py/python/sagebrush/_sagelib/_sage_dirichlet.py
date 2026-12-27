@@ -792,7 +792,10 @@ class DirichletGroup:
         if self._explicit_root and (not other._explicit_root or self._lam % other._lam):
             return False
         if self._finite or other._finite:
-            return self._base == other._base or (self._finite and other._base is ZZ)
+            if self._base == other._base or self._finite and other._base is ZZ:
+                return True
+            # (the prime field, or Z/pZ, is in every field of its characteristic)
+            return self._finite and other._finite and other._base.order() == other._base.characteristic() == self._base.characteristic()
         if other._base is ZZ:
             return True
         if self._base is ZZ:
