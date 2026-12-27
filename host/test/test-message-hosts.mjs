@@ -466,7 +466,9 @@ for (const offline of [false, true]) {
   let kills = 0; W.dies = (h) => { if (h.dying) return true; if (rnd() > 0.05 || !h.up || W.hosts.filter((x) => x.up).length < N) return false; kills++; h.dying = true; h.M.stop(); queueMicrotask(() => { if (h.up) W.halt(h.i); later(rnd() * 20, () => W.start(h.i)); }); return true; };
   const hosts = [0, 1, 2], pair = () => pick([[0, 1], [0, 2], [1, 2]]), waits = [];
   const later = (ms, f) => waits.push(sleep(ms).then(f));
-  for (let s = 0; s < steps; s++) {
+  // (how many come hangs on what else happens to them, at the moments the machine gives it: it goes on till enough did)
+  const enough = steps / 20, came = () => agents.reduce((n, a) => n + W.hosts[a.i].chats.texts(a.c).length, 0); let s = 0;
+  for (; s < steps || (came() <= enough && s < 5 * steps); s++) {
     const r = rnd(); W.t += rnd() * 4000;
     if (r < 0.45) {
       const a = pick(agents), b = pick(agents.filter((y) => y.i !== a.i)), key = `${a.i}${a.k}>${b.i}${b.k}`;
@@ -502,10 +504,11 @@ for (const offline of [false, true]) {
   const wrong = [...by].filter(([, g]) => { const said = g.came + g.not; return !(said <= g.made + g.maybe && said + g.unsure >= g.made && g.came <= g.made + g.maybe); });
   const order = [], times = new Map(); for (const m of sent) times.set(m.text, (times.get(m.text) ?? 0) + 1);
   for (const b of agents) { const seen = new Map(); for (const t of W.hosts[b.i].chats.texts(b.c)) if (times.get(t) === 1) { const m = sent.find((y) => y.text === t); if ((seen.get(m.key) ?? -1) > m.n) order.push([m.key, t]); seen.set(m.key, m.n); } }
-  const sum = (k) => [...by.values()].reduce((s, g) => s + g[k], 0), all = `${sum("made")} messages in ${steps} steps, seed ${process.env.SEED ?? 1}: ${sum("came")} came, ${sum("not")} said not to have, ${sum("unsure")} not known, killed ${kills} times as it was said`;
+  const sum = (k) => [...by.values()].reduce((s, g) => s + g[k], 0), all = `${sum("made")} messages in ${s} steps, seed ${process.env.SEED ?? 1}: ${sum("came")} came, ${sum("not")} said not to have, ${sum("unsure")} not known, killed ${kills} times as it was said`;
   if (process.env.WHY) { const c = {}; for (const [, g] of by) for (const s of g.says) { const w = String(s).replace(/@\S+|\d+|"[^"]*"/g, "_").slice(0, 90); c[w] = (c[w] ?? 0) + 1; } for (const a of agents) for (const t of W.hosts[a.i].chats.notices(a.c)) { const w = "notice " + t.replace(/@\S+|\d+|"[^"]*"/g, "_").slice(0, 160); c[w] = (c[w] ?? 0) + 1; } console.log(c, Math.round(performance.now())); }
   ok(!left(), `at random: nothing is left waiting (${all})`, W.hosts.map((h) => h.M.held().length));
-  ok(!wrong.length && sum("came") > steps / 20, "…each came once, or it was said that it didn't: never both, neither or twice", [wrong.length, wrong.slice(0, 3)]);
+  ok(!wrong.length, "…each came once, or it was said that it didn't: never both, neither or twice", [wrong.length, wrong.slice(0, 3)]);
+  ok(sum("came") > enough, "…and enough came for that to say something", [sum("came"), enough]);
   ok(!order.length, "…and those from one agent to another came in their order", order.slice(0, 5));
   W.end();
 }
