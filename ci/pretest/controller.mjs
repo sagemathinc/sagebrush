@@ -74,8 +74,10 @@ export const SPLITS = {
 //  estimate, instead of its timeout.  from: what they are.  It holds only without a median of its own, for medians
 //  recorded before `since`, for as many runs, and for a timeout no longer than the one here; else the job weighs its
 //  timeout, as any without a median, and the row can go)
-// (web-artifacts-hosts: web-artifacts ran its suites until Dec 26 2026, and its median still counts them until the refresh)
+// (web-artifacts-hosts: web-artifacts ran its suites until Dec 26 2026, and its median still counts them until the refresh;
+//  web-artifacts-files the same, Dec 27 2026)
 export const ESTIMATES = {
+  "web-artifacts-files": { since: "2026-12-27", timeout_minutes: 20, runs: 1, minutes: 10.6, from: "its 17 suites, 8.4 minutes two at a time by their medians in ten of web-artifacts' runs of Dec 27, and 2.2 of setup and builds" },
   "web-artifacts-hosts": { since: "2026-12-26", timeout_minutes: 20, runs: 1, minutes: 7.9, from: "its six suites, 5.1 minutes on 4 CPUs, two at a time, and 2.8 of setup and builds, in web-artifacts' run of Dec 25" },
 };
 export function estimated(j, { durations = DURATIONS, estimates = ESTIMATES } = {}) {

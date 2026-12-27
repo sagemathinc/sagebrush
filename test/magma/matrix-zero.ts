@@ -88,7 +88,9 @@ test("a matrix over another ring is in a collection by the values of its entries
   ]);
 });
 
-test("a collection of matrices of two rings, which Magma doesn't make, holds its own elements", () => {
-  same(["[X, Y]", "[Y, X]", "{X, Y}", "{@ X, Y @}", "{* Y, X *}"].map((c) => [
-    `X := Matrix(Integers(), 1, 2, [0, 0]); Y := Matrix(Rationals(), 1, 2, [1/2, 0]); S := ${c}; X in S; Y in S;`, "true\ntrue"]));
+test("matrices of one shape over two rings, not square, are in no collection", () => {
+  const seq = "Runtime error in [ ... ]: No valid universe containing all elements";
+  same(([["[X, Y]", seq], ["[Y, X]", seq], ["{X, Y}", "Runtime error in { ... }: Cannot coerce argument 2 into the universe"],
+    ["{@ X, Y @}", "Runtime error in {@ ... @}: Cannot coerce argument 2 into the universe"]] as [string, string][]).map(([c, out]) => [
+    `X := Matrix(Integers(), 1, 2, [0, 0]); Y := Matrix(Rationals(), 1, 2, [1/2, 0]); S := ${c};`, out]));
 });
