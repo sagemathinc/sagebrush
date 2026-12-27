@@ -7,6 +7,7 @@
 import { addressOf, BROWSER_PLACE, parse, placeNames, placeOf, resolve } from "./address.ts";
 import { addressableName } from "../cloud-volume/location.ts";
 import { locations, registerLocation } from "./locations.ts";
+import { wantLines, lineView } from "../agents/page/to-line.ts";
 import * as host from "../../host/src/address.ts";
 
 let fails = 0, checks = 0;
@@ -83,6 +84,31 @@ for (const a of ["browser:/n.md", `${CLOUD}:/My files/Shared/q.txt`, "lite:/etc/
   r = resolve("sb://browser/data%3Ax", [B]);
   ok(r.shown === "browser:/data:x" && r.path === "/data:x", "…another colon in a link's name is fine", r.shown);
   ok(addressOf(C1, "trash:abc") === null && addressOf(C1, "Trash/x") === null, "addressOf a path that isn't absolute (a Trash path) is null, never the volume's root");
+}
+
+// No view was ready in time. The next view must not even be asked where to draw a mark.
+{
+  const later = globalThis.setTimeout, now = Date.now, start = now(), timers = [];
+  try {
+    globalThis.setTimeout = (f, ms) => { timers.push({ f, ms }); };
+    for (let i = 0; i < 50; i++) {
+      const path = `/note${i}.md`, v = lineView("chat", "machine:m1", path, () => null);
+      wantLines("chat", "machine:m1", path, [2, 2]);
+      v.off();
+    }
+    Date.now = () => start + 20500;
+    for (const { f, ms } of timers) if (ms <= 20500) f();
+    let asked = 0;
+    for (let i = 0; i < 50; i++) {
+      const v = lineView("chat", "machine:m1", `/note${i}.md`, () => { asked++; return null; });
+      v.drawn();
+      v.off();
+    }
+    ok(!asked, "unclaimed lines expire after 20 seconds without a view", asked);
+  } finally {
+    globalThis.setTimeout = later;
+    Date.now = now;
+  }
 }
 
 console.log(`\n${checks - fails}/${checks} passed`);

@@ -1,0 +1,4 @@
+The precision's Cholesky factor by reversed rows and columns (`from_precisions`) is adapted from
+`_compute_precision_cholesky_from_precisions` of scikit-learn 1.9.1's `sklearn/mixture/_gaussian_mixture.py`, and
+`lib/_packs/mixtures_gmm_em.py` (the starts, the checks of given parameters and their messages, the choice among several
+starts) from that file and `sklearn/mixture/_base.py` (BSD-3-Clause).

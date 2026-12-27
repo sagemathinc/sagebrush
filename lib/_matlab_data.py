@@ -631,6 +631,12 @@ _MOV_CELL = 40
 # (a moving statistic's arrays for each element: the data's copies, the counts, the accumulators and one offset's
 # shifted values and masks)
 _MOV_ELEMENT = 160
+# (offsets times elements, and 300 for each offset's own cost, from which a moving sum, mean or variance asks the kernel of
+# engine/algo-windows-roll-moments: there the loop takes as long as the kernel's first call.  Whether it is loaded already
+# doesn't count, so that a call gives the same digits each time)
+_MOV_KERNEL = 300_000
+# (elements from which fillmissing asks the kernel of engine/algo-frames-fill: below, the loop here takes less than fetching it)
+_FILL_KERNEL = 10_000
 
 
 def _missing_admit(A, what, axis, *others, fill=True, slices=False, extra=0):
@@ -1032,7 +1038,7 @@ def fillmissing_(nargout, A, *args):
         # (a window reaching past the data's ends is cut there anyway, so it is never longer than the data: the same
         # result, with a moving median's work, each element's window sorted, bounded by the data's length)
         wins = (min(kb, max(Lw - 1, 0)), min(kf, max(Lw - 1, 0)))
-        if method == "movmedian":
+        if method == "movmedian" and _mov_kernel("median", Lw, Lw, *wins) is None:
             extra = (wins[0] + wins[1] + 1) * Lw * _MOV_CELL
     _missing_admit(A, "fillmissing", dim, *(o for o in (param, sp, loc) if o is not None and not _istext(o)), extra=extra)
     miss = _missing_locations(A, loc)
@@ -1083,11 +1089,15 @@ def fillmissing_(nargout, A, *args):
         if cls not in ("double", "single"):
             raise _err("fillmissing: a complex fill value for data of class %s is not supported in Sagebrush." % cls)
         F = F.astype(np.complex128)
-    out = F.copy()
-    tf = np.zeros(F.shape, dtype=bool)
-    for c in range(R):
-        if not Fm[:, c].any():
-            continue
+    out, tf, left = F.copy(), np.zeros(F.shape, dtype=bool), Fm.any(axis=0)
+    if F.size >= _FILL_KERNEL and method in ("previous", "next", "nearest", "linear") and left.any():
+        # (a compiled kernel fills the columns it can; without it, below)
+        try:
+            from _packs.frames_fill import fillmissing
+            out, tf, left = fillmissing(F, Fm, None if sp is None else t, method, endv, maxgap) or (out, tf, left)
+        except (ImportError, MemoryError, RuntimeError):
+            pass
+    for c in np.flatnonzero(left).tolist():
         p = consts[c] if method == "constant" else (wins if method in ("movmean", "movmedian") else None)
         out[:, c], tf[:, c] = _fill_vector(F[:, c], Fm[:, c], t, method, p, endv, maxgap)
     res = _from_front(out, how)
@@ -1148,8 +1158,9 @@ def _quantile_impl(x, p, rest, scale, fname):
     out = np.zeros((P.size, F.shape[1]))
     for c in range(F.shape[1]):
         col = F[:, c]
-        S = np.sort(col[~np.isnan(col)])  # (NaN: missing)
-        out[:, c] = _quantiles(S, P)
+        S = col[~np.isnan(col)]  # (NaN: missing)
+        large = np._large_rows(S, "between", P, -0.5, 0)
+        out[:, c] = _quantiles(np.sort(S) if large is None else large, P)
     d = _m._dims(x)
     if dim is None and len(d) == 2 and min(d) <= 1 and P.size > 1:
         # (a vector A, no dim: Q has p's orientation, as the page says, a vector "with the
@@ -1241,6 +1252,25 @@ def _mov_args(args, fname, takes_w):
     return w, axis, omit, ends
 
 
+# (a moving minimum, maximum or median is the packs' kernel's from this many window elements on: below, the arrays here take
+# less than loading it)
+_MOV_ORDER = 200_000
+
+
+def _mov_kernel(stat, n, L, kb, kf):
+    """the packs' moving minimum, maximum and median, for n elements in vectors of length L, or None where the window is
+    small or there is no kernel (no connection): then _moving computes it here, in time and, for a median, memory that
+    grow with the window"""
+    if stat not in ("max", "min", "median") or n * (min(kb, L) + min(kf, L) + 1) < _MOV_ORDER:
+        return None
+    try:
+        from _packs import windows_roll_order
+        windows_roll_order.ready()
+        return windows_roll_order.moving
+    except (ImportError, RuntimeError):
+        return None
+
+
 def _moving(A, kb, kf, stat, w, omit, ends):
     """stat over each window [i-kb, i+kf] down axis 0 of A (L-by-R)"""
     L, R = A.shape
@@ -1255,6 +1285,18 @@ def _moving(A, kb, kf, stat, w, omit, ends):
     if stat == "prod" and isinstance(ends, complex) and not np.iscomplexobj(A):
         return _moving_prod(A, kb, kf, omit, ends)
     real = not np.iscomplexobj(A)
+    if (stat in ("sum", "mean", "var", "std") and real and not isinstance(ends, complex)
+            and min(kb + kf + 1, 2 * L) * (R and A.size + 300) >= _MOV_KERNEL):
+        try:
+            from _packs.windows_roll_moments import moving
+            res = moving(A, kb, kf, stat, w, omit, ends)
+            if res is not None:
+                return res
+        except (ImportError, MemoryError, RuntimeError):
+            pass  # (no connection, or no room for it: the loop over the window's offsets below)
+    kernel = _mov_kernel(stat, A.size, L, kb, kf) if real else None
+    if kernel is not None:
+        return kernel(A, kb, kf, stat, omit, ends, _m._median_middle)
     fill = ends == "fill" or not isinstance(ends, str)
     if fill:
         # (Endpoints "fill" or a value: the nonexisting elements are NaN (-Inf for movmax, Inf for
@@ -1480,16 +1522,23 @@ def _mov_fill_copies(n, nb):
 
 def _mov_admit(x, fname, dims, axis, kb, kf, ends, median):
     """the moving statistic's work admitted before any copy of x: each element's arrays, and for a median each element's
-    window, cut at the data's length, sorted (with a fill, the copies of the fill value sorted with it)"""
+    window, cut at the data's length, sorted (with a fill, the copies of the fill value sorted with it) where it isn't the
+    packs' kernel that finds it"""
     n = _m._numel(x)
     L = dims[axis] if axis < len(dims) else 1
     need = n * _MOV_ELEMENT
     if median and not (ends == "discard" and kb + kf > L - 1):
         cb, cf = min(kb, max(L - 1, 0)), min(kf, max(L - 1, 0))
         rows = cb + cf + 1
-        if not isinstance(ends, str) and not _math.isnan(ends):
-            rows += _mov_fill_copies(rows, kb - cb + kf - cf)
-        need += rows * n * _MOV_CELL
+        filled = not isinstance(ends, str) and not _math.isnan(ends)
+        if _mov_kernel("median", n, L, kb, kf) is not None:
+            # (the kernel says what it needs itself; here only the data with the fill value around it, at most 5 L long,
+            # and the two middle values over all of that)
+            need += n * _MOV_ELEMENT if filled else 0
+        else:
+            if filled:
+                rows += _mov_fill_copies(rows, kb - cb + kf - cf)
+            need += rows * n * _MOV_CELL
     _m._admit_bytes(need, "%s of %d elements" % (fname, n))
 
 
@@ -1558,20 +1607,12 @@ def zscore_(nargout, X, flag=None, dim=None):
     while M.ndim <= max(axes):
         M = M.reshape(M.shape + (1,))
     ax = tuple(axes)
-    n = _m._prod([M.shape[a] for a in axes])
-    den = max(n - 1, 1) if w == 0 else max(n, 1)
-    if n:
-        mu, dev, k = _centred(M, ax)
-    else:
-        mu = np.full([1 if a in ax else s for a, s in enumerate(M.shape)], np.nan)
-        dev, k = M - mu, np.zeros(mu.shape, dtype=np.int64)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        sigma = np.sqrt(np.sum((dev * np.conj(dev)).real, axis=ax, keepdims=True) / den) if n else mu.real.copy()
-        Z = dev / np.where(sigma == 0, 1.0, sigma)
+    import _matlab_rescale
+    Z, mu, sigma = _matlab_rescale.zscore(M, int(w), ax)
     cls = _cls(X)
     if nargout <= 1:
         return _out(Z, cls)
-    return [_out(Z, cls), _out(mu, cls), _out(_shifted(sigma, -k) if np.any(k) else sigma, cls)]
+    return [_out(Z, cls), _out(mu, cls), _out(sigma, cls)]
 
 
 def _centred(M, ax, ok=None, constant=True):
@@ -1706,10 +1747,9 @@ def _col_std(F, ok, n):
 @_bi("rescale")
 def rescale_(nargout, A, *args):
     """R = rescale(A, l, u, 'InputMin', m, 'InputMax', M): A's elements scaled linearly to [l, u] (0 and 1 by default)
-    by the least and greatest of A's elements (NaN aside) unless given, results held to [l, u]; l, u, m and M
-    compatible with A (a row: by column, a column: by row); constant data gives l, or NaN when [l, u] holds an
-    infinity (MATLAB's rescale page), and an infinite extremum NaN everywhere.  single data gives single, all else
-    double"""
+    by the least and greatest of A's elements (NaN aside) unless given; l, u, m and M compatible with A (a row: by
+    column, a column: by row).  The arithmetic and its rules: lib/_matlab_rescale.py.  single data gives single, all
+    else double"""
     args = list(args)
     bounds = []
     while args and not _istext(args[0]):
@@ -1732,48 +1772,19 @@ def rescale_(nargout, A, *args):
     if np.iscomplexobj(_m._arr(A)) if _m._isnumlike(A) else True:
         raise _err("First argument must be a real numeric or logical array.", "MATLAB:rescale:InvalidA")
     M = _md(A)
-    with np.errstate(invalid="ignore"):
-        fin = M[~np.isnan(M)]
     lo, hi = (_real_data(_md(b), "rescale", "in its bounds") for b in bounds) if bounds else (np.zeros((1, 1)), np.ones((1, 1)))
-    if "inputmin" in opts:
-        m = _real_data(_md(opts["inputmin"]), "rescale", "in its bounds")
-    else:
-        m = np.full((1, 1), fin.min() if fin.size else _math.nan)
-    if "inputmax" in opts:
-        Mx = _real_data(_md(opts["inputmax"]), "rescale", "in its bounds")
-    else:
-        Mx = np.full((1, 1), fin.max() if fin.size else _math.nan)
+    given = [_real_data(_md(opts[k]), "rescale", "in its bounds") if k in opts else None for k in ("inputmin", "inputmax")]
+    # (an N-D size's trailing ones)
+    lo, hi, m, Mx = (b if b is None or b.ndim >= M.ndim else b.reshape(b.shape + (1,) * (M.ndim - b.ndim)) for b in [lo, hi] + given)
+    import _matlab_rescale
     try:
-        shape = np.broadcast_shapes(*(t.shape + (1,) * (M.ndim - t.ndim) if t.ndim < M.ndim else t.shape for t in (M, lo, hi, m, Mx)))
-    except ValueError:
-        raise _err("rescale: the bounds must be compatible with the size of A.")
-    if tuple(shape) != M.shape:
-        raise _err("rescale: the bounds must be compatible with the size of A.")
-    if np.any(lo > hi):
-        raise _err("Lower bound argument must be less than or equal to the upper bound argument.",
-                   "MATLAB:rescale:OutMinGreaterThanOutMax")
-    with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
-        # (elements outside [m, M] are held to [l, u] at the end, which is the page's setting them to m or M first)
-        X = M
-        # (the range's width over the data's, times each element's distance from the minimum, then held to [l, u]: of the
-        # forms tried, the one closest to MATLAB's results (observed MATLAB R2026b, 2026-11-24); a range so narrow that
-        # its reciprocal overflows gives NaN at the minimum and u elsewhere, as MATLAB's)
-        R = lo + (X - m) * ((hi - lo) / (Mx - m))
-        # (an interval so wide that u - l overflows, as [-1e308, 1e308]: its half-width, doubled at the end)
-        wide = np.isinf(hi - lo) & np.isfinite(lo) & np.isfinite(hi)
-        if np.any(wide):
-            R = np.where(wide, lo + (X - m) * ((hi / 2 - lo / 2) / (Mx - m)) * 2, R)
-        R = np.where(np.isnan(R), R, np.minimum(np.maximum(R, lo), hi))
-        # (where the range overflows, as for [-1e308 1e308], scaled by the extrema's largest magnitude first; an
-        # infinite extremum makes every element NaN, as MATLAB's do, observed MATLAB R2026b, 2026-11-24)
-        big = np.isinf(Mx - m) & np.isfinite(m) & np.isfinite(Mx)
-        if np.any(big):
-            sc = np.maximum(np.abs(m), np.abs(Mx))
-            R = np.where(big, lo + (X / sc - m / sc) / (Mx / sc - m / sc) * (hi - lo), R)
-        R = np.where(np.isinf(m) | np.isinf(Mx), _math.nan, R)
-        flat = (Mx == m) & ~np.isnan(M)
-        R = np.where(flat, np.where(np.isinf(lo) | np.isinf(hi), _math.nan, lo + np.zeros(R.shape)), R)
-    return _out(np.broadcast_to(R, M.shape), _cls(A))
+        R = _matlab_rescale.rescale(M, lo, hi, m, Mx)
+    except ValueError as e:
+        if "l must not exceed u" in str(e):
+            # (the identifier MATLAB R2026b printed, 2026-11-24, test/matlab-prep.test.ts; the words are ours)
+            raise _err(str(e), "MATLAB:rescale:OutMinGreaterThanOutMax")
+        raise _err(str(e))
+    return _out(R, _cls(A))
 
 
 _NORMALIZE_METHODS = ("zscore", "norm", "scale", "range", "center", "medianiqr")

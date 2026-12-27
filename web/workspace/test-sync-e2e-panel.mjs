@@ -592,6 +592,15 @@ try {
     // (turned off here and on again: this browser's keys are here, so it is only sync, asked in words of its own)
     r = await P.ev(`(async () => { click("Turn off sync here"); await wait(() => !pn.owner.client && seen().includes("Turn on sync…")); const off = seen(); confirmed.length = 0; click("Turn on sync…"); const on = await wait(() => !!pn.owner.client); return { off, on, sealed: !!pn.owner.client?.opts?.e2e?.keys, confirmed }; })()`);
     ok(r.on && r.sealed && r.confirmed.length === 1 && /^Turn on sync\?\n1 data file \(5 B\) will be encrypted and uploaded/.test(r.confirmed[0]), "off here and on again: asked once, no new setup, a client with the keys again", r);
+    // (this browser's files become My files' copy, as the Agents page makes them: no sync to turn on, and where they are instead)
+    r = await P.ev(`(async () => {
+      const mine = async (v) => { await new Promise((ok, no) => { const tx = pn.w.ws.transaction("meta", "readwrite"), s = tx.objectStore("meta"); v ? s.put(v, "myfiles-keys") : s.delete("myfiles-keys"); tx.oncomplete = ok; tx.onerror = () => no(tx.error); }); pn.owner.nudge("off"); };
+      await mine({ account: "a".repeat(64), vid: "v", at: Date.now(), held: [] });
+      const said = await wait(() => !pn.owner.client && !!document.querySelector("#box a[href='/agents/']")); await new Promise((r) => setTimeout(r, 300));
+      const out = { said, seen: seen(), text: text(), link: document.querySelector("#box a[href='/agents/']")?.textContent };
+      await mine(null);
+      return { ...out, back: await wait(() => seen().includes("Turn on sync…") || !!pn.owner.client) }; })()`);
+    ok(r.said && r.link === "Open the Agents page" && r.text.split("My files keeps these files in Cloud").length === 2 && !r.seen.some((b) => /^Turn o/.test(b)) && !/not in this browser/.test(r.text) && r.seen.includes("Approve a new device…") && r.back, "a browser whose files My files keeps: that, once, with the way to the Agents page; no Turn on sync, and its devices still here", r);
     await P.ev(`endPanel().then(() => true)`);
     // (an account whose sync was on before encryption: the same one button)
     await sentNow();
@@ -680,7 +689,7 @@ try {
     await new Promise((r) => setTimeout(r, 1500));
     ok(await Q.ev(`(async () => { const [p] = await pendingN(); return (await fetch("/api/sync/v1/e2e/enroll/" + p.session + "/4")).status; })()`) === 404, "other digits: asked again, and nothing is approved");
     await typeCode(r.codes.n);
-    await P.until(`dlgText().includes("choose They match in the new browser")`, 20000);
+    await P.until(`dlgText().includes('click "They match" in the new browser')`, 20000);
     // (SEC A C1/N1: E approved, and N still posts no phase 5 and keeps no commit before its own person's tap)
     await new Promise((r) => setTimeout(r, 2500));
     const before = await Q.ev(`(async () => { const s = bigOf(); const p = await pendingN(); const session = p[0]?.session; const m = session ? (await fetch("/api/sync/v1/e2e/enroll/" + session + "/5")).status : null; return { p: p.map((x) => ({ phase: x.phase, commit: !!x.commit })), m, dev: !!(await deviceOf("ENR")) }; })()`);

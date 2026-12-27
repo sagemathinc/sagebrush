@@ -24,6 +24,8 @@ TYPES = ("logical", "integer", "double", "complex", "character")
 def _atomic(v, what):
     if v is NULL or isinstance(v, RVector):
         return v
+    if isinstance(v, Sym) and what == "as.character()":
+        return RVector("character", [v.name])
     raise NotSupported("%s of this kind of value" % what)
 
 
@@ -103,6 +105,35 @@ def names_(sess, call, args):
 
 # ---------------------------------------------------------------- [ and $
 
+# (classes whose x[] is x here: the part one-index, which reads other classes' x[], leaves them to their own code)
+_WHOLE = frozenset(("Date", "difftime", "factor", "POSIXt", "Dlist"))
+_PLAIN = frozenset(("names", "dim", "dimnames"))
+
+
+def _assigning(call):
+    """Whether `[` reads as a step of an assignment, whose call it then has: names(m[1:2]) <- v."""
+    return isinstance(call.fn, Sym) and call.fn.name in ("<-", "<<-", "=")
+
+
+def _by_part(*args):
+    from .rare import by_part
+    return by_part(*args)
+
+
+def _odd_index(i):
+    return "a complex index" if isinstance(i, RVector) else "this kind of index"
+
+
+def _under_class(sess, call, x, i):
+    """x[i] of the numbers x under a factor, a date or a time difference: what base's own `[` doesn't read is refused,
+    never read by the part, which doesn't know the class."""
+    if i is not NULL and (not isinstance(i, RVector) or i.type == "complex"):
+        raise NotSupported(_odd_index(i))
+    if x.attrs and set(x.attrs) != {"names"}:
+        raise NotSupported("`[` of a vector with attributes other than names")
+    return index(sess, call, [(None, x), (None, i)])
+
+
 def index(sess, call, args):
     """x[i], read-only (`[<-` is A1.5's)."""
     from .frames import index_df, is_df
@@ -114,7 +145,7 @@ def index(sess, call, args):
     from .factors import is_factor
     if is_factor(args[0][1]) and dims(args[0][1]) is None:
         return _index_factor(sess, call, args)
-    drop = None
+    given = args
     if dims(args[0][1]) is None and any(name == "drop" for name, _ in args[1:]):
         # (drop = is `[`'s own argument, never a subscript: x[, drop = TRUE] of a vector is x; a factor's drop = TRUE
         # keeps only the levels its elements use.  Only the first drop = is the argument: a second is a subscript,
@@ -128,24 +159,38 @@ def index(sess, call, args):
     if len(args) > 2:
         x = args[0][1]
         if dims(x) is not None and set(x.attrs) <= {"dim", "dimnames"}:
-            return _matrix_element(x, args[1:], call)
+            from .mat import matrix_element
+            cell = matrix_element(x, args[1:], call)
+            return cell if cell is not None else _by_part(sess, call, given, "indexing a matrix by row and column")
         if isinstance(x, RVector) and "dim" in (x.attrs or {}):
-            raise NotSupported("indexing an array")
+            return _by_part(sess, call, given, "indexing an array")
+        if (not isinstance(x, (RVector, RList, Lang)) or has_class(x, "table")) and not _assigning(call):
+            # (NULL, a function or a name, whose rules are the part's: NULL[1, 2] is NULL; and a summary's or a table's
+            # second drop =, an error of its own)
+            return _by_part(sess, call, given, "`[` of this kind of value")
         raise RError("incorrect number of dimensions", call)
     if isinstance(args[0][1], RList):
         from .lists import index_list
         return index_list(args[0][1], args[1][1] if len(args) > 1 else MISSING, call)
-    x = _atomic(args[0][1], "`[`")
+    x = args[0][1]
     if x is NULL:
         return NULL
+    if not isinstance(x, RVector):
+        return _by_part(sess, call, given, "`[` of this kind of value")
     i = args[1][1] if len(args) > 1 else MISSING
     if i is MISSING:
+        # (a step of an assignment, x[][1] <- v, has all of x too)
+        if x.attrs and not _PLAIN.issuperset(x.attrs) and not any(has_class(x, name) for name in _WHOLE) \
+                and not _assigning(call):
+            return _by_part(sess, call, given, "`[` of a vector with attributes other than names")
         return x
     if has_class(x, "Date") or has_class(x, "difftime"):
         from .dates import bare, one_extent_kept, restore
-        return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
+        return restore(one_extent_kept(_under_class(sess, call, bare(x), i), x), x)
     if x.attrs and set(x.attrs) != {"names"}:
-        raise NotSupported("`[` of a vector with attributes other than names")
+        return _by_part(sess, call, given, "`[` of a vector with attributes other than names")
+    if i is not NULL and (not isinstance(i, RVector) or i.type == "complex"):
+        return _by_part(sess, call, given, _odd_index(i))
     n = len(x.data)
     names = _names(x)
     # (the whole peak, before any position is computed: no index takes more than max(n, length(i)) positions,
@@ -222,7 +267,7 @@ def _index_factor(sess, call, args):
             picked = RVector("integer", x.data, names)
         else:
             try:
-                picked = index(sess, call, [(None, RVector("integer", x.data, names)), (None, i)])
+                picked = _under_class(sess, call, RVector("integer", x.data, names), i)
             except RError as err:
                 if err.call is call:
                     err.call = default_call
@@ -251,22 +296,6 @@ def _index_factor(sess, call, args):
         remap = {c: j + 1 for j, c in enumerate(used)}
         return make([None if c is None else remap[c] for c in codes], [levels[c - 1] for c in used], ordered,
                     picked_names)
-
-
-def _matrix_element(x, subscripts, call):
-    from .mat import dims
-    if len(subscripts) != 2 or any(name is not None for name, _ in subscripts):
-        raise NotSupported("matrix indexing with additional arguments")
-    row, col = (v for _, v in subscripts)
-    if not all(isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1
-               and v.data[0] is not None and math.isfinite(v.data[0]) and v.data[0] >= 1 for v in (row, col)):
-        raise NotSupported("indexing a matrix by row and column")
-    i, j = int(row.data[0]), int(col.data[0])
-    nr, nc = dims(x)
-    if i > nr or j > nc:
-        raise RError("subscript out of bounds", call)
-    with mem.reserve(1, x.type):
-        return RVector(x.type, [x.data[(j - 1) * nr + i - 1]])
 
 
 def _positions(i, x, call):
