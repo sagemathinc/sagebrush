@@ -3114,6 +3114,8 @@ def handle(name, cls=None, pv=None, imports=None, top=False, file=False, own=Non
             return h
     try:
         h.target = builtin_in(_handle_target(name, file), cls)
+        if file and type(h.target) is Builtin:
+            h.target = _path_files().in_file(h.target, (cls, pv, imports, top, file))
     except Exception:
         pass
     return h
@@ -12071,22 +12073,10 @@ def cell2mat_(c):
     return cp(items[0])
 
 
-def _local_fn(name):
-    """(the function of the name in the file whose code is running, the program's or a path file's, or None; whether it
-    is a path file): the nearest frame that is no library's"""
-    f = _sys._getframe(1)
-    while f is not None and "_mpath" not in f.f_globals and f.f_code.co_filename.endswith(".py"):
-        f = f.f_back
-    file = f is not None and "_mpath" in f.f_globals
-    v = (f.f_globals if file else _workspace()).get("_k_" + name if name in _PYKW else name)
-    return v if type(v) is Function else None, file
-
-
 def _fn_arg(f):
     if _istext(f):
         name = _text(f)
-        own, file = _local_fn(name)
-        return (own or fnf(name)) if file else fn(name)
+        return fn(name)
     if _iscallable(f):
         return f
     raise _err("Expected a function handle.")
@@ -12332,7 +12322,7 @@ def _feval_note(t):
 def feval_(nargout, f, *args):
     t = _istext(f) and _text(f).strip()
     fh = t and _not_local(t)
-    if fh and _local_fn(t)[0] not in (None, fh):
+    if fh and type(_workspace().get(t)) is Function:
         _feval_note(t)
     return (fh or _fn_arg(f)).call(nargout, list(args))
 

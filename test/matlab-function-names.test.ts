@@ -55,12 +55,12 @@ test("feval of a name says nothing where it calls what the name is", () => {
 test("a name given to a function called by its handle is looked up in the file that calls", () => {
   // (each file's own functions first, never another file's: Codex round 1 on #25897)
   const ext = ["function ext()", "S = sparse([0 2]); f = @spfun; disp(full(spfun('sin', S))), disp(full(f('sin', S)))",
-    "g = @arrayfun; disp([arrayfun('sin', 2) g('sin', 2) arrayfun('min', 2) g('min', 2)])",
+    "g = @arrayfun; disp([arrayfun('sin', 2) g('sin', 2) arrayfun('min', 2) g('min', 2)])", "disp([isequal(g, @arrayfun) isequal(g, @feval)]), disp(class(g)), disp(func2str(g)), back(g)",
     "f = @feval; x = [2 3]; disp([sum(x) feval(@sum, x) f('sum', x)]), disp([min(x) feval(@min, x) f('min', x)])", "end",
     "function r = min(x)", "r = -2;", "end"].join("\n");
   const r = run(["ext()", "f = @feval; g = @arrayfun; disp([f('sum', [2 3]) g('sum', 4) f('min', [2 3])])",
-    "function r = sin(x)", "r = 10*x;", "end", "function r = sum(x)", "r = -1;", "end"], { "ext.m": ext });
-  assert.deepEqual(r, { out: ["0 0.9093", "0 0.9093", "0.9093 0.9093 -2.0000 -2.0000", "5 5 5", "-2 -2 2", "5 -1 2"], err: [note("min"), note("sum")] });
+    "function r = sin(x)", "r = 10*x;", "end", "function r = sum(x)", "r = -1;", "end"], { "ext.m": ext, "back.m": "function back(h)\ndisp([h('sin', 2) h('min', 2) isequal(h, @arrayfun)])\nend" });
+  assert.deepEqual(r, { out: ["0 0.9093", "0 0.9093", "0.9093 0.9093 -2.0000 -2.0000", "1 0", "function_handle", "arrayfun", "0.9093 -2.0000 1.0000", "5 5 5", "-2 -2 2", "5 -1 2"], err: [note("min"), note("sum")] });
 });
 
 test("feval of a nested function's name that is another's too calls the other, and says so", () => {

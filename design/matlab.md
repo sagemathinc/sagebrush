@@ -200,10 +200,13 @@ built so far.
   numbers;
 - local functions anywhere in the file are defined before the script's
   statements run;
-- `feval` of a local function's name: its page says to use a handle for a
-  local function "instead of the function name". So where another function
-  has the name too, `feval('std', x)` calls that one, and a warning on stderr
-  says so once for each name. No page says which of the two MATLAB calls;
+- `feval` of a local or nested function's name: its page says to use a handle
+  for one "instead of the function name". So where another function has the
+  name too, `feval('std', x)` calls that one, and a warning on stderr says so
+  once for each name. No page says which of the two MATLAB calls;
+- a handle to a built-in that takes a function's name as text (`f = @spfun`),
+  made in a function file, looks the name up as that file's code does,
+  wherever the handle is called (`in_file` in lib/_matlab_files.py);
 - **nested functions** (in a file whose functions end with `end`) are Python
   closures, defined first in their parent's body. A variable a nested
   function uses is shared, as a `nonlocal`, when a function it is nested in
