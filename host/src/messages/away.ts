@@ -116,6 +116,8 @@ export function openAway(c: Core, others: Others | undefined) {
   const held = (id: string) => c.state().held.filter((m) => m.host === id && !m.over && !cut.has(m.id)), still = (m: Held) => c.state().held.find((x) => x.id === m.id && !x.over), pairOf = (m: Held) => `${m.from}>${m.to}@${m.host}`;
   /** Those that went and aren't there, by an answer since this host started: known to wait here only. */
   const back = new Set<string>();
+  /** A retry may ask about the same message as a reconnect. Only an answer about the latest attempt counts. */
+  const attempts = new Map<string, { pending: boolean }>();
   /** It may be there: its answer didn't come. */
   const maybe = (m: Held) => !!m.went && !m.there && !back.has(m.id);
   const change = (ids: Set<string>, to: Partial<Held>) => { const st = c.state(); c.commit({ ...st, held: st.held.map((m) => (ids.has(m.id) ? { ...m, ...to } : m)) }); };
@@ -138,7 +140,7 @@ export function openAway(c: Core, others: Others | undefined) {
       else st.sentAway = { ...Object.fromEntries(Object.entries(st.sentAway ?? {}).filter(([k]) => c.sends.has(k))), [key]: sent };
     }
     try { c.commit({ ...st, held: line ? st.held.map((x) => (x.id === m.id ? { ...x, over: line } : x)) : st.held.filter((x) => x.id !== m.id) }); } catch (e) { log(`[messages] what became of ${m.id} couldn't be recorded (${(e as Error).message})`); if ("ok" in r) tell(m.id, r); return false; }
-    back.delete(m.id); soon.delete(m.id);
+    back.delete(m.id); soon.delete(m.id); attempts.delete(m.id);
     if ("ok" in r) { tell(m.id, r); return true; }
     log(`[messages] ${m.id} from @${m.from} to ${at} ${how}: ${r.no}`);
     if (line) say(m.id, false); else tell(m.id, r);
@@ -170,11 +172,15 @@ export function openAway(c: Core, others: Others | undefined) {
   /** Ask a host what became of these. False: it can't say now. */
   async function ask(id: string, l: Held[]): Promise<boolean> {
     for (let i = 0; i < l.length; i += ASK_MAX) {
-      const part = l.slice(i, i + ASK_MAX), got = (await others!.call(id, "peer.became", { messages: part.map((m) => ({ id: m.id, to: m.to })) }, CALL_MS)).result?.states;
+      const part = l.slice(i, i + ASK_MAX).filter((m) => !attempts.get(m.id)?.pending);
+      if (!part.length) continue;
+      const sent = part.map((m) => attempts.get(m.id)), got = (await others!.call(id, "peer.became", { messages: part.map((m) => ({ id: m.id, to: m.to })) }, CALL_MS)).result?.states;
       if (!Array.isArray(got) || got.length !== part.length) return false;
-      const lost = part.filter((m, k) => got[k] === null && still(m));
+      // "It isn't here" from before it went says nothing about where it is now.
+      const current = (m: Held, k: number) => sent[k] === attempts.get(m.id) && still(m);
+      const lost = part.filter((m, k) => got[k] === null && current(m, k));
       if (lost.length) { try { if (lost.some((m) => still(m)!.there)) change(new Set(lost.map((m) => m.id)), { there: undefined }); } catch (e) { log(`[messages] ${(e as Error).message}`); return false; } for (const m of lost) back.add(m.id); }
-      part.forEach((m, k) => { if (got[k] && still(m)) settle(still(m)!, got[k]); });
+      part.forEach((m, k) => { if (got[k] && current(m, k)) settle(still(m)!, got[k]); });
     }
     return true;
   }
@@ -195,7 +201,12 @@ export function openAway(c: Core, others: Others | undefined) {
     if (!m.went) try { change(new Set([m.id]), { went: true }); m = still(m)!; } catch (e) { return { later: `it couldn't be kept on this host (${(e as Error).message})`, all: true }; }
     const pair = pairOf(m), before = held(id).filter((x) => x.there && pairOf(x) === pair).at(-1);
     back.delete(m.id);
-    const r = await others!.call(id, "peer.message", { id: m.id, from: m.from, tags: both.map((t) => tagAs(id, t)), to: m.to, text: c.mask(m).text, ...(before ? { after: before.id } : {}) }, Math.min(CALL_MS, (m.expires ?? Infinity) - now())), x = r.result;
+    const attempt = { pending: true };
+    attempts.set(m.id, attempt);
+    let r: Reply;
+    try { r = await others!.call(id, "peer.message", { id: m.id, from: m.from, tags: both.map((t) => tagAs(id, t)), to: m.to, text: c.mask(m).text, ...(before ? { after: before.id } : {}) }, Math.min(CALL_MS, (m.expires ?? Infinity) - now())); }
+    finally { attempt.pending = false; }
+    const x = r.result;
     if (!still(m)) return { no: "it isn't held any more." };
     const is = settle(m, x);
     if (is) return is;

@@ -286,6 +286,39 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   ok(/^Held/.test(s) && f.heldAway.length === 1 && !f.paused, "one that was stopped writes nothing over what the next one has kept", [s, f.heldAway.length, f.paused]);
   W.end();
 }
+// A retry asks about a message whose turn was dropped. Its answer comes after the reconnect sent it again.
+{
+  let wait;
+  const W = await two(undefined, { wait: () => wait?.() }), a = W.agent(0, 0), b = W.agent(1, 0, ["t"], true), [A, B] = W.hosts;
+  const send = () => W.send(0, a, "a-1-0@big-server", "send it once");
+  await send(); B.chats.restart();
+  let release;
+  W.eat = (_, __, method) => {
+    if (method === "peer.became" && !release) wait = () => new Promise((r) => { release = r; wait = null; });
+    if (method === "peer.message") chmodSync(A.dir, 0o500);
+  };
+  const retry = send();
+  await until(() => !!release);
+  await W.on(0, 1);
+  chmodSync(A.dir, 0o700);
+  release(); await retry; W.part(0, 1);
+  ok(B.chats.texts(b).join() === "send it once" && !held(A) && A.chats.notices(a).length === 1 && /may not have been delivered/.test(A.chats.notices(a)[0]), "a late answer from before the resend can't say it wasn't delivered on unlink", [B.chats.texts(b), A.chats.notices(a)]);
+  W.end();
+}
+// A second send asks about the first while it's on the way. The hosts part as soon as it arrives.
+{
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts;
+  const send = () => W.send(0, a, "a-1-0@big-server", "on the way");
+  let release;
+  W.slow = (_, __, method) => method === "peer.message" && new Promise((r) => { release = r; });
+  W.eat = (_, __, method) => { if (method === "peer.message") W.part(0, 1); };
+  const first = send();
+  await until(() => !!release);
+  const retry = await send();
+  release(); const result = await first;
+  ok(/already held/.test(retry) && /isn't known whether/.test(result) && B.chats.texts(b).join() === "on the way" && !held(A), "a retry while the first is on its way can't say it wasn't delivered on unlink", [retry, result, B.chats.texts(b)]);
+  W.end();
+}
 // A shorter file (the queue) can still be written while the delivery history can't.
 {
   const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts, to = "a-1-0@big-server", rates = join(A.dir, "rates.json");
@@ -296,6 +329,19 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   W.t += 1000; await W.start(0);
   const retry = await W.send(0, a, to, "four");
   ok(/^Delivered/.test(sent) && /already/.test(retry) && B.chats.texts(b).join() === "one,two,three,four" && !held(A) && !A.chats.notices(a).length, "only the history write failed: a retry after a restart knows it was delivered, and sends nothing", [sent, retry, B.chats.texts(b)]);
+  W.end();
+}
+{
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts, rates = join(A.dir, "rates.json");
+  const send = async (text) => { await W.send(0, a, "a-1-0@big-server", text); B.chats.finish(b); };
+  const saved = (file) => JSON.parse(readFileSync(join(A.dir, file), "utf8")).data;
+  mkdirSync(rates);
+  await send("first"); W.t += 20_000; await send("second");
+  const left = Object.values(saved("agents.json").sentAway ?? {}).map((x) => x.id);
+  ok(left.join() === W.messages(0)[1].params.id, "while the history can't be written only unexpired receipts stay with the queue", left);
+  rmdirSync(rates); await send("third");
+  const ids = Object.values(saved("rates.json").sends).map((x) => x.id);
+  ok(!saved("agents.json").sentAway && ids.length === 2 && left.every((id) => ids.includes(id)), "once the history is written it has both recent deliveries and the queue has no receipts", ids);
   W.end();
 }
 // ================= given: held, or known as sent, at any moment
@@ -322,7 +368,10 @@ for (const offline of [false, true]) {
   await W.on(0, 1); W.off(0, 1);
   const r = await W.send(0, a, "a-1-0@big-server", "discard this");
   chmodSync(A.dir, 0o500); W.part(0, 1); chmodSync(A.dir, 0o700);
-  await W.join(0, 1); if (!offline) await W.on(0, 1);
+  await W.join(0, 1); if (!offline) {
+    await W.on(0, 1);
+    ok(!held(A) && A.chats.notices(a).length === 1, "the reconnect alone recorded the discard and said it before shutdown", [held(A), A.chats.notices(a)]);
+  }
   W.halt(0); await W.start(0); if (offline) await W.on(0, 1);
   ok(/^Held/.test(r) && !held(A) && !B.chats.texts(b).length && A.chats.notices(a).length === 1 && /wasn't delivered: that host doesn't work with this one any more/.test(A.chats.notices(a)[0]), `relinked after a failed write, then the sender restarted ${offline ? "offline" : "online"} before its next retry: discarded once and said once`, [r, B.chats.texts(b), A.chats.notices(a)]);
   W.end();
