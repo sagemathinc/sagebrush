@@ -829,6 +829,19 @@ def _integer_exponent(n):
     raise TypeError("the exponent %r is not an integer" % (n,))
 
 
+def _residue_order(f):
+    """The key of f in GF(p)(x), p an odd prime below 46341, in Sage's order: the numerator, then the monic
+    denominator, each by its degree, then its residues from the constant term up.
+
+    EXAMPLES::
+
+        sage: x = GF(5)['x'].gen(); 1/x < 1, 1/x < x, sorted([x/(x + 1), 1/(x + 1), 2*x/x, 1/x, (x + 1)/1, 2*x/1])
+        (False, True, [1/x, 1/(x + 1), 2, 2*x, x/(x + 1), x + 1])
+    """
+    u = 1 / f._den.leading_coefficient()
+    return [(len(c), c) for c in ([int(a * u) for a in g.list()] for g in (f._num, f._den))]
+
+
 class FractionFieldElement:
     """A quotient of polynomials in lowest terms, the denominator monic
     (over a field; over ZZ the gcd, content included, is cancelled).
@@ -1261,7 +1274,7 @@ class FractionFieldElement:
         if type(o).__name__ == "_SeriesPolynomial" or type(o).__name__ == "Series" and not _tower(self):
             return NotImplemented
         if not (_parents._is_a(o, _parents._OF_POLYNOMIALS) or type(o).__name__ == "Series"
-                or isinstance(o, (int, _F)) or _parents._is_a(o, _parents._ALGEBRAIC)):
+                or isinstance(o, (int, _F)) or type(o).__name__ == "IntegerMod" or _parents._is_a(o, _parents._ALGEBRAIC)):
             return NotImplemented
         from _sage_order import _relations
         test = _relations[op]
@@ -1285,6 +1298,9 @@ class FractionFieldElement:
             a, b = _pair(self, o, op)
             if b is None:
                 return NotImplemented
+            B = a._num.base_ring()
+            if type(B).__name__ == "IntegerModRing_" and 2 < B.characteristic() < 46341 and B.is_field():
+                return test(_residue_order(a), _residue_order(b))
         return test(a._num * b._den, b._num * a._den)
 
     def __lt__(self, o): return self._order(o, "<")
