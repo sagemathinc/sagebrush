@@ -232,6 +232,15 @@ const { store, core, put, PASS, volumeStore, saveIn, copyOf } = await workshop(r
   ok(once && readdirSync(other).length === 0 && r.missing === 2 && r.files === 1 && readFileSync(join(T, "e/c"), "utf8") === "e/c\n", "a folder that's changed for a link while its files are written: nothing goes through it, and they're counted as missing", [r, readdirSync(other)]);
 }
 {
+  // …and with a link there to where the folder went: what was in it already stays, and no more goes through it
+  const v = await store.volume(), D = join(root, "went"), T = join(root, "went-back"), far = join(root, "went-far");
+  for (const n of ["d/a", "d/b"]) put(D, n, `${n}\n`);
+  await saveIn(v, D);
+  let once = false;
+  const r = await restore({ folder: T, password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(v, "ro"), core, progress: ({ files }) => { if (once || files !== 1) return; once = true; renameSync(join(T, "d"), far); symlinkSync(far, join(T, "d")); } });
+  ok(once && readdirSync(far).length === 1 && r.files === 1 && r.missing === 1, "a folder moved away after its first file, with a link to it in its place: the next one isn't put there, and nothing is left beside it", [r, readdirSync(far)]);
+}
+{
   // large files, each fetched by itself: the one before is in its place before the next is asked for, and a disk that's
   // full by then ends it there
   const v = await store.volume(), D = join(root, "big"), T = join(root, "big-back"), bytes = randomBytes(20 << 20);
@@ -250,9 +259,9 @@ const { store, core, put, PASS, volumeStore, saveIn, copyOf } = await workshop(r
 }
 {
   // the work for a file doesn't grow with its folder: what the core asks for, of each file that's put back, and compared
-  const per = async (n) => {
-    const v = await store.volume(), D = join(root, `large${n}`), T = join(root, `large${n}-back`), seen = { bytes: 0, calls: 0 };
-    for (let i = 0; i < n; i++) put(D, `d/in/file-${i}`, randomBytes(3000));
+  const per = async (n, size) => {
+    const v = await store.volume(), D = join(root, `large${n}-${size}`), T = join(root, `large${n}-${size}-back`), seen = { bytes: 0, calls: 0 };
+    for (let i = 0; i < n; i++) put(D, `d/in/file-${i}`, randomBytes(size));
     await saveIn(v, D);
     const of = (repo) => Object.fromEntries(Object.entries(repo).map(([k, f]) => [k, (...a) => { const get = a.at(-1); return f(...a.slice(0, -1), async (...x) => { const b = await get(...x); seen.calls++; seen.bytes += b.length; return b; }); }]));
     const counted = { ...core, open: async (...a) => of(await core.open(...a)) }, out = [];
@@ -263,7 +272,10 @@ const { store, core, put, PASS, volumeStore, saveIn, copyOf } = await workshop(r
     }
     return { out, same: readdirSync(join(T, "d/in")).length === n && readFileSync(join(T, "d/in/file-7")).equals(readFileSync(join(D, "d/in/file-7"))) };
   };
-  const few = await per(200), many = await per(2000);
-  ok(few.same && many.same && many.out[0].back === 2000 && many.out[1].had === 2000 && many.out.every((x, i) => x.bytes < few.out[i].bytes + 500 && x.calls <= few.out[i].calls), "ten times the files in a folder: no more work for each, put back or found there", [few.out, many.out]);
+  // (…also of files so small that hundreds share a pack)
+  for (const [size, n] of [[3000, 200], [200, 100]]) {
+  const few = await per(n, size), many = await per(10 * n, size);
+  ok(few.same && many.same && many.out[0].back === 10 * n && many.out[1].had === 10 * n && many.out.every((x, i) => x.bytes < few.out[i].bytes + 500 && x.calls <= few.out[i].calls), `ten times the files of ${size} bytes in a folder: no more work for each, put back or found there`, [few.out, many.out]);
+  }
 }
 done();

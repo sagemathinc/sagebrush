@@ -1358,6 +1358,36 @@ fn a_folder_is_read_once_for_its_files() {
     }
 }
 
+// Small files share a pack that's fetched whole: once for all that are read in turn. And what's kept between reads leaves a
+// repository one that another thread may have.
+#[test]
+fn a_small_pack_is_read_once_for_its_files() {
+    fn anywhere<T: Send + Sync>() {}
+    anywhere::<sagebrush_cloud_core::Repo>();
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let (mut core, _, _) = fresh_core(b"small");
+    let asked = Cell::new(0);
+    let mut fetch = async |key: String| {
+        asked.set(asked.get() + disk(root, &key)?.len());
+        disk(root, &key)
+    };
+    let mut per = Vec::new();
+    for n in [100, 1000] {
+        let of = |i: u32| change(&format!("d/f{i}"), Some(pattern(150, n + i)));
+        let one = run(core.edit(None, (0..n).map(of).collect(), "", 1, &mut fetch));
+        save(root, &one);
+        run(core.load_index(one.index.clone(), &mut fetch));
+        asked.set(0);
+        for i in 0..n {
+            let p = format!("d/f{i}");
+            assert!(run(core.read(&one.snapshot, &p, &mut fetch)) == pattern(150, n + i));
+        }
+        per.push(asked.get() / n as usize);
+    }
+    assert!(per[1] < per[0] + 500, "{per:?} bytes for each");
+}
+
 // Many index files made one: rustic finds the repository whole by that one alone, and every version reads as before.
 #[test]
 fn many_index_files_made_one() {

@@ -198,9 +198,9 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
   const drop = (p: (typeof parts)[number]) => { try { shut(p); } catch {} try { rmSync(p.tmp, { force: true }); } catch {} };
   const over = (f: File) => { doneFiles++; doneBytes += f.size; tell(); };
   const failed = (f: File, e: unknown) => { ends(e); leave(f); over(f); };
-  /** …in its place, now that it's on the disk. (With another folder there by now, or a link, it isn't found there, and stays
-   *  out.) */
-  const put = (p: (typeof parts)[number]) => { shut(p); moveNoReplace(p.tmp, join(p.dir, name(p.f)), (step) => o.disk?.(step.startsWith("probe:") ? "probe" : "name", p.f.path)); };
+  /** …in its place, now that it's on the disk. (Not through a link that's in the folder's place by now, even one that leads to
+   *  where the folder went; and with another folder there it isn't found.) */
+  const put = (p: (typeof parts)[number]) => { shut(p); if (realpathSync(p.dir) !== p.dir) throw new FsError("not a folder here"); moveNoReplace(p.tmp, join(p.dir, name(p.f)), (step) => o.disk?.(step.startsWith("probe:") ? "probe" : "name", p.f.path)); };
   /** It ends before the last: what's written is put in its place still, or taken away. (The disk says only once that it lost
    *  something of a file: one that it's asked about already isn't asked about again.) */
   const finish = () => { for (const p of parts.splice(0)) try { if (p.asked) throw 0; fsyncSync(p.fd); put(p); } catch { drop(p); } };

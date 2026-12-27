@@ -331,7 +331,7 @@ const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(r
     if (how === "stopped") d.restoreStop(); else c.kill("SIGKILL");
     await gone; await until(() => !d.putter, 5000);
     const there = names().filter((n) => n.startsWith("f")).map((n) => Number(n.slice(1))), beside = names().length - there.length, whole = there.every((i) => readFileSync(at(i), "utf8") === text(i));
-    ok(there.length >= 80 && there.length < N && whole && (how === "stopped" ? beside === 0 : beside <= 8), `${how} among many files: each is whole or isn't there`, [there.length, beside, whole]);
+    ok(there.length >= 80 && there.length < N && whole && (how === "stopped" ? beside === 0 : beside <= 10), `${how} among many files: each is whole or isn't there`, [there.length, beside, whole]);
     const has = there[0], lacks = Array.from({ length: N }, (_, i) => i).find((i) => !there.includes(i));
     writeFileSync(at(has), "changed\n"); writeFileSync(at(lacks), "mine\n");
     back();

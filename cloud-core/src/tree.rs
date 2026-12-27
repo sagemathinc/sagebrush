@@ -1,16 +1,15 @@
 use crate::{
     Error::*,
     Fetch, Key, Result,
-    pack::{self, Cache, Index, Kind, MIB, Staged, Writer},
+    pack::{self, Cache, Index, Kind, MIB, Small, Staged, Writer},
     valid_id,
 };
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 const VOLUME: &str = "/volume";
 const FILE_LIMIT: usize = 64 * MIB; // cloud-core.ts MAX_FILE_BYTES
@@ -198,24 +197,32 @@ impl Node {
     }
 }
 
+// What a repository keeps between two reads: held for a moment only, never while something is fetched.
+fn held<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 pub struct Repo {
     key: Key,
     index: Index,
     // The folder a file was read of last: its snapshot, its path, and what's in it. A folder's list is one blob, however
     // many files it has: read again for each of them, a large folder's would take days. (A snapshot never changes, so it's
     // never out of date.)
-    last: RefCell<Option<(String, String, Rc<Tree>)>>,
+    last: Mutex<Option<(String, String, Arc<Tree>)>>,
+    // …and the small packs its files were in.
+    small: Mutex<Small>,
 }
 impl Repo {
     pub fn new(key: Key) -> Self {
         Self {
             key,
             index: Index::default(),
-            last: RefCell::default(),
+            last: Mutex::default(),
+            small: Mutex::default(),
         }
     }
     pub async fn load_index(&mut self, ids: Vec<String>, fetch: &mut impl Fetch) -> Result<()> {
-        self.last.take();
+        held(&self.last).take();
         self.index = Index::load(&self.key, fetch, ids).await?;
         Ok(())
     }
@@ -321,18 +328,17 @@ impl Repo {
         path: &str,
         fetch: &mut impl Fetch,
         cache: &mut Cache,
-    ) -> Result<Option<Rc<Tree>>> {
-        if let Some((of, at, tree)) = &*self.last.borrow()
+    ) -> Result<Option<Arc<Tree>>> {
+        if let Some((of, at, tree)) = &*held(&self.last)
             && of == id
             && at == path
         {
             return Ok(Some(tree.clone()));
         }
-        self.last.take(); // (let go of before the next one comes)
-        let tree = self.folder(id, path, fetch, cache).await?.map(Rc::new);
+        held(&self.last).take(); // (let go of before the next one comes)
+        let tree = self.folder(id, path, fetch, cache).await?.map(Arc::new);
         if let Some(tree) = &tree {
-            self.last
-                .replace(Some((id.into(), path.into(), tree.clone())));
+            *held(&self.last) = Some((id.into(), path.into(), tree.clone()));
         }
         Ok(tree)
     }
@@ -349,7 +355,7 @@ impl Repo {
     }
     pub async fn read(&self, id: &str, path: &str, fetch: &mut impl Fetch) -> Result<Vec<u8>> {
         check(path)?;
-        let mut cache = Cache::default();
+        let mut cache = Cache::with(std::mem::take(&mut *held(&self.small)));
         let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
         let tree = self
             .beside(id, dir, fetch, &mut cache)
@@ -359,7 +365,9 @@ impl Repo {
         if n.kind != "file" {
             return Err(Unsupported);
         }
-        self.bytes(n.size, &n.content, fetch, &mut cache).await
+        let bytes = self.bytes(n.size, &n.content, fetch, &mut cache).await?;
+        *held(&self.small) = cache.small();
+        Ok(bytes)
     }
 
     // Whether the snapshot has a file at `path` with exactly these bytes: its chunk list is that of `bytes`, cut where
