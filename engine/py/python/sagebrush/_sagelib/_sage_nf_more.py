@@ -1019,9 +1019,10 @@ def _abs_at(K, a, i, bits):
 class ElementMethods:
     """The methods of NumberFieldElement."""
 
-    def _prime_powers(self):
+    def _prime_powers(self, generators=True):
         """[(p, e), ...]: a generator p of each prime ideal that divides the ideal (self), and its exponent, negative
-        for one of the denominator; an ArithmeticError where such a prime ideal isn't principal."""
+        for one of the denominator; an ArithmeticError where such a prime ideal isn't principal. Without generators
+        p is that ideal: the exponents are known where no generator is found."""
         K = self._K
         if not self:
             raise ArithmeticError("factorization of 0 is not defined")
@@ -1029,7 +1030,7 @@ class ElementMethods:
         for P, e in K.ideal(K(self)).factor():
             if not P.is_principal():
                 raise ArithmeticError("%s has no factorization into primes: its prime ideal %s is not principal" % (self, P))
-            g = P.gens_reduced()
+            g = P.gens_reduced() if generators else (P,)
             if len(g) != 1:
                 raise NotImplementedError("a generator of %s is not available in sagebrush yet" % (P,))
             out.append((g[0], e))

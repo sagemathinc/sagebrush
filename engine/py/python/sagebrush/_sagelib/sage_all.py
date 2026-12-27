@@ -4176,7 +4176,7 @@ def is_squarefree(n):
         return bool(n)  # (a unit of its field, as an inexact number)
     if kind == "NumberFieldElement":
         # (in its own field, where a prime number may be a square)
-        return bool(n) and all(e == 1 for _, e in n._prime_powers())
+        return bool(n) and all(e == 1 for _, e in n._prime_powers(False))
     if kind == "Expression":
         if n == 0:
             return False
@@ -4661,12 +4661,24 @@ def _rounded_gcd(args, listed, op):
     python = [_of_python(a) for a in args]
     if not listed and len(args) != 2:
         raise TypeError("%s takes two numbers or a list" % op)
-    if listed:
-        if op == "lcm" and any(p and _inexact_number(a) for p, a in zip(python, args)):
-            raise AttributeError("a Python or NumPy float or complex has no lcm")
-        r, f = ZZ(int(op == "lcm")), gcd if op == "gcd" else lcm
+    if listed and op == "gcd":
+        # (in their common field first: RDF takes 1/2 and a float)
+        args = [_in_real_field(a) for a in args]
+        P = sum(args).parent()
+        r = ZZ(0)
         for a in args:
-            r = f(r, a)
+            r = gcd(r, P(a))
+        return r
+    if listed:
+        r = ZZ(1)
+        for p, a in zip(python, args):
+            if p and _inexact_number(a):
+                # (a Python or NumPy float is only taken in by the real or complex number before it)
+                P = r.parent() if hasattr(r, "parent") else ZZ
+                if P in (ZZ, QQ) or not _takes_in(P, a):
+                    raise AttributeError("a Python or NumPy float or complex has no lcm")
+                a = P(a)
+            r = lcm(r, a)
         return r
     a, b = (_in_real_field(x) for x in args)
     if python[1] and _inexact_number(args[1]) and not _takes_in(a.parent(), args[1]):
@@ -4714,6 +4726,12 @@ def gcd(*args):
     listed = len(args) == 1
     if listed:
         args = tuple(args[0])
+    if set(map(type, args)) == {int}:
+        # (by far the most frequent arguments, before every other question)
+        if len(args) == 2 and _engine_size(*args, _ENGINE_GCD_MIN_BITS):
+            return int(_zz("zz_gcd", *args)["g"], 16)
+        return _math.gcd(*args)
+    if listed:
         if len(args) == 1 and _residue(args[0]):
             return _residues().residue_gcd(args[0], args[0].parent()(0))
     if len(args) == 2 and _of_residues(args):
@@ -4776,6 +4794,9 @@ def lcm(*args):
     listed = len(args) == 1
     if listed:
         args = tuple(args[0])
+    if set(map(type, args)) == {int}:
+        return _math.lcm(*args)
+    if listed:
         if len(args) == 1 and _residue(args[0]):
             return _residues().residue_lcm(args[0].parent()(1), args[0])
     if (listed or len(args) > 2) and _of_residues(args):
@@ -4927,6 +4948,8 @@ def xgcd(a, b=None):
         sage: g, s, t = xgcd(-3^700 * 5^9, (2^1200 + 1) * 5^9); g, s % 10^9, t % 10^9
         (1953125, 556519018, 105071947)
     """
+    if type(a) is int and type(b) is int:
+        return _xgcd_int(a, b)
     if b is None:
         if _poly_like(a) or _other_ring(a):
             raise TypeError("xgcd takes a list or two elements, not only %s" % (a,))  # (its coefficients aren't a list)
@@ -4942,6 +4965,9 @@ def xgcd(a, b=None):
                 return (ZZ(1), 1 / x)
             if _inexact_number(x) or _parents._numpy_kind(type(x)) or isinstance(x, (int, _Fraction)) or type(x).__name__ in _ALGEBRAIC:
                 x, zero = _in_real_field(x), ZZ(0)
+            elif not x and (_poly_like(x) or type(x).__name__ == "PolynomialInexact"):
+                P = x.parent()
+                return (x, P(int(P.characteristic() > 0 or P.base_ring() is ZZ)))
             elif hasattr(x, "_is_rational") or _poly_like(x):
                 zero = x.parent()(0)
             else:

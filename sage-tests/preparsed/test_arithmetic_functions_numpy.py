@@ -1,5 +1,5 @@
 # Generated from ../test_arithmetic_functions_numpy.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_3p5 = RealNumber('3.5'); _sage_const_3p1 = RealNumber('3.1'); _sage_const_11 = Integer(11); _sage_const_3 = Integer(3); _sage_const_12 = Integer(12); _sage_const_2p6 = RealNumber('2.6'); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_2p0 = RealNumber('2.0'); _sage_const_2p5 = RealNumber('2.5'); _sage_const_6 = Integer(6); _sage_const_20 = Integer(20); _sage_const_1 = Integer(1); _sage_const_5 = Integer(5)# Arithmetic functions of NumPy's numbers.
+_sage_const_3p5 = RealNumber('3.5'); _sage_const_3p1 = RealNumber('3.1'); _sage_const_11 = Integer(11); _sage_const_3 = Integer(3); _sage_const_12 = Integer(12); _sage_const_2p6 = RealNumber('2.6'); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_2p0 = RealNumber('2.0'); _sage_const_2p5 = RealNumber('2.5'); _sage_const_6 = Integer(6); _sage_const_20 = Integer(20); _sage_const_1 = Integer(1); _sage_const_5 = Integer(5); _sage_const_4p0 = RealNumber('4.0')# Arithmetic functions of NumPy's numbers.
 import numpy as np
 
 def row(label, f):
@@ -41,3 +41,10 @@ row('xgcd(np.float32(2.5),4)', lambda: xgcd(np.float32(_sage_const_2p5 ),_sage_c
 row('ZZ(5).mod(np.int64(-3))', lambda: ZZ(_sage_const_5 ).mod(np.int64(-_sage_const_3 )))
 row('radical(np.int64(12))', lambda: radical(np.int64(_sage_const_12 )))
 row('number_of_divisors(np.int64(12))', lambda: number_of_divisors(np.int64(_sage_const_12 )))
+row('gcd([1/2,np.float64(4)])', lambda: gcd([_sage_const_1 /_sage_const_2 ,np.float64(_sage_const_4 )]))
+row('gcd([1/2,np.float32(4)])', lambda: gcd([_sage_const_1 /_sage_const_2 ,np.float32(_sage_const_4 )]))
+row('gcd([2.0,np.float64(4)])', lambda: gcd([_sage_const_2p0 ,np.float64(_sage_const_4 )]))
+row('gcd([4.0,np.float32(6)])', lambda: gcd([_sage_const_4p0 ,np.float32(_sage_const_6 )]))
+row('lcm([RDF(6),np.float64(4)])', lambda: lcm([RDF(_sage_const_6 ),np.float64(_sage_const_4 )]))
+row('lcm([2.0,np.float64(4)])', lambda: lcm([_sage_const_2p0 ,np.float64(_sage_const_4 )]))
+row('lcm([2.0,np.int64(4)])', lambda: lcm([_sage_const_2p0 ,np.int64(_sage_const_4 )]))

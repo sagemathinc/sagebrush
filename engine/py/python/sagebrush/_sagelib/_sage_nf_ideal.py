@@ -1579,6 +1579,43 @@ def _prime_data(f, p):
     return _nf().primes_above(list(f), p)
 
 
+def _prime_data_large(K, p):
+    """[(e, f, pi), ...]: the primes (p, pi) of K above a prime p of 2^32 or more, which the engine doesn't take. By
+    Dedekind's theorem they are the (p, g(t)) for the factors g^e modulo p of the minimal polynomial of an integral t
+    with p not dividing the index of Z[t]: the generator, or in a quadratic field the second element of an integral
+    basis 1, t. In the order of the engine's (and PARI's): by the coefficients of g in 0, ..., p - 1.
+
+    TESTS::
+
+        sage: x = polygen(QQ, 'x'); K.<a> = NumberField(x^3 - 2); p = 10^10 + 19
+        sage: [(P.gens(), P.residue_class_degree()) for P in K.primes_above(p)]
+        [((10000000019, a - 1194152191), 1), ((10000000019, a^2 + 1194152191*a - 4231366076), 2)]
+        sage: K.<a> = QuadraticField(2); [P.gens() for P in K.primes_above(2^32 + 15)], K.primes_above(p)
+        ([(4294967311, a + 1946282673), (4294967311, a - 1946282673)], [Fractional ideal (10000000019)])
+        sage: p = 2^32 + 15; K.<s> = NumberField(x^2 - 2*p^2); [P.norm() for P in K.primes_above(p)]
+        [4294967311, 4294967311]
+    """
+    from _sage_nf import _sa
+    t, f = K.gen() * K._d, K._f
+    if K._nfdata()["index"] % p == 0:
+        t = next((b for b in K.integral_basis() if b._c[1]), None) if K.degree() == 2 else None
+        if t is None:
+            return None
+        f = t.minpoly().list()
+    F = _sa().GF(p)
+    out = []
+    for g, e in _sa().PolynomialRing(F, "x")([F(int(c)) for c in f]).factor():
+        c = [int(a) for a in g.list()]
+        out.append((c[::-1], int(e)))
+    data = []
+    for c, e in sorted(out):
+        pi = K(0)
+        for a in c if len(c) <= K.degree() else ():
+            pi = pi * t + (a - p if 2 * a > p else a)
+        data.append((e, len(c) - 1, pi or K(p)))  # (an inert one is (p))
+    return data
+
+
 def _sort_primes(ps):
     # Sage (PARI's idealprimedec) lists the primes above p by residue degree
     return sorted(ps, key=lambda P: (P._f, -P._e))
@@ -1622,7 +1659,11 @@ def _primes_above(self, p, degree):
     def pi(q):
         return self._from_model([_F(c, q["pi_den"]) for c in q["pi"]])
 
-    out = [PrimeIdeal(self, q["p"], q["e"], q["f"], pi(q)) for q in _prime_data(tuple(self._f), p)]
+    large = _prime_data_large(self, p) if p >> 32 else None
+    if large is not None:
+        out = [PrimeIdeal(self, p, e, f, g) for e, f, g in large]
+    else:
+        out = [PrimeIdeal(self, q["p"], q["e"], q["f"], pi(q)) for q in _prime_data(tuple(self._f), p)]
     # In the square-root presentation with odd discriminant, the
     # primes dividing Norm((y-1)/2) split as (p, (y-1)/2) and
     # (p, (y+1)/2), distinct since the second generators differ by 1.
