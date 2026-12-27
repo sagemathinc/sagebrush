@@ -305,7 +305,10 @@ export function openAway(c: Core, others: Others | undefined) {
       if (expires !== undefined && expires < now()) return `Not sent: the ${mins} minutes it's good for were over before ${place} said who's there.`;
       const g = c.guard({ key: me.handle, shown: me.handle }, { key: `${handle}@${id}`, shown: to.slice(1) }, text, fromConversation);
       if ("no" in g) return `Not sent: ${g.no}`;
+      // (what's over is on disk as that before a later one is: else a restart would send it after that one)
+      retryCuts();
       const st = c.state();
+      if (st.held.some((x) => x.host === id && cut.has(x.id))) return "Not sent: it couldn't be held (this host's disk can't be written now).";
       if (st.held.length >= MAX_HELD) return `Not sent: ${MAX_HELD} messages wait already; wait for the person.`;
       const m = c.mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(expires !== undefined ? { expires } : {}), ...(connected(id) && !st.paused ? { went: true as const } : {}) });
       // (on disk before it goes: whatever stops this host now, it goes on from there)

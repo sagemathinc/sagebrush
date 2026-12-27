@@ -190,6 +190,20 @@ for (const stop of [true, false]) {
   ok(/^Held: /.test(s) && B.chats.texts(b).includes("did it come") && /may not have been delivered: that host/.test(A.chats.notices(a)[1]), "…one that went, its answer lost: it's said that this isn't known", [s, A.chats.notices(a)]);
   W.end();
 }
+// ================= their order after a restart
+{
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts, to = "a-1-0@big-server", file = join(A.dir, "agents.json");
+  await W.send(0, a, to, "hello"); B.chats.finish(b); W.off(0, 1);
+  const s1 = await W.send(0, a, to, "first");
+  chmodSync(A.dir, 0o500); W.part(0, 1); await W.join(0, 1); await W.on(0, 1);
+  const s2 = await W.send(0, a, to, "too early"); chmodSync(A.dir, 0o700);
+  const s3 = await W.send(0, a, to, "second"), left = readFileSync(file); B.chats.finish(b);
+  // (killed: on its disk is what was there as the second one had gone)
+  W.halt(0); writeFileSync(file, left); await W.start(0); await W.on(0, 1); await sleep(5); B.chats.finish(b);
+  ok(/^Held: /.test(s1) && /^Not sent: it couldn't be held/.test(s2) && /^Delivered/.test(s3) && B.chats.texts(b).join() === "hello,second" && !A.M.held().length, "one agent's messages to another keep their order after a restart", [s1, s2, s3, B.chats.texts(b)]);
+  ok(A.chats.notices(a).length === 1 && /wasn't delivered: that host doesn't work with this one any more\. It began: "first"/.test(A.chats.notices(a)[0]), "…and of the one that didn't go it's said once", A.chats.notices(a));
+  W.end();
+}
 // ================= whom an address means
 {
   const W = world(["Studio", "Big server", "Big server-bbbb", "Studio"]); W.hosts[1].id = "b".repeat(26);
