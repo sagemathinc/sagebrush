@@ -19,6 +19,7 @@ const { KEPT_MAX, PyCloud, PY_READ_MAX, READ_KEPT } = await import("./py-cloud.t
 const { CLOUD_ROOT, MY_FILES_AT } = await import("../../workspace/cloud-at.ts");
 const { fileTools } = await import("./file-tools.ts");
 const { PAGE_READ_MAX } = await import("./read-format.ts");
+const { RELAY_HEADER, RELAY_STATUS } = await import("../../file-relay.ts");
 
 let fails = 0, checks = 0;
 const ok = (c, what, detail) => { checks++; if (!c) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail)?.slice(0, 900) : "")); } else console.log("ok   " + what); };
@@ -152,6 +153,17 @@ const M = MY_FILES_AT;
   shut = {};
   r = await run(`print(why(() => read("${M}/Trash/gone.txt"))); print(why(() => fs.writeFileSync("${M}/Trash/t.txt", "x"))); print(why(() => fs.writeFileSync("${M}/Cloud/v1/m.txt", "x"))); print(why(() => fs.writeFileSync("${CLOUD_ROOT}/x.txt", "x"))); print(why(() => fs.writeFileSync("${CLOUD_ROOT}/Other/x.txt", "x"))); print(why(() => read("${M}/../..${CLOUD_ROOT}/Other/x.txt")));`);
   ok(/^ENOENT/.test(r.lines[0]) && r.lines.slice(1, 5).every((l) => /^E(NOENT|ACCES)/.test(l)) && /^ENOENT/.test(r.lines[5]) && B.now("/Cloud/v1/m.txt") === "mounted\n" && !r.saved.length, "the Trash isn't there; a mounted volume isn't changed; nothing is outside My files", r.lines);
+  {
+    // (a request as the worker posts it, its path as given)
+    const c = folder.cloud(), n = B.reads.length, asked = [];
+    for (const path of [`${M}/data/../shut/s.txt`, `${M}/../../etc/x`, `${M}/./notes.md`, `${M}//notes.md`, `${M}/notes.md`]) {
+      const buffer = new SharedArrayBuffer(RELAY_HEADER + 4096), i32 = new Int32Array(buffer);
+      await c.answer({ fileReq: { op: "stat", args: { path } }, buffer });
+      const [, status, length] = i32, v = JSON.parse(dec.decode(new Uint8Array(buffer, RELAY_HEADER, length).slice()));
+      asked.push(status === RELAY_STATUS.ERROR ? v.code : v.kind);
+    }
+    ok(asked.join() === "EACCES,EACCES,EACCES,EACCES,file" && B.reads.length === n, "a path that isn't a plain one is refused by the page too", asked);
+  }
   r = await run(`print(why(() => read("${M}/Agents/c 1/mine.txt"))); print(why(() => fs.writeFileSync("${M}/Agents/c 1/n.txt", "x"))); print(read("${M}/Agents/d 2/theirs.txt"));`);
   ok(/^EACCES.*relative path there \("mine.txt"\)/.test(r.lines[0]) && /^EACCES.*working folder/.test(r.lines[1]) && r.lines[2] === "another chat's", "its own working folder is by relative path only", r.lines);
   // (changed by the person while the run goes on: from the next operation)
@@ -179,6 +191,12 @@ const M = MY_FILES_AT;
   ok(B.by.every((x) => x.author?.actor === "agent:test"), "…each with who it's by", B.by);
   ok(["log.txt", "new.txt", "out/a/r.txt", "old.txt", "data/x.csv"].every((f) => r.saved.includes(`browser:/${f}`)) && r.saved.length === 5 && /\[saved: /.test(r.text), "…and said, by address", r.saved);
   ok(B.now("/log.txt").startsWith("one\nline 0\n") && B.now("/old.txt") === "newer" && B.now("/data/x.csv") === "whole", "…with what it wrote", B.now("/log.txt").slice(0, 40));
+}
+{
+  const r = await run(`fs.writeFileSync("${M}/one.txt", "1"); fs.mkdirSync("${M}/empty"); print(why(() => fs.rmdirSync("${M}/one.txt"))); print(why(() => fs.unlinkSync("${M}/empty"))); print([read("${M}/one.txt"), fs.existsSync("${M}/empty")]);
+    print(why(() => fs.rmdirSync("${M}/old.txt"))); print(why(() => fs.unlinkSync("${M}/data"))); print(why(() => fs.unlinkSync("${M}/none"))); print(why(() => fs.rmdirSync("${M}/empty"))); print(why(() => fs.unlinkSync("${M}/one.txt"))); print([fs.existsSync("${M}/one.txt"), fs.existsSync("${M}/empty")]);`);
+  ok(/^ENOTDIR/.test(r.lines[0]) && /^EISDIR/.test(r.lines[1]) && r.lines[2] === '["1",true]' && /^ENOTDIR/.test(r.lines[3]) && /^EISDIR/.test(r.lines[4]) && /^ENOENT/.test(r.lines[5]), "os.rmdir a file, os.unlink a folder: refused as Python does, and both are still there", r.lines);
+  ok(r.lines[6] === "done" && r.lines[7] === "done" && r.lines[8] === "[false,false]" && !r.saved.length, "…each removed the right way", r.lines);
 }
 {
   let r = await run(`print(why(() => fs.unlinkSync("${M}/old.txt"))); print(why(() => fs.renameSync("${M}/old.txt", "${M}/moved.txt"))); print(why(() => fs.rmSync("${M}/data", { recursive: true }))); print(why(() => fs.rmdirSync("${M}/out"))); fs.writeFileSync("${M}/old.txt", "again"); print(why(() => fs.unlinkSync("${M}/old.txt"))); fs.mkdirSync("${M}/empty"); print(why(() => fs.writeFileSync("${M}/nowhere/x.txt", "x")));`);

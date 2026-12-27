@@ -6,70 +6,19 @@
 // - saved when its last writer closed it (once, however many writes), at fsync, before a tool answers, at the turn's end;
 //   what a stopped turn was still writing isn't;
 // - a file changed meanwhile, also between a program's reading and its writing of it, is never written over: what the program wrote is saved beside it, and the person told;
+// - a complete text stays while the next one is written, also one that is being saved; an open file keeps its text over a
+//   renaming, a replacement and a removal (test-om-linux-cloud-random.mjs: all of that at random);
 // - only what the agent made is removed (to the Trash) or renamed; a file written beside and renamed over the old one;
 // - within what every chat at work may do; both agents at work: nothing written; each change by the agent that made it.
 //   bun web/agents/om/test-om-linux-cloud.mjs
-const mem = new Map();
-globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() };
+const { dec, enc, files, J, M, open, saver, SETTLE, sleep, START } = await import("./linux-cloud-rig.mjs");
 const { LinuxCloud } = await import("./linux-cloud.ts");
 const { linuxCloudSide } = await import("../page/linux-cloud.ts");
-const { CLOUD_ROOT, MY_FILES_AT } = await import("../../workspace/cloud-at.ts");
-const { fileTools } = await import("./file-tools.ts");
+const { CLOUD_ROOT } = await import("../../workspace/cloud-at.ts");
 const { PAGE_READ_MAX } = await import("./read-format.ts");
 
 let fails = 0, checks = 0;
 const ok = (c, what, detail) => { checks++; if (!c) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail)?.slice(0, 900) : "")); } else console.log("ok   " + what); };
-const enc = new TextEncoder(), dec = new TextDecoder(), J = JSON.stringify;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const sha = async (b) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b)), (x) => x.toString(16).padStart(2, "0")).join("");
-const M = MY_FILES_AT, SETTLE = 40;
-
-/** This browser's files: a write on a sha, a removal or a renaming on one too; `by`: each change. */
-function files(start) {
-  const f = new Map(Object.entries(start).map(([p, t]) => [p, { bytes: typeof t === "string" ? enc.encode(t) : t, v: 1 }])), dirs = new Set(), subs = new Set();
-  let gen = 1;
-  const tell = () => { for (const s of subs) s(); };
-  const match = async (p, e) => { const x = f.get(p); if (!x || (e?.sha256 && e.sha256 !== await sha(x.bytes))) throw Object.assign(new Error("changed"), { code: "changed" }); return x; };
-  const L = {
-    id: "browser", label: "This browser", kind: "browser", caps: { history: true, restore: true }, place: { name: "browser" }, by: [], reads: [], before: null,
-    writable: () => true, status: () => "online", onChange: (g) => { subs.add(g); return () => subs.delete(g); }, subs,
-    async list(d) {
-      const pre = d === "/" ? "/" : d + "/", seen = new Map();
-      for (const p of dirs) if (p.startsWith(pre) && !p.slice(pre.length).includes("/")) seen.set(p, { path: p, kind: "folder", size: 0, mtime_ms: 5, version: "d" });
-      for (const [p, x] of f) if (p.startsWith(pre)) { const rest = p.slice(pre.length), i = rest.indexOf("/"); if (i < 0) seen.set(p, { path: p, kind: "file", size: x.bytes.length, mtime_ms: x.v * 1000, version: String(x.v) }); else seen.set(pre + rest.slice(0, i), { path: pre + rest.slice(0, i), kind: "folder", size: 0, mtime_ms: 5, version: "d" }); }
-      return [...seen.values()];
-    },
-    async read(p) { L.reads.push(p); const x = f.get(p); if (!x) throw Object.assign(new Error("missing"), { code: "missing" }); return { bytes: x.bytes.slice(), version: String(x.v), sha256: await sha(x.bytes) }; },
-    async readOut(p) { return { bytes: enc.encode(`{"ipynb of":${J(p)}}`), missing: 0 }; },
-    async versions(ps) { return ps.map((p) => (f.has(p) ? { path: p, version: String(f.get(p).v) } : { path: p, missing: true })); },
-    async writeIfUnchanged(p, bytes, base, by) {
-      if (L.before) { const b = L.before; L.before = null; await b(); }
-      const x = f.get(p); if (!x) return { missing: true };
-      const now = await sha(x.bytes); if (now !== base) return { conflict: true, current: { version: String(x.v), sha256: now } };
-      x.bytes = bytes.slice(); x.v = ++gen; L.by.push(`write ${p} ${by?.author?.actor}`); tell();
-      return { ok: true, version: String(x.v), sha256: await sha(bytes) };
-    },
-    async create(p, bytes, by) { if (f.has(p)) throw Object.assign(new Error(`${p} exists`), { code: "exists" }); f.set(p, { bytes: bytes.slice(), v: ++gen }); L.by.push(`create ${p} ${by?.author?.actor}`); tell(); return { path: p, kind: "file", size: bytes.length, mtime_ms: gen * 1000, version: String(gen) }; },
-    async rename(a, b, e) { const x = await match(a, e); if (f.has(b)) throw new Error("exists"); f.delete(a); f.set(b, x); L.by.push(`rename ${a} ${b}`); tell(); },
-    async trash(p, e) { if (dirs.delete(p)) { L.by.push(`trash ${p}`); return tell(); } await match(p, e); f.delete(p); L.by.push(`trash ${p}`); tell(); },
-    async mkdir(p) { dirs.add(p); L.by.push(`mkdir ${p}`); tell(); },
-    async unlink() { throw new Error("never"); },
-    theirs(p, t) { f.set(p, { bytes: enc.encode(t), v: ++gen }); tell(); },
-    now: (p) => (f.has(p) ? dec.decode(f.get(p).bytes) : null),
-    took: () => L.by.splice(0),
-  };
-  return L;
-}
-const START = { "/notes.md": "# Notes\n", "/data/x.csv": "a,b\n", "/old.txt": "old\n", "/log.txt": "one\n", "/n.ipynb": J({ cells: [] }), "/Cloud/v1/m.txt": "mounted\n", "/Trash/gone.txt": "gone\n", "/shut/s.txt": "shut\n" };
-const saver = (B, actor = "agent:a", may = () => "write") => { const FT = fileTools({ locations: () => [B], author: () => ({ kind: "agent", actor, label: actor, place: "this browser", person: null }), may }); return (p, b, base) => FT.save(`browser:${p}`, b, base); };
-/** A mounted file system over `B`, and its operations by name: the value or bytes answered, or the error's code. */
-function open(B, over = {}) {
-  const told = [], c = new LinuxCloud({ location: () => B, may: () => "write", closed: () => "off", folder: null, save: saver(B), ...over }, (t) => told.push(t), SETTLE);
-  const op = async (name, args, body) => { const r = await c.serve(name, args, body); return "code" in r ? r.code : "bytes" in r ? dec.decode(r.bytes) : r.value; };
-  const put = async (p, t) => { const { h } = await op("create", { path: M + p }); await op("write", { h, pos: 0 }, enc.encode(t)); await op("close", { h }); };
-  const cat = async (p) => { const o = await op("open", { path: M + p, write: false, trunc: false }); if (typeof o === "string") return o; const t = await op("read", { h: o.h, pos: 0, max: 1 << 20 }); await op("close", { h: o.h }); return t; };
-  return { c, op, put, cat, told };
-}
 
 try {
   { // ---- looking and reading
@@ -190,7 +139,7 @@ try {
     await over("/old.txt", "of the old one");
     ok(B.now("/old.txt") === "the person's" && B.now("/old (from Linux).txt") === "of the old one" && told.length === 1, "read, then changed by the person, then written: saved beside it", [B.now("/old.txt"), told]);
     await over("/old.txt", "of the old one, again");
-    ok(B.now("/old.txt") === "the person's" && B.now("/old (from Linux).txt") === "of the old one, again" && B.now("/old (from Linux) 2.txt") === null && told.length === 1, "…and again: in that same file", (await B.list("/")).map((e) => e.path));
+    ok(B.now("/old.txt") === "the person's" && B.now("/old (from Linux).txt") === "of the old one, again" && B.now("/old (from Linux) (2).txt") === null && told.length === 1, "…and again: in that same file", (await B.list("/")).map((e) => e.path));
     await cat("/old.txt");
     await over("/old.txt", "of the person's");
     ok(B.now("/old.txt") === "of the person's", "…until it is read as it is now", B.now("/old.txt"));
@@ -221,6 +170,173 @@ try {
     ok((await op("read", { h: r.h, pos: 5, max: 5 })) === "yyyyy", "changed while it is read: the rest is what is there now");
     await over("/two.txt", "xxxxxyyyyy");
     ok(B.now("/two.txt") === "y".repeat(10), "…but what is made of the two isn't written over it", B.now("/two.txt"));
+  }
+  { // ---- what went beside a file: the version it came from, and never written over by another text
+    const B = files({ "/notes.txt": "one\n" }), { c, op, put, cat, told } = open(B), over = async (t) => { await op("create", { path: `${M}/notes.txt.tmp` }).then(async ({ h }) => { await op("write", { h, pos: 0 }, enc.encode(t)); await op("close", { h }); }); return op("rename", { from: `${M}/notes.txt.tmp`, to: `${M}/notes.txt` }); };
+    B.onChange(() => c.fresh());
+    const add = async (t) => { const { h } = await op("open", { path: `${M}/notes.txt`, write: true, trunc: false }), { size } = await op("fstat", { h }); await op("write", { h, pos: size }, enc.encode(t)); await op("close", { h }); };
+    await add("agent 1\n");
+    const read = await cat("/notes.txt");
+    B.theirs("/notes.txt", "one\nperson 1\n");
+    await c.flush();
+    ok(read === "one\nagent 1\n" && B.now("/notes (from Linux).txt") === read, "what a program wrote and another read is saved beside the person's change", B.now("/notes (from Linux).txt"));
+    await over(read + "agent 2\n");
+    await c.flush();
+    ok(B.now("/notes.txt") === "one\nperson 1\n" && B.now("/notes (from Linux).txt") === "one\nagent 1\nagent 2\n", "a program's text kept beside the person's keeps the version it came from: what the other made of it goes there too", [B.now("/notes.txt"), B.now("/notes (from Linux).txt")]);
+    const next = await cat("/notes.txt");
+    B.theirs("/notes.txt", "one\nperson 1\nperson 2\n");
+    await over(next + "agent 3\n");
+    await c.flush();
+    ok(B.now("/notes.txt") === "one\nperson 1\nperson 2\n" && B.now("/notes (from Linux).txt") === "one\nagent 1\nagent 2\n" && B.now("/notes (from Linux) (2).txt") === "one\nperson 1\nagent 3\n" && told.length === 2, "another text to be kept beside it: a file of its own, the first as it was", (await B.list("/")).map((e) => [e.path, B.now(e.path)]));
+
+    // (closed by one program, open in another as it is saved)
+    await cat("/notes.txt");
+    await add("agent 4\n");
+    const { h } = await op("open", { path: `${M}/notes.txt`, write: true, trunc: false });
+    B.theirs("/notes.txt", "person 3\n");
+    await c.flush();
+    const { size } = await op("fstat", { h });
+    await op("write", { h, pos: size }, enc.encode("agent 5\n"));
+    await op("close", { h });
+    await c.flush();
+    ok(B.now("/notes.txt") === "person 3\n" && B.now("/notes (from Linux) (3).txt") === "one\nperson 1\nperson 2\nagent 4\nagent 5\n", "a program that has it open meanwhile writes on in the file beside it", (await B.list("/")).map((e) => [e.path, B.now(e.path)]));
+
+    for (let i = 0; i < 25; i++) { const x = await op("open", { path: `${M}/notes.txt`, write: true, trunc: true }); await op("write", { h: x.h, pos: 0 }, enc.encode(`round ${i};`)); await op("close", { h: x.h }); await c.flush(); }
+    const beside = (await B.list("/")).filter((e) => /from Linux/.test(e.path));
+    ok(B.now("/notes.txt") === "person 3\n" && beside.length === 20 && beside.some((e) => B.now(e.path) === "round 24;") && beside.some((e) => /agent 1/.test(B.now(e.path))), "written over and over, never read again: twenty files at most, the last text in the last", beside.length);
+    ok(told.length === 20 && told.filter((t) => /20 such files.*replaces what is in this last one/.test(t)).length === 1 && /20 such files/.test(told.at(-1)), "…and the person is told of that, with the last of them", told.at(-1));
+  }
+  { // ---- written in place, over a version that wasn't read
+    const B = files({ "/f.txt": "abc\n", "/g.txt": "abc\n" }), { c, op, cat, told } = open(B);
+    B.onChange(() => c.fresh());
+    const at = async (p, pos, t) => { const { h } = await op("open", { path: M + p, write: true, trunc: false }); await op("write", { h, pos }, enc.encode(t)); await op("close", { h }); await c.flush(); };
+    await cat("/f.txt");
+    B.theirs("/f.txt", "xyz\nmore\n");
+    await at("/f.txt", 0, "ABC");
+    ok(B.now("/f.txt") === "xyz\nmore\n" && /^ABC\n/.test(B.now("/f (from Linux).txt")) && told.length === 1, "read, changed by the person, then written in place: the person's stays, the other is beside it, and it is said", [B.all(), told]);
+    await cat("/f.txt");
+    await at("/f.txt", 0, "ABC");
+    ok(B.now("/f.txt") === "ABC\nmore\n" && told.length === 1, "…read as it is now, then written in place: that is its next version", B.all());
+    B.theirs("/f.txt", "ABC\nmore of it\n");
+    await op("truncate", { path: `${M}/f.txt`, size: 4 });
+    await c.flush();
+    ok(B.now("/f.txt") === "ABC\nmore of it\n" && told.length === 2, "…cut short without a look: likewise", B.all());
+    await cat("/g.txt");
+    B.theirs("/g.txt", "abc\nperson\n");
+    await at("/g.txt", 11, "agent\n");
+    await at("/g.txt", 0, "ABC");
+    ok(B.now("/g.txt") === "abc\nperson\nagent\n", "added to without a look at the person's change: that isn't one, so it isn't written over either", B.all());
+  }
+  { // ---- a complete text stays while the next one is written
+    for (const how of ["stopped", "stopped while another goes on", "ended"]) {
+      const B = files({ "/f.txt": "abc" }), { c, op, put, told } = open(B), over = async (t) => { const { h } = await op("open", { path: `${M}/f.txt`, write: true, trunc: true }); if (t) await op("write", { h, pos: 0 }, enc.encode(t)); return h; };
+      await op("close", { h: await over("first") });
+      const h = await over("");
+      await sleep(SETTLE * 3);
+      const mid = B.now("/f.txt");
+      if (how !== "stopped") await op("write", { h, pos: 0 }, enc.encode("sec"));
+      if (how === "stopped while another goes on") { c.stopping(true); await op("close", { h }); c.stopping(false); await c.flush(); } else await c.end(how === "stopped");
+      ok(mid === "first" && B.now("/f.txt") === (how === "ended" ? "sec" : "first") && B.now("/f (from Linux).txt") === (how === "stopped while another goes on" ? "sec" : null), `closed, then opened anew and ${how}: ${how === "ended" ? "each saved, the last there" : "the complete text is the file"}`, [mid, B.all(), told]);
+    }
+    const B = files({ "/f.txt": "abc" }), { c, op } = open(B), a = await op("open", { path: `${M}/f.txt`, write: true, trunc: true });
+    await op("write", { h: a.h, pos: 0 }, enc.encode("first"));
+    await op("close", { h: a.h });
+    await op("open", { path: `${M}/f.txt`, write: true, trunc: true });
+    await c.end(true);
+    ok(B.now("/f.txt") === "first", "…stopped at once: the complete text, not yet saved, is", B.now("/f.txt"));
+    const D = files({ "/log.txt": "one\n" }), d = open(D), idle = await d.op("open", { path: `${M}/log.txt`, write: true, trunc: false }), add = async (h, t) => { const { size } = await d.op("fstat", { h }); await d.op("write", { h, pos: size }, enc.encode(t)); };
+    const x = await d.op("open", { path: `${M}/log.txt`, write: true, trunc: false });
+    await add(x.h, "two\n"); await d.op("close", { h: x.h }); await d.c.flush();
+    ok(D.now("/log.txt") === "one\ntwo\n", "open in another program that writes nothing: saved all the same", D.now("/log.txt"));
+    await add(idle.h, "thr");
+    const y = await d.op("open", { path: `${M}/log.txt`, write: true, trunc: false });
+    await add(y.h, "|four\n"); await d.op("close", { h: y.h }); await d.c.end(true);
+    ok(D.now("/log.txt") === "one\ntwo\n" && D.now("/log (from Linux).txt") === "one\ntwo\nthr|four\n" && d.told.length === 1, "stopped while one program writes it and another has finished: what was finished is kept, beside it", [D.all(), d.told]);
+  }
+  { // ---- written on while it is being saved
+    for (const open2 of [false, true]) {
+      const B = files({ "/f.txt": "abc\n" }), { c, op, told } = open(B), over = async (t) => { const { h } = await op("open", { path: `${M}/f.txt`, write: true, trunc: true }); await op("write", { h, pos: 0 }, enc.encode(t)); return h; };
+      await op("close", { h: await over("first\n") });
+      let h;
+      B.before = async () => { B.theirs("/f.txt", "person\n"); h = await over("second\n"); if (!open2) await op("close", { h }); };
+      await c.flush();
+      if (open2) { await op("write", { h, pos: 7 }, enc.encode("third\n")); await op("close", { h }); await c.flush(); }
+      ok(B.now("/f.txt") === "person\n" && B.now("/f (from Linux).txt") === (open2 ? "second\nthird\n" : "second\n") && told.length === 1, `a second text ${open2 ? "being written" : "closed"} while the first turns out not to fit: the person's stays, and the second is beside it`, [B.all(), told]);
+    }
+    const D = files({ "/f.txt": "abc\n" }), d = open(D), put = async (t, pos) => { const { h } = await d.op("open", { path: `${M}/f.txt`, write: true, trunc: !pos }); await d.op("write", { h, pos }, enc.encode(t)); return h; };
+    await d.op("close", { h: await put("first\n", 0) });
+    let synced;
+    D.before = async () => { D.theirs("/f.txt", "person\n"); synced = d.op("sync", { h: await put("second\n", 6) }); };
+    await d.c.flush();
+    ok((await synced) === null && D.now("/f (from Linux).txt") === "first\nsecond\n", "an fsync that comes just then: answered once that is saved, where it is now", D.all());
+    const B = files({ "/f.txt": "abc\n" }), { c, op } = open(B), a = await op("open", { path: `${M}/f.txt`, write: true, trunc: true });
+    await op("write", { h: a.h, pos: 0 }, enc.encode("first\n")); await op("close", { h: a.h });
+    B.before = async () => { const b = await op("open", { path: `${M}/f.txt`, write: true, trunc: true }); await op("write", { h: b.h, pos: 0 }, enc.encode("second\n")); await op("close", { h: b.h }); };
+    await c.flush();
+    ok(B.now("/f.txt") === "second\n" && B.all().length === 1, "…and while it is saved as it should be: one after the other", B.all());
+  }
+  { // ---- read by another program once a text was made: that text isn't of what it read
+    const B = files({ "/f.txt": "one\n" }), { c, op, put, cat } = open(B);
+    B.onChange(() => c.fresh());
+    await cat("/f.txt");
+    await put("/f.tmp", "one\nagent\n");
+    B.theirs("/f.txt", "one\nperson\n");
+    await cat("/f.txt");
+    await op("rename", { from: `${M}/f.tmp`, to: `${M}/f.txt` });
+    await c.flush();
+    ok(B.now("/f.txt") === "one\nperson\n" && B.now("/f (from Linux).txt") === "one\nagent\n", "written beside, the file then changed and read by another program, then renamed over it: the person's stays", B.all());
+    const old = await cat("/f.txt"), { h } = await op("open", { path: `${M}/f.txt`, write: true, trunc: false });
+    await op("write", { h, pos: old.length }, enc.encode("more\n")); await op("close", { h });
+    const got = await cat("/f.txt");
+    await put("/f.tmp", got + "and more\n");
+    await c.flush();
+    await op("rename", { from: `${M}/f.tmp`, to: `${M}/f.txt` });
+    await c.flush();
+    ok(B.now("/f.txt") === "one\nperson\nmore\nand more\n", "…read before it was saved, and renamed over it once it is: its next version", B.all());
+  }
+  { // ---- an open file is its text, whatever becomes of its name
+    const B = files({ "/old.txt": "old text\n" }), shut = { on: false }, { c, op, put } = open(B, { may: () => (shut.on ? "off" : "write") }), look = async (p) => (await op("open", { path: M + p, write: false, trunc: false })).h, all = (h) => op("read", { h, pos: 0, max: 100 });
+    B.onChange(() => c.fresh());
+    await put("/a.txt", "of a\n"); await c.flush();
+    const r1 = await look("/a.txt"), r2 = await look("/a.txt");
+    await op("read", { h: r1, pos: 0, max: 2 });
+    await op("rename", { from: `${M}/a.txt`, to: `${M}/b.txt` });
+    ok((await all(r1)) === "of a\n" && (await all(r2)) === "of a\n" && (await op("fstat", { h: r2 })).size === 5, "open, then renamed: read on under its new name", [await all(r1), await all(r2)]);
+    const r3 = await look("/old.txt"), r4 = await look("/old.txt");
+    await op("read", { h: r3, pos: 0, max: 2 });
+    await put("/t.tmp", "new\n");
+    await op("rename", { from: `${M}/t.tmp`, to: `${M}/old.txt` });
+    const before = [await all(r3), await all(r4)];
+    await c.flush();
+    ok(before.join() === "old text\n,old text\n" && (await all(r3)) === "old text\n" && (await op("fstat", { h: r3 })).size === 9 && B.now("/old.txt") === "new\n", "open, then another file renamed over it: it keeps what it had, before that is saved and after", [before, await all(r3)]);
+    {
+      // (replaced while a read of it is on its way)
+      const D = files({ "/f.txt": "old text\n" }), d = open(D), slow = D.read;
+      const { h } = await d.op("open", { path: `${M}/f.txt`, write: false, trunc: false });
+      let go;
+      await d.put("/f.tmp", "new\n");
+      D.read = (p) => { D.read = slow; return new Promise((r) => { go = () => r(slow(p)); }); };
+      const reading = d.op("read", { h, pos: 0, max: 100 });
+      await sleep(5);
+      d.c.fresh();
+      await d.op("rename", { from: `${M}/f.tmp`, to: `${M}/f.txt` });
+      await d.c.flush(); go();
+      const got = await reading;
+      ok(got === "old text\n" && D.now("/f.txt") === "new\n", "…also what it was just being asked for", got);
+    }
+    const w = await op("open", { path: `${M}/b.txt`, write: true, trunc: false });
+    await op("remove", { path: `${M}/b.txt` });
+    await op("write", { h: w.h, pos: 5 }, enc.encode("more\n"));
+    ok((await all(r1)) === "of a\nmore\n" && (await op("stat", { path: `${M}/b.txt` })) === "ENOENT", "open in two programs, then removed: both have the one text still", await all(r1));
+    await op("close", { h: w.h }); await c.flush();
+    ok(B.now("/b.txt") === null, "…and it doesn't come back", B.all());
+    const r5 = await look("/old.txt"), first = await all(r5);
+    B.theirMove("/old.txt", null);
+    ok(first === "new\n" && (await all(r5)) === "new\n" && (await look("/old.txt")) === undefined, "removed by the person while it is read: read to its end", await all(r5));
+    await put("/old.txt", "another\n");
+    ok((await all(r5)) === "new\n", "…also once a program made another file of that name", await all(r5));
+    shut.on = true;
+    ok((await all(r3)) === "ENOENT" && (await op("fstat", { h: r3 })) === "ENOENT" && (await all(r5)) === "ENOENT", "closed to the chat: not read on, whoever has it open", [await all(r3), await all(r5)]);
   }
   { // ---- names
     const B = files(START), { op, put, c } = open(B);

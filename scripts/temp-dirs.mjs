@@ -56,7 +56,6 @@ export const UNPLACED = {
   "web/agents/test-agents-host-install.mjs :: mkdirSync(process.env.SHOTS)": "$SHOTS, the screenshots' dir the person running it names",
   "web/agents/om/test-file-tools.mjs :: mkdir()": "a stand-in location's method (it throws): not a call, no dir",
   "web/agents/om/test-om-python.mjs :: mkdir()": "a stand-in location's method (it throws): not a call, no dir",
-  "web/agents/om/test-om-linux-cloud.mjs :: mkdir(p)": "a stand-in location's method (a Set), not a call",
   "web/agents/om/test-om-py-cloud.mjs :: mkdir()": "a stand-in location's method (it throws): not a call, no dir",
   "web/agents/om/test-om-py-cloud.mjs :: mkdirSync(\"/w\")": "a run's code, in a worker with the page's file shim: a folder of its in-memory disk, not on disk",
   "web/agents/om/test-om-py-cloud.mjs :: mkdirSync(\"${M}/many\")": "a run's code, in a worker with the page's file shim: a folder asked of the stand-in page, not on disk",

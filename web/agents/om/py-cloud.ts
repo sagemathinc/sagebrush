@@ -75,7 +75,7 @@ export class PyCloud {
       const h = m.fileReq;
       if (this.over) throw new FsError("EBADF", "that run of Python is over");
       if (!h || typeof h.op !== "string" || !headerOk(h as any)) throw new FsError("EINVAL", "not a file operation");
-      for (const p of [h.args.path, h.args.from, h.args.to]) if (p !== undefined && !under(p, CLOUD_ROOT)) throw new FsError("EACCES", `${p} isn't below ${CLOUD_ROOT}`);
+      for (const p of [h.args.path, h.args.from, h.args.to]) if (p !== undefined && !(under(p, CLOUD_ROOT) && p.slice(1).split("/").every((x: string) => x !== "" && x !== "." && x !== ".."))) throw new FsError("EACCES", `${p} isn't below ${CLOUD_ROOT}`);
       const v = await this.op(h.op, h.args, m.body ?? new Uint8Array(0));
       if (v instanceof Uint8Array) writeAnswer(m.buffer, RELAY_STATUS.BYTES, v); else json(RELAY_STATUS.JSON, v);
     } catch (e) {
@@ -115,7 +115,7 @@ export class PyCloud {
       case "write": return this.write(a, body);
       case "access": this.mustWrite(a.path); return {};
       case "mkdir": return this.mkdir(a.path, a.recursive);
-      case "remove": return this.remove(a.path);
+      case "remove": return this.remove(a.path, a.folder);
       case "rename": return this.rename(a.from, a.to);
     }
     throw new FsError("EINVAL", `no operation ${op}`);
@@ -228,13 +228,17 @@ export class PyCloud {
     if (s.kind !== "folder") throw new FsError("ENOTDIR", `${d} is a file`);
   }
   protected saves(p: string, n: number) { if (n > PAGE_READ_MAX) throw new FsError("EFBIG", `${p}: that would make it ${MB(n)}, over the ${MB(PAGE_READ_MAX)} saved there`); }
+  /** Whether `n` bytes for `p` go with what else is written and not saved (`but`: but that file). */
+  protected room(p: string, n: number, but?: string) {
+    let all = n;
+    for (const [q, x] of this.kept) if (q !== p && q !== but && x.dirty) all += x.bytes.length;
+    if (all > KEPT_MAX) throw new FsError("ENOSPC", `${p}: ${MB(all)} written in one run, over the ${MB(KEPT_MAX)} it may`);
+  }
   /** `bytes` are the file's now (kept until the run ends). */
   protected keep(p: string, bytes: Uint8Array, was: Got | null) {
     this.saves(p, bytes.length);
-    const k = this.kept.get(p), next: Kept = { bytes, rev: (k?.rev ?? 1) + 1, dirty: true, was: k ? k.was : was, at: Date.now() };
-    let all = bytes.length;
-    for (const [q, x] of this.kept) if (q !== p && x.dirty) all += x.bytes.length;
-    if (all > KEPT_MAX) throw new FsError("ENOSPC", `${p}: ${MB(all)} written in one run, over the ${MB(KEPT_MAX)} it may`);
+    this.room(p, bytes.length);
+    const k = this.kept.get(p), next: Kept = { ...k, bytes, rev: (k?.rev ?? 1) + 1, dirty: true, was: k ? k.was : was, at: Date.now() };
     this.kept.set(p, next);
     return { fid: this.fidOf(p), rev: next.rev, size: bytes.length };
   }
@@ -287,15 +291,18 @@ export class PyCloud {
     return {};
   }
   protected theirs(p: string, what: string) { return new FsError("EACCES", `${p}: a file that was there before isn't ${what}d this way; the person can, in Files`); }
-  protected async remove(p: string) {
+  /** `folder`: what it must be (os.rmdir a folder, os.unlink a file; null: either). */
+  protected async remove(p: string, folder: boolean | null = null) {
     this.mustWrite(p);
+    const s = await this.stat(p);
+    if (folder === true && s.kind === "file") throw new FsError("ENOTDIR", `${p} is a file`);
+    if (folder === false && s.kind === "folder") throw new FsError("EISDIR", `${p} is a folder`);
     if (this.kept.get(p)?.was === null) { this.kept.delete(p); this.fids.delete(p); return {}; }
     if (this.made.has(p)) {
       if ((await this.list(p)).length) throw new FsError("ENOTEMPTY", `${p} isn't empty`);
       this.made.delete(p);
       return {};
     }
-    await this.stat(p);
     throw this.theirs(p, "remove");
   }
   protected async rename(from: string, to: string) {
