@@ -6,10 +6,11 @@
 //      word is in the file, on both, the other's lines too, with no copy made; the caret stayed where they typed;
 //   2. not typing, the caret in the text: the other browser's change is shown and the caret stays: the next word goes there;
 //   3. code open: the same, and the selection stays on its words;
-//   4. the same line changed on both: what was typed is a copy beside the file, said, and typing on goes into the copy;
-//   5. the file deleted on the other browser while it's typed in: the same;
-//   6. a reload the moment after a word was typed: the browser asks first, and the word is saved; then it doesn't ask;
-//      typed on while the sync keeps both versions of a file: the words go on in the one from here, under its new name;
+//   4. the same line changed on both: it asks, what was typed (and typed on) stays in the box, the file as it is there; also
+//      after a reload before an answer; and Keep mine writes all of it;
+//   5. the file deleted on the other browser while it's typed in: the same, and Save as new writes every word;
+//   6. a reload the moment after a word was typed: the word is there, and saved, with no question;
+//      typed on while the sync keeps both versions of a file: it asks, and every word is in the box;
 //      an open notebook says its new name, and opens there with one press;
 //   7. changed on both while one was offline: in other lines, one file has both changes, on both; in the same line, both
 //      are kept, the copy named in a message; the tree's line says how many files are in this browser only, after Not now too.
@@ -45,6 +46,12 @@ const clickAt = async (P, find) => {
   if (!at) throw new Error("nothing to click: " + find);
   for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
 };
+const BAR = `[...document.querySelectorAll("#artifacts .pane-bar")].find((x) => !x.hidden && x.checkVisibility())`;
+const bar = (P) => P.ev(`${BAR}?.textContent ?? ""`);
+// (a question that has just come up isn't answered by a click meant for something else: a moment first)
+const answer = async (P, label) => { await sleep(800); await P.ev(`([...(${BAR})?.querySelectorAll("button") ?? []].find((x) => x.textContent.startsWith(${J(label)}))?.click(), true)`); await P.until(`!${BAR} && [...document.querySelectorAll("#artifacts .saved")].filter(${VIS}).some((x) => x.textContent === "Saved")`, 10000).catch(() => {}); };
+const reload = async (P, go) => { const n = P.loads; await go(); for (let i = 0; i < 200 && P.loads === n; i++) await sleep(100); await P.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000); };
+const SHOWN = `[...document.querySelectorAll("#artifacts .file-body")].filter(${VIS}).map((x) => x.textContent).join(" ")`;
 const block = (text) => `[...document.querySelectorAll("#artifacts .me *, #artifacts .mb-block")].filter(${VIS}).find((x) => x.textContent.trim() === ${J(text)})`;
 try {
   const a = await r.tab(0), b = await r.tab(1);
@@ -109,11 +116,21 @@ try {
   await a.ev(`(() => { const t = ${TA}; t.focus(); t.setSelectionRange(14, 14); return true; })()`); // (after "x = 1")
   await keys(a, "0");
   await a.ev(`${W}.putFile("/run.py", new TextEncoder().encode("# from b\\nx = 99\\ny = 2\\nw = 4\\n")).then(() => true)`);
-  await a.until(`[...document.querySelectorAll("#artifacts .saved")].filter(${VIS}).some((x) => /^Saved in run \\(copy\\)\\.py: run\\.py was changed elsewhere/.test(x.textContent))`, 8000).catch(() => {});
-  const told = [await said(a), await toast(a)];
+  await a.until(`!!${BAR}`, 8000).catch(() => {});
+  const told = [await said(a), await bar(a)], theirRun = "# from b\nx = 99\ny = 2\nw = 4\n", myRun = "# from b\nx = 105\ny = 2\nw = 4\n";
   await keys(a, "5");
-  ok(/^Saved in run \(copy\)\.py/.test(told[0]) && /What you wrote is kept in run \(copy\)\.py/.test(told[1]) && (await has(b, "/run (copy).py", "# from b\nx = 105\ny = 2\nw = 4\n")) && (await has(b, "/run.py", "# from b\nx = 99\ny = 2\nw = 4\n")),
-    "the same line changed elsewhere: what was typed is a copy beside the file, said, and typing on goes into the copy", { told, names: await names(b), copy: await get(b, "/run (copy).py"), run: await get(b, "/run.py") });
+  await sleep(1500);
+  const box4 = await a.ev(`${TA}.value`);
+  ok(told[0] === "Not saved" && /^run\.py changed elsewhere since you opened it; your text here isn't saved there/.test(told[1]) && box4 === myRun && (await has(b, "/run.py", theirRun)) && (await get(a, "/run.py")) === theirRun && !(await names(a)).some((n) => /copy/.test(n)),
+    "the same line changed elsewhere: it asks, what was typed and typed on is in the box, the file as it is there, on both", { told, box4, names: await names(b), run: await get(b, "/run.py") });
+  await reload(a, () => a.send("Page.reload"));
+  await a.until(`${TA}?.value === ${J(myRun)}`, 20000).catch(() => {});
+  if (!(await a.ev(`!!${TA}`))) { await openFile(a, "run.py").catch(() => {}); await a.until(`${TA}?.value === ${J(myRun)}`, 10000).catch(() => {}); }
+  await a.until(`!!${BAR}`, 10000).catch(() => {});
+  const again = { box: await a.ev(`${TA}?.value ?? null`), bar: await bar(a), file: await get(a, "/run.py"), asked: [...asked] };
+  ok(again.box === myRun && /changed elsewhere/.test(again.bar) && again.file === theirRun, "…the page loaded again before an answer: every word is there, and it asks again", again);
+  await answer(a, "Keep mine");
+  ok((await has(b, "/run.py", myRun)) && (await get(a, "/run.py")) === myRun && !(await names(a)).some((n) => /copy/.test(n)), "…Keep mine: the file has all that was typed, on both", { run: await get(b, "/run.py"), said: await said(a), bar: await bar(a) });
 
   // ---- 5. deleted on the other browser while it's typed in
   await openFile(a, "draft.md");
@@ -124,10 +141,14 @@ try {
   let more = "";
   for (let i = 0; i < 40; i++) { more += ` v${i}`; await keys(a, ` v${i}`); await sleep(80); }
   const kept = next.replace("first, from b", "first, from b" + more);
-  ok((await has(a, "/draft (copy).md", kept)) && (await has(b, "/draft (copy).md", kept)) && (await get(a, "/draft.md")) === null, "deleted on the other browser while it's typed in: every word is in a copy beside where it was, on both", { said: await said(a), names: await names(a), copy: await get(a, "/draft (copy).md") });
+  await a.until(`!!${BAR}`, 10000).catch(() => {});
+  const gone5 = { bar: await bar(a), said: await said(a), file: await get(a, "/draft.md"), last: (await a.ev(SHOWN)).includes("first, from b" + more) };
+  ok(/^draft\.md was deleted or moved; your text here isn't saved/.test(gone5.bar) && gone5.file === null && gone5.last, "deleted on the other browser while it's typed in: it says so, and every word is in the box", gone5);
+  await answer(a, "Save as new");
+  ok((await has(a, "/draft.md", kept)) && (await has(b, "/draft.md", kept)), "…Save as new: every word is in the file again, on both", { said: await said(a), names: await names(a), text: await get(a, "/draft.md") });
 
-  // ---- 5b. its folder given another name on the other browser, the file open here and saved: nothing here tells where it
-  //          went, so what is typed next is in a copy where it was, said; no other file with its text is written to
+  // ---- 5b. its folder given another name on the other browser, the file open here and saved: it says so, and is read only from
+  //          then on (no key is taken and then lost); no other file with its text is written to
   await put(a, "/old/list.md", "same\n\nlast\n");
   await put(a, "/lab/list.md", "same\n\nlast\n");
   await a.until(`/^saved/.test((${PLACE})?.line ?? "")`, 40000);
@@ -140,9 +161,11 @@ try {
   await end(a);
   await b.ev(`${W}.rename("/lab", "/lab 2026").then(() => true)`);
   await a.until(`${W}.stat("/lab/list.md").then((e) => !e, () => true)`, 30000);
+  await a.until(`[...document.querySelectorAll("#artifacts .saved")].filter(${VIS}).some((x) => x.textContent === "(deleted or moved)")`, 10000).catch(() => {});
+  const canType = await a.ev(FOCUS), seen5 = await a.ev(SHOWN);
   await keys(a, " and more");
-  const now5 = "same\n\nlast and more\n";
-  ok((await has(b, "/lab/list (copy).md", now5)) && (await get(a, "/old/list.md")) === "same\n\nlast\n" && (await get(a, "/lab 2026/list.md")) === "same\n\nlast\n" && (await get(a, "/lab/list.md")) === null && (await said(a)).startsWith("Saved in list (copy).md: list.md was deleted, moved or replaced elsewhere"), "its folder renamed on the other browser: what is typed next is in a copy where it was, said, and no other file with its text is written to", { said: await said(a), there: await get(b, "/lab 2026/list.md"), all: await a.ev(`${W}.list("/", { recursive: true }).then((l) => l.map((e) => e.path))`) });
+  await sleep(1500);
+  ok(!canType && /same\s*last\s*$/.test(seen5) && (await a.ev(SHOWN)) === seen5 && (await said(a)) === "(deleted or moved)" && (await get(a, "/old/list.md")) === "same\n\nlast\n" && (await get(a, "/lab 2026/list.md")) === "same\n\nlast\n" && (await get(a, "/lab/list.md")) === null && !(await names(a)).some((n) => /copy/.test(n)), "its folder renamed on the other browser: it says so and takes no typing, its text still to be read, and no other file with its text is written to", { canType, seen5, said: await said(a), all: await a.ev(`${W}.list("/", { recursive: true }).then((l) => l.map((e) => e.path))`) });
 
   // (the folder it was in: nothing is in it any more. What went to Trash there comes back where it was)
   const folders = (P) => P.ev(`${W}.list("/", { recursive: true }).then((l) => l.filter((e) => e.kind === "folder").map((e) => e.path).sort())`);
@@ -153,7 +176,7 @@ try {
   await a.until(`${W}.stat("/deep").then((e) => !e, () => true)`, 30000).catch(() => {});
   const left = await folders(a);
   const back = await a.ev(`${W}.list("/Trash").then((l) => ${W}.restore(l.find((e) => e.trashed?.from === "/deep/er/one.txt").path)).then((e) => e.path, (e) => String(e))`);
-  ok(J(left) === J(["/empty", "/lab", "/lab 2026", "/old"]) && back === "/deep/er/one.txt", "a folder renamed or deleted on the other browser isn't left here with nothing in it (an empty one made here stays), and a file of it comes back from Trash", { left, back });
+  ok(J(left) === J(["/empty", "/lab 2026", "/old"]) && back === "/deep/er/one.txt", "a folder renamed or deleted on the other browser isn't left here with nothing in it (an empty one made here stays), and a file of it comes back from Trash", { left, back });
   await a.ev(`${W}.remove("/deep").then(() => ${W}.remove("/empty")).then(() => true)`);
   await b.until(`${W}.stat("/deep").then((e) => !e, () => true)`, 30000).catch(() => {});
 
@@ -166,16 +189,9 @@ try {
   await end(a);
   await keys(a, " and gone");
   await sleep(50);
-  const loads = a.loads;
-  void a.send("Page.reload");
-  for (let i = 0; i < 50 && !asked.length; i++) await sleep(100);
-  const there = await has(a, "/quick.md", "quick and gone\n", 3000);
-  ok(J(asked) === J(["beforeunload"]) && there && a.loads === loads, "a reload the moment after a word was typed: the browser asks first, and the word is in the file", { asked, text: await get(a, "/quick.md") });
-  await sleep(300);
-  await a.send("Page.reload");
-  for (let i = 0; i < 200 && a.loads === loads; i++) await sleep(100);
-  await a.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000);
-  ok(a.loads > loads && asked.length === 1 && (await get(a, "/quick.md")) === "quick and gone\n", "…with it saved, nothing is asked", { asked, loads: [loads, a.loads] });
+  const before = asked.length;
+  await reload(a, () => a.send("Page.reload"));
+  ok(asked.length === before && (await has(a, "/quick.md", "quick and gone\n")) && (await has(b, "/quick.md", "quick and gone\n")), "a reload the moment after a word was typed: the word is in the file, on both, and nothing was asked", { asked, text: await get(a, "/quick.md") });
 
   // ---- 6b. the same line changed on both, faster than either is synced: the sync keeps both; what is open here goes on
   //           under its new name
@@ -199,7 +215,16 @@ try {
   for (let i = 0; i < 60; i++) { on += ` ${i}`; await keys(a, ` ${i}`); await sleep(100); }
   await sleep(1500);
   const twice = (await names(a)).filter((n) => /^twice/.test(n)).sort(), other = twice.find((n) => /conflict/.test(n));
-  ok(twice.length === 2 && !!other && (await has(b, "/" + other, `one\n\ntwo${on}\n`)) && (await get(a, "/twice.md")) === "one\n\ntwo of b\n" && (await said(a)).startsWith(`Saved in ${other}: twice.md was changed elsewhere`), "typed on while the sync keeps both versions: every word is in the one from here, under its new name, and there is no third", { twice, said: await said(a), copy: other && (await get(a, "/" + other)), now: await get(a, "/twice.md") });
+  await a.until(`!!${BAR}`, 10000).catch(() => {});
+  const box6 = await a.ev(SHOWN), bar6 = await bar(a);
+  ok(twice.length === 2 && !!other && box6.includes("two" + on) && /^twice\.md (changed elsewhere|was deleted or moved)/.test(bar6) && (await get(a, "/" + other)).startsWith("one\n\ntwo of a") && (await get(a, "/twice.md")) === "one\n\ntwo of b\n", "typed on while the sync keeps both versions: both are there, every word typed since is in the box, and it asks", { twice, bar: bar6, box: box6, copy: other && (await get(a, "/" + other)), now: await get(a, "/twice.md") });
+  // (seen as the sync had just given it its new name, nothing was at the old one yet: Save as new finds the other's there, and asks)
+  if (/deleted or moved/.test(bar6)) {
+    await a.ev(`([...(${BAR})?.querySelectorAll("button") ?? []].find((x) => x.textContent === "Save as new")?.click(), true)`);
+    await a.until(`/changed elsewhere/.test(${BAR}?.textContent ?? "")`, 10000).catch(() => {});
+  }
+  await answer(a, "Keep mine");
+  ok((await has(b, "/twice.md", `one\n\ntwo${on}\n`)) && (await get(b, "/" + other)).startsWith("one\n\ntwo of a"), "…Keep mine: the file has every word, on both", { now: await get(b, "/twice.md"), names: await names(b) });
 
   await a.ev(`(${row("calc.ipynb")}.click(), true)`);
   const CELLS = `[...document.querySelectorAll("#artifacts .nb-root textarea, #artifacts textarea")].filter(${VIS})`;
@@ -208,18 +233,16 @@ try {
   await sleep(1500);
   // (the notebook put under another name, as the sync does with both of two versions of one)
   await a.ev(`${W}.rename("/calc.ipynb", "/calc (conflict, elsewhere).ipynb").then(() => true)`);
-  const BAR = `[...document.querySelectorAll("#artifacts .pane-bar")].find((x) => !x.hidden && x.checkVisibility())`;
   await a.until(`/is now calc \\(conflict, elsewhere\\)\\.ipynb\\. Open it to go on\\./.test(${BAR}?.textContent ?? "")`, 10000).catch(() => {});
-  const bar = await a.ev(`${BAR}?.textContent ?? ""`);
+  const nbBar = await bar(a);
   await a.ev(`([...(${BAR})?.querySelectorAll("button") ?? []].find((x) => x.textContent === "Open it")?.click(), true)`);
   await a.until(`[...document.querySelectorAll("#artifacts .place-head")].filter(${VIS}).some((x) => x.textContent.startsWith("calc (conflict, elsewhere).ipynb")) && ${CELLS}.length === 2 && !document.querySelector("#artifacts .nb-opening")`, 20000).catch(() => {});
   await clickAt(a, `${CELLS}[0]`);
   await end(a);
   await keys(a, "0");
   const went = await a.until(`${W}.read("/calc (conflict, elsewhere).ipynb").then((r) => r.content.cells[0].code === "a = 10")`, 10000).then(() => true, () => false);
-  ok(/is now calc/.test(bar) && went, "an open notebook the sync put under another name says so, and is opened there with one press", { bar, went });
+  ok(/is now calc/.test(nbBar) && went, "an open notebook the sync put under another name says so, and is opened there with one press", { bar: nbBar, went });
 
-  const reload = async (P, go) => { const n = P.loads; await go(); for (let i = 0; i < 200 && P.loads === n; i++) await sleep(100); await P.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000); };
   // ---- 6c. a LaTeX file: typed in while the other browser changes it, it asks; the page reloaded before an answer: the
   //          text is there again, and it asks again. The other's isn't written over
   const TEXDOC = "\\documentclass{article}\n\\begin{document}\nHello.\n\\end{document}\n", theirs = TEXDOC.replace("Hello.", "Hello.\nFrom b.");
@@ -228,7 +251,10 @@ try {
   ok(await has(b, "/paper.tex", TEXDOC), "a LaTeX file made here is on the other browser");
   const FRAME = `[...document.querySelectorAll("#artifacts iframe")].filter(${VIS}).pop()?.contentDocument`, SRC = `${FRAME}?.querySelector(".tex-src")`, ASKS = `(() => { const x = ${FRAME}?.querySelector(".tex-conflict"); return !!x && !x.hidden; })()`;
   const openTex = async () => { await a.until(`!!${row("paper.tex")}`, 20000); await a.ev(`(${row("paper.tex")}.click(), true)`); await a.until(`/documentclass/.test(${SRC}?.value ?? "")`, 40000); };
+  // (a paper opens as its page alone: its source beside it, to type in)
+  const source = async () => { await a.ev(`(${FRAME}.querySelector(".tex-view button[data-view=both]").click(), true)`); await a.until(`${SRC}.checkVisibility()`, 5000).catch(() => {}); };
   await openTex();
+  if (!(await a.ev(`${SRC}.checkVisibility()`))) await source();
   await put(b, "/paper.tex", theirs);
   await a.ev(`(() => { const t = ${SRC}; t.focus(); const k = t.value.indexOf("Hello.") + 6; t.setSelectionRange(k, k); return true; })()`);
   for (let i = 0; i < 200 && !(await a.ev(ASKS)); i++) { await a.ev(`${FRAME}.execCommand("insertText", false, " x")`); await sleep(60); }
