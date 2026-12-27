@@ -12,10 +12,10 @@ import { hostPage, sleep } from "./host-page-kit.mjs";
 
 const TABLE = !!process.env.TABLE;
 /** a chat of 72 turns: about 3,500 events and 8 MB */
-const TURNS = 72, BIG = (n) => chatId(100 + n), SMALL = chatId(99), COUNT = TABLE ? 1 : 12;
+const TURNS = 72, BIG = (n) => chatId(100 + n), SMALL = chatId(99), HEAVY = chatId(98), /** its turns, whose tools print half a megabyte each */ HEAVIES = 16, WORDS = chatId(97), /** its turns, one every two minutes till now */ LATELY = 60, WORDY = chatId(96), /** few turns with very long messages: kept in this browser as it's drawn, without its events */ WORDIES = 10, COUNT = TABLE ? 1 : 12;
 // (every call the host gets; `at` one of them: held, refused or changed before the host sees it)
-const calls = [], at = {}, call0 = VerbTable.prototype.call;
-VerbTable.prototype.call = async function (name, raw, ctx) { calls.push([name, raw]); const r = await at[name]?.(raw); return r ?? call0.call(this, name, raw, ctx); };
+const calls = [], answers = [], at = {}, call0 = VerbTable.prototype.call;
+VerbTable.prototype.call = async function (name, raw, ctx) { calls.push([name, raw]); const r = (await at[name]?.(raw)) ?? (await call0.call(this, name, raw, ctx)); if (name === "chat.events") answers.push([raw, r]); return r; };
 const asked = (chat, from = 0) => calls.slice(from).filter(([n, p]) => n === "chat.events" && p.conversation === chat).map(([, p]) => p);
 
 await hostPage("agents-host-open", { ms: 25 }, async (K) => {
@@ -23,6 +23,10 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
   const dir = join(K.home, ".lab-box", "chats");
   for (let n = 1; n <= COUNT; n++) synthChat(dir, { id: BIG(n), title: `Long ${n}`, turns: TURNS, at: Date.now() - n * 86_400_000, events: (i) => workTurn(i, { body: 4300, file: i === 3 ? "plan.md" : undefined }) });
   synthChat(dir, { id: SMALL, title: "Short", turns: 2, at: Date.now() - 40 * 86_400_000, events: (i) => turnEvents(i) });
+  if (!TABLE) synthChat(dir, { id: HEAVY, title: "Heavy", turns: HEAVIES, at: Date.now() - 39 * 86_400_000, events: (i) => workTurn(i, { body: 26_000 }) });
+  // (its last turn's last tool printed nothing; one a few turns back printed a word nobody else says, after a page of others)
+  if (!TABLE) synthChat(dir, { id: WORDS, title: "Lately", turns: LATELY, at: Date.now() - (LATELY - 1) * 120_000 - 30_000, step: 120_000, events: (i) => workTurn(i, { body: 4300 }).map(([m, p]) => { const e = p.event; return e?.type !== "tool_call_finished" ? [m, p] : e.call === `c${LATELY}_19` ? [m, { ...p, event: { ...e, body: "" } }] : e.call === `c${LATELY - 5}_3` ? [m, { ...p, event: { ...e, body: `${e.body.slice(0, 1500)}\nquokka\n${e.body.slice(1500)}` } }] : [m, p]; }) });
+  if (!TABLE) synthChat(dir, { id: WORDY, title: "Wordy", turns: WORDIES, at: Date.now() - 38 * 86_400_000, events: (i) => [...Array.from({ length: 7 }, (_, j) => ["chat.message", { id: `long${i}-${j}`, author: "person", text: "some text ".repeat(6100) }]), ...workTurn(i, { body: 4300 }).map(([m, p]) => (p.event?.type === "tool_call_finished" && p.event.call === "c5_3" ? [m, { ...p, event: { ...p.event, body: `${p.event.body.slice(0, 1500)}\nwombat\n${p.event.body.slice(1500)}` } }] : [m, p]))] });
   const H = K.host("lab box", { origins: [] }), last = (id) => H.chats.get(id).last;
 
   const row = (id) => `document.querySelector('#threads .thread[data-thread="${id}"]')`;
@@ -107,7 +111,7 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     ok("HO-bytes", first > 5000 && first < 200_000, "…its last words are there after some tens of kilobytes, of seven million", { first });
     await quiet();
     const all = K.far.down - down, asks = asked(id, n), p = await part();
-    ok("HO-only-end", all < 500_000 && !!p && p.from > last(id) - 400 && !(await ev(FIRST)) && asks.slice(1).every((x) => x.before && x.bytes <= 60_000), "…and once about a screen ahead of it is there, nothing more is read by itself", { all, p, asks });
+    ok("HO-only-end", all < 500_000 && !!p && p.from >= last(id) - 1000 && !(await ev(FIRST)) && asks.length <= 3 && asks.slice(1).every((x) => x.before && x.bytes <= 60_000), "…and once about a screen ahead of it is there, nothing more is read by itself", { all, p, asks });
     ok("HO-end", (await ev(atEnd)) && !(await ev(`document.querySelector("#past-above span")?.getClientRects().length > 0 || document.querySelector("#past-jump button")?.getClientRects().length > 0`)), "…scrolled to its end, with nothing over it");
     ok("HO-files", (await ev(`document.querySelector("#arts-top")?.textContent`)) === "☰ Artifacts (1)" && !(await ev(`document.body.classList.contains("has-artifact")`)), "…a file its agent made long before is among its artifacts, and doesn't open itself", await ev(`[document.querySelector("#arts-top")?.textContent, document.body.className]`));
     // ---- further up: with words in the box, a tool's row opened, words selected
@@ -201,7 +205,9 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     const find = async (words) => { await ev(`(document.activeElement?.blur(), true)`); await K.send("Input.dispatchKeyEvent", { type: "keyDown", key: "f", code: "KeyF", windowsVirtualKeyCode: 70, modifiers: 2 }); await until(`!!document.querySelector(".sb-find input")?.getClientRects().length`, 5000); await ev(`(() => { const i = document.querySelector(".sb-find input"); i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event("input")); return true; })()`); }, count = `document.querySelector(".sb-find-count").textContent`;
     const d3 = K.far.down;
     await find("Answer 5:");
-    const found = await seen(`window.__sbFind.state().current?.entry === "t5" && ${count} === "1 of 1"`, 8000);
+    let found = false;
+    // (its host's index may still be reading the chats made here: "1 of 1+" till then)
+    for (const t = Date.now(); !found && Date.now() - t < 40_000; ) { found = await seen(`window.__sbFind.state().current?.entry === "t5" && ${count} === "1 of 1"`, 3000); if (!found) { await find("Answer 5"); await find("Answer 5:"); } }
     ok("HO-find", found && K.far.down - d3 < 3_000_000, "find in it: words far above, found by its host and shown with what's around them", { count: await ev(count), bytes: K.far.down - d3, s: await ev(`window.__sbFind.state()`) });
     at["chat.search"] = () => ({ error: { code: -32601, message: "no such method" } });
     await find("Answer 7");
@@ -221,6 +227,38 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     await press(`document.querySelector(".rl-all")`);
     ok("HO-turns-all", (await seen(`${count} === "${TURNS} turns" && document.querySelector(".rl-before").hidden`, 20000)) && !(await part()), "…Load all: all of them", await ev(count));
     await press(`document.querySelector(".rd-toggle [data-view=log]")`);
+  }
+
+  // ---- a chat of few long turns, over a slow way: its tools' rows are closed, so a megabyte is a line or two
+  {
+    // (at a host from before `brief`: with what tools gave, it's eight megabytes)
+    at["chat.events"] = (p) => { delete p.brief; };
+    await fresh(); await pick(HEAVY); await until(`[...document.querySelectorAll("#log .msg")].some((m) => m.textContent.startsWith("Answer ${HEAVIES}:"))`, 8000); await quiet();
+    const p0 = await part(), n0 = calls.length, room = () => ev(`(() => { const l = document.querySelector("#log"); return [l.scrollTop, l.clientHeight, l.scrollHeight].map(Math.round); })()`);
+    K.far.ms = 350;
+    // (up to within a screen of what isn't here, once)
+    await ev(`(document.querySelector("#log").scrollTop = 0, true)`); await sleep(100);
+    const t0 = Date.now(), ahead = await until1(async () => { const [y, h] = await room(); return y >= 3 * Math.max(1000, h) || !(await part()); }, 30_000), ms = Date.now() - t0, asks = asked(HEAVY, n0);
+    ok("HO-ahead", p0?.from > 0 && ahead && asks.length <= 9 && asks.slice(1).some((x) => x.bytes > 60_000), "scrolled up once: three screens above are there, in larger pieces, not a line at a time", { ms, asks: asks.map((x) => x.bytes), room: await room(), p: await part() });
+    // to the first message: only what's there
+    await ev(`(document.querySelector("#log").scrollTop = 1e9, true)`);
+    if (await part()) {
+      await quiet(1500);
+      const n1 = calls.length, d1 = K.far.down;
+      await press(`document.querySelector("#to-start")`);
+      const there = await seen(`(() => { const l = document.querySelector("#log"), u = l.querySelector(".user"), r = u?.getBoundingClientRect(), b = l.getBoundingClientRect(); return l.scrollTop < 1 && /Question 1:/.test(u?.textContent) && r.top >= b.top && r.top < b.bottom; })()`, 8000), bytes = K.far.down - d1, l = asked(HEAVY, n1);
+      ok("HO-start", there && l[0]?.after === 0 && l.length <= 4 && bytes < 1_500_000, "the button to the first message: it's there after one question, and not all that is between", { there, bytes, l });
+      ok("HO-start-back", (await press(`document.querySelector("#past-jump button")`), await seen(`${atEnd} && [...document.querySelectorAll("#log .msg")].some((m) => m.textContent.startsWith("Answer ${HEAVIES}:"))`, 8000)), "…and Jump to latest goes back");
+      await quiet(1500);
+    } else ok("HO-start", false, "all of it was here already: nothing to go to");
+    const n2 = calls.length, left = (await part())?.from ?? 0;
+    await press(`document.querySelector(".rd-toggle [data-view=turns]")`);
+    const t2 = Date.now();
+    await press(`document.querySelector(".rl-all")`);
+    const all = await seen(`document.querySelector("#reader-list .rl-count").textContent === "${HEAVIES} turns" && document.querySelector(".rl-before").hidden`, 60_000), l2 = asked(HEAVY, n2);
+    ok("HO-all-few", left > 0 && all && l2.length <= 16, "Load all over a slow way: a few large pieces", { ms: Date.now() - t2, left, asks: l2.map((x) => x.bytes) });
+    await press(`document.querySelector(".rd-toggle [data-view=log]")`);
+    K.far.ms = 25; delete at["chat.events"];
   }
 
   // ---- its host's list slow to come: a chat opened by its address is there before it, one this browser knows and one it doesn't
@@ -302,7 +340,8 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     ok("HO-broken", (await ev(LAST)) && (await seen(`document.querySelector("#threads .thost .conn")?.classList.contains("on")`, 20000)) && (await until1(async () => asked(id, n).at(-1).after === last(id), 10000)) && !!(await part()), "the connection breaks: what's here stays, and what's new is asked for once it's back", asked(id, n));
     await fresh();
     const old = () => ({ error: { code: -32601, message: "no such method" } });
-    at["chat.events"] = (p) => { delete p.end; delete p.before; delete p.bytes; delete p.waiting; }; at["chat.follow"] = at["chat.files"] = old;
+    at["chat.events"] = (p) => { delete p.end; delete p.before; delete p.bytes; delete p.waiting; delete p.brief; }; at["chat.follow"] = at["chat.files"] = old;
+    await fresh();
     const id2 = BIG(6), n2 = await show(id2);
     await quiet();
     const p0 = await part();
@@ -321,12 +360,86 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     delete at["chat.events"]; delete at["chat.follow"]; delete at["chat.files"];
   }
 
-  // ---- far behind on a chat that's here: its end; while the person reads further up in it: that stays
+  // ---- opened: what was said in the last hour, all of it; what tools were given and gave only as a row of theirs is opened
   {
-    const id = BIG(1), add = async (a, b) => { const L = H.chats.get(id); for (let i = a; i <= b; i++) for (const [m, p] of workTurn(i, { body: 400 })) L.append(m, { ...p, conversation: id }); H.chats.send(id, { id: `behind${a}`, text: `one from elsewhere ${a}` }); await until1(() => !H.chats.isRunning(id), 10000); await sleep(200); };
+    const id = WORDS, n = calls.length, a0 = answers.length, down = K.far.down, LASTW = `[...document.querySelectorAll("#log .msg")].some((m) => m.textContent.startsWith("Answer ${LATELY}:"))`;
+    const bodies = () => calls.slice(n).filter(([c]) => c === "chat.body").length;
+    await pick(id); await until(LASTW, 8000); await quiet();
+    const q = await questions(), bytes = K.far.down - down;
+    ok("HO-lately", q.length >= 29 && q.length < 50 && q.at(-1) === LATELY && inRow(q) && (await ev(atEnd)) && bytes < 900_000, "a chat opened: the last hour's messages are all there without scrolling, and not the whole chat", { q: [q[0], q.at(-1)], bytes, asks: asked(id, n).length });
+    const events = answers.slice(a0).flatMap(([, r]) => (r.result ?? r).events ?? []).map((e) => e.params.event ?? {});
+    ok("HO-words", events.length > 1000 && !events.some((e) => (e.body?.length ?? 0) > 200 || (e.input?.length ?? 0) > 200) && events.some((e) => e.body_left > 200) && !bodies(), "…its words, and of what its tools gave only how much it is", { n: events.length, long: events.find((e) => (e.body?.length ?? 0) > 200) });
+    /** opens the tool's row of this call, and the line of steps it's in */
+    const tool = (call) => `[...document.querySelectorAll("#log details.tool")].find((d) => d.dataset.k === "tool:${call}")`;
+    const open = (call) => ev(`(() => { const d = ${tool(call)}, up = d?.parentElement.closest("details"); if (!d) return false; if (up && !up.open) up.querySelector("summary").click(); d.scrollIntoView({ block: "center" }); d.querySelector("summary").click(); return true; })()`);
+    const all = (call) => H.chats.get(id).after(0, 1e6).find((e) => e.params.event?.type === "tool_call_finished" && e.params.event.call === call).params.event.body, says = (call) => ev(`${tool(call)}?.querySelector("pre.out")?.textContent ?? ${tool(call)}?.innerText ?? null`);
+    const one = `c${LATELY}_4`; await open(one);
+    const came = await until1(async () => (await says(one)) === all(one));
+    ok("HO-body", came && bodies() === 1 && (await ev(`${tool(one)}.open`)), "a tool's row opened: all that it gave, for one question", { n: bodies(), says: (await says(one))?.slice(0, 100), size: all(one).length });
+    await ev(`(${tool(one)}.querySelector("summary").click(), true)`); await sleep(100); await ev(`(${tool(one)}.querySelector("summary").click(), true)`); await quiet(400);
+    ok("HO-body-once", bodies() === 1 && (await says(one)) === all(one), "…closed and opened again: it's here", { n: bodies() });
+    const none = `c${LATELY}_19`; await open(none); await quiet(400);
+    ok("HO-body-none", bodies() === 1 && !(await ev(`!!${tool(none)}.querySelector(".left-out")`)), "…a tool that printed nothing: nothing is asked for, or said to be on its way", { n: bodies(), says: await says(none) });
+    // (what a row brought is in what's kept in this browser)
+    await sleep(1500); await fresh(); await pick(id); await until(LASTW, 8000); await quiet();
+    const b1 = bodies(); await open(one); await quiet(400);
+    ok("HO-body-kept", bodies() === b1 && (await says(one)) === all(one), "…and in the page loaded anew it's there without asking", { n: [b1, bodies()] });
+    // (its host away as a row is opened)
+    const two = `c${LATELY}_5`;
+    K.far.hold(true); K.far.cut(); await sleep(300); await open(two);
+    const no = await seen(`/^This isn't in this browser, and couldn't be loaded: /.test(${tool(two)}?.querySelector(".left-out")?.textContent)`, 40_000), said = await says(two);
+    K.far.hold(false); await seen(`document.querySelector("#threads .thost .conn")?.classList.contains("on")`, 30_000);
+    ok("HO-body-away", no && (await until1(async () => (await says(two)) === all(two), 10_000)), "…with its host away it says so in the row; once the host is back it's there", { no, said, now: (await says(two))?.slice(0, 100) });
+    // (find goes into what isn't here)
+    await ev(`(document.activeElement?.blur(), true)`); await K.send("Input.dispatchKeyEvent", { type: "keyDown", key: "f", code: "KeyF", windowsVirtualKeyCode: 70, modifiers: 2 }); await until(`!!document.querySelector(".sb-find input")?.getClientRects().length`, 5000);
+    const cnt = `document.querySelector(".sb-find-count").textContent`; let fnd = false;
+    // (its host's index may still be reading the chats made here)
+    for (let t = Date.now(); !fnd && Date.now() - t < 30_000; await sleep(500)) { await ev(`(() => { const i = document.querySelector(".sb-find input"); i.value = "quokk"; i.dispatchEvent(new Event("input")); i.value = "quokka"; i.dispatchEvent(new Event("input")); return true; })()`); fnd = await seen(`${cnt} === "1 of 1"`, 3000); }
+    ok("HO-find-left", fnd && (await seen(`(() => { const d = ${tool(`c${LATELY - 5}_3`)}, r = d?.getBoundingClientRect(); return !!d?.open && /quokka/.test(d.querySelector("pre.out")?.textContent) && r.bottom > 0 && r.top < innerHeight; })()`, 8000)), "find goes through what tools gave too: the row with the word opens, all of it there", { count: await ev(cnt), says: (await says(`c${LATELY - 5}_3`))?.slice(0, 80) });
+    for (const type of ["keyDown", "keyUp"]) await K.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  }
+
+  // ---- …also in a chat kept here as it's drawn, without its events
+  {
+    const id = WORDY, END = `[...document.querySelectorAll("#log .msg")].some((m) => m.textContent.startsWith("Answer ${WORDIES}:"))`;
+    await pick(id); await until(END, 8000); await quiet();
+    await press(`document.querySelector(".rd-toggle [data-view=turns]")`); if (await ev(`!!document.querySelector(".rl-all")?.getClientRects().length`)) await press(`document.querySelector(".rl-all")`);
+    await until1(async () => (await part()) === null, 20_000); await press(`document.querySelector(".rd-toggle [data-view=log]")`);
+    const only = await until1(async () => { const [x] = await kept(id); return x?.last === last(id) && !x.part; }, 10_000);
+    await fresh(); await pick(id); await until(END, 8000); await quiet();
+    await ev(`(document.activeElement?.blur(), true)`); await K.send("Input.dispatchKeyEvent", { type: "keyDown", key: "f", code: "KeyF", windowsVirtualKeyCode: 70, modifiers: 2 }); await until(`!!document.querySelector(".sb-find input")?.getClientRects().length`, 5000);
+    const row = `[...document.querySelectorAll("#log details.tool")].find((d) => d.dataset.k === "tool:c5_3")`; let there = false;
+    for (let t = Date.now(); !there && Date.now() - t < 30_000; await sleep(500)) { await ev(`(() => { const i = document.querySelector(".sb-find input"); i.value = "womba"; i.dispatchEvent(new Event("input")); i.value = "wombat"; i.dispatchEvent(new Event("input")); return true; })()`); there = await seen(`document.querySelector(".sb-find-count").textContent === "1 of 1" && !!${row}?.open && /wombat/.test(${row}.querySelector("pre.out")?.textContent)`, 3000); }
+    ok("HO-find-thread", only && there, "…also in a long chat that's kept here only as it's drawn", { only, count: await ev(`document.querySelector(".sb-find-count").textContent`), kept: await kept(id) });
+    for (const type of ["keyDown", "keyUp"]) await K.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  }
+
+  // ---- far behind on a chat that's here: its end; while the person reads further up in it: that stays
+  const add = async (id, a, b) => { const L = H.chats.get(id); for (let i = a; i <= b; i++) for (const [m, p] of workTurn(i, { body: 400 })) L.append(m, { ...p, conversation: id }); H.chats.send(id, { id: `behind${a}`, text: `one from elsewhere ${a}` }); await until1(() => !H.chats.isRunning(id), 10000); await sleep(200); };
+  // (…what came since is read on, and nothing that's there goes)
+  {
+    const id = BIG(11);
+    await show(id); await quiet(); await pick(SMALL); await sleep(300); await fresh(); await add(id, TURNS + 1, TURNS + 20);
+    const n = calls.length, had = last(id) - 1000;
+    await ev(`(() => { window.__drawn = []; const look = () => { const l = [...document.querySelectorAll("#log .user")]; if (l.some((u) => /Question ${TURNS}:/.test(u.textContent))) window.__drawn.push(l.length); else if (window.__drawn.length) window.__drawn.push(0); window.__looks = requestAnimationFrame(look); }; look(); return true; })()`);
+    await pick(id);
+    const o = await seen(`/one from elsewhere ${TURNS + 1}/.test(document.querySelector("#log").textContent) && ${atEnd}`, 10_000); await quiet();
+    const d = await ev(`(cancelAnimationFrame(window.__looks), window.__drawn)`), q = await questions();
+    ok("HO-behind-stays", o && d.length > 0 && d.every((x, i) => !i || x >= d[i - 1]) && inRow(q) && q.includes(TURNS) && q.at(-1) === TURNS + 20 && asked(id, n).every((p) => !p.end || p.before || p.after < had), "a day behind on a chat that's kept here: what was there stays there all along, and what came since is put after it", { d: d.filter((x, i) => x !== d[i - 1]), q: [q[0], q.at(-1)], asks: asked(id, n) });
+    await wheel(-2500); await quiet();
+    const x0 = await places();
+    K.far.hold(true); K.far.cut(); await sleep(200); await add(id, TURNS + 21, TURNS + 40); K.far.hold(false);
+    await seen(`document.querySelector("#threads .thost .conn")?.classList.contains("on") && /one from elsewhere ${TURNS + 21}/.test(document.querySelector("#log").textContent)`, 30000); await quiet();
+    const x1 = await places();
+    ok("HO-behind-reading", stayed(x0, x1) && /one from elsewhere/.test(await ev(`document.querySelector("#log").textContent`)), "…while they were reading further up in it: that stays in sight", { off: off(x0, x1) });
+  }
+  // (a host from before that leaves nothing out: only the end)
+  at["chat.events"] = (p) => { delete p.brief; };
+  {
+    const id = BIG(1);
     // (left at its end)
     await pick(id); await until(LAST, 8000); await ev(`(document.querySelector("#log").scrollTop = 1e9, true)`); await sleep(500); await pick(SMALL); await sleep(300);
-    await fresh(); await add(TURNS + 1, TURNS + 20);
+    await fresh(); await add(id, TURNS + 1, TURNS + 20);
     const before = last(id), n = calls.length;
     await pick(id);
     const o = await seen(`/one from elsewhere ${TURNS + 1}/.test(document.querySelector("#log").textContent) && ${atEnd}`, 8000);
@@ -336,7 +449,7 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     await wheel(-2500); await quiet();
     const x0 = await places();
     K.far.hold(true); K.far.cut(); await sleep(200);
-    await add(TURNS + 21, TURNS + 40);
+    await add(id, TURNS + 21, TURNS + 40);
     K.far.hold(false);
     await seen(`document.querySelector("#threads .thost .conn")?.classList.contains("on")`, 30000); await quiet();
     const x1 = await places();
