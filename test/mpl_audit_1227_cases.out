@@ -1,0 +1,240 @@
+data ('a', 'b') [([1.0, 2.0, 3.0], [4.0, 5.0, 7.0], 'b', (0.12156862745098039, 0.4666666666666667, 0.7058823529411765), 'None')]
+data ('a',) [([0.0, 1.0, 2.0], [1.0, 2.0, 3.0], 'a', (0.12156862745098039, 0.4666666666666667, 0.7058823529411765), 'None')]
+data ('a', 'b', 'g') [([1.0, 2.0, 3.0], [4.0, 5.0, 7.0], 'b', (0.12156862745098039, 0.4666666666666667, 0.7058823529411765), 'None'), ([0.0, 1.0, 2.0], [7.0, 8.0, 9.0], 'b', (1.0, 0.4980392156862745, 0.054901960784313725), 'None')]
+data ('a', 'b', 'ro') [([1.0, 2.0, 3.0], [4.0, 5.0, 7.0], 'b', 'r', 'o')]
+data ([1, 2], 'r') [([1.0, 2.0], [3.0, 4.0], 'r', (0.12156862745098039, 0.4666666666666667, 0.7058823529411765), 'None')]
+data ('a', 'g') [([1.0, 2.0, 3.0], [7.0, 8.0, 9.0], 'g', (0.12156862745098039, 0.4666666666666667, 0.7058823529411765), 'None')]
+data ('b', 'x') [([0.0, 1.0, 2.0], [4.0, 5.0, 7.0], 'b', (0.12156862745098039, 0.4666666666666667, 0.7058823529411765), 'x')]
+data ('zz',) ValueError: could not convert string to float: np.str_('zz')
+labels ['A', 'B'] ['A', 'B']
+labels steps ['A', 'B'] ['A', 'B']
+labels ('A', 'B') ['A', 'B']
+labels steps ('A', 'B') ['A', 'B']
+labels A ['A', 'A']
+labels steps A ['A', 'A']
+labels [1, None] ['1', '_child1']
+labels steps [1, None] ['1', '_child1']
+labels ['A', 'B', 'C'] ValueError: label must be scalar or have the same length as the input data, but found 3 for 
+labels steps ['A', 'B', 'C'] ValueError: label must be scalar or have the same length as the input data, but found 3 for 
+labels one ValueError: label must be scalar or have the same length as the input data, but found 2 for 
+visible default [True, False]
+visible steps-post [True, False]
+None steps-mid [0.95, 2.05]
+None steps-pre [0.95, 2.05]
+None steps-post [0.95, 2.05]
+None default [0.95, 2.05]
+imshow clim (0.0, 10.0)
+imshow clim vmin (2.0, 10.0)
+scatter clim (0.0, 10.0)
+contourf clim (0.0, 10.0)
+imshow visible False
+imshow origin ValueError: 'bad' is not a valid value for origin. Supported values are 'upper', 'lower'
+contourf symlog ([[0.54, 0.54, 0.54, 1.0], [0.91, 0.91, 0.91, 1.0]], [0.0, 100.0])
+contourf asinh ([[0.44, 0.44, 0.44, 1.0], [0.89, 0.89, 0.89, 1.0]], [0.0, 100.0])
+two slopes ([-1.0, 3.0], [-5.0, 5.0], [-5.0, 5.0])
+two slopes 2 ([-1.0, 3.0], [-9.0, 1.0], [-9.0, 1.0])
+current image (True, True, True)
+colorbar beside its own [0.42443, 0.11, 0.05284, 0.77]
+edges {'c': 'red'} [[[0.27, 0.0, 0.33, 1.0], [0.99, 0.91, 0.14, 1.0]], [[0.27, 0.0, 0.33, 1.0], [0.99, 0.91, 0.14, 1.0]]]
+edges {'color': 'red'} [[[1.0, 0.0, 0.0, 1.0]], [[0.27, 0.0, 0.33, 1.0], [0.99, 0.91, 0.14, 1.0]]]
+edges {} [[[0.27, 0.0, 0.33, 1.0], [0.99, 0.91, 0.14, 1.0]], [[0.27, 0.0, 0.33, 1.0], [0.99, 0.91, 0.14, 1.0]]]
+edges {'c': 'red', 'edgecolors': 'k'} [[[0.0, 0.0, 0.0, 1.0]], [[0.27, 0.0, 0.33, 1.0], [0.99, 0.91, 0.14, 1.0]]]
+offsets [[1.0, 2.0]]
+hist auto [0, 1] [[2.0], [0.0, 1.0]]
+hist auto [0, 1, 1, 2, 5, 9, 3] [[4.0, 1.0, 1.0, 1.0], [0.0, 2.25, 4.5, 6.75, 9.0]]
+hist auto [0.5, 0.25, 3, 8.5, 2, 2.5] [[3.0, 2.0, 0.0, 1.0], [0.25, 2.3125, 4.375, 6.4375, 8.5]]
+hist auto [3, 3] [[2.0], [2.5, 3.5]]
+hist auto [0, 0, 0, 0, 0, 9] [[5.0, 0.0, 0.0, 0.0, 1.0], [0.0, 1.8, 3.6, 5.4, 7.2, 9.0]]
+hist sturges [0, 1] [[2.0], [0.0, 1.0]]
+hist sturges [0, 1, 1, 2, 5, 9, 3] [[4.0, 1.0, 1.0, 1.0], [0.0, 2.25, 4.5, 6.75, 9.0]]
+hist sturges [0.5, 0.25, 3, 8.5, 2, 2.5] [[3.0, 2.0, 0.0, 1.0], [0.25, 2.3125, 4.375, 6.4375, 8.5]]
+hist sturges [3, 3] [[2.0], [2.5, 3.5]]
+hist sturges [0, 0, 0, 0, 0, 9] [[5.0, 0.0, 0.0, 1.0], [0.0, 2.25, 4.5, 6.75, 9.0]]
+hist fd [0, 1] [[2.0], [0.0, 1.0]]
+hist fd [0, 1, 1, 2, 5, 9, 3] [[4.0, 2.0, 1.0], [0.0, 3.0, 6.0, 9.0]]
+hist fd [0.5, 0.25, 3, 8.5, 2, 2.5] [[3.0, 2.0, 0.0, 1.0], [0.25, 2.3125, 4.375, 6.4375, 8.5]]
+hist fd [3, 3] [[2.0], [2.5, 3.5]]
+hist fd [0, 0, 0, 0, 0, 9] [[6.0], [0.0, 9.0]]
+hist scott [0, 1] [[2.0], [0.0, 1.0]]
+hist scott [0, 1, 1, 2, 5, 9, 3] [[5.0, 2.0], [0.0, 4.5, 9.0]]
+hist scott [0.5, 0.25, 3, 8.5, 2, 2.5] [[5.0, 1.0], [0.25, 4.375, 8.5]]
+hist scott [3, 3] [[2.0], [2.5, 3.5]]
+hist scott [0, 0, 0, 0, 0, 9] [[5.0, 1.0], [0.0, 4.5, 9.0]]
+hist rice [0, 1] [[2.0], [0.0, 1.0]]
+hist rice [0, 1, 1, 2, 5, 9, 3] [[4.0, 1.0, 1.0, 1.0], [0.0, 2.25, 4.5, 6.75, 9.0]]
+hist rice [0.5, 0.25, 3, 8.5, 2, 2.5] [[3.0, 2.0, 0.0, 1.0], [0.25, 2.3125, 4.375, 6.4375, 8.5]]
+hist rice [3, 3] [[2.0], [2.5, 3.5]]
+hist rice [0, 0, 0, 0, 0, 9] [[5.0, 0.0, 0.0, 1.0], [0.0, 2.25, 4.5, 6.75, 9.0]]
+hist sqrt [0, 1] [[2.0], [0.0, 1.0]]
+hist sqrt [0, 1, 1, 2, 5, 9, 3] [[4.0, 2.0, 1.0], [0.0, 3.0, 6.0, 9.0]]
+hist sqrt [0.5, 0.25, 3, 8.5, 2, 2.5] [[4.0, 1.0, 1.0], [0.25, 3.0, 5.75, 8.5]]
+hist sqrt [3, 3] [[2.0], [2.5, 3.5]]
+hist sqrt [0, 0, 0, 0, 0, 9] [[5.0, 0.0, 1.0], [0.0, 3.0, 6.0, 9.0]]
+hist doane [0, 1] [[2.0], [0.0, 1.0]]
+hist doane [0, 1, 1, 2, 5, 9, 3] [[3.0, 1.0, 1.0, 1.0, 0.0, 1.0], [0.0, 1.5, 3.0, 4.5, 6.0, 7.5, 9.0]]
+hist doane [0.5, 0.25, 3, 8.5, 2, 2.5] [[2.0, 2.0, 1.0, 0.0, 0.0, 1.0], [0.25, 1.625, 3.0, 4.375, 5.75, 7.125, 8.5]]
+hist doane [3, 3] [[2.0], [2.5, 3.5]]
+hist doane [0, 0, 0, 0, 0, 9] [[5.0, 0.0, 0.0, 0.0, 0.0, 1.0], [0.0, 1.5, 3.0, 4.5, 6.0, 7.5, 9.0]]
+hist bad [0, 1] ValueError: 'bad' is not a valid estimator for `bins`
+hist bad [0, 1, 1, 2, 5, 9, 3] ValueError: 'bad' is not a valid estimator for `bins`
+hist bad [0.5, 0.25, 3, 8.5, 2, 2.5] ValueError: 'bad' is not a valid estimator for `bins`
+hist bad [3, 3] ValueError: 'bad' is not a valid estimator for `bins`
+hist bad [0, 0, 0, 0, 0, 9] ValueError: 'bad' is not a valid estimator for `bins`
+hist range [[3.0, 1.0, 1.0, 1.0], [0.0, 1.25, 2.5, 3.75, 5.0]]
+hist weights TypeError: Automated estimation of the number of bins is not supported for weighted data
+hist strings (['3', '1'], [-0.1, 2.1])
+hist strings n [1.0]
+bar heights [0.0, 1.0]
+bar heights y (['5', '3'], [0.0, 1.05])
+bar mixed TypeError: 'value' must be an instance of str or bytes, not a int
+plot (['b', 'a', 'c'], [-0.1, 2.1])
+plot digits (['5', '3'], [-0.05, 1.05])
+plot y (['5', '3'], [-0.05, 1.05])
+plot steps (['5', '3'], [-0.05, 1.05])
+scatter (['3', '2'], [-0.05, 1.05])
+bar, scatter (['b', 'a', 'c'], [-0.52, 2.12])
+bar, ticks, bar (['A', 'B'], [-0.49, 1.49])
+bar, labels, scatter (['p', 'q'], [-0.52, 2.12])
+bar, cla, bar (['z'], [-0.44, 0.44])
+symlog [-100, 100] ['-190.989', '190.989']
+symlog [0, 5] ['-0.135815', '5.94871']
+symlog [3, 3] ['2.83577', '3.1658']
+symlog [0.1, 1000] ['-0.237907', '1540.73']
+asinh [-100, 100] ['-169.868', '169.868']
+asinh [0, 5] ['-0.11588', '5.62433']
+asinh [3, 3] ['2.8357', '3.16572']
+asinh [0.1, 1000] ['-0.278707', '1455.07']
+bar nan [-1.55, -0.45]
+share (1.0, 'datalim')
+labels both sides 2
+3-D inverted (True, False)
+3-D zorder scatter 9
+3-D zorder plot 9
+3-D zorder plot_surface 9
+3-D zorder plot_wireframe 9
+review 1 [[1.0, 1.0], [2.0, 2.0]]
+review 2 1
+review 2 1
+review 3 (['B', 'A'], ['B', 'A'])
+review (4, 'bar', 'bar') [np.float64(2.0), np.float64(3.0)]
+review (4, 'bar', 'plot') [2.0, 3.0]
+review (4, 'bar', 'scatter') [[2.0, 1.0], [3.0, 2.0]]
+review (4, 'bar', 'hist') [2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.0]
+review (4, 'plot', 'bar') [np.float64(2.0), np.float64(3.0)]
+review (4, 'plot', 'plot') [2.0, 3.0]
+review (4, 'plot', 'scatter') [[2.0, 1.0], [3.0, 2.0]]
+review (4, 'plot', 'hist') [2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.0]
+review (4, 'scatter', 'bar') [np.float64(2.0), np.float64(3.0)]
+review (4, 'scatter', 'plot') [2.0, 3.0]
+review (4, 'scatter', 'scatter') [[2.0, 1.0], [3.0, 2.0]]
+review (4, 'scatter', 'hist') [2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.0]
+review (4, 'hist', 'bar') [np.float64(2.0), np.float64(3.0)]
+review (4, 'hist', 'plot') [2.0, 3.0]
+review (4, 'hist', 'scatter') [[2.0, 1.0], [3.0, 2.0]]
+review (4, 'hist', 'hist') [2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.0]
+review ('4b', 1) ([[-0.4, 0.6], [2.0, 3.0]], ['A', 'B', 'C', 'D'], ['A', 'B', 'C', 'D'])
+review 4c ([0.0, 1.0], ['C', 'B', 'A'], ['C', 'B', 'A'])
+review 5 (True, [0.0, 1.0], [np.str_('10'), np.str_('20')], 'steps-post')
+review 5 (True, [0.0, 1.0], [np.str_('A'), np.str_('B')], 'steps-post')
+review 7 ([[2.0, 1.0], [0.0, 3.0]], [0.0, 1.0, 2.0])
+review 8 ([[1.0, 1.0], [0.0, 2.0]], [0.0, 1.0, 2.0])
+review 8b ([[1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 1.0]], [0.0, 0.2, 0.4, 0.6000000000000001, 0.8, 1.0, 1.2000000000000002, 1.4000000000000001, 1.6, 1.8, 2.0])
+review 8c ([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], [0.0, 0.1, 0.2, 0.30000000000000004, 0.4, 0.5, 0.6000000000000001, 0.7000000000000001, 0.8, 0.9, 1.0])
+review 8d ([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], [0.0, 0.1, 0.2, 0.30000000000000004, 0.4, 0.5, 0.6000000000000001, 0.7000000000000001, 0.8, 0.9, 1.0])
+review 8e ([[1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]], [0.0, 0.1, 0.2, 0.30000000000000004, 0.4, 0.5, 0.6000000000000001, 0.7000000000000001, 0.8, 0.9, 1.0])
+review 9 [0.0, 1.0]
+review 9 [0.0, 1.0]
+review 9 ([1.0, 1.0, 0.0], [0.0, 1.0, 2.0, 3.0])
+review 9b [0.0, 1.0, 2.0, 0.0]
+review 9c ['1', '2']
+review 9e [0.0, 1.0]
+review 10 [np.str_('A'), np.str_('B')]
+review 10 [np.str_('A'), np.str_('B')]
+review 11 ([np.str_('A'), np.str_('B')], 'ndarray')
+review 12 (['one', 'two', ''], [0.0, 1.0, 2.0])
+review 13 ['abc', 'abc']
+review 13b ['abc', 'abc']
+review 13c ['abc']
+review 13d ValueError: label must be scalar or have the same length as the input data, but found 2 for 
+review 13e ValueError: plot() with multiple groups of data (i.e., pairs of x and y) does not support mu
+review (14, 'sqrt') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review (14, 'doane') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review (14, 'sturges') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review (14, 'rice') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review (14, 'scott') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review (14, 'fd') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review (14, 'auto') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review (15, '2') [[2.0, 4.0], [2.0, 4.0], [2.0, 4.0]]
+review (15, '(0, 1)') [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]
+review (15, 'None') [[-3.0, 4.0], [-3.0, 4.0], [-3.0, 4.0]]
+review (15, '[1]') TypeError: float() argument must be a string or a real number, not 'list'
+review (15, '[1, 2, 3]') TypeError: float() argument must be a string or a real number, not 'list'
+review (15, 'ab') ValueError: could not convert string to float: 'a'
+review (15, '[0 2]') [[0.0, 2.0], [0.0, 2.0], [0.0, 2.0]]
+review (15, '(None, 2)') [[-3.0, 2.0], [-3.0, 2.0], [-3.0, 2.0]]
+review 18 [-162.59647, 162.59647]
+review (19, 'symlog') [-1000.0, 1000.0]
+review (19, 'asinh') [-169.86785, 169.86785]
+review (19, 'log') [1.0, 1000.0]
+review (19, 'linear') [-150.0, 150.0]
+review 20 [('A', True), ('A', True)]
+review 20 [('A', True), ('A', True)]
+review 21 [1, 1, 2, 7, 7, 7, 0, 0, 0]
+review 22 [False, True, True, False]
+review ('labels', 2) (['x', 'y'], ['x', 'y', '', ''])
+review ('labels', 1) (['x', ''], ['x', '', '', ''])
+review ('labels', 3) (['x', 'y'], ['x', 'y', 'z', ''])
+review ('twinx', 'plot', 'plot') ([[0.0, 1.0], [2.0], [1.0, 3.0]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.15, 3.15])
+review ('twinx', 'plot', 'step') ([[0.0, 1.0], [2.0], [1.0, 3.0]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.15, 3.15])
+review ('twinx', 'plot', 'bar') ([[0.0, 1.0], [2.0], [np.float64(1.0), np.float64(3.0)]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.17, 3.57])
+review ('twinx', 'plot', 'scatter') ([[0.0, 1.0], [2.0], [1.0, 3.0]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.15, 3.15])
+review ('twinx', 'step', 'plot') ([[0.0, 1.0], [2.0], [1.0, 3.0]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.15, 3.15])
+review ('twinx', 'step', 'step') ([[0.0, 1.0], [2.0], [1.0, 3.0]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.15, 3.15])
+review ('twinx', 'step', 'bar') ([[0.0, 1.0], [2.0], [np.float64(1.0), np.float64(3.0)]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.17, 3.57])
+review ('twinx', 'step', 'scatter') ([[0.0, 1.0], [2.0], [1.0, 3.0]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.15, 3.15])
+review ('twinx', 'bar', 'plot') ([[np.float64(0.0), np.float64(1.0)], [np.float64(2.0)], [1.0, 3.0]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.57, 3.17])
+review ('twinx', 'bar', 'step') ([[np.float64(0.0), np.float64(1.0)], [np.float64(2.0)], [1.0, 3.0]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.57, 3.17])
+review ('twinx', 'bar', 'bar') ([[np.float64(0.0), np.float64(1.0)], [np.float64(2.0)], [np.float64(1.0), np.float64(3.0)]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.59, 3.59])
+review ('twinx', 'bar', 'scatter') ([[np.float64(0.0), np.float64(1.0)], [np.float64(2.0)], [1.0, 3.0]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.57, 3.17])
+review ('twinx', 'scatter', 'plot') ([[0.0, 1.0], [2.0], [1.0, 3.0]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.15, 3.15])
+review ('twinx', 'scatter', 'step') ([[0.0, 1.0], [2.0], [1.0, 3.0]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.15, 3.15])
+review ('twinx', 'scatter', 'bar') ([[0.0, 1.0], [2.0], [np.float64(1.0), np.float64(3.0)]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.17, 3.57])
+review ('twinx', 'scatter', 'scatter') ([[0.0, 1.0], [2.0], [1.0, 3.0]], ['A', 'B', 'E', 'C'], ['A', 'B', 'E', 'C'], [-0.15, 3.15])
+review ('sharex', 'plot', 'plot') ([[2.0, 0.0], [3.0], [0.0, 1.0]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.15, 3.15])
+review ('sharex', 'plot', 'step') ([[2.0, 0.0], [3.0], [0.0, 1.0]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.15, 3.15])
+review ('sharex', 'plot', 'bar') ([[2.0, 0.0], [3.0], [np.float64(0.0), np.float64(1.0)]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.57, 3.17])
+review ('sharex', 'plot', 'scatter') ([[2.0, 0.0], [3.0], [0.0, 1.0]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.15, 3.15])
+review ('sharex', 'step', 'plot') ([[2.0, 0.0], [3.0], [0.0, 1.0]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.15, 3.15])
+review ('sharex', 'step', 'step') ([[2.0, 0.0], [3.0], [0.0, 1.0]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.15, 3.15])
+review ('sharex', 'step', 'bar') ([[2.0, 0.0], [3.0], [np.float64(0.0), np.float64(1.0)]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.57, 3.17])
+review ('sharex', 'step', 'scatter') ([[2.0, 0.0], [3.0], [0.0, 1.0]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.15, 3.15])
+review ('sharex=', 'plot', 'plot') ([[2.0, 0.0], [3.0], [0.0, 1.0]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.15, 3.15])
+review ('sharex=', 'plot', 'step') ([[2.0, 0.0], [3.0], [0.0, 1.0]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.15, 3.15])
+review ('sharex=', 'plot', 'bar') ([[2.0, 0.0], [3.0], [np.float64(0.0), np.float64(1.0)]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.57, 3.17])
+review ('sharex=', 'plot', 'scatter') ([[2.0, 0.0], [3.0], [0.0, 1.0]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.15, 3.15])
+review ('sharex=', 'step', 'plot') ([[2.0, 0.0], [3.0], [0.0, 1.0]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.15, 3.15])
+review ('sharex=', 'step', 'step') ([[2.0, 0.0], [3.0], [0.0, 1.0]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.15, 3.15])
+review ('sharex=', 'step', 'bar') ([[2.0, 0.0], [3.0], [np.float64(0.0), np.float64(1.0)]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.57, 3.17])
+review ('sharex=', 'step', 'scatter') ([[2.0, 0.0], [3.0], [0.0, 1.0]], ['B', 'C', 'A', 'E'], ['B', 'C', 'A', 'E'], [-0.15, 3.15])
+review ('three', 'plot', 'plot') ([[1.0, 2.0], [4.0], [2.0, 3.0], [0.0, 1.0]], ['D', 'A', 'B', 'C', 'E'], ['D', 'A', 'B', 'C', 'E'], [-0.2, 4.2])
+review ('three', 'plot', 'step') ([[1.0, 2.0], [4.0], [2.0, 3.0], [0.0, 1.0]], ['D', 'A', 'B', 'C', 'E'], ['D', 'A', 'B', 'C', 'E'], [-0.2, 4.2])
+review ('three', 'step', 'plot') ([[1.0, 2.0], [4.0], [2.0, 3.0], [0.0, 1.0]], ['D', 'A', 'B', 'C', 'E'], ['D', 'A', 'B', 'C', 'E'], [-0.2, 4.2])
+review ('three', 'step', 'step') ([[1.0, 2.0], [4.0], [2.0, 3.0], [0.0, 1.0]], ['D', 'A', 'B', 'C', 'E'], ['D', 'A', 'B', 'C', 'E'], [-0.2, 4.2])
+review set, then shared ([1.0, 2.0], [0.0, 1.0], ['C', 'B', 'F'], [-0.1, 2.1])
+review sharey ([2.0, 0.0], [0.0, 1.0], ['B', 'C', 'A'])
+review ('bool', 'sqrt') ([2.0], [-0.5, 0.5])
+review ('bool', 'auto') ([2.0], [-0.5, 0.5])
+review ('bool', 'fd') ([2.0], [-0.5, 0.5])
+review ('bool', 'sqrt') ([1.0], [0.5, 1.5])
+review ('bool', 'auto') ([1.0], [0.5, 1.5])
+review ('bool', 'fd') ([1.0], [0.5, 1.5])
+review ('bool', 'sqrt') ([3.0], [0.5, 1.5])
+review ('bool', 'auto') ([3.0], [0.5, 1.5])
+review ('bool', 'fd') ([3.0], [0.5, 1.5])
+review ('bool', 'sqrt') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review ('bool', 'auto') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review ('bool', 'fd') TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor,
+review clim (2.0, 4.0)
+review clim (1.0, 2.0)
+review clim ValueError: can only convert an array of size 1 to a Python scalar
+review clim TypeError: float() argument must be a string or a real number, not 'list'

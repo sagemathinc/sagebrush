@@ -191,6 +191,26 @@ def _all_in(cs, B):
     return all(c in B for c in cs)
 
 
+def _residues_meet(A, B):
+    """Whether series over A and polynomials over B, rings of positive characteristic, can be compared: the characteristics
+    have a common factor, and two extension fields a common field (a larger one of another prefix is none for Sage).
+
+    EXAMPLES::
+
+        sage: def t(q, **kwds): return PowerSeriesRing(GF(q, **kwds), 'x').gen()
+        sage: O(t(4)^2) in GF(8)['x'], 1 + O(t(4)^2) in GF(8)['x'], O(t(4)^2) in GF(16, prefix='w')['x'], O(t(5)^2) in Zmod(1)['x']
+        (True, False, False, False)
+    """
+    import math
+    if math.gcd(int(A.characteristic()), int(B.characteristic())) == 1:
+        return False
+    from _sage_ff import FiniteField_ext, _ff_common
+    from _sage_ffmat import _other_prefix
+    if isinstance(A, FiniteField_ext) and isinstance(B, FiniteField_ext):
+        return not _other_prefix(A, B) and _ff_common(A, B) is not None
+    return True
+
+
 def _over_series(x):
     return type(getattr(x, "_num", x)).__name__ == "_SeriesPolynomial"
 
@@ -250,6 +270,8 @@ def polynomial_member(R, x, B=None):
         (True, False, False)
         sage: O(u^2) in GF(5)['x'], O(ZZ[['x']].gen()^2) in GF(5)['x'], O(GF(5)[['x']].gen()^2) in GF(7)['x']
         (False, True, False)
+        sage: t = GF(5)[['x']].gen(); O(t^2) in GF(5)['x'], 1 + t + O(t^3) in ZZ['x'], O(t^2) in GF(7)['x'], O(t^2) in GF(5)['y']
+        (True, True, False, False)
         sage: x = SR.var('x'); x in QQ['x,y'], (x == 1) in QQ['x,y'], (x == 1) in QQ['x']['y']
         (True, False, False)
     """
@@ -301,6 +323,15 @@ def polynomial_member(R, x, B=None):
         c = _series_value(x)
         if not x._R._laurent and _names_of(c) == _names(R):
             return polynomial_member(R, c, B)
+        if x._prec is not None and not several and not x._R._laurent and _names(R) == {x._R._name} and not _over_symbols(B) and (
+                not _is_a(_one(B), _POLYNOMIALS_SERIES) and not _is_a(x._R._base(0), _POLYNOMIALS_SERIES)):
+            # (the polynomial of its known coefficients equals it as far as it is known, as Sage: O(x^2) is in QQ['x'])
+            b, c = _ring_characteristic(B), _characteristic(x)
+            if c and b and not _residues_meet(x._R._base, B):
+                return False
+            if c and b and not any(x._c) and _residues_meet(B, x._R._base):
+                return True  # (GF(4)'s O(x^2) is in GF(8)['x'], its 1 + O(x^2) is not, as Sage)
+            return (not c or bool(b) or B is _ZZ[0]) and _all_in(x._c or [x._R._base(0)], B)
         # (x + O(x^2) equals x: with an error term it is in the ring of its variable as its known terms are)
         if x._R is B or x._R._laurent or x._prec is not None and (several or _names(R) != {x._R._name}) or x._R._name not in _names(R) or _is_a(x._R._base(0), _POLYNOMIALS_SERIES):
             return x in B

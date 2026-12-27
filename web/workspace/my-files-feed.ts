@@ -59,6 +59,8 @@ export class Feed {
   private triedAt = 0;
   /** not before this, whatever happens (FULL) */
   private notBefore = 0;
+  /** the highest generation told of each volume: the server's words may come out of turn, and an older one is no news */
+  private seen = new Map<string, number>();
   private tickAt = 0;
   private pingedAt = 0;
   private retry: ReturnType<typeof setTimeout> | null = null;
@@ -155,13 +157,21 @@ export class Feed {
         this.ping(FEED.pongMs);
       }, FEED.pingMs);
       const at = new Map<string, number>();
-      if (Array.isArray(m.volumes)) for (const v of m.volumes) if (typeof v?.vid === "string" && Number.isSafeInteger(v.generation)) at.set(v.vid, v.generation);
+      if (Array.isArray(m.volumes)) for (const v of m.volumes) if (typeof v?.vid === "string" && Number.isSafeInteger(v.generation)) at.set(v.vid, this.highest(v.vid, v.generation));
       // (and it hears this end: a way that carries only one direction is no feed either)
       this.ping(FEED.pongMs);
       this.h.hello(at);
     }
     // (any other kind of news is passed over: a server newer than this page may tell of more)
-    else if (m.t === "volume" && typeof m.vid === "string" && Number.isSafeInteger(m.generation)) this.h.moved(m.vid, m.generation as number);
+    else if (m.t === "volume" && typeof m.vid === "string" && Number.isSafeInteger(m.generation)) {
+      const g = m.generation as number;
+      if (this.highest(m.vid, g) === g) this.h.moved(m.vid, g);
+    }
+  }
+  private highest(vid: string, generation: number) {
+    const g = Math.max(generation, this.seen.get(vid) ?? 0);
+    this.seen.set(vid, g);
+    return g;
   }
 
   private lost(code: number) {
