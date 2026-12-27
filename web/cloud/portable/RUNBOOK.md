@@ -239,7 +239,7 @@ $S delete someone@example.edu --confirm someone@example.edu
 - It ends the account's sessions and disables it. Then it deletes its shared files (their links stop working), its connected computers and relay tokens, the folders its hosts saved here (section 16), and everything an earlier release synced for it. Nobody else's files are touched. It can't be undone.
 - If something couldn't be deleted yet, the command says what is still there and exits with an error. The account stays disabled. The server goes on by itself once a day; to go on sooner, run the same command again after five minutes.
 - The last active admin can't be deleted: promote somebody else first.
-- While files of the site, or files that anybody synced on an earlier release, are missing from its store (`check` says so), files there that the store's index doesn't name are kept, since the missing ones may be among them. If a deletion was once cut short, some of a deleted person's files can be among them too: nobody can tell which. The server removes them by itself, at its next start or with its daily jobs, once nothing is missing any more (section 12).
+- While files of the site, or files that anybody synced on an earlier release, are missing from its store, or cut short (`check` says so), files there that the store's index doesn't name are kept, since the missing ones may be among them. If a deletion was once cut short, some of a deleted person's files can be among them too: nobody can tell which. The server removes them by itself, at its next start or with its daily jobs, once nothing is missing any more (section 12).
 - What stays: backups made before, and the site's log of admin commands, which keeps the email. Files in the person's own browser aren't on the site.
 
 ## 9. Storage

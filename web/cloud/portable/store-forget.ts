@@ -137,7 +137,7 @@ export function forgetFiles(shareDb: string, bucket: string, lost: Lost, stamp: 
     }
     for (const c of shares) {
       const left = (db.query("SELECT hash FROM versions WHERE collection = ? ORDER BY created DESC, rowid DESC").all(c) as { hash: string }[]).map((r) => r.hash);
-      if (left.length) db.query("UPDATE collections SET latest = ?2 WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM versions WHERE hash = latest)").run(c, left.find((h) => !lost.kept.includes(h)) ?? left[0]);
+      if (left.length) db.query("UPDATE collections SET latest = ?2, title = COALESCE((SELECT title FROM versions WHERE hash = ?2), title) WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM versions WHERE hash = latest)").run(c, left.find((h) => !lost.kept.includes(h)) ?? left[0]);
       else {
         db.query("DELETE FROM collections WHERE id = ?").run(c);
         if (receipts) db.query("UPDATE upload_receipts SET state = 'retired', retired = ?2 WHERE collection = ?1 AND state = 'committed'").run(c, now);
