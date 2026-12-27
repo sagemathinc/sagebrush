@@ -9,7 +9,8 @@
 //     meanwhile. Unless it was paired again here since (another `at` than base's): then it stays.
 //   - Not in base, and only on one side: new, so it's added. Of one host paired in two browsers, theirs is kept.
 //   - A name or a place changed here is taken; else theirs. Each host has a place of its own, so two browsers moving
-//     different hosts both get their way; for the same host, the write that comes last. No clock is asked.
+//     different hosts both get their way; for the same host, the write that comes last. No clock is asked. No two are at one
+//     place (`spread`), so there's always room between them, and a move changes no other host's place.
 //     A browser that never took a version takes the order there, unless no host is in it yet: then its own stands.
 // The same merge again, or after a page that closed in the middle, gives the same.
 //
@@ -39,14 +40,14 @@ export const signerEntryText = (of: AccountNamed, s: Pick<ListedSigner, "by" | "
 
 const HOST = /^[a-z2-7]{26}$/, KEY = /^[A-Za-z0-9_-]{43}$/, DEVICE = HOST, SIG = /^[A-Za-z0-9_-]{86}$/, SIGNER = /^[A-Za-z0-9_-]{87}$/, CHAT = /^[\x21-\x7e]{1,80}$/, RELAY = /^wss?:\/\/[\x21-\x7e]+$/;
 // (a name is shown: no line breaks, no hidden or turning characters, no half of a pair)
-const NAME = /^[^\p{Cc}\p{Cf}\p{Cs}]+$/u;
+const NAME = /^[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]+$/u;
 const time = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0;
 const place = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && Math.abs(x) < 1e15;
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
 
 export const emptyList = (): AccountList => ({ hosts: [], here: 0, pins: [], vouchers: [], signers: [] });
 /** A name as the list keeps it. */
-export const listName = (s: string) => [...s.replace(/[\p{Cc}\p{Cf}\p{Cs}]+/gu, " ").trim()].slice(0, LIST.name).join("") || "a host";
+export const listName = (s: string) => [...s.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]+/gu, " ").trim()].slice(0, LIST.name).join("") || "a host";
 
 function hostOf(x: unknown): ListedHost | null {
   const h = obj(x);
@@ -77,12 +78,36 @@ const fewOf = (l: ListedSigner[]) => [...new Set(l.map((s) => s.by))].flatMap((b
 /** The hosts in order: by place, and of two at one place, by id. */
 export const inOrder = (l: AccountList): ListedHost[] => [...l.hosts].sort((a, b) => a.place - b.place || (a.id < b.id ? -1 : 1));
 
-/** In its one form: within the bounds, each thing once, and nothing of a host that isn't there. `left`: hosts too many. */
+type Placed = { id: string; place: number };
+/** The sections by place, the browser's own among them; of two at one place, by id. */
+const placed = (l: AccountList): Placed[] => [...l.hosts.map((h) => ({ id: h.id, place: h.place })), { id: "browser", place: l.here }].sort((a, b) => a.place - b.place || (a.id < b.id ? -1 : 1));
+const at = (l: AccountList, p: Placed[]): AccountList => { const m = new Map(p.map((x) => [x.id, x.place])); return { ...l, here: m.get("browser") ?? l.here, hosts: l.hosts.map((h) => (m.has(h.id) ? { ...h, place: m.get(h.id)! } : h)) }; };
+/** `n` places in order between two others (undefined: no other on that side), or null where there's no room. */
+function between(lo: number | undefined, hi: number | undefined, n: number): number[] | null {
+  const from = lo ?? (hi === undefined ? -1 : hi - n - 1), to = hi ?? from + n + 1;
+  const l = Array.from({ length: n }, (_, i) => from + ((to - from) * (i + 1)) / (n + 1));
+  return l.every((x, i) => place(x) && x > (i ? l[i - 1] : lo ?? -Infinity)) && (hi === undefined || l[n - 1] < hi) ? l : null;
+}
+/** `l` with no two at one place, as two added at once are: the first stays, the others come between it and the next. In the
+ *  same order, and the same in every browser. */
+function spread(l: AccountList): AccountList {
+  const all = placed(l), moved: Placed[] = [];
+  for (let i = 0, j; i < all.length; i = j) {
+    for (j = i + 1; j < all.length && all[j].place === all[i].place;) j++;
+    if (j - i < 2) continue;
+    const p = between(all[i].place, all[j]?.place, j - i - 1);
+    if (!p) return at(l, all.map((x, n) => ({ id: x.id, place: n })));
+    p.forEach((place, n) => moved.push({ id: all[i + 1 + n].id, place }));
+  }
+  return moved.length ? at(l, moved) : l;
+}
+
+/** In its one form: within the bounds, each at a place of its own, each thing once, and nothing of a host that isn't there. `left`: hosts too many. */
 function whole(l: AccountList, first: ReadonlySet<string> = new Set()): { list: AccountList; left: ListedHost[] } {
   const all = [...mapOf(l.hosts, byId).values()].sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)) || a.at - b.at || (a.id < b.id ? -1 : 1));
   const hosts = all.slice(0, LIST.hosts).sort((a, b) => (a.id < b.id ? -1 : 1)), here = new Set(hosts.map(byId));
   return {
-    list: { hosts, here: l.here, pins: lastOf(l.pins.filter((p) => here.has(p.host)), pinKey, LIST.pins), vouchers: lastOf(l.vouchers.filter((v) => here.has(v.host)), vKey, LIST.vouchers), signers: lastOf(fewOf(l.signers), sKey, LIST.signers) },
+    list: { ...spread({ ...l, hosts }), pins: lastOf(l.pins.filter((p) => here.has(p.host)), pinKey, LIST.pins), vouchers: lastOf(l.vouchers.filter((v) => here.has(v.host)), vKey, LIST.vouchers), signers: lastOf(fewOf(l.signers), sKey, LIST.signers) },
     left: all.slice(LIST.hosts),
   };
 }
@@ -105,6 +130,7 @@ export function readList(data: Uint8Array | null): AccountList {
 export function writeList(l: AccountList): Uint8Array {
   // (each entry in its one form, checked as a reader does: one it would leave out is an error here, not a loss there)
   const good = <T>(x: T | null, what: string): T => { if (!x) throw new Error(`the account's list can't keep that ${what}`); return x; };
+  if (!place(l.here)) throw new Error("the account's list can't keep that place");
   const { hosts, here, pins, vouchers, signers } = whole(l).list;
   return new TextEncoder().encode(JSON.stringify({ v: 1, hosts: hosts.map((h) => good(hostOf(h), "host")), here, pins: pins.map((p) => good(pinOf(p), "pin")), vouchers: vouchers.map((v) => good(voucherOf(v), "voucher")), signers: signers.map((s) => good(signerOf(s), "signing key")) }));
 }
@@ -118,7 +144,8 @@ export type Merged = { list: AccountList;
 
 /** `mine` and `theirs`, each changed since `base` (null: this browser never took one), as one. */
 export function mergeLists(base: AccountList | null, mine: AccountList, theirs: AccountList): Merged {
-  const b = base ?? emptyList(), otherKey: string[] = [];
+  const b = base ? spread(base) : emptyList(), otherKey: string[] = [];
+  mine = spread(mine); theirs = spread(theirs);
   const B = mapOf(b.hosts, byId), M = mapOf(mine.hosts, byId), T = mapOf(theirs.hosts, byId), hosts: ListedHost[] = [];
   for (const id of new Set([...M.keys(), ...T.keys()])) {
     const was = B.get(id), m = M.get(id), t = T.get(id), again = (h: ListedHost) => !was || h.at !== was.at;
@@ -130,23 +157,28 @@ export function mergeLists(base: AccountList | null, mine: AccountList, theirs: 
     } else if (t && (!was || again(t))) hosts.push(t);
     else if (m && again(m)) hosts.push(m);
   }
-  const three = <X>(key: (x: X) => string, l: (a: AccountList) => X[]): X[] => {
-    const W = mapOf(l(b), key), X_ = mapOf(l(mine), key), Y = mapOf(l(theirs), key);
-    return [...[...Y].filter(([k]) => X_.has(k) || !W.has(k)).map(([, x]) => x), ...[...X_].filter(([k, x]) => !Y.has(k) ? !W.has(k) : JSON.stringify(x) !== JSON.stringify(W.get(k))).map(([, x]) => x)];
+  // (changed in one: that one's; in both: the newer, and of one time the same one whoever merges)
+  const three = <X extends { at: number }>(key: (x: X) => string, l: (a: AccountList) => X[]): X[] => {
+    const W = mapOf(l(b), key), X_ = mapOf(l(mine), key), Y = mapOf(l(theirs), key), same = (x: X, y?: X) => JSON.stringify(x) === JSON.stringify(y);
+    return [...new Set([...X_.keys(), ...Y.keys()])].flatMap((k) => {
+      const w = W.get(k), x = X_.get(k), y = Y.get(k);
+      if (!x || !y) return w ? [] : [(x ?? y)!];
+      return [same(x, w) ? y : same(y, w) ? x : y.at !== x.at ? (y.at > x.at ? y : x) : JSON.stringify(y) < JSON.stringify(x) ? y : x];
+    });
   };
   const { list, left } = whole({ hosts, here: (base ? mine.here !== b.here : !theirs.hosts.length) ? mine.here : theirs.here, pins: three(pinKey, (a) => a.pins), vouchers: three(vKey, (a) => a.vouchers), signers: three(sKey, (a) => a.signers) }, new Set(T.keys()));
   return { list, left, otherKey };
 }
 
 /** The list with one section (a host's id, or "browser": the browser's own chats) moved before another (null: to the end).
- *  Only the moved one's place changes, unless there's no number left between its new neighbours. */
+ *  Only the moved one's place changes, unless there's no number left between its new neighbours: then the fewest around it. */
 export function moveIn(l: AccountList, what: string, before: string | null): AccountList {
-  const all = [...l.hosts.map((h) => ({ id: h.id, place: h.place })), { id: "browser", place: l.here }].sort((a, b) => a.place - b.place || (a.id < b.id ? -1 : 1));
-  if (what === before || !all.some((x) => x.id === what)) return l;
+  const was = l, all = placed((l = spread(l)));
+  if (what === before || !all.some((x) => x.id === what)) return was;
   const rest = all.filter((x) => x.id !== what), i = before === null ? rest.length : rest.findIndex((x) => x.id === before);
-  if (i < 0) return l;
-  const set = (places: Map<string, number>): AccountList => ({ ...l, here: places.get("browser") ?? l.here, hosts: l.hosts.map((h) => (places.has(h.id) ? { ...h, place: places.get(h.id)! } : h)) });
-  const lo = rest[i - 1]?.place, hi = rest[i]?.place, at = lo === undefined ? (hi === undefined ? 0 : hi - 1) : hi === undefined ? lo + 1 : (lo + hi) / 2;
-  if (place(at) && (lo === undefined || at > lo) && (hi === undefined || at < hi)) return set(new Map([[what, at]]));
-  return set(new Map([...rest.slice(0, i), { id: what }, ...rest.slice(i)].map((x, n) => [x.id, n])));
+  if (i < 0) return was;
+  for (let n = 0; ; n++) {
+    const a = Math.max(0, i - n), b = Math.min(rest.length, i + n), ids = [...rest.slice(a, i), { id: what }, ...rest.slice(i, b)].map((x) => x.id), p = between(rest[a - 1]?.place, rest[b]?.place, ids.length);
+    if (p) return at(l, ids.map((id, k) => ({ id, place: p[k] })));
+  }
 }
