@@ -490,6 +490,8 @@ export function notebookChrome(o: {
     let tt: typeof import("../timetravel/view") | null = null, all: ReturnType<typeof import("../timetravel/view").everywhere<any>> | null = null, at: { time: string; end: boolean } | null = null, hist: any = null;
     /** whose history it is: the account of the page as it was opened */
     let whose = tabOwner(), elsewhere = false, moving: Promise<void> | null = null;
+    /** how often it was to be opened anew: what an opening before the last one brings isn't its history any more */
+    let anew = 0;
     /** Whether it's still theirs. (Another account is in, or nobody, and this page hasn't heard it yet: it shows and adds nothing.)
      *  Nobody's goes on as the account's that signs in, in that one's history. */
     const mine = (): boolean => {
@@ -499,8 +501,8 @@ export function notebookChrome(o: {
       if (now !== whose && whose !== null) return false;
       whose = now; elsewhere = false;
       if (!begun) return true;
-      const at = key, before = [histories, ...taking.keys()], left = leave(null);
-      begun = begun.then(() => left).then(() => Promise.all([store?.appending, ...before])).then(() => me.open(undefined, at, now, null));
+      const at = key, before = [histories, ...taking.keys()], left = leave(null), turn = ++anew;
+      begun = begun.then(() => left).then(() => Promise.all([store?.appending, ...before])).then(() => me.open(undefined, at, now, null, turn));
       return true;
     };
     const written = (left?: Promise<unknown>) => historyLeft(Promise.all([begun, left]).then(() => store?.appending));
@@ -615,7 +617,7 @@ export function notebookChrome(o: {
       show,
       /** the history opened (this notebook's, in this browser's history database), from the document as it opened */
       start(own?: string, main?: IDBDatabase): Promise<any> { key = own ?? key; return (begun = me.open(main)); },
-      async open(main?: IDBDatabase, at = key, who = whose, first: Promise<void> | null = histories): Promise<any> {
+      async open(main?: IDBDatabase, at = key, who = whose, first: Promise<void> | null = histories, turn = anew): Promise<any> {
         const mod = o.mod(), placed = !!at?.startsWith("place:");
         // (first of all, but as it's opened once more: then it is what was typed here so far)
         if (!main && alive) queue[first ? "unshift" : "push"]({ doc: o.comp().snapshot(), file: { was: null }, who, at: Date.now() });
@@ -637,7 +639,7 @@ export function notebookChrome(o: {
           also.add(hh);
           await keep(hh, who);
           also.delete(hh);
-          if (!alive || (placed && whose !== who)) return hh.close();
+          if (!alive || (placed && (whose !== who || turn !== anew))) return hh.close();
           h = hh;
           void keep();
           h.on(() => { if (!sec.hidden) draw(false); });

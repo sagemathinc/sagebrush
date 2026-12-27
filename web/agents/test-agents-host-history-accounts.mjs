@@ -162,6 +162,12 @@ async function cases(A, B) {
     const ka = await looks("a", X), kb = await looks("b", X);
     ok("HA-nobody-cleared", has(kb, "n1") && !has(ka, "n1"), "…and so does what a history cleared then begins with", { ka, kb });
   }
+  { // ---- renamed while nobody was in, and its account back before its history had opened: what is typed all the while
+    await fresh(); await made("a", X, "a0"); await made("a", "/q.ipynb", "q"); await B.go(url); await B.T.hold(); await A.T.rename("/q.ipynb", "/r.ipynb"); await A.T.open("m", X); await A.T.account(null); await A.T.rename(X, Y); await A.T.account("a"); await A.T.type("m", "s0"); await B.T.free();
+    await A.ev(`(async () => { for (let i = 1; i < 60; i++) { T.type("m", "s" + i); await new Promise((r) => setTimeout(r, 4)); } return true; })()`); await A.T.settled(); await sleep(150); await A.T.settled();
+    const l = await A.T.look(Y), gone = Array.from({ length: 60 }, (_, i) => `s${i}`).filter((t) => !has(l, t));
+    ok("HA-rename-back-soon", has(l, "a0") && !gone.length, "a notebook renamed while another account was in, and its own back before its history had opened: all that is typed meanwhile is under its new name", { gone, x: (await A.T.look(X)).length });
+  }
   { // ---- typed as the history is read anew
     await fresh(); await A.T.account("a"); await A.T.opened("m", X); await A.T.type("m", "a1"); await A.T.settled(); await A.T.typeAsReadAnew("m", "a2", `of:${await A.T.accountHash("a")}:place:machine:a:${X}`); await A.T.settled(); await sleep(80);
     const l = await A.T.look(X);
