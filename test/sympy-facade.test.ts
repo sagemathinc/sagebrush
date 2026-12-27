@@ -1682,13 +1682,13 @@ from sympy import *
 from sympy import oo
 x, y = symbols("x y"); p = symbols("p", positive=True); r = symbols("r", real=True)
 print(-1//oo, Integer(-1)//oo, 5//-oo, -p//oo, divmod(-5, oo), divmod(-pi, oo))
-print((-1.5)**-oo, pi**-oo, oo + True, diff(oo*x*y, x))
+print((-1.5)**-oo, oo + True, diff(oo*x*y, x), (1 - 2*x).evalf(subs={x: oo}), exp(-x).evalf(subs={x: oo}))
 for v in """(-2)**oo|0**-oo|oo*x/0|(-oo)**0.5|oo**0.0|sin(oo)|sin(oo*x)|x//oo|oo//x|solve(x + oo)|(x + oo).evalf()|log(x, 1)
-(r**2 + r + 1).is_negative|(1/r).is_zero|exp(x).is_zero|(x**oo).is_real|(pi + E).is_rational""".replace("\\n", "|").split("|"):
+(r**2 + r + 1).is_negative|(1/r).is_zero|exp(x).is_zero|(pi + E).is_rational|(-p - 1)**oo|(pi - 5)**oo|(oo**x).subs(x, 0.0)|(x**oo*x**y).subs(x, 1)|(x**2 - x).evalf(subs={x: oo})|(r**0.0).is_real|log(2, 1.0)""".replace("\\n", "|").split("|"):
     try:
         print(v, eval(v))
     except (NotImplementedError, ZeroDivisionError):
         pass
 `);
-  assert.equal(out, "-1 -1 -1 -1 (-1, oo) (-1, nan)\n0 0 oo oo*y\n");
+  assert.equal(out, "-1 -1 -1 -1 (-1, oo) (-1, nan)\n0 oo oo*y -oo 0\n");
 });

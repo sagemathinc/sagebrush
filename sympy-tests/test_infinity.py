@@ -1,5 +1,6 @@
 # oo, -oo and nan: arithmetic, sums, products and powers, subs, diff, expand, LaTeX and the assumptions is_real and the like.
 import operator as op
+from fractions import Fraction
 from sympy import (E, Float, Function, Integer, N, Rational, cos, diff, exp, expand, latex, log, nan, oo, pi, sin, solve, sqrt,
                    symbols, sympify, tan)
 
@@ -755,6 +756,82 @@ latex(((Integer(-2)+p)-sqrt(oo)))
 ((s)**(-oo)+0).subs([(x, oo), (p, -1)])
 ((((x/q))**x/(p-y))+0).subs([(q, oo), (q, oo)])
 expand(((q*(oo+oo))/((sqrt(3)/2))**Rational(1,2)))
+oo+(r**2)**oo
+(oo+(r**2)**oo).subs(r, -1)
+oo*exp(oo*r)
+(oo*exp(oo*r)).subs(r, -1)
+(oo+exp(oo*r)).subs(r, 0)
+0**(r**2)+oo
+(0**(r**2)).is_real
+exp(p)**oo
+(exp(p)**oo)/oo
+((2**p)**oo)/oo
+(exp(p)**oo).free_symbols
+exp(-p)**oo
+exp(r)**oo
+exp(x)**oo
+(2**(-p))**oo
+sqrt(p+1)**oo
+(p+1)**(-oo)
+(r**2+1)**oo
+(pi-4)**(-oo)
+(pi-4)**oo
+pi**(-oo)
+pi**(-oo)+oo
+sqrt(2)**(-oo)
+(-exp(2))**(-oo)
+log(2)**(-oo)
+Rational(-1, 3)**(-oo)
+Rational(-1, 3)**oo
+Integer(-2)**(-oo)
+oo**x/oo**x
+(oo**x/oo**x).subs(x, 1)
+oo**x*oo**(2*x)
+oo**x*oo**y
+(oo*x)**x/(oo*x)**x
+(x+oo)/(x+oo)
+(x-oo).subs(oo, 5)
+(x+oo).subs(oo, 5)
+(x+oo).subs(-oo, 5)
+(x-oo).subs(-oo, 5)
+(x-oo+x**oo).subs(oo, 5)
+(oo*x-oo).subs(oo, 2)
+(x*y-oo).subs(oo, y)
+(-oo*x).subs(oo, 5)
+(x*(y-oo)).subs(oo, 2)
+oo-Rational(10**309, 3)
+(oo-x).subs(x, 10**309)
+oo*x-10**309*x
+x-10**309+oo
+oo-10**309*sqrt(2)
+oo**(10**309)
+10**309/oo
+expand(oo*(x+1)*(x-1))
+expand(oo*(x+y)*(x-y))
+expand(-oo*(x+1)*(2*x-2)*y)
+expand(oo*(x+1)*(x-1)/(y+1))
+expand((oo*(x+1)*(x-1))**2)
+expand((x+oo)*(x-1))
+expand(oo*(x+1)-oo*x)
+expand(1/(pi**(-oo)*(x+1)))
+(oo-x).is_real
+(oo-x).is_positive
+(oo*r).is_positive
+(-oo*r**2).is_positive
+(p**oo).is_positive
+(r**(-oo)).is_real
+((1+x)**2-x**2).evalf(subs={x: 1e16, y: oo})
+((1+x)**2-x**2+1/y).evalf(subs={x: 1e16, y: oo})
+(1/y+x).evalf(subs={y: -oo, x: 3})
+(x+y).evalf(subs={y: oo, x: 3})
+x.evalf(subs={'x': 3, 'y': oo})
+x.evalf(subs={'x': oo})
+N(x, subs={x: oo, 'y': 1})
+(x**3).evalf(subs={x: -oo})
+Integer(2).__pow__(3, mod=5)
+Integer(7).__pow__(oo, mod=None)
+log(Fraction(1, 8), 2)
+log(8, Fraction(1, 2))
 """.strip().split("\n"):
     try:
         print(source, "=>", eval(source))
