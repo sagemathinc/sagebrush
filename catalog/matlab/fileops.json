@@ -42,7 +42,7 @@
     "doc": "Into a destination that is a folder, or to the destination's name. Several items need a folder, which is made if it isn't there. A writable file with the destination's name is replaced; with 'f' a read-only one too. A failure is an error when no output is asked for.",
     "examples": [
       {
-        "code": "f=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\nmovefile p.txt r.txt\ndisp([isfile('p.txt') isfile('r.txt')])",
+        "code": "d = tempname; mkdir(d); old = cd(d);\nf=fopen('p.txt','w'); fprintf(f,'pear'); fclose(f);\nmovefile p.txt r.txt\ndisp([isfile('p.txt') isfile('r.txt')])\ncd(old); rmdir(d, 's')",
         "expected": "   0   1\n"
       }
     ],
