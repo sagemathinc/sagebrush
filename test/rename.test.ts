@@ -704,7 +704,7 @@ test("B1303 re-land with #5436: Sage boards through the scheduler (a soft var() 
 
 // Whether renaming a cell built of k statements scales about linearly: the best time at 4k against the best at k, under 8
 // times (quadratic is 16), with a floor for timer noise. The two sizes take turns, and up to five times: a busy machine
-// makes some runs slow, a quadratic scan all of them.
+// makes some runs slow, a quadratic scan all of them. Two turns at least: one slow small run would hide such a scan.
 function scales(cell: (k: number) => string): boolean {
   const time = (k: number) => {
     const cells = [{ id: "c0", code: "x=1", defines: true, reads: false }, { id: "c1", code: cell(k), defines: true, reads: false }, { id: "c2", code: "print(x)", defines: false, reads: true }];
@@ -716,7 +716,7 @@ function scales(cell: (k: number) => string): boolean {
   for (let r = 0; r < 5; r++) {
     small = Math.min(small, time(2000));
     large = Math.min(large, time(8000));
-    if (large < 8 * Math.max(small, 25)) return true;
+    if (r > 0 && large < 8 * Math.max(small, 25)) return true;
   }
   return false;
 }
