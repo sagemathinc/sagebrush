@@ -133,7 +133,8 @@ def mfraction_reduce(num, den):
         for f in (num, den):
             for v in f._d.values():
                 if _is_fraction(v):
-                    m = m.lcm(A(v.denominator()))
+                    q = A(v.denominator())
+                    m = m.lcm(q) if hasattr(m, "lcm") else m if q == 1 else m * q  # (GF(4)[s][t] has none)
 
         def whole(v):
             v = v * m
@@ -349,6 +350,12 @@ def _compare(f, g):
     kind = "mod" if dom.p is not None else "QQ" if not dom.generic else _ring_kind(dom.base)
     if kind not in ("mod", "QQ", "ff", "nf"):
         a, b = f._cmp_key(), g._cmp_key()
+        for (d, c), (e, h) in zip(a, b):
+            if d != e or c != h:
+                if type(c).__name__ == type(h).__name__ == "FractionFieldElement":
+                    # (over GF(5)(s) by the products, which is not that field's own order, as Sage)
+                    a, b = (d, c._num * h._den), (e, h._num * c._den)
+                break
         return (a > b) - (a < b)
     a, b = f._terms(), g._terms()
     n = 0 if kind in ("QQ", "nf") else int(R.characteristic())
