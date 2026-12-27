@@ -86,6 +86,34 @@ for k in ({"eps": 0}, {"eps": float("nan")}, {"min_samples": 2.}, {"p": -1}, {"l
 for x in ([], [[]], [1, 2], 3, np.zeros((0, 2)), np.zeros((2, 2, 2)), [[float("nan"), 1]], [[float("inf"), 1]], [[1j, 1]], [["1", "2"]]):
     show(repr(x).replace("\n", ""), x)
 show("negative", -D, 1, metric="precomputed")
+# whole numbers of both signs, by Bray and Curtis: scikit-learn divides by the sum of |x + y| in a search without a tree, which
+# "auto" makes for fewer than 12 points or more than 15 columns, and else, as for floats, by that of |x| + |y|
+E2 = [[2, 2], [-1, 2]]
+for tag, x in (("whole", E2), ("floats", np.array(E2, float)), ("objects", np.array(E2, object)), ("booleans", np.array(E2) > 0)):
+    for a in ("auto", "brute", "ball_tree"):
+        show(f"Bray-Curtis, {tag}, {a}", x, .55, min_samples=2, metric="braycurtis", algorithm=a)
+for n, d in ((11, 3), (12, 3), (60, 3), (60, 15), (60, 16)):
+    x = r.integers(-3, 4, size=(n, d))
+    x[1] = -x[0]
+    x[3] = x[4] = 0
+    show(f"Bray-Curtis, {n}x{d}", x, .5, min_samples=2, metric="braycurtis")
+    show(f"Bray-Curtis, {n}x{d} brute", x, .5, min_samples=2, metric="braycurtis", algorithm="brute")
+# the options of nan_euclidean
+x = r.integers(0, 4, size=(30, 3))
+x[5] = 1
+for o in ({"squared": True}, {"squared": False}, {"copy": False}, {"missing_values": 1}, {"missing_values": 1, "squared": True}, {"missing_values": 9, "squared": True}, {"missing_values": float("nan"), "squared": True}):
+    show(f"nan_euclidean {o}", x, 1.3, min_samples=4, metric="nan_euclidean", metric_params=o)
+    show(f"nan_euclidean {o}, alone", x[:9], .5, min_samples=1, metric="nan_euclidean", metric_params=o)
+show("nan_euclidean, squared", [[0.], [.6]], min_samples=2, metric="nan_euclidean", metric_params={"squared": True})
+# a radius that is 0 in float32; complex weights
+show("float32 matrix, 1e-50", np.float32([[0, 1], [1, 0]]), 1e-50, min_samples=1, metric="precomputed")
+show("complex weights", [[0], [1]], min_samples=2, sample_weight=np.array([1 + 2j, 2]))
+# (these rows are ours: scikit-learn 1.9.1 has the first, with two warnings of NumPy's; it finds the next two points near by brute
+# force, not with a tree; and it has noise in the others, where the square of a distance is negative)
+show("float32 matrix, 1e50", np.float32([[0, 1], [1, 0]]), 1e50, min_samples=1, metric="precomputed")
+show("float32 points", np.float32([[0], [.1]]), .1, min_samples=2)
+for big in (1e13, 1e30):
+    show(f"indefinite VI, {big}", [[0, 0], [0, 1]], min_samples=2, metric="mahalanobis", metric_params={"VI": [[big, 0], [0, -1]]})
 # weights with a large p (0.5**2000 is 0 in float64); what defines no distance (these rows are ours: scikit-learn 1.9.1 finds
 # all three near in the first, none in the second, and labels for the last two)
 show("weights, p=2000", [[0], [.5], [.55]], .1, min_samples=2, p=2000, metric_params={"w": [1]})

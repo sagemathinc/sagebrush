@@ -37,7 +37,23 @@ def _call(kernel, arrays, numbers):
 
 
 def _array(x, dtype=np.float64):
+    # (complex numbers in a list are numpy's TypeError)
+    if getattr(getattr(x, "dtype", None), "kind", "") == "c":
+        raise ValueError(f"Complex data not supported\n{x}\n")
     return np.ascontiguousarray(np.asarray(x, dtype=dtype))
+
+
+def _scores(x):
+    """Scores for the kernel, of which only the order counts, and None; or, where float64 would make different whole numbers
+    equal (from 2**53 on), their places among the distinct ones, and these in float64."""
+    a = _array(x)
+    if a.size and getattr(getattr(x, "dtype", None), "kind", "O") != "f" and np.abs(a).max() >= 2.0**53:
+        # (Python compares whole numbers of any size, and with floats, exactly)
+        given = (x if hasattr(x, "dtype") else np.array(x, dtype=object)).reshape(-1).tolist()
+        values = sorted(set(given))
+        place = {v: i for i, v in enumerate(values)}
+        return _array([place[v] for v in given]).reshape(a.shape), np.array([float(v) for v in values])
+    return a, None
 
 
 def _times(a, e):
@@ -67,10 +83,15 @@ def curve(kind, y, scores, weights=None, drop=False):
     """A curve of one ranking: x, y, the thresholds, and "both", "positives" or "negatives" for the classes there.
 
     kind "counts" (weights of the false and true positives at each distinct score, falling), "roc", "precision_recall"
-    (x is the recall) or "det".  drop leaves out points between two others that change nothing."""
-    y, scores, (weights, e) = _array(y, np.uint8), _array(scores), _ranged(weights)
+    (x is the recall) or "det".  drop leaves out points between two others that change nothing.  Whole scores
+    of any size count as they are; the thresholds are float64."""
+    y, (scores, values), (weights, e) = _array(y, np.uint8), _scores(scores), _ranged(weights)
     _same((y.size,), y, scores, weights)
     a, b, t, (status,) = _call("rank-curve", (y, scores, weights), (_CURVES[kind], bool(drop)))
+    if values is not None:
+        # (a threshold is a score, or infinite for the point before the first score)
+        first = np.isinf(t)
+        t = np.where(first, t, values[np.where(first, 0, t).astype(np.int64)])
     if kind == "counts" and e:
         a, b = _times(a, -e), _times(b, -e)
     return a, b, t, ("both", "positives", "negatives")[int(status)]
@@ -81,7 +102,7 @@ def average(measure, y, scores, weights=None, how="macro", max_fpr=1.0):
     max_fpr) over the columns of two matrices, alike ("macro") or by their positives ("weighted"), over their rows
     ("samples"), or for all cells as one ranking ("micro").  A part without one of the classes is NaN (average
     precision without positives: 0), and so is the mean if that part has weight."""
-    y, scores, (weights, e) = _array(y, np.uint8), _array(scores), _ranged(weights)
+    y, (scores, _), (weights, e) = _array(y, np.uint8), _scores(scores), _ranged(weights)
     if y.ndim != 2 or not y.shape[1]:
         raise ValueError("the labels must be a matrix with a column at least")
     _same(y.shape, scores)
@@ -94,7 +115,7 @@ def average(measure, y, scores, weights=None, how="macro", max_fpr=1.0):
 def pairs(y, scores, prevalence=False):
     """The mean area under the ROC curve over all pairs of classes (Hand and Till): alike, or by the pairs' rows.
     NaN if a class has no row."""
-    y, scores = _array(y, np.uint32), _array(scores)
+    y, (scores, _) = _array(y, np.uint32), _scores(scores)
     if scores.ndim != 2:
         raise ValueError("the scores must be a matrix with a column for each class")
     _same(scores.shape[:1], y)
@@ -106,7 +127,8 @@ def loss(kind, y, p, weights=None, single=False):
     """(weighted mean, weighted sum, rows that don't add up to 1) of "log" loss or "brier" score.
 
     p has a column for each class, or is the probability of class 1.  The Brier score of a matrix is the sum over all
-    classes, not halved.  single: p came as float32, so log loss keeps float32's distance from 0 and 1."""
+    classes, not halved.  single: p came as float32, so log loss keeps float32's distance from 0 and 1, and a row's sum may
+    be off by float32's rounding."""
     y, p, (weights, e) = _array(y, np.uint32), _array(p), _ranged(weights)
     if p.ndim not in (1, 2):
         raise ValueError("the probabilities must be a row of numbers or a matrix")
@@ -123,7 +145,7 @@ def rows(kind, right, scores, k=None, last=False, weights=None):
     Tied scores count as the mean over their orders, or with last=True the larger column number comes first.  k: only
     the first k columns count."""
     number, dtype = _ROWS[kind]
-    scores, (weights, _) = _array(scores), _ranged(weights)
+    (scores, _), (weights, _) = _scores(scores), _ranged(weights)
     if scores.ndim != 2 or not scores.shape[1]:
         raise ValueError("the scores must be a matrix with a column at least")
     right, e = _ranged(right) if number < 2 else (_array(right, dtype), 0)
