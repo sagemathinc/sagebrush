@@ -251,3 +251,51 @@ for title in ("", "T"):
         do(a.figure)
         print(title, how, (np.round(r.get_offsets(), 2) + 0.).tolist(), r.get_sizes().tolist(), np.round(r.get_facecolor(), 1).tolist(), r.get_zorder())
         plt.close("all")
+
+print("a surface's and a wireframe's zorder= and visible=: get_zorder() before and after the drawing, what covers what")
+FACE = {"plot_surface": lambda a, c, **k: a.plot_surface(X, Y, Z, color=c, shade=False, **k),
+        "plot_wireframe": lambda a, c, **k: a.plot_wireframe(X, Y, Z, color=c, linewidth=40, **k)}
+KEYS = ({}, dict(zorder=None), dict(zorder=-1), dict(zorder=4), dict(zorder=5), dict(zorder=10), dict(zorder=2.5))
+for n, draw in FACE.items():
+    for computed in (True, False):
+        for k in KEYS:
+            for other in BESIDE:
+                a = axes(computed_zorder=computed)
+                r = draw(a, "red", **k)
+                BESIDE[other](a, "blue")
+                z, things = r.get_zorder(), {n: "red", other: "blue"}
+                seen = covers(a.figure, things, {n: alone(n, "red", SOLID[n]), other: alone(other, "blue", BESIDE[other])})
+                print(n, computed, k, "%g" % z, other, "| PNG", seen, "SVG", later(a.figure, things)[-1], "%g" % r.get_zorder())
+                plt.close("all")
+        for k in ({}, dict(zorder=1), dict(zorder=2), dict(zorder=3)):
+            # (two at one height, and a line, whose zorder is 2)
+            for m, second in {**FACE, "plot": SOLID["plot"], "scatter": SOLID["scatter"]}.items():
+                a = axes(computed_zorder=computed)
+                r, things = draw(a, "red", **k), {n: "red", m + " 2": "blue"}
+                q = second(a, "blue", **(dict(zorder=2) if m in FACE else {}))
+                seen = covers(a.figure, things, {n: alone(n, "red", SOLID[n]), m + " 2": alone(m, "blue", SOLID[m])})
+                print(n, computed, k, "then", m, "| PNG", seen, "SVG", later(a.figure, things)[-1], "%g %g" % (r.get_zorder(), q.get_zorder()))
+                plt.close("all")
+for n, draw in FACE.items():
+    for way, k, sets in (("shown", {}, ()), ("visible=False", dict(visible=False), ()), ("visible=True", dict(visible=True), ()),
+                         ("set_visible(False)", {}, (False,)), ("set_visible(False), then True", {}, (False, True)),
+                         ("visible=False, then set_visible(True)", dict(visible=False), (True,))):
+        for computed in (True, False):
+            a = axes(computed_zorder=computed)
+            r = draw(a, "red", label="L", zorder=4, **k)
+            s = a.scatter([.5], [.5], [.2], s=500, color="blue", depthshade=False)
+            for b in sets:
+                r.set_visible(b)
+            red = is_(picture(a.figure), "red").sum() > 100
+            print(n, way, computed, r.get_visible(), "seen" if red else "not seen", "%g %g" % (r.get_zorder(), s.get_zorder()),
+                  *("%.3g %.3g" % tuple(getattr(a, "get_%slim" % v)()) for v in "xyz"), [t.get_text() for t in a.legend().get_texts()])
+            before = is_(picture(a.figure), "red").sum()
+            r.set_visible(False)
+            after = is_(picture(a.figure), "red").sum()
+            print("  hidden after a drawing:", "%g" % r.get_zorder(), "fewer red" if after < before else "as before", "the legend's swatch",
+                  "red" if after else "not red")
+            plt.close("all")
+print(Poly3DCollection([[(0, 0, 0), (1, 0, 0), (1, 1, 0)]], zorder=7, visible=False).get_zorder(),
+      Poly3DCollection([[(0, 0, 0), (1, 0, 0), (1, 1, 0)]], zorder=7, visible=False).get_visible(),
+      Line3DCollection([[(0, 0, 0), (1, 0, 0)]], zorder=None, visible=False).get_zorder(),
+      Line3DCollection([[(0, 0, 0), (1, 0, 0)]], zorder=None, visible=False).get_visible())

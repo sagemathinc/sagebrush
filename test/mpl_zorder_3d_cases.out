@@ -289,3 +289,173 @@ T tight_layout [[1.0, 1.0], [2.0, 2.0], [1.5, 1.0]] [40, 80, 60] [[1.0, 0.0, 0.0
 T canvas.draw [[-0.07, 0.03], [0.07, -0.02], [-0.03, -0.02]] [80, 40, 60] [[0.0, 0.0, 1.0, 0.6], [1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]] 2.5
 T savefig [[-0.07, 0.03], [0.07, -0.02], [-0.03, -0.02]] [80, 40, 60] [[0.0, 0.0, 1.0, 0.6], [1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]] 2.5
 T tight_layout, savefig [[-0.07, 0.03], [0.07, -0.02], [-0.03, -0.02]] [80, 40, 60] [[0.0, 0.0, 1.0, 0.6], [1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]] 2.5
+a surface's and a wireframe's zorder= and visible=: get_zorder() before and after the drawing, what covers what
+plot_surface True {} 1 legend | PNG legend SVG legend 2.5
+plot_surface True {} 1 title | PNG title SVG title 2.5
+plot_surface True {'zorder': None} 0 legend | PNG legend SVG legend 2.5
+plot_surface True {'zorder': None} 0 title | PNG title SVG title 2.5
+plot_surface True {'zorder': -1} -1 legend | PNG legend SVG legend 2.5
+plot_surface True {'zorder': -1} -1 title | PNG title SVG title 2.5
+plot_surface True {'zorder': 4} 4 legend | PNG legend SVG legend 2.5
+plot_surface True {'zorder': 4} 4 title | PNG title SVG title 2.5
+plot_surface True {'zorder': 5} 5 legend | PNG legend SVG legend 2.5
+plot_surface True {'zorder': 5} 5 title | PNG title SVG title 2.5
+plot_surface True {'zorder': 10} 10 legend | PNG legend SVG legend 2.5
+plot_surface True {'zorder': 10} 10 title | PNG title SVG title 2.5
+plot_surface True {'zorder': 2.5} 2.5 legend | PNG legend SVG legend 2.5
+plot_surface True {'zorder': 2.5} 2.5 title | PNG title SVG title 2.5
+plot_surface True {} then plot_surface | PNG plot_surface 2 SVG plot_surface 2 2.5 3.5
+plot_surface True {} then plot_wireframe | PNG plot_wireframe 2 SVG plot_wireframe 2 2.5 3.5
+plot_surface True {} then plot | PNG plot_surface SVG plot_surface 2.5 2
+plot_surface True {} then scatter | PNG plot_surface SVG plot_surface 3.5 2.5
+plot_surface True {'zorder': 1} then plot_surface | PNG plot_surface 2 SVG plot_surface 2 2.5 3.5
+plot_surface True {'zorder': 1} then plot_wireframe | PNG plot_wireframe 2 SVG plot_wireframe 2 2.5 3.5
+plot_surface True {'zorder': 1} then plot | PNG plot_surface SVG plot_surface 2.5 2
+plot_surface True {'zorder': 1} then scatter | PNG plot_surface SVG plot_surface 3.5 2.5
+plot_surface True {'zorder': 2} then plot_surface | PNG plot_surface 2 SVG plot_surface 2 2.5 3.5
+plot_surface True {'zorder': 2} then plot_wireframe | PNG plot_wireframe 2 SVG plot_wireframe 2 2.5 3.5
+plot_surface True {'zorder': 2} then plot | PNG plot_surface SVG plot_surface 2.5 2
+plot_surface True {'zorder': 2} then scatter | PNG plot_surface SVG plot_surface 3.5 2.5
+plot_surface True {'zorder': 3} then plot_surface | PNG plot_surface 2 SVG plot_surface 2 2.5 3.5
+plot_surface True {'zorder': 3} then plot_wireframe | PNG plot_wireframe 2 SVG plot_wireframe 2 2.5 3.5
+plot_surface True {'zorder': 3} then plot | PNG plot_surface SVG plot_surface 2.5 2
+plot_surface True {'zorder': 3} then scatter | PNG plot_surface SVG plot_surface 3.5 2.5
+plot_surface False {} 1 legend | PNG legend SVG legend 1
+plot_surface False {} 1 title | PNG title SVG title 1
+plot_surface False {'zorder': None} 0 legend | PNG legend SVG legend 0
+plot_surface False {'zorder': None} 0 title | PNG title SVG title 0
+plot_surface False {'zorder': -1} -1 legend | PNG legend SVG legend -1
+plot_surface False {'zorder': -1} -1 title | PNG title SVG title -1
+plot_surface False {'zorder': 4} 4 legend | PNG legend SVG legend 4
+plot_surface False {'zorder': 4} 4 title | PNG plot_surface SVG plot_surface 4
+plot_surface False {'zorder': 5} 5 legend | PNG legend SVG legend 5
+plot_surface False {'zorder': 5} 5 title | PNG plot_surface SVG plot_surface 5
+plot_surface False {'zorder': 10} 10 legend | PNG plot_surface SVG plot_surface 10
+plot_surface False {'zorder': 10} 10 title | PNG plot_surface SVG plot_surface 10
+plot_surface False {'zorder': 2.5} 2.5 legend | PNG legend SVG legend 2.5
+plot_surface False {'zorder': 2.5} 2.5 title | PNG title SVG title 2.5
+plot_surface False {} then plot_surface | PNG plot_surface 2 SVG plot_surface 2 1 2
+plot_surface False {} then plot_wireframe | PNG plot_wireframe 2 SVG plot_wireframe 2 1 2
+plot_surface False {} then plot | PNG plot 2 SVG plot 2 1 2
+plot_surface False {} then scatter | PNG scatter 2 SVG scatter 2 1 1
+plot_surface False {'zorder': 1} then plot_surface | PNG plot_surface 2 SVG plot_surface 2 1 2
+plot_surface False {'zorder': 1} then plot_wireframe | PNG plot_wireframe 2 SVG plot_wireframe 2 1 2
+plot_surface False {'zorder': 1} then plot | PNG plot 2 SVG plot 2 1 2
+plot_surface False {'zorder': 1} then scatter | PNG scatter 2 SVG scatter 2 1 1
+plot_surface False {'zorder': 2} then plot_surface | PNG plot_surface 2 SVG plot_surface 2 2 2
+plot_surface False {'zorder': 2} then plot_wireframe | PNG plot_wireframe 2 SVG plot_wireframe 2 2 2
+plot_surface False {'zorder': 2} then plot | PNG plot 2 SVG plot 2 2 2
+plot_surface False {'zorder': 2} then scatter | PNG plot_surface SVG plot_surface 2 1
+plot_surface False {'zorder': 3} then plot_surface | PNG plot_surface SVG plot_surface 3 2
+plot_surface False {'zorder': 3} then plot_wireframe | PNG plot_surface SVG plot_surface 3 2
+plot_surface False {'zorder': 3} then plot | PNG plot_surface SVG plot_surface 3 2
+plot_surface False {'zorder': 3} then scatter | PNG plot_surface SVG plot_surface 3 1
+plot_wireframe True {} 2 legend | PNG legend SVG legend 2.5
+plot_wireframe True {} 2 title | PNG title SVG title 2.5
+plot_wireframe True {'zorder': None} 0 legend | PNG legend SVG legend 2.5
+plot_wireframe True {'zorder': None} 0 title | PNG title SVG title 2.5
+plot_wireframe True {'zorder': -1} -1 legend | PNG legend SVG legend 2.5
+plot_wireframe True {'zorder': -1} -1 title | PNG title SVG title 2.5
+plot_wireframe True {'zorder': 4} 4 legend | PNG legend SVG legend 2.5
+plot_wireframe True {'zorder': 4} 4 title | PNG title SVG title 2.5
+plot_wireframe True {'zorder': 5} 5 legend | PNG legend SVG legend 2.5
+plot_wireframe True {'zorder': 5} 5 title | PNG title SVG title 2.5
+plot_wireframe True {'zorder': 10} 10 legend | PNG legend SVG legend 2.5
+plot_wireframe True {'zorder': 10} 10 title | PNG title SVG title 2.5
+plot_wireframe True {'zorder': 2.5} 2.5 legend | PNG legend SVG legend 2.5
+plot_wireframe True {'zorder': 2.5} 2.5 title | PNG title SVG title 2.5
+plot_wireframe True {} then plot_surface | PNG plot_surface 2 SVG plot_surface 2 2.5 3.5
+plot_wireframe True {} then plot_wireframe | PNG plot_wireframe 2 SVG plot_wireframe 2 2.5 3.5
+plot_wireframe True {} then plot | PNG plot_wireframe SVG plot_wireframe 2.5 2
+plot_wireframe True {} then scatter | PNG plot_wireframe SVG plot_wireframe 3.5 2.5
+plot_wireframe True {'zorder': 1} then plot_surface | PNG plot_surface 2 SVG plot_surface 2 2.5 3.5
+plot_wireframe True {'zorder': 1} then plot_wireframe | PNG plot_wireframe 2 SVG plot_wireframe 2 2.5 3.5
+plot_wireframe True {'zorder': 1} then plot | PNG plot_wireframe SVG plot_wireframe 2.5 2
+plot_wireframe True {'zorder': 1} then scatter | PNG plot_wireframe SVG plot_wireframe 3.5 2.5
+plot_wireframe True {'zorder': 2} then plot_surface | PNG plot_surface 2 SVG plot_surface 2 2.5 3.5
+plot_wireframe True {'zorder': 2} then plot_wireframe | PNG plot_wireframe 2 SVG plot_wireframe 2 2.5 3.5
+plot_wireframe True {'zorder': 2} then plot | PNG plot_wireframe SVG plot_wireframe 2.5 2
+plot_wireframe True {'zorder': 2} then scatter | PNG plot_wireframe SVG plot_wireframe 3.5 2.5
+plot_wireframe True {'zorder': 3} then plot_surface | PNG plot_surface 2 SVG plot_surface 2 2.5 3.5
+plot_wireframe True {'zorder': 3} then plot_wireframe | PNG plot_wireframe 2 SVG plot_wireframe 2 2.5 3.5
+plot_wireframe True {'zorder': 3} then plot | PNG plot_wireframe SVG plot_wireframe 2.5 2
+plot_wireframe True {'zorder': 3} then scatter | PNG plot_wireframe SVG plot_wireframe 3.5 2.5
+plot_wireframe False {} 2 legend | PNG legend SVG legend 2
+plot_wireframe False {} 2 title | PNG title SVG title 2
+plot_wireframe False {'zorder': None} 0 legend | PNG legend SVG legend 0
+plot_wireframe False {'zorder': None} 0 title | PNG title SVG title 0
+plot_wireframe False {'zorder': -1} -1 legend | PNG legend SVG legend -1
+plot_wireframe False {'zorder': -1} -1 title | PNG title SVG title -1
+plot_wireframe False {'zorder': 4} 4 legend | PNG legend SVG legend 4
+plot_wireframe False {'zorder': 4} 4 title | PNG plot_wireframe SVG plot_wireframe 4
+plot_wireframe False {'zorder': 5} 5 legend | PNG legend SVG legend 5
+plot_wireframe False {'zorder': 5} 5 title | PNG plot_wireframe SVG plot_wireframe 5
+plot_wireframe False {'zorder': 10} 10 legend | PNG plot_wireframe SVG plot_wireframe 10
+plot_wireframe False {'zorder': 10} 10 title | PNG plot_wireframe SVG plot_wireframe 10
+plot_wireframe False {'zorder': 2.5} 2.5 legend | PNG legend SVG legend 2.5
+plot_wireframe False {'zorder': 2.5} 2.5 title | PNG title SVG title 2.5
+plot_wireframe False {} then plot_surface | PNG plot_surface 2 SVG plot_surface 2 2 2
+plot_wireframe False {} then plot_wireframe | PNG plot_wireframe 2 SVG plot_wireframe 2 2 2
+plot_wireframe False {} then plot | PNG plot 2 SVG plot 2 2 2
+plot_wireframe False {} then scatter | PNG plot_wireframe SVG plot_wireframe 2 1
+plot_wireframe False {'zorder': 1} then plot_surface | PNG plot_surface 2 SVG plot_surface 2 1 2
+plot_wireframe False {'zorder': 1} then plot_wireframe | PNG plot_wireframe 2 SVG plot_wireframe 2 1 2
+plot_wireframe False {'zorder': 1} then plot | PNG plot 2 SVG plot 2 1 2
+plot_wireframe False {'zorder': 1} then scatter | PNG scatter 2 SVG scatter 2 1 1
+plot_wireframe False {'zorder': 2} then plot_surface | PNG plot_surface 2 SVG plot_surface 2 2 2
+plot_wireframe False {'zorder': 2} then plot_wireframe | PNG plot_wireframe 2 SVG plot_wireframe 2 2 2
+plot_wireframe False {'zorder': 2} then plot | PNG plot 2 SVG plot 2 2 2
+plot_wireframe False {'zorder': 2} then scatter | PNG plot_wireframe SVG plot_wireframe 2 1
+plot_wireframe False {'zorder': 3} then plot_surface | PNG plot_wireframe SVG plot_wireframe 3 2
+plot_wireframe False {'zorder': 3} then plot_wireframe | PNG plot_wireframe SVG plot_wireframe 3 2
+plot_wireframe False {'zorder': 3} then plot | PNG plot_wireframe SVG plot_wireframe 3 2
+plot_wireframe False {'zorder': 3} then scatter | PNG plot_wireframe SVG plot_wireframe 3 1
+plot_surface shown True True seen 3.5 2.5 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 3.5 fewer red the legend's swatch red
+plot_surface shown False True seen 4 1 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 fewer red the legend's swatch red
+plot_surface visible=False True False not seen 4 2.5 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 as before the legend's swatch red
+plot_surface visible=False False False not seen 4 1 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 as before the legend's swatch red
+plot_surface visible=True True True seen 3.5 2.5 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 3.5 fewer red the legend's swatch red
+plot_surface visible=True False True seen 4 1 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 fewer red the legend's swatch red
+plot_surface set_visible(False) True False not seen 4 2.5 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 as before the legend's swatch red
+plot_surface set_visible(False) False False not seen 4 1 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 as before the legend's swatch red
+plot_surface set_visible(False), then True True True seen 3.5 2.5 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 3.5 fewer red the legend's swatch red
+plot_surface set_visible(False), then True False True seen 4 1 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 fewer red the legend's swatch red
+plot_surface visible=False, then set_visible(True) True True seen 3.5 2.5 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 3.5 fewer red the legend's swatch red
+plot_surface visible=False, then set_visible(True) False True seen 4 1 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 fewer red the legend's swatch red
+plot_wireframe shown True True seen 3.5 2.5 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 3.5 fewer red the legend's swatch red
+plot_wireframe shown False True seen 4 1 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 fewer red the legend's swatch red
+plot_wireframe visible=False True False not seen 4 2.5 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 as before the legend's swatch red
+plot_wireframe visible=False False False not seen 4 1 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 as before the legend's swatch red
+plot_wireframe visible=True True True seen 3.5 2.5 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 3.5 fewer red the legend's swatch red
+plot_wireframe visible=True False True seen 4 1 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 fewer red the legend's swatch red
+plot_wireframe set_visible(False) True False not seen 4 2.5 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 as before the legend's swatch red
+plot_wireframe set_visible(False) False False not seen 4 1 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 as before the legend's swatch red
+plot_wireframe set_visible(False), then True True True seen 3.5 2.5 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 3.5 fewer red the legend's swatch red
+plot_wireframe set_visible(False), then True False True seen 4 1 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 fewer red the legend's swatch red
+plot_wireframe visible=False, then set_visible(True) True True seen 3.5 2.5 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 3.5 fewer red the legend's swatch red
+plot_wireframe visible=False, then set_visible(True) False True seen 4 1 0 1 0 1 0 1 ['L']
+  hidden after a drawing: 4 fewer red the legend's swatch red
+7 False 0 False

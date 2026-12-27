@@ -82,7 +82,25 @@ def _width(lws, k):
     return 1.0 if w is None else w
 
 
-class Poly3DCollection(ScalarMappable, OwnZorder):
+class _Collection3D(OwnZorder):
+    """a surface or a wireframe: its zorder and whether it is drawn, given (zorder=, visible=) or set"""
+    _visible = True
+
+    def _given(self, kw):
+        # (None too, Matplotlib's 0; computed_zorder sets another once it is drawn)
+        if "zorder" in kw:
+            self.set_zorder(kw["zorder"])
+        if "visible" in kw:
+            self.set_visible(kw["visible"])
+
+    def get_visible(self):
+        return self._visible
+
+    def set_visible(self, b):
+        self._visible = b
+
+
+class Poly3DCollection(ScalarMappable, _Collection3D):
     """Polygons in 3-D (each a list of (x, y, z)), drawn far to near by their depth in the view (zsort: the
     average, the min or the max of their vertices'), as Matplotlib's.  Colors as Matplotlib keeps them: faces in one
     color or one per face (shaded by the light with shade=True), mapped through a colormap once an array is set; no
@@ -121,6 +139,7 @@ class Poly3DCollection(ScalarMappable, OwnZorder):
         self._clip = bool(axlim_clip)
         self._label = "" if label is None else str(label)
         self.axes = None
+        self._given(kw)
         self._2d = None  # (the projected colors, as last drawn or first read: _project)
 
     # (the colors)
@@ -285,6 +304,8 @@ class Poly3DCollection(ScalarMappable, OwnZorder):
 
     def _svg(self, ax, P):
         from _graphics import _fmt
+        if not self._visible:
+            return ""
         M = ax._projection()
         order, _ = self._order()
         shown = self._shown()
@@ -333,7 +354,7 @@ class Poly3DCollection(ScalarMappable, OwnZorder):
         return what + (' "%s"' % self._label if self._label and not self._label.startswith("_") else "")
 
 
-class Line3DCollection(OwnZorder):
+class Line3DCollection(_Collection3D):
     """Lines in 3-D (each a list of (x, y, z)), as Matplotlib's: colors, widths and styles each one or several,
     cycled over the lines; with axlim_clip, the points outside the limits left out."""
     __sagebrush_missing__ = _hint("mpl_toolkits.mplot3d.art3d.Line3DCollection")
@@ -370,6 +391,7 @@ class Line3DCollection(OwnZorder):
         self._clip = bool(axlim_clip)
         self._label = "" if label is None else str(label)
         self.axes = None
+        self._given(kw)
 
     def set_alpha(self, alpha):
         self._alpha = None if alpha is None else float(alpha)
@@ -471,6 +493,8 @@ class Line3DCollection(OwnZorder):
 
     def _svg(self, ax, P):
         from _graphics import _fmt, DASHES
+        if not self._visible:
+            return ""
         M = ax._projection()
         b = [sorted(ax._lim[a]) for a in "xyz"] if self._clip else None
         groups = []

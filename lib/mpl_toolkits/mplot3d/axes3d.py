@@ -1187,7 +1187,7 @@ class Axes3D(Axes):
         z = (0.5 if below is True else 1.5 if below == "line" else 2.5) + 1
         # (the visible collections; a hidden one keeps its zorder, as Matplotlib's)
         keyed = [(art._key(), k, art) for k, art in enumerate(self._art3d) if not isinstance(art, Line3D)
-                 and getattr(art, "get_visible", lambda: True)()]
+                 and art.get_visible()]
         at = {}
         if self.computed_zorder:
             at = {k: z + i for i, (_, k, _) in enumerate(sorted(keyed, key=lambda e: e[0], reverse=True))}
