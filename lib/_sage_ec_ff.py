@@ -513,7 +513,19 @@ class EllipticCurvePointSet:
 
             sage: E = EllipticCurve(GF(7), [1, 0]); E(GF(7))(), E(GF(7))(0, 0)
             ((0 : 1 : 0), (0 : 0 : 1))
+
+        An element of a torsion subgroup is refused (but over QQ), as in Sage,
+        though the curve itself takes it::
+
+            sage: E = EllipticCurve(GF(5), [0, 1]); g = EllipticCurve(QQ, [0, 1]).torsion_subgroup().gen(0); E(g)
+            (2 : 3 : 1)
+            sage: E(GF(5))(g)
+            Traceback (most recent call last):
+            ...
+            TypeError: an element of Torsion Subgroup isomorphic to Z/6 associated to the Elliptic Curve defined by y^2 = x^3 + 1 over Rational Field is no point
         """
+        if len(args) == 1 and type(args[0]).__name__ == "_TorsionElement" and self.base_ring() is not _sa().QQ:
+            raise TypeError("an element of %r is no point" % (args[0].parent(),))
         return self._E(*args) if args else self._E(0)
 
     def __contains__(self, P):
@@ -1585,8 +1597,17 @@ class EllipticCurve_finite_field:
         if not _coerces(self._R, x):
             raise TypeError("Unable to construct a point with x in %s over %s" % (_sa().parent(x), self._R))
         if isinstance(x, _ff().FiniteFieldElement) and isinstance(x.parent(), _ff().FiniteField_ext):
+            K = x.parent()
+            E = getattr(self, "_lifted", None)
+            if E is None or E._R != K:
+                E = self._lifted = self.change_ring(K)
+            if x.is_in_prime_field():
+                # (the points with y in GF(p), if there are any, are all of them, and quickly found)
+                pts = [EllipticCurvePoint_finite_field(E, (x, K(y))) for y in self._C.ys(_v(self._R(x)))]
+                if pts:
+                    return pts if all else pts[0]
             try:
-                return self.change_ring(x.parent()).lift_x(x, all, extend)
+                return E.lift_x(x, all, extend)
             except ValueError:
                 raise ValueError("No point with x-coordinate %s on %s" % (x, self)) from None
         xv = _v(self._R(x))
@@ -2001,9 +2022,16 @@ class _ExtensionLaw:
         f = ((x+a2)*x+a4)*x+a6
         if F.characteristic() != 2:
             d = h*h+4*f
-            if not d.is_square():
-                return []
-            r = d.sqrt()
+            r = None
+            if d.is_in_prime_field():
+                # (a root in GF(p), where there is one, takes a fraction of the time)
+                c = _sa().GF(F.characteristic())(_ff()._prime_field_constant(d))
+                if c.is_square():
+                    r = F(c.sqrt())
+            if r is None:
+                if not d.is_square():
+                    return []
+                r = d.sqrt()
             return sorted({(r-h)/2, (-r-h)/2})
         if not h:
             return [f.sqrt()]

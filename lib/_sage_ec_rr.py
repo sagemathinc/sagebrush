@@ -45,18 +45,14 @@ def elliptic_curve(ainvs):
     return EllipticCurve_real_field(a)
 
 
-def _power(x, n):
-    """x^n in RR for n > 0, rounded once from the exact power (as MPFR's; a
+def _cube(x):
+    """x^3 in RR, rounded once from the exact cube (as MPFR's power; a
     double's pow need not round correctly)."""
     from sage_all import QQ
     if x != x or x - x != 0:
         # (NaN or an infinity: no exact value, and every rounding agrees)
-        return x * _power(x, n - 1) if n > 1 else x
-    return _RR()(QQ(x.exact_rational()) ** n)
-
-
-def _cube(x):
-    return _power(x, 3)
+        return x * x * x
+    return _RR()(QQ(x.exact_rational()) ** 3)
 
 
 class EllipticCurve_real_field:
@@ -73,6 +69,9 @@ class EllipticCurve_real_field:
         sage: P = E.lift_x(RR(-0.5)); -P, P.xy()
         ((-0.500000000000000 : 0.612372435695794 : 1.00000000000000), (-0.500000000000000, -0.612372435695794))
     """
+
+    # the curve over QQ this one is rounded from (_rounded)
+    _exact = None
 
     def __init__(self, ainvs):
         R = _RR()
@@ -130,13 +129,16 @@ class EllipticCurve_real_field:
                 a1 * a1 * a6 + 4 * a2 * a6 - a1 * a3 * a4 + a2 * (a3 * a3) - a4 * a4)
 
     def c_invariants(self):
+        E = self._lost()
+        if E:
+            return tuple(map(_RR(), E.c_invariants()))
         b2, b4, b6, b8 = self.b_invariants()
         return (b2 * b2 - 24 * b4, -_cube(b2) + 36 * b2 * b4 - 216 * b6)
 
     def _exact_model(self):
-        """The curve over QQ with the exact binary values of the coefficients."""
+        """Use the exact binary coefficients for changes of variables and roots."""
         from _sage_modular import EllipticCurve_rational_field
-        return EllipticCurve_rational_field(tuple(c.exact_rational() for c in self._a))
+        return self._lost() or EllipticCurve_rational_field(tuple(c.exact_rational() for c in self._a))
 
     def period_lattice(self):
         """The period lattice (its omega() from the exact values of the
@@ -153,51 +155,48 @@ class EllipticCurve_real_field:
     def real_components(self):
         return 2 if self.discriminant() > 0 else 1
 
+    @classmethod
+    def _rounded(cls, exact):
+        """The curve over QQ with each coefficient rounded once to RR.  It isn't singular, so it isn't refused when
+        the discriminant computed from the rounded coefficients is 0: its invariants and models are then the exact
+        curve's (_lost)."""
+        self = object.__new__(cls)
+        self._a = tuple(map(_RR(), exact.ainvs()))
+        self._exact = exact
+        return self
+
+    def _lost(self):
+        """The exact curve, where the rounded coefficients are those of a singular one, else None."""
+        return self._exact if self._exact and self._discriminant() == 0 else None
+
     def short_weierstrass_model(self, complete_cube=True):
-        """The model y^2 = x^3 - 27 c4 x - 54 c6; without complete_cube
-        y^2 = x^3 + b2 x^2 + 8 b4 x + 16 b6. A curve in that form already is
-        its own model.
+        """The curve over QQ's model (from the exact values of the coefficients), rounded once.
 
         EXAMPLES::
 
-            sage: E = EllipticCurve(RR, [1.1, 2.2, 3.3, 4.4, 5.5]); E.short_weierstrass_model().ainvs()[3:]
-            (5349.23730000000, 195910.282854000)
+            sage: EllipticCurve(RR, [0, 0, 1, -1, 0]).short_weierstrass_model().ainvs()[3:]
+            (-16.0000000000000, 16.0000000000000)
         """
-        a1, a2, a3, a4, a6 = self._a
-        if a1 == 0 and a3 == 0 and (a2 == 0 or not complete_cube):
-            return self
-        if complete_cube:
-            c4, c6 = self.c_invariants()
-            return EllipticCurve_real_field((0, 0, 0, -27 * c4, -54 * c6))
-        b2, b4, b6, b8 = self.b_invariants()
-        return EllipticCurve_real_field((0, b2, 0, 8 * b4, 16 * b6))
+        exact = self._exact_model()
+        model = exact.short_weierstrass_model(complete_cube)
+        return self if model is exact else self._rounded(model)
 
-    def change_weierstrass_model(self, *urst):
-        """Substitute x = u^2 X + r, y = u^3 Y + s u^2 X + t.
-
-        Silverman, The Arithmetic of Elliptic Curves, III.1. The increment of
-        each coefficient is summed in RR, then added to the coefficient, then
-        divided by the power of u: this order gave Sage 10.10's digits for
-        all of 400 random curves.
+    def change_weierstrass_model(self, u, r=None, s=None, t=None):
+        """Substitute x = u^2 X + r, y = u^3 Y + s u^2 X + t in the exact values of the coefficients, and round once.
+        The four numbers may come as one list.
 
         EXAMPLES::
 
-            sage: r = RR('1.1'); E = EllipticCurve(RR, [0, -r^3]); E.change_weierstrass_model(1, r, 0, 0)
-            Elliptic Curve defined by y^2 = x^3 + 3.30000000000000*x^2 + 3.63000000000000*x over Real Field with 53 bits of precision
+            sage: E = EllipticCurve(RR, [1, 1]); E.change_weierstrass_model(2, 2^53 + 1, 0, 0).ainvs()[1:4:2]
+            (6.75539944105574e15, 1.52118072027388e31)
+            sage: E.change_weierstrass_model([1, 1, 1, 1]) == E.change_weierstrass_model(1, 1, 1, 1)
+            True
+            sage: E.change_weierstrass_model(2, 2^53 + 1, 0, 0).discriminant() == E.discriminant()/2^12
+            True
         """
-        if len(urst) == 1:
-            urst = tuple(urst[0])
-        R = _RR()
-        u, r, s, t = map(R, urst)
-        if u == 0:
-            raise ValueError("u must be nonzero")
-        a1, a2, a3, a4, a6 = self._a
-        a = (a1 + 2 * s,
-             (-s * a1 + 3 * r - s * s) + a2,
-             (r * a1 + t + t) + a3,
-             (-s * a3 + 2 * r * a2 - (t + r * s) * a1 + 3 * r * r - 2 * s * t) + a4,
-             (r * (a4 + r * (a2 + r)) - t * (a3 + r * a1 + t)) + a6)
-        return EllipticCurve_real_field([c / _power(u, i) for c, i in zip(a, (1, 2, 3, 4, 6))])
+        if r is s is t is None:
+            u, r, s, t = u
+        return self._rounded(self._exact_model().change_weierstrass_model(u, r, s, t))
 
     def is_isomorphic(self, other):
         if not isinstance(other, EllipticCurve_real_field):
@@ -223,13 +222,16 @@ class EllipticCurve_real_field:
             sage: E.discriminant(), E.j_invariant()
             (16384.0000000000, 0.000000000000000)
         """
+        E = self._lost()
+        return _RR()(E.discriminant()) if E else self._discriminant()
+
+    def _discriminant(self):
         b2, b4, b6, b8 = self.b_invariants()
         return -b2 * b2 * b8 - 8 * _cube(b4) - 27 * (b6 * b6) + 9 * b2 * b4 * b6
 
     def j_invariant(self):
-        b2, b4, b6, b8 = self.b_invariants()
-        c4 = b2 * b2 - 24 * b4
-        return _cube(c4) / self.discriminant()
+        E = self._lost()
+        return _RR()(E.j_invariant()) if E else _cube(self.c_invariants()[0]) / self._discriminant()
 
     def base_extend(self, R):
         """The curve itself over RR; over QQ (or ZZ) the rational curve with

@@ -27,3 +27,12 @@
 | `(0, 0, 0) in R` | `ValueError` | `False` | (0 : 0 : 0) is no point |
 | `RR in R`, `R in R` | `AttributeError` | `False` | A ring or a curve is no point |
 | `EllipticCurve([RR(1), RealField(24)(1)])` | the curve over `RealField(24)` | `NotImplementedError` | Curves over a real field of another precision aren't available. It gave the curve over `RR`, with digits Sage doesn't keep |
+
+`change_weierstrass_model` and `short_weierstrass_model` over `RR` take the exact values of the coefficients, change the variables over $\mathbb{Q}$ and round each new coefficient once. Sage rounds in every step. Below, `S` is `EllipticCurve(RR, [1, 1])`.
+
+| Input | Sage | Sagebrush | Why |
+|---|---|---|---|
+| `EllipticCurve(RR, [0, -r^3]).change_weierstrass_model(1, r, 0, 0)` for `r = RR('1.1')`, the last coefficient | `0.000000000000000` | `-8.26005930321116e-17` | `r^3` is rounded, and this is the difference from the exact cube. Other last digits can differ in the same way |
+| `S.change_weierstrass_model(1, 10^20, 0, 0)` | `ArithmeticError` | the curve | The new curve isn't singular; only the discriminant computed from its rounded coefficients is 0 |
+| `S.change_weierstrass_model(2, 2^53 + 1, 0, 0)`, its `discriminant()` and `j_invariant()` | `-5.92855496895059e79`, `-0.000000000000000` | `-0.121093750000000`, `222.967741935484` | $-496/2^{12}$ and $6912/31$ are the exact values. Where the discriminant computed from the rounded coefficients is 0, both are taken from the exact curve |
+| `S.change_weierstrass_model(1, r, 0, 0)` for `r` in another real field, in `CC`, `AA` or symbolic | a curve over the common ring | `TypeError` | Curves over those rings aren't available |
