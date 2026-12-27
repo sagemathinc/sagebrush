@@ -168,7 +168,7 @@ await rig("agents-project-window", async (K) => {
   await side(""); await K.press(`${K.sec(L)} .tcaret`); H1.chats.times.waits = waits;
   await K.size(1400, 900); await P.ev(`(document.querySelector("nav.side").removeAttribute("style"), true)`);
 
-  // ---- a wake-up that comes as an agent works waits for its turn's end: said so on its line, as an ordinary thing; what
+  // ---- a wake-up that comes as an agent works goes into its turn: said so on its line, as an ordinary thing; what
   // does hold one is said as that, in the left list's words too
   await name(S); await are(["x"], 300);
   H1.chats.send(relay, { id: "count", text: "slower Count" });
@@ -177,7 +177,7 @@ await rig("agents-project-window", async (K) => {
   const lineOf = () => P.ev(`(() => { const e = ${one(relay)}.querySelector(".pp-line"), row = document.querySelector('#threads .thread[data-thread="${relay}"]'); row.onfocus(); return { words: e.textContent.trim(), holds: e.classList.contains("holds"), plain: getComputedStyle(e).color === getComputedStyle(${one(relay)}.querySelector(".pp-wake")).color, tip: row.title.split("\\n").includes(e.textContent.trim()) }; })()`);
   await seen(`/update came/.test(${text(relay)})`, 3000);
   const calm = await lineOf();
-  ok(calm.words === "1 update came. relay-tests sees it when this turn ends." && !calm.holds && calm.plain && calm.tip, "PW-wait: what comes during a turn waits for its end: said calmly", calm);
+  ok(calm.words === "1 update came. relay-tests gets it within a minute." && !calm.holds && calm.plain && calm.tip, "PW-wait: what comes during a turn goes into it: said calmly", calm);
   await K.shot("wait-light"); await K.dark(true); await K.shot("wait-dark"); await K.dark(false);
   H1.watches.setPaused(true); await seen(`/are paused/.test(${text(relay)})`, 3000);
   const held = await lineOf();
