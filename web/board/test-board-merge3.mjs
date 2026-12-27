@@ -6,6 +6,7 @@
 // alternative); the work ledger at its exact bound and one unit less.
 //   bun web/board/test-board-merge3.mjs
 import { boardMerge3, keyOf, canon, ABSENT } from "./merge.ts";
+import { editRecords, recordsAre } from "./lossless.ts";
 import { toRecords } from "./history.ts";
 
 let checks = 0;
@@ -30,6 +31,23 @@ const board = recs({
 });
 
 // ---- fixed cases
+// Pictures are named independently. Saving another picture must not undo a deletion.
+{
+  const pic = { w: 1, h: 1 }, changed = { w: 2, h: 2 };
+  const pics = images => recs({ nodes: [], ...(images && { images }) });
+  const images = r => r.records.find(x => x.type === "doc").images;
+  const base = pics({ a: pic, b: pic }), del = pics({ b: pic }), add = pics({ a: pic, b: pic, c: pic });
+  for (const [a, b] of [[del, add], [add, del]]) {
+    const r = m3(base, a, b);
+    check(!r.reports.length && canon(images(r)) === canon({ b: pic, c: pic }), "a deleted picture stays gone alongside a new one");
+  }
+  const last = m3(pics({ a: pic }), pics(), pics({ a: pic, b: pic }));
+  check(!last.reports.length && canon(images(last)) === canon({ b: pic }), "deleting the last picture keeps a concurrent addition");
+  const conflict = m3(base, pics({ b: pic, left: pic }), pics({ a: changed, b: pic, right: pic }));
+  const both = { b: pic, left: pic, right: pic };
+  check(conflict.reports.length === 1 && conflict.reports[0].field === "images" && canon(images(conflict)) === canon(both) &&
+    canon(conflict.alternatives[0].value) === canon({ ...both, a: changed }), "a deletion against a changed picture: either choice keeps both unrelated additions");
+}
 {
   // the correctness review's probe: crossed reparenting (A under B on one side, B under A on the other): no record lost
   const x = edit(board, "a", (r) => ({ ...r, parent: "b" })), y = edit(board, "b", (r) => ({ ...r, parent: "a" }));
@@ -183,6 +201,47 @@ for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
   const r = m3(base, x, y);
   check(r.records.filter((e) => e.type === "edge").length === 2, "two edges added between the same ends: both kept");
   check(canon(m3(base, y, x).records) === canon(r.records), "...symmetrically");
+}
+{
+  // A retained arrow belongs after the surviving arrows between its ends, even when another pair moved ahead.
+  const edge = label => ({ from: "a", to: "AB".includes(label) ? "b" : "c", label });
+  const [A, B, X, Y] = Array.from("ABXY", edge), thick = { ...A, line: "thick" };
+  const doc = (...edges) => ({ format: "sagebrush-board", version: 1, nodes: ["a", "b", "c"].map(id => ({ id })), edges });
+  for (const reverse of [false, true]) {
+    const run = (base, a, b) => m3(...[base, ...(reverse ? [b, a] : [a, b])].map(d => editRecords(d)));
+    const kept = run(doc(A, B, X, Y), doc(thick, B, X, Y), doc(X, Y, B)), back = recordsAre(kept.records);
+    check(back.ok && back.doc.edges.length === 4 && back.doc.edges.some(e => e.label === "A" && e.line === "thick") && kept.reports.some(p => p.kind === "kept-after-delete"), "a retained arrow after another pair round-trips with its own record key");
+  }
+}
+// An arrow's number between its ends changes on a reorder or when the preceding arrow goes away.
+for (const remove of [false, true]) {
+  const base = { nodes: [{ id: "a" }, { id: "b" }], edges: ["first", "second"].map(label => ({ from: "a", to: "b", label })) };
+  const moved = structuredClone(base), edited = structuredClone(base);
+  if (remove) moved.edges.shift(); else moved.edges.reverse();
+  edited.edges[1].line = "thick";
+  for (const [a, b] of [[moved, edited], [edited, moved]]) {
+    const r = m3(recs(base), recs(a), recs(b));
+    const edges = r.records.filter(x => x.type === "edge").sort((a, b) => a.pos - b.pos);
+    check(!r.reports.length && edges[0].line === "thick" && edges[0].label === "second" && edges[0].id === JSON.stringify(["a", "b", 1]) &&
+      (remove ? edges.length === 1 : edges.length === 2 && !edges[1].line), "the second arrow keeps its edit after " + (remove ? "deletion" : "reordering") + ": " + JSON.stringify(edges));
+  }
+  if (remove) {
+    delete edited.edges[1].line;
+    edited.edges[0].line = "dotted";
+    const r = m3(recs(base), recs(edited), recs(moved));
+    const edges = r.records.filter(x => x.type === "edge").sort((a, b) => a.pos - b.pos);
+    check(r.reports.some(p => p.kind === "kept-after-delete") && edges.length === 2 && edges[0].label === "second" && !edges[0].line &&
+      edges[1].label === "first" && edges[1].line === "dotted", "deleting the edited arrow keeps the edit with a conflict, not on its neighbour");
+  }
+}
+{
+  // The only arrow kept after a deletion takes the first slot, even if it used to be last.
+  const base = { format: "sagebrush-board", version: 1, nodes: [{ id: "a" }, { id: "b" }], edges: ["one", "two"].map(label => ({ from: "a", to: "b", label })) };
+  const edited = structuredClone(base);
+  edited.edges[1].line = "thick";
+  const r = m3(editRecords(base), editRecords({ ...base, edges: [] }), editRecords(edited));
+  const back = recordsAre(r.records);
+  check(back.ok && back.doc.edges.length === 1 && back.doc.edges[0].label === "two" && back.doc.edges[0].line === "thick", "the arrow kept against deletion round-trips in its new slot");
 }
 {
   // paged on one side, any change on the other: refused
