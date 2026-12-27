@@ -243,12 +243,15 @@ async function cases(A, B) {
     const kept = async (...l) => { await fresh(); for (const [who, ...t] of l) await made(who, X, ...t); await A.T.asBefore(); };
     await kept(["a", "a1", "a2"], ["b", "b1"], ["a", "a3"]);
     const b = await looks("b", X), a = await looks("a", X), c = await looks("c", X);
+    await A.T.opened("m", X); ok("HA-set-aside-none", (await A.T.aside("m")) === null, "…nor one whose versions all went to those who made them");
     ok("HA-before-mixed", has(b, "b1") && !["a1", "a2", "a3"].some((t) => has(b, t)) && ["a1", "a2", "a3"].every((t) => has(a, t)) && !has(a, "b1") && all(c).length === 0, "versions of two accounts in one history from before: each has those of its own time, whole", { b, a, c });
     // (the notes begin with b's turn: nothing says whose a's were)
     await kept(["a", "a1"], ["b", "b1"]);
     await A.ev(`(() => { const k = "sagebrush-signed-in-turns", l = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(l.slice(1))); return true; })()`);
     const gone = [await looks("b", X), await looks("a", X), await looks("c", X)], left = (await A.T.rows()).filter(([nb]) => nb === `place:machine:a:${X}`).length;
     ok("HA-before-unknown", has(gone[0], "b1") && !gone.some((l) => has(l, "a1")) && left > 0, "what nobody can be named for is set aside: nobody is shown it, and it's still there", { gone, left });
+    await A.T.account("a"); await A.T.opened("m", X); await A.T.opened("n", Y); const said = [await A.T.aside("m"), await A.T.aside("n")]; await A.T.account("b"); said.push(await A.T.aside("m"));
+    ok("HA-set-aside", said[0] === "Versions from before this update are kept, but not shown: there's no note of whose they are." && said[1] === null && said[2] === null, "TimeTravel of a notebook with such versions says that they are kept, of another one nothing, and neither does a page left open", said);
     // (turns that were joined, and two that may both have been: neither one's)
     for (const [id, l] of [["joined", (t) => [{ who: "*", from: 0, read: 0, to: t }, { who: H.a, from: t + 1, read: t + 1, to: null }]], ["several", (t) => [{ who: H.a, from: 0, read: 0, to: t }, { who: H.b, from: 0, read: t, to: t }, { who: H.a, from: t + 1, read: t + 1, to: null }]]]) {
       await kept(["a", "a1"]); await turns(l(await now())); await sleep(5); await A.T.account("a"); await made("a", X, "a2");
