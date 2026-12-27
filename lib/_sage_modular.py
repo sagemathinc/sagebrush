@@ -98,6 +98,40 @@ def _qfrac(t):
     return Fraction(t)
 
 
+def _coordinate(c):
+    """A coordinate over QQ: a real number is the rational number QQ(c) (0.1
+    is 1/10, not its binary fraction).  What QQ refuses comes back as it is,
+    for the space to judge."""
+    if c is None or isinstance(c, (int, str, tuple, list, _Fr)):
+        return c  # (QQ((1, 2)) is 1/2, but a pair is no coordinate)
+    from sage_all import RR, _literal_digits
+    lit = getattr(c, "_lit", None) or getattr(c, "_lit_ambiguous", None)
+    if isinstance(c, float) and lit is not None and float(c) in (0.0, float("inf"), float("-inf")):
+        return c  # (1e400 and 1e-400 are in RR, but not in a double: read from their digits)
+    if isinstance(c, float) and (lit is None or _literal_digits(str(lit)) <= 15):
+        c = RR(float(c))  # (Sage reads the coordinates as elements of RR, not as literals)
+    elif lit is not None:
+        return c  # (a literal longer than RR's: QQ reads its digits, Sage an element of a RealField)
+    try:
+        return _to_qq(c)
+    except (TypeError, ValueError):
+        return c
+
+
+def _to_qq(x):
+    """QQ(x), also for a decimal after x + 0 or x * 1, which QQ refuses,
+    when the two ways Sage may read it agree (0.25 * 1 is 1/4), and for a
+    symbolic constant, SR(0.1)."""
+    from sage_all import QQ
+    if hasattr(x, "pyobject"):
+        x = x.pyobject()
+    try:
+        return QQ(x)
+    except NotImplementedError:
+        from _sage_nf import _real_to_q
+        return QQ(_real_to_q(x))
+
+
 def _exact_int(x, what):
     """x as an int, refusing a non-integer instead of truncating it; text
     is read as int() reads it ('5', not '5.0', '10/2' or '_5')."""
@@ -317,15 +351,31 @@ def _field_order(chi):
     """The cyclotomic field of a character's spaces, as Sage's
     minimize_base_ring picks it: the group's Q(zeta_lambda) if that is
     already Q(zeta_m), m = chi.order() (Q(zeta_3) = Q(zeta_6) is "of order 6"
-    mod 7), else Q(zeta_m); 1 for QQ."""
+    mod 7), else Q(zeta_m); 1 for QQ.  A group made with a root of unity of
+    its own, zeta, keeps its field for the characters whose values generate a
+    smaller field than zeta does."""
     m = chi.order() if chi is not None else 1
-    if m <= 2:
+    if m == 1:
         return 1
-    n = chi.parent()._field()
+    G = chi.parent()
+    if G._explicit_root and _phi(m) != _phi(G._lam):
+        return G._field()
+    if m == 2:
+        return 1
+    n = G._field()
     return n if _phi(n) == _phi(m) else m
 
 
 def _character_ring(chi):
+    if chi is not None and chi.parent()._finite:
+        # (as Sage's: the prime field if the values are in it, unless the group was made with a root of unity that isn't)
+        G = chi.parent()
+        F = G.base_ring()
+        p = int(F.characteristic())
+        if F.order() == p or (p - 1) % chi.order() or G._explicit_root and (p - 1) % G._lam:
+            return F
+        from sage_all import Zmod
+        return Zmod(p)
     m = _field_order(chi)
     if m > 2 and (chi.parent()._custom_field() or m == chi.parent()._field()):
         return chi.parent().base_ring()
@@ -879,6 +929,8 @@ def Cusp(a, b=None):
 
         sage: Cusp(1, 2), Cusp(Infinity), Cusp(3/6), Cusp(4, 0)
         (1/2, Infinity, 1/2, Infinity)
+        sage: Cusp(1/2, 2), Cusp(0.1, 2), Cusp((1, 2))
+        (1/4, 1/20, 1/2)
         sage: Gamma0(12).cusps()
         [0, 1/6, 1/4, 1/3, 1/2, Infinity]
         sage: Gamma0(12).cusps()[0].parent()
@@ -2322,6 +2374,16 @@ class _QSpace:
             rows += _qbasis(A._N, A._k, part, prec)
         return rows
 
+    def _common_sturm_bound(self, M):
+        if not isinstance(M, _QSpace):
+            raise NotImplementedError("the Sturm bound of a space and %r" % (M,))
+        A, B = self._amb(), M._amb()
+        if A._key() == B._key():
+            return self.sturm_bound()
+        if A._k != B._k or any(S._gamma1 or S._chi is not None for S in (A, B)):
+            raise NotImplementedError("one Sturm bound for spaces of different weights or characters")
+        return _sturm_bound(_lcm(A._N, B._N), A._k)
+
     def _coords_of(self, coeffs):
         """The coordinates in this space's basis of the form whose q-expansion
         coefficients coeffs(prec) gives (ValueError if it is not in the space)."""
@@ -2440,6 +2502,8 @@ class _QSpace:
 
         EXAMPLES::
 
+            sage: S = CuspForms(11); S.q_expansion_basis(9)[0].prec(), S.q_expansion_basis()[0].prec()  # sagebrush only
+            (9, 6)
             sage: [ModularForms(N, k).q_expansion_basis()[0].prec() for N, k in [(1, 12), (4, 6), (6, 4), (15, 4)]]
             [6, 7, 9, 12]
             sage: EisensteinForms(42).q_expansion_basis()[0].prec(), ModularForms(66).q_expansion_basis()[0].prec()
@@ -2464,16 +2528,26 @@ class _QSpace:
 
     def sturm_bound(self, M=None):
         """Sage's Sturm bound: forms in the space are determined by their
-        q-expansions to this precision (with M, also those of M).
+        q-expansions to this precision.
+
+        With a second space M of the same weight, both with trivial
+        character: a form of either space and one of the other that agree to
+        this precision are equal.  It is the bound at the least common
+        multiple of the levels, which can be far more than either space's
+        own.  Sage 10.10 has no answer with M.
 
         EXAMPLES::
 
             sage: CuspForms(11, 2).sturm_bound(), CuspForms(37, 2).sturm_bound(), ModularForms(1, 12).sturm_bound()
             (3, 8, 2)
+            sage: CuspForms(11).sturm_bound(CuspForms(11)), CuspForms(11).sturm_bound(CuspForms(23))  # sagebrush only
+            (3, 49)
         """
+        if M is not None:
+            return self._common_sturm_bound(M)
         A = self._amb()
         b = -(-A._k * A._gamma1.index() // 12) + 1 if A._gamma1 else _sturm_bound(A._N, A._k)
-        return b if M is None else max(b, M.sturm_bound())
+        return b
 
     def hecke_bound(self):
         """Sage's hecke_bound, its value and not a proven bound.
@@ -2703,8 +2777,10 @@ class _QSpace:
 
             sage: CuspForms(37, 2).linear_combination_of_basis([1, 1])
             q + q^2 + 3*q^3 - 4*q^4 + q^5 + O(q^6)
+            sage: CuspForms(37, 2).linear_combination_of_basis([0.1, 0.5])[1]
+            1/10
         """
-        v = list(v)
+        v = [_coordinate(c) for c in v]
         if len(v) != self.dimension():
             raise ValueError("%d coordinates for a space of dimension %d" % (len(v), self.dimension()))
         F = self._amb()._F
@@ -2859,6 +2935,11 @@ class ModularForms(_QSpace):
 
             sage: ModularForms(37, 2).eisenstein_subspace()
             Eisenstein subspace of dimension 1 of Modular Forms space of dimension 3 for Congruence Subgroup Gamma0(37) of weight 2 over Rational Field
+
+        A sum with a cusp form is in the whole space (Sage has a TypeError)::
+
+            sage: M = ModularForms(11); (CuspForms(11).0 + M.eisenstein_subspace().gen(0)).parent() == M  # sagebrush only
+            True
         """
         return _Subspace(self, "Eisenstein subspace", self._dims()["eisenstein"])
 
@@ -2930,6 +3011,8 @@ class ModularForms(_QSpace):
             sage: ModularForms(11, 2).base_ring() is QQ
             True
         """
+        if self._chi is not None and self._chi.parent()._finite:
+            raise NotImplementedError("modular forms with a character over a finite field")
         return self._F if self._F is not None else _character_ring(self._chi)
 
     def _key(self):
@@ -5249,13 +5332,18 @@ class EllipticCurveModularSymbol:
 
             sage: f = EllipticCurve('11a1').modular_symbol(); f(1/2), f(3/11)
             (-4/5, 1/2)
+
+        A decimal is the rational number it is written as (its binary
+        fraction is another cusp, with another value); a cusp is taken too,
+        and the symbol of Infinity is an integral over an empty path::
+
+            sage: EllipticCurve('37a1').modular_symbol()(0.1), f(0.3), f(3/10)
+            (0, 1/5, 1/5)
+            sage: f(Cusp(1, 3)), f(Cusp(Infinity)), f(oo)
+            (-3/10, 0, 0)
         """
-        from fractions import Fraction
-        r = Fraction(r)
-        scale, zero = self._normalization()
-        _, vals = self._raw([(r.numerator, r.denominator)])
         from sage_all import QQ
-        return QQ(scale * (vals[0] - zero) * self._components())
+        return QQ(self._plus(r) * self._components())
 
     def _components(self):
         if not hasattr(self, "_cinf"):
@@ -5266,9 +5354,14 @@ class EllipticCurveModularSymbol:
         """Stein and Wuthrich's [r]^+ = lambda^+(r) / Omega_E (a Fraction):
         this map's value divided by the number of components of E(R)."""
         from fractions import Fraction
-        r = Fraction(r)
+        from _sage_modsym import _Cusp
+        if isinstance(r, list) or isinstance(r, tuple) and len(r) == 2 and r[1] == 0:
+            raise (TypeError if isinstance(r, list) else ValueError)("unable to convert %r to a cusp" % (r,))
+        c = _Cusp(r)
+        if c.is_infinity():
+            return Fraction(0)
         scale, zero = self._normalization()
-        _, vals = self._raw([(r.numerator, r.denominator)])
+        _, vals = self._raw([(c._a, c._b)])
         return scale * (vals[0] - zero)
 
 

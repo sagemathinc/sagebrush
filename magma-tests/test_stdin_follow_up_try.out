@@ -1,0 +1,38 @@
+caught
+Runtime error in 'GetVerbose': Unknown verbose flag "bad "budget" name"
+
+caught 2
+42
+Runtime error: Variable 'x' has not been initialized
+
+43
+
+>> time time x := 2;
+        ^
+User error: bad syntax
+next
+
+>> time vtime User1: x := 1;
+        ^
+User error: bad syntax
+next 2
+
+>> vtime User1: time x := 1;
+                ^
+User error: bad syntax
+
+>> vtime User1: vtime User1: x := 1;
+                ^
+User error: bad syntax
+
+>> if true then time time x := 1; end if;
+                     ^
+User error: bad syntax
+next 3
+3
+5
+Unresolved user program
+[ Unresolved user program ]
+Unresolved user program
+UserProgram
+UserProgram
