@@ -186,6 +186,8 @@ if (uiNext()) {
     turn,
     opened: openFiles,
   });
-  hooks.headerRender.push(drawForChat);
-  watchModelKeys(() => drawForChat(current()));
+  // (who is here can be told while the page still loads, before there is a chat to draw it for)
+  let drawn = false;
+  hooks.headerRender.push((t) => { drawn = true; drawForChat(t); });
+  watchModelKeys(() => { if (drawn) drawForChat(current()); });
 }
