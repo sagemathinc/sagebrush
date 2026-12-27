@@ -1,7 +1,7 @@
 // The account, at the top right of the notebook and board pages' bars, beside Share: the one place it is. Signed out,
 // "Sign in", to the site's sign-in and back to this page; signed in, the account's initial, with a menu (who is signed
 // in, Account… (the account's own settings: its email and Sagebrush account id), sync and storage where the page has
-// them, Sign out, and Sign out everywhere… where the site offers it); for any other answer (another status, a parse or network
+// them, Sign out, Sign out everywhere… where the site offers it, and Delete account… where the page has it too); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
@@ -15,7 +15,7 @@ export const ACCOUNT_URL = "/api/share/me";
 /** Sign out asks the server to sign out (a POST here), then reloads the page, whether or not that request succeeded. */
 export const SIGN_OUT_URL = "/auth/logout";
 
-export type AccountState = { state: "none" } | { state: "out" } | { state: "in"; name: string; email: string; id: string; everywhere: boolean };
+export type AccountState = { state: "none" } | { state: "out" } | { state: "in"; name: string; email: string; id: string; everywhere: boolean; deletable?: true };
 
 /** The account, as the endpoint answers it within 10 s; anything but a 2xx with JSON or a 401 is "none" (hidden). */
 export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
@@ -24,7 +24,7 @@ export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
     const r = await fetch(ACCOUNT_URL, { credentials: "same-origin", cache: "no-store", signal });
     if (r.status === 401) return { state: "out" };
     if (!r.ok) return { state: "none" };
-    return signedIn((await r.json()) as { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown } | null);
+    return signedIn((await r.json()) as { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown; delete_account?: unknown } | null);
   } catch {
     return { state: "none" };
   }
@@ -67,13 +67,13 @@ const askSite = async (): Promise<AccountState> => {
   return { state: "none" };
 };
 
-const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown } | null): AccountState => {
+const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown; delete_account?: unknown } | null): AccountState => {
   const email = typeof a?.email === "string" ? a.email : "";
   const name = typeof a?.name === "string" && a.name.trim() ? a.name.trim() : email || "Your account";
   // (the server's own id for the signed-in account, shown only to that account, in Account…)
   const id = typeof a?.account_id === "string" ? a.account_id : "";
   // (whether this site offers "Sign out everywhere…": only when its server says so)
-  return { state: "in", name, email, id, everywhere: a?.sign_out_everywhere === true && !!id };
+  return { state: "in", name, email, id, everywhere: a?.sign_out_everywhere === true && !!id, ...(a?.delete_account === true && id ? { deletable: true as const } : {}) };
 };
 
 /** The account, from the page's own sharing check of the same endpoint (bounded by shareStatus's own timeout): an
@@ -96,9 +96,25 @@ export interface AccountHost {
    * account's too, so the endpoint is asked once as the page loads, not twice.  This control's own 10 s abort doesn't
    * cancel it: that check's own timeout bounds it */
   status?: Promise<ShareStatus>;
+  /** "Delete account…"'s dialog, where the page has it (the Agents page's, page/delete-account.ts): offered last in the
+   *  menu, only where the site says it can (delete_account) */
+  deleteAccount?: (o: DeleteHost) => void;
   /** At the foot of a side panel (the Agents page's): Sign in across the panel; signed in, the initial and the name,
    *  across the panel, its menu opening up */
   side?: boolean;
+}
+
+/** What the dialog that deletes the account is given. */
+export interface DeleteHost {
+  account: string;
+  email: string;
+  /** the account's dialog, empty but for its title; `mayClose` is asked before the person closes it */
+  dialog(title: string, mayClose: () => boolean): HTMLDialogElement;
+  /** runs `go` once the page's pending edits are saved, or not at all; `go` says whether the account is gone (if not, what
+   *  was put away to leave the page comes back) */
+  leave(go: () => Promise<boolean>): Promise<void>;
+  /** what this browser forgets with a sign-out: who was signed in, its paired hosts and its site keys */
+  forget(): Promise<void>;
 }
 
 const CSS = `
@@ -145,6 +161,12 @@ const CSS = `
 .sbacct-out li span { min-width: 0; overflow-wrap: anywhere; }
 .sbacct-out li button { flex: none; }
 .sbacct-out label { display: block; margin: 0 0 10px; }
+.sbacct-delete { max-height: calc(100dvh - 24px); overflow: auto; }
+.sbacct-delete h3 { margin: 0 0 4px; font-size: 14px; }
+.sbacct-out ul.sbacct-list { list-style: disc; max-height: none; padding-left: 20px; }
+.sbacct-out ul.sbacct-list li { display: list-item; padding: 1px 0; }
+.sbacct-delete input { box-sizing: border-box; width: 100%; margin-top: 5px; padding: 6px 9px; font: inherit; color: inherit; border-radius: 7px; border: 1px solid var(--line, var(--board-border, #d4d4cb)); background: var(--bg, var(--cell, #fff)); }
+.sbacct-dlg .sbacct-foot button.sbacct-danger { border-color: var(--err, #b3261e); background: var(--err, #b3261e); color: #fff; }
 .sbacct-said:empty { display: none; }
 .sbacct-bad { color: var(--err, #b3261e); }
 .sbacct.sbacct-side:not([hidden]) { display: flex; width: 100%; }
@@ -423,6 +445,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     //  answer is yes)
     item("Sign out", () => void (pageHooks().asks?.() ? Promise.resolve(true) : askSignOut({ parent: slot, returnFocus: btn })).then((yes) => (yes ? navigate(signOut, false) : undefined)));
     if (a.everywhere) item("Sign out everywhere…", () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate));
+    if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, leave: (go) => navigate(go), forget: forgetHere, dialog: (title, mayClose) => accountDialog(title, { parent: slot, returnFocus: btn }, mayClose) }));
     btn.onclick = () => {
       if (!menu.hidden) return close();
       if (browsers) browsers.hidden = !host.browsers!();

@@ -1,6 +1,6 @@
 // WorkOS AuthKit as a sign-in provider: the authorize URL, the server-side code exchange, the access token's
-// verification, and a session's revocation.  The account is never WorkOS's: a verified token only names who signed
-// in, by (issuer, subject), and the caller maps that to an account of its own.
+// verification, a session's revocation, and a user's deletion.  The account is never WorkOS's: a verified token only
+// names who signed in, by (issuer, subject), and the caller maps that to an account of its own.
 //
 // The token check is jose's (a maintained verifier), with everything pinned by the caller's configuration, never
 // learned from the token: the exact issuer, RS256 only, this client's id, finite exp and iat (nbf honoured), and a
@@ -299,6 +299,28 @@ export async function revokeSession(c: WorkosConfig, sid: string, f: Fetch = def
       signal: AbortSignal.timeout(DEADLINE_MS),
     });
     return r.ok ? "revoked" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+/**
+ * Delete a WorkOS user for good, in this client's environment: "gone" on WorkOS's success, or when it answers that it has
+ * no such user (a repeat of a deletion whose answer was lost).  Anything else, a 404 that isn't WorkOS's own answer
+ * included, is for the caller to retry.
+ */
+export async function deleteUser(c: WorkosConfig, subject: string, f: Fetch = defaultFetch): Promise<"gone" | "failed"> {
+  if (!SUBJECT.test(subject)) return "failed";
+  try {
+    const r = await f(`${api(c)}/user_management/users/${subject}`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${c.apiKey}` },
+      signal: AbortSignal.timeout(DEADLINE_MS),
+    });
+    if (r.ok) return "gone";
+    if (r.status !== 404) return "failed";
+    const j = await boundedJson(r, BODY_MAX_BYTES);
+    return !!j && typeof j === "object" && !Array.isArray(j) ? "gone" : "failed";
   } catch {
     return "failed";
   }
