@@ -9,7 +9,7 @@ import { buildEntry, startCloud } from "./test-harness.mjs";
 
 const { CloudClient, CloudError } = await import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/cloud-client.ts")));
 const { AccountUse, VolumeUse, fullFor, limitsOf } = await import("data:text/javascript," + encodeURIComponent(buildEntry("cloud-limits.ts")));
-const account = (n) => `c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1d1${n}`, [A, B, C, D, E, F, G, H, I, K] = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map(account);
+const account = (n) => `c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1d1${n}`, [A, B, C, D, E, F, G, H, I, K, L, M, N, O] = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24].map(account);
 let count = 0, failures = 0;
 function ok(cond, what) {
   count++;
@@ -21,7 +21,7 @@ const refused = (p) => p.then(() => null, (e) => e);
 let made = 0;
 const object = (n) => { const b = Buffer.alloc(n, 7); b.write(`object ${++made} `); return new Uint8Array(b); };
 const STORED = 100_000, COMMITS = 20, DAY = 150_000, CONFIG = 12;
-const h = await startCloud({ accounts: [A, B, C, D, E, F, G, H, I, K], cloud: true, bindings: { CLOUD_STORED_BYTES: String(STORED), CLOUD_COMMITS_A_DAY: String(COMMITS), CLOUD_BYTES_A_DAY: String(DAY) } });
+const h = await startCloud({ accounts: [A, B, C, D, E, F, G, H, I, K, L, M, N, O], cloud: true, bindings: { CLOUD_STORED_BYTES: String(STORED), CLOUD_COMMITS_A_DAY: String(COMMITS), CLOUD_BYTES_A_DAY: String(DAY) } });
 try {
   /** a browser of that account, signed in by itself */
   const browser = async (a) => {
@@ -163,6 +163,36 @@ try {
     await upload(b, vid, p2.push_id, 25_000);
     const e = await refused(upload(a, vid, p1.push_id, 25_000));
     ok(e?.status === 429 && e.full.what === "day" || e?.status === 507, "two clients that don't say how much: what one uploads isn't there for the other: " + JSON.stringify([e?.status, e?.full]));
+  }
+
+  // ---- only a number that was counted refuses: where counting fails, or never answers, the push goes on, and that is logged
+  await Promise.all([[L, "throws"], [M, "silent"]].map(async ([who, fault]) => {
+    const a = await browser(who), vid = await volume(a), said = `the account's object ${fault === "throws" ? "throws" : "doesn't answer"}: `;
+    await send(a, vid, 0, 80_000);
+    const before = await refused(a.push(vid, 1, { bytes: 30_000 }));
+    await own(who).testFault({ fault });
+    const p = await send(a, vid, 1, 30_000).catch((e) => e), q = await send(a, vid, 2, 1_000, { said: false }).catch((e) => e);
+    await own(who).testFault({ fault: "" });
+    const after = await refused(a.push(vid, 3, { bytes: 1 }));
+    ok(before?.full?.what === "stored" && p.push_id && p.stored === undefined && q.push_id && (await a.head(vid)).generation === 3, said + "a push it would have refused goes on, also of a client that doesn't say how much: " + JSON.stringify([before?.full, p, q].map((x) => x?.message ?? x?.push_id ?? x)));
+    ok(after?.full?.what === "stored" && after.full.used === CONFIG + 111_000, "…and what went up meanwhile is counted once it answers: " + JSON.stringify(after?.full));
+  }));
+  {
+    const n = await browser(N), vid = await volume(n);
+    await send(n, vid, 0, 90_000);
+    await vol(vid).testUncounted(); await own(N).testRunOut(); await vol(vid).testFault({ fault: "throws" });
+    const p = await send(n, vid, 1, 20_000).catch((e) => e);
+    await vol(vid).testFault({ fault: "" });
+    const after = await refused(n.push(vid, 2, { bytes: 1 }));
+    ok(p.push_id && (await n.head(vid)).generation === 2, "a volume's old numbers can't be read: its push goes on: " + (p.message ?? p.push_id));
+    ok(after?.full?.what === "stored" && after.full.used > 110_000, "…and they are counted once they can be: " + JSON.stringify(after?.full));
+    const o = await browser(O), w1 = await volume(o), w2 = await volume(o), q = await o.push(w1, 0, { bytes: 90_000 });
+    await upload(o, w1, q.push_id, 90_000);
+    await vol(w1).testEndLease({ push_id: q.push_id }); await own(O).testRunOut(); await vol(w1).testFault({ fault: "throws" });
+    const went = await o.push(w2, 0, { bytes: 70_000 }).catch((e) => e);
+    await vol(w1).testFault({ fault: "" });
+    const then = await refused(o.push(w2, 0, { bytes: 70_000 }));
+    ok(went.push_id && then?.full?.what === "day" && then.full.used === 90_000, "another volume can't say what its push that ran out has sent: that refuses nothing until it can: " + JSON.stringify([went.message ?? went.push_id, then?.full]));
   }
 
   // ---- the settings, and the numbers, by themselves

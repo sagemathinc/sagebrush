@@ -4,6 +4,8 @@
 // The account's object ("own:<owner>") decides (AccountUse).  Each volume's object counts what is its own (VolumeUse) and tells it all
 // of it each time, never what was added: what is stored now, what was sent and committed today, and what its pushes under
 // way may still add.  Told twice, or late, it counts once; and a volume whose push ran out unheard of is asked.
+//
+// Only what was counted refuses a push.  Where the account's object, or a volume's count, fails, the push goes on (volume.ts known).
 export type Limits = { stored: number; commits: number; day: number };
 /** of the server: decimal bytes, as storage is sold */
 export interface LimitsEnv {
@@ -59,11 +61,12 @@ export class AccountUse {
     this.sql.exec("DELETE FROM volume_use WHERE gone = 1 AND day < ?", dayOf(now));
     return this.sql.exec("SELECT DISTINCT vid FROM volume_held WHERE until <= ? AND vid <> ?", now, vid).toArray().map((r) => String((r as { vid: string }).vid));
   }
-  /** What the account uses; with `held`, also all that pushes under way may still add, and how many there are. */
+  /** What the account uses; with `held`, also all that pushes under way may still add, and how many there are (not one that ran out:
+   *  its volume, asked, hasn't said what came of it). */
   use(now: number, held = false): Use & { pushes: number } {
     const row = (q: string, ...x: unknown[]) => this.sql.exec(q, ...x).toArray()[0] as Record<string, number | null>;
     const all = row("SELECT SUM(stored) AS stored FROM volume_use"), today = row("SELECT SUM(commits) AS commits, SUM(sent) AS sent FROM volume_use WHERE day = ?", dayOf(now));
-    const more = held ? row("SELECT SUM(stored) AS stored, SUM(sent) AS sent, COUNT(*) AS pushes FROM volume_held") : {};
+    const more = held ? row("SELECT SUM(stored) AS stored, SUM(sent) AS sent, COUNT(*) AS pushes FROM volume_held WHERE until > ?", now) : {};
     return { stored: Number(all.stored ?? 0) + Number(more.stored ?? 0), commits: Number(today.commits ?? 0), sent: Number(today.sent ?? 0) + Number(more.sent ?? 0), pushes: Number(more.pushes ?? 0) };
   }
   /** Whether `bytes` more of `device`'s push, which `t` holds already, have room: if not, they aren't held. */
