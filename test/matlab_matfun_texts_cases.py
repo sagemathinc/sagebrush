@@ -23,11 +23,20 @@ CALLS = {
 public = {n for n in dir(m) if re.match(r"(sqrtm|logm|funm)_", n)}
 assert public == set(CALLS), public ^ set(CALLS)
 
+# MATLAB's identifiers, so that warning('off', id) silences these two; the others are Sagebrush's own.
+MATLAB_IDS = {
+    "sqrtm_singular": "MATLAB:sqrtm:SingularMatrix",
+    "logm_negative_eigenvalue": "MATLAB:logm:nonPosRealEig",
+}
+
 seen = set()
 for name, args in CALLS.items():
     ident, text = getattr(m, name)(*args)
     fn = name.split("_")[0]
-    assert re.fullmatch(r"Sagebrush:%s:[a-z][A-Za-z]*" % fn, ident), ident
+    if name in MATLAB_IDS:
+        assert ident == MATLAB_IDS[name], ident
+    else:
+        assert re.fullmatch(r"Sagebrush:%s:[a-z][A-Za-z]*" % fn, ident), ident
     assert ident not in seen, ident
     seen.add(ident)
     assert text.startswith(fn + " ") and text.endswith("."), text

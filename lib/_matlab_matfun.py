@@ -1527,7 +1527,8 @@ def _frac_power(A, p, top=0.0):
 # ---- the warnings and errors of sqrtm, logm and funm, and when they are shown
 #
 # Written from public sources: MathWorks' pages sqrtm [S], logm [L] and funm [F] (www.mathworks.com/help/matlab/ref/) give
-# the situations, and print neither a text nor an identifier: both are Sagebrush's own. The numerical rules at the end are
+# the situations, and print neither a text nor an identifier: both are Sagebrush's own, but for two identifiers, named
+# where they are used. The numerical rules at the end are
 # derived from the LAPACK Users' Guide [LUG] (netlib.org/lapack/lug/node93.html: a computed Schur form is that of A + E, norm(E) <= p(n) eps
 # norm(A)), Deadman, Higham and Ralha 2013, section 3 [DHR] (the square root's backward error), and Al-Mohy and Higham 2012
 # (when to stop taking roots). A text is finished: no printf format is applied to it. eps is that of the class.
@@ -1560,7 +1561,8 @@ def sqrtm_not_square(rows, cols):
 def sqrtm_singular():
     """Warning. [S], description: a singular A might have no square root."""
     return (
-        "Sagebrush:sqrtm:singularInput",
+        # (identifiers from one run in MATLAB R2026b (26.2) Update 2, 2026-12-27, made with permission for these two names only)
+        "MATLAB:sqrtm:SingularMatrix",
         "sqrtm found an eigenvalue of A that is zero up to rounding, so a "
         "square root might not exist; check that X*X gives A before using X.",
     )
@@ -1587,7 +1589,8 @@ def logm_negative_eigenvalue():
     """Warning. [L], description: a negative real eigenvalue, so no principal
     logarithm; a nonprincipal one is computed."""
     return (
-        "Sagebrush:logm:negativeEigenvalue",
+        # (identifiers from one run in MATLAB R2026b (26.2) Update 2, 2026-12-27, made with permission for these two names only)
+        "MATLAB:logm:nonPosRealEig",
         "logm found an eigenvalue of A that is, up to rounding, on the "
         "negative real axis, so L might not be the principal logarithm.",
     )

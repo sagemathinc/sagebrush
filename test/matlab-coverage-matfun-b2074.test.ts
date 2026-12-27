@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -78,7 +78,26 @@ test("B2074 P2: second outputs, funm's options and the warnings", () => {
     "lastwarn(''); X = sqrtm(diag([1 0])); [~, id] = lastwarn; fprintf('%s\\n', id);",
     "lastwarn(''); [X, r] = sqrtm(diag([1 0])); [~, id] = lastwarn; fprintf('[%s] %g\\n', id, r);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["0 0 1 0 1 0", "1", "Sagebrush:logm:negativeEigenvalue 3.14159", "Sagebrush:sqrtm:singularInput", "[] 0"]);
+  assert.deepEqual(lines(out), ["0 0 1 0 1 0", "1", "MATLAB:logm:nonPosRealEig 3.14159", "MATLAB:sqrtm:SingularMatrix", "[] 0"]);
+});
+
+test("warning('off', id) with MATLAB's identifiers silences sqrtm's singular and logm's negative-eigenvalue warning", () => {
+  const calls = "X = sqrtm(diag([1 0])); L = logm(-1);";
+  // (warnings go to stderr)
+  const warnings = (code: string) => {
+    const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "--matlab", "-c", code], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stderr;
+  };
+  const loud = warnings(calls);
+  assert.match(loud, /sqrtm found an eigenvalue/);
+  assert.match(loud, /logm found an eigenvalue/);
+  const one = warnings("warning('off', 'MATLAB:sqrtm:SingularMatrix'); " + calls);
+  assert.doesNotMatch(one, /sqrtm found/);
+  assert.match(one, /logm found an eigenvalue/);
+  const other = warnings("warning('off', 'MATLAB:logm:nonPosRealEig'); " + calls);
+  assert.match(other, /sqrtm found an eigenvalue/);
+  assert.doesNotMatch(other, /logm found/);
 });
 
 // Codex round 1 on #16548: each row failed before its fix.
@@ -96,7 +115,7 @@ test("B2074 round 1: logm with opposite eigenvalues, and a Schur form that keeps
     "A = [1 0 0; 0 1 1; 1e16 0 1]; E = expm(A); F = funm(A, @exp);",
     "fprintf('%d %d %d\\n', abs(E(3, 1) - exp(1)*1e16) <= 1e16*4*eps, abs(E(1, 1) - exp(1)) <= 4*eps, norm(F - E, 1) <= 1e16*1e-14);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["1 Sagebrush:logm:negativeEigenvalue", "1", "1", "1", "1", "1 1 1"]);
+  assert.deepEqual(lines(out), ["1 MATLAB:logm:nonPosRealEig", "1", "1", "1", "1", "1 1 1"]);
 });
 
 test("B2074 round 1: funm's unary callbacks, Taylor termination and complex results", () => {
@@ -123,7 +142,7 @@ test("B2074 round 1: sqrtm's 1-norm residual in range, and a singular matrix's f
     // (a Jordan block of 0 has no square root: Inf, and the warning)
     "lastwarn(''); X = sqrtm([0 1; 0 0]); [~, id] = lastwarn; fprintf('%d %s\\n', isinf(X(1, 2)), id);",
   ].join("\n"));
-  assert.deepEqual(lines(out), ["1", "1 1", "1 1", "1 Sagebrush:sqrtm:singularInput", "1 Sagebrush:sqrtm:singularInput"]);
+  assert.deepEqual(lines(out), ["1", "1 1", "1 1", "1 MATLAB:sqrtm:SingularMatrix", "1 MATLAB:sqrtm:SingularMatrix"]);
 });
 
 test("B2074 final round: funm never returns a silently wrong result on close, strongly coupled eigenvalues (Codex rounds 2-6 on #16548)", () => {
