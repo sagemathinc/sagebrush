@@ -5561,6 +5561,8 @@ def _div1(a, b, pos, op):
         r = _matalg().over_matrix(a, b, op, pos)
         if r is not None:
             return r
+        if isinstance(a, (MReal, _MComplex)):
+            raise MagmaError("a real or complex number /:= a matrix is not supported yet", "'%s'" % op, True, pos)
     if isinstance(a, _MATRICES) != isinstance(b, _MATRICES):
         r = _matalg().beside_scalar(op, a, b, pos)
         if r is not None:

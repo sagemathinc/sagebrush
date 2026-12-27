@@ -33,3 +33,11 @@ test("a scalar /:= a matrix without an inverse there leaves the scalar", () => {
     ["a; a /T;", "2 Runtime error in '/': Arguments are not compatible Argument types given: AlgMatElt[RngIntRes], AlgMatElt[RngIntRes]"],
   ]);
 });
+
+test("a real or complex number /:= a matrix is refused in words, and keeps its value; a matrix /:= a real number is divided", () => {
+  rows([
+    ["A := Matrix(2,2,[1,2,3,4]); a := 1.5; a /:= A;", "Runtime error in '/:=': a real or complex number /:= a matrix is not supported yet"],
+    ["a eq 1.5; C<i> := ComplexField(); a := i; a /:= Matrix(1,1,[4]);", "true Runtime error in '/:=': a real or complex number /:= a matrix is not supported yet"],
+    ["A /:= 2.0; A[1,1] eq 0.5;", "true"],
+  ]);
+});
