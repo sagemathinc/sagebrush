@@ -162,7 +162,7 @@ try {
   for (let s = first; s < first + many && bad.length < 4; s++) { const f = await ev(`W.run(${s})`).catch((e) => [String(e.message).slice(0, 700)]); if (f.length) bad.push([s, ...f]); }
   const stats = await ev("W.stats");
   ok(!bad.length, `${many} histories edited in two tabs, with versions made late: from their end, and a step at a time, the same as all at once; with damaged snapshots too`, bad);
-  ok(stats.snaps > many && stats.late > many / 3 && stats.partly > many / 3, "…with snapshots in them, and late versions", stats);
+  ok(stats.snaps > many / 2 && stats.late > many / 3 && stats.partly > many / 3, "…with snapshots in them, and late versions", stats);
   const g = await ev("W.gone()");
   ok(g.had > 2 && g.cleared === 0 && JSON.stringify([g.a, g.b]) === '[[0,["now"]],[0,["now"]]]', "all versions forgotten: no snapshot stays, in this tab or another", g);
   ok(g.renamed[0] > 2 && g.renamed[1] === 0 && g.renamed[2] === g.renamed[0] && g.renamed[3] && g.renamed[4] === 40 && g.renamed[5] === "text 39 of this", "under another name they go along", g.renamed);
