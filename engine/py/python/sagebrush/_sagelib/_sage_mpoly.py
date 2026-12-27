@@ -6664,10 +6664,8 @@ class MFraction:
         if t is None:
             return NotImplemented
         if not t:
-            if _nested(self._num._ring._base) and _ring_kind(_number_parent(o)) in ("real", "complex"):
-                c = _number_of(self)  # (3 over QQ[s] beside CDF(3))
-                return c is not None and bool(c == o)
-            return False
+            c = _number_of(self) if _nested(self._num._ring._base) and _number_parent(o) is not None else None
+            return c is not None and bool(c == o)
         a, b = t
         if not isinstance(a, MFraction):
             return a == b
