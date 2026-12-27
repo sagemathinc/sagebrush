@@ -96,3 +96,41 @@ def quotient_is_right(M, c):
     return str(D) == str(N) and D.base_ring() == N.base_ring()
 for n, c in (('GF(5)', GF(5)(2)), ('GF(7)', GF(7)(2)), ('GF(9)', GF(9, 'a')(2)), ('a in GF(9)', GF(9, 'a').gen()), ('Zmod(3)', Zmod(3)(2))):
     for how, M in three(s + O(s^3), 1, 1 - s, s^2 + O(s^4)): ask(how + ' over ' + n, lambda: (quotient_is_right(M(), c), M()*c^-1))
+
+# --- a matrix given by numbers beside elements of the ring: the numbers go there first (5 beside q of GF(5)[[q]] is 0),
+# then to the new ring; after each change and each quotient the ring, trace and determinant, and an entry that is set
+def after(M):
+    N = M(); r = (N.list(), N.base_ring(), N.trace(), N.det())
+    N[0, 0] = 7
+    return r + (N[0, 0], N[0, 0].parent() == r[1])
+def every_way(name, L, f):
+    A = [(how, answer(lambda: after(lambda: f(M())))) for how, M in three(*L)]
+    if len(set(r for _, r in A)) == 1: A = [('each way', A[0][1])]
+    for how, r in A: print('%s, %s | %s' % (how, name, r), flush=True)
+def numbers(g): return [('g beside 5', (g, 0, 0, 5)), ('26 and 7', (26, 7, g, 12)), ('g first', (g, 10, -3, 6)), ('5*g + 1', (5*g + 1, 7, 2, 1 + g))]
+RESIDUES = [(k + ' ' + n, f(B)) for n, B in (('GF5', GF(5)), ('GF7', GF(7)), ('GF4', GF(4, 'a')), ('Z6', Zmod(6)), ('Z25', Zmod(25))) for k, f in (('series', lambda B: B[['q']]), ('Laurent', lambda B: LaurentSeriesRing(B, 'q')), ('quotient', quotient))]
+TO = [('ZZ[[q]]', ZZ[['q']]), ('GF(5)[[q]]', GF(5)[['q']]), ('GF(7) Laurent', LaurentSeriesRing(GF(7), 'q')), ('Zmod(6)[[q]]', Zmod(6)[['q']]), ('Zmod(25)[[q]]', Zmod(25)[['q']]), ('RR Laurent', LaurentSeriesRing(RR, 'q')), ('AA Laurent', LaurentSeriesRing(AA, 'q')),
+      ('GF(5)[w]', quotient(GF(5))), ('ZZ[w]', quotient(ZZ)), ('ZZ[q]', ZZ['q']), ('QQ[q]', QQ['q']), ('GF(5)[q]', GF(5)['q']), ('GF(5)', GF(5)), ('Zmod(25)', Zmod(25))]
+def asked(sn, tn):
+    # (not where only one of the two answers: Sage takes no Laurent series for a power series, no matrix over a quotient ring
+    # of Zmod(25)['x'] for one of GF(5)['x'], and doesn't divide by a unit of Zmod(n); Sagebrush lifts no
+    # series from GF(4) to RR; and from a quotient ring to the others, where nearly all is refused)
+    if sn.startswith('quotient'): return tn.endswith('[w]') and (sn, tn) != ('quotient Z25', 'GF(5)[w]')
+    return not (sn.startswith('Laurent') and tn.endswith('[[q]]') or tn == 'RR Laurent' and sn.endswith('GF4'))
+for sn, S in RESIDUES:
+    for en, L in numbers(S.gen()):
+        for tn, T in TO:
+            if asked(sn, tn): every_way('%s, %s to %s' % (en, sn, tn), L, lambda M: M.change_ring(T))
+        every_way('%s, %s to itself' % (en, sn), L, lambda M: M.change_ring(S))
+        if sn.endswith(('Z6', 'Z25')): continue
+        for n, f in (('M/2', lambda M: M/2), ('M/int(3)', lambda M: M/int(3)), ('M/7', lambda M: M/7), ('M/11/13', lambda M: M/11/13), ('M/11*2', lambda M: M/11*2), ('-M/11', lambda M: -M/11), ('M/11 + M', lambda M: M/11 + M), ('M*M/11', lambda M: M*M/11), ('(M/11)^2', lambda M: (M/11)^2), ('transpose of M/11', lambda M: (M/11).transpose()), ('M/11 changed to it', lambda M: (M/11).change_ring(S))): every_way('%s, %s: %s' % (en, sn, n), L, f)
+a = GF(5)['t'].gen(); a = GF(5)['t'].quotient(a^2 + a + 1, 'a').gen()
+every_way('over GF(5)[t]/(t^2 + t + 1): M/2', (a, 0, 0, a), lambda M: M/2)
+q = GF(5)[['q']].gen(); r = GF(7)[['q']].gen()
+ask('typed in, [5, 0; 0, q] to ZZ[[q]]', lambda: after(lambda: matrix([[5, 0], [0, q]]).change_ring(ZZ[['q']])))
+ask('typed in, [q, 1; 0, q]/2', lambda: after(lambda: matrix([[q, 1], [0, q]])/2))
+for T in (Zmod(6)[['q']], ZZ[['q']], ZZ['q'], QQ['x'], QQ['x'].fraction_field()): ask('typed in, the 7 beside 5*q + 1 and beside a series over GF(7), to %s' % T, lambda: (matrix([[5*q + 1, 7], [2, 1 + q]]).change_ring(T)[0, 1], matrix([[5*r + 1, 7], [2, 1 + r]]).change_ring(T)[0, 1]))
+x = ZZ['x'].gen(); u = GF(5)['x'].gen(); u = GF(5)['x'].quotient(u^3 + u, 'u').gen()
+for n, g in (('3*q + 1', 3*q + 1), ('3*u + 1', 3*u + 1)):
+    for T in (ZZ[['q']], ZZ['x'].quotient(x^2 - 2, 'v'), QQ['x'].quotient(x^2 + 1, 'w'), ZZ['x'], QQ['x']): ask('typed in, [%s, 7; 5, %s] to %s' % (n, n, T), lambda: after(lambda: matrix([[g, 7], [5, g]]).change_ring(T)))
+    for m in (2, 3, -1, 1): ask('typed in, [%s, 7; 5, %s]/%s' % (n, n, m), lambda: after(lambda: matrix([[g, 7], [5, g]])/m))

@@ -2823,7 +2823,13 @@ class Matrix:
             [0.3333333333333333               0.25]
             sage: q = ZZ[['q']].gen(); M = matrix([[5*q + 1, 7]]).change_ring(GF(5)[['q']]); M, M[0, 1].parent()
             ([1 2], Power Series Ring in q over Finite Field of size 5)
+            sage: q = GF(5)[['q']].gen(); matrix([[5, 0], [0, q]]).change_ring(ZZ[['q']]).trace()
+            q
         """
+        if self._base is _sa().SR and self._poly is None:
+            # (the numbers of a matrix that tells no ring first go to the ring of its entries, as in a join)
+            import _sage_join
+            self = _sage_join.met(self)
         if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
             return matrix(R, self.nrows(), self.ncols(), [x if self._poly is None else R(_mp()._constant(x)) for r in self._rows for x in r])
         if R is _sa().SR:

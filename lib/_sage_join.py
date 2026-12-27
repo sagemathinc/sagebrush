@@ -343,6 +343,16 @@ def rows_over(T, rows):
     return [list(map(into, r)) for r in rows]
 
 
+def met(A):
+    """The matrix A; one that tells no ring, with every entry in the ring
+    where they meet, as change_ring needs them: 5 beside q of GF(5)[[q]] is 0,
+    and goes to ZZ[[q]] as 0.  TypeError when they meet nowhere."""
+    if A._base is not _sm._sa().SR or not _sm._ffmat()._unrecorded(A) or A._poly is not None:
+        return A
+    rows = _elements(A._rows, _entries_ring(A._rows)[0])
+    return A if rows is A._rows else _filled(_sm.Matrix.__new__(_sm.Matrix), A._base, None, rows, A._nc, A._subdiv)
+
+
 def over(T, A):
     """The matrix A over the ring T, which it records; its size is admitted
     before an entry is converted."""
@@ -472,13 +482,15 @@ def _equal_scalar(A, R, o):
 def over_whole(A, n):
     """The matrix A, which tells no ring, over the whole number n when its
     entries meet in a ring of positive characteristic, where 1/n is an element
-    of that ring; None in characteristic 0, and for a rational number, which
-    has no image in that ring."""
+    of that ring; the result records it.  None in characteristic 0, and for a
+    rational number, which has no image in that ring."""
     R = _entries_ring(A._rows)[0] if isinstance(n, int) else None
     if R is None or not _sm._ffmat()._characteristic(R):
         return None
     c = R(1)/R(n)
-    return _joined(R, [[R(x)*c for x in r] for r in A._rows], A.ncols(), A._subdiv)._typed()
+    M = _made(R, [[R(x)*c for x in r] for r in A._rows], A.nrows(), A.ncols())
+    M._subdiv = A._subdiv
+    return M
 
 
 _SOLVES = ("solve_right", "solve_left")
