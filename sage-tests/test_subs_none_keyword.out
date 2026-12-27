@@ -1,0 +1,280 @@
+(Integer Ring, False, '2, x=None') | 7
+(Integer Ring, False, '0, x=None') | x^2 + x + 1
+(Integer Ring, False, 'x=None') | x^2 + x + 1
+(Integer Ring, False, '{x: 2}, x=None') | 7
+(Integer Ring, False, '{x: 0}, x=None') | 1
+(Integer Ring, False, 'None, x=3') | 13
+(Integer Ring, False, 'x + 1, x=None') | x^2 + 3*x + 3
+(Integer Ring, False, '2, s=None') | 7
+(Integer Ring, False, '2, x=None, s=1') | 7
+(Integer Ring, False, 'x=None, s=1') | x^2 + x + 1
+(Integer Ring, True, '2, x=None') | 7
+(Integer Ring, True, '0, x=None') | x^2 + x + 1
+(Integer Ring, True, 'x=None') | x^2 + x + 1
+(Integer Ring, True, '{x: 2}, x=None') | 7
+(Integer Ring, True, '{x: 0}, x=None') | 1
+(Integer Ring, True, 'None, x=3') | 13
+(Integer Ring, True, 'x + 1, x=None') | x^2 + 3*x + 3
+(Integer Ring, True, '2, s=None') | 7
+(Integer Ring, True, '2, x=None, s=1') | 7
+(Integer Ring, True, 'x=None, s=1') | x^2 + x + 1
+(Rational Field, False, '2, x=None') | 7
+(Rational Field, False, '0, x=None') | x^2 + x + 1
+(Rational Field, False, 'x=None') | x^2 + x + 1
+(Rational Field, False, '{x: 2}, x=None') | 7
+(Rational Field, False, '{x: 0}, x=None') | 1
+(Rational Field, False, 'None, x=3') | 13
+(Rational Field, False, 'x + 1, x=None') | x^2 + 3*x + 3
+(Rational Field, False, '2, s=None') | 7
+(Rational Field, False, '2, x=None, s=1') | 7
+(Rational Field, False, 'x=None, s=1') | x^2 + x + 1
+(Rational Field, True, '2, x=None') | 7
+(Rational Field, True, '0, x=None') | x^2 + x + 1
+(Rational Field, True, 'x=None') | x^2 + x + 1
+(Rational Field, True, '{x: 2}, x=None') | 7
+(Rational Field, True, '{x: 0}, x=None') | 1
+(Rational Field, True, 'None, x=3') | 13
+(Rational Field, True, 'x + 1, x=None') | x^2 + 3*x + 3
+(Rational Field, True, '2, s=None') | 7
+(Rational Field, True, '2, x=None, s=1') | 7
+(Rational Field, True, 'x=None, s=1') | x^2 + x + 1
+(Number Field in a with defining polynomial t^2 - 5, False, '2, x=None') | 7
+(Number Field in a with defining polynomial t^2 - 5, False, '0, x=None') | x^2 + x + 1
+(Number Field in a with defining polynomial t^2 - 5, False, 'x=None') | x^2 + x + 1
+(Number Field in a with defining polynomial t^2 - 5, False, '{x: 2}, x=None') | 7
+(Number Field in a with defining polynomial t^2 - 5, False, '{x: 0}, x=None') | 1
+(Number Field in a with defining polynomial t^2 - 5, False, 'None, x=3') | 13
+(Number Field in a with defining polynomial t^2 - 5, False, 'x + 1, x=None') | x^2 + 3*x + 3
+(Number Field in a with defining polynomial t^2 - 5, False, '2, s=None') | 7
+(Number Field in a with defining polynomial t^2 - 5, False, '2, x=None, s=1') | 7
+(Number Field in a with defining polynomial t^2 - 5, False, 'x=None, s=1') | x^2 + x + 1
+(Number Field in a with defining polynomial t^2 - 5, True, '2, x=None') | 7
+(Number Field in a with defining polynomial t^2 - 5, True, '0, x=None') | x^2 + x + 1
+(Number Field in a with defining polynomial t^2 - 5, True, 'x=None') | x^2 + x + 1
+(Number Field in a with defining polynomial t^2 - 5, True, '{x: 2}, x=None') | 7
+(Number Field in a with defining polynomial t^2 - 5, True, '{x: 0}, x=None') | 1
+(Number Field in a with defining polynomial t^2 - 5, True, 'None, x=3') | 13
+(Number Field in a with defining polynomial t^2 - 5, True, 'x + 1, x=None') | x^2 + 3*x + 3
+(Number Field in a with defining polynomial t^2 - 5, True, '2, s=None') | 7
+(Number Field in a with defining polynomial t^2 - 5, True, '2, x=None, s=1') | 7
+(Number Field in a with defining polynomial t^2 - 5, True, 'x=None, s=1') | x^2 + x + 1
+(Finite Field of size 7, False, '2, x=None') | 0
+(Finite Field of size 7, False, '0, x=None') | x^2 + x + 1
+(Finite Field of size 7, False, 'x=None') | x^2 + x + 1
+(Finite Field of size 7, False, '{x: 2}, x=None') | 0
+(Finite Field of size 7, False, '{x: 0}, x=None') | 1
+(Finite Field of size 7, False, 'None, x=3') | 6
+(Finite Field of size 7, False, 'x + 1, x=None') | x^2 + 3*x + 3
+(Finite Field of size 7, False, '2, s=None') | 0
+(Finite Field of size 7, False, '2, x=None, s=1') | 0
+(Finite Field of size 7, False, 'x=None, s=1') | x^2 + x + 1
+(Finite Field of size 7, True, '2, x=None') | 0
+(Finite Field of size 7, True, '0, x=None') | x^2 + x + 1
+(Finite Field of size 7, True, 'x=None') | x^2 + x + 1
+(Finite Field of size 7, True, '{x: 2}, x=None') | 0
+(Finite Field of size 7, True, '{x: 0}, x=None') | 1
+(Finite Field of size 7, True, 'None, x=3') | 6
+(Finite Field of size 7, True, 'x + 1, x=None') | x^2 + 3*x + 3
+(Finite Field of size 7, True, '2, s=None') | 0
+(Finite Field of size 7, True, '2, x=None, s=1') | 0
+(Finite Field of size 7, True, 'x=None, s=1') | x^2 + x + 1
+(Finite Field of size 2, False, '2, x=None') | 1
+(Finite Field of size 2, False, '0, x=None') | x^2 + x + 1
+(Finite Field of size 2, False, 'x=None') | x^2 + x + 1
+(Finite Field of size 2, False, '{x: 2}, x=None') | 1
+(Finite Field of size 2, False, '{x: 0}, x=None') | 1
+(Finite Field of size 2, False, 'None, x=3') | 1
+(Finite Field of size 2, False, 'x + 1, x=None') | x^2 + x + 1
+(Finite Field of size 2, False, '2, s=None') | 1
+(Finite Field of size 2, False, '2, x=None, s=1') | 1
+(Finite Field of size 2, False, 'x=None, s=1') | x^2 + x + 1
+(Finite Field of size 2, True, '2, x=None') | 1
+(Finite Field of size 2, True, '0, x=None') | x^2 + x + 1
+(Finite Field of size 2, True, 'x=None') | x^2 + x + 1
+(Finite Field of size 2, True, '{x: 2}, x=None') | 1
+(Finite Field of size 2, True, '{x: 0}, x=None') | 1
+(Finite Field of size 2, True, 'None, x=3') | 1
+(Finite Field of size 2, True, 'x + 1, x=None') | x^2 + x + 1
+(Finite Field of size 2, True, '2, s=None') | 1
+(Finite Field of size 2, True, '2, x=None, s=1') | 1
+(Finite Field of size 2, True, 'x=None, s=1') | x^2 + x + 1
+(Finite Field in b of size 2^2, False, '2, x=None') | 1
+(Finite Field in b of size 2^2, False, '0, x=None') | x^2 + x + 1
+(Finite Field in b of size 2^2, False, 'x=None') | x^2 + x + 1
+(Finite Field in b of size 2^2, False, '{x: 2}, x=None') | 1
+(Finite Field in b of size 2^2, False, '{x: 0}, x=None') | 1
+(Finite Field in b of size 2^2, False, 'None, x=3') | 1
+(Finite Field in b of size 2^2, False, 'x + 1, x=None') | x^2 + x + 1
+(Finite Field in b of size 2^2, False, '2, s=None') | TypeError
+(Finite Field in b of size 2^2, False, '2, x=None, s=1') | TypeError
+(Finite Field in b of size 2^2, False, 'x=None, s=1') | x^2 + x + 1
+(Finite Field in b of size 2^2, True, '2, x=None') | 1
+(Finite Field in b of size 2^2, True, '0, x=None') | x^2 + x + 1
+(Finite Field in b of size 2^2, True, 'x=None') | x^2 + x + 1
+(Finite Field in b of size 2^2, True, '{x: 2}, x=None') | 1
+(Finite Field in b of size 2^2, True, '{x: 0}, x=None') | 1
+(Finite Field in b of size 2^2, True, 'None, x=3') | 1
+(Finite Field in b of size 2^2, True, 'x + 1, x=None') | x^2 + x + 1
+(Finite Field in b of size 2^2, True, '2, s=None') | 1
+(Finite Field in b of size 2^2, True, '2, x=None, s=1') | 1
+(Finite Field in b of size 2^2, True, 'x=None, s=1') | x^2 + x + 1
+(Ring of integers modulo 9, False, '2, x=None') | 7
+(Ring of integers modulo 9, False, '0, x=None') | x^2 + x + 1
+(Ring of integers modulo 9, False, 'x=None') | x^2 + x + 1
+(Ring of integers modulo 9, False, '{x: 2}, x=None') | 7
+(Ring of integers modulo 9, False, '{x: 0}, x=None') | 1
+(Ring of integers modulo 9, False, 'None, x=3') | 4
+(Ring of integers modulo 9, False, 'x + 1, x=None') | x^2 + 3*x + 3
+(Ring of integers modulo 9, False, '2, s=None') | 7
+(Ring of integers modulo 9, False, '2, x=None, s=1') | 7
+(Ring of integers modulo 9, False, 'x=None, s=1') | x^2 + x + 1
+(Ring of integers modulo 9, True, '2, x=None') | 7
+(Ring of integers modulo 9, True, '0, x=None') | x^2 + x + 1
+(Ring of integers modulo 9, True, 'x=None') | x^2 + x + 1
+(Ring of integers modulo 9, True, '{x: 2}, x=None') | 7
+(Ring of integers modulo 9, True, '{x: 0}, x=None') | 1
+(Ring of integers modulo 9, True, 'None, x=3') | 4
+(Ring of integers modulo 9, True, 'x + 1, x=None') | x^2 + 3*x + 3
+(Ring of integers modulo 9, True, '2, s=None') | 7
+(Ring of integers modulo 9, True, '2, x=None, s=1') | 7
+(Ring of integers modulo 9, True, 'x=None, s=1') | x^2 + x + 1
+(Real Field with 53 bits of precision, False, '2, x=None') | 7.00000000000000
+(Real Field with 53 bits of precision, False, '0, x=None') | x^2 + x + 1.00000000000000
+(Real Field with 53 bits of precision, False, 'x=None') | x^2 + x + 1.00000000000000
+(Real Field with 53 bits of precision, False, '{x: 2}, x=None') | 7.00000000000000
+(Real Field with 53 bits of precision, False, '{x: 0}, x=None') | 1.00000000000000
+(Real Field with 53 bits of precision, False, 'None, x=3') | 13.0000000000000
+(Real Field with 53 bits of precision, False, 'x + 1, x=None') | x^2 + 3.00000000000000*x + 3.00000000000000
+(Real Field with 53 bits of precision, False, '2, s=None') | 7.00000000000000
+(Real Field with 53 bits of precision, False, '2, x=None, s=1') | 7.00000000000000
+(Real Field with 53 bits of precision, False, 'x=None, s=1') | x^2 + x + 1.00000000000000
+(Real Field with 53 bits of precision, True, '2, x=None') | 7.00000000000000
+(Real Field with 53 bits of precision, True, '0, x=None') | 1.00000000000000*x^2 + 1.00000000000000*x + 1.00000000000000
+(Real Field with 53 bits of precision, True, 'x=None') | 1.00000000000000*x^2 + 1.00000000000000*x + 1.00000000000000
+(Real Field with 53 bits of precision, True, '{x: 2}, x=None') | 7.00000000000000
+(Real Field with 53 bits of precision, True, '{x: 0}, x=None') | 1.00000000000000
+(Real Field with 53 bits of precision, True, 'None, x=3') | 13.0000000000000
+(Real Field with 53 bits of precision, True, 'x + 1, x=None') | 1.00000000000000*x^2 + 3.00000000000000*x + 3.00000000000000
+(Real Field with 53 bits of precision, True, '2, s=None') | 7.00000000000000
+(Real Field with 53 bits of precision, True, '2, x=None, s=1') | 7.00000000000000
+(Real Field with 53 bits of precision, True, 'x=None, s=1') | 1.00000000000000*x^2 + 1.00000000000000*x + 1.00000000000000
+(Univariate Polynomial Ring in s over Rational Field, False, '2, x=None') | 7
+(Univariate Polynomial Ring in s over Rational Field, False, '0, x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Rational Field, False, 'x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Rational Field, False, '{x: 2}, x=None') | 7
+(Univariate Polynomial Ring in s over Rational Field, False, '{x: 0}, x=None') | 1
+(Univariate Polynomial Ring in s over Rational Field, False, 'None, x=3') | 13
+(Univariate Polynomial Ring in s over Rational Field, False, 'x + 1, x=None') | x^2 + 3*x + 3
+(Univariate Polynomial Ring in s over Rational Field, False, '2, s=None') | 7
+(Univariate Polynomial Ring in s over Rational Field, False, '2, x=None, s=1') | 7
+(Univariate Polynomial Ring in s over Rational Field, False, 'x=None, s=1') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Rational Field, True, '2, x=None') | 7
+(Univariate Polynomial Ring in s over Rational Field, True, '0, x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Rational Field, True, 'x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Rational Field, True, '{x: 2}, x=None') | 7
+(Univariate Polynomial Ring in s over Rational Field, True, '{x: 0}, x=None') | 1
+(Univariate Polynomial Ring in s over Rational Field, True, 'None, x=3') | 13
+(Univariate Polynomial Ring in s over Rational Field, True, 'x + 1, x=None') | x^2 + 3*x + 3
+(Univariate Polynomial Ring in s over Rational Field, True, '2, s=None') | 7
+(Univariate Polynomial Ring in s over Rational Field, True, '2, x=None, s=1') | 7
+(Univariate Polynomial Ring in s over Rational Field, True, 'x=None, s=1') | x^2 + x + 1
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, False, '2, x=None') | 7
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, False, '0, x=None') | x^2 + x + 1
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, False, 'x=None') | x^2 + x + 1
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, False, '{x: 2}, x=None') | 7
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, False, '{x: 0}, x=None') | 1
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, False, 'None, x=3') | 13
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, False, 'x + 1, x=None') | x^2 + 3*x + 3
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, False, '2, s=None') | 7
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, False, '2, x=None, s=1') | 7
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, False, 'x=None, s=1') | x^2 + x + 1
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, True, '2, x=None') | 7
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, True, '0, x=None') | x^2 + x + 1
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, True, 'x=None') | x^2 + x + 1
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, True, '{x: 2}, x=None') | 7
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, True, '{x: 0}, x=None') | 1
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, True, 'None, x=3') | 13
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, True, 'x + 1, x=None') | x^2 + 3*x + 3
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, True, '2, s=None') | 7
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, True, '2, x=None, s=1') | 7
+(Fraction Field of Univariate Polynomial Ring in s over Rational Field, True, 'x=None, s=1') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Integer Ring, False, '2, x=None') | 7
+(Univariate Polynomial Ring in s over Integer Ring, False, '0, x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Integer Ring, False, 'x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Integer Ring, False, '{x: 2}, x=None') | 7
+(Univariate Polynomial Ring in s over Integer Ring, False, '{x: 0}, x=None') | 1
+(Univariate Polynomial Ring in s over Integer Ring, False, 'None, x=3') | 13
+(Univariate Polynomial Ring in s over Integer Ring, False, 'x + 1, x=None') | x^2 + 3*x + 3
+(Univariate Polynomial Ring in s over Integer Ring, False, '2, s=None') | 7
+(Univariate Polynomial Ring in s over Integer Ring, False, '2, x=None, s=1') | 7
+(Univariate Polynomial Ring in s over Integer Ring, False, 'x=None, s=1') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Integer Ring, True, '2, x=None') | 7
+(Univariate Polynomial Ring in s over Integer Ring, True, '0, x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Integer Ring, True, 'x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Integer Ring, True, '{x: 2}, x=None') | 7
+(Univariate Polynomial Ring in s over Integer Ring, True, '{x: 0}, x=None') | 1
+(Univariate Polynomial Ring in s over Integer Ring, True, 'None, x=3') | 13
+(Univariate Polynomial Ring in s over Integer Ring, True, 'x + 1, x=None') | x^2 + 3*x + 3
+(Univariate Polynomial Ring in s over Integer Ring, True, '2, s=None') | 7
+(Univariate Polynomial Ring in s over Integer Ring, True, '2, x=None, s=1') | 7
+(Univariate Polynomial Ring in s over Integer Ring, True, 'x=None, s=1') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Finite Field of size 7, False, '2, x=None') | 0
+(Univariate Polynomial Ring in s over Finite Field of size 7, False, '0, x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Finite Field of size 7, False, 'x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Finite Field of size 7, False, '{x: 2}, x=None') | 0
+(Univariate Polynomial Ring in s over Finite Field of size 7, False, '{x: 0}, x=None') | 1
+(Univariate Polynomial Ring in s over Finite Field of size 7, False, 'None, x=3') | 6
+(Univariate Polynomial Ring in s over Finite Field of size 7, False, 'x + 1, x=None') | x^2 + 3*x + 3
+(Univariate Polynomial Ring in s over Finite Field of size 7, False, '2, s=None') | 0
+(Univariate Polynomial Ring in s over Finite Field of size 7, False, '2, x=None, s=1') | 0
+(Univariate Polynomial Ring in s over Finite Field of size 7, False, 'x=None, s=1') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Finite Field of size 7, True, '2, x=None') | 0
+(Univariate Polynomial Ring in s over Finite Field of size 7, True, '0, x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Finite Field of size 7, True, 'x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Finite Field of size 7, True, '{x: 2}, x=None') | 0
+(Univariate Polynomial Ring in s over Finite Field of size 7, True, '{x: 0}, x=None') | 1
+(Univariate Polynomial Ring in s over Finite Field of size 7, True, 'None, x=3') | 6
+(Univariate Polynomial Ring in s over Finite Field of size 7, True, 'x + 1, x=None') | x^2 + 3*x + 3
+(Univariate Polynomial Ring in s over Finite Field of size 7, True, '2, s=None') | 0
+(Univariate Polynomial Ring in s over Finite Field of size 7, True, '2, x=None, s=1') | 0
+(Univariate Polynomial Ring in s over Finite Field of size 7, True, 'x=None, s=1') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, False, '2, x=None') | 7
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, False, '0, x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, False, 'x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, False, '{x: 2}, x=None') | 7
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, False, '{x: 0}, x=None') | 1
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, False, 'None, x=3') | 13
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, False, 'x + 1, x=None') | x^2 + 3*x + 3
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, False, '2, s=None') | 7
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, False, '2, x=None, s=1') | 7
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, False, 'x=None, s=1') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, True, '2, x=None') | 7
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, True, '0, x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, True, 'x=None') | x^2 + x + 1
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, True, '{x: 2}, x=None') | 7
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, True, '{x: 0}, x=None') | 1
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, True, 'None, x=3') | 13
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, True, 'x + 1, x=None') | x^2 + 3*x + 3
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, True, '2, s=None') | 7
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, True, '2, x=None, s=1') | 7
+(Univariate Polynomial Ring in s over Number Field in a with defining polynomial t^2 - 5, True, 'x=None, s=1') | x^2 + x + 1
+(5-adic Ring with capped relative precision 20, False, '2, x=None') | 2 + 5 + O(5^20)
+(5-adic Ring with capped relative precision 20, False, '0, x=None') | (1 + O(5^20))*x^2 + (1 + O(5^20))*x + 1 + O(5^20)
+(5-adic Ring with capped relative precision 20, False, 'x=None') | (1 + O(5^20))*x^2 + (1 + O(5^20))*x + 1 + O(5^20)
+(5-adic Ring with capped relative precision 20, False, '{x: 2}, x=None') | 2 + 5 + O(5^20)
+(5-adic Ring with capped relative precision 20, False, '{x: 0}, x=None') | 1 + O(5^20)
+(5-adic Ring with capped relative precision 20, False, 'None, x=3') | 3 + 2*5 + O(5^20)
+(5-adic Ring with capped relative precision 20, False, 'x + 1, x=None') | (1 + O(5^20))*x^2 + (3 + O(5^20))*x + 3 + O(5^20)
+(5-adic Ring with capped relative precision 20, False, '2, s=None') | 2 + 5 + O(5^20)
+(5-adic Ring with capped relative precision 20, False, '2, x=None, s=1') | 2 + 5 + O(5^20)
+(5-adic Ring with capped relative precision 20, False, 'x=None, s=1') | (1 + O(5^20))*x^2 + (1 + O(5^20))*x + 1 + O(5^20)
+(5-adic Ring with capped relative precision 20, True, '2, x=None') | 2 + 5 + O(5^20)
+(5-adic Ring with capped relative precision 20, True, '0, x=None') | (1 + O(5^20))*x^2 + (1 + O(5^20))*x + 1 + O(5^20)
+(5-adic Ring with capped relative precision 20, True, 'x=None') | (1 + O(5^20))*x^2 + (1 + O(5^20))*x + 1 + O(5^20)
+(5-adic Ring with capped relative precision 20, True, '{x: 2}, x=None') | 2 + 5 + O(5^20)
+(5-adic Ring with capped relative precision 20, True, '{x: 0}, x=None') | 1 + O(5^20)
+(5-adic Ring with capped relative precision 20, True, 'None, x=3') | 3 + 2*5 + O(5^20)
+(5-adic Ring with capped relative precision 20, True, 'x + 1, x=None') | (1 + O(5^20))*x^2 + (3 + O(5^20))*x + 3 + O(5^20)
+(5-adic Ring with capped relative precision 20, True, '2, s=None') | 2 + 5 + O(5^20)
+(5-adic Ring with capped relative precision 20, True, '2, x=None, s=1') | 2 + 5 + O(5^20)
+(5-adic Ring with capped relative precision 20, True, 'x=None, s=1') | (1 + O(5^20))*x^2 + (1 + O(5^20))*x + 1 + O(5^20)

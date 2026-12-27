@@ -1635,10 +1635,17 @@ def _univariate_subs(f, args, kwds, strict=False):
         (x^2 + 1, 1, 5, 5)
         sage: f.subs(0), f.subs(0, x=2)  # sagebrush only
         (1, 5)
+        sage: f.subs(2, x=None), f.subs(0, x=None), f.subs(x=None)
+        (5, x^2 + 1, x^2 + 1)
     """
     R = f.parent()
     B = R.base_ring()
     name = R.variable_name()
+    if kwds.get(name, name) is None and len(args) < 2:
+        # (None is no value: f.subs(2, x=None) is f(2), and f.subs(0, x=None) is f, as in Sage)
+        if not args or not isinstance(args[0], dict) and not args[0]:
+            return f
+        kwds = {k: v for k, v in kwds.items() if k != name}
     if kwds:
         # (a name of no variable is ignored, as Sage: f.subs(q=2) is f; polynomials in several variables refuse it,
         # and the symbolic ring looks for it in each coefficient)
