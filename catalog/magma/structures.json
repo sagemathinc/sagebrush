@@ -721,7 +721,7 @@
       }
     ],
     "differs": [
-      "A group that is neither abelian, symmetric nor alternating, of order above 100000, is not supported yet."
+      "The elements of a group that is neither abelian nor symmetric are listed: a group with more of them than a collection can hold is refused."
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18",
