@@ -9,7 +9,7 @@ import { browser } from "./a14-cases.mjs";
 import { BUILD, PAGE_HEADERS, PYTHON, SCRIPT, VERSION, build, driven, file, part, site, sleep } from "./offline-kit.mjs";
 
 const { ok, done } = check("agents-offline");
-const NEXT = build(2), THIRD = build(3), S = site(), { start, stop } = S;
+const NEXT = build(2), THIRD = build(3, { "board/examples/sagebrush.board.json": ["board/examples/sagebrush.board.json", file("board/examples/sagebrush.board.json") + "\n"] }), S = site(), { start, stop } = S;
 
 const B = await browser({});
 try {
@@ -56,20 +56,36 @@ try {
   ok(/isn't on this device yet/.test(await P.ev(`document.body.innerText`)), "a whiteboard never opened: it says so", await P.ev(`document.body?.innerText.slice(0, 200)`));
   // (the page is another build's, of the same length, as while a deploy goes round: it isn't kept as this one's)
   S.other = new Map([["board/index.html", Buffer.from(file("board/index.html").toString().replace(/doctype/i, (w) => (w === "doctype" ? "DOCTYPE" : "doctype")))]]);
+  // (and the board /board/ shows can't be had, here and at the next visit)
+  const EXAMPLE = "board/examples/sagebrush.board.json";
+  S.failing = new Set([EXAMPLE]);
   start();
   await go("", "/board/");
   ok(await keptBy("board/board.js", VERSION), "a whiteboard of another build, online: its script is the same, and kept");
   await sleep(1500);
   ok((await kept("board/")) === "", "…its page isn't this build's, and isn't kept", await kept("board/"));
   S.other = new Map();
+  // (the page is kept without it, and so a person's own boards open)
+  await go("?new=python", "/board/");
+  ok(await seen(`/^\\?doc=local:/.test(location.search) && !!window.sagebrush?.board`) && await keptBy("board/", VERSION), "this build's, opened once at a new board, while the default whiteboard fails: the page is kept…");
+  ok((await kept(EXAMPLE)) === "", "…without the default whiteboard");
+  const mine = await P.ev(`location.search`);
+  stop();
+  ok(await go(mine, "/board/") && await seen(`!!window.sagebrush?.board?.snapshot()`), "…and without a server the person's own board opens", await P.ev(`document.body.innerText.slice(0, 300)`));
+  S.failing = new Set();
+  start();
   await go("", "/board/");
-  ok(await keptBy("board/", VERSION), "this build's, opened once…");
+  ok(await keptBy(EXAMPLE, VERSION), "the default whiteboard there again: kept at the page's next visit");
   await go("", "/");
   await P.ev(`import("/sagebrush-latex.js").then(() => true)`);
   ok(await keptBy("sagebrush-latex.js", VERSION) && (await kept("sagebrush-latex-worker.js")) === VERSION, "the LaTeX editor too, with all its parts");
   stop();
   await go("", "/board/");
   ok(await seen(`!!document.querySelector("canvas, svg, .board, #board") && !/isn't on this device/.test(document.body.innerText)`), "…it opens without a server");
+  const example = JSON.parse(file(EXAMPLE)), shown = `window.sagebrush?.board?.snapshot().items.some((item) => item.id === ${JSON.stringify(example.nodes[0].id)})`;
+  ok(await seen(shown), "…with the default whiteboard's contents", await P.ev(`document.body.innerText.slice(0, 300)`));
+  await go("", "/board");
+  ok(await seen(`location.pathname === "/board/" && ${shown}`), "…and at /board, without the last slash", await P.ev(`location.pathname + " " + document.body.innerText.slice(0, 300)`));
   // (the editor in earnest: a new document from Home, typeset)
   await go("?ui=next&home");
   await P.ev(`(document.querySelector('#home [data-home="latex"]').click(), true)`);
@@ -109,5 +125,9 @@ try {
   start();
   await P.ev(`window.__sbCheckPageBuild()`);
   ok(await seen(`document.body.classList.contains("page-stale") && !document.querySelector("#page-reload").hidden`), "an open page is told of the next one as before");
+  // (a newer build whose default whiteboard can't be had takes over all the same, the board page with it)
+  S.failing = new Set([EXAMPLE]);
+  await update();
+  ok(await keptBy("board/", THIRD.id) && (await kept(EXAMPLE)) === "", "a newer build, its default whiteboard not had: it takes over, and the board page is kept", [await kept("board/"), await kept(EXAMPLE)]);
 } finally { try { stop(); } catch {} await B.close?.(); }
 done();
