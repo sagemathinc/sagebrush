@@ -1152,35 +1152,6 @@ def sum_(S, d):
     return _cast(r, "single" if class_(S) == "single" else "double")
 
 
-def _single_sums(S, d):
-    """a single S's sums, added in single as sum's page says of the default outtype, in the order of the elements"""
-    v = S.pr
-    if d == "all":
-        g, size = np.zeros(v.size, dtype=_I), 1
-    else:
-        g, size = (_cols(S), S.n) if d == 1 else (S.ir, S.m)
-    if d == 2:
-        v = v[np.argsort(g, kind="stable")]
-    count = np.bincount(g, minlength=size)
-    out = np.zeros(size, dtype=v.dtype)
-    if v.size:
-        at = np.cumsum(count) - count
-        left = np.nonzero(count)[0]
-        with np.errstate(over="ignore", invalid="ignore"):
-            if left.size * 8 < v.size:
-                # (few long sums: each by itself)
-                for j in left.tolist():
-                    out[j] = np.add.accumulate(v[at[j]:at[j] + count[j]])[-1]
-            else:
-                # (many short ones: every sum's next term at once)
-                k = 0
-                while left.size:
-                    out[left] = out[left] + v[at[left] + k]
-                    k += 1
-                    left = left[count[left] > k]
-    return _reduced(S, d, out)
-
-
 def _not_nan(v):
     """the stored values that are not NaN: a complex value is NaN when either part is"""
     if v.dtype.kind == "c":
@@ -1256,11 +1227,10 @@ def flip(S, lr):
 def _size_list(args):
     """reshape's sizes: (m, n), one of them [] for 'whatever fits'"""
     if len(args) == 1:
-        d = [float(x) for x in _m._arr(args[0]).reshape(-1)]
-        return d
+        return [_m._int_arg(x, "size") for x in _m._arr(args[0]).reshape(-1).tolist()]
     out = []
     for a in args:
-        out.append(None if _m._numel(a) == 0 else float(_m._scalar(a)))
+        out.append(None if _m._numel(a) == 0 else _m._int_arg(a, "size"))
     return out
 
 
@@ -1276,7 +1246,6 @@ def _reshape_b(nargout, S, *args):
     total = S.m * S.n
     if d.count(None) > 1:
         raise _err("Only one size input can be [].")
-    d = [x if x is None else _m._int_arg(x, "size") for x in d]
     if None in d:
         known = [x for x in d if x is not None]
         other = int(known[0]) if known else 1
@@ -1293,8 +1262,7 @@ def _sum_b(nargout, x, *args):
             d = "all"
         if d is not None:
             # (along a higher dimension each element alone, a logical one as a double)
-            return _cast(x, "single" if class_(x) == "single" else "double") if d not in (1, 2, "all") else \
-                _single_sums(x, d) if class_(x) == "single" else sum_(x, d)
+            return _cast(x, "single" if class_(x) == "single" else "double") if d not in (1, 2, "all") else sum_(x, d)
     return _SPARSE_OUT_FN["sum"](nargout, x, *args)
 
 
@@ -1358,7 +1326,7 @@ def _kron_b(nargout, a, b):
 def _repmat_b(nargout, x, *args):
     if type(x) is Sparse:
         if len(args) == 1:
-            d = [_m._int_arg(float(v)) for v in _m._arr(args[0]).reshape(-1)]
+            d = [_m._int_arg(v) for v in _m._arr(args[0]).reshape(-1).tolist()]
             d = d * 2 if len(d) == 1 else d
         else:
             d = [_m._int_arg(a) for a in args]
@@ -2464,7 +2432,7 @@ def _spfun_b(nargout, f, S):
     v = np.array(S.pr.reshape((1, -1)))
     r = _m._call(f, [_m._canon(v) if single else _m._box(v)])
     vals = _m._arr(r).reshape(-1)
-    if single and vals.dtype.kind in "fc":
+    if single:
         vals = vals.astype(np.complex64 if vals.dtype.kind == "c" else np.float32)
     if vals.size != S.pr.size:
         raise _err("SPFUN: the function must return as many values as it is given.")
@@ -2721,37 +2689,37 @@ def _rotated(w, density):
 
 
 def _outer_sum(n, keys, rc):
-    """a positive definite matrix of condition number about 1/rc (exactly, but for rounding, up to n = 500) with
-    nonzeros at the given places on and below the diagonal, and on it: the sum of the outer products v v' of random
-    vectors v with one or two nonzeros, one for each place, and a multiple of the identity"""
+    """a positive definite matrix of condition number about 1/rc with nonzeros at the given places on and below the
+    diagonal, and on it: a sum S of outer products v v', one for each place (p, q) off the diagonal, plus a multiple of
+    the identity.  With one random vector u for all of them, v = r (u_q e_p - u_p e_q) is orthogonal to u: S u = 0, so
+    S's smallest eigenvalue is 0, and the condition number of S + c I is (high + c) / c, high being its largest one"""
     k = np.arange(n, dtype=_I)
-    lo, hi = keys % n, keys // n
-    two = lo != hi
-    x, y = _rand_values("randn", keys.size), _rand_values("randn", keys.size)
-    rows = np.concatenate([lo, hi[two], hi[two], lo[two]])
-    cols = np.concatenate([lo, hi[two], lo[two], hi[two]])
-    xy = (x * y)[two]
-    S = make(n, n, rows, cols, np.concatenate([x * x, (y * y)[two], xy, xy]))
+    q, p = keys % n, keys // n
+    off = p != q
+    p, q = p[off], q[off]
+    if rc == 1 or n == 1 or not p.size:
+        # (no two eigenvalues to move apart by outer products: a diagonal matrix)
+        return k, k, np.ones(n) if rc == 1 or n == 1 else float(rc) ** (k / (n - 1))
+    # (u's elements away from 0, so that no place is lost)
+    u = (0.5 + _rand_values("rand", n)) * np.where(_rand_values("rand", n) < 0.5, -1.0, 1.0)
+    w = _rand_values("randn", p.size) ** 2
+    w = np.where(w == 0, 1.0, w)
+    xy = -w * u[p] * u[q]
+    S = make(n, n, np.concatenate([p, q, p, q]), np.concatenate([p, q, q, p]), np.concatenate([w * u[q] ** 2, w * u[p] ** 2, xy, xy]))
     if n <= 500:
-        w = np.linalg.eigvalsh(_m._mat(full(S)))
-        low, high = float(w[0]), float(w[-1])
+        high = float(np.linalg.eigvalsh(_m._mat(full(S)))[-1])
     else:
-        # (the largest eigenvalue by the power method; the smallest is at least 0)
+        # (by the power method)
         ir, jc, pr = S.ir, _cols(S), S.pr
-        z, low, high = np.ones(n) + _rand_values("rand", n), 0.0, 0.0
-        for _ in range(50):
+        z, high = _rand_values("randn", n), 0.0
+        for _ in range(300):
+            z = z / float(np.sqrt(np.sum(z * z)))
             t = np.bincount(ir, weights=pr * z[jc], minlength=n)
-            high = float(np.max(np.abs(t)))
-            if high == 0:
+            old, high = high, float(z @ t)
+            if abs(high - old) <= 1e-5 * high:
                 break
-            z = t / high
-    # ((high + c) / (low + c) = 1 / rc)
-    if rc == 1 or n == 1:
-        return k, k, np.ones(n)
-    if high == low:
-        # (no two eigenvalues to move apart: a diagonal matrix)
-        return k, k, float(rc) ** (k / (n - 1))
-    c = (rc * high - low) / (1 - rc)
+            z = t
+    c = rc * high / (1 - rc)
     top = high + c
     return (np.concatenate([S.ir, k]), np.concatenate([_cols(S), k]),
             np.concatenate([S.pr / top, np.full(n, c / top)]))
@@ -2773,6 +2741,8 @@ def _sprandsym_b(nargout, *args):
     form = _m._scalar(args[3]) if len(args) == 4 else 0
     if len(args) == 4 and form not in (1, 2, 3):
         raise _err("sprandsym: kind must be 1, 2 or 3.")
+    if form == 3 and _m._numel(args[1]) or len(args) >= 3 and form != 3 and not _m._numel(args[1]):
+        raise _err("sprandsym: kind 3 is for a matrix, sprandsym(S, [], rc, 3), and kinds 1 and 2 for a size and a density.")
     if len(args) == 1 or form == 3:
         S = _as_sparse(args[0])
         if S.m != S.n:
@@ -2789,7 +2759,10 @@ def _sprandsym_b(nargout, *args):
         R = make(n, n, keys // max(n, 1), keys % max(n, 1), _rand_values("randn", keys.size) if keys.size else np.zeros(0))
         R = binop("plus", R, transpose(tri(R, -1, True)))
     else:
-        rc = _m._farr(full(args[2]) if type(args[2]) is Sparse else args[2]).reshape(-1)
+        rc = _m._farr(full(args[2]) if type(args[2]) is Sparse else args[2])
+        if rc.ndim > 2 or min(rc.shape) > 1:
+            raise _err("sprandsym: rc must be a scalar or a vector.")
+        rc = rc.reshape(-1)
         if rc.dtype.kind == "c" or not np.all((rc >= 0) & (rc <= 1)):
             raise _err("sprandsym: rc must lie between 0 and 1.")
         if rc.size != 1 and (form in (2, 3) or rc.size != n):

@@ -10046,6 +10046,11 @@ def expm_(x):
             return _unmat(np.diag(np.exp(d)))
         return _unmat(np.full((n, n), _math.nan))
     import _matlab_matfun as mn
+    if n > 1:
+        parts = mn._apart(M)
+        if parts:
+            # (independent blocks, each with its own squarings: a large one's would lose a small one's digits)
+            return _unmat(mn._by_parts(M, parts, lambda B: (np.exp(B) if B.size == 1 else np.array(_mat(expm_(_unmat(B)))),))[0])
     if n:
         p = mn._tri_perm(M)
         if p is not None:
@@ -10055,10 +10060,6 @@ def expm_(x):
     nrm = float(np.max(np.sum(np.abs(M), axis=0))) if n else 0.0
     d = None
     if nrm > 8:
-        parts = mn._apart(M)
-        if parts:
-            # (independent blocks, each with its own squarings: a large one's would lose a small one's digits)
-            return _unmat(mn._by_parts(M, parts, lambda B: (np.array(_mat(expm_(_unmat(B)))).reshape(B.shape),))[0])
         # (rows and columns of very different sizes: evened out first, or the many squarings that the large entries ask
         # for lose the small ones: Ward, SIAM J. Numer. Anal. 14, 1977)
         B, e = mn._evened(M)

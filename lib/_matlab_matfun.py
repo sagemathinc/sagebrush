@@ -1298,7 +1298,10 @@ def _index_parts(same):
 
 
 def _apart(A):
-    """the index sets of A's independent parts (A is block diagonal in them, up to the order), or None if it is one"""
+    """the index sets of A's independent parts (A is block diagonal in them, up to the order), or None if it is one
+    or no entry is above 8 in size"""
+    if float(np.max(np.abs(A))) <= 8:
+        return None
     near = [np.nonzero(r)[0].tolist() for r in np.logical_or(A != 0, A.T != 0)]
     left, parts = set(range(len(near))), []
     while left:
