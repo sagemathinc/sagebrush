@@ -715,7 +715,18 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     } else if (mode === "edit") { ta.value = doc.text(); paint(hl, ta.value + "\n"); box.replaceChildren(wrap); fit(); if (focus) ta.focus(); }
     else { drawView(doc.text()); inPlace(box, view, was); }
   }
-  toggle.onclick = () => { if (!closing) turned(() => ed, () => { if (closing) return; mode = mode === "edit" ? "view" : "edit"; show(); }); };
+  let editOnOpen = false;
+  toggle.onclick = () => {
+    if (closing) return;
+    if (doc.state().kind === "loading") {
+      editOnOpen = !editOnOpen;
+      toggle.textContent = editOnOpen ? "View" : "✎ Edit";
+      toggle.title = editOnOpen ? "Open for reading instead" : "Edit when the file opens";
+      toggle.focus();
+      return;
+    }
+    turned(() => ed, () => { if (closing) return; mode = mode === "edit" ? "view" : "edit"; show(); });
+  };
   // (Reload: read again from where it is, its pictures too; the person's unsaved text dropped only if they say so)
   head.reloadB.hidden = false;
   head.reloadB.onclick = () => { if (closing || shownAsIs) return; if (doc.unsaved() && !confirm("Drop your edits here and read the file again?")) return; pictures.again(); void doc.reload().then(() => { if (mode === "edit") show(); }); };
@@ -736,11 +747,16 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     if (shownAsIs) return;
     if (dl) dl.hidden = !doc.holds();
     // (too large to be shown, now and at every try: said, with Download)
-    if (st.kind === "gone" && st.large) { large = toggle.hidden = true; format.show(false); saved.textContent = ""; drawTooLarge(box, following(loc), path, st.why); setBar(null); return; }
+    if (st.kind === "gone" && st.large) { editOnOpen = false; large = toggle.hidden = true; format.show(false); saved.textContent = ""; drawTooLarge(box, following(loc), path, st.why); setBar(null); return; }
     if (large && st.kind !== "loading") { large = false; show(false); }
     // (a place that's away for now takes nobody out of what they're writing)
     const writing = mode === "edit" && doc.waits();
-    toggle.hidden = (!doc.writable() && !writing) || st.kind === "loading";
+    toggle.hidden = st.kind === "loading" ? !loc.writable() : !doc.writable() && !writing;
+    if (editOnOpen && st.kind !== "loading") {
+      editOnOpen = false;
+      if (!closing && doc.writable()) mode = "edit";
+      show(document.activeElement === toggle);
+    }
     if (!doc.writable() && !writing && mode === "edit") { mode = "view"; show(); }
     saved.textContent = st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? readOnlyWords(loc, path) : st.kind === "failed" ? `Not saved: ${st.why}` : SAY[st.kind];
     if (st.kind === "clean") old = false;

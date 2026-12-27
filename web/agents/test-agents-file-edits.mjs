@@ -19,7 +19,7 @@ import { inParts } from "./test-parts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 83);
+const mine = await inParts(import.meta.url, 4, 85);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -597,6 +597,24 @@ try {
       ok("FE-picture-to-home", JSON.stringify(ids) === '["to-home","close"]', "This browser's picture: ⇱ (to Home) and ✕", ids);
       await ev(`(document.querySelector('#to-home').click(), true)`); await until(`document.body.classList.contains('file-main') && !!${shown}?.querySelector('.host-img')`, 8000).catch(() => {});
       ok("FE-picture-in-home", await ev(`document.body.classList.contains('file-main') && !!${shown}?.querySelector('.host-img')`), "…⇱: shown in Home");
+    },
+    async earlyEdit() {
+      await ev(`${REG}.create("/here.txt", new TextEncoder().encode("hello")).then(() => true)`);
+      for (const [name, loc, original] of [["here.txt", "browser", "hello"], ["code.py", "machine:test", FILES["/code.py"]]]) {
+        // (hold just this read until after the one press, however fast or slow the machine)
+        await T(`const w = ${loc === "browser" ? "window.__pageFiles.w" : "globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('machine:test')"};
+          const read = w.read.bind(w), wait = new Promise((r) => t.release = r);
+          w.read = async (...a) => { if (a[0] === "/${name}") await wait; return read(...a); }`);
+        await press(name, loc);
+        await until(`${shown}?.querySelector('.place-name')?.textContent === "${name}"`, 5000);
+        const field = `${shown}?.querySelector('textarea.code-edit')`;
+        const pressed = await ev(`(() => { const b = [...${shown}.querySelectorAll('.mode-toggle')].find((b) => b.offsetParent && /Edit/.test(b.textContent)); b?.focus(); b?.click(); return !!b && !${field}; })()`);
+        await T("t.release()");
+        const ready = pressed && await until(`${field} === document.activeElement && ${field}?.value === ${JSON.stringify(original)}`, 5000).then(() => true, () => false);
+        if (ready) await send("Input.insertText", { text: "!" });
+        const now = await ev(`${field}?.value`);
+        ok("FE-early-" + name, ready && now?.replace("!", "") === original && now.includes("!"), name + ": Edit pressed while the file opens takes the next key in the file's text", { pressed, ready, now });
+      }
     },
     async reconnect() {
       await notebook(); await T(`t.away()`); await type(cell, "0"); await sleep(1500);

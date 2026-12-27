@@ -170,20 +170,37 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     })().catch(() => {}).finally(() => { looking = null; });
   };
   const unwatch = uiNext() ? workspace!.watch(look) : () => {};
+  // (take Edit while the read is on its way, but no typing until we have the text and the revision to write over)
+  let requested: DocMode | undefined;
+  if (uiNext() && !tex) {
+    toggle.hidden = false;
+    toggle.textContent = "✎ Edit";
+    toggle.onclick = () => {
+      if (guard !== "open") return;
+      requested = requested === "edit" ? "view" : "edit";
+      toggle.textContent = requested === "edit" ? "View" : "✎ Edit";
+      toggle.focus();
+    };
+  }
   // (the file as it is now: the agent may have written it again since this artifact)
   void Promise.all([workspace!.read(path), latexMod]).then(
     ([r, m]) => {
       if (!alive) return;
       const content = textOf(r.content);
-      if (content === null) return say("(not a text file)");
+      if (content === null) { toggle.hidden = true; return say("(not a text file)"); }
       rev = r.rev;
       fid = r.entry.kind === "file" ? r.entry.fid : undefined;
       text = savedText = content;
       say("Saved");
+      const key = fid ? modeKey("file", fid) : null;
+      if (key && requested) rememberMode(key, requested);
+      let mode: DocMode = requested ?? (key ? modeOf(key) : "view");
+      // (a press followed by a click elsewhere still opens the editor, without taking focus back)
+      const focus = requested === "edit" && document.activeElement === toggle && guard === "open";
       if (a.kind === "markdown" && uiNext()) {
         // (the next UI: as in every other place, read, and written in after ✎ Edit, as the person last left it)
-        const key = fid ? modeKey("file", fid) : null, format = mdButtons(toggle, () => ed);
-        let mode: DocMode = key ? modeOf(key) : "view", ed: MdFile | null = null;
+        const format = mdButtons(toggle, () => ed);
+        let ed: MdFile | null = null;
         const view = document.createElement("div"), read = () => { view.innerHTML = md(text, { picture: pictures.get }); typeset(view); };
         const pictures = picturesOf(locations().find((l) => l.id === "browser"), path, () => { if (ed) ed.refresh(); else read(); });
         view.className = "doc board-text place-view";
@@ -217,7 +234,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         latest = () => ed?.value ?? text;
         draw = (t) => { if (ed) ed.follow(t); else show(); };
         destroyEditor = () => { ed?.destroy(); pictures.end(); };
-        show();
+        show(focus);
       } else if (a.kind === "markdown") {
         const ed = new BlockEditor(text, { render: md, typeset: (el) => typeset(el), onChange: changed });
         ed.el.classList.add("doc");
@@ -237,8 +254,6 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         //  (web/doc-mode.ts), #1618)
         const lang = langOf(path) ?? blockLang(text, /\.([^./]+)$/.exec(path)?.[1] ?? "");
         const paint = (el: HTMLElement, t: string) => (t.length <= FILE_COLOR_MAX ? drawTokens(el, tokensOf(t, lang)) : (el.textContent = t));
-        const key = fid ? modeKey("file", fid) : null;
-        let mode: DocMode = key ? modeOf(key) : "view";
         const view = Object.assign(document.createElement("pre"), { className: "code code-view" });
         const wrap = Object.assign(document.createElement("div"), { className: "code-wrap" });
         const hl = Object.assign(document.createElement("pre"), { className: "code code-hl" });
@@ -297,11 +312,13 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
           paint(hl, t + "\n"); fit();
         };
         show();
+        if (focus) ta.focus();
       }
       drew();
     },
     () => {
       if (!alive) return;
+      toggle.hidden = true;
       say("(not in this browser's workspace)");
       const pre = document.createElement("pre");
       pre.className = "code";

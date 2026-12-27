@@ -236,8 +236,12 @@ try {
     await P.send("Page.bringToFront");
     await P.until(`!!${ROW}`, 20000);
     await P.ev(`(${ROW}.click(), true)`);
-    // (Edit pressed until the text can be typed in: one pressed while the file is still opening is lost)
-    const edit = async () => { for (let i = 0; i < 40 && !(await P.ev(`!!${TA}`)); i++) { await P.ev(`([...document.querySelectorAll('#artifacts .mode-toggle')].find((x) => !x.hidden && x.offsetParent !== null && x.textContent !== "View")?.click(), true)`); await sleep(500); } };
+    const edit = async () => {
+      const button = `[...document.querySelectorAll('#artifacts .mode-toggle')].find((x) => x.offsetParent && /Edit/.test(x.textContent))`;
+      await P.until(`!!${TA} || !!${button}`, 20000);
+      await P.ev(`(${button}?.click(), true)`);
+      await P.until(`!!${TA}`, 20000);
+    };
     await edit();
     const write = (t) => async () => { await P.ev(`(${TA}.focus(), ${TA}.setSelectionRange(1e6, 1e6), true)`); await type(P, t); };
     await staying(label, P, who, { typing: async () => { await P.ev(LONG); await type(P, "x".repeat(600_000)); await sleep(1000); await edit(); await write(", typed here")(); }, text: () => P.ev(`${TA}.value`), more: write(" and more"), kept: () => bytes("/" + name) });
