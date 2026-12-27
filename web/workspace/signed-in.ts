@@ -73,8 +73,12 @@ export function accountsSeen(): Seen {
 /** Whether another account than `owner` was in here since `before`, whoever is in now. (Nobody had ever been, and `owner` is
  *  the first: no.) */
 export function othersSince(before: Seen, owner: string): boolean {
+  if (firstHere && before.n === firstHere.before && accountsSeen().n === firstHere.with) return false;
+  return othersSinceKept(before, owner);
+}
+/** The same of what an earlier page of this browser kept (pageSeen). */
+export function othersSinceKept(before: Seen, owner: string): boolean {
   const now = accountsSeen();
-  if (firstHere && before.n === firstHere.before && now.n === firstHere.with) return false;
   return now.n !== before.n && !(before.n === 0 && before.who === "" && now.n === 1 && now.who === owner);
 }
 
@@ -199,3 +203,8 @@ export const filesLocked = (): boolean => { const b = get(BOUND_KEY); return !!b
 export const OTHERS_WHY = "another account was signed in here since this page was opened, so it can't save to these files any more: copy what you need from it, then reload it";
 /** What a page says then. */
 export const LOCKED_WHY = "the files in this browser are an account's My files: sign in as that account to use them here. Nothing of them is lost";
+
+const atLoad = accountsSeen();
+/** The account this page began with, for what it keeps for the next one: othersSinceKept says there whether another was in
+ *  since. */
+export const pageSeen = (): Seen => (firstHere && atLoad.n === firstHere.before ? { n: firstHere.with, who: readHere ?? "" } : atLoad);

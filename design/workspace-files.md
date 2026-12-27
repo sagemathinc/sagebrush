@@ -999,6 +999,11 @@ to its Cloud; what can't be told is kept in this browser, held back, and asked a
   change (`accountsSeen`). Once another account has been in (`othersSince`), whoever is in by then, the page writes nothing
   more: asked before the workspace's lock, with it, and in the change's own transaction. It says so, and what is typed in it
   is still there to be copied. The same account, signed out and in again, is no change.
+- **What a page keeps outside the files.** A board's pending copy, the LaTeX editor's draft, the text of a file open beside a
+  chat and TimeTravel's versions would be taken for the files' account's own by the next page. So none is written on such a
+  page either; one from before the change of account stays as it is. While the files are closed, boards made and examples
+  changed are kept apart, as notebooks are (`sagebrush-signed-out-board:`), and what is typed in a notebook then comes along
+  only if no other account has been in since its page began (`typed-kept.ts`).
 - **What isn't known.** All this goes by what the pages here have read. An account that was signed in and out again without any
   page having had an answer who it is leaves no trace, and what was typed meanwhile in a page already open counts as the files'
   account's.

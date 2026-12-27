@@ -226,6 +226,7 @@ const sayKept = (loc: FileLocation, as: string, text: string) => toastKept(text,
 async function handOn(place: string, path: string, v: Kept, view: "text" | "notebook", was: string, out = v.text): Promise<void> {
   v = { ...v, as: view };
   const from = JSON.parse(was.slice(KEPT.length))[0] as string, now = keptKey(place, path);
+  if (notOurs.has(was)) notOurs.add(now);
   if (viewOf(placeArtifact(place, path)) !== view && leave(place, path, v, from.startsWith("machine:") ? from : typedOn(was) ?? typedOn(now))) {
     // (what's typed in it from here on is no part of that text)
     ownNow(was); ownNow(now);
@@ -308,8 +309,11 @@ function readKept(k: string): Kept | null {
   try { const v = JSON.parse(sessionStorage.getItem(k) ?? "null"); return v && typeof v.text === "string" ? v : null; } catch { return null; } }
 /** Whether this tab has unsaved text of a file elsewhere: kept, or only in the file's tab (sessionStorage may be full). */
 export const hasUnsaved = (locId: string, path: string) => { const k = keptKey(locId, path); return readKept(k) !== null || [...unsavedDocs].some(([f, of]) => of === k && f()); };
+// (the files of this browser typed in after another account was signed in here: none of that is kept, for the next page
+//  would save it as the files' own account's; what was kept before stays)
+const notOurs = new Set<string>();
 function writeKept(k: string, v: Kept | null) {
-  if (!keptIsOurs(k)) return;
+  if (!keptIsOurs(k) || notOurs.has(k)) return;
   writeKeptNow(k, v);
   keepFile(k, v);
   try { const now = sessionStorage.getItem(k); if (now === null) keptHere.delete(k); else keptHere.set(k, now); } catch {}
@@ -624,6 +628,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   let restored = !before; // (what was kept is in the doc)
   const keep = () => {
     if (gone) return;
+    if (loc.others?.()) notOurs.add(key);
     const st = doc.state(), v = doc.unsaved() || st.kind === "conflict" || st.kind === "failed" ? keptNow() : null;
     put(v);
     // (saved, or given up for the file's: no text of a host's is left)
