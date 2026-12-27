@@ -136,8 +136,11 @@ let log = jobs();
 ok(gone() === "", `with an older database the daily jobs remove no file that nothing names (gone: ${gone()})`);
 ok(/older than its files: 4 of them came after/.test(log) && JSON.parse(noted() ?? "{}").files === 4, `the log says it, and the database notes it (${noted()}; ${log.slice(-300)})`);
 ok(["again1", "again2"].every((w) => !there(of(w) + "early")) && open(share, (d) => (d.query("SELECT count(*) AS n FROM purges WHERE status <> 'done'").get() as { n: number }).n) === 0 && open(share, (d) => (d.query("SELECT count(*) AS n FROM accounts WHERE deleting IS NOT NULL").get() as { n: number }).n) === 0, "a person's own deletion of all they shared, on its way in the older one, ends there: what they had then goes, what they shared later stays");
-const first = noted();
-setStamp(10);
+const before1 = JSON.parse(noted()!);
+setStamp(7);
+jobs();
+const first = noted(), again = JSON.parse(first!);
+ok(again.after === before1.after && again.since > before1.since, `seen again, the note is from now, and says after when as at first (${JSON.stringify(before1)}; ${first})`);
 log = jobs();
 ok(gone() === "" && noted() === first && /older than its files/.test(log) && stampOf() > now, `and so at every later start, though it's stamped again (gone: ${gone()}; ${noted()})`);
 ok(checked().includes(new Date(now - 10 * DAY).toISOString()), `check says after when (${checked()})`);
@@ -156,10 +159,25 @@ await file(of("now") + "early", 5);
 await file(of("now") + "landing", -0.1);
 open(share, (d) => {
   d.query("INSERT INTO accounts (account_id, created, deleting) VALUES ('now', 1, 1)").run();
+  d.query("INSERT INTO reservations (id, account_id, bytes, key, expires) VALUES ('now', 'now', 1, ?, ?)").run(of("now") + "landing", Math.floor(now / 1000) - 60);
   d.query("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES ('now', ?, 'now', 'self', 'pending', ?)").run(sha("sagebrush-account\nnow"), Math.floor(Date.now() / 1000));
 });
 jobs();
 ok(noted() === first && !there(of("now") + "early") && !there(of("now") + "landing") && gone() === "", `a deletion asked for since then takes all of that person's (gone: ${gone()})`);
+
+// (that database, saved with such a request on its way, and put back a second time: the request is from before now)
+await file(of("twice") + "early", 5);
+open(share, (d) => {
+  d.query("INSERT INTO accounts (account_id, created, deleting) VALUES ('twice', 1, 1)").run();
+  d.query("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES ('twice', ?, 'twice', 'self', 'pending', ?)").run(sha("sagebrush-account\ntwice"), Math.floor(Date.now() / 1000));
+});
+await file(of("twice") + "later", -0.1);
+await Bun.sleep(1100);
+jobs();
+ok(!there(of("twice") + "early") && there(of("twice") + "later"), "put back a second time, it takes nothing that came after the request either");
+const extra = new PortableDiskBucket(join(site, "bucket"));
+await extra.delete(of("twice") + "later");
+extra.close();
 
 // ---- one that was saved before there were stamps: the last thing it recorded counts
 putBack(saved);

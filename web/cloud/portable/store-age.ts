@@ -68,7 +68,8 @@ export function stamp(db: Database, now = Date.now()): void {
 export function atStart(db: Database, bucket: string, now = Date.now()): Ahead | null {
   return db.transaction(() => {
     const a = storeAhead(db, bucket);
-    if (a.files) db.query("INSERT OR IGNORE INTO selfhost_meta (k, v) VALUES (?, ?)").run(STORE_AHEAD, JSON.stringify({ since: now, ...a }));
+    // (seen again, the same older copy put back a second time, say: what it holds is from before now, so since when is now)
+    if (a.files) db.query("INSERT INTO selfhost_meta (k, v) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET v = ?2").run(STORE_AHEAD, JSON.stringify({ since: now, after: aheadNoted(db)?.after ?? a.after, files: a.files }));
     stamp(db, now);
     return aheadNoted(db);
   })();
