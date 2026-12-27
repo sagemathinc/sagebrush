@@ -9,7 +9,6 @@ import type { Host } from "./pane";
 /** `renamed`: the file has another name, and the view goes on with it: said over it. */
 export function mountSpaceView(h: Host, files: SpaceFiles, path: string, own: { head: HTMLElement; status: HTMLElement } | null, renamed: (to: string) => void = () => {}) {
   let m: SpaceHost | null = null, gone = false;
-  h.copy = () => m?.copy() ?? "";
   // (the object last selected is written a moment after; and edits in the view that aren't saved)
   h.leave = async () => !m || (await m.leave());
   h.unsaved = () => !!m?.unsaved();

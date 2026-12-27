@@ -1,5 +1,5 @@
 // "Open model…": the picker for a chat's open model (open-model.ts), in the agent chooser of a chat in this browser
-// (the next UI, ?ui=next). Three ways, one tab each:
+// (the Agents page). Three ways, one tab each:
 //   - OpenRouter: its live catalogue (public, no key), filterable by name, open weights and a permissive licence, each
 //     model's context, prices and per-step cost, ordered "Best for agents" by default (model-rank.ts), and (open
 //     weights) its Hugging Face card and licence; the person's key, kept only in this browser;

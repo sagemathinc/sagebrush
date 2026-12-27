@@ -95,7 +95,6 @@ export type NotebookHost = {
   /** Whether an agent's run of `ref` could run here now (pageRun's own condition), decided synchronously: null while the
    * notebook is still being mounted (not known yet). */
   canRun(ref: string): boolean | null;
-  copyText(): string;
 };
 
 type Nb = any; // (the component is plain JS: its API is web/notebook/README.md's)
@@ -193,7 +192,7 @@ const GONE = Symbol("gone");
 // times), compared in the form the notebook keeps it (showsRecord: its key order and a cell's stored form don't matter).
 const contentOf = (doc: any) => Object.fromEntries(Object.entries(doc ?? {}).filter(([k]) => !ENVELOPE.includes(k)));
 
-/** What a page adds around the notebook (the next UI, page landing N4): the notebook page's toolbar and its line
+/** What a page adds around the notebook (page landing N4): the notebook page's toolbar and its line
  *  (notebook-chrome.ts), above it, wired once it's attached; and a reactive notebook (a Run reruns what depends on it). */
 export type NotebookExtras = {
   chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; whole(): Promise<Whole>; flush(): Promise<void> }) => NotebookChrome;
@@ -221,9 +220,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   refusal.setAttribute("role", "alert");
   refusal.hidden = true;
   el.append(notice, refusal, nbRoot);
-  // (the next UI: the toolbar and its line above the notebook, the notice in the line's words and the kernel's details)
+  // (the toolbar and its line above the notebook, the notice in the line's words and the kernel's details)
   let modRef: any = null;
-  // (the next UI, as the prototype's: an edit made in this pane (a person's touch that changed it, or an agent's edit),
+  // (as the prototype: an edit made in this pane (a person's touch that changed it, or an agent's edit),
   //  not saved yet, is what a close keeps as a copy if it must; a notebook only looked at here, its reactive state
   //  differing from the store's, has nothing of this pane's to keep: copying it made a copy each time the pane let go
   //  of it ("four copies of my empty notebook"))
@@ -631,7 +630,6 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         close: () => { told = true; pageRuns.delete(tell); },
       };
     },
-    copyText: () => (nb ? nb.cells().map((c: any) => c.ta.value).join("\n\n") : ""),
   };
   // A label on a cell (the agent wrote it, or changed it since its output): text, for assistive technology too, until the
   // person edits the cell or it runs.
@@ -860,7 +858,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       // (the mounted document's own folder, by its ref: the only one its references may name)
       folder: () => imageFolder("nb", ref),
     };
-    // (reactive in the next UI, as the notebook page and the prototype's pane are: a person's Run reruns what depends on
+    // (reactive, as the notebook page and the prototype's pane are: a person's Run reruns what depends on
     //  what it changed; an agent's edit still runs nothing (applyEdits, run: false))
     const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, ...(extras.reactive ? { reactive: reactiveHere(), analyzer } : { reactive: false }), remotePictures: "click", images, refuseRun, cantRun: (m: string) => !!cantRun(m) }));
     // (tests, loopback pages only: Run all, for which the pane has no button, test-agents-artifacts.mjs)

@@ -53,7 +53,7 @@ try {
   const wantedKeys = () => P.ev(`Object.keys(localStorage).filter((k) => k.startsWith('sb-delegate-wanted'))`);
 
   // ---- paired: the switch shown, off; nothing of the tasks
-  await P.navigate(`${site}/agents/?ui=old&pair=123-456&port=${H.port}`);
+  await P.navigate(`${site}/agents/?chat&pair=123-456&port=${H.port}`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
   ok((await ui()).sw === null && !(await ui()).btn, "before the grant: no Tasks switch, no Task…");
   await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
@@ -472,7 +472,7 @@ try {
 
   // ---- the next UI: the same switch, Task… and tasks (the list under its heading); a task opened from Home, where
   //      the chat isn't shown: its view in the chat's place
-  await P.navigate(`${site}/agents/?ui=next&chat`);
+  await P.navigate(`${site}/agents/?chat`);
   await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000).catch(() => {});
   u = await ui();
   const heading = () => P.ev(`(() => { const h = document.querySelector('#tasks .tasks-h'); return !!h && h.offsetParent !== null; })()`);
@@ -618,8 +618,10 @@ try {
     ok(off.what === "two" && off.url === "two" && at.what === "two" && on.n === at.n && (wrote ? then.url === "two" && on.what === "two" && on.url === "two" : on.what === "task" && on.url === "task"), wrote ? "the next UI: …written in the chat meanwhile: it stays shown, at its own address" : "the next UI: Tasks off, then Back to a task: its chat, and the task when they're on again", { off, at, then, on });
     if (wrote) { await P.ev(openA); await P.until(`/[?&]task=/.test(location.search)`); const again = await placeAt(); ok(again.n === on.n + 1 || again.url === "task", "the next UI: the task opened again is a step", { on, again }); }
   }
-  // (a chat clicked from a task, the chat under it left only once its file is saved, which takes its time: one step still)
+  // (a chat clicked from a task, the chat under it left only once its file is saved, which takes its time: one step still.
+  //  The tab's history begins anew here: a browser counts 50 steps and no more)
   await toChat(two);
+  await P.send("Page.resetNavigationHistory");
   await H.call("workspace.create", { path: "/slow.txt", content: { text: "slow\n" } });
   const row = `document.querySelector('#side-files-body .ft-row[data-place="browser"][data-path="/slow.txt"]')`, field = `document.querySelector('#artifacts .file-body textarea')`;
   await P.until(`!!${row}`, 10000); await P.ev(`${row}.click()`); await P.until(`!!${field} || !![...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => /Edit/.test(b.textContent))`, 10000);
@@ -683,12 +685,8 @@ try {
   }
   await toChat(two);
   H.tasks.delete([...H.tasks.values()].find((t) => t.title === "Plot the zeros").task);
-  await P.navigate(`${site}/agents/?ui=classic`);
-  await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
-  ok(await heading(), "the classic page: the tasks under their heading, as before");
-
   // ---- many finished tasks: the chats keep their room; the finished behind a line, the rest under a heading that folds
-  await P.navigate(`${site}/agents/?ui=next&chat`);
+  await P.navigate(`${site}/agents/?chat`);
   await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
   const old = [];
   for (let i = 1; i <= 14; i++) old.push(await H.addTask({ title: `Old task ${i}`, status: i % 2 ? "merged" : "closed" }));
@@ -738,7 +736,7 @@ try {
   H.tasks.clear();
   for (const [k, t] of others) H.tasks.set(k, t);
   await P.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-  await P.navigate(`${site}/agents/?ui=classic`);
+  await P.navigate(`${site}/agents/?chat`);
   await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
 
   // ---- the switch off: the running tasks closed first (ticked), Delegate… disabled while it turns off, then the host told
@@ -767,7 +765,7 @@ try {
   H.features = [...H.features, "delegate.run"];
   // (a choice kept by an earlier version under this agent's claimed client and name: never used, and deleted)
   await P.ev(`localStorage.setItem('sb-delegate-wanted-v1:claude-code:Claude Code', '1')`);
-  await P.navigate(`${site}/agents/?ui=classic&pair=123-456&port=${H.port}`);
+  await P.navigate(`${site}/agents/?chat&pair=123-456&port=${H.port}`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
   await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`, 30000);
@@ -780,6 +778,8 @@ try {
   await P.until(`document.querySelector('#delegate-switch').textContent === 'Tasks: on'`);
   // The old UTF-16 cut left a lone surrogate and tasks.list rejected the new task.
   const prompt = "x".repeat(78) + "😀z";
+  await P.ev(`document.querySelector('#new').click()`); // (a chat with nothing written in it yet)
+  await sleep(500);
   await P.draft(prompt);
   await P.ev(`document.querySelector('#delegate').click()`);
   await P.until(`!!document.querySelector('dialog.sheet[open]')`);
@@ -951,7 +951,7 @@ try {
 
   const H2 = delegateHost({ version: "0.8.13", session: "T".repeat(43) });
   const Q = await Br.tab();
-  await Q.navigate(`${site}/agents/?pair=123-456&port=${H2.port}`);
+  await Q.navigate(`${site}/agents/?chat&pair=123-456&port=${H2.port}`);
   await Q.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
   await Q.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
   await Q.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`, 30000);
@@ -964,11 +964,11 @@ try {
 
   // (each reloads: both grants come back, so both keep theirs; one no grant is left for is removed at page start)
   await P.ev(`(() => { const k = Object.keys(localStorage).find((k) => k.includes(':news:')); localStorage.setItem(k.split(':news:')[0] + ':news:' + 'e'.repeat(32), localStorage.getItem(k)); sessionStorage.setItem(k.split(':news:')[0] + ':news:' + 'f'.repeat(32), localStorage.getItem(k)); })()`);
-  await P.navigate(`${site}/agents/`);
+  await P.navigate(`${site}/agents/?chat`);
   await connected(P);
   const p1 = await newsIs(P, (n) => n.browser.length === 1 && n.tab.length === 1);
   ok(p1.tab.join() === mine.tab.join() && p1.browser.join() === theirs.browser.join() && H.grant?.delegate === true, "back on the page: this tab's grant and the other tab's keep their updates; updates no grant is left for are removed", p1);
-  await Q.navigate(`${site}/agents/`);
+  await Q.navigate(`${site}/agents/?chat`);
   await connected(Q);
   const q1 = await news(Q);
   ok(q1.browser.join() === theirs.browser.join() && (await Q.ev(`document.querySelector('#delegate-switch').textContent`)) === "Tasks: off" && !H2.grant?.delegate && !(await Q.ev(`!!document.querySelector('.sbag-dlg')`)), "the remembered agent back: its updates kept, no dialog, and Tasks off until the person turns it on", q1);
@@ -1011,9 +1011,9 @@ try {
     };
     try {
       const T0 = 1_800_000_000_000, R = await B3.tab({ clock: true });
-      await R.navigate(`${site}/agents/?ui=old`);
+      await R.navigate(`${site}/agents/?chat`);
       await R.ev(`localStorage.setItem('__sbclock', '${T0}')`);
-      await R.navigate(`${site}/agents/?ui=classic&pair=123-456&port=${H3.port}`);
+      await R.navigate(`${site}/agents/?chat&pair=123-456&port=${H3.port}`);
       await toAllow(R);
       await R.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1), box = (t) => [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith(t)).querySelector('input'); box('Tasks').click(); if (${remember}) box('Remember this agent').click(); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
       await connected(R);
@@ -1027,7 +1027,7 @@ try {
         H3.stop();
         await R.until(`document.querySelector('#conn-act')?.checkVisibility() && document.querySelector('#conn-act').textContent === 'Reconnect'`, 20000);
         ok((await news(R)).tab.join() === one.tab.join(), name + ": Reconnect offered, the page still open: kept");
-        await R.navigate(`${site}/agents/?ui=classic`);
+        await R.navigate(`${site}/agents/?chat`);
         const gone = await newsIs(R, (n) => !n.tab.length);
         ok(!gone.tab.length, name + ": nothing can restore the grant now: removed at page start", gone);
         continue;
@@ -1036,7 +1036,7 @@ try {
       await R.send("Page.navigate", { url: `${site}/agents/connect/` });
       await R.until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`, 20000);
       H3.stop();
-      await R.navigate(`${site}/agents/?ui=classic`);
+      await R.navigate(`${site}/agents/?chat`);
       if (remember) await sleep(3000); else await R.until(`document.querySelector('#conn-act')?.checkVisibility() && document.querySelector('#conn-act').textContent === 'Reconnect'`, 20000);
       await R.ev(`window.__sbAdvance(${end - 1})`);
       await sleep(300);

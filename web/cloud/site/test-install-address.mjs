@@ -39,7 +39,7 @@ try {
   B = await browser({ args: [`--host-resolver-rules=MAP * 127.0.0.1:${server.port}`, "--ignore-certificate-errors"] });
   for (const name of [...Object.keys(LINES), ...NONE]) {
     const P = await B.tab();
-    await P.send("Page.navigate", { url: `https://${name}/agents/?ui=classic` });
+    await P.send("Page.navigate", { url: `https://${name}/agents/` });
     await P.until(`window.ready === true`, 10_000);
     await P.ev(`(localStorage.setItem("sb-hosts-preview", "1"), window.hooksRun(), document.getElementById("sb-hosts-btn").click(), true)`);
     await P.until(`!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-add")?.textContent`, 10_000);

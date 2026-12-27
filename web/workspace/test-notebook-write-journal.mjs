@@ -198,18 +198,12 @@ try {
       }
       check(!bad.length, "W12f: changes around the synced version's bound: each written with its attributed version, or refused and never stored later", bad);
     }
-    // W12e: the notebook page shows who made a version in its TimeTravel with ?ui=next given to it (the address read
-    // before the page takes its query off), and not with ?ui=classic
-    const C = await tab(`${base}?nb=${ref}&ui=next`);
+    // W12e: the notebook page shows who made a version in its TimeTravel
+    const C = await tab(`${base}?nb=${ref}`);
     tabs.push(C);
     await C.ev(`(document.querySelector("#ttbtn").click(), true)`);
     const shownNext = await C.until(`/changed by “Qwen Test”, an agent in this browser, for Ada/.test(document.querySelector("#ttinfo").textContent)`, 15000);
-    check(shownNext, "W12e: ?ui=next: TimeTravel's line says who made the agent's version", await C.ev(`document.querySelector("#ttinfo").textContent`));
-    await C.go(`${base}?nb=${ref}&ui=classic`);
-    await C.ev(`(document.querySelector("#ttbtn").click(), true)`);
-    const versionShown = await C.until(`/Version \\d+ of \\d+/.test(document.querySelector("#ttinfo").textContent)`, 15000);
-    const info = await C.ev(`document.querySelector("#ttinfo").textContent`);
-    check(versionShown && !/Qwen Test|an agent/.test(info), "W12e: ?ui=classic: the same version, its line as ever (no author)", info);
+    check(shownNext, "W12e: TimeTravel's line says who made the agent's version", await C.ev(`document.querySelector("#ttinfo").textContent`));
     await C.close();
     await B.close();
   }

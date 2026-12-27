@@ -3,7 +3,7 @@
 // takes images (workspace.image) reads it as one (agent-pair.ts's imageOut). Only PNG, JPEG, GIF and WebP, judged by
 // their bytes, and at most IMAGE_BYTES_MAX, the most an agent may see; never written over another file (create, which
 // refuses a taken path), and counted in the workspace's own limits like any file made there. A chat answered by an open
-// model in the next UI takes any file too (its file tools read it by address): kept under its own name, "name (2)"
+// model takes any file too (its file tools read it by address): kept under its own name, "name (2)"
 // when that's taken, at most FILE_BYTES_MAX, its line its address (browser:/Attachments/<chat>/name). A notebook
 // (.ipynb) or board (.board.json) is a document in this browser's workspace, as the Files section's upload makes it: read
 // as one first (one that isn't is refused, never saved as something else); a .sbreplay isn't attached (upload it in
@@ -66,7 +66,7 @@ export interface AttachHost {
   saved?(conversation: string, path: string, bytes: Uint8Array): void;
   /** what takes files itself, where they are put in its text (a selector): fileLine, for each */
   inText?: string;
-  /** Whether any file (not only an image) may be attached to this chat: an open model's chat in the next UI, whose
+  /** Whether any file (not only an image) may be attached to this chat: an open model's chat, whose
    *  file tools read it by its address. Such a file keeps its own name, in the chat's folder. */
   anyFile?(conversation: string): boolean;
   /** Around the composer: a file dropped anywhere on it is attached too. */

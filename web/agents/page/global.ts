@@ -13,7 +13,6 @@ import { type HostLink, linkOf, onOurs, ourHosts } from "./host-live";
 import { toast } from "./dom";
 import { askWhose } from "./global-whose";
 import { GLOBAL_INSTRUCTION, GLOBAL_NAMES, GLOBAL_TOOLS } from "./global-tools";
-import { uiNext } from "./ui-flag";
 
 let part: GlobalPart | null = null, opening: Promise<GlobalPart | null> | null = null, failed = "", turn = 0;
 /** whether the person is being asked whose what's here is, or left that open: then it stays shut till they open a window */
@@ -43,7 +42,7 @@ function news(ids: string[]) {
 const changed = () => { link.gen++; for (const f of [...link.state]) { try { f(); } catch (e) { console.warn("global:", e); } } };
 /** The person's hosts, and this one first. (Nobody signed in: this one is out of sight, and the list isn't waited for.) */
 export const withGlobal = {
-  hosts: (): HostRecord[] | null => (!uiNext() ? ourHosts() : [...(shut() ? [] : [record]), ...(ourHosts() ?? [])]),
+  hosts: (): HostRecord[] | null => [...(shut() ? [] : [record]), ...(ourHosts() ?? [])],
   link: (r: HostRecord): HostLink => (r.id === GLOBAL ? link : linkOf(r)),
   open: async (r: HostRecord, open: (r: HostRecord) => Promise<boolean>) => {
     if (r.id !== GLOBAL) return open(r);
@@ -105,7 +104,6 @@ export function globalPart(pressed = false): Promise<GlobalPart | null> {
   if (part?.over()) anewNow();
   if (part) return Promise.resolve(part);
   if (waits === "later" && !pressed && copyWaits()) return Promise.resolve(null);
-  if (!uiNext()) return Promise.resolve(null);
   // (signed out as it opens: what was read is the last person's, and is let go)
   const mine = turn, over = () => turn !== mine || copyHidden();
   return (opening ??= (async () => {
@@ -200,7 +198,6 @@ function carryWith(l: HostLink) {
 /** The person has just paired this browser with a host: a no of before is over. */
 const paired = new Set<string>();
 export function justPaired(h: HostRecord): void {
-  if (!uiNext()) return;
   paired.add(h.id);
   const l = linkOf(h);
   if (watched.has(l)) carryWith(l);
@@ -247,7 +244,7 @@ export function shutGlobal(): void {
 export function reopenGlobal(): void { each(); tell(onBack); void globalPart().then(each); }
 const tell = (all: Set<() => void>) => { for (const f of [...all]) { try { f(); } catch (e) { console.warn("global:", e); } } };
 const each = () => { if (ourHosts() !== null) tell(onOurs); };
-if (typeof window !== "undefined" && uiNext()) {
+if (typeof window !== "undefined") {
   window.addEventListener(HOSTS_FORGOTTEN, () => { forget(); setTimeout(() => void globalPart(), 1500); });
   window.addEventListener(HOSTS_CHANGED, meet);
   // (somebody has signed in, here or in another tab, with something written here before: shut until they say whose it is)
@@ -275,8 +272,8 @@ export function setChatMemory(chat: string, on: boolean): void {
   } catch {}
   part?.tools.forget(chat);
 }
-export const globalTools = (): ToolSchema[] => (uiNext() && !copyHidden() ? GLOBAL_TOOLS : []);
-export const globalInstruction = () => (uiNext() && !copyHidden() ? ` ${GLOBAL_INSTRUCTION}` : "");
+export const globalTools = (): ToolSchema[] => (copyHidden() ? [] : GLOBAL_TOOLS);
+export const globalInstruction = () => (copyHidden() ? "" : ` ${GLOBAL_INSTRUCTION}`);
 export const isGlobalTool = (name: string) => GLOBAL_NAMES.has(name);
 /** The copy, or null at once when that waits for the person's word. */
 async function partNow(): Promise<GlobalPart | null> {
@@ -301,7 +298,7 @@ export async function globalCall(c: Pick<FrameCall, "chat" | "name" | "args">): 
 }
 /** What goes to the agent after a message of the person's: "" when there's nothing new, it's off, or it takes too long. */
 export function globalContext(chat: string, message: string): Promise<string> {
-  if (!uiNext() || copyHidden() || !chatMemory(chat)) return Promise.resolve("");
+  if (copyHidden() || !chatMemory(chat)) return Promise.resolve("");
   // (nor for the person's answer)
   if (waits) return Promise.resolve("");
   // (it couldn't be opened: tried again, but no message waits for that)

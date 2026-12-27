@@ -1,4 +1,4 @@
-// The Agents page's My files (the next UI; web/workspace/my-files.ts): once the person is signed in
+// The Agents page's My files (web/workspace/my-files.ts): once the person is signed in
 // and the workspace is open, My files starts from the Cloud chunk (sagebrush-cloud.js, so its core and sync load only
 // here). Where the site has it, the Files tree's place for this browser's files becomes "☁ My files" with its status line
 // (saved, waiting to sync, offline, a conflict); where it doesn't (no /api/cloud/v1, signed out), nothing changes.
@@ -13,7 +13,6 @@ import { SyncOwner } from "../../workspace/sync-owner";
 import { letFilesGo } from "./pane";
 import { hosts, workspace } from "./state";
 import { toast } from "./dom";
-import { uiNext } from "./ui-flag";
 import { filesBound, filesLocked, lockedFor, signedInHere, unreadSince } from "../../workspace/signed-in";
 import { endSignInAgain } from "../../workspace/sign-in-again";
 import { accountHash } from "../../sync-protocol/protocol";
@@ -81,7 +80,7 @@ async function opened(): Promise<boolean> {
 }
 
 /** Whether My files is still opening here, and this browser's files are its copy. */
-const yetToOpen = (): boolean => { const b = filesBound(); return !(mf?.sync || !uiNext() || b === null || lockedFor(b)); };
+const yetToOpen = (): boolean => { const b = filesBound(); return !(mf?.sync || b === null || lockedFor(b)); };
 
 // (the account control's hooks: before a sign-in or sign-out, the open files saved and My files' changes sent; then what
 //  still isn't in Cloud, counted)
@@ -126,7 +125,7 @@ function copied(paths: string[]) {
 }
 
 function maybeStart() {
-  if (mf || starting || !account || !workspace || !uiNext()) return;
+  if (mf || starting || !account || !workspace) return;
   const ws = workspace, who = account;
   const at = accountHash(who).then((h) => (h === signedInAtLoad && signedInHere() === h ? loadedAt : Date.now()), () => Date.now());
   starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [NonNullable<typeof chunk> & { bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: ReturnType<typeof confirmedIndex>; leave?: (over: Promise<void>) => Leaving }): { mf: MyFiles; ui: KeysUI } }, number]) => {

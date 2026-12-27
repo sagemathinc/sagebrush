@@ -1,5 +1,5 @@
 // The Agents page (web/agents/page.ts): what runs now and what can start the person's agents by itself, on their computers
-// (the next UI only). A button beside the sidebar's Agents heading, with how many proposals wait for the person; one by
+// A button beside the sidebar's Agents heading, with how many proposals wait for the person; one by
 // the message box of a chat that has any of its own; a line over that box while one of the chat's waits, so it can't
 // scroll out of sight; a line there of what can start the chat's agent by itself, while it's idle; and the window they open (activity/view.ts), a file fetched when it's first opened.
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
@@ -15,7 +15,6 @@ import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { openThings } from "./open-things";
 import { session, state } from "./session";
 import { hostAgents } from "./state";
-import { uiNext } from "./ui-flag";
 
 type Mod = typeof import("../activity/view");
 type View = import("../activity/view").View;
@@ -98,7 +97,7 @@ const icon = (d: string) => {
 };
 const PULSE = "M1.8 8.4h2.7l1.9-5 3.1 9.2 1.8-4.2h2.9", CLOCK = "M8 2.2a5.8 5.8 0 1 0 0 11.6A5.8 5.8 0 0 0 8 2.2M8 5v3.2l2.1 1.3";
 
-if (typeof window !== "undefined" && uiNext()) {
+if (typeof window !== "undefined") {
   const button = (id: string, cls: string, d: string, count: string) => { const b = Object.assign(document.createElement("button"), { id, type: "button", className: cls, hidden: true }); b.append(icon(d), Object.assign(document.createElement("span"), { className: count })); b.setAttribute("aria-haspopup", "dialog"); return b; };
   side = button("activity-btn", "", PULSE, "bcount");
   mine = button("chat-activity", "icon", CLOCK, "");

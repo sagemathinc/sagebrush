@@ -26,7 +26,6 @@ import { toast } from "./dom";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
 import { hostAgents } from "./state";
-import { uiNext } from "./ui-flag";
 
 type Kit = Pick<typeof import("../../notebook/remote-terminal-view"), "attachXterm" | "predictor" | "ensureXtermCss" | "extraKeysRow" | "KEYS_CSS">;
 /** the most bytes of one call, the most waiting to go, and how much output is taken before the host is told */
@@ -526,12 +525,12 @@ const CSS = `
 #host-term .ht-menu { position: absolute; right: 8px; top: 36px; z-index: 7; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--t-head); border: 1px solid var(--t-line); border-radius: 10px; box-shadow: 0 8px 28px #0000004a; }
 #host-term .ht-menu button { text-align: left; }`;
 /** The buttons that open it, there before it is. */
-const OPEN_CSS = `.ht-open:not([hidden]), body.ui-next #lp-term-btn { display: inline-flex; align-items: center; margin-left: 6px; }
+const OPEN_CSS = `.ht-open:not([hidden]), :root body #lp-term-btn { display: inline-flex; align-items: center; margin-left: 6px; }
 body.chat-on-host #lp-term-btn { display: none !important; }`;
 
 let dock: ReturnType<typeof makeDock> | null = null;
 /** the one shown before a reload, till it's shown again, or something else is */
-let wanted = typeof window !== "undefined" && uiNext() ? upNow() : undefined;
+let wanted = typeof window !== "undefined" ? upNow() : undefined;
 function makeDock() {
   document.head.append(el("style", { textContent: CSS }));
   const sessions: (Session | Own)[] = [];
@@ -737,7 +736,7 @@ export function openShellIn(place: string, path: string) {
   if (r) void theDock().open(r, { folder: path }, path.split("/").filter(Boolean).at(-1) ?? "/");
 }
 
-if (typeof window !== "undefined" && uiNext()) {
+if (typeof window !== "undefined") {
   document.head.append(el("style", { textContent: OPEN_CSS }));
   hooks.hostSignIn = (host, which, done) => {
     // (pressed in the host's page, a dialog in front of all else: the terminal would open behind it)

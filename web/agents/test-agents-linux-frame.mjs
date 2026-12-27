@@ -470,26 +470,6 @@ try {
   let again = false;
   for (let i = 0; i < 40 && !again; i++) { await sleep(100); again = await ev(`!window.__same`).catch(notYet); }
   ok("LF-back-unasked", again && dialogs === 0, "left with an agent at work, then Back: loaded afresh, unasked", { again, dialogs });
-  // ---- the classic page: no + menu there, so what else the chat may read is a checkbox by its menus
-  ok("LF-next-no-box", await ev(`!document.querySelector('.lp-wide')`), "the next UI has the + for it, no checkbox");
-  await send("Page.navigate", { url: `${APP}/agents/?speed=20&ui=classic&chat=${chatB}` });
-  await sleep(500); await until(`document.readyState === 'complete' && document.body.classList.contains('ui-classic') && !!document.querySelector('#agent-opts .lp-wide input')`, 30000);
-  ok("LF-classic-box", await ev(`document.querySelector('.lp-wide').innerText.trim() === "Also read my computers and Cloud" && !document.querySelector('.lp-wide input').checked && !!document.querySelector('.lp-wide').getClientRects().length`), "the classic page: the checkbox, off");
-  await until(`!!${REG}`, 20000);
-  await say("classic");
-  await until(`!!document.querySelector('.lp-panel iframe')`); F = await frameSession(); await fUntil(`__f.seen.some((m) => m.turn)`);
-  const tc = JSON.parse(await fe(`JSON.stringify(__f.seen)`)).find((m) => m.turn).turn, vol = () => call({ chat: tc.chat, actor: `agent:${tc.agent}-in-browser`, name: "read", args: { path: "browser:/Cloud/v1/s.txt" } });
-  r = await vol();
-  ok("LF-classic-off", r.isError && /"Also read my computers and Cloud" under the message box/.test(r.content[0].text) && !/secret/.test(r.content[0].text), "  ...a volume refused, the checkbox named", r);
-  await press(".lp-wide input");
-  r = await vol();
-  ok("LF-classic-on", !r.isError && /volume secret/.test(r.content[0].text) && await ev(`document.querySelector('.lp-wide input').checked`), "  ...ticked: read, from the next call on", r);
-  r = await call({ chat: tc.chat, actor: `agent:${tc.agent}-in-browser`, name: "write", args: { path: "browser:/Cloud/v1/n.txt", content: "x" } });
-  ok("LF-classic-read-only", r.isError, "  ...never changed", r);
-  await press(".lp-wide input");
-  r = await vol();
-  ok("LF-classic-off-again", r.isError && !/secret/.test(r.content[0].text), "  ...unticked: refused again", r);
-  await fe(`(__f.send({ event: { turn: ${tc.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   ok("LF-no-exceptions", exceptions.length === 0, "no page exceptions", exceptions);
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

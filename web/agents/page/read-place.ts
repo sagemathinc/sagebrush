@@ -5,7 +5,6 @@ import { $ } from "./dom";
 import { openAgain, openedIn, shutIn } from "./fold-code";
 import { drawAbove, drawnChat, drawnPart, renderedEntries, renderedNode, scrollToEnd } from "./render";
 import { session } from "./session";
-import { uiNext } from "./ui-flag";
 
 const MOST = 100;
 /** The entry at the top of what was in view, and how far its top was from there. */
@@ -27,7 +26,7 @@ export function keepPlace() {
   const log = $("#log"), id = drawnChat();
   // (not shown now, its messages not here yet, or still held at its place: what's known of it stays; nor one that's gone:
   //  not asked of a part, as asking for a chat only looked at far back would load the whole of it)
-  if (!id || !uiNext() || !log.clientHeight || id === awaited || held?.id === id || (!drawnPart() && !session.chat(id))) return;
+  if (!id || !log.clientHeight || id === awaited || held?.id === id || (!drawnPart() && !session.chat(id))) return;
   const all = renderedEntries();
   if (!all.size) return;
   if (drawnPart()) part = null; else places.delete(id);
@@ -63,12 +62,11 @@ export function atEnd() {
   const id = drawnChat(), log = $("#log");
   awaited = "";
   places.delete(id);
-  held = uiNext() ? { id, top: log.scrollTop, high: log.scrollHeight } : null;
+  held = { id, top: log.scrollTop, high: log.scrollHeight };
 }
 
 /** Chat `id`, just drawn, is shown where it was left; else at its end. */
 export function toPlace(id: string) {
-  if (!uiNext()) { scrollToEnd(true); return; }
   const at = drawnPart() && drawnChat() === id ? (part?.id === id ? part.at : undefined) : places.get(id), log = $("#log");
   // (further up than a long chat is drawn yet)
   if (at && !drawnPart() && drawnChat() === id) drawAbove(at.entry);
@@ -97,7 +95,7 @@ export function placeCame(id: string) {
 export function forgetPlace(id: string) { places.delete(id); shutIn((x) => x === id); if (part?.id === id) part = null; }
 
 /** (the heights of the log and of what's drawn in it: a chat held stays at its place, one drawn while hidden goes there) */
-const sizes = typeof ResizeObserver === "undefined" || !uiNext() ? null : new ResizeObserver(() => {
+const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
   const id = drawnChat();
   if (awaited && awaited === id && $("#log").clientHeight && renderedEntries().size) toPlace(id);
   else if (held && held.id !== id) held = null;
@@ -106,7 +104,6 @@ const sizes = typeof ResizeObserver === "undefined" || !uiNext() ? null : new Re
 export const watchSize = (node: Element) => sizes?.observe(node);
 
 export function mountReadPlaces() {
-  if (!uiNext()) return;
   try {
     const l: unknown = JSON.parse(sessionStorage.getItem(READ_PLACES) ?? "[]");
     if (Array.isArray(l)) for (const x of l.slice(-2 * MOST)) {

@@ -425,10 +425,6 @@ try {
   await pick(mine); await type("w"); await sleep(600);
   const kept = await drafts();
   ok("HT-others-drafts", kept[other] === "another tab's" && kept[B] === "for B" && !(old in kept) && !("nosuchchat" in kept), "drafts of hosts' chats, and of another tab's new ones, stay; of ones long gone, not", Object.keys(kept));
-  // (as the classic page writes them too)
-  await go(`${origin}/agents/?speed=20&ui=classic`);
-  await type("c"); await sleep(600);
-  ok("HT-classic-drafts", (await drafts())[B] === "for B" && (await drafts())[other] === "another tab's", "…the classic page's writes leave them too", Object.keys(await drafts()));
   await go(`${origin}/agents/?speed=20&ui=next&chat=${A}`);
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
 

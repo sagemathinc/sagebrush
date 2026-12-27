@@ -24,10 +24,6 @@ import { renderHeader } from "./header";
 import { renderAll, renderComposer } from "./render";
 import { current, session, state } from "./session";
 import { LINUX_PROTO, demoStill, hostAgents, linuxClaude, linuxHeld, pageAgent, setLinuxClaude, setLinuxHeld, setLinuxProto, workspace } from "./state";
-import { uiNext } from "./ui-flag";
-
-/** An empty chat's words where a real agent answers: none of the demo's tries. */
-export const onlyAsk = () => { document.querySelector("#empty .tries")?.remove(); const sub = document.querySelector("#empty > div"); if (sub) sub.textContent = "Ask anything."; };
 
 let asking: Promise<void> | null = null, asked = 0, anewNext = false;
 /** The answer is on its way. */
@@ -106,7 +102,6 @@ export function followLinuxMay(anew = false, again = false): Promise<void> {
       hold(false);
       for (const t of state.threads) if (session.isRunning(t) && !hostAgents?.remote(t) && !pageAgent?.has(t.id) && !session.marked(t) && !ranHere(t)) demoStill.add(t.id);
       setLinuxProto(true);
-      onlyAsk();
       if (workspace) await offerLinuxClaude();
       goOn();
     } else none();
@@ -142,7 +137,7 @@ export function startLinuxMay() {
 }
 /** …asked again by itself, twice a minute at most. */
 function again() { if (!document.hidden && !early("ask") && Date.now() - asked > 30_000 && goneHere(current())) void followLinuxMay(true); }
-if (typeof window !== "undefined" && uiNext()) {
+if (typeof window !== "undefined") {
   document.addEventListener("visibilitychange", again);
   window.addEventListener("online", again);
   // (nothing goes there from now on, also while the page still loads)

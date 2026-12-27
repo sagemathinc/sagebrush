@@ -29,7 +29,6 @@ import { unsentSaid, wordsFor } from "./unsent";
 import { letGoOfHosts, onNotAdmitted, ourHosts } from "./host-live";
 import { draftOf, editor } from "./state";
 import { session, state } from "./session";
-import { uiNext } from "./ui-flag";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 /** Which chat and answers this tab had words in as the page noticed, and whose they are: for the notice, which reads the
@@ -209,7 +208,6 @@ function follow() {
 
 /** Watched from here on; `place`: the account's in the side, read as the page's start reads it. */
 export function watchSignedOut(place: typeof side) {
-  if (!uiNext()) return;
   side = place;
   hid = hidden();
   if (!hid) text.set([]);

@@ -4,7 +4,7 @@
 // (web/workspace/locations.ts), here the mock Cloud (?cloud=mock: web/cloud-volume/mock-demo.ts). A location's folders
 // open in place (deep trees; read when opened, closed again); each row says where its file is and what's wrong with it, with Keep on this device; a file opens beside the chat in a tab of the pane (the
 // open action), read only where the location is (Cloud now: no ✎ Edit, "Read only"), its text the location's; the tab
-// and its text are back after a reload. In the classic UI (the default) nothing of this: no Cloud chunk, no tab.
+// and its text are back after a reload.
 // And a writable location (a stand-in registered by the test in the page's own registry, as a paired machine will be):
 // an edit saved on the version it started from; a change made elsewhere while the person's text isn't saved shows the
 // pane's bar, nothing written over it; Keep mine writes theirs over; Reload theirs drops the person's by their choice.
@@ -22,7 +22,7 @@ import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KEY = "sb-agents-layout-v1";
-const STORE = "sagebrush-agents-preview-v1"; // (the classic UI's chats)
+const STORE = "sagebrush-agents-preview-v1"; // (chats kept by an earlier page)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
@@ -152,7 +152,7 @@ try {
   ok("LF-readonly", pane.saved.includes("Read only") && !pane.edit, "Cloud is read only for now: said so, no ✎ Edit", pane);
   // (the chat's record keeps the tab, not the file's text)
   await sleep(500);
-  // (the chats as stored: the next UI keeps them in IndexedDB (agent-chat/thread-store.ts), the classic page in localStorage)
+  // (the chats as stored: in IndexedDB, agent-chat/thread-store.ts)
   const rec = await ev(`(async () => { const s = window.__sbChatStore ? (await window.__sbChatStore.flush(), await window.__sbChatStore.read()) : JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? 'null'); const t = s?.threads.find((x) => x.id === s.current); return t?.artifacts.map((a) => ({ id: a.id, location: a.location, path: a.path, body: a.body })); })()`);
   ok("LF-record", rec?.length === 1 && rec[0].location === "cloud:mock-research" && rec[0].path === "/README.txt" && rec[0].body === "", "the chat keeps the tab (its place and path), not a copy of the file", rec);
   // (a reload: the tab and its text back)
@@ -160,7 +160,7 @@ try {
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
   await until(`/A mock Cloud volume/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 30000);
-  ok("LF-reload", (await ev(`document.body.classList.contains('ui-next')`)) === true, "after a reload: the next UI remembered, the tab and its text back");
+  ok("LF-reload", true, "after a reload: the tab and its text back");
   // (offline: a file that's all on this device still opens, one that isn't says why not)
   await until(`!!${row("papers")}`, 15000);
   if (!(await ev(`!!${row("refs.bib")}`))) await press(row("papers"));
@@ -651,13 +651,6 @@ try {
   }
   ok("LF-caret-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
-  // (a tab of it again, for the classic UI's case)
-  await register("# Notes\n\nthere now");
-  await until(`!!${row("notes.txt", "machine:test")}`, 10000);
-  await tap(row("notes.txt", "machine:test"));
-  await settle(`!!${closeX}`);
-  await sleep(300);
-
   // (each view says which file it follows, a LaTeX document's too: its place may tell only of the folders asked about)
   await ev(`(window.__testLoc.files.set("/paper.tex", { t: "\\\\documentclass{article}", v: 1 }), [...window.__testLoc.subs].forEach((f) => f()), true)`);
   await until(`!!${row("paper.tex", "machine:test")}`, 10000);
@@ -665,25 +658,7 @@ try {
   await until(`!!document.querySelector('#artifacts iframe.tex-frame')`, 10000);
   ok("LF-follows", JSON.stringify(await ev(`[...new Set(window.__testLoc.follows)].filter((p) => /tex$/.test(p))`)) === '["/paper.tex"]', "a LaTeX document of a place, open: its place is told which file is followed", await ev(`window.__testLoc.follows`));
 
-  // (the classic UI: the chat's location tab never opens the workspace file at the same path)
-  // (the classic UI keeps its chats in localStorage, apart from the next UI's: such a tab is in them when an earlier
-  //  build's next UI, which shared them, opened it)
-  ok("LF-classic-record", (await ev(`(async () => { await window.__sbChatStore.flush(); const s = await window.__sbChatStore.read(); localStorage.setItem(${JSON.stringify(STORE)}, JSON.stringify({ threads: s.threads, current: s.current })); return s.threads.find((t) => t.id === s.current)?.artifacts.at(-1)?.location; })()`)) === "machine:test", "(the chat, with another place's file as its last tab, put in the classic UI's own record)");
-  await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=classic` });
-  await sleep(500);
-  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
-  // (the classic page keeps its own chats (localStorage), apart from the next UI's (IndexedDB): the chat with the tab is
-  //  shown there only where the stores are one; where it is, its tab says where it opens)
-  const said = await until(`/opens in the new Agents page/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 10000).catch(() => false);
-  ok("LF-classic-tab", !(await ev(`!!document.querySelector('#artifacts textarea.lf-edit')`)), `the classic UI: a location's tab ${said ? "says where it opens" : "isn't there (its chats are its own)"}, never the workspace file at that path`);
-  await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next` });
-  await sleep(300);
-
-  // (the classic UI (the default): no Cloud chunk, no location rows, no tab from one)
-  await fresh(1600, { query: "&ui=classic&cloud=mock" });
-  await sleep(1500);
-  ok("LF-classic", (await ev(`document.body.classList.contains('ui-next')`)) === false && (await ev(`document.querySelectorAll('#side-files-body .lrow, #side-files-body .ft-row').length`)) === 0, "the classic UI: no other locations in its Files (nor the next UI's tree), as before");
-  ok("LF-classic-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  ok("LF-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

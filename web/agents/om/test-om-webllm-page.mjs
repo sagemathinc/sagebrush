@@ -8,7 +8,7 @@
 //   ("input N at X tok/s · output M at Y tok/s"); while it works, "generating" on the Working line;
 // - the GPU dropping the model: reloaded and the step tried again (said on the card); dropped again: a plain error;
 // - the Context setting: "auto" (4,096 tokens for a 4B model on a laptop's GPU), and a choice kept;
-// - WebLLM's worker fetched only when a chat uses such a model; the classic UI (the default) fetches nothing of it;
+// - WebLLM's worker fetched only when a chat uses such a model;
 // - N2: at the 2,048-token context, the model's steps call run_python (real Python in this browser: a spiral drawn with
 //   matplotlib, the PNG saved in the chat's working folder) and write; its step is offered the lean tools, and its whole
 //   request fits the context's budget; the tool rows are drawn.
@@ -169,7 +169,7 @@ try {
     if (wait) await until(wait, ms);
     await sleep(500); // (the chats' save, 300 ms after the last change)
   };
-  // (the chats as stored: the next UI keeps them in IndexedDB (agent-chat/thread-store.ts), the classic page in localStorage)
+  // (the chats as stored: in IndexedDB, agent-chat/thread-store.ts)
   const stored = () => ev(`(async () => { if (window.__sbChatStore) { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); return JSON.stringify({ current: r.current, threads: r.threads }); } return localStorage.getItem(${JSON.stringify(STORE)}) ?? ""; })()`);
   // (an element's text as read, each address chip (page/addresses.ts, the next UI) read as its address, data-addr: the
   //  chips are hidden and their addresses put in their place for the read, then put back)
@@ -177,9 +177,9 @@ try {
   const lastTurn = `[...document.querySelectorAll('#log .turn')].at(-1)`;
   const idle = `document.querySelector('#stop').hidden`;
 
-  // ---- the classic UI (the default): nothing of WebLLM fetched
+  // ---- nothing of WebLLM is fetched before a chat uses it
   await open("", "");
-  ok("W-classic", workerFetches() === 0, "the classic UI fetches nothing of WebLLM");
+  ok("W-unasked", workerFetches() === 0, "the page as it opens fetches nothing of WebLLM");
 
   // ---- the next UI: the picker's "This browser (WebLLM)" tab
   await open("&ui=next", "");

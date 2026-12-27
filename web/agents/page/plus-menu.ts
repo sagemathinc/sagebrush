@@ -1,4 +1,4 @@
-// The message box's + (the next UI): one small menu, "Attach files…" and "What it may use…", the second with a few words
+// The message box's +: one small menu, "Attach files…" and "What it may use…", the second with a few words
 // on what's on. What it may use opens a sheet: for an agent in this browser, each place in Files with Off, Read, and
 // Read and write (page/may-use.ts, which the agents' tools ask); for a chat on a host, what its agent there may do
 // (`hostUse`, host-agents.ts). Every choice applies as it's made. Nothing here stands under the message box, and the

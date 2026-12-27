@@ -424,7 +424,7 @@ const older = (files) => ev(`(async () => { const c = await caches.open("sagebru
 
 // ---- the site's other pages that work offline (PAGES): opened once, then offline, both open, none of their files here
 {
-  const PAGES = { "agents/": `!!document.querySelector("#editor .mb") && document.body.classList.contains("ui-next")`, "board/": `!!document.querySelector("canvas, svg, .board, #board")` };
+  const PAGES = { "agents/": `!!document.querySelector("#editor .mb")`, "board/": `!!document.querySelector("canvas, svg, .board, #board")` };
   // (from /agents/ straight to /board/: by way of about:blank the browser now and then never sends the request)
   const open = async (p) => { if (p === "agents/") await send("Page.navigate", { url: "about:blank" }); await send("Page.navigate", { url: url + p + (p === "agents/" ? "?ui=next" : "") }); return until(`location.pathname === ${J("/" + p)} && document.readyState === "complete" && (${PAGES[p]})`, 30000); };
   const theirs = PAGE_FILES.map(digest);

@@ -297,11 +297,10 @@ try {
     ok(copied.got === LINE && copied.says === "Copied", "W-4: Copy: the command on the clipboard, said", copied);
     const refused = await P.ev(`(async () => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }); const b = document.querySelector("dialog[open] .sb-copy"); await b.onclick(); return { sel: String(getSelection()), says: b.textContent }; })()`);
     ok(refused.sel.trim() === LINE && /Selected/.test(refused.says), "W-5: …no clipboard: the command selected, said", refused);
-    await go(P, `${site}/agents/?ui=classic`);
-    const classic = await ways();
-    ok(classic.header === "Hosts" && classic.files === "" && classic.home === "", "W-6: the classic UI: Hosts in the header, as before", classic);
     // (a self-hosted site that serves its own relay: the host is to come through it)
     meAnswer = () => Response.json({ relay: "self" }, { headers: { "cache-control": "no-store" } });
+    await go(P, `${site}/agents/`);
+    await P.ev(`window.hooksRun()`);
     await P.ev(`document.getElementById("sb-hosts-btn").click()`);
     await seen(P, `!!document.querySelector("dialog[open] .sb-hosts-cmd") && !document.querySelector("dialog[open] .sb-hosts-wait")`, 5000);
     const own = await P.ev(`document.querySelector("dialog[open] .sb-hosts-add").textContent`);
@@ -309,7 +308,6 @@ try {
     await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click()`);
     meAnswer = null;
     ok(own.includes(`--relay ${site.replace("http", "ws")}/relay --site ${site} `) && /Put your relay token in SB_RELAY_TOKEN there first/.test(own) && !/read -rs/.test(own), "W-8: a site with its own relay: the line names it (this one's token route gives no list: where a token goes is said, ../../agents/test-agents-relay-tokens.mjs)", own);
-    await P.ev(`localStorage.removeItem("sb-ui")`);
     ok(P.errors.length === 0, "W-7: no exceptions", P.errors);
   }
   // ---- signing out forgets this browser's hosts, in every tab
@@ -1066,11 +1064,10 @@ try {
       ok(r.first?.answered && r.first.at >= 700, `P-10: …(${with_}) and nothing said before it answered`, r);
       await P.ev(`h.forget()`);
       const n = await P.ev(`o.forgetOne(${args}, null)`);
-      ok(n.told && /^Forgot lab box here\..* The copies of its chats here go when the Agents page is next opened\.( Your other hosts may still work with it: .*)?$/.test(n.said) && / Your other hosts may still/.test(n.said) === !other && n.left.includes(one.id) && n.first?.at >= 2900, `P-10: …(${with_}) without an answer: said all the same, after 3 s, and when they go`, n);
-      // (the other hosts: this page has no copy of their records to say it in. The second time round it's the classic UI, which has none ever)
-      // (and so they do, in the classic UI; in the next one the hosts' own page sees to it (test-host-chats))
-      await go(P, site + "/agents/?ui=classic");
-      ok(await until(async () => (await P.ev(`o.copies()`)).join() === stays, 5000), `P-10: …(${with_}) the classic page opened next: they're gone, and only they`, await P.ev(`o.copies()`));
+      ok(n.told && /^Forgot lab box here\..* The copies of its chats here go when the Agents page is next opened\.( Your other hosts may still work with it: .*)?$/.test(n.said) && / Your other hosts may still/.test(n.said) && n.left.includes(one.id) && n.first?.at >= 2900, `P-10: …(${with_}) without an answer: said all the same, after 3 s, and when they go`, n);
+      // (the other hosts: this page has no copy of their records to say it in.)
+      await go(P, site + "/agents/"); await P.ev(`o.start()`);
+      ok(await until(async () => (await P.ev(`o.copies()`)).join() === stays, 5000), `P-10: …(${with_}) at the page's next start: they're gone, and only they`, await P.ev(`o.copies()`));
       await P.ev(`h.forget()`);
       const out = await P.ev(`o.forgetOne(${args}, 700, true)`);
       ok(out.told === false && out.said === "" && out.first === null, `P-10: …(${with_}) another tab's sign-out heard while the copies are deleted: nothing said of that host`, out);

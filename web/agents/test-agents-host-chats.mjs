@@ -7,7 +7,7 @@
 // browser and back; a reload shows the chat before the host answers; Stop; a chat renamed, pinned and deleted there; the
 // host dead in the middle of a reply: the reply says so, and Retry sends the message again; the
 // host stopped: its chats still shown, a message then said not to have gone and kept in the box; started again; forgotten:
-// its section gone. In the classic UI: none of it.
+// its section gone.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-chats.mjs
 import "../own-home.mjs";
 import { createServer } from "node:net";
@@ -366,11 +366,6 @@ try {
   await click("#threads .thost .thost-name"); // (reached at once, not when it's next tried)
   ok("HC-stopped-back", await seen(`!!document.querySelector("#threads .thost .conn.on") && !/lab box stopped while this ran/.test(${ending})`, 25000), "…started again: that's no longer said", await ev(ending));
   await ev(`(document.querySelector("dialog.host-page-dlg")?.close(), true)`);
-
-  // ---- the classic UI: none of it, with the host still paired
-  await go(`${origin}/agents/?speed=20&ui=classic`);
-  await sleep(500);
-  ok("HC-classic", (await ev(`JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length`)) === 1 && !(await ev(`!!document.querySelector("#threads .thost") || /Renamed there/.test(${side})`)), "the classic UI: no host section or chats", await ev(side));
 
   // ---- deleted there; then the host forgotten: its section gone
   await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);

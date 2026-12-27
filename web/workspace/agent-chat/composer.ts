@@ -18,7 +18,7 @@ export interface ComposerHooks {
   typeset(el: Element): void;
   /** After typing or a page assignment. The page handles persistence itself for assignments. */
   changed?(value: string, byPage: boolean): void;
-  /** the next UI: a block of text pasted offers Markdown, a code block or its language guessed (smart-paste.ts) */
+  /** a block of text pasted offers Markdown, a code block or its language guessed (smart-paste.ts) */
   smartPaste?: boolean;
 }
 
@@ -245,8 +245,6 @@ function keysShown(v: string) {
   document.querySelector(".composer")?.classList.toggle("has-text", v.trim() !== "");
 }
 
-/** The chat's Stop, named after the agent (the notebook has a Stop of its own). */
-export const stopLabel = (agent: string) => `Stop ${agent}`;
-/** The Agents page's next UI (the prototype's): the button says just "Stop", and which agent it stops is in its
+/** The button says just "Stop", and which agent it stops is in its
  *  tooltip (William, Dec 19: a long model name made it huge). */
 export const stopTitle = (agent: string) => `Stop ${agent}`;

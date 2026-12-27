@@ -17,7 +17,6 @@
 //   - from a click on Sign out on, in this tab or another, nothing begins and nothing is sent till the site has said who is
 //     here after it, however long it takes, also where it fails; nor by an error of the site's once a yes was taken back;
 //   - a word to a running turn is said to be delivered once its agent has it, and not sent where it hasn't, also after a reload;
-//   - the classic page neither asks nor offers.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-offer.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -659,10 +658,6 @@ try {
     const there = await until(BUTTON, 6000) && await until(`document.getElementById("send-hint").hidden`, 5000), c = told();
     ok("LO-early-online", waits > 0 && !c.errors && there, "the network back while the page still opens its files: offered, with no Try again", { waits, c, no, now: await chat() });
   }
-  // ---- the classic page
-  await open(PROD); await until(BUTTON, 5000);
-  await open(PROD, { ui: "classic" });
-  ok("LO-classic", !(await ev(BUTTON)) && tokenAsks().length === 0, "the classic page: neither asks nor offers", site.asked);
   ok("LO-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   code = fails ? 1 : 0;
 } catch (e) {

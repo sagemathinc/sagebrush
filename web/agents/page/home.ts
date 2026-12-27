@@ -1,10 +1,9 @@
-// The Agents page's next UI (?ui=next, ui-flag.ts): Home and the places, the prototype's "one mode" (its page.ts
+// The Agents page: Home and the places, the prototype's "one mode" (its page.ts
 // Places, A1/A2/A7/A9/B0). Home (the brand, Sagebrush) is the files on their own, at full width, with tabs of its own,
 // and where to start when none is open; each chat is its agent with the files opened beside it. A file clicked in the
 // sidebar opens in the place shown: Home's tabs, or the chat's pane (so its agent can be asked about it). Each place
 // keeps its tabs, in their order, across reloads (Home's in this browser's storage, a chat's in its record), and the
 // address says which place and which file: ?home[&file=<id>] or ?chat=<id>, Back and Forward going between them.
-// In the classic UI none of this runs: fileMode is never on, and the address is the page's as before.
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import { openGallery } from "../../examples/open";
 import { freePath } from "../../workspace/paths";
@@ -17,9 +16,8 @@ import { keepPlace, toPlace } from "./read-place";
 import { renderAll } from "./render";
 import { current, save, session, state } from "./session";
 import { open3d, space3dHere } from "./files";
-import { openFromSide, refreshSideFiles } from "./side";
+import { openFromSide } from "./side";
 import { delegateTasks, delegateUi, hostAgents, hosts, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
-import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { atHost, hasUnsaved, locationArtifactId } from "./location-file";
 
@@ -28,8 +26,8 @@ import { atHost, hasUnsaved, locationArtifactId } from "./location-file";
 //  symbol). index.html's first script draws Home's layout from the same rule, so nothing shows the chat first (C1))
 const startQ = new URLSearchParams(location.search);
 const paired = (globalThis as any)[Symbol.for("sagebrush.pairLink")] != null;
-/** Where the address opens: Home ("", or the id of Home's tab to show), or null for a chat (always null in the classic UI). */
-export const startHome: string | null = !uiNext() ? null : startQ.has("home") ? startQ.get("file") ?? "" : startQ.has("chat") || startQ.has("new") || paired ? null : "";
+/** Where the address opens: Home ("", or the id of Home's tab to show), or null for a chat. */
+export const startHome: string | null = startQ.has("home") ? startQ.get("file") ?? "" : startQ.has("chat") || startQ.has("new") || paired ? null : "";
 /** Home shown: its files at full width, the chat (and its header and composer) hidden. */
 export let fileMode = startHome !== null;
 /** Home's files: a thread of their own for the pane, never a chat (not in the chats' store). */
@@ -59,19 +57,17 @@ export function saveHome() {
   if (shown && !tabs.some((x) => x.id === open)) tabs.push(shown);
   try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs, open })); homeWas = mine; } catch {}
 }
-if (uiNext()) {
-  try {
-    const v = JSON.parse(localStorage.getItem(HOME_KEY) ?? "null");
-    if (v && Array.isArray(v.tabs)) {
-      // (a file of another place (a Cloud volume, a machine: location-file.ts) keeps its place's id)
-      FILES.artifacts = v.tabs.filter((x: any) => x && typeof x.id === "string" && typeof x.path === "string" && ["notebook", "board", "markdown", "code"].includes(x.kind))
-        .map((x: any): Artifact => ({ id: x.id, kind: x.kind, title: String(x.title ?? x.path.split("/").pop()), path: x.path, body: x.kind === "notebook" ? "notebook" : x.kind === "board" ? "board" : "", turn_id: "", ...(typeof x.lang === "string" ? { lang: x.lang } : {}), ...(typeof x.location === "string" ? { location: x.location } : {}), ...(x.preview === true ? { preview: true } : {}) }));
-      homeWas = FILES.artifacts.map(tabOf);
-      // (null: Home was left with no file shown, and opens so)
-      homeOpen = v.open === null ? null : FILES.artifacts.some((a) => a.id === v.open) ? v.open : FILES.artifacts[0]?.id ?? null;
-    }
-  } catch {}
-}
+try {
+  const v = JSON.parse(localStorage.getItem(HOME_KEY) ?? "null");
+  if (v && Array.isArray(v.tabs)) {
+    // (a file of another place (a Cloud volume, a machine: location-file.ts) keeps its place's id)
+    FILES.artifacts = v.tabs.filter((x: any) => x && typeof x.id === "string" && typeof x.path === "string" && ["notebook", "board", "markdown", "code"].includes(x.kind))
+      .map((x: any): Artifact => ({ id: x.id, kind: x.kind, title: String(x.title ?? x.path.split("/").pop()), path: x.path, body: x.kind === "notebook" ? "notebook" : x.kind === "board" ? "board" : "", turn_id: "", ...(typeof x.lang === "string" ? { lang: x.lang } : {}), ...(typeof x.location === "string" ? { location: x.location } : {}), ...(x.preview === true ? { preview: true } : {}) }));
+    homeWas = FILES.artifacts.map(tabOf);
+    // (null: Home was left with no file shown, and opens so)
+    homeOpen = v.open === null ? null : FILES.artifacts.some((a) => a.id === v.open) ? v.open : FILES.artifacts[0]?.id ?? null;
+  }
+} catch {}
 
 /** The files view left for a chat: its files saved first (a running cell stopped only if the person says so); kept as
  *  tabs, so a file clicked again opens among them. Resolves to whether it was left. */
@@ -177,7 +173,7 @@ export async function openInHome(a: Artifact) {
 //  before; a file within Home replaces it)
 /** The message board (board.ts), a place that lies over the others: whether it's shown; `pop`: Back or Forward went to
  *  another entry (true: it was the board's); `moved`: the place under it was drawn. */
-export const boardPlace: { on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void } = { on: startQ.has("board") && uiNext(), pop: () => false, moved: () => {} };
+export const boardPlace: { on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void } = { on: startQ.has("board"), pop: () => false, moved: () => {} };
 /** The task the address names over the chat shown, while the agent hasn't listed its tasks (a page just loaded, Tasks
  *  turned off, the agent away): shown once it's listed (taskListed), unless the person goes on in the chat meanwhile. */
 let awaited: { chat: string; task: string } | null = null;
@@ -255,7 +251,7 @@ export async function showChat(id: string) {
   // (a task's view shown: back to the chats, this one)
   if (delegateUi.showing() !== null) delegateUi.close();
   if (id === state.current && !fileMode) { syncPlaceUrl(true); return; } // (it stays: a step of its own at once)
-  // (the next UI: from Home, its files saved first; the chat shown before Home, shown again as it was)
+  // (from Home, its files saved first; the chat shown before Home, shown again as it was)
   if (!(await leaveFiles())) return;
   if (id !== state.current) {
     if (!(await mayLeaveThread()) || !session.chat(id)) return;
@@ -308,9 +304,8 @@ export function taskListed() {
   syncPlaceUrl();
 }
 
-/** renderArtifacts' part for the places (the next UI only): the body's classes for Home, Home's tab kept, the address. */
+/** renderArtifacts' part for the places: the body's classes for Home, Home's tab kept, the address. */
 export function placeRender(a: Artifact | undefined) {
-  if (!uiNext()) return;
   // (Home with no file open: where to start (#home))
   document.body.classList.toggle("file-main", fileMode);
   document.body.classList.toggle("home-empty", fileMode && !a);
@@ -368,7 +363,6 @@ async function newHere(base: string, ext: string, content?: string) {
     const p = freePath("/", base, ext, (x) => taken.has(x));
     if (!p) { toast("No free name for a new file here.", 4000); return; }
     const e = await ws.createByPerson(p, content === undefined ? {} : { content });
-    await refreshSideFiles();
     await openFromSide(e, "here");
   } catch (err) { toast(`Couldn't make it: ${String((err as Error)?.message ?? err)}`, 6000); }
 }
@@ -394,13 +388,11 @@ function artsTop(t: Thread) {
   if (!n && artsHeld(t.id)) return;
   if (b.hidden !== !n) b.hidden = !n;
   if (b.textContent !== text) b.textContent = text;
-  $("#all-arts-chat").hidden = true;
 }
 
-/** The next UI's Home and places, wired once as the page starts: the brand and the chat's ✕ go Home, Home's buttons,
+/** The page's Home and places, wired once as the page starts: the brand and the chat's ✕ go Home, Home's buttons,
  *  Back and Forward, and the header's "☰ Artifacts (n)". */
 export function mountHome() {
-  if (!uiNext()) return;
   // (pressed with Home shown already: where to start, the file staying open)
   $("#brand").onclick = () => void goHome(true, fileMode ? null : undefined);
   // (the chat's own ✕, shown while no pane is open beside the chat: back to Home, as the brand)
@@ -422,7 +414,6 @@ export function mountHome() {
 /** The place the address names, as the page's first full draw shows it (after the chat it names is made current):
  *  Home and its tab, or the chat; from now on the address follows the place. */
 export function startPlace() {
-  if (!uiNext()) return;
   // (unless Home was left already, for a chat: a host paired while the page was still starting)
   if (startHome !== null && fileMode) {
     setOpenArtifact(homeTab(startHome) ?? homeTab(homeOpen));

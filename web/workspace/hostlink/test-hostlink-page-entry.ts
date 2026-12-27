@@ -248,6 +248,8 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
   },
   /** whose chats are kept here */
   copies: async () => (await chatCache().list()).map((x) => x.host),
+  /** what the page does as it starts (../../agents/page/host-agents.ts): only the copies of the hosts listed are kept */
+  start: () => keepOnlyHosts(new Set(hostRecords().map((x) => x.id))),
   /** one host forgotten, a chat of it kept here (and one of `other`, which stays): what is said, how long after, whether the
    *  copies' database had answered by then, and the copies there as it is; it answers only `late` ms after it's asked
    *  (null: never). `out`: another tab's sign-out heard while it's asked */

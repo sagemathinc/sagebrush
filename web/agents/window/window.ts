@@ -1,4 +1,4 @@
-// A window of the Agents page's next UI over the person's computers (activity/view.ts): a dialog drawn from what is known
+// A window of the Agents page over the person's computers (activity/view.ts): a dialog drawn from what is known
 // now, whenever that changed. What the person is at stays as it is through that: the button pressed (its click comes
 // first), the caret, how far each part was scrolled. Its words are text, never markup. And the small words such windows
 // say times and counts in.
