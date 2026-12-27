@@ -346,14 +346,13 @@ def connected_components(csgraph, directed=True, connection="weak", return_label
     strong = directed and connection == "strong"
     graph = _graph(csgraph)
     if not strong and graph.nnz + graph.shape[0] >= 120_000:
-        # (below, the loop here takes less than loading the kernel; without a connection it does the whole)
+        # (below, the loop here takes less than loading the kernel; where that can't be loaded or has no room, it does the whole)
         try:
             from _packs.linkage_record_linkage import components
-        except ImportError:
-            pass
-        else:
             count, labels = components(graph.shape[0], graph.indptr, graph.indices)
             return (count, labels) if return_labels else count
+        except (ImportError, MemoryError, RuntimeError):
+            pass
     rows = _rows(graph, strong)
     # Iterative Tarjan. Applying it to the symmetric adjacency lists also
     # labels weak components, in order of first vertex.

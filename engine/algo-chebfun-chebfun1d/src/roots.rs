@@ -31,6 +31,8 @@ pub struct RootCluster {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TCluster {
     pub t: f64,
+    /// t before polishing, and not kept inside [-1, 1]
+    pub centre: f64,
     pub lo: f64,
     pub hi: f64,
     pub count: usize,
@@ -50,6 +52,8 @@ struct Element {
     t: f64,
     /// before polishing: the mean over a cluster is only good for these
     raw: f64,
+    /// `raw` where that isn't kept inside [-1, 1]
+    centre: f64,
     /// serial number of the leaf, 0 for sample points
     leaf: usize,
 }
@@ -175,7 +179,7 @@ fn shorten(c: &mut Vec<f64>, thr: f64) -> f64 {
 pub(crate) fn series_roots(c: &[f64], floor_rel: f64, coarse: f64, brackets: bool, cancel: Cancel) -> Result<Vec<TCluster>, Error> {
     let v = c.iter().fold(0.0f64, |m, x| m.max(x.abs()));
     if v == 0.0 {
-        return Ok(vec![TCluster { t: 0.0, lo: -1.0, hi: 1.0, count: 0, certified: false, flat: true }]);
+        return Ok(vec![TCluster { t: 0.0, centre: 0.0, lo: -1.0, hi: 1.0, count: 0, certified: false, flat: true }]);
     }
     let scale = pow2_scale(v);
     let s = Series { c: c.iter().map(|x| x * scale).collect(), floor: floor_rel * (v * scale), coarse, cancel };
@@ -234,9 +238,9 @@ pub(crate) fn series_roots(c: &[f64], floor_rel: f64, coarse: f64, brackets: boo
             let gap = |j: Option<usize>| j.and_then(|j| ev.get(j)).map_or(1.0, |z| (z.0 - re).abs());
             let reach = if im == 0.0 { (0.25 * gap(i.checked_sub(1)).min(gap(Some(i + 1)))).min(1e-3) * half } else { 0.0 };
             if let Some(t) = s.polish(raw, reach) {
-                elements.push(Element { t, raw: raw.clamp(-1.0, 1.0), leaf });
+                elements.push(Element { t, raw: raw.clamp(-1.0, 1.0), centre: raw, leaf });
             } else {
-                starts.push((Element { t: raw.clamp(-1.0, 1.0), raw, leaf }, half));
+                starts.push((Element { t: raw.clamp(-1.0, 1.0), raw, centre: raw, leaf }, half));
             }
         }
     }
@@ -246,7 +250,7 @@ pub(crate) fn series_roots(c: &[f64], floor_rel: f64, coarse: f64, brackets: boo
     for i in 0..net.len() {
         let above = |j: Option<usize>| j.and_then(|j| net.get(j)).is_none_or(|q| q.p * net[i].p > 0.0 && q.p.abs() >= net[i].p.abs());
         if !net[i].zero && above(i.checked_sub(1)) && above(Some(i + 1)) {
-            starts.push((Element { t: net[i].t, raw: net[i].t, leaf: 0 }, 0.0));
+            starts.push((Element { t: net[i].t, raw: net[i].t, centre: net[i].t, leaf: 0 }, 0.0));
         }
     }
     let d = derivative_t(&s.c);
@@ -268,10 +272,10 @@ pub(crate) fn series_roots(c: &[f64], floor_rel: f64, coarse: f64, brackets: boo
             elements.push(Element { t, raw: e.raw.clamp(-1.0, 1.0), ..e });
         } else {
             leaf += 1; // not one of the roots that the leaf counted
-            elements.push(Element { t, raw: t, leaf });
+            elements.push(Element { t, raw: t, centre: t, leaf });
         }
     }
-    elements.extend(net.iter().filter(|x| x.zero).map(|x| Element { t: x.t, raw: x.t, leaf: 0 }));
+    elements.extend(net.iter().filter(|x| x.zero).map(|x| Element { t: x.t, raw: x.t, centre: x.t, leaf: 0 }));
     elements.sort_by(|a, b| a.t.total_cmp(&b.t));
     let mut signs: Vec<Sample> = net.into_iter().filter(|x| !x.zero).chain(turns).collect();
     signs.sort_by(|a, b| a.t.total_cmp(&b.t));
@@ -319,8 +323,12 @@ pub(crate) fn series_roots(c: &[f64], floor_rel: f64, coarse: f64, brackets: boo
             (_, (_, 1)) => g.iter().find(|e| e.leaf > 0).map_or(lo, |e| e.t),
             (_, (l, n)) => lo + g.iter().filter(|e| e.leaf == l).map(|e| e.raw - lo).sum::<f64>() / n as f64,
         };
+        let centre = match (flat, most) {
+            (true, _) | (_, (_, 0)) => t,
+            (_, (l, n)) => 1.0 + g.iter().filter(|e| e.leaf == l).map(|e| e.centre - 1.0).sum::<f64>() / n as f64,
+        };
         let count = if flat { 0 } else { most.1.max(1) };
-        out.push(TCluster { t: t.clamp(lo, hi), lo, hi, count, certified: false, flat });
+        out.push(TCluster { t: t.clamp(lo, hi), centre, lo, hi, count, certified: false, flat });
     }
 
     // sign changes between samples that no cluster explains
@@ -348,7 +356,7 @@ pub(crate) fn series_roots(c: &[f64], floor_rel: f64, coarse: f64, brackets: boo
             }
             t = l + 0.5 * (r - l);
         }
-        extra.push(TCluster { t, lo: l, hi: r, count: 1, certified: false, flat: false });
+        extra.push(TCluster { t, centre: t, lo: l, hi: r, count: 1, certified: false, flat: false });
     }
     out.extend(extra);
     out.sort_by(|a, b| a.t.total_cmp(&b.t));
@@ -452,14 +460,18 @@ impl Side {
 }
 
 /// Append the clusters of the piece `r` to those of its left neighbour `l` (SPEC.md 3.1, breakpoints).
-/// The pieces are scaled to coefficients of at most about 1.
-fn append<S: Scalar>(out: &mut Vec<RootCluster>, mut new: Vec<RootCluster>, l: &Piece<S>, r: &Piece<S>) {
+/// The pieces are scaled to coefficients of at most about 1. `at_end`: the last zero of `l` is at its end, or can't be told from it.
+fn append<S: Scalar>(out: &mut Vec<RootCluster>, mut new: Vec<RootCluster>, l: &Piece<S>, r: &Piece<S>, at_end: bool) {
     let parts: &[fn(S) -> f64] = if S::COMPLEX { &[S::re, S::im] } else { &[S::re] };
     let sides: Vec<(Side, Side)> = parts.iter().map(|&g| (Side::new(l, g, 1.0), Side::new(r, g, -1.0))).collect();
     let edge = r.a;
     let within = |(p, q): &(Side, Side)| p.value.abs().max(q.value.abs()) <= p.wide + q.wide;
     if !sides.iter().all(within) {
-        out.append(&mut new); // a jump, or no zero here
+        // a jump, or no zero here; the value at the edge is that of `r`
+        if at_end && sides.iter().any(|(p, q)| q.value.abs() > p.wide + q.wide) {
+            out.pop();
+        }
+        out.append(&mut new);
         return;
     }
     // a change of sign that the errors of both pieces explain
@@ -519,16 +531,21 @@ fn floor(tol: f64) -> f64 {
 impl<S: Scalar> Cheb<S> {
     fn roots_by(&self, one: impl Fn(&Piece<S>) -> Result<Vec<TCluster>, Error>, cancel: Cancel) -> Result<Vec<RootCluster>, Error> {
         let mut out = Vec::new();
+        let mut at_end = false;
         let scaled = self.normalised().0;
         for (i, p) in self.pieces.iter().enumerate() {
             poll(cancel)?;
-            let new: Vec<RootCluster> = one(p)?.iter().map(|c| to_x(p.a, p.b, c)).collect();
+            let found = one(p)?;
+            let new: Vec<RootCluster> = found.iter().map(|c| to_x(p.a, p.b, c)).collect();
             if i == 0 {
                 out = new;
             } else {
                 poll(cancel)?;
-                append(&mut out, new, &scaled.pieces[i - 1], &scaled.pieces[i]);
+                append(&mut out, new, &scaled.pieces[i - 1], &scaled.pieces[i], at_end);
             }
+            // (as close as two breakpoints may not be)
+            let near = 1.0 - 2f64.powi(-40) * coarseness(p.a, p.b);
+            at_end = found.last().is_some_and(|c| !c.certified && !c.flat && c.t.max(c.centre) >= near);
         }
         Ok(out)
     }
@@ -584,7 +601,7 @@ pub(crate) fn complex_roots(c: &[C64], tol: f64, err: f64, coarse: f64, cancel: 
     while i < ru.len() && j < rw.len() {
         let (lo, hi) = (ru[i].lo.max(rw[j].lo), ru[i].hi.min(rw[j].hi));
         if ru[i].flat && rw[j].flat && lo <= hi {
-            found.push((TCluster { t: lo + 0.5 * (hi - lo), lo, hi, count: 0, certified: false, flat: true }, [0, 0]));
+            found.push((TCluster { t: lo + 0.5 * (hi - lo), centre: lo + 0.5 * (hi - lo), lo, hi, count: 0, certified: false, flat: true }, [0, 0]));
         }
         if ru[i].hi <= rw[j].hi {
             i += 1;
@@ -619,7 +636,7 @@ pub(crate) fn complex_roots(c: &[C64], tol: f64, err: f64, coarse: f64, cancel: 
                 q.flat |= r.flat;
                 if let ([0, 1], [1, 0]) | ([1, 0], [0, 1]) = (*m, n) {
                     if steep(r.t, n[1]) > steep(q.t, m[1]) {
-                        q.t = r.t;
+                        (q.t, q.centre) = (r.t, r.centre);
                     }
                 }
                 *m = [m[0] + n[0], m[1] + n[1]];

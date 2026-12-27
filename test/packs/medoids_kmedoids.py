@@ -83,3 +83,9 @@ refused("samples", lambda: K.fit(X, 2, method="clara", samples=[[1]]))
 refused("nodes", lambda: K.fit(X, 2, method="exact", max_iter=1))
 refused("overflow", lambda: K.fit([[1e308], [-1e308]], 1))
 refused("2**53 + 1", lambda: K.line([2**53 + 1, 0], 1))
+
+# a whole number that is no double isn't rounded: two points would be one
+refused("2**63 + 1", lambda: K.line([0, 2**63 + 1, 2**63 + 2], 2))
+refused("2**53 + 1 and 0.5", lambda: K.fit([[0.5], [2**53 + 1]], 1))
+refused("weight 2**53 + 1", lambda: K.line([0, 1], 1, weights=[0.5, 2**53 + 1]))
+print("types", K.line([0, np.uint64(5), 7], 1).cost, K.line([0, 5.0, 7], 1).cost)

@@ -65,3 +65,12 @@ empty [0, 0] [] [] None
 ['ValueError', 'TypeError', 'TypeError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError']
 ['0', '2', '4', '6'] 0.1000000015 ['0.0', '1.0', '2.0'] [8.0, 4.0, 2.0] [] [0.5, 1.5]
 refused halfway: 0
+ValueError a whole number that is no double: it would be rounded
+ValueError a whole number that is no double: it would be rounded
+ValueError a whole number that is no double: it would be rounded
+ValueError a whole number that is no double: it would be rounded
+ValueError a whole number that is no double: it would be rounded
+ValueError a whole number that is no double: it would be rounded
+ValueError a whole number that is no double: it would be rounded
+ValueError a whole number that is no double: it would be rounded
+['1', '9007199254740994'] ['0', '1152921504606846976']

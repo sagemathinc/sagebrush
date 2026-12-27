@@ -97,3 +97,10 @@ for f, a, options in ((tsp.points, [[0, float("nan")], [1, 1]], {}), (tsp.points
         print("not refused", f(a, **options))
     except (TypeError, ValueError) as e:
         print("refused:", type(e).__name__, e)
+
+# whole numbers of different types are whole numbers, and one that is no double isn't rounded
+for a in ([[0, np.uint64(2**53 - 1)], [2, 0]], [[0, np.uint64(3)], [2, 0]], [[0, 3.0], [2, 0]], [[0, 2**63 + 1], [2, 0]], [[0, 2**53 + 1], [0.5, 0]]):
+    try:
+        print("types", tsp.matrix(a).length)
+    except ValueError as e:
+        print("types", e)
