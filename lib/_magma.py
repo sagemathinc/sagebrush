@@ -3790,6 +3790,8 @@ def _index(s, i, pos=None):
         return s._magma_index(i)
     if isinstance(s, _sp.Polynomial):
         raise bad()  # (f[1] is no coefficient, Coefficient(f, 1), and no value, Evaluate(f, 1), in Magma 2.18-5)
+    if type(s) in _PROGRAMS:
+        raise bad()
     if callable(s):
         return s(i)
     raise MagmaError("cannot index %s" % _str(s))
@@ -9962,7 +9964,7 @@ _CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntElt
                "GrpPermElt GrpPerm RngIntResElt RngIntRes ModTupRngElt ModTupFldElt ModTupRng ModTupFld AlgMatElt ModMatRngElt ModMatFldElt MtrxS Mtrx RngElt FldElt FldAlgElt FldNumElt FldQuadElt "
                "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe RngSerPow RngSerLaur FldCom RngSerPowElt RngSerLaurElt FldComElt FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngOrdIdl RngOrdElt RngQuad Rng Fld Str Cat Any "
                # (group categories CyclicGroup takes, refused in words: _cyclic_group_cat)
-               "GrpAb GrpAbElt GrpPC GrpFP GrpGPC RngCyc").split()
+               "GrpAb GrpAbElt GrpPC GrpFP GrpGPC RngCyc UserProgram Intrinsic").split()
 for _c in _CATEGORIES:
     globals()[_c] = _Cat(_c)
 
@@ -10085,7 +10087,7 @@ def _type_of(x):
 
 
 def Type(x):
-    t = _type_name(x) or _type(x)
+    t = _type_name(x) or _program_type(x) or _type(x)
     if t == type(x).__name__:
         # (not a Magma type's name, but Python's: never given as a value)
         raise MagmaError("Type of this object is not supported yet", "'Type'")
@@ -20478,13 +20480,22 @@ def _takes(name, args):
     return known
 
 
+# the intrinsics that take a function or a procedure, the program's or an intrinsic, and the place of that argument (Magma
+# 2.18-5, each one asked): to print it, name its type or put it in a collection, or to order by it
+_PROGRAM_AT = {"Error": 0, "Parent": 0, "Sprint": 0, "Type": 0, "Append": 1, "Exclude": 1, "Include": 1, "Index": 1, "Position": 1, "Sort": 1,
+               "Insert": 2}
+_PROGRAMS = (type(lambda: 0), type(len))
+
+
 def _guarded(name, f):
     strs, bools = _STR_ARGS.get(name, ()), _BOOL_ARGS.get(name, ())
     ints = _INT_ARGS.get(name, ())
     taken = set()  # (the classes of arguments found right before, of those in _ONE_TYPE)
 
     def intrinsic(*args, **kw):
-        for a in args:
+        for i, a in enumerate(args):
+            if type(a) in _PROGRAMS and _PROGRAM_AT.get(name) != i and name != "Sprintf":
+                raise _bad_types(name, args, _call_pos(name))
             if getattr(a, "_marked", False) is True and name not in _MARKED_TAKEN:
                 _groups().show_points(a)
             if (isinstance(a, _MMPoly) and name in ("Append", "Insert", "Include")
