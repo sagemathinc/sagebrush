@@ -208,7 +208,7 @@ export type BoardJournalWord = { j?: number; hash: string; unjournaled?: boolean
 const journalWordOk = (w: BoardJournalWord | undefined): boolean => !!w && (w.keep === true || (Number.isSafeInteger(w.j) && w.j! >= 0)) && typeof w.hash === "string" && [undefined, false, true, "too-large"].includes(w.unjournaled as any) && (!w.markOnly || (w.keep === true && w.unjournaled === true));
 export const BOARD_NOT_JOURNALED = "not saved: this board's save didn't come through sync's journal: reload this page";
 export const BOARD_NOT_JOURNAL_PHASE = "not saved: this browser's workspace isn't saving through sync's journal yet: reload this page";
-/** How often it is written down that a file of My files is used (noteUsed), at most. */
+/** How often it is written down that a file of My files is used (readContents), at most. */
 export const USED_EVERY_MS = 600_000;
 export const BOARD_MARK_CHANGED = "not cleared: this board changed while its versions were being cleared: try again";
 /** For tests (web/board/test-board-journal.page.js): awaited in Workspace.journalWrite, `beforeLock` before it asks
@@ -1613,10 +1613,9 @@ export class Workspace {
       const e = await this.mustStat(p);
       if (e.kind !== "file") throw new WorkspaceError("invalid", `${e.path} isn't a data file`);
       if ((e.size ?? 0) > max) throw new WorkspaceError("limit", `${e.path} is larger than ${max} bytes`);
-      const c = await this.contents(e);
+      const c = await this.readContents(e);
       if (c === undefined) throw e.remote && e.cloud ? new NotHere(e) : new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
       if (c.byteLength > max) throw new WorkspaceError("limit", `${e.path} is larger than ${max} bytes`);
-      this.noteUsed(e);
       return { entry: e, content: c };
     }));
   }
@@ -1625,13 +1624,31 @@ export class Workspace {
     if (e?.remote && e.cloud) await (await import("./bring.ts")).bring(this, e);
   }
   private readonly usedAt = new Map<string, number>();
-  /** The data file `e` of My files was read here: those used last are the last to be let go of (my-files-room.ts). Written
-   *  down every ten minutes at most, and only where some are let go of. */
-  private noteUsed(e: Entry) {
+  /** A person's read, as distinct from the sync looking at the same bytes. Only files in fileBytes can be let go of. */
+  private async readContents(e: Entry) {
     const now = this.now(), id = e.ident;
-    if (e.kind !== "file" || !id || now - (this.usedAt.get(id) ?? -Infinity) < USED_EVERY_MS || !recentOnly() || !(this.filesOf ?? (this.ws.name === WS_DB ? filesBound() : null))) return;
-    this.usedAt.set(id, now);
-    void this.cloudFiles().then((C) => C.used(this, id, now)).catch((x) => console.warn("workspace: used", x));
+    if (e.kind !== "file" || e.remote || !id || !recentOnly() || !(this.filesOf ?? (this.ws.name === WS_DB ? filesBound() : null))) return this.contents(e);
+    if (now - (this.usedAt.get(id) ?? -Infinity) < USED_EVERY_MS) return this.contents(e);
+    let bytes: Uint8Array | undefined;
+    try {
+      const C = await this.cloudFiles();
+      if (e.migrated && e.blob === undefined && e.fid) bytes = await C.readUsed(this, e.fid, id);
+      else {
+        bytes = await this.contents(e);
+        if (bytes !== undefined) await C.used(this, id, now);
+      }
+    } catch (x) {
+      // (a full store mustn't prevent a read)
+      console.warn("workspace: used", x);
+      return this.contents(e);
+    }
+    if (bytes !== undefined) this.usedAt.set(id, now);
+    else {
+      // (the other tab let go of it after the stat, before this read: fetch it as usual)
+      const current = await this.stat(e.path);
+      if (current?.ident === id && current.remote && current.cloud) throw new NotHere(current);
+    }
+    return bytes;
   }
   /** `f`; if what it needs is in Cloud, not on this device, that is fetched, and `f` run again. Never called holding the
    *  lock: a fetch takes as long as it takes. */
@@ -1666,11 +1683,10 @@ export class Workspace {
   private async readNow(p: string, admit?: (c: AdmitCheck) => void): Promise<{ entry: Entry; content: any; rev: number; tag?: string }> {
     const e = await this.mustStat(p);
     if (e.kind === "folder") return { entry: e, content: await this.list(e.path, admit ? { admit } : {}), rev: 0 };
-    const c = await this.contents(e);
+    const c = await this.readContents(e);
     if (c === undefined) throw e.remote && e.cloud ? new NotHere(e) : new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
     if (e.kind === "notebook") return { entry: e, content: c, rev: c.rev ?? 0 };
     if (e.kind === "board") return { entry: e, content: (c as BoardRecord).doc, rev: (c as BoardRecord).rev, ...((c as BoardRecord).tag ? { tag: (c as BoardRecord).tag } : {}) };
-    this.noteUsed(e);
     return { entry: e, content: c, rev: e.rev ?? 0 };
   }
 
