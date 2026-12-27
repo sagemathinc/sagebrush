@@ -142,6 +142,9 @@ const latexBudgetPaths = [
   // Run starts Sage with)
   /^web\/(?:docs-link|image-size|markdown|markdown-lexer|markdown-scan|markdown-text|safe-html|tauri-ipc)\.ts$/, /^web\/stall-fetch\.js$/,
   /^web\/workspace\/(?:filemenu|resize|theme)\.ts$/, /^web\/notebook\/(?:files-runner|runner-browser|runner-worker|worker-kernel)\.js$/,
+  // (and what the typed text chunk keeps it by, kept.ts: the Agents page's keeper of such text, which knows the paired hosts)
+  /^web\/agents\/page\/kept-files\.ts$/, /^web\/workspace\/(?:merge-lines|sha256-hex|signed-in|text-place|hostlink\/(?:device-key|host-client|hosts|loopback|pair-url|sign-out))\.ts$/,
+  /^web\/sync-protocol\/protocol\.ts$/, /^host\/src\/(?:link\/direct-offer|relay\/(?:address|paced))\.ts$/,
   // (and what makes those bundles from them, which no metafile lists: the build and its helpers and the dependencies;
   // the coordinator's ruling, Nov 4. Not .github/workflows/ci.yml, which pins bun and node but changes in about one pull
   // request in six: a bun or node bump carries the full-ci label instead)

@@ -99,7 +99,7 @@ export function tabText(k: string): (Kept & Whose & { at: number; page: string }
 }
 const draftOf = (k: string) => { let d = drafts.get(k); if (!d) drafts.set(k, (d = { id: someId(), at: 0 })); return d; };
 /** When what is kept of file `k` now was typed: after all of its draft before, whatever the clock says. */
-const typedNow = (k: string) => { const d = draftOf(k); return (d.at = Math.max(Date.now(), d.at + 1)); };
+export const typedNow = (k: string) => { const d = draftOf(k); return (d.at = Math.max(Date.now(), d.at + 1)); };
 const isMine = (r: Left) => drafts.get(UNSAVED_PREFIX + JSON.stringify([r.place, r.path]))?.id === r.id;
 function rows(): Left[] {
   const l: Left[] = [];
@@ -251,6 +251,21 @@ async function closed(): Promise<(r: Left) => boolean> {
 }
 async function openIds(): Promise<Set<string> | null> {
   try { const q = await locks?.query(); return q ? new Set([...(q.held ?? []), ...(q.pending ?? [])].map((x) => x.name ?? "")) : null; } catch { return null; }
+}
+/** For a store beside these two (the LaTeX editor's, web/latex/kept.ts), by the same rules: this page's draft of file `k`; whether
+ *  draft `id` of it, its last text typed at `at`, is settled; and, where only that store has it, whether it's this page's from
+ *  here on (not one a page still open has, or that is kept here, maybe under the name its file has now). */
+export const draftHere = (k: string) => { const d = drafts.get(k); return d ? { ...d } : null; };
+export const settledSince = (k: string, id: string, at: number) => isSettled(id, keyOf(...fileOf(k), id), at);
+export async function claimDraft(k: string, id: string, at: number): Promise<boolean> {
+  const key = keyOf(...fileOf(k), id);
+  for (const end = Date.now() + 1500; ; await new Promise((ok) => setTimeout(ok, 100))) {
+    if (drafts.has(k) || rows().some((r) => tag(r.id, r.key) === tag(id, key)) || isSettled(id, key, at)) return false;
+    if (await claim(id, key)) break;
+    if (Date.now() > end) return false;
+  }
+  drafts.set(k, { id, at });
+  return true;
 }
 /** Whether another page kept text of file `k`: it may be one still open. */
 export const mayBeLeft = (k: string) => { const [place, path] = fileOf(k); return usable().some((r) => r.place === place && r.path === path && !isMine(r)); };

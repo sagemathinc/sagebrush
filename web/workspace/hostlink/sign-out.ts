@@ -105,6 +105,8 @@ export const HOSTS_ARRANGED = "sb-hosts-arranged";
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
  *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). FILE_KEPT_PREFIX: the same of the
  *  hosts' files in localStorage, for after the tab is closed (kept-files.ts; the draft's id third in the JSON). */
+/** What was typed in a .tex of a host, or of an account's files here, and isn't in its file yet: beside FILE_KEPT_PREFIX's (web/latex/kept.ts). */
+export const TEX_KEPT_DB = "sagebrush-tex-kept";
 export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", HOME_TABS_KEY = "sb-home-tabs-v1", SIDE_ORDER_KEY = "sb-side-order", SIDE_FOLDED_KEY = "sb-side-folded", UNSAVED_PREFIX = "sb-location-unsaved:", FILE_KEPT_PREFIX = "sb-host-file-kept:";
 /** The Files tree's own (files-tree.ts): the listings last seen, the folders open, the places seen, the large folders,
  *  and the addresses of the files opened last. */
@@ -409,7 +411,7 @@ const keepOnlyHere = (): Promise<boolean> => within(new Promise<boolean>((done) 
 /** The keys, the copies of the chats, of the hosts' files and of the global records, and what opens the folders saved in Cloud: true when all are
  *  known to be gone (`sure`, as for deleteDb). Records whose they are the person hasn't said yet stay, but at a sign-out,
  *  which has asked about them. */
-const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(HOST_COPIES_DB, sure), deleteDb(HOST_FILES_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
+const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(HOST_COPIES_DB, sure), deleteDb(HOST_FILES_DB, sure), deleteDb(TEX_KEPT_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
 
 /** This tab's part at once, and the other tabs told: `id`, the account that is signed in now (none: a sign-out; "":
  *  nobody, for what is about to be paired here, which goes on). */

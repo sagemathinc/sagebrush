@@ -91,6 +91,7 @@ const LATEX_BUNDLES = [
   ["engine/redraw.mjs", "sagebrush-latex-redraw.js"],
   ["../timetravel/main.ts", "sagebrush-latex-timetravel.js"],
   ["tools.ts", "sagebrush-latex-tools.js"],
+  ["kept.ts", "sagebrush-latex-kept.js"],
   ["reader.ts", "sagebrush-latex-reader.js"],
   ["drawn.ts", "sagebrush-latex-drawn.js"],
   ["view.ts", "sagebrush-latex-view.js"],

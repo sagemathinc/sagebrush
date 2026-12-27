@@ -260,7 +260,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     frame.contentWindow?.location.reload();
   };
   const ops: Record<string, (d: any) => Promise<unknown>> = {
-    hello: async () => ({ path: o.path, doc: await doc, address: o.address, place: loc.id, label: loc.label, acts: [] }),
+    hello: async () => ({ path: o.path, doc: await doc, ...(loc.id === "browser" ? { file: (own ??= (await workspace?.stat(o.path))?.fid) } : {}), address: o.address, place: loc.id, label: loc.label, acts: [] }),
     read: async (d) => {
       if (!inside(d.path)) throw new Error("not in this document's folder");
       const r = await readOf(d.path);
@@ -290,6 +290,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
       await h.ready?.();
       return h.key();
     },
+    where: async (d) => { const at = loc.id === "browser" && typeof d.arg === "string" ? await workspace!.pathOfFile(d.arg) : null; return at?.ok ? at.path : null; },
     act: async (d) => { if (d.what === "copy") copyAddress(o.address); return true; },
   };
   const writeAt = async (d: any): Promise<unknown> => {

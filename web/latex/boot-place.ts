@@ -9,6 +9,9 @@ import { frameBridge, placeWorkspace, type PlaceBridge, type PlaceInfo } from ".
 
 // (the page module, from the site's root, where this page is: a variable, so the bundler leaves it to the browser)
 export const PAGE = "/sagebrush-latex.js";
+// (…and what keeps what is typed there: kept.ts, a chunk of its own, for the editor never opens without it)
+const KEPT = "/sagebrush-latex-kept.js";
+export const loadEditor = () => { const p = Promise.all([import(PAGE), import(KEPT) as Promise<typeof import("./kept")>]); p.catch(() => {}); return p; };
 
 // (a comment's text as Markdown with math, as the notebook's text cells draw it (markdown.ts, already in this page's
 //  script); KaTeX, the site's sagebrush-math.js, fetched the first time a comment has math. Another site's picture
@@ -63,15 +66,14 @@ export const shownInPane = () => parent.postMessage({ sagebrush: "shown", versio
 export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | { load(): Promise<unknown> } | null) {
   const bridge = frameBridge(parent, fid);
   // (the editor fetched while the page around says which file)
-  const page = import(PAGE);
-  page.catch(() => {});
+  const page = loadEditor();
   let info: PlaceInfo;
   try { info = await bridge.hello(); } catch (e) { root.textContent = "This file can't be opened here: " + String((e as Error)?.message ?? e); shownInPane(); return; }
-  const doc = /^[0-9a-f]{16}$/.test(info.doc ?? "") ? info.doc! : fid, ws = placeWorkspace(bridge, doc, info);
+  const doc = /^[0-9a-f]{16}$/.test(info.doc ?? "") ? info.doc! : fid;
   // (its File menu has the place's own actions; the notebook page's Terminal, on this browser's files, not here)
   root.classList.add("tex-place");
-  let editor;
-  try { editor = await page; } catch {
+  let editor, kept;
+  try { [editor, kept] = await page; } catch {
     const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Try again", onclick: () => location.reload() });
     root.className = "tex-no";
     root.append(Object.assign(document.createElement("p"), { textContent: navigator.onLine ? "Couldn't load the LaTeX editor." : "No network: the LaTeX editor can't be loaded. It opens once you're online." }), b);
@@ -79,7 +81,8 @@ export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { W
     shownInPane();
     return;
   }
-  void editor.mount(root, { ws, fid: doc, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, markdown: commentMarkdown, history: Object.fromEntries((["key", "who", "earlier", "saved"] as const).map((k) => [k, (arg?: any) => bridge.history(k, arg)])) as any,
+  const its = kept.keptTex(placeWorkspace(bridge, doc, info), doc, { place: info.place, label: info.label, path: info.path, fid: info.file, where: (f) => bridge.where(f) });
+  void editor.mount(root, { ...its, fid: doc, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They're kept in this browser, and back when you open it here again."), noAgent: true, markdown: commentMarkdown, history: Object.fromEntries((["key", "who", "earlier", "saved"] as const).map((k) => [k, (arg?: any) => bridge.history(k, arg)])) as any,
     fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }) => placeFileMenu(menu, o, bridge, info) }).finally(shownInPane);
 }
 /** The File menu of a place's .tex: the one File menu (filemenu.ts), with what applies to a file there. */

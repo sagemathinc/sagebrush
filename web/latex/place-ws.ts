@@ -24,6 +24,8 @@ export type PlaceBridge = {
   /** TimeTravel's (web/timetravel/text-history.ts): what the document's versions are kept under here, once that can be read,
    *  who changed it just now, and what its agents had it be before; what its versions saved elsewhere are called (true: and shown) */
   history(ask: "key" | "who" | "earlier" | "saved", arg?: string | number | boolean): Promise<any>;
+  /** where this browser's file of that id is now */
+  where(file: string): Promise<string | null>;
   /** an action of the page around (its terminal, its Files, its History, a copy of the address) */
   act(what: string): void;
   /** told when a file of the place changed (by anyone: this page's own writes too) */
@@ -33,6 +35,8 @@ export type PlaceInfo = {
   path: string; address: string; place: string; label: string;
   /** the id the page has the document under, the same whenever it's opened (what was typed and not saved is kept by it); none: the frame's */
   doc?: string;
+  /** this browser's file's own id, where it is one */
+  file?: string;
   /** the actions the page offers for it: "terminal", "files", "history" */
   acts: { key: string; label: string; title: string }[];
 };
@@ -174,6 +178,7 @@ export function frameBridge(target: Window, fid: string): PlaceBridge {
     write: (path, bytes, o) => ask("write", { path, bytes, ...o }),
     list: (path) => ask("list", { path }),
     history: (what, arg) => ask("history", { what, arg }),
+    where: (file) => ask("where", { arg: file }),
     act: (what) => void ask("act", { what }).catch(() => {}),
     onChange: (f) => { changes.add(f); return () => changes.delete(f); },
   };
