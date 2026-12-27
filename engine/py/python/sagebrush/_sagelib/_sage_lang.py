@@ -258,6 +258,23 @@ _MP_NAMES = {"atan": "arctan", "asin": "arcsin", "acos": "arccos", "asinh": "arc
              "acosh": "arccosh", "atanh": "arctanh"}
 
 
+def _rounded_order(name):
+    """float's comparison, the integer on the right first rounded into RR, as Sage meets it there."""
+    compare = getattr(float, name)
+
+    def f(self, o):
+        if isinstance(o, float):
+            return compare(self, o)
+        if isinstance(o, int) and not -9007199254740992 <= o <= 9007199254740992:
+            try:
+                o = float(o)
+            except OverflowError:
+                pass  # (past every double: float's own order is right)
+        return compare(self, o)
+    f.__name__ = name
+    return f
+
+
 class RealNumber(float):
     """A 53-bit real, printed as Sage prints elements of RR.
 
@@ -537,6 +554,14 @@ class RealNumber(float):
     def __rfloordiv__(self, o): return _rr_divlike(self, o, "//", True)
     def __divmod__(self, o): return _rr_divlike(self, o, "divmod", False)
     def __rdivmod__(self, o): return _rr_divlike(self, o, "divmod", True)
+
+    # RR(2^53) == 2^53 + 1: Sagebrush's own runtime (richCompare in src/runtime/ops.ts) rounds an integer past 2^53 where
+    # this is set; under CPython the methods do
+    _rounds_integers = True
+    if _sys.implementation.name == "cpython":
+        for _name in ("__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__"):
+            locals()[_name] = _rounded_order(_name)
+        del _name
 
     def __hash__(self):
         return float.__hash__(self)
@@ -1173,6 +1198,7 @@ class _RealBig(RealNumber):
     becomes a plain RealNumber.
     (Its examples are in RealNumber's docstring.)
     """
+    _rounds_integers = False  # (its own comparisons)
 
     def __new__(cls, x=0.0):
         # (type(B)(1): an element of RR made from x, never an _RealBig

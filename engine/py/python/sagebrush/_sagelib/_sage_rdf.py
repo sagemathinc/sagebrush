@@ -1801,14 +1801,36 @@ def _largest_singular_value(rows):
     return top * max(math.hypot(*[abs(x) for x in r]) for r in rows)
 
 
+def _frobenius(np, a):
+    """The square root of the sum of the squared absolute values, also where a square leaves the doubles."""
+    with np.errstate(all="ignore"):
+        r = float(np.linalg.norm(a, "fro"))
+    if a.size and not 1e-150 < r < math.inf:
+        top = float(np.abs(a).max())
+        if 0 < top < math.inf:
+            k = max(-1000, min(1000, -math.frexp(top)[1]))
+            r = float(np.linalg.norm(a * 2.0 ** k, "fro"))  # (exact: a power of 2)
+            return r * 2.0 ** -k
+    return r
+
+
 def _norm(M, p=2):
+    """The norm of a matrix over RDF or CDF.
+
+    EXAMPLES::
+
+        sage: matrix(CDF, [[1e200]]).norm(), matrix(CDF, [[1e-200, 0]]).norm()
+        (1e+200, 1e-200)
+        sage: matrix(RDF, [[3e200, 4e200]]).norm('frob')  # sagebrush only (Sage: +infinity)
+        5e+200
+    """
     try:
         np = _np()
     except ImportError:  # (CPython without NumPy)
         return _norm_plain(M, p)
     a = _array(M)
     if p == "frob" or p == "fro":
-        return RealDoubleElement(float(np.linalg.norm(a, "fro")))
+        return RealDoubleElement(_frobenius(np, a))
     from _sage_ffmat import _inf_sign
     sign = _inf_sign(p)
     if p == 2 and not np.isfinite(a).all():
@@ -1820,7 +1842,7 @@ def _norm(M, p=2):
         return RealDoubleElement(float("nan"))
     if p == 2 and np.iscomplexobj(a):
         if min(a.shape) == 1:
-            return RealDoubleElement(float(np.linalg.norm(a, "fro")))  # (one row or column: its length)
+            return RealDoubleElement(_frobenius(np, a))  # (one row or column: its length)
         try:
             return RealDoubleElement(float(np.linalg.norm(a, 2)))
         except NotImplementedError:  # (sagebrush's numpy has no complex singular values)

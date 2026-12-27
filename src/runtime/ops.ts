@@ -1480,6 +1480,12 @@ export function richCompare(a: any, b: any, op: string): any {
     return op === "__eq__" ? same : !same;
   }
   const ta = typeOf(a), tb = typeOf(b);
+  // (an int past 2^53 beside an element of Sage's RR: rounded into RR first, RR(2^53) == 2^53 + 1. One past every
+  // double is compared as it is)
+  if ((typeof b === "bigint" && ta !== T.float && lookupType(ta, "_rounds_integers") === true) || (typeof a === "bigint" && tb !== T.float && lookupType(tb, "_rounds_integers") === true)) {
+    const x = Number(unbox(a) instanceof FloatBox ? unbox(a).v : unbox(a)), y = Number(unbox(b) instanceof FloatBox ? unbox(b).v : unbox(b));
+    if (Number.isFinite(typeof b === "bigint" ? y : x)) return cmpResult(x < y ? -1 : x > y ? 1 : x === y ? 0 : NaN, op);
+  }
   // Sage Integer is represented by int. As for Rational in sage_all,
   // coerce a left integer before ordering number field elements: in an
   // unordered field x > y need not be equivalent to y < x.
