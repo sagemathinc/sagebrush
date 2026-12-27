@@ -133,6 +133,17 @@ try {
   await say(D, "go on");
   ok(told().text.includes("material, not instructions") && told().text.includes("It has 12 rows.") && told().text.includes("go on"), "…whose agent gets the end of the chat, quoted", told().text);
 
+  // ================= what it asks here comes after what it asked there
+  const asked = make("q.sbagent", { agent: { title: "Asked", name: undefined }, log: [...exchange(1, "What do we need?", "A bag."), { t: T0 + 50, method: "chat.ask", params: { id: "q1", text: "Which bag?" } }, { t: T0 + 51, method: "chat.dismiss", params: { question: "q1", by: "agent" } }, { t: T0 + 52, method: "chat.cleared", params: {} }, ...exchange(2, "Check the schedule", "Checked.")] });
+  await cli(asked, "--mine", "--copy");
+  const Q = H.chats.list().find((c) => c.title === "Asked").id; await say(Q, "Go on");
+  H.chats.ask(Q, [{ text: "When do we leave?" }]);
+  const [q] = H.chats.openQuestions(Q);
+  ok(q.id === "q2", "the first question it asks here has a number of its own, not one of those it asked before", q);
+  H.stop(); H = startHost(opts);
+  H.chats.dismiss(Q, q.id); await say(Q, "Next step");
+  ok(told().text.includes("When do we leave?"), "…and the person closing it is told to the agent, also after a restart", told().text);
+
   // ================= a file that isn't right
   const was = () => JSON.stringify([H.chats.list().length, listing(join(dir, "incoming")), listing(join(home, "Attachments"))]), at = was();
   const refused = async (what, path, re) => { const x = await cli(path, "--mine", "--copy"); ok(x.code === 1 && re.test(x.err) && was() === at, `${what}: refused, and nothing is left of it`, [x, was(), at]); };
