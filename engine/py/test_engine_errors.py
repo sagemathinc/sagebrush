@@ -83,7 +83,7 @@ source = sagebrush._capacity_total
 with tempfile.TemporaryDirectory() as d:
     usage = os.path.join(d, "memory.current")
     with open(usage, "w") as f:
-        f.write("900000000\n")
+        f.write(f"{1 << 30}\n")
     sagebrush._capacity_total = lambda: (1 << 30, 0, True, [("cgroup", usage, 1 << 30)])
     time.sleep(0.15)
     try:
@@ -122,13 +122,14 @@ def memory_refusals():
         assert e.need_bytes == 1445 and e.record["joint"] is True, e.record
     finally:
         _engine._native.call = real
-    # for real: a 1 GiB joint total whose cgroup usage file says 900 MB is used, past phi (live + x) <= allowance
-    # (21/8 of 900 MB > 256 MiB) for any x; the ledger asks again when its total is 100 ms old
+    # for real: a 1 GiB joint total whose cgroup usage file says all of it is used, so no x has room (memory in use
+    # that isn't the engine's leaves it less room, not a smaller share); the ledger asks again when its total is
+    # 100 ms old
     source = sagebrush._capacity_total
     with tempfile.TemporaryDirectory() as d:
         usage = os.path.join(d, "memory.current")
         with open(usage, "w") as f:
-            f.write("900000000\n")
+            f.write(f"{1 << 30}\n")
         sagebrush._capacity_total = lambda: (1 << 30, 0, True, [("cgroup", usage, 1 << 30)])
         time.sleep(0.15)
         try:
