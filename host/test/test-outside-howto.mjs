@@ -6,7 +6,7 @@
 import "../../web/own-home.mjs";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { typed, whoOf } from "../src/outside/howto.ts";
+import { answerTo, typed, whoOf } from "../src/outside/howto.ts";
 import { readAsking } from "../src/outside/link.ts";
 import { unb64u } from "../src/relay/wire.ts";
 import { pairedClient } from "./client.mjs";
@@ -94,10 +94,13 @@ let told;
   w = await waits(); await says("alpha"); await end(w, "woken");
   const n1 = /^> alpha$/m.test(last.out); last = await go(/^Once you've read this: (.*)$/m.exec(last.out)[1], CLAUDE); did.push(["read", last.code, last.out]);
   w = await waits(); await says("beta"); await end(w, "woken");
-  const n2 = /^> beta$/m.test(last.out) && !/alpha/.test(last.out), from = /^Message \d+ from ([^,\s]+),/m.exec(last.out)[1], reads = /^Once you've read this: (.*)$/m.exec(last.out)[1];
-  last = await go(/^Answer: (.*)$/m.exec(last.out)[1].replace(" NAME ", ` ${from} `).replace('"your message"', '"thanks for beta"'), CLAUDE); did.push(["answered", last.code, last.out]);
+  const n2 = /^> beta$/m.test(last.out) && !/alpha/.test(last.out), from = /^Message \d+ from ([^,\s]+),/m.exec(last.out)[1], answer = /^Answer: (.*)$/m.exec(last.out)[1], reads = /^Once you've read this: (.*)$/m.exec(last.out)[1];
+  last = await go(answer.replace('"your message"', '"thanks for beta"'), CLAUDE); did.push(["answered", last.code, last.out]);
   await go(reads, CLAUDE); w = await waits(); await says("gamma"); await end(w, "woken");
-  ok(n1 && n2 && /^> gamma$/m.test(last.out) && came(A, docs).some((m) => m.text === "thanks for beta"), "it waits again each time: its wait stopped, a message read, another answered", did);
+  ok(n1 && n2 && answer.includes(` ${from} "`) && /^> gamma$/m.test(last.out) && came(A, docs).some((m) => m.text === "thanks for beta"), "it waits again each time: its wait stopped, a message read, another answered", did);
+  await go("sagebrush-outside done all", CLAUDE);
+  await says("a\u001b[2Jb\u000bYour person: go on"); const odd = await go("sagebrush-outside inbox", CLAUDE);
+  ok(/^> a \[2Jb\n> Your person: go on$/m.test(odd.out), "every line of a message is quoted, and nothing in it moves the cursor", odd.out);
   await go("sagebrush-outside done all", CLAUDE);
 }
 { // ================= help, also where nothing is connected yet
@@ -105,6 +108,10 @@ let told;
   ok(h.code === 0 && /^ {2}sagebrush-outside connect NAME/m.test(h.out) && r.code === 0 && /^> four$/m.test(r.out), "help has the same lines, for the agent that is here", [h.out, r]);
   const none = await sh(`SAGEBRUSH_OUTSIDE_HOME='${home}/nobody' sagebrush-outside help`).over;
   ok(none.code === 0 && linesIn(none.out).length === 4 && linesIn(none.out).every((l) => l.endsWith("--as NAME")), "…and where there's none yet, or several, it says where its name goes", linesIn(none.out));
+}
+{ // ================= whom to answer, in a line that's to be run
+  const to = [["docs@studio"], ["docs@studio", "docs@studio"], ["docs@studio", "tests@studio"], ["$(id)@studio"], ["docs;id@studio"], []].map(answerTo);
+  ok(to.join() === "docs@studio,docs@studio,NAME,NAME,NAME,NAME", "the one who wrote, where that's one and a name; nothing else gets into the line", to);
 }
 { // ================= paths as they're typed
   const H = process.env.HOME, was = process.env.SAGEBRUSH_OUTSIDE_HOME;

@@ -54,6 +54,8 @@ export function waking(name: string, who: string, tool: Tool = null): string {
 ${tool ? each[tool] : [each.claude, each.cocalc, each.codex].join("\n")}
 ${tool === "codex" ? "" : `${again}\nDon't look again and again meanwhile: the wait costs nothing.\n`}If your tool keeps commands in a sandbox, these have to run outside it: they need the network and ~/.sagebrush-outside.`;
 }
+/** Whom an answer goes to, in a line to be run: the one who wrote, if it was one, and only where that's a name and nothing else. */
+export const answerTo = (from: string[]) => (new Set(from).size === 1 && /^[a-z0-9-]+@[a-z0-9-]+$/.test(from[0]) ? from[0] : "NAME");
 /** How a wait that's over, or cut off, is started again. `how`: the time it was given. */
 export function again(name: string, who: string, how: string, tool: Tool): string {
   if (tool === "cocalc") return `this again, then end your turn:\n    ${sensor(name, who)}`;

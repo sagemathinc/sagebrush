@@ -145,7 +145,7 @@ export function openProgram(o: ProgramOptions) {
       return;
     }
     // (the ticket on disk before anything else: a program started again shows the last one)
-    if (!written(() => disk.know({ called: String(x.me?.called ?? disk.me.name), projects: Array.isArray(x.me?.projects) ? x.me.projects : [], hosts: { ...disk.known.hosts, [l.id]: { ...saidBy(l.id), id: l.id, name: l.name, place: String(x.host?.place ?? l.name), ticket: String(x.ticket), ...(x.twice ? { twice: Number(x.twice) } : {}), at: now() } } }))) { l.call = undefined; clearInterval(l.ping); r.close(1000, "no room"); l.why = "this computer's disk can't be written"; soon(l, T.retryMs); stir(); return; }
+    if (!written(() => disk.know({ called: String(x.me?.called ?? disk.me.name), projects: Array.isArray(x.me?.projects) ? x.me.projects : [], hosts: { ...disk.known.hosts, [l.id]: { ...saidBy(l.id), id: l.id, name: l.name, place: theirLine(x.host?.place) || l.name, ticket: String(x.ticket), ...(x.twice ? { twice: Number(x.twice) } : {}), at: now() } } }))) { l.call = undefined; clearInterval(l.ping); r.close(1000, "no room"); l.why = "this computer's disk can't be written"; soon(l, T.retryMs); stir(); return; }
     for (const m of have) written(() => disk.in({ ...m, told: true }));
     l.on = true; l.since = now(); l.refused = l.why = undefined; l.off = Number.isFinite(x.host?.time) ? x.host.time - now() : undefined;
     log(`connected to ${placeOf(l)}`);
@@ -188,7 +188,7 @@ export function openProgram(o: ProgramOptions) {
   async function askAgents(l: Line) {
     const r = (await ask(l, "outside.agents")).result, was = saidBy(l.id);
     if (!Array.isArray(r?.agents) || !was) return;
-    const agents = r.agents.filter((a: any) => typeof a?.handle === "string" && Array.isArray(a.projects)).map((a: any) => ({ handle: a.handle as string, projects: a.projects.filter((p: unknown) => typeof p === "string") as string[], busy: !!a.busy }));
+    const agents = r.agents.filter((a: any) => typeof a?.handle === "string" && Array.isArray(a.projects)).map((a: any) => ({ handle: theirLine(a.handle), projects: a.projects.map(theirLine).filter(Boolean) as string[], busy: !!a.busy }));
     if (JSON.stringify(agents) !== JSON.stringify(was.agents)) written(() => disk.know({ hosts: { ...disk.known.hosts, [l.id]: { ...saidBy(l.id)!, agents, at: now() } } }));
   }
 
@@ -260,7 +260,7 @@ export function openProgram(o: ProgramOptions) {
         if (!disk.has(l.id, m.id)) {
           const answers = Array.isArray(m.re) ? [...disk.outs.values()].filter((x) => x.host === l.id && m.re!.includes(idHere(keys.id, x.id))).map((x) => x.lot) : [];
           // (no room: its host keeps it, and brings it again)
-          if (!written(() => disk.in({ n: disk.next(), id: m.id, host: l.id, from: `${m.from}@${placeOf(l)}`, text: m.text, at: Number(m.at) || now(), came: now(), ...(answers.length ? { answers } : {}) }))) break;
+          if (!written(() => disk.in({ n: disk.next(), id: m.id, host: l.id, from: `${theirLine(m.from) || "?"}@${placeOf(l)}`, text: m.text, at: Number(m.at) || now(), came: now(), ...(answers.length ? { answers } : {}) }))) break;
           stir();
         }
         got.push(m.id);
