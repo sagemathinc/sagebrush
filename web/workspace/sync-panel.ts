@@ -27,6 +27,7 @@ import { openHistoryDb } from "../notebook/stores.js";
 import { readDebt, unackedDocs } from "../journal/rows.js";
 import { CLIENT, type Refusal } from "./sync-client";
 import { listedSummary, type Listed } from "./sync-view";
+import { MY_FILES_REASON } from "./my-files-bind";
 import { OLD_SYNC_REASON, UNREADABLE_MESSAGE, UNREADABLE_REASON, OldSyncError } from "./sync-old";
 import { MAY_BE_BACK, RESET_BUTTON, RESET_CONFIRM, RESET_DONE } from "./sync-reset";
 import { learnMore } from "../docs-link";
@@ -47,12 +48,10 @@ export const PANEL = {
 export type Status = { available: boolean; reason?: string; state: string; generation?: number; retry_after?: number; message?: string; limit_bytes?: number | null; used_bytes?: number; account?: string };
 /** A status answer; `life`, the lifecycle of this browser it was read under (the panel's reads: an answer read across
  * a lifecycle change is "stale", never applied: the correctness review's CORR-PR130-3). */
-/** `verified`: the server named the account it computed the answer for (its echo) and it is the session's; an old
+/** `used`: whether this browser synced before for the account asked as (for any, when that isn't known).  `verified`: the server named the account it computed the answer for (its echo) and it is the session's; an old
  * server names none: the answer is shown, but its limit is not taken and no delete is offered from it.  "mismatch":
  * the echo names another account: never applied, asked again after the poll's backoff (no immediate retry). */
-/** Whether this browser synced before: for the account asked as (any, when that isn't known), and for any account at all. */
-export type Used = { here: boolean; any: boolean };
-export type Answer = { ok: true; status: Status; account: string | null; email?: string | null; life?: LifeMark; used?: Used; verified: boolean } | { ok: false; used?: Used; why: "network" | "http" | "stale" | "mismatch"; code?: number; retryAfter?: number };
+export type Answer = { ok: true; status: Status; account: string | null; email?: string | null; life?: LifeMark; used?: boolean; verified: boolean } | { ok: false; used?: boolean; why: "network" | "http" | "stale" | "mismatch"; code?: number; retryAfter?: number };
 
 /** The server's delay as the panel takes it: a finite safe integer of ms, clamped; anything else, none. */
 export function clampDelay(ms: unknown): number | undefined {
@@ -224,7 +223,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
   let last: { status: Status; account: string | null; email?: string | null; verified: boolean } | null = null;
   // (whether this browser synced before for the account shown: only then is sync offered here, and one that is off for
   // the account said, not hidden. My files is the sync of a browser that never did)
-  let usedHere = false, usedAny = false;
+  let usedHere = false;
   const offered = () => usedHere || !!SYNC_E2E_HOOK.client;
   // (a deletion being followed: its account and generation, until status says off)
   let deleting: { generation: number; account: string } | null = null;
@@ -250,7 +249,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     const before = await readLife(w);
     const a = await askStatus(f, signal);
     if (!sameLife(await readLife(w), before)) return { ok: false, why: "stale" };
-    const any = await syncedHere(w, null), used = { here: a.ok && a.account !== null ? await syncedHere(w, a.account) : any, any };
+    const used = await syncedHere(w, a.ok ? a.account : null);
     return a.ok ? { ...a, life: before, used } : { ...a, used };
   };
   const poll = new PanelPoll(boundStatus, (a) => answered(a), opts.random, opts.after);
@@ -304,7 +303,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       e2e.clear();
       const signedOut = a.why === "http" && a.code === 401;
       // (never synced here: sync isn't offered here, so there is nothing to sign in for, or to check)
-      usedHere = a.used?.here === true;
+      usedHere = a.used === true;
       if (!offered()) {
         sec.replaceChildren();
         if (!signedOut) poll.later(a.retryAfter);
@@ -325,8 +324,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       agreed = false;
     }
     last = { status: a.status, account: a.account, email: a.email ?? null, verified: a.verified };
-    usedHere = a.used?.here === true;
-    usedAny = a.used?.any === true;
+    usedHere = a.used === true;
     const st = a.status;
     // (the plan's limit is the account's: kept for this browser's sync only if its namespace is that account's, so no
     // other account's limit is ever published under it)
@@ -361,9 +359,9 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     else e2e.update(JSON.stringify([last.verified ? last.account : null, st.state, owner.own.reason ?? null, usedHere]));
     e2eBox.classList.toggle("setup", setup === "none" || setup === "withheld");
     sec.replaceChildren();
-    // (off the allowlist: nothing at all, unless this browser synced before: then what changed, and as whom)
+    // (off the allowlist: nothing at all, unless this browser synced before for that account: then what changed, and as whom)
     if (!st.available && st.reason === "not_allowlisted") {
-      if (!usedAny) return;
+      if (!usedHere) return;
       sec.append(h("h4", { textContent: "Sync" }));
       sec.append(h("p", { className: "note" }, `${st.message ?? `Sync is off here: ${REASON_WORDS.not_allowlisted}`}${last.email ? ` (signed in as ${last.email})` : ""}. `.replace(/\.\. $/, ". "), learnMore("storage#sync-off")));
       return;
@@ -377,7 +375,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     const why = owner.view().s.reason, offer = offered();
     const blocked = why === OLD_SYNC_REASON || why === UNREADABLE_REASON;
     const running = owner.client !== null || owner.view().s.state !== "off";
-    if (!offer && !blocked && !running && !note && !deleting && (!st.available || st.state === "off")) return;
+    if (!offer && !blocked && !running && (why !== MY_FILES_REASON || !st.available) && !note && !deleting && (!st.available || st.state === "off")) return;
     sec.append(h("h4", { textContent: "Sync" }));
     if (note) sec.append(h("p", { className: "note", textContent: note }));
     // (one short line, and what it means or what to do in the docs: /docs/storage, web/docs/storage.md)
@@ -416,7 +414,9 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     const here = running;
     if (!on || !here) {
       const elsewhere = "Sync is on for your account, not in this browser.";
-      if (!offer) { if (on) line(elsewhere, "storage#sync"); }
+      // (My files has this browser's files, so there is no sync to turn on here: where it is, instead)
+      if (why === MY_FILES_REASON) sec.append(h("p", { className: "note" }, `${MY_FILES_REASON}. `, h("a", { href: "/agents/", textContent: "Open the Agents page" })));
+      else if (!offer) { if (on) line(elsewhere, "storage#sync"); }
       else if (setup === "asking") sec.append(h("p", { className: "note", textContent: "Checking sync…" }));
       else if (setup === "unknown") sec.append(h("p", { className: "note", textContent: "Can't check sync right now" }));
       else if (setup === "unavailable") line(`Sync is ${NOT_HERE}.`, "storage#sync");

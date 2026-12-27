@@ -502,14 +502,14 @@ export function readLife(w: Workspace): Promise<LifeMark> {
  * or setting does. Not among sync's keys, "sync:", which would say that this browser had synced) */
 export const OFFER_KEY = "offer-sync-in-tests";
 /** Whether this browser has synced for `account` before (null: for any): its lease, on or off, is that account's, or something
- * of that account's sync is still kept here. A browser cleared of what was synced before encryption (`why` "encrypted")
- * counts for every account: whose it was isn't kept. */
+ * of that account's sync is still kept here. (A lease that says no account's name, damaged, is no account's: the panel says so
+ * by itself. One cleared of what was synced before encryption still has it.) */
 export function syncedHere(w: Workspace, account: string | null): Promise<boolean> {
   return inTx(w.ws, "meta", "readonly", async (tx) => {
     const meta = tx.objectStore("meta");
     if ((await req(meta.get(OFFER_KEY))) === true) return true;
-    const cur = (await req(meta.get("sync:current"))) as (Lease & { why?: OffWhy }) | undefined;
-    if (cur && (account === null || cur.why === "encrypted" || cur.ns.startsWith(account + ":"))) return true;
+    const cur = (await req(meta.get("sync:current"))) as { ns?: unknown } | undefined;
+    if (cur && (account === null || (typeof cur.ns === "string" && cur.ns.startsWith(account + ":")))) return true;
     // (";" is the character after ":")
     return account !== null && (await req(meta.getKey(IDBKeyRange.bound(`sync:${account}:`, `sync:${account};`, false, true)))) !== undefined;
   });

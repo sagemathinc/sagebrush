@@ -457,7 +457,8 @@ def _scalar_key(value):
     # certified quotients can otherwise leave the linear fragment.
     if isinstance(value, qb.AlgebraicNumber) and value._is_rational():
         value = value._q()
-    return hash(value), value
+    from _sage_poly import hash_key
+    return hash(hash_key(value)), value
 
 
 def _complex_value(v):
@@ -500,7 +501,6 @@ def _simple_hash(e):
 
 
 def _log_ball(a, C, digits, eps):
-    from _sage_real import _clog_cr
     x, y, r = a._ball(digits)
     if x <= 0 and r and abs(y) <= r:
         # Do not cross the principal cut. A certified negative real
@@ -514,7 +514,7 @@ def _log_ball(a, C, digits, eps):
     lower = max(abs(u), abs(v)) - r
     if lower <= 0:
         raise ArithmeticError
-    w = _clog_cr(z)
+    w = z.log()
     x, y = w._re._q(), w._im._q()
     # Integrate 1/z along the segment, then allow for rounding each
     # component of the logarithm of the dyadic centre.

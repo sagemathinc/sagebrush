@@ -32,8 +32,36 @@ export const DEFAULTS = {
   maxInflight: 64,
   /** loopback connections at once (link/loopback.ts) */
   loopbackConns: 64,
+  // ---- the person's other hosts (peers/peers.ts, transport.ts)
+  /** those one host works with at once */
+  linkedHosts: 32,
+  /** calls of one other host's at once after a quiet spell (all its records take some 260), then a minute; past them its
+   *  connection is closed */
+  hostCallBurst: 300, hostCallsPerMinute: 120,
+  /** …and what it says is new, in a minute (main.ts says it at most ten times a second) */
+  hostNotesPerMinute: 1000,
+  /** the largest call of another host's: a message of the longest text, however it's escaped (messages.ts MAX_TEXT) */
+  hostCallBytes: 512 << 10,
+  /** a quiet connection between two hosts says it's there this often (the relay ends one that's quiet for pipeIdleMs) */
+  hostPingMs: 4 * MIN,
+  /** a host that isn't there is tried again after this long: it says so itself once it is */
+  hostAwayMs: 5 * MIN,
+  /** …and one that couldn't be reached otherwise, after 1 s, 2 s, and so on up to this */
+  hostRetryMs: MIN,
+
   /** pipes the host takes from the relay at once (link/relaylink.ts; the relay has its own limit per id) */
   linkPipes: 64,
+  /** direct connections (link/direct.ts) */
+  direct: {
+    /** offers taken in a minute, from one device and in all: each opens ports for a moment */
+    offersPerDevice: 6, offers: 20,
+    /** open or being tried at once, of one device (its tabs) and in all */
+    connsPerDevice: 8, conns: 32,
+    /** ms for one to be up, the browser's key shown, or its ports are closed */
+    openMs: 10_000,
+    /** ms the process that holds them stays with none left */
+    idleMs: 10_000,
+  },
 
   // ---- the relay (relay/relay.ts)
   relay: {

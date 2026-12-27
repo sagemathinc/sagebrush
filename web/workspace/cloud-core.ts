@@ -9,6 +9,11 @@ export type Bytes = Uint8Array;
  *  and packs at "data/<first two hex digits>/<id>".
  *  The range is INCLUSIVE (`end` is the last byte). A missing object must reject with an error whose `status` is 404. */
 export type Fetch = (key: string, range?: { start: number; end: number }) => Promise<Bytes>;
+/** A Fetch over whole objects, the part asked for cut from each: the core takes no other length. */
+export const partsOf = (whole: (key: string) => Promise<Bytes>): Fetch => async (key, range) => {
+  const b = await whole(key);
+  return range ? b.slice(range.start, range.end + 1) : b;
+};
 
 export interface Node {
   name: string;
@@ -24,6 +29,11 @@ export interface Node {
 export interface Change {
   path: string; // "/"-separated, relative to the volume root, no leading "/"
   bytes: Bytes | null;
+  /** A file of the snapshot `of` (absent: the base, whatever this batch does to the file) whose contents, time and mode
+   *  `path` is to have; `bytes` is null then. None of its data is fetched or sent. No such file there is Unsupported; no
+   *  such snapshot, or one whose index isn't loaded here (loadIndex, with the base's), MissingBlob; nothing is staged then. */
+  from?: string;
+  of?: string;
   mtime_ms: number; // an integer (negative is before 1970); a fraction is Unsupported
   mode?: number;     // permission bits with setuid, setgid and sticky, at most 0o7777 (default 0o644)
 }

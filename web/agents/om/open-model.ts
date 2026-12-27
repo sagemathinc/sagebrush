@@ -28,8 +28,8 @@ import { PAGE_READ_MAX } from "./read-format";
 import { contextNote, type OpenItem } from "./context-note";
 import { locations as allLocations, type FileLocation } from "../../workspace/locations";
 import type { ToolOut, ToolSpec, Tools } from "./harness";
-import { authorOf, type Author } from "../../workspace/author";
-import { BROWSER_PLACE, resolve as resolveAddress } from "../../workspace/address";
+import { authorOf, plainName, type Author } from "../../workspace/author";
+import { BROWSER_PLACE, names } from "../../workspace/address";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { filesMade, folderFor, folderOf, lastClear, leftOut, nameFolder } from "./folder";
 import { batchOnly, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
@@ -70,16 +70,8 @@ export const identityOf = (m: OpenModel) => `You are ${m.name.replace(/\s*\(free
  * configured it (its id where that isn't plain text), "agent:" its id as a name, this browser, the person; null if no
  * author can be made of them (the file tools then change nothing). */
 export function authorFor(m: Pick<OpenModel, "name" | "model">, person: string | null): Author | null {
-  // (cut to at most `max` UTF-16 units, as author.ts counts them, by whole code points, so a character outside the BMP
-  //  is never cut in half nor counted past the bound)
-  const clean = (s: unknown, max: number) => {
-    if (typeof s !== "string") return "";
-    let out = "";
-    for (const ch of s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replace(/\s+/g, " ").trim()) { if (out.length + ch.length > max) break; out += ch; }
-    return out.trim();
-  };
-  const name = clean(m.model, 200).replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64) || "open-model";
-  return authorOf({ kind: "agent", actor: `agent:${name}`, label: clean(m.name, 80) || clean(m.model, 80) || "An open model", place: "this browser", person: clean(person, 120) || null });
+  const name = plainName(m.model, 200).replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64) || "open-model";
+  return authorOf({ kind: "agent", actor: `agent:${name}`, label: plainName(m.name, 80) || plainName(m.model, 80) || "An open model", place: "this browser", person: plainName(person, 120) || null });
 }
 
 // ---- keys: the person's, in this browser only
@@ -220,7 +212,7 @@ export function scrubKeys(s: string): string {
   return scrubSecrets(s, allKeys()).replace(KEYLIKE, "[key]");
 }
 /** Whether `a` is a file's address here: a place of the page's locations (never "data:2026.csv" or "https://…"). */
-const isAddress = (locs: FileLocation[]) => (a: string) => { try { resolveAddress(a, locs); return true; } catch { return false; } };
+const isAddress = (locs: FileLocation[]) => (a: string) => names(a, locs);
 /** A reply's code telling the person to run open(<address>): the address itself, since a file appears beside the chat
  *  by itself (the prototype's tidyReply); any other open(…) is the person's code, left as it is. */
 export function tidyReply(t: string, address: (a: string) => boolean = isAddress(allLocations())): string {

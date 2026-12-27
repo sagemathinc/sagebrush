@@ -597,6 +597,15 @@ try {
     // (turned off here and on again: this browser's keys are here, so it is only sync, asked in words of its own)
     r = await P.ev(`(async () => { click("Turn off sync here"); await wait(() => !pn.owner.client && seen().includes("Turn on sync…")); const off = seen(); confirmed.length = 0; click("Turn on sync…"); const on = await wait(() => !!pn.owner.client); return { off, on, sealed: !!pn.owner.client?.opts?.e2e?.keys, confirmed }; })()`);
     ok(r.on && r.sealed && r.confirmed.length === 1 && /^Turn on sync\?\n1 data file \(5 B\) will be encrypted and uploaded/.test(r.confirmed[0]), "off here and on again: asked once, no new setup, a client with the keys again", r);
+    // (this browser's files become My files' copy, as the Agents page makes them: no sync to turn on, and where they are instead)
+    r = await P.ev(`(async () => {
+      const mine = async (v) => { await new Promise((ok, no) => { const tx = pn.w.ws.transaction("meta", "readwrite"), s = tx.objectStore("meta"); v ? s.put(v, "myfiles-keys") : s.delete("myfiles-keys"); tx.oncomplete = ok; tx.onerror = () => no(tx.error); }); pn.owner.nudge("off"); };
+      await mine({ account: "a".repeat(64), vid: "v", at: Date.now(), held: [] });
+      const said = await wait(() => !pn.owner.client && !!document.querySelector("#box a[href='/agents/']")); await new Promise((r) => setTimeout(r, 300));
+      const out = { said, seen: seen(), text: text(), link: document.querySelector("#box a[href='/agents/']")?.textContent };
+      await mine(null);
+      return { ...out, back: await wait(() => seen().includes("Turn on sync…") || !!pn.owner.client) }; })()`);
+    ok(r.said && r.link === "Open the Agents page" && r.text.split("My files keeps these files in Cloud").length === 2 && !r.seen.some((b) => /^Turn o/.test(b)) && !/not in this browser/.test(r.text) && r.seen.includes("Approve a new device…") && r.back, "a browser whose files My files keeps: that, once, with the way to the Agents page; no Turn on sync, and its devices still here", r);
     await P.ev(`endPanel().then(() => true)`);
     // (an account whose sync was on before encryption: the same one button)
     await sentNow();
@@ -640,6 +649,24 @@ try {
     r = await P.ev(`(async () => { await endPanel(); await fetch("/__elsewhere/0"); const w = await W.Workspace.open({ name: "pnl-used" + Math.random(), mainName: "pnlm-used" + Math.random() }); await W.switchTo(w, (await accountHash(IDS.OLD)) + ":1:" + w.device); await W.syncOff(w);
       await panel("OLD", w, { never: true }); const back = await wait(() => seen().includes("Turn on sync…")); await endPanel(); reads = 0; await panel("NVR", w, { never: true }); ${settled} return { back, seen: seen() }; })()`);
     ok(r.back && !r.seen.some((b) => /^Turn on/.test(b)), "synced here before and turned off: offered to that account, not to another one", r);
+    // (what was synced before encryption, cleared: that account's still)
+    const lease = (w, change) => `await new Promise((ok, no) => { const tx = ${w}.ws.transaction("meta", "readwrite"), m = tx.objectStore("meta"); ${change} tx.oncomplete = ok; tx.onabort = () => no(tx.error); });`;
+    r = await P.ev(`(async () => { await endPanel(); const w = pn.w; ${lease("w", `m.get("sync:current").onsuccess = (e) => m.put({ ...e.target.result, why: "encrypted", rejoins: true }, "sync:current");`)}
+      const has = !!(await K.DeviceKeys.load(e2eAccountOf(await accountHash(IDS.NVR)))); reads = 0; await panel("NVR", w, { never: true }); ${settled} const nvr = seen(); await endPanel(); await panel("OLD", w, { never: true }); const back = await wait(() => seen().includes("Turn on sync…")); await endPanel(); return { has, nvr, back }; })()`);
+    ok(r.has && r.back && !r.nvr.some((b) => /^Turn on/.test(b)), "…also where what was synced before encryption was cleared here, and the other account has its keys here", r);
+    // (sync isn't open to an account: said only to one that synced here)
+    r = await P.ev(`(async () => { const w = pn.w, f = window.fetch, out = {}; window.fetch = async (...a) => { const r = await f(...a); if (!String(a[0]).includes("/api/sync/v1/status")) return r; const b = await r.json(); return new Response(JSON.stringify({ ...b, available: false, reason: "not_allowlisted", state: "off" }), { status: 200, headers: { "content-type": "application/json" } }); };
+      try { for (const k of ["OLD", "NVR"]) { await panel(k, w, { never: true }); await wait(() => /not available for this account/.test(text()), 2500); await wait(() => !text().includes("Checking sync")); out[k] = text().trim(); await endPanel(); } } finally { window.fetch = f; } return out; })()`);
+    ok(/not available for this account/.test(r.OLD) && r.NVR === "", "sync not available for the account: said to the one that synced here, nothing to another", r);
+    // (a lease that can't be read: said, not checked for ever, whatever build left it)
+    for (const [proto, says] of [[2, /couldn't read this browser's sync data/], [null, /Turn on sync…/]]) {
+      r = await P.ev(`(async () => { const w = await W.Workspace.open({ name: "pnl-bad" + Math.random(), mainName: "pnlm-bad" + Math.random() }); ${lease("w", `m.put({ gen: 1, off: true }, "sync:current"); ${proto === null ? "" : `m.put(${proto}, "sync:proto");`}`)}
+        await panel("NVR", w, { never: true }); await wait(() => text() && !text().includes("Checking sync")); await new Promise((r) => setTimeout(r, 600)); const out = { text: text(), on: [...document.querySelectorAll("#box button")].some((b) => /^Turn on/.test(b.textContent) && !b.disabled) }; await endPanel(); return out; })()`);
+      ok(says.test(r.text) && !/Checking sync/.test(r.text) && !r.on, `a lease that names no account, ${proto === null ? "no build noted" : "from before encryption"}: the panel says what is wrong`, r);
+    }
+    // (an account that syncs elsewhere, and no keys of it here: no way in either)
+    r = await P.ev(`(async () => { await K.resetDevice(e2eAccountOf(await accountHash(IDS.NVR))); await fetch("/__elsewhere/1"); reads = 0; await panel("NVR", undefined, { never: true }); ${settled} const out = { seen: seen(), text: text() }; await fetch("/__elsewhere/0"); return out; })()`);
+    ok(/not in this browser/.test(r.text) && !r.seen.some((b) => /^(Turn on|Set up this browser|Use your recovery)/.test(b)), "…and with no keys here: neither Turn on, nor a set-up, nor a recovery code is offered", r);
     await P.ev(`endPanel().then(() => true)`);
     // (another browser of an account that has keys: the section's own way in, no Turn on)
     r = await P.ev(`(async () => { await K.resetDevice(e2eAccountOf(await accountHash(IDS.OLD))); await panel("OLD"); await wait(() => seen().some((b) => /^Set up this browser/.test(b))); return { seen: seen(), text: text(), client: !!pn.owner.client }; })()`);

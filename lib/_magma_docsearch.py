@@ -18,6 +18,14 @@ import sys as _sys
 
 # name -> (areas, summary), written for Sagebrush
 TABLE = {
+    "PowerSeriesRing": (["power and Laurent series"], "Power series in a named variable, optionally truncated at absolute precision prec."),
+    "LaurentSeriesRing": (["power and Laurent series"], "Laurent series in a named variable, allowing negative exponents."),
+    "O": (["power and Laurent series"], "The series error term starting at the indicated power of the variable."),
+    "Precision": (["power and Laurent series"], "A power series element is an invalid argument to Precision in Magma 2.18-5."),
+    "ComplexField": (["rationals and reals"], "Complex numbers at a given decimal precision, initially 30 digits."),
+    "Real": (["rationals and reals"], "The real component at the precision of the complex field."),
+    "Imaginary": (["rationals and reals"], "The imaginary component at the precision of the complex field."),
+    "SetDefaultRealField": (["rationals and reals"], "Set the field used by RealField() in the current session."),
     "Vector": (["matrices"], "A row vector over the integers or the rationals, which a matrix multiplies on the right."),
     "Solution": (["matrices"], "The vector v with v * A = w, for a matrix A and a vector w."),
     "VectorSpace": (["matrices"], "The full vector space of degree n over a finite field or the rationals. V.i is its i-th unit vector."),
@@ -66,6 +74,8 @@ TABLE = {
     "Subgroups": (["structures"], "The subgroups of G up to conjugacy, for counting with #."),
     "Ngens": (["structures"], "The number of generators of a permutation group or an abelian group."),
     "ConjugacyClasses": (["structures"], "The conjugacy classes of a symmetric group: tuples <order, length, representative>, printed as a table."),
+    "NumberOfClasses": (["structures"], "The number of conjugacy classes of a symmetric or an abelian group."),
+    "Nclasses": (["structures"], "The number of conjugacy classes of a symmetric or an abelian group: NumberOfClasses."),
     "IsIsomorphic": (["structures"], "Whether two quadratic fields, or the symmetric and dihedral groups, are isomorphic (the isomorphism itself is not given)."),
     "Identity": (["structures"], "The identity element of a group."),
     # structures and types
@@ -73,7 +83,7 @@ TABLE = {
     "IntegerRing": (["structures"], "The ring of integers (the same as Integers())."),
     "Rationals": (["structures", "rationals and reals"], "The field of rational numbers."),
     "RationalField": (["structures", "rationals and reals"], "The field of rational numbers (the same as Rationals())."),
-    "RealField": (["rationals and reals"], "The real numbers to a given number of significant digits (30 by default)."),
+    "RealField": (["rationals and reals"], "The real numbers at the requested precision or the session default (initially 30 digits)."),
     "Parent": (["structures"], "The structure an object belongs to."),
     "Type": (["structures"], "The category of an object, such as RngIntElt or SeqEnum."),
     "ISA": (["structures"], "Whether one type is also another, as a square matrix (AlgMatElt) is a matrix (MtrxS)."),
@@ -116,7 +126,7 @@ TABLE = {
     "Isqrt": (["integers"], "The integer part of the square root of n."),
     "IsEven": (["integers"], "Whether an integer is even."),
     "IsOdd": (["integers"], "Whether an integer is odd."),
-    "Valuation": (["integers"], "The exponent of the prime p in n."),
+    "Valuation": (["integers", "power and Laurent series"], "The exponent of the prime p in n, or the least exponent with a nonzero coefficient in a series."),
     "Intseq": (["integers"], "The digits of n in a base (10 by default), least significant first."),
     "Seqint": (["integers"], "The integer with given digits in a base (the inverse of Intseq)."),
     "ChineseRemainderTheorem": (["integers"], "The integer congruent to given residues modulo given moduli."),
@@ -135,7 +145,7 @@ TABLE = {
     "Numerator": (["rationals and reals"], "The numerator of a rational number."),
     "Denominator": (["rationals and reals"], "The denominator of a rational number."),
     "Sqrt": (["rationals and reals"], "The square root of a real number."),
-    "Exp": (["rationals and reals"], "The exponential function."),
+    "Exp": (["rationals and reals", "power and Laurent series"], "The exponential of a real number or of a truncated series with positive valuation."),
     "Log": (["rationals and reals"], "The natural logarithm, or the logarithm to a given base."),
     "Pi": (["rationals and reals"], "The number pi, to the precision of a real field."),
     "Max": (["integers", "rationals and reals", "sequences and sets"], "The largest of its arguments."),
@@ -167,7 +177,7 @@ TABLE = {
     "Set": (["sequences and sets"], "The set of the elements of a sequence or other collection."),
     "Eltseq": (["sequences and sets", "polynomials"], "The sequence of an object's coefficients or elements."),
     "Universe": (["sequences and sets"], "The structure containing the elements of a set or sequence."),
-    "Random": (["sequences and sets"], "A random element of a set, sequence or structure."),
+    "Random": (["sequences and sets"], "A random element of a set, sequence or structure; Random(n): an integer from 0 to n; Random(a, b): one from a to b."),
     # records
     "Names": (["records"], "The field names of a record format or a record."),
     "Format": (["records"], "The format of a record."),
@@ -181,7 +191,7 @@ TABLE = {
     "GroebnerBasis": (["polynomials"], "The reduced lexicographic Gröbner basis of the polynomial ideal I."),
     "Degree": (["polynomials", "finite fields"], "The degree of a polynomial (total degree in several variables) or field. Degree(E, k) gives the degree over the subfield k."),
     "Coefficients": (["polynomials"], "The coefficients in ascending degree for one variable, or nonzero coefficients in descending lexicographic order for several variables."),
-    "Coefficient": (["polynomials"], "The coefficient of x^i in a polynomial."),
+    "Coefficient": (["polynomials", "power and Laurent series"], "The coefficient of x^i in a polynomial or series."),
     "LeadingCoefficient": (["polynomials"], "The coefficient of the highest power."),
     "Evaluate": (["polynomials"], "A polynomial's value at a point."),
     "Derivative": (["polynomials"], "The derivative of a polynomial, or its partial derivative with respect to a generator."),
@@ -193,7 +203,7 @@ TABLE = {
     "Resultant": (["polynomials"], "The resultant of two polynomials."),
     "IsIrreducible": (["polynomials"], "Whether a polynomial is irreducible."),
     "Roots": (["polynomials"], "The roots of a polynomial with their multiplicities."),
-    # rational function fields (R0a)
+    # rational function fields
     "FunctionField": (["function fields"], "The univariate rational function field over a supported constant ring or field."),
     "RationalFunctionField": (["function fields"], "The univariate rational function field over a supported constant ring or field: the same as FunctionField."),
     "FieldOfFractions": (["function fields"], "The fraction field of a univariate polynomial ring over the integers, rationals or a prime field."),
@@ -286,6 +296,10 @@ TABLE = {
     "Codomain": (["maps"], "The codomain of a map."),
     "Image": (["maps"], "The set of images of a map given by its graph."),
     "Inverse": (["maps"], "The inverse of a map given by a rule; applying it needs an inverse rule."),
+    "Error": (["structures"], "An error object whose Object is x, for the error statement; try ... catch e gives one for the error it caught."),
+    "SetVerbose": (["structures"], "Sets the verbose flag to level n; vprint, vprintf and vtime with this flag, and a level up to n, then print. User1 to User5 are for programs."),
+    "GetVerbose": (["structures"], "The level that the verbose flag is set to; 0 to begin with."),
+    "IsVerbose": (["structures"], "Whether the verbose flag is set to level n or higher; without n, whether it is set to 1 or higher."),
 }
 
 # name -> an example, written for Sagebrush: Magma input after the prompt
@@ -296,6 +310,42 @@ TABLE = {
 # lists where the two differ.
 EXAMPLES = {
     "AbelianGroup": "> A := AbelianGroup([4, 6]); B, g := quo<A | A.1*2>; #B;\n12",
+    "PowerSeriesRing": """\
+> P<q> := PowerSeriesRing(Rationals()); P;
+Power series ring in q over Rational Field""",
+    "LaurentSeriesRing": """\
+> L<t> := LaurentSeriesRing(Rationals()); L;
+Laurent series field in t over Rational Field""",
+    "O": """\
+> P<q> := PowerSeriesRing(Rationals()); f := 1 + q + O(q^5); f; f^2; 1/f;
+1 + q + O(q^5)
+1 + 2*q + q^2 + O(q^5)
+1 - q + q^2 - q^3 + q^4 + O(q^5)""",
+    "Precision": """\
+> P<q> := PowerSeriesRing(Rationals());
+> f := 1 + q + O(q^5); f; f^2; 1/f; Precision(f);
+1 + q + O(q^5)
+1 + 2*q + q^2 + O(q^5)
+1 - q + q^2 - q^3 + q^4 + O(q^5)
+
+>> f := 1 + q + O(q^5); f; f^2; 1/f; Precision(f);
+                                              ^
+Runtime error in 'Precision': Bad argument types
+Argument types given: RngSerPowElt[FldRat]""",
+    "ComplexField": """\
+> C<i> := ComplexField(10); C; z := 1 + 2*i; z; z^2;
+Complex field of precision 10
+1.000000000 + 2.000000000*i
+-3.000000000 + 4.000000000*i""",
+    "Real": """\
+> C<i> := ComplexField(10); z := 1 + 2*i; Real(z), Imaginary(z);
+1.000000000 2.000000000""",
+    "Imaginary": """\
+> C<i> := ComplexField(10); z := 1 + 2*i; Real(z), Imaginary(z);
+1.000000000 2.000000000""",
+    "SetDefaultRealField": """\
+> SetDefaultRealField(RealField(20)); Pi(RealField());
+3.1415926535897932385""",
     "Vector": """\
 > Vector(Rationals(), [1, 2, 3]);
 (1 2 3)""",
@@ -1137,6 +1187,12 @@ true""",
 5
 > ConjugacyClasses(G)[3];
 <2, 6, (1, 2)>""",
+    "NumberOfClasses": """\
+> NumberOfClasses(Sym(5));
+7""",
+    "Nclasses": """\
+> Nclasses(CyclicGroup(12));
+12""",
     "TraceOfFrobenius": """\
 > E := EllipticCurve([0, -1, 1, 0, 0]);
 > TraceOfFrobenius(E, 7);
@@ -1347,6 +1403,21 @@ Rational Field""",
 > g := Inverse(f);
 > g(10);
 6""",
+    "Error": """\
+> e := Error("too small"); e`Object; try error e; catch f print "caught:", f`Object; end try;
+too small
+caught: too small""",
+    "SetVerbose": """\
+> SetVerbose("User1", 1); vprint User1: "working"; SetVerbose("User1", 0); vprint User1: "silent";
+working""",
+    "GetVerbose": """\
+> GetVerbose("User1"); SetVerbose("User1", 1); GetVerbose("User1");
+0
+1""",
+    "IsVerbose": """\
+> SetVerbose("LLL", 2); IsVerbose("LLL"); IsVerbose("LLL", 3);
+true
+false""",
 }
 
 
@@ -1383,9 +1454,15 @@ SIGNATURES = {
                       "> G := Sym(3);\n> p := G!(1, 2, 3);\n> [i^p : i in [1..3]];\n[ 2, 3, 1 ]"),
         "SetEnum": ("All permutations of the given set, which must be {1..n} with n positive.",
                     "> Sym({1,2,3});\nSymmetric group acting on a set of cardinality 3\nOrder = 6 = 2 * 3"),
+        "Cat, RngIntElt": ("Sym(GrpPerm, n): the same group as Sym(n); another category is refused.",
+                           "> #Sym(GrpPerm, 4);\n24"),
+        "Cat, SetEnum": ("Sym(GrpPerm, S): the same group as Sym(S); another category is refused.",
+                         "> #Sym(GrpPerm, {1,2,3});\n6"),
     },
     "Alt": {
         "RngIntElt": ("The alternating group on 1 .. n.", "> Order(Alt(5));\n60"),
+        "Cat, RngIntElt": ("Alt(GrpPerm, n): the same group as Alt(n); another category is refused.",
+                           "> #Alt(GrpPerm, 5);\n60"),
     },
     "CyclicGroup": {
         "RngIntElt": ("The cyclic group of order n, generated by (1, 2, ..., n).", "> #CyclicGroup(7);\n7"),
@@ -1421,6 +1498,10 @@ SIGNATURES = {
         "RngIntElt": ("The symmetric group on 1 .. n, also written Sym(n).", "> G := SymmetricGroup(4); #G;\n24"),
         "SetEnum": ("All permutations of the given set, which must be {1..n} with n positive.",
                     "> SymmetricGroup({1,2,3});\nSymmetric group acting on a set of cardinality 3\nOrder = 6 = 2 * 3"),
+        "Cat, RngIntElt": ("SymmetricGroup(GrpPerm, n): the same group as SymmetricGroup(n); another category is refused.",
+                           "> #SymmetricGroup(GrpPerm, 4);\n24"),
+        "Cat, SetEnum": ("SymmetricGroup(GrpPerm, S): the same group as SymmetricGroup(S); another category is refused.",
+                         "> #SymmetricGroup(GrpPerm, {1,2,3});\n6"),
     },
     "SylowSubgroup": {
         "GrpPerm, RngIntElt": ("A subgroup of order the largest power of the prime p dividing the group order.", "> G := SymmetricGroup(4); S := SylowSubgroup(G, 2); #S;\n8"),
@@ -1447,6 +1528,12 @@ SIGNATURES = {
     "ConjugacyClasses": {
         "GrpPerm": ("A symmetric group's conjugacy classes, one for each cycle type, by the order of their elements, then their length.",
                     "> #ConjugacyClasses(Sym(5));\n7"),
+    },
+    "NumberOfClasses": {
+        "GrpPerm": ("The number of conjugacy classes of a symmetric or an abelian group.", "> NumberOfClasses(Sym(5));\n7"),
+    },
+    "Nclasses": {
+        "GrpPerm": ("The number of conjugacy classes, as NumberOfClasses.", "> Nclasses(CyclicGroup(12));\n12"),
     },
     "Identity": {
         "GrpPerm": ("The identity permutation of a symmetric group.", "> Order(Identity(Sym(5)));\n1"),

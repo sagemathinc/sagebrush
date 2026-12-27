@@ -95,8 +95,8 @@ try {
   const turns = (k) => `document.querySelectorAll("#log .turn").length === ${k} && !/Working|Thinking…/.test(${log})`;
 
   // (the page's messages to the host held back `__slow` ms, in order: what a slow line does; nothing heard from it while
-  //  `__deaf`)
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const s = WebSocket.prototype.send, q = []; let t = 0; window.__slow = +(sessionStorage.getItem('__slow0') ?? 0); const add = WebSocket.prototype.addEventListener, on = Object.getOwnPropertyDescriptor(WebSocket.prototype, "onmessage"), hear = (f) => f && function (e) { if (!window.__deaf) return f.call(this, e); }; WebSocket.prototype.addEventListener = function (k, f, ...r) { return add.call(this, k, k === "message" && typeof f === "function" ? hear(f) : f, ...r); }; Object.defineProperty(WebSocket.prototype, "onmessage", { ...on, set(f) { on.set.call(this, hear(f)); } }); const pump = () => { t = 0; while (q.length && q[0].at <= Date.now()) { const { w, x } = q.shift(); if (w.readyState === 1) s.call(w, x); } if (q.length) t = setTimeout(pump, q[0].at - Date.now()); }; WebSocket.prototype.send = function (x) { q.push({ at: Date.now() + (window.__slow ?? 0), w: this, x }); if (!t) pump(); }; })()` });
+  //  `__deaf`; `__line`: the line it wrote to last)
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const s = WebSocket.prototype.send, q = []; let t = 0; window.__slow = +(sessionStorage.getItem('__slow0') ?? 0); const add = WebSocket.prototype.addEventListener, on = Object.getOwnPropertyDescriptor(WebSocket.prototype, "onmessage"), hear = (f) => f && function (e) { if (!window.__deaf) return f.call(this, e); }; WebSocket.prototype.addEventListener = function (k, f, ...r) { return add.call(this, k, k === "message" && typeof f === "function" ? hear(f) : f, ...r); }; Object.defineProperty(WebSocket.prototype, "onmessage", { ...on, set(f) { on.set.call(this, hear(f)); } }); const pump = () => { t = 0; while (q.length && q[0].at <= Date.now()) { const { w, x } = q.shift(); if (w.readyState === 1) s.call(w, x); } if (q.length) t = setTimeout(pump, q[0].at - Date.now()); }; WebSocket.prototype.send = function (x) { window.__line = this; q.push({ at: Date.now() + (window.__slow ?? 0), w: this, x }); if (!t) pump(); }; })()` });
   // (and the page's opening held back while the session says so: its files wait for a lock)
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { if (!sessionStorage.getItem("__late")) return; const r = LockManager.prototype.request; window.__opening = true; setTimeout(() => (window.__opening = false), 3000); LockManager.prototype.request = async function (...a) { while (window.__opening) await new Promise((f) => setTimeout(f, 50)); return r.apply(this, a); }; })()` });
   const slow = (ms) => ev(`(window.__slow = ${ms}, true)`);
@@ -336,6 +336,12 @@ try {
     await until(`/Named meanwhile/.test(${side})`, 5000);
     await press("Escape");
     ok("HM-key-settings", !(await ev(`!!${dlg}`)) && (await on()) === W, "a chat's settings closed with Escape: the focus on its row again", { W, on: await on() });
+    // (closed, and the message box pressed in the same moment: the browser says that a dialog closed only after it did)
+    await keyed(W, "Agent and model…");
+    await until(`!!${dlg}`, 5000);
+    await ev(`(() => { ${dlg}.close(); const box = document.querySelector("#editor textarea, #editor .mb-block"); if (box.matches("textarea")) box.focus(); else for (const t of ["mousedown", "mouseup", "click"]) box.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, detail: 1 })); return true; })()`);
+    const inBox = () => ev(`!!document.activeElement?.closest("#editor")`), pressed = await inBox(); await sleep(300);
+    ok("HM-key-closed", pressed && (await inBox()), "…and stays in the message box pressed just as they closed", [pressed, await on()]);
     const l = await ev(onPage), next = l[l.indexOf(T) + 1] ?? l[l.indexOf(T) - 1];
     await keyed(T, "Delete");
     await until(`!${onPage}.includes("${T}")`, 8000); await sleep(200);
@@ -423,16 +429,27 @@ try {
   const theirs = `/written by the stub: example\\.txt/.test(${pane})`;
   await until(theirs, 15000); await sleep(1500);
   const F1 = await shownId();
-  let tell; const told = new Promise((r) => (tell = r)); let asked = 0;
-  at["chat.list"] = async () => { asked++; await told; };
+  // (its list, which names that folder, is refused till then, not held: a page that gets no answer reads the chat all the
+  //  same, but only once it has waited 15 s for one)
+  let asked = 0;
+  at["chat.list"] = async () => { asked++; return { error: { code: -32000, message: "not yet" } }; };
   // (nor does this browser have the chat kept, with its files where they are: only that it's in the host's list)
   await ev(`new Promise((done) => { const q = indexedDB.open("sagebrush-host-chats-v1"); q.onsuccess = () => { const names = [...q.result.objectStoreNames], t = q.result.transaction(names, "readwrite"); for (const n of names) t.objectStore(n).clear(); t.oncomplete = () => { q.result.close(); done(true); }; }; })`);
   await go(`${origin}/agents/?speed=20&chat=${F1}`);
   await until(`/tool example\\.txt/.test(${log})`, 15000);
   await until(`!!document.querySelector("#log [data-artifact]")`, 8000); await click("#log [data-artifact]");
-  let wrong = false; for (let i = 0; i < 20; i++) { wrong ||= await ev(`/LOCAL CONTENT/.test(${pane})`); await sleep(100); }
-  const early2 = await ev(pane); tell(); delete at["chat.list"];
-  ok("HM-same-name", asked > 0 && !wrong && await seen(theirs, 10000) && !(await ev(`/LOCAL CONTENT/.test(${pane})`)), "a file the agent on the host made, of a name this browser has too, before the host has said its folder: never this browser's, and the host's once it has", { asked, wrong, early: early2, pane: await ev(pane) });
+  let wrong = false; const look = async () => { wrong ||= await ev(`/LOCAL CONTENT/.test(${pane})`); };
+  for (let i = 0; i < 20; i++) { await look(); await sleep(100); }
+  const early2 = await ev(pane), unlisted = asked;
+  // (the file is another by now: what the page has of it so far came with the chat, and only the host's own file has these
+  //  words)
+  const file = join(hostOpts.work, "example.txt"), had = readFileSync(file, "utf8"), theirsNow = `/changed on the host since/.test(${pane})`;
+  writeFileSync(file, "changed on the host since\n");
+  // (then the line drops, and joined again the page asks for the list again, and gets it)
+  delete at["chat.list"]; await ev(`(window.__line.close(), true)`);
+  let read = false; for (const t = Date.now(); !read && Date.now() - t < 10000; await sleep(50)) { await look(); read = await ev(theirsNow); }
+  await sleep(300); await look();
+  ok("HM-same-name", unlisted > 0 && /written by the stub/.test(had) && /written by the stub/.test(early2) && read && !wrong, "a file the agent on the host made, of a name this browser has too, before the host has said its folder: never this browser's, and the host's own once it has", { unlisted, wrong, read, had, early: early2, pane: await ev(pane) });
 
   // ---- a file beside a chat there, typed in while the host is away, and the host forgotten
   writeFileSync(join(home, "notes.txt"), "first line\n");

@@ -7,7 +7,8 @@ use crate::{
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::Range;
 
 const VOLUME: &str = "/volume";
 const FILE_LIMIT: usize = 64 * MIB; // cloud-core.ts MAX_FILE_BYTES
@@ -105,8 +106,19 @@ pub struct Change {
     pub path: String,
     pub mtime_ms: i64,
     pub mode: Option<u32>,
+    // A file of the snapshot `of` (the base when there is none) that this path is to have the contents, time and mode of,
+    // none of them fetched.
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub of: Option<String>,
     #[serde(skip)]
     pub bytes: Option<Vec<u8>>,
+}
+impl Change {
+    fn writes(&self) -> bool {
+        self.bytes.is_some() || self.from.is_some()
+    }
 }
 
 #[derive(Deserialize)]
@@ -122,7 +134,7 @@ struct Summary {
     total_bytes_processed: Option<u64>,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct Node {
     name: String,
     #[serde(rename = "type")]
@@ -355,13 +367,24 @@ impl Repo {
             return Err(TooLarge);
         }
         let mut out = Vec::new();
-        for id in content.iter().flatten() {
+        let ids = content.as_deref().unwrap_or_default();
+        // (where each chunk is in the file: one that comes again isn't asked for again)
+        let mut had = HashMap::<&String, Range<usize>>::new();
+        for (i, id) in ids.iter().enumerate() {
+            if let Some(at) = had.get(id) {
+                if out.len() + at.len() > size as usize {
+                    return Err(CorruptBlob);
+                }
+                out.extend_from_within(at.clone());
+                continue;
+            }
             let part = cache
-                .get(&self.key, &self.index, fetch, Kind::Data, id)
+                .next(&self.key, &self.index, fetch, Kind::Data, &ids[i..])
                 .await?;
             if out.len() + part.len() > size as usize {
                 return Err(CorruptBlob);
             }
+            had.insert(id, out.len()..out.len() + part.len());
             out.extend(part);
         }
         if out.len() != size as usize {
@@ -508,7 +531,7 @@ impl Repo {
                 return Err(Unsupported);
             }
             if let Some(&j) = last.get(&c.path) {
-                if changes[j].bytes.is_some() {
+                if changes[j].writes() {
                     wrote_before.insert(c.path.clone());
                 }
             }
@@ -519,7 +542,39 @@ impl Repo {
             .enumerate()
             .filter(|(i, c)| last[&c.path] == *i)
             .collect();
-        changes.sort_by_key(|(i, c)| (c.bytes.is_some(), *i));
+        changes.sort_by_key(|(i, c)| (c.writes(), *i));
+        // What each `from` names, looked up before anything is changed: a batch may delete the file, write it anew, or
+        // swap two names. Each directory is read once, however many of its files move.
+        let mut sources: BTreeMap<(String, String), Tree> = BTreeMap::new();
+        let mut moved: BTreeMap<String, Node> = BTreeMap::new();
+        for (_, c) in &changes {
+            let Some(from) = &c.from else { continue };
+            check(from)?;
+            if c.bytes.is_some() {
+                return Err(Unsupported);
+            }
+            let (dir, name) = from.rsplit_once('/').unwrap_or(("", from));
+            let id = c.of.as_deref().or(base).ok_or(Unsupported)?;
+            if c.of.is_some() && !valid_id(id) {
+                return Err(MissingBlob);
+            }
+            let at = (id.to_owned(), dir.to_owned());
+            if !sources.contains_key(&at) {
+                let tree = self.dir(id, dir, fetch, &mut cache).await?;
+                sources.insert(at.clone(), tree);
+            }
+            let mut node = match sources[&at].get(name) {
+                Some(n) if n.kind == "file" => n.clone(),
+                _ => return Err(Unsupported),
+            };
+            // (an earlier snapshot's file may be in packs that only its own index names: without that one loaded, the new
+            // snapshot would have a file nobody can read)
+            for id in node.content.iter().flatten() {
+                self.index.plain_len(Kind::Data, id)?;
+            }
+            node.name = escape(c.path.rsplit('/').next().unwrap());
+            moved.insert(c.path.clone(), node);
+        }
         // Parents precede children. Only traverse each changed directory once,
         // then emit in reverse order. Untouched siblings keep their subtree ids.
         root.get_mut("volume").unwrap().child = Some(1);
@@ -547,12 +602,13 @@ impl Repo {
             },
         ];
         'changes: for (_, c) in changes {
+            let writes = c.writes();
             let mut parts = c.path.split('/');
             let name = parts.next_back().unwrap();
             let mut at = 1;
             for part in parts {
                 if !dirs[at].tree.contains_key(part) {
-                    if c.bytes.is_none() {
+                    if !writes {
                         continue 'changes;
                     }
                     dirs[at].tree.insert(part.into(), Node::dir(part));
@@ -561,7 +617,7 @@ impl Repo {
                 let node = dirs[at].tree.get_mut(part).unwrap();
                 if node.kind != "dir" {
                     // (a delete under a file is a delete of a missing path: nothing to do, as in the stand-in)
-                    if c.bytes.is_none() {
+                    if !writes {
                         continue 'changes;
                     }
                     return Err(Unsupported);
@@ -611,9 +667,9 @@ impl Repo {
                 .is_some_and(|i| hollow(&dirs, i));
             let tree = &mut dirs[at].tree;
             if let Some(old) = tree.get(name) {
-                if old.kind == "dir" && !(emptied && c.bytes.is_some()) {
+                if old.kind == "dir" && !(emptied && writes) {
                     // (this batch wrote a file here first, and the delete only undoes it: the directory stays)
-                    if c.bytes.is_none() && wrote_before.contains(&c.path) {
+                    if !writes && wrote_before.contains(&c.path) {
                         continue 'changes;
                     }
                     // (a directory is deleted file by file: deleting its path is refused, never a silent no-op)
@@ -623,7 +679,11 @@ impl Repo {
                     size = size.checked_sub(old.size).ok_or(CorruptBlob)?;
                 }
             }
-            if let Some(bytes) = c.bytes {
+            if let Some(node) = moved.remove(&c.path) {
+                size = size.checked_add(node.size).ok_or(TooLarge)?;
+                tree.insert(name.into(), node);
+                dirs[at].dirty = true;
+            } else if let Some(bytes) = c.bytes {
                 if bytes.len() > FILE_LIMIT {
                     return Err(TooLarge);
                 }

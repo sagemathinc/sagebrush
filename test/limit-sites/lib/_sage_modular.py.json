@@ -187,6 +187,11 @@
   "owner": "elliptic curves/modular arithmetic",
   "reason": "The Selmer dimension needs a certified cubic count with no outstanding assumptions."
  },
+ "lib/_sage_modular.py :: HeckeOperator.__eq__ :: except NotImplementedError: # (no matrix with a character: the polynomials can still tell them apart) #0": {
+  "class": "none",
+  "owner": "modular forms (Sage mode)",
+  "reason": "where a matrix is not available the characteristic polynomials decide, and if they agree the refusal is passed on; catching, not a limit"
+ },
  "lib/_sage_modular.py :: ModularFormElement.__mul__ :: raise NotImplementedError(\"products of modular forms: not yet\") #0": {
   "class": "coverage",
   "owner": "modular forms (Sage mode)",
@@ -197,6 +202,11 @@
   "owner": "modular forms (Sage mode)",
   "reason": "a TypeError for adding a modular form and a non-form, as Sage; refuses nothing for size"
  },
+ "lib/_sage_modular.py :: ModularForms :: NotImplementedError: modular forms over Finite Field of size 5: only dimensions and bounds #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "documents the refusal of bases over a finite field"
+ },
  "lib/_sage_modular.py :: ModularForms.__init__ :: raise NotImplementedError(\"weight must be at least 1\") #0": {
   "class": "none",
   "owner": "Sage-mode modular forms",
@@ -206,10 +216,29 @@
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
  },
+ "lib/_sage_modular.py :: ModularForms._check_new :: raise NotImplementedError(\"newforms and new subspaces over %r\" % (self._F,)) #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "new subspaces over a finite field (Sage 10.10 refuses the same)"
+ },
+ "lib/_sage_modular.py :: ModularForms.base_ring :: raise NotImplementedError(\"modular forms with a character over a finite field\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves",
+  "reason": "forms with a character over a finite field aren't available, in Sage 10.10 neither; refused, never the ring of another space"
+ },
+ "lib/_sage_modular.py :: ModularForms.new_subspace :: raise NotImplementedError(\"p-new subspaces of spaces with Eisenstein series\") #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "p-new subspaces of cusp forms only (Sage 10.10 refuses the same)"
+ },
  "lib/_sage_modular.py :: ModularSymbols.dimension :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "modular symbols",
   "reason": "A typed unavailable operation selects the existing presentation."
+ },
+ "lib/_sage_modular.py :: ModularSymbols.hecke_polynomial :: raise NotImplementedError(\"hecke_polynomial with a character or for Gamma1 is available for primes n\") #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)"
  },
  "lib/_sage_modular.py :: _Dokchitser.__init__ :: raise NotImplementedError(\"dokchitser(prec=%d): more than 4096 bits are not available in sagebrush yet\" % self._prec) #0": {
   "class": "coverage",
@@ -229,10 +258,25 @@
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
  },
+ "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(\"modular forms over %r: only dimensions and bounds\" % (A._F,)) #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "bases over a finite field need the integral basis reduced; refused, never a wrong basis"
+ },
  "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(_NONTRIVIAL) #0": {
   "class": "coverage",
   "owner": "modular forms (Sage mode)",
   "reason": "spaces with a nontrivial character: their bases need the engine's forms over Q(chi), not available yet; refused, never a wrong basis"
+ },
+ "lib/_sage_modular.py :: _QSpace._common_sturm_bound :: raise NotImplementedError(\"one Sturm bound for spaces of different weights or characters\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves",
+  "reason": "one bound for two spaces is known here for the same weight and trivial characters; refused, never the larger of the two spaces' own bounds"
+ },
+ "lib/_sage_modular.py :: _QSpace._common_sturm_bound :: raise NotImplementedError(\"the Sturm bound of a space and %r\" % (M,)) #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves",
+  "reason": "the second argument is not a space of modular forms"
  },
  "lib/_sage_modular.py :: _QSpace.basis :: NotImplementedError: spaces with a nontrivial character need the engine's forms over Q(chi); not yet #0": {
   "class": "coverage",
@@ -248,9 +292,24 @@
   "owner": "modular forms (Sage mode)",
   "reason": "weight 1 with a nontrivial character: not available yet (the engine's forms start at weight 2); refused"
  },
- "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"Gamma1 modular forms outside modular symbols\") #0": {
+ "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"computation of requested space of modular symbols not defined or implemented\") #0": {
+  "class": "none",
+  "owner": "modular forms (Sage mode)",
+  "reason": "a level that is no integer, group or character: refused in the words Sage uses"
+ },
+ "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"modular forms for Gamma1\") #0": {
   "class": "coverage",
   "owner": "modular forms and elliptic curves"
+ },
+ "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"computation of requested space not defined or implemented\") #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "None is no group; the exception is Sage 10.10's"
+ },
+ "lib/_sage_modular.py :: _is_finite_field :: except (AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "modular forms (Sage mode)",
+  "reason": "an object without the ring predicates is not a finite field; catching, not a limit"
  },
  "lib/_sage_modular.py :: _new_cusp_rows :: bound = (prec - 1) * (r_max + r_max // 4 + 8) + 1 #0": {
   "class": "none",
@@ -266,5 +325,10 @@
   "class": "none",
   "owner": "Sage modular forms",
   "reason": "a ring without generator names: the key falls back to its description; catching, not a limit"
+ },
+ "lib/_sage_modular.py :: _to_qq :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "modular forms and elliptic curves",
+  "reason": "QQ's refusal of a decimal after x + 0 or x * 1 is passed on unless its two readings agree; refuses nothing itself"
  }
 }

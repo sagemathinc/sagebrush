@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=50 chrome
+// ci: web-sync.12 order=141 chrome
 // My files on the Agents page's next UI, end to end: the built page (web/dist) on two devices (headless Chromiums, each
 // its own profile and session) against the REAL /api/cloud/v1 and /api/share/me in Miniflare (test-harness.mjs
 // startCloud), each device's origin serving the built site and forwarding the rest (cloud-devices.mjs deviceOrigin):
@@ -11,6 +11,7 @@
 //   - the other device, signed in to the same account: approved from the first (test-agents-keys.mjs has that in full), it has both
 //     files; from then on each is told of the other's changes: a file made on one is in the other's Files tree seconds
 //     later, long before the timed look, and a look that finds nothing changes nothing in the tree;
+//   - a text and a notebook changed on both while offline, in different places: each has both changes, with no copy made;
 //   - Sign out with a change not in Cloud yet: asked first; staying keeps the page and the change, which goes up later;
 //   - an open file's edit that can't be saved (the file changed elsewhere meanwhile, "Not saved"), then Sign out: the
 //     text is kept as a copy beside the file, and goes up with the account's other changes;
@@ -19,6 +20,7 @@
 //   - Not now on the notice, then another file held back: the notice is back;
 //   - My files' own code not loaded (or not yet) in a browser that is its copy, then Sign out: asked, for what waits isn't
 //     known; loaded a moment later, waited for, and what was made meanwhile goes up;
+//   - a page left open across another account's time here: what is typed there isn't saved, it says so, and the text stays;
 //   - the classic page open while the account signs out in another tab: it lets go of the files too.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=chromium node web/cloud/sync/test-agents-my-files.mjs
 import { execFileSync } from "node:child_process";
@@ -87,13 +89,16 @@ try {
   const a = await tab(0);
   await put(a, "/before.txt", "here before My files");
   ok((await line(a)).label === "This browser", "a: not signed in: this browser's files, as before");
+  // (the head of `name`, open beside the chat. While the file shown before is still being closed that one's is there,
+  //  whatever its name: it takes no key, and is opened anew if it's clicked again)
+  const headOf = (name) => `(document.querySelector("#artifacts .closing") ? undefined : [...document.querySelectorAll("#artifacts .place-head")].find((h) => h.offsetParent !== null && h.querySelector(".place-name")?.textContent === ${J(name)}))`;
   // (where a file open beside the chat says it is)
   const where = async (P, name) => {
     const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.querySelector(".ft-name")?.textContent === ${J(name)})`;
     await P.until(`!!${row}`, 20000);
     await P.ev(`(${row}.click(), true)`);
-    await P.until(`!!document.querySelector(".place-head .place-where")`, 20000);
-    return P.ev(`document.querySelector(".place-head .place-where").textContent.trim()`);
+    await P.until(`!!${headOf(name)}`, 20000);
+    return P.ev(`${headOf(name)}.querySelector(".place-where").textContent.trim()`);
   };
   const w0 = await where(a, "before.txt");
   await a.ev(`${W}.create("/early.ipynb", { content: { cells: [{ id: "c1", type: "code", code: "6 * 7", outputs: [] }] } }).then(() => true)`);
@@ -111,7 +116,11 @@ try {
   await a.until(`navigator.onLine === false`);
   await offline(a, false);
   await asks(a, "Your recovery sheet", 40000);
+  const end = await a.ev(`document.querySelector("dialog.mfk[open] pre").textContent.slice(-4)`);
   await press(a, "I saved it");
+  await asks(a, "Is it there?");
+  await a.ev(`(document.querySelector("dialog.mfk[open] input").value = ${J(end)}, true)`);
+  await press(a, "Go on");
   ok(true, "a: signed in, no My files yet: made without a question, and its recovery sheet shown");
   await a.until(`(${PLACE})?.label === "My files" && (${PLACE}).line === "saved"`, 30000);
   const p1 = await line(a);
@@ -123,17 +132,28 @@ try {
   await a.until(`!document.querySelector("#side-files-body .ft-notice") && (${PLACE}).line === "saved"`, 30000);
   ok((await a.ev(`document.querySelector("#toast")?.textContent ?? ""`)).startsWith("Moved 2 files into My files"), "a: moved: the notice gone, said, the line back to saved");
 
+  // (the notebook opened before, still open: its own head says so too, not only that of a file opened since)
+  const open0 = await a.ev(`${headOf("early.ipynb")}?.querySelector(".place-where").textContent.trim() ?? null`);
+  ok(early === "· This browser · /" && open0 === "· My files · /", "a: a notebook that was open as My files came on says where it is now", { early, open0 });
   const w1 = await where(a, "before.txt");
   ok(w0 === "· This browser · /" && w1 === "· My files · /", "a: a file open beside the chat is where Files says it is: This browser, and My files once it's on", { w0, w1 });
 
   {
     const HEAD = `[...document.querySelectorAll("#artifacts .place-head")].find((h) => h.offsetParent !== null)`, NAME = (n) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.querySelector(".ft-name")?.textContent === ${J(n)})`;
-    const shown = async (n) => { await a.ev(`(${NAME(n)}.click(), true)`); await a.until(`${HEAD}?.querySelector(".place-name").textContent === ${J(n)}`, 20000); return a.ev(`${HEAD}.querySelector(".place-where").textContent.trim()`); };
+    const shown = async (n) => { await a.ev(`(${NAME(n)}.click(), true)`); await a.until(`!!${headOf(n)}`, 20000); return a.ev(`${HEAD}.querySelector(".place-where").textContent.trim()`); };
     const on = await shown("early.ipynb"), chip = await a.ev(`document.querySelector("#chip80 .chip-place").textContent`);
     // (run, so that it's the same one that goes on under its new name)
-    await a.until(`(() => { const t = [...document.querySelectorAll("#artifacts .cell textarea")].find((x) => x.value === "6 * 7"); t?.focus(); return !!t; })()`, 20000);
+    // (clicked, as a person does: while the notebook still opens, only that keeps the focus there, page/pane-hosts.ts)
+    const six = `[...document.querySelectorAll("#artifacts .cell textarea")].find((x) => x.value === "6 * 7" && x.offsetParent)`;
+    await a.until(`!!${six}`, 20000);
+    const at = await a.ev(`(() => { const t = ${six}; t.scrollIntoView({ block: "nearest" }); const r = t.getBoundingClientRect(); return [r.x + Math.min(40, r.width / 2), r.y + r.height / 2]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await a.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
+    await a.until(`(() => { const t = ${six}; if (!t || document.activeElement !== t) return false; window.__ranIn = t.closest(".cell"); return true; })()`, 20000);
     for (const type of ["keyDown", "keyUp"]) await a.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
-    await a.until(`[...document.querySelectorAll("#artifacts .cell")].some((c) => /\\b42\\b/.test(c.innerText))`, 60000);
+    await a.until(`[...document.querySelectorAll("#artifacts .cell")].some((c) => /\\b42\\b/.test(c.innerText))`, 60000).catch(async (e) => {
+      // (whether it ran: its cells, queued or running and with what in them, and whether the one the key went to is still there)
+      throw new Error(`${e.message}: ${J(await a.ev(`({ cells: [...document.querySelectorAll("#artifacts .cell")].map((c) => c.className + ": " + c.innerText.replace(/\\s+/g, " ").slice(0, 80)), same: window.__ranIn?.isConnected, closing: !!document.querySelector("#artifacts .closing"), focus: document.activeElement?.tagName + "." + document.activeElement?.className })`))}`);
+    });
     await a.ev(`(() => { const r = ${NAME("early.ipynb")}; r.focus(); r.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true })); return true; })()`);
     await a.until(`!!document.querySelector("#side-files-body input")`, 10000);
     await a.ev(`(() => { const i = document.querySelector("#side-files-body input"); i.value = "late.ipynb"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); return true; })()`);
@@ -202,6 +222,31 @@ try {
       return { looks: ${looks} - n, seen };
     })()`);
     ok(quiet.looks >= 1 && quiet.seen.length === 0 && (await line(b)).line === "saved", "b: a look that finds nothing changes nothing in the tree", quiet);
+  }
+
+  // ---- a text and a notebook changed on both while both are offline, in different places: put together, and no copy
+  {
+    // (a notebook made, or written over as it is there; its cells read as "id:code")
+    const nb = (P, cells) => P.ev(`(async () => { const p = "/both.ipynb", content = { mode: "python", cells: ${J(cells.map(([id, code]) => ({ id, code })))} };
+      if (!(await ${W}.stat(p))) await ${W}.create(p, { content }); else { const r = await ${W}.read(p); await ${W}.write(p, { ...r.content, cells: content.cells }, { base: r.rev }); } return true; })()`);
+    const cellsOf = (P) => P.ev(`${W}.read("/both.ipynb").then((r) => r.content.cells.map((c) => c.id + ":" + c.code).join(" "), (e) => String(e))`);
+    const names = (P) => P.ev(`${W}.list("/").then((l) => l.map((e) => e.path ?? "/" + e.name).filter((p) => /both/.test(p)).sort())`);
+    await put(a, "/both.txt", "one\ntwo\nthree\nfour\nfive\n");
+    await nb(a, [["p", "x = 1"], ["q", "y = 2"]]);
+    await b.until(`Promise.all(["/both.txt", "/both.ipynb"].map((p) => ${W}.stat(p))).then((l) => l.every(Boolean))`, 30000);
+    await b.until(`(${PLACE}).line === "saved"`, 30000);
+    for (const P of [a, b]) { await offline(P, true); await P.until(`navigator.onLine === false`); }
+    await put(a, "/both.txt", "ONE\ntwo\nthree\nfour\nfive\n");
+    await nb(a, [["p", "x = 10"], ["q", "y = 2"]]);
+    await put(b, "/both.txt", "one\ntwo\nthree\nfour\nFIVE\nsix\n");
+    await nb(b, [["p", "x = 1"], ["q", "y = 2"], ["r", "z = 3"]]);
+    for (const P of [a, b]) { await offline(P, false); await P.until(`(${PLACE}).line === "saved"`, 30000); }
+    const all = `${W}.read("/both.txt").then((r) => new TextDecoder().decode(r.content) === ${J("ONE\ntwo\nthree\nfour\nFIVE\nsix\n")})`;
+    for (const P of [a, b]) await P.until(all, 30000).catch(() => {});
+    const now = [];
+    for (const P of [a, b]) now.push([await names(P), await get(P, "/both.txt"), await cellsOf(P)]);
+    const want = [["/both.ipynb", "/both.txt"], "ONE\ntwo\nthree\nfour\nFIVE\nsix\n", "p:x = 10 q:y = 2 r:z = 3"];
+    ok(J(now) === J([want, want]), "a text and a notebook changed on both devices offline, in different places: both have both changes, and no conflict copy", now);
   }
 
   // ---- sign out with a change not in Cloud yet: asked; staying keeps the page and the change
@@ -303,6 +348,33 @@ try {
     await c.send("Page.close").catch(() => {});
   }
 
+  // (✎ Edit or View, there once the file is read; the head's Copy address and Reload, there before, are drawn as it is)
+  const MODE = `[...document.querySelectorAll('#artifacts .mode-toggle:not(.place-copy, .place-reload)')].find((x) => !x.hidden && x.offsetParent !== null)`;
+
+  // ---- a page left open across another account's time here (it heard nothing of it): what is typed there isn't saved, and it says so
+  {
+    const c = await tab(0); // (a tab of its own)
+    await c.send("Page.bringToFront");
+    const ROW = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === "browser" && r.querySelector('.ft-name')?.textContent === "left-open.txt")`, TA = `document.querySelector('#artifacts textarea.code-edit')`;
+    await put(c, "/left-open.txt", "as it was");
+    await c.until(`!!${ROW}`, 10000);
+    await c.ev(`(${ROW}.click(), true)`);
+    await c.until(`[...document.querySelectorAll('#artifacts .place-head')].some((h) => h.offsetParent !== null && h.textContent.startsWith("left-open.txt"))`, 20000);
+    await c.until(`!!${MODE}`, 20000);
+    await c.ev(`(() => { const t = ${MODE}; if (t.textContent !== "View") t.click(); return true; })()`);
+    await c.until(`!!${TA}`);
+    const COUNT = "sagebrush-signed-in-count", count = await c.ev(`localStorage.getItem(${J(COUNT)})`);
+    await c.ev(`(localStorage.setItem(${J(COUNT)}, Date.now() + 1000 + " somebody-else 1"), ${TA}.value += ", and more", ${TA}.dispatchEvent(new Event("input")), true)`);
+    await quiet(c.until(`/another account was signed in here/.test(document.querySelector("#artifacts").innerText + (document.querySelector("#toast")?.innerText ?? ""))`, 10000));
+    const now = await c.ev(`({ typed: ${TA}?.value ?? null, says: [...document.querySelectorAll('#artifacts .saved, #artifacts .pane-bar, #toast')].filter((x) => !x.hidden).map((x) => x.textContent) })`);
+    now.file = await get(a, "/left-open.txt"); // (the other tab's: this page may have let go of its files by now)
+    ok(now.typed === "as it was, and more" && now.file === "as it was" && now.says.some((x) => /another account was signed in here/.test(x)), "a: a file typed in on a page left open across another account's time here: not saved, the page says so, and the text is still there to copy", now);
+    await c.ev(`(localStorage.setItem(${J(COUNT)}, ${J(count)}), ${TA}.dispatchEvent(new Event("input")), true)`);
+    await quiet(c.until(`[...document.querySelectorAll('#artifacts .saved')].some((x) => x.offsetParent !== null && x.textContent === "Saved")`, 15000));
+    await c.send("Page.close").catch(() => {});
+    await a.send("Page.bringToFront");
+  }
+
   // ---- an open file's edit that couldn't be saved: Sign out keeps it as a copy
   {
     const ROW = (name) => `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === "browser" && !r.classList.contains('ft-place') && r.querySelector('.ft-name')?.textContent === ${J(name)})`;
@@ -313,8 +385,8 @@ try {
     await a.ev(`(${ROW("stale.txt")}.click(), true)`);
     // (its own head: the file opened earlier has a button and a "Saved" too)
     await a.until(`[...document.querySelectorAll('#artifacts .place-head')].some((h) => h.offsetParent !== null && h.textContent.startsWith("stale.txt"))`, 20000);
-    await a.until(`[...document.querySelectorAll('#artifacts .mode-toggle')].some((t) => !t.hidden && t.offsetParent !== null) && [...document.querySelectorAll('#artifacts .saved')].some((s) => s.textContent === "Saved")`, 20000);
-    await a.ev(`(() => { const t = [...document.querySelectorAll('#artifacts .mode-toggle')].find((x) => !x.hidden && x.offsetParent !== null); if (t.textContent !== "View") t.click(); return true; })()`);
+    await a.until(`!!${MODE} && [...document.querySelectorAll('#artifacts .saved')].some((s) => s.textContent === "Saved")`, 20000);
+    await a.ev(`(() => { const t = ${MODE}; if (t.textContent !== "View") t.click(); return true; })()`);
     await a.until(`!!document.querySelector('#artifacts textarea.code-edit')`);
     // (changed elsewhere as it's typed in, before that is saved: an edit made after such a change goes on top of it)
     await a.ev(`(() => { const ta = document.querySelector('#artifacts textarea.code-edit'); ta.value += " plus my edit"; ta.dispatchEvent(new Event("input")); return ${W}.putFile("/stale.txt", new TextEncoder().encode("changed elsewhere")).then(() => true); })()`);
