@@ -1,0 +1,269 @@
+[7 8 9]
+[4 5 6]
+[1 2 3]
+[1 2 3]
+[4 5 6]
+[7 8 9]
+[3 2 1]
+[6 5 4]
+[9 8 7]
+[ 1  2  3]
+[14 25 36]
+[ 7  8  9]
+[ 1  2  3]
+[44 55 66]
+[ 7  8  9]
+[-2  2  3]
+[-2  5  6]
+[-2  8  9]
+[1 2 3]
+[0 0 0]
+[7 8 9]
+[ 1  2  9]
+[ 4  5 18]
+[ 7  8 27]
+[1 2 3]
+[7 8 9]
+[1 3]
+[4 6]
+[7 9]
+[1 2 3]
+[4 5 6]
+[7 8 9]
+[7 8 9]
+[4 5 6]
+[1 2 3]
+[8 7 9]
+[5 4 6]
+[2 1 3]
+[      8       7       9]
+[8000005 7000004 9000006]
+[      2       1       3]
+[1 2 3]
+[4 5 6]
+[7 8 9]
+[-1 -4 -1]
+[ 4 10 -2]
+[ 7 16 -5]
+[ 4 10 -2]
+[ 7 16 -5]
+[ 4 10]
+[ 7 16]
+[1 2 3]
+[4 5 6]
+[7 8 9]
+[  1   w]
+[  w   0]
+[  w   w]
+[  0 w^2]
+[  w   1]
+[w^2   0]
+[  0 w^2]
+[  1/2     1     3]
+[    0 -2/15     2]
+[ 1/2    1 13/4]
+[   0 -1/3    5]
+[   0 -1/3    5]
+[ 1/2    1    3]
+[1 2]
+[0 5]
+[3 6]
+[3 4]
+[ 1  2  3]
+[ 6  9 12]
+[ 7  8  9]
+[2 4 6]
+[4 5 6]
+[7 8 9]
+[ 1  2  3]
+[ 6  9 12]
+[ 7  8  9]
+[3 6 9]
+[4 5 6]
+[7 8 9]
+AlgMatElt
+ModMatRngElt
+ModMatRngElt
+[3]
+[6]
+ModMatRngElt
+10000000000000000000100000000000000000000
+1000000000000000000000000000000000000000000000
+[5]
+[15]
+[3 2 1]
+[1 2 5]
+[2 4 6]
+[1 3]
+
+>> SwapRows(A, 1, 4);
+           ^
+Runtime error in 'SwapRows': Value for row number 2 (4) should be in the range 
+[1..3]
+
+
+>> SwapRows(A, 0, 4);
+           ^
+Runtime error in 'SwapRows': Value for row number 1 (0) should be in the range 
+[1..3]
+
+
+>> SwapColumns(A, 4, 1);
+              ^
+Runtime error in 'SwapColumns': Value for column number 1 (4) should be in the 
+range [1..3]
+
+
+>> AddRow(A, 1, 1, 4);
+         ^
+Runtime error in 'AddRow': Value for row number 2 (4) should be in the range 
+[1..3]
+
+
+>> AddRow(A, 1, -1, 2);
+         ^
+Runtime error in 'AddRow': Value for row number 1 (-1) should be in the range 
+[1..3]
+
+
+>> AddColumn(A, 1, 5, 1);
+            ^
+Runtime error in 'AddColumn': Value for column number 1 (5) should be in the 
+range [1..3]
+
+
+>> MultiplyRow(A, 2, 4);
+              ^
+Runtime error in 'MultiplyRow': Value for row number (4) should be in the range 
+[1..3]
+
+
+>> MultiplyColumn(A, 2, 0);
+                 ^
+Runtime error in 'MultiplyColumn': Value for column number (0) should be in the 
+range [1..3]
+
+
+>> RemoveRow(A, 4);
+            ^
+Runtime error in 'RemoveRow': Argument 2 (4) should be in the range [1 .. 3]
+
+
+>> RemoveColumn(A, 0);
+               ^
+Runtime error in 'RemoveColumn': Argument 2 (0) should be in the range [1 .. 3]
+
+
+>> AddRow(A, 1/2, 1, 2);
+         ^
+Runtime error in 'AddRow': Arguments are not compatible
+Argument types given: AlgMatElt[RngInt], FldRatElt, RngIntElt, RngIntElt
+
+
+>> MultiplyRow(A, 1.5, 1);
+              ^
+Runtime error in 'MultiplyRow': Arguments are not compatible
+Argument types given: AlgMatElt[RngInt], FldReElt, RngIntElt
+
+
+>> MultiplyRow(Q, 2.0, 1);
+              ^
+Runtime error in 'MultiplyRow': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], FldReElt, RngIntElt
+
+
+>> AddRow(G, 1/7, 1, 2);
+         ^
+Runtime error in 'AddRow': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], FldRatElt, RngIntElt, RngIntElt
+
+
+>> AddRow(G, w, 1, 2);
+         ^
+Runtime error in 'AddRow': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], FldFinElt, RngIntElt, RngIntElt
+
+
+>> AddRow(A, 1/2, 1, 9);
+         ^
+Runtime error in 'AddRow': Arguments are not compatible
+Argument types given: AlgMatElt[RngInt], FldRatElt, RngIntElt, RngIntElt
+
+
+>> MultiplyRow(A, "a", 1);
+              ^
+Runtime error in 'MultiplyRow': Bad argument types
+Argument types given: AlgMatElt[RngInt], MonStgElt, RngIntElt
+
+
+>> SwapRows(A, 1);
+           ^
+Runtime error in 'SwapRows': Bad argument types
+Argument types given: AlgMatElt[RngInt], RngIntElt
+
+
+>> SwapRows(A, 1, 2, 3);
+           ^
+Runtime error in 'SwapRows': Bad argument types
+Argument types given: AlgMatElt[RngInt], RngIntElt, RngIntElt, RngIntElt
+
+
+>> SwapRows([1, 2], 1, 2);
+           ^
+Runtime error in 'SwapRows': Bad argument types
+Argument types given: SeqEnum[RngIntElt], RngIntElt, RngIntElt
+
+
+>> AddRow(A, 1, 2);
+         ^
+Runtime error in 'AddRow': Bad argument types
+Argument types given: AlgMatElt[RngInt], RngIntElt, RngIntElt
+
+
+>> RemoveRow(A, 1, 2);
+            ^
+Runtime error in 'RemoveRow': Bad argument types
+Argument types given: AlgMatElt[RngInt], RngIntElt, RngIntElt
+
+
+>> B := A; SwapRows(~B, 1, 4);
+                   ^
+Runtime error in 'SwapRows': Value for row number 2 (4) should be in the range 
+[1..3]
+
+
+>> B := A; AddColumn(~B, 1/3, 1, 2);
+                    ^
+Runtime error in 'AddColumn': Arguments are not compatible
+Argument types given: AlgMatElt[RngInt] ~, FldRatElt, RngIntElt, RngIntElt
+
+
+>> B := A; RemoveRow(~B, 7);
+                    ^
+Runtime error in 'RemoveRow': Argument 2 (7) should be in the range [1 .. 3]
+
+
+>> SwapRows(~never, 1, 2);
+           ^
+Runtime error in 'SwapRows': Argument 1 has not been initialized
+Argument types given: *nothing ~, RngIntElt, RngIntElt
+
+
+>> MultiplyColumn(~never, 1, 2);
+                 ^
+Runtime error in 'MultiplyColumn': Argument 1 has not been initialized
+Argument types given: *nothing ~, RngIntElt, RngIntElt
+
+
+>> RemoveRow(~never, 1);
+            ^
+Runtime error in 'RemoveRow': Argument 1 has not been initialized
+Argument types given: *nothing ~, RngIntElt
+
+[1 2 3]
+[4 5 6]
+[7 8 9]
+[ 1/2    1    3]
+[   0 -1/3    5]
+[1 2]
+[3 4]

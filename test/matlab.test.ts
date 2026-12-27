@@ -552,11 +552,14 @@ test("histcounts, histogram and discretize take only edges that are fully determ
   ]);
 });
 
-test("colon counts a range's second half back from its end, as MATLAB's output shows: (0:0.1:0.5)(4) is exactly 0.3", () => {
+test("a range's elements are a + k*d: no element of 0:0.1:1 is 0.3, as the documentation of find prints, and the last one is b", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c",
-    "x = 0:0.1:0.5; fprintf('%d %d %d\\n', x(4) == 0.3, x(end) == 0.5, numel(x));"], { encoding: "utf8" });
-  assert.equal(out.trim(), "1 1 6");
+    "y = 0:0.1:1; fprintf('%d %d %d\\n', size(find(y == 0.3)), find(abs(y - 0.3) < 0.001)); " +
+    // (a known difference: element 4 of this range is exactly 0.3 in output recorded from MATLAB, matlab-tests/run.py's KNOWN.
+    //  Here it is 0 + 3*0.1 = 0.30000000000000004: the documentation gives no rule for the last digit, so the rule is our own)
+    "x = 0:0.1:0.5; fprintf('%d %d %d\\n', x(4) == 3 * 0.1, x(end) == 0.5, numel(x));"], { encoding: "utf8" });
+  assert.equal(out.trim(), "1 0 4\n1 1 6");
 });
 
 test("rank-deficient least squares: the published examples' tolerances and basic solutions", () => {
@@ -2482,7 +2485,7 @@ test("edge values from the catalog probe: rem(x, 0), prod of complex, polyval wi
     "disp(sprintf('%5.2f|', 'ab'))", show("mode(zeros(1, 0))"), show("max([1 5; 7 2], [], 'all')"),
     show("prod(complex(zeros(1, 0)))"), show("prod(complex(zeros(0, 3)))"), show("prod(complex(zeros(3, 0)), 2)"), show("prod([1+2i 3; 2 1i], 2)"),
     show("max([1 NaN 3], 'omitnan')"), show("min([4 NaN 2], 'omitnan')"),
-  ].join("\n")), ["0", "0", "char [1 1] '1'", "char [1 0] ''", "double [1 1] NaN", "[0 0]", "single [1 1] 2", "int8 [1 2] [100 127]",
+  ].join("\n")), ["0", "0", "char [1 1] '1'", "char [1 0] char(zeros(1,0))", "double [1 1] NaN", "[0 0]", "single [1 1] 2", "int8 [1 2] [100 127]",
     "97.00|98.00|", "double [1 1] NaN", "double [1 1] 7",
     "double [1 1] 1", "double [1 3] [1 1 1]", "double [3 1] [1;1;1]", "double [2 1] [3+6i;0+2i]",
     "double [1 1] 3", "double [1 1] 2"]);
@@ -2571,7 +2574,7 @@ test("polyval, conv and interp1 in single: a double query distance stays double,
     "y = polyval(single([1 0]), single(3), [], [1 2]); disp(sprintf('%s %.17g', class(y), y))",
     "try, y = conv(single(ones(1, 5000)), single(ones(1, 5000))); catch e, disp(e.message), end",
     "try, y = polyval(single(ones(1, 5000)), single(ones(1, 5000))); catch e, disp(e.message), end",
-    "try, y = interp1([1 2], single(ones(2, 5000)), ones(1, 5000)); catch e, disp(e.message), end",
+    "try, y = interp1([1 2], single(ones(2, 5000)), ones(1, 5000)); disp(all(y(:) == 1) && isequal(size(y), [5000 5000])); catch e, disp(e.message), end",
     "try, y = interp1([1 2], ones(2, 1000), ones(1, 1001), 'pchip'); catch e, disp(e.message), end",
     "disp(sprintf('%.6f', interp1([1 2 3], [4 5 7], 1.5, 'makima')))",
     "try, y = interp1([1:1000 Inf], 1:1001, 1.5, 'spline'); catch e, disp(e.message), end",
@@ -2584,13 +2587,13 @@ test("polyval, conv and interp1 in single: a double query distance stays double,
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), ["single 1.5000001192092896", "single 1",
     "conv of single vectors of 5000 and 5000 elements is not supported in Sagebrush: too much work.",
     "polyval of a single polynomial with 5000 coefficients at 5000 points is not supported in Sagebrush: too much work.",
-    "interp1 at 5000 query points for 5000 columns of values is not supported in Sagebrush: too much work.",
+    "1" /* a large linear interp1, single as double, is computed */,
     "interp1's 'pchip' method at 1001 query points for 1000 columns of values is not supported in Sagebrush: too much work.",
     "4.384375"  /* the page's formula: slopes 0.375 and 1.3, so 4.5 + (0.375 - 1.3)/8 */,
     "interp1's 'spline' method with 1001 sample points for 1 column of values is not supported in Sagebrush: its dense solve would be too much work.",
     "interp1's 'spline' method with 1000 sample points for 1 column of values is not supported in Sagebrush: its dense solve would be too much work.",
     "interp1's 'pchip' method with 1000001 sample points for 1 column of values is not supported in Sagebrush: too much work.",
-    "6.25", "[4500 4500]", "1", "[1 2 3 3]", "[9 4.5 9 9]"]);
+    "6.25", "[4500 4500]", "1", "[1 2 3 3]", "[9 4.5 NaN 9]"]);
 });
 
 test("spline and pchip refuse, before setting up slopes, more data sites times rows than they can set up, and splines whose dense solve (with a site that is not finite) would be too much work", () => {

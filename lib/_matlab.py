@@ -1408,6 +1408,8 @@ def _solve(A, B, eps=_EPS, near=False):
         raise _err("Matrix dimensions must agree.", "MATLAB:dimagree")
     if not (A.size and B.size and np.all(np.isfinite(A)) and (_extreme(A) or _extreme(B))):
         return _solve1(A, B, 0, eps, near)
+    if m != n:
+        return _solve_rectangular(A, B, near)
     # (values near the ends of the double range: a right-hand side whose solution comes out Inf or NaN is solved again,
     # by itself, with A and it scaled by powers of two; every other solution is kept, as scaling could round A's
     # smallest values, unless the elimination overflowed without a trace: 1/Inf is 0)
@@ -1432,6 +1434,24 @@ def _solve(A, B, eps=_EPS, near=False):
                 again = True
                 more += w
     _give(more if again else notes)
+    return X
+
+
+def _solve_rectangular(A, B, near):
+    """A \\ B for a rectangular A, where A or B has values near the ends of the double range. A and B are taken as they
+    are, as scaling would round the smallest entries of a right-hand side beside its large ones. Only where Q R or Q' B
+    overflowed (its columns of X are NaN) those columns are solved again, with A's and then also the column's own largest
+    value brought to 2^1000"""
+    X, notes = _held(_qr_solve, A, B, 0, near)
+    ka = _extreme(A)
+    for scaled in (False, True):
+        js = [j for j in range(B.shape[1]) if np.any(np.isnan(X[:, j])) and np.all(np.isfinite(B[:, j]))]
+        if js and (ka or scaled):
+            ks = [_extreme(B[:, j]) if scaled else 0 for j in js]
+            Y, notes = _held(_qr_solve, _scale2(A, ka), np.stack([_scale2(B[:, j], k) for j, k in zip(js, ks)], axis=1), ka, near)
+            for i, j in enumerate(js):
+                X[:, j] = _scale2(Y[:, i], ka - ks[i])
+    _give(notes)
     return X
 
 
@@ -1518,13 +1538,9 @@ def _col_norms(M):
 def _qr_solve(A, B, ka=0, near=False):
     """A \\ B for a rectangular A: Householder QR with column pivoting
     (Golub and Van Loan, "Matrix Computations", 5.4.1; the reflectors with
-    LAPACK's dlarfg conventions), and the basic solution, the free variables
-    0.  The rank is the number of |R(k,k)| above max(m,n) eps |R(1,1)|.
-    This formula and the basic solution were in the original
-    implementation; they are not documented, but three published examples'
-    "Rank deficient" warnings print exactly this tolerance (ones(3) by QR,
-    [1 2]/[1 0; 2 0; 1 0], and magic(8)'s first six columns), and the
-    latter two's published solutions are the basic ones Sagebrush gives.
+    LAPACK's dlarfg conventions), then the numerical rank and the basic solution, the free variables
+    0, by lib/_matlab_rank.py: the diagonal entries of R above max(m,n) eps |R(1,1)|. That is Sagebrush's rule; the
+    values printed on MathWorks' pages are the evidence.
 
     near: A's values are single, a[j] = t[j] + e[j] with |e[j]| <= u |a[j]| in each entry, u = eps('single')/2, and the
     elimination is in double. If the exact column t[k] is the combination sum c[j] t[j] of the columns chosen before,
@@ -1541,6 +1557,7 @@ def _qr_solve(A, B, ka=0, near=False):
         # (NaN or Inf in A: no meaningful factorization, so NaN, never a
         # plausible zero)
         return np.full((n, B.shape[1]), _math.nan, dtype=dt)
+    import _matlab_rank
     R = np.array(A, dtype=dt)
     Y = np.array(B, dtype=dt)
     perm = np.arange(n)
@@ -1556,7 +1573,7 @@ def _qr_solve(A, B, ka=0, near=False):
                 c = R[j - 1, j:] / R[j - 1, j - 1]
                 C[:j - 1, j:] -= np.outer(C[:j - 1, j - 1], c)
                 C[j - 1, j:] = c
-            most = most or max(m, n) * _EPS * float(np.max(norms))
+            most = most or _matlab_rank.tolerance(m, n, np.max(norms) * np.eye(k, n))
             cut = own[j:] * (j > 0) + own[:j] @ np.abs(C[:j, j:])
             while not np.all(out[j:]):
                 left = np.where(out[j:], -1.0, norms[j:])
@@ -1586,11 +1603,21 @@ def _qr_solve(A, B, ka=0, near=False):
                 perm[[j, q]] = perm[[q, j]]
                 norms[[j, q]] = norms[[q, j]]
         x = R[j:, j].copy()
+        only = np.flatnonzero(x)
+        if only.size == 1 and only[0] > 0:
+            # (one entry, below the diagonal: the rows swapped, as a reflection would add up right-hand sides' entries
+            # of any two sizes and lose the small one)
+            q = j + int(only[0])
+            for M in (R, Y):
+                M[[j, q]] = M[[q, j]]
+            x = R[j:, j].copy()
         alpha = x[0]
         xnorm = float(_col_norms(x[1:].reshape((-1, 1)))[0]) if x.size > 1 else 0.0
         if xnorm == 0 and (not cplx or alpha.imag == 0):
-            if near:
-                norms[j + 1:] = _col_norms(R[j + 1:, j + 1:])
+            # (row j leaves the columns: only the length of one with an entry there changes)
+            c = j + 1 + np.flatnonzero(R[j, j + 1:])
+            if c.size:
+                norms[c] = _col_norms(R[j + 1:, c])
             continue
         beta = -_math.copysign(_math.hypot(abs(alpha), xnorm), alpha.real)
         knt = 0
@@ -1614,21 +1641,22 @@ def _qr_solve(A, B, ka=0, near=False):
         R[j + 1:, j] = 0
         if j + 1 < n:
             norms[j + 1:] = _col_norms(R[j + 1:, j + 1:])
+    if not np.all(np.isfinite(R)):
+        # (it overflowed: _solve then takes A and B scaled)
+        return np.full((n, Y.shape[1]), _math.nan, dtype=dt)
     if near:
         r = k if r is None else r
     else:
-        d = np.abs(np.diag(R[:k, :k])) if k else np.zeros(0)
-        tol = max(m, n) * _EPS * (float(d[0]) if d.size else 0.0)
-        r = int(np.sum(d > tol))
-    if r < min(m, n):
-        # (two spaces before tol's value, as the published examples show: tol =  1.332268e-15)
+        r, tol = _matlab_rank.rank(m, n, R[:k])
+    if r < k:
+        # (the text as MathWorks' mrdivide page prints it, www.mathworks.com/help/matlab/ref/double.mrdivide.html)
         warning_("Rank deficient, rank = %d, tol =  %e." % (r, _math.ldexp(tol, -ka)))
-    Z = np.zeros((n, Y.shape[1]), dtype=dt)
-    for i in range(r - 1, -1, -1):
-        s_ = Y[i] - (R[i, i + 1:r].reshape((-1, 1)) * Z[i + 1:r]).sum(axis=0) if i + 1 < r else Y[i]
-        Z[i] = s_ / R[i, i]
     X = np.zeros((n, Y.shape[1]), dtype=dt)
-    X[perm] = Z
+    ok = np.all(np.isfinite(Y), axis=0)
+    X[:, ok] = _matlab_rank.solve(R[:k], perm, Y[:k, ok], r)
+    if not np.all(ok):
+        # (a right-hand side with NaN or Inf: NaN in its basic variables)
+        X[np.ix_(perm[:r], ~ok)] = _math.nan
     return X
 
 
@@ -2165,92 +2193,80 @@ def _scalar(v, what="value"):
     raise _err("Expected a numeric %s, not %s." % (what, class_(v)))
 
 
-def _colon_plan(a, d, b, eps=2.220446049250313e-16):
-    """a:d:b's elements, described: ("list", values) for an empty, NaN or single-element range, ("int", a, d, n)
-    for integer a and d (element k is a + k d, k = 0..n), or ("sym", a, d, n, last). This is the original
-    implementation, unchanged, and its details were not taken from a published source. One part is consistent
-    with MATLAB's observed output: the second half of the elements is counted back from the end point
-    ((0:0.1:0.5)(4) is exactly 0.3 in MATLAB, where 0 + 3*0.1 is 0.30000000000000004). The count's tolerance
-    (2 eps max(|a|, |b|)), snapping the last element to b within it, and the exact middle element (a + last)/2 are
-    not sourced and need not be MATLAB's. eps is the range's class's: a single step such as single(0.1) is that
-    much off its decimal value, and 0:0.1:1 has 11 elements in single too"""
+def _whole_range(a, d, b):
+    """how many elements a:d:b has, for whole a and d and all three at most 2^52 in magnitude (element k is then
+    a + k d, exactly); None for another range. With b's last whole number before it, b - a and d are whole numbers up to
+    2^53, whose rounded quotient has the exact one's floor"""
+    if a % 1 == 0 and d % 1 == 0 and -4503599627370496.0 <= a <= 4503599627370496.0 and \
+            -4503599627370496.0 <= b <= 4503599627370496.0 and -4503599627370496.0 <= d <= 4503599627370496.0:
+        if d > 0:
+            return int((_math.floor(b) - a) // d) + 1 if a <= b else 0
+        return int((_math.ceil(b) - a) // d) + 1 if d < 0 and a >= b else 0
+    return None
+
+
+# (the latest ranges described by lib/_matlab_colon.py: a loop's body often makes the same one again)
+_colon_seen = {}
+
+
+def _colon_plan(a, d, b, single=False):
+    """the description of a:d:b by lib/_matlab_colon.py, which says how its elements are found; None for a NaN operand
+    (d not 0): Sagebrush's rule, one element, NaN, as the number of elements is undefined"""
     if a != a or d != d or b != b:
-        return ("list", [_math.nan])
-    if d == 0 or (a < b and d < 0) or (b < a and d > 0):
-        return ("list", [])
-    if _math.isinf(a) or _math.isinf(b) or _math.isinf(d):
-        if _math.isinf(d) and not _math.isinf(a):
-            return ("list", [a])
-        raise _err("Maximum variable size allowed by the program is exceeded.")
-    if a == _math.floor(a) and d == _math.floor(d):
-        return ("int", a, d, int(_math.floor((b - a) / d)))
-    if a == b:
-        return ("list", [a])  # (and no a + b below, which may overflow)
-    n = int(round((b - a) / d))
-    tol = 2.0 * 2.220446049250313e-16 * max(abs(a), abs(b))
-    if eps > 1e-10:
-        # (single: as far as a, n steps and b can be off their decimal values by rounding to single)
-        tol = max(tol, min(eps / 2 * (abs(a) + abs(n * d) + abs(b)), abs(d) / 32))
-    sig = 1.0 if d > 0 else -1.0
-    if sig * (a + n * d - b) > tol:
-        n -= 1
-    if n == 0:
-        return ("list", [a])
-    last = a + n * d
-    if abs(last - b) <= tol:
-        last = b
-    return ("sym", a, d, n, last)
+        if d != 0:
+            return None
+    key = (a, d, b, single)
+    p = _colon_seen.get(key)
+    if p is None:
+        import _matlab_colon
+        try:
+            p = _matlab_colon.plan(a + 0.0, d, b, single)
+        except ValueError as e:
+            raise _err(str(e))
+        if len(_colon_seen) >= 16:
+            _colon_seen.clear()
+        _colon_seen[key] = p
+    return p
 
 
 def _colon_iter(a, d, b):
-    """a:d:b's elements one by one, for a for loop: nothing of the range is made"""
-    plan = _colon_plan(a, d, b)
-    if plan[0] == "list":
-        yield from plan[1]
-        return
-    if plan[0] == "int":
-        _, a, d, n = plan
-        for k in range(n + 1):
+    """a:d:b's elements one by one, for a for loop: nothing of the range is made but a block at a time"""
+    n = _whole_range(a, d, b)
+    if n is not None:
+        for k in range(n):
             yield a + k * d
         return
-    _, a, d, n, last = plan
-    half = n // 2
-    for k in range(n + 1):
-        if n % 2 == 0 and k == half:
-            yield (a + last) / 2
-        elif k <= half:
-            yield a + k * d
-        else:
-            yield last - (n - k) * d
+    p = _colon_plan(a, d, b)
+    if p is None:
+        yield _math.nan
+        return
+    if p.short is None:
+        import _matlab_colon
+        if p.n > 64:
+            for part in _matlab_colon.blocks(p, 64):
+                yield from part.tolist()
+            return
+        # (kept with the description: an inner loop runs through the same few numbers many times)
+        p.short = _matlab_colon.array(p).tolist()
+    yield from p.short
 
 
-def _colon_array(a, d, b, eps=2.220446049250313e-16):
-    """a:d:b's elements as a float64 vector, made under _made: admitted against the host's memory first (the vector,
-    and for a non-integer step the half-length vectors it is computed from), and refused at 5 GB or more as MATLAB
-    refuses it; computed in place, each element as _colon_iter gives it"""
-    plan = _colon_plan(a, d, b, eps)
-    if plan[0] == "list":
-        return np.array(plan[1], dtype=np.float64)
-    n = plan[3]
-    if plan[0] == "int":
-        with _made((1, n + 1), 8):
-            v = np.arange(n + 1, dtype=np.float64)
-            v *= plan[2]
-            v += plan[1]
+def _colon_array(a, d, b, single=False):
+    """a:d:b's elements as a float64 vector, made under _made: admitted against the host's memory first, and refused at
+    5 GB or more as MATLAB refuses it"""
+    n = _whole_range(a, d, b)
+    if n is not None:
+        with _made((1, n), 8):
+            v = np.arange(n, dtype=np.float64)
+            v *= d
+            v += a
             return v
-    _, a, d, n, last = plan
-    half = n // 2
-    with _made((1, n + 1), 8, copies=2):
-        v = np.empty(n + 1, dtype=np.float64)
-        # (the first half a + k d, k = 0..half; the second counted back from the end, last - k d)
-        k = np.arange(half + 1, dtype=np.float64)
-        k *= d
-        np.add(k, a, out=v[:half + 1])
-        np.subtract(last, k, out=k)
-        v[n - half:][::-1] = k
-        if n % 2 == 0:
-            v[half] = (a + last) / 2
-        return v
+    p = _colon_plan(a, d, b, single)
+    if p is None:
+        return np.array([_math.nan])
+    import _matlab_colon
+    with _made((1, p.n), 8):
+        return _matlab_colon.array(p)
 
 
 def colon(a, b, c=None):
@@ -2290,7 +2306,7 @@ def colon(a, b, c=None):
         _, lo, hi = _INTS[cls]
         if not all(lo <= v <= hi for v in (ops[0], ops[2])):
             raise _err("Colon operands must be in the range of the data type.", "MATLAB:colon:operandsNotInRange")
-    vals = _colon_array(*ops, 2.0 ** -23) if cls == "single" else _colon_array(*ops)
+    vals = _colon_array(*ops, cls == "single")
     arr = vals.reshape((vals.size, 1))
     if ischar:
         return Char(arr)
@@ -3014,12 +3030,12 @@ class Function:
         self.varargin = varargin
         self.varargout = varargout
 
-    def call(self, nargout, args):
+    def call(self, nargout, args, fresh=False):
         if nargout > self.nout and not self.varargout and not (nargout == 1 and self.nout == 0):
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
-        if _globals:
-            # (an argument that may be a global's value, or part of one: global_own looks when the function changes a
-            # global in place, and makes the change to a copy)
+        if (_globals or _persistents) and not fresh:
+            # (an argument that may be a global's or a persistent variable's value, or part of one: global_own looks
+            # when the function changes one in place, and makes the change to a copy)
             held = [a for a in args if type(a) not in _PLAIN]
             if held:
                 _lent.append((held, set()))
@@ -3033,6 +3049,9 @@ class Function:
         return "<function %s>" % self.name
 
 
+_lend = Function.call
+
+
 def jit(fun, tree, names, look):
     """The function fun was marked %#jit: its calls go through the compiler (src/jit/matlab-dispatch.ts), which runs
     fun.f where it has no code for them. tree: its syntax tree, names: the Python names of its file's functions, both
@@ -3042,25 +3061,33 @@ def jit(fun, tree, names, look):
     def builtin(name):
         return look(name) is _B.get(name, _MISS)
 
-    fun.f = _mjit.mark(fun, fun.f, fun.name, tree, names or "", builtin, _jit_admit)
+    fun.f = _mjit.mark(fun, fun.f, fun.name, tree, names or "", builtin, _jit_admit, _jit_range)
 
 
 def _jit_admit(need):
     _admit_bytes(need, "An array")
 
 
+def _jit_range(a, d, b):
+    """the elements of a:d:b, a column as stored, for a compiled loop over a range that is not of whole numbers"""
+    return _colon_array(a, d, b).reshape((-1, 1))
+
+
 class Anon:
     """An anonymous function @(x) ...: its parameters' count and its text."""
     __slots__ = ("f", "text", "n")
+    nout, varargout = 0, True
 
     def __init__(self, f, text, n):
         self.f = f
         self.text = text
         self.n = n
 
-    def call(self, nargout, args):
+    def call(self, nargout, args, fresh=False):
         if len(args) > self.n:
             raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+        if (_globals or _persistents) and not fresh:
+            return _lend(self, nargout, args)
         return self.f(nargout, *args)
 
 
@@ -3454,8 +3481,9 @@ def bare(v, name, show):
     return NOVAL
 
 
-def paren(obj, args, nargout=1):
-    """obj(args): a call, or indexing (nargout True: one value, the base of a further index, which may be a Pend)"""
+def paren(obj, args, nargout=1, fresh=False):
+    """obj(args): a call, or indexing (nargout True: one value, the base of a further index, which may be a Pend). fresh:
+    no argument is a global's or a persistent variable's value, or part of one (Function.call)"""
     t = type(obj)
     if t is np.ndarray and nargout <= 1:
         # (fast paths: one element, by one or two scalar subscripts)
@@ -3492,7 +3520,7 @@ def paren(obj, args, nargout=1):
             if a is COLON:
                 # (a function gets a bare colon as the character ':')
                 args = [Char(":") if b is COLON else b for b in args]
-        r = obj.call(nargout, args)
+        r = obj.call(nargout, args, True) if fresh and (t is Function or t is Anon) else obj.call(nargout, args)
         if nargout == 1 and r is NOVAL:
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
         return r
@@ -3511,9 +3539,9 @@ def paren(obj, args, nargout=1):
 call = paren
 
 
-def paren_r(args, obj, nargout=1):
-    """paren(obj, args, nargout) with the arguments evaluated first: a named function's call (src/matlab.ts)"""
-    return paren(obj, args, nargout)
+def paren_r(args, obj, nargout=1, fresh=False):
+    """paren(obj, args, nargout, fresh) with the arguments evaluated first: a named function's call (src/matlab.ts)"""
+    return paren(obj, args, nargout, fresh)
 
 
 def _not_local(name):
@@ -3711,15 +3739,24 @@ def _holds(v, ids):
 def global_own(name):
     """a global's value to change in place: a copy of it while a running function holds it, or part of it, as an
     argument (looked for once in each call)"""
-    v = global_get(name)
+    return _own_in(_globals, name, global_get(name), name)
+
+
+def persistent_own(fname, name):
+    """global_own for a persistent variable"""
+    v = persistent_get(fname, name)
+    return _own_in(_persistents[fname], name, v, (fname, name))
+
+
+def _own_in(d, name, v, key):
     if _lent and type(v) not in _PLAIN:
         ids = set()
         for held, seen in _lent:
-            if name not in seen:
-                seen.add(name)
+            if key not in seen:
+                seen.add(key)
                 ids.update(map(id, held))
         if ids and _holds(v, ids):
-            v = _globals[name] = cp(v)
+            v = d[name] = cp(v)
     return v
 
 
@@ -4309,7 +4346,7 @@ def field(obj, name):
         return _cd().value(_pend(obj, "f", name))
     vals = field_cs(obj, name)
     if not vals:
-        raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
+        raise _err("One value is needed here, but this {} or . index selects none.")
     return vals[0]
 
 
@@ -10710,70 +10747,40 @@ def int2str_(x):
     return num2str_(x)
 
 
-def _mat2str_num(x, prec, cls):
-    if cls == "logical":
-        return "true" if x else "false"
-    if type(x) is complex or isinstance(x, complex):
-        z = complex(x)
-        re_ = _mat2str_num(z.real, prec, "double")
-        im = _mat2str_num(z.imag, prec, "double")
-        if not im.startswith("-"):
-            im = "+" + im
-        return re_ + im + "i"
-    x = float(x)
-    if x != x:
-        return "NaN"
-    if x == _math.inf:
-        return "Inf"
-    if x == -_math.inf:
-        return "-Inf"
-    # (a zero is 0, its sign dropped: mat2str(-0) is '0', observed MATLAB R2026b, 2026-11-21)
-    s = "%.*g" % (prec, x if x != 0 else 0.0)
-    return s
-
-
 @_bs("mat2str")
 def mat2str_(x, *opts):
-    prec = 15
-    withclass = False
+    """mat2str(X), mat2str(X, n), mat2str(X, 'class') and mat2str(X, n, 'class'): the text is lib/_matlab_mat2str.py's"""
+    import _matlab_mat2str
+    prec, withclass = None, False
     for o in opts:
         if _istext(o):
-            withclass = _text(o) == "class"
+            if _text(o) != "class":
+                raise _err("mat2str: the option after the matrix is 'class' or a number of digits, not '%s'." % _text(o))
+            withclass = True
         else:
-            prec = _int_arg(o)
-    t = type(x)
-    if t is Char:
-        rows = x.rows() if x.a.size else []
-        if len(rows) == 1:
-            return Char("'" + rows[0].replace("'", "''") + "'")
-        if not rows:
-            return Char("''")
-        return Char("[" + ";".join("'" + r.replace("'", "''") + "'" for r in rows) + "]")
-    if t is Str:
-        return Char('"' + x.s.replace('"', '""') + '"' if x.s is not None else "string(missing)")
-    if t is StrArr and len(x.shape) == 2 and x.a:
-        items = [mat2str_(Str(s)).text() for s in x.a]
-        return Char("[" + ";".join(" ".join(items[i::x.shape[0]]) for i in range(x.shape[0])) + "]")
-    if not _isnumlike(x):
-        raise _err("Input argument must be a numeric, character, or logical array.")
-    d = _dims(x)
+            prec = _real_scalar(o, "precision")
+    d = _dims(x) if _isnumlike(x) or type(x) in (Char, Str, StrArr) else ()
+    if not d:
+        raise _err("mat2str: the input must be a numeric, logical, character or string array, not %s." % class_(x))
     if len(d) > 2:
-        raise _err("Input matrix must be 2-D.")
+        raise _err("mat2str: the input must be a matrix (two dimensions).")
     cls = class_(x)
-    A = _arr(x)
-    M = A.T
-    if A.size == 0:
-        s = "zeros(%d,%d)" % d if d != (0, 0) else "[]"
-        if cls == "logical":
-            s = "false(%d,%d)" % d if d != (0, 0) else "false(0,0)"
-        return Char(s if not withclass or cls == "double" else "%s(%s)" % (cls, s))
-    rows = []
-    for i in range(d[0]):
-        rows.append(" ".join(_mat2str_num(complex(M[i, j]) if A.dtype.kind == "c" else (bool(M[i, j]) if cls == "logical" else float(M[i, j])), prec, cls) for j in range(d[1])))
-    s = rows[0] if A.size == 1 else "[" + ";".join(rows) + "]"
-    if withclass and cls not in ("double", "logical"):
-        s = "%s(%s)" % (cls, s)
-    return Char(s)
+    if type(x) is Char:
+        rows = x.rows() if x.a.size else []
+    elif type(x) is Str or type(x) is StrArr:
+        a = [x.s] if type(x) is Str else x.a
+        rows = [a[i::d[0]] for i in range(d[0])]
+    else:
+        A = _arr(x)
+        if A.dtype.kind in "fc":
+            # (a zero is written 0, its sign dropped: mat2str(-0) is '0', observed MATLAB R2026b, 2026-11-21; so is one
+            # in a complex number)
+            A = A + 0.0
+        rows = A.T.tolist() if A.size else []
+    try:
+        return Char(_matlab_mat2str.mat2str_text(rows, cls, prec, withclass, tuple(d)))
+    except ValueError as e:
+        raise _err(str(e))
 
 
 # (a number of str2double: a real part, an imaginary part with its sign, or both, in this order)
@@ -12029,7 +12036,7 @@ def num2cell_(x):
     if t is Cell:
         return Cell([Cell([cp(e)], (1, 1)) for e in x.a], x.shape)
     if t is Struct:
-        return Cell([Struct([dict(d)], (1, 1), list(x.fields)) for d in x.a], x.shape)
+        return Cell([Struct([{k: cp(v) for k, v in d.items()}], (1, 1), list(x.fields)) for d in x.a], x.shape)
     a = _arr(x)
     return Cell([(_box1(v, a) if t is not Char else Char(chr(int(v)))) for v in a.reshape(-1)], _dims(x))
 
@@ -13125,7 +13132,7 @@ def clear_functions(names, pv=None, kw=False):
             _clear_globals()
         for q in list(_persistents):
             path, sep, _ = q.rpartition(">")
-            if not _running(path) if sep else w == "all" and not _local_running(q):
+            if not _running(path) if sep else w == "all" and not any(map(_local_running, q.split("/"))):
                 del _persistents[q]
         if w in ("all", "functions"):
             _path_cache.clear()

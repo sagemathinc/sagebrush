@@ -1,0 +1,27 @@
+{
+ "engine/algos-modes/src/kde_meanshift.rs :: code :: Unsupported => own(10), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-modes/src/kde_meanshift.rs :: seeds :: let [d, h, max_iter, cluster_all] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-modes/src/kde_meanshift.rs :: seeds :: let [d, h, tol, max_iter, cluster_all] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-modes/src/kde_meanshift.rs :: seeds :: let options = FlatOptions { seeds: seeds(&given), max_iter: max_iter as usize, cluster_all: cluster_all != 0.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-modes/src/kde_meanshift.rs :: seeds :: let options = GaussOptions { seeds: seeds(&given), tol, max_iter: max_iter as usize, cluster_all: cluster_all != 0.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

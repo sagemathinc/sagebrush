@@ -13,7 +13,7 @@ or its field of fractions.
 import math as _math
 from fractions import Fraction as _F
 
-from _sage_matrix import (Matrix, Vector, _shape, _sa, _norm, _bounded_list, _sr_rational, _symbolic_entry,
+from _sage_matrix import (_is_symbolic_function, Matrix, Vector, _shape, _sa, _norm, _bounded_list, _sr_rational, _symbolic_entry,
                           _loose_matrix, _POLYNOMIALS)
 
 # the most rows or columns of a matrix whose eigenvalues are looked for
@@ -159,6 +159,77 @@ class _Number:
         return _Number(-self.v, self.kinds)
 
 
+def _factors(e):
+    return e.operands() if e._op()[0] == "mul" else [e]
+
+
+def _sum_power(t):
+    """(s, n) for the factor t = s^n, s a sum and n an integer, else None."""
+    n = 1
+    if t._op()[0] == "pow":
+        t, n = t.operands()
+        n = _sr_rational(n)
+    return (t, n) if isinstance(n, int) and t._op()[0] == "add" else None
+
+
+def _turnable(f):
+    """Whether the sum f has no term as I*x, with a complex coefficient: Sage leaves (I*x + 1)*(-I*x - 1)."""
+    return not any(u._op()[0] == "complex" for t in f.operands() if t._op()[0] == "mul" for u in t.operands())
+
+
+def _joined(e):
+    """e, where a sum and its negative that are both factors in it are one factor: (x + 1)*(-x - 1) is -(x + 1)^2."""
+    known, seen, todo, twice = {}, set(), [e], False
+    while todo:
+        t = todo.pop()
+        if t._s in seen:
+            continue
+        seen.add(t._s)
+        op = t._op()[0]
+        if op == "add":
+            todo.extend(t.operands())
+        elif op in ("mul", "pow"):
+            sums = [p[0] for p in map(_sum_power, _factors(t)) if p]
+            here = {f._s: f for f in sums}
+            # (-((x + 1)*(-x - 1)) prints as (x + 1)*(x + 1))
+            twice = twice or len(here) < len(sums)
+            known.update(here)
+            todo.extend(sums)
+    turned = {k for k, f in known.items() if str(f)[:1] == "-" and (-f)._s in known and _turnable(f)}
+    if not turned and not twice:
+        return e
+    done = {}
+
+    def build(t):
+        r = done.get(t._s)
+        if r is not None:
+            return r
+        op, r = t._op()[0], t
+        if op == "add":
+            r = _sr(0)
+            for u in t.operands():
+                r = r + build(u)
+        elif op in ("mul", "pow"):
+            # (the number last, as -1*(x + 1) is -x - 1)
+            r, c = _sr(1), _sr(1)
+            for u in _factors(t):
+                p = _sum_power(u)
+                if p:
+                    f, n = p
+                    if f._s in turned:
+                        f, c = -f, -c if n % 2 else c
+                    u = build(f) ** n
+                elif u.is_numeric():
+                    c = c * u
+                    continue
+                r = r * u
+            r = r * c
+        done[t._s] = r
+        return r
+
+    return build(e)
+
+
 class _Entries:
     """Entries in SR.  is_zero(e) is False when e has a nonzero value at a
     point, certified by an enclosure, so that e isn't zero identically; with
@@ -214,6 +285,19 @@ class _Entries:
 
     def is_plain_zero(self, e):
         return _is_expression(e) and e.is_trivial_zero()
+
+    def joined(self, e):
+        """The determinant e, where a sum and its negative are one factor: only once it is whole, as a term
+        with t^2 cancels t*t, but not (-t)*(-t).
+
+        EXAMPLES::
+
+            sage: matrix(SR, [[0, x + 1], [-x - 1, 0]]).det(), matrix(SR, [[0, 1/(x + 1)], [-x - 1, 0]]).det()
+            ((x + 1)^2, 1)
+            sage: t = 1 - x; matrix(SR, [[t, t^2 - 1], [1, t]]).det()
+            1
+        """
+        return _joined(e) if _is_expression(e) else e
 
     def size(self, e):
         return _chars(e)
@@ -484,6 +568,9 @@ class _Entries:
 
 class _RingEntries:
     """Entries in the ring P of polynomials or their fractions."""
+
+    def joined(self, e):
+        return e
 
     def __init__(self, P):
         self.zero, self.one = P(0), P(1)
@@ -1200,7 +1287,7 @@ def entrywise(a, f):
     polynomials over the ring where the results meet)."""
     if a._poly is not None:
         return _sa().matrix([[f(e) for e in r] for r in a._rows]) if a.nrows() and a.ncols() else a
-    return _sr_matrix([[_norm(f(_sr(e))) for e in r] for r in a._rows], a.ncols())
+    return _sr_matrix([[_norm(f(e if _is_symbolic_function(e) else _sr(e))) for e in r] for r in a._rows], a.ncols())
 
 
 def variables(a):
@@ -1294,7 +1381,10 @@ def jacobian(f, v):
         return _sa().matrix(rows) if all(type(g).__name__ in _POLYNOMIALS for g in fs) else _sr_matrix([[_norm(_sr(e)) for e in r] for r in rows], len(vs))
     if args is None:
         return _sr_matrix([[_norm(_sr(e)) for e in r] for r in rows], len(vs))
-    return _sr_matrix([r if type(g).__name__ in _POLYNOMIALS else [SymbolicFunction(e, args) for e in r] for g, r in zip(fs, rows)], len(vs))
+    M = _sr_matrix(rows, len(vs))
+    # (a polynomial's derivatives stay in its ring beside callable ones, as in Sage)
+    M._rows = [r if type(g).__name__ in _POLYNOMIALS else [SymbolicFunction(e, args) for e in r] for g, r in zip(fs, rows)]
+    return M
 
 
 def _derivative(g, x):
@@ -1359,7 +1449,8 @@ def _sr_rational_form(x, names=None, replace=None, restore=None):
             replace[atom] = symbol
             restore[symbol] = atom
         replace[t] = 1 / replace[atom] if inverse else replace[atom]
-    return x.subs(replace), restore
+    from _sage_expr import _outer_first
+    return _outer_first(x, replace), restore
 
 
 class _SRFractions:
@@ -1594,13 +1685,13 @@ def _sr_written_denominator(x, den, roots=False):
     fraction, restore = _sr_rational_form(x)
     gaussian, root = _sr_constants(x)
     gaussian = gaussian and not roots
-    factored = fraction.factor().denominator()
+    factored = fraction.factor().denominator(normalize=False)
     if _sr_associated(factored.subs(restore), den, integral=True, strict=roots):
         den = factored
     elif (gaussian or root) and den._op()[0] == "add":
         # A sum inside a power or product, such as 1/(sqrt(2)/x - 1).
         simplified = fraction.simplify_rational()
-        factored = simplified.factor().denominator()
+        factored = simplified.factor().denominator(normalize=False)
         if factored._op()[0] == "add" and str(factored).startswith("-"):
             factored = (-factored).expand()  # x - 1, not -x + 1
         ratio = _sr_ratio(factored.subs(restore), den)
@@ -1610,7 +1701,7 @@ def _sr_written_denominator(x, den, roots=False):
             # I cancels if it is in every term of the numerator and of the
             # denominator, and so does a common integer, but not against a
             # numerator of one term if the denominator has an I.
-            above, below = _sr_coefficients(simplified.numerator()), _sr_coefficients(factored)
+            above, below = _sr_coefficients(simplified.numerator(normalize=False)), _sr_coefficients(factored)
             if any(re for re, im in above + below):
                 parts = [q for c in above + below for q in c]
                 n = _math.gcd(*[q.numerator for q in parts]) if all(q.denominator == 1 for q in parts) else 1
@@ -1621,7 +1712,7 @@ def _sr_written_denominator(x, den, roots=False):
     if fraction._op()[0] == "add":
         raw = _sa().SR(1)
         for term in fraction.operands():
-            raw = _sr_lcm(raw, term.denominator(), entry=True)
+            raw = _sr_lcm(raw, term.denominator(normalize=False), entry=True)
         scale = _sr_rational((raw / den).factor())
         if isinstance(scale, (int, _F)):
             if scale == 1 or scale == -1 and gaussian:
@@ -1637,7 +1728,7 @@ def _sr_written_denominator(x, den, roots=False):
         elif gaussian and _sr_associated(raw.subs(restore), den.subs(restore), integral=True):
             den = raw  # (they differ by a factor with I)
     else:
-        raw = fraction.denominator()
+        raw = fraction.denominator(normalize=False)
         if raw._s != den._s and raw._op()[0] == "add":
             # A numeric cancellation can change the content of a sum.
             scale = _sr_rational((raw / den).factor())

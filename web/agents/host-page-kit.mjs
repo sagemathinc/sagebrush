@@ -97,7 +97,7 @@ export async function hostPage(name, { ms = 100, chromeArgs = [], /** the page i
     const dlg = `document.querySelector("dialog.host-page-dlg[open]")`, reached = `[...(${dlg}?.querySelectorAll("dd") ?? [])][1]`;
     const said = (h, id) => (h.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message").map((e) => e.params.text);
     const K = {
-      ok, ev, seen, until, send, go, home, origin, relay, relayUrl, far, logs, exceptions, sleep, chrome, said,
+      ok, ev, seen, until, send, go, home, origin, relay, relayUrl, far, logs, exceptions, sleep, chrome, said, cdpPort,
       press: (sel) => ev(`(${sel}.click(), true)`),
       /** what the host's own window says under Details of how it's reached, once it's like `re` (or after `ms`) */
       async way(re = /ms there and back$/, ms = 10000) {
