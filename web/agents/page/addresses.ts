@@ -11,7 +11,7 @@ import { changeRecent, noteRecent, recentFiles } from "../../workspace/files-tre
 import { highlightMarkdown } from "../../notebook/highlight.js";
 import { chipify, chipHtml, folderText, installChipCopy, markAddresses, paintChips, type ChipPlaces } from "../chips";
 import { mountAtMenu, type AtFile } from "../at-menu";
-import { toast } from "./dom";
+import { CLOSE_MENUS, toast } from "./dom";
 import { filesTree } from "./files";
 import { paneOf } from "./home";
 import { hooks } from "./hooks";
@@ -54,7 +54,11 @@ export async function openAddress(text: string): Promise<void> {
   let r: ReturnType<typeof resolve>;
   try { r = resolve(a); } catch (e) { toast(`Can't open ${text}: ${(e as Error).message}`, 5000); return; }
   const { loc, path, shown } = r, into = openInto();
-  if (loc.status() !== "online") { void loc.reach?.(); toast(`${loc.label} is ${loc.status() === "locked" ? "locked" : "offline"}: its files open when it's back`, 4000); return; }
+  if (loc.status() !== "online") {
+    void loc.reach?.();
+    // (its saved copy opens meanwhile)
+    if (!loc.copied?.()) { toast(`${loc.label} is ${loc.status() === "locked" ? "locked" : "offline"}: its files open when it's back`, 4000); return; }
+  }
   // (a place's own root, or a home folder: no folder lists it)
   if (path === "/" || path === "~") { toast(`${shown} is a folder`, 3000); return; }
   if (loc.kind === "browser") {
@@ -191,6 +195,7 @@ function start() {
     label: chipPlaces.label,
     folder: (a: Address) => folderText(a, chipPlaces),
   });
+  addEventListener(CLOSE_MENUS, () => atMenu?.shut());
 }
 if (uiNext()) {
   hooks.composerExtras.push(start);

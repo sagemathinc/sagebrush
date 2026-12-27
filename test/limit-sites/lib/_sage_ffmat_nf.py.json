@@ -39,6 +39,11 @@
   "owner": "number fields",
   "reason": "a TypeError for a vector and a matrix, vector or ring with no common parent, in Sage's coercion words; refuses nothing Sage computes"
  },
+ "lib/_sage_ffmat_nf.py :: _solve_inexact_side :: NotImplementedError) the solution over the fraction field, in polynomials #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "docstring text on what Sage does with several equations; refuses nothing"
+ },
  "lib/_sage_ffmat_nf.py :: _unequal :: except NotImplementedError as e: #0": {
   "class": "none",
   "owner": "number fields",
