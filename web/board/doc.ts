@@ -431,6 +431,18 @@ export function paged(d: BoardDoc): BoardPage[] {
   return d.pages;
 }
 
+/** One page left that is just the page `paged` makes of a board: the board's own canvas again, as it was before a page was
+ *  added. Any other last page stays a page: its id and its name say which one it is, to another tab too. */
+export function unpaged(d: BoardDoc): void {
+  if (d.pages?.length !== 1) return;
+  const q = d.pages[0] as any, own: any = {};
+  for (const k of PAGE_KEYS) if (q[k] !== undefined) own[k] = q[k];
+  const again = paged({ ...own })[0] as any, keys = new Set([...Object.keys(q), ...Object.keys(again)]);
+  if ([...keys].some((k) => q[k] !== again[k])) return;
+  delete d.pages;
+  Object.assign(d, own);
+}
+
 /** How many pages a document has. */
 export const pageCount = (d: BoardDoc) => (d.pages?.length ? d.pages.length : 1);
 

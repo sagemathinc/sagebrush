@@ -130,6 +130,22 @@ try {
   })()`);
   check(JSON.stringify(survivor) === '[["b","Second"]]', "the last page keeps its name and id after deletion");
 
+  // Add a page and delete it: the board is as it was, without pages.
+  const added = await ev(`(async () => {
+    const m = window.__m, el = document.body.appendChild(document.createElement("div"));
+    const doc = { title: "B", nodes: [{ id: "a", text: "one" }] }, wait = async (f) => { for (let i = 0; i < 100 && !f(); i++) await new Promise(requestAnimationFrame); };
+    let saved;
+    const b = m.mountBoard(el, { images: m.host.images, store: { load: async () => ({ doc }), save(d) { saved = d; } } });
+    await b.agent.opened();
+    el.querySelector("[data-sbb=addpage]").click(); await wait(() => saved?.pages?.length === 2);
+    const two = saved?.pages?.length;
+    el.querySelector("[data-sbb=rmpage]").click(); await wait(() => !saved?.pages);
+    const after = [saved?.pages ?? null, saved?.nodes?.map((n) => n.id)];
+    await b.destroy(); el.remove();
+    return [two, ...after];
+  })()`);
+  check(JSON.stringify(added) === '[2,null,["a"]]', "a page added and deleted: the board is as it was, without pages: " + JSON.stringify(added));
+
   // Two editors add a blank page at the same position before either sees the other's edit.
   // Merge in each direction, then add a note to the page each editor still has open.
   const pages = await ev(`(async () => {

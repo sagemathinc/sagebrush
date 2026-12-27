@@ -6,7 +6,7 @@
 //   bun web/board/test-merge.mjs
 import { fromRecords } from "./history.ts";
 import { merge3, records } from "./cached.ts";
-import { canonical, formatError } from "./doc.ts";
+import { canonical, formatError, paged, unpaged } from "./doc.ts";
 
 const fails = [];
 let checks = 0;
@@ -156,6 +156,25 @@ const itemIds = d => {
   renamed.pages[1].title = "Revised";
   both(board("ab"), canvas, renamed, "rename against deletion", (d, c) => order(d) === "ab" && d.pages[1].title === "Revised" && c.some(x => x.page === "b"));
   both(board("ab"), canvas, board("ba"), "reorder against deletion", (d, c) => order(d) === "ba" && c.some(x => x.page === "b"));
+
+  // A page added and deleted again: the board is its own canvas, with no page. Another tab still tells which page
+  // went, even if both were blank, and keeps what it wrote on either.
+  const blank = { title: "B", nodes: [] }, two = structuredClone(blank);
+  paged(two).push({ id: "t1", title: "Page 2", nodes: [] });
+  const gone = structuredClone(two);
+  gone.pages.pop(); unpaged(gone);
+  check(JSON.stringify(gone) === JSON.stringify({ title: "B", nodes: [] }), "a page added and deleted leaves the board as it was: " + JSON.stringify(gone));
+  for (const [at, what] of [[0, "the page that stays"], [1, "the deleted page"]]) {
+    const wrote = structuredClone(two);
+    wrote.pages[at].nodes.push({ id: "w", text: "written" });
+    both(two, gone, wrote, "blank pages, a note written on " + what, d => order(d) === "page-1" && node(d, "w")?.text === "written");
+  }
+  both(two, gone, { ...structuredClone(two), pages: [...structuredClone(two.pages), { id: "t2", title: "Page 3", nodes: [] }] }, "blank pages, one added", d => order(d) === "page-1t2");
+  for (const p of [{ id: "b", title: "Page 1", nodes: [] }, { id: "page-1", title: "Mine", nodes: [] }, { id: "page-1", title: "Page 1", nodes: [], template: true }]) {
+    const d = { pages: [p] };
+    unpaged(d);
+    check(d.pages?.[0] === p, "a last page that says more than a canvas can stays a page: " + JSON.stringify(p));
+  }
 
   // Every round drops a page on one side. Mix in insertions, a second
   // deletion, a new or moved note, a rename or an actual reorder.

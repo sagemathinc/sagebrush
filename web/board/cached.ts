@@ -273,15 +273,17 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
   return { doc: cleanDoc(doc), conflicts };
 }
 
-// Older editors flattened the last page into the canvas. Recover its
-// identity only on a unique match, using the same test as an anonymous page.
+// The last page can be the canvas again (doc.ts unpaged; older editors made
+// it so of any page). Recover its identity on a unique match, using the same
+// test as an anonymous page; where the pages can't be told apart, as when all
+// are blank, it is the page every tab makes of a canvas.
 function matchCanvas(base: BoardDoc, baseRecs: any[], side: BoardDoc): BoardDoc {
   if (side.pages?.length) return side;
-  const copy = { ...side }, page = promoteCanvas(copy)[0];
+  const copy = { ...side }, page = promoteCanvas(copy)[0], own = page.id;
   delete page.id;
   delete page.title;
   const matched = aligned(baseRecs, toRecords(copy), "canvas")?.find(r => r.type === "page");
-  const old = matched && base.pages!.find(p => p.id === matched.page);
+  const old = base.pages!.find(p => p.id === (matched ? matched.page : own));
   if (!old) return side;
   const { id, title, template, uses } = old;
   return { ...copy, pages: [{ id, title, template, uses, ...page }] };

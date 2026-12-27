@@ -41,7 +41,7 @@ import { boardFileText } from "./file-text";
 import { answered, asksOf, ASK_LIMITS } from "./ask";
 import { uuid, type AnswerChannel } from "./channel";
 import { FALLBACK_MODES, FALLBACK_TITLES, isFallbackMode } from "../notebook/fallback-kernel.js";
-import { ITEM_MODES, LANGUAGE_NAMES, setOwn, boardLink, layout, isBoard, isNote, type AskAnswer, type DocAsk, formatError, pageCount, pageOf, pageView, codeOrder, type CodeCell, cleanDoc, anyCode, canonical, templateOf, lookOf, shownPages, type BoardDoc, paged, type MeasuredNote, type DocNode, type DocNote, type BoardMode } from "./doc";
+import { ITEM_MODES, LANGUAGE_NAMES, setOwn, boardLink, layout, isBoard, isNote, type AskAnswer, type DocAsk, formatError, pageCount, pageOf, pageView, codeOrder, type CodeCell, cleanDoc, anyCode, canonical, templateOf, lookOf, shownPages, type BoardDoc, paged, unpaged, type MeasuredNote, type DocNode, type DocNote, type BoardMode } from "./doc";
 import type { BoardCode, Evaluated } from "./code";
 import { codeDigest, runnableOf, mayRun, approve, allowOnce, forget, wasStopped, markStopped, clearStopped, SEED } from "./capability";
 import type { DocEntry } from "../docsearch";
@@ -2015,9 +2015,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     await editor.arriving();
     const p = pageOf(doc!, pageIx);
     if (pageCount(doc!) < 2 || (p.nodes?.length && !confirm(`Delete the page “${p.title || "Page " + (pageIx + 1)}” and everything on it? (Undo brings it back.)`))) return;
-    // Keep the last page's id and title, even when every page is blank.
-    // Otherwise another tab cannot tell which page was deleted.
-    await editor.commit((d) => { d.pages!.splice(pageIx, 1); });
+    // The last page keeps its id and title, so that another tab can tell which page was deleted;
+    // the board's own canvas, whose id and title any tab makes again, is no page any more.
+    await editor.commit((d) => { d.pages!.splice(pageIx, 1); unpaged(d); });
     await page(Math.min(pageIx, pageCount(doc!) - 1));
   };
   $("download").onclick = async () => {
