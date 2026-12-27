@@ -335,11 +335,13 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     let n = 0, choice: boolean | null = was ? was === "yes" : null;
     c.onchange = () => { choice = c.checked; if (kept) draft(kept, choice ? "yes" : "no"); };
     async function draw() {
-      if (!there) return;
       c.checked = choice ?? named();
+      if (!there) return;
+      // The previous count was for other recipients. Post can be pressed before the new count comes back.
+      c.disabled = false;
+      words.textContent = "Wake them now";
       const mine = ++n, r = await boards.call<{ agents: number; wakes: number }>(host, "board.reach", what());
-      if (mine !== n) return;
-      if (!("ok" in r)) { words.textContent = "Wake them now"; c.disabled = false; said?.(); return; }
+      if (mine !== n || !("ok" in r)) return;
       const { agents: of, wakes } = r.ok;
       c.disabled = !wakes; if (!wakes) c.checked = false;
       words.textContent = wakes ? `Wake them now (${plural(wakes, "agent")})` : of ? "Wake them now (none was active this week)" : "Wake them now (no agent there yet)";
