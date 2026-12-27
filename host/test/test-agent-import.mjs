@@ -97,8 +97,11 @@ try {
   ok(kl.every((l, i) => l.parentUuid === (i ? kl[i - 1].uuid : null)), "…each line hangs on the one before it, over what was left out", kl.map((l) => [l.uuid, l.parentUuid]));
 
   // ================= the old one is stopped
-  const twice = await cli(file, "--mine", "--copy"), later = await cli(make("a.sbagent", { log: [...chat, ...exchange(9, "And now?", "Now too.")] }), "--mine", "--moved");
+  const twice = await cli(file, "--mine", "--copy");
+  rmSync(file);
+  const later = await cli(make("a.sbagent", { log: [...chat, ...exchange(9, "And now?", "Now too.")] }), "--mine", "--moved");
   ok([twice, later].every((x) => x.code === 1 && /this agent is here already: "Numbat list", @support-2, taken in on \d{4}-\d\d-\d\d.*--again/.test(x.err)) && H.chats.list().filter((c) => c.title === "Numbat list").length === 1, "the same agent a second time, from this file or a later one: said, and none is made", [twice, later]);
+  rmSync(file);
   make("a.sbagent", { parts: { "context/claude.jsonl": J(session), "files/pics/a b.png": PNG } });
   const m1 = await cli(file, "--mine", "--moved", "--again"), M = H.chats.list().find((c) => c.title === "Numbat list" && c.id !== C).id;
   await say(M, "Go on");

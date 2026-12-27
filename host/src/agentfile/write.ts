@@ -1,9 +1,10 @@
 // Making an agent's file (format.ts): each part written to the disk as it's added, so that a long chat's parts are never in
-// memory together; the manifest, which names them all, last. Written beside its name and renamed to it once whole.
+// memory together; the manifest, which names them all, last. Written beside its name and given that name only if still free once whole.
 import { createHash } from "node:crypto";
-import { closeSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
+import { closeSync, linkSync, openSync, rmSync, writeSync } from "node:fs";
 import { deflateRawSync } from "node:zlib";
 import { crc32Final, crc32Init, crc32Update } from "../../../web/zip/crc32.ts";
+import { renameNoReplace } from "../files/noreplace.ts";
 import { FORMAT, FORMAT_VERSION, known, LIMITS, type Manifest } from "./format.ts";
 
 const PACKED = /\.(?:png|jpe?g|gif|webp|zip|gz|xz|zst|mp4|webm|mp3|pdf)$/i;
@@ -34,7 +35,17 @@ export class AgentFile {
     const from = this.at, dir = Buffer.concat(this.central), end = Buffer.alloc(22);
     this.put(dir);
     end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(this.central.length, 8); end.writeUInt16LE(this.central.length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(from, 16);
-    this.put(end); closeSync(this.fd); this.done = true; renameSync(this.path + ".part", this.path);
+    this.put(end); closeSync(this.fd); this.done = true;
+    const part = this.path + ".part";
+    try {
+      if (renameNoReplace(part, this.path)) return;
+      linkSync(part, this.path);
+    } catch (e) {
+      rmSync(part, { force: true });
+      if ((e as { code?: string }).code === "EEXIST") throw new Error("there's a file of that name already");
+      throw e;
+    }
+    rmSync(part);
   }
   /** Nothing of it left, if it wasn't finished. */
   abort() { if (this.done) return; this.done = true; try { closeSync(this.fd); } catch {} rmSync(this.path + ".part", { force: true }); }

@@ -116,6 +116,16 @@ try {
   await bad("a log with fewer messages than the file says", craft("Fewer", good, { counts: { messages: 3, events: 3 } }), /isn't whole: 2 messages and 2 events, and its manifest says 3 and 3/);
   await bad("a context with a line cut", craft("Half", good, { parts: { "context/claude.jsonl": '{"type":"user"}\n{"type":"us' } }), /"context\/claude\.jsonl" in it isn't whole/);
 
+  // A second window saves to the name while the first export is still being assembled.
+  {
+    const path = join(home, "shared.sbagent"), writer = new AgentFile(path);
+    writer.add("log.jsonl", J(good));
+    writeFileSync(path, "other window");
+    let refused = false;
+    try { writer.finish(JSON.parse(own.z["manifest.json"])); } catch { refused = true; writer.abort(); }
+    ok(refused && readFileSync(path, "utf8") === "other window" && !existsSync(path + ".part"), "an export leaves a new file at its destination untouched and removes its temporary copy");
+  }
+
   // ================= a host that stops in the middle
   const src = craft("Crash", [msg("p1", "See ![](agentfile:files/a.png)"), ...answer("t1", ["p1"], "Yes, I SAW IT")], { name: "wombat", parts: { "files/a.png": "PNG" } });
   const shot = (to) => cpSync(home, to, { recursive: true, filter: (p) => p !== to && !lstatSync(p).isSocket() }), homes = [tempHome("sbaf1-"), tempHome("sbaf2-")], adopt = H.chats.adopt;
