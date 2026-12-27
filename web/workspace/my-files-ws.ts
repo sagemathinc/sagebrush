@@ -38,6 +38,15 @@ const relOf = (p: string) => (p.startsWith("/") && p.length > 1 ? p.slice(1).nor
 /** The identity a held file is kept by: its own (a data file's fid, a document's ref), else its path when it has none. */
 export const identOf = (e: Pick<Entry, "ident" | "fid" | "ref" | "path">) => e.ident ?? e.fid ?? e.ref ?? "path:" + e.path;
 
+/** What is in a document (`c`: as the workspace has it, or its file's bytes), for comparing two: its file's text as it is
+ *  written here, but for a notebook's cell ids, which a file without any is given anew each time it is read. */
+export function docText(kind: "notebook" | "board", c: unknown): string {
+  const text = c instanceof Uint8Array ? dec.decode(c) : kind === "notebook" ? toIpynb(c as Parameters<typeof toIpynb>[0]) : canonical(((c as { doc?: BoardDoc }).doc ?? c) as BoardDoc);
+  if (kind === "board") return canonical(boardJson(text) as BoardDoc);
+  const { cells, ...rest } = JSON.parse(toIpynb(fromFile("n.ipynb", text))) as { cells: { id?: string }[] };
+  return JSON.stringify([rest, cells.map(({ id: _id, ...x }) => x)]);
+}
+
 /** How many files `wipe` puts in Trash before it empties it of them: a page closed in between leaves no more there. */
 const WIPE_AT_ONCE = 32;
 
@@ -293,13 +302,13 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       if (!e) throw new Error(`${rel}: no such file`);
       // (every read for a push asks again: a file that isn't the account's is never sent, whatever asked for it)
       if (!(await mine(e))) throw new NotOwned(rel);
-      const c = (await ws.contents(e)) as { rev?: number; updated?: number } | undefined, b = await textOf(e, c);
+      const nth = (e.ref && saves.get(e.ref)) || 0, c = (await ws.contents(e)) as { rev?: number; updated?: number } | undefined, b = await textOf(e, c);
       if (b === null) throw new Error(`${rel}: its contents aren't in this browser`);
       // (a document: known by this text from now on, not by one hashed a moment ago, nor, put back as it was pulled, by the
       //  bytes it came from: this is what the volume is to have)
       if (e.kind !== "file") {
         const s = await sha256(b), a = load<Aliases>("aliases"), k = rel.normalize("NFC");
-        docSha.set(identOf(e), { entry: e.updated, rev: `${c!.rev ?? ""} ${c!.updated ?? ""}`, at: Date.now(), sha: s });
+        docSha.set(identOf(e), { entry: e.updated, rev: `${c!.rev ?? ""} ${c!.updated ?? ""}`, at: Date.now(), sha: s, saves: nth });
         if (a[k]?.local === s) { delete a[k]; save("aliases", a); }
       }
       return b;
@@ -431,8 +440,11 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     async peek(rel) {
       const e = await statFile(rel);
       if (!e || e.missing || !(await mine(e))) return null;
-      const bytes = await textOf(e), sha = await shaOf(e);
-      return bytes === null || sha === null ? null : { bytes, sha };
+      // (its SHA-256 is these bytes' own: the entry may be of an earlier revision than what is read now)
+      const bytes = await textOf(e);
+      if (bytes === null) return null;
+      const s = await sha256(bytes), a = e.kind === "file" ? undefined : load<Aliases>("aliases")[rel.normalize("NFC")];
+      return { bytes, sha: a && a.local === s ? a.remote : s };
     },
     async wipe(files) {
       here();

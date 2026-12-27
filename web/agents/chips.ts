@@ -5,8 +5,9 @@
 // never guessed. What a message says is untrusted: what's shown is the address as the tools read it (production's
 // parser, web/workspace/address.ts, through address-text.ts), and a chip is made of DOM nodes and textContent, never
 // of markup from the message.
-import { BROWSER_PLACE, format, type Address } from "../workspace/address";
+import { BROWSER_PLACE, format, fromHome, type Address } from "../workspace/address";
 import { CLOUD, findAddresses, parseKnown } from "../workspace/address-text";
+import { fileIcon, icon } from "../workspace/icons";
 
 export type ChipPlaces = {
   known(place: string): boolean;
@@ -28,12 +29,12 @@ const unbadged = (place: string) => place === CLOUD || place === BROWSER_PLACE;
 
 /** A path's folder as shown: ~ for the home folder on a machine. */
 export function folderText(a: Address, p: ChipPlaces): string {
-  const dir = a.path.replace(/\/[^/]*$/, "") || "/", home = unbadged(a.place) ? null : p.home(a.place, a.path);
-  return home && (dir === home || dir.startsWith(home + "/")) ? "~" + dir.slice(home.length) : dir;
+  const dir = a.path.replace(/\/[^/]*$/, "") || "/";
+  return unbadged(a.place) ? dir : fromHome(dir, p.home(a.place, a.path));
 }
 /** An address as shown and copied: as the tools write it (~/… under a machine's home, where it's known). */
 export function shownAddress(a: Address, p: ChipPlaces): string {
-  try { return format(a, unbadged(a.place) ? null : p.home(a.place, a.path)); } catch { return format(a); }
+  try { return format(unbadged(a.place) ? a : { ...a, path: fromHome(a.path, p.home(a.place, a.path)) }); } catch { return format(a); }
 }
 /** `written`: the address as the message has it, where that isn't its canonical text: what Find looks in. */
 export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElement {
@@ -44,7 +45,9 @@ export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElemen
   c.setAttribute("role", "link");
   c.tabIndex = 0;
   const name = a.path.split("/").pop() || "/";
-  c.append(el("span", "chip-ic", a.place === CLOUD ? "☁" : /\.ipynb$/i.test(name) ? "📓" : "📄"), el("b", "chip-name", name));
+  const ic = el("span", "chip-ic");
+  ic.append(icon(a.place === CLOUD ? "mine" : fileIcon(name)));
+  c.append(ic, el("b", "chip-name", name));
   if (a.lines) c.append(el("span", "chip-lines", `:${a.lines[0]}${a.lines[1] !== a.lines[0] ? `-${a.lines[1]}` : ""}`));
   c.append(el("span", "chip-place", p.label(a.place)), el("span", "chip-dir", folderText(a, p)));
   if (!unbadged(a.place)) c.append(el("span", "chip-badge"));

@@ -13,6 +13,7 @@
 //   - a shared notebook is left, by any way, only with what was typed saved, or once it was asked, also about what was
 //     typed while the next one was on its way.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && node web/share/test-account-stay.mjs [notebook] [space] [shared] [agents] [board] [asleep] [again] [late] [before] [leaving]
+import { createHash } from "node:crypto";
 import { startDev } from "./serve-dev.mjs";
 import { device } from "../workspace/cloud-devices.mjs";
 
@@ -66,11 +67,15 @@ const signedIn = () => S.ev(`localStorage.getItem("sagebrush-signed-in") ?? ""`)
 let was = null;
 /** `who` signed in on the site from now (null: nobody), read by the other tab's page as it loads. */
 const as = async (who) => {
-  await S.ev(`fetch("/auth/logout", { method: "POST" }).then((r) => r.status)`);
-  if (who) await S.ev(`fetch("/auth/dev", { method: "POST", headers: { "content-type": "application/json" }, body: ${J(J({ token: "dev-token", account_id: who }))} }).then((r) => r.status)`);
-  const before = await signedIn();
-  // (read as a page loads, once: a page whose question to the site ran out of time on a busy machine is loaded again)
-  const read = who ? `(localStorage.getItem("sagebrush-signed-in") ?? "") !== "" && (${J(was === who)} || localStorage.getItem("sagebrush-signed-in") !== ${J(before)})` : `(localStorage.getItem("sagebrush-signed-in") ?? "") === ""`;
+  // (asked of the site by a page with nothing of ours in it: that tab's own may load again in the middle of it, as it hears
+  //  of a change, and the sign-in with it)
+  const post = (path, body) => L.ev(`fetch(${J(path)}, { method: "POST"${body ? `, headers: { "content-type": "application/json" }, body: ${J(J(body))}` : ""} }).then((r) => r.status)`);
+  await post("/auth/logout");
+  const got = who ? await post("/auth/dev", { token: "dev-token", account_id: who }) : 200;
+  if (got !== 200) throw new Error(`the site didn't sign in: ${got}`);
+  // (noted there is the account's hash. Read as a page loads, once: a page whose question to the site ran out of time on
+  //  a busy machine is loaded again)
+  const read = `(localStorage.getItem("sagebrush-signed-in") ?? "") === ${J(who ? createHash("sha256").update("sagebrush-account\n" + who).digest("hex") : "")}`;
   for (let i = 0; ; i++) {
     await go(S, "/", "document.querySelector('#acctslot')?.childElementCount");
     if (i === 4) await S.until(read, 20000);
@@ -488,8 +493,9 @@ try {
   const LOADS = `performance.timeOrigin`, SKETCH = `!!${el("save")} && globalThis.space3d?.space?.nodes.length > 0 && !${el("edit")}.disabled`;
   const there = (path) => quiet((async () => { for (let i = 0; i < 100; i++) { if (!/^none/.test(await bytes(path))) return; await sleep(100); } throw 0; })());
   // (the site doesn't say who is signed in there, as on a bad connection: that page isn't loaded again by itself)
-  const unanswered = () => tab("/agents/?ui=next&chat&speed=20", "document.querySelector('#ws-error')?.hidden === false", async (P) => { await P.send("Network.enable", {}); await P.send("Network.setBlockedURLs", { urls: ["*/api/share/me*"] }); });
-  const pressRetry = async (P) => { await P.send("Page.bringToFront"); await P.ev(`(document.querySelector("#ws-retry").click(), true)`); };
+  const SHUT = `!!document.querySelector("#side-files-body .files-locked")`;
+  const unanswered = () => tab("/agents/?ui=next&chat&speed=20", SHUT, async (P) => { await P.send("Network.enable", {}); await P.send("Network.setBlockedURLs", { urls: ["*/api/share/me*"] }); });
+  const pressRetry = async (P) => { await P.send("Page.bringToFront"); await P.ev(`((document.querySelector("#side-files-body .files-locked button") ?? document.querySelector("#ws-retry")).click(), true)`); };
   const typing = async (P) => {
     await P.send("Page.bringToFront");
     await P.ev(`(() => { const t = [...document.querySelectorAll("textarea, .mb, [contenteditable=true]")].find((x) => x.offsetParent !== null && !x.readOnly); t?.focus(); return !!t; })()`);
@@ -507,7 +513,7 @@ try {
     await as(null);
     const tabs = [];
     for (const [, url] of pages) tabs.push(await tab(url));
-    const agents = await tab("/agents/?ui=next&chat&speed=20", "document.querySelector('#ws-error')?.hidden === false");
+    const agents = await tab("/agents/?ui=next&chat&speed=20", SHUT);
     const retry = await unanswered(), slowRetry = await unanswered();
     const sketch = await tab("/space/", SKETCH), other = await tab("/space/", SKETCH), slow = await tab("/space/", SKETCH);
     const all = [...tabs, agents, retry, slowRetry, sketch, other, slow];
@@ -541,7 +547,7 @@ try {
     await free();
     const went = await lets(sketch), wentRetry = await quiet(retry.until("window.__same !== true", 10000));
     ok(wentRetry, "the Agents page after Retry: signed out again, it lets go of the files too");
-    await quiet(slowRetry.until("window.__same !== true && document.querySelector('#ws-error')?.hidden === false", 10000));
+    await quiet(slowRetry.until("window.__same !== true && " + SHUT, 10000));
     await sleep(3000);
     ok(loads === 1 && !asked.some((d) => d.P === slowRetry), "the Agents page whose files were still opening as their account was signed out: it loads again once, and asks nothing", { loads, asked: asked.map((d) => [d.type, d.says]) });
     const slowSays = { says: await outcome(slow), same: await slow.ev("window.__same === true") };
