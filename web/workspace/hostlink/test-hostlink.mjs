@@ -673,11 +673,11 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
 
   // (Escape or the X at the browser's question: the page sees the focus go and come back, the socket closed, still "prompt")
   const asking = async (over = {}) => {
-    const { focus = [false, true], failed = lost, after = "prompt", way = {}, back = 20, elsewhere = false } = over, win = new EventTarget(), dials = [];
+    const { focus = [false, true], failed = lost, after = "prompt", way = {}, back = 20, elsewhere = false, late = 0 } = over, win = new EventTarget(), dials = [];
     let has = true, s = "prompt";
     const connect = async (a, c) => {
       dials.push(Object.keys(a.way)[0]);
-      if (dials.length > 1) return { failed: lost };
+      if (dials.length > 1) { c.onDial?.(); if (elsewhere) await new Promise((r) => setTimeout(r, late)); return { failed: lost }; }
       // (elsewhere: the person is in another tab before the socket is made, as the relay's sign-in is looked up)
       if (elsewhere) { has = false; win.dispatchEvent(new Event("blur")); }
       c.onDial?.();
@@ -695,8 +695,9 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   ok(esc.dials === "relay" && /closed without an answer.*choose Allow/.test(esc.message), "N-40: the browser's question closed unanswered: the pairing ends, the other way to this device isn't dialed", esc);
   const on = { "nothing listens, no question": await asking({ focus: [true, true] }), "nothing listens, the question still open": await asking({ focus: [false, false] }), "blocked": await asking({ after: "denied" }), "no answer in time": await asking({ focus: [false, false], failed: { code: 4408, reason: "", unopened: true } }), "a socket that did open": await asking({ back: 0, failed: { code: 1006, reason: "" } }), "the focus gone and back before the port is tried": await asking({ back: 0, failed: { code: 4408, reason: "", unopened: true } }) };
   ok(Object.values(on).every((x) => x.dials === "relay,port" && !/without an answer/.test(x.message)), "N-41: …any other failure of the relay: the next way is tried, as before", on);
-  const tab = await asking({ elsewhere: true, focus: [true, true], back: 150 });
-  ok(tab.dials === "relay,port" && !/without an answer/.test(tab.message), "N-44: …in another tab before the relay's socket is made, back just after it failed: no question was closed, the port is tried", tab);
+  const tab = {};
+  for (const back of [5, 150, 400]) for (const late of [0, 200]) tab[`back after ${back} ms, the port's socket failed after ${late} ms`] = await asking({ elsewhere: true, focus: [true, true], back, late });
+  ok(Object.values(tab).every((x) => x.dials === "relay,port" && /couldn't be reached/.test(x.message) && !/without an answer/.test(x.message)), "N-44: …in another tab before the relay's socket is made, back after it failed: no question was closed, the port is tried, and neither is said to be", tab);
   // (nothing listens at the relay, and its question is still open as the port is tried; closed then)
   {
     const win = new EventTarget(), dials = [];

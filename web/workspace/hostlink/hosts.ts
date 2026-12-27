@@ -77,8 +77,9 @@ export type PairOptions = Omit<ConnectOptions, "device"> & {
 /** Connect to `a`; once more when the person allowed this device meanwhile but the socket was already lost (loopback.ts),
  *  and a little later when a relay asks for that.
  *  Nothing was sent on a socket that never opened, the pairing code included. Signed out meanwhile (sign-out.ts):
- *  no socket is opened, nor opened again. `earlier`: the browser's question may be open already, for a way tried before. */
-async function dial(a: HostAddress, o: ConnectOptions & Pick<PairOptions, "connect" | "loopback" | "question">, earlier = false): ReturnType<typeof connectHost> {
+ *  no socket is opened, nor opened again. `asked`: whether a way tried before brought up
+ *  the browser's question, which may still be open (loopback.ts unanswered). */
+async function dial(a: HostAddress, o: ConnectOptions & Pick<PairOptions, "connect" | "loopback" | "question">, asked = { left: false }): ReturnType<typeof connectHost> {
   const connect = o.connect ?? connectHost, state = o.loopback ?? loopbackState;
   const epoch = linkEpoch();
   const asks = onThisDevice(a.way) && (await state()) === "prompt";
@@ -88,7 +89,7 @@ async function dial(a: HostAddress, o: ConnectOptions & Pick<PairOptions, "conne
   const over = new AbortController();
   let c: Awaited<ReturnType<typeof connectHost>>;
   try {
-    c = await connect(a, asks ? { ...o, onDial: () => { closed ??= (o.question ?? unanswered)({ earlier, signal: over.signal }); } } : o);
+    c = await connect(a, asks ? { ...o, onDial: () => { closed ??= (o.question ?? unanswered)({ asked, signal: over.signal }); } } : o);
     if (asks && "failed" in c && c.failed.unopened) {
       const now = await state();
       if (now === "granted" && !o.signal?.aborted && linkEpoch() === epoch) c = await connect(a, o);
@@ -148,7 +149,7 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
   if (o.signal?.aborted) return { ok: false, message: "Pairing was cancelled." };
   let device: DeviceKey;
   try { device = o.device ?? (await hostKey(p.host, !!known, o.keys)); } catch (e) { return linkEpoch() !== epoch ? signedOut : { ok: false, message: (e as Error).message }; }
-  const fails: Failure[] = [], ways = addressesOf(p);
+  const fails: Failure[] = [], ways = addressesOf(p), asked = { left: false };
   // (once the code is sent, a stop doesn't count any more, also while it goes a second time, with a new key)
   let renewed = !!o.device, sent = false;
   const stopped = () => !!o.signal?.aborted && !sent;
@@ -156,7 +157,7 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
     const a = ways[i];
     // (signed out while pairing (sign-out.ts): the host isn't given the code, and nothing is kept)
     if (linkEpoch() !== epoch) return signedOut;
-    const c = stopped() ? null : await dial(a, { ...o, ...(sent ? { signal: undefined } : {}), device }, fails.some((f) => f.unopened && onThisDevice(f.way)));
+    const c = stopped() ? null : await dial(a, { ...o, ...(sent ? { signal: undefined } : {}), device }, asked);
     if (linkEpoch() !== epoch) { if (c && "client" in c) c.client.close(1000, "signed out"); return signedOut; }
     if (!c || stopped()) { if (c && "client" in c) c.client.close(1000, "stopped"); return { ok: false, message: "Pairing was cancelled." }; }
     // (the person closed the browser's question: another way to this device would only ask it again)
