@@ -873,6 +873,7 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
     if f is None:
         return lambda g: interact(g, layout=layout, _abbrev=_abbrev, **controls)
     make = _abbrev or _sage_abbrev
+    sages = _abbrev is None and not hasattr(f, "__sb_widgets__")
     # (the function whose parameters these are, when f wraps it: lib/ipywidgets' interact of a widget sets
     # __sb_params__ on its wrapper; an attribute, not a parameter, so every name stays a control's)
     sig = getattr(f, "__sb_params__", None) or f
@@ -892,6 +893,8 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
             controls = {n: d for n, d in controls.items() if n not in positional}
         required = [n for n in required if n not in positional]
         positional = []
+    if sages and ("auto_update" in controls or "auto_update" in defaults):
+        controls, defaults = _si()._auto_update(sig, names, controls, defaults)
     ctrls = {}
     for name in names:
         if name in controls:
@@ -921,8 +924,7 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
         s = c.spec()
         s["name"] = name
         # (Sage's controls take an empty label for none; a widget shown by itself keeps its empty description)
-        sages = _abbrev is None and not hasattr(f, "__sb_widgets__") and c.kind not in ("text", "button")
-        s["label"] = name if c.label is None or (sages and not c.label) else c.label
+        s["label"] = name if c.label is None or (sages and not c.label and c.kind not in ("text", "button")) else c.label
         # (the boxes it is in (ipywidgets' HBox, VBox, GridBox): how the page lays it out with the others)
         if getattr(c, "box", None):
             s["box"] = c.box
@@ -935,7 +937,7 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
             if all(isinstance(x, int) for x in vs) and any(_wide(x) for x in vs):
                 s["exact"] = [str(int(x)) for x in vs] if isinstance(v, tuple) else str(int(v))
         spec["controls"].append(s)
-    if _abbrev is None and controls.get("auto_update", defaults.get("auto_update")) is False:
+    if sages and getattr(defaults.get("auto_update"), "value", None) is False:
         it.manual = "auto_update"
         it.pending, it.clicks = {}, 0
         spec["controls"].append(dict(button("Run Interact").spec(), name=it.manual, label="", manual=True))

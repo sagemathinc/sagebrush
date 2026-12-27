@@ -6,7 +6,7 @@ import re
 import sys
 
 from _graphics import CSS_COLORS
-from _interact import (Control, _ColorSelector, _InputBox, _RangeSlider, _Selector, _Slider, _items, _match, _num, _room,
+from _interact import (Control, _ColorSelector, _InputBox, _RangeSlider, _Selector, _Slider, _items, _match, _num,
                        _select_start, _start, checkbox, color_selector, fixed, input_box, slider, text_control)
 
 
@@ -193,18 +193,31 @@ def _check_choice(c):
             raise ValueError("the initial choice must compare equal to itself")
 
 
+# The library's classes with elements of their own that are one value to interact, not a list of choices, as Sage 10.10
+# takes them. Its other classes with __iter__ are choices there too: a polynomial's coefficients, a point's coordinates.
+_SINGLE = {
+    "_parents.FactorizationOrder", "_graphics.InlineFigure", "_sage_additive_groups._AdditiveElement",
+    "_sage_families._AlternatingSignMatrix", "_sage_ff.FiniteFieldHomset", "sage.symbolic.expression.Expression",
+    "_sage_nf.NumberFieldElement", "_sage_nf_relative._NumberFieldHomset", "_sage_polyhedra._HRep",
+    "_sage_polyhedra._VRep", "sage_plot.Animation", "sage_plot3d.Graphics3d",
+}
+
+
 def _iterable(value):
-    # Number field elements and vectors can expose their coordinates here.
-    # As in Sage, they are single mathematical objects in abbreviations.
-    if not hasattr(value, "__iter__"):
+    # (every class of vectors has the dot product: _sage_matrix's, _sage_ffmat's and those made from them)
+    if not hasattr(value, "__iter__") or hasattr(type(value), "dot_product"):
         return False
-    from _sage_matrix import Vector
-    nf = sys.modules.get("_sage_nf")
-    return not isinstance(value, Vector) and not (nf is not None and isinstance(value, nf.NumberFieldElement))
+    return not any("%s.%s" % (k.__module__, k.__name__) in _SINGLE for k in type(value).__mro__)
+
+
+def _is_tuple(value):
+    # (a finite continued fraction is a tuple of ours, and a list of choices to Sage)
+    return isinstance(value, tuple) and type(value).__name__ != "_ContinuedFraction"
 
 
 def _options(values, label_first, slider_default=None):
-    if isinstance(values, dict):
+    from collections.abc import Mapping
+    if isinstance(values, (dict, Mapping)):
         return _items(values.values()), list(map(str, values))
     items = _items(values)
     if not items:
@@ -279,9 +292,11 @@ def _sage_slider(c, vmin, vmax, step_size, default, label, display_value):
             if not a <= default <= b:
                 raise ValueError("the rational default is outside the slider")
             index = int((default - a) / step)
-        _room(last + 1)
-        c._choices(sa.srange(a, b, step, include_endpoint=True), None, label)
-        c.default = index
+        if last < _LISTED:
+            c._choices(sa.srange(a, b, step, include_endpoint=True), None, label)
+            c.default = index
+        else:
+            _steps(c, a, step, last, a + last * step, a + index * step, label)
         return
     if c.field is not None:
         vmin = float(vmin)
@@ -305,16 +320,103 @@ def _input_value(c, v):
     return value if c.type is None else c.type(value)
 
 
+# A slider of exact rationals with at most this many steps gives the page the rationals as labels. A longer one gives it
+# numbers, and only the value asked for is made: its description doesn't grow with its steps.
+_LISTED = 1000
+
+
+class _Steps:
+    """The exact value for a page's number x on the steps a, a + step, ..., a + last*step: the start and the two ends
+    where x is their double, else the nearest step.
+
+    EXAMPLES::
+
+        sage: from _sage_interact import _Steps  # sagebrush only
+        sage: f = _Steps(1/3, 1/10, 10^6, 10^5 + 1/3, 1/2)  # sagebrush only
+        sage: f(0.5), f(0.74), f(float(1/3)), f(99999.0)  # sagebrush only
+        (1/2, 11/15, 1/3, 299999/3)
+    """
+    def __init__(self, a, step, last, end, start):
+        self.a, self.step, self.last, self.end, self.start = a, step, last, end, start
+
+    def __call__(self, x):
+        import sage_all as sa
+        if not isinstance(x, float):
+            return sa.QQ(x)
+        for y in (self.start, self.a, self.end):
+            if x == float(y):
+                return y
+        n, d = x.as_integer_ratio()
+        k = ((sa.QQ(n) / d - self.a) / self.step + sa.QQ(1) / 2).floor()
+        return min(self.a + min(max(k, 0), self.last) * self.step, self.end)
+
+    def has(self, x):
+        k = (x - self.a) / self.step
+        return x in (self.start, self.end) or (k.denominator() == 1 and 0 <= k <= self.last)
+
+
+def _steps(c, a, step, last, end, start, label):
+    try:
+        drawn = all(map(math.isfinite, map(float, (a, end)))) and 0 < float(step) < math.inf
+    except OverflowError:
+        drawn = False
+    if not drawn:
+        # (beyond the doubles the page's handle takes some of the steps, by their place)
+        c._choices(sorted({*(a + k * step for k in range(0, last + 1, last // _LISTED)), start, end}), None, label)
+        c.default = c.values.index(start)
+        return
+    c.ints, c._moved = False, set()
+    c.vmin, c.vmax, c.step = a, end, step
+    c.field = _Steps(a, step, last, end, start)
+    Control.__init__(c, start, label)
+
+
 def _rational_control(a, b, step, initial):
     import sage_all as sa
-    if step is None:
-        step = sa.QQ(1) / 10
+    a, b, step = sa.QQ(a), sa.QQ(b), sa.QQ(1) / 10 if step is None else step
+    last = int((b - a) // step)
+    if last >= _LISTED:
+        c = slider(0)
+        c.values = None
+        _steps(c, a, step, last, b, initial, None)
+        return c
     c = slider(a, b, step, initial)
     # (the start and the right end are choices, on a step or not)
-    c.values = sorted({*c.values, sa.QQ(initial), sa.QQ(b)})
+    c.values = sorted({*c.values, initial, b})
     c.vmax = len(c.values) - 1
     c.default = c.values.index(initial)
     return c
+
+
+class _MatrixBox(input_box):
+    # A matrix as the list of its rows' entries; what is typed goes into the matrix's own ring, entry by entry.
+    def __init__(self, m):
+        self.ring, self.shape = m.base_ring(), (int(m.nrows()), int(m.ncols()))
+        if 0 in self.shape:
+            raise ValueError("a matrix without entries (%d by %d) has no box to type in" % self.shape)
+        super().__init__("[%s]" % ", ".join("[%s]" % ", ".join(map(str, row)) for row in m.rows()))
+
+    def convert(self, v):
+        import sage_all as sa
+        rows = super().convert(v)
+        if hasattr(rows, "nrows") and hasattr(rows, "rows"):
+            rows = rows.rows()
+        rows = [list(row) if isinstance(row, (list, tuple)) or (hasattr(row, "__iter__") and not _iterable(row)) else None
+                for row in (rows if isinstance(rows, (list, tuple)) else [None])]
+        if len(rows) != self.shape[0] or any(row is None or len(row) != self.shape[1] for row in rows):
+            raise ValueError("this control needs a %d by %d matrix: a list of its rows, each a list of its entries" % self.shape)
+        entries = [x for row in rows for x in row]
+        # (QQ's matrices take any entry as it is, so QQ is asked for each)
+        make = self.ring if self.ring is sa.QQ else lambda x: sa.matrix(self.ring, 1, 1, [x])
+        try:
+            return sa.matrix(self.ring, *self.shape, list(map(make, entries)) if self.ring is sa.QQ else entries)
+        except (TypeError, ValueError, ArithmeticError):
+            for k, x in enumerate(entries):
+                try:
+                    make(x)
+                except (TypeError, ValueError, ArithmeticError) as err:
+                    raise type(err)("the entry %s in row %d and column %d is not in the %s: %s" % (x, *divmod(k, self.shape[1]), self.ring, err)) from None
+            raise
 
 
 def _tuple_control(bounds, initial):
@@ -380,6 +482,12 @@ def _labeled_control(control, initial):
         c.default = _color_start(initial, c.default)
     elif getattr(c, "values", None) is not None:
         _select_start(c, initial)
+    elif isinstance(c.__dict__.get("field"), _Steps):
+        import sage_all as sa
+        f = c.field
+        if isinstance(initial, (int, sa.Rational)) and f.has(sa.QQ(initial)):
+            c.default = sa.QQ(initial)
+            c.field = _Steps(f.a, f.step, f.last, f.end, c.default)
     elif isinstance(c, _RangeSlider):
         try:
             c.default = c._range_start(initial)
@@ -393,8 +501,6 @@ def _labeled_control(control, initial):
 def _sage_control(name, default, initial=None, *, explicit=False):
     if isinstance(default, (Control, fixed)):
         return default
-    if name == "auto_update" and default is False:
-        return fixed(False)
     import sage_all as sa
     if isinstance(default, bool):
         return checkbox(default)
@@ -402,7 +508,7 @@ def _sage_control(name, default, initial=None, *, explicit=False):
         return input_box(default, type=str)
     if isinstance(default, tuple) and isinstance(default, Color):
         return color_selector(default)
-    if isinstance(default, tuple):
+    if _is_tuple(default):
         if len(default) == 2:
             first, second = default
             if isinstance(first, str):
@@ -424,9 +530,12 @@ def _sage_control(name, default, initial=None, *, explicit=False):
         if not isinstance(v, int):
             a, b = float(a), float(b)
         return _Slider(a, b, default=v)
-    if hasattr(default, "nrows") and hasattr(default, "ncols"):
-        return input_box("matrix(%r)" % [list(row) for row in default.rows()])
+    if hasattr(default, "nrows") and hasattr(default, "rows"):
+        return _MatrixBox(default)
     if _iterable(default):
+        finite = getattr(type(default), "is_finite", None)
+        if finite is not None and finite(default) is False:
+            raise NotImplementedError("the choices of a control must be finitely many")
         if hasattr(default, "__next__"):
             c = slider(default)
         else:
@@ -441,3 +550,18 @@ def _sage_control(name, default, initial=None, *, explicit=False):
     if isinstance(name, str) and callable(default) and vars(sa).get(name) is default:
         return input_box(name)  # (sin: its name, which is evaluated to it again)
     return input_box(str(default))
+
+
+def _auto_update(f, names, controls, defaults):
+    # A parameter auto_update has no control: its own default is passed, and False there makes the interact wait for its
+    # button. One given to interact() instead is dropped, except for a function taking any keyword.
+    import inspect
+    if "auto_update" in defaults:
+        defaults = {**defaults, "auto_update": fixed(defaults["auto_update"])}
+    elif "auto_update" not in names:
+        try:
+            if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in inspect.signature(f).parameters.values()):
+                return controls, defaults
+        except (TypeError, ValueError):
+            pass
+    return {n: c for n, c in controls.items() if n != "auto_update"}, defaults

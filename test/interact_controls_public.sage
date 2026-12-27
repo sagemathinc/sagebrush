@@ -159,8 +159,8 @@ for it in [iter([1..5]),(1..5),(x for x in [1..5]),gen()]:
     check(it,"slider",0,1,[(1,2),(4,5)],labels=["1","2","3","4","5"])
 check("sin(x)","input","sin(x)","sin(x)",[("x","x"),("2^3","2^3")])
 check(sin(x),"input","sin(x)",sin(x),[("x",x),("cos(x)",cos(x))])
-check(matrix([[1,2],[3,4]]),"input","matrix([[1, 2], [3, 4]])",matrix([[1,2],[3,4]]),
-      [("matrix([[2]])",matrix([[2]])),("matrix([[1,3]])",matrix([[1,3]]))])
+check(matrix([[1,2],[3,4]]),"input","[[1, 2], [3, 4]]",matrix([[1,2],[3,4]]),
+      [("[[2, 0], [0, 2]]",matrix([[2,0],[0,2]])),("matrix([[1,3],[0,1]])",matrix([[1,3],[0,1]]))])
 check(Color("cornflowerblue"),"color","#6495ed",Color("#6495ed"),
       [("#000000",Color("black")),("#ffffff",Color("white"))])
 check((0,10),"slider",5,5,[(0,0),(10,10)])
@@ -209,11 +209,11 @@ for bad in [lambda: slider([]), lambda: slider([1,2],4), lambda: slider([1,2],st
     except (TypeError, ValueError, NotImplementedError):
         continue
     raise AssertionError("invalid arguments accepted")
-for huge in [lambda: slider(0,1,1/10^15),lambda: selector(range(10^12))]:
-    try:
-        huge()
-    except MemoryError:
-        continue
+try:
+    selector(range(10^12))
+except MemoryError:
+    pass
+else:
     raise AssertionError("missing option memory check")
 builtins.__pyjs_host__ = original
 print("recovery and refusals passed")
@@ -248,6 +248,52 @@ for n in [10^30, -10^30, 2^53+1]:
     c = ui._si()._sage_control("x",n)
     assert c._initial() == n
     assert sorted([c.convert(c.spec()["min"]), c.convert(c.spec()["max"])]) == sorted([-n,3*n])
+
+# Sliders of many exact rationals: the page has numbers, not a list of labels, so what is made for it doesn't grow with
+# the steps, and the function gets the exact step.
+import sage_all, time
+lists = [0]
+srange_, began = sage_all.srange, time.time()
+def counted(*args, **kwds):
+    lists[0] += 1
+    return srange_(*args, **kwds)
+sage_all.srange = counted
+ui._si()._sage_control("x",1/3)
+assert lists == [1]
+for n in [10^4+1/2, 30000+1/3, 10^6+1/2, 10^30+1/3, -10^9-1/7]:
+    c = ui._si()._sage_control("x",n)
+    spec = c.spec()
+    assert "labels" not in spec and len(json.dumps(spec)) < 400, (n, spec)
+    assert c._initial() == n and parent(c._initial()) is QQ
+    assert c.convert(spec["value"]) == n
+    assert [c.convert(spec["min"]),c.convert(spec["max"])] == sorted([-n,3*n])
+c = ui._si()._sage_control("x",10^6+1/2)
+assert c.convert(1000000.6) == 5000003/5 and c.convert(-1000000.4) == -5000002/5 and c.convert(0.12) == 1/10
+c = slider(0,10^6,1/3)
+assert c._initial() == 500000 and c.convert(0.34) == 1/3 and c.convert(999999.7) == 2999999/3 and c.convert(1000000) == 10^6
+assert slider(0,10^6,1/3,2/3)._initial() == 2/3
+assert slider(0,1,1/10^15).convert(0.5) == 1/2
+# (a list of the steps of 10^6+1/2 alone took more than 45 seconds)
+assert lists == [1] and time.time() - began < 20, (lists, time.time() - began)
+sage_all.srange = srange_
+assert ui._si()._sage_control("x",("n",slider(0,10^6,1/3)),7/3)._initial() == 7/3
+
+# A matrix's box keeps its ring and its shape, or says why it can't.
+for typed, words in [("[[1, 2]]","this control needs a 2 by 2 matrix"),
+                     ("5","this control needs a 2 by 2 matrix"),
+                     ("[[1, 2], [3, 1/7]]","the entry 1/7 in row 1 and column 1 is not in the Finite Field of size 7")]:
+    try:
+        ui._si()._sage_control("m",matrix(GF(7),[[3,2],[3,4]])).convert(typed)
+    except (TypeError, ValueError, ArithmeticError) as err:
+        assert words in str(err), str(err)
+    else:
+        raise AssertionError("a misfit was taken")
+try:
+    ui._si()._sage_control("p",Primes())
+except NotImplementedError as err:
+    assert "finitely many" in str(err)
+else:
+    raise AssertionError("infinitely many choices")
 
 import ipywidgets as iw
 for widget,kind,wire,result in [
