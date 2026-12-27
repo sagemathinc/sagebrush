@@ -203,7 +203,19 @@ export class NotebookHistory extends PatchHistory {
     this.unsure = new Map(); // (versions made here whose rows aren't known to be stored: time -> {doc, base, meta, late})
     this.recovered = new Map(); // (versions made again after another tab's Clear, or held during one: time -> patch)
     this.working = 0; this.shut = false; this.since = "";
+    this.dated = false;
     store.lost = (at) => void this.clearedElsewhere(at);
+  }
+  /** For a history whose versions go to the accounts they're of, by when each was typed, and to the names the notebook has: one
+   * made later than it was typed is of that time (`wall`), and one whose own went elsewhere meanwhile is kept, whole. */
+  keepDated() {
+    this.dated = true;
+    this.store.lost = () => void this.clearedElsewhere();
+    this.store.whole = (env) => {
+      const mine = this.unsure.get(env.time);
+      return mine && env.time > this.since ? rooted(env, mine.doc) : null;
+    };
+    return this;
   }
   get key() { return this.store.id === undefined ? this.store : `${this.store.db?.name}\n${this.store.id}`; }
   /** The Clear under way for this notebook, by whichever object. */
@@ -266,20 +278,28 @@ export class NotebookHistory extends PatchHistory {
     const locks = globalThis.navigator?.locks;
     return locks ? locks.request("sagebrush-history-replay:" + this.store.id, run) : run();
   }
-  /** Record what was typed on this page as a version (nothing if nothing was): `base` is the document the page's
+  /** Record what was typed on this page (at `at`, if not now: dated) as a version (nothing if nothing was): `base` is the document the page's
    * `doc` derives from, exactly (what it loaded, or last took from elsewhere or saved).  The version is the three-way
    * merge of `base`, the head and `doc`, so a change the head has and the page doesn't show yet is kept, never
    * recorded back out (William's reverted edit, Nov 13: a lagging device's run recorded its stale text over another's
    * typing); a base older than that is no base (test-record-base.mjs, row 0).  No base: refused. */
-  record(doc, base, meta) {
+  record(doc, base, meta, at) {
     if (!base) throw new Error("history: a version needs the document its edit was made from");
     // (typed while a Clear runs: a version made now would follow one that is about to be forgotten, and go with it. It
     //  is made as soon as the Clear has ended: holding. Not a journal's: a save waits for its answer)
     if (this.clearing && !this.store.journal) {
-      if (!this.shut) this.clearing.edits.push({ doc: toRecords(doc), base: base.noVersions ? null : toRecords(base), meta });
+      if (!this.shut) this.clearing.edits.push({ doc: toRecords(doc), base: base.noVersions ? null : toRecords(base), meta, at: at ?? Date.now() });
       return null;
     }
-    return this.recordNow(doc, base, meta);
+    return this.recordAt(at, doc, base, meta);
+  }
+  // (what was typed at `at`: dated)
+  recordAt(at, doc, base, meta) {
+    if (!this.dated || at === undefined) return this.recordNow(doc, base, meta);
+    const { store } = this, append = store.append;
+    store.append = (env, from) => append.call(store, { ...env, wall: at }, from);
+    this.typed = at;
+    try { return this.recordNow(doc, base, meta); } finally { store.append = append; this.typed = null; }
   }
   recordNow(doc, base, meta) {
     if (!this.session) return null;
@@ -305,7 +325,7 @@ export class NotebookHistory extends PatchHistory {
   asked(env, doc, base, meta) {
     const { store } = this, time = env?.time;
     if (!time || store.journal || !store.t1s?.has(time)) return env;
-    const mine = { doc, base, meta, late: false };
+    const mine = { doc, base, meta, late: false, at: this.typed ?? env.wall };
     this.unsure.set(time, mine);
     void store.appended(time).then((out) => { if (out?.cleared) mine.late = true; else this.unsure.delete(time); });
     return env;
@@ -591,7 +611,7 @@ export class NotebookHistory extends PatchHistory {
         to = this.shut ? others.findLast((h) => !h.shut) ?? this : this;
         if (hold.edits.length && !to.session) await to.init();
         if (held.get(key) === hold) held.delete(key);
-        for (const e of hold.edits) to.recordNow(fromRecords(e.doc), e.base ? fromRecords(e.base) : NO_VERSIONS, e.meta);
+        for (const e of hold.edits) to.recordAt(e.at, fromRecords(e.doc), e.base ? fromRecords(e.base) : NO_VERSIONS, e.meta);
         kept = true;
         // (with what they were made from, the version a Clear starts again from above all: a recorder that took its list
         //  before has neither)
@@ -625,7 +645,7 @@ export class NotebookHistory extends PatchHistory {
       await this.init();
       const old = late.filter(([t]) => t < this.since), rest = late.slice(old.length).map(([, v]) => v);
       if (old.length) rest.unshift({ ...old.at(-1)[1], base: old[0][1].base });
-      hold.edits.unshift(...rest.map(({ doc, base, meta }) => ({ doc, base: base?.get({ type: "settings" }).length || base?.get({ type: "cell" }).length ? base : null, meta })));
+      hold.edits.unshift(...rest.map(({ doc, base, meta, at }) => ({ doc, base: base?.get({ type: "settings" }).length || base?.get({ type: "cell" }).length ? base : null, meta, at })));
     }, true);
   }
   /** Forget every version; the history starts again from `doc`. What is typed while this runs is kept. */
@@ -684,6 +704,24 @@ export function replayHistory(envs) {
   const store = new MemoryPatchStore(envs);
   store.clear = async () => {};
   return new NotebookHistory(store);
+}
+/** The change `env` made from none: `doc` is its version. */
+function rooted(env, doc) {
+  const { hash: _h, inexact: _i, mergeParent: _p, mergePatch: _m, ...e } = env;
+  return { ...e, patch: codec.makePatch(codec.fromString(""), doc), parents: [] };
+}
+/** The changes `envs` are kept in more than one history from now on: `of`, by a change's id, says in which. How each of `times`
+ * is kept there: as it is, or, made from one that is in another history (or gone), as a first one, its version the same. One
+ * whose version can't be had any more is left out. */
+export async function parted(envs, of, times) {
+  const h = await replayHistory(envs).init(), by = new Map(envs.map((e) => [e.time, e])), out = new Map();
+  for (const time of times) {
+    const env = by.get(time);
+    if ((env.parents ?? []).every((p) => of.has(p) && of.get(p) === of.get(time))) { out.set(time, env); continue; }
+    try { out.set(time, rooted(env, h.valueAt(time))); } catch {}
+  }
+  h.close();
+  return out;
 }
 
 // (a published history's one writer: nobody's id; the length of patchflow's client ids)
