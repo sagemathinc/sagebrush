@@ -10,6 +10,7 @@
 //   - Not in base, and only on one side: new, so it's added. Of one host paired in two browsers, theirs is kept.
 //   - A name or a place changed here is taken; else theirs. Each host has a place of its own, so two browsers moving
 //     different hosts both get their way; for the same host, the write that comes last. No clock is asked.
+//     A browser that never took a version takes the order there, unless no host is in it yet: then its own stands.
 // The same merge again, or after a page that closed in the middle, gives the same.
 //
 // Bounds, so that the record always fits: hosts, the length of each text, pins (the oldest go), and vouchers (the oldest
@@ -133,7 +134,7 @@ export function mergeLists(base: AccountList | null, mine: AccountList, theirs: 
     const W = mapOf(l(b), key), X_ = mapOf(l(mine), key), Y = mapOf(l(theirs), key);
     return [...[...Y].filter(([k]) => X_.has(k) || !W.has(k)).map(([, x]) => x), ...[...X_].filter(([k, x]) => !Y.has(k) ? !W.has(k) : JSON.stringify(x) !== JSON.stringify(W.get(k))).map(([, x]) => x)];
   };
-  const { list, left } = whole({ hosts, here: base && mine.here !== b.here ? mine.here : theirs.here, pins: three(pinKey, (a) => a.pins), vouchers: three(vKey, (a) => a.vouchers), signers: three(sKey, (a) => a.signers) }, new Set(T.keys()));
+  const { list, left } = whole({ hosts, here: (base ? mine.here !== b.here : !theirs.hosts.length) ? mine.here : theirs.here, pins: three(pinKey, (a) => a.pins), vouchers: three(vKey, (a) => a.vouchers), signers: three(sKey, (a) => a.signers) }, new Set(T.keys()));
   return { list, left, otherKey };
 }
 
