@@ -10,7 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; KATEX_KNOWN.clear(); }
-import { Machine, SPACE_TOK, CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, tocDepthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy, revMode } from "./demo-machine.mjs";
+import { Machine, BoundError, SPACE_TOK, CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, tocDepthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy, revMode } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
 setExtKnown((name) => {

@@ -21,6 +21,8 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { algorithmPlugins } from "./algorithm-build.mjs";
 import { declaresBoxes, declaresExam, Engine } from "./engine/pipeline.mjs";
 import { itemKey, WRAPPER_VERSION } from "./engine/sagetex.mjs";
+import { installSageShow } from "./engine/render.mjs";
+installSageShow(await import("./engine/sageshow.mjs"));
 
 const results = [];
 const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) console.log("FAIL", name, JSON.stringify(detail)?.slice(0, 800)); };
