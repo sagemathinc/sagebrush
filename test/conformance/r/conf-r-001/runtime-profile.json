@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "profile": "rill",
-  "runtime_revision": "f4e9b68ea76f2c22def88dc33e2e70d7f85ba00d",
+  "runtime_revision": "f9daeaa69af939b75234ff3687a314f127965840",
   "runtime_identity": "loader-executed-source-sha256-v1",
   "observation_revisions": [
     "0784b1aaf153d2d5b6b05078d05898a33940ffc9",
-    "f4e9b68ea76f2c22def88dc33e2e70d7f85ba00d"
+    "f9daeaa69af939b75234ff3687a314f127965840"
   ],
   "owner": "R",
   "modules": {
@@ -18,7 +18,7 @@
     "_rill.base": "ce91685ec18b241161e2116c2b937d3e29adcb821b4aed1b1c76e922d3aa446e",
     "_rill.collate": "9a8ad04b542ff212b5547acc39bacf1f866acf9565d29db8703a0169372999a3",
     "_rill.dates": "6a1991e27e5c1d22ba57fb493f9307862b857710f6dfc570988bde403f3c8cee",
-    "_rill.elementwise": "e6d5c73ea533a0759fc6a3638d6474431f04608d820db947778201dba132230c",
+    "_rill.elementwise": "8ae40c9d8b5b87ac925faf29bc8c9cc8b87e67b70dcac51ee865675e8eacbf9f",
     "_rill.eval": "4d6b2e0f13b28bf545581170560b28013a2a5e9b10f7e615fe1bece208e922ec",
     "_rill.factors": "8d482262caf9a3fa13a7a13d2dae97b02dae1b8ed28069fdd20250e7b88c0dd2",
     "_rill.fmt": "2c4ae9b349d73b94c534d49756c4afb59d03218fe38fea88e617f93bd4826353",
@@ -33,10 +33,10 @@
     "_rill.parts": "a1a91a59d3245a1c0666c68f56f44e453ddd88f7f7b42076d571d66dadafe00d",
     "_rill.parts.arithmetic": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "_rill.parts.arithmetic.joined": "fecba62f5ec40a3769abaa1ebe779297706a3a33cee849e1351ab2d86f386c43",
-    "_rill.parts.arithmetic.vector_ops": "98b42703374dad80d0eefb26c6433f305caa33498d0f0c6aa049852bbcb2c880",
+    "_rill.parts.arithmetic.vector_ops": "b7d71052373a69516993003596331e94f867cc24ca8cd1cd7cfa3897d956dd4d",
     "_rill.parts.matrices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "_rill.parts.matrices.joined": "6056c07112ce14a7f309aa41013f6a50523412cf53a235de438002cab8c01fba",
-    "_rill.parts.matrices.matrices": "e96ca49e16a410077f6161f3d5cbc723d67b492371557573119e33d1b5ea976a",
+    "_rill.parts.matrices.matrices": "4d0cddb35816d5cd808bd71c1f5c140a110c996245fda056428ed0b37ec66231",
     "_rill.parts.names": "203f826a85a7d63e1cd5a3ec494e90935fd61301c8ed1f19936cbd02d879b2c1",
     "_rill.parts.names.arithmetic": "a44c3a44099bcb899c0a44a149448cba63ebd5bdb55466fba09d4a4ef47071b1",
     "_rill.parts.names.dates": "301d9b92ccbd8a6ff43fbe46d0b83e17d8f6aa44174d1179a25e74367572f86b",
