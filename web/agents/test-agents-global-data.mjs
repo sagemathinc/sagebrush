@@ -6,9 +6,10 @@
 //   bun web/agents/test-agents-global-data.mjs
 import { idOf as hostId } from "../../host/src/global/store.ts";
 import { COPY_MAX, textOf, THREAD_MAX, WORDS_MAX } from "../../host/src/global/records.ts";
+import { HOST_DAY_BYTES, HOST_HOUR } from "../../host/src/global/shares.ts";
 import { check, tempHome } from "../../host/test/kit.mjs";
-import { openCarry } from "./global/carry.ts";
-import { codeOf, HOST_BYTES, HOST_HOUR, idOf } from "./global/copy.ts";
+import { openCarry } from "../../host/src/global/carry.ts";
+import { codeOf, idOf } from "./global/copy.ts";
 import { EVERY, openMemory, replaced } from "./memory/data.ts";
 import { after, browser, clock, host, pair, said, settle, signer } from "./test-global-kit.mjs";
 
@@ -63,6 +64,70 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   for (let i = 0; i < 100 && P.copy.ids().length < all.size; i++) await new Promise((r) => setTimeout(r, 100));
   ok(hour === HOST_HOUR && P.copy.ids().length === all.size, "a host that has more than it may give in an hour: the rest comes an hour later, by itself", [hour, P.copy.ids().length]);
   carry.stop(); P.carry.stop(); clock.ahead = was;
+}
+
+// ---- a host's share of this browser is full: what is put away goes, whole, here and in the other tabs; what couldn't come is tried again
+{
+  const was = clock.ahead, tabs = [], tell = (from) => (ids, went) => { for (const x of tabs) if (x !== from()) x.copy.heard(ids.flatMap((id) => x.db.rows.get(id) ?? []), went); };
+  const A = await browser({ share: 40, tell: tell(() => A) }), B = await browser({ db: A.db, key: A.key, share: 40, tell: tell(() => B) });
+  tabs.push(A, B);
+  const pairs = Array.from({ length: 20 }, (_, i) => { const a = said("note", nid(700 + i), note({ description: `away ${i}` })); return [a, said("note", a.of, note({ description: `away ${i}`, archived: true }), {}, a)]; });
+  await A.copy.add(pairs.flat(), "hostA");
+  clock.ahead += 25 * 3_600_000;
+  const more = [1, 2, 3].map((i) => said("note", nid(800 + i), note({ description: `more ${i}` }))), had = (x) => pairs.map((p) => p.filter((r) => x.copy.get(idOf(r))).length);
+  await A.copy.add(more.slice(0, 1), "hostA");
+  const C = await browser({ db: A.db, key: A.key, share: 40 }), went = pairs.flat().filter((r) => !A.copy.get(idOf(r)));
+  ok([A, B, C].every((x) => x.copy.ids().length === 39 && x.copy.digest() === A.copy.digest() && went.length === 2 && went.every((r) => x.copy.gone(idOf(r)))) && had(A).filter((n) => !n).length === 1 && !had(A).includes(1), "a full share: a note that was put away goes, all of it, in every tab, and stays gone in one opened later", [A, B, C].map((x) => x.copy.ids().length));
+  // (what goes as something else of the same call comes)
+  {
+    const D = await browser({ share: 40 }), of = nid(900), first = said("note", of, note({ description: "goes with its end" })), end = said("note", of, note({ description: "goes with its end", archived: true }), {}, first), rest = Array.from({ length: 39 }, (_, i) => said("note", nid(901 + i), note({ description: `stays ${i}` })));
+    await D.copy.add([first, ...rest.slice(0, 38)], "hostA"); await D.copy.add([end, rest[38]], "hostA");
+    const E = await browser({ db: D.db, key: D.key, share: 40 }); await E.copy.add([first], "hostA");
+    ok([D, E].every((x) => !x.copy.of(of).length && x.copy.gone(idOf(first))), "…also where what it goes for comes with its end: it stays gone, in one opened later too", [D, E].map((x) => x.copy.of(of).length));
+    D.carry.stop(); E.carry.stop();
+  }
+  // (the host has three more: two fit, and the third once room may be looked for again)
+  let asked = 0;
+  const all = new Map([...pairs.flat(), ...more, said("note", nid(804), note({ description: "more 4" }))].map((r) => [idOf(r), r])), carry = openCarry(A.copy, 60_000_000, () => {}), peer = { id: "hostA", call: async (m, p) => { asked++; return { result: m === "global.hello" ? { digest: "x" } : m === "global.have" ? { ids: [...all.keys()].sort(), more: false } : m === "global.take" ? { records: p.ids.map((i) => all.get(i)), left: 0 } : { took: [], refused: [] } }; } };
+  const news = () => [...A.copy.all()].filter((k) => /^more/.test(k.rec.data.description)).length;
+  await carry.met(peer); const first = news();
+  clock.ahead += 120_000; await carry.flush(); clock.ahead += 120_000; await carry.flush();
+  ok(first < 4 && news() === 4, "what a limit kept out for a while comes on the same connection, once it may", [first, news()]);
+  carry.stop();
+  // (and the other way: a host has no room now)
+  let room = false; const got = [];
+  const W = await browser(); await W.call("memory.write", { kind: "fact", description: "Given later" });
+  const give = openCarry(W.copy, 60_000_000, () => {});
+  await give.met({ id: "hostB", call: async (m, p) => ({ result: m === "global.hello" ? { digest: "x" } : m === "global.have" ? { ids: [], more: false } : m === "global.give" ? (room ? (got.push(...p.records), { refused: [] }) : { refused: p.records.map((_, at) => ({ at, why: "later", later: true })) }) : { records: [], left: 0 } }) });
+  room = true; await give.flush();
+  ok(got.length === 1, "…and so does what a host had no room for", got.length);
+  give.stop();
+  // (…and what a host let go to make room, once there's something new of the same note)
+  const kept = new Map(), id = (await W.call("memory.write", { kind: "fact", description: "Let go there" })).result.note.id, first1 = idOf(W.copy.of(id)[0].rec), back = openCarry(W.copy, 60_000_000, () => {});
+  await back.met({ id: "hostC", call: async (m, p) => { if (m !== "global.give") return { result: m === "global.hello" ? { digest: "x" } : { ids: [...kept.keys()].sort(), records: [], left: 0 } }; const refused = []; p.records.forEach((r, at) => { if (idOf(r) === first1 && ![...kept.values()].some((x) => x.of === id)) refused.push({ at, why: "it went from here" }); else kept.set(idOf(r), r); }); return { result: { refused } }; } });
+  const without = !kept.has(first1);
+  await W.call("memory.change", { id, pinned: true }); await back.flush(); await back.settled(); await back.settled();
+  ok(without && kept.has(first1), "what a host let go is given to it again once something new is said of the same note", [without, kept.size]);
+  back.stop(); for (const x of [A, B, C, W]) x.carry.stop();
+  clock.ahead = was;
+}
+// ---- whose word it is, where that comes with it
+{
+  const P = await browser({ most: 1 }), O = await signer(), H = { id: "a".repeat(26), name: "studio", key: "k".repeat(43) }, sign = async (who, r) => { const x = { v: 2, after: [], n: 1, by: { key: who.key }, ...r }; return { ...x, sig: await who.sign(textOf(x)) }; };
+  await P.copy.add([said("note", nid(900), note({ description: "The one it holds" }))], "hostA");
+  const yes = await sign(O, { kind: "host", of: H.key, data: { id: H.id, name: H.name, linked: true } }), r = await P.copy.add([yes, await sign(P.key, { kind: "browser", of: O.key, data: { mine: true } })], "hostA");
+  ok(r.took.length === 2 && P.copy.get(idOf(yes))?.person, "a full copy, and another browser of theirs comes to be known in the same answer as what it says of a host: both are taken", r);
+  // (paired again, after a no by a browser that isn't known here: the host may know it)
+  const Q = await browser(), X = await signer(), says = () => Q.copy.of(H.key).map((k) => k.rec.data.linked).join();
+  await Q.together.met(H, true);
+  const no = await sign(X, { kind: "host", of: H.key, ...after(Q.copy.of(H.key)[0].rec), data: { id: H.id, name: H.name, linked: false } });
+  await Q.copy.add([no], H.id);
+  await Q.together.met(H, false); const still = says();
+  await Q.together.met(H, true);
+  ok(still === "true,false" && says() === "true,false,true" && Q.copy.of(H.key).at(-1).rec.after.includes(idOf(no)), "a no by a browser this one doesn't know stands, till the person pairs again: that is a yes after it", [still, says()]);
+  await Q.together.met(H, true);
+  ok(says() === "true,false,true", "…said once", says());
+  P.carry.stop(); Q.carry.stop();
 }
 
 {
@@ -347,11 +412,41 @@ try {
     const length = JSON.stringify(large("evil", 0)).length, many = Math.ceil((50 << 20) / length);
     let took = 0, last = [];
     for (let i = 0; i < many; i += 200) { clock.ahead = ahead + Math.floor(i / HOST_HOUR) * 3_700_000; const g = await C.add(Array.from({ length: Math.min(200, many - i) }, (_, k) => large("evil", i + k)), "evil"); took += g.took.length; last = g.refused; }
-    ok(took > 0 && took * length <= HOST_BYTES && last.length > 0 && !last[0].later, "a host's large records: a part of what this browser holds, however long it goes on", { took, length, last: last[0] });
+    ok(took > 0 && took * length <= HOST_DAY_BYTES && last[0]?.later, "a host's large records: in a day a part of what this browser holds", { took, length, last: last[0] });
     const other = await C.add([large("good", 1)], "good"), own = await C.turn(() => C.make("note", "mineown-00000001", { kind: "fact", description: "mine", body: "" }, "person")).catch((e) => e.message);
     ok(other.took.length === 1 && own?.person === true, "…and another host's, and the person's own, still have room", [other.refused, own]);
     clock.ahead = ahead;
     C.stop();
+  }
+  // ---- that they work together (host/test/test-peers.mjs has what the hosts make of it)
+  {
+    const of = (id) => ({ id, name: `the  ${id[0]}`, key: id[0].repeat(43) }), a = of("a".repeat(26)), b = of("b".repeat(26)), l = (h) => P.copy.of(h.key).map((k) => k.rec);
+    await P.together.met(a, false); await P.together.met(a, true); await P.together.met({ ...a, name: "renamed" }, false);
+    ok(l(a).length === 1 && l(a)[0].data.linked && l(a)[0].data.name === "the a" && l(a)[0].by.key === P.key.key, "a host this browser is paired with works with the others: signed here, once", l(a));
+    await P.together.say(a, false); await P.together.met(a, false);
+    ok(l(a).length === 2 && l(a)[1].after.join() === idOf(l(a)[0]) && !l(a)[1].data.linked, "turned off: connecting to it again changes nothing");
+    await P.together.met(a, true);
+    ok(l(a).at(-1).data.linked && l(a).at(-1).after.join() === idOf(l(a)[1]), "paired again just now: it does once more");
+    const its = async (h, linked, n) => { const x = { v: 2, kind: "host", of: h.key, after: [], n, by: { key: X.key }, data: { id: h.id, name: "b", linked } }; return { ...x, sig: await X.sign(textOf(x)) }; }, no = await its(b, false, 7), c = of("c".repeat(26));
+    await P.copy.add([await its(c, true, 1)], H1.transport.keys.id); await P.together.met(c, false);
+    ok(l(c).length === 2 && l(c)[1].by.key === P.key.key, "a browser that isn't known here said it before: said here too, for the hosts that know only this one");
+    await P.copy.add([no], H1.transport.keys.id); await P.together.met(b, false);
+    ok(l(b).length === 1, "any browser said no: this one says nothing by itself");
+    await P.together.say(b, true);
+    {
+      // (what it's paired with hasn't given all it has said of hosts: whether this is the first word on it isn't known)
+      const d = of("d".repeat(26)), nod = await its(d, false, 1); let give = false;
+      const call = async (m, x) => (m === "global.hello" ? { result: { digest: "x", words: [idOf(nod)] } } : m === "global.have" ? { result: { ids: [idOf(nod)], more: false } } : m === "global.take" ? (give ? { result: { records: x.ids.includes(idOf(nod)) ? [nod] : [], left: 0 } } : { error: { code: 1, message: "not now" } }) : { result: { took: [], had: 0, refused: [] } });
+      const before = await P.carry.met({ id: d.id, call }), none = l(d).length; give = true;
+      const then = await P.carry.met({ id: d.id, call }); P.carry.left(d.id);
+      ok(before === false && none === 0 && then === true && l(d).length === 1, "whether all a host has said of hosts is here is known", [before, none, then, l(d).length]);
+      // (…and one that holds all it can: what the person says of a host or a browser has room)
+      const Q = await browser({ most: 1 }), fill = () => Q.copy.turn(() => Q.copy.make("note", "fullfull-00000001", { kind: "fact", description: "x", body: "" }, "person")).then(() => true, () => false);
+      const [f1, f2] = [await fill(), await fill()]; await Q.together.say(d, false); await Q.copy.vouch(X.key, false); await Q.copy.vouch(X.key, true); await Q.copy.vouch(X.key, false);
+      const nox = await its(d, false, 5), t = await Q.copy.add([nox], "somehost"), y = await Q.copy.add([await its(d, true, 6)], "somehost");
+      ok(f1 && !f2 && Q.copy.of(d.key).length === 2 && t.took.length === 1 && !y.took.length, "a full copy here has room for the person's word on a host or a browser, and for a no by one that was theirs", [f1, f2, t, y]);
+    }
+    ok(l(b).at(-1).n > 7 && l(b).at(-1).after.join() === idOf(no) && l(b).at(-1).data.linked, "…till the person says it here, and that counts over the other's");
   }
   // ---- the board between them
   {
