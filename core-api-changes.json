@@ -1255,6 +1255,13 @@
    "new": "(ary, indices_or_sections)",
    "reason": "NumPy's own name for the argument (NumPy 2.5.1): numpy.vsplit(a, indices_or_sections=2) was a TypeError, and n was never a parameter of NumPy's.",
    "pr": 2699
+  },
+  {
+   "name": "numpy.loadtxt",
+   "old": "(fname, dtype=, comments=, delimiter=, skiprows=, usecols=, unpack=, ndmin=)",
+   "new": "(fname, dtype=, comments=, delimiter=, converters=, skiprows=, usecols=, unpack=, ndmin=, encoding=, max_rows=, *, quotechar=, like=)",
+   "reason": "NumPy's own signature (NumPy 2.5.1): converters is its fifth parameter, before skiprows. A call that gave skiprows by position, as the fifth argument, was read otherwise than in NumPy.",
+   "pr": 2695
   }
  ]
 }
