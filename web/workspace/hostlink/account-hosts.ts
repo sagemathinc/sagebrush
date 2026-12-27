@@ -17,7 +17,7 @@
 //   given anything here until they let that browser in.
 // - What a host says it knows is what drops a voucher or makes a new one, so two browsers don't undo each other's.
 import { channelText, VOUCHED_KINDS, voucherText, type AccountNamed, type Identity } from "../../../host/src/link/vouch.ts";
-import { emptyList, hostEntryText, NewerList, readList, sameList, signerEntryText, writeList, type AccountList, type ListedHost, type ListedSigner, type ListedVoucher } from "../account-list";
+import { emptyList, hostEntryText, mergeLists, NewerList, readList, sameList, signerEntryText, writeList, type AccountList, type ListedHost, type ListedSigner, type ListedVoucher } from "../account-list";
 import type { Chunk, Device } from "../my-files-keys";
 import type { AccountRecord, RecordRead } from "../e2e/account-record";
 import { aloneHosts, followed, leaveAccount, letIn, setAlone, setIn, setLetIn, setNot, settle } from "./account-local";
@@ -73,7 +73,7 @@ type Options = {
 const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const vouched = (kind: string) => (VOUCHED_KINDS as readonly string[]).includes(kind);
 /** A browser's name as a voucher has it. */
-const named = (s: string) => [...s.replace(/[\p{Cc}\p{Cf}\p{Cs}]+/gu, " ").trim()].slice(0, 80).join("");
+const named = (s: string) => [...s.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]+/gu, " ").trim()].slice(0, 80).join("");
 const within = <T>(p: Promise<T>, ms: number, or: T): Promise<T> => Promise.race([p, new Promise<T>((r) => setTimeout(() => r(or), ms))]);
 const whyOf = (e: unknown) => (e as { why?: string } | null)?.why;
 
@@ -229,9 +229,11 @@ export class AccountHosts {
       if (!(await ours())) return false;
       if (r.usable === false && r.why === "waiting") { this.wait(true); return true; }
       // (what this browser took last tells what changed here only while it still has what it took)
-      const base = followed(account) && r.base ? readList(r.base) : null;
+      const last = r.base ? readList(r.base) : null, base = followed(account) ? last : null;
       if (r.usable === false && r.why === "removed" && !r.base && !this.orOlder) { this.wait(true); return true; }
-      const all = r.usable ? readList(r.data) : base ?? emptyList();
+      // (one from before what this browser has seen: written over with what it took last, and what is only there)
+      const its = r.usable ? readList(r.data) : r.why === "older" && r.there ? readList(r.there) : null;
+      const all = its && r.usable ? its : its && last ? mergeLists(null, its, last).list : its ?? last ?? emptyList();
       await this.check(base, all);
       const before = new Set(hostRecords().map((h) => h.id)), key = await (this.o.signer ?? (async () => (await signKey()).key))().catch(() => undefined);
       if (!(await ours())) return false;
@@ -249,6 +251,7 @@ export class AccountHosts {
       if (due) {
         const wrote = await rec.write((now) => (same(now, r) ? writeList(want) : null), { orOlder: this.orOlder });
         if (!wrote) continue;
+        await wrote.took();
       }
       this.list = want; this.left = s.left; this.otherKey = s.otherKey;
       for (const id of fresh) this.fresh.delete(id);

@@ -83,6 +83,8 @@ export const E2E = Object.freeze({
   volumeKeyPutsPerMinute: 60,
   /** writes of the account's own record a minute, per account: each one checks a signature and replaces up to 256 KiB */
   recordPutsPerMinute: 30,
+  /** how far a version of it may be after the stored one: so many that no device gets there, and too few to use up the numbers */
+  recordAhead: 1_000_000,
   /** devices' proofs for a cloud token a minute, per account: each one checks a signature (a token lasts 15 minutes) */
   cloudProofsPerMinute: 120,
   /** a command-line device's tokens in cliUsedMs, per device: counted once its signature is good, so nobody else can use
@@ -660,8 +662,9 @@ export class E2EStore {
    * Write the account's own record: the version after the stored one, which it names by its hash. The server can't open
    * it; what it checks is its size, that it is made for the key chain as it stands (its head, so its epoch too), and the
    * signature, by a browser or an app current there. The same write again is answered as stored; one that names another
-   * version than the stored one is refused with which that is, for the device to read it, merge and try again. Where none
-   * is stored, whatever version comes is the first here (a device may have seen one that this server lost).
+   * version than the stored one is refused with which that is, for the device to read it, merge and try again. Its number is
+   * the next one, or later where the device has seen a later one than this server has, though not by more than recordAhead;
+   * and where none is stored, whatever version comes is the first here.
    */
   async recordPut(b: Record<string, unknown>): Promise<{ version: number; hash: string; stored: "new" | "same" }> {
     const { version, prev, head, epoch, signer } = b, hash43 = /^[A-Za-z0-9_-]{43}$/;
@@ -690,7 +693,7 @@ export class E2EStore {
       if (this.storedSeq() !== st.seq) this.stale();
       const had = this.sql.exec("SELECT version, hash FROM e2e_record").toArray()[0] as Row | undefined;
       if (had && had.hash === hash) return { version: version as number, hash, stored: "same" as const };
-      if (had && (version !== Number(had.version) + 1 || prev !== had.hash)) throw new SyncError("conflict", "another version of the record was written first", { reason: "record_moved", version: Number(had.version), hash: had.hash });
+      if (had && ((version as number) <= Number(had.version) || (version as number) > Number(had.version) + E2E.recordAhead || prev !== had.hash)) throw new SyncError("conflict", "another version of the record was written first", { reason: "record_moved", version: Number(had.version), hash: had.hash });
       this.sql.exec("INSERT OR REPLACE INTO e2e_record (id, version, prev, hash, generation, head, epoch, signer, sealed, sig) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)", version, prev, hash, st.generation, head, epoch, signer, sealed, b.sig);
       return { version: version as number, hash, stored: "new" as const };
     });

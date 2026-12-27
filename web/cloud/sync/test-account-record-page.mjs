@@ -4,7 +4,10 @@
 //   - written by one browser and read by another; the last version taken kept, sealed, over a reload;
 //   - a new browser waits until one of the account's has written one since it came in, unless it is told to take what is
 //     there (a recovery);
-//   - an older version, another of the same number, and one not signed as it should be are errors, never an empty record;
+//   - one not signed as it should be is an error, and an older version or another of the same number isn't taken: never an
+//     empty record. An answer that comes late is asked for again;
+//   - a page closed at any step of a write: nothing another browser added is taken for removed here;
+//   - a store from earlier goes on, from what the browsers have and what is only there;
 //   - a removed browser's version isn't read: what counts is the last one taken here;
 //   - two browsers writing at once, a lost answer, and a key chain that moves: read again, and nothing lost.
 //   CHROME=google-chrome node web/cloud/sync/test-account-record-page.mjs
@@ -46,10 +49,19 @@ window.enc = (s) => new TextEncoder().encode(s); window.dec = (b) => b && new Te
 window.via = (f) => { const t = async (m, p, b) => { if (!p.includes("/e2e/record")) return K.sameOrigin(m, p, b); t.n[m] = (t.n[m] ?? 0) + 1; return (await f(m, p, b, t.n[m])) ?? K.sameOrigin(m, p, b); }; t.n = {}; return t; };
 window.rec = async (t, keys) => new R.AccountRecord(keys ?? (await load()), aud, R.keptRecord, t);
 // (what a read says, with its data as text; \`take\`: and it is taken over)
-window.told = async (r, take) => { const o = { ...r, base: dec(r.base) }; if (r.usable) { o.data = dec(r.data); delete o.took; if (take) await r.took(); } return o; };
+window.told = async (r, take) => { const o = { ...r, base: dec(r.base), ...("there" in r ? { there: dec(r.there) } : {}) }; if (r.usable) { o.data = dec(r.data); delete o.took; if (take) await r.took(); } return o; };
 window.look = async (o, t) => told(await (await rec(t)).read(o));
 window.take = async (o, t) => told(await (await rec(t)).read(o), true);
-window.put = async (s, o, t) => (await rec(t)).write(() => enc(s), o);
+window.wrote = async (w) => w && (await w.took(), true);
+window.put = async (s, o, t) => wrote(await (await rec(t)).write(() => enc(s), o));
+window.add = async (what, t) => wrote(await (await rec(t)).write((r) => enc([dec(r.data), what].join("+"))));
+// (a caller that keeps something here, words, and merges three ways: \`stop\`, the page is as if closed at that step)
+window.words = (x) => new Set((x ?? "").split("+").filter(Boolean));
+window.merge = (base, mine, theirs) => { const b = words(base), m = words(mine), t = words(theirs); return [...new Set([...m, ...t])].filter((w) => (m.has(w) && t.has(w)) || !b.has(w)).sort().join("+"); };
+window.sync = async (stop) => {
+  const here = (s) => (s === undefined ? localStorage.getItem("words") ?? "" : localStorage.setItem("words", s)), closed = (at) => (at === stop ? (window.stopped = at, new Promise(() => {})) : null);
+  let want; const w = await (await rec(via(async (m, p, b) => { if (m !== "PUT") return; await closed("not sent"); const r = await K.sameOrigin(m, p, b); await closed("stored"); return r; }))).write(async (r) => { await closed("read"); return enc(want = merge(dec(r.base), here(), dec(r.usable ? r.data : r.there ?? r.base))); });
+  await closed("written"); here(want); await closed("in place"); await w.took(); await closed("taken"); return want; };
 window.row = async () => (await (await fetch("/api/sync/v1/e2e/record")).json()).record;
 window.me = async () => (await load()).device.id;
 window.ready = true;</script>`;
@@ -125,7 +137,7 @@ try {
   ok(r.ok === false && (await one.run(`return (await row()).version`)).ok === 3, "nothing to change: nothing is written", r);
 
   // ---- what is kept and what is sent say nothing
-  r = await two.run(`const kept = await R.keptRecord.get(acct), all = JSON.stringify(kept) + JSON.stringify(await row()); return { v: kept.version, plain: all.includes("hosts") || atob(kept.sealed.replaceAll("-", "+").replaceAll("_", "/")).includes("hosts") }`);
+  r = await two.run(`const kept = await R.keptRecord.get(acct), all = JSON.stringify(kept) + JSON.stringify(await row()); return { v: kept.row.version, plain: all.includes("hosts") || atob(kept.row.sealed.replaceAll("-", "+").replaceAll("_", "/")).includes("hosts") }`);
   ok(is(r, { v: 3, plain: false }), "the copy kept in the browser is the sealed one", r);
   r = await one.run(`const D = "a".repeat(26), K0 = "k".repeat(43), host = (i) => ({ id: "a".repeat(24) + "abcdefghijklmnopqrstuvwxyz234567"[i >> 5] + "abcdefghijklmnopqrstuvwxyz234567"[i & 31], key: K0, name: "a host with a longer name " + i, relay: "wss://relay.example/relay", place: i, at: i, by: D });
     const none = L.writeList(L.emptyList()), forty = L.writeList({ ...L.emptyList(), hosts: Array.from({ length: 40 }, (_, i) => host(i)) }), k = await (await load()).epochKeys(0), g = (await row()).generation;
@@ -140,8 +152,7 @@ try {
   await two.run(`await take(); return 1`);
   const instead = (body) => two.run(`const real = await row(); const was = ${J(v3)}; return look({}, via((m) => m === "GET" ? { status: 200, json: { record: ${body} } } : undefined))`);
   for (const [what, body, why] of [
-    ["the version before the one it took", "was", "older"],
-    ["another version of the same number", "({ ...real, hash: was.hash })", "another"],
+    ["the newest under another hash", "({ ...real, hash: was.hash })", "not_ours"],
     ["the version before with the newest one's number", "({ ...was, version: 5, prev: real.hash })", "not_ours"],
     ["the newest with a later number", "({ ...real, version: 5, prev: real.hash })", "not_ours"],
     ["one with other bytes", "({ ...real, version: 5, prev: real.hash, sealed: was.sealed })", "not_ours"],
@@ -152,6 +163,8 @@ try {
     ["something else", `"none"`, "bad_form"],
     ["no answer to the question", "undefined", "bad_form"],
   ]) { r = await instead(body); ok(r.code === why, `${what}: refused (${r.code})`, r); }
+  r = await instead("was");
+  ok(is(r, { usable: false, why: "older", base: "hosts 4", there: null }), "the version before the one it took: not taken, and said, with what it took last", r);
   r = await two.run(`return look({}, via(() => ({ status: 500, json: {} })))`);
   ok(r.code === "server", "a server's error is an error", r);
   r = await two.run(`return look()`);
@@ -175,15 +188,13 @@ try {
   // ---- a server that lost it, or that has one from before the key chain was begun anew
   r = await two.run(`const real = await row(); return [await look({}, via((m) => m === "GET" ? { status: 200, json: { record: null } } : undefined)), await look({}, via((m) => m === "GET" ? { status: 200, json: { record: { ...real, generation: "g".repeat(43) } } } : undefined))]`);
   ok(r.ok?.every((x) => is({ ok: x }, { usable: false, why: "none", base: "hosts 4" })), "none there, or one of a key chain that is over: said, with the last one taken here", r);
-  r = await two.run(`let sent; await put("again", {}, via((m, p, b) => m === "GET" ? { status: 200, json: { record: null } } : (sent = b, { status: 201, json: {} }))).catch(() => {}); const v = (await R.keptRecord.get(acct)).version; return { version: sent.version, prev: sent.prev === (await row()).hash, v }`);
+  r = await two.run(`let sent; await put("again", {}, via((m, p, b) => m === "GET" ? { status: 200, json: { record: null } } : (sent = b, { status: 201, json: {} }))).catch(() => {}); const v = (await R.keptRecord.get(acct)).row.version; return { version: sent.version, prev: sent.prev === (await row()).hash, v }`);
   ok(is(r, { version: 5, prev: true, v: 5 }), "written again there, it goes on from the last one taken, so that no other browser sees it go back", r);
   r = await two.run(`await R.forgetRecord(acct); const real = await row(), x = await code(() => look({}, via((m) => m === "GET" ? { status: 200, json: { record: { ...real, hash: "h".repeat(43) } } } : undefined))); await take(); return x.code`);
   ok(r.ok === "not_ours", "one under another hash than its own: refused, also by a browser that has taken none", r);
 
   // ---- two at once, a lost answer, a chain that moves
   await minute();
-  await two.run(`window.add = (what, t) => rec(t).then((x) => x.write((r) => enc([dec(r.data), what].join("+")))); return 1`);
-  await one.run(`window.add = (what, t) => rec(t).then((x) => x.write((r) => enc([dec(r.data), what].join("+")))); return 1`);
   await one.run(`await put("s"); return 1`);
   for (let i = 0; i < 3; i++) await Promise.all([one.run(`return add("a${i}")`), two.run(`return add("b${i}")`)]);
   r = await one.run(`return (await look()).data`);
@@ -192,14 +203,101 @@ try {
   ok(is(r, { puts: 2, by: 1, c: 1 }), "an answer that got lost: sent again as it was, and stored once", r);
   r = await one.run(`const t = via((m) => m === "PUT" ? { status: 409, json: { error: "conflict", reason: "record_moved" } } : undefined), x = await code(() => add("d", t)); return { why: x.code, puts: t.n.PUT }`);
   ok(is(r, { why: "busy", puts: 6 }), "never its turn: an error after six tries", r);
+  // (another tab of this browser has taken a newer version while the answer was on its way)
+  await two.run(`await take(); window.late = look({}, via(async (m, p, b, n) => { if (n > 1) return; const r = await K.sameOrigin(m, p, b); window.asked = true; await new Promise((go) => { window.go = go; }); return r; })); while (!window.asked) await new Promise((x) => setTimeout(x, 20)); return 1`);
+  const before = (await one.run(`await take(); await add("later"); return (await row()).version`)).ok;
+  r = await two.run(`await take(); go(); return late`);
+  ok(is(r, { usable: true, version: before }) && r.ok.data.endsWith("+later"), "an answer that was long on its way, a newer version taken meanwhile: asked for again, and the newer one read", r);
   r = await one.run(`return code(() => add("d", via((m) => m === "PUT" ? { status: 403, json: { error: "forbidden" } } : undefined)))`);
   ok(r.ok?.code === "forbidden", "refused for another reason: an error at once", r);
+
+  // ---- a page closed at each step of a write, while the other browser adds one thing and takes another out
+  {
+    await one.run(`await put("all"); localStorage.setItem("words", "all"); return 1`);
+    await two.run(`await take(); localStorage.setItem("words", "all"); return sync()`);
+    const lost = [];
+    let n = 0;
+    for (const step of ["read", "not sent", "stored", "written", "in place", "taken"]) {
+      await minute();
+      n++;
+      await one.run(`const w = words(localStorage.getItem("words")); w.delete("one${n - 1}"); w.add("one${n}"); localStorage.setItem("words", [...w].join("+")); return sync()`);
+      await two.run(`const w = words(localStorage.getItem("words")); w.delete("two${n - 1}"); w.add("two${n}"); localStorage.setItem("words", [...w].join("+")); window.stopped = null; void sync(${J(step)}); while (!window.stopped) await new Promise((x) => setTimeout(x, 20)); return 1`);
+      await two.reload();
+      const got = [(await two.run(`return sync()`)).ok, (await one.run(`return sync()`)).ok];
+      if (got.some((x) => x !== `all+one${n}+two${n}`)) lost.push([step, ...got]);
+    }
+    ok(lost.length === 0 && n === 6, "a page closed at any of the six steps of a write, and opened again: what the other browser added stays, what it took out is gone, and so with its own", lost);
+  }
+  r = await one.run(`await put("t"); const x = await rec(), w = await x.write(() => enc("t2")), was = (await look()).base; await w.took(); return [was, (await look()).base]`);
+  ok(J(r.ok) === J(["t", "t2"]), "written, and not said to be taken over: what was taken before still counts", r);
+
+  // ---- a store from earlier
+  {
+    const store = (record) => C.fetchAt(C.url, "/__test/e2e?account=" + ACCOUNT, { method: "POST", body: J({ record }) });
+    await minute();
+    await one.run(`await put("s"); return 1`);
+    const three = await open(); await enroll(one, three, "a third");
+    await one.run(`await add("0"); return 1`);
+    for (const x of [two, three]) await x.run(`return take()`);
+    const v = (await one.run(`return (await row()).version`)).ok, first = (await one.run(`return (await row()).hash`)).ok;
+    await store("keep");
+    await one.run(`return add("one")`); await two.run(`return take()`);
+    await store("back");
+    r = await two.run(`return [await take(), (await R.keptRecord.get(acct)).row.version]`);
+    ok(is({ ok: r.ok?.[0] }, { usable: false, why: "older", base: "s+0+one", there: null }) && r.ok[1] === v + 1, "an older version than this browser has seen: not taken, and what it took last stays", r);
+    // (one that never saw the newer version writes there: another version of the same number)
+    await three.run(`return add("three")`);
+    r = await two.run(`return look()`);
+    ok(is(r, { usable: false, why: "older", base: "s+0+one", there: "s+0+three" }), "another version of the same number: not taken either, and what it says is given, for a write to keep it", r);
+    r = await two.run(`localStorage.setItem("words", "s+0+one+two"); await (await rec()).write((x) => enc(merge(null, dec(x.base), dec(x.there)) + "+two")).then(wrote); const x = await row(); return { version: x.version, prev: x.prev }`);
+    const there = (await three.run(`return R.keptRecord.get(acct)`)).ok;
+    ok(is(r, { version: v + 2, prev: there.row.hash }), "but written over: above both, after the one that is there", [r, v, first]);
+    r = [await one.run(`return take()`), await two.run(`return look()`), await three.run(`return take()`)];
+    ok(r.every((x) => is(x, { usable: true, data: "0+one+s+three+two", version: v + 2 })), "…and every browser goes on from that, with what each had", r);
+    const id = (await three.run(`return me()`)).ok;
+    await three.run(`await add("last of it"); return 1`);
+    const its = (await one.run(`return row()`)).ok;
+    await minute();
+    await one.run(`await (await load()).removeDevice(${J(id)}); await (await rec()).write((x) => enc(dec(x.base) + "+on")).then(wrote); await put("s"); return 1`);
+    r = await one.run(`return look({}, via((m) => m === "GET" ? { status: 200, json: { record: ${J(its)} } } : undefined))`);
+    ok(is(r, { usable: false, why: "older", there: null }), "an older one by a browser that's removed since: nothing of it is given", r);
+    await two.run(`return take()`);
+  }
+  // ---- the browser enrolled again, as another device
+  {
+    const again = await open(), was = await enroll(one, again, "again");
+    await one.run(`return put("s+for again")`);
+    await again.run(`return take()`);
+    r = await again.run(`const was = await R.keptRecord.get(acct); await K.forgetKeys(acct); return was.device`);
+    const now = await enroll(one, again, "again");
+    ok(r.ok === was && now !== was, "(another device in the same browser, with the copy of the one before)", [r, was, now]);
+    r = await again.run(`return [await look(), await code(() => put("mine")), (await R.keptRecord.get(acct)).device]`);
+    ok(is({ ok: r.ok?.[0] }, { usable: false, why: "waiting", base: null }) && r.ok[1].code === "waiting" && r.ok[2] === was, "a browser set up again waits as a new one does: what it kept as another device doesn't count", r);
+    await one.run(`return put("s")`);
+    r = await again.run(`await take(); return [await look(), (await R.keptRecord.get(acct)).device]`);
+    ok(is({ ok: r.ok?.[0] }, { usable: true, data: "s", base: "s", old: false }) && r.ok[1] === now, "…till one is written since, which it keeps as its own", r);
+    // (the key chain is read after the record: one written by a browser that came in meanwhile is known)
+    await two.run(`window.asked = false; window.late = look({}, via(async (m, p, b, n) => { if (n > 1) return; window.asked = true; await new Promise((go) => { window.go = go; }); })); while (!window.asked) await new Promise((x) => setTimeout(x, 20)); return 1`);
+    const newer = await open(), id = await enroll(one, newer, "newer");
+    await one.run(`return put("s")`);
+    await newer.run(`await take(); return add("by the newer")`);
+    r = await two.run(`go(); return late`);
+    ok(is(r, { usable: true, data: "s+by the newer", signer: id }), "a browser added, and its version written, while this one asked: read, for the key chain is looked at after the record", r);
+    await two.run(`return take()`);
+    await minute();
+    await one.run(`await take(); for (const d of ${J([was, now, id])}) await (await load()).removeDevice(d); await put("s"); return 1`);
+    await two.run(`return take()`);
+  }
+  // ---- a copy kept here that doesn't open
+  r = await two.run(`const k = await load(), real = await row(), as = (o) => new R.AccountRecord(k, aud, { get: async () => ({ device: k.device.id, row: { ...real, hash: "h".repeat(43), ...o }, seen: { version: real.version - 1, hash: "h".repeat(43) }, past: [] }), see: async () => {}, take: async () => {} });
+    return [await code(async () => told(await as({ generation: "g".repeat(43) }).read())), await code(async () => told(await as({ sealed: real.sealed.slice(0, 200) + (real.sealed[200] === "A" ? "B" : "A") + real.sealed.slice(201) }).read()))]`);
+  ok(is(r.ok?.[0] ?? {}, { usable: true, data: "s", base: null }) && r.ok[1].code === "wont_open", "the copy kept here is of a key chain that is over, and doesn't open any more: none was taken; one of the key chain there is that doesn't open: an error, never none", r);
 
   // ---- a new browser waits for a version written since it came in
   const three = await open(), THREE = await enroll(one, three, "three");
   r = await three.run(`return [await look(), await code(() => put("mine")), await look({ orOlder: true })]`);
   ok(is({ ok: r.ok?.[0] }, { usable: false, why: "waiting", base: null }) && r.ok[1].code === "waiting", "a version from before it came in: not read, and not written over", r);
-  ok(r.ok?.[2].usable === true && r.ok[2].old === true && r.ok[2].data.startsWith("s+"), "unless it is told to take what is there, which says that it may be old", r);
+  ok(r.ok?.[2].usable === true && r.ok[2].old === true && r.ok[2].data === "s", "unless it is told to take what is there, which says that it may be old", r);
   r = await three.run(`await take({ orOlder: true }); const again = await look(); await R.forgetRecord(acct); return again`);
   ok(is(r, { usable: true, old: false }), "taken once, it is the last one taken, and read like any other", r);
   await one.run(`return add("for three")`);
@@ -220,7 +318,7 @@ try {
   ok(is(r, { usable: false, why: "removed", base: "from two" }), "each browser has its own: one that took what the other wrote while it was the account's keeps it", r);
   r = await four.run(`return [await look(), await code(() => put("x"))]`);
   ok(is({ ok: r.ok?.[0] }, { usable: false, why: "removed", base: null }) && r.ok[1].code === "waiting", "one that has none waits for another to write, and begins nothing anew", r);
-  r = await one.run(`await (await rec()).write((x) => enc(dec(x.base) + " again")); return look()`);
+  r = await one.run(`await (await rec()).write((x) => enc(dec(x.base) + " again")).then(wrote); return look()`);
   ok(is(r, { usable: true, data: "good again", signer: ONE, current: true, next: false }), "written again from there, for the new epoch", r);
   r = await four.run(`return take()`);
   ok(is(r, { usable: true, data: "good again", old: false }), "and then the one that waited has it", r);
@@ -242,14 +340,22 @@ try {
   await minute();
   const six = await open();
   r = await six.run(`let early; const r = await K.DeviceKeys.recover(${J(made.ok.code)}, "six", acct, async (reader) => { early = await told(await new R.AccountRecord(reader, aud, R.keptRecord).read({ orOlder: true })); }); await r.confirm();
-    const wait = await look(), w = (await rec()).write((x) => x.data, { orOlder: true }); await w; return { early: early.data, wait: wait.why, now: await look() }`);
+    const wait = await look(), w = await (await rec()).write((x) => x.data, { orOlder: true }); await w.took(); return { early: early.data, wait: wait.why, now: await look() }`);
   ok(is(r, { early: "moved", wait: "waiting" }) && is({ ok: r.ok.now }, { usable: true, data: "moved", old: false, current: true }), "a recovered browser takes the list that is there, and writes it again as its own", r);
   r = await six.run(`const k = await load(); for (const d of [${J(ONE)}, ${J(THREE)}]) await (await load()).removeDevice(d); return look()`);
   ok(is(r, { usable: true, data: "moved" }), "so it is still there once the others are removed", r);
 
+  // ---- who let each one in
+  {
+    const seven = await open(), id = await enroll(six, seven, "seven"), SIX = (await six.run(`return me()`)).ok;
+    r = await seven.run(`return (await (await load()).devices({ removed: true })).map((x) => [x.device.id, x.device.by, x.device.code])`);
+    const of = (x) => r.ok?.find((d) => d[0] === x)?.slice(1);
+    ok(J([of(ONE), of(TWO), of(SIX), of(id)]) === J([[null, false], [ONE, false], [null, true], [SIX, true]]), "the first browser was let in by nobody, and without the code; one it added, by it; one in by the recovery code, by nobody; and one that added has come in with it too", r);
+  }
+
   // ---- two tabs, and forgetting
-  r = await six.run(`const now = await R.keptRecord.get(acct); await R.keptRecord.put(acct, { ...now, version: now.version + 5 }); await R.keptRecord.put(acct, now); const v = (await R.keptRecord.get(acct)).version - now.version; await R.forgetRecord(acct); return { v, gone: await R.keptRecord.get(acct) }`);
-  ok(is(r, { v: 5, gone: null }), "a newer copy another tab kept isn't replaced by an older; forgotten, none is left", r);
+  r = await six.run(`const now = await R.keptRecord.get(acct); await R.keptRecord.take(acct, now.device, { ...now.row, version: now.row.version + 5 }); await R.keptRecord.take(acct, now.device, now.row); await R.keptRecord.see(acct, now.device, now.row); const k = await R.keptRecord.get(acct), v = k.row.version - now.row.version, seen = k.seen.version - now.row.version; await R.forgetRecord(acct); return { v, seen, gone: await R.keptRecord.get(acct) }`);
+  ok(is(r, { v: 5, seen: 5, gone: null }), "a newer copy another tab kept isn't replaced by an older; forgotten, none is left", r);
 } catch (e) {
   ok(false, "it ran to its end", String(e?.stack ?? e));
 } finally {

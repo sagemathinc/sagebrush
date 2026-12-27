@@ -45,24 +45,28 @@ function account() {
     const B = { id, dev, key: b64u(s.pub), store: new Store(), kept: null, session: new Store() };
     B.device = { device: { id, sign: async (b) => new Uint8Array(Buffer.from(s.sign(new TextDecoder().decode(b)), "base64url")) }, site: "https://sagebrush.space", account: A.e2e, devices: async () => A.devices.map((x) => ({ device: { ...x }, current: x.id === id, at: 1_700_000_000_000 })), chain: async () => ({ generation: A.generation }) };
     const read = async ({ orOlder } = {}) => {
-      const r = A.row, base = B.kept?.data ?? null;
+      const r = A.row, base = B.kept?.data ?? null, seen = B.seen;
       if (!r) return { usable: false, why: "none", base };
       const w = A.devices.find((x) => x.id === r.signer);
       if (w.removed !== null) return { usable: false, why: "removed", base };
+      // (from before what this browser has seen, or another of the same number)
+      if (seen && (r.version < seen.version || (r.version === seen.version && r !== seen))) return { usable: false, why: "older", base, there: B.past.has(r) ? null : r.data };
       const old = !B.kept && r.at < dev.added;
       if (old && !orOlder) return { usable: false, why: "waiting", base };
+      B.saw(r);
       return { usable: true, data: r.data, base, version: r.version, signer: r.signer, next: !!B.kept && r.version === B.kept.version + 1, current: r.epoch === A.epoch, old, at: r.at, took: async () => { if (B.dies === "took") throw new Error("the page closed"); B.kept = r; } };
     };
+    B.past = new Set(); B.saw = (r) => { B.past.add(r); if (!B.seen || r.version > B.seen.version) B.seen = r; };
     B.record = { read, write: async (make, o) => {
       const r = await read(o);
       if (!r.usable && (r.why === "waiting" || (r.why === "removed" && !r.base && !o?.orOlder))) throw Object.assign(new Error("waits"), { why: "waiting" });
       const data = await make(r);
       if (data === null) return false;
       A.writes = (A.writes ?? 0) + 1;
-      A.row = { version: (A.row?.version ?? 0) + 1, data, signer: id, at: A.seq, epoch: A.epoch };
+      const now = A.row = { version: Math.max(A.row?.version ?? 0, B.seen?.version ?? 0) + 1, data, signer: id, at: A.seq, epoch: A.epoch };
       if (B.dies === "wrote") throw new Error("the page closed");
-      B.kept = A.row;
-      return true;
+      B.saw(now);
+      return { took: async () => { if (B.dies === "written") throw new Error("the page closed"); B.kept = now; } };
     } };
     B.open = () => {
       const keys = { current: B.device, chunk: async () => ({ verifyStrict: async (key, text, sig) => sig.length === 64 && verifySig(key, new TextDecoder().decode(text), b64u(sig)), forgetRecord: async () => { B.kept = null; } }), id: async () => A.e2e, onChange: () => () => {} };
@@ -224,13 +228,33 @@ const forget = (B, h) => B.on(() => { forgetKept(h.id); forgetHostRecord(h.id); 
   await under; a.hosts.stop();
 }
 // ---- a page that closes in the middle
-for (const dies of ["took", "wrote"]) {
+for (const [dies, when] of [["took", "once the hosts were in place, before they were taken for so"], ["wrote", "once it had written, before it knew"], ["written", "once it knew, before that was taken for what it has"]]) {
   const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), h1 = machine(), h2 = machine(), h3 = machine();
   pair(a, h1); await a.sync(); await b.sync(); pair(a, h2); await a.sync(); pair(b, h3);
   const warn = console.warn; console.warn = () => {};
   b.dies = dies; await b.sync(); b.dies = null; console.warn = warn;
   b.open(); await b.sync(); await a.sync();
-  ok(names(a) === names(b) && [h1, h2, h3].every((h) => names(a).split(",").includes(h.name)), `closed ${dies === "took" ? "once the hosts were in place, before they were taken for so" : "once it had written, before it knew"}: opened again, nothing is lost`, [names(a), names(b)]);
+  ok(names(a) === names(b) && [h1, h2, h3].every((h) => names(a).split(",").includes(h.name)), `closed ${when}: opened again, nothing is lost`, [names(a), names(b)]);
+}
+// ---- a store from earlier: the browsers go on from what they have, and what is only there
+{
+  const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), c = A.browser("c", { by: a }), H = ["first", "second", "third", "fourth"].map((name) => machine({ name }));
+  pair(a, H[0]); await a.sync(); await b.sync(); await c.sync(); await a.sync(); await b.sync(); await c.sync();
+  const was = A.row; pair(a, H[1]); await a.sync(); await b.sync(); const last = A.row.version;
+  A.row = was; await b.sync();
+  ok(names(b) === "first,second" && A.row.version === last + 1 && A.list().hosts.length === 2, "the record is an earlier one than this browser has seen: its hosts stay, and it writes them again, above both", [names(b), A.row.version - last]);
+  await c.sync(); await a.sync();
+  ok([a, b, c].every((B) => names(B) === "first,second"), "…so every browser has them", [a, b, c].map(names));
+  const then = A.row; pair(a, H[2]); await a.sync(); await b.sync(); A.row = then; pair(c, H[3]); await c.sync(); await a.sync(); await b.sync(); await c.sync(); await a.sync();
+  ok([a, b, c].every((B) => names(B) === "first,fourth,second,third"), "…one paired meanwhile in a browser that hadn't seen the later one: that stays too", [a, b, c].map(names));
+  forget(a, H[0]); await a.sync(); await b.sync(); A.row = then; await a.sync(); await b.sync(); await c.sync(); await a.sync(); await b.sync();
+  ok([a, b].every((B) => !names(B).includes("first")), "…and a host forgotten since doesn't come back where that was seen", [a, b, c].map(names));
+}
+{
+  const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), h = machine(); await a.sync(); await b.sync(); await a.sync(); pair(a, h); await a.sync(); await b.sync(); await b.sync();
+  A.remove(b); A.row = { version: A.row.version + 1, data: A.row.data, signer: b.id, at: A.seq, epoch: A.epoch };
+  a.on(() => { for (const k of [HOSTS_KEY, HOSTS_ACCOUNT]) localStorage.removeItem(k); }); await a.sync();
+  ok(names(a) === h.name && A.list().hosts.length === 1 && A.row.signer === a.id, "its hosts' records gone here, and the last list by a browser that's removed: they come back from what it took last, and no empty list is written", [names(a), A.list().hosts.length]);
 }
 // ---- the forty-first, another key, one that can't be kept here, paired while signed out
 {
