@@ -216,4 +216,16 @@ falling std 0 0 5000 True fill (3000, 2) 2983142369852 5915656.978750544
 falling std 0 60 60 False fill (3000, 2) 2927963663669 9090909.093895908
 falling std 0 30 90 True discard (2880, 2) 2893699201684 2.3928573220192075
 falling std 0 70 10 False 2.5 (3000, 2) 2990009433679 11111111.102331193
+cancelling 0.0 sum [1.0, 1.0, 1.0, -1e+60, 1.0, 0.0, 0.0]
+cancelling 0.0 mean [0.004, 0.00398406374501992, 0.002, -2e+57, 0.002, 0.0, 0.0]
+cancelling 1e+300 sum [1.0, 1.0, 1.0, -1e+60, 1.0, 0.0, 0.0]
+cancelling 1e+300 mean [0.004, 0.00398406374501992, 0.002, -2e+57, 0.002, 0.0, 0.0]
+cancelling -1.7e+308 sum [1.0, 1.0, 1.0, -1e+60, 1.0, 0.0, 0.0]
+cancelling -1.7e+308 mean [0.004, 0.00398406374501992, 0.002, -2e+57, 0.002, 0.0, 0.0]
+cancelling, all along sum 100 99 shrink 2319193061709
+cancelling, all along sum 3 300 fill 2116741103311
+cancelling, all along sum 150 0 1e+60 2374830928511
+cancelling, all along mean 100 99 shrink 2405608988573
+cancelling, all along mean 3 300 fill 1936027714533
+cancelling, all along mean 150 0 1e+60 2381383844266
 refused halfway 0

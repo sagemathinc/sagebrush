@@ -101,6 +101,28 @@ griddata rescaled nearest ndarray float64 (9,) -0.014562443 0.040333691 0.002678
 griddata in space nearest ndarray float64 (9,) 0.29537944 -0.1279279 0.001932399 0.50885187 -0.1458986 -0.18265046 0.25541225 -0.75602296 0.25541225
 griddata on a line nearest ndarray float64 (5,) 0.79189527 0.56050197 0.28902735 0.039111263 0.21258802
 griddata on a line, columns nearest ndarray complex128 (2, 1, 2) 0.25526444+0j 0+0.25526444j 0.31244549+0j 0+0.31244549j
+griddata on a line, float32 near 1e8 linear ndarray float32 (2,) 1.0000001e+08 nan
+griddata on a line, float32 near 1e8 linear, filled ndarray float32 (2,) 1.0000001e+08 2
+griddata on a line, float32 complex linear ndarray complex64 (2,) 2.5+0.5j nan+0j
+griddata on a line, float32 complex linear, filled ndarray complex64 (2,) 2.25+0.75j 2+0j
+griddata on a line, integers linear ndarray float64 (2,) 1 1
+griddata on a line, NaN linear ndarray float64 (2,) 2 3
+griddata on a line, float32 large cubic ndarray float64 (2,) 3.6e+38 nan
+griddata on a line, float32 large cubic, filled ndarray float64 (2,) 3.5e+38 2
+griddata on a line, float32 near 1e8 cubic ndarray float64 (2,) 1.0000001e+08 nan
+griddata on a line, float32 near 1e8 cubic, filled ndarray float64 (2,) 1.0000001e+08 2
+griddata on a line, float32 complex cubic ndarray complex128 (2,) 2.75+0.5j nan+0j
+griddata on a line, float32 complex cubic, filled ndarray complex128 (2,) 2.40625+0.78125j 2+0j
+griddata on a line, integers cubic ndarray float64 (2,) 1 1
+griddata on a line, NaN cubic ndarray float64 (2,) nan nan
+griddata on a line, float32 large nearest ndarray float32 (2,) 3.2e+38 0
+griddata on a line, float32 large nearest, filled ndarray float32 (2,) 3.2e+38 0
+griddata on a line, float32 near 1e8 nearest ndarray float32 (2,) 1.0000001e+08 1e+08
+griddata on a line, float32 near 1e8 nearest, filled ndarray float32 (2,) 1.0000001e+08 1e+08
+griddata on a line, float32 complex nearest ndarray complex64 (2,) 2+1j 0+1j
+griddata on a line, float32 complex nearest, filled ndarray complex64 (2,) 2+1j 0+1j
+griddata on a line, integers nearest ndarray float64 (2,) 1 1
+griddata on a line, NaN nearest ndarray float64 (2,) 3 1
 griddata natural ValueError Unknown interpolation method 'natural' for 2 dimensional data
 griddata tolerance ValueError simplex_tolerance must be positive
 linear (5000,) -1408.8265 -0.9999265 0.97350213

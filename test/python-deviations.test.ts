@@ -129,6 +129,10 @@ test("a str subclass's re template with its own __getitem__ and a backslash: Not
   assert.equal(run("import re\nclass T(str):\n    def __getitem__(self, i): return 'Y'\ntry:\n    re.match('a', 'a').expand(T('lit'))\nexcept NotImplementedError:\n    print('refused')"), "refused");
 });
 
+test("struct.iter_unpack holds a bytearray as a memoryview does: a re-size meanwhile is accepted, and one that takes its items away refused at the next", () => {
+  assert.equal(run("import struct\nb = bytearray(b'ab')\nit = struct.iter_unpack('B', b)\nb.append(33)\nprint(list(it), bytes(b))"), "[(97,), (98,)] b'ab!'");
+  assert.equal(run("import struct\nb = bytearray(b'abcd')\nit = struct.iter_unpack('B', b)\nprint(next(it))\ndel b[1:]\ntry: print(next(it))\nexcept BufferError: print('BufferError')"), "(97,)\nBufferError");
+});
 test("a memoryview never pins a bytearray's size: held views and with blocks alike; an abandoned generator's block too; a view shrunk under is refused", () => {
   assert.equal(run("b = bytearray(b'ab')\nv = memoryview(b)\ndel b[::2]\nprint(bytes(b))"), "b'b'");
   assert.equal(run("b = bytearray(b'ab')\nwith memoryview(b) as m:\n    del b[::2]\nprint(bytes(b))"), "b'b'");
@@ -312,6 +316,17 @@ test("NumPy and pandas: more values nearer to the exact one", () => {
   ];
   assert.deepEqual(out.map(Math.fround), near.map((r) => Math.fround(r[0])));
   for (const [ours, reference, exact] of near) assert.ok(Math.abs(ours - exact) < Math.abs(reference - exact));
+});
+
+test("NumPy: a polynomial beside a NumPy integer, and scalars NumPy refuses; Boolean weights of a histogram", () => {
+  const out = run([
+    "import math, numpy as np",
+    "print(repr(np.int64(3) - np.poly1d([1, 2])), repr(3 - np.poly1d([1, 2])))", // NumPy: array([2, 1]) first
+    "print(math.trunc(np.float32(1.5)), round(np.bool_(True)), np.sqrt(2**64))", // NumPy: TypeError each
+    "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
+    "print(plt.hist([0, 0], bins=1, weights=[True, True])[0].tolist())", // Matplotlib: [1.0]
+  ].join("\n"));
+  assert.equal(out, "poly1d([-1,  1]) poly1d([-1,  1])\n1 1 4294967296.0\n[2.0]");
 });
 
 test("NumPy, pandas and Matplotlib: answers the definition decides, or that depend on the reference's CPU", () => {

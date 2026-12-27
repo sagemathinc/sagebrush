@@ -92,6 +92,10 @@ show("nanmedian", lambda: np.nanmedian(bad), True)
 show("q too large", lambda: np.quantile(x, 1.5))
 show("q NaN", lambda: np.quantile(x, [0.5, np.nan]))
 show("percent", lambda: np.percentile(x, -1))
+for m in ("inverted_cdf", "closest_observation"):
+    # (n q - 1 in uint32 at q = 0)
+    show("q uint32 " + m, lambda: np.quantile(x, np.array([0, 1], dtype=np.uint32), method=m))
+    show("q uint32 1 " + m, lambda: np.quantile(x, np.array([1], dtype=np.uint32), method=m))
 show("no q", lambda: np.quantile(x, []))
 show("no axis", lambda: np.median(x, axis=3))
 

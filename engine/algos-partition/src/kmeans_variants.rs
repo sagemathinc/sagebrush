@@ -3,7 +3,7 @@
 
 use algohost::*;
 use kmeans_variants::{
-    bisecting, mini_batch, Batches, BisectingOptions, Error, Largest, MiniBatchOptions, MiniBatchStop, Node, Points, Split,
+    bisecting, mini_batch_from, Batches, BisectingOptions, Error, Largest, MiniBatchOptions, MiniBatchStop, Node, Points, Split,
     Stop, Tree,
 };
 use std::mem::size_of;
@@ -61,8 +61,9 @@ fn groups(k: f64, d: f64) -> f64 {
 /// Mini-batch k-means from given centres, batches and replacements.  Arrays: the points, their weights or None, the
 /// centres, their running weights or None, the batches' rows (one after the other), where each batch ends, the
 /// replacements' positions.  Numbers: rows, columns, centres, tol, the steps without improvement to stop after or -1,
-/// reassignment_ratio, 1 for steps with the points' weights.  Results: labels, centres, running weights, [inertia,
-/// steps, why it stopped (0 no more batches, 1 tol, 2 no improvement), smoothed inertia or NaN, replacements].
+/// reassignment_ratio, 1 for steps with the points' weights, the rows gone by since the last test for light centres.
+/// Results: labels, centres, running weights, [inertia, steps, why it stopped (0 no more batches, 1 tol, 2 no
+/// improvement), smoothed inertia or NaN, replacements, the rows since the last test].
 pub const MINI_BATCH: Kernel = Kernel {
     name: "mini_batch",
     what: "mini-batch k-means",
@@ -75,11 +76,11 @@ pub const MINI_BATCH: Kernel = Kernel {
         Need {
             work: 4.0 * (ends + rows) + 8.0 * (values + weights) + 32.0 * k * d + 42.0 * k + 32.0 * d + groups(k, d) + 4.0 * n,
             largest: (8.0 * values).max(16.0 * k * d).max(16.0 * k).max(16.0 * d).max(groups(k, d)).max(4.0 * rows.max(ends)),
-            results: 4.0 * n + 8.0 * k * d + 8.0 * k + 40.0,
+            results: 4.0 * n + 8.0 * k * d + 8.0 * k + 48.0,
         }
     },
     run: |call| {
-        let [rows, columns, k, tol, patience, reassignment_ratio, weighted] = call.numbers()?;
+        let [rows, columns, k, tol, patience, reassignment_ratio, weighted, since] = call.numbers()?;
         let (rows, columns, k) = (rows as usize, columns as usize, k as usize);
         let (values, weights, start, counts) = (call.f64s(0)?, call.f64s_or_none(1)?, call.f64s(2)?, call.f64s_or_none(3)?);
         let (batch_rows, given, picks) = (call.u32s(4)?, call.u32s(5)?, call.u32s(6)?);
@@ -90,11 +91,12 @@ pub const MINI_BATCH: Kernel = Kernel {
         }
         drop(given);
         let options = MiniBatchOptions { tol, max_no_improvement: (patience >= 0.0).then_some(patience as u32), reassignment_ratio, weighted_steps: weighted == 1.0 };
-        let r = mini_batch(
+        let r = mini_batch_from(
             &Points { values: &values, rows, columns },
             weights.as_deref(),
             &start,
             counts.as_deref(),
+            since as usize,
             k,
             &Batches { rows: &batch_rows, ends: &ends, picks: &picks },
             &options,
@@ -109,7 +111,7 @@ pub const MINI_BATCH: Kernel = Kernel {
         call.give(Array::U32(r.labels), &[rows])?;
         call.give(Array::F64(r.centers), &[k, columns])?;
         call.give_f64s(r.counts)?;
-        call.give_f64s(vec![r.inertia, r.steps as f64, why, r.smoothed.unwrap_or(f64::NAN), r.replaced as f64])
+        call.give_f64s(vec![r.inertia, r.steps as f64, why, r.smoothed.unwrap_or(f64::NAN), r.replaced as f64, r.since as f64])
     },
 };
 

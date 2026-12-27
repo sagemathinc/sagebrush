@@ -1,0 +1,12 @@
+{
+ "lib/_matlab_pow2.py :: ldexp :: inside = np.minimum(np.maximum(e, -1022.0), 1022.0) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the exponents a power of two is multiplied by in steps"
+ },
+ "lib/_matlab_pow2.py :: ldexp :: rest = np.minimum(np.maximum(e - inside, -1200.0), 1200.0) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the exponents a power of two is multiplied by in steps"
+ }
+}

@@ -60,13 +60,26 @@ print(abs(make_interp_spline(x, np.sin(x))(x) - np.sin(x)).max() < 1e-12, make_l
 t = 1.7e9 + 86400 * x
 s = make_interp_spline(t, np.where(x % 4 < 2, 1.0, -1.0), 5, bc_type=([(3, 0.0), (4, 0.0)],) * 2)
 print(abs(float(s((t[0] + t[1]) / 2)) - 1.4283387336924946) < 1e-12)
+from scipy.interpolate import splprep, splrep, sproot
+(t, c, k), u = splprep([[3.0, 3.0], [4.0, 4.0]], u=[0.0, 1.0], k=1, s=1.0, per=True)
+print([v.tolist() for v in splrep([0.0, 1.0], [3.0, 3.0], k=1, s=1.0, per=True)[:2]], t.tolist(), [v.tolist() for v in c], k)
+print(np.isnan(splrep([0.0, 0.0, 1.0, 2.0], [1.0, 2.0, 0.0, 1.0], k=1, s=0)[1]).any(), len(sproot(splrep(1.7e15 + x, (-1.0) ** x), 100)))
 for f in (lambda: BSpline.design_matrix(x, [0.0] * 4 + [59.0] * 4, 3), lambda: make_lsq_spline(x, x, [0.0] * 4 + [59.0] * 4, method="norm-eq")):
     try:
         f()
     except ImportError:
         print("ImportError")
 `);
-  assert.equal(out, "True True\nTrue\nImportError\nImportError\n");
+  assert.equal(out, [
+    "True True",
+    "True",
+    // (SciPy 1.18.1's answers: two points of a closed curve, which needs no smoothing; NaN coefficients for a repeated site)
+    "[[-1.0, 0.0, 1.0, 2.0], [3.0, 3.0, 0.0, 0.0]] [-1.0, 0.0, 1.0, 2.0] [[3.0, 3.0], [4.0, 4.0]] 1",
+    "True 59",
+    "ImportError",
+    "ImportError",
+    "",
+  ].join("\n"));
 });
 
 // (#4409: a capability probe of a name not ported, hasattr() or getattr() with a default, answered False/None
@@ -446,7 +459,7 @@ print(run(interp1d([0., 1., 2.], [[0., 10., 30.]], fill_value='extrapolate'), [0
     `${E} | [7.0] ['overflow encountered in subtract'] | [[7.0, 7.0]] ['overflow encountered in subtract']`,
     "[[]] []",
     E,
-    "[[nan, 2.5]] []",
+    "[[nan, 2.5]] ['invalid value encountered in divide']",
     "[[5.0, 20.0, 50.0]] []",
     "",
   ].join("\n"));
@@ -543,4 +556,21 @@ print(q(.5), 1*(1 - .5) + 3*.5, q.derivative().c.tolist())
 print(p(at).tolist() == q(at).tolist(), p.integrate(0, 2) == q.integrate(0, 2), p.antiderivative().c.tolist() == q.antiderivative().c.tolist())
 `);
   assert.equal(out, "2.0 2.0 [[2.0, 2.0]]\nTrue True True\n");
+});
+
+test("make_interp_spline with a NaN in x and check_finite=False: coefficients that are NaN", () => {
+  // (SciPy 1.18.1 writes outside its matrix here, so scipy-tests/test_splines.py doesn't compare it)
+  const code = `
+import numpy as np
+from scipy.interpolate import make_interp_spline
+y = np.array([1., -1, 2, .5, 3, 0, 1])
+for p in range(1, 7):
+    x = [0., 1, 2, 3, 4, 5, 6]
+    x[p] = np.nan
+    for k in (2, 3, 5):
+        c = make_interp_spline(x, y, k, check_finite=False).c
+        assert c.shape == (7,) and np.isnan(c).all(), (p, k, c)
+print("ok")
+`;
+  assert.equal(py(code), "ok\n");
 });

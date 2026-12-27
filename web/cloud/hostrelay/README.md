@@ -14,6 +14,7 @@ self-hosted relay program (`host/src/relay/`, `bun host/src/relay/main.ts`), whi
     (`relay=wss://dev.sagebrush.space/relay`), and the host and the page both join `/v1/...` onto it.
     `test-hostrelay-site.mjs` pairs through the site Worker's own routing with exactly the link's relay field;
   - `/api/relay/v1/tokens`: a person's relay tokens, made signed in on the site, and revoked there.
+  - `/api/relay/v1/keys`: the keys of a person's agents outside (those that run where there is no host of theirs; the page and their program come later).
 - `tokens.ts`: token lookups, and who may use the relay.
 - Migration `0023_relay_tokens.sql`: tokens (stored as SHA-256 only) and metering per account and day.
 
@@ -23,6 +24,7 @@ self-hosted relay program (`host/src/relay/`, `bun host/src/relay/main.ts`), whi
 - **A terminal or app client:** a relay token.
 - **A pipe** only to a host registered by the client's own account; any other gets 4403, and the host isn't told.
 - **Allowed accounts:** `HOST_RELAY_ACCOUNTS`, either `*` or a comma-separated list.
+- **An agent outside:** its key, by signing a nonce of the relay's. The key is a row of `relay_tokens` (id `rk…`), put there by its person's page with the key's own signed word for this site, so nobody can claim a key they only know of. What the row's `hash` says is no SHA-256, so no token matches it. 16 an account, and never another account's. Taking it away deletes the row and ends all it has open, as revoking a token does. No migration: an older release lists it as a token and lets it in nowhere.
 - **Revoking a token** (or removing its account from the list) ends the host registration it admitted, and every open
   pipe to that host: at once for the registration that used the token last, and at the next pipe asked for, for any
   other.  A revoke also ends every pipe admitted under the token, whether or not the registration that admitted it is
