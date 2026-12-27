@@ -14,7 +14,7 @@ import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, re
 import { dirname, join } from "node:path";
 import { exitWithParent } from "./watchdog";
 import { compareSince, compareWithDisk as compareAsHere, type Compared, filesToCompare, type ToCompare, tryRoots, type CompareSeams } from "../disk-compare";
-import { databasesUnder, DiskGate, DiskPoisoned, type GateTestHooks, integrityCheck, keepStopped, readRecord, recovery, setGate, freshSite } from "../disk-gate";
+import { databasesUnder, ownLostFound, DiskGate, DiskPoisoned, type GateTestHooks, integrityCheck, keepStopped, readRecord, recovery, setGate, freshSite } from "../disk-gate";
 import { PortableD1 } from "../d1";
 import { PortableDiskBucket } from "../r2-disk";
 
@@ -486,6 +486,19 @@ async function damagedFiles(root: string) {
     const got = [await text(b, "empty"), await text(b, "k", { range: { offset: 5 } }), await text(b, "k", { range: { offset: 3, length: 9 } }), await text(b, "k", { range: { suffix: 2 } })];
     ok(JSON.stringify(got) === '["","","DE","DE"]' && !s.g.poisoned, `…an empty one, and parts at its end, are what they are (${JSON.stringify(got)} ${s.g.reason})`);
   }
+  // (changed after get() gave it, before it is read: a part of it too; deleted or put again meanwhile is no damage)
+  {
+    const said: Record<string, string> = {};
+    for (const [what, opts, change] of [["cut", range, (f) => writeFileSync(f, "ABC")], ["longer", range, (f) => writeFileSync(f, "ABCDEF")], ["longer, whole", {}, (f) => writeFileSync(f, "ABCDEF")],
+      ["deleted", range, (_f, b) => b.delete("k")], ["put again", range, (_f, b) => b.put("k", "another")]] as [string, object, (f: string, b: PortableDiskBucket) => unknown][]) {
+      const s = site("then-" + what), at = join(s.dir, "b"), b = new PortableDiskBucket(at);
+      await b.put("k", "ABCDE");
+      const o = (await b.get("k", opts)) as unknown as { body: ReadableStream<Uint8Array> };
+      await change(join(at, "data", readdirSync(join(at, "data"))[0]), b);
+      said[what] = await new Response(o.body).text().catch((e) => (e as Error).constructor.name) + (s.stopped() ? " stopped" : "");
+    }
+    ok(JSON.stringify(said) === JSON.stringify({ cut: "DiskPoisoned stopped", longer: "DiskPoisoned stopped", "longer, whole": "DiskPoisoned stopped", deleted: "BC", "put again": "BC" }), "a file changed after get() gave it, before its bytes are read: refused, a part of it too, and the site stops; deleted or put again meanwhile, it is read as it was: " + JSON.stringify(said));
+  }
   // (cut or grown after it was opened, a read that fails with no reason, this process's own limits, and a reader who leaves)
   const parts = (...p: (number | (() => void))[]) => new ReadableStream<Uint8Array>({ pull(c) { const x = p.shift(); if (x === undefined) c.close(); else if (typeof x === "number") c.enqueue(new Uint8Array(x)); else x(); } }, { highWaterMark: 0 });
   const code = (c: string) => Object.assign(new Error(c), { code: c });
@@ -535,8 +548,10 @@ function unseenFolders(root: string) {
   }
   const none = site("no record", "hosts", 0o100, false);
   ok(!none.ok && /can't be listed/.test(none.said), `…and without a record it is no new site (${none.said.slice(0, 200)})`);
-  const mounted = site("mounted", "lost+found", 0o000, true);
-  ok(mounted.ok, `a mounted disk's own lost+found is passed over (${mounted.said.slice(0, 200)})`);
+  const named = site("named", "lost+found", 0o000, true), unrecorded = site("named, no record", "lost+found", 0o000, false);
+  ok(!named.ok && /lost\+found can't be listed/.test(named.said) && !unrecorded.ok, `…nor is one that is only named lost+found passed over (${named.said.slice(0, 200)})`);
+  const on = (own: { uid: number; top: number }) => ownLostFound("/v/data/lost+found", (p) => ({ uid: p.endsWith("found") ? own.uid : 1000, dev: p === "/v" ? 1 : own.top }));
+  ok(on({ uid: 0, top: 2 }) && !on({ uid: 0, top: 1 }) && !on({ uid: 1000, top: 2 }) && !ownLostFound("/v/data/hosts", () => ({ uid: 0, dev: 1 })), "a mounted disk's own is: root's, at the top of that disk");
 }
 
 async function killWhileArmed(root: string) {
@@ -701,6 +716,8 @@ async function killedThenCompared(root: string) {
     const got = {
       fine: kind({}),
       removal: kind({ remove: () => err("EIO") }),
+      // (a write the disk took a part of, and then it can't be removed)
+      "short, read-only": kind({ write: (fd, b) => writeSync(fd, b.subarray(0, 32768)), remove: () => err("EROFS") }, [d]),
       // (the direct read isn't taken here, and then the clean-up meets the disk's error)
       cleanup: kind({ probe: () => err("EINVAL"), remove: () => err("EIO") }),
       // (a file system nothing is known of: a write is tried there too)
@@ -716,7 +733,7 @@ async function killedThenCompared(root: string) {
       passed: kind({}, [join(root, "try-none"), d], true),
       worst: kind({ write: () => err(++writes === 1 ? "EACCES" : "EIO") }),
     };
-    ok(JSON.stringify(got) === JSON.stringify({ fine: "fine", removal: "lost", cleanup: "lost", "unknown EROFS": "disk", "unknown EIO": "lost", "unknown EACCES": "cannot", unknown: "cannot", EIO: "lost", ENOSPC: "disk", EDQUOT: "disk", EROFS: "disk", EACCES: "cannot", EFBIG: "cannot", short: "cannot", type: "lost", later: "disk", look: "lost", gone: "cannot", passed: "fine", worst: "lost" }), `what the small file says (here ${JSON.stringify(real)}): ` + JSON.stringify(got));
+    ok(JSON.stringify(got) === JSON.stringify({ fine: "fine", removal: "lost", "short, read-only": "disk", cleanup: "lost", "unknown EROFS": "disk", "unknown EIO": "lost", "unknown EACCES": "disk", unknown: "cannot", EIO: "lost", ENOSPC: "disk", EDQUOT: "disk", EROFS: "disk", EACCES: "disk", EFBIG: "cannot", short: "cannot", type: "lost", later: "disk", look: "lost", gone: "cannot", passed: "fine", worst: "lost" }), `what the small file says (here ${JSON.stringify(real)}): ` + JSON.stringify(got));
     ok([d, e].every((x) => readdirSync(x).length === 0 || readdirSync(x).every((f) => f.startsWith(".disk-probe-"))) && readdirSync(e).length === 0, "…and it isn't left behind: " + readdirSync(d).join());
     if (process.getuid?.() !== 0) {
       chmodSync(root, 0o000);

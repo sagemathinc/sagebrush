@@ -49,9 +49,19 @@ function writeNew(f: string, text: string) {
     }
     fsyncPath(dirname(f));
   } catch (e) {
-    rmSync(f, { force: true });
-    throw e;
+    throw cleanUp(e, () => rmSync(f, { force: true }));
   }
+}
+/** `e`, once each of `steps` is done; one that fails is said behind it, never in its place */
+function cleanUp(e: unknown, ...steps: (() => void)[]): unknown {
+  for (const s of steps) {
+    try {
+      s();
+    } catch (x) {
+      if (e instanceof Error) e.message += ` (and cleaning up after it failed: ${(x as Error).message})`;
+    }
+  }
+  return e;
 }
 /** An error of this machine's (a full disk, an I/O error), not of the archive's: it says itself what is wrong */
 const ofSystem = (e: unknown) => /^E[A-Z0-9]+$/.test(String((e as { code?: unknown } | null)?.code));
@@ -298,12 +308,8 @@ export async function runRestore(opts: { store: Store; id: string | null; into: 
     fsyncPath(parent);
     return { record, files, sessionsEnded, accounts };
   } catch (e) {
-    if (!promoted) {
-      rmSync(staging, { recursive: true, force: true });
-      rmSync(outer, { force: true });
-      fsyncPath(parent);
-    }
-    throw e;
+    if (promoted) throw e;
+    throw cleanUp(e, () => rmSync(staging, { recursive: true, force: true }), () => rmSync(outer, { force: true }), () => fsyncPath(parent));
   }
 }
 

@@ -167,8 +167,10 @@ type Outcome = { lost: string } | { cannot: string; disk?: boolean } | null;
 class SyncFailed extends Error {}
 function failed(e: unknown): NonNullable<Outcome> {
   const why = (e as Error).message;
-  return e instanceof SyncFailed || (e as { code?: string }).code === "EIO" ? { lost: why } : { cannot: why, disk: isDiskError(e) };
+  return e instanceof SyncFailed || (e as { code?: string }).code === "EIO" ? { lost: why } : { cannot: why, disk: isDiskError(e) || /^(EACCES|EPERM)$/.test(String((e as { code?: string }).code)) };
 }
+/** How much an outcome says of the disk: a lost write, then one that takes no write, then nothing known */
+const weight = (o: NonNullable<Outcome>) => ("lost" in o ? 2 : o.disk ? 1 : 0);
 
 /** Read `f`, just written and made durable, from the disk */
 function tryDirect(f: string, seams: CompareSeams): Outcome {
@@ -219,13 +221,13 @@ function tryWrite(dir: string, name: string, seams: CompareSeams, readBack: bool
     return direct;
   } catch (e) {
     let bad = failed(e);
-    // (an I/O error in the clean-up is the disk's too, and says more than what came before it)
+    // (an error in the clean-up is the disk's too, and may say more than what came before it)
     for (const f of [a, b]) {
       try {
         remove(f);
       } catch (x) {
         const more = failed(x);
-        if (!("lost" in bad) && "lost" in more) bad = more;
+        if ((x as { code?: string }).code !== "ENOENT" && weight(more) > weight(bad)) bad = more;
       }
     }
     return bad;

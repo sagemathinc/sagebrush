@@ -70,9 +70,9 @@ function readFailed(key: string, e: unknown): unknown {
 const notItsSize = (length: number, has: string) => new Error(`${length} bytes were stored, and its file has ${has}: it is damaged`);
 
 /** An object's bytes as they are read: refused once the site has stopped, and any read error stops it, as do more or
- * fewer bytes than `length`.  Only the read itself: handing its bytes on can fail for the reader's reasons (it left),
+ * fewer bytes than `length`, or a file that isn't its size any more (`sized` throws) when the last of them is read.  Only the read itself: handing its bytes on can fail for the reader's reasons (it left),
  * and those are never the disk's */
-export function guardedBody(key: string, s: ReadableStream<Uint8Array>, length?: number): ReadableStream<Uint8Array> {
+export function guardedBody(key: string, s: ReadableStream<Uint8Array>, length?: number, sized: () => void = () => {}): ReadableStream<Uint8Array> {
   const g = gate();
   if (!g) return s;
   const r = s.getReader();
@@ -101,6 +101,16 @@ export function guardedBody(key: string, s: ReadableStream<Uint8Array>, length?:
         r.cancel().catch(() => {});
         c.error(readFailed(key, notItsSize(length, x.done ? `${n}` : "more")));
         return;
+      }
+      // (before the last bytes go out: a reader who has as many as it was told of may not look further)
+      if (length !== undefined && n === length) {
+        try {
+          sized();
+        } catch (e) {
+          r.cancel().catch(() => {});
+          c.error(readFailed(key, e));
+          return;
+        }
       }
       if (x.done) c.close();
       else c.enqueue(x.value);
@@ -237,11 +247,15 @@ export class PortableDiskBucket implements PortableR2Bucket {
    * part.  (All of it before get() returns, so no delete comes between the row and the file's opening.) */
   private body(key: string, r: Row, rg?: { offset: number; length: number }): ReadableStream<Uint8Array> {
     const path = join(this.data, r.id);
+    // (`gone`: deleted or replaced while it was read, which is no damage)
+    const sized = (gone: boolean) => {
+      const st = statSync(path, { throwIfNoEntry: !gone });
+      if (st && st.size !== r.size) throw notItsSize(r.size, `${st.size}`);
+    };
     try {
-      const { size } = statSync(path);
-      if (size !== r.size) throw notItsSize(r.size, `${size}`);
+      sized(false);
       const file = Bun.file(path);
-      return guardedBody(key, (rg ? file.slice(rg.offset, rg.offset + rg.length) : file).stream(), rg ? rg.length : r.size);
+      return guardedBody(key, (rg ? file.slice(rg.offset, rg.offset + rg.length) : file).stream(), rg ? rg.length : r.size, () => sized(true));
     } catch (e) {
       throw readFailed(key, e);
     }

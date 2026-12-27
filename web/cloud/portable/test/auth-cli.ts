@@ -349,7 +349,7 @@ let cannotCompare: string | null = null;
   ok(ck.status === 0 && /different hostnames/.test(ck.stdout) && /every migration recorded/.test(ck.stdout), "check passes on the running site (origins, migrations, no drift)");
   {
     // (whether a kill while writing needs a reboot: every data directory is tried, as serve would)
-    const says = (r: { status: number | null; stdout: string }) => [r.status, /^note this disk can.*$/m.exec(r.stdout)?.[0] ?? ""] as const;
+    const says = (r: { status: number | null; stdout: string }) => [r.status, /^(?:note this disk can|FAIL the disk takes no writes).*$/m.exec(r.stdout)?.[0] ?? ""] as const;
     const can = says(ck), told: string[] = [];
     cannotCompare = /^note this disk can't be compared \((.*)\): a server killed/.exec(can[1])?.[1] ?? null;
     ok(can[1] !== "" && (cannotCompare === null) === /can be compared/.test(can[1]), "check says whether this disk can be compared: " + can[1]);
@@ -362,10 +362,10 @@ let cannotCompare: string | null = null;
       chmodSync(join(dir, d), 0o500);
       const r = says(run("check", "--data", dir, "--share", share));
       chmodSync(join(dir, d), 0o700);
-      if (r[0] === 0 && /can't be compared \(a file written in/.test(r[1]) && r[1].includes(join(dir, d))) told.push(d);
+      if (r[0] === 1 && /the disk takes no writes: a file written in .*EACCES/.test(r[1]) && r[1].includes(join(dir, d))) told.push(d);
     }
-    // (root writes anywhere; and a file system that can't be compared says so for its own reason)
-    if (process.getuid?.() !== 0 && /can be compared/.test(can[1])) ok(told.join() === "data,state,bucket", "check says that this disk can be compared, and not once a data directory can't be written: " + told.join());
+    // (root writes anywhere)
+    if (process.getuid?.() !== 0 && /can be compared/.test(can[1])) ok(told.join() === "data,state,bucket", "check says that this disk can be compared, and fails once a data directory can't be written: " + told.join());
     else console.log("skip check's note on a directory that can't be written: " + can[1]);
     // (a disk that fails the small file's fsync: not a note, a failure)
     if (/can be compared/.test(can[1])) {

@@ -443,6 +443,14 @@ function gated(db: Database, g: DiskGate, ro: boolean): Database {
 
 // ---- recovery, before anything opens a database (startSyncServer)
 
+/** Whether `p` is a file system's own lost+found: root's, at the top of a mounted disk (so what holds it is on another
+ * device than the folder above).  A folder of that name anywhere else is like any other */
+export function ownLostFound(p: string, stat: (p: string) => { uid: number; dev: number } = lstatSync): boolean {
+  if (basename(p) !== "lost+found") return false;
+  const top = dirname(p);
+  return stat(p).uid === 0 && stat(top).dev !== stat(dirname(top)).dev;
+}
+
 /** Every SQLite database under these directories.  What can't be looked at may hold one: each such place in `unseen` */
 export function databasesUnder(dirs: string[], unseen: string[] = []): string[] {
   const out: string[] = [];
@@ -453,7 +461,7 @@ export function databasesUnder(dirs: string[], unseen: string[] = []): string[] 
     } catch (e) {
       const code = (e as { code?: string }).code;
       // (not there: a site not started yet.  A mounted disk's own lost+found is root's, and holds nothing of the site's)
-      if (code !== "ENOENT" && !(code === "EACCES" && basename(p) === "lost+found" && !dirs.includes(p))) unseen.push(`${p} can't be listed: ${(e as Error).message}`);
+      if (code !== "ENOENT" && !(code === "EACCES" && !dirs.includes(p) && ownLostFound(p))) unseen.push(`${p} can't be listed: ${(e as Error).message}`);
       return;
     }
     for (const n of names.sort()) {
