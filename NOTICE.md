@@ -1971,6 +1971,9 @@ DTGSY2 builds, from the reference LAPACK 3.12.0 Fortran sources to TypeScript.
 R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference
 LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) to Python.
 
+`_eig2` in `lib/_matlab_linalg.py` follows LAPACK's DLAEV2 (the symmetric 2-by-2 eigenproblem) from the reference
+LAPACK Fortran sources in Python, with an exact determinant.
+
 `kernels/geev`, `src/runtime/geev.ts` and the balancing and normalization in
 `src/runtime/numpy_linalg.ts` port LAPACK's DGEEV and what it calls (DGEBAL, DGEBAK, DGEHD2, DORG2R, DLARF1F,
 DLARFG, DHSEQR, DLAHQR, DLAQR0 to DLAQR5, DLANV2, DTREXC, DLAEXC, DLASY2, DLARFX, DTREVC3, DLALN2, DLADIV,

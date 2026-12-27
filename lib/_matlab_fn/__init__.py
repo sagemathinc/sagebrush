@@ -49,6 +49,21 @@ except ImportError:
     TABLE = _scan()
 
 
+NAMES = []  # the names a call's arguments were written with, while the call that asks for them runs
+
+
+def named(args, f, nargout, names):
+    """f(args) of a function that names its result after its arguments (table: src/matlab.ts).  names: the variable each
+    was written as, "" for an expression; the function takes them out of NAMES"""
+    import _matlab as m
+    if type(f) is m.Builtin:
+        NAMES[:] = [names]
+    try:
+        return m.paren(f, args, nargout)
+    finally:
+        del NAMES[:]
+
+
 def _register(names, f, arity, sparse):
     import sys
     import _matlab as m
@@ -108,6 +123,16 @@ def overload(cls, *names):
         overloads()
         return f
     return deco
+
+
+def loaded(name):
+    """the built-in itself, its file loaded: for a file that puts something before it"""
+    import _matlab as m
+    module = getattr(m._B[name].f, "_lazy_module", None)
+    if module is not None:
+        __import__(module)
+        overloads()
+    return m._B[name]
 
 
 def overloads():

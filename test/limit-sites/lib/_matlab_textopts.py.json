@@ -1,0 +1,7 @@
+{
+ "lib/_matlab_textopts.py :: strsplit_regex :: \"\"\"strsplit's 'DelimiterType', 'RegularExpression': t split at the matches of the expressions, at one place the #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "names of functions and of a text's words, no resource limit"
+ }
+}

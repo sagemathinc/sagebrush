@@ -149,7 +149,12 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in np.maximum; the line counts each window's positions outside the data, whose fill values a moving sum takes in at once, not a limit on a computation"
  },
- "lib/_matlab_data.py :: _moving_std :: top = _moving(np.abs(A), kb, kf, \"max\", 0, True, ends if ends in (\"shrink\", \"discard\") else 0.0 if isinstance(ends, str) or np.isnan(ends) else abs(ends)) #0": {
+ "lib/_matlab_data.py :: _point_window :: hi = np.maximum(np.searchsorted(t, t + after, side=\"left\" if K.size == 1 else \"right\"), i + 1) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches 'max' in np.maximum; the line finds where each sample point's moving window ends, at least at the element itself, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _moving_std :: top = _moving(np.abs(A), kb, kf, \"max\", 0, True, ends if ends in (\"shrink\", \"discard\") else 0.0 if isinstance(ends, str) or np.isnan(ends) else abs(ends), win) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing for size: the larger of two magnitudes, exponents or divisors, and wide-exponent arithmetic"
@@ -358,6 +363,10 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing for size: xcorr's own argument maxlag and its documented rules, or a divisor kept at least 1"
+ },
+ "lib/_matlab_data.py :: xcorr_ :: LagSelection 'nonnegative' or 'nonpositive' keeps the lags 0..maxlag or -maxlag..0\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods"
  },
  "lib/_matlab_data.py :: xcorr_ :: if maxlag < 0: #0": {
   "class": "none",

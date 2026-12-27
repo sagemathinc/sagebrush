@@ -60,6 +60,7 @@ test("palettes and maps: the published values, a map's length, and refusals by n
   holds(
     `isequal(orderedcolors("gem"), lines(7))`,
     `isequal(size(orderedcolors("reef")), [6 3])`,
+    `isequal(size(orderedcolors("gem12")), [12 3]) && isequal(size(orderedcolors("dye")), [7 3])`,
     `isequal(flag(6), [1 0 0; 1 1 1; 0 0 1; 0 0 0; 1 0 0; 1 1 1])`,
     `isequal(prism(7), [1 0 0; 1 0.5 0; 1 1 0; 0 1 0; 0 0 1; 2/3 0 1; 1 0 0])`,
     `isequal(size(sky), [256 3]) && isequal(size(abyss(uint8(9))), [9 3]) && isequal(size(nebula(0)), [0 3])`,
@@ -72,10 +73,10 @@ test("palettes and maps: the published values, a map's length, and refusals by n
     "colormap default; disp(isequal(colormap, parula(256)))", "figure; ax = axes; colormap(ax, hot(5)); colormap(ax, 'flag'); disp(isequal(colormap(ax), flag(5)))",
     "colororder(\"reef\"); p = plot([1 2; 3 4]); disp(isequal(p(2).Color(:)', [0.329 0.713 1]))",
     "colororder(\"default\"); disp(isequal(p(1).Color(:)', [0 0.447 0.741]))",
-    "C = colororder(ax, \"reef\"); disp(isequal(C, orderedcolors(\"reef\")))",
-  ]), "     9     9\n   1\n   1\n   1\n   1\n   1\n   1");
+    "C = colororder(ax, \"reef\"); disp(isequal(C, orderedcolors(\"reef\")))", "colororder earth; disp(isequal(colororder, orderedcolors('earth')))",
+  ]), "     9     9\n   1\n   1\n   1\n   1\n   1\n   1\n   1");
   refuses([
-    [`orderedcolors("dye")`, /"dye" is not supported in Sagebrush/], [`colororder("earth")`, /"earth" is not supported in Sagebrush/], [`orderedcolors("moss")`, /must be/],
+    [`orderedcolors("moss")`, /must be/],
     [`colorcube(4)`, /not supported in Sagebrush/], [`colormap('colorcube')`, /not supported in Sagebrush/], [`fliplightness([0 0 1])`, /not supported in Sagebrush/],
     [`spinmap(2)`, /not supported in Sagebrush/], [`flag(-2)`, /nonnegative integer/], [`sky(2.5)`, /nonnegative integer/], [`abyss(NaN)`, /nonnegative integer/],
     [`prism([1 2])`, /nonnegative integer/],

@@ -1,5 +1,5 @@
 """MATLAB's validation functions (mustBeNumeric, mustBeMember, mustBeFile and the rest), for lib/_matlab.py.
-Not imported by MATLAB mode's start: the first call of one of them loads this file (in the chunk matlab-more,
+Not imported by MATLAB mode's start: the first call of one of them loads this file (in the chunk matlab-validate,
 web/lib-chunks.mts).
 """
 
@@ -80,7 +80,8 @@ _pred_validator("mustBeInteger", "Value must be integer.", lambda A: np.isfinite
 
 @_bi("mustBeNonempty")
 def mustBeNonempty_(nargout, v):
-    if _numel(v) == 0:
+    # (as isempty decides, its page says: a containers.Map without keys is empty, though its numel is 1)
+    if cond(_B["isempty"].call(1, [v])):
         _vfail("Value must not be empty.", "mustBeNonempty")
     return NOVAL
 
@@ -192,9 +193,12 @@ def mustBeBetween_(nargout, v, lo, hi, interval=None):
 def mustBeMember_(nargout, v, s):
     membership = _B["ismember"].f(1, v, s)
     if not cond(membership if _numel(membership) else True):
+        s = StrArr([s.s], (1, 1)) if type(s) is Str else s
         items = [_text(element) for element in s.a] if type(s) is Cell else ([str(element) for element in s.a] if type(s) is StrArr else [_num2str_g(float(element)) for element in _farr(s).reshape(-1)])
         quote_items = type(s) is Cell or type(s) is StrArr
-        _vfail("Value must be a member of this set:\n" + "\n".join("    " + ("'%s'" % item if quote_items else item) for item in items), "mustBeMember")
+        # (one text is shown in the message, as the page has it; of numbers and arrays the page shows no message)
+        one = quote_items and (_char_vector(v) or type(v) is Str and v.s is not None)
+        _vfail(("Value\n    '%s'\nmust" % _text(v) if one else "Value must") + " be a member of this set:\n" + "\n".join("    " + ("'%s'" % item if quote_items else item) for item in items), "mustBeMember")
     return NOVAL
 
 
@@ -231,7 +235,7 @@ def mustBeNonzeroLengthText_(nargout, v):
 def mustBeA_(nargout, v, classes):
     names = [_text(e) for e in classes.a] if type(classes) is Cell else ([s for s in classes.a] if type(classes) is StrArr else [_text(classes)])
     if not any(isa_(v, Char(n)) for n in names):
-        _vfail("Value must be one of the following types: %s." % " or ".join("'%s'" % n for n in names), "mustBeA")
+        _vfail("Value must be of the following types: %s." % " or ".join("'%s'" % n for n in names), "mustBeA")
     return NOVAL
 
 
@@ -246,7 +250,7 @@ def mustBeUnderlyingType_(nargout, v, t):
 @_bi("mustBeNonsparse")
 def mustBeNonsparse_(nargout, v):
     if type(v) is Sparse and _numel(v):
-        _vfail("Value must be nonsparse.", "mustBeNonsparse")
+        _vfail("Value must not be sparse.", "mustBeNonsparse")
     return NOVAL
 
 
@@ -285,6 +289,255 @@ def _path_validator(name, what, ok):
 
 _path_validator("mustBeFile", "files", lambda n: _os.path.isfile(n))
 _path_validator("mustBeFolder", "folders", lambda n: _os.path.isdir(n))
+
+
+# ---- validateattributes. Its rules are those of its reference page and of MathWorks' topic on checking inputs with it.
+# Where the pages leave a case open (named at each _va_open below), it is refused.
+
+
+def _va_refuse(msg):
+    return _err("validateattributes: " + msg, "Sagebrush:validateattributes:UnsupportedAttributes")
+
+
+def _va_open(name, what):
+    return _va_refuse("'%s' of %s isn't supported in Sagebrush." % (name, what))
+
+
+def _va_number(name, v):
+    """the number that follows an attribute's name: a real scalar"""
+    if not _vnum(v) or type(v) is Sparse or _numel(v) != 1 or _farr(v).dtype.kind == "c":
+        raise _va_refuse("'%s' must be followed by a real number." % name)
+    return float(_scalar(v))
+
+
+def _va_count(name, v):
+    n = _va_number(name, v)
+    if not (n >= 0 and n == np.floor(n) and np.isfinite(n)):
+        raise _va_refuse("'%s' must be followed by a nonnegative integer." % name)
+    return int(n)
+
+
+def _va_size(name, v):
+    a = _farr(v).reshape(-1) if _vnum(v) else np.zeros(0)
+    if a.size < 2 or a.dtype.kind == "c" or not all(d != d or d >= 0 and d == np.floor(d) and np.isfinite(d) for d in a):
+        raise _va_refuse("'size' must be followed by a vector of two or more nonnegative integers or NaN.")
+    return [None if d != d else int(d) for d in a]
+
+
+def _va_values(name, v):
+    """the values an attribute is about; of a sparse matrix the stored ones, and one zero for all the others"""
+    if not _vnum(v):
+        raise _va_open(name, "an input of class %s" % class_(v))
+    if type(v) is not Sparse:
+        return _farr(v)
+    a = v.pr.astype(np.complex128 if v.pr.dtype.kind == "c" else np.float64)
+    return np.concatenate([a, np.zeros(1)]) if a.size < v.m * v.n else a
+
+
+def _va_real_values(name, v):
+    a = _va_values(name, v)
+    if a.dtype.kind == "c":
+        raise _va_open(name, "a complex input")
+    return a
+
+
+def _va_sign(name, ok):
+    def f(v, _):
+        a = _va_values(name, v)
+        if a.dtype.kind == "c":
+            # (complex numbers have no order: none is positive or negative, says the page)
+            if not np.any(a.imag != 0):
+                raise _va_open(name, "a complex input whose imaginary parts are all zero")
+            return False
+        return bool(np.all(ok(a)))
+    return f
+
+
+def _va_each(name, ok, values=_va_real_values):
+    return lambda v, _: bool(np.all(ok(values(name, v))))
+
+
+def _va_bound(name, ok):
+    def f(v, n):
+        a, b = _va_real_values(name, v), np.float64(_va_number(name, n))
+        if "single" in (class_(v), class_(n)):
+            # (a comparison of a single with a double is one of singles)
+            a, b = a.astype(np.float32), b.astype(np.float32)
+        return bool(np.all(ok(a, b)))
+    return f
+
+
+def _va_monotone(name, ok):
+    def f(v, _):
+        a = _va_real_values(name, _m._sp.full(v) if type(v) is Sparse else v)
+        if np.any(np.isnan(a)):
+            return False
+        # (arrays are stored with their dimensions reversed: a column runs along the last axis)
+        if not np.all(ok(a[..., 1:], a[..., :-1])):
+            return False
+        if a.shape[-1] == 1 and a.size > 1:
+            # The page speaks of the elements of a column, and a row's columns have one element each. Whether a row
+            # is taken as a vector it doesn't say: a row that is in order passes either way, another is refused.
+            row = a.reshape(-1)
+            if a.ndim != 2 or not np.all(ok(row[1:], row[:-1])):
+                raise _va_open(name, "a row that is not in that order")
+        return True
+    return f
+
+
+def _va_real(v, _):
+    a = _va_values("real", v)
+    if a.dtype.kind == "c" and not np.any(a.imag != 0):
+        raise _va_open("real", "a complex input whose imaginary parts are all zero")
+    return a.dtype.kind != "c"
+
+
+def _va_diag(v, _):
+    d = _dims(v)
+    if len(d) != 2:
+        return False
+    if type(v) is Sparse:
+        columns = np.repeat(np.arange(v.n), np.diff(np.asarray(v.jc)))
+        return not np.any((np.asarray(v.ir) != columns) & (v.pr != 0))
+    a = _va_values("diag", v)
+    return not np.any((a != 0) & (np.arange(d[1])[:, None] != np.arange(d[0])[None, :]))
+
+
+def _va_has_size(v, n):
+    want, have = _va_size("size", n), _dims(v)
+    k = max(len(want), len(have))
+    same = all(w is None or w == h for w, h in zip(want + [1] * (k - len(want)), have + (1,) * (k - len(have))))
+    if same and len(want) != len(have):
+        raise _va_refuse("a 'size' with another number of dimensions than the input has isn't supported in Sagebrush "
+                         "where only dimensions of 1 make the difference.")
+    return same
+
+
+def _va_integer(a):
+    return np.isfinite(a) & (a == np.floor(a))
+
+
+# name: (does the input have it; what follows "Expected input to be "; the end of MATLAB's identifier or None). The
+# number after a name, if it has one, stands for %s.
+# MATLAB's words are here where MathWorks' page prints them ('size', 'increasing', 'nonnegative', '<', '>'; '<=', '>=' and
+# 'decreasing' are put alike) or where MATLAB's output was recorded, with its identifier (test/matlab-signal.test.ts,
+# test/b1080-matlab.test.ts). The others are Sagebrush's own, and so is their identifier: see _VA_OWN.
+_VA = {
+    "2d": (lambda v, _: len(_dims(v)) == 2, "an array with two dimensions", None),
+    "3d": (lambda v, _: len(_dims(v)) <= 3, "an array with at most three dimensions", None),
+    "column": (lambda v, _: len(_dims(v)) == 2 and _dims(v)[1] == 1, "a column (N-by-1)", None),
+    "row": (lambda v, _: len(_dims(v)) == 2 and _dims(v)[0] == 1, "a row (1-by-N)", None),
+    "scalar": (lambda v, _: all(k == 1 for k in _dims(v)), "a single value (1-by-1)", None),
+    "scalartext": (lambda v, _: type(v) is Str or _char_vector(v), "one text: a string scalar or a character vector", None),
+    "vector": (lambda v, _: _vec_dims(_dims(v)), "a row, a column or a single value", None),
+    "square": (lambda v, _: len(_dims(v)) == 2 and _dims(v)[0] == _dims(v)[1], "a matrix with as many rows as columns", None),
+    "diag": (_va_diag, "a matrix that is zero off its diagonal", None),
+    "nonempty": (lambda v, _: 0 not in _dims(v), "an array without a dimension of 0", None),
+    "nonsparse": (lambda v, _: type(v) is not Sparse, "a full array, not a sparse one", None),
+    "binary": (_va_each("binary", lambda a: (a == 0) | (a == 1)), "made of zeros and ones", None),
+    "even": (_va_each("even", lambda a: _va_integer(a) & _va_integer(a / 2)), "made of even integers", None),
+    "odd": (_va_each("odd", lambda a: _va_integer(a) & ~_va_integer(a / 2)), "made of odd integers", None),
+    "integer": (_va_each("integer", _va_integer), "integer-valued", "expectedInteger"),
+    "real": (_va_real, "real", "expectedReal"),
+    "finite": (_va_each("finite", np.isfinite, _va_values), "free of Inf and NaN", None),
+    "nonnan": (_va_each("nonnan", lambda a: ~np.isnan(a), _va_values), "free of NaN", None),
+    "nonnegative": (_va_sign("nonnegative", lambda a: a >= 0), "nonnegative", "expectedNonnegative"),
+    "nonzero": (_va_each("nonzero", lambda a: a != 0, _va_values), "free of zeros", None),
+    "positive": (_va_sign("positive", lambda a: a > 0), "positive", "expectedPositive"),
+    "decreasing": (_va_monotone("decreasing", lambda a, b: a < b), "strictly decreasing", None),
+    "increasing": (_va_monotone("increasing", lambda a, b: a > b), "strictly increasing", None),
+    "nondecreasing": (_va_monotone("nondecreasing", lambda a, b: a >= b), "in ascending order (equal neighbors allowed)", None),
+    "nonincreasing": (_va_monotone("nonincreasing", lambda a, b: a <= b), "in descending order (equal neighbors allowed)", None),
+}
+_VA_NUMBER = {
+    "size": (_va_has_size, "of size %s", None),
+    "numel": (lambda v, n: _numel(v) == _va_count("numel", n), "an array with number of elements equal to %s", "incorrectNumel"),
+    "ncols": (lambda v, n: _dims(v)[1] == _va_count("ncols", n), "an array whose number of columns is %s", None),
+    "nrows": (lambda v, n: _dims(v)[0] == _va_count("nrows", n), "an array whose number of rows is %s", None),
+    "ndims": (lambda v, n: len(_dims(v)) == _va_count("ndims", n), "an array whose number of dimensions is %s", None),
+    ">": (_va_bound(">", lambda a, b: a > b), "an array with all of the values > %s", None),
+    ">=": (_va_bound(">=", lambda a, b: a >= b), "an array with all of the values >= %s", None),
+    "<": (_va_bound("<", lambda a, b: a < b), "an array with all of the values < %s", None),
+    "<=": (_va_bound("<=", lambda a, b: a <= b), "an array with all of the values <= %s", None),
+}
+# Sagebrush's own identifiers: Sagebrush:validateattributes:not_square and the like, with these for the signs
+_VA_OWN = {">": "above", ">=": "at_least", "<": "below", "<=": "at_most"}
+# ('numeric' in the message is the list of its classes)
+_VA_NUMERIC = "double, single, uint8, uint16, uint32, uint64, int8, int16, int32, int64"
+
+
+def _va_names(v, what):
+    """a list of names: text, a string array, or a cell array (of an attribute list, with numbers in it)"""
+    items = [Char(s) if s is not None else None for s in v.a] if type(v) is StrArr else list(v.a) if type(v) is Cell else [v] if _istext(v) else None
+    if items is None or what == "classes" and not all(_istext(c) for c in items):
+        raise _err("validateattributes: %s must be a cell array%s, or a string array." % (
+            what, " of character vectors, a character vector" if what == "classes" else ""), "Sagebrush:validateattributes:InvalidList")
+    return items
+
+
+def _va_label(names):
+    """the function's name and the words for the input in a message, from the arguments after the attributes"""
+    if len(names) > 3:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+    names = list(names)
+    # (a number alone, or last, is the argument's index; an empty or missing name is ignored)
+    index = names.pop() if names and (len(names) == 3 or len(names) == 1 and not _istext(names[0])) else None
+    if index is not None:
+        n = _scalar(index) if _vnum(index) and _numel(index) == 1 else None
+        if type(n) is complex or n is None or not (n >= 1 and n == np.floor(n) and np.isfinite(n)):
+            raise _va_refuse("the argument index must be a positive integer.")
+        index = int(n)
+    names = [Char("") if class_(n) == "missing" else n for n in names]
+    if not all(_istext(n) for n in names):
+        raise _va_refuse("the names of the function and of the variable must be character vectors or string scalars.")
+    func, var = ([_text(n) or "" for n in names] + ["", ""])[:2]
+    if index is None:
+        return func, var or "input"
+    return func, "input number %d%s" % (index, ", %s," % var if var else "")
+
+
+@_bi("validateattributes")
+def validateattributes_(nargout, value, classes, attributes, *names):
+    """Refuse a value that has none of the classes or lacks one of the attributes, which are checked in their order."""
+    # (validateattributes has no outputs: x = validateattributes(...) is MATLAB:maxlhs)
+    if nargout >= 1:
+        raise _err("Too many output arguments.", "MATLAB:maxlhs")
+    func, label = _va_label(names)
+    matlab = "MATLAB:" + (func + ":" if func else "")
+
+    def fail(what, ident):
+        e = _err("Expected %s to be %s" % (label, what), ident)
+        # (uncaught, it is reported as "Error using" that function)
+        e._using = func or False
+        raise e
+    checks, items = [], _va_names(attributes, "attributes")
+    while items:
+        name = items.pop(0)
+        name = _text(name) if name is not None and _istext(name) else None
+        if name not in _VA and name not in _VA_NUMBER:
+            raise _va_refuse("%s is not one of the attributes." % ("'%s'" % name if name is not None else "a value where a name is expected"))
+        if name in _VA_NUMBER and (not items or type(attributes) is not Cell):
+            raise _va_refuse("'%s' must be followed by a number, in a cell array." % name)
+        checks.append((name, items.pop(0) if name in _VA_NUMBER else None))
+    kinds = _va_names(classes, "classes")
+    # (no class at all: any will do)
+    if kinds and not any(isa_(value, c) for c in kinds):
+        fail("one of these types:\n\n%s\n\nInstead its type was %s." % (
+            ", ".join(_VA_NUMERIC if _text(c) == "numeric" else _text(c) for c in kinds), class_(value)), matlab + "invalidType")
+    for name, number in checks:
+        ok, what, ident = _VA[name] if number is None else _VA_NUMBER[name]
+        if ok(value, number):
+            continue
+        if name == "size":
+            what = what % "x".join("NaN" if d is None else str(d) for d in _va_size(name, number)) + (
+                " when it is actually size " + "x".join(str(d) for d in _dims(value)))
+        elif number is not None:
+            what = what % _num2str_g(_va_number(name, number))
+        fail(what + ".", matlab + ident if ident else "Sagebrush:validateattributes:not_" + _VA_OWN.get(name, name))
+    return NOVAL
+
+
+validateattributes_._takes_sparse = True
 
 
 # (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)

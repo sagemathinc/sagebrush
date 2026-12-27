@@ -198,25 +198,5 @@
   },
   "owner": "matlab",
   "reason": "repmat's fixed result caps (8 MiB numeric, 200,000 objects), refused with MATLAB's size-preference identifier until the memory guard admits repmat's result (FU-B16-4)"
- },
- "lib/_matlab.py :: validateattributes_ :: \"Sagebrush:validateattributes:UnsupportedAttributes\") #0": {
-  "class": "coverage",
-  "owner": "matlab",
-  "reason": "validateattributes checks the class list only: other class or attribute forms, and a failure that would name the function, variable or argument, are refused by name (an unsupported feature, not a cap)"
- },
- "lib/_matlab.py :: validateattributes_ :: \"Sagebrush:validateattributes:UnsupportedClasses\") #0": {
-  "class": "coverage",
-  "owner": "matlab",
-  "reason": "validateattributes checks the class list only: other class or attribute forms, and a failure that would name the function, variable or argument, are refused by name (an unsupported feature, not a cap)"
- },
- "lib/_matlab.py :: validateattributes_ :: \"supported yet.\", \"Sagebrush:validateattributes:UnsupportedAttributes\") #0": {
-  "class": "coverage",
-  "owner": "matlab",
-  "reason": "validateattributes checks the class list only: other class or attribute forms, and a failure that would name the function, variable or argument, are refused by name (an unsupported feature, not a cap)"
- },
- "lib/_matlab.py :: validateattributes_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
-  "class": "none",
-  "owner": "matlab",
-  "reason": "matched text that refuses nothing of a cap: the cummax name (max) and MATLAB's own output-arity error (MATLAB:maxlhs)"
  }
 }

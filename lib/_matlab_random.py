@@ -75,6 +75,9 @@ def _randn(n):
     whole pairs of words, so the draws are found by pairs, vectorized, and only
     the few slow ones are followed one by one."""
     rs = _m._rng[0]
+    if hasattr(rs, "normals"):
+        # (a RandStream, by its own NormalTransform: lib/_matlab_fn/numeric_randstream.py)
+        return rs.normals(n)
     out = np.empty(n)
     k = 0
     while k < n:
@@ -190,6 +193,9 @@ def _rng_seed_arg(a):
 @_bi("rng")
 def rng_n(nargout, *args):
     prev = None
+    stream = _m._rng[0] if hasattr(_m._rng[0], "for_rng") else None  # (a RandStream)
+    if stream is not None and (args or nargout >= 1):
+        stream.for_rng()
     if nargout >= 1:
         # (State: the generator's state as a 625-by-1 uint32 column, as rng's page shows it: Mersenne Twister's
         # 624 words, then its position; MATLAB doesn't document the words' layout, only that rng(s) restores it)
@@ -238,6 +244,8 @@ def rng_n(nargout, *args):
                 seed = 0
         else:
             seed = _rng_seed_arg(a)
+        if stream is not None:
+            stream.replaced()
         _m._rng[0] = np.random.RandomState(seed if seed != 0 else 5489)
         _m._rng_seed[0] = float(seed)
     return prev if prev is not None else _m.NOVAL

@@ -154,3 +154,10 @@ test("linprog's point satisfies equations that repeat others", () => {
     ["[x, f, flag, out] = linprog([5 0 3], [4 -5 2], 999999999995, [-4 4 -3;-4 4 -3], [-4;-4], [3 -3 -Inf], [Inf Inf Inf], optimset('Display', 'off'));", "near(x, [3;-3;-20/3], 1e-14) && flag == 1 && out.constrviolation < 1e-14"],
   ]);
 });
+
+test("movstd of far magnitudes over windows of sample points", () => {
+  checks([
+    // (3 wide about 1, 2, 3, 10 and 11: the values 1 2, 1 2 5, 2 5, 1 2 and 1 2)
+    ["", "near(movstd([1e200 2e200 5e200 1 2], 3, 'SamplePoints', [1 2 3 10 11]), [sqrt(1/2)*1e200 sqrt(13/3)*1e200 sqrt(9/2)*1e200 sqrt(1/2) sqrt(1/2)], 1e-14)"],
+  ]);
+});

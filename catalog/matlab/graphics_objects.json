@@ -108,30 +108,6 @@
     ]
   },
   {
-    "name": "reset",
-    "kind": "function",
-    "signature": "reset(h)",
-    "summary": "Sets the properties of figures and axes to their defaults.",
-    "doc": "Position and Units stay, and a figure's number, WindowStyle, MenuBar and ToolBar. What the figure or the axes holds stays too, titles and labels included.",
-    "examples": [
-      {
-        "code": "figure; ax = axes('XLim', [3 8], 'Position', [0.2 0.3 0.5 0.4]);\nreset(ax)\nax.XLim, ax.Position",
-        "expected": "\nans =\n\n     0     1\n\n\nans =\n\n    0.2000    0.3000    0.5000    0.4000\n\n"
-      }
-    ],
-    "differs": [
-      "Other objects than figures and axes are refused."
-    ],
-    "status": "partial",
-    "see_also": [
-      "cla",
-      "clf"
-    ],
-    "tags": [
-      "plots"
-    ]
-  },
-  {
     "name": "linkprop",
     "kind": "function",
     "signature": "link = linkprop(objs, name)\nlink = linkprop(objs, {name1, name2, ...})",

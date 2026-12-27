@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 
 // MATLAB's matrix factorizations (lib/_matlab_linalg.py) and its polynomial, interpolation and counting functions
 // (lib/_matlab_poly.py), in their lazy chunk, matlab-numeric (web/lib-chunks.mts), and the validation functions
-// (lib/_matlab_validate.py), in matlab-more: MATLAB's start imports neither, the
+// (lib/_matlab_validate.py), in matlab-validate: MATLAB's start imports neither, the
 // first call of a built-in imports its file, and that call gives what the second does.
 const CLI = __dirname + "/../src/cli.js";
 
@@ -19,7 +19,7 @@ const matlab = (code: string) => {
   return r.stdout.replace(/ +/g, " ");
 };
 
-for (const [module, count] of [["_matlab_linalg", 9], ["_matlab_poly", 14], ["_matlab_validate", 38]] as const) {
+for (const [module, count] of [["_matlab_linalg", 9], ["_matlab_poly", 14], ["_matlab_validate", 39]] as const) {
   test(`${module}: not in MATLAB's start, and the stubs are exactly the built-ins it registers`, () => {
     assert.equal(py([
       "import sys, _matlab as m",

@@ -210,7 +210,7 @@ def _scan(name, fh, data, fmt, size=None):
                 except OSError:
                     raise _err("fscanf: the file is not open for reading.")
                 eof = len(raw) < request
-                data = raw.decode(fh.enc, "ignore" if fh.enc == "utf-8" else "replace")
+                data = raw.decode(fh.enc, "ignore" if fh.enc == "utf-8" else "replace") if type(fh.enc) is str else fh.text(raw, name)
                 pos = 0
                 if fh.enc != "utf-8":
                     continue
@@ -910,7 +910,7 @@ def _ts_file(fh, opts, spec, count):
         except OSError:
             raise _err("textscan: the file is not open for reading.")
         whole = request < 0 or len(raw) < request
-        data = raw.decode(fh.enc, "ignore" if fh.enc == "utf-8" else "replace")
+        data = raw.decode(fh.enc, "ignore" if fh.enc == "utf-8" else "replace") if type(fh.enc) is str else fh.text(raw, "textscan")
         if fh.enc == "utf-8":
             encoded = data.encode("utf-8")
             if not raw.startswith(encoded) or len(raw) - len(encoded) > (0 if whole else 3):

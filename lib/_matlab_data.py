@@ -399,8 +399,15 @@ def xcorr_(nargout, x, *args):
     shorter vector padded with zeros, at lags -maxlag..maxlag (N - 1 by default, N the
     longer length), with scaleopt 'none', 'biased' (r/N), 'unbiased' (r/(N - |m|)) or
     'normalized' (or 'coeff': r over the zero-lag autocorrelations' geometric mean, so an
-    autocorrelation is 1 at lag 0); [r, lags] gives the lags too. r is oriented as x"""
+    autocorrelation is 1 at lag 0); [r, lags] gives the lags too. r is oriented as x.
+    LagSelection 'nonnegative' or 'nonpositive' keeps the lags 0..maxlag or -maxlag..0"""
     args = list(args)
+    side = "all"
+    if len(args) >= 2 and _istext(args[-2]) and _text(args[-2]).lower() == "lagselection":
+        side = _text(args[-1]).lower() if _istext(args[-1]) else None
+        if side not in ("all", "nonnegative", "nonpositive"):
+            raise _err("xcorr: LagSelection must be 'all', 'nonnegative' or 'nonpositive'.")
+        del args[-2:]
     scale = "none"
     if args and _istext(args[-1]):
         scale = _text(args.pop()).lower()
@@ -437,11 +444,13 @@ def xcorr_(nargout, x, *args):
         raise _err("xcorr of empty vectors is not supported in Sagebrush.")
     L = N - 1 if maxlag is None else maxlag
     cplx = X.dtype.kind == "c" or Y.dtype.kind == "c"
+    lo, hi = (0 if side == "nonnegative" else -L), (0 if side == "nonpositive" else L)
+    count = hi - lo + 1
     M = min(L, N - 1)  # (past the longer length every product is with a padded zero)
     # (per lag: r, its scaled copy and the result; the lags and their copy; the counts of 'unbiased' and what comes of
     # them)
     per = 3 + (2 if nargout >= 2 else 0) + (6 if scale == "unbiased" else 0)
-    _m._admit_bytes((16 if cplx else 8) * (per * (2 * L + 1) + _XCORR_ELEMENT * N), "xcorr at %d lags" % (2 * L + 1))
+    _m._admit_bytes((16 if cplx else 8) * (per * count + _XCORR_ELEMENT * N), "xcorr at %d lags" % count)
     Xp = np.concatenate([X, np.zeros(N - X.size, dtype=X.dtype)])
     Yp = np.concatenate([Y, np.zeros(N - Y.size, dtype=Y.dtype)])
     if scale == "normalized":
@@ -453,13 +462,13 @@ def xcorr_(nargout, x, *args):
             raise _err("xcorr: 'normalized' needs vectors that are finite and not all zero.")
         Xp = Xp / sx
         Yp = Yp / sy
-    out = np.zeros(2 * L + 1, dtype=np.complex128 if cplx else np.float64)
-    for m in range(-M, M + 1):  # (lag by lag: the work is the number of lags asked for times N)
-        out[m + L] = np.sum(Xp[m:] * np.conj(Yp[:N - m])) if m >= 0 else np.sum(Xp[:N + m] * np.conj(Yp[-m:]))
+    out = np.zeros(count, dtype=np.complex128 if cplx else np.float64)
+    for m in range(max(-M, lo), min(M, hi) + 1):  # (lag by lag: the work is the number of lags asked for times N)
+        out[m - lo] = np.sum(Xp[m:] * np.conj(Yp[:N - m])) if m >= 0 else np.sum(Xp[:N + m] * np.conj(Yp[-m:]))
     if scale == "biased":
         out = out / N
     elif scale == "unbiased":
-        lags_abs = np.abs(np.arange(-L, L + 1))
+        lags_abs = np.abs(np.arange(lo, hi + 1))
         out = np.where(lags_abs < N, out / np.maximum(N - lags_abs, 1), 0)
     elif scale == "normalized":
         out = out / _math.sqrt(float(np.sum(np.abs(Xp) ** 2)) * float(np.sum(np.abs(Yp) ** 2)))
@@ -470,7 +479,7 @@ def xcorr_(nargout, x, *args):
     r = _m._finish(out.reshape((1, -1)) if col else out.reshape((-1, 1)), cls)
     if nargout < 2:
         return r
-    return [r, _m._box(np.arange(-L, L + 1, dtype=np.float64).reshape((-1, 1)))]
+    return [r, _m._box(np.arange(lo, hi + 1, dtype=np.float64).reshape((-1, 1)))]
 
 
 @_bs("detrend")
@@ -508,16 +517,18 @@ def detrend_(x, *args):
 # ------------------------------------------------------------------ cov, corrcoef
 
 def _nanflag_ok(args, fname):
-    """drop 'includenan' (the default); refuse what is not implemented"""
+    """the arguments without the missing-value flags, and whether 'omitrows' is one; refuse what is not implemented"""
     rest = []
+    omit = False
     for a in args:
         if _istext(a):
             s = _text(a).lower()
-            if s == "includenan":
+            if s in ("includenan", "includemissing", "omitrows"):
+                omit = s == "omitrows"
                 continue
             raise _err("%s: the option '%s' is not supported in Sagebrush." % (fname, _text(a)))
         rest.append(a)
-    return rest
+    return rest, omit
 
 
 def _variables(x, y=None):
@@ -557,7 +568,7 @@ def _products(Xc, den):
 
 
 def _cov_args(x, args, fname):
-    args = _nanflag_ok(args, fname)
+    args, omit = _nanflag_ok(args, fname)
     y, w = None, 0
     if args:
         a = args[0]
@@ -569,13 +580,21 @@ def _cov_args(x, args, fname):
                 w = _m._int_arg(args[1], "weight")
     if w not in (0, 1):
         raise _err("W must be 0 or 1.")
-    return y, w
+    return y, w, omit
 
 
 @_bs("cov")
 def cov_(x, *args):
-    y, w = _cov_args(x, args, "cov")
-    C = _cov(_variables(x, y), w)
+    y, w, omit = _cov_args(x, args, "cov")
+    X = _variables(x, y)
+    if omit:
+        # (the observations with a NaN in any variable left out, and not counted)
+        bad = np.any(np.isnan(X), axis=1)
+        if X.shape[0] and np.all(bad):
+            raise _err("cov: 'omitrows' of data with a NaN in every row is not supported in Sagebrush: cov's page doesn't "
+                       "say what the covariance of no rows is.")
+        X = X[~bad]
+    C = _cov(X, w)
     return _m._finish(_m._contig(C.T), _cls(x, *([y] if y is not None else [])))
 
 
@@ -702,6 +721,8 @@ def _missing_mask(A, ind, name):
             out = [c in keys for c in A.text()]
     elif isinstance(A, _m.ValueObj):
         if type(ind) is type(A) and A.a.ndim == 1:
+            if A.mclass == "datetime" and not np.isnan(ind.a).all():
+                A.convert(ind)  # (it refuses another time standard, and a zone beside none)
             out = np.isin(A.a, ind.a) | (np.isnan(A.a) & bool(np.any(np.isnan(ind.a))))
         elif type(ind) is type(A):
             # (calendar durations: rows of months, days and milliseconds, equal in all three; a missing one is NaN)
@@ -1118,6 +1139,20 @@ def _quantiles(S, p):
     return np.where((f == 0) | (a == b), a, np.where(f == 1, b, r))
 
 
+def _vecdim(a, fname):
+    """a vector of dimensions as ascending axes"""
+    v = _vec(a)
+    if not _m._isnumlike(a) or not _m._isvec(a) or v.size < 1 or v.dtype.kind == "c" or \
+            not np.all((v >= 1) & (v == np.floor(v)) & (v < _math.inf)):
+        raise _err("%s: the dimensions must be a vector of positive integers." % fname)
+    dims = sorted(int(k) - 1 for k in v)
+    if len(set(dims)) < len(dims):
+        raise _err("%s: the same dimension twice is not supported in Sagebrush." % fname)
+    if dims[-1] >= 64:
+        raise _err("%s: an array of more than 64 dimensions is not supported in Sagebrush." % fname)
+    return dims
+
+
 def _quantile_impl(x, p, rest, scale, fname):
     if _istext(p):
         raise _err("%s: the probabilities must be numeric." % fname)
@@ -1135,14 +1170,34 @@ def _quantile_impl(x, p, rest, scale, fname):
         a = rest.pop(0)
         if _istext(a):
             s = _text(a).lower()
+            if s == "all" and dim is None:
+                dim = "all"
+                continue
             if s == "method" and rest and _text(rest[0]).lower() == "exact":
                 rest.pop(0)
                 continue
             raise _err("%s: the option '%s' is not supported in Sagebrush." % (fname, _text(a)))
-        dim = _dim_value(a)
+        if dim is not None:
+            raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+        dim = _dim_value(a) if _m._numel(a) == 1 else _vecdim(a, fname)
     M = _md(x)
     if np.iscomplexobj(M):
         raise _err("%s: complex values are not supported." % fname)
+    if dim == "all":
+        # (a column: the page shows one for a row p. The result of a vector A has p's orientation without "all", and
+        # the page doesn't say which of the two it has with it)
+        d = _m._dims(x)
+        if len(d) == 2 and min(d) <= 1 and P.size > 1 and _m._dims(p)[0] == 1:
+            raise _err("%s: 'all' with a vector A is supported in Sagebrush only for one value or a column of them: the page "
+                       "doesn't say whether the result is a row or a column. Leave 'all' out for a row." % fname)
+        M, dim = M.reshape((M.size, 1)), 0
+    elif type(dim) is list:
+        # (the dimensions merged into the smallest of them, which the results take; the others have length 1 then)
+        M = M.reshape(M.shape + (1,) * (dim[-1] + 1 - M.ndim))
+        rest = [k for k in range(M.ndim) if k not in dim]
+        left = tuple(1 if k in dim else M.shape[k] for k in range(M.ndim) if k != dim[0])
+        W = np.array(np.transpose(M, dim + rest)).reshape((_m._prod([M.shape[k] for k in dim]),) + left)
+        M, dim = np.moveaxis(W, 0, dim[0]), dim[0]
     axis = _first_dim(M.shape) if dim is None else dim
     F, how = _to_front(M, axis)
     out = np.zeros((P.size, F.shape[1]))
@@ -1182,7 +1237,7 @@ def _window(k):
     if K.size == 1:
         v = float(K[0])
         if v != _math.floor(v) or v < 1:
-            raise _err("Window length must be a positive integer scalar (Sagebrush has no 'SamplePoints').")
+            raise _err("Window length must be a positive integer scalar unless there are 'SamplePoints'.")
         n = int(v)
         return (n // 2, n // 2 - 1) if n % 2 == 0 else ((n - 1) // 2, (n - 1) // 2)
     if K.size == 2:
@@ -1190,6 +1245,51 @@ def _window(k):
             raise _err("Window length must be a 2-element vector of nonnegative integers.")
         return int(K[0]), int(K[1])
     raise _err("Window length must be a finite, positive scalar or a 2-element vector of nonnegative values.")
+
+
+def _point_window(k, pts, L, ends, fname):
+    """(kb, kf, (lo, hi)) for windows of length k around the sample points pts, one for each of the L elements: element
+    i's window is the elements lo[i] to hi[i] - 1, and kb and kf are the most elements before and after.  With points
+    evenly spaced and 'Endpoints' other than 'shrink', a window in elements, and None for (lo, hi).
+
+    The window of the length k is the time from t(i) - k/2 to t(i) + k/2, of [kb kf] from t(i) - kb to t(i) + kf, as the
+    functions' pages say.  Which ends belong to it follows from their windows without sample points, those of the points
+    1, 2, 3, ...: an even k takes the element k/2 before and not the one k/2 after, [kb kf] takes both"""
+    timed = isinstance(pts, _m.ValueObj)
+    if timed and pts.mclass not in ("datetime", "duration") or not timed and (
+            not _m._isnumlike(pts) or np.iscomplexobj(_m._arr(pts))):
+        raise _err("SamplePoints must be a numeric, datetime or duration vector.")
+    d = _m._dims(pts)
+    t = np.asarray(pts.a if timed else _m._arr(pts), dtype=np.float64).reshape(-1)
+    if t.size != L or len(d) > 2 or L > 1 and min(d) != 1:
+        raise _err("SamplePoints must be a vector with one element for each entry along the dimension.")
+    if not np.all(np.isfinite(t)) or np.any(np.diff(t) <= 0):
+        raise _err("SamplePoints must be sorted, unique and finite.")
+    if timed != isinstance(k, _m.ValueObj) or timed and k.mclass != "duration":
+        raise _err("%s: the window length must be a duration for datetime or duration SamplePoints, and a number for "
+                   "numeric ones." % fname)
+    if _m._numel(k) not in (1, 2) or not timed and (not _m._isnumlike(k) or np.iscomplexobj(_m._arr(k))):
+        raise _err("Window length must be a finite, positive scalar or a 2-element vector of nonnegative values.")
+    K = np.asarray(k.a if timed else _m._arr(k), dtype=np.float64).reshape(-1)
+    if not np.all(np.isfinite(K)) or np.any(K < 0) or K.size == 1 and K[0] == 0:
+        raise _err("Window length must be a finite, positive scalar or a 2-element vector of nonnegative values.")
+    before, after = (K[0] / 2, K[0] / 2) if K.size == 1 else (K[0], K[1])
+    if ends != "shrink":
+        step = np.diff(t)
+        if L < 2:
+            raise _err("%s: 'Endpoints' other than 'shrink' with a single sample point is not supported in Sagebrush." % fname)
+        if np.any(step != step[0]):
+            if np.all(np.abs(step - step[0]) <= 4 * np.spacing(np.max(np.abs(t)))):
+                raise _err("%s: 'Endpoints' other than 'shrink' with sample points evenly spaced only up to rounding is not "
+                           "supported in Sagebrush: give the window as a number of elements." % fname)
+            raise _err("Endpoints must be 'shrink' when the SamplePoints are not evenly spaced.")
+        kb = _math.floor(before / step[0])
+        kf = max(_math.ceil(after / step[0]) - 1, 0) if K.size == 1 else _math.floor(after / step[0])
+        return kb, kf, None
+    i = np.arange(L)
+    lo = np.minimum(np.searchsorted(t, t - before, side="left"), i)
+    hi = np.maximum(np.searchsorted(t, t + after, side="left" if K.size == 1 else "right"), i + 1)
+    return int(np.max(i - lo)) if L else 0, int(np.max(hi - 1 - i)) if L else 0, (lo, hi)
 
 
 _NAN_FLAGS = ("includenan", "includemissing", "omitnan", "omitmissing")
@@ -1204,10 +1304,11 @@ def _fill_value(v):
 
 
 def _mov_args(args, fname, takes_w):
-    """(w, axis or None, omitnan, endpoints) from a moving statistic's options; a NaN is left out by default in
+    """(w, axis or None, omitnan, endpoints, sample points or None) from a moving statistic's options; a NaN is left out by default in
     movmax and movmin and kept in the others, as their pages say"""
     args = list(args)
     w, axis, omit, ends, pairs = 0, None, fname in ("movmax", "movmin"), "shrink", False
+    points = None
     if takes_w and args and not _istext(args[0]):
         if _m._numel(args[0]):
             w = _m._int_arg(args[0], "weight")
@@ -1234,15 +1335,21 @@ def _mov_args(args, fname, takes_w):
                         raise _err("Endpoints must be 'shrink', 'discard', 'fill', or a numeric scalar.")
                 else:
                     ends = _fill_value(e)
+            elif s == "samplepoints":
+                pairs = True
+                if not args:
+                    raise _err("SamplePoints needs a value.")
+                points = args.pop(0)
             else:
                 raise _err("%s: the option '%s' is not supported in Sagebrush." % (fname, _text(a)))
         else:
             axis = _dim_value(a)
-    return w, axis, omit, ends
+    return w, axis, omit, ends, points
 
 
-def _moving(A, kb, kf, stat, w, omit, ends):
-    """stat over each window [i-kb, i+kf] down axis 0 of A (L-by-R)"""
+def _moving(A, kb, kf, stat, w, omit, ends, win=None):
+    """stat over each window [i-kb, i+kf] down axis 0 of A (L-by-R); of these elements, with win (and ends 'shrink'),
+    only those from win[0][i] to win[1][i] - 1"""
     L, R = A.shape
     if ends == "discard" and kb + kf > L - 1:
         # (no window lies wholly inside the data, however long it is: the result is empty, with no work)
@@ -1281,6 +1388,11 @@ def _moving(A, kb, kf, stat, w, omit, ends):
         if hi > lo:
             S[lo:hi] = A[lo + o:hi + o]
             ok[lo:hi] = True
+            if win is not None:
+                at = np.arange(L) + o
+                out = (at < win[0]) | (at >= win[1])
+                S[out] = 0
+                ok[out] = False
         return S, ok
 
     # (the values in each window, and whether one is NaN)
@@ -1418,10 +1530,10 @@ def _moving(A, kb, kf, stat, w, omit, ends):
     return res
 
 
-def _moving_std(A, kb, kf, stat, w, omit, ends):
+def _moving_std(A, kb, kf, stat, w, omit, ends, win=None):
     """_moving's standard deviations, also where the squares of a window's values leave the range: there from the values
     times a power of 2 of the window's own size"""
-    r = _moving(A, kb, kf, stat, w, omit, ends)
+    r = _moving(A, kb, kf, stat, w, omit, ends, win)
     v = 0.0 if isinstance(ends, str) else ends
     sizes = [np.abs(t) for t in ((A.real, A.imag) if np.iscomplexobj(A) else (A,))] + [np.abs(np.array([[np.real(v), np.imag(v)]], dtype=np.float64))]
     far = lambda a: np.any((a > 2.0 ** 400) & (a < _math.inf) | (a > 0) & (a < 2.0 ** -400))
@@ -1430,17 +1542,17 @@ def _moving_std(A, kb, kf, stat, w, omit, ends):
     if np.iscomplexobj(A) or isinstance(v, complex):
         # (the two parts apart, as either may be far smaller than the other)
         gone = np.isnan(A)
-        a, b = (_moving_std(np.where(gone, _math.nan, t), kb, kf, stat, w, omit, ends if isinstance(ends, str) else u)
+        a, b = (_moving_std(np.where(gone, _math.nan, t), kb, kf, stat, w, omit, ends if isinstance(ends, str) else u, win)
                 for t, u in ((np.real(A), float(np.real(v))), (np.imag(A), float(np.imag(v)))))
         return np.where(np.isfinite(a) & np.isfinite(b), np.abs(_m._cplx(a, b)), r)
     # (each window's largest magnitude: its exponent, in steps of 350)
-    top = _moving(np.abs(A), kb, kf, "max", 0, True, ends if ends in ("shrink", "discard") else 0.0 if isinstance(ends, str) or np.isnan(ends) else abs(ends))
+    top = _moving(np.abs(A), kb, kf, "max", 0, True, ends if ends in ("shrink", "discard") else 0.0 if isinstance(ends, str) or np.isnan(ends) else abs(ends), win)
     band = np.array([round(_math.frexp(t)[1] / 350) if 0 < t < _math.inf else 0 for t in top.reshape(-1).tolist()], dtype=np.int64).reshape(top.shape)
     for b in np.unique(band).tolist():
         if b:
             k = -350 * int(b)
             u = ends if isinstance(ends, str) else float(_m._scale2(np.array([float(ends)]), k)[0])
-            r = np.where(band == b, _m._scale2(_moving(_m._scale2(A, k), kb, kf, stat, w, omit, u), -k), r)
+            r = np.where(band == b, _m._scale2(_moving(_m._scale2(A, k), kb, kf, stat, w, omit, u, win), -k), r)
     return r
 
 
@@ -1495,11 +1607,17 @@ def _mov_admit(x, fname, dims, axis, kb, kf, ends, median):
 
 def _mov(stat, fname, takes_w=False):
     def f(nargout, x, k, *args):
-        kb, kf = _window(k)
-        w, axis, omit, ends = _mov_args(args, fname, takes_w)
+        w, axis, omit, ends, points = _mov_args(args, fname, takes_w)
+        if points is None:
+            if isinstance(k, _m.ValueObj):
+                raise _err("%s: a window length of class %s needs datetime or duration SamplePoints." % (fname, _m.class_(k)))
+            kb, kf = _window(k)
         dims = list(_m._dims(x))
         # (a dimension past x's last has length 1: no padding out to it)
         axis = _first_dim(tuple(dims)) if axis is None else min(axis, len(dims))
+        win = None
+        if points is not None:
+            kb, kf, win = _point_window(k, points, dims[axis] if axis < len(dims) else 1, ends, fname)
         if isinstance(ends, complex) and stat in ("max", "min", "median"):
             raise _err("%s: a complex value for 'Endpoints' is not supported in Sagebrush." % fname)
         _mov_admit(x, fname, dims, axis, kb, kf, ends, stat == "median")
@@ -1509,12 +1627,12 @@ def _mov(stat, fname, takes_w=False):
         if stat in ("max", "min") and np.iscomplexobj(M):
             raise _err("%s: complex values are not supported in Sagebrush." % fname)
         F, how = _to_front(M, axis)
-        res = _out(_from_front((_moving_std if stat == "std" else _moving)(F, kb, kf, stat, w, omit, ends), how), _cls(x))
+        res = _out(_from_front((_moving_std if stat == "std" else _moving)(F, kb, kf, stat, w, omit, ends, win), how), _cls(x))
         if isinstance(ends, complex) and _cls(x) == "single" and np.iscomplexobj(res) and not np.any(np.imag(res)):
             res = _out(_md(res).real, "single")  # (an imaginary part below single's smallest value)
         if nargout >= 2 and stat in ("var", "std"):
             # ([S, M] = movstd(A, k): M is the moving mean over the same windows, movstd's and movvar's pages)
-            mu = _out(_from_front(_moving(F, kb, kf, "mean", 0, omit, ends), how), _cls(x))
+            mu = _out(_from_front(_moving(F, kb, kf, "mean", 0, omit, ends, win), how), _cls(x))
             return [res, mu]
         return res
     _bi(fname)(f)
@@ -2153,6 +2271,10 @@ def writematrix_(A, *args):
     fname = _text(args.pop(0))
     if len(args) % 2:
         raise _err("writematrix: the options come in name, value pairs.")
+    if (os.path.splitext(fname)[1].lower() in (".xls", ".xlsx", ".xlsm", ".xltx", ".xltm", ".xlsb", ".ods")
+            or any(_istext(a) and _text(a).lower() == "spreadsheet" for a in args[1::2])):
+        from _matlab_fn import files_spreadsheet as _sheets
+        return _sheets.writematrix(A, fname, args)
     delim, mode, ftype = None, "overwrite", None
     for k in range(0, len(args), 2):
         name, val = args[k], args[k + 1]
@@ -2168,12 +2290,10 @@ def writematrix_(A, *args):
         else:
             raise _err("writematrix: the option '%s' is not supported in Sagebrush." % (_text(name) if _istext(name) else "?"))
     ext = os.path.splitext(fname)[1].lower()
-    if ext in (".xls", ".xlsx", ".xlsm", ".xlsb", ".ods"):
-        raise _err("writematrix: spreadsheet files are not supported in Sagebrush; write a .csv file instead.")
     if ext == "" and ftype is None:
         fname += ".txt"
     elif ext not in ("", ".txt", ".dat", ".csv"):
-        raise _err("writematrix: the file extension '%s' is not supported; use .txt, .dat or .csv, or 'FileType', 'text'." % ext)
+        raise _err("writematrix: the file extension '%s' is not supported; use .txt, .dat or .csv." % ext)
     cls = _m.class_(A)
     if cls in ("char", "string", "cell", "struct") or not (_m._isnumlike(A) or cls == "logical"):
         raise _err("writematrix: only numeric and logical arrays are supported in Sagebrush, not %s." % cls)

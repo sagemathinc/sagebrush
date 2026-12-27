@@ -182,9 +182,12 @@ def eig_(nargout, x, *args):
     eigenvalue; W = V for the real symmetric standard problem and on the
     Cholesky path.  Single inputs give single outputs, computed in double.
 
-    Sagebrush's own choices: W for the standard nonsymmetric problem, and V
-    and W from B \\ A, have columns of 2-norm 1 (the page leaves the
-    generalized ones' norms open), while the Cholesky path has W = V with
+    A symmetric 2-by-2 A goes through _eig2. V and W from B \\ A are scaled
+    as LAPACK's dggev documents its vectors (the page says only that their
+    2-norms need not be 1): each column's largest abs(real) + abs(imag) is 1.
+
+    Sagebrush's own choices: W for the standard nonsymmetric problem has
+    columns of 2-norm 1, while the Cholesky path has W = V with
     V'*B*V = I; "chol" is refused unless A and B are symmetric and B is
     positive definite (chol(B) succeeds), rather than falling back to
     B \\ A when it was asked for; "qz" is refused; a singular B is
@@ -244,7 +247,7 @@ def eig_(nargout, x, *args):
             B = _m._scale2(B, kb)
     if B is None:
         if np.array_equal(A, A.T):
-            w, V = np.linalg.eigh(A)
+            w, V = _eig2(A) if n == 2 else np.linalg.eigh(A)
             W = V
         else:
             w, V = np.linalg._eig(A, algo != "nobalance") if nargout > 1 else (np.linalg._eigvals(A, algo != "nobalance"), A)
@@ -280,6 +283,9 @@ def eig_(nargout, x, *args):
         V = np.real(V)
     if nargout == 3 and W is None:
         W = _left_vectors(A, B, w, algo != "nobalance")
+    if B is not None and L is None and n and nargout > 1:
+        V = _ggev_scaled(V)
+        W = _ggev_scaled(W) if nargout == 3 else W
     if ka != kb:
         w = np.asarray(w)
         w = _m._scale2(w.real, kb - ka) + 1j * _m._scale2(w.imag, kb - ka) if w.dtype.kind == "c" else _m._scale2(w, kb - ka)
@@ -297,6 +303,48 @@ def eig_(nargout, x, *args):
 
 
 _EPS_D = 2.220446049250313e-16
+
+
+def _eig2(A):
+    """eigenvalues (ascending) and orthonormal eigenvectors of a finite symmetric 2-by-2 A, by the formulas and with
+    the signs of LAPACK's DLAEV2 as DSTEQR uses it (modified BSD: NOTICE.md). The iteration for larger
+    matrices leaves rounding errors in eigenvalues that are whole numbers. The determinant here is exact until it
+    is rounded once, which DLAEV2's own comment asks for: no cancellation in the smaller eigenvalue"""
+    a, b, c = float(A[0, 0]), float(A[0, 1]), float(A[1, 1])
+    if b == 0:
+        return (np.array([a, c]), np.eye(2)) if a <= c else (np.array([c, a]), np.array([[0.0, 1.0], [1.0, 0.0]]))
+    sm, df, tb = a + c, a - c, b + b
+    # (hypot, not DLAEV2's big*sqrt(1 + (small/big)^2), whose three roundings miss a whole number: [48 84; 84 -47]'s
+    # eigenvalues are -96 and 97)
+    rt = _math.hypot(df, tb)
+    if sm == 0:
+        rt1, rt2 = 0.5 * rt, -0.5 * rt
+    else:
+        from fractions import Fraction
+        rt1 = 0.5 * (sm - rt if sm < 0 else sm + rt)
+        rt2 = float((Fraction(a) * Fraction(c) - Fraction(b) ** 2) / Fraction(rt1))
+    # (the unit eigenvector (cs, sn) of rt1, the eigenvalue of larger magnitude)
+    u = df + rt if df >= 0 else df - rt
+    if abs(u) > abs(tb):
+        t = -tb / u
+        sn = 1.0 / _math.sqrt(1.0 + t * t)
+        cs = t * sn
+    else:
+        t = -u / tb
+        cs = 1.0 / _math.sqrt(1.0 + t * t)
+        sn = t * cs
+    if (sm >= 0) == (df >= 0):
+        cs, sn = -sn, cs
+    if rt1 > rt2:
+        return np.array([rt2, rt1]), np.array([[-sn, cs], [cs, sn]])
+    return np.array([rt1, rt2]), np.array([[cs, -sn], [sn, cs]])
+
+
+def _ggev_scaled(V):
+    """V with each column divided by its largest abs(real) + abs(imag), the scaling LAPACK's dggev documents for
+    generalized eigenvectors"""
+    V = np.asarray(V)
+    return V / np.max(np.abs(V.real) + np.abs(V.imag), axis=0)
 
 
 def _left_vectors(A, B, w, balance=True):
@@ -318,6 +366,25 @@ def _left_vectors(A, B, w, balance=True):
     if np.iscomplexobj(U) and not np.any(np.imag(U)):
         U = np.real(U)
     return U
+
+
+def _svd_full(M):
+    """U, s, V' of a finite M, U and V square. A real M with unequal sizes goes through a QR factorization
+    first, as LAPACK's dgesvd does for a matrix with many more rows than columns (its paths 7 to 9; for a wide M
+    through that of M', its paths 7t to 9t): M = Q*[R; 0] and R = Ur*S*V' give U = Q*blkdiag(Ur, I). So the columns
+    of U past the n-th, which any basis of their space could be, are those of qr's Q. dgesvd takes this way from
+    1.6 times as many rows as columns on; here it is taken for every such M"""
+    m, n = M.shape
+    if m == n or min(m, n) == 0 or M.dtype.kind == "c":
+        return np.linalg.svd(M)
+    if m < n:
+        U, s, Vh = _svd_full(M.T)
+        return Vh.T, s, U.T
+    Q, R = np.linalg.qr(M, mode="complete")
+    Ur, s, Vh = np.linalg.svd(R[:n, :])
+    U = np.array(Q)
+    U[:, :n] = Q[:, :n] @ Ur
+    return U, s, Vh
 
 
 def _turned(vs, k, n):
@@ -446,7 +513,7 @@ def svd_(nargout, x, *args):
         U, s, V = _svd_complex(M, econ)
         Vh = np.conj(V.T)
     else:
-        U, s, Vh = np.linalg.svd(M.real, full_matrices=not econ)
+        U, s, Vh = np.linalg.svd(M.real, full_matrices=False) if econ else _svd_full(M.real)
     U, s, Vh = U + nan, s + nan, Vh + nan
     if form == "vector":
         return [_unmat(U), _unmat(s.reshape((-1, 1))), _unmat(np.conj(Vh.T))]
@@ -532,30 +599,100 @@ def lu_(nargout, x, *args):
     return [_unmat(L), _unmat(U), Pout]
 
 
+def _qr_pivoted(M, econ):
+    """(Q, R, p) with M[:, p] = Q R: Householder's reflections with column pivoting (Businger and Golub's method).
+    Before step j the column whose part from row j on has the largest 2-norm, the first of equals, changes places
+    with column j. The reflection H = I - tau v v', v(1) = 1, takes that part (alpha; x) to (beta; 0), with beta real,
+    |beta| its norm and beta's sign opposite to alpha's real part, so that alpha - beta doesn't cancel:
+    v = (1; x / (alpha - beta)), tau = (beta - alpha) / beta. A part that already has this form is left as it is.
+    Derived here: H' (alpha; x) = (beta; 0) follows from |alpha|^2 + |x|^2 = beta^2. The norms are computed anew at
+    every step, as much work as the step itself."""
+    if M.size and not np.all(np.isfinite(M)):
+        raise _err("qr: the column permutation of a matrix with Inf or NaN is not supported in Sagebrush.")
+    m, n = M.shape
+    A = np.array(M, dtype=np.complex128 if M.dtype.kind == "c" else np.float64)
+    # (every square below is of numbers scaled first; here: the norms must not overflow, nor the smallest numbers lose digits)
+    up = 0
+    big = float(max(np.max(np.abs(A.real)), np.max(np.abs(A.imag)))) if A.size else 0.0
+    if big and not 2.0 ** -900 < big < 2.0 ** 960:
+        up = 960 - _math.frexp(big)[1] if big > 1 else -_math.frexp(big)[1]
+        A = _scaled(A, up)
+    p = np.arange(n)
+    steps = []
+    for j in range(min(m, n)):
+        c = j + int(np.argmax(_column_sizes(np.abs(A[j:, j:]))))
+        if c != j:
+            A[:, [j, c]] = A[:, [c, j]]
+            p[[j, c]] = p[[c, j]]
+        alpha = A[j, j]
+        if np.any(A[j + 1:, j] != 0) or alpha.imag != 0:
+            size = float(np.max(np.abs(A[j:, j])))
+            size = size * _math.sqrt(float(np.sum(np.abs(A[j:, j] / size) ** 2)))
+            beta = -_math.copysign(size, float(alpha.real))
+            v = A[j:, j] / (alpha - beta)
+            v[0] = 1
+            tau = (beta - alpha) / beta
+            A[j:, j + 1:] -= np.conj(tau) * v.reshape((-1, 1)) * (np.conj(v) @ A[j:, j + 1:]).reshape((1, -1))
+            A[j, j] = beta
+            A[j + 1:, j] = 0
+            steps.append((j, v, tau))
+    q = min(m, n) if econ else m
+    Q = np.eye(m, q, dtype=A.dtype)
+    for j, v, tau in reversed(steps):
+        Q[j:, j:] -= tau * v.reshape((-1, 1)) * (np.conj(v) @ Q[j:, j:]).reshape((1, -1))
+    return Q, _scaled(A[:q], -up), p
+
+
+def _column_sizes(A):
+    """numbers in the order of the 2-norms of the columns of A >= 0: the sums of the squares, or, where a square could
+    underflow or overflow, the norms, each from its column times a power of two"""
+    big = np.max(A, axis=0)
+    if np.all((big == 0) | (big > 2.0 ** -400) & (big < 2.0 ** 400)):
+        return np.sum(A ** 2, axis=0)
+    e = [_math.frexp(b)[1] for b in big.tolist()]
+    return np.array([_m._ldexp(_math.sqrt(sum(_m._ldexp(x, -k) ** 2 for x in c)), k) for c, k in zip(A.T.tolist(), e)])
+
+
+def _scaled(A, k):
+    """A times 2^k, in two steps, as 2^k alone may be no double"""
+    return A * 2.0 ** (k // 2) * 2.0 ** (k - k // 2) if k else A
+
+
 @_bi("qr")
 def qr_(nargout, x, *args):
     """qr as documented: R = qr(A), [Q, R] = qr(A) with A = Q*R, "econ" (or
     0) for the first n columns of Q and rows of R when m > n, and
     [C, R] = qr(S, B) with C = Q'*B, from which X = R\\C solves S*X = B in
-    the least-squares sense.  The column permutation P is refused."""
+    the least-squares sense.  [Q, R, P] = qr(A) has A*P = Q*R with the
+    columns ordered so that abs(diag(R)) decreases (_qr_pivoted); the
+    outputForm "vector", or 0 for "econ", gives P as a row p with A(:, p) = Q*R."""
     args = list(args)
     B = None
     if args and not _istext(args[0]) and not _m._qr_econ_flag(args[0]):
         B = args.pop(0)
     econ = False
+    form = None
     for o in args:
         if _istext(o) and _text(o).lower() == "econ":
             econ = True
         elif _istext(o) and _text(o).lower() in ("vector", "matrix"):
-            # (the form of the permutation P, which is refused)
-            raise _err("qr: the outputForm argument needs the column permutation P, which is not supported in Sagebrush.")
+            if nargout < 3:
+                raise _err("qr: the outputForm argument needs three outputs, [Q, R, P] = qr(...).")
+            form = _text(o).lower()
         elif _m._qr_econ_flag(o):
             econ = True
+            form = form or "vector"
         else:
             raise _err("qr: the option is not supported in Sagebrush.")
-    if nargout >= 3:
-        raise _err("qr: the column permutation P is not supported in Sagebrush.")
+    if nargout > 3:
+        raise _err("Too many output arguments.")
     M = _mat(x)
+    if nargout == 3:
+        if B is not None:
+            raise _err("qr: [C, R, P] = qr(S, B), whose P reduces the fill-in of a sparse S, is not supported in Sagebrush.")
+        Q, R, p = _qr_pivoted(M, econ)
+        P = (p + 1.0).reshape((p.size, 1)) if form == "vector" else None
+        return [_unmat(Q), _unmat(R), _unmat(np.eye(p.size)[:, p]) if P is None else _box(P)]
     if B is not None and nargout >= 2:
         # (C = Q'*B by applying qr's reflectors to B's columns, never forming Q, when that is less work
         # than forming Q: B with fewer columns than Q would have. The same factorization; C agrees with
@@ -640,7 +777,8 @@ def null_(x, tol=None):
             raise _err("null: the option must be 'rational' (or 'r') or a numeric tolerance, not '%s'." % _text(tol))
         return _null_rational(x, M)
     tol = _m._basis_tol(tol, "null")
-    U, s, Vh = np.linalg.svd(M)
+    # (only a wide M has rows of V' past its singular values, which _svd_full chooses)
+    U, s, Vh = _svd_full(M) if M.shape[0] < M.shape[1] else np.linalg.svd(M)
     cls = _m._float_class(x)
     # (the page's tol: singular values at or below it count as zero)
     r = _m._svd_count(s, M.shape, cls, tol)
@@ -653,7 +791,7 @@ _m._keep_single("det")
 _m._keep_single("svd")
 
 
-_m._keep_single("qr")
+_m._keep_single("qr", keep=(2,))
 
 
 _m._keep_single("pinv")

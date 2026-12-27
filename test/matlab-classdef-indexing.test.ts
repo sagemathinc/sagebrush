@@ -5,9 +5,9 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-// A class's own subsref, subsasgn and end (value classes: handle classes and inheritance are refused when a class
-// loads, test/matlab-classdef.test.ts), by MathWorks' pages "Code Patterns for subsref and subsasgn Methods", substruct,
-// numArgumentsFromSubscript, "Use of size and numel with Classes" and "Overload end for Classes".
+// A class's own subsref, subsasgn and end, inherited ones and those of handle classes too, by MathWorks' pages "Code
+// Patterns for subsref and subsasgn Methods", substruct, numArgumentsFromSubscript, "Use of size and numel with Classes"
+// and "Overload end for Classes".
 
 const cli = join(__dirname, "..", "src", "cli.js");
 const lines = (...l: string[]) => l.join("\n") + "\n";
@@ -257,4 +257,88 @@ test("builtin of a function that reads its caller: the counts, the file, the var
     "try, builtin('nargin'), catch e, disp(e.message), end", "f = @builtin; try, f('nargin'), catch e, disp(e.message), end, try, feval('builtin', 'mfilename'), catch e, disp(e.message), end"),
   lines("Not enough input arguments.", "     2     2     2", "info", "Not enough input arguments.", "     1     3     1", "     5     1     0     4    11",
     "     5     1     2    -1", "main", "nargin must be called from within a function.", handle("nargin"), handle("mfilename")));
+});
+
+// (where a superclass's or a subclass's own methods index such an object, the pages don't say which indexing it is: refused)
+test("a class that inherits subsref; a handle class with its own subsasgn, held by another object", () => {
+  const no = (of: string, by: string) => `${of}: overloaded indexing (the method subsref) in the methods of class ${by}, a superclass or a subclass of it, is not supported in Sagebrush yet.`;
+  assert.equal(run({
+    "Up.m": lines("classdef Up", "  properties", "    v = [1 2 3]", "  end", "  methods",
+      "    function r = subsref(o, S), if strcmp(S(1).subs, 'twice'), r = 2 * builtin('subsref', o, substruct('.', 'v')); else, r = builtin('subsref', o, S); end, end",
+      "    function r = last(o), r = o.v(end); end", "  end", "end"),
+    "Dn.m": lines("classdef Dn < Up", "  properties", "    w = 7", "  end", "  methods", "    function r = own(o), r = o.w + o.v(end) + numel(o(1)); end", "    function r = of(o, u), r = u.v(1); end", "  end", "end"),
+    "Hs.m": lines("classdef Hs < handle", "  properties", "    n = 1", "  end", "  methods",
+      "    function o = subsasgn(o, S, v), if strcmp(S(end).subs, 'half'), o(end).n = v / 2; else, o = builtin('subsasgn', o, S, v); end, end", "  end", "end"),
+    "Kp.m": lines("classdef Kp < handle", "  properties (SetAccess = private)", "    h", "  end", "  methods", "    function o = Kp(h), o.h = h; end", "  end", "end") },
+    "d = Dn(); disp(d.twice), disp(d.w), disp(own(d)), disp(d.v(end)), try, last(d), catch e, disp(e.message), end, try, of(d, Up()), catch e, disp(e.message), end",
+    "h = Hs(); g = h; h.half = 10; disp(g.n), k = Kp(h); k.h.half = 6; disp(g.n), k.h.n = 9; disp(g.n)",
+    // (num2cell is refused too once its file is loaded, here by bitget)
+    "x = bitget(5, 1); try, num2cell([d d]); catch e, disp(e.message), end"),
+  lines("     2     4     6", "     7", "    11", "     3", no("Dn", "Up"), no("Up", "Dn"), "     5", "     3", "     9",
+    "Dn: overloaded indexing (the method subsref) is not supported in Sagebrush yet."));
+});
+
+// (the page "Property Attributes": a protected property is seen by the class's methods and its subclasses')
+test("inherited subsref, subsasgn and end, one of them reaching a protected property; the subclass's methods index the built-in way", () => {
+  assert.equal(run({
+  "Ka.m": lines(
+    "classdef Ka", "  properties", "    a = [1 2 3]", "  end", "  properties (Access = protected)", "    p = 7", "  end", "  properties (Access = private)", "    h = 9", "  end",
+    "  methods", "    function varargout = subsref(o, S)", "      fprintf('ref %s %d\\n', class(o), nargout);",
+    "      if strcmp(S(1).type, '{}'), varargout{1} = builtin('subsref', o, substruct('.', 'p')); else, [varargout{1:nargout}] = builtin('subsref', o, S); end", "    end",
+    "    function o = subsasgn(o, S, v)", "      fprintf('asgn %s\\n', class(o));",
+    "      if strcmp(S(1).type, '{}'), o = builtin('subsasgn', o, substruct('.', 'p'), v); else, o = builtin('subsasgn', o, S, v); end", "    end",
+    "    function r = end(o, k, n), r = 10 * k + n; end", "    function r = up(o), o.a(1) = 5; r = [o.a(end) o(1).a(1) o.p o.h]; end", "  end", "end"),
+  "Kb.m": lines(
+    "classdef Kb < Ka", "  properties", "    b = {4, 5}", "  end", "  properties (Access = protected)", "    q = 8", "  end", "  methods",
+    "    function o = Kb(x), if nargin, o.a = x; o(1).b{end + 1} = x; end, end",
+    "    function r = down(o), o.a(2) = 50; o(1).b{1} = 6; f = @(t) t(1).a(3); r = [o.a(2) o(1).b{1} o.p o.q f(o) loc(o)]; end", "  end", "end",
+    "function r = loc(o), r = o(1).a(1) + o.q; end"),
+  }, "o = Kb(); x = o.a(2); disp(x), x = o.b{2}; disp(x), x = o{1}; disp(x), o{1} = 70; x = o{1}; disp(x), o.a(2) = 20; x = o.a(end); disp(x)",
+    // (end is Ka's: 10 * 1 + 1. Ka's subsref doesn't see Kb's protected q)
+    "try, x = o(end); catch e, disp(e.message), end, try, x = o.q; catch e, disp(e.message), end", "disp(down(o)), x = o.down(); disp(x), k = Kb([4 5]); x = k.b{3}; disp(x)",
+    "s.o = Kb(); s.o.a(1) = 9; x = s.o.a; disp(x), a = Ka(); disp(up(a)), try, up(o), catch e, disp(e.message), end"),
+  lines("ref Kb 1", "     2", "ref Kb 1", "     5", "ref Kb 1", "     7", "asgn Kb", "ref Kb 1", "    70", "asgn Kb", "ref Kb 1", "ref Kb 1", "     3",
+    "ref Kb 1", "Index exceeds the number of array elements. Index must not exceed 1.", "ref Kb 1", "No public property 'q' for class 'Kb'.",
+    "    50     6    70     8     3     9", "ref Kb 1", "    50     6    70     8     3     9", "ref Kb 1", "     4     5", "asgn Kb", "ref Kb 1", "     9     2     3",
+    "     3     5     7     9", "Kb: overloaded indexing (the method subsasgn) in the methods of class Ka, a superclass or a subclass of it, is not supported in Sagebrush yet."));
+});
+
+test("a superclass without subsref and subsasgn doesn't index objects of a subclass that has them, in any way; builtin does; subsref@Super is refused", () => {
+  const no = (m: string) => `Pb: overloaded indexing (the method ${m}) in the methods of class Pa, a superclass or a subclass of it, is not supported in Sagebrush yet.`;
+  assert.equal(run({
+  "Pa.m": lines(
+    "classdef Pa", "  properties", "    v = [1 2 3]", "  end", "  methods", "    function o = Pa(x), if nargin, o.v = x; end, end", "    function r = dot1(o), r = o.v; end",
+    "    function r = par(o), r = o(1); end", "    function r = br(o), r = o{1}; end", "    function o = set(o), o.v = 5; end", "    function o = seti(o), o(1) = o; end",
+    "    function r = bi(o), r = builtin('subsref', o, substruct('.', 'v', '()', {2})); end", "    function r = ex(o), r = subsref(o, substruct('.', 'v')); end", "  end", "end"),
+  "Pb.m": lines(
+    "classdef Pb < Pa", "  methods", "    function o = Pb(varargin), o@Pa(varargin{:}); end", "    function r = subsref(o, S), r = 'own'; end",
+    "    function o = subsasgn(o, S, x), disp('own asgn'); end", "    function r = sup(o), r = subsref@Pa(o, substruct('.', 'v')); end", "  end", "end"),
+  }, "b = Pb(); a = Pa(3); disp(b.v), disp(dot1(a)), disp(par(a).v), a = seti(set(a)); disp(a.v)",
+    "f = {@dot1, @par, @br, @set, @seti, @sup, @bi, @ex, @(t) Pb(4)}; for k = 1:9, try, r = f{k}(b); disp(r), catch e, disp(e.message), end, end", "b.v = 3; b(2) = 1;"),
+  lines("own", "     3", "     3", "     5", no("subsref"), no("subsref"), no("subsref"), no("subsasgn"), no("subsasgn"),
+    "Pb: subsref@Pa, a superclass's overloaded indexing, is not supported in Sagebrush yet.", "     2", "own", no("subsasgn"), "own asgn", "own asgn"));
+});
+
+test("handle classes that inherit subsref, subsasgn and end: the handles share the object, also in a property; listeners are refused", () => {
+  assert.equal(run({
+  "Ha.m": lines(
+    "classdef Ha < handle", "  properties", "    v = 1", "  end", "  properties (Access = protected)", "    p = 3", "  end", "  events", "    Hit", "  end", "  methods",
+    "    function varargout = subsref(o, S)", "      if strcmp(S(1).type, '()'), varargout{1} = S(1).subs{1} * builtin('subsref', o, substruct('.', 'p'));",
+    "      else, [varargout{1:nargout}] = builtin('subsref', o, S); end", "    end", "    function o = subsasgn(o, S, x)", "      if strcmp(S(1).type, '()'), S = substruct('.', 'p'); end",
+    "      builtin('subsasgn', o, S, x);", "    end", "    function n = end(o, k, n), n = 100; end", "    function hit(o), notify(o, 'Hit'); end", "  end", "end"),
+  "Hb.m": lines(
+    "classdef Hb < Ha", "  methods", "    function r = peek(o), r = [o(1).p o.v]; o.p = 11; end", "  end", "end"),
+  "Hw.m": lines(
+    "classdef Hw < handle", "  properties", "    v = 1", "    other", "  end", "  methods", "    function o = subsasgn(o, S, x)",
+    "      if strcmp(S(1).subs, 'swap'), o = Hw(); else, o = builtin('subsasgn', o, S, x); end", "    end", "  end", "end"),
+  "Bh.m": lines("classdef Bh < handle", "  properties", "    in", "  end", "end"),
+  "Bx.m": lines(
+    "classdef Bx", "  properties", "    in", "  end", "end"),
+  }, "h = Hb(); g = h; x = h(4); disp(x), h(5) = 6; x = g(1); disp(x), x = h(end); disp(x), g.v = 9; x = h.v; disp(x)",
+    "disp(peek(h)), x = g(1); disp(x)", "b = Bx(); b.in = h; b.in(2) = 20; x = h(1); disp(x)",
+    "try, addlistener(h, 'Hit', @(s, e) disp('hit')), catch e, disp(e.message), end, hit(h), disp([isvalid(h), h == g])",
+    "b = Bh(); b.in = Hw(); b.in.v = 4; x = b.in.v; disp(x), try, b.in.swap = 1; catch e, disp(e.message), end", "delete(h), try, x = g.v; catch e, disp(e.message), end"),
+  lines("    12", "     6", "   600", "     9", "     6     9", "    11", "    20",
+    "Hb: addlistener for a class with overloaded indexing (its own subsref or subsasgn) is not supported in Sagebrush yet.", "   1   1", "     4",
+    "Hw: a method subsasgn that returns another object than the handle it is given is not supported in Sagebrush yet.", "Invalid or deleted object."));
 });

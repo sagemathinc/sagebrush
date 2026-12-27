@@ -1,10 +1,11 @@
 """MATLAB's datetime, duration and calendarDuration (design/matlab-datetime.md), from MathWorks' documentation and
-black-box behaviour: construction from numbers and text, display, arithmetic and comparisons, and date numbers (time zones
-come next).
+black-box behaviour: construction from numbers and text, display, arithmetic and comparisons, date numbers, and time zones
+(lib/_matlab_fn/_zones.py).
 
 Each class is a value object (_m.ValueObj): its whole array is one object, as in MATLAB, holding `a`, a float64 array
 of its elements in column-major order, and `shape`. A datetime's element is milliseconds since 1970-01-01 00:00:00 on
-the proleptic Gregorian calendar (no leap seconds; NaN is NaT); a duration's, milliseconds; a calendarDuration's, a row
+the proleptic Gregorian calendar (no leap seconds; NaN is NaT), of its clock time, or in UTC when it has a time zone
+(tz, a zone's name, or a time standard, whose own clock it then is); a duration's, milliseconds; a calendarDuration's, a row
 of months, days and milliseconds."""
 
 import math as _math
@@ -13,12 +14,31 @@ import time as _time
 import numpy as np
 
 import _matlab as _m
+import _matlab_fn._zones as _zones
 from _matlab import _err, Char, Str, StrArr, Cell, _bi
 
 _MS_DAY = 86400000.0
 _MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
            "November", "December"]
 _DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+# (the full names that MMMM and eeee read in the locales datetime's page lists, beside English: each language's ordinary
+# words, compared with Unicode's CLDR 48 as a program prints them; Sunday first. Chinese months are written in two ways,
+# and the page doesn't say which is read: None)
+_LOCALES = {
+    "de_DE": ("Januar Februar März April Mai Juni Juli August September Oktober November Dezember",
+              "Sonntag Montag Dienstag Mittwoch Donnerstag Freitag Samstag"),
+    "es_ES": ("enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre",
+              "domingo lunes martes miércoles jueves viernes sábado"),
+    "fr_FR": ("janvier février mars avril mai juin juillet août septembre octobre novembre décembre",
+              "dimanche lundi mardi mercredi jeudi vendredi samedi"),
+    "it_IT": ("gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre",
+              "domenica lunedì martedì mercoledì giovedì venerdì sabato"),
+    "ja_JP": ("1月 2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月", "日曜日 月曜日 火曜日 水曜日 木曜日 金曜日 土曜日"),
+    "ko_KR": ("1월 2월 3월 4월 5월 6월 7월 8월 9월 10월 11월 12월", "일요일 월요일 화요일 수요일 목요일 금요일 토요일"),
+    "nl_NL": ("januari februari maart april mei juni juli augustus september oktober november december",
+              "zondag maandag dinsdag woensdag donderdag vrijdag zaterdag"),
+    "zh_CN": (None, "星期日 星期一 星期二 星期三 星期四 星期五 星期六"),
+}
 DEFAULT_FORMAT = "dd-MMM-uuuu HH:mm:ss"
 DEFAULT_DATE = "dd-MMM-uuuu"
 
@@ -85,6 +105,29 @@ def _day_of(ms):
     return d - (ms - d * _MS_DAY < 0)
 
 
+def _wall(t):
+    """a datetime array's clock times, in its own zone, as milliseconds: its elements where it has no zone"""
+    return _zones.wall(t.a, t.tz)
+
+
+def _alike(a, b):
+    """refuses two datetime arrays in different time standards, or of which one has a time zone and the other has none"""
+    if a.tz is not b.tz and (_zones.standard(a.tz) or _zones.standard(b.tz)):
+        # (their pages don't say what they give together)
+        raise _err("Comparing or combining datetimes with different time standards (%s) is not supported in Sagebrush%s." % (
+            ", ".join(sorted((a.std, b.std))), ": set their TimeStandard to the same one first"
+            if _zones.standard(a.tz) and _zones.standard(b.tz) else ""))
+    if (a.tz is None) != (b.tz is None):
+        raise _err("Cannot combine or compare a datetime array that has a time zone with one that has none: set the "
+                   "TimeZone of one of them.", "MATLAB:datetime:IncompatibleTZ")
+
+
+def _own_clock(t, what):
+    """refuses datetimes in TAI or TT where only UTC, or clock times without a standard, will do"""
+    if _zones.standard(t.tz):
+        raise _err("%s datetimes in the time standard %s is not supported in Sagebrush." % (what, t.std))
+
+
 def _fields(ms):
     """(year, month, day, hour, minute, seconds with fraction, day of week 1-7 Sunday first, day of year) of finite
     milliseconds (arrays)"""
@@ -135,8 +178,8 @@ def _tokens(fmt):
     return out
 
 
-def _render(fmt, y, mo, d, h, mi, s, dow, doy):
-    """one datetime's text in format fmt (its fields, Python numbers)"""
+def _render(fmt, y, mo, d, h, mi, s, dow, doy, zone=None, std="none"):
+    """one datetime's text in format fmt (its fields, Python numbers, and its time standard)"""
     out = []
     # (the seconds and their fraction, rounded to the nearest microsecond, the precision a float64 number of
     # milliseconds keeps for these dates: the float's last bits never show, so 6.12345 s is 06.12345, not 06.12344)
@@ -196,10 +239,14 @@ def _render(fmt, y, mo, d, h, mi, s, dow, doy):
             # (fractional seconds, truncated to n digits, as the format's page shows: from the nanoseconds nearest the
             # stored value, so 6.12345 s shows 06.12345 and 1.000001 s 01.000001, not a float's 06.12344)
             out.append(str(ns).zfill(9)[:n])
+        elif c == "B":
+            out.append(std)
         elif c in "zZxXOVvG":
-            # (an unzoned datetime has no time zone or offset: the zone letters show nothing; time zones come later)
+            # (an unzoned datetime has no time zone or offset: the zone letters show nothing)
             if c == "G":
                 out.append("CE" if y > 0 else "BCE")
+            elif zone is not None:
+                out.append(_zones.render(c, n, *zone))
         else:
             raise _err("Unrecognized format character '%s'." % c)
     return "".join(out)
@@ -212,12 +259,14 @@ def _texts(t, fmt=None):
     a = t.a
     ok = np.isfinite(a)
     if ok.any():
-        f = _fields(a[ok])
+        f = _fields(_wall(t)[ok])
         cols = [x.tolist() for x in f]
+        if t.tz is not None and any(c is not None and c in "zZxXOVv" for c, _ in _tokens(fmt)):
+            cols.append(_zones.letters(a[ok], t.tz))
     k = 0
     for good, x in zip(ok.tolist(), a.tolist()):
         if good:
-            out.append(_render(fmt, *(c[k] for c in cols)))
+            out.append(_render(fmt, *(c[k] for c in cols), std=t.std))
             k += 1
         else:
             out.append("NaT" if x != x else ("Inf" if x > 0 else "-Inf"))
@@ -265,7 +314,7 @@ def _text_refused(what, fmt):
                 "letters %s." % (what, fmt, _TEXT_TOKENS))
 
 
-def _parse(fmt, text):
+def _parse(fmt, text, tz=None):
     """the milliseconds of text read in format fmt exactly (the letters in _TEXT_TOKENS, each at its documented width,
     and literal text), or None when the text doesn't match; a format with other letters raises, as does a date that
     is only partly given (a time-only format reads today's date)"""
@@ -304,7 +353,7 @@ def _parse(fmt, text):
         y, mo, d = 1970, 1, 1
     else:
         # (a time-only format: today's date, as MATLAB reads such text)
-        today = _now(0.0, None, True).a[0]
+        today = _wall(_now(0.0, None, True, tz))[0]
         y, mo, d = (int(x[0]) for x in _civil_from_days(np.array([int(_math.floor(today / _MS_DAY))])))
     h, mi, s, frac = 0, 0, 0, 0.0
     for (c, n), g in zip(groups, m.groups()):
@@ -357,8 +406,9 @@ def _slash_formats(texts):
     return tuple(day + t for t in ("", " HH:mm:ss", " HH:mm", " hh:mm:ss a", " hh:mm a"))
 
 
-def _input_pattern(fmt, fraction):
-    """the regular expression that reads text in an input format, and the field of each of its groups"""
+def _input_pattern(fmt, fraction, tz=None, locale=None):
+    """the regular expression that reads text in an input format, and the field of each of its groups; an offset in it is
+    read when the result has a zone; locale: one of _LOCALES, None for English"""
     import re as _re
     toks, pat, groups = _tokens(fmt), [], []
     for k, (c, n) in enumerate(toks):
@@ -366,7 +416,14 @@ def _input_pattern(fmt, fraction):
         if c is None:
             pat.append("".join("\\s+" if x.isspace() else _re.escape(x) for x in n))
             continue
-        if c in "yu":
+        if locale and (c in "MeE" and n >= 3 or c == "a"):
+            # (the page lists no locale's abbreviations or words for AM and PM, and CLDR's have changed over the years)
+            names = _LOCALES[locale][c != "M"] if n == 4 and c != "a" else None
+            if names is None:
+                raise _err("Reading text with '%s' in the locale '%s' is not supported in Sagebrush: only full names of "
+                           "months (MMMM, not in Chinese) and days (eeee) are." % (c * n, locale))
+            f, r = "Mname" if c == "M" else "", names.replace(" ", "|")
+        elif c in "yu":
             f, r = ("yy", "\\d{2}") if c == "y" and n == 2 else \
                 ("y1" if c == "y" and n == 1 else "y", "-?" + ("\\d{%d,}" if end else "\\d{%d}") % n)
         elif c in "MdHhms" and n <= 2:
@@ -383,7 +440,12 @@ def _input_pattern(fmt, fraction):
         elif c == "a":
             f, r = "a", "AM|PM"
         elif c in "zZxXVvO":
-            raise _err("Time zones are not supported in Sagebrush yet: the input format '%s' has one." % fmt)
+            f, r = "offset", _zones.pattern(c, n)
+            if r is None:
+                raise _err("Reading a time zone with '%s' in the input format '%s' is not supported in Sagebrush: use Z, ZZZZZ, "
+                           "or one to five x or X." % (c * n, fmt))
+            if tz is None:
+                raise _err("The input format '%s' has a time zone offset: give the 'TimeZone' of the datetimes too." % fmt)
         else:
             raise _err("Reading text with '%s' in the input format '%s' is not supported in Sagebrush." % (c * n, fmt))
         if f and f in groups:
@@ -396,6 +458,8 @@ def _input_pattern(fmt, fraction):
     if any(c in ("e", "E") for c, _ in toks) and not {"y", "yy", "y1", "M", "Mname", "d", "D"} & set(groups):
         # (a weekday names no date: read, 'Monday' would be today)
         raise _err("The input format '%s' has a day of the week but no date." % fmt)
+    if "offset" in groups and not {"H", "h"} & set(groups):
+        raise _err("The input format '%s' has a time zone offset but no hour." % fmt)
     if "D" in groups and {"M", "Mname", "d"} & set(groups):
         raise _err("The input format '%s' has a day of the year (D) with a month or a day." % fmt)
     if "h" in groups and "a" not in groups and "H" not in groups:
@@ -409,8 +473,8 @@ def _year_read(g, gregorian):
     return int(g) + (gregorian and int(g) < 0)
 
 
-def _read_input(pattern, groups, text, pivot, today, gregorian=False):
-    """the milliseconds of text in an input format, or None when it is not in it or names no date"""
+def _read_input(pattern, groups, text, pivot, today, gregorian=False, tz=None, locale=None):
+    """the milliseconds (instants, with a zone) of text in an input format, or None when it is not in it or names no date"""
     from decimal import Decimal as _Decimal
     m = pattern.fullmatch(text.strip())
     if m is None:
@@ -425,7 +489,9 @@ def _read_input(pattern, groups, text, pivot, today, gregorian=False):
         y = _year_read(got["y"], gregorian) if "y" in got else pivot + (int(got["yy"]) - pivot) % 100 if "yy" in got else today[0]
         mo = int(got["M"]) if "M" in got else 1
         if "Mname" in got:
-            mo = [x[:3].lower() for x in _MONTHS].index(got["Mname"][:3].lower()) + 1
+            # (whole names in another language: juin and juillet begin alike)
+            mo = _LOCALES[locale][0].lower().split(" ").index(got["Mname"].lower()) + 1 if locale else \
+                [x[:3].lower() for x in _MONTHS].index(got["Mname"][:3].lower()) + 1
         d = int(got.get("d", 1))
         if "D" in got:
             if abs(y) > 10 ** 9:
@@ -444,10 +510,14 @@ def _read_input(pattern, groups, text, pivot, today, gregorian=False):
         return None
     # (the fraction read exactly, in milliseconds)
     frac = float(_Decimal("0." + got["S"]) * 1000) if "S" in got else 0.0
-    return float(_ms_of(np.array([y]), np.array([mo]), np.array([d]), h, mi, sec, frac)[0])
+    ms = _ms_of(np.array([y]), np.array([mo]), np.array([d]), h, mi, sec, frac)
+    if "offset" in got:
+        off = _zones.read(got["offset"])
+        return None if off is None else float(ms[0] - off)
+    return float(_zones.instant(ms, tz)[0])
 
 
-def _datetime_text(v, infmt, opts, fmt, keep):
+def _datetime_text(v, infmt, opts, fmt, keep, tz=None):
     """datetime(DateStrings): text read in the input format, or in the first of the automatic ones that reads every element;
     text without characters, 'NaT' and a missing string are NaT, as is an element not in the input format when others
     are; the display is the default one, or with keep the input's"""
@@ -459,34 +529,42 @@ def _datetime_text(v, infmt, opts, fmt, keep):
             raise _err("Input data must be a numeric or a date/time character vector or string array.")
         texts = [_m._text(e) for e in v.a] if type(v) is Cell else _m._strings_of(v)
         shape = tuple(_m._dims(v))
-    today = [int(x[0]) for x in _fields(_now(0.0, None, True).a)[:3]]
+    today = [int(x[0]) for x in _fields(_wall(_now(0.0, None, True, tz)))[:3]]
     pivot = today[0] - 50
     if "PivotYear" in opts:
         pivot = _m._real_scalar(opts["PivotYear"], "PivotYear")
         if pivot != _math.floor(pivot) or abs(pivot) > 1e9:
             raise _err("The pivot year must be an integer.")
         pivot = int(pivot)
+    locale = None
     if "Locale" in opts:
         loc = _m._text(opts["Locale"]) if _m._istext(opts["Locale"]) else ""
         if loc != "system" and not loc.startswith("en"):
-            raise _err("Locale '%s' is not supported in Sagebrush: only English locales ('en_US', 'system')." % loc)
+            if loc not in _LOCALES:
+                raise _err("Locale '%s' is not supported in Sagebrush: only 'system', English locales ('en_US') and %s." % (
+                    loc, ", ".join(sorted(_LOCALES))))
+            locale = loc
     known = [k for k, t in enumerate(texts) if t is not None and t.strip() and t.strip().lower() != "nat"]
     out = np.full(len(texts), np.nan)
     used, reads = infmt, []
     formats = (infmt,) if infmt is not None else _AUTO_FORMATS
     if infmt is None:
         formats += _slash_formats([texts[k] for k in known])
+    if infmt is None and locale:
+        # (the automatic formats with a month's name or AM and PM are English)
+        formats = tuple(f for f in formats if "MMM" not in f and "a" not in f)
     if infmt is None and fmt is not None:
         # (a display format is tried first, datetime's page; one that cannot be read is for display only)
         try:
-            _input_pattern(fmt, False)
+            _input_pattern(fmt, False, tz, locale)
             formats = (fmt,) + formats
         except _m.MatlabError:
             pass
     for k, f in enumerate(formats):
         # (the format asked for is read as it is written; the automatic ones allow a fraction, also the one equal to it)
-        pattern, groups = _input_pattern(f, infmt is None and (k > 0 or f != fmt))
-        got = [_read_input(pattern, groups, texts[j], pivot, today, any(c == "y" for c, _ in _tokens(f))) for j in known]
+        pattern, groups = _input_pattern(f, infmt is None and (k > 0 or f != fmt), tz, locale)
+        got = [_read_input(pattern, groups, texts[j], pivot, today, any(c == "y" for c, _ in _tokens(f)), tz, locale)
+               for j in known]
         used = f
         reads.append(got)
         if None not in got or infmt is not None:
@@ -510,17 +588,17 @@ def _datetime_text(v, infmt, opts, fmt, keep):
             most = max(len(texts[j].partition(".")[2].rstrip(" \tAPMapm")) for j in known)
             used = f.replace("ss", "ss" + "." * (most > 0) + "S" * most)
     timed = any(c is not None and c in "HhmsS" for c, _ in _tokens(used))
-    return Datetime(out, shape, used if keep and known else fmt, not timed)
+    return Datetime(out, shape, used if keep and known else fmt, not timed, tz)
 
 
-def _relative_day(v, fmt):
+def _relative_day(v, fmt, tz=None):
     """the datetime of 'now', 'today', 'tomorrow' or 'yesterday'; None for anything else"""
     word = _m._text(v).lower() if _m._istext(v) and _m._text(v) is not None else None
     if word == "now":
-        return _now(0.0, fmt, False)
+        return _now(0.0, fmt, False, tz)
     if word in ("today", "tomorrow", "yesterday"):
-        day = _day_of(_now(0.0, fmt, True).a) + {"today": 0, "tomorrow": 1, "yesterday": -1}[word]
-        return Datetime(day * _MS_DAY, (1, 1), fmt, True)
+        day = _day_of(_wall(_now(0.0, fmt, True, tz))) + {"today": 0, "tomorrow": 1, "yesterday": -1}[word]
+        return Datetime(_zones.instant(day * _MS_DAY, tz), (1, 1), fmt, True, tz)
     return None
 
 
@@ -534,9 +612,30 @@ _TEXT_DEFAULTS = ("uuuu-MM-dd", "uuuu-MM-dd HH:mm:ss", "uuuu-MM-dd HH:mm:ss.SSS"
                   "dd-MMM-uuuu HH:mm:ss", "dd-MMM-uuuu HH:mm:ss.SSS")
 
 
+_TT_TAI = 32184.0  # (milliseconds: TT is 32.184 s ahead of TAI)
+
+
+def _standard(v):
+    """a TimeStandard value; UTC's own clock needs leap seconds"""
+    std = _m._text(v) if _m._istext(v) else None
+    if std == "UTC":
+        raise _err("The time standard 'UTC' is not supported in Sagebrush yet: only 'none', 'TAI' and 'TT', and 'simplifiedUTC' "
+                   "for datetimes with a time zone.")
+    if std not in ("none", "simplifiedUTC", "TAI", "TT"):
+        raise _err("The TimeStandard must be 'none', 'simplifiedUTC', 'UTC', 'TAI' or 'TT'.")
+    return std
+
+
+def _no_standard(t):
+    if _zones.standard(t.tz):
+        raise _err("Text compared or combined with a datetime in the time standard %s is not supported in Sagebrush: make "
+                   "a datetime of it with that TimeStandard first." % t.std)
+
+
 def _from_text(t, v):
     """text compared with datetime t: a datetime. All of v's texts are read in one format, t's own or the first of the
     default formats that reads every one exactly; text that no format reads raises (never a guessed true or false)"""
+    _no_standard(t)
     if type(v) is Char and _m._dims(v)[0] > 1:
         raise _err("Text compared with a datetime must be a character vector, a string array or a cell array of character "
                    "vectors.")
@@ -550,7 +649,7 @@ def _from_text(t, v):
         texts = [_m._text(v)]
         shape = (1, 1)
     fmt = t.format_()
-    vals = [_parse(fmt, x) if x is not None else None for x in texts]
+    vals = [_parse(fmt, x, t.tz) if x is not None else None for x in texts]
     if None in vals and None not in texts:
         # (not all in the value's own format, a format read exactly: MATLAB also reads the default text formats, ISO
         # 'yyyy-MM-dd' among them ('2014-05-10' in a comparison). An own format with the day before the month in the
@@ -565,7 +664,8 @@ def _from_text(t, v):
     if None in vals:
         raise _err("Unable to read the text '%s' as a datetime in the format '%s'." % (texts[vals.index(None)], fmt),
                    "MATLAB:datetime:ParseErr")
-    return Datetime(np.array(vals), shape, t.fmt, t.dateonly)
+    # (the text's clock times are in t's zone)
+    return Datetime(_zones.instant(np.array(vals), t.tz), shape, t.fmt, t.dateonly, t.tz)
 
 
 def _dur_from_text(d, v, reading=False):
@@ -632,43 +732,71 @@ def _trimmed(shape):
 
 
 class Datetime(_m.ValueObj):
-    """a datetime array"""
-    __slots__ = ("a", "shape", "fmt", "dateonly")
+    """a datetime array: a holds clock times, or, with a time zone tz (its name; None: no zone), instants in UTC,
+    or, with tz a _zones.Standard, that standard's own clock"""
+    __slots__ = ("a", "shape", "fmt", "dateonly", "tz")
     mclass = "datetime"
     fill = float("nan")
 
-    def __init__(self, a, shape, fmt=None, dateonly=False):
+    def __init__(self, a, shape, fmt=None, dateonly=False, tz=None):
         self.a = np.asarray(a, dtype=np.float64).reshape(-1)
         self.shape = _trimmed(shape)
         self.fmt = fmt
         self.dateonly = dateonly
+        self.tz = tz
+
+    @property
+    def std(self):
+        """the TimeStandard: with a time zone it is simplifiedUTC, datetime's page"""
+        return "none" if self.tz is None else self.tz.name if _zones.standard(self.tz) else "simplifiedUTC"
 
     def _like(self, items, shape):
         return Datetime(np.array(items, dtype=np.float64).reshape(-1) if len(items) else np.zeros(0), shape,
-                        self.fmt, self.dateonly)
+                        self.fmt, self.dateonly, self.tz)
 
     def copy(self):
-        return Datetime(self.a.copy(), self.shape, self.fmt, self.dateonly)
+        return Datetime(self.a.copy(), self.shape, self.fmt, self.dateonly, self.tz)
 
     def format_(self):
         if self.fmt is not None:
             return self.fmt
         # (the default format: a date only when every value has no time of day, else the date and time)
         if self.dateonly:
-            fin = self.a[np.isfinite(self.a)]
+            fin = _wall(self)[np.isfinite(self.a)]
             if not np.any(np.mod(fin, _MS_DAY)):
                 return DEFAULT_DATE
         return DEFAULT_FORMAT
 
     def convert(self, v):
         if type(v) is Datetime:
+            _alike(self, v)
             return v
         if type(v) in (Char, Str, StrArr):
+            _no_standard(self)
             # (date text among datetimes is read as datetime reads it: horzcat's page)
-            t = _relative_day(v, self.fmt)
-            return t if t is not None else _datetime_text(v, None, {}, self.fmt, False)
+            t = _relative_day(v, self.fmt, self.tz)
+            return t if t is not None else _datetime_text(v, None, {}, self.fmt, False, self.tz)
         raise _err("All inputs must be datetimes or date/time character vectors or date/time strings.",
                    "MATLAB:datetime:InvalidComparison")
+
+    def equal(self, v, nan_equal):
+        """isequal and isequaln: the same instants; text is read in the format first"""
+        if type(v) in (Cell, StrArr) or _m._istext(v):
+            v = _from_text(self, v)
+        if type(v) is not Datetime:
+            return False
+        _alike(self, v)
+        same = (self.a == v.a) | (np.isnan(self.a) & np.isnan(v.a)) if self.shape == v.shape and nan_equal else \
+            self.shape == v.shape and self.a == v.a
+        return bool(np.all(same))
+
+    def _in_zone(self, tz):
+        """these datetimes in another zone: the same instants, or the same clock times to or from no zone"""
+        if _zones.standard(self.tz):
+            raise _err("A datetime with the time standard %s has the TimeZone 'none'; another is not supported in "
+                       "Sagebrush." % self.std)
+        a = self.a if self.tz is not None and tz is not None else _zones.instant(_wall(self), tz)
+        return Datetime(a.copy(), self.shape, self.fmt, self.dateonly, tz)
 
     def blocks(self):
         return _blocks_of(self, _texts(self))
@@ -684,7 +812,7 @@ class Datetime(_m.ValueObj):
             if low == "defaultdate":
                 fmt = DEFAULT_DATE
             elif low == "default":
-                fmt = Datetime(self.a, self.shape, None, self.dateonly).format_()
+                fmt = Datetime(self.a, self.shape, None, self.dateonly, self.tz).format_()
             elif low == "preserveinput":
                 fmt = self.format_()
             else:
@@ -698,23 +826,38 @@ class Datetime(_m.ValueObj):
         if name == "Format":
             return Char(self.format_())
         if name == "TimeZone":
-            return Char("")
+            return Char("none" if _zones.standard(self.tz) else self.tz or "")
+        if name == "TimeStandard":
+            return Char(self.std)
         k = _COMPONENTS.get(name)
         if k is None:
             raise _err("Unrecognized property '%s' for class 'datetime'." % name, "MATLAB:datetime:UnrecognizedProperty")
         out = np.full(len(self.a), np.nan)
         ok = np.isfinite(self.a)
         if ok.any():
-            out[ok] = _fields(self.a[ok])[k]
+            out[ok] = _fields(_wall(self)[ok])[k]
         return _m._box(out.reshape(_m._stored(self.shape)))
 
     def setprop(self, name, v):
         if name == "Format":
-            return Datetime(self.a, self.shape, _format_opt({"Format": v}), self.dateonly)
+            return Datetime(self.a, self.shape, _format_opt({"Format": v}), self.dateonly, self.tz)
         if name == "TimeZone":
-            if _m._istext(v) and _m._text(v) == "":
+            if _zones.standard(self.tz) and _m._istext(v) and _m._text(v) == "none":
                 return self
-            raise _err("Time zones are not supported in Sagebrush yet: a datetime here has no time zone.")
+            return self._in_zone(_zones.named(v))
+        if name == "TimeStandard":
+            std = _standard(v)
+            if std == self.std:
+                return self
+            if std == "simplifiedUTC":
+                raise _err("Setting the TimeStandard 'simplifiedUTC' is not supported in Sagebrush for datetimes without a time "
+                           "zone: set the TimeZone instead.")
+            if not _zones.standard(self.tz) or std == "none":
+                raise _err("Changing a datetime's TimeStandard from '%s' to '%s' is not supported in Sagebrush: %s." % (
+                    self.std, std, "it needs leap seconds" if self.std == "simplifiedUTC" and std != "none" else
+                    "the documentation does not say what time results"))
+            # (the same instants on the other clock: TT is 32.184 s ahead of TAI, datetime's page)
+            return Datetime(self.a + (_TT_TAI if std == "TT" else -_TT_TAI), self.shape, self.fmt, self.dateonly, _zones.STANDARDS[std])
         k = _COMPONENTS.get(name)
         if k is None:
             raise _err("Unrecognized property '%s' for class 'datetime'." % name, "MATLAB:datetime:UnrecognizedProperty")
@@ -722,14 +865,22 @@ class Datetime(_m.ValueObj):
         new = np.broadcast_to(_m._arr(v).astype(np.float64).reshape(-1), (n,)) if _m._numel(v) in (1, n) else None
         if new is None:
             raise _err("Unable to perform assignment because the left and right sides have a different number of elements.")
-        out = self.a.copy()
+        old = _wall(self)
+        out = old.copy()
         ok = np.isfinite(out)
         if ok.any():
             f = [np.asarray(x, dtype=np.float64) for x in _fields(out[ok])[:6]]
             f[k] = new[ok]
             out[ok] = _ms_of(*f)
+        if self.tz is not None:
+            # (a time left as it was keeps its instant)
+            new = _zones.instant(out, self.tz)
+            if k > 3 and np.any((_zones.instant(old, self.tz) != self.a)[ok & (new - self.a != out - old)]):
+                raise _err("Setting the minute or second of a time in the first of two equal hours (daylight saving ends) is not "
+                           "supported in Sagebrush: add a duration instead.")
+            out = np.where(out == old, self.a, new)
         # (setting a time component makes the default format show the time)
-        return Datetime(out, self.shape, self.fmt, self.dateonly and k < 3)
+        return Datetime(out, self.shape, self.fmt, self.dateonly and k < 3, self.tz)
 
 
 _COMPONENTS = {"Year": 0, "Month": 1, "Day": 2, "Hour": 3, "Minute": 4, "Second": 5}
@@ -837,28 +988,31 @@ def _dur_text(ms, fmt):
 
 
 class CalDuration(_m.ValueObj):
-    """a calendarDuration array: each element a row (months, days, milliseconds)"""
-    __slots__ = ("a", "shape", "fmt")
+    """a calendarDuration array: each element a row (months, days, milliseconds); method is its ArithmeticMethod
+    ("default", "endofmonth" or "endofquarter")"""
+    __slots__ = ("a", "shape", "fmt", "method")
     mclass = "calendarDuration"
     fill = np.array([np.nan, np.nan, np.nan])
 
-    def __init__(self, a, shape, fmt=None):
+    def __init__(self, a, shape, fmt=None, method="default"):
         self.a = np.asarray(a, dtype=np.float64).reshape(-1, 3)
         self.shape = _trimmed(shape)
         self.fmt = fmt
+        self.method = method
 
     def _like(self, items, shape):
         return CalDuration(np.array(items, dtype=np.float64).reshape(-1, 3) if len(items) else np.zeros((0, 3)), shape,
-                           self.fmt)
+                           self.fmt, self.method)
 
     def copy(self):
-        return CalDuration(self.a.copy(), self.shape, self.fmt)
+        return CalDuration(self.a.copy(), self.shape, self.fmt, self.method)
 
     def format_(self):
         return self.fmt or "ymdt"
 
     def convert(self, v):
         if type(v) is CalDuration:
+            _same_method(self, v)
             return v
         raise _err("Unable to concatenate a calendarDuration array with a %s array." % _m.class_(v))
 
@@ -868,10 +1022,18 @@ class CalDuration(_m.ValueObj):
         fin = np.isfinite(a).all(axis=1)
         months_only = bool(np.any(a[fin, 0] != 0)) and not np.any(a[fin, 1:] != 0)
         zero = "0mo" if months_only else "0d"
-        return _blocks_of(self, [_cal_text(r, self.format_(), zero) for r in a.tolist()], right=True)
+        if self.method != "default":
+            zero = self._zero()
+        head, body, named = _blocks_of(self, [_cal_text(r, self.format_(), zero) for r in a.tolist()], right=True)
+        if self.method != "default" and len(a):
+            # (the header names the method in the place of the size, as calendarDuration's page shows for one and for more)
+            head = ['  calendarDuration (ArithmeticMethod="%s")' % self.method]
+        return head, body, named
 
     def elem_text(self):
         r = self.a[0].tolist()
+        if self.method != "default":
+            return _cal_text(r, self.format_(), self._zero())
         return _cal_text(r, self.format_(), "0mo" if r[0] and not r[1] and not r[2] else "0d")
 
     def texts(self, fmt=None):
@@ -890,6 +1052,9 @@ class CalDuration(_m.ValueObj):
         return [_cal_text(r, f, zero) for r in self.a.tolist()]
 
     def _zero(self):
+        if self.method != "default":
+            # (whole months or quarters: a zero is of that unit)
+            return "0q" if self.method == "endofquarter" and "q" in self.format_() else "0mo"
         a = self.a
         fin = np.isfinite(a).all(axis=1)
         return "0mo" if bool(np.any(a[fin, 0] != 0)) and not np.any(a[fin, 1:] != 0) else "0d"
@@ -900,14 +1065,53 @@ class CalDuration(_m.ValueObj):
     def getprop(self, name):
         if name == "Format":
             return Char(self.format_())
+        if name == "ArithmeticMethod":
+            return Char(self.method)
         raise _err("Unrecognized property '%s' for class 'calendarDuration'." % name)
 
     def setprop(self, name, v):
         if name == "Format":
             f = _format_arg(v)
             _check_cal_format(f)
-            return CalDuration(self.a, self.shape, f)
+            return CalDuration(self.a, self.shape, f, self.method)
+        if name == "ArithmeticMethod":
+            raise _err("The ArithmeticMethod property of a calendarDuration is read-only: give it when creating the array.")
         raise _err("Unrecognized property '%s' for class 'calendarDuration'." % name)
+
+
+def _same_method(a, b):
+    """an error unless the calendar durations a and b have one ArithmeticMethod: the pages don't say which one an array
+    or a sum of two would have"""
+    if a.method != b.method:
+        raise _err("Combining calendar durations with different ArithmeticMethod values ('%s' and '%s') is not supported "
+                   "in Sagebrush." % (a.method, b.method))
+
+
+_METHOD_FORMAT = {"endofmonth": "mdt", "endofquarter": "qmdt"}
+
+
+def _method_opt(opts, *known):
+    """the 'ArithmeticMethod' option's value, one of known"""
+    if "ArithmeticMethod" not in opts:
+        return "default"
+    v = opts["ArithmeticMethod"]
+    m = _m._text(v).lower() if _m._istext(v) else None
+    if m not in known:
+        raise _err("ArithmeticMethod must be %s." % " or ".join("'%s'" % k for k in known))
+    return m
+
+
+def _with_method(c, method):
+    """the calendar durations c with an ArithmeticMethod, which needs whole months or whole quarters and no days or time,
+    and sets the format, as calendarDuration's page says"""
+    if method == "default":
+        return c
+    a = c.a[np.isfinite(c.a).all(axis=1)]
+    if np.any(a[:, 1:] != 0):
+        raise _err("With the ArithmeticMethod '%s', the days and the time of a calendar duration must be zero." % method)
+    if method == "endofquarter" and np.any(np.mod(a[:, 0], 3) != 0):
+        raise _err("With the ArithmeticMethod 'endofquarter', a calendar duration must be a whole number of quarters.")
+    return CalDuration(c.a, c.shape, _METHOD_FORMAT[method], method)
 
 
 def _check_cal_format(f):
@@ -977,9 +1181,19 @@ def _format_opt(opts):
     return f
 
 
-def _no_zone(opts):
-    if "TimeZone" in opts and not (_m._istext(opts["TimeZone"]) and _m._text(opts["TimeZone"]) == ""):
-        raise _err("Time zones are not supported in Sagebrush yet: datetime's 'TimeZone' must be ''.")
+def _zone_opt(opts):
+    """a constructor's 'TimeZone' and 'TimeStandard' options as Datetime holds them"""
+    std = _standard(opts["TimeStandard"]) if "TimeStandard" in opts else None
+    if std in _zones.STANDARDS:
+        if "TimeZone" in opts and not (_m._istext(opts["TimeZone"]) and _m._text(opts["TimeZone"]) == "none"):
+            raise _err("The time standard %s goes with the TimeZone 'none' only." % std)
+        return _zones.STANDARDS[std]
+    tz = _zones.named(opts["TimeZone"]) if "TimeZone" in opts else None
+    if std == "simplifiedUTC" and tz is None:
+        raise _err("The time standard 'simplifiedUTC' is not supported in Sagebrush without a 'TimeZone': give one, such as 'UTC'.")
+    if std == "none" and tz is not None:
+        raise _err("The time standard 'none' goes with no time zone, and here the 'TimeZone' is '%s'." % tz)
+    return tz
 
 
 def _format_arg(v):
@@ -990,9 +1204,9 @@ def _format_arg(v):
 
 def _check_format(f):
     for c, n in _tokens(f):
-        if c == "B":
-            raise _err("Time standards (the format character 'B') are not supported in Sagebrush yet.")
-        if c is not None and c not in "yuQMLdDeEcahHkKmsSzZxXOVvGW":
+        if c == "B" and n > 1:
+            raise _err("The time standard in a datetime format is one B: '%s' is not supported in Sagebrush." % f)
+        if c is not None and c not in "ByuQMLdDeEcahHkKmsSzZxXOVvGW":
             raise _err("Unrecognized format character '%s' in the datetime format '%s'." % (c, f))
         if c == "S" and n > 9:
             raise _err("The datetime format '%s' has more than nine digits of fractional seconds (S)." % f)
@@ -1075,29 +1289,36 @@ def datetime_(nargout, *args):
     pos, opts = _split_nv(args, ("Format", "ConvertFrom", "TimeZone", "InputFormat", "Locale", "PivotYear",
                                  "Epoch", "TicksPerSecond", "TimeStandard"))
     fmt = _format_opt(opts)
-    _no_zone(opts)
-    if "TimeStandard" in opts:
-        raise _err("datetime's 'TimeStandard' option is not supported in Sagebrush yet.")
+    tz = _zone_opt(opts)
+    std = _zones.standard(tz)
     text = len(pos) == 1 and type(pos[0]) in (Char, Str, StrArr, Cell)
     if not text and any(k in opts for k in ("InputFormat", "Locale", "PivotYear")):
         raise _err("datetime's 'InputFormat', 'Locale' and 'PivotYear' options go with text.")
+    if std and ("ConvertFrom" in opts or not pos or text and _relative_day(pos[0], fmt) is not None):
+        raise _err("datetime's 'TimeStandard' with 'ConvertFrom' or the current time is not supported in Sagebrush.")
     if "ConvertFrom" in opts:
         if len(pos) != 1:
             raise _err("datetime(X,'ConvertFrom',type) takes one array X.")
-        return _convert_from(pos[0], opts, fmt)
+        return _convert_from(pos[0], opts, fmt, tz)
     if not pos:
-        return _now(0.0, fmt, False)
+        return _now(0.0, fmt, False, tz)
     if text and _m._istext(pos[0]) and "InputFormat" not in opts and _m._text(pos[0]) is not None:
-        t = _relative_day(pos[0], fmt)
+        t = _relative_day(pos[0], fmt, tz)
         if t is not None:
             return t
     if len(pos) == 1 and type(pos[0]) is Datetime:
         t = pos[0]
-        return Datetime(t.a.copy(), t.shape, fmt if fmt is not None else t.fmt, t.dateonly)
+        if "TimeZone" in opts and not std:
+            t = t._in_zone(tz)
+        elif "TimeStandard" in opts:
+            _alike(t, Datetime([], (0, 0), tz=tz))
+        return Datetime(t.a.copy(), t.shape, fmt if fmt is not None else t.fmt, t.dateonly, t.tz)
     if text:
         infmt = _format_arg(opts["InputFormat"]) if "InputFormat" in opts else None
         keep = "Format" in opts and _format_arg(opts["Format"]).lower() == "preserveinput"
-        return _datetime_text(pos[0], infmt, opts, fmt, keep)
+        t = _datetime_text(pos[0], infmt, opts, fmt, keep, None if std else tz)
+        t.tz = tz
+        return t
     if len(pos) == 1:
         # (date vectors: rows of [Y M D] or [Y M D H MI S], one datetime per row)
         # (Sagebrush stores a matrix transposed, its reshape(-1) column-major: .T is MATLAB's rows and columns)
@@ -1106,7 +1327,7 @@ def datetime_(nargout, *args):
             raise _err("Numeric input to datetime must be a matrix of date vectors with 3 or 6 columns, or "
                        "give the year, month and day as separate arguments.", "MATLAB:datetime:InvalidNumericData")
         cols = [X[:, k] for k in range(X.shape[1])]
-        return Datetime(_ms_of(*cols), (X.shape[0], 1), fmt, X.shape[1] == 3)
+        return Datetime(_zones.instant(_ms_of(*cols), tz), (X.shape[0], 1), fmt, X.shape[1] == 3, tz)
     if len(pos) not in (3, 6, 7):
         raise _err("datetime takes the year, month and day (and the hour, minute and second, and millisecond) as "
                    "numbers.", "MATLAB:datetime:InvalidNumericData")
@@ -1115,11 +1336,13 @@ def datetime_(nargout, *args):
     n = _m._prod(shape)
     cols = [_flat(x, n) for x in arrays]
     _whole(cols[:2], "The year and month")
-    return Datetime(_ms_of(*cols), shape, fmt, len(pos) == 3)
+    return Datetime(_zones.instant(_ms_of(*cols), tz), shape, fmt, len(pos) == 3, tz)
 
 
-def _now(offset, fmt, dateonly):
+def _now(offset, fmt, dateonly, tz=None):
     t = _time.time()
+    if tz is not None:
+        return Datetime(np.array([t * 1000.0 + offset]), (1, 1), fmt, dateonly, tz)
     lt = _time.localtime(t)
     # (an unzoned datetime: the local wall clock)
     ms = (t + lt.tm_gmtoff) * 1000.0 + offset
@@ -1129,11 +1352,16 @@ def _now(offset, fmt, dateonly):
 _EPOCH_DATENUM = 719529.0  # datenum of 1970-01-01
 
 
-def _convert_from(X, opts, fmt):
+def _convert_from(X, opts, fmt, tz=None):
     kind = _m._text(opts["ConvertFrom"]).lower() if _m._istext(opts["ConvertFrom"]) else ""
     a = _numeric(X, "The input")
     shape = _m._dims(X)
     flat = _colmajor(X)
+    if kind in ("posixtime", "juliandate", "modifiedjuliandate") and tz is not None and tz != "UTC":
+        # (datetime's page: numbers that represent local times go with their zone. It doesn't say whether they are then
+        # counted in that zone's clock time or in UTC)
+        raise _err("datetime's 'ConvertFrom','%s' with a 'TimeZone' other than 'UTC' is not supported in Sagebrush: convert with "
+                   "'TimeZone','UTC', then set the TimeZone property." % kind)
     if kind == "datenum":
         ms = (flat - _EPOCH_DATENUM) * _MS_DAY
     elif kind in ("excel", "excel1900"):
@@ -1145,7 +1373,7 @@ def _convert_from(X, opts, fmt):
         ms = (flat - 24107.0) * _MS_DAY
     elif kind == "posixtime":
         # (seconds since the epoch keep their own precision: 1/128 s stays 0.0078125, no microsecond rounding)
-        return Datetime(flat * 1000.0, shape, fmt, True)
+        return Datetime(flat * 1000.0, shape, fmt, True, tz)
     elif kind == "juliandate":
         ms = (flat - 2440587.5) * _MS_DAY
     elif kind == "modifiedjuliandate":
@@ -1163,7 +1391,7 @@ def _convert_from(X, opts, fmt):
     del a
     # (day counts converted to the nearest microsecond, as the conversions' page says: 25569 + 1/86400 is 01.000000)
     ms = np.round(ms * 1000.0) / 1000.0
-    return Datetime(ms, shape, fmt, True)
+    return Datetime(_zones.instant(ms, tz), shape, fmt, True, tz)
 
 
 @_bi("NaT")
@@ -1171,7 +1399,7 @@ def nat_(nargout, *args):
     """NaT, NaT(n), NaT(m,n,...): not-a-time"""
     pos, opts = _split_nv(args, ("Format", "TimeZone"))
     fmt = _format_opt(opts)
-    _no_zone(opts)
+    tz = _zone_opt(opts)
     shape, cls = _m._dimsarg(pos, "NaT")
     if cls is not None:
         raise _err("NaT: the size inputs must be numeric.")
@@ -1179,7 +1407,7 @@ def nat_(nargout, *args):
     # allocation)
     with _m._made(shape, 8):
         a = np.full(_m._prod(shape), np.nan)
-    return Datetime(a, shape, fmt)
+    return Datetime(a, shape, fmt, False, tz)
 
 
 def _dur_from(args, size, fmt):
@@ -1260,11 +1488,13 @@ def duration_(nargout, *args):
     return Duration(ms, shape, fmt)
 
 
-def _cal_from(args, months, days, ms, fmt=None):
-    pos, opts = _split_nv(args, ("ArithmeticMethod",))
-    if opts:
-        raise _err("The 'ArithmeticMethod' option of calendar durations is not supported in Sagebrush yet.")
-    args = pos
+def _cal_from(args, months, days, ms, fmt=None, methods=()):
+    method = "default"
+    if methods:
+        args, opts = _split_nv(args, ("ArithmeticMethod",))
+        method = _method_opt(opts, *methods)
+        if opts and args and type(args[0]) is CalDuration:
+            raise _err("With 'ArithmeticMethod', the input must be numeric.")
     if len(args) != 1:
         raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     X = args[0]
@@ -1283,7 +1513,7 @@ def _cal_from(args, months, days, ms, fmt=None):
         if np.any(np.isfinite(flat) & (flat != np.floor(flat))):
             raise _err("Input must be integer-valued.")
     rows = np.stack([flat * months, flat * days, flat * ms], axis=1)
-    return CalDuration(rows, _m._dims(X), fmt)
+    return _with_method(CalDuration(rows, _m._dims(X), fmt), method)
 
 
 @_bi("calyears")
@@ -1294,12 +1524,12 @@ def calyears_(nargout, *args):
 @_bi("calquarters")
 def calquarters_(nargout, *args):
     # (shown in quarters: calquarters(16) is 16q, its page shows)
-    return _cal_from(args, 3, 0, 0, "qmdt")
+    return _cal_from(args, 3, 0, 0, "qmdt", ("default", "endofquarter"))
 
 
 @_bi("calmonths")
 def calmonths_(nargout, *args):
-    return _cal_from(args, 1, 0, 0)
+    return _cal_from(args, 1, 0, 0, None, ("default", "endofmonth"))
 
 
 @_bi("calweeks")
@@ -1317,8 +1547,7 @@ def caldays_(nargout, *args):
 def calendarduration_(nargout, *args):
     """L = calendarDuration(Y,M,D), calendarDuration(Y,M,D,H,MI,S), calendarDuration(Y,M,D,T) (T a duration)"""
     pos, opts = _split_nv(args, ("Format", "ArithmeticMethod"))
-    if "ArithmeticMethod" in opts:
-        raise _err("calendarDuration's 'ArithmeticMethod' option is not supported in Sagebrush yet.")
+    method = _method_opt(opts, "default", "endofmonth", "endofquarter")
     fmt = None
     if "Format" in opts:
         fmt = _format_arg(opts["Format"])
@@ -1349,7 +1578,10 @@ def calendarduration_(nargout, *args):
     rows = np.stack([c[0] * 12 + c[1], c[2], tms], axis=1)
     if fmt is not None:
         _check_cal_format(fmt)
-    return CalDuration(rows, shape, fmt)
+        if method != "default":
+            raise _err("calendarDuration's 'Format' together with an 'ArithmeticMethod' other than 'default', which sets the "
+                       "format, is not supported in Sagebrush: set the Format property of the result.")
+    return _with_method(CalDuration(rows, shape, fmt), method)
 
 
 # ------------------------------------------------------------------ tests of class
@@ -1419,15 +1651,19 @@ def _vals(v):
     return v.a, v.shape
 
 
-def _add_cal(ms, cal, sign=1.0):
+def _add_cal(ms, cal, sign=1.0, method="default", tz=None):
     """datetimes ms plus (or minus) calendar durations cal (rows months, days, ms): months first, the day kept or
-    moved back to the month's last day (31-Jan plus a month is 28-Feb), then days, then the time"""
+    moved back to the month's last day (31-Jan plus a month is 28-Feb), then days, then the time.  With method
+    "endofmonth" the last day of a month, and with "endofquarter" the last day of a quarter, goes to the last day of the
+    resulting month (28-Feb plus a month is 31-Mar).  In a time zone the months and days keep the clock time (a calendar
+    day is not always 24 hours), and the time is added to the instant"""
     # (an infinite datetime stays infinite under calendar arithmetic, as under a duration's; NaN steps give NaT)
     out = np.where(np.isinf(ms) & np.isfinite(cal).all(axis=1), ms, np.nan)
     ok = np.isfinite(ms) & np.isfinite(cal).all(axis=1)
     if not ok.any():
         return out
-    m = ms[ok]
+    a = ms[ok]
+    m = _zones.wall(a, tz)
     c = cal[ok] * sign
     days = _day_of(m)
     tod = m - days * _MS_DAY
@@ -1437,8 +1673,12 @@ def _add_cal(ms, cal, sign=1.0):
     nm = tot - ny * 12 + 1
     last = _days_in_month(ny, nm)
     nd = np.minimum(d, last)
+    if method != "default":
+        ends = d == _days_in_month(y, mo)
+        nd = np.where(ends if method == "endofmonth" else ends & (mo % 3 == 0), last, nd)
     newdays = _days_from_civil(ny, nm, nd) + c[:, 1].astype(np.int64)
-    out[ok] = newdays * _MS_DAY + tod + c[:, 2]
+    new = newdays * _MS_DAY + tod
+    out[ok] = (new if tz is None else np.where(new == m, a, _zones.instant(new, tz))) + c[:, 2]
     return out
 
 
@@ -1471,7 +1711,7 @@ def binop(name, a, b):
         if type(a) is Duration:
             return Duration(-a.a, a.shape, a.fmt)
         if type(a) is CalDuration:
-            return CalDuration(-a.a, a.shape, a.fmt)
+            return CalDuration(-a.a, a.shape, a.fmt, a.method)
         raise _bad(name, a, None)
     ka, kb = _kind(a), _kind(b)
     if name in ("mtimes", "mrdivide"):
@@ -1512,7 +1752,7 @@ def binop(name, a, b):
             A, sa = _vals(a)
             B, sb = _vals(b)
             ia, ib, dims = _pair(sa, sb)
-            return Datetime(A[ia] + B[ib], dims, t.fmt, t.dateonly)
+            return Datetime(A[ia] + B[ib], dims, t.fmt, t.dateonly, t.tz)
         if ka in "dn" and kb in "dn":
             d = a if ka == "d" else b
             A, sa = _vals(a)
@@ -1532,12 +1772,13 @@ def binop(name, a, b):
                 return _cal_plus(a, b, ka, kb, -1.0)
             raise _bad(name, a, b)
         if ka == "t" and kb == "t":
+            _alike(a, b)
             ia, ib, dims = _pair(a.shape, b.shape)
             return Duration(a.a[ia] - b.a[ib], dims)
         if ka == "t" and kb in "dn":
             B, sb = _vals(b)
             ia, ib, dims = _pair(a.shape, sb)
-            return Datetime(a.a[ia] - B[ib], dims, a.fmt, a.dateonly)
+            return Datetime(a.a[ia] - B[ib], dims, a.fmt, a.dateonly, a.tz)
         if ka in "dn" and kb in "dn":
             d = a if ka == "d" else b
             A, sa = _vals(a)
@@ -1558,7 +1799,7 @@ def binop(name, a, b):
                 raise _err("Multiplying a calendarDuration by a fraction is not supported: the multiplier must be "
                            "an integer.")
             ia, ib, dims = _pair(c.shape, _m._dims(n))
-            return CalDuration(c.a[ia] * N[ib][:, None], dims, c.fmt)
+            return CalDuration(c.a[ia] * N[ib][:, None], dims, c.fmt, c.method)
         raise _bad(name, a, b)
     if name == "rdivide":
         if ka == "d" and kb == "n":
@@ -1585,7 +1826,7 @@ def _cal_plus(a, b, ka, kb, sign):
         if _kind(c) != "c":
             raise _bad("plus", a, b)
         ia, ib, dims = _pair(t.shape, c.shape)
-        return Datetime(_add_cal(t.a[ia], c.a[ib], sign), dims, t.fmt, t.dateonly)
+        return Datetime(_add_cal(t.a[ia], c.a[ib], sign, c.method, t.tz), dims, t.fmt, t.dateonly, t.tz)
     # (calendarDuration with calendarDuration, duration (its time part) or a number (days))
     def rows(v):
         k = _kind(v)
@@ -1602,8 +1843,13 @@ def _cal_plus(a, b, ka, kb, sign):
     A, sa = rows(a)
     B, sb = rows(b)
     c = a if ka == "c" else b
+    if ka == kb:
+        _same_method(a, b)
+    elif c.method != "default":
+        raise _err("A calendar duration with the ArithmeticMethod '%s' has no days or time: a duration or a number of days "
+                   "can't be added to it or subtracted." % c.method)
     ia, ib, dims = _pair(sa, sb)
-    return CalDuration(A[ia] + sign * B[ib], dims, c.fmt)
+    return CalDuration(A[ia] + sign * B[ib], dims, c.fmt, c.method)
 
 
 def _compare(name, a, b, ka, kb):
@@ -1620,6 +1866,7 @@ def _compare(name, a, b, ka, kb):
         a, b = (t, conv) if ka == "t" else (conv, t)
         ka = kb = "t"
     if ka == "t" and kb == "t":
+        _alike(a, b)
         A, B = a.a, b.a
         sa, sb = a.shape, b.shape
     elif ka in "dn" and kb in "dn" and "d" in (ka, kb):
@@ -1640,11 +1887,12 @@ def _colon(start, step, stop):
     if _m._numel(start) != 1 or _m._numel(stop) != 1 or _m._numel(step) != 1:
         raise _err("Colon operands must be scalars.")
     if ks == "t" and ke == "t":
+        _alike(start, stop)
         a, b = float(start.a[0]), float(stop.a[0])
         if kt == "c":
             row = step.a[0]
             if not (np.isfinite(a) and np.isfinite(b)):
-                return Datetime(np.zeros(0), (1, 0), start.fmt, start.dateonly)
+                return Datetime(np.zeros(0), (1, 0), start.fmt, start.dateonly, start.tz)
             if not np.isfinite(row).all():
                 raise _err("The step of a datetime range must not be NaN.")
             # (each part of the step in one direction; a step whose months and days point opposite ways has no
@@ -1654,21 +1902,25 @@ def _colon(start, step, stop):
                 raise _err("The calendar step of a datetime range must be nonzero, its parts all of one sign.")
             up = signs.pop() > 0
             if (b < a) if up else (b > a):
-                return Datetime(np.zeros(0), (1, 0), start.fmt, start.dateonly)
+                return Datetime(np.zeros(0), (1, 0), start.fmt, start.dateonly, start.tz)
             # (an upper bound on the count, from the shortest month and day the step can mean, admitted first)
             least = abs(row[0]) * 28 * _MS_DAY + abs(row[1]) * 23 * 3600000.0 + abs(row[2])
             bound = int(abs(b - a) / least) + 2
             with _m._made((1, bound), 8):
                 ks = np.arange(bound, dtype=np.float64)
-                vals = _add_cal(np.full(bound, a), row[None, :] * ks[:, None])
+                vals = _add_cal(np.full(bound, a), row[None, :] * ks[:, None], 1.0, step.method, start.tz)
             keep = vals <= b if up else vals >= b
             vals = vals[keep]
-            return Datetime(vals, (1, len(vals)), start.fmt, start.dateonly)
+            return Datetime(vals, (1, len(vals)), start.fmt, start.dateonly, start.tz)
         st = float(_vals(step)[0][0]) if kt in "dn" else None
         if st is None:
             raise _bad("colon", start, step)
         v = _range(a, st, b, True)
-        return Datetime(v, (1, len(v)), start.fmt, start.dateonly)
+        if kt == "n" and start.tz is not None and len(v) and st % _MS_DAY == 0 and np.ptp(_zones.offsets(np.append(v, b), start.tz)):
+            # (the colon page gives the step 1 for t1:t2, not whether a day is 24 hours or a calendar day)
+            raise _err("A range of datetimes across a daylight saving change needs its step in words in Sagebrush: caldays(1) or "
+                       "hours(24), as in t1:caldays(1):t2.")
+        return Datetime(v, (1, len(v)), start.fmt, start.dateonly, start.tz)
     if ks in "dn" and ke in "dn" and kt in "dn" and "d" in (ks, ke, kt):
         d = next(x for x in (start, step, stop) if _kind(x) == "d")
         a = float(_vals(start)[0][0])
@@ -1719,7 +1971,7 @@ def _field_array(t, k):
     out = np.full(len(t.a), np.nan)
     ok = np.isfinite(t.a)
     if ok.any():
-        out[ok] = _fields(t.a[ok])[k]
+        out[ok] = _fields(_wall(t)[ok])[k]
     return out
 
 
@@ -1822,7 +2074,7 @@ def week_(nargout, t, *kind):
         out = np.full(len(t.a), np.nan)
         ok = np.isfinite(t.a)
         if ok.any():
-            days = _day_of(t.a[ok])
+            days = _day_of(_wall(t)[ok])
             iso_dow = np.mod(days + 3, 7) + 1
             thursday = days - iso_dow + 4
             _, _, td = _civil_from_days(thursday.astype(np.int64))
@@ -1852,7 +2104,11 @@ def second_(nargout, t, *kind):
     _need(t, Datetime, "second")
     k = _m._text(kind[0]).lower() if kind else "secondofminute"
     if k == "secondofday":
-        tod = t.a - _day_of(t.a) * _MS_DAY
+        w = _wall(t)
+        tod = w - _day_of(w) * _MS_DAY
+        if t.tz is not None and np.any((tod != _since_midnight(t)) & np.isfinite(tod)):
+            raise _err("second(t,'secondofday') after a daylight saving change on the same day is not supported in Sagebrush: use "
+                       "seconds(timeofday(t)) for the time elapsed.")
         return _num_out(t, tod / 1000.0)
     if k != "secondofminute":
         raise _err("second: the kind must be 'secondofminute' or 'secondofday'.")
@@ -1881,11 +2137,16 @@ def hms_(nargout, t):
     return out[0] if nargout <= 1 else out[:max(nargout, 1)]
 
 
+def _since_midnight(t):
+    """the milliseconds elapsed since midnight in t's zone: on a day whose clock changes, not what the clock shows"""
+    w = _wall(t)
+    return t.a - _zones.instant(_day_of(w) * _MS_DAY, t.tz, True)
+
+
 @_bi("timeofday")
 def timeofday_(nargout, t):
     _need(t, Datetime, "timeofday")
-    tod = t.a - _day_of(t.a) * _MS_DAY
-    return Duration(tod, t.shape)
+    return Duration(_since_midnight(t), t.shape)
 
 
 @_bi("isweekend")
@@ -1900,6 +2161,8 @@ def _between_vals(x, like):
     or numbers"""
     k = _kind(x)
     if k == "t" or k == "d":
+        if k == "t" and type(like) is Datetime:
+            _alike(like, x)
         return x.a, x.shape
     if k == "s" and type(like) is Datetime:
         c = _from_text(like, x)
@@ -1996,9 +2259,9 @@ def _shift_dow(t, which, rule):
 
     out = []
     if len(ks) != 1 and len(t.a) != 1:
-        pairs = list(zip(t.a.tolist(), ks))
+        pairs = list(zip(_wall(t).tolist(), ks))
     else:
-        pairs = [(x, k) for x in t.a.tolist() for k in ks]
+        pairs = [(x, k) for x in _wall(t).tolist() for k in ks]
     for x, k in pairs:
         if True:
             if x != x:
@@ -2020,8 +2283,12 @@ def _shift_dow(t, which, rule):
                 got = nth(day, int(k))
             out.append(got * _MS_DAY + tod)
     del order
+    out = np.array(out, dtype=np.float64)
+    if t.tz is not None:
+        old = np.array([x for x, _ in pairs], dtype=np.float64)
+        out = np.where(out == old, t.a if len(t.a) == len(out) else t.a[:1], _zones.instant(out, t.tz))
     shape = t.shape if len(ks) == 1 else (t.shape if len(t.a) != 1 else rshape)
-    return Datetime(np.array(out), shape, t.fmt, t.dateonly)
+    return Datetime(out, shape, t.fmt, t.dateonly, t.tz)
 
 
 _SHIFT_UNITS = ("year", "quarter", "month", "week", "day", "hour", "minute", "second")
@@ -2051,9 +2318,9 @@ def dateshift_(nargout, t, where, unit, *rule):
         if len(t.a) != 1 and tuple(t.shape) != tuple(_m._dims(rule[0])):
             raise _err("dateshift: the datetimes and the rule must be the same size, or one of them a scalar.")
         ia, ib, dims = _pair(t.shape, _m._dims(rule[0]))
-        parts = [dateshift_(1, Datetime(t.a[i:i + 1], (1, 1), t.fmt, t.dateonly), where, unit, float(ks[j])).a[0]
+        parts = [dateshift_(1, Datetime(t.a[i:i + 1], (1, 1), t.fmt, t.dateonly, t.tz), where, unit, float(ks[j])).a[0]
                  for i, j in zip(ia.tolist(), ib.tolist())]
-        return Datetime(np.array(parts), dims, t.fmt, t.dateonly)
+        return Datetime(np.array(parts), dims, t.fmt, t.dateonly, t.tz)
     if rule:
         r = rule[0]
         if _m._istext(r):
@@ -2073,11 +2340,12 @@ def dateshift_(nargout, t, where, unit, *rule):
         cand = np.stack([prev, cur, nxt])
         dist = np.abs(cand - t.a[None, :])
         pick = np.argmin(dist[::-1], axis=0)
-        return Datetime(cand[::-1][pick, np.arange(len(t.a))], t.shape, t.fmt, t.dateonly)
+        return Datetime(cand[::-1][pick, np.arange(len(t.a))], t.shape, t.fmt, t.dateonly, t.tz)
     out = np.full(len(t.a), np.nan)
     ok = np.isfinite(t.a)
     if ok.any():
-        y, mo, d, h, mi, s, dow, doy = [np.asarray(x, dtype=np.float64) for x in _fields(t.a[ok])]
+        base = _wall(t)[ok]
+        y, mo, d, h, mi, s, dow, doy = [np.asarray(x, dtype=np.float64) for x in _fields(base)]
         one = np.ones_like(y)
         zero = np.zeros_like(y)
         if u == "year":
@@ -2098,7 +2366,6 @@ def dateshift_(nargout, t, where, unit, *rule):
             en = st + _MS_DAY
         else:
             size = {"hour": 3600000.0, "minute": 60000.0, "second": 1000.0}[u]
-            base = t.a[ok]
             st = np.floor(base / size) * size + n * size
             en = st + size
         # (the end of a unit is the start of the last day of it for days and longer: dateshift's page; for times,
@@ -2111,7 +2378,14 @@ def dateshift_(nargout, t, where, unit, *rule):
         else:
             # (the end of a day, hour, minute or second is the beginning of the next one, dateshift's page)
             out[ok] = en
-    return Datetime(out, t.shape, t.fmt, t.dateonly)
+        if t.tz is not None and not _zones.standard(t.tz) and u in ("hour", "minute", "second"):
+            # (by the time elapsed: an hour that occurs twice is shifted within its own)
+            out[ok] = t.a[ok] + (out[ok] - base)
+            if np.any(np.mod(_zones.wall(out, t.tz)[ok], size)):
+                raise _err("dateshift across a clock change that is not a whole %s is not supported in Sagebrush." % u)
+        elif t.tz is not None:
+            out = _zones.instant(out, t.tz, True)
+    return Datetime(out, t.shape, t.fmt, t.dateonly, t.tz)
 
 
 _CAL_UNITS = ("years", "quarters", "months", "weeks", "days", "time")
@@ -2378,7 +2652,8 @@ def _dn_fields(n):
 
 
 def _dn_datetime(t):
-    return t.a / _MS_DAY + _EPOCH_DATENUM
+    # (the clock time: datenum's page says that it takes no account of the zone)
+    return _wall(t) / _MS_DAY + _EPOCH_DATENUM
 
 
 def _is_date_text(v):
@@ -2443,7 +2718,7 @@ def _vectors_of(v, name, rest=()):
         out = [np.full(len(v.a), np.nan) for _ in range(6)]
         ok = np.isfinite(v.a)
         if ok.any():
-            for o, f in zip(out, _fields(v.a[ok])[:6]):
+            for o, f in zip(out, _fields(_wall(v)[ok])[:6]):
                 o[ok] = f
         return out
     if type(v) is Duration:
@@ -2554,7 +2829,7 @@ def datestr_(nargout, *args):
     F = _dn_fields(n)
     if type(v) is Datetime and n.size:
         # (a datetime's own time, finer than a date number's)
-        F = [np.asarray(f, dtype=np.float64) for f in _fields(np.floor(v.a))[:6]]
+        F = [np.asarray(f, dtype=np.float64) for f in _fields(np.floor(_wall(v)))[:6]]
     if fmt is None:
         if code == -1:
             code = 0 if any(np.any(f != 0) for f in F[3:]) else 1
@@ -2564,7 +2839,7 @@ def datestr_(nargout, *args):
     Y, MO, D, H, MI = [f.astype(np.int64).tolist() for f in F[:5]]
     S = F[5].tolist()
     # (day 0 shows as 00-Jan-0000)
-    dow = np.mod((_day_of(v.a) + _EPOCH_DATENUM if type(v) is Datetime else np.floor(n)) - 2, 7).astype(np.int64).tolist()
+    dow = np.mod((_day_of(_wall(v)) + _EPOCH_DATENUM if type(v) is Datetime else np.floor(n)) - 2, 7).astype(np.int64).tolist()
     return _m._pad_rows([_dn_render(toks, (y, max(mo, 1), d, h, mi, s, w), half)
                          for y, mo, d, h, mi, s, w in zip(Y, MO, D, H, MI, S, dow)])
 
@@ -2589,7 +2864,7 @@ def weekday_(nargout, *args):
         # (its own day: the date number of a time just before midnight may round up to the next)
         if not np.all(np.isfinite(D.a)):
             raise _err("weekday: every date must be finite.")
-        n, shape = _day_of(D.a) + _EPOCH_DATENUM, D.shape
+        n, shape = _day_of(_wall(D)) + _EPOCH_DATENUM, D.shape
     else:
         n, shape = _numeric(D, "The input to weekday").reshape(-1), _m._dims(D)
     if not np.all(np.isfinite(n)):
@@ -2698,6 +2973,8 @@ def etime_(nargout, *args):
     day = _dn_of([A[:, 0], A[:, 1], A[:, 2], z, z, z]) - _dn_of([B[:, 0], B[:, 1], B[:, 2], z, z, z])
     return _column(86400 * day + 3600 * (A[:, 3] - B[:, 3]) + 60 * (A[:, 4] - B[:, 4]) + (A[:, 5] - B[:, 5]))
 
+
+import _matlab_dates_num  # noqa: E402,F401  (sort, min, round, mean, ... of datetimes and durations)
 
 # (loaded lazily, and last here, after every built-in above: wrapped for sparse arguments as the start's built-ins are,
 # if sparse matrices are already active)

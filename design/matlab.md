@@ -80,7 +80,7 @@ and runs on a runtime library with MATLAB's semantics:
   - **lib/_matlab_linalg.py** and **lib/_matlab_poly.py** (lazy, in the chunk
     matlab-numeric): the matrix factorizations, and the polynomial, interpolation
     and counting functions
-  - **lib/_matlab_validate.py** (lazy, in the chunk matlab-more): the validation
+  - **lib/_matlab_validate.py** (lazy, its own chunk matlab-validate): the validation
     functions, mustBeNumeric to mustBeFolder
   - **lib/_matlab_eigs.py** (lazy, its own chunk matlab-eigs: a stub in lib/_matlab.py
     imports it on the first call): eigs, a direct (thick) Ritz-vector
@@ -218,6 +218,16 @@ built so far.
 are made (`@(x) x + a`), as MATLAB does. They print as MATLAB writes them
 back (`@(x)x+a`).
 
+**Text run as code** (`eval`, `evalc`, `evalin`, `assignin`, `input`; lib/_matlab_fn/language_eval.py):
+- Each call is bound to the workspace of the code it is in: the workspace's globals, or a function's `_cw`, a closure that
+  reads and sets its variables. Only functions that call one of these have a `_cw`, and those of a file that names `evalin` or
+  `assignin`, as they may be the `'caller'`; other functions are translated as before.
+- The text is translated when it runs, compiled once per text and context, and run with that workspace as its namespace. A
+  function's variables go back to it afterwards, also after an error.
+- Variables that only text makes are kept in the function's `_dyn`. A name its own text never assigns is looked up there first;
+  where a function has the name too, reading it is refused.
+- Refused: `return`, `break` and `continue` for the code outside, declaring globals and persistents, methods, nested functions.
+
 **Newer syntax:**
 - `f(x, Name=value)` (R2021a) is `f(x, "Name", value)`.
 - `0x87u32` and `0b1011` (R2019b) are integers. Without a suffix, a literal
@@ -346,6 +356,10 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   - A function copies the arguments it assigns into (found statically).
   - No built-in returns an argument's own array.
   - So `x(i) = v` can change the array in place.
+- **Complex integers** (`int8(1 + 2i)`, `complex(uint8(1), uint8(2))`) are a class of values of their own, `ComplexInt` in
+  lib/_matlab_fn/_complexint.py: two integer arrays, loaded where the first one is made. They are converted, compared,
+  indexed, assigned, joined, moved and shown. Arithmetic and `'` are errors, as MATLAB's pages say, and other
+  functions refuse them.
 - **Growing a vector one element at a time** (`x(end+1) = v`) makes the
   vector a view of a buffer with room to spare, doubled when full. 10,000
   appends take 0.1 s instead of 1.4 s. Only buffers the runtime made are
@@ -412,10 +426,9 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
 
 ## Classes (classdef)
 
-Value classes are supported; the rest of MATLAB's classes come in stages,
-one PR each (value classes, object arrays, operator overloading, handle
-classes, inheritance, indexing overloads, property methods and validation,
-then enumerations, events and dynamic properties).
+Value and handle classes, inheritance, events, enumerations, metaclass
+objects and a class's own indexing are supported; operator overloading,
+property methods and validation, and dynamic properties are still to come.
 
 - **Files:** a class is a classdef file found as a function is: `Name.m` in
   the current folder or on the path, `@Name/Name.m` (whose other files are
@@ -450,11 +463,28 @@ then enumerations, events and dynamic properties).
   is MATLAB's `MATLAB:class:PropertyInUse`, when the class is first used; a
   method file of the @-folder may share the name (`obj.p` reads the
   property, `p(obj)` calls the file).
-- **Refused when the class loads, with a clear error:** superclasses
-  (handle classes and inheritance), events, enumerations, property
-  validation, `Dependent` and `Abstract` members, property get and set
-  methods, the method `subsindex`, and the class attributes
-  `InferiorClasses` and `AllowedSubclasses`.
+- **Refused when the class loads, with a clear error:** property
+  validation, `Dependent` members, property get and set methods, the method
+  `subsindex`, the class attributes `InferiorClasses` and
+  `AllowedSubclasses`, superclasses built into MATLAB other than `handle` and
+  `event.EventData`, two members of one name where a superclass's is private,
+  and a handle class's own `delete`: MATLAB also calls it when the last
+  variable holding the object goes away, which Sagebrush can't tell.
+- **Inheritance:** a class has its superclasses' members after its own
+  (`_inherit`), each with the class that defines it (`owner`), whose access
+  counts. `obj@Super(args)` and `method@Super(obj, args)` reach the runtime
+  as `super_`; a constructor that doesn't call a superclass's gets it called
+  with no arguments first. `subsref@Super` and `subsasgn@Super` are refused.
+- **Handle classes:** the same `_m.Obj`, whose copy is itself. Its `aux`
+  has what is no property: its listeners, whether it was deleted, or an
+  enumeration member's name.
+- **Events, enumerations and metaclass objects**
+  (`lib/_matlab_fn/language_classes.py`): MATLAB's own classes there
+  (`handle`, `event.listener`, `matlab.metadata.Class`) are ClassDefs too. A
+  listener of `event.listener` ends with its last variable: it is called
+  while the workspace leads to it, and refused when only a function's
+  variable may hold it. Listeners of an object whose class has its own
+  `subsref` or `subsasgn` are refused. `?Name` is a call of `metaclass__of`.
 - **Arrays of objects** (`_m.ObjArr`, of one class; 1-by-1 is the object
   itself): made by concatenation, `repmat`, `repelem`, `reshape` and
   `Name.empty`, indexed, assigned and deleted as struct arrays are, and
@@ -503,7 +533,9 @@ then enumerations, events and dynamic properties).
     `repmat`, `flip`, ...); such an object found inside the value that the
     functions `subsref` and `subsasgn` are given; `end` when the class has
     its own `size` or `numel` and no `end`; `[]` assigned to `()` through
-    the function `subsasgn`.
+    the function `subsasgn`; an inherited `subsref` or `subsasgn` where a
+    method of the superclass indexes an object of the subclass, or the other
+    way round (`builtin('subsref', ...)` there works).
 
 ## Display
 
@@ -645,6 +677,9 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
     linearly for other sizes, as Octave's is;
     `parula` is approximated by interpolating eight colors. `sky`, `abyss` and `nebula` are
     published as pictures only: their colors here are Sagebrush's own.
+- **Display:** an object shows its main properties (each class's `SUMMARY`), an array of handles a line for each object
+  with its label (a figure's number, a text's string, else DisplayName or Tag), and `get(h)` without an output prints
+  the properties. Only properties Sagebrush models are listed, so MATLAB's `get` lists more.
 - **Automatic limits** are computed by the axes, and every axes is drawn
   with its own limits (not the shim's padded ones), so the picture agrees
   with `get(gca, 'XLim')`:
@@ -653,8 +688,8 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
     multiples of that step around the data. This is Sagebrush's rule; it
     agrees with Octave's limits for most spans, not all (Octave gives
     [−10 10] for data from −6.55 to 8.08, Sagebrush [−8 10]).
-  - A 3-D axes' z axis uses a third of the span, which gives `surf(peaks)`
-    MATLAB's [−10 10].
+  - A 3-D axes' z axis uses 1/2.5 of the span, which gives `surf(peaks)`
+    MATLAB's [−10 10], and the surface of the daspect page [−0.5 0.5].
   - Images, contours, bars along their axis, and surfaces seen from above
     are tight to the data.
   - test_plot_limits pins the cases where they agree against Octave.
@@ -683,6 +718,16 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
     documented example's), 2, 3 and an axes first; `[caz, cel] = view(...)`
     sets and returns the angles. One output (or `view` alone) is refused:
     the documentation gives only `[caz, cel]`.
+- **The camera** (`campos`, `camtarget`, `camup`, `camva`, `camproj`, `camorbit`, `campan`, `camroll`, `camdolly`,
+  `camlookat`: `lib/_matlab_fn/graphics_camera.py`; the drawing: `_Proj`):
+  - its automatic distance is 5√3 lengths of a cubic plot box, derived from the documented default view angle, 6.6086
+    degrees; with an aspect ratio set, reading the automatic position or angle is refused;
+  - angles are turned in the plot box's units, as seen on the screen. `camorbit` and `camroll` turn the way Octave's manual
+    says (the camera right and up; clockwise); `campan` likewise turns it right and up, which no page confirms;
+  - axes with a moved camera or a perspective are the SVG alone. Axes seen from above that hold images, bars, areas or
+    contours refuse a moved camera, as the 3-D drawing doesn't have those.
+- **Transparency** (`alpha`, `alim`, `alphamap`: `lib/_matlab_fn/graphics_alpha.py`; the drawing: `_alphas`): a face has one
+  opacity ('interp': the mean of its corners'). `alphamap('spin')` is refused: its direction isn't documented.
 - **The interactive 3-D view:** in the notebook and Jupyter, a figure with
   one 3-D axes is also sent as a scene (the 3-D mime type of Sage's
   `plot3d`, lib/sage_plot3d.py), and web/viewer3d.js shows it in WebGL
@@ -726,14 +771,30 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
     and a backslash before `\ { } _ ^` for the character itself.
     Modifiers last to the end of the text or of the braces they are in
     (braces group as in TeX and in Octave; Octave keeps a space after a
-    command, and so does Sagebrush);
+    command, and so does Sagebrush). `[rgb]`'s values have commas or
+    spaces between them, and letters joined to `\bf`, `\it`, `\sl` or
+    `\rm` are text (`\itv` is an italic v);
   - anything else is an error when the text is set (`title`, `xlabel`,
     `text`, `legend`) or drawn, never drawn as typed: another command after
     a backslash (`C:\Users` too: write `\\`), a script with nothing to
     raise, unbalanced braces, and the `\color` names whose colors the
     documentation does not give (gray, darkGreen, orange, lightBlue: use
     `\color[rgb]`). A refused call changes nothing;
-  - 'none' draws the text as typed; 'latex' is refused;
+  - 'none' draws the text as typed;
+  - 'latex' is translated into the same markup (`latex()`), upright, not
+    bold and with serifs whatever the text's font properties say: text
+    outside `$...$` with LaTeX's quotes and dashes, `\textbf`, `\textit`,
+    `\textrm`, `\bf`, `\it`, `\rm`; in `$...$`, or `$$...$$` alone on its
+    line, letters, Greek letters, the common symbols, function names,
+    superscripts, subscripts, primes, `\frac`, `\left` and `\right`,
+    `\mathrm`, `\mathbf`, `\mathit`, `\mathbb`, `\text`, one-letter accents
+    and spaces, spaced by TeX's classes of symbols. A fraction is drawn
+    with its bar, at the inline size in `$$` too (a label has one line's
+    room), and a 3-D figure with one is the static picture. Everything
+    else is an error: `\sqrt`, matrices, large delimiters, fractions in
+    fractions or between `\left` and `\right`, scripts on a fraction,
+    limits above and below (`\sum_{...}` in `$$`), characters outside
+    ASCII. MATLAB's limit of 1200 characters is not enforced;
   - `$` is a dollar sign (the shim's matplotlib `$...$` math is not used
     for MATLAB's figures: the shim's `markup` option);
   - scripts are 0.7 of their base's size, raised 0.385 or lowered 0.245 of
@@ -758,6 +819,15 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
     near a seventh of the data's span, within its range, and for `contourf`
     the data's minimum too. They give the published fcontour example's
     0.2:0.2:1.4. `contour(Z, n)` has n levels evenly spaced inside the range.
+  - `contourc`, whose matrix may differ from `contour`'s as its page says,
+    has rules of its own. Without levels it takes the multiples of the
+    smallest step (1, 2 or 5 times a power of 10) that has at most 20 of
+    them in the data's range (MATLAB 6's manual gives that bound; that the
+    smallest step is the one chosen isn't confirmed). A closed line starts
+    on the first grid edge along Y, columns first, where Z rises through
+    the level as the row grows, and its higher values are on the left. That
+    was seen around a pit only: the start around a peak, the order of the
+    lines at a level and an open line's direction aren't confirmed.
   - Line colors are the level's colormap color; `clabel` writes the
     levels.
   - `contourf` draws flat bands as one pixelated PNG (Z interpolated
@@ -1070,8 +1140,10 @@ checked to be MATLAB names (a Python keyword becomes `_k_name`). So MATLAB
 code can do nothing Python code cannot (design/security.md, rule 6). The
 host operation for files on the search path, `matlab_path_file`, takes text
 and returns text (the Python of a function file, or of a script, which runs
-in the caller's workspace). There is no `eval` of MATLAB text at run time,
-and `str2func` of an anonymous function's text is not supported.
+in the caller's workspace). `matlab_eval` does the same for the text given to
+`eval` and its kin ("Text run as code"), which is translated by the same rules.
+`str2num`, `str2func` of an anonymous function's text and `regexprep`'s `${...}` translate one expression, as a function
+of its own.
 
 ## Adding functions
 
@@ -1107,10 +1179,11 @@ that make its values. Nothing in the runtime names it, and nothing is loaded bef
   `Datetime` does; indexing, assignment, growth, joining and `isequal` then work by elements. With its name in
   `_matlab._DATE_CLASSES`, `reshape`, `permute` and the like do too.
 - Any other class gives the hooks it needs, listed in `ValueObj`: `paren`, `braces`, `set_paren`, `set_braces`, `delete`,
-  `empty`, `join`, `operator`, `equal`, `brief`, and `methods` (the functions that `v.name(args)` calls; `stored(name)` says that a value the
-  program stored under such a name comes first). `operator` gets every operator by its function's name (`plus`, `power`, `and`,
-  `not`, `uplus`...), whatever the other operand is; of a class with elements the transposes move them instead. An assignment
-  changes and returns the object itself: it is the variable's own copy.
+  `empty`, `join`, `operator`, `equal`, `transposed`, `brief`, and `methods` (the functions that `v.name(args)` calls;
+  `stored(name)` says that a value the program stored under such a name comes first). `operator` gets every operator by
+  its function's name (`plus`, `power`, `and`, `not`, `uplus`...), whatever the other operand is; `transposed` comes
+  before it, and of a class with elements the transposes move them instead. An assignment changes and returns the object
+  itself: it is the variable's own copy.
 - Built-ins that exist without the class (`sort`, `unique`, `plot`) get the class's version with
   `@overload(TheClass, "sort", "unique")`, a function of `(nargout, *args)`. They are untouched until the file is loaded.
 
@@ -1131,7 +1204,8 @@ something plausible. Examples:
 - `funm` of a defective matrix except by exp, cos, sin, cosh, sinh, log and
   sqrt;
 - `interp2`'s 'cubic' on a non-uniform grid, and 'makima' and 'pchip';
-- `var` and `std` with a vector of weights (w other than 0 or 1);
+- a weighted `median` where half of the weights lie on each side, between two
+  different values (its page doesn't say which it is, or their mean);
 - what the pages of lib/_matlab_more.py's functions leave open:
   - `split` with its default delimiter, of text that begins or ends with
     whitespace or has adjacent whitespace characters;
@@ -1148,10 +1222,9 @@ something plausible. Examples:
 The rest:
 - lighting and apps (see Graphics);
 - MATLAB in the notebook's and the board's language menus (the session and the Jupyter kernel run it);
-- `eval`;
-- nested functions in `classdef` methods, and `classdef` beyond value classes (see Classes);
+- nested functions in `classdef` methods, and parts of `classdef` (see Classes);
 - string arrays beyond the basics;
-- `containers.Map`, file I/O beyond `fprintf`, `input`;
+- `containers.Map`, file I/O beyond `fprintf`;
 - `randperm(n, k)` with k < n giving MATLAB's numbers (`randperm(n)`
   does);
 - `int64` and `uint64` beyond 2^53: Sagebrush's numpy stores them in
@@ -1166,8 +1239,8 @@ The rest:
   singular B (the pencil may have infinite eigenvalues), or a badly
   conditioned one (Sagebrush's rule: cond(B)*eps > 1e-8). A symmetric A
   with a symmetric positive definite B is the page's "chol" algorithm;
-  another pair is solved as B \ A, with V's and W's columns of 2-norm 1
-  (Sagebrush's choice; the page leaves their norms open);
+  another pair is solved as B \ A, with V's and W's columns scaled as
+  LAPACK's dggev documents (the largest abs(real) + abs(imag) is 1);
 - `psi`, `beta` and `betaln` of negative arguments (their pages ask for
   real nonnegative ones; Octave answers), and `psi(k, X)` for k > 100. Where
   the pages say nothing, `psi(k, 0)` is the limit from the right (-Inf for
@@ -1314,8 +1387,9 @@ The rest:
   for xmin > xmax, and the warnings' wording past the published start of
   quadgk's interval-limit warning;
 - integral2's and integral3's: "auto" is the page's "iterated" method
-  (integral over x of integral over y, and z), since the "tiled" method,
-  Shampine's 2-D program, is not available here and is refused; the inner
+  (integral over x of integral over y, and z). The "tiled" method has
+  Sagebrush's own rule (the 15-point Kronrod product on tiles cut in four, after
+  a map that weakens a singularity on the region's edge); the inner
   integrals use the same tolerances, and their warnings are reported
   once. Waypoints, complex integrands and limits, and a Method that is
   not text are refused;

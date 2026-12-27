@@ -14,7 +14,7 @@
     "differs": [
       "A complex or sparse 'like' prototype is refused: MATLAB's order for drawing the real and imaginary parts isn't reproduced.",
       "Integer and logical classes are refused, as MATLAB refuses them.",
-      "RandStream objects (rand(s, ...)) are not supported."
+      "RandStream objects (rand(s, ...)): of the generator 'mt19937ar' only."
     ],
     "status": "partial",
     "see_also": [
@@ -45,7 +45,7 @@
     "differs": [
       "A range past the integers a double holds exactly (2^53; 2^24 for single) is refused.",
       "A complex or sparse 'like' prototype, and the 64-bit integer classes, are refused.",
-      "RandStream objects are not supported."
+      "RandStream objects: of the generator 'mt19937ar' only."
     ],
     "status": "partial",
     "see_also": [
@@ -72,7 +72,7 @@
     "differs": [
       "A complex or sparse 'like' prototype is refused.",
       "Integer and logical classes are refused, as MATLAB refuses them.",
-      "RandStream objects are not supported."
+      "RandStream objects: of the generator 'mt19937ar' only."
     ],
     "status": "partial",
     "see_also": [

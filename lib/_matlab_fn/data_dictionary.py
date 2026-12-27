@@ -301,11 +301,12 @@ def _canon(v):
         return ("struct", tuple(v.shape), tuple(fields), tuple(_canon(e[f]) for e in v.a for f in fields))
     if t is m.Missing:
         return ("missing", tuple(v.shape))
-    if isinstance(v, m.ValueObj) and v.mclass in ("datetime", "duration") and v.fmt is None:
-        return (v.mclass, tuple(v.shape), tuple(_part(x) for x in v.a.tolist()))
+    if isinstance(v, m.ValueObj) and v.mclass in ("datetime", "duration") and v.fmt is None and getattr(v, "std", "none") not in ("TAI", "TT"):
+        # (an instant, of a datetime with a time zone, isn't the clock time of one without)
+        return (v.mclass, tuple(v.shape), tuple(_part(x) for x in v.a.tolist()), getattr(v, "tz", None) is None)
     if isinstance(v, m.HandleObj):
         return _Same(v)
-    raise _refuse("A key of type %s%s" % (m.class_(v), " with a format of its own" if isinstance(v, m.ValueObj) and v.mclass in ("datetime", "duration") else ""))
+    raise _refuse("A key of type %s%s" % (m.class_(v), " with a format or a time standard of its own" if isinstance(v, m.ValueObj) and v.mclass in ("datetime", "duration") else ""))
 
 
 def _part(x):

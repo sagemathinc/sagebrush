@@ -1,0 +1,32 @@
+[
+  {
+    "name": "reset",
+    "kind": "function",
+    "signature": "reset(h)",
+    "summary": "Sets the properties of figures and axes back to their defaults.",
+    "doc": "h is a figure, an axes or an array of them. What they hold stays: a plot's lines are still there after reset(gca), where cla reset deletes them. An axes keeps its Position and Units; its limits are automatic again, hold is off, and its title and labels are empty. A figure keeps its Number, Position and Units, its window's settings (WindowStyle, MenuBar, ToolBar, Visible), and its PaperPosition (with PaperPositionMode) and PaperUnits; its PaperSize, PaperType and PaperOrientation go back to their defaults. A default set with set(groot, 'default...', value) is the value a property goes back to.",
+    "examples": [
+      {
+        "code": "f = figure('Visible', 'off', 'Position', [10 20 300 200], 'Name', 'Trial');\nreset(f)\ndisp(isempty(f.Name))\ndisp(f.Position)",
+        "expected": "   1\n    10    20   300   200\n"
+      },
+      {
+        "code": "figure('Visible', 'off'); plot([2 4 3]); ylim([0 9]); hold on\nreset(gca)\ndisp(ylim)\ndisp(ishold)",
+        "expected": "     2     4\n   0\n"
+      }
+    ],
+    "differs": [
+      "Lines, texts and other plotted objects, and groot, are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "cla",
+      "clf",
+      "get",
+      "set"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

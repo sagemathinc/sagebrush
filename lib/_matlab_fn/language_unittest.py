@@ -14,7 +14,7 @@ import io as _io
 import sys as _sys
 
 import _matlab as _m
-from _matlab import np, _err, Cell, Char, HandleObj, MException, NOVAL, Sparse, Str, StrArr, Struct, ValueObj
+from _matlab import np, _err, Cell, Char, HandleObj, MException, NOVAL, Obj, Sparse, Str, StrArr, Struct, ValueObj
 from _matlab_fn import _register, bi
 
 _NS = "matlab.unittest.constraints."
@@ -138,8 +138,11 @@ class MetaClass(_Value):
 def fromname_(nargout, name):
     """meta.class.fromName(name), and ?name: the class of that name, one Sagebrush has"""
     n = _text1(name, "class name")
+    from _matlab_fn import language_classes as _lc
+    if n in _lc.BUILTIN or _lc._c.find_class(n) is not None:
+        return _lc.metaclass_of_(Str(n))
     if not (n in _m._VALUE_CLASSES or n in _m._CLASSES or n in _CLASS_NAMES or _m._path_files().is_class(n)):
-        raise _refused("The meta.class object of '%s', a class Sagebrush doesn't have," % n)
+        raise _err("Sagebrush has no metaclass object for '%s': no class file defines it." % n)
     return MetaClass(n)
 
 
@@ -149,8 +152,16 @@ def _text1(v, what):
     return _m._text(v)
 
 
+def _is_meta(v):
+    return type(v) is MetaClass or type(v) is Obj and v.cls.name == "matlab.metadata.Class"
+
+
+def _meta_name(v):
+    return v.name if type(v) is MetaClass else _m._text(v.props["Name"])
+
+
 def _class_arg(v):
-    return v.name if type(v) is MetaClass else _text1(v, "class name")
+    return _meta_name(v) if _is_meta(v) else _text1(v, "class name")
 
 
 def _flag(v, what):
@@ -1484,18 +1495,18 @@ def _throws(args):
         raise _err("Not enough input arguments.", "MATLAB:minrhs")
 
     def matcher(x):
-        if type(x) is MetaClass:
-            return lambda m: _is_a(m, x.name)
+        if _is_meta(x):
+            return lambda m: _is_a(m, _meta_name(x))
         t = _text1(x, "error identifier")
         return lambda m: m.identifier == t
 
     def many(v, what):
-        if type(v) is MetaClass:
+        if _is_meta(v):
             return [matcher(v)]
         return [matcher(Str(n)) for n in _names(v, what)]
 
     def name(x):
-        return "?" + x.name if type(x) is MetaClass else "'%s'" % _text1(x, "error identifier")
+        return "?" + _meta_name(x) if _is_meta(x) else "'%s'" % _text1(x, "error identifier")
     want = matcher(args[0])
     o = _options(args[1:], {"WhenNargoutIs": _count, "CausedBy": many, "RespectingSet": _flag}, "Throws")
     causes = o.get("CausedBy", [])
@@ -1521,7 +1532,7 @@ def _throws(args):
             return True, None
 
         def why():
-            if not causes and not under and type(args[0]) is not MetaClass and m.identifier and _own_error(v, e_[0]):
+            if not causes and not under and not _is_meta(args[0]) and m.identifier and _own_error(v, e_[0]):
                 # (the report of an error the anonymous function itself makes)
                 return [_cond("The function threw the wrong exception.", ["", "Actual Exception:", "    '%s'" % m.identifier,
                                                                           "Expected Exception:", "    " + name(args[0])]),

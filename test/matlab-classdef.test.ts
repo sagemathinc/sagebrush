@@ -260,7 +260,11 @@ test("files, packages, copies, a method named like a built-in, mfilename('class'
   assert.deepEqual(got.get("copies"), ["1 5 1 7 99 3"]);
   assert.deepEqual(got.get("scalar"), ["8 8 8 8 Bx"]);
   assert.deepEqual(got.get("selfhandle"), ["10"]);
-  for (const [k, what] of [["Hd", /superclasses/], ["Ev", /events/], ["En", /enumeration/], ["Va", /property validation/], ["Gs", /property get and set methods/]] as [string, RegExp][]) {
+  // (handle classes and enumerations: test/matlab-fn-classes.test.ts)
+  assert.deepEqual(got.get("refuse Hd"), ["made"]);
+  assert.match(got.get("refuse Ev")![0], /events can be defined only by a handle class/);
+  assert.match(got.get("refuse En")![0], /name one, En\.Red/);
+  for (const [k, what] of [["Va", /property validation/], ["Gs", /property get and set methods/]] as [string, RegExp][]) {
     const g = got.get(`refuse ${k}`)!;
     assert.match(g[0], what, k);
     assert.match(g[0], /not supported in Sagebrush yet/, k);
@@ -551,4 +555,28 @@ test("a private property read by a computed name, obj.(name), in the class's own
     "try, x = g.('flag') && true; catch e, disp(e.message), end", "try, x = g.('n') + 1; catch e, disp(e.message), end"));
   assert.equal(r.err, "");
   assert.equal(r.out, lines("   1   1   1", "     4     6    -3     6", "No public property 'flag' for class 'Guard'.", "No public property 'n' for class 'Guard'."));
+});
+
+test("a method without outputs called as a statement by its name alone: a.inc, s.a.inc, a static method, an array's", () => {
+  const dir = tree({
+    "Acc.m": lines("classdef Acc < handle", "  properties, n = 0; end", "  methods",
+      "    function inc(o), for k = 1:numel(o), o(k).n = o(k).n + 1; end, end",
+      "    function twice(o), o.inc; o.inc, end",
+      "    function r = val(o), r = o.n; end",
+      "    function varargout = vv(o), o.n = o.n + 10; if nargout, varargout{1} = 5; end, end",
+      "  end", "  methods (Static)", "    function hello, disp('hello'), end", "  end", "end"),
+  });
+  const r = run(dir, lines("a = Acc; a.inc; a.inc, disp(a.n)", "s.a = Acc; s.a.inc; s.a.inc, disp(s.a.n)", "a.twice; disp(a.n)", "a.vv; disp(a.n)",
+    "m = 'inc'; a.(m); disp(a.n)", "Acc.hello; Acc.hello", "b = [Acc Acc]; b.inc; disp([b.n])", "a.val", "a.val; disp(ans)",
+    "try, x = a.inc; catch e, disp(e.message), end", "disp(a.n)"));
+  assert.equal(r.err, "");
+  assert.equal(r.out, lines("     2", "     2", "     4", "    14", "    15", "hello", "hello", "     1     1", "", "ans =", "", "    15", "", "    15", "Too many output arguments.", "    16"));
+});
+
+test("pause, more and profile do nothing here, and don't stop a program", () => {
+  const r = run(tree({}), lines("more off", "profile on", "for k = 1:3, plot(1:k); drawnow; pause(0.1); end", "pause(0), profile off, disp(k), close all"));
+  assert.equal(r.err, "");
+  // (each turn's figure is shown)
+  assert.equal(r.out.match(/^Plot: line/gm)?.length, 3);
+  assert.ok(r.out.endsWith("     3\n"), r.out);
 });

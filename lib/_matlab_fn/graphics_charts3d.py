@@ -262,7 +262,7 @@ class SurfaceContour(_p.Contour):
             # (in short pieces, so that each is in front of or behind the surface's faces near it)
             for k in range(0, len(pts) - 1, 4):
                 q = pts[k:k + 5]
-                out.append((sum(p[2] for p in q) / len(q), [p[:2] for p in q], None, col, True, w))
+                out.append((sum(p[2] for p in q) / len(q), [p[:2] for p in q], None, col, True, None, w))
         return out
 
     def scene3d(self, ax, cmap, clim, objs, budget):
@@ -327,7 +327,7 @@ class WaterfallPatch(ChartPatch):
                 if fill is not None:
                     ends = [proj(pts[b - 1][0], pts[b - 1][1], base), proj(pts[a][0], pts[a][1], base)]
                     out.append((key, [p[:2] for p in q + ends], fill, None))
-                out += [(key, [q[i][:2], q[i + 1][:2]], None, cs[a + i], True, w) for i in range(len(q) - 1) if cs[a + i]]
+                out += [(key, [q[i][:2], q[i + 1][:2]], None, cs[a + i], True, None, w) for i in range(len(q) - 1) if cs[a + i]]
         return out
 
     @staticmethod

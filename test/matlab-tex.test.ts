@@ -71,7 +71,44 @@ for s in [r"\foo", r"x^", r"a_", r"{a", r"a}", r"\color{orange}x", r"\color{purp
   ]);
 });
 
-test("MATLAB figures draw text as TeX (Interpreter 'tex'), 'none' as typed; 'latex' and bad markup refused, leaving nothing", async () => {
+test("\\color[rgb]'s values with spaces or commas; letters joined to \\bf, \\it, \\sl and \\rm are text", () => {
+  const out = cli("-c", String.raw`
+import json, _matlab_tex as t
+for s in [r"\color[rgb]{.2 .4 1}a", r"\color[rgb]{ 1   0 .6 }a", r"\color[rgb]{.2, .4 , 1}a", r"\color[rgb]{.2,.4,1}a",
+          r"{\itv}_3 = 5{\itw}^{n + \itm}", r"\bfab \rmcd \slef", r"\itv\pi", r"\it2", r"\int \sim",
+          r"\color[rgb]{}a", r"\color[rgb]{.2 .4}a", r"\color[rgb]{.2 .4 1 0}a", r"\color[rgb]{.2 .4 1.5}a",
+          r"\color[rgb]{.2 -.4 1}a", r"\color[rgb]{.2 nan 1}a", r"\color[rgb]{.2, .4 1}a", r"\color[rgb]{.2,,1}a",
+          r"x^\itv", r"\colorred", r"\Itv"]:
+    try:
+        print(json.dumps(t.runs(s, 1.0), ensure_ascii=False))
+    except Exception as e:
+        print("error:", str(e).split("': ", 1)[1])
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    '[{"t": "a", "c": "#3366ff"}]',
+    '[{"t": "a", "c": "#ff0099"}]',
+    '[{"t": "a", "c": "#3366ff"}]',
+    '[{"t": "a", "c": "#3366ff"}]',
+    '[{"t": "v", "i": true}, {"t": "3", "s": 0.7, "r": -0.245}, {"t": " = 5"}, {"t": "w", "i": true}, {"t": "n + ", "s": 0.7, "r": 0.385}, {"t": "m", "s": 0.7, "r": 0.385, "i": true}]',
+    '[{"t": "ab ", "b": true}, {"t": "cd ", "b": false, "i": false}, {"t": "ef", "b": false, "i": true}]',
+    '[{"t": "vπ", "i": true}]',
+    '[{"t": "2", "i": true}]',
+    '"∫ ~"',
+    "error: \\color[rgb]{}: not three values from 0 to 1",
+    "error: \\color[rgb]{.2 .4}: not three values from 0 to 1",
+    "error: \\color[rgb]{.2 .4 1 0}: not three values from 0 to 1",
+    "error: \\color[rgb]{.2 .4 1.5}: not three values from 0 to 1",
+    "error: \\color[rgb]{.2 -.4 1}: not three values from 0 to 1",
+    "error: \\color[rgb]{.2 nan 1}: not three values from 0 to 1",
+    "error: \\color[rgb]{.2, .4 1}: not three values from 0 to 1",
+    "error: \\color[rgb]{.2,,1}: not three values from 0 to 1",
+    "error: \\it cannot be the one character of a superscript or subscript",
+    "error: \\colorred is not supported (MATLAB's documented TeX markup only)",
+    "error: \\Itv is not supported (MATLAB's documented TeX markup only)",
+  ]);
+});
+
+test("MATLAB figures draw text as TeX (Interpreter 'tex'), 'none' as typed; unsupported LaTeX and bad markup refused, leaving nothing", async () => {
   const { notebookSession } = require("../src/notebook-session");
   const msgs: any[] = [];
   const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
@@ -79,7 +116,7 @@ test("MATLAB figures draw text as TeX (Interpreter 'tex'), 'none' as typed; 'lat
   const cells = [
     "close all; x = 0:0.1:6; plot(x, x.^2, x, sin(x)); title('f(x) = x^2 + \\alpha_1'); xlabel('\\theta (rad)'); legend('x^2', 'sin \\pi'); xticks([0 3 6]); xticklabels({'t_0', '$3$', '6'})",
     "plot(1:3); title('a_b \\alpha', 'Interpreter', 'none'); text(2, 2, 'x_{max}')",
-    "plot(1:3); try, title('ok', 'Interpreter', 'latex'), catch e, disp(e.message), end; title('still \\alpha'); disp(get(get(gca, 'Title'), 'Interpreter'))",
+    "plot(1:3); try, title('$\\sqrt{2}$', 'Interpreter', 'latex'), catch e, disp(e.message), end; title('still \\alpha'); disp(get(get(gca, 'Title'), 'Interpreter'))",
     "plot(1:3); n = numel(get(gca, 'Children')); try, text([1 2], [1 2], {'fine', '\\bogus'}), catch e, disp(e.message), end; disp(numel(get(gca, 'Children')) - n)",
     "try, legend('\\color{orange}a'), catch e, disp(e.message), end",
     "surf(peaks(5)); title('z = x^2'); zlabel('\\it z'); text(3, 3, 5, '\\pi')",
@@ -87,7 +124,7 @@ test("MATLAB figures draw text as TeX (Interpreter 'tex'), 'none' as typed; 'lat
     "surf(peaks(5)); text(linspace(1, 5, 2000), 3*ones(1, 2000), 0, repmat({'a^1b^1c^1d^1e^1f'}, 1, 2000));",
     "surf(peaks(5)); text(linspace(1, 5, 1500), 3*ones(1, 1500), 0, repmat({'a^1b^1c^1d^1e^1f'}, 1, 1500));",
     // (a refused legend leaves the lines and the old legend as they were)
-    "close all; h = plot(1:3); legend('original'); try, legend('\\bogus'), catch e, disp(e.message), end; try, legend('x', 'Interpreter', 'latex'), catch e, disp(e.message), end; fprintf('%s\\n', get(h, 'DisplayName')); disp(get(legend(), 'String'))",
+    "close all; h = plot(1:3); legend('original'); try, legend('\\bogus'), catch e, disp(e.message), end; try, legend('a_b', 'Interpreter', 'latex'), catch e, disp(e.message), end; fprintf('%s\\n', get(h, 'DisplayName')); disp(get(legend(), 'String'))",
     "close all; h = plot(1:3, 1:3, 1:3, 3:-1:1); legend('a', 'b'); try, legend('ok', '\\bad'), catch e, disp(e.message), end; fprintf('%s %s\\n', get(h(1), 'DisplayName'), get(h(2), 'DisplayName'))",
     // (\\fontsize's points as pixels in the 3-D view too, and a script in a font-size group; a stacked pair)
     "surf(peaks(5)); title('\\fontsize{15}x^2'); xlabel('a_1^2')",
@@ -105,7 +142,7 @@ test("MATLAB figures draw text as TeX (Interpreter 'tex'), 'none' as typed; 'lat
   assert.match(one, /aria-label="Plot: &quot;f\(x\) = x2 \+ α1&quot;/);
   assert.match(svg(2), />a_b \\alpha</);
   assert.match(svg(2), />x<tspan font-size="[\d.]+" dy="[\d.]+">max<\/tspan>/);
-  assert.equal(out(3), "The 'latex' interpreter is not supported in Sagebrush: use 'tex' (MATLAB's TeX markup) or 'none'.\ntex\n");
+  assert.equal(out(3), "LaTeX markup in '$\\sqrt{2}$': \\sqrt is not supported in Sagebrush\ntex\n");
   assert.match(svg(3), />still α</);
   assert.equal(out(4), "TeX markup in '\\bogus': \\bogus is not supported (MATLAB's documented TeX markup only)\n     0\n");
   assert.equal(out(5), "TeX markup in '\\color{orange}a': \\color{orange} is not supported (its color is not documented): use \\color[rgb]{r,g,b}\n");
@@ -118,7 +155,7 @@ test("MATLAB figures draw text as TeX (Interpreter 'tex'), 'none' as typed; 'lat
   assert.ok(svg(7) && !sceneOf(7), "22000 runs: the SVG alone");
   assert.equal(JSON.parse(sceneOf(8)).objects.filter((o: any) => o.type === "text").length, 1500);
   assert.equal(out(9), "TeX markup in '\\bogus': \\bogus is not supported (MATLAB's documented TeX markup only)\n"
-    + "The 'latex' interpreter is not supported in Sagebrush: use 'tex' (MATLAB's TeX markup) or 'none'.\noriginal\n    {'original'}\n");
+    + "LaTeX markup in 'a_b': _ is mathematics: write it between dollar signs, $...$ (or \\_ for an underscore)\noriginal\n    {'original'}\n");
   assert.equal(out(10), "TeX markup in '\\bad': \\bad is not supported (MATLAB's documented TeX markup only)\na b\n");
   const big = JSON.parse(sceneOf(11));
   assert.deepEqual(big.title, [{ t: "x", s: 1.3889 }, { t: "2", s: 0.9722, r: 0.5347 }]);

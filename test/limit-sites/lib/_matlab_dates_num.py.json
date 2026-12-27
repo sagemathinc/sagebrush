@@ -1,0 +1,17 @@
+{
+ "lib/_matlab_dates_num.py ::  :: \"\"\"MATLAB's numeric functions on datetime and duration arrays (design/matlab-datetime.md): sort, min, max, sums, means, #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "names of functions and of a text's words, no resource limit"
+ },
+ "lib/_matlab_dates_num.py ::  :: _extreme(\"max\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "names of functions and of a text's words, no resource limit"
+ },
+ "lib/_matlab_dates_num.py ::  :: for _n in (\"sum\", \"cumsum\", \"cummax\", \"cummin\"): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "names of functions and of a text's words, no resource limit"
+ }
+}

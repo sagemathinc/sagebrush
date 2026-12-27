@@ -298,6 +298,7 @@ class DoubleEndArrow(_Between):
 
 class _Written:
     """what a text arrow and a text box share: their text and its font"""
+    font_named = False
 
     def words(self):
         return {"String": _c(""), "Interpreter": _c("tex"), "FontName": _c("Helvetica"), "FontSize": 10.0, "FontWeight": _c("normal"),
@@ -316,7 +317,7 @@ class _Written:
             return True
         self.props[k] = new
         if k == "FontName":
-            self.named = True
+            self.font_named = True
         if self.made and k in ("String", "Interpreter"):
             try:
                 self.check_text()
@@ -372,7 +373,7 @@ class _Written:
             attrs += ' font-weight="bold"'
         if self.text("FontAngle") == "italic":
             attrs += ' font-style="italic"'
-        if self.__dict__.get("named"):
+        if self.font_named:
             f = self.text("FontName")
             attrs += ' font-family="%s"' % ("monospace" if f.lower() == "fixedwidth" else f)
         anchor, at = {"left": ("start", 0.0), "center": ("middle", 0.5), "right": ("end", 1.0)}[ha]

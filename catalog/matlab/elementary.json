@@ -59,9 +59,9 @@
   {
     "name": "floor",
     "kind": "function",
-    "signature": "Y = floor(X)",
+    "signature": "Y = floor(X)\nY = floor(d)\nY = floor(d, unit)",
     "summary": "Each element rounded down, toward negative infinity.",
-    "doc": "Complex values round their real and imaginary parts. Integer classes are unchanged.",
+    "doc": "Complex values round their real and imaginary parts. Integer classes are unchanged. A duration d is rounded to whole seconds, or to the `unit` `'seconds'`, `'minutes'`, `'hours'`, `'days'` or `'years'`.",
     "examples": [
       {
         "code": "floor([-2.5 2.5])",
@@ -169,9 +169,9 @@
   {
     "name": "round",
     "kind": "function",
-    "signature": "Y = round(X)\nY = round(X, n)\nY = round(X, n, type)",
+    "signature": "Y = round(X)\nY = round(X, n)\nY = round(X, n, type)\nY = round(___, TieBreaker=direction)\nY = round(d)\nY = round(d, unit)",
     "summary": "Each element rounded to the nearest integer, halves away from zero, or to n decimal places or n significant digits.",
-    "doc": "`n` > 0 rounds to n digits after the point, `n` < 0 to the left of it. `type` is `'decimals'` (the default) or `'significant'`. Complex values round their real and imaginary parts.",
+    "doc": "`n` > 0 rounds to n digits after the point, `n` < 0 to the left of it. `type` is `'decimals'` (the default) or `'significant'`. `TieBreaker` says where halves go: `'fromzero'` (the default), `'tozero'`, `'even'`, `'odd'`, `'plusinf'` or `'minusinf'`. Complex values round their real and imaginary parts. A duration d is rounded to whole seconds, or to the `unit` `'seconds'`, `'minutes'`, `'hours'`, `'days'` or `'years'`.",
     "examples": [
       {
         "code": "round([2.5 -1.4 3.75])",
@@ -182,12 +182,16 @@
         "expected": "\nans =\n\n    3.1400\n\n"
       },
       {
+        "code": "round([6.5 7.5 -6.5], TieBreaker=\"even\")",
+        "expected": "\nans =\n\n     6     8    -6\n\n"
+      },
+      {
         "code": "round(pi, 3, 'significant')",
         "expected": "\nans =\n\n    3.1400\n\n"
       }
     ],
     "differs": [
-      "The 'TieBreaker' option is refused (with an unclear message)."
+      "Tables and timetables are not supported."
     ],
     "status": "partial",
     "see_also": [
@@ -479,7 +483,7 @@
     "kind": "function",
     "signature": "z = complex(a, b)\nz = complex(x)",
     "summary": "A complex array from real and imaginary parts, or x made complex; complex even when its imaginary parts are all zero.",
-    "doc": "`complex(a, b)` is `a + bi` with the parts set as given, so a `-0` imaginary part keeps its sign. `a` and `b` are the same size, or one is a scalar. `complex(x)` of a real `x` is `x + 0i`; of a complex `x`, `x` itself. The result is complex (`isreal` is false) even when every imaginary part is zero. Single parts give a single result.",
+    "doc": "`complex(a, b)` is `a + bi` with the parts set as given, so a `-0` imaginary part keeps its sign. `a` and `b` are the same size, or one is a scalar. `complex(x)` of a real `x` is `x + 0i`; of a complex `x`, `x` itself. The result is complex (`isreal` is false) even when every imaginary part is zero. Single parts give a single result. An integer part gives a result of its class; the other is of that class too, or a double scalar.",
     "examples": [
       {
         "code": "z = complex(3, 4)",
@@ -492,10 +496,14 @@
       {
         "code": "complex([1+1i 2 -3i])",
         "expected": "\nans =\n\n   1.0000 + 1.0000i   2.0000 + 0.0000i   0.0000 - 3.0000i\n\n"
+      },
+      {
+        "code": "complex(int8([5 -6]), 9)",
+        "expected": "\nans =\n\n  1×2 int8 row vector\n\n    5 +    9i   -6 +    9i\n\n"
       }
     ],
     "differs": [
-      "Integer parts are refused: complex integers are not represented in Sagebrush.",
+      "Complex integers can be converted, compared, indexed, joined and shown; most other functions refuse them (arithmetic on them is an error in MATLAB too).",
       "Not yet checked against MATLAB: complex(a, b) with a complex a or b is refused (Sagebrush's identifier and message), and so is complex(z, []) for a complex z."
     ],
     "status": "partial",

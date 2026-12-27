@@ -1,15 +1,17 @@
-"""MATLAB's classdef value classes, for lib/_matlab.py: a class file's definition (src/matlab.ts emits it, with
+"""MATLAB's classdef classes, value and handle, for lib/_matlab.py: a class file's definition (src/matlab.ts emits it, with
 its methods and its properties' defaults as Python functions), its objects (_m.Obj), their construction, their
 properties' and methods' access, method dispatch, display, and the built-ins on objects.  Loaded with the first class
 file, or the first call of a built-in only objects have (properties, methods, isobject, isprop).
 
 What a class file uses that Sagebrush doesn't do yet is refused when the class loads, with a clear error, never
-ignored: superclasses (handle classes and inheritance), events, enumerations, property validation, Dependent and
-Abstract members, property get and set methods, and a method subsindex.
+ignored: property validation, Dependent members, property get and set methods, a handle class's own delete method,
+superclasses built into MATLAB other than handle and event.EventData, and a method subsindex.
 
 A class's own subsref and subsasgn are called where code outside the class indexes its objects ("a class's own indexing"
 below): once, with the whole chain, from the object on. What MathWorks' pages leave open there is refused (guard,
-count).
+count, and own for the methods of a superclass or a subclass).
+
+Events and listeners, enumerations' functions, and metaclass objects are in lib/_matlab_fn/language_classes.py.
 """
 
 import os as _os
@@ -22,7 +24,8 @@ class ClassDef:
     """a class: its name, its properties in order with their attributes, their defaults (evaluated once, when the
     class is first used), its constants, its methods by name (with their attributes), and its constructor"""
     __slots__ = ("name", "file", "props", "attrs", "defaults", "dvals", "consts", "cvals", "methods", "ctor_fn",
-                 "ctor", "folder_methods", "indexing")
+                 "ctor", "folder_methods", "indexing", "supers", "supercalls", "mro", "handle", "owner", "cattrs", "abstract",
+                 "abs_methods", "abs_props", "events", "enums", "members", "meta", "builtin")
 
     def __init__(self, name, file):
         self.name = name
@@ -38,6 +41,20 @@ class ClassDef:
         self.ctor = None
         self.folder_methods = set()
         self.indexing = set()    # which of subsref and subsasgn it has
+        self.supers = []         # its direct superclasses, ClassDefs (handle itself too)
+        self.supercalls = ()     # the superclasses whose constructors its own calls
+        self.mro = [self]        # itself, then every superclass
+        self.handle = False      # a handle class: an assignment shares the object
+        self.owner = {}          # an inherited property, method or event -> the class that defines it
+        self.cattrs = {}
+        self.abstract = False
+        self.abs_methods = {}    # the abstract methods left without a definition -> attributes
+        self.abs_props = {}
+        self.events = {}         # event -> attributes, inherited ones after its own
+        self.enums = []          # (member, function giving its constructor's arguments, attributes)
+        self.members = None      # member -> its object, once made
+        self.meta = {}           # its metaclass objects (language_classes.py)
+        self.builtin = False     # one of MATLAB's own
 
 
 _CLASSES = {}
@@ -88,25 +105,71 @@ def _refuse(cls, what):
     raise _err("%s: %s %s not supported in Sagebrush yet." % (cls, what, "are" if what.endswith("s") else "is"))
 
 
-def define(meta, methods, defaults):
+def _superclass(name, sup):
+    """the ClassDef of the superclass sup of class name"""
+    if sup == "handle" or sup == "event.EventData":
+        return _more().builtin_class(sup)
+    cd = find_class(sup)
+    if cd is None:
+        if sup in _m._B or "." in sup:
+            _refuse(name, "the superclass %s" % sup)
+        raise _err("Class '%s': no class file on the path defines its superclass '%s'." % (name, sup), "MATLAB:class:InvalidSuperClass")
+    if _true(cd.cattrs, "Sealed") or cd.enums or cd.builtin:
+        raise _err("Class '%s' is sealed: '%s' can't be derived from it." % (sup, name), "MATLAB:class:sealed")
+    return cd
+
+
+def find_class(name):
+    """the class called name, loaded if a file defines it, or None"""
+    f = _m._from_path(name)
+    return _m._CD_CTORS.get(f) if type(f) is Builtin else None
+
+
+def _more():
+    import _matlab_fn.language_classes as more
+    return more
+
+
+def define(meta, methods, defaults, enums=()):
     """the class a class file defines (src/matlab.ts's classFile): checked, then built"""
     name = meta["name"]
     for u in meta["later"]:
         _refuse(name, u["what"])
-    if meta["supers"]:
-        _refuse(name, "superclasses (handle classes and inheritance, classdef %s < %s)" % (name, " & ".join(meta["supers"])))
-    for a in ("Abstract", "InferiorClasses", "AllowedSubclasses"):
-        if _true(meta["attrs"], a) or (a != "Abstract" and _attr(meta["attrs"], a) is not None):
+    for a in ("InferiorClasses", "AllowedSubclasses"):
+        if _attr(meta["attrs"], a) is not None:
             _refuse(name, "the class attribute %s" % a)
     cd = ClassDef(name, meta["file"])
+    cd.cattrs = meta["attrs"]
+    cd.supers = [_superclass(name, x) for x in meta["supers"]]
+    cd.handle = any(x.handle for x in cd.supers)
+    if cd.handle and not all(x.handle for x in cd.supers):
+        _refuse(name, "deriving from a handle class and a value class together")
+    cd.supercalls = meta["supercalls"]
+    for x in cd.supercalls:
+        if x not in meta["supers"]:
+            raise _err("'%s' is not a direct superclass of class '%s', so its constructor can't be called there." % (x, name))
+    for e in meta["events"]:
+        if not cd.handle:
+            raise _err("%s: events can be defined only by a handle class (classdef %s < handle)." % (name, name))
+        if e["name"] in cd.events:
+            raise _err("Event '%s' is defined more than once in class '%s'." % (e["name"], name))
+        cd.events[e["name"]] = e["attrs"]
+    for m in enums:
+        if m[0] in [x[0] for x in cd.enums]:
+            raise _err("Enumeration member '%s' is defined more than once in class '%s'." % (m[0], name))
+        cd.enums.append(m)
     for p in meta["props"]:
         if p["validated"]:
             _refuse(name, "property validation (the size, class or validators of '%s')" % p["name"])
-        for a in ("Dependent", "Abstract"):
-            if _true(p["attrs"], a):
-                _refuse(name, "%s properties" % a)
-        if p["name"] in cd.attrs:
+        if _true(p["attrs"], "Dependent"):
+            _refuse(name, "Dependent properties")
+        if p["name"] in cd.attrs or p["name"] in cd.abs_props:
             raise _err("Property '%s' is defined more than once in class '%s'." % (p["name"], name))
+        if _true(p["attrs"], "Abstract"):
+            if p["name"] in defaults:
+                raise _err("The abstract property '%s' of class '%s' can't have a default value." % (p["name"], name))
+            cd.abs_props[p["name"]] = p["attrs"]
+            continue
         cd.attrs[p["name"]] = p["attrs"]
         if _true(p["attrs"], "Constant"):
             cd.consts.append(p["name"])
@@ -118,11 +181,11 @@ def define(meta, methods, defaults):
     # definition error, when the class is first used; a method file of the @-folder alone may share it)
     declared = [m[0] for m in methods] + [s["name"] for s in meta["sigs"]]
     for m in declared:
-        if m in cd.attrs:
+        if m in cd.attrs or m in cd.abs_props:
             raise _err("'%s' is already defined as a property in the '%s' class." % (m, name), "MATLAB:class:PropertyInUse")
     for mname, fn, attrs, _line, _col in methods:
         if _true(attrs, "Abstract"):
-            _refuse(name, "Abstract methods")
+            raise _err("The abstract method '%s' of class '%s' can't have a body." % (mname, name))
         if mname == name:
             cd.ctor_fn = fn
             continue
@@ -131,13 +194,100 @@ def define(meta, methods, defaults):
     sig_attrs = {s["name"]: s["attrs"] for s in meta["sigs"]}
     for s in meta["sigs"]:
         if _true(s["attrs"], "Abstract"):
-            _refuse(name, "Abstract methods")
+            cd.abs_methods[s["name"]] = s["attrs"]
         _note_indexing(cd, s["name"])
     _PENDING.append((cd, sig_attrs))
     return cd
 
 
 _PENDING = []
+
+
+def _same_access(cd, sup, what, name, a, b, *keys):
+    if any((_attr(a, k, "Access") or "public") != (_attr(b, k, "Access") or "public") for k in keys):
+        raise _err("Class '%s' must define the %s '%s' with the access it has in the superclass '%s'."
+                   % (cd.name, what, name, sup.name))
+
+
+def _inherit(cd):
+    """what class cd has from its superclasses, after its own: properties, constants, methods and events. Where MATLAB has
+    two members of one name (a private one of a superclass beside another), it is refused"""
+    def owner(c, n):
+        return c.owner.get(n, c)
+
+    own_methods, own_attrs, own_abs = dict(cd.methods), dict(cd.attrs), dict(cd.abs_methods)
+    for s in cd.supers:
+        for c in s.mro:
+            if c not in cd.mro:
+                cd.mro.append(c)
+            elif not c.builtin:
+                _refuse(cd.name, "inheriting class %s by two ways" % c.name)
+        for p in s.props + s.consts + list(s.abs_props):
+            a = s.attrs.get(p, s.abs_props.get(p))
+            if p in own_methods:
+                _refuse(cd.name, "a method with the name of a superclass's property ('%s')" % p)
+            if p in cd.attrs:
+                if p not in s.abs_props:
+                    if _get_access(s, p) == "private" and _set_access(s, p) == "private":
+                        _refuse(cd.name, "a property with the name of a superclass's private one ('%s')" % p)
+                    raise _err("Cannot define property '%s' in class '%s' because the property has already been defined in the "
+                               "superclass '%s'." % (p, cd.name, owner(s, p).name), "MATLAB:class:PropertyRedefined")
+                _same_access(cd, s, "property", p, cd.attrs[p], a, "GetAccess", "SetAccess")
+                continue
+            if p in s.abs_props:
+                cd.abs_props.setdefault(p, a)
+                continue
+            cd.attrs[p] = a
+            cd.owner[p] = owner(s, p)
+            (cd.consts if p in s.consts else cd.props).append(p)
+        for m, entry in s.methods.items():
+            level = _attr(entry[1], "Access") or "public"
+            if m in own_attrs:
+                _refuse(cd.name, "a property with the name of a superclass's method ('%s')" % m)
+            if m in cd.methods:
+                if cd.methods[m][0] is entry[0]:
+                    continue
+                if level == "private":
+                    _refuse(cd.name, "a method with the name of a superclass's private one ('%s')" % m)
+                if m not in own_methods:
+                    raise _err("Class '%s' must define the method '%s', which two of its superclasses define." % (cd.name, m))
+                if s.owner.get(m, s).builtin and not s.owner.get(m, s).name == "handle":
+                    _refuse(cd.name, "redefining the method %s" % m)
+                if _true(entry[1], "Sealed"):
+                    raise _err("Method '%s' in class '%s' conflicts with the superclass definition, which is Sealed."
+                               % (m, cd.name), "MATLAB:class:sealed")
+                _same_access(cd, s, "method", m, cd.methods[m][1], entry[1], "Access")
+                continue
+            cd.methods[m] = entry
+            cd.owner[m] = owner(s, m)
+        for m, a in s.abs_methods.items():
+            if m in own_methods:
+                _same_access(cd, s, "method", m, own_methods[m][1], a, "Access")
+            cd.abs_methods.setdefault(m, a)
+        for e, a in s.events.items():
+            if e in cd.events and cd.owner.get(e, cd) is not owner(s, e):
+                raise _err("Event '%s' of class '%s' is already defined in the superclass '%s'." % (e, cd.name, s.name))
+            cd.events[e] = a
+            cd.owner[e] = owner(s, e)
+        cd.indexing |= s.indexing
+    for m in list(cd.abs_methods):
+        if m in cd.methods:
+            if m in own_abs:
+                _refuse(cd.name, "an abstract method '%s' beside a definition of it" % m)
+            del cd.abs_methods[m]
+    for p in list(cd.abs_props):
+        if p in cd.attrs:
+            del cd.abs_props[p]
+    cd.abstract = _true(cd.cattrs, "Abstract") or bool(cd.abs_methods or cd.abs_props)
+    if cd.handle and "delete" in own_methods and not cd.builtin:
+        # (MATLAB also calls it when the last variable holding the object goes away, which Sagebrush can't tell)
+        _refuse(cd.name, "a handle class's own delete method (its destructor)")
+    for m, _f, _a in cd.enums:
+        if m in cd.methods or m in cd.attrs:
+            raise _err("Enumeration member '%s' of class '%s' has the name of a property or method." % (m, cd.name))
+    if cd.enums:
+        for m, f in _more().ENUM_METHODS.items():
+            cd.methods.setdefault(m, (f, {"Hidden": "true"}, False))
 
 
 def _note_indexing(cd, mname):
@@ -158,8 +308,8 @@ def guard(cd, mname, ctx=None):
 
 
 # (built-ins that pick an object array's elements one by one; whether MATLAB's do it with the class's subsref isn't known,
-# so they are refused for such a class; repelem too, by itself. reshape, permute, transposes and concatenation index nothing)
-_PICKING = ("repmat", "flip", "fliplr", "flipud", "rot90", "circshift", "num2cell")
+# so they are refused for such a class; repelem and num2cell too, by themselves. reshape, permute, transposes and concatenation index nothing)
+_PICKING = ("repmat", "flip", "fliplr", "flipud", "rot90", "circshift")
 _WATCHED = set()
 
 
@@ -183,13 +333,51 @@ def _outside(ctx, cd):
     return ctx != cd.name and ctx != cd.name + ">"
 
 
+def may(ctx, cd, name, attrs, *keys):
+    """whether code of context ctx has the access that attrs, of class cd's member name (an inherited one's defining class
+    counts), gives for the first of keys: public; protected, the class and its subclasses; private and immutable, the
+    class; a list of classes, ?A or {?A, ?B}, the class, those and their subclasses"""
+    level = _attr(attrs, *keys) or "public"
+    if level == "public":
+        return True
+    owner = cd.owner.get(name, cd)
+    if not _outside(ctx, owner):
+        return True
+    if ctx is None or level == "private" or level == "immutable" or level == "{}":
+        return False
+    asks = _CLASSES.get(ctx.rstrip(">"))
+    if asks is None:
+        return False
+    if level == "protected":
+        return owner in asks.mro
+    if level[0] in "?{":
+        listed = [x.strip() for x in level.strip("{}").replace("?", "").split(",")]
+        return any(c.name.lower() in listed for c in asks.mro)
+    raise _err("Sagebrush does not know the access '%s' of '%s' in class '%s'." % (level, name, cd.name))
+
+
 # ------------------------------------------------------------------ a class's own indexing (subsref, subsasgn, end)
+
+def _asking():
+    """the class whose file has the MATLAB code that is running, a method or a function in one, else None"""
+    f = _m._sys._getframe(1)
+    while f is not None and f.f_code.co_filename.endswith(".py"):
+        f = f.f_back
+    name = f.f_globals.get("__name__") if f is not None else None
+    return _CLASSES.get(name[14:]) if type(name) is str and name.startswith("_matlab_class_") else None
+
 
 def own(cd, mname, ctx=None):
     """whether indexing an object of class cd calls the class's own method mname, subsref or subsasgn. In the class's
     methods, and in the other functions of their files (ctx, the class the code is in, or "Name>"), indexing is the
-    built-in one"""
-    return mname in cd.indexing and _outside(ctx, cd)
+    built-in one. In those of one of its superclasses or subclasses it is refused: which it is there isn't known"""
+    if mname not in cd.indexing or not _outside(ctx, cd):
+        return False
+    # (a class that has no such method itself doesn't give its name with x(k) and x{k}: src/matlab.ts ownIndex)
+    asks = _CLASSES.get(ctx.rstrip(">")) if ctx else _asking()
+    if asks is not None and asks is not cd and (asks in cd.mro or cd in asks.mro):
+        _refuse(cd.name, "overloaded indexing (the method %s) in the methods of class %s, a superclass or a subclass of it," % (mname, asks.name))
+    return True
 
 
 def paren(obj, args, nargout, ctx=None):
@@ -383,7 +571,7 @@ def peek_own(base, path, ctx, how):
         if (type(cur) is Obj or type(cur) is ObjArr) and cur.cls.indexing and _outside(ctx, cur.cls):
             if how != "end":
                 return None
-            if "subsref" in cur.cls.indexing:
+            if own(cur.cls, "subsref", ctx):
                 return value(_m.Pend(cur, list(path[i:])))
         cur = _m.peek(cur, [level], ctx, "own")
         if cur is None:
@@ -624,6 +812,7 @@ def load(name, path, body, function_file):
                 cd.folder_methods.add(mname)
     qual = name
     cd.name = cd.name if "." not in qual else qual
+    _inherit(cd)
     _CLASSES[cd.name] = cd
 
     def construct(nargout, *args):
@@ -648,27 +837,88 @@ def _defaults(cd):
         vals = {}
         for p in cd.props + cd.consts:
             f = cd.defaults.get(p)
+            o = cd.owner.get(p)
+            if o is not None:
+                # (an inherited one's: the superclass's own value, so that a default that is a handle is one object)
+                d = _defaults(o)
+                vals[p] = d[p] if p in d else o.cvals[p]
+                continue
             vals[p] = f() if f is not None else _m._empty_double()
         cd.cvals = {p: vals[p] for p in cd.consts}
         cd.dvals = {p: vals[p] for p in cd.props}
     return cd.dvals
 
 
+def new(cd):
+    """an object of class cd with its properties' defaults, no constructor run"""
+    return Obj(cd, {k: _m.cp(v) for k, v in _defaults(cd).items()})
+
+
 def _construct(cd, args):
     """Name(args): an object with the defaults, then the constructor run with it as its output"""
-    obj = Obj(cd, {k: _m.cp(v) for k, v in _defaults(cd).items()})
+    if cd.enums:
+        return _more().to_member(cd, args)
+    if cd.abstract:
+        what = [n for n in list(cd.abs_methods) + list(cd.abs_props)]
+        raise _err("Class '%s' is abstract%s: it can't be instantiated." % (
+            cd.name, " (it leaves %s undefined)" % ", ".join("'%s'" % n for n in what) if what else ""), "MATLAB:class:abstract")
+    return _init(cd, new(cd), args)
+
+
+def _init(cd, obj, args):
+    """class cd's constructor, run on obj, an object of cd or of a subclass; before it, those of the superclasses it
+    doesn't call itself, with no arguments. Without a constructor, the arguments are the first superclass's"""
+    ups = [s for s in cd.supers if not s.builtin]
     if cd.ctor_fn is None:
-        if args:
+        if args and not ups:
             raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+        for k, s in enumerate(ups):
+            obj = _init(s, obj, args if k == 0 else ())
         return obj
+    for s in ups:
+        if s.name not in cd.supercalls:
+            obj = _init(s, obj, ())
     _STACK.append(obj)
     try:
         r = cd.ctor_fn.call(1, list(args))
     finally:
         _STACK.pop()
-    if type(r) is not Obj or r.cls is not cd:
+    if type(r) is not Obj or r.cls is not obj.cls or cd.handle and r is not obj:
         raise _err("The constructor of class '%s' must return an object of the class." % cd.name)
     return r
+
+
+def super_(ctx, word, sup, obj):
+    """obj@Super (obj: the object the constructor of class ctx is making) or method@Super, in a method of class ctx, as
+    a callable"""
+    cd = _CLASSES.get(ctx)
+    if cd is None:
+        raise _err("%s@%s: a superclass is called only in a class's methods." % (word, sup))
+    s = next((c for c in cd.mro[1:] if c.name == sup), None)
+    if s is None:
+        raise _err("'%s' is not a superclass of class '%s'." % (sup, ctx))
+    if obj is not None:
+        def init(nargout, *args):
+            if s.builtin:
+                if args:
+                    raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+                return obj if nargout else NOVAL
+            r = _init(s, obj, args)
+            if r is not obj:
+                # (a value object the constructor returned as another copy: its values are obj's)
+                obj.props.update(r.props)
+            return obj if nargout else NOVAL
+        return Builtin(init, "%s@%s" % (word, sup), (0, None))
+    if word == "subsref" or word == "subsasgn":
+        # (which indexing the superclass's method then makes of an object with a method of its own isn't documented)
+        _refuse(cd.name, "%s@%s, a superclass's overloaded indexing," % (word, sup))
+    m = s.methods.get(word)
+    if m is None or s.owner.get(word, s).builtin:
+        if word in s.abs_methods:
+            raise _err("The method '%s' of class '%s' is abstract: it can't be called." % (word, sup))
+        raise _err("Sagebrush does not support %s@%s: class '%s' defines no method '%s'." % (word, sup, sup, word))
+    _check_method(s, word, m[1], ctx)
+    return m[0]
 
 
 def constructing():
@@ -690,14 +940,39 @@ def _bound(fn, obj, name):
     return Builtin(lambda nargout, *a: fn.call(nargout, [obj] + list(a)), name, (0, None))
 
 
+def method_handle(obj, name, ctx):
+    """@obj.method: what @(varargin) obj.method(varargin{:}) is, obj being the object the variable holds now"""
+    if type(obj) is not Obj or name.count(".") != 1:
+        return _m.handle(name)
+    obj, m = _m.cp(obj), name.split(".")[1]
+    return _m.Anon(lambda nargout, *a: _m.mfield(obj, m, ctx).call(nargout, list(a)), "@(varargin)%s(varargin{:})" % name, 1 << 30)
+
+
 def _check_get(cd, name, ctx):
-    if _get_access(cd, name) != "public" and _outside(ctx, cd):
+    if not may(ctx, cd, name, cd.attrs.get(name, {}), "GetAccess", "Access"):
         raise _err("No public property '%s' for class '%s'." % (name, cd.name), "MATLAB:class:GetProhibited")
 
 
 def _check_method(cd, name, attrs, ctx):
-    if (_attr(attrs, "Access") or "public") != "public" and _outside(ctx, cd):
+    if not may(ctx, cd, name, attrs, "Access"):
         raise _err("Cannot access method '%s' in class '%s'." % (name, cd.name), "MATLAB:class:MethodRestricted")
+
+
+class Lazy:
+    """a property's value found when it is read: a metaclass object's (language_classes.py)"""
+    __slots__ = ("f",)
+
+    def __init__(self, f):
+        self.f = f
+
+    def get(self, obj, name):
+        v = obj.props[name] = self.f()
+        return v
+
+
+# (the class whose code called a method last, for those that are MATLAB's own: notify and addlistener check an event's
+# access with it)
+CALLER = [None]
 
 
 def get(obj, name, ctx, call, built=False):
@@ -709,8 +984,11 @@ def get(obj, name, ctx, call, built=False):
         if p is not None:
             return value(p) if call else p
     if name in obj.props:
+        if obj.aux is not None and "deleted" in obj.aux:
+            raise _err("Invalid or deleted object.", "MATLAB:class:InvalidHandle")
         _check_get(cd, name, ctx)
-        return obj.props[name]
+        v = obj.props[name]
+        return v.get(obj, name) if type(v) is Lazy else v
     if name in cd.consts:
         _check_get(cd, name, ctx)
         _defaults(cd)
@@ -719,6 +997,7 @@ def get(obj, name, ctx, call, built=False):
     if m is not None:
         fn, attrs, static = m
         _check_method(cd, name, attrs, ctx)
+        CALLER[0] = ctx
         if static:
             return fn.call(1, []) if call else fn
         return fn.call(1, [obj]) if call else _bound(fn, obj, name)
@@ -731,6 +1010,9 @@ def default_object(cd):
     old = _m._CD_CTX[:]
     _m._CD_CTX[:] = [None, False]
     try:
+        if cd.enums:
+            # (an enumeration's default member, its first)
+            return _m.cp(_more().members(cd)[cd.enums[0][0]])
         return _construct(cd, ())
     finally:
         _m._CD_CTX[:] = old
@@ -752,6 +1034,7 @@ def get_array(arr, name, ctx, call, built=False):
     if m is not None:
         fn, attrs, static_ = m
         _check_method(cd, name, attrs, ctx)
+        CALLER[0] = ctx
         if static_:
             return fn.call(1, []) if call else fn
         return fn.call(1, [arr]) if call else Builtin(lambda nargout, *a: fn.call(nargout, [arr] + list(a)), name, (0, None))
@@ -776,6 +1059,8 @@ def static(cd, name, call, ctx=None):
         _check_get(cd, name, ctx)
         _defaults(cd)
         return cd.cvals[name]
+    if any(m[0] == name for m in cd.enums):
+        return _more().members(cd)[name]
     m = cd.methods.get(name)
     if m is not None and m[2]:
         _check_method(cd, name, m[1], ctx)
@@ -793,17 +1078,55 @@ def set_member(obj, name, path, i, v, ctx, making=False):
             raise _err("Unable to set the '%s' property of class '%s' because it is read-only." % (name, cd.name),
                        "MATLAB:class:SetProhibited")
         raise _err("Unrecognized property '%s' for class '%s'." % (name, cd.name), "MATLAB:noPublicFieldForClass")
+    aux = obj.aux
+    if aux is not None:
+        if "deleted" in aux:
+            raise _err("Invalid or deleted object.", "MATLAB:class:InvalidHandle")
+        if "enum" in aux and not cd.handle:
+            raise _err("You cannot set the read-only property '%s' of %s." % (name, cd.name), "MATLAB:class:SetProhibited")
+    if i < len(path) - 1 and _through(obj, name, path, i, v, ctx):
+        return obj
     acc = _set_access(cd, name)
     # (SetAccess = immutable: set by the constructor's own statements alone, not by a method it calls)
-    if acc != "public" and _outside(ctx, cd) or acc == "immutable" and not making:
+    if acc == "immutable" and making and name in cd.owner and _outside(ctx, cd.owner[name]):
+        # (the page says "in the constructor", not whether a subclass's counts)
+        _refuse(cd.name, "setting a superclass's immutable property ('%s') in the constructor" % name)
+    if acc != "public" and not may(ctx, cd, name, cd.attrs.get(name, {}), "SetAccess", "Access") or acc == "immutable" and not making:
         raise _err("Unable to set the '%s' property of class '%s' because it is read-only." % (name, cd.name),
                    "MATLAB:class:SetProhibited")
-    if i == len(path) - 1:
-        obj.props[name] = v
-    else:
+    if i < len(path) - 1:
         cur = obj.props[name]
-        obj.props[name] = _m._asg(cur, path, i + 1, v)
+        if aux is not None and "listeners" in aux:
+            # (a PreSet listener sees the value before the change)
+            cur = _m.cp(cur)
+        v = _m._asg(cur, path, i + 1, v)
+    if aux is not None and "listeners" in aux:
+        _more().set_observed(obj, name, v)
+    else:
+        obj.props[name] = v
     return obj
+
+
+def _through(obj, name, path, i, v, ctx):
+    """obj.name.x = v and obj.name(k).x = v where obj.name holds handles: the object they refer to changes, not obj,
+    whose property only has to be readable. False when it is not that"""
+    cur = obj.props[name]
+    if type(cur) is Obj and cur.cls.handle and path[i + 1][0] == "f":
+        _check_get(obj.cls, name, ctx)
+        if _m._asg(cur, path, i + 1, v) is not cur:
+            _refuse(cur.cls.name, "a method subsasgn that returns another object than the handle it is given")
+        return True
+    if type(cur) is ObjArr and cur.cls.handle and i + 2 < len(path) and path[i + 1][0] == "p" and path[i + 2][0] == "f" and \
+            not own(cur.cls, "subsasgn", ctx):
+        _check_get(obj.cls, name, ctx)
+        try:
+            one = _m.index(cur, path[i + 1][1], True)
+        except _m.MatlabError:
+            return False
+        if type(one) is Obj:
+            _m._asg(one, path, i + 2, v)
+            return True
+    return False
 
 
 # ------------------------------------------------------------------ dispatch
@@ -825,6 +1148,7 @@ def dispatcher(name, top, imports, cls=None):
                     if m is not None and not m[2]:
                         # (a private method: only in its class's own methods, cls)
                         _check_method(a.cls, name, m[1], cls)
+                        CALLER[0] = cls
                         return m[0].call(nargout, list(args))
                     break
             return _m._fn_tail(name, top, imports).call(nargout, list(args))
@@ -851,6 +1175,12 @@ def blocks(obj):
     cd = obj.cls
     names = _public(cd)
     short = cd.name.split(".")[-1]
+    if type(obj) is Obj and obj.aux is not None and "deleted" in obj.aux:
+        return ["  handle to deleted %s" % short], []
+    if cd.enums or cd.builtin:
+        r = _more().blocks(obj)
+        if r is not None:
+            return r
     if type(obj) is ObjArr:
         # (an array: its size and class, then its properties' names, as MATLAB shows it)
         head = "  %s %s array with %s" % (_m._dimstr(obj.shape), short, "properties:" if names else "no properties.")
@@ -861,16 +1191,34 @@ def blocks(obj):
 
 
 def isa(obj, n):
-    return n == obj.cls.name
+    return any(c.name == n for c in obj.cls.mro)
+
+
+def brief(obj, in_cell):
+    """an enumeration's member as a field's value in a display: its name"""
+    if in_cell:
+        raise _err("Sagebrush does not display an enumeration member in a cell array yet.")
+    return obj.aux["enum"]
+
+
+def equal(a, b):
+    """a == b where one is an object of a handle class or an enumeration's member (or an array of them): the elements'
+    comparison; None when neither is, or a class has its own eq or ne"""
+    for v in (a, b):
+        if type(v) is Obj or type(v) is ObjArr:
+            if not (v.cls.handle or v.cls.enums) or "eq" in v.cls.methods or "ne" in v.cls.methods:
+                return None
+    return _more().equal(a, b)
 
 
 def _class_of(x, fname):
     if type(x) is Obj:
         return x.cls
+    if type(x) is ObjArr:
+        return x.cls
     if _m._istext(x):
         n = _m._text(x)
-        f = _m.fn(n)
-        cd = _m._CD_CTORS.get(f)
+        cd = _more().BUILTIN.get(n) or find_class(n)
         if cd is not None:
             return cd
         raise _err("%s: '%s' is not a class." % (fname, n))
@@ -891,21 +1239,29 @@ def properties_(nargout, x):
 
 def _method_names(cd):
     """(the instance methods with the constructor, the static methods), each sorted, public ones"""
-    pub = [(n, s) for n, (f, a, s) in cd.methods.items() if (_attr(a, "Access") or "public") == "public"]
+    pub = [(n, s) for n, (f, a, s) in cd.methods.items() if (_attr(a, "Access") or "public") == "public"
+           and f not in _more().ENUM_METHODS.values()]
     inst = sorted([n for n, s in pub if not s] + [cd.name.split(".")[-1]])
     stat = sorted([n for n, s in pub if s])
     return inst, stat
 
 
-def methods_(nargout, x):
+def methods_(nargout, x, *opts):
+    if opts:
+        if len(opts) > 1 or not _m._istext(opts[0]) or _m._text(opts[0]).lower() != "-full":
+            raise _m._err("methods: the only option is '-full'.")
+        # (its page shows signatures, but not the rule for the names and classes in them)
+        raise _m._err("methods: '-full' (the methods' signatures and attributes) is not supported in Sagebrush; methods without it gives their names.")
     cd = _class_of(x, "methods")
     if cd is None:
         if nargout >= 1:
             return Cell([], (0, 1))
         return NOVAL
     inst, stat = _method_names(cd)
+    if cd.handle and nargout < 1:
+        raise _err("Sagebrush does not print the methods of a handle class yet: use m = methods('%s')." % cd.name)
     if nargout >= 1:
-        names = sorted(inst + stat)
+        names = sorted(set(inst + stat) | (_more().HANDLE_METHODS if cd.handle else set()))
         return Cell([Char(n) for n in names], (len(names), 1))
     w = max(len(n) for n in inst + stat) + 2
     out = "\nMethods for class %s:\n\n%s\n\n" % (cd.name.split(".")[-1], "".join(n.ljust(w) for n in inst))
@@ -950,13 +1306,30 @@ def to_struct(obj):
 def isequal(a, b, eq):
     """two objects are equal when of the same class with equal properties (eq: the elements' comparison); two arrays
     of them, when of one size with equal elements"""
+    for x, y in ((a, b), (b, a)):
+        if type(x) in (Obj, ObjArr) and x.cls.enums and type(y) not in (Obj, ObjArr):
+            return _more().equal_text(x, y)
     if type(a) is ObjArr or type(b) is ObjArr:
         if type(a) is not ObjArr or type(b) is not ObjArr or a.cls is not b.cls or tuple(a.shape) != tuple(b.shape):
             return False
         return all(isequal(x, y, eq) for x, y in zip(a.a, b.a))
     if type(a) is not Obj or type(b) is not Obj or a.cls is not b.cls:
         return False
-    return all(eq(a.props[k], b.props[k]) for k in a.props)
+    if not a.cls.handle:
+        return a.aux == b.aux and all(eq(a.props[k], b.props[k]) for k in a.props)
+    # (handles: one object, or two whose properties are equal; objects that refer to each other, compared once)
+    if a is b:
+        return True
+    if (id(a), id(b)) in _COMPARING:
+        return True
+    _COMPARING.append((id(a), id(b)))
+    try:
+        return all(eq(a.props[k], b.props[k]) for k in a.props)
+    finally:
+        _COMPARING.pop()
+
+
+_COMPARING = []
 
 
 # ---------------------------------------------------------------- arrays of objects (_m.ObjArr), loaded with classes
@@ -966,6 +1339,8 @@ def objs(cls, a, shape):
     """objects of class cls as one MATLAB value: an Obj when there is one, 1-by-1"""
     if len(a) == 1 and tuple(_m._canon_dims(shape)) == (1, 1):
         return a[0]
+    if a and cls.name == "matlab.metadata.MetaData" and all(x.cls is a[0].cls for x in a):
+        cls = a[0].cls   # (metaclass objects of one kind, picked from an array of several)
     return ObjArr(cls, a, shape)
 
 
@@ -978,6 +1353,9 @@ _OBJ_ELEMENT_BYTES = 256
 def _object_bytes(obj):
     """an object's estimated memory here: its shell, and each property's value as a cell element holding it"""
     n = _OBJ_ELEMENT_BYTES
+    if obj.cls.handle:
+        # (a copy is the handle alone)
+        return n
     for v in obj.props.values():
         t = type(v)
         n += _value_bytes(v) if t is Obj or t is ObjArr else _m._CELL_ELEMENT_BYTES + _value_bytes(v)
@@ -1031,6 +1409,9 @@ def resize_array(cur, o, nw, total, filled=None):
             stride *= n
         sets = f[~old]
         gap -= int(sets.size)
+    if gap and cur.cls.handle and not cur.cls.enums and any(c.ctor_fn is not None for c in cur.cls.mro):
+        # (each place gets an object of its own; how often the constructor runs for them isn't known)
+        _refuse(cur.cls.name, "growing an array of handles by more than the elements assigned")
     dflt = default_object(cur.cls) if gap else None
     if gap:
         # (the gap's copies, and what the growth makes for the whole array: its new list of total slots and
@@ -1045,7 +1426,8 @@ def resize_array(cur, o, nw, total, filled=None):
     if gap:
         # (a gap slot gets its own copy of the default; a slot the assignment sets is left for it)
         skip = set(sets.tolist()) if sets is not None else ()
-        items = [_m.cp(dflt) if x is None and k not in skip else x for k, x in enumerate(items)]
+        own = cur.cls.handle and not cur.cls.enums
+        items = [(new(cur.cls) if own else _m.cp(dflt)) if x is None and k not in skip else x for k, x in enumerate(items)]
     return ObjArr(cur.cls, items, tuple(nw))
 
 

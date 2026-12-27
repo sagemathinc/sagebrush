@@ -113,10 +113,10 @@ let refusedName = "";
 try { libChunks({ "core.py": "", "_matlab_fn/realpow.py": "" }, { py: rec({ "py|core": mod("core.py") }) }, "b"); } catch (e) { refusedName = String(e.message); }
 ok(/_matlab_fn\/realpow\.py: the name must be <subject>_<area>\.py/.test(refusedName), "a file of _matlab_fn without a subject is refused: " + refusedName);
 // (the files of an area, MATLAB_AREAS: a group of their own, not matlab-more nor their subject's; one of a start stays there)
-const areas = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_classdef.py": "", "_matlab_datetime.py": "", "_matlab_hdf5.py": "", "_matlab_hdf5x.py": "", "_matlab_tex.py": "",
+const areas = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_validate.py": "", "_matlab_classdef.py": "", "_matlab_datetime.py": "", "_matlab_hdf5.py": "", "_matlab_hdf5x.py": "", "_matlab_tex.py": "",
   "_matlab_fn/_hdf5.py": "", "_matlab_fn/_other.py": "", "_matlab_fn/files_fits.py": "", "_matlab_fn/files_fitsx.py": "", "_matlab_fn/files_netcdf.py": "", "_matlab_fn/time_a.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py"), "py|_matlab_tex": mod("_matlab_tex.py") }) }, "b").manifest;
-const wantAreas = { "_matlab.py": "matlab", "_matlab_classdef.py": "matlab-classdef", "_matlab_datetime.py": "matlab-dates", "_matlab_fn/_hdf5.py": "matlab-hdf5", "_matlab_fn/_other.py": "matlab-more",
+const wantAreas = { "_matlab.py": "matlab", "_matlab_classdef.py": "matlab-classdef", "_matlab_validate.py": "matlab-validate", "_matlab_datetime.py": "matlab-dates", "_matlab_fn/_hdf5.py": "matlab-hdf5", "_matlab_fn/_other.py": "matlab-more",
   "_matlab_fn/files_fits.py": "matlab-fits", "_matlab_fn/files_fitsx.py": "matlab-fn-files", "_matlab_fn/files_netcdf.py": "matlab-hdf5", "_matlab_fn/time_a.py": "matlab-dates", "_matlab_hdf5.py": "matlab-hdf5",
   "_matlab_hdf5x.py": "matlab-more", "_matlab_tex.py": "matlab", "core.py": "core" };
 ok(Object.keys(areas.files).length === Object.keys(wantAreas).length && Object.entries(wantAreas).every(([f, g]) => areas.files[f] === g) && !areas.modes.matlab.some((g) => g !== "core" && g !== "matlab"),

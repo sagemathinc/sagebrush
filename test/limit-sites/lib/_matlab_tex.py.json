@@ -1,0 +1,67 @@
+{
+ "lib/_matlab_tex.py ::  :: \"circ\": \"\\u2218\", \"bullet\": \"\\u2219\", \"cap\": \"\\u2229\", \"cup\": \"\\u222a\", \"wedge\": \"\\u2227\", \"land\": \"\\u2227\", \"vee\": \"\\u2228\", #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a word of LaTeX's or a name (cap, max, delimiter), no limit"
+ },
+ "lib/_matlab_tex.py ::  :: \"max min Pr sec sin sinh sup tan tanh\").split()], liminf=\"lim\\u2009inf\", limsup=\"lim\\u2009sup\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a word of LaTeX's or a name (cap, max, delimiter), no limit"
+ },
+ "lib/_matlab_tex.py ::  :: _LIMITS = (\"sum\", \"prod\", \"det\", \"gcd\", \"inf\", \"lim\", \"liminf\", \"limsup\", \"max\", \"min\", \"Pr\", \"sup\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a word of LaTeX's or a name (cap, max, delimiter), no limit"
+ },
+ "lib/_matlab_tex.py :: _Latex.delimited :: \"\"\"\\\\left( ... \\\\right): the delimiters in their usual size, right for one line of symbols\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a word of LaTeX's or a name (cap, max, delimiter), no limit"
+ },
+ "lib/_matlab_tex.py :: _Latex.delimited :: def delimited(self, t, i, atoms, font, script, style, display): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a word of LaTeX's or a name (cap, max, delimiter), no limit"
+ },
+ "lib/_matlab_tex.py :: _Latex.delimited :: first, i = delimiter(i) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a word of LaTeX's or a name (cap, max, delimiter), no limit"
+ },
+ "lib/_matlab_tex.py :: _Latex.delimited :: second, i = delimiter(i) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a word of LaTeX's or a name (cap, max, delimiter), no limit"
+ },
+ "lib/_matlab_tex.py :: _Latex.delimited.delimiter :: def delimiter(i): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a word of LaTeX's or a name (cap, max, delimiter), no limit"
+ },
+ "lib/_matlab_tex.py :: _Latex.delimited.delimiter :: self.err(\"\\\\left or \\\\right with no delimiter\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a word of LaTeX's or a name (cap, max, delimiter), no limit"
+ },
+ "lib/_matlab_tex.py :: _Latex.delimited.delimiter :: self.err(\"\\\\left or \\\\right with no delimiter\") #1": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a word of LaTeX's or a name (cap, max, delimiter), no limit"
+ },
+ "lib/_matlab_tex.py :: _Latex.math :: i = self.delimited(t, i, atoms, font, script, style, display) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a word of LaTeX's or a name (cap, max, delimiter), no limit"
+ },
+ "lib/_matlab_tex.py :: _Latex.math :: surrounding text's, for \\\\text; whole False: in a fraction or in delimiters, where no other fraction fits\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a word of LaTeX's or a name (cap, max, delimiter), no limit"
+ },
+ "lib/_matlab_tex.py :: _Latex.scripts :: if display and base[2] in _LIMITS: #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a word of LaTeX's or a name (cap, max, delimiter), no limit"
+ }
+}

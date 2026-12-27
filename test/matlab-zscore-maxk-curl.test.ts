@@ -139,7 +139,7 @@ test("divergence and curl: 2-D and 3-D, with coordinates or the default grid, un
   ].join("\n"));
 });
 
-test("writematrix: comma-separated long g, NaN empty, a delimiter, append, no extension adds .txt, N-d columns; spreadsheets refused", () => {
+test("writematrix: comma-separated long g, NaN empty, a delimiter, append, no extension adds .txt, N-d columns; .ods refused", () => {
   const r = run([
     "writematrix([1 2.5 NaN; -Inf pi 1e20], 'm.csv')",
     "writematrix(int8([1 -2; 3 4]), 'i.txt', 'Delimiter', 'tab')",
@@ -151,11 +151,11 @@ test("writematrix: comma-separated long g, NaN empty, a delimiter, append, no ex
     // (NaN and -0 as written, and long g's rounding, as MATLAB R2026b wrote them, observed 2026-11-21)
     "writematrix([pi 1e20 -0; NaN Inf -Inf; 1/3 123456789012345678 1e-5], 'o.csv')",
     "writematrix(single([NaN -0 1]), 'os.csv')",
-    "try, writematrix(1, 'x.xlsx'), catch e, disp(e.message), end",
+    "try, writematrix(1, 'x.ods'), catch e, disp(e.message), end",
     "try, writematrix('ab', 'c.csv'), catch e, disp(e.message), end",
   ].join("\n"));
   assert.equal(r.status, 0, r.err);
-  assert.equal(r.out, "writematrix: spreadsheet files are not supported in Sagebrush; write a .csv file instead.\n" +
+  assert.equal(r.out, "writematrix: a spreadsheet file is written as .xlsx, .xlsm or .xls in Sagebrush, not '.ods'.\n" +
     "writematrix: only numeric and logical arrays are supported in Sagebrush, not char.\n");
   const f = (n: string) => readFileSync(join(r.dir, n), "utf8");
   assert.equal(f("m.csv"), "1,2.5,NaN\n-Inf,3.14159265358979,1e+20\n");

@@ -1,8 +1,8 @@
 """MATLAB's atan2d, cart2sph, sph2cart, ipermute, shiftdim, strjust, strvcat, rms, rmse, iqr, polyarea, inpolygon,
 topkrows, uniquetol, ismembertol, findgroups, splitapply, pagemtimes, pagetranspose, pagectranspose, swapbytes, rgb2hsv,
-hsv2rgb, bitget, bitset and bitcmp, for lib/_matlab.py.  Loaded lazily: lib/_matlab.py registers each name as a stub
-that imports this module the first time one of them is called (so it is in the lazy matlab-more chunk,
-web/lib-chunks.mts); importing it registers the real built-ins over the stubs.
+hsv2rgb, getfield, setfield, orderfields, num2cell, cell2struct, bitget, bitset, bitcmp and idivide, for lib/_matlab.py.
+Loaded lazily: lib/_matlab.py registers each name as a stub that imports this module the first time one of them is called
+(so it is in the lazy matlab-more chunk, web/lib-chunks.mts); importing it registers the real built-ins over the stubs.
 """
 
 import math as _math
@@ -11,7 +11,7 @@ import numpy as np
 
 import _matlab as _m
 from _matlab import (_bs, _bi, _err, _box, _arr, _farr, _scalar, _istext, _text, _dims, _numel, _isnumlike,
-    _isinstance_num, class_, Cell, Char, Str, StrArr, Sparse)
+    _isinstance_num, class_, Cell, Char, Str, StrArr, Sparse, Struct)
 
 
 def _call(name, *args, nargout=1):
@@ -858,6 +858,144 @@ def hsv2rgb_(c):
     return back(np.stack(out, axis=1))
 
 
+@_bs("getfield")
+def getfield_n(s, *path):
+    cur = s
+    for p in path:
+        if type(p) is Cell:
+            # (a map's key, which ':' can be)
+            cur = _m.paren(cur, list(p.a)) if type(cur) is _m.MapObj else _m.index(cur, list(p.a))
+        else:
+            cur = _m.field(cur, _text(p))
+    return _m.cp(cur)
+
+
+@_bs("setfield")
+def setfield_n(s, *args):
+    *path, v = args
+    steps = [("p", list(p.a)) if type(p) is Cell else ("f", _text(p)) for p in path]
+    return _m.assign(_m.cp(s), steps, _m.cp(v))
+
+
+@_bi("orderfields")
+def orderfields_n(nargout, s, order=None):
+    r = _orderfields(s, order)
+    if nargout < 2:
+        return r
+    # ([S, P] = orderfields(...): P, a column, gives each new field's position in S, orderfields's page)
+    P = [float(s.fields.index(f) + 1) for f in r.fields]
+    return [r, _box(np.array(P).reshape((1, len(P))))]
+
+
+def _orderfields(s, order):
+    r = _m.cp(s)
+    if order is None:
+        r.fields = sorted(r.fields)
+        return r
+    # (another structure's field order, every name once, or a permutation of the
+    # positions: anything else would drop or repeat fields, so it is refused)
+    if type(order) is Struct:
+        new = list(order.fields)
+        if sorted(new) != sorted(s.fields):
+            raise _err("orderfields: S1 and S2 do not have the same fields.")
+    elif type(order) in (Cell, StrArr):
+        new = [_text(e) for e in order.a] if type(order) is Cell else [str(e) for e in order.a]
+        if sorted(new) != sorted(s.fields):
+            raise _err("orderfields: the cell array must list each _m.field of S1 exactly once.")
+    else:
+        v = _farr(order).reshape(-1)
+        n = len(s.fields)
+        if len(v) != n or not all(k == _math.floor(k) and 1 <= k <= n for k in v) or len(set(int(k) for k in v)) != n:
+            raise _err("orderfields: the permutation vector must be a permutation of 1:%d." % n)
+        new = [s.fields[int(k) - 1] for k in v]
+    r.fields = new
+    return r
+
+
+def _each_cell(x):
+    """num2cell(x): each element in a cell"""
+    t = type(x)
+    if t is _m.Obj:
+        return Cell([_m.cp(x)], (1, 1))
+    if t is _m.ObjArr:
+        # (each cell holds its own copy: objects are values)
+        return Cell([_m.cp(o) for o in x.a], x.shape)
+    if t is Cell:
+        return Cell([Cell([_m.cp(e)], (1, 1)) for e in x.a], x.shape)
+    if t is Struct:
+        return Cell([Struct([{k: _m.cp(v) for k, v in d.items()}], (1, 1), list(x.fields)) for d in x.a], x.shape)
+    a = _arr(x)
+    return Cell([(_m._box1(v, a) if t is not Char else Char(chr(int(v)))) for v in a.reshape(-1)], _dims(x))
+
+
+@_bs("cell2struct")
+def cell2struct_(c, fields, dim=None):
+    # (field names: a cell array of them, a string array, a char matrix's rows, or one name)
+    names = ([_text(e) for e in fields.a] if type(fields) is Cell else [e for e in fields.a] if type(fields) is StrArr
+             else [r.rstrip() for r in fields.rows()] if type(fields) is Char and _dims(fields)[0] > 1 else [_text(fields)])
+    if type(c) is not Cell:
+        raise _err("cell2struct: CELLARRAY must be a cell array.")
+    dm = _m._int_arg(dim, "dimension") if dim is not None else 1
+    d = list(c.shape)
+    # (a dimension past the cell array's: refused rather than guessed)
+    if dm < 1 or dm > len(d):
+        raise _err("cell2struct: DIM must be a valid dimension of the cell array.")
+    if d[dm - 1] != len(names):
+        raise _err("cell2struct: number of FIELDS does not match dimension")
+    if len(set(names)) != len(names):
+        raise _err("cell2struct: the field names must be different.")
+    # the cells along dimension dm are one structure's fields; the structure array has
+    # the cell array's other dimensions (a single one as a column)
+    # (column-major strides: structure j's other subscripts, then field i along dm)
+    strides = [_m._prod(d[:k]) for k in range(len(d))]
+    other = [k for k in range(len(d)) if k != dm - 1]
+    rest = [d[k] for k in other]
+    items = []
+    for j in range(_m._prod(rest)):
+        base, q = 0, j
+        for k in other:
+            base += (q % d[k]) * strides[k]
+            q //= d[k]
+        items.append({names[i]: _m.cp(c.a[base + i * strides[dm - 1]]) for i in range(len(names))})
+    shape = rest + [1] if len(rest) == 1 else rest
+    while len(shape) > 2 and shape[-1] == 1:
+        shape.pop()
+    return Struct(items, tuple(shape), names)
+
+
+@_bs("num2cell")
+def num2cell_n(x, dims=None):
+    if type(x) is _m.Obj or type(x) is _m.ObjArr:
+        _m._cd().guard(x.cls, "subsref")  # (here, not in _matlab_classdef's _PICKING: this module is loaded late)
+    if dims is None:
+        return _each_cell(x)
+    # the dimensions listed go into each cell
+    order = [_m._int_arg(float(k), "dimension") for k in _farr(dims).reshape(-1)]
+    ds = sorted(order)
+    if not ds or ds[0] < 1 or len(set(ds)) != len(ds):
+        raise _err("num2cell: the dimensions must be different positive integers.")
+    if order != ds and ds[-1] != len(ds):
+        raise _err("num2cell: Sagebrush reorders the dimensions of each cell only when they are the first ones, as in num2cell(A, [2 1]).")
+    d = list(_dims(x))
+    nd = max(len(d), max(ds))
+    d = d + [1] * (nd - len(d))
+    outer = [1 if (k + 1) in ds else d[k] for k in range(nd)]
+    cells = []
+    for lin in range(_m._prod(outer)):
+        sub = []
+        rem = lin
+        for k in range(nd):
+            sub.append(rem % outer[k])
+            rem //= outer[k]
+        args = [_m.COLON if (k + 1) in ds else float(sub[k] + 1) for k in range(nd)]
+        cells.append(_m.index(x, args))
+    if order != ds:
+        # (each cell's array has its dimensions in the order listed)
+        perm = _box(np.array([order], dtype=np.float64).reshape((len(order), 1)))
+        cells = [_m._B["permute"].call(1, [e, perm]) for e in cells]
+    return Cell(cells, outer)
+
+
 # ------------------------------------------------------------------ bitget, bitset, bitcmp
 
 def _bit_patterns(fname, A, cls, from_double):
@@ -967,6 +1105,36 @@ def bitcmp_(nargout, A, assumedtype=None):
     nb = _m._BIT_TYPES[cls][0]
     U, ad = _bit_patterns("bitcmp", A, cls, from_double)
     return _bit_out([_bit_value(~u & ((1 << nb) - 1), cls) for u in U], ad, cls, from_double)
+
+
+# ------------------------------------------------------------------ idivide
+
+@_bs("idivide")
+def idivide_(a, b, opt=None):
+    o = _text(opt) if opt is not None and _istext(opt) else "fix" if opt is None else None
+    if o not in ("fix", "floor", "ceil", "round"):
+        raise _err("idivide: the rounding option must be 'fix', 'floor', 'ceil' or 'round'.")
+    cls = _m._arith_class(a, b, "idivide")
+    if cls not in _m._INTS:
+        raise _err("At least one argument must belong to an integer class.", "MATLAB:idivide:InvalidDataTypes")
+    if cls in ("int64", "uint64") and class_(a) != class_(b):
+        raise _err("idivide: a double can't be combined with %s; convert it to %s." % (cls, cls), "MATLAB:idivide:InvalidDataTypes")
+    A, B = _m._broadcast(lambda x, y: np.broadcast_arrays(x, y), _farr(a), _farr(b))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        q = A / B
+        # (classes other than the 64-bit ones compute in double, as MATLAB's page on integer arithmetic says. In those,
+        # two whole numbers below 2^52: a quotient that is not a whole or a half stays off it in double, being at
+        # least 1/(2 B) away. Others from the exact fraction, as the double quotient may land on it)
+        safe = cls not in ("int64", "uint64") or \
+            (A == np.floor(A)) & (B == np.floor(B)) & (np.abs(A) < 2.0 ** 52) | ~np.isfinite(q) | ~np.isfinite(B)
+    r = {"fix": np.trunc, "floor": np.floor, "ceil": np.ceil, "round": _m._round_half_away}[o](q)
+    if not np.all(safe):
+        idx = np.flatnonzero(~safe)
+        _m._admit_bytes(idx.size * 512, "idivide of %d elements" % idx.size)
+        r = np.array(r)
+        r.flat[idx] = [_m._round_frac(_m._Fraction(x) / _m._Fraction(y), o)
+                       for x, y in zip(A.reshape(-1)[idx].tolist(), B.reshape(-1)[idx].tolist())]
+    return _m._finish(r, cls)
 
 
 _m._lazy_loaded(__name__)

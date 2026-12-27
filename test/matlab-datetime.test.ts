@@ -150,13 +150,13 @@ test("dates with slashes are read when a number past 12 shows which is the day",
 test("what comes in later parts is refused clearly: arithmetic and numeric functions, time zones", () => {
   for (const [code, msg] of [
     ["t = datetime(2020,1,1); y = sum(t)", /Arithmetic, comparisons and numeric functions on datetime values are not supported in Sagebrush yet/],
-    ["t = datetime('2014-05-26 10:00Z','InputFormat','yyyy-MM-dd HH:mmX')", /Time zones are not supported in Sagebrush yet/],
+    ["t = datetime('2014-05-26 10:00Z','InputFormat','yyyy-MM-dd HH:mmX')", /has a time zone offset: give the 'TimeZone'/],
     ["t = datetime('03/04/2020')", /Could not tell the month from the day in '03\/04\/2020'/],
     // (one text with the day first, one with the month first)
     ["t = datetime({'12/25/2024','25/12/2024'})", /Could not tell the month from the day/],
     ["t = datetime('25/25/2024')", /Could not tell the month from the day/],
     ["t = datetime('02/30/2024')", /Could not tell the month from the day/],
-    ["t = datetime(2020,1,1,'TimeZone','UTC')", /Time zones are not supported in Sagebrush yet/],
+    ["t = datetime(2020,1,1,'TimeZone','UTCLeapSeconds')", /'UTCLeapSeconds' is not supported in Sagebrush yet/],
   ] as [string, RegExp][]) {
     const r = run(code);
     assert.notEqual(r.status, 0, code);
@@ -171,7 +171,8 @@ test("matlab-datetime: _matlab's stubs are exactly the built-ins _matlab_datetim
     "live = {k for k, v in m._B.items() if getattr(v.f, '_lazy_module', None) == '_matlab_datetime'}",
     "before = {k: v.f for k, v in m._B.items()}",
     "import _matlab_datetime",
-    "real = {k for k, v in m._B.items() if before.get(k) is not v.f}",
+    // (and not the built-ins for numbers that got a version for dates: _matlab_fn.overload)
+    "real = {k for k, v in m._B.items() if before.get(k) is not v.f and not hasattr(v.f, '_versions')}",
     "print(sorted(fam ^ live), sorted(fam ^ real), len(real))",
   ].join("\n")], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);

@@ -133,6 +133,7 @@ const MATLAB_AREAS: [area: string, files: RegExp][] = [
   ["delimited", /^fn\/files_(delimited|savescript)$/],
   ["dates", /^(datetime|dates_num|fn\/_zones|fn\/time_\w+)$/],
   ["tables", /^fn\/(_table\w*|_timetable\w*|tables_\w+|data_group)$/],
+  ["validate", /^validate$/],
   ["classdef", /^classdef$/],
   ["classes", /^fn\/language_(classes|abstract|names)$/],
   ["unittest", /^fn\/language_unittest$/],
@@ -149,7 +150,7 @@ const MATLAB_AREAS: [area: string, files: RegExp][] = [
   ["objects", /^fn\/graphics_(objects|interactions|regions|colors|animation)$/],
   ["charts", /^fn\/graphics_(piechart|heatmap|bubble\w*|geo|binscatter|yyaxis|optimplot|histogram2|savefig)$/],
   ["fields", /^fn\/graphics_(vector_fields|camera|contour3|fill3|alpha|fonts|tiles)$/],
-  ["print", /^fn\/_(print|paper|graphics_props)$/],
+  ["print", /^fn\/_(print|paper|graphics_props|graphics_proj)$/],
 ];
 export function matlabAreaGroup(path: string): string | null {
   const name = path.slice("_matlab_".length, -".py".length);

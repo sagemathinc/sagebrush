@@ -1,18 +1,5 @@
 [
   {
-    "name": "assignin",
-    "kind": "function",
-    "signature": "assignin(workspace, var, val)",
-    "summary": "Sets a variable in the caller's or the base workspace.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Return the value as an output, or keep named values in a struct.",
-    "tags": [
-      "language-dynamic"
-    ]
-  },
-  {
     "name": "audioread",
     "kind": "function",
     "signature": "[y, Fs] = audioread(filename)",
@@ -75,45 +62,6 @@
     "alternative": "load reads whitespace- or comma-separated numeric files.",
     "tags": [
       "files"
-    ]
-  },
-  {
-    "name": "eval",
-    "kind": "function",
-    "signature": "eval(expression)",
-    "summary": "Runs MATLAB code given as text.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Function handles and feval (feval('cos', 0)), str2func for a function named by text, and struct fields (s.(name)) for values named by text.",
-    "tags": [
-      "language-dynamic"
-    ]
-  },
-  {
-    "name": "evalin",
-    "kind": "function",
-    "signature": "evalin(workspace, expression)",
-    "summary": "Runs text as code in the caller's or the base workspace.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Pass values as arguments and return them as outputs.",
-    "tags": [
-      "language-dynamic"
-    ]
-  },
-  {
-    "name": "evalc",
-    "kind": "function",
-    "signature": "results = evalc(expression)",
-    "summary": "Runs MATLAB code given as text and returns what it would print.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "sprintf, num2str or mat2str for the text a value prints as; call disp or fprintf directly for output.",
-    "tags": [
-      "language-dynamic"
     ]
   },
   {
@@ -194,19 +142,6 @@
     "tags": [
       "files",
       "images"
-    ]
-  },
-  {
-    "name": "input",
-    "kind": "function",
-    "signature": "x = input(prompt)",
-    "summary": "Asks the user for a value at the command window.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No interactive input: set the value in the code, or pass it to a function.",
-    "tags": [
-      "language-dynamic"
     ]
   },
   {
@@ -400,19 +335,6 @@
     "differs": [],
     "status": "absent",
     "alternative": "fopen and fprintf: f = fopen('out.csv', 'w'); fprintf(f, '%g,%g\\n', M.'); fclose(f).",
-    "tags": [
-      "files"
-    ]
-  },
-  {
-    "name": "xlsread",
-    "kind": "function",
-    "signature": "num = xlsread(filename)",
-    "summary": "Reads a spreadsheet file.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No spreadsheet files: save the sheet as CSV and read it with load (numbers) or fopen and fgetl (text).",
     "tags": [
       "files"
     ]

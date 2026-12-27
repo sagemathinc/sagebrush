@@ -294,7 +294,7 @@ class Inline(_m.ValueObj):
     def copy(self):
         return self
 
-    def named(self, name):
+    def named_blocks(self, name):
         return [], ["     Inline function:\n     %s(%s) = %s" % (name or "ans", ",".join(self.names), self.expr)], False
 
     def blocks(self):

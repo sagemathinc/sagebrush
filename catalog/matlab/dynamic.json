@@ -1,0 +1,105 @@
+[
+  {
+    "name": "eval",
+    "kind": "function",
+    "signature": "[a, b, ...] = eval(expression)",
+    "summary": "Runs MATLAB code given as text in the current workspace.",
+    "doc": "With outputs, the text is one expression and eval gives its values. Without, it is any statements, which read and change the variables of the code calling eval and print as they would there: a semicolon inside the text suppresses a statement's display. Variables changed before an error keep their new values.",
+    "examples": [
+      {
+        "code": "k = 4; v = eval('k^2 + 1')",
+        "expected": "\nv =\n\n    17\n\n"
+      },
+      {
+        "code": "for k = 1:2, eval(sprintf('p%d = 10*k;', k)); end, disp([p1 p2])",
+        "expected": "    10    20\n"
+      }
+    ],
+    "differs": [
+      "A second text, to run after an error, is refused: use try and catch.",
+      "Text can't declare global or persistent variables, define functions, or hold a return, break or continue for the code outside it.",
+      "Refused in a class's methods and in nested functions, and through a function handle or feval.",
+      "In a function, a variable that only text makes can't be read there when a function has its name too: that is an error."
+    ],
+    "status": "partial",
+    "see_also": ["evalc", "evalin", "feval", "str2func"],
+    "tags": ["language-dynamic"]
+  },
+  {
+    "name": "evalc",
+    "kind": "function",
+    "signature": "[results, a, b, ...] = evalc(expression)",
+    "summary": "Runs MATLAB code given as text and returns what it would print.",
+    "doc": "results is a character vector with newlines between the lines, warnings included; the outputs after it are the expression's values. An error in the text is an error of evalc. input is disabled while it runs.",
+    "examples": [
+      {
+        "code": "s = evalc('disp(3*7)'); strtrim(s)",
+        "expected": "\nans =\n\n    '21'\n\n"
+      }
+    ],
+    "differs": [
+      "The text is limited as eval's is."
+    ],
+    "status": "partial",
+    "see_also": ["eval", "sprintf"],
+    "tags": ["language-dynamic"]
+  },
+  {
+    "name": "evalin",
+    "kind": "function",
+    "signature": "[a, b, ...] = evalin(workspace, expression)",
+    "summary": "Runs text as code in the caller's or the base workspace.",
+    "doc": "workspace is 'base', the command line's and its scripts' variables, or 'caller', those of the function that called the one evalin is in. In the caller's workspace the text finds variables, not the functions of the caller's file.",
+    "examples": [
+      {
+        "code": "rate = 0.5; evalin('base', 'rate*8')",
+        "expected": "\nans =\n\n     4\n\n"
+      }
+    ],
+    "differs": [
+      "The text is limited as eval's is.",
+      "'caller' is refused where the calling function is in a file that doesn't name evalin or assignin itself, is a nested or anonymous function or a method, or where a built-in such as cellfun made the call."
+    ],
+    "status": "partial",
+    "see_also": ["assignin", "eval"],
+    "tags": ["language-dynamic"]
+  },
+  {
+    "name": "assignin",
+    "kind": "function",
+    "signature": "assignin(workspace, name, value)",
+    "summary": "Sets a variable in the caller's or the base workspace.",
+    "doc": "The variable is made if the workspace doesn't have it. name is a variable's name, without subscripts: evalin('base', 'x(2) = 5;') sets elements.",
+    "examples": [
+      {
+        "code": "assignin('base', 'level', [2 7]); disp(level)",
+        "expected": "     2     7\n"
+      }
+    ],
+    "differs": [
+      "'caller' is refused where evalin refuses it."
+    ],
+    "status": "partial",
+    "see_also": ["evalin"],
+    "tags": ["language-dynamic"]
+  },
+  {
+    "name": "input",
+    "kind": "function",
+    "signature": "x = input(prompt)",
+    "summary": "Asks for a line and gives its value, or with 's' the line itself.",
+    "doc": "The line typed, or read from standard input, is an expression, which may use the workspace's variables. An empty line gives []. After an error in it, the message is shown and the prompt comes again. In the prompt \\n is a new line and \\\\ a backslash. input(prompt, 's') gives the line as a character vector, without evaluating it.",
+    "examples": [
+      {
+        "code": "try, input(5), catch e, disp(e.message), end",
+        "expected": "input: the prompt must be a character vector or a string scalar.\n"
+      }
+    ],
+    "differs": [
+      "Where there is no line to read (standard input has ended, or a notebook that can't ask), input is an error."
+    ],
+    "status": "partial",
+    "see_also": ["eval", "str2num"],
+    "tags": ["language-dynamic"]
+  }
+]

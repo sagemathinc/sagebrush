@@ -1,0 +1,12 @@
+{
+ "lib/_matlab_validate.py :: _va_refuse :: return _err(\"validateattributes: \" + msg, \"Sagebrush:validateattributes:UnsupportedAttributes\") #0": {
+  "class": "coverage",
+  "owner": "matlab",
+  "reason": "a case of an attribute that MATLAB's page leaves open, or a malformed attribute list, refused by name (an unsupported feature, not a cap)"
+ },
+ "lib/_matlab_validate.py :: validateattributes_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "MATLAB's own output-arity error (MATLAB:maxlhs), not a limit"
+ }
+}

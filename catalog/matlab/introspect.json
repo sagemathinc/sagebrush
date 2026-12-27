@@ -1,0 +1,165 @@
+[
+  {
+    "name": "functions",
+    "kind": "function",
+    "signature": "s = functions(fh)",
+    "summary": "What is known of a function handle, for debugging: its function, type and file.",
+    "doc": "s.function is the name, or an anonymous function's text. s.type is 'simple', 'scopedfunction' (a local function, with s.parentage) or 'anonymous' (with s.workspace, a cell array holding a structure of the variables the function keeps).",
+    "examples": [
+      {
+        "code": "k = 6; s = functions(@(t) k*t); disp(s.type), disp(s.workspace{1}.k)",
+        "expected": "anonymous\n     6\n"
+      },
+      {
+        "code": "s = functions(@sin); disp(s.function), disp(s.type)",
+        "expected": "sin\nsimple\n"
+      }
+    ],
+    "differs": [
+      "Each of MATLAB's own functions is said to be built in; for those that MATLAB has as files, MATLAB gives the file.",
+      "An anonymous function in the program's own statements is described as one typed at the command line: its file is ''.",
+      "Refused: anonymous functions made in a function or after a script file has run, nested functions, class methods, functions in private folders, functions that are in no file, and names that are no function.",
+      "Not confirmed: the order of the variables in s.workspace{1}, and the parentage of a script's local function (its name, then the script's)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "func2str",
+      "str2func",
+      "localfunctions"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "localfunctions",
+    "kind": "function",
+    "signature": "fcns = localfunctions",
+    "summary": "Handles to the local functions of the file whose code calls it.",
+    "doc": "fcns is a column cell array, in the file's order. In an anonymous function it is empty.",
+    "examples": [
+      {
+        "code": "f = @() localfunctions; disp(numel(f()))",
+        "expected": "     0\n"
+      }
+    ],
+    "differs": [
+      "In a notebook, or at the prompt, the functions defined there are given.",
+      "Refused in class files, in nested functions, and in a script's local function called after the script has ended.",
+      "With no local function the result is 0-by-1 (its size is not confirmed)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "functions",
+      "func2str"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "mislocked",
+    "kind": "function",
+    "signature": "tf = mislocked(fun)\ntf = mislocked",
+    "summary": "Whether a function is locked in memory: always false, as nothing can be locked.",
+    "doc": "fun is a function's or a script's name. Without it, the function or script that is running is meant, and at the prompt that is an error.",
+    "examples": [
+      {
+        "code": "disp(mislocked('magic'))",
+        "expected": "   0\n"
+      }
+    ],
+    "differs": [
+      "mlock and munlock are not in Sagebrush.",
+      "A name that is no function or script is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "exist",
+      "which"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "innerNamespaces",
+    "kind": "function",
+    "signature": "inner = innerNamespaces(namesp)",
+    "summary": "The namespaces directly inside a namespace, as a string array.",
+    "doc": "A namespace is a +folder in the current folder or on the search path; a.b is +a/+b.",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir([d '/+shapes/+round']); addpath(d), disp(innerNamespaces('shapes')), rmpath(d), rmdir(d, 's')",
+        "expected": "shapes.round\n"
+      }
+    ],
+    "differs": [
+      "MATLAB's own namespaces (matlab and those in it) are refused.",
+      "The names are in alphabetical order, and with none the result is 0-by-1 (neither is confirmed).",
+      "A name that is no namespace is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "import",
+      "addpath"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.lang.OnOffSwitchState",
+    "aliases": [
+      "matlab.lang.OnOffSwitchState.on",
+      "matlab.lang.OnOffSwitchState.off"
+    ],
+    "kind": "class",
+    "signature": "e = matlab.lang.OnOffSwitchState.on\ne = matlab.lang.OnOffSwitchState.off",
+    "summary": "An on/off value: a member of an enumeration class, equal to 'on' and true, or 'off' and false.",
+    "doc": "The members compare (==, ~=, isequal, switch) with text, logical values and the numbers 0 and 1. With text, [ ] gives text. logical(e) and double(e) convert.",
+    "examples": [
+      {
+        "code": "e = matlab.lang.OnOffSwitchState.on; disp(e == true), disp(['power ' e])",
+        "expected": "   1\npower on\n"
+      }
+    ],
+    "differs": [
+      "Refused: e as the condition of if and while and with ~, &, |, && and || (use logical(e)), arithmetic, assigning to elements of an array, making a member from a value (matlab.lang.OnOffSwitchState('on')), and comparing with text or numbers that are no member's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "enumeration",
+      "logical"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "inmem",
+    "kind": "function",
+    "signature": "[F, M, C] = inmem",
+    "summary": "The names of the functions, MEX files and classes in memory.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Sagebrush keeps no list of the functions a program has called: exist('name') and which name say whether a function is there.",
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "methodsview",
+    "kind": "function",
+    "signature": "methodsview(classname)",
+    "summary": "A window that lists the methods of a class.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "methods('ClassName') or methods(obj) lists a class's public methods. There are no Java or COM classes.",
+    "tags": [
+      "language-dynamic"
+    ]
+  }
+]

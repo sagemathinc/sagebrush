@@ -295,12 +295,16 @@ class _text_rows:
 
 
 @_bi("sortrows")
-def sortrows_(nargout, x, col=None, direction=None):
+def sortrows_(nargout, x, col=None, direction=None, *opts):
     text = type(x) in (Cell, StrArr, Str)
     M = _text_rows("sortrows", x) if text else _mat_kept(x)
+    place = by = None
+    if opts or direction is not None and any(_istext(a) and _text(a).lower() not in ("ascend", "descend") for a in (col, direction)):
+        import _matlab_numeric_more as more
+        col, direction, place, by = more.sortrows_options(x, [col, direction, *opts])
     if _istext(col) or type(col) in (StrArr, Cell):
         if direction is not None:
-            raise _err("sortrows: name-value options are not supported in Sagebrush yet.")
+            raise _err("sortrows: the column indices must come before the direction.")
         direction, col = col, None
     if col is None:
         cols = list(range(1, M.shape[1] + 1))
@@ -332,18 +336,20 @@ def sortrows_(nargout, x, col=None, direction=None):
             j = abs(c) - 1
             lost = [i for i in idx if M.rows[i][j] is None]
             idx = sorted((i for i in idx if M.rows[i][j] is not None), key=lambda i: M.rows[i][j], reverse=c < 0)
-            idx = lost + idx if c < 0 else idx + lost
+            idx = lost + idx if (place == "first" if place else c < 0) else idx + lost
         nr = M.shape[0]
         vals = x.a if type(x) is not Str else [x.s]
         new = [cp(vals[i + j * nr]) for j in range(M.shape[1]) for i in idx]
         out = Cell(new, M.shape) if type(x) is Cell else _strarr(new, M.shape)
         return out if nargout <= 1 else [out, (np.array(idx, dtype=np.float64) + 1).reshape((1, -1))]
     idx = np.arange(M.shape[0], dtype=np.intp)
-    keys = _ckeys() if M.dtype.kind == "c" else (lambda v: v,)
+    keys = by or (_ckeys() if M.dtype.kind == "c" else (lambda v: v,))
     for c in reversed(cols if M.shape[0] else ()):
         j = abs(c) - 1
         for key in keys:
             idx = idx[_stable_order(key(M[idx, j]), c < 0)]
+        if place and M.dtype.kind in "fc":
+            idx = idx[_stable_order(np.isnan(M[idx, j]).astype(np.float64), place == "first")]
     out = _unmat_like(M[idx], x)
     if nargout <= 1:
         return out

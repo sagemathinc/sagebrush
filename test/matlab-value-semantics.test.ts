@@ -112,7 +112,7 @@ test("an integer array rounds and saturates what is assigned into it, integers a
     ["a = int32(0); a(2) = single(2^31); disp(a)", "0 2147483647"],
     ["disp(int32([0.49999999999999994 0.5 -0.5 2.5 -2.5 NaN]))", "0 1 -1 3 -3 0"],
     ["x = false; x(2) = 1i;", "error: Complex values cannot be converted to logicals."],
-    ["x = int8([1 2]); x(1) = 2i;", "error: Complex int8 values are not supported in Sagebrush."],
+    ["x = int8([1 2]); x(1) = 2i; disp(real(x)), disp(imag(x))", "0 2|2 0"],
   ]);
 });
 

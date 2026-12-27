@@ -151,6 +151,7 @@ class _Cartesian(Exception):
 class PolarAxes(_p.Axes):
     _mclass = "matlab.graphics.axis.PolarAxes"
     TYPE = "polaraxes"
+    SUMMARY = ("ThetaLim", "RLim", "ThetaAxisUnits", "ThetaDir", "ThetaZeroLocation")
 
     def defaults(self):
         on, off, auto = _C("on"), _C("off"), _C("auto")

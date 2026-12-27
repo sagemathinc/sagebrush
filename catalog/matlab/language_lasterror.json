@@ -1,0 +1,120 @@
+[
+  {
+    "name": "lasterr",
+    "kind": "function",
+    "signature": "msg = lasterr\n[msg, id] = lasterr\nlasterr(msg)\nlasterr(msg, id)",
+    "summary": "The message and identifier of the last error, or sets them.",
+    "doc": "An error caught by a `catch` without a name counts, and so does one that ends a cell or an input at the prompt. `catch ME` leaves `lasterr` as it was. Both results are empty when there was no error, or after `lasterr('')`. When it sets new values, its results are the ones from before.",
+    "examples": [
+      {
+        "code": "try, error('Lab:cold', 'Only %d degrees', 4), catch, end\n[msg, id] = lasterr;\ndisp(msg), disp(id)",
+        "expected": "Only 4 degrees\nLab:cold\n"
+      },
+      {
+        "code": "lasterr('mine', 'My:id');\n[msg, id] = lasterr;\ndisp([id ' ' msg])",
+        "expected": "My:id mine\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's exceptions carry no stack: the message has no first line such as 'Error using f (line 3)', which MATLAB puts before the message of an error in a function."
+    ],
+    "status": "partial",
+    "see_also": [
+      "lasterror",
+      "MException",
+      "lastwarn"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "lasterror",
+    "kind": "function",
+    "signature": "s = lasterror\ns = lasterror(err)\ns = lasterror('reset')",
+    "summary": "The last error as a structure with the fields message, identifier and stack, or sets it.",
+    "doc": "Follows the same errors as `lasterr`. `lasterror(err)` takes a structure with at least one of the three fields, the others being empty, and returns the error from before. `lasterror('reset')` empties it and returns the empty state. `rethrow(lasterror)` in a `catch` issues the error again.",
+    "examples": [
+      {
+        "code": "try, error('Lab:hot', 'Too hot'), catch, end\ns = lasterror;\ndisp(s.identifier), disp(size(s.stack))",
+        "expected": "Lab:hot\n     0     1\n"
+      },
+      {
+        "code": "s = lasterror('reset');\ndisp(isempty(s.message))",
+        "expected": "   1\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's exceptions carry no stack: the field stack is a 0-by-1 structure unless lasterror(err) set one, and the message has no first line such as 'Error using f (line 3)'."
+    ],
+    "status": "partial",
+    "see_also": [
+      "lasterr",
+      "rethrow",
+      "MException"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "MException.last",
+    "kind": "function",
+    "signature": "e = MException.last\nMException.last('reset')",
+    "summary": "The last exception that no catch caught.",
+    "doc": "For a prompt or a notebook: an error that ends an input or a cell sets it, one that a `try` caught doesn't. Before any, and after `MException.last('reset')`, the identifier and the message are empty.",
+    "examples": [
+      {
+        "code": "MException.last('reset')\ne = MException.last;\ndisp(isempty(e.message))",
+        "expected": "   1\n"
+      },
+      {
+        "code": "try, error('Lab:wet', 'Too wet'), catch, end\ne = MException.last;\ndisp(isempty(e.identifier))",
+        "expected": "   1\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's exceptions carry no stack: the property stack is a 0-by-1 structure.",
+      "MException.last('reset') with an output is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "MException",
+      "lasterror",
+      "lasterr"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "addCause",
+    "kind": "function",
+    "signature": "base = addCause(base, cause)",
+    "summary": "An MException with another one added to its causes.",
+    "doc": "The new cause goes to the end of the cell array in the property `cause`. When the exception is thrown and not caught, the causes' messages follow its own, indented, under `Caused by:`; `getReport` gives the same text. `base.addCause(cause)` is the same call.",
+    "examples": [
+      {
+        "code": "e = MException('Lab:run', 'Run 7 failed');\ne = addCause(e, MException('Lab:gas', 'No gas left'));\ndisp(getReport(e))",
+        "expected": "Run 7 failed\nCaused by:\n    No gas left\n"
+      },
+      {
+        "code": "e = addCause(MException('A:b', 'x'), MException('C:d', 'y'));\ndisp(e.cause{1}.identifier)",
+        "expected": "C:d\n"
+      }
+    ],
+    "differs": [
+      "Only the result has the new cause; the variable given as base is unchanged unless it is assigned.",
+      "MathWorks' documentation shows the text of causes one level deep. A cause's own causes are indented by four more here, which is not confirmed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "MException",
+      "throw",
+      "getReport"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  }
+]

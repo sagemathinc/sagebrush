@@ -42,6 +42,119 @@ def rad2deg_(r):
     return _m.times(180 / _math.pi, r)
 
 
+# ---- the name-value options of round and sortrows (lib/_matlab.py), each from its documentation page
+
+def round_ties(x, *args):
+    """round(X, TieBreaker=direction), round(X, N, TieBreaker=direction) and round(X, N, type, TieBreaker=direction):
+    round_'s result, but where X is halfway (its shortest decimal, as round_ reads it, or X*10^N within one unit in
+    the last place of a half, "within roundoff error"), the neighbour that the direction names. Complex parts apart."""
+    args = list(args)
+    names = [k for k, v in enumerate(args) if _istext(v) and _text(v).lower() == "tiebreaker"]
+    if not names:
+        raise _err("round: %s" % ("the option '%s' is not supported in Sagebrush." % _text(args[0]) if _istext(args[0]) else "too many input arguments."))
+    k = names[0]
+    way = _text(args[k + 1]).lower() if len(args) == k + 2 and _istext(args[k + 1]) else None
+    if way not in ("fromzero", "tozero", "even", "odd", "plusinf", "minusinf"):
+        raise _err("round: TieBreaker must be 'fromzero', 'tozero', 'even', 'odd', 'plusinf' or 'minusinf', and the last argument.")
+    if k > 2 or k and _istext(args[0]):
+        raise _err("round: TieBreaker comes after X, or after X, N and the rounding type.")
+    cls = _m.class_(x)
+    if cls not in ("double", "single"):
+        raise _err("round: with TieBreaker, X must be single or double, not %s." % cls)
+    y = _m.round_(1, x, *args[:k])
+    if way == "fromzero":
+        return y
+    d = _m._int_arg(args[0]) if k else 0
+    sig = k == 2 and _text(args[1]).lower() == "significant"
+    A, Y = _m._farr(x), _m._farr(y)
+    if A.dtype.kind == "c":
+        parts = [_break_ties(_m._contig(p), _m._contig(q), d, sig, cls == "single", way) for p, q in ((A.real, Y.real), (A.imag, Y.imag))]
+        return _m._finish(_m._cplx(*parts), cls)
+    return _m._finish(_break_ties(A, Y, d, sig, cls == "single", way), cls)
+
+
+def _break_ties(A, Y, d, sig, single, way):
+    """the real array Y = round_(A, d), its ties rounded the other way where way says so"""
+    A = np.asarray(A, dtype=np.float64)
+    out = np.array(Y, dtype=np.float64)
+    a = np.abs(A)
+    ok = np.isfinite(A) & (a > 0)
+    # (the elements that can be ties, by a scaling too rough only for large ones, which are all looked at)
+    with np.errstate(all="ignore"):
+        k = d - 1 - np.floor(np.log10(np.where(ok, a, 1.0))) if sig else np.full(a.shape, float(d))
+        s = np.where(k >= 0, a * 10.0 ** np.minimum(np.abs(k), 300), a / 10.0 ** np.minimum(np.abs(k), 300))
+        may = ok & ((np.abs(s - np.floor(s) - 0.5) < 1e-3) | (s >= (2.0 ** 13 if single else 2.0 ** 31)) | (np.abs(k) > 300))
+        if sig:
+            p = np.log10(np.where(ok, a, 1.0))
+            may = may | ok & (np.abs(p - np.round(p)) < 1e-6)
+    for i in np.flatnonzero(may):
+        v = float(A.flat[i])
+        low = _tie(abs(v), d, sig, single)
+        if low is None:
+            continue
+        m, e = low
+        if way == "even":
+            m += m % 2
+        elif way == "odd":
+            m += 1 - m % 2
+        elif way != "tozero" and (way == "plusinf") == (v > 0):
+            m += 1
+        out.flat[i] = _math.copysign(float("%de%d" % (m, e)), v)
+    return out
+
+
+def _tie(v, d, sig, single):
+    """(m, e) when v > 0 is halfway between m*10^e and (m + 1)*10^e, those that round(v, d) chooses between; else None"""
+    from decimal import Decimal
+    _, digits, e = Decimal(_m._single_repr(v) if single else repr(v)).as_tuple()
+    k = d - (len(digits) + e) if sig else d
+    shift = -k - e
+    if shift <= 0 or shift > len(digits) + 1:
+        return None
+    m, rest = divmod(int("".join(map(str, digits))), 10 ** shift)
+    if 2 * rest == 10 ** shift:
+        return m, -k
+    if k != 0 and abs(k) <= 22:
+        s = v * 10.0 ** k if k > 0 else v / 10.0 ** -k
+        s = float(np.float32(s)) if single else s
+        h = _math.floor(s) + 0.5
+        unit = float(np.spacing(np.float32(h))) if single else _math.ulp(h)
+        if s < (2.0 ** 13 if single else 2.0 ** 42) and abs(s - h) <= unit:
+            return _math.floor(s), -k
+    return None
+
+
+def sortrows_options(x, args):
+    """sortrows' arguments after A, its names among them: (column, direction, MissingPlacement or None for 'auto', the
+    keys of ComparisonMethod for stable passes, least significant first, or None for 'auto')"""
+    args = [a for a in args if a is not None]
+    names = {"missingplacement": ("auto", "first", "last"), "comparisonmethod": ("auto", "real", "abs")}
+    at = next((k for k, a in enumerate(args) if _istext(a) and _text(a).lower() not in ("ascend", "descend")), len(args))
+    if at > 2 or (len(args) - at) % 2:
+        raise _err("sortrows: name-value arguments come in pairs, after the columns and the direction.")
+    got = {}
+    for name, v in zip(args[at::2], args[at + 1::2]):
+        n = _text(name).lower() if _istext(name) else None
+        if n not in names:
+            raise _err("sortrows: unknown option%s; the options are 'MissingPlacement' and 'ComparisonMethod'." % (" '%s'" % _text(name) if _istext(name) else ""))
+        got[n] = _text(v).lower() if _istext(v) else None
+        if got[n] not in names[n]:
+            raise _err("sortrows: %s must be %s." % (_text(name), ", ".join("'%s'" % w for w in names[n])))
+    how = got.get("comparisonmethod")
+    if how is not None and not _m._isnumlike(x) or how is not None and _m.class_(x) in ("char", "string", "cell"):
+        raise _err("sortrows: 'ComparisonMethod' is for numeric input.")
+    keys = None
+    if how == "real" and not _m.isreal_(x):
+        keys = (lambda z: np.where(np.isnan(z), 0.0, z.imag), lambda z: np.where(np.isnan(z), 0.0, z.real),
+                lambda z: np.isnan(z).astype(np.float64))
+    elif how == "abs" and _m.isreal_(x):
+        # (the angle of a negative number is pi, of any other 0)
+        keys = (lambda v: (v < 0).astype(np.float64), lambda v: np.abs(v.astype(np.float64)))
+    place = got.get("missingplacement")
+    front = args[:at] + [None, None]
+    return front[0], front[1], None if place == "auto" else place, keys
+
+
 @_bs("nextpow2")
 def nextpow2_(x):
     """nextpow2(A): for each element the smallest integer p with 2^p >= abs(A); 0 for 0, Inf for Inf, NaN for
@@ -739,6 +852,76 @@ def _var_weighted(x, w, args, sq):
         return f
     cls = "single" if "single" in (_m.class_(x), _m.class_(w)) else "double"
     return [_m._reduce(x, args, v(k), "var", empty_value=_math.nan, out_cls=cls) for k in (name, "mean")]
+
+
+def _median_weighted(A, U, ax):
+    """along ax, the value of A at which the weights U, summed in A's order, pass half of their sum. Where they come to
+    just half at a value, or to within rounding of it, and the next value is another one, the page doesn't say which
+    of the two the median is, or whether it is their mean: refused"""
+    lost = np.any(np.isnan(A), axis=ax, keepdims=True)
+    order = np.argsort(A, axis=ax, kind="stable")
+    S = np.take_along_axis(A, order, axis=ax)
+    n = A.shape[ax]
+    C = np.cumsum(np.take_along_axis(_in_range(U, ax, False)[0], order, axis=ax), axis=ax)
+    T = np.take(C, [n - 1], axis=ax)
+    if np.any((T == 0) & ~lost):
+        raise _err("median: weights whose sum is 0 are not supported in Sagebrush: median's page doesn't say what their "
+                   "median is.")
+    near = 4 * n * 2.0 ** -52 * T
+    lo, hi = (np.take_along_axis(S, np.argmax(past, axis=ax, keepdims=True), axis=ax)
+              for past in (2 * C >= T - near, 2 * C > T + near))
+    if np.any((lo != hi) & ~lost):
+        raise _err("median: weights of which half lie on each side, between two different values, are not supported in "
+                   "Sagebrush: median's page doesn't say whether the median is one of the two or their mean.")
+    return np.squeeze(np.where(lost, _math.nan, lo), axis=ax)
+
+
+def _weighted(x, args, w, name):
+    """mean(x, ..., Weights=w), sum(w x)/sum(w), and median(x, ..., Weights=w), as their pages define them: w a vector
+    with an element for each along the dimension, or an array of x's size that is no vector"""
+    if not _m._isnumlike(x) or _m.class_(x) == "char":
+        raise _err("%s: Weights goes with a numeric or logical array." % name)
+    if not _m._isnumlike(w) or _m.class_(w) not in ("double", "single") or _arr(w).dtype.kind == "c":
+        raise _err("%s: the weights must be a real double or single array." % name)
+    dim, flags = _m._dim_arg(args, _m._dims(x), name)
+    if type(dim) is list or dim == "all":
+        raise _err("%s: Weights goes with one dimension, not with several or 'all'." % name)
+    cls = _m.class_(x)
+    if "native" in flags and cls not in ("double", "single"):
+        raise _err("mean: 'native' with Weights is not supported for %s input." % cls)
+    if name == "median" and _arr(x).dtype.kind == "c":
+        raise _err("median: Weights is not supported for complex input in Sagebrush: median's page doesn't cover it.")
+    omit = "omitnan" in flags
+    W = _m._farr(w).astype(np.float64)
+    if np.any((W < 0) | np.isinf(W)):
+        raise _err("%s: the weights must be nonnegative and finite." % name)
+    if np.any(np.isnan(W)) and (omit or name == "median"):
+        raise _err("%s: a weight that is NaN is not supported in Sagebrush: %s's page doesn't say what it does." % (name, name))
+    d = _m._dims(x)
+    n = d[dim - 1] if dim <= len(d) else 1
+    vector = _m._isvec(w)
+    if vector and W.size != n and _m._dims(w) == d:
+        # (the pages: "If W is a vector, it must have the same length as the operating dimension. Otherwise, W must have the
+        # same size as the input data"; rmse's and mape's do allow this one)
+        raise _err("%s: a vector of weights must have as many elements as the dimension it goes along, here %d; %s's page takes "
+                   "weights of A's size only where they are no vector." % (name, n, name))
+    if vector and W.size != n or not vector and _m._dims(w) != d:
+        raise _err("%s: the weights must be a vector of %d, the elements along the dimension, or an array of A's size." % (
+            name, n))
+
+    def f(A, ax):
+        if A.shape[ax] == 0:
+            return _m._nanfull(A, ax)
+        U = W.reshape([-1 if k == ax else 1 for k in range(A.ndim)]) * np.ones(A.shape) if vector else W.reshape(A.shape)
+        if omit:
+            bad = np.isnan(A)
+            # (a vector of NaN alone keeps them: its result is NaN)
+            bad = bad & ~np.all(bad, axis=ax, keepdims=True)
+            A, U = np.where(bad, 0, A), np.where(bad, 0.0, U)
+        return _median_weighted(A, U, ax) if name == "median" else _weighted_spread(A, U, ax, "mean")
+    if name == "mean":
+        cls = "single" if "single" in (cls, _m.class_(w)) else "double"
+    return _m._reduce(x, args, f, name, empty_value=_math.nan, out_cls=cls)
 
 
 # ------------------------------------------------------------------ isoutlier, rmoutliers

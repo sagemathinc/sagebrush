@@ -29,11 +29,6 @@
   "owner": "MATLAB front end",
   "reason": "a text-delimiter parameter or an unsupported form of it, not a limit"
  },
- "lib/_matlab_text.py :: strsplit_ :: raise _err(\"strsplit: 'DelimiterType', 'RegularExpression' is not supported in Sagebrush; use regexp(str, expression, 'split').\") #0": {
-  "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "a text-delimiter parameter or an unsupported form of it, not a limit"
- },
  "lib/_matlab_text.py :: strsplit_ :: raise _err(\"strsplit: a delimiter must not be a missing string.\") #0": {
   "class": "none",
   "owner": "MATLAB front end",

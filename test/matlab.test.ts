@@ -654,11 +654,11 @@ test("qr(S, B) gives C = Q'*B for least squares, as documented (the corpus's spa
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "S = sprand(500, 20, 0.1); b = ones(500, 1); [C, R] = qr(S, b, 'econ'); x = R\\C;",
     "t1 = norm(S*x - b)^2/norm(b)^2; t2 = norm(C)^2/norm(b)^2; disp(abs(t1 + t2 - 1) < 1e-12); disp(norm(x - full(S)\\b) < 1e-10);",
-    "try, [Q, R, P] = qr(magic(3)); catch e, disp(e.message), end",
+    "try, [C, R, P] = qr(S, b); catch e, disp(e.message), end",
     "try, C = qr(S, b); catch e, disp(e.message), end",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), ["1", "1",
-    "qr: the column permutation P is not supported in Sagebrush.", "qr(S, B) returns C and R: call it with two outputs."]);
+    "qr: the column permutation P of a sparse matrix (chosen to reduce fill-in) is not supported in Sagebrush.", "qr(S, B) returns C and R: call it with two outputs."]);
 });
 
 test("grouped bars by Sagebrush's rule (a group 0.8 of the spacing, BarWidth of each slot), and pie's labels as Octave's", () => {
@@ -709,7 +709,7 @@ test("deconv and qr validate as documented: RegularizationFactor one real number
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
     "RegularizationFactor must be a real number.", "RegularizationFactor must be a real number.",
     "[0 0 0]", "[1 2 3]", "[0 0 0]", "[false true]", "[true true]", "[false true true]",
-    "qr: the outputForm argument needs the column permutation P, which is not supported in Sagebrush.",
+    "qr: the outputForm argument needs three outputs, [Q, R, P] = qr(...).",
   ]);
 });
 
@@ -746,7 +746,7 @@ test("optimset and optimget as documented: their pages' examples, solver default
     "try, optimset('MaxIter', 1+2i), catch e, disp(e.message), end",
     "try, optimset('TolX', 1+2i), catch e, disp(e.message), end",
     "try, optimset('OutputFcn', 17), catch e, disp(e.message), end",
-    "try, optimset('PlotFcns', 'optimplotfval'), catch e, disp(e.message), end",
+    "try, optimset('PlotFcns', 17), catch e, disp(e.message), end",
     "s.MaxIter = 1.5; try, optimset(optimset(), s), catch e, disp(e.message), end",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
@@ -758,7 +758,7 @@ test("optimset and optimget as documented: their pages' examples, solver default
     "iter on", "optimset: MaxIter must be a positive integer.", "optimset: MaxIter must be a positive integer.",
     "optimset: TolX must be a nonnegative real scalar.",
     "optimset: OutputFcn must be a function handle or a cell array of function handles.",
-    "optimset: the PlotFcns option is not supported in Sagebrush.", "optimset: MaxIter must be a positive integer.",
+    "optimset: PlotFcns must be a function name or handle, or a cell array of function names or handles.", "optimset: MaxIter must be a positive integer.",
   ]);
 });
 
@@ -846,7 +846,7 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (-5
     "try, fzero(@(x) x + 2, [0 Inf]), catch err, disp(err.message), end",
     "try, fzero(@(x) x + 2, [0 1 2]), catch err, disp(err.message), end",
     "try, fzero(@(x) x + 2, 1i), catch err, disp(err.message), end",
-    "p = optimset(); p.PlotFcns = @optimplotx; try, fzero(@(x) x + 2, 1, p), catch err, disp(err.message), end",
+    "p = optimset(); p.PlotFcns = 'optimplotfunccount'; try, fzero(@(x) x + 2, 1, p), catch err, disp(err.message), end",
     "try, fzero(@(x) sqrt(x) - 10, 1, optimset('FunValCheck', 'on')), catch err, disp(err.message), end",
     "q = optimset(); q.FunValCheck = 'ON'; try, fzero(@(x) sqrt(x) - 10, 1, q), catch err, disp(err.message), end",
     "try, fzero(@(x) [x x], 1), catch err, disp(err.message), end",
@@ -860,7 +860,7 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (-5
     "fzero: the interval x0 must be finite.",
     "fzero: x0 must be a real scalar or a two-element real vector.",
     "fzero: x0 must be real.",
-    "fzero: the PlotFcns option is not supported in Sagebrush.",
+    "fzero: the plot function optimplotfunccount is not available for fzero.",
     "fzero: the function returned a complex value at x = -0.28 (FunValCheck is on).",
     "fzero: the function returned a complex value at x = -0.28 (FunValCheck is on).",
     "fzero: the function must return a numeric scalar.",
@@ -911,7 +911,7 @@ test("fminbnd reproduces its published examples, and its exits and refusals", ()
     "try, fminbnd(@(x) x, 0, Inf), catch err, disp(err.message), end",
     "try, fminbnd(@(x) x, single(0), 1), catch err, disp(err.message), end",
     "try, fminbnd(@(x) NaN, 0, 1, optimset('FunValCheck', 'on')), catch err, disp(err.message), end",
-    "p = optimset(); p.PlotFcns = @optimplotfval; try, fminbnd(@sin, 0, 1, p), catch err, disp(err.message), end",
+    "p = optimset(); p.PlotFcns = @optimplotfunccount; try, fminbnd(@sin, 0, 1, p), catch err, disp(err.message), end",
   ].join("\n")), [
     "4.7124 -1.0000 1 8 9", "golden section search, parabolic interpolation", ...done, "    32",
     "5.9981", "6.2832 -1.5574",
@@ -921,7 +921,7 @@ test("fminbnd reproduces its published examples, and its exits and refusals", ()
     "fminbnd: the bounds x1 and x2 must be finite.",
     "fminbnd: the bounds x1 and x2 must be double scalars.",
     "fminbnd: the objective function returned NaN (FunValCheck is on).",
-    "fminbnd: the PlotFcns option is not supported in Sagebrush.",
+    "fminbnd: the plot function optimplotfunccount is not supported in Sagebrush (optimplotx and optimplotfval are).",
   ]);
 });
 
@@ -982,7 +982,7 @@ test("fminsearch's limits, x0's shape, the problem structure and its refusals", 
     "try, fminsearch(@(x) x, int8(1)), catch err, disp(err.message), end",
     "try, fminsearch(@(x) [x x], 1), catch err, disp(err.message), end",
     "try, fminsearch(@(x) NaN, 1, optimset('FunValCheck', 'on')), catch err, disp(err.message), end",
-    "p = optimset(); p.PlotFcns = @optimplotfval; try, fminsearch(@(x) x, 1, p), catch err, disp(err.message), end",
+    "p = optimset(); p.PlotFcns = {'optimplotfunccount'}; try, fminsearch(@(x) x, 1, p), catch err, disp(err.message), end",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
     "[0 10 21]", "[0 5 11]", "[-1 5]", "[1 2;3 4]", "[2 1]", "[1 2;3 4]", "[1.05 2;3 4]", "[1 2;3.15 4]", "[1 2.1;3 4]", "[1 2;3 4.2]", "1",
@@ -991,7 +991,7 @@ test("fminsearch's limits, x0's shape, the problem structure and its refusals", 
     "fminsearch: x0 must be a nonempty double array.", "fminsearch: x0 must be a nonempty double array.",
     "fminsearch: the objective function must return a numeric scalar.",
     "fminsearch: the objective function returned NaN (FunValCheck is on).",
-    "fminsearch: the PlotFcns option is not supported in Sagebrush.",
+    "fminsearch: the plot function optimplotfunccount is not supported in Sagebrush (optimplotx and optimplotfval are).",
   ]);
 });
 
@@ -1171,7 +1171,7 @@ test("ode45, ode23, odeset, odeget and deval: the pages' published examples, eve
   ]);
 });
 
-test("integral2 and integral3 reproduce their published examples by the iterated method, and refuse the tiled one", () => {
+test("integral2 and integral3 reproduce their published examples by the iterated method, and refuse an infinite limit for the tiled one", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "fun = @(x,y) 1./(sqrt(x+y).*(1+x+y).^2); fprintf('%.4f\\n', integral2(fun,0,1,0,@(x) 1 - x));",
@@ -1180,14 +1180,14 @@ test("integral2 and integral3 reproduce their published examples by the iterated
     "fprintf('%.4f\\n', integral2(@(x,y) log(x^2+y^2),0,2,0,2,Vectorized=false));",
     "fprintf('%.4f\\n', integral3(@(x,y,z) y.*sin(x)+z.*cos(x),0,pi,0,1,-1,1));",
     "fprintf('%.4f\\n', integral3(@(x,y,z) x.*cos(y)+x.^2.*cos(z),-1,1,@(x)-sqrt(1-x.^2),@(x) sqrt(1-x.^2),@(x,y)-sqrt(1-x.^2-y.^2),@(x,y) sqrt(1-x.^2-y.^2)));",
-    "try, integral2(@(x,y) x.*y,0,1,0,1,Method=\"tiled\"), catch e, disp(e.message), end",
+    "try, integral2(@(x,y) x.*y,0,Inf,0,1,Method=\"tiled\"), catch e, disp(e.message), end",
     "try, integral2(@(x,y) x.*y,0,1,0,1,Waypoints={0.5, 0.5}), catch e, disp(e.message), end",
     "try, integral2(@(x,y) 1,0,1,0,1), catch e, disp(e.message), end",
     "try, integral3(@(x,y,z) x,0,1,0,1,0,1,'Bogus',1), catch e, disp(e.message), end",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
     "0.2854", "0.2854", "1.666666666666667e+03", "2.6010", "2.0000", "0.7796",
-    "integral2: the \"tiled\" method is not supported in Sagebrush; use \"iterated\" (which \"auto\" uses).",
+    "integral2: the \"tiled\" method needs finite limits; use \"iterated\".",
     "integral2: Waypoints are not supported in Sagebrush.",
     "integral2: the integrand and limit functions must return arrays the size of their inputs; use array operators (.*, ./, .^) or set Vectorized to false.",
     "integral3: unknown option 'Bogus'.",
@@ -1766,7 +1766,7 @@ test("clearvars -except and -regexp, and clear with patterns or computed names i
   ].join("\n")), ["[1 0]", "[0 1 1]", "[0 1 1]", "[0 1 1]", "[0 1]", "[1 0]", "[1 0]", "[0 7 0 7 0 1 0]"]);
   // (refused, not done wrongly: a function's global or persistent, and options Sagebrush doesn't have)
   assert.deepEqual(run([
-    tryIt("g1()"), tryIt("g2()"), tryIt("g3()"), tryIt("clearvars -global x"), tryIt("clear -bogus x"),
+    tryIt("g1()"), tryIt("g2()"), tryIt("g3()"), tryIt("clearvars x -global"), tryIt("clear -bogus x"),
     // (clear global in a function with its own global: refused, in each form)
     tryIt("g4()"), tryIt("g5()"), tryIt("g6()"),
     // (a -regexp that could backtrack exponentially, here on a 31-character name, is refused, not run)
@@ -2124,7 +2124,7 @@ test("strrep and regexp with cell arrays: the text built or searched, all elemen
   assert.ok(Date.now() - t0 < 30000, `${Date.now() - t0} ms`);
 });
 
-test("64-bit values beyond 2^53 and complex of integers refused; regexprep's dynamic expressions and options refused; true/false like sparse, regexp's repeated token names, primes and str2num as the pages", () => {
+test("64-bit values beyond 2^53 refused; regexprep's ${...} and 'preservecase'; true/false like sparse, regexp's repeated token names, primes and str2num as the pages", () => {
   const { execFileSync } = require("node:child_process");
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trimEnd()).filter((s: string) => s !== "");
@@ -2137,7 +2137,7 @@ test("64-bit values beyond 2^53 and complex of integers refused; regexprep's dyn
     "m = intmin('int64');", tryIt("m + int64(1)"), tryIt("m + 511"), tryIt("sum([m int64(1)], 'native')"),
     "fprintf('%d %d %d %d\\n', intmin('int64'), int64(-1e30), int64(2)^52, uint64(2^53 - 1))",
     "fprintf('%d ', intmax('int8'), intmax('uint8'), intmax('int16'), intmax('uint16'), intmax('int32'), intmax('uint32')); fprintf('\\n')",
-    // (complex integers aren't represented: refused; single stays single)
+    // (complex integers; single stays single)
     tryIt("complex(uint8([1;2]), uint8([2;2]))"), "disp(class(complex(single(1), single(2))))",
     // (true and false like a sparse prototype: sparse)
     "A = logical(sparse(5, 3)); F = false(4, 'like', A); T = true(2, 'like', A); disp(mat2str([issparse(F) islogical(F) nnz(F) issparse(T) nnz(T)]))",
@@ -2155,8 +2155,8 @@ test("64-bit values beyond 2^53 and complex of integers refused; regexprep's dyn
     "disp(strjoin(fieldnames(n)', ',')); disp([n(1).month ' ' n(1).day ' ' n(2).month ' ' n(2).day ' ' n(2).year])",
     // (comments don't count as groups: (?#...), and # lines with freespacing or (?x))
     "n = regexp('a', '(?#()(?<x>a)', 'names'); m = regexp('a', sprintf('# (fake\\n(?<x>a)'), 'names', 'freespacing'); k = regexp('a', sprintf('(?x)# (fake\\n(?<x>a)'), 'names'); j = regexp('a', sprintf('(?ix)# (fake\\n(?<x>a)'), 'names', 'literalspacing'); disp([n.x m.x k.x j.x])",
-    // (regexprep: dynamic expressions and options it doesn't have refused, not ignored)
-    tryIt("regexprep('here. there', '(^|\\.)\\s*.', '${upper($0)}')"), tryIt("regexprep('May', 'M(\\w+)y', 'April', 'preservecase')"),
+    // (regexprep: a command in the replacement and 'preservecase' run, test/matlab-textopts.test.ts; dynamic expressions in the match refused)
+    tryIt("regexprep('here. there', '(^|\\.)\\s*.', '${upper($0)}')"), tryIt("regexprep('May', 'M(\\w+)y', 'April', 'preservecase')"), tryIt("regexprep('ab', '(a)(??@upper($1))', 'x')"),
     "disp(regexprep('aBa', 'b', 'x', 'ignorecase'))",
     // (primes takes a scalar; str2num reads numbers and true/false, logical when all are, and evaluates other
     // text as MATLAB does: its own test below)
@@ -2165,9 +2165,9 @@ test("64-bit values beyond 2^53 and complex of integers refused; regexprep's dyn
     "disp(mat2str(str2num('2+3')))",
   ].join("\n")), ["refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused",
     "-9223372036854775808 -9223372036854775808 4503599627370496 9007199254740991",
-    "127 255 32767 65535 2147483647 4294967295", "refused", "single",
+    "127 255 32767 65535 2147483647 4294967295", "ran", "single",
     "[1 1 0 1 4]", "refused", "refused", "   300", "refused", "refused", "     2", "refused", "20000", "refused", "month,day,year", "01 11 02 20 2020", "aaaa",
-    "refused", "refused", "axa", "refused", "[2 3 5 7]", "logical", "[false true true false]", "double", "5"]);
+    "ran", "ran", "refused", "axa", "refused", "[2 3 5 7]", "logical", "[false true true false]", "double", "5"]);
 });
 
 test("regexp: a token name in several alternatives takes the one that matched; two tokens of one match with one name are refused", () => {
@@ -2232,7 +2232,7 @@ test("nchoosek refuses mixed classes and results past their class's range, and k
     "155117520", "120", "1.0000e+09"]);
 });
 
-test("sum and prod 'native' of logical, sprintf's %s of character codes, strsplit's options refused, interp1's methods and grid, rand's classes and rng's generator and seed", () => {
+test("sum and prod 'native' of logical, sprintf's %s of character codes, strsplit's options, interp1's methods and grid, rand's classes and rng's generator and seed", () => {
   const { execFileSync } = require("node:child_process");
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trim()).filter((s: string) => s !== "");
@@ -2251,9 +2251,8 @@ test("sum and prod 'native' of logical, sprintf's %s of character codes, strspli
     "disp(strjoin(strsplit('a,,b', ',', 'DelimiterType', 'Simple'), '|'))",
     "disp(strjoin(strsplit('a,,b', ',', 'CollapseDelimiters', false), '|'))",
     tryIt("strsplit('a1b22c', '\\d+', 'DelimiterType', 'RegularExpression')"),
-    tryIt("strsplit(repmat('a', 1, 40), '(a+)+$', 'DelimiterType', 'RegularExpression')"),
     tryIt("strsplit('a b', ' ', 'Foo', 1)"), tryIt("strsplit('a b', ' ', 'CollapseDelimiters')"), tryIt("strsplit('a b', ' ', 'DelimiterType', 'glob')"),
-  ].join("\n")), ["a|b", "a||b", "refused", "refused", "refused", "refused", "refused"]);
+  ].join("\n")), ["a|b", "a||b", "ran", "refused", "refused", "refused"]);
   assert.deepEqual(run([
     "disp(interp1([1 2 3], [10 20 30], 2.5))", "disp(interp1([1 2 3 4], [1 4 9 16], 2.5, 'cubic'))",
     // ('cubic' is cubic convolution since R2020b, exact for a parabola, not pchip's value; makima is documented)
@@ -2295,7 +2294,7 @@ test("a workspace function giving no value refuses an assignment; exist needs an
       show("repmat([1 2], 0, 1)"), show("repmat([1 2], -1, 1)"), show("repmat({1}, 0, 3)"), show("repmat('ab', 0, 1)"), show("repmat(\"ab\", 1, 2)"),
       tryIt("repmat([1 2], 2.5)"), tryIt("repmat([1 2], [2 NaN])"), "disp(mat2str(repmat([1 2], 2, 1)))",
       show("round(single(pi), 2)"), "disp(round(single(pi), 2) == single(3.14))", tryIt("round(int8(5), -1)"),
-      "disp(round(pi, 2, 'Significant'))", tryIt("round(2.5, 'TieBreaker', 'even')"), tryIt("round(pi, 2, 'foo')"), "disp(round(123.456, -1))",
+      "disp(round(pi, 2, 'Significant'))", tryIt("round(2.5, 'TieBreaker', 'up')"), tryIt("round(pi, 2, 'foo')"), "disp(round(123.456, -1))",
       tryIt("mod(1i, 2)"), tryIt("rem(2, 1i)"), "disp(mat2str(mod([5 7], 3)))",
     ].join("\n")), [
       "Too many output arguments.", "Not enough input arguments.", "1",
@@ -2332,12 +2331,12 @@ test("a MATLAB function Sagebrush lacks is refused with the catalog's alternativ
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trim()).filter((s: string) => s !== "");
   const msg = (e: string) => `try, ${e}; disp('ran'), catch err, disp(err.message), end`;
-  const out = run([msg("s = sym(1/4)"), msg("g = graph([1 2], [2 3])"), msg("d = readtable('a.csv')"), msg("y = minspantree"), msg("z = not_a_function_at_all(2)")].join("\n"));
+  const out = run([msg("s = sym(1/4)"), msg("g = gpuArray(1)"), msg("d = audioread('a.wav')"), msg("keyboard"), msg("z = not_a_function_at_all(2)")].join("\n"));
   assert.match(out[0], /^Unrecognized function or variable 'sym'\. sym is not in Sagebrush; instead: Sage mode .*rat\(X\)/);
-  assert.match(out[1], /^Unrecognized function or variable 'graph'\. graph is not in Sagebrush; instead: Sage mode's Graph/);
+  assert.match(out[1], /^Unrecognized function or variable 'gpuArray'\. gpuArray is not in Sagebrush; instead: Ordinary arrays/);
   // (containers.Map was the example of a dotted name; Sagebrush has it now)
-  assert.match(out[2], /^Unrecognized function or variable 'readtable'\. readtable is not in Sagebrush; instead: load reads a n/);
-  assert.match(out[3], /^Unrecognized function or variable 'minspantree'\. minspantree is not in Sagebrush; instead: No graph objects/);
+  assert.match(out[2], /^Unrecognized function or variable 'audioread'\. audioread is not in Sagebrush; instead: No audio files/);
+  assert.match(out[3], /^Unrecognized function or variable 'keyboard'\. keyboard is not in Sagebrush; instead: remove it \(there is no debugger\)/);
   assert.equal(out[4], "Unrecognized function or variable 'not_a_function_at_all'.");
   const show = (e: string) => `x = ${e}; disp([class(x) ' ' mat2str(x, 6)])`;
   assert.deepEqual(run([
@@ -2875,7 +2874,7 @@ test("str2num evaluates [text] as MATLAB does, in a workspace of its own: [] and
   // (and, Sagebrush's own: a matrix and an expression; a dimension mismatch, an error, [] and false; a char
   // result; text that would run statements of its own is refused, never run; a MATLAB function Sagebrush lacks
   // (catalog/matlab/absent.json) is refused with its alternative, not given as [])
-  const local = ["'[1 2; 3 4]'", "'2+3'", "'[1 2; 3]'", "'''abc'''", "'1]; disp(99); [2'", "'assignin(1, 2, 3)'"];
+  const local = ["'[1 2; 3 4]'", "'2+3'", "'[1 2; 3]'", "'''abc'''", "'1]; disp(99); [2'", "'keyboard(1)'"];
   const code = ["xv = 5;"].concat([...pinned, ...local].map((s) =>
     `try, [X,ok]=str2num(${s}); disp([mat2str(size(X)) ' ' class(X) ' ' mat2str(X, 17) ' ' mat2str(ok)]); catch e, disp(['refused: ' e.message]); end`)).join("\n");
   const lines = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
@@ -2887,7 +2886,7 @@ test("str2num evaluates [text] as MATLAB does, in a workspace of its own: [] and
     "[0 0] double [] false",
     "[2 2] double [1 2;3 4] true", "[1 1] double 5 true", "[0 0] double [] false", "[1 3] char 'abc' true",
     "refused: str2num of '1]; disp(99); [2' is not supported in Sagebrush: only one expression is evaluated.",
-    "refused: Unrecognized function or variable 'assignin'. assignin is not in Sagebrush; instead: Return the value as an output, or keep named values in a struct.",
+    "refused: Unrecognized function or variable 'keyboard'. keyboard is not in Sagebrush; instead: remove it (there is no debugger)",
   ]);
 });
 

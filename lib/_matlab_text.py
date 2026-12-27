@@ -96,6 +96,7 @@ def strsplit_(nargout, s, *args):
         raise _err("strsplit of a missing string is not supported in Sagebrush.")
     delims = None
     collapse = True
+    regex = False
     rest = list(args)
     if rest and _istext(rest[0]) and _text(rest[0]) is None:
         raise _err("strsplit: the text to split at must not be a missing string.")
@@ -116,13 +117,14 @@ def strsplit_(nargout, s, *args):
         if k == "collapsedelimiters":
             collapse = _flag_arg(v, "CollapseDelimiters")
         elif k == "delimitertype" and _istext(v) and _text(v).lower() == "simple":
-            pass
+            regex = False
         elif k == "delimitertype" and _istext(v) and _text(v).lower() == "regularexpression":
-            # (a regular expression's matching has no bound on its work in Sagebrush: refused,
-            # with regexp's 'split' for the cases a caller accepts that for)
-            raise _err("strsplit: 'DelimiterType', 'RegularExpression' is not supported in Sagebrush; use regexp(str, expression, 'split').")
+            regex = True
         else:
             raise _err("strsplit: the option '%s' is not supported." % (k if k is not None else "?"))
+    if regex and delims and "" not in delims:
+        import _matlab_textopts
+        return _matlab_textopts.strsplit_regex(nargout, s, t, delims, collapse)
     if delims is None:
         delims = [" ", "\f", "\n", "\r", "\t", "\v"]
     else:

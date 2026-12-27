@@ -82,10 +82,10 @@ test("fgets reads fopen's encoding and a stray byte never takes the next line", 
     "f = fopen('latin.txt'); disp(double(fgets(f,2))), disp(double(fgets(f))), fclose(f);",
     "f = fopen('w.txt','w','n','ISO-8859-1'); fprintf(f,'%s',char(233)); fclose(f);",
     "f = fopen('w.txt'); disp(fread(f)), fclose(f);",
-    "try, fopen('latin.txt','r','n','Shift_JIS'); catch e, disp(e.message), end",
+    "try, fopen('latin.txt','r','n','EUC-TW'); catch e, disp(e.message), end",
   ], { "latin.txt": Buffer.from([0xe9, 0x0a, 0x41, 0x0a]) }),
   "   233    10\n    65    10\n       65533          10\n    65    10\n   233\n"
-  + "fopen: the encoding 'Shift_JIS' is not supported in Sagebrush yet.\n");
+  + "fopen: the encoding 'EUC-TW' is not supported in Sagebrush yet.\n");
 });
 
 test("fread and fwrite read long as 64 bits in the 'a' and 's' machine formats, fopen's or the call's", () => {

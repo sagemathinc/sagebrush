@@ -432,5 +432,5 @@ class Panel(_Panel):
                         "".join(d), _esc(self._tick_color(a, kind, "mark") or "currentColor"),
                         "0.8" if g is None or g[1] == usual else _fmt(g[1] * 100 / 72)))
         for a, lb, size in (("x", labels, ts), ("y", ylabels, ys)):
-            out.append('<g font-size="%s"%s%s>%s</g>' % (_fmt(size), _BOLD if o.get(a + "tick_weight") == "bold" else "", _fill(self._tick_color(a, "major", "label")), "".join(lb)))
+            out.append('<g font-size="%s"%s%s%s>%s</g>' % (_fmt(size), self._tick_family(), _BOLD if o.get(a + "tick_weight") == "bold" else "", _fill(self._tick_color(a, "major", "label")), "".join(lb)))
         return True

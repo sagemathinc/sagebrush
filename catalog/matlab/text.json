@@ -133,7 +133,7 @@
       }
     ],
     "differs": [
-      "Dynamic expressions (??@...), (?@...) and ${...} are refused.",
+      "Dynamic expressions (??...), (??@...) and (?@...) are refused.",
       "Matching has no bound on its work: an expression that backtracks badly (such as (a+)+$) can take a long time.",
       "The number of matches kept is bounded; a call that would keep more is refused."
     ],
@@ -324,7 +324,7 @@
     "kind": "function",
     "signature": "C = strsplit(str)\nC = strsplit(str, delimiter)\nC = strsplit(___, Name, Value)",
     "summary": "A character vector split at whitespace, or at given delimiters, into a cell array of character vectors.",
-    "doc": "`delimiter` is a character vector or a cell array of them, with escape sequences such as '\\t'. By default consecutive delimiters count as one ('CollapseDelimiters', true).",
+    "doc": "`delimiter` is a character vector or a cell array of them, with escape sequences such as '\\t'. By default consecutive delimiters count as one ('CollapseDelimiters', true). With 'DelimiterType', 'RegularExpression' the delimiters are regular expressions. The second output has the delimiters matched.",
     "examples": [
       {
         "code": "strsplit('a b  c')",
@@ -344,8 +344,7 @@
       }
     ],
     "differs": [
-      "'DelimiterType', 'RegularExpression' is refused: a regular expression's matching has no bound on its work. Use regexp(str, expression, 'split').",
-      "The second output, the delimiters matched, is not supported.",
+      "With 'DelimiterType', 'RegularExpression' and several delimiters, references to tokens and named tokens are refused.",
       "Other options are refused."
     ],
     "status": "partial",

@@ -413,7 +413,7 @@ def _cut(ring, side):
     return far, near
 
 
-def paint3d(ax, mx, proj, objs, faces):
+def paint3d(ax, mx, proj, objs, faces, looks):
     """the surfaces' faces (sorted far to near) and the objects' flat pieces, far to near.  Each flat piece's plane
     parts the rest: what is behind it is drawn before it, what is in front of it after it, and other flat pieces
     are cut along it (a binary partition of space by the planes; derived here from the geometry).  A
@@ -430,8 +430,7 @@ def paint3d(ax, mx, proj, objs, faces):
             mx._add(behind)
             continue
         if not rest:
-            if behind:
-                mx._add(_p._Faces([f[1:] for f in behind]))
+            _p._add_faces(mx, behind, looks)
             continue
         ring, fill, alpha, text = rest[0]
         side = _side(ring)

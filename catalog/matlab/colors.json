@@ -97,7 +97,7 @@
       }
     ],
     "differs": [
-      "Only \"gem\" and \"reef\" are available. The other palettes' colors are published only as pictures, so \"gem12\", \"glow\", \"glow12\", \"sail\", \"meadow\", \"dye\" and \"earth\" are refused.",
+      "The colors of \"gem12\", \"glow\", \"glow12\", \"sail\", \"meadow\", \"dye\" and \"earth\" are read from the samples on orderedcolors' page, whose numbers it prints only for \"gem\" and \"reef\": the third decimal is not confirmed.",
       "\"gem\" has the values of releases before R2025a, as Sagebrush's axes do."
     ],
     "status": "partial",

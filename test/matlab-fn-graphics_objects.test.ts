@@ -71,8 +71,8 @@ test("newplot and reset", () => rows([
   ["newplot; disp(numel(findobj(gcf,'Type','axes')))", "1"],
   ["p = plot(1:2); a = gca; a.YGrid = 'on'; hold on; newplot; disp(isgraphics(p)); a.NextPlot = 'replacechildren'; newplot; disp([isgraphics(p) strcmp(a.YGrid,'on')]); hold off; b = newplot(a); disp([a == b strcmp(a.YGrid,'on')])", "1 0 1 1 0"],
   ["f = figure; plot(1:2); a = gca; f.NextPlot = 'replacechildren'; b = newplot; disp([isgraphics(a) isgraphics(b)]); disp(f.NextPlot); f.NextPlot = 'new'; newplot; disp(gcf == f)", "0 1 add 0"],
-  ["p = plot(1:2); title('s'); a = gca; a.XLim = [0 9]; a.Position = [.1 .2 .3 .4]; reset(a); disp(a.XLim); disp(a.Position); disp([isgraphics(p) a.Title.String])", "1 2 0.1000 0.2000 0.3000 0.4000 " + String.fromCharCode(1) + "s"],
-  ["f = figure('Name','q','Position',[5 6 300 200]); reset(f); disp(isempty(f.Name)); disp(f.Position); reset(plot(1:2))", "1 5 6 300 200 reset: line objects are not supported in Sagebrush: only figures and axes."],
+  ["p = plot(1:2); title('s'); a = gca; a.XLim = [0 9]; a.Position = [.1 .2 .3 .4]; reset(a); disp(a.XLim); disp(a.Position); disp([isgraphics(p) a.Title.String])", "1 2 0.1000 0.2000 0.3000 0.4000 " + String.fromCharCode(1)],
+  ["f = figure('Name','q','Position',[5 6 300 200]); reset(f); disp(isempty(f.Name)); disp(f.Position); reset(plot(1:2))", "1 5 6 300 200 reset: only figures and axes are supported in Sagebrush, not a line object."],
 ]));
 
 test("makehgtform, hggroup, hgtransform", () => rows([
@@ -206,4 +206,11 @@ test("grouped data on a logarithmic z axis, and a handle's transpose", () => row
   ["h = plot3(1:3, 1:3, [-1 1 100]); h.Parent = hggroup('Parent', hggroup); zscale log; disp(zlim)", "1 100"],
   ["h = plot3(1:3, 1:3, [-1 1 100]); hold on; plot3(1:2, 1:2, [10 100]); zscale log; disp(zlim)", "1 100"],
   ["p = plot(1:3); disp(isgraphics(p')); disp(isequal(p', p)); disp(isequal(p.', p)); disp(isequal(gca', gca)); h = plot([1 2; 3 4]); disp(size(h'))", "1 1 1 1 1 2"],
+]));
+
+test("findobj and findall by '-property' find what isprop says exists; a refused legend text changes nothing", () => rows([
+  ["a = axes; disp([isprop(a, 'Color') numel(findobj(a, 'flat', '-property', 'Color')) numel(findobj(a, 'flat', '-property', 'color')) numel(findobj(a, 'flat', '-property', 'LineJoin'))])", "1 1 1 0"],
+  ["f = figure; a = axes; h = surf(magic(3)); disp(numel(findobj(f, '-property', 'Color'))), disp(numel(findobj(f, '-property', 'FaceAlpha')))", "2 1"],
+  ["f = figure; plot(1:3); disp(numel(findall(f, 'flat', '-property', 'PaperSize'))), disp(numel(findall(f, '-property', 'LineJoin')))", "1 1"],
+  ["plot([1 2; 3 4]); L = legend('a', 'b'); try, L.String = {'new', '\\bogus'}; catch, disp('refused'), end, disp(strjoin(L.String)); L.String = {'c', 'd'}; disp(strjoin(L.String))", "refused a b c d"],
 ]));
