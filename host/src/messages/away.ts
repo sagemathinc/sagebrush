@@ -34,7 +34,7 @@ export type Became = { state: "started" | "starting" | "queued" | "stopped" | "u
 export type Received = Became | { no: keyof typeof NO } | { later: keyof typeof LATER };
 /** What became of one here: over (ok, no), there (and waiting: queued), or waiting here (why; all: so does all else that goes there). */
 type Over = { ok: true; ago?: number } | { no: string; /** nor is that known */ unsure?: true };
-type End = Over | { there: true; queued: boolean } | { later: string; all?: true };
+type End = Over | { there: true; queued: boolean } | { later: string; all?: true; order?: true };
 
 /** agents named in one answer */
 export const PAGE = 200;
@@ -111,8 +111,9 @@ export function openAway(c: Core, others: Others | undefined) {
   }
 
   // ---- what waits
-  /** Those whose host was taken out, which couldn't be written yet: over all the same, also if it's let in again. */
-  const cut = new Set<string>(), parted = (m: Held) => cut.has(m.id) || !isOther(m.host!);
+  /** Those whose host was taken out, or that were stopped there, which couldn't be written yet: over all the same, also if
+   *  that host is let in again. */
+  const cut = new Map<string, Over & { no: string }>(), parted = (m: Held) => cut.has(m.id) || !isOther(m.host!);
   const held = (id: string) => c.state().held.filter((m) => m.host === id && !m.over && !cut.has(m.id)), still = (m: Held) => c.state().held.find((x) => x.id === m.id && !x.over), pairOf = (m: Held) => `${m.from}>${m.to}@${m.host}`;
   /** Those that went and aren't there, by an answer since this host started: known to wait here only. */
   const back = new Set<string>();
@@ -163,7 +164,7 @@ export function openAway(c: Core, others: Others | undefined) {
   function settle(m: Held, x: any): End | null {
     const st = x?.state;
     if (st === "started") { const r = { ok: true as const, ...(Number.isFinite(x.ago) && x.ago >= 0 ? { ago: x.ago as number } : {}) }; over(m, r); return r; }
-    if (st === "stopped") { const r = { no: `the person stopped @${m.to} before it got to it.` }; over(m, r); return r; }
+    if (st === "stopped") { const r = { no: `the person stopped @${m.to} before it got to it.` }; cut.set(m.id, r); discard(m); return r; }
     if (st !== "queued" && st !== "starting") return null;
     if (st === "starting") askSoon(m);
     if (!still(m)?.there) try { change(new Set([m.id]), { there: true }); } catch (e) { log(`[messages] ${m.id}: ${(e as Error).message}`); }
@@ -197,6 +198,9 @@ export function openAway(c: Core, others: Others | undefined) {
     if (late(m)) return end({ no: "its deadline passed." });
     const both = shared(id, m.to, tags());
     if (!both.length) return end({ no: `no agent @${m.to} there shares a tag with @${m.from} any more.` });
+    // (in the order they were sent)
+    const first = held(id).find((x) => !x.there && pairOf(x) === pairOf(m!));
+    if (first && first.id !== m.id) return { later: LATER.order, order: true };
     // (…and on disk that it went, before it does)
     if (!m.went) try { change(new Set([m.id]), { went: true }); m = still(m)!; } catch (e) { return { later: `it couldn't be kept on this host (${(e as Error).message})`, all: true }; }
     const pair = pairOf(m), before = held(id).filter((x) => x.there && pairOf(x) === pair).at(-1);
@@ -219,7 +223,7 @@ export function openAway(c: Core, others: Others | undefined) {
       if (!still(m)) return { no: "it isn't held any more." };
     }
     if (typeof x?.no === "string") { back.add(m.id); return end({ no: `${place} didn't take it: ${oneOf(NO, x.no) ?? "it gave no reason"}.` }); }
-    if (typeof x?.later === "string") { back.add(m.id); return { later: `on ${place}, ${oneOf(LATER, x.later) ?? "it can't be taken now"}`, ...(x.later === "paused" || x.later === "many" ? { all: true as const } : {}), ...(x.later === "order" ? { order: true } : {}) }; }
+    if (typeof x?.later === "string") { back.add(m.id); return { later: `on ${place}, ${oneOf(LATER, x.later) ?? "it can't be taken now"}`, ...(x.later === "paused" || x.later === "many" ? { all: true as const } : {}), ...(x.later === "order" ? { order: true as const } : {}) }; }
     if (r.error?.code === ERR.LATE) { back.add(m.id); if (late(m)) return end({ no: "its deadline passed." }); }
     return r.closed || !connected(id) ? away : { later: `${place} couldn't take it now` };
   }
@@ -234,9 +238,9 @@ export function openAway(c: Core, others: Others | undefined) {
       const m = held(id).find((x) => !x.there && !off.has(pairOf(x)));
       if (!m) break;
       // (one of which it can't say whether it has it)
-      const r: End & { order?: boolean } = maybe(m) ? { later: `${place} can't say now whether it has it` } : await give(id, m);
+      const r: End = maybe(m) ? { later: `${place} can't say now whether it has it` } : await give(id, m);
       // (one before it is gone from the queue there: that one goes first)
-      if (r.order && !again.has(m.id)) { again.add(m.id); if (await ask(id, held(id).filter((x) => x.there && pairOf(x) === pairOf(m)))) continue; }
+      if ("later" in r && r.order && !again.has(m.id)) { again.add(m.id); if (await ask(id, held(id).filter((x) => x.there && pairOf(x) === pairOf(m)))) continue; }
       if ("later" in r) { if (r.all) all = r.later; else off.set(pairOf(m), r.later); }
       if (!("no" in r) || !still(m)) tell(m.id, r);
     }
@@ -254,8 +258,9 @@ export function openAway(c: Core, others: Others | undefined) {
   }
   const goAll = (first: boolean) => { if (c.state().held.some((m) => m.over || (m.host && parted(m)))) hostsChanged(); return Promise.all([...new Set(c.state().held.flatMap((m) => m.host ?? []))].filter(isOther).map((id) => go(id, first))); };
   function discard(m: Held) {
-    cut.add(m.id);
-    if (over(m, { no: "that host doesn't work with this one any more.", ...(m.there || maybe(m) ? { unsure: true as const } : {}) })) cut.delete(m.id);
+    const r = cut.get(m.id) ?? { no: "that host doesn't work with this one any more.", ...(m.there || maybe(m) ? { unsure: true as const } : {}) };
+    cut.set(m.id, r);
+    if (over(m, r)) cut.delete(m.id);
   }
   /** The first chance to record an unlink may be a reconnect, or shutdown while still offline. */
   function retryCuts() {
@@ -305,7 +310,10 @@ export function openAway(c: Core, others: Others | undefined) {
       if (expires !== undefined && expires < now()) return `Not sent: the ${mins} minutes it's good for were over before ${place} said who's there.`;
       const g = c.guard({ key: me.handle, shown: me.handle }, { key: `${handle}@${id}`, shown: to.slice(1) }, text, fromConversation);
       if ("no" in g) return `Not sent: ${g.no}`;
+      // (what's over is on disk as that before a later one is: else a restart would send it after that one)
+      retryCuts();
       const st = c.state();
+      if (st.held.some((x) => x.host === id && cut.has(x.id))) return "Not sent: it couldn't be held (this host's disk can't be written now).";
       if (st.held.length >= MAX_HELD) return `Not sent: ${MAX_HELD} messages wait already; wait for the person.`;
       const m = c.mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(expires !== undefined ? { expires } : {}), ...(connected(id) && !st.paused ? { went: true as const } : {}) });
       // (on disk before it goes: whatever stops this host now, it goes on from there)
