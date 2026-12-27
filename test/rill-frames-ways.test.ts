@@ -391,6 +391,21 @@ for way, src in json.loads(${JSON.stringify(JSON.stringify(Object.entries(ways))
   });
 });
 
+test("a target that is kept holds nothing of its call's arguments", { timeout: 240000 }, () => {
+  beside((run) => {
+    const out = run(HELD + `from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for e in parse("for (i in 1:10) do.call(keep_checking, list(numeric(5000)))"):
+    s.evaluate(e)
+import sys
+KEPT = next(m.KEPT for m in list(sys.modules.values()) if hasattr(m, "KEPT") and hasattr(m, "SEEN"))
+print(len(KEPT), [t.ended for t in KEPT] == [True] * 10, held(KEPT, 5000))
+`);
+    assert.equal(out, "10 True False\n");
+  });
+});
+
 test("a call that has ended still has its number of arguments, and shows itself in an error or refuses", { timeout: 240000 }, () => {
   const count = "function(a, b, n = nargs()) function() n", mk = "mk <- function(x, y, z = stop('late')) function() z; ";
   const long = "w".repeat(120), gone = refused("showing the arguments of a call that has ended");
@@ -407,7 +422,9 @@ test("a call that has ended still has its number of arguments, and shows itself 
     [mk + "f <- do.call('mk', list(numeric(5000))); tryCatch(f(), error = function(e) conditionMessage(e))", '[1] "late"\n'],
     // (an error on its way shows the call as it was)
     [`mk <- function(x) { x <- 0; stop('now') }; do.call('mk', list('${long}'))`, `Error in mk("${long}") : \n  now\nCalls: do.call -> mk\n`],
-    [mk + `f <- do.call('mk', list('${long}')); f()`, gone],
+    [mk + `f <- do.call('mk', list('${long}')); f()`, `Error in mk("${long}") : \n  late\nCalls: f\n`],
+    [mk + `f <- do.call('mk', list('${"w".repeat(5000)}')); f()`, gone],
+    [mk + "f <- do.call('mk', list(y ~ x)); f()", "Error in mk(y ~ x) : late\nCalls: f\n"],
     [mk + `f <- mk('${long}'); f()`, `Error in mk("${long}") : \n  late\nCalls: f\n`],
   ]);
 });
@@ -438,6 +455,9 @@ test("the check of a method sees what was written, however the call came to its 
     [f + show("lapply(list(1), function(i) do.call(f, list(probed(), 2)))[[1]]"), ["=value a b", "=value 2"]],
     ["f <- function(...) { on.exit(cat(kinds(...), sep = '\\n')); NULL }; invisible(lapply(list(probed()), f, beta = 1 + 1))", ["=call X[[i]]", "beta=call 1 + 1"]],
     ["f <- function(...) call_by(function() kinds(...)); " + show("lapply(list(probed()), f, beta = 1 + 1)[[1]]"), ["=call X[[i]]", "beta=call 1 + 1"]],
+    // (a function that lapply() made, called once lapply() is over; a value of several numbers)
+    ["f <- function(...) function() kinds(x = probed(), ...); " + show("lapply(list(2), f)[[1]]()"), ["x=call probed()", "=call X[[i]]"]],
+    [show("do.call(kinds, list(probed(), 1:3))"), ["=value a b", "=value 1 2 3"]],
     // (a Run, whose own call is another: the values it gave)
     [show("run_named(kinds, probed(), 2)"), ["=value a b", "=value 2"]],
     // (a generic that evaluates its arguments itself and hands on the values)

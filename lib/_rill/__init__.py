@@ -243,9 +243,9 @@ def quit_status(src):
     (q(save = "default", status = 0, runLast = TRUE): q("no", 7) is status 7); None for anything else, which then
     runs as R code: a q or quit the session binds (q <- function() 42L; q() is 42), a call that doesn't parse
     (q(save = "no" status = 7) is R's syntax error), or arguments it doesn't take.  Evaluates nothing."""
-    from .eval import named_head
+    from .eval import UNFORCED, _Promise, named_head
     from .parse import ParseError, parse
-    from .values import Lang, RVector, Sym
+    from .values import Lang, RBuiltin, RClosure, RVector, Sym
     try:
         exprs = parse(src)
     except (ParseError, NotSupported):
@@ -256,7 +256,11 @@ def quit_status(src):
     if not (isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name in ("q", "quit")):
         return None
     sess = session()
-    if e.fn.name in sess.globals or sess.search_path and sess.search_path.masks(e.fn.name):
+    own = sess.globals.get(e.fn.name)
+    if isinstance(own, _Promise) and own.value is not UNFORCED:
+        own = own.value
+    # (q <- 3 is no function: the call passes over it, as over any other value)
+    if isinstance(own, (RClosure, RBuiltin, _Promise)) or sess.search_path and sess.search_path.masks(e.fn.name):
         return None
     formals = ["save", "status", "runLast"]
     got = {}

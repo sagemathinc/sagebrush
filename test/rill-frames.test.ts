@@ -385,8 +385,27 @@ test("the prompt evaluates nothing to see whether q() is R's own: a delayed one 
     assert.equal(typed("k <- 0; " + later("q", "k <<- k + 1"), "q()", "k", "q(status = 4)"),
       'Error in q() : \n  could not find function "q" (R has it: not implemented in Sagebrush yet)\n[1] 1\nleft 4\n');
     assert.equal(typed(later("q", "stop('no')"), "quit(status = 2)"), "left 2\n");
+    // (a variable of the name: a function is called, once made; any other value is passed over)
+    assert.equal(typed("k <- 0; delayedAssign('q', { k <<- k + 1; function(...) 42 })", "q()", "q()", "k"), "[1] 42\n[1] 42\n[1] 1\n");
+    assert.equal(typed("quit <- 3", "quit(status = 5)"), "left 5\n");
     // (asked for and not typed, it stays as it was)
     assert.equal(typed("k <- 0; " + later("q", "k <<- k + 1"), "q(1, 2, 3, 4)[", "k"), "goes on\n[1] 0\n");
+  });
+});
+
+test("a function that delayedAssign() made in the global environment is called, and another value passed over", { timeout: 240000 }, () => {
+  // (each as R 4.5.3 prints it)
+  const cases: [string, string][] = [
+    ["k <- 0; delayedAssign('foo', { k <- k + 1; function(...) 42 }); foo(); foo(); k", "[1] 42\n[1] 42\n[1] 1\n"],
+    ["delayedAssign('sum', 3); sum(1, 2)", "[1] 3\n"],
+    ["delayedAssign('sum', function(...) 9); sum(1, 2)", "[1] 9\n"],
+    ["delayedAssign('sum', { cat('made '); 3 }); sum(1, 2); sum(3)", "made [1] 3\n[1] 3\n"],
+    ["delayedAssign('foo', function(x) x + 1); sapply(1:2, foo); sapply(1:2, 'foo'); do.call('foo', list(1)); h <- function() foo(5); h()", "[1] 2 3\n[1] 2 3\n[1] 2\n[1] 6\n"],
+    ["delayedAssign('foo', stop('late')); tryCatch(foo(), error = function(e) conditionMessage(e))", '[1] "late"\n'],
+  ];
+  beside((run) => {
+    for (const [src, printed] of cases)
+      assert.equal(run(`import sys\n_rill.run(${JSON.stringify(src)}, sys.stdout.write, sys.stdout.write)\n`), printed, src);
   });
 });
 

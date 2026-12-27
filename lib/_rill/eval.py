@@ -138,8 +138,16 @@ class Jump(Exception):
         self.value = value
 
 
+class Life:
+    """Whether a call of a part has ended, without the call: a target that is kept keeps no arguments."""
+    __slots__ = ("ended",)
+
+    def __init__(self):
+        self.ended = False
+
+
 class Target:
-    """Where a Jump may lead: the call `maker` that was running when it was made, as long as that runs."""
+    """Where a Jump may lead: the call that was running when it was made, as long as that runs.  maker: its Life."""
     __slots__ = ("maker",)
 
     def __init__(self, maker):
@@ -163,6 +171,11 @@ class _Literal:
 
     def __init__(self, value):
         self.value = value
+
+
+class _Element(_Literal):
+    """The value lapply() or the like gives its function, which R's call has as X[[i]]."""
+    __slots__ = ()
 
 
 class _InEnvironment:
@@ -210,11 +223,21 @@ class _Gone(_Literal):
 
 
 def _light(v):
-    """Whether a call that has ended may keep this argument: what the program wrote, one number or a short word."""
-    w = v.value if type(v) is _Literal else v
+    """Whether a call that has ended may keep this argument: what the program wrote, one number or a text that isn't long."""
+    w = v.value if type(v) in (_Literal, _Element) else v
     if type(w) is RVector:
-        return len(w.data) < 2 and not w.attrs and (w is v or not any(isinstance(s, str) and len(s) > 99 for s in w.data))
+        return len(w.data) < 2 and not w.attrs and (w is v or not any(isinstance(s, str) and len(s) > 4000 for s in w.data))
     return type(w) is Sym or not (isinstance(w, (_Promise, _Gone, RList, RClosure, REnv)) or getattr(w, "attrs", None))
+
+
+def _slim(v):
+    """What a call that has ended keeps of an argument: a formula is shown by what is written in it, and lets go of its
+    environment."""
+    w = v.value if type(v) in (_Literal, _Element) else v
+    if type(w) is Lang and w.attrs:
+        w = Lang(w.fn, w.args)
+        return w if type(v) is Lang else _Literal(w)
+    return v if _light(v) else _Gone()
 
 
 def _let_go(call):
@@ -236,7 +259,7 @@ def _let_go(call):
                 break
         else:
             return call
-        args = [(tag, v if _light(v) else _Gone()) for tag, v in call.args]
+        args = [(tag, _slim(v)) for tag, v in call.args]
     if type(call) is _RunCall:
         return _RunCall(call.fn, args, shown, None, call.formal)
     return ShownCall(call.fn, args, shown) if isinstance(call, ShownCall) else Lang(call.fn, args)
@@ -282,7 +305,7 @@ class Callback:
 
 
 def _given(args):
-    return [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value)) for tag, value in args]
+    return [(tag, value if isinstance(value, (_Promise, _Literal)) or value is MISSING else _Literal(value)) for tag, value in args]
 
 
 class LazyArg:
@@ -859,10 +882,15 @@ class Session:
             candidate, owner = self._binding(name, frame)
             if isinstance(candidate, (RClosure, RBuiltin)):
                 return self._invoke(candidate, called, konts)
-            if owner is None:
+            if owner is None and not isinstance(candidate, _Promise):
                 break
-            frame = owner.parent
             if isinstance(candidate, _Promise):
+                if owner is None and candidate.value is not UNFORCED:
+                    # (delayedAssign("sum", 3): no function, so the search goes on, R 4.5.3)
+                    if isinstance(candidate.value, (RClosure, RBuiltin)):
+                        return self._invoke(candidate.value, called, konts)
+                    break
+                frame = None if owner is None else owner.parent
                 if syntax and self._base_syntax(candidate, name):
                     # (a formal whose argument is base's own function of the name, R 4.5.3: f <- function(quote)
                     # quote(a); f(quote) is a: calling it is the syntax, whose value Rill doesn't represent)
@@ -874,6 +902,7 @@ class Session:
                     return self._enter(call, konts, True)
                 konts.append(("find_function", call, frame, syntax))
                 return "eval", candidate, None
+            frame = owner.parent
             if candidate is MISSING:
                 raise _missing_error(name)
         # (an attached package's function comes before base's, and before base's special forms: packages.py)

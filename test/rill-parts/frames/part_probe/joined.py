@@ -15,7 +15,7 @@ SEEN = []
 
 def _kinds(call, plan):
     SEEN[:] = ["%s=%s %s" % (tag or "", "name" if isinstance(v, Name) else "call" if isinstance(v, Call) else "value",
-                               deparse(v) if len(getattr(v, "data", "1")) == 1 else " ".join(v.data))
+                               deparse(v) if len(getattr(v, "data", "1")) == 1 else " ".join(map(str, v.data)))
                for tag, v in call.args]
 
 
