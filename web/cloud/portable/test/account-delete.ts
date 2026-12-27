@@ -19,7 +19,7 @@ import { Database } from "bun:sqlite";
 import { spawn, spawnSync } from "node:child_process";
 import { sweepHeld } from "../store-check.ts";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const CLI = join(import.meta.dir, "..", "cli.ts");
@@ -377,6 +377,20 @@ ok((await bucketOf(b)).length === 0 && named(b, [b.id]).join() === "selfhost_aud
   ok(since() === "1700000000", `a try that is held back doesn't move since when (${since()})`);
   ok(has() === "true,true" && owed() === 1 && /while 1 of the files/.test(before) && !/has waited/.test(before) && /while 1 of the files.*has waited for this since \d{4}-.*right index is back/.test(during), `check says what holds it back, since when, and what ends it (${has()}; ${before}; ${during})`);
   index((d) => d.query(`INSERT INTO objects (${columns.join()}) VALUES (${columns.map(() => "?").join()})`).run(...columns.map((c) => row[c])));
+  // (the index is right, but the file it names is cut short, or a link: the good copy is one that it doesn't name)
+  const good = join(data, "ef".repeat(16)), kept: string[] = [];
+  renameSync(join(data, row.id), good);
+  for (const make of [() => writeFileSync(join(data, row.id), "a"), () => symlinkSync(good, join(data, row.id))]) {
+    make();
+    const why = note();
+    stop = await serve();
+    await Bun.sleep(300);
+    await stop();
+    kept.push(`${existsSync(good)} ${existsSync(join(data, left))} ${owed()} ${/while 1 of the files/.test(why)}`);
+    rmSync(join(data, row.id));
+  }
+  renameSync(good, join(data, row.id));
+  ok(kept.every((x) => x === "true true 1 true"), `nor does it remove the good copy of a file that is cut short, or the one that a link leads to (${kept})`);
   const after = note();
   stop = await serve();
   for (let i = 0; i < 100 && owed(); i++) await Bun.sleep(100);

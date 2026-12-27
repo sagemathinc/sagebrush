@@ -2,7 +2,7 @@
 // The database's rows (holdings, versions) are written after their files and removed before them, so a row whose file the
 // bucket doesn't have is never a deletion or an upload on its way; a file that nothing names may be.
 import { Database } from "bun:sqlite";
-import { readdirSync } from "node:fs";
+import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { bucketFiles, fileSize, halfMade, indexLost, isThere, onlyItsLog } from "./disk-gate.ts";
 
@@ -66,14 +66,20 @@ function openWith(f: string, table: string): Database | null {
   return null;
 }
 
-/** Whether the bucket's index has a key, and whether that key's file is there too; every key is missing without an index */
-function indexOf(bucket: string): { has(key: string): boolean; file(key: string): boolean; rows(): { id: string; size: number }[]; close(): void } {
+/** Whether the bucket's index has a key, whether that key's file is there too, and whether it is there whole: with the size
+ * it was stored with, and not as a link to another file of the bucket's; every key is missing without an index */
+function indexOf(bucket: string): { has(key: string): boolean; file(key: string): boolean; whole(key: string): boolean; rows(): { id: string; size: number }[]; close(): void } {
   const db = openIndex(bucket);
-  if (!db) return { has: () => false, file: () => false, rows: () => [], close: () => {} };
-  const one = db.query("SELECT id FROM objects WHERE key = ?"), id = (key: string) => (one.get(new TextEncoder().encode(key)) as { id: string } | null)?.id;
+  if (!db) return { has: () => false, file: () => false, whole: () => false, rows: () => [], close: () => {} };
+  const one = db.query("SELECT id, size FROM objects WHERE key = ?"), row = (key: string) => one.get(new TextEncoder().encode(key)) as { id: string; size: number } | null, id = (key: string) => row(key)?.id;
+  const inside = (f: string) => dirname(realpathSync(f)) === realpathSync(join(bucket, "data"));
   return {
     has: (key) => id(key) !== undefined,
     file: (key) => { const i = id(key); return i !== undefined && (fileSize(join(bucket, "data", i)) ?? -1) >= 0; },
+    whole: (key) => {
+      const r = row(key), f = r && join(bucket, "data", r.id);
+      return !!f && fileSize(f) === r.size && !(lstatSync(f).isSymbolicLink() && inside(f));
+    },
     rows: () => db.query("SELECT id, size FROM objects").all() as { id: string; size: number }[],
     close: () => db.close(),
   };
@@ -81,7 +87,8 @@ function indexOf(bucket: string): { has(key: string): boolean; file(key: string)
 
 /** Why the site's bucket can't be the one its database was written with, so that it must not be opened; null: it can */
 export function storeLost(shareDb: string, bucket: string): string | null {
-  isThere(bucket);
+  const ix = join(bucket, "index.sqlite");
+  if (isThere(bucket) && isThere(ix) && onlyItsLog(ix)) return ONLY_ITS_LOG(ix).replace(/: it isn't opened.*/, "");
   const lost = indexLost(bucket);
   if (lost) return lost;
   let n = 0, ids: Set<string>;
@@ -105,16 +112,16 @@ export function storeLost(shareDb: string, bucket: string): string | null {
 export const SWEEP_OWED = "sweep_owed";
 
 /** Why the store's files that its index doesn't name must stay for now; null: they may go.  While a file the site's
- * database lists, or one that an account synced, isn't where the index says, the index may be older than the files, and
- * that one among them */
+ * database lists, or one that an account synced, isn't where the index says, whole, the index may be older than the files,
+ * and that one (or the good copy of it, or the file that it is a link to) among them */
 export function sweepHeld(shareDb: string, bucket: string): string | null {
   try {
     const index = indexOf(bucket);
     try {
-      const gone = (keys: Iterable<string>) => { let n = 0; for (const key of keys) if (!index.file(key)) n++; return n; };
+      const gone = (keys: Iterable<string>) => { let n = 0; for (const key of keys) if (!index.whole(key)) n++; return n; };
       const n = gone(listed(shareDb)), s = gone(synced(shareDb));
       const what = [n && `${n} of the files the site's database lists`, s && `${s} of the files synced on an earlier release`].filter(Boolean).join(" and ");
-      return what ? `${what} aren't where the index of ${bucket} says` : null;
+      return what ? `${what} aren't where the index of ${bucket} says, as they were stored` : null;
     } finally {
       index.close();
     }
