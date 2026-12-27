@@ -94,6 +94,7 @@ try {
   ok(/Its tool calls and thinking, messages from other agents/.test(r2.out) && /What the agent has in its context/.test(r2.out), "…which is said", r2.out);
   const withc = join(home, "withc.sbagent"), r3 = await cli("export", "@numbats", withc, "--for-other", "--context"), c3 = String((await unzip(withc))["context/claude.jsonl"]), k3 = c3.trim().split("\n").map((x) => JSON.parse(x));
   ok(r3.code === 0 && c3.includes("THE SUMMARY") && c3.includes("TOOLRESULT") && !/SEALED|kkkk/.test(c3) && k3.every((x, i) => x.parentUuid === (i ? k3[i - 1].uuid : null)), "…with its context, where the person says so: without its thinking, each line on the one before", c3);
+  ok(!/Its tool calls and thinking/.test(r3.out) && /context.*tool calls.*results/i.test(r3.out) && /context.*tool calls.*results/i.test(JSON.parse((await unzip(withc))["manifest.json"]).left_out.join(" ")), "…the file and the command both say its context can contain tool calls and results", r3.out);
 
   // (a picture's address at the start of a message doesn't turn the words after it into picture data)
   {

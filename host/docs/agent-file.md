@@ -21,8 +21,9 @@ already isn't taken in again unless you add `--again`. Without FILE, the file is
 For yourself, everything in the chat goes in: messages, answers, tool calls, thinking, the files you attached, and what the
 agent still has in its context. For someone else (`--for-other`): only your messages and
 the agent's answers, and the files you attached. No tool calls, thinking, messages from other agents, or messages of yours
-that never reached the agent. `--context` adds the agent's context, which holds things the chat doesn't show, such as what it
-read in your files; its thinking stays out.
+that never reached the agent. `--context` adds the agent's context. This can include tool calls, their results, what it
+read in your files and messages from other agents. Its thinking stays out. A program may have recorded a message before it
+asked you to sign in. While that message waits, the shared file leaves out the context too, even with `--context`.
 
 The file has the chat as you see it. A message you took back isn't in it. One that never reached the agent is marked so in the
 text for people, and so is a run that a sensor started for itself; an agent that begins from the file is told of neither, as

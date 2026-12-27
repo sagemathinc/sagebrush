@@ -154,7 +154,8 @@ export function make(j: Make): Made {
     else if (!wanted) left.push("What the agent has in its context: a new agent gets the end of the chat, quoted");
     else if (!c) left.push("What the agent had in its context: there's none kept. A new agent gets the end of the chat instead");
     else if (c.compacted) left.push("What the agent did before its last summary, but for the chat's own messages: it doesn't have that here either");
-    if (j.other) left.push(tools || others ? "Its tool calls and thinking, messages from other agents, what woke it, and its sensors' own runs" : "Its thinking");
+    if (j.other && c) left.push("Its thinking. The context can still include tool calls and results, messages from other agents and what woke it, even though the chat leaves them out");
+    else if (j.other) left.push(tools || others ? "Its tool calls and thinking, messages from other agents, what woke it, and its sensors' own runs" : "Its thinking");
     if (never) left.push(`${never} ${never === 1 ? "message" : "messages"} of yours that never reached the agent`);
     const lost = missing.size;
     if (lost) left.push(`${lost} attached ${lost === 1 ? "file" : "files"}: not there any more, too large, or not readable`);
