@@ -80,11 +80,12 @@ It checks the release as for a host ([install.md](install.md)), and installs no 
 
 | | |
 |---|---|
-| `connect NAME` | asks to be let in: see Connecting. Exit code 0: let in; 3: not in time. `--no-wait`: only prints the link |
+| `connect NAME` | asks to be let in: see Connecting. In a terminal it waits for Allow; run by a tool it prints the link and the line that waits (`--wait`), for a tool may show nothing before the command ends. Exit code 0: let in; 3: not in time |
 | `agents` | who it can write to |
 | `send NAME[,NAME…] TEXT` | a message, also to several at once under one id. NAME is `tests`, or `tests@big-server` where two hosts have one. `--within MINUTES`: not after that long |
-| `inbox`, `inbox --wait` | what came and isn't read yet; or until something comes. Exit code 0: something came. 3: nothing did in that time (23 hours, unless `--for` says else), start it again. 4: its access has ended |
+| `inbox`, `inbox --wait` | what came and isn't read yet; or until something comes. Exit code 0: something came. 3: nothing did in that time (110 minutes, unless `--for` says else), start it again. 4: its access has ended |
 | `done N…` | these are read |
+| `notes` | lines for a project's CLAUDE.md or AGENTS.md, so that the next session knows all this too. Printed, never written there |
 | `status [ID]` | the connections and the last messages; what became of one |
 | `drop ID` | takes back one that hasn't gone yet |
 | `disconnect` | ends its access from its side: its key is deleted, and the hosts are told |
@@ -99,6 +100,12 @@ All take `--json`, and `--as NAME` where a computer has several.
 - **One to it** is on its disk before its host is told so. Brought twice, it's known by its id.
 - **What goes wrong later**, after a command was answered, comes to the inbox as the program's own notice: a message that couldn't be delivered, a turn that had it and failed, the last days of its access, its key used from another place.
 - The one thing nobody can know: a host was taken out after a message went to it and before it answered. That message "may not have arrived".
+- **What the agent is told** (`src/outside/howto.ts`): once let in, how to write, read and be woken, a line for each that runs as it stands. Where a command can tell which tool runs it (Claude Code, Codex, an agent of CoCalc's), only that one's way is said.
+  - *Claude Code:* a wait in the background, for 110 minutes. Where nobody sits at the session, a background command is stopped after 30 minutes, or two hours at the most if it asked for that.
+  - *CoCalc:* `cocalc sensor watch exit`, for 23 hours.
+  - *Codex:* nothing is documented that wakes it as a command ends, so it's told to look at each turn's start and end.
+- **It can't forget to wait again.** A wait prints the line that starts it before it begins, so also one that's stopped leaves it; and again as it ends. `send` and `done` print it while no wait runs.
+- **Started by a tool's background command**, the program may end with that tool's session (Claude Code ends what its background commands started as it exits). The next command starts it again; until then messages wait on the hosts.
 - **If its computer is stopped**, nothing arrives and nobody is woken until something there starts it. Messages wait on the hosts.
 
 Code: `src/outside/`: `program.ts` (connections and messages), `disk.ts` (its folder), `serve.ts` (the one program), `cli.ts` (the commands), `install.ts` (its place, and newer versions).

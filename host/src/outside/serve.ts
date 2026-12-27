@@ -44,6 +44,8 @@ export async function serve(o: ServeOptions) {
     let p: Program | null = null, j: Join | null = null;
     /** who waits to hear how the asking ends */
     const asks = new Set<() => void>(), told = () => { for (const f of [...asks]) f(); };
+    /** how many commands wait for something to come */
+    let waits = 0;
     const begin = () => { p?.stop(); p = isAgentFolder(o.dir) ? openProgram({ disk: openDisk(o.dir, log), keys: loadKeys(o.dir, log), version: o.version, log, times: o.times, now: o.now, dial: o.dial }) : null; };
     const asking = (what?: { name: string; computer: string; site: string }) => { j?.stop(); j = openJoin(o.dir, loadKeys(o.dir, log), { log, now: o.now, everyMs: o.everyMs, joined: () => { j = null; begin(); told(); }, late: () => { j = null; told(); if (!p) leave(); } }, what); };
     const it = (): Program => { if (p) return p; throw new Error(j ? "your person hasn't let you in yet: they open the link and press Allow (`connect` shows it again)" : "you aren't connected"); };
@@ -55,7 +57,8 @@ export async function serve(o: ServeOptions) {
       /** …how that ends: let in, or not in time; or neither, till `ms` are over. */
       joined: async (q, signal) => { if (j) await new Promise<void>((r) => { const end = () => { asks.delete(end); clearTimeout(t); r(); }, t = setTimeout(end, Math.min(Number(q.ms) || 0, 3_600_000)); asks.add(end); signal.addEventListener("abort", end); }); return j ? joining() : p && !p.ended() ? { connected: true, ...p.status() } : { late: true }; },
       send: (q) => it().send(q.to, q.text, { within: q.within, lot: q.lot }),
-      inbox: () => it().inbox(), wait: (q, signal) => it().wait(q.ms, signal), done: (q) => it().done(q.which),
+      inbox: () => it().inbox(), done: (q) => it().done(q.which),
+      wait: async (q, signal) => { waits++; try { return await it().wait(q.ms, signal); } finally { waits--; } }, waits: () => ({ n: waits, over: !!p?.ended() }),
       agents: async () => { await it().refresh(); return it().agents(); },
       status: async (q) => { const up = o.update ? { update: o.update() } : {}; if (!p && j) return { version: o.version, ...joining(), ...up }; const p1 = it(); p1.kick(); return { ...p1.status(), ...joining(), ...up, ...(q.id ? { about: p1.about(q.id) } : { recent: p1.recent() }) }; },
       drop: (q) => it().drop(q.id), leave: () => it().leave(),

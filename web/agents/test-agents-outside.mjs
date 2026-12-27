@@ -68,7 +68,7 @@ await rig("agents-outside", async (K) => {
   K.as("acct-1"); K.keys.set(one.a.id, { id: one.a.id, taken: true }); await press(key("allow"));
   ok(await has("/If you didn't do that, somebody else has used the link/"), "OU-taken: let in for another account: it says what that may mean", await text());
   K.keys.clear();
-  const waits = run("connect", "sagebrush");
+  const waits = run("connect", "sagebrush", "--wait");
   await press(key("allow"));
   ok(await has("/^Connected$/m", 30_000) && /It can write to @docs, @tests, and they to it/.test(await text()), "OU-allow: let in, and connected: whom it can write to", await text());
   await K.shot("outside-connected");

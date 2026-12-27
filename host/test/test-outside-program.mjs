@@ -21,7 +21,7 @@ process.env.SAGEBRUSH_OUTSIDE_HOME = AGENTS;
 {
   const seen = new Set(), walk = (f) => { if (seen.has(f)) return; seen.add(f); for (const [, p] of readFileSync(f, "utf8").matchAll(/^(?:import|export) (?!type)[^;]*?from "(\.[^"]+)";/gm)) walk(resolve(dirname(f), p)); };
   walk(new URL("../src/outside/cli.ts", import.meta.url).pathname); walk(CLI);
-  ok([...seen].map((f) => f.split("/src/")[1]).sort().join() === "cli.ts,outside/cli.ts,outside/where.ts,release/version.ts", "a command loads itself and three small files, nothing of the host", [...seen]);
+  ok([...seen].map((f) => f.split("/src/")[1]).sort().join() === "cli.ts,outside/cli.ts,outside/howto.ts,outside/where.ts,release/version.ts", "a command loads itself and four small files, nothing of the host", [...seen]);
 }
 const relay = await relayAt(home), me = await person(relay), A = hostAt(home, relay, "a", "Studio"), B = hostAt(home, relay, "b", "Big server");
 await until(() => A.transport.link.up && B.transport.link.up, 15_000);
@@ -53,7 +53,7 @@ const go = (...args) => run(...args).over;
   ok(again.out.includes("It's green.") && read.out === `Read: ${n}.\n` && after.out === "Nothing new.\n" && (await go("done", n)).code === 0 && (await go("done", "999")).code === 1, "it's there until it's said to be read; saying so twice is nothing", [again, read, after]);
   ok(await until(async () => !/not read/.test(await tool(B, tests, "list_agents"))), "…which its writer sees");
   const none = await go("inbox", "--wait", "--for", "1s");
-  ok(none.code === 3 && /Nothing came\. Start it again/.test(none.out), "nothing came in the time given: said, with a code of its own", none);
+  ok(none.code === 3 && /Nothing came\. To go on waiting, start this again/.test(none.out), "nothing came in the time given: said, with a code of its own", none);
   const j = await go("send", "docs,tests", "-", "--json", { stdin: "To both of you.\n--not an option\n" }), l = JSON.parse(j.out);
   ok(l.length === 2 && l.every((x) => x.ok) && l[0].id.split("-")[0] === l[1].id.split("-")[0] && came(A, docs).at(-1).text === "To both of you.\n--not an option" && came(B, tests).at(-1).text === came(A, docs).at(-1).text && JSON.parse((await go("status", l[0].id.split("-")[0], "--json")).out).length === 2, "one text to two, from stdin: one id for the lot, and each has its own state", l);
 }

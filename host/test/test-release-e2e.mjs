@@ -131,14 +131,16 @@ await part("an agent outside's program, installed by install.sh and brought up t
   // (it looks for a newer version every second; its site is nobody's, as nothing here is let in)
   const env = { HOME: me, SB_OUTSIDE_LOOK_MS: "1000", SAGEBRUSH_SITE: "http://127.0.0.1:9" }, script = join(me, "install.sh"), runs = async () => /its program runs \((\S+)\)/.exec((await exec(cmd, ["doctor"], env)).out)?.[1];
   writeFileSync(script, installScript(keys)); publish("0.1.1", v1);
-  let r = await exec("sh", [script, B, "--outside", "connect", "docs-bot", "--no-wait"], env);
+  let r = await exec("sh", [script, B, "--outside", "connect", "docs-bot"], env);
   ok(r.code === 0 && linkVersion(layout(prog).current) === "0.1.1" && r.out.includes(`Run it as ${cmd}`) && /^http:\S+#outside=docs-bot&/m.test(r.out), "one line installs it and asks to be let in", r.out);
   ok(!existsSync(join(me, ".sagebrush-host")) && !existsSync(join(me, ".config")) && (await runs()) === "0.1.1", "…with no host and no service; and it runs");
-  ok((await exec(cmd, ["help"], env)).out.includes(`${cmd} connect NAME`) && (await exec(cmd, ["help"], { ...env, PATH: `${join(me, ".local", "bin")}:${process.env.PATH}` })).out.includes("\n  sagebrush-outside connect NAME") && (await exec(v1, ["outside", "help"], env)).out.includes(`${v1} outside connect NAME`), "it's named as it can be typed there: on the PATH or not, or as a host's program");
+  ok((await exec(cmd, ["help"], env)).out.includes("\n  ~/.local/bin/sagebrush-outside connect NAME") && (await exec(cmd, ["help"], { ...env, PATH: `${join(me, ".local", "bin")}:${process.env.PATH}` })).out.includes("\n  sagebrush-outside connect NAME") && (await exec(v1, ["outside", "help"], env)).out.includes(`${v1} outside connect NAME`), "it's named as it can be typed there: on the PATH or not, or as a host's program");
+  const next = r.out.split("\n").find((l) => /^ {4}\S/.test(l)).trim(), typed = await exec("sh", ["-c", next.replace("--wait", "--no-wait")], env);
+  ok(next === "~/.local/bin/sagebrush-outside connect docs-bot --site http://127.0.0.1:9 --wait" && typed.code === 0 && typed.out.includes(/^http:\S+$/m.exec(r.out)[0]), "the line it says to run next works as it stands", [next, typed.out]);
   // (a second agent, that no command is run for any more; and a command of the version now, for the first, that goes on while the next one comes)
   await exec(cmd, ["connect", "quiet-bot", "--no-wait"], env); env.SAGEBRUSH_OUTSIDE = "docs-bot";
   const quiet = () => readFileSync(join(me, ".sagebrush-outside", "quiet-bot", "program.log"), "utf8");
-  const waits = exec(cmd, ["connect", "docs-bot"], env), log = () => readFileSync(join(me, ".sagebrush-outside", "docs-bot", "program.log"), "utf8"), starts = () => log().match(/ started \(/g).length;
+  const waits = exec(cmd, ["connect", "docs-bot", "--wait"], env), log = () => readFileSync(join(me, ".sagebrush-outside", "docs-bot", "program.log"), "utf8"), starts = () => log().match(/ started \(/g).length;
   publish("0.1.2", v2);
   ok(await until(() => / started \(0\.1\.2\)/.test(log()), 30_000, 200) && linkVersion(layout(prog).current) === "0.1.2" && (await runs()) === "0.1.2", "a new version: the program is that one", log().slice(-1500));
   ok(await until(() => / started \(0\.1\.2\)/.test(quiet()), 20_000, 200), "…by itself, with no command run", quiet().slice(-1500));

@@ -56,7 +56,7 @@ const K = loadKeys(dir), to = { id: A.idOf, key: A.keyOf }, dial = (keys, more =
   ok(no.every((x) => x.failed?.code === 4401 && !x.refused), "a key somebody only knows of, a signature for another host, or one for another time: the relay itself refuses", no);
 }
 { // ---- Allow
-  const w = run("connect", "sagebrush");
+  const w = run("connect", "sagebrush", "--wait");
   const bad = await until(async () => { const r = await meet(a, "A".repeat(26)); return r.reply?.error ? r : null; }, 15_000);
   ok(bad?.reply.error.data.reason === "bad-code" && !existsSync(join(dir, "agent.json")), "who doesn't have the link's code (the relay itself, say) can't say who its person is", bad);
   let c = null; await until(async () => { const r = await meet(a); c = r.client ?? null; return !!c; }, 15_000);
@@ -80,7 +80,7 @@ const K = loadKeys(dir), to = { id: A.idOf, key: A.keyOf }, dial = (keys, more =
   ok(d.code === 0 && b.name === "sagebrush" && b.id !== a.id && b.key !== a.key, "it disconnected itself, and asks anew: with other keys", [d, c]);
   // too late
   await go("stop"); const f = join(dir, "asking.json"), x = JSON.parse(readFileSync(f, "utf8")), at = JSON.stringify(x).includes('"data"') ? x.data : x; at.until = Date.now() + 2500; writeFileSync(f, JSON.stringify(x));
-  const late = await go("connect", "sagebrush");
+  const late = await go("connect", "sagebrush", "--wait");
   ok(late.code === 3 && /Nobody pressed Allow in time/.test(late.out) && !existsSync(f), "nobody pressed Allow in time: said, with a code of its own", late);
 }
 await go("stop"); A.stop(); await relay.stop();

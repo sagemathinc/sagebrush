@@ -114,7 +114,7 @@ const maxes = [], page = async (device, code, headers = {}) => {
   const p = await me.pair(X), words = [await me.host(X), await me.project(P1, "Landing page")]; await give(p, ...words);
   const docs = await agentOn(X, p, "docs"), env = { ...process.env, SAGEBRUSH_OUTSIDE_HOME: join(home, "agents"), SAGEBRUSH_SITE: site };
   const run = (...args) => { const c = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "outside", ...args], { stdio: ["ignore", "pipe", "pipe"], env }), r = { out: "" }; for (const f of [c.stdout, c.stderr]) f.on("data", (d) => { r.out += d; }); r.over = new Promise((f) => c.on("close", (code) => f({ code, out: r.out }))); return r; };
-  const w = run("connect", "sagebrush"); await until(() => /^http\S+$/m.test(w.out) && w.out.includes("Waiting"), 20_000);
+  const w = run("connect", "sagebrush", "--wait"); await until(() => /^http\S+$/m.test(w.out) && w.out.includes("Waiting"), 20_000);
   const { asks: a } = readAsking(new URL(/^http\S+$/m.exec(w.out)[0]).hash, site, Date.now()), yes = await me.lets({ key: a.key, id: a.id });
   await give(p, yes); o.let = (await post("/api/relay/v1/keys", { pub: a.sign, until: a.until, sig: a.sig, label: a.name, account: process.env.ACCOUNT })).status;
   await until(async () => { const { client: c } = await pairedClient({ url: `${front}/v1/connect?host=${a.id}`, hostId: a.id, hostKey: Buffer.from(a.key, "base64url"), token: at.token, device: me.device }, { kind: "browser", code: a.code }); if (!c) return false; o.met = (await c.call("outside.meet", { root: me.key, records: [...words, yes] })).result?.name; return true; }, 20_000);
