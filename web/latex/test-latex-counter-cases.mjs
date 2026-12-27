@@ -25,6 +25,9 @@ const CASES = [
   // (no row numbered or tagged: the type too is the last thing numbered before it)
   ["4-1", A, "\\section{A}\\begin{gather*}x\\label{s}\\end{gather*}\\autoref{s}", "section 1"],
   ["4-2", A, "\\section{A}\\begin{gather*}z\\tag{Q}\\\\x\\label{s}\\end{gather*}\\autoref{s}", "Equation 1"],
+  // (its \tag or \notag in braces)
+  ["4-2g", A, "\\section{A}\\begin{gather*}x\\label{s}\\\\{y\\tag{Q}}\\end{gather*}\\autoref{s}", "Equation 1"],
+  ["4-2n", A, "\\section{A}\\begin{gather}x\\label{s}{\\notag}\\end{gather}\\autoref{s}", "section 1"],
   ["4-3", A, "\\section{A}\\begin{equation}y\\end{equation}\\begin{gather*}x\\label{s}\\end{gather*}\\autoref{s}", "Equation 1"],
   ["4-4", A, "\\section{A}\\begin{equation}y\\end{equation}\\subsection{B}\\begin{gather}x\\notag\\label{s}\\end{gather}\\autoref{s}", "subsection 1.1"],
   ["4-5", A, "\\begin{enumerate}\\item E \\begin{gather*}x\\label{s}\\end{gather*}\\end{enumerate}\\autoref{s}", "item 1"],

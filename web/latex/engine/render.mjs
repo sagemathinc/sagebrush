@@ -1670,7 +1670,7 @@ class Renderer {
     const id = this.nid("eq");
     // (eqnarray steps its counter first and after each row, a row without a number's step undone, and back at its end;
     //  eqnarray* only first)
-    const parts = [], start = this.target, has = (r, re) => r.some((k) => re.test(this.csName(k))), er = base === "eqnarray"; if (er) this.stepCtr("equation");
+    const parts = [], start = this.target, has = (r, re) => r.some((k) => (k.t === "g" ? has(k.kids, re) : re.test(this.csName(k)))), er = base === "eqnarray"; if (er) this.stepCtr("equation");
     const bare = base === "gather" && !rows.some((r) => has(r, /^tag$/) || (numbered && !has(r, /^(notag|nonumber)$/)));
     for (const r of rows) {
       let num = null;

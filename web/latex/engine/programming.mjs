@@ -95,7 +95,7 @@ const defined = (m, t) => {
   if (t === undefined || !isCs(t)) return false;
   const n = m.intern.name(t), x = m.mean(t);
   // (\chapter: this machine has it for every class)
-  if (/^(the|c@)?chapter$/.test(n) && (!/^l?macro$/.test(x?.type) || x === m.getS("fmtbase:" + n))) return BOOKS.test(m.getS("sb:cls") ?? "");
+  if (/^(the|c@)?chapter$/.test(n) && !(n !== "chapter" && m.getS("sb:ownch")) && (n === "thechapter" ? x === undefined || x === m.getS("fmtbase:" + n) : !/^l?macro$/.test(x?.type))) return BOOKS.test(m.getS("sb:cls") ?? "");
   // (the AMS classes and beamer have both names, a letter neither)
   const cls = m.getS("sb:cls") ?? "", both = /^(ams(art|book|proc)|beamer)$/.test(cls);
   if (/^(ref|bib)name$/.test(n) && x === undefined && cls !== "letter" && (both || BOOKS.test(cls) === (n[0] === "b"))) return true;
@@ -152,6 +152,7 @@ function mathMode(M) {
     skip(); if (this.cellIn?.g === g && this.cellIn.n > i) return false;
     const e = this.ev[i];
     if (typeof e === "number" && (isCs(e) ? RULES.test(nameOf(this, e)) : catOf(e) === CAT.ALIGN)) return true;
+    if (typeof e === "number" && /^(cr|crcr|tabularnewline)$/.test(nameOf(this, e))) return true;
     // (after \\, its * and its [2pt])
     let k = i; if (this.ev[k] === RB) { while (k > 0 && this.ev[k] !== LB) k--; k--; } if (this.ev[k] === other("*")) k--;
     if (typeof this.ev[k] === "number" && nameOf(this, this.ev[k]) === "\\") return true;
@@ -160,12 +161,26 @@ function mathMode(M) {
     if (sub) return this.ev[i]?.k === "o";
     let args = { alignat: 1, xalignat: 1, alignedat: 1, array: 1, subarray: 1 }[g.env.replace(/\*$/, "")] ?? 0;
     i = g.at; const to = this.ev.length, pass = () => { while (i < to && (this.ev[i] === SPACE_TOK || /pos$/.test(this.ev[i]?.k))) i++; };
-    pass(); if (this.ev[i] === LB) { while (i < to && this.ev[i] !== RB) i++; i++; pass(); }
+    pass(); if (this.ev[i] === LB && /^(array|aligned(at)?|gathered|multlined|.*matrix\*)$/.test(g.env)) { while (i < to && this.ev[i] !== RB) i++; i++; pass(); }
     for (; args-- && i < to; pass()) if (this.ev[i]?.k === "o") { let d = 0; do { const x = this.ev[i++]; d += x?.k === "o" ? 1 : x?.k === "c" ? -1 : 0; } while (i < to && d); }
     return i >= to;
   };
   M.inCell = function () { this.cellIn = { g: this.groups.at(-1), n: this.ev.length }; };
   for (const f of ["callMacro", "callLMacro"]) { const call = M[f]; M[f] = function (cs, m) { if (m.prot || m.robust || m.dflt != null) this.inCell(); return call.call(this, cs, m); }; }
+  const fin = M.finishAssignment; M.finishAssignment = function () { this.inCell(); return fin.call(this); };
+  // (what \linewidth and \textwidth are to each other: the columns, by \twocolumn and \onecolumn too, and whether the text sets one)
+  const put = M.put; M.put = function (t) {
+    const n = isCs(t) && this.inBody ? this.intern.name(t) : "";
+    if (/^(one|two)column$/.test(n)) this.setS("sb:cols", n, true);
+    else if (/^((line|text|column)width|hsize)$/.test(n)) {
+      let i = this.ev.length - 1; const back = () => { while (i >= 0 && (this.ev[i] === SPACE_TOK || /pos$/.test(this.ev[i]?.k))) i--; return this.ev[i]; };
+      let e = back(); if (e?.k === "o") { i--; e = back(); if (!/^(setlength|addtolength|setto(width|height|depth))$/.test(nameOf(this, e ?? null))) e = 0; }
+      if (e !== 0 && (typeof e !== "number" || isCs(e) || catOf(e) !== CAT.OTHER)) this.setS("sb:wset", 1, true);
+    }
+    return put.call(this, t);
+  };
+  M.oneWidth = function () { return !this.getS("sb:wset") && !this.groups.some((g) => g.kind === "brace" && this.argOwner(g, TEXT)) && classFlag(this, "@twocolumn") === false && !this.getS("opt:cls")?.data.some((o) => this.toks2str(o).trim() === "twocolumn"); };
+  const nc = M.newCounter; M.newCounter = function (name, w) { if (name === "chapter" && this.getS("sb:cls")) this.setS("sb:ownch", 1, true); return nc.call(this, name, w); };
   // (\tag*{...}: the star is no argument)
   M.starTag = function (g) { const { e, i, n } = this.argsBefore(g); return e === other("*") && !n && nameOf(this, this.ev[i - 1] ?? null) === "tag"; };
   M.inMath = function (k = this.groups.length) {
@@ -347,22 +362,26 @@ export function install(M) {
 }
 
 // (the class's own flags, \boolean{@twocolumn}: its options', as pdflatex has them; undefined for one the class doesn't have, or
-//  a class not listed)
+//  a class not listed. KOMA's and memoir's last option counts, elsewhere twocolumn, twoside, notitlepage and openany do)
 const classFlag = (m, n) => {
-  const cls = m.getS("sb:cls") ?? "", koma = /^scr(artcl|reprt|book)$/.test(cls), book = /^(book|amsbook|scrbook|memoir)$/.test(cls), o = (m.getS("opt:cls")?.data ?? []).map((x) => m.toks2str(x).trim());
-  const pick = (on, off, dflt, last) => { const a = o.lastIndexOf(on), b = o.lastIndexOf(off); return a < 0 && b < 0 ? dflt : last || (cls === "letter" && b >= 0) ? a > b && cls !== "letter" : a >= 0; };
+  const cls = m.getS("sb:cls") ?? "", koma = /^scr(artcl|reprt|book)$/.test(cls), book = /^(book|amsbook|scrbook|memoir)$/.test(cls), last = koma || cls === "memoir";
+  const o = (m.getS("opt:cls")?.data ?? []).map((x) => {
+    const s = m.toks2str(x).trim(), [, k, v] = koma && /^(\w+)\s*=\s*(\w+)$/.exec(s) || [];
+    return !k ? s : k === "open" ? (v === "any" ? "openany" : "openright") : /^(false|off|no)$/.test(v) ? { twoside: "oneside", twocolumn: "onecolumn", titlepage: "notitlepage" }[k] : /^(two|titlep)/.test(k) ? k : "";
+  });
+  const pick = (on, off, dflt, wins) => { const a = o.lastIndexOf(on), b = o.lastIndexOf(off); return a < 0 && b < 0 ? dflt : last ? a > b : wins === off ? b < 0 : a >= 0; };
   if (!koma && !/^(article|report|book|ams(art|book|proc)|memoir|letter|IEEEtran|revtex4-[12]|exam|beamer)$/.test(cls)) return undefined;
-  if (n === "@twocolumn") return !/^(letter|revtex|beamer)/.test(cls) && pick("twocolumn", "onecolumn", cls === "IEEEtran", koma || cls === "memoir");
-  if (n === "@twoside") return pick("twoside", "oneside", book || /^ams/.test(cls), koma || cls === "memoir");
-  if (n === "@titlepage" && !/^(letter|revtex|beamer|memoir)/.test(cls)) return cls !== "IEEEtran" && pick("titlepage", "notitlepage", /^(report|book|scrreprt|scrbook)$/.test(cls), koma);
-  if (n === "@openright" && (book || /rep/.test(cls))) return pick("openright", "openany", book, koma || cls === "memoir");
+  if (n === "@twocolumn") return m.getS("sb:cols") ? m.getS("sb:cols") === "twocolumn" : !/^(letter|revtex|beamer)/.test(cls) && pick("twocolumn", "onecolumn", cls === "IEEEtran");
+  if (n === "@twoside") return cls !== "letter" && pick("twoside", "oneside", book || /^ams/.test(cls));
+  if (n === "@titlepage" && !/^(letter|revtex|beamer|memoir)/.test(cls)) return cls !== "IEEEtran" && pick("titlepage", "notitlepage", /^(report|book|scrreprt|scrbook)$/.test(cls), "notitlepage");
+  if (n === "@openright" && (book || /rep/.test(cls))) return pick("openright", "openany", book, "openany");
 };
 const isTrue = (m, n) => {
   if (n === "mmode") return m.inMath();
   if (m.getS("m:if" + n) !== undefined) return m.sameMeaning(m.csTok("if" + n), m.csTok("iftrue"));
   return classFlag(m, n) ?? !!m.said("if" + n);
 };
-const newFlag = function () { const n = this.nameArg(); if (this.getS("m:if" + n) === undefined) this.pushList([this.csTok("newif"), this.csTok("if" + n)]); };
+const newFlag = function () { const n = this.nameArg(); if (this.getS("m:if" + n) === undefined) this.pushList([this.csTok("newif"), this.csTok("if" + n), ...(classFlag(this, n) ? [this.csTok(n + "true")] : [])]); };
 const tests = {
   ifthenelse() { this.cut = false; const t = this.argCut(); if (this.cut) { this.pushList(t); return; } this.choose(this.ifthenTest(t)); },
   whiledo() {

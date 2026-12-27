@@ -467,11 +467,12 @@ export function install(R, M, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, 
     const end = this.csTok("sb@calcend"), NAME = (t) => (t !== null && isCs(t) ? this.intern.name(t) : ""), cut = (v) => Math.max(-2147483647, Math.min(2147483647, Math.trunc(v) || 0));
     const is = (t, ch) => t === mkChar(CAT.OTHER, ch.charCodeAt(0));
     // (a length: [its number, its unit], \linewidth and its like one unit where they are the same: in one column, outside every environment)
-    const wide = () => !this.groups.some((g) => g.env && g.env !== "document" || g.kind === "arg" || g.kind === "cell") && !this.getS("opt:cls")?.data.some((o) => this.toks2str(o).trim() === "twocolumn");
-    const len = () => { const m = /^\s*([+-]?(?:\d+\.?\d*|\.\d+))?\s*([a-z]{2}|\\[A-Za-z]+)\s*$/.exec(this.toks2str(this.readArgRaw())), u = m && { pt: 65536, bp: 65781.76, in: 4736286.72, cm: 1864679.811, mm: 186467.9811, pc: 786432, sp: 1 }[m[2]]; return !m || (!m[1] && m[2][0] !== "\\") ? null : u ? [Math.trunc(m[1] * u), ""] : [+(m[1] ?? 1), /^\\(line|text|column)width$|^\\hsize$/.test(m[2]) && wide() ? "w" : m[2]]; };
+    const wide = () => !this.groups.some((g) => g.env && g.env !== "document" || g.kind === "arg" || g.kind === "cell") && this.oneWidth?.();
+// (in TeX's sp: the number to the nearest 65536th, then the unit, cut; em, ex and \linewidth as article's)
+    const len = () => { const m = /^\s*([+-]?)((?:\d+\.?\d*|\.\d+)?)\s*([a-z]{2}|\\[A-Za-z]+)\s*$/.exec(this.toks2str(this.readArgRaw())); if (!m || (!m[2] && m[3][0] !== "\\")) return null; const v = Math.round((m[2] || 1) * 65536), s = m[1] === "-" ? -1 : 1, u = { pt: [1, 1], bp: [7227, 7200], in: [7227, 100], cm: [7227, 254], mm: [7227, 2540], pc: [12, 1], sp: [1, 65536] }[m[3]]; return u ? [s * Math.floor((v * u[0]) / u[1]), ""] : [s * Math.floor((v * ({ em: 655361, ex: 282168 }[m[3]] ?? 22609920)) / 65536), /^\\(line|text|column)width$|^\\hsize$/.test(m[3]) && wide() ? "w" : m[3]]; };
     // (a factor in 65536ths, to the nearest one; to divide by a ratio is to multiply by the other way round, and by \real by its inverse,
     //  so rounded too. A ratio of lengths of two kinds, 2em to 1cm, isn't known here: said, and left out)
-    const ratio = (by) => { const a = len(), b = len(); if (!a || !b || a[1] !== b[1] || !a[0] || !b[0]) { if (!(a && b && b[0] && !a[0] && !by)) { this.mark({ k: "own", kind: "command", name: "ratio" }); return 65536; } } return Math.round(by ? (b[0] / a[0]) * 65536 : (a[0] / b[0]) * 65536); };
+    const ratio = (by) => { let a = len(), b = len(); if (by) [a, b] = [b, a]; if (!a || !b || !b[0] || (a[0] && a[1] !== b[1])) { this.mark({ k: "own", kind: "command", name: "ratio" }); return 65536; } return Math.round((a[0] / b[0]) * 65536); };
     const one = (k) => {
       const t = this.skipSpacesX(), n = NAME(t);
       if (is(t, "(") && k < 100) { const v = sum(k + 1), c = this.skipSpacesX(); if (c !== null && !is(c, ")")) this.back(c); return v; }
