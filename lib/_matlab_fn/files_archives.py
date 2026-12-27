@@ -82,10 +82,11 @@ def _os_error(fn, e, path):
     return _err("%s: '%s': %s." % (fn, path, e.strerror or e))
 
 
-def _spots(paths):
+def _spots(paths, read=False):
     """what tells the files of these names from others: each one's place, with links among its folders followed, and what
-    the file system calls it (a name in other letters can be the same one)"""
-    out = set()
+    the file system calls it (a name in other letters can be the same one).  read: the files are read, so for a link the
+    file it leads to counts too; a file written there takes the link's own place"""
+    out = _spots([real(p) for p in paths if os.path.islink(p)]) if read else set()
     for p in paths:
         folder, name = os.path.split(os.path.abspath(p))
         out.add(os.path.join(real(folder), name))
@@ -100,7 +101,7 @@ def _spots(paths):
 
 def _keep(fn, given, new):
     """an error, before anything is written, if one of the new files would take the place of one of the given"""
-    known = _spots(given)
+    known = _spots(given, True)
     for p in new:
         if not known.isdisjoint(_spots([p])):
             raise _err("%s: '%s' is one of the files given, and would be written over. Nothing was written." % (fn, p))
@@ -114,10 +115,11 @@ def _collect(fn, names, root=None, skip=None):
     archive itself"""
     out = []
     own = os.path.basename(skip).lower() if skip else None
+    itself = real(skip) if skip else None
     skip = _spots([skip]) if skip else set()
 
     def archive(path):
-        return os.path.basename(path).lower() == own and not skip.isdisjoint(_spots([path]))
+        return itself is not None and os.path.islink(path) and real(path) == itself or os.path.basename(path).lower() == own and not skip.isdisjoint(_spots([path]))
 
     def add(disk, given, how):
         if os.path.isdir(disk):
@@ -827,7 +829,7 @@ def untar_(nargout, tarfilename, *args):
     try:
         # (once through to the end first, so that a damaged or refused archive changes nothing)
         with opened() as fh:
-            known = _spots([path])
+            known = _spots([path], True)
             for name, folder, *_ in _tar_entries(fh, path):
                 name = _inside("untar", name)
                 if name and not folder and not known.isdisjoint(_spots([os.path.join(out, name)])):

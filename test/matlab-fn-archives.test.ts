@@ -148,6 +148,13 @@ test("no file that was given is written over: gzip, gunzip, zip, unzip and tar",
   ), over("gzip", "log.txt.gz").repeat(3) + over("gzip", "l/log.txt.gz") + over("gunzip", "b.gz") + over("gunzip", "./b.gz") + "   0\n"
     + over("unzip", "a.zip") + over("unzip", "l/a.zip") + over("untar", "a.tar"));
   assert.deepEqual(["log.txt.gz", "b", "b.gz", "a.zip", "a.tar"].map(text), before);
+  // (nor by a link to the file itself; a link's own place may be taken, as the file it leads to stays)
+  symlinkSync("log.txt.gz", join(dir, "backup.gz")); symlinkSync("b.gz", join(dir, "c.gz")); symlinkSync("a.zip", join(dir, "la.zip")); symlinkSync("a.tar", join(dir, "la.tar"));
+  mkdirSync(join(dir, "k")); symlinkSync("../b.gz", join(dir, "k/b"));
+  assert.equal(m(...["gzip({'log.txt', 'backup.gz'})", "gunzip({'b.gz.gz', 'c.gz'})", "unzip('la.zip')", "untar('la.tar')"].map(says),
+    "disp(isfile('backup.gz.gz')), gunzip('b.gz', 'k'); disp(fileread('k/b'))", "z = zip('a.zip', {'l*.zip', 'b'}); disp(z)", says("tar('a.tar', {'la.tar', 'b'})")),
+    over("gzip", "log.txt.gz") + over("gunzip", "b.gz") + over("unzip", "a.zip") + over("untar", "a.tar") + "   0\nolder\n    {'b'}\ntar: 'la.tar' is the archive itself.\n");
+  assert.deepEqual(["log.txt.gz", "b", "b.gz", "a.tar"].map(text), [0, 1, 2, 4].map((k) => before[k]));
   // (the archive isn't one of its files by another name of its folder either; one file by two names is compressed once)
   assert.equal(m("z = zip('o', 'b'); z = zip('o', {'l/o.z*', 'b'}); disp(z)", says("zip('o.zip', 'l/o.zip')"), "disp(gzip({'log.txt', './log.txt'}))"),
     "    {'b'}\nzip: 'l/o.zip' is the archive itself.\n    {'log.txt.gz'}\n");
