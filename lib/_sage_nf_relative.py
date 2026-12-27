@@ -50,6 +50,8 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
             # (its entries are coordinates in the base field, residues lifted, as Sage)
             from _sage_ff import IntegerMod
             x = [self.base_ring()(int(c) if isinstance(c, IntegerMod) else c) for c in x]
+        if type(x) is NumberFieldElement and x._K._source is self:
+            return x._K.structure()[0](x)  # (the absolute_field of this one)
         if isinstance(x, (list, tuple)):
             if len(x) != self.relative_degree():
                 raise ValueError("Length must be equal to the degree of this number field")
@@ -108,6 +110,9 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
 
     def absolute_degree(self):
         return self.relative_degree() * self.base_field().degree()
+
+    def extension(self, polynomial, name=None, names=None):
+        raise NotImplementedError("extensions of a relative field whose polynomial has irrational coefficients")
 
     def _split_eigenvalues(self, f):
         # Factor over K if the characteristic polynomial descends to K.
@@ -304,6 +309,61 @@ class _RelativeElement(_RationalValue, QuotientElement):
         r = _sa().QQ(q) ** _sa().QQ(e)
         return self._S(r) if isinstance(r, (int, _F)) else r
 
+    def is_zero(self):
+        return not self
+
+    def _coordinates(self):
+        # (rational coordinates, through every level of the tower)
+        return [q for a in self.list() for q in (a._coordinates() if isinstance(a, _RelativeElement) else a._c)]
+
+    def minpoly(self, var="x"):
+        return self._S.base_field()[var](_power_relation(self, False)[0])
+
+    def absolute_minpoly(self, var="x"):
+        from _sage_nf import _sa
+        return _sa().QQ[var](_power_relation(self, True)[0])
+
+    def charpoly(self, var="x"):
+        f = self.minpoly(var)
+        return f ** (self._S.relative_degree() // f.degree())
+
+    def absolute_charpoly(self, var="x"):
+        f = self.absolute_minpoly(var)
+        return f ** (self._S.absolute_degree() // f.degree())
+
+    def relative_norm(self):
+        return (-1) ** self._S.relative_degree() * self.charpoly()[0]
+
+    def absolute_norm(self):
+        return self.relative_norm().norm()
+
+    def norm(self, K=None):
+        from _sage_nf import _sa
+        if K is None or K is _sa().QQ:
+            return self.absolute_norm()
+        if K is self._S:
+            return self
+        if K is self._S.base_field():
+            return self.relative_norm()
+        if isinstance(self._S.base_field(), _TowerField):
+            # (a field further down the tower, one step at a time)
+            return self.relative_norm().norm(K)
+        raise ValueError("expected a base field")
+
+    def trace(self, K=None):
+        from _sage_nf import _sa
+        if K is self._S:
+            return self
+        t = -self.charpoly()[self._S.relative_degree() - 1]
+        if K is self._S.base_field():
+            return t
+        if K is None or K is _sa().QQ:
+            return t.trace()
+        if isinstance(self._S.base_field(), _TowerField):
+            return t.trace(K)
+        raise ValueError("expected a base field")
+
+
 
 NumberField_relative._element = _RelativeElement
 
@@ -341,7 +401,7 @@ def _extension(K, f, name):
     key = ("tower", K, c, f.variable_name(), name)
     if key not in _FIELDS:
         if not f.is_irreducible():
-            raise ValueError("defining polynomial must be irreducible over the base field")
+            raise ValueError("defining polynomial (%s) must be irreducible" % f)
         # Only a rational top equation admits the independent base
         # conjugations used by the absolute presentation and its maps.
         cls = NumberField_relative if any(any(a._c[1:]) for a in c) else _TowerField
@@ -394,7 +454,7 @@ class _TowerField(NumberField_relative):
         if key not in _FIELDS:
             # (irreducible over this field exactly when over its absolute field)
             if not self.absolute_field("z")["t"](c).is_irreducible():
-                raise ValueError("defining polynomial must be irreducible over the base field")
+                raise ValueError("defining polynomial (%s) must be irreducible" % self["x"](c))
             R = self["x"]
             _FIELDS[key] = _TowerOverTower(R, R(c), name)
         return _FIELDS[key]
@@ -491,7 +551,7 @@ def _different(K):
     its maximal order (Neukirch, Algebraic Number Theory, III.2)."""
     from _sage_nf_ideal import NumberFieldIdeal
     from _sage_nf import _sa
-    B = K.integral_basis()
+    B = K._integers_basis()
     T = _sa().matrix(_sa().QQ, [[(b * c).trace() for c in B] for b in B]).inverse()
     dual = [sum((T[i][j] * B[j] for j in range(len(B))), K(0)) for i in range(len(B))]
     return ~NumberFieldIdeal._from_basis(K, dual)
@@ -593,13 +653,6 @@ class _TowerElement(_RelativeElement):
     def lift(self, var="x"):
         return self._S.base_field()[var](self.list())
 
-    def is_zero(self):
-        return not self
-
-    def _coordinates(self):
-        # (rational coordinates, through every level of the tower)
-        return [q for a in self.list() for q in (a._coordinates() if isinstance(a, _TowerElement) else a._c)]
-
     def polynomial(self, var="x"):
         from _sage_nf import _sa
         # Express this element on powers of the absolute generator.
@@ -608,53 +661,6 @@ class _TowerElement(_RelativeElement):
         if any(_reduce_coordinates(self._coordinates(), c, rows)):
             raise ArithmeticError("incomplete power basis")
         return _sa().QQ[var]([-x for x in c])
-
-    def minpoly(self, var="x"):
-        return self._S.base_field()[var](_power_relation(self, False)[0])
-
-    def absolute_minpoly(self, var="x"):
-        from _sage_nf import _sa
-        return _sa().QQ[var](_power_relation(self, True)[0])
-
-    def charpoly(self, var="x"):
-        f = self.minpoly(var)
-        return f ** (self._S.relative_degree() // f.degree())
-
-    def absolute_charpoly(self, var="x"):
-        f = self.absolute_minpoly(var)
-        return f ** (self._S.absolute_degree() // f.degree())
-
-    def relative_norm(self):
-        return (-1) ** self._S.relative_degree() * self.charpoly()[0]
-
-    def absolute_norm(self):
-        return self.relative_norm().norm()
-
-    def norm(self, K=None):
-        from _sage_nf import _sa
-        if K is None or K is _sa().QQ:
-            return self.absolute_norm()
-        if K is self._S:
-            return self
-        if K is self._S.base_field():
-            return self.relative_norm()
-        if isinstance(self._S.base_field(), _TowerField):
-            # (a field further down the tower, one step at a time)
-            return self.relative_norm().norm(K)
-        raise ValueError("expected a base field")
-
-    def trace(self, K=None):
-        from _sage_nf import _sa
-        if K is self._S:
-            return self
-        t = -self.charpoly()[self._S.relative_degree() - 1]
-        if K is self._S.base_field():
-            return t
-        if K is None or K is _sa().QQ:
-            return t.trace()
-        if isinstance(self._S.base_field(), _TowerField):
-            return t.trace(K)
-        raise ValueError("expected a base field")
 
 
 _TowerField._element = _TowerElement
@@ -679,7 +685,11 @@ class _TowerOverTower(_TowerField):
         return (self.gen(),) + tuple(self(g) for g in self.base_field().gens())
 
     def gen(self, i=0):
-        return super().gen() if i == 0 else self.gens()[i]
+        if i == 0:
+            return super().gen()
+        if not 0 < i < len(self.gens()):
+            raise IndexError("generator index out of range")
+        return self.gens()[i]
 
     def _first_ngens(self, k):
         return self.gens()[:k]

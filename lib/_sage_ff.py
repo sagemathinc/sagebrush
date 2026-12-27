@@ -214,6 +214,11 @@ def _no_coercion(op, a, b):
 
 
 
+def _of_order(F, b):
+    """Whether b is an element of the order that the residue field F reduces."""
+    return hasattr(b, "_ring") and hasattr(b, "_K") and F.has_coerce_map_from(b._ring)
+
+
 def _is_symbolic(x):
     """Whether x is Sagebrush's own symbolic Expression (_sage_expr's), not a user's class of that name (by type(),
     which a class can't misreport, as it can its __class__)."""
@@ -651,7 +656,13 @@ class IntegerModRing_(_ParentMethods):
 
             sage: GF(7).gen(), Integers(12).gen()
             (1, 1)
+            sage: GF(7).gen(1)
+            Traceback (most recent call last):
+            ...
+            IndexError: only one generator
         """
+        if i != 0:
+            raise IndexError("only one generator" if self._is_gf else "n must be 0")
         return self.one()
 
     def gens(self):
@@ -1137,6 +1148,8 @@ class IntegerMod:
             return R, self._v % n, b._v % n
         if isinstance(b, int):
             return self._parent, self._v, int(b) % self._parent._n
+        if hasattr(self._parent, "_P") and _of_order(self._parent, b):
+            return self._parent, self._v, self._parent(b)._v
         if op in _parents.SIGNS.values():
             if _parents._is_a(b, _parents._ALGEBRAIC) or _parents._is_a(b, _parents._NUMBER_FIELD):
                 _no_coercion(op, self, b)
@@ -3573,6 +3586,8 @@ class FiniteFieldElement:
             _no_coercion(op, self, b)
         if isinstance(b, (bool, int)):
             return self._parent._make([int(b)])
+        if hasattr(self._parent, "_P") and _of_order(self._parent, b):
+            return self._parent(b)
         if isinstance(b, _F):
             _no_coercion(op, self, b)
         return None
@@ -5938,6 +5953,8 @@ class Polynomial_ff:
         B = self._ring._base
         r = Polynomial_ff(self._ring, [B.one()])
         b = self
+        if e == 0 and mod is not None and getattr(B, "_use_generic_polynomials", False):
+            return r % mod  # (0 modulo a constant)
         if mod is not None:
             # in Rust (engine/web nmod_poly_powmod: one call for the whole
             # power) over a prime field within its caps; an engine without the
@@ -6186,6 +6203,10 @@ class Polynomial_ff:
         """
         if not args:
             return self(kwds[self._ring._name]) if self._ring._name in kwds else self
+        if len(args) > 1:
+            raise TypeError("Wrong number of arguments")
+        if kwds.get(self._ring._name) is not None:
+            raise TypeError("unsupported mix of keyword and positional arguments")
         x, = args
         if x is None:
             # (Sage: f(None) is f, a constant or not)
@@ -6221,7 +6242,7 @@ class Polynomial_ff:
             x + 5
         """
         if not self._c:
-            return self
+            raise ZeroDivisionError("division by zero in %s" % ("algebraic field" if getattr(self._ring._base, "_use_generic_polynomials", False) else "finite field"))
         return self * (1 / self._c[-1])
 
     def derivative(self, *args):
@@ -6491,7 +6512,7 @@ class Polynomial_ff:
         a, b = self._common(b)
         if not a or not b:
             g, B = a or b, a._ring._base
-            return g.monic() if not _is_ff_base(B) or isinstance(B, IntegerModRing_) and B._n >> 64 and B.is_field() else g
+            return g.monic() if g and not _is_ff_base(B) or g and isinstance(B, IntegerModRing_) and B._n >> 64 and B.is_field() else g
         B = a._ring._base
         if not B.is_field() and any(len(v._c) == 1 and v._c[0].is_unit() for v in (a, b)):
             return a._ring(1)
