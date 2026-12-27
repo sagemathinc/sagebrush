@@ -363,6 +363,8 @@ try {
     await c.until(`!!${MODE}`, 20000);
     await c.ev(`(() => { const t = ${MODE}; if (t.textContent !== "View") t.click(); return true; })()`);
     await c.until(`!!${TA}`);
+    // (without the other tab of this browser: reading its account again, it writes the number of who is in over this one)
+    await offline(a, true); await a.until(`navigator.onLine === false`);
     const COUNT = "sagebrush-signed-in-count", count = await c.ev(`localStorage.getItem(${J(COUNT)})`);
     await c.ev(`(localStorage.setItem(${J(COUNT)}, Date.now() + 1000 + " somebody-else 1"), ${TA}.value += ", and more", ${TA}.dispatchEvent(new Event("input")), true)`);
     await quiet(c.until(`/another account was signed in here/.test(document.querySelector("#artifacts").innerText + (document.querySelector("#toast")?.innerText ?? ""))`, 10000));
@@ -373,6 +375,7 @@ try {
     await quiet(c.until(`[...document.querySelectorAll('#artifacts .saved')].some((x) => x.offsetParent !== null && x.textContent === "Saved")`, 15000));
     await c.send("Page.close").catch(() => {});
     await a.send("Page.bringToFront");
+    await offline(a, false); await a.until(`navigator.onLine === true`);
   }
 
   // ---- an open file's edit that couldn't be saved: Sign out keeps it as a copy
