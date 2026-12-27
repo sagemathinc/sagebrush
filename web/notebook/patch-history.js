@@ -147,7 +147,7 @@ export class PatchHistory {
     this.edits = null;
     this.session.on("change", () => { this.edits = null; this.emit(); });
     this.unclear?.();
-    this.unclear = this.store.onClear?.(() => this.init().then(() => this.emit()));
+    this.unclear = this.store.onClear?.((at) => this.clearedElsewhere(at));
     return this;
   }
   on(f) { this.listeners.add(f); return () => this.listeners.delete(f); }
@@ -212,6 +212,8 @@ export class PatchHistory {
   patches() { return this.session?.history() ?? []; }
   /** The versions in `ids` (a Set) are in the project too (CoCalc). */
   saved(ids) { this.store.saved?.(ids); }
+  /** Another tab has forgotten every version. */
+  async clearedElsewhere() { await this.init(); this.emit(); }
   /** Forget every version. */
   async clear() {
     this.nextGen();
