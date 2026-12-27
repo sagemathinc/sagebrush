@@ -29,11 +29,6 @@
   "owner": "matlab",
   "reason": "refuses nothing for size: the larger of two magnitudes, exponents or divisors, and wide-exponent arithmetic"
  },
- "lib/_matlab_data.py :: _del2_1.half :: back = np.maximum(np.abs(a), np.abs(b)) > 4 * np.abs(d) #0": {
-  "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: the longer step of three coordinates, which tells whether their sum loses digits; not a limit"
- },
  "lib/_matlab_data.py :: _fill_vector :: def _fill_vector(x, miss, t, method, param, endv, maxgap): #0": {
   "class": "none",
   "owner": "matlab",

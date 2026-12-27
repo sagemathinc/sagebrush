@@ -6840,46 +6840,33 @@ def sagebrush_figures_(mode=None):
 
 @_bs("linspace")
 def linspace_(a, b, n=100.0):
-    """linspace(x1, x2, n) as MATLAB documents it: n points from x1 to x2,
-    both included, spaced (x2 - x1)/(n - 1), so x1 + k h with the last point
-    x2 itself; 100 points by default; for n = 1, x2; for n <= 0 a 1-by-0
-    row; a non-integer n rounded down; NaN for n NaN; complex x1 and x2 too"""
+    """linspace(x1, x2, n) as its page describes it; the points, their source and rules are lib/_matlab_linspace.py's"""
+    import _matlab_linspace as points
     if class_(a) in _INTS or class_(b) in _INTS:
         # (the page's endpoints are single or double: an integer class's result is not guessed)
         raise _err("linspace with integer-class endpoints is not supported in Sagebrush; convert them with double().")
     if _numel(n) != 1 or (type(n) is not Char and _istext(n)):
         raise _err("linspace: N must be a scalar.")
-    nv = _scalar(n)
-    if nv != nv:
-        return _math.nan
-    if _math.isinf(nv):
+    n = _scalar(n)
+    if _math.isinf(n) and n > 0:
         raise _err("Maximum variable size allowed by the program is exceeded.")
-    n = int(_math.floor(nv))
-    A, B = _farr(a).reshape(-1), _farr(b).reshape(-1)
-    if A.size != 1 or B.size != 1:
+    if _numel(a) != 1 or _numel(b) != 1:
         raise _err("Inputs must be scalars.")
-    if not (np.all(np.isfinite(A)) and np.all(np.isfinite(B))):
-        # (the page leaves infinite and NaN endpoints open: refused, not guessed)
-        raise _err("linspace with an infinite or NaN endpoint is not supported in Sagebrush.")
-    cplx = A.dtype.kind == "c" or B.dtype.kind == "c"
-    x1 = complex(A[0]) if cplx else float(A[0])
-    x2 = complex(B[0]) if cplx else float(B[0])
-    cls = "single" if "single" in (class_(a), class_(b)) else "double"
-    if n < 1:
-        return _finish(np.zeros((0, 1), dtype=np.complex128 if cplx else np.float64), cls)
-    if n == 1:
-        return _finish(np.array([[x2]]), cls)
-    # (admitted first: the index vector, the points and the class's copy)
-    with _made((1, n), (16 if cplx else 8) // (2 if cls == "single" else 1), native=16 if cplx else 8, copies=3):
-        def points(p, q):
-            # (end points so far apart that q - p overflows: a quarter of each, and the points times 4)
-            t, d = np.arange(n, dtype=np.float64), q - p
-            return p + t * (d / (n - 1)) if np.isfinite(d) else (p / 4 + t * ((q / 4 - p / 4) / (n - 1))) * 4
-        # (such complex ones part by part)
-        y = points(x1, x2) if np.isfinite(x2 - x1) or not cplx else _cplx(points(x1.real, x2.real), points(x1.imag, x2.imag))
-        y[0] = x1
-        y[-1] = x2
-        return _finish(y.reshape((n, 1)), cls)
+    single = "single" in (class_(a), class_(b))
+    x1, x2 = _farr(a).reshape(-1)[0], _farr(b).reshape(-1)[0]
+    cplx = isinstance(x1, complex) or isinstance(x2, complex)
+    if single:
+        # (each end in its own class: a double beside a single isn't rounded, the points are)
+        x1, x2 = ((np.complex64(x) if isinstance(x, complex) else np.float32(x)) if class_(v) == "single" else x for x, v in ((x1, a), (x2, b)))
+    # (admitted first: the steps, the points and the class's copy; where the points are taken as exact sums, near the ends
+    # of the double range, also the products' and sums' parts)
+    tops = [max(abs(float(u)), abs(float(v))) for u, v in ((x1.real, x2.real), (x1.imag, x2.imag)) if u or v]
+    with _made((1, max(0, int(n)) if n == n else 1), (16 if cplx else 8) // (2 if single else 1), native=16 if cplx else 8,
+               copies=4 if all(1e-200 < t < 1e200 for t in tops) else 12):
+        try:
+            return _unmat(points.linspace(x1, x2, n))
+        except points.MatrixFunctionError as e:
+            raise _err(str(e))
 
 
 @_bs("logspace")
@@ -14247,15 +14234,14 @@ def _spline_slopes(x, y, dense=None):
     """the not-a-knot cubic spline's first derivatives (dense(), when given, is called before a
     dense solve, to admit its work; True for lib/_matlab_numeric_more._Wide numbers, which never need one)"""
     n = len(x)
-    if n == 2:
-        s = (y[1] - y[0]) / (x[1] - x[0])
-        return [s, s]
-    if n == 3:
-        # (the parabola through the points)
-        h0, h1 = x[1] - x[0], x[2] - x[1]
-        d0, d1 = (y[1] - y[0]) / h0, (y[2] - y[1]) / h1
-        c = (d1 - d0) / (h0 + h1)
-        return [d0 - c * h0, d0 + c * h0, d1 + c * h1]
+    if n < 4:
+        import _matlab_matrices
+        if n < 2:
+            raise _err("spline: at least two sample points are required.")
+        try:
+            return _matlab_matrices.few_slopes(x, y)
+        except _matlab_matrices.MatrixFunctionError as e:
+            raise type(e)(str(e).replace("spline_few", "spline"))
     h = [x[k + 1] - x[k] for k in range(n - 1)]
     delta = [(y[k + 1] - y[k]) / h[k] for k in range(n - 1)]
     if not isinstance(delta[0], np.ndarray) and delta.count(delta[0]) == n - 1:
