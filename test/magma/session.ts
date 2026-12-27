@@ -216,3 +216,18 @@ test("a recursive function saved from an earlier cell goes on calling itself aft
   const r = spawnSync(process.execPath, [CLI, "-c", `for s in ${JSON.stringify(cells)}:\n    exec(s, globals())\n`], { encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.stdout, "second\nfirst\nown name\n", r.stderr);
 });
+
+test("a procedure and a function saved from an earlier cell keep their references and their names in errors after a later cell", () => {
+  const { spawnSync } = require("node:child_process");
+  const { magmaToPython } = require("../../src/magma");
+  const cells = [
+    `procedure P(n, ~a) if n eq 0 then a := 7; error "stop"; end if; $$(n - 1, ~a); end procedure;`,
+    `function H(x) return x; end function;`,
+    `u := 0; try P(1, ~u); catch e print u; end try;`,
+    `q := function(x) return 1/x; end function;`,
+    `r := function(y) return y; end function; r(3);`,
+    `q(0);`,
+  ].map((c) => magmaToPython(c));
+  const r = spawnSync(process.execPath, [CLI, "-c", `for s in ${JSON.stringify(cells)}:\n    exec(s, globals())\n`], { encoding: "utf8", timeout: WALL(60000) });
+  assert.match(r.stdout, /^7\n3\n\nq\(\n    x: 0\n\)\n/, r.stderr);
+});

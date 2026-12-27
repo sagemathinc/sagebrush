@@ -312,7 +312,6 @@ type Later = { name: string; at: number; end: number; tok: Tok };
 
 interface Fn {
   name: string; // the Python function's name
-  selfUsed?: boolean; // its body reads the function itself ($$, or its own name)
   refs: string[]; // reference (~) parameters, returned by a procedure
   procedure: boolean;
   depth: number; // the scope depth (capturing) of its body, outside the rules and func< >s in it
@@ -1564,7 +1563,7 @@ class Parser {
     this.emit(`${tmp} = _m._values(${this.all(e)}, ${lhs.length}, (${op.line}, ${op.col})${skip.length ? `, (${skip.join(", ")},)` : ""})`);
     // (S[1], T := f(S); where f returns S too: T's value is copied before S is changed in place)
     const path = lhs.findIndex((t) => t.kind !== "name" && t.kind !== "gens" && t.py !== "_m_discard");
-    if (path >= 0 && path < lhs.length - 1) this.emit(`${tmp} = [*${tmp}[:${path + 1}], *map(_m._own, ${tmp}[${path + 1}:])]`);
+    if (path >= 0) lhs.forEach((t, k) => { if (k > path && t.py !== "_m_discard") this.emit(`${tmp}[${k}] = _m._own(${tmp}[${k}])`); });
     lhs.forEach((t, k) => {
       if (t.py === "_m_discard") return;
       if (t.kind === "gens") return this.nameGens(t, `${tmp}[${k}]`);
@@ -2204,15 +2203,14 @@ class Parser {
           this.readDefaults(p.later, true, bad, (n, v) => {
             this.emit(`if ${n} is _m._DFLT:`);
             this.block(() => this.emit(`${n} = ${v}`));
-            this.emit("else:"); // (the callee's own copy, as of an argument)
-            this.block(() => this.emit(`${n} = _m._own(${n})`));
+            this.emit(`${n} = _m._own(${n})`); // (the callee's own copy, as of an argument)
           });
           this.statements(["end"]);
           if (fn.procedure) this.emit(`return ${this.procReturn(fn)}`);
         });
         this.emit("except Exception as _mfe:");
         this.block(() => {
-          this.emit(`_m._frame(_mfe, ${name}, locals(), _mpos)`);
+          this.emit(`_m._frame(_mfe, _mself[0], locals(), _mpos)`);
           this.emit("raise");
         });
         if (this.hasIterators) {
@@ -2248,7 +2246,7 @@ class Parser {
       const u = this.uses[k];
       if (u.done || u.bound || locals.has(u.name) || (u.kind !== "r" && u.kind !== "s")) continue;
       // (a forward name is captured like a variable: it holds the cell)
-      if (u.name === own) [u.res, u.done, fn.selfUsed] = ["_mself[0]", true, true];
+      if (u.name === own) [u.res, u.done] = ["_mself[0]", true];
     }
     const free = this.classify(u0, u1, [...p.py, ...p.optNames], "fn").filter((n) => !bad.has(n));
     // the captures: a name not assigned when the function is made raises
@@ -2265,11 +2263,10 @@ class Parser {
     // (a function that is all of an assignment's right side is defined just before it, as is one that captures nothing)
     if (late && !late.arm && (!caps.length || (late.whole && this.at(";")))) late.off = true;
     if (late && !late.off) late.values.push(...captures);
-    const kwonly = [...p.opts, ...(caps.length ? [late && !late.off ? "_mcaps=_mvalues" : `_mcaps=(${captures.join(", ")},)`] : []), ...mal,
-      ...(fn.selfUsed ? ["_mself=[None]"] : [])];
+    const kwonly = [...p.opts, ...(caps.length ? [late && !late.off ? "_mcaps=_mvalues" : `_mcaps=(${captures.join(", ")},)`] : []), ...mal, "_mself=[None]"];
     const sig = [...p.py, ...(p.py.length ? ["/"] : []), ...(kwonly.length ? ["*", ...kwonly] : []), "**_mkw"];
     lines[0] = `def ${name}(${sig.join(", ")}):`;
-    const pro = [`    if _mkw: _m._kw_refuse(${name}, _mkw)`];
+    const pro = [`    if _mkw: _m._kw_refuse(_mself[0], _mkw)`];
     if (capNames.length) pro.push(`    ${capNames.join(", ")}, = _mcaps`);
     lines.splice(1, 0, ...pro);
     lines = lines.map((l) => this.resolveUses(l, u0, u1));
@@ -2283,9 +2280,9 @@ class Parser {
     }
     // (what its frame shows, and how it prints: function(x) ... end function)
     lines.push(`_m._fninfo(${name}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${fn.procedure ? "True" : "False"}, ${JSON.stringify(p.optNames.join(","))})`);
-    // (the function itself, as its body calls it: in a cell of its own, since the next round of a loop around it, or a
-    // later cell of a session, gives another function the def's name)
-    if (fn.selfUsed) lines.push(`${name}.__kwdefaults__["_mself"][0] = ${name}`);
+    // (the function itself, as its body calls it and as its errors name it: in a cell of its own, since the next round
+    // of a loop around it, or a later cell of a session, gives another function the def's name)
+    lines.push(`${name}.__kwdefaults__["_mself"][0] = ${name}`);
     if (mal.length) lines.push(`${name}._mal_ok = True`);
     // (which of its parameters are references: _m._refcall refuses a ~x given to another)
     if (fn.refs.length) lines.push(`${name}._mrefs = (${fn.refs.map((v) => `${p.py.indexOf(v)}, `).join("")})`);
@@ -3033,9 +3030,7 @@ class Parser {
       }
       const fn = this.fns[this.fns.length - 1];
       if (!fn) this.reject(this.toks[this.i - 1], "Illegal use of $$");
-      if (!fn) return "None";
-      fn.selfUsed = true;
-      return "_mself[0]";
+      return fn ? "_mself[0]" : "None";
     }
     if (this.at("(")) {
       const lp = this.next();

@@ -642,7 +642,7 @@ test("functions take the values of their free variables when they are defined", 
   // a capture is a keyword-only default argument: taken once, when the def runs
   // (an unbound name is decided when the def runs: lib/_magma.py _capture); the captures are one tuple, _mcaps,
   // unpacked first in the body, so no keyword a call gives binds one (#7438)
-  assert.match(py("function f(n) return n + a; end function;"), /def _mf\d+\(n, \/, \*, _mcaps=\(_m\._capture\(lambda: a, "a", \(1, 26\)\),\), \*\*_mkw\):\n\s*if _mkw: _m\._kw_refuse\(_mf\d+, _mkw\)\n\s*a, = _mcaps\n/);
+  assert.match(py("function f(n) return n + a; end function;"), /def _mf\d+\(n, \/, \*, _mcaps=\(_m\._capture\(lambda: a, "a", \(1, 26\)\),\), _mself=\[None\], \*\*_mkw\):\n\s*if _mkw: _m\._kw_refuse\(_mself\[0\], _mkw\)\n\s*a, = _mcaps\n/);
   assert.match(py("function f(n) return n + a; end function;"), /return _m\._add\(n, \(a if a is not _mU else _m\._missing\("a", \(1, 26\)\)\), \(1, 24\)\)/);
   assert.match(py("function f(n) return n + a; end function;"), /^\s*_m\._named\((_mf\d+), "f"\)\n[\s\S]*^\s*f = \1$/m);
   // the function's own name is the function itself; parameters and locals are not captured
@@ -655,7 +655,7 @@ test("functions take the values of their free variables when they are defined", 
   // forward in that scope
   const fw = py("forward g;\nfunction f(n) return g(n); end function;\nfunction g(n) return n; end function;");
   assert.match(fw, /^ *g = _m\._Cell\("g"\)/m);
-  assert.match(fw, /def _mf\d+\(n, \/, \*, _mcaps=\(_m\._capture\(lambda: g, "g", \(2, \d+\)\),\), \*\*_mkw\):/);
+  assert.match(fw, /def _mf\d+\(n, \/, \*, _mcaps=\(_m\._capture\(lambda: g, "g", \(2, \d+\)\),\), _mself=\[None\], \*\*_mkw\):/);
   assert.match(fw, /_m\._define_in\(globals\(\), "g", (_mf\d+)\)\n[\s\S]*g = \1/);
   const inner = py("function B()\n  forward w;\n  function v(n) return w(n); end function;\n  function w(n) return n; end function;\n  return v;\nend function;");
   assert.match(inner, / w = _m\._Cell\("w"\)[\s\S]*_m\._define_in\(locals\(\), "w", _mf\d+\)/);

@@ -26,3 +26,16 @@ q:=func<:x:=[0]|x>; S:=[1]; T:=q(:x:=S); T[1]:=2; S; W:=[S]; T:=q(:x:=W); T[1][1
 procedure P(~a) for x in [1], y in [2] do a:=x; error "stop"; end for; end procedure; u:=0;
 P(~u);
 u;
+f:=func<x | 7, [* x : j in [1..1000] *]>; S:=[0]; X:=[[i] : i in [1..1000]]; S[1],_:=f(X); S;
+function F(:x:=[0],y:=x) x[1]:=2; return y[1]; end function; S:=[1]; F(:x:=S), S; F();
+procedure P(~a:x:=a) x[1]:=2; end procedure; S:=[1]; P(~S); S; P(~S:x:=S); S;
+procedure P(~a:x:=a) a[1]:=2; print x, a; end procedure; S:=[1]; P(~S); S;
+D:=[5]; G:=function(:x:=D) x[1]+:=1; return x; end function; G(), G(), D;
+K:=function(a:x:=a,y:=x) x[1]:=2; y[1]:=3; return a,x,y; end function; K([1]);
+f:=function(S) return 7,S,S,S; end function; S:=[1,2]; S[1],_,T,_:=f(S); S, T;
+R:=recformat<a,b>; r:=rec<R|>; S:=[1]; r`a:=S; S[1]:=2; r`a, S; r`b:=r`a; r`b[1]:=5; r;
+S:=[1]; r:=rec<R|a:=S,b:=S>; r`a[1]:=3; S; r; T:=r`b; T[1]:=8; r`b;
+f:=function(r) return r`a,r`a; end function; r`b,T:=f(r); T[1]:=0; r; r`b[1]:=6; r`a;
+q:=rec<R|a:=r>; q`a`a:=[9]; r`a; q`b:=q`a; q`b`a[1]:=4; q`a`a, q`b`a;
+S:=[r]; S[1]`a[1]:=77; r`a; S[1]`a; L:=[* [1] *]; r`a:=L; r`a[1][1]:=2; L; L[1]:=3; r`a;
+r:=rec<R|a:=[0 : i in [1..5]]>; for i in [1..5] do r`a[i]:=i; Append(~r`a,i); end for; r`a;
