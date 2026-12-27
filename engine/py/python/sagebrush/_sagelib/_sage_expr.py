@@ -4437,6 +4437,17 @@ class _SymbolicRing:
         """
         return True
 
+    def is_field(self, proof=True):
+        """Whether SR is a field.
+
+        EXAMPLES::
+
+            sage: a = SR.var('a'); q = SR[['q']].gen(); N = matrix([[1 + a*q + O(q^3), q^0], [0*q, q^0]])^-1
+            sage: SR.is_field(), N.det(), N.rank(), (N*matrix([[q, 0], [0, 1]])).is_invertible()
+            (True, 1 - a*q + a^2*q^2 + O(q^3), 2, True)
+        """
+        return True
+
     def characteristic(self):
         """The characteristic, 0.
 
