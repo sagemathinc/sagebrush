@@ -64,8 +64,11 @@ test("validateattributes: messages, identifiers and the names in them", () => {
     ["2.5, {'double'}, {'integer'}, \"f\", 'width', 3", "MATLAB:f:expectedInteger|Expected input number 3, width, to be integer-valued."],
     ["-3, {'double'}, {'positive'}, '', '', 2", "MATLAB:expectedPositive|Expected input number 2 to be positive."],
     ["-3, {'double'}, {'positive'}, missing, string(missing)", "MATLAB:expectedPositive|Expected input to be positive."],
-    ["ones(2,6), {'double'}, {'size',[3 6]}", "Sagebrush:incorrectSize|Expected input to be of size 3x6 when it is actually size 2x6."],
+    ["ones(2,6), {'double'}, {'size',[3 6]}", "Sagebrush:validateattributes:not_size|Expected input to be of size 3x6 when it is actually size 2x6."],
     ["ones(2,6), {'double'}, {'numel',7,'ncols',2}", "MATLAB:incorrectNumel|Expected input to be an array with number of elements equal to 7."],
+    ["ones(2,3), {'double'}, {'square'}, 'f', 'width'", "Sagebrush:validateattributes:not_square|Expected width to be a matrix with as many rows as columns."],
+    ["ones(2,3), {'double'}, {'nrows',4}", "Sagebrush:validateattributes:not_nrows|Expected input to be an array whose number of rows is 4."],
+    ["4, {'double'}, {'>=',5}", "Sagebrush:validateattributes:not_at_least|Expected input to be an array with all of the values >= 5."],
     ["'q', [\"numeric\" \"cell\"], {}, 'f'", "MATLAB:f:invalidType|Expected input to be one of these types:  double, single, uint8, uint16, uint32, uint64, int8, int16, int32, int64, cell  Instead its type was char."],
     ["1, {'numeric'}, {}, 'f', 'x', 1, 1", "MATLAB:TooManyInputs|Too many input arguments."],
   ]);

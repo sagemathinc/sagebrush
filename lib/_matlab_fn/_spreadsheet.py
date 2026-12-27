@@ -83,8 +83,8 @@ def _ref(s):
     return min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1])
 
 
-# (the built-in number formats that show a date or a time: ECMA-376 part 1, 18.8.30, with those of the East Asian
-# locales; 45 to 47 are times)
+# (the built-in number formats that show a date or a time: ECMA-376 part 1, SpreadsheetML's numFmt, with
+# those of the East Asian locales; 45 to 47 are times)
 _DATE_IDS = frozenset(list(range(14, 23)) + list(range(27, 37)) + list(range(45, 48)) + list(range(50, 59)))
 
 

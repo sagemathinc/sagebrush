@@ -286,6 +286,10 @@ def _file_value(x, fn):
     return x
 
 
+# (the pages say that a missing sheet is added with a warning, not its words or identifier: these are Sagebrush's own)
+_ADDED, _ADDED_ID = "The file had no such worksheet: it was added.", "Sagebrush:spreadsheet:sheet_added"
+
+
 def _write_sheet(book, v, fn, new_file=False):
     """the position of the sheet to write to, which is added when it isn't there: (position, a warning or None)"""
     if v is None:
@@ -301,7 +305,7 @@ def _write_sheet(book, v, fn, new_file=False):
         if any(n.lower() == name.lower() for n in book.names):
             raise _err("%s: the file has a worksheet whose name differs from '%s' only in upper and lower case." % (fn, name))
         book.add(name)
-        return len(book.names) - 1, "Added specified worksheet."
+        return len(book.names) - 1, _ADDED
     n = _sheet_index(v, fn)
     added = n > len(book.names)
     k = 1
@@ -309,7 +313,7 @@ def _write_sheet(book, v, fn, new_file=False):
         while any(x.lower() == "sheet%d" % k for x in book.names):
             k += 1
         book.add("Sheet%d" % k)
-    return n - 1, "Added specified worksheet." if added else None
+    return n - 1, _ADDED if added else None
 
 
 def _save(book, name, fn):
@@ -396,7 +400,7 @@ def writematrix(A, name, args):
     _save(book, name, fn)
     # (the page has the warning for a sheet given by its number)
     if note and not _istext(sheet):
-        _m.warning_(note, "MATLAB:xlswrite:AddSheet")
+        _m.warning_(note, _ADDED_ID)
     return _m.NOVAL
 
 
@@ -462,7 +466,6 @@ def xlswrite_(nargout, filename, A, *args):
     i, note = _write_sheet(book, sheet, fn)
     book.check(r + len(rows) - 1, c + len(rows[0]) - 1)
     book.put(i, {(r + j, c + k): v for j, row in enumerate(rows) for k, v in enumerate(row)})
-    ident = "MATLAB:xlswrite:AddSheet"
     try:
         _save(book, name, fn)
     except _m.MatlabError as e:
@@ -470,10 +473,10 @@ def xlswrite_(nargout, filename, A, *args):
             raise
         return _outputs([False, _message(str(e), "")], nargout)
     if note:
-        _m.warning_(note, ident)
+        _m.warning_(note, _ADDED_ID)
     if nargout == 0:
         return _m.NOVAL
-    return _outputs([True, _message(note or "", ident if note else "")], nargout)
+    return _outputs([True, _message(note or "", _ADDED_ID if note else "")], nargout)
 
 
 def _message(text, ident):

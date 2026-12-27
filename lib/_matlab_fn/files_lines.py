@@ -503,7 +503,7 @@ def _write_sheet(name, ext, grid, nc, opts):
             book.append(_Sheet(which))
     else:
         if which > 0 and which >= len(book):
-            _m.warning_("writecell added sheets to the file, up to sheet %d." % (which + 1), "MATLAB:writecell:AddSheet")
+            _m.warning_("writecell added sheets to the file, up to sheet %d." % (which + 1), "Sagebrush:spreadsheet:sheet_added")
         while len(book) <= which:
             book.append(_Sheet(_new_name(book)))
     s = book[_find_sheet(book, which)]
