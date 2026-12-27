@@ -272,7 +272,7 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * are emitted as _m._call(line, col, f, args), so that a repeated or
  * nested call is told apart (the position two arguments, not a tuple: a
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
-export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose " +
+export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose Random " +
   "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
   "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo " +
@@ -666,6 +666,8 @@ class Parser {
 
   /** The statement of a time or vtime, whose start is emitted. */
   timed() {
+    // (Magma's grammar has no time within a time)
+    if (this.atWord("vtime") || (this.peek().t === "kw" && this.peek().v === "time")) this.fail("bad syntax");
     const L = this.loops[this.loops.length - 1], fn = this.fns[this.fns.length - 1];
     if (L) L.timers++;
     if (fn) fn.timers = (fn.timers ?? 0) + 1;
