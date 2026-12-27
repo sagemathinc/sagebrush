@@ -14321,6 +14321,15 @@ newBuiltinModule("_numpy", (m) => {
     out.data[0] = +r;
     return finish(out, null, false);
   };
+  // (whether real numbers are all finite, np.isclose's question of its tolerance)
+  fn("all_finite", (x: any) => {
+    const a = operand(x).arr, d = a.data;
+    let r = true;
+    O.pollInterrupt();
+    if (a.isC()) for (let i = a.offset, end = i + a.size; r && i < end; i++) r = d[i] - d[i] === 0;
+    else loop1(a.shape, a.strides, a.offset, (p) => { r = r && Number.isFinite(d[p]); });
+    return r;
+  });
   fn("all", (a: any, axis: any = null, keepdims: any = false) => {
     const x = loopArray(asarray(a));
     if (axis === null && !keepdims && !x.dt.cplx && x.isC()) return wholeTruth(x, true);

@@ -9549,7 +9549,14 @@ def isclose(a, b, rtol=1e-05, atol=1e-08, equal_nan=False):
     if _fp_watch:
         return _fp_isclose(a, b, rtol, atol, equal_nan)
     a, b = asarray(a), asarray(b)
-    r = logical_or(less_equal(absolute(a - b), atol + rtol * absolute(b)), equal(a, b))
+    kind = b.dtype.kind
+    if kind in "biu":
+        b = b.astype(result_type(b, 1.0))  # (so that no difference and no absolute value wraps)
+    tol = atol + rtol * absolute(b)
+    r = less_equal(absolute(a - b), tol)
+    if kind in "fc" and not _np.all_finite(tol):
+        r = logical_and(r, isfinite(b))  # (beside an infinite b the tolerance is infinite: only an equal a is close)
+    r = logical_or(r, equal(a, b))
     if equal_nan:
         r = logical_or(r, logical_and(isnan(a), isnan(b)))
     return r[()] if isinstance(r, ndarray) and not r.ndim else r

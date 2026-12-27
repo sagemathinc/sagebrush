@@ -7,3 +7,9 @@ Beside `test_numpy_rational.deviations.md` and `test_numpy_rational_scalars.devi
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `np.linspace(QQ(1), b, 3)` | [1.0, 4.611686018427388e+18, 9223372036854775808], object | [1, 9223372036854775809/2, 9223372036854775808], object |
+
+**2. `np.isclose` with Sage's own `infinity` (not there yet).** Beside `float("inf")` it answers False.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `np.isclose([QQ(0)], infinity)` | TypeError | NotImplementedError |

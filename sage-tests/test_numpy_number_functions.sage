@@ -44,3 +44,14 @@ show("linspace(QQ(10^20), 0, 5, endpoint=False)", lambda: np.linspace(QQ(10^20),
 show("linspace(b, [2, 4], 3)", lambda: np.linspace(b, [2, 4], 3))
 show("linspace(1/3, 2/3, 4)", lambda: np.linspace(1/3, 2/3, 4))
 
+print("# isclose: nothing finite is close to an infinity, and no difference of integers wraps")
+for x, y in (("[0]", "t"), ("[1, 2]", "[1, inf]"), ("0", "inf"), ("[inf]", "[inf]"), ("[inf]", "[-inf]"), ("[1/3]", "-t"),
+             ("[QQ(-2^63)]", "QQ(0)"), ("np.array([-2^63])", "0"), ("[QQ(-2^63)]", "[QQ(-2^63)]"), ("1/3", "0.3333333333333333r"), ("[1, 2]", "[1, 2 + 1/10^9]"),
+             ("np.array([250], dtype=np.uint8)", "np.array([5], dtype=np.uint8)"), ("[True, False]", "[False, False]")):
+    e = {"inf": inf, "t": t, "np": np, "infinity": infinity, "QQ": QQ}
+    x1, y1 = [eval({"[QQ(-2^63)]": "[QQ(-2**63)]", "np.array([-2^63])": "np.array([-2**63])", "[1/3]": "[QQ(1)/3]", "1/3": "QQ(1)/3", "0.3333333333333333r": "0.3333333333333333",
+                    "[1, 2 + 1/10^9]": "[1, 2 + QQ(1)/10**9]"}.get(v, v), e) for v in (x, y)]
+    show("isclose(%s, %s)" % (x, y), lambda: np.isclose(x1, y1))
+show("allclose([1, 2], [1, inf])", lambda: np.allclose([1, 2], [1, inf]))
+show("isclose of uint8, atol=2", lambda: np.isclose(np.array([1], dtype=np.uint8), np.array([2], dtype=np.uint8), atol=2))
+
