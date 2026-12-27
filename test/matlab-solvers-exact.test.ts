@@ -142,8 +142,9 @@ test("quadgk: intervals between waypoints of any length, tails beside waypoints,
     ["[q,e] = quadgk(@(x)ones(size(x)), -7e307, 7e307);", "abs(q/1.4e308 - 1) < 1e-14 && isfinite(e)"],
     // (a waypoint within rounding of a limit: no doubles between them. Left out when it cannot matter)
     ["a = .005; q = quadgk(@(x)x, a, 1, Waypoints=a+1e-18);", "abs(q - (1-a^2)/2) < 1e-15"],
+    // (where it matters: the integral, 1, or a warning and a bound that covers the error. Our earlier code refused the call)
+    ["warning('off','all'); lastwarn(''); w = a + 1e-18; [q,e] = quadgk(@(x)(x<w)./(w-a), a, 1, Waypoints=w);", "(abs(q - 1) < 1e-10 || ~isempty(lastwarn)) && abs(q - 1) <= e"],
   ]);
-  errors([["a = .005; w = a + 1e-18; quadgk(@(x)(x<w)./(w-a), a, 1, Waypoints=w);", "too close together"]]);
 });
 
 test("integral2 and integral3 share the tolerance among the nested integrals (#16674)", () => {

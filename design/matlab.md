@@ -1251,7 +1251,10 @@ The rest:
   only add samples to those of the call without them (each is a place around
   which the points are dense), and those outside the interval are passed over;
   a piece whose points are closer than 100 eps is not halved, and a warning comes
-  only if the total then misses the tolerance; the error bound is the sum of
+  only if the total then misses the tolerance; a piece with at most 256 doubles
+  inside (between a limit and a waypoint next to it, for example) is sampled at each of
+  them, and what the function may hide between them is part of the bound, which is
+  generous there, so a right answer can come with a warning; the error bound is the sum of
   the pieces' absolute estimates, and where the limit on the intervals stops the
   work on a tail that still oscillates, the tail's value is added to it; the
   warnings' words;

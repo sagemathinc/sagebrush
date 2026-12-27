@@ -114,6 +114,52 @@ def _exponent(v):
     return math.frexp(v)[1] if v - v == 0 else 0
 
 
+# ---- pieces with few numbers of the class inside (own rule, design/matlab.md) --------
+_FEW = 256              # up to so many, all of them are sampled
+_THIN = 1e-300          # lengths below this are themselves rounded (denormal)
+_WARY = 32.0            # weight of what an unresolved end may hide
+
+
+def _gap_up(x, single):
+    """The distance from x to the next larger number of the class."""
+    m, e = math.frexp(abs(x))
+    low, digits = (-125, 24) if single else (-1021, 53)
+    e = max(e, low) if x else low
+    if x < 0 and m == 0.5 and e > low:
+        e -= 1
+    return math.ldexp(1.0, e - digits)
+
+
+def _between(p, q, single):
+    """The class's numbers strictly between p < q, or None if more than _FEW."""
+    if q - p > (_FEW + 2) * _gap_up(max(abs(p), abs(q)), single):
+        return None
+    x = float(np.float32(p)) if single else p
+    out = []
+    while x < q:
+        if x > p:
+            out.append(x)
+            if len(out) > _FEW:
+                return None
+        x += _gap_up(x, single)
+    return out
+
+
+def _on_line(p, q, single):
+    """The same for a piece of a contour: up to 15 different points inside."""
+    size = max(abs(p.real), abs(p.imag), abs(q.real), abs(q.imag))
+    if max(abs(q.real - p.real), abs(q.imag - p.imag)) > _FEW * _gap_up(size, single):
+        return None
+    out = []
+    for k in range(1, 16):
+        z = p + (q - p) * (k / 16)
+        if single:
+            z = complex(np.complex64(z))
+        if z != p and z != q and z not in out:
+            out.append(z)
+    return out
+
+
 # ---- mesh and changes of variable ------------------------------------------
 # A cell is a row of six numbers: middle and half width in the variable v of
 # its map, share of the tolerance, and three numbers of the map:
@@ -209,7 +255,7 @@ def _place_back(kind, t):
     return (t / (1 - t)) ** 2 if kind == _SQUARE else t / (1 - t * t)
 
 
-def _real_mesh(a, b, way, mult):
+def _real_mesh(a, b, way, mult, tiny=None, single=False):
     """The first cells on the real interval a < b with sorted inner waypoints.
 
     Own rule, so that a waypoint can only add samples: at every place the
@@ -227,8 +273,17 @@ def _real_mesh(a, b, way, mult):
     other centres are away; in the last cell, t -> 1, all of its mass would sit
     in one peak at that distance.  That cell is therefore cut at the distance
     of the farthest centre, or at its end if it has one, and at each 100th part.
+    tiny: a list that gets the pieces with few numbers inside, instead of cells:
+    (left, right, correction of the length, numbers inside).
     """
     rows = []
+
+    def few(p, q, more=0.0):
+        inside = None if tiny is None else _between(p, q, single)
+        if inside is None:
+            return False
+        tiny.append((p, q, more, inside))
+        return True
 
     def add(lo, hi, numbers):
         rows.append(((lo + hi) / 2, (hi - lo) / 2, 0.0, *numbers))
@@ -263,6 +318,8 @@ def _real_mesh(a, b, way, mult):
             last = true1 / mult - (x1 / mult - origin / mult)
             for i, (p, q) in enumerate(zip(points, points[1:])):
                 more = (first if i == 0 else 0.0) + (last if i == len(points) - 2 else 0.0)
+                if few(p, q, more):
+                    continue
                 for ends in _piece(p, q, mult, more):
                     add(0.0, 1.0, ends)
         # A waypoint may fall on a cell's edge: then nothing is to be cut.
@@ -275,10 +332,14 @@ def _real_mesh(a, b, way, mult):
     first, last = _place_back(kind, 1 / n), _place_back(kind, 1 - 1 / n)
     for i, c in enumerate(centres):
         before = c - centres[i - 1] if i else (_INF if a == -_INF else None)
+        skip = 0.0                               # the side whose piece is tiny
+        if i and shut:
+            skip = -1.0
+        shut = i + 1 < len(centres) and few(c, centres[i + 1])
         after = (centres[i + 1] - c if i + 1 < len(centres)
                  else (_INF if b == _INF else None))
         for side, gap, other in ((-1.0, before, after), (1.0, after, before)):
-            if gap is None:
+            if gap is None or side == skip or (shut and side > 0):
                 continue
             cap = _place(kind, gap / 2)
             marks = [(k / n, (n - k) / n) for k in range(n)]
@@ -309,12 +370,16 @@ def _real_mesh(a, b, way, mult):
     return kind, rows
 
 
-def _contour_mesh(path, mult):
+def _contour_mesh(path, mult, tiny, single):
     """The first cells on straight lines through complex points ([I], [Q])."""
     size = [abs(q / 4 - p / 4) for p, q in zip(path, path[1:])]
     whole = max(sum(size), 5e-324)
     rows = []
     for p, q, s in zip(path, path[1:], size):
+        inside = _on_line(p, q, single)
+        if inside is not None:
+            tiny.append((p, q, 0.0, inside))
+            continue
         n = max(-(-_MIN_INTERVALS // len(size)),
                 int(math.ceil(_MIN_INTERVALS * min(s / whole, 1.0) ** 0.5 - 1e-9)))
         n = (n + 1) // 2                         # in each half
@@ -334,14 +399,17 @@ def _with_shares(rows, dtype=float):
 _meshes = {}            # meshes with waypoints, by limits and waypoints
 
 
-def _mesh(a, b, way, mult):
+def _mesh(a, b, way, mult, single=False):
+    """The first cells, and the pieces with few numbers inside."""
     if not way:
-        return _with_shares(_real_mesh(a, b, way, mult)[1])
-    key = (a, b, *way)
+        return _with_shares(_real_mesh(a, b, way, mult)[1]), []
+    key = (a, b, single, *way)
     if key not in _meshes:
         if len(_meshes) >= 32:
             _meshes.clear()
-        _meshes[key] = _with_shares(_real_mesh(a, b, way, mult)[1])
+        tiny = []
+        rows = _real_mesh(a, b, way, mult, tiny, single)[1]
+        _meshes[key] = _with_shares(rows), tiny
     return _meshes[key]
 
 
@@ -370,6 +438,9 @@ def gauss_kronrod(f, a, b, abstol=None, reltol=None, waypoints=(),
     errbnd <= max(abstol, reltol*abs(q)) ([Q]), for each element of an array.
     On a status other than 'converged', q and errbnd are the latest finite ones;
     if already the first evaluation was not finite, q is that sum, errbnd inf.
+    A piece between limits and waypoints with at most _FEW numbers of the class
+    inside is sampled at all of them (_Integral.direct); if they don't settle its
+    value, errbnd holds the size of the doubt and the status is 'minstep'.
     """
     single = _is_single(a) or _is_single(b)
     a, b = _limit(a, 'The lower limit'), _limit(b, 'The upper limit')
@@ -395,9 +466,13 @@ def gauss_kronrod(f, a, b, abstol=None, reltol=None, waypoints=(),
         if len(path) == 1:
             return job.empty(a)
         ends = max(max(abs(z.real), abs(z.imag)) for z in path)
-        job.measure(ends, min(abs(q / 4 - p / 4) * 4 for p, q in zip(path, path[1:])))
-        job.kind, rows = _contour_mesh(path, job.mult)
-        return job.start(_with_shares(rows, complex))
+        lengths = [abs(q / 4 - p / 4) * 4 for p, q in zip(path, path[1:]) if _on_line(p, q, single) is None]
+        job.contour = True
+        if lengths:
+            job.measure(ends, min(lengths))
+        tiny = []
+        job.kind, rows = _contour_mesh(path, job.mult, tiny, single)
+        return job.start(_with_shares(rows, complex) if rows else None, tiny)
     if a == b:
         return job.empty(a)
     if a > b:
@@ -409,14 +484,24 @@ def gauss_kronrod(f, a, b, abstol=None, reltol=None, waypoints=(),
         way = sorted({w for w in way if a < w < b})
     if a > -_INF and b < _INF:
         ends = max(abs(a), abs(b))
-        points = [a, *way, b]
-        job.measure(ends, min(q - p for p, q in zip(points, points[1:])) if way else b - a)
+        shortest = b - a
+        if way or shortest < 1e-4 * ends or ends < _THIN:
+            points = [a, *way, b]
+            inside = [_between(p, q, single) for p, q in zip(points, points[1:])]
+            if None not in inside:               # no piece needs a mesh
+                return job.start(None, [(p, q, 0.0, x) for p, q, x in zip(points, points[1:], inside)])
+            shortest = min(q - p for p, q, x in zip(points, points[1:], inside) if x is None)
+        job.measure(ends, shortest)
     else:
         job.kind = _POLE if a == -_INF and b == _INF else _SQUARE
         ends = max([abs(w) for w in (a, b, *way) if abs(w) < _INF], default=0.0)
         job.reach(ends)
-    if way or arrayvalued or job.scaled or job.tight:
-        return job.start(_mesh(a, b, way, job.mult))
+    if way or arrayvalued or job.scaled or job.tight or job.may_be_close(1 / _MIN_INTERVALS):
+        cells, tiny = _mesh(a, b, way, job.mult, single)
+        points = [a, *way, b]
+        thin = [(p, q, None, [p + (q - p) * (k / 16) for k in range(1, 16)])
+                for p, q in zip(points, points[1:]) if q - p < _THIN and _between(p, q, single) is None]
+        return job.start(cells, tiny + thin)
     return job.easy(a, b)
 
 
@@ -441,6 +526,8 @@ class _Integral:
         self.f, self.at, self.rt, self.limit = f, at, rt, limit
         self.arrayvalued, self.single = arrayvalued, single
         self.many = arrayvalued
+        self.cast = single                       # f gets single points
+        self.extra = []
 
     def measure(self, ends, shortest):
         """Finite pieces: overflow of lengths, and pieces of a few numbers."""
@@ -534,9 +621,9 @@ class _Integral:
                 if bound <= self.tolerance(self.size(q)):
                     return self.answer(q, bound, 'converged')
                 pairs = np.array(pairs) * d
-                return self.rounds(_mesh(a, b, (), 1.0), None, None, None,
+                return self.rounds(_mesh(a, b, (), 1.0)[0], None, None, None,
                                    (pairs[:, 0], np.abs(pairs[:, 1])))
-            cells = _mesh(a, b, (), 1.0)
+            cells = _mesh(a, b, (), 1.0)[0]
             return self.rounds(cells, values, *_maps(cells, kind)[1:])
 
     def size(self, q):
@@ -569,14 +656,14 @@ class _Integral:
 
     def evaluate(self, cells):
         x, j1, j2 = _maps(cells, self.kind, self.mult)
-        if self.single:
+        if self.cast:
             x = x.astype(np.complex64 if x.dtype.kind == 'c' else np.float32)
         if x.dtype.kind != 'c':
             # Own rule: rounding must not carry a point onto an end of its
             # piece; the formula is open so that singular ends are not used.
             # The node next to the end is the first of its cell.
             end = cells[:, 3:4]
-            if self.single:
+            if self.cast:
                 end = end.astype(np.float32)
             if self.tight or bool((x[:, :1] == end).any()):
                 inner = np.sign(cells[:, 4:5]) * _INF
@@ -586,6 +673,37 @@ class _Integral:
                 inner, other = inner.astype(x.dtype), other.astype(x.dtype)
                 x = np.where(x == end, np.nextafter(x, inner), x)
                 x = np.where(x == other, np.nextafter(x, end), x)
+        self.moved = None
+        if self.may_be_close(self.width):
+            # How far rounding moves a node, beside its distance from the
+            # piece's end, where f may be singular (used in rough).
+            away = np.abs(x - cells[:, 3:4])
+            unit = np.maximum((_EPS1 if self.cast else _EPS) * 2.0 ** np.floor(np.log2(np.abs(x))), 2.0 ** (-149 if self.cast else -1074))
+            self.moved = np.where(away > unit, unit / away, 1.0)
+            step = np.minimum(np.abs(x[:, 1:] - x[:, :-1]), away[:, :-1])
+            # Two nodes farther out, each some four times as far as the one before.
+            rows, j, base = np.arange(len(x)), [], away[:, :1] + unit
+            for last in (11, 14):
+                far = away > 4 * base
+                far[:, last] = True
+                j.append(far.argmax(1))
+                base = away[rows, j[0]][:, None]
+            self.beyond = j
+            here = away[rows, j[0]][:, None]
+            gap = away[rows, j[1]][:, None] - here
+            self.inner = (cells[:, :1].real > 1.5 * cells[:, 1:2].real) | (
+                self.kind != _CUBIC and cells[:, 5:6].real == 1.0)
+            self.farther = 1 + gap[:, 0] / here[:, 0]
+            self.trend = np.where(gap > 0, (here - away) / np.where(gap > 0, gap, 1.0), 0.0)
+            unit = unit[:, :-1]
+            self.slack = np.where(step > unit, unit / step, 1.0)
+        values = self.ask(x)
+        if cells.dtype.kind == 'c':
+            self.cplx = True
+        return values, j1, j2
+
+    def ask(self, x):
+        """f at the points, as numbers in double."""
         with np.errstate(**self.user):
             if self.arrayvalued:
                 got = [np.asarray(self.f(v)) for v in x.reshape(-1)]
@@ -604,9 +722,135 @@ class _Integral:
             values, single = _values(got, x.size)
         if single:
             self.single = True
-        if values.dtype.kind == 'c' or cells.dtype.kind == 'c':
+        if values.dtype.kind == 'c':
             self.cplx = True
-        return values, j1, j2
+        return values
+
+    width, moved, spread = 1.0, None, None
+
+    def rough(self, v, j, err):
+        """err with the doubt that rounded nodes leave; keeps the cells' spread.
+
+        v: values, by cell, node and column; j: dx.  Own rule: a node next to the
+        end of a piece stands for a place up to one spacing away.  f may change
+        there: by the slope to the next node, less that of a straight line through
+        nodes farther out, times half the spacing (roots of sums of squares, as the
+        nodes are rounded independently; beyond 4096 spacings from the end it is
+        common rounding and not counted); and where
+        r = spacing / distance from the end is near 1, a singularity up to
+        |x-e|^-0.95 may hide _WARY times what f changes up to a node some four
+        times as far from the end, less the line's change, taken as _WARY r^6.
+        For a smooth f this is of rounding's size, for a constant 0.
+        Kept for a cell that is closed though it should be halved: spread, how much
+        it may hide; trust, how many times |K15 - G7| the error may be; noise,
+        what rounded nodes explain of |K15 - G7| (0 if f grows like a power).
+        """
+        w = np.abs(j) * _WK
+        rows, (near, far) = np.arange(len(v)), self.beyond
+        u, o = v[rows, near], v[rows, far]
+        # f ~ d^-p between two resolved nodes; below a distance d there is then
+        # 1/(1-p) times d f(d), of which the samples show d f(d).  Thrice that is
+        # allowed, as the rule misses more than what lies below its first node.
+        p = np.log(np.abs(u) / np.abs(o)) / np.log(self.farther)[:, None]
+        more = 1 / (1 - np.where(p > 0, np.minimum(p, 1 - 1 / _WARY), 0.0))
+        self.trust = np.where(self.inner, _WARY, np.minimum(np.maximum(more * more / 2, 1.0), _WARY))
+        self.spread = np.where(self.inner, 1.0, 3 * more) * (
+            np.abs(v - v[:, 14:15]) * w[:, :, None]).sum(1)
+        u, o = u[:, None], o[:, None]
+        line = (u - o) * self.trend[:, :, None]
+        bend = v - u - line
+        slack = (w[:, :-1] * self.slack)[:, :, None]
+        self.noise = np.where(p > 0.25, 0.0, (np.abs(line[:, 1:] - line[:, :-1]) * slack).sum(1))
+        near = np.abs(bend[:, 1:] - bend[:, :-1]) * slack * (self.moved[:, :-1] > 1 / 4096)[:, :, None]
+        most = near.max(1)
+        near = most * ((near / np.where(most > 0, most, 1.0)[:, None]) ** 2).sum(1) ** 0.5
+        return err + (np.abs(bend) * (_WARY * w * self.moved ** 6)[:, :, None]).sum(1) + near / 2
+
+    def direct(self, tiny):
+        """Pieces with few numbers inside: each is sampled at all of them.
+
+        Own rule.  Three or more numbers inside: trapezoids between them, linear
+        extrapolation to the ends, which are not used.  Doubt: a quarter of the
+        second differences, and _WARY times the outer ones for the gaps at the
+        ends, where f may be singular (nothing in it for a constant or a line).
+        Fewer: they and the ends are asked.  The value is the mean of f inside, or
+        of both ends if nothing is inside; doubt: twice the largest difference
+        from it, or _WARY times the largest value if f is infinite at an end.
+        more is None: a piece that has cells, but whose length is of denormal size,
+        so that dx is rounded to multiples of 2^-1074: only the doubt from that.
+        Leaves (sum, doubt, exponent) per piece in extra; returns False if f is
+        not finite inside.
+        """
+        points = [x if len(x) > 2 and type(p) is float else [p, *x, q] for p, q, _, x in tiny]
+        x = np.array([v for part in points for v in part])
+        self.asked = len(x)
+        if self.cast:
+            x = x.astype(np.complex64 if x.dtype.kind == 'c' else np.float32)
+        values = self.ask(x).reshape(len(x), -1)
+        at, fine = 0, True
+        for (p, q, more, inside), part in zip(tiny, points):
+            v = values[at:at + len(part)]
+            at += len(part)
+            if more is None:
+                fine = fine and bool(np.isfinite(v).all())
+                self.extra.append((0.0 * v[0], 64 * np.abs(v).max(0), -1074))
+                continue
+            d = q - p + more
+            e = _exponent(max(abs(d.real), abs(d.imag)))
+            d = _times2(d, -e)
+            if len(part) == len(inside):
+                g = _times2(np.diff(np.array([p, *inside, q])), -e)[:, None]
+                g[-1] += _times2(more, -e)
+                bend = np.abs(np.diff(np.diff(v, axis=0), axis=0))
+                total = ((v[:-1] / 2 + v[1:] / 2) * g[1:-1]).sum(0)
+                total = total + g[0] * (v[0] + (v[0] - v[1]) * (g[0] / g[1] / 2))
+                total = total + g[-1] * (v[-1] + (v[-1] - v[-2]) * (g[-1] / g[-2] / 2))
+                doubt = (bend * g[1:-2]).sum(0) / 4 + _WARY * (bend[0] * g[0] + bend[-1] * g[-1])
+                fine = fine and bool(np.isfinite(v).all())
+            else:
+                known = np.isfinite(v)
+                clean = np.where(known, v, 0.0)
+                number = known.sum(0)
+                if inside:
+                    fine = fine and bool(known[1:-1].all())
+                    mean = v[1:-1].sum(0) / len(inside)
+                else:
+                    mean = clean[0] / np.maximum(number, 1) + clean[1] / np.maximum(number, 1)
+                doubt = np.where(number == len(v), 2 * np.abs(v - mean).max(0), _WARY * np.abs(clean).max(0))
+                if bool(((np.abs(v) == _INF).any(0) & (np.abs(clean).max(0) == 0)).any()):
+                    self.blind = True            # infinite at an end, and no value else
+                total, doubt = mean * d, doubt * abs(d)
+            self.extra.append((total, doubt, e))
+        return fine
+
+    blind = False
+
+    def only_direct(self):
+        """The answer when no piece needs a mesh."""
+        self.scaled, self.many = False, self.arrayvalued
+        q = sum(_times2(t, e) for t, _, e in self.extra)
+        bound = sum(_times2(d, e) for _, d, e in self.extra)
+        if not self.many:
+            q, bound = q.item(), bound.item()
+        good = bool(np.all(bound <= self.tolerance(self.magnitude(q))))
+        return self.answer(q, bound, 'converged' if good else 'minstep')
+
+    def total(self, q, bound):
+        """Sums over cells and those of direct, in the same units."""
+        doubts = 0.0
+        for t, d, e in self.extra:
+            if self.scaled:
+                n = len(self.powers) // 2
+                parts = [t.real[i] for i in range(n)] + [t.imag[i] if t.dtype.kind == 'c' else 0.0 for i in range(n)]
+                q = q + np.array([_times2(v, e - k - self.lengths) for v, k in zip(parts, self.powers)])
+                d = np.array([_times2(v, e - k) for v, k in zip(d, self.common)])
+            else:
+                t, d = _times2(t, e), _times2(d, e)
+                if not self.many:
+                    t, d = t.item(), d.item()
+                q = q + t
+            doubts = doubts + d
+        return q, bound + doubts, doubts
 
     def sums(self, cells, values, j1, j2):
         """K15 and |K15 - G7| of each cell, a row per cell."""
@@ -618,7 +862,13 @@ class _Integral:
             pairs = _EK @ (values.reshape(n, 15, -1) * j[:, :, None])
         else:
             pairs = (values.reshape(n, 15) * j) @ _KE
-        return pairs[:, 0], np.abs(pairs[:, 1])
+        err = np.abs(pairs[:, 1])
+        if self.moved is not None:
+            err = self.rough(values.reshape(n, 15, -1), j, err if self.many else err[:, None])
+            if not self.many:
+                err, self.spread, self.noise, self.trust = (
+                    z[:, 0] for z in (err, self.spread, self.noise, self.trust))
+        return pairs[:, 0], err
 
     # ---- the second way: factors 2^-k for f and for the lengths
     def scale(self, values, sums):
@@ -648,6 +898,11 @@ class _Integral:
             big = np.abs(val).max(0).tolist()
             new = [e if not v else max(_exponent(v) + o, -5000 if e is None else e)
                    for e, v, o in zip(new, big, old)]
+        for t, _, e in self.extra:
+            for i, v in enumerate([*t.real.tolist(), *(t.imag if t.dtype.kind == 'c' else 0.0 * t).tolist()]):
+                if v:
+                    k = _exponent(v) + e - self.lengths
+                    new[i] = k if new[i] is None else max(k, new[i])
         for i in range(n):
             k = [new[i], new[n + i]]
             if self.contour:                     # the parts will be mixed
@@ -686,7 +941,17 @@ class _Integral:
         if self.contour:
             pairs = np.concatenate([pairs.real, pairs.imag], 2)
         e = pairs[:, 1]
-        return pairs[:, 0], np.hypot(e[:, :n] * self.ratio[0], e[:, n:] * self.ratio[1])
+        err = np.hypot(e[:, :n] * self.ratio[0], e[:, n:] * self.ratio[1])
+        if self.moved is not None:
+            j = j1 if type(j2) is float else j1 * j2
+            v = v.reshape(len(cells), 15, -1)
+            err = self.rough(v if self.contour else np.concatenate(
+                [v[:, :, :n] * self.ratio[0], v[:, :, n:] * self.ratio[1]], 2), j, 0.0) + (
+                    err if self.contour else np.concatenate([err, 0.0 * err], 1))
+            if not self.contour:
+                err, self.spread, self.noise = (z[:, :n] + z[:, n:] for z in (err, self.spread, self.noise))
+                self.trust = np.maximum(self.trust[:, :n], self.trust[:, n:])
+        return pairs[:, 0], err
 
     def magnitude(self, q):
         if not self.scaled:
@@ -697,10 +962,17 @@ class _Integral:
     powers = None
     contour = False
 
-    def start(self, cells):
-        self.contour = cells.dtype.kind == 'c'
+    def start(self, cells, tiny=()):
         self.user = np.geterr()
         with np.errstate(all='ignore'):
+            if tiny and not self.direct(tiny):
+                self.scaled, self.many = False, self.arrayvalued
+                q = sum(_times2(t, e) for t, _, e in self.extra)
+                bound = np.full(q.shape, _INF)
+                return self.answer(q if self.many else q.item(), bound if self.many else _INF, 'nonfinite')
+            if cells is None:
+                return self.only_direct()
+            self.width = float(np.abs(cells[:, 1]).min())
             return self.rounds(cells, *self.evaluate(cells))
 
     def rounds(self, cells, values, j1, j2, sums=None):
@@ -719,6 +991,9 @@ class _Integral:
             q, bound = done_q + val.sum(0), done_e + err.sum(0)
             if not self.many:
                 q, bound = q.item(), bound.item()
+            doubts = 0.0
+            if self.extra:
+                q, bound, doubts = self.total(q, bound)
             if self.scaled:
                 good = bool(np.isfinite(q).all() and np.isfinite(bound).all())
             else:
@@ -755,6 +1030,8 @@ class _Integral:
                     val, err = np.concatenate([held[0], val]), np.concatenate([held[1], err])
                 parked, worst, done_q, done_e = [], None, self.closed_q, self.closed_e
                 q, bound = done_q + val.sum(0), done_e + err.sum(0)
+                if self.extra:
+                    q, bound, doubts = self.total(q, bound)
                 if again and not (np.isfinite(q).all() and np.isfinite(bound).all()):
                     return self.answer(q, np.full(bound.shape, _INF), 'nonfinite')
             previous = q, bound
@@ -764,6 +1041,9 @@ class _Integral:
                     return self.answer(q, bound, 'converged')
             elif bound <= tol:
                 return self.answer(q, bound, 'converged')
+            if self.extra:
+                # What is left of the tolerance for the cells, but half at least.
+                tol = np.maximum(tol - doubts, tol / 2) if self.many else max(tol - doubts, tol / 2)
             # An earlier cell may exceed its share again when |q| has shrunk.
             if worst is not None and bool(np.any(worst > tol)):
                 old = [np.concatenate(p) for p in zip(*parked)]
@@ -784,6 +1064,16 @@ class _Integral:
                 close = self.close(_maps(part, self.kind, self.mult)[0])
                 if bool(close.any()):
                     shut = at[close.nonzero()[0]]
+                    if self.spread is not None and len(self.spread) == len(cells):
+                        # Own rule: f is not resolved in a cell that is closed though
+                        # it should be halved; anything between its values is
+                        # possible.  (But not where |K15 - G7| is of the size that
+                        # rounded nodes explain.)
+                        more = np.minimum(self.spread[shut], self.trust[shut] * (err[shut] - 2 * self.noise[shut]))
+                        more = np.maximum(more - err[shut], 0.0)
+                        err[shut] = err[shut] + more
+                        more = more.sum(0)
+                        previous = q, bound = q, bound + (more if self.many else more.item())
                     keep = np.ones(len(cells), bool)
                     keep[shut] = False
                     keep = keep.nonzero()[0]
@@ -810,6 +1100,7 @@ class _Integral:
                 cells = cells[at]
             cells = (cells @ _HALVE).reshape(2 * n, 6)
             width /= 2
+            self.width = width
             values, j1, j2 = self.evaluate(cells)
             sums = None
 
@@ -858,6 +1149,9 @@ class _Integral:
             parts = [_float2(v, p + self.lengths) for v, p in zip(q.tolist(), self.powers)]
             bound = np.array([_float2(v, k) for v, k in zip(np.asarray(bound).tolist(), self.common)])
             q = np.array([complex(*p) for p in zip(parts, parts[n:])] if self.cplx else parts[:n])
+        if self.blind:
+            bound = 0.0 * bound + _INF
+            status = 'minstep' if status == 'converged' else status
         if self.sign < 0:
             q = -q
         if self.arrayvalued:
@@ -951,6 +1245,20 @@ def simpson(f, a, b, tol=None, trace=None, maxevals=100000):
                        np.float32(0) if single else 0.0, 1.0, tol,
                        None if trace is None else
                        lambda n, s, h, q: trace(n, a + s * d, h * d, q), maxevals)
+    inside = None
+    if a != b and (
+            abs(b / 4 - a / 4) < 1e-4 * max(abs(a), abs(b)) or max(abs(a), abs(b)) < _THIN):
+        inside = _between(min(a, b), max(a, b), single)
+    if inside is not None:
+        # Few numbers between the limits: the same rule as in gauss_kronrod.
+        job = _Integral(f, tol, 0.0, 1, False, single)
+        job.sign = 1.0 if a < b else -1.0
+        r = job.start(None, [(min(a, b), max(a, b), 0.0, inside)])
+        level = 128 * (_EPS1 if job.single else _EPS) * abs(r.q)      # rounding
+        if trace is not None:
+            trace(job.asked, a, b - a, r.q)
+        return SimpsonResult(r.q, job.asked, 'converged' if r.status == 'minstep'
+                             and r.errbnd <= level else r.status)
     # Lengths: h = (right - left) in units of 2^lengths, so that nothing
     # overflows or vanishes; 1 in all usual cases.
     mult = 4.0 if max(abs(a), abs(b)) > _BIG else 1.0
@@ -1049,6 +1357,15 @@ def simpson(f, a, b, tol=None, trace=None, maxevals=100000):
                 size = np.hypot(*[_times2(p[:, 1] * h, k - top) if k != top else p[:, 1] * h
                                   for p, k in zip(pairs, powers)])
             limit = tol if not (top or lengths) else _times2(tol, -top - lengths)
+            if fcnt > 60:
+                same = ((q == x[:, :2]) | (q == x[:, 1:])).any(1)
+                if bool(same.any()):
+                    # Own rule: a piece whose points fall together is in doubt by
+                    # as much as f changes in it.
+                    off = [np.abs(z - z[:, :1]).max(1) * np.abs(h) for z in joined]
+                    off = [_times2(v, k - top) if k != top else v for v, k in zip(off, powers)]
+                    off = off[0] if len(off) == 1 else np.hypot(*off)
+                    size = np.where(same, np.maximum(size, off), size)
             good = size <= limit
             sums = [v.sum().item() for v in best]
             if trace is not None:
