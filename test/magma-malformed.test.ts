@@ -465,7 +465,7 @@ test("chains: up to 32 operators keep their nested Python exactly, 33 are one fl
   // the runs of steps before and after it flat, #5194)
   const w = py("S := [1, 2];\nx := " + terms(34) + " + (exists(t){t : t in S | t gt 1} select 1 else 0) + 1 + 1;");
   assert.ok(w.includes("x = _m._own(_m._first(_m._chain(_m._add(_m._chain(1, " + Array.from({ length: 33 }, (_, k) => `_m._add, lambda: 1, (2, ${8 + 4 * k})`).join(", ") + "), ((1 if"), w);
-  assert.match(w, /\(t := _mt\d+\[0\]\)/);
+  assert.match(w, /\(t := _m\._own\(_mt\d+\[0\]\)\)/);
   assert.doesNotMatch(w, /lambda: \(\(1 if/);
   assert.match(w, /, \(2, 140\)\), _m\._add, lambda: 1, \(2, 191\), _m\._add, lambda: 1, \(2, 195\)\)\), "x"\)/);
   // (a binding first operand is no lambda's: the chain all flat)

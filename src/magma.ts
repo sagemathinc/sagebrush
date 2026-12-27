@@ -2285,13 +2285,13 @@ class Parser {
         this.emit("try:");
         this.block(() => {
           // value semantics: arguments are the callee's own copies
-          for (const v of p.py) if (!p.refs.includes(v)) this.emit(`${v} = _m._own(${v})`);
+          for (const v of [...p.py, ...p.optNames]) if (!p.refs.includes(v)) this.emit(`${v} = _m._own(${v})`);
           // (a reference to a variable that has no value yet: none here either)
           for (const v of p.refs) this.emit(`if ${v} is _m._UNASSIGNED: del ${v}`);
           // (an optional parameter not given: its default, read now)
           this.readDefaults(p.later, true, bad, (n, v) => {
             this.emit(`if ${n} is _m._DFLT:`);
-            this.block(() => this.emit(`${n} = ${v}`));
+            this.block(() => this.emit(`${n} = _m._own(${v})`));
           });
           this.returned = false;
           this.statements(["end"]);
@@ -2988,6 +2988,9 @@ class Parser {
       (CALL_POS.has(head.v) || this.bound(pyName(head.v)) === "var");
     let chainAt = ""; // the first "[" of consecutive indexes
     let links = 0;
+    // (whether e is now a part, S[i] or S[i]`f, of a variable that is written into in place: what may keep it gets a copy)
+    let part = false;
+    const grown = head.t === "id" && this.grown.has(head.v) && this.toks[h0 - 1]?.v !== "#";
     // (the consecutive indexes and fields: a where in one reaches those before it, whose code is then built again)
     let chain: { base: string; items: string[]; steps: ((e: string) => string)[]; list: ItemList; end: number } | null = null;
     while (true) {
@@ -2996,6 +2999,9 @@ class Parser {
       if ((this.at("(") || this.at("[")) && ++links > MAX_CHAIN) {
         this.reject(this.peek(), `a chain of more than ${MAX_CHAIN} calls or indexes is not supported yet`);
       }
+      const field = this.at("[") || this.at("`");
+      if (part && !field) e = `_m._elt(${e})`;
+      part = grown && field;
       if (this.at("(")) {
         const lp = this.next();
         this.callsParsed++;
@@ -3704,7 +3710,7 @@ class Parser {
       for (const name of names) this.uses.push({ name, kind: "w", bound: false });
     }
     if (this.fns.length === 0) this.topWitnesses.push(...names);
-    const assign = names.map((n, k) => `(${n} := ${names.length === 1 ? `${t}[0]` : `_m._index(${t}[0], ${k + 1})`})${this.aliases(n)}`).join(", ");
+    const assign = names.map((n, k) => `(${n} := _m._own(${names.length === 1 ? `${t}[0]` : `_m._index(${t}[0], ${k + 1})`}))${this.aliases(n)}`).join(", ");
     // (no witness: they are unassigned, as in Magma, not left with old values)
     const unassign = names.map((n) => `(${n} := _m._NOVAL)${this.aliases(n)}`).join(", ");
     return kw === "exists"

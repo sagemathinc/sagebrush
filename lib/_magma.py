@@ -653,7 +653,7 @@ def _is_err(x):
 
 def Error(*args):
     import _magma_try
-    return _magma_try.error_object(args)
+    return _magma_try.error_object([_own(x) for x in args])
 
 
 def _try():
@@ -2877,7 +2877,8 @@ def _by_value(x):
 # The number of the input being run (_session), and the sequence or list that Append(~S, x) and S cat:= T write into in
 # place: one they made for the variable S in this input, and that nothing has read as a value since, so that S alone holds
 # it.  The translator puts every read of such a variable that could keep the value (T := S, f(S), {S}, for x in S) in
-# _read, which ends that: the next Append copies S first.  (S[i], #S and x in S keep nothing of S itself.)
+# _read, which ends that: the next Append copies S first.  (S[i], #S and x in S keep nothing of S itself;
+# an element or a field of one that may be kept, r`a := S[i], is a copy, _elt.)
 _INPUT = [0]
 
 
@@ -2886,6 +2887,12 @@ def _read(v):
     if type(v) in (MSeq, MList) and getattr(v, "_mine", None):
         v._mine = 0
     return v
+
+
+def _elt(v):
+    """v, an element of such a sequence or list, or a field of one, read where it may be kept: a copy, as the next Append
+    leaves the elements where they are."""
+    return v if type(v) in _SCALARS else _own(v)
 
 
 def _mine(s):
@@ -3865,7 +3872,7 @@ def _assign_path(obj, path, val):
     if kind == "attr":
         if isinstance(obj, MRec) or _is_err(obj):
             if len(path) == 1:
-                obj._set(i, val, pos)
+                obj._set(i, val if val is _DELETE else _own(val), pos)
             else:
                 obj._set(i, _assign_path(obj._get(i, pos), path[1:], val), pos)
             return obj
