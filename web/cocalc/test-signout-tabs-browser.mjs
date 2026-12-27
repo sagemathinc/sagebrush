@@ -289,7 +289,7 @@ try {
   }
   for (const other of [false, true]) for (const how of ["seal", "flush"]) {
     // (a notebook simply open, a save of its history under way that has sent nothing yet; then TimeTravel's Clear)
-    const [a, c] = await fresh(N, N);
+    const [a] = await fresh(N), c = await at(N);
     const v = await a.ev(`(async () => { T.lag = 1500; T.edit("x = 1"); T.edit("x = 2"); await T.kept(); T.w = T.writes.length; T.saving = T.main.recorder.${how}(); return T.versions(); })()`);
     await sleep(300);
     await (other ? c : a).ev("T.clear()");
@@ -297,7 +297,7 @@ try {
     await a.ev("T.saving"); await a.ev("(T.lag = 0, 1)");
     const later = await a.ev(`(async () => { for (let i = 0; i < 100 && T.versions().some((t) => ${JSON.stringify(v)}.includes(t)); i++) await new Promise((r) => setTimeout(r, 50)); const t = T.edit("x = 3"); await T.kept(); await T.main.recorder.seal(); return t; })()`);
     const got = times(await a.ev("T.saved()"), N);
-    ok(v.length === 4 && sent === 0 && !got.some((t) => v.includes(t)) && later && got.includes(later), `a history cleared${other ? " in another tab" : ""} as a ${how} of it is under way: not written after all, and what is made later is (${JSON.stringify([v, got, later, sent])})`);
+    ok(v.length === 3 && sent === 0 && !got.some((t) => v.includes(t)) && later && got.includes(later), `a history cleared${other ? " in another tab" : ""} as a ${how} of it is under way: not written after all, and what is made later is (${JSON.stringify([v, got, later, sent])})`);
   }
   {
     // (B's versions all in this browser's history before A looks: A saves them, and B, asked to hold them, looks first)
