@@ -34,8 +34,8 @@ what they told the agent then counts as said by you. It still asks before it cha
 
 ## In the Agents page
 
-**Export…** is in the ⋯ menu of a chat on a host. **Import an agent…** is in ＋ New chat, and on a host's own page (click its
-name): it shows what's in the file, and you say who made it, before anything is taken in. The page's requests
+**Export…** is in the ⋯ menu of a chat on a host. **Import an agent…** is in ＋ New chat, and on a host's own page (click
+its name) under Details: it shows what's in the file, and you say who made it, before anything is taken in. The page's requests
 (`src/verbs/agentfile.ts`) do what the commands do, with the file in pieces: it stands in `<host folder>/incoming`
 until it's fetched or taken in, for an hour at most.
 

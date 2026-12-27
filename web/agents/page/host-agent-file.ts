@@ -157,5 +157,5 @@ export const importAgent = () => importInto();
 export function mountAgentFiles(a: Filer) {
   A = a;
   hooks.sideMenuItems.push({ label: "Export…", host: true, shows: (t) => { const p = A!.of(t.id); return !!p?.link.client && p.agent !== "open"; }, run: (t) => exportIt(t.id) });
-  hooks.hostPanel.push({ label: "Import an agent…", run: (id) => importInto(id) });
+  hooks.hostPanel.push({ label: "Import an agent…", more: true, run: (id) => importInto(id) });
 }

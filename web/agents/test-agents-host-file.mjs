@@ -166,7 +166,7 @@ try {
   ok("AF-mine-now", await seen(`[...document.querySelectorAll("#log .user")].length === 4 && !/Someone else/.test([...document.querySelectorAll("#log .user")].at(-1).innerText)`), "what the person writes then is theirs");
 
   // ---- the same again, from the host's page: said; the person's own, in the old one's place
-  const hostPage = async () => { await ev(`(document.querySelector("#threads .thost-name").click(), true)`); await until(`!!document.querySelector("dialog.host-page-dlg[open]")`); await press("Import an agent…", "dialog.host-page-dlg"); await until(`!!document.querySelector("${dlg} input[type=file]")`); };
+  const hostPage = async () => { await ev(`(document.querySelector("#threads .thost-name").click(), true)`); await until(`!!document.querySelector("dialog.host-page-dlg[open]")`); await ev(`(document.querySelector("dialog.host-page-dlg .hp-details").open = true)`); await press("Import an agent…", "dialog.host-page-dlg"); await until(`!!document.querySelector("${dlg} input[type=file]")`); };
   await hostPage(); await give(file); await until(`/Someone else made it/.test(${D})`);
   ok("AF-again", /It's here already: @helpdesk-2, since .*This makes one more/.test(await ev(D)), "one that's here already: said before anything", await ev(D));
   await shot("6-again");

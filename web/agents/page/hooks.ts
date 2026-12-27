@@ -22,7 +22,8 @@ export type MayUseRow = { label: string; shows?: (chat: string) => boolean; on: 
  *  redrawn keeps it, moved where its tools go. */
 export type PageSlots = { headerTools: HTMLElement };
 
-export type HostButton = { label: string; run: (host: string) => void; waits?: (host: string) => number };
+/** (`more`: under its Details, not among its buttons) */
+export type HostButton = { label: string; more?: true; run: (host: string) => void; waits?: (host: string) => number };
 /** What such a button says. */
 export const saysWaits = (b: HostButton, host: string) => { const n = b.waits?.(host); return n ? `${b.label} ${n} ${n === 1 ? "waits" : "wait"} for you` : b.label; };
 export const hooks = {
