@@ -7,7 +7,7 @@ import { Database } from "bun:sqlite";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConversationLog } from "../src/chats/log.ts";
-import { dayIn, HALF_HOUR, MAX_CHATS, PAGE_ROWS, UsageBook } from "../src/chats/usage-book.ts";
+import { dayIn, QUARTER_HOUR, MAX_CHATS, PAGE_ROWS, UsageBook } from "../src/chats/usage-book.ts";
 import { usesOf } from "../../web/workspace/agent-chat/use-sums.ts";
 import { PRICES_VERSION } from "../../web/workspace/agent-chat/prices.ts";
 import { ownEntries } from "../src/release/own.ts";
@@ -161,7 +161,18 @@ ok(same(usesOf("claude", rec([{ model: "<b>x</b>", input_tokens: -4, output_toke
   ok(same(by("UTC"), [["2026-12-21", 11]]) && same(by("America/Los_Angeles"), [["2026-12-20", 1], ["2026-12-21", 10]]), "a turn is on the day it was where the person is", [by("UTC"), by("America/Los_Angeles")]);
   const day = { from: Date.UTC(2026, 11, 20, 18, 30), to: Date.UTC(2026, 11, 21, 18, 30), tz: "Asia/Kolkata" };
   ok(w.B.get(day).days[0]?.input === 11 && w.B.get({ ...day, from: day.from - 86_400_000, to: day.from }).days.length === 0, "…also where a day begins at half past");
-  ok(dayIn("America/New_York")(Date.UTC(2026, 10, 1, 4) / HALF_HOUR) === "2026-11-01" && dayIn("America/New_York")(Date.UTC(2026, 10, 2, 4, 30) / HALF_HOUR) === "2026-11-01", "…and on the day the clocks change");
+  ok(dayIn("America/New_York")(Date.UTC(2026, 10, 1, 4) / QUARTER_HOUR) === "2026-11-01" && dayIn("America/New_York")(Date.UTC(2026, 10, 2, 4, 30) / QUARTER_HOUR) === "2026-11-01", "…and on the day the clocks change");
+  w.B.stop();
+}
+
+{
+  const w = world(), a = w.chat(6), from = Date.UTC(2026, 11, 21, 18, 15);
+  const ask = { from, to: from + 86_400_000, tz: "Asia/Kathmandu" };
+  clock = from - 60_000; w.turn(a, "before", rec([use(3, 0)]));
+  clock = from + 60_000; w.turn(a, "after", rec([use(7, 0)]));
+  await w.start();
+  const days = w.B.get(ask).days, rows = w.B.rows(ask, 0).rows;
+  ok([days, rows].every((l) => l.length === 1 && l[0].day === "2026-12-22" && l[0].input === 7), "Kathmandu midnight separates adjacent days in totals and downloads", days);
   w.B.stop();
 }
 
@@ -191,7 +202,7 @@ ok(same(usesOf("claude", rec([{ model: "<b>x</b>", input_tokens: -4, output_toke
   const total = () => { const s = {}; for (const [, x] of want) for (const [m, v] of Object.entries(x)) s[m] = (s[m] ?? 0) + v; return s; };
   for (let step = 0; step < 600 && !bad; step++) {
     const ids = [...w.logs.keys()], id = ids[rnd(ids.length)], r = rnd(100);
-    clock += rnd(3 * HALF_HOUR);
+    clock += rnd(6 * QUARTER_HOUR);
     if (!ids.length || r < 6) w.chat(n++);
     else if (r < 80) {
       const t = open.get(id) ?? { turn: `t${step}`, m: {} }, m = `m-${rnd(3)}`;
@@ -243,7 +254,7 @@ ok(same(usesOf("claude", rec([{ model: "<b>x</b>", input_tokens: -4, output_toke
   await w.start();
   w.B.stop();
   const db = new Database(join(w.dir, "usage", "usage.db"));
-  db.transaction(() => { for (let c = 1; c <= N; c++) { db.run("INSERT INTO chats VALUES (?, ?, 1, '', '[]', 1, ?)", [c, idOf(c + 1000), PRICES_VERSION]); for (let i = 0; i < 40; i++) db.run("INSERT INTO used VALUES (?, ?, 'claude', ?, '', 'plan', 5, 6, 7, 1, 8, 2, 0.5, 0)", [Math.floor((T0 - i * 7 * 86_400_000) / HALF_HOUR) + (c % 40), c, i % 2 ? OPUS : "claude-sonnet-5-6"]); } })();
+  db.transaction(() => { for (let c = 1; c <= N; c++) { db.run("INSERT INTO chats VALUES (?, ?, 1, '', '[]', 1, ?)", [c, idOf(c + 1000), PRICES_VERSION]); for (let i = 0; i < 40; i++) db.run("INSERT INTO used VALUES (?, ?, 'claude', ?, '', 'plan', 5, 6, 7, 1, 8, 2, 0.5, 0)", [Math.floor((T0 - i * 7 * 86_400_000) / QUARTER_HOUR) + (c % 40), c, i % 2 ? OPUS : "claude-sonnet-5-6"]); } })();
   db.close();
   await w.start();
   const t = performance.now(), a = w.B.get({ from: T0 - 400 * 86_400_000, to: T0 + 86_400_000, tz: "America/Los_Angeles" }), ms = performance.now() - t;
