@@ -215,4 +215,39 @@ ROWS = [
     # a function without a loop of objects, or without a method
     'np.float_power(O([1]),2)', 'np.exp(2**64)', 'np.sqrt(2**64)', 'np.exp(O([1,2]))', 'O([1+2j]).conjugate()', 'O([1+2j]).conj()',
 ]
-show(ROWS, dict(O=O, changed=changed, itself=itself))
+
+def fixed(f):
+    # (an array that is read-only, and what is left in it after f was refused)
+    a = O([-1, 3, 12])
+    a.flags.writeable = False
+    try:
+        f(a)
+    except ValueError:
+        return a, 'refused'
+    return a
+
+
+def halves(shape, axis, dtype=object, order='C', **kw):
+    # (halves but for the first and last of each line: the sum shows where it was cast into the integer out)
+    a = np.full(shape, 0.5, dtype=dtype, order=order)
+    a[..., 0] = a[..., -1] = 0
+    out = np.zeros(np.ones(shape).sum(axis=axis).shape, int)
+    return np.sum(a, axis=axis, out=out, dtype=object, **kw).ravel()[:4]
+
+
+ROWS2 = [
+    # out= that is read-only
+    'fixed(lambda a: np.clip(a,0,10,out=a))', 'fixed(lambda a: np.clip(a,0,None,out=a))', 'fixed(lambda a: np.clip(a,None,None,out=a))', 'fixed(lambda a: a.clip(0,10,out=a))',
+    'fixed(lambda a: np.clip([1.,2.,3.],0,2,out=a))', 'fixed(lambda a: np.add(a,1,out=a))', 'fixed(lambda a: np.add(a,1,out=a,where=[True,False,True]))', 'fixed(lambda a: a.__iadd__(1))',
+    'fixed(lambda a: np.cumsum(a,out=a))', 'fixed(lambda a: np.add.accumulate(a,out=a))', 'fixed(lambda a: np.dot(2,a,out=a))', 'fixed(lambda a: np.matmul(np.eye(3,dtype=int),a,out=a))',
+    'fixed(lambda a: np.sum(O([a,a]),axis=0,out=a))', 'fixed(lambda a: np.max(O([a,a]),axis=0,out=a))', 'fixed(lambda a: np.mean(O([a,a]),axis=0,out=a))', 'fixed(lambda a: np.var(O([a,a]),axis=0,out=a))',
+    # out= of integers: where the partial sums are cast into it depends on the layout
+    'halves((2,5000),1)', 'halves((20000,),0)', 'halves((2,10000),1)', 'halves((2,3,3000),(0,2))', 'halves((3,5000),0)', 'halves((3,5000),1,order="F")', 'halves((100,200),0)',
+    'halves((100,200),1)', 'halves((100,200),None)', 'halves((9000,2),0)', 'halves((3000,3,2),(0,1))', 'halves((2,5000),1,dtype=float)', 'halves((3,5000),1,dtype=float,order="F")',
+    'halves((2,5000),1,initial=0.5)', 'halves((2,5000),1,initial=0,where=np.arange(5000)%3>0)', 'halves((2,5000),1,initial=0,where=np.arange(10000).reshape((2,5000),order="F")%3>0)',
+    # dot by a number: BLAS wants the out= it would make, the other products are multiply's
+    'np.dot(2,np.array([1,2]),out=np.zeros(2))', 'np.dot(2,np.array([1,2]),out=np.zeros((2,2)))', 'np.dot(2.,[1.,2.],out=np.zeros(2))', "np.dot(2.,[1.,2.],out=np.zeros(2,'f4'))",
+    'np.dot(2.,[1.,2.],out=np.zeros(3))', 'np.dot([1,2],2,out=np.zeros(4)[::2])', 'np.dot([1.,2.],2.,out=np.zeros(4)[::2])', 'np.dot(2.5,[1,2],out=np.zeros(2,int))', 'np.dot(2,3,out=np.zeros(1))',
+    "np.dot(np.array(2.),np.ones((1,1,2)),out=np.zeros((1,1,2),'f4'))",
+]
+show(ROWS + ROWS2, dict(O=O, changed=changed, itself=itself, fixed=fixed, halves=halves))

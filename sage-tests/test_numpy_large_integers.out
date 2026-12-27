@@ -301,5 +301,8 @@ iadd(np.array([2^63], dtype=np.uint64), 2^63) -> UFuncTypeError
 iadd(np.array([A]), 1) -> [9223372036854775809] | object (1,)
 np.gradient([2^63 + 1, 2^63]) -> [-1.0, -1.0] | float64 (2,)
 np.linspace(2^63, 2^63 + 2, 3) -> [9223372036854775808, 9223372036854775809, 9223372036854775810] | object (3,)
+np.linspace(2^63 - 1, 2^63 + 1, 3) -> [9223372036854775807, 9223372036854775808, 9223372036854775809] | object (3,)
+np.linspace(-2^63 - 1, -2^63 + 1, 3) -> [-9223372036854775809, -9223372036854775808, -9223372036854775807] | object (3,)
+np.linspace(1, 2^63, 2) -> [1, 9223372036854775808] | object (2,)
 np.float_power(np.array([1], dtype=object), 2) -> TypeError
 np.float_power([A], 2) -> TypeError

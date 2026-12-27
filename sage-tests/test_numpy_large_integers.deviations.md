@@ -55,7 +55,7 @@ Names as in `test_numpy_large_integers.sage`: `A = 2^63`, `C = 2^65`, `E = -2^63
 
 **6. `np.invert(A)`.** NumPy's `invert` flips the bits: -9223372036854775809. Sage's is 1/9223372036854775808, since `~` of an Integer is its inverse.
 
-**7. `np.average(..., weights=w, returned=True)` of objects: Sage refuses, we give the tuple.** NumPy asks the sum of the weights for its shape, which a Python number or an Integer doesn't have; so NumPy 2.5.1 refuses object arrays in a Python program too. The average and the sum of the weights are both right numbers.
+**7. `np.average(..., returned=True)` of objects: Sage refuses, we give the tuple.** NumPy asks the sum of the weights for its shape, which a Python number or an Integer doesn't have; so NumPy 2.5.1 refuses object arrays in a Python program too. The average and the sum of the weights are both right numbers. The same holds without `weights=`: there the second is the count of the elements averaged (`np.average(np.array([[1, 2], [3, 4]], dtype=object), axis=1, returned=True)` gives [1.5, 3.5] and [2.0, 2.0]; NumPy: AttributeError).
 
 Two more right numbers that NumPy 2.5.1 refuses in a Python program: `np.std` of Fractions (NumPy: TypeError, a Fraction has no `sqrt`; here the float64 root), and `np.ptp` of object arrays with integers past int64 (NumPy: OverflowError; here the exact difference).
 

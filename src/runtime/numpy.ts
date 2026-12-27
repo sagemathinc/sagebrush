@@ -6604,6 +6604,81 @@ function maskedSum(a: NDArray, mask: NDArray, ax: number[], keepdims: boolean, r
 // (rounded) after each buffer and read again unless the iterator reuses its buffer; without an identity each result
 // starts from its first element, skipped as reduce_loop skips it.
 const NPY_BUFSIZE = 8192;
+type IterDim = { n: number; s: number[] };
+// (the iterator's dimensions, innermost first, each with every operand's stride: coalesced, then the buffering setup;
+// castOp the operands converted on the way, redOp the results of a reduction)
+function bufferPlan(dims: IterDim[], nop: number, castOp: boolean[], redOp: boolean[]) {
+  if (!dims.length) dims = [{ n: 1, s: new Array(nop).fill(0) }];
+  const co: IterDim[] = [{ n: dims[0].n, s: dims[0].s.slice() }];
+  for (let j = 1; j < dims.length; j++) {
+    const p = co[co.length - 1], q = dims[j];
+    let ok = true;
+    for (let k = 0; k < nop; k++) {
+      if (!((p.n === 1 && p.s[k] === 0) || (q.n === 1 && q.s[k] === 0)) && p.s[k] * p.n !== q.s[k]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      p.n *= q.n;
+      for (let k = 0; k < nop; k++) if (p.s[k] === 0) p.s[k] = q.s[k];
+    } else co.push({ n: q.n, s: q.s.slice() });
+  }
+  dims = co;
+  const nD = dims.length;
+  // npyiter_find_buffering_setup
+  let cost = 1;
+  for (let k = 0; k < nop; k++) if (castOp[k]) cost++;
+  const single = new Array(nop).fill(1), redOuter = new Array(nop).fill(0);
+  let outerReduce = 0, size = dims[0].n;
+  let bestDim = 0, bestCost = cost, bestSize = size, bestCore = 1;
+  for (let id = 1; id < nD; id++) {
+    if (outerReduce) break;
+    if (size >= NPY_BUFSIZE && cost > 1) break;
+    const prev = dims[id - 1], cur = dims[id];
+    for (let k = 0; k < nop; k++) {
+      if (single[k] === id) {
+        if (prev.s[k] * prev.n === cur.s[k]) {
+          single[k]++;
+          continue;
+        }
+        if (!castOp[k]) cost++;
+      }
+      if (redOp[k] && (cur.s[k] === 0 || prev.s[k] === 0)) redOuter[k] = outerReduce = id;
+    }
+    const core = size;
+    size *= cur.n;
+    if (size === 0) break;
+    const bs = size > NPY_BUFSIZE && cost > 1 ? NPY_BUFSIZE : size;
+    if (cost * bestSize <= bestCost * bs) {
+      bestCost = cost;
+      bestCore = core;
+      bestSize = size;
+      bestDim = id;
+    }
+  }
+  const usingReduce = outerReduce !== 0 && bestDim === outerReduce;
+  const rd = dims[outerReduce];
+  const isRed: boolean[] = [], buffered: boolean[] = [], oneStride: boolean[] = [], inSt: number[] = [], outerSt: number[] = [];
+  let mustBuffer = false;
+  for (let k = 0; k < nop; k++) {
+    const r = !usingReduce ? false : redOuter[k] === bestDim ? true : single[k] === bestDim && !castOp[k] ? true : rd.s[k] === 0 && single[k] <= bestDim;
+    let b = castOp[k];
+    const ss = single[k] + (r ? 1 : 0) > bestDim;
+    if (!ss) b = true;
+    if (b) {
+      if (r) [inSt[k], outerSt[k]] = rd.s[k] === 0 ? [1, 0] : [0, 1];
+      else if (ss && dims[0].s[k] === 0) [inSt[k], outerSt[k]] = [0, 0];
+      else [inSt[k], outerSt[k]] = [1, bestCore];
+    } else [inSt[k], outerSt[k]] = [dims[0].s[k], rd.s[k]];
+    isRed.push(r);
+    buffered.push(b);
+    oneStride.push(ss);
+    if (b) mustBuffer = true;
+  }
+  if (mustBuffer && NPY_BUFSIZE < bestSize) bestSize = bestCore * Math.floor(NPY_BUFSIZE / bestCore);
+  return { dims, usingReduce, isRed, buffered, oneStride, inSt, outerSt, bufsize: bestSize, core: bestCore, odim: bestDim };
+}
 // (two arrays whose memory may overlap, as solve_may_share_memory with max_work 1: their extents intersect)
 function extentsOverlap(x: NDArray, y: NDArray): boolean {
   if (x.size === 0 || y.size === 0 || x.data.buffer !== y.data.buffer) return false;
@@ -6849,80 +6924,8 @@ function iterReduce(a: NDArray, ax: number[], keepdims: boolean, rt: DType, o: I
   const castOut = !own && (out!.dt !== rt || isUnaligned(out!));
   // (the iterator's dimensions, innermost first, then coalesced: per operand (result, operand, mask) its stride)
   const nop = mask ? 3 : 2;
-  type Dim = { n: number; s: number[] };
-  let dims: Dim[] = perm.map((i) => ({ n: a.shape[i], s: sM ? [sO[i], sA[i], sM[i]] : [sO[i], sA[i]] }));
-  if (!dims.length) dims = [{ n: 1, s: new Array(nop).fill(0) }];
-  const co: Dim[] = [{ n: dims[0].n, s: dims[0].s.slice() }];
-  for (let j = 1; j < dims.length; j++) {
-    const p = co[co.length - 1], q = dims[j];
-    let ok = true;
-    for (let k = 0; k < nop; k++) {
-      if (!((p.n === 1 && p.s[k] === 0) || (q.n === 1 && q.s[k] === 0)) && p.s[k] * p.n !== q.s[k]) {
-        ok = false;
-        break;
-      }
-    }
-    if (ok) {
-      p.n *= q.n;
-      for (let k = 0; k < nop; k++) if (p.s[k] === 0) p.s[k] = q.s[k];
-    } else co.push({ n: q.n, s: q.s.slice() });
-  }
-  dims = co;
-  const nD = dims.length;
-  // npyiter_find_buffering_setup
-  const castOp = [castOut, castIn, false];
-  const redOp = [ax.length > 0, false, false];
-  let cost = 1;
-  for (let k = 0; k < nop; k++) if (castOp[k]) cost++;
-  const single = new Array(nop).fill(1), redOuter = new Array(nop).fill(0);
-  let outerReduce = 0, size = dims[0].n;
-  let bestDim = 0, bestCost = cost, bestSize = size, bestCore = 1;
-  for (let id = 1; id < nD; id++) {
-    if (outerReduce) break;
-    if (size >= NPY_BUFSIZE && cost > 1) break;
-    const prev = dims[id - 1], cur = dims[id];
-    for (let k = 0; k < nop; k++) {
-      if (single[k] === id) {
-        if (prev.s[k] * prev.n === cur.s[k]) {
-          single[k]++;
-          continue;
-        }
-        if (!castOp[k]) cost++;
-      }
-      if (redOp[k] && (cur.s[k] === 0 || prev.s[k] === 0)) redOuter[k] = outerReduce = id;
-    }
-    const core = size;
-    size *= cur.n;
-    if (size === 0) break;
-    const bs = size > NPY_BUFSIZE && cost > 1 ? NPY_BUFSIZE : size;
-    if (cost * bestSize <= bestCost * bs) {
-      bestCost = cost;
-      bestCore = core;
-      bestSize = size;
-      bestDim = id;
-    }
-  }
-  const usingReduce = outerReduce !== 0 && bestDim === outerReduce;
-  const rd = dims[outerReduce];
-  const isRed: boolean[] = [], buffered: boolean[] = [], oneStride: boolean[] = [], inSt: number[] = [], outerSt: number[] = [];
-  let mustBuffer = false;
-  for (let k = 0; k < nop; k++) {
-    const r = !usingReduce ? false : redOuter[k] === bestDim ? true : single[k] === bestDim && !castOp[k] ? true : rd.s[k] === 0 && single[k] <= bestDim;
-    let b = castOp[k];
-    const ss = single[k] + (r ? 1 : 0) > bestDim;
-    if (!ss) b = true;
-    if (b) {
-      if (r) [inSt[k], outerSt[k]] = rd.s[k] === 0 ? [1, 0] : [0, 1];
-      else if (ss && dims[0].s[k] === 0) [inSt[k], outerSt[k]] = [0, 0];
-      else [inSt[k], outerSt[k]] = [1, bestCore];
-    } else [inSt[k], outerSt[k]] = [dims[0].s[k], rd.s[k]];
-    isRed.push(r);
-    buffered.push(b);
-    oneStride.push(ss);
-    if (b) mustBuffer = true;
-  }
-  if (mustBuffer && NPY_BUFSIZE < bestSize) bestSize = bestCore * Math.floor(NPY_BUFSIZE / bestCore);
-  const bufsize = bestSize, core = bestCore, odim = bestDim;
+  const plan = bufferPlan(perm.map((i) => ({ n: a.shape[i], s: sM ? [sO[i], sA[i], sM[i]] : [sO[i], sA[i]] })), nop, [castOut, castIn, false], [ax.length > 0, false, false]);
+  const { dims, usingReduce, isRed, buffered, oneStride, inSt, outerSt, bufsize, core, odim } = plan, nD = dims.length;
   // (the allocated result and the buffers admitted together, before either is made)
   admitWork((own ? prod(rshape) * rt.itemsize : 0) + (a.size > 0 ? buffered.reduce((m, b) => m + (b ? 8 * bufsize : 0), 0) : 0), "the reduction");
   const res = own ? new NDArray(rt, new rt.ctor(prod(rshape)), rshape.slice(), rstrides) : out!;
@@ -11711,10 +11714,11 @@ const OBJ_IDENTITY = new Map<string, any>([["add", 0], ["multiply", 1], ["logica
 // The one reduction of objects, over the axes red: from start (NONE: from the first element, copied), then the operator
 // with each of the others where the mask holds, in the order NumPy's iterator visits them (iterAxisOrder over the strides
 // of the operand, out and the mask). Into an out of another dtype the partial results live in out: the first is cast into
-// it and read back, and so are all after each 8192 elements, NumPy's buffer. The result is an object array, not yet
-// written into out.
+// it and read back, and so are those of each buffer of NumPy's iterator (bufferPlan), whose length depends on the
+// layout; castIn: the operand was no object array, so its elements go through a buffer too. The result is an object
+// array, not yet written into out.
 const NONE = {};
-const objReduce = (f: (u: any, v: any) => any, name: string, a: ObjArray, red: number[], keepdims: boolean, start: any = NONE, mask: NDArray | null = null, out: any = null): ObjArray => {
+const objReduce = (f: (u: any, v: any) => any, name: string, a: ObjArray, red: number[], keepdims: boolean, start: any = NONE, mask: NDArray | null = null, out: any = null, castIn = false): ObjArray => {
   const nd = a.ndim, kept = a.shape.map((_, i) => i).filter((i) => !red.includes(i)), small = (st: number[]) => st.map((s, i) => (a.shape[i] === 1 ? 0 : s));
   // (a result's strides by the operand's axes, 0 along a reduced one)
   const along = (st: number[]): number[] => a.shape.map((_, i) => (red.includes(i) ? 0 : st[keepdims ? i : kept.indexOf(i)]));
@@ -11724,24 +11728,41 @@ const objReduce = (f: (u: any, v: any) => any, name: string, a: ObjArray, red: n
   if (a.size === 0 && size > 0 && start === NONE) raise(T.ValueError, `zero-size array to reduction operation ${name} which has no identity`);
   const r = new ObjArray(OBJ_DT, objEmpty(shape).data, shape, stridesInOrder(shape, inner), 0, null), rd: any[] = r.data;
   const other = out !== null && !isO(out);
-  const through = (): void => {
-    const at: number[] = [];
-    for (let j = 0; j < size; j++) if (rd[j] !== NONE) at.push(j);
+  let last = -1;
+  const touched = new Set<number>(); // (the results of the buffer so far)
+  const through = (all = false): void => {
+    const at = all ? rd.map((_, j) => j) : [...touched];
+    touched.clear();
+    last = -1;
+    if (!at.length) return;
     const v = toObj(objAstype(new ObjArray(OBJ_DT, at.map((j) => rd[j]), [at.length], [1], 0, null), out.dt) as any).data;
     at.forEach((j, i) => (rd[j] = v[i]));
   };
   rd.fill(start);
-  if (start !== NONE && other && size > 0) through();
+  if (start !== NONE && other && size > 0) through(true);
   const C = perm.slice().reverse(), rs = along(r.strides), sts = [a.strides, rs, ...(mask === null ? [] : [mask.strides])].map((st) => C.map((i) => st[i]));
-  let k = 0;
+  // (the elements visited, and how many there are when the buffer at hand ends)
+  let k = 0, end = Infinity, nextEnd = (): number => Infinity;
+  if (other && a.size > 0) {
+    const os = small(along(out.strides)), as = small(a.strides), ms = mask === null ? null : small(mask.strides);
+    const { dims, bufsize, core, odim } = bufferPlan(perm.map((i) => ({ n: a.shape[i], s: ms ? [os[i], as[i], ms[i]] : [os[i], as[i]] })), ms ? 3 : 2, [true, castIn, false], [red.length > 0, false, false]);
+    nextEnd = () => k + Math.min(bufsize, core * (dims[odim].n - (Math.floor(k / core) % dims[odim].n)));
+    end = nextEnd();
+  }
   if (a.size > 0) eachPlace(C.map((i) => a.shape[i]), sts, [a.offset, 0, ...(mask === null ? [] : [mask.offset])], (at) => {
     const j = at[1], x = a.data[at[0]];
     if (mask === null || mask.data[at[2]]) {
-      if (rd[j] !== NONE) rd[j] = f(rd[j], x);
+      if (rd[j] !== NONE) {
+        rd[j] = f(rd[j], x);
+        if (other && j !== last) touched.add((last = j));
+      }
       else if (other) rd[j] = toObj(objAstype(new ObjArray(OBJ_DT, [x], [], [], 0, null), out.dt) as any).data[0];
       else rd[j] = x;
     }
-    if (++k % 8192 === 0 && other) through();
+    if (++k === end) {
+      through();
+      end = nextEnd();
+    }
   });
   return r;
 };
@@ -12537,7 +12558,7 @@ newBuiltinModule("_numpy", (m) => {
     return objEach(loopOf(f, X.length), X, opt(where), opt(out), String(order));
   });
   fn("obj_reduce", (f: any, name: string, a: any, axes: any, keepdims: any, start: any = null, mask: any = null, out: any = null) =>
-    objReduce(loopOf(f, 2), name, objSide(a), (axes as any[]).map(intNum), !!keepdims, start === null ? NONE : start[0], opt(mask), opt(out)));
+    objReduce(loopOf(f, 2), name, objSide(a), (axes as any[]).map(intNum), !!keepdims, start === null ? NONE : start[0], opt(mask), opt(out), !isO(a)));
   fn("obj_identity", (op: string) => (OBJ_IDENTITY.has(op) ? tuple([OBJ_IDENTITY.get(op)]) : null));
   fn("obj_accumulate", (f: any, a: any, axis: any) => objAccumulate(objSide(a), axis, loopOf(f, 2)));
   // (ufunc.at: a's elements at the flat positions pos, one after the other, each result cast to a's dtype at once)

@@ -81,4 +81,4 @@ exact("where= and casting=", ["np.divide([A, A], [1, 0], where=[True, False], ou
 exact("dot, @, clip", ["np.dot(np.array(A), np.array(3))", "np.dot([A, 1], [1, 2], out=zeros())", "np.dot([A, 1], [1, 2], out=np.zeros(()))", "imatmul(np.array([[A, 1], [0, 1]]), np.array([[A, 1], [0, 1]]))",
   "np.clip([A, 1], 2, A - 1)", "np.clip([A, 1], None, 5)", "np.clip([A, 1], None, None)"])
 exact("beside other arrays", ["np.equal(2^63 + 1, np.array([float(2^63)]))", "np.array([float(2^63)]) < 2^63 + 1", "iadd(np.array([2^63], dtype=np.uint64), 2^63)", "iadd(np.array([A]), 1)",
-  "np.gradient([2^63 + 1, 2^63])", "np.linspace(2^63, 2^63 + 2, 3)", "np.float_power(np.array([1], dtype=object), 2)", "np.float_power([A], 2)"])
+  "np.gradient([2^63 + 1, 2^63])", "np.linspace(2^63, 2^63 + 2, 3)", "np.linspace(2^63 - 1, 2^63 + 1, 3)", "np.linspace(-2^63 - 1, -2^63 + 1, 3)", "np.linspace(1, 2^63, 2)", "np.float_power(np.array([1], dtype=object), 2)", "np.float_power([A], 2)"])

@@ -1964,7 +1964,8 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
     if isinstance(stop, (list, tuple, range)) or (_linspace_kind(stop) is None and (hasattr(stop, "__array__") or _arange_object(stop))):
         stop = asarray(stop)
     if _np.object_int(start, True) or _np.object_int(stop, True):
-        start, stop = asarray(start), asarray(stop)  # (in a session of Sage's, objects: exact)
+        # (in a session of Sage's, objects: exact, also the one that int64 holds)
+        start, stop = [array(x, dtype=object) if type(x) is int else asarray(x) for x in (start, stop)]
     s, t = _linspace_kind(start), _linspace_kind(stop)
     if type(start) is str or type(stop) is str:
         result_type(asarray(start), asarray(stop), 0.0)  # (no common type: its DTypePromotionError)
@@ -9165,11 +9166,12 @@ def _dot_args(a, b):
 
 def _dot_into(a, b, out):
     # (dot's out=, NumPy's manual: exactly the array dot would return, of its dtype, dimensions and C-contiguous; a
-    # product by a 0-d operand is multiply's, whose out takes any shape and dtype that casting allows)
+    # product by a 0-d operand is multiply's, whose out takes any shape and dtype that casting allows, but for the float
+    # and complex products of at most two dimensions, which NumPy leaves to BLAS)
     if not isinstance(out, ndarray):
         raise TypeError("'out' must be an array")
     objects = a.dtype.kind == "O" or b.dtype.kind == "O"
-    if (a.ndim == 0 or b.ndim == 0) and (objects or out.dtype.kind == "O"):
+    if (a.ndim == 0 or b.ndim == 0) and (objects or out.dtype.kind == "O" or a.ndim + b.ndim > 2 or result_type(a.dtype, b.dtype).char not in "fdFD"):
         r = multiply(a, b, out=out)
         return r if r.ndim else r[()]
     _out_writeable(out)

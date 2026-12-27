@@ -228,6 +228,7 @@ def average(a, axis, w, returned, keepdims):
 def clip(a, r, lo, hi, out, where, casting, order="K"):
     """np.clip of a (r its array) between lo and hi, None for no bound, in the object loop: the ternary clip ufunc's with
     both bounds, maximum's or minimum's with one, positive's copy with none"""
+    np._out_writeable(out)
     if lo is not None and hi is not None:
         return call(None, (a, lo, hi), [r, lo, hi], out, where, casting, order, op="clip", name="clip")
     uf, args = (np.maximum, [r, lo]) if lo is not None else (np.minimum, [r, hi]) if hi is not None else (np.positive, [r])
