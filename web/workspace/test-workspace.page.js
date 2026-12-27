@@ -3065,7 +3065,7 @@ async function notebookStays() {
       m.row("/there.ipynb").click();
       w.contentIds = ids;
       await m.show();
-      check(/arrives once that device syncs it/.test(title) && m.opened.join() === "/there.ipynb" && m.title("/there.ipynb") === "/there.ipynb " + away, "…but when what this browser holds can't be read, it is opened as before, until it can: " + J({ title, opened: m.opened }));
+      check(/couldn't be read just now/.test(title) && m.opened.join() === "/there.ipynb" && m.title("/there.ipynb") === "/there.ipynb " + away, "…but when what this browser holds can't be read, it is opened as before, until it can: " + J({ title, opened: m.opened }));
     } finally { globalThis.setTimeout = realTimeout; m.end(); w.close(); }
   }
   {
@@ -3089,7 +3089,7 @@ async function notebookStays() {
       const said = m.said(), opened = m.opened.join();
       await m.show();
       const after = [m.title("/here.ipynb"), m.title("/there.ipynb")];
-      check(failed > 0 && !title.includes(away) && said === "" && opened === "/here.ipynb" && J(after) === J(["/here.ipynb", "/there.ipynb " + away]), "…and when only the notebooks' histories can't be read, one that is here opens, never said to be only elsewhere: " + J({ failed, title, said, opened, after }));
+      check(failed > 0 && !title.includes(away) && /couldn't be read just now/.test(title) && !/arrives once/.test(title) && said === "" && opened === "/here.ipynb" && J(after) === J(["/here.ipynb", "/there.ipynb " + away]), "…and when only the notebooks' histories can't be read, one that is here opens, never said to be only elsewhere: " + J({ failed, title, said, opened, after }));
     } finally {
       IDBDatabase.prototype.transaction = real; console.warn = warn;
       await rawDel(hdb, "history", [SYNC_NB, "d:local:history-here"]); await rawDel(hdb, "history", [SYNC_NB + h, "m"]);

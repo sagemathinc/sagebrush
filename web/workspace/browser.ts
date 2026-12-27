@@ -620,6 +620,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const r = h("div", { className: "frow", tabIndex: 0 });
     r.setAttribute("role", "treeitem");
     r.dataset.path = e.path;
+    if (opts.recent) r.dataset.recent = "";
     r.style.paddingLeft = 8 + depth * 16 + "px";
     if (curPath === e.path) r.classList.add("cur");
     if (e.missing) r.classList.add("missing");
@@ -631,7 +632,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const name = h("span", { className: "n", textContent: nameOf(e.path) });
     // (the name's hover: why it reads as it does, and its exact last-modified time: row-meta.ts)
     // (a project's files have no times here (its listing gives none): said so, never as 1970)
-    name.title = fileRowTitle(e, here, remote ? () => "not known" : fmtExact, staysAway(e));
+    name.title = fileRowTitle(e, here, remote ? () => "not known" : fmtExact, hereRead ? staysAway(e) : "unread");
     if (opts.dir) {
       const d = parentOf(e.path);
       name.classList.add("withdir");
@@ -976,6 +977,9 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   const storage = (startExport = false) => ws && openStorage(ws, { say, fail, showTrash: () => { trashView = true; refresh(); }, emptyTrash: emptyAll, exportUrl: host.exportUrl, saveOpen: host.saveOpen, startExport, where: host.where?.(), reveal: host.reveal ? () => reveal("/") : undefined }).then(() => meter());
   const ancestors = (p: string) => { const out: string[] = []; for (let a = parentOf(p); a !== "/"; a = parentOf(a)) out.push(a); return out; };
 
+  /** The same file, folder or document, not another that has come to its path. */
+  const sameEntry = (a: Entry, b: Entry) => a.kind === b.kind && a.ref === b.ref && (!a.fid || !b.fid || a.fid === b.fid) && a.created === b.created;
+
   async function rowMenu(at: HTMLElement, e: Entry) {
     if (trashView) {
       // (a project's Trash: only what its tree can do (no Restore or Delete for good yet, M2b: nothing offered))
@@ -990,9 +994,15 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       return;
     }
     // (the tree may be drawn again under the menu: its row as it is shown when an item is chosen)
-    const rowNow = () => tree.querySelector<HTMLElement>(`.frow[data-path="${CSS.escape(e.path)}"]`);
+    //  (the one it was opened on, in Recent or in the tree, or else the other; another entry that has its path now: none)
+    const recent = at.closest<HTMLElement>(".frow")?.dataset.recent !== undefined;
+    const rowNow = () => {
+      if (!entries.some((x) => x.path === e.path && sameEntry(x, e))) return null;
+      const rows = [...tree.querySelectorAll<HTMLElement>(`.frow[data-path="${CSS.escape(e.path)}"]`)];
+      return rows.find((r) => (r.dataset.recent !== undefined) === recent) ?? rows[0] ?? null;
+    };
     const atNow = () => (at.isConnected ? at : rowNow() ?? at);
-    const rename = () => { const r = rowNow(); if (r) startRename(r, e); else say(`"${nameOf(e.path)}" isn't in the list any more: not renamed`); };
+    const rename = () => { const r = rowNow(); if (r) startRename(r, e); else say(`"${nameOf(e.path)}" was moved or replaced meanwhile: not renamed`); };
     const items: ([string, () => void, string?] | "-")[] = [];
     if (e.kind === "notebook" || e.kind === "board") items.push(["Open", () => openDoc(e, "here")], [inApp ? "Open in a new window" : "Open in a new tab", () => openDoc(e, "tab")], "-");
     // (a file it recognises: opened as what it can be, a converted copy made beside it; the original stays; a .md
@@ -1028,8 +1038,9 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   //  selection); the move is moveInto's, as a drop's)
   async function moveTo(at: HTMLElement, e: Entry) {
     const paths = selected.has(e.path) ? [...selected] : [e.path];
-    // (the rows as they are now, when Move to… is chosen: a refresh while the folders load never swaps them)
-    const seenNow = entries.filter((x) => paths.includes(x.path));
+    // (the file the menu was opened on, and the others selected as they are now, when Move to… is chosen: a refresh while
+    //  the folders load, or before one is chosen, never swaps them)
+    const seenNow = [e, ...entries.filter((x) => x.path !== e.path && paths.includes(x.path))];
     let folders: string[] = [];
     try { folders = (await w.list("/", { recursive: true })).filter((x) => x.kind === "folder" && !x.trashed && x.path !== TRASH && !x.path.startsWith(TRASH + "/")).map((x) => x.path); } catch (err) { return fail(err); }
     const to = ["/", ...folders.sort((a, b) => a.localeCompare(b))].filter((f) => movableOf(paths, f).length);
@@ -1398,12 +1409,12 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // (U4: rows moved into a folder, one at a time, each the way Rename moves one: a document found by its id wherever it
   // is now, checked holding the lock, the page told so it retitles what it has open. A name already taken there, or a
   // move that fails, is said and the rest still move; Undo moves back what moved)
-  async function moveInto(folder: string, paths: string[], seenAt: Entry[] = []) {
+  async function moveInto(folder: string, paths: string[], seenAt: Entry[]) {
     const where = folder === "/" ? "the top folder" : `"${nameOf(folder)}"`;
     const moved: { from: string; to: string; e: Entry }[] = [], problems: string[] = [];
     const expect = (e: Entry) => ({ kind: e.kind, ref: e.ref, fid: e.fid, created: e.created });
     for (const p of paths) {
-      const e = seenAt.find((x) => x.path === p) ?? entries.find((x) => x.path === p);
+      const e = seenAt.find((x) => x.path === p);
       if (!e) { problems.push(`"${nameOf(p)}" is gone`); continue; }
       try {
         const from = (e.kind === "notebook" || e.kind === "board") && e.ref ? await w.pathOf(e.kind, e.ref) : e.path;

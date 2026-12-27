@@ -71,9 +71,14 @@ window.mountAsked = () => {
   l.push({ ...entry("/there.ipynb"), remote: true });
   box.style.cssText = "position:fixed;left:0;top:0;width:272px;height:600px;background:#fff;z-index:5";
   document.body.append(box);
-  const w = new Proxy({ list: async () => [...l], watch: () => () => {}, contentIds: async () => ({ notebook: new Set(), board: new Set() }), pathOf: async (k, ref) => ref.slice(2),
+  const w = new Proxy({ list: async () => l.map((x) => ({ ...x })), watch: () => () => {}, contentIds: async () => ({ notebook: new Set(), board: new Set() }), pathOf: async (k, ref) => l.find((x) => x.ref === ref)?.path,
     rename: async (from, to) => { m.renamed.push(from + " " + to); const e = l.find((x) => x.path === from); e.path = to; return { ...e }; } }, { get: (t, k) => (k in t ? t[k] : async () => null) });
   m.add = (p) => l.push(entry(p));
+  // (moved elsewhere, and another put at its path)
+  m.away = (p, to) => { l.find((x) => x.path === p).path = to; };
+  m.other = (p) => l.push({ ...entry(p), ref: "another" + p, created: now + 1 });
+  m.touch = (p) => { l.find((x) => x.path === p).updated = now + 1000; };
+  m.folder = (p) => l.push({ ...entry(p), kind: "folder", ref: null });
   m.b = mountBrowser(box, { ws: w, current: () => undefined, open: (e) => void m.opened.push(e.path), notebooksStay: () => new Promise((r) => { m.stay = () => r(true); }) });
   m.row = (p) => box.querySelector('.frow[data-sel][data-path="' + p + '"]');
   m.at = (p) => { const r = m.row(p).querySelector(".n").getBoundingClientRect(); return { x: r.left + 5, y: r.top + r.height / 2 }; };
@@ -170,7 +175,7 @@ try {
       await ev("(m.old = m.row('/a.ipynb'), m.stay(), 1)");
       const redrawn = await until(() => ev("m.told() && !m.old.isConnected"), 3000);
       await ev("([...document.querySelectorAll('.sbfmenu button')].find((x) => x.textContent === 'Rename').click(), 1)");
-      const box = await ev("(() => { const i = m.box.querySelector('.frow input'); return !!i && document.activeElement === i && i.closest('.frow').dataset.path === '/a.ipynb' && i.value; })()");
+      const box = await ev("(() => { const i = m.box.querySelector('.frow input'); return !!i && document.activeElement === i && i.closest('.frow').dataset.path === '/a.ipynb' && i.closest('.frow').dataset.recent === undefined && i.value; })()");
       if (name) await send("Input.insertText", { text: name });
       return { redrawn, box };
     };
@@ -187,6 +192,48 @@ try {
     await until(() => ev("m.renamed.length > 0 && !!m.row('/named.ipynb')"), 3000);
     check(ent.box === "a" && (await ev("m.renamed.join()")) === "/a.ipynb /named.ipynb" && (await ev("!!m.row('/named.ipynb')")), "…and Enter renames that file: " + JSON.stringify({ ...ent, renamed: await ev("m.renamed") }));
     await ev("m.end()");
+    // (another file at its path when an item of its menu is chosen; and one come there after Move to… was)
+    const menuOf = async (name) => {
+      const p = await ev(`(m.row(${JSON.stringify(name)}).scrollIntoView({ block: "center" }), m.at(${JSON.stringify(name)}))`);
+      await mouse("mousePressed", p, "right"); await mouse("mouseReleased", p, "right");
+      return until(() => ev("!!document.querySelector('.sbfmenu')"), 3000);
+    };
+    const choose = (what) => ev(`(() => { const b = [...document.querySelectorAll('.sbfmenu button')].find((x) => x.textContent === ${JSON.stringify(what)}); b?.click(); return !!b; })()`);
+    await start();
+    await menuOf("/a.ipynb");
+    await ev("(m.away('/a.ipynb', '/old.ipynb'), m.other('/a.ipynb'), m.b.refresh())");
+    await settle();
+    await choose("Rename");
+    await settle();
+    check(await ev("!m.box.querySelector('.frow input') && !m.renamed.length && /moved or replaced meanwhile: not renamed/.test(m.box.textContent)"), "Rename, chosen once another file has the name: refused, and said: " + JSON.stringify(await ev("[m.renamed, !!m.box.querySelector('.frow input'), m.box.textContent.slice(0, 300)]")));
+    await ev("m.end()");
+    await start();
+    await ev("(m.folder('/d'), m.b.refresh())");
+    await settle();
+    await menuOf("/a.ipynb");
+    await ev("(m.away('/a.ipynb', '/old.ipynb'), m.b.refresh())");
+    await settle();
+    await choose("Move to…");
+    await until(() => ev("[...document.querySelectorAll('.sbfmenu button')].some((x) => x.textContent === 'd')"), 3000);
+    await ev("(m.other('/a.ipynb'), m.b.refresh())");
+    await settle();
+    await choose("d");
+    await settle();
+    check((await ev("m.renamed.join()")) === "/old.ipynb /d/old.ipynb", "Move to…, another file at the name once a folder is chosen: that one stays: " + JSON.stringify(await ev("m.renamed")));
+    await ev("m.end()");
+    // (a long list, the file in Recent too, which is scrolled away: the folders to move it to beside the row it was opened on)
+    await start();
+    await ev("(m.box.style.height = '360px', m.folder('/d'), [...Array(40)].forEach((_, i) => m.add('/n' + String(i).padStart(2, '0') + '.ipynb')), m.touch('/n39.ipynb'), m.b.refresh())");
+    await settle();
+    const long = await menuOf("/n39.ipynb");
+    await ev("(m.old = m.row('/n39.ipynb'), m.top = m.old.parentElement.scrollTop, m.stay(), 1)");
+    const again = await until(() => ev("!m.old.isConnected"), 3000);
+    await ev("(() => { const t = m.row('/n39.ipynb').parentElement; t.scrollTop = m.top; })()");
+    await choose("Move to…");
+    await until(() => ev("[...document.querySelectorAll('.sbfmenu button')].some((x) => x.textContent === 'd')"), 3000);
+    const at = await ev("(() => { const b = [...document.querySelectorAll('.sbfmenu button')].find((x) => x.textContent === 'd').getBoundingClientRect(), r = m.row('/n39.ipynb').getBoundingClientRect(); return { recent: !!m.box.querySelector('.frow[data-recent][data-path=\"/n39.ipynb\"]'), top: b.top, bottom: b.bottom, high: innerHeight, row: r.top }; })()");
+    check(long && again && at.recent && at.top >= 0 && at.bottom <= at.high && Math.abs(at.top - at.row) < 120, "Move to… in a long list drawn again: the folders are beside the row: " + JSON.stringify(at));
+    await ev("(document.querySelector('.sbfmenu')?.sbClose(), m.end())");
     // (a press, the answer, the release)
     await start();
     const p = await ev("m.at('/b.ipynb')");
