@@ -370,7 +370,7 @@ export class Editor {
     const after = y < ns.length ? kids[y].el : null;
     for (let k = i; k < y; k++) {
       const o = k < x ? old[k] : null, n = ns[k];
-      if (o && o.n.type === n.type && !(n.type === "h" && n.level !== o.n.level) && !(n.type === "list" && n.ordered !== o.n.ordered)) { o.key = keys[k]; this.update(o, n); kids[k] = o; }
+      if (o && o.n.type === n.type && o.n.container === n.container && !(n.type === "h" && n.level !== o.n.level) && !(n.type === "list" && n.ordered !== o.n.ordered)) { o.key = keys[k]; this.update(o, n); kids[k] = o; }
       else { const w = this.make(n); w.key = keys[k]; if (o) { o.el.replaceWith(w.el); this.drop(o); } else v.box.insertBefore(w.el, after); kids[k] = w; }
     }
     for (let k = Math.max(i, y); k < x; k++) { old[k].el.remove(); this.drop(old[k]); }
@@ -394,6 +394,7 @@ export class Editor {
       el = h("div", "me-cb", this.codeHead(() => el._v), h("pre", "", box));
       if (n.segs.length > FOLD) el.classList.add("me-fold");
     } else if (T === "math") el = box = h("div", "me-mb");
+    else if (T === "html" && n.container) el = box = h(n.container);
     else if (T === "html" || T === "def") { el = box = h("pre", "me-raw"); el.spellcheck = false; }
     else if (T === "hr") el = box = h("div", "me-hr");
     else if (T === "table") { box = h("tbody"); el = h("div", "me-tb", h("table", "", box)); }

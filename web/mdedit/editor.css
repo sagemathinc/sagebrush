@@ -16,7 +16,7 @@
 .me-c li.me-done > .me-li > p:first-child { color: var(--dim, light-dark(#7a828c, #88919b)); }
 .me-c a { color: var(--accent, light-dark(#2f6f4f, #58b487)); text-decoration: underline; text-underline-offset: 2px; cursor: text; }
 .me-c :not(pre) > code, .me-c p code, .me-c li p code { font: .9em/1.4 var(--mono, ui-monospace, Menlo, Consolas, monospace); background: var(--code, light-dark(#f6f7f9, #1e2227)); border-radius: 4px; padding: .1em .3em; }
-.me-c kbd { font: .85em var(--mono, ui-monospace, Menlo, Consolas, monospace); border: 1px solid var(--line2, light-dark(#cfd4da, #414850)); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; }
+:where(.me-c kbd) { font: .85em var(--mono, ui-monospace, Menlo, Consolas, monospace); border: 1px solid var(--line2, light-dark(#cfd4da, #414850)); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; }
 .me-c .me-tag { color: var(--dim, light-dark(#7a828c, #88919b)); font: .85em var(--mono, ui-monospace, Menlo, Consolas, monospace); }
 .me-c .me-mention { color: var(--accent, light-dark(#2f6f4f, #58b487)); background: color-mix(in srgb, var(--accent, light-dark(#2f6f4f, #58b487)) 12%, transparent); border-radius: 4px; padding: 0 .15em; }
 .me-c .me-hr { height: 1.5em; margin: 0 0 .4em; position: relative; } .me-c .me-hr hr { position: absolute; left: 0; right: 0; top: .7em; margin: 0; border: 0; border-top: 2px solid var(--line2, light-dark(#cfd4da, #414850)); }

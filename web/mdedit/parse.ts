@@ -109,7 +109,12 @@ export function parse(T) {
         j = list(i, m);
       } else if (HTML.test(txt)) {
         while (j + 1 < N && !info(j + 1).blank) j++;
-        leaf({ type: "html", s: l.s, e: ls[j].e, segs: ls.slice(i, j + 1).map((x) => [x.s, x.e]) });
+        // (a plain container: edit just its text, retaining both tags in the source. Other HTML stays verbatim.)
+        const wrap = i === j && /^<(div|p)>([^<&]*)<\/\1>$/i.exec(txt);
+        if (wrap) {
+          const start = ind.i + wrap[1].length + 2;
+          leaf({ type: "html", container: wrap[1].toLowerCase(), s: l.s, e: l.e, segs: [[start, start + wrap[2].length]] });
+        } else leaf({ type: "html", s: l.s, e: ls[j].e, segs: ls.slice(i, j + 1).map((x) => [x.s, x.e]) });
       } else if ((m = DEF.exec(txt))) {
         j = i;
         const k = m[1].trim().toLowerCase();
