@@ -89,6 +89,33 @@ try {
   await send("Page.navigate", { url: `${base}board/?runner=0&gate=0` });
   if (!(await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000))) throw new Error("the page's board was not shown");
   await ev(SETUP);
+  // A link to an item on the original canvas must still reach it after Add page.
+  const promoted = await ev(`(async () => {
+    const m = window.__m, el = document.body.appendChild(document.createElement("div"));
+    const doc = { nodes: [{ id: "page-1", text: "target" }, { id: "link", text: "[go](#page-1)" }] };
+    const b = m.mountBoard(el, { images: m.host.images, store: { load: async () => ({ doc }), save() {} } });
+    await b.agent.opened();
+    el.querySelector("[data-sbb=addpage]").click();
+    for (let i = 0; i < 100 && b.agent.snapshot().page !== 1; i++) await new Promise(requestAnimationFrame);
+    const pages = b.agent.snapshot().doc.pages;
+    await b.destroy(); el.remove();
+    return pages;
+  })()`);
+  check(promoted?.length === 2 && promoted[0].nodes[0].id === "page-1" && !promoted.some(p => p.id === "page-1"), "Add page leaves #page-1 pointing at the item");
+  const followed = await ev(`(async () => {
+    const m = window.__m, el = document.body.appendChild(document.createElement("div"));
+    let hash = "#p2", show;
+    const doc = (...ids) => ({ pages: ids.map(id => ({ id, nodes: [{ id: "n", text: id }] })) });
+    const b = m.mountBoard(el, { images: m.host.images, address: { get: () => hash, set: h => { hash = h; } },
+      store: { load: async () => ({ doc: doc("p", "z") }), save() {}, subscribe(f) { show = f; return () => {}; } } });
+    await b.agent.opened();
+    await show(doc("p", "t", "z"));
+    const result = [b.agent.snapshot().page, hash];
+    await b.destroy(); el.remove();
+    return result;
+  })()`);
+  check(followed.join() === "2,#p3", "the address follows the open page after an insertion: " + followed);
+
   // Two editors add a blank page at the same position before either sees the other's edit.
   // Merge in each direction, then add a note to the page each editor still has open.
   const pages = await ev(`(async () => {

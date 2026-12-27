@@ -202,6 +202,17 @@ for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
   check(r.records.filter((e) => e.type === "edge").length === 2, "two edges added between the same ends: both kept");
   check(canon(m3(base, y, x).records) === canon(r.records), "...symmetrically");
 }
+{
+  // A retained arrow belongs after the surviving arrows between its ends, even when another pair moved ahead.
+  const edge = label => ({ from: "a", to: "AB".includes(label) ? "b" : "c", label });
+  const [A, B, X, Y] = Array.from("ABXY", edge), thick = { ...A, line: "thick" };
+  const doc = (...edges) => ({ format: "sagebrush-board", version: 1, nodes: ["a", "b", "c"].map(id => ({ id })), edges });
+  for (const reverse of [false, true]) {
+    const run = (base, a, b) => m3(...[base, ...(reverse ? [b, a] : [a, b])].map(d => editRecords(d)));
+    const kept = run(doc(A, B, X, Y), doc(thick, B, X, Y), doc(X, Y, B)), back = recordsAre(kept.records);
+    check(back.ok && back.doc.edges.length === 4 && back.doc.edges.some(e => e.label === "A" && e.line === "thick") && kept.reports.some(p => p.kind === "kept-after-delete"), "a retained arrow after another pair round-trips with its own record key");
+  }
+}
 // An arrow's number between its ends changes on a reorder or when the preceding arrow goes away.
 for (const remove of [false, true]) {
   const base = { nodes: [{ id: "a" }, { id: "b" }], edges: ["first", "second"].map(label => ({ from: "a", to: "b", label })) };

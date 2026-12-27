@@ -407,6 +407,30 @@ export interface BoardDoc {
   steps?: DocStep[];
 }
 
+// a document's own nodes, edges and tour become its first page
+export const PAGE_KEYS = ["intro", "layout", "columns", "direction", "slide", "background", "nodes", "edges", "steps"] as const;
+export function paged(d: BoardDoc): BoardPage[] {
+  if (!d.pages?.length) {
+    // Both tabs promote the same original canvas. Each added page, even blank, has its own id.
+    // Page names take precedence over item links, including links into a group.
+    const taken = new Set<string>();
+    const visit = (nodes: DocNode[]) => {
+      for (const n of nodes) {
+        taken.add(n.id);
+        if (n.kind === "group") visit(n.children);
+      }
+    };
+    visit(d.nodes ?? []);
+    let i = 1;
+    while (taken.has("page-" + i)) i++;
+    const p: any = { id: "page-" + i, title: "Page 1" };
+    for (const k of PAGE_KEYS) if (d[k] !== undefined) { p[k] = d[k]; delete d[k]; }
+    p.nodes ??= [];
+    d.pages = [p];
+  }
+  return d.pages;
+}
+
 /** How many pages a document has. */
 export const pageCount = (d: BoardDoc) => (d.pages?.length ? d.pages.length : 1);
 
