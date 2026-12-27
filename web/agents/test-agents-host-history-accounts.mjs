@@ -158,6 +158,17 @@ async function cases(A, B) {
     const l = await A.T.look(X);
     ok("HA-read-anew", has(l, "a1") && has(l, "a2"), "a version typed just as another tab has changed the history is kept", l);
   }
+  { // (…and closed at once)
+    await fresh(); await A.T.account("a"); await A.T.opened("m", X); await A.T.type("m", "a1"); await A.T.settled(); await A.T.typeAsReadAnew("m", "a2", `of:${await A.T.accountHash("a")}:place:machine:a:${X}`, true); await A.T.settled(); await sleep(80);
+    const l = await A.T.look(X);
+    ok("HA-read-anew-closed", has(l, "a1") && has(l, "a2"), "…also as the notebook is closed at that moment", l);
+  }
+  { // (somebody in for a moment as it opens, who never touched it)
+    await fresh(); await made("c", "/q.ipynb", "q"); await A.T.account(null); await A.T.hold(); await A.T.rename("/q.ipynb", "/r.ipynb"); await A.T.open("m", X); await A.T.account("a"); await A.T.free(); await A.T.settled(); await sleep(150);
+    await A.T.account("b"); await A.T.type("m", "b1"); await A.T.settled(); await sleep(80);
+    const b = await looks("b", X), a = await looks("a", X);
+    ok("HA-nobody-touched", has(b, "b1") && !has(a, "b1"), "a notebook opened with nobody signed in is the one's that types in it first", { b, a });
+  }
   { // ---- signed out
     await fresh(); await A.T.account("a"); await A.T.opened("m", X); await A.T.type("m", "a1"); await A.T.settled(); await A.T.account(null); await A.T.type("m", "late"); await sleep(100); await A.T.close("m");
     const none = await A.T.look(X), a = await looks("a", X);

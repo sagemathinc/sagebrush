@@ -42,10 +42,10 @@ export function type(k: string, text: string, cell = text) {
   b.doc = { mode: "python", cells: [...FILE.cells, { id: cell, code: text }] };
   b.chrome.record(b.doc);
 }
-/** …just as another tab has said that this notebook's history is another now, and it's being read anew. */
-export async function typeAsReadAnew(k: string, text: string, name: string) {
+/** …just as another tab has said that this notebook's history is another now, and it's being read anew (`shut`: and closed). */
+export async function typeAsReadAnew(k: string, text: string, name: string, shut = false) {
   const other = new BroadcastChannel("sagebrush-history"), here = new BroadcastChannel("sagebrush-history");
-  await new Promise<void>((done) => { here.onmessage = () => { type(k, text); done(); }; other.postMessage({ from: "another tab", id: name, clear: true }); });
+  await new Promise<void>((done) => { here.onmessage = () => { type(k, text); if (shut) close(k); done(); }; other.postMessage({ from: "another tab", id: name, clear: true }); });
   other.close(); here.close();
 }
 export function close(k: string) { books.get(k)!.chrome.dispose(); books.delete(k); }
