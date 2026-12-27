@@ -562,6 +562,17 @@ test("runs an earlier page began, gone on with: nothing they need runs again, an
   assert.deepEqual((await nb.r.run(["c2"])).ran.sort(), ["c0", "c1", "c2"]);
 });
 
+test("a file update while reattaching a running cell still delivers that run, without running its readers", async () => {
+  const nb = await shared(["a = 1", "b = a"]);
+  const attached: string[] = [];
+  nb.r.host.execute = async (id, code) => { attached.push(id + ": " + code); return { ok: true, ms: 1 }; };
+  const back = nb.r.run(["c0"], { goesOn: { readers: true } });
+  nb.write(0, "a = 9");
+  await back;
+  assert.deepEqual(attached, ["c0: a = 1"]);
+  assert.ok(nb.r.stale.has("c1"));
+});
+
 test("what a waiting Run leaves alone is decided once: no later round runs it, nothing else is touched", async () => {
   // Run all, Run stale: what runs doesn't bring back a cell below it that was left alone
   for (const how of ["all", "stale"]) {
