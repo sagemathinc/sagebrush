@@ -156,8 +156,8 @@ function fakeCodex(chat) {
 const signedIn = (id) => ({ exitCode: (globalThis.__signedOut ?? []).includes(id) ? 1 : 0, stdout: "", stderr: "" });
 // (the kernel's worker, started as the SDK starts it: from a blob: URL of its text; dial: one connection to the address the
 //  kernel was given, or another one; its events come back to F.net. at: what the guest does as soon as it is open (a
-//  text to send, "close"), or before that ("early": a send, "early close"))
-const WORKER = "let ws; onmessage = ({ data: m }) => { if (m.send) return ws.send(new TextEncoder().encode(m.send)); if (m.close) return ws.close(); const { n, at } = m; ws = new WebSocket(m.url); ws.binaryType = 'arraybuffer'; ws.onopen = () => { postMessage({ n, open: ws.readyState }); if (at === 'close') { ws.close(); postMessage({ n, closing: ws.readyState }); } else if (at && !at.startsWith('early')) ws.send(new TextEncoder().encode(at)); }; ws.onerror = () => postMessage({ n, error: ws.readyState }); if (at === 'early') try { ws.send(new Uint8Array(1)); postMessage({ n, sent: 1 }); } catch (e) { postMessage({ n, threw: e.name }); } if (at === 'early close') { ws.close(); postMessage({ n, closing: ws.readyState }); } ws.onmessage = (e) => postMessage({ n, got: new TextDecoder().decode(e.data) }); ws.onclose = (e) => postMessage({ n, closed: e.code, state: ws.readyState }); };";
+//  text to send, or one of what guest() "does"), before that ("early..."), or at an error ("error: ..."))
+const WORKER = ${JSON.stringify(`(${guest})();`)};
 F.net = []; F.dials = 0;
 export async function createKernel(opts) {
   // (a start the test holds back until it says)
@@ -235,7 +235,7 @@ document.body.append(__h.sibling);
 // (the site's token route: the tokens made so far, and what it answers)
 const site = { made: 0, answer: (a) => a };
 // (the relay: each connection's address and subprotocols, in order; what it does with the next ones, "take" (its first
-//  packet, then every message sent back) a code to close with before that, or "refuse" (HTTP 503, no WebSocket))
+//  packet, then every message sent back) a code to close with before that, "refuse" (HTTP 503, no WebSocket), or "wait" (its first packet 1.5 s later))
 const relay = { got: [], open: [], next: [], always: null };
 const relayServer = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req, server) {
   const u = new URL(req.url), offered = (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -245,7 +245,7 @@ const relayServer = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req, serve
   if (server.upgrade(req, { data: { act }, headers: offered.includes("sagebrush-wisp.v1") ? { "sec-websocket-protocol": "sagebrush-wisp.v1" } : {} })) return;
   return new Response("no", { status: 400 });
 }, websocket: {
-  open(ws) { if (ws.data.act === "take") { relay.open.push(ws); ws.send(new TextEncoder().encode("first")); } else ws.close(ws.data.act); },
+  open(ws) { if (ws.data.act === "wait") setTimeout(() => ws.send(new TextEncoder().encode("first")), 1500); else if (ws.data.act === "take") { relay.open.push(ws); ws.send(new TextEncoder().encode("first")); } else ws.close(ws.data.act); },
   message(ws, m) { ws.send(m); },
 } });
 const RELAY = `ws://localhost:${relayServer.port}`;
@@ -725,12 +725,36 @@ try {
   ok(await N.saw(k, "closed") && await is(k, [{ closed: 4503, state: 3 }]), "  ...and one that never lets it through: never open, nothing sent", await N.net(k));
   relay.always = null; relay.got.length = 0; relay.next = [4503];
   k = await N.dial(null, "close");
-  ok(await N.saw(k, "closed") && (await N.net(k)).findIndex((m) => m.closing === 2) === 1 && !(await N.net(k)).some((m) => m.error) && relay.got.length === 2, "closed as soon as it is open: closing (2), then closed", await N.net(k));
+  ok(await N.saw(k, "closed") && (await N.net(k)).length === 3 && JSON.stringify((await N.net(k)).slice(0, 2)) === '[{"open":1},{"closing":2}]' && (await N.net(k))[2].state === 3 && relay.got.length === 2, "closed as soon as it is open: closing (2), then closed; no packet after that, and no error", await N.net(k));
+  // (its handlers: each event is a task of its own, with the socket as its target)
+  for (const [what, at, want] of [["a send by the open event's target", "send by the event", [{ open: 1 }, { got: "first" }, { got: "by the event" }]], ["a handler set after a promise in onopen", "listen later", [{ open: 1 }, { got: "first" }]],
+    ["onopen throws", "throw", [{ open: 1 }, { reported: "thrown" }, { got: "first" }]]]) {
+    k = await N.dial(null, at);
+    ok(await until(() => is(k, want), 5000), `${what}: the first packet comes`, await N.net(k));
+    await evalIn(N.X, "__fake.tell({ close: true }); true");
+    await N.saw(k, "closed");
+  }
+  for (const [what, at, more] of [["onerror throws", "error: throw", [{ reported: "thrown" }]], ["a handler set after a promise in onerror", "error: listen later", []]]) {
+    relay.next = ["refuse"];
+    k = await N.dial(null, at);
+    ok(await N.saw(k, "closed") && await is(k, [{ error: 3 }, ...more, { closed: 1006, state: 3 }]), `${what}: the close comes`, await N.net(k));
+  }
+  relay.got.length = 0; relay.next = ["wait"];
+  k = await N.dial(null, "early close later");
+  await until(async () => relay.got.length === 1); await sleep(300);
+  await evalIn(N.X, "__fake.tell({ close: true }); true");
+  ok(await N.saw(k, "closed") && await is(k, [{ error: 3 }, { closed: 1006, state: 3, clean: false }]), "closed while the relay hasn't spoken yet: an error, then closed (1006, not clean)", await N.net(k));
+  await sleep(1500);
+  ok(await is(k, [{ error: 3 }, { closed: 1006, state: 3, clean: false }]) && relay.got.length === 1, "  ...and nothing after that", await N.net(k));
+  k = await N.dial(null, "early close: wrong");
+  ok(await N.saw(k, "got") && await is(k, [{ threw: "InvalidAccessError" }, { threw: "SyntaxError" }, { open: 1 }, { got: "first" }]), "a close with a wrong code, or too long a reason: refused, and it goes on connecting", await N.net(k));
+  await evalIn(N.X, "__fake.tell({ close: true }); true");
+  await N.saw(k, "closed");
   for (const [what, always, wait] of [["before the first dial", null, 0], ["while it waits to dial again", 4503, 1]]) {
     relay.got.length = 0; relay.always = always;
     k = await N.dial(null, wait ? undefined : "early close");
     if (wait) { await until(async () => relay.got.length === 2); await sleep(100); await evalIn(N.X, "__fake.tell({ close: true }); true"); }
-    ok(await N.saw(k, "closed") && await is(k, [...(wait ? [] : [{ closing: 2 }]), { error: 3 }, { closed: 1006, state: 3 }]), `closed ${what}: an error, then closed (1006)`, await N.net(k));
+    ok(await N.saw(k, "closed") && await is(k, [...(wait ? [] : [{ closing: 2 }]), { error: 3 }, { closed: 1006, state: 3, ...(wait ? {} : { clean: false }) }]), `closed ${what}: an error, then closed (1006)`, await N.net(k));
     const n = relay.got.length;
     await sleep(1500);
     ok(n === (wait ? 2 : 0) && relay.got.length === n && (await N.net(k)).at(-1).closed === 1006, "  ...and no connection is made after that", relay.got.length);
@@ -974,4 +998,36 @@ try {
   try { rmSync(profile, { recursive: true, force: true }); } catch {}
 }
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
+/** The kernel's worker of the stand-in SDK above (it goes there as text). */
+function guest() {
+  let ws;
+  const text = new TextEncoder(), said = (e) => (typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data));
+  onmessage = ({ data: m }) => {
+    if (m.send) return ws.send(text.encode(m.send));
+    if (m.close) return ws.close();
+    const { n, at } = m, tell = (x) => postMessage({ n, ...x });
+    addEventListener("error", (e) => { e.preventDefault(); tell({ reported: e.message.replace(/^Uncaught (Error: )?/, "") }); }, { once: true });
+    ws = new WebSocket(m.url);
+    ws.binaryType = "arraybuffer";
+    const got = (e) => tell({ got: said(e), ...(e.target === ws ? {} : { target: "another" }) });
+    const closed = (e) => tell({ closed: e.code, state: ws.readyState, ...(at?.startsWith("early close") ? { clean: e.wasClean } : {}) });
+    const does = {
+      close: () => { ws.close(); tell({ closing: ws.readyState }); },
+      "send by the event": (e) => e.target.send(text.encode("by the event")),
+      "listen later": async () => { await Promise.resolve(); ws.onmessage = got; },
+      throw: () => { throw new Error("thrown"); },
+    };
+    ws.onopen = (e) => { tell({ open: ws.readyState }); if (does[at]) return does[at](e); if (at && !/^early|^error/.test(at)) ws.send(text.encode(at)); };
+    if (at !== "listen later") ws.onmessage = got;
+    ws.onerror = (e) => {
+      tell({ error: ws.readyState, ...(e.target === ws ? {} : { target: "another" }) });
+      if (at === "error: throw") throw new Error("thrown");
+      if (at === "error: listen later") Promise.resolve().then(() => { ws.onclose = closed; });
+    };
+    if (at !== "error: listen later") ws.onclose = closed;
+    if (at === "early") try { ws.send(new Uint8Array(1)); tell({ sent: 1 }); } catch (e) { tell({ threw: e.name }); }
+    if (at === "early close: wrong") for (const why of [[2000], [1000, "a".repeat(124)]]) try { ws.close(...why); tell({ closing: ws.readyState }); } catch (e) { tell({ threw: e.name }); }
+    if (at === "early close") does.close();
+  };
+}
 process.exit(failures ? 1 : code);
