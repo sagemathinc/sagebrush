@@ -60,7 +60,9 @@ and runs on a runtime library with MATLAB's semantics:
     import it on the first call): function functions: the optimization options
     (optimset, optimget, from their documentation pages: the eight
     documented options, each solver's documented defaults, a default that
-    depends on the problem left empty for the solver to apply) and the
+    depends on the problem left empty for the solver to apply; and
+    Algorithm, GradObj, Jacobian and TolCon, which fsolve, fminunc,
+    lsqcurvefit and linprog read, a field only when they are set) and the
     solvers: fzero is Brent's method (Brent 1973, chapter 4; Forsythe,
     Malcolm and Moler 1976, section 7.2), which its page cites, after an
     outward search for a sign change whose steps the published iterative
@@ -296,6 +298,14 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     0.1 s per GB", William, Oct 25 2026). Sagebrush's own code still checks
     for Stop at least every 250 ms; the exception covers only engine
     garbage-collection pauses longer than that.
+  - Subscripts and many functions work on the stored elements, so that they
+    take a matrix too large to be made full (lib/_matlab_sparse_large.py):
+    a sparse logical subscript (`S(S < 0) = 0`), `isequal`, `max`, `min`,
+    `prod`, `sort`, `unique`, `trace`, `dot`, `sum(S, 'omitnan')`,
+    `circshift`, `rot90`, `permute`, `accumarray` with a sparse result, and
+    elementwise functions that take 0 to 0 (`mod(S, 3)`, `max(S, 0)`,
+    `round(S, 2)`, `single(S)`). An option these don't know goes to the full
+    matrix's function, as everything below does.
   - Every other function sees the full matrix a sparse one stands for. The
     first sparse matrix a program makes wraps the built-ins for this, so
     programs without one pay nothing. Those MATLAB keeps sparse convert
@@ -1203,4 +1213,17 @@ The rest:
   method (the estimate ||S x|| for a unit x) with MATLAB's documented
   stopping rule, and MATLAB documents neither its own estimate formula
   nor its starting vector, so the iterations, and an estimate stopped
-  early by a loose tolerance, can differ from MATLAB's.
+  early by a loose tolerance, can differ from MATLAB's. The method stays
+  at a smaller singular value when the starting vector is in its space, as
+  ones is for [1 -.999;-.999 1], so a second start without a pattern and
+  the unit vector of the largest column are tried too, and the largest
+  estimate is returned.
+- Data far from 1, or of very different sizes: where a square, a sum, a
+  slope or a pivot leaves the range of doubles on the way to a result
+  inside it, the step is done again in numbers whose exponents have no
+  bounds: _Wide in lib/_matlab_numeric.py (spline, pchip, makima, interp1,
+  integers of up to 2200 bits times a power of 2) and the pairs (m, e) of
+  lib/_matlab_matfun._wnorm (expm, rref). Statistics scale the deviations
+  from the mean, not the data. Ordinary data take the usual arithmetic, with
+  the same digits as before. Equal values have deviations of exactly 0 in
+  zscore (whose page asks for zeros) and corrcoef (NaN beside them).
