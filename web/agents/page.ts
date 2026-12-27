@@ -672,4 +672,5 @@ void firstDone(uiNext() ? Promise.allSettled([Promise.race([offered, new Promise
 // (whether this account may use Claude and Codex in the browser, asked anew at each load: drawn already as the last answer
 //  was, so this changes the page only when the answer has changed)
 if (uiNext()) startLinuxMay();
-keepOffline("/agents/");
+// (its own address: the site's first page, or /agents/ in a build that has the notebook page there: web/build.ts SITE_MOVED)
+keepOffline(location.pathname === "/" ? "/" : "/agents/");

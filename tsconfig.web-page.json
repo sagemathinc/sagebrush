@@ -18,6 +18,7 @@
     "web/board/text-imports.d.ts",
     "web/agents/page.ts",
     "web/agents/chats-early.js",
+    "web/agents/old-address.js",
     "web/agents/first-paint.js",
     "web/agents/md-editor.ts",
     "web/agents/om/chunk.ts",

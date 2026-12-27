@@ -1,5 +1,5 @@
 // The service worker of sagebrush.space: the notebook works offline, and
-// installs as an app.  web/build.ts fills in VERSION, SHELL, LAZY, PAGES, EXTRAS, KEPT_ONCE and DIGESTS.
+// installs as an app.  web/build.ts fills in VERSION, SHELL, LAZY, PAGES, MOVED, EXTRAS, KEPT_ONCE and DIGESTS.
 //
 // The app's own files (SHELL, kept when this script installs; LAZY, kept the
 // first time they are fetched online through it or by "download all": the
@@ -14,7 +14,7 @@
 // PAGES are the site's other pages that work offline, each with its scripts:
 // once one was opened, all of it is kept (keepPage), and offline that is what
 // is served.  EXTRAS are files of theirs that are kept too, if they can be had:
-// the page is whole, and kept, without them.
+// the page is whole, and kept, without them.  MOVED are addresses that the site sends on to its first page.
 //
 // The cache is the origin's storage, which any script of the origin can
 // write.  So a kept copy is used only if it is under this build's exact
@@ -30,6 +30,7 @@ const VERSION = "__VERSION__";
 const SHELL = __SHELL__;
 const LAZY = __LAZY__;
 const PAGES = __PAGES__;
+const MOVED = __MOVED__;
 const EXTRAS = __EXTRAS__;
 const KEPT_ONCE = __KEPT_ONCE__;
 const DIGESTS = __DIGESTS__;
@@ -91,6 +92,7 @@ const oncePaths = new Set(KEPT_ONCE.map((p) => new URL(p, scope).pathname));
 const pages = new Map(Object.entries(PAGES).map(([p, files]) => [new URL(p, scope).pathname, [...files, p].map((f) => new URL(f, scope).pathname)]));
 const extras = new Map(Object.entries(EXTRAS).map(([p, files]) => [new URL(p, scope).pathname, files.map((f) => new URL(f, scope).pathname)]));
 const pageFiles = new Set([...pages.values(), ...extras.values()].flat());
+const moved = new Set(MOVED.map((p) => new URL(p, scope).pathname));
 const pageKey = (p) => new Request(new URL(p, scope));
 const MiB = 1 << 20;
 // (timers are N * timeScale; the test build's hook alone may change it, or the estimate it reads)
@@ -267,10 +269,12 @@ self.addEventListener("fetch", (ev) => {
     if (!url.search && req.mode !== "navigate" && !req.headers.has("range")) ev.respondWith(onceResponse(req, url.pathname, ev));
     return;
   }
-  // the page itself (with any ?open=... or #share link): the cached "./" when offline
+  // the page itself (with any ?open=... or #share link): the cached "./" when offline (one of PAGES where it is, as below)
   const page = req.mode === "navigate" && (url.pathname === scope.pathname || url.pathname === scope.pathname + "index.html");
   const part = pageFiles.has(url.pathname) ? url.pathname : req.mode === "navigate" ? [url.pathname.replace(/\/index\.html$/, "/"), url.pathname + "/"].find((p) => pages.has(p)) : null;
   if (part) return ev.respondWith(fromPage(req, part, ev));
+  // (offline, sent on from here; what comes after the # goes along by itself)
+  if (req.mode === "navigate" && moved.has(url.pathname)) return ev.respondWith(fetch(req).catch(() => Response.redirect(scope.pathname + url.search)));
   if (!page && !shellPaths.has(url.pathname)) return;
   const key = page ? new Request(new URL("./", scope)) : req, p = page ? scope.pathname : url.pathname;
   if (url.searchParams.has("h") || /\/lib\/[\w.-]+\.[0-9a-f]{16}\.json$/.test(url.pathname)) {
@@ -324,7 +328,7 @@ const keepPage = (p) => {
   return keeping.get(p);
 };
 // what every Python cell needs of the library, for the page that opens notebooks beside a chat
-const pythonOf = (p) => (p === new URL("agents/", scope).pathname ? [...lazyChunks].filter((c) => /\/(?:core|mod-pyjs-pretty|mod-display-budget)\.(?:src|pre)\./.test(c)) : []);
+const pythonOf = (p) => (pages.get(p).includes(new URL("sagebrush-notebook.js", scope).pathname) ? [...lazyChunks].filter((c) => /\/(?:core|mod-pyjs-pretty|mod-display-budget)\.(?:src|pre)\./.test(c)) : []);
 // (read whole and compared before it is put, so a good copy is never lost to a bad one, in any browser; `older`: the
 //  caches of builds before, whose copy is as good if it is the same file)
 async function keepAll(files, older = [], signal) {
