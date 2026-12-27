@@ -825,14 +825,14 @@ def linprog_(nargout, f, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, o
         status, x, y_ineq, y_eq, red, it = 1, None, None, None, None, 0
     else:
         A1, b1 = Ai[rows], bi[rows]
-        status, x, y_rows, y_eq, red, it = _balanced_simplex(c, A1, b1, Ae, be, lo, hi, maxit)
+        user = _user_set(options, "MaxIterations")
+        status, x, y_rows, y_eq, red, it = _balanced_simplex(c, A1, b1, Ae, be, lo, hi, maxit, user)
         if status == 1:
             # (rows of very different sizes can end phase 1 too early: no feasible point only if there is none with
             # every row divided by a power of 2 near its largest coefficient either)
             r1, r2 = _row_scales(A1), _row_scales(Ae)
             if np.any(r1 != 1) or np.any(r2 != 1):
                 # (a limit the user set is for both; the answer must hold for the constraints as they were given)
-                user = _user_set(options, "MaxIterations")
                 again = _simplex(c, A1 / r1[:, None], b1 / r1, Ae / r2[:, None], be / r2, lo, hi, maxit - it if user else maxit)
                 if again[0] == 3 and user or again[0] in (0, 2) and _holds(again, A1, b1, Ae, be, lo, hi):
                     status, x, y_rows, y_eq, red, more = again
@@ -917,10 +917,10 @@ def _power2(v):
     return np.array([_math.ldexp(1.0, _math.frexp(t)[1] - 1) if t > 0 else 1.0 for t in v.tolist()])
 
 
-def _balanced_simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
+def _balanced_simplex(c, Ai, bi, Ae, be, lo, hi, maxit, user):
     """_simplex, whose tolerances are for coefficients of ordinary size: where a row, a column or the costs are far from
     1, first with each divided by a power of 2 near the geometric middle of its coefficients, which changes no pivot but
-    for rounding"""
+    for rounding.  A limit on the pivots that the user set is for both attempts"""
     A = np.abs(np.vstack([Ai, Ae]))
     top = np.max(A, axis=1) if A.size else np.zeros(A.shape[0])
     wide = np.max(A, axis=0) if A.size else np.zeros(c.size)
@@ -959,7 +959,8 @@ def _balanced_simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
         return got
     if status == 3:
         return got
-    plain = _simplex(c, Ai, bi, Ae, be, lo, hi, maxit)
+    plain = _simplex(c, Ai, bi, Ae, be, lo, hi, maxit - it if user else maxit)
+    plain = plain[:5] + (plain[5] + it,)
     # (neither satisfies the constraints as they were given, or no feasible point was found: the plain one's answer)
     return plain if plain[0] != 0 or _holds(plain, Ai, bi, Ae, be, lo, hi) or status == 1 else got
 

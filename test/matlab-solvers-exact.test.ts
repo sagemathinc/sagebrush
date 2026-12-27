@@ -223,7 +223,10 @@ test("linprog: each constraint is checked by itself, the bounds are part of cons
     ["[x,f,k] = linprog(1, [1e6;-1e6], [1e6;-1e6-5e-4], [], [], [], [], o);", "k == -2"],
     // (a limit the user sets is for both attempts; the first alone does not show that there is no feasible point)
     ["P = @(m) linprog([1 1 1], [], [], diag([1 1 1e-11]), [1;1;1e-5], [0 0 0], [], optimset(o,'MaxIter',m)); [x,f,k,u] = P(3);", "k == 0 && u.iterations == 3"],
-    ["[x,f,k,u] = P(4);", "k == 0 && u.iterations == 4"],
+    // (three pivots are enough since the rows are balanced before the first attempt; the fourth sees that x is optimal)
+    ["[x,f,k,u] = P(4);", "k == 1 && max(abs(x - [1;1;1e6])) < 1e-3 && u.iterations <= 4"],
+    // (balanced and as given, both without a feasible point: the pivots of all attempts count)
+    ["Q = @(m) linprog([1 1], [1e10 1], 1, [], [], [0 2], [], optimset(o,'MaxIter',m)); [x,f,k,u] = Q(1);", "k == 0 && u.iterations == 1"],
     ["[x,f,k,u] = P(50);", "k == 1 && max(abs(x - [1;1;1e6])) < 1e-3"],
     // (x = 2 against x <= 1: a far bound of x itself excused it)
     ...["1e12", "1e14", "1e300"].flatMap((B): [string, string][] => [
