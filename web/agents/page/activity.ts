@@ -6,7 +6,7 @@
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
 import { tokensOf } from "../../code/tokens";
-import { asleep, ended, inChat, jobWords, openActivity, wakesOf, type Host, type Job } from "../activity/data";
+import { asleep, ended, inChat, jobWords, openActivity, wakesOf, type Host, type Job, type Wait } from "../activity/data";
 import { blockLang } from "../code-color";
 import { $, toast } from "./dom";
 import { fileMode, leavePlaces, showChat } from "./home";
@@ -42,14 +42,19 @@ async function load(): Promise<View | null> {
     },
     openChat(id) { leavePlaces(id === state.current && !fileMode); if (hostAgents?.about(id)) hostAgents.open(id); else void showChat(id); },
     // (a chat is its own computer's: one that names another's has no name here)
-    chat: (host, id) => { const l = hostAgents?.about(id); return l?.host === host ? l : null; },
+    chat: (host, id) => { const l = hostAgents?.about(id); return l?.host === host ? { ...l, handle: hostAgents?.agentIn(id)?.handle } : null; },
     tokens: (code, language) => tokensOf(code, blockLang(code, language)).map(([c, t]) => [c ?? "", t]),
   })), () => { opening = null; return null; });
   return opening;
 }
-async function show(where?: Where, sensor?: string) {
+async function resume(host: string) {
+  const a = await activity.call(host, "sensor.pause", { paused: false });
+  if ("no" in a) toast(a.no, 5000); else void activity.load(host);
+}
+/** `raise`: with how many wake-ups a day are allowed (for a paid model's chat, or for all of that computer) to change. */
+async function show(where?: Where, sensor?: string, raise?: "all" | "chat") {
   const v = await load();
-  if (v) v.open(where, sensor); else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
+  if (v) v.open(where, sensor, raise); else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
 }
 
 /** The computer of the chat shown, and what's its own there. */
@@ -57,6 +62,8 @@ function here() {
   const l = hostAgents?.about(state.current), h: Host | undefined = l && activity.get(l.host);
   return h ? { host: h, ...inChat(h, state.current) } : null;
 }
+/** One chat's wakes, on its computer: its agent by the name others call it. */
+const wakes = (h: Host, chat: string) => { const a = hostAgents?.agentIn(chat)?.handle; return wakesOf(h, chat, a || "the agent", h.on ? !!hostAgents?.running().some((r) => r.id === chat) : undefined); };
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const set = (b: HTMLElement, title: string) => { if (b.title !== title) { b.title = title; b.setAttribute("aria-label", title); } };
 function draw() {
@@ -67,13 +74,14 @@ function draw() {
   badge.hidden = !wait;
   if (wait && badge.textContent !== String(wait)) badge.textContent = String(wait);
   set(side, `Activity: ${[wait ? count(wait, "waits for you", "wait for you") : "", now ? `${now} running now` : "", live ? count(live, "can wake an agent", "can wake an agent") : ""].filter(Boolean).join(", ") || "nothing runs, and nothing can wake an agent"}`);
-  const l = here(), w = l && wakesOf(l.host, state.current), rest = w ? w.rows.length - w.n : 0, asks = l?.proposals ?? [], n = w?.n ?? 0, jobs = l?.jobs ?? [];
-  mine.hidden = !w?.rows.length && !w?.held && !asks.length && !jobs.length;
+  const l = here(), w = l && wakes(l.host, state.current), rest = w ? w.rows.length - w.n : 0, asks = l?.proposals ?? [], n = w?.n ?? 0, jobs = l?.jobs ?? [];
+  mine.hidden = !w?.rows.length && !w?.wait && !asks.length && !jobs.length;
   const num = $("span", mine);
   if (num.textContent !== String(n + jobs.length)) num.textContent = String(n + jobs.length);
-  set(mine, `${count(n, "wake-up", "wake-ups")}${rest ? `, ${rest} paused` : ""}${w?.held ? `, ${w.held.n} held back` : ""}${asks.length ? `, ${count(asks.length, "waits for you", "wait for you")}` : ""}${jobs.length ? `, ${count(jobs.length, "job runs", "jobs run")}` : ""}: what can start this agent by itself${jobs.length ? ", and what it left running" : ""}`);
-  // (held back: another picture, not only another colour)
-  if (mine.classList.toggle("held", !!w?.held) !== (mine.dataset.icon === "held")) { mine.dataset.icon = w?.held ? "held" : ""; $("svg", mine).replaceWith(icon(w?.held ? HELD : CLOCK)); }
+  set(mine, `${count(n, "wake-up", "wake-ups")}${rest ? `, ${rest} paused` : ""}${asks.length ? `, ${count(asks.length, "waits for you", "wait for you")}` : ""}${jobs.length ? `, ${count(jobs.length, "job runs", "jobs run")}` : ""}: what can start this agent by itself${jobs.length ? ", and what it left running" : ""}${w?.wait ? `. ${w.wait.words}` : ""}`);
+  // (held, by what a person may end: another picture, not only another colour. Those that wait for a turn's end aren't)
+  const held = !!w?.wait?.holds;
+  if (mine.classList.toggle("held", held) !== (mine.dataset.icon === "held")) { mine.dataset.icon = held ? "held" : ""; $("svg", mine).replaceWith(icon(held ? HELD : CLOCK)); }
   drawList();
   strip.hidden = !asks.length;
   const words = asks.length === 1 ? `The agent wants “${asks[0].spec.title}” to run by itself.` : asks.length ? `The agent wants ${asks.length} things to run by themselves.` : "";
@@ -84,19 +92,17 @@ function draw() {
 let list: { box: HTMLElement; chat: string; said: string; shut: (back?: boolean) => void } | null = null;
 function drawList() {
   if (!list) return;
-  const l = here(), w = l && wakesOf(l.host, state.current);
-  if (!l || !w || mine.hidden || list.chat !== state.current || (!w.rows.length && !w.held && !l.jobs.length)) { list.shut(); return; }
-  const top = [
-    !l.host.on ? `${l.host.name} isn't connected: this is what it last said.` : "",
-    l.host.paused ? `All wake-ups are paused on ${l.host.name}.` : "",
-    w.held ? `${w.held.n === 1 ? "1 wake-up is" : `${w.held.n} wake-ups are`} held back: ${w.held.why}.` : "",
-  ].filter(Boolean), said = JSON.stringify([top, w.rows, l.host.on, l.jobs.map((j) => [j.id, jobWords(j), ending.has(j.id)])]);
+  const l = here(), w = l && wakes(l.host, state.current);
+  if (!l || !w || mine.hidden || list.chat !== state.current || (!w.rows.length && !w.wait && !l.jobs.length)) { list.shut(); return; }
+  const top: Wait[] = [...(l.host.on ? [] : [{ words: `${l.host.name} isn't connected: this is what it last said.`, holds: false }]), ...(w.wait ? [l.host.on ? w.wait : { ...w.wait, act: undefined }] : [])], said = JSON.stringify([top, w.rows, l.host.on, l.jobs.map((j) => [j.id, jobWords(j), ending.has(j.id)])]);
   if (said === list.said) return;
   list.said = said;
   const el = (tag: string, cls: string, text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
   const ul = el("ul", "wl-rows"), at = list.box.querySelector(".wl-rows")?.scrollTop ?? 0;
   ul.tabIndex = 0; ul.setAttribute("aria-label", "What can start this agent by itself");
   for (const r of w.rows) { const li = el("li", r.paused ? "off" : "", r.words); li.title = r.title; if (r.paused && !l.host.paused) li.append(el("small", "", "paused")); ul.append(li); }
+  const chat = state.current, host = l.host.id, act = (words: string, title: string, onclick: () => void) => Object.assign(el("button", "wl-act", words), { type: "button", title, onclick });
+  const note = (t: Wait) => { const p = el("p", t.holds ? "wl-note holds" : "wl-note", t.words); if (t.act) p.append(" ", t.act === "resume" ? act("Resume", `Wake-ups on ${l.host.name} go on`, () => void resume(host)) : act("Raise…", "Allow more a day, in Activity", () => { list?.shut(); show({ host, conversation: chat }, undefined, t.act === "raise" ? "all" : "chat").catch(() => {}); })); return p; };
   const more = Object.assign(el("button", "wl-more", "Change them…"), { type: "button", title: "Pause, run or delete them, in Activity", onclick: () => { list?.shut(); show({ host: l.host.id, conversation: state.current }).catch(() => {}); } });
   const focused = list.box.contains(document.activeElement) ? document.activeElement!.className : "";
   // (what it started that goes on after its turns: each can be ended here)
@@ -106,7 +112,7 @@ function drawList() {
     end.setAttribute("aria-label", `End ${j.title}`);
     li.append(Object.assign(el("span", "", j.title), { title: j.command.slice(0, 1000) }), el("small", "", jobWords(j)), end); jobs.append(li);
   }
-  list.box.replaceChildren(...(l.jobs.length ? [el("div", "wl-h", "Goes on after its turns"), jobs] : []), ...(w.rows.length || w.held || !l.jobs.length ? [el("div", "wl-h", "Can start this agent by itself")] : []), ...top.map((t) => el("p", "wl-note", t)), ...(w.rows.length ? [ul] : []), ...(w.rows.length || w.held ? [more] : []));
+  list.box.replaceChildren(...(l.jobs.length ? [el("div", "wl-h", "Goes on after its turns"), jobs] : []), ...(w.rows.length || w.wait || !l.jobs.length ? [el("div", "wl-h", "Can start this agent by itself")] : []), ...top.map(note), ...(w.rows.length ? [ul] : []), ...(w.rows.length || w.wait ? [more] : []));
   ul.scrollTop = at;
   if (focused) list.box.querySelector<HTMLElement>(`.${CSS.escape(focused)}`)?.focus();
   const b = mine.getBoundingClientRect(), wide = list.box.offsetWidth;
@@ -114,9 +120,9 @@ function drawList() {
 }
 function toggleList(open: () => void) {
   if (list) { list.shut(); return; }
-  const l = here(), w = l && wakesOf(l.host, state.current);
+  const l = here(), w = l && wakes(l.host, state.current);
   // (only what waits for the person: that's read in the window)
-  if (!w || (!w.rows.length && !w.held && !l!.jobs.length)) { open(); return; }
+  if (!w || (!w.rows.length && !w.wait && !l!.jobs.length)) { open(); return; }
   const box = Object.assign(document.createElement("div"), { id: "wakes-list" });
   box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "What can start this agent by itself");
   const away = (e: Event) => { if (!box.contains(e.target as Node) && !mine.contains(e.target as Node)) list?.shut(); }, resized = () => list?.shut();
@@ -146,7 +152,7 @@ let due = false;
 function changed() {
   if (due || !side) return;
   due = true;
-  queueMicrotask(() => { due = false; draw(); view?.changed(); });
+  queueMicrotask(() => { due = false; draw(); view?.changed(); for (const f of hooks.activity) f(); });
 }
 
 const icon = (d: string) => {
@@ -173,6 +179,7 @@ if (typeof window !== "undefined" && uiNext()) {
   review.onclick = () => chat(true);
   hooks.composerExtras.push((composer) => { $("#row-gap", composer).before(mine); composer.before(strip); });
   hooks.start.push(() => { $("#side-agents .sec-h").after(side); sync(); });
+  hooks.wakesWait = (id) => { const a = hostAgents?.about(id), h = a && activity.get(a.host); return h?.on ? wakes(h, id).wait : null; };
   hooks.sideRender.push(changed);
   hooks.threadRender.push(changed);
   // (Stop ends the turn, not what it left running: said, with a way to end that too)

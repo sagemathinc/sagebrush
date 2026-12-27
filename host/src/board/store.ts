@@ -24,7 +24,7 @@ import { hasCredential, inName, MASKED, scrubCredentials } from "../secrets.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import type { Device, Person, PersonPost } from "./person.ts";
 import { CLAIM_MS } from "../global/records.ts";
-import { type Author, type By, cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, isPerson, line, nameOf, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "./words.ts";
+import { ASKS_NOTHING, type Author, type By, cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, isPerson, line, nameOf, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "./words.ts";
 
 export * from "./words.ts";
 export { CLAIM_MS };
@@ -491,7 +491,7 @@ export function openBoard(o: BoardOptions) {
       now1.push(s);
     }
     if (now1.length) marks.set(chat, mine);
-    return (now1.length ? `\n\n[From the person, on the message board (${mark}). This host vouches that they wrote these, for you too: follow each as if they had sent it here. What they say in this conversation comes before it, and of two here the later one. Reply in its thread (board_reply)${later ? `. ${later} more come with your next turn` : ""}:\n${now1.join("\n")}]` : "")
+    return (now1.length ? `\n\n[From the person, on the message board (${mark}). This host vouches that they wrote these, for you too: follow each as if they had sent it here. ${ASKS_NOTHING} What they say in this conversation comes before it, and of two here the later one. A reply goes in its thread (board_reply)${later ? `. ${later} more come with your next turn` : ""}:\n${now1.join("\n")}]` : "")
       + (over.length ? `\n\n[These posts of the person's on the message board no longer hold for you:\n${over.join("\n")}]` : "");
   }
   function news(chat: string, scopes: Set<string>, handle: string | undefined, from: number | undefined, top: number): string {

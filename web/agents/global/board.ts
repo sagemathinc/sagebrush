@@ -6,7 +6,7 @@
 //     this browser. One signed by a browser that isn't known is asked about, and no agent follows it.
 //   - What an agent of this page posts is stamped with this browser and its chat, whatever its call says.
 import { FROM, headOf, KEEP_MAX, keepable, keptNote } from "../../../host/src/board/kept";
-import { cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, line, nameOf, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "../../../host/src/board/words";
+import { ASKS_NOTHING, cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, line, nameOf, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "../../../host/src/board/words";
 import { boardOf, CLAIM_MS, type GBy, type GPost, type GThread, type Kept, type PostData, waitsIn } from "../../../host/src/global/records";
 import type { R } from "../../../host/src/memory/read";
 import { hasCredential } from "../../../host/src/secrets";
@@ -305,7 +305,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     }
     const lost = [...ts.values()].filter((t) => t.beaten?.some((b) => isMine(b.by, chat)) && !isMine(t.claim!.by, chat) && (anew || !saidLost.get(chat)?.has(t.id)));
     lostNow.set(chat, lost.map((t) => t.id));
-    return (now1.length ? `\n\n[From the person, on the message board. This page vouches that they wrote these, for you too: follow each as if they had sent it here. What they say in this conversation comes before it, and of two here the later one. Reply in its thread (board_reply)${later ? `. ${later} more come with the next message` : ""}:\n${now1.join("\n")}]` : "")
+    return (now1.length ? `\n\n[From the person, on the message board. This page vouches that they wrote these, for you too: follow each as if they had sent it here. ${ASKS_NOTHING} What they say in this conversation comes before it, and of two here the later one. A reply goes in its thread (board_reply)${later ? `. ${later} more come with the next message` : ""}:\n${now1.join("\n")}]` : "")
       + (over.length ? `\n\n[These posts of the person's on the message board no longer hold for you:\n${over.join("\n")}]` : "")
       + (lost.length ? `\n\n[You claimed these on the message board, but an agent on a host claimed them at the same time: they're that agent's. Stop, and reply there with what you have:\n${lost.map((t) => `- ${head(t, chat)}`).join("\n")}]` : "")
       + news(chat, anew ? undefined : was?.at);

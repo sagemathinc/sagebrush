@@ -94,6 +94,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const P = (...c) => c.map((chat) => ({ host: id(1), chat, at: 1 })), pins = (m, t) => mergeLists({ ...base, pins: P("a", "b") }, { ...base, pins: m }, { ...base, pins: t }).list.pins.map((p) => p.chat).join("");
   ok(pins(P("a", "b", "c"), P("a", "b", "d")) === "abcd" && pins(P("a"), P("a", "b")) === "a" && pins(P("a", "b"), P("b")) === "b" && pins(P("b"), P("a")) === "", "pins: those made in either browser are there, those taken away in either are not");
   ok(mergeLists({ ...base, here: 0 }, { ...base, here: 7 }, { ...base, here: 0 }).list.here === 7 && mergeLists({ ...base, here: 0 }, { ...base, here: 0 }, { ...base, here: 3 }).list.here === 3 && mergeLists(null, { ...base, here: 7 }, { ...base, here: 3 }).list.here === 3, "the place of the browser's own chats too");
+  ok(mergeLists(null, { ...base, here: 7 }, emptyList()).list.here === 7, "…and as this browser has it, when it brings the first hosts there");
   const V = (at, sig = "s") => [{ host: id(1), to: E, by: D, at, sig: sig.repeat(86) }], vs = (bv, m, t) => mergeLists({ ...base, vouchers: bv }, { ...base, vouchers: m }, { ...base, vouchers: t }).list.vouchers;
   ok(vs(V(1), V(9), V(1))[0].at === 9 && vs(V(1), V(1), V(9))[0].at === 9 && vs(V(1), V(3), V(9))[0].at === 9 && vs(V(5), V(5), V(3))[0].at === 3 && vs(V(1), V(1), []).length === 0 && vs(V(1), [], V(1)).length === 0, "vouchers: the newer of two for one browser, when both changed; else the one that did; used in one browser, gone in all");
 }

@@ -10,8 +10,8 @@
 // - A computer that isn't connected is shown as it last was, with nothing to press; one too old to say so says that.
 import { describeSchedule, nextAllowed } from "../../../host/src/sensors/schedule";
 import type { Answer } from "../window/computers";
-import type { Activity, Budget, Host, Item, Job, Proposal, Spec } from "./data";
-import { asleep, awaits, ended, jobWords, resting, runAt, whatOf } from "./data";
+import type { Activity, Budget, Host, Item, Job, Proposal, Spec, Wait } from "./data";
+import { asleep, awaits, ended, jobWords, pausedWords, resting, runAt, waitOf, whatOf } from "./data";
 import { folded, lineDiff } from "./diff";
 import { ago, cut, el, type Kid, makeWindow, plural, type Props, whole, written } from "../window/window";
 import css from "./activity.css" with { type: "text" };
@@ -46,7 +46,7 @@ export type ViewOptions = {
   stop: (r: Running) => Promise<string | null>;
   openChat: (id: string) => void;
   /** a chat's name and its agent's, on its computer */
-  chat: (host: string, conversation: string) => { title: string; agent: string } | null;
+  chat: (host: string, conversation: string) => { title: string; agent: string; handle?: string } | null;
   /** a script's text in colour: its parts, which join to it exactly */
   tokens: (code: string, language: string) => [string, string][];
 };
@@ -54,7 +54,7 @@ export type ViewOptions = {
 type Run = { at: number; ms: number; woke: boolean; summary?: string; error?: string; by?: "person"; fresh?: true };
 type Approved = { sha: string; at: number; spec: Spec };
 export type Where = { host: string; conversation: string };
-export type View = { open(where?: Where, sensor?: string): void; changed(): void; gone(): void };
+export type View = { open(where?: Where, sensor?: string, raise?: "all" | "chat"): void; changed(): void; gone(): void };
 
 const FILTER_OVER = 12;
 /** Whether a schedule's words are of another time zone than this browser's. */
@@ -199,11 +199,14 @@ export function mountActivity(o: ViewOptions): View {
       item(h.paused ? "Resume wake-ups" : "Pause wake-ups", () => paused(h, !h.paused)),
       item("Allow 1,000 more for 24 hours", () => { const had = h.budget?.limit ?? 0; return budget(h, { raise: true }, (b) => `${plural(b.limit - had, "more wake")} on ${h.name} for 24 hours.`); }),
       item("Wakes a day…", () => { typing = asked(h); }),
-      ...(h.budget?.paidDaily !== undefined ? [item("Paid OpenRouter wakes per chat…", () => { typing = { host: h.id, paid: true, text: String(h.budget!.paidDaily) }; })] : []),
+      ...(h.budget?.paidDaily !== undefined ? [item("Paid OpenRouter wakes per chat…", () => { typing = paidAsked(h); })] : []),
       ...(h.budget?.daily !== null && h.budget ? [item("Set the number by itself again", () => budget(h, { daily: null }, () => `${h.name} sets its number of wakes again.`))] : [])));
   }
   /** The number a day being typed: the person's own, or the host's, without what was allowed for 24 hours. */
   const asked = (h: Host) => ({ host: h.id, text: String(h.budget?.daily ?? (h.budget ? h.budget.limit - (h.budget.raised ?? 0) : "")) });
+  const paidAsked = (h: Host) => ({ host: h.id, paid: true, text: String(h.budget?.paidDaily ?? "") });
+  /** How many a day are allowed, opened to be changed. */
+  function change(h: Host, paid: boolean) { typing = paid && h.budget?.paidDaily !== undefined ? paidAsked(h) : asked(h); draw(); focusDaily(); }
   const focusDaily = () => { const box = typing && win.find<HTMLInputElement>(`[data-key="daily ${CSS.escape(typing.host)}"]`); if (box) { box.focus(); box.select(); } };
   function daily(h: Host): HTMLElement {
     const paid = typing!.paid, min = paid ? 100 : 1;
@@ -220,12 +223,14 @@ export function mountActivity(o: ViewOptions): View {
   function top(h: Host): Kid[] {
     if (h.has === false) return [el("p", "act-none", {}, `${h.name} runs an older host program, which can't list what wakes its agents. Update it there.`)];
     if (h.has === undefined) return [el("p", "act-none", {}, h.on ? (h.failed ? `${h.name} didn't answer: ${h.failed}. Asking again…` : `Asking ${h.name}…`) : `${h.name} isn't connected${h.failed ? `: ${h.failed}` : ""}.`)];
-    // (one on its way, about to be sent, isn't held)
-    const held = h.held.filter((x) => (!where || x.conversation === where.conversation) && (h.paused || Date.now() - x.oldest > 60_000 || !x.why.startsWith("waiting")));
+    // (what holds them, with what the person may do, and by a chat's own list an ordinary wait, in plain words. The pause is
+    //  said once)
+    const said = h.held.filter((x) => !where || x.conversation === where.conversation).flatMap((x) => { const w = waitOf(h, x, o.chat(h.id, x.conversation)?.handle || `“${cut(titleOf(h.id, x.conversation), 60)}”`, h.on ? o.running().some((r) => r.id === x.conversation) : undefined); return w ? [w] : []; });
+    const act = (w: Wait) => (w.act === "raise" || w.act === "raise-chat") && button("Raise…", `raise ${h.id}`, () => change(h, w.act === "raise-chat"), "btn", { disabled: !h.on });
     return [
       !h.on ? el("p", "act-none", {}, `${h.name} isn't connected. This is how it last was; it works on without this page.`) : h.failed ? el("p", "act-none", {}, `${h.name} didn't answer: ${h.failed}. This is how it last was.`) : null,
-      h.paused && el("div", "act-held", {}, el("span", "", {}, `Wake-ups on ${h.name} are paused. What comes up is kept until you resume.`), button("Resume", `pause ${h.id}`, () => paused(h, false), "btn", { disabled: !h.on || busy.has(`pause ${h.id}`) })),
-      ...held.map((x) => el("div", "act-held", {}, `${plural(x.n, "wake")} kept for “${cut(titleOf(h.id, x.conversation), 60)}”: ${x.why}. The oldest came ${ago(x.oldest)}.`)),
+      h.paused && el("div", "act-held holds", {}, el("span", "", {}, (where && said[0]?.words) || `${pausedWords(h)} What comes is kept until you resume.`), button("Resume", `pause ${h.id}`, () => paused(h, false), "btn", { disabled: !h.on || busy.has(`pause ${h.id}`) })),
+      ...(h.paused ? [] : said.filter((w) => where || w.holds)).map((w) => el("div", w.holds ? "act-held holds" : "act-none", {}, el("span", "", {}, w.words), act(w))),
       typing?.host === h.id && h.on && daily(h),
     ];
   }
@@ -383,7 +388,7 @@ export function mountActivity(o: ViewOptions): View {
     closed() { shownAll.clear(); clearInterval(timer); clearInterval(clock); reading = read = was = null; typing = null; },
   });
   const draw = win.draw;
-  function open(w?: Where, sensor?: string) {
+  function open(w?: Where, sensor?: string, raise?: "all" | "chat") {
     where = w ?? null; filter = opened = sure = said = menu = ""; typing = null;
     const p = sensor ? activity.get(w?.host ?? "")?.proposals.find((x) => x.id === sensor) : undefined;
     reading = p ? { key: `${w!.host}/${p.id}`, sha: p.sha } : null; read = was = null;
@@ -396,6 +401,8 @@ export function mountActivity(o: ViewOptions): View {
     o.look();
     activity.refresh(true);
     win.open();
+    const h = raise && w && activity.get(w.host);
+    if (h) { change(h, raise === "chat"); }
   }
   return { open, changed: draw, gone: win.close };
 }

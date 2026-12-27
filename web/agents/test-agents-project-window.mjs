@@ -3,7 +3,7 @@
 // it, on which computer, and how each is, drawn in place as that changes; what it gives them and what it doesn't; its notes
 // in Memory. The fold is the arrow's alone.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-project-window.mjs
-import { rig, until } from "./projects-kit.mjs";
+import { rig, sleep, until } from "./projects-kit.mjs";
 
 await rig("agents-project-window", async (K) => {
   const { ok, P, H1, H2, seen } = K;
@@ -71,6 +71,56 @@ await rig("agents-project-window", async (K) => {
   await P.ev(`(${D}.querySelector('[aria-label="Close"]').click(), true)`); await shut();
   await K.press(`${K.sec(S)} .tcaret`);
   ok(await K.has("Sagebrush", []) && !(await P.ev(`!!${D}`)), "PW-fold: the arrow folds it, and opens nothing");
+
+  // ---- the list's columns: each chat's place ends where the others' do, whether its agent works, waits, is pinned or has a
+  // long name, in a wide panel and a narrow one, with the page larger and smaller; and so do the headings' counts
+  await K.press(`${K.sec(S)} .tcaret`);
+  const alone = K.chat(H1, "In no project"), idle = K.chat(H2, "Notes");
+  H2.messages.setAgent(idle, { tags: [S] });
+  H1.chats.set(relay, { title: "Relay suites with a name longer than the panel is wide" });
+  H2.chats.send(up, { id: "goes-on", text: "cutoff" });
+  await seen(`!!document.querySelector('${K.row(up)} .dot') && !!document.querySelector('${K.row(idle)} .tplace') && !!document.querySelector('${K.row(alone)}') && /longer/.test(document.querySelector('${K.row(relay)}').textContent)`, 15_000);
+  await K.press(`.trow:has([data-thread="${idle}"]) .thread-more`); await K.item("Pin");
+  await seen(`!!document.querySelector('.trow:has([data-thread="${idle}"]) .tpin')`);
+  const COLUMNS = `(() => { const box = (e) => e.getBoundingClientRect(), rows = [...document.querySelectorAll("#threads .trow")].filter((r) => r.querySelector(".tplace"));
+    return { ends: rows.map((r) => box(r.querySelector(".tplace")).right), dots: [...document.querySelectorAll("#threads .trow .dot")].map((d) => box(d).left - box(d.closest(".thread").querySelector(".tplace")).right), names: rows.map((r) => box(r.querySelector(".tname")).width), places: rows.map((r) => box(r.querySelector(".tplace")).width / box(r.querySelector(".thread")).width),
+      over: rows.map((r) => box(r.querySelector(".tplace")).left - box(r.querySelector(".tname")).right), more: [...document.querySelectorAll("#threads .trow > .thread-more")].map((b) => box(b).right), wide: document.querySelector("#threads").scrollWidth <= document.querySelector("#threads").clientWidth }; })()`;
+  const same = (l) => l.length > 1 && Math.max(...l) - Math.min(...l) < 0.6, seenAt = {}, side = (px) => P.ev(`(document.querySelector("nav.side").style.width = "${px || ""}" , true)`);
+  for (const [zoom, panel] of [[1, ""], [1, "200px"], [1, "420px"], [0.8, ""], [1.25, ""], [1.5, ""]]) {
+    await P.send("Emulation.setDeviceMetricsOverride", { width: Math.round(1400 / zoom), height: Math.round(900 / zoom), deviceScaleFactor: zoom, mobile: false }); await side(panel); await sleep(120);
+    const c = await P.ev(COLUMNS);
+    seenAt[`${zoom * 100}% ${panel}`] = { ...c, ok: c.ends.length === 4 && same(c.ends) && same(c.more) && c.dots.length >= 1 && c.dots.every((d) => d > 2 && d < 12) && c.names.every((n) => n > 24) && c.places.every((x) => x < 0.5) && c.over.every((x) => x >= 0) && c.wide };
+  }
+  ok(Object.values(seenAt).every((x) => x.ok), "PW-columns: the computers' names end in one column, with the dot or without, pinned or not, beside a long name, in a narrow panel and at 80 to 150 %", Object.fromEntries(Object.entries(seenAt).filter(([, x]) => !x.ok)));
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 2, mobile: false }); await side("");
+  for (const [d, how] of [[false, "light"], [true, "dark"]]) { await K.dark(d); await K.shot(`columns-${how}`); await side("200px"); await K.shot(`columns-narrow-${how}`); await side(""); }
+  await K.dark(false);
+  for (const k of [S, `host:${K.idOf(H1)}`]) await K.press(`${K.sec(k)} .tcaret`);
+  await seen(`document.querySelectorAll("#threads .tcount").length === 2`);
+  const counts = await P.ev(`[...document.querySelectorAll("#threads .tcount")].map((e) => e.getBoundingClientRect().right)`);
+  ok(same(counts), "PW-counts: how many chats a closed project has, and a closed computer: under one another", counts);
+  await K.shot("columns-counts");
+  for (const k of [S, `host:${K.idOf(H1)}`]) await K.press(`${K.sec(k)} .tcaret`);
+  await K.size(1400, 900); await P.ev(`(document.querySelector("nav.side").removeAttribute("style"), true)`);
+
+  // ---- a wake-up that comes as an agent works waits for its turn's end: said so on its line, as an ordinary thing; what
+  // does hold one is said as that, in the left list's words too
+  await name(S); await are(["x"], 300);
+  H1.chats.send(relay, { id: "count", text: "slower Count" });
+  await seen(`/running since/.test(${text(relay)})`, 3000);
+  H1.watches.add(relay, { kind: "time", in_minutes: 0, note: "Look" }); H1.watches.tick();
+  const lineOf = () => P.ev(`(() => { const e = ${one(relay)}.querySelector(".pp-line"), row = document.querySelector('#threads .thread[data-thread="${relay}"]'); row.onfocus(); return { words: e.textContent.trim(), holds: e.classList.contains("holds"), plain: getComputedStyle(e).color === getComputedStyle(${one(relay)}.querySelector(".pp-wake")).color, tip: row.title.split("\\n").includes(e.textContent.trim()) }; })()`);
+  await seen(`/update came/.test(${text(relay)})`, 3000);
+  const calm = await lineOf();
+  ok(calm.words === "1 update came. relay-tests sees it when this turn ends." && !calm.holds && calm.plain && calm.tip, "PW-wait: what comes during a turn waits for its end: said calmly", calm);
+  await K.shot("wait-light"); await K.dark(true); await K.shot("wait-dark"); await K.dark(false);
+  H1.watches.setPaused(true); await seen(`/are paused/.test(${text(relay)})`, 3000);
+  const held = await lineOf();
+  ok(held.words === "Wake-ups are paused on lite. 1 update waits until you resume." && held.holds && !held.plain && held.tip, "PW-held: paused by the person: said as what holds it", held);
+  await K.shot("held-light"); await K.dark(true); await K.shot("held-dark"); await K.dark(false);
+  H1.watches.setPaused(false);
+  await until(() => !H1.watches.held().length && !H1.chats.isRunning(relay), 15_000);
+  await P.ev(`(${D}.close(), true)`);
 
   // ---- an agent's line is the way to its chat; one that isn't connected says so
   await name(S); await are(["x"], 300);

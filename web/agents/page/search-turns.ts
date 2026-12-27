@@ -4,10 +4,12 @@
 // runs.
 import { mountChatsSearch, mountFindBar, type ChatsSearch, type FindBar, type OpenHit } from "../chat-search-ui";
 import { mountReader } from "../../workspace/agent-chat/reader";
+import { isHostChat } from "../../workspace/hostlink/sign-out";
 import { $, toast } from "./dom";
 import { fileMode, leaveFiles } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { setStays } from "./host-past";
+import { keepReads, onReads, withReads } from "./host-reads";
 import { lastOpen, mayLeaveThread } from "./pane";
 import { letGo } from "./read-place";
 import { drawAbove, isAbove, renderAll, renderThread, renderedNode } from "./render";
@@ -26,7 +28,7 @@ export const revealEntry = (entry: string): boolean => drawAbove(entry) || (read
 const taskShown = () => document.body.classList.contains("task-shown");
 const shown = () => (taskShown() ? null : hostAgents?.past.thread() ?? current());
 /** the same for the Turns view: never of a part of a chat, far back */
-const inTurns = () => (taskShown() || hostAgents?.past.thread() ? null : current());
+const inTurns = () => (taskShown() || hostAgents?.past.thread() ? null : withReads(current()));
 
 /** A chat shown, as its row in the chat list shows it, but left where it's scrolled to, for the caller to scroll. `there`:
  *  whether it's still in this browser, or on its host; `at`: only the part of it far back that this shows (host-past.ts).
@@ -100,7 +102,7 @@ function start({ headerTools }: PageSlots) {
     focusBack: () => editor.focus(),
     going: letGo,
   });
-  reader = mountReader({ slot: headerTools, thread: inTurns, save: () => save(), redraw: () => renderThread(), going: letGo });
+  reader = mountReader({ slot: headerTools, thread: inTurns, node: renderedNode, save: (t) => (isHostChat(t.id) ? keepReads(t) : save()), redraw: () => renderThread(), going: letGo });
   chatsSearch = mountChatsSearch({
     head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
     local: () => state.threads,
@@ -109,7 +111,8 @@ function start({ headerTools }: PageSlots) {
     show: showChats,
     open: openHit,
   });
-  setStays(() => reader!.turns(current()));
+  setStays(() => reader!.turns(withReads(current())));
+  onReads(() => { if (isHostChat(current().id)) renderThread(); });
   hostAgents?.placesChanged.add(() => chatsSearch!.placesChanged());
   // (tests: the find bar's, the search's and the Turns view's state)
   (window as unknown as { __sbFind: unknown }).__sbFind = { state: () => findBar!.state(), search: () => chatsSearch!.state(), openTurn: () => reader!.openId(), past: () => hostAgents?.past.state() ?? null, kept: () => hostAgents?.keptHere() ?? 0 };

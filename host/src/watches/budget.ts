@@ -10,6 +10,7 @@
 //   - Past a limit, the wake is held by the caller (watches.ts), shown as held, and sent once there's room.
 // Kept in <host>/watches/budget.json (a versioned state file; a failed write leaves the budget as it was in memory too).
 import { readState, type StateFormat, writeState } from "../state-file.ts";
+import type { Spent } from "./held.ts";
 
 const DAY = 86_400_000;
 export const BUDGET = { base: 2000, paidDaily: 100, reminderMinutes: 5, raise: 1000, burst: 3, min: 1, max: 100_000 };
@@ -89,12 +90,14 @@ export class WakeBudget {
     if (this.capped(chat)) { this.warn(chat); return false; }
     return this.used() < this.limit() && !this.over(chat);
   }
-  /** Why a conversation's wakes are held, or "". */
-  why(chat: string) {
-    if (this.capped(chat)) return `this paid OpenRouter chat reached its limit of ${this.paidDaily()} wakes in 24 hours`;
-    if (this.used() >= this.limit()) return `this host's wake budget is used (${this.used()} of ${this.limit()} in 24 hours)`;
-    if (this.over(chat)) return `this conversation used ${this.used(chat)} wakes in 24 hours, ${BUDGET.burst}× its share`;
-    return "";
+  /** The limit that holds a conversation's wakes, in words too, or null: its own (a paid model's chat), the host's, or
+   *  its share of the host's. */
+  spent(chat: string): (Spent & { why: string }) | null {
+    const used = this.used(), limit = this.limit(), its = this.used(chat);
+    if (this.capped(chat)) return { of: "chat", used: its, limit: this.paidDaily(), why: `this paid OpenRouter chat reached its limit of ${this.paidDaily()} wakes in 24 hours` };
+    if (used >= limit) return { of: "host", used, limit, why: `this host's wake budget is used (${used} of ${limit} in 24 hours)` };
+    if (this.over(chat)) return { of: "share", used: its, limit, why: `this conversation used ${its} wakes in 24 hours, ${BUDGET.burst}× its share` };
+    return null;
   }
   /** Is this wake (its message's id) the conversation's last one counted, in the last 24 hours? */
   paid(chat: string, id: string) { return this.st.last?.[chat] === id && this.used(chat) > 0; }

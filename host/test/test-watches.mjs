@@ -38,7 +38,7 @@ function harness(name, extra = {}) {
   const delivered = [];
   const checker = new Checker({ resolvePath: hostPath, inside: () => true, gh: () => GH, cacheMs: 0 });
   const budget = extra.budget ?? null;
-  const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, reach: extra.reach, now, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0, ...extra.every }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
+  const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, reach: extra.reach, waits: extra.waits, now, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0, ...extra.every }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
   return { ws, delivered, dir, checker };
 }
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -191,7 +191,7 @@ await part("paid OpenRouter chats", async () => {
   const { ws, delivered } = harness("paid", { budget: b });
   ws.wake("a", "hundred"); await settle();
   ws.wake("a", "held"); ws.wake("b", "another chat"); await settle(); ws.tick();
-  ok(delivered.length === 2 && b.used() === 101 && /100.*24 hours/.test(b.why("a")) && notices.length === 1 &&
+  ok(delivered.length === 2 && b.used() === 101 && /100.*24 hours/.test(b.spent("a").why) && notices.length === 1 &&
     notices[0][0] === "a" && /Activity/.test(notices[0][1]), "at 100 a paid chat waits, told once where to change it, another chat goes", notices);
   ws.stop();
   const again = open(), next = harness("paid", { budget: again });
@@ -229,7 +229,7 @@ await part("batching, the budget, hardening", async () => {
     // (a wake on its way when the person pauses: held, listed, not sent)
     ws.add("c1", { kind: "time", in_minutes: 0, note: "on its way" });
     ws.tick(); ws.setPaused(true); await settle();
-    ok(delivered.length === 1 && ws.held()[0]?.n === 1 && /paused/.test(ws.held()[0].why), "paused: a wake on its way is held and listed, not sent", ws.held());
+    ok(delivered.length === 1 && ws.held()[0]?.n === 1 && /paused/.test(ws.held()[0].why) && ws.held()[0].reason === "paused", "paused: a wake on its way is held and listed, not sent", ws.held());
     // (while paused nothing is checked: a reminder due meanwhile fires on resume, once)
     ws.add("c1", { kind: "time", in_minutes: 0, note: "while paused" });
     ws.tick(); await settle();
@@ -247,7 +247,7 @@ await part("batching, the budget, hardening", async () => {
     const { ws, delivered } = harness("budget", { budget });
     ws.add("c1", { kind: "time", in_minutes: 0, note: "one" }); ws.tick(); await settle();
     ws.add("c1", { kind: "time", in_minutes: 0, note: "two" }); ws.tick(); await settle();
-    ok(delivered.length === 1 && /budget is used \(1 of 1/.test(ws.held()[0]?.why ?? ""), "past the wake budget: held, with why", ws.held());
+    ok(delivered.length === 1 && /budget is used \(1 of 1/.test(ws.held()[0]?.why ?? "") && ws.held()[0].reason === "limit" && JSON.stringify(ws.held()[0].limit) === '{"of":"host","used":1,"limit":1}', "past the wake budget: held, with why", ws.held());
     budget.set({ raise: true }); ws.tick(); await settle();
     ok(delivered.length === 2 && /"two"/.test(delivered[1].text), "the person raises it: the held wake goes");
     ok(budget.view().raised === BUDGET.raise && budget.view().limit === budget.view().raised + (budget.view().daily ?? BUDGET.base), "…and what was allowed for a day is said apart", budget.view());
@@ -316,21 +316,29 @@ await part("batching, the budget, hardening", async () => {
     ws.add("c1", { kind: "time", in_minutes: 0, note: "once" });
     ws.tick(); await settle();
     for (let i = 0; i < 5; i++) ws.tick();
-    ok(calls === 1 && /delivery failed/.test(ws.held()[0]?.why ?? ""), "a delivery that failed: held, not tried again at once", { calls, held: ws.held() });
+    ok(calls === 1 && /delivery failed/.test(ws.held()[0]?.why ?? "") && ws.held()[0].reason === "failing" && ws.held()[0].error === "can't now" && ws.held()[0].since === t, "a delivery that failed: held with what went wrong and since when, not tried again at once", { calls, held: ws.held() });
     t += 10_000; ws.tick();
-    ok(calls === 2, "…tried again after a wait", calls);
+    ok(calls === 2 && ws.held()[0].since === t - 10_000, "…tried again after a wait, still said since the first", [calls, ws.held()]);
     fail = false; t += 20_000; ws.tick();
     ok(calls === 3 && delivered.length === 1 && ws.held().length === 0, "…and sent once when it can be");
     ws.stop();
   }
   {
     // (a conversation whose turn runs: the wake is held, not queued behind it, and sent when it's free)
-    let busy = true;
-    const { ws, delivered } = harness("busy", { deliver: (chat, id, text) => { if (busy) return "busy"; delivered.push({ chat, id, text }); return true; } });
+    let busy = true, wait = "turn";
+    const { ws, delivered } = harness("busy", { waits: () => wait, deliver: (chat, id, text) => { if (busy) return "busy"; delivered.push({ chat, id, text }); return true; } });
     ws.add("c1", { kind: "time", in_minutes: 0, note: "while busy" });
     ws.tick(); await settle(); ws.tick();
     ok(delivered.length === 0 && ws.held()[0]?.n === 1 && /waiting/.test(ws.held()[0].why), "a turn runs: the wake is held, listed", ws.held());
-    busy = false; ws.tick();
+    // (said as what it is: an ordinary wait, for that turn's end; and how many new lines there are, if that's all)
+    ok(ws.held()[0].reason === "busy" && !("lines" in ws.held()[0]), "…for that turn's end", ws.held());
+    writeFileSync(join(work, "busy.log"), "old\n"); ws.add("c2", { kind: "file", path: "/busy.log" }); ws.tick(); appendFileSync(join(work, "busy.log"), "a\nb\n"); ws.tick(); await settle();
+    const two = ws.held().find((x) => x.conversation === "c2");
+    ok(two?.reason === "busy" && two.n === 1 && two.lines === 2, "…two new lines in a watched file, seen together", two);
+    wait = "restart"; busy = false; ws.tick();
+    ok(delivered.length === 0 && ws.held().every((x) => x.reason === "restart"), "the host is about to restart: nothing is given now, and it's no failure", ws.held());
+    ws.cancel("c2", two && ws.list("c2")[0].id); ws.forget("c2"); wait = null;
+    ok(ws.held()[0].reason === "soon", "…nothing in the way: about to go", ws.held()); ws.tick();
     ok(delivered.length === 1 && /while busy/.test(delivered[0].text) && ws.held().length === 0, "…and sent as the conversation is free, once");
     ws.stop();
   }
