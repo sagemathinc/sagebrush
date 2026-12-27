@@ -78,7 +78,7 @@ const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, D
 const readJson = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
 const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-type Choice = { agent: AgentKind; model?: string; effort?: string; /** an open model's (none: its host's) */ temperature?: number; maxSteps?: number; /** what it may do (none: its agent's default), and the folder it works in then (none: the host's) */ mode?: string; folder?: string; /** the mode chosen for its last agent, this one having none: that agent's again, and for another, one that asks */ kept?: { agent: AgentKind; mode: string } };
+type Choice = { agent: AgentKind; model?: string; effort?: string; /** an open model's (none: its host's) */ temperature?: number; maxSteps?: number; /** its agent goes back by itself after two refusals (none: its host is from before that) */ goBack?: boolean; /** what it may do (none: its agent's default), and the folder it works in then (none: the host's) */ mode?: string; folder?: string; /** the mode chosen for its last agent, this one having none: that agent's again, and for another, one that asks */ kept?: { agent: AgentKind; mode: string } };
 type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Models | null; /** its open models (null: not known, or it has none to offer) */ open: OpenModels | null; call: Call; forgotten: AbortController; gen: number; catching: Promise<void> | null; asking: Promise<void> | null; again?: boolean; listed: boolean; known: Set<string>; doubted: Map<string, ChatSummary | null>; off: () => void };
 /** a new chat, until its first message has made it on its host. `key`: its own name for it, so asked twice (an answer
  *  lost on the way) the host makes it once; `sent`: its first message as last tried, with its id; `named`: by the person;
@@ -1473,7 +1473,7 @@ function settings(chat: string, at?: "steps", begun?: Choice, no = "", may: May 
   const id = nowId(chat);
   const dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id);
   if (!l) return;
-  const s = summaryOf(id), now: Choice = dr ? dr.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort, temperature: s?.temperature, maxSteps: s?.maxSteps, mode: s?.mode };
+  const s = summaryOf(id), now: Choice = dr ? dr.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort, temperature: s?.temperature, maxSteps: s?.maxSteps, mode: s?.mode, ...(typeof s?.goBack === "boolean" ? { goBack: s.goBack } : {}) };
   const c = { ...(begun ?? now) }, d = dialog("host-chat-dlg", "Agent and model"), body = el("div", { className: "hcs" });
   headFor(d.querySelector("h3")!, "Agent and model", aboutChat(id));
   // (what it may do is its agent's: a chat kept from the default stays so, whatever agent it's given)
@@ -1505,6 +1505,10 @@ function settings(chat: string, at?: "steps", begun?: Choice, no = "", may: May 
       ...(cap !== undefined ? [
         pick("Temperature", temperatureRows(c.temperature ?? 0), String(c.temperature ?? 0), (v) => { c.temperature = Number(v); }, true), el("p", { className: "muted small hcs-note", textContent: TEMPERATURE_NOTE }),
         pick("Max steps", stepRows(c.maxSteps ?? cap), String(c.maxSteps ?? cap), (v) => { c.maxSteps = Number(v); }, true), el("p", { className: "muted small hcs-note", textContent: STEPS_NOTE }),
+      ] : []),
+      // (a host from before that says nothing of it)
+      ...(c.goBack !== undefined ? [
+        pick("After 2 refusals", [{ v: "1", t: "Go back to before them" }, { v: "", t: "Leave it as it is" }], c.goBack ? "1" : "", (v) => { c.goBack = !!v; }, true), el("p", { className: "muted small hcs-note", textContent: "Once its provider's filter has refused two turns in a row, it mostly refuses what comes after them too." }),
       ] : []),
       ...(open && l.open ? modelPart({ host: l.record.name, on: !!l.link.client, open: l.open, id: c.model, may, tick: (k, on, at) => { may = { ...may, [k]: on }; no = ""; draw(at); } }) : []),
       // (said here, not in the page behind: this covers it, on a phone all of it)
@@ -1569,7 +1573,7 @@ function settings(chat: string, at?: "steps", begun?: Choice, no = "", may: May 
       if (r.no || !d.isConnected) return;
     }
     if (dr && drafts.has(id)) { dr.choice = c; keepDrafts(); keepChoice(dr.host, c); d.close(); redraw(); return; }
-    const change = { ...(c.agent !== now.agent ? { agent: c.agent } : {}), ...(c.agent !== now.agent || (c.model ?? "") !== (now.model ?? "") ? { model: c.model ?? "" } : {}), ...(c.agent !== now.agent || (c.effort ?? "") !== (now.effort ?? "") ? { effort: c.effort ?? "" } : {}), ...(c.temperature !== now.temperature ? { temperature: c.temperature } : {}), ...(c.maxSteps !== now.maxSteps ? { maxSteps: c.maxSteps } : {}) };
+    const change = { ...(c.agent !== now.agent ? { agent: c.agent } : {}), ...(c.agent !== now.agent || (c.model ?? "") !== (now.model ?? "") ? { model: c.model ?? "" } : {}), ...(c.agent !== now.agent || (c.effort ?? "") !== (now.effort ?? "") ? { effort: c.effort ?? "" } : {}), ...(c.temperature !== now.temperature ? { temperature: c.temperature } : {}), ...(c.maxSteps !== now.maxSteps ? { maxSteps: c.maxSteps } : {}), ...(c.goBack !== now.goBack ? { goBack: c.goBack } : {}) };
     if (Object.keys(change).length) { ok.disabled = body.inert = true; const e = await l.chats.choose(nowId(id), async () => ((await ensure(l)) ? l.chats.set(nowId(id), change) : "")); if (e !== null) { ok.disabled = body.inert = false; if (e) say(e); return; } }
     d.close(); redraw();
   };
@@ -1805,7 +1809,10 @@ const hostAgents: import("./state").HostAgents = {
     if (s.stuck || s.kind === "filter" || s.kind === "full") return { afresh: { why: s.stuck ? "stuck" : s.kind === "full" ? "full" : "filter", go: async (again) => {
       const no = (await ensure(l)) ? await l.chats.afresh(id, turn.turn_id, again) : `${l.record.name} can't be reached`;
       if (no !== null) toast(`Not done: ${no}`, 6000);
-    } } };
+    }, ...(s.back ? { back: { further: s.back.further, go: async () => {
+      const no = (await ensure(l)) ? await l.chats.back(id, turn.turn_id) : `${l.record.name} can't be reached`;
+      if (no !== null) toast(`It didn't go back: ${no}`, 6000);
+    } } } : {}) } };
     return { ...(s.again ? { again: s.again } : {}), ...(GOES_ON.has(s.kind) && mayResend(id) ? { goOn: () => void resend(id, GO_ON, false) } : {}) };
   },
   mayResend, resend, models: (id) => lineMenuOf(id), clear, clearable: (id) => clearable(nowId(id)),
