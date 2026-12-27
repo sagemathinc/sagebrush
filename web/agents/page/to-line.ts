@@ -60,7 +60,7 @@ function toLines(el: HTMLElement, lines: Lines) {
   if (!begun) return;
   const top = el.getBoundingClientRect().top, high = parseFloat(getComputedStyle(el).lineHeight), at = r.getClientRects(), first = at[0], last = at[at.length - 1];
   if (!first) return;
-  const mark = Object.assign(document.createElement("div"), { className: "line-mark" });
+  const mark = Object.assign(document.createElement("div"), { className: "place-lines" });
   mark.style.top = `${first.top + first.height / 2 - high / 2 - top}px`;
   mark.style.height = `${last.top - first.top + high}px`;
   el.append(mark);

@@ -151,8 +151,8 @@ try {
   // ---- at a line: code scrolls there and marks it; the editor selects it; one that's open already goes there too
   const shownHost = `[...document.querySelectorAll("#artifacts .pane-host")].find((h) => !h.hidden)`;
   // (the line numbers at the mark's top and bottom, by the marks' own place over the drawn text, and whether it's in view)
-  const mark = `(() => { const h = ${shownHost}, m = h?.querySelector(".line-mark"), pre = m?.parentElement; if (!m) return null; const lh = parseFloat(getComputedStyle(pre).lineHeight), pad = parseFloat(getComputedStyle(pre).paddingTop), a = m.getBoundingClientRect(), b = h.getBoundingClientRect(); return [Math.round((m.offsetTop - pad) / lh) + 1, Math.round(m.offsetHeight / lh), a.top > b.top && a.bottom < b.bottom].join(); })()`;
-  const goes = async (id, sel, want, msg) => { await press(sel); ok(id, await seen(`${mark} === ${JSON.stringify(want)}`), msg, [await ev(mark), await ev(toasted)]); await until(`!${shownHost}.querySelector(".line-mark")`, 6000).catch(notYet); };
+  const mark = `(() => { const h = ${shownHost}, m = h?.querySelector(".place-lines"), pre = m?.parentElement; if (!m) return null; const lh = parseFloat(getComputedStyle(pre).lineHeight), pad = parseFloat(getComputedStyle(pre).paddingTop), a = m.getBoundingClientRect(), b = h.getBoundingClientRect(); return [Math.round((m.offsetTop - pad) / lh) + 1, Math.round(m.offsetHeight / lh), a.top > b.top && a.bottom < b.bottom].join(); })()`;
+  const goes = async (id, sel, want, msg) => { await press(sel); ok(id, await seen(`${mark} === ${JSON.stringify(want)}`), msg, [await ev(mark), await ev(toasted)]); await until(`!${shownHost}.querySelector(".place-lines")`, 6000).catch(notYet); };
   await goes("HL-line", chip("#log .user", "long.py"), "500,1,true", "…:500: the file is opened at that line, marked for a moment");
   await goes("HL-line-again", chip("#log .turn .msg", "long.py"), "300,3,true", "…and with it open, lines 300-302 of it: there");
   await goes("HL-line-mine", chip("#log .user", "mine.py"), "700,3,true", "a file of this browser's too");
