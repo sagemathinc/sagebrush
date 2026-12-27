@@ -63,9 +63,3 @@ RngUPolElt RngUPolElt
 -13369799803404288000*x^2 - 7886392056514347008*x - 18446744073709551615
 degrees fall: 2
 x
-
-In file "test_poly_div_int.m", line 17, column 3:
->> g div 0;
-     ^
-Runtime error in 'div': Division by zero
-

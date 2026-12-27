@@ -26,4 +26,3 @@ print "its polynomials:", m + y, "|", y*m, "|", m mod (a*y + 1), "|", Parent(y +
 p := PolynomialRing(GF(3)).1; print "the prime field's:", h + p^2, "|", h div (p + 1), "|", Parent(p + h) eq S;
 B<w> := PolynomialRing(GF(2)); print w - 1, (w + 1)^8, (w^5 + w + 1) div (w^2 + 1), (w^5 + w + 1) mod (w^2 + 1), w + 3, 2*w;
 u := (x^12000 + x + 2)^3; print "long:", Degree(u), Coefficient(u, 12002), Coefficient(u, 24001), Degree(u div f), (u div f)*f + (u mod f) eq u;
-f + 1/7;

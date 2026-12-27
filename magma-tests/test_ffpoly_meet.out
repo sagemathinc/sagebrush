@@ -120,10 +120,3 @@ w^3 + w
 w + 1
 0
 long: 36000 3 3 35996 true
-
-In file "test_ffpoly_meet.m", line 29, column 3:
->> f + 1/7;
-     ^
-Runtime error in '+': Bad argument types
-Argument types given: RngUPolElt[FldFin], FldRatElt
-

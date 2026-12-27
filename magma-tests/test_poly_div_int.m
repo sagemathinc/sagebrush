@@ -14,4 +14,3 @@ print "constants:", P!7 div 2, P!-7 div 2, P!7 mod -2, P!-7 mod 2, Type(P!7 div 
 h := 10^30*x^2 - 10^29*x + 1;
 print h div 2^64; print h mod 2^64; print h div -2^64; print h mod -2^64;
 print "degrees fall:", (x^5 + 4) div 2, (4*x^5 + x) mod 4;
-g div 0;

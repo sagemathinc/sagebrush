@@ -40,3 +40,5 @@ print f/8;
 f/(F!0);
 print (3*z + 7) mod -4;
 (3*z + 7) mod 0;
+f + 1/7;
+Division0 := (3*z + 7); Division0 div 0;
