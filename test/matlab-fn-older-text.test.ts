@@ -123,3 +123,8 @@ test("inline: a value that is passed on stays inline; symvar takes comparisons",
   check(["isequal(f(g), 'inline')", "isequal(feval(f, g), 'inline')", "isequal(cellfun(f, {g}, 'UniformOutput', false), {'inline'})", "feval(g, 2) == 3",
     "isequal(symvar('x >= y'), {'x'; 'y'})", "isequal(symvar('a==b & c~=d'), {'a'; 'b'; 'c'; 'd'})"], ["symvar('x = y')"], ["g = inline('x+1'); f = @(x) class(x);"]);
 });
+
+test("inline: after 'ErrorHandler' only cellfun, arrayfun and structfun take a function", () => {
+  check(["isequal(feval(h, 'ErrorHandler', g), 'inline')", "isequal(h('ErrorHandler', g), 'inline')",
+    "isequal(cellfun(@(x) error('no'), {1}, 'ErrorHandler', inline('7 + isempty(x)', 'x', 'y')), 7)"], [], ["g = inline('x+1'); h = @(name, val) class(val);"]);
+});

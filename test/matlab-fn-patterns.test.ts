@@ -147,3 +147,14 @@ test("matlab patterns: tokens are the outermost groups; an empty array of patter
     ['p = pattern(strings(0, 1)); disp([numel(p) contains("abc", p) count("abc", p) startsWith("abc", p)])', "     0     0     0     0\n"],
   ]);
 });
+
+test("matlab patterns: a possessive choice in a lookahead or an Except is checked in every order", () => {
+  const open = "Two alternatives of the pattern match different text at character 1, and MATLAB's documentation does not say which of them | takes: not supported in Sagebrush.\n";
+  const look = (a: string, b: string) => `disp(join(extract("3kg", digitsPattern + lookAheadBoundary(possessivePattern("${a}" | "${b}") + textBoundary("end"))), ","))`;
+  check([
+    [look("k", "kg"), open],
+    [look("kg", "k"), open],
+    ['disp(extract("3kg", digitsPattern + lookAheadBoundary(("k" | "kg") + textBoundary("end"))))', "3\n"],
+    ['disp(extract("3kg", digitsPattern + lookAheadBoundary(possessivePattern("k" | "m") + "g")))', "3\n"],
+  ]);
+});

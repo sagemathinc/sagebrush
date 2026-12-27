@@ -411,7 +411,8 @@ def _with_handles(name, places):
     def f(nargout, *args):
         # (an inline function anywhere else is a value, handed on as it is)
         def is_function(k):
-            return places is None or k in places or k > 1 and _istext(args[k - 1]) and (_m._text(args[k - 1]) or "").lower() == "errorhandler"
+            return places is None or k in places or (name in ("arrayfun", "cellfun", "structfun") and k > 1 and _istext(args[k - 1])
+                                                     and (_m._text(args[k - 1]) or "").lower() == "errorhandler")
         new = [a.handle() if type(a) is Inline and is_function(k) else a for k, a in enumerate(args)]
         b = _m._B[name]
         # (one that is still there is a value: the built-in itself, or this version would be called again)

@@ -64,7 +64,12 @@ def _shown(n):
 
 
 def _has(n, kinds):
-    return n.kind in kinds or any(_has(x, kinds) for x in n.kids)
+    return n.kind in kinds or any(_has(x, kinds) for x in _parts(n))
+
+
+def _parts(n):
+    """the trees in n: its own, and what wildcardPattern's Except names"""
+    return list(n.kids) + ([n.v[5]] if n.kind == "run" and len(n.v) > 5 else [])
 
 
 # ------------------------------------------------------------------ a pattern as a regular expression
@@ -322,16 +327,18 @@ def _orders(nodes, fixed):
     One that is tried again in the same match, in a repetition, gets every order.  fixed: a node whose order is given"""
     seen = {}
 
-    def walk(n, again):
-        if n.kind in ("look", "bound"):
-            # (it takes no text)
+    def walk(n, again, tells):
+        # (tells: the order can show here.  Not in a lookahead or an Except, which take no text, but in a possessivePattern
+        # of theirs)
+        if n.kind == "bound":
             return
-        if n.kind == "or" and n is not fixed:
+        tells = tells and n.kind not in ("look", "run") or n.kind == "poss"
+        if n.kind == "or" and n is not fixed and tells:
             seen[id(n)] = (n, again or id(n) in seen)
-        for x in n.kids:
-            walk(x, again or n.kind == "rep" and n.v[3] > 1)
+        for x in _parts(n):
+            walk(x, again or n.kind == "rep" and n.v[3] > 1, tells)
     for n in nodes:
-        walk(n, False)
+        walk(n, False, True)
     out = [{}]
     for n, again in seen.values():
         groups = _rivals(n.kids)
