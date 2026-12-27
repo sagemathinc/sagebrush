@@ -4,49 +4,187 @@
   "owner": "Sage graphics",
   "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
  },
- "lib/sage_plot_fields.py :: _matrix_rgba :: raise ValueError(\"minvalue must be less than or equal to maxvalue\") #0": {
+ "lib/sage_plot_fields.py ::  :: _INVALID = \"Invalid vmin or vmax\" #0": {
   "class": "none",
-  "owner": "Sage graphics",
-  "reason": "matplotlib's Normalize refusal of vmin above vmax (the colormap's range), input validation, not a cap"
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _BandScale.__init__ :: raise NotImplementedError(\"a colorbar needs a BoundaryNorm whose boundaries increase\") #0": {
+  "class": "coverage",
+  "owner": "Sage plotting",
+  "reason": "A form that isn't written yet, or a colorbar that can't be drawn right: it refuses a kind of input, no size."
+ },
+ "lib/sage_plot_fields.py :: _Bar.__init__ :: raise NotImplementedError(\"colorbar_options: ticks must be a list of numbers\") from None #0": {
+  "class": "coverage",
+  "owner": "Sage plotting",
+  "reason": "A form that isn't written yet, or a colorbar that can't be drawn right: it refuses a kind of input, no size."
+ },
+ "lib/sage_plot_fields.py :: _Bar.__init__ :: raise NotImplementedError(\"colorbar_options=dict(%s=...) is not supported\" % name) #0": {
+  "class": "coverage",
+  "owner": "Sage plotting",
+  "reason": "A form that isn't written yet, or a colorbar that can't be drawn right: it refuses a kind of input, no size."
+ },
+ "lib/sage_plot_fields.py :: _Bar.__init__ :: self.extend = _one_of(\"extend\", extend, (\"neither\", \"both\", \"min\", \"max\")) #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _Bar.__init__ :: super().__init__([_Fields(self)], xmin=0.0, xmax=1.0, ymin=0.0, ymax=1.0, margins=0, frame=True, exact=True, #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _Fields.svg :: for i, (end, base, tip) in enumerate(((\"min\", 0.0, -0.05), (\"max\", 1.0, 1.05))): #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _LogScale.check :: raise ValueError(\"vmin must be less or equal to vmax\") #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _MatrixPrimitive.get_minmax_data :: def get_minmax_data(self): #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _MatrixPrimitive.get_minmax_data :: return dict(zip((\"xmin\", \"xmax\", \"ymin\", \"ymax\"), self.bbox())) #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _NormScale.__init__ :: lo, hi = getattr(norm, \"vmin\", None), getattr(norm, \"vmax\", None) #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _NormScale.__init__ :: raise NotImplementedError(\"matrix_plot does not support a colorbar for %s\" % name) #0": {
+  "class": "coverage",
+  "owner": "Sage plotting",
+  "reason": "A form that isn't written yet, or a colorbar that can't be drawn right: it refuses a kind of input, no size."
+ },
+ "lib/sage_plot_fields.py :: _NormScale.__init__ :: raise ValueError(\"Axis limits cannot be NaN or Inf\") #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _NormScale.__init__ :: raise ValueError(\"minvalue must be less than or equal to maxvalue\") #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _NormScale.__init__ :: self._first = self.places(values) # (which sets limits the norm hasn't) #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _NormScale.__init__ :: self.norm.vmin, self.norm.vmax = self.lo, self.hi #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _NormScale._check_rising :: raise NotImplementedError(\"a colorbar needs a norm that rises from 0 to 1 without a jump\") #0": {
+  "class": "coverage",
+  "owner": "Sage plotting",
+  "reason": "A form that isn't written yet, or a colorbar that can't be drawn right: it refuses a kind of input, no size."
+ },
+ "lib/sage_plot_fields.py :: _Scale.__init__ :: raise ValueError(\"Axis limits cannot be NaN or Inf\") #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _Scale.__init__ :: raise ValueError(\"vmin and vmax must be numbers, not nan\") #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _Scale.check :: raise ValueError(\"minvalue must be less than or equal to maxvalue\") #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _bar_layout :: tips = [0.05 if bar.extend in (\"both\", end) else 0.0 for end in (\"min\", \"max\")] #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _matrix_space :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage plotting",
+  "reason": "The memory guard asks for a quarter of the heap before a list is made."
+ },
+ "lib/sage_plot_fields.py :: _matrix_space :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage plotting",
+  "reason": "The memory guard asks for a quarter of the heap before a list is made."
+ },
+ "lib/sage_plot_fields.py :: _matrix_space :: raise _memguard.memory_guard(\"matrix plot\", need, limit, \"one list\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage plotting",
+  "reason": "The memory guard asks for a quarter of the heap before a list is made."
+ },
+ "lib/sage_plot_fields.py :: _scale :: \"Please pass vmin/vmax directly to the norm when creating it.\") #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _scale :: lo, hi = (None if options[k] is None else float(options[k]) for k in (\"vmin\", \"vmax\")) #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/sage_plot_fields.py :: _scale :: raise NotImplementedError(\"a matrix normalizer requires NumPy\") #0": {
+  "class": "coverage",
+  "owner": "Sage plotting",
+  "reason": "A form that isn't written yet, or a colorbar that can't be drawn right: it refuses a kind of input, no size."
+ },
+ "lib/sage_plot_fields.py :: _scale :: raise NotImplementedError(\"matrix_plot does not support norm=%r: give 'linear', 'log' or 'value', \" #0": {
+  "class": "coverage",
+  "owner": "Sage plotting",
+  "reason": "A form that isn't written yet, or a colorbar that can't be drawn right: it refuses a kind of input, no size."
+ },
+ "lib/sage_plot_fields.py :: _scale :: raise ValueError(\"Passing a Normalize instance simultaneously with vmin/vmax is not supported.  \" #0": {
+  "class": "none",
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
  },
  "lib/sage_plot_fields.py :: complex_plot :: raise NotImplementedError(\"complex_plot supports the standard color wheel without contours or tiles\") #0": {
   "class": "coverage",
   "owner": "Sage graphics",
   "reason": "Only the standard color wheel is supported."
  },
- "lib/sage_plot_fields.py :: matrix_plot :: \"subdivisions\": False, \"vmax\": None, \"vmin\": None} #0": {
+ "lib/sage_plot_fields.py :: matrix_plot :: and vmax are the values of its first and last color (default: the least #0": {
   "class": "none",
-  "owner": "Sage graphics",
-  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
  },
- "lib/sage_plot_fields.py :: matrix_plot :: hi = float(opts[\"vmax\"]) if opts[\"vmax\"] is not None else (float(finite.max()) if finite.size else 1.0) #0": {
+ "lib/sage_plot_fields.py :: matrix_plot :: sage: P = matrix_plot(M, cmap=['blue', 'white', 'red'], vmin=-1, vmax=1, colorbar=True, #0": {
   "class": "none",
-  "owner": "Sage graphics",
-  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
  },
- "lib/sage_plot_fields.py :: matrix_plot :: hi = float(opts[\"vmax\"]) if opts[\"vmax\"] is not None else max( #0": {
+ "lib/sage_plot_fields.py :: matrix_plot :: subdivisions=False, vmin=None, vmax=None).items(): #0": {
   "class": "none",
-  "owner": "Sage graphics",
-  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
- },
- "lib/sage_plot_fields.py :: matrix_plot :: raise NotImplementedError(\"matrix_plot's cmap as a list of colors is not implemented in Sagebrush: use a colormap's name\") #0": {
-  "class": "coverage",
-  "owner": "Sage graphics",
-  "reason": "matrix_plot's cmap as a list of colors (a ListedColormap in Sage) is not implemented: an unsupported feature, not a cap"
- },
- "lib/sage_plot_fields.py :: matrix_plot :: raise NotImplementedError(\"matrix_plot's norm option is not implemented in Sagebrush: use vmin and vmax\") #0": {
-  "class": "coverage",
-  "owner": "Sage graphics",
-  "reason": "matrix_plot's norm option (a normalization function) is not implemented: an unsupported feature, not a cap"
- },
- "lib/sage_plot_fields.py :: matrix_plot :: sage: P.get_minmax_data() #0": {
-  "class": "none",
-  "owner": "Sage graphics",
-  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
- },
- "lib/sage_plot_fields.py :: matrix_plot :: {'xmax': 3.5, 'xmin': -0.5, 'ymax': 2.5, 'ymin': -0.5} #0": {
-  "class": "none",
-  "owner": "Sage graphics",
-  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
+  "owner": "Sage plotting",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
  }
 }

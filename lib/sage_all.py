@@ -449,6 +449,7 @@ __all__ = [
     "bar_chart",
     "show",
     "graphics_array",
+    "multi_graphics",
     "animate",
     "Animation",
     "Graphics3d",
@@ -545,7 +546,7 @@ def show(obj, *more, **options):
             return obj.show(**options)
         if p3 is not None and isinstance(obj, p3.Graphics3d):
             return obj.show(**options)
-        if p2 is not None and isinstance(obj, (p2.Graphics, p2.GraphicsArray, p2.Animation)):
+        if p2 is not None and isinstance(obj, (p2.Graphics, p2.MultiGraphics, p2.Animation)):
             return p2.show(obj, **options)
         # (a picture-like object without a LaTeX form, a graph or a
         # polyhedron: its own rich display)
@@ -6821,20 +6822,16 @@ def isqrt(n):
     return _math.isqrt(int(n))
 
 
-def sqrt(x, prec=None, extend=None, all=False):
-    """Exact for perfect squares, symbolic (sqrt(2), 2*sqrt(3)) for other
-    exact numbers and expressions, numerical for reals.
+def _sqrt_by_position(x, args):
+    # (None, then True or False; for a residue or an element of a finite field True or False alone too)
+    kind = type(x).__name__
+    residue = kind.startswith(("IntegerMod", "FiniteFieldElement"))
+    if len(args) == 1:
+        return residue and isinstance(args[0], bool)
+    return len(args) == 2 and args[0] is None and isinstance(args[1], bool) and (residue or kind.startswith("pAdic"))
 
-    EXAMPLES::
 
-        sage: sqrt(16), sqrt(9/4), sqrt(2), sqrt(2.0)
-        (4, 3/2, sqrt(2), 1.41421356237310)
-
-    Of an element of CC each part is rounded once::
-
-        sage: sqrt(CC(-4, 0)), sqrt(CC(-3, 4)), sqrt(CC(0, 0))
-        (2.00000000000000*I, 1.00000000000000 + 2.00000000000000*I, 0.000000000000000)
-    """
+def _sqrt_options(x, prec=None, extend=None, all=False):
     if prec is not None:
         from _sage_ff import FiniteFieldElement, IntegerMod, _prime_field_constant
         if isinstance(x, IntegerMod):
@@ -6864,6 +6861,35 @@ def sqrt(x, prec=None, extend=None, all=False):
             return x.sqrt(**opts)
         r = sqrt(x)
         return ([r, -r] if r else [r]) if all else r
+    return sqrt(x)
+
+
+def sqrt(x, *args, **kwds):
+    """Exact for perfect squares, symbolic (sqrt(2), 2*sqrt(3)) for other
+    exact numbers and expressions, numerical for reals.
+
+    EXAMPLES::
+
+        sage: sqrt(16), sqrt(9/4), sqrt(2), sqrt(2.0)
+        (4, 3/2, sqrt(2), 1.41421356237310)
+
+    Of an element of CC each part is rounded once::
+
+        sage: sqrt(CC(-4, 0)), sqrt(CC(-3, 4)), sqrt(CC(0, 0))
+        (2.00000000000000*I, 1.00000000000000 + 2.00000000000000*I, 0.000000000000000)
+
+    The options are prec, extend and all.  But by position a residue, an
+    element of a finite field or a p-adic number takes extend and all::
+
+        sage: sqrt(4, None, True, True), sqrt(Mod(4, 15), None, True), sqrt(Zp(3, 1)(1), None, True)
+        ([2, -2], [2, 7, 8, 13], [1 + O(3), 2 + O(3)])
+        sage: sqrt(GF(7)(2), True), sqrt(GF(7)(2), prec=20)
+        (3, 1.4142)
+    """
+    if args or kwds:
+        if not kwds and _sqrt_by_position(x, args):
+            return x.sqrt(*args)
+        return _sqrt_options(x, *args, **kwds)
     if isinstance(x, float):
         if isinstance(x, _RealBig):
             # an element of RR past the doubles
@@ -8117,7 +8143,7 @@ def save(obj, filename=_no_filename, *args, **kwds):
     if filename is _no_filename:
         raise TypeError("save() takes at least 2 positional arguments (1 given)")
     p = _sys0.modules.get("sage_plot")
-    if p is not None and isinstance(obj, (p.Graphics, p.GraphicsArray)):
+    if p is not None and isinstance(obj, (p.Graphics, p.MultiGraphics)):
         return obj.save(filename, *args, **kwds)
     raise NotImplementedError("save() (Sage's .sobj files) is not available in Sagebrush yet")
 
