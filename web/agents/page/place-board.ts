@@ -54,40 +54,48 @@ const hash = (s: string) => {
   return ((b >>> 0) % 2 ** 24).toString(16).padStart(6, "0") + (a >>> 0).toString(16).padStart(8, "0");
 };
 const onIt = (p: Page) => { const { id: _, ...rest } = p; return canon(rest); };
-/** Its notes, each as [id, what it says of itself]; `whole`: those with nothing changed. */
+/** A page's notes, each as its id, or (`whole`) with all it says of itself. */
 const notesOf = (p: Page, whole: boolean) => { const out = new Set<string>(), walk = (l: any[]) => { for (const { children, ...n } of l) { out.add(whole ? canon(n) : String(n.id)); if (Array.isArray(children)) walk(children); } }; walk(p.nodes ?? []); return out; };
 
-/** For each page of `now`, which of `was` it is (-1: none that can be told): by its id, else by what's on it, never by its
- *  place alone.  Two it may as well be: neither (a page made and one deleted, so an edit of that one is asked about). */
-function samePages(now: Page[], was: Page[]): number[] {
-  const at = now.map((p) => (p.id == null ? -1 : was.findIndex((q) => q.id === p.id))), had = new Set(at);
+/** For each page of `now`, which of `was` it is (at; -1: none that can be told), and those of `was` of which that isn't
+ *  sure: gone, or changed past knowing, or there twice.  By its id, else by what's on it, never by its place.  So where it
+ *  matters which of two a page is, it's asked, and neither side's words go on the other's page. */
+function samePages(now: Page[], was: Page[]): { at: number[]; unsure: Set<number> } {
+  const at = now.map((p) => (p.id == null ? -1 : was.findIndex((q) => q.id === p.id))), byId = new Set(at), had = new Set(at);
   const may = (i: number, j: number) => at[i] < 0 && !had.has(j) && (now[i].id == null || GIVEN.test(String(was[j].id)));
   const take = (i: number, j: number) => { at[i] = j; had.add(j); };
-  // (as it was; of several alike, any is as good)
+  // (as it was; of several alike, one is as good as another)
   const as = new Map<string, [number[], number[]]>();
   [now, was].forEach((l, k) => l.forEach((p, i) => { const c = onIt(p); (as.get(c) ?? as.set(c, [[], []]).get(c)!)[k].push(i); }));
+  const alike = (j: number) => as.get(onIt(was[j]))!;
   for (const [x, y] of as.values()) for (const i of x) { const j = y.find((j) => may(i, j)); if (j !== undefined) take(i, j); }
-  // (changed: the only two that have a title and a note in common, then the only two that have either)
-  const name = (p: Page) => (typeof p.title === "string" ? p.title.trim() : "");
-  const whole = (p: Page) => notesOf(p, true), N = now.map(whole), W = was.map(whole);
-  const share = (x: Set<string>, y: Set<string>) => [...x].some((n) => y.has(n));
-  const only = (like: (i: number, j: number) => boolean) => {
-    const pairs: [number, number][] = [];
-    now.forEach((_, i) => was.forEach((_, j) => { if (may(i, j) && like(i, j)) pairs.push([i, j]); }));
-    for (const [i, j] of pairs) if (pairs.every(([x, y]) => (x === i) === (y === j))) take(i, j);
-  };
-  const named = (i: number, j: number) => !!name(now[i]) && name(now[i]) === name(was[j]), noted = (i: number, j: number) => share(N[i], W[j]);
-  only((i, j) => named(i, j) && noted(i, j));
-  only((i, j) => named(i, j) || noted(i, j));
-  // (no page moved, and in its place one of the same title with a note of that id: that page, its notes changed)
-  if (now.length === was.length && at.every((j, i) => j < 0 || j === i)) only((i, j) => i === j && name(now[i]) === name(was[j]) && share(notesOf(now[i], false), notesOf(was[j], false)));
-  return at;
+  // (what tells a page from every other: its title, unless that's another's too but for its number, and each note that's
+  //  only on it; `whose`: the page of `was` that has such a mark, or those alike)
+  const marks = (p: Page) => { const t = typeof p.title === "string" ? p.title.replace(/\d+/g, "").trim() : ""; return new Set([...(t ? [`title ${t}`] : []), ...[...notesOf(p, true)].map((n) => `note ${n}`)]); };
+  const N = now.map(marks), of = (l: Set<string>[], one: (k: number) => boolean = () => true) => { const m = new Map<string, number[]>(); l.forEach((s, k) => { if (one(k)) for (const x of s) (m.get(x) ?? m.set(x, []).get(x)!).push(k); }); return m; };
+  const first = (j: number) => alike(j)[1][0] === j, only = (m: Map<string, number[]>, k: string) => (m.get(k)?.length === 1 ? m.get(k)![0] : -1);
+  const on = of(N), whose = of(was.map(marks), first), ids = of(was.map((p) => notesOf(p, false)), first);
+  // (changed: the two that have such a mark in common, and neither one with any other.  Not where its notes are another's)
+  const to = now.map((_, i) => new Set([...N[i]].flatMap((m) => (only(on, m) === i && only(whose, m) >= 0 ? [only(whose, m)] : []))));
+  to.forEach((s, i) => {
+    const [j] = s, its = [...notesOf(now[i], false)].map((n) => only(ids, n)).filter((k) => k >= 0);
+    if (s.size === 1 && alike(j)[1].length === 1 && may(i, j) && to.every((t, x) => x === i || !t.has(j)) && (!its.length || its.includes(j))) take(i, j);
+  });
+  // (sure: not of a page that's gone; of two alike of which one is; nor of one there as it was, while another page that
+  //  is none of these has a mark of it: it may be the copy)
+  const copied = new Set(now.flatMap((_, i) => (at[i] < 0 ? [...N[i]].map((m) => only(whose, m)) : [])));
+  const unsure = new Set(was.flatMap((_, j) => (byId.has(j) ? [] : !had.has(j) || copied.has(alike(j)[1][0]) || alike(j)[0].length !== alike(j)[1].length && alike(j)[0].length + alike(j)[1].length > 2 ? [j] : [])));
+  // (not sure, but in its place: the only page changed, none moved, with the same title and a note of the same id. So what's
+  //  shown goes on being shown)
+  const [i] = at.flatMap((j, i) => (j < 0 ? [i] : [])), its = (p: Page) => notesOf(p, false);
+  if (i !== undefined && now.length === was.length && at.every((j, k) => (k === i ? j < 0 : j === k)) && may(i, i) && GIVEN.test(String(was[i].id)) && (now[i].title ?? "") === (was[i].title ?? "") && [...its(now[i])].some((n) => its(was[i]).has(n))) at[i] = i;
+  return { at, unsure };
 }
 /** The board with an id for each page: those of `like` that they are, else made of what's on them (never of their place:
  *  a page put before them would have it), the same each time the same file is read. */
 function withPageIds(doc: any, like: Page[] = []): any {
   if (!Array.isArray(doc.pages) || !doc.pages.some((p: Page) => p.id == null)) return doc;
-  const pages: Page[] = doc.pages, at = samePages(pages, like), taken = new Set<string>(JSON.stringify(doc).match(/"p-[0-9a-f-]+"/g)?.map((x) => x.slice(1, -1)) ?? []);
+  const pages: Page[] = doc.pages, { at } = samePages(pages, like), taken = new Set<string>(JSON.stringify(doc).match(/"p-[0-9a-f-]+"/g)?.map((x) => x.slice(1, -1)) ?? []);
   const ids = pages.map((p, i) => { const id = p.id ?? like[at[i]]?.id ?? null; if (id !== null) taken.add(String(id)); return id; });
   return { ...doc, pages: pages.map((p, i) => {
     if (p.id != null) return p;
@@ -105,14 +113,15 @@ type Join = { b: any; m: any; t: any };
 function onePageId(o: Join): Join | null {
   const b = withPageIds(o.b);
   if (!Array.isArray(b.pages)) return { b, m: withPageIds(o.m), t: withPageIds(o.t) };
-  const sides = [o.m, o.t], at = sides.map((d) => (Array.isArray(d.pages) ? samePages(d.pages, b.pages) : []));
-  // (a page one side hasn't, and has another it didn't have: the page deleted, or changed past knowing it.  No matter
-  //  while the other left it as it was)
+  const sides = [o.m, o.t], same = sides.map((d) => samePages(Array.isArray(d.pages) ? d.pages : [], b.pages)), at = same.map((x) => x.at);
+  // (a page of which it isn't sure what one side did with it. No matter while the other left it as it was, and those like it;
+  //  nor where it's only gone, with none that could be it: that's a page deleted)
   const made = sides.map((d, k) => (d.pages ?? []).filter((p: Page, i: number) => at[k][i] < 0 && (p.id == null || GIVEN.test(p.id))).map(onIt));
-  for (const k of [0, 1]) for (const [j, p] of b.pages.entries()) {
-    if (at[k].includes(j) || !GIVEN.test(p.id) || !made[k].length || !Array.isArray(sides[1 - k].pages)) continue;
-    const i = at[1 - k].indexOf(j);
-    if (i < 0 || onIt(sides[1 - k].pages[i]) !== onIt(p) || made[0].some((c: string) => made[1].includes(c))) return null;
+  const count = (d: any, c: string) => (d.pages ?? []).filter((p: Page) => onIt(p) === c).length;
+  for (const k of [0, 1]) for (const j of same[k].unsure) {
+    const c = onIt(b.pages[j]), other = sides[1 - k];
+    if (!Array.isArray(other.pages) || !at[k].includes(j) && (!GIVEN.test(b.pages[j].id) || !made[k].length && count(b, c) === 1)) continue;
+    if (!at[1 - k].includes(j) || same[1 - k].unsure.has(j) || count(other, c) !== count(b, c) || made[0].some((c: string) => made[1].includes(c))) return null;
   }
   // (an id written into the file since: the page's from then on)
   const now = new Map<string, string>();
@@ -169,11 +178,12 @@ export function mergeBoards(base: string, mine: string, theirs: string): string 
     const recs = docs.map(editRecords), [B, M, S] = recs.map((l) => new Map(l.map(({ pos: _, ...r }) => [keyOf(r), r as Rec])));
     // (two made with one id are two; of edges, both are kept)
     for (const [k, r] of M) if (r.type !== "edge" && !B.has(k) && S.has(k) && canon(r) !== canon(S.get(k))) return null;
-    // (edges between the same two are told apart by their order only: one taken out by a side, and the other changed any)
+    // (edges between the same two are told apart by their order only, so what each side did with them is sure where it
+    //  changed at most one, in its place, or put others after them; else, both having changed any, it's asked)
     const [eb, em, et] = [B, M, S].map((x) => { const l = new Map<string, unknown[]>(); for (const { id: _, ...r } of x.values()) if (r.type === "edge") { const k = canon([r.page, r.from, r.to]); l.set(k, [...(l.get(k) ?? []), r]); } return l; });
     for (const [k, x] of eb) {
-      const y = em.get(k) ?? [], z = et.get(k) ?? [], as = canon(x);
-      if (x.length > 1 && canon(y) !== canon(z) && canon(y) !== as && canon(z) !== as && (y.length < x.length || z.length < x.length)) return null;
+      const y = em.get(k) ?? [], z = et.get(k) ?? [], as = canon(x), sure = (l: unknown[]) => { const n = x.filter((e, i) => canon(e) !== canon(l[i] ?? null)).length; return l.length === x.length ? n < 2 : l.length > x.length ? !n : x.length === 1; };
+      if (canon(y) !== canon(z) && canon(y) !== as && canon(z) !== as && !(sure(y) && sure(z))) return null;
     }
     // (an edge that led nowhere before stays as it is in the file)
     const nowhere = [...M].filter(([k, r]) => r.type === "edge" && S.has(k) && canon(r) === canon(S.get(k)) && [M, S].every((x) => [r.from, r.to].some((id) => !x.has(keyOf({ type: "item", page: r.page, id })))));
@@ -198,9 +208,10 @@ export function mergeBoards(base: string, mine: string, theirs: string): string 
       oneOrder(keys, b, m, t).forEach((k, pos) => { at.get(k)!.pos = pos; });
     }
     const doc = fromEditRecords([...at.values()]);
-    // (a picture one side took out, and the board has: still there)
-    const said = JSON.stringify({ ...doc, images: null });
-    for (const [n, p] of Object.entries(pics.out)) if (p && said.includes(JSON.stringify(n).slice(1, -1))) doc.images = { ...doc.images, [n]: p };
+    // (a picture one side took out, and the board has: still there.  One nothing names is out)
+    const { images: _, ...rest } = doc, named = new Set<string>(), look = (x: any) => { if (x && typeof x === "object") for (const [f, v] of Object.entries(x)) { if (f === "image" && typeof v === "string") named.add(v); look(v); } };
+    look(rest);
+    for (const [n, p] of Object.entries(pics.out)) if (p && named.has(n)) doc.images = { ...doc.images, [n]: p };
     const out = write({ doc, end: T.end });
     return bytesAre(out, doc).ok && roundTrips(doc).ok ? out : null;
   } catch { return null; }

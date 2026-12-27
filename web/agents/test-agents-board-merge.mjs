@@ -32,6 +32,9 @@ const words = (p) => p.nodes.map((n) => n.text).join();
   ok("BM-picture-gone-new", r.asked, "…taken out by one and replaced by the other: asked", r);
   r = both(b, (d) => { d.nodes[0].image = "old"; }, (d) => { delete d.images.old; });
   ok("BM-picture-used", [r.p, r.q].every((d) => d?.nodes[0].image === "old" && d.images.old), "…taken out by one, on a note of the other's by now: it stays", r);
+  const near = board({ nodes: [note("a", "a logo by hand")], edges: [], images: { logo: src("AAAA"), a: src("BBBB") } });
+  r = both(near, (d) => { d.nodes[0].x = 5; }, (d) => { delete d.images.logo; delete d.images.a; });
+  ok("BM-picture-unused", [r.p, r.q].every((d) => d && !Object.keys(d.images ?? {}).length), "…taken out by one, and only its name is a word of a note: it's out", r);
 }
 // ---- edges
 {
@@ -45,6 +48,13 @@ const words = (p) => p.nodes.map((n) => n.text).join();
   const two = board({ nodes: b.nodes, edges: [{ from: "A", to: "B", label: "x" }, { from: "A", to: "B", label: "y" }] });
   r = both(two, (d) => { d.edges.shift(); }, (d) => { d.edges.pop(); });
   ok("BM-edge-same-ends", r.asked, "of two between the same notes, one deleted by each: asked, not one of them back", r);
+  // (of two between the same notes, only their order says which is which)
+  r = both(two, (d) => { d.edges[0].color = "red"; }, (d) => { d.edges.reverse(); d.edges.forEach((e) => { e.dashed = true; }); });
+  ok("BM-edge-swapped", r.asked, "…their order and looks changed by one, one of them by the other: asked, never one's looks on the other", r);
+  r = both(two, (d) => { d.edges[0].color = "red"; }, (d) => { d.edges[1].label = "z"; });
+  ok("BM-edge-each", [r.p, r.q].every((d) => d?.edges.map((e) => `${e.label}${e.color ?? ""}`).join() === "xred,z"), "…each changed by one: both", r);
+  r = both(board({ nodes: b.nodes, edges: [two.edges[0]] }), (d) => { d.edges[0].color = "red"; }, (d) => { d.edges.unshift({ from: "A", to: "B", label: "new" }); });
+  ok("BM-edge-before", r.asked, "…one put before the one the other changed: asked", r);
   const lost = board({ nodes: [note("A", "a"), note("B", "b")], edges: [{ from: "A", to: "nowhere", label: "kept" }] });
   r = both(lost, (d) => { d.nodes[0].text = "mine"; }, (d) => { d.nodes[1].text = "theirs"; });
   ok("BM-edge-nowhere", [r.p, r.q].every((d) => d && words(d) === "mine,theirs" && d.edges?.[0]?.label === "kept"), "an edge that led nowhere before is no question, and stays in the file", r);
@@ -89,12 +99,27 @@ const words = (p) => p.nodes.map((n) => n.text).join();
   ok("BM-page-id-given", [r.p, r.q].every((d) => d?.pages.length === 2 && d.pages[0].id === "intro" && on(d, "First") === "changed"), "an id given to a page by one: the same page, with the other's edit", r);
 }
 
+// ---- pages with neither ids nor titles, where nothing else says for sure which is which: asked, and never on another's page
+{
+  const p = (...t) => ({ nodes: t.map((x, i) => note("abc"[i], x)) }), two = board({ pages: [p("Plans", "p"), p("Costs", "c")] });
+  const add = (i, t) => (d) => { d.pages[i].nodes.push(note("mine", t)); }, asked = (id, b, one, other, what) => { const r = both(b, one, other); ok(id, r.asked, what, r); };
+  asked("BM-pages-reversed", board({ pages: [p("Plans"), p("Costs")] }), add(0, "for the plans"), (d) => { d.pages.reverse(); d.pages[0].nodes[0].text = "What it costs"; d.pages[1].nodes[0].text = "What we plan"; }, "reversed, their headings changed: asked");
+  asked("BM-pages-replaced", two, add(1, "for the costs"), (d) => { d.pages[1] = p("Another page", "q"); }, "one deleted and another put in its place, the first written on: asked");
+  asked("BM-pages-twice", two, add(0, "for the plans"), (d) => { d.pages.splice(1, 0, copy(d.pages[0])); d.pages[0].nodes[0].text = "Plans, of May"; }, "one copied, and the first of the two changed: asked");
+  asked("BM-pages-alike", board({ pages: [p("Same"), p("Same")] }), add(0, "on the first"), (d) => { d.pages[1].nodes[0].text = "Changed"; }, "two alike, each changed one: asked");
+  asked("BM-pages-blank", board({ pages: [p(), p("x")] }), add(0, "mine"), add(0, "theirs"), "an empty page, each put a note on it: asked");
+  let r = both(two, add(1, "for the costs"), (d) => { d.pages.reverse(); d.pages[1].nodes[0].text = "Plans, of May"; });
+  ok("BM-pages-sure", [r.p, r.q].every((d) => d?.pages.map(words).join("|") === "Costs,c,for the costs|Plans, of May,p"), "reversed, a note on each as it was: both sides' changes, each on its page", r);
+  r = both(two, (d) => { d.pages[1].nodes[0].text = "Costs, of May"; }, (d) => { d.pages.unshift(p("Cover", "by all")); d.pages.pop(); d.pages.push(copy(d.pages[1])); });
+  ok("BM-pages-other", r.asked, "one deleted that the other changed: asked", r);
+}
+
 // ---- two writers, at random: a model that knows which page and note is which says what the joined board has
 const rng = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-function run(seed) {
+function run(seed, more = false) {
   const r = rng(seed), n = (k) => Math.floor(r() * k), some = (p) => r() < p, of = (l) => l[n(l.length)];
   let made = 0; const word = (w) => `${w}${++made}`;
-  const paged = some(0.75), ids = of(["all", "none", "none", "some"]), sameIds = some(0.5), titles = of(["all", "none", "same"]);
+  const paged = some(0.75), ids = of(more ? ["none", "none", "some"] : ["all", "none", "none", "some"]), sameIds = some(0.5), titles = of(["all", "none", "same"]);
   // (`k`: which page, note or edge it is, in the model only)
   const newNote = (k, id) => ({ k, id, text: [0, 1, 2, 3, 4].map(() => word("w")).join("\n"), x: n(500), y: n(500) });
   const newPage = (k, id) => {
@@ -129,9 +154,16 @@ function run(seed) {
       page: () => { const q = some(0.4) ? { k: w, nodes: [], edges: [] } : { k: w, title: w, nodes: some(0.5) ? [{ k: w, id: "a", text: w, x: 0, y: 0 }] : [], edges: [] }, i = n(M.pages.length + 1); return (d) => { d.pages.splice(i, 0, copy(q)); }; },
       unpage: () => (d) => { d.pages = d.pages.filter((q) => q.k !== pk); },
       title: () => (d) => { const q = find(d, pk).p; if (!q) return false; q.title = w; },
+      ...(more ? {
+        reverse: () => (d) => { d.pages.reverse(); },
+        // (a copy, of what the writer has as they make it: put anywhere, and changed or not by what they do next)
+        twice: () => { const i = n(M.pages.length + 1); let made = null; return (d) => { if (made) return void d.pages.splice(i, 0, copy(made)); const q = find(d, pk).p; if (!q) return false; const c = copy(q), again = (l) => l.forEach((y) => { y.k = `${y.k}${w}`; if (y.children) again(y.children); }); delete c.id; c.k = w; again(c.nodes); again(c.edges); made = copy(c); d.pages.splice(i, 0, c); }; },
+        replace: () => (d) => { const i = d.pages.findIndex((q) => q.k === pk); d.pages.splice(i < 0 ? d.pages.length : i, i < 0 ? 0 : 1, { k: w, nodes: [{ k: w, id: "a", text: w, x: 0, y: 0 }], edges: [] }); },
+        rewrite: () => (d) => { const q = find(d, pk).p; if (!q) return false; every(q, (y) => { if (notes.some((z) => z.k === y.k)) y.text = `${w}.${y.id}`; }); },
+      } : {}),
       order: () => (d) => { const q = find(d, pk).p; if (!q) return; d.pages = [q, ...d.pages.filter((y) => y !== q)]; },
     };
-    const can = Object.keys(kinds).filter((k) => (x || !["line", "place", "colour", "gone", "out", "edge"].includes(k)) && (e || !["label", "unedge"].includes(k)) && (paged || !["page", "unpage", "title", "order"].includes(k)) && (M.pages.length > 3 || k !== "unpage"));
+    const can = Object.keys(kinds).filter((k) => (x || !["line", "place", "colour", "gone", "out", "edge"].includes(k)) && (e || !["label", "unedge"].includes(k)) && (paged || !["page", "unpage", "title", "order", "reverse", "twice", "replace"].includes(k)) && (M.pages.length > 3 || k !== "unpage"));
     const kind = of(can);
     return { kind, on: x?.k, does: kinds[kind]() };
   };
@@ -150,13 +182,16 @@ function run(seed) {
   do mine = writer(); while (!done(copy(M), mine) || !(mine = real(mine)).length);
   do theirs = writer(); while (!done(copy(M), theirs) || !(theirs = real(theirs)).length);
 
+  // (a page gone or changed by one who had made a copy of it, which is there as the page was: nothing says which of the
+  //  two is the copy, so the one that's as it was is the page)
+  if (more) for (const l of [mine, theirs]) { const d = copy(M); done(d, l); const as = (q) => canon(file({ pages: [{ ...q, id: undefined }], images: {} })); for (const q of M.pages) if (!d.pages.some((x) => x.k === q.k && as(x) === as(q)) && d.pages.some((x) => x.k !== q.k && as(x) === as(q))) return { asked: true, apart: false, say: () => ({}) }; }
   const base = text(file(M)), m = copy(M), t = copy(M);
   // (the person's, half of the time, as the board's frame writes it: with ids for its pages)
   if (paged && some(0.5)) JSON.parse(new BoardFile(base).shown()).pages.forEach((p, i) => { m.pages[i].id = p.id; });
   done(m, mine); done(t, theirs);
-  // (an empty page made by each: the same one)
-  const blanks = (d) => d.pages.filter((q) => !M.pages.some((x) => x.k === q.k) && !q.title && !q.nodes.length), most = Math.max(blanks(m).length, blanks(t).length);
-  const once = (d) => { for (const q of blanks(d).slice(most)) d.pages.splice(d.pages.indexOf(q), 1); };
+  // (a page made by each with the same on it, an empty one or a copy of the same: the same one)
+  const plain = (q) => canon(file({ pages: [q], images: {} })), blanks = (d, c) => d.pages.filter((q) => !M.pages.some((x) => x.k === q.k) && plain(q) === c);
+  const once = (d) => { for (const c of new Set(t.pages.map(plain))) for (const q of blanks(d, c).slice(Math.max(blanks(m, c).length, blanks(t, c).length))) d.pages.splice(d.pages.indexOf(q), 1); };
   const got = mergeBoards(base, text(file(m)), text(file(t)));
 
   const a = copy(M), b = copy(M), whole = done(a, theirs, mine) & done(b, mine, theirs), _ = [a, b].map(once), apart = !!whole && seen(a) === seen(b);
@@ -164,6 +199,13 @@ function run(seed) {
   if (got === null) return { asked: true, apart, say };
   const d = JSON.parse(got);
   return { asked: false, apart, say, bad: !apart ? "both changed one thing, and nobody was asked" : seen(d, true) !== seen(a, true) ? "not what the two did" : null, got: d, want: file(a), of: [base, file(m), file(t)] };
+}
+{
+  // (…and with pages reversed, copied, put in another's place and rewritten, most without ids: more often asked, never wrong)
+  const more = (s) => { const x = run(s, true); return x.bad ? { why: x.bad, ...x.say(), ...(process.env.MORE ? { got: x.got, want: x.want, of: x.of } : {}) } : x.asked ? null : true; };
+  if (process.env.MORE) console.log(JSON.stringify(more(Number(process.env.MORE)), null, 1));
+  const l = Array.from({ length: process.env.SEED || process.env.MORE ? 0 : Number(process.env.RUNS ?? 6000) }, (_, i) => more(i + Number(process.env.FROM ?? 1))), wrong = l.filter((x) => x?.why), joined = l.filter((x) => x === true).length;
+  if (l.length) ok("BM-random-pages", !wrong.length && joined > l.length * 0.2, "two writers of pages without ids, reversed, copied, replaced and rewritten: each change on its page, or asked", { joined, wrong: wrong.length, of: l.length, some: wrong.slice(0, 4) });
 }
 {
   const one = process.env.SEED, from = one ? Number(one) : Number(process.env.FROM ?? 1), runs = one ? 1 : Number(process.env.RUNS ?? 6000), bad = [], idle = [];
