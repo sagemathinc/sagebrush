@@ -71,6 +71,26 @@ function holdDigest(k) {
 }
 const freeDigest = () => { crypto.subtle.digest = realDigest; };
 
+// The actual copy and the remote must both keep the groups, and the reader
+// must hear that a group was moved out of a cycle.
+{
+  const group = (id, ...children) => ({ id, kind: "group", children: [{ id: "n" + id }, ...children] });
+  const cache = memCache(), base = cleanDoc({ nodes: [group("A"), group("B")] });
+  const add = (id, g) => cleanDoc({ pages: [{ id: "page-1", title: "Page 1", nodes: [g] }, { id, nodes: [] }] });
+  const ours = add("t1", group("A", group("B"))), R = fakeRemote(add("t2", group("B", group("A"))));
+  await cache.put({ key: "cycle", json: canonical(ours), hash: await hashOf(ours), remoteHash: await hashOf(base), base: canonical(base), at: 0 });
+  const store = cachedStore(R, "cycle", cache), shown = [];
+  const off = store.subscribe((d, notice) => shown.push({ d, notice }));
+  await store.load();
+  await store.synced;
+  await tick(50);
+  const kept = JSON.parse(cache.m.get("cycle").json);
+  check(kept.pages.length === 3 && kept.pages[0].nodes[0]?.children.some(n => n.id === "B" && n.children.some(c => c.id === "nB")) &&
+    canonical(kept) === canonical(R.doc) && canonical(kept) === canonical(shown.at(-1)?.d), "a repaired group cycle is saved in both copies and shown");
+  check(/group.*top level/i.test(shown.at(-1)?.notice ?? ""), "the notice says a group went to the top level");
+  off();
+}
+
 // CORR-3D2-1: two edits; the first one's hash held; the remote's answer held
 {
   const cache = memCache(), base = cleanDoc(doc("base"));

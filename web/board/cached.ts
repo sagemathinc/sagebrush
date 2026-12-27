@@ -20,6 +20,7 @@ import { canonical, cleanDoc, paged as promoteCanvas, getOwn, setOwn, type Board
 import { canon, fromRecords, toRecords } from "./history";
 import type { BoardStore } from "./mount";
 import { openDb } from "./idb-open";
+import { cycleCuts } from "./parent-cycles";
 import { alignParallelEdges } from "./parallel-edges";
 
 /** A document kept elsewhere: CoCalc's syncdb (later); a fake one in the tests. */
@@ -127,7 +128,7 @@ export class IdbDocCache implements DocCache {
 // ---- merging ----------------------------------------------------------------
 
 /** What both sides changed: kept as ours. */
-export interface Conflict { type: string; page: string; id: string; field: string }
+export interface Conflict { type: string; page: string; id: string; field: string; cycle?: true }
 
 // (a record's key: its type, page and id, whatever they hold, CORR-3D2-3)
 const recKey = (r: any) => JSON.stringify([r.type, r.page, r.id]);
@@ -200,10 +201,32 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
   const ordered = out.filter((r) => r.type === "page").sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0) || (a.page < b.page ? -1 : 1));
   ordered.forEach((r, i) => { r.pos = i; });
   const first = ordered[0]?.page ?? "";
-  const groups = new Set(out.filter((r) => r.type === "item" && r.kind === "group").map((r) => JSON.stringify([r.page, r.id])));
+  // Moving an orphan onto a group with the same id can join two trees
+  // into a loop. Keep the removed page in that case, with its own items.
+  if (paged && out.some(r => r.type === "item" && !pages.has(r.page))) {
+    const owner = new Map<string, string>(), restore = new Set<string>();
+    for (const r of out) if (r.type === "item" && (r.page === first || !pages.has(r.page))) {
+      if (owner.has(r.id)) { restore.add(owner.get(r.id)!); restore.add(r.page); }
+      owner.set(r.id, r.page);
+    }
+    for (const p of baseRecs) if (p.type === "page" && restore.has(p.page) && !pages.has(p.page)) {
+      pages.add(p.page);
+      out.push({ ...p, pos: pages.size - 1 });
+      conflicts.push({ type: "page", page: p.page, id: "", field: "" });
+    }
+  }
+  const groups = new Map<string, any>();
   for (const r of out) {
     if ((r.type === "item" || r.type === "edge") && paged && !pages.has(r.page)) r.page = first;
-    if (r.type === "item" && r.parent && !groups.has(JSON.stringify([r.page, r.parent]))) r.parent = "";
+    if (r.type === "item" && r.kind === "group") groups.set(recKey(r), r);
+  }
+  const parent = (r: any) => r.parent ? groups.get(JSON.stringify(["item", r.page, r.parent])) : undefined;
+  for (const r of out) if (r.type === "item" && r.parent && !parent(r)) r.parent = "";
+  // fromRecords starts at the roots. A cycle and every item under it
+  // would otherwise disappear before the merged document is saved.
+  for (const cut of cycleCuts(groups.values(), parent, recKey)) {
+    cut.parent = "";
+    conflicts.push({ type: "item", page: cut.page, id: cut.id, field: "parent", cycle: true });
   }
   // (no edges where ours had none: the records always give a list)
   const doc = fromRecords(records(out)) as any;
@@ -316,6 +339,14 @@ export function adopted(base: BoardDoc, theirs: BoardDoc): BoardDoc | null {
 
 /** The caption's words for a merge with conflicts. */
 export const mergedNotice = (n: number) => `**This board was changed elsewhere while you edited it.** The changes are merged; where both changed the same thing (${n}), yours is kept.`;
+
+function conflictNotice(conflicts: Conflict[] = []) {
+  if (!conflicts.length) return undefined;
+  const other = conflicts.filter(c => !c.cycle).length;
+  if (other === conflicts.length) return mergedNotice(other);
+  const notice = other ? mergedNotice(other) : "**This board was changed elsewhere while you edited it.** The changes are merged.";
+  return notice + " To keep every item visible, one group in each loop was moved to the top level.";
+}
 
 // ---- the store --------------------------------------------------------------
 
@@ -503,7 +534,7 @@ export function cachedStore(remote: RemoteBoard, key: string, cache: DocCache = 
       // (edits here the remote has not seen, or a save of them on its way: merged)
       const m = merge3(baseOf(entry), parse(entry.json), theirs), doc = identified(m.doc), conflicts = m.conflicts;
       if (!(await keep(doc, theirHash, canonical(theirs)))) { adopt(); return "same"; }
-      present(doc, conflicts.length ? mergedNotice(conflicts.length) : undefined);
+      present(doc, conflictNotice(conflicts));
       s = "merged";
     }
     // (an edit not yet in the copy: merged into it now, and shown)
@@ -522,11 +553,12 @@ export function cachedStore(remote: RemoteBoard, key: string, cache: DocCache = 
   async function writePending(): Promise<boolean> {
     for (let tries = 0; tries < 10 && pending; tries++) {
       const { from, doc: d } = pending;
-      const doc = identified(from && entry && entry.json !== canonical(from) ? merge3(from, d, parse(entry.json)).doc : d);
+      const merged = from && entry && entry.json !== canonical(from) ? merge3(from, d, parse(entry.json)) : null;
+      const doc = identified(merged?.doc ?? d);
       const base = dirty() ? entry!.base ?? (entry!.remoteHash === null ? undefined : entry!.json) : entry?.json;
       if (await keep(doc, entry?.remoteHash ?? null, base)) {
         // (a later edit made meanwhile: it is written next, and shown; else this one, merged, shown)
-        if (pending?.doc === d) { pending = null; if (doc !== d) present(doc); }
+        if (pending?.doc === d) { pending = null; if (doc !== d) present(doc, conflictNotice(merged?.conflicts)); }
         pendingWaits = 0;
         return !pending || writePending();
       }

@@ -35,6 +35,7 @@
 //   the ledger succeeds; the next unit refuses the merge.
 
 import { lineMerge3 } from "../notebook/text-overlap";
+import { cycleCuts } from "./parent-cycles";
 import { alignParallelEdges } from "./parallel-edges";
 
 /** A record: {type, page, id, ...fields}. */
@@ -284,28 +285,12 @@ function repair(m: Map<string, Rec>, B: Map<string, Rec>, A: Map<string, Rec>, C
         ids.set(String(r.id), m.get(k)!);
       }
     }
-    // parent cycles: each broken at its member with the smallest key
-    const state = new Map<string, number>(); // 1: on the path, 2: done
-    for (const start of [...ids.keys()].sort()) {
-      const path: string[] = [];
-      let id: string | undefined = start;
-      while (id !== undefined && !state.has(id)) {
-        charge(1);
-        state.set(id, 1);
-        path.push(id);
-        const r: Rec = ids.get(id)!;
-        id = r.parent === "" || r.parent === undefined ? undefined : String(r.parent);
-      }
-      if (id !== undefined && state.get(id) === 1) {
-        const cycle = path.slice(path.indexOf(id));
-        const cut = cycle.map((x) => ids.get(x)!).sort((x, y) => (keyOf(x) < keyOf(y) ? -1 : 1))[0];
-        const k = keyOf(cut);
-        alternatives.push({ key: k, field: "parent", value: cut.parent });
-        reports.push({ kind: "cycle", key: k });
-        m.set(k, { ...cut, parent: "" });
-        ids.set(String(cut.id), m.get(k)!);
-      }
-      for (const x of path) state.set(x, 2);
+    const parent = (r: Rec) => r.parent === "" || r.parent === undefined ? undefined : ids.get(String(r.parent));
+    for (const cut of cycleCuts(ids.values(), parent, keyOf, charge)) {
+      const k = keyOf(cut);
+      alternatives.push({ key: k, field: "parent", value: cut.parent });
+      reports.push({ kind: "cycle", key: k });
+      m.set(k, { ...cut, parent: "" });
     }
   }
   // an edge with a missing end: removed; its alternative brings back the edge as merged (every edit kept) together

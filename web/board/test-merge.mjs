@@ -49,6 +49,89 @@ const BASE = {
     }
   }
 }
+// Both tabs add a page after moving one group into the other. The smallest
+// key in the cycle becomes a root, whichever tab receives the change.
+{
+  const group = (id, ...children) => ({ kind: "group", id, children: [{ id: "note" + id, text: id }, ...children] });
+  const base = { nodes: [group("B"), group("A")] };
+  const add = (id, g) => ({ pages: [{ id: "page-1", title: "Page 1", nodes: [g] }, { id, nodes: [] }] });
+  const left = add("t1", group("B", group("A"))), right = add("t2", group("A", group("B")));
+  for (const [a, b] of [[left, right], [right, left]]) {
+    const { doc, conflicts } = merge3(base, a, b);
+    check(doc.pages.length === 3 && doc.pages[0].nodes[0]?.id === "A" && node(doc, "A")?.children.some(n => n.id === "B") &&
+      node(doc, "noteA")?.text === "A" && node(doc, "noteB")?.text === "B", "opposite group moves before Add page keep both groups and their notes");
+    check(conflicts.length === 1 && conflicts[0].page === "page-1" && conflicts[0].id === "A" && conflicts[0].field === "parent", "one parent conflict at A");
+  }
+
+  // A path into a cycle isn't part of it. Two pages can reuse the same ids.
+  const pages = (...nodes) => ({ pages: nodes.map((n, i) => ({ id: "p" + i, nodes: n })) });
+  const flat = [group("A"), group("B"), group("C"), group("D")];
+  const x = [group("D", group("C")), group("B", group("A"))], y = [group("C", group("B", group("D"))), group("A")];
+  for (const [a, b] of [[x, y], [y, x]]) {
+    const { doc, conflicts } = merge3(pages(flat, flat), pages(a, a), pages(b, b));
+    check(doc.pages.every(p => p.nodes.length === 1 && p.nodes[0].id === "B" && node(p, "noteA") && node(p, "noteD")) &&
+      conflicts.filter(c => c.field === "parent").map(c => c.page + c.id).sort().join() === "p0B,p1B", "cut only within each page's three-group cycle");
+  }
+}
+
+// A deleted page's surviving items normally move to the first page. A
+// repeated group id would join two trees, possibly closing a cycle.
+{
+  const g = (id, ...children) => ({ id, kind: "group", children });
+  const p = (id, ...nodes) => ({ id, nodes });
+  const base = { pages: [p("p", g("A", g("B"))), p("q"), p("r")] };
+  const left = { pages: [base.pages[0], p("q", g("B", g("A", { id: "n" }))), p("r")] };
+  const right = { pages: [base.pages[0], p("r")] };
+  for (const [a, b] of [[left, right], [right, left]]) {
+    const { doc } = merge3(base, a, b);
+    check(doc.pages.find(page => page.id === "q")?.nodes[0]?.id === "B" && node(doc, "n") && node(doc.pages[0], "B"), "keep groups with the same ids on separate pages when one page was removed");
+  }
+}
+
+// Seeded pairs of edits. Each side is a forest by construction: a group
+// can only go under one already placed. Items have distinct ids across
+// pages here so that a move to another page is still the same item.
+{
+  let seed = 4781;
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+  const pick = xs => xs[Math.floor(random() * xs.length)];
+  const ids = d => {
+    const found = new Set();
+    const walk = ns => { for (const n of ns) { found.add(n.id); if (n.kind === "group") walk(n.children); } };
+    for (const p of d.pages ?? [d]) walk(p.nodes);
+    return found;
+  };
+  const groups = ["A", "B", "C", "D", "E"], notes = ["a", "b", "c", "d", "e"];
+  const baseNodes = groups.map((id, i) => ({ kind: "group", id, children: [{ id: notes[i] }] }));
+  const edit = (base, side) => {
+    const pages = (base.pages ?? [{ id: "page-1" }]).map(({ id }) => ({ id, nodes: [] }));
+    if (pages.length > 1 && random() < .3) pages.splice(Math.floor(random() * pages.length), 1);
+    if (!base.pages || random() < .6) pages.splice(1, 0, { id: "new" + side, nodes: [] });
+    if (base.pages && random() < .5) pages.reverse();
+    const places = pages.map(p => p.nodes), todo = [...groups, "g" + side];
+    while (todo.length) {
+      const id = todo.splice(Math.floor(random() * todo.length), 1)[0];
+      if (random() < .1) continue;
+      const children = [];
+      pick(places).push({ id, kind: "group", children });
+      places.push(children);
+    }
+    for (const id of [...notes, "n" + side]) if (random() >= .1) pick(places).push({ id, text: side });
+    return { pages };
+  };
+  for (let i = 0; i < 400; i++) {
+    const base = i % 2 ? { nodes: baseNodes } : { pages: [{ id: "p", nodes: baseNodes.slice(0, 3) }, { id: "q", nodes: baseNodes.slice(3) }] };
+    const left = edit(base, "l"), right = edit(base, "r"), old = ids(base);
+    const l = ids(left), r = ids(right);
+    const wanted = [...new Set([...l, ...r])].filter(id => !old.has(id) || (l.has(id) && r.has(id)));
+    for (const [a, b] of [[left, right], [right, left]]) {
+      const kept = ids(merge3(base, a, b).doc);
+      const missing = wanted.filter(id => !kept.has(id));
+      check(!missing.length, "random group and page edits " + i + ": unreachable " + missing.join());
+    }
+  }
+}
+
 // nothing changed: the same document
 {
   const { doc, conflicts } = merge3(BASE, copy(BASE), copy(BASE));
