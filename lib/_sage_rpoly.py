@@ -123,7 +123,7 @@ def _meet_scalar(B, s, P=None):
     if d and not c and sc and not sd:
         # (RDF[t] with an element of CC is over CC)
         return _field(False, True, p)
-    return _field(d, cplx, p)
+    return B if cplx == c else _field(d, cplx, p)
 
 
 _SAGE_CLASSES = ("sage.rings.polynomial.polynomial_real_mpfr_dense.PolynomialRealDense", "PolynomialRing_field_with_category.element_class",
@@ -254,7 +254,7 @@ def _parent_repr(x, foreign):
     from n = 2^64 say "(using NTL)"."""
     r = repr(x.parent())
     is_poly, B = foreign
-    if is_poly and not _number_field(B) and int(B.order()) == int(B.characteristic()) >= 2 ** 64 and not r.endswith(" (using NTL)"):
+    if is_poly and int(B.characteristic()) >= 2 ** 64 and B.order() == B.characteristic() and not r.endswith(" (using NTL)"):
         r += " (using NTL)"
     return r
 
@@ -376,7 +376,7 @@ def _nonzero(c):
 _RINGS = {}
 
 
-def PolynomialRing_inexact(base, name):
+def PolynomialRing_inexact(base, name, sparse=False):
     """The polynomial ring over an inexact field in one variable, cached as Sage's.
 
     EXAMPLES::
@@ -386,10 +386,10 @@ def PolynomialRing_inexact(base, name):
         sage: RDF['t'] is PolynomialRing(RDF, 't')
         True
     """
-    key = (id(base), name)
+    key = (id(base), name, sparse)
     R = _RINGS.get(key)
     if R is None:
-        R = _RINGS[key] = PolynomialRingInexact(base, name)
+        R = _RINGS[key] = PolynomialRingInexact(base, name, sparse)
     return R
 
 
@@ -407,13 +407,27 @@ class PolynomialRingInexact:
         from _sage_poly import _random_polynomial
         return _random_polynomial(self, degree, monic, args, kwds)
 
-    def __init__(self, base, name):
+    def __init__(self, base, name, sparse=False):
         self._base = base
         self._name = name
         self._complex = _info(base)[1]
+        self._sparse = sparse
+
+    def is_sparse(self):
+        """Whether this parent was requested as sparse.
+
+        EXAMPLES::
+
+            sage: PolynomialRing(RR, 'v', sparse=True).is_sparse()
+            True
+            sage: PolynomialRing(CC, 'v', sparse=True).gen()^2
+            1.00000000000000*v^2
+        """
+        return self._sparse
 
     def __repr__(self):
-        return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
+        prefix = "Sparse " if self._sparse else ""
+        return "%sUnivariate Polynomial Ring in %s over %r" % (prefix, self._name, self._base)
 
     def __contains__(self, x):
         return _member(self, x)
@@ -426,7 +440,7 @@ class PolynomialRingInexact:
         return other is self
 
     def __hash__(self):
-        return hash((self._name, repr(self._base)))
+        return hash((self._name, repr(self._base), self._sparse))
 
     def zero(self):
         """The polynomial 0.
@@ -462,7 +476,7 @@ class PolynomialRingInexact:
             sage: RR['t'].change_ring(CDF)
             Univariate Polynomial Ring in t over Complex Double Field
         """
-        return _sa().PolynomialRing(R, self._name)
+        return _sa().PolynomialRing(R, self._name, sparse=self._sparse)
 
     def variable_name(self):
         """The name of the variable.
@@ -860,6 +874,8 @@ class PolynomialInexact:
                     x = "(%s)" % x
             out.append(x if i == 0 else "%s*%s" % (x, n) if i == 1 else "%s*%s^%d" % (x, n, i))
         s = " + ".join(out).replace(" + -", " - ")
+        if self._ring._sparse:
+            return s
         # (the coefficient 1 is dropped from 1*t, and from 1*I inside a coefficient)
         one = str(_one(self._ring._base)) + "*"
         if s.startswith(one):
@@ -899,7 +915,7 @@ class PolynomialInexact:
     # ---- arithmetic
     def _ring_over(self, B):
         R = self._ring
-        return R if B is R._base else PolynomialRing_inexact(B, R._name)
+        return R if B is R._base else PolynomialRing_inexact(B, R._name, R._sparse)
 
     def _in(self, R):
         return self if R is self._ring else PolynomialInexact(R, [_conv(R._base, c) for c in self._c])
@@ -915,13 +931,17 @@ class PolynomialInexact:
             if other._ring._name != R._name:
                 self._refuse_parents(other, rev, sym)
             S = self._ring_over(_meet_rings(other._ring._base, R._base) if rev else _meet_rings(R._base, other._ring._base))
+            if S._sparse and not other._ring._sparse:
+                S = PolynomialRing_inexact(S._base, S._name)
             a, b = self._in(S), other._in(S)
             return (b, a) if rev else (a, b)
         if hasattr(other, "_c") and hasattr(other, "_ring") and hasattr(other, "variable_name") and type(other).__name__ == "Polynomial":
             if other.variable_name() != R._name:
                 self._refuse_parents(other, rev, sym)
-            o = R(other)
-            return (o, self) if rev else (self, o)
+            from _sage_poly import _dense_beside
+            S = _dense_beside(R, other)
+            a, o = self._in(S), S(other)
+            return (o, a) if rev else (a, o)
         _refuse_foreign(self, other, rev, sym)
         s = _scalar(other)
         if s is None:
@@ -1163,11 +1183,6 @@ class PolynomialInexact:
     def __xor__(self, other):
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
-    def factor(self):
-        """Split the represented polynomial, rounding the resulting coefficients."""
-        from _sage_order import split_polynomial
-        return split_polynomial(self, not self._ring._complex)
-
     def _order(self, other, op):
         return _parents.polynomial_order(self, other, op)
 
@@ -1247,6 +1262,10 @@ class PolynomialInexact:
             return self
         if isinstance(x, complex) and hasattr(x, "dtype") and type(self._ring._base).__name__ == "RealField_":
             x = complex(x)  # (NumPy's complex128, which a RealField(p) number doesn't multiply)
+        from _sage_poly import _common_value
+        r = _common_value(self, x)
+        if r is not None:
+            return r
         f = _foreign(x)
         if f is not None:
             embed = None if f[0] else _quadratic_embedding(f[1], self._ring._base)
@@ -1305,11 +1324,10 @@ class PolynomialInexact:
             sage: (t + 1).subs(0), (t + 1).subs({t: 0}), (t + 1).subs(t=0)
             (t + 1.00000000000000, 1.00000000000000, 1.00000000000000)
         """
-        if not in_dict:
-            return self(**kwds)
-        if isinstance(in_dict, dict):
+        if not in_dict or isinstance(in_dict, dict):
+            # (keywords alone also through _univariate_subs: f.subs(u=1/p) is in the fraction field of p's ring)
             from _sage_poly import _univariate_subs
-            return _univariate_subs(self, (in_dict,), kwds)
+            return _univariate_subs(self, (in_dict,) if in_dict else (), kwds)
         return self(in_dict, **kwds)
 
     substitute = subs
@@ -1350,8 +1368,16 @@ class PolynomialInexact:
             cs = [c / (i + 1) for i, c in enumerate(self._c)]
         return PolynomialInexact(self._ring, [F(0)] + cs if cs else [])
 
+    def _coordinates(self, ring, quadratics=False):
+        from _sage_matrix import _root_coordinates
+        exact = _sa()._real_qq
+        re = [exact(c.real()) for c in self._c]
+        im = [exact(c.imag()) for c in self._c] if self._ring._complex else []
+        return _root_coordinates(re, im, ring, quadratics)
+
     def roots(self, ring=None, multiplicities=True):
-        """Roots in RR, CC or CDF. CDF uses numerical roots.
+        """Roots at the requested precision, using the stored coefficients exactly
+        (CDF over CDF: numerical companion roots, as Sage).
 
         EXAMPLES::
 
@@ -1369,6 +1395,13 @@ class PolynomialInexact:
         sa = _sa()
         base = self.base_ring()
         R = base if ring is None else ring
+        if not self:
+            if not is_inexact_field(R):
+                raise NotImplementedError("root finding for this polynomial not implemented")
+            if _info(base)[0]:
+                return []
+            from _sage_numfun import PariError
+            raise PariError("zero polynomial in roots")
         if base is sa.CDF and R is sa.CDF:
             # CDF uses numerical companion roots. Count equal doubles,
             # including exact zeroes, after rounding, not before solving.
@@ -1380,13 +1413,71 @@ class PolynomialInexact:
             order = sorted(counts, key=lambda z: (bool(z.imag), z.real, z.imag))
             out = [(R(z.real, z.imag), sa.Integer(counts[z])) for z in order]
             return out if multiplicities else [z for z, _ in out]
-        if (base is not sa.RR and base is not sa.CC) or (R is not sa.RR and R is not sa.CC):
-            raise NotImplementedError("roots of inexact polynomials require RR or CC, or CDF over CDF")
-        from _sage_matrix import numeric_roots
-        re = [c.real().exact_rational() for c in self._c]
-        im = [c.imag().exact_rational() for c in self._c] if base is sa.CC else []
-        out = numeric_roots(re, R, im)
+        if R is sa.QQ:
+            if self._ring._complex:
+                raise NotImplementedError(("embedding of {} into {} has no implemented section", R, base))
+            return self.change_ring(R).roots(multiplicities=multiplicities)
+        if not is_inexact_field(R):
+            raise NotImplementedError("roots in %s are not available in sagebrush yet" % R)
+        from _sage_matrix import _collect_roots
+        out = _collect_roots(self._coordinates(R), R)
         return out if multiplicities else [r for r, _ in out]
+
+    def _component(self, part):
+        double, _, p = _info(self.base_ring())
+        P = PolynomialRing_inexact(_field(double, False, p), self.variable_name())
+        return P([getattr(c, part)() for c in self._c])
+
+    def real(self):
+        """The polynomial of real parts of the coefficients.
+
+        EXAMPLES::
+
+            sage: CC['u']([CC(2, 3), CC(0, 2)]).real()  # sagebrush only
+            2.00000000000000
+        """
+        return self._component("real")
+
+    def imag(self):
+        """The polynomial of imaginary parts of the coefficients.
+
+        EXAMPLES::
+
+            sage: CC['u']([CC(2, 3), CC(0, 2)]).imag()  # sagebrush only
+            2.00000000000000*u + 3.00000000000000
+        """
+        return self._component("imag")
+
+    def factor(self):
+        """Monic factors in coefficient order, with leading coefficient as unit.
+
+        EXAMPLES::
+
+            sage: t = polygen(RealField(16), 't')
+            sage: ((t^2 + 2)*(t - 3)^2).factor()
+            (t - 3.000)^2 * (t^2 + 2.000)
+        """
+        from _sage_poly import PolyFactorization
+        if not self:
+            raise ArithmeticError("factorization of 0 is not defined")
+        B = self.base_ring()
+        P = self._ring
+        items = []
+        if P._complex:
+            # (the certified roots over CDF as well, where roots() is numerical)
+            from _sage_matrix import _collect_roots
+            for z, e in _collect_roots(self._coordinates(B), B):
+                items.append((P([B(0) - z, 1]), e))  # (0 - z: a zero without a sign, as Sage's)
+        else:
+            roots = self._coordinates(B, quadratics=True)
+            for x, norm, e in roots:
+                items.append((P([norm, B(0) - 2*x, 1] if norm else [B(0) - x, 1]), e))
+
+        def key(item):
+            f, _ = item
+            return (f.degree(), [(c.real(), c.imag()) for c in reversed(f._c)])
+
+        return PolyFactorization(items, self._c[-1], field=True, sort_key=key)
 
     def change_ring(self, R):
         """The polynomial over R, coefficient by coefficient.
@@ -1397,7 +1488,7 @@ class PolynomialInexact:
             sage: (1.5*t^2 + 1).change_ring(QQ), (1.5*t^2 + 1/3).change_ring(RDF)
             (3/2*t^2 + 1, 1.5*t^2 + 0.3333333333333333)
         """
-        P = _sa().PolynomialRing(R, self._ring._name)
+        P = self._ring.change_ring(R)
         return P([R(c) for c in self._c])
 
     def truncate(self, n):
