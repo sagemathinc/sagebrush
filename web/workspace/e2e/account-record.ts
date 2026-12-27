@@ -265,7 +265,8 @@ const change = (account: string, device: string, f: (k: Kept | null) => Kept): P
 export const keptRecord: KeptRecord = {
   async get(account) {
     const v = await inStore("readonly", (s) => asked(s.get(account)));
-    if (v === undefined) return null;
+    // (a row alone, as it was kept at first, doesn't say for which device: this browser begins without)
+    if (v === undefined || isRow(v)) return null;
     // (one that can't be read is no reason to take whatever the server gives)
     if (!isKept(v)) throw new Error("This browser's copy of the account's record can't be read.");
     return v;

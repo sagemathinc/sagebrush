@@ -288,6 +288,11 @@ try {
     await one.run(`await take(); for (const d of ${J([was, now, id])}) await (await load()).removeDevice(d); await put("s"); return 1`);
     await two.run(`return take()`);
   }
+  // ---- a copy in the form of before, a row alone
+  r = await two.run(`await take(); const row = (await R.keptRecord.get(acct)).row;
+    const store = (f) => new Promise((ok, bad) => { const r = indexedDB.open("sagebrush-account-record-v1"); r.onerror = bad; r.onsuccess = () => { const t = r.result.transaction("taken", "readwrite"); f(t.objectStore("taken")); t.oncomplete = () => { r.result.close(); ok(); }; t.onabort = bad; }; });
+    await store((s) => s.put(row, acct)); const first = await code(async () => take()), then = await look(); await store((s) => s.put({ some: "thing" }, acct)); const odd = await code(() => look()); await R.forgetRecord(acct); await take(); return [first, then, odd]`);
+  ok(is(r.ok?.[0] ?? {}, { usable: true, data: "s", base: null }) && is({ ok: r.ok[1] }, { base: "s" }) && !!r.ok[2].code, "the copy kept here is in the form of before: as if none was taken, and the next one is kept; what is nothing known is an error", r);
   // ---- a copy kept here that doesn't open
   r = await two.run(`const k = await load(), real = await row(), as = (o) => new R.AccountRecord(k, aud, { get: async () => ({ device: k.device.id, row: { ...real, hash: "h".repeat(43), ...o }, seen: { version: real.version - 1, hash: "h".repeat(43) }, past: [] }), see: async () => {}, take: async () => {} });
     return [await code(async () => told(await as({ generation: "g".repeat(43) }).read())), await code(async () => told(await as({ sealed: real.sealed.slice(0, 200) + (real.sealed[200] === "A" ? "B" : "A") + real.sealed.slice(201) }).read()))]`);
