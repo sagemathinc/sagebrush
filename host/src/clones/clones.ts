@@ -237,7 +237,7 @@ export function openClones(o: ClonesOptions) {
       if (a.handle || a.tags.length) { const r = o.messages.setAgent(id, { ...(a.handle ? { handle: a.handle } : {}), tags: [...a.tags].sort((x, y) => place(x) - place(y)) }); if (!r.ok) throw new Error(r.why); }
       count(id, st.making.filter((k) => k !== key));
       log(`[clones] ${id} cloned from ${from} by ${by}, tags [${a.tags.join(", ")}]`);
-      return { conversation: id, handle: a.handle, tags: a.tags, summary: !!digest, sensors, sensorsLeft: left };
+      return { conversation: id, handle: o.messages.handleOf(id) ?? null, tags: a.tags, summary: !!digest, sensors, sensorsLeft: left };
     } catch (e) { undo(id); throw e; }
   }
   /** (its key stays among those begun until its conversation is really gone) */

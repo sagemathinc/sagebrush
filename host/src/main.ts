@@ -399,6 +399,7 @@ export function startHost(o: HostOptions) {
       onSignedOut: (meta) => accounts.signedOut(meta),
       onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
+      onNamed: (id) => { try { messages?.named(id); } catch (e) { log(`[messages] ${id} has no name for messages yet: ${(e as Error).message}`); } },
       augment, standing: (meta) => (meta.agent === "codex" ? standingNotes(notesFor(meta.id)) : ""),
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
       onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); imports?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); standing.started(meta.id, ok); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); coordination.started(meta.id, ok); },

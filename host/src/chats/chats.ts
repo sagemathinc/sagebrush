@@ -96,6 +96,8 @@ export type ChatsOptions = {
   onEvent?: (e: LogEvent) => void;
   /** the list changed (a conversation made, removed, renamed, or its turn started or ended) */
   onList?: () => void;
+  /** a conversation was made, or its first message has just said what it's called (messages.ts: its agent's name) */
+  onNamed?: (chat: string) => void;
   /** what a turn's agent is given for the person's message (memory appended, P6); the log keeps the message as sent.
    *  A failure gives the agent the message as it is. */
   augment?: (meta: ChatMeta, text: string, given: string) => string;
@@ -719,6 +721,7 @@ export class Chats {
     const id = chatId((x) => this.exists(x)), now = Date.now();
     const meta: ChatMeta = { id, title: title.slice(0, 200), agent, created: now, updated: now, log: LOG_FORMAT, session: randomUUID(), started: false, ...(key ? { key } : {}) };
     this.open(new ConversationLog(join(this.o.dir, id), meta), true);
+    this.o.onNamed?.(id);
     this.o.onList?.();
     return shown(meta);
   }
@@ -906,8 +909,11 @@ export class Chats {
     //  runs, or waits, or is dropped with its receipt, or (its receipt not written) isn't taken and can be sent again)
     l.append("chat.message", { ...line, ...(turnId ? { turn_id: turnId } : {}) }, true);
     seen.add(m.id);
-    const r = this.queueOrStart(l, chat, msg, { steer: m.steer && !m.from, turnId });
-    if (name !== was) { this.names.set(chat, name); this.o.onList?.(); }
+    // (its agent's name too, before that agent reads a word)
+    if (name !== was) { this.names.set(chat, name); this.o.onNamed?.(chat); }
+    let r: SendResult;
+    try { r = this.queueOrStart(l, chat, msg, { steer: m.steer && !m.from, turnId }); } catch (e) { if (name !== was) this.names.set(chat, was); throw e; }
+    if (name !== was) this.o.onList?.();
     // (a title kept of an older page's making may be given anew by it)
     else if (l.meta.title) this.names.delete(chat);
     return r;

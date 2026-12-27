@@ -52,5 +52,5 @@ export async function agentCli(argv: string[]): Promise<void> {
     return;
   }
   const t = (await ask({ take: file, how: { mine: !!got["--mine"], moved: !!got["--moved"], asMine: !!got["--as-mine"], again: !!got["--again"], ...(got["--name"] ? { name: String(got["--name"]) } : {}) } })).taken!;
-  console.log(`\nIt's in: "${t.title}"${t.handle ? `, @${t.handle}` : ""}, with ${t.messages} messages${t.files ? ` and ${t.files} files` : ""}. It does nothing until you write to it.${t.unnamed ? `\nIt couldn't be given its name: ${t.unnamed}. Give it one in the Agents page.` : ""}${t.dropped ? `\n${t.dropped} lines of its log were of kinds this host doesn't know: left out.` : ""}`);
+  console.log(`\nIt's in: "${t.title}"${t.handle ? `, @${t.handle}` : ""}, with ${t.messages} messages${t.files ? ` and ${t.files} files` : ""}. It does nothing until you write to it.${t.unnamed ? `\nIt couldn't have the name it was to have: ${t.unnamed}. You can give it another in the Agents page.` : ""}${t.dropped ? `\n${t.dropped} lines of its log were of kinds this host doesn't know: left out.` : ""}`);
 }
