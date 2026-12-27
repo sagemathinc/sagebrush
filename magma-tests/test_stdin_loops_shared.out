@@ -1,0 +1,94 @@
+1 1
+1 2
+2 1
+2 2
+1 1
+1 2
+2 1
+2 2
+2 2
+2 3
+3 2
+3 3
+3 3
+3 4
+4 3
+4 4
+1 1
+1 2
+1 4
+2 1
+2 2
+2 4
+4 1
+4 2
+4 4
+9 9
+9 4
+4 9
+4 4
+
+>> for x, y in x do x, y; end for;
+               ^
+Runtime error: Variable 'x' has not been initialized
+
+
+>> for x, y in [y, 1] do x, y; end for;
+                ^
+Runtime error: Variable 'y' has not been initialized
+
+[ 1, 2 ]
+7
+
+>> for x, y in [z*x : z in [1, 2]] do x, y; end for;
+                  ^
+Runtime error: Variable 'x' has not been initialized
+
+
+>> for t, b in [1, 2, t] do t; end for;
+                      ^
+Runtime error: Variable 't' has not been initialized
+
+
+>> for t, b in {@ 1, b @} do t; end for;
+                     ^
+User error: Identifier 'b' has not been declared or assigned
+1 1
+1 2
+2 2
+2 9
+1 5
+1 6
+2 5
+2 6
+5 1
+5 2
+6 1
+6 2
+1 1
+1 2
+2 1
+2 2
+1 1
+1 2
+2 2
+2 9
+4
+5 1
+5 2
+6 1
+6 2
+
+f(
+    y: 11
+)
+>>   for x, y in [y, 3] do print x, y; end for;
+                  ^
+Runtime error: Variable 'y' has not been initialized
+
+1 1 3
+1 2 3
+2 1 3
+2 2 3
+0
+36
