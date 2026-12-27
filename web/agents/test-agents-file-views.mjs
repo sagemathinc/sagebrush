@@ -21,6 +21,7 @@
 // The classic UI (the default) keeps its pane head (☰, Open ↗, ⧉, ⤢, ✕).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-file-views.mjs
 //   (SHOTS=<folder>: screenshots of each view there, at 1440x900)
+import { samples, positions, shifts } from "../mdedit/still-cases.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -605,6 +606,22 @@ try {
   const was = await where(), late = moved(drawn, was);
   ok("FV-md-fonts", was.blocks.length > 50 && Object.keys(was.words).length > 60 && !late.length, "a Markdown file with formulas: nothing moves once they're drawn, their fonts slow to come", late.slice(0, 6));
   await send("Fetch.disable"); cdp.onmessage = paused;
+  // (narrow, in the dark too: what each word and formula does on Edit and back)
+  const atWords = () => ev(`(${positions})(${shown}.querySelector('.place-view, .me-c'), ${body})`);
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await size(390, 844);
+  for (const [name, sample] of Object.entries(samples)) {
+    await theirs("Start " + name + "\n\n" + sample + "\n\nFinish.");
+    await until(`${shown}.querySelector('.place-view')?.textContent.includes('Start ${name}')`);
+    const before = await atWords();
+    await press(toggle); await until(`!!${shown}.querySelector('.me-c')`);
+    const edit = await atWords();
+    await press(toggle); await until(`!!${shown}.querySelector('.place-view')`);
+    const diff = [...shifts(before, edit), ...shifts(before, await atWords())];
+    ok("FV-md-" + name, !!before.Finish && !diff.length, name + ": nothing moves on Edit and back", diff.slice(0, 3));
+  }
+  await send("Emulation.setEmulatedMedia", { features: [] });
+  await size(1440); await theirs(many); await until(`!!${shown}.querySelector('.place-view .katex-display')`);
   // (read, Edit, read, at each size of a screen's pixels; 1.1: the browser's zoom at 110%)
   const reads = `!!${shown}.querySelector('.place-view .katex-display') && !!${shown}.querySelector('.place-view img')?.naturalWidth`, edits = `!!${shown}.querySelector('.me-c .katex-display') && !!${shown}.querySelector('.me-c img')?.naturalWidth`;
   const off = [];

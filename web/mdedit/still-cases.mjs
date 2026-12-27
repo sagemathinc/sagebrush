@@ -1,0 +1,32 @@
+// ci: none (shared by test-agents-file-views.mjs and test-md-editor.mjs)
+// The same Markdown read and edited, in a file and a notebook cell.
+export const samples = {
+  table: "| Name | Price | Label |\n|:--|--:|:--:|\n| a | " + "Q".repeat(130) + " | word |\n| other | $x^2$ | a longer label with several words |",
+};
+
+// Run in the page. Measure words, including those in code and those read right to left, and the boxes and formulas.
+export function positions(el, parent) {
+  if (typeof el === "string") { parent = sagebrush.notebook.cells()[1].el; el = parent.querySelector(el); }
+  const base = parent.getBoundingClientRect(), out = Object.create(null), w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const add = (key, r) => {
+    if (!r.width) return;
+    (out[key] ??= []).push([r.left - base.left, r.top - base.top]);
+  };
+  const range = document.createRange();
+  for (let t; (t = w.nextNode()); ) {
+    if (t.parentElement.closest(".katex, .me-ch, button")) continue;
+    for (const m of t.data.matchAll(/[\p{L}\d]+/gu)) {
+      range.setStart(t, m.index); range.setEnd(t, m.index + 1);
+      add(m[0], range.getBoundingClientRect());
+    }
+  }
+  for (const q of ["li input", ".katex-html"]) for (const e of el.querySelectorAll(q)) add(q, e.getBoundingClientRect());
+  return out;
+}
+
+export function shifts(before, after) {
+  return Object.entries(before).flatMap(([key, points]) => points.flatMap(([x, y], i) => {
+    const p = after[key]?.[i];
+    return !p || Math.abs(x - p[0]) > .1 || Math.abs(y - p[1]) > .1 ? [[key, [x, y], p]] : [];
+  }));
+}

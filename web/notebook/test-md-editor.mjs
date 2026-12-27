@@ -5,6 +5,7 @@
 // made elsewhere, read-only notebooks and the input journal work as with the blocks. Without the option nothing changes.
 // Serve web/dist first (python3 web/serve.py 8765), then
 //   CHROME=google-chrome bun web/notebook/test-md-editor.mjs
+import { samples, positions, shifts } from "../mdedit/still-cases.mjs";
 import { openPage } from "../mdedit/test-browser.mjs";
 
 const url = process.env.SB_URL ?? "http://127.0.0.1:8765/";
@@ -154,6 +155,17 @@ try {
       eq("late: " + JSON.stringify(md) + " " + keys, [early[0], want.test(t) || t, errs], [false, true, []]);
     } finally { await close(); }
   }));
+  // (double-click a rendered cell, then render it again: each word stays in its place in the cell)
+  const atWords = (sel) => ev(positions, sel);
+  for (const [name, sample] of Object.entries(samples)) {
+    await three("Start\n\n" + sample + "\n\nFinish.");
+    if (sample.includes("$")) await pg.waitForFunction(() => !!document.querySelector(".mdout .katex"));
+    const before = await atWords(".mdout");
+    await write(); await made();
+    const editing = await atWords(".me-c");
+    await ev(() => sagebrush.notebook.renderMd(sagebrush.notebook.cells()[1]));
+    eq(name + ": nothing moves on Edit or back", [...shifts(before, editing), ...shifts(before, await atWords(".mdout"))].slice(0, 3), []);
+  }
   // turned off: the blocks, and nothing fetched
   await ev(() => localStorage.setItem("sagebrush-md-editor", "0")); await three("plain"); await write(); await sleep(100); eq("off", [(await cell(1)).blocks, (await cell(1)).made], [true, false]);
 } catch (e) { bad++; console.log("FAIL", e.stack); }
