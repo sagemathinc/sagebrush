@@ -2355,11 +2355,11 @@ const CMDS = {
   ...Object.fromEntries(["captionof", "ContinuedFloat", "addcontentsline"].map((k) => [k, function (nodes, i) { this.needLists = true; return i; }])),
   // (\begingroup ... \endgroup: a group as braces are: what is set in it (the style, \tikzset's, beamer's colours and
   //  templates) is restored at its end)
-  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, exam: ctx.exam, gpath: ctx.gpath, target: this.target, ts: this.tikzStyles, tb: this.tikzBytes, fk: this.floatKind }); return i; },
+  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, exam: ctx.exam, gpath: ctx.gpath, tpath: ctx.tpath, target: this.target, ts: this.tikzStyles, tb: this.tikzBytes, fk: this.floatKind }); return i; },
   endgroup: function (nodes, i, ctx) {
     const g = this.semi?.pop();
     if (g) { this.groupTarget(g.target); this.tikzStyles = g.ts; this.tikzBytes = g.tb; this.floatKind = g.fk; }
-    if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; ctx.lens = g.lens; ctx.exam = g.exam; ctx.gpath = g.gpath; }
+    if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; ctx.lens = g.lens; ctx.exam = g.exam; ctx.gpath = g.gpath; ctx.tpath = g.tpath; }
     return i;
   },
   bgroup: function (...a) { return CMDS.begingroup.apply(this, a); }, egroup: function (...a) { return CMDS.endgroup.apply(this, a); },
@@ -2531,7 +2531,7 @@ const CMDS = {
   linethickness: function (nodes, i) { const [, j] = this.arg(nodes, i); return j; },
   thicklines: function (nodes, i) { return i; }, thinlines: function (nodes, i) { return i; },
   graphicspath: function (nodes, i, ctx) {
-    const [a, j] = this.arg(nodes, i); ctx.gpath = this.folders(a); return j;
+    const [a, j] = this.arg(nodes, i); const d = this.folders(a); if (this.inTF) ctx.tpath = { d, f: this.inTF }; else ctx.gpath = d; return j;
   },
   includegraphics: function (nodes, i, ctx, flow) {
     const [, j0] = this.star(nodes, i); const [o, j1] = this.opt(nodes, j0); const [a, j2] = this.arg(nodes, o ? j1 : j0);
@@ -2543,8 +2543,8 @@ const CMDS = {
     else if (sm) style += "width:" + Math.min(100, parseFloat(sm[1]) * 50).toFixed(0) + "%;";
     // (the site: the page resolves each name as written, and gives a blob: URL or a reason; recorded for it here)
     // (with the folders of the \graphicspath in force, if any: the same name may be another picture under another one)
-    // (a title's: those in force at its \maketitle)
-    const gp = this.inTF ? this.titleFolders(ctx) : ctx.gpath, ref = [name, ...(gp ?? [])].join("\0");
+    // (a title's: those it sets itself, else those in force at its \maketitle)
+    const gp = this.inTF ? (ctx.tpath?.f === this.inTF ? ctx.tpath.d : this.titleFolders(ctx)) : ctx.gpath, ref = [name, ...(gp ?? [])].join("\0");
     if (this.imageRefs.size < 256) this.imageRefs.add(ref);
     const key = name.replace(/\.(pdf|png|jpe?g|eps|gif|svg)$/i, "");
     const v = Object.hasOwn(this.images, ref) ? this.images[ref] : !gp && Object.hasOwn(this.images, key) ? this.images[key] : null;

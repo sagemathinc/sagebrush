@@ -194,7 +194,7 @@ export function install({ alph, roman, cssDim, fitsBoxes }) {
     // height, not the exam text width (6.5in on letter paper). Flexible glue needs pagination.
     function room(length, kind, ctx, flow) {
       const width = /^([+-]?)(\d+(?:\.\d*)?|\.\d+)?\s*\\textwidth$/.exec(length);
-      const h = width ? cssDim((Number(width[1] + (width[2] || "1")) * 6.5).toFixed(6) + "in") : cssDim(length) || R.dim(length, ctx);
+      const h = width ? cssDim((Number(width[1] + (width[2] || "1")) * 6.5).toFixed(6) + "in") : length.includes("\\") ? R.dim(length, ctx) : cssDim(length);
       if (!h || h.endsWith("%")) { R.problem("not-rendered", "unknown exam answer-space length"); return; }
       flow.block('<div class="exam-space" style="height:' + (h.startsWith("-") ? "0" : h) + (kind ? ";" + spaces[kind] : "") + '"></div>');
     }
@@ -210,11 +210,11 @@ export function install({ alph, roman, cssDim, fitsBoxes }) {
         R.walk([title, ...kids], ctx, flow); flow.close(b);
         return true;
       }
+      if (size && R.str(size).trim()) room(R.str(size).trim(), blanks[n.env], ctx, flow);
       // (its numbers count, but nothing of it is printed: no text, no label, no note, no line in a list of contents)
       const keep = [new Map(R.labels), R.labelKeys.length, R.fnotes.length, R.target, R.toc.length, Object.entries(R.floatLines ?? {}).map(([k, v]) => [k, v.slice()])];
       R.walk(kids, ctx, new flow.constructor(false));
       R.labels = keep[0]; R.labelKeys.length = keep[1]; R.fnotes.length = keep[2]; R.target = keep[3]; R.toc.length = keep[4]; if (R.floatLines) R.floatLines = Object.fromEntries(keep[5]);
-      if (size && R.str(size).trim()) room(R.str(size).trim(), blanks[n.env], ctx, flow);
       return true;
     }
 

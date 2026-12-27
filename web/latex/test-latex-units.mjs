@@ -160,6 +160,11 @@ check("img-dot-and-sibling", ok("./x.png")[0] === "/papers/a/x.png" && ok("a//b.
   is("title-body", refs("\\graphicspath{{red/}}" + T, "\\graphicspath{{blue/}}\\maketitle " + P), [["blue/"]]);
   is("title-group", refs("\\graphicspath{{red/}}" + T, "{\\graphicspath{{blue/}}\\maketitle}" + P), [["blue/"], ["red/"]]);
   is("title-second", refs(T, "\\graphicspath{{red/}}\\maketitle\\graphicspath{{blue/}}" + P), [["red/"], ["blue/"]]);
+  // (one the title sets itself wins, for the rest of its group)
+  const logo = "\\graphicspath{{red/}}\\newcommand{\\coverlogo}{{\\graphicspath{{blue/}}" + P + "}}", other = "\\includegraphics{other}";
+  check("graphicspath-title-own", JSON.stringify(refs(logo + "\\title{T \\coverlogo " + other + "}\\author{" + other + "}\\date{}", "\\maketitle " + P)) === JSON.stringify([{ name: "plot", dirs: ["blue/"] }, { name: "other", dirs: ["red/"] }, { name: "plot", dirs: ["red/"] }]));
+  is("title-own-bare", refs("\\graphicspath{{red/}}\\title{\\graphicspath{{blue/}}" + P + "}\\author{" + P + "}\\date{}", "\\maketitle"), [["blue/"], ["red/"]]);
+  is("title-own-begingroup", refs("\\graphicspath{{red/}}\\title{\\begingroup\\graphicspath{{blue/}}" + P + "\\endgroup " + P + "}\\author{A}\\date{}", "\\maketitle"), [["blue/"], ["red/"]]);
   is("a-macro", refs("\\newcommand{\\figs}{red}\\graphicspath{{\\figs/}}", "\\begin{tabular}{c}" + P + "\\end{tabular}\\footnote{" + P + "}"), [["red/"]]);
   {
     const src = "\\documentclass{article}\\usepackage{graphicx}\\begin{document}\\graphicspath{{red/}}" + P + "\n\n\\graphicspath{{blue/}}" + P + "\\end{document}";
@@ -516,8 +521,8 @@ First=\pointsofquestion{1}, second=\pointsofquestion{2}, third=\pointsofquestion
     // (a part of the text's width, 6.5in; a length of the document's own; one it doesn't know, said)
     installLengths(await import("./engine/lengths.mjs"));
     const room = (len, pre = "") => { const r = new Engine().update(doc("\\begin{questions}\\question A\\begin{solution}[" + len + "]B\\end{solution}\\question C\\end{questions}", pre, "")); return [/class="exam-space" style="height:([^";]*)/.exec(html(r))?.[1] ?? "", r.problems.some((p) => /answer-space/.test(p.name))]; };
-    const rooms = [room(".25\\textwidth"), room("\\answerlen", "\\newlength{\\answerlen}\\setlength{\\answerlen}{1in}"), room("\\stretch{1}")];
-    check("exam-answers-space-lengths", /^(1\.625\d*in|117\.\d+pt)$/.test(rooms[0][0]) && /^(1in|72\.27pt|6\.\d+em|96px)$/.test(rooms[1][0]) && !rooms[0][1] && !rooms[1][1] && rooms[2][0] === "" && rooms[2][1], rooms);
+    const rooms = [room(".25\\textwidth"), room("\\answerlen", "\\newlength{\\answerlen}\\setlength{\\answerlen}{1in}"), room("\\stretch{1}"), room("2\\answerlen", "\\newlength{\\answerlen}\\setlength{\\answerlen}{1in}"), room("\\answerlen]\\setlength{\\answerlen}{2in}[", "\\newlength{\\answerlen}\\setlength{\\answerlen}{1in}")];
+    check("exam-answers-space-lengths", /^(1\.625\d*in|117\.\d+pt)$/.test(rooms[0][0]) && /^(1in|72\.27pt|6\.\d+em|96px)$/.test(rooms[1][0]) && !rooms[0][1] && !rooms[1][1] && rooms[2][0] === "" && rooms[2][1] && /^144\.5\d*pt$/.test(rooms[3][0]) && /^(1in|72\.27pt)$/.test(rooms[4][0]), rooms);
     const frame = html(new Engine().update(doc("\\begingroup\\unframedsolutions\\endgroup\\begin{solution}B\\end{solution}", "", "answers")));
     check("exam-answers-frame-local", frame.includes("border:1px solid"), frame);
     const toc = plain(html(new Engine().update(doc("\\tableofcontents\\section{Public}\\begin{solution}\\section{Secret}\\end{solution}\\section{More}", "", ""))));
