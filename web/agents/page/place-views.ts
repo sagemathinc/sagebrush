@@ -11,6 +11,8 @@ import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../wor
 import { toast } from "./dom";
 import { md } from "./render";
 import { askFrame, filesTree, type Released } from "./files";
+import { sha256Hex } from "../../workspace/sha256-hex";
+import { signedInHere } from "../../workspace/signed-in";
 
 declare const __SB_LATEX__: boolean | undefined;
 
@@ -256,7 +258,10 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     frame.contentWindow?.location.reload();
   };
   const ops: Record<string, (d: any) => Promise<unknown>> = {
-    hello: async () => ({ path: o.path, address: o.address, place: loc.id, label: loc.label, acts: [] }),
+    // (`doc`: the same each time the file of this name is opened, for this account: what was typed and not saved is found again
+    //  by it, also when the sync has meanwhile kept both versions, and the file of this name is the other one. The frame's own
+    //  fid is another each time: it may have been loaded before the file was chosen)
+    hello: async () => ({ path: o.path, address: o.address, place: loc.id, label: loc.label, acts: [], doc: (await sha256Hex(new TextEncoder().encode(`${signedInHere() ?? ""}\0${loc.id}\0${o.path}`))).slice(0, 16) }),
     read: async (d) => {
       if (!inside(d.path)) throw new Error("not in this document's folder");
       const r = await readOf(d.path);
