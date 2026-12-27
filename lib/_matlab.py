@@ -3503,7 +3503,7 @@ def _not_local(name):
 def paren_n(args, obj, nargout, scope, own=None):
     """paren_r for a built-in that takes a function's name as text (feval, str2func, cellfun, ...): the name is the
     function it is where the call is written, as the handle @name there (scope: handle's arguments, then the names of
-    the file's local functions; own: their namespace, else the caller's), not where the built-in would find it"""
+    the file's local functions, then those of the nested functions seen there; own: their namespace, else the caller's), not where the built-in would find it"""
     if args and type(args[0]) in (Char, Str) and type(obj) is Builtin and (_B.get(obj.name) is obj or obj.name in ("nargin", "nargout")):
         t = _text(args[0]).strip()
         ns = (own or _sys._getframe(1).f_globals) if t in scope[5] else None
@@ -3512,7 +3512,7 @@ def paren_n(args, obj, nargout, scope, own=None):
             im = _base_imports if scope[2] is None and scope[3] else scope[2]
             f = _imported_or_private(t, False, im, scope[1]) or _not_local(t)
             if f is not None:
-                if (t in scope[5] or not scope[4] and type(_workspace().get(t)) is Function) and handle(t, *scope[:5], ns).target is not f:
+                if t in scope[6:] or (ns or not scope[4] and type(_workspace().get(t)) is Function) and handle(t, *scope[:5], ns).target is not f:
                     _feval_note(t)
                 return paren(obj, [builtin_in(f, scope[0])] + list(args[1:]), nargout)
         if obj.name == "str2func":
@@ -12071,10 +12071,22 @@ def cell2mat_(c):
     return cp(items[0])
 
 
+def _local_fn(name):
+    """(the function of the name in the file whose code is running, the program's or a path file's, or None; whether it
+    is a path file): the nearest frame that is no library's"""
+    f = _sys._getframe(1)
+    while f is not None and "_mpath" not in f.f_globals and f.f_code.co_filename.endswith(".py"):
+        f = f.f_back
+    file = f is not None and "_mpath" in f.f_globals
+    v = (f.f_globals if file else _workspace()).get("_k_" + name if name in _PYKW else name)
+    return v if type(v) is Function else None, file
+
+
 def _fn_arg(f):
     if _istext(f):
         name = _text(f)
-        return fn(name)
+        own, file = _local_fn(name)
+        return (own or fnf(name)) if file else fn(name)
     if _iscallable(f):
         return f
     raise _err("Expected a function handle.")
@@ -12320,7 +12332,7 @@ def _feval_note(t):
 def feval_(nargout, f, *args):
     t = _istext(f) and _text(f).strip()
     fh = t and _not_local(t)
-    if fh and type(_workspace().get(t)) is Function:
+    if fh and _local_fn(t)[0] not in (None, fh):
         _feval_note(t)
     return (fh or _fn_arg(f)).call(nargout, list(args))
 

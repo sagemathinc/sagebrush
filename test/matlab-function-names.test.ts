@@ -52,6 +52,24 @@ test("feval of a name says nothing where it calls what the name is", () => {
   assert.deepEqual(run(["disp([foo(1) feval('foo', 1)])", foo(55)], { "private/foo.m": foo(33) }), { out: ["55 33"], err: [note("foo")] });
 });
 
+test("a name given to a function called by its handle is looked up in the file that calls", () => {
+  // (each file's own functions first, never another file's: Codex round 1 on #25897)
+  const ext = ["function ext()", "S = sparse([0 2]); f = @spfun; disp(full(spfun('sin', S))), disp(full(f('sin', S)))",
+    "g = @arrayfun; disp([arrayfun('sin', 2) g('sin', 2) arrayfun('min', 2) g('min', 2)])",
+    "f = @feval; x = [2 3]; disp([sum(x) feval(@sum, x) f('sum', x)]), disp([min(x) feval(@min, x) f('min', x)])", "end",
+    "function r = min(x)", "r = -2;", "end"].join("\n");
+  const r = run(["ext()", "f = @feval; g = @arrayfun; disp([f('sum', [2 3]) g('sum', 4) f('min', [2 3])])",
+    "function r = sin(x)", "r = 10*x;", "end", "function r = sum(x)", "r = -1;", "end"], { "ext.m": ext });
+  assert.deepEqual(r, { out: ["0 0.9093", "0 0.9093", "0.9093 0.9093 -2.0000 -2.0000", "5 5 5", "-2 -2 2", "5 -1 2"], err: [note("min"), note("sum")] });
+});
+
+test("feval of a nested function's name that is another's too calls the other, and says so", () => {
+  const outer = ["function outer()", "x = [5 6]; disp([sum(x) feval(@sum, x) feval('sum', x) inner() feval('max', x)])",
+    "  function r = sum(x)", "  r = 42;", "  end", "  function r = inner()", "  n = 'sum'; r = feval(n, [1 2]);", "  end", "end"];
+  assert.deepEqual(run(["outer()", ...outer]), { out: ["42 42 11 3 6"], err: [note("sum")] });
+  assert.deepEqual(run(["outer()"], { "outer.m": outer.join("\n") }), { out: ["42 42 11 3 6"], err: [note("sum")] });
+});
+
 test("the functions that take another by its name call the program's own", () => {
   assert.deepEqual(run(["f = str2func('std'); disp([f(1) arrayfun('std', 1) structfun('std', struct('a', 1))])",
     "disp([bsxfun('plus', 1, 2) integral('sin', 0, 1) quad('sin', 0, 1)])", "fprintf('%.6f\\n', fzero('cos', [0 2]))",
@@ -68,11 +86,17 @@ test("0 is the root and a number an open figure's in get, set, findobj and isgra
     "f = figure(3); g = figure(5); disp([numel(get(0, 'Children')) isequal(get(0, 'Children'), get(groot, 'Children')) numel(findobj(0, 'Type', 'figure'))])",
     "set(0, 'CurrentFigure', 3), disp(get(gcf, 'Number')), set(0, 'CurrentFigure', g), disp(get(gcf, 'Number'))",
     "set([3 5], 'Name', 'two'), disp([get(3, 'Name') f.Name g.Name]), disp(get([0 5], 'Type')')",
-    "for v = {4, 3.5, NaN, [3 4]}, try, get(v{1}, 'Type'), catch e, disp(e.message), end, end",
-    "for v = {0, 4, [3 5], 'a', groot}, try, set(0, 'CurrentFigure', v{1}), catch e, disp(e.message), end, end",
+    "for v = {4, 3.5, NaN, [3 4], 3+2i, 1i}, try, get(v{1}, 'Type'), catch e, disp(e.message), end, end",
+    "for v = {0, 4, 3+2i, [3 5], 'a', groot}, try, set(0, 'CurrentFigure', v{1}), catch e, disp(e.message), end, end",
     "close(3), disp([numel(get(0, 'Children')) isgraphics(3)]), close all"]).out,
-  ["0 0 0 0 1", "1 1 0 0", "2 1 2", "3", "5", "twotwotwo", "{'root'} {'figure'}", ...Array(4).fill("Invalid or deleted object."),
-    "CurrentFigure must be a figure.", "Invalid or deleted object.", ...Array(3).fill("CurrentFigure must be a figure."), "1 0"]);
+  ["0 0 0 0 1", "1 1 0 0", "2 1 2", "3", "5", "twotwotwo", "{'root'} {'figure'}", ...Array(6).fill("Invalid or deleted object."),
+    "CurrentFigure must be a figure.", ...Array(2).fill("Invalid or deleted object."), ...Array(3).fill("CurrentFigure must be a figure."), "1 0"]);
+});
+
+test("findobj looks at the objects it starts from, the root too, as findobj's page shows", () => {
+  assert.deepEqual(run(["close all; disp([numel(findobj) numel(findobj(groot, 'Type', 'root')) numel(findobj(0, 'Type', 'root')) numel(findobj('Type', 'root'))])",
+    "plot(rand(5)); h = findobj; disp(numel(h)), disp(get(h(1:4), 'Type')'), disp(numel(findobj(gcf))), close all"]).out,
+  ["1 1 1 1", "8", "{'root'} {'figure'} {'axes'} {'line'}", "7"]);
 });
 
 test("a default set on 0 is the root's", () => {

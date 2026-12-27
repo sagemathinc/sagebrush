@@ -4199,7 +4199,7 @@ def view_(nargout, args):
 
 def _objects(v):
     """_m._handles, and a number for the object it stands for: 0 for the root, n for the open figure whose Number is n"""
-    if _m._isnumlike(v) and not _m._istext(v) and _m._numel(v):
+    if _m._isnumlike(v) and not _m._istext(v) and _m._numel(v) and not np.any(np.imag(_m._arr(v))):
         numbered = {**_numbered(), 0.0: _root}
         if all(x in numbered for x in _vec(v)):
             return [numbered[x] for x in _vec(v)]
@@ -4583,14 +4583,10 @@ def findobj_(nargout, args):
                 break
         if ok:
             out.append(o)
-        for c in reversed(o.children):
+        for c in reversed([f for f in _state["figs"] if f.valid] if o is _root else o.children):
             walk(c)
     for r in roots:
-        if r is _root:
-            for f in reversed([f for f in _state["figs"] if f.valid]):
-                walk(f)
-        else:
-            walk(r)
+        walk(r)
     return _harr(out) if out else np.zeros((0, 1))
 
 
