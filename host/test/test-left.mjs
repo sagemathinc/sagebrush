@@ -44,7 +44,9 @@ echo "What runs:"; for_ 10 ps -ax -o pid=,ppid=,pgid=,stat=,etime=,command= | cu
   const of = (x) => { for (const n of lists()) writeFileSync(join(dir, n), JSON.stringify({ ...kept(n), ...x })); };
   const fresh = (d = dir) => runningPrograms(d).endLeft();
   // (not this process's own: a host never ends what it has started itself)
-  const a = { pid: Number(spawnSync("sh", ["-c", `sh -c "sleep 60 & sleep 60" >/dev/null 2>&1 </dev/null & echo $!`], { encoding: "utf8" }).stdout) }, b = start("sleep 60"); await sleep(200);
+  // (in a group of its own, so whatever becomes of it reaches nothing beside this test)
+  const from = spawn("sh", ["-c", `sh -c "sleep 60 & sleep 60" >/dev/null 2>&1 </dev/null & echo $!`], { stdio: ["ignore", "pipe", "inherit"], detached: true });
+  const a = { pid: Number(await new Promise((r) => { let t = ""; from.stdout.on("data", (d) => { t += d; }); from.stdout.on("end", () => r(t)); })) }, b = start("sleep 60"); await sleep(200);
   me.onProcess(a.pid, true); me.onProcess(b.pid, true); me.onProcess(b.pid, false);
   fresh(); ok(alive(a.pid) && lists().length === 1, "a host still running on this folder keeps its own");
   // (a second host on the folder: its start and end leave the first one's list as it is)
@@ -78,6 +80,25 @@ echo "What runs:"; for_ 10 ps -ax -o pid=,ppid=,pgid=,stat=,etime=,command= | cu
     two.onProcess(c.pid, false); try { process.kill(-c.pid, "SIGKILL"); } catch {}
   }
   for (const p of [b, z]) try { process.kill(-p.pid, "SIGKILL"); } catch {}
+}
+// ================= somebody else's program in the same process group as what was left (macOS: in a service's group the system
+// sends a hangup to all of it if one ends while what's under it is held: not every time, so it's tried many times)
+if (!linux) {
+  const dir = join(home, "shared"), n = 40; mkdirSync(dir); let left = 0, gone = 0, tried = 0;
+  for (let i = 0; i < n; i++) {
+    const job = `sagebrush.test-left.${process.pid}.${i}`, f = join(dir, `${i}`), at = `${f}-lists`; mkdirSync(at);
+    writeFileSync(`${f}.sh`, `sh -c "sh -c 'sleep 60 & sleep 60' & echo \\$! > ${f}.new"\n{ echo $$; sleep 60 & echo $!; } >> ${f}.new; mv ${f}.new ${f}; wait; sleep 60\n`);
+    try {
+      spawnSync("launchctl", ["submit", "-l", job, "--", "/bin/sh", `${f}.sh`], { stdio: "ignore" });
+      if (!(await until(() => existsSync(f), 10_000))) continue;
+      const [it, ...others] = readFileSync(f, "utf8").trim().split("\n").map(Number); await sleep(50);
+      writeFileSync(join(at, "999-00000003.json"), JSON.stringify({ by: { pid: process.ppid, started: "before" }, runs: [{ pid: it, started: startedAt(it) }] }));
+      if (![it, ...others].every(alive)) continue;
+      tried++; runningPrograms(at).endLeft(); await sleep(50);
+      if (alive(it)) left++; if (!others.every(alive)) gone++;
+    } finally { spawnSync("launchctl", ["remove", job], { stdio: "ignore" }); }
+  }
+  ok(tried === n && !left && !gone, "what was left is ended, and somebody else's program in its process group goes on", { tried, left, gone });
 }
 // ================= Stop, on a computer where the list of processes can't always be read (here: no more files can be opened)
 if (linux) {

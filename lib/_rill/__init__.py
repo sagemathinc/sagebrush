@@ -20,7 +20,7 @@ import sys
 import _memguard
 
 from . import mem
-from .eval import NotSupported, RError, Session, Shortened
+from .eval import NotSupported, RError, Sentence, Session, Shortened
 from .parse import ParseError, Parser
 
 # "Error in <call> : <message>" stays on one line up to this many characters (R 4.5.3,
@@ -39,7 +39,9 @@ def _error_text(message, call, frames=None, scipen=None):
     head = "Error in %s : " % fmt.deparse_call_line(call, scipen=scipen)
     first = message.split("\n", 1)[0]
     text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
-    if frames and not (len(frames) == 1 and getattr((getattr(call, "shown", None) or call).fn, "name", None) == frames[0]):
+    # (call may be a name alone, a function's that a part ran under a name: Session._call_context)
+    shown = getattr(call, "shown", None) or call
+    if frames and not (len(frames) == 1 and getattr(getattr(shown, "fn", shown), "name", None) == frames[0]):
         text += "\nCalls: " + (_calls_line(frames) or " -> ".join(frames))
     return text
 
@@ -105,7 +107,18 @@ def _warning_lines(warnings, scipen=None):
     return "".join(out)
 
 
+def _failure(sess, e, warnings):
+    """R's text of an error no handler catches, with its final newline; warnings: those raised before it."""
+    # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
+    text = (e.top_level() if hasattr(e, "top_level") else
+            _error_text(e.message, e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
+    # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning message:")
+    return text + "In addition: " + _warning_lines(warnings, sess.options["scipen"]) if warnings else text
+
+
 def _not_supported(what):
+    if isinstance(what, Sentence):
+        return "Error: " + what
     return "Error: Sagebrush's R doesn't support %s yet" % what
 
 
@@ -149,8 +162,8 @@ def run_cell(src):
     # (a cell's value shown as IRkernel shows it: a notebook's or the Jupyter kernel's cell, never the prompt's)
     sess.shows_values = _HOST_SHOWS_FIGURES[0] and not _HOST_CONSOLE[0]
     try:
-        with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
-            status = _run(sess, src, write_err, _ERROR)
+        with mem.reserve_program(src) as room:
+            status = _run(sess, src, write_err, _ERROR, room)
     except _memguard.SagebrushMemoryError as e:
         text = _memory_text(e)
         _ERROR[0] = [text.split("\n", 1)[0][len("Error: "):], text]
@@ -241,7 +254,8 @@ def quit_status(src):
     e = exprs[0]
     if not (isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name in ("q", "quit")):
         return None
-    if e.fn.name in session().globals:
+    sess = session()
+    if e.fn.name in sess.globals or sess.search_path and sess.search_path.masks(e.fn.name):
         return None
     formals = ["save", "status", "runLast"]
     got = {}
@@ -298,8 +312,8 @@ def run(src, write_out=None, write_err=None):
     # (a program prints its values as R's print() does, whatever its figures)
     sess.shows_values = False
     try:
-        with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
-            return _run(sess, src, write_err)
+        with mem.reserve_program(src) as room:
+            return _run(sess, src, write_err, room=room)
     except _memguard.SagebrushMemoryError as e:
         write_err(_memory_text(e) + "\n")
         return 1
@@ -309,8 +323,9 @@ def run(src, write_out=None, write_err=None):
             end_cell(sess)
 
 
-def _run(sess, src, write_err, error=None):
-    """error: a one-item list the error is put in, [message, R's text of it], before its text is written."""
+def _run(sess, src, write_err, error=None, room=None):
+    """error: a one-item list the error is put in, [message, R's text of it], before its text is written.  room: the
+    reservation for reading src (mem.reserve_program)."""
     def fail(message, text):
         if error is not None:
             error[0] = [message, text]
@@ -327,25 +342,18 @@ def _run(sess, src, write_err, error=None):
         if expr is None:
             return 0
         sess.warnings = [(None, w) for w in parser.warnings]
+        if room is not None:
+            room.unread(len(src) - parser.peek().start)
         try:
             value = sess.evaluate(expr)
             if sess.visible and not (getattr(sess, "shows_values", False) and _shown(sess, value)):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:
-            # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
-            text = (e.top_level() if hasattr(e, "top_level") else
-                    _error_text(e.message, e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
-            message = e.message
-            if sess.warnings:
-                # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning
-                # message:")
-                try:
-                    text += "In addition: " + _warning_lines(sess.warnings, sess.options["scipen"])
-                except NotSupported as n:
-                    text = _not_supported(n.what) + "\n"
-                    message = text[len("Error: "):-1]
-            return fail(message, text)
+            try:
+                return fail(e.message, _failure(sess, e, sess.warnings))
+            except NotSupported as n:
+                return fail(_not_supported(n.what)[len("Error: "):], _not_supported(n.what) + "\n")
         except NotSupported as e:
             return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
         except _memguard.SagebrushMemoryError as e:
@@ -363,7 +371,9 @@ def _memory_text(e):
     from . import mem
     r_bytes = getattr(e, "r_bytes", None)
     if r_bytes is None:
-        return "Error: " + str(e)
+        # (a program too long to read has a sentence of its own: mem.reserve_program)
+        first = getattr(e, "first", None)
+        return "Error: " + (str(e) if first is None else first + "\n" + str(e))
     return "Error: cannot allocate vector of size %s\n%s" % (mem.r_size(r_bytes), str(e))
 
 
