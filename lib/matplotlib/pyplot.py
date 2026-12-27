@@ -132,6 +132,18 @@ def _in_data(data, v):
     return v
 
 
+class _NoLabel(str):
+    """an empty label= not given, which data= may fill in"""
+
+
+_NO_LABEL = _NoLabel()
+
+
+def _data_label(v, name):
+    """the label matplotlib gives with data=: the name of what was looked up (a Series'), else the name it was asked by"""
+    return getattr(v, "name", name if isinstance(name, str) else None)
+
+
 def _rgba_rows(c):
     """one color or a sequence of them as a list of RGBA tuples, as matplotlib's to_rgba_array reads them"""
     try:
@@ -541,8 +553,8 @@ def _plot_named(args, data, kw):
     if data is None:
         return args, kw
     if len(args) > 3:
-        raise ValueError("Using arbitrary long args with data is not supported due to ambiguity of arguments.\nUse "
-                         "multiple plotting calls instead.")
+        raise ValueError("Using arbitrary long args with data is not supported due to ambiguity of arguments; "
+                         "use multiple plotting calls instead")
     found = [_in_data(data, v) for v in args]
     of = len(args) - 1 if len(args) < 3 else 1
     if len(args) == 2 and isinstance(args[1], str):
@@ -4384,6 +4396,14 @@ class Axes:
 
     def scatter(self, x, y, s=None, c=None, marker=None, cmap=None, alpha=None, label=None,
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
+        data = kw.pop("data", None)
+        if data is not None:
+            # (the arguments matplotlib's scatter looks up, and y's name for the label)
+            named = y
+            x, y, s, c, edgecolors, color = (_in_data(data, v) for v in (x, y, s, c, edgecolors, color))
+            kw = {k: _in_data(data, v) if k in ("linewidths", "facecolor", "facecolors") else v for k, v in kw.items()}
+            if label is None:
+                label = _data_label(y, named)
         # (Matplotlib's size check, before any value is converted: x and y of different sizes are refused, never
         # truncated to the shorter)
         # (strings are categories when the first value is one, as matplotlib picks an axis's units; else numbers)
@@ -4446,7 +4466,7 @@ class Axes:
         # (facecolors, or its alias facecolor, as matplotlib 3.11.1's _parse_scatter_color_args takes them (ported,
         # matplotlib License): with c, c wins, with matplotlib's warning; without, they are the points' colors (never
         # values to map), a color given then the edges' unless edgecolors are. The short aliases fc and ec, and
-        # edgecolor, as matplotlib's normalize_kwargs takes them; names looked up in data=, as its _preprocess_data)
+        # edgecolor, as matplotlib's normalize_kwargs takes them)
         # (two names of one property refused as matplotlib's normalize_kwargs refuses them: the first clashing pair in
         # the keywords' order, edgecolors= then linewidths= last, as its scatter adds them to the keywords)
         linewidths = kw.pop("linewidths", None)
@@ -4464,19 +4484,9 @@ class Axes:
             kw["facecolor"] = kw.pop("fc")
         if "ec" in kw:
             kw["edgecolor"] = kw.pop("ec")
-        data = kw.pop("data", None)
-        if data is not None and isinstance(linewidths, str) and linewidths in data:
-            linewidths = data[linewidths]
         linewidths = kw.pop("lw", linewidths)
         if linewidths is not None:
             kw["linewidth"] = linewidths  # (the widths under one name from here on)
-        if data is not None:
-            def from_data(v):
-                return data[v] if isinstance(v, str) and v in data else v
-            c, color, edgecolors = from_data(c), from_data(color), from_data(edgecolors)
-            for k in ("facecolor", "facecolors", "edgecolor"):
-                if k in kw:
-                    kw[k] = from_data(kw[k])
         from collections import UserList
         if isinstance(color, UserList):
             color = list(color)  # (a UserList of colors read as the list it holds, as matplotlib's to_rgba_array)
@@ -4885,10 +4895,10 @@ class Axes:
         data, pyplot = kw.pop("data", None), kw.pop("_pyplot", False)
         if data is not None:
             # (matplotlib's _preprocess_data: x and weights by their names in data, x's the label unless one is given)
-            name, named = x, lambda v: _in_data(data, v)
-            x, weights = named(x), named(weights)
+            named = x
+            x, weights = _in_data(data, x), _in_data(data, weights)
             if label is None and not pyplot:
-                label = getattr(x, "name", name if isinstance(name, str) else None)
+                label = _data_label(x, named)
         bottom, align, orientation, rwidth, log, stacked = (kw.pop(k, v) for k, v in (
             ("bottom", None), ("align", "mid"), ("orientation", "vertical"), ("rwidth", None), ("log", False), ("stacked", False)))
         if histtype not in ("bar", "barstacked", "step", "stepfilled"):
@@ -5296,6 +5306,9 @@ class Axes:
             sage: [p.vertices.tolist() for p in ax.fill_between([0, 1, 2, 3], [1, 1, 1, 1], where=[1, 1, 0, 0]).get_paths()]
             [[[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [1.0, 0.0], [0.0, 0.0], [0.0, 0.0]]]
         """
+        data = kw.pop("data", None)
+        if data is not None:
+            x, y1, y2, where = (_in_data(data, v) for v in (x, y1, y2, where))
         rings, data_bbox, points = _fill_between_rings(x, y1, y2, where, interpolate, step)
         xs = [v[0] for r in rings for v in r]
         ys = [v[1] for r in rings for v in r]
@@ -5631,6 +5644,9 @@ class Axes:
         """
         from matplotlib.patches import Polygon as _PatchPolygon
         args = list(args)
+        if data is not None:
+            args, named = _plot_named(args, data, {"label": kw.get("label")})
+            kw["label"] = named["label"]
         out = []
         while args:
             if len(args) < 2:
@@ -5668,6 +5684,12 @@ class Axes:
             sage: [s.tolist() for s in c[2][0].get_segments()]
             [[[0.0, 0.5], [0.0, 2.0]], [[1.0, 1.0], [1.0, 4.0]]]
         """
+        data = kw.pop("data", None)
+        if data is not None:
+            named = y
+            x, y, yerr, xerr = (_in_data(data, v) for v in (x, y, yerr, xerr))
+            if kw.get("label") is None:
+                kw["label"] = _data_label(y, named)
         import datetime as _dt
         import numpy as np
         # (matplotlib 3.11.1's signature: the parameters after fmt in this order, keyword-only in 3.12, positional
@@ -5890,6 +5912,12 @@ class Axes:
     def stem(self, x, y=None, *args, **kw):
         if len(args) > 1:
             raise TypeError("stem() takes 1-3 positional arguments but %d were given" % (2 + len(args)))
+        data = kw.pop("data", None)
+        if data is not None:
+            x, y, *args = (_in_data(data, v) for v in (x, y, *args))
+            for k in ("linefmt", "markerfmt", "basefmt", "bottom", "label"):
+                if k in kw:
+                    kw[k] = _in_data(data, kw[k])
         if isinstance(y, str):
             args, y = (y,), None
         linefmt = kw.get("linefmt")
@@ -5955,17 +5983,21 @@ class Axes:
             self._request(a)
         return art
 
-    def hlines(self, y, xmin, xmax, colors=None, linestyles="solid", *, label="", data=None, **kwargs):
+    def hlines(self, y, xmin, xmax, colors=None, linestyles="solid", *, label=_NO_LABEL, data=None, **kwargs):
         """Lines at each y from xmin to xmax: a LineCollection."""
         return self._lines("hlines", y, xmin, xmax, colors, linestyles, label, data, kwargs)
 
-    def vlines(self, x, ymin, ymax, colors=None, linestyles="solid", *, label="", data=None, **kwargs):
+    def vlines(self, x, ymin, ymax, colors=None, linestyles="solid", *, label=_NO_LABEL, data=None, **kwargs):
         """Lines at each x from ymin to ymax: a LineCollection."""
         return self._lines("vlines", x, ymin, ymax, colors, linestyles, label, data, kwargs)
 
     def _lines(self, name, v, lo, hi, colors, linestyles, label, data, kw):
         if data is not None:
-            raise NotImplementedError("%s(): data= is not supported by sagebrush's matplotlib" % name)
+            named = v
+            v, lo, hi, colors = (_in_data(data, a) for a in (v, lo, hi, colors))
+            if label is _NO_LABEL:
+                label = _data_label(v, named)
+        label = "" if label is _NO_LABEL else label
         # (as matplotlib's: the positions and ends raveled, each end broadcast to the positions' count; then the
         # collection's colors and styles, then its keywords, in turn (an unknown one its AttributeError), before it
         # is added)
@@ -6134,13 +6166,7 @@ class Axes:
         labels and colors are looked up in by name."""
         import numpy as np
         if data is not None:
-            def named(v):
-                # (matplotlib's _replacer: a name data has, else the value itself)
-                try:
-                    return data[v] if isinstance(v, str) else v
-                except Exception:
-                    return v
-            x, explode, labels, colors = named(x), named(explode), named(labels), named(colors)
+            x, explode, labels, colors = (_in_data(data, v) for v in (x, explode, labels, colors))
         # (as matplotlib 3.11's, its arithmetic in the array's own type: float32 sizes summed and divided as float32,
         # integers kept; checked for sign, finiteness and a zero sum, normalized or not)
         big = None
@@ -6292,6 +6318,10 @@ class Axes:
         [0, 1] or integers in [0, 255].  One PNG, its cells sharp unless an
         interpolation is asked for."""
         import numpy as np
+        data = kw.pop("data", None)
+        if data is not None:
+            X, cmap, norm, aspect, interpolation, alpha, vmin, vmax, origin, extent = (_in_data(data, v) for v in (
+                X, cmap, norm, aspect, interpolation, alpha, vmin, vmax, origin, extent))
         cmap = _cmap(cmap)
         from matplotlib import _live
         A = _live._image_array(X)  # (a copy, as matplotlib's: the array written later doesn't change the image)
@@ -6904,6 +6934,12 @@ class Axes:
         """Filled contours of Z (on its index grid, or over X, Y): drawn as
         one picture of the bands, as matplotlib's rasterized output looks."""
         import numpy as np
+        data = kw.pop("data", None)
+        if data is not None:
+            levels, cmap, colors, extend, alpha, vmin, vmax, *args = (_in_data(data, v) for v in (
+                levels, cmap, colors, extend, alpha, vmin, vmax, *args))
+            if "extent" in kw:
+                kw["extent"] = _in_data(data, kw["extent"])
         if colors is not None and cmap is not None:
             raise ValueError("Either colors or cmap must be None")
         cmap = _cmap(cmap)
@@ -10730,7 +10766,7 @@ def _forward(name):
 
 
 for _name in ("plot", "bar", "barh", "hist", "fill_between", "fill", "errorbar", "step", "stem", "quiver",
-              "axhline", "axvline", "hlines", "vlines", "text", "annotate", "pie", "grid", "legend", "axis", "arrow",
+              "axhline", "axvline", "text", "annotate", "pie", "grid", "legend", "axis", "arrow",
               "table",
               "semilogx", "semilogy", "loglog"):
     globals()[_name] = _forward(_name)
@@ -10739,6 +10775,18 @@ for _name in ("plot", "bar", "barh", "hist", "fill_between", "fill", "errorbar",
 def errorbar(*args, **kw):
     # (pyplot's errorbar names itself and counts without the Axes in its errors, as matplotlib's does)
     return gca().errorbar(*args, _eb_pyplot=True, **kw)
+
+
+def _forward_label(name):
+    # (pyplot's hlines and vlines pass on their label=, "" too, so data= names none, as matplotlib's)
+    def f(*args, **kw):
+        return getattr(gca(), name)(*args, **{"label": "", **kw})
+    f.__name__ = name
+    return f
+
+
+for _name in ("hlines", "vlines"):
+    globals()[_name] = _forward_label(_name)
 
 
 def hist(*args, **kw):

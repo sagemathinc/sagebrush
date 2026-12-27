@@ -16,6 +16,11 @@ test("plot(data=), labels, categories, bins by rule, limits, colours and the cur
   assert.deepEqual(got, want);
 });
 
+test("data=: every call that takes it looks its names up as Matplotlib 3.11.1's, the others refuse it", () => {
+  const [got, want] = both("mpl_data_names_cases");
+  assert.deepEqual(got, want);
+});
+
 test("contourf's bands and the places of tick labels as Matplotlib 3.11.1 draws them", () => {
   const [got, want] = both("mpl_audit_1227_pixels");
   assert.equal(got.length, want.length);
