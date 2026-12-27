@@ -51,6 +51,7 @@ Signs of zero in complex quotients (D2: an exactly zero part is +0): `Re((0-4i) 
 Two time series whose starts differ by a little more than rounding can do, up to 1e-5 of a step, or whose frequencies differ by less than 2e-5: refusal (M111, M112); R mostly gives a value: `ts(1:4, start = 2001) / ts(2:5, start = 2001.0000001)`. A start or end of the result may differ from R's from about the 13th digit on. `options(ts.eps = )` is looked at.
 `signif(1.7976e308, 2)` is 1.7e308, as 1.8e308 is no double (S4); R prints 1.7e308 too, with other last digits.
 `signif()` of a complex number rounds its parts as the real one does (S38).
+`summary(x, digits = )` follows `signif()` (`../means/DIFFERENCES.md`). A tibble shows 3.215 as 3.22 as in R, while `signif(3.215, 3)` is 3.21 (R: 3.22).
 Names of a result without elements come from the first operand that has none (M103), also if that one has no names and the second has. A result with several operands without elements may have other names in R; no case shows it.
 Warnings before an error aren't shown (M105); R prints them, for example for `head(women, 3) / ts(1:3, start = 2020)`.
 Last digits of complex powers may differ, as ours are rounded once: `2^(3-1i)`.
