@@ -124,7 +124,8 @@ function forgetFiles(host: string | undefined, edit: Edit) {
   edit(FILES_BIG_KEY, (v) => without(v, its));
   edit(HOST_KERNELS, (v) => without(v, its));
   edit(FILES_AT_KEY, (v) => (its(v.key) ? {} : v), () => sessionStorage);
-  edit(FILES_MOVED, (v) => (Array.isArray(v) ? v.filter((x) => !at(x?.from?.place) && !at(x?.to?.place)) : v));
+  // (at a sign-out the kept versions of what was moved are still to follow it: those stay, for the account that made them)
+  edit(FILES_MOVED, (v) => (Array.isArray(v) ? v.flatMap((x) => (!at(x?.from?.place) && !at(x?.to?.place) ? [x] : host === undefined && Array.isArray(x.left) && x.left.includes("histories") ? [{ ...x, left: ["histories"] }] : [])) : v));
   for (const k of [FILES_OPEN_KEY, FILES_SEEN_KEY]) edit(k, (v) => (Array.isArray(v) ? v.filter((x) => !its(x)) : v));
 }
 /** What this browser saw of a host and only shows again: its sign-ins and models, the names of its files. For one that let
@@ -511,6 +512,9 @@ links.loaded ??= stamp();
 const TAB_KEY = "sb-tab-of";
 const tabOf = (): string | null => { try { return sessionStorage.getItem(TAB_KEY); } catch { return null; } };
 const setTabOf = (id: string) => { try { sessionStorage.setItem(TAB_KEY, id); } catch {} };
+/** The account this tab's page is of, also while it hasn't heard yet that another one is in, or nobody (ownerNow): whose doing
+ *  is what is done there. */
+export const tabOwner = (): string | null => tabOf() || ownerNow();
 /** What was nobody's is the account's that the hosts are of now. */
 const tabNow = () => { if (!tabOf()) setTabOf(ownerNow() ?? ""); };
 // (a browser that keeps no storage for this page: even asking for sessionStorage throws, so only inside a try)

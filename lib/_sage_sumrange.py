@@ -938,26 +938,203 @@ def _short_polynomial(f, v):
 
 def _ratio(f, v):
     """1 if the ratio of f's terms, for v to oo, is shown to be below 1 in
-    size, or has no variables (the closed form decides then); -1 if it is
-    shown to be 1 or more, else 0."""
+    size, or has no variables (the closed form decides then); -1 if the terms
+    are shown not to have a sum, for a ratio above 1, or of size 1 where every
+    term has the same ratio to the one before (x^k/k^2 has a sum at x = -1);
+    None if that depends on which of the values the assumptions allow is
+    taken, x^2 == 4 for the ratio x/3 + 1; else 0."""
     if not _names(f, v):
         return 1
+    from _sage_expr import _geom_ratio
     try:
-        q = (f.subs({v: v + 1}) / f).simplify_factorial().simplify_full()
-        if _has(q, v):
+        q = _geom_ratio(f, v)   # ((-1)^k/x^k: the powers of -1 don't cancel below)
+        if q is None or q._names() and _has(q, v):
+            q = (f.subs({v: v + 1}) / f).simplify_factorial().simplify_full()
+        same = not _has(q, v)
+        if not same:
             q = q.limit(**{str(v): SR(oo)})
     except _NOT_KNOWN + (RuntimeError,):
         return 0
     if not q._names():
         return 1
+    side = _size_side(q, same)
+    if side != 0:
+        return side
     p = 1 / q
     if (_holds(abs(q) < 1) or _holds(q < 1) and _holds(q > -1)
             or _holds(abs(p) > 1) or _holds(p > 1) or _holds(p < -1)):
         return 1
-    if (_holds(q >= 1) or _holds(q <= -1) or _holds(abs(q) >= 1)
+    if (_holds(q > 1) or _holds(q < -1) or _holds(abs(q) > 1)
             or _holds(p > 0) and _holds(p < 1) or _holds(p < 0) and _holds(p > -1)):
         return -1
+    if same and (_holds(q >= 1) or _holds(q <= -1) or _holds(abs(q) >= 1)):
+        return -1
     return 0
+
+
+def _size_side(q, same):
+    """What the assumptions show of the terms with the ratio q (same: each term to the one before, not in the limit
+    only), as _ratio's 1, -1, None and 0: with the values of a variable that is assumed equal to something, else from
+    the bounds of the factors of q."""
+    from _sage_expr import _ASSUMPTIONS, _solved_assumptions
+    if not _ASSUMPTIONS:
+        return 0
+    equations = [(r.lhs(), r.rhs()) for r in _ASSUMPTIONS if isinstance(r, type(q)) and r._op()[0] == "rel:Eq"]
+    if equations:
+        try:
+            values = [w for w in _solved_assumptions(equations, "") if w]
+            sides = {{None: 0, 0: -1 if same else 0, 1: -1, -1: 1}[size_against_one(q.subs(w))] for w in values}
+        except _NOT_KNOWN + (RuntimeError,):
+            sides = {0}
+        # (the same side for every solution of a^2 == 4)
+        if len(sides) > 1:
+            return None
+        if sides and sides != {0}:
+            return sides.pop()
+    try:
+        lo, lo_open, hi, hi_open = _size_bounds(q)
+    except _NOT_KNOWN + (RuntimeError,):
+        return 0
+    return 1 if hi < 1 or hi == 1 and hi_open else -1 if lo > 1 or lo == 1 and (same or lo_open) else 0
+
+
+def size_against_one(q):
+    """The sign of abs(q) - 1 for a constant q, or None if it isn't shown."""
+    from _sage_expr import _const_sign, _log_form
+    if q._names():
+        return None
+    r = _rational(q)
+    if r is not None:
+        return (abs(r) > 1) - (abs(r) < 1)
+    try:
+        if "F3:log" in q._s:
+            # (log(4)/log(2)/2 is 1)
+            r = _log_form(q, hashing=True)
+            r = r[1] if isinstance(r, tuple) else None
+            if isinstance(r, (int, _Fraction)):
+                return (abs(r) > 1) - (abs(r) < 1)
+        re, im = q.real(), q.imag()
+        if im.is_trivial_zero():
+            # (abs(q) of a real number: from its two differences, which may be exact where a square isn't)
+            above, below = _const_sign(q - 1), _const_sign(q + 1)
+            if above is not None and below is not None:
+                return 1 if above > 0 or below < 0 else 0 if not above or not below else -1
+        mirrored = _mirrored(q)
+        if mirrored is not None and (q * mirrored).expand()._s == SR(1)._s:
+            return 0
+        return _const_sign((re ** 2 + im ** 2).expand() - 1)
+    except _NOT_KNOWN + (RuntimeError,):
+        return None
+
+
+def _mirrored(e):
+    """The conjugate of the constant e written out, gamma(-I) for gamma(I), or None: every I is -I, where the functions
+    in e allow it."""
+    from _sage_expr import _one
+    if e.is_numeric():
+        return e.conjugate()
+    op = e._op()
+    if op[0] == "constant":
+        return e
+    new = [_mirrored(t) for t in e.operands()]
+    if not new or None in new:
+        return None
+    if op[0] == "add":
+        return _add(new, SR(0))
+    if op[0] == "mul":
+        r = SR(1)
+        for t in new:
+            r = r * t
+        return r
+    if op[0] == "pow":
+        # (no cut for an integer exponent, nor for a base that isn't a negative number)
+        b, n = e.operands()
+        n = _rational(n)
+        return new[0] ** new[1] if n is not None and n.denominator() == 1 or _off_the_cut(b) else None
+    if op[0] in ("fun:gamma", "fun:sin", "fun:cos", "fun:tan", "fun:sinh", "fun:cosh", "fun:tanh", "fun:zeta", "fun:erf") \
+            or op[0] == "fun:log" and _off_the_cut(e.operands()[0]):
+        return _one("fun", op[0][4:], *[t._s for t in new]) if len(new) == 1 else None
+    return None
+
+
+def _off_the_cut(b):
+    """Whether the constant b is shown not to be a negative number or 0."""
+    from _sage_expr import _ball_signs
+    re, im = _ball_signs(b, 128)
+    return re == 1 or im in (-1, 1)
+
+
+def _size_bounds(q):
+    """(lo, is lo excluded, hi, is hi excluded) for abs(q) under the assumptions."""
+    import _sage_expr as E
+    boxes = E._var_boxes()
+    anything = (0, False, E._INF, True)
+
+    def fraction(r):
+        return E._Fraction(int(r.numerator()), int(r.denominator()))
+
+    def real_part(n):
+        # (of an imaginary variable: 0)
+        from _sage_parts import symbolic_parts
+        n = symbolic_parts(n)[0]
+        for x in n.variables():
+            if "imaginary" in E._features(str(x)):
+                n = n.subs({E._one("fun", "real_part", x._s): SR(0)})
+        return n
+
+    def size(e):
+        r = _rational(e)
+        if r is not None:
+            r = fraction(abs(r))
+            return (r, False, r, False)
+        if not e._names():
+            if size_against_one(e) == 0:
+                return (1, False, 1, False)
+            lo, hi = _enclose(abs(e), PRECISIONS[0])
+            return (fraction(lo.exact_rational()), False, fraction(hi.exact_rational()), False)
+        op = e.operator()
+        if op == _MUL:
+            out = size(e.operands()[0])
+            for t in e.operands()[1:]:
+                out = E._iv_mul(out, size(t))
+            return out
+        if op == _POW:
+            b, n = e.operands()
+            k = _number(n)
+            if k is not None and parent(k) is ZZ:
+                w = size(b)
+                w = E._iv_pow(w, abs(int(k)))
+                return (w if k > 0 else E._iv_reciprocal(w)) or anything
+            if E._is_positive(b):
+                # (abs(b^w) is b^real(w): 1 for e^(I*x) with a real x, else above or below 1 as real(w) is above or
+                # below 0, or the other way round for b < 1)
+                n = real_part(n)
+                if n.is_trivial_zero():
+                    return (1, False, 1, False)
+                w, s = E._interval(n, boxes), E._const_sign(b - 1) if not b._names() else None
+                if w is not None and s is not None:
+                    up = s if w[0] > 0 or w[0] == 0 and w[1] else -s if w[2] < 0 or w[2] == 0 and w[3] else 0
+                    if up:
+                        return (1, True, E._INF, True) if up > 0 else (0, True, 1, True)
+            return anything
+        out = anything
+        w = E._interval(e, boxes)
+        if w is not None:
+            out = E._iv_meet(out, E._iv_abs(w))
+        for r in E._ASSUMPTIONS:
+            # (assumed of abs(e) itself)
+            if isinstance(r, type(e)) and r._op()[0][:4] == "rel:":
+                kind, a, b = E._relop(r._op()[0][4:]), r.lhs(), r.rhs()
+                if _name(b) == "abs":
+                    kind, a, b = E._FLIP[kind], b, a
+                c = _rational(b)
+                if _name(a) == "abs" and c is not None and (a.operands()[0] - e).is_trivial_zero():
+                    i = E._iv_of_kind(kind)
+                    if i is not None:
+                        c = fraction(c)
+                        out = E._iv_meet(out, (i[0] + c, i[1], i[2] + c, i[3]))
+        return out
+    return size(q)
 
 
 # ------------------------------------------------------------- interface
@@ -991,8 +1168,12 @@ def sum_range(f, v, a, b, closes=None):
             if _ratio(fx, v) != 1:
                 raise ValueError("this sum from -Infinity converges only under a condition "
                                  "on its variables; use assume()")
-        elif _ratio(fx, v) < 0:
-            raise ValueError("Sum is divergent.")
+        else:
+            side = _ratio(fx, v)
+            if side is None:
+                return ("held",)
+            if side < 0:
+                raise ValueError("Sum is divergent.")
         ax, a_float = _exact(a)
         if f_float and _names(f, v):
             return ("closed", f, ax, b, _doubles)

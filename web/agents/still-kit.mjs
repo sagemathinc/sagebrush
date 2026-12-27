@@ -10,9 +10,15 @@ export const RECORDER = `(() => {
   const same = (e) => e.nodeName + "|" + e.id + "|" + (e.textContent ?? "").replace(/\\s+/g, " ").trim().slice(0, 60);
   const r1 = (x) => Math.round(x * 10) / 10;
   const box = (e) => { const r = e.getBoundingClientRect(); if (!r.width || !r.height || !e.checkVisibility({ visibilityProperty: true })) return null; let x = r.x, y = r.y; for (let p = e.parentElement; p; p = p.parentElement) { x += p.scrollLeft; y += p.scrollTop; } return [r1(x), r1(y), r1(r.width), r1(r.height)]; };
+  // (each frame as it's drawn: read after what the page's own ResizeObservers changed in it, which a frame's callbacks
+  //  come before: an observer made in this frame is told last)
   const frame = () => {
     requestAnimationFrame(frame);
     if (!document.body) return;
+    const o = new ResizeObserver(() => { o.disconnect(); look(); });
+    o.observe(document.body);
+  };
+  const look = () => {
     const t = performance.now(), moved = new Map(), now = new Map(), fresh = [];
     for (const e of document.querySelectorAll(PARTS)) {
       const b = box(e), a = had.get(e);
