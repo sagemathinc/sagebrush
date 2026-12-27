@@ -1166,6 +1166,9 @@ class FractionFieldElement:
             v = v._num
         return self._num.valuation(v) - self._den.valuation(v)
 
+    def __pos__(self):
+        return self
+
     def __neg__(self):
         return FractionFieldElement._made(-self._num, self._den, False)
 

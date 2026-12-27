@@ -2080,6 +2080,8 @@ def _implied_products(x, toks, known):
             out.append(("op", "*"))
         elif t == "(" and last and (last[0] != "op" or last[1] == ")"):
             raise (TypeError if last[0] == "name" else SyntaxError)("unable to convert %r: a value is no function" % (x,))
+        elif t == "%" or t == "/" and out and out[-1] == ("op", "/"):
+            raise SyntaxError("unable to convert %r: no // and %% in the string of a polynomial" % (x,))  # (as Sage)
         out.append((kind, t))
         if kind != "sp":
             last = kind, t
@@ -5953,6 +5955,9 @@ class Polynomial_ff:
     def __radd__(self, b):
         a, b = self._pair(b, "+", True)
         return NotImplemented if b is None else a + b
+
+    def __pos__(self):
+        return self
 
     def __neg__(self):
         return Polynomial_ff(self._ring, [-c for c in self._c])
