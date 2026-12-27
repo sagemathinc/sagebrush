@@ -1313,6 +1313,40 @@ class Histogram(Bar):
                   "BinWidth": 0.0, "Normalization": _m.Char("count"), "FaceAlpha": 0.6})
         return d
 
+    def set_prop(self, k, value):
+        """its data, bins and normalization: the values follow them"""
+        if k == "Values":
+            raise _m._err("Unable to set the 'Values' property of class 'Histogram' because it is read-only.", "MATLAB:class:SetProhibited")
+        if k.lower() in ("binlimits", "binmethod", "bincounts"):
+            self.props.pop(k, None)
+            raise _m._err("histogram: setting '%s' of a histogram is not supported in Sagebrush; set its BinEdges." % k)
+        old = _vec(self.props["BinEdges"])
+        edges = None
+        if k == "Normalization":
+            value = _m.Char(_normalization(value))
+        elif k == "Data":
+            value = _m.cp(value)
+        elif k == "BinEdges":
+            edges = _increasing(_vec(value), "histogram")
+        elif k == "NumBins":
+            edges = _hist_edges([], _num_bins(value, "histogram"), limits=(old[0], old[-1]), name="histogram")
+        elif k == "BinWidth":
+            edges = _hist_edges([], limits=(old[0], old[-1]), width=_f(value), name="histogram")
+        else:
+            GObj.set_prop(self, k, value)
+            return
+        if edges is None:
+            self.props[k] = value
+            edges = old
+        self.bin(edges)
+
+    def bin(self, edges):
+        """the bins with these edges, and the values of the data in them"""
+        X = self.props["Data"]
+        c = _counts([v for v in _vec(X) if v == v], edges)
+        self.props.update({"BinEdges": _colvec(edges), "NumBins": float(len(edges) - 1), "BinWidth": float(edges[1] - edges[0]),
+                           "Values": _colvec(_normalized_counts(c, edges, _m._text(self.props["Normalization"]), _m._numel(X)))})
+
     def extent(self, axis):
         e = _vec(self.props["BinEdges"])
         v = _vec(self.props["Values"])
@@ -1765,7 +1799,7 @@ def _colvec(v):
 
 
 def _columns3(xyz):
-    """plot3's pairing of X, Y and Z: [(xs, ys, zs)] per line. The matrices have one size; a vector goes with each of
+    """plot3's pairing of X, Y and Z (and of the arrays of scatter, scatter3 and errorbar): [(xs, ys, zs)] per line. The matrices have one size; a vector goes with each of
     their columns, or with each row if its length is the number of columns"""
     vector = [_m._isvec(a) or _m._numel(a) == 1 for a in xyz]
     if all(vector):
@@ -2405,27 +2439,46 @@ def _scatter(args, three):
             rest.append(a)
     k = 3 if three else 2
     pos, props = _split_props(rest, k)
-    x, y = pos[0], pos[1]
+    if len(pos) < k:
+        raise _m._err("Not enough input arguments.")
+    data, sz = pos[:k], pos[k] if len(pos) > k and _m._numel(pos[k]) else None
+    # (a size for each point goes with the coordinates, and a matrix of sizes makes as many sets of points)
+    each = sz is not None and not _m._isvec(sz) and _m._numel(sz) > 1
+    many = each or not all(_m._isvec(a) or _m._numel(a) <= 1 for a in data)
+    each = each or many and sz is not None and _m._numel(sz) > 1
+    sets = _columns3(data + [sz] if each else data)
     view3 = three and not ax.holding()
     ax.newplot()
     if view3:
         ax.props["View"] = np.array([[-37.5], [30.0]])
-    c = _rgb_value(ax.next_color())
-    s = Scatter(ax, XData=_colvec(_vec(x)), YData=_colvec(_vec(y)), CData=c)
-    if three:
-        s.props["ZData"] = _colvec(_vec(pos[2]))
-    pos = pos[k:]
-    if len(pos) > 0 and _m._numel(pos[0]):
-        s.props["SizeData"] = _m.cp(pos[0])
-    if len(pos) > 1:
-        cv = pos[1]
-        s.props["CData"] = _rgb_value(_color(cv)) if _m._istext(cv) else _m.cp(cv)
-    if len(pos) > 2 and _m._istext(pos[2]):
-        s.props["Marker"] = _m.Char(_m._text(pos[2]))
-    if filled:
-        s.props["MarkerFaceColor"] = _m.Char("flat")
-    _make(s, props)
-    return s
+    colors = [None] * len(sets)
+    if len(pos) > k + 1:
+        cv = pos[k + 1]
+        if _m._istext(cv):
+            colors = [_rgb_value(_color(cv))] * len(sets)
+        elif not many or _m._dims(cv) == (1, 3):
+            colors = [_m.cp(cv) for _ in sets]
+        elif _m._dims(cv) == (len(sets), 3):
+            colors = [_rgb_value([float(t) for t in row]) for row in _m._mat(cv)]
+        else:
+            raise _m._err("The color of several sets of points must be a color name, an RGB triplet, or a matrix with an RGB triplet for each set.")
+    out = []
+    for cols, c in zip(sets, colors):
+        own = _rgb_value(ax.next_color())
+        s = Scatter(ax, XData=_colvec(cols[0]), YData=_colvec(cols[1]), CData=own if c is None else c)
+        if three:
+            s.props["ZData"] = _colvec(cols[2])
+        if each:
+            s.props["SizeData"] = _colvec(cols[k])
+        elif sz is not None:
+            s.props["SizeData"] = _m.cp(sz)
+        if len(pos) > k + 2 and _m._istext(pos[k + 2]):
+            s.props["Marker"] = _m.Char(_m._text(pos[k + 2]))
+        if filled:
+            s.props["MarkerFaceColor"] = _m.Char("flat")
+        _make(s, props)
+        out.append(s)
+    return _harr(out)
 
 
 _FUNCS["scatter"] = lambda nargout, args: _scatter(args, False)
@@ -2538,6 +2591,46 @@ def _hist_edges(data, nbins=None, method="auto", limits=None, width=None, name="
     raise _m._err("%s: automatic bin edges are not supported; pass explicit edges, e.g. %s(X, linspace(min(X), max(X), n+1))" % (name, name))
 
 
+_BIN_OPTIONS = ("binedges", "numbins", "binlimits", "binwidth", "binmethod", "normalization")
+
+
+def _increasing(edges, name):
+    """bin edges given: at least two, none smaller than the one before it"""
+    if len(edges) < 2 or not all(a <= b for a, b in zip(edges, edges[1:])):
+        raise _m._err("%s: the bin edges must be a vector of at least two increasing values." % name)
+    return edges
+
+
+def _normalization(v):
+    """a Normalization given, checked; count if none is"""
+    t = "count" if v is None else _m._text(v).lower() if _m._istext(v) else ""
+    if t not in ("count", "probability", "percentage", "countdensity", "cumcount", "pdf", "cdf"):
+        raise _m._err("Invalid 'Normalization' value%s." % (" '%s'" % _m._text(v) if t else ""))
+    return t
+
+
+def _normalized_counts(c, edges, norm, total):
+    """the bins' values by the formulas of the Normalization table of histogram's and histcounts' pages; total is the
+    number of elements of the input data, NaNs and those outside the bins among them"""
+    total = float(total) or 1.0
+    width = lambda i: edges[i + 1] - edges[i]
+    if norm == "probability":
+        return [v / total for v in c]
+    if norm == "percentage":
+        return [100.0 * v / total for v in c]
+    if norm == "countdensity":
+        return [v / width(i) for i, v in enumerate(c)]
+    if norm == "pdf":
+        return [v / total / width(i) for i, v in enumerate(c)]
+    if norm in ("cumcount", "cdf"):
+        acc, out = 0.0, []
+        for v in c:
+            acc += v
+            out.append(acc / total if norm == "cdf" else acc)
+        return out
+    return c
+
+
 def _num_bins(v, name):
     """a number of bins given: a positive integer"""
     n = _f(v) if _m._isnumlike(v) and not _m._istext(v) and _m._numel(v) == 1 and _m._arr(v).dtype.kind != "c" else 0.0
@@ -2567,56 +2660,16 @@ def _counts(data, edges):
 def histogram_(nargout, args):
     ax, args = _axes_arg(args)
     pos, props = _split_props(args, 1)
-    data = [v for v in _vec(pos[0]) if v == v]
-    edges = None
-    nbins = None
-    width = None
-    if len(pos) > 1:
-        e = pos[1]
-        if _m._numel(e) == 1:
-            nbins = _num_bins(e, "histogram")
-        else:
-            edges = _vec(e)
-    for k, v in list(props.items()):
-        if k.lower() == "numbins":
-            nbins = _num_bins(v, "histogram")
-            del props[k]
-        elif k.lower() == "binedges":
-            edges = _vec(v)
-            del props[k]
-        elif k.lower() == "binwidth":
-            width = _f(v)
-            del props[k]
-    if edges is None:
-        edges = _hist_edges(data, nbins, width=width, name="histogram")
-    vals = _counts(data, edges)
-    norm = "count"
-    for k, v in list(props.items()):
-        if k.lower() == "normalization":
-            norm = _m._text(v).lower()
-    # (N in the page's formulas is the number of elements of the input data, NaNs among them)
-    total = _m._numel(pos[0])
-    if norm == "probability":
-        vals = [c / total for c in vals]
-    elif norm == "pdf":
-        vals = [c / (total * (edges[i + 1] - edges[i])) for i, c in enumerate(vals)]
-    elif norm == "cdf":
-        acc = 0.0
-        out = []
-        for c in vals:
-            acc += c
-            out.append(acc / total)
-        vals = out
-    elif norm == "cumcount":
-        acc = 0.0
-        out = []
-        for c in vals:
-            acc += c
-            out.append(acc)
-        vals = out
+    if not pos:
+        raise _m._err("Not enough input arguments.")
+    bins = pos[:2]
+    for k in list(props):
+        if k.lower() in _BIN_OPTIONS:
+            bins += [_m.Char(k), props.pop(k)]
+    X, edges, opts = _hc_args(bins, "histogram")
     ax.newplot()
-    h = Histogram(ax, Data=_m.cp(pos[0]), BinEdges=_colvec(edges), Values=_colvec(vals), NumBins=float(len(edges) - 1),
-                  BinWidth=float(edges[1] - edges[0]), FaceColor=_rgb_value(ax.next_color()))
+    h = Histogram(ax, Data=_m.cp(X), Normalization=_m.Char(_normalization(opts.get("normalization"))), FaceColor=_rgb_value(ax.next_color()))
+    h.bin(_increasing(edges, "histogram"))
     _make(h, props)
     return h
 
@@ -2748,39 +2801,54 @@ def errorbar_(nargout, args):
     """errorbar(y,err), (x,y,err), (x,y,neg,pos), (x,y,yneg,ypos,xneg,xpos), each with an
     orientation ('vertical', 'horizontal', 'both') and a LineSpec"""
     ax, args = _axes_arg(args)
-    pos, props = _split_props(args)
+    # (the numbers, then an orientation and a LineSpec in either order, then names and values)
+    n = next((i for i, a in enumerate(args) if _m._istext(a)), len(args))
+    pos, rest = args[:n], args[n:]
     spec, ornt = None, "vertical"
-    while pos and _m._istext(pos[-1]):
-        t = _m._text(pos.pop())
+    while rest and _m._istext(rest[0]) and (_m._text(rest[0]).lower() in ("vertical", "horizontal", "both") or _islinespec(rest[0])):
+        t = _m._text(rest.pop(0))
         if t.lower() in ("vertical", "horizontal", "both"):
             ornt = t.lower()
         else:
             spec = t
+    if len(rest) % 2:
+        raise _m._err("Name-value arguments must come in pairs.")
+    props = {_m._text(rest[i]): rest[i + 1] for i in range(0, len(rest), 2)}
     xn = xp = None
+    x = None
     if len(pos) == 2:
-        y, e = pos
-        x = _colvec(list(range(1, _m._numel(y) + 1)))
-        yn = yp = e
+        y, yn = pos
+        yp = yn
     elif len(pos) == 3:
-        x, y, e = pos
-        yn = yp = e
+        x, y, yn = pos
+        yp = yn
     elif len(pos) == 4:
         x, y, yn, yp = pos
-    else:
-        x, y, yn, yp, xn, xp = pos[:6]
+    elif len(pos) == 6:
+        x, y, yn, yp, xn, xp = pos
         ornt = None
+    else:
+        raise _m._err("Not enough input arguments." if len(pos) < 2 else "errorbar: the data must be y, err or x, y with err, "
+                      "with neg, pos, or with yneg, ypos, xneg, xpos.")
     if ornt == "horizontal":
         xn, xp, yn, yp = yn, yp, None, None
     elif ornt == "both":
         xn, xp = yn, yp
+    # (an empty array omits that half of the bars)
+    given = {"XData": x, "YData": y, "YNegativeDelta": yn, "YPositiveDelta": yp, "XNegativeDelta": xn, "XPositiveDelta": xp}
+    given = {k: v for k, v in given.items() if v is not None and (k[1:] == "Data" or _m._numel(v))}
     ax.newplot()
     color, ls, marker = _linespec(spec) if spec else (None, None, None)
-    delta = lambda d: _colvec(_vec(d)) if d is not None else np.zeros((0, 1))
-    eb = ErrorBar(ax, XData=_colvec(_vec(x)), YData=_colvec(_vec(y)), YNegativeDelta=delta(yn), YPositiveDelta=delta(yp),
-                  XNegativeDelta=delta(xn), XPositiveDelta=delta(xp),
-                  Color=_rgb_value(color or ax.next_color()), LineStyle=_m.Char(ls or ("none" if marker else "-")), Marker=_m.Char(marker or "none"))
-    _make(eb, props)
-    return eb
+    out = []
+    for cols in _columns3(list(given.values())):
+        data = {k: _colvec(v) for k, v in zip(given, cols)}
+        if x is None:
+            data["XData"] = _colvec(list(range(1, len(cols[0]) + 1)))
+        eb = ErrorBar(ax, Color=_rgb_value(color or ax.next_color()), LineStyle=_m.Char(ls or ("none" if marker else "-")),
+                      Marker=_m.Char(marker or "none"), **data)
+        _make(eb, props)
+        out.append(eb)
+    return _harr(out)
 
 
 @_fn("patch")
@@ -4663,7 +4731,7 @@ def _hc_args(args, name="histcounts"):
         raise _m._err("Name-value arguments must come in pairs.")
     for i in range(0, len(rest) - 1, 2):
         k = _m._text(rest[i]).lower() if _m._istext(rest[i]) else None
-        if k not in ("binedges", "numbins", "binlimits", "binwidth", "binmethod", "normalization"):
+        if k not in _BIN_OPTIONS:
             raise _m._err("%s: the option '%s' is not supported in Sagebrush." % (name, _m._text(rest[i]) if k else "?"))
         opts[k] = rest[i + 1]
         if k in ("numbins", "binwidth", "binmethod"):
@@ -4672,8 +4740,7 @@ def _hc_args(args, name="histcounts"):
             last = k
     if "binmethod" in opts and _m._text(opts["binmethod"]).lower() not in ("auto", "integers", "scott", "fd", "sturges", "sqrt"):
         raise _m._err("%s: 'BinMethod', '%s' is not supported in Sagebrush." % (name, _m._text(opts["binmethod"])))
-    if "normalization" in opts and _m._text(opts["normalization"]).lower() not in ("count", "probability", "pdf", "countdensity", "cumcount", "cdf"):
-        raise _m._err("Invalid 'Normalization' value '%s'." % _m._text(opts["normalization"]))
+    _normalization(opts.get("normalization"))
     if "binedges" in opts:
         edges = _vec(opts["binedges"])
     if "numbins" in opts:
@@ -4726,22 +4793,7 @@ def _bin_of(v, edges):
 def histcounts_(nargout, args):
     X, edges, opts = _hc_args(args)
     data = [v for v in _vec(X) if v == v]
-    N = _counts(data, edges)
-    norm = _m._text(opts.get("normalization", _m.Char("count"))).lower()
-    # (N in the page's formulas is the number of elements of the input data, NaNs among them)
-    total = float(_m._numel(X)) or 1.0
-    if norm == "probability":
-        N = [c / total for c in N]
-    elif norm == "pdf":
-        N = [c / total / (edges[i + 1] - edges[i]) for i, c in enumerate(N)]
-    elif norm == "countdensity":
-        N = [c / (edges[i + 1] - edges[i]) for i, c in enumerate(N)]
-    elif norm in ("cumcount", "cdf"):
-        acc, out = 0.0, []
-        for c in N:
-            acc += c
-            out.append(acc / total if norm == "cdf" else acc)
-        N = out
+    N = _normalized_counts(_counts(data, edges), edges, _normalization(opts.get("normalization")), _m._numel(X))
     row = lambda vs: np.array(vs, dtype=float).reshape((len(vs), 1))
     out = [row(N), row(edges)]
     if nargout >= 3:
