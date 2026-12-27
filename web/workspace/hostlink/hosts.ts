@@ -27,6 +27,15 @@ export function hostRecords(storage: Storage = localStorage): HostRecord[] {
     return Array.isArray(all) ? all.filter(valid) : [];
   } catch { return []; }
 }
+let read: { text: string | null; by: Map<string, HostRecord> } | null = null;
+/** The one of this id. Asked for each place in each drawing of the Files tree, so what is stored is only read through again once
+ *  it's another text. (The same object each time: not to be changed.) */
+export function hostRecord(id: string): HostRecord | undefined {
+  let text: string | null = null;
+  try { text = localStorage.getItem(KEY); } catch {}
+  if (!read || read.text !== text) read = { text, by: new Map(hostRecords().map((r) => [r.id, r])) };
+  return read.by.get(id);
+}
 function put(list: HostRecord[], storage: Storage) {
   storage.setItem(KEY, JSON.stringify(list));
   if (typeof window !== "undefined" && typeof Event === "function") { try { window.dispatchEvent(new Event(HOSTS_CHANGED)); } catch {} }

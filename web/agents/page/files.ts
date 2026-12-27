@@ -38,7 +38,7 @@ import { CLOUD_PLACE } from "../../workspace/address";
 import { browserLocation } from "../../workspace/location-browser";
 import { openVersions } from "./host-versions";
 import { agoWords } from "../../workspace/copied";
-import { hostRecords } from "../../workspace/hostlink/hosts";
+import { hostRecord } from "../../workspace/hostlink/hosts";
 import { bySideOrder, moveSection, onSideOrder } from "./side-order";
 import { openMyFiles } from "./my-files-window";
 import { openGallery } from "../../examples/open";
@@ -611,7 +611,7 @@ const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "laptop" : lo
 /** a host that's connected, but hasn't answered just now (page/host-live.ts) */
 const silentHost = (loc: FileLocation) => loc.kind === "machine" && isQuiet(loc.id.slice("machine:".length));
 /** a host that needs an update before this browser can use it */
-const linkAt = (id: string) => { const r = id.startsWith("machine:") && hostRecords().find((x) => x.id === id.slice("machine:".length)); return r ? linkOf(r) : null; };
+const linkAt = (id: string) => { const r = id.startsWith("machine:") && hostRecord(id.slice("machine:".length)); return r ? linkOf(r) : null; };
 const oldHost = (id: string) => { const l = linkAt(id); return !!l && needsUpdate(l); };
 /** …and one of which nothing is known yet */
 const comingHost = (id: string) => { const l = linkAt(id); return !!l && connecting(l); };
@@ -733,7 +733,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     arrange: (place, to) => moveSection(keyOf(place), keyOf(to), inOrder().map((l) => keyOf(l.id))),
     about: (place) => {
       const id = place.startsWith(MACHINE) ? place.slice(MACHINE.length) : "";
-      if (id) return hostAgents && hostRecords().some((r) => r.id === id) ? { hint: "Click for this host's page", open: () => hostAgents!.panel(id, oldHost(place) ? "updates" : undefined) } : null;
+      if (id) return hostAgents && hostRecord(id) ? { hint: "Click for this host's page", open: () => hostAgents!.panel(id, oldHost(place) ? "updates" : undefined) } : null;
       return place === "browser" && myFilesView() ? { hint: "Click for how it is", open: openMyFiles } : null;
     },
     open: (a, o) => {
@@ -791,7 +791,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     // (a host, or a folder of one while none is saved: its saving in Cloud, page/host-drive.ts; a file in the saved
     //  folder: as it was before, page/host-versions.ts)
     acts: (a, kind) => {
-      const id = a.place.startsWith("machine:") ? a.place.slice("machine:".length) : "", rec = id && (hostRecords().find((r) => r.id === id) ?? savedHost(id));
+      const id = a.place.startsWith("machine:") ? a.place.slice("machine:".length) : "", rec = id && (hostRecord(id) ?? savedHost(id));
       if (rec && kind === "file") { const abs = driveHas(id, a.path); return abs ? [{ label: "Earlier versions…", run: () => openVersions(id, abs) }] : []; }
       if (!rec || !driveHere(id) || (kind === "folder" && (driveOn(id) || locations().some((l) => l.id === a.place && l.status() !== "online")))) return [];
       return [{ label: driveKept(id) ? "Saved in Cloud…" : "Save in Cloud…", run: () => openDriveDialog(rec, kind === "folder" ? a.path : undefined) }];
@@ -815,8 +815,11 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   // (a place registered or gone: drawn again; each place's own changes, its state's too, the tree follows itself)
   onLocations(() => tree?.refresh());
   onQuiet.add(() => tree?.redraw());
-  // (being connected, not reached, or why it said no)
-  onTried.add(() => tree?.redraw());
+  // (being connected, not reached, or why it said no: where that's another word than before, for each host that isn't there is
+  //  tried again and again)
+  const words = () => locations().map((l) => (oldHost(l.id) ? "old" : comingHost(l.id) ? "coming" : "")).join();
+  let said = words();
+  onTried.add(() => { if (said !== (said = words())) tree?.redraw(); });
   onSideOrder(() => tree?.redraw());
   onDrive.add(() => tree?.redraw());
   // (My files: its line, and its notice at the top of Files)
