@@ -460,8 +460,8 @@ async function ensure(l: Live): Promise<boolean> {
 /** the page has drawn its first chat: before that (it still opens its files) only the list is drawn here */
 let up = false;
 /** what the turn running in the chat shown says of its host, as it was last drawn */
-let lostSaid: string | null = null;
-const redraw = () => { for (const f of panels) f(); renderSidebar(); if (!up) return; const lost = hostAgents.lost(state.current); if (lost !== lostSaid) { lostSaid = lost; renderThread(); } const its = hostAgents.label(state.current); if (its) { renderHeader(); renderComposer(); } syncQuestions(); syncApprovals(); syncUse(); if (its) askBar(current()); };
+let lostSaid: string | null = null, bareSaid: string | null = null;
+const redraw = () => { for (const f of panels) f(); renderSidebar(); if (!up) return; const lost = hostAgents.lost(state.current), bare = hostAgents.bare(state.current); if (lost !== lostSaid || bare !== bareSaid) { lostSaid = lost; bareSaid = bare; renderThread(); } const its = hostAgents.label(state.current); if (its) { renderHeader(); renderComposer(); } syncQuestions(); syncApprovals(); syncUse(); if (its) askBar(current()); };
 
 function listed(l: Live) {
   const first = !l.listed;
@@ -1529,6 +1529,14 @@ const hostAgents: import("./state").HostAgents = {
     return has();
   },
   reading: (id) => loads.has(id),
+  bare(id) {
+    const l = drafts.has(id) ? undefined : hostOf(id), last = summaryOf(id)?.last;
+    // (its list has come and says nothing was; or all of it is here, and none of it is anything to show. An older host's
+    //  list doesn't say)
+    if (!l || (l.listed && (last === undefined ? !loads.has(id) : l.chats.lastOf(id) >= last))) return null;
+    if (l.chats.problem(id)) return "";
+    return away(l) ? `${l.record.name} is offline. This chat shows here when it's back.` : "Loading…";
+  },
   placesChanged,
   past,
   attach: attachTo,

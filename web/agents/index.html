@@ -386,6 +386,9 @@
   .msg table { display: block; overflow-x: auto; max-width: 100%; }
   #log > * { max-width: 760px; margin-left: auto; margin-right: auto; }
   #empty { max-width: 640px; margin: 10vh auto 0; text-align: center; color: var(--muted); }
+  /* (a host's chat that is still on its way; one that is here at once never shows it) */
+  #bare { margin-top: 12vh; text-align: center; color: var(--muted); animation: bare .15s .15s backwards; }
+  @keyframes bare { from { opacity: 0; } }
   #empty h1 { color: var(--ink); font-size: 28px; font-weight: 600; margin: 0 0 6px; }
   #empty .tries { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
   #empty .tries button { border: 1px solid var(--line); background: var(--card); border-radius: 18px; padding: 7px 14px; cursor: pointer; }
@@ -1476,6 +1479,7 @@
     <div id="first-log" aria-hidden="true"><div><i style="width: 38%; margin-left: 62%"></i><br><i style="width: 22%"></i><i style="width: 94%"></i><i style="width: 88%"></i><i style="width: 61%"></i><br><i style="width: 90%"></i><i style="width: 47%"></i></div></div>
     <div id="log">
       <div id="log-tools" hidden><button id="all-arts-chat" type="button" hidden title="Everything this chat has made or opened">☰ Artifacts</button><button id="copychat" type="button" title="This chat as Markdown: what you wrote, the agent's answers, a line for each thing it did, and links to its files">⧉ Copy chat</button></div>
+      <div id="bare" role="status" hidden></div>
       <div id="empty" hidden>
         <h1>What should we work on?</h1>
         <div>Ask anything<span class="try-lead">, or try one of these:</span><span class="try-end">.</span></div>

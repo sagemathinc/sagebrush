@@ -127,6 +127,9 @@ export type HostAgents = {
   isOn(host: string, id: string): Promise<boolean>;
   /** whether a chat there is still being read */
   reading(id: string): boolean;
+  /** why nothing of a chat there is shown though something was said in it, in words ("": it is said elsewhere);
+   *  null: nothing was said in it, as far as its host knows, or it's all here */
+  bare(id: string): string | null;
   /** told as a host comes or goes */
   readonly placesChanged: Set<() => void>;
   /** a chat looked at far back, with only a part of it loaded (host-past.ts) */
