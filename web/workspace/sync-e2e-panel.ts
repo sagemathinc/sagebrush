@@ -1,4 +1,4 @@
-// The Sync panel's end-to-end encryption section (plan notes m2-e2e-opt-in-plan; DEV only: drawn only where the E2E
+// The Storage panel's end-to-end encryption section (plan notes m2-e2e-opt-in-plan; DEV only: drawn only where the E2E
 // routes answer). What it offers depends on the account's key chain and this browser's sync:
 // - no chain, and sync never used for the account: "Turn on encrypted sync…": a confirm (what end-to-end means here,
 //   and that losing this browser's keys and the recovery code loses the files), the browser's name, genesis
@@ -26,6 +26,7 @@
 import { learnMore } from "../docs-link";
 import { e2eAccountOf } from "./e2e-here";
 import type { HeldAdd } from "./e2e/device-keys";
+import { MY_FILES_REASON } from "./my-files-bind";
 import { FORKED, NO_DEVICE, SETUP_PENDING, UPDATE_NEEDED, WRONG_ACCOUNT, type E2EChunk } from "./sync-e2e";
 
 export type E2EPanelDeps = {
@@ -60,17 +61,17 @@ const btn = (text: string, onclick: () => void, cls = "") => { const b = h("butt
 
 export const TURN_ON_CONFIRM = "Turn on end-to-end encrypted sync for your account?\n\nYour files will be encrypted in this browser before they are synced: the server can't read them. This browser gets its own keys, and you get a recovery code, shown once. If you lose both this browser's keys and the recovery code, your encrypted files can't be recovered by anyone.";
 export const RESET_CONFIRM = "Reset this device?\n\nThis browser's encryption keys for your account will be deleted. To sync here again you'll need another of your devices or your recovery code. If you have neither, your encrypted files can't be recovered: not by you, and not by Sagebrush.";
-export const USED_LINE = "To encrypt this account's sync end to end, first delete your synced data (above), then turn on encrypted sync.";
+export const USED_LINE = "To encrypt this account's sync end to end, first delete your synced data (above), then turn on sync.";
 export const UNCONFIRMED_LINE = "This browser's recovery code may never have been saved. Keep this browser until you know you have a saved recovery code. If you lose both, your encrypted files can't be recovered.";
 export const ON_LINE = "End-to-end encryption is on for your account, in this browser.";
 export const START_OVER_CONFIRM = "Start over?\n\nThis browser's setup is waiting for your other device to finish adding it. If you start over, this browser forgets that setup. If your other device adds it anyway, your account keeps an extra device that nobody can use. To remove it, choose Remove beside its name, in a browser that has your files.";
-export const SETUP_INTRO = "On a device where your encrypted sync is already set up, open the Sync panel, choose Approve a new device, and enter this setup code:";
+export const SETUP_INTRO = "Open Sagebrush in a browser that already has your files: it asks there about this one. If it doesn't, open its Storage panel (Storage… in the Files menu), choose Approve a new device…, and enter this setup code:";
 export const COMPARE_HERE = "Type these digits in your other device:";
 export const COMPARE_THERE = "Type the six digits that the new browser shows:";
 export const KEYS_GONE = "The keys of this account's files are gone from the server, so nothing was turned on. Every file here is kept.";
 export const NOT_THOSE = "Those aren't the digits. Look again.";
 export const ONLY_DIGITS = "Approve only a browser that you are setting up yourself. It chose its name itself: only the digits tell that it's yours.";
-export const TURN_ON_SIGN_IN = "To turn on encrypted sync, first confirm that it's you by signing in again (this opens a new tab). Then choose Turn on encrypted sync again.";
+export const TURN_ON_SIGN_IN = "To turn on sync, first confirm that it's you by signing in again (this opens a new tab). Then choose Turn on sync… again.";
 export const REMOVE_SIGN_IN = "To remove a device, first confirm that it's you by signing in again (this opens a new tab). Then choose Remove again.";
 export const UNFINISHED_LINE = "Removing a device isn't finished yet: until it is, a new browser can't open My files. It's tried again whenever this opens.";
 export const UNFINISHED_SIGN_IN = "Removing a device isn't finished yet. Confirm that it's you by signing in again (this opens a new tab), then finish here.";
@@ -895,7 +896,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         if (mine !== gen) return;
         out.push(line(ON_LINE));
         if (k.recoveryUnconfirmed) out.push(line(UNCONFIRMED_LINE, "note warn"));
-        if (reason) out.push(line(reason));
+        // (the panel says that itself, with the way there)
+        if (reason && reason !== MY_FILES_REASON) out.push(line(reason));
         for (const x of waiting)
           out.push(line((x.cli ? cliHeldLine : heldLine)(x.name), "note warn"), h("p", {},
             reauth(), " ",

@@ -101,6 +101,8 @@ let free = () => {};
 const held = () => new Promise<undefined>((r) => { free = () => r(undefined); });
 let sockets = 0;
 class Counted { constructor() { sockets++; throw new Error("counted, not opened"); } }
+const late: (() => void)[] = [], gone: string[] = [];
+let clock = 0, timers: { at: number; run: () => void }[] = [], realTimeout: typeof setTimeout | null = null;
 const results: Record<string, unknown> = {};
 const later = (name: string, p: Promise<unknown>) => { results[name] = null; void p.then((r) => { results[name] = r; }, (e) => { results[name] = { threw: String(e) }; }); };
 (window as any).o = {
@@ -143,16 +145,38 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     // (a turn later: how each link ended is a promise's answer)
     window.fetch = (async (u: RequestInfo, i?: RequestInit) => { await new Promise((r) => setTimeout(r)); if (String(u) === "/auth/logout") sessionStorage.setItem("asked", JSON.stringify({ records: hostRecords().length, ended: links.map((l) => l.ended?.reason) })); return real(u, i); }) as typeof fetch;
   },
-  /** from now on, the global records here are read in 3.1 s ("late"), or can't be */
+  /** from now on, the global records here are read only once readNow() says so ("late"), or can't be; and what is deleted
+   *  of them is noted */
   reading(how: "late" | "fails") {
-    const real = IDBObjectStore.prototype.getAll;
+    const real = IDBObjectStore.prototype.getAll, del = IDBCursor.prototype.delete, drop = indexedDB.deleteDatabase;
+    const by = (what: string) => void gone.push(`${what} by ${(new Error().stack ?? "").split("\n").slice(3, 8).map((l) => l.trim().split(" ")[1]).join(" < ")}`);
+    IDBCursor.prototype.delete = function (this: IDBCursor) { by(String(this.primaryKey)); return del.call(this); };
+    indexedDB.deleteDatabase = function (this: IDBFactory, name: string) { by(name); return drop.call(indexedDB, name); };
     IDBObjectStore.prototype.getAll = function (this: IDBObjectStore, ...a: any[]) {
       if (this.name !== "records") return (real as any).apply(this, a);
       const r = (real as any).apply(this, a), its: any = { result: undefined };
-      if (how === "late") r.onsuccess = () => setTimeout(() => { its.result = r.result; its.onsuccess?.(); }, 3100); else setTimeout(() => its.onerror?.());
+      if (how === "late") r.onsuccess = () => late.push(() => { its.result = r.result; its.onsuccess?.(); }); else setTimeout(() => its.onerror?.());
       return its;
     } as typeof real;
     return true;
+  },
+  /** every reading that waits is answered: how many */
+  readNow: () => { const l = late.splice(0); for (const f of l) f(); return l.length; },
+  waiting: () => late.length,
+  gone: () => gone,
+  /** the page's clock stands still: what it sets for a second or more from now on runs only as pass() reaches it */
+  still() {
+    const real = realTimeout = window.setTimeout;
+    window.setTimeout = ((f: () => void, ms = 0, ...a: unknown[]) => { if (ms < 1000) return real.call(window, f, ms, ...a); timers.push({ at: clock + ms, run: f }); return real.call(window, () => {}, 0); }) as typeof setTimeout;
+    return true;
+  },
+  /** that clock goes on by `ms` (what the page sets after this is the browser's own again): how many timers that ran */
+  pass(ms: number) {
+    if (realTimeout) { window.setTimeout = realTimeout; realTimeout = null; }
+    clock += ms;
+    const due = timers.filter((t) => t.at <= clock); timers = timers.filter((t) => t.at > clock);
+    for (const t of due) t.run();
+    return due.length;
   },
   /** the next time this page has looked at the global copy and goes on to change or delete it: first, as another tab, a note
    *  is written to it ("writes"), or it's deleted ("deletes") */

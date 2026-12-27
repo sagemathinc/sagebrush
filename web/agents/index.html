@@ -418,6 +418,7 @@
   .artifact-card small { display: block; color: var(--muted); font-size: 12px; }
 
   #log .marker { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; margin: 14px 0; }
+  #log .marker > span { min-width: 0; overflow-wrap: anywhere; }
   #log .marker::before, #log .marker::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
   .status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 7px; margin-top: 6px; }
   .status details.meta { display: inline; }
@@ -1081,6 +1082,7 @@
   .doc img { max-width: 100%; height: auto; }
   .place-head .place-note { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/1.15 system-ui, sans-serif; } .place-note:not(:empty)::before { content: "· "; }
   .place-view { position: relative; } .code-wrap { position: relative; }
+  .code-view { position: relative; }
   .place-lines { position: absolute; left: 0; right: 0; background: rgba(255,214,0,.22); border-left: 3px solid #e0b400; pointer-events: none; }
   .place-offline { padding: 24px; color: var(--muted); }
   .host-reload, .host-dl { font: inherit; font-size: 12px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; cursor: pointer; }

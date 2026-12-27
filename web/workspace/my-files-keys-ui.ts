@@ -164,6 +164,9 @@ function wrong(e: unknown): string {
   }
 }
 
+/** What the questions need of My files; a page that runs none gives a stand-in (cloud-boot.ts bootAsker). */
+export type KeysHost = Pick<MyFiles, "onChange" | "unlock" | "recheck" | "clear" | "lookOther" | "useHere"> & { readonly view: Pick<MyFilesView, "state" | "need" | "vid" | "pending" | "other"> };
+
 /** Why a dialog opens: the person chose it, nobody did, or it is this tab's whatever another one asks. */
 type How = "chosen" | "auto" | "here";
 
@@ -176,6 +179,7 @@ export class KeysUI {
   private readonly subs = new Set<() => void>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private asking = false;
+  private stopped = false;
   /** the browsers that wait, answered or put off here */
   private readonly answered = new Set<string>();
   private code: { has: string[]; left: string[] } | null = null;
@@ -184,12 +188,14 @@ export class KeysUI {
   private sheet = false;
   private seen: Device | null = null;
 
-  constructor(private readonly mf: MyFiles, private readonly keys: DriveKeys, private readonly email = "") {
+  /** `busy`: the page has something of its own open, and isn't asked about a new browser over it. */
+  constructor(private readonly mf: KeysHost, private readonly keys: DriveKeys, private readonly email = "", private readonly busy: () => boolean = () => false) {
     keys.onChange(() => { void this.known(); this.changed(); });
     mf.onChange((v) => { this.changed(); this.offer(v); });
     this.timer = setInterval(() => void this.look(), KEYS_UI.askMs);
-    document.addEventListener("visibilitychange", () => { void this.look(); if (mf.view.need === "others") this.offer(mf.view); });
+    document.addEventListener("visibilitychange", this.looked);
   }
+  private readonly looked = () => { void this.look(); if (this.mf.view.need === "others") this.offer(this.mf.view); };
   onChange(f: () => void): () => void { this.subs.add(f); return () => this.subs.delete(f); }
   private changed() { for (const f of this.subs) try { f(); } catch (e) { console.warn("my files:", e); } }
 
@@ -233,7 +239,7 @@ export class KeysUI {
       this.changed();
       // (an approval that was under way as a page closed)
       await d.resumeEnrollments();
-      await this.held(d);
+      if (!this.stopped && !this.busy()) await this.held(d);
     } catch (e) { console.warn("my files: keys", e); }
   }
 
@@ -253,7 +259,7 @@ export class KeysUI {
   }
   private async run(title: string, f: (b: Box) => Promise<void>, how: How): Promise<void> {
     const run = async (f: (b: Box) => Promise<void>) => {
-      if (this.box) return;
+      if (this.box || this.stopped) return;
       const b = this.shown(new Box(title));
       try { await f(b); } catch (e) {
         if (codeOf(e) !== "cancelled") {
@@ -269,7 +275,7 @@ export class KeysUI {
 
   /** The first time My files can't open here, asked at once; after Not now, the notice keeps it. (Which other browsers
    *  stay, whenever it isn't said: it has no Not now) */
-  private offer(v: MyFilesView) {
+  private offer(v: KeysHost["view"]) {
     if (v.need === "others" && v.state === "locked" && document.visibilityState === "visible") return void this.choose("auto");
     if (this.offered || v.state !== "locked" || !v.need || document.visibilityState !== "visible") return;
     const f = { setup: () => this.setUp("auto"), approve: () => this.approve("auto") }[v.need as "setup"];
@@ -636,7 +642,7 @@ export class KeysUI {
   // ---- a new browser, answered from this one
   /** Whether a browser waits to be answered: looked at while the page is seen, and asked about in one tab. */
   private async look() {
-    if (this.asking || this.box || document.visibilityState !== "visible" || navigator.onLine === false) return;
+    if (this.asking || this.box || this.busy() || document.visibilityState !== "visible" || navigator.onLine === false) return;
     this.asking = true;
     try {
       // (a tab that opened offline, or doesn't sync, may not have looked for its keys yet)
@@ -645,8 +651,16 @@ export class KeysUI {
       // (in with the recovery code: which of the others stay is said first)
       if (!d || (await this.keys.undecided())) return;
       const s = this.newest(await this.waiting(d));
-      if (s) await this.answer(d, s);
-    } catch (e) { console.warn("my files: keys", e); } finally { this.asking = false; }
+      if (!s) return;
+      // (the server's chain is still this account's: a page that hasn't heard yet that another account is signed in now would
+      //  ask about that one's browser)
+      await d.chain(true);
+      if (!this.stopped && !this.box && !this.busy()) await this.answer(d, s);
+    } catch (e) {
+      console.warn("my files: keys", e);
+      // (reset here, and perhaps approved again since: the keys this browser has now are taken)
+      if (codeOf(e) === "no_device") await this.mf.recheck().catch((x) => console.warn("my files: keys", x));
+    } finally { this.asking = false; }
   }
   /** The browsers that wait; and when the account's browsers changed since this one read them, whether it is still one. */
   private async waiting(d: Device): Promise<string[]> {
@@ -954,7 +968,14 @@ export class KeysUI {
     return did === yes;
   }
 
-  stop() { if (this.timer) clearInterval(this.timer); this.timer = null; this.box?.end(); }
+  /** Nothing is asked any more, and what is being asked is over. */
+  stop() {
+    this.stopped = true;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    document.removeEventListener("visibilitychange", this.looked);
+    this.box?.end();
+  }
 }
 
 type Sheet = { code: string; site: string; account: string; date: string };
