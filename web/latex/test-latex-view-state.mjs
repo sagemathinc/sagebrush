@@ -181,6 +181,26 @@ try {
   check(src0?.line > 10 && JSON.stringify(k3.src) === JSON.stringify(src0) && k3.preview?.anchor > 0 && top.off <= 4 && top.sel === src0.sel, `tex: read as the document alone, the source's place stays kept, and is there when the source is shown (${JSON.stringify({ src0, k3, top })})`);
   await t.close();
 
+  // ---- the parts not seen yet stand about as high as they are, so what comes into view after a scroll stays where it is,
+  // and the scrollbar says how long the document is: short paragraphs, code, and slides, whose shape is known
+  const paras = Array.from({ length: 200 }, (_, k) => `Paragraph ${k} says $x_{${k}}^2+y=z$ and some words more, so that it takes a line or two of the page to read.`).join("\n\n");
+  const code1 = Array.from({ length: 20 }, (_, k) => `\\begin{verbatim}\n${"x = 1\n".repeat(5 + k % 20)}\\end{verbatim}\n\nAfter ${k}.`).join("\n\n");
+  for (const [what, cls, body, most] of [["200 short paragraphs", "article", paras, 5], ["code between words", "article", code1, 200],
+    ["120 uneven slides", "beamer", Array.from({ length: 120 }, (_, k) => `\\begin{frame}{Slide ${k}}${"Some words of this slide, more on some than on others. ".repeat(k * 7 % 11)}\\end{frame}`).join("\n"), 5]]) {
+    const src = `\\documentclass{${cls}}\n\\begin{document}\n${body}\n\\end{document}\n`;
+    t = await open(site); await until(t, "!!window.sagebrush?.workspace");
+    const f = await t.ev(`window.sagebrush.workspace.create("/${what.replace(/ /g, "-")}.tex", { content: new TextEncoder().encode(${JSON.stringify(src)}) }).then((e) => e.fid)`);
+    await t.goto(urlOf(f));
+    await until(t, `performance.getEntriesByName("tex-paint").length > 0`); await sleep(500);
+    const walk = await t.ev(`(async () => { const r = document.querySelector(".tex-right"), f = () => new Promise((x) => requestAnimationFrame(() => setTimeout(x, 30))), parts = [...document.querySelectorAll(".tex-preview .ch:not([hidden])")], from = r.scrollHeight;
+      let jumps = 0;
+      for (let k = 1; k <= 15; k++) { r.scrollTop = (r.scrollHeight - r.clientHeight) * (1 - k / 16); await f(); const top = r.getBoundingClientRect().top, c = parts.find((x) => x.getBoundingClientRect().top >= top) ?? parts.at(-1), y = () => c.getBoundingClientRect().top, a = y(); for (let i = 0; i < 4; i++) await f(); jumps = Math.max(jumps, Math.abs(y() - a)); }
+      for (const p of document.querySelectorAll(".tex-preview .pc")) p.style.contentVisibility = "visible"; await f();
+      return { parts: parts.length, from, is: r.scrollHeight, jumps: Math.round(jumps) }; })()`);
+    check(walk.parts >= 20 && walk.from < walk.is * 1.5 && walk.from > walk.is / 1.5 && walk.jumps <= most, `tex: ${what}: as high from the start, about, as once seen, and what is in view stays there (${JSON.stringify(walk)})`);
+    await t.close();
+  }
+
   // the view chunk unreachable: the editor opens and works as before, nothing put back, no error
   t = await open("about:blank");
   await t.send("Network.setBlockedURLs", { urls: ["*sagebrush-latex-view.js*"] });

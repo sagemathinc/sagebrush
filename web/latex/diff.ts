@@ -1,5 +1,6 @@
 // What changed between two renders of a document, as lists of chunks (the worker's reply, worker.ts), and what a chunk out
 // of sight is shown as till it's drawn (editor.ts). Pure: test-latex-diff.mjs.
+import { tall } from "./split";
 
 /** One change: at `from` in the old list, `drop` chunks go, and the new list's `n` from `at` on come. */
 export type Change = { from: number; drop: number; at: number; n: number };
@@ -54,10 +55,7 @@ const ENTITY: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', 
 /** A chunk's words, for the page to hold in its place till it's drawn (found by the browser's own find, read by a screen
  *  reader), and about how many pixels high it will be, at the page's usual width. */
 export function asWords(html: string): { t: string; px: number } {
-  // (a formula set apart, a picture, a row of a table: each its own height)
-  const count = (re: RegExp) => (html.match(re) ?? []).length;
-  const maths = count(/class="dmath/g), rows = count(/<tr[ >]/g), pics = count(/<(?:img|svg)[ >]/g) - count(/class="hide-tail/g), heads = count(/<h[1-4][ >]/g);
   const t = html.replace(/<math[\s>][^]*?<\/math>|<svg[\s>][^]*?<\/svg>/g, "").replace(/<\/(?:div|p|li|tr|h\d)>/g, " ").replace(/<[^>]*>/g, "")
     .replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (m, d, x, n) => (d || x ? String.fromCodePoint(Math.min(0x10ffff, d ? +d : parseInt(x, 16))) : ENTITY[n] ?? m)).replace(/\s+/g, " ").trim();
-  return { t, px: Math.max(24, Math.round(Math.ceil(t.length / 90) * 27 + maths * 45 + rows * 12 + Math.max(0, pics) * 60 + heads * 40)) };
+  return { t, px: tall(html) };
 }
