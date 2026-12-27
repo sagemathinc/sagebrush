@@ -2230,7 +2230,6 @@ const st1 = (fn) => function (nodes, i, ctx, flow) {   // a style command with o
   this.group(a, c2, flow); return j;
 };
 const decl = (fn) => function (nodes, i, ctx) { fn(ctx.st); return i; };
-const box = (render) => function (nodes, i, ctx, flow) { return render.call(this, nodes, i, ctx, flow); };
 const setTo = function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i), [, j2] = this.arg(nodes, j); this.setLen(ctx, this.str(a).trim(), { bad: this.csName(nodes[i]) ?? "settowidth" }); return j2; };
 const arith = function (nodes, i, ctx) {
   let k = i + 1; while (this.isSp(nodes[k])) k++;
@@ -2367,45 +2366,6 @@ const CMDS = {
   fbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox">' + this.inline(a, this.inBox(ctx)) + "</span>", ctx.st); return j; },
   frame: function (nodes, i, ctx, flow) {
     if (this.cls === "beamer" && beamer) { const [a, j] = this.arg(nodes, this.opt(nodes, this.spec(nodes, i))[1]); this.frame(a, ctx, flow); return j; } const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox frame">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
-  shadowbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox shadow">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
-  doublebox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox double">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
-  ovalbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox oval">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
-  Ovalbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox oval">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
-  makebox: box(function (nodes, i, ctx, flow) { return this.makebox(nodes, i, ctx, flow, false); }),
-  // saved boxes (the correctness review's digest, gap 3: they were dropped, silently): \sbox{\name}{text}, \savebox{\name}[width][pos]{text}
-  // (as \makebox), and lrbox (the environments) kept, and \usebox{\name} shows the box; one never saved shows nothing,
-  // as TeX's empty box, and check says so
-  sbox: function (nodes, i, ctx) { const [a, j0] = this.arg(nodes, i), [b, j] = this.arg(nodes, j0); this.saveBox(a, () => this.inline(b, ctx)); return j; },
-  savebox: function (nodes, i, ctx) { const [a, j0] = this.arg(nodes, i); let j = j0; this.saveBox(a, () => { const f = new Flow(true); j = this.makebox(nodes, j0, ctx, f, false); return f.inlineHtml(); }); return j; },
-  usebox: function (nodes, i, ctx, flow) {
-    const [a, j] = this.arg(nodes, i), b = this.boxes.get(this.boxName(a));
-    if (!b) { this.problem("box", "\\usebox of a box not saved: " + this.boxName(a)); return j; }
-    // (every copy within one budget, BOX_MAX, checked before it's made: a box copied into a box, again and again, would
-    //  double each time (the correctness review, BOX653-EXPAND-1); its SageTeX items too, each once in the box (a box doubled into itself
-    //  with no HTML still doubled them, BOX653-EXPAND-1's residual); past it, left out, said once)
-    const cost = boxCost(b);
-    if (!fitsBoxes(this.boxUsed, cost)) { if (!this.boxOver) { this.boxOver = true; this.problems.push({ kind: "box", name: "saved boxes left out from here on: over the budget for their copies", at: this.lastPos }); } return j; }
-    this.boxUsed += cost;
-    // (its SageTeX seen as where it's used is: shown in the body, held in a field or another box until those are, never
-    //  in the preamble (the hardening review, BOX653-SAGE-CAPTURE-1))
-    for (const k of b.keys) this.sageSeen(k);
-    flow.html(b.h, ctx.st); return j;
-  },
-  framebox: box(function (nodes, i, ctx, flow) { return this.makebox(nodes, i, ctx, flow, true); }),
-  parbox: function (nodes, i, ctx, flow) {
-    let j = i, o, pos = "c", h = null, ipos = null;
-    [o, j] = this.opt(nodes, j); if (o) pos = this.str(o).trim()[0] || "c";
-    [o, j] = this.opt(nodes, j); if (o) h = this.dim(o, ctx);
-    [o, j] = this.opt(nodes, j); if (o) ipos = this.str(o).trim()[0] || null;
-    const [w, j2] = this.arg(nodes, j); const [a, j3] = this.arg(nodes, j2);
-    const width = this.dim(w, ctx) || "auto";
-    const f = new Flow(false); this.group(a, Object.assign({}, ctx, { boxw: this.boxw(w, ctx), pctw: undefined, st: Object.assign({}, ctx.st, { al: "" }) }), f);
-    const inner = f.finish().join("");
-    const ip = ipos || pos;
-    flow.html('<span class="parbox va-' + esc(pos === "m" ? "c" : pos) + '" style="width:' + width + (h ? ";height:" + h : "") + '"><span class="pbin ip-' + esc(ip === "m" ? "c" : ip) + '">' + inner + "</span></span>", ctx.st);
-    return j3;
-  },
-  raisebox: function (nodes, i, ctx, flow) { const [d, j] = this.arg(nodes, i); let j2 = j, o; [o, j2] = this.opt(nodes, j2); [o, j2] = this.opt(nodes, j2); void o; const [a, j3] = this.arg(nodes, j2); flow.html('<span style="display:inline-block;position:relative;bottom:' + (this.dim(d, ctx, true) || "0") + '">' + this.inline(a, this.inBox(ctx)) + "</span>", ctx.st); return j3; },
   phantom: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="phantom">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
   hphantom: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="phantom hph">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
   vphantom: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="phantom vph">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
@@ -2467,8 +2427,6 @@ const CMDS = {
     this.unknownLength(w, cw); this.unknownLength(h, ch);
     flow.html('<span class="rule" style="width:' + (cw || "0") + ";height:" + (ch || "0") + '"></span>', ctx.st); return j2;
   },
-  symbol: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const c = this.charCode(this.str(a)); if (c !== null) flow.text(String.fromCodePoint(c), ctx.st); return j; },
-  char: function (nodes, i, ctx, flow) { let s = "", j = i + 1; while (j < nodes.length && nodes[j].t === "x" && !isCs(nodes[j].v) && catOf(nodes[j].v) !== CAT.SPACE && /["'`0-9A-Fa-f]/.test(String.fromCodePoint(codeOf(nodes[j].v)))) { s += String.fromCodePoint(codeOf(nodes[j].v)); j++; } if (this.isSp(nodes[j])) j++; const c = this.charCode(s); if (c !== null) flow.text(String.fromCodePoint(c), ctx.st); return j - 1; },
   color: function (nodes, i, ctx) { const [o, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); const c = this.colorOf(this.str(a).trim(), o ? this.str(o) : null); if (c) ctx.st.color = c; return j; },
   textcolor: function (nodes, i, ctx, flow) { const [o, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); const [b, j2] = this.arg(nodes, j); const c = this.colorOf(this.str(a).trim(), o ? this.str(o) : null); const c2 = Object.assign({}, ctx, { st: Object.assign({}, ctx.st, c ? { color: c } : {}) }); this.group(b, c2, flow); return j2; },
   colorbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [b, j2] = this.arg(nodes, j); const c = this.colorOf(this.str(a).trim(), null); flow.html('<span class="cbox"' + (c ? ' style="background:' + c + '"' : "") + ">" + this.inline(b, this.innerCtx(ctx)) + "</span>", ctx.st); return j2; },
@@ -2574,22 +2532,15 @@ for (const f of ["arabic", "roman", "Roman", "alph", "Alph", "fnsymbol"]) CMDS[f
   if (v === undefined || (f !== "arabic" && v < 0) || (/lph$/.test(f) && v > 26)) { this.unk(f, flow, ctx.st); return i; }
   flow.text(labelFill("\\" + f + "*", v), ctx.st); return j;
 };
-Renderer.prototype.makebox = function (nodes, i, ctx, flow, framed) {
-  let j = i, o, w = null, pos = "c";
-  [o, j] = this.opt(nodes, j); if (o) w = this.dim(o, ctx); const wide = w && o;
-  if (o) { const [p, j2] = this.opt(nodes, j); if (p) { pos = this.str(p).trim()[0] || "c"; j = j2; } }
-  const [a, j3] = this.arg(nodes, j);
-  const al = pos === "l" ? "left" : pos === "r" ? "right" : pos === "s" ? "justify" : "center";
-  flow.html('<span class="' + (framed ? "tex-fbox mkbox" : "mkbox") + '" style="' + (w ? "width:" + w + ";" : "") + "text-align:" + al + '">' + this.inline(a, this.inBox(ctx, wide)) + "</span>", ctx.st);
-  return j3;
-};
 // (the lengths' code, engine/lengths.mjs, is a chunk too, installed by the host (installLengths) as the tables' is: a
 //  document's own lengths, sums and expressions of them, \kern's and \hskip's amounts and the assignments. Until then such
 //  a length is none, an assignment not read, and the render says it needs it (needLengths). A number and a unit, or a share
-//  of the line, is read here)
-export function installLengths(m) { m.install(Renderer.prototype, { CMDS, LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim }); }
+//  of the line, is read here. So are the boxes with a width or a place of their own, \makebox, \parbox, \raisebox,
+//  \shadowbox and the like, saved boxes and \char: BOXED)
+export function installLengths(m) { m.install(Renderer.prototype, { CMDS, LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim, esc, Flow, boxCost, fitsBoxes }); }
 Object.assign(Renderer.prototype, {
   setLen() {}, boxw() {}, gapRunin(s, ctx, was) { if ((s.match(/\\[A-Za-z@]+/g) ?? []).some((n) => this.lenNames.has(n))) this.needLengths = true; return was; }, dimText(s) { this.needLengths = true; return cssDim(s); }, theLen() { this.needLengths = true; return ""; },
+  boxed(nm, nodes, i) { this.needLengths = true; return i; }, makebox(nodes, i) { this.needLengths = true; return i; }, unknownLength(a, css) { if (!css && /\\/.test(typeof a === "string" ? a : this.str(a))) this.needLengths = true; },
   lengthAssign(nodes, i) { this.needLengths = true; return i; }, dimen(nodes, i) { this.needLengths = true; return ["", i]; },
 });
 // (a length for CSS, from its text. abs: a height or the like, where CSS has no share of the line)
@@ -2600,23 +2551,7 @@ Renderer.prototype.dim = function (a, ctx, abs) {
 // (the context of a box as wide as its text, \fbox's and \raisebox's, or of one of its own width, \makebox[w]'s: \linewidth
 //  is still the line's)
 Renderer.prototype.inBox = function (ctx, w) { return Object.assign(this.innerCtx(ctx), { pctw: (w && this.boxw(w, ctx)) || "none" }); };
-// (a length register given as an amount, \kern\parindent or \hspace{\parindent}: the preview doesn't keep registers'
-//  values, so the register is said, as it was before such registers went quiet in the text, and the space is none)
-// (\hspace{\parindent}, \vspace{-\baselineskip}: an amount the preview can't size, a register other than the widths
-//  cssDim knows, said; a written amount it can't read stays as before)
-Renderer.prototype.unknownLength = function (a, css) {
-  if (css) return;
-  const m = /^[-+\s]*(?:[0-9.]+\s*|\\numexpr[-\s\d]+\\relax\s*)?\\([A-Za-z@]+)\s*(?:(?:\\relax|plus|minus)[^]*)?$/i.exec(typeof a === "string" ? a : this.str(a));
-  if (m && LENGTHS.has(m[1])) this.problem("command", m[1]);
-};
-Renderer.prototype.charCode = function (s) {
-  s = s.trim(); let m;
-  if ((m = /^"([0-9A-Fa-f]+)$/.exec(s))) return parseInt(m[1], 16) <= 0x10ffff ? parseInt(m[1], 16) : null;
-  if ((m = /^'([0-7]+)$/.exec(s))) return parseInt(m[1], 8);
-  if ((m = /^`\\?(.)$/u.exec(s))) return m[1].codePointAt(0);
-  if ((m = /^([0-9]+)$/.exec(s))) return parseInt(m[1], 10) <= 0x10ffff ? parseInt(m[1], 10) : null;
-  return null;
-};
+for (const nm of ["makebox", "framebox", "parbox", "raisebox", "shadowbox", "doublebox", "ovalbox", "Ovalbox", "sbox", "savebox", "usebox", "symbol", "char"]) CMDS[nm] = function (nodes, i, ctx, flow) { return this.boxed(nm, nodes, i, ctx, flow); };
 Renderer.prototype.colorOf = function (name, model) {
   if (model) return this.parseColor(model.trim(), name);
   if (Object.hasOwn(this.colors, name)) return this.colors[name];

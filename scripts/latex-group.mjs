@@ -97,8 +97,9 @@ export const LATEX_LAZY_CAPS = {
   INTERNALS: kib("the LaTeX programming commands chunk", 10, 4),
   // (the astronomy journal abbreviations' text, engine/journals.mjs: fetched when a document uses one)
   JOURNALS: kib("the LaTeX journal abbreviations chunk", 3, 1),
-  // (lengths of the document's own, expressions and \kern's, engine/lengths.mjs: fetched when a document has one)
-  LENGTHS: kib("the LaTeX lengths chunk", 10, 5),
+  // (lengths of the document's own, expressions and \kern's, boxes with a width, saved boxes and \char,
+  //  engine/lengths.mjs: fetched when a document has one)
+  LENGTHS: kib("the LaTeX lengths chunk", 14, 7),
   // (the lists' options, engine/lists.mjs: enumitem's and enumerate's labels, resume and series, calc's expressions:
   //  fetched when a document loads one of them)
   LISTS: kib("the LaTeX lists chunk", 32, 13),

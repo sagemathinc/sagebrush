@@ -244,6 +244,9 @@ try {
       const r = await ask({ text: doc(b) });
       check("lengths-" + name, r?.ok && !probs(r).length && want.every((w) => html(r).includes("width:" + w + ".00pt")), { problems: probs(r), h: html(r).slice(0, 500) });
     }
+    // (so are the boxes with a width of their own, saved boxes and \char; minipage isn't: lengths-not-needed)
+    const boxed = await ask({ text: doc("\\newsavebox{\\q}\\sbox{\\q}{In}\\usebox{\\q}\\makebox[2cm][r]{M}\\parbox{3cm}{P}\\raisebox{2pt}{R}\\char65") });
+    check("lengths-boxes", boxed?.ok && !probs(boxed).length && /In.*width:56\.91pt;text-align:right">M.*class="parbox.*>P.*bottom:2\.00pt">R.*A/s.test(html(boxed)), { problems: probs(boxed), h: html(boxed).slice(0, 700) });
     const failed = await ask({ text: doc(L("\\newlength")) }, { fail: [file] });
     check("lengths-failed", failed?.ok && missing(failed) === 1 && /The document's lengths could not be loaded \(HTTP 404\)/.test(html(failed)) && />x<\/td>/.test(html(failed)), { problems: probs(failed), h: html(failed).slice(0, 500) });
     const plain = await ask({ text: doc("\\setlength{\\parindent}{0pt}\\setlength{\\tabcolsep}{4pt}\\rule{.5\\linewidth}{1pt}\\vspace{2ex}\\hspace*{1em}\\begin{minipage}{5cm}a\\end{minipage}\\begin{tabular}{p{.5\\textwidth}}b\\end{tabular}") }, { fail: [file] });
