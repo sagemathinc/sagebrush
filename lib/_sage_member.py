@@ -245,6 +245,8 @@ def polynomial_member(R, x, B=None):
         (True, False, True)
         sage: QQ[['x']].gen() in QQ['x'], QQ['x,y'](2) in GF(5)['x,y'], ZZ['x,y'](2) in GF(5)['x,y']
         (True, False, True)
+        sage: u = QQ[['x']].gen(); u + O(u^2) in QQ['x'], u/2 + O(u^2) in ZZ['x'], u + O(u^2) in QQ['x,y']
+        (True, False, False)
         sage: x = SR.var('x'); x in QQ['x,y'], (x == 1) in QQ['x,y'], (x == 1) in QQ['x']['y']
         (True, False, False)
     """
@@ -296,7 +298,8 @@ def polynomial_member(R, x, B=None):
         c = _series_value(x)
         if not x._R._laurent and _names_of(c) == _names(R):
             return polynomial_member(R, c, B)
-        if x._R is B or x._R._laurent or x._prec is not None or x._R._name not in _names(R) or _is_a(x._R._base(0), _POLYNOMIALS_SERIES):
+        # (x + O(x^2) equals x: with an error term it is in the ring of its variable as its known terms are)
+        if x._R is B or x._R._laurent or x._prec is not None and (several or _names(R) != {x._R._name}) or x._R._name not in _names(R) or _is_a(x._R._base(0), _POLYNOMIALS_SERIES):
             return x in B
         if _characteristic(x) and B is not _ZZ[0] and not _ring_characteristic(B):
             return False
