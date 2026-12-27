@@ -991,27 +991,32 @@ if (part("1")) {
   const th = await slowCase(990, "h");
   ok(th.c.outcome === "done" && th.c.sends_in_protected === 1 && th.c.decision_to_end_ms <= 125_200 && th.wr.every((r) => r.ok) && th.afterW >= 2, `D4 r2, the handoff: a queued call reaching the front at decision + 9.9 s waits for the protected part (${JSON.stringify({ decision_to_end: th.c.decision_to_end_ms, sends: th.c.sends_in_protected, after: th.afterW })})`);
   // the correctness review's D4-2 trace (D4 r3 §4, the weaker guarantee): six retained assignment tickets (120 s each) wait out a hold
-  // of ≈ 5 s, then run one at a time, each ≈ 28 s (below the 30 s deadline): the fifth ticket expires DURING its call
+  // of ≈ 5 s, then run one at a time, each ≈ 26 s (below the 30 s deadline): the fifth ticket expires DURING its call
   // (which commits: definitive), the sixth AT THE FRONT (409 ticket_expired); the sixth's operation restarts with a new
   // ticket, and every operation's effect lands exactly once
-  await seam({ scale: 50, bucket: "reset" });
+  // (the gate's clock runs as real time does, and the test moves it on by 24 s in each call, once that has begun: how fast
+  // this machine is doesn't count, so long as 2 s are enough to see the fifth begin, and 19 s for all else)
+  await seam({ scale: 1, skew: 0, bucket: "reset" });
   const lease0 = (await q("SELECT until FROM sweep_lease")).until;
   const bump = [{ sql: "UPDATE sweep_lease SET until = until + 1 WHERE one = 1" }];
   const six = [];
   for (let i = 0; i < 6; i++) six.push(await issR("assignment", `d42-${i}`));
   await seam({ hold: true });
   const doneAt = [];
-  const runs = six.map((t, i) => cgate("write", t.id, bump).then((o) => ((doneAt[i] = Date.now()), o)));
+  let ahead = 5000;
+  const runs = six.map((t, i) => cgate("write", t.id, bump).then((o) => ((doneAt[i] = Date.now() + ahead), o)));
   await sleep(20);
-  await seam({ skew: 5000, seam: { op: "delay", ms: 560, count: 6, writes_only: true } });
-  // (the gate's clock at the release: ×50 from here, so each completion's gate time follows from its real time)
-  const rel = await gstate();
-  const relReal = Date.now(), relGate = rel.probe_meta.now;
+  await seam({ skew: ahead, seam: { op: "delay", ms: 2000, count: 6, writes_only: true } });
+  const sends0 = (await gstate()).sends;
   await seam({ hold: false });
+  for (let begun = 0, end = Date.now() + 60_000; begun < 5 && Date.now() < end; await sleep(20)) {
+    const n = Math.min(5, (await gstate()).sends - sends0);
+    if (n > begun) await seam({ skew: (ahead = 5000 + 24_000 * (begun = n)) });
+  }
   const outs = await Promise.all(runs);
   const tk = (await gstate()).tickets;
   await seam({ skew: 0, scale: 1, clear_seam: true });
-  const gateDone = (i) => relGate + (doneAt[i] - relReal) * 50;
+  const gateDone = (i) => doneAt[i];
   const expiresOf = (i) => tk.find((x) => x.id === six[i].id)?.expires ?? 0;
   const atFront = outs.filter((o) => !o.ok && o.code === "ticket_expired").length;
   const during = outs.filter((o, i) => o.ok && gateDone(i) > expiresOf(i)).length;
