@@ -208,6 +208,21 @@ await part("validation, PRs, repos, files", async () => {
     ok(again.delivered.length === 1 && /after restart/.test(again.delivered[0].text) && !/\bold\b/.test(again.delivered[0].text), "killed immediately after arming: the first append is still noticed", again.delivered);
     again.ws.stop();
   }
+  {
+    const path = join(work, "rotated.log");
+    const start = t;
+    writeFileSync(path, "");
+    const { ws, delivered } = harness("rotated-away");
+    ws.add("c", { kind: "file", path: "/rotated.log" });
+    for (let i = 0; i < 13; i++) { appendFileSync(path, "event-" + i + "\n"); ws.tick(); }
+    await settle();
+    renameSync(path, path + ".1");
+    t += 3_600_000;
+    ws.tick(); await settle();
+    ok(delivered.length === 2 && /event-12/.test(delivered[1].text), "a line already waiting goes when the hour rolls even if the log has rotated away");
+    t = start;
+    ws.stop();
+  }
   // ---- reminders, files
   {
     const { ws, delivered } = harness("time");
