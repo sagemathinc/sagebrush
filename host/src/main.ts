@@ -439,7 +439,7 @@ export function startHost(o: HostOptions) {
         clones?.cleared(chat); imports?.forget(chat); compacted(chat); },
       onEnded: (chat) => ends?.ended(chat),
       onRemoving: (chat, had) => messages?.keepHad(chat, had),
-      onRemove: (chat) => { ends?.forget(chat); chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); tell.forget(chat); standing.forget(chat); runsSaid.delete(chat); runsGiven.delete(chat); coordination.forget(chat); givenTo.delete(chat); clones?.forget(chat); imports?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); jobs?.forget(chat); boards?.forget(chat); },
+      onRemove: (chat) => { ends?.forget(chat); chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); tell.forget(chat); standing.forget(chat); runsSaid.delete(chat); runsGiven.delete(chat); coordination.forget(chat); givenTo.delete(chat); clones?.forget(chat); imports?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); jobs?.forget(chat); boards?.forget(chat); endpoint.forget(chat); },
       log,
     });
     registerChatTools(tools, chats);

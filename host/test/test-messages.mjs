@@ -31,6 +31,15 @@ try {
   const [a, b, c] = [await mk("docs"), await mk("tests"), await mk("loner")];
   const tool = (chat, name, args) => H.tools.call(chat, name, args);
 
+  // ---- a chat that is removed: its token isn't kept
+  {
+    const gone = await mk("gone"), forget = H.endpoint.forget, letGo = [];
+    H.endpoint.tokenFor(gone); H.endpoint.forget = (chat) => { letGo.push(chat); forget(chat); };
+    const r = await client.call("chat.remove", { conversation: gone });
+    H.endpoint.forget = forget;
+    ok(!r.error && !H.chats.ids().includes(gone) && letGo.join() === gone, "a chat removed: the host lets go of its token, and of no other's", { r, letGo });
+  }
+
   // ---- handles and tags: the person's
   ok(/no agent @x\b|there's no one to write to/.test((await tool(a, "send_message", { to: "x", text: "hi" })).text) && H.messages.handleOf(a) === "docs", "a name from the moment it's made, but nobody to write to yet", H.messages.handleOf(a));
   ok((await client.call("messages.set", { conversation: a, handle: "lite-docs", tags: ["landing"] })).result?.agent?.handle === "lite-docs", "messages.set: a handle and tags, from a paired device");
