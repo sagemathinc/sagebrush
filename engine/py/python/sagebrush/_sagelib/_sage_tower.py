@@ -649,6 +649,28 @@ class _TowerPolynomial:
                     den = den.lcm(d)
         return (self if den == 1 else self * den), den
 
+    def denominator(self):
+        """The least common multiple of the coefficients' denominators, 1 if they are polynomials.
+
+        EXAMPLES::
+
+            sage: X = QQ['s']['x,y'].gen(); z = QQ['s,x,y,z'].gen(3); f = (1/X + z)*z + 1/(X + 1); f.denominator(), f.numerator()
+            (x^2 + x, (x^2 + x)*z^2 + (x + 1)*z + x)
+            sage: y = Frac(ZZ['x'])['y'].gen(); h = y/(2*ZZ['x'].gen()) + 1/3; h.denominator(), h.numerator(), y.denominator()
+            (6*x, 3*y + 2*x, 1)
+        """
+        return self._clear_denominators()[1]
+
+    def numerator(self):
+        """The polynomial times its denominator, in the same ring.
+
+        EXAMPLES::
+
+            sage: y = QQ['x']['y'].gen(); (y/2 + 1).numerator(), (y/QQ['x'].gen() + 1).numerator()
+            (1/2*y + 1, y + x)
+        """
+        return self._clear_denominators()[0]
+
     def _flat_value(self):
         F = self._ring._flat_ring()
         f, d = self._clear_denominators()

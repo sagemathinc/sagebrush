@@ -508,6 +508,12 @@ def _paired(a, b, op, reverse=False):
         T = n.parent()
         if type(n).__name__ == type(m).__name__ == "_TowerPolynomial" and getattr(T._inner, "is_integral_domain", bool)():
             return (a if T is a._num.parent() else FractionFieldElement(n, T(a._den))), FractionFieldElement(m, T(1), False)
+        t = _met(a, b, op, reverse)
+        if t is not None:
+            return t
+        if type(b).__name__ in _MEET:
+            # (n and m are in a ring of another kind, with a's variables and b's: not b with its variable renamed)
+            return n / a._den._pair(b, op)[0], m
     if _tower(a) or _tower(b):
         # (a fraction and a nested polynomial: that one's own arithmetic)
         return a, None if isinstance(a, FractionFieldElement) and type(b).__name__ == "_TowerPolynomial" and not _tower(a) else a._coerce(b)
@@ -823,6 +829,28 @@ def _only_converts(o, R):
     ff = _sys.modules.get("_sage_ff")
     return (name == "pAdicCappedRelativeElement" or ff is not None and isinstance(o, ff.IntegerMod)
             or ring == "PolynomialRing_" and name in ("Polynomial_nf", "PolynomialInexact", "AlgebraicNumber", "AlgebraicReal"))
+
+
+def _another_variable(o, R):
+    """Whether o is a polynomial in a variable that is not the one of R, nor in a ring that R's coefficients come from:
+    R(o) would read it as R's.
+
+    EXAMPLES::
+
+        sage: x = QQ['x'].gen(); y = SR['y'].gen(); R = QQ['x']['y']
+        sage: from _sage_frac import _another_variable; _another_variable(y, SR['x']), _another_variable(x, R), _another_variable(R.gen(), R)
+        (True, False, False)
+    """
+    from _sage_mpoly import _coerces_into, _univariate_ring
+    S = _univariate_ring(o)
+    if S is None or str(S.variable_name()) == str(R.variable_name()):
+        return False
+    if R.base_ring() is _sa().SR:
+        return S.base_ring() is _sa().SR  # (y of QQ['y'] is a constant of SR)
+    try:
+        return not _coerces_into(S, R)
+    except NotImplementedError:
+        return True
 
 
 def _foreign_nf_operand(o, R):
@@ -1143,6 +1171,8 @@ class FractionFieldElement:
         if _only_converts(o, R) or _foreign_nf_operand(o, R) or isinstance(o, _sa()._Expr) and R.base_ring() is not _sa().SR:
             # (a symbolic o is no element of R, whose conversion would read any one symbol as the variable: the
             # two meet in SR, or nowhere; over SR it is a constant)
+            return None
+        if _another_variable(o, R):
             return None
         try:
             return FractionFieldElement(R(o), R(1), False)

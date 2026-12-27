@@ -92,6 +92,11 @@
   "owner": "multivariate polynomials",
   "reason": "a doctest's expected output: Sage's own TypeError"
  },
+ "lib/_sage_frac.py :: _another_variable :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question whether a ring maps to another is answered 'no'; refuses nothing"
+ },
  "lib/_sage_frac.py :: _paired :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "multivariate polynomials",
