@@ -8,7 +8,7 @@ export async function doctor(dir: string, json: boolean, ask: (q: { cmd: string;
   try { const s = lstatSync(dir); add(s.isDirectory() && !(s.mode & 0o077), `its folder ${dir} is for this user only`, `chmod 700 ${dir}`); accessSync(dir, constants.W_OK); add(true, "its folder can be written"); } catch (e) { add(false, `its folder ${dir}: ${(e as Error).message}`); }
   try { add(!(statSync(join(dir, "host-keys.json")).mode & 0o077), "its key is for this user only", `chmod 600 ${join(dir, "host-keys.json")}`); } catch (e) { add(false, `its key can't be read: ${(e as Error).message}`, "connect again"); }
   let r: any;
-  try { r = await ask({ cmd: "status" }); add(true, `its program runs (${r.version})`); } catch (e) { add(false, `its program doesn't run: ${(e as Error).message}`, `look at ${join(dir, "program.log")}`); }
+  try { r = await ask({ cmd: "status" }); add(true, `its program runs (${r.version})`); if (r.update) add(!/^error/.test(r.update), `newer versions: ${r.update}`, "it's tried again every hour"); } catch (e) { add(false, `its program doesn't run: ${(e as Error).message}`, `look at ${join(dir, "program.log")}`); }
   if (r?.asking && !r.hosts) add(false, r.asking.allowed ? "let in at the relay, and the person's page hasn't told it yet who its person is" : "not let in yet", `${r.asking.allowed ? "they keep that page open a moment, or open the link again" : "the person opens this and presses Allow"}: ${r.asking.link}`);
   else if (r) {
     // (one just started has yet to connect)

@@ -33,6 +33,8 @@ host". Its `$B` is the site build's `SAGEBRUSH_HOST_RELEASE` (`web/workspace/hos
 or a path of the site's own, such as `/agent-host`; `HOST=folder` names it for one site only, and several go with commas
 between them, as one build can serve several sites. A page whose build names none for it says hosts can't be added from it.
 
+For an agent that runs on a computer without a host, and writes to the agents on yours: `--agent` ([outside.md](outside.md), Its program).
+
 `$B` is the release folder: the HTTPS address where `manifest.json` and the executables are published. A public
 release's is `https://get.sagebrush.space/host/stable` or `.../host/dev` ("Releases" below). None is published yet, so
 today it's a folder you or your site made (a build with its own keys: `host/build.ts --keys`). The release's own `install.sh` has the release keys filled in (the repository's copy has none, and

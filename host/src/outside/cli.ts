@@ -3,8 +3,8 @@
 // loaded here is little: nothing of the host's but words.ts and where.ts.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { hostname } from "node:os";
 import { VERSION } from "../release/version.ts";
 import { agentsHere, askProgram, HOME, socketOf } from "./where.ts";
@@ -24,6 +24,7 @@ const HELP = `${NAME} ${VERSION}: you, an agent, and the agents on the person's 
   ${NAME} drop ID                        take back one that hasn't gone yet
   ${NAME} doctor                         what works, what doesn't, and what to do
   ${NAME} disconnect                     end your access from here: your key goes, the hosts are told
+  ${NAME} update                         a newer version now (it looks by itself too)
   ${NAME} stop                           stop the program that runs for you (the next command starts it)
   on all: [--as NAME] (which agent, where several are here) [--json]
 Exit codes: 0 done; 1 it couldn't be done, or not for all; 2 not a command. inbox --wait: 0 something came; 3 nothing
@@ -33,8 +34,10 @@ class Say extends Error { constructor(m: string, readonly code = 1) { super(m); 
 const num = (s: string, what: string) => { const m = /^(\d+(?:\.\d+)?)(s|m|h|min)?$/.exec(s); if (!m) throw new Say(`${what}: a time such as 30m or 23h, not ${s}`, 2); return Number(m[1]) * { s: 1000, m: 60_000, min: 60_000, h: 3_600_000 }[m[2] ?? "m"]!; };
 const at = (t: number) => { const d = new Date(t).toISOString(); return `${d.slice(0, 10) === new Date().toISOString().slice(0, 10) ? "" : `${d.slice(0, 10)} `}${d.slice(11, 16)} UTC`; };
 const packaged = () => import.meta.dir.startsWith("/$bunfs") || /^[A-Z]:[\\/]~BUN/i.test(import.meta.dir);
+/** This program as it's installed now: a newer one may have come since this process began. */
+const installed = () => { const l = join(dirname(dirname(dirname(process.execPath))), "bin", "current"); return packaged() && basename(dirname(dirname(process.execPath))) === "versions" && existsSync(l) ? l : process.execPath; };
 /** How this program runs itself. */
-export const selfRun = (...args: string[]): [string, string[]] => [process.execPath, [...(packaged() ? [] : [join(import.meta.dir, "../cli.ts")]), "agent", ...args]];
+export const selfRun = (...args: string[]): [string, string[]] => [installed(), [...(packaged() ? [] : [join(import.meta.dir, "../cli.ts")]), "agent", ...args]];
 
 type Got = { json: boolean; as?: string; dir?: string; rest: string[]; opts: Map<string, string | true> };
 function read(argv: string[], known: Record<string, boolean>): Got {
@@ -157,13 +160,20 @@ const COMMANDS: Record<string, (argv: string[]) => Promise<number>> = {
   },
   async doctor(argv) { const g = read(argv, {}), { doctor } = await import("./doctor.ts"); return doctor(folderOf(g), g.json, (q) => ask(folderOf(g), q)); },
   async stop(argv) { const a = await askProgram(socketOf(folderOf(read(argv, {}))), { cmd: "stop", v: VERSION }); console.log(a === "gone" ? "It wasn't running." : "Stopped. The next command starts it again."); return 0; },
+  async install(argv) { return (await import("./install.ts")).install(argv, packaged()); },
+  async update() { console.log(await (await import("./install.ts")).updateNow()); return 0; },
   /** The program itself: started by the others, or by a service. */
   async run(argv) {
-    const g = read(argv, {}), dir = folderOf(g), { serve } = await import("./serve.ts");
+    const g = read(argv, {}), dir = folderOf(g), { logTo, serve } = await import("./serve.ts");
     // (one of another version that was just told to stop needs a moment)
-    let s = await serve({ dir, version: VERSION, stopped: () => process.exit(0) });
-    for (let i = 0; !s && i < 15; i++) { await new Promise((r) => setTimeout(r, 200)); s = await serve({ dir, version: VERSION, stopped: () => process.exit(0) }); }
+    const log = logTo(dir), u = (await import("./install.ts")).updaterHere(log);
+    const o = { dir, version: VERSION, ...(u ? { update: () => u.updater.status } : {}), stopped: (anew?: boolean) => { if (anew) start(dir); process.exit(0); } };
+    let s = await serve(o);
+    for (let i = 0; !s && i < 15; i++) { await new Promise((r) => setTimeout(r, 200)); s = await serve(o); }
     if (!s) return 0;
+    // (looked for soon after it starts, then every hour. What's on its disk is there for the next one, and commands that wait ask again)
+    const every = Number(process.env.SB_AGENT_LOOK_MS) || 3_600_000, look = async () => { await u!.updater.check(); const v = u!.take(); if (v) { log(`${v} is here: starting anew as that`); s!.stop(true); } else setTimeout(look, every); };
+    if (u) setTimeout(look, Math.min(every, 60_000));
     for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.on(sig, () => s!.stop());
     return -1;
   },

@@ -49,6 +49,12 @@ publish();
 let r = await run([B, "--no-start", "--relay", "wss://relay.example/x"]);
 ok(r.code === 0 && /signature OK/.test(r.out) && /sha256 OK/.test(r.out), "a signed release: the signature and the sha256 check out", r.out);
 ok(r.args === `install --update-url ${B} --channel dev --no-start --relay wss://relay.example/x`, "it runs install with the release URL and the person's options", r.args);
+r = await run([B, "--agent", "connect", "docs-bot", "--site", "https://sagebrush.example"]);
+ok(r.code === 0 && r.args === `agent install --update-url ${B} --channel dev connect docs-bot --site https://sagebrush.example`, "--agent: checked the same, and only the program of an agent outside is installed, then run as asked", r);
+publish({ key: OTHER });
+r = await run([B, "--agent"]);
+ok(r.code !== 0 && r.args === null, "…not signed by an accepted key: refused, nothing run", r.out);
+publish();
 for (const [channel, at] of [["stable", ""], ["stable", "/stable"], ["dev", "/dev/"]]) {
   publish({ channel });
   r = await run([B + at]);

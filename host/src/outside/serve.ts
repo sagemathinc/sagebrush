@@ -3,12 +3,14 @@
 //     lock.db, which holds nothing): so there are never two, and never a lock left over.
 //   - It's asked over a socket in the agent's folder, which only its user can enter: a line of JSON each way (cli.ts).
 //   - Before it's let in it's there too, for its person's page to reach (join.ts): from then on it's the program.
-//   - It stays until it's told to stop. A command of another version tells it so, and starts its own.
+//   - It stays until it's told to stop. A command of a newer version tells it so, and starts its own; and it starts anew by
+//     itself once a newer one is there (install.ts).
 import { Database } from "bun:sqlite";
 import { appendFileSync, chmodSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import { loadKeys } from "../link/keys.ts";
+import { compareVersions } from "../release/upgrade.ts";
 import { isAgentFolder, openDisk } from "./disk.ts";
 import { type Join, openJoin } from "./join.ts";
 import { openProgram, type Program, type ProgramOptions } from "./program.ts";
@@ -27,7 +29,10 @@ export function lockFolder(dir: string): { free(): void } | null {
   catch (e) { db.close(); if (/lock|busy/i.test(String((e as Error).message))) return null; throw e; }
 }
 
-export type ServeOptions = Pick<ProgramOptions, "times" | "now" | "dial"> & { dir: string; version: string; /** how often it asks the relay whether it's let in yet */ everyMs?: number; log?: (s: string) => void; /** it was told to stop */ stopped?: () => void };
+export type ServeOptions = Pick<ProgramOptions, "times" | "now" | "dial"> & { dir: string; version: string; /** how often it asks the relay whether it's let in yet */ everyMs?: number; log?: (s: string) => void; /** it was told to stop; anew: to start as a newer version */ stopped?: (anew?: boolean) => void; /** how it's brought up to date, for doctor */ update?: () => string };
+/** Whether a command of version `a` takes the place of a program of version `b`. An older one doesn't: two that wait, one of
+ *  each, would put each other out for ever. */
+const newer = (a: string, b: string) => { const d = compareVersions(a, b); return Number.isNaN(d) ? a !== b : d > 0; };
 /** The program, listening; or null: another one runs already. */
 export async function serve(o: ServeOptions) {
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
@@ -52,7 +57,7 @@ export async function serve(o: ServeOptions) {
       send: (q) => it().send(q.to, q.text, { within: q.within, lot: q.lot }),
       inbox: () => it().inbox(), wait: (q, signal) => it().wait(q.ms, signal), done: (q) => it().done(q.which),
       agents: async () => { await it().refresh(); return it().agents(); },
-      status: async (q) => { if (!p && j) return joining(); const p1 = it(); p1.kick(); return { ...p1.status(), ...joining(), ...(q.id ? { about: p1.about(q.id) } : { recent: p1.recent() }) }; },
+      status: async (q) => { const up = o.update ? { update: o.update() } : {}; if (!p && j) return { version: o.version, ...joining(), ...up }; const p1 = it(); p1.kick(); return { ...p1.status(), ...joining(), ...up, ...(q.id ? { about: p1.about(q.id) } : { recent: p1.recent() }) }; },
       drop: (q) => it().drop(q.id), leave: () => it().leave(),
       stop: () => { leave(); return {}; },
     };
@@ -74,8 +79,8 @@ export async function serve(o: ServeOptions) {
           let a: unknown;
           try {
             const q = JSON.parse(text.slice(0, i));
-            // (of another version: it starts its own in this one's place. A wait goes on asking)
-            if (q.v !== o.version && q.cmd !== "stop") { a = { other: o.version }; leave(); }
+            // (of a newer version: it starts its own in this one's place. A wait goes on asking)
+            if (newer(String(q.v), o.version) && q.cmd !== "stop") { a = { other: o.version }; leave(); }
             else a = Object.hasOwn(DO, q.cmd) ? { r: (await DO[q.cmd](q, gone.signal)) ?? {} } : { error: `no command ${String(q.cmd).slice(0, 40)}` };
           } catch (e) { a = { error: String((e as Error)?.message ?? e).slice(0, 400) }; }
           if (!gone.signal.aborted) s.end(`${JSON.stringify(a)}\n`);
@@ -85,15 +90,15 @@ export async function serve(o: ServeOptions) {
     await new Promise<void>((r, no) => { server.once("error", no); server.listen(path, () => { try { chmodSync(path, 0o600); } catch {} r(); }); });
     let over = false;
     /** It stops once this is answered, and nothing more is asked of it: the next command finds nobody, and starts another. */
-    const leave = () => { try { rmSync(path, { force: true }); } catch {} setTimeout(stop, 50); };
-    const stop = () => {
+    const leave = () => { try { rmSync(path, { force: true }); } catch {} setTimeout(() => stop(), 50); };
+    const stop = (anew = false) => {
       if (over) return;
       over = true;
       log("stopped");
       try { rmSync(path, { force: true }); } catch {}
       p?.stop(); j?.stop(); told(); server.close();
       for (const s of socks) s.destroy();
-      lock.free(); o.stopped?.();
+      lock.free(); o.stopped?.(anew);
     };
     log(`started (${o.version})`);
     // (nothing here yet, and nobody asks for anything: it doesn't stay for that)
