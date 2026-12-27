@@ -1989,12 +1989,21 @@ class Renderer {
   }
   // (a \cite or \ref in math is typeset where it stands, so its number must be known there: one before the bibliography or
   //  its \label isn't yet, as in LaTeX's first run. The render then runs a second time, as LaTeX does, taking such a
-  //  reference from the first run's labels and bibliography (render, below). \nameref is left as it was: its titles are
-  //  copies of this run's own)
+  //  reference from the first run's labels and bibliography (render, below). A title's placeholders also need
+  //  the list of references from the run that made the title.)
   refTex(n) { return this.mathRef(n).split(TAG_TEX).map((x, k) => (k % 2 ? x : texText(x))).join(""); }
   mathRef(n) {
     // (a label of the row being read: its number isn't known before the row's end, \notag or \tag)
     const inRow = this.rowHad !== undefined && this.labelKeys.indexOf(String(n.key), this.rowHad) >= 0;
+    if (n.cmd === "nameref" && refNames) {
+      const title = this.labels.get(n.key)?.name;
+      if (title === undefined || title.includes("\u0001R")) {
+        if (!this.prior?.refs) { (this.mathAhead ??= []).push(n); return "??"; }
+        const now = [this.labels, this.bib, this.refs];
+        [this.labels, this.bib, this.refs] = [this.prior.labels, this.prior.bib, this.prior.refs];
+        try { return this.resolveRef(n, "tex"); } finally { [this.labels, this.bib, this.refs] = now; }
+      }
+    }
     if (n.cmd !== "nameref" && (inRow || !this.refKnown(n))) {
       if (this.prior) {
         const now = [this.labels, this.bib];
@@ -2631,7 +2640,7 @@ export function render(events, intern, opts) {
   //  bibliography for those (mathRef): only when one of their keys is known by the end; once, so a document costs at most two
   //  runs, three with a \tag that holds one)
   if (R.mathAhead?.some((n) => R.refKeys(n).some(Boolean))) {
-    const again = () => { const R2 = new Renderer(opts); R2.prior = { labels: R.labels, bib: R.bib }; chunks = R2.run(events, intern); return R2; }, was = R;
+    const again = () => { const R2 = new Renderer(opts); R2.prior = { labels: R.labels, bib: R.bib, refs: R.refs }; chunks = R2.run(events, intern); return R2; }, was = R;
     R = again();
     // (a \tag whose own \ref or \cite was ahead is right in the second run's labels: a third, as LaTeX's)
     for (const [k, L] of R.labels) if (L.tex !== was.labels.get(k)?.tex) { R = again(); break; }
