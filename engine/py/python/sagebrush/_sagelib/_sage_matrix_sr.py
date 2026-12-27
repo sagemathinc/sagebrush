@@ -159,6 +159,30 @@ class _Number:
         return _Number(-self.v, self.kinds)
 
 
+def _factors(e):
+    return e.operands() if e._op()[0] == "mul" else [e]
+
+
+def _sum_power(t):
+    """(s, n) for the factor t = s^n, s a sum and n an integer, else None."""
+    n = 1
+    if t._op()[0] == "pow":
+        t, n = t.operands()
+        n = _sr_rational(n)
+    return (t, n) if isinstance(n, int) and t._op()[0] == "add" else None
+
+
+def _negated(e, f):
+    """(r, n) with e = (-1)^n r, r written with -f for the sum f.  (The sign apart: -(x + 1) is -x - 1.)"""
+    r, odd = _sr(1), 0
+    for t in _factors(e):
+        p = _sum_power(t)
+        if p and p[0]._s == f._s:
+            t, odd = (-f) ** p[1], odd + p[1]
+        r = r * t
+    return r, odd
+
+
 class _Entries:
     """Entries in SR.  is_zero(e) is False when e has a nonzero value at a
     point, certified by an enclosure, so that e isn't zero identically; with
@@ -214,6 +238,29 @@ class _Entries:
 
     def is_plain_zero(self, e):
         return _is_expression(e) and e.is_trivial_zero()
+
+    def times(self, a, b):
+        """a*b, where a sum in a and its negative in b are one factor.
+
+        EXAMPLES::
+
+            sage: matrix(SR, [[0, x + 1], [-x - 1, 0]]).det(), matrix(SR, [[0, 1/(x + 1)], [-x - 1, 0]]).det()
+            ((x + 1)^2, 1)
+        """
+        if not (_is_expression(a) and _is_expression(b)):
+            return a * b
+        sums = [p[0] for p in map(_sum_power, _factors(a)) if p]
+        known = {p[0]._s for p in map(_sum_power, _factors(b)) if p} if sums else ()
+        odd = 0
+        for f in sums if known else ():
+            g, minus = -f, str(f)[:1] == "-"
+            if minus and (g._s in known or f._s in known):
+                a, k = _negated(a, f)
+                odd += k
+            if (f if minus else g)._s in known:
+                b, k = _negated(b, f if minus else g)
+                odd += k
+        return -(a * b) if odd % 2 else a * b
 
     def size(self, e):
         return _chars(e)
@@ -484,6 +531,9 @@ class _Entries:
 
 class _RingEntries:
     """Entries in the ring P of polynomials or their fractions."""
+
+    def times(self, a, b):
+        return a * b
 
     def __init__(self, P):
         self.zero, self.one = P(0), P(1)

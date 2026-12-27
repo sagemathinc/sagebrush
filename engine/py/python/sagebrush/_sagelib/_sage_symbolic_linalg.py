@@ -297,7 +297,7 @@ def _minors(A, n, ctx, expanded):
         for t, i in enumerate(rows):
             if not ctx.is_plain_zero(A[i][j]):
                 # (the sign after the product, in which equal factors meet: -(x + 1)^2)
-                s = s + _signed(A[i][j] * minor(rows[:t] + rows[t + 1:]), t)
+                s = s + _signed(ctx.times(A[i][j], minor(rows[:t] + rows[t + 1:])), t)
         if expanded:
             s = ctx.expand(s)
         work.add([s])
