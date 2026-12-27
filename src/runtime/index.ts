@@ -2146,10 +2146,10 @@ export function formatExceptionItems(e: any, caught = false, limit: number | nul
   return parts.flat();
 }
 
-// Sage mode: `/` on two ints is an exact rational (sage_all.Rational).
+// Sage mode: `/` on two ints is an exact rational (sage_all.Rational); on two bools, no Integers, Python's float.
 let sageIntDiv: any;
 function sagediv(a: any, b: any): any {
-  if (O.isPyInt(a) && O.isPyInt(b)) {
+  if (O.isPyInt(a) && O.isPyInt(b) && !(typeof a === "boolean" && typeof b === "boolean")) {
     sageIntDiv ??= Obj.getattr(M.importModule("sage_all"), "_intdiv");
     return Obj.callObj(sageIntDiv, [a, b]);
   }

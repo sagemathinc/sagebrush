@@ -1691,6 +1691,19 @@ domain=['b','c','a'])`, and the same for the automorphism groups of the paths `a
 Pinned by "a permutation of labelled points is in a group only if the group has that permutation" in
 `test/groups.test.ts`.
 
+## Lists, units and elements of number fields in arithmetic functions
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `lcm([1/2, 3/4])`, `lcm([1/2])` | `3`, `1`, though `lcm(1/2, 3/4)` is `3/2` | `3/2`, `1/2`: a list has the lcm of its elements |
+| `pow(5, 3, -3)` | `2` | `-1`, Python's; `ZZ(5).powermod(3, -3)` is `2` in both |
+| `euler_phi(K(6))` in a number field `K` | an error | `2`, as for the integer 6 |
+| `factor(K(65))`, `divisors(K(6))`, `K` a number field | primes up to units of Sage's choice | the same prime ideals, sometimes other generators; the product is the number |
+| `n = int(4); lcm(n, 2.5)` | `TypeError`; `1.00000000000000` for the integer 4 | `1.00000000000000`: a Python int in a variable can't be told from an integer |
+| `prime_range(AA(13).sqrt())` | `ValueError` | `[2, 3]`, as for `sqrt(13)` |
+
+Pinned by `sage-tests/test_arithmetic_functions_audit.sage` where the two agree.
+
 ## Real intervals
 
 The relative diameter of an interval is $(hi - lo)/|(lo + hi)/2|$ rounded up once, so it is the smallest number of the real field
