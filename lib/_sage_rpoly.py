@@ -1274,6 +1274,8 @@ class PolynomialInexact:
             for c in reversed(cs[:-1]):
                 r = r * x + c * one
             return r
+        if s is not None and (not placed or any(_info(self._ring._base)[:2]) or s == "I" or _info(F)[1]):
+            return _by_gaps(cs, x)
         r = cs[-1]
         for c in reversed(cs[:-1]):
             r = r * x + c
@@ -1470,6 +1472,42 @@ def _reciprocal(c):
     return ~P(c) if s[1] else P(1) / P(c)
 
 
+def _by_gaps(cs, x):
+    """The value at the number x of the polynomial with the coefficients cs by Horner's rule, where a run of
+    steps without a coefficient between them multiplies by one power of x, made by squaring: Sage's values
+    at the variable's keyword, and at any number over RDF and the complex fields.  With fewer roundings
+    (t^4 - a^4)(t=a) is 0.  Two or three steps in a row go one by one where no other run needs a power.
+
+    EXAMPLES::
+
+        sage: t = RR['t'].gen(); a = RR(11)/10; f = t^4 - a^4
+        sage: f(t=a), f.subs(t=a), f(a)
+        (0.000000000000000, 0.000000000000000, 2.22044604925031e-16)
+    """
+    at = [i for i in range(len(cs) - 1, -1, -1) if not i or _nonzero(cs[i])]
+    gaps = [i - j for i, j in zip(at, at[1:])]
+    long = [k for k in gaps if k > 1]
+    r = cs[-1]
+    if not long or len(long) == 1 and (long[0] == 2 or long[0] == 3 and len(gaps) == 1):
+        for c in reversed(cs[:-1]):
+            r = r * x + c
+        return r
+    powers = {1: x}
+    for i, k in zip(at[1:], gaps):
+        p = powers.get(k)
+        if p is None:
+            p = x
+            for bit in bin(k)[3:]:
+                p = p * p
+                if bit == "1":
+                    p = p * x
+            powers[k] = p
+        r = r * p
+        if _nonzero(cs[i]):
+            r = r + cs[i]
+    return r
+
+
 def _placed(cs, x, A, F):
     """The value at the real number x, given by position, of the polynomial with the coefficients
     cs in the real field A, in the field F: at F's precision, each step rounded once and the way A
@@ -1477,13 +1515,15 @@ def _placed(cs, x, A, F):
     from which the odd ones are taken: a root there is found also where Horner's rule leaves a
     rounding error, as (t - 1)*(t^2 + 1/3) over RealField(100) at RR(1).  None where Horner's rule
     in F gives the same, and for an infinity or a NaN."""
-    unit = 1 if x == 1 else -1 if x == -1 else 0
     P = _inexact_parent(x)
-    if F is A and (P is None or P is A or _info(P)[0]):
-        # (an integer, a rational and an element of RDF or a Python float are taken into A first)
-        if not unit:
-            return None
+    near = F is A and (P is None or P is A or _info(P)[0])
+    if near:
+        # (an integer, a rational and an element of RDF or a Python float are taken into A first,
+        # where 1 + 2^-60 is 1)
         x = A(x)
+    unit = 1 if x == 1 else -1 if x == -1 else 0
+    if near and not unit:
+        return None
     if any(c.is_infinity() or c.is_NaN() for c in (x, *cs)):
         return None
     prec, way = int(F.precision()), _rounding(A)
