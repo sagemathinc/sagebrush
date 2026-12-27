@@ -1292,7 +1292,7 @@ The rest:
 - for both, a complex value is an error even with FunValCheck off; Inf is worse
   than every finite value and NaN worse than Inf, and fval is what the function
   returned at x.  Until fminbnd meets a finite value it cuts the longest gap
-  between its points, up to 100 of them.  Where no finite value is found the
+  between its points, until MaxIter or MaxFunEvals.  Where no finite value is found the
   exitflag is 0 and the message says so.  TolX and TolFun must be positive;
   the messages other than the converged ones are Sagebrush's own;
 - PlotFcns is refused by all three;

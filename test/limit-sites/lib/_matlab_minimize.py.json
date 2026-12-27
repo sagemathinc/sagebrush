@@ -64,6 +64,11 @@
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
  },
+ "lib/_matlab_minimize.py :: minimum_in :: goes on until maxiter or maxfev is reached, or no gap has a double inside that can be #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
+ },
  "lib/_matlab_minimize.py :: minimum_in :: if iterations >= maxiter or count >= maxfev: #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",

@@ -20,6 +20,7 @@ with x, fval, iteration, funccount and procedure.  A true return value from 'ini
 and its return value is ignored.
 """
 
+import heapq
 import math
 import struct
 from dataclasses import dataclass, field
@@ -649,9 +650,6 @@ def zero(f, x0, tolx=EPS, maxiter=None, maxfev=None, out=None, single=False):
 
 # ---------------------------------------------------------------- 2. minimum in an interval
 
-SCAN = 100                          # points tried for a finite value; own rule
-
-
 def minimum_in(f, a, b, tolx=1e-4, maxiter=500, maxfev=500, out=None):
     """A local minimum in (a, b) by Brent's `localmin` [B5, sections 4 and 8].
 
@@ -662,8 +660,9 @@ def minimum_in(f, a, b, tolx=1e-4, maxiter=500, maxfev=500, out=None):
     Inf and NaN (own rule): they are worse than every finite value.  Where only such values
     were seen, nothing tells on which side the finite ones are.  So nothing is cut off, and
     the longest gap between the points tried is cut in golden section until a finite value
-    appears; the method then starts there, between that point's two neighbours.  After
-    SCAN points without a finite value the result is a failure, flag 0.
+    appears; the method then starts there, between that point's two neighbours.  This
+    goes on until maxiter or maxfev is reached, or no gap has a double inside that can be
+    tried; the result is then a failure, flag 0.
     """
     a = _finite(a, 'the lower bound')
     b = _finite(b, 'the upper bound')
@@ -690,13 +689,19 @@ def minimum_in(f, a, b, tolx=1e-4, maxiter=500, maxfev=500, out=None):
 
     if _say(out, 'init', x, fx, 0, 1, procedure):
         return finish(-1, 'stopped by the output function')
-    tried = [a, x, b]
+    # The gaps as a heap: the longest first, the leftmost among equals.
+    gaps = [(a - x, a, x), (x - b, x, b)]
+    heapq.heapify(gaps)
     while not fx < math.inf:                        # Inf or NaN
-        i = max(range(len(tried) - 1), key=lambda k: tried[k + 1] - tried[k])
-        gap = tried[i + 1] - tried[i]
-        u = tried[i] + golden * gap
-        if count >= SCAN or not tried[i] < u < tried[i + 1]:
-            return finish(0, 'the function is NaN or Inf at every point tried')
+        while gaps:
+            minus, low, high = gaps[0]
+            u = low - golden * minus
+            if low < u < high:
+                break
+            heapq.heappop(gaps)                     # no double inside
+        else:
+            return finish(0, 'the function is NaN or Inf at every point tried, and no gap '
+                          'between them can be divided any more')
         if iterations >= maxiter or count >= maxfev:
             return finish(0, 'iteration or evaluation limit reached; the function is NaN or '
                           'Inf at every point tried')
@@ -704,11 +709,12 @@ def minimum_in(f, a, b, tolx=1e-4, maxiter=500, maxfev=500, out=None):
         count += 1
         iterations += 1
         procedure = 'golden'
-        tried.insert(i + 1, u)
+        heapq.heapreplace(gaps, (low - u, low, u))
+        heapq.heappush(gaps, (u - high, u, high))
         if _rank(fu) < _rank(fx):
             x, fx = u, fu
         if fx < math.inf:
-            a, b = tried[i], tried[i + 2]
+            a, b = low, high
         if _say(out, 'iter', x, fx, iterations, count, procedure, trial=u, ftrial=fu):
             return finish(-1, 'stopped by the output function')
     w = v = x

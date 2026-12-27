@@ -83,6 +83,10 @@ test("fminbnd: the published steps, minima at an end, limits and NaN", () => {
     "[c, f3, g3] = fminbnd(@(x) Inf, 0, 1, o); [d, ~, g4] = fminbnd(@(x) abs(x - 1e-310)/1e-310, 0, 1e-309, optimset('TolX', 1e-320));"], [
     "abs(a - .1) < 1e-4 && isfinite(f) && g == 1", "isnan(f2) && g2 == 0 && contains(o2.message, 'NaN or Inf at every point')", "f3 == Inf && g3 == 0",
     "g4 == 1 && abs(d - 1e-310) < 1e-317"]);
+  // (the search for a finite value ends at the caller's limits alone: this one is finite on a stretch that 100 points miss)
+  holds(["f = @(x) (x-.70005)^2/(x > .7 && x < .7001); [a, v, g, o] = fminbnd(f, 0, 1, optimset('MaxFunEvals', 1e5, 'MaxIter', 1e5, 'TolX', 1e-8));",
+    "[~, ~, h, p] = fminbnd(@(x) NaN, 0, 1, optimset('Display', 'off', 'MaxFunEvals', 700, 'MaxIter', 1e4)); [~, ~, k, q] = fminbnd(@(x) NaN, 0, 1, optimset('Display', 'off'));"], [
+    "g == 1 && abs(a - .70005) < 1e-6 && v < 1e-12 && o.funcCount > 100", "h == 0 && p.funcCount == 700", "k == 0 && q.funcCount == 500"]);
   refuses([["fminbnd(@(x) NaN, 0, 1, optimset('FunValCheck', 'on'))", /NaN/], ["fminbnd(@(x) 1i*x, 0, 1)", /complex/]]);
 });
 
