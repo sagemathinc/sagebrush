@@ -968,7 +968,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     await check();
 
     // (what's typed here and not saved as the page goes, back when the notebook is opened again: page/cells-kept.ts)
-    typedCells = keepCells(comp, { ref, name: () => path, shown: owned, back: () => ui.notice(`${path}: what you typed here before, and wasn't saved, is back.`) });
+    typedCells = keepCells(comp, { ref, name: () => path, shown: owned, back: () => ui.notice(`${path}: what you typed here before, and wasn't saved, is back.`), ask: (b) => nbRoot.before(b) });
 
     // Written by the agent: a text label on each cell it wrote, while the cell still has that source and hasn't run.
     // (not awaited by the mount: a slow read here never holds the notebook or its closing)
