@@ -46,6 +46,8 @@ export type LinuxFrameDeps = {
   /** what goes to the agent after a message of the person's (their memory: page/global.ts); given: whether it did; afresh:
    *  the chat's agent starts again with nothing */
   more?(chat: string, message: string): Promise<string>;
+  /** whether that may still go, asked as the message is sent */
+  still?(chat: string): boolean;
   given?(chat: string, ok: boolean): void;
   afresh?(chat: string): void;
   /** a chat on one of the person's hosts has its own terminal: true if the page opened it instead */
@@ -356,7 +358,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       const at = comesTo(c), listed = c.agent === "codex" ? codexModels.find((m) => m.slug === at.model) ?? (at.model ? null : defaultCodex()) : null;
       const model = at.model || (okArg(listed?.slug) ? listed!.slug : "");
       const effort = at.effort || (okArg(listed?.defaultEffort) ? listed!.defaultEffort! : "");
-      const t = h.turn({ chat: id, agent: c.agent, model, effort, prompt, pictures, ...(more ? { more } : {}) }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
+      const t = h.turn({ chat: id, agent: c.agent, model, effort, prompt, pictures, ...(more ? { more, still: () => d.still?.(id) ?? true } : {}) }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
       const mine = { emit }, over = () => { if (telling.get(id) === mine) telling.delete(id); };
       telling.set(id, mine);
       void t.done.then(over, over);

@@ -381,6 +381,7 @@ DEPS = {
     '_sage_hmf': ('_sage_lang',),
     '_sage_matrix': ('_sage_cc',),
     '_sage_modular': ('_sage_poly',),
+    '_sage_nf': ('_sage_poly',),
     '_sage_nf_ideal': ('_sage_nf',),
     '_sage_padic_qq': ('_sage_padic',),
     '_sage_poly': ('_sage_frac',),
@@ -401,6 +402,7 @@ OVERRIDES = {
     'mod': '_sage_ff',
     'plot': 'sage_plot',
     'rank': '_sage_manifolds',
+    'sign': '_sage_expr',
     'vector': '_sage_matrix',
 }
 
@@ -1156,6 +1158,7 @@ SHIM_NAMES = {
     'galois_group': 'sage_permgroup',
     'grad': '_sage_manifolds',
     'groebner_basis': '_sage_mpoly',
+    'hash_key': '_sage_poly',
     'is_exact_algebraic': '_sage_ff',
     'is_generic_polynomial': '_sage_ff',
     'jupyter_bundle': 'sage_plot3d',

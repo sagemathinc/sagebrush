@@ -123,7 +123,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const code = (e as { code?: string }).code;
         say(code === "conflict" ? "Not saved: changed or replaced elsewhere since (your text stays here; reopen to see that version)" : `Not saved: ${(e as Error).message}`);
       }
-    }).finally(() => { writes--; });
+    }).finally(() => { writes--; asksFirst(unsaved()); });
     return inflight;
   };
   const changed = (value: string) => {
@@ -133,6 +133,15 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     if (!stopped && guard === "open") say("Saving…");
     clearTimeout(timer);
     timer = window.setTimeout(() => void write(), 700);
+    asksFirst(true);
+  };
+  // (text the file doesn't have yet: leaving the page asks first, and it's written meanwhile. The listener is there only
+  //  while there is such text, as location-file.ts's is, and why)
+  const onLeave = (e: BeforeUnloadEvent) => { if (!unsaved()) return; if (open && !stopped) void write(); e.preventDefault(); e.returnValue = ""; };
+  let asking = false;
+  const asksFirst = (on: boolean) => {
+    if (on !== asking) (on ? addEventListener : removeEventListener)("beforeunload", onLeave as EventListener);
+    asking = on;
   };
   say("Loading…");
   const tex = /\.tex$/i.test(path);
@@ -315,6 +324,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     alive = false;
     unwatch();
     clearTimeout(timer);
+    asksFirst(false);
     destroyEditor();
     destroyEditor = () => {};
   };
