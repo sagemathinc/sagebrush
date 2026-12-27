@@ -34,6 +34,17 @@ export const DEFAULTS = {
   loopbackConns: 64,
   /** pipes the host takes from the relay at once (link/relaylink.ts; the relay has its own limit per id) */
   linkPipes: 64,
+  /** direct connections (link/direct.ts) */
+  direct: {
+    /** offers taken in a minute, from one device and in all: each opens ports for a moment */
+    offersPerDevice: 6, offers: 20,
+    /** open or being tried at once, of one device (its tabs) and in all */
+    connsPerDevice: 8, conns: 32,
+    /** ms for one to be up, the browser's key shown, or its ports are closed */
+    openMs: 10_000,
+    /** ms the process that holds them stays with none left */
+    idleMs: 10_000,
+  },
 
   // ---- the relay (relay/relay.ts)
   relay: {
