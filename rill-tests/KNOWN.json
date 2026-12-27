@@ -1280,11 +1280,6 @@
    "reason": "exact division, rounded once: only digits past the seventh differ",
    "sha256": "ef128c8b8c76ec427b8cbb8e87d26dbd91afd64558dcf74492d5d826240111a9"
   },
-  "rill-tests/arith/test_4.R#cx-na-div-zero": {
-   "class": "own-arithmetic",
-   "reason": "the real part of Inf * complex(real = NA, imaginary = 1) is NA, where R prints NaN: the page NA leaves either open",
-   "sha256": "d116f126a192fd034a3ff41cbb87adcb527f7128408f580bed1f24b8daeeca37"
-  },
   "rill-tests/arith/test_4.R#cx-na-nan-divide": {
    "class": "refused",
    "reason": "/ with a complex number that has one missing part: no source fixes the result",

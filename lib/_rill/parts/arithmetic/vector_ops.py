@@ -400,7 +400,7 @@ def product_with_gaps(p, q):                                                    
     if not (infinite(p) or infinite(q)):
         return None
     z = complex_product(p, q)                           # (a missing part is NaN in it)
-    return cplx_of(*[None if x != x else x for x in (z.real, z.imag)])
+    return None if z.real != z.real and z.imag != z.imag else z
 
 
 def opposite(z):                                                                    # [71]
