@@ -19,7 +19,7 @@ export const BUDGET = { base: 2000, paidDaily: 100, reminderMinutes: 5, raise: 1
  *  cut; `at`: the last of them, so they count until a day after it (never early; the first at most a minute long) */
 type Wake = { at: number; chat: string; n?: number; from?: number; reminder?: number; warned?: number; /** how many of them each watch, sensor or other source had a part in (watches.ts sourceOf) */ by?: Record<string, number> };
 /** last: each conversation's last wake counted, by its message's id: one counted again after a crash counts once */
-type State = { paidDaily?: number; daily: number | null; raises: { at: number; n: number }[]; wakes: Wake[]; last?: Record<string, string>; /** the limit each conversation was last told of, but for a paid chat's own (`warned`) */ said?: Record<string, { of: string; at: number }> };
+type State = { paidDaily?: number; daily: number | null; raises: { at: number; n: number }[]; wakes: Wake[]; last?: Record<string, string>; /** when each conversation was last told of each limit ("conversation/limit"), but for a paid chat's own (`warned`) */ said?: Record<string, number> };
 /** how many conversations' last wakes are kept */
 const MAX_LAST = 2000;
 const validPaid = (n: number) => Number.isSafeInteger(n) && n >= BUDGET.paidDaily && n <= BUDGET.max;
@@ -34,7 +34,7 @@ export const BUDGET_STATE: StateFormat<State> = {
     if (!Array.isArray(d.wakes) || !d.wakes.every((w: any) => w && isNum(w.at) && typeof w.chat === "string" && (w.n === undefined || (Number.isSafeInteger(w.n) && w.n > 0)) && (w.from === undefined || isNum(w.from)) && (w.reminder === undefined || isNum(w.reminder)) && (w.warned === undefined || isNum(w.warned)))) throw new Error("wakes aren't a list of wakes");
     if (!d.wakes.every((w: any) => w.by === undefined || (w.by && typeof w.by === "object" && Object.values(w.by).every((n) => Number.isSafeInteger(n))))) throw new Error("what wakes came from isn't counts");
     const said = d.said ?? {};
-    if (typeof said !== "object" || Array.isArray(said) || !Object.values(said).every((x: any) => x && typeof x.of === "string" && isNum(x.at))) throw new Error("said isn't the limits told of");
+    if (typeof said !== "object" || Array.isArray(said) || !Object.values(said).every(isNum)) throw new Error("said isn't when limits were told of");
     const last = d.last ?? {};
     if (typeof last !== "object" || Array.isArray(last) || !Object.values(last).every((x) => typeof x === "string")) throw new Error("last isn't wakes' ids");
     // (a count an older host saved says only when its first wake was: its last may have been up to a minute later)
@@ -106,11 +106,11 @@ export class WakeBudget {
   }
   /** The host's limit, or the conversation's share of it, holds its wakes: said once a day. */
   private say(chat: string, s: Spent & { why: string }) {
-    const t = this.now(), was = this.st.said?.[chat];
-    if (was?.of === s.of && t - was.at < DAY || !this.o.notice && !this.o.tell) return;
-    const said = Object.fromEntries(Object.entries(this.st.said ?? {}).filter(([, x]) => t - x.at < DAY));
+    const t = this.now(), key = `${chat}/${s.of}`;
+    if (t - (this.st.said?.[key] ?? -Infinity) < DAY || !this.o.notice && !this.o.tell) return;
+    const said = Object.fromEntries(Object.entries(this.st.said ?? {}).filter(([, at]) => t - at < DAY));
     // (noted first: a host that can't write it says nothing, rather than the same at every try)
-    try { this.commit({ ...this.st, said: { ...said, [chat]: { of: s.of, at: t } } }); this.o.notice?.(chat, `Its agent isn't woken by itself for now: ${s.why}.${this.from(chat, "this chat's")} Further wakes wait. To allow more, open Activity.`); }
+    try { this.commit({ ...this.st, said: { ...said, [key]: t } }); this.o.notice?.(chat, `Its agent isn't woken by itself for now: ${s.why}.${this.from(chat, "this chat's")} Further wakes wait. To allow more, open Activity.`); }
     catch (e) { this.o.log?.(`[budget] couldn't say that a wake limit is reached: ${(e as Error).message}`); return; }
     this.tellAgent(chat, s.why);
   }
