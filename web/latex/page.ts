@@ -1155,7 +1155,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (!saveable && (st.k === "saved" || st.k === "edited")) st = { k: "readonly" };
     saveState.classList.toggle("failed", st.k === "failed");
     saveState.textContent = st.k === "saving" ? "Saving…" : st.k === "saved" ? "Saved ✓" : st.k === "edited" ? "Edited" : st.k === "blocked" ? "Not saved yet: changed elsewhere" : st.k === "readonly" ? "Read-only" : "Not saved: " + st.why;
-    saveState.title = st.k === "failed" ? "Your edits are kept in this browser; they are written again on the next edit or Ctrl/Cmd+S" : st.k === "readonly" ? whyNot : "";
+    saveState.title = st.k === "failed" && !host.ws.others ? "Your edits are kept in this browser; they are written again on the next edit or Ctrl/Cmd+S" : st.k === "readonly" ? whyNot : "";
   };
 
   // ---- a change to this file made elsewhere (an agent through sagebrush-mcp, another tab, another device): with no
@@ -1335,6 +1335,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         const made = await host.ws.keepVersion(at.entry, encodeText(text, eol)) as unknown as string | undefined;
         if (made) beside.push(made); // (a place's file: kept beside it, its name)
       },
+      shut: () => host.ws.othersWhy,
     }, browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
       text: () => src.value,
       dirty: isDirty,
