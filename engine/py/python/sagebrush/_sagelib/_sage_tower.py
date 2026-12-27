@@ -759,7 +759,7 @@ class _TowerPolynomial:
             return _multi._frac_more()._symbolic_compared(other, self, True)
         try:
             if not self._ring._symbolic and isinstance(other, _multi.MFraction) and other.parent().ring() != self._ring._inner:
-                return self._flat_value() == other
+                return self._flat_value() == other or _frac._cancels(self, other)
             if isinstance(other, _frac.FractionFieldElement) and isinstance(other.numerator(), _TowerPolynomial):
                 return other == self
             a, b = self._pair(other)

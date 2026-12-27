@@ -106,8 +106,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 486 | `refused` | `(z*y - 1)/y` |
 | 487 | `refused` | `1/(z*y)` |
 | 488 | `refused` | `z*y` |
-| 489 | `refused` | `False` |
-| 490 | `refused` | `False` |
+| 489 | `refused` | `True` |
+| 490 | `refused` | `True` |
 | 492 | `False` | `True` |
 | 493 | `refused` | `True` |
 | 494 | `refused` | `(x*y^2 + y)/(y + x)` |
@@ -120,8 +120,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 501 | `refused` | `(x*y - 1)/y` |
 | 502 | `refused` | `1/(x*y)` |
 | 503 | `refused` | `x*y` |
-| 504 | `refused` | `False` |
-| 505 | `refused` | `False` |
+| 504 | `refused` | `True` |
+| 505 | `refused` | `True` |
 | 507 | `False` | `True` |
 | 508 | `refused` | `True` |
 | 509 | `refused` | `(x*y^2 + y)/(y + x)` |
@@ -150,8 +150,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 546 | `refused` | `(z*y - 1)/y` |
 | 547 | `refused` | `1/(z*y)` |
 | 548 | `refused` | `z*y` |
-| 549 | `refused` | `False` |
-| 550 | `refused` | `False` |
+| 549 | `refused` | `True` |
+| 550 | `refused` | `True` |
 | 552 | `False` | `True` |
 | 553 | `refused` | `True` |
 | 554 | `refused` | `(x*y^2 + y)/(y + x)` |
@@ -164,8 +164,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 561 | `refused` | `(x*y - 1)/y` |
 | 562 | `refused` | `1/(x*y)` |
 | 563 | `refused` | `x*y` |
-| 564 | `refused` | `False` |
-| 565 | `refused` | `False` |
+| 564 | `refused` | `True` |
+| 565 | `refused` | `True` |
 | 567 | `False` | `True` |
 | 568 | `refused` | `True` |
 | 569 | `refused` | `(x*y^2 + y)/(y + x)` |
@@ -194,8 +194,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 606 | `refused` | `(z*y - 1)/y` |
 | 607 | `refused` | `1/(z*y)` |
 | 608 | `refused` | `z*y` |
-| 609 | `refused` | `False` |
-| 610 | `refused` | `False` |
+| 609 | `refused` | `True` |
+| 610 | `refused` | `True` |
 | 612 | `False` | `True` |
 | 613 | `refused` | `True` |
 | 614 | `refused` | `(x*y^2 + y)/(y + x)` |
@@ -208,8 +208,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 621 | `refused` | `(x*y - 1)/y` |
 | 622 | `refused` | `1/(x*y)` |
 | 623 | `refused` | `x*y` |
-| 624 | `refused` | `False` |
-| 625 | `refused` | `False` |
+| 624 | `refused` | `True` |
+| 625 | `refused` | `True` |
 | 627 | `False` | `True` |
 | 628 | `refused` | `True` |
 | 629 | `refused` | `(x*y^2 + y)/(y + x)` |
@@ -238,8 +238,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 666 | `refused` | `(z*y - 1)/y` |
 | 667 | `refused` | `1/(z*y)` |
 | 668 | `refused` | `z*y` |
-| 669 | `refused` | `False` |
-| 670 | `refused` | `False` |
+| 669 | `refused` | `True` |
+| 670 | `refused` | `True` |
 | 672 | `False` | `True` |
 | 673 | `refused` | `True` |
 | 674 | `refused` | `(x*y^2 + y)/(y + x)` |
@@ -252,8 +252,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 681 | `refused` | `(x*y - 1)/y` |
 | 682 | `refused` | `1/(x*y)` |
 | 683 | `refused` | `x*y` |
-| 684 | `refused` | `False` |
-| 685 | `refused` | `False` |
+| 684 | `refused` | `True` |
+| 685 | `refused` | `True` |
 | 687 | `False` | `True` |
 | 688 | `refused` | `True` |
 | 689 | `refused` | `(x*y^2 + y)/(y + x)` |
@@ -282,8 +282,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 726 | `refused` | `(z*y - 1)/y` |
 | 727 | `refused` | `1/(z*y)` |
 | 728 | `refused` | `z*y` |
-| 729 | `refused` | `False` |
-| 730 | `refused` | `False` |
+| 729 | `refused` | `True` |
+| 730 | `refused` | `True` |
 | 732 | `False` | `True` |
 | 733 | `refused` | `True` |
 | 734 | `refused` | `(x*y^2 + y)/(y + x)` |
@@ -296,8 +296,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 741 | `refused` | `(x*y - 1)/y` |
 | 742 | `refused` | `1/(x*y)` |
 | 743 | `refused` | `x*y` |
-| 744 | `refused` | `False` |
-| 745 | `refused` | `False` |
+| 744 | `refused` | `True` |
+| 745 | `refused` | `True` |
 | 747 | `False` | `True` |
 | 748 | `refused` | `True` |
 | 749 | `refused` | `(x*y^2 + y)/(y + x)` |
@@ -326,8 +326,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 786 | `refused` | `(z*y - 1)/y` |
 | 787 | `refused` | `1/(z*y)` |
 | 788 | `refused` | `z*y` |
-| 789 | `refused` | `False` |
-| 790 | `refused` | `False` |
+| 789 | `refused` | `True` |
+| 790 | `refused` | `True` |
 | 792 | `False` | `True` |
 | 793 | `refused` | `True` |
 | 794 | `refused` | `(x*y^2 + y)/(y + x)` |
@@ -340,8 +340,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 801 | `refused` | `(x*y - 1)/y` |
 | 802 | `refused` | `1/(x*y)` |
 | 803 | `refused` | `x*y` |
-| 804 | `refused` | `False` |
-| 805 | `refused` | `False` |
+| 804 | `refused` | `True` |
+| 805 | `refused` | `True` |
 | 807 | `False` | `True` |
 | 808 | `refused` | `True` |
 | 809 | `refused` | `(x*y^2 + y)/(y + x)` |
@@ -354,8 +354,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 816 | `refused` | `(z*y - 1)/y` |
 | 817 | `refused` | `1/(z*y)` |
 | 818 | `refused` | `z*y` |
-| 819 | `refused` | `False` |
-| 820 | `refused` | `False` |
+| 819 | `refused` | `True` |
+| 820 | `refused` | `True` |
 | 823 | `refused` | `True` |
 | 824 | `refused` | `(x*y^2 + y)/(y + x)` |
 | 825 | `refused` | `(y^2 - 1)/(y + x)` |
@@ -370,8 +370,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 846 | `refused` | `(z*y - 1)/y` |
 | 847 | `refused` | `1/(z*y)` |
 | 848 | `refused` | `z*y` |
-| 849 | `refused` | `False` |
-| 850 | `refused` | `False` |
+| 849 | `refused` | `True` |
+| 850 | `refused` | `True` |
 | 852 | `False` | `True` |
 | 853 | `refused` | `True` |
 | 854 | `refused` | `(x*y^2 + y)/(y + x)` |
@@ -384,8 +384,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 861 | `refused` | `(x*y - 1)/y` |
 | 862 | `refused` | `1/(x*y)` |
 | 863 | `refused` | `x*y` |
-| 864 | `refused` | `False` |
-| 865 | `refused` | `False` |
+| 864 | `refused` | `True` |
+| 865 | `refused` | `True` |
 | 867 | `False` | `True` |
 | 868 | `refused` | `True` |
 | 869 | `refused` | `(x*y^2 + y)/(y + x)` |
@@ -414,8 +414,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 906 | `refused` | `(z*y - 1)/y` |
 | 907 | `refused` | `1/(z*y)` |
 | 908 | `refused` | `z*y` |
-| 909 | `refused` | `False` |
-| 910 | `refused` | `False` |
+| 909 | `refused` | `True` |
+| 910 | `refused` | `True` |
 | 912 | `False` | `True` |
 | 913 | `refused` | `True` |
 | 914 | `refused` | `(x*y^2 + y)/(y + x)` |
@@ -428,8 +428,8 @@ Lines of `test_mpoly_apart.out` that are Sagebrush's; every other line is Sage's
 | 921 | `refused` | `(x*y - 1)/y` |
 | 922 | `refused` | `1/(x*y)` |
 | 923 | `refused` | `x*y` |
-| 924 | `refused` | `False` |
-| 925 | `refused` | `False` |
+| 924 | `refused` | `True` |
+| 925 | `refused` | `True` |
 | 927 | `False` | `True` |
 | 928 | `refused` | `True` |
 | 929 | `refused` | `(x*y^2 + y)/(y + x)` |
