@@ -1566,7 +1566,8 @@ class Session:
             return "eval", args[0][1], None
         if name == "$<-" and len(args) == 3 and f is self.builtins.get("$<-"):
             # (`$<-`(x, a, 1) called by its name: a is the name as it is written, never a variable's value, R 4.5.3)
-            written_name = _dollar_name(args[1][1])
+            w = args[1][1]
+            written_name = _dollar_name(w.value if isinstance(w, _Literal) else w)    # (do.call() gives values)
             if written_name is None:
                 raise NotSupported("$<- with this kind of name")
             args = [args[0], (args[1][0], chr_([written_name])), args[2]]
