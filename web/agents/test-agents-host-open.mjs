@@ -260,7 +260,8 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     H.chats.send(id, { id: "hw0", text: "steady 1000 60 word" }); H.chats.send(id, { id: "hw1", text: "and then feed the cat" });
     await until1(() => H.chats.list().find((c) => c.id === id).turn);
     const turn = H.chats.list().find((c) => c.id === id).turn;
-    for (let i = 0; i < 700; i++) L.append("turn.event", { turn_id: turn, agent: "claude", event: { type: "text_delta", message: "mw", revision: 1, text: `some words ${i} ${"q".repeat(300)} ` } });
+    L.append("turn.event", { conversation: id, turn_id: turn, agent: "claude", event: { type: "message_revised", message: "mw", revision: 1 } });
+    for (let i = 0; i < 700; i++) L.append("turn.event", { conversation: id, turn_id: turn, agent: "claude", event: { type: "text_delta", message: "mw", revision: 1, text: `some words ${i} ${"q".repeat(300)} ` } });
     await ev(`(${row(id)}.click(), true)`);
     const mine = `[...document.querySelectorAll("#log .user")].find((m) => m.textContent.includes("feed the cat"))`;
     const seenIt = await seen(`(() => { const m = ${mine}, b = document.querySelector("#log").getBoundingClientRect(), r = m?.getBoundingClientRect(); return !!r?.height && r.bottom > b.top && r.top < b.bottom; })()`, 8000), says = await ev(`${mine}?.innerText`), p = await part();
@@ -268,12 +269,12 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     // ---- what is copied is whole: of a turn, and of the chat; what isn't here of it is asked for
     const clip = `(() => { window.__clip = []; navigator.clipboard.writeText = async (t) => void __clip.push(t); navigator.clipboard.write = async ([x]) => void __clip.push(await (await x.getType("text/plain")).text()); return true; })()`;
     await ev(clip);
+    H.chats.interrupt(id); await until1(() => !H.chats.isRunning(id), 10000); await quiet();
     const cut = await part();
     await ev(`([...document.querySelectorAll("#log .turn")].at(-1).querySelector(":scope > .copy-msg").click(), true)`);
     await seen(`__clip.length === 1`, 15000);
     const one = (await ev(`__clip[0]`)) ?? "", words = [...one.matchAll(/some words (\d+) /g)].map((m) => Number(m[1]));
-    ok("HO-copy-turn", cut?.from > 0 && words.length === 700 && words.every((n, i) => n === i), "a turn whose beginning isn't here, copied: all of it", { cut, n: words.length, first: words[0], size: one.length });
-    H.chats.interrupt(id);
+    ok("HO-copy-turn", cut?.from > 0 && words.length === 700 && words.every((n, i) => n === i), "a turn whose beginning isn't here, copied: all of it", { cut, n: words.length, first: words[0], size: one.length, one: one.slice(0, 200) });
     await forget(); await ev(clip);
     const id2 = BIG(8); await ev(`(${row(id2)}.click(), true)`); await until(LAST, 8000); await quiet();
     const p2 = await part(), n2 = calls.length;
@@ -312,7 +313,8 @@ await hostPage("agents-host-open", { ms: 25 }, async (K) => {
     H.chats.send(id3, { id: "ow0", text: "steady 1000 60 word" }); H.chats.send(id3, { id: "ow1", text: "and then feed the dog" });
     await until1(() => H.chats.list().find((c) => c.id === id3).turn);
     const turn = H.chats.list().find((c) => c.id === id3).turn;
-    for (let i = 0; i < 700; i++) L.append("turn.event", { turn_id: turn, agent: "claude", event: { type: "text_delta", message: "ow", revision: 1, text: `some words ${i} ${"q".repeat(300)} ` } });
+    L.append("turn.event", { conversation: id3, turn_id: turn, agent: "claude", event: { type: "message_revised", message: "ow", revision: 1 } });
+    for (let i = 0; i < 700; i++) L.append("turn.event", { conversation: id3, turn_id: turn, agent: "claude", event: { type: "text_delta", message: "ow", revision: 1, text: `some words ${i} ${"q".repeat(300)} ` } });
     await fresh(); await ev(`(${row(id3)}.click(), true)`);
     ok("HO-old-waits", (await seen(`[...document.querySelectorAll("#log .user")].some((m) => m.textContent.includes("feed the dog"))`, 15000)) && (await part())?.from > 0, "…and a message that waits there since long before the chat's end: it's here", { p: await part(), n: await users("feed the dog") });
     H.chats.interrupt(id3);
