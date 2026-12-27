@@ -47,10 +47,8 @@ await rig("agents-drop-file", async (K) => {
   ok(await is("home", "a.txt,b.txt*"), "DF-home: Home's tabs are as they were", await at());
 
   // ---- one tab, and what was typed
-  await click(tab("a.txt") + " .tab"); await P.until(`!!document.querySelector("#artifacts .pane-host:not([hidden]) .mode-toggle:not([hidden]), #artifacts .pane-host:not([hidden]) button")`);
-  const edit = `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) button")].find((b) => /Edit/.test(b.textContent))`;
-  await P.until(`!!${edit} || !!document.querySelector("#artifacts .pane-host:not([hidden]) textarea")`);
-  await P.ev(`(document.querySelector("#artifacts .pane-host:not([hidden]) textarea") ?? ${edit}?.click(), true)`);
+  await click(tab("a.txt") + " .tab"); await P.until(`${TEXT}.startsWith("a.txt, as it was")`);
+  await P.until(`(() => { const h = "#artifacts .pane-host:not([hidden])"; if (document.querySelector(h + " textarea")) return true; [...document.querySelectorAll(h + " button")].find((b) => /Edit/.test(b.textContent) && b.offsetParent)?.click(); return false; })()`);
   await P.until(`!!document.querySelector("#artifacts .pane-host:not([hidden]) textarea")`);
   await P.ev(`(() => { const t = document.querySelector("#artifacts .pane-host:not([hidden]) textarea"); t.focus(); t.setSelectionRange(0, 0); return true; })()`);
   await P.send("Input.insertText", { text: "typed just now " });
@@ -96,7 +94,7 @@ await rig("agents-drop-file", async (K) => {
   ok(await quiet(), "DF-dir: a folder over an agent: nothing", [await says(), await lit()]);
   await d.drop();
   // (several)
-  await click(file("/b.txt")); await P.until(`!!document.querySelector(${js(`${file("/b.txt")}.sel`)})`);
+  await click(file("/b.txt")); await is(one, "a.txt,c.txt,b.txt*?");
   const e = await K.at(file("/e.txt")); for (const type of ["mousePressed", "mouseReleased"]) await K.mouse(type, e, { modifiers: 2 });
   d = await K.dragged(file("/b.txt")); await d.over(K.row(two));
   const several = await says(); await d.drop();
@@ -105,18 +103,20 @@ await rig("agents-drop-file", async (K) => {
   // ---- a notebook of this browser's, its session going on
   await goHome(); await K.press("#brand");
   await P.ev(`(document.querySelector('#home [data-home="notebook"]').click(), true)`);
-  await P.until(`!!document.querySelector("#artifacts .pane-host:not([hidden]) .sbnb .cell")`, 30_000);
-  const CELL = `document.querySelector("#artifacts .pane-host:not([hidden]) .sbnb .cell")`;
+  const NB = `[...document.querySelectorAll("#artifacts .nb-root")].find((x) => x.offsetParent !== null)`, CELL = `${NB}?.querySelector(".cell")`;
+  await P.until(`!!${CELL}?.querySelector("textarea")`, 30_000);
   const nbTab = await P.ev(`document.querySelector("#artifacts .tab-wrap.on .tab").childNodes[1].textContent.trim()`);
-  await P.ev(`(() => { const t = ${CELL}.querySelector("textarea"); t.focus(); return !!t; })()`);
-  await P.send("Input.insertText", { text: "x = 41\nx" });
-  const enter = async () => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) }); };
-  await enter();
-  ok(await seen(`/41/.test(${CELL}?.querySelector(".out, .output, .outs")?.textContent ?? ${CELL}?.innerText ?? "")`, 60_000), "(a notebook ran a cell in Home)", await P.ev(`${CELL}?.innerText`));
+  await P.ev(`(() => { const t = ${CELL}.querySelector("textarea"); t.focus(); t.value = "import sys\\nsys.n = getattr(sys, 'n', 40) + 1\\nsys.n"; t.dispatchEvent(new Event("input", { bubbles: true })); ${CELL}.querySelector(".runb").click(); return true; })()`);
+  ok(await seen(`/41/.test(${CELL}?.querySelector(".out")?.innerText ?? "")`, 60_000), "(a notebook ran a cell in Home)", await P.ev(`${CELL}?.innerText`));
   await sleep(500);
-  await P.ev(`(window.__nb = document.querySelector("#artifacts .pane-host:not([hidden])"), true)`);
+  await P.ev(`(window.__nb = ${NB}, true)`);
   d = await K.dragged(tab(nbTab)); await d.over(K.row(far)); await d.drop();
-  ok(await seen(`${WHERE} === ${js(far)} && window.__nb.isConnected && !window.__nb.hidden`), "DF-session: a notebook that has run: the very same one is beside the agent, its session going on", [await at(), await P.ev(`[window.__nb.isConnected, window.__nb.hidden]`)]);
+  ok(await seen(`${WHERE} === ${js(far)} && window.__nb.isConnected && window.__nb.offsetParent !== null`), "DF-session: a notebook that has run: the very same one is beside the agent, its session going on", [await at(), await P.ev(`[window.__nb.isConnected, window.__nb.offsetParent !== null]`)]);
+
+  await K.shot("dropfile-notebook-light");
+  const now = await P.ev(`[${CELL}?.querySelector("textarea")?.value, ${CELL}?.querySelector(".out")?.innerText]`);
+  await P.ev(`(${CELL}.querySelector(".runb").click(), true)`);
+  ok(/^import sys/.test(now[0]) && /41/.test(now[1]) && await seen(`/42/.test(${CELL}?.querySelector(".out")?.innerText ?? "")`), "DF-variables: …its cells as they were, and its variables still there", [now, await P.ev(`${CELL}?.innerText`)]);
 
   // ---- a closed project opens
   await K.press(`${K.sec(S)} .tcaret`); await P.until(`!document.querySelector(${js(K.row(docs))})`);
@@ -129,7 +129,7 @@ await rig("agents-drop-file", async (K) => {
   H1.chats.set(two, { title: "claude-2 again" }); await sleep(900);
   ok(await P.ev(`window.__row.isConnected`) && (await lit()) === "docs", "DF-still: the list isn't drawn anew under the pointer", await lit());
   await d.drop();
-  ok(await seen(`${WHERE} === ${js(docs)} && window.__nb.isConnected && !window.__nb.hidden`) && await seen(`/claude-2 again/.test(document.querySelector("#threads").textContent)`), "DF-inside: …and an agent in it takes the file; what changed meanwhile is drawn then", await at());
+  ok(await seen(`${WHERE} === ${js(docs)} && window.__nb.isConnected && window.__nb.offsetParent !== null`) && await seen(`/42/.test(${CELL}?.querySelector(".out")?.innerText ?? "")`) && await seen(`/claude-2 again/.test(document.querySelector("#threads").textContent)`), "DF-inside: …and an agent in it takes the file; what changed meanwhile is drawn then", await at());
 
   // ---- a long list
   for (let i = 0; i < 40; i++) K.chat(H1, `Chat ${i}`);
@@ -158,7 +158,9 @@ await rig("agents-drop-file", async (K) => {
   if (await P.ev(`!!${D}`)) {
     const n = await P.ev(`${D}.querySelectorAll("[role=option]").length`), high = await P.ev(`${D}.getBoundingClientRect().height`);
     await K.shot("dropfile-menu-light"); await K.dark(true); await K.shot("dropfile-menu-dark"); await K.dark(false);
-    await P.send("Input.insertText", { text: "claude far" });
+    await K.size(390, 800, true); await K.shot("dropfile-menu-phone");
+    ok(await P.ev(`(() => { const r = ${D}.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`), "DF-phone: it fits a phone"); await P.send("Emulation.clearDeviceMetricsOverride"); await sleep(200);
+    await P.send("Input.insertText", { text: "claude nobody" });
     ok(n >= 40 && await seen(`${D}.querySelectorAll("[role=option]").length === 0`, 2000) && (await P.ev(`${D}.getBoundingClientRect().height`)) === high, "DF-none: words no agent has: none, and the window stays as large", [n, high]);
     await P.ev(`(() => { const i = ${D}.querySelector("input"); i.value = "far"; i.dispatchEvent(new Event("input")); return true; })()`);
     ok((await P.ev(`[...${D}.querySelectorAll("[role=option]")].map((b) => b.textContent).join("|")`)) === "claude-farbig-server", "DF-filter: typed, those of that name, each with where it is", await P.ev(`[...${D}.querySelectorAll("[role=option]")].map((b) => b.textContent)`));
@@ -166,6 +168,14 @@ await rig("agents-drop-file", async (K) => {
     for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
   }
   ok(await seen(`${WHERE} === ${js(far)} && /e\\.txt\\*/.test(${TABS})`), "DF-chosen: Enter: that agent, with the file beside it", await at());
+
+  // ---- one that asked something, under Waiting for you
+  await H1.tools.call(two, "ask_person", { question: "Which port may it use?" });
+  await P.until(`!!document.querySelector('#threads .asks-row[data-asks="${two}"]')`);
+  await inHome("c.txt");
+  d = await K.dragged(tab("c.txt")); await d.over(`#threads .asks-row[data-asks="${two}"]`);
+  const asks = await says(); await d.drop();
+  ok(asks === "Open beside claude-2 again" && await seen(`${WHERE} === ${js(two)} && /c\\.txt\\*/.test(${TABS})`), "DF-asks: its line under Waiting for you takes it too", [asks, await at()]);
 
   // ---- the keyboard on a tab
   await inHome("a.txt");

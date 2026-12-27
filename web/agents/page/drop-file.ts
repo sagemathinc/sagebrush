@@ -10,6 +10,7 @@ import { leaveBoard } from "./board";
 import { $, toast } from "./dom";
 import { filesTree } from "./files";
 import { fileMode, showChat } from "./home";
+import { hooks } from "./hooks";
 import { dialog } from "./projects";
 import { session, state } from "./session";
 import { listedAgents, stayStill, unfold } from "./sidebar";
@@ -35,11 +36,11 @@ export async function openBesideAgent(id: string, files: TreeAddr[]) {
 // ---- the drag
 let carried: TreeAddr[] | null = null;
 /** Files of this page are dragged from now on; null: the drag is over, or it's of something else. */
-export function carry(files: TreeAddr[] | null) { over(); carried = files; }
+function carry(files: TreeAddr[] | null) { over(); carried = files; }
 
 /** What's said beside the pointer, and the event it was said for: the next one that says nothing takes it away. */
 let says: HTMLElement | null = null, saidFor: Event | null = null;
-export function saysThere(e: DragEvent, text: string) {
+function saysThere(e: DragEvent, text: string) {
   saidFor = e;
   says ??= Object.assign(document.createElement("div"), { className: "drag-says" });
   if (says.textContent !== text) says.textContent = text;
@@ -94,6 +95,7 @@ function over() { if (carried || says?.isConnected) { carried = null; silent(); 
 /** The chat list takes files, from the page's start on. */
 export function watchFileDrop() {
   if (!uiNext()) return;
+  hooks.fileDrag = { carry, says: saysThere, choose: chooseAgent };
   const list = $("#threads");
   list.addEventListener("dragover", (e) => {
     if (!carried) return;
@@ -126,7 +128,7 @@ export function watchFileDrop() {
 
 // ---- the menu's way
 /** Which agent, from a list typed to filter; then as if the file had been dropped on it. */
-export function chooseAgent(file: TreeAddr) {
+function chooseAgent(file: TreeAddr) {
   const all = listedAgents(), name = file.path.split("/").pop()!;
   const typed = Object.assign(document.createElement("input"), { type: "text", placeholder: "Type a name", autocomplete: "off", spellcheck: false }), list = Object.assign(document.createElement("div"), { id: "beside-agents", className: "beside-agents" });
   typed.setAttribute("role", "combobox"); typed.setAttribute("aria-label", "Which agent"); typed.setAttribute("aria-controls", list.id); typed.setAttribute("aria-expanded", "true");

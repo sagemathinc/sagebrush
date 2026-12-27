@@ -1200,7 +1200,7 @@ export function createFiles(hooks: TreeHooks) {
     await load(r.place, parentOf(r.path));
   }
   let opens = 0; // (each file opened or asked for numbered: the last one counts)
-  function openFile(r: Pick<Row, "kind" | "place" | "path" | "name" | "entry">, how: { preview?: boolean; pin?: boolean } = {}) {
+  function openFile(r: Row, how: { preview?: boolean; pin?: boolean } = {}) {
     if (r.kind !== "file" && r.kind !== "link") return;
     const p = placeOf(r.place);
     // (offline, a file that's all on this device still opens)
@@ -2141,7 +2141,7 @@ export function createFiles(hooks: TreeHooks) {
   return {
     mount, refresh, placeOf, placeNames, search, download,
     /** a file opened as a double click on its row opens it (its row needn't be there) */
-    openFile: (a: TreeAddr) => openFile(rowOf(k(a.place, a.path)) ?? { kind: "file", ...a, name: baseOf(a.path) }, { pin: true }),
+    openFile: (a: TreeAddr) => openFile(rowOf(k(a.place, a.path)) ?? { key: k(a.place, a.path), ...a, kind: "file", depth: 0, name: baseOf(a.path), off: false }, { pin: true }),
     /** A notice at the top of Files (null: none) */
     notice(n: HTMLElement | null) { noticeSlot.replaceChildren(...(n ? [n] : [])); },
     /** Files and folders copied into a place's folder (made if it isn't there), by reading and writing: how many. */
