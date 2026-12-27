@@ -1,4 +1,4 @@
-# Copied unchanged from CPython 3.14 Lib/difflib.py (PSF License; see cdn/LICENSE-CPython.txt).
+# Adapted from CPython 3.14 Lib/difflib.py (PSF License; see cdn/LICENSE-CPython.txt): SequenceMatcher.get_matching_blocks asks a kernel.
 """
 Module difflib -- helpers for computing deltas between objects.
 
@@ -442,6 +442,26 @@ class SequenceMatcher:
             return self.matching_blocks
         la, lb = len(self.a), len(self.b)
 
+        # (Sagebrush: long texts, and long lists of strings, are compared by a
+        # compiled kernel, which finds the same blocks; without it, below)
+        # (with the loop's own find_longest_match, and only for texts)
+        if (la + lb >= 2000 and type(self) is SequenceMatcher and _texts(self.a, self.b)
+                and getattr(self.find_longest_match, "__func__", None) is _longest):
+            # (what the loop below takes, in units of about 0.4 microseconds:
+            # the kernel saves it, but its Python file imports NumPy)
+            import sys
+            work = 10 * (la + lb) + sum(map(len, filter(None, map(self.b2j.get, self.a))))
+            found = None
+            if work >= (200_000 if "numpy" in sys.modules else 1_000_000):
+                try:
+                    from _packs.text_difflib import blocks
+                    found = blocks(self)
+                except (ImportError, MemoryError, RuntimeError):
+                    pass
+            if found is not None:
+                self.matching_blocks = [*map(Match._make, found), Match(la, lb, 0)]
+                return self.matching_blocks
+
         # This is most naturally expressed as a recursive algorithm, but
         # at least one user bumped into extreme use cases that exceeded
         # the recursion limit on their box.  So, now we maintain a list
@@ -720,6 +740,15 @@ def _keep_original_ws(s, tag_s):
         for c, tag_c in zip(s, tag_s)
     )
 
+
+
+_longest = SequenceMatcher.find_longest_match
+
+
+def _texts(a, b):
+    # (what the kernel can take: two strings, or lists or tuples, whose
+    # elements _packs/text_difflib.py looks at)
+    return type(a) is type(b) is str or type(a) in (list, tuple) and type(b) in (list, tuple)
 
 
 class Differ:

@@ -42,6 +42,12 @@ def digits_to_prec(d):
     return int(math.ceil(x - 1e-12))
 
 
+def _asked_prec(prec, digits):
+    """The precision x.n(prec, digits) asks for, in bits: prec when it is given, whatever digits says, as in Sage;
+    None for neither."""
+    return prec if prec is not None or digits is None else digits_to_prec(digits)
+
+
 # ------------------------------------------------------------------ rounding
 
 _RND = ("RNDN", "RNDZ", "RNDU", "RNDD", "RNDA")
@@ -1531,6 +1537,12 @@ def _lit_of(x):
     return getattr(x, "_lit", None)
 
 
+def _sage_exact(x):
+    """Whether x is an integer or an element of QQ, which a comparison with a
+    real or complex number converts to its field."""
+    return isinstance(x, int) or isinstance(x, _F) and isinstance(x, _sa().Rational)
+
+
 def _from_mpf(R, raw):
     sign, mantissa, exponent, bits = raw
     if not mantissa:
@@ -2164,16 +2176,19 @@ class RealNumberMP:
             sage: RealField(100)(1/3).n(20)
             0.33333
         """
-        if digits is not None:
-            prec = digits_to_prec(digits)
-        if prec is None:
-            prec = 53
-        prec = _approx_prec(prec, self._R._prec)
+        prec = _asked_prec(prec, digits)
+        prec = _approx_prec(53 if prec is None else prec, self._R._prec)
         return RealField(prec)(self) if prec != 53 else _sa().RR(self)
 
     n = N = numerical_approx
 
     def __hash__(self):
+        # (its double's, as Sage's: RealField(100)(2^60 + 1) and the RR(2^60) it equals are one key of a dictionary)
+        return hash(float(self))
+
+    def _value_hash(self):
+        """The hash of the exact value, an element of QQ, as a float of that
+        value has it."""
         if self._special:
             return hash(self._special)
         if _huge(self._m, self._e):
@@ -2498,6 +2513,12 @@ class RealNumberMP:
             return None
         if self._special:
             return _cmp_special(self._special, None)
+        if _sage_exact(o):
+            # (an integer or an element of QQ rounds to self's field first, as Sage's: RR(1/3) == 1/3; the rounding
+            # itself, with no limit on their size. Any other object _F reads, a Fraction, a Decimal or a string, is
+            # compared by its exact value)
+            m, e = _round_q(b.numerator, b.denominator, self._R._prec, self._R._rnd)
+            return _cmp_dyadic(self._m, self._e, m, e, 1)
         return _cmp_dyadic(self._m, self._e, b.numerator, 0, b.denominator)
 
     def _cmp_coerced(self, o):
@@ -2546,7 +2567,7 @@ class RealNumberMP:
             return RealNumberMP._cmpq(self, _to_real(R, b if wide or getattr(b, "_lit_ambiguous", None) is None else _F(b)))
         if isinstance(o, int):
             return c if o.bit_length() <= R._prec else RealNumberMP._cmpq(self, _to_real(R, o))
-        if c and o and isinstance(o, _F) and type(o) is not _F:  # (Python's own fractions: by value)
+        if c and o and self._m and isinstance(o, _F) and type(o) is not _F:  # (Python's own fractions: by value)
             n, d = o.numerator, o.denominator
             if n.bit_length() > _EXACT_BITS or d.bit_length() > _EXACT_BITS:
                 if _cmp_dyadic(self._m - 1, self._e, n, 0, d) == _cmp_dyadic(self._m + 1, self._e, n, 0, d):
@@ -4875,7 +4896,10 @@ class ComplexNumberMP:
         # differ across parents; a known difference, B1320)
         if self._im == 0:
             return hash(self._re)
-        return _complex_hash(hash(self._re), hash(self._im))
+        return hash(complex(self))
+
+    def _value_hash(self):
+        return self._re._value_hash() if self._im == 0 else _complex_hash(self._re._value_hash(), self._im._value_hash())
 
     def _c(self, o):
         if isinstance(o, ComplexNumberMP):
@@ -5029,7 +5053,7 @@ class ComplexNumberMP:
             return NotImplemented  # (the array answers for each of its values)
         if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
             return NotImplemented  # (the element knows its embedding: C(3) == K(3) as K(3) == C(3))
-        if type(o).__name__ in ("Polynomial", "Polynomial_nf"):
+        if type(o).__name__ in ("Polynomial", "Polynomial_nf", "MPolynomial"):
             return NotImplemented  # the polynomial compares its constant
         if isinstance(o, (str, bytes)):
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
@@ -5233,7 +5257,7 @@ class ComplexNumberMP:
             sage: ComplexField(100)(1, 2).n(20)
             1.0000 + 2.0000*I
         """
-        if digits is not None:
+        if prec is None and digits is not None:
             prec = digits_to_prec(digits)
         prec = _approx_prec(53 if prec is None else prec, self._C._prec)
         return ComplexField(prec)(self) if prec != 53 else _cc_from_mp(self if self._C._prec == 53 else _cc_mp()(self))
@@ -5506,10 +5530,15 @@ def _ev(s, R, prec):
         a = args[0]
         if name == "conjugate":
             return a.conjugate() if isinstance(a, ComplexNumberMP) else a
+        if name in ("real_part", "imag_part"):
+            re, im = (a._re, a._im) if isinstance(a, ComplexNumberMP) else (a, R(0))
+            return re if name == "real_part" else im
         if name == "max" and not cx:
             return max(args)
         if name == "zeta" and len(args) == 1 and isinstance(a, RealNumberMP):
             return a.zeta()
+        if name in ("gamma", "zeta") and len(args) == 1 and isinstance(a, ComplexNumberMP) and not (a._re._special or a._im._special):
+            return _ev_mpmath(name, a, R, prec)
         if name == _sage_expr._BESSEL_I:
             order = _sage_expr._py_number(op[1])
             if len(args) != 2 or cx or args[1]._special or not isinstance(order, int):
@@ -5569,6 +5598,21 @@ def _ev(s, R, prec):
             raise TypeError("cannot evaluate %s numerically" % name)
         return f()
     raise TypeError("cannot evaluate %r numerically" % (e,))
+
+
+def _ev_mpmath(name, a, R, prec):
+    """gamma or zeta of the complex number a, by mpmath with 30 bits to spare."""
+    try:
+        from mpmath import mp
+    except ImportError:
+        raise NotImplementedError("%s of a complex number at %d bits needs mpmath" % (name, prec)) from None
+    with mp.workprec(prec + 30):
+        v = getattr(mp, name)(mp.mpc(*[mp.mpf((t._m, t._e)) for t in (a._re, a._im)]))
+        parts = []
+        for t in (v.real, v.imag):
+            sign, m, e, _ = t._mpf_
+            parts.append(RealNumberMP(R, *_round_int(-m if sign else m, e, prec, R._rnd)) if m else R(0))
+    return _simplify(ComplexNumberMP(ComplexField_(prec), *parts))
 
 
 def _ev_number(v, R, prec):
@@ -5887,6 +5931,10 @@ def _certified_n(expr, prec):
             if any(ends[i] != ends[i + 1] and ends[i][0] <= 0 <= ends[i + 1][0] for i in (0, 2)):
                 proof = "proof"
         if w == limit:
+            # (enclosures never decide that algebraic numbers cancel: CC((AA(2).sqrt() - sqrt(2))^(1/3)) is 0)
+            t = _sage_expr._atoms()._without_zeros(expr._s) if "@aa:" in expr._s else None
+            if t is not None:
+                return _certified_n(_sage_expr.Expression(t), prec)
             raise NotImplementedError("cannot certify numerical approximation to %s bits at %s working bits" % (prec, w))
         w = min(limit, 2 * w)
 
@@ -5925,8 +5973,7 @@ def N(x, prec=None, digits=None):
         sage: _N(pi, digits=30)  # sagebrush only
         3.14159265358979323846264338328
     """
-    if digits is not None:
-        prec = digits_to_prec(digits)
+    prec = _asked_prec(prec, digits)
     if prec is None:
         prec = 53
     from _sage_lang import RealNumber
@@ -6879,7 +6926,7 @@ class RealIntervalElement:
             return symbolic(self, o, _parents._op.eq)
         if type(o).__name__ in ("ndarray", "Series"):
             return NotImplemented  # (the array answers for each of its values, a series by its constant term)
-        if type(o).__name__ == "Polynomial":
+        if type(o).__name__ in ("Polynomial", "MPolynomial"):
             return NotImplemented  # (the polynomial compares)
         return self._compared(o)[0]
 
@@ -6897,7 +6944,7 @@ class RealIntervalElement:
             return symbolic(self, o, _parents._op.ne)
         if type(o).__name__ in ("ndarray", "Series"):
             return NotImplemented  # (the array answers for each of its values, a series by its constant term)
-        if type(o).__name__ == "Polynomial":
+        if type(o).__name__ in ("Polynomial", "MPolynomial"):
             return NotImplemented  # (the polynomial compares)
         return self._compared(o)[1]
 

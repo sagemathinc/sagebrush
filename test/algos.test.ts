@@ -257,6 +257,8 @@ from scipy.spatial.distance import cdist, pdist
 from sagebrush import kmeans
 print(pdist([[0, 0], [3, 4]]).tolist(), cdist([[0]], [[3]], "sqeuclidean").tolist())
 Z = [[0.0, 1.0, 3.0, 2.0], [2.0, 3.0, 4.0, 3.0]]
+from difflib import SequenceMatcher
+print(SequenceMatcher(None, [str(i) for i in range(15000)], [str(i) for i in range(1, 15001)]).get_matching_blocks()[0])
 print(hierarchy.is_valid_linkage(Z), hierarchy.is_monotonic(Z), hierarchy.num_obs_linkage(Z), hierarchy.to_mlab_linkage(Z).shape, hierarchy.to_tree(Z).count)
 for f in (lambda: hierarchy.linkage([[0.0], [3.0]]), lambda: differential_evolution(lambda x: 1.0, [(0, 1)]), lambda: kmeans.fit([[0.0], [1.0]], [[0.0]])):
     try:
@@ -264,7 +266,7 @@ for f in (lambda: hierarchy.linkage([[0.0], [3.0]]), lambda: differential_evolut
     except ImportError:
         print("ImportError")
 `], { encoding: "utf8" });
-  assert.equal(got, "[5.0] [[9.0]]\nTrue True 3 (2, 3) 3\n" + "ImportError\n".repeat(3));
+  assert.equal(got, "[5.0] [[9.0]]\nMatch(a=1, b=0, size=14999)\nTrue True 3 (2, 3) 3\n" + "ImportError\n".repeat(3));
 });
 
 test("a call after smaller ones of other sizes: the idle instance's free pieces are not taken for one", () => {

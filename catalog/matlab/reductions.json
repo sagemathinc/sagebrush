@@ -426,7 +426,8 @@
       }
     ],
     "differs": [
-      "Where [l, u] isn't [0, 1], or the range overflows, results can differ from MATLAB's by about eps * max(|l|, |u|) (at most 1.14 times that in the recorded rows), because MATLAB's exact order of operations isn't recorded."
+      "The order of the arithmetic is Sagebrush's own, so an element can differ from MATLAB's in its last digits: ours is within 6 units of $2^{-53}$ of its distance to the nearer end of [l, u], plus 2 of its own size, of the exact value.",
+      "'InputMin' above 'InputMax' is refused, and so is an infinite l or u unless the data is constant."
     ],
     "status": "full",
     "see_also": [
@@ -587,7 +588,8 @@
       }
     ],
     "differs": [
-      "There is no 'omitnan' option, as in MATLAB: a sample with a NaN gives NaN."
+      "There is no 'omitnan' option, as in MATLAB: a sample with a NaN gives NaN.",
+      "The order of the arithmetic is Sagebrush's own, so results can differ from MATLAB's in the last digits."
     ],
     "status": "full",
     "upstream": "Statistics and Machine Learning Toolbox",

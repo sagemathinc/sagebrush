@@ -556,7 +556,7 @@ class RealNumber(float):
             plain = getattr(self, "_lit", None) is None and getattr(self, "_lit_ambiguous", None) is None
             return self if plain else float.__new__(RealNumber, float(self))
         import _sage_real
-        p = _sage_real._approx_prec(_sage_real.digits_to_prec(digits) if digits is not None else prec, 53)
+        p = _sage_real._approx_prec(_sage_real._asked_prec(prec, digits), 53)
         mp = getattr(self, "_mp", None)
         return _sage_real.RealField(p)(mp if mp is not None else float(self))
 
@@ -1258,8 +1258,9 @@ class _RealBig(RealNumber):
 
     def _cmp(op):
         def g(self, o):
-            # (a RealField(p)'s number: in the coarser of the two fields)
-            m = o if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") else _rr_operand(o)
+            # (a RealField(p)'s number: in the coarser of the two fields; an integer or a rational: RealNumberMP
+            # rounds it, with no limit on its size)
+            m = o if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") or isinstance(o, (int, _Fraction)) else _rr_operand(o)
             if m is None:
                 if isinstance(o, complex) and op in ("__eq__", "__ne__"):
                     if type(o) is complex:
@@ -2332,7 +2333,7 @@ def _int_n(n, prec=None, digits=None):
     if prec is None and digits is None:
         return RealNumber(n)
     import _sage_real
-    p = _sage_real.digits_to_prec(digits) if digits is not None else prec
+    p = _sage_real._asked_prec(prec, digits)
     return _sage_real.RealField(p)(int(n))
 
 
