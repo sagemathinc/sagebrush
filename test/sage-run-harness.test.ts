@@ -10,7 +10,7 @@ import { join } from "node:path";
 // beside a stand-in for dist/src/cli.js that runs each .sage file as JavaScript.
 const RUN = join(__dirname, "..", "..", "sage-tests", "run.py");
 
-function harness(programs: Record<string, [string, string]>, env: Record<string, string> = {}) {
+function harness(programs: Record<string, [string, string]>, env: Record<string, string> = {}, args = ["test_"]) {
   const dir = mkdtempSync(join(tmpdir(), "sage-run-"));
   try {
     mkdirSync(join(dir, "sage-tests"));
@@ -22,7 +22,7 @@ function harness(programs: Record<string, [string, string]>, env: Record<string,
       writeFileSync(join(dir, "sage-tests", `${name}.out`), expected);
     }
     // no -v: what ended a run is printed without it
-    return spawnSync("python3", [join(dir, "sage-tests", "run.py"), "test_"], { encoding: "utf8", env: { ...process.env, ...env } });
+    return spawnSync("python3", [join(dir, "sage-tests", "run.py"), ...args], { encoding: "utf8", env: { ...process.env, ...env } });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -51,4 +51,41 @@ test("sage-tests/run.py: the time limit is reported for the file, not raised out
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /stopped at the 3 s time limit; run time [\d.]+ s; 1 lines of stdout/);
   assert.match(r.stdout, /0\/1 identical/);
+});
+
+test("sage-tests/run.py: each file's seconds, and at the end the slowest first, at most 20", { skip: process.platform === "win32" }, () => {
+  const programs: Record<string, [string, string]> = { test_slow: ["setTimeout(() => console.log(1), 1500)", "1\n"], test_wrong: ["console.log(2)", "1\n"] };
+  for (let i = 10; i < 31; i++) programs[`test_${i}`] = ["console.log(1)", "1\n"];
+  const r = harness(programs);
+  assert.match(r.stdout, /^test_10\.sage +ok  \(1 lines\)  \d+\.\d s$/m, r.stdout + r.stderr);
+  const lines = r.stdout.trimEnd().split("\n"), at = lines.findIndex((l) => l.startsWith("  the 20 slowest, "));
+  assert.match(lines[at], /^  the 20 slowest, \d+ of \d+ s in all:$/);
+  const rows = lines.slice(at + 1, -1).map((l) => l.match(/^ +(\d+\.\d) s  (test_\w+\.sage)$/)!);
+  assert.equal(rows.length, 20);
+  assert.equal(rows[0][2], "test_slow.sage");
+  const seconds = rows.map((m) => Number(m[1]));
+  assert.deepEqual(seconds, [...seconds].sort((a, b) => b - a));
+  assert.equal(lines.at(-1), "22/23 identical");
+  assert.equal(r.status, 1);
+});
+
+test("sage-tests/run.py --shard K/N: each file in exactly one shard, a filter first, anything else refused", () => {
+  const programs: Record<string, [string, string]> = {};
+  for (let i = 10; i < 17; i++) programs[`test_${i}`] = ["console.log(1)", "1\n"];
+  programs.other_1 = programs.test_other = ["console.log(1)", "1\n"];
+  const ran = (args: string[]) => {
+    const r = harness(programs, {}, args);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return r.stdout.split("\n").filter((l) => / ok /.test(l)).map((l) => l.split(".sage")[0]);
+  };
+  assert.deepEqual(ran(["--shard", "1/2"]), ["test_10", "test_12", "test_14", "test_16"]);
+  assert.deepEqual(ran(["-v", "--shard", "2/2"]), ["test_11", "test_13", "test_15", "test_other"]);
+  assert.deepEqual([1, 2, 3].flatMap((k) => ran(["--shard", `${k}/3`])).sort(), ran([]));
+  assert.deepEqual(ran(["--shard", "2/2", "test_1"]), ["test_11", "test_13", "test_15"]);
+  for (const bad of [["--shard"], ["--shard", "0/2"], ["--shard", "3/2"], ["--shard", "1"], ["--shard", "-v"], ["--shard=1/2"], ["--shard", "1/2", "--shard", "2/2"], ["--shard", "1/2", "--regen"]]) {
+    const r = harness(programs, {}, bad);
+    assert.equal(r.status, 1, bad.join(" "));
+    assert.match(r.stderr, /--shard takes K\/N/, bad.join(" "));
+    assert.equal(r.stdout, "", bad.join(" "));
+  }
 });

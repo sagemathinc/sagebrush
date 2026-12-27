@@ -286,6 +286,9 @@ class FieldGroup(PermutationGroup):
         _check_table(self._size)
         return sorted(super().list(), key=lambda g: g._im[0])
 
+    def __iter__(self):
+        return iter(self.list())
+
     def subgroup(self, gens):
         return _Subgroup(self, gens)
 

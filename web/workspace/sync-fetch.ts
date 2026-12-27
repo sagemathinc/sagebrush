@@ -8,7 +8,7 @@ import type { Entry, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { entriesOf, fenceCheck } from "./sync-rewrite";
 import { TRASH, parentOf } from "./paths";
-import { pendingOf, stateOf, putPending } from "./sync-pins";
+import { underLease, pendingOf, stateOf, putPending } from "./sync-pins";
 import { noteToken, chainOf, historyActive, indexGeneration, HIST_STORES } from "../history/tokens";
 
 /** A queue item: what to fetch, for which revision; a signed URL once asked for, kept with its expiry, so a retry or a
@@ -63,6 +63,7 @@ const ROOM_PAGE = 200;
 export async function keepUrl(w: Workspace, ns: string, it: FetchItem, url: string | undefined, exp: number | undefined) {
   await inTx(w.ws, "meta", "readwrite", async (tx) => {
     const meta = tx.objectStore("meta");
+    await underLease(meta, ns);
     if (url === undefined || exp === undefined) meta.delete(urlKey(ns, it.fid));
     else meta.put({ fid: it.fid, sha256: it.sha256, size: it.size, rev: it.rev, url, exp }, urlKey(ns, it.fid));
   });
@@ -75,6 +76,7 @@ export const AWAY = "not here: open Sagebrush on the device that has it";
  * just now is fetched); it is asked for again once a device sends it (sync-view.ts contentOf). */
 export async function finalize(w: Workspace, ns: string, it: FetchItem, why: string, away?: string[]) {
   await w.locked(() => inTx(w.ws, ["entries", "meta"], "readwrite", async (tx) => {
+    await underLease(tx.objectStore("meta"), ns);
     // (by identity, the row where it physically is: a large move's rows keep their fetch (D11 r8 N4); nothing moves)
     await fenceCheck(tx, []);
     const st = tx.objectStore("entries"), meta = tx.objectStore("meta");
@@ -94,7 +96,8 @@ export async function finalize(w: Workspace, ns: string, it: FetchItem, why: str
 /** A download of `it` that failed and will be tried again: why, on its entry (by identity, while it still waits for
  * these bytes), so its row says so rather than "on another device" (B5, Nov 1 2026); gone once it is installed. */
 export async function noteFetchFailed(w: Workspace, ns: string, it: FetchItem, why: string, room?: { n: number; next: number }) {
-  await w.locked(() => inTx(w.ws, ["entries"], "readwrite", async (tx) => {
+  await w.locked(() => inTx(w.ws, ["entries", "meta"], "readwrite", async (tx) => {
+    await underLease(tx.objectStore("meta"), ns);
     await fenceCheck(tx, []);
     const st = tx.objectStore("entries");
     const e = (await req(st.index("byIdent").get(it.fid))) as Entry | undefined;
@@ -122,11 +125,12 @@ async function withRoom<T>(w: Workspace, stores: string[], put: (tx: IDBTransact
 /** Before `it`, which waited for room, is asked for again, in its reservation (L2): this device's bytes of it kept as a
  * version now, and room for the others as the browser counts it, so nothing is downloaded while there is still none
  * (NoRoom).  The install finds the version kept. */
-export async function makeRoom(w: Workspace, it: FetchItem): Promise<void> {
+export async function makeRoom(w: Workspace, ns: string, it: FetchItem): Promise<void> {
   await w.locked(async () => {
     const was = await w.replacedVersion(it.fid, it.sha256);
     if (!was || was.v.sha256 === it.sha256) return;
     await withRoom(w, ["entries", "meta", "versions", "versionBytes", "prunable"], async (tx) => {
+      await underLease(tx.objectStore("meta"), ns);
       await fenceCheck(tx, []);
       const e = (await req(tx.objectStore("entries").index("byIdent").get(it.fid))) as Entry | undefined;
       if (e?.fetch === it.sha256) await w.keepReplaced(tx, was);
@@ -143,7 +147,7 @@ export async function makeRoom(w: Workspace, it: FetchItem): Promise<void> {
  * at revision `it.rev`, gets the bytes in fileBytes and loses `remote` and `fetch`.  Otherwise nothing is written
  * ("stale"); a newer fetch the entry carries stays queued.  The bytes it replaces go into the file's version history, as
  * a save's do (#22836): what this device had when another's version took its place can be looked at and brought back.
- * No room for them: NoRoom, and nothing is written (#23025).
+ * No room for them: NoRoom, and nothing is written (#23025).  `ns`'s sync turned off or replaced meanwhile: Fenced, the same.
  */
 export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Uint8Array): Promise<Installed> {
   if (bytes.byteLength !== it.size) throw new Error("sync: install given bytes of another length than the item's");
@@ -151,6 +155,7 @@ export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Ui
     const was = await w.replacedVersion(it.fid, it.sha256), keep = was && was.v.sha256 !== it.sha256 ? was : null;
     const stores = ["entries", "fileBytes", "meta", "ops", ...HIST_STORES, "versions", "versionBytes", "prunable", "pending"];
     const put = async (tx: IDBTransaction): Promise<string | undefined> => {
+      await underLease(tx.objectStore("meta"), ns);
       const v = await fenceCheck(tx, []);
       const st = tx.objectStore("entries");
       const e = (await req(st.index("byIdent").get(it.fid))) as Entry | undefined;

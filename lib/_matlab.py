@@ -3372,6 +3372,9 @@ def paren(obj, args, nargout=1):
             if type(a) is Undef:
                 # (the arguments are evaluated before any call: isempty(x), like f(x), of an x with no value is an error)
                 raise _undefined(a.name)
+            if a is COLON:
+                # (a function gets a bare colon as the character ':')
+                args = [Char(":") if b is COLON else b for b in args]
         r = obj.call(nargout, args)
         if nargout == 1 and r is NOVAL:
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
@@ -3672,9 +3675,8 @@ def _ivec(arg, n, pos, grow, big=None, dele=False):
         if k > n and not grow:
             raise oob(pos, n)
         return np.array([k - 1], dtype=np.int64), (1, 1), False
-    if t is bool or (t is np.ndarray and arg.dtype.kind == "b"):
-        m = _arr(arg).reshape(-1)
-        idx = np.nonzero(m)[0].astype(np.int64)
+    if t is bool or (t is np.ndarray and arg.dtype.kind == "b") or (t is Sparse and arg.pr.dtype.kind == "b"):
+        idx = _sp._keys(arg) if t is Sparse else np.nonzero(_arr(arg).reshape(-1))[0].astype(np.int64)
         if idx.size and idx[-1] >= n and not grow:
             if dele:
                 raise oob(pos, n)
@@ -6651,9 +6653,9 @@ def sagebrush_figures_(mode=None):
     default: an SVG, unless it would be over 1 MiB, then a PNG drawn at twice the size, said under it), 'svg', 'png'
     (drawn at twice the size, sharp on a high-density screen) or 'both'; 'reset', the default again.  Without an
     argument, the current one."""
-    import _graphics
+    import _figures
     # (a char vector 'png' or a string "png")
-    m = _graphics.figures(None if mode is None else mode.text() if isinstance(mode, Char) else mode.s if isinstance(mode, Str) else str(mode))
+    m = _figures.figures(None if mode is None else mode.text() if isinstance(mode, Char) else mode.s if isinstance(mode, Str) else str(mode))
     return Char(m)
 
 
@@ -8085,6 +8087,7 @@ def _collapse(A, dims):
     return B, shape
 
 
+@np.errstate(invalid="ignore", over="ignore")
 def _reduce(x, args, f, name, empty_value=0.0, out_cls=None):
     """f(A, axis) along MATLAB dimension dim of x (that dimension becomes 1)"""
     d = _dims(x)
@@ -9341,7 +9344,8 @@ def dot_(a, b, *dim):
             raise _err("A and B must be same size.", "MATLAB:dot:InputSizeMismatch")
         A = _farr(a).reshape(-1)
         B = _farr(b).reshape(-1)
-        return _box(np.array([[np.sum(np.conj(A) * B)]]))
+        with np.errstate(invalid="ignore", over="ignore"):
+            return _box(np.array([[np.sum(np.conj(A) * B)]]))
     if _dims(a) != _dims(b):
         raise _err("A and B must be same size.", "MATLAB:dot:InputSizeMismatch")
     return sum_(times(conj_(a), b), *dim)
@@ -9881,11 +9885,13 @@ def _basis_tol(tol, name):
 
 @_bs("expm")
 def expm_(x):
-    """exp(A) by scaling and squaring: the Taylor series of A / 2^s (norm at most 1/2), squared s times;
+    """exp(A) by scaling and squaring: the Taylor series of A / 2^s (norm at most 1/2), squared s times, A balanced
+    first where that makes its norm much smaller;
     a triangular A (upper, or a permutation of one, lower through its reversal J A J: lib/_matlab_matfun._tri_perm)
     with the diagonal and first superdiagonal of each square recomputed exactly (lib/_matlab_matfun._expm_tri)"""
     M = _mat(x)
     n = M.shape[0]
+    given = M
     if M.ndim != 2 or M.shape[1] != n:
         raise _err("Input must be a square matrix.", "MATLAB:expm:inputMustBeSquare")
     if class_(x) == "single":
@@ -9905,6 +9911,14 @@ def expm_(x):
                 return _unmat(mn._expm_tri(M))
             return _unmat(mn._unperm(mn._expm_tri(np.array(np.array(M[p])[:, p])), p))
     nrm = float(np.max(np.sum(np.abs(M), axis=0))) if n else 0.0
+    d = None
+    if nrm > 8:
+        # (rows and columns of very different sizes: evened out first, or the many squarings that the large entries ask
+        # for lose the small ones: Ward, SIAM J. Numer. Anal. 14, 1977)
+        B, e = mn._evened(M)
+        size = float(np.max(np.sum(np.abs(B), axis=0)))
+        if size <= nrm / 8:
+            M, nrm, d = B, size, e
     s = max(0, int(_math.ceil(_math.log2(nrm))) + 1) if nrm > 0.5 else 0
     # (2^s itself may be out of range, A / 2^s not)
     A = mn._scaled(M, s)
@@ -9914,7 +9928,17 @@ def expm_(x):
         term = term @ A / k
         E = E + term
     for _ in range(s):
-        E = E @ E
+        E = mn._squared(E)
+    if d is not None:
+        e = d.reshape((-1, 1)) - d.reshape((1, -1))
+        half = np.floor(e / 2)
+        with np.errstate(all="ignore"):
+            F = E * 2.0 ** half * 2.0 ** (e - half)
+            back = M * 2.0 ** half * 2.0 ** (e - half)
+        if np.max(np.abs(e)) > 500 or not np.all(np.isfinite(F)) or not np.array_equal(back, given):
+            # (an entry has left the range of doubles, before the evening out was undone or in it)
+            F = mn._expm_wide(given, d, s)
+        E = F
     return _unmat(E)
 
 # ---- polynomials, sets, interpolation
@@ -12247,6 +12271,9 @@ def _isequal2(a, b, nan_equal):
         return False
     if _dims(a) != _dims(b):
         return False
+    if ta is Sparse and tb is Sparse:
+        import _matlab_sparse_large
+        return _matlab_sparse_large.same(a, b, nan_equal)
     # (a single is compared as the double it exactly is)
     A = _farr(a)
     B = _farr(b)
@@ -12872,6 +12899,8 @@ def ws_call(name, ns, args, nargout, decl=None, pv=None, prompt=False):
     name, which may give one)"""
     for a in args:
         given(a)
+    # (a bare colon is the character ':' here too, as in paren)
+    args = [Char(":") if a is COLON else a for a in args]
     if prompt and name == "clear" and [_text(a) for a in args] in (["all"], ["-all"]) and "all" not in _ws_vars(ns) and ws_own(name, pv) is None:
         # (at the prompt, a cell's own code, clear all clears the import list too)
         _base_imports.clear()
@@ -14149,13 +14178,13 @@ def _pchip_slopes(x, y):
 def _even_steps(h):
     """the steps h between sample points, for equations of slopes, which only their ratios enter: over a power of two
     when they are all so small that a product of two would underflow"""
-    e = _math.frexp(max(h))[1]
+    e = _math.frexp(max(h))[1] if isinstance(h[0], float) else 0
     return [_math.ldexp(v, -e) for v in h] if e < -300 else h
 
 
 def _spline_slopes(x, y, dense=None):
     """the not-a-knot cubic spline's first derivatives (dense(), when given, is called before a
-    dense solve, to admit its work)"""
+    dense solve, to admit its work; True for lib/_matlab_numeric_more._Wide numbers, which never need one)"""
     n = len(x)
     if n == 2:
         s = (y[1] - y[0]) / (x[1] - x[0])
@@ -14182,7 +14211,7 @@ def _spline_slopes(x, y, dense=None):
     r[n - 1] = (h[-1] ** 2 * delta[-2] + (2 * (h[-2] + h[-1]) + h[-1]) * h[-2] * delta[-1]) / (h[-2] + h[-1])
     # (the system is tridiagonal: solved in its band, with numpy.linalg.solve's values, unless
     # an entry is not finite, whose dense results are kept)
-    if all(_math.isfinite(v) for band in (sub, diag, sup) for v in band):
+    if dense is True or all(_math.isfinite(v) for band in (sub, diag, sup) for v in band):
         import _matlab_numeric
         return _matlab_numeric._tridiag_solve(sub, diag, sup, r)
     if dense is not None:

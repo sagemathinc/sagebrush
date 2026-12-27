@@ -48,8 +48,8 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
 
 - **The pause** (`sensor.pause`): every wake on the host is held and listed, and nothing is checked; on resume, the held wakes go out and what's due is checked once.
 - **The wake budget** (`watches/budget.ts`, `sensor.budget`):
-  - 50 wakes a day plus 25 for each conversation with something live, or the person's own number, or +50 for 24 hours;
-  - a conversation may use 3× its share while the host's budget has room;
+  - 2,000 wakes a day, or the person's own number, or +1,000 for 24 hours;
+  - once half of it is used, a conversation that had 3× its share waits;
   - past either limit, wakes are held, with the reason shown, and sent once there's room;
   - every wake is counted, however big the budget (a conversation's wakes within a minute are kept as one count, for 24 hours after the last of them, so no 24 hours ever have more than the budget);
   - never dropped.

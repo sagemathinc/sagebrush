@@ -8,6 +8,8 @@ import { CloudClient, CloudError } from "./cloud-client.ts";
 import { pageDevice } from "./cloud-device.ts";
 // (the chunk's own CloudError and CloudClient, for its tests: volumeGone compares by class)
 export { CloudError, CloudClient };
+// (a host's folder saved in Cloud, opened while the host is off: hostlink/host-copy.ts)
+export { openCopy } from "./copy-reader.ts";
 import type { SyncState, VolumeSync } from "./cloud-volume.ts";
 import { workspaceFiles } from "./cloud-volume-ws.ts";
 import { bootMockCloud } from "../cloud-volume/mock-demo.ts";
@@ -263,13 +265,13 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
 /** My files for the signed-in account (my-files.ts), on the Agents page's next UI: the account's own volume, this
  *  browser's workspace as its copy, and what the person is asked about its keys (`ui`). Started here, in the Cloud chunk, so
  *  the core and the sync load only where it's used; the page shows its view (page/my-files.ts). */
-export function bootMyFiles(ws: Workspace, o: { account: string; email?: string; since?: number; nudgeWorkspaceSync?: () => void; device?: string; leave?: MyFilesHost["leave"] }): { mf: MyFiles; ui: KeysUI } {
+export function bootMyFiles(ws: Workspace, o: { account: string; email?: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: MyFilesHost["finishRead"]; device?: string; leave?: MyFilesHost["leave"] }): { mf: MyFiles; ui: KeysUI } {
   const client: CloudClient = new CloudClient("", { fetch: timedFetch, device: () => keys.device() }), keys = new DriveKeys({ account: o.account, core: CORE, client });
   const host: MyFilesHost = {
     ws, account: o.account, client, keys, device: o.device ?? deviceName(), ...(o.since !== undefined ? { since: o.since } : {}),
     removed: (r) => ui.removed(r),
     leave: (over) => { ui.clearing(over); return o.leave?.(over) ?? { files: [], left: Promise.resolve([]) }; },
-    ...(o.nudgeWorkspaceSync ? { nudgeWorkspaceSync: o.nudgeWorkspaceSync } : {}),
+    ...(o.nudgeWorkspaceSync ? { nudgeWorkspaceSync: o.nudgeWorkspaceSync } : {}), ...(o.finishRead ? { finishRead: o.finishRead } : {}),
   };
   const mf = new MyFiles(host), ui: KeysUI = new KeysUI(mf, keys, o.email);
   void mf.start().catch((e) => console.warn("my files:", e));

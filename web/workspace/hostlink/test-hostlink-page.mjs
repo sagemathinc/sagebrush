@@ -351,7 +351,7 @@ try {
     //  host refuses it)
     ok((await A.ev(`h.plant(${JSON.stringify(old)})`)) === true, "S-5: the old record put back by hand");
     const again = await A.ev(`h.open()`);
-    ok(again?.failed && (await A.ev(`h.publicKey()`)) !== key && H.sessions.list().devices.length === before, "S-5: …can't reach the host: this browser's device key is new, and the host doesn't know it", again);
+    ok(again?.failed && (await A.ev(`h.publicKey()`)) !== key && H.sessions.list().devices.length === before - 1, "S-5: …can't reach the host: this browser's device key is new, and the host doesn't know it", again);
     await A.ev(`h.forget()`);
     ok(A.errors.length === 0 && T.errors.length === 0, "S-6: no exceptions in either tab through the sign-out", [A.errors, T.errors]);
   }
@@ -376,17 +376,18 @@ try {
     // (somebody else: this tab still open, its link to the host too)
     ok((await A.ev(`h.open()`))?.open === 1, "E-2: a link to the host open in the first person's tab");
     acct = "acct-2";
-    const asks = [], answer = () => asks.splice(0).forEach((f) => f()); meAnswer = async () => { await new Promise((r) => { asks.push(r); }); // (whose hosts, and the site's relay)
+    let held = true;
+    const asks = [], answer = () => { held = false; asks.splice(0).forEach((f) => f()); }; meAnswer = async () => { if (held) await new Promise((r) => { asks.push(r); }); // (whose hosts, and the site's relay; and what's asked once that is known)
       return Response.json({ account_id: acct, name: "Bob", email: "bob@example.com", usage: 0, limits: null }); };
-    const T = await B.tab(), n0 = H.sessions.list().devices.length; await go(T, pairingUrl(site, H.pairing().query));
+    const T = await B.tab(), were = H.sessions.list().devices.map((d) => d.key), n0 = were.length; await go(T, pairingUrl(site, H.pairing().query));
     ok(await seen(T, `!!${YES}`, 5000), "E-2: somebody else opens their own pairing link here, the site's answer on its way: asked");
     await T.ev(`${YES}.click()`);
     await list(T);
     await new Promise((r) => setTimeout(r, 500));
     const wait = await T.ev(`({ lists: [...document.querySelectorAll("dialog.sb-hosts-dlg .sb-hosts-list")].map((x) => x.textContent).join(), items: document.querySelectorAll("dialog.sb-hosts-dlg .arts-item").length })`);
     ok(/Looking/.test(wait.lists) && wait.items === 0 && H.sessions.list().devices.length === n0, "E-2: …until it comes, no host is shown and nothing is paired", wait);
-    answer();
-    ok(await seen(T, `h.records().length === 1`, 10_000) && await until(() => H.sessions.list().devices.length === n0 + 1, 5000) && (await T.ev(`h.publicKey()`)) !== key, "E-2: …then the first person's hosts and key are gone, and the new person's pairing goes on, with a key of its own", await T.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent`));
+    answer(); meAnswer = null; // (asked once more before anything goes: answered at once)
+    ok(await seen(T, `h.records().length === 1`, 10_000) && await until(() => { const l = H.sessions.list().devices; return l.length === n0 && l.some((d) => !were.includes(d.key)); }, 5000) && (await T.ev(`h.publicKey()`)) !== key, "E-2: …then the first person's hosts and key are gone, and the new person's pairing goes on, with a key of its own", await T.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent`));
     ok(await seen(A, `h.ended()[0]?.reason === "signed out"`, 5000), "E-2: …and the first person's open link is closed in their tab", await A.ev(`h.ended()`));
     ok(await seen(T, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000), "E-2: …the hosts here are the second person's now", await owner(T));
     ok(await seen(T, `document.querySelectorAll("dialog.sb-hosts-dlg[open] .arts-item").length <= 1`, 5000) && T.errors.length === 0, "E-2: no exceptions", T.errors);
@@ -595,7 +596,8 @@ try {
       }
       signedIn = true;
     }
-    // (two tabs of the new person: the second one's answer comes first, Pair pressed in the first)
+    // (two tabs of the new person: the second one's answer comes first, Pair pressed in the first.
+    //  The last person's own tab may ask in between, and be the one that waits: the new host is there already then)
     {
       const P0 = await fresh("acct-1"); await P0.ev(`h.plant(${JSON.stringify({ id: H2.keys.id, name: "box two", key: "A".repeat(43), port: 9, paired: 1 })})`);
       const X = await B.tab(); acct = "acct-1"; signedIn = true; await go(X, pairingUrl(site, H2.pairing().query)); await seen(X, `!!${YES}`, 5000); await new Promise((r) => setTimeout(r, 500));
@@ -603,7 +605,7 @@ try {
       const T1 = await B.tab(); await go(T1, pairingUrl(site, H.pairing().query)); await until(() => free.length === 1, 5000);
       await seen(T1, `!!${YES}`, 5000); await T1.ev(`${YES}.click()`);
       const T2 = await B.tab(); await go(T2, site + "/agents/");
-      ok(await seen(T2, `localStorage.getItem("sb-hosts-owner") === "acct-2" && h.records().length === 0`, 5000), "E-8: a new person's second tab hears first who they are, and the last one's hosts go");
+      ok(await seen(T2, `localStorage.getItem("sb-hosts-owner") === "acct-2" && !h.records().some((r) => r.name === "box two")`, 5000), "E-8: a new person's second tab hears first who they are, and the last one's hosts go");
       ok(await seen(X, `!document.querySelector("dialog.sb-hosts-dlg")`, 5000), "E-8: …the last person's own pairing link, left open in a tab, goes too");
       await new Promise((r) => setTimeout(r, 300)); free[0]();
       ok(await seen(T1, `h.records().length === 1 && h.records()[0].name === "lab box"`, 10_000), "E-8: …and the pairing under way in their first tab goes on", await T1.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent ?? document.getElementById("toast").textContent`));
@@ -628,7 +630,38 @@ try {
       ok(paired && (await owner(P)) === null && (await has(P)) === "a" && (await mark(P)) === "of:acct-1", "E-9a: …a sign-in that has run out, then a first host paired: what no host has stays, for that account; what a host has or gave goes", [await has(P), await mark(P)]);
       signedIn = true; acct = "acct-1"; await reload(P);
       ok(await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-1"`, 5000) && (await has(P)) === "a" && (await mark(P)) === "of:acct-1", "E-9b: …that account signed in again: it's still there, for the page to open", [await has(P), await mark(P)]);
+      // (…also where the site names another account first, and that one once more, or nothing, as it's asked again)
+      const says = (...l) => { meAnswer = async () => { const id = l.length > 1 ? l.shift() : l[0]; return id ? Response.json({ account_id: id, name: id, email: "", usage: 0, limits: null }) : new Response("no", { status: 503 }); }; };
       await P.ev(`h.forget()`); await P.ev(`(localStorage.removeItem("sb-global-whose"), true)`);
+      for (const [then, what] of [["acct-1", "and then that one"], [null, "and then nothing"]]) {
+        const O = await ranOut(ROWS), in1 = await pairIn(O); says("acct-2", then); await reload(O); await O.until(`!h.asking()`, 15_000);
+        const now = [in1, await has(O), await mark(O), await O.ev(`h.records().length`)];
+        says("acct-1"); await reload(O); await seen(O, `localStorage.getItem("sb-hosts-owner") === "acct-1"`, 5000);
+        ok(now.join() === "true,a,of:acct-1,1" && (await O.ev(`h.records().length`)) === 1 && (await has(O)) === "a", `E-9b: …the site names another account ${what}: the note and the pairing stay`, [now, await O.ev(`h.records().length`), await has(O)]);
+        await O.ev(`h.forget()`); await O.ev(`(localStorage.removeItem("sb-global-whose"), true)`); meAnswer = null;
+      }
+      // (asked as Pair is pressed: whose the hosts here are)
+      for (const out of [false, true]) {
+        const O = await fresh(); signedIn = true; acct = "acct-1"; await reload(O); await pairIn(O);
+        if (out) { signedIn = false; await reload(O); }
+        await O.ev(`location.hash = ${JSON.stringify(H2.pairing().query)}`); await seen(O, `!!${YES}`, 5000); await O.until(`!h.asking()`, 10_000);
+        const text = `document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent ?? ""`;
+        says("acct-2", null); await O.ev(`${YES}.click()`);
+        const told = await seen(O, `/no clear answer about who is signed in/.test(${text})`, 10_000);
+        ok(told && (await O.ev(`h.records().length`)) === 1 && (await owner(O)) === "acct-1", `E-9b: ${out ? "signed out, " : ""}Pair is pressed, and the site names another account and then nothing: it isn't paired, the page says so, and the host there stays`, [await O.ev(text), await O.ev(`h.records().length`), await owner(O)]);
+        says("acct-2", "acct-1"); await O.ev(`${YES}?.click()`);
+        ok(await seen(O, `h.records().length === 2`, 10_000) && (await owner(O)) === "acct-1", "E-9b: …pressed again, it names another one and then that person: both are theirs", [await O.ev(text), await O.ev(`h.records().length`), await owner(O)]);
+        meAnswer = null; await O.ev(`h.forget()`);
+      }
+      // (the clock is set back while it isn't certain: the next answer ends it, though it was asked for "before")
+      {
+        const D = "sagebrush-signed-in-doubt", O = await fresh(); signedIn = true; acct = "acct-1"; await reload(O); await pairIn(O);
+        says("acct-2", null); await reload(O); await O.until(`!h.asking()`, 15_000);
+        const was = await O.ev(`(() => { const d = JSON.parse(localStorage.getItem("${D}")); if (!d) return null; localStorage.setItem("${D}", JSON.stringify({ ...d, asked: Date.now() + 3600e3 })); return d.id; })()`);
+        says("acct-1"); await reload(O);
+        ok(was === "acct-2" && await seen(O, `localStorage.getItem("${D}") === null`, 10_000) && (await O.ev(`h.records().length`)) === 1, "E-9b: …the clock is set back while that isn't certain: the next answer settles it", [was, await O.ev(`localStorage.getItem("${D}")`), await O.ev(`h.records().length`)]);
+        meAnswer = null; await O.ev(`h.forget()`);
+      }
       const Q = await ranOut(ROWS); await pairIn(Q); const had = await has(Q); signedIn = true; acct = "acct-2"; await reload(Q);
       ok(had === "a" && await seen(Q, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000) && (await has(Q)) === "gone" && !(await mark(Q))?.startsWith("of:"), "E-9c: …another account signed in: it's gone from this browser", [had, await has(Q), await mark(Q)]);
       await Q.ev(`h.forget()`); await Q.ev(`(localStorage.removeItem("sb-global-whose"), true)`);
@@ -738,14 +771,17 @@ try {
     ok(once.both === "/sub/a.ipynb,/sub/b.ipynb", "F-1: two files of a kept chat moved at once, in two tabs: both have their new names", once);
     ok(once.dropped === null && once.last === 2, "F-1: a chat taken out, or kept anew, while a file's new name is put in its copy: it stays out, and the newer copy stays", once);
     // (what the Agents page keeps of the hosts' chats: chat-cache.ts, agents/page/host-agents.ts)
-    const kept = () => P.ev(`(async () => ({ dbs: (await indexedDB.databases()).map((d) => d.name).filter((n) => n === "sagebrush-host-chats-v1"), keys: [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => /^sb-host-(chat|draft|early|new|terms)/.test(k)) }))()`);
-    await P.ev(`(async () => { for (const k of ["lists", "pins", "choice"]) localStorage.setItem("sb-host-chat-" + k + "-v1", "{}"); sessionStorage.setItem("sb-host-draft-v1", "{}"); sessionStorage.setItem("sb-host-terms-v1", "[]"); localStorage.setItem("sb-host-early-v1", "[]"); localStorage.setItem("sb-host-new-v1", "[]"); await new Promise((r) => { const q = indexedDB.open("sagebrush-host-chats-v1", 1); q.onsuccess = () => { q.result.close(); r(); }; }); })()`);
+    const kept = () => P.ev(`(async () => ({ dbs: (await indexedDB.databases()).map((d) => d.name).filter((n) => n === "sagebrush-host-chats-v1" || n === "sagebrush-host-copies-v1"), keys: [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => /^sb-host-(chat|draft|early|new|terms)/.test(k)) }))()`);
+    await P.ev(`(async () => { for (const k of ["lists", "pins", "choice"]) localStorage.setItem("sb-host-chat-" + k + "-v1", "{}"); sessionStorage.setItem("sb-host-draft-v1", "{}"); sessionStorage.setItem("sb-host-terms-v1", "[]"); localStorage.setItem("sb-host-early-v1", "[]"); localStorage.setItem("sb-host-new-v1", "[]"); for (const n of ["sagebrush-host-chats-v1", "sagebrush-host-copies-v1"]) await new Promise((r) => { const q = indexedDB.open(n, 1); q.onsuccess = () => { q.result.close(); r(); }; }); })()`);
     const k0 = await kept();
     await P.ev(`h.forget()`);
     const k1 = await kept();
-    ok(k0.dbs.length === 1 && k0.keys.length === 7 && !k1.dbs.length && !k1.keys.length, "F-1: forgetHosts forgets this browser's copies of the hosts' chats, their lists, pins, choices and new ones, what was typed before it was known whose they are, and which terminals this tab had there", { k0, k1 });
+    ok(k0.dbs.length === 2 && k0.keys.length === 7 && !k1.dbs.length && !k1.keys.length, "F-1: forgetHosts forgets this browser's copies of the hosts' chats, what opens their folders saved in Cloud, their lists, pins, choices and new ones, what was typed before it was known whose they are, and which terminals this tab had there", { k0, k1 });
     const r = await P.ev(`(async () => ({ ended: h.ended(), records: h.records().length, kept: localStorage.getItem("sb-hosts-v1"), db: await h.hasDeviceDb(), epoch: h.epoch() }))()`);
     ok(r.ended[0]?.reason === "signed out" && r.records === 0 && r.kept === null && r.db === false && r.epoch > e0, "F-1: forgetHosts closes this tab's own link, and forgets the records and the device key", r);
+    const C = (generation, more) => ({ volume: "v1", password: "p1", folder: "/w", home: "/", generation, ...more });
+    const seen2 = await P.ev(`h.copies(${JSON.stringify(C(3))}, ${JSON.stringify([C(2), C(5), C(9, { volume: "v2" }), C(9, { password: "p2" }), C(5, { at: 70 }), C(6, { at: 60 })])}, ${JSON.stringify([C(7), C(1, { volume: "v2", password: "p2" })])})`);
+    ok(seen2.out.map((a) => a && a.volume + a.password + a.generation + (a.at ? "@" + a.at : "")).join() === "v1p13,v1p15,v1p15,v1p15,v1p15@70,v1p16@70," && seen2.kept === 40, "F-1: a version seen of a host's saved copy is kept if it's newer, for that copy only, and never over another copy the host tells of meanwhile", seen2);
     const twice = await P.ev(`(async () => { try { await h.forget(); await h.forget(); return { ok: true, records: h.records().length, db: await h.hasDeviceDb() }; } catch (e) { return { ok: false, e: String(e) }; } })()`);
     ok(twice.ok && twice.records === 0 && twice.db === false && P.errors.length === 0, "F-2: with nothing paired, and called again: nothing thrown, nothing left", twice);
   }
@@ -815,6 +851,8 @@ try {
   }
   // ---- Sign out with a note or a post for all the person's agents that no host has (sign-out.ts, onlyHere): asked first
   {
+    // (the pages the rows before left open would settle a sign-out themselves, at a moment of their own)
+    for (const t of (await B.send("Target.getTargets")).targetInfos) if (t.type === "page" && t.url.startsWith(site)) await B.send("Target.closeTarget", { targetId: t.targetId });
     signedIn = true; logoutFails = false;
     const A = await B.tab(); await go(A, site + "/agents/"); await seen(A, `!!document.querySelector(".sbacct-btn")`, 5000);
     const dbs = () => A.ev(`indexedDB.databases().then((l) => l.some((d) => d.name === "sagebrush-global-v1"))`);
@@ -843,7 +881,9 @@ try {
     }
     // (written while nobody was signed in: as the first account is seen here it's marked, and only an answer or a sign-out deletes it)
     {
-      signedIn = false; const m = A.loads; await A.send("Page.reload", {}); await settle(A, m); await A.until(`window.ready === true`, 10_000);
+      // (a page asks by itself who is signed in: its answer read, so that it changes nothing in the middle of what follows)
+      const itsOwn = () => A.until(`window.ready === true && !h.asking()`, 10_000);
+      signedIn = false; const m = A.loads; await A.send("Page.reload", {}); await settle(A, m); await itsOwn();
       await A.ev(`h.forget()`); await put([{ id: "a", rec: {}, got: 1 }]);
       const mark = () => A.ev(`localStorage.getItem("sb-global-whose")`), was = await mark(), one = await A.ev(`h.seen("acct-1")`), first = [await mark(), await dbs()];
       const two = await A.ev(`h.seen("acct-2", true)`), then = [await mark(), await dbs()];
@@ -858,7 +898,7 @@ try {
       const state = async () => [await A.ev(`h.waits()`), await mark(), await A.ev(`localStorage.getItem("sb-hosts-owner")`), await dbs()].join();
       await put([{ id: "a", rec: {}, got: 1 }]); await full();
       const in1 = await A.ev(`h.seen("acct-5")`), s1 = await state(), in2 = await A.ev(`h.seen("acct-5")`), s2 = await state();
-      const m2 = A.loads; await A.send("Page.reload", {}); await settle(A, m2); await A.until(`window.ready === true`, 10_000);
+      const m2 = A.loads; await A.send("Page.reload", {}); await settle(A, m2); await itsOwn();
       await A.ev(`h.seen("acct-5")`); const s3 = await state();
       ok(in1[0] === "in" && in2[0] === "in" && s1 === "true,,,true" && s2 === s1 && s3 === "true,1,acct-5,true", "G-8: no room to mark it: it waits all the same, and the next page marks it", [in1, s1, in2, s2, s3]);
       await A.ev(`h.forget()`); await put([{ id: "a", rec: {}, got: 1 }]); await full(); await A.ev(`h.seen("acct-5")`); await A.ev(`h.answered()`);
@@ -871,7 +911,7 @@ try {
       const lost = async () => { await A.ev(`h.forget()`); await A.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1", gone: true })), true)`); await put([{ id: "a", rec: {}, got: 1 }, { id: "b", rec: {}, got: 1, there: true }]); };
       const rows = () => A.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1", 1); q.onupgradeneeded = () => { q.transaction.abort(); }; q.onerror = () => r(0); q.onsuccess = () => { const c = q.result.transaction("records").objectStore("records").count(); c.onsuccess = () => { q.result.close(); r(c.result); }; }; })`);
       // (with room for the mark again)
-      const m9 = A.loads; await A.send("Page.reload", {}); await settle(A, m9); await A.until(`window.ready === true`, 10_000);
+      const m9 = A.loads; await A.send("Page.reload", {}); await settle(A, m9); await itsOwn();
       for (const who of ["acct-1", "acct-2"]) {
         await lost(); const got = await A.ev(`h.seen("${who}", true)`), now = [await mark(), await rows()];
         ok(got[0] === "in" && got[1] === who && now.join() === "1,1", `G-9: written after a sign-out whose answer was lost, then ${who === "acct-1" ? "the same account" : "another one"} is signed in: it stays and waits for their word, and what a host has goes`, [got, now]);
@@ -879,9 +919,42 @@ try {
       for (const who of [null, "acct-2"]) {
         await lost(); await A.ev(`o.reading("late")`); const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), n = await rows();
         ok(got[0] === "unsure" && n === 2, `G-9: …and where the browser takes more than 3 s to say what it has, ${who ? "somebody signed in" : "nobody signed in"}: nothing is deleted, it's asked again`, [got, n]);
-        const m10 = A.loads; await A.send("Page.reload", {}); await settle(A, m10); await A.until(`window.ready === true`, 10_000);
+        const m10 = A.loads; await A.send("Page.reload", {}); await settle(A, m10); await itsOwn();
       }
-      await A.ev(`h.forget()`);
+      // (another tab writes to the copy, or deletes it, after this page has looked at it)
+      const clean = async () => { const n = A.loads; await A.send("Page.reload", {}); await settle(A, n); await A.until(`window.ready === true && !h.asking()`, 10_000); };
+      const left = async (rows) => { await A.ev(`h.forget()`); await A.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1", gone: true })), true)`); if (rows) await put(rows); };
+      for (const who of [null, "acct-1", "acct-2"]) {
+        await clean(); await left([{ id: "b", rec: {}, got: 1, there: true }]); await A.ev(`o.between("writes")`);
+        const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), n = await rows(), m = await mark();
+        ok(got[0] === (who ? "in" : "out") && n === 1 && m === (who ? "1" : null), `G-10: a note written as that is settled, ${who ? `${who} signed in` : "nobody signed in"}: it stays${who ? " and waits for their word" : ""}`, [got, n, m]);
+        // (they don't say, and are signed out by the site; then somebody signs in)
+        const out = await A.ev(`h.seen(null, true)`), n1 = await rows(), next = await A.ev(`h.seen("acct-3", true)`), n2 = await rows(), m2 = await mark();
+        ok(out[0] === "out" && n1 === 1 && next[0] === "in" && n2 === 1 && m2 === "1", "G-10: …nobody says whose it is, nobody is signed in, and then another one is: it's there still, and waits for their word", [out, n1, next, n2, m2]);
+      }
+      // (written while what a host has is being taken out: behind that, with nothing of nobody's there before)
+      for (const who of ["acct-1", "acct-2"]) {
+        await clean(); await left(Array.from({ length: 500 }, (_, i) => ({ id: `b${i}`, rec: {}, got: 1, there: true }))); await A.ev(`o.behind()`);
+        const got = await A.ev(`h.seen("${who}", true)`), m = await mark(); let n = 0; for (let i = 0; i < 60 && (n = await rows()) !== 1; i++) await new Promise((r) => setTimeout(r, 50));
+        const next = await A.ev(`h.seen("acct-3", true)`), n1 = await rows();
+        ok(got[0] === "in" && m === "1" && n === 1 && next[0] === "in" && n1 === 1, `G-10: …written behind what is taken out then, ${who} signed in: it waits for their word, also as another one signs in`, [got, m, n, next, n1]);
+      }
+      for (const who of ["acct-1", "acct-2"]) {
+        await clean(); await left([{ id: "w", rec: { kind: "host", data: { linked: true } }, got: 1 }, { id: "a", rec: {}, got: 1 }]);
+        const got = await A.ev(`h.seen("${who}", true)`), n = await rows();
+        ok(got[0] === "in" && n === 1, `G-10: …what the page itself said of the last hosts isn't kept with the notes, ${who} signed in`, [got, n]);
+      }
+      for (const who of [null, "acct-1"]) {
+        await clean(); await left([{ id: "a", rec: {}, got: 1 }]); await A.ev(`o.between("deletes")`);
+        const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), t = await A.ev(`o.tables()`);
+        ok(got[0] === (who ? "in" : "out") && t !== "", `G-11: the copy deleted by another tab as that is settled, ${who ? "somebody signed in" : "nobody signed in"}: none without its tables is left`, [got, t]);
+      }
+      for (const who of [null, "acct-1"]) {
+        await clean(); await left(null); const was = await A.ev(`o.tables(true)`);
+        const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), t = await A.ev(`o.tables()`);
+        ok(was === "" && got[0] === (who ? "in" : "out") && t !== "", `G-11: …one left so before, ${who ? "somebody signed in" : "nobody signed in"}: it's settled, and that one goes`, [was, got, t]);
+      }
+      await clean(); await A.ev(`h.forget()`);
       signedIn = true;
     }
     // (Sign out everywhere: from its dialog, the same question)
@@ -938,7 +1011,8 @@ try {
       ok(r.first?.answered && r.first.at >= 700, `P-10: …(${with_}) and nothing said before it answered`, r);
       await P.ev(`h.forget()`);
       const n = await P.ev(`o.forgetOne(${args}, null)`);
-      ok(n.told && /^Forgot lab box here\..* The copies of its chats here go when the Agents page is next opened\.$/.test(n.said) && n.left.includes(one.id) && n.first?.at >= 2900, `P-10: …(${with_}) without an answer: said all the same, after 3 s, and when they go`, n);
+      ok(n.told && /^Forgot lab box here\..* The copies of its chats here go when the Agents page is next opened\.( Your other hosts may still work with it: .*)?$/.test(n.said) && / Your other hosts may still/.test(n.said) === !other && n.left.includes(one.id) && n.first?.at >= 2900, `P-10: …(${with_}) without an answer: said all the same, after 3 s, and when they go`, n);
+      // (the other hosts: this page has no copy of their records to say it in. The second time round it's the classic UI, which has none ever)
       // (and so they do, in the classic UI; in the next one the hosts' own page sees to it (test-host-chats))
       await go(P, site + "/agents/?ui=classic");
       ok(await until(async () => (await P.ev(`o.copies()`)).join() === stays, 5000), `P-10: …(${with_}) the classic page opened next: they're gone, and only they`, await P.ev(`o.copies()`));
@@ -1028,6 +1102,9 @@ try {
   {
     const { query, code } = H.pairing();
     const link = (relay) => { const q = new URLSearchParams(query); q.set("relay", relay); return `${site}/agents/#${q}`; };
+    // (the tabs of before are closed: each asks who is signed in, too)
+    const closeAll = async () => { for (const t of (await B.send("Target.getTargets")).targetInfos) if (t.type === "page" && t.url.startsWith(site)) await B.send("Target.closeTarget", { targetId: t.targetId }); };
+    await closeAll();
     const own = `${site.replace("http:", "ws:")}/relay`;
     const says = (body) => async () => new Response(JSON.stringify(body), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
     // (the page's account menu asks the site once as the page opens: not counted. Pair takes the answer of a question
@@ -1038,6 +1115,8 @@ try {
     // (Pair while the page's own first question is open: one answer for who is signed in, and what it says of a relay is
     //  never taken for the answer to the question about the relay)
     {
+      // (this account is signed in here already: a new one's first answer is asked for twice)
+      meAnswer = says({ account_id: "a", relay: "self" }); await open(own);
       const open1 = [];
       meAnswer = async () => { await new Promise((r) => open1.push(r)); return says({ account_id: "a", relay: "self" })(); };
       const P = await open(own, false);
@@ -1114,7 +1193,10 @@ try {
     }
     // (Pair on such a link, and while the site is asked: a sign-out in another tab, or Cancel)
     for (const how of ["a sign-out in another tab", "Cancel"]) {
+      await closeAll();
       const A = await B.tab(); await go(A, site + "/agents/"); await A.ev(`h.forget()`);
+      // (what it asks after that, 1.5 s later, isn't counted here)
+      await new Promise((r) => setTimeout(r, 1700)); await A.until(`!h.asking()`, 5000);
       meAnswer = says({ relay: "self" });
       const T = await open(own);
       let go2, first = true; meAnswer = async () => { if (first) { first = false; return says({ relay: "self" })(); } await new Promise((r) => { go2 = r; }); return says({ relay: "self" })(); };
