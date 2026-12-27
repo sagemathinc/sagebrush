@@ -39,6 +39,8 @@ except Exception as e: print(e)
 # sides that the tolerance moves to the same value
 t = 1/10^10
 print(solve('GLPK', True, [((2, 2), 6 + t, 6 + t)], (1, 1)), solve('GLPK', True, [((1, 1), 3 + t, 7/2)], (1, 1)), solve('GLPK', False, [((2, 2), 6 - 2*t, 6 - t)], (1, 1)))
+# the same in a program that needs the second search (z is 1 within the tolerance)
+print(solve('GLPK', False, [((2, 2, 0), None, 241), ((0, 0, 1), 1 + t, 1 + t)], (1, 1, 1), True))
 # many real variables, in every row and in three
 def reals(n, rows):
     p = MixedIntegerLinearProgram(solver='GLPK'); v = p.new_variable(integer=True, nonnegative=True); w = p.new_variable(real=True)
@@ -46,4 +48,4 @@ def reals(n, rows):
     for a in rows: p.add_constraint(p.sum(a[j]*w[j] for j in range(n)), min=-1, max=1)
     p.add_constraint(p.sum(w[j] for j in range(n)) + v[0], min=-1, max=500); p.set_objective(v[0] + v[1])
     return p.solve()
-print(reals(24, 1 + identity_matrix(24)), reals(40, [[(i == j) + 2*(i == j + 1) - (i == j + 2) for j in range(40)] for i in range(40)]))
+print(reals(24, [[1 + (i == j) for j in range(24)] for i in range(24)]), reals(40, [[(i == j) + 2*(i == j + 1) - (i == j + 2) for j in range(40)] for i in range(40)]))

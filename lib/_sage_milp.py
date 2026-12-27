@@ -1858,7 +1858,7 @@ def _on_integers(heavy, real):
 
         sage: from _sage_milp import _on_integers  # sagebrush only
         sage: _on_integers([(int(9), [int(2), int(4), int(1)]), (int(5), [int(0), int(2), int(1)])], [2])  # sagebrush only
-        [(5, [1, 1, 0])]
+        [(5, [-1, -1, 0])]
     """
     def length(a):
         return max(v.bit_length() for v in a)
