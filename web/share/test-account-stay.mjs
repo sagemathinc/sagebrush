@@ -5,8 +5,12 @@
 //   - with something unsaved the browser asks; told to stay, the page keeps its text, says why it can't save, and saves
 //     nothing any more, also once that account is back;
 //   - a page asleep all the while another account was in stays as it is, says so, and saves nothing any more;
-//   - the same person signed out and in again has all they typed.
-//   SAGEBRUSH_AGENTS=1 bun web/build.ts && node web/share/test-account-stay.mjs [notebook] [space] [shared] [agents] [board] [asleep] [again]
+//   - the same person signed out and in again has all they typed;
+//   - a page loaded signed out stays as it is once somebody is in (the Agents page loads again), and one that opens the
+//     files after all (a copy saved, Retry) follows from then on as any other does;
+//   - what was typed while another account was in isn't saved to the files of the one that comes after;
+//   - a shared notebook is left, by any way, only with what was typed saved, or once it was asked.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && node web/share/test-account-stay.mjs [notebook] [space] [shared] [agents] [board] [asleep] [again] [late] [before] [leaving]
 import { startDev } from "./serve-dev.mjs";
 import { device } from "../workspace/cloud-devices.mjs";
 
@@ -22,7 +26,7 @@ const D = await device();
 // (every question of a page or the browser, by its tab: one of the kind `stay` is told to stay, any other one yes)
 const asked = [];
 let stay = "beforeunload";
-const tab = async (path, ready = "true") => {
+const tab = async (path, ready = "true", first) => {
   const P = await D.tab();
   D.handlers.add((m) => {
     if (m.sessionId !== P.sessionId || m.method !== "Page.javascriptDialogOpening") return;
@@ -32,6 +36,7 @@ const tab = async (path, ready = "true") => {
   await P.send("Page.enable", {});
   // (told nothing by another tab while it is asleep)
   await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener("storage", (e) => { if (window.__asleep) e.stopImmediatePropagation(); }, true);` });
+  await first?.(P);
   await go(P, path, ready);
   return P;
 };
@@ -156,13 +161,14 @@ try {
     }
   }
 
+  const shareOf = (title, names) => S.ev(`(async () => {
+    const b = new TextEncoder().encode(${J(J(nbDoc("print('the book')")))}), sha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    await fetch("/api/share/blob/" + sha256, { method: "PUT", body: b });
+    const attempt = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    const r = await fetch("/api/share/first-upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: ${J(title)}, license: "MIT", files: ${J(names)}.map((n) => ({ path: n + ".ipynb", sha256, size: b.length })), attempt }) });
+    return new URL((await r.json()).url, location.href).pathname; })()`);
   if (want("shared")) {
-    const link = await S.ev(`(async () => {
-      const b = new TextEncoder().encode(${J(J(nbDoc("print('the book')")))}), sha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
-      await fetch("/api/share/blob/" + sha256, { method: "PUT", body: b });
-      const attempt = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
-      const r = await fetch("/api/share/first-upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Book", license: "MIT", files: ["ch1", "ch2", "ch3", "ch4", "ch5"].map((n) => ({ path: n + ".ipynb", sha256, size: b.length })), attempt }) });
-      return new URL((await r.json()).url, location.href).pathname; })()`);
+    const link = await shareOf("Book", ["ch1", "ch2", "ch3", "ch4", "ch5"]);
     const TA = `document.querySelector("#nb .cell textarea")`, LINE = `(document.querySelector("#copyline").hidden ? "" : document.querySelector("#copyline").textContent)`;
     const shared = async (n) => {
       const P = await tab(`${link}?f=${n}.ipynb`, TA);
@@ -234,6 +240,68 @@ try {
       ok(await quiet(P.until(`/# out and in/.test(${TA}?.value)`, 10000)), "…and there after the page is loaded again", await P.ev(`${TA}.value`));
       await P.send("Page.close").catch(() => {});
     }
+  }
+
+  // ---- every way out of a shared notebook in which something typed isn't saved
+  if (want("leaving")) {
+    asked.length = 0;
+    const link = await shareOf("Ways", ["one", "two"]), TA = `document.querySelector("#nb .cell textarea")`, STATUS = `document.querySelector("#status").textContent`, LINE = `document.querySelector("#copyline").textContent`;
+    const end = async (P, t) => { await P.send("Page.bringToFront"); await P.ev(`(${TA}.focus(), ${TA}.setSelectionRange(1e6, 1e6), true)`); await type(P, t); };
+    const press = (P, sel) => P.ev(`(document.querySelector(${J(sel)}).click(), true)`), list = (P, n) => P.ev(`([...document.querySelectorAll("button.link")].find((b) => b.textContent === ${J(n)}).click(), true)`);
+    const here = (P) => P.ev(`({ same: window.__same === true, code: ${TA}?.value ?? "", says: ${STATUS}, name: document.querySelector("#nbname").textContent })`);
+    const P = await tab(`${link}?f=one.ipynb`, TA);
+    await end(P, "  # mine");
+    await P.until(`/This is your copy/.test(${LINE})`, 20000);
+    await sleep(1000);
+    await as(null);
+    await go(P, `${link}?f=one.ipynb`, TA);
+    await P.ev("(window.__same = true)");
+    await end(P, "  # meanwhile");
+    await P.until(`/couldn't be saved/.test(${STATUS})`, 15000);
+    await press(P, "#mine");
+    await quiet(P.until(`!/couldn't be saved/.test(${STATUS})`, 10000));
+    let now = await here(P);
+    ok(now.same && /You have a copy of this notebook, which can't be shown now: .*sign in as that account/.test(now.says), "a shared notebook with a reader's copy, signed out: \"Open my copy\" says that there is one, and how to see it", now);
+    stay = "confirm";
+    await list(P, "two.ipynb");
+    await quiet(P.until(`document.querySelector("#nbname").textContent === "two.ipynb"`, 4000));
+    now = await here(P);
+    ok(now.name === "one.ipynb" && /# meanwhile/.test(now.code) && asked.some((d) => d.type === "confirm" && /isn't saved/.test(d.says)), "…with something typed that isn't saved: another notebook of the collection is opened only once that was asked", { now, asked: asked.map((d) => d.says) });
+    stay = "beforeunload"; asked.length = 0;
+    await P.ev(`(setTimeout(() => { location.href = "/robots.txt"; }), true)`);
+    await sleep(2500);
+    now = await here(P);
+    ok(now.same && asked.some((d) => d.type === "beforeunload"), "…and so are Back, a link, and closing the tab", { now, asked: asked.map((d) => d.type) });
+    await as(A);
+    await P.send("Page.bringToFront");
+    await press(P, "#mine");
+    await quiet(P.until(`/in a copy of its own/.test(${STATUS})`, 10000));
+    now = await here(P);
+    const all = await S.ev(`${W}.list("/Ways").then((es) => es.map((e) => e.path).filter((p) => /one/.test(p)))`), text = await Promise.all(all.map(bytes));
+    ok(all.length === 2 && now.same && all.every((p) => now.says.includes(p)) && text.filter((t) => /# meanwhile/.test(t)).length === 1 && text.some((t) => /# mine/.test(t) && !/# meanwhile/.test(t)), "…the same reader in again, \"Open my copy\" pressed: what was typed is saved in a copy of its own first, and it says so, with where the one from before is", { now, all, text });
+    await press(P, "#mine");
+    ok(await quiet(P.until(`location.pathname === "/" && [...document.querySelectorAll(".cell textarea")].some((t) => /# meanwhile/.test(t.value))`, 20000)), "…pressed again: that copy opens", { at: await P.ev("location.href"), asked: asked.map((d) => [d.type, d.says]) });
+    // (saving refused for good: the line over the notebook doesn't say otherwise, and the way to the book's version asks)
+    const Q = await tab(`${link}?f=two.ipynb`, TA);
+    await end(Q, "  # mine");
+    await Q.until(`/Your changes are saved there/.test(${LINE})`, 20000);
+    await sleep(1000);
+    await S.send("Page.bringToFront");
+    await Q.ev("(window.__asleep = true)");
+    await as(B);
+    await as(A);
+    await Q.ev("(window.__asleep = false, window.__same = true)");
+    await end(Q, " # later");
+    await quiet(Q.until(`/couldn't be saved/.test(${STATUS})`, 10000));
+    const line = await Q.ev(LINE);
+    stay = "confirm"; asked.length = 0;
+    await press(Q, "#copyline button");
+    await sleep(2500);
+    now = await here(Q);
+    ok(/isn't saved in it/.test(line) && !/are saved/.test(line), "a reader's copy that nothing is saved to any more: the line over it says so", line);
+    ok(asked.some((d) => d.type === "confirm") && /# later/.test(now.code), "…and the book's version is shown only once what isn't saved was asked about", { now, asked: asked.map((d) => d.says) });
+    stay = "beforeunload";
+    for (const T of [P, Q]) await shut(T);
   }
 
   // (a text too long to be kept as a draft: the browser asks about it, once the page's own question is told yes)
@@ -310,6 +378,141 @@ try {
     {
       const P = await boardOf("Asleep");
       await asleep("a board", P, { text: () => onBoard(P), more: add(P, "and more"), kept: () => bytes("/Asleep.board.json") });
+    }
+  }
+
+  // ---- loaded signed out, and somebody signed in in another tab after
+  const makes = async (P, name) => {
+    await P.send("Page.bringToFront");
+    await P.ev(`(() => { if (${el("tools")}.hidden) ${el("edit")}.click(); ${el("save")}.click(); const n = ${el("name")}; n.value = ${J(name)}; n.form.requestSubmit(); return true; })()`);
+  };
+  const LOADS = `performance.timeOrigin`, SKETCH = `!!${el("save")} && globalThis.space3d?.space?.nodes.length > 0 && !${el("edit")}.disabled`;
+  const there = (path) => quiet((async () => { for (let i = 0; i < 100; i++) { if (!/^none/.test(await bytes(path))) return; await sleep(100); } throw 0; })());
+  // (the site doesn't say who is signed in there, as on a bad connection: that page isn't loaded again by itself)
+  const unanswered = () => tab("/agents/?ui=next&chat&speed=20", "document.querySelector('#ws-error')?.hidden === false", async (P) => { await P.send("Network.enable", {}); await P.send("Network.setBlockedURLs", { urls: ["*/api/share/me*"] }); });
+  const pressRetry = async (P) => { await P.send("Page.bringToFront"); await P.ev(`(document.querySelector("#ws-retry").click(), true)`); };
+  const typing = async (P) => {
+    await P.send("Page.bringToFront");
+    await P.ev(`(() => { const t = [...document.querySelectorAll("textarea, .mb, [contenteditable=true]")].find((x) => x.offsetParent !== null && !x.readOnly); t?.focus(); return !!t; })()`);
+    await type(P, " typed on");
+  };
+  if (want("late")) {
+    asked.length = 0;
+    const put = (path) => S.ev(`${W}.putFile(${J(path)}, new TextEncoder().encode("as it was")).then(() => ${W}.stat(${J(path)})).then((e) => e.fid)`);
+    const nb = await S.ev(`${W}.create("/Late.ipynb", { content: ${J(nbDoc("print('as it was')"))} }).then((e) => e.ref)`), tex = await put("/late.tex"), code = await put("/late.py");
+    const bd = await S.ev(`${W}.create("/Late.board.json", { content: ${J({ title: "Late", nodes: [{ id: "n", text: "as it was" }], edges: [] })} }).then((e) => e.ref)`);
+    await S.ev(`${W}.create("/Late.space.json", { content: ${J(J(SPACE))} }).then(() => true)`);
+    await S.ev(`${W}.putFile("/late.txt", new TextEncoder().encode("as it was")).then(() => true)`);
+    const pages = [["the notebook page", `/?nb=${nb}`, "/Late.ipynb"], ["the LaTeX editor", `/?tex=${tex}`, "/late.tex"], ["the code editor", `/?code=${code}`, "/late.py"], ["a board", `/board/?doc=local:${bd}`, "/Late.board.json"], ["a space", "/space/?file=%2FLate.space.json", "/Late.space.json"]];
+    const before = await Promise.all(pages.map(([, , path]) => bytes(path)));
+    await as(null);
+    const tabs = [];
+    for (const [, url] of pages) tabs.push(await tab(url));
+    const agents = await tab("/agents/?ui=next&chat&speed=20", "document.querySelector('#ws-error')?.hidden === false");
+    const retry = await unanswered(), slowRetry = await unanswered();
+    const sketch = await tab("/space/", SKETCH), other = await tab("/space/", SKETCH), slow = await tab("/space/", SKETCH);
+    const all = [...tabs, agents, retry, slowRetry, sketch, other, slow];
+    for (const P of all) await P.ev("(window.__same = true)");
+    // (Save tried there already)
+    const refused = [];
+    for (const P of [sketch, other]) { await makes(P, "Early"); await quiet(P.until(`!!${el("problem")}?.textContent`, 10000)); refused.push(await P.ev(`${el("problem")}?.textContent ?? ""`)); }
+    ok(refused.every((t) => /sign in as that account/.test(t)), "a space loaded signed out: Save says to sign in as that account", refused);
+    await as(A);
+    for (const P of tabs) await typing(P);
+    await sleep(2500);
+    const seen = await Promise.all(tabs.map((P) => P.ev(`({ same: window.__same === true, shows: /as it was|Initial/.test(document.body.innerText + [...document.querySelectorAll("textarea")].map((t) => t.value).join(" ")), says: document.body.innerText.slice(0, 300) })`)));
+
+    await agents.send("Page.bringToFront");
+    ok(await quiet(agents.until("!window.__same && !!window.__pageFiles?.w && document.querySelector('#ws-error').hidden", 20000)), "the Agents page, loaded signed out: once somebody is signed in it loads again by itself, with the files");
+    await pressRetry(retry);
+    await retry.until("document.querySelector('#ws-error').hidden && !!window.__pageFiles?.w", 20000);
+    ok(await retry.ev("window.__same === true"), "…and with Retry, where the site doesn't answer who it is: the files open in the page as it is");
+    // (a sketch's copy saved; the files of two others are still opening as nobody is signed in any more)
+    const saves = async (P, name) => { await makes(P, name); ok(await there(`/${name}.space.json`), `a space loaded signed out, once somebody is signed in: a copy is saved (${name})`); await sleep(300); return bytes(`/${name}.space.json`); };
+    /** (what is done in it now, where it stayed) */
+    const lets = async (P) => { const went = await quiet(P.until("window.__same !== true", 10000)); if (!went) { await P.send("Page.bringToFront"); await nudge(P)(); await P.ev(`(${el("save")}.click(), true)`); await sleep(2000); } return went; };
+    const one = await saves(sketch, "One");
+    await hold();
+    await makes(slow, "Slow");
+    await pressRetry(slowRetry);
+    await sleep(1500);
+    let loads = 0;
+    D.handlers.add((m) => { if (m.sessionId === slowRetry.sessionId && m.method === "Page.frameNavigated" && !m.params.frame.parentId) loads++; });
+    await as(null);
+    await free();
+    const went = await lets(sketch), wentRetry = await quiet(retry.until("window.__same !== true", 10000));
+    ok(wentRetry, "the Agents page after Retry: signed out again, it lets go of the files too");
+    await quiet(slowRetry.until("window.__same !== true && document.querySelector('#ws-error')?.hidden === false", 10000));
+    await sleep(3000);
+    ok(loads === 1 && !asked.some((d) => d.P === slowRetry), "the Agents page whose files were still opening as their account was signed out: it loads again once, and asks nothing", { loads, asked: asked.map((d) => [d.type, d.says]) });
+    const slowSays = await slow.ev(`({ same: window.__same === true, says: ${el("problem")}?.textContent ?? "" })`);
+    ok(slowSays.same && /sign in as that account/.test(slowSays.says), "a space whose files were still opening then: Save says to sign in as that account", slowSays);
+    const last = await Promise.all(tabs.map((P) => P.ev("window.__same === true")));
+    for (const P of tabs) await typing(P);
+    await sleep(1500);
+    await as(A);
+    await sleep(500);
+    const after = await Promise.all(pages.map(([, , path]) => bytes(path)));
+    pages.forEach(([name], i) => ok(seen[i].same && !seen[i].shows && last[i] && after[i] === before[i], `${name}, loaded signed out: it stays as it is, without the files, and what is typed there never goes in them`, { seen: seen[i], last: last[i], before: before[i], after: after[i] }));
+    ok(went && (await bytes("/One.space.json")) === one, "a space loaded signed out, with a copy saved since: signed out again, it lets go of the files as any other page does", { went });
+    const none = await bytes("/Slow.space.json");
+    await makes(slow, "Slow");
+    ok(/^none/.test(none) && (await there("/Slow.space.json")), "…and the one that was still opening: nothing of it was saved, and it is once that account is in again", none);
+    const two = await saves(other, "Two");
+    await as(B);
+    const wentTwo = await lets(other);
+    await as(A);
+    ok(wentTwo && (await bytes("/Two.space.json")) === two, "…and another account in: it lets go of the files too", { wentTwo });
+    for (const P of all) await shut(P);
+  }
+
+  // ---- typed while another account was in, or nobody, and this browser's own account in after: whose words are they
+  if (want("before")) {
+    const link = await shareOf("Turns", ["ch6", "ch7"]);
+    const TA = `document.querySelector("#nb .cell textarea")`, STATUS = `document.querySelector("#status").textContent`;
+    const end = async (P, t) => { await P.send("Page.bringToFront"); await P.ev(`(${TA}.focus(), ${TA}.setSelectionRange(1e6, 1e6), true)`); await type(P, t); };
+    for (const [who, n, label] of [[B, "ch6", "another account"], [null, "ch7", "nobody"]]) {
+      await as(who);
+      const P = await tab(`${link}?f=${n}.ipynb`, TA), Q = await tab("/space/", SKETCH);
+      // (B's words in the pages that don't open the files later: nothing of them is that account's, loaded again either)
+      const R = who && (await unanswered()), rest = [];
+      if (who) for (const url of ["/", "/board/"]) rest.push(await tab(url));
+      if (who) { await typing(rest[0]); await add(rest[1], "typed on")(); await sleep(1500); }
+      await end(P, "  # the first words");
+      await P.until(`/couldn't be saved/.test(${STATUS})`, 15000);
+      await Q.send("Page.bringToFront");
+      await nudge(Q)();
+      const moved = await place(Q);
+      await as(A);
+      await end(P, " and the next");
+      await sleep(3000);
+      const all = await S.ev(`${W}.list("/Turns").then((es) => es.map((e) => e.path).filter((p) => p.includes(${J(n)})), () => [])`), text = await Promise.all(all.map(bytes)), says = await P.ev(STATUS);
+      await makes(Q, n);
+      const made = who ? (await quiet(Q.until(`!!${el("problem")}?.textContent`, 10000)), !/^none/.test(await bytes(`/${n}.space.json`))) : await there(`/${n}.space.json`), why = await Q.ev(`${el("problem")}?.textContent ?? ""`);
+      if (who) {
+        ok(!text.length && says.includes(OTHER) && /first words and the next/.test(await P.ev(`${TA}.value`)), `a shared collection typed in while ${label} was signed in, then this browser's own account: nothing of it is saved to that one's files, it says why, and the text is still there to copy`, { all, text, says });
+        await pressRetry(R);
+        const line = "document.querySelector('#ws-error-text').textContent";
+        await quiet(R.until(`${line}.includes(${J(OTHER)})`, 10000));
+        ok((await R.ev(line)).includes(OTHER) && !(await R.ev("!!window.__pageFiles?.w")), "the Agents page loaded while another account was signed in, then this browser's own account: Retry says why it can't open the files", await R.ev(line));
+        stay = "";
+        for (const T of rest) { await T.send("Page.bringToFront"); await go(T, await T.ev("location.pathname"), "document.querySelector('.sbacct-btn')"); }
+        stay = "beforeunload";
+        await sleep(2500);
+        const shown = await Promise.all(rest.map((T) => T.ev(`/typed on/.test(document.body.innerText + [...document.querySelectorAll("textarea")].map((t) => t.value).join(" "))`)));
+        const everything = await S.ev(`(async () => { const l = [], walk = async (d) => { for (const e of await ${W}.list(d)) e.kind === "folder" ? await walk(e.path) : l.push(e.path); }; await walk("/"); return l; })()`), its = [];
+        for (const f of everything) if (/typed on/.test(await bytes(f))) its.push(f);
+        ok(everything.length > 0 && !its.length && !shown.some(Boolean), "the notebook page and a board typed in meanwhile, loaded again: nothing of it is in that account's files, or shown", { its, shown, everything });
+        for (const T of [R, ...rest]) await shut(T);
+        await end(P, " and more");
+        await sleep(2500);
+        ok(!(await S.ev(`${W}.list("/Turns").then((es) => es.length, () => 0)`)), "…nor at the next change");
+        ok(!made && why.includes(OTHER) && (await place(Q)) === moved, `a space changed while ${label} was signed in, then this browser's own account: Save says why it can't, and the change is still there`, { made, why });
+      } else {
+        ok(text.some((t) => /first words and the next/.test(t)), `a shared collection typed in while ${label} was signed in, then this browser's own account: all of it is saved`, { all, text, says });
+        ok(made, `a space changed while ${label} was signed in, then this browser's own account: it is saved`, { why });
+      }
+      await shut(P); await shut(Q);
     }
   }
 

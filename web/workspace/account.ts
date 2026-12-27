@@ -241,9 +241,8 @@ export function openAccountDialog(a: { email: string; id: string }, opts: { pare
 }
 
 // (this browser's files are My files' of one account, open only while it is signed in here (signed-in.ts): whether they
-//  were as this page loaded, and no longer once it has opened them: a shared collection's page can be loaded signed out and
-//  open them after)
-let lockedAtLoad = filesLocked();
+//  were as this page loaded)
+const lockedAtLoad = filesLocked();
 let leaving = false, listening = false;
 /** What a page does with the files it has open (followFiles): `flush` ends the saves under way; `unsaved`: how many edits
  *  aren't saved after; `others`: whether another account was in here since it opened them (Workspace.others); `close` lets go
@@ -255,14 +254,16 @@ const NOBODY = "you're signed out, so this page can't save to these files any mo
  *  loads again, without them; an edit that couldn't be saved is asked about first. Told to stay, here or at the browser's
  *  own question, the page still has the text, to copy, and saves nothing any more, whoever is signed in after. So is a page
  *  that heard of another account only once that one had gone (`others`), and it isn't loaded again unasked. `back`: also a
- *  page without the files, when their account is signed in again. */
+ *  page loaded without the files, when their account is signed in again; one that has opened them since (a shared
+ *  collection's, say) follows a sign-out as any other does. */
 async function followLock(back: boolean) {
   const locked = filesLocked(), files = [...opened, { ...pageHooks(), flush: undefined }];
   const others = !locked && files.some((f) => f.others?.());
-  if (leaving || (!others && (locked === lockedAtLoad || (!locked && !back)))) return;
+  if (leaving || !(others || (locked ? opened.size > 0 || !lockedAtLoad : back && lockedAtLoad))) return;
   leaving = true;
-  if (locked || others) {
-    if (locked) await Promise.all([flushPage(3000), Promise.race([Promise.all(files.map(async (f) => f.flush?.())).catch(() => {}), new Promise((r) => setTimeout(r, 3000))])]);
+  if (locked || others || opened.size > 0) {
+    if (!others) await Promise.all([flushPage(3000), Promise.race([Promise.all(files.map(async (f) => f.flush?.())).catch(() => {}), new Promise((r) => setTimeout(r, 3000))])]);
+    if (!locked && !others) return location.reload();
     const k = others ? 0 : files.reduce((n, f) => n + (f.unsaved?.() ?? 0), 0);
     const stay = others || (k > 0 && !confirm(unsavedQuestion(k, "Leave it anyway?")));
     // (before the page is loaded again: the browser may ask too, and what comes of that isn't told)
@@ -279,7 +280,7 @@ async function followLock(back: boolean) {
  *  whether or not it shows the account; and with what it has open, once it has (the Agents page's: PageHooks). */
 export function followFiles(files?: OpenFiles) {
   if (files) {
-    opened.add(files); lockedAtLoad = false;
+    opened.add(files);
     // (signed out just as they were opened: heard of already, before this)
     if (filesLocked()) void followLock(false);
   }
