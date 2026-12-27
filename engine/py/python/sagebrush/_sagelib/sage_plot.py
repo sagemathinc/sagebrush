@@ -460,7 +460,8 @@ class Graphics(_InlineFigure):
             places, size = _bar_layout(bars, size, room is None and sized is None)
         if panel.options.get("yinvert") and panel.options.get("frame"):
             # (a matrix picture's column numbers stand above it)
-            panel.options.update(xaxis_side="top", xtick_labels_top=True)
+            from sage_plot_fields import _MatrixPanel
+            panel = _MatrixPanel(panel.primitives, **dict(panel.options, xaxis_side="top"))
             _, _, w, h = places[0]
             panel.options["margins_at_least"] = panel.margins(0, 0, w * size[0], h * size[1])
         return list(zip([panel] + bars, places)), size

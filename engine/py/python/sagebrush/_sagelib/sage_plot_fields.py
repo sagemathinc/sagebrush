@@ -1460,6 +1460,23 @@ def _one_of(name, value, allowed):
     return value
 
 
+class _MatrixPanel(Panel):
+    """A matrix picture's axes: the column numbers stand above it.  (The plain
+    panel draws them there, but gives them no room.)"""
+
+    def _numbers_room(self):
+        return 1.73 * self._font("x", "tick")
+
+    def _turned_margins(self, guess, base, top, bottom, w, h):
+        o = self.options
+        if self.ticks(guess[0], guess[1], guess[4], o.get("xticks"), o.get("xticklabels"), 5):
+            self._top_room = self._numbers_room()
+        return bottom, guess
+
+    def _title_lift(self, P, xt):
+        return self._numbers_room() - 0.3 * self._font("x", "tick") if xt else 0
+
+
 class _Bar(Panel):
     """A colorbar: 0 to 1 along its length, each number where the scale puts
     it."""
@@ -1512,7 +1529,6 @@ class _Bar(Panel):
         self.small = shown(small, self.scale.small_labels(small))
         at = {round(t, 9) for t, _ in self.marks}
         self.small = [(t, s) for t, s in self.small if round(t, 9) not in at]
-        self.options[self._along + "minor"] = self.small or None
 
     def _formatted(self, ticks):
         fmt = self._format
@@ -1537,15 +1553,37 @@ class _Bar(Panel):
         return 42 + max((self._label_width(s, size) for _, s in self.marks + self.small if s), default=0) + label
 
     def ticks(self, lo, hi, log, positions, labels, target, axis="x"):
-        self._offset_text = getattr(self, "_offset_text", {})
-        self._majors = getattr(self, "_majors", {})
-        mine = axis == self._along
-        self._offset_text[axis] = self.offset if mine else ""
-        self._majors[axis] = [t for t, _ in self.marks] if mine else []
-        return list(self.marks) if mine else []
+        return list(self.marks) if axis == self._along else []
 
-    def _minor_labels(self, a, majors, lo, hi, log):
-        return self.small if a == self._along else []
+    @staticmethod
+    def _label_width(s, size):
+        # (estimated, as the plain panel does: 0.6 of the size a character)
+        from _graphics import _strip_tags
+        return 0.6 * size * len(_strip_tags(s))
+
+    def _more_ticks(self, P, xt, yt, frame, ax_x, ax_y, out, tick, ytick, labels, ylabels):
+        """Beside the plain panel's ticks: the small ones, 2 points long to the
+        others' 3.5, with their labels, and the offset text at the bar's end."""
+        from _graphics import _fmt
+        size = self._font(self._along, "tick")
+        bottom, right = P.top + P.h, P.left + P.w
+        text = '<text x="%s" y="%s" text-anchor="%s"%s>%s</text>'
+        for t, label in self.small:
+            if self.horizontal:
+                x = _fmt(P.left + t * P.w)
+                tick.append("M%s %sv2.3" % (x, _fmt(bottom)))
+                if label:
+                    labels.append(text % (x, _fmt(bottom + 1.43 * size), "middle", "", label))
+            else:
+                y = _fmt(P.top + (1 - t) * P.h)
+                ytick.append("M%s %sh2.3" % (_fmt(right), y))
+                if label:
+                    ylabels.append(text % (_fmt(right + 6), y, "start", ' dominant-baseline="middle"', label))
+        if self.offset and self.horizontal:
+            labels.append(text % (_fmt(right), _fmt(bottom + 2.9 * size), "end", "", self.offset))
+        elif self.offset:
+            ylabels.append(text % (_fmt(right), _fmt(P.top - 0.4 * size), "end", "", self.offset))
+        return False
 
     def describe(self, *ranges):
         return self.primitives[0].describe()

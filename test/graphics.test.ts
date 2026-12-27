@@ -470,6 +470,50 @@ for o in ({'norm': 'symlog'}, {'norm': 'logit'}, {'norm': Falling(0, 2), 'colorb
   ]);
 });
 
+test("a colorbar's small ticks, its offset text and a matrix picture's column numbers are drawn and have their room", () => {
+  // (the plain panel of _graphics draws none of the small ticks, and leaves the numbers above no room: these are sage_plot_fields' own)
+  const out = cli("--sage", "-c", `
+import re, sys
+V = [[1, 2, 5], [10, 40, 90]]
+def tag(t):
+    return float(re.search(r' x="([^"]+)"', t)[1]), float(re.search(r' y="([^"]+)"', t)[1])
+for way, small in (('vertical', 'h2.3'), ('horizontal', 'v2.3')):
+    s = matrix_plot(V, norm='log', colorbar=True, colorbar_orientation=way)._svg()
+    marks = re.findall(r'M([0-9.]+) ([0-9.]+)' + small, s)
+    print(way, len(marks), len({m[1 if way == 'vertical' else 0] for m in marks}), len({m[0 if way == 'vertical' else 1] for m in marks}))
+    # their labels, where there is less than a decade
+    s = matrix_plot([[2, 3, 7]], norm='log', colorbar=True, colorbar_orientation=way)._svg()
+    print(re.findall(r'>([0-9])×10<', s))
+    # the offset text on the figure, above an upright bar or below a lying one
+    s = matrix_plot([[1000000, 1000001, 1000002]], colorbar=True, colorbar_orientation=way)._svg()
+    t = re.findall(r'<text[^>]*>[^<]*1e6[^<]*</text>', s)
+    w, h = [float(v) for v in re.search(r'viewBox="0 0 ([0-9.]+) ([0-9.]+)"', s).groups()]
+    left, top, wide, high = [float(v) for v in re.findall(r'data-box="([^"]+)"', s)[1].split()]
+    print(len(t), all(0 < tag(u)[0] <= w and 0 < tag(u)[1] <= h for u in t),
+          [tag(u)[1] < top if way == 'vertical' else tag(u)[1] > top + high for u in t])
+for size in (6, 10, 20):
+    s = matrix_plot(V, fontsize=size, title='TT')._svg()
+    top = float(re.search(r'data-box="[0-9.]+ ([0-9.]+)', s)[1])
+    texts = {re.sub('<[^>]*>', '', t): tag(t)[1] for t in re.findall(r'<text.*?</text>', s)}
+    em = size * 100 / 72
+    # number 2 names a column only: above the plot area and on the figure, the title above the numbers
+    print(size, em * 0.9 < texts['2'] < top, texts['TT'] < texts['2'] - 0.9 * em, texts['TT'] > 0)
+print([m for m in sys.modules if m.split('.')[0] == 'matplotlib'])
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "vertical 16 16 1", // 2, ..., 9, 20, ..., 90
+    "['2', '3', '4', '6']",
+    "1 True [True]",
+    "horizontal 16 16 1",
+    "['2', '3', '4', '6']",
+    "1 True [True]",
+    "6 True True True",
+    "10 True True True",
+    "20 True True True",
+    "[]",
+  ]);
+});
+
 test("graphics_array: memory is asked for by its rows as well as its cells; multi_graphics places and draws insets", () => {
   const out = cli("--sage", "-c", `
 import _capacity
