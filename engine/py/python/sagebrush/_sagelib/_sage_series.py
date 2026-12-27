@@ -2188,7 +2188,7 @@ class Series:
         return self._over(Q) if into(B, Q._R) else None
 
     def __truediv__(self, o):
-        if type(o) is not Series and _defers(self, o):
+        if type(o) is not Series and (_defers(self, o) or _parents.in_no_ring(o)):
             return NotImplemented
         o = _symbolic_factor(self._R, o)
         if isinstance(o, Series) and _inner_variable(self._R, o._R):

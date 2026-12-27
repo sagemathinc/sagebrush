@@ -7272,6 +7272,8 @@ def diagonal_matrix(*args):
     if len(args) != 1:
         raise NotImplementedError("diagonal_matrix with these arguments is not available in sagebrush yet")
     d = _bounded_list(args[0])
+    if base is not None:
+        d = [base(a) if _parents.in_no_ring(a) else a for a in d]  # (a cusp converts where that is asked for)
     _shape(len(d), len(d))
     rows = [[d[i] if i == j else 0 for j in range(len(d))] for i in range(len(d))]
     if base is None:
