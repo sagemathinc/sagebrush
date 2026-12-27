@@ -13,7 +13,8 @@ export const PATCH_BUDGET = { items: 200, bytes: 512 * 1024, ms: 8 };
 /** In UTF-8 bytes of HTML: a document up to `all` is drawn whole; of a longer one about `keep` stays drawn. */
 export const DRAW = { all: 1.5 * 2 ** 20, keep: 6 * 2 ** 20 };
 
-type Chunk = Fresh & { el: HTMLElement; n: number; drawn: boolean; in: boolean; old: Chunk | null };
+// (laid: its pieces have the heights they were laid out with; else they stand about as high as the renderer guessed)
+type Chunk = Fresh & { el: HTMLElement; n: number; drawn: boolean; laid: boolean; in: boolean; old: Chunk | null };
 type Diff = { from: number; drop: number; add: Fresh[] }[];
 
 const el = (cls: string) => { const e = document.createElement("div"); e.className = cls; return e; };
@@ -66,19 +67,19 @@ export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
   let stepMax = 0, swapMs = 0, bytesMax = 0;
   const stops = { items: 0, bytes: 0, ms: 0 };
 
-  const chunk = (f: Fresh): Chunk => { const c = { ...f, el: el("ch"), n: f.bs.reduce((a, b) => a + b, 0), drawn: false, in: false, old: null }; of.set(c.el, c); return c; };
+  const chunk = (f: Fresh): Chunk => { const c = { ...f, el: el("ch"), n: f.bs.reduce((a, b) => a + b, 0), drawn: false, laid: false, in: false, old: null }; of.set(c.el, c); return c; };
   // (the renderer's HTML, checked once more as the preview's own markup before the page has it: safe-preview.ts)
   const utf8 = new TextDecoder(), html = (h: string | Uint8Array) => (typeof h === "string" ? h : utf8.decode(h));
   const piece = (h: string | Uint8Array) => { const p = el("pc"); p.innerHTML = o.safe(html(h)); return p; };
   const box = (c: Chunk, h: number) => {
-    c.drawn = false;
+    c.drawn = c.laid = false;
     c.el.style.cssText = `height:${Math.max(1, Math.round(h))}px;overflow:hidden;color:transparent;contain:strict;content-visibility:auto`;
     c.el.textContent = c.t;
     if (c.in) io.observe(c.el);
   };
   const drawn = (c: Chunk) => { c.drawn = true; io.unobserve(c.el); };
   // laid out now, contained as content-visibility's pieces are, then released with the height it has: a piece
-  // content-visibility skips keeps that height, not the 600 px a new one is given
+  // content-visibility skips keeps that height, not the 600 px the page's CSS gives a new one (swap: about its own)
   const lay = (ps: HTMLElement[]) => { for (const p of ps) p.style.cssText = "content-visibility:visible;contain:content"; };
   const release = (ps: HTMLElement[]) => { const h = ps.map((p) => p.offsetHeight); ps.forEach((p, i) => { p.style.cssText = `contain-intrinsic-size:auto ${h[i]}px`; }); };
   const kids = (c: Chunk) => [...(c.el.children as HTMLCollectionOf<HTMLElement>)];
@@ -91,6 +92,7 @@ export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
     restore?.();
     // Measure every piece before changing any of their styles, so a print batch shares a layout.
     release(cs.flatMap(kids));
+    for (const c of cs) c.laid = true;
     for (const c of cs) if (c.px) { real += c.el.offsetHeight; guess += c.px; }
     if (guess > 2000) scale = Math.min(3, Math.max(0.3, real / guess));
   };
@@ -155,11 +157,16 @@ export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
     putAway();
     if (v.height) o.drew();
   };
+  /** What must stay drawn: the person works in it, or has selected it. */
+  const inUse = () => {
+    const s = getSelection(), chosen = s?.type === "Range" ? s.getRangeAt(0) : null, focus = document.activeElement;
+    return (c: Chunk) => c.el.contains(focus) || !!chosen?.intersectsNode(c.el) || !!c.el.querySelector(".sageinteract");
+  };
   // (much drawn: what is farthest from the view is a box again, but never what the person has selected or works in)
   const putAway = () => {
     let bytes = shown.reduce((a, c) => a + (c.drawn ? c.n : 0), 0);
     if (!far || held || bytes <= limit().keep) return;
-    const at = anchor(), s = getSelection(), chosen = s?.type === "Range" ? s.getRangeAt(0) : null, focus = document.activeElement, v = R(right), H = v.height * 3;
+    const at = anchor(), used = inUse(), v = R(right), H = v.height * 3;
     // (where each is, how high, and what is selected, read before any is changed: each such question lays the page out
     //  again once something in it has changed)
     const cs = shown.map((c, i) => ({ c, d: Math.abs(i - at) })).filter((x) => x.c.drawn).sort((a, b) => b.d - a.d).map(({ c }) => ({ c, r: R(c.el), h: c.el.offsetHeight }));
@@ -167,7 +174,7 @@ export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
       for (const { c, r, h } of cs) {
         if (bytes <= limit().keep * 0.7) break;
         if (r.bottom > v.top - H && r.top < v.bottom + H) break;
-        if (c.el.contains(focus) || chosen?.intersectsNode(c.el) || c.el.querySelector(".sageinteract")) continue;
+        if (used(c)) continue;
         bytes -= c.n; box(c, h);
       }
     });
@@ -231,15 +238,21 @@ export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
   const swap = (next: Chunk[], stays: Set<Chunk>) => {
     const t = performance.now(), was = shown, old = was.filter((c) => !stays.has(c)), v = R(right);
     const near = new Set(old.filter((c) => { const r = R(c.el); return r.bottom > v.top - v.height && r.top < v.bottom + v.height; }));
-    const now: HTMLElement[] = [];
+    const now: HTMLElement[] = [], used = inUse();
+    const fit = (c: Chunk) => { c.laid = true; lay(kids(c)); now.push(...kids(c)); };
+    // (a long document's first pages were drawn before it was known to be long: those near the view get the heights they
+    //  have, the rest are boxes again, drawn as they come near. Else each would change its height once it is in view)
+    const guessed = far ? next.filter((c) => c.in && c.drawn && !c.laid).map((c) => { const r = R(c.el); return { c, stay: !!held || (r.bottom > v.top - 2 * v.height && r.top < v.bottom + 2 * v.height) || used(c) }; }) : [];
     still(() => {
+      for (const { c, stay } of guessed) if (stay) fit(c); else box(c, c.px * scale);
       const tall = new Map(old.map((c) => [c, c.el.offsetHeight]));
       for (const c of old) { hide(c.el, true); io.unobserve(c.el); c.in = false; }
       for (let i = next.length - 1, before: HTMLElement | null = null; i >= 0; before = next[i--].el) {
         const c = next[i];
         if (c.in) continue;
         if (!c.drawn) box(c, (c.old && tall.get(c.old)) || c.px * scale);
-        else if (far || (c.old && near.has(c.old))) { lay(kids(c)); now.push(...kids(c)); }
+        else if (far || (c.old && near.has(c.old))) fit(c);
+        else { const ps = kids(c); for (const p of ps) p.style.cssText = `contain-intrinsic-size:auto ${Math.max(1, Math.round(c.px * scale / ps.length))}px`; }
         preview.insertBefore(c.el, before);
         c.in = true;
         if (!c.drawn) io.observe(c.el);

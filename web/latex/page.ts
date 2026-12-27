@@ -12,7 +12,7 @@ import { nameOf, parentOf, join, safeName } from "../workspace/paths";
 import { openBytes, encodeText, EDIT_MAX } from "./save";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS } from "./images";
 import { engineInputs, admitInput, type Known } from "./inputs";
-import { AutoSaver, type SaveState } from "./autosave";
+import { AutoSaver, errorText, type SaveState } from "./autosave";
 import { bundle, moreButton, textHistory, type TextHistoryOptions } from "../timetravel/text-history";
 import { leaver } from "./leave";
 import { browserDrafts, newWriterId } from "./drafts";
@@ -209,7 +209,7 @@ export async function newTex(ws: Workspace, open: (e: Entry) => unknown, folder 
       return;
     }
     alert("No free name for a new LaTeX file");
-  } catch (err) { alert("The LaTeX file couldn't be made: " + String((err as Error)?.message ?? err)); }
+  } catch (err) { alert("The LaTeX file couldn't be made: " + errorText(err)); }
 }
 
 // the page mounted now: another .tex is opened in place (no reload: William's B2, the notebook no longer flashing by),
@@ -657,7 +657,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     // (the test build only: the page test can hold this read, to replace the mount while it waits; elsewhere this folds away)
     if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) await (globalThis as any).__sbTexMountRead?.(where.path);
     read = await host.ws.readUpTo(where.path, EDIT_MAX);
-  } catch (err) { if (!live()) return; gone("This file can't be read here: " + String((err as Error)?.message ?? err)); return; }
+  } catch (err) { if (!live()) return; gone("This file can't be read here: " + errorText(err)); return; }
   if (!live()) return;
   if (read.entry.fid !== host.fid) { gone("This file isn't here any more."); return; }
   mark("tex-read-done", { bytes: read.content.length });
@@ -840,7 +840,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         say(left ? `Renamed; ${left} file${left === 1 ? "" : "s"} beside it kept ${left === 1 ? "its" : "their"} old name` : "Renamed");
         return true;
       } catch (err: any) {
-        say(err?.code === "exists" ? `Not renamed: there is already a "${name}" here` : err?.code === "conflict" ? "Not renamed: this file was moved or replaced meanwhile" : "Not renamed: " + String(err?.message ?? err).slice(0, 200));
+        say(err?.code === "exists" ? `Not renamed: there is already a "${name}" here` : err?.code === "conflict" ? "Not renamed: this file was moved or replaced meanwhile" : "Not renamed: " + errorText(err));
         return false;
       }
     };
@@ -937,7 +937,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       const cloud = r.remote ? `; ${r.remote} file${r.remote === 1 ? " the code names is" : "s the code names are"} only in the cloud, not given to Sage` : "";
       say(`Ran ${ran < items.length ? ran + " of " : ""}${items.length} ${what()}${items.length === 1 ? "" : "s"} in ${(r.ms / 1000).toFixed(1)} s` + (bad ? `; ${bad} failed` : "") + cloud);
     } catch (err) {
-      if (current()) say(String((err as Error)?.message ?? err).slice(0, 200));
+      if (current()) say(errorText(err));
     } finally { life.signal.removeEventListener("abort", stop); if (live()) runIdle(); else running = false; }
   };
   // Shift+Enter runs, as Run does (William, Nov 3: "make 'shift+enter' run the code"), in the source and in Present. A
@@ -1116,7 +1116,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     // (a file that can't be saved here: Read-only, never Saved ✓ or Edited)
     if (!saveable && (st.k === "saved" || st.k === "edited")) st = { k: "readonly" };
     saveState.classList.toggle("failed", st.k === "failed");
-    saveState.textContent = st.k === "saving" ? "Saving…" : st.k === "saved" ? "Saved ✓" : st.k === "edited" ? "Edited" : st.k === "blocked" ? "Not saved yet: changed elsewhere" : st.k === "readonly" ? "Read-only" : "Not saved: " + st.why;
+    saveState.textContent = st.k === "failed" ? "Not saved: " + st.why : { saving: "Saving…", saved: "Saved ✓", edited: "Edited", blocked: "Not saved yet: changed elsewhere", readonly: "Read-only", left: "An earlier draft isn't saved: reopening the file puts it here" }[st.k];
     saveState.title = st.k === "failed" && !host.ws.others ? "Keep this page open until your edits are saved. Retry with Ctrl/Cmd+S." : st.k === "readonly" ? whyNot : "";
   };
 
@@ -1152,18 +1152,19 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     return { o, ok, why: !o.saveable ? o.why : r.entry.remote ? "it is in the cloud; open it on the device that made it" : !ok ? "the whole file couldn't be read" : "" };
   };
   // (their text in the editor, as the text saved: the selection and scroll kept, clamped to its length)
-  const install = (text: string, rev: number, nextEol: "\n" | "\r\n", ok: boolean, why: string) => {
+  const install = (text: string, rev: number, nextEol: "\n" | "\r\n", ok: boolean, why: string, mine?: string) => {
     const a = src.selectionStart, b = src.selectionEnd, d = src.selectionDirection, top = src.scrollTop, lft = src.scrollLeft;
     E.setText(text);
     src.setSelectionRange(Math.min(a, text.length), Math.min(b, text.length), d);
     src.scrollTop = top; src.scrollLeft = lft;
     savedText = text; docRev = rev; eol = nextEol; setSaveable(ok, why);
     tt.came(text);
-    conflict = null; bar.hidden = true; saver?.settled();
+    conflict = null; bar.hidden = true; saver?.settled(undefined, mine);
   };
+  const changedBy = (by: string) => by === "elsewhere" ? "This file was changed elsewhere" : by[0].toUpperCase() + by.slice(1) + " changed this file";
   const showBar = (c: NonNullable<typeof conflict>) => {
     conflict = c;
-    barText.textContent = c.by === "elsewhere" ? "This file was changed elsewhere while you were editing." : c.by[0].toUpperCase() + c.by.slice(1) + " changed this file while you were editing.";
+    barText.textContent = changedBy(c.by) + " while you were editing.";
     // (Keep mine only where this text can be saved; Use theirs only where theirs is text)
     keepMine.hidden = !saveable; useTheirs.hidden = !c.theirs;
     bar.hidden = false;
@@ -1197,7 +1198,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       try { r = await host.ws.readUpTo(at.path, EDIT_MAX); } catch (err) {
         if (!live()) return;
         if ((err as any)?.code === "missing") { onItsWay(take()); return; }
-        say("This file was changed elsewhere and can't be read here now: " + String((err as Error)?.message ?? err).slice(0, 160)); return;
+        say("This file was changed elsewhere and can't be read here now: " + errorText(err)); return;
       }
       if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) await (globalThis as any).__sbTexCheckRead?.("after");
       const by = take();
@@ -1213,7 +1214,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       if (!conflict && edits === e0 && src.value === savedText) {
         // (no unsaved edits, before the read and after it: their text here; one the editor can't show leaves this
         //  text, and Save off)
-        if (j.o.kind !== "text") { setSaveable(false, j.why); say(`${by === "elsewhere" ? "This file was changed elsewhere" : by[0].toUpperCase() + by.slice(1) + " changed this file"} into one the editor can't show: ${j.why}`); return; }
+        if (j.o.kind !== "text") { setSaveable(false, j.why); say(`${changedBy(by)} into one the editor can't show: ${j.why}`); return; }
         const same = j.o.text === src.value;
         install(j.o.text, rev, j.o.eol, j.ok, j.why);
         if (!same) say(by === "elsewhere" ? "Updated elsewhere" : "Updated by " + by);
@@ -1240,12 +1241,12 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       savedText = t; docRev = w.rev; void cm?.saved(snap);
       if (c.text !== undefined) { tt.came(c.text); tt.typed(src.value); tt.flush(); }
       if (conflict === c) { conflict = null; bar.hidden = true; }
-      saver?.settled(g);
+      saver?.settled(g, t);
       say("Saved: yours kept, theirs is in TimeTravel");
     } catch (err) {
       if (!live()) return;
       if ((err as any)?.code === "conflict") { say("Not saved: it was changed again; choose again"); again = true; }
-      else say("Not saved: " + String((err as Error)?.message ?? err).slice(0, 200));
+      else say("Not saved: " + errorText(err));
     } finally { if (live()) { barBusy(false); if (again) void check(); } }
   };
   // Use theirs: this text first kept as a new file beside it, "name (mine).tex" (else "(mine 2)", … "(mine 20)",
@@ -1277,10 +1278,10 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       const j = judge(r);
       if (edits !== e0 || src.value !== t) { say(`Your text up to then is in ${kept}; you've typed since, so your text stays here`); return; }
       if (r.entry.fid !== host.fid || j.o.kind !== "text" || r.entry.remote) { say(`Your text is in ${kept}; theirs can't be shown here now, so your text stays here too`); return; }
-      install(j.o.text, r.entry.rev ?? 0, j.o.eol, j.ok, j.why);
+      install(j.o.text, r.entry.rev ?? 0, j.o.eol, j.ok, j.why, t);
       say(`Your text is in ${kept}`);
     } catch (err) {
-      if (live()) say((made ? `Your text is in ${nameOf(made)}, but theirs couldn't be read: ` : "Not done: your text couldn't be kept as a copy (it is still here): ") + String((err as Error)?.message ?? err).slice(0, 160));
+      if (live()) say((made ? `Your text is in ${nameOf(made)}, but theirs couldn't be read: ` : "Not done: your text couldn't be kept as a copy (it is still here): ") + errorText(err));
     } finally { if (live()) { barBusy(false); if (again) void check(); } }
   };
 
@@ -1319,12 +1320,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (saveable) void s.recover(savedText).then((r) => {
       if (!live()) return;
       if (r.recovered) { say("Recovered your unsaved edits"); return; }
-      const notes = [];
-      if (beside.length) notes.push(`What you wrote here before and wasn't saved is in ${beside.join(", ")}`);
-      else if (r.kept) notes.push(r.kept + " unsaved drafts from other tabs were kept as versions of this file: open its history to compare them");
-      if (r.remaining) notes.push((r.remaining === 1 ? "One unsaved draft remains" : r.remaining + " unsaved drafts remain") +
-        " in this browser. Reopen the file to try saving them again.");
-      if (notes.length) say(notes.join(" • "));
+      if (beside.length) say(`What you wrote here before and wasn't saved is in ${beside.join(", ")}`);
+      else if (r.kept) say(r.kept + " unsaved drafts from other tabs were kept as versions of this file: open its history to compare them");
     });
   }
 
