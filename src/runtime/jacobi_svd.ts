@@ -2,9 +2,10 @@
 // the small ones too, to nearly full relative accuracy: QR with the rows sorted by size and the columns pivoted, then
 // one-sided Jacobi on R's rows (J. Demmel, K. Veselic, Jacobi's method is more accurate than QR, 1992; Z. Drmac, K. Veselic,
 // New fast and accurate Jacobi SVD algorithm, 2008; A. J. Cox, N. J. Higham, Stability of Householder QR factorization for
-// weighted least squares problems, 1998).  That holds for D1 B D2 with diagonal D1 and D2 and a well-conditioned B, which
-// scaledSVD asks of the matrix first: of another (one of low rank, with rounding errors in place of its zeros) its entries do
-// not determine the small values, and the usual decomposition stays.
+// weighted least squares problems, 1998).  That holds for D1 B D2 with diagonal D1 and D2 and a well-conditioned B, but with
+// conditions on the order of the rows and columns, on zeros and on underflow.  So nothing is taken on trust: scaledSVD's result
+// counts only where `certified` proves its singular values from the matrix itself.
+import { fma64 } from "./numpy";
 import { pollInterrupt } from "./ops";
 
 const EPS = 2 ** -53;
@@ -70,9 +71,58 @@ function wellScaled(a: Float64Array[], m: number): boolean {
       for (let i = 0; i < m; i++) x[i] *= c;
     }
   }
-  const least = 2 ** -36 / n;
-  const { left } = pivotedQR(b, m, least);
-  return left === 0;
+  // (a column of zeros is no pivot)
+  return pivotedQR(b, m, 2 ** -36 / n).diag.length === b.filter((x) => x.some((v) => v !== 0)).length;
+}
+
+// Is each of the singular values S (descending) of the m x n matrix A (by rows, m >= n) proved right to a relative 2^-41, with
+// U's and V's columns?  With A V = (U + F) S, the singular values of A are those of (U + F) S V^-1; where V's columns and U's are
+// orthonormal and F is small, both factors about S are nearly orthogonal and change no singular value by more than a relative
+// ||F|| (Ostrowski; S. Eisenstat, I. Ipsen, Relative perturbation techniques for singular value problems, 1995).  F's column j is
+// (A v_j - s_j u_j) / s_j, computed with twice the digits and a bound of its rounding errors.  For a square A the same holds of
+// A^T U = (V + F) S.  One of the two proves the values; `both` are asked for the vectors, whose small entries count where they are
+// divided by a small s_j (a pseudoinverse).  Rows and columns of zeros are left out: as many values are exactly 0.
+export function certified(A: Float64Array, m: number, n: number, U: Float64Array[], S: Float64Array, V: Float64Array[], both: boolean): boolean {
+  const all = (k: number) => Array.from({ length: k }, (_, i) => i);
+  const rows = all(m).filter((i) => all(n).some((j) => A[i * n + j] !== 0)), cols = all(n).filter((j) => all(m).some((i) => A[i * n + j] !== 0));
+  const k = cols.length, TAU = 2 ** -42;
+  if (rows.length < k) return false;
+  for (let j = 0; j < n; j++) if (j < k ? !(S[j] > 0 && S[j] < Infinity) : S[j] !== 0) return false;
+  const orthonormal = (X: Float64Array[], at: number[]) => {
+    for (let i = 0; i < k; i++) for (let j = 0; j <= i; j++) {
+      let s = i === j ? -1 : 0;
+      for (const l of at) s += X[i][l] * X[j][l];
+      if (!(Math.abs(s) * k <= TAU)) return false;
+    }
+    return true;
+  };
+  // (op(A) X = (Y + F) S: ||F|| <= TAU)
+  const holds = (X: Float64Array[], xs: number[], Y: Float64Array[], ys: number[], entry: (y: number, x: number) => number) => {
+    let total = 0;
+    for (let j = 0; j < k; j++) {
+      pollInterrupt();
+      for (const y of ys) {
+        let s = 0, low = 0, size = 0;
+        const add = (a: number, b: number) => {
+          const p = a * b, t = s + p, z = t - s;
+          low += s - (t - z) + (p - z) + fma64(a, b, -p);
+          s = t;
+          size += Math.abs(p);
+        };
+        for (const x of xs) add(entry(y, x), X[j][x]);
+        add(-S[j], Y[j][y]);
+        // (each product below 2^-969 may have lost a few of the smallest doubles)
+        const l = xs.length + 1, f = (Math.abs(s + low) + size * l * l * 2 ** -102 + l * 2 ** -1072) / S[j];
+        total += f * f;
+      }
+      if (!(total <= TAU * TAU)) return false;
+    }
+    return true;
+  };
+  if (!orthonormal(V, cols) || !orthonormal(U, rows)) return false;
+  const right = () => holds(V, cols, U, rows, (y, x) => A[y * n + x]);
+  const left = () => rows.length === k && holds(U, rows, V, cols, (y, x) => A[x * n + y]);
+  return both ? right() && (rows.length > k || left()) : right() || left();
 }
 
 // The rows of W completed to n orthonormal ones of length n
@@ -112,9 +162,11 @@ export function scaledSVD(A: Float64Array, m: number, n: number): [Float64Array[
     w.push(unit(x, d[k]));
     J.push(Float64Array.from({ length: n }, (_, i) => (i === k ? 1 : 0)));
   }
-  const tol = EPS * Math.sqrt(n) * 2;
-  for (let sweep = 0, turned = true; turned; sweep++) {
+  // (one more sweep at the end turns by the smallest angles too: a vector's tiny entries come from them)
+  let tol = EPS * Math.sqrt(n) * 2;
+  for (let sweep = 0, turned = true, last = false; !last; sweep++) {
     if (sweep === 60) return null;
+    if (!turned) [last, tol] = [true, 0];
     turned = false;
     for (let i = 0; i < rank; i++) {
       pollInterrupt();

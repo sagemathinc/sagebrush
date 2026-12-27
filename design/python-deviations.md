@@ -531,12 +531,17 @@ Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps
 | `np.linalg.cond([[1, 0, 1e-5], [0, 1e-50, 0], [0, 0, 1e-5], [0, 0, 0], [0, 0, 0]])` | `inf` | `1.00000000005e+50` | `1.00000000005...e+50` |
 
 LAPACK's result has an error up to $\varepsilon\sigma_1$ in each singular value, which can be all of a small one. Where the
-matrix is well conditioned once its rows and columns are scaled to one size, its entries determine the small values, and
-Sagebrush finds them by Jacobi rotations (`src/runtime/jacobi_svd.ts`). `matrix_rank` with a `tol` of 0, `cond` and `pinv`
-follow. The usual result stays where the two agree, and for any other matrix.
+matrix is well conditioned once its rows and columns are scaled to one size, Sagebrush looks for the small values by Jacobi
+rotations too (`src/runtime/jacobi_svd.ts`). They are taken only where they are proved: with
+$\|A v_j - \sigma_j u_j\| \le 2^{-42} \sigma_j$ for all $j$ together (or the same of $A^T$, for a square matrix), computed with
+twice the digits, and orthonormal $u_j$ and $v_j$, each $\sigma_j$ is right to a relative $10^{-12}$ (Ostrowski's theorem). For
+any other matrix the usual result stays, so a small value can still be lost as NumPy loses it.
+
+`svdvals`, `cond` and `matrix_rank` with a `tol` of 0 use this. `svd` with its vectors, and `pinv`, need the proof for $A$ and
+$A^T$ both, because a vector's tiny entries count there: for the first matrix above, `np.linalg.svd` still gives NumPy's `0.0`.
 
 With `hermitian=True` and a NaN in the lower triangle, the singular values are NaN where NumPy's or the iteration's would be
-finite numbers.
+finite numbers. `pinv` stays as NumPy's there.
 
 Pinned by `test/linalg-orthogonal.test.ts`.
 
