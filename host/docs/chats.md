@@ -186,7 +186,7 @@ waits for a sign-in, or for an install that failed, is dropped too. The
 agent's own look back at its conversation (`find_message`, `chat_read`, `chat_search`) finds nothing from before; an
 address of a message there still opens.
 
-`stopped`, in the list, is how the last turn ended, if not well nor by the person's Stop, until another turn begins:
+`stopped`, in the list, is how the last turn ended, if not well nor by the person's Stop, until another turn begins (while one is to go on by itself, that one, also after a command):
 `{turn, kind, at, says?, twice?, stuck?, again?}`. `kind` is one of `web/workspace/agent-chat/turn-end.ts`, `says` the provider's
 own sentence. `twice`: the provider's filter stopped its last two turns, so the person is asked to look. `stuck`: it was
 refused at once both times (or couldn't even be compacted), so something earlier in its context sets the filter off and
@@ -194,8 +194,9 @@ every message will be refused; what would wake the agent waits. The host never r
 gives it to another provider. `chat.afresh` is the person's way out, after a turn the filter stopped (once is enough) or
 one that says `full`: the chat is too long for its model, and couldn't be made shorter. `turn` is the one they saw; the
 context is cleared as `chat.clear` does, so the agent's next session has its instructions and standing notes as a first one
-has, and the agent is told by the host why, its name, its projects and to go on from its notes; with `again: true` also,
-quoted, what that turn had. What the person or other agents wrote and still waits there isn't
+has, and the agent is told by the host why, its name, its projects and to go on from its notes; and that commands
+of its last turn may have run; with `again: true` also, quoted and whole, what that turn had, and its last steps (`work: {turn, from}` in
+that message: the turn, and where in the text that begins). What the person or other agents wrote and still waits there isn't
 dropped: it runs after that.
 
 **A turn that a passing fault cut short goes on by itself** (`src/chats/goes-on.ts`): after `overloaded` and `network`,
@@ -203,10 +204,13 @@ about 30 seconds later, then 2, 8, 20 and 60 minutes, at most five tries in a ro
 has room, if its program said until when. Never after any other kind (the filter's refusals above all), nor a command, a
 fresh run or a turn that only had notices. The plan, `again: {at, n}`, is in the turn's own `turn_finished` event, and
 `again` in the list is its time. It's a new turn, begun by the host's message (`again`: the turn it goes on with), which
-says that the last one was cut short and why, which steps it had begun, that they may have run, and what it had been given.
-Once that message is on its way to the agent (`dispatching`) it's never given a second time, also if the host is killed.
+says that the last one was cut short and why, which steps it had begun, that they may have run, and what it had been given,
+whole: only past 600,000 characters are messages left out, the oldest first, and the agent and the person are told. A wake
+that came into the turn and may not have been read comes again by itself, not in this. An answer is given with its question
+(`answering`: the questions that closes). Once that message is on its way to the agent (`dispatching`) it's never given a second time, also if the host is killed.
 Whatever anyone writes goes first: that turn begins by being told of the one cut short, and the plan is over; so it is with
-`chat.interrupt {turn}` for that turn, and with `chat.clear`. Wakes wait till it's over, and it waits while the person has
+`chat.interrupt {turn}` for that turn, and with `chat.clear`. A command of the person's (`/cost`) changes nothing of it: `stopped` stays in the list. A
+turn that goes on and that the host stopped before `dispatching` counts as never begun (three times at most). Wakes wait till it's over, and it waits while the person has
 paused wake-ups on that host. A plan more than a day overdue (the
 computer was off) isn't taken up. A sign-in that failed is looked at again after 1, 5 and 20 minutes: if the program says
 that it's signed in by then, what waited goes on.
