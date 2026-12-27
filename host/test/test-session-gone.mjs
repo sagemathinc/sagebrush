@@ -1,0 +1,120 @@
+// A chat whose agent's program no longer has its session: Claude Code removes transcripts that nobody wrote in for 30
+// days, and a record can be gone any other way. The chat goes on in a new session, which is given the end of the chat and
+// the message, once; the chat says so in one line. Whole hosts, with stand-ins for the programs (host/test/stubs), which
+// refuse a session they have no record of as the real ones do.
+//   bun host/test/test-session-gone.mjs
+// ci: checks.1 order=64 runner=bun
+import "../../web/own-home.mjs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { startHost } from "../src/main.ts";
+import { check, tempHome, until } from "./kit.mjs";
+
+const { ok, done, part } = check("session-gone");
+const home = tempHome(), STUBS = new URL("./stubs/", import.meta.url).pathname, CLAUDE = join(home, "claude"), CODEX = join(home, "codex");
+for (const x of ["claude", "codex"]) chmodSync(join(STUBS, x), 0o755);
+Object.assign(process.env, { STUB_LOG: join(home, "stub.log"), STUB_STRICT_RESUME: "1", CODEX_HOME: CODEX, CLAUDE_CONFIG_DIR: CLAUDE });
+const start = (dir) => startHost({ dir: join(home, dir), name: "Studio", work: join(home, `${dir}-w`), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let n = 0;
+const log = (H, c) => H.chats.get(c).after(0, 100_000), ends = (H, c) => log(H, c).filter((e) => e.params.event?.type === "turn_finished").map((e) => e.params.event);
+const notices = (H, c) => log(H, c).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
+const say = async (H, c, text) => { const k = ends(H, c).length; H.chats.send(c, { id: `p${++n}`, text }); await until(() => ends(H, c).length > k && !H.chats.isRunning(c), 15_000); return ends(H, c).at(-1); };
+/** What the programs were given, in order. */
+const told = () => { try { return readFileSync(`${process.env.STUB_LOG}.told`, "utf8").trim().split("\n").map((l) => JSON.parse(l).text); } catch { return []; } };
+const runs = () => readFileSync(process.env.STUB_LOG, "utf8").trim().split("\n").flatMap((l) => { const x = JSON.parse(l); return x.argv?.includes("--input-format") ? [x.argv] : []; });
+const files = (d) => (existsSync(d) ? readdirSync(d, { recursive: true }).map(String).filter((f) => f.endsWith(".jsonl")).map((f) => join(d, f)) : []);
+/** What the program has of its sessions goes, and (`all`) the host's own copy too. */
+const lose = (dir, c, all = true) => { for (const f of [...files(join(CLAUDE, "projects")), ...files(join(CODEX, "sessions"))]) rmSync(f); if (all) rmSync(join(home, dir, "chats", c, "agent"), { recursive: true, force: true }); };
+const count = (s, x) => s.split(x).length - 1;
+
+for (const kind of ["claude", "codex"]) await part(`${kind}: its session is gone`, async () => {
+  const d = `a-${kind}`;
+  let H = start(d);
+  const { id: c } = H.chats.create(kind, "The greenhouse");
+  await say(H, c, "the tomatoes are in bed four"); await say(H, c, "and the beans in bed two");
+  H.stop(); lose(d, c, false); H = start(d);
+  ok((await say(H, c, "still there?")).outcome === "completed" && !notices(H, c).length && !/tomatoes/.test(told().at(-1)), "the host has its copy: it goes on as it was, and nothing is said", [ends(H, c).at(-1), notices(H, c), told().at(-1)]);
+  H.stop(); lose(d, c); H = start(d);
+  const e = await say(H, c, "where are the beans?"), t = told().at(-1);
+  ok(e.outcome === "completed", "no copy either: the message is answered", e);
+  ok(notices(H, c).length === 1 && /new session/.test(notices(H, c)[0]), "…the chat says so, in one line", notices(H, c));
+  ok(/tomatoes are in bed four/.test(t) && /beans in bed two/.test(t), "…its agent is given the end of the chat", t);
+  ok(count(t, "where are the beans?") === 1 && t.indexOf("where are the beans?") > t.indexOf("bed two"), "…and the message after that, once", t);
+  await say(H, c, "thanks");
+  ok(!/tomatoes/.test(told().at(-1)) && notices(H, c).length === 1, "…the next one goes to that session as it is", told().at(-1));
+  H.stop(); lose(d, c); H = start(d);
+  ok((await say(H, c, "and once more")).outcome === "completed" && notices(H, c).length === 2, "gone again, later: the same again", notices(H, c));
+  H.stop();
+});
+const env = async (e, f) => { Object.assign(process.env, e); try { return await f(); } finally { for (const k of Object.keys(e)) delete process.env[k]; } };
+const got = (x) => told().filter((t) => t.includes(x)).length, session = (H, c) => H.chats.get(c).meta.session;
+/** Two messages said, and the host stopped. */
+const begun = async (d) => { const H = start(d), { id: c } = H.chats.create("claude", "The greenhouse"); await say(H, c, "the tomatoes are in bed four"); await say(H, c, "and the beans in bed two"); const its = session(H, c); H.stop(); return { c, its }; };
+
+for (const quiet of ["", "1"]) await part(`Claude Code refuses a session whose file is there${quiet && ", by its error output alone"}`, async () => {
+  const d = `b${quiet}`, { c, its } = await begun(d), H = start(d);
+  await env({ STUB_NO_SESSION: its, ...(quiet ? { STUB_NO_SESSION_QUIET: "1" } : {}) }, async () => {
+    const e = await say(H, c, "where are the leeks?"), t = told().at(-1);
+    ok(e.outcome === "completed" && ends(H, c).length === 3 && got("where are the leeks?") === 1, "the message is answered, in the same turn", [ends(H, c).length, got("where are the leeks?"), told().map((x) => x.slice(-60))]);
+    ok(!log(H, c).some((x) => x.params.event?.type === "turn_error") && notices(H, c).length === 1, "…with one line and no error", log(H, c).slice(-8));
+    ok(/beans in bed two/.test(t) && count(t, "where are the leeks?") === 1 && session(H, c) !== its, "…in a new session, given the end of the chat", t);
+    const aside = readdirSync(join(home, d, "chats", c, "agent")).filter((x) => x.startsWith("lost-"));
+    ok(aside.length === 1 && existsSync(join(home, d, "chats", c, "agent", aside[0], "claude-transcript.jsonl")), "…the host's copy of the old one is put aside, not removed", aside);
+    ok((await say(H, c, "thanks")).outcome === "completed" && !/bed two/.test(told().at(-1)), "…and the next one goes on in it", told().at(-1));
+  });
+  H.stop();
+});
+
+await part("no folder of transcripts at all", async () => {
+  const { c } = await begun("c");
+  lose("c", c); rmSync(join(CLAUDE, "projects"), { recursive: true, force: true });
+  const H = start("c"), n0 = runs().length, e = await say(H, c, "where are the leeks?");
+  ok(e.outcome === "completed" && notices(H, c).length === 1 && /beans in bed two/.test(told().at(-1)), "the message is answered, in a new session given the end of the chat", [e, notices(H, c), told().at(-1)]);
+  ok(runs().length === n0 + 1 && !runs().at(-1).includes("--resume"), "…at the first try", runs().slice(n0));
+  H.stop();
+});
+
+await part("a command is the first thing after it", async () => {
+  const { c } = await begun("d");
+  lose("d", c);
+  const H = start("d"), k = ends(H, c).length;
+  H.chats.send(c, { id: `p${++n}`, text: "/cost", command: true }); await until(() => ends(H, c).length > k && !H.chats.isRunning(c), 15_000);
+  ok(told().at(-1) === "/cost" && notices(H, c).length === 1, "it goes as it is, and the chat says what happened", told().at(-1));
+  await say(H, c, "where are the leeks?");
+  ok(/beans in bed two/.test(told().at(-1)) && notices(H, c).length === 1, "…the message after it comes with the end of the chat", told().at(-1));
+  H.stop();
+});
+
+/** The host is killed: what it has on the disk at that moment, in a folder of its own, is what the next one finds. */
+const killed = (H, d, to) => { cpSync(join(home, d), join(home, to), { recursive: true }); H.stop(); return start(to); };
+await part("the host is killed meanwhile", async () => {
+  let { c } = await begun("e"), H = start("e"), H2;
+  await H.stop(); lose("e", c); H = start("e");
+  await env({ STUB_INIT_DELAY_MS: "4000" }, async () => { H.chats.send(c, { id: `p${++n}`, text: "where are the leeks?" }); await until(() => notices(H, c).length === 1, 15_000); H2 = killed(H, "e", "e2"); });
+  await until(() => ends(H2, c).at(-1)?.outcome === "completed" && !H2.chats.isRunning(c), 15_000);
+  ok(got("where are the leeks?") === 1 && /beans in bed two/.test(told().at(-1)) && notices(H2, c).length === 1, "before the new session had the message: it's given it, once, with the end of the chat; said once", [told(), notices(H2, c)]);
+  H2.stop();
+  const b = await begun("f"); c = b.c; H = start("f");
+  await env({ STUB_NO_SESSION: b.its, STUB_THINK_MS: "4000" }, async () => {
+    H.chats.send(c, { id: `p${++n}`, text: "where are the radishes?" }); await until(() => session(H, c) !== b.its && told().at(-1).includes("where are the radishes?"), 15_000);
+    H2 = killed(H, "f", "f2");
+  });
+  await sleep(500); await until(() => !H2.chats.isRunning(c), 15_000);
+  const had = got("where are the radishes?");
+  await say(H2, c, "and the onions?");
+  ok(had === 1 && got("where are the radishes?") === 1 && notices(H2, c).length === 1, "after the new session had it, and before it did anything: it isn't given again", [had, told().slice(-3)]);
+  ok(!/bed two/.test(told().at(-1)), "…nor is the end of the chat", told().at(-1));
+  H2.stop();
+});
+
+await part("Claude Code is told to keep its transcripts", async () => {
+  const given = async (d) => { const H = start(d), { id: c } = H.chats.create("claude", "Seeds"); await say(H, c, "hello"); H.stop(); const a = runs().at(-1), i = a.indexOf("--settings"); return i < 0 ? null : JSON.parse(readFileSync(a[i + 1], "utf8")); };
+  ok((await given("g"))?.cleanupPeriodDays === 3650, "for ten years, where nobody chose");
+  const own = join(CLAUDE, "settings.json"), folder = join(home, "h-w", ".claude");
+  writeFileSync(own, '{"cleanupPeriodDays":10}'); const mine = await given("g"); rmSync(own);
+  mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, "settings.local.json"), '{"cleanupPeriodDays":10}');
+  const its = await given("h");
+  ok(mine === null && its === null, "…not over the person's own number, in their settings or their folder's", [mine, its]);
+});
+done();
