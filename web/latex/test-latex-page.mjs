@@ -3698,13 +3698,13 @@ try {
         const after = await ev(markTop), paneAfter = await ev(paneTop);
         check(ranK && before !== null && Math.abs(after - before) <= 4, "L3: Shift+Enter (Follow off) keeps the preview where the person looks: the block in view stays in place as its chip and those above it go", { before, after, ranK, paneBefore, paneAfter });
         // (the test review's TESTS1003-1: the group replaced is just ABOVE the view, within a screen of it, and changes height; a
-        //  new group there must be laid out before it lands (a piece not yet laid out is 600 px tall until the next
+        //  new group there must be laid out before it lands (a piece not yet laid out has a guessed height until the next
         //  frame), so the first group in view keeps its y as the swap lands and in each of the 2 frames after it. Chrome's own
         //  scroll anchoring would hide a jump a frame later; Safari has none, so it's off here, as there)
         const fa = await mk("/t/keep-above.tex", enc("\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n" + filler + "\n\\begin{sageblock}\nabove = 1\n\\end{sageblock}\n\n" + filler + "\\end{document}\n"));
         await open(fa);
         await until(`(document.querySelector(".tex-preview")?.textContent ?? "").includes("above = 1") && document.querySelectorAll(".tex-preview .sagechip").length === 1 && !document.querySelector(".tex-head .tex-run")?.hidden`, 20000);
-        // (every piece laid out once, top to bottom, so none still has content-visibility's 600 px stand-in: a far one
+        // (every piece laid out once, top to bottom, so none still has content-visibility's guessed stand-in: a far one
         //  laid out later moves the view, Shift+Enter or not; then the block's group ends a quarter of a screen above the
         //  view: scrolled there until it stays)
         await ev(`(async () => { const r = document.querySelector(".tex-right"), f = () => new Promise((k) => requestAnimationFrame(() => requestAnimationFrame(k)));

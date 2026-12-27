@@ -15,7 +15,7 @@ declare const __SB_LATEX_TEST__: boolean | undefined;
 export const PATCH_BUDGET = { items: 200, bytes: 512 * 1024, ms: 8 };
 export const FOLLOW_KEY = "sagebrush-latex-follow";
 
-type Item = { g: number; h: string; b?: number };
+type Item = { g: number; h: string; b?: number; px?: number };
 
 export type EditorOpts = {
   left: HTMLElement;              // the source's box
@@ -170,10 +170,9 @@ export function createEditor(o: EditorOpts) {
   const stops = { items: 0, bytes: 0, ms: 0 };   // (which stop ended each step, all patches: preview.dataset.stops)
   const schedulePatch = (items: Item[], ng: number, rev: number, pos: number[], tok: Token) => {
     const seq = ++patchSeq;
-    const html: string[][] = Array.from({ length: ng }, () => []), sizes: number[][] = Array.from({ length: ng }, () => []);
-    // (a piece's UTF-8 size from the worker; without one, 3 bytes per UTF-16 unit, UTF-8's most)
-    for (const it of items) { html[it.g]?.push(it.h); sizes[it.g]?.push(Number.isFinite(it.b) ? it.b! : 3 * it.h.length); }
-    const next = html.map((a) => a.join("\u0000"));
+    const its: Item[][] = Array.from({ length: ng }, () => []);
+    for (const it of items) its[it.g]?.push(it);
+    const next = its.map((a) => a.map((x) => x.h).join("\u0000"));
     let p = 0; const n = Math.min(groupHtml.length, next.length);
     while (p < n && groupHtml[p] === next[p]) p++;
     let s = 0;
@@ -187,14 +186,15 @@ export function createEditor(o: EditorOpts) {
       while (g < next.length - s) {
         // (one wrapper per group: a step that stopped before a group's first piece made its wrapper already, #3642)
         if (staged.length === g - p) { const w = el("div", "ch"); hide(w, true); staged.push(w); preview.appendChild(w); }
-        const pieces = html[g], w = staged[staged.length - 1];
+        const pieces = its[g], w = staged[staged.length - 1];
         while (k < pieces.length) {
-          const h = pieces[k], b = sizes[g][k];
+          // (b: a piece's UTF-8 size from the worker; without one, 3 bytes per UTF-16 unit, UTF-8's most)
+          const { h, b = 3 * h.length, px } = pieces[k];
           const stop = count >= PATCH_BUDGET.items ? "items" : bytesIn + b > PATCH_BUDGET.bytes && count > 0 ? "bytes" : performance.now() - t0 > PATCH_BUDGET.ms ? "ms" : "";
           if (stop) { stops[stop]++; return yieldNow(); }
           // (the renderer's HTML, checked once more as the preview's own markup before the page has it: safe-preview.ts)
           const piece = document.createElement("div"); piece.className = "pc"; piece.innerHTML = safePreviewHtml(h); w.appendChild(piece);
-          count++; bytesIn += b; k++;
+          piece.style.containIntrinsicSize = `auto ${px}px`; count++; bytesIn += b; k++;
         }
         k = 0; g++;
       }
@@ -219,7 +219,7 @@ export function createEditor(o: EditorOpts) {
       });
       const a = ai < p || ai >= p + old.length ? kids[ai] : staged[ai - p] ?? before;
       if (a) sc.scrollTop += R(a).top - y0;
-      // (released as laid out: a piece content-visibility skips keeps that height, not the 600 px a new one is given)
+      // (released as laid out: a piece content-visibility skips keeps that height, not the one split.ts guessed)
       requestAnimationFrame(() => { const h = now.map((c) => c.offsetHeight); now.forEach((c, i) => { c.style.cssText = `contain-intrinsic-size:auto ${h[i]}px`; }); });
       groups = kids.slice(0, p).concat(staged, kids.slice(groupHtml.length - s));
       groupHtml = next;
