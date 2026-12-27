@@ -679,14 +679,27 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
     Sagebrush's. MathWorks doesn't publish `parula`'s colors: the name, given to
     `colormap`, draws with viridis and gives a warning,
     so a script doesn't stop over colors, but the function `parula`, which returns
-    numbers, is refused, and so is `colormap(parula)`, which calls it. `jet`,
-    `hot`, `gray`, `bone`, `pink`, `copper`, `hsv`, `cool`, `spring`, `summer`,
-    `autumn` and `winter` give matplotlib's values for every size, which can
-    differ from MATLAB's; matplotlib's documentation says that these maps "are
-    derived from those of the same name provided with Matlab". `turbo` is
-    Google's published Turbo table, interpolated linearly for other sizes.
-    A number of colors that isn't a nonnegative whole number is refused, and 0
-    gives a 0-by-3 matrix.
+    numbers, is refused, and so is `colormap(parula)`, which calls it. `hot(8)`,
+    `turbo(5)` and `autumn(5)` agree with the values printed in MathWorks'
+    documentation. `hot`, `hsv` and `turbo` follow Sagebrush's own rules at other
+    lengths; `jet`, `bone`, `pink`, `copper`, `gray`, `cool`, `spring`, `summer`,
+    `autumn`, `winter` and `viridis` give matplotlib's values. Where MathWorks
+    prints no values, the colors can differ from MATLAB's. matplotlib's
+    documentation says that its maps "are derived from those of the same name
+    provided with Matlab".
+    The rules: `hot(m)` is the printed table's three ramps, red, then green, then
+    blue, read at k/m for k = 1 to m; at lengths other than 8 this is our own
+    rule, and nothing is claimed about MATLAB's values there. `hsv(m)` gives m
+    hues evenly spaced round the color wheel, starting at red, so that no color
+    comes twice. `turbo` is Google's published Turbo table, interpolated linearly
+    for other sizes, and `turbo(1)` is its first color.
+    A known difference: MathWorks' colormap page says that `bone` "starts at dark
+    gray", and ours starts at black. `bone`, `pink` and `copper` have
+    matplotlib's values, which may differ from MATLAB's most at small lengths; no
+    page prints theirs (backlog #25698).
+    A number of colors that isn't one real nonnegative whole number is refused,
+    and 0 gives a 0-by-3 matrix. `colormap(M)` wants a row [r g b] for each
+    color, of values from 0 to 1.
 - **Automatic limits** are computed by the axes, and every axes is drawn
   with its own limits (not the shim's padded ones), so the picture agrees
   with `get(gca, 'XLim')`:
@@ -821,8 +834,22 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
     on the number of series. `hist` and `histc` groups are as wide, without
     gaps inside;
   - stacked bars sit on the series before them;
-  - `XEndPoints`/`YEndPoints` give the bar tips;
-  - a string array of names places the bars in that order.
+  - `XEndPoints` are the tips' places along the locations and `YEndPoints`
+    their values, for `barh` too, whose page switches the two for `text`;
+  - a string array of names places the bars in that order; names that repeat
+    are refused. A matrix x of Y's size whose columns are equal is that vector;
+    columns that differ are refused, since the page doesn't say where the bars go;
+  - the face and the outline are drawn as `FaceColor`, `FaceAlpha`, `EdgeColor`,
+    `EdgeAlpha`, `LineWidth` (in points) and `LineStyle` say, and `'flat'` with
+    `CData`'s RGB rows. `CData` as places in the colormap is refused. A property
+    that Sagebrush doesn't draw (`GroupWidth`, `LabelLocation`, `LabelColor`, the
+    fonts, `ShowBaseLine`, `SeriesIndex`) is kept with a warning; an unknown one
+    is refused. All of a call's values are checked before anything changes;
+  - the automatic limits along the locations are Sagebrush's rule, as the pages
+    give none (bar_limits, lib/_matlab_shapes.py): from the first bar's side to
+    the last's and 1/20 of that on each side, and out to any other object that
+    reaches further. Along the values, on a log axis, and with `axis tight` or
+    `axis padded`, the limits are those of every axes, for the bars' extent.
 - **quiver** scales its arrows by Sagebrush's rule: the longest arrow as
   long as the grid's spacing (the data's range over the square root of the
   number of arrows), times the scale given to `quiver` (0.9 by default;
@@ -857,11 +884,13 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
   - a reversed y axis is drawn by negating y and relabeling the ticks.
 - `sphere`'s and `cylinder`'s points: the pages give the sizes, not the order. Here (lib/_matlab_shapes.py) the rows go
   from the south pole, or z = 0, upwards, and the columns counterclockwise from the positive x axis, the last repeating
-  the first. A negative radius is refused.
+  the first. A negative radius of `cylinder` is the circle of radius |r| begun half a turn further on (x = r cos t,
+  y = r sin t), so a profile that changes sign runs straight through the axis: Sagebrush's own rule, as the page says
+  nothing of negative radii. NaN and infinite radii are refused.
 - `pie`: an exploded slice moves by 1/8 of the radius, a label stands at 17/16 of it, and percentages round an exact half
   to even; these are Sagebrush's. Negative, NaN and infinite values are refused.
-- `bar` and `barh`: a NaN is a gap (no bar there; in a stack the others stand as if it were 0). Infinite values, a width outside [0, 1], equal x and stacked bars with a base value other
-  than 0 are refused: the page doesn't say what they mean. The room of each bar follows the smallest distance between
+- `bar` and `barh`: a NaN is a gap (no bar there; in a stack the others stand as if it were 0). Infinite values and stacked bars with a base value other
+  than 0 are refused: the page doesn't say what they mean. So are a width outside [0, 1] and equal x, which the pages exclude. The room of each bar follows the smallest distance between
   neighboring x.
 - **Not yet:**
   - lighting (`camlight`, `lighting` and `material` do nothing);
@@ -1239,20 +1268,32 @@ The rest:
   - the search from one start tries x0(1 + r) on one side and x0/(1 + r), then
     -r x0, on the other, r = 1/16, 1/8, ..., 1024 and then ever faster up to
     the largest double (r and -r from x0 = 0), so its steps and counts differ
-    from the page's table; the interval is the last pair of neighbors;
-  - the final interval is no longer than TolX + 2 eps |x|;
-  - exitflag -5 is given when the largest abs(f(x)) seen lies where the sign
-    changes, as at a pole;
-  - a NaN or complex value inside the interval is an error;
+    from the page's table; the interval is the last pair of neighbors; after
+    the first step up to two points are tried where a parabola through the
+    values foresees a change of sign, so that two close zeros are parted;
+  - a point of x0 where the function is 0 is a zero.  A 0 the search meets is
+    one if the function isn't 0 just beside it, or if it is 0 on a stretch, as
+    max(x - 1, 0) is: then x is the stretch's edge.  A function that has only
+    died out to 0, as exp does far to the left, has no zero there;
+  - the final interval is no longer than TolX + 2 eps |x|, or than a few
+    neighboring numbers where TolX is below their distance;
+  - exitflag -5 is given when abs(f(x)) keeps growing toward the change of
+    sign, as at a pole; telling this can take up to 4 more evaluations, which
+    funcCount counts and iterations doesn't;
+  - where x0 or the function's value there is single, the points are rounded to
+    single precision and stay finite in it; x has the class of x0;
+  - a NaN or complex value inside the interval is an error, and so is a NaN,
+    complex or infinite one at an end of the interval given;
 - fminbnd's likewise: its tolerance is sqrt(eps) |x| + TolX/3, whose bound is
   the page's; x1 > x2 returns NaN (exitflag -2) without calling fun;
 - fminsearch's likewise: TolX is compared with the simplex's diameter and
   TolFun with the spread of its values, and a tolerance below their rounding
   means that rounding;
-- for both, a complex value is an error even with FunValCheck off, and a NaN
-  then counts as Inf, since a point without a value is never the best; where
-  fminsearch finds NaN at x0 and at every point of the first simplex, it returns
-  x0, fval NaN and exitflag -1 with a warning; TolX and TolFun must be positive;
+- for both, a complex value is an error even with FunValCheck off; Inf is worse
+  than every finite value and NaN worse than Inf, and fval is what the function
+  returned at x.  Until fminbnd meets a finite value it cuts the longest gap
+  between its points, up to 100 of them.  Where no finite value is found the
+  exitflag is 0 and the message says so.  TolX and TolFun must be positive;
   the messages other than the converged ones are Sagebrush's own;
 - PlotFcns is refused by all three;
 - lsqnonneg's likewise: a variable enters when its multiplier exceeds TolX,

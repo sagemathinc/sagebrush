@@ -779,7 +779,7 @@ test("fzero reproduces its published examples: results, output structures and it
     "[x3,fval3,exitflag3,output3] = fzero(f,[-1,1]); fprintf('%.4f %.4e %d %d %d\\n', x3, fval3, output3.intervaliterations, output3.iterations, output3.funcCount); disp(output3.algorithm);",
     "fun = @(x) exp(-exp(-x)) - x; [x fval exitflag output] = fzero(fun,[0 1]); fprintf('%.4f %g %d %d %d\\n', x, fval, exitflag, output.iterations, output.funcCount);",
   ].join("\n"));
-  assert.deepEqual(counts, ["single", "single", "0.5493 1 5", "Zero found in the interval [0.5, 0.666667]",
+  assert.deepEqual(counts, ["single", "single", "0.5493 1 2", "Zero found in the interval [0.414071, 0.941176]",
     "0.5493 0 5 7", "Zero found in the interval [-1, 1]",
     "0.5493 -2.2204e-16 0 7 9", "bisection, interpolation", "0.5671 0 1 5 7"]);
   // (the published display of humps from an interval, to the digit; from a point the search is Sagebrush's own, whose steps
@@ -805,19 +805,17 @@ test("fzero reproduces its published examples: results, output structures and it
     " Func-count    a          f(a)             b          f(b)                    Procedure",
     "    1            -0.2      -1.35385          -0.2      -1.35385               initial interval",
     "    3         -0.2125       -1.5497     -0.188235      -1.15699               search",
-    "    5          -0.225      -1.73299     -0.177778     -0.970889               search",
-    "    7           -0.25      -2.06606         -0.16     -0.627963               search",
-    "    9            -0.3      -2.62162     -0.133333    -0.0411121               search",
-    "   11            -0.4      -3.42197          -0.1      0.843891               search",
-    "Search for a zero in the interval [-0.133333, -0.1]:",
+    "    4         -0.2125       -1.5497       -0.1123      0.495013               search",
+    "Search for a zero in the interval [-0.188235, -0.1123]:",
     " Func-count    x          f(x)             Procedure",
-    "   11       -0.133333    -0.0411121        initial",
-    "   12       -0.131785   -0.00401809        interpolation",
-    "   13       -0.131618   2.29975e-06        interpolation",
-    "   14       -0.131618  -1.19296e-09        interpolation",
-    "   15       -0.131618   8.88178e-16        interpolation",
-    "   16       -0.131618   8.88178e-16        interpolation",
-    "Zero found in the interval [-0.133333, -0.1]"]);
+    "    4         -0.1123      0.495013        initial",
+    "    5       -0.135054    -0.0819055        interpolation",
+    "    6       -0.131823   -0.00494112        interpolation",
+    "    7       -0.131618   3.48574e-06        interpolation",
+    "    8       -0.131618  -2.22383e-09        interpolation",
+    "    9       -0.131618  -1.77636e-15        interpolation",
+    "   10       -0.131618   8.88178e-16        interpolation",
+    "Zero found in the interval [-0.188235, -0.1123]"]);
   // (the problem structure, the Display levels and an output function)
   assert.deepEqual(run([
     "problem.objective = @(x)sin(cosh(x)); problem.x0 = 1; problem.solver = 'fzero'; problem.options = optimset(@fzero);",
@@ -825,10 +823,14 @@ test("fzero reproduces its published examples: results, output structures and it
     "x = fzero(@(x) x - 2, [0 4], optimset('Display', 'final')); x = fzero(@(x) x - 2, [0 4]); x = fzero(@(x) x - 2, [0 4], optimset('Display', 'off'));",
     "[x,f,e,o] = fzero(@cos, [1 2], optimset('OutputFcn', @(x, v, s) v.iteration >= 2, 'Display', 'off')); fprintf('%d %d\\n', e, o.iterations);",
   ].join("\n")), ["1.8115", "Zero found in the interval [0, 4]", "-1 2"]);
-  // (from x0 = 0: the first step is 1/16, doubled each time; Sagebrush's own rule)
-  const zero = run("x = fzero(@(x) x - 1, 0, optimset('Display', 'iter'));");
-  assert.ok(zero.includes("    3          0.0625       -0.9375       -0.0625       -1.0625               search"), zero.slice(0, 5).join("\n"));
-  assert.ok(zero.includes("    5           0.125        -0.875        -0.125        -1.125               search"));
+  // (from x0 = 0: the first step is 1/16, doubled each time; Sagebrush's own rule.  A zero within 1 of x0 that the first
+  // step's values foresee is tried at once, a quarter beyond it)
+  const zero = run("x = fzero(@(x) x - 3, 0, optimset('Display', 'iter'));");
+  assert.ok(zero.includes("    3          0.0625       -2.9375       -0.0625       -3.0625               search"), zero.slice(0, 5).join("\n"));
+  assert.ok(zero.includes("    5           0.125        -2.875        -0.125        -3.125               search"));
+  const near = run("x = fzero(@(x) x - 1, 0, optimset('Display', 'iter'));");
+  assert.ok(near.includes("    3          0.0625       -0.9375       -0.0625       -1.0625               search"), near.slice(0, 5).join("\n"));
+  assert.ok(near.includes("    4            1.25          0.25       -0.0625       -1.0625               search"), near.slice(0, 5).join("\n"));
 });
 
 test("fzero's other exits: no sign change, overflow, a sign change at a pole (-5), and its refusals", () => {

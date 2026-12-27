@@ -4,52 +4,32 @@
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
  },
+ "lib/_matlab_minimize.py :: _Format.__init__ :: self.largest = math.ldexp(2.0 - 2.0 ** -23, 127) if single else REALMAX #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
+ },
  "lib/_matlab_minimize.py :: _limit :: def _limit(value, name): #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
  },
- "lib/_matlab_minimize.py :: _outward :: \"\"\"Points beyond x0, away from zero: x0 + 2**e |x0|, ending at realmax.\"\"\" #0": {
+ "lib/_matlab_minimize.py :: _looks_singular :: def _looks_singular(look, seen, low, high, limits, fmt): #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
-  "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
+  "reason": "the interval the function may be asked in, given by the caller, and the floating-point format; no size limit"
  },
- "lib/_matlab_minimize.py :: _outward :: if not abs(p) <= REALMAX: #0": {
+ "lib/_matlab_minimize.py :: _looks_singular :: if not limits[0] < p < limits[1]: #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
-  "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
+  "reason": "the interval the function may be asked in, given by the caller, and the floating-point format; no size limit"
  },
- "lib/_matlab_minimize.py :: _outward :: p = math.copysign(REALMAX, x0) #0": {
+ "lib/_matlab_minimize.py :: _looks_singular :: tried itself (the values at the ends it was given say nothing here), limits the x that #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
-  "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
+  "reason": "the interval the function may be asked in, given by the caller, and the floating-point format; no size limit"
  },
- "lib/_matlab_minimize.py :: _scaled :: return math.copysign(REALMAX, x) #0": {
-  "class": "none",
-  "owner": "MATLAB numerical methods",
-  "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
- },
- "lib/_matlab_minimize.py :: find_bracket :: 'evaluation limit reached during the search') #0": {
-  "class": "none",
-  "owner": "MATLAB numerical methods",
-  "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
- },
- "lib/_matlab_minimize.py :: find_bracket :: -1 stopped by out. 0 for maxfev is our own (the page has no such limit). #0": {
-  "class": "none",
-  "owner": "MATLAB numerical methods",
-  "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
- },
- "lib/_matlab_minimize.py :: find_bracket :: Flags [fzero]: -3 NaN or Inf met, -4 complex met, -6 no sign change up to realmax, #0": {
-  "class": "none",
-  "owner": "MATLAB numerical methods",
-  "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
- },
- "lib/_matlab_minimize.py :: find_bracket :: def find_bracket(f, x0, maxfev=None, out=None): #0": {
-  "class": "none",
-  "owner": "MATLAB numerical methods",
-  "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
- },
- "lib/_matlab_minimize.py :: find_bracket :: if len(history) >= maxfev: #0": {
+ "lib/_matlab_minimize.py :: find_bracket :: def find_bracket(f, x0, maxfev=None, out=None, single=False): #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
@@ -59,7 +39,17 @@
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
  },
- "lib/_matlab_minimize.py :: find_bracket :: the other sign, -r|x0|; r = 1/16, 1/8, ..., 1024 and then ever faster to realmax. #0": {
+ "lib/_matlab_minimize.py :: find_bracket :: number, -1 stopped by out. 0 for maxfev is our own (the page has no such limit). #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: find_bracket.look :: if len(history) >= maxfev: #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: find_bracket.look :: raise _End(0, 'evaluation limit reached during the search') #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
@@ -79,6 +69,11 @@
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
  },
+ "lib/_matlab_minimize.py :: minimum_in :: if iterations >= maxiter or count >= maxfev: #1": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
+ },
  "lib/_matlab_minimize.py :: minimum_in :: maxfev = _limit(maxfev, 'maxfev') #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
@@ -90,6 +85,11 @@
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
  },
  "lib/_matlab_minimize.py :: minimum_in :: return finish(0, 'iteration or evaluation limit reached') #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: minimum_in :: return finish(0, 'iteration or evaluation limit reached; the function is NaN or ' #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
@@ -139,20 +139,30 @@
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
  },
- "lib/_matlab_minimize.py :: zero :: br = find_bracket(f, start[0], None if maxfev == math.inf else maxfev, out) #0": {
+ "lib/_matlab_minimize.py :: zero :: br = find_bracket(f, start[0], None if maxfev == math.inf else maxfev, out, single) #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
  },
- "lib/_matlab_minimize.py :: zero :: def zero(f, x0, tolx=EPS, maxiter=None, maxfev=None, out=None): #0": {
+ "lib/_matlab_minimize.py :: zero :: def zero(f, x0, tolx=EPS, maxiter=None, maxfev=None, out=None, single=False): #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: zero :: if _looks_singular(look, history[known:], low, high, limits, fmt): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the interval the function may be asked in, given by the caller, and the floating-point format; no size limit"
  },
  "lib/_matlab_minimize.py :: zero :: if iterations >= maxiter or len(history) >= maxfev: #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: zero :: limits = (min(a, b), max(a, b)) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the interval the function may be asked in, given by the caller, and the floating-point format; no size limit"
  },
  "lib/_matlab_minimize.py :: zero :: maxfev = _limit(maxfev, 'maxfev') #0": {
   "class": "none",

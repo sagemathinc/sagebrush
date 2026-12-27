@@ -3,9 +3,10 @@ Nothing here draws.
 
 Written from public sources: MathWorks' documentation pages, their pictures for order, side and direction only
 (https://www.mathworks.com/help/matlab/ref/): bar.html, barh.html, the bar properties, sphere.html, ellipsoid.html,
-cylinder.html, pie.html; https://www.mathworks.com/help/matlab/matlab_prog/formatting-strings.html and
+cylinder.html, pie.html, axis.html, xlim.html, matlab.graphics.axis.axes-properties.html; https://www.mathworks.com/help/matlab/matlab_prog/formatting-strings.html and
 https://www.mathworks.com/help/matlab/math/array-indexing.html.  No paper and no other code was used.
-"Own rule" always means that no page states it (design/matlab.md lists these rules).
+"Own rule" always means that no page states it (design/matlab.md lists these rules): the share of a group of bars, the
+limits of an axes with bars, the order of a surface's points, what a negative radius of cylinder means, how far a slice moves and where its label stands.
 """
 from collections import namedtuple
 from fractions import Fraction
@@ -14,7 +15,8 @@ import re
 
 import numpy as np
 
-__all__ = ["ShapeError", "bar_geometry", "Bars", "sphere", "cylinder",
+__all__ = ["ShapeError", "bar_geometry", "Bars", "bar_table",
+           "bar_limits", "BarLimits", "sphere", "cylinder",
            "pie", "Slice"]
 
 
@@ -22,8 +24,11 @@ class ShapeError(ValueError):
     """Input that is wrong, or whose meaning the public pages leave open."""
 
 
-def _real(a, what):
-    """`a` as a float array of at most two dimensions, all values finite."""
+def _real(a, what, gaps=False):
+    """`a` as a float array of at most two dimensions, all values finite.
+
+    gaps=True lets NaN pass.
+    """
     a = np.asarray(a)
     if a.dtype.kind not in "biuf":
         raise ShapeError(f"{what} must be real numbers")
@@ -32,7 +37,7 @@ def _real(a, what):
     if a.size == 0:
         raise ShapeError(f"{what} must not be empty")
     a = a.astype(float)
-    if not np.isfinite(a).all():
+    if (np.isinf(a) if gaps else ~np.isfinite(a)).any():
         raise ShapeError(f"{what} must be finite")
     return a
 
@@ -76,9 +81,28 @@ def _group_share(k):
     return (9 * k - 1) / (10 * k - 2)
 
 
-def _bar_table(x, Y):
-    """Centres (m) and values (m by k), arranged as the bar page says."""
-    Y = _real(Y, "Y")
+def bar_table(x, Y):
+    """(locations, values): m places and the m-by-k values drawn there.
+
+    Row i of values is the group at locations[i], column j is series j.
+
+    Pages: https://www.mathworks.com/help/matlab/ref/bar.html and barh.html.
+    A vector x matches a dimension of Y, the other one holds the series; a
+    scalar x with a vector Y is one group.  A matrix x has the size of Y; the
+    values within a column are unique; the page advises equal columns "to
+    ensure consistent placement of the groups" and shows that
+    x = [1980 1980 1980; 1990 1990 1990] is the same chart as [1980 1990].
+    So equal columns are reduced to one, and everything else (centre, width,
+    stacking) is what bar_geometry does for that vector.
+
+    Refused, as no page says where the bars would go: columns that differ,
+    also when they hold the same places in another order; a matrix x of
+    another size than Y, also the transposed one; NaN in x.
+
+    Own rules: x=None stands for 1..m; if Y is square its columns are the
+    series.  NaN in Y is passed on (bar_geometry itself refuses it).
+    """
+    Y = _real(Y, "Y", gaps=True)
     vector = Y.ndim < 2 or 1 in Y.shape
     if x is None:
         Y = Y.reshape(-1, 1) if vector else Y
@@ -86,24 +110,31 @@ def _bar_table(x, Y):
     x = _real(x, "x")
     if x.ndim == 2 and 1 not in x.shape:
         if x.shape != Y.shape:
-            raise ShapeError("a matrix x must have the size of Y")
+            raise ShapeError(
+                "a matrix x must have the size of Y" +
+                (": here it has the size of the transpose of Y"
+                 if x.T.shape == Y.shape else ""))
+        if (np.diff(np.sort(x, axis=0), axis=0) == 0).any():
+            raise ShapeError("the values within a column of x must be unique")
         if (x != x[:, :1]).any():
             raise ShapeError("a matrix x whose columns differ is not "
                              "supported: the bar page does not say how its "
                              "groups are placed")
-        return x[:, 0], Y
+        return x[:, 0].copy(), Y
     x = x.ravel()
     if vector:
         if x.size == 1:                     # one group centred at x
             return x, Y.reshape(1, -1)
         if x.size != Y.size:
             raise ShapeError("x and Y must have the same length")
-        return x, Y.reshape(-1, 1)
-    if x.size == Y.shape[0]:                # square Y: columns are series
-        return x, Y
-    if x.size == Y.shape[1]:
-        return x, Y.T
-    raise ShapeError("the length of x must equal a dimension of Y")
+        Y = Y.reshape(-1, 1)
+    elif x.size != Y.shape[0]:              # square Y: columns are series
+        if x.size != Y.shape[1]:
+            raise ShapeError("the length of x must equal a dimension of Y")
+        Y = Y.T
+    if (np.diff(np.sort(x)) == 0).any():
+        raise ShapeError("the values of x must be unique")
+    return x, Y
 
 
 def bar_geometry(x, Y, width=0.8, style="grouped", base=0):
@@ -130,14 +161,12 @@ def bar_geometry(x, Y, width=0.8, style="grouped", base=0):
     if b.size != 1:
         raise ShapeError("base must be a scalar")
     w, b = float(w.flat[0]), float(b.flat[0])
-    x, Y = _bar_table(x, Y)
+    x, Y = bar_table(x, _real(Y, "Y"))
     m, k = Y.shape
     d = 1.0
     if m > 1:
         with np.errstate(over="ignore"):
             d = float(np.diff(np.sort(x)).min())
-        if d == 0:
-            raise ShapeError("the values of x must be unique")
         if not math.isfinite(d):
             raise ShapeError("the values of x are too far apart")
 
@@ -171,6 +200,118 @@ def bar_geometry(x, Y, width=0.8, style="grouped", base=0):
         edges = x[:, None] + extent * steps
         left, right = edges[:, :-1].copy(), edges[:, 1:].copy()
     return Bars(left, right, np.minimum(Y, b), np.maximum(Y, b))
+
+
+BarLimits = namedtuple("BarLimits", "xlim ylim step")
+BarLimits.__doc__ = """xlim, ylim: (low, high) of the horizontal and the vertical axis, low < high.
+step: distance of the ticks the limits along the values were rounded to."""
+
+
+def _pairs(a, b, what):
+    """Lowest and highest value of the known pairs (a, b), or None."""
+    a, b = _real(a, what, gaps=True), _real(b, what, gaps=True)
+    if a.shape != b.shape:
+        raise ShapeError("the edges of the bars must have the same size")
+    known = ~(np.isnan(a) | np.isnan(b))
+    if not known.any():
+        return a.shape, None
+    both = np.concatenate([a[known], b[known]])
+    return a.shape, (float(both.min()), float(both.max()))
+
+
+def _span(lo, hi):
+    if not math.isfinite(hi - lo):
+        raise ShapeError("the bars reach too far apart for an axis")
+    return hi - lo
+
+
+def _nice_step(span):
+    """Largest 1, 2 or 5 times a power of ten that fits 5 times into span."""
+    most = Fraction(span) / 5 * (1 + Fraction(1, 2 ** 40))
+    e = math.floor(math.log10(span)) + 1
+    while True:
+        for lead in (5, 2, 1):
+            step = lead * Fraction(10) ** e
+            if step <= most:
+                return step
+        e -= 1
+
+
+def _tick_beyond(v, step, span, up):
+    """The tick at or next beyond v; v itself if a tick is within rounding."""
+    q = Fraction(v) / step
+    near = round(q)
+    if abs(q - near) * step <= Fraction(span) / 2 ** 40:
+        t = float(near * step)
+        return max(t, v) if up else min(t, v)
+    try:
+        return float((math.ceil(q) if up else math.floor(q)) * step)
+    except OverflowError:                   # no such number: end at the bar
+        return v
+
+
+def bar_limits(left, right, low, high, base=0, horizontal=False):
+    """Automatic axis limits that hold every bar whole, as a `BarLimits`.
+
+    left, right, low, high: the fields of `Bars`, scalars or arrays of one
+    size with all series of the axes: bar_limits(*bars, base=b).  The style
+    needs no telling, it is in the rectangles.  horizontal=True is for barh:
+    the locations then run along the vertical axis (barh.html).
+
+    Pages: https://www.mathworks.com/help/matlab/ref/xlim.html, axis.html and
+    matlab.graphics.axis.axes-properties.html.  Automatic limits by default
+    meet the ticks closest to the data without excluding any; how ticks are
+    chosen is not said, and "the appearance might vary" with the kind of
+    chart.  bar.html and barh.html say nothing about limits.
+
+    Own rules:
+    * Values: from the lowest to the highest end of a bar, the base value
+      included because bars are read from it, then outward to multiples of
+      the largest step 1, 2 or 5 times a power of ten that fits five times
+      into that range.  Labels stay short, and the blank added at an end is
+      less than a sixth of the axis.
+    * All ends at the base value: from there 1 upward, so that base 0 gives
+      0 to 1, the documented default of XLim.
+    * Locations: the extent of the bars and 1/20 of it on each side.  The
+      sides of bars are not values to read, so they need no ticks; a margin
+      shows that the outer bars end there, and a share keeps 10/11 of the
+      axis for bars whatever their number.  A single bar of width 0 gets 1/2
+      on each side, half the distance bar_geometry takes for one group.
+    * Both spans are widened where neighbouring floats lie too far apart.
+    * NaN is a gap: a bar with unknown height keeps its place along the
+      locations and does not count along the values.  Infinite edges, no
+      known location, and a range beyond the floats are refused.
+    """
+    b = _real(base, "base")
+    if b.size != 1:
+        raise ShapeError("base must be a scalar")
+    b = float(b.flat[0])
+    size, places = _pairs(left, right, "the sides of the bars")
+    size2, ends = _pairs(low, high, "the ends of the bars")
+    if size != size2:
+        raise ShapeError("the edges of the bars must have the same size")
+    if places is None:
+        raise ShapeError("no bar has a known location")
+
+    lo, hi = places
+    margin = max(_span(lo, hi) / 20 if hi > lo else 0.5,
+                 4 * float(np.spacing(max(abs(lo), abs(hi)))))
+    along = (lo - margin, hi + margin)
+    _span(*along)
+
+    lo, hi = (b, b) if ends is None else (min(ends[0], b), max(ends[1], b))
+    if lo == hi:
+        hi = lo + max(1.0, 8 * float(np.spacing(abs(lo))))
+    span = _span(lo, hi)
+    step = _nice_step(span)
+    values = (_tick_beyond(lo, step, span, False),
+              _tick_beyond(hi, step, span, True))
+    _span(*values)
+    # a step below the smallest float cannot be told; then take the range
+    step = float(step) or span
+    if horizontal:
+        return BarLimits(values, along, step)
+    return BarLimits(along, values, step)
 
 
 # ---------------------------------------------------------------- circle
@@ -222,16 +363,19 @@ def cylinder(r=1, n=20):
     the radii at equally spaced heights, m = numel(r), a scalar r gives
     m = 2, n equally spaced points around, bases parallel to the xy-plane).
     Own rules: the first radius is at z = 0 and the last at z = 1; columns go
-    round as in `sphere`; negative radii are refused.
+    round as in `sphere`.  The page does not speak of negative radii; here
+    x = r cos(t), y = r sin(t) holds for either sign, so a negative radius
+    is the circle of radius |r| begun half a turn further on.  A profile that
+    changes sign thus runs straight through the axis, without the kink that
+    |r| would give, and a rounding error below 0 moves a point no further
+    than its own size.  NaN and infinite radii are refused: they have no
+    point on the surface, and the page does not say that they leave a gap.
     """
     n = _count(n)
     r = _real(r, "r")
     if r.ndim == 2 and 1 not in r.shape:
         raise ShapeError("r must be a scalar or a vector")
     r = r.ravel()
-    if (r < 0).any():
-        raise ShapeError("negative radii are not supported: the cylinder "
-                         "page does not say what they mean")
     if r.size == 1:
         r = np.repeat(r, 2)
     c, s = _ring(n)

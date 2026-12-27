@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // lib/_matlab_shapes.py: bar, sphere, cylinder and pie. The labels are those of pie's page, the stacked bars those of the
 // picture of bar's example with negative data; the rest is geometry. How wide a group of bars is, is Sagebrush's rule.
@@ -33,12 +36,114 @@ test("bar: groups centred at x, stacked values up and down from the base, equal 
   refuses([["bar([1 1], [2 3])", /unique/], ["bar([1 2], 1.5)", /width/], ["bar([1 Inf 3])", /finite/], ["bar([1 2; 3 4], 'stacked', 'BaseValue', 1)", /not supported/]]);
 });
 
+/** the bars (fill, stroke, stroke-width, stroke-dasharray) of the exported picture */
+const drawn = (code: string) => {
+  const dir = mkdtempSync(join(tmpdir(), "matlab-bars-"));
+  try {
+    run(["figure;", code, `print('-dsvg', '${join(dir, "a.svg")}')`]);
+    const svg = readFileSync(join(dir, "a.svg"), "utf8");
+    // (the axes' own rectangles have fill none and currentColor, or no fill)
+    return [...svg.matchAll(/<rect [^>]*>/g)].map((m) => m[0]).filter((r) => / fill="/.test(r) && !/currentColor|width="100%"/.test(r)).map((r) => {
+      const a = (n: string) => new RegExp(` ${n}="([^"]*)"`).exec(r)?.[1] ?? "";
+      return [a("fill"), a("stroke"), a("stroke") ? Number(a("stroke-width")).toFixed(2) : "", a("stroke-dasharray") ? "dashed" : ""].join("|");
+    });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+};
+
+test("bar and barh: the picture has the face, the outline, their transparency, width and style", () => {
+  // (Bar Properties; the width is in points, 1/72 inch, and the picture has 100 units to the inch)
+  for (const f of ["bar", "barh"]) for (const style of ["grouped", "stacked"]) {
+    assert.deepEqual(drawn(`${f}([1 2; 3 4], '${style}', 'EdgeColor', 'r', 'FaceAlpha', .5, 'EdgeAlpha', .25, 'LineWidth', 1.44, 'LineStyle', '--');`),
+      [...Array(2).fill("rgba(0, 114, 189, 0.5)|rgba(255, 0, 0, 0.25)|2.00|dashed"), ...Array(2).fill("rgba(217, 83, 25, 0.5)|rgba(255, 0, 0, 0.25)|2.00|dashed")], f + " " + style);
+    // (the documented defaults: black, solid, 0.5 points)
+    assert.deepEqual(drawn(`${f}([1 2; 3 4], '${style}');`), [...Array(2).fill("#0072bd|#000000|0.69|"), ...Array(2).fill("#d95319|#000000|0.69|")]);
+  }
+  assert.deepEqual(drawn("b = bar([1 2]); b.FaceColor = 'none'; b.EdgeColor = [0 1 0];"), Array(2).fill("none|#00ff00|0.69|"));
+  assert.deepEqual(drawn("a = axes; b = barh(a, [1 2], 'k'); b.LineStyle = 'none';"), Array(2).fill("#000000|||"));
+  assert.deepEqual(drawn("b = bar([1 2 3], 'FaceColor', 'flat'); b.CData(2, :) = [0 .8 .8];").map((r) => r.split("|")[0]), ["#0072bd", "#00cccc", "#0072bd"]);
+  assert.equal(drawn("bar(1:151);")[0], "#0072bd|||");
+  assert.equal(drawn("bar(1:150);")[0], "#0072bd|#000000|0.69|");
+  holds(["lastwarn(''); bar([1 2], 'GroupWidth', .5); w = lastwarn; b = bar([1 2]); lastwarn(''); b.LabelLocation = 'end-inside'; v = lastwarn;"],
+    ["contains(w, 'GroupWidth') && contains(w, 'not drawn')", "contains(v, 'LabelLocation') && contains(v, 'not drawn')"]);
+});
+
+test("bar and barh: the color argument, names of bars, the tips, and one width for a group", () => {
+  assert.deepEqual(drawn("bar([1 2], 'r');"), Array(2).fill("#ff0000|#000000|0.69|"));
+  assert.deepEqual(drawn("barh(1:2, [1 2; 3 4], .5, 'magenta', 'stacked');"), Array(4).fill("#ff00ff|#000000|0.69|"));
+  holds(["c = 'rgbcmykw'; n = {'red', 'green', 'blue', 'cyan', 'magenta', 'yellow', 'black', 'white'}; ok = true;",
+    "for k = 1:8, a = bar([1 2], c(k)); p = a.FaceColor; b = barh([1 2], n{k}); ok = ok && isequal(p, b.FaceColor); end",
+    "a = bar([1 2], 'r', 'EdgeColor', 'g'); q = [a.FaceColor; a.EdgeColor];",
+    // (barh's page: the tips' places in the picture are YEndPoints across and XEndPoints up)
+    "h = barh([10 20], [3 4]); t = [h.XEndPoints(:) h.YEndPoints(:)];",
+    "b = bar([1 2; 3 4]); b(1).BarWidth = .5; w = b(2).BarWidth; b(2).BarLayout = 'stacked'; y = b(2).YEndPoints;"], [
+    "ok", "isequal(q, [1 0 0; 0 1 0])", "isequal(t, [10 3; 20 4])", "w == .5", "strcmp(b(1).BarLayout, 'stacked') && isequal(y(:)', [3 7])"]);
+  refuses([["bar([1 2 3], 'foo')", /not a style or a color/], ["bar([1 2 3], 'r--')", /not a style or a color/], ["bar([1 2 3], 'orange', 3)", /Unrecognized property/],
+    ["bar({'A', 'A', 'B'}, [1 2 3])", /unique/], ["barh([\"a\" \"a\"], [1 2])", /unique/], ["bar({'A', 'B'}, [1 2 3])", /same length/]]);
+});
+
+test("bar and barh: a value that isn't allowed is refused before anything is drawn or changed", () => {
+  const bad = ["'BarWidth', -1", "'BarWidth', 1.5", "'BarWidth', [.5 .6]", "'FaceAlpha', 2", "'EdgeAlpha', -1", "'LineWidth', 0", "'LineStyle', 'x'", "'EdgeColor', [1 2 3]", "'FaceColor', 'nocolor'",
+    "'BarLayout', 'x'", "'Labels', {'a'}", "'CData', 2", "'XEndPoints', 1", "'NoSuchName', 1", "'Visible', 'maybe'"];
+  // (the line drawn before is still there, alone, and the bars have the values they had)
+  const out = run(["plot(1:2);", ...["bar", "barh"].flatMap((f) => bad.map((p) => `try, ${f}([1 2; 3 4], 'stacked', 'FaceColor', 'r', ${p}); disp('no error'), catch, disp(strcmp(get(get(gca, 'Children'), 'Type'), 'line')), end`)),
+    "clf; b = bar([1 2; 3 4]); old = get(b(1));", ...bad.map((p) => `try, set(b, 'FaceColor', 'r', ${p}); disp('no error'), catch, disp(isequal(b(1).FaceColor, old.FaceColor) && b(2).BarWidth == .8), end`),
+    "try, b(1).BarWidth = 1.5; disp('no error'), catch, disp(b(1).BarWidth == .8 && b(2).BarWidth == .8), end",
+    "try, b(1).XData = [1 1]; disp('no error'), catch, disp(isequal(b(1).XData(:)', [1 2])), end"]);
+  assert.deepEqual(out, Array(3 * bad.length + 2).fill("   1"));
+  refuses([["bar([1 2], [3 4], 1.5)", /width/], ["barh([1 2], -1)", /width/], ["bar([1 2], 'hist', 'EdgeColor', 'r')", /only with the styles/], ["bar([1 2] + 1i)", /real/],
+    ["bar([1 2; 3 4], 'BarLayout', 'stacked', 'BaseValue', 1)", /not supported/]]);
+});
+
+test("bar and barh: x as a matrix of Y's size with equal columns is the vector's chart", () => {
+  for (const style of ["grouped", "stacked"]) {
+    const chart = (x: string) => run([`b = bar(${x}, [2 6 9; 11 22 32], '${style}'); fprintf('%.17g ', numel(b), b.XData, b.YData, b.XEndPoints, b.YEndPoints, xlim, ylim); disp(' ')`]);
+    assert.deepEqual(chart("[1980 1980 1980; 1990 1990 1990]"), chart("[1980 1990]"), style);
+  }
+  refuses([["bar([1 2; 2 1], [1 2; 3 4])", /columns differ/], ["barh([1 2; 1 2], [1 2; 3 4])", /within a column of x must be unique/], ["bar([1 1; 2 2; 3 3], [1 2 3; 4 5 6])", /size of Y/],
+    ["bar([1 1; 2 2], [1 2])", /size of Y/], ["bar([1980 1980 1980], [2 6 9])", /unique/], ["bar([1 NaN], [1 2])", /finite/], ["bar([-1.7e308 1.7e308], [1 2])", /too far apart/]]);
+});
+
+test("bar and barh: the automatic limits hold every bar whole, and what else is in the axes", () => {
+  // (bar_limits' own rule: the bars' extent and 1/20 of it on each side; along the values the limits of every axes)
+  const limits = (codes: string[]) => run(codes.flatMap((c) => ["clf;", c, "fprintf('%.4f ', xlim, ylim); fprintf('\\n');"])).map((l) => l.trim().split(" ").map(Number));
+  const cases: [string, number[]][] = [["bar([1 2 3])", [.46, 3.54, 0, 3]], ["bar([1 2 3], [1 2 3], 1, 'hist')", [.35, 3.65, 0, 3]], ["bar([1 2 3], [1 2 3], 1, 'histc')", [.85, 4.15, 0, 3]],
+    ["bar([1980 1990 2000], [15 20 -5; 10 -17 21; -10 5 15], 'stacked')", [1974.6, 2005.4, -20, 40]], ["bar([1 NaN 3 NaN])", [.41, 4.59, 0, 3]], ["bar([6 7], 'BaseValue', 5)", [.51, 2.49, 5, 7]],
+    ["b = bar([1 2 3]); b.BarWidth = 1", [.35, 3.65, 0, 3]], ["bar([1 2 3], 1); axis tight", [.5, 3.5, 0, 3]],
+    // (a line beyond the bars, and one within them; limits set by hand)
+    ["bar([1 2 3]); hold on; plot([-1 10], [0 3])", [-1, 10, 0, 3]], ["bar([1 2 3]); hold on; plot(1:3, 1:3)", [.46, 3.54, 0, 3]], ["bar([1 2 3]); hold on; bar(5, 1)", [.36, 5.64, 0, 3]],
+    ["b = bar([1 2 3]); xlim([0 9]); b.BarWidth = 1", [0, 9, 0, 3]]];
+  const flat = cases.slice(0, 7).map(([c, w]): [string, number[]] => [c.replace("bar(", "barh("), [w[2], w[3], w[0], w[1]]]);
+  const all = [...cases, ...flat], got = limits(all.map(([c]) => c + ";"));
+  assert.deepEqual(all.map(([c], i) => [c, got[i]]), all);
+});
+
+test("bar 'histc': the last bar is whole in the picture", () => {
+  const dir = mkdtempSync(join(tmpdir(), "matlab-bars-"));
+  try {
+    run(["figure; bar([1 2 3], [1 2 3], 1, 'histc');", `print('-dsvg', '${join(dir, "a.svg")}')`]);
+    const box = (r: string) => ["x", "width"].map((n) => Number(new RegExp(` ${n}="([^"]*)"`).exec(r)![1]));
+    const rects = [...readFileSync(join(dir, "a.svg"), "utf8").matchAll(/<rect x=[^>]*>/g)].map((m) => m[0]);
+    const [x, w] = box(rects.find((r) => r.includes("currentColor"))!), bars = rects.filter((r) => r.includes("#0072bd")).map(box);
+    assert.equal(bars.length, 3);
+    assert.ok(bars.every(([a, b]) => Math.abs(b - bars[0][1]) < .02 && a > x && a + b < x + w), JSON.stringify([x, w, bars]));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("sphere and cylinder: sizes, exact poles and seams, rows upwards, columns from the positive x axis", () => {
   holds(["[x, y, z] = sphere(8); [u, v, w] = cylinder([1 2 0], 4); [p, q, r] = cylinder; [a, b, c] = sphere;"], [
     "isequal(size(a), [21 21]) && isequal(size(p), [2 21])", "abs(x.^2 + y.^2 + z.^2 - 1) < 1e-15", "isequal(x(:, 1), x(:, end)) && isequal(y(:, 1), y(:, end))",
     "isequal(z(1, :), -ones(1, 9)) && isequal(z(end, :), ones(1, 9))", "all(x([1 end], :) == 0) & all(y([1 end], :) == 0)", "x(5, 1) == 1 && y(5, 3) == 1",
     "isequal(u, [1 0 -1 0 1; 2 0 -2 0 2; 0 0 0 0 0])", "isequal(v, [0 1 0 -1 0; 0 2 0 -2 0; 0 0 0 0 0])", "isequal(w(:, 1), [0; 0.5; 1])", "isequal(r(:, 1), [0; 1])"]);
-  refuses([["sphere(0)", /positive whole/], ["sphere(2.5)", /positive whole/], ["cylinder([1 -1])", /negative radii/], ["cylinder(1, 0)", /positive whole/], ["sphere('a')", /numeric/]]);
+  // (one output is X alone, two are X and Y)
+  holds(["x = sphere(4); [a, b] = sphere(4); [p, q, r] = sphere(4); u = cylinder([1 2 0]); [c, d] = cylinder([1 2 0]); [v, w, z] = cylinder([1 2 0]);"], [
+    "isnumeric(x) && isequal(size(x), [5 5]) && isequal(x, p)", "isequal(a, p) && isequal(b, q)", "isnumeric(u) && isequal(size(u), [3 21]) && isequal(u, v)",
+    "isequal(c, v) && isequal(d, w)"]);
+  // (a negative radius: x = r cos t and y = r sin t for either sign, Sagebrush's own rule; sin(2*pi) is below 0 by rounding)
+  holds(["r = sin(0:pi/4:2*pi); [x, y, z] = cylinder(r); [p, q] = cylinder(abs(r)); [u, v] = cylinder([1 -1], 4);"], [
+    "isequal(size(x), [9 21])", "abs(x.^2 + y.^2 - (r').^2) < 1e-15", "isequal(x(:, 1), r')", "isequal(x(1:4, :), p(1:4, :))",
+    "isequal(x(6:8, :), -p(6:8, :)) && isequal(y(6:8, :), -q(6:8, :))", "abs(x(9, :)) < 1e-15", "abs(z(:, 1) - (0:8)'/8) < 1e-15",
+    "isequal(u, [1 0 -1 0 1; -1 0 1 0 -1]) && isequal(v, [0 1 0 -1 0; 0 -1 0 1 0])"]);
+  refuses([["sphere(0)", /positive whole/], ["sphere(2.5)", /positive whole/], ["cylinder([1 NaN])", /finite/], ["cylinder([1 Inf])", /finite/], ["cylinder(1, 0)", /positive whole/], ["sphere('a')", /numeric/]]);
 });
 
 test("pie: the page's labels, a partial pie, offset slices, formats and names", () => {

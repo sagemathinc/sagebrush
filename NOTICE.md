@@ -1510,7 +1510,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### matplotlib (matplotlib License, PSF-based)
 
-`lib/_cmap_data.py` holds matplotlib 3.11.1's colormap data; MATLAB mode's jet, hot, bone, pink, copper, hsv, gray, cool,
+`lib/_cmap_data.py` holds matplotlib 3.11.1's colormap data; MATLAB mode's jet, bone, pink, copper, gray, cool,
 spring, summer, autumn and winter (`lib/_matlab_colormaps.py`) are read from it. The changes made: the segment data are
 stored as text and evaluated by Sagebrush's own code; the values are unchanged. Copyright (c) 2012- Matplotlib Development
 Team; Copyright (c) 2002-2011 John D. Hunter; All Rights Reserved. Its viridis is by Nathaniel J. Smith, Stefan van der Walt
@@ -2599,7 +2599,8 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
   as integer differences, the values unchanged):
   Google's Turbo colormap table (Anton Mikhailov, Google LLC, 2019), Apache
   License 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), the table as published
-  and as matplotlib ships it.
+  and as matplotlib ships it, read off by linear interpolation for other
+  lengths (`lib/_matlab_colormaps.py`).
 
 ### ColorBrewer (Apache-2.0)
 

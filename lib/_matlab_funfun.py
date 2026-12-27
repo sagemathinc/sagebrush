@@ -243,32 +243,48 @@ def _call_output(fcns, x, values, state):
 
 class _ZeroFun:
     """fun for fzero: the value at a real scalar x, a float or a complex; x is given in x0's class.  seen: every
-    (x, value) in order"""
+    (x, value) in order.  The points of x0 are asked first, as the caller gave them, so that the class of fun's values
+    is known when the solver starts; the solver's own first calls get these values and fun isn't called again"""
 
-    def __init__(self, f, single, check):
+    def __init__(self, f, single, check, xs):
         self.f, self.single, self.check, self.seen = f, single, check, []
+        self.singles = single  # x0 or a value there is single
+        self.given = [(x, self.value(x, len(xs) == 1)) for x in xs]
+        self.ready = [v for _, v in self.given]
 
-    def __call__(self, x):
+    def value(self, x, start=False):
         r = _m._call(self.f, [_m._canon(np.array([[x]], dtype=np.float32)) if self.single else x])
         if not _m._isnumlike(r) or type(r) is _m.Char or _m._numel(r) != 1:
             raise _err("fzero: the function must return a numeric scalar.")
         a = _m._arr(r).reshape(-1)[0]
         v = complex(a) if np.iscomplexobj(a) and a.imag != 0 else float(a.real) if np.iscomplexobj(a) else float(a)
         bad = type(v) is complex or not _math.isfinite(v)
-        if not self.seen and bad:
+        if start and bad:
             raise _err("fzero: the function's value at the start x = %g must be real and finite." % x, "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite")
         if self.check and bad:
             raise _err("fzero: the function returned %s at x = %g (FunValCheck is on)."
                        % ("a complex value" if type(v) is complex else _m._special(v), x))
+        if not self.seen and _m.class_(r) == "single":
+            self.singles = True
+        return v
+
+    def __call__(self, x):
+        v = self.ready.pop(0) if self.ready else self.value(x)
         self.seen.append((x, v))
         return v
 
-    def bracket(self, n):
-        """the interval a search of n points from x0 ended with, and its values: the last point, where the sign changed,
-        and the one tried before it on that side"""
-        (x0, f0), (p, fp) = self.seen[0], self.seen[n - 1]
-        same = [s for s in self.seen[1:n - 1] if (s[0] > x0) == (p > x0) and s[0] != x0]
-        q, fq = same[-1] if same else (x0, f0)
+    def asked(self, x, fx):
+        """x as fun got it: a point of x0 is the caller's own, before the solver rounded it to single"""
+        return next((p for p, v in self.given if v == fx and self.singles and float(np.float32(p)) == x), x)
+
+    def bracket(self, n, zero=None):
+        """the interval a search of n points from x0 ended with, and its values: the zero it met, or else the last point,
+        where the sign changed, and the nearest point before it on that side with a value other than 0"""
+        x0, f0 = self.seen[0]
+        p, fp = (zero, 0.0) if zero is not None else self.seen[n - 1]
+        way = 1 if p > x0 else -1
+        q, fq = max((s for s in self.seen[:n] if way * x0 <= way * s[0] < way * p and type(s[1]) is float and _math.isfinite(s[1]) and s[1] != 0),
+                    key=lambda s: way * s[0], default=(x0, f0))
         return (q, fq, p, fp) if q <= p else (p, fp, q, fq)
 
 
@@ -295,11 +311,14 @@ def fzero_(nargout, *args):
     change (an error otherwise); from a scalar x0 one is searched for first.
     The method is zero in lib/_matlab_minimize.py, Brent's.  The options are
     Display, FunValCheck, OutputFcn and TolX (default eps, or eps('single')
-    for a single x0, whose points, x and fval are single).
+    for a single x0, whose points, x and fval are single).  Where fun's value
+    at x0 is single, the points are rounded to single precision too.
 
     Sagebrush's own choices, where the page fixes nothing: the points the
     search tries; a NaN or complex value inside the bracket is an error
-    rather than a guess; how exitflag -5 is told (lib/_matlab_minimize.py);
+    rather than a guess, and so is an infinite one at an interval end; a
+    point of x0 where fun is 0 is a zero, and what a 0 on a stretch met by the
+    search means; how exitflag -5 is told (lib/_matlab_minimize.py);
     output functions see the search's steps as iterations too; the messages
     other than 'Zero found in the interval [a, b]'; and PlotFcns is refused"""
     if len(args) == 1 and type(args[0]) is _m.Struct:
@@ -339,22 +358,23 @@ def fzero_(nargout, *args):
     for v in xs:
         if not _math.isfinite(v):
             raise _err("fzero: x0 must be finite." if len(xs) == 1 else "fzero: the interval x0 must be finite.")
-    F = _ZeroFun(f, _m.class_(x0) == "single", check)
+    F = _ZeroFun(f, _m.class_(x0) == "single", check, xs)
     tolx = _opt(options, "TolX")
     tolx = float(_m._scalar(tolx)) if tolx is not None else 1.1920928955078125e-07 if F.single else _EPS
     show = disp == "iter"
-    # (a scalar x0: the interval found, once the search is over)
-    held = [None]
+    # (a scalar x0: the interval found, once the search is over; and the number of evaluations up to it)
+    held, searched = [None], [0]
 
     def head(a, b):
         if len(xs) == 1:
             _m._write("\nSearch for a zero in the interval [%g, %g]:\n" % (a, b))
         _m._write(" Func-count    x          f(x)             Procedure\n")
 
-    def begin(n):
-        """the second phase's interval, after n evaluations, and its first row"""
+    def begin(zero=None):
+        """the second phase's interval and its first row; zero: the zero the search met"""
         if held[0] is None:
-            a, fa, b, fb = held[0] = F.bracket(n) if len(xs) == 1 else F.seen[0] + F.seen[1]
+            n = searched[0]
+            a, fa, b, fb = held[0] = F.bracket(n, zero) if len(xs) == 1 else F.seen[0] + F.seen[1]
             if show:
                 head(a, b)
                 x, fx = (a, fa) if abs(fa) < abs(fb) else (b, fb)
@@ -363,6 +383,7 @@ def fzero_(nargout, *args):
     def out(state, info):
         step = info["intervaliteration"] + info["iteration"]
         if info["phase"] == "search":
+            searched[0] = info["funccount"]
             if show:
                 if state == "init":
                     _m._write("Search for an interval around %g containing a sign change:\n" % xs[0])
@@ -371,22 +392,23 @@ def fzero_(nargout, *args):
                     info["funccount"], info["a"], info["fa"], info["b"], info["fb"],
                     "initial interval" if state == "init" else info["procedure"]))
         elif state == "iter":
-            begin(info["funccount"] - info["iteration"])
+            begin()
             if show:
                 _m._write("%5.0f%16.6g%14.6g        %s\n" % (info["funccount"], info["x"], info["fval"], info["procedure"]))
         elif state == "init":
-            begin(info["funccount"])
+            searched[0] = info["funccount"]
+            begin()
         if state == "done" or not outs:
             return False
-        return _call_output(outs, num(info["x"]), _solver_values(info, step), state)
+        return _call_output(outs, num(F.asked(info["x"], info["fval"])), _solver_values(info, step), state)
 
     def num(v):
         return _m._canon(np.array([[v]], dtype=np.float32)) if F.single else float(v)
 
-    r = _run("zero", "fzero", F, xs[0] if len(xs) == 1 else xs, tolx, out=out if show or outs else None)
-    flag, x, fx = r.exitflag, r.x, r.fval
+    r = _run("zero", "fzero", F, xs[0] if len(xs) == 1 else xs, tolx, out=out, single=F.singles)
+    flag, x, fx = r.exitflag, F.asked(r.x, r.fval), r.fval
     if flag in (1, -5):
-        begin(r.funccount - r.iterations)  # (one evaluation each iteration)
+        begin(r.x if fx == 0 and not r.iterations else None)
         a0, b0 = held[0][0], held[0][2]
     if flag == 1:
         msg = "Zero found in the interval [%g, %g]" % (a0, b0)
@@ -396,7 +418,8 @@ def fzero_(nargout, *args):
     elif flag == -1:
         msg = "fzero stopped: an output function asked it to stop."
     elif flag == -6:
-        msg = "fzero found no sign change: the search from %g tried points up to the largest double on both sides." % xs[0]
+        msg = ("fzero found no sign change: the search from %g tried points up to the largest %s on both sides."
+               % (xs[0], "number in single precision" if F.singles else "double"))
     else:
         at, v = F.seen[-1]
         msg = ("fzero stopped searching for an interval containing a sign change: the function value at x = %g is %s."
@@ -456,41 +479,28 @@ def _real_value(f, x, solver, check):
     return v
 
 
-class _NoValue(Exception):
-    """the objective has no value at any point of the first simplex"""
-
-
 class _Objective:
-    """the objective of a minimizer: _real_value at x (of the shape `shaped` gives it), a NaN as Inf: a point without a
-    value is never the best.  With `first` values NaN from the start on it ends in _NoValue"""
+    """the objective of a minimizer: _real_value at x (of the shape `shaped` gives it).  Inf and NaN go to the solver as fun
+    gave them"""
 
-    def __init__(self, f, solver, check, shaped=lambda x: x, first=0):
-        self.f, self.solver, self.check, self.shaped, self.nan, self.first = f, solver, check, shaped, False, first
+    def __init__(self, f, solver, check, shaped=lambda x: x):
+        self.f, self.solver, self.check, self.shaped = f, solver, check, shaped
 
     def __call__(self, x):
-        v = _real_value(self.f, self.shaped(x), self.solver, self.check)
-        if v != v:
-            self.nan = True
-            if self.first:
-                self.first -= 1
-                if not self.first:
-                    raise _NoValue()
-            return _math.inf
-        self.first = 0
-        return v
-
-    def told(self, v):
-        """the value as fun gave it: an Inf is NaN once fun has given NaN"""
-        return _math.nan if self.nan and v == _math.inf else v
-
-    def of(self, values):
-        values["fval"] = self.told(values["fval"])
-        return values
+        return _real_value(self.f, self.shaped(x), self.solver, self.check)
 
 
-def _minimum(nargout, r, V, x, msg, disp, outs):
+def _stopped(solver, r, maxfun, maxit, unmet):
+    """the message for exitflag 0: the limit met, or the solver's words where no value below Inf was found"""
+    if not r.fval < _math.inf:
+        return "%s stopped: %s." % (solver, r.reason)
+    which, lim = ("MaxFunEvals", maxfun) if r.funccount >= maxfun else ("MaxIter", maxit)
+    return "%s stopped: it reached the %s limit of %d before meeting %s." % (solver, which, lim, unmet)
+
+
+def _minimum(nargout, r, x, msg, disp, outs):
     """the end of a minimizer's run: 'done', the message and the outputs"""
-    fx = V.told(r.fval)
+    fx = r.fval
     if outs and r.exitflag != -2:
         _call_output(outs, x, {"funccount": float(r.funccount), "fval": fx, "iteration": float(r.iterations), "procedure": _m.Char("")}, "done")
     if disp == "iter" or disp == "final" or (disp == "notify" and r.exitflag != 1):
@@ -519,8 +529,9 @@ def fminbnd_(nargout, *args):
 
     Sagebrush's own choices, where the page fixes nothing: x1 > x2 returns
     NaN with exitflag -2 without evaluating fun; a complex value is an
-    error even with FunValCheck off, and a NaN then counts as Inf, since a
-    point without a value is never the best; output functions are called after each evaluation;
+    error even with FunValCheck off, while Inf is worse than every finite
+    value and NaN worse than Inf; where fun is NaN or Inf at every point
+    tried the exitflag is 0; output functions are called after each evaluation;
     the messages other than the converged one; and PlotFcns is refused"""
     fun, x1, x2, options = _problem(args, "fminbnd", ["objective", "x1", "x2"], 3)
     if nargout > 4:
@@ -554,8 +565,8 @@ def fminbnd_(nargout, *args):
             return False
         if show:
             _m._write("%5.0f%15.6g%13.6g        %s\n" % (info["funccount"], info.get("trial", info["x"]),
-                                                       V.told(info.get("ftrial", info["fval"])), info["procedure"]))
-        return outs and _call_output(outs, info["x"], V.of(_solver_values(info)), state)
+                                                       info.get("ftrial", info["fval"]), info["procedure"]))
+        return outs and _call_output(outs, info["x"], _solver_values(info), state)
 
     V = _Objective(f, "fminbnd", check)
     r = _run("minimum_in", "fminbnd", V, a, b, tolx, maxit, maxfun, out if show or outs else None)
@@ -564,11 +575,10 @@ def fminbnd_(nargout, *args):
     elif r.exitflag == -1:
         msg = "fminbnd stopped: an output function asked it to stop."
     elif r.exitflag == 0:
-        which = "MaxFunEvals" if r.funccount >= maxfun else "MaxIter"
-        msg = "fminbnd stopped: it reached the %s limit of %d before meeting TolX." % (which, maxfun if which == "MaxFunEvals" else maxit)
+        msg = _stopped("fminbnd", r, maxfun, maxit, "TolX")
     else:
         msg = "Optimization terminated:\n the current x satisfies the termination criteria using OPTIONS.TolX of %e " % tolx
-    return _minimum(nargout, r, V, r.x, msg, disp, outs)
+    return _minimum(nargout, r, r.x, msg, disp, outs)
 
 
 # ------------------------------------------------------------------ fminsearch
@@ -588,9 +598,8 @@ def fminsearch_(nargout, *args):
     Sagebrush's own choices, where the page fixes nothing: what is
     measured against TolX and TolFun (the simplex's diameter and the spread
     of its values); a complex value is an error even with FunValCheck off,
-    and a NaN then counts as Inf, since a point without a value is never the
-    best; where fun is NaN at x0 and at every point of the first simplex the
-    result is x0 with fval NaN, exitflag -1 and a warning; output functions
+    while Inf is worse than every finite value and NaN worse than Inf; where
+    fun is NaN or Inf at every point tried the exitflag is 0; output functions
     are called after each iteration; the messages other than the converged
     one; and PlotFcns is refused"""
     fun, x0, options = _problem(args, "fminsearch", ["objective", "x0"], 2)
@@ -625,29 +634,21 @@ def fminsearch_(nargout, *args):
         if state == "done":
             return False
         if show:
-            _m._write("%6.0f%13.0f%17.6g         %s\n" % (info["iteration"], info["funccount"], V.told(info["fval"]), info["procedure"]))
-        return outs and _call_output(outs, shaped(info["x"]), V.of(_solver_values(info)), state)
+            _m._write("%6.0f%13.0f%17.6g         %s\n" % (info["iteration"], info["funccount"], info["fval"], info["procedure"]))
+        return outs and _call_output(outs, shaped(info["x"]), _solver_values(info), state)
 
-    V = _Objective(f, "fminsearch", check, shaped, n + 1)
+    V = _Objective(f, "fminsearch", check, shaped)
     if show:
         _m._write(" Iteration   Func-count         f(x)         Procedure\n")
-    try:
-        r = _run("simplex", "fminsearch", V, start, tolx, tolf, maxit, maxfun, out if show or outs else None)
-    except _NoValue:
-        from _matlab_minimize import Result
-        r = Result(start, _math.inf, -1, 0, n + 1, "", algorithm="Nelder-Mead simplex direct search")
-    if not r.iterations and r.exitflag == -1 and r.funccount == n + 1:
-        msg = "fminsearch stopped: the objective function is NaN at x0 and at every point of the first simplex, so there is nothing to compare."
-        _m.warning_("fminsearch: the objective function is NaN at x0 and at every point of the first simplex; no minimum was looked for.")
-    elif r.exitflag == -1:
+    r = _run("simplex", "fminsearch", V, start, tolx, tolf, maxit, maxfun, out if show or outs else None)
+    if r.exitflag == -1:
         msg = "fminsearch stopped: an output function asked it to stop."
     elif r.exitflag == 0:
-        which, lim = ("MaxFunEvals", maxfun) if r.funccount >= maxfun else ("MaxIter", maxit)
-        msg = "fminsearch stopped: it reached the %s limit of %d before meeting TolX and TolFun." % (which, lim)
+        msg = _stopped("fminsearch", r, maxfun, maxit, "TolX and TolFun")
     else:
         msg = ("Optimization terminated:\n the current x satisfies the termination criteria using OPTIONS.TolX of %e \n"
                " and F(X) satisfies the convergence criteria using OPTIONS.TolFun of %e " % (tolx, tolf))
-    return _minimum(nargout, r, V, shaped(r.x), msg, disp, outs)
+    return _minimum(nargout, r, shaped(r.x), msg, disp, outs)
 
 
 # ------------------------------------------------------------------ lsqnonneg

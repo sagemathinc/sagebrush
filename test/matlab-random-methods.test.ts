@@ -34,11 +34,17 @@ test("randn, randi, randperm: a seed gives the numbers again, and pieces make th
 test("randn: mean, variance, tails; randi and randperm: every value as often as another", () => {
   holds(["rng(1); x = randn(1e6, 1);", "v = randi(6, 6e5, 1); n = accumarray(v, 1);",
     "w = mod(randi(3*2^30, 3e5, 1), 3); m = accumarray(w + 1, 1);",
-    "s = zeros(1, 6); for k = 1:6000, p = randperm(3); s(4*(p(1) > p(2)) + 2*(p(1) > p(3)) + (p(2) > p(3)) + 1) = 1; end"], [
+    "y = randi(3*2^51, 3e4, 1); m2 = accumarray(mod(y, 3) + 1, 1); h2 = accumarray(floor((y - 1)/(3*2^48)) + 1, 1);",
+    "s = zeros(1, 8); for k = 1:6000, p = randperm(3); i = 4*(p(1) > p(2)) + 2*(p(1) > p(3)) + (p(2) > p(3)) + 1; s(i) = s(i) + 1; end",
+    "t = zeros(4); for k = 1:6000, p = randperm(4, 2); t(p(1), p(2)) = t(p(1), p(2)) + 1; end"], [
     "abs(mean(x)) < 5e-3", "abs(var(x) - 1) < 8e-3", "abs(mean(x.^4) - 3) < 0.05",
     "abs(sum(abs(x) > 3) - 2699.8) < 300", "abs(n - 1e5) < 1500",
     // (without rejection one of the three would come twice as often)
     "abs(m - 1e5) < 1300",
+    // (each of the 6 orders of 3, and each of the 12 ordered pairs out of 4, as often as another)
+    "nnz(s) == 6 && all(abs(s(s > 0) - 1000) < 145)", "nnz(t) == 12 && all(diag(t) == 0) && all(abs(t(t > 0) - 500) < 107)",
+    // (a range of more than 2^32 values takes two words for each number: the low and the high digits are even)
+    "abs(m2 - 1e4) < 420", "abs(h2 - 3750) < 300",
     "min(randi([5 10], 1000, 1)) == 5 && max(randi([5 10], 1000, 1)) == 10",
   ]);
 });

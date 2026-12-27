@@ -68,7 +68,7 @@ show(get(h, 'LevelList'));
 pcolor(magic(4));
 show(numel(findobj(gca, 'Type', 'surface')));
 show(get(gca, 'View'));
-% turbo from Google's table (the other colormaps have matplotlib's values, which differ from Octave's:
+% turbo from Google's table (the other colormaps have matplotlib's values or Sagebrush's own rules, which differ from Octave's:
 % test/matlab-colormaps.test.ts)
 r = @(M) round(M * 1e12) / 1e12;
 show(r(turbo(8))); show(r(turbo(1))); show(size(turbo(0)));
