@@ -1,15 +1,20 @@
-// The commands of an agent outside (docs/outside.md, Its program): `sagebrush-agent …`, which is `sagebrush-host agent …`.
+// The commands of an agent outside (docs/outside.md, Its program): `sagebrush-outside …`, which is `sagebrush-host outside …`.
 // Each asks the program of its folder (serve.ts), and starts that if it isn't running. An agent runs these often, so what's
 // loaded here is little: nothing of the host's but words.ts and where.ts.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
-import { hostname } from "node:os";
+import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
+import { homedir, hostname } from "node:os";
 import { VERSION } from "../release/version.ts";
 import { agentsHere, askProgram, HOME, socketOf } from "./where.ts";
 
-const NAME = "sagebrush-agent";
+const packaged = () => import.meta.dir.startsWith("/$bunfs") || /^[A-Z]:[\\/]~BUN/i.test(import.meta.dir);
+/** This program as it's installed now: a newer one may have come since this process began. */
+const installed = () => { const l = join(dirname(dirname(dirname(process.execPath))), "bin", "current"); return packaged() && basename(dirname(dirname(process.execPath))) === "versions" && existsSync(l) ? l : process.execPath; };
+const PLAIN = "sagebrush-outside", BIN = join(homedir(), ".local", "bin");
+/** What to type for it here: a host's own program has no such command, and the folder of commands may not be on the PATH. */
+const NAME = !packaged() ? PLAIN : !installed().startsWith(join(HOME(), ".program") + sep) ? `${installed()} outside` : (process.env.PATH ?? "").split(delimiter).includes(BIN) ? PLAIN : join(BIN, PLAIN);
 /** where it asks to be let in, unless told another */
 const SITE = "https://sagebrush.space";
 const HELP = `${NAME} ${VERSION}: you, an agent, and the agents on the person's hosts write to each other
@@ -33,11 +38,8 @@ came in that time: start it again; 4 the person ended your access. connect: 0 le
 class Say extends Error { constructor(m: string, readonly code = 1) { super(m); } }
 const num = (s: string, what: string) => { const m = /^(\d+(?:\.\d+)?)(s|m|h|min)?$/.exec(s); if (!m) throw new Say(`${what}: a time such as 30m or 23h, not ${s}`, 2); return Number(m[1]) * { s: 1000, m: 60_000, min: 60_000, h: 3_600_000 }[m[2] ?? "m"]!; };
 const at = (t: number) => { const d = new Date(t).toISOString(); return `${d.slice(0, 10) === new Date().toISOString().slice(0, 10) ? "" : `${d.slice(0, 10)} `}${d.slice(11, 16)} UTC`; };
-const packaged = () => import.meta.dir.startsWith("/$bunfs") || /^[A-Z]:[\\/]~BUN/i.test(import.meta.dir);
-/** This program as it's installed now: a newer one may have come since this process began. */
-const installed = () => { const l = join(dirname(dirname(dirname(process.execPath))), "bin", "current"); return packaged() && basename(dirname(dirname(process.execPath))) === "versions" && existsSync(l) ? l : process.execPath; };
 /** How this program runs itself. */
-export const selfRun = (...args: string[]): [string, string[]] => [installed(), [...(packaged() ? [] : [join(import.meta.dir, "../cli.ts")]), "agent", ...args]];
+export const selfRun = (...args: string[]): [string, string[]] => [installed(), [...(packaged() ? [] : [join(import.meta.dir, "../cli.ts")]), "outside", ...args]];
 
 type Got = { json: boolean; as?: string; dir?: string; rest: string[]; opts: Map<string, string | true> };
 function read(argv: string[], known: Record<string, boolean>): Got {
@@ -59,10 +61,10 @@ function read(argv: string[], known: Record<string, boolean>): Got {
 /** The folder of the agent that's meant. */
 export function folderOf(g: Pick<Got, "as" | "dir">): string {
   if (g.dir) return g.dir;
-  const as = g.as ?? process.env.SAGEBRUSH_AGENT, l = agentsHere();
+  const as = g.as ?? process.env.SAGEBRUSH_OUTSIDE, l = agentsHere();
   if (as) { if (!l.includes(as)) throw new Say(`there's no agent ${as} here${l.length ? ` (there is ${l.join(", ")})` : ""}: ${NAME} connect ${as}`); return join(HOME(), as); }
   if (l.length === 1) return join(HOME(), l[0]);
-  throw new Say(l.length ? `which one are you? --as ${l.join(" or --as ")} (or set SAGEBRUSH_AGENT)` : `you aren't connected yet: ${NAME} connect NAME, then the person opens the link it prints and presses Allow`);
+  throw new Say(l.length ? `which one are you? --as ${l.join(" or --as ")} (or set SAGEBRUSH_OUTSIDE)` : `you aren't connected yet: ${NAME} connect NAME, then the person opens the link it prints and presses Allow`);
 }
 /** Start the program of a folder, on its own: it goes on after this command. */
 function start(dir: string) {
@@ -172,14 +174,14 @@ const COMMANDS: Record<string, (argv: string[]) => Promise<number>> = {
     for (let i = 0; !s && i < 15; i++) { await new Promise((r) => setTimeout(r, 200)); s = await serve(o); }
     if (!s) return 0;
     // (looked for soon after it starts, then every hour. What's on its disk is there for the next one, and commands that wait ask again)
-    const every = Number(process.env.SB_AGENT_LOOK_MS) || 3_600_000, look = async () => { await u!.updater.check(); const v = u!.take(); if (v) { log(`${v} is here: starting anew as that`); s!.stop(true); } else setTimeout(look, every); };
+    const every = Number(process.env.SB_OUTSIDE_LOOK_MS) || 3_600_000, look = async () => { await u!.updater.check(); const v = u!.take(); if (v) { log(`${v} is here: starting anew as that`); s!.stop(true); } else setTimeout(look, every); };
     if (u) setTimeout(look, Math.min(every, 60_000));
     for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.on(sig, () => s!.stop());
     return -1;
   },
 };
 
-export async function agentCli(argv: string[]): Promise<void> {
+export async function outsideCli(argv: string[]): Promise<void> {
   const [cmd, ...rest] = argv;
   if (cmd === undefined || cmd === "help" || cmd === "--help" || cmd === "-h") { console.log(HELP); return; }
   if (cmd === "version" || cmd === "--version") { console.log(VERSION); return; }
@@ -189,4 +191,4 @@ export async function agentCli(argv: string[]): Promise<void> {
     if (code >= 0) process.exit(code);
   } catch (e) { console.error(`${NAME}: ${(e as Error)?.message ?? e}`); process.exit(e instanceof Say ? e.code : 1); }
 }
-if (import.meta.main) void agentCli(process.argv.slice(2));
+if (import.meta.main) void outsideCli(process.argv.slice(2));

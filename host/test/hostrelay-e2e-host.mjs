@@ -112,8 +112,8 @@ const maxes = [], page = async (device, code, headers = {}) => {
   Object.assign(X, { keyOf: b64u(X.transport.keys.noise.raw), idOf: X.transport.keys.id });
   await until(() => X.transport.link.up, 15_000);
   const p = await me.pair(X), words = [await me.host(X), await me.project(P1, "Landing page")]; await give(p, ...words);
-  const docs = await agentOn(X, p, "docs"), env = { ...process.env, SAGEBRUSH_AGENT_HOME: join(home, "agents"), SAGEBRUSH_SITE: site };
-  const run = (...args) => { const c = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "agent", ...args], { stdio: ["ignore", "pipe", "pipe"], env }), r = { out: "" }; for (const f of [c.stdout, c.stderr]) f.on("data", (d) => { r.out += d; }); r.over = new Promise((f) => c.on("close", (code) => f({ code, out: r.out }))); return r; };
+  const docs = await agentOn(X, p, "docs"), env = { ...process.env, SAGEBRUSH_OUTSIDE_HOME: join(home, "agents"), SAGEBRUSH_SITE: site };
+  const run = (...args) => { const c = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "outside", ...args], { stdio: ["ignore", "pipe", "pipe"], env }), r = { out: "" }; for (const f of [c.stdout, c.stderr]) f.on("data", (d) => { r.out += d; }); r.over = new Promise((f) => c.on("close", (code) => f({ code, out: r.out }))); return r; };
   const w = run("connect", "sagebrush"); await until(() => /^http\S+$/m.test(w.out) && w.out.includes("Waiting"), 20_000);
   const { asks: a } = readAsking(new URL(/^http\S+$/m.exec(w.out)[0]).hash, site, Date.now()), yes = await me.lets({ key: a.key, id: a.id });
   await give(p, yes); o.let = (await post("/api/relay/v1/keys", { pub: a.sign, until: a.until, sig: a.sig, label: a.name })).status;

@@ -15,7 +15,7 @@ import { agentOn, came, give, hostAt, P1, P2, person, relayAt, tool } from "./ou
 
 const { ok, done } = check("outside-program");
 const home = tempHome(), CLI = new URL("../src/cli.ts", import.meta.url).pathname, AGENTS = join(home, "agents"), dir = join(AGENTS, "sagebrush");
-process.env.SAGEBRUSH_AGENT_HOME = AGENTS;
+process.env.SAGEBRUSH_OUTSIDE_HOME = AGENTS;
 
 // ================= little is loaded for a command
 {
@@ -33,7 +33,7 @@ const docs = await agentOn(A, pa, "docs"), tests = await agentOn(B, pb, "tests")
 writeMe(dir, { name: "sagebrush", computer: "work laptop", relay: relay.at, root: me.key, since: Date.now() }, { records: words.map((rec) => ({ rec, person: true })) });
 
 /** One command, as an agent runs it. */
-const run = (...args) => { const input = typeof args.at(-1) === "object" ? args.pop().stdin : null, p = spawnTracked(process.execPath, [CLI, "agent", ...args], { stdio: [input === null ? "ignore" : "pipe", "pipe", "pipe"] }), r = { out: "", err: "" }; if (input !== null) p.stdin.end(input); p.stdout.on("data", (d) => { r.out += d; }); p.stderr.on("data", (d) => { r.err += d; }); r.over = new Promise((f) => p.on("close", (code) => f(Object.assign(r, { code })))); return r; };
+const run = (...args) => { const input = typeof args.at(-1) === "object" ? args.pop().stdin : null, p = spawnTracked(process.execPath, [CLI, "outside", ...args], { stdio: [input === null ? "ignore" : "pipe", "pipe", "pipe"] }), r = { out: "", err: "" }; if (input !== null) p.stdin.end(input); p.stdout.on("data", (d) => { r.out += d; }); p.stderr.on("data", (d) => { r.err += d; }); r.over = new Promise((f) => p.on("close", (code) => f(Object.assign(r, { code })))); return r; };
 const go = (...args) => run(...args).over;
 
 // ================= the commands

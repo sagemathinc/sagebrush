@@ -124,20 +124,21 @@ ok(linkVersion(layout(dir).current) === "0.1.1" && readFailed(dir).includes("0.1
 
 // ---- the program of an agent outside on a computer with no host (outside/install.ts)
 await part("an agent outside's program, installed by install.sh and brought up to date by itself", async () => {
-  const me = join(home, "agent-only"), prog = join(me, ".sagebrush-agent", ".program"), cmd = join(me, ".local", "bin", "sagebrush-agent"), release = {}, E = (v) => `sagebrush-host-${v}-${platformKey()}`;
+  const me = join(home, "agent-only"), prog = join(me, ".sagebrush-outside", ".program"), cmd = join(me, ".local", "bin", "sagebrush-outside"), release = {}, E = (v) => `sagebrush-host-${v}-${platformKey()}`;
   mkdirSync(me, { recursive: true });
   const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) { const n = new URL(req.url).pathname.slice(1); return n in release ? new Response(release[n]) : new Response("no", { status: 404 }); } }), B = `http://127.0.0.1:${srv.port}`;
   const publish = (version, file) => { const bytes = readFileSync(file), m = Buffer.from(JSON.stringify({ format: FORMAT, channel: "dev", version, created: iso(Date.now() - 60_000), valid_until: iso(Date.now() + 86_400_000), files: { [platformKey()]: { name: E(version), sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length } } })); Object.assign(release, { "manifest.json": m, "manifest.sig": signManifest(m, privateKey), [E(version)]: bytes }); };
   // (it looks for a newer version every second; its site is nobody's, as nothing here is let in)
-  const env = { HOME: me, SB_AGENT_LOOK_MS: "1000", SAGEBRUSH_SITE: "http://127.0.0.1:9" }, script = join(me, "install.sh"), runs = async () => /its program runs \((\S+)\)/.exec((await exec(cmd, ["doctor"], env)).out)?.[1];
+  const env = { HOME: me, SB_OUTSIDE_LOOK_MS: "1000", SAGEBRUSH_SITE: "http://127.0.0.1:9" }, script = join(me, "install.sh"), runs = async () => /its program runs \((\S+)\)/.exec((await exec(cmd, ["doctor"], env)).out)?.[1];
   writeFileSync(script, installScript(keys)); publish("0.1.1", v1);
-  let r = await exec("sh", [script, B, "--agent", "connect", "docs-bot", "--no-wait"], env);
+  let r = await exec("sh", [script, B, "--outside", "connect", "docs-bot", "--no-wait"], env);
   ok(r.code === 0 && linkVersion(layout(prog).current) === "0.1.1" && r.out.includes(`Run it as ${cmd}`) && /^http:\S+#outside=docs-bot&/m.test(r.out), "one line installs it and asks to be let in", r.out);
   ok(!existsSync(join(me, ".sagebrush-host")) && !existsSync(join(me, ".config")) && (await runs()) === "0.1.1", "…with no host and no service; and it runs");
+  ok((await exec(cmd, ["help"], env)).out.includes(`${cmd} connect NAME`) && (await exec(cmd, ["help"], { ...env, PATH: `${join(me, ".local", "bin")}:${process.env.PATH}` })).out.includes("\n  sagebrush-outside connect NAME") && (await exec(v1, ["outside", "help"], env)).out.includes(`${v1} outside connect NAME`), "it's named as it can be typed there: on the PATH or not, or as a host's program");
   // (a second agent, that no command is run for any more; and a command of the version now, for the first, that goes on while the next one comes)
-  await exec(cmd, ["connect", "quiet-bot", "--no-wait"], env); env.SAGEBRUSH_AGENT = "docs-bot";
-  const quiet = () => readFileSync(join(me, ".sagebrush-agent", "quiet-bot", "program.log"), "utf8");
-  const waits = exec(cmd, ["connect", "docs-bot"], env), log = () => readFileSync(join(me, ".sagebrush-agent", "docs-bot", "program.log"), "utf8"), starts = () => log().match(/ started \(/g).length;
+  await exec(cmd, ["connect", "quiet-bot", "--no-wait"], env); env.SAGEBRUSH_OUTSIDE = "docs-bot";
+  const quiet = () => readFileSync(join(me, ".sagebrush-outside", "quiet-bot", "program.log"), "utf8");
+  const waits = exec(cmd, ["connect", "docs-bot"], env), log = () => readFileSync(join(me, ".sagebrush-outside", "docs-bot", "program.log"), "utf8"), starts = () => log().match(/ started \(/g).length;
   publish("0.1.2", v2);
   ok(await until(() => / started \(0\.1\.2\)/.test(log()), 30_000, 200) && linkVersion(layout(prog).current) === "0.1.2" && (await runs()) === "0.1.2", "a new version: the program is that one", log().slice(-1500));
   ok(await until(() => / started \(0\.1\.2\)/.test(quiet()), 20_000, 200), "…by itself, with no command run", quiet().slice(-1500));
@@ -149,7 +150,7 @@ await part("an agent outside's program, installed by install.sh and brought up t
   r = await exec(cmd, ["update"], env);
   ok(/0\.1\.3 came, but it doesn't run on this computer: this stays 0\.1\.2/.test(r.out), "…and asked for by hand, that's said", r.out);
   publish("0.1.2", v2);
-  r = await exec("sh", [script, B, "--agent"], env); publish("0.1.1", v1); const r2 = await exec("sh", [script, B, "--agent"], env);
+  r = await exec("sh", [script, B, "--outside"], env); publish("0.1.1", v1); const r2 = await exec("sh", [script, B, "--outside"], env);
   ok(r.code === 0 && r2.code === 0 && /newer than this 0\.1\.1: kept/.test(r2.out) && linkVersion(layout(prog).current) === "0.1.2", "installed again: fine, and an older release doesn't take its place", [r.out, r2.out]);
   await exec(cmd, ["stop"], env); await exec(cmd, ["stop", "--as", "quiet-bot"], env); void waits; srv.stop(true);
 });

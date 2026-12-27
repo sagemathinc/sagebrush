@@ -16,13 +16,13 @@ import { agentOn, came, give, hostAt, P1, person, relayAt } from "./outside-kit.
 
 const { ok, done } = check("outside-connect");
 const home = tempHome(), CLI = new URL("../src/cli.ts", import.meta.url).pathname, AGENTS = join(home, "agents"), dir = join(AGENTS, "sagebrush");
-process.env.SAGEBRUSH_AGENT_HOME = AGENTS;
+process.env.SAGEBRUSH_OUTSIDE_HOME = AGENTS;
 const relay = await relayAt(home), SITE = relay.url.replace("ws:", "http:"), me = await person(relay), A = hostAt(home, relay, "a", "Studio");
 await until(() => A.transport.link.up, 15_000);
 const pa = await me.pair(A), words = [await me.host(A), await me.project(P1, "Landing page")];
 await give(pa, ...words);
 const docs = await agentOn(A, pa, "docs");
-const run = (...args) => { const p = spawnTracked(process.execPath, [CLI, "agent", ...args], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, SAGEBRUSH_SITE: SITE } }), r = { out: "", err: "", p }; p.stdout.on("data", (d) => { r.out += d; }); p.stderr.on("data", (d) => { r.err += d; }); r.over = new Promise((f) => p.on("close", (code) => f(Object.assign(r, { code })))); return r; };
+const run = (...args) => { const p = spawnTracked(process.execPath, [CLI, "outside", ...args], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, SAGEBRUSH_SITE: SITE } }), r = { out: "", err: "", p }; p.stdout.on("data", (d) => { r.out += d; }); p.stderr.on("data", (d) => { r.err += d; }); r.over = new Promise((f) => p.on("close", (code) => f(Object.assign(r, { code })))); return r; };
 const go = (...args) => run(...args).over, linkIn = (t) => /^http:\S+$/m.exec(t)?.[0];
 /** The page: it dials who asks, with the link's code. */
 const meet = async (a, code = a.code) => { const r = await pairedClient({ url: `${relay.url}/relay/v1/connect?host=${a.id}`, hostId: a.id, hostKey: unb64u(a.key, 32), token: relay.token, device: me.device }, { kind: "browser", ...(code ? { code } : {}) }); return r; };

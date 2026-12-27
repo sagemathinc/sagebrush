@@ -7,7 +7,7 @@
 //   sagebrush-host direct-link                the process of the direct connections (link/direct-run.ts), as the host starts it
 //   sagebrush-host drive-saver                one save of the host's folder (drive/saver.ts), as the host starts it
 // `sagebrush host ...` runs this program too: the sagebrush command hands its arguments over (packages/sagebrush).
-//   sagebrush-host agent ...                  the program of an agent outside, and its commands (outside/cli.ts): loaded alone,
+//   sagebrush-host outside ...                the program of an agent outside, and its commands (outside/cli.ts): loaded alone,
 //                                             for an agent runs them often
 import { VERSION } from "./release/version.ts";
 
@@ -23,7 +23,7 @@ const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
   sagebrush-host upgrade [--now] [--cancel] [--status] [--check] [--dir D]
   sagebrush-host rollback [--now] [--dir D]
   sagebrush-host adopt [--dir D]
-  sagebrush-host agent help                  (for an agent that runs where there is no host)
+  sagebrush-host outside help                (for an agent that runs where there is no host)
   sagebrush-host version`;
 
 export async function cli(argv: string[]): Promise<void> {
@@ -38,7 +38,7 @@ export async function cli(argv: string[]): Promise<void> {
     case "rollback": return (await import("./release/service.ts")).upgradeCli(rest, true);
     case "version": case "--version": case "-V": console.log(VERSION); return;
     case "help": case "--help": case "-h": console.log(HELP); return;
-    case "agent": return (await import("./outside/cli.ts")).agentCli(rest);
+    case "outside": return (await import("./outside/cli.ts")).outsideCli(rest);
     case "tools-server": { const { runToolServer } = await import("./tools/server.ts"); return runToolServer(); }
     case "direct-link": { const { runDirect } = await import("./link/direct-run.ts"); return runDirect(); }
     // (one save of the host's folder, as the host starts it: drive/saver.ts)

@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
 /** The folder that has a folder for each agent outside of this user's here. */
-export const HOME = () => resolve(process.env.SAGEBRUSH_AGENT_HOME || join(homedir(), ".sagebrush-agent"));
+export const HOME = () => resolve(process.env.SAGEBRUSH_OUTSIDE_HOME || join(homedir(), ".sagebrush-outside"));
 /** Those there: let in, or asking to be. */
 export const agentsHere = (home = HOME()): string[] => { try { return readdirSync(home).filter((n) => /^[a-z0-9-]+$/.test(n) && (existsSync(join(home, n, "agent.json")) || existsSync(join(home, n, "asking.json")))).sort(); } catch { return []; } };
 /** Its program's socket: in its folder, or, where that path is longer than a socket's may be, in one of this user's own.
@@ -16,7 +16,7 @@ export function socketOf(dir: string, env: Record<string, string | undefined> = 
   const own = join(dir, "program.sock");
   if (Buffer.byteLength(own) <= 103) return own;
   const run = env.XDG_RUNTIME_DIR, name = `${createHash("sha256").update(resolve(dir)).digest("hex").slice(0, 12)}.sock`;
-  return join(run && isAbsolute(run) ? run : homedir(), run && isAbsolute(run) ? "sagebrush-agent" : ".sagebrush-agent-run", name);
+  return join(run && isAbsolute(run) ? run : homedir(), run && isAbsolute(run) ? "sagebrush-outside" : ".sagebrush-outside-run", name);
 }
 
 export type Ask = { cmd: string; v: string; [k: string]: unknown };

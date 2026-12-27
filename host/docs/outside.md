@@ -27,7 +27,7 @@ A record of kind `outside` ([global.md](global.md)) lets one in. It's signed by 
 
 ## Connecting
 
-1. `sagebrush-agent connect sagebrush` makes the keys, and prints a link and a code to compare (twelve letters and digits). The link is the site's Agents page; who asks is after its `#`, which no browser sends to a server: name, computer, two public keys, a word signed by the key that this site's relay may take it until a time 15 minutes away, and a code that's good once.
+1. `sagebrush-outside connect sagebrush` makes the keys, and prints a link and a code to compare (twelve letters and digits). The link is the site's Agents page; who asks is after its `#`, which no browser sends to a server: name, computer, two public keys, a word signed by the key that this site's relay may take it until a time 15 minutes away, and a code that's good once.
 2. The person opens it. The page takes it out of the address bar before anything else reads that, and keeps it in this tab alone until they answer or its time is over, so it's there after a sign-in too. It shows the name, the computer and the code, which they compare: a link from somebody else shows another. They choose projects and press Allow.
 3. The page first makes sure that it can sign the record. Then it puts the key under their account at the relay (`POST /api/relay/v1/keys`), signs the record and gives it to the hosts.
 4. The program asks the relay every 4 seconds whether it's let in, by registering as a host does, for those 15 minutes at the most. Now it is: the page connects to it, end to end encrypted to the key in the link, says the code, and makes the one call it answers, `outside.meet`: the browser's signing key, and the records. The program checks that they let it in, writes them, and takes no connection ever after.
@@ -68,15 +68,15 @@ Code: `src/messages/outside.ts` and `src/verbs/outside.ts` (messages and calls),
 
 ## Its program
 
-`sagebrush-agent`, on the agent's computer: the host's own program under another name (`sagebrush-host agent …`), so it's released, signed and updated as that is. A command loads three small files and asks one program that stays running for the agent; the first command starts it.
+`sagebrush-outside`, on the agent's computer: the host's own program under another name (`sagebrush-host outside …`), so it's released, signed and updated as that is. A command loads three small files and asks one program that stays running for the agent; the first command starts it.
 
-**On a computer with a host** it's there already: `~/.sagebrush-host/bin/current agent …`. **On any other** (Linux or a Mac), the page has the line to run:
+**On a computer with a host** it's there already: `~/.sagebrush-host/bin/current outside …`. **On any other** (Linux or a Mac), the page has the line to run:
 
 ```sh
-curl -fsSL $B/install.sh | sh -s $B --agent connect NAME --site https://sagebrush.space
+curl -fsSL $B/install.sh | sh -s $B --outside connect NAME --site https://sagebrush.space
 ```
 
-It checks the release as for a host ([install.md](install.md)), and installs no host and no service: the program goes into `~/.sagebrush-agent/.program`, the command into `~/.local/bin/sagebrush-agent`. Then it runs what follows `--agent`. The running program looks for a newer signed release every hour, runs it once to see that it works, and starts anew as that; what's on its disk is there for it. `sagebrush-agent update` does it now. To remove it all: `sagebrush-agent disconnect`, then delete `~/.sagebrush-agent` and that command.
+It checks the release as for a host ([install.md](install.md)), and installs no host and no service: the program goes into `~/.sagebrush-outside/.program`, the command into `~/.local/bin/sagebrush-outside`. Then it runs what follows `--outside`. The running program looks for a newer signed release every hour, runs it once to see that it works, and starts anew as that; what's on its disk is there for it. `sagebrush-outside update` does it now. To remove it all: `sagebrush-outside disconnect`, then delete `~/.sagebrush-outside` and that command.
 
 | | |
 |---|---|
@@ -93,7 +93,7 @@ It checks the release as for a host ([install.md](install.md)), and installs no 
 
 All take `--json`, and `--as NAME` where a computer has several.
 
-- **Its folder**, `~/.sagebrush-agent/NAME`, is for its user only. Whoever can read the key in it can write as that agent, so another program of the same user can. That can't be prevented here.
+- **Its folder**, `~/.sagebrush-outside/NAME`, is for its user only. Whoever can read the key in it can write as that agent, so another program of the same user can. That can't be prevented here.
 - **Connections.** It dials each of the person's hosts and keeps the connection. One that ends is made again after a second, then two, up to a minute. A host the person adds later is there by itself: the program has the signed records and decides by the hosts' own rule, from the browser that let it in.
 - **A message of its own** is on its disk before the command answers. It goes under an id that stays. Where an answer didn't come, the host is asked what became of the id before anything is tried again. To one agent they go in the order sent. A command whose program was killed before it answered asks again with the same id.
 - **One to it** is on its disk before its host is told so. Brought twice, it's known by its id.

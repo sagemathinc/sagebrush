@@ -1,9 +1,9 @@
 // The program of an agent outside on a computer with no host (docs/outside.md, Its program): put in place by the site's
-// install.sh (`--agent`), which has checked it, and brought up to date by itself as a host is: the release's signed manifest,
+// install.sh (`--outside`), which has checked it, and brought up to date by itself as a host is: the release's signed manifest,
 // this program's own keys, its channel (release/upgrade.ts). No service and nothing as root: the agent's commands start it.
-//   ~/.sagebrush-agent/.program/   versions/VERSION/sagebrush-host, bin/current, program.json (where its releases come from)
-//   ~/.local/bin/sagebrush-agent   the command: a few lines of sh that run bin/current
-// A new version is run once (`agent version`) before anything goes over to it; then each agent's program starts anew as that.
+//   ~/.sagebrush-outside/.program/   versions/VERSION/sagebrush-host, bin/current, program.json (where its releases come from)
+//   ~/.local/bin/sagebrush-outside   the command: a few lines of sh that run bin/current
+// A new version is run once (`outside version`) before anything goes over to it; then each agent's program starts anew as that.
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -20,9 +20,9 @@ const CONFIG: StateFormat<Config> = { name: "where the program's releases come f
 const configOf = (dir: string) => readState(join(dir, "program.json"), CONFIG);
 const URL_RE = /^(https:\/\/\S+|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/\S*)?)$/;
 export const programDir = (home = HOME()) => join(home, ".program");
-const MARK = "# sagebrush-agent: the program of agents outside (made by its installer)";
+const MARK = "# sagebrush-outside: the program of agents outside (made by its installer)";
 
-/** `agent install --update-url B --channel C [--allow-downgrade] [a command and its arguments]`. Its exit code. */
+/** `outside install --update-url B --channel C [--allow-downgrade] [a command and its arguments]`. Its exit code. */
 export function install(argv: string[], packaged: boolean): number {
   let url = "", channel = "", down = false, i = 0;
   for (; i < argv.length; i++) { if (argv[i] === "--update-url") url = (argv[++i] ?? "").replace(/\/+$/, ""); else if (argv[i] === "--channel") channel = argv[++i] ?? ""; else if (argv[i] === "--allow-downgrade") down = true; else break; }
@@ -37,16 +37,16 @@ export function install(argv: string[], packaged: boolean): number {
     switchTo(dir, VERSION);
   }
   writeState(join(dir, "program.json"), CONFIG, { url, channel });
-  const now = linkVersion(layout(dir).current)!, bin = join(homedir(), ".local", "bin"), cmd = join(bin, "sagebrush-agent"), current = layout(dir).current;
+  const now = linkVersion(layout(dir).current)!, bin = join(homedir(), ".local", "bin"), cmd = join(bin, "sagebrush-outside"), current = layout(dir).current;
   let said = `Run it as ${cmd}`;
-  if (existsSync(cmd) && !readFileSync(cmd, "utf8").includes(MARK)) said = `${cmd} is another program, so it's left alone. Run this one as ${shellWord(current)} agent`;
+  if (existsSync(cmd) && !readFileSync(cmd, "utf8").includes(MARK)) said = `${cmd} is another program, so it's left alone. Run this one as ${shellWord(current)} outside`;
   else {
     mkdirSync(bin, { recursive: true });
-    writeFileSync(`${cmd}.tmp`, `#!/bin/sh\n${MARK}\nexec ${shellWord(current)} agent "$@"\n`, { mode: 0o755 }); renameSync(`${cmd}.tmp`, cmd);
-    if ((process.env.PATH ?? "").split(delimiter).includes(bin)) said = "Run it as sagebrush-agent";
+    writeFileSync(`${cmd}.tmp`, `#!/bin/sh\n${MARK}\nexec ${shellWord(current)} outside "$@"\n`, { mode: 0o755 }); renameSync(`${cmd}.tmp`, cmd);
+    if ((process.env.PATH ?? "").split(delimiter).includes(bin)) said = "Run it as sagebrush-outside";
   }
-  console.log(`sagebrush-agent ${now} is installed. ${said}.\n`);
-  return i < argv.length ? spawnSync(current, ["agent", ...argv.slice(i)], { stdio: "inherit" }).status ?? 1 : 0;
+  console.log(`sagebrush-outside ${now} is installed. ${said}.\n`);
+  return i < argv.length ? spawnSync(current, ["outside", ...argv.slice(i)], { stdio: "inherit" }).status ?? 1 : 0;
 }
 
 /** What brings it up to date, where this program is the one installed so; null: a host's own, or run from source. */
@@ -62,7 +62,7 @@ export function updaterHere(log: (s: string) => void): { updater: Updater; /** t
       const v = updater.ready, now = linkVersion(layout(dir).current);
       if (now && compareVersions(now, VERSION) > 0 && (!v || compareVersions(now, v) >= 0)) return now;
       if (!v) return null;
-      const r = spawnSync(exeOf(dir, v), ["agent", "version"], { encoding: "utf8", timeout: 30_000 });
+      const r = spawnSync(exeOf(dir, v), ["outside", "version"], { encoding: "utf8", timeout: 30_000 });
       if (r.status !== 0 || r.stdout.trim() !== v) { bad.push(v); log(`${v} doesn't run here: it isn't used`); return null; }
       switchTo(dir, v);
       return v;

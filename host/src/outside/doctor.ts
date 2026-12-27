@@ -1,4 +1,4 @@
-// `sagebrush-agent doctor`: what works between this agent outside and the person's hosts, what doesn't, and what to do.
+// `sagebrush-outside doctor`: what works between this agent outside and the person's hosts, what doesn't, and what to do.
 import { accessSync, constants, lstatSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 

@@ -13,7 +13,7 @@ const js = JSON.stringify, DAY = 86_400_000;
 await rig("agents-outside", async (K) => {
   const { ok, P, H1, H2, seen, origin } = K;
   const CLI = new URL("../../host/src/cli.ts", import.meta.url).pathname;
-  const run = (...args) => { const p = spawnTracked(process.execPath, [CLI, "agent", ...args], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, SAGEBRUSH_SITE: origin, SAGEBRUSH_AGENT_HOME: join(K.home, "agents") } }), r = { out: "", err: "", code: null }; p.stdout.on("data", (d) => { r.out += d; }); p.stderr.on("data", (d) => { r.err += d; }); r.over = new Promise((f) => p.on("close", (c) => { r.code = c; f(r); })); return r; };
+  const run = (...args) => { const p = spawnTracked(process.execPath, [CLI, "outside", ...args], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, SAGEBRUSH_SITE: origin, SAGEBRUSH_OUTSIDE_HOME: join(K.home, "agents") } }), r = { out: "", err: "", code: null }; p.stdout.on("data", (d) => { r.out += d; }); p.stderr.on("data", (d) => { r.err += d; }); r.over = new Promise((f) => p.on("close", (c) => { r.code = c; f(r); })); return r; };
   const go = (...args) => run(...args).over, linkIn = (t) => /^http:\S+$/m.exec(t)?.[0], connect = async (name, ...more) => { const link = linkIn((await go("connect", name, "--computer", "work laptop", "--no-wait", ...more)).out); return { link, a: readAsking(new URL(link).hash, origin, Date.now()).asks }; };
   const D = `document.querySelector("dialog.win[open]")`, text = () => P.ev(`${D}?.innerText ?? ""`), has = (re, ms) => seen(`${re}.test(${D}?.innerText ?? "")`, ms), key = (k) => `dialog.win[open] [data-key="${k}"]`;
   /** a real press, as the person's */

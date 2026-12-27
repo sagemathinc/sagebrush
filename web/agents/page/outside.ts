@@ -216,7 +216,7 @@ async function load(): Promise<View | null> {
     no: (name, but) => globalNow()?.outside.no(name, but) ?? null,
     hosts: () => [...hosts.values()].map((a) => ({ name: a.link.record.name, on: !!a.link.client, old: a.says === "old" })),
     ready: async () => { watch(); void tidy(); return !!(await globalPart(true)); },
-    line: (name) => (RELEASE ? `${installLine(RELEASE)} --agent connect ${name} --site ${location.origin}` : null),
+    line: (name) => (RELEASE ? `${installLine(RELEASE)} --outside connect ${name} --site ${location.origin}` : null),
     signedIn: () => !!signedInHere() && !copyHidden(), signIn: () => location.assign(signInUrl(location.pathname + location.search)),
   })), () => { opening = null; return null; });
   return opening;

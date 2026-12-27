@@ -128,7 +128,7 @@ export function mountOutside(o: ViewOptions): View {
     return [
       p("ou-now", dot(s), s.words[0].toUpperCase() + s.words.slice(1)),
       twice ? el("section", "ou-warn", {}, p("", "Its key was used from two places. That happens when its folder was copied, moved or put back from a backup. If that wasn't you, disconnect it."), el("div", "ou-acts", {}, button("known", "It was me", async () => { busy = true; win.draw(); await o.known(x); busy = false; win.draw(); }))) : null,
-      left ? p("ou-note", `It left by itself, so its key is gone. To have it back, run "sagebrush-agent connect ${x.name}" there. To take it off this list, press Disconnect.`) : x.ended ? p("ou-note", "Messages for it wait. To let it in again, give it a later last day, or none.") : null,
+      left ? p("ou-note", `It left by itself, so its key is gone. To have it back, run "sagebrush-outside connect ${x.name}" there. To take it off this list, press Disconnect.`) : x.ended ? p("ou-note", "Messages for it wait. To let it in again, give it a later last day, or none.") : null,
       dl,
       w.sure ? el("section", "ou-warn", { role: "alert" }, p("", `Disconnect ${x.called}? It can't write to your agents any more, and what waits for it goes. To come back it has to ask again.`), el("div", "ou-acts", {}, button("sure", "Disconnect", (e) => e.isTrusted && ending(x), "btn danger"), button("keep", "Keep it", () => go({ at: "one", key: x.key }))))
         : el("div", "ou-acts", {}, button("change", "Change…", () => go({ at: "change", key: x.key, f: { name: x.name, projects: new Set(x.projects), until: x.until === undefined ? "" : inputDay(x.until), fresh: null } })), button("end", "Disconnect…", () => go({ at: "one", key: x.key, sure: true }))),
@@ -199,7 +199,7 @@ export function mountOutside(o: ViewOptions): View {
       w.name && !fits ? p("ou-no", "A name has 3 to 34 small letters, digits and dashes.") : null,
       line ? el("section", "", {}, p("", "Give this line to your agent, or run it yourself in a terminal where that agent runs:"), el("div", "ou-line", {}, code, button("copy", copied || "Copy", async () => { try { await navigator.clipboard.writeText(line); copied = "Copied"; } catch { getSelection()?.selectAllChildren(win.find(".ou-line code") ?? code); copied = "Selected: copy it"; return; } win.draw(); })), p("ou-what", "It installs a small program there, and prints a link and a short code. Open the link in this browser, compare the code and press Allow. After that your agent knows by itself how to write to the others."))
         : p("", "This site doesn't offer the program that connects them yet."),
-      el("section", "", {}, p("ou-what", "On a computer that is one of your hosts, the program is there already: ", el("code", "", {}, `~/.sagebrush-host/bin/current agent connect ${fits ? w.name : "my-agent"}`))),
+      el("section", "", {}, p("ou-what", "On a computer that is one of your hosts, the program is there already: ", el("code", "", {}, `~/.sagebrush-host/bin/current outside connect ${fits ? w.name : "my-agent"}`))),
       o.hosts().length ? null : p("ou-note", "You have no host in this browser yet, so there would be nobody for it to write to. Add a host first."),
     ];
   }
