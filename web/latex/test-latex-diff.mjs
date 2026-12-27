@@ -7,7 +7,7 @@ import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
 import { setKatex, installLists, installRefNames, installTables, installInternals } from "./engine/render.mjs";
 import { changes, applyChanges, asWords } from "./diff.ts";
-import { previewResult } from "./preview-result.ts";
+import { packed, previewResult } from "./preview-result.ts";
 import { namesIn } from "./named.ts";
 
 let n = 0, bad = 0;
@@ -76,6 +76,12 @@ ok("a word changed sends a few chunks, not the document", most > 0 && most <= 6,
 // (a worker that was replaced: a new one has sent nothing, so its first reply is all of it, whatever the page had)
 const again = previewResult(new Engine().update(doc(), {}), doc(), null, 500);
 ok("a new worker's first reply: whole, on nothing", again.base === null && again.diff[0].from === 0 && JSON.stringify(applyChanges([], again.diff, (f) => f.ps).flat()) === JSON.stringify(page.flat()));
+// (the pieces go to the page as bytes, each handed over once, and read there they are the same)
+const plain = JSON.stringify(again.diff[0].add.map((f) => f.ps)), over = packed(again.diff), read = new TextDecoder(), sentBytes = again.diff[0].add.map((f) => f.ps);
+ok("pieces as bytes: the same text, every one handed over", JSON.stringify(sentBytes.map((ps) => ps.map((p) => read.decode(p)))) === plain && sentBytes.flat().every((p) => p instanceof Uint8Array) && new Set(over).size === sentBytes.flat().length);
+// (what was said of a chunk not changed is still said, though its pieces aren't kept)
+const big = { chunks: ["<p>a</p>", '<div data-x="' + "y".repeat(3 << 20) + '">z</div>'], chunkPos: [0, 5], stats: { outcome: "ok" } }, one = previewResult(big, "", null, 1), two = previewResult({ ...big, chunks: ["<p>b</p>", big.chunks[1]] }, "", one.sent, 2);
+ok("a chunk too large is still told of after an edit elsewhere", one.check.problems.length === 1 && JSON.stringify(two.check.problems) === JSON.stringify(one.check.problems) && two.diff.length === 1 && !("ps" in one.sent.splits[0]), [one.check.problems, two.check.problems]);
 
 console.log(`${n - bad} of ${n} checks pass`);
 process.exit(bad ? 1 : 0);

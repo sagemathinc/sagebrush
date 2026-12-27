@@ -167,7 +167,7 @@ self.onmessage = async (e: MessageEvent) => {
         if (!s.chunks?.length || sent) continue;
         const first = previewResult({ chunks: s.chunks, stats: { outcome: "ok" } }, text, null, m.rev) as any;
         sent = first.sent;
-        (self as any).postMessage({ ...echo, ok: true, first: 1, base: null, diff: first.diff });
+        (self as any).postMessage({ ...echo, ok: true, first: 1, base: null, diff: first.diff }, packed(first.diff));
       }
     };
     const settle = (cold: boolean): any => {
@@ -218,7 +218,7 @@ self.onmessage = async (e: MessageEvent) => {
     } else r.problems = unclassified(r.problems || []);   // (a harmless package's note, for the names only: never said)
     const { sent: now, ...reply } = previewResult(r, text, m.diff ? sent : undefined, m.rev) as any;
     if (m.diff) sent = now ?? null;
-    (self as any).postMessage(Object.assign(echo, reply));
+    (self as any).postMessage(Object.assign(echo, reply), m.diff ? packed(reply.diff) : []);
     // (the check-only reply: the classified problems, then previewResult's own (a too-large piece, the cut) after them)
     if (later) {
       const raw = later, own = reply.check.problems.slice(r.problems.length);

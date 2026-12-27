@@ -64,7 +64,8 @@ export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
 
   const chunk = (f: Fresh): Chunk => { const c = { ...f, el: el("ch"), n: f.bs.reduce((a, b) => a + b, 0), drawn: false, in: false, old: null }; of.set(c.el, c); return c; };
   // (the renderer's HTML, checked once more as the preview's own markup before the page has it: safe-preview.ts)
-  const piece = (h: string) => { const p = el("pc"); p.innerHTML = o.safe(h); return p; };
+  const utf8 = new TextDecoder(), html = (h: string | Uint8Array) => (typeof h === "string" ? h : utf8.decode(h));
+  const piece = (h: string | Uint8Array) => { const p = el("pc"); p.innerHTML = o.safe(html(h)); return p; };
   const box = (c: Chunk, h: number) => {
     c.drawn = false;
     c.el.style.cssText = `height:${Math.max(1, Math.round(h))}px;overflow:hidden;color:transparent;contain:strict;content-visibility:auto`;
@@ -301,7 +302,7 @@ export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
     /** the element with an id (the renderer's own: letters, digits, "-" and "_"), drawn */
     find: (id: string): HTMLElement | null => {
       const is = `id="${id}"`;
-      for (const c of shown) if (c.ps.some((h) => h.includes(is))) { if (!c.drawn) { still(() => draw([c])); o.drew(); } const e = c.el.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`); if (e) return e; }
+      for (const c of shown) if (c.ps.some((h) => html(h).includes(is))) { if (!c.drawn) { still(() => draw([c])); o.drew(); } const e = c.el.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`); if (e) return e; }
       return null;
     },
     whole, ...printing(whole, () => far),

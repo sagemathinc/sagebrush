@@ -290,9 +290,10 @@ export class Engine {
     //  the next update, from the start (the edit may have removed the package, or made another fail))
     setLocalSty(true);
     if (this.fellBack) cold = true;
-    // (calc's expressions come with a chunk, installed since the last run: expanded again)
-    if (this.calc !== (this.calc = !!Machine.prototype.calcInt)) cold = true;
-    if (this.internals !== (this.internals = hasInternals())) cold = true;
+    // (calc's expressions, natbib's settings and a code item's text come with chunks: one installed since the last run,
+    //  and the document is expanded again)
+    const P = Machine.prototype, parts = [P.calcInt, P.natSetting, P.sageArg, hasInternals()].filter(Boolean).length;
+    if (this.parts !== (this.parts = parts)) cold = true;
     // (one clock for a whole result: a minute or a day later, a document that prints it is expanded again)
     if (this.clock && clockMoved(this.clock)) cold = true;
     if (!this.clock || cold) this.clock = newClock();
