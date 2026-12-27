@@ -14,7 +14,6 @@ import { openAddress } from "./addresses";
 import { $, esc, toast, toastKept } from "./dom";
 import { askFrame, mountFile } from "./files";
 import { browserLocation } from "../../workspace/location-browser";
-import { madeIn } from "../../workspace/agent-made-tex";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
 import { offerLeft } from "./location-file";
@@ -228,10 +227,10 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     if (!head.classList.contains("place-head")) { head.className = "file-path"; head.append(a.path); }
     body.className = "file-body";
     h.el.replaceChildren(head, body);
-    // (as a place's .tex: the source and the PDF side by side, the place mode's File menu. One the connected agent made
-    //  (created, or built) runs once by itself: the pairing is asked, workspace/agent-made-tex.ts)
+    // (as a place's .tex: the source and the PDF side by side, the place mode's File menu; the file by its own id. One the
+    //  connected agent made (created, or built) runs once by itself: the editor asks the pairing, workspace/agent-made-tex.ts)
     const ws = workspace, path = a.path, loc = locations().find((l) => l.id === "browser") ?? browserLocation(ws, "This browser");
-    const f = mountPlaceTexFrame(body, { loc, path, address: placeAddress(loc, path) ?? path, edited: () => pinHost(h, a), made: madeIn(() => ws.stat(path), () => loc.read(path)) });
+    const f = mountPlaceTexFrame(body, { loc, path, address: placeAddress(loc, path) ?? path, edited: () => pinHost(h, a), ws });
     h.copy = f.text;
     h.settle = f.settle;
     h.stay = f.stay;

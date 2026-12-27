@@ -5,7 +5,8 @@ import { renderFileMenu, fileMenuKey } from "../workspace/filemenu";
 import { render as markdown } from "../markdown";
 import { loadRemotePicture } from "../safe-html";
 import { siteHref } from "../docs-link";
-import { frameBridge, placeWorkspace, type PlaceBridge, type PlaceInfo } from "./place-ws";
+import type { DraftStore } from "./autosave";
+import { frameBridge, pageWorkspace, placeWorkspace, type PlaceBridge, type PlaceInfo } from "./place-ws";
 
 // (the page module, from the site's root, where this page is: a variable, so the bundler leaves it to the browser)
 export const PAGE = "/sagebrush-latex.js";
@@ -57,6 +58,14 @@ export function inPane(leave?: string) {
   };
 }
 
+/** `s`, which finds the drafts kept under the id `was` too. The version each names isn't one of the file's own numbers, so
+ *  the editor asks before one is written (autosave.ts recover: made on another revision). */
+const draftsAlsoOf = (s: DraftStore, was: string): DraftStore => ({
+  put: (d) => s.put(d),
+  drop: async (fid, w, upTo) => { await Promise.all([s.drop(fid, w, upTo), s.drop(was, w, upTo)]); },
+  all: async (fid) => (await s.all(fid)).concat(await s.all(was)),
+});
+
 /** A file of another place in the editor, its workspace the page around this frame's (place-ws.ts): the same page as
  * /?tex=, embedded, with its File menu (Print or save as PDF, the .tex downloaded, its address, and the place's own). */
 export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | { load(): Promise<unknown> } | null) {
@@ -70,7 +79,10 @@ export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { W
   const doc = /^[0-9a-f]{16}$/.test(info.doc ?? "") ? info.doc! : fid, ws = placeWorkspace(bridge, doc, info);
   // (its File menu has the place's own actions; the notebook page's Terminal, on this browser's files, not here)
   root.classList.add("tex-place");
-  await (await page).mount(root, { ws, fid: doc, named: { at: fid, fid: doc }, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, ...(info.runs ? { made: ws.madeChannel } : {}), markdown: commentMarkdown,
+  // (a file of this browser's own: by its id there, wherever it is; drafts kept when it was known by its name (`doc`) are
+  //  looked for too)
+  const at = info.file, own = at && { ws: pageWorkspace(bridge), fid: at, named: { at: fid, fid: at }, runs: true, drafts: (s: DraftStore) => draftsAlsoOf(s, doc) };
+  await (await page).mount(root, { ws, fid: doc, named: { at: fid, fid: doc }, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane(own ? undefined : "Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, ...own, markdown: commentMarkdown,
     fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }) => placeFileMenu(menu, o, bridge, info) });
 }
 /** The File menu of a place's .tex: the one File menu (filemenu.ts), with what applies to a file there. */

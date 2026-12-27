@@ -12,7 +12,7 @@ import { nameOf, parentOf, join, safeName } from "../workspace/paths";
 import { openBytes, encodeText, EDIT_MAX } from "./save";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, IMAGE_EXTS } from "./images";
 import { engineInputs, admitInput, includedCount, type Known } from "./inputs";
-import { AutoSaver, errorText, type SaveState } from "./autosave";
+import { AutoSaver, type DraftStore, errorText, type SaveState } from "./autosave";
 import { leaver } from "./leave";
 import { browserDrafts, newWriterId } from "./drafts";
 import { type Token } from "./gate";
@@ -29,7 +29,7 @@ import { mark } from "./marks";
 import type { sessionOf } from "./run-core.mjs";
 import { seenOf, checkedResults } from "./results-check.mjs";
 import { staleWhy } from "./engine/sagetex.mjs";
-import { MADE_CHANNEL, type MadeChannel } from "../workspace/agent-made-tex";
+import { MADE_CHANNEL } from "../workspace/agent-made-tex";
 import { safePreviewHtml } from "../safe-preview";
 import { noteOffline } from "../keep-offline";
 // (the embeddable editor, for the questions site: component.ts)
@@ -133,9 +133,10 @@ type Host = {
   /** No Agent button or pairing, as the hosting notebook page has none (boot.ts latexBoot's opts.agent: a phone app's,
    * whose origin the pairing doesn't accept; the CLI's page) */
   noAgent?: boolean;
-  /** The pairing's word on a .tex its agent made, where the page around has the pairing (place-ws.ts madeChannel); none,
-   *  asked over this site's channel, unless `noAgent` */
-  made?(): MadeChannel;
+  /** One the pairing's agent made runs once by itself, though no Agent is here (`noAgent`): the page around has it */
+  runs?: boolean;
+  /** The browser's drafts, with those of this file kept under another id than its own (boot-place.ts) */
+  drafts?(s: DraftStore): DraftStore;
   /** Embedded, with its File menu (a file of another place, a Cloud volume's or a machine's, in the Agents page's pane:
    *  place-ws.ts): the menu `fileMenu` draws, under its button, as on this page */
   embedMenu?: boolean;
@@ -966,8 +967,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // pairing whose agent made it, under the grant it was made under, still in force with May run code and Everything.
   // Then this page's own Run, as the person's, if it still shows that revision unedited. Asked again when the pairing
   // says its agent made the revision shown (a build after this page opened it)
-  // (a frame of the Agents page: it is asked, for the file as it is there: place-ws.ts)
-  const made = !host.sandbox || host.app || host.desktop ? null : host.made ? host.made() : typeof BroadcastChannel === "function" && !host.noAgent ? new BroadcastChannel(MADE_CHANNEL) : null;
+  const made = typeof BroadcastChannel === "function" && host.sandbox && !host.app && !host.desktop && (host.runs || !host.noAgent) ? new BroadcastChannel(MADE_CHANNEL) : null;
   let askedAt = "", asking: { id: string; rev: number; text: string } | null = null;
   // (an item not run yet, as the check counts them (check.ts): not refused, and not ok, failed or blocked)
   const unrun = () => { const c = E.lastCheck(); return hasCode(c) && c.sage.some((x: any) => !x.err && x.s !== "ok" && x.s !== "error" && x.s !== "blocked"); };
@@ -979,7 +979,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     made.postMessage({ t: "tex-may-run", id: asking.id, fid: host.fid, rev: docRev });
   };
   if (made) {
-    made.onmessage = (e: { data: any }) => {
+    made.onmessage = (e: MessageEvent) => {
       const m = e.data;
       if (m?.t === "tex-made" && m.fid === host.fid && m.rev === docRev) { askedAt = ""; askRun(); }
       else if (m?.t === "tex-may-run" && m.ok === true && asking && m.id === asking.id) {
@@ -1351,7 +1351,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         if (made) beside.push(made); // (a place's file: kept beside it, its name)
       },
       shut: () => host.ws.othersWhy,
-    }, browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
+    }, host.drafts?.(browserDrafts()) ?? browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
       text: () => src.value,
       dirty: isDirty,
       rev: () => docRev,
