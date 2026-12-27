@@ -184,10 +184,10 @@
   "owner": "matlab",
   "reason": "names and MATLAB's MaxIterations option; nothing refused"
  },
- "lib/_matlab_optim.py :: fminunc_ :: OptimalityTolerance (relative to the first), and unless it is below OptimalityTolerance itself no point down the slope is much lower; 2: the step is below StepTolerance; 0: the limits.\"\"\" #0": {
+ "lib/_matlab_optim.py :: fminunc_ :: OptimalityTolerance (relative to the first), and unless it is below OptimalityTolerance itself no point down the slope is lower; 2: the step is below StepTolerance; 0: the limits.\"\"\" #0": {
   "class": "none",
   "owner": "matlab",
-  "reason": "refuses nothing: the user's documented MaxFunctionEvaluations, or a least or largest of numbers, not a limit on a computation"
+  "reason": "refuses nothing: the user's documented MaxFunctionEvaluations and StepTolerance, not a limit on a computation"
  },
  "lib/_matlab_optim.py :: fminunc_ :: if it < maxit and go_on(): #0": {
   "class": "none",
@@ -209,10 +209,10 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
- "lib/_matlab_optim.py :: fminunc_.lower :: if count.n >= maxfev: #0": {
+ "lib/_matlab_optim.py :: fminunc_.lower :: while count.n < maxfev and k >= 0.99 * xtol and k * size * slope > 1000 * _EPS * abs(fx): #0": {
   "class": "none",
   "owner": "matlab",
-  "reason": "refuses nothing: the user's documented MaxFunctionEvaluations, or a least or largest of numbers, not a limit on a computation"
+  "reason": "refuses nothing: the user's documented MaxFunctionEvaluations and StepTolerance, not a limit on a computation"
  },
  "lib/_matlab_optim.py :: fsolve_ :: if it >= maxit or count.n >= maxfev: #0": {
   "class": "none",

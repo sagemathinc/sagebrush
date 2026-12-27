@@ -461,7 +461,7 @@ def fminunc_(nargout, fun, x0, options=None):
     function fun from x0, by the BFGS quasi-Newton method with a line search (MATLAB's default algorithm,
     'quasi-newton'); the gradient by forward differences unless SpecifyObjectiveGradient is set and fun returns
     it second. grad is a column; hessian the quasi-Newton approximation. exitflag 1: the gradient is below
-    OptimalityTolerance (relative to the first), and unless it is below OptimalityTolerance itself no point down the slope is much lower; 2: the step is below StepTolerance; 0: the limits."""
+    OptimalityTolerance (relative to the first), and unless it is below OptimalityTolerance itself no point down the slope is lower; 2: the step is below StepTolerance; 0: the limits."""
     f = _fun(fun, "fminunc")
     x, shape = _start(x0, "fminunc")
     d = _options(options, "fminunc")
@@ -500,30 +500,32 @@ def fminunc_(nargout, fun, x0, options=None):
 
     def lower():
         """a point down the slope from x, up to its own size or 1 away, where the function falls as the slope says (by a
-        tenth of it at least), or None. From x = 15, exp(x) - x has the gradient 3e6 at the start; at x = -4470, where
+        tenth of it at least), or None where steps longer than StepTolerance don't. From x = 15, exp(x) - x has the gradient 3e6 at the start; at x = -4470, where
         it is -1, it is small only against that"""
         size = max(1.0, float(np.linalg.norm(x)))
         slope = float(np.linalg.norm(g))
-        for k in (1.0, 1e-2, 1e-4):
-            if count.n >= maxfev:
-                break
+        k = 1.0
+        # (no shorter than StepTolerance, where the steps end too)
+        while count.n < maxfev and k >= 0.99 * xtol and k * size * slope > 1000 * _EPS * abs(fx):
             z = x - k * size / slope * g
+            k /= 10.0
             try:
                 fz = fg(z)[0] if grad else fval(z)
             except _m.MatlabError:
                 # (fun isn't defined there)
                 continue
-            if fx - fz < _math.inf and fx - fz > max(0.1 * k * size * slope, 100 * _EPS * abs(fx)):
+            if fx - fz < _math.inf and fx - fz > k * size * slope:
                 return z
         return None
 
     def go_on():
         """at a stop with a gradient small only against the first one: whether to go on from a lower point instead"""
-        nonlocal x, fx, g, g0, Hinv
+        nonlocal x, fx, g, g0, Hinv, stepsize, lsstep
         z = lower() if otol < fo <= otol * g0 else None
         if z is None:
             return False
-        size = float(np.linalg.norm(z - x))
+        size = stepsize = float(np.linalg.norm(z - x))
+        lsstep = 1.0
         x = z
         fx, g = fg(x)
         # (a new start: the gradient is judged against the one here)

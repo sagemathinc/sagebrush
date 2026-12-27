@@ -1240,10 +1240,11 @@ The rest:
   first gradient, or 1: MathWorks' fminunc example prints a measure divided
   by 1 plus the first one. From a very steep start that alone holds far
   from a minimum (exp(x) - x from 15 stopped at -4470). So where the
-  gradient is above OptimalityTolerance itself, up to three points down the
-  slope are asked (x's own size away, a hundredth and a ten-thousandth of
-  it): if the function is lower there as the slope says, by a tenth of it at
-  least, the search starts again from that point. MATLAB may stop earlier;
+  gradient is above OptimalityTolerance itself, points down the slope are
+  asked, x's own size away and then ten times nearer each time, down to
+  StepTolerance: if the function is lower at one as the slope says, by a
+  tenth of it at least, the search starts again there. MATLAB may stop
+  earlier;
 - where the rounding of the function's values is over a tenth of a
   difference column, lsqcurvefit's and fsolve's Jacobian takes that column
   again with a longer step (one more evaluation): a constant beside data

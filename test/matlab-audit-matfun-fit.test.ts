@@ -96,4 +96,9 @@ test("fminunc from steeper starts, and beside a large constant", () => {
   // (minimum at 0: 1, and 1e7 more in the last)
   const out = rows(["exp(x) - x, 34", "exp(x) - x, 38", "exp(x) - x + 1e7, 15"].map((g) => `[x, v, fl] = fminunc(@(x) ${g}, ${f}); ` + print("x", "v", "fl")));
   [1, 1, 1e7 + 1].forEach((v, k) => { near(out[k][0], 0, 1e-3); near(out[k][1], v, 1e-6); assert.equal(out[k][2], 1); });
+  // (a second variable whose slope calls for a step 100 times shorter; the last accepted step is the one reported)
+  const two = rows([`[x, v, fl] = fminunc(@(x) exp(x(1)) - x(1) + 10*x(2)^2, [15 .1], ${f}); ` + print("x(1)", "x(2)", "v", "fl"),
+    `[x, v, fl, u] = fminunc(@(x) exp(x) - x, 15, ${f}); ` + print("x", "u.stepsize")]);
+  near(two[0][0], 0, 1e-3); near(two[0][1], 0, 1e-3); near(two[0][2], 1, 1e-6); assert.equal(two[0][3], 1);
+  near(two[1][0], 0, 1e-3); near(two[1][1], 4470.234318, 1e-3);
 });
