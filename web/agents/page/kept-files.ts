@@ -2,10 +2,18 @@
 // this browser until it's in the file or thrown away, so it outlives its tab and the browser. location-file.ts keeps it
 // here, beside the tab's own copy (sessionStorage), and puts it back when the file is opened again, by the same rules as
 // after a reload: written if the file is still the version it came from, else asked.
-// - One record in localStorage for each file and page, so two tabs with the same file open never write over each other's.
-// - A record is its page's while that page is open (a lock held till it closes; without locks, the time beside it); then
-//   it's the next page's that opens the file.
-// - At most 30 days old, 512 KiB each and 1 MiB in all (as stored, in UTF-8). One that can't be kept is said (fileUnkept),
+// - What is typed in a file is a draft, with an id for as long as there is any of it, whichever page has it: one record in
+//   localStorage, and the tab's own copy, which says the same id. Two tabs with the same file open have a draft each, so
+//   they never write over each other's.
+// - Either store may be full, so neither record ever has to be written for the other to be understood. Each says when its
+//   text was typed (`at`, which only grows within a draft): the later one is the draft's text, and the other goes. Whether
+//   it's the last text typed (`old`) is said of that text, in the same room whatever it says.
+// - A draft is its page's while that page is open (a lock on its id, held till the page closes; without locks, the time
+//   beside it); then it's the next page's that opens the file, by taking the lock: nothing is written.
+//   (One page's records had one id, all of them, before: such a draft is named by its id and file.)
+// - A draft that is in its file, or thrown away, is settled: that is noted by its id, for a tab it was typed in before may
+//   still have a copy (another page took it over; a tab opened again after a crash), which goes then.
+// - At most 30 days old, in either store, 512 KiB each and 1 MiB in all (as stored, in UTF-8). One that can't be kept is said (fileUnkept),
 //   and none is dropped for another; the text kept before it stays, marked as not the last one (`old`), so it's offered,
 //   never saved by itself.
 // - A closed page's text of a file that was moved to this browser stays such a record, under the file's new place, till it's
@@ -20,30 +28,64 @@ import { hostRecords } from "../../workspace/hostlink/hosts";
 import { FILE_KEPT_PREFIX, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 import type { Kept } from "./location-file";
 
-const someId = () => Math.random().toString(36).slice(2);
-const page = someId(), DAYS = 30, ONE = 512 * 1024, ALL = 1024 * 1024, MARKS = 32;
+// (all of one length: one can take another's place in a full store)
+const someId = () => "d-" + Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => (x % 36).toString(36)).join("");
+const SETTLED = "sb-draft-settled:", NOTES = 300, DAYS = 30, ONE = 512 * 1024, ALL = 1024 * 1024, MARKS = 32;
 const bytes = (s: string) => new TextEncoder().encode(s).length;
-/** `at`: when the text was typed; `on`, without locks: when its page was last known to be open, 0 once it's closed */
+/** `at`: when the text was typed; `on`, without locks: when its page was last known to be open, SHUT once it's closed (as long
+ *  a number) */
 /** `from`: the host it was typed on, of a file that is in this browser now */
 type Row = Kept & { at: number; on?: number; from?: string };
-type Left = { key: string; place: string; path: string; page: string; size: number; row: Row };
+const SHUT = 1e12;
+type Left = { key: string; place: string; path: string; id: string; size: number; row: Row };
 /** `k`: the file's key in the tab's storage (location-file.ts keptKey). */
 const fileOf = (k: string): [string, string] => { try { return JSON.parse(k.slice(UNSAVED_PREFIX.length)); } catch { return ["", ""]; } };
-const keyOf = (place: string, path: string, of = page) => FILE_KEPT_PREFIX + JSON.stringify([place, path, of]);
+/** Whether a text typed at `at` isn't too old to be put back. */
+const fresh = (at: unknown) => typeof at === "number" && at > Date.now() - DAYS * 86_400_000;
+/** (a tab's copy that doesn't say when is a version before's) */
+const tooOld = (v: { at?: unknown }) => v.at !== undefined && !fresh(v.at);
+const keyOf = (place: string, path: string, id: string) => FILE_KEPT_PREFIX + JSON.stringify([place, path, id]);
+/** A draft's own name, whatever its file is called meanwhile (no name of that is in it). */
+function tag(id: string, key: string) {
+  if (id.includes("-")) return id;
+  let n = 0;
+  for (let i = 0; i < key.length; i++) n = (Math.imul(n, 31) + key.charCodeAt(i)) >>> 0;
+  return `${id}-${n.toString(36)}`;
+}
+/** The drafts settled: when, as long as a tab's copy of one could be put back, the last NOTES of them. */
+const settledKey = (id: string, key: string) => SETTLED + tag(id, key);
+/** Draft `id`, kept at `key`, its last text typed at `at`, is in its file, or let go: kept no more. (Its room is free by then,
+ *  and the note is shorter.) */
+function settle(id: string, key: string, at: number) {
+  try { localStorage.removeItem(key); localStorage.setItem(settledKey(id, key), String(at)); } catch {}
+}
+const isSettled = (id: string, key: string, at: number) => { try { return Number(localStorage.getItem(settledKey(id, key)) ?? 0) >= at; } catch { return false; } };
+/** The tab's own copy of file `k`'s text, one that may be put back; an earlier text comes from no version, so it's asked about. */
+export function tabText(k: string): (Kept & { at: number; page: string }) | null {
+  try { const v = JSON.parse(sessionStorage.getItem(k) ?? "null"); return typeof v?.text === "string" && !tooOld(v) ? asked(v) : null; } catch { return null; }
+}
+/** This page's draft of each file (by its key in the tab's storage), and when its last text was typed. */
+const drafts = new Map<string, { id: string; at: number }>();
+const draftOf = (k: string) => { let d = drafts.get(k); if (!d) drafts.set(k, (d = { id: someId(), at: 0 })); return d; };
+/** When what is kept of file `k` now was typed: after all of its draft before, whatever the clock says. */
+const typedNow = (k: string) => { const d = draftOf(k); return (d.at = Math.max(Date.now(), d.at + 1)); };
+const isMine = (r: Left) => drafts.get(UNSAVED_PREFIX + JSON.stringify([r.place, r.path]))?.id === r.id;
 function rows(): Left[] {
   const l: Left[] = [];
   try {
     for (const key of Object.keys(localStorage)) if (key.startsWith(FILE_KEPT_PREFIX)) try {
-      const s = localStorage.getItem(key)!, row = JSON.parse(s) as Row, [place, path, page] = JSON.parse(key.slice(FILE_KEPT_PREFIX.length));
-      if (typeof row.text !== "string" || !(row.at > Date.now() - DAYS * 86_400_000)) localStorage.removeItem(key);
-      else l.push({ key, place, path, page, size: bytes(s), row });
+      const s = localStorage.getItem(key)!, row = JSON.parse(s) as Row, [place, path, id] = JSON.parse(key.slice(FILE_KEPT_PREFIX.length));
+      if (typeof row.text !== "string" || !fresh(row.at)) localStorage.removeItem(key);
+      else l.push({ key, place, path, id, size: bytes(s), row });
     } catch { localStorage.removeItem(key); }
   } catch {}
   return l;
 }
 
 type Now = Kept | (() => Kept | null);
-const waiting = new Map<string, Now>();
+const waiting = new Map<string, { v: Now; at?: number }>();
+// (what didn't fit in the browser's store, and in the tab's: tried again as the page goes, there may be room then)
+const missed = new Map<string, { v: Now; at?: number }>(), missedInTab = new Map<string, { v: Kept; at: number }>();
 /** the files of no host whose text this page keeps here, each with the host it's from: moved from one, with a text of a page
  *  closed since */
 const moved = new Map<string, string>();
@@ -61,52 +103,69 @@ export function cameFrom(k: string, from: string) { if (ofHost(from) && !ofHost(
 const ofHost = (place: string) => place.startsWith("machine:");
 let timer = 0;
 /** The text of file `k` as it is now, kept (within half a second, or as the page goes; asked for then, if it's a function);
- *  null: in the file, or let go. */
-export function keepFile(k: string, v: Now | null) {
+ *  null: in the file, or let go. `at`: when it was typed, where the tab's own copy says it too (keepInTab). */
+export function keepFile(k: string, v: Now | null, at?: number) {
   const [place, path] = fileOf(k);
+  missed.delete(k);
+  if (!v) missedInTab.delete(k);
   if (!ofHost(place) && !moved.has(k)) return;
-  if (v) { waiting.set(k, v); timer ||= window.setTimeout(flush, 500); return; }
+  if (v) { waiting.set(k, { v, at }); timer ||= window.setTimeout(flush, 500); return; }
   waiting.delete(k);
-  try { localStorage.removeItem(keyOf(place, path)); } catch {}
+  const d = drafts.get(k);
+  if (d && !isSettled(d.id, keyOf(place, path, d.id), d.at)) settle(d.id, keyOf(place, path, d.id), typedNow(k));
   say(k, "");
 }
 /** The text of file `k`, kept now; false: it isn't (no room, too long, or a file of no host). */
 export function keepNow(k: string, v: Kept): boolean {
   keepFile(k, v);
   flush();
-  const [place, path] = fileOf(k);
-  try { return !fileUnkept(k) && localStorage.getItem(keyOf(place, path)) !== null; } catch { return false; }
+  const [place, path] = fileOf(k), d = drafts.get(k);
+  try { return !fileUnkept(k) && !!d && localStorage.getItem(keyOf(place, path, d.id)) !== null; } catch { return false; }
 }
-/** Mark the previous draft when the new one won't fit. Replace its base with the shorter old flag
- *  so even a full store can keep the text. An earlier draft never reuses a write in flight. */
-export function markEarlier(storage: Storage, key: string) {
+/** The same in the tab's own storage; returns when it was typed, for keepFile. */
+export function keepInTab(k: string, v: Kept, at = typedNow(k)): number {
+  const from = typedOn(k), { sent, ...withoutSent } = v;
+  missedInTab.delete(k);
+  // (no room for the write on its way beside the text: the text alone)
+  // (`from`: the host it was typed on, for a file in this browser now: a sign-out takes it, sign-out.ts)
+  for (const x of [v, withoutSent]) try { sessionStorage.setItem(k, JSON.stringify({ ...x, old: Number(v.old ?? 0), ...(from ? { from } : {}), page: draftOf(k).id, at })); return at; } catch {}
+  markOld(sessionStorage, k, v);
+  missedInTab.set(k, { v, at });
+  return at;
+}
+/** `v` doesn't fit: what is kept at `key` is an earlier text then, said there, unless it's the very same (typed, and undone). */
+function markOld(storage: Storage, key: string, v: Kept) {
   try {
-    const row = JSON.parse(storage.getItem(key) ?? "null");
-    if (typeof row?.text !== "string" || row.old) return;
-    const { base, sent, ...rest } = row;
-    storage.setItem(key, JSON.stringify({ ...rest, old: true }));
+    const row = JSON.parse(storage.getItem(key) ?? "null") as Row | null;
+    if (typeof row?.text !== "string") return;
+    const old = row.text === v.text ? Number(v.old ?? 0) : 1;
+    // (one kept before there was always room for this: in the place of what isn't used of an earlier text)
+    if (row.old === undefined && old) { const { base, sent, ...rest } = row; storage.setItem(key, JSON.stringify({ ...rest, old })); }
+    else if (Number(row.old ?? 0) !== old) storage.setItem(key, JSON.stringify({ ...row, old }));
   } catch {}
 }
 /** What waits to be kept, kept now. */
 export function flush() {
   clearTimeout(timer);
   timer = 0;
-  for (const [k, now] of [...waiting]) {
+  for (const [k, w] of [...waiting]) {
+    const now = w.v;
     waiting.delete(k);
     const v = typeof now === "function" ? now() : now;
     if (!v) { keepFile(k, null); continue; }
-    const [place, path] = fileOf(k), key = keyOf(place, path);
+    const [place, path] = fileOf(k), { id } = draftOf(k), key = keyOf(place, path, id);
     // (forgotten, or signed out, maybe in another tab: nothing of it is written again)
     const from = ofHost(place) ? undefined : moved.get(k);
     if (!hostRecords().some((r) => `machine:${r.id}` === (from ?? place))) { try { localStorage.removeItem(key); } catch {} continue; }
-    hold();
-    const row = { text: v.text, base: v.base, ...(v.as ? { as: v.as } : {}), ...(v.old ? { old: v.old } : {}), ...(v.place ? { place: v.place } : {}), ...(from ? { from } : {}), at: Date.now() };
+    hold(id, key);
+    const row = { text: v.text, base: v.base, ...(v.as ? { as: v.as } : {}), old: Number(v.old ?? 0), ...(v.place ? { place: v.place } : {}), ...(from ? { from } : {}), ...(locks ? {} : { on: Date.now() }), at: w.at ?? typedNow(k) };
     const room = ALL - rows().reduce((n, r) => n + (r.key === key ? 0 : r.size), 0);
     let kept = false;
-    // (no room for the write on its way beside the text: the text alone; room left for what's added to it later: `old`, `on`)
+    // (no room for the write on its way beside the text: the text alone)
     for (const s of [...(v.sent ? [JSON.stringify({ ...row, sent: v.sent })] : []), JSON.stringify(row)]) if (!kept && bytes(s) + MARKS <= Math.min(ONE, room)) try { localStorage.setItem(key, s); kept = true; } catch {}
-    // (what's kept there is an earlier text then)
-    if (!kept) markEarlier(localStorage, key);
+    if (!kept) { markOld(localStorage, key, v); missed.set(k, { v: now, at: row.at }); }
+    // (a notebook's, which the tab's own storage hasn't: there while there is no room here)
+    if (w.at === undefined) if (kept) { missedInTab.delete(k); try { sessionStorage.removeItem(k); } catch {} } else keepInTab(k, v, row.at);
     say(k, kept ? "" : bytes(JSON.stringify(row)) + MARKS > ONE ? "This text is too long to be kept if the page is closed before it's saved." : "This browser has no room to keep this text if the page is closed before it's saved.");
   }
 }
@@ -122,34 +181,57 @@ function say(k: string, why: string) {
 }
 
 const LOCK = "sb-file-kept-", OPEN_MS = 180_000, locks = typeof navigator === "undefined" ? undefined : navigator.locks;
-let held = false;
-/** This page says it's open, from its first such text until it's closed. */
-function hold() {
-  if (held) return;
-  held = true;
-  locks?.request(LOCK + page, () => new Promise<void>(() => {})).catch(() => {});
+const held = new Set<string>();
+const holds = (names: Set<string>, id: string, key: string) => names.has(LOCK + tag(id, key)) || names.has(LOCK + id);
+/** This page says it's open, and draft `id`, kept at `key`, its own, till it's closed. */
+function hold(id: string, key: string) {
+  if (holds(held, id, key)) return;
+  held.add(LOCK + id);
+  locks?.request(LOCK + id, () => new Promise<void>(() => {})).catch(() => {});
 }
-/** Which records are of pages closed since. */
+/** The same for a draft another page had; false: it's another's that is open. */
+function claim(id: string, key: string): Promise<boolean> {
+  const name = LOCK + tag(id, key);
+  if (!locks) held.add(name);
+  if (holds(held, id, key)) return Promise.resolve(true);
+  return new Promise((ok) => void locks!.request(name, { ifAvailable: true }, (lock) => {
+    if (lock) held.add(name);
+    ok(!!lock);
+    return lock ? new Promise<void>(() => {}) : undefined;
+  }).catch(() => ok(true)));
+}
+/** Which drafts are of pages closed since (`r`: their records, if any). */
 async function closed(): Promise<(r: Left) => boolean> {
-  let open: Set<string> | null = null;
-  try { const q = await locks?.query(); if (q) open = new Set([...(q.held ?? []), ...(q.pending ?? [])].map((x) => x.name ?? "")); } catch {}
-  return (r) => r.page !== page && (open ? !open.has(LOCK + r.page) : (r.row.on ?? r.row.at) < Date.now() - OPEN_MS);
+  const open = await openIds();
+  return (r) => !isMine(r) && (holds(held, r.id, r.key) || (open ? !holds(open, r.id, r.key) : (r.row.on ?? r.row.at) < Date.now() - OPEN_MS));
+}
+async function openIds(): Promise<Set<string> | null> {
+  try { const q = await locks?.query(); return q ? new Set([...(q.held ?? []), ...(q.pending ?? [])].map((x) => x.name ?? "")) : null; } catch { return null; }
 }
 /** Whether another page kept text of file `k`: it may be one still open. */
-export const mayBeLeft = (k: string) => { const [place, path] = fileOf(k); return rows().some((r) => r.place === place && r.path === path && r.page !== page); };
+export const mayBeLeft = (k: string) => { const [place, path] = fileOf(k); return rows().some((r) => r.place === place && r.path === path && !isMine(r)); };
 /** The text a page closed since left of file `k`, for a view of this kind: this page's from here on (the newest; an older
  *  one waits for the next opening). */
 export async function takeLeft(k: string, view: "text" | "notebook"): Promise<Kept | null> {
-  const [place, path] = fileOf(k), its = () => rows().filter((r) => r.place === place && r.path === path && r.page !== page && (r.row.as ?? "text") === view);
+  const [place, path] = fileOf(k), its = () => rows().filter((r) => r.place === place && r.path === path && !isMine(r) && (r.row.as ?? "text") === view);
   let gone = await closed();
   // (a tab that crashed or was just closed may take a moment to end)
   for (const end = Date.now() + 1500; locks && Date.now() < end && its().some((r) => !gone(r)); ) { await new Promise((ok) => setTimeout(ok, 100)); gone = await closed(); }
-  const r = its().filter(gone).sort((a, b) => b.row.at - a.row.at)[0];
-  return r ? take(r) : null;
+  for (const { id, key } of its().filter(gone).sort((a, b) => b.row.at - a.row.at)) if (await claim(id, key)) {
+    // (as it is now: the page that had it meanwhile may have saved it)
+    const r = rows().find((r) => r.key === key);
+    if (!r) continue;
+    const { on, from, ...row } = r.row;
+    drafts.set(k, { id, at: row.at });
+    if (from) cameFrom(k, from);
+    if (!locks) try { localStorage.setItem(key, JSON.stringify({ ...r.row, on: Date.now() })); } catch {}
+    return asked(row);
+  }
+  return null;
 }
 /** The newest text of file `k` that a page closed since left and a view of this kind can't show, and how to let go of it. */
 export async function leftFor(k: string, view: "text" | "notebook" | null): Promise<LeftText | null> {
-  const [place, path] = fileOf(k), its = () => rows().filter((r) => r.place === place && r.path === path && r.page !== page && (r.row.as ?? "text") !== view);
+  const [place, path] = fileOf(k), its = () => rows().filter((r) => r.place === place && r.path === path && !isMine(r) && (r.row.as ?? "text") !== view);
   let gone = await closed();
   for (const end = Date.now() + 1500; locks && Date.now() < end && its().some((r) => !gone(r)); ) { await new Promise((ok) => setTimeout(ok, 100)); gone = await closed(); }
   const r = its().filter(gone).sort((a, b) => b.row.at - a.row.at)[0];
@@ -159,34 +241,31 @@ export async function leftFor(k: string, view: "text" | "notebook" | null): Prom
 export type LeftText = { path: string; text: string; there: () => boolean; drop: () => void };
 function leftText(r: Left): LeftText {
   const there = () => rows().some((x) => x.key === r.key && x.row.text === r.row.text);
-  return { path: r.path, text: r.row.text, there, drop: () => { if (there()) try { localStorage.removeItem(r.key); } catch {} } };
+  return { path: r.path, text: r.row.text, there, drop: () => { if (there()) settle(r.id, r.key, Math.max(Date.now(), r.row.at)); } };
 }
 /** The texts closed pages left of the file at `path`, or of what's under that folder, once those on their way are there. */
 export async function leftUnder(place: string, path: string): Promise<LeftText[]> {
   while (busy) await busy;
   const gone = await closed();
-  return rows().filter((r) => r.place === place && r.page !== page && (r.path === path || r.path.startsWith(path === "/" ? "/" : path + "/")) && gone(r)).map(leftText);
+  return rows().filter((r) => r.place === place && !isMine(r) && (r.path === path || r.path.startsWith(path === "/" ? "/" : path + "/")) && gone(r)).map(leftText);
 }
 /** The text of a file that has another kind of name now, `path`, left for whoever opens it as a closed page's is; false: it
  *  can't be (no room, too long, or a file of no host). `from`: the host it was typed on. */
 export function leave(place: string, path: string, v: Kept, from?: string): boolean {
   const host = ofHost(place) ? place : from;
   if (!host || !hostRecords().some((r) => `machine:${r.id}` === host)) return false;
-  const { sent: _, ...row } = v, s = JSON.stringify({ ...row, ...(ofHost(place) ? {} : { from: host }), at: Date.now(), on: 0 });
+  const { sent: _, ...row } = v, s = JSON.stringify({ ...row, old: Number(v.old ?? 0), ...(ofHost(place) ? {} : { from: host }), at: Date.now(), on: SHUT });
   if (bytes(s) + MARKS > Math.min(ONE, ALL - rows().reduce((n, r) => n + r.size, 0))) return false;
   try { localStorage.setItem(keyOf(place, path, someId()), s); return true; } catch { return false; }
 }
-function take(r: Left, place = r.place, path = r.path, of = page): Kept {
-  const { on, from: was, ...row } = r.row, to = keyOf(place, path, of), from = ofHost(place) ? undefined : was ?? (ofHost(r.place) ? r.place : undefined);
-  hold();
-  if (from && of === page) cameFrom(UNSAVED_PREFIX + JSON.stringify([place, path]), from);
-  // (without locks: open from now if it's this page's; else its page is as it was)
-  const kept = { ...row, ...(from ? { from } : {}), ...(locks ? {} : { on: of === page ? Date.now() : on }) };
+/** A closed page's text, under the name its file has now. */
+function rename(r: Left, place: string, path: string, id: string) {
+  const to = keyOf(place, path, id), from = ofHost(place) ? undefined : r.row.from ?? (ofHost(r.place) ? r.place : undefined);
+  const { from: _, ...row } = r.row, kept = { ...row, ...(from ? { from } : {}) };
+  if (to === r.key) return;
   // (the new one first, so there's always one. No room for both: the old one goes, and fits where it was)
   const put = () => localStorage.setItem(to, JSON.stringify(kept)), drop = () => localStorage.removeItem(r.key);
-  if (to === r.key) try { put(); } catch {}
-  else try { put(); drop(); } catch { try { drop(); put(); } catch { try { localStorage.setItem(r.key, JSON.stringify(r.row)); } catch {} } }
-  return asked(row);
+  try { put(); drop(); } catch { try { drop(); put(); } catch { try { localStorage.setItem(r.key, JSON.stringify(r.row)); } catch {} } }
 }
 /** The files at these paths by name, each once, two of one name by their paths. */
 function namesOf(all: string[]): string[] {
@@ -204,18 +283,18 @@ export function filesUnsaved(): string[] {
 /** What a question before host `id` is forgotten says of its files with text kept from pages other than this, which goes
  *  with it; "": none. Each by its name, two of one name by their paths. */
 export function leftSaid(id: string): string {
-  const names = namesOf(rows().filter((r) => (r.place === `machine:${id}` || r.row.from === `machine:${id}`) && r.page !== page).map((r) => r.path));
+  const names = namesOf(rows().filter((r) => (r.place === `machine:${id}` || r.row.from === `machine:${id}`) && !isMine(r)).map((r) => r.path));
   if (!names.length) return "";
   // (a tab that has one open still shows it, to copy)
   return ` What you typed in ${names.slice(0, 5).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""} isn't saved there yet: it goes too, unless a tab still has the file open.`;
 }
 /** One that isn't the last text typed: no version is said to be its own, so the person is asked before it's saved. */
-const asked = (v: Kept): Kept => (v.old ? { ...v, base: null, sent: null } : v);
+const asked = <T extends Kept>(v: T): T => (v.old ? { ...v, base: null, sent: null } : v);
 /** A file or folder was renamed or moved: the text closed pages left of what's under it goes with it, a closed page's still,
  *  so it's there for whoever opens the file, also with this page gone. One move after another, as they were made: a text may
  *  be on its way from the one before. */
 export function moveLeft(from: { place: string; path: string }, to: { place: string; path: string }) {
-  const under = (r: Left) => r.place === from.place && r.page !== page && (r.path === from.path || r.path.startsWith(from.path === "/" ? "/" : from.path + "/"));
+  const under = (r: Left) => r.place === from.place && !isMine(r) && (r.path === from.path || r.path.startsWith(from.path === "/" ? "/" : from.path + "/"));
   // (and what this page keeps of a file of no host is kept at its new name)
   if (!ofHost(to.place)) for (const [k, host] of [...moved]) {
     const [place, path] = fileOf(k);
@@ -231,7 +310,7 @@ export function moveLeft(from: { place: string; path: string }, to: { place: str
     for (const r of rows()) if (under(r) && gone(r)) {
       const path = to.path + r.path.slice(from.path.length);
       // (never in the place of another text that page left)
-      take(r, to.place, path, rows().some((x) => x.key === keyOf(to.place, path, r.page)) ? someId() : r.page);
+      rename(r, to.place, path, rows().some((x) => x.key === keyOf(to.place, path, r.id)) ? someId() : r.id);
     }
   }));
 }
@@ -242,41 +321,71 @@ function during(p: Promise<unknown>) {
 }
 /** What is being found out about the texts kept: a file's view waits for it. */
 export const settling = () => busy;
-/** This tab's own copies that say another page wrote them: the page this tab showed before (loaded again), whose record is
- *  this one's now. Or one still open, for a tab opened from another, or duplicated, begins with a copy of its storage: that
- *  page's text stays that page's, and the copy goes. */
+/** This tab's own copies, of the page this tab showed before (loaded again): their drafts are this page's now, each with the
+ *  later of its two texts. Or one still open has them, for a tab opened from another, or duplicated, begins with a copy of its
+ *  storage: that page's text stays that page's, and the copy goes. */
 async function reclaim() {
-  const mine: { k: string; was: string; text: unknown; at: number; r: Left }[] = [];
+  const at = (x: { k: string; v: { page: string } }) => { const [place, path] = fileOf(x.k); return keyOf(place, path, x.v.page); };
+  const mine: { k: string; was: string; v: Row & { page: string } }[] = [];
   for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) try {
-    const [place, path] = fileOf(k), was = sessionStorage.getItem(k)!, v = JSON.parse(was), r = rows().find((r) => r.key === keyOf(place, path, v?.page));
-    if (r && v.page !== page) mine.push({ k, was, text: v.text, at: v.at ?? 0, r });
+    const was = sessionStorage.getItem(k)!, v = JSON.parse(was), [place] = fileOf(k);
+    if (typeof v?.text !== "string" || typeof v.page !== "string") continue;
+    // (too old, or in its file since, or let go, by another page)
+    if (tooOld(v) || isSettled(v.page, at({ k, v }), v.at)) { sessionStorage.removeItem(k); continue; }
+    // (nothing else is kept of the others)
+    if (ofHost(place) || moved.has(k)) mine.push({ k, was, v }); else drafts.set(k, { id: v.page, at: v.at ?? 0 });
   } catch {}
   if (!mine.length) return;
-  let gone = await closed();
+  // (its file may be called something else since)
+  const its = (x: (typeof mine)[number]) => rows().find((r) => tag(r.id, r.key) === tag(x.v.page, at(x)));
+  let open = await openIds();
+  const isOpen = (x: (typeof mine)[number]) => { const r = its(x); return open ? holds(open, x.v.page, at(x)) : !!r && (r.row.on ?? r.row.at) >= Date.now() - OPEN_MS; };
   // (the page before this one may take a moment to end)
-  for (let i = 0; locks && i < 20 && mine.some((x) => !gone(x.r)); i++) { await new Promise((ok) => setTimeout(ok, 100)); gone = await closed(); }
+  for (let i = 0; locks && i < 20 && mine.some(isOpen); i++) { await new Promise((ok) => setTimeout(ok, 100)); open = await openIds(); }
   for (const x of mine) {
-    if (!gone(x.r)) { if (locks && sessionStorage.getItem(x.k) === x.was) sessionStorage.removeItem(x.k); continue; }
-    const r = rows().find((r) => r.key === x.r.key);
-    if (!r) continue;
-    // (the tab's copy may be the older one, after a crash, or with no room for it there: it goes, and the last text stays a
-    //  closed page's, which the file's view takes (takeLeft))
-    if (r.row.at > x.at && r.row.text !== x.text) { if (sessionStorage.getItem(x.k) === x.was) sessionStorage.removeItem(x.k); continue; }
-    const v = take(r);
-    if (r.row.at > x.at) try { sessionStorage.setItem(x.k, JSON.stringify({ ...v, ...(typedOn(x.k) ? { from: typedOn(x.k) } : {}), page, at: r.row.at })); } catch {}
+    const free = !isOpen(x) && await claim(x.v.page, at(x)), r = its(x), { v } = x;
+    let { k } = x;
+    if (sessionStorage.getItem(k) !== x.was) continue;
+    // (settled meanwhile, by a page that was open)
+    if (isSettled(v.page, at(x), v.at)) { sessionStorage.removeItem(k); continue; }
+    // (the later text is in the browser's store: the file's view takes it from there (takeLeft), now or once that page is closed)
+    // (the same text in both, which another page typed on from: said of the one there, which that page could reach)
+    const later = r && (r.row.at > (v.at ?? 0) || (r.row.at === v.at && Number(r.row.old ?? 0) > Number(v.old ?? 0)));
+    if (r && (free ? later : locks)) { sessionStorage.removeItem(k); continue; }
+    if (free && r && r.key !== at(x) && r.place === fileOf(k)[0]) {
+      const to = UNSAVED_PREFIX + JSON.stringify([r.place, r.path]);
+      sessionStorage.removeItem(k);
+      if (r.row.at === v.at || sessionStorage.getItem(to) !== null) continue;
+      try { sessionStorage.setItem(to, x.was); k = to; } catch { sessionStorage.setItem(k, x.was); }
+    }
+    if (free) {
+      drafts.set(k, { id: v.page, at: v.at ?? 0 });
+      if (r && r.row.at < v.at) keepFile(k, v, v.at);
+      continue;
+    }
+    // (another's that is open, and kept nowhere else: a draft of its own from here on)
+    drafts.set(k, { id: someId(), at: v.at });
+    try { sessionStorage.setItem(k, JSON.stringify({ ...v, page: draftOf(k).id })); } catch {}
   }
 }
 
 if (typeof window !== "undefined") {
   rows(); // (those too old go)
+  try {
+    const notes = Object.keys(localStorage).filter((k) => k.startsWith(SETTLED)).map((k) => ({ k, at: Number(localStorage.getItem(k)) })).sort((a, b) => b.at - a.at);
+    notes.forEach(({ k, at }, i) => { if (i >= NOTES || !fresh(at)) localStorage.removeItem(k); });
+  } catch {}
   // (the tab's own copies say which host they're from, also one too long for a record)
   try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) try { const { from } = JSON.parse(sessionStorage.getItem(k)!); if (typeof from === "string") cameFrom(k, from); } catch {} } catch {}
   during(reclaim());
-  const open = (on: number) => { for (const r of rows()) if (r.page === page) try { localStorage.setItem(r.key, JSON.stringify({ ...r.row, on })); } catch {} };
-  window.addEventListener("pagehide", () => { flush(); if (!locks) open(0); });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+  const open = (on: number) => { for (const r of rows()) if (isMine(r)) try { localStorage.setItem(r.key, JSON.stringify({ ...r.row, on })); } catch {} };
+  const last = () => {
+    for (const [k, x] of [...missedInTab]) keepInTab(k, x.v, x.at);
+    for (const [k, x] of missed) if (!waiting.has(k)) waiting.set(k, x);
+    flush();
+  };
+  window.addEventListener("pagehide", () => { last(); if (!locks) open(SHUT); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) last(); });
   // (no locks here, as at a plain http address of one's own server: open still, by the time beside its text)
   if (!locks) window.setInterval(() => open(Date.now()), 20_000);
 }
-/** What the tab's own copy says of itself: which page wrote it, and when. */
-export const stamp = () => ({ page, at: Date.now() });
