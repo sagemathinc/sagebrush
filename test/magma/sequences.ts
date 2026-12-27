@@ -121,9 +121,31 @@ print #history, "continued";\n`;
 // the process ended after 90 copies.
 test("finite field cat:= whose first entries are converted, saved 110 times at 128 MiB, completes or refuses in words", () =>
   convertedCopies(110, 128, "S := [F|1];", "if i eq 1 then S cat:= [1..49000]; else S cat:= [i]; end if;"));
-// S cat:= [K.1] makes all the entries again, in K. Charged for the one that S grows by, the process ended after 30 or 40.
-test("finite field cat:= promoting the field, saved 100 times at 96 MiB, completes or refuses in words", () =>
-  convertedCopies(100, 96, "S := [F|a : j in [1..24000]];", "S cat:= [i]; S cat:= [K.1];"));
+// S cat:= [K.1] makes all the entries again, in K. Charged for the one that S grows by, a session with 96 MiB ended after
+// 30 or 40 saved copies. The charge is read here, with a heap that always has 48 MiB free: in a real one that small, V8
+// ends the process on a busy machine whatever is charged.
+test("finite field cat:= promoting the field is charged for every entry it makes again", () => {
+  const { spawnSync } = require("node:child_process");
+  // The credit left by a program, beside the same program without a promotion: at a statement's own heap reading, and
+  // in a loop, whose second cat:= is charged against the first one's reading.
+  const start = (ring: string) => `F := GF(4); K := GF(16); S := [${ring}|1 : j in [1..24001]];`;
+  const loop = (last: string) => `${start("F")} for i in [1..2] do if i eq 1 then S cat:= [F!1]; else S cat:= [${last}]; end if; end for;`;
+  const programs = [`${start("F")} S cat:= [K.1];`, `${start("K")} S cat:= [K.1];`, loop("K.1"), loop("F!1")];
+  const py = [
+    "import sys, _capacity, _magma",
+    "sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - (48 << 20)",
+    "left = []",
+    ...programs.map((p) => `g = {'__name__': '__main__'}
+exec(${JSON.stringify(magmaToPython(p))}, g)
+left.append(_magma._cat_credit[1])
+print(len(g['S']))`),
+    "print(left[1] - left[0], left[3] - left[2])",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  // (512 bytes for each entry made again; in the loop, instead of the 1024 for the one that S grows by)
+  assert.equal(r.stdout, `24002\n24002\n24003\n24003\n${24001 * 512} ${24002 * 512 - 1024}\n`);
+});
 
 test("finite field cat:= overwriting a saved copy 40 times at 128 MiB completes, and reads the live heap only a few times", () => {
   const { spawnSync } = require("node:child_process");
