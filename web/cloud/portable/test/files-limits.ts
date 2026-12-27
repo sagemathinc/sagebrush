@@ -3,6 +3,7 @@
 //
 //   bun web/cloud/portable/test/files-limits.ts
 import { readdirSync } from "node:fs";
+import { connect } from "node:net";
 import { listenFiles, network, type FilesLimits } from "../files-listener";
 
 let count = 0, failures = 0;
@@ -121,6 +122,34 @@ const listen = (limits: FilesLimits) =>
   const again = [...(await readers(one.port, "/big")), ...(await readers(one.port, "/big"))];
   ok(whole(again) === 2, `and a place is given back: with one for each address, two downloads after each other (${whole(again)} of 2)`);
   one.stop(true);
+}
+
+// ---- a reader that left while its file was looked up, or read, gives up its place before anyone else loses a download
+for (const [path, during] of [["/lookup", "looked up"], ["/read", "read"]]) {
+  let held = 0, go = () => {};
+  const released = new Promise<void>((r) => (go = r));
+  const l = await listenFiles("127.0.0.1", 0, async (req) => {
+    const at = new URL(req.url).pathname;
+    if (at === "/big") return new Response(body(at), { headers: { "content-length": String(SIZE) } });
+    held++;
+    if (at === "/lookup") await released;
+    return new Response(new ReadableStream({ pull: () => released }, { highWaterMark: 0 }), { headers: { "content-length": "2" } });
+  }, (req) => req.headers.get("x-who") ?? "none", { perAddress: 2, inAll: 2 });
+  open = 0;
+  const a = readers(l.port, "/big", { who: "a", secs: 2 });
+  await until(() => open === 1);
+  const b = connect(l.port, "127.0.0.1");
+  b.on("error", () => {});
+  b.write(`GET ${path} HTTP/1.1\r\nhost: x\r\nx-who: a\r\n\r\n`);
+  await until(() => held === 1);
+  await sleep(100);
+  b.destroy();
+  await sleep(150);
+  const c = await readers(l.port, "/big", { who: "c" });
+  const got = await a;
+  ok(held === 1 && c.join() === `200,${SIZE}` && got.join() === `200,${SIZE}`, `a reader leaves while its file is ${during}: the next one takes that place, and a running download goes on (${c}; ${got})`);
+  go();
+  l.stop(true);
 }
 
 // ---- an IPv6 address counts by its first 64 bits, an IPv4 one as itself however it is written

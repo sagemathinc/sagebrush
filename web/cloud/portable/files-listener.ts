@@ -15,7 +15,7 @@ const KEEP_ALIVE_MS = 150_000;
  * takes nothing until about 1 MB of what it holds has gone to the visitor: hence the long time, enough at 0.6 KB/s */
 const STALL_MS = 30 * 60_000;
 /** Answers under way at once, from one address and in all.  Past the first the address is refused (503); past the second
- * the address with the most loses its oldest, so strangers who hold files open can't keep everyone else out.  One held
+ * one whose reader has left gives up its place, or else the address with the most loses its oldest, so strangers who hold files open can't keep everyone else out.  One held
  * open takes about 2 MB.  An answer is one file and lasts as long as its download, so many people fit behind one address */
 const PER_ADDRESS = 100, IN_ALL = 300;
 
@@ -94,9 +94,10 @@ export async function listenFiles(hostname: string, port: number, handle: Handle
     }
     if ((by.get(who)?.length ?? 0) >= perAddress) return null;
     if (under.size >= inAll) {
-      const [oldest] = [...by.values()].reduce((a, b) => (b.length > a.length ? b : a));
-      under.delete(oldest);
-      oldest.s.destroy();
+      // (one whose reader has left counts until its file is let go: its place goes first, so nobody loses a download)
+      const last = [...under].find((u) => u.s.destroyed) ?? [...by.values()].reduce((a, b) => (b.length > a.length ? b : a))[0];
+      under.delete(last);
+      last.s.destroy();
     }
     const u: Under = { s, conn: named(conn), who, waits: null, since: 0 };
     under.add(u);
