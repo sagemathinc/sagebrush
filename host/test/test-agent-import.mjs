@@ -106,6 +106,11 @@ try {
   ok(existsSync(pic) && existsSync(join(home, "Attachments", `${M.slice(0, 6)}-pics-a-b.png`)), "a second import has files of its own");
   const named = await cli(file, "--mine", "--copy", "--again", "--name", "numbat"), late = await cli(file, "--mine", "--copy", "--again", "--name", "numbat"), bad = await cli(file, "--mine", "--copy", "--again", "--name", "N!");
   ok(/@numbat,/.test(named.out) && late.code === 1 && /@numbat is taken/.test(late.err) && bad.code === 1, "a name the person gives: that one, or it's said to be taken", [named, late, bad]);
+  const renamed = H.chats.list().find((c) => H.messages.handleOf(c.id) === "numbat").id;
+  H.messages.setAgent(renamed, { handle: "numbat-east" });
+  H.stop(); H = startHost(opts);
+  await say(renamed, "Go on");
+  ok(H.messages.handleOf(renamed) === "numbat-east" && told().text.includes("you are a copy of @support on") && told().text.includes("You are now @numbat-east on attic"), "renamed before its first message: told its current name after a restart, and who it came from", told().text);
 
   // ================= Codex, and one whose context isn't in the file
   const item = (role, text, type = role === "assistant" ? "output_text" : "input_text") => ({ timestamp: "2026-11-01T10:00:00.000Z", type: "response_item", payload: { type: "message", role, content: [{ type, text }] } });

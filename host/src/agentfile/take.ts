@@ -44,6 +44,8 @@ const INCOMING = /^[a-z2-7]{16}$|^(?:up|out)-[a-z2-7]{16}\.sbagent(?:\.part)?$|^
 
 /** (before it's there and has its name, or where that couldn't be written) */
 const NAMELESS = "an agent with no name yet";
+// The host's introduction on the first line, including briefs saved by an earlier host. Leave the quoted chat alone.
+const INTRO_NAME = new RegExp(`^(.+\\. You are now )(?:@[a-z0-9-]+|${NAMELESS}) on `);
 const attempt = <T>(f: () => T): T | { ok: false; why: string } => { try { return f(); } catch (e) { return { ok: false, why: (e as Error).message }; } };
 
 export type Import = ReturnType<typeof openImport>;
@@ -67,8 +69,7 @@ export function openImport(o: {
     const { name: want, files: _, ...rest } = b, free = !o.messages.handleOf(chat) || o.messages.isAuto(chat), r = want === undefined || !free ? { ok: true as const } : attempt(() => o.messages.setAgent(chat, { handle: want }));
     if (!r.ok) o.log(`[import] ${chat}: not @${want}: ${r.why}`);
     if (!o.messages.handleOf(chat)) attempt(() => o.messages.setAgent(chat, {}));
-    const now = o.messages.handleOf(chat);
-    try { write(chat, { ...rest, text: rest.text.replace(want ? `You are now @${want} on` : `You are now ${NAMELESS} on`, `You are now ${now ? `@${now}` : NAMELESS} on`) }); } catch (e) { o.log(`[import] ${chat}: ${(e as Error).message}`); }
+    try { write(chat, rest); } catch (e) { o.log(`[import] ${chat}: ${(e as Error).message}`); }
     return r.ok ? undefined : r.why;
   }
   // (what a host that stopped in between left; nothing else that may be there)
@@ -147,7 +148,9 @@ export function openImport(o: {
       if (!b) return "";
       if (hadIt(o.chats.get(chat)?.after(b.after, 1e9) ?? [])) { rmSync(briefOf(chat), { force: true }); return ""; }
       given.add(chat);
-      return b.text;
+      // The person may have renamed it, or a restart given it a name that couldn't be written at import.
+      const now = o.messages.handleOf(chat);
+      return b.text.replace(INTRO_NAME, `$1${now ? `@${now}` : NAMELESS} on `);
     },
     started(chat: string, ok: boolean) { if (given.delete(chat) && ok) rmSync(briefOf(chat), { force: true }); },
     forget(chat: string) { given.delete(chat); rmSync(briefOf(chat), { force: true }); },
