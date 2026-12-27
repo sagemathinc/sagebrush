@@ -133,22 +133,26 @@ for (const [path, during] of [["/lookup", "looked up"], ["/read", "read"]]) {
     if (at === "/big") return new Response(body(at), { headers: { "content-length": String(SIZE) } });
     held++;
     if (at === "/lookup") await released;
-    return new Response(new ReadableStream({ pull: () => released }, { highWaterMark: 0 }), { headers: { "content-length": "2" } });
-  }, (req) => req.headers.get("x-who") ?? "none", { perAddress: 2, inAll: 2 });
+    return new Response(new ReadableStream({ pull: (c) => released.then(() => c.enqueue(new Uint8Array(2))).then(() => c.close()) }, { highWaterMark: 0 }), { headers: { "content-length": "2" } });
+  }, (req) => req.headers.get("x-who") ?? "none", { perAddress: 1, inAll: 2 });
   open = 0;
   const a = readers(l.port, "/big", { who: "a", secs: 2 });
   await until(() => open === 1);
   const b = connect(l.port, "127.0.0.1");
   b.on("error", () => {});
-  b.write(`GET ${path} HTTP/1.1\r\nhost: x\r\nx-who: a\r\n\r\n`);
+  b.write(`GET ${path} HTTP/1.1\r\nhost: x\r\nx-who: b\r\n\r\n`);
   await until(() => held === 1);
   await sleep(100);
   b.destroy();
   await sleep(150);
   const c = await readers(l.port, "/big", { who: "c" });
+  const early = await readers(l.port, "/big", { who: "b" });
   const got = await a;
   ok(held === 1 && c.join() === `200,${SIZE}` && got.join() === `200,${SIZE}`, `a reader leaves while its file is ${during}: the next one takes that place, and a running download goes on (${c}; ${got})`);
   go();
+  let late = 0;
+  for (const end = Date.now() + 5000; late !== 200 && Date.now() < end; await sleep(50)) late = (await readers(l.port, "/big", { who: "b" }))[0][0];
+  ok(early[0][0] === 503 && late === 200, `…while its own address has that one until the work is over (${early[0][0]}, then ${late})`);
   l.stop(true);
 }
 
