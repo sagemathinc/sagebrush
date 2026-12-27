@@ -1,0 +1,7 @@
+{
+ "lib/_sage_identities.py :: value :: except (ValueError, ArithmeticError, NotImplementedError, TypeError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a handler of a refusal: the answer stays as it was before the attempt; refuses nothing"
+ }
+}

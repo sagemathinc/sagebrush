@@ -1067,7 +1067,7 @@ def _off_the_cut(b):
 def _size_bounds(q):
     """(lo, is lo excluded, hi, is hi excluded) for abs(q) under the assumptions."""
     import _sage_expr as E
-    boxes = E._var_boxes()
+    boxes = E._var_boxes(E._ASSUMPTIONS)
     anything = (0, False, E._INF, True)
 
     def fraction(r):

@@ -1617,6 +1617,8 @@ def _to_real(R, x, base=10):
             if rnd != "RNDN":
                 raise NotImplementedError("Choose rounding to nearest for an algebraic expression.")
             return _to_real(R, x.n(prec))
+        if prec > 53 and type(s) is not str:
+            x.n(prec)  # (refuses a double that stands for a part of a constant)
         v = evaluate(x, prec + 20)
         if isinstance(v, ComplexNumberMP):
             if not v._im.is_zero():
@@ -5613,6 +5615,10 @@ def _ev(s, R, prec):
             return re if name == "real_part" else im
         if name == "max" and not cx:
             return max(args)
+        if name in ("gamma", "zeta") and len(args) == 1 and isinstance(a, RealNumberMP) and not a._special:
+            v = _sage_expr._by_a_pole(name, op[1], float(a), prec)
+            if v is not None:
+                return R(v)
         if name == "zeta" and len(args) == 1 and isinstance(a, RealNumberMP):
             return a.zeta()
         if name in ("gamma", "zeta") and len(args) == 1 and isinstance(a, ComplexNumberMP) and not (a._re._special or a._im._special):

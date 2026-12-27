@@ -78,6 +78,16 @@
   "owner": "Sage numerics",
   "reason": "Brent solver arguments and validation."
  },
+ "lib/_sage_expr.py :: Expression.limit :: except (ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr.py :: Expression.limit :: r = _sage_expr_more._limit_exponentials(self, v, _expr(a)) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
  "lib/_sage_expr.py :: Expression.limit :: return _limit_of(self, v, _expr(a)._s, d) #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -102,6 +112,11 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Symbolic maximum evaluation."
+ },
+ "lib/_sage_expr.py :: Expression.n :: raise NotImplementedError(\"the part %s of a constant is known to 53 bits only\" % self) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "the real or imaginary part of a constant like gamma(1/3 + I) is known as a double: more digits are refused as not available, never made up; not a resource cap"
  },
  "lib/_sage_expr.py :: Expression.n :: raise NotImplementedError(\"the value %s is past the range of CC's numbers, which are doubles in Sagebrush\" % (v,)) #0": {
   "class": "coverage",
@@ -137,6 +152,11 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
+ },
+ "lib/_sage_expr.py :: Expression.unhold :: raise NotImplementedError(\"unhold with exclude= is not available in Sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "unhold(exclude=...) is not written yet: refused as not available, never a wrong value; not a resource cap"
  },
  "lib/_sage_expr.py :: _AlgebraicWire.image :: except NotImplementedError: #0": {
   "class": "none",
@@ -251,6 +271,11 @@
   "class": "none",
   "owner": "Sage-mode assumptions (implied relations)",
   "reason": "_exact_values gives None for a number with no exact real value (complex, infinite, NaN): the offset rule then infers nothing, it refuses nothing, not a limit"
+ },
+ "lib/_sage_expr.py :: _factor_roots :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a handler of a refusal: the answer stays as it was before the attempt; refuses nothing"
  },
  "lib/_sage_expr.py :: _find_root :: def _find_root(f, a, b, xtol, rtol, maxiter, full_output, imaginary_tolerance): #0": {
   "class": "none",

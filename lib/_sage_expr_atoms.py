@@ -417,6 +417,35 @@ def _held(name, args):
     return _combine("fun", name, *[_function_argument(t) for t in args])
 
 
+def _function_value(e, prec, digits):
+    """n() of an expression with a function that has no enclosure (erf(r)), from the numbers rounded with 20 bits to
+    spare; None where n() has its own way."""
+    if not _re.search(r"F\d+:(?:erf|zeta|arc|tan|cot|sec|csc)", e._s):
+        return None
+    from _sage_real import digits_to_prec
+    bits = digits_to_prec(digits) if digits is not None else prec or 53
+    real = ":erf1{" not in e._s and all(a._is_real() for a in e._s.atoms.values())
+    if bits < 53 or bits > 53 and not real:
+        return None
+    # (functions of complex numbers, and erf, take those of CC and RR)
+    rules = [v for t, a in e._s.atoms.items() for v in (t, SR(a.n(bits + 20 if real else 53))._s)]
+    r = Expression(_engine("subs", str(e._s), *rules)[0])
+    return r.n(bits) if not r._names() else None
+
+
+def _released(e):
+    """e with the calls that hold=True left evaluated, an inner one before the one around it."""
+    from _sage_expr import _functions
+    tag, *args = e._op()
+    if not args:
+        return e
+    done = [_released(Expression(t)) for t in args]
+    if tag.startswith("fun:") and tag[4:] in _functions:
+        return SR(_functions[tag[4:]](*done))
+    rules = [v for t, u in zip(args, done) if t != u._s for v in (t, u._s)]
+    return Expression(_reduce_atoms(_combine("subs", e._s, *rules))) if rules else e
+
+
 def _algebraic_call(op, args):
     if op in ("degree", "coefficients", "coefficient", "expand", "diff"):
         args = (_rational_powers(args[0]), *args[1:])

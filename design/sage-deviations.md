@@ -1250,6 +1250,21 @@ Sage 10.10 leaves both sums as they are: the sum of $1/k^s$ diverges for every r
 rational. `(log(1/4)/log(2)).is_integer()` is `True` (Sage: `False`), since it is $-2$. The rows are in
 `sage-tests/test_symbolic_answers_own.sage`.
 
+## Functions of inverse functions
+
+`sin(arccos(x))` is `sqrt(-x^2 + 1)` and `cos(arctan(x))` is `1/sqrt(x^2 + 1)`, as in Sage 10.10. Of `arccot(x)`,
+`arcsec(x)` and `arccsc(x)` Sage's forms have the wrong sign for a negative `x`: it gives `tan(arcsec(-2))` as `sqrt(3)`,
+where arcsec(-2) is $2\pi/3$ and the tangent is $-\sqrt3$. Sagebrush writes `x*sqrt(-1/x^2 + 1)`, right for every `x`,
+and Sage's `sqrt(x^2 - 1)` with `assume(x > 0)`. Sage's `csch(arcsinh(x))`, `1/sqrt(x^2 - 1)`, is wrong everywhere: it is
+`1/x`. On the cuts of `arccosh` and `arctanh`, where the number that `arccosh(-2).n()` gives isn't the principal value,
+`sinh(arccosh(-2))` stays as it is. The rows are in `sage-tests/test_symbolic_identities_own.sage`.
+
+## Gamma and zeta beside a pole
+
+`gamma(-1 + 1/10^20).n(100)` is `-1.0000000000000000000042278434e20` ($-1/h - (1 - \gamma)$ for $h = 10^{-20}$). Sage
+10.10 rounds the argument to the precision asked for, which loses its distance to the pole: `-1.00000000002226...e20`,
+and `NaN` at 53 bits. An exact argument is evaluated here with the bits that this distance takes.
+
 ## Geometric series with a variable in the ratio: the formula, for a ratio below 1 in size
 
 `sum(x^k, k, 0, oo)` is `-1/(x - 1)`. **This is the sum only where `abs(x) < 1`**; elsewhere the series has none. Sage

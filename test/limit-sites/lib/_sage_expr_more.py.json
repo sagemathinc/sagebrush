@@ -93,13 +93,15 @@
   "class": "none",
   "owner": "Sage kernel"
  },
- "lib/_sage_expr_more.py :: _explicit_solutions :: if len(keep) < len(sols) and not mu and isinstance(f, Expression) and kw.get(\"algorithm\") != \"maxima\": #0": {
+ "lib/_sage_expr_more.py :: _explicit_solutions :: if len(keep) < len(sols) and isinstance(f, Expression) and kw.get(\"algorithm\") != \"maxima\": #0": {
   "class": "none",
-  "owner": "Sage kernel"
+  "owner": "Sage kernel",
+  "reason": "matched text (algorithm='maxima') that refuses nothing"
  },
- "lib/_sage_expr_more.py :: _explicit_solutions :: more = [s for s in solve(f, *args, **dict(kw, algorithm=\"maxima\")) if explicit(s)] #0": {
+ "lib/_sage_expr_more.py :: _explicit_solutions :: more = solve(f, *args, **dict(kw, algorithm=\"maxima\")) #0": {
   "class": "none",
-  "owner": "Sage kernel"
+  "owner": "Sage kernel",
+  "reason": "matched text (algorithm='maxima') that refuses nothing"
  },
  "lib/_sage_expr_more.py :: _irrational.algebraic :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
@@ -177,6 +179,21 @@
   "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
  },
  "lib/_sage_expr_more.py :: _limit_essential.side :: return _one(\"limit\", Expression(s).subs({x: sign / x})._s, v, \"c+\", \"\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_exponentials :: \"\"\"The limit of f at v = a = +-oo from what the assumptions say of the exponentials in it, a^v and exp(-a*v): a term #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_exponentials :: def _limit_exponentials(f, v, a): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
+ },
+ "lib/_sage_expr_more.py :: _limit_exponentials :: return _E._limit_of(rest, v, a._s, \"\") if v in rest._names() else rest #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
