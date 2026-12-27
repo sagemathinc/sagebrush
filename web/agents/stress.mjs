@@ -220,6 +220,13 @@ async function type(W, id, how = "send") {
   return m;
 }
 
+// (what's known so far, every half minute: a run that's cut off has told that much)
+const file = join(out, `${seed}-${new Date(T0).toISOString().replace(/[:.]/g, "-").slice(0, 19)}`);
+const soFar = setInterval(() => { try {
+  mkdirSync(out, { recursive: true });
+  writeFileSync(`${file}.json`, JS({ unfinished: true, seed, minutes, at: Number(at()), note, faults, hostPauses: [...hostPauses].sort((a, b) => b.ms - a.ms).slice(0, 200), hostMemory, late: answers.filter((a) => a.ms > PAUSE), answers: answers.length, windows: Object.values(windows).map(({ name, pauses, memory, toasts }) => ({ name, pauses, memory, toasts })), story }));
+} catch {} }, 30_000);
+
 // ================= the run
 let code = 1;
 try {
@@ -422,7 +429,7 @@ try {
   code = 0;
 } catch (e) { say(`the test itself stopped: ${e.stack}`); }
 finally {
-  ended = true;
+  ended = true; clearInterval(soFar);
   // ---- the numbers and the faults
   const secs = (Date.now() - T0) / 1000, W2 = Object.values(windows), lines2 = [];
   for (const W of W2) for (const p of W.pauses) if (p.ms > PAUSE) { const f = faults.find((f) => f.kind === "pause" && f.window === W.name && f.what === p.what); if (f) { f.n++; f.worst = Math.max(f.worst, p.ms); } else faults.push({ kind: "pause", window: W.name, what: p.what, n: 1, worst: p.ms }); }
@@ -441,7 +448,7 @@ finally {
   lines2.push(`faults: ${faults.length} of ${kinds.size} kinds`, ...[...kinds.values()].flatMap((l) => (l.length > 3 ? [...l.slice(0, 3), { more: l.length - 3 }] : l)).map((f) => (f.more ? `    …and ${f.more} more like it` : f.kind === "pause" ? `  pause: window ${f.window}, ${f.what}: ${f.n} times, the longest ${f.worst} ms` : f.kind === "host pause" || f.kind === "late answer" ? `  ${f.kind}: ${f.n} times over ${PAUSE} ms, the longest ${f.worst} ms (${f.at.join(", ")})` : `  ${f.kind}: ${f.text}  ${JS(f.detail)?.slice(0, 300) ?? ""}`)));
   const toasts = W2.flatMap((W) => W.toasts.map((t) => `  ${W.name} ${t}`)); if (toasts.length) lines2.push("the pages said:", ...toasts.slice(0, 40));
   mkdirSync(out, { recursive: true });
-  const f = join(out, `${seed}-${new Date(T0).toISOString().replace(/[:.]/g, "-").slice(0, 19)}`);
+  const f = file;
   writeFileSync(`${f}.txt`, lines2.join("\n") + "\n\n" + story.join("\n") + "\n");
   writeFileSync(`${f}.json`, JS({ seed, minutes, note, faults, ledger, hostPauses: hp.slice(0, 200), hostMemory, hostLog: hostLog.slice(-3000), windows: W2.map(({ name, pauses, memory, toasts, errors, profiles, did }) => ({ name, pauses, memory, toasts, errors, profiles, did })) }, null, 1));
   console.log(`\n${lines2.join("\n")}\n\n${f}.txt\nagain: CHROME=google-chrome bun web/agents/stress.mjs --seed ${seed}${minutes === 0.6 ? "" : ` --minutes ${minutes}`}`);
