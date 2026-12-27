@@ -62,7 +62,9 @@ const commands = new Map();
 //  terminal's shells; claude, codex: each chat's latest process, to finish a turn from the test)
 //  codexTurns: each turn/start Codex got (its thread, text and overrides); threads: each Codex thread's model and effort,
 //  which a turn's overrides change for its next turns, as Codex keeps them)
-const F = globalThis.__fake = { commands, spawns: [], prompts: [], got: [], kills: 0, live: 0, ptys: [], claude: {}, codex: {}, codexPrompts: [], codexTurns: [], codexInputs: [], blocks: [], threads: {}, threadNo: 0 };
+const F = globalThis.__fake = { commands, spawns: [], prompts: [], got: [], kills: 0, live: 0, ptys: [], claude: {}, codex: {}, codexPrompts: [], codexTurns: [], codexInputs: [], blocks: [], threads: {}, threadNo: 0, runs: [] };
+// (a message's own words: what the frame says after them of what the agent runs as goes to F.runs)
+const said = (whole) => { const text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, ""); if (text !== whole) F.runs.push({ text, says: whole.slice(text.length).trim() }); return text; };
 // (Codex's model catalog, as codex debug models prints it: alpha the default)
 const CATALOG = { models: [
   { slug: "alpha", display_name: "Alpha", visibility: "list", priority: 1, is_default: true, default_reasoning_level: "medium", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }] },
@@ -70,6 +72,8 @@ const CATALOG = { models: [
 ] };
 export async function checkSupport() { return { ok: true, problems: [] }; }
 export class MemoryFs { writeFile() {} }
+export class FsError extends Error { constructor(code, message) { super(message); this.code = code; } }
+F.mounts = [];
 function stream() { let c; const s = new ReadableStream({ start(x) { c = x; } }); return { s, c }; }
 /** A session with one of the frame's MCP commands, as the guest runs it: JSON-RPC lines both ways. */
 F.mcp = (name, args = [], env = {}) => {
@@ -94,8 +98,8 @@ function fakeClaude(args, idx) {
   F.claude[chat] = { flush() { for (; waiting > 0; waiting--) send({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } }); } };
   async function onUser(content) {
     // (words alone, or blocks: the pictures, each after its label, then the words)
-    const text = typeof content === "string" ? content : content.at(-1).text;
-    if (typeof content !== "string") F.blocks.push(content);
+    const text = said(typeof content === "string" ? content : content.at(-1).text);
+    if (typeof content !== "string") F.blocks.push([...content.slice(0, -1), { type: "text", text }]);
     // (a line its stdin doesn't take)
     if (text === "unwritable") throw new Error("stdin closed");
     F.prompts.push(text);
@@ -115,7 +119,13 @@ function fakeClaude(args, idx) {
     for (; waiting > 0; waiting--) send({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } });
     send({ type: "result", usage: { input_tokens: 3, output_tokens: 5 } });
   }
-  const stdin = new WritableStream({ async write(chunk) { for (const l of dec.decode(chunk).split("\n").filter(Boolean)) await onUser(JSON.parse(l).message.content); } });
+  // (what the frame asks of the program itself: what it runs on, and what its session used)
+  const effort = args.includes("--effort") ? args[args.indexOf("--effort") + 1] : "medium";
+  const onLine = (m) => {
+    if (m.type !== "control_request") return onUser(m.message.content);
+    send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: m.request.subtype === "get_settings" ? { applied: { model: args[args.indexOf("--model") + 1], effort } } : { session: { model_usage: {} } } } });
+  };
+  const stdin = new WritableStream({ async write(chunk) { for (const l of dec.decode(chunk).split("\n").filter(Boolean)) await onLine(JSON.parse(l)); } });
   return { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; if (alive) { alive = false; F.live--; } try { out.c.close(); } catch {} } };
 }
 /** Codex's app-server for a chat: JSON-RPC lines; "wait" runs until the test ends it; a steer refused on request. */
@@ -135,8 +145,8 @@ function fakeCodex(chat) {
       reply({ thread: { id: thread }, model: th.model, reasoningEffort: th.effort });
     } else if (m.method === "thread/resume") send({ jsonrpc: "2.0", id: m.id, error: { code: -32600, message: "no such thread" } });
     else if (m.method === "turn/start") {
-      F.codexInputs.push(m.params.input);
-      const text = m.params.input.at(-1).text, th = F.threads[m.params.threadId];
+      const text = said(m.params.input.at(-1).text), th = F.threads[m.params.threadId];
+      F.codexInputs.push([...m.params.input.slice(0, -1), { type: "text", text }]);
       if (m.params.model) th.model = m.params.model;
       if (m.params.effort) th.effort = m.params.effort;
       F.codexTurns.push({ thread: m.params.threadId, text, model: m.params.model ?? null, effort: m.params.effort ?? null });
@@ -189,7 +199,7 @@ export async function createKernel(opts) {
       return { output: new ReadableStream(), write() {}, resize() {}, kill() { rec.killed = true; } };
     },
     async addCommand(name, h) { commands.set(name, h); },
-    async mount() { return { unmount: async () => {} }; },
+    async mount(at, fs, o) { if (globalThis.__noMount && at === "/cloud") { F.refused = (F.refused ?? 0) + 1; throw new Error("no 9p"); } F.mounts.push({ at, fs, o }); return { unmount: async () => {} }; },
     async sync() { return true; },
     close() { F.closed = true; },
   };
@@ -223,9 +233,10 @@ __h.frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups 
 document.body.append(__h.frame);
 __h.connect = () => {
   const ch = new MessageChannel();
-  ch.port1.onmessage = (e) => { __h.log.push(e.data); if (e.data.call && __h.answer) ch.port1.postMessage({ result: { id: e.data.call.id, ...__h.answer(e.data.call) } }); if (e.data.call) __h.calls.push(e.data.call); };
+  ch.port1.onmessage = (e) => { __h.log.push(e.data); if (e.data.call && __h.answer) ch.port1.postMessage({ result: { id: e.data.call.id, ...__h.answer(e.data.call) } }); if (e.data.call) __h.calls.push(e.data.call); if (e.data.file && __h.file) { const a = __h.file(e.data.file); if (a) ch.port1.postMessage({ filed: { id: e.data.file.id, ...a } }); } };
   __h.frame.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux, [ch.port2]);
   __h.port = ch.port1;
+  if (__h.cloud) ch.port1.postMessage({ mount: { on: true } });
 };
 // (a window of the app origin that isn't the frame's parent)
 __h.sibling = Object.assign(document.createElement("iframe"), { src: "/sibling" });
@@ -386,12 +397,17 @@ try {
     "{ turn: { id: 9, chat: 'c9', agent: 'bash', model: '', effort: '', prompt: 'hi' } }", "{ turn: { id: 9, chat: 'c9', agent: 'claude', model: '$(rm -rf ~)', effort: '', prompt: 'hi' } }",
     "{ result: { id: 1, content: [{ type: 'html', text: '<b>' }] } }", "{ terminal: { cmd: 'sh' } }", "{ steer: { turn: 1, text: 'x'.repeat((1 << 20) + 1) } }",
     // (values a string check by coercion would let through: an agent as a one-element array, a tool named null)
-    "{ turn: { id: 9, chat: 'c9', agent: ['codex'], model: '', effort: '', prompt: 'hi' } }", "{ grant: { tools: [{ name: null, description: '', inputSchema: {} }], instructions: '' } }"]) {
+    "{ turn: { id: 9, chat: 'c9', agent: ['codex'], model: '', effort: '', prompt: 'hi' } }", "{ grant: { tools: [{ name: null, description: '', inputSchema: {} }], instructions: '' } }",
+    // (a look: colours alone, each exactly one, under xterm's own names)
+    ...["{ light: 1, colors: C }", "{ light: true }", "{ light: true, colors: C, css: 'x' }", "{ light: true, colors: { ...C, background: 'url(https://x.example/)' } }", "{ light: true, colors: { ...C, foreground: '#fff; }' } }", "{ light: true, colors: { ...C, fontFamily: '#123456' } }", "{ light: true, colors: { background: '#ffffff' } }", "{ light: true, colors: ['#ffffff'] }"]
+      .map((l) => `{ look: ${l.replaceAll("C", "{ background: '#ffffff', foreground: '#111111', cursor: '#111111', selectionBackground: '#cccccc' }")} }`)]) {
     await ev(`__h.port.postMessage(${bad})`);
   }
-  await until(() => ev(`__h.log.filter((m) => m.refused).length >= ${refusedBefore + 17}`), 3000);
-  ok((await ev("__h.log.filter((m) => m.refused).length")) === refusedBefore + 17, "17 malformed messages: 17 refusals (an agent ['codex'] and a tool named null among them)", await ev("JSON.stringify(__h.log.filter((m) => m.refused))"));
+  await until(() => ev(`__h.log.filter((m) => m.refused).length >= ${refusedBefore + 25}`), 3000);
+  ok((await ev("__h.log.filter((m) => m.refused).length")) === refusedBefore + 25, "25 malformed messages: 25 refusals (an agent ['codex'] and a tool named null among them)", await ev("JSON.stringify(__h.log.filter((m) => m.refused))"));
   ok((await ev("__h.log.some((m) => m.event)")) === false && (await evalIn(F, "globalThis.__fake?.spawns?.length ?? 0")) === 0, "  ...and none acted on: no turn, no process");
+  const drawn = `(() => { const s = getComputedStyle(document.body); return [s.backgroundColor, s.color, getComputedStyle(document.getElementById("head")).display].join(" "); })()`;
+  ok((await evalIn(F, drawn)) === "rgb(14, 17, 22) rgb(230, 237, 243) flex" && !(await ev("__h.log.some((m) => m.dressed)")), "  ...nor a look: with none it has its own colours and head", await evalIn(F, drawn));
 
   // ---- a message's pictures: the port's rules again, in the frame
   const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", JPG = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD";
@@ -501,7 +517,7 @@ try {
   ok(await until(() => finished(50, "completed")), "a turn asking for thinking level minimal: completed");
   const info50 = JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.event?.turn === 50 && m.event.draft.type === 'turn_info').map((m) => m.event.draft))"));
   const a50 = JSON.parse(await evalIn(F, "JSON.stringify(__fake.spawns.findLast((s) => s.cmd.endsWith('/claude')).args)"));
-  ok(info50.length === 1 && !("effort" in info50[0]) && !a50.includes("--effort"), "  ...minimal isn't on Claude Code's command line, and the turn doesn't report it", { info50, effort: a50.includes("--effort") });
+  ok(!("effort" in info50[0]) && info50.length === 2 && info50[1].effort === "medium" && !a50.includes("--effort"), "  ...minimal isn't on Claude Code's command line, and the turn reports the level Claude Code says it runs at", { info50, effort: a50.includes("--effort") });
 
   // ---- Clear while a resumed Claude Code is still starting: the next message goes to a fresh session
   await turn(51, "k1", "high", "hello");
@@ -611,8 +627,16 @@ try {
   ok(await until(() => finished(75, "completed"), 5000), "  ...then one with neither, on the same thread: completed");
   const i74 = await infoOf(74), i75 = await infoOf(75);
   const sent75 = JSON.parse(await evalIn(G, "JSON.stringify(__fake.codexTurns.findLast((x) => x.text === 'again') ?? null)"));
-  ok(i74.length === 1 && i74[0].model === "beta" && i74[0].effort === "high" && sent75?.model === null && sent75?.effort === null && i75.length === 1 && i75[0].model === "beta" && i75[0].effort === "high",
-    "  ...no overrides sent, and it reports what the thread keeps (beta, high), not the catalog's default (alpha, medium)", { i74, i75, sent75 });
+  ok(i74.length === 1 && i74[0].model === "beta" && i74[0].effort === "high" && sent75?.model === "alpha" && sent75?.effort === "medium" && i75.length === 1 && i75[0].model === "alpha" && i75[0].effort === "medium",
+    "  ...it goes back to what Codex runs by default, as the menu says (alpha, medium), not on what the thread kept (beta, high)", { i74, i75, sent75 });
+  // ---- what an agent is told it runs as: with its first message, and after a change; not with each
+  const runs = async (text) => (JSON.parse(await evalIn(G, "JSON.stringify(__fake.runs)")).findLast((x) => x.text === text) ?? {}).says;
+  ok(await runs("hello") === "---\n[You run as Beta (beta), thinking level high.]" && await runs("again") === "---\n[You now run as Alpha (alpha), thinking level medium.]", "  ...and is told each time it's another", [await runs("hello"), await runs("again")]);
+  await codexTurn(740, "m1", "", "", "and again");
+  ok(await until(() => finished(740, "completed"), 5000) && await runs("and again") === undefined, "  ...and not when it's the same");
+  await turn(741, "m2", "high", "claude here"); await until(() => finished(741, "completed"), 5000);
+  await turn(742, "m2", "high", "claude there");
+  ok(await until(() => finished(742, "completed"), 5000) && await runs("claude here") === "---\n[You run as Opus 5.6 (claude-opus-5-6), thinking level high.]" && await runs("claude there") === undefined, "Claude Code is told the same way, once", await runs("claude here"));
 
   // ---- pictures given to Codex: a turn's, a steer's, and a refused steer's in the follow-up turn it goes in
   await ev(`__h.port.postMessage({ turn: { id: 78, chat: "p2", agent: "codex", model: "", effort: "", prompt: "wait", pictures: ${JSON.stringify([pic(1)])} } })`);
@@ -668,12 +692,12 @@ try {
 
   // ---- the guest's network: every connection its own token, as a subprotocol
   /** A fresh Agents page with Linux started by a turn that waits (`id`): the frame's context, and its network. */
-  const started = async (id, before = "") => {
+  const started = async (id, before = "", cloud = false) => {
     contexts.clear();
     await send("Page.navigate", { url: APP + "/agents/" });
     await until(() => ev("__h.hello.length > 0"));
     const X = await frameOf("/linux/frame");
-    await ev("__h.connect()");
+    await ev(`(__h.cloud = ${cloud}, __h.connect(), true)`);
     await until(() => ev("__h.log.some((m) => m.ready)"));
     if (before) await evalIn(X, `${before}; true`);
     relay.got.length = relay.open.length = 0;
@@ -724,6 +748,14 @@ try {
     k = await N.dial();
     ok(await N.saw(k, "closed") && relay.got.length === 0 && (await N.line()) === said && !(await finished(90)), `${what}: nothing is connected, and it says so`, [await N.line(), relay.got]);
   }
+  // (in the page's own panel, which has no network line: above the terminal, until it's connected again)
+  await ev(`__h.port.postMessage({ look: { light: true, colors: { background: "#ffffff", foreground: "#111111", cursor: "#111111", selectionBackground: "#cccccc" } } })`);
+  const above = () => evalIn(N.X, `(() => { const s = document.getElementById("status"); return s.checkVisibility() ? document.getElementById("say").textContent : null; })()`);
+  await until(() => ev("__h.log.some((m) => m.dressed)")); const quiet = await above();
+  site.answer = () => 500; k = await N.dial(); await N.saw(k, "closed");
+  const why = await above();
+  site.answer = (t) => t; k = await N.dial(); await N.saw(k, "got");
+  ok(quiet === null && why === "The relay token: HTTP 500." && await until(async () => (await above()) === null, 3000), "in the page's panel: said above the terminal, and gone once it's connected", [quiet, why, await above()]);
   // (the account turned off: by the site's answer at the next connection, or by the relay)
   site.answer = (t) => t;
   const outcome = (i) => ev(`JSON.stringify(__h.log.filter((m) => m.event?.turn === ${i}).map((m) => m.event.draft).slice(-2))`).then(JSON.parse);
@@ -933,6 +965,38 @@ try {
   k = await N.dial();
   ok(await N.saw(k, "got") && relay.got.length === 1 && relay.got[0].url === `/?t=acct_1.${site.made}.sig` && relay.got[0].offered.length === 0, "RELAY_BY_QUERY: the token in the address, no subprotocol", relay.got);
   ok(await evalIn(N.X, "__fake.spawns.findLast((s) => s.cmd.endsWith('/claude')).args.join(' ').includes('a few package servers (Debian, PyPI, npm, GitHub)')"), "RELAY_INSTALLS: the agents are told of the package servers");
+
+  // ---- My files at /cloud: mounted when the page offers it, each operation asked of the page
+  const mounts = () => evalIn(N.X, "__fake.mounts.filter((m) => m.at === '/cloud').length");
+  ok((await ev("__h.log.some((m) => m.mount?.can === true)")) && (await mounts()) === 0, "the frame says it can mount /cloud; not offered: not mounted");
+  await ev("__h.port.postMessage({ mount: { on: true } }); __h.port.postMessage({ mount: { on: true } })");
+  ok(await until(async () => (await mounts()) === 1) && (await evalIn(N.X, "__fake.mounts.find((m) => m.at === '/cloud').o.readOnly")) !== true, "offered while Linux runs: mounted, once");
+  // (what Linux asks of the file system, as the page gets it; the page's answers, as Linux gets them)
+  const fsop = (expr) => evalIn(N.X, `(async () => { const fs = __fake.mounts.findLast((m) => m.at === "/cloud").fs, enc = new TextEncoder(); try { return JSON.stringify(await (${expr})) ?? "done"; } catch (e) { return e.code + ": " + e.message; } })()`);
+  const asked = async (expr, answer) => { await ev(`(__h.log.length = 0, __h.file = ${answer}, true)`); const got = await fsop(expr); return { got, ops: JSON.parse(await ev(`JSON.stringify(__h.log.filter((m) => m.file).map((m) => [m.file.op, m.file.args, m.file.body ? [...m.file.body] : 0]))`)) }; };
+  let c = await asked(`fs.getattr("/My files/a.txt")`, `() => ({ value: { kind: "file", size: 3, mtime: 5000, ro: true } })`);
+  ok(c.got === JSON.stringify({ type: "file", mode: 0o444, size: 3, mtimeMs: 5000 }) && JSON.stringify(c.ops) === JSON.stringify([["stat", { path: "/cloud/My files/a.txt" }, 0]]), "a file's attributes: its path below /cloud asked; one that can't be changed is read only", c);
+  c = await asked(`fs.readdir("/")`, `() => ({ value: [{ name: "My files", folder: true }, { name: "x", folder: false }] })`);
+  ok(c.got === JSON.stringify([{ name: "My files", type: "dir" }, { name: "x", type: "file" }]) && c.ops[0][1].path === "/cloud", "a listing", c);
+  c = await asked(`(async () => { const f = await fs.open("/a", { read: true, write: false }); const b = await f.read(2, 1e9); await f.close(); return [[...b], "write" in f]; })()`, `(f) => (f.op === "open" ? { value: { h: 7 } } : f.op === "read" ? { bytes: new Uint8Array([1, 2]) } : { value: null })`);
+  ok(c.got === "[[1,2],false]" && JSON.stringify(c.ops) === JSON.stringify([["open", { path: "/cloud/a", write: false, trunc: false }, 0], ["read", { h: 7, pos: 2, max: 4 << 20 }, 0], ["close", { h: 7 }, 0]]), "opened to read: read a part at a time, closed, and it can't be written", c);
+  c = await asked(`(async () => { const f = await fs.create("/a", 0o644); const n = await f.write(4, new Uint8Array([9, 8, 7]).subarray(1)); await f.setattr({ size: 2 }); await f.setattr({ mode: 0o600, mtimeMs: 1 }); await f.fsync(); return n; })()`, `(f) => ({ value: f.op === "create" ? { h: 8 } : null })`);
+  ok(c.got === "2" && JSON.stringify(c.ops) === JSON.stringify([["create", { path: "/cloud/a" }, 0], ["write", { h: 8, pos: 4 }, [8, 7]], ["size", { h: 8, size: 2 }, 0], ["sync", { h: 8 }, 0]]), "made and written: only those bytes, its size, its fsync; a mode or a time asks nothing", c);
+  c = await asked(`(async () => { await fs.mkdir("/d", 0o755); await fs.rename("/a", "/d/b"); await fs.remove("/d/b", false); await fs.setattr("/c", { size: 0 }); })()`, `() => ({ value: null })`);
+  ok(JSON.stringify(c.ops.map((o) => [o[0], ...Object.values(o[1])])) === JSON.stringify([["mkdir", "/cloud/d"], ["rename", "/cloud/a", "/cloud/d/b"], ["remove", "/cloud/d/b"], ["truncate", "/cloud/c", 0]]), "folders and names", c);
+  c = await asked(`fs.getattr("/gone")`, `() => ({ code: "ENOENT", message: "no such file" })`);
+  ok(c.got === "ENOENT: no such file", "the page's error is Linux's, by its name", c);
+  // (answers the frame doesn't take: refused, and the operation still waits for a good one)
+  await ev(`(__h.log.length = 0, __h.file = (f) => { for (const bad of [{ id: f.id }, { id: f.id, value: 1, bytes: new Uint8Array(1) }, { id: f.id, code: "no such", message: "" }, { id: f.id, bytes: "text" }]) __h.port.postMessage({ filed: bad }); return { value: { kind: "folder", size: 0, mtime: 1 } }; }, true)`);
+  ok(/"dir"/.test(await fsop(`fs.getattr("/x")`)) && (await until(async () => (await ev("__h.log.filter((m) => m.refused?.why === 'malformed filed').length")) === 4)), "malformed answers: refused, one by one");
+  await ev("__h.port.postMessage({ mount: { on: false } })");
+  c = await asked(`fs.getattr("/x")`, "() => ({ value: 1 })");
+  ok(/^EACCES/.test(c.got) && !c.ops.length, "no longer offered: refused in the frame, the page not asked", c);
+  // (offered before Linux starts: there before the agent does; one that can't be mounted keeps no agent from starting)
+  N = await started(99, "", true);
+  ok(await until(() => steerOn(99)) && (await mounts()) === 1, "offered before Linux starts: mounted as it starts");
+  N = await started(100, "globalThis.__noMount = true", true);
+  ok(await until(() => steerOn(100)) && (await mounts()) === 0 && (await evalIn(N.X, "__fake.refused")) === 1, "a Linux that can't mount it: the agent works without");
   code = failures ? 1 : 0;
 } catch (e) {
   console.log("FAIL " + (e?.stack ?? e));

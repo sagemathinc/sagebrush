@@ -34,7 +34,7 @@ export type Became = { state: "started" | "starting" | "queued" | "stopped" | "u
 export type Received = Became | { no: keyof typeof NO } | { later: keyof typeof LATER };
 /** What became of one here: over (ok, no), there (and waiting: queued), or waiting here (why; all: so does all else that goes there). */
 type Over = { ok: true; ago?: number } | { no: string; /** nor is that known */ unsure?: true };
-type End = Over | { there: true; queued: boolean } | { later: string; all?: true };
+type End = Over | { there: true; queued: boolean } | { later: string; all?: true; order?: true };
 
 /** agents named in one answer */
 export const PAGE = 200;
@@ -111,11 +111,14 @@ export function openAway(c: Core, others: Others | undefined) {
   }
 
   // ---- what waits
-  /** Those whose host was taken out, which couldn't be written yet: over all the same, also if it's let in again. */
-  const cut = new Set<string>(), parted = (m: Held) => cut.has(m.id) || !isOther(m.host!);
+  /** Those whose host was taken out, or that were stopped there, which couldn't be written yet: over all the same, also if
+   *  that host is let in again. */
+  const cut = new Map<string, Over & { no: string }>(), parted = (m: Held) => cut.has(m.id) || !isOther(m.host!);
   const held = (id: string) => c.state().held.filter((m) => m.host === id && !m.over && !cut.has(m.id)), still = (m: Held) => c.state().held.find((x) => x.id === m.id && !x.over), pairOf = (m: Held) => `${m.from}>${m.to}@${m.host}`;
   /** Those that went and aren't there, by an answer since this host started: known to wait here only. */
   const back = new Set<string>();
+  /** A retry may ask about the same message as a reconnect. An answer that it isn't there must be about the latest attempt. */
+  const attempts = new Map<string, { pending: boolean }>();
   /** It may be there: its answer didn't come. */
   const maybe = (m: Held) => !!m.went && !m.there && !back.has(m.id);
   const change = (ids: Set<string>, to: Partial<Held>) => { const st = c.state(); c.commit({ ...st, held: st.held.map((m) => (ids.has(m.id) ? { ...m, ...to } : m)) }); };
@@ -125,13 +128,20 @@ export function openAway(c: Core, others: Others | undefined) {
   /** One is over. False: that can't be written, so it isn't yet. */
   function over(m: Held, r: Over): boolean {
     if (!still(m)) return true;
-    const st = c.state(), at = `@${m.to}@${placeNow(m.host!) ?? m.place ?? "a host that's gone"}`, how = "no" in r && r.unsure ? "may not have been delivered" : "wasn't delivered";
+    const st = { ...c.state() }, at = `@${m.to}@${placeNow(m.host!) ?? m.place ?? "a host that's gone"}`, how = "no" in r && r.unsure ? "may not have been delivered" : "wasn't delivered";
     // (its sender went on: the person is told, in its conversation, and it's kept till they are)
     const t = c.mask(m).text.replace(/\s+/g, " ").trim(), line = "ok" in r || ends.has(m.id) ? "" : `The message from @${m.from} to ${at} ${how}: ${r.no} It began: ${JSON.stringify(t.length > 80 ? `${t.slice(0, 80)}…` : t)}`;
     // (known as sent before it's no longer held: a retry never finds neither)
-    if ("ok" in r && r.ago !== undefined && r.ago < SAME_MS) { c.sends.set(c.keyOf(m), { id: m.id, at: now() - r.ago, state: "delivered", n: 0 }); c.keepRates(); }
+    if ("ok" in r && r.ago !== undefined && r.ago < SAME_MS) {
+      const key = c.keyOf(m), sent = { id: m.id, at: now() - r.ago, state: "delivered" as const, n: 0 };
+      c.sends.set(key, sent);
+      // If only the history write failed, keep the receipt in the same write that removes the message.
+      // keepRates also forgets expired receipts; once it succeeds it has them all.
+      if (c.keepRates()) delete st.sentAway;
+      else st.sentAway = { ...Object.fromEntries(Object.entries(st.sentAway ?? {}).filter(([k]) => c.sends.has(k))), [key]: sent };
+    }
     try { c.commit({ ...st, held: line ? st.held.map((x) => (x.id === m.id ? { ...x, over: line } : x)) : st.held.filter((x) => x.id !== m.id) }); } catch (e) { log(`[messages] what became of ${m.id} couldn't be recorded (${(e as Error).message})`); if ("ok" in r) tell(m.id, r); return false; }
-    back.delete(m.id); soon.delete(m.id);
+    back.delete(m.id); soon.delete(m.id); attempts.delete(m.id);
     if ("ok" in r) { tell(m.id, r); return true; }
     log(`[messages] ${m.id} from @${m.from} to ${at} ${how}: ${r.no}`);
     if (line) say(m.id, false); else tell(m.id, r);
@@ -154,7 +164,7 @@ export function openAway(c: Core, others: Others | undefined) {
   function settle(m: Held, x: any): End | null {
     const st = x?.state;
     if (st === "started") { const r = { ok: true as const, ...(Number.isFinite(x.ago) && x.ago >= 0 ? { ago: x.ago as number } : {}) }; over(m, r); return r; }
-    if (st === "stopped") { const r = { no: `the person stopped @${m.to} before it got to it.` }; over(m, r); return r; }
+    if (st === "stopped") { const r = { no: `the person stopped @${m.to} before it got to it.` }; cut.set(m.id, r); discard(m); return r; }
     if (st !== "queued" && st !== "starting") return null;
     if (st === "starting") askSoon(m);
     if (!still(m)?.there) try { change(new Set([m.id]), { there: true }); } catch (e) { log(`[messages] ${m.id}: ${(e as Error).message}`); }
@@ -163,9 +173,13 @@ export function openAway(c: Core, others: Others | undefined) {
   /** Ask a host what became of these. False: it can't say now. */
   async function ask(id: string, l: Held[]): Promise<boolean> {
     for (let i = 0; i < l.length; i += ASK_MAX) {
-      const part = l.slice(i, i + ASK_MAX), got = (await others!.call(id, "peer.became", { messages: part.map((m) => ({ id: m.id, to: m.to })) }, CALL_MS)).result?.states;
+      const part = l.slice(i, i + ASK_MAX);
+      // "It isn't here" counts only if we asked after the latest send finished. A send in progress
+      // when we asked (null) may have arrived since, even if its answer has come by now.
+      const sent = part.map((m) => { const a = attempts.get(m.id); return a?.pending ? null : a; });
+      const got = (await others!.call(id, "peer.became", { messages: part.map((m) => ({ id: m.id, to: m.to })) }, CALL_MS)).result?.states;
       if (!Array.isArray(got) || got.length !== part.length) return false;
-      const lost = part.filter((m, k) => got[k] === null && still(m));
+      const lost = part.filter((m, k) => got[k] === null && sent[k] === attempts.get(m.id) && still(m));
       if (lost.length) { try { if (lost.some((m) => still(m)!.there)) change(new Set(lost.map((m) => m.id)), { there: undefined }); } catch (e) { log(`[messages] ${(e as Error).message}`); return false; } for (const m of lost) back.add(m.id); }
       part.forEach((m, k) => { if (got[k] && still(m)) settle(still(m)!, got[k]); });
     }
@@ -184,11 +198,19 @@ export function openAway(c: Core, others: Others | undefined) {
     if (late(m)) return end({ no: "its deadline passed." });
     const both = shared(id, m.to, tags());
     if (!both.length) return end({ no: `no agent @${m.to} there shares a tag with @${m.from} any more.` });
+    // (in the order they were sent)
+    const first = held(id).find((x) => !x.there && pairOf(x) === pairOf(m!));
+    if (first && first.id !== m.id) return { later: LATER.order, order: true };
     // (…and on disk that it went, before it does)
     if (!m.went) try { change(new Set([m.id]), { went: true }); m = still(m)!; } catch (e) { return { later: `it couldn't be kept on this host (${(e as Error).message})`, all: true }; }
     const pair = pairOf(m), before = held(id).filter((x) => x.there && pairOf(x) === pair).at(-1);
     back.delete(m.id);
-    const r = await others!.call(id, "peer.message", { id: m.id, from: m.from, tags: both.map((t) => tagAs(id, t)), to: m.to, text: c.mask(m).text, ...(before ? { after: before.id } : {}) }, Math.min(CALL_MS, (m.expires ?? Infinity) - now())), x = r.result;
+    const attempt = { pending: true };
+    attempts.set(m.id, attempt);
+    let r: Reply;
+    try { r = await others!.call(id, "peer.message", { id: m.id, from: m.from, tags: both.map((t) => tagAs(id, t)), to: m.to, text: c.mask(m).text, ...(before ? { after: before.id } : {}) }, Math.min(CALL_MS, (m.expires ?? Infinity) - now())); }
+    finally { attempt.pending = false; }
+    const x = r.result;
     if (!still(m)) return { no: "it isn't held any more." };
     const is = settle(m, x);
     if (is) return is;
@@ -201,7 +223,7 @@ export function openAway(c: Core, others: Others | undefined) {
       if (!still(m)) return { no: "it isn't held any more." };
     }
     if (typeof x?.no === "string") { back.add(m.id); return end({ no: `${place} didn't take it: ${oneOf(NO, x.no) ?? "it gave no reason"}.` }); }
-    if (typeof x?.later === "string") { back.add(m.id); return { later: `on ${place}, ${oneOf(LATER, x.later) ?? "it can't be taken now"}`, ...(x.later === "paused" || x.later === "many" ? { all: true as const } : {}), ...(x.later === "order" ? { order: true } : {}) }; }
+    if (typeof x?.later === "string") { back.add(m.id); return { later: `on ${place}, ${oneOf(LATER, x.later) ?? "it can't be taken now"}`, ...(x.later === "paused" || x.later === "many" ? { all: true as const } : {}), ...(x.later === "order" ? { order: true as const } : {}) }; }
     if (r.error?.code === ERR.LATE) { back.add(m.id); if (late(m)) return end({ no: "its deadline passed." }); }
     return r.closed || !connected(id) ? away : { later: `${place} couldn't take it now` };
   }
@@ -216,9 +238,9 @@ export function openAway(c: Core, others: Others | undefined) {
       const m = held(id).find((x) => !x.there && !off.has(pairOf(x)));
       if (!m) break;
       // (one of which it can't say whether it has it)
-      const r: End & { order?: boolean } = maybe(m) ? { later: `${place} can't say now whether it has it` } : await give(id, m);
+      const r: End = maybe(m) ? { later: `${place} can't say now whether it has it` } : await give(id, m);
       // (one before it is gone from the queue there: that one goes first)
-      if (r.order && !again.has(m.id)) { again.add(m.id); if (await ask(id, held(id).filter((x) => x.there && pairOf(x) === pairOf(m)))) continue; }
+      if ("later" in r && r.order && !again.has(m.id)) { again.add(m.id); if (await ask(id, held(id).filter((x) => x.there && pairOf(x) === pairOf(m)))) continue; }
       if ("later" in r) { if (r.all) all = r.later; else off.set(pairOf(m), r.later); }
       if (!("no" in r) || !still(m)) tell(m.id, r);
     }
@@ -235,11 +257,20 @@ export function openAway(c: Core, others: Others | undefined) {
     return w.run;
   }
   const goAll = (first: boolean) => { if (c.state().held.some((m) => m.over || (m.host && parted(m)))) hostsChanged(); return Promise.all([...new Set(c.state().held.flatMap((m) => m.host ?? []))].filter(isOther).map((id) => go(id, first))); };
+  function discard(m: Held) {
+    const r = cut.get(m.id) ?? { no: "that host doesn't work with this one any more.", ...(m.there || maybe(m) ? { unsure: true as const } : {}) };
+    cut.set(m.id, r);
+    if (over(m, r)) cut.delete(m.id);
+  }
+  /** The first chance to record an unlink may be a reconnect, or shutdown while still offline. */
+  function retryCuts() {
+    if (cut.size) for (const m of c.state().held) if (!m.over && cut.has(m.id)) discard(m);
+  }
   /** Which hosts work with this one may have changed: what waits for one that doesn't is over. (And at the start, and now and
    *  then: what couldn't be written, or said, before.) */
   function hostsChanged() {
     for (const m of c.state().held) if (m.over) say(m.id, true);
-    for (const m of c.state().held) if (m.host && !m.over && parted(m)) { cut.add(m.id); if (over(m, { no: "that host doesn't work with this one any more.", ...(m.there || maybe(m) ? { unsure: true as const } : {}) })) cut.delete(m.id); }
+    for (const m of c.state().held) if (m.host && !m.over && parted(m)) discard(m);
     const st = c.state(), gone = Object.keys(st.away ?? {}).filter((id) => !isOther(id));
     if (gone.length) try { c.commit({ ...st, away: Object.fromEntries(Object.entries(st.away!).filter(([id]) => !gone.includes(id))) }); } catch (e) { log(`[messages] ${(e as Error).message}`); }
   }
@@ -279,7 +310,10 @@ export function openAway(c: Core, others: Others | undefined) {
       if (expires !== undefined && expires < now()) return `Not sent: the ${mins} minutes it's good for were over before ${place} said who's there.`;
       const g = c.guard({ key: me.handle, shown: me.handle }, { key: `${handle}@${id}`, shown: to.slice(1) }, text, fromConversation);
       if ("no" in g) return `Not sent: ${g.no}`;
+      // (what's over is on disk as that before a later one is: else a restart would send it after that one)
+      retryCuts();
       const st = c.state();
+      if (st.held.some((x) => x.host === id && cut.has(x.id))) return "Not sent: it couldn't be held (this host's disk can't be written now).";
       if (st.held.length >= MAX_HELD) return `Not sent: ${MAX_HELD} messages wait already; wait for the person.`;
       const m = c.mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(expires !== undefined ? { expires } : {}), ...(connected(id) && !st.paused ? { went: true as const } : {}) });
       // (on disk before it goes: whatever stops this host now, it goes on from there)
@@ -357,9 +391,10 @@ export function openAway(c: Core, others: Others | undefined) {
   }
 
   return {
-    reachable, send, sharing, receive, became, hostsChanged, placeNow,
+    reachable, send, sharing, receive, became, hostsChanged, retryCuts, placeNow,
     /** connected to another host (again): who's there, and what's held for it goes */
     async met(id: string) {
+      retryCuts();
       for (const k of [...asked.keys()]) if (k.startsWith(`${id} `)) asked.delete(k);
       const tags = [...new Set(Object.values(c.state().agents).flatMap((e) => e.tags))];
       if (tags.length) await askAway(id, tags);

@@ -1,0 +1,372 @@
+vector(F,[0]) == ZZ['x'](0) => False
+(GF(2)^1) in (GF(2)^2) => False
+O(t^2) in F['x'] => True
+matrix(GF(4,prefix='t'),[[1]]) == GF(16)(1) => False
+GF(2)['x']('1<2') => 1
+K('1<2') => 1
+MatrixSpace(F,1,2)({(0,1):4}).list() => [0, 4]
+vector(Zmod(4),[2]).outer_product(vector(GF(2),[1])).list() => [0]
+matrix(K,[[1]]) == matrix(GF(8),[[1]]) => False
+(x-x)(identity_matrix(F,2))^0 => [1 0] | [0 1]
+GF(5,modulus=x-2).gen() => 2
+(L.gen(0)+U.gen(1)).parent().dimension() => 2
+matrix(F,matrix(ZZ,0,1)).dimensions() => (0, 1)
+GF(9).has_coerce_map_from(Zmod(6)) => True
+F.coerce_map_from(ZZ) is None => False
+GF(7,impl='givaro') == GF(7) => False
+matrix(Zmod(2),[[1]]).augment(matrix(Zmod(1),[[0]])).list() => [1, 0]
+vector(Zmod(4),[1]) in Zmod(6)^1 => True
+vector(GF(2),[1]).outer_product(vector(GF(9),[1])) => TypeError
+x.divides(K(0)) => TypeError
+(x-x).divides(x) => False
+K(1)+Mod(1,4) => 0
+vector(F,[0]) == Fx(0) => False
+vector(ZZ,[0]) == Px(0) => False
+vector(F,[0]) == Px.fraction_field()(0) => False
+vector(F,[0]) != Px(0) => True
+Px(0) == vector(F,[0]) => False
+Px(0) == vector(ZZ,[0]) => False
+vector(F,[0]) == GF(7)(0) => False
+vector(F,[]) == Px(0) => False
+matrix(F,1,2) == Px(0) => False
+matrix(F,1,2) == F(0) => False
+matrix(ZZ,1,2) == Px(0) => False
+matrix(RR,1,2) == RR(0) => False
+(GF(2)^2) in (GF(4)^4) => False
+[1,2] in F^2 => False
+(F^2).subspace([[1,0]]) in F^5 => False
+O(t^2) in Fx => True
+1+O(t^2) in Fx => True
+t+O(t^5) in Fx => True
+t in Fx => True
+O(t^0) in Fx => True
+u in Fx => False
+O(z^2) in Fx => True
+O(z^2) in ZZ['x'] => True
+O(u^2) in QQ['x'] => True
+1+u+O(u^2) in QQ['x'] => True
+O(t^2) in GF(25)['x'] => True
+O(t^2) in ZZ['x'] => True
+Fx(1+O(t^2)) == 1+O(t^2) => True
+O(t^2) == x => False
+O(u^2) in QQ => False
+matrix(A4,[[1]]) == L(1) => False
+matrix(A4,[[0]]) == L(0) => False
+matrix(A4,[[1]]) == L(0) => False
+matrix(K,[[1]]) == E(1) => True
+matrix(K,[[1]]) == matrix(E,[[1]]) => True
+matrix(B4,[[1]]) == B4(1) => True
+A4(1) == L(1) => True
+B4(1) == GF(8,'c')(1) => False
+vector(K,[1]) == vector(E,[1]) => True
+vector(K,[1]) + vector(E,[1]) => (0)
+matrix(K,[[1]]) + matrix(E,[[1]]) => [0]
+matrix(K,[[1]]) * matrix(E,[[1]]) => [1]
+matrix(K,[[1]]) + E(1) => [0]
+matrix(K,[[1]]) * E(1) => [1]
+matrix(A4,[[1]]) + L(1) => TypeError
+matrix(A4,[[1]]) * L(1) => TypeError
+K['x'](1) == L['x'](1) => True
+GF(2)['x']('2<1') => 0
+GF(2)['x']('1==1') => 1
+GF(2)['x']('1>2') => 0
+GF(2)['x']('1<=2') => 1
+GF(2)['x']('x<x^2') => 1
+GF(5)['x']('3>=8') => 0
+GF(5)['x']('1<2<3') => SyntaxError
+GF(5)['x']('(1<2)+3') => SyntaxError
+GF(5)['x']('x*(1<2)') => SyntaxError
+GF(5)['x']('not 1') => TypeError
+GF(5)['x']('True') => TypeError
+GF(5)['x']('1 and 2') => TypeError
+GF(5)['x']('[1,2]') => SyntaxError
+GF(5)['x']('1,2') => SyntaxError
+ZZ['x']('1<2') => 1
+K('2<1') => 0
+K('a==1') => 0
+K('(1<2)+a') => a + 1
+G('1<2') => 1
+Zmod(6)('1<2') => TypeError
+GF(9,'b')('3==0') => 0
+GF(2^20,'b')('1<2') => 1
+GF(2^20,'b')('2<1') => 0
+K['y']('1<2') => 1
+K['y']('a<y') => 1
+K['y']('a==a') => 1
+MatrixSpace(F,2,2)({(0,1):4,(1,0):7}).list() => [0, 4, 2, 0]
+MatrixSpace(F,2,2)({}).list() => [0, 0, 0, 0]
+MatrixSpace(F,1,2)({(0,5):4}).list() => IndexError
+MatrixSpace(F,1,2)({(-1,-1):4}).list() => [0, 4]
+MatrixSpace(F,1,1)({(0,0):4}).list() => [4]
+MatrixSpace(F,1,2)({0:4, 1:3}).list() => TypeError
+MatrixSpace(F,1,2)({0:4}).list() => TypeError
+MatrixSpace(F,1,2)({(0,1):1/2}).list() => [0, 3]
+MatrixSpace(F,1,2)({(0,1):1/5}).list() => ZeroDivisionError
+MatrixSpace(K,1,2)({(0,1):K.gen()}).list() => [0, a]
+MatrixSpace(Zmod(6),1,2)({(0,1):4}).list() => [0, 4]
+MatrixSpace(RR,1,2)({(0,1):4}).list() => [0.000000000000000, 4.00000000000000]
+MatrixSpace(RDF,1,2)({(0,1):4}).list() => [0.0, 4.0]
+MatrixSpace(QQbar,1,2)({(0,1):4}).list() => [0, 4]
+MatrixSpace(QuadraticField(2),1,2)({(0,1):4}).list() => [0, 4]
+MatrixSpace(F,1,2,sparse=True)({(0,1):4}).list() => [0, 4]
+matrix(F,{(0,1):4}).list() => [0, 4]
+matrix(F,1,2,{(0,2):4}) => IndexError
+MatrixSpace(F,2,2)({(0,0):1,(0,1):1,(1,0):1,(1,1):1}).list() => [1, 1, 1, 1]
+MatrixSpace(GF(2),2,2)({(0,1):1}).list() => [0, 1, 0, 0]
+MatrixSpace(GF(2),2,2)({(0,1):3}).list() => [0, 1, 0, 0]
+vector(F,4,{1:4}) => (0, 4, 0, 0)
+matrix(F,matrix(ZZ,0,3)).dimensions() => (0, 3)
+matrix(F,matrix(QQ,0,3)).dimensions() => (0, 3)
+matrix(K,matrix(ZZ,0,3)).dimensions() => (0, 3)
+matrix(RR,matrix(ZZ,0,3)).dimensions() => (0, 3)
+matrix(F,matrix(Qp(5),0,3)).dimensions() => (0, 3)
+matrix(ZZ,0,3).change_ring(F).dimensions() => (0, 3)
+matrix(QQbar,matrix(ZZ,0,3)).dimensions() => (0, 3)
+def_(vector(Zmod(4),[2]).outer_product(vector(GF(2),[1]))) => ([0], Finite Field of size 2)
+def_(vector(Zmod(4),[3,2]).outer_product(vector(Zmod(6),[1,5]))) => ([1, 1, 0, 0], Ring of integers modulo 2)
+def_(vector(Zmod(6),[5]).outer_product(vector(Zmod(4),[3]))) => ([1], Ring of integers modulo 2)
+def_(vector(GF(2),[1]).outer_product(vector(Zmod(4),[3]))) => ([1], Finite Field of size 2)
+def_(vector(F,[3]).outer_product(vector(QQ,[7]))) => TypeError
+def_(vector(F,[3]).outer_product(vector(GF(7),[1]))) => TypeError
+def_(vector(GF(2),[1]).outer_product(vector(GF(9),[1]))) => TypeError
+def_(vector(GF(2),[1]).outer_product(vector(K,[K.gen()]))) => ([z2], Finite Field in z2 of size 2^2)
+def_(vector(K,[1]).outer_product(vector(GF(16),[1]))) => ([1], Finite Field in z4 of size 2^4)
+def_(vector(K,[1]).outer_product(vector(GF(8),[1]))) => ([1], Finite Field in z6 of size 2^6)
+def_(vector(RR,[1]).outer_product(vector(RDF,[2]))) => ([2.00000000000000], Real Field with 53 bits of precision)
+def_(vector(F,[2]).outer_product(vector(F['x'],[3]))) => ([1], Univariate Polynomial Ring in x over Finite Field of size 5)
+def_(vector(F,[2]).outer_product(vector(SR,[3]))) => TypeError
+def_(vector(F,[2]).outer_product(vector(RR,[3]))) => TypeError
+def_(vector(AA,[2]).outer_product(vector(QQbar,[3]))) => ([6], Algebraic Field)
+def_(vector(F,[]).outer_product(vector(GF(7),[]))) => TypeError
+vector(F,[1,2]).outer_product([1,2]) => AttributeError
+def_(matrix(Zmod(4),[[2]]).augment(matrix(GF(2),[[1]]))) => ([0, 1], Finite Field of size 2)
+def_(matrix(Zmod(2),[[1]]).augment(matrix(Zmod(1),[[0]]))) => ([1, 0], Ring of integers modulo 2)
+def_(matrix(Zmod(3),[[1]]).augment(matrix(Zmod(1),[[0]]))) => ([0, 0], Ring of integers modulo 1)
+def_(matrix(GF(2),[[1]]).augment(matrix(QQ,[[1/2]]))) => ZeroDivisionError
+GF(2)['s']('s<1') => 0
+GF(2)['s']('1<2') => 1
+GF(2)['s']('1/2>1/3') => 1
+GF(2)['s']('8==0') => 0
+GF(2)['s']('4/2==2') => 1
+GF(2)['s']('s*(1<2)') => SyntaxError
+GF(2)['s']('1=2') => 0
+GF(2)['s']('-1==7') => 0
+GF(2)['s']('1/2+s<s') => TypeError
+GF(2)['s']('1!=1') => 0
+GF(5)['s']('1/2<1') => 1
+GF(5)['s']('0<s<2*s') => SyntaxError
+GF(5)['s']('(1<2)+1') => SyntaxError
+GF(5)['s']('s=s') => 1
+GF(5)['s']('5/2<3') => 1
+GF(5)['s']('1/2==1/2+0*s') => TypeError
+GF(7)['s']('1/2<1') => 1
+GF(7)['s']('s<1/2') => TypeError
+GF(7)['s']('s==1') => 0
+GF(7)['s']('s*(1<2)') => SyntaxError
+GF(7)['s']('1=2') => 0
+GF(7)['s']('3^(-1)<1') => 1
+GF(7)['s']('1/7==1/7') => 1
+GF(4,'a')['s']('s<=s') => 1
+GF(4,'a')['s']('1/2<1') => 1
+GF(4,'a')['s']('s<1/2') => TypeError
+GF(4,'a')['s']('1/3==3') => 0
+GF(4,'a')['s']('(1<2)') => SyntaxError
+GF(4,'a')['s']('1==1==1') => SyntaxError
+GF(4,'a')['s']('1<2+1') => 1
+GF(4,'a')['s']('5/2<3') => 1
+GF(4,'a')['s']('1/5==1') => 0
+GF(4,'a')['s']('a<a+1') => 1
+GF(4,'a')['s']('a==1') => 0
+GF(4,'a')['s']('a==s') => 0
+GF(4,'s')('s<1') => 0
+GF(4,'s')('1<2') => 1
+GF(4,'s')('1/2<1') => 1
+GF(4,'s')('1/2<s') => TypeError
+GF(4,'s')('8==0') => 0
+GF(4,'s')('1/3==3') => 0
+GF(4,'s')('(1<2)') => 1
+GF(4,'s')('1<2+1') => 1
+GF(4,'s')('3^(-1)<1') => 1
+GF(4,'s')('1/2+s<s') => TypeError
+GF(4,'s')('1/5==1') => 0
+GF(4,'s')('1<') => SyntaxError
+GF(9,'s')('1/2>1/3') => 1
+GF(9,'s')('s<1/2') => TypeError
+GF(9,'s')('s!=1/3') => 1
+GF(9,'s')('1<2+1') => 1
+GF(9,'s')('3^(-1)==1/3') => 1
+GF(9,'s')('s*0==8') => 0
+GF(9,'s')('1/2+s<s') => TypeError
+GF(9,'s')('2^3<9') => 1
+GF(5^8,'s')('1/2<1') => 1
+GF(5^8,'s')('s-s==0') => 1
+GF(5^8,'s')('3^(-1)<1') => 1
+GF(5^8,'s')('1/2==1/2+0*s') => TypeError
+GF(5^8,'s')('1/5==s') => 0
+GF(2^17,'s')('1<2') => 1
+GF(2^17,'s')('1/2<1') => 1
+GF(2^17,'s')('1/2<s') => TypeError
+GF(2^17,'s')('7<s') => 1
+GF(2^17,'s')('9==1') => 0
+GF(2^17,'s')('4/2==2') => 1
+GF(2^17,'s')('s*(1<2)') => s
+GF(2^17,'s')('1<2+1') => 1
+GF(2^17,'s')('3^(-1)<1') => 1
+GF(2^17,'s')('1/2+s<s') => TypeError
+e(L.gen(0)+U.gen(1)) => ((1, 1, 0), 2, [ | (1, 0, 0), | (0, 1, 0) | ])
+e(U.gen(1)+L.gen(0)) => ((1, 1, 0), 2, [ | (1, 0, 0), | (0, 1, 0) | ])
+e(L.gen(0)+L.gen(0)) => ((2, 0, 0), 1, [ | (1, 0, 0) | ])
+e(L.gen(0)-U.gen(1)) => ((1, 4, 0), 2, [ | (1, 0, 0), | (0, 1, 0) | ])
+e(U.gen(1)-L.gen(0)) => ((4, 1, 0), 2, [ | (1, 0, 0), | (0, 1, 0) | ])
+e(L.gen(0)+L2.gen(0)) => ((1, 0, 1), 2, [ | (1, 0, 0), | (0, 0, 1) | ])
+e(L.gen(0)-L2.gen(0)) => ((1, 0, 4), 2, [ | (1, 0, 0), | (0, 0, 1) | ])
+e(L.gen(0)+vector(GF(25),[1,0,0])) => ((2, 0, 0), 3, [ | (1, 0, 0), | (0, 1, 0), | (0, 0, 1) | ])
+e(L.gen(0)+W.gen(0)) => ((2, 1, 0), 2, [ | (1, 1, 0), | (0, 1, 0) | ])
+e(W.gen(0)+L.gen(0)) => ((2, 1, 0), 2, [ | (1, 1, 0), | (0, 1, 0) | ])
+e(L.gen(0)+L3.gen(0)) => ((1, 1, 0), 2, [ | (1, 0, 0), | (0, 1, 0) | ])
+e(L.zero()+U.gen(1)) => ((0, 1, 0), 2, [ | (1, 0, 0), | (0, 1, 0) | ])
+e(sum([L.gen(0),U.gen(1)])) => ((1, 1, 0), 2, [ | (1, 0, 0), | (0, 1, 0) | ])
+e(L.gen(0)*2) => ((2, 0, 0), 1, [ | (1, 0, 0) | ])
+e(L.gen(0)+L.gen(0)-U.gen(1)) => ((2, 4, 0), 2, [ | (1, 0, 0), | (0, 1, 0) | ])
+L.gen(0)+(F^2).gen(0) => TypeError
+e(((GF(2)^2).subspace([[1,0]])).gen(0)+((GF(4)^2).subspace([[0,1]])).gen(0)) => ((1, 1), 2, [ | (1, 0), | (0, 1) | ])
+r(L.gen(0)+X.gen(0)) => Vector space of degree 3 and dimension 3 over Finite Field of size 5 | Basis matrix: | [1 0 0] | [0 1 0] | [0 0 1]
+r(L2.gen(0)+U.gen(0)) => Vector space of degree 3 and dimension 3 over Finite Field of size 5 | User basis matrix: | [1 0 0] | [0 1 0] | [0 0 1]
+r(U.gen(0)+L2.gen(0)) => Vector space of degree 3 and dimension 3 over Finite Field of size 5 | User basis matrix: | [1 0 0] | [0 1 0] | [0 0 1]
+r(W.gen(0)+L2.gen(0)) => Vector space of degree 3 and dimension 3 over Finite Field of size 5 | User basis matrix: | [1 0 0] | [0 1 0] | [0 0 1]
+r(L.gen(0)+L2.gen(0)) => Vector space of degree 3 and dimension 2 over Finite Field of size 5 | User basis matrix: | [1 0 0] | [0 0 1]
+r(X.gen(0)+L.gen(0)) => Vector space of degree 3 and dimension 3 over Finite Field of size 5 | Basis matrix: | [1 0 0] | [0 1 0] | [0 0 1]
+X0 in ZZ['x'] => True
+X3 in ZZ['x'] => True
+X7 in ZZ['x'] => True
+X10 in ZZ['x'] => True
+X14 in ZZ['x'] => True
+X18 in ZZ['x'] => False
+X0 in QQ['x'] => True
+X3 in QQ['x'] => True
+X13 in QQ['x'] => True
+X3 in GF(5)['x'] => True
+X6 in GF(5)['x'] => True
+X16 in GF(5)['x'] => True
+X4 in GF(25,'b')['x'] => True
+X8 in GF(25,'b')['x'] => True
+X23 in GF(25,'b')['x'] => True
+X5 in GF(7)['x'] => True
+X3 in Zmod(6)['x'] => True
+X16 in Zmod(6)['x'] => False
+X1 in RR['x'] => True
+X4 in RR['x'] => True
+X14 in RR['x'] => True
+X1 in CC['x'] => True
+X4 in CC['x'] => True
+X14 in CC['x'] => True
+X0 in RDF['x'] => True
+X4 in RDF['x'] => True
+X14 in RDF['x'] => True
+X0 in AA['x'] => True
+X4 in AA['x'] => True
+X23 in AA['x'] => False
+X0 in QuadraticField(2)['x'] => True
+X3 in QuadraticField(2)['x'] => True
+X13 in QuadraticField(2)['x'] => True
+X18 in GF(5)['x,y'] => False
+X5 in QQ['x']['y'] => True
+G.gen() => 2
+G.gens() => (2,)
+G => Finite Field of size 5
+G.modulus() => x + 3
+G==F => False
+F==G => False
+G is F => False
+GF(5,modulus=[3,1]).gen() => 2
+GF(5,modulus=2*x-4).gen() => 2
+GF(5,modulus=x).gen() => 0
+GF(5,modulus=x)==F => False
+GF(5,'a',modulus=x-2).gen() => 2
+H.gen() => 2
+H.modulus() => x + 3
+H==F => False
+GF(7,modulus='primitive').gen() => 3
+GF(7,modulus='primitive').modulus() => x + 4
+GF(23,modulus='primitive').gen() => 5
+GF(2,modulus='primitive').gen() => 1
+GF(7,modulus='conway').gen() => 3
+GF(5,modulus='minimal_weight').gen() => NotImplementedError
+(G(3)+F(3)).parent() is F => False
+G.multiplicative_generator() => 2
+G(2).log(G.gen()) if hasattr(G(2),'log') else None => 1
+G['x']==F['x'] => False
+G['x'].gen()==F['x'].gen() => True
+(G^2)==(F^2) => False
+G(GF(25)(3)) => 3
+GF(5,impl='givaro')==F => False
+(x-x)(A) => [0 0] | [0 0]
+(x-x)(identity_matrix(F,2)) => [0 0] | [0 0]
+(x-x+2)(A) => [2 0] | [0 2]
+(x-x)(matrix(F,0,0)) => []
+(x-x).subs(A) => [0 0] | [0 0]
+(x-x)(A).parent() => Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+(x-x)(A)^0 => [1 0] | [0 1]
+(x+7)(matrix(ZZ,[[1,2],[3,4]])) => [3 2] | [3 1]
+(w-w)(matrix(K,[[1,2],[3,4]])) => [0 0] | [0 0]
+(w-w)(matrix(GF(2),[[1,2],[3,4]])) => [0 0] | [0 0]
+(w-w)(matrix(GF(2),[[1,2],[3,4]])).parent() => Full MatrixSpace of 2 by 2 dense matrices over Finite Field in z2 of size 2^2
+(x-x)(matrix(F,1,2)) => TypeError
+(Zmod(6)['z'].gen()*0)(matrix(Zmod(6),[[1]])) => [0]
+(Zmod(6)['z'].gen()*0+3)(matrix(Zmod(6),[[1]])) => [3]
+x.divides(K(1)) => TypeError
+x.divides(QQ(0)) => TypeError
+x.divides(w-w) => TypeError
+(x-x).divides(x-x) => True
+(x-x).divides(0) => True
+(x-x).divides(3) => False
+(Zmod(6)['z'].gen()*0).divides(Zmod(6)['z'].gen()) => False
+F.coerce_map_from(ZZ) => Natural morphism: |   From: Integer Ring |   To:   Finite Field of size 5
+F.coerce_map_from(int) is None => False
+F.coerce_map_from(Zmod(10)) is None => False
+F.coerce_map_from(Zmod(10))(7) => 2
+GF(25).coerce_map_from(ZZ)(7) => 2
+GF(25).coerce_map_from(Zmod(10)) is None => False
+GF(25).coerce_map_from(Zmod(10))(7) => 2
+GF(9).has_coerce_map_from(Zmod(9)) => True
+GF(9).has_coerce_map_from(Zmod(1)) => False
+Zmod(6).coerce_map_from(ZZ)(8) => 2
+Zmod(3).coerce_map_from(Zmod(6))(5) => 2
+F.coerce_map_from(ZZ).domain() => Integer Ring
+F.coerce_map_from(ZZ).codomain() => Finite Field of size 5
+GF(9)(1)+Zmod(6)(1) => 2
+vector(Zmod(4),[0]) in Zmod(4)^1 => True
+vector(Zmod(4),[0]) in Zmod(6)^1 => True
+vector(Zmod(4),[3]) in Zmod(6)^1 => True
+vector(Zmod(6),[1]) in Zmod(4)^1 => True
+vector(GF(2),[0]) in GF(5)^1 => False
+vector(GF(2),[0]) in Zmod(1)^1 => False
+vector(GF(2),[2]) in Zmod(1)^1 => False
+vector(GF(3),[0]) in Zmod(1)^1 => False
+vector(GF(3),[3]) in Zmod(1)^1 => False
+vector(GF(4),[1]) in Zmod(4)^1 => True
+vector(GF(4),[3]) in Zmod(4)^1 => True
+vector(GF(4),[2]) in Zmod(6)^1 => True
+vector(GF(4),[0]) in Zmod(2)^1 => True
+vector(GF(4),[3]) in Zmod(2)^1 => True
+vector(GF(4),[0]) in GF(3)^1 => False
+vector(GF(9),[1]) in Zmod(6)^1 => True
+vector(GF(9),[3]) in Zmod(6)^1 => True
+vector(GF(5),[2]) in Zmod(1)^1 => False
+vector(ZZ,[0]) in Zmod(4)^1 => True
+vector(Zmod(1),[0]) in GF(2)^1 => False
+vector(Zmod(1),[2]) in GF(2)^1 => False
+vector(Zmod(1),[1]) in GF(3)^1 => False
+vector(Zmod(1),[3]) in GF(3)^1 => False
+vector(Zmod(1),[1]) in GF(5)^1 => False
+vector(Zmod(1),[0]) in QQ^1 => False
+vector(GF(16),[0]) in Zmod(4)^1 => True
+vector(GF(16),[2]) in Zmod(4)^1 => True
+vector(GF(16),[1]) in Zmod(6)^1 => True
+vector(GF(16),[3]) in Zmod(6)^1 => True
+vector(GF(16),[1]) in Zmod(2)^1 => True
+vector(GF(8),[0]) in Zmod(4)^1 => True
+vector(GF(8),[2]) in Zmod(4)^1 => True
+vector(GF(8),[0]) in Zmod(6)^1 => True
+vector(GF(8),[3]) in Zmod(6)^1 => True
+vector(GF(8),[1]) in Zmod(2)^1 => True

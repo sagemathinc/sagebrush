@@ -207,6 +207,8 @@ or written.
 | `b = bytearray(b'ab')`, then inside `with memoryview(b):`, `del b[::2]` | `BufferError` | accepted (`b == b'b'`) |
 | `b = bytearray(b'abcdef'); m = memoryview(b); del b[2:]; m[5]` | `BufferError` at the `del` | `BufferError` at `m[5]` (and at `len(m)`, `m[3] = 65`) |
 | `b = bytearray(b'ab'); m = memoryview(b); b[0] = 120; m[0]` | `BufferError` at a re-size only; here `120` | `120` |
+| `b = bytearray(b'ab'); it = struct.iter_unpack('B', b); b.append(33); list(it)` | `BufferError` at the `append` | accepted, `[(97,), (98,)]` |
+| `b = bytearray(b'abcd'); it = struct.iter_unpack('B', b); next(it); del b[1:]; next(it)` | `BufferError` at the `del` | `BufferError` at the second `next(it)` |
 
 Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
 
@@ -525,6 +527,30 @@ Sagebrush's sum is the nearer one for these inputs, and pandas' is for some othe
 Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
 
+## Small singular values of matrices with rows or columns of very different size
+
+| Input | NumPy 2.5.1 | Sagebrush | Exact value |
+|---|---|---|---|
+| `np.linalg.svdvals(D @ M)[-1]` with `D = np.diag([1e-12, 1, 1e12])`, `M = np.array([[2., 1, 1], [1, 3, 1], [1, 1, 4]])` | `0.0` | `1.468576323488312e-12` | `1.46857632348831...e-12` |
+| `np.linalg.cond([[1, 0, 1e-5], [0, 1e-50, 0], [0, 0, 1e-5], [0, 0, 0], [0, 0, 0]])` | `inf` | `1.00000000005e+50` | `1.00000000005...e+50` |
+
+LAPACK's result has an error up to $\varepsilon\sigma_1$ in each singular value, which can be all of a small one. Where the
+matrix is well conditioned once its rows and columns are scaled to one size, Sagebrush looks for the small values by Jacobi
+rotations too (`src/runtime/jacobi_svd.ts`). They are taken only where they are proved: with
+$\|A v_j - \sigma_j u_j\| \le 2^{-42} \sigma_j$ for all $j$ together (or the same of $A^T$, for a square matrix), computed with
+twice the digits, and orthonormal $u_j$ and $v_j$, each $\sigma_j$ is right to a relative $10^{-12}$ (Ostrowski's theorem). For
+any other matrix, and for every one with more than 50 rows and more than 50 columns, where this would take 10 times as long and
+more, the usual result stays, so a small value can still be lost, mostly as NumPy loses it. (Not always: with
+`A = np.eye(51); A[0, 0], A[0, 1] = 1e-20, 1` NumPy's smallest value is `7.07e-21`, and Sagebrush's is `0`.)
+
+`svdvals`, `cond` and `matrix_rank` with a `tol` of 0 use this. `svd` with its vectors, and `pinv`, need the proof for $A$ and
+$A^T$ both, because a vector's tiny entries count there: for the first matrix above, `np.linalg.svd` still gives NumPy's `0.0`.
+
+With `hermitian=True` and a NaN in the lower triangle, the singular values are NaN where NumPy's or the iteration's would be
+finite numbers. `pinv` stays as NumPy's there.
+
+Pinned by `test/linalg-orthogonal.test.ts`.
+
 ## `sin` and `cos`: the nearest float
 
 `math.sin`, `math.cos`, `np.sin` and `np.cos` give the float nearest to the exact value. The C library that CPython
@@ -546,6 +572,9 @@ Pinned by `test/python-deviations.test.ts`, which compares with a Taylor series 
 | `np.power(-0.0, 0.5)` | `-0.0` | `0.0` | IEEE 754's `pow(-0, y)` is `+0` for $y > 0$ that isn't an odd integer. (`np.power([-0., -0.], 0.5)` is `-0.0` in both, which that rule makes wrong in both.) |
 | `s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3; g.sum()` | `1, 5` | `1, 2` | The new row has no key; pandas' own `g.size()` and the groups themselves leave it out |
 | `pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))` | `0.08163265883922577`, or `0.08163265138864517` with the AVX-512 code turned off | `0.08163265138864517` | $4/49 = 0.081632653061\ldots$, and ours is the nearest float32 |
+| `np.int64(3) - np.poly1d([1, 2])` | `array([2, 1])` | `poly1d([-1,  1])` | $3 - (x + 2) = 1 - x$, which NumPy too gives for the Python integer 3; an array subtracts 3 from each coefficient |
+| `math.trunc(np.float32(1.5))`, `round(np.bool_(True))`, `np.sqrt(2**64)` | `TypeError` | `1`, `1`, `4294967296.0` | Each has a value, which NumPy gives for `np.float64(1.5)`, `np.int64(1)` and `2.0**64` |
+| `plt.hist([0, 0], bins=1, weights=[True, True])[0]` | `[1.]` | `[2.]` | A bin's height is the sum of its weights; the reference adds them as Booleans |
 | `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
 | `np.unique([1., 1., 0., -0.])[0]`, and so `np.intersect1d([1., 1., 0., -0.], ['-0.0'])` | `-0.0` and `['-0.0']`, or `0.0` and `[]` with the AVX2 code turned off | `0.0` and `[]` | $0.0$ and $-0.0$ are equal, and NumPy doesn't fix which of them `np.unique` keeps: its sort decides |
 
@@ -651,7 +680,7 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 | `lsq_linear([[1, 1, 0]] * 3 + [[1, 0, 1]] * 3, [0, 1, 4, 9, 16, 25])` | `success=True`, x near `2e15`, cost `69.875` | `x = (55, -40, 95)/9`, cost `206/3 = 68.67` |
 
 The first column is the sum of the others. SciPy divides by a singular value that is only rounding. Sagebrush leaves such
-singular values out, as `numpy.linalg.lstsq` does by default, and returns the shortest solution of least cost. The least cost
+singular values out, as `numpy.linalg.lstsq` does by default, and returns the shortest solution of least cost (for a sparse A, one of least cost). The least cost
 is that of the means $5/3$ and $50/3$ of the two halves of b.
 
 The reference is SciPy 1.18.1, whose digits here depend on the machine.
@@ -673,3 +702,22 @@ The reference is SciPy 1.18.1, whose digits here depend on the machine.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/packs/nonlinear_sqp_filter.py`.
+
+## Matplotlib: categories of an axis shared after something was drawn
+
+Matplotlib gives an Axes that joins an axis with `sharex` after strings were drawn on it (or draws its first strings after
+`clear()`) a new list of categories. It moves the lines drawn before to their places in that list, but not bars, points
+and bins, whose labels are then another category's. Sagebrush does as Matplotlib where only lines were drawn; else the
+list there is stays and new categories come after it.
+
+| Input | Matplotlib 3.11.1 | Sagebrush |
+|---|---|---|
+| `a.bar(['A','B'], [1,2]); b.sharex(a); b.bar(['B','C'], [3,4])` | ticks B, C: the A bar is over "B" | ticks A, B, C, each bar over its own |
+| with `sharex=True`, `b.bar(['A','B'], [1,2]); a.clear(); a.bar(['C','D'], [1,2])` | ticks C, D on both | ticks A, B, C, D |
+| `a.plot(['A','B'], [1,2]); b.plot(['B','C'], [1,2]); b.sharex(a)` | ticks A, B: b's points over them | ticks A, B, C, b's line at B and C |
+
+Where bars or points were drawn by strings on both axes before they are joined, the places are as Matplotlib's.
+Where a line moves, automatic limits are computed again, also after a layout or a draw; limits set by hand stay.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.

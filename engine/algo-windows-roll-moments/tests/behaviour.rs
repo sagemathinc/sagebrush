@@ -323,6 +323,43 @@ fn infinities_are_right() {
 }
 
 /// Huge results that are certain are not computed again; the others count as work, and can be cancelled
+/// A window whose sum is small beside its terms has the same answer whatever the rest of the column holds
+#[test]
+fn cancelling_sums_are_the_windows_own() {
+    let mut x = vec![0.0; 1000];
+    (x[0], x[1], x[2]) = (1e60, -1e60, 1.0);
+    let o = Options { infinite: Infinite::Propagate, missing: Missing::Propagate, ..Options::new(0) };
+    let b = Bounds::around(1000, 250, 249, 1, &mut never()).unwrap();
+    for far in [0.0, 1e300, -5e-324, f64::MAX, f64::INFINITY, f64::NAN] {
+        x[999] = far;
+        let get = |s| rolling(&x, &b.start, &b.end, s, &o, &mut never()).unwrap();
+        let (sum, mean) = (get(Stat::Sum), get(Stat::Mean));
+        assert!(sum[..251].iter().all(|v| *v == 1.0) && sum[251] == 1.0 - 1e60 && sum[252] == 1.0 && sum[253] == 0.0, "{far} {:?}", &sum[..4]);
+        assert!(mean[0] == 0.004 && mean[250] == 0.002 && mean[252] == 0.002, "{far}");
+    }
+    // sums that no double word holds, against exact integers
+    let mut r = Rng(12);
+    for round in 0..300 {
+        let n = 3 + r.below(60);
+        let mut x: Vec<f64> = (0..n).map(|_| 10f64.powf([20.0, 60.0, 300.0][round % 3] * r.unit()) * (r.unit() - 0.5)).collect();
+        for i in 0..n / 2 {
+            let (j, v) = (r.below(n), x[i]);
+            x[j] = -v;
+        }
+        let (mut start, mut end) = (vec![], vec![]);
+        for _ in 0..n {
+            let (s, e) = (r.below(n), 1 + r.below(n));
+            start.push(s.min(e));
+            end.push(s.max(e));
+        }
+        for (s, k) in [(Stat::Sum, roll_moments_check::Kind::Sum), (Stat::Mean, roll_moments_check::Kind::Mean)] {
+            let out = rolling(&x, &start, &end, s, &Options::new(1), &mut never()).unwrap();
+            let t = roll_moments_check::rolling(k, &x, &[], &start, &end, 1, &out).unwrap_or_else(|e| panic!("{s:?} {e:?} {x:?}"));
+            assert!(t.1 == 0, "{s:?} {x:?}");
+        }
+    }
+}
+
 #[test]
 fn exact_windows_cost() {
     let n = 20_000;

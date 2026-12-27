@@ -103,6 +103,11 @@ for s in range(30):
 for o in (dict(target_accept_rate=0), dict(stepwise_factor=1.0), dict(take_step=5), dict(accept_test=5), dict(niter=2.5),
           dict(accept_test=lambda **k: None), dict(callback=lambda x, f, a: True), dict(callback=lambda x, f, a: 1 // 0), dict(seed=1)):
     print(sorted(o), outcome(lambda: basinhopping(wells, [1.0], **{"niter": 4, "minimizer_kwargs": local, "rng": 1, **o}).message))
+# the precision of the start
+types = []
+basinhopping(lambda x: float(x[0] ** 2), np.array([2.0], np.float32), rng=4, niter=3, minimizer_kwargs={"method": "Nelder-Mead"},
+             callback=lambda x, f, a: types.append(str(x.dtype)))
+print(types)
 
 print("not as SciPy")
 # (steps where SciPy's are NaN; a first value that is NaN; a restart that is the best point; a limit met by a start)

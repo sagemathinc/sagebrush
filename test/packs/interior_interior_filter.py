@@ -4,7 +4,7 @@
 import warnings
 import numpy as np
 from scipy.optimize import BFGS, SR1, Bounds, LinearConstraint, NonlinearConstraint, minimize, rosen, rosen_der, rosen_hess
-from scipy.sparse import csr_array, coo_array
+from scipy.sparse import csr_array, csc_array, coo_array
 
 warnings.simplefilter("ignore")
 try:
@@ -224,7 +224,7 @@ def here():
                 return H[r, c]
             try:
                 side._run("interior_filter", (x1 * 0, np.full(n, -2.0), np.full(n, 2.0), A @ x1 - k % 3, A @ x1 - k % 3 + k % 2, u(whole // n), u(whole % n),
-                          np.zeros(0, np.uint32), np.zeros(0), u(r), u(c)), (1e-8, 1e-6, 1e-6, 1e-6, 8, 0.0, 0.1, mode, 1, 1, 0),
+                          np.zeros(0, np.uint32), np.zeros(0), u(r), u(c), None), (1e-8, 1e-6, 1e-6, 1e-6, 8, 0.0, 0.1, 1e-2, mode, 1, 1, 0),
                           (lambda X: np.array([np.sum((X[0] - 1) ** 2 + np.cos(X[0]))]), lambda X: 2 * (X[0] - 1) - np.sin(X[0]),
                            lambda X: A @ X[0], lambda X: A.reshape(-1), hessian), lambda: None)
             except MemoryError:
@@ -258,6 +258,8 @@ def here():
     fmincon("a circle", total, [[-1.0], [0.5]], *[None] * 6, lambda x: (none, ring(x)))
     fmincon("no feasible point", far, [[0, 0]], [[1, 0], [-1, 0]], [[-1], [-1]])
     fmincon("unbounded", total, [[0, 0]])
+    fmincon("matrices of bounds", lambda x: float(at(x) @ at(x) + at(x)[1]), [[0, 0], [0, 0]], *[None] * 4, [[1, 2], [3, 4]])
+    fmincon("and from above", lambda x: float(np.sum((at(x) - [1, 2, 3, 4]) ** 2)), [[0, 0], [0, 0]], *[None] * 5, [[9, 0], [1, 9]])
 
 
 def known(*row):
@@ -276,3 +278,137 @@ else:
     known("a circle", [[-1.0], [-1.0]], 1, {"eqnonlin": [0.5]})
     known("no feasible point", None, -2, {})
     known("unbounded", None, -3, {})
+    known("matrices of bounds", [[1.0, 2.0], [3.0, 4.0]], 1, {"lower": [2.0, 7.0, 4.0, 8.0]})
+    known("and from above", [[1.0, 0.0], [1.0, 4.0]], 1, {"upper": [0.0, 2.0, 6.0, 0.0]})
+
+# keep_feasible holds at every point where the caller is asked or told, and the answer is still found, also from the boundary
+def kept(name, f, x0, g, solution, **kw):
+    seen = []
+    s = minimize(f, x0, method="trust-constr", callback=lambda x, state: seen.append(g(x)) and False, **kw)
+    print("kept,", name, bool(max(seen + [g(s.x)]) <= 0), bool(np.abs(s.x - solution).max() < 1e-3))
+
+
+disc = lambda x: x[0] ** 2 + x[1] ** 2
+aim = lambda x: (x[0] - 3) ** 2 + (x[1] - 1) ** 2
+kept("one variable", lambda x: (x[0] - 3) ** 2, [.1], lambda x: x[0] ** 2 - 1, [1], constraints=NonlinearConstraint(lambda x: x[0] ** 2, -np.inf, 1, keep_feasible=True))
+kept("a disc", aim, [.1, .1], lambda x: disc(x) - 1, np.array([3, 1]) / 10 ** .5, constraints=NonlinearConstraint(disc, -np.inf, 1, keep_feasible=True))
+kept("one of two", aim, [.1, .1], lambda x: disc(x) - 1, [.8, .6], constraints=NonlinearConstraint(lambda x: [disc(x), x[0] - x[1]], -np.inf, [1, .2], keep_feasible=[True, False]))
+kept("linear", lambda x: (x[0] - 3) ** 2 + (x[1] - 2) ** 2, [0, 0], lambda x: max(x[0] + x[1] - 1, x[0] - x[1] - .5), [.75, .25],
+     constraints=LinearConstraint([[1, 1], [1, -1]], -np.inf, [1, .5], keep_feasible=True))
+# nothing to vary
+for b in (Bounds(0, 0), Bounds([0, 0], [0, 0]), Bounds([0, 0], [0, 0], keep_feasible=True)):
+    s = minimize(lambda x: np.sum((x - 1) ** 2), [0., 0.], method="trust-constr", bounds=b)
+    print("all fixed", (np.round(s.x, 6) + 0.0).tolist(), s.success, s.status, float(s.optimality), (np.round(s.grad, 6) + 0.0).tolist())
+s = minimize(aim, [.1, .2], method="trust-constr", bounds=Bounds([-5, .2], [5, .2], keep_feasible=True))
+print("one fixed", s.x.round(3).tolist(), s.success)
+# 100 + 100 at one place of an int8 matrix
+s = minimize(lambda x: (x[0] - 3) ** 2, [0.], method="trust-constr", constraints=LinearConstraint(csr_array((np.array([100, 100], np.int8), [0, 0], [0, 2]), shape=(1, 1)), -np.inf, 200))
+print("int8", s.x.round(2).tolist(), s.success)
+
+# Success only where the first-order conditions hold, and never a point worse than a start that is allowed, whatever the sizes
+T, never = "trust-constr", []
+steep = lambda x: (1000 * x[0] - 1) ** 2
+for name, x0, con in (("an exact minimum", .001, dict(lb=0, ub=10000)), ("from beside it", .005, dict(lb=0, ub=10000)), ("the other way round", .001, dict(lb=-10000, ub=1))):
+    for keep in (True, False):
+        s = minimize(steep, [x0], method=T, constraints=LinearConstraint([[.001]], keep_feasible=keep, **con))
+        never.append(s.fun <= steep([x0]) and s.optimality < 1e-8)
+        print(name, keep, s.success, bool(abs(s.x[0] - .001) < 1e-6))
+print("never worse than the start", all(never))  # (SciPy's are, by 1e-17 and less)
+# bounds and a constraint leave one point, where the multipliers have no limit
+s = minimize(lambda x: 2.25 * x[0] ** 2 + 9 * x[0], [0.], method=T, bounds=[(-1, 1)], constraints=[LinearConstraint([[-1.]], -np.inf, -1)])
+print("one point", s.success, s.x.round(6).tolist(), round(float(s.fun), 6))
+s = minimize(lambda x: x[0] ** 2, [1.], method=T, bounds=[(-1, 1)], constraints=[LinearConstraint([[-1.]], -np.inf, -1, keep_feasible=True)])
+print("one point, kept", s.success, s.x.round(6).tolist(), round(float(s.fun), 6))
+
+
+# with bounds beside kept constraints, the start on their corner; and nothing asks f outside but its differences
+def told(name, f, x0, g, **kw):
+    seen = []
+    s = minimize(f, x0, method=T, callback=lambda x, state: seen.append(g(x)) and False, **kw)
+    print("kept,", name, s.success, bool(max(seen) <= 0), s.x.round(2).tolist(), round(float(s.fun), 2))
+
+
+def fragile(x):
+    if abs(x[0]) > 1:
+        raise ValueError("outside")
+    return (x[0] - 3) ** 2
+
+
+told("and bounds", lambda x: np.sum((x - .2) ** 2) + 1, [0., 1.], lambda x: x.sum() - 1, bounds=[(0, 2)] * 2, constraints=LinearConstraint([[1, 1]], -np.inf, 1, keep_feasible=True))
+told("nowhere else", fragile, [.1], lambda x: x[0] ** 2 - 1, jac=lambda x: 2 * (x - 3), constraints=NonlinearConstraint(lambda x: x[0] ** 2, -np.inf, 1, keep_feasible=True))
+# (the solution is SciPy's from the middle, (.3, .3, .3); from this start it gives up after 1000 iterations)
+told("a sphere's edge", lambda x: (x[0] + 2) ** 2 + 4 * (x[1] - 3) ** 2 + 9 * (x[2] - 1) ** 2 + 3 * x[0] * x[1], [-.74, .17, -.15], lambda x: np.sum((x - .3) ** 2) - 1.31,
+     jac=lambda x: np.array([2 * (x[0] + 2) + 3 * x[1], 8 * (x[1] - 3) + 3 * x[0], 18 * (x[2] - 1)]),
+     constraints=NonlinearConstraint(lambda x: np.sum((x - .3) ** 2), -np.inf, 1.31, jac=lambda x: 2 * (x - .3).reshape(1, 3), keep_feasible=True))
+# a variable fixed by kept bounds has no difference to take
+s = minimize(lambda x: (x[0] - 1) ** 2 + (x[1] - 2) ** 2, [0., .5], method=T, bounds=Bounds([0, -1], [0, 5], keep_feasible=True),
+             constraints=NonlinearConstraint(lambda x: x[0] + x[1], 0., 1., keep_feasible=True), options={"maxiter": 1000})
+print("one fixed, kept", s.success, float(s.x[0]), float(s.grad[0]), s.jac[0][0].tolist() == [0, 1])
+# x0 keeps the constraints with keep_feasible but not the bounds, or not an equation: it is no answer, and the way goes on from it.  Bounds and
+# kept rows may leave a point, a line, or nothing
+FREE = (None, None)
+
+
+def under(a, b):
+    return LinearConstraint(a, -np.inf, b, keep_feasible=True)
+
+
+for name, f, x0, bounds, cons in (
+        ("one point", lambda x: x[0] ** 2, [0.], [(1, 2)], under([[1]], 1)),
+        ("a fixed variable", lambda x: (x[0] + 2.088) ** 2, [-4.], [(-1, -1)], under([[.5]], -.5)),
+        ("on the way", lambda x: (x[0] - .501) ** 2 + (x[1] - 2.161) ** 2, [-1., 0.], [(1, None), FREE], [under([[1, 2]], 0), LinearConstraint([[-1, 1]], -np.inf, -2)]),
+        ("far", lambda x: 1e-10 * (x[0] ** 2 + x[1] ** 2), [0., 0.], [(1e5, None), FREE], under([[1, 1]], 0)),
+        ("a line and an equation", lambda x: (x[0] - 3) ** 2 + x[1] ** 2, [0., 0.], [FREE] * 2, [under([[1, 1], [-1, -1]], [0, 0]), LinearConstraint([[1, 0]], 1, 1)]),
+        ("a plane", lambda x: (x[0] - 3) ** 2 + (x[1] - 1) ** 2 + x[2] ** 2, [0., 0., 0.], [FREE] * 3, under([[1, 1, 1], [-1, -1, -1], [1, 0, 0]], [0, 0, 1])),
+        ("a corner", lambda x: (x[0] - 3) ** 2 + x[1] ** 2, [0., 0.], [(0, None)] * 2, [under([[1, 1]], 0), LinearConstraint([[1, -1]], -1, 1)]),
+        ("a row of zeros", lambda x: (x[0] - 3) ** 2 + (x[1] - 1) ** 2, [0., 0.], None, under([[0, 0], [1, 1]], [0, 1])),
+        ("a curve's end", lambda x: x[0] ** 2, [0.], [(1, 2)], NonlinearConstraint(lambda x: x[0] ** 2, -np.inf, 1, keep_feasible=True)),
+        ("nothing", lambda x: x[0] ** 2, [0.], [(2, 3)], under([[1]], 1)),
+        ("nothing beside an equation", lambda x: x[0] ** 2, [0.], None, [under([[1]], 1), LinearConstraint([[1]], 2, 2)])):
+    s = minimize(f, x0, method=T, bounds=bounds, constraints=cons)
+    print("from outside,", name, s.success, (s.x.round(3) + 0.).tolist() if s.success else s.status, bool(s.constr_violation <= 1e-8))
+# the table of verbose=2 and 3
+import contextlib
+import io
+for level, kw in ((2, {}), (3, {"bounds": [(.5, 2)]}), (2, {"constraints": LinearConstraint([[1]], .5, 2)})):
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        s = minimize(lambda x: x[0] ** 2, [1.], method=T, options={"verbose": level}, **kw)
+    table = [[c.strip() for c in line.split("|")[1:-1]] for line in said.getvalue().splitlines() if line.startswith("|")]
+    print("verbose", level, s.success, table[0][:4], len({len(r) for r in table}) == 1, [int(r[0]) for r in table[2:]] == list(range(1, s.nit + 1)), "Number of iterations: %d," % s.nit in said.getvalue())
+# sparse derivatives with an entry that x0 doesn't have: in a Jacobian, first asked for on the way inside or later, or in a Hessian only
+ball = NonlinearConstraint(lambda x: x @ x, -np.inf, 4, jac=lambda x: csr_array([2 * x]), keep_feasible=True)
+line = LinearConstraint(csr_array([[1., -1.]]), -np.inf, 1, keep_feasible=True)
+balls = [NonlinearConstraint(lambda x: x @ x, -np.inf, 4, jac=lambda x, kind=kind: kind(np.array([2 * x])), keep_feasible=True) for kind in (csc_array, coo_array)]
+turn = NonlinearConstraint(lambda x: x @ x, -np.inf, 4, jac=lambda x: csr_array([2 * x]) if x[1] == 0 else np.array([2 * x]), keep_feasible=True)
+
+
+def plain(x):
+    return (x[0] - 1.4) ** 2 + (x[1] - .6) ** 2
+
+
+def bent(x):
+    return plain(x) + x[0] ** 2 * x[1] ** 2
+
+
+def slope(x):
+    return np.array([2 * (x[0] - 1.4) + 2 * x[0] * x[1] ** 2, 2 * (x[1] - .6) + 2 * x[0] ** 2 * x[1]])
+
+
+def curve(x):
+    return csr_array([[2 + 2 * x[1] ** 2, 4 * x[0] * x[1]], [4 * x[0] * x[1], 2 + 2 * x[0] ** 2]])
+
+
+off = [(1.25, None), FREE]
+for name, f, x0, kw in (("the way inside", plain, [.5, 0.], dict(bounds=off, constraints=[ball, line])),
+                        ("the way inside, by columns", plain, [.5, 0.], dict(bounds=off, constraints=[balls[0], line])),
+                        ("the way inside, by places", plain, [.5, 0.], dict(bounds=off, constraints=[balls[1], line])),
+                        ("the way inside, one row", plain, [.5, 0.], dict(bounds=[FREE, (.25, None)], constraints=[ball])),
+                        ("later", plain, [.5, 0.], dict(constraints=[ball, line])),
+                        ("x0 on the edge", lambda x: (x[0] - 1.4) ** 2 + (x[1] + 3) ** 2, [2., 0.], dict(constraints=[ball])),
+                        ("then a full matrix", plain, [.5, 0.], dict(bounds=off, constraints=[turn, line])),
+                        ("the Hessian only", bent, [.5, 0.], dict(jac=slope, hess=curve, constraints=line)),
+                        ("the Hessian only, from outside", bent, [.5, 0.], dict(jac=slope, hess=curve, bounds=off, constraints=line))):
+    steps = []
+    s = minimize(f, x0, method=T, callback=lambda x, state: steps.append(state.nit) and False, **kw)
+    print("a new entry,", name, s.success, (s.x.round(3) + 0.).tolist(), s.jac[0].shape, bool(s.constr_violation <= 1e-8), steps == list(range(steps[0], steps[0] + len(steps))))

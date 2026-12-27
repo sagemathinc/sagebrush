@@ -41,7 +41,8 @@ of positive weight whose status isn't `Defined`.
 - `log_loss(y, p, K)`: -ln of p_{i,y_i} clipped to [eps, 1-eps], eps = 2^-52 (`Double`) or 2^-23 (`Single`, for data that came as 32-bit floats). Nothing is
   normalized; `off` counts the rows of positive weight whose sum is further than sqrt(eps) from 1. `binary_log_loss(y, p)`: p for true, 1-p for false, clipped alike.
 - `binary_brier`: mean (p - y)^2. `brier(y, p, K, halve)`: sum over the classes of (p_c - [c = y])^2, halved for `Halve::Yes`, or `Halve::Auto` with K = 2.
-- All give the weighted mean and the weighted sum.
+- `rows_off(p, K)`: the same count as `off`, for the Brier score.
+- All but `rows_off` give the weighted mean and the weighted sum.
 
 ## Rankings of rows
 Each gives one value per row and the weighted mean.

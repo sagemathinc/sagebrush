@@ -159,7 +159,7 @@ pub(crate) fn exponent(v: f64) -> i32 {
     }
 }
 
-/// v 2^k for |k| <= 1100, rounded once unless the result is subnormal.
+/// v 2^k for |k| <= 2000, rounded once unless the result is subnormal.
 pub(crate) fn scaled(v: f64, k: i32) -> f64 {
     let power = |k: i32| f64::from_bits(((1023 + k) as u64) << 52);
     let half = k / 2;

@@ -23,5 +23,10 @@
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/limits.rs :: small_products_beside_large_values :: assert_eq!(isotonic_regression(&[f64::MAX, f64::MAX], Some(&[1e100, 1e-100]), true, &mut no()).unwrap(), [f64::MAX; 2]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
  }
 }

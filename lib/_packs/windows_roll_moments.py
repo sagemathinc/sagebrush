@@ -2,9 +2,9 @@
 
 `moving` is what MATLAB's movsum, movmean, movvar and movstd ask (lib/_matlab_data.py).  `rolling`, `expanding` and
 `weighted` are pandas' windows on plain arrays, with pandas 3.1.2's arguments, defaults and messages: for a front end that
-has the labels.  A window's result depends on that window alone, whatever large values an earlier one held, and is the
-exact one rounded, but where the window's own values cancel to about 28 digits; engine/algo-windows-roll-moments/SPEC.md
-has the bounds, and lists where pandas' differs.
+has the labels.  A window's result depends on that window alone, whatever large values another one holds.  A sum is the
+double nearest the exact one, a mean too but for ties beyond 30 digits, also where the window's values cancel;
+engine/algo-windows-roll-moments/SPEC.md has the bounds of the others, and lists where pandas' differs.
 """
 
 from operator import index

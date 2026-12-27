@@ -4,6 +4,7 @@
 import { join } from "node:path";
 import { Drive } from "../src/drive/drive.ts";
 import { wasmCore } from "../../web/workspace/cloud-core-wasm.ts";
+import { partsOf } from "../../web/workspace/cloud-core.ts";
 import { tempHome, until } from "./kit.mjs";
 
 const o = JSON.parse(await Bun.stdin.text()), out = {};
@@ -19,7 +20,7 @@ if (o.read) {
   const get = async (p) => { const r = await fetch(`${o.site}/api/drive/v1/${p}`, { headers: { cookie: o.cookie } }); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r; };
   const object = async (k) => new Uint8Array(await (await get(`object?host=${o.host}&key=${encodeURIComponent(k)}`)).arrayBuffer());
   const head = JSON.parse(new TextDecoder().decode(await object("HEAD"))), { keys } = await (await get(`keys?host=${o.host}`)).json();
-  const repo = await wasmCore.open(await object("repo/config"), await object(`repo/keys/${keys[0]}`), o.password), f = (k) => object(`repo/${k}`);
+  const repo = await wasmCore.open(await object("repo/config"), await object(`repo/keys/${keys[0]}`), o.password), f = partsOf((k) => object(`repo/${k}`));
   await repo.loadIndex(head.index, f);
   out.text = new TextDecoder().decode(await repo.read(await repo.snapshot(head.snapshot, f), o.read, f));
 }

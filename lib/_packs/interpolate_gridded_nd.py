@@ -209,7 +209,8 @@ def prepare(self, points, values, method, bounds_error, fill_value, solver, solv
         elif not np.isfinite(values).all():
             raise ValueError("RHS must contain only finite numbers")
         else:
-            self._finite = True
+            # (the coefficients of this spline are the values: a copy, as the caller may use his array again)
+            self._spline = np.array(values)
     elif solver is not None or solver_args:
         raise ValueError(f"{method =} does not accept the 'solver' argument. Got  {solver = } and with arguments {solver_args}.")
 
@@ -250,7 +251,10 @@ def evaluate(self, xi, method, nu):
             raise ValueError(f"There are no points in dimension {i}")
 
     number, name = _NUMBER[method], method
-    if number in (_LINEAR, _PCHIP) and name != "linear" and not self._finite:
+    kept = self._spline if method == self.method else None
+    if name == "slinear" and kept is not None:
+        values = kept
+    elif number in (_LINEAR, _PCHIP) and name != "linear" and not self._finite:
         # (looked at once; the kernel looks at what it is given)
         if not np.isfinite(values).all():
             raise ValueError(_BAD.get(name, "RHS must contain only finite numbers"))
@@ -261,7 +265,7 @@ def evaluate(self, xi, method, nu):
     sets = _sets(values, ndim)
     data, gain = values, 0.0
     if number in (_CUBIC, _QUINTIC) and sets:
-        data, gain = self._spline if method == self.method and self._spline is not None else _spline(self, method)
+        data, gain = kept if kept is not None else _spline(self, method)
     if sets == 0 or len(xi) == 0:
         return np.zeros(shape, dtype=dtype)
     fill = None if self.bounds_error else self.fill_value

@@ -274,8 +274,9 @@
     ],
     "differs": [
       "The parameters agree with SciPy's to the digits the data give, not to the last bit. Some fits that SciPy gives up succeed; where there are several minima, the one found may be another.",
-      "With full_output=True, nfev counts this implementation's evaluations, ier is 1 for a solution, and mesg has other words.",
-      "method='trf' and 'dogbox' (and bounds) raise NotImplementedError for loss='arctan' or a function, diff_step, tr_solver='lsmr' and verbose, and for fewer points than parameters; where the data don't determine every parameter they raise RuntimeError."
+      "With full_output=True, nfev is the number of calls of f, for method='trf' and 'dogbox' too, where SciPy leaves out those for differences; it is larger than SciPy's, as several searches are compared. With a small maxfev the answer can come from SciPy's own algorithm, and nfev and maxfev then count as in SciPy: without the calls for differences with 'trf' and 'dogbox', and 'lm' may finish a step after the limit. ier is 1 for a solution, and mesg has other words.",
+      "method='trf' and 'dogbox' (and bounds) raise NotImplementedError for loss='arctan' or a function, diff_step, tr_solver='lsmr' and verbose, and for fewer points than parameters; where the data don't determine every parameter they raise RuntimeError.",
+      "A start where the gradient is 0 but the sum of squares isn't least, such as a = 0 for a*a*x, is left; SciPy may return it."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1",
@@ -505,7 +506,7 @@
       "'COBYQA' with constraints raises NotImplementedError; 'COBYLA' takes them.",
       "'Powell', 'COBYLA', 'COBYQA', 'TNC', 'SLSQP' and 'trust-constr' are Sagebrush's own programs: the minimum agrees within the tolerances, the iterates, `nit`, `nfev` and `njev` are others, and a problem with several local minima can end at another one.",
       "SLSQP and trust-constr say success only where the first-order conditions for a minimum hold.",
-      "trust-constr is an interior point method: tr_radius, constr_penalty and barrier_tolerance are NaN. It keeps bounds throughout, moves a start outside them inside, and takes '2-point' differences of three points."
+      "trust-constr is an interior point method: tr_radius, constr_penalty and barrier_tolerance are NaN. It keeps bounds throughout, and constraints with keep_feasible at every point it steps to, moves a start outside them inside, and takes '2-point' differences of three points."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1",
@@ -640,7 +641,7 @@
     "differs": [
       "Both methods find the solution itself by an active set method, so tol, lsmr_tol and lsmr_maxiter change nothing, nit counts the variables set free, and verbose=2 prints no table of iterations.",
       "When max_iter is reached, x is a point within the bounds that is not optimal yet, but not SciPy's.",
-      "Where columns of A are dependent and the bounds don't matter, SciPy can report success at a point far from any minimum; here x is the shortest solution of least cost.",
+      "Where columns of A are dependent and the bounds don't matter, SciPy can report success at a point far from any minimum; here x has the least cost, and for a dense A it is the shortest such solution; for a sparse A it is any of them. A column 1e15 times smaller than another still counts.",
       "NaN and infinity in A or b raise ValueError; complex A or b raise TypeError; float32 data are solved in float64 and give float64.",
       "unbounded_sol is None for a sparse A and with lsq_solver='lsmr'. A LinearOperator raises NotImplementedError."
     ],

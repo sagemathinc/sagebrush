@@ -7,13 +7,21 @@ Where it differs on purpose:
 - Distances given by the caller have to say the same both ways: otherwise what DBSCAN finds isn't defined, and it is a
   ValueError (scikit-learn computes something).
 - p=None is 2 for metric="minkowski" too, where scikit-learn 1.9.1 fails.
-- A negative variance V, or a VI that isn't positive semidefinite, is a ValueError: they define no distance.
-- algorithm, leaf_size and n_jobs are checked and change nothing: the search is chosen by the data.
+- A negative variance V is a ValueError, and so is a VI that isn't positive semidefinite, whether its eigenvalues show that or
+  the square of a distance between two of the points: they define no distance.
+- By a metric with a name every point is within eps of itself, also a row of zeros where the formula gives it another distance
+  from itself (russellrao, dice, sokalsneath); scikit-learn has it so only in some of its searches.
+- metric="matching" is "hamming", and "wminkowski" is "minkowski" with its weights w, where scikit-learn fails.
+- eps is compared in float64 also with float32 points, whose distances can be above it by float32's rounding: 0 and
+  np.float32(0.1) aren't within 0.1.  So have it scikit-learn's trees; its brute force, taken for few points, rounds eps.
+- algorithm, leaf_size and n_jobs are checked and don't choose the search, which goes by the data.  Only for whole numbers with
+  metric="braycurtis" does algorithm change a result, as there: it says which of two formulas is meant (see _between).
 - Points in a sparse matrix are made dense.
 """
 
 import math
 import numbers
+import sys
 import warnings
 
 import numpy as np
@@ -110,7 +118,10 @@ def _some(shape):
 def _weights(w, n):
     if w is None:
         return None
-    w = np.asarray(w, dtype=np.float64)
+    w = np.asarray(w)
+    if w.dtype.kind == "c":
+        raise ValueError(f"Complex data not supported\n{w}\n")
+    w = w.astype(np.float64, copy=False)
     _finite(w, "sample_weight")
     if w.size == 0:
         raise ValueError(f"Found array with 0 sample(s) (shape={w.shape}) while a minimum of 1 is required.")
@@ -156,6 +167,7 @@ def _done(got):
     return core.astype(np.int64), labels.astype(np.int32).astype(np.int64)
 
 
+_INDEFINITE = "metric_params: VI isn't positive semidefinite, so it defines no distance"
 _ERRORS = {-10: "metric='precomputed': the distances must be symmetric, but for some points i and j only one of X[i, j] and "
                 "X[j, i] is within eps",
            -11: "a point must be its own neighbour",
@@ -203,7 +215,8 @@ def _precomputed(X, eps, min_samples, sample_weight):
     # (float32 distances: eps as float32, as NumPy and scikit-learn compare them; 0.1 is within 0.1)
     if given == np.float32:
         with np.errstate(over="ignore"):
-            eps = float(np.float32(eps))
+            # (one that is 0 or infinite there: the least or largest float64 has the same neighbours)
+            eps = min(max(float(np.float32(eps)), 5e-324), sys.float_info.max)
     if sparsely:
         i, j, near = np.repeat(np.arange(n), np.diff(X.indptr)), X.indices, data <= eps
         own, others = np.ones(n, bool), near & (i != j)
@@ -240,8 +253,35 @@ def _boolean(metric, d, both, first, second):
     return 2 * cross / np.maximum((d - differ - both) * both + cross, 1)
 
 
-def _between(X, metric, params, given):
-    """A function of a, b: the distances of the rows a to b from the rows a to the end."""
+def _present(X, missing, given):
+    """The options of nan_euclidean: X with NaN for its missing values, or None if it has none.  given: X's type before it
+    was float64."""
+    mark = float(missing)
+    if given == np.float32 and not isinstance(missing, (np.generic, np.ndarray)):
+        # (Python's numbers are compared in the type of the data, NumPy's in the wider one of both)
+        mark = float(np.float32(mark))
+    gone = X == mark
+    return np.where(gone, np.nan, X) if gone.any() else None
+
+
+def _nan_euclidean(X, squared):
+    """Distances over the columns that both rows have, times all columns over these (NaN: there is none)."""
+    here = (~np.isnan(X)).astype(np.float64)
+
+    def square(k, u, v):
+        gap = (u - v)**2
+        return np.where(np.isnan(gap), 0, gap)
+    total = _columns(X, square, lambda s: s)
+
+    def distances(a, b):
+        got = total(a, b) / (here[a:b] @ here[a:].T) * X.shape[1]
+        return got if squared else np.sqrt(got)
+    return distances
+
+
+def _between(X, metric, params, given, brute):
+    """A function of a, b: the distances of the rows a to b from the rows a to the end.  brute: whether scikit-learn would
+    search without a tree."""
     n, d = X.shape
     if metric == "haversine":
         if d != 2:
@@ -257,6 +297,8 @@ def _between(X, metric, params, given):
         warnings.warn(f"Data was converted to boolean for metric {metric}", UserWarning, stacklevel=4)
         X = (X != 0).astype(np.float64)
     # (of all points, not of a block)
+    if metric == "nan_euclidean":
+        return _nan_euclidean(X, params["squared"])
     if metric == "seuclidean" and params.get("V") is None:
         params["V"] = np.var(X, axis=0, ddof=1)
     if metric == "mahalanobis" and params.get("VI") is None:
@@ -294,24 +336,35 @@ def _between(X, metric, params, given):
     if metric in ("hamming", "matching") and not params:
         return _columns(X, lambda k, u, v: u != v, lambda s: s / d)
     if metric == "braycurtis" and not params:
-        # (scikit-learn's for real numbers: SciPy divides by the sum of |x + y|)
         above = _columns(X, lambda k, u, v: np.abs(u - v), lambda s: s)
+        if brute and given.kind != "O" and given not in (np.float32, np.float64):
+            # (scikit-learn 1.9.1 asks SciPy about whole numbers in a search without a tree, which divides by the sum of |x + y|)
+            below = _columns(X, lambda k, u, v: np.abs(u + v), lambda s: s)
+            return lambda a, b: above(a, b) / below(a, b)
         below = _columns(X, lambda k, u, v: np.abs(u) + np.abs(v), lambda s: np.where(s > 0, s, 1))
         return lambda a, b: above(a, b) / below(a, b)
     if metric == "mahalanobis" and set(params) == {"VI"}:
         VI = np.asarray(params["VI"], dtype=np.float64)
         if VI.shape != (d, d):
             raise ValueError(f"metric_params: VI must be a {d}x{d} matrix")
-        # (else the square of a distance could be negative; a rounding error below 0 is none)
+        # (else the square of a distance could be negative)
         own = np.linalg.eigvalsh((VI + VI.T) / 2) if np.isfinite(VI).all() else np.array([np.nan])
         if not own.min() >= -1e-12 * abs(own).max():
-            raise ValueError("metric_params: VI isn't positive semidefinite, so it defines no distance")
+            raise ValueError(_INDEFINITE)
 
         def mahalanobis(a, b):
             total = 0
             for k in range(d):
                 gap = X[a:b, k, None] - X[a:, k]
                 total = total + gap * sum(VI[k, m] * (X[a:b, m, None] - X[a:, m]) for m in range(d))
+            below = total < 0
+            if below.any():
+                i, j = np.nonzero(below)
+                # A rounding error below 0 is 0 (at most about (d + 1) eps of the sum of the terms' sizes, and as much again for
+                # a VI that is rounded itself); more comes from an eigenvalue that is small beside another one.
+                gap = np.abs(X[a + i] - X[a + j])
+                if (total[i, j] < -4 * (d + 2) * sys.float_info.epsilon * ((gap @ np.abs(VI)) * gap).sum(axis=1)).any():
+                    raise ValueError(_INDEFINITE)
             return np.sqrt(np.maximum(total, 0))
         return mahalanobis
     from scipy.spatial.distance import cdist
@@ -368,7 +421,17 @@ def dbscan(X, eps=0.5, *, min_samples=5, metric="minkowski", metric_params=None,
         if p < 1:
             warnings.warn("Mind that for 0 < p < 1, Minkowski metrics are not distance metrics. Continuing the execution with "
                           "`algorithm='brute'`.", UserWarning, stacklevel=2)
-    if metric in _KERNEL or metric == "minkowski" and p >= 1:
+    masked = None
+    if metric == "nan_euclidean":
+        # (points have no NaN here, so without another mark for a missing value it is euclidean)
+        params.pop("copy", None)
+        squared, missing = bool(params.pop("squared", False)), params.pop("missing_values", np.nan)
+        masked = None if params else _present(X, missing, given)
+        if masked is not None:
+            X, params["squared"] = masked, squared
+        elif squared and not params:
+            metric = "sqeuclidean"
+    if metric in _KERNEL and masked is None or metric == "minkowski" and p >= 1:
         if params.get("w") is None:
             params.pop("w", None)
         if params and (metric != "minkowski" or set(params) != {"w"}):
@@ -386,14 +449,17 @@ def dbscan(X, eps=0.5, *, min_samples=5, metric="minkowski", metric_params=None,
                 params["unit"], eps = eps, 1.0
 
     # All pairs, once each; so a metric that rounds differently both ways can't contradict itself.
-    between, own, first, second, a = _between(X, metric, params, given), np.empty(n, bool), [], [], 0
+    # (scikit-learn's own choice; nothing but a formula for whole numbers hangs on it here)
+    brute = algorithm == "brute" or algorithm == "auto" and (n < 12 or d > 15)
+    between, own, first, second, a = _between(X, metric, params, given, brute), np.empty(n, bool), [], [], 0
     while a < n:
         b = min(n, a + max(1, 2**20 // (n - a)))
         with np.errstate(divide="ignore", invalid="ignore", over="ignore", under="ignore"):
             near = between(a, b) <= eps
         # (by a metric with a name a point is its own neighbour, also a zero vector, for which some formulas give 1 or NaN:
-        # scikit-learn has it so for a C-contiguous array, not for other layouts of the same numbers)
-        own[a:b] = near.diagonal() | (not callable(metric))
+        # scikit-learn has it so for a C-contiguous array, not for other layouts of the same numbers; one without any value
+        # that isn't missing has no distance from itself either, there and here)
+        own[a:b] = near.diagonal() | (not callable(metric) and masked is None)
         i, j = np.nonzero(near)
         later = j > i
         first.append((i[later] + a).astype(np.uint32))

@@ -62,7 +62,7 @@ def _sparse(a):
 def _full(a, n):
     """a matrix that may be sparse or an operator, as an array"""
     if _sparse(a):
-        return a.toarray()
+        return _dense(a)
     if not isinstance(a, np.ndarray) and hasattr(a, "matvec"):
         return np.asarray(a.dot(np.eye(n)))
     return np.asarray(a, dtype=np.float64)
@@ -110,7 +110,8 @@ class _Constraint:
             A = con.A if sparse_jacobian or _sparse(con.A) else np.atleast_2d(np.asarray(con.A))
             if _sparse(A):
                 # (a CSR matrix may have a place twice, which tocsr() leaves so, and a COO one of one row times x has no dimension)
-                A = A.tocsr(copy=True)
+                # (as float64 first: 100 + 100 is -56 in int8)
+                A = A.astype(np.float64).tocsr(copy=True)
                 A.sum_duplicates()
             self.sparse = bool(sparse_jacobian or sparse_jacobian is None and _sparse(A))
             self.J = A
@@ -154,7 +155,7 @@ class _Constraint:
             raise ValueError("`constraint` of an unknown type is passed.")
         self.lb, self.ub, keep = (np.broadcast_to(np.asarray(v, dtype=t), self.m)
                                   for v, t in ((con.lb, float), (con.ub, float), (con.keep_feasible, bool)))
-        kept = keep & (self.lb != self.ub)
+        self.kept = kept = keep & (self.lb != self.ub)
         if np.any(self.f[kept] < self.lb[kept]) or np.any(self.f[kept] > self.ub[kept]):
             raise ValueError("`x0` is infeasible with respect to some inequality constraint with `keep_feasible` "
                              "set to True.")
@@ -198,15 +199,26 @@ class _Constraint:
         return divmod(self.places.keys, self.n)
 
     def entries(self, x):
-        """the Jacobian's entries in the pattern's order"""
+        """the Jacobian's entries in the pattern's order; _Wider if there is one that the pattern didn't have, and now has"""
         if self.linear:
             return self.vals
         J = self.jacobian(x)
         if self.places is None:
             return _full(J, self.n).reshape(-1)
         if not _sparse(J):
-            return J[self.pattern()]
+            if not callable(self.con.jac):
+                return J[self.pattern()]
+            from scipy.sparse import coo_array
+            J = coo_array(J)  # (sparse at x0, and now it isn't)
         return self.places.values(J)
+
+    def all_entries(self, x):
+        """The same outside a call of the kernel, which was given the pattern: rows, columns and entries that belong together."""
+        try:
+            v = self.entries(x)
+        except _Wider:
+            v = self.entries(x)
+        return *self.pattern(), v
 
     def matrix(self, vals):
         """the Jacobian as SciPy gives it back"""
@@ -227,6 +239,10 @@ def _difference(fun, method, rel_step, x, f0, bounds, workers, count):
         method = "3-point"  # (what the kernel's own differences are: twice the digits)
     d, info = approx_derivative(fun, x, method=method, rel_step=rel_step, f0=f0, bounds=bounds, workers=workers, full_output=True)
     count.nfev += info["nfev"]
+    # (by a variable that kept bounds fix there is no difference to take: 0, as in SciPy)
+    stuck = np.broadcast_to(np.asarray(bounds[0]) == np.asarray(bounds[1]), x.shape)
+    if stuck.any():
+        d[..., stuck] = 0
     return d
 
 
@@ -289,7 +305,7 @@ class _Objective:
 
 
 def _dense(a):
-    return a.toarray() if _sparse(a) else a
+    return a.astype(np.float64).toarray() if _sparse(a) else a
 
 
 class _Hessian:
@@ -349,6 +365,11 @@ def _side(values, lower):
     return v
 
 
+def _one(lower, upper):
+    """where two sides are one to the kernel"""
+    return upper - lower <= 1e-12 * np.maximum(1, np.where(np.isfinite(lower), np.abs(lower), 0))
+
+
 def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, constraints, xtol=1e-8, gtol=1e-8,
                                  barrier_tol=1e-8, sparse_jacobian=None, callback=None, maxiter=1000, verbose=0,
                                  finite_diff_rel_step=None, initial_constr_penalty=1.0, initial_tr_radius=1.0,
@@ -356,10 +377,13 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
                                  factorization_method=None, disp=False, workers=None):
     """minimize(method='trust-constr').  Where it is not SciPy's: the method (an interior point method with a filter line
     search), so the iterates and all counts; bounds are kept throughout, whatever `keep_feasible` says, and the start is
-    moved inside them; differences are of three points; the start's radius, penalty and barrier tolerance and
-    `factorization_method` have no meaning and are ignored, and the result's `tr_radius`, `constr_penalty` and
-    `barrier_tolerance` are NaN.  success is True only at a point that meets the first-order conditions.  While the method
-    is on its way back to the constraints it has no multipliers: a callback's state then holds the last ones it had.
+    moved inside them; a constraint with `keep_feasible` holds at every iterate, and the objective is asked nowhere else but for
+    its differences (the constraint itself may be computed beyond, as in SciPy); where bounds and such constraints leave no room
+    inside, the linear ones among them are met as equations, up to rounding, and a curved one to half of `gtol`; no point worse
+    than a feasible x0 is returned, and an x0 that isn't allowed is no answer;
+    differences are of three points; the start's radius, penalty and barrier tolerance and `factorization_method` have no meaning
+    and are ignored, and the result's `tr_radius`, `constr_penalty` and `barrier_tolerance` are NaN.  While the method is on its
+    way back to the constraints it has no multipliers: a callback's state then holds the last ones it had.
     `finite_diff_jac_sparsity` must have the Jacobian's shape (m, n)."""
     from scipy import optimize as so
     x0 = np.atleast_1d(x0).astype(float)
@@ -375,6 +399,7 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
     if grad in _FD and hess in _FD:
         raise ValueError("Whenever the gradient is estimated via finite-differences, we require the Hessian to be "
                          "estimated using one of the quasi-Newton strategies.")
+    keep = np.zeros(n, dtype=bool)
     if bounds is None:
         lb, ub, fd_bounds = np.full(n, -np.inf), np.full(n, np.inf), (-np.inf, np.inf)
     else:
@@ -406,6 +431,7 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
     if np.any(np.isnan(cl)) or np.any(np.isnan(cu)):
         raise ValueError("trust-constr: a constraint's bound is NaN")
     lo, hi, clo, chi = _side(lb, True), _side(ub, False), _side(cl, True), _side(cu, False)
+    sides = lo, hi, clo, chi  # (as they were given: `face` may put others in their place for the kernel)
     nonlinear = [(i, c) for i, c in enumerate(cons) if not c.linear]
     inequalities = bool(np.any(cl != cu)) or bounds is not None and bool(np.any(lb != ub))
 
@@ -418,13 +444,17 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
         given = callable(grad) and all(callable(c.con.jac) for _, c in nonlinear)
         updated = any(isinstance(h, so.HessianUpdateStrategy) for h in rough)
         mode, H = (_DIFFERENCES if given and not updated else _BFGS), None
+    # (the rows with keep_feasible, but not those whose sides are one to the kernel)
+    hard = np.concatenate([c.kept for c in cons]) & ~_one(clo, chi) if any(c.kept.any() for c in cons) else None
+    if hard is not None and not hard.any():
+        hard = None
     # (the kernel takes the differences of all constraints or of none)
-    by_kernel = all(c.plain for _, c in nonlinear)
+    by_kernel = all(c.plain for _, c in nonlinear) and hard is None
 
     start = time.time()
     enough, go_on = np.ones(1), np.zeros(1)
     told, count, kept = 0, 0, (np.zeros(offsets[-1]), np.zeros(n))
-    last_nit = 0
+    last_nit, before = 0, 0  # (before: the iterations of a first run, where there is a second one)
     if callback is not None or verbose >= 2:
         objective.seen = {}
     if verbose >= 2:
@@ -432,12 +462,12 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
         _row(["-" * w for w in _WIDTHS], _WIDTHS)
 
     def violation(x):
-        v = [0.0]
+        v = [np.maximum(lb - x, x - ub)]
         for c in cons:
             f = c.values(x)
-            v.append(np.max(np.maximum(np.maximum(c.lb - f, f - c.ub), 0), initial=0))
-        v.append(np.max(np.maximum(np.maximum(lb - x, x - ub), 0), initial=0))
-        return np.float64(max(v))
+            v.append(np.maximum(c.lb - f, f - c.ub))
+        # (NaN if one of them is)
+        return np.float64(np.max(np.concatenate(v), initial=0))
 
     def counts(nit):
         return dict(nit=nit, nfev=objective.nfev, njev=objective.njev, nhev=objective.nhev, cg_niter=0, cg_stop_cond=0,
@@ -451,13 +481,15 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
         count += 1
         if count <= told:
             return go_on  # (a run made again with more room: this step was told before)
-        told = count
         x, (it, error, mu), rest = X[0, :n].copy(), X[0, n:n + 3].tolist(), X[0, n + 3:].copy()
+        if callback is not None and not rest.size:
+            vals = np.concatenate([np.zeros(0)] + [c.entries(x) for c in cons])  # (_Wider: the run is made again, and this step told then)
+        told = count
         f = objective.seen.get(x.tobytes())
         if f is None:
             f = objective.value(x)
         objective.seen = {x.tobytes(): f}
-        last_nit = int(it) + 1
+        last_nit = before + int(it) + 1
         state = so.OptimizeResult(counts(last_nit), x=x, fun=np.float64(f), optimality=np.float64(error),
                                   constr=[np.copy(c.values(x)) for c in cons] + [np.copy(x)] * (bounds is not None),
                                   constr_violation=violation(x), execution_time=time.time() - start, status=None)
@@ -474,7 +506,6 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
         else:
             # (on the way back to the constraints the method has no multipliers of the problem: the last ones it had)
             (y, z), g = kept, objective.gradient(x)
-            vals = np.concatenate([np.zeros(0)] + [c.entries(x) for c in cons])
         state.update(slopes(y, z, g, vals))
         state.optimality = np.float64(np.max(np.abs(state.lagrangian_grad), initial=0))
         try:
@@ -492,7 +523,171 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
         nonlocal count
         count = 0
 
-    def solve():
+    def inside(near):
+        """A point strictly within the bounds and the rows of `hard`, from which the kernel starts then: x0 moved off the bounds, by
+        1e-2 of their size where `near` is 1.  If that isn't well within the rows, linear programs give the way into both, each within a
+        region that grows and shrinks with their success (sequential linear programming: Nocedal and Wright, Numerical Optimization,
+        2006, section 18.5).  None if there is no such point (or none is found, where the rows aren't linear).
+        After `face` the way starts at its point and stays in its equations."""
+        loose = ~_one(lo, hi)
+        with np.errstate(invalid="ignore"):
+            off = [np.where(np.isfinite(side), 1e-2 * np.minimum(np.maximum(1, np.abs(side)), hi - lo), 0) for side in (lo, hi)]
+        rows = lambda x: np.concatenate([c.values(x) for c in cons])[hard]
+        gap = lambda v: np.minimum(v - clo[hard], chi[hard] - v)
+        x = np.where(loose, np.clip(x0, lo, hi), lo) if flat is None else flat[0]
+
+        def slopes_at(x):
+            r, k, v = entries_at(x)
+            use = hard[r]
+            return (np.cumsum(hard) - 1)[r[use]], k[use], v[use]
+        r, k, v = slopes_at(x)
+        size = np.minimum(np.bincount(r, np.abs(v) * np.maximum(1, np.abs(x[k])), minlength=int(hard.sum())), chi[hard] - clo[hard])
+        if flat is None:
+            start = np.where(loose, np.clip(x, lo + near * off[0], hi - near * off[1]), lo)
+            if np.all(gap(rows(start)) >= 1e-6 * near * size) and np.all(gap(rows(start)) > 0):
+                return start
+        from scipy.sparse import coo_array
+        # (a curved row may be level at x only)
+        size = np.where((size == 0) & ~np.concatenate([np.full(c.m, c.linear) for c in cons])[hard], np.minimum(1, chi[hard] - clo[hard]), size)
+        some = size > 0
+        up, down = (np.nonzero(b & some)[0] for b in (np.isfinite(chi[hard]), np.isfinite(clo[hard])))
+        low, high = (np.nonzero(np.isfinite(side) & loose)[0] for side in (lo, hi))
+        total, bounded = up.size + down.size, low.size + high.size
+        at_up, at_down = np.full(size.size, -1), np.full(size.size, -1)
+        at_up[up], at_down[down] = np.arange(up.size), up.size + np.arange(down.size)
+        shares = np.concatenate([1e-2 * size[up], 1e-2 * size[down], off[0][low], off[1][high]])
+
+        def gaps(x):
+            now = rows(x)
+            return np.concatenate([chi[hard][up] - now[up], now[down] - clo[hard][down], x[low] - lo[low], hi[high] - x[high]])
+
+        def least(x):
+            """the smallest gap in its share: what the way is to raise above 0"""
+            v = np.min(gaps(x) / shares, initial=1.0)
+            return v if v == v else -np.inf
+        flat_rows = {} if flat is None or not flat[1].shape[0] else dict(
+            A_eq=coo_array((flat[1].data, (flat[1].row, flat[1].col)), shape=(flat[1].shape[0], n + 1)).tocsr(), b_eq=np.zeros(flat[1].shape[0]))
+        reach = 0.1
+        while reach > 1e-9:
+            # the most s with each row and each bound at least s times its share away, within `reach` of x's size; s < 0 is still outside
+            a, b = at_up[r] >= 0, at_down[r] >= 0
+            A = coo_array((np.concatenate([v[a], -v[b], -np.ones(low.size), np.ones(high.size), shares]),
+                           (np.concatenate([at_up[r[a]], at_down[r[b]], np.arange(total, total + bounded), np.arange(total + bounded)]),
+                            np.concatenate([k[a], k[b], low, high, np.full(total + bounded, n)]))),
+                          shape=(total + bounded, n + 1)).tocsr()
+            room = np.where(loose, reach * np.maximum(1, np.abs(x)), 0)
+            down_to, up_to = np.maximum(-room, np.where(loose, lo - x, 0)), np.minimum(room, np.where(loose, hi - x, 0))
+            now = least(x)
+            if now == -np.inf:
+                return None
+            way = so.linprog(np.append(np.zeros(n), -1.0), A, gaps(x), bounds=np.stack([np.append(down_to, -np.inf), np.append(up_to, 1)], 1), **flat_rows)
+            if way.x is None:
+                return None
+            d, s = way.x[:n], way.x[n]
+            if s > 0:
+                for t in [near * 0.5 ** e for e in range(40)] + ([1.0] if near < 1 else []):
+                    y = np.where(loose, x + t * d, lo)
+                    g = gap(rows(y))
+                    if np.all(((lo < y) & (y < hi))[loose]) and np.all(g > 0) and np.all(g > 1e-3 * t * s * 1e-2 * size):
+                        return y
+            if not s > now + 1e-9 * max(1.0, abs(now)):
+                return None  # (as far inside as the slopes at x lead)
+            y = np.where(loose, np.clip(x + d, lo, hi), lo)
+            if least(y) > now + 0.1 * (s - now):
+                x, reach = y, 4 * reach
+                r, k, v = slopes_at(x)
+            else:
+                reach /= 4
+        return None
+
+    def entries_at(x):
+        """the Jacobian: its rows, columns and entries"""
+        parts = [c.all_entries(x) for c in cons]
+        return tuple(np.concatenate([np.zeros(0, t)] + p) for t, p in ((int, [r + offsets[i] for i, (r, _, _) in enumerate(parts)]),
+                                                                       (int, [k for _, k, _ in parts]), (float, [v for _, _, v in parts])))
+
+    def face():
+        """For bounds and linear rows with keep_feasible that leave no point strictly inside: x >= 1 and x <= 1, or x + y <= 0 with both
+        from 0.  Some of these sides are then met with equality by every point allowed.  One linear program finds all of them (Freund,
+        Roundy and Todd, Identifying the set of always-active constraints in a system of linear inequalities by a single linear program,
+        MIT Sloan working paper 1674-85, 1985): the most sum of t with a x + t <= b h, 0 <= t <= 1 and h >= 1, where t = 0 says
+        "always equal", and x / h is a point with all others strictly inside.  Such a bound fixes its variable for the kernel, and such a
+        row becomes an equation, met from the start on.  True if there are some, None if no point is allowed at all."""
+        nonlocal lo, hi, clo, chi, hard, flat
+        from scipy.sparse import coo_array
+        straight = np.concatenate([np.full(c.m, c.linear) for c in cons]) & hard
+        loose = ~_one(lo, hi)
+        x = np.where(loose, np.clip(x0, lo, hi), lo)
+        r, k, v = entries_at(x)
+        use = straight[r] & (v != 0)
+        r, k, v = r[use], k[use], v[use]
+        now = np.concatenate([c.values(x) for c in cons])
+        size = np.bincount(r, np.abs(v) * np.maximum(1, np.abs(x[k])), minlength=now.size)
+        size[size == 0] = 1
+        up, down = np.nonzero(straight & np.isfinite(chi))[0], np.nonzero(straight & np.isfinite(clo))[0]
+        low, high = np.nonzero(loose & np.isfinite(lo))[0], np.nonzero(loose & np.isfinite(hi))[0]
+        ends = np.cumsum([up.size, down.size, low.size, high.size])
+        many = int(ends[-1])
+        at_up, at_down = np.full(now.size, -1), np.full(now.size, -1)
+        at_up[up], at_down[down] = np.arange(up.size), up.size + np.arange(down.size)
+        a, b = (at_up[r] >= 0) & loose[k], (at_down[r] >= 0) & loose[k]
+        gaps = np.concatenate([chi[up] - now[up], now[down] - clo[down], x[low] - lo[low], hi[high] - x[high]])
+        shares = np.concatenate([size[up], size[down], np.maximum(1, np.abs(lo[low])), np.maximum(1, np.abs(hi[high]))])
+        every = np.arange(many)
+        # (the unknowns: the way d from x, h, and t; each row in its share)
+        A = coo_array((np.concatenate([v[a], -v[b], -np.ones(low.size), np.ones(high.size), -gaps, shares]) / shares[np.concatenate([at_up[r[a]], at_down[r[b]], every[ends[1]:], every, every])],
+                       (np.concatenate([at_up[r[a]], at_down[r[b]], every[ends[1]:], every, every]),
+                        np.concatenate([k[a], k[b], low, high, np.full(many, n), n + 1 + every]))), shape=(many, n + 1 + many)).tocsr()
+        free = np.where(loose, np.inf, 0)
+        got = so.linprog(np.concatenate([np.zeros(n + 1), -np.ones(many)]), A, np.zeros(many),
+                         bounds=np.stack([np.concatenate([-free, [1], np.zeros(many)]), np.concatenate([free, [1e6], np.ones(many)])], 1))
+        if got.x is None:
+            return None if got.status == 2 else False
+        always = got.x[n + 1:] <= 1e-3
+        if not always.any():
+            return False
+        y = x + got.x[:n] / got.x[n]
+        in_up, in_down, in_low, in_high = np.split(always, ends[:-1])
+        lo, hi, clo, chi, hard = (np.copy(w) for w in (lo, hi, clo, chi, hard))
+        hi[low[in_low]] = lo[low[in_low]]
+        lo[high[in_high]] = hi[high[in_high]]
+        clo[up[in_up]] = chi[up[in_up]]
+        chi[down[in_down]] = clo[down[in_down]]
+        equal = np.zeros(now.size, bool)
+        equal[up[in_up]] = equal[down[in_down]] = True
+        hard &= ~equal
+        loose = ~_one(lo, hi)
+        y = np.where(loose, np.clip(y, lo, hi), lo)
+        # the equations that aren't consequences of others: those are left out, as the ones that have fixed variables only
+        numbers, base = [], np.zeros((0, n))
+        E = np.zeros((int(equal.sum()), n))
+        E[(np.cumsum(equal) - 1)[r[equal[r]]], k[equal[r]]] = v[equal[r]]
+        E[:, ~loose] = 0
+        for i, e in zip(np.nonzero(equal)[0].tolist(), E):
+            long = np.sqrt(e @ e)
+            if long:
+                e = e / long
+                for _ in range(2):
+                    e = e - (base @ e) @ base
+            if not long or np.sqrt(e @ e) <= 1e-10:
+                clo[i], chi[i] = -np.inf, np.inf
+                continue
+            base = np.vstack([base, e / np.sqrt(e @ e)])
+            numbers.append(i)
+        if numbers:
+            # (the linear program's rounding off: the nearest point of the equations)
+            M = E[np.searchsorted(np.nonzero(equal)[0], numbers)]
+            for _ in range(2):
+                off = clo[numbers] - np.concatenate([c.values(y) for c in cons])[numbers]
+                y = np.where(loose, np.clip(y + np.linalg.lstsq(M, off, rcond=None)[0], lo, hi), lo)
+        else:
+            M = np.zeros((0, n))
+        flat = y, coo_array(M)
+        if not hard.any():
+            hard = None
+        return True
+
+    def solve(x0, mu, push, most):
         rows, cols, known, vals, at = [], [], [], [], 0
         for i, c in enumerate(cons):
             r, k = c.pattern()
@@ -508,18 +703,26 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
         tight, near = max(float(gtol), 1e-16), max(float(barrier_tol), 1e-16)
         return _run("interior_filter",
                     (_numbers(x0), lo, hi, clo, chi, _whole(join(rows)), _whole(join(cols)), _whole(join(known)),
-                     _numbers(join(vals)), hr, hc),
-                    (min(tight, near), tight, tight, near, max(0, maxiter - 1), max(0.0, float(xtol)),
-                     float(initial_barrier_parameter), mode, not objective.plain, bool(cons) and not by_kernel,
+                     _numbers(join(vals)), hr, hc, None if hard is None else _whole(hard)),
+                    (min(tight, near), tight, tight, near, max(0, most), max(0.0, float(xtol)), mu, push, mode, not objective.plain, bool(cons) and not by_kernel,
                      objective.seen is not None),
                     functions, again)
 
     def mend(x, y, z, g, vals):
-        """The derivatives, in place, by a variable that its bounds fix: the kernel, which stays within them, takes no differences there."""
+        """The derivatives, in place, by a variable that its bounds fix: the kernel, which stays within them, takes no differences there.
+        With keep_feasible no function may be asked outside either: they are given as 0, as SciPy does."""
         if not (np.any(np.isnan(z)) or np.any(np.isnan(g)) or np.any(np.isnan(vals))):
             return
         for j in np.nonzero(lo == hi)[0]:
-            if bounds.keep_feasible[j]:
+            if keep[j]:
+                g[j] = 0 if np.isnan(g[j]) else g[j]
+                at = 0
+                for i, c in enumerate(cons):
+                    rows, cols = c.pattern()
+                    here = at + np.nonzero(cols == j)[0]
+                    vals[here[np.isnan(vals[here])]] = 0
+                    at += rows.size
+                z[j] = g[j] - pull(j, y, vals)
                 continue
             h = 6e-6 * max(1.0, abs(x[j]))
             a, b = np.copy(x), np.copy(x)
@@ -535,13 +738,17 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
                     here = np.nonzero(cols == j)[0]
                     vals[at + here] = d[rows[here]]
                 at += rows.size
-            z[j] = g[j]
-            at = 0
-            for i, c in enumerate(cons):
-                rows, cols = c.pattern()
-                here = cols == j
-                z[j] -= np.dot(vals[at:at + rows.size][here], y[offsets[i] + rows[here]])
-                at += rows.size
+            z[j] = g[j] - pull(j, y, vals)
+
+    def pull(j, y, vals):
+        """the constraints' part of the Lagrangian's derivative by x_j"""
+        total, at = 0.0, 0
+        for i, c in enumerate(cons):
+            rows, cols = c.pattern()
+            here = cols == j
+            total += np.dot(vals[at:at + rows.size][here], y[offsets[i] + rows[here]])
+            at += rows.size
+        return total
 
     def slopes(y, z, g, vals):
         """the derivatives at a point, with the multipliers in SciPy's signs"""
@@ -572,6 +779,8 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
                               optimality=np.float64(np.max(np.abs(d["lagrangian_grad"]), initial=0)), constr_violation=violation(x),
                               execution_time=time.time() - start)
         r.update(counts(nit))
+        if status in (1, 2) and not r.constr_violation <= max(float(gtol), 1e-16):
+            status, message = 4, None  # (no success outside, whatever led here)
         if inequalities:
             r.barrier_parameter, r.barrier_tolerance = mu, np.nan
         r.status, r.success, r.message = status, status in (1, 2) and message is None, message or _MESSAGES[status]
@@ -595,40 +804,172 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
         return nothing(4, _MESSAGES[4] + ": no point is within a constraint's bounds")
     if not np.all(np.isfinite(x0)):
         return nothing(0, "x0 is not finite.")
-    while True:
-        try:
-            got = solve()
-            break
-        except _Wider:
-            again()
-    if type(got) is int:
-        if got == _BAD_INPUT:
-            raise ValueError("trust-constr: a bound or an option is out of range")
-        what = {-12: "objective function", -13: "constraint", -14: "gradient", -15: "Jacobian of the constraints"}[got]
-        return nothing(0, f"The {what} is not finite at the start.")
-    x, _, y, z, g, vals, numbers = got
-    how, f, _, dual, compl, mu, step, iterations = numbers.tolist()
-    if how != 6:
-        last_nit = int(iterations) + 1
+    def attempt(mu, near, most):
+        """the kernel's answer, or the result where there is none, or None if it has nowhere to start"""
+        begin = inside(near) if hard is not None else x0 if flat is None else flat[0]
+        if begin is None:
+            return None
+        push = 1e-2 * near
+        if flat is not None:
+            # (the kernel's own way off the bounds would leave the equations)
+            loose = ~_one(lo, hi)
+            for side, away in ((lo, begin - lo), (hi, hi - begin)):
+                use = loose & np.isfinite(side)
+                push = min(push, 0.5 * float(np.min(away[use] / np.minimum(np.maximum(1, np.abs(side)), hi - lo)[use], initial=1)))
+        while True:
+            try:
+                got = solve(begin, mu, push, most)
+                break
+            except _Wider:
+                again()
+        if type(got) is int:
+            if got == _BAD_INPUT:
+                raise ValueError("trust-constr: a bound or an option is out of range")
+            what = {-12: "objective function", -13: "constraint", -14: "gradient", -15: "Jacobian of the constraints"}[got]
+            return nothing(0, f"The {what} is not finite at the start.")
+        return got
 
+    flat = None  # (what `face` finds: a point, and the equations it is to stay in)
+
+    def worse(got):
+        """whether x0 is feasible and better.  (An x0 a little outside, by v0, may have a smaller f for that)"""
+        x, _, y, z, _, _, numbers = got
+        if numbers[0] == 0 and numbers[1] <= first:
+            return False
+        v0 = violation(x0)
+        if not (v0 <= gtol and first == first):
+            return False
+        return not violation(x) <= max(gtol, v0) or not numbers[1] <= first + v0 * float(np.sum(np.abs(y)) + np.nansum(np.abs(z)))
+
+    def conditions(x, f, y, g, vals):
+        """Whether multipliers exist with which the first-order conditions hold at x: the slopes to gtol and each multiplier times the
+        distance from its side to barrier_tol (1), or both nearly, beside the gradient and f (2), or not (0); and the multipliers.
+        Those of the kernel, `y`, may be of no use: where a single point is allowed they grow without end."""
+        lo, hi, clo, chi = sides
+        if not (np.all(np.isfinite(g)) and np.all(np.isfinite(vals))):
+            return 0, y, None
+        parts = [c.pattern() for c in cons]
+        rows = np.concatenate([np.zeros(0, int)] + [p[0] + offsets[i] for i, p in enumerate(parts)])
+        cols = np.concatenate([np.zeros(0, int)] + [p[1] for p in parts])
+        c, big = np.concatenate([np.zeros(0)] + [c.values(x) for c in cons]), float(np.max(np.abs(g), initial=0))
+
+        def most(e, v, lower, upper):
+            """the least and the largest multiplier with product at most e"""
+            with np.errstate(divide="ignore", over="ignore"):
+                low, high = (np.where(d <= 0, np.inf, e / np.maximum(d, 0)) for d in (upper - v, v - lower))
+            both = _one(lower, upper)
+            return np.where(both, -np.inf, -low), np.where(both, np.inf, high)
+        loose = max(1e-6, float(xtol))
+        for level, slope, product in ((1, float(gtol), float(barrier_tol)), (2, loose * max(1.0, big), loose * max(1.0, abs(f)))):
+            (ylo, yhi), (zlo, zhi) = most(product, c, clo, chi), most(product, x, lo, hi)
+            for way in (lambda: y, lambda: 0 * y, lambda: multipliers(rows, cols, vals, g / (big or 1), ylo / (big or 1), yhi / (big or 1), zlo / (big or 1), zhi / (big or 1)) * big):
+                w = np.clip(way(), ylo, yhi)
+                rest = g - np.bincount(cols, vals * w[rows], minlength=n)
+                z = np.clip(rest, zlo, zhi)
+                if np.all(np.abs(rest - z) <= slope):
+                    return level, w, z
+        return 0, y, None
+
+    def multipliers(rows, cols, vals, g, ylo, yhi, zlo, zhi):
+        """y within its limits with the least s where zlo - s <= g - J'y <= zhi + s: a linear program"""
+        from scipy.sparse import coo_array
+        m = ylo.size
+        a, b = np.isfinite(zhi), np.isfinite(zlo)
+        if not m or not (a.any() or b.any()):
+            return np.zeros(m)
+        in_a, in_b = a[cols], b[cols]
+        at_a, at_b = np.cumsum(a) - 1, a.sum() + np.cumsum(b) - 1
+        total = int(a.sum() + b.sum())
+        A = coo_array((np.concatenate([-vals[in_a], vals[in_b], -np.ones(total)]),
+                       (np.concatenate([at_a[cols[in_a]], at_b[cols[in_b]], np.arange(total)]),
+                        np.concatenate([rows[in_a], rows[in_b], np.full(total, m)]))), shape=(total, m + 1)).tocsr()
+        # (after `face` a row and its negative may both be there, whose multipliers count by their difference only: small ones then)
+        small = np.zeros(m) if flat is None else 1e-6 * np.where(np.isfinite(ylo), 1.0, np.where(np.isfinite(yhi), -1.0, 0.0))
+        small = np.where(np.abs(ylo) > np.abs(yhi), -np.abs(small), small)
+        got = so.linprog(np.append(small, 1.0), A, np.concatenate([(zhi - g)[a], (g - zlo)[b]]),
+                         bounds=np.stack([np.append(ylo, 0), np.append(yhi, np.inf)], 1))
+        return np.zeros(m) if got.x is None else got.x[:m]
+
+    def instead(got):
+        """the answer with x0 in its place, and which conditions hold there: none where x0 isn't allowed itself"""
+        g, vals = objective.gradient(x0), entries_at(x0)[2]
+        level, y, z = conditions(x0, first, got[2], g, vals) if violation(x0) <= gtol else (0, None, None)
+        if not level:
+            y, z = np.zeros(offsets[-1]), np.zeros(n)
+        numbers = np.copy(got[6])
+        numbers[1] = first
+        return (np.copy(x0), None, y, z, g, vals, numbers), level
+
+    message, level = None, 0
+    got = attempt(float(initial_barrier_parameter), 1.0, maxiter - 1)
+    if got is None:
+        # (x0 is the only point, or nearly: it may well be the answer)
+        at, level = instead((None, None, np.zeros(offsets[-1]), None, None, None, np.array([7, first, 0, 0, 0, float(initial_barrier_parameter), 0, -1])))
+        if not level:
+            found = face()
+            if found is None:
+                return nothing(4, _MESSAGES[4] + ": no point is within the bounds and the constraints with `keep_feasible`")
+            got = attempt(float(initial_barrier_parameter), 1.0, maxiter - 1) if found else None
+            if got is None and hard is not None and violation(x0) > gtol:
+                # (a curved row that leaves one point, x^2 <= 1 beside x >= 1: with half the tolerance as room)
+                clo, chi = clo - 0.5 * gtol * hard, chi + 0.5 * gtol * hard
+                got = attempt(float(initial_barrier_parameter), 1.0, maxiter - 1)
+    if got is not None and not isinstance(got, tuple):
+        return got
+    if got is None:
+        got = at
+        if not level:
+            message = "No point strictly within the bounds and the constraints with `keep_feasible` was found."
+    elif worse(got):
+        # (an exact minimum as start; or the way led to another minimum, or nowhere: then once more, and closer to x0)
+        at, level = instead(got)
+        left = maxiter - 1 - int(got[6][7])
+        if not level and got[6][0] != 6 and left > 0:
+            before, told = last_nit if objective.seen is not None else int(got[6][7]) + 1, 0
+            again()
+            second = attempt(min(1e-6, float(initial_barrier_parameter)), 1e-6, left)
+            if isinstance(second, tuple):
+                got = second
+            if worse(got):
+                at, level = instead(got)
+        if level or worse(got):
+            got = at
+            if not level and got[6][0] not in (4, 5, 6):
+                message = "x0 is returned: no better point was found, and the first-order conditions don't hold there to the tolerance."
+    x, _, y, z, g, vals, numbers = got
+    how, f, _, _, _, mu, _, iterations = numbers.tolist()
+    if how != 6:
+        last_nit = before + int(iterations) + 1
+
+    if vals.size != sum(c.pattern()[0].size for c in cons):
+        vals = entries_at(x)[2]  # (a sparse Jacobian has got an entry since then)
     mend(x, y, z, g, vals)
-    message = None
-    if how == 0:
+    if how == 6:
+        status, message = 3, None
+    elif level:
+        status = level
+    elif message is not None:
+        status = 0
+    elif how == 0:
         status = 1
     elif how in (4, 5):
         status = 0
-    elif how == 6:
-        status = 3
     elif how in (2, 3):
         status, message = 0, "The iterates or the objective function run to infinity: the problem looks unbounded."
-    elif violation(x) > gtol:
+    elif not violation(x) <= gtol:
         status = 4
     else:
-        # (as far as rounding and xtol let it come: a success only where the first-order conditions hold nearly)
-        loose = max(1e-6, float(xtol)) * max(1.0, float(np.max(np.abs(g), initial=0)))
-        status = 2
-        if not (how == 7 and dual <= loose and compl <= loose):
-            message = "No further progress is possible, and the first-order conditions don't hold to the tolerance."
+        # (as far as rounding and xtol let it come: a success only where the first-order conditions hold, at least nearly)
+        level, w, v = conditions(x, f, y, g, vals) if how == 7 else (0, y, None)
+        if level:
+            status, y, z = level, w, v
+        else:
+            status, message = 2, "No further progress is possible, and the first-order conditions don't hold to the tolerance."
+    if flat is not None and not level and status == 1:
+        # (the multipliers beside the sides that were given)
+        level, w, v = conditions(x, f, y, g, vals)
+        if level:
+            y, z = w, v
     return ended(x, f, status, message, last_nit, g, vals, y, z, mu)
 
 

@@ -12,7 +12,6 @@ const KERNELS: &[algohost::Kernel] = &[
     hankel_abel::OFFSET,
     laplace_inversion::FRACTIONS,
     oscillatory_weighted::FINITE,
-    oscillatory_weighted::FOURIER,
 ];
 
 #[no_mangle]

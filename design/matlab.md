@@ -368,10 +368,19 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   - `sum` and `prod` of integers are double unless `'native'` is given (as
     MATLAB's documentation says). In the integer class (`'native'`, `cumsum`,
     `cumprod`) every step saturates: `sum(int8([100 100 -100]), 'native')` is 27.
-- **`colon`** computes `a:d:b` with the second half of the elements
-  counted back from the end point, consistent with MATLAB's observed
-  output (`0:0.1:0.5` holds exactly 0.3); its tolerance and middle element
-  are Sagebrush's and need not be MATLAB's. **`linspace`** follows its
+- **`colon`** (lib/_matlab_colon.py): element k of `a:d:b` is `a + k*d` in
+  double arithmetic, the product rounded and then the sum, and the last one is
+  b where the step lands on it. The documentation of `find` prints that no
+  element of `0:0.1:1` equals 0.3, which this gives (0.30000000000000004); it
+  gives no rule. So elements of some ordinary ranges can differ from MATLAB
+  in the last digit, and `==` on them can differ too: element 4 of `0:0.1:0.5`
+  is 0.30000000000000004 here and 0.3 in a recorded MATLAB. As the page of
+  `find` advises, compare with a tolerance: `abs(y-0.3) < 0.001`.
+  The number of elements is Sagebrush's own rule for steps that are not whole:
+  if a, d and b are decimals of at most 15 digits, it is that of the
+  decimals (proved in design/matlab-ranges.md). A computed end point close enough
+  to the grid counts as on it, so `0:0.1:1-eps` has 11 elements. A NaN operand
+  gives one element, NaN. **`linspace`** follows its
   documentation: the spacing (x2 - x1)/(n - 1), both ends included.
   **`rand`** gives MATLAB's numbers: the Mersenne twister seeded
   with 5489, as `rng default` does, and so do `randi` and `randperm(n)`.
@@ -397,9 +406,14 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     solution instead.)
   - a rectangular A by QR with column pivoting: the basic solution, its
     free variables 0, with "Rank deficient, rank = r, tol = ..." when the
-    rank is short (Octave: the minimum-norm solution). Its norms are
+    rank is short (Octave: the minimum-norm solution). The rank
+    (lib/_matlab_rank.py) counts the diagonal entries of R above
+    `max(m,n)*eps*abs(R(1,1))`, up to the first that isn't: Sagebrush's
+    rule, which gives the three tolerances printed on MathWorks' pages. Its norms are
     scaled, as LAPACK's are, so entries near 1e154 or 1e-308 neither
-    overflow nor underflow. A NaN or Inf in A gives NaN throughout.
+    overflow nor underflow. The right-hand side is not scaled, so its small
+    entries stay beside large ones: `[1 0;0 1;0 0]\[1e300;1e-100;0]` is
+    `[1e300;1e-100]`. A NaN or Inf in A gives NaN throughout.
     Column norms within $10^{-12}$ relative of the largest count as tied,
     and the first is the pivot (LAPACK's first maximum), so columns of
     equal norm, such as `magic(8)`'s fifth and sixth after two steps, are
@@ -784,11 +798,18 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
   `AutoScaleFactor` 0.9 by default; its scaling and Octave's both differ
   from Sagebrush's (`quiver([0 1], [0 1], [1 1], [1 -1])` leaves the x
   limits at [0 1.6] here).
-- **spy** draws a blue `.` marker of size 6 at each nonzero by default:
-  Sagebrush's choice, since MATLAB's documentation does not state the
-  default marker (Octave's is `*` for fewer than 1000 nonzeros and `.`
-  otherwise). Its limits, 0 to n + 1 and 0 to m + 1 with the rows downward,
-  are Octave's, and its label `nz = nnz(S)` is documented.
+- **spy** (lib/_matlab_spy.py) draws a `.` marker in the axes' first color
+  at each nonzero by default. The marker's size follows the space between
+  rows and columns, from 1 to 12 points. Both are Sagebrush's choice, since
+  the documentation states neither (Octave's marker is `*` for fewer than
+  1000 nonzeros and `.` otherwise). The limits are 0 to n + 1 and 0 to
+  m + 1, with the rows downward, and the label `nz = nnz(S)` is documented.
+  A line style in the LineSpec is refused, as there is no line to draw.
+- **subplot** (lib/_matlab_subplot.py) divides the default axes' area by
+  Sagebrush's own rule for the gaps: the documentation shows positions only
+  in pictures. Positions can differ from MATLAB's; set `Position` where
+  they matter. Tiled layouts with "loose" spacing use the
+  same rule.
 - **How arrays reach matplotlib:** they cross through `_m._mat`, in MATLAB
   orientation. This is the one place the reversed axes are turned back.
 - **Workarounds for the shim:**
@@ -964,7 +985,8 @@ eigenvector signs (LAPACK's), and `uint64` beyond $2^{53}$.
   committed expected output.
   - **`test_*.out` comes from GNU Octave.** Display differs between MATLAB
     and Octave (Octave prints `x = 5`), so these tests print values with
-    `show.m`: class, size and `mat2str(x, 17)`, in which the two agree. The
+    `show.m`: class, size and `mat2str(x, 17)`, in which the two agree for
+    real numbers; a complex element is written part by part. The
     comparison is then exact to the bit, not to 4 displayed digits.
     Results that depend on LAPACK's order of operations are rounded.
   - **`test_*.matlab.out` is MATLAB's own output,** written by hand from the
@@ -1008,7 +1030,18 @@ since it compares against the committed outputs.
 - **`nthroot(-27, 3)`** is exactly -3 in MATLAB. Octave gives
   -3.0000000000000004.
 - **`mat2str` of a char array** works in MATLAB (`'it''s'`). Octave rejects
-  it.
+  it. Line breaks and other characters that a literal can't hold are
+  written with `char([...])`. With `'class'`, the class is always named,
+  `double(2.5)` and `logical(true)` too, but not around text; a complex
+  number that isn't finite is `NaN+1i*Inf`, and an element without an
+  imaginary part is its real part alone, `[1+2i 3]` (one run in MATLAB
+  R2026b (26.2) Update 2, 2026-12-27, made with permission for these
+  questions only). Integers keep all their digits unless a precision is
+  given, which is Sagebrush's choice. A precision that isn't a positive integer is refused.
+- **`interp1`** gives NaN for a NaN query point, with every method, also with
+  a number for the values outside the range (the same run), a constant
+  line's value at Inf, and -Inf between the values -Inf and 3. The
+  documentation doesn't settle the last two.
 - **`mat2str(zeros(1,0))`** is `zeros(1,0)` in MATLAB and `[]` in Octave.
 - **`contains`**, `split`, `replace` and string arrays are not in Octave 11.
 - **`dec2bin(-1.5)`** rounds down, to -2's `11111110`, as its page says.
@@ -1078,6 +1111,8 @@ something plausible. Examples:
 - complex `'Endpoints'` values of `movmax`, `movmin` and `movmedian`;
 - `linsolve` options other than TRANSA, LT, UT and RECT, and UHESS, SYM or
   POSDEF for a matrix without that property;
+- `spy` with a line style; `rescale` with `InputMin` above `InputMax`, or to
+  an interval with an infinite end unless the data is constant;
 - `funm` of a defective matrix except by exp, cos, sin, cosh, sinh, log and
   sqrt;
 - `interp2`'s 'cubic' on a non-uniform grid, and 'makima' and 'pchip';
@@ -1151,7 +1186,16 @@ The rest:
 - the random sparse matrices' exact places and values: `sprand`'s and
   `sprandn`'s follow MATLAB's documented behaviour, and `sprandsym`'s
   construction is Sagebrush's own (exactly the requested number of
-  nonzeros);
+  nonzeros). With `rc`, a diagonal matrix with the eigenvalues is turned in
+  random planes, the page's "random Jacobi rotations", until it is as full
+  as `density` asks (about); its angles, and how the eigenvalues between 1
+  and `rc` lie (evenly in their logarithms), are Sagebrush's own. With
+  `kind` 2 or 3 the matrix is a sum of outer products, one for each place,
+  shifted so that the condition number is 1/`rc`: exactly up to n = 500, and
+  about above that, as the page promises;
+- a single sparse matrix' sum is added in double and rounded once, the
+  single nearest to the exact sum; the full matrix' sum is added in single,
+  so the last digit can differ;
 - automatic histogram edges: MATLAB documents what its bins do but not how
   it picks "nice" edges, so Sagebrush's rules are its own (Scott's width
   rounded to Heckbert's nice numbers, 1, 2, 5 or 10 times a power of 10)
@@ -1202,14 +1246,50 @@ The rest:
   before tspan does, can take tiny steps until the run is interrupted:
   many tiny steps in a row can also be a fast transient, after which the
   steps grow again;
-- linprog finds no feasible point (exitflag -2) when a constraint is off by
-  more than 1e-9 of the size of its own terms (or of 1), at most 1e-7
+- linprog's answer counts as proved when the constraints that hold x, solved
+  anew in both directions, give a feasible x and multipliers whose signs all
+  lie beyond the error of that solution. A value within the error counts as
+  0, but only where the error is at the size of the data's own rounding;
+  where the constraints nearly depend on each other it is far larger, and
+  nothing is proved. The differences of the equations and of the reduced
+  costs, times what they are worth, may change the cost by 1e-9 of its terms.
+  Where the first attempt isn't proved, the rows, the columns and the costs
+  are divided by powers of 2 near the geometric middle of their
+  coefficients, since the tolerances are for coefficients near 1. Where that
+  isn't proved either (the powers in a polynomial fit), the same method runs
+  on integers, without rounding, from the constraints the attempt ended at:
+  every double is a whole number over a power of 2. A limit on the
+  iterations that the user sets is for all attempts together, and every
+  exchange counts.
+  From 20 variables and constraints on, the dual simplex method of a kernel
+  is asked first. Its tolerance of 1e-9 is the same for data of every size, so
+  its answer counts only if it is proved as above: an optimum by its
+  constraints, "no point" by its multipliers, "unbounded" by a point that
+  satisfies the constraints. Otherwise the attempts above decide, and the
+  kernel's iterations don't count.
+  Where the exact optimum, rounded to doubles, breaks a constraint by more
+  than 1e-9 of the size its right side gives it, or misses the least cost by
+  more than 1e-7 of it, exitflag is -9 ("Solver lost feasibility" on
+  MathWorks' page), with that x, and the message says why.
+  Equations that follow from the others but for the rounding of their own
+  terms (one given twice, in two units) are set aside before that, and the
+  answer must satisfy them within the tolerance below. Taken literally they
+  leave almost no freedom, and their optimum is another corner. Where other
+  constraints depend on each other so, the multipliers are so large that a
+  change of the coefficients in their last places outweighs the costs. Then
+  an attempt's answer counts if its own multipliers prove it to 1e-9 of the
+  cost's terms; else exitflag is -9.
+  Where no point satisfies the constraints exactly, one that is off by at
+  most 1e-9 of the size of each constraint's terms, and by no more than 1e-7
   (ConstraintTolerance's default) unless rounding needs more, 1e-12 of that
-  size, and a second attempt, each row divided by a power of 2 near its
-  largest coefficient, finds none either. That attempt's point, and its
-  direction when it is unbounded, must satisfy the rows as given to 1e-12 of
-  the size of their terms, after a move into the bounds. A limit on the
-  iterations that the user sets is for both attempts;
+  size, still counts; else exitflag is -2.
+  So a row of tiny coefficients counts as much as any other:
+  `linprog(1,-1e-13,-1e-13,[],[],0,2)` is 1, the least x with
+  -1e-13 x <= -1e-13, where MATLAB R2026b prints 0, off by less than its
+  absolute tolerance;
+- expm of a matrix of independent blocks is taken block by block. Where a
+  block of very large entries is tied to one of small ones, the small one's
+  result can still lose digits, as its size sets the number of squarings;
 - fminunc's first search starts with a step as long as the gradient. When
   the step it ends with is at least that long, or it finds none, and
   max(1, norm(x)) is shorter, the function is evaluated at that distance
@@ -1217,17 +1297,26 @@ The rest:
   no step); the lower of the two results is taken. Exit flag 1 compares
   the largest gradient component with OptimalityTolerance times that of the
   first gradient, or 1: MathWorks' fminunc example prints a measure divided
-  by 1 plus the first one. From a very steep start it can so be 1 far from
-  a minimum;
-- lsqcurvefit's damping, a multiple of diag(J'*J), starts at 1e-3 of its
-  largest entry. Where that is more than 1, as for data with large values,
-  the steps are short and the fit can stop near x0. So a second fit goes on
-  from its result with a damping of at most 1 and, if the better of the two
-  stopped at a limit, a third one starts so from x0. The smallest sum of
-  squares is returned, with its exit flag; iterations and funcCount count
-  all the fits. A default limit is for each fit, so funcCount can be up to
-  about three times 100*numberOfVariables; a limit the user sets is for all
-  of them together, and the first fit gets it first;
+  by 1 plus the first one. From a very steep start that alone holds far
+  from a minimum (exp(x) - x from 15 stopped at -4470). So where the
+  gradient is above OptimalityTolerance itself, points down the slope are
+  asked, x's own size away and then ten times nearer each time, down to
+  StepTolerance: if the function is lower at one as the slope says, by a
+  tenth of it at least, the search starts again there. MATLAB may stop
+  earlier;
+- where the rounding of the function's values is over a tenth of a
+  difference column, lsqcurvefit's and fsolve's Jacobian takes that column
+  again with a longer step (one more evaluation): a constant beside data
+  near 1e8 has no effect at the usual step of 1.5e-8. Each row's value of
+  the longer step counts only if it is within the rounding of the shorter
+  one's; elsewhere the function's curvature has spoiled it. And lsqcurvefit
+  stops with success only where a full step would lower the sum of squares
+  by at most 1e-6 of it, to first order, or three small steps brought no
+  more than that; else it goes on with up to three longer difference steps
+  wherever rounding is over 1e-7 of a column, and with steps from the scaled
+  Jacobian itself instead of J'*J. A line through six days, or six hours,
+  near 738000 needs that. No longer step is taken past the limit of
+  evaluations;
 - quad's own choices: a subinterval with an Inf or NaN value is not
   subdivided (with a warning), the trace's number format, and a single
   result for single limits or values;
@@ -1264,6 +1353,7 @@ The rest:
   bounds: _Wide in lib/_matlab_numeric.py (spline, pchip, makima, interp1,
   integers of up to 2200 bits times a power of 2) and the pairs (m, e) of
   lib/_matlab_matfun._wnorm (expm, rref). Statistics scale the deviations
-  from the mean, not the data. Ordinary data take the usual arithmetic, with
+  from the mean, not the data; zscore (lib/_matlab_rescale.py) scales the data
+  by powers of 2, the two parts of complex data each by its own. Ordinary data take the usual arithmetic, with
   the same digits as before. Equal values have deviations of exactly 0 in
   zscore (whose page asks for zeros) and corrcoef (NaN beside them).

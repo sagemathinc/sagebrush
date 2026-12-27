@@ -12,12 +12,12 @@ import numpy as np
 import _algos
 
 # nodes, ascending; weights; what rounding took from the nodes; ln(weights), always finite; ln of the total mass; how
-# many weights are 0, subnormal or infinite
-Rule = namedtuple("Rule", "nodes weights node_tails log_weights log_mass out_of_range")
+# many weights are 0, subnormal or infinite; the total mass
+Rule = namedtuple("Rule", "nodes weights node_tails log_weights log_mass out_of_range mass")
 
-_WEIGHTS = {"jacobi": 0, "laguerre": 1, "hermite": 2, "meixner-pollaczek": 3}
+_WEIGHTS = {"jacobi": 0, "laguerre": 1, "hermite": 2, "meixner-pollaczek": 3, "gegenbauer": 4}
 # the pack's largest parameters (MAX_JACOBI and MAX_PARAMETER in its src/lib.rs, with the reasons)
-_LARGEST = (1e10, 1e12, 1e12, 1e12)
+_LARGEST = (1e10, 1e12, 1e12, 1e12, 1e10)
 
 
 def _refusal(got):
@@ -43,13 +43,13 @@ def _call(kernel, arrays, numbers, ends, log_mass):
                       (*numbers, len(ends), *(ends + [0.0, 0.0])[:2], 0 if log_mass is None else 2, log_mass or 0.0))
     if type(got) is int:
         raise _refusal(got)
-    nodes, weights, tails, logs, (log_mass, out) = got
-    return Rule(nodes, weights, tails, logs, float(log_mass), int(out))
+    nodes, weights, tails, logs, (log_mass, out, mass) = got
+    return Rule(nodes, weights, tails, logs, float(log_mass), int(out), float(mass))
 
 
 def rule(weight, n, p=0.0, q=0.0, ends=(), log_mass=None):
-    """The n-point rule of a named weight: "jacobi" (1-x)^p (1+x)^q, "laguerre" x^p e^-x, "hermite" |x|^(2p) e^(-x^2) or
-    "meixner-pollaczek" (lambda = p, phi = q).  `ends`: no prescribed node (Gauss), one (Radau) or two (Lobatto), at the
+    """The n-point rule of a named weight: "jacobi" (1-x)^p (1+x)^q, "laguerre" x^p e^-x, "gegenbauer" (1-x^2)^(p-1/2),
+    "hermite" |x|^(2p) e^(-x^2) or "meixner-pollaczek" (lambda = p, phi = q).  `ends`: no prescribed node (Gauss), one (Radau) or two (Lobatto), at the
     ends of the interval or beyond.  `log_mass`: the logarithm of the sum the weights shall have, else the weight's own."""
     kind, p, q = _WEIGHTS[weight], float(p), float(q)
     if max(p, q if kind == 0 else p) > _LARGEST[kind]:

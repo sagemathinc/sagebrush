@@ -589,9 +589,10 @@ class interp1d(_Interpolator1D):
         x_hi = self.x[hi]
         y_lo = self._y[lo]
         y_hi = self._y[hi]
-        d_lo = x_new - x_lo
-        dx = x_hi - x_lo
-        d_hi = x_hi - x_new
+        with np.errstate(over='ignore'):
+            d_lo = x_new - x_lo
+            dx = x_hi - x_lo
+            d_hi = x_hi - x_new
         # (SciPy's four subtractions, x_new - x_lo and x_hi - x_lo, then x_hi - x_new and x_hi - x_lo again: each one
         # that overflows reported as NumPy's subtract reports it, by the over error mode)
         dx_over = _sub_overflows(dx, x_hi, x_lo)
@@ -2127,6 +2128,7 @@ class RegularGridInterpolator:
 
 def interpn(points, values, xi, method="linear", bounds_error=True, fill_value=np.nan):
     """interpn(points, values, xi, method='linear', bounds_error=True, fill_value=nan): interpolation on a regular or rectilinear
-    grid, RegularGridInterpolator(points, values, ...)(xi); also with method 'splinef2d', the cubic spline of 2-D data."""
+    grid, RegularGridInterpolator(points, values, ...)(xi); also with method 'splinef2d', the cubic spline of 2-D data
+    (of complex data too, both parts of which are interpolated, where SciPy drops the imaginary one)."""
     from _packs.interpolate_gridded_nd import interpn as f
     return f(points, values, xi, method, bounds_error, fill_value)

@@ -48,6 +48,9 @@ class Rows:
             key = np.arange(n)[key]
         k = np.asarray(key)
         places = [int(i) + n if i < 0 else int(i) for i in k.reshape(-1).tolist()]
+        for i, at in zip(k.reshape(-1).tolist(), places):
+            if not 0 <= at < n:  # (as the sorted array)
+                raise IndexError(f"index {i} is out of bounds for axis {len(self.shape) - 1} with size {n}")
         if not self.find(places):
             self._found, self._at = np.sort(self._data, axis=-1), {i: i for i in range(n)}
         at = [self._at[i] for i in places]

@@ -76,6 +76,8 @@ def _finite(a, name="", dtype=None):
     """a, if it holds no NaN, infinity or complex number (dtype: the one a message names)"""
     if a.dtype.kind == "c":
         raise ValueError(f"Complex data not supported\n{a}\n")
+    if a.dtype.kind == "O" and any(v != v for v in a.reshape(-1).tolist()):
+        raise ValueError("Input contains NaN")
     if a.dtype.kind == "f" and not np.isfinite(a).all():
         name = f" {name}" if name else ""
         if np.isnan(a).any():
@@ -118,7 +120,8 @@ def _codes(a):
         low, high = int(a.min()), int(a.max())
         if high - low < 2**32:
             # (whole numbers without a sort: the kernel numbers them)
-            return np.ascontiguousarray((a.astype(np.int64) - low).astype(np.uint32)), high - low
+            a = a if a.dtype == np.uint64 else a.astype(np.int64)
+            return np.ascontiguousarray((a - a.dtype.type(low)).astype(np.uint32)), high - low
     values, codes = np.unique(a, return_inverse=True)
     return np.ascontiguousarray(codes.reshape(-1).astype(np.uint32)), len(values) - 1
 
@@ -178,6 +181,15 @@ def _distances(X, metric, kwds):
         D = np.clip(1.0 - unit @ unit.T, 0.0, 2.0)
         np.fill_diagonal(D, 0.0)
         return D
+    if metric == "nan_euclidean":
+        # (over the columns that both rows have, times all columns over these)
+        here, total = X != kwds["missing_values"], 0.0
+        both = here.astype(np.float64)
+        for x, h in zip(X.T, here.T):
+            total = total + np.where(h[:, None] & h, (x[:, None] - x)**2, 0.0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            total = total / (both @ both.T) * X.shape[1]
+        return np.ascontiguousarray(total if kwds["squared"] else np.sqrt(total))
     if metric == "haversine":
         if X.shape[1] != 2:
             raise ValueError("Haversine distance only valid in 2 dimensions")
@@ -207,8 +219,18 @@ def _silhouettes(func, X, y, single, metric, kwds):
     if metric == "minkowski" and not set(kwds) - {"p"} and kwds.get("p", 2) in (1, 2):
         metric, kwds = "euclidean" if kwds.get("p", 2) == 2 else "manhattan", {}
     kind = _KERNEL_METRICS.get(metric) if isinstance(metric, str) else None
-    if metric in ("euclidean", "l2") and kwds.pop("squared", False):
+    if isinstance(metric, str) and metric in ("euclidean", "l2", "nan_euclidean") and kwds.pop("squared", False):
         kind = 1
+    if isinstance(metric, str) and metric == "nan_euclidean":
+        # (points have no NaN here, so without another mark for a missing value it is euclidean)
+        kwds.pop("copy", None)
+        given = kwds.pop("missing_values", np.nan)
+        missing = float(given)
+        if single and not isinstance(given, (np.generic, np.ndarray)):
+            # (Python's numbers are compared in the type of the data, NumPy's in the wider one of both)
+            missing = float(np.float32(missing))
+        if not kwds and (X == missing).any():
+            X, kind = _distances(X, metric, {"missing_values": missing, "squared": kind == 1}), 3
     if kwds and isinstance(metric, str) and metric in _NAMED:
         raise TypeError(f"{_NAMED[metric]}() got an unexpected keyword argument {next(iter(kwds))!r}")
     if not 1 < n or top == 0:
