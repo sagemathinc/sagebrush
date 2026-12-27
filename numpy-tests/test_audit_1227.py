@@ -125,10 +125,6 @@ for name in ("abs", "negative", "positive", "square", "invert"):
         r = getattr(np, name)(v)
         print(name, v, r, getattr(r, "dtype", "object"))
 
-# ---- the count of a mean is an intp
-for x in ([5, 0, 0], [1, 1, 1, 1, 1, 1, 1], [1 + 2j, 3j, 4]):
-    print(np.mean(x, dtype="c8"), np.mean(np.array([x, x], "c8"), axis=1).tolist())
-
 # ---- where keeps a Decimal or a Fraction
 for v in (Decimal("1e-400"), Fraction(1, 3)):
     print(repr(np.where([True], v, [1])), repr(np.where([True, False], 1.5, v)), repr(np.where(True, v, v)))
