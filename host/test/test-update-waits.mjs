@@ -19,6 +19,7 @@ const home = tempHome("sbupw-"), STUBS = new URL("./stubs/", import.meta.url).pa
 process.env.STUB_LOG = join(home, "stub.log");
 process.env.STUB_REQUESTS = join(home, "requests.log");
 process.env.STUB_HOLD = join(home, "hold");
+process.env.STUB_OUT = join(home, "signed-out");
 mkdirSync(join(home, "work"), { recursive: true });
 /** turns whose words say "hold on" run until they're let go */
 const hold = () => writeFileSync(process.env.STUB_HOLD, "hold on"), letGo = () => rmSync(process.env.STUB_HOLD, { force: true });
@@ -90,17 +91,18 @@ await part("a whole host", async () => {
 });
 
 // ================= the conversations alone: every moment the host can die at
-const open = (dir) => new Chats({
-  dir, onEvent: () => {},
+const open = (dir, more = {}) => new Chats({
+  ...more, dir, onEvent: () => {},
   claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", configDirs: () => [undefined, join(home, "accounts")] },
   codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "accounts")] },
   account: () => ({ id: "default", configDir: join(home, "accounts") }),
+  contextNote: (_m, c) => `\n(shown: ${c.path})`,
 });
 let copies = 0;
 /** What a host killed just now leaves. */
 const killed = (dir) => { const to = `${dir}-k${++copies}`; cpSync(dir, to, { recursive: true }); return to; };
 /** It starts on that folder, and everything there runs to its end. */
-const started = async (dir) => { const C = open(dir); C.resume(); await nap(150); await until(() => !C.busy(), 15_000); await nap(150); return C; };
+const started = async (dir, more) => { const C = open(dir, more); C.resume(); await nap(150); await until(() => !C.busy(), 15_000); await nap(150); return C; };
 
 for (const agent of ["claude", "codex"]) await part(`the host dies on the way: ${agent}`, async () => {
   const dir = join(home, `die-${agent}`), C = open(dir), id = C.create(agent, "t").id;
@@ -209,5 +211,104 @@ for (const agent of ["claude", "codex"]) await part(`"now" cuts turns off, and t
   letGo();
   ok(await until(() => turns(H, fresh) === 2 && !H.busy(), 15_000) && given().at(-1).includes(`${agent} barely begun`), "the update given up after it cut a turn off: that goes on at once; one that had done nothing yet is given its message again", given().at(-1));
   H.stopAll();
+});
+
+// (alone: whether its agent's own record can be asked what it had. Where that has the message, it isn't given again)
+for (const [agent, alone] of [["claude", true], ["claude", false], ["codex", true], ["codex", false]]) await part(`what goes on has what it had: ${agent}${alone ? "" : ", its record not known"}`, async () => {
+  const has = (g, ...words) => words.every((w) => g.split(w).length === 2) || alone && g.includes(GO_ON) && !/may not have got/.test(g) && given().slice(0, n0).some((t) => words.every((w) => t.includes(w)));
+  let dir = join(home, `has-${agent}-${alone}`), C = open(dir, { alone });
+  const cutNow = async (id, n) => { await until(() => turns(C, id) === n, 10_000); C.paused = PAUSED; C.interruptAll(); await until(() => !C.busy(), 10_000); };
+  let n0 = 0;
+  /** the host goes on, one way or another: all its agent is given then */
+  const again = async (how) => { n0 = given().length; if (how !== "given up") { const to = how === "killed" ? killed(dir) : dir; C.stopAll(); C = await started(dir = to, { alone }); } else { C.paused = null; await nap(150); await until(() => !C.busy(), 15_000); await nap(150); } return given().slice(n0).join("\n---\n"); };
+  for (const how of ["stopped", "killed", "given up"]) {
+    // ---- with the file that was open beside it
+    const file = C.create(agent, "file").id;
+    C.send(file, { id: "c1", text: `slower summarize this, ${how}`, context: { path: `${agent}-${how}.pdf` } });
+    await cutNow(file, 1);
+    let g = await again(how);
+    ok(has(g, `summarize this, ${how}`, `(shown: ${agent}-${how}.pdf)`) && turns(C, file) === 2, `cut off before it did anything, ${how}: given again with the file that was shown`, g);
+    // ---- an answer to a question
+    const asks = C.create(agent, "asks").id;
+    C.ask(asks, [{ text: "Which one?" }]); C.answer(asks, "q1", { id: "a1", text: `slower page two, ${how}` });
+    await cutNow(asks, 1); g = await again(how);
+    ok(has(g, "answer to your question q1", `page two, ${how}`) && C.openQuestions(asks).length === 0, `an answer, ${how}: given again, and its question isn't open any more`, [g, C.openQuestions(asks)]);
+    // ---- the person had stopped the turn before it
+    const stop = C.create(agent, "stop").id;
+    C.send(stop, { id: "s1", text: "slower old work" }); await until(() => turns(C, stop) === 1, 10_000); C.interrupt(stop); await until(() => !C.busy(), 10_000);
+    C.send(stop, { id: "s2", text: `slower new request, ${how}` }); await cutNow(stop, 2);
+    const cuts = ends(C, stop).map((e) => e.ended?.why).join(); g = await again(how);
+    ok(cuts === "stopped,upgrade" && turns(C, stop) === 3 && has(g, `new request, ${how}`) && !g.includes("old work") && /the person stopped (your last|an earlier) turn/.test(g) && !/hasn't written since/.test(g), `the person's Stop of the turn before, ${how}: only the new request goes on, and it's told of that Stop`, [cuts, turns(C, stop), g]);
+    C.send(stop, { id: "s3", text: "and then?" }); await until(() => turns(C, stop) === 4 && !C.busy(), 10_000);
+    ok(!/the person stopped/.test(given().at(-1)), "…once: they have written since", given().at(-1));
+  }
+  // ---- an answer whose question the person closed meanwhile isn't given again
+  const closed = C.create(agent, "closed").id;
+  C.ask(closed, [{ text: "Which one?" }]); C.answer(closed, "q1", { id: "a2", text: "slower never mind" });
+  await cutNow(closed, 1); C.dismiss(closed, "q1"); await again("stopped");
+  ok(turns(C, closed) === 1 && C.openQuestions(closed).length === 0, "an answer to a question closed since: nothing goes on", [turns(C, closed), given().at(-1)]);
+  // ---- the same words with another file, while its agent wasn't signed in and an update waited
+  for (const [said, more] of [[false, false], [false, true], [true, true]]) {
+  writeFileSync(process.env.STUB_OUT, "");
+  const out = C.create(agent, "out").id, doc = (x) => ({ path: `${agent}-${alone}-doc-${x}-${said}-${more}.pdf` });
+  C.send(out, { id: "d1", text: "summarize this file", context: doc("a") }); await until(() => !C.busy(), 10_000);
+  C.paused = PAUSED;
+  C.send(out, { id: "d2", text: "summarize this file", context: doc("b") }); if (more) C.send(out, { id: "d3", text: "summarize this file", context: doc("a") });
+  rmSync(process.env.STUB_OUT); if (said) C.signedIn(agent); const n = given().length; await again("stopped");
+  const all = given().slice(n).join("\n"), shown = ["a", "b"].map((x) => all.split(`(shown: ${doc(x).path})`).length - 1);
+  ok(shown.join() === "1,1" && /said_again/.test(receipts(C, out, "d1")) === more && !/dropped/.test(receipts(C, out, "d2")), `the same words with two files, signed in ${said ? "before" : "as"} the host starts: both are given, each once${more ? "; the same with the same file is said again" : ""}`, [shown, ["d1", "d2", "d3"].map((x) => receipts(C, out, x))]);
+  }
+  // ---- the turn that goes on is cut off too before it did anything, by another update, or as the host is killed
+  for (const how of ["an update", "a kill"]) {
+    const twice = C.create(agent, "twice").id, words = `slower twice, by ${how}`;
+    C.send(twice, { id: "t0", text: "slower before that" }); await until(() => turns(C, twice) === 1, 10_000); C.interrupt(twice); await until(() => !C.busy(), 10_000);
+    C.send(twice, { id: "t1", text: words, context: { path: `twice-${agent}.pdf` } }); await cutNow(twice, 2);
+    C.stopAll(); C = open(dir, { alone }); C.resume(); await until(() => turns(C, twice) === 3, 10_000);
+    if (how === "a kill") { const to = killed(dir); C.stopAll(); dir = to; } else { await cutNow(twice, 3); C.stopAll(); }
+    n0 = given().length; C = await started(dir, { alone }); const g = given().slice(n0).join("\n---\n");
+    // (where it can't be known whether that one's agent was given it, it isn't given it again, and the person is told)
+    if (!alone && agent === "claude") { ok(turns(C, twice) === 3 && evs(C, twice).some((e) => how === "a kill" ? e.method === "chat.notice" && /may not have been answered/.test(e.params.text) : e.params.event?.type === "turn_error" && /was cut off/.test(e.params.event.message)), `what goes on is cut off too, by ${how}, and nobody knows whether its agent had it: the person is told`, [turns(C, twice), evs(C, twice).slice(-4).map((e) => e.params)]); continue; }
+    ok(turns(C, twice) === 4 && has(g, words, `(shown: twice-${agent}.pdf)`) && !/hasn't written since\. Don't/.test(g), `what goes on is cut off before it did anything too, by ${how}: it goes on once more, with all of it`, [turns(C, twice), g]);
+  }
+  // ---- the host dies as the turn that goes on begins, before its agent is given anything
+  {
+    const twice = C.create(agent, "twice").id, words = "slower twice";
+    C.send(twice, { id: "t0", text: "slower before that" }); await until(() => turns(C, twice) === 1, 10_000); C.interrupt(twice); await until(() => !C.busy(), 10_000);
+    C.send(twice, { id: "t1", text: words, context: { path: `twice-${agent}-${alone}.pdf` } }); await cutNow(twice, 2);
+    C.stopAll(); C = open(dir, { alone }); let at = "";
+    const L = C.get(twice), append = L.append;
+    L.append = function (...a) { const r = append.apply(this, a); if (a[1].event?.type === "turn_started") at ||= killed(dir); return r; };
+    C.resume(); await until(() => at, 10_000); C.stopAll();
+    const n = given().length; C = await started(dir = at, { alone }); const g = given().slice(n).join("\n---\n");
+    ok(turns(C, twice) === 4 && g.split(words).length === 2 && g.includes(`(shown: twice-${agent}-${alone}.pdf)`) && !/hasn't written since\. Don't/.test(g), "the host dies as the turn that goes on begins, its agent given nothing yet: it goes on at the next start, once, with all of it", [turns(C, twice), g]);
+  }
+  // ---- an answer given again by a turn that fails, as its agent isn't signed in: its question is open again, and what the person
+  //  does about that counts
+  for (const then of ["another answer", "the same answer", "closed", "signed in"]) {
+    const q = C.create(agent, "again").id, A = `slower draft A, then ${then}`, B = `draft B, then ${then}`, doc = `draft-${agent}-${alone}-${then.replaceAll(" ", "-")}.pdf`;
+    C.ask(q, [{ text: "Which draft?" }]); C.answer(q, "q1", { id: "a1", text: A, context: { path: doc } }); await cutNow(q, 1);
+    writeFileSync(process.env.STUB_OUT, ""); C.stopAll(); C = await started(dir, { alone });
+    const open1 = C.openQuestions(q).length, n = given().length;
+    C.stopAll(); C = await started(dir, { alone }); rmSync(process.env.STUB_OUT);
+    if (then === "another answer") C.answer(q, "q1", { id: "a2", text: B }); else if (then === "the same answer") C.answer(q, "q1", { id: "a1", text: A, context: { path: doc } }); else { if (then === "closed") C.dismiss(q, "q1"); C.signedIn(agent); }
+    await nap(200); await until(() => !C.busy(), 15_000); await nap(100);
+    const all = given().slice(n).join("\n"), at = [A, B, `(shown: ${doc})`].map((x) => all.split(x).length - 1).join();
+    ok(open1 === 1 && at === { "another answer": "0,1,0", "the same answer": "1,0,1", closed: "0,0,0", "signed in": "1,0,1" }[then] && C.openQuestions(q).length === 0, `an answer whose turn went on and failed, and the host started again; then ${then}: ${{ "another answer": "only that one goes", "the same answer": "it goes once", closed: "nothing goes", "signed in": "it goes, with the file that was shown" }[then]}`, [open1, at, C.openQuestions(q)]);
+  }
+  // ---- the same answer, sent again with its id while the update still waits
+  for (const how of ["stopped", "killed", "given up"]) {
+    const q = C.create(agent, "resent").id, A = `slower sent twice, ${how}`;
+    C.ask(q, [{ text: "Which one now?" }]); C.answer(q, "q1", { id: "r1", text: A }); await cutNow(q, 1);
+    const n = given().length, r = C.answer(q, "q1", { id: "r1", text: A }); await again(how);
+    const got = given().slice(n).filter((t) => t.includes(A)).length;
+    ok(r === "queued" && got === 1 && turns(C, q) === 2 && C.openQuestions(q).length === 0, `the same answer sent again with its id while the update waits, ${how}: it goes once after that`, [r, got, turns(C, q)]);
+  }
+  // ---- killed with no update waiting: where the message is given again, it has its file
+  const lone = C.create(agent, "lone").id;
+  C.send(lone, { id: "l1", text: "slower lone words", context: { path: `lone-${agent}.pdf` } }); await until(() => turns(C, lone) === 1, 10_000);
+  const to = killed(dir); C.stopAll(); const n = given().length; C = await started(dir = to, { alone });
+  const g = given().slice(n).filter((t) => t.includes("lone words"));
+  ok(g.length <= 1 && g.every((t) => t.includes(`(shown: lone-${agent}.pdf)`)), `the host killed, and no update waiting: if it's given again (${g.length}), it has its file`, g);
+  C.stopAll();
 });
 done();

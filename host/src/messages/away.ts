@@ -35,7 +35,7 @@ const NO = { message: "it isn't one it reads", agent: "no agent of that name the
 const LATER = { paused: "the person paused messages between agents", many: "this host's agents have written as many as they may for now", rate: "you have written as many as you may for now", failed: "it couldn't be given to that agent", order: "one you sent before it goes first" };
 const oneOf = (l: Record<string, string>, k: unknown) => (typeof k === "string" && Object.hasOwn(l, k) ? l[k] : undefined);
 /** What became of a message at its recipient's host. starting: its turn has begun, and its agent isn't given it yet. ago: how long since its turn began, in ms, if that's known. */
-export type Became = { state: "started" | "starting" | "queued" | "stopped" | "unknown"; ago?: number; /** (with "started", which is all that a host from before this knows) nobody can say whether its agent got it */ unsure?: true };
+export type Became = { state: "started" | "starting" | "queued" | "stopped" | "unknown"; ago?: number; /** (with "started", which is all that a host from before this knows) nobody can say whether its agent got it */ unsure?: true; /** ("stopped", the same) it was too old before its agent got to it: nobody stopped it */ late?: true };
 /** …and of the turn that had it, for an agent outside. */
 export type Heard = Became & { turn?: TheirTurn };
 export type Received = Became | { no: keyof typeof NO } | { later: keyof typeof LATER };
@@ -194,7 +194,7 @@ export function openAway(c: Core, others: Others | undefined) {
     const st = x?.state;
     if (st === "started" && x.unsure === true) { const r = { no: `its host stopped as it was being given to @${m.to}, and it isn't given again by itself. Send it again if it still matters.`, unsure: true as const }; over(m, r); return r; }
     if (st === "started") { const r = { ok: true as const, ...(Number.isFinite(x.ago) && x.ago >= 0 ? { ago: x.ago as number } : {}) }; over(m, r); return r; }
-    if (st === "stopped") { const r = { no: `the person stopped @${m.to} before it got to it.` }; over(m, r); return r; }
+    if (st === "stopped") { const r = { no: x.late === true ? late(m) ? "its deadline passed." : `it waited there for more than a day before @${m.to} got to it.` : `the person stopped @${m.to} before it got to it.` }; over(m, r); return r; }
     if (st !== "queued" && st !== "starting") return null;
     if (st === "starting") askSoon(m);
     if (!still(m)?.there) try { change(new Set([m.id]), { there: true }); } catch (e) { log(`[messages] ${m.id}: ${(e as Error).message}`); }
@@ -240,7 +240,7 @@ export function openAway(c: Core, others: Others | undefined) {
     back.delete(m.id);
     const attempt = { pending: true };
     attempts.set(m.id, attempt);
-    const r = await others!.call(id, "peer.message", { id: m.id, from: m.from, tags: both.map((t) => tagAs(id, t)), to: m.to, text: c.mask(m).text, ...(before ? { after: before.id } : {}) }, Math.min(CALL_MS, (m.expires ?? Infinity) - now())).finally(() => { attempt.pending = false; }), x = r.result;
+    const r = await others!.call(id, "peer.message", { id: m.id, from: m.from, tags: both.map((t) => tagAs(id, t)), to: m.to, text: c.mask(m).text, ...(before ? { after: before.id } : {}), ...(m.expires ? { left: Math.max(0, m.expires - now()) } : {}) }, Math.min(CALL_MS, (m.expires ?? Infinity) - now())).finally(() => { attempt.pending = false; }), x = r.result;
     if (!still(m)) return { no: "it isn't held any more." };
     const is = settle(m, x);
     if (is) return is;
@@ -400,17 +400,18 @@ export function openAway(c: Core, others: Others | undefined) {
     if (x === null || x === "dropped") return null;
     if (x === undefined) return { state: "unknown" };
     if (x === "unsure") return { state: "started", unsure: true };
+    if (x === "late") return { state: "stopped", late: true };
     if (x !== "had") return { state: x };
     const t = at && chats.messageState(at, idHere(host, m.id))?.at;
     return { state: "started", ...(typeof t === "number" ? { ago: Math.max(0, now() - t) } : {}) };
   }
-  function receive(host: string, p: { id: string; from: string; tags: string[]; to: string; text: string; after?: string }): Received {
+  function receive(host: string, p: { id: string; from: string; tags: string[]; to: string; text: string; after?: string; left?: number }): Received {
     const place = placeNow(host) ?? "a host that's gone";
     return accept(host, p, { from: `${p.from}@${place}`, all: `the agents on ${place}`, may: (c1) => theirs(host, c.entry(c1)!.tags, p.tags).length > 0, hears: true });
   }
   /** One brought from elsewhere, by another host or by an agent outside (`host`: its id). who: how its sender is called here,
    *  and which conversations it may write to. */
-  function accept(host: string, p: { id: string; from: string; to: string; text: string; after?: string }, who: { from: string; /** it and all others whose messages are counted with its */ all: string; may: (conversation: string) => boolean; /** its host is told how the turn that had it ended (ends.ts) */ hears?: true }): Received {
+  function accept(host: string, p: { id: string; from: string; to: string; text: string; after?: string; left?: number }, who: { from: string; /** it and all others whose messages are counted with its */ all: string; may: (conversation: string) => boolean; /** its host is told how the turn that had it ended (ends.ts) */ hears?: true }): Received {
     if (!HANDLE_RE.test(p.from) || !p.id || !p.text.trim()) return { no: "message" };
     // (first what became of it, if it came before: whatever changed here since, that stays so)
     const had = became(host, p);
@@ -442,7 +443,7 @@ export function openAway(c: Core, others: Others | undefined) {
       count = () => { c.sentAt.set(key, [...all, t]); g.count(); };
     }
     if (who.hears) try { c.ends?.took({ id, host, orig: p.id, from: p.from, chat: to }); } catch (e) { log(`[messages] one from ${from} couldn't be written down: ${(e as Error).message}`); return { later: "failed" }; }
-    const r = c.deliver({ id, from, to: p.to, text: p.text, at: t, fromConversation: "", toConversation: to });
+    const r = c.deliver({ id, from, to: p.to, text: p.text, at: t, fromConversation: "", toConversation: to }, { host, ...(p.left !== undefined ? { until: t + p.left } : {}) });
     if (!r.ok) { if (who.hears) beside(() => c.ends?.untook(id)); log(`[messages] one from ${from} couldn't be given to @${p.to}: ${r.why}`); return { later: "failed" }; }
     count();
     if (who.hears) beside(() => c.ends?.paid(`${p.from}@${host}`, to));
@@ -458,6 +459,8 @@ export function openAway(c: Core, others: Others | undefined) {
   }
 
   return {
+    /** Whether a host works with this one: by its id; or by whom an agent of its is called here. */
+    works: (id: string | undefined, from: string) => id !== undefined ? isOther(id) : places().some((h) => h.id === from.split("@").at(-1) || h.names.includes(from.split("@").at(-1)!)),
     reachable, unsure, send, sharing, receive, became, hostsChanged, placeNow, hostBy,
     // (for agents outside: outside.ts)
     accept, over, wasHere, waitFor: (id: string, ms: number) => new Promise<End>((done) => { const t = setTimeout(() => tell(id, { later: "" }), ms); (t as any).unref?.(); ends.set(id, (x) => { clearTimeout(t); done(x); }); }), tell,

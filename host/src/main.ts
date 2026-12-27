@@ -433,6 +433,7 @@ export function startHost(o: HostOptions) {
       onEvent: (e) => { if (e.method === "chat.receipt" && e.params.state === "read") watches?.readOn(String(e.params.conversation)); lists?.happened(String(e.params.conversation), e); chatIndex?.added(e); usage?.added(e); if (e.method === "chat.receipt" || e.method === "chat.stop" || e.method === "chat.cleared" || e.method === "chat.back" || OF_TURNS.has(String((e.params.event as { type?: unknown } | undefined)?.type))) messages?.outside.happened(String(e.params.conversation)); },
       onList: tellList,
       onNamed: (id) => { try { messages?.named(id); } catch (e) { log(`[messages] ${id} has no name for messages yet: ${(e as Error).message}`); } },
+      works: (host, from) => messages?.works(host, from) ?? true,
       augment, standing: (meta) => (meta.agent === "codex" ? standingNotes(notesFor(meta.id)) : ""),
       // (as with a turn's first message, above: none for an open model that isn't given what the board has)
       posts: (meta) => {

@@ -115,17 +115,22 @@ stops, or at its next start), and never runs again by itself. What never ran doe
 once: what was queued, a message whose own turn hadn't begun, and a steer that turn's agent isn't known to have had
 (`delivered`, no `read`). Sent again meanwhile, it's a duplicate. A turn's `turn_started` event names the messages it has
 (`messages`, their ids); from there on they are never automatically repeated, unless its agent surely never got them. A queued message from another
-agent survives even a long outage. Its heading includes the original send time. If nobody
+agent on this host survives even a long outage; one from another host's agent is dropped after a day or its sender's
+`within_minutes` (`late`: that host is told). Its heading includes the original send time. If nobody
 can say whether the agent got it, the chat shows a warning.
 The sending agent on this host gets a note on its next turn when the sender can be identified. The person's Stop
 and explicit drops still stand. Personal messages older than a day are dropped at restart (except behind a turn
 that goes on, below), as is a message that was never accepted (neither a
 receipt nor a turn). An update that can't wait for the turns (`now`) does the same: it cuts them off, and starts none.
 If it's then given up, or fails, and the host goes on, so does what waited. While an update waits for the turns, no other
-begins: a message is `queued` (`update`), whether a turn ran or not, and its day counts from the last thing the host wrote,
+begins: a message is `queued` (`update`), whether a turn ran or not (another agent's, sent to a turn that still runs, only
+once that has ended without it), and its day counts from the last thing the host wrote,
 so a long wait drops none. A turn that such an update cut off goes on at the next start, once, with a message of the
 host's (`on-` and the turn's id), unless the person stopped it or a message that waits starts the next one anyway. It's
-noted in `waiting.json` (`on`) before the turn is ended, so a host killed on the way does the same.
+noted in `waiting.json` (`on`) before the turn is ended, so a host killed on the way does the same. If its agent had done
+nothing yet, it's given what the turn was for again, as it was sent: with what was open beside the chat, and, where it
+was an answer, for its question (`answering`: closed again, unless the person closed it since). A Stop for the turn before
+that one doesn't hold it back: the agent is told of it.
 
 **A turn whose agent's program isn't on the host yet** waits while it's installed (`model_prep` events say how far it
 is), and so does what's queued behind it. When the host stops or crashes meanwhile, the next start goes on with it: the

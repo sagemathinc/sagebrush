@@ -118,7 +118,7 @@ const RATES_STATE: StateFormat<Rates> = {
 };
 
 /** what messages need of the conversations (Chats) */
-type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "became" | "titleOf"> & Partial<Pick<Chats, "ids" | "isRunning" | "turnOf" | "givenNow" | "resolveSenders" | "openModelsOf" | "paused">>;
+type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "became" | "titleOf"> & Partial<Pick<Chats, "ids" | "isRunning" | "turnOf" | "givenNow" | "resolveSenders" | "openModelsOf" | "paused" | "forUpdate">>;
 export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; /** the person's agents outside */ outsiders?: Outsiders; log?: (s: string) => void; /** about: which message it's of, and it's on disk when this returns; again: it may have been said already. False: not now */ alert?: (conversation: string, text: string, about?: string, again?: boolean) => boolean | void; now?: () => number; retryMs?: number; /** how long another host's list of agents is waited for */ listMs?: number;
   /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value (one
    *  shorter than 16 characters: masked) */
@@ -145,7 +145,7 @@ export type Core = {
   sends: Map<string, Send>; settleSends(t: number): void; sentAt: Map<string, number[]>; keepRates(): void;
   guard(from: Who, to: Who, text: string, conversation: string): { no: string; again?: true } | { count: () => void };
   alertOnce(key: string, windowMs: number, conversation: string, text: string): boolean; alert(conversation: string, text: string, about: string, again: boolean): boolean;
-  deliver(m: Held): { ok: true } | { ok: false; why: string };
+  deliver(m: Held, away?: { host: string; until?: number }): { ok: true } | { ok: false; why: string };
   /** who hears what became of a message; what its sender asks for is written down there before it goes; and what an agent does now, in words for the agent of `reader` */
   ends?: MessagesOptions["ends"]; noted(m: Held, w: Wants): void; words(reader: string, s?: AgentNow | null): string | undefined;
   chats: ChatsLike; log(s: string): void; now(): number; listMs?: number;
@@ -347,16 +347,16 @@ export function openMessages(o: MessagesOptions) {
     return true;
   };
   /** Give a message to its recipient's conversation, and remember it, so the same one sent again is known. */
-  function deliver(held: Held): { ok: true; /** it's read after the host's update */ later?: true } | { ok: false; why: string } {
+  function deliver(held: Held, away?: { host: string; until?: number }): { ok: true; /** the host is about to update, and it isn't read before that; or only if the turn that runs takes it yet ("turn") */ later?: "update" | "turn" } | { ok: false; why: string } {
     try {
       const m = mask(held);
-      const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from, ...(m.fromConversation ? { fromConversation: m.fromConversation } : {}) });
+      const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from, ...(m.fromConversation ? { fromConversation: m.fromConversation } : {}), ...(away ? { away } : {}) });
       // (a duplicate: a held one given before, whose delivery couldn't be recorded then: it's where it was)
       // (and one that went into the running turn waits there until it's read, however long its tool takes)
       const was = r === "duplicate" || r === "delivered" ? o.chats.messageState(m.toConversation, m.id) : null;
       const queued = r === "queued" || was?.state === "queued";
       sends.set(keyOf(m), { id: m.id, to: m.toConversation, at: was?.at ?? now(), state: queued ? "queued" : "delivered", n: 0 });
-      return { ok: true, ...(queued && o.chats.paused ? { later: true as const } : {}) };
+      return { ok: true, ...(queued && r !== "delivered" && o.chats.paused ? { later: o.chats.forUpdate?.(m.toConversation, m.id) === false ? "turn" as const : "update" as const } : {}) };
     }
     catch (e) { return { ok: false, why: (e as Error).message.slice(0, 200) }; }
   }
@@ -443,7 +443,7 @@ export function openMessages(o: MessagesOptions) {
     const r = deliver(m);
     if (r.ok) { count(); answers(); } else o.ends?.gone(m.id);
     if (r.ok && again) return `Sent again to @${them.handle}. The first one may have been read too.${told}`;
-    return r.ok ? `Delivered to @${them.handle}.${r.later ? " This host is about to update: it's read once that's done. Don't send it again." : ""}${told}` : `Not delivered: ${r.why}.`;
+    return r.ok ? `Delivered to @${them.handle}.${r.later ? ` This host is about to update: it's read ${r.later === "turn" ? "in the turn that agent still runs, or, if that ends first, " : ""}once that's done. Don't send it again.` : ""}${told}` : `Not delivered: ${r.why}.`;
   }
 
   /** …and which of three that is, for the board (board/tell.ts). It goes by the words above, which are this host's own. */
@@ -496,7 +496,7 @@ export function openMessages(o: MessagesOptions) {
 
   return {
     outside: desk,
-    setAgent, named: named1, around, reachable, reachableAway: away.reachable, unsure: away.unsure, send, sendOne, setPaused, sharing: away.sharing, receive: away.receive, became: away.became, met: away.met, hostsChanged: () => { away.hostsChanged(); desk.changed(); }, askAgain: away.askAgain, awayNamed: away.awayNamed,
+    setAgent, named: named1, around, reachable, reachableAway: away.reachable, unsure: away.unsure, send, sendOne, setPaused, sharing: away.sharing, receive: away.receive, became: away.became, works: (id: string | undefined, from: string) => (from.endsWith(`@${OUTSIDE}`) ? desk.lets(id, from) : away.works(id, from)), met: away.met, hostsChanged: () => { away.hostsChanged(); desk.changed(); }, askAgain: away.askAgain, awayNamed: away.awayNamed,
     isPaused: () => st.paused,
     /** whether one that was held is still */
     holds: (id: string): boolean => st.held.some((m) => m.id === id && !m.there && !m.over),

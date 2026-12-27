@@ -196,6 +196,8 @@ export function openDesk(c: Core, away: ReturnType<typeof openAway>, o: Outsider
     for (const id of moved) o?.tell(id);
   }
   return {
+    /** Whether the person lets one in: by its id (or another has its place); or by what it's called. */
+    lets: (id: string | undefined, from: string) => !o || (id !== undefined ? !!by(id) || !!o.instead(id) : list().some((x) => `${x.called}@${OUTSIDE}` === from)),
     reachable, send, take, took, read, agents, became, receive, hello, leave, seen, changed, happened,
     /** the person let messages go again */
     resumed() { for (const id of new Set(held().map((m) => m.host!))) o?.tell(id); },
