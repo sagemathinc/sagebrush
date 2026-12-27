@@ -217,4 +217,13 @@ for (const [how, take] of [["cleared", (X) => X.clear()], ["removed", (X) => X.r
   ok(!r && X.all()[0].device.name === "My big laptop", "a device's name with spaces together is made one that may be", [r, X.all()[0].device.name]);
   X.stop(); P.copy.stop();
 }
+// ---- many tabs removed something in a year
+{
+  const P = await browser(), X = openHistory(P.copy, { name: "Laptop", now }), item = (i, to) => ({ kind: "gone", to, at: now() - i, n: i + 1, by: i.toString(16).padStart(8, "0") }), of = (i) => `sn-${"a".repeat(16)}-2026w${10 + i}-1`;
+  const seed = async (w, to) => { for (let i = 0; i < 10; i++) await P.copy.make("seen", of(w + i), { device: { id: "a".repeat(16), name: "Old" }, items: Array.from({ length: 325 }, (_, j) => item((w + i) * 325 + j, to(j))) }, "person"); }, size = () => recs(P).flatMap((k) => k.rec.data.items).filter((x) => x.title).map((x) => JSON.stringify(x).length);
+  await seed(0, (j) => `${j}`.padStart(32, "0")); X.saw(thing("one.md")); const r1 = await X.flush(), n1 = size();
+  await seed(10, () => "*"); X.saw(thing("two.md")); const r2 = await X.flush(), n2 = size().at(-1);
+  ok(!r1 && n1.length === 1 && n1[0] < 300 && !r2 && n2 < 300 && names(X) === "two.md" && !X.waits(), "3,250 tabs each removed another thing, and 3,250 all of it: what's opened is kept, and stays small", [r1, n1, r2, n2, names(X)]);
+  X.stop(); P.copy.stop();
+}
 done();

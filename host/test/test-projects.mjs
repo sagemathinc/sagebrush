@@ -8,9 +8,9 @@ import { browser, signer } from "../../web/agents/test-global-kit.mjs";
 import { openProjects } from "../../web/agents/global/projects.ts";
 import { openCoordination } from "../src/global/coordinator.ts";
 import { openCarry } from "../src/global/carry.ts";
-import { linkedHosts, wordRoom } from "../src/global/hostword.ts";
+import { everTheirs, linkedHosts, wordRoom } from "../src/global/hostword.ts";
 import { homeOf, NAME_MAX, openNaming, projectId, projectName, projectsOf, sameName } from "../src/global/projects.ts";
-import { afterOf, check as checked, Gone, goesNow, PROJECT_ID, textOf, wordsIn, WORDS_MAX } from "../src/global/records.ts";
+import { afterOf, check as checked, Gone, goesNow, PROJECT_ID, textOf, trustedKeys, wordsIn, WORDS_MAX } from "../src/global/records.ts";
 import { TAG_RE } from "../src/messages/messages.ts";
 import { check } from "./kit.mjs";
 
@@ -96,6 +96,18 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
   coordinator = { host: ME, chat: "a", name: "tests" }; turn("a"); turn("b"); gone = true;
   ok(C.seen("b", SB)?.is === "none" && !/is @/.test(C.lines("b").join()) && !/You are/.test(C.lines("a").join()) && /has no coordinator now/.test(turn("b")) && /no longer the coordinator/.test(turn("a")), "the project was removed: nobody coordinates it any more, and both are told", [C.lines("a"), C.lines("b")]);
 }
+// ================= a host refused in one of many browsers, and that browser removed: one yes is enough
+{
+  const l = await Promise.all(Array.from({ length: 17 }, () => browser())), of = "a".repeat(43), P = await browser(), data = (linked) => ({ id: "a".repeat(26), name: "lite", linked });
+  const said = await Promise.all(l.map((b, i) => b.copy.make("host", of, data(i > 0), "person")));
+  for (const b of l) await P.copy.vouch(b.copy.key, true);
+  await P.copy.add(said.map((k) => k.rec), "hostA");
+  await P.copy.vouch(l[0].copy.key, false);
+  const has = () => { const all = [...P.copy.all()], keys = trustedKeys([P.copy.key], all); return linkedHosts(all, { keys, left: keys, ever: everTheirs([P.copy.key], all) }).has(of); }, before = has();
+  await P.copy.make("host", of, data(true), "person");
+  ok(!before && has(), "a host refused in one of 17 browsers, which was removed since: the person's next yes counts", [before, has()]);
+  for (const b of [P, ...l]) b.copy.stop();
+}
 // ================= an agent outside: the record alone
 {
   const OUT = "k".repeat(43), data = { name: "relay-tests", computer: "studio", id: "a".repeat(26), on: true, projects: [SB] }, rec = (d = {}, more = {}) => ({ v: 2, kind: "outside", of: OUT, after: [], n: 1, by: { key: KEY }, data: { ...data, ...d }, sig: SIG, ...more }), fits = (...a) => checked(JSON.parse(JSON.stringify(rec(...a)))).ok;
@@ -107,6 +119,8 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
   ok(afterOf("outside", { key: KEY }, l).after.includes(id(0)), "said of it in many browsers at once: the next word names the no among them, so a yes can count again");
   const hosts = l.map((k, i) => ({ ...k, rec: { ...k.rec, kind: "host", data: { id: "a".repeat(26), name: "lite", linked: i > 0 } } }));
   ok(afterOf("host", { key: KEY }, hosts).after.includes(id(0)), "\u2026and so of a host");
+  const gone = l.map((k, i) => ({ ...k, person: i > 0 }));
+  ok(afterOf("outside", { key: KEY }, gone, 20, new Set([key(0)])).after.includes(id(0)) && !afterOf("outside", { key: KEY }, gone, 20, new Set()).after.includes(id(0)), "…also where the browser that said no was removed since, but not a stranger's");
 }
 // ================= many browsers said no to a host at once: one yes that saw them all is enough
 {
@@ -119,6 +133,11 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
   ok(!before && one && !again && two && !off && is(), "17 said no at once: a yes that saw them links it, one more no parts it, and so on", { before, one, again, two, off, now: is() });
   await P.copy.add(await Promise.all(S.slice(18, 40).map((s) => no(s, { n: 5 }))), "hostA"); const many = is(); await say(true);
   ok(!many && is(), "\u2026and 22 more");
+  // (all of them removed since: what they said no to still counts)
+  const Q = await browser(), rev = async (mine) => { for (const s of S.slice(0, 30)) await Q.copy.vouch(s.key, mine); }, is2 = () => { const all = [...Q.copy.all()], keys = trustedKeys([Q.copy.key], all); return linkedHosts(all, { keys, left: keys, ever: everTheirs([Q.copy.key], all) }).has(HK); };
+  await rev(true); await Q.copy.add(await Promise.all(S.slice(0, 30).map((s) => no(s))), "hostA"); await rev(false); const off2 = is2(); await Q.copy.make("host", HK, data(true), "person");
+  ok(!off2 && is2(), "30 browsers said no, and were removed since: one yes is enough too", [off2, is2()]);
+  Q.copy.stop();
   P.copy.stop();
 }
 // ================= what is given first, and what is looked through for a key

@@ -279,12 +279,12 @@ export async function openCopy(o: CopyOptions) {
   async function makeAll(list: Make[], whole = false, checked = false): Promise<(Kept | { why: string })[]> {
     const out: (Row | { why: string })[] = [], rows1: Row[] = [];
     for (const { kind, of, data, by } of list) for (let all1 = false; !all1; ) {
-      const person = by === "person", several = kind === "done" || kind === "host" || kind === "outside", with1 = whole || several ? rows1.filter((r) => r.rec.of === of) : [], l: Kept[] = [...(about.get(of) ?? []), ...with1.map((r) => ({ id: r.id, rec: r.rec, person: isSigned(r.rec.by), since: r.got }))];
+      const person = by === "person", word = kind === "host" || kind === "outside", several = kind === "done" || word, ever = word ? everTheirs([key.key], all.values()) : undefined, with1 = whole || several ? rows1.filter((r) => r.rec.of === of) : [], l: Kept[] = [...(about.get(of) ?? []), ...with1.map((r) => ({ id: r.id, rec: r.rec, person: isSigned(r.rec.by), since: r.got }))];
       // (an end that can't name all there is there is said in several: the last is the one asked for)
       // (…and so is a yes to a host that more have said no to)
-      all1 = kind === "done" ? namesAll(l) : !several || wordIsWhole(kind, data, l);
+      all1 = kind === "done" ? namesAll(l) : !ever || wordIsWhole(kind, data, l, ever);
       const who: Rec["by"] = by === "person" ? { key: key.key } : { host: me, name: "the browser page", ...by };
-      const rec: Rec = JSON.parse(JSON.stringify({ v: 2, kind, of, ...afterOf(kind, who, l, rows1.reduce((n, r) => Math.max(n, r.rec.n), top)), by: who, data }));
+      const rec: Rec = JSON.parse(JSON.stringify({ v: 2, kind, of, ...afterOf(kind, who, l, rows1.reduce((n, r) => Math.max(n, r.rec.n), top), ever), by: who, data }));
       if (person) rec.sig = await key.sign(textOf(rec));
       const c = check(rec), no = !c.ok ? { why: (c as { why: string }).why } : full(rec, with1.length, rows1.length);
       if (no) { out.push({ why: no.why }); break; }

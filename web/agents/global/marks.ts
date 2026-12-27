@@ -32,7 +32,8 @@ export function openMarks(copy: Copy, now: () => number = Date.now) {
   const idOf = (to: string) => `mk-${hashOf(to).slice(0, 32)}`;
   let l: Map<string, Mark> | null = null;
   copy.onChange(() => { l = null; });
-  const each = (): Map<string, Mark> => (l ??= new Map(marksIn(copy.all(), now(), copy.age).map((m) => [m.to, m])));
+  // (copy.rev: whether they may be read now is asked each time, also of what is kept here)
+  const each = (): Map<string, Mark> => (copy.rev, l ??= new Map(marksIn(copy.all(), now(), copy.age).map((m) => [m.to, m])));
   const make = async (to: string, data: object): Promise<Done> => {
     try { await copy.make("mark", idOf(to), data, "person"); return { id: idOf(to) }; }
     catch (e) { return { why: String((e as Error)?.message ?? e) }; }

@@ -11,9 +11,9 @@ export type Thing = { kind: string; to: string; title?: string; lines?: string; 
 export type Mark = Thing & { at: number };
 /** One thing opened, or the word that one was removed (kind GONE). `at` only says when, and orders them: a clock may be
  *  wrong. What is removed goes by numbers. n: a removal's, above all that its browser knew of, and by: which tab's it is.
- *  h: of each tab the highest that was known of as the thing was opened (r: the highest of all). So a removal takes what
+ *  h: of each tab that removed this very thing, or all, the highest that was known of as it was opened (r: the highest there was). So a removal takes what
  *  was opened by whoever hadn't heard of it, and nothing after, whatever others were removed meanwhile. (One without `by`,
- *  from a page before there was that, goes by `r`.) */
+ *  from a page before there was that, goes by `r`, and so does a thing without `h`.) */
 export type Item = Thing & { at: number; r?: number; h?: Record<string, number>; n?: number; by?: string };
 export type Device = { id: string; name: string };
 export const GONE = "gone", ALL = "*";
@@ -71,10 +71,10 @@ export function removed(items: Item[], keyOf: (to: string) => string): (x: Item)
   const unheard = (x: Item, l?: Map<string, number>) => !!l && [...l].some(([who, n]) => ((who && x.h ? x.h[who] : x.r) ?? 0) < n);
   return (x) => x.kind !== GONE && (unheard(x, by.get(ALL)) || unheard(x, by.get(keyOf(x.to))));
 }
-/** Of each tab the highest number of a removal of its own among those. */
-export function heardOf(items: Iterable<Item>): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const x of items) if (x.kind === GONE && x.by) out[x.by] = Math.max(out[x.by] ?? 0, x.n ?? 1);
+/** Of each thing that was removed (as removed says it, or ALL), of each tab the highest number of a removal of its own among those. */
+export function heardOf(items: Iterable<Item>): Map<string, Record<string, number>> {
+  const out = new Map<string, Record<string, number>>();
+  for (const x of items) if (x.kind === GONE && x.by) { const l = out.get(x.to) ?? {}; l[x.by] = Math.max(l[x.by] ?? 0, x.n ?? 1); out.set(x.to, l); }
   return out;
 }
 /** What was opened on all their devices, the newest first: a thing once a day for each device. `more`: what one of them

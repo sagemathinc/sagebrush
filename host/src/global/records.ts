@@ -220,30 +220,32 @@ export function placesOf(records: Iterable<Kept>): Map<string, Place> {
  *  own, so theirs hang together whatever others there are, or aren't. In a thread, the latest of all. A version of a note
  *  names those of its own sort: the person's what is signed, an agent's what isn't. A word on a host or an agent outside names the latest nos
  *  itself: a yes counts over those it names (hostword.ts). First those that no word of the person's names yet: with more
- *  than one can name, the next names the rest (`openNos`). */
-export function afterOf(kind: Rec["kind"], by: Rec["by"], l: Kept[], top = Math.max(0, ...l.map((k) => k.rec.n))): Pick<Rec, "after" | "n"> {
+ *  than one can name, the next names the rest (`openNos`). `ever`: the keys that ever were the person's, whose no counts
+ *  too (hostword.ts, everTheirs). */
+export function afterOf(kind: Rec["kind"], by: Rec["by"], l: Kept[], top = Math.max(0, ...l.map((k) => k.rec.n)), ever?: ReadonlySet<string>): Pick<Rec, "after" | "n"> {
   const signed = isSigned(by), all = kind === "note" ? l.filter((k) => isSigned(k.rec.by) === signed) : versioned(kind) ? l.filter((k) => k.person) : l;
   const no = (k: Kept) => saysNo(k.rec);
   // (named first is what others mustn't be able to crowd out: the person's nos, one's own, the person's, and how the thread stands)
-  const first = [all.filter((k) => k.person && no(k)), signed ? all.filter((k) => k.person) : all.filter((k) => sameAgent(k.rec.by, by)), ...(kind === "note" ? [] : [all.filter((k) => k.person), all.filter((k) => no(k) || (k.rec.kind === "done" && counts(k)))]), all];
-  const names = [...new Map([...inOrder(openNos(all), all).reverse(), ...first.flatMap((x) => tips(x, all).reverse())].map((k) => [k.id, k])).values()].slice(0, AFTER_MAX);
+  const first = [all.filter((k) => no(k) && everBy(k, ever)), signed ? all.filter((k) => k.person) : all.filter((k) => sameAgent(k.rec.by, by)), ...(kind === "note" ? [] : [all.filter((k) => k.person), all.filter((k) => no(k) || (k.rec.kind === "done" && counts(k)))]), all];
+  const names = [...new Map([...inOrder(openNos(all, ever), all).reverse(), ...first.flatMap((x) => tips(x, all).reverse())].map((k) => [k.id, k])).values()].slice(0, AFTER_MAX);
   // (and of history what those came after, though it went from here: a copy that was away may still have it)
   const before = kind === "seen" ? names.flatMap((k) => k.rec.after) : [];
   return { after: [...new Set([...names.map((k) => k.id), ...before])].slice(0, AFTER_MAX), n: Math.min(N_MAX, 1 + top) };
 }
 /** A no to a host, or to an agent outside. */
 const saysNo = (r: Rec) => (r.kind === "host" ? r.data.linked === false : r.kind === "outside" && r.data.on === false);
-/** The nos about one host or agent outside (l: all there is on it) that no word of the person's comes after: the person's
- *  own, or, where there are none, anybody's. Told by the person's words alone, as what others say between them doesn't
+/** The nos about one host or agent outside (l: all there is on it) that count (by a browser that ever was the
+ *  person's) and that no word of the person's comes after. Told by the person's words alone, as what others say between them doesn't
  *  count. */
-function openNos(l: Kept[]): Kept[] {
-  const nos = l.filter((k) => saysNo(k.rec));
+function openNos(l: Kept[], ever?: ReadonlySet<string>): Kept[] {
+  const nos = l.filter((k) => saysNo(k.rec) && everBy(k, ever));
   if (!nos.length) return [];
-  const own = l.filter((k) => k.person), before = beforeThem(own, own), open = nos.filter((k) => !before.has(k.id)), theirs = open.filter((k) => k.person);
-  return theirs.length ? theirs : open;
+  const own = l.filter((k) => k.person), before = beforeThem(own, own);
+  return nos.filter((k) => !before.has(k.id));
 }
-/** Whether one word made now is enough: a yes names all the person's nos, or it's said once more, after the first. */
-export const wordIsWhole = (kind: Rec["kind"], data: object, l: Kept[]) => saysNo({ kind, data } as Rec) || openNos(l).filter((k) => k.person).length <= AFTER_MAX;
+const everBy = (k: Kept, ever?: ReadonlySet<string>) => k.person || (isSigned(k.rec.by) && !!ever?.has(k.rec.by.key));
+/** Whether one word made now is enough: a yes names all the nos that count, or it's said once more, after the first. */
+export const wordIsWhole = (kind: Rec["kind"], data: object, l: Kept[], ever: ReadonlySet<string>) => saysNo({ kind, data } as Rec) || openNos(l, ever).length <= AFTER_MAX;
 // ---- a bookmark, an order, or a week of history: only what its last version says counts
 /** Of a bookmark's or an order's versions the one that counts: the highest number, then the highest id. One made after others is above
  *  them all, so it's the same in every copy, whichever of the versions between it has seen. */

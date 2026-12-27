@@ -27,13 +27,17 @@ export function weekOf(at: number): string {
 const weekPart = (of: string): [string, number] => { const i = of.lastIndexOf("-"); return [of.slice(0, i), Number(of.slice(i + 1))]; };
 /** A number that no person's removals come to. */
 const STRANGE = 2 ** 40;
+/** as many tabs' removals are named with a thing */
+const TABS = 200;
 export const keyOf = (to: string) => hashOf(to).slice(0, 32);
 
 export function openHistory(copy: Copy, o: { name: string; now?: () => number }) {
   const now = o.now ?? Date.now, me = { id: hashOf(copy.me).slice(0, 16), name: cutLine(o.name, 80) };
   /** (this tab's, not this browser's: another one may remove something at the same moment, not having heard of this one's) */
   const by = [...crypto.getRandomValues(new Uint8Array(4))].map((x) => x.toString(16).padStart(2, "0")).join("");
-  let wait: Item[] = [], l: Seen[] | null = null, high = 0, own = 0, heard: Record<string, number> = {}, looked = false;
+  let wait: Item[] = [], l: Seen[] | null = null, high = 0, heard = new Map<string, Record<string, number>>(), looked = false;
+  /** what this tab removed, and the number of it */
+  const own = new Map<string, number>();
   copy.onChange(() => { l = null; looked = false; });
   const look = () => {
     if (looked) return;
@@ -44,8 +48,14 @@ export function openHistory(copy: Copy, o: { name: string; now?: () => number })
   /** the highest number of a removal known here: also in what a browser wrote that this one doesn't know, or no longer, as
    *  it may be known elsewhere */
   const top = () => { look(); return high; };
-  /** …and of each tab's own, for what is opened now (marks.ts, Item) */
-  const known = () => { look(); return own ? { ...heard, [by]: Math.max(own, heard[by] ?? 0) } : { ...heard }; };
+  /** …and of each tab's own, for a thing that is opened now (marks.ts, Item). More tabs than that would leave no room for
+   *  the thing: it goes by the highest alone. */
+  const known = (thing: string): { h?: Record<string, number> } => {
+    look();
+    const h: Record<string, number> = {}, put = (who: string, n = 0) => { if (n > (h[who] ?? 0)) h[who] = n; };
+    for (const to of [ALL, keyOf(thing)]) { put(by, own.get(to)); for (const [who, n] of Object.entries(heard.get(to) ?? {})) put(who, n); }
+    return Object.keys(h).length <= TABS ? { h } : {};
+  };
   const goneIn = (recs: { items: Item[] }[], more: Item[] = []) => removed([...recs.flatMap((r) => r.items), ...more], keyOf);
   /** Whether a record here has what was removed, or stands in two versions. */
   const untidy = () => { const recs = seenRecords(copy.all()), gone = goneIn(recs); return recs.some((r) => r.split || r.items.some(gone)); };
@@ -102,17 +112,17 @@ export function openHistory(copy: Copy, o: { name: string; now?: () => number })
     return null;
   });
   // (numbered at once: what is opened while it's being written comes after it)
-  const take = (to: string) => { high = own = top() + 1; return write([{ kind: GONE, to, at: now(), n: own, by }], true); };
+  const take = (to: string) => { high = top() + 1; own.set(to, high); return write([{ kind: GONE, to, at: now(), n: high, by }], true); };
   return {
     me,
     /** Opened here, now. In the list at once; kept with the next `flush`. Null, or why it can't be kept: one that can't
      *  isn't in the list, and stops none of the others. */
-    saw(t: Thing): string | null { const why = whyNotKept(t.to); if (!why) { const r = top(); wait.push({ ...small(t), at: now(), r, ...(r ? { h: known() } : {}) }); l = null; } return why; },
+    saw(t: Thing): string | null { const why = whyNotKept(t.to); if (!why) { const r = top(); wait.push({ ...small(t), at: now(), r, ...(r ? known(t.to) : {}) }); l = null; } return why; },
     /** something is still to be written, or taken out */
     waits: () => wait.length > 0 || untidy(),
     flush: (): Promise<string | null> => write([], untidy()),
     /** What was opened on all their devices, the newest first: a thing once a day for each device. */
-    all: (): Seen[] => (l ??= seenIn(copy.all(), now(), keyOf, { device: me, items: wait }).map((x) => ({ ...x, here: x.device.id === me.id }))),
+    all: (): Seen[] => (copy.rev, l ??= seenIn(copy.all(), now(), keyOf, { device: me, items: wait }).map((x) => ({ ...x, here: x.device.id === me.id }))),
     /** One thing taken out, on every device; or all of it. */
     remove: (to: string) => take(keyOf(to)),
     clear: () => take(ALL),
