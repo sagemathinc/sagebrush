@@ -674,6 +674,23 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.copyto",
+    "kind": "function",
+    "signature": "(dst, src, casting='same_kind', where=True)",
+    "summary": "Copies the values of src into the array dst, broadcast to its shape, where the mask where is true.",
+    "examples": [
+      {
+        "code": "a = np.zeros(3)\nnp.copyto(a, [1, 2, 3], where=[True, False, True])\na",
+        "expected": "array([1., 0., 3.])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.loadtxt",
     "kind": "function",
     "signature": "(fname, dtype=float, delimiter=None, skiprows=0, usecols=None)",
@@ -2339,7 +2356,7 @@
   {
     "name": "numpy.nan_to_num",
     "kind": "function",
-    "signature": "(x, nan=0.0, posinf=None, neginf=None)",
+    "signature": "(x, copy=True, nan=0.0, posinf=None, neginf=None)",
     "summary": "nan and infinities replaced by numbers.",
     "examples": [
       {
@@ -2348,8 +2365,7 @@
       }
     ],
     "differs": [
-      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -2837,9 +2853,47 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.nanpercentile",
+    "kind": "function",
+    "signature": "(a, q, axis=None)",
+    "summary": "The q-th percentile (0 to 100) of the elements that are not NaN, along an axis.",
+    "examples": [
+      {
+        "code": "np.nanpercentile([1, np.nan, 3, 5], 50)",
+        "expected": "np.float64(3.0)\n"
+      },
+      {
+        "code": "np.nanpercentile([[10, np.nan, 4], [3, 2, 1]], 50, axis=1)",
+        "expected": "array([7., 2.])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.nanquantile",
+    "kind": "function",
+    "signature": "(a, q, axis=None)",
+    "summary": "The q-th quantile (0 to 1) of the elements that are not NaN, along an axis.",
+    "examples": [
+      {
+        "code": "np.nanquantile([1, np.nan, 3, 5], [0.25, 0.5])",
+        "expected": "array([2., 3.])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.nanmean",
     "kind": "function",
-    "signature": "(a, axis=None)",
+    "signature": "(a, axis=None, dtype=None, out=None, keepdims=False, *, where=True)",
     "summary": "The mean, ignoring nan.",
     "examples": [
       {
@@ -2848,8 +2902,7 @@
       }
     ],
     "differs": [
-      "Does not accept the argument where, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -2857,17 +2910,58 @@
   {
     "name": "numpy.nansum",
     "kind": "function",
-    "signature": "(a, axis=None)",
+    "signature": "(a, axis=None, dtype=None, out=None, keepdims=False, initial=0, where=True)",
     "summary": "The sum, treating nan as zero.",
     "examples": [
       {
         "code": "np.nansum([1, np.nan, 3])",
         "expected": "np.float64(4.0)\n"
+      },
+      {
+        "code": "np.nansum([[1, np.nan], [3, 4]], axis=0, where=[[True, True], [False, True]])",
+        "expected": "array([1., 4.])\n"
       }
     ],
     "differs": [
-      "Does not accept the arguments initial, where, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.nancumsum",
+    "kind": "function",
+    "signature": "(a, axis=None, dtype=None)",
+    "summary": "The cumulative sum along an axis, with NaN counted as 0.",
+    "examples": [
+      {
+        "code": "np.nancumsum([1, np.nan, 3])",
+        "expected": "array([1., 1., 4.])\n"
+      },
+      {
+        "code": "np.nancumsum([[1, np.nan], [3, 4]], axis=0)",
+        "expected": "array([[1., 0.],\n       [4., 4.]])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.nancumprod",
+    "kind": "function",
+    "signature": "(a, axis=None, dtype=None)",
+    "summary": "The cumulative product along an axis, with NaN counted as 1.",
+    "examples": [
+      {
+        "code": "np.nancumprod([2, np.nan, 3])",
+        "expected": "array([2., 2., 6.])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -2875,7 +2969,7 @@
   {
     "name": "numpy.nanmax",
     "kind": "function",
-    "signature": "(a, axis=None)",
+    "signature": "(a, axis=None, out=None, keepdims=False, initial=None, where=True)",
     "summary": "The largest element, ignoring nan.",
     "examples": [
       {
@@ -2884,8 +2978,45 @@
       }
     ],
     "differs": [
-      "Does not accept the arguments initial, where, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.nanargmax",
+    "kind": "function",
+    "signature": "(a, axis=None)",
+    "summary": "The index of the largest element along an axis, NaN left out; a slice of NaNs only is a ValueError.",
+    "examples": [
+      {
+        "code": "np.nanargmax([1, np.nan, 5, 2])",
+        "expected": "np.int64(2)\n"
+      },
+      {
+        "code": "np.nanargmax([[np.nan, 4], [2, 3]], axis=1)",
+        "expected": "array([1, 1])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.nanargmin",
+    "kind": "function",
+    "signature": "(a, axis=None)",
+    "summary": "The index of the smallest element along an axis, NaN left out; a slice of NaNs only is a ValueError.",
+    "examples": [
+      {
+        "code": "np.nanargmin([np.nan, 7, 5, 6])",
+        "expected": "np.int64(2)\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
