@@ -19,7 +19,7 @@ import { inParts } from "./test-parts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 92);
+const mine = await inParts(import.meta.url, 4, 93);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -615,10 +615,24 @@ try {
       const a = await afresh(); await until(`!!${REG}`, 20000);
       ok("FE-mine-reload", a && (await mineText("/words.txt")) === "original\n!?" && !left.length, "the newer page's Reload just after a key: the file has it, and nothing is asked", { a, text: await mineText("/words.txt"), asked: left.length, saving: /Saving/.test(saving) });
     },
-    async mineRefused() {
+    // (changed elsewhere in the same lines: what was typed is in a file beside it, so Reload may go on)
+    async mineKept() {
       await mine0("/words.txt", "original\n"); await type(own, "!");
       await until(`/Saved/.test(document.querySelector('#artifacts').innerText)`, 8000);
       await ev(`window.__same = true`); await type(own, "mine"); await theirs("/words.txt", "theirs\n");
+      await until(`/Saved in words \\(copy\\)/.test(document.querySelector('#artifacts').innerText)`, 8000).catch(() => {});
+      left = []; await stale();
+      await ev(`(document.getElementById('page-reload').click(), true)`);
+      const a = await afresh(); await until(`!!${REG}`, 20000);
+      const r = { a, asked: left.length, theirs: await mineText("/words.txt"), mine: await mineText("/words (copy).txt").catch(() => null) };
+      ok("FE-mine-kept", a && !r.asked && r.theirs === "theirs\n" && r.mine === "original\n!mine", "text the file couldn't take, changed elsewhere in the same lines: kept in a file beside it, and Reload loses neither", r);
+    },
+    async mineRefused() {
+      await mine0("/words.txt", "original\n"); await type(own, "!");
+      await until(`/Saved/.test(document.querySelector('#artifacts').innerText)`, 8000);
+      // (the browser's storage takes nothing more)
+      await ev(`(() => { window.__same = true; for (const k of ["put", "add"]) IDBObjectStore.prototype[k] = () => { throw new DOMException("no room", "QuotaExceededError"); }; return true; })()`);
+      await type(own, "mine");
       await until(`/Not saved/.test(document.querySelector('#artifacts').innerText)`, 8000).catch(() => {});
       left = []; stay = true; await stale();
       await ev(`(document.getElementById('page-reload').click(), true)`); await sleep(1500); stay = false;

@@ -65,13 +65,14 @@ export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { W
   page.catch(() => {});
   let info: PlaceInfo;
   try { info = await bridge.hello(); } catch (e) { root.textContent = "This file can't be opened here: " + String((e as Error)?.message ?? e); return; }
-  const ws = placeWorkspace(bridge, fid, info);
+  // (the document's own id: the editor's drafts are found by it. `fid` is this frame's, for its messages)
+  const doc = /^[0-9a-f]{16}$/.test(info.doc ?? "") ? info.doc! : fid, ws = placeWorkspace(bridge, doc, info);
   // (the random fid addresses this frame only: the view is kept by place and path, across mounts, without the name of the
   //  host's file in localStorage)
   const viewId = await sha256Hex(new TextEncoder().encode(JSON.stringify([info.place, info.path]))).catch(() => fid);
   // (its File menu has the place's own actions; the notebook page's Terminal, on this browser's files, not here)
   root.classList.add("tex-place");
-  await (await page).mount(root, { ws, fid, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, viewId, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, markdown: commentMarkdown,
+  await (await page).mount(root, { ws, fid: doc, named: { at: fid, fid: doc }, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, viewId, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, markdown: commentMarkdown,
     fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }) => placeFileMenu(menu, o, bridge, info) });
 }
 /** The File menu of a place's .tex: the one File menu (filemenu.ts), with what applies to a file there. */
