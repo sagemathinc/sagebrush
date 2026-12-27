@@ -747,8 +747,9 @@ def polynomial_power_mod(a, k, m):
     if k > 1:
         from _sage_nt_more import _admit_power_mod
         a = a % m
-        _admit_power_mod(a, k, m)  # (the memory the powers can take)
-    if type(one).__name__ != "Polynomial":
+        if type(one).__name__ != "PolynomialInexact":
+            _admit_power_mod(a, k, m)  # (the memory the powers can take)
+    if type(one).__name__ not in ("Polynomial", "PolynomialInexact"):
         return pow(a, k, m) if k else one
     r, a = one, a % m
     while k:
@@ -768,7 +769,7 @@ def polynomial_inverse_mod(self, m):
     try:
         # (a list is refused: Sage gives 0 for [1, 0, 1])
         P = getattr(m, "_ring", R)
-        if isinstance(m, (list, tuple)) or P is not R and (type(m).__name__ not in sa._UNIVARIATE or P._name != R._name):
+        if isinstance(m, (list, tuple)) or P is not R and (type(m).__name__ not in sa._UNIVARIATE or type(m).__name__ == "PolynomialInexact" or P._name != R._name):
             raise TypeError
         m = R(m if P is R else [R._base(c) for c in m.list()])
     except (TypeError, ValueError):
