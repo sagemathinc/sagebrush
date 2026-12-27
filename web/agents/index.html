@@ -124,8 +124,14 @@
   #threads .thost:hover .thread-more, #threads .thost:focus-within .thread-more { opacity: 1; }
   #threads .thost .tasks { flex: none; min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; margin-left: 4px; }
   /* (as wide as the most it can say, also when it says nothing: data-most) */
-  #threads .truns { flex: none; margin: 0 -3px 0 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink); } #threads .truns::after { content: attr(data-most); display: block; height: 0; padding-left: 12px; visibility: hidden; }
-  #threads .truns > span { display: flex; align-items: center; justify-content: flex-end; gap: 5px; } #threads .truns > span::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  #threads .truns { flex: none; margin: 0 -3px 0 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink); } #threads .truns::after { content: attr(data-most) " of"; display: block; height: 0; padding-left: 12px; visibility: hidden; } #threads .truns i { font-style: normal; white-space: pre; }
+  #threads .truns > span { display: flex; align-items: center; justify-content: flex-end; } #threads .truns > span::before { content: ""; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--ok); }
+  /* (a narrow panel: "1/11", so that the name has room too) */
+  #threads .thost { container-type: inline-size; }
+  @container (max-width: 215px) {
+    #threads .truns { margin: 0 0 0 4px; } #threads .truns::after { content: attr(data-most) "/"; padding-left: 9px; } #threads .truns > span::before { margin-right: 2px; } #threads .truns i { font-size: 0; } #threads .truns i::after { content: "/"; font-size: 12px; }
+    #threads .thost > .tcount { padding: 0 3px 0 0; } #threads .thost > :is(.thread-more, .tmore-room) { width: 22px; }
+  }
   /* (what waits or stopped in a closed one: over the end of its name, which keeps its width) */
   #threads .tmarks { flex: none; align-self: stretch; position: relative; width: 0; } #threads .tmarks > span { position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: center; background: var(--side); }
   #threads .tplace { flex: none; margin-left: auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
