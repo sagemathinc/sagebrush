@@ -88,3 +88,25 @@ print(AbelianGroup([5]).is_isomorphic(MatrixGroup(matrix(GF(5),[[1,1],[0,1]]))))
 print(MatrixGroup(matrix(GF(10^9+7),[[5]])).order())
 `), ["True False", "False False", "True True", "[True, False, False, False]", "True", "1000000006"]);
 });
+
+test("conjugacy classes of matrix groups are sets: equality across groups, and what is in them", () => {
+  assert.deepEqual(rows(`
+G = GL(2,3); H = G.subgroup([G.gen(0)]); K = G.subgroup([G.gen(1)])
+def equal(p, q): return [(i, j) for i, c in enumerate(p) for j, d in enumerate(q) if c == d]
+print([equal(P.conjugacy_classes(), Q.conjugacy_classes()) for P, Q in ((G, H), (H, K), (G, SL(2,3)))])
+groups = [G] + [G.subgroup(v) for v in (
+    [[[0,1],[2,0]], [[1,1],[1,2]]],  # quaternion
+    [[[0,1],[1,0]], [[2,0],[0,1]]],  # monomial
+    [[[1,1],[0,1]], [[2,0],[0,1]], [[1,0],[0,2]]],  # upper triangular
+    [[[1,1],[0,1]], [[2,0],[0,1]]], [[[1,1],[0,1]], [[2,0],[0,2]]], [[[1,0],[1,1]], [[2,0],[0,1]]])]  # the last one shares a single reflection with others
+found = []
+for P in groups:
+    p = P.conjugacy_classes(); found.append((p, [{x.matrix() for x in P if x in c} for c in p]))
+print([P.order() for P in groups], all(equal(p, q) == equal(s, t) for p, s in found for q, t in found))
+print([len([1 for i, j in equal(p, q) if p[i].cardinality() > 1]) for a, (p, _) in enumerate(found) for q, _ in found[:a]])
+print(sum(c != d and len(s & t) > 0 and len(s) == len(t) for p, S in found for q, T in found for c, s in zip(p, S) for d, t in zip(q, T)) > 0)
+c = G.conjugacy_classes()
+print([sum(M in d for d in c) for M in (matrix(GF(5),[[1,1],[0,1]]), matrix(RR,[[1,1],[0,1]]), matrix(ZZ,[[1,1],[1,1]]),
+    matrix(QQ,[[1,1/3],[0,1]]), matrix(Integers(4),[[1,1],[0,1]]), 0, 1/3, 'a', None, [1], [[1,1],[1]], identity_matrix(3))])
+`), ["[[(0, 0)], [(0, 0)], []]", "[48, 8, 8, 12, 6, 6, 6] True", "[0, 0, 1, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]", "True", "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]"]);
+});
