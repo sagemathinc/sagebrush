@@ -199,10 +199,10 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
   /** the next time this page takes out of the global copy what a host has: a note that another tab writes to it meanwhile, which
    *  waits its turn behind that */
   behind() {
-    const P = IDBObjectStore.prototype, real = P.openCursor;
-    P.openCursor = function (this: IDBObjectStore, ...a: any[]) {
-      if (this.name === "records") {
-        P.openCursor = real;
+    const P = IDBObjectStore.prototype, real = P.getAll;
+    P.getAll = function (this: IDBObjectStore, ...a: any[]) {
+      if (this.name === "records" && this.transaction.mode === "readwrite") {
+        P.getAll = real;
         const q = indexedDB.open("sagebrush-global-v1", 1); q.onsuccess = () => { const t = q.result.transaction("records", "readwrite"); t.objectStore("records").put({ id: "late", rec: {}, got: 1 }); t.oncomplete = () => q.result.close(); };
       }
       return (real as any).apply(this, a);
