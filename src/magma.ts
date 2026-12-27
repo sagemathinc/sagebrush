@@ -364,8 +364,22 @@ class Parser {
       }
       if (toks[q - 1]?.v === ")" && toks[q]?.v === "{") names.forEach((n) => this.witnesses.add(n));
     }
+    toks.forEach((t, k) => {
+      if (t.t === "id" && (toks[k - 1]?.v === "~" || toks[k + 1]?.v === "cat:=")) this.grown.add(t.v);
+    });
   }
   private witnesses = new Set<string>();
+  // the names this input passes by reference, takes as references or gives cat:=: Append(~S, x) and S cat:= T write into
+  // S's own sequence in place while nothing else holds it, so that a read of S that may keep it says so (_m._read)
+  private grown = new Set<string>();
+  /** Whether the value of the name just read, t, may be kept by what reads it: not by S[i], S(x), #S, IsEmpty(S), nor by
+   * x in S as a condition (in a loop or a set it is what is run through). */
+  private keeps(t: Tok): boolean {
+    const back = (k: number) => this.toks[this.i - 1 - k]?.v, next = this.peek().v;
+    if (next === "[" || next === "(" || back(1) === "#") return false;
+    if ((back(1) === "in" || back(1) === "notin") && ["then", "and", "or", ")", "select"].includes(next)) return false;
+    return !(back(1) === "(" && back(2) === "IsEmpty" && !this.bound("IsEmpty"));
+  }
   // the witnesses a top-level statement assigns (with no witness, unassigns):
   // unbound when it ends, so that later cells, compiled on their own, don't
   // read the no-value marker (CORR-39D-1)
@@ -3147,7 +3161,8 @@ class Parser {
       // (in a procedure, a reference too that another reference's witness may unassign: aliases)
       const refs = this.aliasedRefs();
       const mayLose = this.witnesses.has(t.v) || (refs.includes(n) && refs.some((v) => this.witnesses.has(magmaName(v))));
-      return mayLose ? `_m._wread(${r}, ${JSON.stringify(n)}, (${t.line}, ${t.col}), ${this.fns.length ? "True" : "False"})` : r;
+      const read = mayLose ? `_m._wread(${r}, ${JSON.stringify(n)}, (${t.line}, ${t.col}), ${this.fns.length ? "True" : "False"})` : r;
+      return this.grown.has(t.v) && this.keeps(t) ? `_m._read(${read})` : read;
     }
     if (this.at("case")) {
       const saved = this.inCase;
