@@ -1902,12 +1902,17 @@ test("a stop is seen inside a long product, division, power or Gcd of polynomial
     "    R = m._ffpoly_ring(m.GF(q)); K = R.F.K",
     "    p = m._MFFPoly(R, R.P([K(i % 5 + 1) for i in range(n)])); g = m._MFFPoly(R, R.P([K(i * i % 7) for i in range(n // 2)] + [K(1)]))",
     "    m._ffpoly_op('*', g, g, None)",
-    "    print('go', flush=True)",
-    "    try:",
-    "        while True: op(p, g)",
-    "    except KeyboardInterrupt:",
-    // (where it came out: in the arithmetic itself)
-    "        print(name, '_magma_ffmore' in traceback.format_exc(), flush=True)",
+    // (where it came out: in the arithmetic itself, a Gcd's own loop included.  5 to 20 percent of an operation's time
+    // goes to the calls around that, where a stop comes out just as well: then another one is sent, five in all)
+    "    for i in range(5):",
+    "        print('go', flush=True)",
+    "        try:",
+    "            while True: op(p, g)",
+    "        except KeyboardInterrupt:",
+    "            t = traceback.format_exc()",
+    "            inside = '_magma_ffmore' in t or 'in _ffp_euclid' in t",
+    "        if inside: break",
+    "    print(name, inside, flush=True)",
     "o = m._ffpoly_op",
     "run('product', 9, 40000, lambda p, g: o('*', p, p, None))",
     "run('division', 9, 40000, lambda p, g: o('div', p, g, None))",
@@ -1933,7 +1938,7 @@ w.on("exit", (c) => { process.exitCode = c; });`;
   p.stderr.on("data", (d: Buffer) => (err += d));
   await new Promise((done) => p.on("close", done));
   clearTimeout(guard);
-  assert.equal(out, "go\nproduct True\ngo\ndivision True\ngo\nlarge prime True\ngo\npower True\ngo\nGcd True\n2\n", err);
+  assert.equal(out.replace(/(go\n)+/g, "go\n"), "go\nproduct True\ngo\ndivision True\ngo\nlarge prime True\ngo\npower True\ngo\nGcd True\n2\n", err);
 });
 
 test("the argument guard for finite fields' polynomials and matrices walks within a budget for a call and one for the run, under 96 MiB", () => {
