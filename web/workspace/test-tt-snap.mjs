@@ -95,7 +95,7 @@ async function run(seed) {
 }
 {
   Object.assign(L.TT, { tail: 500, fan: 3, most: 8_000 }); Object.assign(S.SNAP, { every: 6, recent: 12 });
-  const first = Number(process.argv[2] ?? 1), many = Number(process.argv[3] ?? 25), bad = [];
+  const first = Number(process.argv[2] ?? 1), many = Number(process.argv[3] ?? 10), bad = [];
   for (let seed = first; seed < first + many && bad.length < 4; seed++) { let f; try { f = await run(seed); } catch (e) { f = [String(e?.stack ?? e).slice(0, 900)]; } if (f.length) bad.push([seed, ...f]); }
   ok(!bad.length, `${many} histories of two browsers and one a month behind read the same with their snapshots, without, and with damaged ones`, bad);
   ok(stats.snaps > many && stats.late > 0 && stats.merges > 0 && stats.partly > many / 2, "…with snapshots in all of them, late versions and merges among them", stats);

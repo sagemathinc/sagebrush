@@ -124,7 +124,7 @@ async function page() {
   // (all of it forgotten, and under another name)
   W.gone = async () => {
     for (const M of [A, B]) Object.assign(M.SNAPSHOTS, { every: 6, least: 3 });
-    const fill = async (key) => { const l = await new A.TextLog(A, new A.IdbPatchStore(db, key)).init(); for (let i = 0; i < 40; i++) { l.came(`text ${i} of this`, {}); await l.h.snapping; } await l.h.store.appending; await l.h.snapping; return l; }, snaps = async (key) => (await rows(key, (st, _a, s) => st.getAllKeys(s))).length;
+    const fill = async (key) => { const l = await new A.TextLog(A, new A.IdbPatchStore(db, key)).init(); for (let i = 0; i < 40; i++) { await l.came(`text ${i} of this`, {}); await l.h.snapping; } await l.h.store.appending; await l.h.snapping; return l; }, snaps = async (key) => (await rows(key, (st, _a, s) => st.getAllKeys(s))).length;
     const a = await fill("file:g1:text"), had = await snaps("file:g1:text"), other = await new B.TextLog(B, new B.IdbPatchStore(dbB, "file:g1:text")).init();
     await a.clear("now"); await a.h.store.appending; await sleep(100);
     const out = { had, cleared: await snaps("file:g1:text"), a: [a.earlier(), a.versions().map((v) => a.textAt(v.time))], b: [other.earlier(), other.versions().map((v) => other.textAt(v.time))] };
