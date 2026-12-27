@@ -33,6 +33,10 @@ test("isapprox: tolerance levels, options, classes, sizes, NaN and Inf", () => c
   // (one option: the other tolerance is 0)
   ["isapprox(0, 1e-300, RelativeTolerance=0.5)", "false"],
   ["isapprox([1 2; 3 4], [1; 4])", "[true false;false true]"],
+  // (3/4 of the least double is not a double)
+  ["isapprox(0, eps(0), RelativeTolerance=.75)", "false"],
+  ["isapprox([4 8 3]*eps(0), [3 6 5]*eps(0), RelativeTolerance=.25)", "[true true false]"],
+  ["isapprox(0, eps(0), AbsoluteTolerance=eps(0))", "true"],
   // (the true differences, not saturated ones)
   ["isapprox(int8(-100), int8(100), 'AbsoluteTolerance', 150)", "false"],
   ["isapprox([uint8(3) uint8(5)], [uint8(5) uint8(3)], 'AbsoluteTolerance', 1)", "[false false]"],
@@ -124,6 +128,12 @@ test("issortedrows: columns, directions, missing values, complex and text", () =
   ["issortedrows([1 6; 1 5; 2 0], [1 -2])", "true"],
   ["issortedrows([1 6; 1 5; 2 0], [1 2], {'ascend', 'descend'})", "true"],
   ["issortedrows([1 6; 1 5; 2 0], [1 2], [\"ascend\" \"ascend\"])", "false"],
+  // (a list of one direction is for all columns where none are named, and for the one that is)
+  ["issortedrows([1 2; 2 3], [1 2], {'ascend'})", "refused"],
+  ["issortedrows([1 2; 2 3], [1 2 1], {'ascend', 'ascend'})", "refused"],
+  ["issortedrows([1 2; 2 3], [1 2], 'ascend')", "true"],
+  ["issortedrows([1 2; 2 3], {'ascend'})", "true"],
+  ["issortedrows([1 2; 2 3], 2, {'descend'})", "false"],
   ["issortedrows([1 6; 1 5; 2 0], -2)", "true"],
   ["issortedrows([4 1; 3 9; 3 2], 'descend')", "true"],
   ["issortedrows([4 1; 3 9; 3 2], 'monotonic')", "true"],
