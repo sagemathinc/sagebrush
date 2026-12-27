@@ -80,6 +80,20 @@ class Undef:
         return "<undefined %s>" % self.name
 
 
+class _Cleared(str):
+    """the name of a function's variable that clear removed"""
+    __slots__ = ()
+
+
+def cleared(name):
+    """what clear leaves of a function's variable whose name is then a command's again: dir *.m (src/matlab.ts operandStmt)"""
+    return Undef(_Cleared(name))
+
+
+def is_cleared(v):
+    return type(v) is Undef and type(v.name) is _Cleared
+
+
 UNDEF = Undef("")
 
 # ------------------------------------------------------------------ errors
