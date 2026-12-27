@@ -1516,4 +1516,45 @@ def fix(x, out=None):
                   DeprecationWarning, stacklevel=2)
     return np.trunc(x, out=out)
 
-fix.__module__ = "numpy"
+
+
+def copyto(dst, src, casting="same_kind", where=True):
+    if not isinstance(dst, np.ndarray):
+        raise TypeError("copyto() argument 1 must be numpy.ndarray, not %s" % type(dst).__name__)
+    if casting not in np._CASTINGS:
+        raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
+    # (a Python number is weak: its kind alone has to fit)
+    weak = type(src) in (int, float, complex, bool)
+    v = np.asarray(src)
+    if weak:
+        fits = np.can_cast(np.result_type(dst.dtype, src), dst.dtype, casting) if dst.dtype.kind in "biufc" else True
+    else:
+        fits = np._can_cast_rule(v.dtype, dst.dtype, casting)
+    if not fits:
+        raise TypeError("Cannot cast %s from %r to %r according to the rule '%s'" % (
+            "scalar" if v.ndim == 0 else "array data", v.dtype, dst.dtype, casting))
+    if not dst.flags.writeable:
+        raise ValueError("assignment destination is read-only")
+    if weak and dst.dtype.kind in "biufc":
+        v = np.asarray(src, dtype=dst.dtype)
+    while v.ndim > dst.ndim and v.shape[0] == 1:
+        v = v[0]  # (assignment drops the value's leading dimensions of 1)
+    if v.ndim > dst.ndim or np.broadcast_shapes(v.shape, dst.shape) != dst.shape:
+        raise ValueError("could not broadcast input array from shape %s into shape %s"
+                         % (np._shape_text(v.shape), np._shape_text(dst.shape)))
+    if where is True:
+        dst[...] = v
+        return
+    m = np._where_mask(None, where, None)
+    if np.broadcast_shapes(m.shape, dst.shape) != dst.shape:
+        raise ValueError("could not broadcast where mask from shape %s into shape %s" % (np._shape_text(m.shape), np._shape_text(dst.shape)))
+    m = np.broadcast_to(m, dst.shape)
+    # (only the elements chosen are cast)
+    if dst.ndim == 0:
+        if m:
+            dst[...] = v
+    else:
+        dst[m] = np.broadcast_to(v, dst.shape)[m]
+
+
+fix.__module__ = copyto.__module__ = "numpy"
