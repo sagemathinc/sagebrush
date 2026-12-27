@@ -1,0 +1,27 @@
+{
+ "engine/algo-text-difflib/src/suffix.rs ::  :: const EMPTY: u32 = u32::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/suffix.rs :: longest_common :: if lo_a != usize::MAX && lo_b != usize::MAX && found.map_or(true, |(i, _)| lo_a < i) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/suffix.rs :: longest_common :: let (mut lo_a, mut lo_b) = (usize::MAX, usize::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/suffix.rs :: longest_common :: lo_a = usize::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/suffix.rs :: longest_common :: lo_b = usize::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ }
+}

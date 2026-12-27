@@ -1,0 +1,50 @@
+{
+ "engine/skltree/src/region.rs :: a_dataset_no_region_can_hold_has_no_block :: assert!(Block::new(1, u32::MAX, u32::MAX, u32::MAX, true).is_none()); #0": {
+  "class": "none",
+  "owner": "decision-tree kernel",
+  "reason": "test inputs past the sizes a block can name; refuse nothing themselves"
+ },
+ "engine/skltree/src/region.rs :: at :: limit: usize, #0": {
+  "class": "none",
+  "owner": "decision-tree kernel",
+  "reason": "the pages the host allowed for the call (skt_begin, from the machine's memory and WebAssembly's address space), or none yet: a field and its start, refuses nothing itself"
+ },
+ "engine/skltree/src/region.rs :: begin :: self.space.limit = self.space.pages().saturating_add(pages); #0": {
+  "class": "none",
+  "owner": "decision-tree kernel",
+  "reason": "the pages the host allowed for the call (skt_begin, from the machine's memory and WebAssembly's address space), or none yet: a field and its start, refuses nothing itself"
+ },
+ "engine/skltree/src/region.rs :: grow :: if now.saturating_add(pages) > self.limit.min(65535) || (self.words > 0 && self.base + self.words * 8 != now * PAGE_WORDS * 8) { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "decision-tree kernel",
+  "reason": "a wasm32 memory has 65536 pages, and the region leaves the last so that no buffer's end wraps to 0; otherwise the pages the host allowed (skt_begin), where a refusal is an explained MemoryError"
+ },
+ "engine/skltree/src/region.rs :: grow :: if self.pages().saturating_add(pages) > self.limit || self.store.try_reserve_exact(words).is_err() { #0": {
+  "class": "none",
+  "owner": "decision-tree kernel",
+  "reason": "the native tests' stand-in for the module's memory, with the bound a test sets"
+ },
+ "engine/skltree/src/region.rs :: grow :: if std::arch::wasm32::memory_grow(0, pages) == usize::MAX { #0": {
+  "class": "none",
+  "owner": "decision-tree kernel",
+  "reason": "memory.grow's own failure value: the browser or the system refused the pages, an explained MemoryError"
+ },
+ "engine/skltree/src/region.rs :: new :: Space { base: 0, words: 0, limit: 0 } #0": {
+  "class": "none",
+  "owner": "decision-tree kernel",
+  "reason": "the pages the host allowed for the call (skt_begin, from the machine's memory and WebAssembly's address space), or none yet: a field and its start, refuses nothing itself"
+ },
+ "engine/skltree/src/region.rs :: new :: Space { store: Vec::new(), words: 0, limit: usize::MAX } #0": {
+  "class": "none",
+  "owner": "decision-tree kernel",
+  "reason": "the pages the host allowed for the call (skt_begin, from the machine's memory and WebAssembly's address space), or none yet: a field and its start, refuses nothing itself"
+ },
+ "engine/skltree/src/region.rs :: table :: limit: usize, #0": {
+  "class": "none",
+  "owner": "decision-tree kernel",
+  "reason": "the pages the host allowed for the call (skt_begin, from the machine's memory and WebAssembly's address space), or none yet: a field and its start, refuses nothing itself"
+ }
+}
