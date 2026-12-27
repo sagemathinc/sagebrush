@@ -1550,7 +1550,7 @@ def _fun_places(x, w, op, pos):
         if isinstance(x, MSet) and x.kind != w.kind:
             return x
         u = _witness_elt(w)
-        if u is None or not _fun_char_in(u) and not _fun_char_in(_witness_elt(x)) and not _takes_numbers(u):
+        if u is None or not _fun_char_in(u) and not _fun_char_in(_witness_elt(x)) and not _takes_numbers(u) and not isinstance(u, _MCoeffPoly):
             return x
         out = [_UNDEF if v is _UNDEF else _fun_places(v, u, op, pos) for v in (_ff_walk(x) if isinstance(x, MSet) else x)]
         if any(v is _NOCOERCE for v in out):
@@ -1561,6 +1561,11 @@ def _fun_places(x, w, op, pos):
         if isinstance(w, _smat.Matrix):
             return _more().part_into(Parent(w), x)
         y = _elt_into(x, w)
+        if y is _NOCOERCE:
+            raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+        return y
+    if isinstance(w, _MCoeffPoly) and not isinstance(x, (MTuple, MSeq, MRange, MSet)):
+        y = _more().coeff_poly_into(w.R, x)
         if y is _NOCOERCE:
             raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
         return y
@@ -1785,6 +1790,12 @@ def _into_universe(items, universe, kind, pos=None):
                 if "not supported yet" in str(e):
                     raise
                 raise MagmaError("Coerce failed for sequence element" if kind == "seq" else "Cannot coerce argument %d into the universe" % (k + 1), _UNIVERSE_FAIL[kind])
+        return out
+    if isinstance(universe, _MCoeffPolyRing):
+        out = [x if x is _UNDEF else _more().coeff_poly_into(universe, x) for x in items]
+        k = next((k for k, y in enumerate(out) if y is _NOCOERCE), None)
+        if k is not None:
+            raise MagmaError("Coerce failed for sequence element" if kind == "seq" else "Cannot coerce argument %d into the universe" % (k + 1), _UNIVERSE_FAIL[kind])
         return out
     fail = lambda k: MagmaError("Coerce failed for sequence element" if kind == "seq" else "Cannot coerce argument %d into the universe" % (k + 1), _UNIVERSE_FAIL[kind])
     if (universe is _ZZ or universe is _QQ) and all(type(x) is int for x in items):
@@ -3290,6 +3301,8 @@ def _coerce_struct(x, u):
         return _member_of(u, x)
     if isinstance(u, _MFunRat):
         return _more().fun_elt_into(u, x)
+    if isinstance(u, _MCoeffPolyRing):
+        return _more().coeff_poly_into(u, x)
     if isinstance(u, _MFinField):
         y = _ff_into(u, x)
         return _NOCOERCE if y is None else y
@@ -6636,6 +6649,23 @@ def _in(x, s, pos=None, op="in"):
     if isinstance(s, MSeq) and isinstance(s.universe, _MMRing):
         y = s.universe._magma_coerce(x)
         return any(z is not _UNDEF and y == z for z in s)
+    if _MCoeffPoly and isinstance(s, (MSeq, MSet)) and not isinstance(x, (MSeq, MRange, MSet, MTuple)):
+        # (among polynomials over a number field or a polynomial ring: x in their ring, y of L[y] in [x] of K[x])
+        U = s.universe if isinstance(s.universe, _MCoeffPolyRing) else getattr(_witness_elt(s), "R", None)
+        if isinstance(U, _MCoeffPolyRing):
+            y = _more().coeff_poly_into(U, x)
+            if y is _NOCOERCE:
+                raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+            return any(v is not _UNDEF and y == v for v in s)
+        U, v = s.universe, _witness_elt(s)
+        if isinstance(x, _MCoeffPoly) and isinstance(x.R.base, _NFField) and (
+                U is _ZZ or U is _QQ or U is x.R.base or isinstance(U, _sp.PolynomialRing_) or _num(v) or isinstance(v, _sp.Polynomial)
+                or isinstance(v, _MNFElt) and v.parent() is x.R.base):
+            # (among numbers or polynomials over the rationals: these in x's ring)
+            return any(v is not _UNDEF and _more().coeff_poly_into(x.R, v) == x for v in s)
+    if _MCoeffPoly and isinstance(x, _MCoeffPoly) and isinstance(x.R.base, _NFField) and isinstance(s, MRange):
+        c = _rational(x.cs[0]) if len(x.cs) == 1 else None if x.cs else 0
+        return _int(c) and _in_range(c, s)
     if isinstance(s, (MSeq, MSet)) and (_int(x) or _is_ff(x) or isinstance(x, (_smat.Matrix, _MFFMat))):
         U = _fixed_universe(s)
         if U is None and not _is_ff(x):

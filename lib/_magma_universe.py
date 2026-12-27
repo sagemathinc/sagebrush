@@ -1137,12 +1137,17 @@ def part_into(R, x, spent=None):
 def coeff_poly_into(R, x):
     """x in the ring R of polynomials over a number field or a polynomial ring: its own elements, its coefficients',
     and the polynomials over a number field, the integers or the rationals by their coefficients."""
+    if isinstance(x, _MCoeffPoly) and x.R is R:
+        return x
+    # (from another number field each coefficient goes into R's field as K!c does; which root of it an element is in a
+    # cyclotomic one isn't known here)
+    enters = lambda cs: isinstance(R.base, _NFField) and (not isinstance(R.base, _m._MCycField) or all(_num(_m._rational(c)) for c in cs))
     if isinstance(x, _MCoeffPoly):
-        if x.R is R:
-            return x
-        cs = x.cs if x.R.base is R.base else None
+        cs = x.cs if x.R.base is R.base or isinstance(x.R.base, _NFField) and enters(x.cs) else None
     elif isinstance(x, _sp.Polynomial) and isinstance(R.base, _NFField):
         cs = list(x)
+    elif isinstance(x, _NFElt) and enters([x]):
+        cs = [x]
     elif isinstance(x, (bool, str)):
         return _NOCOERCE
     elif _num(x) or isinstance(x, (_NFElt, _sp.Polynomial, _MFFPoly)) and Parent(x) is R.base:
