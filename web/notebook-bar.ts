@@ -123,7 +123,7 @@ export const budgetOf = (v: string) => (v === "always" ? Infinity : v === "never
  * each update, whether the notebook is reactive (the page's own items that follow it). Returns the update, which runs
  * by itself on the notebook's status and budget changes.
  */
-export function reactiveControls(o: { nb: any; autorun: HTMLSelectElement; runStale: HTMLButtonElement; about(): void; shown?(on: boolean): void }) {
+export function reactiveControls(o: { nb: any; readOnly?(): boolean; autorun: HTMLSelectElement; runStale: HTMLButtonElement; about(): void; shown?(on: boolean): void }) {
   const { nb, autorun: autorunEl, runStale: runStaleEl } = o;
   // (its entries just the times, "2 s", "Always", …; closed, the chosen one says "Auto 2 s" (decided Nov 12: "Auto",
   //  beside the Run buttons, with About to explain it): the prefix put on the chosen entry, and taken off as it opens)
@@ -151,7 +151,7 @@ export function reactiveControls(o: { nb: any; autorun: HTMLSelectElement; runSt
     //  none of the buttons beside it. How long it would take is in its tooltip)
     const s = r?.staleSummary(), n = s?.cells.length ?? 0;
     runStaleEl.hidden = !nb.reactiveOn;
-    runStaleEl.disabled = !n;
+    runStaleEl.disabled = !n || !!o.readOnly?.();
     runStaleEl.textContent = n ? `Run ${n} stale` : BAR_TEXT.runstale[0];
     runStaleEl.title = n ? "" : BAR_TEXT.runstale[1];
     if (s && n) {
