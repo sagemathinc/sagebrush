@@ -30,7 +30,7 @@ from . import envs, mem
 from .collate import key
 from .eval import DATASETS, NotSupported, RError
 from .r_names import NAMES
-from .values import NULL, RVector, Sym
+from .values import NULL, RVector, Sym, plain
 
 
 def _arg(args, formal):
@@ -147,7 +147,7 @@ def rm(sess, call, args):
     if inh is not None and _flag(inh, "inherits"):
         raise NotSupported("rm(inherits = TRUE)")
     if lst is not None:
-        if not (isinstance(lst, RVector) and lst.type == "character" and not lst.attrs):
+        if not (isinstance(lst, RVector) and lst.type == "character" and plain(lst)):
             raise NotSupported("rm(list = ) other than a character vector")
         if any(e is None for e in lst.data):
             raise NotSupported("rm(list = ) with NA")

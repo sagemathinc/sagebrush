@@ -2087,7 +2087,7 @@ def _more():
 _MORE = frozenset((
     "_common", "_in_field", "_number", "_order", "_polynomial_op", "_sign", "abs", "ceil", "conjugate", "divides", "factor", "floor",
     "gcd", "is_integer", "is_one", "is_prime", "is_square", "is_unit", "lcm", "n", "numerical_approx", "round", "sign", "xgcd"))
-_MORE_ELEMENT = _MORE | {"_principal", "_symbolic_", "denominator", "numerator", "sqrt"}  # (an absolute field's elements only)
+_MORE_ELEMENT = _MORE | {"_prime_powers", "_principal", "_symbolic_", "denominator", "numerator", "sqrt"}  # (an absolute field's elements only)
 _LATE = frozenset(("__float__", "__complex__", "__int__", "__round__", "__abs__", "__floordiv__", "__rfloordiv__", "__rpow__", "__lt__",
                    "__le__", "__gt__", "__ge__"))
 
@@ -2279,7 +2279,7 @@ class NumberFieldElement(_RationalValue):
         return hash(tuple([hash_key(a) for a in self._c]))
 
     def __eq__(self, other):
-        if type(other).__name__ == "ndarray":
+        if type(other).__name__ == "ndarray" or getattr(type(other), "_no_scalar", False):
             return NotImplemented  # (the array answers for each of its values)
         if type(other).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
             return NotImplemented  # (compared in QQbar, through the field's embedding; without one, unequal)

@@ -5,7 +5,7 @@
 //     before the agent is given anything, or {state: "failed", text}, and the turn ends as an error with no other words.
 //     (A page from before `program` shows the text and the percent.)
 //   - Interrupted, the turn ends at once; the install goes on, for the next one.
-//   - Left (the host stops), it says nothing: its log ends with it still waiting, and the next start takes it up again
+//   - Left (the host stops), it says no more: its log ends with it still waiting, and the next start takes it up again
 //     (chats.ts resume).
 import { agentName, type AgentKind, type AgentPrograms, type InstallError, type Progress } from "./programs.ts";
 import type { Emit, Turn } from "./turn.ts";
@@ -15,11 +15,13 @@ export type Prepare = (say: Emit) => Promise<void>;
 
 const MB = (n: number) => Math.round(n / 1e6), SAY_MS = 500;
 
-/** What installs `k`'s program; null: it's here. */
-export function installs(programs: Pick<AgentPrograms, "find" | "install">, k: AgentKind): Prepare | null {
-  if (programs.find(k)) return null;
+/** What gets `k`'s program here; null: it's here. (One that must first say its version may take a while to on a busy
+ *  machine: the turn waits for it, and only when there's none is one installed.) */
+export function installs(programs: Pick<AgentPrograms, "known" | "findAsync" | "install">, k: AgentKind): Prepare | null {
+  if (programs.known(k)) return null;
   const program = agentName(k);
-  return (say) => {
+  return async (say) => {
+    if (await programs.findAsync(k)) return;
     let last = "", said = 0, at: Progress | null = null, later: ReturnType<typeof setTimeout> | undefined;
     const tell = () => {
       clearTimeout(later); later = undefined;
@@ -46,11 +48,11 @@ export type Waiting = Turn & { readonly waiting: boolean; leave(): void };
 
 /** The turn that waits for `ready`, then is the one `begin` starts. `again`: it was waiting when the host last stopped, so
  *  it has said that it started. `emit` answers whether the event was kept. `held`: whether it may not begin just now (the
- *  host is about to stop). */
-export function preparedTurn(id: string, program: string, emit: (e: Record<string, unknown>) => boolean, ready: Prepare, begin: (emit: Emit) => Turn, o: { again?: boolean; held?: () => boolean } = {}): Waiting {
-  let real: Turn | null = null, over = false, finish!: (outcome: string) => void;
+ *  host is about to stop). `off`: just before its agent is given it, what's kept of its waiting goes (false: it can't). */
+export function preparedTurn(id: string, program: string, emit: (e: Record<string, unknown>) => boolean, ready: Prepare, begin: (emit: Emit) => Turn, o: { again?: boolean; held?: () => boolean; off?: () => boolean } = {}): Waiting {
+  let real: Turn | null = null, over = false, told = false, finish!: (outcome: string) => void;
   const done = new Promise<string>((r) => (finish = r));
-  const say: Emit = (e) => { if (!over && !real) emit(e); };
+  const say: Emit = (e) => { if (!over && !real) { told = true; emit(e); } };
   const end = (outcome: string) => { if (over || real) return; emit({ type: "turn_finished", outcome }); over = true; finish(outcome); };
   const at = Date.now();
   if (!o.again) emit({ type: "turn_started" });
@@ -61,8 +63,8 @@ export function preparedTurn(id: string, program: string, emit: (e: Record<strin
     } catch (e) { say({ type: "model_prep", state: "failed", program, text: (e as Error).message.slice(0, 300) }); return end("error"); }
     if (over) return;
     // (from this event on it counts as run, whatever happens: it and what follows are one step. Not kept, its agent is given
-    //  nothing: the next start would give it again)
-    if (!emit({ type: "model_prep", state: "ready", program, text: `Installed ${program}`, ms: Date.now() - at })) {
+    //  nothing: the next start would give it again. Nothing was said of an install, nor had to be: it was here all along)
+    if ((told || o.again) && !emit({ type: "model_prep", state: "ready", program, text: `Installed ${program}`, ms: Date.now() - at }) || o.off && !o.off()) {
       say({ type: "model_prep", state: "failed", program, text: `Couldn't start ${program}: this host can't write to its disk` });
       return end("error");
     }
@@ -79,6 +81,11 @@ export function preparedTurn(id: string, program: string, emit: (e: Record<strin
     canSteer: () => real?.canSteer() ?? false,
     steer: (text, read) => real?.steer(text, read) ?? false,
     interrupt() { if (real) real.interrupt(); else end("interrupted"); },
-    leave() { if (!real) over = true; },
+    leave() {
+      if (real || over) return;
+      // (it was still being looked for: said now, so that the next start knows its agent was given nothing)
+      if (!told && !o.again) emit({ type: "model_prep", state: "load", program, step: "start", text: `Starting ${program}` });
+      over = true;
+    },
   };
 }

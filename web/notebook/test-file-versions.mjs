@@ -53,13 +53,16 @@ function browser(id, late, heard = late) {
   };
 }
 /** The host's file: each version it had, whose, and the tabs it told. */
-function host(text, late, log) {
+function host(text, late, log, keeps = false) {
+  let kept = null;
   const had = [{ v: "v0", text, raw: text, by: null }], subs = new Set();
   const put = (raw, by) => { const t = codeOf(raw); had.push({ v: `v${had.length}`, text: t, raw: by.name === "program" ? `${t}\n%${had.length}` : raw, by }); log(`${by.name} wrote ${had.at(-1).v} ${JSON.stringify(t)}`); for (const f of subs) setTimeout(f, late()); return had.at(-1); };
   const place = (tab) => ({
     id: "h", label: "H", caps: {}, writable: () => true, status: () => "online",
     onChange: (f) => { subs.add(f); return () => subs.delete(f); },
-    async read() { await sleep(late()); const x = had.at(-1); await sleep(late()); if (tab.open) { tab.had.push(x); log(`${tab.name} read ${x.v}`); } return { bytes: new TextEncoder().encode(x.raw), version: x.v, sha256: x.v }; },
+    async read() { await sleep(late()); const x = had.at(-1); await sleep(late()); kept = x; if (tab.open) { tab.had.push(x); log(`${tab.name} read ${x.v}`); } return { bytes: new TextEncoder().encode(x.raw), version: x.v, sha256: x.v }; },
+    // (what this browser read last, shown at once as a tab opens: LocationDoc.open)
+    ...(keeps && { async recent() { await sleep(late() / 4); const x = kept; return x && { bytes: new TextEncoder().encode(x.raw), version: x.v, sha256: x.v }; } }),
     async versions([path]) { await sleep(late()); const { v } = had.at(-1); await sleep(late()); return [{ path, version: v }]; },
     async writeIfUnchanged(_p, bytes, sha) {
       await sleep(late());
@@ -144,7 +147,7 @@ async function run(seed, say = false) {
   const rnd = () => ((r = (r * 48271) % 2147483647) / 2147483647), pick = (l) => l[Math.floor(rnd() * l.length)];
   const lag = pick([4, 12, 40]), late = () => (rnd() < 0.3 ? 0 : rnd() * (rnd() < 0.15 ? 3 * lag : lag)), quick = () => rnd() * 3;
   const lines = [], log = (l) => { lines.push(l); if (say) console.log(l); };
-  const H = host("x\ny", late, (l) => log(l)), one = browser(`n${seed}`, quick, late), tabs = [], P = { name: "program" };
+  const H = host("x\ny", late, (l) => log(l), seed % 2 === 0), one = browser(`n${seed}`, quick, late), tabs = [], P = { name: "program" };
   // (typed last in a tab that is gone: the file as opened next is a version after it)
   H.gone = (text) => tabs.some((t) => !t.open && t.was.includes(text));
   const open = () => { const t = openTab("ABCDEFG"[tabs.length], H, one(), rnd, log); log(`${t.name} opens`); tabs.push(t); return t; };

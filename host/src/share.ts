@@ -9,7 +9,7 @@
 //     memory but a reserve, so what they take too much of ends one of them, never the host. Each has the same share as
 //     any other, so one that starts a hundred processes leaves the next one its half.
 // A program that was ended because the memory was full can be told from one that stopped by itself (Place.outOfMemory).
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { totalmem } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -34,16 +34,45 @@ const linux = process.platform === "linux", sh = existsSync("/bin/sh") ? "/bin/s
 /** A cgroup folder divided: `host` for the host itself, `programs` with one for each program in it. */
 export type Division = { programs: string; memoryMax: number | null };
 
+/** Is process `pid` what looks after a new version's start: the shell that runs <dir>/bin/start (release/starter.ts), or
+ *  something it started? null: it's gone. */
+function watcher(pid: string, seen = 0): boolean | null {
+  const line = read(`/proc/${pid}/cmdline`), stat = read(`/proc/${pid}/stat`);
+  if (line === null || stat === null) return null;
+  const script = line.split("\0")[1] ?? "";
+  if (/\/bin\/start$/.test(script) && /^#!\/bin\/sh\n# sagebrush-host start: /.test(headOf(script))) return true;
+  const parent = /^\d+ \(.*\) \S (\d+) /s.exec(stat)?.[1];
+  return !!parent && seen < 2 && watcher(parent, seen + 1) === true;
+}
+const headOf = (f: string) => { try { return statSync(f).size < 1 << 16 ? readFileSync(f, "utf8") : ""; } catch { return ""; } };
+/** This process, and what looks after its start, from the cgroup `at` into `host`, a part of it: a cgroup that's divided may
+ *  hold none itself. false: something else is in it, or comes; then all are where they were. */
+function moveIn(at: string, host: string, pid: number): boolean {
+  const others = () => (read(join(at, "cgroup.procs")) ?? "").split("\n").filter((p) => p && p !== String(pid)), to = join(host, "cgroup.procs");
+  const strange = (ps: string[]) => ps.some((p) => watcher(p) === false);
+  if (!(read(join(at, "cgroup.procs")) ?? "").split("\n").includes(String(pid)) || strange(others())) return false;
+  mkdirSync(host, { recursive: true });
+  if (!put(to, pid)) return false;
+  // (it starts a program every second, which is where it is: so again, until none is left)
+  for (let i = 0; i < 50; i++) {
+    const left = others();
+    if (!left.length) return true;
+    if (strange(left)) break;
+    for (const p of left) put(to, p);
+    if (i > 2) Bun.sleepSync(5);
+  }
+  for (const p of (read(to) ?? "").split("\n").filter(Boolean)) put(join(at, "cgroup.procs"), p);
+  return false;
+}
+
 /** Divide the cgroup `at` (this process's own, given to it to divide) into the host's part and the programs'. null: it
  *  can't be, and everything stays where it is. `root`: the file system's top; tests give a folder of files. */
 export function divide(at: string, o: { root?: string; pid?: number; total?: number } = {}): Division | null {
   const root = o.root ?? "/sys/fs/cgroup", pid = o.pid ?? process.pid, host = join(at, "host"), programs = join(at, "programs");
-  // (only when nothing else is in it: another program's cgroup is never rearranged)
-  if (read(join(at, "cgroup.procs")) !== String(pid)) return null;
   const has = (read(join(at, "cgroup.controllers")) ?? "").split(" "), want = ["cpu", "memory", "pids"].filter((c) => has.includes(c));
   try {
-    mkdirSync(host, { recursive: true });
-    if (!put(join(host, "cgroup.procs"), pid)) return null;
+    // (only when nothing else is in it but what looks after this start: another program's cgroup is never rearranged)
+    if (!moveIn(at, host, pid)) return null;
     // (each by itself: one that's refused doesn't take the others with it)
     for (const c of want) put(join(at, "cgroup.subtree_control"), `+${c}`);
     mkdirSync(programs, { recursive: true });
