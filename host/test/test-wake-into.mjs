@@ -30,7 +30,7 @@ await part("what goes into a turn, and when", async () => {
   const budget = new WakeBudget({ file: join(home, "b.json"), active: () => ["c1"], now: () => t });
   const w = openWatches({ dir: join(home, "w1"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t, budget, every,
     deliver: (chat, id, text) => { if (runs) return "busy"; got.push({ how: "turn", id, text }); fate.set(id, true); return true; },
-    takes: () => runs && takes, into: (chat, id, text) => { got.push({ how: "into", id, text }); fate.set(id, null); return true; }, had: (chat, id) => fate.get(id) ?? (fate.has(id) ? null : false) });
+    waits: () => (runs ? "turn" : null), takes: () => runs && takes, into: (chat, id, text) => { got.push({ how: "into", id, text }); fate.set(id, null); return true; }, had: (chat, id) => fate.get(id) ?? (fate.has(id) ? null : false) });
   w.add("c1", { kind: "file", path: log });
   w.add("c1", { kind: "time", every_minutes: 60, note: "hourly" });
   const line = async (s) => { appendFileSync(log, `${s}\n`); w.tick(); await nap(50); w.tick(); };
@@ -41,6 +41,8 @@ await part("what goes into a turn, and when", async () => {
   ok(budget.used("c1") === 1, "…and counted in the wake budget", budget.used("c1"));
   reads(); t += 20_000; await line("two"); t += 20_000; await line("three");
   ok(got.length === 1 && w.held()[0]?.n === 2, "two more within a minute: they wait", { got, held: w.held() });
+  ok(w.held()[0].reason === "busy" && w.held()[0].minute === true, "…said to wait for that minute alone", w.held());
+  takes = false; ok(w.held()[0].reason === "busy" && !w.held()[0].minute, "…not while the person's permission is waited for", w.held()); takes = true;
   t += 21_000; w.tick();
   ok(got.length === 2 && got[1].how === "into" && /"two"/.test(got[1].text) && /"three"/.test(got[1].text) && !w.held().length, "…and go together, once the minute is over", got.slice(1));
   t += 61_000; await line("four");
@@ -55,6 +57,7 @@ await part("what goes into a turn, and when", async () => {
   ok(got.length === 3 && /"four"/.test(got[2].text), "…and it goes once there's room", got.slice(2));
   reads(); t += 3_600_000; await line("five");
   ok(got.length === 4 && got[3].how === "into" && /"five"/.test(got[3].text) && !/hourly/.test(got[3].text) && w.held()[0]?.n === 1, "a reminder due with it: only what the file watch saw goes in", { got: got.slice(3), held: w.held() });
+  ok(!w.held()[0].minute, "…and a reminder isn't said to come within the minute", w.held());
   // (the turn ends, and its agent isn't known to have had the last one)
   fate.set(got[3].id, "unread"); runs = false; w.tick(); w.tick();
   const again = got[4];

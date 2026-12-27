@@ -488,7 +488,7 @@ try {
   const many = await ev(`(() => { const u = document.querySelector("#wakes-list .wl-rows"), r = document.querySelector("#wakes-list").getBoundingClientRect(), l = [...u.children]; return { n: l.length, scrolls: u.scrollHeight > u.clientHeight + 20, inside: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, words: l.at(-1).textContent, title: l.at(-1).title }; })()`);
   ok("A-wakes-ten", many.n === 11 && many.scrolls && many.inside && /^When a line is added to log-\d \(in .*work\/some\/folder\)$/.test(many.words) && /work\/some\/folder\/log-\d"/.test(many.title), "eleven of them: a row each, scrolled in the list, the full path in the title", many);
   await shot("wakes-ten"); await wide();
-  // (two new lines come as it works: they wait for its turn's end. That's no fault: said in plain words and colour, the
+  // (two new lines come as it works: they go into its turn, within a minute. That's no fault: said in plain words and colour, the
   //  clock as it was)
   const opened = async () => { if (!(await ev(`!!document.querySelector("#wakes-list")`))) await mouse("#chat-activity"); };
   const note = () => ev(`(() => { const p = document.querySelector("#wakes-list .wl-note"); return p && { words: p.textContent, holds: p.classList.contains("holds"), plain: (() => { const m = document.createElement("i"); m.style.color = "var(--muted)"; document.body.append(m); const c = getComputedStyle(m).color; m.remove(); return getComputedStyle(p).color === c; })(), act: p.querySelector("button")?.textContent ?? "" }; })()`);
@@ -498,10 +498,10 @@ try {
   await seen(`!!document.querySelector('#threads [data-thread="${idle.id}"] .dot')`);
   mkdirSync(join(home, "work", "some", "folder"), { recursive: true }); writeFileSync(join(home, "work", "some", "folder", "log-0"), "one\ntwo\n"); H.watches.tick();
   await opened();
-  const CAME = "2 new lines came. idle sees them when this turn ends.";
+  const CAME = "2 new lines came. idle gets them within a minute.";
   await seen(`document.querySelector("#wakes-list .wl-note")?.textContent.startsWith("2 ")`);
   const wait = [await note(), await alarm(), H.watches.held().map((x) => x.reason)];
-  ok("A-wakes-turn", wait[0]?.words === CAME && !wait[0].holds && wait[0].plain && !wait[1][3] && wait[1][4] === usual && wait[1][0] === "11" && !/held|paused/.test(wait[1][1]) && wait[2].join() === "busy", "new lines that wait for the turn's end: said so, with no warning's colour, sign or count", wait);
+  ok("A-wakes-turn", wait[0]?.words === CAME && !wait[0].holds && wait[0].plain && !wait[1][3] && wait[1][4] === usual && wait[1][0] === "11" && !/held|paused/.test(wait[1][1]) && wait[2].join() === "busy", "new lines that go into the running turn: said so, with no warning's colour, sign or count", wait);
   await both("wakes-turn");
   await mouse("#wakes-list .wl-more");
   ok("A-wakes-turn-window", await seen(`[...document.querySelectorAll("dialog.win .act-none")].some((e) => e.textContent === ${JSON.stringify(CAME)}) && !document.querySelector("dialog.win .holds")`, 3000), "…the same words in Activity, as plainly", await text(D));

@@ -156,7 +156,8 @@ export function waitOf(h: Host, kept: Kept, who: string, running?: boolean, now 
   const at = (t: number) => new Date(t).toLocaleString([], { ...(now - t > 43_200_000 ? { month: "short", day: "numeric" } : {}), hour: "2-digit", minute: "2-digit" });
   const calm = (when: string): Wait => ({ words: `${came} ${when}.`, holds: false }), l = x.limit;
   switch (x.reason) {
-    case "busy": case "soon": return (running ?? x.reason === "busy") ? calm("when this turn ends") : now - x.oldest > 60_000 ? calm("soon") : null;
+    case "busy": case "soon": if (x.minute && running !== false) return { words: `${what} came. ${first} gets ${one ? "it" : "them"} within a minute.`, holds: false };
+      return (running ?? x.reason === "busy") ? calm("when this turn ends") : now - x.oldest > 60_000 ? calm("soon") : null;
     case "restart": return calm(`once ${h.name} has restarted`);
     case "later": return calm(`at ${at(x.until ?? now)}: a paid model's reminders come a few minutes apart`);
     case "paused": return { words: `${pausedWords(h)} ${wait} until you resume.`, holds: true, act: "resume" };

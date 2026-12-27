@@ -913,7 +913,7 @@ export function openWatches(o: WatchesOptions) {
         if (spent) return is("limit", spent.why, { limit: { of: spent.of, used: spent.used, limit: spent.limit } });
         if (wait === "restart") return is("restart", WAITING);
         if (f) return is("failing", f.saving ? `delivery failed: ${SAVE_FAILED}, trying again` : "delivery failed; trying again", { since: f.since, error: f.error });
-        return wait === "turn" ? is("busy", WAITING) : until > now() ? is("later", WAITING, { until }) : is("soon", WAITING);
+        return wait === "turn" ? is("busy", WAITING, !st.sending[conversation] && !st.sent?.[conversation] && o.into && o.takes?.(conversation) && l.every(joins) ? { minute: true } : {}) : until > now() ? is("later", WAITING, { until }) : is("soon", WAITING);
       });
     },
     /** Tests: run the polls and the tick now. */
