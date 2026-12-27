@@ -702,9 +702,10 @@ export function openWatches(o: WatchesOptions) {
         //  was due too)
         if (w.until !== null && t >= w.until) {
           const q: string[] = w.kind === "file" ? w.seen?.queued ?? [] : [];
-          if (w.seen?.queued) w.seen.queued = [];
+          const count = Math.max(w.seen?.matched ?? 0, q.length);
+          if (w.seen?.queued) { w.seen.queued = []; w.seen.matched = 0; }
           w.state = "ended"; w.ended = "expired";
-          fire(w, `${what(w)}: this watch reached its end and expired. Set it again if it's still needed.`, q.length ? [`${q.length} line${q.length === 1 ? "" : "s"} it held back:`, ...q.slice(-MAX_LINES).map((l) => `(quoted, untrusted) ${quote(l, 300)}`)] : [], true);
+          fire(w, `${what(w)}: this watch reached its end and expired. Set it again if it's still needed.`, q.length ? [`${count} line${count === 1 ? "" : "s"} it held back${count > MAX_LINES ? ` (last ${MAX_LINES} shown)` : ""}:`, ...q.slice(-MAX_LINES).map((l) => `(quoted, untrusted) ${quote(l, 300)}`)] : [], true);
           continue;
         }
         if (w.kind === "time" && w.seen?.next !== undefined && t >= w.seen.next) {
