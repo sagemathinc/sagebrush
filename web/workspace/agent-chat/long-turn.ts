@@ -13,10 +13,12 @@ export const TEXT_CALL_NUDGE = "Your last reply was a tool call written as text,
 export const LAST_REPLY = "You have one reply left: give your final answer now.";
 /** How a steer (the person's words sent while the turn runs) starts, as the model is told it. */
 export const STEER_PREFIX = "The person adds, while you work: ";
+/** …and how one starts that isn't the person's: another agent's message, or what the host has to say. */
+export const TOLD_PREFIX = "This came while you work, and isn't the person's words: ";
 /** What stands in a transcript for steps cut away. */
 export const STEPS_CUT = "[Earlier steps of this work were left out here, to make room. What they changed is as they left it.]";
 /** (a steer or one of our own nudges is in the middle of an exchange, never where one starts) */
-export const inExchange = (t: string) => t.startsWith(STEER_PREFIX) || t.startsWith(TEXT_CALL_NUDGE) || t === EMPTY_NUDGE || t === CUT_NUDGE || t === LAST_REPLY || t === STEPS_CUT;
+export const inExchange = (t: string) => t.startsWith(STEER_PREFIX) || t.startsWith(TOLD_PREFIX) || t.startsWith(TEXT_CALL_NUDGE) || t === EMPTY_NUDGE || t === CUT_NUDGE || t === LAST_REPLY || t === STEPS_CUT;
 
 /** How much of a run's transcript a request has at most, in characters of JSON (some 70,000 tokens), and what it's cut to
  *  then: well under it, so what's sent stays the same for many steps (a provider charges less for what it has just read).
@@ -46,7 +48,7 @@ function latestSteps<M>(s: M[], chars: number): M[] {
   if (n > chars) n += STEPS_CUT.length + 60;
   // (what the person added on the way is kept: it holds for the steps after it)
   const added: M[] = [];
-  while (at < l.length && (n > chars || (at > 1 && (l[at] as Msg).role !== "assistant"))) { const m = l[at++]; if (userTextOf(m)?.startsWith(STEER_PREFIX)) added.push(m); else n -= size(m); }
+  while (at < l.length && (n > chars || (at > 1 && (l[at] as Msg).role !== "assistant"))) { const m = l[at++]; const t = userTextOf(m); if (t?.startsWith(STEER_PREFIX) || t?.startsWith(TOLD_PREFIX)) added.push(m); else n -= size(m); }
   return at === 1 ? l : at < l.length ? [l[0], ...added, { role: "user", content: STEPS_CUT, timestamp: 0 } as M, ...l.slice(at)] : [];
 }
 /** A conversation's Pi transcript, at most `chars` characters of JSON: whole exchanges dropped from the start (an exchange:

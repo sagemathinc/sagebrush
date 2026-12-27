@@ -28,6 +28,8 @@ export class TheirTurns {
     if (e.method === "chat.message") this.gave(p.id, turn);
     else if (e.method === "chat.receipt") {
       if (p.state === "started") this.gave(p.id, turn);
+      // (it went into the turn that runs, and is known to be read there)
+      else if (p.state === "read") { this.gave(p.id, turn); if (turn === this.now && this.turnOf.get(String(p.id)) === turn && !this.is.has(this.now!)) this.is.set(this.now!, "runs"); }
       else if (p.state === "queued" || p.state === "dropped") this.turnOf.delete(String(p.id));
     } else if (e.method === "turn.event" && typeof turn === "string") {
       const ev = p.event as { type?: string; outcome?: string; ended?: Ended } | undefined;

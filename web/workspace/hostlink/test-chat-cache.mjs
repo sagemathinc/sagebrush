@@ -2,7 +2,7 @@
 // The hosts' chats this browser keeps (chat-cache.ts): a chat kept is given again; one host's let go alone, and not
 // written back by a change under way; and a database that fails, or doesn't answer, holds up nobody who reads.
 //   bun web/workspace/hostlink/test-chat-cache.mjs
-import { chatCache, idbChatRows, READ_WAIT_MS } from "./chat-cache.ts";
+import { CHAT_MAX, chatCache, idbChatRows, READ_WAIT_MS } from "./chat-cache.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, what, detail) => { checks++; if (!cond) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); } else console.log("ok   " + what); };
@@ -33,6 +33,25 @@ const timed = async (p, ms = 5 * READ_WAIT_MS) => { const t = performance.now(),
   C.dropHost("h1");
   await sleep(20);
   ok(R.names() === "h2/a", "a host's chats are let go, one just being kept too; another host's stay", R.names());
+}
+{ // only a part of one is here: kept as that, its events with it, and never taken for the whole of it
+  const R = rows(), C = chatCache(R), ev = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => ({ seq: a + i, method: "x", params: {} })), row = () => [...R.m.values()][0];
+  C.put("h", "a", { ...chat("a"), last: 9, from: 6, events: ev(7, 9) });
+  await sleep(5);
+  const g = await C.get("h", "a");
+  ok(g?.last === 9 && g.from === 6 && g.events.map((e) => e.seq).join() === "7,8,9" && row().last === undefined, "a part of a chat is kept as a part: a page from before that, which knows only whole ones, doesn't take it for one", [g, row()]);
+  row().part.from = 5;
+  ok((await C.get("h", "a")) === null, "…one that isn't what it says isn't given");
+  C.put("h", "a", { ...chat("a"), from: 0, events: ev(1, 3) });
+  await sleep(5);
+  ok((await C.get("h", "a"))?.events.length === 3 && row().last === 3, "one that's all here is kept as ever, its events beside it", row());
+  const long = (n) => ev(1, 3).map((e) => ({ ...e, params: { x: "x".repeat(n / 3) } }));
+  C.put("h", "a", { ...chat("a"), from: 0, events: long(CHAT_MAX) });
+  await sleep(5);
+  ok((await C.get("h", "a"))?.last === 3 && !row().part, "…without them where that's too much", Object.keys(row()));
+  C.put("h", "a", { ...chat("a"), last: 9, from: 6, events: long(CHAT_MAX).map((e) => ({ ...e, seq: e.seq + 6 })) });
+  await sleep(5);
+  ok((await C.get("h", "a")) === null && !R.m.size, "…and a part too big for it isn't kept", R.names());
 }
 { // let go while each kept chat is looked through for a file's name
   const R = rows(), C = chatCache(R);

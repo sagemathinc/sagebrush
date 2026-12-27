@@ -28,8 +28,8 @@ const until = async (f, ms = 15_000) => { const end = Date.now() + ms; while (Da
 let lists = 0, broken = false;
 const make = () => new Chats({
   dir: join(home, "chats"),
-  claude: { cwd: join(home, "work"), bin: () => (broken ? "/no/such/claude" : join(STUBS, "claude")), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "x" },
-  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+  claude: { cwd: join(home, "work"), bin: () => (broken ? "/no/such/claude" : join(STUBS, "claude")), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "x", configDirs: () => [undefined, join(home, "codex-home")] },
+  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "codex-home")] },
   account: () => ({ id: "default", configDir: join(home, "codex-home") }),
   onList: () => { lists++; },
 });

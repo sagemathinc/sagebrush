@@ -198,7 +198,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   writeFileSync(join(cwd, "notes", "denied.md"), "already there\n");
   await within(D.turn("c9b", "t11b", "toolfail notes/denied.md", w3.emit).done);
   ok(w3.ev.find((e) => e.type === "tool_call_finished")?.status === "error" && /permission denied/.test(w3.ev.find((e) => e.type === "tool_call_finished")?.summary ?? "") && !w3.ev.some((e) => e.type === "artifact"), "a Write that failed: an error row in words, and no file shown beside the chat", w3.ev.filter((e) => e.type.startsWith("tool")));
-  ok(transcripts.length === 0 || transcripts.every(([, f]) => f.startsWith(join(home))), "(transcripts are only read where Claude Code keeps them)");
+  ok(transcripts.length === 0 || transcripts.every(([, f]) => f.startsWith(join(home)) || f.startsWith(join(process.env.HOME, ".claude", "projects"))), "(transcripts are only read where Claude Code keeps them)");
 
   // (a private folder that isn't this user's own real folder: refused, nothing written there)
   const elsewhere = join(home, "elsewhere"); mkdirSync(elsewhere);

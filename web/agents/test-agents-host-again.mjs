@@ -73,7 +73,7 @@ await withHostLine(async (T) => {
   await T.run(MOST + STEP, ON);
   await T.seen(ON);
 
-  // ---- as it comes back, one chat's history gets no answer while another's is still being read: read again there and then
+  // ---- as it comes back, the shown chat's history gets no answer: read again there and then. (Another one's is read as it's shown)
   const chats = ["one", "two"].map((t) => T.H.chats.create("claude", t).id), log = `(document.querySelector("#log")?.innerText ?? "")`;
   const open = (id) => T.P.until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`).then(() => T.P.ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').click(), true)`));
   for (const id of [...chats].reverse()) { T.H.chats.send(id, { id: `m-first-${id}`, text: `first in ${id}` }); await open(id); await T.P.until(`${log}.includes("first in ${id}")`); }
@@ -81,24 +81,18 @@ await withHostLine(async (T) => {
   T.cut(true);
   await T.seen(OFF);
   for (const id of chats) T.H.chats.send(id, { id: `m-later-${id}`, text: `later in ${id}` });
-  const [A, C] = chats, never = new Promise(() => {}), asks = { [A]: 0, [C]: 0 }, gate = [];
-  T.at["chat.events"] = async (raw, real) => {
-    const n = ++asks[raw.conversation];
-    if (raw.conversation === A) return n === 1 ? never : real();
-    await new Promise((r) => (n > 2 ? r() : gate.push(r)));
-    return n === 1 ? real({ ...raw, max: 1 }) : real();
-  };
+  const [A, C] = chats, never = new Promise(() => {}), asks = { [A]: 0, [C]: 0 };
+  T.at["chat.events"] = async (raw, real) => (++asks[raw.conversation] === 1 && raw.conversation === A ? never : real());
   T.cut(false);
   await T.online();
-  const first = await until(() => asks[A] === 1 && gate.length === 1);
+  const first = await until(() => asks[A] === 1);
   await T.run(10_000);
-  gate[0]();
-  const second = first && await until(() => gate.length === 2);
   await T.run(6000);
   const again = await T.seen(`${log}.includes("later in ${A}")`, 5000);
-  ok(second && again && asks[C] === 2, "one chat's history got no answer while another's was being read: read again on the same connection", { first, second, asks });
-  gate[1]?.();
-  delete T.at["chat.events"];
+  ok(first && again && asks[A] === 2, "the shown chat's history got no answer: read again on the same connection", { first, again, asks });
+  const unasked = asks[C]; await open(C);
+  ok(unasked === 0 && await T.seen(`${log}.includes("later in ${C}")`, 5000), "…another one's is read as it's shown", asks);
+  delete T.at["chat.events"]; await open(A); await T.P.until(`${log}.includes("later in ${A}")`);
 
   // ---- it goes in the middle of a reply: said in the reply, till it's back
   const turn = `([...document.querySelectorAll("#log .turn")].at(-1)?.innerText ?? "")`;

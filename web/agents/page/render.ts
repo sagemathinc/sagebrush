@@ -302,7 +302,7 @@ function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, 
   const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
   // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
   //  one never redraws it)
-  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.waits ? JSON.stringify(((w) => [w?.host, w?.asks, !!w?.send, !!w?.full])(hostAgents?.waits(thread.id, entry.id))) : entry.doubt ? ((d) => (d?.again ? 2 : 1) + (d?.full ? 2 : 0))(hostAgents?.doubt(thread.id, entry.id)) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, !!entry.error?.signIn && answeredSince(thread, entry), entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? JSON.stringify(endedOf(thread, entry), (_k, v) => (typeof v === "function" ? 1 : v)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false] : [])]);
+  const key = entry.kind === "user" ? `${entry.maybe ? (hostAgents?.mayResend(thread.id) ? 2 : 1) : 0}|${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.waits ? JSON.stringify(((w) => [w?.host, w?.asks, !!w?.send, !!w?.full])(hostAgents?.waits(thread.id, entry.id))) : entry.doubt ? ((d) => (d?.again ? 2 : 1) + (d?.full ? 2 : 0))(hostAgents?.doubt(thread.id, entry.id)) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, !!entry.error?.signIn && answeredSince(thread, entry), entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? JSON.stringify(endedOf(thread, entry), (_k, v) => (typeof v === "function" ? 1 : v)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false] : [])]);
   let r = rendered.get(eid), made = false;
   due.delete(eid);
   const held = !!r && r.key !== key && !!pressedLine && r.node.contains(pressedLine);
@@ -504,6 +504,7 @@ export function scrollToEnd(force: boolean) {
 function unsentOf(e: UserEntry): Unsent {
   if (e.waits) return { waits: hostAgents?.waits(current().id, e.id) };
   if (e.doubt) return { doubt: hostAgents?.doubt(current().id, e.id) };
+  if (e.maybe) { const id = current().id; return hostAgents?.mayResend(id) ? { again: () => void hostAgents!.resend(id, e.text, true) } : {}; }
   if (e.mode !== "queued") return {};
   const kept = hostAgents?.waiting(current().id, e);
   if (kept) return { update: kept };
@@ -541,23 +542,50 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === el.dataset.steer);
     if (u) withCopy(el, () => userMarkdown(u));
   }
-  return withCopy(node, async () => turnMarkdown(thread, turn, { agent: agentName(), link: await fileLinks(thread) }));
+  return withCopy(node, async () => {
+    const t = await allOf(thread, turn), its = t.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turn.turn_id) ?? turn;
+    return turnMarkdown(t, its, { agent: agentName(), link: await fileLinks(t) });
+  }, () => partHere(thread, turn));
 }
 
 // Copy, as Markdown (decided Nov 19 2026): one message (its Copy, shown on hover), or the whole chat (the header's Copy
 // chat), the files the agent wrote as links to them on this site
-function withCopy(node: HTMLElement, text: () => string | Promise<string>): HTMLElement {
+function withCopy(node: HTMLElement, text: () => string | Promise<string>, slow?: () => boolean): HTMLElement {
   const b = document.createElement("button");
   b.className = "copy-msg";
   b.type = "button";
   b.textContent = "Copy";
   b.title = "Copy this message as Markdown";
-  b.onclick = () => void copyText(text);
+  b.onclick = () => void copyText(text, undefined, slow?.());
   node.append(b);
   return node;
 }
-export function copyText(text: () => string | Promise<string>, done = "Copied") {
-  return Promise.resolve().then(text).then((t) => navigator.clipboard.writeText(t)).then(() => toast(done), () => toast("Couldn't copy"));
+/** Whether only a part of a chat of a host is here: of `turn`, if given, its beginning or its end may be missing. */
+export function partHere(thread: Thread, turn?: Turn): boolean {
+  if (!hostAgents?.has(thread.id)) return false;
+  // (a part of it far back, shown by itself: either end)
+  const past = hostAgents.here(thread.id) !== thread;
+  if (!past && !hostAgents.part(thread.id)) return false;
+  const its = thread.entries.filter((e) => e.kind === "turn").map((e) => e.turn_id);
+  return !turn || its[0] === turn.turn_id || (past && its.at(-1) === turn.turn_id);
+}
+class NotAll extends Error {}
+/** …with what's missing read from its host first. It throws where that can't be: a part is never given for the whole. */
+export async function allOf(thread: Thread, turn?: Turn): Promise<Thread> {
+  if (!partHere(thread, turn)) return thread;
+  const t = await hostAgents!.all(thread.id, turn?.turn_id);
+  if (!t) throw new NotAll("Not copied: the beginning couldn't be loaded.");
+  return t;
+}
+/** `slow`: the text has to be read from a host first, which may take long. */
+export function copyText(text: () => string | Promise<string>, done = "Copied", slow = false) {
+  const t = Promise.resolve().then(text), said = (e: unknown) => toast(e instanceof NotAll ? e.message : "Couldn't copy");
+  if (slow) toast("Loading all of it to copy…", 60_000);
+  // (the clipboard is asked for at the click, where it takes a text that comes later: some browsers allow it only then)
+  const put = slow && typeof ClipboardItem === "function" && navigator.clipboard?.write
+    ? navigator.clipboard.write([new ClipboardItem({ "text/plain": t.then((x) => new Blob([x], { type: "text/plain" })) })])
+    : t.then((x) => navigator.clipboard.writeText(x));
+  return put.then(() => toast(done), (e) => t.then(() => said(e), said));
 }
 /** The files the chat's agent wrote: their addresses on this site, where the workspace has them. */
 export async function fileLinks(thread: Thread): Promise<(path: string) => string | null> {

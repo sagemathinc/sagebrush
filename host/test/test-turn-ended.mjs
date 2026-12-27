@@ -45,6 +45,8 @@ const lines = (H, chat) => notices(H, chat).flatMap((m) => m.text.split("\n").sl
 const ends = (H, chat) => log(H, chat).filter((e) => e.params.event?.type === "turn_finished").map((e) => e.params.event);
 const idle = (H, chat) => until(() => !H.chats.isRunning(chat), 15_000);
 const works = (H, chat) => until(() => H.chats.isRunning(chat) && log(H, chat).at(-1)?.params.event, 10_000);
+/** Its turns take no other agent's message as they run (as before there's anything to go into): those wait for the next. */
+const behind = (H, on = true) => { if (on) H.chats.takesMore = () => false; else delete H.chats.takesMore; };
 /** …once nothing more is to come. */
 const settled = async (H, chat, want) => { await until(() => lines(H, chat).length >= want, 8000); await sleep(700); return lines(H, chat); };
 
@@ -87,6 +89,7 @@ await part("on one host", async () => {
   let H = start("o", "Studio");
   const boss = agent(H, "boss"), aide = agent(H, "aide"), w = agent(H, "worker"), x = agent(H, "coder", ["work"], "codex");
   // ---- two senders in one turn
+  behind(H);
   await send(H, boss, "worker", "do:gate-a first"); await works(H, w);
   await send(H, boss, "worker", "do:gate-b,step,step,limit one"); await send(H, boss, "worker", "and two"); await send(H, aide, "worker", "and three");
   open("a"); await until(() => ends(H, w).length === 1); await works(H, w);
@@ -106,10 +109,16 @@ await part("on one host", async () => {
   await send(H, boss, "coder", "do:gate-never work"); await works(H, x); await send(H, aide, "coder", "behind"); H.chats.interrupt(x);
   b = (await settled(H, boss, 4)).slice(3); a = (await settled(H, aide, 2)).slice(1);
   ok(b.length === 1 && /cut short: the person stopped it/.test(b[0]) && /unless the person asks/.test(b[0]) && a.length === 1 && /@coder never got your message.*the person stopped it/.test(a[0]), "the person's Stop: its sender hears, and so does the one whose message waited behind it", [b, a]);
+  // ---- one that went into a turn: its sender hears of that turn's end, or, not read there, of the one that had it
+  behind(H, false); const wk = agent(H, "mate");
+  person(H, wk, "do:gate-j,step,limit mine"); await works(H, wk); let ab = lines(H, aide).length; const into = await send(H, aide, "mate", "for that turn"); await sleep(1200);
+  const before = lines(H, aide).length - ab; open("j"); await until(() => ends(H, wk).length === 1); const mid = await settled(H, aide, ab + 1), its = log(H, wk).filter((e) => e.method === "chat.receipt" && ["delivered", "read", "unread"].includes(e.params.state)).map((e) => e.params.state);
+  await idle(H, wk);
+  ok(!before && ends(H, wk).length === (its.includes("read") ? 1 : 2) && mid.slice(ab).length === (its.includes("read") ? 1 : 0), "one that went into a turn that is cut short: told once, if it was read there; else it's of the next turn, and nothing is said of this one", [into, its, ends(H, wk), mid.slice(ab)]);
   // ---- nothing has begun
   await send(H, boss, "coder", "do:gate-g long"); await works(H, x); const t0 = lines(H, aide).length;
   await send(H, aide, "coder", "soon please", { tell_after_minutes: 0.02 }); a = (await settled(H, aide, t0 + 1)).slice(t0);
-  ok(a.length === 1 && /^\[not begun\] @coder hasn't begun on your message.*it waits behind the turn that runs there\. It isn't lost: don't send it again/.test(a[0]), "nothing has begun by the time its sender gave: said once", a);
+  ok(a.length === 1 && /^\[not begun\] @coder hasn't begun on your message.*the turn that runs there hasn't come to it\. It isn't lost: don't send it again/.test(a[0]), "nothing has begun by the time its sender gave: said once", a);
   ok(/Not sent: tell_after_minutes/.test(await send(H, aide, "coder", "x", { tell_after_minutes: -1 })), "…a time that can't be: refused");
   // ---- list_agents: what each does
   const list = await tool(H, boss, "list_agents");
@@ -152,15 +161,18 @@ await part("on one host", async () => {
 // ---- a host that's stopped as it hands a message over: the sender was told that already, by a note with its next turn
 await part("one word on a message in doubt", async () => {
   let H = start("d", "Studio"); const boss = agent(H, "boss"), w = agent(H, "worker"), real = Chats.prototype.saidBetter, at = join(home, "d"), then = join(home, "d2"), after = join(home, "d3");
-  const doubt = () => log(H, boss).filter((e) => e.method === "chat.note" && /may not have been read/.test(e.params.text)).length, given = () => log(H, boss).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join(""), had = (dir) => readFileSync(join(dir, "watches", "watches.json"), "utf8").includes("[turn ended] @worker");
+  const doubt = () => log(H, boss).filter((e) => e.method === "chat.note" && /may not have been read/.test(e.params.text)).length, given = () => log(H, boss).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join(""), had = (dir) => readFileSync(join(dir, "watches", "watches.json"), "utf8").includes("[turn ended] It isn't known whether @worker got");
   // (one that waited behind another turn: whether its agent had it before the host stopped isn't known)
-  person(H, w, "do:gate-before one"); await works(H, w); await send(H, boss, "worker", "do:gate-doubt look at it"); open("before"); await until(() => ends(H, w).length === 1 && H.chats.isRunning(w), 10_000); await sleep(300); H.stop();
+  person(H, w, "do:gate-before one"); await works(H, w); behind(H); await send(H, boss, "worker", "do:gate-doubt look at it"); open("before"); await until(() => ends(H, w).length === 1 && H.chats.isRunning(w), 10_000); await sleep(300); H.stop();
   // (what's on the disk just before the note goes, as if the host died there)
   let first = true, notice = false, seen = false;
   Chats.prototype.saidBetter = function (...a) { if (first) { first = false; notice = had(at); cpSync(at, then, { recursive: true }); } const r = real.apply(this, a); if (!seen) { seen = true; queueMicrotask(() => cpSync(at, after, { recursive: true })); } return r; };
+  // (its agent's own record can't tell: its last lines aren't in it, and it was another start of the computer)
+  for (const f of readdirSync(join(home, "claude"), { recursive: true })) if (f.endsWith(`${H.chats.get(w).meta.session}.jsonl`)) writeFileSync(join(home, "claude", f), "");
+  { const f = join(at, "chats", w, "live.jsonl"); writeFileSync(f, readFileSync(f, "utf8").replace(/"boot":"[^"]*"/g, '"boot":"0000000000000000"').replaceAll('"settled":true', '"settled":false')); }
   H = start("d", "Studio"); let l = await settled(H, boss, 1); await idle(H, boss);
   ok(!first && notice && doubt() === 1, "the older note goes only once the notice is on disk", [first, notice, doubt()]);
-  ok(l.length === 1 && /@worker's turn was cut short: its host stopped/.test(l[0]) && !/may not have been read/.test(given()), "…and the sender has the notice, which wakes it, not the note too", [l, given()]);
+  ok(l.length === 1 && /It isn't known whether @worker got your message of .*: its host stopped .*send it again/.test(l[0]) && !/may not have been read/.test(given()), "…and the sender has the notice, which wakes it, not the note too", [l, given()]);
   H.stop(); H = start("d2", "Studio"); l = await settled(H, boss, 1); await idle(H, boss);
   ok(l.length === 1 && doubt() === 1 && !/may not have been read/.test(given()), "the host stopped between the two: the notice once, and no note", [l, given()]);
   H.stop(); H = start("d2", "Studio"); H.chats.send(boss, { id: "nx", text: "anything new?" }); await idle(H, boss); await sleep(200);
@@ -252,10 +264,10 @@ async function two(more = {}) {
   });
 }
 
-// (a test's own hand on what comes: an answer that gets lost)
+// (a test's own hand on what comes: an answer that gets lost; and a word more in each)
 const register = VerbTable.prototype.register;
-let lose = null;
-VerbTable.prototype.register = function (v) { register.call(this, v.name === "peer.ended" ? { ...v, handler: async (p, c) => { const r = await v.handler(p, c); if (lose) await lose(p); return r; } } : v); };
+let lose = null, more = {};
+VerbTable.prototype.register = function (v) { register.call(this, v.name === "peer.ended" ? { ...v, params: (raw) => v.params({ ...raw, ends: raw.ends?.map((e) => ({ ...e, ...more })) }), handler: async (p, c) => { const r = await v.handler(p, c); if (lose) await lose(p); return r; } } : v); };
 
 await part("on two hosts", async () => {
   const W = await two(), boss = agent(W.A, "boss"), w = agent(W.B, "worker", ["work"], "codex");
@@ -284,7 +296,7 @@ await part("on two hosts", async () => {
   ok(!b.length, "…answered: nothing is said", b);
   // ---- nothing has begun
   await send(W.A, boss, "worker@big-server", "do:gate-r long"); await works(W.B, w); await send(W.A, boss, "worker@big-server", "next", { tell_after_minutes: 0.03 }); b = (await settled(W.A, boss, 5)).slice(4);
-  ok(b.length === 1 && /^\[not begun\] @worker@big-server hasn't begun.*waits behind the turn/.test(b[0]), "nothing has begun there by the time its sender gave", b);
+  ok(b.length === 1 && /^\[not begun\] @worker@big-server hasn't begun.*turn that runs there hasn't come to it/.test(b[0]), "nothing has begun there by the time its sender gave", b);
   open("r"); await idle(W.B, w); await W.down(); ok(/^Held/.test(await send(W.A, boss, "worker@big-server", "held", { tell_after_minutes: 0.03 })), "(held: that host isn't connected)"); b = (await settled(W.A, boss, 6)).slice(5);
   ok(b.length === 1 && /hasn't begun.*big-server isn't connected now/.test(b[0]), "…nor could it get there", b);
   await W.up(); await until(() => ends(W.B, w).length >= 8, 10_000); await idle(W.B, w);
@@ -295,6 +307,9 @@ await part("on two hosts", async () => {
   ok((await word()).result && (await word({ ends: [], news: [{ turn: "t2", at: 1, kind: "filter", project: `pj-${"a".repeat(16)}`, name: "worker" }] })).result && (await word({ ends: [{ turn: "x\ny", at: 1, kind: null, ids: [] }] })).error, "(another host's word on a message this one didn't send it)");
   await sleep(1000);
   ok(lines(W.A, boss).length === k, "…is nothing, and so is one on a project that isn't there", lines(W.A, boss).slice(k));
+  // ---- the other host can't say whether its agent got one
+  more = { unsure: true }; const k1 = lines(W.A, boss).length; await send(W.A, boss, "worker@big-server", "do:credit once more"); b = (await settled(W.A, boss, k1 + 1)).slice(k1); more = {};
+  ok(b.length === 1 && /^\[turn ended\] It isn't known whether @worker@big-server got your message of .*send it again/.test(b[0]), "its host can't say whether that one got it: its sender is told so", b);
   open("s"); W.A.stop(); W.B.stop();
 });
 

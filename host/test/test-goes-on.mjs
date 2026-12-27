@@ -113,6 +113,14 @@ await part("over a restart", async () => {
   // (its turn had begun by then; and a host that never gets further)
   const one = (k) => { const b = { turn_id: `t${k}` }, id = `again-t${k}`; x.apply(ev("chat.message", { id, author: "host", text: "y", again: "t1", ...b })); x.apply(ev("turn.event", { ...b, messages: [id], event: { type: "turn_started" } })); return x.apply(ev("turn.event", { ...b, event: { type: "turn_finished", outcome: "error", kind: "host" } })); };
   x = T(); ok(!one(3) && x.goesOn?.turn === "t1" && x.lastEnd()?.turn === "t1" && x.all().length === 1, "…nor is one that only began an end that anyone hears of", x.all()); one(4); ok(one(5) && !x.goesOn && x.fate("m1").end?.turn === "t5", "…three times, then it's over", x.fate("m1"));
+  // (…but its agent never got it, as that one's own record says at the next start: before or after its turn's end is written)
+  const begun = (k) => { const b = { turn_id: `t${k}` }, id = `again-t${k}`; if (k > 2) x.apply(ev("chat.message", { id, author: "host", text: "y", again: "t1", ...b })); x.apply(ev("turn.event", { ...b, messages: [id], event: { type: "turn_started" } })); x.apply(ev("chat.receipt", { id, state: "dispatching", ...b })); return !x.goesOn; };
+  const cutOff = (k) => x.apply(ev("turn.event", { turn_id: `t${k}`, event: { type: "turn_finished", outcome: "error", kind: "host" } })), not = (k) => x.apply(ev("chat.receipt", { id: `again-t${k}`, state: "dropped", reason: "restart" }));
+  for (const l of [[cutOff, not], [not, cutOff]]) {
+    x = T(); const taken = begun(2); for (const f of l) f(2); const still = x.goesOn?.turn === "t1" && x.fate("m1").is === "queued" && x.all().length === 1;
+    for (const k of [3, 4]) { begun(k); for (const f of l) f(k); }
+    ok(taken && still && !x.goesOn && x.fate("m1").end?.turn === "t4", "killed as it gives that to its agent, which never got it: it still goes on, three times at most", [taken, still, x.fate("m1")]);
+  }
   x = T(); x.apply(ev("turn.event", { turn_id: "t2", messages: ["again-t2"], event: { type: "turn_started" } })); x.apply(ev("chat.stop", { turn_id: "t2" })); x.apply(ev("turn.event", { turn_id: "t2", event: { type: "turn_finished", outcome: "interrupted", kind: "stopped" } }));
   ok(!x.goesOn && x.fate("m1").end?.turn === "t2" && x.fate("m1").end.kind === "stopped", "the person's Stop just as it begins: its sender hears of that", x.fate("m1"));
 });

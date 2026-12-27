@@ -76,7 +76,7 @@ const heard = (H, c) => H.lines.filter(([x]) => x === c).map(([, l]) => l);
   A.deaf = false; A.M.hostsChanged(); A.M.hostsChanged();
   ok(heard(A, a).length === 1 && /@tests@.* may never have got your message of .*\("the first"\): that host doesn't work with this one any more\.$/.test(heard(A, a)[0]) && !asked(A).length && A.chats.notices(a).length === 1, "…and then its agent is told, once, that it may never have come: more isn't known", [heard(A, a), A.chats.notices(a)]);
   W.joined = true; await A.M.met(B.id); W.on = false;
-  const s2 = await A.M.send(a, "tests@big", "the second", 0.0005, { after: 5 }), why = A.M.heldFor(asked(A)[0].id); await sleep(60); W.on = true; await A.M.met(B.id);
+  const s2 = await A.M.send(a, "tests@big", "the second", 0.005, { after: 5 }), why = A.M.heldFor(asked(A)[0].id); await sleep(320); W.on = true; await A.M.met(B.id);
   ok(/^Held: big isn't connected now/.test(s2) && /isn't connected/.test(why) && heard(A, a).length === 2 && /@tests@big never got your message of .*its deadline passed\.$/.test(heard(A, a)[1]), "held till its time was over: its agent is told that it never came", [s2, why, heard(A, a)]);
   W.say = (m) => (m === "peer.message" ? { no: "several" } : null);
   const s3 = await A.M.send(a, "tests@big", "the third"); W.say = null;
@@ -97,6 +97,15 @@ const heard = (H, c) => H.lines.filter(([x]) => x === c).map(([, l]) => l);
   ok(heard(A, a).length === 2 && /@tests@big never got .*the person stopped it/.test(heard(A, a)[1]), "the person's Stop: that is said", heard(A, a));
   W.end();
 }
+// ================= its host stopped as it was being given to it
+{
+  const W = pair(), { A, B } = W, a = W.agent(A, "docs", ["t"]), b = W.agent(B, "tests", ["t"]), c = W.agent(A, "gems", ["t"]);
+  await A.M.send(a, "tests@big", "far", undefined, { expects: true }); await A.M.send(c, "docs", "near", undefined, { expects: true });
+  const far = B.chats.all.get(b).log[0].id, near = A.chats.all.get(a).log[0].id, doubt = { ...ended("t9", "host"), unsure: true };
+  B.fate.set(far, doubt); B.E.ended(b); A.fate.set(near, doubt); A.E.ended(a); await until(() => heard(A, a).length && heard(A, c).length, 3000);
+  ok([[a, /isn't known whether @tests@big got your message of .*\("far"\)/], [c, /isn't known whether @docs got your message of .*\("near"\)/]].every(([x, re]) => heard(A, x).length === 1 && re.test(heard(A, x)[0]) && /isn't given again by itself.* send it again/.test(heard(A, x)[0])) && !asked(A).length, "nobody can say whether its agent got it: each sender hears that, once, whichever host it's on, and that it can send it again", [heard(A, a), heard(A, c)]);
+  W.end();
+}
 // ================= an agent outside
 {
   const ID = "x".repeat(26), P = `pj-${"a".repeat(16)}`, dir = join(home, "out"), chats = mkChats(Date.now); mkdirSync(dir);
@@ -110,7 +119,7 @@ const heard = (H, c) => H.lines.filter(([x]) => x === c).map(([, l]) => l);
 // ================= the real conversations
 chmodSync(join(STUBS, "claude"), 0o755); mkdirSync(join(home, "work"), { recursive: true });
 Object.assign(process.env, { STUB_LOG: join(home, "stub.log"), STUB_DOWN: join(home, "down") });
-const open = (dir, more = {}) => new Chats({ dir, onEvent: () => {}, account: () => ({ id: "default", configDir: join(home, "accounts") }), goesOn: { waits: [500, 500], look: 60 }, ...more, claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", onProcess: () => {} }, codex: { cwd: join(home, "work"), bin: () => "codex", overrides: [], onProcess: () => {} } });
+const open = (dir, more = {}) => new Chats({ dir, onEvent: () => {}, account: () => ({ id: "default", configDir: join(home, "accounts") }), goesOn: { waits: [500, 500], look: 60 }, ...more, claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", configDirs: () => [undefined, join(home, "accounts")], onProcess: () => {} }, codex: { cwd: join(home, "work"), bin: () => "codex", overrides: [], homes: () => [undefined, join(home, "accounts")], onProcess: () => {} } });
 const down = () => writeFileSync(join(home, "down"), ""), up = () => rmSync(join(home, "down"), { force: true }), evs = (C, id) => C.get(id).after(0, 1e9), told = () => { try { return readFileSync(`${process.env.STUB_LOG}.told`, "utf8"); } catch { return ""; } };
 {
   // (the host is killed as the turn has begun, and before its agent was given the message: a copy of its folder then)

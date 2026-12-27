@@ -5,7 +5,7 @@
 // ci: checks.1 order=73 runner=bun
 import "../../web/own-home.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Checker } from "../src/checks/checks.ts";
 import { startHost, underWork } from "../src/main.ts";
@@ -1131,6 +1131,8 @@ await part("a wake over a restart", async () => {
   Object.assign(process.env, { STUB_REQUESTS: REQ, STUB_LOG: LOG });
   const jsonl = (f) => { try { return readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   const got = () => [...jsonl(REQ).map((r) => r.text), ...jsonl(LOG).filter((l) => l.turnStart).map((l) => l.turnStart.text)].map((x) => [...x.matchAll(/wake ([ABC])/g)].map((m) => m[1]).join("+")).filter(Boolean).join();
+  /** how often the stand-in's own record has a message with these words: what it was given and hadn't written there as it was ended, it never had */
+  const recorded = (words) => [home, process.env.HOME].flatMap((d) => readdirSync(d, { recursive: true }).map((f) => join(d, f))).filter((f, i, l) => /rollout-[^/]*\.jsonl$/.test(f) && !f.includes("/kills/") && l.indexOf(f) === i).flatMap(jsonl).filter((l) => l.payload?.role === "user" && JSON.stringify(l.payload.content).includes(words)).length;
   const fresh = () => { rmSync(REQ, { force: true }); rmSync(LOG, { force: true }); };
   const evs = (C, id) => C.get(id).after(0, 1e9), told = (C, id) => evs(C, id).filter((e) => e.method === "chat.notice" && /may not have been answered/.test(e.params.text)).length;
   const saved = (root) => { try { const d = JSON.parse(readFileSync(join(root, "watches", "watches.json"), "utf8")); return (d.data ?? d).sent ?? {}; } catch { return {}; } };
@@ -1179,7 +1181,7 @@ await part("a wake over a restart", async () => {
       const b = open(name);
       if (!may) await free(b, id, 1); else { await settle(); b.W.tick(); await settle(); }
       if (may && evs(b.C, id).some((e) => e.params.event?.type === "text_delta")) ok(first === "A" && got() === "", "…stopped in the ordinary way after its worker answered: not given again", { first, again: got() });
-      else ok(may ? first === "A" && got() === "" && told(b.C, id) === 1 : first === "" && got() === "A" && b.B.used() === 1, `…stopped in the ordinary way ${may ? "as its worker had it: not given again, and the person is told" : "before its worker had it: the next start gives it, once"}`, { first, again: got(), told: told(b.C, id), used: b.B.used() });
+      else ok(may ? first === "A" && got() === "" && told(b.C, id) === 0 && evs(b.C, id).some((e) => e.params.event?.code === "host_stopped") : first === "" && got() === "A" && b.B.used() === 1, `…stopped in the ordinary way ${may ? "as its worker had it: not given again, and its turn says that it was cut off" : "before its worker had it: the next start gives it, once"}`, { first, again: got(), told: told(b.C, id), used: b.B.used() });
       b.stop();
     }
   });
@@ -1244,11 +1246,11 @@ await part("a wake over a restart", async () => {
         if (!n && (may ? onWay(e) : e.params.event?.type === "turn_started")) { n = 1; queueMicrotask(() => { a.C[how](); if (n === 1) { n = 2; copy(root, `${name}-after`); } }); }
         else if (n === 1 && e.params.event?.type === "turn_finished") { n = 2; copy(root, `${name}-after`); }
       } }), id = a.C.create("codex", "k").id;
-      a.W.wake(id, "wake A"); await until(() => n === 2); await settle(); const asked = got(); a.stop(); fresh();
+      a.W.wake(id, `wake A ${name}`); await until(() => n === 2); await settle(); const asked = got(); a.stop(); fresh();
       process.env.STUB_INIT_DELAY_MS = "50";
       const b = open(`${name}-after`), warned = told(b.C, id);
-      if (!may) await free(b, id, 1); else { await settle(); b.W.tick(); await settle(); }
-      ok(n === 2 && got() === (may ? "" : "A") && warned === (may ? 1 : 0), `${how}, and a kill as the turn's end is written, ${may ? "its worker given it: not again, and said once" : "its worker still starting: given at the next start"}`, { n, asked, got: got(), warned });
+      if (!may) await free(b, id, 1); else { await until(() => { b.W.tick(); return recorded(`wake A ${name}`) || told(b.C, id); }, 15_000); await settle(); b.W.tick(); await settle(); }
+      ok(n === 2 && (may ? recorded(`wake A ${name}`) === 1 : got() === "A") && !warned, `${how}, and a kill as the turn's end is written, ${may ? "its worker being given it: it has it, or is given it at the next start, once in all" : "its worker still starting: given at the next start"}`, { n, asked, got: got(), warned, recorded: recorded(`wake A ${name}`) });
       b.stop();
     }
   }

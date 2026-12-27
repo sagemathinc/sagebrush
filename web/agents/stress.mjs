@@ -12,7 +12,7 @@
 //     --keep         the host's folder is left there
 //     --profile      where the pages' long pauses were spent (in the .json), and the host's CPU profiles (it's stopped then, never killed)
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
 import { newDevice, pairedClient } from "../../host/test/client.mjs";
@@ -49,9 +49,12 @@ const home = mkdtempSync(join(tmpdir(), "sb-stress-")), dir = join(home, ".sageb
 for (const d of [proj, join(home, "big"), chatsDir]) mkdirSync(d, { recursive: true });
 say(`seed ${seed}, ${minutes} min of load, in ${home}`);
 const d0 = dice(seed), N = 300, big = [], chats = [];
+const records = join(home, ".claude", "projects", realpathSync(join(home, "work")).replace(/[^A-Za-z0-9]/g, "-"));
 for (let i = 0; i < N; i++) {
   const id = chatId(1000 + i), turns = i < 2 ? 2500 : 2 + (i % 5);
-  synthChat(chatsDir, { id, title: i < 2 ? `Long talk ${i + 1}` : `Chat ${i} ${filler(seed + i, 2)}`, turns, at: Date.now() - 86_400_000 * (1 + (i % 20)), events: (k) => turnEvents(k, i < 2 ? { calls: k % 3 === 0 ? 1 : 0 } : {}) });
+  const { session } = synthChat(chatsDir, { id, title: i < 2 ? `Long talk ${i + 1}` : `Chat ${i} ${filler(seed + i, 2)}`, turns, at: Date.now() - 86_400_000 * (1 + (i % 20)), events: (k) => turnEvents(k, i < 2 ? { calls: k % 3 === 0 ? 1 : 0 } : {}) });
+  // (its agent's own record of it: the program doesn't go on with a chat it has none of)
+  mkdirSync(records, { recursive: true }); writeFileSync(join(records, `${session}.jsonl`), JS({ type: "user", message: { role: "user", content: "earlier" }, sessionId: session }) + "\n");
   chats.push(id);
   if (i < 2) big.push(id);
 }
@@ -370,6 +373,9 @@ try {
     }
   })());
   await sleep(3000); await Promise.all([weigh(A), weigh(B)]);
+  // (agents that never get anything answer at once and are no load: said after a minute, not after the hour)
+  const early = Date.now() + 60_000; while (going() && Date.now() < early) await sleep(200);
+  if (!existsSync(`${STUB}.told`)) throw new Error("no agent was given anything in the first minute");
   while (going()) await sleep(200);
   looking = false;
   await Promise.all(jobs);
@@ -385,8 +391,11 @@ try {
 
   // ---- what the logs on disk have, against what was sent
   const logOf = (id) => { const d = join(chatsDir, id), l = []; for (const f of readdirSync(join(d, "chunks")).sort()) l.push(...readFileSync(join(d, "chunks", f), "utf8").split("\n")); l.push(...readFileSync(join(d, "live.jsonl"), "utf8").split("\n")); return l.filter(Boolean).map((x) => JSON.parse(x)); };
-  const told = existsSync(`${STUB}.told`) ? readFileSync(`${STUB}.told`, "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x).text) : [];
-  const given = new Map(); for (const t of told) for (const m of t.match(MARK) ?? []) given.set(m, (given.get(m) ?? 0) + 1);
+  const told = existsSync(`${STUB}.told`) ? readFileSync(`${STUB}.told`, "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x)) : [];
+  // (each by the conversation it was told to: the sender's own is told what became of its message, with its words)
+  const given = new Map(); for (const { id, text } of told) for (const m of text.match(MARK) ?? []) { const by = given.get(m) ?? new Map(); given.set(m, by.set(id, (by.get(id) ?? 0) + 1)); }
+  const sessionOf = new Map(readdirSync(chatsDir).flatMap((c) => { try { return [[JSON.parse(readFileSync(join(chatsDir, c, "meta.json"), "utf8")).data?.session, c]]; } catch { return []; } }));
+  const timesGiven = (m) => [...(given.get(m.mark) ?? [])].reduce((n, [id, k]) => n + ((sessionOf.get(id) ?? m.chat) === m.chat ? k : 0), 0);
   const logs = new Map(), used = new Set([...ledger.map((m) => m.chat), ...sensed, watching, ...workers, ...talkers]);
   for (const c of used) {
     const l = logOf(c); logs.set(c, l);
@@ -402,7 +411,7 @@ try {
   for (const W of [A, B]) kept[W.name] = await W.P.ev(`JSON.stringify([...Object.entries(localStorage), ...Object.entries(sessionStorage)])`).catch(() => "");
   for (const m of ledger) {
     if (!m.sent && !m.maybe) continue;
-    const n = inLog(m).length, g = given.get(m.mark) ?? 0, f = fates(m), page = /^window/.test(m.who), box = page && kept[m.who.slice(-1)].includes(m.mark);
+    const n = inLog(m).length, g = timesGiven(m), f = fates(m), page = /^window/.test(m.who), box = page && kept[m.who.slice(-1)].includes(m.mark);
     m.inLog = n; m.given = g; m.fates = f; m.box = box;
     if (m.maybe && !n && !g) continue;
     if (n > 1) fault("twice", `a message is ${n} times in its chat's log`, m);
@@ -431,10 +440,12 @@ try {
     for (const c of [...workers.slice(0, 4), ...talkers.slice(0, 2), sensed[0], watching, ...typedIn[W.name].filter((c) => ledger.some((m) => m.chat === c && m.inLog)).slice(0, 4)]) {
       if (!(await show(W, c))) { fault("page", `window ${W.name}: a chat doesn't open`, chats.indexOf(c)); continue; }
       const all = logs.get(c).filter((e) => e.method === "chat.message"), marks = (l) => l.flatMap((e) => e.params.text.match(MARK) ?? []), want = marks(all.filter((e) => e.params.author !== "agent")), theirs = new Set(marks(all.filter((e) => e.params.author === "agent"))), words = new Set(), LOOK = `(() => { const l = document.querySelector("#log"), u = l.textContent.match(${MARK}) ?? []; const t = l.cloneNode(true); t.querySelectorAll(".user").forEach((x) => x.remove()); return { u, t: [...t.textContent.matchAll(/((?:mk|sn)\\d+[a-z]*)\\.(\\d+) /g)].map((m) => [m[1], Number(m[2])]), whole: !/Show earlier|Earlier messages/.test(l.textContent) }; })()`;
-      let r, agents = 0; const right = () => { const w = want.slice(-r.u.length || want.length); return (r.u.length > 0 || !want.length) && r.u.join() === w.join(); };
-      for (const t = Date.now(); ; await sleep(200)) { r = await W.P.ev(LOOK); agents = r.u.filter((x) => theirs.has(x)).length; r.u = r.u.filter((x) => !theirs.has(x)); if (right() || Date.now() - t > 6000) break; }
+      // (a chat opens at its end: what's before that comes as it's scrolled to; so many of the last ones are looked at)
+      const every = marks(all);
+      let r, agents = 0, due = 0; const right = () => { const w = want.slice(-r.u.length || want.length); return (r.u.length > 0 || !want.length) && r.u.join() === w.join(); };
+      for (const t = Date.now(); ; await sleep(200)) { r = await W.P.ev(LOOK); const from = every.indexOf(r.u[0]); agents = r.u.filter((x) => theirs.has(x)).length; due = from < 0 ? theirs.size : every.slice(from).filter((x) => theirs.has(x)).length; r.u = r.u.filter((x) => !theirs.has(x)); if ((right() && r.u.length >= Math.min(want.length, 40) && agents >= due) || Date.now() - t > 20_000) break; await W.P.ev(`(document.querySelector("#log").scrollTop = 0, true)`); }
       if (!right()) fault("shown", `window ${W.name}: a chat's messages aren't those of the host's log`, { chat: chats.indexOf(c), missing: want.filter((x) => !r.u.includes(x)).slice(0, 8), twice: r.u.filter((x, i) => r.u.indexOf(x) !== i).slice(0, 8), shown: r.u.length, inLog: want.length, text: await W.P.ev(`document.querySelector("#log").innerText.slice(0, 200)`) });
-      if (theirs.size && agents < theirs.size) fault("not shown", `window ${W.name}: messages from other agents aren't shown in the chat they went to`, { chat: chats.indexOf(c), inLog: theirs.size, shown: agents });
+      if (agents < due) fault("not shown", `window ${W.name}: messages from other agents aren't shown in the chat they went to`, { chat: chats.indexOf(c), inLog: due, shown: agents });
       const by = new Map(); for (const [w, n] of r.t) { const was = by.get(w); if (was !== undefined && n !== was + 1 && !words.has(w)) { words.add(w); fault("shown", `window ${W.name}: an agent's words are shown with one lost, twice or out of order`, { chat: chats.indexOf(c), w, was, n }); } by.set(w, n); }
     }
     await show(W, drafts[W.name]);

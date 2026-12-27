@@ -52,6 +52,13 @@ async function one(name, says = {}, { up = true, more = () => [] } = {}) {
   ok(m().state === "there" && !X.of("outside.send").length && X.of("outside.became")[0]?.messages[0].id === [...had][0], "killed before its host answered: the next one asks what became of it, and doesn't send it again", [m(), X.asked]);
   X.p.stop();
 }
+{ // ---- its host stopped just as it gave it to its agent, and can't say whether that has it
+  const X = await one("in doubt", { "outside.became": (p) => ({ states: p.messages.map(() => ({ state: "started", unsure: true })) }) });
+  X.says["outside.send"] = () => ({ state: "starting" }); await X.p.send(["docs"], "one", { waitMs: 60 });
+  const m = () => [...X.disk.outs.values()][0]; await until(() => { X.note("outside.news", {}); return m().state === "over"; }, 3000);
+  ok(m().state === "over" && m().unsure === true && /isn't given again by itself. Send it again/.test(m().no) && X.of("outside.send").length === 1, "its host can't say whether its agent got it: that's told, and it isn't sent again by itself", m());
+  X.p.stop();
+}
 { // ---- to it: a full disk, and brought twice
   const box = [{ id: "m1", from: "docs", text: "hello", at: 1 }], X = await one("full", { "outside.take": () => ({ messages: box }) }, { up: false });
   X.full = true; X.up = true; X.p.kick(); await until(() => X.of("outside.take").length > 1);

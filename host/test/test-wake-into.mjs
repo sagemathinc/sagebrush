@@ -192,8 +192,8 @@ await part("the host killed around it", async () => {
   const onWay = (e) => e.method === "chat.receipt" && e.params.state === "dispatching";
   const points = [
     ["before it's written down as on its way", (e) => e.method === "chat.message" && e.params.author === "host" && e.params.steer, "again"],
-    ["as it's given", onWay, "possibly"],
-    ["once it was given, not read", (e) => e.method === "chat.receipt" && e.params.state === "delivered", "maybe"],
+    ["as it's given", onWay, "again"],
+    ["once it was given, not taken up", (e) => e.method === "chat.receipt" && e.params.state === "delivered", "again"],
     ["once it was read", (e) => e.method === "chat.receipt" && e.params.state === "read", "never"],
   ];
   for (const [k, [when, at, then]] of points.entries()) {
@@ -209,8 +209,8 @@ await part("the host killed around it", async () => {
     await nap(100); b.W.tick(); await nap(100); await b.idle(id); b.W.tick(); await nap(100); await b.idle(id);
     // (the turn that was cut off isn't run again; so each one more is the wake's)
     const w = b.wakes(id), told = b.evs(id).filter((e) => e.method === "chat.notice" && /may not have been answered/.test(e.params.text)).length, own = w.filter((x) => x.turn_id);
-    const good = { again: own.length === 1 && !MAYBE.test(own[0].text) && !told, possibly: !own.length && told === 1 && /possibly_delivered/.test(b.states(id, w[0]?.id)), maybe: own.length === 1 && MAYBE.test(own[0].text) && !told, never: !own.length && !told }[then];
-    ok(cut && good, `killed ${when}: ${{ again: "it's given at the next start, once", possibly: "shown as possibly delivered, and not given again", maybe: "it starts a turn, saying it may have come already", never: "nothing more" }[then]}`, { cut, told, w: w.map((x) => [x.turn_id, x.text.slice(-120)]), s: w.map((x) => b.states(id, x.id)) });
+    const good = { again: own.length === 1 && !MAYBE.test(own[0].text) && !told, never: !own.length && !told }[then];
+    ok(cut && good, `killed ${when}: ${{ again: "it's given at the next start, once", never: "nothing more" }[then]}`, { cut, told, w: w.map((x) => [x.turn_id, x.text.slice(-120)]), s: w.map((x) => b.states(id, x.id)) });
     const n = w.length; b.stop();
     const c = open(`${name}-after`, { log: join(work, `${name}.log`) }); await nap(100); c.W.tick(); await nap(150); await c.idle(id);
     ok(c.wakes(id).length === n, "…and the start after that gives nothing more", c.wakes(id).length);
@@ -243,6 +243,58 @@ await part("an open model, on the assembled host", async () => {
     ok(mine?.steer && !JSON.stringify(seen[0].messages).includes("from the log") && JSON.stringify(seen[1]?.messages).includes("from the log"), "an open model: with its next request, in the same turn", { armed: armed.text, mine, n: seen.length });
     ok(evs.filter((e) => e.params.event?.type === "turn_started").length === 1 && evs.some((e) => e.method === "chat.receipt" && e.params.id === mine?.id && e.params.state === "read"), "…read, and no other turn begins");
   } finally { H.stop(); server.stop(true); }
+});
+await part("what the agent has seen itself, on the assembled host", async () => {
+  const w = join(home, "swork"); mkdirSync(w);
+  const H = startHost({ dir: join(home, "sstate"), name: "lab", home, work: w, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, watches: { every: { ...every, batch: 200, into: 3_600_000 } }, log: () => {} });
+  try {
+    // (each: one into the turn at once; the next is held, as they're an hour apart here)
+    const go = async (looks) => {
+      const id = H.chats.create("claude", "s").id, call = async (name, a = {}) => (await H.tools.call(id, name, a)).text;
+      const evs = () => H.chats.get(id).after(0, 1e9), turns = () => evs().filter((e) => e.params.event?.type === "turn_started").length;
+      const wakes = () => evs().filter((e) => e.method === "chat.message" && e.params.author === "host").map((e) => e.params);
+      const mine = () => H.watches.held().find((x) => x.conversation === id)?.n ?? 0;
+      writeFileSync(join(w, `${id}.log`), ""); await call("watch", { kind: "file", path: `${id}.log` });
+      H.chats.send(id, { id: "m1", text: "slower work" }); await until(() => H.chats.takesWake(id));
+      await call("job", { command: "echo first" }); await until(() => { H.watches.tick(); return wakes().length === 1; }, 5000);
+      await call("job", { command: "echo second; exit 4", title: "second" }); await until(() => mine() === 1, 3000);
+      appendFileSync(join(w, `${id}.log`), "news of the file\n"); await until(() => { H.watches.tick(); return mine() === 2; }, 3000);
+      const said = looks ? [await call("jobs"), await call("watches"), await call("watches")] : [], left = mine();
+      const running = H.chats.isRunning(id);
+      await until(() => !H.chats.isRunning(id), 15_000); H.watches.tick(); await nap(400); H.watches.tick(); await until(() => !H.chats.isRunning(id), 15_000);
+      return { said, left, running, turns: turns(), wakes: wakes() };
+    };
+    const [saw, not] = await Promise.all([go(true), go(false)]);
+    ok(not.turns === 2 && /exit 4/.test(not.wakes[1]?.text) && /news of the file/.test(not.wakes[1]?.text), "a job's end and a file's news that it didn't look at: they start a turn", not);
+    ok(saw.running && /"second": ended .*exit 4/.test(saw.said[0]) && saw.left === 0 && saw.turns === 1 && saw.wakes.length === 1, "both looked at in its turn (jobs, watches): they wake nobody", saw);
+    ok(/news of the file/.test(saw.said[1]) && /untrusted data/.test(saw.said[1]) && !/news of the file/.test(saw.said[2]), "…watches has the news whole, once", saw.said.slice(1));
+  } finally { H.stop(); }
+});
+
+await part("what has been seen: what stays", async () => {
+  let runs = true, t = Date.parse("2026-12-27T00:00:00Z"); const got = [], fate = new Map(), dir = join(home, "wseen"), log = join(work, "seen.log");
+  writeFileSync(log, "");
+  const mk = () => openWatches({ dir, checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t, every,
+    deliver: (c, id, text) => { if (runs) return "busy"; got.push(text); fate.set(id, true); return true; }, takes: () => runs, into: (c, id, text) => { got.push(text); fate.set(id, null); return true; }, had: (c, id) => fate.get(id) ?? (fate.has(id) ? null : false) });
+  let w = mk(); const tick = async () => { w.tick(); await nap(50); w.tick(); };
+  const ends = (n) => w.wakeSaved("c1", `[job j0000000${n} "x"] ended after 2 min: exit ${n}.`, `job:${n}:end`, undefined, true);
+  w.add("c1", { kind: "file", path: log }); w.add("c1", { kind: "time", every_minutes: 60, note: "hourly" });
+  ends(1); await tick(); w.shown("c1", ["job:1:end"]); const id = [...fate.keys()][0];
+  ends(2); ends(3); w.shown("c1", ["job:2:end"]); w.shown("c2", ["job:3:end"]);
+  ok(w.held()[0]?.n === 1, "one seen: that one alone is let go, and only in its own conversation", w.held());
+  t += 3_600_000; appendFileSync(log, "line\n"); await tick();
+  w.setPaused(true); const none = w.news("c1"); w.setPaused(false); t += 1;
+  ok(none === "", "the person's pause: the news isn't given on asking either", none);
+  // (the first, in the turn already as it was seen: not again, though that turn ends before it's known to be read)
+  fate.set(id, "unread"); w.tick();
+  ok(!/exit 1/.test(JSON.stringify(JSON.parse(readFileSync(join(dir, "watches.json"), "utf8")).data.held)), "one seen while it was in the turn, which ended before it was read: it doesn't go again", w.held());
+  w.stop(); w = mk(); ends(2);
+  ok(!w.held()[0] || !/exit 2/.test(readFileSync(join(dir, "watches.json"), "utf8")), "…over a restart it isn't held again", w.held());
+  for (const k of fate.keys()) fate.set(k, true);
+  runs = false; await tick(); await tick();
+  const all = got.slice(1).join("\n");
+  ok(!/exit 2/.test(all) && /exit 3/.test(all) && /hourly/.test(all), "what it didn't see comes, and a reminder", got);
+  w.stop();
 });
 rmSync(join(home, "cc"), { recursive: true, force: true });
 done();
