@@ -14,7 +14,8 @@
 //   - One without an end in the log is one the host was killed in: its next start writes the end (chats.ts endCut).
 import { type EndKind, isEndKind, sentence } from "../../../web/workspace/agent-chat/turn-end.ts";
 import { scrubCredentials } from "../secrets.ts";
-import { type Again, againOf, GOES_ON, type Step, stepOf, STEPS } from "./goes-on.ts";
+import { type Again, againOf, GOES_ON } from "./goes-on.ts";
+import { type Step, stepOf, STEPS } from "./given-again.ts";
 
 /** `kind` null: it ended well. steps: the commands and other tools it finished; asks: it asked the person something;
  *  notices: it was only given the host's own word on other turns that ended; again: it was to go on by itself. */

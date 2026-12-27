@@ -8,7 +8,7 @@ import "../../web/own-home.mjs";
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { wokenBy } from "../../web/workspace/hostlink/host-chats.ts";
-import { givenAgain } from "../src/chats/goes-on.ts";
+import { givenAgain } from "../src/chats/given-again.ts";
 import { Chats } from "../src/chats/chats.ts";
 import { TurnEnds } from "../src/chats/turnends.ts";
 import { startHost } from "../src/main.ts";
