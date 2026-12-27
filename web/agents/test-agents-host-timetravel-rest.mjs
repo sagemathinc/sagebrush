@@ -4,6 +4,7 @@
 // them; and another account in the same browser, with the same host.
 //   (build web/dist first: SAGEBRUSH_AGENTS=1 bun web/build.ts)
 //   CHROME=google-chrome bun web/agents/test-agents-host-timetravel-rest.mjs        (SHOTS=folder: pictures)
+import "../workspace/tt-on-suites.mjs";
 import "../own-home.mjs";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

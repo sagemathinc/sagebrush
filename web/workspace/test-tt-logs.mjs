@@ -2,6 +2,7 @@
 // TimeTravel in every browser, piece by piece: the logs' files (tt-logs.ts), the index of names (tt-names.ts) and a
 // history from its lines (tt-history.ts). The random runs of three browsers are test-tt-logs-model.mjs.
 //   bun web/workspace/test-tt-logs.mjs
+import "./tt-on-suites.mjs";
 import { Session, MemoryPatchStore, decodePatchId } from "patchflow";
 import { notebookCodec as codec } from "../notebook/history.js";
 import { createImmerDbCodec } from "../notebook/history.js";

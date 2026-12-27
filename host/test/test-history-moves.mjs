@@ -2,6 +2,7 @@
 // with its own histories (test-history.mjs): read back there or said not to be, and tried again later, once.
 //   bun host/test/test-history-moves.mjs
 // ci: checks.1 order=59 runner=bun
+import "../../web/workspace/tt-on-suites.mjs";
 import { mkdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ERR } from "../src/protocol.ts";

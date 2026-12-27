@@ -5,6 +5,7 @@
 // again, as a new version. First the form its history has, without a page.
 //   (build web/dist first: SAGEBRUSH_AGENTS=1 bun web/build.ts)
 //   CHROME=google-chrome bun web/agents/test-agents-space-timetravel.mjs        (SHOTS=folder: pictures)
+import "../workspace/tt-on-suites.mjs";
 import "../own-home.mjs";
 import "./with-gl.mjs";
 import { readFileSync } from "node:fs";
