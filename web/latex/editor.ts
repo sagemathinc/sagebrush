@@ -155,7 +155,7 @@ export function createEditor(o: EditorOpts) {
     worker.onerror = (e) => { if (e.message) say("the preview's engine stopped"); else cannot(); };
   };
   // (its print layout asked for before there is anything to print)
-  let paper = false;
+  let paper = false, part = false; // (part: only the first pages are there)
   let begun = false, signal: ReturnType<typeof setTimeout> | undefined;
   const begin = () => { if (!begun) request(); };
   const request = () => {
@@ -189,6 +189,13 @@ export function createEditor(o: EditorOpts) {
       if (lastCheck && lastCheck.rev === r.rev && lastCheck.text === src.value) { lastCheck.check = r.check; showDiags(r.check?.problems); }
       return;
     }
+    // (a long document's first pages, while the rest of it is drawn: nothing but what is seen, no places in the source yet)
+    if (r.first) {
+      if (wait) came();
+      right.dataset.redraw = "1"; part = true;
+      V!.change(r.diff, null, false); version = r.rev as number;
+      return V!.patch(() => mark("tex-first", { rev: r.rev }));
+    }
     const tReply = performance.now();
     mark("tex-parse-done", { rev: r.rev });
     dog.stop();
@@ -201,6 +208,7 @@ export function createEditor(o: EditorOpts) {
     if (wait) came();
     // (a change to something else than the page has: never, but then all of it is asked for again, by a new worker)
     if (r.ok && r.base !== null && r.base !== version) { startWorker(); request(); return; }
+    if (r.ok) part = false;
     if (!r.ok) { say("the preview failed: " + String(r.error).slice(0, 200)); return; }
     // (this reply's check kept before its patch: a small patch is done within schedulePatch, and the host's onRendered
     //  listeners, Run's among them, read lastCheck() then; set after, they saw the check of the text before this edit)
@@ -348,7 +356,7 @@ export function createEditor(o: EditorOpts) {
     onRendered: (f: () => void, more = false) => { rendered.set(f, more); return () => { rendered.delete(f); }; },
     whole: async (now?: boolean) => (V ? V.whole(now) : () => {}), long: () => !!V?.long(),
     /** the preview alone in the browser's print dialog; in its print layout, for a browser an agent drives (print.ts) */
-    print: () => { if (V) void V.print(say); else say("There's nothing to print yet: the preview is on its way."); },
+    print: () => { if (V && !part) void V.print(say); else say("The preview is still on its way: print it once all of it is there."); },
     printMode: (on: boolean) => { paper = on; V?.printMode(on); },
     destroy: () => { destroyed = true; V?.stop(); removeEventListener("online", again); dog.stop(); worker?.terminate(); worker = null; fitObs.disconnect(); rendered.clear(); },
   };

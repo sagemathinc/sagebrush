@@ -157,9 +157,22 @@ self.onmessage = async (e: MessageEvent) => {
     //  its entry, as LaTeX's second run; their version with the .bbl's hash, inputsVersion)
     const optsOf = (x: ReturnType<typeof engineInputs> | null) => x ? { inputs: { files: x.files, resolve: x.resolve, jobname: x.jobname, version: inputsVersion(x, inputs!.version) } } : {};
     let opts = {} as ReturnType<typeof optsOf>;
+    // (the first render of a long document: its first pages go to the page as soon as they are drawn, the rest after; what the
+    //  page was given then is what the whole reply's changes start from)
+    const draw = (o: any): any => {
+      if (!m.diff || sent) return eng!.update(text, o);
+      for (const run = eng!.start(text, o);;) {
+        const s: any = run.step(50);
+        if (s.done) return s.result;
+        if (!s.chunks?.length || sent) continue;
+        const first = previewResult({ chunks: s.chunks, stats: { outcome: "ok" } }, text, null, m.rev) as any;
+        sent = first.sent;
+        (self as any).postMessage({ ...echo, ok: true, first: 1, base: null, diff: first.diff });
+      }
+    };
     const settle = (cold: boolean): any => {
-      if (!inputs) return eng!.update(text, { cold });
-      return renderInputs((cited) => engineInputs(inputs!.docPath, inputs!.known, false, text, makeBbl, cited), (x) => { const o = optsOf(x); const res = eng!.update(text, { cold, ...o }); opts = o; return res; }).r;
+      if (!inputs) return draw({ cold });
+      return renderInputs((cited) => engineInputs(inputs!.docPath, inputs!.known, false, text, makeBbl, cited), (x) => { const o = optsOf(x); const res = draw({ cold, ...o }); opts = o; return res; }).r;
     };
     let r = settle(!!m.cold);
     // (TeX programming the text didn't declare: the same, as it can choose what is read)
