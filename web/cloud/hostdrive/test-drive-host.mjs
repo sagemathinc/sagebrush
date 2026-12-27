@@ -316,6 +316,32 @@ const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(r
   d.close(); site.stop();
 }
 {
+  // many files, stopped among them, and killed: what's there is whole, and another time goes on from it; what the person
+  // changed or wrote meanwhile stays
+  const site = startSite(store), vol = await store.volume(), src = join(root, "among-src"), N = 3000, text = (i) => `${i} `.repeat(200);
+  for (let i = 0; i < N; i++) put(src, `d/f${i}`, text(i));
+  await saveIn(vol, src);
+  const d = new Drive({ dir: join(root, "among-host"), host: "hostC", home: root, log: () => {}, restoreRate: 1e9, times: { quiet: 50, gap: 50, start: 100, retry: 100, retryMost: 200 } });
+  for (const how of ["stopped", "killed"]) {
+    const T = join(root, `among-${how}`), at = (i) => join(T, `d/f${i}`), names = () => { try { return readdirSync(join(T, "d")); } catch { return []; } };
+    const back = () => d.restore({ folder: T, site: site.url, volume: vol.volume, grant: site.giveRead(vol), password: PASS, generation: 1, rate: 0 });
+    back();
+    const c = d.putter, gone = new Promise((r) => c.once("exit", r));
+    for (const end = Date.now() + 30_000; names().length < 100 && Date.now() < end; ) await new Promise((r) => setImmediate(r));
+    if (how === "stopped") d.restoreStop(); else c.kill("SIGKILL");
+    await gone; await until(() => !d.putter, 5000);
+    const there = names().filter((n) => n.startsWith("f")).map((n) => Number(n.slice(1))), beside = names().length - there.length, whole = there.every((i) => readFileSync(at(i), "utf8") === text(i));
+    ok(there.length >= 80 && there.length < N && whole && (how === "stopped" ? beside === 0 : beside <= 10), `${how} among many files: each is whole or isn't there`, [there.length, beside, whole]);
+    const has = there[0], lacks = Array.from({ length: N }, (_, i) => i).find((i) => !there.includes(i));
+    writeFileSync(at(has), "changed\n"); writeFileSync(at(lacks), "mine\n");
+    back();
+    const r = await until(() => d.status().restore?.state === "done" && d.status().restore.done, 60_000);
+    const right = Array.from({ length: N }, (_, i) => i).filter((i) => readFileSync(at(i), "utf8") === (i === has ? "changed\n" : i === lacks ? "mine\n" : text(i))).length;
+    ok(r?.kept === 2 && r.missing === 0 && r.had === there.length - 1 && r.files === N - there.length - 1 && right === N, "…and another time goes on from there, and leaves what the person changed or wrote meanwhile", [r, there.length, right]);
+  }
+  d.close(); site.stop();
+}
+{
   // stopped in the middle of a file: that one is finished first, so the folder has whole files and nothing else. Killed there,
   // as when the machine loses its power: its name has nothing, never half of it, and another time brings it whole
   const site = startSite(store), vol = await store.volume(), src = join(root, "cut-src"), bytes = randomBytes(60 << 20);

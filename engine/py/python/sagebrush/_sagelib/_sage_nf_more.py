@@ -999,17 +999,29 @@ class RationalValueMethods:
         return (ok, K(r) if ok else None) if root else ok
 
     def factor(self):
-        """The factorization of a rational element, where every prime number in it is a prime of the field too.
+        """The factorization into prime elements, each a generator of a prime ideal; an ArithmeticError where one of
+        those ideals isn't principal.
 
         EXAMPLES::
 
-            sage: K.<a> = QuadraticField(2); K(-9/5).factor()
-            -1 * 3^2 * 5^-1
+            sage: K.<a> = QuadraticField(2); K(-9/5).factor(), K(7).factor()
+            (-1 * 3^2 * 5^-1, (2*a - 1) * (2*a + 1))
+            sage: QuadraticField(-5)(2).factor()
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: 2 has no factorization into primes: its prime ideal Fractional ideal (2, a + 1) is not principal
         """
         if self._is_rational():
             f = _sa().factor(_sa().QQ(self._rational_()))
             if all(_sa().is_prime(self.parent()(p)) for p, e in f):
                 return f
+        if isinstance(self, NumberFieldElement):
+            pairs = dict(self._prime_powers())
+            pairs = [(p, pairs[p]) for p in _sa()._element_order(list(pairs))]
+            unit = self
+            for p, e in pairs:
+                unit = unit / p ** e
+            return _sa().Factorization(pairs, unit, sort=False)
         raise NotImplementedError("the factorization of %r in %r is not available in sagebrush yet" % (self, self.parent()))
 
     def is_integer(self):
@@ -1087,6 +1099,23 @@ def _abs_at(K, a, i, bits):
 
 class ElementMethods:
     """The methods of NumberFieldElement."""
+
+    def _prime_powers(self, generators=True):
+        """[(p, e), ...]: a generator p of each prime ideal that divides the ideal (self), and its exponent, negative
+        for one of the denominator; an ArithmeticError where such a prime ideal isn't principal. Without generators
+        p is that ideal: the exponents are known where no generator is found."""
+        K = self._K
+        if not self:
+            raise ArithmeticError("factorization of 0 is not defined")
+        out = []
+        for P, e in K.ideal(K(self)).factor():
+            if not P.is_principal():
+                raise ArithmeticError("%s has no factorization into primes: its prime ideal %s is not principal" % (self, P))
+            g = P.gens_reduced() if generators else (P,)
+            if len(g) != 1:
+                raise NotImplementedError("a generator of %s is not available in sagebrush yet" % (P,))
+            out.append((g[0], e))
+        return out
 
     # A rational element is that number (Sage's vector([sqrt2, 3])[1] is 3
     # in the field, and float, int, round, abs, n, ... of it are 3's).  An

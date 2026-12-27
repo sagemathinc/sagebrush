@@ -64,6 +64,9 @@ async function opened(): Promise<boolean> {
   return mf ? mf.opened() : false;
 }
 
+/** Whether My files is still opening here, and this browser's files are its copy. */
+const yetToOpen = (): boolean => { const b = filesBound(); return !(mf?.sync || !uiNext() || b === null || lockedFor(b)); };
+
 // (the account control's hooks: before a sign-in or sign-out, the open files saved and My files' changes sent; then what
 //  still isn't in Cloud, counted)
 (globalThis as { __sbAccountHooks?: unknown }).__sbAccountHooks = {
@@ -72,8 +75,9 @@ async function opened(): Promise<boolean> {
   unsent: async () => { const b = filesBound(); return mf ? mf.pendingNow() : b !== null && !lockedFor(b) ? null : 0; },
   // (this browser holds My files' copies: the sign-out is asked in a dialog of its own, which deletes them)
   // (…once it can be: My files still opening, and this browser's files its copy)
-  opening: () => { const b = filesBound(); return mf?.sync || !uiNext() || b === null || lockedFor(b) ? null : opened(); },
-  signOut: (unsent: number | null, leave?: () => Promise<boolean>) => (mf?.sync && ui ? ui.signOut(unsent, leave) : null),
+  opening: () => (yetToOpen() ? opened() : null),
+  asks: () => !!(mf?.sync && ui) || yetToOpen(),
+  signOut: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => (mf?.sync && ui ? ui.signOut(unsent, leave, more) : null),
   begun: async () => (await ui?.begun()) ?? false,
   close: (why: string) => { mf?.stop(); workspace?.letGo(why); },
   others: () => !!workspace?.others,

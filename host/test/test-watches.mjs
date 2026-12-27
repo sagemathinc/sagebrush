@@ -927,7 +927,8 @@ await part("a wake over a restart", async () => {
   };
   const copy = (from, to, what = ".") => cpSync(join(from, what), join(home, "kills", to, what), { recursive: true });
   // (what its agent was given, of A and B: each host message whose turn ran to its end)
-  const ran = (C, id) => { const e = C.get(id).after(0, 1e9), ended = new Set(e.filter((x) => x.params.event?.type === "turn_finished").map((x) => x.params.turn_id)); return e.filter((x) => x.method === "chat.message" && x.params.author === "host" && ended.has(x.params.turn_id)).map((x) => [...x.params.text.matchAll(/wake ([AB])/g)].map((m) => m[1]).join("+")); };
+  // (a turn that ran to its end: not one the host's own end cut off)
+  const ran = (C, id) => { const e = C.get(id).after(0, 1e9), of = (f) => e.filter((x) => x.params.event && f(x.params.event)).map((x) => x.params.turn_id), cut = of((v) => v.code === "host_stopped"), ended = new Set(of((v) => v.type === "turn_finished").filter((t) => !cut.includes(t))); return e.filter((x) => x.method === "chat.message" && x.params.author === "host" && ended.has(x.params.turn_id)).map((x) => [...x.params.text.matchAll(/wake ([AB])/g)].map((m) => m[1]).join("+")); };
   const free = async (h, id, n) => { await until(() => { h.W.tick(); return ran(h.C, id).length >= n && !h.C.isRunning(id); }, 15_000); await settle(); h.W.tick(); await until(() => !h.C.isRunning(id), 15_000); };
   // (what the workers received: each request a stand-in handled, by the wakes named in it)
   const REQ = join(home, "kill-requests.log"), LOG = join(home, "kill-stub.log");

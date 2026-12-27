@@ -46,7 +46,7 @@ await withHostLine(async (T) => {
   await T.pair();
   await T.load();
   await T.P.until(ON);
-  // (one of its files open beside the chat)
+  // (one of its files open in Home)
   const file = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.path === "/notes.txt")`, reload = `document.querySelector(".place-reload")`;
   await T.run(20_000, `!!${file}`);
   await T.P.ev(`(${file}.click(), true)`);
@@ -57,10 +57,9 @@ await withHostLine(async (T) => {
   ok(await T.seen(OFF), "let go by the host: not connected");
   let n = await poke();
   ok(n === 0, "…and never tried by itself after that, whatever happens", n);
-  // (…but what the person asks for is tried: once each time)
-  const pressed = [];
-  for (const b of [file, reload]) pressed.push(await during(async () => { await T.P.ev(`(${b}.click(), true)`); await T.run(1000); }));
-  ok(pressed.join() === "1,1", "…but once each time the person asks for one of its files, in Files or by its Reload", pressed);
+  // (what this browser kept of its files went as it said so: their names, and the open one with nothing unsaved in it)
+  const named = await T.P.ev(`!!${file}`), shown = await T.P.ev(`!!document.querySelector("#artifacts .place-head")`);
+  ok(!named && !shown, "…Files names none of its files, and the one open here is closed", { named, shown });
   await T.load();
   await T.seen(OFF);
   n = await poke();

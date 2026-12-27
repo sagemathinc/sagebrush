@@ -2,13 +2,10 @@
 
 Lines of `test_interval_ends.out` that are Sagebrush's; every other line is Sage's.
 
-Square roots are enclosed with a margin, at 0 too. Symbolic numbers are compared and enclosed as `design/sage-deviations.md`, "Real intervals", says.
+Symbolic numbers are compared and enclosed as `design/sage-deviations.md`, "Real intervals", says.
 
 | Line | Sage 10.10 | Sagebrush |
 | --- | --- | --- |
-| 247 | `Z.sqrt() (0.000000000000000, 0.000000000000000) 0.000000000000000` | `Z.sqrt() (-1.05879118406788e-22, 1.05879118406788e-22) 2.11758236813575e-22` |
-| 248 | `O.sqrt() (0.000000000000000, -0.000000000000000) -0.000000000000000` | `O.sqrt() (-1.05879118406788e-22, 1.05879118406788e-22) 2.11758236813575e-22` |
-| 249 | `N.sqrt() (-0.000000000000000, -0.000000000000000) 0.000000000000000` | `N.sqrt() (-1.05879118406788e-22, 1.05879118406788e-22) 2.11758236813575e-22` |
 | 290 | `sin(1)**2+cos(1)**2 in RIF(1) False` | `sin(1)**2+cos(1)**2 in RIF(1) True` |
 | 300 | `bool(RIF(3,4)==pi) TypeError` | `bool(RIF(3,4)==pi) False` |
 | 301 | `bool(RIF(3,4)!=pi) TypeError` | `bool(RIF(3,4)!=pi) False` |

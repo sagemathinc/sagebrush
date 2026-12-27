@@ -34,15 +34,19 @@ export const loader: {
   cached?: (module: any, name?: string) => void;
   // A module file found on sys.path, about to run (raises to refuse it: web/worker.ts, the notebook's import rule).
   admit?: (name: string, file: string, source: string) => void;
-  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: boolean }) => any;
+  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: number; topAwait?: boolean; noImpliedDedent?: boolean; expression?: boolean }) => any;
+  /** The names a class body that begins on a line of a script binds, or those local to (or free in) the functions,
+   * lambdas and comprehensions that begin there; null if the script can't be read. */
+  localNames: (script: { lines: string[]; sage?: boolean; future?: number }, line: number, inClass: boolean) => Set<string> | null;
   graded: (name: string, m: any) => void;
-  astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => any;
+  astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number, barry?: boolean, noImpliedDedent?: boolean) => any;
   resource: (path: string) => string | null;
   resourceNames: (dir: string) => string[] | null;
   nsPath: (m: any) => any;
 } = {
   load: () => null,
   exec: () => null,
+  localNames: () => new Set(),
   graded: () => {},
   astTree: () => null,
   resource: () => null,
@@ -344,9 +348,9 @@ newBuiltinModule("_pyjs_import", (m) => {
 // lib/ast.py's parser: CPython's AST of a str source, each node a tuple (its class name, a dict of its fields and
 // positions), or the SyntaxError compile() gives
 newBuiltinModule("_pyjs_ast", (m) => {
-  m.tree = builtin((src: any, filename: any, mode: any, version: any) => {
-    if (typeof src !== "string" || typeof filename !== "string" || typeof version !== "number" || !["exec", "eval", "single", "func_type"].includes(mode)) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec', 'eval', 'single' or 'func_type', feature_version: int)");
-    return loader.astTree(src, filename, mode, version < 0 ? undefined : version);
+  m.tree = builtin((src: any, filename: any, mode: any, version: any, barry: any = false, noImpliedDedent: any = false) => {
+    if (typeof src !== "string" || typeof filename !== "string" || typeof version !== "number" || !["exec", "eval", "single", "func_type"].includes(mode)) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec', 'eval', 'single' or 'func_type', feature_version: int, barry_as_FLUFL=False, dont_imply_dedent=False)");
+    return loader.astTree(src, filename, mode, version < 0 ? undefined : version, barry === true, noImpliedDedent === true);
   }, "tree");
   // (the str that compile() reads a bytes source as: its BOM, coding declaration or UTF-8, and their SyntaxErrors)
   m.source = builtin((src: any, filename: any) => {
