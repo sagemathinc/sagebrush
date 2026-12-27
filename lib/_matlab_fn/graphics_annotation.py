@@ -119,6 +119,9 @@ class AnnotationPane(_p.GObj):
         self.parent = fig
         fig.annotations = self
 
+    def PARENTS(self):
+        return ()
+
     def set_parent(self, new):
         raise _err("Parent: an annotation pane stays in its figure.")
 
@@ -146,6 +149,9 @@ class Shape(_p.GObj):
 
     def place(self):
         return {"Position": _p._colvec([0.3, 0.3, 0.1, 0.1]), "Units": _c("normalized")}
+
+    def PARENTS(self):
+        return (AnnotationPane,)
 
     def set_parent(self, new):
         if new is not self.parent:
