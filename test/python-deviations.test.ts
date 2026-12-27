@@ -424,3 +424,29 @@ test("Matplotlib: an axis shared after bars were drawn keeps their categories; l
     "[[2.0, 0.0], [0.0, 1.0]] BCA BCA",
   ].join("\n"));
 });
+
+test("Matplotlib: an axis shared after a layout or a draw: automatic limits hold the lines placed anew, limits set by hand stay", () => {
+  const out = run([
+    "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
+    "at = lambda l, c: [float(v) for v in getattr(l, 'get_%sdata' % c)(orig=False)]",
+    "def show(tag, c, ls, *axs):",
+    "    axs[0].figure.canvas.draw(); print(tag, [at(l, c) for l in ls], *sorted({tuple(round(float(v), 3) for v in getattr(x, 'get_%slim' % c)()) for x in axs}))",
+    "for k, before in enumerate((lambda f: None, lambda f: f.tight_layout(), lambda f: f.canvas.draw())):",
+    "    f, (a, b) = plt.subplots(1, 2); l, = a.plot(['A','B'], [1,2]); b.bar(['C','D'], [3,4]); before(f); b.sharex(a); show('bar', 'x', [l], a, b)",
+    "    f, (a, b) = plt.subplots(1, 2); l, = a.plot(['A','B'], [1,2]); m, = b.plot(['C','D'], [3,4]); before(f); b.sharex(a); show('two', 'x', [l, m], a, b)",
+    "    f, (a, b) = plt.subplots(1, 2); l, = a.plot([1,2], ['A','B']); b.barh(['C','D'], [3,4]); before(f); b.sharey(a); show('sharey', 'y', [l], a, b)",
+    "    f, ax = plt.subplots(1, 3); ls = [x.plot(list(s), [1,2])[0] for x, s in zip(ax, ('AB', 'CD', 'EA'))]; before(f); ax[1].sharex(ax[0]); before(f); ax[2].sharex(ax[1]); show('three', 'x', ls, *ax)",
+    "    f, (a, b) = plt.subplots(1, 2); t = a.twinx(); l, = a.plot(['A','B'], [1,2]); n, = t.plot(['Q','B'], [5,6]); m, = b.plot(['C','D'], [3,4]); before(f); b.sharex(a); show('twinx', 'x', [l, n, m], a, b, t)",
+    "    f, (a, b) = plt.subplots(1, 2); l, = a.plot(['A','B'], [1,2]); a.set_xlim(-2, 7); m, = b.plot(['C','D'], [3,4]); before(f); b.sharex(a); show('set', 'x', [l, m], a, b)",
+    "    plt.close('all')",
+  ].join("\n"));
+  const rows = [
+    "bar [[2.0, 3.0]] (-0.57, 3.17)",
+    "two [[0.0, 1.0], [2.0, 3.0]] (-0.15, 3.15)",
+    "sharey [[2.0, 3.0]] (-0.57, 3.17)",
+    "three [[0.0, 1.0], [2.0, 3.0], [4.0, 0.0]] (-0.2, 4.2)",
+    "twinx [[0.0, 1.0], [2.0, 1.0], [3.0, 4.0]] (-0.2, 4.2)",
+    "set [[0.0, 1.0], [2.0, 3.0]] (-2.0, 7.0)",
+  ];
+  assert.equal(out, [...rows, ...rows, ...rows].join("\n"));
+});

@@ -656,6 +656,7 @@ list there is stays and new categories come after it.
 | `a.plot(['A','B'], [1,2]); b.plot(['B','C'], [1,2]); b.sharex(a)` | ticks A, B: b's points over them | ticks A, B, C, b's line at B and C |
 
 Where bars or points were drawn by strings on both axes before they are joined, the places are as Matplotlib's.
+Where a line moves, automatic limits are computed again, also after a layout or a draw; limits set by hand stay.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.

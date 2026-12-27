@@ -309,6 +309,9 @@ def _place_lines(ax, a, cats):
         _more(cats, names)
         at = {v: float(i) for i, v in enumerate(cats)}
         xs = [at[v] for v in names]
+        if xs != np.asarray(p.__dict__.get(a + "s", ())).ravel().tolist():
+            # (moved: automatic limits are made again, those set by hand stay)
+            ax._request(a)
         for k in a + "s", "_%sdata" % a, "_%sgiven" % a:
             if k in p.__dict__:
                 setattr(p, k, list(xs))
