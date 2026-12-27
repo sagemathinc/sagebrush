@@ -423,7 +423,7 @@ def _to_s(v):
         t, r = Expression(_sym_s(v.variable_name())), Expression("n0/1;")
         for i, c in enumerate(v._c):
             if c != 0:
-                r = r + _expr(c) * t ** i
+                r = r + (SR_parent(c) if type(c).__name__ in ("MPolynomial", "MFraction") else _expr(c)) * t ** i
         return r._s
     sr = getattr(v, "_symbolic_", None)
     if sr is not None:

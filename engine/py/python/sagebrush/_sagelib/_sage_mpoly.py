@@ -1837,6 +1837,23 @@ def _symbolic(f, o):
         return None
 
 
+def _relation(f, o, op):
+    """The symbolic relation f op o of a polynomial or a fraction f and an expression o, as Sage writes it; None for
+    another o, over SR, and where f has no image in SR (characteristic p).
+
+    EXAMPLES::
+
+        sage: x, y = QQ['x,y'].gens(); z = var('z')
+        sage: x == z, x/y != z/2, 1/x < z, bool(1/x == 1/SR.var('x')), GF(7)['x,y'].gen() == z
+        (x == z, x/y != 1/2*z, (1/x) < z, True, False)
+    """
+    if type(o).__name__ != "Expression":
+        return None
+    R = (f._num if isinstance(f, MFraction) else f)._ring
+    t = None if R._base is _sa().SR else _symbolic(f, o)
+    return None if t is None else t[0]._rel(op, t[1])
+
+
 def _with_number(f, o, strict=False):
     """_operands for a number o."""
     R, o = f._ring, _of_field(o)
@@ -2924,6 +2941,9 @@ class MPolynomial:
                     r = _sage_rpoly.equals_number(self._constant_first(), o, univariate=False)
                     if r is not None:
                         return r
+            r = _relation(self, o, "==")
+            if r is not None:
+                return r
             t = self._pair(o, "==")
             if not t:
                 return NotImplemented if t is None else False
@@ -2944,6 +2964,9 @@ class MPolynomial:
                 yield c
 
     def __ne__(self, o):
+        r = _relation(self, o, "!=")
+        if r is not None:
+            return r
         r = self.__eq__(o)
         return r if r is NotImplemented else not r
 
@@ -2967,24 +2990,36 @@ class MPolynomial:
     def __lt__(self, o):
         if hasattr(o, "_up"):
             return NotImplemented  # (an ideal of a quotient ring)
+        r = _relation(self, o, "<")
+        if r is not None:
+            return r
         t = self._pair(o, "<")
         return NotImplemented if t is None else _ordered(t[0], "<", t[1])
 
     def __le__(self, o):
         if hasattr(o, "_up"):
             return NotImplemented  # (an ideal of a quotient ring)
+        r = _relation(self, o, "<=")
+        if r is not None:
+            return r
         t = self._pair(o, "<=")
         return NotImplemented if t is None else _ordered(t[0], "<=", t[1])
 
     def __gt__(self, o):
         if hasattr(o, "_up"):
             return NotImplemented  # (an ideal of a quotient ring)
+        r = _relation(self, o, ">")
+        if r is not None:
+            return r
         t = self._pair(o, ">")
         return NotImplemented if t is None else _ordered(t[0], ">", t[1])
 
     def __ge__(self, o):
         if hasattr(o, "_up"):
             return NotImplemented  # (an ideal of a quotient ring)
+        r = _relation(self, o, ">=")
+        if r is not None:
+            return r
         t = self._pair(o, ">=")
         return NotImplemented if t is None else _ordered(t[0], ">=", t[1])
 
@@ -6628,6 +6663,9 @@ class MFraction:
             return o.__eq__(self)  # (not o == self: without a common ring that asks here again)
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
             return o == self
+        r = _relation(self, o, "==")
+        if r is not None:
+            return r
         try:
             t = self._pair(o, "==")
         except TypeError:
@@ -6648,22 +6686,37 @@ class MFraction:
     def __ne__(self, o):
         if _over_symbols(o):
             return _frac_more()._symbolic_compared(self, o, ne=True)
+        r = _relation(self, o, "!=")
+        if r is not None:
+            return r
         r = self.__eq__(o)
         return r if r is NotImplemented else not r
 
     def __lt__(self, o):
+        r = _relation(self, o, "<")
+        if r is not None:
+            return r
         t = self._pair(o, "<")
         return NotImplemented if t is None else _ordered(t[0], "<", t[1])
 
     def __le__(self, o):
+        r = _relation(self, o, "<=")
+        if r is not None:
+            return r
         t = self._pair(o, "<=")
         return NotImplemented if t is None else _ordered(t[0], "<=", t[1])
 
     def __gt__(self, o):
+        r = _relation(self, o, ">")
+        if r is not None:
+            return r
         t = self._pair(o, ">")
         return NotImplemented if t is None else _ordered(t[0], ">", t[1])
 
     def __ge__(self, o):
+        r = _relation(self, o, ">=")
+        if r is not None:
+            return r
         t = self._pair(o, ">=")
         return NotImplemented if t is None else _ordered(t[0], ">=", t[1])
 

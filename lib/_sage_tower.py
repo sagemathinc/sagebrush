@@ -583,7 +583,10 @@ class _TowerPolynomial:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
-        if type(other) is _TowerPolynomial and self._ring._symbolic != other._ring._symbolic:
+        if other is None:
+            return False
+        if type(other).__name__ == "Expression" and not self._ring._symbolic and not self._ring.characteristic() or (
+                type(other) is _TowerPolynomial and self._ring._symbolic != other._ring._symbolic):
             return self._order(other, _parents._op.eq)
         if self._ring._symbolic and _parents._is_a(other, _parents._POLYNOMIALS) and (
                 not isinstance(other, _TowerPolynomial) or other._ring is self._ring):
@@ -628,6 +631,8 @@ class _TowerPolynomial:
             return False
 
     def __ne__(self, other):
+        if type(other).__name__ == "Expression" and not self._ring._symbolic and not self._ring.characteristic():
+            return self._order(other, _parents._op.ne)
         if self._ring._symbolic and _parents._is_a(other, _parents._POLYNOMIALS) and (
                 not isinstance(other, _TowerPolynomial) or other._ring is self._ring):
             return self._order(other, _parents._op.ne)
