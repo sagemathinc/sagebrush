@@ -1140,6 +1140,8 @@ export class VolumeSync {
     const { snapshot } = base, unanswered = this.journal.unanswered(base), sure = [...files].filter(([p, sha]) => !unanswered.has(p) && base.files[p] === sha && local.get(p) === sha && !by.has(p) && known(p).every((x) => x === sha)
       && !(p in (base.owed ?? {})) && !(p in (base.unread ?? {})) && !base.twins?.includes(p));
     if (sure.length === 0) return [];
+    // (until the record is kept: one that couldn't be is followed by none, before a sync has put it right)
+    this.rested = false;
     this.from = base.generation;
     // (nor does the journal say more of them than the record: their contents, which it may know, aren't missed from now on)
     this.journal.leave(base, sure.map(([p]) => p));
@@ -1153,6 +1155,7 @@ export class VolumeSync {
       this.saveBase({ ...base, files: next }, () => {});
       await this.record.kept();
     }
+    this.rested = true;
     return sure.filter((_, i) => gone[i]).map(([p]) => p);
   }
 
@@ -1353,7 +1356,7 @@ export class VolumeSync {
         if (sha === null) delete files[p];
         else files[p] = isToken(sha) ? tokenOf({ at: p, v: landed.sent.snapshot }) : sha;
       }
-      const left = await this.stamp(landed.sent, were, marked.agree);
+      const left = await this.stamp(landed.sent, were, marked.agree ? undefined : landed.since);
       base = { ...base, generation: (base?.generation ?? 0) + 1, snapshot: landed.sent.snapshot, time: landed.time, files, away: base?.away?.filter((p) => !(p in landed.sent.files)), cloud: marked.agree ? undefined : UNSURE };
       try {
         this.saveBase(base, (b) => journal.landed(b));
@@ -2015,6 +2018,9 @@ export class VolumeSync {
         twins.delete(p);
         delete unread[p];
         if (ours.has(p)) continue; // (changed here, removed there: ours is pushed again)
+        // (removed by a commit of ours that no answer came for, and that isn't found among the last ones: here now, it was
+        //  put back since, and is the person's)
+        if (local.has(p) && journal.sent.some((c) => c.on === (base?.snapshot ?? null) && c.files[p] === null)) { ours.set(p, local.get(p)!); continue; }
         // (one listed without its contents has nothing to put in Trash: it goes, once the record is without it)
         if (isToken(local.get(p))) { drop.push(p); continue; }
         const was = known(p).filter((x) => x !== null);
@@ -2313,13 +2319,14 @@ export class VolumeSync {
   }
   /** `sent` is the volume's: each entry that it moved is at its new path there now, and what stood for a path it removed or
    *  wrote over doesn't any more. Returns the marks as they were whose entry stands for another path now.
-   *  `sure`: the marks are those the record follows, none of them of a snapshot later than `sent`. Where they may be, the
-   *  volume is listed again, which finds those that stand for nothing. */
-  private async stamp(sent: Sent, marks?: Marked[], sure = true): Promise<Pick<Mark, "at" | "v">[]> {
+   *  `since`: the snapshots later than `sent`, where the marks may not be those the record follows: one of such a snapshot was
+   *  listed after `sent`, which says nothing of it. Any other says what the volume had before; left as it is, a file put back
+   *  from Trash meanwhile would be taken for one deleted elsewhere. */
+  private async stamp(sent: Sent, marks?: Marked[], since?: ReadonlySet<string>): Promise<Pick<Mark, "at" | "v">[]> {
     const left: Pick<Mark, "at" | "v">[] = [];
     // (one whose contents were fetched, or that was moved, in between: looked at anew)
     for (let tries = 0; tries < FILE_TRIES && this.files.mark; tries++) {
-      const all = (tries === 0 && marks) || (await this.marks()), changes = this.stamps(sent, all, sure, left);
+      const all = (tries === 0 && marks) || (await this.marks()), changes = this.stamps(sent, all, since, left);
       // (another entry may stand there: the same file listed twice, one of them put back from Trash)
       const stands = (m: Mark) => all.some((x) => !x.trashed && x.path === m.at && x.mark.at === m.at && !changes.some((c) => c.was === x && c.mark?.at !== m.at));
       const done = changes.length ? await this.files.mark(changes) : [];
@@ -2334,7 +2341,7 @@ export class VolumeSync {
   private apartFrom(left: Pick<Mark, "at" | "v">[], agreed: Record<string, string>) {
     for (const m of left) if (agreed[m.at] === tokenOf(m)) this.moved(m.at, tokenOf(m), null, true);
   }
-  private stamps(sent: Sent, marks: Marked[], sure: boolean, left: Pick<Mark, "at" | "v">[]) {
+  private stamps(sent: Sent, marks: Marked[], since: ReadonlySet<string> | undefined, left: Pick<Mark, "at" | "v">[]) {
     const changes: { was: Marked; mark: Mark | null }[] = [], done = new Set<Marked>();
     for (const [p, sha] of Object.entries(sent.files)) {
       if (!isToken(sha)) continue;
@@ -2350,9 +2357,8 @@ export class VolumeSync {
       changes.push({ was, mark: { ...mark, at: p, v: sent.snapshot } });
     }
     // (one whose contents were fetched is a file like any other: the record says what was sent of it. Those of `sent` itself
-    //  were said before a page was closed in the middle of this. Not sure of the others: only one that was sent as deleted, and
-    //  is listed there: put back since)
-    for (const was of marks) if (!done.has(was) && !was.mark.out && was.mark.v !== sent.snapshot && was.mark.at in sent.files && (sure || (sent.files[was.mark.at] === null && !was.trashed && was.path === was.mark.at))) changes.push({ was, mark: was.mark.sha === undefined ? { ...was.mark, out: true } : null });
+    //  were said before a page was closed in the middle of this)
+    for (const was of marks) if (!done.has(was) && !was.mark.out && was.mark.v !== sent.snapshot && !since?.has(was.mark.v) && was.mark.at in sent.files) changes.push({ was, mark: was.mark.sha === undefined ? { ...was.mark, out: true } : null });
     return changes;
   }
   /** What the volume has at a mark's path isn't what the mark says any more: it stands for that path no longer. (`of`: only
@@ -2458,14 +2464,16 @@ export class VolumeSync {
     return false;
   }
 
-  /** The commit of ours, made on `on` and never answered, that HEAD is or follows, and its time; or null. */
-  private async landed(head: Snapshot, on: string | null): Promise<{ sent: Sent; time: number } | null> {
+  /** The commit of ours, made on `on` and never answered, that HEAD is or follows, its time, and the snapshots since; or null. */
+  private async landed(head: Snapshot, on: string | null): Promise<{ sent: Sent; time: number; since: Set<string> } | null> {
     const sent = this.journal.sent.filter((c) => c.on === on);
     if (sent.length === 0) return null;
+    const since = new Set<string>();
     let at = head;
     for (let n = 0; n <= ANCESTORS; n++) { // (HEAD itself, then its ancestors)
       const found = sent.find((c) => c.snapshot === at.id);
-      if (found) return { sent: found, time: at.time_ms };
+      if (found) return { sent: found, time: at.time_ms, since };
+      since.add(at.id);
       if (!at.parent || at.parent === on) return null;
       try {
         at = await this.repo!.snapshot(at.parent, this.fetch);

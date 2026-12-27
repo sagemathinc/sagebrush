@@ -640,13 +640,16 @@ const CASES = {
   },
   "contents are to go, and the record that says so can't be kept: they stay": async ({ a, b, state }) => {
     await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync();
-    const { record } = a.vs, sha = a.ws.entries.get("/x").sha256;
+    const { record } = a.vs, sha = a.ws.entries.get("/x").sha256, other = new Map([["y", a.ws.entries.get("/y").sha256]]);
     record.kept = async () => { throw new Error("no room"); };
-    const said = await a.vs.letGo(new Map([["x", sha]])).then(() => false, () => true);
+    const old = new Map(a.map), said = await a.vs.letGo(new Map([["x", sha]])).then(() => false, () => true);
     delete record.kept;
+    a.map.clear(); for (const [k, v] of old) a.map.set(k, v); // (what is in the store is what was there)
     if (!a.ws.entries.get("/x").bytes) return "they went";
     if (!said) return "nothing says so";
+    if ((await a.vs.letGo(other)).length) return "others go before a sync has put the record right";
     await a.sync(), await b.sync(), await a.sync();
+    if ((await a.vs.letGo(other)).join() !== "y") return "none go after it either";
     return state({ x: "one", y: "two" });
   },
   "two files that aren't here are moved and sent, and the contents of one come in just then": async ({ a, b, state }) => {
@@ -658,6 +661,31 @@ const CASES = {
     if (a.ws.entries.get("/v").cloud?.out) return "its mark is out";
     await b.sync(), await a.sync();
     return state({ v: "one", w: "two" });
+  },
+  ...Object.fromEntries([["", async () => {}, async () => {}, 0], [", another file sent between that and their contents let go of", async (a) => { await a.make("z", "three"), await a.sync(); }, async () => {}, 0],
+    [", which is fetched", async () => {}, async (a) => { const e = a.ws.entries.get("/x"); await a.ws.install(e.ident, e.cloud, enc.encode("one")); }, 0], [", many others sent since", async () => {}, async () => {}, 40]].map(([what, between, then, many]) =>
+    ["two files that aren't here are deleted, no answer comes for that, and one is put back, the other gone from Trash" + what, async ({ a, b, state, client }) => {
+      await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("x"), await a.letGo("y");
+      await between(a);
+      const t = await a.ws.remove("/x"), { commit } = client;
+      await a.ws.remove("/y");
+      client.commit = async (...args) => { client.commit = commit; await commit(...args); throw new Error("no answer"); };
+      await a.vs.sync();
+      if (client.commit !== commit) return "nothing was sent";
+      await a.ws.restore(t.path), await a.ws.emptyTrash();
+      await then(a);
+      for (let i = 0; i < many; i++) await (i ? b.ws.write("/w", enc.encode("four " + i)) : b.make("w", "four 0")), await b.sync();
+      await a.sync(), await b.sync(), await a.sync();
+      return state({ x: "one", ...(what.includes("another file") ? { z: "three" } : {}), ...(many ? { w: "four " + (many - 1) } : {}) });
+    }])),
+  "a file is deleted, no answer comes for that, it is put back, and many others are sent since: its contents stay": async ({ a, b, state, client }) => {
+    await a.make("x", "one"), await a.sync(), await b.sync();
+    const t = await a.ws.remove("/x"), { commit } = client;
+    client.commit = async (...args) => { client.commit = commit; await commit(...args); throw new Error("no answer"); };
+    await a.vs.sync(), await a.ws.restore(t.path);
+    for (let i = 0; i < 40; i++) await (i ? b.ws.write("/w", enc.encode("four " + i)) : b.make("w", "four 0")), await b.sync();
+    await a.sync(), await b.sync();
+    return state({ x: "one", w: "four 39" });
   },
   "the record is the one from before an answer that never came, and the list has a later version": async ({ a, b, state, client }) => {
     await a.make("x", "one"), await a.sync(), await b.sync(), await a.ws.write("/x", enc.encode("two"));
