@@ -12,7 +12,8 @@ import { mountSpaceView } from "./space-view";
 import { uiNext } from "./ui-flag";
 import { openAddress } from "./addresses";
 import { $, esc, toast, toastKept } from "./dom";
-import { askFrame, mountFile, mountTexFrame } from "./files";
+import { askFrame, mountFile } from "./files";
+import { browserLocation } from "../../workspace/location-browser";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
 import { offerLeft } from "./location-file";
@@ -33,7 +34,7 @@ function browserHead(path: string, place: string | (() => string) = hereName) {
 // (a file open as My files comes on, or goes)
 let called = hereName();
 onMyFiles(() => { if (called !== (called = hereName())) nameHeads(); });
-import { agentCellsByPath, filesWait, hosts, pairing, workspace } from "./state";
+import { agentCellsByPath, filesWait, hosts, workspace } from "./state";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -220,20 +221,16 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
   }
   // (a .tex, in a build with the LaTeX editor's page (on wherever it is built): that
   //  page in a frame, embedded (web/latex page.ts's embed): Run, the PDF, comments and its leave guard, as on the LaTeX
-  //  page; mountTexFrame. Elsewhere (the CLI's page) the editor itself, in mountFile)
+  //  page: mountPlaceTexFrame. Elsewhere (the CLI's page) the editor itself, in mountFile)
   if (a.path && workspace && __SB_LATEX__ && /\.tex$/i.test(a.path)) {
     const head = browserHead(a.path)?.head ?? document.createElement("div"), body = document.createElement("div");
     if (!head.classList.contains("place-head")) { head.className = "file-path"; head.append(a.path); }
     body.className = "file-body";
     h.el.replaceChildren(head, body);
-    // (the next UI: as a place's .tex, as the prototype has its own files: the source and the PDF side by side, beside a
-    //  chat as in Home, the place mode's File menu, no Terminal button. The classic UI: the workspace's page, the source
-    //  and the PDF side by side in Home, at full width)
-    // (…but one the connected agent made (created, or built) in this chat: the workspace's page there too, side by side,
-    //  as only that one asks the pairing whether it may run once by itself: workspace/agent-made-tex.ts)
-    const p = pairing, agents = !!a.turn_id && p?.state === "granted" && [p.created, p.built].some((c) => c?.kind === "file" && c.path === a.path);
-    const loc = uiNext() && !agents ? locations().find((l) => l.id === "browser") : undefined;
-    const f = loc ? mountPlaceTexFrame(body, { loc, path: a.path, address: placeAddress(loc, a.path) ?? a.path, edited: () => pinHost(h, a) }) : mountTexFrame(a.path, body, threadId === FILES.id || uiNext());
+    // (as a place's .tex: the source and the PDF side by side, the place mode's File menu; the file by its own id. One the
+    //  connected agent made (created, or built) runs once by itself: the editor asks the pairing, workspace/agent-made-tex.ts)
+    const ws = workspace, path = a.path, loc = locations().find((l) => l.id === "browser") ?? browserLocation(ws, "This browser");
+    const f = mountPlaceTexFrame(body, { loc, path, address: placeAddress(loc, path) ?? path, edited: () => pinHost(h, a), ws });
     h.copy = f.text;
     h.settle = f.settle;
     h.stay = f.stay;
