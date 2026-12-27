@@ -5367,10 +5367,12 @@ def _divided_quietly(r, n):
 def _divided(r, n):
     # (NumPy's true_divide(r, n, out=r, casting='unsafe'), or r.dtype.type(r / n) for a scalar: the quotient in the
     # loop both resolve to (a float32 sum by an intp count in float64), converted back to r's dtype)
+    # (complex64 by an int count: divided in complex128, as by NumPy's intp. Its own loop multiplies by a rounded
+    # reciprocal, and 5/3 would be 1.6666667)
     if isinstance(r, ndarray):
         if _fp_watch and r.dtype.kind in "fc":
             return true_divide(r, asarray(n), out=r, casting="unsafe")
-        r[...] = r / n
+        r[...] = r / (intp(n) if type(n) is int and r.dtype.char == "F" else n)
         return r
     if _fp_watch and type(r) in (float32, complex64):
         # (NumPy divides in double precision, then casts: the errors are the cast's)
@@ -5384,7 +5386,7 @@ def _divided(r, n):
         # divisor (an array of counts, a ddof-derived number) takes the general path)
         return float64(float.__truediv__(r, n))
     # (converted as an array cast converts: a NaN quotient (an empty slice's) into an integer dtype is NumPy's value)
-    q = r / n
+    q = r / (intp(n) if type(r) is complex64 and type(n) is int else n)
     # Keep the division above for its warnings and errstate. A zero sum over
     # zero elements produces a negative quiet NaN in NumPy's float64 loop.
     # JS can lose the sign when the quotient passes through an array.
