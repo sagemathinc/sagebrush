@@ -11,7 +11,7 @@ import { NB_HISTORY_HOOK, type AuthoredHistory, type Workspace } from "../worksp
 import type { Author } from "../workspace/author";
 import { imageFolder, saveImage } from "../workspace/image-store";
 import { canonical, cellForm, preflight, type NotebookEdit } from "../workspace/notebook-edit";
-import { docValue, ENVELOPE } from "../workspace/notebook-form";
+import { ENVELOPE, showsRecord } from "../workspace/notebook-form";
 import type { Kept, PageRun } from "../workspace/run-verbs";
 import type { NotebookChrome } from "./notebook-chrome";
 import { type DownloadFile, type Whole, wholeNotebook } from "./notebook-whole";
@@ -184,17 +184,8 @@ const GONE = Symbol("gone");
 // field the store adds (sync's journal: the versions a record is) is never taken for an unsaved change): left out when
 // "is this what the store has" is asked, and when content is kept as a copy. Everything else is the content: the mode,
 // the document's metadata (seed, autorun, ...) and each cell whole (its metadata, attachments, outputs, counts and
-// times), compared in the form the notebook keeps it (docValue: its key order and a cell's stored form don't matter).
+// times), compared in the form the notebook keeps it (showsRecord: its key order and a cell's stored form don't matter).
 const contentOf = (doc: any) => Object.fromEntries(Object.entries(doc ?? {}).filter(([k]) => !ENVELOPE.includes(k)));
-// (what the editor shows of a record isn't always the record, with nothing changed: a document with no cells is shown
-// with one blank cell it doesn't have (web/notebook/notebook.js load), and a cell's text is held in a textarea, which
-// has "\n" for every "\r\n" and "\r". Neither is a change to keep a copy of, #21857)
-const BLANK = canonical(cellForm({}));
-const lineEnds = (rec: any) => ({ ...rec, cells: rec.cells.map((c: any) => (typeof c?.code === "string" ? { ...c, code: c.code.replace(/\r\n?/g, "\n") } : c)) });
-const shownFor = (rec: any, snap: any) =>
-  rec.cells.length === 0 && snap.cells.length === 1 && canonical(cellForm({ ...snap.cells[0], id: undefined })) === BLANK ? { ...snap, cells: [] } : snap;
-const sameContent = (rec: any, snap: any) => docValue(rec) === docValue(snap) ||
-  (Array.isArray(rec?.cells) && Array.isArray(snap?.cells) && docValue(lineEnds(rec)) === docValue(shownFor(rec, snap)));
 
 /** What a page adds around the notebook (the next UI, page landing N4): the notebook page's toolbar and its line
  *  (notebook-chrome.ts), above it, wired once it's attached; and a reactive notebook (a Run reruns what depends on it). */
@@ -310,7 +301,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       }
       // (let go: moved, removed or replaced elsewhere, or a close that couldn't keep it: what the store has decides)
       const snap = comp.snapshot(), rec = await stored().catch(() => null);
-      return (!!rec && sameContent(rec, snap)) || (!!copied && sameContent(copied, snap));
+      return (!!rec && showsRecord(rec, snap)) || (!!copied && showsRecord(copied, snap));
     },
     release() {
       // (one at a time: a Close, a thread switch and a Try again share the one under way)
@@ -743,11 +734,11 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     bound = false;
     // (3) is the content shown what the store has, all of it (ART-C2a r4)? (a save may have been refused with a
     // resolved "not saved", the pane may have let go with an edit pending, a save may still be waiting): if not, it
-    // is kept as a copy first, whole
+    // is kept as a copy first, whole (not a second time what Save as a copy… kept already)
     const snap = comp.snapshot();
     const mayKeep = !onlyEdits || unsaved;
     const rec = mayKeep ? await stored().catch(() => undefined) : undefined;
-    if (mayKeep && (!rec || !sameContent(rec, snap))) {
+    if (mayKeep && (!rec || !showsRecord(rec, snap)) && !(copied && showsRecord(copied, snap))) {
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), CLOSE_COPY_MS);
       try {
@@ -928,10 +919,11 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       say("Saving…");
     });
     // (a save the store refused: shown as it says; if the workspace's fence moved (a reset, sync), the pane lets go)
-    comp.on("saved", (t: unknown) => {
+    comp.on("saved", (t: unknown, info?: { more?: boolean }) => {
       if (!owned()) return;
       const refused = typeof t === "string" && t.startsWith("not saved");
-      if (!refused) unsaved = touched = false;
+      // (a save of what was there before something typed since: that is still to be saved)
+      if (!refused && !info?.more) unsaved = touched = false;
       last = refused ? (t as string) : "Saved";
       say(last);
       // (not while closing: the close says what became of it)

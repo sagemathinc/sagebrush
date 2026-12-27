@@ -32,7 +32,7 @@ try {
     // (what the pane takes from the site's own bundles, below)
     `export * from ${J(join(web, "notebook/history.js"))};`,
     `export { journalClasses, pageControls } from ${J(join(web, "notebook/journal.js"))};`,
-    `export { toIpynb } from ${J(join(web, "notebook/ipynb.js"))};`,
+    `export { fromFile, toIpynb } from ${J(join(web, "notebook/ipynb.js"))};`,
     `export { IdbStore, IdbPatchStore, openHistoryDb } from ${J(join(web, "workspace/index.ts"))};`,
     `export * as W from ${J(join(web, "workspace/index.ts"))};`,
     `export * as N from ${J(join(web, "notebook/journal.js"))};`,
@@ -71,6 +71,8 @@ try {
   const off = await ev("window.runCloseOff()", 60000), os = off?.saved, or = off?.refused;
   check(os?.marked && !os.writer && os.closed && J(os.codes) === J(["x = 2"]) && os.files.length === 1 && os.said.length === 0, "saved without sync's journal, a change its autosave stored, then closed: no copy kept beside it (#22281)", off);
   check(or?.marked && or.closed && J(or.codes) === J(["x = 3"]) && or.files.length === 2 && J(or.copy) === J([["code", "x = 4"]]) && !or.copyMarked && or.said.length > 0, "the same, a later change's save refused, closed: that change kept as a copy, without the store's own mark", or);
+  const oo = off?.overlapped;
+  check(oo?.closed && J(oo.codes) === J(["x = 1"]) && oo.files.length === 2 && J(oo.copy) === J([["code", "x = 2"]]) && oo.said.some((t) => /kept as/.test(t)), "typed again while a save is under way, then closed, the later save refused: what was typed last kept as a copy, and said", oo);
   const results = await ev("window.run()", 120000);
   check(Array.isArray(results) && results.length === 5, "five attachment-only edits saved and reloaded", results);
   for (const r of results ?? []) {
@@ -105,6 +107,17 @@ try {
   check(re?.fewer?.reloaded === true, "a revert to the version with x only: a new store's load holds only x", re?.fewer);
   check(re?.lag?.saved === true && re?.lag?.kept === true, "a lagging editor's save of another cell keeps the journal's newer raw attachment", re?.lag);
   check(re?.lag?.reloaded === true, "a lagging editor's save: a new store's load holds the heading and the newer attachment", re?.lag);
+  // (merged by name with what arrives, and the versions of a notebook)
+  const mg = await ev("window.runMerge()", 120000);
+  check(J(mg?.both?.merged) === J([["a\nb", { y: { "text/plain": "y" } }, []]]), "two raw cells merged, the lower one's attachment kept", mg?.both);
+  check(J(mg?.both?.shown?.map((c) => [c[0], Object.keys(c[1] ?? {}).sort()])) === J([["a\nb", ["x", "y"]]]) && J(mg.both.saved.map((c) => [c[0], Object.keys(c[1] ?? {}).sort()])) === J([["a\nb", ["x", "y"]]]), "an attachment added elsewhere to the upper cell before that is saved: both attachments shown and saved", mg?.both);
+  for (const [what, r] of Object.entries(mg?.names ?? {})) check(r.ok && (!r.saved || J(r.saved) === J(r.shown)), `a cell's attachments, ${what}: merged by name`, r);
+  check(Object.keys(mg?.names ?? {}).length === 10, "ten merges by name", mg?.names);
+  const bg = mg?.big;
+  check(bg?.before === true && bg.version === true, "a large integer in a raw cell's JSON attachment: exact in the version its history keeps", bg);
+  check(bg?.back === true && bg.reloaded === true, "the cell cut, then brought back from that version: the integer exact, shown and after a reload", bg);
+  check(bg?.tags === true, "a revert keeps the cell's other metadata, and the integer", bg);
+  check(mg?.order?.said.length === 0 && J(mg.order.has) === J(["x", "y"]) && J(mg.order.reloaded) === J(["x", "y"]), "a revert to the same attachments in another order: saved", mg?.order);
   // (the clipboard and Shift+M, #21932 #21933)
   const cb = await ev("window.runClipboard()", 120000);
   check(cb?.copyTwice?.saved === true && cb.copyTwice.kept === true && cb.copyTwice.ids === 3, "copy a raw cell and paste it twice: three raw cells, each with its own id, each keeping the PNG (autosaved)", cb?.copyTwice);
@@ -139,6 +152,9 @@ try {
   const keptAs = (v, cells) => v?.writer && v.closed && v.files.length === 2 && v.said.length === 1 && J(v.copy) === J(cells);
   check(keptAs(cl?.retyped, [["markdown", ""]]), "a notebook just made, its blank cell made Markdown, the save refused, closed: kept as a copy", cl?.retyped);
   check(cl?.crlf?.writer && cl.crlf.closed && cl.crlf.shown === 2 && cl.crlf.files.length === 1 && cl.crlf.said.length === 0, "a notebook with Windows line endings, closed untouched: no copy kept beside it", cl?.crlf);
+  check(cl?.crlfRaw?.closed && cl.crlfRaw.files.length === 1 && cl.crlfRaw.said.length === 0 && cl.crlfRaw.codes[0] === "One\r\nTwo", "a raw and a code cell with Windows line endings, closed untouched: no copy, the raw text as it was", cl?.crlfRaw);
+  check(cl?.counts?.closed && cl.counts.files.length === 1 && cl.counts.said.length === 0, "counts written otherwise than shown, closed untouched: no copy", cl?.counts);
+  check(cl?.copiedOnce?.closed && cl.copiedOnce.files.filter((f) => /copy/.test(f)).length === 1 && J(cl.copiedOnce.copy) === J([["code", "x = 1"]]), "removed with something typed, kept by Save as a copy…, then closed: one copy", cl?.copiedOnce);
   check(keptAs(cl?.crlfTyped, [["markdown", "One\nTwo"], ["code", "x = 1\ny = 2\nz = 3"]]), "the same, typed in, its save refused, closed: what was typed kept as a copy", cl?.crlfTyped);
   check(keptAs(cl?.emptied, [["code", ""]]), "every cell deleted, the save refused, closed: kept as a copy, and said", cl?.emptied);
   check(errors.length === 0, "no page errors", errors);

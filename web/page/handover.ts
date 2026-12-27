@@ -17,7 +17,7 @@
 // document, another document shown, the takeover failed, no field to type it into, or past the 5000 kept) is counted,
 // and the page says how many input actions weren't applied.
 
-import { docValue, ENVELOPE } from "../workspace/notebook-form";
+import { docValue, ENVELOPE, showsRecord } from "../workspace/notebook-form";
 import { authorOf, type Author } from "../workspace/author";
 /** What the page says of input made while this tab was taking over that wasn't applied (`n` input actions: a key, a
  * paste, a cursor move): not replayed into the document, not a storage failure. */
@@ -434,7 +434,7 @@ export function writerHandover(page: HandoverPage) {
     // (typed here since that save, or a base that isn't the record's revision: a conflict, with what is there now)
     const shown = page.shownDoc!();
     if (shown == null) return end(req, w, { t: "lost", req });
-    if (!sameDoc(shown, rec) || (w.base !== null && rec.rev !== w.base)) return end(req, w, { t: "conflict", req, current: plainDoc(rec) });
+    if (!showsRecord(rec, shown) || (w.base !== null && rec.rev !== w.base)) return end(req, w, { t: "conflict", req, current: plainDoc(rec) });
     // (an agent's write: only while this notebook's TimeTravel is recording, its latest version the notebook as it is
     // now (every save is one under the journal), so the state before the change is kept; else refused, nothing written)
     if (w.author && !(await st.recordingHolds?.(rec).catch(() => false))) return end(req, w, { t: "failed", req, why: "TimeTravel isn't recording this notebook now (paused, or still catching up), so an agent's change to it couldn't be kept in its history" });
@@ -458,7 +458,7 @@ export function writerHandover(page: HandoverPage) {
     // (the whole document shown still the record it got ready on: an output, a count, metadata changed since is a change)
     const shown = page.shownDoc!();
     if (shown == null) return end(req, w, { t: "lost", req });
-    if (!sameDoc(shown, w.rec)) return end(req, w, { t: "conflict", req, current: plainDoc(w.rec) });
+    if (!showsRecord(w.rec, shown)) return end(req, w, { t: "conflict", req, current: plainDoc(w.rec) });
     // (a whole write: the notebook-level fields it doesn't name go, as a write with no holder leaves the record)
     const gone = Object.fromEntries(Object.keys(shown).filter((k) => k !== "cells" && k !== "mode" && !ENVELOPE.includes(k) && !(k in w.doc)).map((k) => [k, undefined]));
     const next = { ...gone, ...w.doc, mode: w.doc.mode ?? w.rec.mode, rev: w.rec.rev };

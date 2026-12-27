@@ -37,6 +37,7 @@
 import { NO_VERSIONS, PatchHistory, createImmerDbCodec, decodePatchId, authoredTooLarge, AUTHORED_PAYLOAD_MAX } from "./patch-history.js";
 export { authoredTooLarge, AUTHORED_PAYLOAD_MAX };
 import { dbMerge3, mergeDbStrings } from "./db-merge3.ts";
+import { attachmentNotes } from "../../src/exact-json.ts";
 import { diffMain, encodePatchId, makeClientId, mergeStrings3, MemoryPatchStore } from "patchflow";
 import { BUNDLE } from "./bundle.js";
 export { NO_VERSIONS, decodePatchId };
@@ -108,8 +109,10 @@ const MODE = { python3: "python", sagemath: "sage", magma: "magma", matlab: "mat
 
 function cellRecord(c, i) {
   // (a Markdown or raw cell's attachments are part of its content: restored with it (raw: #21909))
+  // (and the notes of its numbers that JSON doesn't keep (src/exact-json.ts), which are in its metadata otherwise)
+  const own = (c.type === "markdown" || c.type === "raw") && !!c.attachments, numbers = own ? c.numbers ?? attachmentNotes(c) : null;
   return { type: "cell", id: c.id, pos: i, input: c.code ?? "", cell_type: c.type === "markdown" || c.type === "raw" ? c.type : "code",
-           ...((c.type === "markdown" || c.type === "raw") && c.attachments ? { attachments: c.attachments } : {}) };
+           ...(own ? { attachments: c.attachments } : {}), ...(numbers ? { numbers } : {}) };
 }
 /** A notebook document (web/notebook/types.ts) as records. */
 export function toRecords(doc) {
@@ -132,7 +135,7 @@ export function fromRecords(d) {
   // (by position, then id: cells at one position (two devices' inserts) in one order on every device)
   const cells = d.get({ type: "cell" }).slice().sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((r) => (r.cell_type === "markdown" || r.cell_type === "raw"
-      ? { id: r.id, type: r.cell_type, code: r.input ?? "", ...(r.attachments ? { attachments: r.attachments } : {}) }
+      ? { id: r.id, type: r.cell_type, code: r.input ?? "", ...(r.attachments ? { attachments: r.attachments, ...(r.numbers ? { numbers: r.numbers } : {}) } : {}) }
       : { id: r.id, code: r.input ?? "" }));
   return { mode: MODE[kernel] ?? "python", cells };
 }

@@ -321,6 +321,37 @@ try {
     check(!!stamped.hash && !stamped.twinMarked && one.length === 1 && one[0].cells === 0 && J(two) === J(one) && r2.rev === r.rev && w.ok && vs.length === 2 && vs[1].code === "g = 1  # agent",
       "W13g: an empty Python notebook stamped with no version: its first load makes one, the next writes nothing, and an agent's write is kept", { stamped, one, two, revs: [r.rev, r2.rev], w, vs });
   }
+  // W13h: two agents write the same first cell at once, one from the revision the record has, one from an earlier one: one
+  // is written, the other told of a conflict, though the record holds just what it asked for
+  {
+    const p = "/w13h.ipynb";
+    await create(A, p, nbJson([]));
+    const ref = await refOf(A, p), old = (await read(A, p)).rev;
+    await versionsIn(ref);
+    const r = await read(A, p);
+    // (the second asked for while the first, already the notebook's writer, is about to load it)
+    const both = await A.ev(`(async () => {
+      const put = (base, actor) => window.__sbTestWs.asAgent({ ...${J(AUTHOR)}, actor, label: actor }).write(${J(p)}, ${J(nbJson(["h = 1"]))}, { base }).then(() => "written", (e) => e.code ?? e.message);
+      let second = null;
+      window.__sbTestHeadless = async (s) => { if (s === "load" && !second) { second = put(${old}, "agent:two"); await new Promise((r) => setTimeout(r, 300)); } };
+      try { return [await put(${r.rev}, "agent:one"), await second]; } finally { delete window.__sbTestHeadless; }
+    })()`);
+    const vs = await versionsIn(ref), r2 = await read(A, p);
+    check(r.rev > old && J(both) === J(["written", "conflict"]) && J(codesOf(r2)) === J(["h = 1"]) && vs.filter((v) => v.step === "after").length === 1 && vs.at(-1).label === "agent:one",
+      "W13h: two agents' same first cell at once, one from an earlier revision: one written, the other a conflict", { old, rev: r.rev, both, vs });
+  }
+  // W13i: a notebook with no cells open in another tab, left untouched (it shows one blank cell); and one whose record has
+  // Windows line endings: an agent's write from the revision read is made there; once something is typed there, a conflict
+  for (const [p, first, cells] of [["/w13i.ipynb", "", []], ["/w13i2.ipynb", "a = 1\nb = 2", [{ cell_type: "code", source: "a = 1\r\nb = 2", metadata: {}, outputs: [] }]]]) {
+    await create(A, p, { cells });
+    const ref = await refOf(A, p), B = await tab(`${base}?nb=${ref}`);
+    tabs.push(B);
+    const writer = await B.until(`!!(${NB}.store.journaled && ${NB}.store.writer && ${NB}.store.ready)`, 15000);
+    const r = await read(A, p), there = await shown(B), w = await authored(A, p, nbJson(["i = 1  # agent"]), r.rev), r2 = await read(A, p);
+    const seen = await B.until(`${NB}.snapshot().cells[0]?.code === "i = 1  # agent"`, 10000);
+    check(writer && J(there) === J([first]) && w.ok && J(codesOf(r2)) === J(["i = 1  # agent"]) && seen, `W13i: ${cells.length ? "Windows line endings" : "no cells"}, open and untouched in another tab: an agent's write is made, and shown there`, { writer, there, w, read: codesOf(r2) });
+    await B.close();
+  }
   // W3: the agent's own page shows the notebook (it is its writer)
   {
     const p = "/w3.ipynb";
@@ -834,7 +865,7 @@ try {
     const early = await A.ev(`window.__w.w9c`);
     await resume(B);
     const o = await outcome(A, "w9c", 40000);
-    check(writer && paused && rc0.rev > r.rev && rc0.tag === "person" && rc0.outs === 0 && early === null && o && !o.ok, "W9c: a forged \"wrote\" while the record, at a newer revision, holds the same sources with other outputs: no ok", { paused, rc0, early, o });
+    check(writer && paused && rc0.rev > r.rev && rc0.tag === "person" && rc0.outs === 0 && (early === null || early.code === "conflict") && o && !o.ok, "W9c: a forged \"wrote\" while the record, at a newer revision, holds the same sources with other outputs: no ok", { paused, rc0, early, o });
     await B.ev(`window.__sbTestWritePause = null`);
     await B.close();
   }

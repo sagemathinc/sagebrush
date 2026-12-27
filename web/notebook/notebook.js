@@ -27,7 +27,7 @@ import { safeSvg, RASTER_URL, XLINK_NS } from "../safe-svg.js";
 import { createOutputFrames, PACKAGED_SHELL, OUTPUT_MATH, mathSrcdoc } from "./output-frames.js";
 import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
 import { analysisFromWire } from "../../src/analysis-wire.ts";
-import { withMark } from "../../src/exact-json.ts";
+import { withAttachmentNotes, withMark } from "../../src/exact-json.ts";
 export { safeSvg };
 import { fallbackOf } from "./fallback-kernel.js";
 import { cellId } from "./ipynb.js";
@@ -4670,7 +4670,8 @@ export function createNotebook(root, opts = {}) {
         saveSucceeded(mine, seq);
         landedNow(st);
         if (mine !== shown || store !== st) return;
-        emit("saved", (t && typeof t === "object" ? t.saved : t) ?? "saved");
+        // (`more`: something typed since isn't in this one: a later save of it is asked for, or due)
+        emit("saved", (t && typeof t === "object" ? t.saved : t) ?? "saved", mine.saveSeq > seq || timer > 0 ? { more: true } : undefined);
       }, (e) => {
         // (a file changed since by something else, after a save of it that failed: its store writes nothing over that,
         // whichever save asks, the notebook shown or left; what this one had is kept as a copy, always the same one, before
@@ -5010,6 +5011,21 @@ export function createNotebook(root, opts = {}) {
     }
     return Object.keys(out).length ? out : undefined;
   }
+  // A cell's attachments changed here (`mine`) and elsewhere (`theirs`) since `base`, merged by name: one added, replaced
+  // or taken out on one side only keeps that change; of one replaced on one side and taken out on the other, the replaced
+  // one stays.  `clash`: one name replaced on both, by different ones (theirs is taken: this side's go into a copy)
+  function mergeAttachments3(base, mine, theirs) {
+    if (mine === base || same(mine, theirs) || same(mine, base)) return { attachments: theirs, clash: false };
+    if (same(theirs, base)) return { attachments: mine, clash: false };
+    const out = {};
+    let clash = false;
+    for (const k of new Set([...Object.keys(theirs ?? {}), ...Object.keys(mine ?? {})])) {
+      const own = (a) => (a && Object.hasOwn(a, k) ? a[k] : undefined), b = own(base), m = own(mine), t = own(theirs);
+      const v = same(m, b) || same(m, t) ? t : same(t, b) ? m : t === undefined ? m : m === undefined ? t : (clash = true, t);
+      if (v !== undefined) Object.defineProperty(out, k, { value: v, enumerable: true, configurable: true, writable: true });
+    }
+    return { attachments: Object.keys(out).length ? out : null, clash };
+  }
   // Apply a document changed elsewhere (another tab, a collaborator, an agent):
   // cells are matched by id; what changed is updated in place, so the cell
   // being edited keeps its caret and a running cell its output.  With
@@ -5058,13 +5074,14 @@ export function createNotebook(root, opts = {}) {
     const sameOrder = prior && prior.doc.cells.length === list?.length && prior.doc.cells.every((c, i) => c.id === list[i].id);
     const mine = new Map(cells().map((c) => [c.id, c]));
     let prev = null;
-    for (const rc of list ?? []) {
+    for (let rc of list ?? []) {
       const b = base?.get(rc.id);
       let c = mine.get(rc.id);
+      rc = withAttachmentNotes(rc, c?.metadata); // (a version's, of its history: its attachments' numbers as they were)
       if (!c) {
-        // deleted here and unchanged there: stays deleted (with the merge: unless its input changed there; new outputs
+        // deleted here and unchanged there: stays deleted (with the merge: unless its input or attachments changed there; new outputs
         // alone don't bring a cell back, as in dbMerge3)
-        if (b && b.code === (rc.code ?? "") && (merge || b.outputs === outputKey(rc.outputs ?? []))) { dirty = true; continue; }
+        if (b && b.code === (rc.code ?? "") && same(b.attachments, rc.attachments) && (merge || b.outputs === outputKey(rc.outputs ?? []))) { dirty = true; continue; }
         c = addCell(rc.code ?? "", prev ? { after: prev } : { first: true }, false, rc.type, rc.id);
         fill(c, rc);
         if (c.metadata !== (rc.metadata ?? null)) dirty = true; // (an older page's file text, as below)
@@ -5141,6 +5158,7 @@ export function createNotebook(root, opts = {}) {
       }
       const Rt = rc.code ?? "";
       let textChanged = false, conflictText = null, text = Rt, sel = null;
+      const attached = keepsAttachments(c.type) ? c.attachments : null;
       if (L !== Rt) {
         if (b && b.code === Rt) dirty = true; // changed here only: kept
         else if (b && b.code !== L) { // changed on both sides
@@ -5165,9 +5183,10 @@ export function createNotebook(root, opts = {}) {
       }
       if (c.type === "markdown" || c.type === "raw") {
         const attachments = rc.attachments ?? null;
-        if (prior && b && c.attachments !== b.attachments && JSON.stringify(b.attachments) === JSON.stringify(attachments) &&
-            JSON.stringify(c.attachments ?? null) !== JSON.stringify(attachments)) dirty = true;
-        else c.attachments = attachments;
+        const m = prior && b ? mergeAttachments3(b.attachments, c.attachments, attachments) : { attachments, clash: false };
+        if (m.attachments !== attachments) dirty = true;
+        if (m.clash) { dirty = true; conflictText ??= L; }
+        c.attachments = m.attachments;
         if (c.type === "markdown" && textChanged && c.el.classList.contains("rendered")) renderMd(c);
       } else if (c.type === "code" && !c.el.classList.contains("running") && !c.el.classList.contains("queued")) {
         const lo = outputKey(cellOutputs(c)), ro = outputKey(rc.outputs ?? []);
@@ -5212,6 +5231,7 @@ export function createNotebook(root, opts = {}) {
       prev = c.el;
       if (conflictText !== null) {
         const k = addCell(conflictText, { after: c.el }, false, c.type);
+        if (keepsAttachments(c.type)) k.attachments = copyAttachments(attached);
         k.metadata = { ...(fitSource(c.metadata, conflictText) ?? {}), tags: [...(c.metadata?.tags ?? []), "conflict"] };
         emit("conflict", { id: c.id, copy: k.id });
         prev = k.el;
@@ -5220,7 +5240,8 @@ export function createNotebook(root, opts = {}) {
     // cells here that the incoming document does not have
     for (const c of mine.values()) {
       const b = base?.get(c.id);
-      const keep = base && (!b || b.code !== textOf(c)); // inserted here, or edited here and deleted there
+      // inserted here, or edited here (its text, its attachments) and deleted there
+      const keep = base && (!b || b.code !== textOf(c) || (keepsAttachments(c.type) && !same(b.attachments, c.attachments)));
       if (keep) { dirty = true; continue; }
       if (active === c) activate(null);
       c.el.remove();

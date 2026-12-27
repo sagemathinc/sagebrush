@@ -1888,6 +1888,7 @@ export class Workspace {
     }, undefined, collect);
     // (a holder: asked on the notebook's channel; its answers only steer, never decide an ok)
     const id = hex(16);
+    let sent = false; // (the commit asked for: only then can what the record holds be this write)
     const ask = async (): Promise<any> => {
       const ch = new BroadcastChannel(lock);
       try {
@@ -1901,7 +1902,7 @@ export class Workspace {
         if (m.t !== "ready") return m;
         a = answer(["wrote", "conflict", "lost", "failed"]);
         // (the path and the grant checked again, and the commit sent in the same hold of the workspace's lock)
-        await this.lockedFor(p, async () => { await target(); ch.postMessage({ t: "commit", req: id, ref }); }, undefined, collect);
+        await this.lockedFor(p, async () => { await target(); sent = true; ch.postMessage({ t: "commit", req: id, ref }); }, undefined, collect);
         return await a;
       } finally {
         ch.close();
@@ -1988,6 +1989,11 @@ export class Workspace {
       if (m.t === "failed") throw new WorkspaceError("storage", `not saved: ${typeof m.why === "string" ? m.why.slice(0, 300) : "the tab that has it open couldn't save it"}`);
       // (written, or not answered, or the holder let go first: what the record holds decides; a write already made (an
       // answer that came late, or none) is answered ok, once; with what the holder said its TimeTravel missed)
+      // (never asked for, and the record past the base: another's write, also when it holds this same document)
+      if (!sent && base !== undefined) {
+        const now = await this.mainTx("notebooks", "readonly", (st) => st.get(ref));
+        if (now && now.rev !== base) throw new WorkspaceError("conflict", `${path(p)} was changed elsewhere`, now);
+      }
       const ok = await verified();
       if (ok) return opts.author && m.t === "wrote" && typeof m.late === "string" ? { ...ok, late: m.late.slice(0, 300) } : ok;
     }

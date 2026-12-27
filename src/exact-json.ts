@@ -158,6 +158,23 @@ export function putNumbers(item: any): any {
   return out;
 }
 
+/** A cell's notes of its attachments' numbers alone, or null: what goes with the attachments where its metadata doesn't
+ * (the versions of a notebook's history, web/notebook/history.js). */
+export function attachmentNotes(c: any): Record<string, string> | null {
+  const all = c?.metadata?.sagebrush?.numbers;
+  const own = plain(all) ? Object.entries(all).filter(([k]) => k.startsWith('["attachments"')) : [];
+  return own.length ? Object.fromEntries(own) as Record<string, string> : null;
+}
+/** A cell from such a version, its `numbers` put in its metadata (`metadata`: the one it has now, if it names none). */
+export function withAttachmentNotes(c: any, metadata: any = null): any {
+  if (!c?.numbers) return c;
+  const { numbers, ...cell } = c, md = "metadata" in c ? c.metadata : metadata, sb = md?.sagebrush;
+  if (!(md === undefined || md === null || plain(md))) return cell;
+  const fits = plain(sb) && Object.keys(sb).length > 0, had = fits && plain(sb.numbers) ? sb.numbers : {};
+  const others = Object.fromEntries(Object.entries(had).filter(([k]) => !k.startsWith('["attachments"')));
+  return { ...cell, metadata: { ...md, sagebrush: { ...(fits ? sb : {}), numbers: { ...(sb === undefined || fits ? {} : { [SB]: stringifyExact(sb) }), ...others, ...numbers } } } };
+}
+
 /** A notebook's document (web/notebook/types.ts's, or nbformat's) with each number noted in it marked, for unmark. */
 export const exactNotebook = (doc: any): any => (!doc || !Array.isArray(doc.cells) ? doc : {
   ...putNumbers(doc),
