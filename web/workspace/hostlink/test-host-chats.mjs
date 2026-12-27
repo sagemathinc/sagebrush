@@ -371,9 +371,9 @@ try {
   // ---- what a watch saw while the agent worked: a line where it went into the turn
   {
     const ev = (seq, event) => w(seq, "turn.event", { turn_id: "t1", agent: "claude", event }), said = "[From this host (Sagebrush): what it saw.]\n[watch w0123abcd, fired 2026-12-24 07:00 UTC, still armed] 1 new line";
-    const log = [w(1, "chat.message", { id: "p1", author: "person", text: "go", turn_id: "t1" }), ev(2, { type: "turn_started" }), ev(4, { type: "text_delta", message: "a", text: "before" }),
-      w(5, "chat.message", { id: "h1", author: "host", text: said, steer: true }), w(6, "chat.receipt", { id: "h1", state: "dispatching", turn_id: "t1" }), w(7, "chat.receipt", { id: "h1", state: "delivered", turn_id: "t1" }), w(8, "chat.receipt", { id: "h1", state: "read", turn_id: "t1" }),
-      ev(10, { type: "text_delta", message: "b", text: "after" }), ev(11, { type: "turn_finished", outcome: "completed" })];
+    const log = [["chat.message", { id: "p1", author: "person", text: "go", turn_id: "t1" }], { type: "turn_started" }, { type: "message_revised", message: "a", revision: 1 }, { type: "text_delta", message: "a", revision: 1, text: "before" },
+      ["chat.message", { id: "h1", author: "host", text: said, steer: true }], ...["dispatching", "delivered", "read"].map((state) => ["chat.receipt", { id: "h1", state, turn_id: "t1" }]),
+      { type: "message_revised", message: "b", revision: 1 }, { type: "text_delta", message: "b", revision: 1, text: "after" }, { type: "turn_finished", outcome: "completed" }].map((e, i) => (Array.isArray(e) ? w(i + 1, ...e) : ev(i + 1, e)));
     const t = await new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: log.filter((x) => x.seq > p.after), last: 11 } } : { result: { chats: [] } }) }).open(wid);
     const turn = t.entries.find((x) => x.kind === "turn"), line = t.entries.find((x) => x.id === "h1");
     ok(turn?.parts.map((x) => x.id ?? x.kind).join() === "a,h1,b" && line?.marker === "woken" && line.text === "Came in while it worked: 1 new line", "what a watch saw while the agent worked: a line where it went into the turn", { parts: turn?.parts, line });
