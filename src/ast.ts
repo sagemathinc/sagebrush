@@ -81,7 +81,7 @@ export interface Alias {
 
 export type Stmt =
   | { k: "Expr"; line: number; value: Expr; silent?: boolean }
-  | { k: "Assign"; line: number; targets: Expr[]; value: Expr }
+  | { k: "Assign"; doc?: true; line: number; targets: Expr[]; value: Expr }
   | { k: "AugAssign"; line: number; target: Expr; op: string; value: Expr }
   // (simple: the target is a name, not in parentheses: only then is the
   // name annotated, and bound in a function by a bare annotation)

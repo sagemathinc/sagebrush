@@ -304,6 +304,12 @@ test("strings are read as Python reads them: t-strings, a word that ends in f, a
   }
 });
 
+test("a t-string's fields are plain Python, as in Sage 10.10", () => {
+  const src = "x = t'{1.5} {2^3}'; print([(i.expression, i.value) for i in x.interpolations], type(x.interpolations[0].value) is float)\nprint(t'{1.5r}')".split("\n");
+  assert.equal(execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src[0]], { encoding: "utf8" }), "[('1.5', 1.5), ('2^3', 1)] True\n");
+  assert.throws(() => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src[1]], { encoding: "utf8", stdio: "pipe" }), /SyntaxError: invalid decimal literal/);
+});
+
 test("comments and named escapes inside f-string fields (Sage 10.10: SyntaxError)", () => {
   const src = ["print(f'''{1 # := comment\n + 2r}''')", "print(f'{f\"\\N{CJK UNIFIED IDEOGRAPH-4E00}\"}')", 'print(f"""{1r # don\'t } ! : {\r} {2r} {3r}""")'].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
