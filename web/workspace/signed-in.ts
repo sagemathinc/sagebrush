@@ -214,10 +214,12 @@ function shortened(all: Turn[], max = MAX_TURNS): Turn[] {
  *  before there were any). `out`: it's known that nobody was signed in on the page that made it. */
 export function whoMade(): (at: number, out?: boolean) => string | null {
   const all = turns(), one = (l: string[]) => (l.every((w) => w === l[0]) && l[0] !== MIXED ? l[0] : null);
+  // (no account was ever in here, as where the site has none: all of it is nobody's)
+  const never = !all.some((t) => t.who) && ownerNow() === null;
   return (at, out = false) => {
     const then = all.filter((t) => at >= t.from && at <= (t.to ?? Infinity)), l = then.flatMap((t) => (t.who === MIXED || at <= (t.left ?? Infinity) ? t.who || [] : []));
     if (l.length) return one(l);
-    return at > 0 && (out || then.length) ? one([all.find((t) => t.who && t.from > at)?.who ?? ""]) : null;
+    return at > 0 && (out || never || then.length) ? one([all.find((t) => t.who && t.from > at)?.who ?? ""]) : null;
   };
 }
 const nameOf = (t: Turn): string => `${t.who} ${t.from} ${t.read} ${t.to}`;

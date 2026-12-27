@@ -181,6 +181,10 @@ async function cases(A, B) {
     await kept(["a", "a1", "a2"], ["b", "b1"], ["a", "a3"]);
     const b = await looks("b", X), a = await looks("a", X), c = await looks("c", X);
     ok("HA-before-mixed", has(b, "b1") && !["a1", "a2", "a3"].some((t) => has(b, t)) && ["a1", "a2", "a3"].every((t) => has(a, t)) && !has(a, "b1") && all(c).length === 0, "versions of two accounts in one history from before: each has those of its own time, whole", { b, a, c });
+    // (a site without accounts, or a browser nobody ever signed in on: what was kept is still there, and the first account's then)
+    await fresh(); await made(null, X, "n1"); await A.T.asBefore();
+    const alone = await A.T.look(X), firstIn = await looks("a", X), then = await looks("b", X);
+    ok("HA-before-no-account", has(alone, "n1") && has(firstIn, "n1") && !has(then, "n1"), "what is from before is still shown where nobody ever signed in", { alone, firstIn, then });
     // (the notes begin with b's turn: nothing says whose a's were)
     await kept(["a", "a1"], ["b", "b1"]);
     await A.ev(`(() => { const k = "sagebrush-signed-in-turns", l = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(l.slice(1))); return true; })()`);
