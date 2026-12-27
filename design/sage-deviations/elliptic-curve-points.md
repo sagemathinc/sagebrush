@@ -14,3 +14,16 @@
 | `E(infinity)` | `ValueError` | `TypeError` | As for any other number that isn't zero |
 | `E(x=0)` | `IndexError` | `TypeError` | Python's error for a keyword that isn't known |
 | `E(K)` for a larger field, polynomial, series, fraction or quotient ring `K` the curve's field maps into | the group of points over `K` | `NotImplementedError` | Not available yet |
+
+# Curves over `RR` and `ZZ`, and points between rings
+
+`R` is the curve $y^2 = x^3 + 1$ over `RR`, `Z` the same over `ZZ`, `E` over `GF(5)`, and `g` the generator of the torsion subgroup over $\mathbb{Q}$.
+
+| Input | Sage | Sagebrush | Why |
+|---|---|---|---|
+| `R.point([2, 3], check=False)` | `(2/3 : 1.00000000000000)` | `(2.00000000000000 : 3.00000000000000 : 1.00000000000000)` | Points are always checked, and `[2, 3]` means the affine point, as in `R([2, 3])` |
+| `E.point(g)` | `TypeError` | `(2 : 3 : 1)` | As `E(g)` in both |
+| `Z.point(vector([0, 0]))` | `TypeError` | `(0 : 1 : 0)` | As `Z(vector([0, 0]))` in both |
+| `(0, 0, 0) in R` | `ValueError` | `False` | (0 : 0 : 0) is no point |
+| `RR in R`, `R in R` | `AttributeError` | `False` | A ring or a curve is no point |
+| `EllipticCurve([RR(1), RealField(24)(1)])` | the curve over `RealField(24)` | `NotImplementedError` | Curves over a real field of another precision aren't available. It gave the curve over `RR`, with digits Sage doesn't keep |
