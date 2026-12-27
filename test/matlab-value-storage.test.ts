@@ -37,13 +37,17 @@ const WAYS: [x: string, take: string, change: string][] = [
   ["{[1 2], struct('a', [3 4])}", "b = x;", "b{2}.a(1) = 9;"],
 ];
 
-test("changing a value taken from another one leaves that one alone, at the top level, in a function and compiled", () => {
+test("changing a value taken from another one leaves that one alone, at the top level, in a function and with the compiler forced", () => {
   const body = ([x, take, change]: (typeof WAYS)[number]) => `x = ${x}; y = {${x}}; ${take} ${change}`;
   const top = run([...WAYS.map((w) => `${body(w)} fprintf('%d', isequal(x, y{1})); clear b c p q`), "fprintf('\\n')"]);
   assert.deepEqual(top, ["1".repeat(WAYS.length)]);
   const fns = [...WAYS.map((_, k) => `fprintf('%d', f${k}())`), "fprintf('\\n')", ...WAYS.map((w, k) => `function r = f${k}(), ${body(w)} r = isequal(x, y{1}); end`)];
   assert.deepEqual(run(fns), ["1".repeat(WAYS.length)]);
   assert.deepEqual(run(fns, { SAGEBRUSH_MATLAB_JIT: "force" }), ["1".repeat(WAYS.length)]);
+  // (the compiler takes numbers and numeric arrays: this one it does compile)
+  const num = ["disp(g(3))", "function s = g(n), x = zeros(1, n); s = 0; for k = 1:n, x(k) = k; end, [b] = x; b(1) = 9; for k = 1:n, s = s + x(k); end, s = 10*s + b(1); end"];
+  assert.deepEqual(run(num), ["69"]);
+  assert.deepEqual(run(num, { SAGEBRUSH_MATLAB_JIT: "force" }), ["69"]);
 });
 
 test("a function's change of [b] = its argument stays in the function", () => {
@@ -64,4 +68,36 @@ test("persistent variables: changed by a nested function, and apart for two func
     "function r = own()", "  persistent n", "  if isempty(n), n = 10; end", "  function inc(n), n = n + 1; end", "  inc(n); n = n + 1; r = n;", "end",
     "function r = hnd()", "  persistent n", "  if isempty(n), n = 0; end", "  function up(k), n = n + k; end", "  cellfun(@up, {1, 2}); r = n;", "end",
   ]), ["1 2", "1 101 2 102", "1 2", "11 12", "3 6"]);
+});
+
+test("a persistent variable is one variable for all calls of its function: a call of itself changes it at once", () => {
+  // (each expected value from the calls written out by hand; MathWorks' page of persistent: the value is kept in memory
+  // between calls to the function)
+  assert.deepEqual(run([
+    "disp(count(3)), disp(count(0)), disp(list(4)), disp(after(2)), disp(held()), disp(size(grow(3)))",
+    "setmin(1); disp(setmin(0))",
+    "h = maker(); disp([h() h()])",
+    "one = shared(); two = shared(); disp([one() two() one() two()])", "inner(2); disp(inner(-1)); outer(2); disp(outer(-1))", "keep = kept(); kept(5); keep(); disp(kept())",
+    // (count: 4 calls, then a fifth)
+    "function r = count(n), persistent c; if isempty(c), c = 0; end; c = c + 1; if n > 0, count(n - 1); end; r = c; end",
+    "function r = list(n), persistent q; q(end+1) = n; if n > 0, list(n - 1); end; r = q; end",
+    // (c is read after the inner call: 10, 10 + 10, 20 + 10)
+    "function r = after(n), persistent c; if isempty(c), c = 0; end; if n == 0, c = 10; r = c; return, end; r = after(n - 1) + c; end",
+    // (an argument keeps the value it was given while the variable it came from changes)
+    "function r = held(k), persistent v; if nargin, v(1) = 100; r = 0; return, end; v = [1 2 3]; r = [show(v) v]; end",
+    "function r = show(a), held(1); r = a; end",
+    "function r = grow(n), persistent m; if isempty(m), m = []; end; m = [m; grown(n)]; r = m; end",
+    "function r = grown(n), r = n; if n > 0, grow(n - 1); end; end",
+    // (reviews of the pull request: a nested function changes the newer value; clear all inside a running nested function)
+    "function y = setmin(k), persistent n; if isempty(n), n = 0; end; if k == 1, setmin(2); ensure(); elseif k == 2, n = 10; end; y = n;",
+    "  function ensure(), n = max(n, 1); end", "end",
+    "function h = maker(), h = @next;", "  function y = next(), persistent n; if isempty(n), n = 0; end; n = n + 1; wipe(); y = n; end", "end",
+    "function wipe(), clear all, end",
+    // (two handles of two calls count one variable; a call before the count, without and with a nested function)
+    "function h = shared(), persistent n; if isempty(n), n = 0; end; h = @up; function y = up(), n = n + 1; y = n; end, end",
+    "function y = inner(k), persistent n; if isempty(n), n = 0; end; if k < 0, y = n; return, end; if k > 0, inner(k - 1); end; n = n + 1; y = n; end",
+    "function y = outer(k), persistent n; if isempty(n), n = 0; end; if k < 0, y = n; return, end; if k > 0, outer(k - 1); end; up(); y = n; function up(), n = n + 1; end, end",
+    "function o = kept(v), persistent n; if isempty(n), n = 0; end; if nargin, n = v; end; o = n; if ~nargin && n == 0, o = @keep; end",
+    "  function keep(), n = max(n, 1); end", "end",
+  ]), ["4", "5", "4 3 2 1 0", "30", "1 2 3 100 2 3", "1 1", "10", "1 2", "1 2 3 4", "3", "3", "5"]);
 });

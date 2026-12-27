@@ -224,6 +224,8 @@ back (`@(x)x+a`).
   `assignin`, as they may be the `'caller'`; other functions are translated as before.
 - The text is translated when it runs, compiled once per text and context, and run with that workspace as its namespace. A
   function's variables go back to it afterwards, also after an error.
+- Globals and persistent variables are read and set in their registries, as in the code itself, so that a function the text
+  calls can change them; `_cw` gives the key of the function's persistent variables.
 - Variables that only text makes are kept in the function's `_dyn`. A name its own text never assigns is looked up there first;
   where a function has the name too, reading it is refused.
 - Refused: `return`, `break` and `continue` for the code outside, declaring globals and persistents, methods, nested functions.

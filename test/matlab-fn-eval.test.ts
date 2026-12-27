@@ -67,6 +67,21 @@ test("eval in a function: its variables, those text makes, handles, arguments, p
     "     2", "Clearing the global or persistent variable 'k' inside a function is not supported.", "     6"));
 });
 
+test("globals and persistent variables that a function called from the text changes", () => {
+  assert.equal(run(lines(
+    "global h; h = 1; eval('seth(); disp(h)'); t1; disp(cnt(3)); disp(rec(4)); t5; t6",
+    "function seth, global h; h = h + 10; end",
+    "function t1, global h; h = 1; eval('seth(); disp(h)'); eval('seth(); h = h + 1;'); disp(h); end",
+    // (a call of the function itself, in the text: its count isn't set back afterwards)
+    "function r = cnt(n), persistent c; if isempty(c), c = 0; end, c = c + 1; if n > 1, eval('cnt(n - 1);'); end, r = c; end",
+    "function r = rec(n), persistent v; if isempty(v), v = [0 0 0 0]; end, eval('v(n) = n;'); if n > 1, x = eval('rec(n - 1)'); end, r = v; end",
+    "function t5, persistent p; p = 3; setp(7); disp(p); eval('p(2) = 5; q = p; p(1) = 1;'); disp(p); disp(q); eval('g = @() p; p = 2;'); disp(g()); disp(p); end",
+    "function setp(v), assignin('caller', 'p', v); end",
+    "function t6, persistent w; w = 1; bump(); eval('bump(); disp(w)'); disp(w); end",
+    "function bump, evalin('caller', 'w = w + 1;'); end",
+  )), lines("    11", "    11", "    22", "     3", "     1     2     3     4", "     7", "     1     5", "     7     5", "     1     5", "     2", "     3", "     3"));
+});
+
 test("eval and global variables the code declares", () => {
   assert.equal(run(lines(
     "global G", "G = 1; eval('G = G + 1;'); disp([G look()]); up(); disp(G)",

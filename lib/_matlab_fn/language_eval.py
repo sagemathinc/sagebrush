@@ -2,7 +2,8 @@
 
 The translator (src/matlab.ts evalFn) gives each call of them the workspace of the code it is in:
 - None: the calling code's namespace, the workspace's globals or that of text already running;
-- a function's _cw: _cw() gives its variables, those only text has made and its arguments; _cw(values, made) sets them;
+- a function's _cw: _cw() gives its variables, those only text has made, and its arguments with the key of its persistent
+  variables; _cw(values, made) sets them;
 - a dict, an anonymous function's parameters and captured values;
 and a context, a tuple of strings (Emitter.evalContext).  The text is translated (the host's matlab_eval) and run with that
 workspace as its namespace; a function's is a dict made for the run, whose values go back to the function afterwards, also
@@ -74,19 +75,20 @@ class _Space:
             if type(ws) is dict:
                 own, made = ws, {}
             else:
-                own, made, (a, n) = ws()
+                own, made, (a, n, pk) = ws()
                 self.known = own
-                made = dict(made, _a=a, _nargout=n)
+                made = dict(made, _a=a, _nargout=n, _pk=pk)
             self.ns = {k: v for d in (own, made) for k, v in d.items() if type(v) is not Undef and v is not _m.NOVAR}
             # (a path file's local functions, which its lookups name directly; a variable of the name comes first)
             fns = [f for f in ctx[_FNS].split() if _py(f) not in self.ns]
             for f in fns:
                 self.ns[_py(f)] = g[_py(f)]
             fns = " ".join(fns)
-        # (the globals the code has declared by now)
+        # (the globals and persistent variables the code has declared by now)
         gl = _m._base_globals if ctx[_KIND] in ("base", "script") else ctx[_GLOBALS].split()
         self.globals = sorted(n for n in gl if _py(n) in self.ns)
-        self.tctx = (ctx[_KIND], " ".join(self.globals), ctx[_PERSISTENTS], fns) + ctx[4:9]
+        self.persistents = [n for n in ctx[_PERSISTENTS].split() if _py(n) in self.ns]
+        self.tctx = (ctx[_KIND], " ".join(self.globals), " ".join(self.persistents), fns) + ctx[4:9]
 
     def close(self):
         """a function's variables, from the namespace the text ran in"""
@@ -350,6 +352,8 @@ def _assignin(ws, ctx, g, nargout, args):
     space.ns[key] = v = _m.cp(args[2])
     if n in space.globals:
         _m.global_set(n, v)
+    elif n in space.persistents:
+        _m.persistent_set(space.ns["_pk"], n, v)
     space.close()
     return NOVAL
 
