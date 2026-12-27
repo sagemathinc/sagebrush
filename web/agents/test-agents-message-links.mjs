@@ -47,7 +47,7 @@ synthChat(chatsDir, { id: FAR, title: "Another one", turns: 300, at: Date.now() 
 const { session } = synthChat(chatsDir, { id: PLAIN, title: "Plain", turns: 2, at: Date.now() - 5 * day });
 {
   // (its agent's own record of it: the program doesn't go on with a chat it has none of)
-  mkdirSync(hostOpts.work, { recursive: true });
+  mkdirSync(join(home, "work"), { recursive: true });
   const records = join(process.env.HOME, ".claude", "projects", realpathSync(hostOpts.work).replace(/[^A-Za-z0-9]/g, "-"));
   mkdirSync(records, { recursive: true }); writeFileSync(join(records, `${session}.jsonl`), JSON.stringify({ type: "user", message: { role: "user", content: "earlier" }, sessionId: session }) + "\n");
 }
