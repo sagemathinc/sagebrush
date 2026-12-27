@@ -193,6 +193,12 @@ const M = MY_FILES_AT;
   ok(B.now("/log.txt").startsWith("one\nline 0\n") && B.now("/old.txt") === "newer" && B.now("/data/x.csv") === "whole", "…with what it wrote", B.now("/log.txt").slice(0, 40));
 }
 {
+  const r = await run(`fs.writeFileSync("${M}/one.txt", "1"); fs.mkdirSync("${M}/empty"); print(why(() => fs.rmdirSync("${M}/one.txt"))); print(why(() => fs.unlinkSync("${M}/empty"))); print([read("${M}/one.txt"), fs.existsSync("${M}/empty")]);
+    print(why(() => fs.rmdirSync("${M}/old.txt"))); print(why(() => fs.unlinkSync("${M}/data"))); print(why(() => fs.unlinkSync("${M}/none"))); print(why(() => fs.rmdirSync("${M}/empty"))); print(why(() => fs.unlinkSync("${M}/one.txt"))); print([fs.existsSync("${M}/one.txt"), fs.existsSync("${M}/empty")]);`);
+  ok(/^ENOTDIR/.test(r.lines[0]) && /^EISDIR/.test(r.lines[1]) && r.lines[2] === '["1",true]' && /^ENOTDIR/.test(r.lines[3]) && /^EISDIR/.test(r.lines[4]) && /^ENOENT/.test(r.lines[5]), "os.rmdir a file, os.unlink a folder: refused as Python does, and both are still there", r.lines);
+  ok(r.lines[6] === "done" && r.lines[7] === "done" && r.lines[8] === "[false,false]" && !r.saved.length, "…each removed the right way", r.lines);
+}
+{
   let r = await run(`print(why(() => fs.unlinkSync("${M}/old.txt"))); print(why(() => fs.renameSync("${M}/old.txt", "${M}/moved.txt"))); print(why(() => fs.rmSync("${M}/data", { recursive: true }))); print(why(() => fs.rmdirSync("${M}/out"))); fs.writeFileSync("${M}/old.txt", "again"); print(why(() => fs.unlinkSync("${M}/old.txt"))); fs.mkdirSync("${M}/empty"); print(why(() => fs.writeFileSync("${M}/nowhere/x.txt", "x")));`);
   ok(r.lines.slice(0, 5).every((l) => /^EACCES/.test(l)) && B.now("/data/deep/y.txt") === "deep\n" && B.now("/old.txt") === "again" && !B.bytes("/moved.txt"), "what was there before the run is never removed or renamed, written by it or not", r.lines);
   ok(/^ENOENT/.test(r.lines[5]) && /not saved: \/cloud\/My files\/empty \(an empty folder isn't kept\)/.test(r.text), "no file in a folder that isn't there; an empty folder isn't kept, and it says so", r.text);
