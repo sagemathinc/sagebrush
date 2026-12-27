@@ -105,6 +105,8 @@ try {
   const fid = await ev(`(async () => { await ${W}.mkdir("/papers"); await ${W}.mkdir("/other"); await ${W}.create("/other/x.tex", { content: new TextEncoder().encode("\\\\documentclass{article}\\n") }); return (await ${W}.create("/papers/paper.tex", { content: new TextEncoder().encode(${J(TEX)}) })).fid; })()`);
   ok(typeof fid === "string", "the paper is made");
   // the person comments in the editor (Ctrl/Cmd+Alt+M on a source selection)
+  // (its source shown beside the document: a .tex opens as the document alone)
+  await ev(`(localStorage.setItem("sagebrush-tex-view", JSON.stringify({ last: "both" })), 1)`);
   ok(await go(`?tex=${encodeURIComponent(fid)}&latex=1`) && await until(`document.querySelector(".tex-preview")?.textContent.includes("first claim")`), "the paper opens in the editor");
   ok(await ev(`!!document.querySelector(".tex-agent")`), "the editor offers Agent");
   ok(!requests.some((u) => /sagebrush-latex-agent/.test(u)), "the agent chunk isn't fetched before it's wanted");
