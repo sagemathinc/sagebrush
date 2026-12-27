@@ -94,7 +94,7 @@ export function readPairing(href: string, loc: Loc | undefined = here()): { pair
   if (!HOST_ID.test(host) || !NOISE_KEY.test(key)) return { refused: "This pairing link isn't complete. Copy the whole link from the host's terminal or panel." };
   if (code !== undefined && !CODE.test(code)) return { refused: "This pairing link's code isn't one a host makes." };
   // (this computer's 127.x.x.x written as IPv6, over ws:: no page dials it, but it's no reason to refuse the link's port)
-  const mapped = (() => { try { const b = relayBase(relay!), v = new URL(b); return v.protocol === "ws:" && v.hostname.startsWith("[") && onThisDevice({ relay: b }) ? b : null; } catch { return null; } })();
+  const mapped = (() => { try { const b = relayBase(relay!), v = new URL(b); return new URL(relay!).protocol === "ws:" && v.hostname.startsWith("[") && onThisDevice({ relay: b }) ? b : null; } catch { return null; } })();
   if (relay !== undefined && !relayAddress(relay, loc) && !mapped) return { refused: "This pairing link's relay isn't a secure (wss:) address." };
   let p: number | undefined;
   if (port !== undefined) { p = Number(port); if (!/^\d{1,5}$/.test(port) || p < 1 || p > 65535) return { refused: "This pairing link's port isn't one." }; }
