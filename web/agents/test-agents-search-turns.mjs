@@ -196,7 +196,7 @@ try {
     await until(`window.__sbFind.search().query === "medlar" && !!document.querySelector('.sb-cs-group[data-chat="rows"] .sb-cs-hit')`);
     await click('.sb-cs-group[data-chat="rows"] .sb-cs-hit');
     const line = () => ev(`(() => { const p = [...document.querySelectorAll('#log .user pre')].find((e) => e.textContent.includes('medlar')); if (!p) return null; const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode()) && !n.data.includes('medlar')); const r = document.createRange(), i = n.data.indexOf('medlar'); r.setStart(n, i); r.setEnd(n, i + 6); const b = r.getBoundingClientRect(), l = document.getElementById('log').getBoundingClientRect(), q = p.getBoundingClientRect(); return { folded: p.classList.contains('code-fold'), seen: b.top >= l.top && b.bottom <= l.bottom && b.bottom <= q.bottom + 1, y: Math.round(b.top - l.top) }; })()`);
-    await until(`document.querySelector('#log .user pre:not(.code-fold)')?.textContent.includes('medlar')`).catch(() => {});
+    await until(`document.querySelector('#log .user pre:not(.code-fold)')?.textContent.includes('medlar')`).catch(notYet);
     await sleep(500);
     const line0 = await line();
     await again();
