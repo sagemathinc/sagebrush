@@ -1689,12 +1689,12 @@ def _univariate_subs(f, args, kwds, strict=False):
             x = value(x)
         return f(x, **kwds)
     extension = type(B).__name__ == "FiniteField_ext" and not R.is_sparse()
-    v = args[0] if args else None
+    v, keyword = args[0] if args else None, False
     # (over the p-adics a positional zero is no value either, as in Sage)
     # (nor beside the variable's keyword over any ring: f.subs(0, t=2) is f(2), as in Sage)
     empty = not v if type(f).__name__ == "Polynomial_padic" or name in kwds and not isinstance(v, dict) else v is None or type(v) in (list, tuple, dict) and not v
     if empty or _zero_matrix(v) or (type(v).__name__ in ("Vector", "FFVector") and not any(v)):
-        v = kwds.get(name)
+        v, keyword = kwds.get(name), True
         if v is None and extension and name not in kwds:
             raise TypeError("expected one substitution value")
     else:
@@ -1731,6 +1731,8 @@ def _univariate_subs(f, args, kwds, strict=False):
             return f(v)
         except TypeError:
             return f  # (a zero given by position, from a ring f knows nothing of: no value, as every zero in Sage)
+    if keyword and type(f).__name__ == "PolynomialInexact":
+        return f(**{name: v})  # (rounded as f(t=v), which over RR isn't f(v))
     return f(v)
 
 

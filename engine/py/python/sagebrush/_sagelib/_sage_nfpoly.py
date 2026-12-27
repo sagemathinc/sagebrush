@@ -1188,6 +1188,8 @@ class Polynomial_nf:
                 for c in reversed(self._c):
                     r = r*x + embed(c)
                 return r
+        B = self._ring._base
+        x = _from_cover(B, x)
         from _sage_poly import _common_value
         r = _common_value(self, x)
         if r is not None:
@@ -1195,8 +1197,6 @@ class Polynomial_nf:
         _refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
-        B = self._ring._base
-        x = _from_cover(B, x)
         if type(x) is not int and not (isinstance(x, Polynomial_nf) and x._ring is self._ring):
             # (x + 1/2 in QQ[x]: its x is not the generator of the field)
             import _sage_mpoly
