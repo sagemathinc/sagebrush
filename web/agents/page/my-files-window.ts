@@ -6,17 +6,26 @@ import { myBrowsers, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
 
 const said = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export function openMyFiles() {
-  const v = myFilesView();
-  if (!v) return;
+  if (!myFilesView()) return;
   const button = (text: string, f: () => void, title = "") => Object.assign(document.createElement("button"), { type: "button", className: "om-change", textContent: text, title, onclick: () => { d.close(); f(); } });
-  const line = Object.assign(document.createElement("span"), { textContent: said(v.line) }), keys = myFilesKeys(), browsers = myBrowsers();
+  const span = () => document.createElement("span"), line = span(), size = span(), todo = document.createElement("div"), who = document.createElement("div");
+  todo.className = "om-set-body"; who.append(row("The browsers that can open it, and your recovery code", button("Browsers and recovery…", () => myBrowsers()?.())));
   line.setAttribute("role", "status");
-  const sections: Section[] = [{ title: "Now", body: [row(line)] }];
-  if (keys) sections.push({ title: "To do", body: [note(keys.text), row(...keys.acts.map((a) => button(a.label, a.run, a.title)))] });
-  if (v.used !== undefined) sections.push({ title: "Size", body: [row(`${sizeWords(v.used)} in Cloud`), note("Encrypted, with the earlier versions of its files.")] });
-  if (browsers) sections.push({ title: "Browsers", body: [row("The browsers that can open it, and your recovery code", button("Browsers and recovery…", browsers))] });
+  const sections: Section[] = [{ title: "Now", body: [row(line)] }, { title: "To do", body: [todo] },
+    { title: "Size", body: [row(size), note("Encrypted, with the earlier versions of its files.")] }, { title: "Browsers", body: [who] }];
   const d: HTMLDialogElement = settingsDialog(sections, () => document.querySelector<HTMLElement>('#side-files .ft-place[data-place="browser"]'), "My files");
-  // (it goes on syncing, or is signed out of, while this is open)
-  const off = onMyFiles(() => { const now = myFilesView(); if (now) line.textContent = said(now.line); else d.close(); });
-  d.addEventListener("close", off);
+  const put = (e: HTMLElement, text: string) => { if (e.textContent !== text) e.textContent = text; };
+  const show = (e: HTMLElement, on: boolean) => { e.closest("section")!.style.display = on ? "" : "none"; };
+  // (it goes on syncing, is given or loses a browser, or is signed out of, while this is open)
+  let was = "";
+  const draw = () => {
+    const now = myFilesView(), keys = myFilesKeys(), sig = JSON.stringify(keys && [keys.text, keys.acts.map((a) => [a.label, a.title])]);
+    if (!now) { d.close(); return; }
+    put(line, said(now.line));
+    if (now.used !== undefined) put(size, `${sizeWords(now.used)} in Cloud`);
+    show(size, now.used !== undefined); show(todo, !!keys); show(who, !!myBrowsers());
+    if (sig !== was) { was = sig; todo.replaceChildren(...(keys ? [note(keys.text), row(...keys.acts.map((a, i) => button(a.label, () => (myFilesKeys()?.acts[i] ?? a).run(), a.title)))] : [])); }
+  };
+  draw();
+  d.addEventListener("close", onMyFiles(draw));
 }

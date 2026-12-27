@@ -1075,6 +1075,7 @@
   .ft { font-size: 13.5px; user-select: none; outline: none; }
   /* (every row as high, one of words too: what takes its place moves nothing below) */
   .ft-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; box-sizing: border-box; padding: 2px 2px 2px 4px; cursor: pointer; border-radius: 5px; margin: 0 0 0 4px; min-height: 25px; outline: none; }
+  .ft-row[hidden] { display: none; } /* (a dragged row scrolled out of view: kept in the page, for its drag's end, and taking no room or drop) */
   .ft-row:hover { background: light-dark(rgba(0,0,0,.05), rgba(255,255,255,.0675)); }
   .ft-row.sel { background: rgba(26,115,232,.12); } .ft-row:focus-visible { box-shadow: inset 0 0 0 1px var(--accent2, #1a73e8); }
   .ft-row.cut { opacity: .5; } .ft-row.off { color: var(--muted); } .ft-row.off .ft-ic { filter: grayscale(1); opacity: .6; }
