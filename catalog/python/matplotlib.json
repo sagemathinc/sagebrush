@@ -2700,5 +2700,22 @@
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.pyplot.tick_params",
+    "kind": "function",
+    "signature": "(axis='both', **kwargs)",
+    "summary": "Changes the look of the current axes' ticks, tick labels and grid lines.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.plot([0, 1, 2], [0, 1, 4])\nplt.tick_params(axis='x', labelrotation=45, labelsize=8)\nplt.tick_params(axis='y', left=False)\nax = plt.gca()\nprint([t.get_rotation() for t in ax.get_xticklabels()][:2])\nplt.close('all')",
+        "expected": "[45.0, 45.0]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
   }
 ]
