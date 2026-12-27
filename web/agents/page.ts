@@ -425,7 +425,7 @@ if (uiNext()) {
   }, () => void (stayedLinux(), home === undefined ? renderAll() : goHome(true, home)));
 }
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
-if (uiNext()) watchPageBuild();
+if (uiNext()) watchPageBuild({ leave: allKept });
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
 mountBoardPlace();

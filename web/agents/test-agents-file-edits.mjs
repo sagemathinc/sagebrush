@@ -19,7 +19,7 @@ import { inParts } from "./test-parts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 83);
+const mine = await inParts(import.meta.url, 4, 87);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -50,11 +50,11 @@ try {
   await new Promise((r) => (cdp.onopen = r));
   let n = 0;
   const waiting = new Map();
-  let exceptions = [];
+  let exceptions = [], left = [], stay = false; // (stay: "Leave site?" answered with Cancel)
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
-    else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
+    else if (m.method === "Page.javascriptDialogOpening") { const asks = m.params.type === "beforeunload"; if (asks) left.push(Date.now()); cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: !(asks && stay) } })); }
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
@@ -163,6 +163,16 @@ try {
   const afresh = async (ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(100)) if (await ev(`!window.__same && document.readyState === "complete"`).catch(() => false)) return true; return false; };
   const stays = async () => { try { await until(`/older copy of the page/.test(document.body.innerText)`, 15000); } catch { return false; } await sleep(1500); return ev(`!!window.__same`); };
   const far = (p) => ev(`sessionStorage.getItem(${JSON.stringify("far:" + p)}) ?? ""`);
+
+  const own = `${shown}?.querySelector('textarea.code-edit')`;
+  const mineText = (p) => ev(`${REG}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.bytes))`);
+  const theirs = (p, t) => ev(`(async () => { const l = ${REG}, r = await l.read(${JSON.stringify(p)}); const h = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", r.bytes)), (x) => x.toString(16).padStart(2, "0")).join(""); await l.writeIfUnchanged(${JSON.stringify(p)}, new TextEncoder().encode(${JSON.stringify(t)}), h); return true; })()`);
+  const mine0 = async (p, t) => {
+    await ev(`${REG}.create(${JSON.stringify(p)}, new TextEncoder().encode(${JSON.stringify(t)})).then(() => true)`);
+    await press(p.slice(1), "browser");
+    await edit();
+    await until(`!!${own}`, 5000);
+  };
 
   const cases = {
     async backTexSaving() {
@@ -584,6 +594,36 @@ try {
       await T(`t.fail = "offline"; t.tell()`); await until(`/offline/.test(${shown}.textContent)`, 5000); await T(`t.fail = ""; t.tell()`);
       await until(`!!${shown}?.querySelector('.host-img')`, 4000).catch(() => {});
       ok("FE-picture-back", await ev(`!!${shown}?.querySelector('.host-img') && !/offline/.test(${shown}.textContent)`), "a picture that couldn't be read for a moment: shown again");
+    },
+    // (a text file of this browser, written 0.7 s after the last key)
+    async mineReload() {
+      await mine0("/words.txt", "original\n");
+      await ev(`window.__same = true`); await type(own, "!"); await sleep(300);
+      const saving = await ev(`${shown}.innerText + document.querySelector('#artifacts').innerText`);
+      left = []; await ev(`(() => { const f = window.fetch; window.fetch = (u, o) => /build\\.json/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify({ build: "0123456789abcdef" }))) : f(u, o); })()`); await ev(`window.__sbCheckPageBuild()`);
+      await until(`!document.getElementById('page-reload').hidden`, 5000); await type(own, "?");
+      await ev(`(document.getElementById('page-reload').click(), true)`);
+      const a = await afresh(); await until(`!!${REG}`, 20000);
+      ok("FE-mine-reload", a && (await mineText("/words.txt")) === "original\n!?" && !left.length, "the newer page's Reload just after a key: the file has it, and nothing is asked", { a, text: await mineText("/words.txt"), asked: left.length, saving: /Saving/.test(saving) });
+    },
+    async mineRefused() {
+      await mine0("/words.txt", "original\n"); await type(own, "!");
+      await until(`/Saved/.test(document.querySelector('#artifacts').innerText)`, 8000);
+      await ev(`window.__same = true`); await type(own, "mine"); await theirs("/words.txt", "theirs\n");
+      await until(`/Not saved/.test(document.querySelector('#artifacts').innerText)`, 8000).catch(() => {});
+      left = []; stay = true; await ev(`(() => { const f = window.fetch; window.fetch = (u, o) => /build\\.json/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify({ build: "0123456789abcdef" }))) : f(u, o); })()`); await ev(`window.__sbCheckPageBuild()`);
+      await until(`!document.getElementById('page-reload').hidden`, 5000);
+      await ev(`(document.getElementById('page-reload').click(), true)`); await sleep(1500); stay = false;
+      const r = { asked: left.length, same: await ev(`!!window.__same`), typed: await ev(`${own}?.value ?? ""`), again: await ev(`!document.getElementById('page-reload').disabled`) };
+      ok("FE-mine-refused", r.asked === 1 && r.same && /mine/.test(r.typed) && r.again, "text that couldn't be saved: Reload asks, and Cancel keeps the page and the text", r);
+    },
+    async mineBrowserReload() {
+      await mine0("/words.txt", "original\n"); const none = await held();
+      await ev(`window.__same = true`); await type(own, "!"); await sleep(100);
+      left = []; stay = true; void send("Page.reload"); await sleep(1500); stay = false;
+      const r = { none, asked: left.length, same: await ev(`!!window.__same`), text: await mineText("/words.txt"), after: await held() };
+      ok("FE-mine-asks", !r.none && r.asked === 1 && r.same, "the browser's own reload just after a key: it asks first, and doesn't with nothing typed", r);
+      ok("FE-mine-asked-saved", r.text === "original\n!" && !r.after, "...and stayed on: saved, nothing more to ask", r);
     },
     async listeners() {
       const count = async () => { const w = await send("Runtime.evaluate", { expression: "window" }); const r = await send("DOMDebugger.getEventListeners", { objectId: w.result.objectId }); return r.listeners.filter((l) => l.type === "resize").length; };

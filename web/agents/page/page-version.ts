@@ -21,17 +21,18 @@ export function noteStale(b: HTMLElement) {
   b.title = `${b.dataset.titleBefore ? b.dataset.titleBefore + "\n" : ""}${NOTE}`;
 }
 
-/** Mark the page stale: the dot (CSS on body.page-stale), the toggles' tooltip, and the Reload button. */
-function markStale(newer: string) {
+/** Mark the page stale: the dot (CSS on body.page-stale), the toggles' tooltip, and the Reload button. `leave`: what was
+ *  typed is saved first; what can't be, the browser asks about as the page goes. */
+function markStale(newer: string, leave: () => Promise<unknown>) {
   if (document.body.classList.contains("page-stale")) return;
   document.body.classList.add("page-stale");
   document.body.dataset.pageNewer = newer;
   for (const b of document.querySelectorAll<HTMLElement>(".sb-side-toggle")) noteStale(b);
-  const r = document.getElementById("page-reload");
-  if (r) { r.hidden = false; r.title = NOTE; r.onclick = () => location.reload(); }
+  const r = document.getElementById("page-reload") as HTMLButtonElement | null;
+  if (r) { r.hidden = false; r.title = NOTE; r.onclick = () => { r.disabled = true; void leave().catch(() => {}).then(() => { r.disabled = false; location.reload(); }); }; }
 }
 
-export function watchPageBuild(o: { url?: string; firstMs?: number; everyMs?: number } = {}) {
+export function watchPageBuild(o: { leave?: () => Promise<unknown>; url?: string; firstMs?: number; everyMs?: number } = {}) {
   (window as any).__sbPageBuild = BUILD;
   if (!BUILD) return;
   const url = o.url ?? new URL("build.json", import.meta.url).href;
@@ -43,7 +44,7 @@ export function watchPageBuild(o: { url?: string; firstMs?: number; everyMs?: nu
       const r = await fetch(url, { cache: "no-store" });
       if (!r.ok) return;
       const j = await r.json();
-      if (typeof j?.build === "string" && j.build && j.build !== BUILD) markStale(j.build);
+      if (typeof j?.build === "string" && j.build && j.build !== BUILD) markStale(j.build, o.leave ?? (async () => {}));
     } catch { /* offline, or no build.json: say nothing */ } finally { busy = false; }
   };
   (window as any).__sbCheckPageBuild = check;   // (tests: check now instead of waiting a minute)
