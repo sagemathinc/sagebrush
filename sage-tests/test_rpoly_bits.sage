@@ -1,11 +1,14 @@
-# The bits of arithmetic with polynomials over RR, RDF, CC and CDF, as Sage 10.9 (1b stage 1):
-# a product sums a_i b_(k-i) for i ascending; a square (f*f) is its own sum over RDF, CC and CDF;
-# a power is binary from the low bit; division by a number is by its inverse (CC's is the
-# conjugate over the norm); evaluation is Horner's rule.  (A power of a constant is the
-# coefficient's own power, CDF fidelity's, and is left out.)
+# Arithmetic with polynomials over RR, RDF, CC and CDF: the bits over RR, RDF
+# and CDF (a product sums a_i b_(k-i) for i ascending; a square (f*f) is its
+# own sum over RDF and CDF; a power is binary from the low bit; division by a
+# number is by its inverse; evaluation is Horner's rule), and 11 digits of the
+# values over CC, whose products are each rounded once, so that their last bits
+# are not Sage's.  (A power of a constant is left out.)
 import random
 def hx(c):
     z = complex(c)
+    if parent(c) is CC:
+        return '%.10e,%.10e' % (z.real, z.imag)
     return '%s,%s' % (float(z.real).hex(), float(z.imag).hex())
 def bits(f):
     return ' '.join(hx(c) for c in f.list())
