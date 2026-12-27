@@ -71,7 +71,7 @@ try {
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
   };
   const send = (method, params = {}) => new Promise((r) => { const i = ++n; waiting.set(i, r); cdp.send(JSON.stringify({ id: i, method, params })); });
-  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(`${String(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text).split("\n")[0]}, asked: ${expression.slice(0, 300)}`); return r.result?.value; };
   const seen = async (expr, ms = 15_000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await ev(expr).catch(() => false)) return true; return false; };
   /** done as soon as what it's done to is there: the page draws its rows and dialogs anew at any time, and a press that comes
    *  before is made once it has. (Only what isn't there throws here; past `ms` that's said) */
