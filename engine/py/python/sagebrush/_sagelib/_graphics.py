@@ -3966,6 +3966,10 @@ class Panel:
             if o.get("xtick_labels") is False or not math.isfinite(xrot):
                 continue
             ly = (P.top + P.h if frame else min(max(ax_y, P.top), P.top + P.h)) + self._xtick_base(ts)
+            if o.get("xtick_place"):
+                # (matplotlib's ha=, va= or rotation_mode= of tick labels)
+                labels.append(self._x_label_svg(s, p[0], ly - ts * 0.8, ts, xrot, xw, "tick"))
+                continue
             if xrot:
                 # (turned as matplotlib's default rotation_mode places it:
                 # the turned label's box centred under the tick, its top
