@@ -13,6 +13,7 @@
 // editor in this build, its diff only. A proposal's .md: its diff, and the text rendered by the page's own Markdown
 // renderer (a remote picture click-to-load), As proposed and Before.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-delegate.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

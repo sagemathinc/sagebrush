@@ -527,6 +527,7 @@ def _variables(x, y=None):
     return M
 
 
+@np.errstate(invalid="ignore", over="ignore")
 def _cov(X, w):
     """the covariance of the columns, as MATLAB documents it:
     C(i, j) = sum(conj(x_i - mean x_i) .* (x_j - mean x_j)) / (n - 1), or / n

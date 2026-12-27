@@ -2,8 +2,7 @@
 # exponents reach far past a double's.  Each value below is a double, in
 # range or exactly at its edges, though the double arithmetic leaves the
 # doubles on the way (an overflow inside, an underflow to 0, a subnormal
-# part); sagebrush refuses the values past them (doctests in
-# lib/_sage_matrix.py), so only the values it keeps are here.
+# part).  (Values past the doubles: test_cc_wide.sage.)
 def show(label, f):
     try:
         v = f()
@@ -60,7 +59,7 @@ show("cancel/", lambda: CC(1, 1) / CC(1, 1))
 
 # zeros: kept where Sage's value has an exact 0 (a real argument of exp, the
 # imaginary axis of sin and cos, a real argument in arccos's or sqrt's
-# domain), and the powers as Sage's generic_power computes them, bit for bit
+# domain), and powers, bit for bit
 def bits(label, f):
     try:
         v = f()
