@@ -137,7 +137,7 @@ export async function openPage() {
     await send("Runtime.enable"); await send("Page.enable");
     await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     await send("Page.navigate", { url }); await seen(loaded);
-    return { ev, seen, press: async (sel) => { await seen(`!!${sel}`); return ev(`(${sel}.click(), true)`); }, close: async () => { await send("Page.navigate", { url: "about:blank" }); await sleep(500); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`); w.close(); await sleep(300); } };
+    return { ev, seen, again: async () => { await send("Page.reload"); await sleep(1000); await seen(loaded); }, press: async (sel) => { await seen(`!!${sel}`); return ev(`(${sel}.click(), true)`); }, close: async () => { await send("Page.navigate", { url: "about:blank" }); await sleep(500); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`); w.close(); await sleep(300); } };
   };
 
   await go(`${origin}/agents/?speed=20&setup=1`);
