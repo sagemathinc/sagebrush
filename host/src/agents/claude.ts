@@ -344,10 +344,11 @@ export class ClaudeDriver {
       if (typeof w?.utilization === "number" && Number.isFinite(resetsAt)) safely(() => this.o.onRateLimit?.(me.account.id, { rateLimitType: type, utilization: w.utilization / 100, resetsAt }));
     }
   }
-  /** Asked as a turn ends, at most once in this long (Claude Code asks its server for it). */
+  /** Asked as a turn ends, at most once in this long (Claude Code asks its server for it), and not while it waits for the
+   *  person's answer. One that fails is let go: the numbers stay as they were. */
   private askLimits(me: Proc) {
     const now = Date.now();
-    if (me.paid === "key" || now - (me.limitsAt ?? 0) < LIMITS_MS) return;
+    if (me.paid === "key" || me.asks.waited(0) || now - (me.limitsAt ?? 0) < LIMITS_MS) return;
     me.limitsAt = now;
     this.query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => this.limits(me, r));
   }

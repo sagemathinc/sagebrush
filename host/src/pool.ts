@@ -18,7 +18,7 @@ export const STICKY_FACTOR = 3;
 const HOUR_MS = 3_600_000, FIVE_HOURS_MS = 5 * HOUR_MS, WEEK_MS = 7 * 24 * HOUR_MS, RESERVATION_MS = 10 * 60_000;
 const DEFAULT_TURN_COST = 0.02, DEFAULT_HEAVY_TURN_COST = 0.1, MAX_TURN_COST = 0.5, MIN_SAMPLES = 5;
 
-export type Window = { utilization: number; resets_at: number }; // (resets_at in seconds)
+export type Window = { utilization: number; resets_at: number; /** when it was heard (ms); 0: not known */ at?: number }; // (resets_at in seconds)
 export type Member = { id: string; five_hour?: Window; seven_day?: Window; limited_until?: number; limited_by?: "five_hour" | "seven_day"; /** when its program last said something of it (ms) */ seen?: number; reserved?: number };
 /** What a client is told of a subscription's use: how much of each window (0..1) and when that resets, until when it's
  *  limited, and when that was heard (ms, all of them). {}: its program has said nothing yet. */
@@ -37,9 +37,12 @@ export function turnCost(samples: number[]): Cost {
   return { typical, heavy: Math.max(typical, clamp(p95)) };
 }
 
-/** Utilization now: a window whose reset has passed is at 0; never reported is unused. */
+/** A number older than this doesn't decide between subscriptions. */
+const OLD_MS = 30 * 60_000;
+/** Utilization now, to choose by: a window whose reset has passed is at 0; one never reported, or heard too long ago, counts
+ *  as unused (a limit it hit is kept apart: limited_until). */
 function windows(m: Member, now: number) {
-  const r = (w?: Window) => (!w || w.resets_at * 1000 <= now ? { u: 0, at: undefined } : { u: w.utilization, at: w.resets_at * 1000 });
+  const r = (w?: Window) => (!w || w.resets_at * 1000 <= now || (w.at !== undefined && now - w.at > OLD_MS) ? { u: 0, at: undefined } : { u: w.utilization, at: w.resets_at * 1000 });
   const f = r(m.five_hour), w = r(m.seven_day);
   return { five: f.u, fiveAt: f.at, week: w.u, weekAt: w.at };
 }
@@ -109,7 +112,9 @@ export class Pool {
   /** `file`: null, kept in memory only */
   constructor(private file: string | null, ids: string[]) {
     const old = file === null ? POOL_FORMAT.initial() : readState(file, POOL_FORMAT);
-    this.members = ids.map((id) => ({ ...(old.members?.find((m) => m.id === id) ?? {}), id, reserved: 0 }));
+    // (a window kept before it was noted when it was heard: too long ago)
+    const dated = (w?: Window) => (w ? { ...w, at: w.at ?? 0 } : undefined);
+    this.members = ids.map((id) => { const m: Partial<Member> = old.members?.find((x) => x.id === id) ?? {}, f = dated(m.five_hour), w = dated(m.seven_day); return { ...m, ...(f ? { five_hour: f } : {}), ...(w ? { seven_day: w } : {}), id, reserved: 0 }; });
     this.samples = (old.samples ?? []).slice(-200);
   }
   save() { if (this.file !== null) writeState(this.file, POOL_FORMAT, { members: this.members.map(({ reserved: _r, ...m }) => m), samples: this.samples }); }
@@ -132,13 +137,13 @@ export class Pool {
     if (Number.isFinite(at) && at >= 1e11) at = Math.floor(at / 1000); // (milliseconds, as some report it)
     const okAt = Number.isFinite(at) && at * 1000 > now - HOUR_MS && at * 1000 < now + 366 * 24 * HOUR_MS;
     const key = info.rateLimitType === "seven_day" || info.rateLimitType === "seven_day_opus" || info.rateLimitType === "seven_day_sonnet" ? "seven_day" : info.rateLimitType === "five_hour" ? "five_hour" : null;
-    if (key && okAt && Number.isFinite(Number(info.utilization))) m[key] = { utilization: Math.min(1, Math.max(0, Number(info.utilization))), resets_at: at };
+    if (key && okAt && Number.isFinite(Number(info.utilization))) m[key] = { utilization: Math.min(1, Math.max(0, Number(info.utilization))), resets_at: at, at: now };
     if ((key && okAt && Number.isFinite(Number(info.utilization))) || info.status === "rejected") m.seen = now;
     if (info.status === "rejected") {
       const until = okAt ? at * 1000 : now + FIVE_HOURS_MS;
       m.limited_until = Math.min(now + WEEK_MS, Math.max(now + 60_000, until));
       if (key) m.limited_by = key; else delete m.limited_by;
-      if (key && okAt) m[key] = { utilization: 1, resets_at: at };
+      if (key && okAt) m[key] = { utilization: 1, resets_at: at, at: now };
     } else if (info.status === "allowed" && m.limited_until && m.limited_until > now && key && key === (m.limited_by ?? "five_hour")) {
       // (a later "allowed" for the window that was refused clears it; a limit of unknown window, the five-hour one's)
       delete m.limited_until; delete m.limited_by;

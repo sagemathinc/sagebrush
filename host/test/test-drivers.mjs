@@ -137,6 +137,14 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   for (let i = 0; i < 250 && !limits.length; i++) await sleep(20);
   ok(usedDone === "completed" && JSON.stringify(limits) === JSON.stringify([["default", { rateLimitType: "seven_day", utilization: 0.37, resetsAt: Date.parse("2027-01-15T08:00:00Z") / 1000 }]]), "as a turn ends, how much of the subscription is used is asked for and told: the windows it says, with no status", limits);
   delete process.env.STUB_RATE_LIMITS;
+  {
+    const asked = [], q = D.query; D.query = (_me, r) => asked.push(r.subtype);
+    const proc = (waits) => ({ paid: "plan", asks: { waited: () => waits } }), a = proc(true), b = proc(false);
+    D.askLimits(a); const waiting = asked.length; a.asks = b.asks; D.askLimits(a); D.askLimits(a); D.query = q;
+    ok(waiting === 0 && asked.join() === "get_usage", "…not while a person's answer is awaited, and at most once a minute", [waiting, asked]);
+    limits.length = 0; D.limits(b, undefined); D.limits(b, { rate_limits: { five_hour: { utilization: "x", resets_at: "never" } } });
+    ok(!limits.length, "…and an answer with nothing usable in it says nothing", limits);
+  }
   const th = collect();
   await within(D.turn("c7", "t9", "think first", th.emit).done);
   ok(th.ev.some((e) => e.type === "thinking_delta" && e.text === "stub thinking"), "thinking: a thinking_delta");

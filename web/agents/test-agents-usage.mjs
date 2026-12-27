@@ -229,6 +229,7 @@ try {
     await ev(`(document.querySelector("${D} .use-subs").scrollIntoView({ block: "center" }), true)`); await shot("usage-subs-1280-light");
     await size(390, 800, true); await ev(`(document.documentElement.dataset.theme = "dark", document.querySelector("${D} .use-subs").scrollIntoView({ block: "center" }), true)`); await sleep(300); await shot("usage-subs-390-dark");
     ok("US-subs-phone", await ev(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll("${D} .lim *")].every((x) => { const r = x.getBoundingClientRect(); return !r.width || (r.right <= innerWidth && x.scrollWidth <= x.clientWidth + 1); })`), "on a phone all of it can be read");
+    ok("US-subs-even", await ev(`new Set([...document.querySelectorAll("${D} .use-subscription .lim-heard")].map((x) => Math.round(x.closest(".use-subscription").getBoundingClientRect().bottom - x.getBoundingClientRect().bottom))).size === 1`), "…and what isn't known yet leaves no empty space: the last line is as far from the next entry in all");
     await ev(`(delete document.documentElement.dataset.theme, true)`); await size(1280, 900);
   }
 

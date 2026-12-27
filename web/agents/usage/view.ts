@@ -17,7 +17,7 @@ export type ViewOptions = {
   /** the subscriptions signed in to on the person's computers, with how much of each is used */
   subs: () => Sub[];
 };
-export type Sub = { place: string; where: string; program: string; name: string; who: string; usage: Used };
+export type Sub = { place: string; where: string; program: string; name: string; /** its computer's own, whose name says which computer */ own: boolean; who: string; usage: Used };
 export type View = { open(): void; changed(): void; gone(): void };
 
 const RANGES: [Range, string][] = [["today", "Today"], ["7", "7 days"], ["30", "30 days"], ["month", "This month"], ["all", "All"]];
@@ -148,7 +148,7 @@ export function mountUsage(o: ViewOptions): View {
     return [row, head,
       ...(not.length || reading.length || torn.length ? [el("div", "use-not", { role: "status" }, ...not.map((p) => el("div", "", {}, p.answer ? `${p.no}: what it last said is counted.` : `Not counted: ${p.no}.`)), ...reading.map((p) => el("div", "", {}, `${p.name} is still adding up its older chats (${p.answer!.reading!.done} of ${p.answer!.reading!.total}).`)), ...torn.map((p) => el("div", "", {}, unreadWords(p.name, p.answer!.unread!.map((c) => o.title(p.id, c))))))] : []),
       subs().length > 0 && el("section", "use-subs", {}, el("h4", "", {}, "Subscriptions"), ...subs().map((s) => el("div", "use-subscription", {},
-        el("div", "", {}, el("b", "", {}, s.program), ` ${s.name}`, el("small", "", {}, [s.who, new Set(subs().map((x) => x.place)).size > 1 ? `on ${s.where}` : ""].filter(Boolean).join(" · "))), limits(s.usage).el))),
+        el("div", "", {}, el("b", "", {}, s.program), ` ${s.who || s.name}`, el("small", "", {}, [s.who ? s.name : "", s.own || new Set(subs().map((x) => x.place)).size < 2 ? "" : `on ${s.where}`].filter(Boolean).join(" · "))), limits(s.usage).el))),
       total > 0 && chart(bars(days, from, to), sum.usd > 0 ? "usd" : "tokens"),
       total > 0 && el("section", "", {}, el("h4", "", {}, "Models"), table("models", ["Model", "New input", "From cache", "Output", "Paid", "API price"], byModel.map((m) => { const c = two(m.days); return [
         el("span", "", { title: m.model }, m.model ? modelWords(m.model) : "Not recorded", m.src && el("small", "", {}, ` ${SRC[m.src] ?? m.src}`)),

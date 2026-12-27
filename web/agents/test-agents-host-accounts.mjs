@@ -211,7 +211,7 @@ try {
     const H1 = 3_600_000, now = Date.now(), lim = (i) => `[...document.querySelectorAll("${page} .si-row")][${i}]?.querySelector(".lim")`, says = (i) => `(${lim(i)}?.innerText ?? "").replace(/\\s+/g, " ").trim()`;
     acc.claude[0].usage = {}; acc.claude.push({ id: "work", signedIn: true, who: "zeta", removable: true, inUse: false, key: "u1", usage: {} }, { id: "out", signedIn: false, removable: true, inUse: false, usage: {} });
     H.transport.notify("accounts.changed", {});
-    ok("HA-used-none", await seen(`${says(0)} === "Not known until its first message"`, 5000) && !/%/.test(await ev(list)) && await ev(`!${lim(2)} && !${lim(3)}`), "nothing reported yet: said so, not 0%; one signed out has no such line, nor has one whose host doesn't say", await rows());
+    ok("HA-used-none", await seen(`${says(0)} === "5-hour Week Not known until its first message"`, 5000) && !/%/.test(await ev(list)) && await ev(`!${lim(2)} && !${lim(3)}`), "nothing reported yet: said so, not 0%; one signed out has no such line, nor has one whose host doesn't say", await rows());
     const places = `JSON.stringify([...document.querySelectorAll("${page} .si-row, ${page} .si-acts button")].map((x) => { const r = x.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }))`;
     const before = await ev(places); await ev(`(window.__b = document.querySelector('${page} .si-acts [data-key="claude/work"]'), true)`);
     acc.claude[0].usage = { five: { used: 0.42, resets: now + 14 * 60_000 + 20_000 }, week: { used: 0.93, resets: now + 48 * H1 }, at: now - 4 * 60_000 };
@@ -222,6 +222,9 @@ try {
     ok("HA-used-still", await ev(places) === before && await ev(`window.__b.isConnected`), "…and nothing moved as the numbers came: the same rows and buttons, in the same places");
     ok("HA-used-bar", await ev(`(() => { const b = ${lim(0)}.querySelectorAll(".lim-bar"), w = [...b].map((x) => x.firstChild.getBoundingClientRect().width / x.getBoundingClientRect().width); return Math.abs(w[0] - 0.42) < 0.02 && Math.abs(w[1] - 0.93) < 0.02; })()`), "the bars are as long as they say");
     const shot = async (name) => { if (process.env.PICS) writeFileSync(join(process.env.PICS, `${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
+    await close(); await open(); await sleep(300);
+    const top = `(() => { const l = document.querySelector("${page} .si-list"), r = l.getBoundingClientRect(); return [l.scrollTop, Math.min(...[...l.querySelector(".si-row").querySelectorAll("*")].map((x) => x.getBoundingClientRect()).filter((x) => x.height).map((x) => x.top)) - r.top]; })()`;
+    ok("HA-used-top", await ev(`(([y, gap]) => y === 0 && gap >= 6)(${top})`), "opened: the list is at its top, the first line whole", await ev(top));
     for (const [w, h, look] of [[1280, 800, "light"], [390, 780, "dark"]]) {
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await ev(`(document.documentElement.dataset.theme = "${look}", true)`); await sleep(200); await shot(`signins-${w}-${look}`);
       ok(`HA-used-${w}`, await ev(`[...document.querySelectorAll("${page} .lim *")].every((x) => { const r = x.getBoundingClientRect(), d = document.querySelector("${page}").getBoundingClientRect(); return !r.width || (r.left >= d.left && r.right <= d.right + 0.5 && x.scrollWidth <= x.clientWidth + 1); })`), `all of it can be read in a window of ${w}, ${look}`, await ev(`[...document.querySelectorAll("${page} .lim *")].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.className + ": " + x.textContent)`));

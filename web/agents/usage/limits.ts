@@ -25,7 +25,7 @@ const until = (at: number, now: number) => new Date(at).toLocaleString("en-US", 
 
 export type Line = { name: string; /** 0 to 100; null: not known */ percent: number | null; text: string; when: string };
 /** What's said of it, now. */
-export function wordsOf(u: Used, now = Date.now()): { lines: Line[]; none: string; limit: string; heard: string } {
+export function wordsOf(u: Used, now = Date.now()): { lines: Line[]; /** nothing reported yet */ none: boolean; limit: string; heard: string } {
   const limit = u.limited && u.limited > now ? `At its limit until ${until(u.limited, now)}` : "";
   const line = (name: string, w: Window | undefined): Line => {
     if (!w) return { name, percent: null, text: "", when: "not known" };
@@ -36,8 +36,8 @@ export function wordsOf(u: Used, now = Date.now()): { lines: Line[]; none: strin
   };
   return {
     lines: [line("5-hour", u.five), line("Week", u.week)],
-    none: !u.five && !u.week && !limit ? "Not known until its first message" : "",
-    limit, heard: u.at ? (now - u.at < MIN ? "Updated just now" : `Updated ${long(now - u.at)} ago`) : "",
+    none: !u.five && !u.week && !limit,
+    limit, heard: !u.five && !u.week && !limit ? "Not known until its first message" : u.at ? (now - u.at < MIN ? "Updated just now" : `Updated ${long(now - u.at)} ago`) : "",
   };
 }
 
@@ -46,13 +46,13 @@ export function limits(first: Used): Limits {
   const el = (cls: string, ...kids: HTMLElement[]) => { const e = document.createElement("span"); e.className = cls; e.append(...kids); return e; };
   const put = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
   const rows = [0, 1].map(() => { const name = el("lim-k"), fill = el("lim-fill"), bar = el("lim-bar", fill), text = el("lim-n"), when = el("lim-when"); bar.setAttribute("aria-hidden", "true"); return { el: el("lim-row", name, bar, text, when), name, fill, bar, text, when }; });
-  const none = el("lim-none"), limit = el("lim-full"), heard = el("lim-heard"), box = el("lim", ...rows.map((r) => r.el), el("lim-foot", limit, heard), none);
+  const limit = el("lim-full"), heard = el("lim-heard"), box = el("lim", ...rows.map((r) => r.el), el("lim-foot", limit, heard));
   const set = (u: Used) => {
     const w = wordsOf(u);
-    box.classList.toggle("none", !!w.none); put(none, w.none); put(limit, w.limit); put(heard, w.heard);
+    put(limit, w.limit); put(heard, w.heard);
     for (const [i, l] of w.lines.entries()) {
       const r = rows[i];
-      put(r.name, w.none ? "" : l.name); put(r.text, l.text); put(r.when, w.none ? "" : l.when);
+      put(r.name, l.name); put(r.text, l.text); put(r.when, w.none ? "" : l.when);
       r.fill.style.width = `${l.percent ?? 0}%`;
       r.bar.classList.toggle("unknown", l.percent === null); r.bar.classList.toggle("high", (l.percent ?? 0) >= 90);
     }
