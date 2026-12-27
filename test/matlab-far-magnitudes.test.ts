@@ -65,7 +65,8 @@ test("interpolation with points or values far from 1", () => {
     ["", "isequal(interp1([1 2 3], [1e308 -1e308 0], [1.5 1 2 1.25 2.5]), [0 1e308 -1e308 5e307 -5e307])"],
     ["", "isequal(interp1([-1e308 1e308], [0 4], [-5e307 0 1e308]), [1 2 4])"],
     ["", "near(interp1([-1e308 1e308], [-1e308 1e308], [-5e307 0 1e308]), [-5e307 0 1e308], 1e-15)"],
-    ["", "isnan(interp1([1 2], [-Inf 3], 1.5))"],
+    // (the line's value: (-Inf + 3) / 2)
+    ["", "interp1([1 2], [-Inf 3], 1.5) == -Inf"],
     ["", "near(spline([1 2 4] * 1e300, [0 1 4], 3e300), 7 / 3, 1e-14)"],
     // (end slopes are in the unit of the points)
     ["", "near(spline([0 1 2] * 2^300, [1 0 1 4 4] .* [2^-300 1 1 1 2^-300], 1.5 * 2^300), spline([0 1 2], [1 0 1 4 4], 1.5), 1e-14)"],

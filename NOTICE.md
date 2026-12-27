@@ -1971,6 +1971,9 @@ DTGSY2 builds, from the reference LAPACK 3.12.0 Fortran sources to TypeScript.
 R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference
 LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) to Python.
 
+`_negligible` in `lib/_matlab_matfun.py` follows the deflation test of LAPACK's ZLAHQR (M. Ahues and F. Tisseur, "A new
+deflation criterion for the QR algorithm", LAPACK Working Note 122).
+
 `kernels/geev`, `src/runtime/geev.ts` and the balancing and normalization in
 `src/runtime/numpy_linalg.ts` port LAPACK's DGEEV and what it calls (DGEBAL, DGEBAK, DGEHD2, DORG2R, DLARF1F,
 DLARFG, DHSEQR, DLAHQR, DLAQR0 to DLAQR5, DLANV2, DTREXC, DLAEXC, DLASY2, DLARFX, DTREVC3, DLALN2, DLADIV,
@@ -2492,10 +2495,93 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
   LICENSE file). It is in the Python package and the `sagebrush` npm
   package, whose license metadata say so.
 
-- `lib/_matlab_turbo.py`: Google's Turbo colormap table (Anton Mikhailov,
-  Google LLC, 2019), Apache License 2.0
-  ([LICENSE-APACHE](LICENSE-APACHE)), the table as published and as
-  matplotlib ships it.
+- `lib/_matlab_turbo.py` and the `turbo` table of `lib/_cmap_data.py`:
+  Google's Turbo colormap table (Anton Mikhailov, Google LLC, 2019), Apache
+  License 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), the table as published
+  and as matplotlib ships it.
+
+### ColorBrewer (Apache-2.0)
+
+`lib/_cmap_data.py` holds, with matplotlib's other colormaps, the ColorBrewer
+color schemes in the form matplotlib gives them: Blues, BrBG, BuGn, BuPu,
+GnBu, Greens, Greys, OrRd, Oranges, PRGn, PiYG, PuBu, PuBuGn, PuOr, PuRd,
+Purples, RdBu, RdGy, RdPu, RdYlBu, RdYlGn, Reds, Spectral, YlGn, YlGnBu,
+YlOrBr, YlOrRd, Accent, Dark2, Paired, Pastel1, Pastel2, Set1, Set2 and Set3.
+This product includes color specifications and designs developed by Cynthia
+Brewer (https://colorbrewer.org/). The license, as matplotlib ships it:
+
+    Apache-Style Software License for ColorBrewer software and ColorBrewer Color Schemes
+
+    Copyright (c) 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University.
+
+    Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software distributed
+    under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+    CONDITIONS OF ANY KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations under the License.
+
+The Apache License's text is in [LICENSE-APACHE](LICENSE-APACHE).
+
+### Yorick and Gist colormaps (BSD-style)
+
+The colormaps gist_earth, gist_gray, gist_heat, gist_ncar, gist_rainbow,
+gist_stern and gist_yarg of `lib/_cmap_data.py` (and their other spellings,
+gist_grey and gist_yerg) are Gist's, in the form matplotlib gives them. The
+license, as matplotlib ships it:
+
+    BSD-style license for gist/yorick colormaps.
+
+    Copyright:
+
+      Copyright (c) 1996.  The Regents of the University of California.
+                             All rights reserved.
+
+    Permission to use, copy, modify, and distribute this software for any
+    purpose without fee is hereby granted, provided that this entire
+    notice is included in all copies of any software which is or includes
+    a copy or modification of this software and in all copies of the
+    supporting documentation for such software.
+
+    This work was produced at the University of California, Lawrence
+    Livermore National Laboratory under contract no. W-7405-ENG-48 between
+    the U.S. Department of Energy and The Regents of the University of
+    California for the operation of UC LLNL.
+
+
+                                  DISCLAIMER
+
+    This software was prepared as an account of work sponsored by an
+    agency of the United States Government.  Neither the United States
+    Government nor the University of California nor any of their
+    employees, makes any warranty, express or implied, or assumes any
+    liability or responsibility for the accuracy, completeness, or
+    usefulness of any information, apparatus, product, or process
+    disclosed, or represents that its use would not infringe
+    privately-owned rights.  Reference herein to any specific commercial
+    products, process, or service by trade name, trademark, manufacturer,
+    or otherwise, does not necessarily constitute or imply its
+    endorsement, recommendation, or favoring by the United States
+    Government or the University of California.  The views and opinions of
+    authors expressed herein do not necessarily state or reflect those of
+    the United States Government or the University of California, and
+    shall not be used for advertising or product endorsement purposes.
+
+
+                                    AUTHOR
+
+    David H. Munro wrote Yorick and Gist.  Berkeley Yacc (byacc) generated
+    the Yorick parser.  The routines in Math are from LAPACK and FFTPACK;
+    MathC contains C translations by David H. Munro.  The algorithms for
+    Yorick's random number generator and several special functions in
+    Yorick/include were taken from Numerical Recipes by Press, et. al.,
+    although the Yorick implementations are unrelated to those in
+    Numerical Recipes.  A small amount of code in Gist was adapted from
+    the X11R4 release, copyright M.I.T. -- the complete copyright notice
+    may be found in the (unused) file Gist/host.c.
 
 ### Names of TeX packages and LaTeX commands (facts, names only)
 
