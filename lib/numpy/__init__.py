@@ -5205,6 +5205,9 @@ def _sq_dev(a, arrmean, given):
 def _divided(r, n):
     # (NumPy's true_divide(r, n, out=r, casting='unsafe'), or r.dtype.type(r / n) for a scalar: the quotient in the
     # loop both resolve to (a float32 sum by an intp count in float64), converted back to r's dtype)
+    if type(n) is int and r.dtype == complex64:
+        # (divided in complex128: complex64's own loop multiplies by a rounded reciprocal, and 5/3 would be 1.6666667)
+        n = intp(n)
     if isinstance(r, ndarray):
         r[...] = r / n
         return r

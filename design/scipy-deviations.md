@@ -136,3 +136,18 @@ Proof. `expect` sums $k\,p(k)$ over the points of the support between the bounds
 Pinned by `test/scipy-deviations.test.ts`.
 
 Ruling: under the general rule of December 21, 2026. Complex arguments are refused in words.
+
+## Results where SciPy stops for the dtype or the shape alone
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `csgraph.laplacian(np.uint8([[0, 1], [1, 0]]), normed=True)` | `UFuncTypeError` | `[[1., -1.], [-1., 1.]]`, as for `int8` and doubles |
+| `special.log_softmax([True])` | `TypeError` | `[0.]`, as for `[1]` |
+| `sparse.linalg.norm(csr_array(np.zeros((0, 3))), np.inf)` | `ValueError` | `0.0`, as `numpy.linalg.norm` of the dense array |
+| `optimize.ridder(lambda x: x - 3, 1, 9, maxiter=0, disp=False)` | `0.0`, outside the bracket | `1.0`, the bracket's end |
+
+The first three have a value, which SciPy itself gives for the same numbers in another dtype or form. In the last no step was taken and both report that nothing converged; SciPy returns a variable it has not set.
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+Ruling: under the general rule of December 21, 2026.

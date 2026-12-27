@@ -253,3 +253,20 @@ for f in (lambda: stats.uniform.cdf(np.array([.5 + 1j])), lambda: stats.expon.pd
 assert stats.uniform.cdf(np.array([.5 + 0j])).tolist() == [.5]
 `);
 });
+
+test("results where SciPy stops for the dtype or the shape alone", () => {
+  run(`
+import numpy as np
+from scipy import optimize, sparse
+from scipy.sparse.csgraph import laplacian
+from scipy.sparse.linalg import norm
+from scipy.special import log_softmax
+g = [[0, 3, 1], [3, 0, 0], [1, 0, 0]]
+assert laplacian(np.uint8(g), normed=True).tolist() == laplacian(np.array(g, float), normed=True).tolist()
+assert log_softmax([True, False]).tolist() == log_softmax([1, 0]).tolist()
+assert norm(sparse.csr_array(np.zeros((0, 3))), np.inf) == np.linalg.norm(np.zeros((0, 3)), np.inf) == 0
+assert norm(sparse.csr_array([]), np.inf).tolist() == [0.0]
+x, r = optimize.ridder(lambda x: x - 3, 1, 9, maxiter=0, disp=False, full_output=True)
+assert not r.converged and 1 <= x <= 9
+`);
+});

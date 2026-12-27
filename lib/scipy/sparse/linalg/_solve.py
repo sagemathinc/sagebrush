@@ -287,7 +287,8 @@ def norm(x, ord=None, axis=None):
             if x.format in ("coo", "dok"):
                 raise IndexError("tuple index out of range")
             return x.count_nonzero()
-        return np.linalg.norm(_dense(x), ord=ord, keepdims=True)
+        # (SciPy keeps the axis for the orders 1, 2 and inf only)
+        return np.linalg.norm(_dense(x), ord=ord, keepdims=ord in (None, 1, 2, np.inf, -np.inf))
     a = _dense(x)
     if axis is None or isinstance(axis, tuple) and len(axis) == 2:
         if ord == -2:
