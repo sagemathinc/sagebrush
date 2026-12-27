@@ -919,7 +919,10 @@ class Parser {
 
   private undoStatement() {
     const journal = this.bindJournal;
-    for (let k = journal.length - 1; k >= 0; k--) this.setTop(journal[k][0], journal[k][1]);
+    for (let k = journal.length - 1; k >= 0; k--) {
+      this.setTop(journal[k][0], journal[k][1]);
+      this.decls[0].delete(journal[k][0]);  // (what a definition that isn't run declares says nothing)
+    }
     this.bindJournal = [];
   }
 
@@ -2323,13 +2326,14 @@ class Parser {
     // doesn't change what this one calls recursively
     const def = this.fresh("_mf");
     // (its own name, read in its body, is the function: a call not wrapped)
+    const had = this.bindings[this.bindings.length - 1].has(name);
     this.bind(name, "fn");
     const decl: Decl = { n: -1, procedure: kind === "procedure", refs: 0, returns: true };
     const mine = this.decls[this.decls.length - 1], prev = mine.get(name);
     mine.set(name, decl);
     const lines = this.functionBody(kind, def, name, { label: t.v, line: t.line, decl });
     // (defined inside an if, say, after another one of its name: which of the two holds is known when it runs)
-    if (prev && this.stmtLevel > 1 && (prev.n !== decl.n || prev.refs !== decl.refs || prev.procedure !== decl.procedure || !prev.returns)) decl.n = -1;
+    if (had && this.stmtLevel > 1 && (!prev || prev.n !== decl.n || prev.refs !== decl.refs || prev.procedure !== decl.procedure || !prev.returns)) decl.n = -1;
     this.expect(";");
     lines.push(`_m._named(${def}, ${JSON.stringify(name)})`);
     // fills the cell of a forward of this name declared in the same scope;
@@ -2365,6 +2369,35 @@ class Parser {
   /** What a function defined by its name in this input declares, by lexical scope as bindings: null for a name that
    * isn't such a function's; unknown (n: -1) for one of an earlier input. */
   private decls: Map<string, Decl>[] = [new Map()];
+  // (the names a call of which can't be known from the one definition read so far: _m._call looks at what they hold)
+  private unsettled: Set<string> | null = null;
+  /** The names of this input that get a value in more than one way: defined or assigned twice (in a branch not taken, in
+   * a loop after the call, by a definition Magma rejects), given to a procedure as ~f, a quantifier's witness, or the
+   * variable of a loop, a comprehension or a where, which are read after the calls of them.  By the tokens alone, so a
+   * name too many is possible: its calls go through _m._call, with the same answers. */
+  private unsettledNames(): Set<string> {
+    if (this.unsettled) return this.unsettled;
+    const out = new Set<string>(), once = new Set<string>(), T = this.toks;
+    const given = (n: string) => void (once.has(n) ? out.add(n) : once.add(n));
+    for (let k = 0; k < T.length; k++) {
+      const v = T[k].t === "str" ? "" : T[k].v;
+      if ((v === "function" || v === "procedure") && T[k + 1]?.t === "id") given(T[k + 1].v);
+      else if (v === "~" && T[k + 1]?.t === "id") out.add(T[k + 1].v);
+      else if (v === "in" || v === "is" || v === ":=") {
+        // (the names a, b before it: a, b in S; where a, b is v; a, b := v)
+        let q = k - 1;
+        const names: string[] = [];
+        while (T[q]?.t === "id") {
+          names.push(T[q].v);
+          if (T[q - 1]?.v !== ",") break;
+          q -= 2;
+        }
+        for (const n of names) if (v === ":=" && T[q - 1]?.v !== "where") given(n); else out.add(n);
+      }
+    }
+    return (this.unsettled = new Set([...out, ...this.witnesses].map(pyName)));
+  }
+
   private declared(name: string): Decl | null {
     for (let k = this.bindings.length - 1; k >= 0; k--) {
       const b = this.bindings[k].get(name);
@@ -2813,8 +2846,9 @@ class Parser {
     // checks its arguments' count, a procedure where a value is needed, and a function that ends without a return;
     // a procedure's call that is a whole statement is a direct one again, stmt())
     const decl = named && !located && !a.refs.length ? this.declared(pyName(head.v)) : null;
-    const direct = !!decl && decl.n === a.nPos && !decl.refs;
-    const viaCall = located || !named || (!!decl && !(direct && !decl.procedure && decl.returns));
+    const settled = !named || !this.unsettledNames().has(pyName(head.v));
+    const direct = !!decl && settled && decl.n === a.nPos && !decl.refs;
+    const viaCall = located || !named || !settled || (!!decl && !(direct && !decl.procedure && decl.returns));
     // (a program's function or procedure given parameters, called directly: checked against what it declares, at
     // the "(", before the call (its captures are never parameters); a call through _m._call is checked there)
     const optsAt = `${JSON.stringify([...new Set(a.kwNames)])}, (${lp.line}, ${lp.col}), ${a.nPos}`;

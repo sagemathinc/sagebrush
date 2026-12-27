@@ -3959,7 +3959,10 @@ def _loop_restore(g, name, saved):
     s = g.get("_magma_session")
     if v is _NOVAL:
         g.pop(name, None)
+        lost = name in _LOST
         _forget(g, name)
+        if not lost:
+            _LOST.discard(name)  # (undeclared again: the loop's variable was never the statement's)
         return
     g[name] = v
     if isinstance(s, dict):
@@ -12897,7 +12900,7 @@ def _call(*args, **kw):
     _BARE[1] = bare
     if isinstance(f, _KwBound):
         f, kw = f.f, {**f.kw, **kw}
-    if kw:
+    if kw and (bare or not getattr(_program_of(f), "_mproc", False)):  # (a procedure where a value is needed: said first)
         _kw_check(f, len(args), kw, pos, False)
     if isinstance(f, _IsoNotModelled):
         f._refuse()  # (a value Sagebrush doesn't model, as TorsionSubgroup's map: refused in words where it is called)
