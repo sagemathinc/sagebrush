@@ -54,7 +54,7 @@ import { boardPictureFiles, copyBoardPictures, filePictureNames } from "../works
 import { BoardHistory, type HistoryModule } from "./history";
 import { BoardRecordStore, boardKind, journalId } from "./journal";
 import { canon, boardMerge3, keyOf } from "./merge";
-import { editRecords, fromEditRecords } from "./lossless";
+import { editTriple, fromEditRecords } from "./lossless";
 import { mergeText } from "./edit-state";
 // (a TimeTravel version's merge (history.ts recordInto): the journal's ledger, no deadline, the same on every device)
 const pageMerge = (base: any[], head: any[], local: any[]) => boardMerge3(base, head, local, { work: 2_000_000 });
@@ -855,10 +855,10 @@ function boardRenameSoon(id: string, title: unknown) {
 function mergeEdit(base: BoardDoc, target: BoardDoc, now: BoardDoc): BoardDoc | null {
   // Going through the records replaces the format and version. Check the incoming board first.
   if (formatError(now)) return null;
-  const before = editRecords(base), r = pageMerge(before, editRecords(target), editRecords(now));
+  const inputs = editTriple(base, target, now), r = pageMerge(...inputs);
   if ("refused" in r) return null;
   if (r.reports.length) {
-    const old = new Map(before.map(row => [keyOf(row), row])), rows = new Map(r.records.map(row => [keyOf(row), row]));
+    const old = new Map(inputs[0].map(row => [keyOf(row), row])), rows = new Map(r.records.map(row => [keyOf(row), row]));
     for (const p of r.reports) {
       if (p.kind !== "text-overlap" || p.field !== "text") return null;
       const text = old.get(p.key)?.text, row = rows.get(p.key);

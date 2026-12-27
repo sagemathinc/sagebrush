@@ -27,6 +27,10 @@ const BOARD = JSON.stringify({ format: "sagebrush-board", version: 1, title: "Ed
 const PAGED = JSON.stringify({ format: "sagebrush-board", version: 1, pages: [
   { id: "first", nodes: JSON.parse(BOARD).nodes }, { id: "next", nodes: [] },
 ] });
+const ARROWS = JSON.stringify({ ...JSON.parse(BOARD),
+  nodes: [...JSON.parse(BOARD).nodes, { id: "c", text: "third", x: 0, y: 260, w: 200, h: 80 }],
+  edges: [{ from: "a", to: "b", label: "ab" }, { from: "a", to: "c", label: "ac" }, { from: "b", to: "c", label: "bc" }],
+});
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const BOARD_PIC = JSON.stringify({ format: "sagebrush-board", version: 1, title: "Editing", images: { pic: { w: 1, h: 1, src: PNG } }, nodes: [
   { id: "a", text: "with a picture", image: "pic", x: 0, y: 0, w: 200, h: 120 },
@@ -53,7 +57,7 @@ const parent = createServer((req, res) => {
 import { editState } from "/edit-state.js";
 window.got = []; window.mode = "save";
 const ref = location.search.includes("ref=1");
-const text = location.search.includes("pages=1") ? ${JSON.stringify(PAGED)} : ref ? ${JSON.stringify(BOARD_REF)} : location.search.includes("pic=1") ? ${JSON.stringify(BOARD_PIC)} : ${JSON.stringify(BOARD)}, grant = !location.search.includes("edit=0");
+const text = location.search.includes("arrows=") ? ${JSON.stringify(ARROWS)} : location.search.includes("pages=1") ? ${JSON.stringify(PAGED)} : ref ? ${JSON.stringify(BOARD_REF)} : location.search.includes("pic=1") ? ${JSON.stringify(BOARD_PIC)} : ${JSON.stringify(BOARD)}, grant = !location.search.includes("edit=0");
 // (the host's pictures, and those this channel may name: the board's as posted, and those put and checked)
 const pictures = new Map(), allowed = new Set();
 if (ref) { pictures.set(${JSON.stringify(REF_NAME)}, { type: "image/png", bytes: Uint8Array.from(atob(${JSON.stringify(PNG_REF)}), (c) => c.charCodeAt(0)).buffer }); allowed.add(${JSON.stringify(REF_NAME)}); }
@@ -250,6 +254,55 @@ try {
   check(await both('n[1].title === "Host" && n[1].text === "More new words typed"') && await frame("sagebrush.board.snapshot().page === 1"),
     "switching pages keeps both ends of a note and the host's title");
 
+  // Each time start afresh. The host removes the first arrow while the second is selected.
+  for (const action of ["label", "delete", "undo"]) {
+    contexts.clear();
+    await send("Page.navigate", { url: parentUrl + "?arrows=" + action });
+    frame = await frameEval();
+    if (!await until(() => frame("window.sagebrush?.board?.snapshot().doc?.edges?.length === 3"))) throw Error("missing arrows");
+    if (!await frame(`${$("edit")}.getAttribute("aria-pressed") === "true"`)) await frame(`${$("edit")}.click()`);
+    const remote = async changes => {
+      const rev = await top(`(remote(${JSON.stringify(changes)}), rev())`);
+      if (!await until(() => frame(`sagebrushEdit.revision === "${rev}"`))) throw Error("missing host write");
+    };
+    const saved = test => until(async () => await top(`(d => ${test})(st.board())`) &&
+      await frame(`!sagebrushEdit.pending && (d => ${test})(sagebrush.board.snapshot().doc)`), 5000);
+    if (action === "undo") {
+      await frame("sagebrush.board.edit(d => { d.nodes.shift(); d.edges.splice(0, 2); })");
+      if (!await saved('d.nodes.length === 2 && d.edges.length === 1')) throw Error("delete did not arrive");
+      await remote([{ op: "set", key: { type: "item", page: "", id: "new" }, fields: { parent: "", pos: 2, text: "added" }, create: true }]);
+      await until(() => frame("sagebrush.board.snapshot().doc.nodes.length === 3"));
+      await frame('document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }))');
+      check(await saved('d.nodes.map(n => n.id).join() === "a,b,c,new" && d.edges.map(e => e.label).join() === "ab,ac,bc"'),
+        "undo a deletion after an unrelated append restores the note and arrows in order");
+      // A genuinely conflicting move cannot be undone. The preceding step still can.
+      await frame("sagebrush.board.edit(d => { d.title = 'Mine'; })");
+      await frame("sagebrush.board.edit(d => { d.nodes.find(n => n.id === 'b').x = 80; })");
+      if (!await saved('d.title === "Mine" && d.nodes.find(n => n.id === "b").x === 80')) throw Error("move did not arrive");
+      await remote([{ op: "set", key: { type: "item", page: "", id: "b" }, fields: { x: 120 } }]);
+      await until(() => frame("sagebrush.board.snapshot().doc.nodes.find(n => n.id === 'b').x === 120"));
+      for (let i = 0; i < 2; i++) await frame('document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }))');
+      check(await saved('d.title === "Editing" && d.nodes.find(n => n.id === "b").x === 120'), "after a conflict a second undo can still take back the title");
+      continue;
+    }
+    const pt = await frame(`(() => {
+      const s = sagebrush.board.snapshot(), r = document.getElementById("board").getBoundingClientRect();
+      const e = s.edges.find(x => x.src === 1), c = s.camera;
+      return { x: r.x + (e.lx - c.x) * c.z, y: r.y + (e.ly - c.y) * c.z };
+    })()`);
+    for (const clickCount of action === "label" ? [1, 2] : [1]) for (const type of ["mousePressed", "mouseReleased"])
+      await send("Input.dispatchMouseEvent", { type, ...pt, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount });
+    if (action === "label") {
+      if (!await until(() => frame('document.activeElement.value === "ac"'), 4000)) throw Error("wrong label opened");
+      await send("Input.insertText", { text: " typed" });
+    }
+    await remote([{ op: "delete", key: { type: "edge", page: "", id: JSON.stringify(["a", "b", 1]) } }]);
+    await until(() => frame("sagebrush.board.snapshot().doc.edges.length === 2"));
+    const key = action === "label" ? "Enter" : "Delete";
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key, windowsVirtualKeyCode: key === "Enter" ? 13 : 46 });
+    check(await saved(`d.edges.map(e => e.label).join() === "${action === "label" ? "ac typed,bc" : "bc"}"`),
+      "arrow " + action + " still affects ac after the host removes ab");
+  }
   // a board with a picture, kept inline by the host: an edit sends it with its bytes, and the host's board keeps them
   contexts.clear();
   await send("Page.navigate", { url: parentUrl + "?pic=1" });

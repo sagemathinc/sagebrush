@@ -5,7 +5,7 @@
 // that collides; the bytes written are exactly the board; and a board that can't come back is said so.
 //   bun web/board/test-lossless.mjs
 import { readFileSync, readdirSync } from "node:fs";
-import { editRecords, fromEditRecords, roundTrips, givePageIds, serialize, bytesAre, firstDifference } from "./lossless.ts";
+import { editTriple, editRecords, fromEditRecords, roundTrips, givePageIds, serialize, bytesAre, firstDifference } from "./lossless.ts";
 import { boardMerge3, keyOf } from "./merge.ts";
 // (the example boards are the corpus's, examples/board/<slug>/: file name -> path)
 import { boardFiles } from "../examples/boards.ts";
@@ -15,6 +15,30 @@ let checks = 0;
 const fails = [];
 const check = (ok, what) => { checks++; if (!ok) fails.push(what); };
 const B = (d) => ({ format: "sagebrush-board", version: 1, ...d });
+
+// Deleting or inserting one child shifts the rest. Those shifts must neither block a step nor
+// turn its deletion into a kept-after-delete. Exercise both histories, and both ends of a list.
+{
+  const original = B({ nodes: [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "last" }], edges: [
+    { from: "a", to: "b" }, { from: "a", to: "c" }, { from: "b", to: "c" },
+  ] });
+  const change = (d, f) => { const copy = structuredClone(d); f(copy); return copy; };
+  const pair = (mine, other) => {
+    const after = change(original, mine), now = change(after, other), wanted = change(original, other);
+    const step = (base, to, on) => {
+      const m = boardMerge3(...editTriple(base, to, on), { work: 2_000_000 });
+      return !m.refused && !m.reports.length && fromEditRecords(m.records);
+    };
+    const undone = step(after, original, now);
+    return undone && firstDifference(undone, wanted, "") === null && firstDifference(step(original, after, undone), now, "") === null;
+  };
+  const removeA = d => { d.nodes.shift(); d.edges.splice(0, 2); };
+  const removeLast = d => d.nodes.pop();
+  check(pair(removeA, d => d.nodes.push({ id: "d" })) && pair(removeA, d => d.nodes.unshift({ id: "d" })) &&
+    pair(removeA, removeLast) && pair(d => d.nodes.unshift({ id: "d" }), removeLast) &&
+    pair(d => d.edges.shift(), d => d.edges.push({ from: "c", to: "a" })) && pair(d => d.edges.shift(), d => d.edges.pop()),
+    "undo and redo across an unrelated insertion or deletion preserve item and arrow order");
+}
 
 // ---- the correctness review's CORR-PR121-2: extension keys with inherited names, at the top, in a node, an edge and a page
 for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty", "valueOf"]) {
