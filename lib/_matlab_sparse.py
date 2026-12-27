@@ -2426,6 +2426,7 @@ def _norm1est(apply, apply_t, n, t):
 # ------------------------------------------------------------------ the sparse functions
 
 def _spfun_b(nargout, f, S):
+    f = _m._fn_arg(f)
     S = _as_sparse(S)
     # (the values in S's own class, as spfun's page has it: a single S gives a single result)
     single = class_(S) == "single"

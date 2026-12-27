@@ -3512,6 +3512,8 @@ def paren_n(args, obj, nargout, scope, own=None):
             im = _base_imports if scope[2] is None and scope[3] else scope[2]
             f = _imported_or_private(t, False, im, scope[1]) or _not_local(t)
             if f is not None:
+                if (t in scope[5] or not scope[4] and type(_workspace().get(t)) is Function) and handle(t, *scope[:5], ns).target is not f:
+                    _feval_note(t)
                 return paren(obj, [builtin_in(f, scope[0])] + list(args[1:]), nargout)
         if obj.name == "str2func":
             if len(args) == 1 and not t.startswith("@"):
@@ -12305,10 +12307,22 @@ def str2func_(s):
     return Handle(None, t)
 
 
+def _feval_note(t):
+    """says, once for a name, that feval of it as text is not the local function's call"""
+    seen = _warn_once.setdefault("feval", set())
+    if t not in seen:
+        seen.add(t)
+        warning_("feval('%s', ...) calls the other function named %s, not this program's own: for that one use its handle, "
+                 "feval(@%s, ...)." % (t, t, t), note=True)
+
+
 @_bi("feval")
 def feval_(nargout, f, *args):
-    fh = _istext(f) and _not_local(_text(f)) or _fn_arg(f)
-    return fh.call(nargout, list(args))
+    t = _istext(f) and _text(f).strip()
+    fh = t and _not_local(t)
+    if fh and type(_workspace().get(t)) is Function:
+        _feval_note(t)
+    return (fh or _fn_arg(f)).call(nargout, list(args))
 
 
 @_bi("builtin")
