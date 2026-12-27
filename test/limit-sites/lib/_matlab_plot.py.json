@@ -19,7 +19,7 @@
   "owner": "MATLAB front end",
   "reason": "axis limit properties and their messages, not resource limits"
  },
- "lib/_matlab_plot.py :: Axes.auto_limits :: lim = _bar_limits(\"barh\" if axis.lower() == \"y\" else \"bar\", sum((e[0] for e in edges), []), sum((e[1] for e in edges), []), axis.lower() == \"y\") #0": {
+ "lib/_matlab_plot.py :: Axes.auto_limits :: lim = _bar_limits(\"barh\" if axis.lower() == \"y\" else \"bar\", [u for e in edges for u in e[0]], [u for e in edges for u in e[1]], axis.lower() == \"y\") #0": {
   "class": "none",
   "owner": "MATLAB graphics (axis limits)",
   "reason": "the automatic axis limits of an axes with bars, not a resource limit"
@@ -123,6 +123,11 @@
   "class": "none",
   "owner": "MATLAB graphics (linkaxes)",
   "reason": "docstrings about axis limits (XLim/YLim/ZLim), no resource limit or refusal"
+ },
+ "lib/_matlab_plot.py :: _one_geometry :: \"\"\"f as a drawing or limits query in which the geometry of a group of bars is worked out once and shared by its series #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "refuses nothing: the docstring names a query for an axes' limits; not a limit on a computation"
  },
  "lib/_matlab_plot.py :: _plot_box :: \"\"\"a 2-D axes' PlotBoxAspectRatio set (axis square, pbaspect): its box takes that shape, centred, the limits kept\"\"\" #0": {
   "class": "none",

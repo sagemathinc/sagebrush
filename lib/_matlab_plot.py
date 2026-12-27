@@ -576,6 +576,26 @@ def _tex_checked(h, s, prop="Interpreter"):
     return t
 
 
+# (the geometry of groups of bars worked out so far in the running drawing or limits query; None outside of one)
+_bar_known = [None]
+
+
+def _one_geometry(f):
+    """f as a drawing or limits query in which the geometry of a group of bars is worked out once and shared by its series
+    (_bar_edges).  It is forgotten when the outermost such query ends, and no code of the user runs within one, so no
+    change of the bars can be missed."""
+    def query(*args):
+        if _bar_known[0] is not None:
+            return f(*args)
+        _bar_known[0] = {}
+        try:
+            return f(*args)
+        finally:
+            _bar_known[0] = None
+    query.__name__, query.__doc__ = f.__name__, f.__doc__
+    return query
+
+
 class Axes(GObj):
     _mclass = "matlab.graphics.axis.Axes"
     TYPE = "axes"
@@ -911,6 +931,7 @@ class Axes(GObj):
     def tight_method(self, axis):
         return _m._text(self.props.get(axis.upper() + "LimitMethod", _m.Char("tickaligned"))) == "tight"
 
+    @_one_geometry
     def data_range(self, axis):
         axis = axis.lower()
         lo, hi = math.inf, -math.inf
@@ -920,6 +941,7 @@ class Axes(GObj):
                 lo, hi = min(lo, r[0]), max(hi, r[1])
         return (lo, hi) if lo <= hi else None
 
+    @_one_geometry
     def auto_limits(self, axis):
         """MATLAB's automatic limits: the data's range widened to tick marks
         (images, contours and surfaces: exactly their extent)"""
@@ -932,7 +954,7 @@ class Axes(GObj):
             if bars:
                 # (along the bars' locations: bar_limits' limits for all the bars, and out to what else reaches past them)
                 edges = [_bar_edges(c) for c in bars]
-                lim = _bar_limits("barh" if axis.lower() == "y" else "bar", sum((e[0] for e in edges), []), sum((e[1] for e in edges), []), axis.lower() == "y")
+                lim = _bar_limits("barh" if axis.lower() == "y" else "bar", [u for e in edges for u in e[0]], [u for e in edges for u in e[1]], axis.lower() == "y")
                 return np.array([[min([lim[0]] + [r[0] for r in rs])], [max([lim[1]] + [r[1] for r in rs])]])
         if not rs:
             return np.array([[0.0], [1.0]])
@@ -5007,6 +5029,7 @@ def _mpl_marker(m):
     return _MARKERS.get(m, m if m not in ("none", "") else None)
 
 
+@_one_geometry
 def render(fig):
     """fig as a matplotlib (shim) Figure"""
     import matplotlib.pyplot as plt
@@ -5522,22 +5545,25 @@ def _bar_limits(name, left, right, horizontal):
 
 def _bar_edges(c):
     """[left, right, low, high] of a Bar's bars, by bar_geometry in lib/_matlab_shapes.py, together with the other series
-    drawn with it.  A value that isn't finite counts as 0."""
-    xs, ys = _vec(c.props["XData"]), _vec(c.props["YData"])
+    drawn with it.  A value that isn't finite counts as 0.  Series at the same places with the same layout, width and base
+    share one call of bar_geometry within a query (_one_geometry)."""
+    xs = _vec(c.props["XData"])
     k, n = int(_f(c.props["GroupIndex"])) - 1, max(1, int(_f(c.props["GroupCount"])))
-    m = min(len(xs), len(ys))
+    m = min(len(xs), _m._numel(c.props["YData"]))
     if not m:
         return [[], [], [], []]
-    style, base = getattr(c, "style", "grouped"), _f(c.props["BaseValue"])
-    Y = np.zeros((m, n))
-    Y[:, k] = ys[:m]
-    if n > 1 and style == "stacked":
-        for o in c.parent.children if c.parent is not None else []:
-            if o is not c and isinstance(o, Bar) and o.valid and getattr(o, "series", None) is getattr(c, "series", None):
-                v = _vec(o.props["YData"])[:m]
-                Y[:len(v), int(_f(o.props["GroupIndex"])) - 1] = v
-    Y[~np.isfinite(Y)] = 0.0
-    g = _shape("barh" if _m._text(c.props["Horizontal"]) == "on" else "bar", "bar_geometry", np.array(xs[:m]), Y, _f(c.props["BarWidth"]), style, base)
+    name = "barh" if _m._text(c.props["Horizontal"]) == "on" else "bar"
+    width, style, base = _f(c.props["BarWidth"]), getattr(c, "style", "grouped"), _f(c.props["BaseValue"])
+    known = _bar_known[0] if _bar_known[0] is not None else {}
+    key = (id(c.parent), id(getattr(c, "series", c)), name, width, style, base, n, tuple(xs[:m]))
+    g = known.get(key)
+    if g is None:
+        Y = np.zeros((m, n))
+        for o in c.group():
+            v = _vec(o.props["YData"])[:m]
+            Y[:len(v), int(_f(o.props["GroupIndex"])) - 1] = v
+        Y[~np.isfinite(Y)] = 0.0
+        g = known[key] = _shape(name, "bar_geometry", np.array(xs[:m]), Y, width, style, base)
     return [e[:, k].tolist() for e in g]
 
 

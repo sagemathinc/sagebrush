@@ -129,6 +129,27 @@ test("bar 'histc': the last bar is whole in the picture", () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("bar: limits and end points follow every change made after a limits query or a drawing", () => {
+  // (the series of a group share their geometry within one query: nothing of it may stay for the next)
+  const state = "q = @() [xlim ylim b(1).XEndPoints(:)' b(2).XEndPoints(:)' b(1).YEndPoints(:)' b(2).YEndPoints(:)'];";
+  const o = "o = .85/1.8/2;"; // half the distance of two series' centers
+  holds([o, "b = bar([1 2 3], [1 2; 3 4; 5 6]);", state, "s0 = q(); f = [tempname '.svg']; print(f, '-dsvg');",
+    "b(1).XData = [1 2 4]; x1 = q(); b(2).XData = [1 2 4]; s1 = q(); print(f, '-dsvg'); b(2).YData = [2 -4 60]; s2 = q(); b(1).BarWidth = .4; s3 = q();",
+    "b(1).BarLayout = 'stacked'; s4 = q(); b(2).YData = [2 4 6]; s5 = q(); b(2).YData = [2 -4 60]; b(2).BarLayout = 'grouped'; b(1).BaseValue = -20; s6 = q();",
+    "b(1).Horizontal = 'on'; b(2).Horizontal = 'on'; s7 = q(); b(1).BaseValue = 0; b(1).BarLayout = 'stacked'; s8 = q();",
+    "a1 = gca; figure; a2 = axes; b(1).Parent = a2; m1 = [xlim(a1) ylim(a1)]; m2 = [xlim(a2) ylim(a2)]; e1 = b(1).YEndPoints(:)'; e2 = b(2).YEndPoints(:)';",
+    "b(1).Parent = a1; m3 = [xlim(a1) ylim(a1)]; e3 = b(2).YEndPoints(:)'; delete(b(1)); m4 = [xlim(a1) ylim(a1)]; e4 = b(2).YEndPoints(:)';",
+    // (the limits along the places: the bars' outer sides and 1/20 of their extent)
+    "side = @(w, c, x) [x(1)-c-w/2 x(2)+c+w/2] + [-1 1]*(x(2)-x(1)+2*c+w)/20; w = .85/1.8; near = @(u, v) isequal(size(u), size(v)) && max(abs(u - v)) < 1e-12;"], [
+    "near(s0, [side(.8*w, o, [1 3]) 0 6 [1 2 3]-o [1 2 3]+o 1 3 5 2 4 6])", "near(x1(5:10), [[1 2 4]-o [1 2 3]+o])",
+    "near(s1, [side(.8*w, o, [1 4]) 0 6 [1 2 4]-o [1 2 4]+o 1 3 5 2 4 6])", "near(s2, [side(.8*w, o, [1 4]) -10 60 [1 2 4]-o [1 2 4]+o 1 3 5 2 -4 60])",
+    "near(s3, [side(.4*w, o, [1 4]) -10 60 [1 2 4]-o [1 2 4]+o 1 3 5 2 -4 60])", "near(s4, [side(.4, 0, [1 4]) -10 70 1 2 4 1 2 4 1 3 5 3 -4 65])",
+    "near(s5(11:16), [1 3 5 3 7 11]) && s5(4) < 70", "near(s6, [side(.4*w, o, [1 4]) -20 60 [1 2 4]-o [1 2 4]+o 1 3 5 2 -4 60])",
+    "near(s7(1:4), [-20 60 side(.4*w, o, [1 4])])", "near(s8(1:4), [-10 70 side(.4, 0, [1 4])]) && near(s8(11:16), [1 3 5 3 -4 65])",
+    "near(m1, [-10 60 side(.4, 0, [1 4])]) && near(m2, [0 5 side(.4, 0, [1 4])]) && near(e1, [1 3 5]) && near(e2, [2 -4 60])",
+    "near(m3, [-10 70 side(.4, 0, [1 4])]) && near(e4, [2 -4 60])", "near(m4, [-10 60 side(.4, 0, [1 4])])"]);
+});
+
 test("sphere and cylinder: sizes, exact poles and seams, rows upwards, columns from the positive x axis", () => {
   holds(["[x, y, z] = sphere(8); [u, v, w] = cylinder([1 2 0], 4); [p, q, r] = cylinder; [a, b, c] = sphere;"], [
     "isequal(size(a), [21 21]) && isequal(size(p), [2 21])", "abs(x.^2 + y.^2 + z.^2 - 1) < 1e-15", "isequal(x(:, 1), x(:, end)) && isequal(y(:, 1), y(:, end))",
