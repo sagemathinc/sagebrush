@@ -591,7 +591,7 @@ async function restore(argv: string[]) {
     const r = await runRestore({ store, id: id ?? null, into: into!, key, knownMigrations: known });
     console.log(`${r.record.drill ? "DRILL backup: " : ""}Restored ${r.record.id} (made ${r.record.created}) into ${resolve(into!)}: ${r.files} files.\nEvery session and pending sign-in was ended (${r.sessionsEnded}), every account's generation advanced, and the site's session, control and file-link signing keys replaced: everyone, ${r.accounts} account(s), signs in again, and signed file links from before no longer work.\nStart it with: sagebrush-server serve --data ${resolve(into!)}`);
   } catch (e) {
-    if (e instanceof BackupError || (e as Error).name === "S3Error" || ["ENOENT", "EACCES", "EPERM"].includes((e as NodeJS.ErrnoException).code ?? "")) die((e as Error).message);
+    if (e instanceof BackupError || (e as Error).name === "S3Error" || /^E[A-Z0-9]+$/.test((e as NodeJS.ErrnoException).code ?? "")) die((e as Error).message);
     throw e;
   }
 }

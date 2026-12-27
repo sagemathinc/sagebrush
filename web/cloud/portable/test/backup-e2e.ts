@@ -514,6 +514,20 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
   ok(x.status === 0 && !existsSync(join(t, "RESTORE-INCOMPLETE")), "without SAGEBRUSH_TEST=1 the crash hook does nothing");
 }
 
+// ---- a disk that fails the restore, not the archive: said as it is, nothing left behind, and the same command again works
+{
+  const t = join(crashRoot, "full"), args = ["restore", "--from", bk, "--id", id1, "--into", t, "--key", keyFile];
+  // (no file may grow at all: the marker is made, and its first byte refused)
+  const x = spawnSync("bash", ["-c", `trap '' XFSZ; ulimit -f 0; exec "$@"`, "-", process.execPath, CLI, ...args], { encoding: "utf8", timeout: 120_000 });
+  ok(x.status !== 0 && /EFBIG/.test(x.stderr) && restoreLeftovers(t).length === 0 && !existsSync(t), `a restore whose marker can't be written: says why, and leaves none (${x.status}: ${x.stderr.trim().slice(0, 300)}; ${restoreLeftovers(t).join()})`);
+  const shim = join(root, "disk-fail.so"), cc = spawnSync("cc", ["-shared", "-fPIC", "-O2", "-o", shim, join(import.meta.dir, "fsync-fail.c"), "-ldl"], { encoding: "utf8" });
+  if (cc.status !== 0) throw new Error("building the shim failed: " + cc.stderr);
+  const y = run(args, { LD_PRELOAD: shim, SB_ROFS_MATCH: "/state" });
+  ok(y.status !== 0 && /EROFS/.test(y.stderr) && !/decrypt/.test(y.stderr) && restoreLeftovers(t).length === 0 && !existsSync(t), `a disk that refuses one of its folders: said as the disk's, not the key's (${y.status}: ${y.stderr.trim().slice(0, 300)})`);
+  const z = run(args);
+  ok(z.status === 0, `…and the same restore again succeeds (${z.stderr.trim().slice(0, 200)})`);
+}
+
 // ---- S3: SeaweedFS on loopback, labelled a drill
 {
   const { startTestS3 } = await import("./s3-server.ts");

@@ -18,7 +18,7 @@
 //   with the kernel's cache too (disk-compare.ts), so that the check sees what it would see after a reboot.
 import { Database, type Statement } from "bun:sqlite";
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { isProbe, uptime, type Armed, type Compared } from "./disk-compare.ts";
 import { writeAll } from "./write-all.ts";
 
@@ -443,20 +443,28 @@ function gated(db: Database, g: DiskGate, ro: boolean): Database {
 
 // ---- recovery, before anything opens a database (startSyncServer)
 
-/** Every SQLite database under these directories */
-export function databasesUnder(dirs: string[]): string[] {
+/** Every SQLite database under these directories.  What can't be looked at may hold one: each such place in `unseen` */
+export function databasesUnder(dirs: string[], unseen: string[] = []): string[] {
   const out: string[] = [];
   const visit = (p: string) => {
     let names: string[];
     try {
       names = readdirSync(p);
-    } catch {
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      // (not there: a site not started yet.  A mounted disk's own lost+found is root's, and holds nothing of the site's)
+      if (code !== "ENOENT" && !(code === "EACCES" && basename(p) === "lost+found" && !dirs.includes(p))) unseen.push(`${p} can't be listed: ${(e as Error).message}`);
       return;
     }
     for (const n of names.sort()) {
       const f = join(p, n);
-      // (a `check` beside this one makes and removes its small file meanwhile, disk-compare.ts)
-      const st = lstatSync(f, { throwIfNoEntry: !isProbe(n) });
+      let st: ReturnType<typeof lstatSync> | undefined;
+      try {
+        // (a `check` beside this one makes and removes its small file meanwhile, disk-compare.ts)
+        st = lstatSync(f, { throwIfNoEntry: !isProbe(n) });
+      } catch (e) {
+        unseen.push(`${f} can't be looked at: ${(e as Error).message}`);
+      }
       if (!st) continue;
       if (st.isDirectory()) visit(f);
       else if (n.endsWith(".sqlite")) out.push(f);
@@ -487,7 +495,7 @@ function bootTime(): number {
  */
 export function integrityCheck(dirs: string[], buckets: string[], say: (line: string) => void = () => {}): string[] {
   const problems: string[] = [];
-  const all = databasesUnder([...dirs, ...buckets]);
+  const all = databasesUnder([...dirs, ...buckets], problems);
   let told = Date.now();
   for (const [i, f] of all.entries()) {
     if (Date.now() - told >= 10_000) {
@@ -542,7 +550,8 @@ export function recovery(stateDir: string, dirs: string[], buckets: string[], ch
     makeReserve(stateDir);
     return { ok: true, note: "" };
   }
-  const exists = databasesUnder([...dirs, ...buckets]).length > 0;
+  // (a place that can't be looked at may have one: then this is no new site, and the check says what is wrong)
+  const unseen: string[] = [], exists = databasesUnder([...dirs, ...buckets], unseen).length + unseen.length > 0;
   if (!r && !exists) {
     freshSite(stateDir);
     return { ok: true, note: "a new site" };

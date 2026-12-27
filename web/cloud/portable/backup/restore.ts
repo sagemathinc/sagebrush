@@ -37,17 +37,24 @@ const fsyncPath = (p: string) => {
     closeSync(fd);
   }
 };
-/** A small file, created exclusively, fsynced, its directory too */
+/** A small file, created exclusively, fsynced, its directory too; if any of that fails, not left behind */
 function writeNew(f: string, text: string) {
   const fd = openSync(f, "wx", 0o600);
   try {
-    writeAll(fd, text);
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
+    try {
+      writeAll(fd, text);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    fsyncPath(dirname(f));
+  } catch (e) {
+    rmSync(f, { force: true });
+    throw e;
   }
-  fsyncPath(dirname(f));
 }
+/** An error of this machine's (a full disk, an I/O error), not of the archive's: it says itself what is wrong */
+const ofSystem = (e: unknown) => /^E[A-Z0-9]+$/.test(String((e as { code?: unknown } | null)?.code));
 
 /** Test-only: exit (86) after a step, so a test can see each crash point.  Ignored unless SAGEBRUSH_TEST=1. */
 function crashPoint(step: string) {
@@ -175,6 +182,7 @@ export async function runRestore(opts: { store: Store; id: string | null; into: 
     try {
       plain = await decrypt(opts.key.identity, Bun.file(copy).stream());
     } catch (e) {
+      if (ofSystem(e)) throw e;
       throw new BackupError(`the archive doesn't decrypt with this key: ${(e as Error).message}`);
     }
     const tar = new TarReader(plain);
@@ -218,7 +226,7 @@ export async function runRestore(opts: { store: Store; id: string | null; into: 
       if ((await tar.next()) !== null) throw new BackupError("the archive has entries its manifest doesn't list");
     } catch (e) {
       await tar.cancel(e);
-      if (e instanceof BackupError) throw e;
+      if (e instanceof BackupError || ofSystem(e)) throw e;
       if (e instanceof TarError) throw new BackupError(`the archive's tar stream is malformed: ${e.message}`);
       throw new BackupError(`the archive doesn't decrypt to its end with this key: ${(e as Error).message}`);
     }

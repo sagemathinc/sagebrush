@@ -441,6 +441,104 @@ async function bodyReadRace(root: string) {
   }
 }
 
+/** A bucket's file that isn't what was stored: never served, not its good part either, and the site stops */
+async function damagedFiles(root: string) {
+  const { guardedBody } = await import("../r2-disk");
+  const site = (name: string) => {
+    const dir = join(root, "damaged-" + name), state = join(dir, "state");
+    mkdirSync(dir, { recursive: true });
+    freshSite(state);
+    const g = new DiskGate(state);
+    setGate(g);
+    return { dir, g, stopped: () => g.poisoned && readRecord(state)?.state === "poisoned" };
+  };
+  const text = async (b: PortableDiskBucket, key: string, opts = {}) => {
+    try { return await new Response(((await b.get(key, opts)) as unknown as { body: ReadableStream<Uint8Array> }).body).text(); }
+    catch (e) { return (e as Error).constructor.name; }
+  };
+  const range = { range: { offset: 1, length: 2 } };
+  const damage: Record<string, (f: string) => void> = {
+    emptied: (f) => writeFileSync(f, ""), cut: (f) => writeFileSync(f, "ABCD"), longer: (f) => writeFileSync(f, "ABCDEx"), missing: (f) => rmSync(f),
+    // (root reads any file: there it is a folder in its place)
+    unreadable: (f) => { if (process.getuid?.() !== 0) return chmodSync(f, 0o000); rmSync(f); mkdirSync(f); },
+  };
+  const wrong: string[] = [];
+  let tried = 0;
+  for (const sealed of [false, true]) for (const [what, harm] of Object.entries(damage)) for (const opts of [{}, range]) {
+    const s = site(`${what}-${sealed}-${"range" in opts}`), at = join(s.dir, "b");
+    let b = new PortableDiskBucket(at);
+    await b.put("k", "ABCDE");
+    await b.put("good", "fine");
+    const file = join(at, "data", (b as unknown as { row(k: string): { id: string } }).row("k").id);
+    if (sealed) b.seal(), (b = new PortableDiskBucket(at, { readonly: true }));
+    const before = await text(b, "k", opts);
+    harm(file);
+    const got = await text(b, "k", opts), next = await text(b, "good");
+    tried++;
+    if (before !== ("range" in opts ? "BC" : "ABCDE") || got !== "DiskPoisoned" || next !== "DiskPoisoned" || !s.stopped() || !/bucket read \(k\)/.test(s.g.reason)) wrong.push(`${what} ${sealed ? "sealed" : "writable"} ${JSON.stringify(opts)}: ${before}, ${got}, ${next}, ${s.g.reason}`);
+    if (existsSync(file)) chmodSync(file, 0o700);
+  }
+  ok(tried === 20 && wrong.length === 0, `a stored file emptied, cut, longer, missing or unreadable, read whole or in part: nothing of it served, and the site stops (${tried} cases) ${wrong.join("; ")}`);
+  {
+    const s = site("none"), b = new PortableDiskBucket(join(s.dir, "b"));
+    await b.put("empty", "");
+    await b.put("k", "ABCDE");
+    const got = [await text(b, "empty"), await text(b, "k", { range: { offset: 5 } }), await text(b, "k", { range: { offset: 3, length: 9 } }), await text(b, "k", { range: { suffix: 2 } })];
+    ok(JSON.stringify(got) === '["","","DE","DE"]' && !s.g.poisoned, `…an empty one, and parts at its end, are what they are (${JSON.stringify(got)} ${s.g.reason})`);
+  }
+  // (cut or grown after it was opened, a read that fails with no reason, this process's own limits, and a reader who leaves)
+  const parts = (...p: (number | (() => void))[]) => new ReadableStream<Uint8Array>({ pull(c) { const x = p.shift(); if (x === undefined) c.close(); else if (typeof x === "number") c.enqueue(new Uint8Array(x)); else x(); } }, { highWaterMark: 0 });
+  const code = (c: string) => Object.assign(new Error(c), { code: c });
+  const cases: [string, () => ReadableStream<Uint8Array>, string][] = [
+    ["whole", () => parts(3, 2), "5"], ["cut", () => parts(3), "DiskPoisoned stopped"], ["grown", () => parts(3, 3), "DiskPoisoned stopped"],
+    ["no reason", () => new ReadableStream({ pull: (c) => c.error() }), "DiskPoisoned stopped"], ["null", () => new ReadableStream({ pull: (c) => c.error(null) }), "DiskPoisoned stopped"],
+    ["EIO", () => new ReadableStream({ pull: (c) => c.error(code("EIO")) }), "DiskPoisoned stopped"],
+    ["EMFILE", () => new ReadableStream({ pull: (c) => c.error(code("EMFILE")) }), "Error"], ["ENOMEM", () => new ReadableStream({ pull: (c) => c.error(code("ENOMEM")) }), "Error"],
+  ];
+  const said: Record<string, string> = {};
+  for (const [name, make] of cases) {
+    const s = site("body-" + name);
+    const got = await new Response(guardedBody("k", make(), 5)).arrayBuffer().then((x) => String(x.byteLength), (e) => (e as Error)?.constructor?.name ?? String(e));
+    said[name] = got + (s.stopped() ? " stopped" : "");
+  }
+  ok(JSON.stringify(said) === JSON.stringify(Object.fromEntries(cases.map(([n, , w]) => [n, w]))), "a body that isn't as long as what was stored, or whose read fails, for a reason or none, stops the site; this process's own limits fail that read alone: " + JSON.stringify(said));
+  {
+    const s = site("left");
+    let release!: () => void;
+    const b = guardedBody("k", new ReadableStream<Uint8Array>({ pull: (c) => new Promise<void>((done) => (release = () => { try { c.close(); } catch {} done(); })) }), 5);
+    await sleep(20);
+    await b.cancel();
+    release();
+    await sleep(50);
+    ok(!s.g.poisoned, `a reader who leaves has fewer bytes than were stored, and that is no damage (${s.g.reason})`);
+  }
+  setGate(null);
+}
+
+/** A folder that can't be looked at may hold a damaged database: never "all is well", never "a new site" */
+function unseenFolders(root: string) {
+  if (process.getuid?.() === 0) return ok(true, "(root looks into any folder: not tried)");
+  const site = (name: string, folder: string, mode: number, record: boolean) => {
+    const dir = join(root, "unseen-" + name), state = join(dir, "state"), data = join(dir, "data"), sub = folder ? join(data, folder) : data;
+    mkdirSync(sub, { recursive: true });
+    mkdirSync(state);
+    writeFileSync(join(sub, "x.sqlite"), "not a database, though it should be one");
+    if (record) writeFileSync(join(state, "disk-state.json"), JSON.stringify({ state: "armed", boot_id: "an-earlier-boot", at: "earlier" }));
+    chmodSync(sub, mode);
+    const r = recovery(state, [data, state], [], () => integrityCheck([data, state], []));
+    chmodSync(sub, 0o700);
+    return { ok: r.ok, said: r.ok ? r.note : r.message, state: readRecord(state)?.state };
+  };
+  for (const [name, folder, mode, re] of [["closed", "hosts", 0o100, /hosts can't be listed/], ["the data itself", "", 0o100, /data can't be listed/], ["names only", "hosts", 0o400, /x\.sqlite can't be looked at/]] as const) {
+    const r = site(name, folder, mode, true);
+    ok(!r.ok && re.test(r.said) && r.state === "armed", `after a reboot, a folder that can't be looked at (${name}): the site stays refused, and says which (${r.said.slice(0, 200)})`);
+  }
+  const none = site("no record", "hosts", 0o100, false);
+  ok(!none.ok && /can't be listed/.test(none.said), `…and without a record it is no new site (${none.said.slice(0, 200)})`);
+  const mounted = site("mounted", "lost+found", 0o000, true);
+  ok(mounted.ok, `a mounted disk's own lost+found is passed over (${mounted.said.slice(0, 200)})`);
+}
+
 async function killWhileArmed(root: string) {
   const dir = join(root, "sigkill"), state = join(dir, "state");
   mkdirSync(dir, { recursive: true });
@@ -603,6 +701,11 @@ async function killedThenCompared(root: string) {
     const got = {
       fine: kind({}),
       removal: kind({ remove: () => err("EIO") }),
+      // (the direct read isn't taken here, and then the clean-up meets the disk's error)
+      cleanup: kind({ probe: () => err("EINVAL"), remove: () => err("EIO") }),
+      // (a file system nothing is known of: a write is tried there too)
+      ...Object.fromEntries(["EROFS", "EIO", "EACCES"].map((c) => ["unknown " + c, kind({ fsType: () => 1, write: () => err(c) })])),
+      unknown: kind({ fsType: () => 1 }),
       ...Object.fromEntries(["EIO", "ENOSPC", "EDQUOT", "EROFS", "EACCES", "EFBIG"].map((c) => [c, kind({ write: () => err(c) })])),
       short: kind({ write: (fd, b) => writeSync(fd, b.subarray(0, 32768)) }),
       type: kind({ fsType: () => err("EIO") }),
@@ -613,7 +716,7 @@ async function killedThenCompared(root: string) {
       passed: kind({}, [join(root, "try-none"), d], true),
       worst: kind({ write: () => err(++writes === 1 ? "EACCES" : "EIO") }),
     };
-    ok(JSON.stringify(got) === JSON.stringify({ fine: "fine", removal: "lost", EIO: "lost", ENOSPC: "disk", EDQUOT: "disk", EROFS: "disk", EACCES: "cannot", EFBIG: "cannot", short: "cannot", type: "lost", later: "disk", look: "lost", gone: "cannot", passed: "fine", worst: "lost" }), `what the small file says (here ${JSON.stringify(real)}): ` + JSON.stringify(got));
+    ok(JSON.stringify(got) === JSON.stringify({ fine: "fine", removal: "lost", cleanup: "lost", "unknown EROFS": "disk", "unknown EIO": "lost", "unknown EACCES": "cannot", unknown: "cannot", EIO: "lost", ENOSPC: "disk", EDQUOT: "disk", EROFS: "disk", EACCES: "cannot", EFBIG: "cannot", short: "cannot", type: "lost", later: "disk", look: "lost", gone: "cannot", passed: "fine", worst: "lost" }), `what the small file says (here ${JSON.stringify(real)}): ` + JSON.stringify(got));
     ok([d, e].every((x) => readdirSync(x).length === 0 || readdirSync(x).every((f) => f.startsWith(".disk-probe-"))) && readdirSync(e).length === 0, "…and it isn't left behind: " + readdirSync(d).join());
     if (process.getuid?.() !== 0) {
       chmodSync(root, 0o000);
@@ -885,6 +988,13 @@ async function commands(root: string, shim: string) {
     const r = cli(["check", "--data", d]);
     ok(r.status !== 0 && /weren't read/.test(r.stdout) && !/migration/.test(r.stdout) && !/no drift/.test(r.stdout), "check behind a poisoned record: fails, and reads no database");
   }
+  {
+    // (the shim: nothing in the bucket's folder can be removed any more, as on a disk that has just turned read-only)
+    const d = site("cmd-check-read-only");
+    mkdirSync(join(d, "bucket"), { recursive: true });
+    const fine = cli(["check", "--data", d]), r = cli(["check", "--data", d], { LD_PRELOAD: shim, SB_ROFS_MATCH: join(d, "bucket") });
+    ok(fine.status === 0 && r.status === 1 && /^FAIL the disk takes no writes: .*bucket.*EROFS/m.test(r.stdout) && r.stdout.match(/^FAIL/gm)!.length === 1, `check on a disk that takes no write: fails, and says so (${fine.status}, ${r.status}: ${r.stdout.match(/^(FAIL|note this disk).*/gm)?.join(" | ")})`);
+  }
 }
 
 async function pragmas() {
@@ -913,6 +1023,8 @@ async function main() {
   await bucketFaults(root);
   await shortWrite(root);
   await bodyReadRace(root);
+  await damagedFiles(root);
+  unseenFolders(root);
   await killWhileArmed(root);
   await killedThenCompared(root);
   await barrierArmsFirst(root, shim);
