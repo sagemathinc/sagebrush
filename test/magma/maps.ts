@@ -291,7 +291,7 @@ test("a coercion map's collection arguments are bounded before any element is ma
   const r = spawnSync(process.execPath, ["--max-old-space-size=256", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stderr.slice(-400));
   const out = r.stdout.replace(/\s+/g, " ");
-  assert.equal(out.match(/a sequence of more than \d+ elements is not supported yet/g)?.length, 5, out.slice(0, 2000));
+  assert.equal(out.match(/Not enough memory for this computation\. A sequence of more than \d+ elements needs about/g)?.length, 5, out.slice(0, 2000));
   assert.ok(out.includes("70000") && out.includes("continued"), out.slice(-400));
 });
 

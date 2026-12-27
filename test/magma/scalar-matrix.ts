@@ -2,8 +2,8 @@
 import { spawnSync } from "node:child_process";
 import { test, assert, WALL, CLI } from "./_shared";
 
-function session(lines: string[]) {
-  const r = spawnSync(process.execPath, [CLI, "--magma"], {
+function session(lines: string[], heap: string[] = []) {
+  const r = spawnSync(process.execPath, [...heap, CLI, "--magma"], {
     input: lines.join("\n") + "\n", encoding: "utf8", timeout: WALL(60000),
   });
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -120,7 +120,7 @@ test("scalar promotion checks the total dense entries before materializing matri
     "C := Matrix(GF(3),32,32,[0 : i in [1..1024]]);",
     "T := {i eq 1 select C else i : i in [1..1000]};",
     '"continued";',
-  ]).replace(/\s+/g, " ");
+  ], ["--max-old-space-size=512"]).replace(/\s+/g, " ");
   assert.equal(out.match(/A collection of more than \d+ elements/g)?.length, 2, out);
   assert.match(out, /continued $/);
 });
