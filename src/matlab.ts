@@ -2535,9 +2535,12 @@ class Emitter {
     return `(${JSON.stringify(py)} in globals() and _m.wsvar(${py}))`;
   }
 
-  /** the variables of scope by name, for the functions given the workspace */
+  /** the variables of scope by name, for the functions given the workspace (a persistent one's value is the registry's) */
   wsNames(scope: Scope): string {
-    return scope.dyn ? "_m.ev().names(_cw)" : scope.fn ? "locals()" : "globals()";
+    if (scope.dyn || !scope.fn) return scope.dyn ? "_m.ev().names(_cw)" : "globals()";
+    const pers = [...scope.vars].filter((n) => this.persistOf(n, scope) !== undefined);
+    if (!pers.length) return "locals()";
+    return `{**locals(), ${pers.map((n) => `${JSON.stringify(pyName(n))}: ${pyName(n)} if type(${pyName(n)}) is _m.Undef else ${this.varRead(n, scope)}`).join(", ")}}`;
   }
 
   /** the key of the function whose persistent variable `name` is here: this one, or one it is nested in */
