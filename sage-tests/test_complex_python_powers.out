@@ -1,0 +1,174 @@
+2 0.3^z -> 0.50 - 0.19*I | Complex Field with 2 bits of precision
+2 -0.3^z -> 0.19 + 0.19*I | Complex Field with 2 bits of precision
+2 0.0^z -> 0.00 | Complex Field with 2 bits of precision
+2 nan^z -> NaN + NaN*I | Complex Field with 2 bits of precision
+2 (0.3+0.1j)^z -> 0.50 - 0.094*I | Complex Field with 2 bits of precision
+2 (-2+0j)^z -> 0.12 + 0.50*I | Complex Field with 2 bits of precision
+2 (-1-0j)^z -> 0.75 - 2.0*I | Complex Field with 2 bits of precision
+2 0.3^z -> 0.50 - 0.19*I | Complex Field with 2 bits of precision
+2 z^complex -> 0.75 + 0.062*I | Complex Field with 2 bits of precision
+2 floor, ceil of 1.60000000000000 -> (1, 2, Integer Ring, Integer Ring) | tuple
+2 floor, ceil of 2.50000000000000 -> (2, 2, Integer Ring, Integer Ring) | tuple
+2 floor, ceil of -1.60000000000000 -> (-2, -1, Integer Ring, Integer Ring) | tuple
+2 floor, ceil of 7 -> (8, 8, Integer Ring, Integer Ring) | tuple
+2 floor, ceil of 0 -> (0, 0, Integer Ring, Integer Ring) | tuple
+20 0.3^z -> 0.63021 - 0.22576*I | Complex Field with 20 bits of precision
+20 -0.3^z -> 0.20810 + 0.17643*I | Complex Field with 20 bits of precision
+20 0.0^z -> 0.00000 | Complex Field with 20 bits of precision
+20 nan^z -> NaN + NaN*I | Complex Field with 20 bits of precision
+20 (0.3+0.1j)^z -> 0.60625 - 0.13664*I | Complex Field with 20 bits of precision
+20 (-2+0j)^z -> 0.16423 + 0.48651*I | Complex Field with 20 bits of precision
+20 (-1-0j)^z -> 1.2268 - 2.1250*I | Complex Field with 20 bits of precision
+20 0.3^z -> 0.63021 - 0.22576*I | Complex Field with 20 bits of precision
+20 z^complex -> 0.72157 + 0.094532*I | Complex Field with 20 bits of precision
+20 floor, ceil of 1.60000000000000 -> (1, 2, Integer Ring, Integer Ring) | tuple
+20 floor, ceil of 2.50000000000000 -> (2, 3, Integer Ring, Integer Ring) | tuple
+20 floor, ceil of -1.60000000000000 -> (-2, -1, Integer Ring, Integer Ring) | tuple
+20 floor, ceil of 7 -> (7, 7, Integer Ring, Integer Ring) | tuple
+20 floor, ceil of 0 -> (0, 0, Integer Ring, Integer Ring) | tuple
+53 0.3^z -> 0.630214755713058 - 0.225765002463286*I | Complex Field with 53 bits of precision
+53 -0.3^z -> 0.208104165485697 + 0.176427083879499*I | Complex Field with 53 bits of precision
+53 0.0^z -> 0.000000000000000 | Complex Field with 53 bits of precision
+53 nan^z -> NaN + NaN*I | Complex Field with 53 bits of precision
+53 (0.3+0.1j)^z -> 0.606245523006361 - 0.136644815124822*I | Complex Field with 53 bits of precision
+53 (-2+0j)^z -> 0.164228789308495 + 0.486506081461991*I | Complex Field with 53 bits of precision
+53 (-1-0j)^z -> 1.22685099571034 - 2.12496825788677*I | Complex Field with 53 bits of precision
+53 0.3^z -> 0.630214755713058 - 0.225765002463286*I | Complex Field with 53 bits of precision
+53 z^complex -> 0.721566540983295 + 0.0945325136519811*I | Complex Field with 53 bits of precision
+53 floor, ceil of 1.60000000000000 -> (1, 2, Integer Ring, Integer Ring) | tuple
+53 floor, ceil of 2.50000000000000 -> (2, 3, Integer Ring, Integer Ring) | tuple
+53 floor, ceil of -1.60000000000000 -> (-2, -1, Integer Ring, Integer Ring) | tuple
+53 floor, ceil of 7 -> (7, 7, Integer Ring, Integer Ring) | tuple
+53 floor, ceil of 0 -> (0, 0, Integer Ring, Integer Ring) | tuple
+64 0.3^z -> 0.630214755713057578 - 0.225765002463286193*I | Complex Field with 64 bits of precision
+64 -0.3^z -> 0.208104165485696740 + 0.176427083879499189*I | Complex Field with 64 bits of precision
+64 0.0^z -> 0.000000000000000000 | Complex Field with 64 bits of precision
+64 nan^z -> NaN + NaN*I | Complex Field with 64 bits of precision
+64 (0.3+0.1j)^z -> 0.606245523006361050 - 0.136644815124821887*I | Complex Field with 64 bits of precision
+64 (-2+0j)^z -> 0.164228789308494494 + 0.486506081461990890*I | Complex Field with 64 bits of precision
+64 (-1-0j)^z -> 1.22685099571033559 - 2.12496825788676798*I | Complex Field with 64 bits of precision
+64 0.3^z -> 0.630214755713057578 - 0.225765002463286193*I | Complex Field with 64 bits of precision
+64 z^complex !! TypeError
+64 floor, ceil of 1.60000000000000 -> (1, 2, Integer Ring, Integer Ring) | tuple
+64 floor, ceil of 2.50000000000000 -> (2, 3, Integer Ring, Integer Ring) | tuple
+64 floor, ceil of -1.60000000000000 -> (-2, -1, Integer Ring, Integer Ring) | tuple
+64 floor, ceil of 7 -> (7, 7, Integer Ring, Integer Ring) | tuple
+64 floor, ceil of 0 -> (0, 0, Integer Ring, Integer Ring) | tuple
+100 0.3^z -> 0.63021475571305757794171391783 - 0.22576500246328619288929684279*I | Complex Field with 100 bits of precision
+100 -0.3^z -> 0.20810416548569674001815564489 + 0.17642708387949918883092398474*I | Complex Field with 100 bits of precision
+100 0.0^z -> 0.00000000000000000000000000000 | Complex Field with 100 bits of precision
+100 nan^z -> NaN + NaN*I | Complex Field with 100 bits of precision
+100 (0.3+0.1j)^z -> 0.60624552300636104952864112062 - 0.13664481512482188687043252449*I | Complex Field with 100 bits of precision
+100 (-2+0j)^z -> 0.16422878930849449357635184678 + 0.48650608146199089025554112970*I | Complex Field with 100 bits of precision
+100 (-1-0j)^z -> 1.2268509957103355948737939327 - 2.1249682578867679793431282388*I | Complex Field with 100 bits of precision
+100 0.3^z -> 0.63021475571305757794171391783 - 0.22576500246328619288929684279*I | Complex Field with 100 bits of precision
+100 z^complex !! TypeError
+100 floor, ceil of 1.60000000000000 -> (1, 2, Integer Ring, Integer Ring) | tuple
+100 floor, ceil of 2.50000000000000 -> (2, 3, Integer Ring, Integer Ring) | tuple
+100 floor, ceil of -1.60000000000000 -> (-2, -1, Integer Ring, Integer Ring) | tuple
+100 floor, ceil of 7 -> (7, 7, Integer Ring, Integer Ring) | tuple
+100 floor, ceil of 0 -> (0, 0, Integer Ring, Integer Ring) | tuple
+1 RNDN log10 of 1/2 -> [-0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -1.0] | list
+1 RNDN log10 of 3/8 -> [-0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -1.0] | list
+1 RNDN log10 of 4 -> [0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 2.0] | list
+1 RNDN log10 of 96 -> [2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 8.0] | list
+1 RNDN log10 of 0 -> [-infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity] | list
+1 RNDU log10 of 1/2 -> [-0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.50] | list
+1 RNDU log10 of 3/8 -> [-0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.50] | list
+1 RNDU log10 of 4 -> [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.50, 0.50, 1.0] | list
+1 RNDU log10 of 96 -> [4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 2.0, 2.0, 4.0] | list
+1 RNDU log10 of 0 -> [-infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity] | list
+1 RNDD log10 of 1/2 -> [-0.50, -0.50, -0.50, -0.50, -0.50, -0.50, -0.50, -0.50, -0.50, -1.0] | list
+1 RNDD log10 of 3/8 -> [-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -2.0] | list
+1 RNDD log10 of 4 -> [0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 2.0] | list
+1 RNDD log10 of 96 -> [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 4.0] | list
+1 RNDD log10 of 0 -> [-infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity] | list
+1 RNDZ log10 of 1/2 -> [-0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -1.0] | list
+1 RNDZ log10 of 3/8 -> [-0.50, -0.50, -0.50, -0.50, -0.50, -0.50, -0.50, -0.50, -0.50, -2.0] | list
+1 RNDZ log10 of 4 -> [0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 2.0] | list
+1 RNDZ log10 of 96 -> [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 4.0] | list
+1 RNDZ log10 of 0 -> [-infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity] | list
+1 log10 of -1/2 -> [-0.25 + 2.0*I, 0.062 + 0.50*I] | list
+2 RNDN log10 of 1/2 -> [-0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.38, -1.0] | list
+2 RNDN log10 of 3/8 -> [-0.38, -0.38, -0.38, -0.38, -0.38, -0.38, -0.38, -0.38, -0.50, -1.5] | list
+2 RNDN log10 of 4 -> [0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.75, 2.0] | list
+2 RNDN log10 of 96 -> [2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 6.0] | list
+2 RNDN log10 of 0 -> [-infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity] | list
+2 RNDU log10 of 1/2 -> [-0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.50] | list
+2 RNDU log10 of 3/8 -> [-0.37, -0.37, -0.37, -0.37, -0.37, -0.37, -0.37, -0.37, -0.37, -0.75] | list
+2 RNDU log10 of 4 -> [0.75, 0.75, 0.75, 0.75, 0.75, 0.75, 0.75, 0.75, 0.75, 1.5] | list
+2 RNDU log10 of 96 -> [2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 6.0] | list
+2 RNDU log10 of 0 -> [-infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity] | list
+2 RNDD log10 of 1/2 -> [-0.38, -0.38, -0.38, -0.38, -0.38, -0.38, -0.38, -0.38, -0.38, -1.0] | list
+2 RNDD log10 of 3/8 -> [-0.50, -0.50, -0.50, -0.50, -0.50, -0.50, -0.50, -0.50, -0.50, -1.5] | list
+2 RNDD log10 of 4 -> [0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 2.0] | list
+2 RNDD log10 of 96 -> [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 2.0, 2.0, 6.0] | list
+2 RNDD log10 of 0 -> [-infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity] | list
+2 RNDZ log10 of 1/2 -> [-0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -1.0] | list
+2 RNDZ log10 of 3/8 -> [-0.37, -0.37, -0.37, -0.37, -0.37, -0.37, -0.37, -0.37, -0.37, -1.0] | list
+2 RNDZ log10 of 4 -> [0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 2.0] | list
+2 RNDZ log10 of 96 -> [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 2.0, 2.0, 6.0] | list
+2 RNDZ log10 of 0 -> [-infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity] | list
+2 log10 of -1/2 -> [-0.38 + 1.5*I, 0.047 + 0.50*I] | list
+3 RNDN log10 of 1/2 -> [-0.31, -0.31, -0.31, -0.31, -0.31, -0.31, -0.31, -0.31, -0.31, -0.75] | list
+3 RNDN log10 of 3/8 -> [-0.44, -0.44, -0.44, -0.44, -0.44, -0.44, -0.44, -0.44, -0.50, -1.0] | list
+3 RNDN log10 of 4 -> [0.62, 0.62, 0.62, 0.62, 0.62, 0.62, 0.62, 0.62, 0.62, 1.5] | list
+3 RNDN log10 of 96 -> [2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 5.0] | list
+3 RNDN log10 of 0 -> [-infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity] | list
+3 RNDU log10 of 1/2 -> [-0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.75] | list
+3 RNDU log10 of 3/8 -> [-0.37, -0.37, -0.37, -0.37, -0.37, -0.37, -0.37, -0.37, -0.37, -1.0] | list
+3 RNDU log10 of 4 -> [0.63, 0.63, 0.63, 0.63, 0.63, 0.63, 0.63, 0.63, 0.63, 1.8] | list
+3 RNDU log10 of 96 -> [2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 5.0] | list
+3 RNDU log10 of 0 -> [-infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity] | list
+3 RNDD log10 of 1/2 -> [-0.32, -0.32, -0.32, -0.32, -0.32, -0.32, -0.32, -0.32, -0.38, -1.0] | list
+3 RNDD log10 of 3/8 -> [-0.44, -0.44, -0.44, -0.44, -0.44, -0.44, -0.44, -0.44, -0.50, -1.5] | list
+3 RNDD log10 of 4 -> [0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.62, 2.0] | list
+3 RNDD log10 of 96 -> [1.7, 1.7, 1.7, 1.7, 1.7, 1.7, 1.7, 1.7, 2.0, 6.0] | list
+3 RNDD log10 of 0 -> [-infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity] | list
+3 RNDZ log10 of 1/2 -> [-0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.25, -0.31, -1.0] | list
+3 RNDZ log10 of 3/8 -> [-0.37, -0.37, -0.37, -0.37, -0.37, -0.37, -0.37, -0.37, -0.43, -1.2] | list
+3 RNDZ log10 of 4 -> [0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.62, 2.0] | list
+3 RNDZ log10 of 96 -> [1.7, 1.7, 1.7, 1.7, 1.7, 1.7, 1.7, 1.7, 2.0, 6.0] | list
+3 RNDZ log10 of 0 -> [-infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity, -infinity] | list
+3 log10 of -1/2 -> [-0.31 + 1.2*I, 0.047 + 0.50*I] | list
+-2.00000000000000 + 5.00000000000000*I^I -> [-0.0160009387250293 + 0.141185026169200*I, 0.0619452926748812 - 0.0893495360610772*I, 2.12441231704744 + 0.923116417299957*I] | list
+-2.0000000000000000000000000000 + 5.0000000000000000000000000000*I^I -> [-0.016000938725029345746691947022 + 0.14118502616919974280044026152*I, 0.061945292674881242382424977622 - 0.089349536061077243297404852592*I, 2.1244123170474383889195886370 + 0.92311641729995661455237529244*I] | list
+0.33333333 + 0.28571429*I^I -> [0.33471875 - 0.36102962*I, 0.062951445 - 0.085792470*I, 0.78890614 + 0.29138269*I] | list
+-3.00000000000000^I -> [0.0196550911437426 + 0.0384853234862221*I, 0.00328439254791099 - 0.00453859524490868*I, 1.42151257969582 + 1.75590654782961*I] | list
+0.000000000000000^I -> [NaN + NaN*I, 0.000000000000000, 0.000000000000000] | list
+log(-7.00000000000000 - 3.30000000000000*I, -0.99999999999999977795539507496869191527366638) -> -0.859774837417851 - 0.651343123940654*I | Complex Field with 53 bits of precision
+log(-7.00000000000000 - 3.30000000000000*I, -2.0) -> -0.682825370839925 - 0.801998709435378*I | Complex Field with 53 bits of precision
+log(-7.00000000000000 - 3.30000000000000*I, -7.00000000000000) -> -0.329800328701235 - 0.855622251614381*I | Complex Field with 53 bits of precision
+log(-7.00000000000000 - 3.30000000000000*I, -3.0000000) -> -0.56313518 - 0.84827102*I | Complex Field with 30 bits of precision
+log(-7.00000000000000 - 3.30000000000000*I, -0.33333333333333333333333333333) -> -0.969044955424422 - 0.312468924230319*I | Complex Field with 53 bits of precision
+log(-7.00000000000000 - 3.30000000000000*I, -1.00000000000000) -> -0.859774837417851 - 0.651343123940654*I | Complex Field with 53 bits of precision
+log(32. - 1.5*I, -0.99999999999999977795539507496869191527366638) -> -0.016 - 1.0*I | Complex Field with 3 bits of precision
+log(32. - 1.5*I, -2.0) -> 0.22 - 1.0*I | Complex Field with 3 bits of precision
+log(32. - 1.5*I, -7.00000000000000) -> 0.50 - 0.75*I | Complex Field with 3 bits of precision
+log(32. - 1.5*I, -3.0000000) -> 0.31 - 1.0*I | Complex Field with 3 bits of precision
+log(32. - 1.5*I, -0.33333333333333333333333333333) -> -0.38 - 1.0*I | Complex Field with 3 bits of precision
+log(32. - 1.5*I, -1.00000000000000) -> -0.016 - 1.0*I | Complex Field with 3 bits of precision
+log(2.0000000000000000000000000000 + 1.0000000000000000000000000000*I, -0.99999999999999977795539507496869191527366638) -> 0.14758361765043325607097708440 - 0.25614999936338808416922696504*I | Complex Field with 100 bits of precision
+log(2.0000000000000000000000000000 + 1.0000000000000000000000000000*I, -2.0) -> 0.1946250650760206 - 0.2132087813255914*I | Complex Double Field
+log(2.0000000000000000000000000000 + 1.0000000000000000000000000000*I, -7.00000000000000) -> 0.221328714372041 - 0.119058454066518*I | Complex Field with 53 bits of precision
+log(2.0000000000000000000000000000 + 1.0000000000000000000000000000*I, -3.0000000) -> 0.21131718 - 0.18225256*I | Complex Field with 30 bits of precision
+log(2.0000000000000000000000000000 + 1.0000000000000000000000000000*I, -0.33333333333333333333333333333) -> 0.051687358816540133576983764247 - 0.27422502493991001688096979488*I | Complex Field with 100 bits of precision
+log(2.0000000000000000000000000000 + 1.0000000000000000000000000000*I, -1.00000000000000) -> 0.147583617650433 - 0.256149999363388*I | Complex Field with 53 bits of precision
+log(-5.00000000000000, -0.99999999999999977795539507496869191527366638) -> 1.00000000000000 - 0.512299998726776*I | Complex Field with 53 bits of precision
+log(-5.00000000000000, -2.0) -> 1.06136432986844 - 0.278125242825637*I | Complex Field with 53 bits of precision
+log(-5.00000000000000, -7.00000000000000) -> 0.952055026694171 + 0.0774052059840873*I | Complex Field with 53 bits of precision
+log(-5.00000000000000, -3.0000000) -> 1.0506655 - 0.14488316*I | Complex Field with 30 bits of precision
+log(-5.00000000000000, -0.33333333333333333333333333333) -> 0.731405868589597 - 0.768072011154401*I | Complex Field with 53 bits of precision
+log(-5.00000000000000, -1.00000000000000) -> 1.00000000000000 - 0.512299998726776*I | Complex Field with 53 bits of precision
+log(-5.0000000000000000000000000000, -0.99999999999999977795539507496869191527366638) -> 0.99999999999999996379115201635 - 0.51229999872677621815532391703*I | Complex Field with 100 bits of precision
+log(-5.0000000000000000000000000000, -2.0) -> 1.0613643298684363 - 0.27812524282563683*I | Complex Double Field
+log(-5.0000000000000000000000000000, -7.00000000000000) -> 0.952055026694171 + 0.0774052059840873*I | Complex Field with 53 bits of precision
+log(-5.0000000000000000000000000000, -3.0000000) -> 1.0506655 - 0.14488316*I | Complex Field with 30 bits of precision
+log(-5.0000000000000000000000000000, -0.33333333333333333333333333333) -> 0.73140586858959675304243314702 - 0.76807201115440101163709807919*I | Complex Field with 100 bits of precision
+log(-5.0000000000000000000000000000, -1.00000000000000) -> 1.00000000000000 - 0.512299998726776*I | Complex Field with 53 bits of precision
+log(5.00000000000000, -0.99999999999999977795539507496869191527366638) -> -3.62088479836489e-17 - 0.512299998726776*I | Complex Field with 53 bits of precision
+log(5.00000000000000, -2.0) -> 0.107784653413844 - 0.488518867033567*I | Complex Field with 53 bits of precision
+log(5.00000000000000, -7.00000000000000) -> 0.229333803358972 - 0.370250081794436*I | Complex Field with 53 bits of precision
+log(5.00000000000000, -3.0000000) -> 0.15962982 - 0.45647758*I | Complex Field with 30 bits of precision
+log(5.00000000000000, -0.33333333333333333333333333333) -> -0.159629824429866 - 0.456477584399383*I | Complex Field with 53 bits of precision
+log(5.00000000000000, -1.00000000000000) -> -0.512299998726776*I | Complex Field with 53 bits of precision
