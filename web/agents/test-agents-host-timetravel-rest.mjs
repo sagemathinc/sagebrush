@@ -59,8 +59,10 @@ await suite(async (first) => {
   // (its source beside the page: it opens on the page alone otherwise)
   for (const P of [A, B]) await P.ev(`(localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), true)`);
   await texOpen(A);
+  // (a document opens as its PDF alone: to type in it, its source is shown first)
+  await A.press(`${doc}.querySelector('.tex-view [data-view="source"]')`); await A.until(`${src}.offsetParent !== null`, 5000);
   await A.ev(`(() => { const t = ${src}, k = t.value.indexOf("there."); t.focus(); t.setSelectionRange(k, k); ${doc}.execCommand("insertText", false, "again, "); return true; })()`);
-  await wait(async () => (await A.all("/proj/paper.tex")) >= 2);
+  ok("HT-tex-typed", !!(await wait(async () => (await A.all("/proj/paper.tex")) >= 2)), "(typed in one browser, and sent to the host)", await A.ev(`${src}.value`));
   await texOpen(B);
   await B.press(`${doc}.querySelector(".tex-more")`); await B.until(`!!${doc}.querySelector('[data-f="timetravel"]')`, 5000); await B.press(`${doc}.querySelector('[data-f="timetravel"]')`);
   ok("HT-tex", await B.seen(`/^Version 2 of 2 · .* · Chrome on Linux/.test(${T}?.querySelector(".tt-info")?.textContent ?? "")`, 15000), "a LaTeX document: another browser's versions are in its editor", await B.ev(`${T}?.querySelector(".tt-info")?.textContent`));

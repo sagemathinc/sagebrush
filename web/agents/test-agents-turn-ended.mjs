@@ -84,6 +84,13 @@ await rig("agents-turn-ended", async (K) => {
   const again = `(${row(far)}?.querySelector(".tagain")?.textContent ?? "")`, turn = `(${last}?.innerText ?? "")`;
   ok(await seen(`/^goes on (?:on .*)?at \\d/.test(${again}) && ${mark(far)} === "" && /Stopped: the provider was overloaded\\. It goes on by itself (?:on .*)?at \\d/.test(${row(far)}.querySelector(".tagain").title)`), "TE-again: a turn that goes on by itself: its row says when, with no mark", await P.ev(`${row(far)}.outerHTML`));
   ok(await seen(`/It goes on by itself (?:on .*)?at \\d[^.]*\\./.test(${turn}) && ${buttons} === "Go on now,Don't go on"`), "…its chat too, with Go on now and Don't go on", await P.ev(`${turn} + ${buttons}`)); await K.shot("te-again");
+  { // (beside a long name the name is cut, not the time; wide and on a phone)
+    const was = H2.chats.get?.(far)?.title, name = "A very long name for a chat, longer than any row of the list";
+    H2.chats.set(far, { title: name }); const cut = `(() => { const r = ${row(far)}, a = r?.querySelector(".tagain"), n = r?.querySelector(".tname"); return n?.textContent === ${JSON.stringify(name)} && a.scrollWidth <= a.clientWidth && a.getBoundingClientRect().right <= r.getBoundingClientRect().right && n.scrollWidth > n.clientWidth && n.clientWidth >= 40; })()`;
+    const wide = await seen(cut); await K.shot("te-again-long"); await K.size(390, 844, true); await P.ev(`(document.querySelector("nav.side")?.getBoundingClientRect().right > 0 || document.querySelector("button[title^='Show or hide the chats']")?.click(), true)`);
+    const phone = await seen(cut); await K.shot("te-again-phone"); ok(wide && phone, "TE-again-long: beside a long name the time is whole", await P.ev(`${row(far)}.innerText`));
+    await P.ev(`(document.querySelector("button[title^='Show or hide the chats']")?.click(), true)`); await K.size(1280, 900); if (was) H2.chats.set(far, { title: was }); await shown(far);
+  }
   await click(`#log [data-dont]`);
   ok(await until(() => !H2.chats.goesOnAt(far), 5000) && await seen(`${again} === "" && !/goes on by itself/.test(${turn}) && !${buttons}.includes("Don't")`), "…pressed: it doesn't", await P.ev(`${turn} + ${buttons}`));
   H2.chats.times.waits = [900]; await say(H2, far, "do:overloaded Once more"); await until(() => H2.chats.endsOf(far).at(-1).kind && !H2.chats.goesOnAt(far), 8000);

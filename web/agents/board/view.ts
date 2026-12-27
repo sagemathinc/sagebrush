@@ -607,6 +607,14 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     return true;
   }
 
+  /** Who has it already, who is being woken with it, and when the others get it. */
+  function seenWords({ n, of, waking = 0 }: NonNullable<Post["seen"]>): string {
+    if (!of) return "no agent there yet";
+    if (n === of) return of === 1 ? "the agent it's for has received it" : `all ${of} agents have received it`;
+    if (!waking) return n ? `${n} of ${of} agents have received it; the others get it as their next turn starts` : "no agent has received it yet: each gets it as its next turn starts";
+    if (waking === of) return of === 1 ? "the agent it's for is being woken" : `all ${of} agents are being woken`;
+    return `${n ? `${n} of ${of} agents have received it, ${waking} ${waking === 1 ? "is" : "are"} being woken` : `${waking} of ${of} agents ${waking === 1 ? "is" : "are"} being woken`}${n + waking < of ? "; the others get it as their next turn starts" : ""}`;
+  }
   /** A post of the person's: an instruction while it holds. */
   function yours(p: Pane, x: Post): HTMLElement {
     const host = nameHere(p), c = el("article", `instr${x.holds ? "" : " over"}${x.doubt ? " doubt" : ""}${x.as === "answer" ? " answer" : ""}`, { "data-post": x.id });
@@ -629,10 +637,10 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       return c;
     }
     if (x.unpaired && x.holds) c.append(el("p", "ask", {}, "Posted from a device that's no longer paired with this host. It still holds."), el("div", "acts", {}, button("It's still right: keep it", () => act(p, c, "board.keep", { ...one(p, x), seen: x.text }), "btn")));
-    const seen = x.seen && (x.seen.of === 0 ? "no agent there yet" : x.seen.n === 0 ? "no agent has received it yet: each gets it as its next turn starts" : x.seen.n === x.seen.of ? (x.seen.of === 1 ? "the agent it's for has received it" : `all ${x.seen.of} agents have received it`) : `${x.seen.n} of ${x.seen.of} agents have received it; the others get it as their next turn starts`);
+    const seen = x.seen && seenWords(x.seen);
     const foot = el("div", "seen", {}, el("span", "", { title: exactly(x.at) }, `Posted ${when(x.at)}${x.changed && x.changed.at !== x.at ? `, changed ${when(x.changed.at)}` : ""}${seen ? ` · ${seen}` : ""}`));
     c.append(foot);
-    if (x.holds && x.seen && x.seen.n < x.seen.of) foot.append(el("span", "grow"), button("Wake them now…", async (b) => {
+    if (x.holds && x.seen && x.seen.n + (x.seen.waking ?? 0) < x.seen.of) foot.append(el("span", "grow"), button("Wake them now…", async (b) => {
       b.disabled = true;
       const r = await boards.call<{ wakes: number }>(p.host, "board.reach", { ...one(p, x) });
       b.disabled = false;

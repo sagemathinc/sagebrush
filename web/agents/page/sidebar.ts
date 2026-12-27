@@ -207,6 +207,9 @@ export function sayTitle() {
   const name = overPlace()?.title ?? (fileMode ? "" : current().title);
   const title = name ? `${name} · Sagebrush` : was;
   if (document.title !== title) document.title = title;
+  // (and in a narrow window's header, before what it runs on: index.html draws it, #who[data-chat])
+  const who = $("#who"), chat = uiNext() ? current().title : "";
+  if ((who.dataset.chat ?? "") !== chat) { if (chat) who.dataset.chat = chat; else delete who.dataset.chat; }
 }
 /** The chat whose row the list was last scrolled to: once for each chat shown, then the list is the person's to scroll. */
 let scrolledTo = "";
@@ -362,12 +365,23 @@ export function renderSidebar() {
       const inside = s.key === "browser" ? all.map(howHere) : pid ? groups.find((g) => g.id === pid)!.its.map((x) => x.on ?? howHere(x.t)) : hosts.find((h) => h.id === id)!.chats.filter((c) => !listedIn(c.tags));
       // (one whose host is offline can't be seen to now: grey, not a colour that asks for something)
       const away = (c: unknown) => hosts.some((h) => h.state !== "on" && (h.chats as unknown[]).includes(c));
-      const asks = closed ? inside.filter((c) => c.waiting).length : 0, runs = inside.filter((c) => c.running).length, asked = asks ? Object.assign(document.createElement("span"), { className: "twait tasks" + (inside.some((c) => c.waiting && !away(c)) ? "" : " off"), textContent: asks > 1 ? `?${asks}` : "?", title: `${asks} ${asks === 1 ? "chat waits" : "chats wait"} for you` }) : null, halted = !closed ? [] : inside.filter((c) => c.stopped && !c.stopped.again && !c.waiting), cut = halted.length, cuts = cut ? stopMark(`${cut} ${cut === 1 ? "chat" : "chats"} stopped`, cut > 1 ? `!${cut}` : "!", halted.every(away)) : null, busy = runs ? Object.assign(document.createElement("span"), { className: "truns", textContent: `${runs} of`, title: `${runs} of ${s.count} ${s.count === 1 ? "agent is" : "agents are"} working` }) : null;
+      const asks = closed ? inside.filter((c) => c.waiting).length : 0, runs = inside.filter((c) => c.running).length, asked = asks ? Object.assign(document.createElement("span"), { className: "twait tasks" + (inside.some((c) => c.waiting && !away(c)) ? "" : " off"), textContent: asks > 1 ? `?${asks}` : "?", title: `${asks} ${asks === 1 ? "chat waits" : "chats wait"} for you` }) : null, halted = !closed ? [] : inside.filter((c) => c.stopped && !c.stopped.again && !c.waiting), cut = halted.length, cuts = cut ? stopMark(`${cut} ${cut === 1 ? "chat" : "chats"} stopped`, cut > 1 ? `!${cut}` : "!", halted.every(away)) : null, busy = s.count ? Object.assign(document.createElement("span"), { className: "truns" }) : null;
+      // (its room is there also when none works, for as many as all of them: the name beside it never moves)
+      if (busy) { busy.dataset.most = String(s.count); if (runs) { const on = document.createElement("span"), of = Object.assign(document.createElement("i"), { textContent: " of" }); on.append(String(runs), of); busy.append(on); busy.title = `${runs} of ${s.count} ${s.count === 1 ? "agent is" : "agents are"} working`; } }
+      // (over the end of the name's own room, for the same reason)
+      const marks = asked || cuts ? Object.assign(document.createElement("span"), { className: "tmarks" }) : null;
+      if (marks) {
+        const on = document.createElement("span"), both = [asked, cuts].filter((x) => x !== null);
+        // (a narrow panel has room for one, without its number, beside the name: that one's title tells of both)
+        for (const m of both) if (m.textContent!.length > 1) m.replaceChildren(m.textContent![0], Object.assign(document.createElement("i"), { textContent: m.textContent!.slice(1) }));
+        if (asked && cuts) asked.title += `, ${cuts.title}`;
+        on.append(...both); marks.append(on);
+      }
       // (a computer's, or this browser's: only once its agents are in an order of the person's, to go back)
       const more = pid || orderOf(s.key) ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: pid ? (emptyProject(pid) ? "About, rename, sort or remove this project" : "About, rename or sort this project") : `How the agents ${id ? "on" : "in"} ${s.name2} are sorted` }) : null;
       // (a heading without one keeps its room, so that the counts are under one another)
       if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => (pid ? projectMenu(pid, more) : sectionMenu(s.key, more, (item) => sortBack(s.key, item))); }
-      head.append(caret, name, ...(asked ? [asked] : []), ...(cuts ? [cuts] : []), ...waits, ...(upd ? [upd] : []), ...(busy ? [busy] : []), ...(s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count), title: `${s.count} ${s.count === 1 ? "agent" : "agents"}` })] : []), ...(more ? [more] : groups.length || sections.some((x) => orderOf(x.key)) ? [Object.assign(document.createElement("span"), { className: "tmore-room" })] : []), add);
+      head.append(caret, name, ...(marks ? [marks] : []), ...waits, ...(upd ? [upd] : []), ...(busy ? [busy] : []), ...(s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count), title: `${s.count} ${s.count === 1 ? "agent" : "agents"}` })] : []), ...(more ? [more] : groups.length || sections.some((x) => orderOf(x.key)) ? [Object.assign(document.createElement("span"), { className: "tmore-room" })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
       const takes = (e: DragEvent) => !!e.dataTransfer?.types.includes("text/sb-section");

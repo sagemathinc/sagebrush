@@ -441,6 +441,12 @@ try {
   r = await says(/^Works, but needs an update by hand How to update it/);
   ok(r.ok && !(await buttons()).length, "HU-old: a host from before it could say its version: how to update it there", r.line);
   await shot("too-old");
+  { // (on a phone: every word of it, on two lines if need be, also before Updates… is pressed)
+    await P.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(400);
+    const v = await P.ev(`(() => { const e = document.querySelector("dialog.host-page-dlg .hp-ver .hp-v"), r = e.getBoundingClientRect(), b = e.parentElement.getBoundingClientRect(); return { text: e.textContent, cut: e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1 || r.bottom > b.bottom + 1 || r.width < 50, lines: getComputedStyle(e).whiteSpace }; })()`);
+    ok(v.text === "Works, but needs an update by hand" && !v.cut && v.lines === "normal", "HU-old-phone: …its words whole at a phone's width", v); await shot("too-old-phone");
+    await P.send("Emulation.clearDeviceMetricsOverride"); await sleep(200);
+  }
   // ---- a host's page closed: nothing of it is kept (each one's line follows the host while it's open)
   delete at["host.status"]; delete at["host.check"];
   await P.navigate(`${site}/agents/?speed=20&again=3`);
