@@ -52,10 +52,15 @@ const loadDocComments = (): Promise<typeof import("./comments-doc")> => import(d
 // (an agent on this computer, paired with the page: agent.ts, a chunk of its own, /sagebrush-latex-agent.js; mounted
 // once per page, as the editor switches files in place)
 const agentUrl = new URL("sagebrush-latex-agent.js", import.meta.url).href;
+/** A chunk of this page's own, /sagebrush-latex-<name>.js, fetched on its first use. A failed fetch is forgotten, so the next
+ *  use fetches it again, by a URL of its own: a browser may keep a failed module's result for its URL; each caller says it. */
+function lazy<T>(name: string): () => Promise<T> {
+  const url = new URL(`sagebrush-latex-${name}.js`, import.meta.url).href;
+  let mod: Promise<T> | null = null, tries = 0;
+  return () => (mod ??= (import(tries++ ? `${url}?try=${tries}` : url) as Promise<T>).catch((e) => { mod = null; throw e; }));
+}
 // (the presenter, present.ts: a chunk of its own, /sagebrush-latex-present.js; a failed fetch is tried again by a URL of its own)
-const presentUrl = new URL("sagebrush-latex-present.js", import.meta.url).href;
-let presentMod: Promise<typeof import("./present")> | null = null, presentTries = 0;
-const loadPresent = () => (presentMod ??= (import(presentTries++ ? `${presentUrl}?try=${presentTries}` : presentUrl) as Promise<typeof import("./present")>).catch((e) => { presentMod = null; throw e; }));
+const loadPresent = lazy<typeof import("./present")>("present");
 // (Run's Sage session, run-core.mjs: the hosting page's kernel and runner classes (Host.sandbox), its interpreter in
 // the runner, the opaque-origin sandbox, with no fallback; one per page, kept warm for the next Run and
 // for the next file opened in place; started again on a Run after it failed to start. Each Run's number: a Run is
@@ -67,12 +72,11 @@ let sageSession: ReturnType<typeof sessionOf> | null = null;
 let liveIds: Set<number> & { over?: number } = new Set(), liveFid = "";
 // (Run's code, run-core.mjs: a chunk of its own, /sagebrush-latex-run.js, fetched on the first Run (it is first-use
 //  code: the editor loads without it); a failed fetch is tried again by a URL of its own)
-const runUrl = new URL("sagebrush-latex-run.js", import.meta.url).href;
-let runMod: Promise<typeof import("./run-core.mjs")> | null = null, runTries = 0;
+const loadRun = lazy<typeof import("./run-core.mjs")>("run");
 // (@interact, a Sagebrush extension: the preview's interacts drawn, and a Run's checked, by interact.ts, a chunk of its own,
 //  /sagebrush-latex-interact.js, fetched only once a preview or a Run has one; a failed fetch is tried again by a URL of
 //  its own)
-const interactUrl = new URL("sagebrush-latex-interact.js", import.meta.url).href;
+const loadInteract = lazy<typeof import("./interact")>("interact");
 // (the preview's code blocks coloured: hl.ts, its own chunk, /sagebrush-latex-hl.js, fetched once a preview has one;
 //  one import for the page; not fetched, the code stays plain: a failed import isn't tried again, as the browser keeps
 //  it for its URL)
@@ -81,15 +85,8 @@ let hlMod: Promise<typeof import("./hl") | null> | null = null;
 // (where you were in the file: view.ts, its own chunk, /sagebrush-latex-view.js (design/view-state.md))
 const viewUrl = new URL("sagebrush-latex-view.js", import.meta.url).href;
 // (its links followed: reader.ts, its own chunk, /sagebrush-latex-reader.js, asked for again after a failure)
-const readerUrl = new URL("sagebrush-latex-reader.js", import.meta.url).href;
-let readerMod: Promise<typeof import("./reader")> | null = null, readerTries = 0;
-const reader = () => (readerMod ??= (import(readerTries++ ? `${readerUrl}?try=${readerTries}` : readerUrl) as Promise<typeof import("./reader")>).catch((e) => { readerMod = null; throw e; }));
-let interactMod: Promise<typeof import("./interact")> | null = null, interactTries = 0;
-const loadInteract = () => (interactMod ??= (import(interactTries++ ? `${interactUrl}?try=${interactTries}` : interactUrl) as Promise<typeof import("./interact")>).catch((e) => { interactMod = null; throw e; }));
-const loadRun = () => (runMod ??= (import(runTries++ ? `${runUrl}?try=${runTries}` : runUrl) as Promise<typeof import("./run-core.mjs")>).catch((e) => { runMod = null; throw e; }));
+const reader = lazy<typeof import("./reader")>("reader");
 let runGen = 0;
-// (a failed fetch is forgotten, so the next try fetches again, by a URL of its own: a browser may keep a failed
-// module's result for its URL; each caller says the failure)
 // (an agent this tab had before its reload: its reload record (agent-pair.ts's RELOAD_KEY), resumed by the pairing module)
 // (another page's record (the Agents page's, kept while the person is on Files or here): left alone, unread past its
 //  page, for that page to take when they go back to it (A5); this page's own, on a reload or a navigation back: the
@@ -140,7 +137,6 @@ type Host = {
   /** Embedded, with its File menu (a file of another place, a Cloud volume's or a machine's, in the Agents page's pane:
    *  place-ws.ts): the menu `fileMenu` draws, under its button, as on this page */
   embedMenu?: boolean;
-  viewId?: string;
   /** Embedded: the pane's side of it (boot.ts, so none of it weighs on this page): what to ask before
    *  leaving another place's document that isn't saved, and its messages, given what answers them */
   pane?: { leave?: string; listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions): void };
@@ -555,8 +551,6 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     });
     return true;
   };
-  // (what the address has for the file shown: in the pane's frame, the frame's own name)
-  const inAddress = host.embedMenu ? new URLSearchParams(location.search).get("tex") : host.fid;
   let inDoc: ReturnType<typeof import("./reader").links> | null = null;
   const decodeHash = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } };
   // Back and Forward among those entries: the same question first; declined, the history is taken back to the entry
@@ -615,7 +609,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       if (landsHere(st)) { returning = false; if (!isShown()) pushShown(); else noteShown(); landed(); return; }
       supersede();
     }
-    if (t === inAddress) {
+    if (t === host.fid) {
       // (back to the file shown: a newer intent than a switch still settling, which then does nothing)
       intent();
       // (this file's own entries: a fragment's new entry, unnumbered, is the one after the shown one)
@@ -806,7 +800,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     const mv = () => { moved = true; }, evs = ["wheel", "keydown", "pointerdown", "touchstart"];
     for (const e of evs) root.addEventListener(e, mv, { capture: true, passive: true });
     const done = () => { for (const e of evs) root.removeEventListener(e, mv, true); };
-    import(viewUrl).then((m) => { done(); if (live()) beforeView = m.attachView(E, right, host.viewId ?? host.fid, moved, life.signal); }, done);
+    import(viewUrl).then((m) => { done(); if (live()) beforeView = m.attachView(E, right, host.fid, moved, life.signal); }, done);
   }
   // ---- the name at the top (William's M0, Nov 3): it follows this file renamed or moved elsewhere (the file panel,
   // another tab), read again by its identity on any change; and a click on it renames the file there, as a notebook's
@@ -1115,7 +1109,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // offered there: CSS) or where the source was the last choice
   const setView = (v: View) => { page.dataset.view = v; for (const b of viewBtns) b.setAttribute("aria-pressed", String(b.dataset.view === v)); };
   // (embedded, the pane's own record for the file: William, Nov 18)
-  const viewKey = host.embed ? "pane:" + (host.viewId ?? host.fid) : host.fid, last = keptViewOf(LAST_VIEW);
+  const viewKey = host.embed ? "pane:" + host.fid : host.fid, last = keptViewOf(LAST_VIEW);
   setView(keptViewOf(viewKey) ?? (!nothingIn(opened.text) ? last ?? "pdf" : last === "source" || matchMedia(`(max-width: ${host.embed ? 520 : 700}px)`).matches ? "source" : "both"));
   for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; beforeView?.(); setView(v); keepView(viewKey, v); };
   leaveWords = host.pane?.leave;

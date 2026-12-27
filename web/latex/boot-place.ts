@@ -5,7 +5,6 @@ import { renderFileMenu, fileMenuKey } from "../workspace/filemenu";
 import { render as markdown } from "../markdown";
 import { loadRemotePicture } from "../safe-html";
 import { siteHref } from "../docs-link";
-import { sha256Hex } from "../workspace/sha256-hex";
 import { frameBridge, placeWorkspace, type PlaceBridge, type PlaceInfo } from "./place-ws";
 
 // (the page module, from the site's root, where this page is: a variable, so the bundler leaves it to the browser)
@@ -65,14 +64,11 @@ export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { W
   page.catch(() => {});
   let info: PlaceInfo;
   try { info = await bridge.hello(); } catch (e) { root.textContent = "This file can't be opened here: " + String((e as Error)?.message ?? e); return; }
-  // (the document's own id: the editor's drafts are found by it. `fid` is this frame's, for its messages)
+  // (the document's own id: the editor's drafts are found by it, and the view chosen for it. `fid` is this frame's, for its messages)
   const doc = /^[0-9a-f]{16}$/.test(info.doc ?? "") ? info.doc! : fid, ws = placeWorkspace(bridge, doc, info);
-  // (the random fid addresses this frame only: the view is kept by place and path, across mounts, without the name of the
-  //  host's file in localStorage)
-  const viewId = await sha256Hex(new TextEncoder().encode(JSON.stringify([info.place, info.path]))).catch(() => fid);
   // (its File menu has the place's own actions; the notebook page's Terminal, on this browser's files, not here)
   root.classList.add("tex-place");
-  await (await page).mount(root, { ws, fid: doc, named: { at: fid, fid: doc }, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, viewId, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, markdown: commentMarkdown,
+  await (await page).mount(root, { ws, fid: doc, named: { at: fid, fid: doc }, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, markdown: commentMarkdown,
     fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }) => placeFileMenu(menu, o, bridge, info) });
 }
 /** The File menu of a place's .tex: the one File menu (filemenu.ts), with what applies to a file there. */
