@@ -99,6 +99,7 @@ export class AutoSaver {
     this.draftError = undefined;
     const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now() };
     const kept = (e: unknown) => {
+      if (g !== this.gen || !this.ui.dirty()) return;
       this.draftError = "this browser couldn't keep a copy of your edits (" + String((e as Error)?.message ?? e).slice(0, 120) + ")";
       this.fail(this.draftError);
     };
