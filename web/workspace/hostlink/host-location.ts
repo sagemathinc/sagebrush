@@ -97,7 +97,7 @@ export type HostLocationOptions = {
   cache?: FileCache;
 };
 
-export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocation & { readonly place: { name: string }; /** its saved copies changed: looked at again, when one would stand in */ copyChanged(): void; close(): void } {
+export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocation & { readonly place: { name: string }; /** its saved copies changed: looked at again, when one was looked for here */ copyChanged(): void; close(): void } {
   // (`told`: as last said, kept while the host is away)
   let home: string | null = null, told: readonly string[] = [];
   const listeners = new Set<() => void>();
@@ -550,7 +550,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       throw new HostFileError("emptying a host's Trash isn't possible from here yet", "refused");
     },
     // (one on its way may have asked before the change)
-    copyChanged() { if (saved || looking) void (looking ?? Promise.resolve()).then(look); },
+    copyChanged() { if (lookedAt) void (looking ?? Promise.resolve()).then(look); },
     close() {
       closed = true;
       if (retry) clearTimeout(retry);

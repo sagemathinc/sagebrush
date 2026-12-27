@@ -93,7 +93,7 @@ const order = (B) => B.on(() => { const l = JSON.parse(localStorage.getItem(SIDE
 const move = (B, name, before) => B.on(() => { const R = hostRecords(), k = (x) => (x === "browser" ? x : `host:${R.find((r) => r.name === x).id}`), l = order(B).filter((x) => x !== name); l.splice(before ? l.indexOf(before) : l.length, 0, name); localStorage.setItem(SIDE_ORDER_KEY, JSON.stringify(l.map(k))); });
 const pins = (B) => B.on(() => Object.keys(JSON.parse(localStorage.getItem(HOST_CHAT_PINS) ?? "{}")).sort().join());
 const chat = () => b32lower(randomBytes(20)).slice(0, 16);
-const pin = (B, h, c, on = true) => B.on(() => { const l = JSON.parse(localStorage.getItem(HOST_CHAT_LISTS) ?? "{}"); l[h.id] = [...(l[h.id] ?? []), { id: c }]; localStorage.setItem(HOST_CHAT_LISTS, JSON.stringify(l)); const p = JSON.parse(localStorage.getItem(HOST_CHAT_PINS) ?? "{}"); if (on) p[c] = true; else delete p[c]; localStorage.setItem(HOST_CHAT_PINS, JSON.stringify(p)); });
+const pin = (B, h, c, on = true) => B.on(() => { const l = JSON.parse(localStorage.getItem(HOST_CHAT_LISTS) ?? "{}"); l[h.id] = [...(l[h.id] ?? []), { id: c }]; localStorage.setItem(HOST_CHAT_LISTS, JSON.stringify(l)); const p = JSON.parse(localStorage.getItem(HOST_CHAT_PINS) ?? "{}"); if (on) p[c] = "new"; else delete p[c]; localStorage.setItem(HOST_CHAT_PINS, JSON.stringify(p)); });
 const forget = (B, h) => B.on(() => { forgetKept(h.id); forgetHostRecord(h.id); });
 
 // ---- hosts paired before the account had a list: the order on the screen stays
@@ -242,6 +242,26 @@ for (const [dies, when] of [["took", "once the hosts were in place, before they 
   const warn = console.warn; console.warn = () => {}; b.dies = "took"; await b.sync(); b.dies = null; console.warn = warn;
   const had = names(b); pair(b, mine); forget(a, h1); await a.sync(); b.open(); await b.sync(); const at = names(b), up = A.list().hosts.some((h) => h.id === h1.id); await a.sync(); await b.sync();
   ok(had.split(",").length === 2 && !at.split(",").includes(h1.name) && !up && names(a) === names(b) && names(a) === [h2.name, mine.name].sort().join(), "closed once the hosts were in place, and one forgotten in the other browser before it's opened again: it doesn't come back, not even for a moment, and one paired here stays", [had, at, up, names(a), names(b)]);
+}
+// (what was put in place here, or went up from here, and is taken out before the list was noted as taken)
+for (const [dies, by] of [[null, 0], ["took", 1], ["wrote", 0], ["written", 0]]) {
+  const when = dies ? `closed at "${dies}"` : "not closed", quiet = async (f) => { const warn = console.warn; console.warn = () => {}; try { await f(); } finally { console.warn = warn; } };
+  // both of `B` have the pin and the new host, one of them, `shut`, without having noted that
+  const made = async () => {
+    const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), h = machine({ name: "h" }), late = machine({ name: "late" }), c = chat(), shut = [a, b][by], other = [a, b][1 - by];
+    pair(a, h); for (const x of [a, b, a, b]) await x.sync();
+    b.on(() => localStorage.setItem(HOST_CHAT_LISTS, JSON.stringify({ [h.id]: [{ id: c }] })));
+    pin(a, h, c); pair(a, late); shut.dies = dies; await quiet(async () => { await a.sync(); await b.sync(); }); shut.dies = null;
+    const all = async () => { for (const x of [shut, other, shut]) await x.sync(); return [pins(a), pins(b), A.list().pins.length, names(a), names(b)].join(); };
+    return { A, a, b, h, late, c, shut, other, all, had: [pins(a) === c, pins(b) === c, names(a) === "h,late", names(b) === "h,late"].every(Boolean) };
+  };
+  { const { A, h, c, shut, other, all, had } = await made(); pin(other, h, c, false); await other.sync(); const off = A.list().pins.length === 0; shut.open(); const now = await all();
+    ok(had && off && now === ",,0,h,late,h,late", `${when}: a chat unpinned in the other browser stays so`, [had, off, now]);
+    pin(shut, h, c); const again = await all(); ok(again === [c, c, 1, "h,late", "h,late"].join(), "…and pinned again by the person it's pinned", again); }
+  { const { h, c, shut, all } = await made(); shut.open(); pin(shut, h, c, false); const now = await all(); ok(now === ",,0,h,late,h,late", `${when}: a chat unpinned in that one, opened again, before it looks: unpinned in both`, now); }
+  { const { h, c, shut, other, all } = await made(); pin(other, h, c, false); await other.sync(); shut.open(); pin(shut, h, c, false); pin(shut, h, c); const now = await all(); ok(now === [c, c, 1, "h,late", "h,late"].join(), `${when}: unpinned and pinned again there before it looks: pinned`, now); }
+  { const { late, shut, all, c } = await made(); shut.open(); forget(shut, late); const now = await all(); ok(now === [c, c, 1, "h", "h"].join(), `${when}: a host forgotten in that one, opened again, before it looks: gone in both`, now);
+    pair(shut, late); const again = await all(); ok(again === [c, c, 1, "h,late", "h,late"].join(), "…and paired again it's there", again); }
 }
 // ---- a store from earlier: the browsers go on from what they have, and what is only there
 {
@@ -533,7 +553,7 @@ for (const own of [false, true]) {
   for (; rounds < 150 && !bad; rounds++) {
     const s0 = seed; const A = account(), B = [A.browser("0")]; await B[0].sync();
     for (let i = 1; i < 3; i++) { B.push(A.browser(String(i), { by: B[0] })); await B[0].sync(); await B[i].sync(); }
-    const alive = new Map(), log = [], hostOf = new Map();
+    const alive = new Map(), log = [], hostOf = new Map(), on = new Map(), off = new Map();
     for (let step = 0; step < 30; step++) {
       const i = rnd(3), b = B[i];
       // (a page that closed in the middle: opened again, it looks at the record before the person does anything in it)
@@ -542,8 +562,14 @@ for (const own of [false, true]) {
       if (what === 0 && here.length < 12) { const h = machine(); pair(b, h); alive.set(h.name, h); log.push([i, "pair", h.name]); }
       else if (what === 1 && here.length) { const r = here[rnd(here.length)]; forget(b, r); alive.delete(r.name); log.push([i, "forget", r.name]); }
       else if (what === 2 && here.length) { const o = order(b), x = o[rnd(o.length)], y = o[rnd(o.length)]; if (x !== y) { move(b, x, y); log.push([i, "move", x, y]); } }
-      else if (what === 3 && here.length) { const h = here[rnd(here.length)], c = chat(); pin(b, h, c); hostOf.set(c, h.id); log.push([i, "pin"]); }
-      else if (what === 4 && rnd(6) === 0) { b.on(() => { for (const k of [HOSTS_KEY, HOSTS_ACCOUNT, HOST_CHAT_PINS, SIDE_ORDER_KEY]) localStorage.removeItem(k); }); /* (what never went up is lost, as at any sign-out) */ const up = new Set(A.list().hosts.map((h) => h.name)); for (const nm of here.map((r) => r.name)) if (!up.has(nm) && !B.some((o) => o !== b && names(o).split(",").includes(nm))) alive.delete(nm); log.push([i, "signs out"]); for (const nm of up) if (![...alive.keys()].includes(nm)) alive.set(nm, null); }
+      else if (what === 3 && here.length) {
+        // (a new one, or one that is there taken out, or one taken out pinned again)
+        const h = here[rnd(here.length)], how = rnd(4), is = pins(b).split(",").filter(Boolean), was = [...off.keys()].filter((c) => here.some((r) => r.id === hostOf.get(c)) && !is.includes(c));
+        if (how === 0 && is.length) { const c = is[rnd(is.length)]; pin(b, { id: hostOf.get(c) }, c, false); on.delete(c); off.set(c, i); log.push([i, "unpin", c]); }
+        else if (how === 1 && was.length) { const c = was[rnd(was.length)]; pin(b, { id: hostOf.get(c) }, c); off.delete(c); log.push([i, "pin again", c]); }
+        else { const c = chat(); pin(b, h, c); hostOf.set(c, h.id); on.set(c, i); log.push([i, "pin", c]); }
+      }
+      else if (what === 4 && rnd(6) === 0) { b.on(() => { for (const k of [HOSTS_KEY, HOSTS_ACCOUNT, HOST_CHAT_PINS, SIDE_ORDER_KEY]) localStorage.removeItem(k); }); /* (what never went up is lost, as at any sign-out) */ const up = new Set(A.list().hosts.map((h) => h.name)); for (const nm of here.map((r) => r.name)) if (!up.has(nm) && !B.some((o) => o !== b && names(o).split(",").includes(nm))) alive.delete(nm); for (const [c, by] of off) if (by === i) off.delete(c); for (const [c] of on) if (!A.list().pins.some((p) => p.chat === c)) on.delete(c); log.push([i, "signs out"]); for (const nm of up) if (![...alive.keys()].includes(nm)) alive.set(nm, null); }
       else {
         const dies = [null, null, null, "took", "wrote", "written"][rnd(6)];
         if (dies) { const warn = console.warn; console.warn = () => {}; b.dies = dies; await b.sync(); b.dies = null; console.warn = warn; b.shut = true; log.push([i, "closed", dies]); }
@@ -557,7 +583,8 @@ for (const own of [false, true]) {
     const pinned = (b) => pins(b).split(",").filter((c) => A.list().hosts.some((h) => h.id === hostOf.get(c))).join();
     const same = new Set(B.map((b) => [names(b), order(b).join(), pinned(b)].join("|"))).size === 1;
     // (forgotten where it was known: gone; else there. A sign-out may bring back one forgotten there and not yet said)
-    const now = names(B[0]).split(",").filter(Boolean), lost = [...alive].filter(([nm, h]) => h && !now.includes(nm)).map(([nm]) => nm), back = now.filter((nm) => !alive.has(nm));
+    const now = names(B[0]).split(",").filter(Boolean), lost = [...alive].filter(([nm, h]) => h && !now.includes(nm)).map(([nm]) => nm), back = now.filter((nm) => !alive.has(nm)), pinsNow = pinned(B[0]).split(","), kept = (c) => alive.get([...alive].find(([, h]) => h?.id === hostOf.get(c))?.[0]);
+    back.push(...[...off.keys()].filter((c) => pinsNow.includes(c))); lost.push(...[...on.keys()].filter((c) => kept(c) && !pinsNow.includes(c)));
     if (!same || A.writes !== w || lost.length || back.length) bad = { seed: s0, same, more: A.writes - w, lost, back, orders: B.map((b) => order(b).join()), pins: B.map(pins), log: log.map((l) => l.join(" ")) };
   }
   ok(!bad, `at random, ${rounds} times three browsers: they end alike, nothing is lost or comes back, and they come to rest`, bad);

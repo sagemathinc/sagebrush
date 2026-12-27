@@ -72,6 +72,8 @@ import { hostState, needsUpdate, stateMark } from "./host-state";
 import { hostSearch, type HostToSearch } from "./host-search";
 import { hostPast } from "./host-past";
 
+/** The pinned chats. "new": pinned here since the account's list was looked at (hostlink/account-local.ts). */
+type Pinned = Record<string, true | "new">;
 const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, DRAFT = HOST_DRAFT;
 const readJson = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
 const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -755,7 +757,7 @@ function putAway() {
   if (!session.chat(at)) { leave(); hiddenAt = { id: at, to: state.current }; }
   for (const d of document.querySelectorAll("dialog.host-page-dlg, dialog.host-chat-dlg, dialog.new-where, .tmenu")) d.remove();
 }
-function unpin(...ids: string[]) { const p = readJson<Record<string, true>>(PINS, {}); if (ids.some((x) => p[x])) { for (const x of ids) delete p[x]; writeJson(PINS, p); } }
+function unpin(...ids: string[]) { const p = readJson<Pinned>(PINS, {}); if (ids.some((x) => p[x])) { for (const x of ids) delete p[x]; writeJson(PINS, p); } }
 const tagsOf = (c: ChatSummary) => (Array.isArray(c.tags) ? c.tags.filter((t) => typeof t === "string") : undefined);
 /** Its title: its host names one given none by the first words its person wrote in it. One from before that doesn't: then by
  *  them here, where this page has them. */
@@ -939,7 +941,7 @@ function choiceOn(host: string): Draft["choice"] {
 /** A new chat for that host, not shown yet: its id. */
 function blankOn(host: string, project?: string): string {
   // (one not written in yet, nor typed in, nor named or pinned by the person: that one)
-  const pins = readJson<Record<string, true>>(PINS, {});
+  const pins = readJson<Pinned>(PINS, {});
   let d = [...drafts.values()].find((x) => x.host === host && x.tags?.[0] === project && !x.making && !x.named && !pins[x.thread.id] && !x.thread.entries.length && !unsentIn(x.thread.id).trim());
   if (!d) {
     const id = newHostChat();
@@ -1357,7 +1359,7 @@ async function first(d: Draft, text: string, /** it was one of those */ waited?:
     // (called by the message meanwhile, till its host says)
     const name = (title: string) => { const c = summaryOf(made.id); if (c) c.title = title; };
     if (!d.named) name(t.title);
-    { const p = readJson<Record<string, true>>(PINS, {}); if (p[was]) { delete p[was]; p[made.id] = true; writeJson(PINS, p); } }
+    { const p = readJson<Pinned>(PINS, {}); if (p[was]) { delete p[was]; p[made.id] = "new"; writeJson(PINS, p); } }
     // (the files open beside it stay open beside it)
     const now = l.chats.thread(made.id)!;
     now.artifacts.unshift(...t.artifacts.filter((a) => !now.artifacts.some((x) => x.id === a.id)));
@@ -1893,7 +1895,7 @@ const hostAgents: import("./state").HostAgents = {
   attachedAt,
   attaching(id, on) { const n = (attaching.get(id) ?? 0) + (on ? 1 : -1); if (n > 0) attaching.set(id, n); else attaching.delete(id); },
   hosts(all = false) {
-    const pins = readJson<Record<string, true>>(PINS, {});
+    const pins = readJson<Pinned>(PINS, {});
     // (a new chat never written in, nor named, goes as another is shown; one with words in its box stays. Made there
     //  already, it's an empty chat of the list then: never removed from here unasked, as someone else may be writing in it)
     restored.delete(state.current);
@@ -1949,7 +1951,7 @@ const hostAgents: import("./state").HostAgents = {
       if (id === state.current) renderHeader();
     });
   },
-  pin(chat) { const id = nowId(chat), p = readJson<Record<string, true>>(PINS, {}); if (p[id]) delete p[id]; else p[id] = true; writeJson(PINS, p); window.dispatchEvent(new Event(HOSTS_ARRANGED)); redraw(); },
+  pin(chat) { const id = nowId(chat), p = readJson<Pinned>(PINS, {}); if (p[id]) delete p[id]; else p[id] = "new"; writeJson(PINS, p); window.dispatchEvent(new Event(HOSTS_ARRANGED)); redraw(); },
   remove(chat) {
     const id = nowId(chat);
     if (drafts.get(id)?.making) { toast("This chat is being made on its host: delete it once it is.", 4000); return; }

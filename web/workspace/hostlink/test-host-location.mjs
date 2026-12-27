@@ -421,6 +421,9 @@ try {
     await drop(); await until(() => C.copied() !== null, 3000);
     there = false; toldC = 0; C.copyChanged();
     ok(await until(() => C.copied() === null && toldC > 0, 3000) && C.status() === "offline", "its copy deleted while the host is off: told at once, and none stands in any more", C.copied());
+    there = true; toldC = 0; C.copyChanged();
+    ok(await until(() => C.copied() !== null && toldC > 0, 3000), "\u2026and one there again: told at once too, with the host still off", C.copied());
+    there = false; C.copyChanged(); await until(() => C.copied() === null, 3000);
     await wake(); await drop();
     await new Promise((r) => setTimeout(r, 400));
     ok(C.copied() === null && (await reason(C.list("/cc"))) === "offline", "no copy: offline, as before");

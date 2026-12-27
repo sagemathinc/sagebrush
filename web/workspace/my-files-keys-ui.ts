@@ -228,7 +228,7 @@ export class KeysUI {
     const x = this.hosts?.asks()[0];
     if (x) return say("letin", `“${x.name}” came in with the recovery code. ${x.hosts.length ? "It can't use your hosts yet." : `It added ${and(x.added)}.`}`, act("Answer", () => void this.letIn(x)));
     const h = this.hosts?.found()[0];
-    if (h) return say("found", `An earlier list of your hosts has ${h.name} too. It isn't used until you say so.`, act("Answer", () => void this.useFound(h)));
+    if (h) return say("found", `An earlier list of your hosts has “${h.name}” too. It isn't used until you say so.`, act("Answer", () => void this.useFound(h)));
     return null;
   }
   /** Which code opens what, while one is being replaced. */
@@ -718,9 +718,9 @@ export class KeysUI {
     this.askedOf.add(h.id);
     return this.flow("Use this host?", async (b) => {
       const on = new Date(h.at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-      const said = await b.ask([p(`An earlier list of your hosts has ${h.name} too: ${h.by ? `“${h.by}” added it` : "it was added"} on ${on}. This browser doesn't know it.`),
+      const said = await b.ask([p(`An earlier list of your hosts has “${h.name}” too: ${h.by ? `“${h.by}” added it` : "it was added"} on ${on}. This browser doesn't know it.`),
         ...(h.long ? [p("It may be one you removed before.")] : []),
-        p("If it's yours, use it in all your browsers. If you don't know it, or removed it, take it off the list.")], [{ label: "Take it off" }, { label: "Use it", primary: true }]);
+        p("If it's yours, use it in all your browsers. If you don't know it, or removed it, take it off the list, for all your browsers too.")], [{ label: "Take it off" }, { label: "Use it", primary: true }]);
       b.say([p("One moment…", "mfk-small")]);
       await this.hosts!.answer(h.id, said === "Use it");
     }, how);
