@@ -63,21 +63,24 @@ class matrix:
             raise NotImplementedError("numpy.matrix of strings or objects")
         if a.ndim > 2 and not isinstance(data, ndarray):
             raise ValueError("matrix must be 2-dimensional")
-        self._a = _as_matrix(a)._a
+        r = _as_matrix(a)._a
+        # (a view of the array given, or of the one made of other data, as NumPy's; a copy of an array is the matrix's own)
+        self._a = r if r is not a or isinstance(data, ndarray) and copy else r.view()
 
     def __array_finalize__(self, obj):
         pass
 
     @property
     def A(self):
-        return self._a
+        return self._a.view()  # (an array of its own, on the matrix's memory)
 
     @property
     def A1(self):
         return self._a.ravel()
 
     def __array__(self, dtype=None, copy=None):
-        return array(self._a, dtype, copy=copy)
+        r = array(self._a, dtype, copy=copy)
+        return r.view() if r is self._a else r
 
     def __array_ufunc__(self, uf, method, *inputs, **kw):
         out = kw.get("out")
@@ -363,7 +366,7 @@ def _matrix_members():
               "argsort", "byteswap", "compress", "fill", "partition", "put", "ravel", "repeat", "reshape", "sort",
               "squeeze", "swapaxes", "tobytes", "transpose"):
         setattr(matrix, n, method(n))
-    for n in ("shape", "dtype", "size", "ndim", "nbytes", "itemsize", "strides", "flags", "flat"):
+    for n in ("shape", "dtype", "size", "ndim", "nbytes", "itemsize", "strides", "flags", "flat", "base"):
         setattr(matrix, n, property(lambda self, n=n: getattr(self._a, n)))
     for n in ("real", "imag"):
         setattr(matrix, n, property(lambda self, n=n: _as_matrix(getattr(self._a, n))))

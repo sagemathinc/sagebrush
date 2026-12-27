@@ -80,3 +80,10 @@ class Named(np.matrix):
 x = Named([[1, 2]])
 x.name = "x"
 run("the class's own __array_finalize__ is called", "np.asanyarray(x, float).name", "np.asanyarray(x) is x", "np.array(x, subok=True).name")
+
+run("the array of a matrix is a view of its memory, and has no data of its own",
+    "np.asarray(m, like=m).flags.owndata", "np.asarray(n).flags.owndata", "np.asarray(n).base is None", "np.asarray(n) is np.asarray(n)", "np.shares_memory(np.asarray(n), n)",
+    "np.array(n).flags.owndata", "np.array(n, copy=None).flags.owndata", "np.asarray(n, float).flags.owndata", "n.A.flags.owndata", "n.A is n.A", "n.flags.owndata",
+    "n.base", "np.matrix(np.array([[1]])).flags.owndata", "np.matrix(np.array([[1]]), copy=False).flags.owndata", "np.matrix('1 2').flags.owndata",
+    "np.asmatrix([[1]]).flags.owndata", "np.asmatrix(i).flags.owndata", "(q.A.__setitem__((0, 0), 9), q.tolist())", "(np.asarray(q).__setitem__((0, 0), 9), q.tolist())",
+    "(np.array(q).__setitem__((0, 0), 9), q.tolist())")
