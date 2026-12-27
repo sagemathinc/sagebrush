@@ -356,12 +356,14 @@ try {
     const r = await read(A, p);
     const both = await A.ev(`(async () => {
       const put = (actor) => window.__sbTestWs.asAgent({ ...${J(AUTHOR)}, actor, label: actor }).write(${J(p)}, ${J({ cells: [{ ...nbJson(["j = 1"]).cells[0], id: "j" }] })}, { base: ${r.rev} }).then(() => "written", (e) => e.code ?? e.message);
-      let second = null, asks = 0;
+      // (the second begins before the first holds the workspace's lock, and the first saves once the second waits for that
+      // lock, to look for its own write, or begins again)
+      let second = null, tries = 0;
+      const until = async (f) => { for (let i = 0; i < 240 && !(await f()); i++) await new Promise((r) => setTimeout(r, 50)); };
       window.__sbTestHeadless = async (s) => {
-        if (s === "acquire" && second) asks ||= Date.now();
-        if (s !== "save" || second) return;
-        second = put("agent:two");
-        for (let i = 0; i < 200 && !(asks && Date.now() - asks > 5800); i++) await new Promise((r) => setTimeout(r, 50));
+        if (s === "acquire" && second) tries++;
+        if (s === "load" && !second) { second = put("agent:two"); await until(() => tries > 0); }
+        if (s === "save") await until(async () => tries > 1 || (await navigator.locks.query()).pending.some((l) => !/notebook/.test(l.name)));
       };
       try { return [await put("agent:one"), await second]; } finally { delete window.__sbTestHeadless; }
     })()`);
