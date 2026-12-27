@@ -1715,6 +1715,54 @@ def _simplest_real(x):
     return _sa()._simplest_dyadic(m, e, p, v._R._rnd, _lit_of(x))
 
 
+def _zeta(F, s):
+    """zeta(s) in F for a dyadic Fraction s, not 1, 0 or a negative even integer, within a few units in the last place.
+
+    EXAMPLES::
+
+        sage: from _sage_real import _zeta  # sagebrush only
+        sage: _zeta(RealField(100), 1/2), _zeta(RealField(100), -7/2)  # sagebrush only
+        (-1.4603545088095868128894991525, 0.0044410113354794319585346580178)
+    """
+    p = F._prec
+    if s < _F(1, 2):
+        # zeta(s) = 2 (2 pi)^-t sin(pi s/2) gamma(t) zeta(t) for t = 1 - s; an error of t counts about t log(t) times
+        G, t = RealField(p + 20 + 2 * int(-s).bit_length()), 1 - s
+        r = s / 2 % 2
+        r = 1 - r if r <= _F(3, 2) and r > _F(1, 2) else r - 2 if r > 1 else r  # (in [-1/2, 1/2], of the same sine)
+        x = G(t)
+        return F(2 * (-x * (2 * G.pi()).log()).exp() * (G.pi() * G(r)).sin() * x.gamma() * _zeta(G, t))
+    # Borwein's sum (An efficient algorithm for the Riemann zeta function, 2000, algorithm 2) in fixed point:
+    # (1 - 2^(1-s)) zeta(s) = sum((-1)^k (1 - d_k/d_n) (k + 1)^-s, k < n), within 2.3 (3 + sqrt(8))^-n for s >= 1/2.
+    # 1 - 2^(1-s) is about (s - 1) log(2): that many more bits
+    d = s - 1
+    W = p + 20 + max(0, d.denominator.bit_length() - abs(d.numerator).bit_length())
+    n = W * 100 // 254 + 3
+    W += 2 * n.bit_length() + 8
+    if s.denominator == 1:
+        power = [(1 << W) // k ** int(s) for k in range(1, n + 1)]
+    else:
+        # (of the primes; the others are products)
+        E = RealField(W)
+        x, power = -E(s), [1 << W]
+        for k in range(2, n + 1):
+            q = next((q for q in range(2, math.isqrt(k) + 1) if k % q == 0), None)
+            if q is None:
+                y = (x * E(k).log()).exp()
+                power.append(y._m << y._e + W if y._e + W >= 0 else y._m >> -y._e - W)
+            else:
+                power.append(power[q - 1] * power[k // q - 1] >> W)
+    term, below = 1, []
+    for i in range(n + 1):
+        below.append(term + (below[-1] if below else 0))
+        term = term * (n + i) * (n - i) * 4 // ((2 * i + 1) * (2 * i + 2))
+    total = 0
+    for k in range(n):
+        t = (below[n] - below[k]) * power[k]
+        total += -t if k & 1 else t
+    return F(_F(total, below[n] * ((1 << W) - 2 * power[1])))
+
+
 class RealNumberMP:
     """A real number of a RealField(prec).
 
@@ -1802,27 +1850,34 @@ class RealNumberMP:
             sage: RR(53).zeta() - 1, (RealField(64, rnd='RNDU')(63).zeta() - 1) * 2^63
             (2.22044604925031e-16, 2.00000000000000000)
         """
-        from mpmath.libmp import mpf_zeta
         if self == 1:
             return self._R("+inf")
+        if self._special:
+            return self._R(1) if self._special == "+inf" else self._R("nan")
         if not self._m:
-            return self._R(_F(-1, 2)) if not self._special else _from_mpf(self._R, mpf_zeta(self._mpf_, self._R._prec, "n"))
-        raw = self._mpf_
-        if self._m < 0 and raw[2] > 0:
+            return self._R(_F(-1, 2))
+        bits = abs(self._m).bit_length() + self._e  # (|self| < 2^bits)
+        if self._m < 0 and self._e + (self._m & -self._m).bit_length() > 1:
             # A negative even integer, possibly far too large to expand.
             return self._R(0)
         # Keep the direction of corrections smaller than the working
         # ulp. At large s, 0 < zeta(s)-1 <= 2^-s (1 + 2/(s-1)).
         # Near zero zeta(0) = -1/2 and zeta'(0) = -log(2*pi)/2.
         p = self._R._prec
-        if self._m and self > p + 3:
+        if self > p + 3:
             m, e = _round_int((1 << (p + 3)) + 1, -p - 3, p, self._R._rnd)
             return RealNumberMP(self._R, m, e)
-        if self._m and raw[2] + raw[3] < -p - 3:
+        if bits < -p - 3:
             sticky = -1 if self._m > 0 else 1
             m, e = _round_int(-(1 << (p + 3)) + sticky, -p - 4, p, self._R._rnd)
             return RealNumberMP(self._R, m, e)
         # (zeta(s) is no dyadic number but at 0, so more bits always decide the rounding)
+        try:
+            from mpmath.libmp import mpf_zeta
+        except ImportError:  # (the Python package doesn't require it; the same digits, a few times slower)
+            s = self._q()
+            return _ziv_eval(self._R, lambda F: _zeta(F, s))
+        raw = self._mpf_
         return _ziv_eval(self._R, lambda F: _from_mpf(F, mpf_zeta(raw, F._prec + 10, "n")))
 
     def _signbit(self):
