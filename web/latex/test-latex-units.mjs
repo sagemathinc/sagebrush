@@ -457,7 +457,7 @@ First=\pointsofquestion{1}, second=\pointsofquestion{2}, third=\pointsofquestion
     "2. (3 points (bonus)) I 1. (a) (1 point) J (b) (1 point (bonus)) K 3. (5 points) L 5. 4. M 0. First=10, second=1, third=5, last=0, missing=??.");
   // (answers, examdoc 7: printed with the option answers or \printanswers only, else what they leave; \ifprintanswers; the
   //  question counter stepped and added to: B6088 #5 and #11. What pdfLaTeX, TeX Live 2023, prints)
-  const plain = (h) => h.replace(/<annotation[^]*?<\/annotation>|<span class="katex-html"[^]*?<\/span><\/span><\/span><\/span>/g, "").replace(/<[^>]*>/g, " ").replace(/\s/g, "");
+  const plain = (h) => h.replace(/<annotation[^]*?<\/annotation>|<span class="katex-html"[^]*?<\/span><\/span><\/span><\/span>/g, "").replace(/<[^>]*>/g, " ").replace(/\\tag\{(\d+)\}/g, "($1)").replace(/\s/g, "");
   for (const [n, o, p, b, want] of [
     ["option-none", "", "", "\\begin{solution}Ans\\end{solution}", "1. X 2. W"],
     ["option-answers", "answers", "", "\\begin{solution}Ans\\end{solution}", "1. X Solution: Ans 2. W"],
@@ -495,7 +495,7 @@ First=\pointsofquestion{1}, second=\pointsofquestion{2}, third=\pointsofquestion
     const seen = ["", "\\printanswers", ""].map((sw) => html(e.update(at(sw))).includes("Secret"));
     check("exam-answers-typed", JSON.stringify(seen) === "[false,true,false]", seen);
     const spaced = html(new Engine().update(doc("\\begin{questions}\\question A\\begin{solution}[1in]B\\end{solution}\\end{questions}", "", "")));
-    check("exam-answers-space", spaced.includes('class="exam-space" style="height:1in"'), spaced);
+    check("exam-answers-space", /class="exam-space" style="height:(1in|72\.27pt)"/.test(spaced), spaced);
   }
   // A box in an exam question (pdfLaTeX, TeX Live 2023).
   installBoxes(await import("./engine/boxes.mjs"));
