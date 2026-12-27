@@ -102,11 +102,29 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   await travel(); await older();
   ok("TT-code", (await ev(`${P(0, ".tt-body pre")}.textContent`)) === PY && await ev(`!${P(0, '[data-view="looks"]')} && !!${P(0, ".tt-body pre span")}`), "code: its source in colour, and no view it hasn't", await body());
   await shot("code"); await leave();
+  // (the browser accepts the request but aborts its transaction, then takes writes again)
+  await ev(`(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (v, ...args) {
+      const r = put.call(this, v, ...args);
+      if (this.name === "history" && v.nb?.endsWith("/proj/prog.py")) {
+        IDBObjectStore.prototype.put = put;
+        this.transaction.abort();
+      }
+      return r;
+    };
+    return true;
+  })()`);
+  await typeAtEnd(" b"); await travel();
+  ok("TT-write-stopped", /^Version 2 of 2/.test(await info()) && /couldn't keep/i.test(await info()) && await keptIs("host:/proj/prog.py", 2), "a stopped write is explained and the missing version isn't offered", [await info(), await kept()]);
+  await leave(); await typeAtEnd(" c"); await travel();
+  ok("TT-write-back", /^Version 3 of 3/.test(await info()) && (await body()).includes(" b c") && await keptIs("host:/proj/prog.py", 3), "the next version is based on a stored version and includes both edits", [await info(), await body(), await kept()]);
+  await leave();
   // (typed, and closed at once)
   await ev(`(() => { const t = ${FIELD}; t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
   await send("Input.insertText", { text: "# last" });
   await press(`document.querySelector("#artifacts .tab-wrap.on [data-close], #artifacts .tab-wrap.on .tab-x, #artifacts .tab-wrap.on button:last-child")`);
-  ok("TT-close", await keptIs("host:/proj/prog.py", 3) && await (async () => { for (const t = Date.now(); Date.now() - t < 5000; await sleep(100)) if (/# last$/.test(has("prog.py"))) return true; return false; })(), "typed, and closed at once: the last words are a version", [await kept(), has("prog.py")]);
+  ok("TT-close", await keptIs("host:/proj/prog.py", 4) && await (async () => { for (const t = Date.now(); Date.now() - t < 5000; await sleep(100)) if (/# last$/.test(has("prog.py"))) return true; return false; })(), "typed, and closed at once: the last words are a version", [await kept(), has("prog.py")]);
 
   // ---- LaTeX
   await openFile("paper.tex");

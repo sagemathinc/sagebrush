@@ -23,6 +23,24 @@ const shelf = () => {
 const open = (s) => new TextLog({ PatchHistory, createImmerDbCodec }, s.tab()).init();
 const texts = (l) => l.versions().map((v) => l.textAt(v.time));
 const AGENT = { kind: "agent", actor: "agent:claude", label: "Claude Code", place: "this browser", person: null };
+{
+  const s = shelf(), tab = s.tab(), append = tab.append.bind(tab);
+  let full = false;
+  tab.append = (env) => full || append(env); // accepted now, possibly refused when the transaction ends
+  tab.appended = async () => full ? { refused: "full" } : { kept: true };
+  const l = await new TextLog({ PatchHistory, createImmerDbCodec }, tab).init();
+  const base = "one\ntwo\nthree", first = "ONE\ntwo\nthree", second = "ONE\ntwo\nTHREE";
+  await l.begin(base, null);
+  full = true;
+  await l.typed(first, base);
+  ok("TL-abort", l.head() === base && l.versions().length === 1, "a transaction that aborts leaves only the stored versions", texts(l));
+  full = false;
+  await l.typed(second, first);
+  await l.close();
+  const again = await open(s);
+  ok("TL-resume", again.head() === second && again.versions().length === 2, "after storage recovers the next edit includes the full current text", texts(again));
+  await again.close();
+}
 // A lazy bundle whose writer is supplied by the test. Each history can fail its first few loads.
 const writerModule = "data:text/javascript;base64," + btoa('export function keep(key, o) { if (o.failures > 0) { o.failures--; throw "offline (expected)"; } return o; }');
 {
