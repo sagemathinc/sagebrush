@@ -185,20 +185,21 @@ const both = await seen(`${pics("#editor .me-im img")}.join() === "64,70"`); awa
     H.chats.send(id, { id: "two-2", text: `then ${l[1]}`, steer: true });
     ok("MH-two", first && (await seen(`${shown}.join() === "81,83"`, 3000)), "two pictures sent into one running answer, the second right after the first is seen: both are shown", [first, await ev(shown), await ev(`document.querySelector("#log").innerHTML.slice(-900)`)]);
   }
-  // ---- more in one message than the page holds at a time (60): each read, and then no more of them
+  ok("MH-site", (await ev(asked)).length === 0, "the site was never asked for one", await ev(asked));
+  ok("MH-clean", exceptions.length === 0, "no error in the page", exceptions);
+  // ---- more in one message than the page holds at a time (60): each read, and then no more of them (last: a page that went
+  //  on reading would answer nothing more)
   {
     const id = H.chats.create("codex", "Many pictures").id;
     for (let i = 0; i < 70; i++) writeFileSync(at(`many-${i}.png`), Buffer.from(png(40, 30)));
     let reads = 0; before["fs.read"] = async (raw) => { if (/many-/.test(JSON.stringify(raw))) reads++; };
-    H.chats.send(id, { id: "many-1", text: Array.from({ length: 70 }, (_, i) => `![](${at(`many-${i}.png`)})`).join("\n") });
     await until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`); await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').click(), true)`);
-    await until(turns(1)); await sleep(4000);
-    const first = reads; await sleep(3000);
-    ok("MH-many", first >= 70 && reads === first, "70 pictures in one message, of which the page holds 60: each is read, and it doesn't go on reading", [first, reads]);
-    delete before["fs.read"];
+    H.chats.send(id, { id: "many-1", text: Array.from({ length: 70 }, (_, i) => `![](${at(`many-${i}.png`)})`).join("\n") });
+    for (let t = 0; reads < 70 && t < 150; t++) await sleep(100);
+    await sleep(4000); const first = reads; await sleep(3000);
+    const shown = await Promise.race([ev(pics("#log .user .bubble img")), sleep(8000).then(() => null)]);
+    ok("MH-many", first >= 70 && reads === first && shown?.length >= 60, "70 pictures in one message, of which the page holds 60: each is read, and it doesn't go on reading: the page still answers", [first, reads, shown?.length ?? "no answer"]);
   }
-  ok("MH-site", (await ev(asked)).length === 0, "the site was never asked for one", await ev(asked));
-  ok("MH-clean", exceptions.length === 0, "no error in the page", exceptions);
   console.log(fails ? `${fails} of ${checks} FAILED` : `agents-md-editor-host: all ${checks} passed`);
   code = fails ? 1 : 0;
 } finally {
