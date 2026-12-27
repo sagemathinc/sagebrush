@@ -132,7 +132,14 @@ file that was saved, and files of one size and time that were exchanged by copyi
 fails, it waits longer each time, up to half an hour.
 
 A folder that is gone or empty, when it had files, isn't taken as "everything was deleted": the save stops and says so
-(a disk that isn't mounted looks like this).
+(a disk that isn't mounted looks like this). So does one that finds versions at the site and no HEAD that names the last,
+whatever this host knows of them, before anything is written there. Only a first save that was cut off leaves that by
+itself: the host keeps note of one (`start.json`) from before it stores anything until HEAD is there, and goes on with it.
+
+A host whose own disk is full goes on saving once it has saved before: the list of what it saved is made from the copy for
+that one save, in memory, and each file is read again; the one on the disk, older then, is removed. The very first save
+stops there and says `room`, since it can't keep its note. What it can't write down then (when it saved last) it tries
+again, and the status says `room`.
 
 ## Putting it back
 
@@ -148,6 +155,11 @@ neither. The saving process does the work, at 5 MB/s at most.
 - What can't be put back is counted as missing, and named: a file in a folder that can't be written, or whose folder is a
   file or a link by now, or in whose place there's a folder or a link. Nothing is written through a link, wherever it
   leads: a save doesn't look behind it either.
+- When it's the disk that fails (no room, no inodes, a quota, an error of its own, read only), it ends there and says so;
+  another time goes on from there, a flush that failed included. So also when it's a file that's there that can't be read
+  for that. Bytes and inodes are looked at before it begins, for what can be put there.
+- It's done once every file, every folder it's in and those above them are written out to the disk, and, for this host's own copy, once that
+  is written down in the host's own folder.
 - Bytes, times and permission bits come back; what wasn't saved (links, big files, `node_modules`) doesn't.
 - Nothing is written among a home folder's settings, whether the folder chosen is the home folder, one above it, or a
   link to either. They're counted and named; a folder among them can't be chosen. In any other folder they come back.

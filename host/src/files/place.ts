@@ -22,7 +22,7 @@
 // protect against the person's own processes, which run as the same user: Claude Code, Codex and their shells among
 // them (their own file tools and commands aren't these). Isolation profiles (separate users, containers) are what keep
 // agents out of the host's folder.
-import { closeSync, existsSync, fchmodSync, rmdirSync, fstatSync, writeSync, linkSync, lstatSync, mkdirSync, openSync, opendirSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, chmodSync, constants as FS, type Stats } from "node:fs";
+import { closeSync, existsSync, fchmodSync, fsyncSync, rmdirSync, fstatSync, writeSync, linkSync, lstatSync, mkdirSync, openSync, opendirSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, chmodSync, constants as FS, type Stats } from "node:fs";
 import { cp, lstat, readdir } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, join } from "node:path";
@@ -77,12 +77,24 @@ export function fsError(e: unknown): FsError {
     ENOENT: ["not_found", "no such file or folder"], EACCES: ["denied", "permission denied"], EPERM: ["denied", "permission denied"],
     ENOTDIR: ["not_a_folder", "not a folder"], EISDIR: ["is_a_folder", "it's a folder"], EEXIST: ["exists", "it already exists"],
     ENOTEMPTY: ["not_empty", "the folder isn't empty"], ELOOP: ["refused", "too many links in the path"], ENAMETOOLONG: ["refused", "the name is too long"],
-    EXDEV: ["refused", "it's on another disk"], ENOSPC: ["refused", "the disk is full"], EROFS: ["denied", "the disk is read-only"],
+    EXDEV: ["refused", "it's on another disk"], ENOSPC: ["refused", "the disk is full"], EDQUOT: ["refused", "your share of the disk is full"], EROFS: ["denied", "the disk is read-only"],
     EBUSY: ["refused", "it's in use"], EMFILE: ["refused", "too many files are open"],
   };
   const m = typeof code === "string" ? map[code] : undefined;
-  if (m) return new FsError(m[1], m[0]);
-  return new FsError(typeof code === "string" && /^E[A-Z]{2,15}$/.test(code) ? `the operation failed (${code})` : "the operation failed", "refused");
+  // (the system's own code, for callers that go by it; nothing else of its error, which may name a path)
+  return Object.assign(m ? new FsError(m[1], m[0]) : new FsError(typeof code === "string" && /^E[A-Z]{2,15}$/.test(code) ? `the operation failed (${code})` : "the operation failed", "refused"), { cause: { code } });
+}
+
+/** The disk's own failures (no room, a quota, an error of its own, read only), and this process's number of open files:
+ *  whatever comes next would meet the same. The code, also of an error that fsError has put into words; else null. */
+export function diskFailure(e: unknown): string | null {
+  const x = e as { code?: unknown; cause?: { code?: unknown } } | null, c = String(x?.code ?? x?.cause?.code ?? "");
+  return ["ENOSPC", "EDQUOT", "EIO", "EROFS", "EMFILE", "ENFILE"].includes(c) ? c : null;
+}
+/** A folder's names written out to the disk. Thrown: the disk's own failures; not that a file system, or Windows, has no
+ *  such call for a folder. (`before`: tests only, it may throw as the disk would) */
+export function settleFolder(dir: string, before?: (dir: string) => void): void {
+  try { before?.(dir); const fd = openSync(dir, "r"); try { fsyncSync(fd); } finally { closeSync(fd); } } catch (e) { if (diskFailure(e)) throw e; }
 }
 
 /** A path from a client or an agent: absolute and normalised, or FsError. */
@@ -652,7 +664,7 @@ export async function countAsync(abs: string, cap: { entries: number; bytes: num
 /** How a file can be put at a new name in `dir` (on its disk) without being written there and without replacing
  *  anything: "link" (hard links), "rename" (a rename in one step that never replaces), or null (neither: such a move
  *  or write is refused before anything is touched). Found with private probe names, removed only if still ours. */
-function placeMethod(dir: string, file: string): "link" | "rename" | null {
+function placeMethod(dir: string, file: string, race: Race = () => {}): "link" | "rename" | null {
   const f = lstatSync(file);
   if (!noHardLinks) {
     const probe = scratchName(dir, "probe");
@@ -661,10 +673,12 @@ function placeMethod(dir: string, file: string): "link" | "rename" | null {
   }
   const a = scratchName(dir, "probe"), b = scratchName(dir, "probe");
   let id: Stats;
-  try { writeFileSync(a, "", { flag: "wx" }); id = lstatSync(a); } catch { return null; }
-  let ok = false;
-  try { ok = renameNoReplace(a, b); } catch {}
+  // (a disk that fails says nothing of what it can do)
+  try { race("probe:make"); writeFileSync(a, "", { flag: "wx" }); id = lstatSync(a); } catch (e) { if (diskFailure(e)) { try { unlinkSync(a); } catch {} throw e; } return null; }
+  let ok = false, failed: unknown = null;
+  try { race("probe:rename"); ok = renameNoReplace(a, b); } catch (e) { if (diskFailure(e)) failed = e; }
   for (const n of [a, b]) { try { const t = lstatSync(n); if (t.ino === id.ino && t.dev === id.dev) unlinkSync(n); } catch {} }
+  if (failed) throw failed;
   return ok ? "rename" : null;
 }
 function putBack(held: string, name: string) {
@@ -837,7 +851,7 @@ export function moveNoReplace(from: string, to: string, race: Race = () => {}, e
   }
   // (how it can be put at the new name without replacing anything, found before it's taken aside: neither, refused)
   let way: "link" | "rename" | null = "link";
-  if (!l.isSymbolicLink()) { try { way = placeMethod(dirname(to), from); } catch (e) { throw fsError(e); } }
+  if (!l.isSymbolicLink()) { try { way = placeMethod(dirname(to), from, race); } catch (e) { throw fsError(e); } }
   if (way === null) throw new FsError(`${to} can't be made here without risking another file (this disk has neither hard links nor a rename that never replaces); nothing was moved`, "refused");
   const held = scratchName(dirname(from), "moving");
   try { renameSync(from, held); } catch (e) { throw fsError(e); }
