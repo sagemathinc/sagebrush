@@ -11,7 +11,7 @@ if (text) args.shift();
 const dir = args[0] ?? "../test/fixtures/pyparse-sage";
 const read = (name: string) => JSON.parse(readFileSync(join(dir, name), "utf8"));
 const bars = (s: string) => s.replace(/\|/g, "\\|");
-const cell = (s: string) => "`" + bars(s.replace(/\n/g, " ⏎ ")) + "`";
+const cell = (s: string) => "`" + bars(s.replace(/\r/g, " ␍").replace(/\n/g, " ⏎ ")) + "`";
 const sage = new Map<string, string>(read("answers.json").map(([level, input, text]: any) => [`${level} ${input}`, text]));
 
 function message(src: string, implicit: number): string {
