@@ -825,14 +825,14 @@ def linprog_(nargout, f, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, o
         status, x, y_ineq, y_eq, red, it = 1, None, None, None, None, 0
     else:
         A1, b1 = Ai[rows], bi[rows]
-        status, x, y_rows, y_eq, red, it = _simplex(c, A1, b1, Ae, be, lo, hi, maxit)
+        user = _user_set(options, "MaxIterations")
+        status, x, y_rows, y_eq, red, it = _solved(c, A1, b1, Ae, be, lo, hi, maxit, user)
         if status == 1:
             # (rows of very different sizes can end phase 1 too early: no feasible point only if there is none with
             # every row divided by a power of 2 near its largest coefficient either)
             r1, r2 = _row_scales(A1), _row_scales(Ae)
             if np.any(r1 != 1) or np.any(r2 != 1):
                 # (a limit the user set is for both; the answer must hold for the constraints as they were given)
-                user = _user_set(options, "MaxIterations")
                 again = _simplex(c, A1 / r1[:, None], b1 / r1, Ae / r2[:, None], be / r2, lo, hi, maxit - it if user else maxit)
                 if again[0] == 3 and user or again[0] in (0, 2) and _holds(again, A1, b1, Ae, be, lo, hi):
                     status, x, y_rows, y_eq, red, more = again
@@ -912,11 +912,113 @@ def _row_scales(A):
     return np.array([_math.ldexp(1.0, _math.frexp(v)[1] - 1) if v > 0 else 1.0 for v in big.tolist()])
 
 
-def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
+def _power2(v):
+    """the power of 2 at or below each v > 0; 1 for a 0"""
+    return np.array([_math.ldexp(1.0, _math.frexp(t)[1] - 1) if t > 0 else 1.0 for t in v.tolist()])
+
+
+def _least(g, lo, hi, size):
+    """the least of g'*x over the box, as each variable's part and the bound it takes (NaN where g has rounding only,
+    judged by size); a part of -Inf where that bound is infinite"""
+    at = np.where(g > 0, lo, hi)
+    free = np.abs(g) <= 1e-11 * size
+    with np.errstate(invalid="ignore"):
+        return np.where(free, 0.0, g * at), np.where(free, np.nan, at)
+
+
+def _optimal(res, c, Ai, bi, Ae, be, lo, hi):
+    """whether res's point satisfies the constraints and its multipliers prove that no point is cheaper: they are
+    nonnegative for the rows of Ai, and the bound they give (weak duality) is the point's cost, up to 1e-9 of the size
+    of the terms"""
+    if not _satisfies(res[1], Ai, bi, Ae, be, lo, hi):
+        return False
+    x, y, z = res[1], res[2], res[3]
+    if np.any(y < 0):
+        return False
+    left = c + Ai.T @ y + Ae.T @ z
+    part, at = _least(left, lo, hi, np.abs(c) + np.abs(Ai).T @ y + np.abs(Ae).T @ np.abs(z))
+    if not np.all(np.isfinite(part)):
+        return False
+    held = ~np.isnan(at)
+    gap = np.sum(np.abs(left[held] * (x[held] - at[held]))) + np.sum(np.abs(y * (bi - Ai @ x)))
+    return bool(gap <= 1e-9 * (np.abs(c) @ np.abs(x) + np.abs(bi) @ y + np.abs(be) @ np.abs(z)))
+
+
+def _impossible(res, Ai, bi, Ae, be, lo, hi):
+    """whether the multipliers of res's phase 1 prove that no point satisfies the constraints: with y >= 0 the rows give
+    (Ai'*y + Ae'*z)'*x <= bi'*y + be'*z, and the left side is more than that everywhere in the box (Farkas's lemma)"""
+    y, z = res[2], res[3]
+    if y is None or np.any(y < 0):
+        return False
+    part, _ = _least(Ai.T @ y + Ae.T @ z, lo, hi, np.abs(Ai).T @ y + np.abs(Ae).T @ np.abs(z))
+    if not np.all(np.isfinite(part)):
+        return False
+    return bool(np.sum(part) - bi @ y - be @ z > 1e-9 * (np.sum(np.abs(part)) + np.abs(bi) @ y + np.abs(be) @ np.abs(z)))
+
+
+def _solved(c, Ai, bi, Ae, be, lo, hi, maxit, user):
+    """_simplex's result where the constraints and the multipliers prove it.  Its tolerances are for coefficients of
+    ordinary size, so where the proof fails _balanced_simplex is asked, whose answer needs the same proof.  A limit on
+    the pivots that the user set is for both"""
+    given = Ai, bi, Ae, be, lo, hi
+
+    def proved(r):
+        return _optimal(r, c, *given) if r[0] == 0 else _impossible(r, *given) if r[0] == 1 else r[0] == 2 and _holds(r, *given)
+    first = _simplex(c, *given, maxit)
+    if first[0] == 3 or proved(first):
+        return first
+    other = _balanced_simplex(c, *given, maxit - first[5] if user else maxit)
+    it = first[5] + other[5]
+    if proved(other) or other[0] == 3 and user:
+        return other[:5] + (it,)
+    if other[0] == 0 and _satisfies(other[1], *given) and (
+            first[0] == 0 and (c @ other[1] < c @ first[1] or not _satisfies(first[1], *given))):
+        # (neither is proved: the cheaper point of the two that satisfy the constraints)
+        return other[:5] + (it,)
+    # (without a feasible point linprog_ tries once more, and counts these pivots only then)
+    return first[:5] + (it if first[0] != 1 else first[5],)
+
+
+def _balanced_simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
+    """_simplex with each row, each column and the costs divided by a power of 2 near the geometric middle of their
+    coefficients, which changes no pivot but for rounding, and with reduced costs judged by the size of their terms"""
+    A = np.abs(np.vstack([Ai, Ae]))
+    rs, cs = np.ones(A.shape[0]), np.ones(c.size)
+
+    def middle(B, axis):
+        # (the geometric middle of the least and the largest nonzero)
+        if not B.size:
+            return np.ones(B.shape[1 - axis])
+        least = np.min(np.where(B > 0, B, np.inf), axis=axis)
+        most = np.max(B, axis=axis)
+        return _power2(np.where(most > 0, np.sqrt(np.where(most > 0, least, 1.0)) * np.sqrt(most), 0.0))
+    for _ in range(3):
+        k = middle(A, 1)
+        A, rs = A / k[:, None], rs * k
+        k = middle(A, 0)
+        A, cs = A / k[None, :], cs * k
+    rs = rs * (_power2(np.max(A, axis=1)) if A.size else np.ones(A.shape[0]))
+    m = Ai.shape[0]
+    c1 = c / cs
+    cost = float(_power2(np.array([float(np.max(np.abs(c1))) if c.size else 0.0]))[0])
+    status, x, y, y_eq, red, it = _simplex(c1 / cost, Ai / cs[None, :] / rs[:m, None], bi / rs[:m], Ae / cs[None, :] / rs[m:, None],
+                                           be / rs[m:], lo * cs, hi * cs, maxit, True)
+    if status == 0:
+        return 0, x / cs, y * cost / rs[:m], y_eq * cost / rs[m:], (red[0] * cost * cs, red[1] * cost * cs), it
+    if status == 2:
+        d = x[1] / cs
+        return 2, (x[0] / cs, d / (float(np.max(np.abs(d))) or 1.0)), None, None, None, it
+    if status == 1 and y is not None:
+        return 1, None, y / rs[:m], y_eq / rs[m:], None, it
+    return status, None, None, None, None, it
+
+
+def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit, relative=False):
     """(status, x, ineqlin, eqlin, (lower, upper), iterations) for min c'x, Ai x <= bi, Ae x = be, lo <= x <= hi:
     status 0 optimal, 1 infeasible, 2 unbounded (x is then a point and a direction), 3 stopped at MaxIterations pivots. Each variable becomes nonnegative
     ones (x = lo + z, x = hi - z, or z1 - z2 when free), its other finite bounds rows, slacks make every row an equation;
-    phase 1 drives artificial variables out, phase 2 minimizes, Bland's rule throughout."""
+    phase 1 drives artificial variables out, phase 2 minimizes, Bland's rule throughout.  With relative, a reduced cost
+    counts as negative by the size of its own terms, not by a fixed one."""
     n = c.size
     cols = []  # (variable j, sign): x_j = base + sign * z
     base = np.zeros(n)
@@ -964,7 +1066,7 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
     basis = list(range(N, N + m))
     cost1 = np.concatenate([np.zeros(N), np.ones(m), [0.0]])
     it = [0]
-    status = _pivot_loop(tab, basis, cost1, N + m, it, maxit)
+    status = _pivot_loop(tab, basis, cost1, N + m, it, maxit, relative)
     if status == 3:
         return 3, None, None, None, None, it[0]
     if m and tab[:, -1] @ cost1[_ix(basis)] > 1e-9:
@@ -982,7 +1084,14 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
                                [abs(x1[j]) + abs(base[j]) + abs(hi[j] if s > 0 else lo[j]) for j, s in bound_rows],
                                np.abs(Ae) @ (np.abs(x1) + np.abs(base)) + np.abs(be)])
         if np.any(np.abs(zb[N:]) > _allowed(size)):
-            return 1, None, None, None, None, it[0]
+            # (phase 1's multipliers, which show why there is none)
+            try:
+                y1 = np.linalg.solve(full[:, _ix(basis)].T, cost1[_ix(basis)]) * sgn
+            except np.linalg.LinAlgError:
+                return 1, None, None, None, None, it[0]
+            k = Ai.shape[0]
+            y1 = np.where(np.abs(y1) <= 1e-12 * float(np.max(np.abs(y1))), 0.0, y1)
+            return 1, None, -y1[:k], -y1[mi:], None, it[0]
     # (drive the remaining artificial variables out of the basis, or drop their redundant rows)
     for r in range(m):
         if basis[r] >= N:
@@ -990,30 +1099,46 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
             if cand:
                 _pivot(tab, basis, r, cand[0])
     keep = [r for r in range(m) if basis[r] < N]
+    # (the rows that others imply: those whose artificial variables stay)
+    implied = {basis[r] - N for r in range(m) if basis[r] >= N}
+    own = _ix([r for r in range(m) if r not in implied])
     kept = tab[_ix(keep)] if keep else np.zeros((0, tab.shape[1]))
     tab2 = np.hstack([kept[:, :N], kept[:, -1:]])
     basis2 = [basis[r] for r in keep]
     cost2 = np.concatenate([cz, [0.0]])
-    status = _pivot_loop(tab2, basis2, cost2, N, it, maxit)
+    status = _pivot_loop(tab2, basis2, cost2, N, it, maxit, relative)
     if status == 3:
         return 3, None, None, None, None, it[0]
     zs = np.zeros(N)
     for r, k in enumerate(basis2):
         zs[k] = tab2[r, -1]
+    if status == 0 and basis2:
+        off = lambda z: np.abs(M @ z - rhs) / np.maximum(np.abs(M) @ np.abs(z) + np.abs(rhs), 1e-300)
+        if np.any(off(zs) > 1e-12):
+            # (the pivots' rounding, from a large number in one row, has reached a row of small ones: the basic variables
+            # from the constraints as given)
+            zr = np.zeros(N)
+            try:
+                zr[_ix(basis2)] = np.linalg.solve(M[own][:, _ix(basis2)], rhs[own])
+            except np.linalg.LinAlgError:
+                zr[0] = np.nan
+            if np.all(np.isfinite(zr)) and np.max(off(np.maximum(zr, 0.0))) < np.max(off(zs)):
+                zs = np.maximum(zr, 0.0)
     x = base + T @ zs[:nz]
     if status == 2:
         # (the direction: the entering variable grows, the basic ones follow it)
         ds = np.zeros(N)
         ds[it[1]] = 1.0
         for r, k in enumerate(basis2):
-            ds[k] = -tab2[r, it[1]]
+            # (as in the ratio test, below 1e-12 is rounding)
+            ds[k] = 0.0 if relative and abs(tab2[r, it[1]]) <= 1e-12 else -tab2[r, it[1]]
         d = T @ ds[:nz]
         return 2, (x, d / (float(np.max(np.abs(d))) or 1.0)), None, None, None, it[0]
     # (the multipliers from the final basis: y = c_B B^-1 on the original rows, B from the standard form's columns)
     b2 = _ix(basis2)
     if m == 0:
         y = np.zeros(0)
-    elif len(basis2) == m:
+    elif len(basis2) == m and _regular(M[:, b2]):
         y = np.linalg.solve(M[:, b2].T, cz[b2])
     else:
         y = np.linalg.lstsq(M[:, b2].T, cz[b2], rcond=None)[0]
@@ -1027,10 +1152,28 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
     for k, (j, s) in enumerate(cols):
         if side[j]:
             (lower if s > 0 else upper)[j] = red_z[k]
+    if relative:
+        # (zero up to rounding: a bound's by the size of its variable's terms, a row's where its slack is free)
+        size = np.abs(c) + np.abs(Ai).T @ np.abs(y_ineq) + np.abs(Ae).T @ np.abs(y[mi:])
+        lower = np.where(np.abs(lower) < 1e-12 * size, 0.0, lower)
+        upper = np.where(np.abs(upper) < 1e-12 * size, 0.0, upper)
+        for k in basis2:
+            if nz <= k < nz + y_ineq.size:
+                y_ineq[k - nz] = 0.0
+        return 0, x, y_ineq, -y[mi:], (lower, upper), it[0]
     lower = np.where(np.abs(lower) < 1e-12, 0.0, lower)
     upper = np.where(np.abs(upper) < 1e-12, 0.0, upper)
     y_ineq = np.where(np.abs(y_ineq) < 1e-12, 0.0, y_ineq)
     return 0, x, y_ineq, -y[mi:], (lower, upper), it[0]
+
+
+def _regular(B):
+    """whether np.linalg.solve takes B: a basis of numbers of very different sizes can be singular to rounding"""
+    try:
+        np.linalg.solve(B, np.zeros(B.shape[0]))
+        return True
+    except np.linalg.LinAlgError:
+        return False
 
 
 def _ix(basis):
@@ -1046,7 +1189,7 @@ def _pivot(tab, basis, r, k):
     basis[r] = k
 
 
-def _pivot_loop(tab, basis, cost, ncols, it, maxit):
+def _pivot_loop(tab, basis, cost, ncols, it, maxit, relative=False):
     """the simplex iterations on the tableau for the costs: 0 optimal, 2 unbounded, 3 at the MaxIterations option's
     count of pivots (both phases together) (Bland's rule: the first column with a negative reduced cost enters; the
     ratio test's ties go to the smallest basic index). With 2 the entering column is it[1]"""
@@ -1054,7 +1197,11 @@ def _pivot_loop(tab, basis, cost, ncols, it, maxit):
         if it[0] >= maxit:
             return 3
         red = cost[:ncols] - cost[_ix(basis)] @ tab[:, :ncols] if basis else cost[:ncols].copy()
-        enter = next((k for k in range(ncols) if red[k] < -1e-10), None)
+        if relative:
+            size = np.abs(cost[:ncols]) + (np.abs(cost[_ix(basis)]) @ np.abs(tab[:, :ncols]) if basis else 0.0)
+            enter = next((k for k in range(ncols) if red[k] < -1e-11 * size[k]), None)
+        else:
+            enter = next((k for k in range(ncols) if red[k] < -1e-10), None)
         if enter is None:
             return 0
         col = tab[:, enter]

@@ -913,12 +913,12 @@ import { shareStatus, signInUrl, uploadCollection, AttemptError } from "./share-
 import { createShareDialog } from "./share-client/dialog.ts";
 import { docsHref } from "./docs-link.ts";
 import { createDownloadDialog } from "./share-client/download.ts";
-import { versionLine } from "./workspace/author.ts";
+import { missedNotice, pairedAuthor, versionLine } from "./workspace/author.ts";
 import { uiNextOn } from "./workspace/ui-next-read.ts";
-import { installAgentHistory, takeMissed, Workspace, D11, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
+import { installAgentHistory, takeMissed, Workspace, D11, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, askAboutNewBrowsers, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
 import { mountBrowser } from "./workspace/browser.ts";
-import { mountAccount } from "./workspace/account.ts";
-import { filesLocked } from "./workspace/signed-in.ts";
+import { followFiles, mountAccount } from "./workspace/account.ts";
+import { filesBound, filesLocked, OTHERS_WHY } from "./workspace/signed-in.ts";
 // (the LaTeX editor's entry; a build without it takes this line out before bundling: web/build.ts)
 import { latexBoot, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";
 // (whether this is the desktop app: in every build, the editor's or not)
@@ -6124,6 +6124,9 @@ const wsReady = (async () => {
     } catch (e) { console.warn("grants.json:", e); }
     if (lockedAtLoad && !filesLocked()) { location.reload(); return null; }
     ws = w;
+    // (another account, or nobody, is signed in here since: nothing more is saved from this page, nor read of its files; a
+    //  LaTeX or code file saves itself within a second of the last key)
+    if (!LOCAL) followFiles({ others: () => w.others, flush: async () => { saveNow(); await nb.saved(); if (/[?&](tex|code)=/.test(location.search)) await new Promise((r) => setTimeout(r, 1000)); }, close: (why) => { docGen++; pageRunGone?.(); setSaveGate(() => why); w.letGo(why); db?.close(); } });
     if (!LOCAL) watchFiles(w);
     // DEV cloud drive wiring, to be replaced by the Files panel's Cloud location (C1).
     if (new URLSearchParams(location.search).has("cloud")) import(new URL("sagebrush-cloud.js", location.href).href)
@@ -6138,7 +6141,7 @@ const wsReady = (async () => {
     // written until then, the notebook's own saves included; said again when that changes, another tab's say)
     showLossNotice(w);
     w.onDurability(() => showLossNotice(w));
-    setSaveGate(() => (w.quarantined ? "this browser's copy of your workspace was lost or is missing changes: choose what to do first" : w.closed ? "the workspace was reset or upgraded in another tab: reload this page" : w.fenceBlocked.length ? "this browser's record of the workspace couldn't be written: reload this page" : diskFailed ? `Sagebrush couldn't open its folder of your files (${diskFailed}): quit Sagebrush and open it again` : null));
+    setSaveGate(() => (w.quarantined ? "this browser's copy of your workspace was lost or is missing changes: choose what to do first" : w.others ? OTHERS_WHY : w.closed ? "the workspace was reset or upgraded in another tab: reload this page" : w.fenceBlocked.length ? "this browser's record of the workspace couldn't be written: reload this page" : diskFailed ? `Sagebrush couldn't open its folder of your files (${diskFailed}): quit Sagebrush and open it again` : null));
     // (and the notebook read-only meanwhile, now and when another tab finds the loss)
     const readOnlyIfQuarantined = () => { if (w.quarantined || nb.store?.viewOnly) nb.setReadOnly(true); };
     readOnlyIfQuarantined();
@@ -6164,8 +6167,9 @@ const wsReady = (async () => {
 // client only while sync is on in this browser and the session's account is the lease's, so a page loaded after sync
 // was turned on goes on syncing files wherever the site is served from; the switch adds notebooks' contents on its own
 // origins)
+// (and another browser of the account that waits to be approved is asked about here too: workspace/new-browser-ask.ts)
 // (not under `sagebrush notebook`: its server has no sync API, and its notebooks are the computer's own files)
-void wsReady.then(async (w) => { if (!w || LOCAL) return; await bootDone; SyncOwner.of(w).start(); });
+void wsReady.then(async (w) => { if (!w || LOCAL) return; await bootDone; SyncOwner.of(w).start(); askAboutNewBrowsers(); });
 // (sync 2c-3, the switch for notebooks' contents (web/workspace/doc-sync-switch.ts): this page's sync owner started;
 // then, only on DEV's or PROD's origin or a self-hosted site whose own server states this origin, and only if the
 // server lets this account sync and its client runs, evaluated afresh on every load: enableDocSync turns the journal on (lasting for
@@ -6523,6 +6527,9 @@ const agentBtn = $("#agentbtn");
 let agentPairing = null, agentTries = 0;
 const pairAgent = (w) => (agentPairing ??= import(new URL("sagebrush-agent.js", location.href).href + (agentTries++ ? `?try=${agentTries}` : ""))
   .then((m) => m.mountAgentPairing(w, { runVerbs: m.runVerbsFor(agentRuns(m, w)),
+    // (its changes to a notebook, in TimeTravel: by the name the person allowed)
+    author: (actor, name) => pairedAuthor(actor, name, null),
+    missed: () => (p) => sayNotLeft(missedNotice(p)),
     // (a reload of this tab keeps the agent: the tab's reload record, resumed with no new Allow while the grant lasts;
     //  a new tab doesn't, unless the grant was remembered (decided Nov 19 2026))
     reload: { scope: { workspace: `sagebrush-workspace/${w.identity.workspace}`, page: location.origin + location.pathname } },
@@ -7145,7 +7152,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
     const had = await idb(db, "notebooks", "readonly", (st) => st.get("typed-" + id));
     if (had) return wsAdoptNotebook(had.id, had.name, had.mode);
     await keepAsCopy(doc, null, {}, { id: "typed-" + id, shown: true, refused: true, message: "this browser's files couldn't be opened" });
-  })).catch((e) => console.warn("typed text:", e));
+  }, filesBound(), () => { statusEl.textContent = "What was typed in this tab while another account was signed in here isn't brought into these files."; })).catch((e) => console.warn("typed text:", e));
   // a share link opened in this tab while the page is already open (pasted into the address bar, or a link followed
   // here): only the fragment changes and nothing reloads, so it is opened here as it would be at load (run 13's
   // APP-share-link-same-tab: the old notebook stayed, and its Run all ran its own cells). Through open(), as File > Open:

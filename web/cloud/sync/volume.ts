@@ -52,6 +52,8 @@ export const VOLUME = {
   moreMs: 60_000,
   /** ...and after a failure: this, doubled each time, a day at most */
   retryMs: 3600_000,
+  /** volumes an account may have, one whose creation didn't end and one still being deleted too */
+  perAccount: 100,
   /** volumes one alarm handles */
   jobsMax: 10,
   /** key ids listed at most */
@@ -332,6 +334,9 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   async volumeIntent(a: { owner: string; vid: string }): Promise<VolResult<null>> {
     if (this.get("closed")) return err(410, "deleted", "this account's volumes were deleted");
     this.volumesTable();
+    // (counted in the step that adds the row: of two for the last place, one gets it)
+    const n = Number((this.sql.exec("SELECT COUNT(*) AS n FROM volumes WHERE owner = ?", a.owner).toArray()[0] as { n: number }).n);
+    if (n >= VOLUME.perAccount) return err(409, "limit", `this account has ${VOLUME.perAccount} cloud drives, as many as it can have`);
     this.sql.exec("INSERT INTO volumes (vid, owner, created_ms, state) VALUES (?, ?, ?, 'creating')", a.vid, a.owner, Date.now());
     this.addJobs();
     await this.arm();
