@@ -79,7 +79,8 @@ await follow("hosts-follow", 4, async ({ h, load, pair, tab, text, now, title, h
   {
     await saved(b);
     const n = b.loads, key0 = (await devices()).length;
-    await menu(b, "Sign out"); await title(b, "Sign out?"); await press(b, "Sign out");
+    // (while My files is still opening here, that is said first, under the same title: it goes by itself, then the question)
+    await menu(b, "Sign out"); await title(b, "Sign out?"); await b.until(`[...document.querySelectorAll("dialog[open] button")].some((x) => x.textContent === "Sign out")`, 40000); await press(b, "Sign out");
     for (let t = 0; t < 400 && b.loads === n; t++) await sleep(100);
     await b.until(`document.readyState === "complete" && !!document.querySelector("#acctslot .sbacct-in")`, 30000);
     ok((await b.ev(`localStorage.getItem("sb-hosts-v1")`)) === null, "b: signed out: no host here");
