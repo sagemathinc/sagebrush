@@ -154,6 +154,26 @@ test("linprog: constraints that nearly depend on each other, against the exact o
     "0 5", "0 1.5 1.5 1", "-2", "4.77 1"]);
 });
 
+test("linprog: equations that follow from the others but for rounding", () => {
+  // (each optimum is that of the program without the repeated equations)
+  const out = run([
+    "o = optimoptions('linprog', 'Display', 'none'); p = @(x, f, g) fprintf('%s| %.4f %d\\n', sprintf('%.4f ', x + 0), f, g);",
+    // (the same equations twice, once in other units: 1.609344 km are a mile)
+    "c = [-2 -.5 -2.2 -1.4 -.7]; A = [3.7 2.7 -1.1 0 6.3; 5.8 5.5 14.5 1.3 6.8]; b = [50.56; 188.26];",
+    "[x, f, g, ~, l] = linprog(c, [], [], [A; A*1.609344], [b; b*1.609344], zeros(1,5), 50*ones(1,5), o); p(x, f, g)",
+    "disp(max(abs(c' + [A; A*1.609344]' * l.eqlin - l.lower + l.upper)) < 1e-12)",
+    "[x, f, g] = linprog(c, [], [], A, b, zeros(1,5), 50*ones(1,5), o); p(x, f, g)",
+    // (each equation as two inequalities, the second one in other units)
+    "[x, f, g] = linprog(c, [A; -A*1.609344], [b; -b*1.609344], [], [], zeros(1,5), 50*ones(1,5), o); p(x, f, g)",
+    "A = [2.4 .6 .8 1.8; 1.1 .9 0 .7; .2 .8 2.2 2; 2.7940000000000005 2.286 0 1.7779999999999998]; b = [10; 5.28; 9.9; 13.411200000000001];",
+    "[x, f, g] = linprog([.2 1 .7 .4], [], [], A, b, zeros(1,4), 10*ones(1,4), o); p(x, f, g)",
+    // (a repeated equation whose right side is another one: no point)
+    "b(4) = 13.4113; [x, ~, g] = linprog([.2 1 .7 .4], [], [], A, b, zeros(1,4), 10*ones(1,4), o); fprintf('%d %d\\n', isempty(x), g)",
+  ]);
+  assert.deepEqual(out.map((l) => l.trim()), ["14.4712 0.0000 2.7122 50.0000 0.0000 | -104.9093 1", "1", "14.4712 0.0000 2.7122 50.0000 0.0000 | -104.9093 1",
+    "14.4712 0.0000 2.7122 50.0000 0.0000 | -104.9093 1", "0.5957 1.9377 0.0000 4.1153 | 3.7030 1", "1 -2"]);
+});
+
 test("expm: a large independent block leaves the others' digits alone", () => {
   // (exp([1 1; 1 1]) is [e^2 + 1, e^2 - 1; e^2 - 1, e^2 + 1] / 2)
   const out = run([

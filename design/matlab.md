@@ -1230,6 +1230,14 @@ The rest:
   than 1e-9 of the size its right side gives it, or misses the least cost by
   more than 1e-7 of it, exitflag is -9 ("Solver lost feasibility" on
   MathWorks' page), with that x, and the message says why.
+  Equations that follow from the others but for the rounding of their own
+  terms (one given twice, in two units) are set aside before that, and the
+  answer must satisfy them within the tolerance below. Taken literally they
+  leave almost no freedom, and their optimum is another corner. Where other
+  constraints depend on each other so, the multipliers are so large that a
+  change of the coefficients in their last places outweighs the costs. Then
+  an attempt's answer counts if its own multipliers prove it to 1e-9 of the
+  cost's terms; else exitflag is -9.
   Where no point satisfies the constraints exactly, one that is off by at
   most 1e-9 of the size of each constraint's terms, and by no more than 1e-7
   (ConstraintTolerance's default) unless rounding needs more, 1e-12 of that

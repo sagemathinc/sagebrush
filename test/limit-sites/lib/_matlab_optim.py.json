@@ -74,6 +74,11 @@
   "owner": "matlab",
   "reason": "numerical method: the rounding allowed in a constraint, against the size of its terms or 1, when linprog decides whether a feasible point exists; not a limit on a computation"
  },
+ "lib/_matlab_optim.py :: _as_good :: x, y, z = _within(res[1], Ai, bi, Ae, be, lo, hi), np.maximum(res[2], 0.0), res[3] #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "linprog: x moved into its own bounds, and a value that is 0 but for rounding"
+ },
  "lib/_matlab_optim.py :: _balanced_simplex :: be / rs[m:], lo * cs, hi * cs, maxit, True) #0": {
   "class": "none",
   "owner": "matlab",
@@ -229,15 +234,15 @@
   "owner": "matlab",
   "reason": "linprog's exact step: MaxIterations is the user's option, and Bland's rule after steps without progress ends every run"
  },
- "lib/_matlab_optim.py :: _solved :: near += [(0, v) + r[2:] for v in (x, np.minimum(np.maximum(flat, lo), hi)) if _satisfies(v, *given, 1e-9)][:1] #0": {
+ "lib/_matlab_optim.py :: _within :: for v in (x, np.minimum(np.maximum(flat, lo), hi)): #0": {
   "class": "none",
   "owner": "matlab",
-  "reason": "refuses nothing: a least or largest of numbers, not a limit on a computation"
+  "reason": "linprog: x moved into its own bounds, and a value that is 0 but for rounding"
  },
- "lib/_matlab_optim.py :: _solved :: x = np.minimum(np.maximum(r[1], lo), hi) #0": {
+ "lib/_matlab_optim.py :: _within :: x = np.minimum(np.maximum(x, lo), hi) #0": {
   "class": "none",
   "owner": "matlab",
-  "reason": "refuses nothing: a least or largest of numbers, not a limit on a computation"
+  "reason": "linprog: x moved into its own bounds, and a value that is 0 but for rounding"
  },
  "lib/_matlab_optim.py :: fminunc_ :: OptimalityTolerance (relative to the first); 2: the step is below StepTolerance; 0: the limits.\"\"\" #0": {
   "class": "none",

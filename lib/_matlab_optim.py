@@ -757,6 +757,7 @@ _LP_OPTIMAL = "\nOptimal solution found.\n\n"
 _LP_UNBOUNDED = "\nProblem is unbounded.\n\n"
 _LP_INFEASIBLE = "\nNo feasible solution found.\n\nlinprog stopped because no point satisfies the constraints.\n\n"
 _LP_LOST = "\nSolver lost feasibility.\n\nThe solution was found without rounding, but x, rounded to doubles, breaks the constraints or misses the least cost.\n\n"
+_LP_UNSURE = "\nSolver lost feasibility.\n\nSome constraints depend on each other but for rounding, and the solution depends on that rounding.\n\n"
 _LP_MAX = "\nSolver stopped prematurely.\n\nlinprog stopped because it exceeded the iteration limit.\n\n"
 
 
@@ -801,7 +802,8 @@ def linprog_(nargout, f, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, o
     to A*x <= b, Aeq*x = beq and lb <= x <= ub (no bounds when lb and ub are empty, as the page says), by the
     two-phase simplex method; lambda the Lagrange multipliers (lower, upper, eqlin, ineqlinLower, ineqlin), as
     f + A'*ineqlin + Aeq'*eqlin - lower + upper = 0. exitflag 1: optimal; -2: no feasible point; -3: unbounded
-    (x and fval are then empty); -9: the optimum can't be written in doubles, x is its rounding."""
+    (x and fval are then empty); -9: the optimum can't be written in doubles, x is its rounding, or it
+    depends on the constraints' rounding."""
     if _istext(f) or not _m._isnumlike(f):
         raise _err("linprog: f must be a numeric vector.")
     for v, what in ((f, "f"), (A, "A"), (Aeq, "Aeq"), (beq, "beq")):
@@ -823,18 +825,18 @@ def linprog_(nargout, f, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, o
     # and an upper bound of -Inf hold for no point)
     rows = bi != np.inf
     if np.any(bi == -np.inf) or np.any(lo == np.inf) or np.any(hi == -np.inf):
-        status, x, y_ineq, y_eq, red, it, lost = 1, None, None, None, None, 0, False
+        status, x, y_ineq, y_eq, red, it, lost = 1, None, None, None, None, 0, None
     else:
         A1, b1 = Ai[rows], bi[rows]
         user = _user_set(options, "MaxIterations")
         status, x, y_rows, y_eq, red, it = _solved(c, A1, b1, Ae, be, lo, hi, maxit, user)
-        lost = status == 4
+        lost = {4: _LP_LOST, 5: _LP_UNSURE}.get(status)
         status = 0 if lost else status
         if status == 0:
             y_ineq = np.zeros(bi.size)
             y_ineq[rows] = y_rows
     if status == 0:
-        msg, flag = (_LP_LOST, -9.0) if lost else (_LP_OPTIMAL, 1.0)
+        msg, flag = (lost, -9.0) if lost else (_LP_OPTIMAL, 1.0)
     elif status == 2:
         msg, flag = _LP_UNBOUNDED, -3.0
     elif status == 3:
@@ -890,12 +892,24 @@ def _satisfies(x, Ai, bi, Ae, be, lo, hi, tol=1e-12):
                 and np.all(np.abs(Ae @ near - be) <= most(np.abs(Ae) @ size + np.abs(be))))
 
 
-def _endless(res, c, Ai, bi, Ae, be, lo, hi):
-    """whether the cost has no lower bound: res's point satisfies the constraints, its direction stays in them and makes
-    the cost less"""
+def _within(x, *given):
+    """x moved into its bounds if it satisfies the constraints within the tolerance, else None.  A value that is 0 but for the
+    rounding of the largest may count as 0: in a row of its own it would be all"""
+    lo, hi = given[4:]
+    x = np.minimum(np.maximum(x, lo), hi)
+    flat = np.where(np.abs(x) <= 1e-14 * np.max(np.abs(x), initial=0.0), 0.0, x)
+    for v in (x, np.minimum(np.maximum(flat, lo), hi)):
+        if _satisfies(v, *given, 1e-9):
+            return v
+    return None
+
+
+def _endless(res, c, Ai, bi, Ae, be, lo, hi, tol=1e-12):
+    """whether the cost has no lower bound: res's point satisfies the constraints within tol, its direction stays in them
+    and makes the cost less"""
     x, d = res[1]
-    return bool(c @ d < -1e-14 * (np.abs(c) @ np.abs(d))) and _satisfies(x, Ai, bi, Ae, be, lo, hi) and _satisfies(
-        d, Ai, 0.0 * bi, Ae, 0.0 * be, np.where(np.isfinite(lo), 0.0, lo), np.where(np.isfinite(hi), 0.0, hi), 1e-14)
+    return bool(c @ d < -1e-14 * (np.abs(c) @ np.abs(d))) and _satisfies(x, Ai, bi, Ae, be, lo, hi, tol) and _satisfies(
+        d, Ai, 0.0 * bi, Ae, 0.0 * be, np.where(np.isfinite(lo), 0.0, lo), np.where(np.isfinite(hi), 0.0, hi), 1e-2 * tol)
 
 
 def _power2(v):
@@ -910,6 +924,47 @@ def _least(g, lo, hi, size):
     free = np.abs(g) <= 1e-14 * size
     with np.errstate(invalid="ignore"):
         return np.where(free, 0.0, g * at), np.where(free, np.nan, at)
+
+
+def _follow(E, G, F, inv):
+    """which rows of E are sums of multiples of the rows of G but for rounding; inv is the inverse of G[:, F]"""
+    by = E[:, F] @ inv
+    by = by + (E[:, F] - by @ G[:, F]) @ inv
+    # (what is left where a coefficient is 0 is rounding of the terms that by was added up from, not of the 0)
+    size = 1e-14 * (np.abs(E) + np.abs(by) @ np.abs(G)) + 4e-15 * (np.abs(E[:, F]) @ np.abs(inv) @ np.abs(G))
+    return np.all(np.abs(E - by @ G) <= size, axis=1)
+
+
+def _independent(A):
+    """which rows of A to keep so that each of the others follows from them but for rounding, as an equation given twice,
+    in two units, does.  Elimination with the largest pivot of all chooses them"""
+    keep = np.ones(A.shape[0], dtype=bool)
+    if not A.size:
+        return keep
+    W = np.abs(A)
+    W = A / _power2(np.max(W, axis=1))[:, None]
+    W = W / _power2(np.max(np.abs(W), axis=0))[None, :]
+    rows, cols = [], []
+    while len(rows) < min(A.shape):
+        r, k = divmod(int(np.argmax(np.abs(W))), A.shape[1])
+        if abs(W[r, k]) <= 1e-11:
+            break
+        rows.append(r)
+        cols.append(k)
+        W = W - np.outer(W[:, k] / W[r, k], W[r])
+        W[_ix(rows)] = 0.0
+        W[:, _ix(cols)] = 0.0
+    keep[:] = False
+    keep[_ix(rows)] = True
+    if np.all(keep):
+        return keep
+    try:
+        inv = np.linalg.inv(A[keep][:, _ix(cols)])
+    except np.linalg.LinAlgError:
+        return np.ones(A.shape[0], dtype=bool)
+    rest = np.nonzero(~keep)[0]
+    keep[rest] = ~_follow(A[rest], A[keep], _ix(cols), inv)
+    return keep
 
 
 def _optimal(res, c, Ai, bi, Ae, be, lo, hi):
@@ -972,10 +1027,10 @@ def _optimal(res, c, Ai, bi, Ae, be, lo, hi):
         rest = np.ones(be.size, dtype=bool)
         rest[eqs] = False
         E = Ae[rest]
-        by = E[:, F] @ inv
+        if not np.all(_follow(E, G, F, inv)):
+            return None
         size = np.abs(E) @ np.abs(x) + np.abs(be[rest])
-        if np.any(np.abs(E - by @ G) > 1e-14 * (np.abs(E) + np.abs(by) @ np.abs(G))) or np.any(
-                np.abs(E @ x - be[rest]) > np.minimum(np.abs(E) @ err_x + 4.0 * eps * size, 1e-12 * size)):
+        if np.any(np.abs(E @ x - be[rest]) > np.minimum(np.abs(E) @ err_x + 4.0 * eps * size, 1e-12 * size)):
             return None
     # (what the error of x can cost)
     worth = float(np.abs(w) @ off)
@@ -1005,6 +1060,31 @@ def _impossible(res, Ai, bi, Ae, be, lo, hi):
     return bool(np.sum(part) - bi @ y - be @ z > 1e-9 * (np.sum(np.abs(part)) + np.abs(bi) @ y + np.abs(be) @ np.abs(z)))
 
 
+def _by_rounding(res, c, Ai, Ae):
+    """whether rounding of the coefficients decides res's optimum: a change of each in its last places changes the
+    multipliers' sums by as much as the costs are, as where one equation is another in other units.  Each variable in its
+    own unit, the size of its column"""
+    A = np.abs(np.vstack([Ai, Ae]))
+    if not A.size:
+        return False
+    big = np.max(A, axis=0)
+    big = np.where(big > 0, big, 1.0)
+    return bool(np.max(np.concatenate([np.abs(res[2]), np.abs(res[3])]) @ A / big) * 1e-14 > np.max(np.abs(c) / big))
+
+
+def _as_good(res, c, Ai, bi, Ae, be, lo, hi):
+    """whether res's x satisfies the constraints within the tolerance and its multipliers show that no point costs less, by
+    1e-9 of the cost's terms: with y >= 0, the least of (c + Ai'*y + Ae'*z)'*x over the box, less bi'*y + be'*z, is a
+    lower bound for the cost"""
+    x, y, z = _within(res[1], Ai, bi, Ae, be, lo, hi), np.maximum(res[2], 0.0), res[3]
+    if x is None:
+        return False
+    part, _ = _least(c + Ai.T @ y + Ae.T @ z, lo, hi, np.abs(c) + np.abs(Ai).T @ y + np.abs(Ae).T @ np.abs(z))
+    if not np.all(np.isfinite(part)):
+        return False
+    return bool(c @ x - (np.sum(part) - bi @ y - be @ z) <= 1e-9 * (np.abs(c) @ np.abs(x) + np.abs(bi) @ y + np.abs(be) @ np.abs(z)))
+
+
 def _solved(c, Ai, bi, Ae, be, lo, hi, maxit, user):
     """_simplex's result where the constraints and the multipliers prove it.  Its tolerances are for coefficients of
     ordinary size, so where the proof fails _balanced_simplex is asked, whose answer needs the same proof.  Where that fails too,
@@ -1020,6 +1100,21 @@ def _solved(c, Ai, bi, Ae, be, lo, hi, maxit, user):
     if sure is not None:
         return sure[:6]
     left = maxit - first[5] if user else maxit
+    # (equations that follow from the others but for rounding: without them, but the answer must satisfy them too)
+    keep = _independent(Ae)
+    if not np.all(keep):
+        res = _solved(c, Ai, bi, Ae[keep], be[keep], lo, hi, left, user)
+        it = first[5] + res[5]
+        if res[0] in (1, 3):
+            return res[:5] + (it,)
+        x = _within(res[1] if res[0] != 2 else res[1][0], *given)
+        if x is None:
+            return 1, None, None, None, None, it
+        if res[0] == 2:
+            return 2, (x, res[1][1]), None, None, None, it
+        z = np.zeros(be.size)
+        z[keep] = res[3]
+        return res[0], x, res[2], z, res[4], it
     other = _balanced_simplex(c, *given, left)
     it = first[5] + other[5]
     sure = other if other[0] == 3 and user else proved(other)
@@ -1032,16 +1127,24 @@ def _solved(c, Ai, bi, Ae, be, lo, hi, maxit, user):
         exact = None
     if exact is not None:
         it += exact[5]
+        unsure = exact[0] in (0, 4) and _by_rounding(exact, c, Ai, Ae)
+        if unsure or exact[0] == 1 and not _impossible(exact, *given):
+            for r in (first, other):
+                x = _within(r[1][0], *given) if r[0] == 2 else None
+                if x is not None and _endless((2, (x, r[1][1])), c, *given, 1e-9):
+                    return 2, (x, r[1][1]), None, None, None, it
+        if unsure:
+            # (the attempts' answers don't have to satisfy the equations beyond rounding)
+            near = [r for r in (first, other) if r[0] == 0 and not _by_rounding(r, c, Ai, Ae) and _as_good(r, c, *given)]
+            return (min(near, key=lambda r: c @ r[1])[:5] if near else (5,) + exact[1:5]) + (it,)
         if exact[0] != 1 or _impossible(exact, *given):
             return exact[:5] + (it,)
     # (no point satisfies the constraints exactly, but one may within the tolerance: the cheaper of the two that do)
     near = []
     for r in (first, other):
         if r[0] == 0:
-            x = np.minimum(np.maximum(r[1], lo), hi)
-            # (an x that is 0 but for the rounding of the largest counts as 0: in a row of its own it would be all)
-            flat = np.where(np.abs(x) <= 1e-14 * np.max(np.abs(x), initial=0.0), 0.0, x)
-            near += [(0, v) + r[2:] for v in (x, np.minimum(np.maximum(flat, lo), hi)) if _satisfies(v, *given, 1e-9)][:1]
+            x = _within(r[1], *given)
+            near += [(0, x) + r[2:]] if x is not None else []
     return min(near, key=lambda r: c @ r[1], default=exact or first)[:5] + (it,)
 
 
@@ -1216,7 +1319,7 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit, relative=False):
     b2 = _ix(basis2)
     if m == 0:
         y = np.zeros(0)
-    elif len(basis2) == m and _regular(M[:, b2]):
+    elif len(basis2) == m and _regular(M[:, b2].T):
         y = np.linalg.solve(M[:, b2].T, cz[b2])
     else:
         y = np.linalg.lstsq(M[:, b2].T, cz[b2], rcond=None)[0]
