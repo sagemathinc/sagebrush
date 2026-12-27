@@ -1520,7 +1520,7 @@ export class VolumeSync {
     const cramped = (p: string) => (local.has(p) || apart.has(p)) && copyName(as(p)) === null;
     const moveTo = async (p: string, copy: string, sha?: string, first?: () => Promise<unknown> | undefined) => {
       const moved = await journal.change(p, known(p), null, async () => { await first?.(); return this.files.rename(p, copy, sha); }, (r) => r === "done");
-      // (its folders too: one with nothing in it, which no listing shows, may be what has the name)
+      // (its folders too: one with nothing in it, which the listing didn't tell of, may be what has the name)
       if (moved === "taken") for (const f of [copy, ...above(copy)]) used.add(f);
       if (moved === "done") local.delete(p);
       return moved === "done";
@@ -1564,7 +1564,7 @@ export class VolumeSync {
     };
     // (what was written here at p, moved to `copy`: ours, or someone else's in the volume's file, written since it was listed)
     const makeWay = async (p: string, copy: string, sha: string) => ((await this.files.foreign?.(p)) ? setApart(p, copy, sha) : aside(p, copy, sha));
-    // (…moved to the first of its names that is free: a folder with nothing in it may have one, and no listing says so.
+    // (…moved to the first of its names that is free: a folder with nothing in it may have one that the listing didn't tell of.
     //  Null: there is no name for it. Changed again since: looked at anew)
     const besideIt = async (p: string, name: () => string | null, sha: string, move: (p: string, copy: string, sha: string) => Promise<boolean>) => {
       for (let tries = 0; tries < FILE_TRIES; tries++) {
