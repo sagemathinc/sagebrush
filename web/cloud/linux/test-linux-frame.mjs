@@ -739,6 +739,18 @@ try {
     k = await N.dial(null, at);
     ok(await N.saw(k, "closed") && await is(k, [{ error: 3 }, ...more, { closed: 1006, state: 3 }]), `${what}: the close comes`, await N.net(k));
   }
+  // (the same done with the browser's own WebSocket, at the relay's address by hand: the same comes of it)
+  for (const [what, at, n, end] of [["listeners and onmessage, called in the order they were set", "early order", 2, "send"], ["close codes and reasons, refused or not", "early codes", 3, ""]]) {
+    const got = [];
+    for (const to of [null, `${RELAY}/other`]) {
+      k = await N.dial(to, at);
+      await until(async () => (await N.net(k)).length >= n, 5000);
+      if (end) { await evalIn(N.X, `__fake.tell({ send: "again" }); true`); await until(async () => (await N.net(k)).length > n, 5000); }
+      got.push(await N.net(k));
+      if (end) { await evalIn(N.X, "__fake.tell({ close: true }); true"); await N.saw(k, "closed"); }
+    }
+    ok(got[0].length === n + (end ? 1 : 0) && JSON.stringify(got[0]) === JSON.stringify(got[1]), `${what}: as the browser's own`, got);
+  }
   relay.got.length = 0; relay.next = ["wait"];
   k = await N.dial(null, "early close later");
   await until(async () => relay.got.length === 1); await sleep(300);
@@ -1025,6 +1037,19 @@ function guest() {
       if (at === "error: listen later") Promise.resolve().then(() => { ws.onclose = closed; });
     };
     if (at !== "error: listen later") ws.onclose = closed;
+    // (listeners and a handler property, in the order they were set: the property set again keeps its place, set to null loses it)
+    if (at === "early order") {
+      const order = [], add = (name) => ws.addEventListener("message", () => order.push(name)), on = (name) => { ws.onmessage = name && (() => order.push(name)); };
+      on(null); add("1"); on("property"); add("2"); on("property again"); ws.addEventListener("message", () => setTimeout(() => tell({ order: order.splice(0) })));
+      ws.onopen = null; tell({ handlers: [ws.onopen, typeof ws.onmessage] });
+      ws.addEventListener("message", () => { on(null); on("property last"); }, { once: true });
+    }
+    if (at === "early codes") {
+      const tries = () => [[2000], ["x"], [undefined, "done"], [1000, "a".repeat(124)]].map((why) => { try { ws.close(...why); return "closed"; } catch (e) { return e.name; } });
+      const before = tries();
+      ws.onopen = () => { tell({ before, open: tries(), state: ws.readyState }); ws.close("3001", "done"); tell({ closing: ws.readyState }); };
+      ws.onclose = (e) => tell({ closed: e.code, why: e.reason, clean: e.wasClean });
+    }
     if (at === "early") try { ws.send(new Uint8Array(1)); tell({ sent: 1 }); } catch (e) { tell({ threw: e.name }); }
     if (at === "early close: wrong") for (const why of [[2000], [1000, "a".repeat(124)]]) try { ws.close(...why); tell({ closing: ws.readyState }); } catch (e) { tell({ threw: e.name }); }
     if (at === "early close") does.close();

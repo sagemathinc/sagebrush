@@ -411,11 +411,21 @@ function relaySocket(name, nowhere) {
   ch.onmessage = ({ data: m }) => { const f = asked.get(m.to); asked.delete(m.to); f?.(m); };
   const ask = () => new Promise((r) => { const id = `${++n}-${Math.random()}`; asked.set(id, r); ch.postMessage({ ask: id }); });
   class RelaySocket extends EventTarget {
-    #ws = null; #state = 0; #taken = false; #failed = false; #again = 0; #next = []; #tasks = new MessageChannel();
-    binaryType = "arraybuffer"; onopen = null; onmessage = null; onclose = null; onerror = null;
+    #ws = null; #state = 0; #taken = false; #failed = false; #again = 0; #next = []; #tasks = new MessageChannel(); #on = {};
+    binaryType = "arraybuffer";
+    // (onopen and the others: as the browser's own, a listener from the moment it is set, in its turn among the rest)
+    static {
+      for (const t of ["open", "message", "error", "close"]) Object.defineProperty(this.prototype, `on${t}`, { enumerable: true, configurable: true,
+        get() { return this.#on[t]?.f ?? null; },
+        set(f) {
+          const h = this.#on[t];
+          if (typeof f !== "function") { if (h) this.removeEventListener(t, h.run); delete this.#on[t]; }
+          else if (h) h.f = f;
+          else { const n = (this.#on[t] = { f, run: (e) => n.f.call(this, e) }); this.addEventListener(t, n.run); }
+        } });
+    }
     constructor() {
       super();
-      for (const t of ["open", "message", "error", "close"]) this.addEventListener(t, (e) => this[`on${t}`]?.(e));
       this.#tasks.port1.onmessage = () => this.#next.shift()();
       void this.#dial(0);
     }
@@ -425,14 +435,18 @@ function relaySocket(name, nowhere) {
       if (!this.#state) throw new DOMException("Still in CONNECTING state.", "InvalidStateError");
       this.#ws?.send(b);
     }
-    close(code, reason) {
-      if (code !== undefined && code !== 1000 && !(code >= 3000 && code < 5000)) throw new DOMException("The close code must be 1000, or 3000 to 4999.", "InvalidAccessError");
-      if (reason !== undefined && new TextEncoder().encode(reason).length > 123) throw new DOMException("The close reason is longer than 123 bytes.", "SyntaxError");
+    close(...why) {
+      if (this.#ws) this.#ws.close(...why);
+      else {
+        // (none is made at the moment: what the browser's own refuses)
+        const [code, reason] = why, n = Math.round(Number(code));
+        if ((code !== undefined || reason !== undefined) && n !== 1000 && !(n >= 3000 && n < 5000)) throw new DOMException("The close code must be 1000, or 3000 to 4999.", "InvalidAccessError");
+        if (reason !== undefined && new TextEncoder().encode(reason).length > 123) throw new DOMException("The close reason is longer than 123 bytes.", "SyntaxError");
+      }
       if (this.#state > 1) return;
       const open = this.#state === 1;
       this.#state = 2;
       clearTimeout(this.#again);
-      if (code === undefined) this.#ws?.close(); else this.#ws?.close(code, reason);
       if (!open) this.#none();
     }
     /** `f` in a task of its own, after those before it: a handler's promises go on, and its error is reported, first */
