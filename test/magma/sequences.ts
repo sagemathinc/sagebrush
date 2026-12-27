@@ -124,6 +124,13 @@ test("finite field cat:= whose first entries are converted, saved 110 times at 1
 // S cat:= [K.1] makes all the entries again, in K. Charged for the one that S grows by, the process ended after 30 or 40.
 test("finite field cat:= promoting the field, saved 100 times at 96 MiB, completes or refuses in words", () =>
   convertedCopies(100, 96, "S := [F|a : j in [1..24000]];", "S cat:= [i]; S cat:= [K.1];"));
+// The entries to convert are counted before the cat is admitted: at the change of field 12 MB were asked for, not 53,
+// and the process ended.
+test("finite field cat:= promoting the field after 84 saved copies at 160 MiB completes or refuses in words", () =>
+  convertedCopies(120, 160, "S := [F|a : j in [1..79000]];", "if i eq 85 then S cat:= [K.1]; else S cat:= [F!i]; end if;"));
+// A field that is only inferred: its saved copies count too.
+test("finite field cat:= of a sequence without a declared field, saved 200 times at 96 MiB, completes or refuses in words", () =>
+  convertedCopies(200, 96, "S := [a]; S[24000] := a;", "S cat:= [F!i];"));
 
 test("finite field cat:= overwriting a saved copy 40 times at 128 MiB completes, and reads the live heap only a few times", () => {
   const { spawnSync } = require("node:child_process");
@@ -223,17 +230,18 @@ test("a growing cat:= leaves those 8 MiB free after an ordinary cat's reading to
   const { spawnSync } = require("node:child_process");
   // Whole programs, the credit left as each statement leaves it. The heap
   // has 3 MiB free: enough for an ordinary cat, not for one that grows S.
-  const refused = (n: number) => `A concatenation of ${n} finite field entries ${n * 48 + 8 * 1024 * 1024} 3145824\n32768 0\n`;
+  // (512 bytes more for each entry to convert)
+  const refused = (n: number, made = 0) => `A concatenation of ${n} finite field entries ${n * 48 + 8 * 1024 * 1024 + 512 * made} 3145824\n32768 0\n`;
   const cases: [string, string][] = [
     ["S cat:= [F!i];", refused(32769)],
     ["if i eq 1 then print #(S cat [F!i]); end if; S cat:= [F!i];", "32769\n" + refused(32769)],
-    ["S cat:= [i];", refused(32769)],
+    ["S cat:= [i];", refused(32769, 1)],
     ["S cat:= [F!i,F!i];", refused(32770)],
     ["S := S cat [F!i];", "32792 24\n"],
     // (from an empty sequence, one after an ordinary cat's reading, and from a range)
-    ["if i eq 1 then T := S; S := [F|]; end if; S cat:= [1..32768];", refused(32768).replace("32768 0\n", "0 0\n")],
-    ["if i eq 1 then T := S; S := [F|]; print #(T cat [F!i]); end if; S cat:= [1..32768];", "32769\n" + refused(32768).replace("32768 0\n", "0 0\n")],
-    ["if i eq 1 then S := [1..32767]; end if; S cat:= [F.1];", refused(32768).replace("32768 0\n", "32767 0\n")],
+    ["if i eq 1 then T := S; S := [F|]; end if; S cat:= [1..32768];", refused(32768, 32768).replace("32768 0\n", "0 0\n")],
+    ["if i eq 1 then T := S; S := [F|]; print #(T cat [F!i]); end if; S cat:= [1..32768];", "32769\n" + refused(32768, 32768).replace("32768 0\n", "0 0\n")],
+    ["if i eq 1 then S := [1..32767]; end if; S cat:= [F.1];", refused(32768, 32767).replace("32768 0\n", "32767 0\n")],
   ];
   const py = [
     "import sys, _capacity, _magma",
