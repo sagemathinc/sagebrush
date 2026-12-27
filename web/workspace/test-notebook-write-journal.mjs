@@ -13,7 +13,7 @@
 //      shape (no answer), the grant withdrawn while it prepares (no commit); its answer late (one revision, ok from
 //      the record); two writes from one revision (one wins); a forged answer (no ok); the workspace not held meanwhile;
 //      the whole document compared (an output or metadata changed is a change: W5c, W9b, W9c); at most 64 under way (W11).
-//  W12-W13h (S6, S6c), an agent's write with its author: kept in TimeTravel before and after, attributed, by the tab
+//  W12-W13i (S6, S6c), an agent's write with its author: kept in TimeTravel before and after, attributed, by the tab
 //      holding the notebook or, with none, by the agent's own page (headless); refused, nothing written, where it can't be.
 // W13b-c step into the headless write through a test build's seam (web/workspace/api.ts __sbTestHeadless), so it runs
 // on a test build, in a folder of its own beside web/dist (which stays the build that ships), served here on its own
@@ -856,6 +856,47 @@ try {
     await B.ev(`(() => { const t = document.querySelector("#cells .cell textarea"); t.focus(); t.value = "typed = 1"; t.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     const w = await write(A, p, nbJson(["h = 1  # agent"]), r.rev), r2 = await read(A, p);
     check(!w.ok && w.code === "conflict" && J(codesOf(r2)) === J(["typed = 1"]) && J(await shown(B)) === J(["typed = 1"]), "W13h: …typed in there just before: a conflict, and what was typed is kept", { w, read: codesOf(r2), shown: await shown(B) });
+    await B.close();
+  }
+  // W13i: that blank cell is the record's only as it was made: of two writes from one revision, the first leaving a blank
+  // cell too, one is saved; and a write is a conflict once the person has put another blank cell in its place, or has
+  // typed in it, saved, cleared it and saved again
+  for (const [k, first] of [["none", { cells: [] }], ["blank", nbJson([""])]]) {
+    const p = `/w13i-${k}.ipynb`, { ref, B, writer } = await held(p, []), r = await read(A, p);
+    await startWrite(A, p, first, r.rev, "w13i-1" + k);
+    await startWrite(A, p, nbJson(["second"]), r.rev, "w13i-2" + k);
+    const a = await outcome(A, "w13i-1" + k), b = await outcome(A, "w13i-2" + k), rc = await rec(A, ref);
+    check(writer && a?.ok && b && !b.ok && b.code === "conflict" && rc?.rev === r.rev + 1 && !rc.codes.includes("second"), `W13i: no cells, two writes from one revision, the first with ${k === "none" ? "no cells" : "a blank one"}: one saved, the other a conflict`, { a, b, rc });
+    await B.close();
+  }
+  for (const stage of ["prepare", "commit"]) {
+    const p = `/w13i-${stage}.ipynb`, { B, writer } = await held(p, []), r = await read(A, p);
+    const ids = () => B.ev(`${NB}.snapshot().cells.map((c) => c.id)`), was = await ids();
+    await pauseAt(B, stage);
+    await startWrite(A, p, nbJson(["h = 1  # agent"]), r.rev, "w13i-" + stage);
+    const paused = await B.until(`window.__wp.at === ${J(stage)}`, 10000);
+    await B.ev(`Promise.resolve(${NB}.applyEdits({ insert: [{ id: "minenow", code: "", after: null }], remove: ${J(was)} }, { run: false })).then(() => true)`);
+    const put = await ids();
+    await resume(B);
+    const o = await outcome(A, "w13i-" + stage), end = await ids();
+    check(writer && paused && J(put) !== J(was) && put.length === 1 && o && !o.ok && o.code === "conflict" && J(end) === J(put), `W13i: another blank cell put in its place while a write is under way (${stage}): a conflict, and that cell is kept`, { paused, was, put, o, end });
+    await B.ev(`window.__sbTestWritePause = null`);
+    await B.close();
+  }
+  {
+    const p = "/w13i-typed.ipynb", { ref, B, writer } = await held(p, []), r = await read(A, p);
+    await pauseAt(B, "commit");
+    await startWrite(A, p, nbJson(["h = 1  # agent"]), r.rev, "w13i-typed");
+    const paused = await B.until(`window.__wp.at === "commit"`, 10000), revs = [];
+    for (const text of ["x=123", ""]) {
+      await B.ev(`(() => { const t = document.querySelector("#cells .cell textarea"); t.focus(); t.value = ${J(text)}; t.dispatchEvent(new Event("input", { bubbles: true })); return ${NB}.store.flush?.(); })()`);
+      for (let i = 0; i < 100 && J((await rec(A, ref))?.codes) !== J([text]); i++) await sleep(50);
+      revs.push((await rec(A, ref))?.rev);
+    }
+    await resume(B);
+    const o = await outcome(A, "w13i-typed"), rc = await rec(A, ref);
+    check(writer && paused && revs[1] > revs[0] && revs[0] > r.rev && o && !o.ok && o.code === "conflict" && rc.rev === revs[1], "W13i: typed in there, saved, cleared and saved again while a write is under way: a conflict", { paused, base: r.rev, revs, o, rc });
+    await B.ev(`window.__sbTestWritePause = null`);
     await B.close();
   }
   // W11 (bounded): at most 64 whole writes under way in a page, each holding its document: the 65th is refused at

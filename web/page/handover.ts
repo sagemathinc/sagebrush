@@ -74,12 +74,11 @@ function docOk(d: any): boolean {
 }
 // (two documents equal as whole documents: every field but the store's envelope, each cell whole)
 const sameDoc = (a: any, b: any) => docValue(a) === docValue(b);
-// (the document shown is the record: a record with no cells is shown with one blank code cell, which it gets with the
-// next save; that cell as it was made is no change)
-const showsRecord = (shown: any, rec: any) => {
+// (a record with no cells is shown with one blank code cell, which it gets with the next save: whether that is all that
+// `shown` has beside `rec`)
+const blankOver = (shown: any, rec: any) => {
   const [c, more] = rec.cells?.length ? [] : shown.cells ?? [];
-  const blank = c && !more && (c.type ?? "code") === "code" && !c.code && !c.outputs?.length && !Object.keys(c.metadata ?? {}).length && c.ms == null;
-  return sameDoc(blank ? { ...shown, cells: [] } : shown, rec);
+  return !!c && !more && (c.type ?? "code") === "code" && !c.code && !c.outputs?.length && !Object.keys(c.metadata ?? {}).length && c.ms == null && sameDoc({ ...shown, cells: [] }, rec);
 };
 // (a record as a document: the store's own fields left out)
 const plainDoc = (r: any) => { if (!r) return null; const { j: _j, hash: _h, unjournaled: _u, rev: _r, updated: _d, baseRev: _b, at: _a, from: _f, proof: _p, ...doc } = r; return doc; };
@@ -372,7 +371,7 @@ export function writerHandover(page: HandoverPage) {
   // the writer (the lock held, loaded, no hand-over begun) made after every wait and right before the change; each
   // request answered by one outcome, kept a while (bounded) and given again to a request asked again.  The asking page
   // trusts no answer for an ok: it reads the record.
-  type Asked = { at: number; state: "preparing" | "ready" | "committing" | "done"; base: number | null; doc: any; rec?: any; readyAt?: number; outcome?: any; author?: Author };
+  type Asked = { at: number; state: "preparing" | "ready" | "committing" | "done"; base: number | null; doc: any; rec?: any; blank?: string; readyAt?: number; outcome?: any; author?: Author };
   const asked = new Map<string, Asked>();
   let writing: Promise<unknown> = Promise.resolve();
   const prune = () => {
@@ -433,6 +432,9 @@ export function writerHandover(page: HandoverPage) {
     } catch (e) {
       return end(req, w, { t: "failed", req, why: `what was typed there couldn't be saved first (${String((e as Error)?.message ?? e).slice(0, 200)})` });
     }
+    // (what is shown once all is saved: a blank cell shown over a record with none is that record's only while it's this
+    // very one. Another put in its place since is the person's)
+    const saved = holds(st) ? docValue(page.shownDoc!()) : "";
     await pause("prepare", req);
     if (!holds(st)) return end(req, w, { t: "lost", req });
     const rec = await st.loadRecord().catch(() => null);
@@ -441,13 +443,14 @@ export function writerHandover(page: HandoverPage) {
     // (typed here since that save, or a base that isn't the record's revision: a conflict, with what is there now)
     const shown = page.shownDoc!();
     if (shown == null) return end(req, w, { t: "lost", req });
-    if (!showsRecord(shown, rec) || (w.base !== null && rec.rev !== w.base)) return end(req, w, { t: "conflict", req, current: plainDoc(rec) });
+    const blank = blankOver(shown, rec) && docValue(shown) === saved ? saved : undefined;
+    if (!(blank || sameDoc(shown, rec)) || (w.base !== null && rec.rev !== w.base)) return end(req, w, { t: "conflict", req, current: plainDoc(rec) });
     // (an agent's write: only while this notebook's TimeTravel is recording, its latest version the notebook as it is
     // now (every save is one under the journal), so the state before the change is kept; else refused, nothing written)
     if (w.author && !(await st.recordingHolds?.(rec).catch(() => false))) return end(req, w, { t: "failed", req, why: "TimeTravel isn't recording this notebook now (paused, or still catching up), so an agent's change to it couldn't be kept in its history" });
     if (w.author && st.history?.fitsCommit && !st.history.fitsCommit({ ...w.doc, mode: w.doc.mode ?? rec.mode }, rec, { author: w.author, step: "after" })) return end(req, w, { t: "failed", req, why: "this change with its author is too large for TimeTravel to keep and sync as one version" });
     if (!holds(st)) return end(req, w, { t: "lost", req });
-    w.rec = rec; w.state = "ready"; w.readyAt = Date.now();
+    w.rec = rec; w.blank = blank; w.state = "ready"; w.readyAt = Date.now();
     post({ t: "ready", req });
     // (a commit that never comes: let go after READY_MS, nothing changed)
     setTimeout(() => { if (w.state === "ready") end(req, w, { t: "lost", req }); }, READY_MS + 100);
@@ -460,12 +463,16 @@ export function writerHandover(page: HandoverPage) {
   }
   async function commit(req: string, w: Asked, st: any) {
     await pause("commit", req);
+    // (shown with its one blank cell: that cell looks the same once another write, or the person, has saved it, so the
+    // record is read again, and is to be at the revision it got ready on)
+    const now = w.blank ? await st.loadRecord().catch(() => null) : w.rec;
     // (right before the change, with no wait in between: still this tab's to write, and nothing typed since `ready`)
     if (!holds(st)) return end(req, w, { t: "lost", req });
     // (the whole document shown still the record it got ready on: an output, a count, metadata changed since is a change)
     const shown = page.shownDoc!();
     if (shown == null) return end(req, w, { t: "lost", req });
-    if (!showsRecord(shown, w.rec)) return end(req, w, { t: "conflict", req, current: plainDoc(w.rec) });
+    if (!now) return end(req, w, { t: "failed", req, why: "its record couldn't be read" });
+    if (now.rev !== w.rec.rev || !(w.blank ? docValue(shown) === w.blank : sameDoc(shown, w.rec))) return end(req, w, { t: "conflict", req, current: plainDoc(now) });
     // (a whole write: the notebook-level fields it doesn't name go, as a write with no holder leaves the record)
     const gone = Object.fromEntries(Object.keys(shown).filter((k) => k !== "cells" && k !== "mode" && !ENVELOPE.includes(k) && !(k in w.doc)).map((k) => [k, undefined]));
     const next = { ...gone, ...w.doc, mode: w.doc.mode ?? w.rec.mode, rev: w.rec.rev };
