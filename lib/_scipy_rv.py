@@ -143,11 +143,11 @@ def fit_simple(dist, data, *args, floc=None, fscale=None, method="MLE", **kwds):
     low, high = np.min(data), np.max(data)
     loc = low if floc is None else floc
     if loc > low:
-        raise ValueError("Data below fixed location.")
+        raise FitDataError(dist.name, loc, high if dist.name == "uniform" else np.inf)
     if dist.name == "uniform":
         if fscale is not None:
             if fscale < high - low:
-                raise ValueError("Scale smaller than data range.")
+                raise FitUniformFixedScaleDataError(high - low, fscale)
             loc = low - (fscale - (high - low)) / 2
         scale = high - loc
     else:
@@ -160,6 +160,19 @@ class FitDataError(ValueError):
         super().__init__("Invalid values in `data`.  Maximum likelihood "
                          f"estimation with {distr!r} requires that {lower!r} < "
                          f"(x - loc)/scale  < {upper!r} for each x in `data`.")
+
+
+class FitUniformFixedScaleDataError(FitDataError):
+    def __init__(self, ptp, fscale):
+        ValueError.__init__(self, "Invalid values in `data`.  Maximum likelihood estimation with the uniform "
+                            "distribution and fixed scale requires that np.ptp(data) <= fscale, but "
+                            f"np.ptp(data) = {ptp} and fscale = {fscale}.")
+
+
+class FitError(RuntimeError):
+    """An error condition when fitting a distribution to data (scipy.stats.FitError)"""
+    def __init__(self, msg=None):
+        self.args = ("An error occurred when fitting a distribution to data." if msg is None else msg,)
 
 
 def fit_gamma(dist, data, *args, floc=None, fscale=None, method="MLE", **kwds):
@@ -311,7 +324,7 @@ def fit(dist, data, *args, **kwds):
     values = solver(objective, [params[i] for i in free], args=(data,), disp=0)
     result = restore(values)
     if not dist._argcheck(*result[:-2]) or result[-1] <= 0:
-        raise RuntimeError("Optimization converged to invalid parameters.")
+        raise FitError("Optimization converged to parameters that are outside the range allowed by the distribution.")
     return tuple(result)
 
 
