@@ -251,6 +251,17 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("no-draft-while-conflicted", e.saver.failed && !await e.saver.settle() && !e.draft(), e.saver.state);
 }
 
+// On restart there may be several drafts and only room to save some as versions.
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers();
+  const a = editor(f, d, t), b = editor(f, d, t);
+  a.type("A"); b.type("B"); t.q = [];
+  const e = editor(f, d, t);
+  e.page.io.keepVersion = async (text) => { if (text === "B") throw new Error("disk full"); f.versions.push(text); };
+  const r = await e.saver.recover(f.text);
+  check("recovery-partial-warning", r.kept === 1 && r.remaining === 1 && !a.draft() && b.draft()?.text === "B", r);
+}
+
 // ---- 10. two editors of one file (two tabs): each its own draft, never replacing the other's
 {
   const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t), b = editor(f, d, t);

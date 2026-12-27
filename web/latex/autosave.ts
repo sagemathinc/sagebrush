@@ -159,7 +159,7 @@ export class AutoSaver {
    * in the editor and written (made on an older revision: the page's bar asks first, nothing written). Several: each
    * kept as a version first, none chosen; their count returned. Drafts equal to the file are dropped. The editor is
    * read-only until this is resolved (the correctness review U8-RECOVERY-1), and a draft never replaces text edited meanwhile. */
-  async recover(savedText: string): Promise<{ recovered: number; kept: number }> {
+  async recover(savedText: string): Promise<{ recovered: number; kept: number; remaining: number }> {
     const gen0 = this.gen;
     this.ui.readOnly(true);
     try {
@@ -169,7 +169,7 @@ export class AutoSaver {
       for (const d of all) if (d.writerId !== this.id.writerId && (!best.has(d.writerId) || best.get(d.writerId)!.gen < d.gen)) best.set(d.writerId, d);
       const live = [...best.values()].filter((d) => d.text !== savedText);
       for (const d of best.values()) if (d.text === savedText) await this.drafts.drop(d.fid, d.writerId, d.gen).catch(() => {});
-      if (this.disposed || !live.length) return { recovered: 0, kept: 0 };
+      if (this.disposed || !live.length) return { recovered: 0, kept: 0, remaining: 0 };
       if (live.length === 1 && this.gen === gen0 && !this.ui.blocked()) {
         const d = live[0];
         // (made on an older revision: the bar first, before anything waits, so no write can go out before the person
@@ -179,14 +179,14 @@ export class AutoSaver {
         this.edited();
         // (the text now in this writer's draft: the other writer's dropped once that is durable, and not if it failed)
         if (await this.putting) await this.drafts.drop(d.fid, d.writerId, d.gen).catch(() => {});
-        return { recovered: 1, kept: 0 };
+        return { recovered: 1, kept: 0, remaining: 0 };
       }
       // (several, or an edit made meanwhile: each kept as a version, none chosen)
       let kept = 0;
       for (const d of live) {
         try { await this.io.keepVersion(d.text); await this.drafts.drop(d.fid, d.writerId, d.gen); kept++; } catch {}
       }
-      return { recovered: 0, kept };
+      return { recovered: 0, kept, remaining: live.length - kept };
     } finally { if (!this.disposed) this.ui.readOnly(false); }
   }
 

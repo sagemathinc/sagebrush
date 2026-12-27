@@ -1370,9 +1370,13 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     // (edits this file had that never reached it: another tab's, or this browser's before it closed)
     if (saveable) void s.recover(savedText).then((r) => {
       if (!live()) return;
-      if (r.recovered) say("Recovered your unsaved edits");
-      else if (beside.length) say(`What you wrote here before and wasn't saved is in ${beside.join(", ")}`);
-      else if (r.kept) say(r.kept + " unsaved drafts from other tabs were kept as versions of this file: open its history to compare them");
+      if (r.recovered) { say("Recovered your unsaved edits"); return; }
+      const notes = [];
+      if (beside.length) notes.push(`What you wrote here before and wasn't saved is in ${beside.join(", ")}`);
+      else if (r.kept) notes.push(r.kept + " unsaved drafts from other tabs were kept as versions of this file: open its history to compare them");
+      if (r.remaining) notes.push((r.remaining === 1 ? "One unsaved draft remains" : r.remaining + " unsaved drafts remain") +
+        " in this browser. Reopen the file to try saving them again.");
+      if (notes.length) say(notes.join(" • "));
     });
   }
 
