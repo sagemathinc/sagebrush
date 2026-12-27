@@ -47,8 +47,8 @@ export interface Files {
   /** Whether the folder (`EVERY`: this copy) still holds about as many files as it can. */
   full?(folder: string): Promise<boolean>;
   /** the contents of each of these files go, if they are still these (SHA-256) and nobody has the file open; it stays listed,
-   *  with this mark. Whether each went */
-  letGo?(files: { path: string; sha: string; mark: Pick<Mark, "at" | "v"> }[]): Promise<boolean[]>;
+   *  with this mark; but one used at `since` or later, or kept here. Whether each went */
+  letGo?(files: { path: string; sha: string; mark: Pick<Mark, "at" | "v"> }[], since?: number): Promise<boolean[]>;
   /** the mark of each of these entries, if it is still the one given: another, or none any more (null; its contents are here).
    *  Whether each was changed */
   mark?(changes: { was: Marked; mark: Mark | null }[]): Promise<boolean[]>;
@@ -283,7 +283,8 @@ function withMarks(base: Base | null, marks: Iterable<Marked>, moves: Moves, her
   let agree = follows();
   const early: string[] = [];
   if (!agree && moves.size) {
-    for (const [at, { was, now }] of moves) if ((tokens.get(at) ?? null) === now) { if (was === null) tokens.delete(at); else tokens.set(at, was); }
+    // (one whose contents the record itself has isn't among those it sums up)
+    for (const [at, { was, now }] of moves) if ((tokens.get(at) ?? null) === now) { if (was === null || base?.files[at] !== undefined) tokens.delete(at); else tokens.set(at, was); }
     agree = follows();
     if (agree) for (const [at, { was, sent }] of moves) {
       if (!sent || !here?.has(at)) early.push(at);
@@ -997,6 +998,8 @@ export class VolumeSync {
   private subs = new Set<(s: SyncState) => void>();
   private last: SyncState = { state: "pulling" };
   private running: Promise<SyncState> | null = null;
+  /** contents being let go of (letGo): no sync runs meanwhile */
+  private letting: Promise<unknown> | null = null;
   private again = false;
   /** …since the record was last kept: a sync that begins again (Moved) then still knows its marks for those the record
    *  follows, and what the person deleted meanwhile for deleted */
@@ -1107,12 +1110,12 @@ export class VolumeSync {
   }
   /** A sync is running. */
   get busy(): boolean {
-    return this.running !== null;
+    return this.running !== null || this.letting !== null;
   }
 
   /** Resolves once no sync runs. */
   async ended(): Promise<void> {
-    while (this.running) await this.running.catch(() => {});
+    while (this.running ?? this.letting) await (this.running ?? this.letting)!.catch(() => {});
   }
 
   /** What other tabs have agreed on since is known from here on. (Not while a sync runs here: it goes by what it began with,
@@ -1164,10 +1167,17 @@ export class VolumeSync {
   /** The contents of these files (path -> SHA-256) are let go of here, each only where the volume has them just so, as the
    *  record and the folder say now; the files stay listed. None unless the last sync of this one came to rest: a record that is
    *  an older one again would have files the volume no longer has. Nor one that a commit was to change that no answer came for.
-   *  No sync may run, in any tab. Which were. The record says so before any goes: cut off between the two, the volume is
-   *  listed again, and nothing missing here was a removal. (A file another device has since deleted, which no sync here knows
+   *  No other tab may sync meanwhile; a sync of this one's is waited for, and waits. Which were. The record says so before
+   *  any goes: cut off between the two, the volume is listed again, and nothing missing here was a removal. `since`: one used
+   *  then or later stays (Files.letGo). (A file another device has since deleted, which no sync here knows
    *  of yet, goes too: it is in that one's Trash and in the volume's earlier versions, not in this one's Trash.) */
-  async letGo(files: ReadonlyMap<string, string>): Promise<string[]> {
+  async letGo(files: ReadonlyMap<string, string>, since?: number): Promise<string[]> {
+    while (this.running ?? this.letting) await (this.running ?? this.letting)!.catch(() => {});
+    const now = this.lettingGo(files, since).finally(() => { this.letting = null; });
+    this.letting = now;
+    return now;
+  }
+  private async lettingGo(files: ReadonlyMap<string, string>, since?: number): Promise<string[]> {
     if (!this.files.letGo || !this.rested) return [];
     const { base, baseFiles, by, agree, local, known } = await this.look();
     if (!base?.snapshot || !agree) return [];
@@ -1183,7 +1193,7 @@ export class VolumeSync {
     for (const [p] of sure) next[p] = tokenOf({ at: p, v: snapshot });
     this.saveBase({ ...base, files: next }, () => {});
     await this.record.kept();
-    const gone = await this.files.letGo(sure.map(([path, sha]) => ({ path, sha, mark: { at: path, v: snapshot } })));
+    const gone = await this.files.letGo(sure.map(([path, sha]) => ({ path, sha, mark: { at: path, v: snapshot } })), since);
     if (gone.includes(false)) {
       for (const [i, [p, sha]] of sure.entries()) if (!gone[i]) next[p] = sha;
       this.saveBase({ ...base, files: next }, () => {});
@@ -1313,6 +1323,7 @@ export class VolumeSync {
       return this.running;
     }
     this.running = (async () => {
+      await this.letting?.catch(() => {});
       let s: SyncState;
       const told: string[] = [];
       // (the copies noted are in the record: read first. One that can't be read says so below)
@@ -1421,6 +1432,10 @@ export class VolumeSync {
     const local = await list(skipped, others, apart, undefined, marks, empty);
     // (what this device last agreed on: its record, and what the files listed here without their contents say themselves)
     const recorded: Record<string, string> = base?.files ?? Object.create(null), { files: baseFiles, by, agree, early } = withMarks(base, marks, this.moves, local);
+    // (one deleted from Trash too whose file was listed here again since: that entry says what becomes of it, and no more this)
+    // (…nor does one the volume has no more, with nothing of it on its way there)
+    const told = marks.filter((m) => m.gone && (m.mark.out || by.get(m.mark.at)?.trashed === false));
+    if (told.length) await this.files.mark?.(told.map((was) => ({ was, mark: { ...was.mark, out: true } })));
     const owed: Record<string, string | string[]> = Object.assign(Object.create(null), base?.owed);
     // (what p may have here without the person having changed it)
     const known = (p: string): States => also(journal.did.get(p) ?? [baseFiles[p] ?? owed[p] ?? null].flat(), by, p);
@@ -1669,6 +1684,13 @@ export class VolumeSync {
       return true;
     };
     // (what was written here at p, moved to `copy`: ours, or someone else's in the volume's file, written since it was listed)
+    // (our file and the volume's were both changed, ours to `sha`: the one place that says what becomes of the two. Both are
+    //  kept, ours under a new name, and the volume's is written at p next. False: it stays, for there is no room for a name)
+    const bothChanged = async (p: string, sha: string) => {
+      const copy = copyName(as(p));
+      if (copy === null) long.add(p); else await makeWay(p, copy, sha);
+      return copy !== null;
+    };
     const makeWay = async (p: string, copy: string, sha: string) => ((await this.files.foreign?.(p)) ? setApart(p, copy, sha) : aside(p, copy, sha));
     // (…moved to the first of its names that is free: a folder with nothing in it may have one that the listing didn't tell of.
     //  Null: there is no name for it. Changed again since: looked at anew)
@@ -2052,10 +2074,9 @@ export class VolumeSync {
               }
             }
             // (or both kept, ours under a new name)
-            const copy = copyName(as(p));
-            if (copy === null) { long.add(p); leave(p); break; }
-            await makeWay(p, copy, now);
-            continue;
+            if (await bothChanged(p, now)) continue;
+            leave(p);
+            break;
           }
           if (now === null && stuck(p)) {
             leave(p);
