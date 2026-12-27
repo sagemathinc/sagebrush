@@ -273,49 +273,59 @@ export function buildFiles(rootDir, latexRecipe = ownLatexRecipe) {
 
 // The Agents page (web/agents, built into web/dist/agents): what its start downloads as one row (page/start: the page's
 // HTML, with the styles and small scripts the build puts into it, and every script and style sheet the HTML names) and
-// the sum of each one's gzip as another (page/start.gzip), then a row for each other script of its folder, which the
-// page fetches later (page/<name>; the hash a name ends in dropped, so a row keeps its name from build to build).
-// The page is the HTML that names the agents script, at /agents/ or at the site's root: the same rows wherever it is.
-// Fails closed when a file it names isn't in the build, or when the script is there and no page names it.
+// the sum of each one's gzip as another (page/start.gzip), then a row for each other script, style sheet or WebAssembly
+// file of its folder, which the page fetches later (page/lazy/<name>, so that no file's name is the start's row; the hash
+// a name ends in dropped, so a row keeps its name from build to build).
+// The page is the HTML with the agents script's own <script> tag, at the site's root or, before it moved there, at
+// /agents/: the same rows wherever it is. A page that only preloads that script, such as a redirect, isn't it.
+// Fails closed when a file it names isn't in the build, when the script is there and no page loads it, or when two files
+// would be one row.
 export const PAGE_BUNDLES = ["page/start", "page/start.gzip"];
-// the site's own files that `html` asks for by its tags (a script put into the page is no tag of the page's)
-export function pageAsks(html) {
-  const tags = html.replace(/<!--[\s\S]*?-->/g, "").replace(/(<(script|style)\b[^>]*>)[\s\S]*?<\/\2\s*>/gi, "$1"), out = new Set();
+// the paths of the site's own files that `html`, served at the path `at`, asks for by its tags (a script put into the
+// page is no tag of the page's), each once however it is written, and which of them a <script> tag runs
+export function pageAsks(html, at = "/") {
+  const tags = html.replace(/<!--[\s\S]*?-->/g, "").replace(/(<(script|style)\b[^>]*>)[\s\S]*?<\/\2\s*>/gi, "$1"), all = new Set(), run = new Set();
+  const site = "https://site.invalid";
   for (const [tag, kind] of tags.matchAll(/<(script|link)\b[^>]*>/gi)) {
     const attr = (n) => new RegExp("\\s" + n + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i").exec(tag)?.slice(1).find((v) => v !== undefined);
     const script = kind.toLowerCase() === "script";
-    if (!script && !/^(modulepreload|preload|stylesheet)$/i.test(attr("rel") ?? "")) continue;
-    const url = attr(script ? "src" : "href");
-    if (url && !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(url)) out.add(url.replace(/[?#].*$/, ""));
+    if (!script && !(attr("rel") ?? "").toLowerCase().split(/\s+/).some((r) => ["modulepreload", "preload", "stylesheet"].includes(r))) continue;
+    const named = attr(script ? "src" : "href");
+    if (!named) continue;
+    const url = new URL(named, site + at);
+    if (url.origin !== site) continue;
+    const path = decodeURIComponent(url.pathname);
+    all.add(path);
+    if (script) run.add(path);
   }
-  return [...out];
+  return { all: [...all], run: [...run] };
 }
 export function pageFiles(rootDir) {
-  const dist = join(rootDir, "web", "dist"), dir = join(dist, "agents"), none = { files: {}, extra: {} };
-  if (!existsSync(dir)) return none;
-  const scripts = [];
-  (function walk(d) {
+  const dist = join(rootDir, "web", "dist"), dir = join(dist, "agents"), later = [];
+  if (existsSync(dir)) (function walk(d) {
     for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)))
-      if (e.isDirectory()) walk(join(d, e.name)); else if (e.isFile() && e.name.endsWith(".js")) scripts.push(join(d, e.name));
+      if (e.isDirectory()) walk(join(d, e.name)); else if (e.isFile() && /\.(m?js|css|wasm)$/.test(e.name)) later.push(join(d, e.name));
   })(dir);
-  const isMain = (url) => /(^|\/)agents(-[0-9a-f]{16})?\.js$/.test(url);
-  const page = [join(dir, "index.html"), join(dist, "index.html")].find((f) => existsSync(f) && pageAsks(readFileSync(f, "utf8")).some(isMain));
+  const isMain = (path) => /\/agents(-[0-9a-f]{16})?\.js$/.test(path);
+  const page = [["/", join(dist, "index.html")], ["/agents/", join(dir, "index.html")]].filter(([, file]) => existsSync(file))
+    .map(([at, file]) => ({ file, html: readFileSync(file, "utf8"), at })).find((p) => pageAsks(p.html, p.at).run.some(isMain));
   if (!page) {
-    if (scripts.some((f) => isMain(relative(dir, f)))) throw new Error("web/dist: the agents script is built, but neither agents/index.html nor index.html names it: the page's start can't be measured");
-    return none;
+    if (later.some((f) => isMain("/" + relative(dir, f)))) throw new Error("web/dist: the agents script is built, but neither index.html nor agents/index.html loads it: the page's start can't be measured");
+    return { files: {}, extra: {} };
   }
-  const html = readFileSync(page, "utf8");
-  const start = [page, ...pageAsks(html).map((url) => {
-    const f = url.startsWith("/") ? join(dist, url) : join(dirname(page), url);
-    if (!existsSync(f) || !statSync(f).isFile()) throw new Error(relative(dist, page) + " names " + url + ", which isn't in web/dist: the page's start can't be measured");
+  const start = [page.file, ...pageAsks(page.html, page.at).all.map((path) => {
+    const f = join(dist, path);
+    if (!existsSync(f) || !statSync(f).isFile()) throw new Error(relative(dist, page.file) + " names " + path + ", which isn't in web/dist: the page's start can't be measured");
     return f;
   })];
   const files = { "page/start": start }, bytes = start.map((f) => readFileSync(f));
-  for (const f of scripts) {
+  for (const f of later) {
     // (a copy of a script of the start, agents.js beside agents-<hash>.js, or of one put into the HTML isn't a download more)
     const b = readFileSync(f);
-    if (bytes.some((s) => s.equals(b)) || html.includes("<script>\n" + b.toString("utf8") + "</script>")) continue;
-    (files["page/" + relative(dir, f).split(sep).join("/").replace(/(-[0-9a-f]{16})?\.js$/, "")] ??= []).push(f);
+    if (bytes.some((s) => s.equals(b)) || page.html.includes("<script>\n" + b.toString("utf8") + "</script>")) continue;
+    const row = "page/lazy/" + relative(dir, f).split(sep).join("/").replace(/-[0-9a-f]{16}(\.[a-z]+)$/, "$1").replace(/\.js$/, "");
+    if (Object.hasOwn(files, row)) throw new Error("web/dist: " + [files[row][0], f].map((x) => relative(dist, x)).join(" and ") + " would both be the row " + row);
+    files[row] = [f];
   }
   return { files, extra: { "page/start.gzip": bytes.reduce((n, b) => n + gz(b), 0) } };
 }

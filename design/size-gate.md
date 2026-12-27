@@ -81,10 +81,11 @@ The page (`web/agents`) has these rows, each under the general limit:
 |---|---|
 | `page/start` | what every visit asks for: the page's HTML, with the styles and scripts put into it, and each script or style sheet the HTML names |
 | `page/start.gzip` | the sum of each of those files' own gzip |
-| `page/<name>` | a script the page fetches later, such as `page/board`; the hash in a file's name is dropped |
+| `page/lazy/<name>` | a script, style sheet or WebAssembly file the page fetches later, such as `page/lazy/board`; the hash in a file's name is dropped |
 
 The rows keep their names if the page moves from `/agents/` to the site's root.
-The measurement fails if the page names a file that isn't in the build, and the
+The measurement fails if the page names a file that isn't in the build, if the
+page's script is built and no page loads it, or if two files would share a row. The
 gate fails if the start was measured on the base but not on the merge. A lazy
 file's row may go. A new lazy file is reported as `new`, so the merger's
 checklist is what asks whether code that left the start is fetched right after it.
