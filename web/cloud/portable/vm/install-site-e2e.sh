@@ -51,7 +51,7 @@ done
 refuses "a relay account that's no address" "doesn't accept --relay-for.*The site wasn't changed; installed on this machine:.* caddy" --download "$OLD" "${A[@]}" --relay-for nobody
 b=$(changed "$OLD" "$W/stale" 'echo changed >> share/site/index.html')
 e=$(changed "$OLD" "$W/unlisted" 'rm MANIFEST.json'); refuses "a release without the list of its files" "has no .*MANIFEST.json" --download "$e" "${A[@]}" --local-ca; rm -r "$W/unlisted"
-e=$(changed "$OLD" "$W/unlisted" 'echo "{\"files\":{}}" > MANIFEST.json'); refuses "a release whose list is empty" "own check found a problem" --download "$e" "${A[@]}" --local-ca; rm -r "$W/unlisted"
+e=$(changed "$OLD" "$W/unlisted" 'echo "{\"files\":{\"MANIFEST.json\":{}}}" > MANIFEST.json'); refuses "a release whose list is empty" "own check found a problem" --download "$e" "${A[@]}" --local-ca; rm -r "$W/unlisted"
 refuses "a release whose files aren't those it lists" "own check found a problem" --download "$b" "${A[@]}" --local-ca; grep -q "^FAIL.*share/site/index.html\|^FAIL.*file" "$W/out"; ok $? "…and says what its check found"; rm -r "$W/stale"
 refuses "an admin email that's no address" "doesn't accept these names or this email" --download "$OLD" --site sage.test --files files.test --admin-email nobody
 no=$(changed "$OLD" "$W/nosignup" 'mv bin/sagebrush-server bin/real; printf "#!/bin/bash\n[ \$1 != signup ] || exit 2\nexec \"\${0%%/*}/real\" \"\$@\"\n" > bin/sagebrush-server; chmod 755 bin/sagebrush-server')
@@ -195,8 +195,8 @@ admin create member@example.org > /dev/null; kept > "$W/kept"
 [ "$(grep -c @example.org "$W/kept")" = 2 ] && [ "$(grep -c site "$W/kept")" = 2 ] && ! routes && grep -q 'sage\.test' "$W/active" && grep -q 'files\.test' "$W/active"; ok $? "before it is removed: two accounts, the backup key, and Caddy serves both of its names"
 # (/etc/caddy closed to others, and this script's line with a comment and a space after it)
 sudo chgrp caddy /etc/caddy; sudo chmod 0750 /etc/caddy; sudo sed -i --follow-symlinks 's|^import /etc/caddy/sagebrush.caddy$|& # notebooks |' /etc/caddy/Caddyfile
-echo 'import /etc/caddy/other-sagebrush.caddy*' | sudo tee -a /etc/caddy/Caddyfile > /dev/null; block "### The program" 1 | grep '^! sudo grep' > "$W/look"; [ "$(bash "$W/look" | grep -c .)" = 1 ]; ok $? "the look at the Caddyfile shows this script's line, and no other site's of a like name"
-sudo sed -i --follow-symlinks '/other-sagebrush/d' /etc/caddy/Caddyfile
+printf 'import /etc/caddy/%s*\n' other-sagebrush.caddy sagebrush.caddy.old | sudo tee -a /etc/caddy/Caddyfile > /dev/null; block "### The program" 1 | grep '^! sudo grep' > "$W/look"; [ "$(bash "$W/look" | grep -c .)" = 1 ]; ok $? "the look at the Caddyfile shows this script's line, and no other site's of a like name"
+sudo sed -i --follow-symlinks '/other-sagebrush/d; /caddy\.old/d' /etc/caddy/Caddyfile
 { block "### The program" 1; block "### The program" 2; } > "$W/remove"; block "### The program" 2 | grep -q "rm -r /opt/sagebrush" && sudo grep -q "notebooks $" /etc/caddy/Caddyfile && bash -e "$W/remove" > "$W/out" 2>&1 && sudo chmod 0755 /etc/caddy && gone && [ -L /etc/caddy/Caddyfile ] && [ "$(head -2 "$W/kept")" = "$(sudo sha256sum $D/config.json $D.backup-key)" ]; ok $? "the program removed: the site is off, the data and Caddy's other site stay, a Caddyfile that's a link still one"
 sudo chmod 0755 /etc/caddy
 sudo mv -T /etc/caddy/Caddyfile.e2e /etc/caddy/Caddyfile

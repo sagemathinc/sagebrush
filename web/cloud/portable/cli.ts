@@ -741,9 +741,11 @@ async function check(argv: string[]) {
   else console.log(c.relay ? `note the relay for people's hosts is on, for ${relayFor(c.relay)}` : "note the relay for people's hosts is off");
   console.log(c.backup_recipient ? `note backups are encrypted to ${c.backup_recipient.slice(0, 12)}…; its key file isn't checked here (keep it off this machine too)` : "note no backup key: run sagebrush-server backup-key before the first backup");
   const dbFile = join(paths(dir).data, "share.sqlite");
-  if (!diskGood) console.log("note the databases weren't read: the disk-state record isn't clean (above)");
-  else if (existsSync(dbFile)) {
-    say(setUp(dir), setUp(dir) ? "init finished: the first admin was made" : UNFINISHED);
+  if (!diskGood) console.log("note the databases weren't read: the disk-state record isn't clean (above). If this site's init was cut short, run the same init again");
+  // (an init cut short can leave any of the tables out: nothing more of the database is read then)
+  else if (!setUp(dir)) say(false, UNFINISHED);
+  else {
+    say(true, "init finished: the first admin was made");
     const db = new Database(dbFile, { readonly: true });
     const names = new Set((db.query("SELECT name FROM portable_migrations").all() as { name: string }[]).map((r) => r.name));
     const want: string[] = [];
@@ -764,15 +766,15 @@ async function check(argv: string[]) {
     const t = (v: unknown) => (typeof v === "number" ? new Date(v * 1000).toISOString() : "never");
     console.log(`note daily jobs: last attempt ${job?.last_attempt_day || "never"} (${t(job?.last_attempt_at)}), last success ${t(job?.last_success_at)}${job?.last_error ? `, last error: ${job.last_error}` : ""}`);
     db.close();
-  } else say(false, UNFINISHED);
+  }
   const share = resolve(arg(argv, "share") ?? process.env.SAGEBRUSH_SHARE ?? join(dirname(process.execPath), "..", "share"));
   const manifestFile = join(share, "..", "MANIFEST.json");
   if (existsSync(manifestFile)) {
     const m = JSON.parse(readFileSync(manifestFile, "utf8")) as { files: Record<string, { sha256: string; size: number }> };
     const root = dirname(manifestFile);
     let bad2 = 0;
-    // (a list with nothing in it says nothing of the files)
-    if (!Object.keys(m.files ?? {}).length) say(false, `${manifestFile} lists no files: the download isn't whole`);
+    // (a list with nothing in it, or only itself, says nothing of the files)
+    if (!Object.keys(m.files ?? {}).some((f) => f !== "MANIFEST.json")) say(false, `${manifestFile} lists no files: the download isn't whole`);
     for (const [rel, e] of Object.entries(m.files ?? {})) {
       if (rel === "MANIFEST.json") continue;
       const f = join(root, rel);

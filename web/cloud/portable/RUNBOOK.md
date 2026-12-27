@@ -577,7 +577,7 @@ sudo systemctl disable --now sagebrush
 sudo rm /etc/systemd/system/sagebrush.service
 sudo systemctl daemon-reload
 sudo sed -i -E --follow-symlinks '\|^[[:space:]]*import[[:space:]]+["`]?/etc/caddy/sagebrush\.caddy["`]?([[:space:]]+#.*)?[[:space:]]*$|d' /etc/caddy/Caddyfile
-! sudo grep -nE '(^|[^[:alnum:]_.-])sagebrush\.caddy' /etc/caddy/Caddyfile
+! sudo grep -nE '(^|[^[:alnum:]_.-])sagebrush\.caddy([^[:alnum:]_.-]|$)' /etc/caddy/Caddyfile
 ```
 
 If the last command prints a line that imports `/etc/caddy/sagebrush.caddy` (or just `sagebrush.caddy`, the same file), take that line out of `/etc/caddy/Caddyfile` by hand. Leave every other line. Then:

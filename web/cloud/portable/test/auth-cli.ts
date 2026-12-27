@@ -423,7 +423,26 @@ ok(/relay is off/.test(run("admin", "--data", dir, "relay-token", "user@example.
   { const q = new Database(join(half, "data", "share.sqlite")); q.run("DELETE FROM selfhost_meta WHERE k = 'bootstrapped'"); q.run("DELETE FROM selfhost_accounts"); q.close(); }
   const chk = run("check", "--data", half), srv = run("serve", "--data", half, "--share", share);
   ok(h0.status === 0 && chk.status === 1 && /^FAIL this site has no first admin/m.test(chk.stdout) && srv.status === 2 && /no first admin.*Run the same init again/.test(srv.stderr), `a site whose init was cut short before its admin: check fails and serve refuses, saying what to run (${chk.status}, ${srv.status}: ${srv.stderr.trim().slice(0, 200)})`);
+  // (killed among the migrations: a database without a table, or with the first of them only; check goes on to the release's files)
+  const file = join(half, "data", "share.sqlite"), whole = readFileSync(file), rel = join(root, "a-release");
+  mkdirSync(join(rel, "share"), { recursive: true });
+  writeFileSync(join(rel, "one"), "1");
+  const list = (files: unknown) => writeFileSync(join(rel, "MANIFEST.json"), JSON.stringify({ files }));
+  const looked = () => run("check", "--data", half, "--share", join(rel, "share"));
+  list({ one: { sha256: new Bun.CryptoHasher("sha256").update("1").digest("hex"), size: 1 } });
+  for (const [what, sql] of [["no table", ""], ["the first migrations", "CREATE TABLE portable_migrations (name TEXT); CREATE TABLE accounts (account_id TEXT)"]]) {
+    for (const x of ["", "-wal", "-shm"]) rmSync(file + x, { force: true });
+    { const q = new Database(file); if (sql) q.exec(sql); q.close(); }
+    if (!existsSync(file)) writeFileSync(file, "");
+    const r = looked();
+    ok(r.status === 1 && /^FAIL this site has no first admin/m.test(r.stdout) && /^ok   the installed release: 1 files/m.test(r.stdout) && r.stderr.trim() === "", `check on a database with ${what}: no first admin, and the release's files are still compared (${r.status} ${r.stderr.trim().slice(0, 200)})`);
+  }
+  for (const x of ["-wal", "-shm"]) rmSync(file + x, { force: true });
+  writeFileSync(file, whole);
+  list({ "MANIFEST.json": {} });
+  ok(/^FAIL .*lists no files/m.test(looked().stdout), "check on a release whose list names only itself: it lists no files");
   arm();
+  ok(/run the same init again/.test(looked().stdout), "check before the server has looked at the disk: says what to do after an init cut short");
   const h1 = run(...half2);
   ok(h1.status === 0 && /One-time password/.test(h1.stdout) && JSON.parse(readFileSync(rec, "utf8")).state === "clean", `…and the same init again makes the admin (${h1.status} ${h1.stderr.trim().slice(0, 200)})`);
   // (killed after the admin, or a server killed while it wrote: known as set up, its record left as it is)
