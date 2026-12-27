@@ -3288,7 +3288,8 @@ newBuiltinModule("_fs", (m) => {
   // anything there, a dangling link included)
   fn(m, "isfile", (path: string) => quiet(() => fs.statSync(at(path)).isFile()));
   fn(m, "islink", (path: string) => quiet(() => fs.lstatSync(at(path)).isSymbolicLink()));
-  fn(m, "lexists", (path: string) => quiet(() => (fs.lstatSync(at(path)), true)));
+  // (a page's files have no links, and its fs no lstatSync: stat then, as lstatOf)
+  fn(m, "lexists", (path: string) => quiet(() => ((fs.lstatSync ?? fs.statSync)(at(path)), true)));
   // (the data replay layer, lib/_sbdata.py, replay-layer r2 §2.2-2.3: the
   // trusted data root fixed before any Python runs (null where the host set
   // none: replay then fails closed); a no-follow, nonblocking, regular-file-

@@ -177,7 +177,7 @@
     "doc": "s has a field for the path and one with a cell array of names for each kind: m, mlapp, mlx, mat, mex, mdl, slx, sfx, p, classes and packages. The folder can be a partial path of one on the search path, and s then has an element for each folder found.",
     "examples": [
       {
-        "code": "f=fopen('area1.m','w'); fclose(f); mkdir +shapes\ns = what;\ndisp(s.m), disp(s.packages)",
+        "code": "mkdir geo/+shapes\nf=fopen('geo/area1.m','w'); fclose(f);\ns = what('geo');\ndisp(s.m), disp(s.packages)",
         "expected": "    {'area1.m'}\n    {'shapes'}\n"
       }
     ],
