@@ -9,7 +9,7 @@ export function lockedWords(open: () => void): HTMLElement {
   const p = Object.assign(document.createElement("p"), { className: "files-locked" });
   if (!filesLocked()) { p.append(Object.assign(document.createElement("button"), { textContent: "Open your files", onclick: open })); return p; }
   if (signedInHere()) { p.textContent = "The files in this browser are another account's."; return p; }
-  const a = Object.assign(document.createElement("a"), { textContent: "Sign in", href: signInUrl(location.pathname + location.search + location.hash) });
+  const a = Object.assign(document.createElement("a"), { textContent: "Sign in", href: signInUrl(location.pathname + location.search) });
   // (as the account's own Sign in: what isn't saved yet is saved first)
   a.onclick = (e) => {
     const own = document.querySelector<HTMLElement>("#acctslot a.sbacct-in");
