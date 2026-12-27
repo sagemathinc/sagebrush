@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "profile": "rill",
-  "runtime_revision": "f9daeaa69af939b75234ff3687a314f127965840",
+  "runtime_revision": "4563c74b1cbd22a21443cfbe9785c7de5392e70f",
   "runtime_identity": "loader-executed-source-sha256-v1",
   "observation_revisions": [
     "0784b1aaf153d2d5b6b05078d05898a33940ffc9",
-    "f9daeaa69af939b75234ff3687a314f127965840"
+    "4563c74b1cbd22a21443cfbe9785c7de5392e70f"
   ],
   "owner": "R",
   "modules": {
@@ -33,7 +33,7 @@
     "_rill.parts": "a1a91a59d3245a1c0666c68f56f44e453ddd88f7f7b42076d571d66dadafe00d",
     "_rill.parts.arithmetic": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "_rill.parts.arithmetic.joined": "fecba62f5ec40a3769abaa1ebe779297706a3a33cee849e1351ab2d86f386c43",
-    "_rill.parts.arithmetic.vector_ops": "b7d71052373a69516993003596331e94f867cc24ca8cd1cd7cfa3897d956dd4d",
+    "_rill.parts.arithmetic.vector_ops": "fd2afe8a8c3ec9ee9629f5c756fe96cd4c52ffb08fa22db958e2d48641ef92cf",
     "_rill.parts.matrices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "_rill.parts.matrices.joined": "6056c07112ce14a7f309aa41013f6a50523412cf53a235de438002cab8c01fba",
     "_rill.parts.matrices.matrices": "4d0cddb35816d5cd808bd71c1f5c140a110c996245fda056428ed0b37ec66231",
