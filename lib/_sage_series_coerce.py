@@ -1320,6 +1320,14 @@ def converted(x, R, prec):
         1 + y*x + y^2*x^2 + y^3*x^3 + O(x^4)
         sage: 1/PowerSeriesRing(Zmod(6)['z'], 'y').gen()
         y^-1
+
+    A Laurent series that is cut off is a power series over the same coefficients, in the same variable::
+
+        sage: z = LaurentSeriesRing(QQ, 'z').gen(); QQ[['z']](1 + z + O(z^3)), 1 + z + O(z^3) in QQ[['z']]
+        (1 + z + O(z^3), False)
+        sage: try: QQ[['x']](1 + z + O(z^3))
+        ....: except TypeError: print("TypeError")
+        TypeError
     """
     if _s._symbolic_base(R._base):
         r = _series_of_symbols(x, R) if type(x) is _s.Series else _polynomial_over_symbols(x, R)
@@ -1384,7 +1392,8 @@ def converted(x, R, prec):
         own = _s._same_ring(u._R, B) and u._R._dp == B._dp
         e = R._element(u if own else _s.Series(u._R, 0, u._c, None), None)
         r = _s.Series(R, e._v + x._v, e._c, None if own or x._prec is None else x._prec)
-    elif x._prec is not None and not any(_s._series_base(T) for T in _under(B)):
+    elif x._prec is not None and not any(_s._series_base(T) for T in _under(B)) and not (P._name == R._name and _s._same_ring(P._base, B)):
+        # (L(1 + x + O(x^3)) goes to the power series over the same coefficients in the same variable, and to no others)
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     return r if r is None or prec is None else r.add_bigoh(prec)
 
