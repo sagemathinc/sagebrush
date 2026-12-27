@@ -280,7 +280,7 @@ async function migrate(w: Workspace) {
         }
         await writeState(w, { pass: { start: gen, at: "", work: false } });
         return false;
-      });
+      }, undefined, { quiet: true }); // (no file of its changed here: no witness to write)
       if (done) return said(w, { done: true });
     } else {
       await writeState(w, s);

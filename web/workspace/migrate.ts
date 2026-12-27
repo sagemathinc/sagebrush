@@ -52,6 +52,8 @@ export function migrate(w: Workspace, storage: KeyValue, opts: { proceed?: () =>
   // (a quarantined workspace is written by nothing, this included, until the person decides: design/workspace-durability.md A.3)
   if (w.quarantined) return Promise.resolve({ boards: 0, copies: 0, unreadable: [], notebooks: 0, files: 0, recovered: 0, missing: 0 });
   const old: OldBytes[] = [];
+  // (its witness only where something was brought in: a first visit has none until its first save)
+  const how = { quiet: true, publish: false };
   return w.locked(async () => {
     if (opts.proceed && !opts.proceed()) return { boards: 0, copies: 0, unreadable: [], notebooks: 0, files: 0, recovered: 0, missing: 0 };
     // (a reset's purge not finished: nothing brought in until it is, in the background; the next migrate brings in what's left)
@@ -69,8 +71,9 @@ export function migrate(w: Workspace, storage: KeyValue, opts: { proceed?: () =>
       else throw e;
     }
     if (first) await inTx(w.ws, "meta", "readwrite", async (tx) => { tx.objectStore("meta").put(Date.now(), "migrated"); });
+    how.publish = r.boards + r.copies + r.notebooks + r.recovered + r.missing > 0;
     return r;
-  }).then((r) => adoptOld(w, old, r));
+  }, undefined, how).then((r) => adoptOld(w, old, r));
 }
 
 /** The old-way bytes reconcile found no entry for (`old`), adopted one at a time, each read and hashed holding
