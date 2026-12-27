@@ -222,7 +222,7 @@
   "owner": "Sage plotting",
   "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
  },
- "lib/sage_plot.py :: _sampled :: good[first:end] = _balance(f, good[first:end], depth, limit) #0": {
+ "lib/sage_plot.py :: _sampled :: good[first:end] = _balance(f, good[first:end], limit) #0": {
   "class": "none",
   "owner": "Sage plotting",
   "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."

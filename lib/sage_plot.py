@@ -1016,73 +1016,84 @@ def _equation_roots(eq):
     return out
 
 
-def _balance(f, part, depth, tolerance):
+def _balance(f, part, tolerance):
     """Move samples of a piece that ends at a cut to where its chords miss the
     function most, as beside a pole: the values grow there without bound.
     The rest of the piece stays fine: a chord may miss by four times the
-    tolerance, by a thousandth of the value or by as much as before there."""
+    tolerance, by a thousandth of the value or by as much as before there.
+    It ends when no chord misses by 1/10000 of the height of the piece, less
+    than a picture shows, and calls f at most six times for each sample, or
+    1500 times where the samples are few."""
     # On a quadratic arc the midpoint deviation scales as width squared.
     # Equal shares of its square root give approximately equal errors.
     if len(part) < 3:
         return part
+    from bisect import bisect_right
 
-    def deviations(points):
-        errors = []
-        for (a, _, u), (b, _, v) in zip(points, points[1:]):
-            w = f(a + (b - a) * 0.5)
-            errors.append(_chord_error(u, v, w, 0.5))
-        return errors
+    def deviation(a, u, b, v):
+        return _chord_error(u, v, f(a + (b - a) * 0.5), 0.5)
+
+    starts = [a for a, _, _ in part]
+    errors = before = [deviation(a, u, b, v) for (a, _, u), (b, _, v) in zip(part, part[1:])]
+    worst = max(errors)
+    heights = [v for _, _, v in part]
+    enough = max(tolerance, 1e-4 * (max(heights) - min(heights)))
+    calls = max(5 * len(part), 1500)
+
+    # (a move is refused, if at all, by a chord far from the pole: those are looked at first)
+    pole_first = errors.index(worst) < len(errors) // 2
 
     def moved(weights):
+        """The piece with its samples at equal shares of the weights and what
+        its chords miss by, or None at the first that misses by too much."""
+        nonlocal calls
         step = sum(weights) / len(weights)
-        start = 0
-        j = 0
-        candidate = [part[0]]
+        start = j = 0
+        places = [part[0][0]]
         for i in range(1, len(weights)):
             target = i * step
             while j + 1 < len(weights) and start + weights[j] < target:
                 start += weights[j]
                 j += 1
-            a, b = part[j][0], part[j + 1][0]
-            t = a + (b - a) * ((target - start) / weights[j])
-            v = f(t)
-            if v is None or not candidate[-1][0] < t < part[-1][0]:
+            t = part[j][0] + (part[j + 1][0] - part[j][0]) * ((target - start) / weights[j])
+            if not places[-1] < t < part[-1][0]:
                 return None
-            candidate.append((t, t, v))
-        candidate.append(part[-1])
-        return candidate
-
-    def fine(points, after):
-        k = 0
-        for (a, _, u), (b, _, v), error in zip(points, points[1:], after):
-            while first[k + 1][0] <= a:
-                k += 1
+            places.append(t)
+        places.append(part[-1][0])
+        values = [part[0][2]] + [None] * (len(places) - 2) + [part[-1][2]]
+        missed = [0.0] * len(weights)
+        for i in reversed(range(len(weights))) if pole_first else range(len(weights)):
+            if calls < 2:
+                return None
+            n = i if pole_first else i + 1
+            if values[n] is None:
+                calls -= 1
+                values[n] = f(places[n])
+                if values[n] is None:
+                    return None
+            a, b, u, v = places[i], places[i + 1], values[i], values[i + 1]
+            calls -= 1
+            error = deviation(a, u, b, v)
+            k = bisect_right(starts, a) - 1
             allowed = max(4 * tolerance, 1e-3 * min(abs(u), abs(v)), before[k])
-            i = k + 1
-            while error > allowed and first[i][0] < b:
-                allowed = max(allowed, before[i])
-                i += 1
-            if error > allowed:
-                return False
-        return True
+            while error > allowed and starts[k + 1] < b:
+                k += 1
+                allowed = max(allowed, before[k])
+            if error > allowed or error >= worst:
+                return None
+            missed[i] = error
+        return list(zip(places, places, values)), missed
 
-    errors = before = deviations(part)
-    first = part
-    for _ in range(depth):
-        worst = max(errors)
-        if not math.isfinite(worst) or worst <= max(tolerance, 0):
-            break
-        unit = sum(map(math.sqrt, errors)) / len(errors)
-        for floor in (0.25, 0.5, 1, 2, 4):
-            candidate = moved([max(math.sqrt(e), unit * floor) if floor < 1 else math.sqrt(e) + unit * floor for e in errors])
-            if candidate is None:
-                return part
-            after = deviations(candidate)
-            if max(after) < worst and fine(candidate, after):
-                part, errors = candidate, after
-                break
+    floors = [0.25, 0.5, 1, 2, 4]
+    while floors and math.isfinite(worst) and worst > enough:
+        roots = [math.sqrt(e) for e in errors]
+        unit = sum(roots) / len(roots)
+        found = moved([max(e, unit * floors[0]) if floors[0] < 1 else e + unit * floors[0] for e in roots])
+        if found is None:
+            floors.pop(0)
         else:
-            break
+            part, errors = found
+            worst = max(errors)
     return part
 
 
@@ -1150,7 +1161,7 @@ def _sampled(f, a, b, p, log=False):
         first = 0
         limit = tolerance * (b - a) / (count - 1)
         for end in sorted({bisect_left(starts, c) for c in cuts} | {len(good)}):
-            good[first:end] = _balance(f, good[first:end], depth, limit)
+            good[first:end] = _balance(f, good[first:end], limit)
             first = end
     return good, cuts, {parameter(t) for t in extra}
 
