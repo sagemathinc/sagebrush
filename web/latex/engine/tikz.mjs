@@ -196,6 +196,15 @@ function defineColor(model, spec) {
   return null;
 }
 export function colorRgb(spec, docColors = {}) {
+  const c = mixed(spec, docColors);
+  return c && "rgb(" + toModel(c, "rgb").map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255)).join(",") + ")";
+}
+// (a \colorlet's colour, unrounded and in its model, as defineColor gives one)
+const letColor = (spec, docColors) => { const c = mixed(spec, docColors); return c && (c.m === "rgb" ? "rgb(" + c.v.map((x) => +(x * 255).toFixed(4)) : c.m + "(" + c.v.map((x) => +x.toFixed(6))) + ")"; };
+// (a colour of the document's: \definecolor's model and spec, or a \colorlet's mix and the colours it names, as they were)
+const specColor = ([model, spec, from]) => model === "let" ? letColor(spec, Object.fromEntries(Object.entries(from).map(([k, v]) => [k, specColor(v)]))) : defineColor(model, spec);
+// (the mix itself, {m: its model, v: its values}, or null)
+function mixed(spec, docColors) {
   const parts = String(spec).trim().split("!").map((x) => x.trim());
   // (each colour with its model, xcolor's: its grays in gray, cyan, magenta, yellow and olive in cmyk, the rest rgb)
   const base = (name) => {
@@ -218,7 +227,7 @@ export function colorRgb(spec, docColors = {}) {
     const m = c.m === "gray" ? other.m : c.m, a = toModel(c, m), b = toModel(other, m);
     c = { m, v: a.map((x, q) => (x * pct) / 100 + b[q] * (1 - pct / 100)) };
   }
-  return "rgb(" + toModel(c, "rgb").map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255)).join(",") + ")";
+  return c;
 }
 // (a document colour as the renderer keeps it, "rgb(r,g,b)" or "#rrggbb", as [0..1] components)
 // (a path that is one rectangle on the axes, as its region [x0, y0, x1, y1], or null: moves, then straight lines only,
@@ -297,7 +306,7 @@ class Picture {
   get colors() {
     if (!this._colors) {
       this._colors = Object.assign(Object.create(null), this.R?.colors || {});
-      for (const [n, [model, spec]] of Object.entries(this.R?.colorSpecs || {})) { const c = defineColor(model, spec); if (c) this._colors[n] = c; }
+      for (const [n, spec] of Object.entries(this.R?.colorSpecs || {})) { const c = specColor(spec); if (c) this._colors[n] = c; }
     }
     return this._colors;
   }
@@ -387,6 +396,9 @@ class Picture {
     return out;
   }
   option(o, st, depth) {
+    // (an arrow whose tips have options, -{Latex[length=2mm]}: their = isn't the option's)
+    const tips = o.includes("{") && !/^[^{]*=/.test(o) && arrowSpec(o);
+    if (tips) { st.arrows = this.arrows(tips); return; }
     const eq = o.indexOf("=");
     const key = (eq < 0 ? o : o.slice(0, eq)).trim(), val = eq < 0 ? null : unbrace(o.slice(eq + 1));
     // a style's definition
@@ -622,6 +634,11 @@ class Picture {
         if (!nm || nm.includes("!") || !c) fail("a \\definecolor the preview doesn't draw: {" + nm + "}{" + a[1].v.trim() + "}");
         this.colors[nm] = c;
         i += 3;
+      } else if (name === "colorlet") {
+        const a = toks.slice(i, i + 2), nm = a[0]?.v?.trim(), c = a.length === 2 && a.every((t) => t.t === "g") ? letColor(a[1].v, this.colors) : null;
+        if (!nm || nm.includes("!") || !c) fail("a \\colorlet the preview doesn't draw");
+        this.colors[nm] = c;
+        i += 2;
       } else if (name === "matrix" || name === "pic" || name === "graph") {
         fail("\\" + name + " isn't drawn by the preview yet");
       } else if (name === "foreach") {

@@ -516,7 +516,7 @@ const GOBBLE = { index: [0, 1], glossary: [0, 1], markboth: [0, 2], markright: [
   DeclareGraphicsRule: [0, 4], lstdefinelanguage: [1, 1], lstdefinestyle: [0, 2], geometry: [0, 1], pgfplotsset: [0, 1],
   sisetup: [0, 1], captionsetup: [1, 1], setlist: [1, 1], newgeometry: [0, 1], titleformat: [1, 5], titlespacing: [0, 4], fancyhead: [1, 1], fancyfoot: [1, 1],
   fancyhf: [0, 1], linespread: [0, 1], setstretch: [0, 1], enlargethispage: [0, 1], includeonly: [0, 1], newsavebox: [0, 1], allowdisplaybreaks: [1, 0], restylefloat: [0, 1],
-  floatstyle: [0, 1], newfloat: [1, 3], floatname: [0, 2], DeclareUnicodeCharacter: [0, 2], colorlet: [0, 2], pdfbookmark: [1, 2],
+  floatstyle: [0, 1], newfloat: [1, 3], floatname: [0, 2], DeclareUnicodeCharacter: [0, 2], pdfbookmark: [1, 2],
   bookmark: [1, 1], urlstyle: [0, 1], newtheoremstyle: [0, 9], crefname: [0, 3], Crefname: [0, 3], includepdf: [1, 1], printbibliography: [1, 0], addbibresource: [1, 1],
   usetheme: [1, 1], usecolortheme: [1, 1], usefonttheme: [1, 1], useinnertheme: [1, 1], useoutertheme: [1, 1], setbeamertemplate: [0, 2],
   setbeamercolor: [0, 2], setbeamerfont: [0, 2], setbeamersize: [0, 1], setbeamercovered: [0, 1], titlegraphic: [0, 1], logo: [0, 1],
@@ -887,7 +887,17 @@ class Renderer {
     }
     return s;
   }
+  // (the document's own colours, xcolor's mixes and colours by their model, which KaTeX doesn't know, as the #rrggbb it does)
+  mathColors(src) {
+    const hex = (g, m) => { const n = g.trim().slice(1, -1).trim(), c = m || n.includes("!") || Object.hasOwn(this.colors, n) ? rgbOf(this.colorOf(n, m)) : null; return c && "{#" + c.map((x) => (x + 256).toString(16).slice(1)).join("") + "}"; };
+    // (\fcolorbox has two colours; what follows another's is its text)
+    return src.replace(/(\\(?:(?:text)?color|(f?)colorbox))\s*(?:\[(\w+)\]\s*)?(\{[^{}]+\})(\s*\{[^{}]+\})?/g, (all, cs, f, m, a, b = "") => {
+      const x = hex(a, m), y = f && b ? hex(b, m) : b;
+      return m ? (x && y !== null ? cs + x + y : all) : cs + (x ?? a) + (y ?? b);
+    });
+  }
   math(src, display) {
+    if (src.includes("color")) src = this.mathColors(src);
     // (amsthm's \qedhere: in a proof, the end-of-proof symbol here, and not again at the proof's end. In a display, KaTeX's
     //  \tag* where it stands, so the symbol is at the right of the very row it is in (an align*'s first, or last, as
     //  amsthm places it); in a display already numbered or tagged, which can't take a second tag, the symbol stays at the
@@ -2443,6 +2453,18 @@ const CMDS = {
   // (TikZ's styles for the document's pictures, kept for tikz.mjs; at most TIKZ_LIMITS.TIKZSET bytes of them, in UTF-8)
   tikzset: function (nodes, i) { const [a, j] = this.arg(nodes, i); const t = this.tikzStr(a); const n = (this.tikzStyles ? this.tikzBytes + 1 : 0) + utf8Len(t); if (n <= TIKZ_LIMITS.TIKZSET) { this.tikzStyles = (this.tikzStyles ? this.tikzStyles + "," : "") + t; this.tikzBytes = n; } else this.problem("not-rendered", "\\tikzset past " + TIKZ_LIMITS.TIKZSET / 1024 + " KiB"); return j; },
   definecolor: function (nodes, i) { const [a, j] = this.arg(nodes, i); const [m, j2] = this.arg(nodes, j); const [v, j3] = this.arg(nodes, j2); const n = this.str(a).trim(), spec = [this.str(m).trim(), this.str(v)], c = this.parseColor(...spec); if (c) { this.colors[n] = c; this.colorSpecs[n] = spec; } return j3; },
+  // (xcolor's \colorlet{name}{colour or mix}: the colour as it is here, a later \definecolor of the other aside. Its spec
+  //  for the figures, which mix in the colours' own models: the mix with the specs of what it names; past 64 of those
+  //  one inside another, the colour itself. One the preview can't read, the current colour "." or in a model asked for, is unknown)
+  colorlet: function (nodes, i) {
+    const [, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0), [m, j2] = this.opt(nodes, j), [b, j3] = this.arg(nodes, j2);
+    const n = this.str(a).trim(), v = this.str(b).trim(), S = this.colorSpecs, c = m ? null : this.colorOf(v, null), from = {}; let size = 1;
+    delete this.colors[n];
+    if (c) { this.colors[n] = c; for (const k of v.split("!")) { const x = k.trim(); if (Object.hasOwn(S, x)) { from[x] = S[x]; size += S[x][3] ?? 1; } } }
+    const s = !c ? null : Object.hasOwn(S, v) ? S[v] : size > 64 ? ["RGB", rgbOf(c)?.join()] : ["let", v, from, size];
+    if (s) S[n] = s; else delete S[n];
+    return j3;
+  },
   ...Object.fromEntries(Object.entries(NAMES).map(([k, v]) => [k + "name", function (nodes, i, ctx, flow) { flow.text(v, ctx.st); return i; }])),
   // (\addcontentsline{toc}{section}{..}: a line of the contents, or of the list of figures (lof) or tables (lot), its number a \numberline's)
   newtheorem: function (nodes, i, ctx) {
