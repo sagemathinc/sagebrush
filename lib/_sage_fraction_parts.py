@@ -158,6 +158,13 @@ def _fraction_parts(e, top=True):
         g = _m.gcd(p, q)
         return (a, b) if g in (0, 1) else (product([a, _expr(_Fraction(1, g))]), product([b, _expr(_Fraction(1, g))]))
 
+    def primitive(f):
+        # (g, h) with f = g*h for an integer g: no common factor in the numbers of h, and the first of them positive
+        g = int(_leading(f))
+        if f._s[:1] == "A" and _re.match(r"\s*-(?!I\b)", str(f)):
+            g = -g  # (1 - x is -1 times x - 1)
+        return (1, f) if g in (0, 1) else (g, (f * _expr(_Fraction(1, g))).expand())
+
     def factors(d):
         # (the integer c, {f: k}) with d = c times the product of the f^k
         c, fs = 1, {}
@@ -165,11 +172,8 @@ def _fraction_parts(e, top=True):
             k, op = 1, f._op()
             if op[0] == "pow" and _re.match(r"n\d+/1;$", op[2]):
                 f, k = Expression(op[1]), int(_py_number(op[2]))
-            g = int(_leading(f))
-            if f._s[:1] == "A" and _re.match(r"\s*-(?!I\b)", str(f)):
-                g = -g  # (1 - x is -1 times x - 1)
-            if g not in (0, 1):
-                c, f = c * g ** k, (f * _expr(_Fraction(1, g))).expand()
+            g, f = primitive(f)
+            c *= g ** k
             if f._s != one._s:
                 fs[f._s] = fs.get(f._s, 0) + k
         return c, fs
@@ -261,19 +265,27 @@ def _fraction_parts(e, top=True):
             return over_symbols(op[1], table) ** Expression(op[2])
         return table.setdefault(s, Expression(_sym_s("_t%d" % len(table))))
 
+    def weight(s):
+        # the sum of the degrees of the polynomial s (of its images) in its variables
+        return sum(max(len(images.of(s, v)) - 1, 0) for v in sorted(images.kernels(s)))
+
     def cancelled(t, f):
-        # (p, q) with t/f = p/q in lowest terms, or None if nothing cancels
+        # (p, q) with t/f = p/q and q of a smaller weight than f, or None if nothing cancels
         table = {}
         a, b = over_symbols(t._s, table), over_symbols(f._s, table)
+        (g, h), (k, l) = primitive(a.expand()), primitive(b.expand())
+        if h._s == l._s and k in (1, -1):
+            return _expr(g * k), one
         r = (a / b).simplify_rational()
         if r._op()[0] == "add":
             r = _one("numerator", r._s) / _one("denominator", r._s)
         p, q = parts(r, False)
-        if q._s == b._s:
-            return None
         back = [u for s, w in table.items() for u in (w._s, s)]
         p, q = (_one("subs", w._s, *back) if back else w for w in (p, q))
-        return p, q
+        try:
+            return (p, q) if weight(q._s) < weight(f._s) else None
+        except OverflowError:
+            return None
 
     def lowest(n, c, fs, alone=()):
         # n over c times the product of the f^k, without what a factor of n and an f have in common; alone are the f
@@ -286,6 +298,7 @@ def _fraction_parts(e, top=True):
         for t in n.operands() if n._s[:1] == "M" else [n]:
             op = t._op()
             above.append([Expression(op[1]), int(_py_number(op[2]))] if op[0] == "pow" and _re.match(r"n\d+/1;$", op[2]) else [t, 1])
+        # (this ends: each step takes a copy of an f away, and at most puts one of smaller weight in its place)
         below = [[Expression(f), k] for f, k in reversed(ordered(fs))]
         out = []
         while below:

@@ -151,9 +151,12 @@ def symbolic_parts(e):
                 return held(e)
             n, p = int(m[1]), parts(args[0])
             out = p
-            for _ in range(abs(n) - 1):
-                out = times(out, p)
-            out = tuple(t.expand() for t in out) if abs(n) > 1 else out
+            if abs(n) > 1:
+                # (the binomial formula: of (a + b*I)^n the terms with an even power of b, and with an odd one)
+                out = [zero, zero]
+                for j in range(abs(n) + 1):
+                    out[j % 2] += (-1) ** (j // 2) * _comb(abs(n), j) * p[0] ** (abs(n) - j) * p[1] ** j
+                out = tuple(t.expand() for t in out)
             if n > 0:
                 return out
             size = (p[0] ** 2 + p[1] ** 2) ** -n
