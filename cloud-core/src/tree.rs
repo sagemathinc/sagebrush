@@ -378,8 +378,10 @@ impl Repo {
                 out.extend_from_within(at.clone());
                 continue;
             }
+            // Stop the range at the first chunk we can copy from the output.
+            let following = ids[i + 1..].iter().take_while(|id| !had.contains_key(*id));
             let part = cache
-                .next(&self.key, &self.index, fetch, Kind::Data, &ids[i..])
+                .next(&self.key, &self.index, fetch, Kind::Data, id, following)
                 .await?;
             if out.len() + part.len() > size as usize {
                 return Err(CorruptBlob);

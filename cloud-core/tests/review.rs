@@ -1168,6 +1168,65 @@ fn missing_delete_never_widens_a_replacement() {
     );
 }
 
+// One pack, ten different 1 MiB chunks in order. A range for a new chunk should
+// stop where a suffix we have already copied begins.
+#[test]
+fn overlapping_pack_ranges() {
+    const MIB: usize = 1 << 20;
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let mut core = Repo::new(Key::create().unwrap().0);
+    let ordered = pattern(10 * MIB, 42);
+    // [9], [8, 9], [7, 8, 9], …, [0, …, 9]: 55 MiB from 10 MiB.
+    let mut suffixes = Vec::with_capacity(55 * MIB);
+    for i in (0..10).rev() {
+        suffixes.extend_from_slice(&ordered[i * MIB..]);
+    }
+    let tail_first = [&ordered[9 * MIB..], &ordered].concat();
+    let mut fetch = async |key: String| disk(root, &key);
+    let staged = run(core.edit(
+        None,
+        vec![
+            change("ordered", Some(ordered.clone())),
+            change("suffixes", Some(suffixes.clone())),
+            change("tail-first", Some(tail_first.clone())),
+        ],
+        "",
+        1,
+        &mut fetch,
+    ));
+    save(root, &staged);
+    run(core.load_index(staged.index.clone(), &mut fetch));
+    // Count the bytes returned for the file's pack, apart from the directory tree.
+    let pack = &staged
+        .objects
+        .iter()
+        .find(|o| o.bytes.len() >= ordered.len())
+        .unwrap()
+        .key;
+    let read = |path: &str, expected: &[u8]| {
+        let mut sizes = Vec::new();
+        let mut fetch = async |key: String| {
+            let bytes = disk(root, &key)?;
+            if key.split('#').next() == Some(pack.as_str()) {
+                sizes.push(bytes.len());
+            }
+            Ok(bytes)
+        };
+        assert!(run(core.read(&staged.snapshot, path, &mut fetch)) == expected);
+        sizes
+    };
+    let once = read("ordered", &ordered);
+    assert_eq!(once.len(), 1);
+    let repeated = read("suffixes", &suffixes);
+    assert_eq!(repeated.iter().sum::<usize>(), once[0], "{repeated:?}");
+    // Chunk 9 first, then all nine new neighbours together without 9 again.
+    assert_eq!(
+        read("tail-first", &tail_first),
+        [once[0] / 10, once[0] * 9 / 10]
+    );
+}
+
 // Of a large pack only what is asked for is fetched, and it is believed no more than a whole one.
 #[test]
 fn ranges_of_a_large_pack() {

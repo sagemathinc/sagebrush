@@ -309,25 +309,27 @@ impl Cache {
         kind: Kind,
         id: &str,
     ) -> Result<Vec<u8>> {
-        self.next(key, index, fetch, kind, &[id.into()]).await
+        self.next(key, index, fetch, kind, id, std::iter::empty())
+            .await
     }
 
-    /// The first of these blobs, which are asked for in turn: those that follow it in its pack come with it.
-    pub async fn next(
+    /// Fetch this blob and its consecutive neighbours that the caller still needs.
+    pub async fn next<'a>(
         &mut self,
         key: &Key,
         index: &Index,
         fetch: &mut impl Fetch,
         kind: Kind,
-        ids: &[String],
+        id: &str,
+        following: impl Iterator<Item = &'a String>,
     ) -> Result<Vec<u8>> {
-        let find = |id: &String| {
+        let find = |id: &str| {
             if !valid_id(id) {
                 return Err(CorruptBlob);
             }
-            index.entries.get(&(kind, id.clone())).ok_or(MissingBlob)
+            index.entries.get(&(kind, id.to_owned())).ok_or(MissingBlob)
         };
-        let (pack, blob) = find(ids.first().ok_or(MissingBlob)?)?;
+        let (pack, blob) = find(id)?;
         if let Some(p) = self.packs.iter().find(|p| p.id == *pack) {
             return p.get(key, blob);
         }
@@ -352,7 +354,7 @@ impl Cache {
         let mut sealed = self.range.as_ref().and_then(cut);
         if sealed.is_none() {
             let mut last = end;
-            for id in &ids[1..] {
+            for id in following {
                 let (p, b) = find(id)?;
                 if p != pack || b.offset != last {
                     break;
