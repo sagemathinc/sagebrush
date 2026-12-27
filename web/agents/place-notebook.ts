@@ -335,7 +335,7 @@ export function mountPlaceNotebook(o: {
     merged = null;
     chrome.fileChanged();
     // (TimeTravel: what changed in the file is a version of its own, else the next one made here would be without it)
-    try { chrome.record(d, docOf(good), { elsewhere: true }); } catch {}
+    try { chrome.record(d, reloading ? "head" : docOf(good), { elsewhere: true }); } catch (e) { console.warn("history:", e); }
     if (reloading) { reloading = false; comp.adopt({ ...d, rev: ++rev }); }
     else remote?.({ ...d, rev: ++rev });
     shownText = now();

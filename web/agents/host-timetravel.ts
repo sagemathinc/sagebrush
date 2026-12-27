@@ -9,9 +9,11 @@ import { carry, kindOf, type Side } from "../workspace/tt-carry";
 import { hostTimeTravel, type HostPlace } from "../workspace/tt-host";
 import { Notes } from "../workspace/tt-notes";
 import { newId } from "../workspace/tt-logs";
-import { historiesUnder, IdbPatchStore, renameHistories } from "../notebook/stores.js";
+import { IdbPatchStore } from "../notebook/stores.js";
 import { HISTORIES, linesBy, snapBy } from "../workspace/tt-here";
+import { sameAccount } from "../workspace/signed-in";
 import { TtSender } from "../workspace/tt-sender";
+import { ours } from "../workspace/tt-whose";
 import type { Line } from "../workspace/tt-logs";
 import { versionLine, type Env, type TtFile } from "../workspace/tt-store";
 import type { HostConn } from "../workspace/hostlink/host-location";
@@ -30,6 +32,7 @@ async function ownLines(key: string): Promise<Line[]> {
 type One = { place: HostPlace; sender: TtSender; stop(): void };
 export class HostVersions {
   private readonly notes = new Notes();
+  private readonly same = sameAccount();
   private readonly hosts = new Map<string, One>();
   /** the files whose versions are still to go to another volume */
   readonly again: Again;
@@ -41,23 +44,10 @@ export class HostVersions {
   /** This host's from now on, over its connection. Returns what ends it. */
   follow(id: string, conn: HostConn): () => void {
     let over = false, stop = () => {};
-    // (until it's known, nothing kept here of this host's files is sent, and a page that opens one waits)
-    this.owned(id).then(() => { if (!over) stop = this.begin(id, conn); }, (e) => console.warn("history:", e));
+    // (what is kept here of this host's files is this account's by then, and only that is sent)
+    const seen = HISTORIES.map(async (h) => { const db = await h.open(); if (db) await ours(db, `place:machine:${id}:`); });
+    Promise.all(seen).then(() => { if (!over && this.same()) stop = this.begin(id, conn); }, (e) => console.warn("history:", e));
     return () => { over = true; stop(); };
-  }
-  /** What is kept here of a host's files is whoever's hosts these are. Another account's, who had the same host here before and
-   *  signed out, is set aside: it isn't shown, and doesn't go to the host, until they have it here again. */
-  private owned(id: string): Promise<void> {
-    const of = `place:machine:${id}:`, aside = (who: string) => `was:${who}:${of}`, me = this.account;
-    // (never over versions that are there)
-    const move = async (from: string, to: string) => { for (const h of HISTORIES) { const db = await h.open(); if (db) await renameHistories(db, from, to, new Set((await historiesUnder(db, to)).map((k) => from + k.slice(to.length)))); } };
-    const go = async () => {
-      const was = await this.notes.get<string>("owner", id, "");
-      if (was && was !== me) await move(of, aside(was));
-      if (was !== me) await this.notes.put("owner", id, "", me);
-      if (me) await move(aside(me), of);
-    };
-    return navigator.locks ? navigator.locks.request(`sagebrush-tt-owner ${id}`, go) : go();
   }
   private begin(id: string, conn: HostConn): () => void {
     this.hosts.get(id)?.stop();

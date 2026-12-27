@@ -42,13 +42,15 @@ export let H = startHost({ ...hostOpts, port: 0 });
 export async function hostAgain(meanwhile = () => {}) { const port = H.transport.loopbackPort; H.stop(); await meanwhile(); H = startHost({ ...hostOpts, port }); }
 const LOC = `machine:${H.transport.keys.id}`;
 
-/** The page, paired with the host, and what a suite does with it. `other`: in another browser, with nothing of the first one's. */
+/** The page, paired with the host, and what a suite does with it. `other`: in another browser, with nothing of the first one's;
+ *  "tab": in another tab of the first one. */
 export async function openPage(other = false) {
   const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   let page = targets.find((t) => t.type === "page");
-  if (other) {
+  if (other === "tab") page = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json());
+  else if (other) {
     const all = new WebSocket((await fetch(`http://127.0.0.1:${cdpPort}/json/version`).then((r) => r.json())).webSocketDebuggerUrl);
     await new Promise((r) => (all.onopen = r));
     const ask = (method, params) => new Promise((r) => { all.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === 1) r(m.result); }; all.send(JSON.stringify({ id: 1, method, params })); });
@@ -148,6 +150,8 @@ export async function openPage(other = false) {
   const bookButton = (t) => `[...(${book}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(t)})`;
   const shut = () => press(`document.querySelector('.win [data-key="close"]')`);
 
+  const made = { ev, seen, until, send, press, key, rename, go, kernels, left, shot, frameCalls, inFrame, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };
+  if (other === "tab") { await go(`${origin}/agents/?editor=plain&speed=20`); await until(`!!document.querySelector("#threads .thost .conn")?.classList.contains("on")`, 30000); return made; }
   await go(`${origin}/agents/?speed=20&setup=1`);
   await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
   await go(`${origin}/agents/?editor=plain&speed=20#${H.transport.pairing().query}`);
@@ -155,7 +159,7 @@ export async function openPage(other = false) {
   await press(`document.querySelector('dialog[open] .sb-yes')`);
   // (paired and connected: New asks where from then on)
   await until(`!document.querySelector("dialog[open]") && !!document.querySelector("#threads .thost .conn")?.classList.contains("on") && /lab box/.test(document.querySelector("#threads")?.innerText)`, 30000);
-  return { ev, seen, until, send, press, key, rename, go, kernels, left, shot, frameCalls, inFrame, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };
+  return made;
 }
 /** Runs a suite: its checks counted, everything ended after. */
 export async function suite(run) {

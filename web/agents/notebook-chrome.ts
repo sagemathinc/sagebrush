@@ -17,6 +17,8 @@ import type { Whole } from "./notebook-whole";
 import { withCellIds } from "../notebook/nbformat.js";
 import { openBoardHistoryDb, openHistoryDb, renameHistories } from "../notebook/stores.js";
 import { Notes } from "../workspace/tt-notes";
+import { sameAccount } from "../workspace/signed-in";
+import { ours } from "../workspace/tt-whose";
 import { type At, finish } from "./moves";
 import { everywhereOn, keptWhere } from "../workspace/tt-on";
 
@@ -60,13 +62,15 @@ async function renamedIn(from: At, to: At, open: Set<string>) {
   // (a whiteboard's are in a database of their own)
   for (const its of [openHistoryDb, openBoardHistoryDb]) {
     const db = await its();
-    if (db) try { await renameHistories(db, historyOf(from.place, from.path), historyOf(to.place, to.path), open); } finally { db.close(); }
+    if (db) try { for (const at of [from, to]) await ours(db, historyOf(at.place, at.path)); await renameHistories(db, historyOf(from.place, from.path), historyOf(to.place, to.path), open); } finally { db.close(); }
   }
 }
 /** Where a place's notebook has its history in this browser. */
 export const historyOf = (place: string, path: string) => `place:${place}:${path}`;
 // (first, those that a page before didn't get to)
 let histories: Promise<void> = finish("histories", (from, to) => renamedIn(from, to, new Set())).catch(() => {});
+/** Before what is kept under `key` is read (tt-whose.ts). */
+export async function ownHistories(key: string): Promise<void> { for (const its of [openHistoryDb, openBoardHistoryDb]) { const db = await its(); if (db) try { await ours(db, key); } finally { db.close(); } } }
 /** done once every rename so far has taken its histories along */
 export const historiesMoved = () => histories;
 /** A file's history, let go as its view closes (`written`: once all of it is): a rename waits for it. */
@@ -97,7 +101,8 @@ export type NotebookChrome = {
   wire(): void;
   /** the file has another name now (`history`: the key its TimeTravel is kept under then) */
   renamed(path: string, address: string | null, history: string | null): void;
-  /** TimeTravel: an edit recorded (doc, its base), and the history opened (after wire) */
+  /** TimeTravel: an edit recorded (doc, its base; "head": the notebook as it is now, whatever was here), and the history opened
+   *  (after wire). `elsewhere`: it was changed where its file is, not in this notebook. */
   record(doc: unknown, base: unknown, meta?: { elsewhere: true }): void;
   startHistory(): void;
   /** its file changed where it is: it may be another one by now, with the same name, whose history is another too */
@@ -481,6 +486,8 @@ export function notebookChrome(o: {
     }
     const go = (i: number) => { const v = all ? all.goTo(Math.max(0, i)) : versions()[Math.max(0, Math.min(versions().length - 1, i))], l = versions(); if (v) at = { time: v.time, end: v.index === l.length - 1 }; draw(); };
     let drawn = "";
+    // (the account has changed, and this page, of the one before, hasn't heard it yet: it adds nothing to a place's)
+    const account = sameAccount(), same = () => !key?.startsWith("place:") || account();
     function draw(toEnd = false) {
       const vs = versions();
       if (toEnd) at = null;
@@ -552,8 +559,9 @@ export function notebookChrome(o: {
           const [hmod, db] = await Promise.all([import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href), mod.openHistoryDb()]);
           await histories;
           if (!main) await o.another?.(at);
-          if (!alive) return;
+          if (!alive || !same()) return;
           if (!db) { why = "TimeTravel needs this browser's storage, which is not available here."; return; }
+          await ours(db, at);
           const hh = new hmod.NotebookHistory((store = new mod.IdbPatchStore(db, at)));
           await hh.init();
           // (as the notebook page's own: web/page/session.ts startHistory)
@@ -592,7 +600,10 @@ export function notebookChrome(o: {
         show(false);
         begun = this.open();
       },
-      record(doc: any, base: any, meta?: { elsewhere: true }) { if (!base) return; if (h && !asking) h.record(doc, base, meta); else queue.push({ doc, base, meta }); },
+      record(doc: any, base: any, meta?: { elsewhere: true }) {
+        if (!base || !same()) return;
+        if (h && !asking) h.record(doc, base === "head" ? h.docOfHead() : base, meta); else queue.push({ doc, base, meta });
+      },
       close() { all?.close(); all = null; off?.(); if (!theirs) try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
     };
   }

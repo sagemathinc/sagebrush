@@ -3,7 +3,7 @@
 import { moreButton, textHistory, type TextHistory, type TextHistoryOptions } from "../../timetravel/text-history";
 import { ownHistory } from "../../timetravel/own-files";
 import type { FileLocation } from "../../workspace/locations";
-import { historiesMoved, historyOf, historyLeft } from "../notebook-chrome";
+import { historiesMoved, historyOf, historyLeft, ownHistories } from "../notebook-chrome";
 import { toast } from "./dom";
 import { previewIn } from "./files";
 import { driveHas } from "./host-drive";
@@ -25,7 +25,7 @@ export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: stri
   return {
     another: (leave) => anotherFile(key(), leave),
     saved: (open) => { const id = loc.id.startsWith("machine:") ? loc.id.slice("machine:".length) : "", abs = id && driveHas(id, path); if (abs && open) openVersions(id, abs); return abs ? "In this host's saved folder: earlier versions…" : null; },
-    key,
+    key: async () => { await ownHistories(key()); return key(); },
     ready: async () => { await known; await historiesMoved(); await anotherFile(key()); },
     // (a host tells of its files and of its chats each by itself: the file's change may be heard of first)
     who: async () => {

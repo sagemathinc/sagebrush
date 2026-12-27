@@ -133,6 +133,19 @@ export function accountStill(who: string, asked: number): boolean {
 export function awayFrom(who: string, at: number | null): boolean {
   return turns().some((t) => t.who !== "" && t.who !== who && (at === null || (at >= t.from && at <= (t.to ?? Infinity))));
 }
+/** The accounts that were, or may have been, signed in here at `at`. */
+export const inHereAt = (at: number): string[] => [...new Set(turns().filter((t) => t.who !== "" && at >= t.from && at <= (t.to ?? Infinity)).map((t) => t.who))];
+/** The localStorage key with the id of the account this browser's hosts are of: the last one seen signed in here
+ *  (hostlink/sign-out.ts, which keeps it). */
+export const OWNER_KEY = "sb-hosts-owner";
+/** The id of the account this browser's hosts are of, as last known. */
+export const ownerNow = (): string | null => get(OWNER_KEY);
+/** Asked later: whether what is open since now is still that account's (one signed in since, where nobody was, goes on with it;
+ *  a sign-out alone changes nothing). Another tab may have let another one in before this one hears it. */
+export function sameAccount(): () => boolean {
+  let whose = ownerNow();
+  return () => { const now = ownerNow(), other = !!now && !!whose && now !== whose; if (!other) whose = now ?? whose; return !other; };
+}
 /** `who`'s changes are all in Cloud, as of `before`: the other accounts' turns that ended by then are forgotten. */
 export function forgetAway(who: string, before: number) {
   const all = turns(), kept = all.filter((t) => t.who === "" || t.who === who || t.to === null || t.to >= before);
