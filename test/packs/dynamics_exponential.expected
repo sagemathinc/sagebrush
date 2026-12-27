@@ -29,4 +29,13 @@ float64 1.220403294e+39 float64 float64 complex128 complex128
 csr_array csr (400, 1)
 True
 a small entry 7.357588823e-05
+cancelling 5 1 1 | 1 1 | 1 1 | 1 1 | 148.413159103 -146.413159103
+cancelling 20 1 1 | 1 1 | 1 1 | 1 1 | 485165195.41 -485165193.41
+cancelling 30 1 1 | 1 1 | 1 1 | 1 1 | 1.06864745815e+13 -1.06864745815e+13
+cancelling 50 1 1 | 1 1 | 1 1 | 1 1 | 5.18470552859e+21 -5.18470552859e+21
+cancelling 200 1 1 | 1 1 | 1 1 | 1 1 | 7.22597376813e+86 -7.22597376813e+86
+cancelling 720 1 1 | 1 1 | 1 1 | 1 1 | inf -inf
+rows of sum 0 True
+a small part left 1.01660892717e+20 0.367879441171
+a large one LostByRounding
 refused after the start: 0

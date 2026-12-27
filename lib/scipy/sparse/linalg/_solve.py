@@ -1,5 +1,8 @@
 """Iterative solvers apply the operator directly. Direct operations densify."""
 
+from math import inf, isqrt, ldexp
+from operator import add, mul
+
 import numpy as np
 from scipy import linalg
 from _numpy import _admit_work
@@ -254,9 +257,8 @@ def _parts(x):
 def _exponential_times(a, b, y, expm):
     """e^a b for a finite real a, where the plain product y = expm(a) @ b isn't finite though e^a b may be: e^a can be too
     large for a float where b is small or doesn't reach the large entries.  An entry that is itself too large is an infinity
-    of its sign.  y if that can't be computed (e^(a/64) is too large too)."""
-    if np.isfinite(y).all() or not (np.isfinite(a).all() and np.isfinite(b).all()):
-        return y
+    of its sign.  And what `_spread` says, over the entry where that is an infinity.
+    None if they can't be computed (e^(a/4096) is too large too, or e^(a/64) in an order beyond 200)."""
     n, wide = a.shape[0], b.reshape(b.shape[0], -1)
     # what b's entries don't reach through a stays 0, however large e^a is there
     reached = (wide != 0).any(axis=1)
@@ -266,45 +268,178 @@ def _exponential_times(a, b, y, expm):
         reached = reached | new
     at = np.nonzero(reached)[0]
     if not at.size:
-        return np.zeros_like(y)
-    a, (m, e) = a[np.ix_(at, at)].astype(np.float64), _parts(wide[at].astype(np.float64))
-    # e^(a/s), s times, each number m 2^e with an e of its own
-    for s in (1, 2, 4, 8, 16, 32, 64):
+        return np.zeros_like(y), np.zeros(y.shape)
+    a, wide = a[np.ix_(at, at)].astype(np.float64), wide[at].astype(np.float64)
+    # e^(a/s), s times, each number m 2^e with an e of its own (e^a is known to be too large where nothing was left out)
+    for s in (2 ** i for i in range(at.size == n, 13 if n <= 200 else 7)):
         with np.errstate(all="ignore"):
             power = expm(a / s)
         if np.isfinite(power).all():
             break
     else:
+        return None
+
+    def times(power, b):
+        (pm, pe), (m, e) = _parts(power), _parts(b)
+        for _ in range(s):
+            columns = []
+            for j in range(m.shape[1]):
+                f = pe + e[:, j]
+                top = f.max(axis=1)
+                top[top == -np.inf] = 0
+                # (what is 2^-1000 of the largest term is nothing)
+                total, more = _parts((pm * m[:, j] * 2.0 ** np.maximum(f - top[:, None], -1000)).sum(axis=1))
+                columns.append((total, top + more))
+            m, e = (np.stack(c, axis=1) for c in zip(*columns))
+        return m, e
+    (m, e), (wm, we) = times(power, wide), times(np.abs(power), (n + 10) * np.abs(wide) + np.abs(a) @ np.abs(wide))
+    out, spread = np.zeros((n, m.shape[1])), np.zeros((n, m.shape[1]))
+    with np.errstate(all="ignore"):
+        out[at] = found = _times_power(m, np.clip(e, -1100, 1100))
+        far = np.isinf(found)
+        spread[at] = _times_power(np.where(far, wm / np.abs(m), wm), np.clip(np.where(far, we - e, we), -1100, 1100))
+    return out.reshape(y.shape), spread.reshape(y.shape)
+
+
+def _spread(x, E, b, expm):
+    """what e^x b changes by, at most, where every product and sum in it and every entry of x changes by a part of itself, over
+    that part: the moduli of the terms, and those of the derivative (the integral of e^((1 - s) x) dx e^(s x) b for s from 0 to
+    1) at the ends and in the middle"""
+    n, half, x, E, b = x.shape[0], x / 2, np.abs(x), np.abs(E), np.abs(b)
+    y = E @ b
+    spread = (n + 10) * y + np.fmax(x @ y, E @ (x @ b))
+    if n <= 200:
+        # (what grows at first and shrinks again leaves its rounding: e^(x/2) shows it)
+        H = np.abs(expm(half))
+        z = H @ b
+        spread = np.fmax(spread, H @ ((n + 10) * z + x @ z))
+        if n <= 12:
+            # (so small that the exact way takes no time: beside the largest entry of all)
+            spread = np.fmax(spread, H.max() ** 2 * b.max(axis=0) * (n + 10 + x.sum(axis=1).max()))
+    return spread
+
+
+class LostByRounding(ValueError):
+    """e^a b can't be told from the rounding of its terms"""
+
+
+def _exact_action(a, b, t):
+    """e^(t a) b for finite real a, b and t taken as the exact numbers they are, each entry to its last places (0 where it is below
+    all floats, an infinity where it is above them).  LostByRounding for an order beyond 100, unless a b is 0.  With whole numbers times a power of 2: Taylor's series for
+    e^(t a / 2^k), squared k times, and a bound for its error, r in the largest sum of a row.  Where the bound isn't small beside every
+    entry, once more with more places."""
+    n, wide = a.shape[0], b.reshape(b.shape[0], -1)
+
+    def whole(x):
+        # (x as Python's integers times one power of 2)
+        pairs = [v.as_integer_ratio() for v in np.asarray(x, dtype=np.float64).ravel().tolist()]
+        down = max(d for _, d in pairs)
+        return [p * (down // d) for p, d in pairs], 1 - down.bit_length()
+
+    def product(X, Y):
+        columns = list(zip(*Y))
+        return [[sum(map(mul, row, c)) for c in columns] for row in X]
+
+    A, ea = whole(a)
+    (T,), et = whole(t)
+    A, ea = [[v * T for v in A[i * n:i * n + n]] for i in range(n)], ea + et
+    B, eb = whole(wide)
+    B = [B[i * wide.shape[1]:(i + 1) * wide.shape[1]] for i in range(n)]
+    still = [not any(c) for c in zip(*product(A, B))]
+    if all(still):
+        return b.astype(np.float64)
+    if n > 100:
+        raise LostByRounding("the terms of the matrix exponential's product with the vector cancel, and rounding has lost the result")
+    most_b = [max(map(abs, c)) for c in zip(*B)]
+    size = max(sum(map(abs, row)) for row in A)
+    places = 128
+    while places <= 1 << 20:
+        # |X| <= 2^-m, whole numbers of units of 2^-q
+        m = 4 + isqrt(places) // 2
+        k = max(0, size.bit_length() + ea + m)
+        q = places + 2 * k + 16
+        shift = q + ea - k
+        X = [[v << shift if shift >= 0 else v >> -shift for v in row] for row in A]
+        E = [[(i == j) << q for j in range(n)] for i in range(n)]
+        term, j = E, 0
+        while any(any(row) for row in term) and j * m <= q:
+            j += 1
+            term = [[(v >> q) // j for v in row] for row in product(term, X)]
+            E = [list(map(add, u, v)) for u, v in zip(E, term)]
+        # (each term is off by at most 2 units an entry and a 16th of the last one's error, X by one, the rest is below the last term)
+        r, e, norm = 8 * n * (j + 2), -q, 1 << q
+        for _ in range(k):
+            norm = max(sum(map(abs, row)) for row in E)
+            if r > norm:
+                break
+            E = product(E, E)
+            down = max(0, max(abs(v) for row in E for v in row).bit_length() - q)
+            E = [[v >> down for v in row] for row in E]
+            r, e = ((2 * norm * r + r * r) >> down) + n + 1, 2 * e + down
+        if r > norm:
+            # (nothing is left of the exponential)
+            places *= 2
+            continue
+        Y, missing = product(E, B), 0
+        nothing = -1080 - e - eb  # (2^nothing units are below the least float)
+        for row in Y:
+            for v, big, stays in zip(row, most_b, still):
+                off = r * big
+                if not stays and off << 58 > abs(v) and off.bit_length() > nothing:
+                    missing = max(missing, off.bit_length() + 60 - v.bit_length() if abs(v) > 2 * off else places)
+        if not missing:
+            break
+        places += max(missing, 64)
+    else:
+        raise LostByRounding("the terms of the matrix exponential's product with the vector cancel to more than %d digits" % (places * 0.3))
+
+    def rounded(v):
+        down = max(0, v.bit_length() - 64)
+        try:
+            return ldexp(v >> down, e + eb + down)
+        except OverflowError:
+            return inf if v > 0 else -inf
+    out = [[old if stays else rounded(v) for v, old, stays in zip(row, olds, still)] for row, olds in zip(Y, wide.tolist())]
+    return np.array(out, dtype=np.float64).reshape(b.shape)
+
+
+def _expm_times(a, b, t=1.0, expm=None):
+    """e^(t a) b for real a and b by the matrix exponential, which is `expm`; the exact way where cancellation of the terms
+    spoils an entry of a small matrix or a whole column of a larger one."""
+    expm = expm or linalg.expm
+    x = a if t == 1 else t * a
+    n = a.shape[0]
+    with np.errstate(all="ignore"):
+        E = expm(x)
+        y = E @ b
+        if not (np.isfinite(x).all() and np.isfinite(b).all()):
+            return y
+        if np.isfinite(y).all():
+            spread = _spread(x, E, b, expm)
+        else:
+            careful = _exponential_times(x, b, y, expm)
+            if careful is None:
+                spread = np.full(y.shape, np.inf)
+            else:
+                y, spread = careful[0].astype(y.dtype, copy=False), careful[1]
+        eps = np.finfo(y.dtype).eps
+        off = eps * spread
+        size = np.where(np.isfinite(y), np.abs(y), 1.0)
+        fine = off <= max(1e-10, 1e3 * eps) * size
+        if fine.all():
+            return y
+        lost = ~(off <= max(1e-6, 1e4 * eps) * np.max(size, axis=0)).all()
+    if n > 25 and not lost:
         return y
-    pm, pe = _parts(power)
-    for _ in range(s):
-        columns = []
-        for j in range(m.shape[1]):
-            f = pe + e[:, j]
-            top = f.max(axis=1)
-            top[top == -np.inf] = 0
-            # (what is 2^-1000 of the largest term is nothing)
-            total, more = _parts((pm * m[:, j] * 2.0 ** np.maximum(f - top[:, None], -1000)).sum(axis=1))
-            columns.append((total, top + more))
-        m, e = (np.stack(c, axis=1) for c in zip(*columns))
-    out = np.zeros((n, m.shape[1]))
-    with np.errstate(over="ignore", under="ignore"):
-        out[at] = _times_power(m, np.clip(e, -1100, 1100))
-    return out.reshape(y.shape)
+    return _exact_action(a, b, t).astype(y.dtype, copy=False)
 
 
-def _expm_times(a, b):
-    with np.errstate(over="ignore", invalid="ignore"):
-        y = linalg.expm(a) @ b
-        return y if np.isfinite(y).all() else _exponential_times(a, b, y, linalg.expm).astype(y.dtype, copy=False)
-
-
-def _action(a, b, exponential=False):
+def _action(a, b, exponential=False, t=1.0):
     # (linalg._solve and not solve: SciPy's sparse functions don't warn of a condition number)
     # Real block representation of a complex-linear map. Both inversion
     # and the exponential commute with this embedding.
     if not (np.iscomplexobj(a) or np.iscomplexobj(b)):
-        return _expm_times(a, b) if exponential else linalg._solve(a, b)
+        return _expm_times(a, b, t) if exponential else linalg._solve(a, b)
     n = a.shape[0]
     _admit_work(16 * (16 * n * n + 4 * b.size), "complex linear system")
     block = np.vstack((np.hstack((a.real, -a.imag)), np.hstack((a.imag, a.real))))
@@ -312,7 +447,7 @@ def _action(a, b, exponential=False):
     if not exponential:
         y = linalg._solve(block, rhs)
         return y[:n] + 1j * y[n:]
-    y = _expm_times(block, rhs)
+    y = _expm_times(block, rhs, t)
     # (part by part: 1j times an infinity has a NaN)
     out = np.empty(y[:n].shape, np.result_type(y.dtype, np.complex64))
     out.real, out.imag = y[:n], y[n:]
@@ -425,7 +560,7 @@ def expm_multiply(A, B, start=None, stop=None, num=None, endpoint=None, traceA=N
             a = a.astype(np.result_type(a.dtype, float))
         if not once:
             B = B.astype(np.result_type(B.dtype, float))
-        result = [_action(a if once else t * a, B, True) for t in times]
+        result = [_action(t * a, B, True) if np.iscomplexobj(t) else _action(a, B, True, t) for t in times]
     if not once:
         return np.stack(result) if type(result) is list else result
     if rhs is None:

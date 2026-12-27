@@ -373,9 +373,33 @@ test("decic: a fixed value stays as it is whatever the class of the others, and 
     "[y, p, r] = decic(@(t, y, p) p - 1, 0, 100000001, 1, single(0), 0); fprintf('%d %d %g %s %s\\n', y, p, r, class(y), class(p))",
     "[y, p, r] = decic(@(t, y, p) p - 1, single(0), 100000001, 1, 0, 0); fprintf('%d %d %g %s %s\\n', y, p, r, class(y), class(p))",
     "f = @(t, y, p) 1e9*(3*double(p) - 1); [y, p, r] = decic(f, 0, single(1), 1, single(0), 0); fprintf('%.8f %s %d\\n', r, class(p), r == norm(f(0, y, p)))",
+    // (odefun in single arithmetic, at the values as they are returned: both in single, only y0, only yp0, and only t0)
+    "f = @(t, y, p) p + 1000*(10*y - 1);",
+    "[y, p, r] = decic(f, 0, single(.1), 1, single(0), 0); fprintf('%.16g %s %d\\n', r, class(r), r == norm(f(0, y, p)))",
+    "[y, p, r] = decic(f, 0, single(.1), 1, 0, 0); fprintf('%s %s %s %d\\n', class(y), class(p), class(r), r == norm(f(0, y, p)))",
+    "[y, p, r] = decic(f, 0, .1, 1, single(0), 0); fprintf('%s %s %s %d\\n', class(y), class(p), class(r), r == norm(f(0, y, p)))",
+    "f = @(t, y, p) [p(1) + 1000*(y(1)*t - .01); p(2) - y(1) + y(2)]; t = single(.1); [y, p, r] = decic(f, t, [.1; 1], [1; 1], [0; 0], []); fprintf('%s %s %s %d\\n', class(y), class(p), class(r), r == norm(f(t, y, p)))",
   ].join("\n"));
   assert.equal(r.status, 0, r.err);
-  assert.equal(r.out, "100000001 1 0 double single\n100000001 1 0 double double\n29.80232239 single 1\n");
+  assert.equal(r.out, "100000001 1 0 double single\n100000001 1 0 double double\n29.80232239 single 1\n"
+    + "1.490116119384766e-05 single 1\nsingle double single 1\ndouble single single 1\ndouble double single 1\n");
+});
+
+test("expmv: terms that cancel", () => {
+  // (the rows sum to 0, so expm(A)*[1; 1] is [1; 1]; the transposed matrix gives exp(a) and 2 - exp(a))
+  const r = run([
+    "for a = [5 20 30 50 200 720]",
+    "  A = [a -a; 0 0]; b = [1; 1];",
+    "  fprintf('%.12g ', expmv(A, b), expmv(sparse(A), b), expmv(rot90(A, 2), b), expmv(A, b, [-1 .5]), real(expmv(A*(1+1i), b))); fprintf('| %.9g %.9g\\n', expmv(A', b))",
+    "end",
+    "fprintf('%.12g ', expmv([50 -50; 0 -1], [1; 1]), expmv(single([30 -30; 0 0]), single([1; 1])))",
+    // (more than is computed exactly: in words)
+    "e = ones(300, 1); Q = spdiags([400*e -400*e], 0:1, 300, 300); Q(300,300) = -1; try, F = expmv(Q, [e(1:299); 1 + 2^-40]); disp(F(1)), catch err, disp(err.message), end",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, ["148.413159 -146.413159", "485165195 -485165193", "1.06864746e+13 -1.06864746e+13", "5.18470553e+21 -5.18470553e+21",
+    "7.22597377e+86 -7.22597377e+86", "Inf -Inf"].map((v) => "1 ".repeat(12) + "| " + v + "\n").join("")
+    + "1.01660892717e+20 0.367879441171 1 1 expmv: the terms of the matrix exponential's product with the vector cancel, and rounding has lost the result.\n");
 });
 
 test("expmv: only the product must fit into a double; A('real', []) of a function handle", () => {

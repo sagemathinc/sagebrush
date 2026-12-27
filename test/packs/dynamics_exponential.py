@@ -92,6 +92,39 @@ e = np.zeros(200)
 e[0] = 1
 print("a small entry %.9e" % expm_multiply(sp.csr_array(hard), e)[2])
 
+# (terms that cancel: the rows sum to 0, so e^A 1 = 1, and with b = [1, 1] the transposed matrix gives e^a and 2 - e^a.
+# SciPy 1.18.1 loses the result where the second row has the entries, and gives inf or nan for inf and -inf)
+few = lambda x: " ".join("%.12g" % v for v in np.ravel(x))
+one, cancel = np.ones(2), lambda a: np.array([[a, -a], [0.0, 0.0]])
+for a in (5, 20, 30, 50, 200, 720):
+    A, e = cancel(a), np.exp(np.longdouble(a)) if side is None else 0
+    if side is None:
+        print("cancelling", a, "1 1 | 1 1 | 1 1 | 1 1 |", few([e if a < 709 else np.inf, 2 - e if a < 709 else -np.inf]))
+    else:
+        print("cancelling", a, few(expm_multiply(A, one)), "|", few(expm_multiply(sp.csr_matrix(A), one)), "|", few(expm_multiply(A[::-1, ::-1], one)),
+              "|", few(expm_multiply(-A, one)), "|", few(expm_multiply(sp.csr_array(A.T), one)))
+r, worst = np.random.RandomState(0), 0.0
+if side:
+    for n, g in ((2, 700.0), (3, 90.0), (3, 2000.0), (10, 30.0), (10, 900.0), (25, 50.0)):
+        Q = r.randint(0, 1024, (n, n)) * g / 1024
+        Q -= np.diag(Q.sum(axis=1))
+        for M in (Q, -Q, sp.csr_array(-Q)):
+            # (whole numbers and halves of times: t Q has no rounding, so the rows still sum to 0)
+            worst = max(worst, np.abs(expm_multiply(M, np.ones(n), start=0, stop=1, num=3) - 1).max())
+print("rows of sum 0", worst < 1e-11)
+lost = cancel(50.0)
+lost[1, 1] = -1
+# ((1 - 50/51) e^50 + 50/51 e^-1, by mpmath)
+print("a small part left", "1.01660892717e+20 0.367879441171" if side is None else few(expm_multiply(lost, one)))
+# (more than is computed exactly: in words)
+def beyond():
+    Q = np.diag(np.full(299, -400.0), 1) + np.diag(np.append(np.full(299, 400.0), -1))
+    try:
+        return str(expm_multiply(Q, np.append(np.ones(299), 1 + 2.0 ** -40))[0])
+    except ValueError as e:
+        return type(e).__name__
+print("a large one", "LostByRounding" if side is None else beyond())
+
 # ---- memory: calls at the smallest bound that lets them start, small ones first: the module keeps what it once had
 # (entries of 8: the bases get full)
 late = 0

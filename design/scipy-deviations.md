@@ -155,3 +155,22 @@ Pinned by `test/packs/scattered_rbf.py`.
 | `fresnel_zeros(332)`, the last | `nan` | the zero | |
 
 The proof is mpmath's `erf` and `fresnels` at 60 digits or more, and quadrature (`engine/algo-airy-fresnel/SPEC.md`, "Differences"). Pinned by `test/packs/airy_fresnel.py`.
+
+## `expm_multiply` where the terms cancel
+
+$e^A b$ can be an ordinary number though $e^A$ is huge, as where $Ab = 0$ and so $e^A b = b$. SciPy's scaled Taylor series can
+lose it then, by any factor and without a warning. Sagebrush compares the sum of the terms' moduli with the result, and where
+rounding may have spoiled it computes from the exact numbers, with whole numbers of as many digits as it takes and a bound for the error.
+
+| `expm_multiply(A, [1, 1])` | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `A = [[0, 0], [-50, 50]]` | `[1, 914582.79]` | `[1, 1]` |
+| `A = [[0, 0], [-200, 200]]` | `[1, 1.27e71]` | `[1, 1]` |
+| `A = [[0, 0], [-720, 720]]` | `[1, -2.40e297]` | `[1, 1]` |
+
+The proof: the rows sum to 0, so $A\,(1,1)^T = 0$. On 200 matrices of order 2 and 3 with entries up to 26,000, at four times each, Sagebrush
+agrees with exact sums in mpmath to `4e-12`. Beyond order 100 a result that rounding has lost is refused in words, except where $Ab = 0$.
+
+Pinned by `test/packs/dynamics_exponential.py`.
+
+Ruling: December 21, 2026, the general rule at the top of this list.

@@ -225,11 +225,7 @@ def decic(nargout, args):
                     "constraints were not looked for, and the values may violate them.", "Sagebrush:decic:index")
     out = [_m._unmat(v) if k == "double" else _m._B["single"].f(1, _m._unmat(v)) for k, v in zip(classes, (got.y, got.yp))]
     if nargout > 2:
-        norm = got.resnorm
-        if "single" in classes:
-            # (of the values that are returned, which rounding moved)
-            r = np.abs(fun(*(np.array(_m._farr(v), dtype=float).reshape(-1) for v in out)))
-            size = float(r.max())
-            norm = size if size == 0 or not np.isfinite(size) else size * float(np.sqrt(np.sum((r / size) ** 2)))
-        out.append(norm if classes == ["double"] * 2 else _m._B["single"].f(1, norm))
+        # (with a value in single, odefun is asked again, at the values that are returned and in their classes: rounding moved
+        # them, and single arithmetic gives another residual)
+        out.append(_m._B["norm"].call(1, [call(f, [args[1], *out])]) if "single" in [*classes, _m.class_(args[1])] else got.resnorm)
     return out[:nargout] if nargout > 1 else out[0]
