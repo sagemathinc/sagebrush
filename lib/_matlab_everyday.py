@@ -965,6 +965,8 @@ def cell2struct_(c, fields, dim=None):
 
 @_bs("num2cell")
 def num2cell_n(x, dims=None):
+    if type(x) is _m.Obj or type(x) is _m.ObjArr:
+        _m._cd().guard(x.cls, "subsref")  # (here, not in _matlab_classdef's _PICKING: this module is loaded late)
     if dims is None:
         return _each_cell(x)
     # the dimensions listed go into each cell

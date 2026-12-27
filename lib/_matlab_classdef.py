@@ -308,8 +308,8 @@ def guard(cd, mname, ctx=None):
 
 
 # (built-ins that pick an object array's elements one by one; whether MATLAB's do it with the class's subsref isn't known,
-# so they are refused for such a class; repelem too, by itself. reshape, permute, transposes and concatenation index nothing)
-_PICKING = ("repmat", "flip", "fliplr", "flipud", "rot90", "circshift", "num2cell")
+# so they are refused for such a class; repelem and num2cell too, by themselves. reshape, permute, transposes and concatenation index nothing)
+_PICKING = ("repmat", "flip", "fliplr", "flipud", "rot90", "circshift")
 _WATCHED = set()
 
 

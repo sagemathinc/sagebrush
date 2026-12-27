@@ -258,3 +258,22 @@ test("builtin of a function that reads its caller: the counts, the file, the var
   lines("Not enough input arguments.", "     2     2     2", "info", "Not enough input arguments.", "     1     3     1", "     5     1     0     4    11",
     "     5     1     2    -1", "main", "nargin must be called from within a function.", handle("nargin"), handle("mfilename")));
 });
+
+// (where a superclass's or a subclass's own methods index such an object, the pages don't say which indexing it is: refused)
+test("a class that inherits subsref; a handle class with its own subsasgn, held by another object", () => {
+  const no = (of: string, by: string) => `${of}: overloaded indexing (the method subsref) in the methods of class ${by}, a superclass or a subclass of it, is not supported in Sagebrush yet.`;
+  assert.equal(run({
+    "Up.m": lines("classdef Up", "  properties", "    v = [1 2 3]", "  end", "  methods",
+      "    function r = subsref(o, S), if strcmp(S(1).subs, 'twice'), r = 2 * builtin('subsref', o, substruct('.', 'v')); else, r = builtin('subsref', o, S); end, end",
+      "    function r = last(o), r = o.v(end); end", "  end", "end"),
+    "Dn.m": lines("classdef Dn < Up", "  properties", "    w = 7", "  end", "  methods", "    function r = own(o), r = o.w + o.v(end) + numel(o(1)); end", "    function r = of(o, u), r = u.v(1); end", "  end", "end"),
+    "Hs.m": lines("classdef Hs < handle", "  properties", "    n = 1", "  end", "  methods",
+      "    function o = subsasgn(o, S, v), if strcmp(S(end).subs, 'half'), o(end).n = v / 2; else, o = builtin('subsasgn', o, S, v); end, end", "  end", "end"),
+    "Kp.m": lines("classdef Kp < handle", "  properties (SetAccess = private)", "    h", "  end", "  methods", "    function o = Kp(h), o.h = h; end", "  end", "end") },
+    "d = Dn(); disp(d.twice), disp(d.w), disp(own(d)), disp(d.v(end)), try, last(d), catch e, disp(e.message), end, try, of(d, Up()), catch e, disp(e.message), end",
+    "h = Hs(); g = h; h.half = 10; disp(g.n), k = Kp(h); k.h.half = 6; disp(g.n), k.h.n = 9; disp(g.n)",
+    // (num2cell is refused too once its file is loaded, here by bitget)
+    "x = bitget(5, 1); try, num2cell([d d]); catch e, disp(e.message), end"),
+  lines("     2     4     6", "     7", "    11", "     3", no("Dn", "Up"), no("Up", "Dn"), "     5", "     3", "     9",
+    "Dn: overloaded indexing (the method subsref) is not supported in Sagebrush yet."));
+});
