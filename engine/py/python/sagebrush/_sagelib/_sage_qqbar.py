@@ -1218,10 +1218,14 @@ class AlgebraicNumber:
             e = self._symbolic_()
             if e is None:
                 # (AA(2).sqrt() - SR(2) is in SR, as SR(2) - AA(2).sqrt(): its cube root is the principal one, not AA's.
-                # A power with a rational exponent in SR is there too)
+                # A power with a rational exponent in SR is there too, as the exact number, the principal one)
                 x = None if type(self) is not AlgebraicReal or op == "**" and rev else self._coerce(o)
                 if x is None or not (x._is_rational() if op == "**" else x._is_real()):
                     return NotImplemented
+                if op == "**":
+                    q = x._q()
+                    b = self if q.denominator == 1 or self > 0 else AlgebraicNumber(self._gen, list(self._c), self._civ)
+                    return _sa().SR(b ** q)
                 return _apply(op, _sa().SR(self), o, rev)
             import _sage_expr
             return _apply(op, _sage_expr._expr(e), o, rev)

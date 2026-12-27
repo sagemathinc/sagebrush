@@ -138,7 +138,24 @@ CC(((-r2)^SR(3))^(1/3)) => 0.707106781186548 + 1.22474487139159*I
 parent((-r2)^SR(3)) => Symbolic Ring
 CC(((-r2)^SR(-3))^(1/3)) => 0.353553390593274 + 0.612372435695794*I
 (-r2)^SR(3) => -2.828427124746190?
-r2^SR(1/2) => sqrt(1.414213562373095?)
+CC(r2^SR(1/2)) => 1.18920711500272
+parent(r2^SR(1/2)) => Symbolic Ring
+bool(abs(h) != h) => False
+bool(abs(h) == h) => True
+h in [abs(h)] => True
+[abs(h)].index(h) => 0
+matrix([[h,abs(h)],[1,1]]).is_invertible() => False
+bool(matrix([[h,abs(h)],[1,1]]).is_singular()) => True
+matrix([[h,abs(h)],[1,1]]).rank() => 1
+bool(matrix([[h,abs(h)],[1,1]]).det() == 0) => True
+matrix(SR,[[r2,sqrt(2)],[1,1]]).is_invertible() => False
+matrix(SR,[[r2,sqrt(3)],[1,1]]).is_invertible() => True
+bool(h^2 == r2) => True
+bool(h > 0) => True
+CC(k*conjugate(k)) => 1.25992104989487
+CC(abs(k)) => 1.12246204830937
+bool(abs(k)^3 == r2) => True
+CC((-h)^(1/3)) => 0.529731547179648 + 0.917521954087219*I
 CC((-r2)^SR(1/3)) => 0.561231024154687 + 0.972080648619833*I
 r2^SR(0) => 1
 SR(3)^r2 => 3^1.414213562373095?
