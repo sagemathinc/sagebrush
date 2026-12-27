@@ -520,10 +520,12 @@ class _LooseEntries(_RingEntries):
         return str(prec()) == "+Infinity"
 
     def is_zero(self, e):
-        """As the ring compares: True where e == 0 (O(q^3) too, as in Sage),
-        None where neither e == 0 nor e != 0 (an interval that contains 0
-        and other numbers)."""
-        if e == 0:
+        """True only for an exact 0; None for an entry that is zero only to
+        its precision (O(q^n), which compares equal to 0 but isn't a certain
+        zero) or an interval that contains 0 and other numbers; False for one
+        that is certainly not zero.  An undecided entry stops the elimination
+        in words, rather than be taken as a zero or as a pivot."""
+        if self.is_plain_zero(e):
             return True
         return False if e != 0 else None
 
@@ -684,13 +686,61 @@ def adjugate(a):
         raise TypeError("the adjugate of a 0 x 0 matrix is not defined")
     n = a.nrows()
     if isinstance(ctx, _LooseEntries):
-        # (each cofactor a determinant of its own: the characteristic
-        # polynomial's way subtracts terms known to a precision, O(q^2)
-        # from q^4, and claimed coefficients that aren't known)
-        la = _la()
-        H = [[la.determinant([[e for l, e in enumerate(r) if l != i] for k, r in enumerate(rows) if k != j], n - 1, ctx) for j in range(n)] for i in range(n)]
-        return _over([[-e if (i + j) % 2 else e for j, e in enumerate(r)] for i, r in enumerate(H)], n, P)
+        return _over(_cofactor_adjugate(rows, n, ctx), n, P)
     return _over(_la().adjugate(rows, n, ctx), a.ncols(), P)
+
+
+def _cofactor_adjugate(rows, n, ctx):
+    """The adjugate of a loose matrix, each entry a cofactor computed as a
+    determinant of its own: the characteristic polynomial's way subtracts
+    terms known to a precision only (O(q^2) from q^4) and claims coefficients
+    that aren't known.  No division, so the precision is exact."""
+    la = _la()
+    H = [[la.determinant([[e for l, e in enumerate(r) if l != i] for k, r in enumerate(rows) if k != j], n - 1, ctx) for j in range(n)] for i in range(n)]
+    return [[-e if (i + j) % 2 else e for j, e in enumerate(r)] for i, r in enumerate(H)]
+
+
+def _series_inexact(a):
+    """Whether a loose matrix has an entry known only to a finite precision
+    (a truncated series, O(q^n)).  Its inverse and its solutions are found by
+    the adjugate and the determinant, which don't divide: the elimination
+    would cut a quotient at the ring's default precision and so take an entry
+    that is zero only to its precision for an exact zero, or claim a
+    coefficient that isn't known (the m1740 ruling)."""
+    from _sage_ffmat import _loose
+    if getattr(a, "_poly", None) is not None or not _loose(a):
+        return False
+    for r in a._rows:
+        for x in r:
+            p = getattr(x, "prec", None)
+            if callable(p):
+                try:
+                    if str(p()) != "+Infinity":
+                        return True
+                except Exception:
+                    pass
+    return False
+
+
+def _inverse_by_adjugate(a, n):
+    """The inverse of a loose matrix with inexact entries, as adjugate/det.
+    ZeroDivisionError when the determinant is an exact 0 or no unit (singular
+    over the ring); refused when it is zero only to its precision, so that
+    invertibility can't be told (as Sage and master refuse these)."""
+    rows, ctx, P = _square_rows(a)
+    la = _la()
+    d = la.determinant(rows, n, ctx)
+    z = ctx.is_zero(d)
+    if z:
+        raise ZeroDivisionError("input matrix must be nonsingular")
+    if z is None:
+        raise NotImplementedError("the inverse of this matrix is not available in sagebrush yet: its determinant is zero to the precision of its entries, so invertibility can't be determined")
+    adj = _cofactor_adjugate(rows, n, ctx)
+    try:
+        X = [[adj[i][j] / d for j in range(n)] for i in range(n)]
+    except (ZeroDivisionError, ValueError, ArithmeticError):
+        raise ZeroDivisionError("input matrix must be nonsingular")
+    return _over(X, n, P)
 
 
 def inverse(a):
@@ -704,6 +754,8 @@ def inverse(a):
     """
     n, F = a.nrows(), _fractions(a)
     _shape(n, 2 * n)
+    if F is None and _series_inexact(a):
+        return _inverse_by_adjugate(a, n)
     rows, ctx = _entry_rows(a._rows, a.ncols()) if F is None else _ring_rows(a._rows, F)
     X = _la().inverse(rows, n, ctx)
     if X is None:
@@ -734,11 +786,18 @@ def solve_right(a, B, check=True):
     joined = [list(r) + list(s) for r, s in zip(a._rows, rhs)]
     # (over the field of fractions where the polynomials of a and B meet)
     F = None if a._poly is None and _polynomials_ring(B) is None else _fractions(_loose_matrix(joined, n + k))
-    rows, ctx = _entry_rows(joined, n + k) if F is None else _ring_rows(joined, F)
-    X = _la().solutions([r[:n] for r in rows], m, n, [r[n:] for r in rows], k, ctx, check)
-    if X is None:
-        raise ValueError("matrix equation has no solutions")
-    X = _over(X, k, F)
+    if F is None and m == n and _series_inexact(a):
+        # a square matrix of inexact entries: the unique solution is inv(a)*B,
+        # by the adjugate and determinant (the elimination would claim terms
+        # that aren't known; the m1740 ruling)
+        inv = _inverse_by_adjugate(a, n)._rows
+        X = _over([[sum(inv[i][l] * rhs[l][j] for l in range(n)) for j in range(k)] for i in range(n)], k, None)
+    else:
+        rows, ctx = _entry_rows(joined, n + k) if F is None else _ring_rows(joined, F)
+        X = _la().solutions([r[:n] for r in rows], m, n, [r[n:] for r in rows], k, ctx, check)
+        if X is None:
+            raise ValueError("matrix equation has no solutions")
+        X = _over(X, k, F)
     if not is_vec:
         return X
     w = Vector(r[0] for r in X._rows)

@@ -724,3 +724,21 @@ det 12
 [O(q^4), 0, O(q^5), O(q^5), O(q^3), O(q^6), q^2, 0, O(q^5)]
 [O(q^3), O(q^1), O(q^2), O(q^3), O(q^5), -1 - q^4, O(q^1), O(q^3), -1 + O(q^4)]
 [5.?, -2, -3, 1]
+codex det -w^20 
+codex inverse [-w^-20 + w^-10          w^-20] ; [         w^-20 -w^-20 - w^-10] (2, 2)
+codex solve_right (0, 1) 
+codex rank NotImplementedError 
+codex pivots NotImplementedError 
+codex echelon_form NotImplementedError 
+codex right_kernel NotImplementedError 
+codex swap rank 2 
+codex ps rank 2 
+codex ps solve (O(q^18), 1 + O(q^18)) 
+t5 rank NotImplementedError 
+t5 rk NotImplementedError 
+t5 inv [   1 + O(q)   -1 + O(q)] ; [     O(q^0) q^-1 + O(1)] (2, 2)
+t5 sr (O(q^1), q^-1 + O(1)) 
+t5 Oq rank NotImplementedError 
+nr3 det 1 + q - q^2 - q^3 + O(q^4) 
+nr3 inverse [1 - q + q^2 - q^3 + O(q^4)               2*q + O(q^2)  -2 + 2*q - 4*q^2 + O(q^3)] ; [                    O(q^3)           1 + q^2 + O(q^4)                -q + O(q^3)] ; [                    O(q^4)          -q - q^3 + O(q^5)           1 + q^2 + O(q^4)] (3, 3)
+nr3 rank 3 

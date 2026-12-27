@@ -148,5 +148,10 @@
   "class": "coverage",
   "owner": "symbolic linear algebra",
   "reason": "the echelon form over a power series ring keeps a non-unit pivot (Sage does too); rref() answers over the fractions; not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: _inverse_by_adjugate :: raise NotImplementedError(\"the inverse of this matrix is not available in sagebrush yet: its determinant is zero to the precision of its entries, so invertibility can't be determined\") #0": {
+  "class": "coverage",
+  "owner": "symbolic linear algebra",
+  "reason": "the inverse of an inexact matrix whose determinant is zero only to its entries' precision can't be told invertible or not; refused as Sage and master do; not a cap"
  }
 }

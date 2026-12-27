@@ -49,7 +49,7 @@ d = lambda n, e: matrix(SR, n, n, lambda i, j: e if i == j else 0)
 print(d(17, sqrt(2)).rank(), d(17, x).rref().rank(), d(9, sqrt(2)).inverse()[8, 8], d(12, x).det(), d(9, x).solve_right(matrix(SR, 9, 9, lambda i, j: 1))[0, 8])
 # _shape on the inverse's n x 2n workspace, before anything: n = 1449 is past the allowance, 1448 is within it
 print(spied('_la', lambda: S.inverse(Stub(1449, 1449))))
-print(spied('_entry_rows', lambda: S.inverse(Stub(1448, 1448))))
+print(spied('_series_inexact', lambda: S.inverse(Stub(1448, 1448))))
 # solve: _shape(m, n + k), then _shape(n, k), before the workspace (one row; a vector, k = 1)
 print(spied('_entry_rows', lambda: S.solve_right(Stub(1, 4198398), vector([1]))))
 print(spied('_la', lambda: S.solve_right(Stub(1, 15), vector([1]))))

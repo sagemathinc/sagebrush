@@ -134,3 +134,28 @@ show("8 solve_right", lambda: SERIES[8].solve_right(vector([1])), False)
 show("12 solve_right", lambda: SERIES[12].solve_right(vector([1, 1])), False)
 # the adjugate's entries are cofactors, each a determinant of its own: an entry known to a precision keeps it, and no coefficient is claimed that isn't known
 for M in [matrix([[O(q^2), 0], [0, q^4]]), matrix([[O(q^3), 1], [O(q), O(q^2)]]), matrix([[1 + O(q^2), 3 - q], [3 - q, 2]]), matrix([[O(q^3), 0, O(q^3)], [O(q^3), q^2, 0], [-1, 0, O(q^2)]]), matrix([[q^2, 1, -1], [1, O(q^2), q^2], [0, O(q), O(q^3)]]), matrix([[1, 2], [3, RIF(4, 5)]])]: print(M.adjugate().list())
+# the m1740 ruling: an entry zero only to its precision (O(q^n)) is never taken as zero in the elimination; rank, pivots, echelon_form, rref, kernels and solve answer only when every decision is proven (a pivot certainly not zero, or an exact zero), else refuse, as Sage and master do; inverse and solve of a square matrix with inexact entries go by the adjugate and determinant, which don't divide
+R.<q> = PowerSeriesRing(QQ); L.<w> = LaurentSeriesRing(QQ)
+# Codex's witness: det a unit, so inverse and solve answer; rank etc. can't be proven and refuse
+MC = matrix([[1 + w^10, 1], [1, 1 - w^10]]); bC = vector([1, 1 - w^10])
+show("codex det", lambda: MC.det())
+show("codex inverse", lambda: MC.inverse())
+show("codex solve_right", lambda: MC.solve_right(bC))
+for f in ("rank", "pivots", "echelon_form", "right_kernel"):
+    show("codex " + f, getattr(MC, f), False)
+show("codex swap rank", lambda: matrix([[1, 1 - w^10], [1 + w^10, 1]]).rank())
+MP = matrix([[1 + q, 1], [1, 1 - q]])
+show("codex ps rank", MP.rank, False)
+show("codex ps solve", lambda: MP.solve_right(vector([1, 1 - q])))
+# tests5's and the readers' small matrices
+for lab, g in [("t5 rank", lambda: matrix([[q, q], [q, O(q)]]).rank()),
+               ("t5 rk", lambda: matrix([[q, q], [q, O(q)]]).right_kernel()),
+               ("t5 inv", lambda: matrix([[1, q], [O(q), q]]).inverse()),
+               ("t5 sr", lambda: matrix([[1, q], [O(q), q]]).solve_right(vector([1, 1]))),
+               ("t5 Oq rank", lambda: matrix([[O(q), 0], [0, 0]]).rank())]:
+    show(lab, g, False)
+# numeric-review / magma: a 3 x 3 whose det is a unit answers by the adjugate
+M3 = matrix([[1 + q, O(q^2), 2], [O(q^3), 1, q], [0, q, 1]])
+show("nr3 det", lambda: M3.det())
+show("nr3 inverse", lambda: M3.inverse())
+show("nr3 rank", M3.rank, False)

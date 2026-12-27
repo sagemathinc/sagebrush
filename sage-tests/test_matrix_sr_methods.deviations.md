@@ -25,3 +25,13 @@ purpose (`R.<q> = PowerSeriesRing(QQ)`, `L.<w> = LaurentSeriesRing(QQ)`; Sage's 
   On 300 random 2 x 2 and 3 x 3 matrices of such entries, with random coefficients in place of the unknown terms, Sage's
   adjugate claimed a wrong coefficient for 61, ours for none. For intervals, `[[1, 2], [3, RIF(4, 5)]]`: Sage `1.?`,
   ours the exact entry `1`.
+
+## The m1740 ruling (inexact entries: prove or refuse)
+
+After "the m1740 ruling" the rows are over power or Laurent series again (Sage's output as the comment of each, where it differs).
+
+- Codex's witness `matrix([[1 + w^10, 1], [1, 1 - w^10]])` over `LaurentSeriesRing(QQ)`: its determinant is `-w^20`, a unit of the Laurent field, so the matrix is invertible and the system has one solution. Sage and master raise NotImplementedError ("Echelon form not implemented over 'Laurent Series Ring ...'") for `inverse` and `solve_right`; ours answers them by the adjugate and determinant: the inverse is `[-w^-20 + w^-10, w^-20; w^-20, -w^-20 - w^-10]` and `solve_right([1, 1 - w^10])` is the exact `(0, 1)`. `rank`, `pivots`, `echelon_form` and `right_kernel` can't be proven (the pivot in the second column is only `O(w^20)`), so, like Sage and master, ours refuses them.
+- `matrix([[1, q], [O(q), q]]).inverse()`: Sage gives `[1, -1; 0, q^-1]`, treating the `O(q)` entry as an exact 0. It isn't: with a nonzero coefficient there the inverse is other. Ours is `[1 + O(q), -1 + O(q); O(q^0), q^-1 + O(1)]`, claiming only what is known; likewise `solve_right([1, 1])` is `(O(q), q^-1 + O(1))`, not Sage's `(0, q^-1)`.
+- `matrix([[1 + q, O(q^2), 2], [O(q^3), 1, q], [0, q, 1]]).inverse()` (determinant `1 + q - q^2 - q^3 + O(q^4)`, a unit): ours gives each entry to the precision the `O()` terms allow (the first is `1 - q + q^2 - q^3 + O(q^4)`); Sage carries every entry to `O(q^20)`, past what the `O(q^2)` and `O(q^3)` inputs determine.
+
+On 420 random matrices of power series (2 x 2 and 3 x 3), with random values put in for the unknown terms and the result compared over the field of rational functions, no answer of `inverse`, `solve_right`, `solve_left`, `rank`, `pivots`, `rref`, `echelon_form`, `right_kernel` or `adjugate` claims a coefficient that isn't certain; where a decision can't be proven, each refuses.
