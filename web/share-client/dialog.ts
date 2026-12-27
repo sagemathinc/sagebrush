@@ -126,7 +126,7 @@ export function createShareDialog(h: ShareDialogHost) {
   let query = "";
   addFiles.addEventListener("click", () => { pickerBox.hidden = !pickerBox.hidden; addFiles.setAttribute("aria-expanded", String(!pickerBox.hidden)); if (!pickerBox.hidden) { draw(); search.focus(); } });
   search.addEventListener("input", () => { query = search.value.trim().toLowerCase(); $(d, "#sharelist").scrollTop = 0; draw(); });
-  // (License's ⓘ: one sentence on "None given" and the policies, in place)
+  // (License's ⓘ: what "None given" means, in place)
   const licInfo = $(d, "#sharelicinfo"), licPop = $(d, "#sharelicpop");
   licInfo.addEventListener("click", () => { licPop.hidden = !licPop.hidden; licInfo.setAttribute("aria-expanded", String(!licPop.hidden)); });
   // (the tabs: Link, Download, Quick link; one shown at a time)

@@ -13,12 +13,12 @@ On the **Link** tab, **Publish link** puts this notebook on a page of its own at
 - A site that can't publish, such as `sagebrush notebook` on your own computer, says so in the dialog and still offers a quick link. Publish from [sagebrush.space](https://sagebrush.space/) instead. In the desktop app, **Share…** isn't available: upload the notebook and the files it uses to sagebrush.space and share it there.
 - **Options** holds the title, the byline, the license, the edit history and the files; its summary line shows what you'll share. The files the notebook's code uses are included for you when Sagebrush can find them. **Add files…** shows them, and its search finds any other file to include.
 - **Author(s)** is shown on the page as "by …", exactly as you type it: one name, several, or none. Leave it empty for no byline. Sagebrush never fills it in from your account.
-- **License** starts as "None given": what you share is then governed by [CoCalc's policies](https://cocalc.ai/policies). Choose a license if you want one to apply.
+- **License** starts as "None given": the shared page then names no license. Choose one if you want to say how others may use it.
 - Each publish is a version. The window says which version the link shows and whether you've changed the notebook since; when you have, **Publish version 2** (and so on) puts the new version at the same link, with the title and byline you gave last time unless you change them. Someone who opens the link sees the newest version.
 - Every version also has a link of its own that never changes: **Copy a link to this version only** in the link's **⋯** menu, or under **Your shares ▸ Versions**.
 - **Include edit history (TimeTravel)** publishes the notebook's history up to this version, so readers can play it back with **▶ History**. It's off unless you check it, and it can contain text you later deleted.
 - Anyone who has the link can open the page, run it and copy it, and can pass the link on. A published link isn't private: what keeps it from strangers is only that they don't have it.
-- **Publishing is public, and separate from your own files.** What you publish is a copy made from this browser, and anyone, Sagebrush's server included, can read it. Your synced files are end-to-end encrypted ([Storage](storage#encryption)), and stay that way: publishing never reads them from the server, and is the explicit exception.
+- **Publishing is public, and separate from your own files.** What you publish is a copy made from this browser, and anyone with the link can read it. So can Sagebrush's server and the people who run it. Where a site offers sync, your synced files are end-to-end encrypted ([Storage](storage#encryption)), and stay that way: publishing never reads them from the server.
 - Shared pages ask search engines not to list them. Search engines may ignore that request; anyone with the link can still open the page.
 - Before you publish, check everything that goes with it: the code and text, the outputs, the data files you chose (for a folder or a talk, the files left ticked), and the edit history if you include it.
 - Nothing runs on its own: a visitor's browser runs the notebook's code only when they run it (with **Run all**, for example), in a sandboxed frame apart from the page.
@@ -41,7 +41,7 @@ In the file browser, **⋯ ▸ Share folder…** on a folder shares the notebook
 
 ## Your shares {#your-shares}
 
-**File ▸ Your shares…**, or the **Your shares** link at the bottom of the Share window, lists everything you've shared, newest first, with **Versions**, **Copy link**, **Open** and **Delete**. **Versions** lists each version with its time and its own link. Deleting a share stops its links working for everyone, and can't be undone; copies people already made stay theirs. If you then share that notebook or folder again, it gets a new link.
+**File ▸ Your shares…**, or the **Your shares** link at the bottom of the Share window, lists everything you've shared, newest first, with **Versions**, **Copy link**, **Open** and **Delete**. **Versions** lists each version with its time and its own link. Deleting a share stops its links working for everyone, and can't be undone. Its files are deleted from Sagebrush's storage too, unless another of your shares uses them. Copies people already made stay theirs. If you then share that notebook or folder again, it gets a new link.
 
 ## Quick link {#quick-link}
 

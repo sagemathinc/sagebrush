@@ -7,7 +7,7 @@
 // Its words (William, Nov 12): what is shared is the folder's contents, nothing special about notebooks; the share is a
 // copy, the same until the folder is shared again; no account is needed to open it, run its code or edit its LaTeX;
 // shared pages ask search engines not to list them (noindex, which a search engine may ignore); signed out, this is where to sign in or make an account; the license
-// is "None given" unless chosen, with what that means (CoCalc's policies).
+// is "None given" unless chosen, and the shared page then names none.
 //
 // A talk's Share… (the LaTeX editor's File menu, `talk`): the same dialog for the talk's folder, as a talk's code can
 // read its folder's files (the share page mounts only them).  Its talks are chapters too, the talk's own link first;
@@ -56,7 +56,6 @@ export const SHARE_COPY = "The share is a copy: it stays as it is while you keep
 export const SHARE_NOSERVER = "Publishing a link needs Sagebrush's share service, which this site doesn't have. On sagebrush.space, sign in (or make an account) and share from there.";
 export const SHARE_SITE = "https://sagebrush.space";
 export const SHARE_SIGNIN = "Sharing needs you to be signed in: sign in, or make an account, and come back here.";
-export const POLICIES = "https://cocalc.ai/policies";
 
 // (files read for secrets: text by name, each at most this many bytes; a larger one isn't read, and says so)
 const SCAN_BYTES = 1 << 20;
@@ -205,7 +204,7 @@ export async function openShareFolder(h: ShareFolderHost): Promise<void> {
   const author = el("input", { type: "text", maxLength: 200, placeholder: AUTHOR_HINT });
   author.addEventListener("input", () => (author.dataset.typed = "1"), { once: true });
   const license = el("select");
-  // (None given first, the default: what that means is CoCalc's policies, linked beside it)
+  // (None given first, the default: the shared page then names no license)
   for (const [v, t] of [["", "None given"], ["CC-BY-4.0", "CC BY 4.0"], ["CC0-1.0", "CC0 (public domain)"], ["MIT", "MIT"], ["Apache-2.0", "Apache 2.0"]]) license.append(el("option", { value: v, textContent: t }));
   const list = el("div", { className: "rows" });
   list.setAttribute("role", "group");
@@ -246,7 +245,7 @@ export async function openShareFolder(h: ShareFolderHost): Promise<void> {
     ...(me.name || me.email ? [el("p", { className: "note", textContent: `Signed in as ${me.name || me.email}.` })] : []),
     el("label", { className: "f" }, "Title ", title),
     el("label", { className: "f" }, "Author(s) ", author),
-    el("label", { className: "f" }, "License ", license, el("a", { href: POLICIES, target: "_blank", rel: "noopener", textContent: "What “None given” means" })),
+    el("label", { className: "f" }, "License ", license),
     list, notes, summary, el("div", {}, upload, " ", ...(h.zip ? [zipButton(ticked, zipSaid), " "] : []), progress), zipSaid, result,
   );
   sum();
