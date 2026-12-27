@@ -44,7 +44,7 @@
 ["c(\"a\", \"\\u03b2\") < c(\"b\", NA)", "[1] TRUE   NA"],
 ["z <- complex(real = NA, imaginary = 1) + complex(real = 2, imaginary = NaN); is.na(Re(z)); is.nan(Im(z)); Im(complex(real = NA, imaginary = 1) - complex(real = NaN, imaginary = 3))", "[1] TRUE\n[1] TRUE\n[1] -2"],
 ["Im(complex(real = NA, imaginary = 1)^1); Im(complex(real = NA, imaginary = 1) / 0); Re(complex(real = -1, imaginary = NA) / 0)", "[1] 1\n[1] Inf\n[1] -Inf"],
-["z <- complex(real = Inf, imaginary = NaN) * 2i; Re(z); Im(z); is.na(NA * complex(real = Inf, imaginary = 1)); z <- Inf * complex(real = NA, imaginary = 1); Re(z); Im(z)", "[1] NaN\n[1] Inf\n[1] TRUE\n[1] NA\n[1] Inf", "[1] NaN\n[1] Inf\n[1] TRUE\n[1] NaN\n[1] Inf"],
+["z <- complex(real = Inf, imaginary = NaN) * 2i; Re(z); Im(z); is.na(NA * complex(real = Inf, imaginary = 1)); z <- Inf * complex(real = NA, imaginary = 1); Re(z); Im(z)", "[1] NaN\n[1] Inf\n[1] TRUE\n[1] NaN\n[1] Inf"],
 ["1 / complex(real = 0, imaginary = NA)", "Error: Sagebrush's R doesn't support the operator / for a complex number with one missing part and this other operand yet"],
 ["dim(matrix(1, 1000000L, 0L, byrow = TRUE))", "[1] 1000000       0"],
 ["solve(matrix(1e308+0i), complex(real = 1e308, imaginary = 1e-300)); solve(matrix(1e308+0i), 1e-300+0i) == 1e-300 / 1e308; solve(diag(c(1e308+0i, 1)), c(1e308+1e-300i, 1e-300), tol = 0)", "[1] 1+0i\n[1] TRUE\n[1]  1e+00+0i 1e-300+0i"],
