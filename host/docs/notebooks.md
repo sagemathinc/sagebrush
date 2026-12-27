@@ -22,7 +22,14 @@ Where there's none, `kernel.start` is refused as `no_program`, with `data.offer`
 person. On a yes, `kernel.install {start: true}` downloads the version this host names (`src/kernels/program.json`: its
 size and SHA-256, packed and unpacked, part of the host's own signed executable), checks it, and puts it in `<host
 folder>/agents/`, for this host only. The host knows its copy by those bytes: anything else with that name is never run,
-replaced, or named by uninstall. When the pin moves to another version, the old one's `exe` entries go to `earlier`. Nothing is installed without that yes.
+replaced, or named by uninstall. A copy for another platform (the folder came from another computer) isn't run, and
+installing replaces it. When the pin moves to another version, the old one's `exe` entries go to `earlier`, each with its `platform`. Nothing is installed without that yes.
+What waited for it runs once the program is there, unless the notebook changed meanwhile: then it's asked for anew, as a
+Run that waits behind another cell is, and a cell changed in the file isn't run.
+
+`SB_SAGEBRUSH` and `<host folder>/bin/sagebrush` are the person's own choice. When that command can't run notebooks,
+`kernel.exit` says which it is and what to change, and `kernel.install` is refused (`no_program`) with the same words:
+the copy it installs wouldn't be used.
 
 The notebook's path is checked as every file's is ([files.md](files.md)): never the host's own folder. That keeps a
 mistaken path out. It doesn't confine the code, which can do whatever the person can.
@@ -42,6 +49,7 @@ mistaken path out. It doesn't confine the code, which can do whatever the person
 The page is sent `kernel.msg {id, n, m}`, numbered from 1, and `kernel.exit {id, why}`. A message too large for the
 channel (16 MiB) is said by its size: `{id, n, dropped}`. A refusal's `data.reason` is one of `not_running`, `exists`,
 `limit`, `no_program`, `not_a_notebook`, `too_large`, `restarting`, `out_of_order`, `taken`, or a file's ([files.md](files.md)).
+With `not_running`, `data.why` is what `kernel.exit` said, for the kernel's own device.
 
 A notebook is saved with `fs.write` and its etag, like any file.
 

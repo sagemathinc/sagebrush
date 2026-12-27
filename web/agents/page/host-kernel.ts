@@ -222,6 +222,9 @@ export type HostKernelOptions = {
   /** notebooks need a program there that the host can install: the person asked, and it's installed if they say yes. True:
    *  it's there now, and what waits runs */
   install(text: string, offer: Offer): Promise<boolean>;
+  /** it's there now, and what waited for the person's yes is about to run: true if the notebook isn't as it was when they
+   *  pressed Run, and the page has asked for those runs anew (this has ended then) */
+  again?(): boolean;
   /** the cell of the run the component numbered so */
   cellOf(id: number): string | undefined;
   /** whether runs that no cell here is for go on there (left) has changed */
@@ -262,6 +265,8 @@ export class HostKernelWorker {
   private begun: Record<string, unknown>[] = [];
   private wrong = false;
   private asking = false;
+  /** (the person said yes to installing it, and nothing has run since) */
+  private agreedTo = false;
   /** (the runs of the page before that haven't ended as far as this page knows, by their number there) */
   private back = new Map<number, Back>();
   /** (…and those the host says go on that no cell of this page is for: it was deleted, say. Stop reaches them; and the
@@ -433,7 +438,14 @@ export class HostKernelWorker {
   /** The sagebrush on the host ended at once: another program of that name, or one from before notebooks. The host can
    *  install the right one beside it, and uses that from then on. */
   private async wrongProgram(why: string) {
-    const { conn, label } = this.o.place, r = await conn.call("kernel.install", {});
+    this.wrong = true; this.live = false;
+    const { conn, label } = this.o.place;
+    let r = await conn.call("kernel.install", {});
+    // (no answer: asked again, once it's connected if it isn't)
+    while (!this.dead && r.result === undefined && !r.error) {
+      await new Promise((f) => setTimeout(f, AGAIN_MS));
+      if (conn.online() || (await conn.ensure().catch(() => false))) r = await conn.call("kernel.install", {});
+    }
     if (this.dead) return;
     const f = r.result as { version?: unknown; size?: unknown; state?: string } | undefined;
     const t = `the kernel on ${label} ended: ${why.slice(0, 20_000)}`;
@@ -454,6 +466,7 @@ export class HostKernelWorker {
     this.asking = false;
     if (this.dead) return false;
     if (!yes) this.fail("", true, false, "Not run.");
+    this.agreedTo = yes;
     return yes;
   }
   /** The host has no notebooks (it's older, or was put back to an older version). */
@@ -475,7 +488,7 @@ export class HostKernelWorker {
       if (!conn.online() && !(await conn.ensure().catch(() => false))) { this.later(() => void this.join()); return; }
       if (this.dead) return;
       const r = await conn.call("kernel.attach", { id: this.id, have: this.have });
-      if (this.dead) return;
+      if (this.dead || this.wrong) return;
       const a = r.result as { n: number; seq: number; runs?: unknown; lost?: boolean } | undefined;
       if (a) {
         if (this.base && Array.isArray(a.runs)) {
@@ -507,7 +520,8 @@ export class HostKernelWorker {
       if (r.error.code === UNKNOWN_METHOD) { await this.old(); return; }
       if ((r.error.data as { reason?: string } | undefined)?.reason !== "not_running") { this.fail(r.error.message); return; }
       // (it ended while this browser was away)
-      const why = /: (.+)$/.exec(r.error.message)?.[1];
+      const whole = (r.error.data as { why?: unknown }).why, why = typeof whole === "string" ? whole : /: (.+)$/.exec(r.error.message)?.[1];
+      if (!this.ready && why && NOT_IT.test(why)) { void this.wrongProgram(why); return; }
       this.fail(`the kernel on ${label} ended while this page was away${why ? ` (${why})` : ""}`, true, true, undefined, () => { if (first) this.o.answered?.(false); });
     } finally { this.joining = false; }
   }
@@ -516,7 +530,10 @@ export class HostKernelWorker {
     b.held.push({ start: true }, { stream: "stderr", text: `Not run: it never reached ${this.o.place.label}. Run it again.\n` }, { done: true, ms: 0, error: true });
     this.give(b);
   }
-  private joined() { this.live = true; this.wait = RETRY_MIN; this.o.status(""); this.pump(); this.stopsAgain(); }
+  private joined() {
+    if (this.agreedTo) { this.agreedTo = false; if (this.o.again?.()) return; }
+    this.live = true; this.wait = RETRY_MIN; this.o.status(""); this.pump(); this.stopsAgain();
+  }
   /** (connected again: what it missed has come. The Stop it hasn't answered is said again, those it has are looked at) */
   private stopsAgain() {
     for (const s of this.stops) s.tries = 0;
@@ -524,7 +541,8 @@ export class HostKernelWorker {
     for (const s of [...this.stops]) this.look(s);
   }
   private changed() {
-    if (this.dead || !this.id) return;
+    // (wrong: that kernel is over, and the next is started once the right program is there)
+    if (this.dead || !this.id || this.wrong) return;
     if (this.o.place.conn.online()) { if (!this.live && !this.retry) return; clearTimeout(this.retry); this.retry = undefined; if (this.there) void this.join(); else void this.start(); }
     else { this.live = false; for (const x of this.out) x.flying = false; this.later(() => void (this.there ? this.join() : this.start())); }
   }
@@ -560,7 +578,8 @@ export class HostKernelWorker {
     x.flying = false;
     if (!r.error) { if (r.timeout && this.live) this.soon(); return; } // (closed: sent again once it's joined)
     const reason = (r.error.data as { reason?: string } | undefined)?.reason;
-    if (reason === "not_running") { this.fail(r.error.message, true, true); return; }
+    // (it's over, or this is another connection than it was started on, which it isn't with yet: join finds out)
+    if (reason === "not_running") { void this.join(); return; }
     this.soon();
   }
   private soon() { this.again ??= setTimeout(() => { this.again = undefined; this.pump(); }, AGAIN_MS); }
@@ -577,7 +596,7 @@ export class HostKernelWorker {
     const p = params as { id?: unknown; n?: unknown; m?: unknown; dropped?: unknown; why?: unknown } | null;
     if (this.dead || !p || p.id !== this.id) return;
     if (this.wrong) return;
-    if (method === "kernel.exit") { if (!this.ready && NOT_IT.test(String(p.why ?? ""))) { this.wrong = true; this.live = false; void this.wrongProgram(String(p.why)); return; } this.fail(`the kernel on ${this.o.place.label} ended: ${String(p.why ?? "").slice(0, 20_000)}`, true, this.ready); return; }
+    if (method === "kernel.exit") { if (!this.ready && NOT_IT.test(String(p.why ?? ""))) { void this.wrongProgram(String(p.why)); return; } this.fail(`the kernel on ${this.o.place.label} ended: ${String(p.why ?? "").slice(0, 20_000)}`, true, this.ready); return; }
     const x = p.m as { id?: unknown; done?: unknown; skipped?: unknown } | null | undefined;
     if (typeof x?.id === "number" && (x.done || x.skipped) && x.id <= this.base) { const n = this.unshown; this.past.add(x.id); this.left.delete(x.id); if (n && !this.unshown) this.o.leftChanged?.(); }
     if (method !== "kernel.msg" || typeof p.n !== "number" || p.n <= this.have) return;

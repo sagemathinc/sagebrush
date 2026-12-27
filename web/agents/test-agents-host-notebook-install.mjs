@@ -1,0 +1,227 @@
+// ci: web-artifacts-hosts.1 order=13 runner=bun chrome
+// Install and run (the sagebrush program put on a paired host once the person says so: page/host-kernel.ts), in headless
+// Chromium against the assembled host and a stand-in release address. What changes while the window is open, or while the
+// program is downloaded, is as a change to a cell that waits behind another: a cell changed or deleted in the file since Run
+// was pressed isn't run, nor is one that needs it. A connection that drops during the download, on a host with no program
+// or with an obsolete one: what waited runs once, or not at all if the person cancelled. A command the person set
+// themselves that can't run notebooks is said, with what to change, and nothing is downloaded.
+//   pnpm run build && SAGEBRUSH_AGENTS=1 bun web/build.ts && node scripts/build-cli.mjs
+//   CHROME=google-chrome bun web/agents/test-agents-host-notebook-install.mjs
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import "../own-home.mjs";
+import { fakeRelease } from "../../host/test/fake-release.mjs";
+import { sagebrushCommand } from "../../host/src/kernels/kernels.ts";
+import { hostPage } from "./host-page-kit.mjs";
+
+const REAL = process.env.SB_SAGEBRUSH ?? JSON.stringify(["bun", join(dirname(fileURLToPath(import.meta.url)), "..", "..", "build", "cli", "pyjs.cjs")]);
+delete process.env.SB_SAGEBRUSH;
+const home = mkdtempSync(join(tmpdir(), "sb-nbinstall-")), proj = join(home, "proj"), dir = join(home, ".sagebrush-host");
+mkdirSync(proj);
+process.on("exit", () => rmSync(home, { recursive: true, force: true }));
+const RL = await fakeRelease();
+const program = (v) => `#!/bin/sh\n[ "$1" = --version ] && { echo "sagebrush ${v}"; exit 0; }\nexec ${sagebrushCommand("", { SB_SAGEBRUSH: REAL }, () => null).map((w) => `'${w.replaceAll("'", "'\\''")}'`).join(" ")} "$@"\n`;
+// (one from before notebooks: it ends at once)
+const obsolete = join(home, "old-sagebrush");
+writeFileSync(obsolete, "#!/bin/sh\necho 'The sagebrush command.' >&2\nexit 2\n", { mode: 0o755 });
+
+/** a cell that writes its word to the file ran.txt and shows it */
+const cell = (word, more = "") => `${more}open("ran.txt", "a").write("${word} ")\nprint("shows ${word}")`;
+const ran = () => { try { return readFileSync(join(proj, "ran.txt"), "utf8").trim(); } catch { return ""; } };
+
+await hostPage("host-notebook-install page", { ms: 1 }, async (K) => {
+  const { ok, ev, seen, until, press, sleep } = K;
+  await K.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+    const WS = WebSocket, open = new Set(); let off = false;
+    window.WebSocket = class extends WS { constructor(u, p) { super(off ? "ws://127.0.0.1:9/" : u, p); open.add(this); this.addEventListener("close", () => open.delete(this)); } };
+    window.__cut = (on) => { off = on; if (on) for (const s of open) s.close(); else window.dispatchEvent(new Event("online")); return true; };
+  })()` });
+  // (its program: the obsolete one while `old`, else the one it installed. A pin of another version each time: none there)
+  let old = false, version = 0, H;
+  const start = (o = {}) => {
+    const port = H?.transport.loopbackPort ?? 0, pin = RL.put(`9.8.${++version}`, program(`9.8.${version}`));
+    H?.stop();
+    H = K.host("lab box", { home, dir, work: join(home, "work"), port, kernels: { command: () => sagebrushCommand(dir, {}, () => null, home) ?? (old ? [obsolete] : null), program: { pinned: pin.pinned, url: pin.url }, ...o } });
+  };
+  start();
+  const LOC = `machine:${H.transport.keys.id}`, row = (name) => `[...document.querySelectorAll("#side-files-body .ft-row:not(.ft-place)")].find((r) => r.dataset.place === ${JSON.stringify(LOC)} && r.dataset.path.split("/").pop() === ${JSON.stringify(name)})`;
+  const nb = `[...document.querySelectorAll('#artifacts .nb-root')].find((x) => x.offsetParent !== null)`;
+  const at = (text) => `[...(${nb}?.querySelectorAll('.cell') ?? [])].find((c) => c.querySelector('textarea')?.value === ${JSON.stringify(text)})`;
+  const says = (text) => ev(`${at(text)}?.innerText ?? ""`), run = (text) => press(`${at(text)}.querySelector('.runb')`);
+  const dlg = `document.querySelector("dialog.nb-ask[open]")`, button = (t) => `[...(${dlg}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.startsWith(${JSON.stringify(t)}))`;
+  const quiet = `!!${nb} && !${nb}.querySelector(".cell.running, .cell.queued")`;
+  /** the cell has run and shows its word, and nothing more runs */
+  const done = (text, word) => seen(`!${dlg} && ${at(text)}?.querySelector(".out")?.innerText.includes("shows ${word}") && ${quiet}`, 40000);
+  const CHANGED = "not run: changed in the file after you pressed Run", NEEDS = "not run: a cell it needs changed in the file after you pressed Run";
+  const onHost = async (f, ms = 20000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (f()) return true; return false; };
+  let notebooks = 0, file = "";
+  const write = (texts) => writeFileSync(file, JSON.stringify({ cells: Object.entries(texts).map(([id, source]) => ({ cell_type: "code", id, metadata: {}, source, execution_count: null, outputs: [] })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }));
+  /** the file written by another program, and shown (asked about first, if the page has something unsaved) */
+  const theirs = async (texts, shown) => {
+    const reload = `[...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Reload theirs" && b.offsetParent)`;
+    write(texts);
+    await until(`!!${reload} || (${shown})`, 15000);
+    if (await ev(`!!${reload}`)) await press(reload);
+    await until(shown, 15000);
+  };
+  /** a host without the program (or with an obsolete one: `was`), another notebook opened, `go` pressed, the window there */
+  const asked = async (texts, was, go) => {
+    for (const k of H.kernels.list({ device: "" }).kernels) H.kernels.stop({ device: "" }, k.id, true);
+    rmSync(join(dir, "agents"), { recursive: true, force: true });
+    rmSync(join(proj, "ran.txt"), { force: true });
+    old = was;
+    file = join(proj, `n${++notebooks}.ipynb`);
+    write(texts);
+    if (!(await ev(`!!${row(`n${notebooks}.ipynb`)}`)) && !(await seen(`!!${row(`n${notebooks}.ipynb`)}`, 8000))) await press(row("proj"));
+    await until(`!!${row(`n${notebooks}.ipynb`)}`, 15000);
+    await press(row(`n${notebooks}.ipynb`));
+    await until(`!!${at(Object.values(texts)[0])}`);
+    await go();
+    await until(`!!${button("Install and run (")}`, 20000);
+  };
+  const runAll = () => press(`[...document.querySelectorAll('#artifacts [data-nb="runall"]')].find((b) => b.offsetParent)`);
+  /** Install and run, the download stopped half way till the answer is called */
+  const half = async () => { let go; RL.hold(new Promise((r) => { go = r; })); await press(button("Install and run (")); await onHost(() => H.kernels.install(false).got > 0); return go; };
+  const there = () => onHost(() => H.kernels.install(false).state === "installed");
+  const cut = async (on) => { await ev(`window.__cut(${on})`); };
+
+  await K.pair(H);
+  await until(`!!${row("proj")}`, 15000);
+  await press(row("proj"));
+
+  // ---- changed in the file while the window is open
+  const A = cell("a"), A2 = cell("a2"), B = cell("b"), C = cell("c", "v = 1\n"), C2 = cell("c2", "v = 2\n"), D = cell("d", "v\n");
+  for (const was of [false, true]) {
+    const tag = was ? "-old" : "", on = was ? "a host with an obsolete program" : "a host without the program";
+    await asked({ a: A }, was, () => run(A));
+    await theirs({ a: A2 }, `!!${at(A2)}`);
+    await press(button("Install and run ("));
+    const said = await there() && await seen(`!${dlg} && ${at(A2)}?.innerText.includes(${JSON.stringify(CHANGED)}) && ${quiet}`, 30000);
+    await sleep(1500);
+    ok(`NI-changed${tag}`, said && ran() === "", `${on}: a cell changed in the file while the window is open isn't run, and that's said`, [ran(), await says(A2)]);
+    await run(A2);
+    ok(`NI-changed-again${tag}`, await onHost(() => ran() === "a2", 40000), "…till Run is pressed again", [ran(), await says(A2)]);
+  }
+
+  // ---- Run all, the change made during the download; another Run pressed before the window came is asked for anew too
+  await asked({ a: A, c: C, d: D, b: B }, false, runAll);
+  let go = await half();
+  await theirs({ a: A, c: C2, d: D, b: B }, `!!${at(C2)}`);
+  go();
+  await done(B, "b");
+  await sleep(1000);
+  ok("NI-all", ran() === "a b" && (await says(C2)).includes(CHANGED) && (await says(D)).includes(NEEDS), "Run all, a cell changed during the download: it isn't run, nor one that needs it; the others are, once", [ran(), await says(C2), await says(D)]);
+  await asked({ a: A, b: B }, false, async () => { await run(A); await run(B); });
+  await theirs({ a: A2, b: B }, `!!${at(A2)}`);
+  await press(button("Install and run ("));
+  await onHost(() => ran() !== "", 40000);
+  await sleep(1000);
+  ok("NI-two", ran() === "b" && (await says(A2)).includes(CHANGED), "two Runs, the first one's cell changed: the other's runs", [ran(), await says(A2)]);
+
+  // ---- a cell deleted, and one moved
+  await asked({ a: A, b: B, c: C }, false, runAll);
+  await theirs({ c: C, b: B }, `!${at(A)} && ${nb}.querySelector(".cell textarea").value === ${JSON.stringify(C)}`);
+  await press(button("Install and run ("));
+  await done(B, "b");
+  await sleep(1000);
+  ok("NI-deleted", ran() === "c b", "Run all, one cell deleted and the others moved: the deleted one isn't run, the others are, once, in the order they have now", ran());
+
+  // ---- the connection dropped during the download
+  for (const was of [false, true]) {
+    const tag = was ? "-old" : "", on = was ? "a host with an obsolete program" : "a host without the program";
+    await asked({ a: A }, was, () => run(A));
+    let go = await half();
+    await cut(true); await sleep(1500); await cut(false); await sleep(1500);
+    go();
+    const ends = await done(A, "a");
+    await sleep(1000);
+    ok(`NI-drop${tag}`, ends && ran() === "a", `${on}, the connection dropped during the download: the cell runs, once`, [ran(), await says(A)]);
+    // (the download over, and the cell changed there, before the page is back)
+    await asked({ a: A }, was, () => run(A));
+    go = await half();
+    await cut(true); await sleep(500);
+    go(); await there();
+    write({ a: A2 });
+    await cut(false);
+    const told = await seen(`${at(A2)}?.innerText.includes(${JSON.stringify(CHANGED)}) && ${quiet}`, 40000);
+    await sleep(1000);
+    ok(`NI-drop-changed${tag}`, told && ran() === "", "…not if it was changed in the file meanwhile, which is said", [ran(), await says(A2), await says(A)]);
+    await asked({ a: A }, was, () => run(A));
+    go = await half();
+    await cut(true); await sleep(500);
+    await press(button("Cancel"));
+    await cut(false); await sleep(500);
+    go(); await there(); await sleep(3000);
+    ok(`NI-drop-cancel${tag}`, ran() === "" && (await says(A)).includes("Not run.") && H.kernels.count() === 0 && await ev(`!${dlg}`), "…nor if the person cancelled", [ran(), await says(A), H.kernels.count()]);
+  }
+
+  // ---- the page on another connection by the time the program has started (it came back by the relay, and went over to
+  //      the host's port): the kernel is taken up there
+  {
+    await asked({ a: A }, true, () => run(A));
+    const start = H.kernels.start;
+    H.kernels.start = (page, ...a) => { const r = start(page, ...a); H.kernels.closed(page.id); return r; };
+    await press(button("Install and run ("));
+    const ends = await done(A, "a");
+    H.kernels.start = start;
+    ok("NI-other-way", ends && ran() === "a", "the way to the host changed as the program starts: the cell runs, once", [ran(), await says(A)]);
+  }
+
+  // ---- the notebook open in two tabs (the other: a frame of this page), a Run waiting in each as the connection drops
+  await asked({ a: A, b: B }, true, async () => {
+    await ev(`new Promise((r) => { const f = document.createElement("iframe"); f.id = "tab2"; f.style.cssText = "position:fixed;left:0;top:0;width:1300px;height:800px;z-index:99"; f.src = location.href; f.onload = () => r(true); document.body.append(f); })`);
+    const doc = `document.querySelector("#tab2").contentDocument`, inTab = (e) => `((document) => ${e})(${doc})`;
+    const name = file.split("/").pop();
+    if (!(await seen(inTab(`!!${at(B)}`), 8000))) {
+      await until(inTab(`!!${row("proj")}`), 15000);
+      if (!(await ev(inTab(`!!${row(name)}`)))) await press(inTab(row("proj")));
+      await until(inTab(`!!${row(name)}`), 15000);
+      await press(inTab(row(name)));
+      await until(inTab(`!!${at(B)}`));
+    }
+    await press(inTab(`${at(B)}.querySelector(".runb")`));
+    await until(inTab(`!!${button("Install and run (")}`), 20000);
+    await run(A);
+  });
+  go = await half();
+  await press(`document.querySelector("#tab2").contentWindow.document.querySelector("dialog.nb-ask[open] button.primary")`);
+  await cut(true); await ev(`document.querySelector("#tab2").contentWindow.__cut(true)`); await sleep(1500);
+  await cut(false); await ev(`document.querySelector("#tab2").contentWindow.__cut(false)`); await sleep(1000);
+  go();
+  await onHost(() => ran().length >= 3, 40000);
+  await sleep(2500);
+  ok("NI-tabs", ran().split(" ").sort().join() === "a,b", "open in two tabs, a Run waiting in each: each runs once", ran());
+  await ev(`(document.querySelector("#tab2").remove(), true)`);
+
+  // ---- a command the person set that can't run notebooks: said, nothing offered or downloaded; one that can: used
+  const downloads = () => RL.asked.length;
+  const shown = async (what) => {
+    file = join(proj, `n${++notebooks}.ipynb`); write({ a: A });
+    rmSync(join(proj, "ran.txt"), { force: true }); rmSync(join(dir, "agents"), { recursive: true, force: true });
+    await until(`!!${row(`n${notebooks}.ipynb`)}`, 30000);
+    await press(row(`n${notebooks}.ipynb`));
+    await until(`!!${at(A)}`);
+    const n = downloads();
+    await run(A);
+    const said = await seen(`${what}.test(${at(A)}?.innerText) && ${quiet}`, 20000);
+    const window = await ev(`!!${dlg}`), got = downloads() - n;
+    return { ok: said && !window && !got, said, window, got, says: await says(A) };
+  };
+  process.env.SB_SAGEBRUSH = obsolete;
+  start({ command: undefined });
+  let r = await shown(`/ended with status 2[^]*SB_SAGEBRUSH=[^]*Correct it or take it away, and restart the host/`);
+  ok("NI-set", r.ok && ran() === "", "SB_SAGEBRUSH names an obsolete program: said, with what to change, and nothing is downloaded", r);
+  process.env.SB_SAGEBRUSH = REAL;
+  start({ command: undefined });
+  r = await shown(`/shows a\\n/`);
+  ok("NI-set-works", r.ok && ran() === "a" && !/SB_SAGEBRUSH/.test(r.says), "…one that works is used, and nothing is said of it", r);
+  delete process.env.SB_SAGEBRUSH;
+  mkdirSync(join(dir, "bin"), { recursive: true });
+  writeFileSync(join(dir, "bin", "sagebrush"), readFileSync(obsolete), { mode: 0o755 });
+  start({ command: undefined });
+  r = await shown(`/ended with status 2[^]*bin\\/sagebrush[^]*move it away/`);
+  ok("NI-set-bin", r.ok && readFileSync(join(dir, "bin", "sagebrush"), "utf8") === readFileSync(obsolete, "utf8"), "the host's own bin/sagebrush: the same, and it's left as it is", r);
+  RL.close();
+});

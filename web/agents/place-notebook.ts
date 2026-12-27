@@ -180,18 +180,31 @@ export function mountPlaceNotebook(o: {
   };
   // (what the person saw as they pressed the Runs that go on or wait: one that starts later, in another kernel, runs that
   //  and nothing written to the file since. Kept from the first press till nothing runs, with each later press's own cells)
-  let pressed: Map<string, unknown> | null = null, pressedBook = "";
-  const pressedNow = (ids: string[] | undefined, seen: Map<string, unknown> = comp.seenNow()) => {
+  let pressed: Map<string, { version?: unknown }> | null = null, pressedBook = "";
+  // (…and the cells those Runs were pressed on)
+  let asked = new Set<string>();
+  const pressedNow = (ids: string[] | undefined, seen: Map<string, any> = comp.seenNow()) => {
     pressedBook = "";
-    if (!pressed || !(comp.reactive?.busy || nbRoot.querySelector(".cell.running, .cell.queued"))) { pressed = new Map(seen); return; }
+    const first = !pressed || !(comp.reactive?.busy || nbRoot.querySelector(".cell.running, .cell.queued"));
+    if (first) asked = new Set();
+    for (const id of ids ?? seen.keys()) asked.add(id);
+    if (first || !pressed) { pressed = new Map(seen); return; }
     for (const id of ids ?? seen.keys()) if (seen.has(id)) pressed.set(id, seen.get(id));
   };
-  /** The cells that wait for a kernel, run in this browser instead. */
-  const runHere = () => {
-    const ids = comp?.cells().filter((c: any) => c.el.matches(".running, .queued")).map((c: any) => c.id) ?? [];
+  /** The runs that wait for a kernel, asked for anew once `end` has ended it: each as a Run that waited its turn, so a cell
+   *  changed in the file since it was pressed isn't run, and that's said. */
+  const anew = (end: () => void) => {
+    const ids = comp?.cells().filter((c: any) => c.type === "code" && (asked.has(c.id) || c.el.matches(".running, .queued"))).map((c: any) => c.id) ?? [];
     const seen = pressed;
-    runOn(false);
+    end();
     if (ids.length) void comp.runCells(ids, seen ? { seen } : {});
+  };
+  /** …in this browser instead. */
+  const runHere = () => anew(() => runOn(false));
+  /** Whether the notebook's cells aren't those, in that order and with those texts, that the person saw as they pressed Run. */
+  const otherNow = () => {
+    const was = [...(pressed ?? [])], is = [...(comp.seenNow() as Map<string, { version?: unknown }>)];
+    return !!pressed && (was.length !== is.length || was.some(([id, c], i) => is[i][0] !== id || is[i][1].version !== c.version));
   };
   /** Something the person has to say yes to before the cell they ran can run, asked in the middle of the screen while the
    *  cell waits. `go`: what yes does, told how far it is (0 to 1); true once it's done. */
@@ -380,6 +393,11 @@ export function mountPlaceNotebook(o: {
           say: (t) => sayKernel(t),
           cannot: async (t) => { if (!running || !o.box.offsetParent) { sayKernel(t, [here]); return false; } await askFirst(`This can't run on ${host!.label}`, t, "", null); return true; },
           install: async (t, offer) => (o.box.offsetParent ? askFirst(`Set up notebooks on ${host!.label}?`, t, `Install and run (${Math.round(offer.size / 1e6)} MB)`, (far, going) => installProgram(host!, far, going)) : false),
+          again: () => {
+            if (!alive || k.worker !== w || !otherNow()) return false;
+            anew(() => { k.close("\nNot run.\n"); k.emit("restart"); });
+            return true;
+          },
           answered: (there) => { const l = early; early = null; if (!there && l?.size) void runAnew(l); },
           cellOf: (id) => cellOf.get(id), about: (id) => about.get(id) });
         took = null;
@@ -497,7 +515,7 @@ export function mountPlaceNotebook(o: {
       k.ran = new Set(ran.keys());
       k.ranAs = (id: string, mode: string, sent: string) => sameSent(ran.get(id), mode, sent) || (ran.delete(id), false);
     }
-    k.on("restart", () => { ran = new Map(); delete k.ranAs; });
+    k.on("restart", () => { asked = new Set(); ran = new Map(); delete k.ranAs; });
     try { await made.attach(store); } catch (e) { back0?.release(); throw e; }
     if (!alive) { back0?.release(); return; }
     comp = made;
