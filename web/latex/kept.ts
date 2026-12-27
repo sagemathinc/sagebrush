@@ -117,7 +117,7 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
 
   const before = browserDrafts(), mine = file.place === "browser", rowFile = JSON.stringify([file.place, file.fid ?? file.path]);
   const keyAt = (path: string) => UNSAVED_PREFIX + JSON.stringify([file.place, path]);
-  let k = keyAt(file.path), last: Draft | null = null, since: string | null = null, said = "";
+  let k = keyAt(file.path), typed: string | null = null, last: Draft | null = null, since: string | null = null, said = "";
   // (one write to the database at a time, the newest text next)
   let next: { db: string; row: Row } | null = null, storing: Promise<void> | null = null;
   const store = (db: string, row: Row) => {
@@ -135,7 +135,9 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
     if (keyAt(d.path) !== k) { forget(); k = keyAt(d.path); last = d; }
     if (!kept(file.place)) return before.put(d) as true | Promise<void>;
     const v: Kept = { text: d.text, base: baseOf(d.baseRev), sent, old: since === null ? 0 : since === d.text ? 1 : 2, ...(file.label ? { place: file.label } : {}), ...(file.fid ? { fid: file.fid } : {}) };
-    const its = whose(k), at = typedNow(k), id = draftHere(k)!.id;
+    // (only typing makes it a later text: one put back, or kept again with what is known of its base since, was typed when it was)
+    const its = whose(k), was = draftHere(k), at = was && d.text === typed ? was.at : typedNow(k), id = draftHere(k)!.id;
+    typed = d.text;
     if (!paired(file.place)) return Promise.reject(new Error("this computer was forgotten in this browser"));
     keepFile(k, v, at);
     // (at once; a long text within half a second, or as the page goes)
@@ -151,7 +153,7 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
   /** Nothing of this page's draft is kept any more: it's in the file, or let go. */
   const forget = async () => {
     const d = draftHere(k);
-    last = since = asked = null; said = "";
+    last = typed = since = asked = null; said = "";
     keepFile(k, null);
     if (!d) return;
     if (next && next.row.at <= d.at) next = null;
@@ -187,6 +189,7 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
       // (written as an edit only over the version it was typed on, or over the page's own last write, which landed as it went)
       const same = !v.old && ((v.fid ?? undefined) === file.fid && v.base === now.sha || (!!v.sent && v.sent.text === now.text && v.sent.on !== now.sha));
       asked = same ? null : { rev: now.rev, base: v.old ? null : v.base };
+      typed = v.text;
       since = v.old ? (v.old === 2 ? "\0" : v.text) : null;
       said = !v.old ? "" : v.old === 2 ? "You typed on from an earlier text of yours, and it isn't saved here: what you had typed after that one couldn't be kept." : "This is an earlier text of yours, not saved here: what you typed after it couldn't be kept.";
       return [...old, { fid, writerId: LEFT, gen: 1, path: file.path, baseRev: same ? now.rev : -1, text: v.text, t: Date.now() }];

@@ -64,6 +64,7 @@ const kept = (P) => P.ev(`(async () => {
 })()`);
 
 const open = async (P, p, f, word = "first") => {
+  await P.send("Page.bringToFront");
   if (p === PLACES.page) await go(P, `/?latex=1&tex=${await A.ev(`${W}.stat(${J("/" + f)}).then((e) => e.fid)`)}`, `!!${src(p)}`);
   else {
     await go(P, "/agents/?speed=20", `!!window.__pageFiles?.w`);
@@ -152,7 +153,7 @@ try {
       ok(one, `${p.name}, its file changed before it's opened again: ${T} typed is shown, the file stays as it is, and the person is asked`, { file: await read(p, f), text: await P.ev(text(p)), bar: await P.ev(bar(p)) });
       P = await close(P);
       ok(await look(), `${p.name}: …the same when it's closed before the answer, and opened once more`, { file: await read(p, f), text: await P.ev(text(p)), bar: await P.ev(bar(p)) });
-      await P.ev(`([...${p.win}.document.querySelectorAll(".tex-conflict button")].find((b) => !b.hidden && /mine/i.test(b.textContent)).click(), 1)`);
+      await P.ev(`([...${p.win}.document.querySelectorAll(".tex-conflict button")].find((b) => !b.hidden && /^Keep mine/.test(b.textContent)).click(), 1)`);
       const saved = await until(async () => /firstmine/.test(await read(p, f))), none = await until(async () => !(await kept(A)).some((t) => /firstmine/.test(t)));
       ok(saved && none, `${p.name}: …and with Keep mine it's in the file, and nothing is left kept`, { saved, none });
       await P.send("Page.close");
@@ -170,11 +171,11 @@ try {
       await P.send("Page.close");
     });
     await step(p.name, async () => {
-      const f = await fresh(p), full = `(() => { const put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (/^sb-(tex-draft|host-file-kept):/.test(k) && v.length > (this.getItem(k)?.length ?? 0)) throw new DOMException("full", "QuotaExceededError"); return put.call(this, k, v); }; return true; })()`;
+      const f = await fresh(p), full = `(() => { const S = ${p.win}.Storage.prototype, put = S.setItem; S.setItem = function (k, v) { if (/^sb-(tex-draft|host-file-kept):/.test(k) && v.length > (this.getItem(k)?.length ?? 0)) throw new DOMException("full", "QuotaExceededError"); return put.call(this, k, v); }; return true; })()`;
       let P = await B.tab();
       await open(P, p, f); await stop(P, p, "refuses");
       await P.send("Page.bringToFront"); await caret(P, p, "first"); await keys(P, "ab");
-      await P.ev(`${p.win}.eval(${J(full)})`); await keys(P, "cdefgh"); await sleep(300);
+      await P.ev(full); await keys(P, "cdefgh"); await sleep(300);
       P = await close(P);
       await open(P, p, f);
       ok(await until(async () => /firstabcdefgh/.test(await read(p, f))), `${p.name}, the browser's small store full: the last of ${T} is back all the same, from its database`, { file: await read(p, f), text: await P.ev(text(p)), bar: await P.ev(bar(p)) });
