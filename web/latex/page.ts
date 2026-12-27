@@ -138,7 +138,7 @@ type Host = {
   embedMenu?: boolean;
   /** Embedded: the pane's side of it (boot.ts, so none of it weighs on this page): the view it asks for, what to ask before
    *  leaving another place's document that isn't saved, and its messages, given what answers them */
-  pane?: { view?: View; leave?: string; listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions): void };
+  pane?: { view?: View; leave?: string; listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions, saved: () => Promise<boolean>): void };
   /** The site's address before its own paths: "" on the site, sagebrush.space's in the app (docs-link.ts siteHref) */
   site?: string;
   /** Embedded in the Agents page's pane (boot.ts, ?embed=1, a frame of this site's only): no Files, home, title, File
@@ -1071,7 +1071,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   setView(keptViewOf(viewKey) ?? (host.embed ? host.pane?.view ?? "pdf" : matchMedia("(max-width: 700px)").matches ? "source" : "both"));
   for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; setView(v); keepView(viewKey, v); };
   leaveWords = host.pane?.leave;
-  host.pane?.listen(leaveOk, () => current?.hold(false), on);
+  // (saved: in the file itself, a draft of it doesn't count)
+  host.pane?.listen(leaveOk, () => current?.hold(false), on, async () => { await current?.settle().catch(() => {}); return !isDirty(); });
   // (the browser's own prompt on leaving only when a write has failed: William, Nov 2, "never" otherwise)
   window.addEventListener("beforeunload", (ev) => { if (saver?.failed) { ev.preventDefault(); ev.returnValue = ""; } }, on);
   window.addEventListener("pagehide", dropImages, on);

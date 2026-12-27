@@ -131,6 +131,68 @@ try {
   await press("Cancel");
   await ev(`(window.__full(), true)`);
   await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
+
+  // (closed while it was starting, and at once asked for again: that one waits till the first has stopped)
+  await ev(`(() => { const L = navigator.locks, was = L.request.bind(L); window.__quick = () => { delete L.request; }; L.request = (name, ...a) => (/export/.test(name) ? new Promise((r) => setTimeout(r, 1500)).then(() => was(name, ...a)) : was(name, ...a)); return true; })()`);
+  await start();
+  await seen(`/Checking/.test(${D}?.innerText ?? "")`, 10000);
+  await sleep(300);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
+  await start();
+  ok("DA-again-at-once", await ready(), "closed as it was starting and asked for again at once: it counts", await said());
+  await press("Cancel");
+  await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
+  await ev(`(window.__quick(), true)`);
+
+  // ---- open here and not saved: a .tex, a board, a notebook renamed elsewhere, and five files in all, each by its name
+  const PANE = `document.querySelector('#artifacts .pane-host:not([hidden])')`;
+  const show = async (path, drawn) => { await until(`!!${row(path)}`, 10000); await ev(`(${row(path)}.click(), true)`); await until(`!!${PANE} && (${drawn})`, 40000); };
+  const full2 = `((w) => { const P = w.IDBDatabase.prototype, T = P.transaction; P.transaction = function (s, m, ...a) { if (m === "readwrite") throw new w.DOMException("full", "QuotaExceededError"); return T.call(this, s, m, ...a); }; return true; })`;
+  await make("/paper.tex", "\\documentclass{article}\n\\begin{document}\nFirst.\n\\end{document}\n");
+  await ev(`window.__pageFiles.w.create("/plan.board.json", { content: { title: "Original", nodes: [], edges: [] } }).then(() => true)`);
+  await make("/b.txt", "first b\n");
+  const FR = (c) => `${PANE}.querySelector('iframe.${c}')`;
+  await show("/paper.tex", `!!${FR("tex-frame")}?.contentDocument?.querySelector(".tex-page[data-view] .tex-src") && ((t) => /First/.test(t.value) && !t.readOnly)(${FR("tex-frame")}.contentDocument.querySelector(".tex-src"))`);
+  await ev(`(() => { const f = ${FR("tex-frame")}, t = f.contentDocument.querySelector(".tex-src"); window.__tex = f; t.focus(); t.setSelectionRange(0, 0); return f.contentDocument.execCommand("insertText", false, "% typed\\n") && t.value.startsWith("% typed"); })()`).then((is) => ok("DA-tex-typed", is, "a .tex, typed in"));
+  await start();
+  const r5 = await ready(), tex = await said();
+  await press("Save…");
+  await seen(`/Exported sagebrush-/.test(${D}?.innerText ?? "")`, 30000);
+  const inZip = async (name) => { writeFileSync(file, Buffer.from(await ev(`window.__zip.blob.arrayBuffer().then((b) => { let s = ""; for (const x of new Uint8Array(b)) s += String.fromCharCode(x); return btoa(s); })`), "base64")); return member(file, name).toString(); };
+  ok("DA-tex", r5 && !/paper\.tex/.test(tex) && (await inZip("files/paper.tex")).startsWith("% typed"), "a .tex typed in just now: saved first, and in it", [tex, (await inZip("files/paper.tex")).slice(0, 80), await ev(`__tex.contentDocument?.querySelector(".tex-src")?.value.slice(0, 40)`)]);
+  await press("Close");
+  await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
+  await ev(`(() => { const t = __tex.contentDocument.querySelector(".tex-src"); return !t.readOnly; })()`).then((is) => ok("DA-tex-goes-on", is, "…and it can be typed in as before"));
+
+  await show("/sum.ipynb", `!!${PANE}.querySelector('.cell textarea') && /Saved/.test(${PANE}.innerText)`);
+  await ev(`(() => { const t = ${PANE}.querySelector('.cell textarea'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
+  await send("Input.insertText", { text: " # new text" });
+  await ev(`window.__pageFiles.w.rename("/sum.ipynb", "/moved.ipynb").then(() => true)`);
+  await start();
+  const r6 = await ready(), movedSaid = await said();
+  ok("DA-moved", r6 && /\/(sum|moved)\.ipynb/.test(movedSaid) && !/paper|plan/.test(movedSaid), "a notebook renamed elsewhere with something typed in it: named", movedSaid);
+  await press("Cancel");
+  await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
+
+  await show("/b.txt", `/first b/.test(${PANE}.innerText)`);
+  await ev(`(${edit}?.click(), true)`);
+  const boxB = `[...document.querySelectorAll('#artifacts textarea.code-edit')].find((t) => t.getClientRects().length && t.value.startsWith("first b"))`;
+  await until(`!!${boxB}`, 10000);
+  await ev(`(() => { const t = ${boxB}; t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
+  await send("Input.insertText", { text: "x" }); // (typed in: its tab stays)
+  await ev(`(window.__b = ${boxB}, true)`);
+  await show("/plan.board.json", `!!${FR("board-frame")}?.contentWindow?.sagebrushBoard && !!${FR("board-frame")}.contentDocument.querySelector('[data-sbb="title"]')`);
+  await ev(`(window.__board = ${FR("board-frame")}, true)`);
+  for (const w of ["window", "__tex.contentWindow", "__board.contentWindow"]) await ev(`${full2}(${w})`);
+  await ev(`(() => { __b.value += "more"; __b.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`); // (behind the board's tab)
+  await ev(`(() => { const t = __tex.contentDocument.querySelector(".tex-src"); t.value = "% not kept\\n" + t.value; t.dispatchEvent(new __tex.contentWindow.Event("input", { bubbles: true })); return true; })()`);
+  await ev(`(() => { const d = __board.contentDocument, t = d.querySelector('[data-sbb="title"]'); t.click(); const i = t.querySelector("input") ?? d.querySelector('input[data-sbb], [data-sbb="title"] input'); i.focus(); i.select(); d.execCommand("insertText", false, "New title"); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); i.blur(); return true; })()`);
+  await start();
+  const r7 = await seen(`/Ready: /.test(${D}?.innerText ?? "")`, 60000), all = await said();
+  ok("DA-all-named", r7 && ["/notes.txt", "/b.txt", "/paper.tex", "/plan.board.json"].every((p) => all.includes(p)) && /moved\.ipynb|sum\.ipynb/.test(all) && !/ more/.test(all), "nothing can be saved now: a text, a .tex, a board and a notebook, each named", all);
+  await press("Cancel");
+  await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
   ok("DA-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   // (the export's own part of the page can't be had)
