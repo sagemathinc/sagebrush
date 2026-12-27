@@ -68,8 +68,9 @@ export function hushToasts(ms: number) {
 
 let keptTimer = 0;
 /** Where a closed file's text is, said for eight seconds: a line each, so that of several closed at once none is lost to
- *  the next one's (or to another message); four seconds more for each. `open`: shows that copy. */
-export function toastKept(text: string, open?: () => unknown) {
+ *  the next one's (or to another message); four seconds more for each. `open`: shows that copy (`label`: what it does, if
+ *  something else). */
+export function toastKept(text: string, open?: () => unknown, label = "Open") {
   if (hushed()) return;
   let t = document.getElementById("kept-said");
   if (!t) {
@@ -86,7 +87,7 @@ export function toastKept(text: string, open?: () => unknown) {
   }
   const line = Object.assign(document.createElement("div"), { className: "kept-line" });
   line.append(Object.assign(document.createElement("span"), { textContent: text }));
-  if (open) line.append(Object.assign(document.createElement("button"), { type: "button", className: "toast-act", textContent: "Open", onclick: () => { line.remove(); if (!box.querySelector(".kept-line")) close(); void open(); } }));
+  if (open) line.append(Object.assign(document.createElement("button"), { type: "button", className: "toast-act", textContent: label, onclick: () => { line.remove(); if (!box.querySelector(".kept-line")) close(); void open(); } }));
   box.append(line);
   clearTimeout(keptTimer);
   keptTimer = window.setTimeout(close, 4000 + 4000 * box.querySelectorAll(".kept-line").length);
