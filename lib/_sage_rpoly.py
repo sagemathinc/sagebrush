@@ -1447,7 +1447,9 @@ class PolynomialInexact:
         P = self._ring
         items = []
         if P._complex:
-            for z, e in self.roots():
+            # (the certified roots over CDF as well, where roots() is numerical)
+            from _sage_matrix import _collect_roots
+            for z, e in _collect_roots(self._coordinates(B), B):
                 items.append((P([-z, 1]), e))
         else:
             roots = self._coordinates(B, quadratics=True)
@@ -1471,7 +1473,8 @@ class PolynomialInexact:
         from _sage_lang import _rr_mp
         R = _rr_mp()
         small, large = sorted(roots, key=lambda t: abs(t[0]))
-        if not small[0]:
+        if not small[0] or abs(small[0]) == abs(large[0]):
+            # (r and -r are one number, rounded once: t^2 - 7)
             return roots
         exact = _sa()._real_qq
         product = R(exact(self[0]) / exact(self[2]))

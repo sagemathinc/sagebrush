@@ -1530,6 +1530,14 @@ def _substitution_entries(v, T):
     return v.list()
 
 
+def _ignores_keyword(B):
+    """Whether f.subs({t: 3}, t=2) over the inexact field B is f(3), as over RR and RealField(p); over RDF and the
+    complex fields it is a TypeError, as in Sage."""
+    from _sage_rpoly import _info
+    double, cplx, _ = _info(B)
+    return not (double or cplx)
+
+
 def _univariate_subs(f, args, kwds, strict=False):
     """f.subs(*args, **kwds).  A zero matrix or vector given by position, {} and None are no value, as in Sage;
     a keyword's or a dictionary's is one, even if all of its entries are zero, and so is any other positional zero
@@ -1590,7 +1598,8 @@ def _univariate_subs(f, args, kwds, strict=False):
             raise TypeError("expected one substitution value")
     else:
         if kwds and (extension or name in kwds and (strict or R.is_sparse() or getattr(R, "_implementation", None)
-                                                    or type(f).__name__ in ("Polynomial_ff", "Polynomial_nf", "Polynomial_padic", "PolynomialInexact"))):
+                                                    or type(f).__name__ in ("Polynomial_ff", "Polynomial_nf", "Polynomial_padic")
+                                                    or type(f).__name__ == "PolynomialInexact" and not _ignores_keyword(B))):
             raise TypeError("unsupported mix of keyword and positional arguments")
         if isinstance(v, dict):
             v = value(v)
