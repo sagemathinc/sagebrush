@@ -560,6 +560,14 @@ fn page_window<'a, M: Manager<tauri::Wry>>(app: &'a M, label: &str, url: tauri::
         Some(c @ ("no-import" | "no-write")) => window.initialization_script(&format!("window.__SB_DISK_CONTROL__ = {c:?};")),
         _ => window,
     };
+    // (in a self-test, how far each window's page got: a window that is never heard from didn't get its page, or got it
+    // and didn't run it)
+    #[cfg(desktop)]
+    let window = if std::env::var_os("SAGEBRUSH_APP_SELFTEST").is_some() {
+        window.on_page_load(|w, p| eprintln!("[window] {} page {}", w.label(), if matches!(p.event(), tauri::webview::PageLoadEvent::Started) { "started" } else { "finished" }))
+    } else {
+        window
+    };
     window
 }
 
