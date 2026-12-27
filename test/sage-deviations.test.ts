@@ -160,10 +160,6 @@ test("exact answers where Sage 10.10 gives none, or one that is not right", () =
     "t = AA['t'].gen()",
     "show(lambda: pow(t, -2, t^2 + 1))",
     "show(lambda: EllipticCurve('960d1').rank_bounds())",
-    "P = Partitions(1, min_length=2)",
-    "show(lambda: P.cardinality())",
-    "show(P.first)",
-    "show(P.an_element)",
     "show(lambda: IntegerListsLex(3, min_part=1, length=2)([3/2, 3/2]))",
     "A = matrix(SR, 1, 1); A[:,:] = [['2asin(x)']]",
     "show(lambda: A[0,0].subs(x=1))",
@@ -198,11 +194,11 @@ test("exact answers where Sage 10.10 gives none, or one that is not right", () =
     "show(lambda: z.is_real())",
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
-  const sage = ["(True, False, 2)", "1/t^2", "(0, 2)", "0", "[-1]", "[-2, 1]", "[3/2, 3/2]", "2*asin(1)", "False", "MIPSolverException", "UnboundLocalError", "NaN + NaN*I", "NaN + NaN*I", "NaN + NaN*I", "TypeError", "3.1415926535897932", "[0, 0, 0, 0]", "TypeError", "NotImplementedError", "0", "0.000000000000000", "NaN + NaN*I", "NaN", "[-u, 0, 0, u]", "134217728/18014398509481985", "OverflowError", "0", "e^2 + 1", "OverflowError", "OverflowError", "TypeError", "False"]; // Sage 10.10's lines
-  const sagebrush = ["(True, True, 1)", "-1", "(0, 0)", "0", "StopIteration", "EmptySetError", "TypeError", "pi", "True", "1.0", "ValueError", "-infinity", "-infinity", "-infinity", "True", "3.1415926535897933", "[O(t^2), 0, 0, O(t^2)]", "0", "2", "2*x^2", "3.14159265358979e-40", "55.9551894124170", "-2.00000000000000e24", "[u, 0, 0, -u]", "1/134217728", "x^4294967296", "2", "1", "x", "0", "a + 1", "True"];
+  const sage = ["(True, False, 2)", "1/t^2", "(0, 2)", "[3/2, 3/2]", "2*asin(1)", "False", "MIPSolverException", "UnboundLocalError", "NaN + NaN*I", "NaN + NaN*I", "NaN + NaN*I", "TypeError", "3.1415926535897932", "[0, 0, 0, 0]", "TypeError", "NotImplementedError", "0", "0.000000000000000", "NaN + NaN*I", "NaN", "[-u, 0, 0, u]", "134217728/18014398509481985", "OverflowError", "0", "e^2 + 1", "OverflowError", "OverflowError", "TypeError", "False"]; // Sage 10.10's lines
+  const sagebrush = ["(True, True, 1)", "-1", "(0, 0)", "TypeError", "pi", "True", "1.0", "ValueError", "-infinity", "-infinity", "-infinity", "True", "3.1415926535897933", "[O(t^2), 0, 0, O(t^2)]", "0", "2", "2*x^2", "3.14159265358979e-40", "55.9551894124170", "-2.00000000000000e24", "[u, 0, 0, -u]", "1/134217728", "x^4294967296", "2", "1", "x", "0", "a + 1", "True"];
   assert.deepEqual(out.trim().split("\n"), sagebrush);
-  // (every line differs from Sage's but the cardinality, which shows that the set is empty in both)
-  assert.deepEqual(sagebrush.flatMap((l, i) => (l === sage[i] ? [i] : [])), [3]);
+  // (every line differs from Sage's)
+  assert.deepEqual(sagebrush.flatMap((l, i) => (l === sage[i] ? [i] : [])), []);
 });
 
 test("series whose coefficients are series keep O(s^n), and exp and log over Zmod(n) (Sage 10.10 drops it, or refuses)", () => {
@@ -323,8 +319,6 @@ test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => 
     "print(GF(131072, 'a')(['-3', '0']))",
     "u = var('u', domain='real'); print(log(1 + sqrt(u^6)).is_real())",
     "print(is_prime(Fraction(7r, 2r)))",
-    "C, D = [codes.BCHCode(GF(2), 3, 2, offset=i) for i in (1, 2)]",
-    "print(C == D)",
     "F.<a> = GF(9)",
     "G, H = [codes.BCHCode(F, 8, d, primitive_root=a) for d in (2, 3)]",
     "print(G == H)",
@@ -332,15 +326,15 @@ test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => 
     "print(codes.LinearRankMetricCode(matrix(K, [[1, 0]])).vector_form_of_matrix(matrix(K, 1, 0)).base_ring())",
     "print((RR(-2)^RR(0.5)).imag().sign_mantissa_exponent())",
     "print(GF(9, 'b', modulus=x^2 + 1).multiplicative_generator())",
-    // (the reasons: the same words, different dimensions, an element of order 8, and the nearest 53-bit sqrt(2))
-    "print(sorted(map(tuple, C)) == sorted(map(tuple, D)), G.dimension(), H.dimension())",
+    // (the reasons: different dimensions, an element of order 8, and the nearest 53-bit sqrt(2))
+    "print(G.dimension(), H.dimension())",
     "print(GF(9, 'b', modulus=x^2 + 1).multiplicative_generator().multiplicative_order())",
     "m = 6369051672525773; print((2*m - 1)^2 < 2*4^53 < (2*m + 1)^2)",
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
-  const sage = ["NaN", "a^2", "TypeError", "False", "TypeError", "False", "True", "Integer Ring", "(1, 6369051672525772, -52)", "2*b + 2"];
-  const sagebrush = ["0.549306144334055 + 1.57079632679490*I", "a", "1", "True", "False", "True", "False", "Finite Field in a of size 2^2", "(1, 6369051672525773, -52)", "b + 1"];
-  assert.deepEqual(out, [...sagebrush, "True 7 6", "8", "True"]);
+  const sage = ["NaN", "a^2", "TypeError", "False", "TypeError", "True", "Integer Ring", "(1, 6369051672525772, -52)", "2*b + 2"];
+  const sagebrush = ["0.549306144334055 + 1.57079632679490*I", "a", "1", "True", "False", "False", "Finite Field in a of size 2^2", "(1, 6369051672525773, -52)", "b + 1"];
+  assert.deepEqual(out, [...sagebrush, "7 6", "8", "True"]);
   assert.ok(sagebrush.every((l, i) => l !== sage[i]));
 });
 
@@ -380,6 +374,23 @@ test("a symbolic range whose length needs simplifying is counted (Sage 10.10: Ty
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
   assert.deepEqual(out, ["3", "unable to simplify to float approximation"]);
+});
+
+test("ranges: no number before the end is lost, and list and iterator agree (Sage 10.10: other lists)", () => {
+  const rows: [string, string][] = [
+    ["srange(0, 1.00001)", "[0.000000000000000, 1.00000000000000]"],
+    ["srange(0, 1.1, endpoint_tolerance=0.1)", "[0.000000000000000, 1.00000000000000]"],
+    ["list(ellipsis_iter(1, Ellipsis, 5, 9))", "[1, 2, 3, 4, 5, 9]"],
+    ["list(ellipsis_iter(1, 2, 3))", "[1, 2, 3]"],
+    ["list(ellipsis_iter(2, Ellipsis, 2, Ellipsis, 4))", "[2, 3, 4]"],
+    ["ellipsis_range(1, 2, oo)", "[1, 2, +Infinity]"],
+    ["ellipsis_range(1.0, Ellipsis, 3, 'x')", "[1.00000000000000, 2.00000000000000, 3.00000000000000, 'x']"],
+    ["ellipsis_range(QQbar(1/2), Ellipsis, 3)", "[1/2, 3/2, 5/2]"],
+    ["ellipsis_range(1, Ellipsis, None)", "TypeError"],
+  ];
+  const src = ["def show(f):", "    try: print(f())", "    except Exception as e: print(type(e).__name__)", ...rows.map(([c]) => `show(lambda: ${c})`)].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, rows.map((r) => r[1])); // Sage 10.10's answers: design/sage-deviations.md
 });
 
 test("radicals and logarithms by the principal branch under assumptions (Sage 10.10: by the one for x > 0)", () => {
@@ -446,14 +457,14 @@ test("infinities in symbolic expressions: directions, and SignError is a Runtime
   ]);
 });
 
-test("algebraic numbers: I as an exponent, exact quotients of polynomials, and an order beside pi + I", () => {
+test("algebraic numbers: I as an exponent, exact quotients of polynomials, and an order beside pi + I as Sage's", () => {
   const src = [
     "print(AA(2)^I, QQbar(2)^I)", // Sage 10.10: TypeErrors, though AA(2)^SR(I) is 2^I there
     "print((RR['t'].gen()/AA(1/49))[1] == 49, (RealField(5)['t'].gen()/AA(1/11))[1])", // False 10.
-    "print(bool(QQbar(2).sqrt() < pi + I), bool(pi + I > QQbar(2).sqrt()))", // False False
+    "print(bool(QQbar(2).sqrt() < pi + I), bool(pi + I > QQbar(2).sqrt()))", // False False, as here
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
-  assert.equal(out, "2^I 2^I\nTrue 11.\nTrue True\n");
+  assert.equal(out, "2^I 2^I\nTrue 11.\nFalse False\n");
 });
 
 test("real and imaginary parts of constants, written out or as good doubles", () => {

@@ -34,6 +34,17 @@ export const DEFAULTS = {
   loopbackConns: 64,
   /** pipes the host takes from the relay at once (link/relaylink.ts; the relay has its own limit per id) */
   linkPipes: 64,
+  /** direct connections (link/direct.ts) */
+  direct: {
+    /** offers taken in a minute, from one device and in all: each opens ports for a moment */
+    offersPerDevice: 6, offers: 20,
+    /** open or being tried at once, of one device (its tabs) and in all */
+    connsPerDevice: 8, conns: 32,
+    /** ms for one to be up, the browser's key shown, or its ports are closed */
+    openMs: 10_000,
+    /** ms the process that holds them stays with none left */
+    idleMs: 10_000,
+  },
 
   // ---- the relay (relay/relay.ts)
   relay: {
@@ -70,5 +81,20 @@ export const DEFAULTS = {
     stalledMs: 60_000,
     /** bytes that may wait in all the pipes to one host id, both ways: past it, the pipe with the most waiting is closed */
     bufferedBytesPerId: 64 << 20,
+    /** (ends that say what they've read, relay/marks.ts) a mark goes out once this much is unproven… */
+    markBytes: 256 << 10,
+    /** …a sender keeps at most this much unproven: a larger message goes in parts… */
+    windowBytes: 2 << 20,
+    /** …less when many pipes are open to one host id (windowOf), but never less than this */
+    leastWindowBytes: 64 << 10,
+    /** …the hosted relay, whose sockets don't say what waits, counts what's unproven for one host id: at most this */
+    unprovenBytesPerId: 32 << 20,
+    /** …and what readers of pipes already ended hadn't said they read, while their sockets are still there: past this the
+     *  object starts again (more than the channel's largest message, 16 MiB, which one ended pipe can leave) */
+    closedBytesPerId: 24 << 20,
+    /** …and a mark goes out for less than markBytes too, this many ms later */
+    quietMs: 5000,
+    /** …and a reader has, besides stalledMs, the time at this rate */
+    slowestBytesPerS: 25_000,
   },
 } as const;

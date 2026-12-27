@@ -471,6 +471,9 @@ class SeriesRing_(_ParentMethods):
             else:
                 if not self._laurent and x._v < 0:
                     raise TypeError("self is not a power series")
+                if x._R._laurent and any(x._c) and type(x._R._base).__name__ == "SeriesRing_" and type(self._base).__name__.startswith("PolynomialRing_"):
+                    # (Laurent series over QQ[[x]] give none over QQ['x'], though QQ['x'](QQ[[x]].gen()) is x)
+                    raise TypeError("unable to convert %r to an element of %r" % (x, self))
                 r = Series(self, x._v, [self._base(c) for c in x._c], x._prec)
             return r.add_bigoh(prec) if prec is not None else r
         if isinstance(x, (list, tuple)):
@@ -504,6 +507,10 @@ class SeriesRing_(_ParentMethods):
         if self._var_poly(x):
             r = Series(self, 0, [self._coefficient(c) for c in x.list()], None)
             return r.add_bigoh(prec) if prec is not None else r
+        if type(x).__name__ == "_SeriesPolynomial":
+            if not x.is_constant():
+                raise TypeError("%s is not a constant polynomial" % (x,))
+            return self._element(x[0], prec)
         if type(x).__name__ == "FractionFieldElement":
             num, den = self(x.numerator()), self(x.denominator())
             r = num / den
@@ -581,6 +588,28 @@ def _constant_in(R, c):
     if k is not None:
         return k
     return Series((LaurentSeriesRing if R._laurent else PowerSeriesRing)(c._R, R._name, R._dp, sparse=R._sparse), 0, [c], None)
+
+
+def _reject_pole(R, o):
+    """Fractions over ZZ in the series variable need a denominator nonzero at zero."""
+    return (type(o).__name__ == "FractionFieldElement" and o._den.base_ring() is _sa().ZZ
+            and o._den.variable_name() == R._name and not o._den[0])
+
+
+def _defers(s, o):
+    """Whether o is a polynomial in two levels, or a fraction of such ones,
+    and no coefficient of the series s: its own operators decide.
+
+    EXAMPLES::
+
+        sage: T = QQ['x']['y']; t = QQ[['x']].gen(); w = T[['w']].gen(); (t + T(3)).parent(), T.gen()*w, t/T.gen()
+        (Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field, y*w, x/y)
+    """
+    f = getattr(o, "_num", o)
+    if type(f).__name__ not in ("_TowerPolynomial", "_SeriesPolynomial") or f._ring._symbolic:
+        return False
+    B = s._R._base
+    return f._ring is not B and not _same_ring(o.parent(), B)
 
 
 def _is_symbolic(o):
@@ -1776,6 +1805,8 @@ class Series:
             return B.change_ring(I)
         if _poly_base(B) and not isinstance(o, Series):
             return self._poly_target(o, op)
+        if isinstance(o, Series) and _same_ring(o._R._base, B):
+            return B
         F = _frac(B)
         if F is B or _series_base(B):
             return B  # (for a ring of series, _common_target has found any larger ring)
@@ -1944,6 +1975,8 @@ class Series:
         return R
 
     def __add__(self, o):
+        if type(o) is not Series and _defers(self, o):
+            return NotImplemented
         self, o = self._meet(o, "+")
         lifted = self._lift_base(o, "+")
         if lifted is not self:
@@ -1968,6 +2001,9 @@ class Series:
         return Series(self._ring_for(o, v), v, c, p)
 
     def __radd__(self, o):
+        f = self._over_quotient(o)
+        if f is not None:
+            return f.__radd__(f._R([o]))
         self._residue_target(o, "r+")  # (refuses in the operands' order)
         return self.__add__(o)
 
@@ -1975,6 +2011,8 @@ class Series:
         return Series(self._R, self._v, [-c for c in self._c], self._prec)
 
     def __sub__(self, o):
+        if type(o) is not Series and _defers(self, o):
+            return NotImplemented
         self, o = self._meet(o, "-")
         lifted = self._lift_base(o, "-")
         if lifted is not self:
@@ -1985,6 +2023,9 @@ class Series:
         return self + (-o)
 
     def __rsub__(self, o):
+        f = self._over_quotient(o)
+        if f is not None:
+            return f.__rsub__(f._R([o]))
         self._residue_target(o, "r-")
         lifted = self._lift_base(o, "-")
         if lifted is not self:
@@ -1995,6 +2036,8 @@ class Series:
         return o + (-self)
 
     def __mul__(self, o):
+        if type(o) is not Series and _defers(self, o):
+            return NotImplemented
         o = _symbolic_factor(self._R, o)
         self, o = self._meet(o, "*")
         lifted = self._lift_base(o, "*")
@@ -2031,6 +2074,9 @@ class Series:
         return Series(self._ring_for(o, v), v, c, p)
 
     def __rmul__(self, o):
+        f = self._over_quotient(o)
+        if f is not None:
+            return f.__rmul__(f._R([o]))
         self._residue_target(o, "r*")
         return self.__mul__(o)
 
@@ -2050,9 +2096,31 @@ class Series:
             if _inner_variable(o._R, self._R):
                 return _constant_in(o._R, self), o
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._R, o._R))
-        return self, o
+        f = self._over_quotient(o)
+        return (self, o) if f is None else (f, f._R([o]))
+
+    def _over_quotient(self, o):
+        """self over the quotient ring of o, where that is a quotient of a
+        ring the coefficients map into (as ZZ['x'] and GF(7)['x'] do, for
+        one of GF(7)['x']); else None.
+
+        EXAMPLES::
+
+            sage: S = GF(7)['x']; w = S.quotient(S.gen()^2 + 1, 'w').gen(); z = S[['z']].gen()
+            sage: w + z, z*w, z - w, w == z.parent()(S.gen()), (w + z).parent()
+            (w + z, w*z, 6*w + z, True, Power Series Ring in z over Univariate Quotient Polynomial Ring in w over Finite Field of size 7 with modulus x^2 + 1)
+        """
+        if type(o).__name__ != "QuotientElement":
+            return None
+        Q, B = o.parent(), self._R._base
+        if type(Q).__name__ != "QuotientRing_" or not type(B).__name__.startswith("PolynomialRing_") or str(B.variable_name()) != str(Q._R.variable_name()):
+            return None
+        from _sage_mpoly import _coerces_into as into
+        return self._over(Q) if into(B, Q._R) else None
 
     def __truediv__(self, o):
+        if type(o) is not Series and _defers(self, o):
+            return NotImplemented
         o = _symbolic_factor(self._R, o)
         if isinstance(o, Series) and _inner_variable(self._R, o._R):
             return self._coefficient_div(o)
@@ -2315,6 +2383,47 @@ class Series:
             return NotImplemented
         return o / self
 
+    def quo_rem(self, o):
+        """The quotient and remainder of power series over a field: the
+        remainder is 0 where o's valuation allows, else the series itself.
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ[[]]; (t^2 + t^3).quo_rem(2*t), t.quo_rem(t^2), t.quo_rem(1 + t + O(t^3))
+            ((1/2*t + 1/2*t^2, 0), (0, t), (t - t^2 + t^3 + O(t^4), 0))
+        """
+        R, o = self._euclidean(o, "quo_rem")
+        if not o:
+            raise ZeroDivisionError
+        if not self._c and self._prec is None:
+            return R.zero(), R.zero()
+        if (self._v if self._c else self._prec) < o._v:
+            return R.zero(), self
+        return R(self / o), R.zero()
+
+    def gcd(self, o):
+        """The greatest common divisor of power series over a field, a power
+        of the variable.
+
+        EXAMPLES::
+
+            sage: R.<t> = GF(5)[[]]; (3*t^2 + t^3).gcd(t^4 + O(t^9)), (1 + t).gcd(t), R(0).gcd(2*t)
+            (t^2, 1, t)
+        """
+        R, o = self._euclidean(o, "gcd")
+        vs = [f._v for f in (self, o) if f._c or f._prec is not None]
+        return R.gen() ** min(vs) if vs else R.zero()
+
+    def _euclidean(self, o, name):
+        R = self._R
+        if R._laurent or not R._base.is_field():
+            raise AttributeError("a series of %r has no %s" % (R, name))
+        if not isinstance(o, Series):
+            o = self._coerce(o)
+        if o is None or not _same_ring(R, o._R):
+            raise TypeError("no %s in %r with that" % (name, R))
+        return R, o
+
     def inverse(self):
         """1/self (a Laurent series when the valuation is positive).
 
@@ -2520,6 +2629,33 @@ class Series:
                     return t
         return r
 
+    def _several_variables(self, o, op):
+        from _sage_series_poly import ring
+        names = getattr(o, "_num", o).parent().variable_names()
+        if self._R._laurent or len(names) != 2 or names[0] != self._R._name:
+            return NotImplemented
+        return op(ring(self._R, names[1])(self), o)
+
+    def _order(self, o, op):
+        from _sage_series_poly import _lists
+        if _defers(self, o) or type(o).__name__ == "_TowerPolynomial":
+            return NotImplemented
+        if _parents._is_a(o, _parents._SEVERAL):
+            return self._several_variables(o, op)
+        if _reject_pole(self._R, o):
+            return NotImplemented
+        if not (isinstance(o, (Series, int, _F)) or _parents._is_a(o, _parents._OF_POLYNOMIALS)
+                or _parents._is_a(o, _parents._ALGEBRAIC)):
+            return NotImplemented
+        a, b = self._meet(o, "<")
+        a = a._lift_base(b, "+")
+        b = a._coerce(b)
+        if b is None:
+            return NotImplemented
+        return op(*_lists(a, b))
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
+
     def __eq__(self, o):
         """Whether the difference is zero to the common precision: its
         coefficients are all 0, p-adic ones O(p^k) included, as for p-adic
@@ -2548,6 +2684,13 @@ class Series:
         """
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ == "MFraction":
+            return self._several_variables(o, _parents._op.eq)
+        if type(o).__name__ == "FractionFieldElement":
+            if _reject_pole(self._R, o):
+                return False
+            if _defers(self, o):
+                return NotImplemented
         if type(o).__name__ == "RealIntervalElement":
             from _sage_series_coerce import equal_interval
             return equal_interval(self, o)
@@ -2558,6 +2701,11 @@ class Series:
             except TypeError:
                 return False
             return f == o
+        f = self._over_quotient(o)
+        if f is not None:
+            return f == f._R([o])
+        if type(o).__name__ in ("_TowerPolynomial", "_SeriesPolynomial"):
+            return o.__eq__(self)
         try:
             T = self._residue_target(o)
         except TypeError:

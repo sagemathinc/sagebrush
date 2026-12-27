@@ -64,12 +64,19 @@ async function broken(dir: string, how: string, sql: string, times: number): Pro
   } });
   setGate(g);
   const runtime = new PortableRuntime({ dataDir: dir, stateDir: join(dir, "state"), classes: { Probe: { construct: (state) => ({ set: (ms: number) => state.storage.setAlarm(Date.now() + ms), alarm: () => void ran.add(state.id.name!) }) } } });
-  for (const [name, ms] of [["first", 500], ["second", 1500]] as const) {
+  // (far enough off for both to be set, and the fault on, before the first is due, also on a slow machine; if not, it says so)
+  const FIRST = 3000, SECOND = 4000, due = Date.now() + FIRST;
+  for (const [name, ms] of [["first", FIRST], ["second", SECOND]] as const) {
     const actor = await runtime.get("Probe", name);
     await actor.submit("setup", () => (actor.instance as { set(ms: number): Promise<void> }).set(ms));
   }
+  if (ran.size || Date.now() >= due) {
+    process.stdout.write(JSON.stringify({ tooSlow: `the two alarms were set only ${Date.now() - due + FIRST} ms after the start, when the first was due already: nothing is tested by this`, ran: [...ran] }) + "\n");
+    process.exit(1);
+  }
   on = true;
-  for (const end = Date.now() + (how === "disk" ? 2500 : 4000 + 5000 * times); Date.now() < end && !(ran.size === 2 && how !== "disk"); ) await Bun.sleep(50);
+  // (a disk error ends it all: waited for till well after the second was due)
+  for (const end = Date.now() + SECOND + (how === "disk" ? 1500 : 2500 + 5000 * times); Date.now() < end && !(ran.size === 2 && how !== "disk"); ) await Bun.sleep(50);
   process.stdout.write(JSON.stringify({ faults, ran: [...ran].sort(), left, poisoned: g.poisoned }) + "\n");
   process.kill(process.pid, "SIGKILL");
 }

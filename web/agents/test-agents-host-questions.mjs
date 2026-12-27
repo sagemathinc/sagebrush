@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -66,7 +67,7 @@ try {
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -251,8 +252,16 @@ try {
   await click("#host-ask button");
   await until(`${drawer} && !!document.querySelector("#ask-drawer .ask-where")`, 5000);
   await ev(`(document.querySelector("#log").scrollTop = 0, true)`);
+  await ev(`(() => { let t0 = 0; new MutationObserver((l, o) => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains("turn") && !n.nextElementSibling && t0) { window.__anew = { ms: Math.round(performance.now() - t0), marked: n.classList.contains("ask-here") }; o.disconnect(); return; } }).observe(document.querySelector("#log"), { childList: true }); document.addEventListener("click", (e) => { if (e.target.closest?.(".ask-where")) t0 ||= performance.now(); }, true); return true; })()`);
   await click("#ask-drawer .ask-where");
-  ok("HQ-where", await seen(`(() => { const t = document.querySelector("#log .turn.ask-here"), l = document.querySelector("#log").getBoundingClientRect(); if (!t) return false; const r = t.getBoundingClientRect(); return t === [...document.querySelectorAll("#log .turn")].at(-1) && r.bottom <= l.bottom + 2 && r.bottom > l.top; })()`, 3000), "\"Show where it asked\" brings the log to that turn");
+  const marked = `(() => { const t = document.querySelector("#log .turn.ask-here"), l = document.querySelector("#log").getBoundingClientRect(); if (!t) return false; const r = t.getBoundingClientRect(); return t === [...document.querySelectorAll("#log .turn")].at(-1) && r.bottom <= l.bottom + 2 && r.bottom > l.top; })()`;
+  const looks = () => ev(`JSON.stringify([[...document.querySelectorAll("#log .turn")].map((t) => [t.className, Math.round(t.getBoundingClientRect().bottom)]), Math.round(document.querySelector("#log").getBoundingClientRect().bottom)])`);
+  ok("HQ-where", await seen(marked, 3000), "\"Show where it asked\" brings the log to that turn", await looks());
+  // (a turn that runs is drawn anew every second or so: the first time, unless that was after the two seconds a mark lasts)
+  ok("HQ-where-stays", await until(`!!window.__anew`, 8000) && await ev(`window.__anew.ms >= 2000 || window.__anew.marked`), "\u2026and it stays marked as that turn is drawn anew", await ev(`window.__anew`));
+  // (what an earlier mark had left of its two seconds doesn't shorten the next one)
+  const left = await ev(`(() => { const t = document.querySelector("#log .turn.ask-here") ?? [...document.querySelectorAll("#log .turn")].at(-1); t.style.animationDelay = "-1500ms"; document.querySelector("#ask-drawer .ask-where").click(); return document.querySelector("#log .turn.ask-here")?.getAnimations().map((a) => a.effect.getTiming().delay); })()`);
+  ok("HQ-where-again", left?.length === 1 && left[0] === 0, "…and asked again, it's marked for the full two seconds", left);
   // (the same in the Turns view)
   const viewed = (name) => ev(`(document.querySelector('.top [data-view="${name}"]').click(), true)`);
   await sleep(1700);

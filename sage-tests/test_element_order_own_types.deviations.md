@@ -1,0 +1,2 @@
+# test_element_order_own_types: recorded deviations from Sage 10.10
+Every line is Sagebrush's output. The program makes a second ring by hand, classes of its own derived from Sagebrush's numbers and polynomials, and Python's `Fraction` from Sage numbers; Sage 10.10 has other classes there, or stops. The rows hold that a derived class's own rules are asked, and that Python's `Fraction` beside `RR`, `RDF`, `CC` or `AA` isn't turned into a float unasked.

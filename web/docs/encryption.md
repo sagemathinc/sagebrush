@@ -1,17 +1,19 @@
 <!-- description: What end-to-end encrypted sync hides from Sagebrush's server, what the server can still see, what isn't end-to-end encrypted yet, and what to do if you need more. -->
 # What end-to-end encryption hides, and what the server can still see
 
-With end-to-end encrypted sync, your devices encrypt what they sync before it leaves them, and only your devices hold the keys. Sagebrush's server stores and forwards what they send, but can't read it.
+Sync is always end-to-end encrypted: there's no other kind. Your devices encrypt what they sync before it leaves them, and only your devices hold the keys. Sagebrush's server stores and forwards what they send, but can't read it.
 
 That doesn't make everything invisible. Each change is encrypted on its own, so the server still sees how many there are, how big each one is, when it was made, and which device sent it. We chose this deliberately, to keep sync simple and fast. This page lists what's hidden and what isn't.
 
 ## Status today {#status}
 
-End-to-end encrypted sync is being built. It can be turned on only on dev.sagebrush.space, only for an account with nothing synced (one that never synced, or whose synced data you deleted first), and adding a second device isn't finished yet. On sagebrush.space, and for other accounts, sync is encrypted on the way and at rest, but Sagebrush's server can read it (see [Storage: Encryption](storage#encryption)). This page describes what holds once end-to-end encryption is on for your account.
+Sync is still being tested, and isn't offered everywhere yet: where it isn't, the Sync panel says that sync isn't available on this site, and nothing syncs.
+
+An earlier test version of sync wasn't end-to-end encrypted. This version never uses what that one stored, but it stays on the server, and the server can read it, until it's deleted. When you turn sync on, your files go up again, encrypted, and each notebook goes up again, with its history, from a browser that has it. If one of your browsers had changes that no other has yet, sync says that they aren't here until you open Sagebrush in that browser once.
 
 ## What's hidden from the server {#hidden}
 
-When end-to-end encryption is on, these are encrypted on your device, and the server only ever has ciphertext:
+These are encrypted on your device, and the server only ever has ciphertext:
 
 - **Your files' contents**: data files, and every earlier version that sync keeps.
 - **Your files' and folders' names and paths**, including renames, moves and deletions. The server sees that a change was made, and which stored items it adds or lets go of, but not what the change was.
@@ -35,14 +37,13 @@ An attacker who got a copy of the server's stored sync records would learn the s
 These are encrypted on the way and at rest, but Sagebrush's server can read them today. Making each of them end-to-end is planned:
 
 - **Agents' conversation logs** that Sagebrush keeps so you can read them on another device.
-- **The relay to your own computers**: a remote notebook or terminal, and an agent's requests, pass through Sagebrush's relay.
 
 ## The limits {#limits}
 
 - **A web page uses its keys while it's open.** A page served by a compromised or compelled server could use them. This is true of any end-to-end encrypted web app.
 - **A device you add can read everything in your synced workspace,** and can keep a copy of what it has read. Removing a device stops it reading what's written afterwards, but it can't make it forget.
 - **Boards' contents and TimeTravel aren't synced yet.** Boards can appear in the synced file list, but their contents and history can't be opened on another device through sync yet.
-- **Live cursors aren't shared** between your devices while end-to-end encryption is on.
+- **Live cursors aren't shared** between your devices.
 - **Each browser keeps its own copy of your files and notebooks, unencrypted,** in that browser's storage on that device. End-to-end encryption protects what's on the server, not what's on your devices.
 
 ## If you need more {#more}

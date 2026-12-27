@@ -65,7 +65,8 @@ const DOC = {
 
 try {
   for (const m of ["Page.enable", "Runtime.enable"]) await send(m);
-  await send("Page.navigate", { url: `${base}board/` });
+  // (what a note is written in here is the plain box; the Markdown editor has a suite of its own, test-md-notes.mjs)
+  await send("Page.navigate", { url: `${base}board/?editor=plain` });
   // (the page's own board shown first, then the test's, and that one checked: as on CI once, the page's arriving later replaced it)
   if (!(await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000))) throw new Error("the page's board was not shown");
   await ev("localStorage.clear()");

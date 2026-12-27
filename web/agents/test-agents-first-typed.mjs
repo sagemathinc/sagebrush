@@ -9,7 +9,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, clearDatabases, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -33,10 +35,10 @@ try {
   let t;
   for (let i = 0; i < 100 && !t; i++) t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(t.webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0, hold = false, mathWait = 0, who = null, whoHeld = null;
   const waiting = new Map(), held = [], exceptions = [], asked = [];
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   cdp.onmessage = async (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
@@ -51,12 +53,12 @@ try {
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw pageError(r.exceptionDetails, expression); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(25); } return false; };
+  const until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(25); } return false; };
   const release = async () => { hold = false; for (const requestId of held.splice(0)) await send("Fetch.continueRequest", { requestId }); };
   const type = (text) => send("Input.insertText", { text });
   const key = async (k, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: vk, modifiers }); };
   const click = async (sel) => { const p = await ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 }); };
-  await send("Runtime.enable"); await send("Page.enable"); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true });
+  await send("Runtime.enable"); await send("Page.enable"); await plainBox(send); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true });
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/api/share/me*" }] });
   await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
 
@@ -81,9 +83,9 @@ try {
   ]).flat() });
   const seed = async (threads, local = {}) => {
     await go(BLANK, "true");
+    await clearDatabases(send, origin);
     await ev(`(async () => {
       localStorage.clear(); sessionStorage.clear();
-      await new Promise((r) => { const q = indexedDB.deleteDatabase("${DB}"); q.onsuccess = q.onerror = q.onblocked = () => r(); });
       if (!${threads.length}) return;
       const db = await new Promise((r) => { const q = indexedDB.open("${DB}", 1); q.onupgradeneeded = () => { q.result.createObjectStore("threads", { keyPath: "id" }); q.result.createObjectStore("meta", { keyPath: "key" }); }; q.onsuccess = () => r(q.result); });
       await new Promise((r) => { const tx = db.transaction("threads", "readwrite"); let i = 0; for (const t of ${JSON.stringify(threads)}) tx.objectStore("threads").put({ id: t.id, rev: 1, at: ++i, json: JSON.stringify(t) }); tx.oncomplete = r; });
@@ -150,6 +152,15 @@ try {
     await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type("reviewtext"); }, wait: 900 });
     const now = await shown(), d = await drafts();
     ok("FT-new-click", now !== was && (await box()) === "reviewtext" && d[now] === "reviewtext" && !d[was], "New chat clicked in an empty chat, then typed: the words are the new chat's", { was, now, b: await box(), d });
+
+    // (a first visit's own chat, unused, is the new one: not a second beside it. It isn't stored before it's used, so its id
+    //  is another at each load)
+    await seed([], { "sb-ui": "next" });
+    await reload({ path: "/agents/?ui=next&chat&speed=20", wait: 900 });
+    await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type("in the only one"); }, wait: 900 });
+    const only = await ev(`[...new Set([...document.querySelectorAll("#threads [data-thread]")].map((e) => e.dataset.thread))]`), kept = await drafts();
+    ok("FT-new-only", only.length === 1 && only[0] === (await shown()) && (await box()) === "in the only one" && kept[only[0]] === "in the only one", "…in a first visit's only chat: that is the new one, with the words", { only, at: await shown(), b: await box(), kept });
+    await seed(CHATS, { "sb-ui": "next" });
 
     await fresh();
     await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type("sent to a new one"); await key("Enter", 13, 8); } });
@@ -222,6 +233,7 @@ try {
     const n = await ev(`[...document.querySelectorAll("#log .user")].filter((e) => /for nobody/.test(e.textContent)).length`), b = await box();
     ok(`FT-not-sent-${id}`, n === 0 && b === `for nobody ${id}`, `?${path}: not sent, the words in the box`, { n, b, at: await shown(), d: await drafts() });
     if (id === "gone") ok("FT-said", await ev(`/That chat isn.t here any more\\. Your message wasn.t sent/.test(document.body.innerText)`), "…and that's said");
+    if (id === "host") { const t = await ev(`document.querySelector("#toast").checkVisibility() ? document.querySelector("#toast").textContent : ""`); ok("FT-said-host", /on a host this browser isn.t paired with/.test(t) && /Your message wasn.t sent: it.s in the box/.test(t), "…and a host's chat: why it isn't here, and that nothing was sent", t); }
   }
 
   // ---- the caret
@@ -303,11 +315,11 @@ try {
     ok("FT-deleted", had && (await until(`!/Gamma/.test(localStorage.getItem("${KEY}") ?? "")`, 300)), "a chat deleted as soon as the page is there: at once in no record", had);
   }
   // ---- words there's room for are kept, those there isn't are said to be lost, and nothing is asked for a deleted chat's
-  const said = () => ev(`(() => { const n = document.querySelector("#draft-unkept"); return n && !n.hidden ? n.textContent : ""; })()`), LINE = "some words of a long text\n";
+  const said = () => ev(`(() => { const n = document.querySelector("#draft-unkept"); return n && !n.hidden ? n.textContent : ""; })()`), LINE = `${"some words of a long text ".repeat(40).trim()}\n`; // (long lines: Chrome puts in a text of thousands of lines a line at a time, for half a minute)
   {
     await seed(CHATS, { "sb-ui": "next" }); await go(URL_("gamma")); await sleep(1300);
     await other("alpha", "a".repeat(450_000)); await other("snow", "s".repeat(450_000));
-    const words = LINE.repeat(3850).trim();
+    const words = LINE.repeat(96).trim();
     await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type(words); }, wait: 1200 });
     await type(" extra"); await sleep(800);
     const now = await shown(), note = await said();

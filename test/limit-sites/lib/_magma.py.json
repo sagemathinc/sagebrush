@@ -4,6 +4,11 @@
   "owner": "Magma compatibility",
   "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
  },
+ "lib/_magma.py ::  :: \"Modinv InverseMod Max Maximum Min Minimum Quotrem Resultant\".split()) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Maximum is an intrinsic's name, not a cap"
+ },
  "lib/_magma.py ::  :: \"Roots\": {\"Max\": _param_int}, \"Determinant\": {\"Divisor\": _param_int, \"Proof\": _param_bool}, #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -35,36 +40,6 @@
   "reason": "MaximalOrder is an intrinsic's name, not a cap: its finite-field guard entry and Magma's error for a polynomial over a finite field"
  },
  "lib/_magma.py ::  :: _FUN_CACHE_BYTES_MAX = 4 << 20 #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py ::  :: _FUN_EXP_MAX = 4096 #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py ::  :: _FUN_INPUT_COEFFS_MAX = 32768 #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py ::  :: _FUN_LIVE_MAX = 16 << 20 #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py ::  :: _FUN_PF_FACTORS_MAX = 1024 #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py ::  :: _FUN_PF_TERMS_MAX = 4096 #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py ::  :: _FUN_WORK_MAX = 1 << 26 #0": {
   "class": "2+3",
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
@@ -160,6 +135,11 @@
   "owner": "Magma compatibility",
   "reason": "Admit the sequence length before materializing a range as separate return values"
  },
+ "lib/_magma.py :: Factorial :: raise _arg_error(\"Factorial\", \"Argument 1 (%d) is too large\" % n) #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Magma 2.18-5's own error for n >= 2^30, in its words"
+ },
  "lib/_magma.py :: FourDescent :: except NotImplementedError as e: #0": {
   "class": "coverage",
   "owner": "elliptic curves/descent"
@@ -194,15 +174,15 @@
   "owner": "Magma compatibility",
   "reason": "Max is an intrinsic's name, not a cap"
  },
- "lib/_magma.py :: Max :: _require_order(args, \"Max\") #0": {
-  "class": "none",
-  "owner": "Magma compatibility",
-  "reason": "the name of the Magma intrinsic Max or Maximum: it is no cap"
- },
  "lib/_magma.py :: Max :: _no_matrices(\"Max\", args) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "Max is an intrinsic's name, in its refusal of matrices, not a cap"
+ },
+ "lib/_magma.py :: Max :: _require_order(args, \"Max\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the name of the Magma intrinsic Max or Maximum: it is no cap"
  },
  "lib/_magma.py :: MaximalOrder :: return _field(K, \"MaximalOrder\")._maximal_order() #0": {
   "class": "none",
@@ -228,26 +208,6 @@
   "class": "none",
   "owner": "Magma compatibility/integers",
   "reason": "Magma 2.18-5's own refusals, in its words (NthPrime past pi(10^10), PrimesInInterval's upper limit from 2^49), measured as a black box: compatibility, not a Sagebrush cap"
- },
- "lib/_magma.py :: PartialFractionDecomposition :: budget = _FunBudget() #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: PartialFractionDecomposition :: if len(out) > _FUN_PF_TERMS_MAX: #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: PartialFractionDecomposition :: q, primary = _fun_pf_data(f, budget) #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: PartialFractionDecomposition :: raise MagmaError(\"partial-fraction output exceeds the R0a term limit\", #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
  },
  "lib/_magma.py :: PrimesInInterval :: raise _arg_error(\"PrimesInInterval\", \"Limits are too large\") #0": {
   "class": "none",
@@ -282,41 +242,6 @@
  "lib/_magma.py :: RootsInSplittingField :: then L of at most EMBED_MAX elements (ff.embed_max, unlimited by default; #0": {
   "class": "none",
   "owner": "finite fields + configuration"
- },
- "lib/_magma.py :: SquarefreePartialFractionDecomposition :: budget = _FunBudget() #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: SquarefreePartialFractionDecomposition :: if len(out) > _FUN_PF_TERMS_MAX: #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: SquarefreePartialFractionDecomposition :: q, primary = _fun_pf_data(f, budget) #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: SquarefreePartialFractionDecomposition :: raise MagmaError(\"partial-fraction output exceeds the R0a term limit\", #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _FunBudget :: class _FunBudget: #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _FunBudget.charge :: if work < 0 or live < 0 or self.work + work > _FUN_WORK_MAX or self.live + live > _FUN_LIVE_MAX: #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _FunBudget.charge :: raise MagmaError(\"%s exceeds the rational-function R0a work or memory limit\" % what, #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
  },
  "lib/_magma.py :: _MCoercionMap._through :: if inner > _COLLECT_MAX: #0": {
   "class": "2",
@@ -357,6 +282,20 @@
   },
   "owner": "Magma compatibility/runtime memory",
   "reason": "a coercion map's (or its preimage's) sequence or set argument whose elements are collections: their sizes added, refused past the collection bound before any element is coerced"
+ },
+ "lib/_magma.py :: _MFinField.__init__ :: if self.q <= _ffsub.EMBED_MAX: #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.embed_max"
+   }
+  },
+  "owner": "Magma compatibility"
+ },
+ "lib/_magma.py :: _MFinField.__init__ :: self.print_powers = tower_base is None or (self.explicit and self.q <= _FF_POWERS_MAX #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Selects power notation as Magma does; it refuses nothing."
  },
  "lib/_magma.py :: _MOrder.__repr__ :: head = \"Maximal Equation Order of \" if self._is_equation_order() else \"Maximal Order of \" #0": {
   "class": "none",
@@ -597,6 +536,16 @@
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work reservation across a collection of coefficients"
  },
+ "lib/_magma.py :: _ff_down :: return _ffsub.down(x, S.K, budget, refuse, img) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the existing ff.work allowance through the explicit tower embedding or coordinate conversion."
+ },
+ "lib/_magma.py :: _ff_in_sub :: return _ff_down(x, S, budget, refuse) is not None #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the existing ff.work allowance through the explicit tower embedding or coordinate conversion."
+ },
  "lib/_magma.py :: _ff_into :: budget = [] #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -617,13 +566,75 @@
   "owner": "Magma compatibility",
   "reason": "the existing ff.work budget, taken from _sage_ffsub when a collection first has a finite field coordinate; not a new cap"
  },
+ "lib/_magma.py :: _ff_nest_scan :: if nodes > _COLLECT_MAX: #1": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility",
+  "reason": "the walk over nested collections counts the entries of their matrices too, against the same count of values as every collection"
+ },
+ "lib/_magma.py :: _ff_nest_scan :: if nodes > _COLLECT_MAX: #2": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility",
+  "reason": "the same walk counts the entries of vectors as it does those of matrices"
+  },
+ "lib/_magma.py :: _ff_promote :: paid = _ff_collection_budget(U, xs, where) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Reserves the existing ff.work allowance across all operands of a tower promotion."
+ },
  "lib/_magma.py :: _ff_refuse :: bounds: fields of more than EMBED_MAX elements (ff.embed_max), or the work.\"\"\" #0": {
   "class": "none",
   "owner": "finite fields + configuration"
  },
- "lib/_magma.py :: _ff_refuse :: return lambda: MagmaError(\"%s of elements of %s and %s is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, _ff_desc(A), _ff_desc(B), _ffsub.embed_max_text(), _ffsub.work_clause()), where, where != \"'!'\", pos) #0": {
+ "lib/_magma.py :: _ff_refuse :: return lambda: _FFRefusal(\"%s of elements of %s and %s is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, _ff_desc(A), _ff_desc(B), _ffsub.embed_max_text(), _ffsub.work_clause()), where, where != \"'!'\", pos) #0": {
   "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
   "owner": "finite fields + configuration"
+ },
+ "lib/_magma.py :: _ff_str :: if F.q <= _FF_POWERS_MAX and F.print_powers: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Selects power notation for compatible generators under the existing display bound."
+ },
+ "lib/_magma.py :: _ff_tower_coordinates :: def _ff_tower_coordinates(x, S, budget, refuse): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the existing ff.work allowance through the explicit tower embedding or coordinate conversion."
+ },
+ "lib/_magma.py :: _ff_tower_coordinates :: return _ffsub.coordinates(x, S.K, budget, refuse, img, U.tower_gen) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the existing ff.work allowance through the explicit tower embedding or coordinate conversion."
+ },
+ "lib/_magma.py :: _ff_universe_clash :: if nodes > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "Use the collection walk's existing memory allowance for tuple slots and field witnesses before comparing universes."
+ },
+ "lib/_magma.py :: _ff_up :: return _ffsub.apply(x, U.K, img, budget, refuse) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the existing ff.work allowance through the explicit tower embedding or coordinate conversion."
  },
  "lib/_magma.py :: _ffm_elim :: if _sff._engine_prime(base) and 0 < n <= _sffmat._ENGINE_CHARPOLY_MAX_N: #0": {
   "class": "none",
@@ -635,10 +646,15 @@
   "owner": "Magma compatibility",
   "reason": "one existing ff.work budget shared by all finite-field entries of a matrix"
  },
- "lib/_magma.py :: _ffm_matrix :: y = _ff_into(F, c, budget, \"'Matrix'\") #0": {
+ "lib/_magma.py :: _ffm_matrix.entry :: return F._magma_coerce(c, budget) #0": {
   "class": "none",
   "owner": "Magma compatibility",
-  "reason": "passes the shared ff.work budget to each finite-field entry's coercion"
+  "reason": "Passes the shared ff.work allowance through every matrix entry, including nested and sparse input."
+ },
+ "lib/_magma.py :: _ffm_matrix.entry :: return _ff_into(F, c, budget, \"'Matrix'\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the shared ff.work allowance through every matrix entry, including nested and sparse input."
  },
  "lib/_magma.py :: _ffp_engine :: def _ffp_engine(f, cap, *lens): #0": {
   "class": "none",
@@ -665,6 +681,16 @@
   "owner": "Magma compatibility",
   "reason": "re-raises an existing bound's refusal instead of masking it; the word is in a comment"
  },
+ "lib/_magma.py :: _ffpoly_check :: raise unsupported(\"dividing by a polynomial over a finite field that isn't a prime field (rational functions)\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility/rational functions",
+  "reason": "an operation not implemented, no limit"
+ },
+ "lib/_magma.py :: _ffpoly_check :: raise unsupported(\"dividing polynomials over a finite field that isn't a prime field (rational functions)\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility/rational functions",
+  "reason": "an operation not implemented, no limit"
+ },
  "lib/_magma.py :: _ffpoly_op :: if not _ffp_engine(f, _sff._ENGINE_POLY_DIV_MAX, f.degree() + 1): #0": {
   "class": "none",
   "owner": "Magma compatibility/finite fields",
@@ -684,6 +710,11 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "one budget of the existing ff.work limit (lib/_limits.py) shared by a vector's entries; not a new cap"
+ },
+ "lib/_magma.py :: _ffvec_coerce :: return _MFFVec(F, [F._magma_coerce(e, budget) for e in x]) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the shared ff.work budget to the coercion of each sequence entry."
  },
  "lib/_magma.py :: _ffvec_coerce :: y = _ff_into(F, e, budget) #0": {
   "class": "none",
@@ -714,116 +745,6 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
- },
- "lib/_magma.py :: _fun_admit_fraction :: budget.charge(work=8 * (D + 1) ** 3 * _fun_scalar_cost(F, B), what=what + \" normalization\") #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_admit_fraction :: dd, nd, bd = _fun_admit_poly(F, v.denominator(), result, budget, what + \" denominator\", charge_live) #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_admit_fraction :: def _fun_admit_fraction(F, v, result, budget, what, normalize=True, charge_live=True): #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_admit_fraction :: dn, nn, bn = _fun_admit_poly(F, v.numerator(), result, budget, what + \" numerator\", charge_live) #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_admit_fraction :: if nn + nd > _FUN_INPUT_COEFFS_MAX: #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_admit_fraction :: raise MagmaError(\"%s has more than %d dense coefficients\" % (what, _FUN_INPUT_COEFFS_MAX), #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_admit_poly :: budget.charge(live=4 * (64 * n + (total + 7) // 8), what=what) #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_admit_poly :: cap = (_FUN_Q_RESULT_DEG if result else _FUN_Q_INPUT_DEG) if F._char == 0 else ( #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_admit_poly :: def _fun_admit_poly(F, p, result, budget, what, charge_live=True): #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_admit_poly :: if d > cap: #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_admit_poly :: if n > _FUN_INPUT_COEFFS_MAX: #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_admit_poly :: raise MagmaError(\"%s has more than %d dense coefficients\" % (what, _FUN_INPUT_COEFFS_MAX), #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_admit_poly :: raise MagmaError(\"%s has rational coefficients beyond the R0a bit limit\" % what, #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_admit_poly :: raise MagmaError(\"%s of x-degree %d exceeds the rational-function R0a limit of %d\" % (what, d, cap), #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_check_output_bits :: raise MagmaError(\"%s has a rational coefficient envelope beyond the R0a bit limit\" % what, #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_pf_data :: raise MagmaError(\"partial-fraction output exceeds the R0a factor or term limit\", #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_power :: raise MagmaError(\"Argument 2 (%d) exceeds the rational-function exponent limit of %d\" % (n, _FUN_EXP_MAX), \"'^'\", True, pos) #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_preflight_result :: budget.charge(work=work, live=live, what=what) #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_preflight_result :: cap = _FUN_Q_RESULT_DEG if F._char == 0 else _FUN_FP_RESULT_DEG #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_preflight_result :: def _fun_preflight_result(F, degree, bits, budget, what, work=0, copies=1, extra_live=0): #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_preflight_result :: if degree > cap: #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_preflight_result :: raise MagmaError(\"%s x-degree envelope %d exceeds the R0a limit of %d\" % (what, degree, cap), #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
  },
  "lib/_magma.py :: _gen :: raise MagmaError(\"Argument 2 (%d) is too large\" % i, \"'.'\", True, pos) #0": {
   "class": "none",
@@ -900,6 +821,26 @@
    }
   },
   "owner": "Magma compatibility/matrices"
+ },
+ "lib/_magma.py :: _matrix_shape :: if m * n > _COLLECT_MAX or max(m, n) > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "Matrices and their spaces share the collection allowance for entries, rows and columns."
+ },
+ "lib/_magma.py :: _matrix_shape :: raise MagmaError(\"a matrix of more than %d entries, rows or columns is not supported yet\" % _COLLECT_MAX, \"'%s'\" % name) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "Matrices and their spaces share the collection allowance for entries, rows and columns."
  },
  "lib/_magma.py :: _memory_error :: for k in (\"what\", \"need_bytes\", \"limit_bytes\", \"allowance_for\", \"record\", \"partial\", \"checkpoint\", \"fixed\"): #0": {
   "class": "none",

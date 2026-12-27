@@ -400,7 +400,7 @@ try {
       return {
         reg, owner,
         own: async () => (await reg.ownVolume({ owner })).vid,
-        claim: (x) => reg.claimOwnVolume({ owner, vid: x.vid }),
+        claim: (x, over) => reg.claimOwnVolume({ owner, vid: x.vid, ...(over ? { over: over.vid } : {}) }),
         states: async () => Object.fromEntries((await reg.volumeRows({ owner })).map((r) => [r.vid, r.state])),
         purge: async () => (await reg.purgeVolumes({ owner })).left,
         make: async ({ row = true, live = true } = {}) => {
@@ -524,6 +524,17 @@ try {
       ok(await r.purge() === 0 && !Object.keys(await r.states()).length, "past the last upload: done");
       ok(await r.purge() === 0, "asked again: still done");
       ok(await there(y) === 2, "another account's volume whole");
+    }
+
+    // an own volume from before there were rows, replaced by a new one: it stays, and a purge still finds it
+    {
+      const r = registry("acct-p5"), old = await r.make({ row: false }), next = await r.make();
+      await r.claim(old);
+      await r.reg.testDropTables({ tables: ["jobs", "volumes"] });
+      await r.reg.volumeIntent({ owner: r.owner, vid: next.vid });
+      ok((await r.claim(next)).ok?.vid === old.vid && await r.own() === old.vid, "a claim that doesn't name the own volume: the own one stays");
+      ok((await r.claim(next, old)).ok?.vid === next.vid && await r.own() === next.vid && await there(old) === 2, "one that names it takes its place, and the old one's objects stay");
+      ok(await r.purge() === 2 && !(await there(old)) && !(await there(next)), "a purge: the replaced one's objects go too");
     }
 
     // a purge asked for while a sweep decides to keep: the purge still happens

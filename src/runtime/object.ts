@@ -1750,34 +1750,51 @@ export function setHardened(on: boolean): void {
 }
 export const isHardened = (): boolean => hardened;
 
-export function siteGet(name: string): (o: any) => any {
+// Each site is a closure of its own over its cache S. A person's code compiles the function that makes it for each site;
+// the library's modules (`library`, src/compile.ts) compile one for a kind, name and argument count: `--sage` makes
+// 17,934 sites at its start, of 2,478 kinds, most of them never called, and compiling each took 155 ms of it.
+const siteMakers = new Map<string, Function>();
+
+export function siteGet(name: string, library?: 1): (o: any) => any {
   // (mc, mv, mk: a __slots__ member's cache, which getattrMiss reads first; present from the start, so that its
   // test is one load of a field the object always has)
   const S = { c: null, v: -1, k: 0, val: undefined, tc: undefined as any, tv: -1, tval: undefined, mc: null as any, mv: -1, mk: "" };
-  const p = JSON.stringify(name);
-  const own = hardened ? `if (hasOwn.call(o, ${p})) { const t = o[${p}]; if (t !== undefined) return t; }` : `{ const t = o[${p}]; if (t !== undefined) return t; }`;
-  return new Function("S", "miss", "hasOwn", `"use strict"; return function get_${jsName(name)}(o) {
+  const key = `get${hardened ? "+" : "-"}${name}`;
+  let make = library === 1 ? siteMakers.get(key) : undefined;
+  if (make === undefined) {
+    const p = JSON.stringify(name);
+    const own = hardened ? `if (hasOwn.call(o, ${p})) { const t = o[${p}]; if (t !== undefined) return t; }` : `{ const t = o[${p}]; if (t !== undefined) return t; }`;
+    make = new Function("S", "miss", "hasOwn", `"use strict"; return function get_${jsName(name)}(o) {
   if (o != null && o.$cls === S.c && S.c.$ver === S.v) {
     if (S.k === 0) { ${own} }
     else if (o[${p}] === undefined || (S.c.$jsBase !== null && !hasOwn.call(o, ${p}))) return S.val;
   } else if (o === S.tc && o.$ver === S.tv) return S.tval;
   return miss(o, ${p}, S);
-};`)(S, getattrMiss, hasOwn);
+};`);
+    if (library === 1) siteMakers.set(key, make);
+  }
+  return make(S, getattrMiss, hasOwn);
 }
 
-export function siteSet(name: string): (o: any, v: any) => void {
+export function siteSet(name: string, library?: 1): (o: any, v: any) => void {
   // (mc, mv, mk: a __slots__ member's cache, which setattrMiss reads first, present from the start as siteGet's)
   const S = { c: null, v: -1, mc: null as any, mv: -1, mk: "" };
-  const p = JSON.stringify(name);
-  // A store to `__proto__` or `length` always takes the slow path (see putAttr).
-  const fast = name === "__proto__" || name === "length" ? "" : `if (o != null && o.$cls === S.c && S.c.$ver === S.v) { o[${p}] = v; return; }`;
-  return new Function("S", "miss", `"use strict"; return function set_${jsName(name)}(o, v) {
+  const key = `set${hardened ? "+" : "-"}${name}`;
+  let make = library === 1 ? siteMakers.get(key) : undefined;
+  if (make === undefined) {
+    const p = JSON.stringify(name);
+    // A store to `__proto__` or `length` always takes the slow path (see putAttr).
+    const fast = name === "__proto__" || name === "length" ? "" : `if (o != null && o.$cls === S.c && S.c.$ver === S.v) { o[${p}] = v; return; }`;
+    make = new Function("S", "miss", `"use strict"; return function set_${jsName(name)}(o, v) {
   ${fast}
   miss(o, ${p}, v, S);
-};`)(S, setattrMiss);
+};`);
+    if (library === 1) siteMakers.set(key, make);
+  }
+  return make(S, setattrMiss);
 }
 
-export function siteCall(name: string, n: number): (o: any, ...args: any[]) => any {
+export function siteCall(name: string, n: number, library?: 1): (o: any, ...args: any[]) => any {
   // (oc, ov: the class, and its version, of objects whose own dict holds the function called, a module's)
   const S: any = { next: 0, bk: 0, bfn: null, tc: undefined, tv: -1, tf: null, oc: null, ov: -1 };
   for (let i = 0; i < CALL_WAYS; i++) {
@@ -1785,11 +1802,14 @@ export function siteCall(name: string, n: number): (o: any, ...args: any[]) => a
     S["v" + i] = -1;
     S["f" + i] = null;
   }
-  const ps = Array.from({ length: n }, (_, i) => "a" + i).join(", ");
-  const c = n ? ", " : "";
-  const p = JSON.stringify(name);
-  const ways = Array.from({ length: CALL_WAYS }, (_, i) => `    if (k === S.c${i} && k.$ver === S.v${i}) return S.f${i}(o${c}${ps});`).join("\n");
-  return new Function("S", "miss", "kind", "hasOwn", `"use strict"; return function call_${jsName(name)}(o${c}${ps}) {
+  const key = `call${n}:${hardened ? "+" : "-"}${name}`;
+  let make = library === 1 ? siteMakers.get(key) : undefined;
+  if (make === undefined) {
+    const ps = Array.from({ length: n }, (_, i) => "a" + i).join(", ");
+    const c = n ? ", " : "";
+    const p = JSON.stringify(name);
+    const ways = Array.from({ length: CALL_WAYS }, (_, i) => `    if (k === S.c${i} && k.$ver === S.v${i}) return S.f${i}(o${c}${ps});`).join("\n");
+    make = new Function("S", "miss", "kind", "hasOwn", `"use strict"; return function call_${jsName(name)}(o${c}${ps}) {
   if (o != null) {
     const k = o.$cls;
     if (k !== undefined) {
@@ -1802,7 +1822,10 @@ ${ways}
   if (o === S.tc && o.$ver === S.tv) return S.tf(${ps});
   if (S.bk !== 0 && kind(o) === S.bk) return S.bfn(o${c}${ps});
   return miss(o, ${p}, [${ps}], S);
-};`)(S, callMethodMiss, builtinKind, hasOwn);
+};`);
+    if (library === 1) siteMakers.set(key, make);
+  }
+  return make(S, callMethodMiss, builtinKind, hasOwn);
 }
 
 // ------------------------------------------------------------------ exceptions
@@ -2050,7 +2073,7 @@ export class PyDict {
   declare $cls: any; // on the prototype: dict, or a Python subclass
   $m = new Map<any, any>();
   $orig: Map<any, any> | null = null; // normalized -> original key, when they differ
-  $buckets: Map<number, any[]> | null = null; // the double nearest the hash -> entries {k, h}, h the exact hash
+  $buckets: Map<number, any[]> | null = null; // bucketOf(hash) -> entries {k, h}, h the exact hash
   // hash -> numeric primitive keys, built on demand so that an object key
   // equal to a number (e.g. mpmath's mpf(1) == 1) finds its entry.
   $nidx: Map<Hash, any[]> | null = null;
@@ -2124,8 +2147,8 @@ function numAlias(d: PyDict, k: any, h: Hash): any {
   if (idx === null) {
     idx = d.$nidx = new Map();
     for (const pk of d.$m.keys()) {
-      if (typeof pk === "number" || typeof pk === "bigint") {
-        const h = hooks.hash(pk);
+      if (isNumericKey(pk)) {
+        const h = typeof pk === "symbol" ? 0 : hooks.hash(pk);
         const l = idx.get(h);
         if (l === undefined) idx.set(h, [pk]);
         else l.push(pk);
@@ -2290,10 +2313,11 @@ export function newDict(): PyDict {
   return new PyDict();
 }
 
-// A key's hash, exact: a bigint past the safe integers (ops.ts's hashKey). The buckets are kept by the double nearest
-// it, a cheap Map key, and an entry matches only a key of the same exact hash, as CPython compares the full hashes
-// before __eq__: 2^60 and 2^60 + 1 round to one double.
+// A key's hash, exact: a bigint past the safe integers (ops.ts's hashKey). The buckets are kept by a safe integer
+// made of it, a cheap Map key (its high and low bits: hashes that follow each other don't share a bucket), and an entry
+// matches only a key of the same exact hash, as CPython compares the full hashes before __eq__.
 export type Hash = number | bigint;
+export const bucketOf = (h: Hash): number => (typeof h === "number" ? h : Number(BigInt.asIntN(53, h ^ (h >> 53n))));
 // Hooks filled in by ops.ts (hash and equality need the full operator set).
 export const hooks: { hash: (x: any) => Hash; special: (o: any, name: string) => any; eq: (a: any, b: any) => boolean; repr: (x: any) => string; primProxy: (base: PyType) => PyType; typeCall: any; importModule: (name: string) => any; callerModule: () => string; excResumed: (e: any) => void; excThrown: (e: any) => void; genRaised: (e: any) => void; isinstance: (x: any, spec: any) => boolean; issubclass: (c: any, spec: any) => boolean; toList: (x: any) => any[]; sortList: (a: any[]) => void; realIsinstance: (x: any, spec: any) => boolean; realIssubclass: (c: any, spec: any) => boolean } = {
   typeCall: null,
@@ -2321,7 +2345,14 @@ export const hooks: { hash: (x: any) => Hash; special: (o: any, name: string) =>
   primProxy: (b) => b,
 };
 
-function primitiveKey(k: any): any {
+// A symbol keeps each boxed NaN on the Map fast path by identity. $orig
+// recovers the Python key. Its public hash stays zero for numeric aliases.
+const nanKeys = new WeakMap<object, symbol>();
+export function isNumericKey(k: any): boolean {
+  return typeof k === "number" || typeof k === "bigint" || typeof k === "symbol";
+}
+
+function primitiveKey(k: any, owner = k): any {
   switch (typeof k) {
     case "string":
     case "number":
@@ -2332,18 +2363,23 @@ function primitiveKey(k: any): any {
     case "object":
       if (k === null) return null;
       if (k instanceof FloatBox) {
+        if (Number.isNaN(k.v)) {
+          let key = nanKeys.get(owner);
+          if (key === undefined) nanKeys.set(owner, (key = Symbol()));
+          return key;
+        }
         const v = k.v + 0;
         return Number.isSafeInteger(v) ? v : Number.isFinite(v) ? BigInt(v) : v;
       }
       // A str/int/float subclass keeping the base __hash__ and __eq__ is
       // the same key as its value.
-      if (k instanceof PrimBox && lookupType(k.$cls, "__hash__")?.$unboxing === true && lookupType(k.$cls, "__eq__")?.$unboxing === true) return primitiveKey(k.$v);
+      if (k instanceof PrimBox && lookupType(k.$cls, "__hash__")?.$unboxing === true && lookupType(k.$cls, "__eq__")?.$unboxing === true) return primitiveKey(k.$v, k);
   }
   return undefined;
 }
 
 function bucketEntry(d: PyDict, k: any, create: boolean, h: Hash = keyHash(d, k)): any {
-  const b = Number(h);
+  const b = bucketOf(h);
   let list = d.$buckets?.get(b);
   if (list !== undefined) {
     for (const e of list) if (e.k === k || (e.h === h && hooks.eq(e.k, k))) return e;
@@ -2450,7 +2486,7 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: Hash): void {
       }
     }
     if (p !== k && !d.$m.has(p)) (d.$orig ??= new Map()).set(p, k);
-    if (typeof p === "number" || typeof p === "bigint") {
+    if (isNumericKey(p)) {
       d.$hasNum = true;
       d.$nidx = null;
     }
@@ -2507,7 +2543,7 @@ export function dictDelete(d: PyDict, k: any, kh?: Hash): boolean {
       const e = strBucket(d, p, k);
       if (e === undefined) return false;
       // (an entry the key's __eq__ removed meanwhile, the dict cleared or the key re-inserted: restarted, as below)
-      const list = d.$buckets?.get(Number(e.h));
+      const list = d.$buckets?.get(bucketOf(e.h));
       if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
       list.splice(list.indexOf(e), 1);
       return d.$m.delete(e);
@@ -2528,7 +2564,7 @@ export function dictDelete(d: PyDict, k: any, kh?: Hash): boolean {
   }
   // (an entry the key's __eq__ removed meanwhile, the dict cleared or the key re-inserted during the lookup: the lookup
   // restarted, as CPython's does when the table changes)
-  const list = d.$buckets?.get(Number(e.h));
+  const list = d.$buckets?.get(bucketOf(e.h));
   if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
   list.splice(list.indexOf(e), 1);
   d.$dead++;
@@ -2540,7 +2576,7 @@ export function dictDeleteEntry(d: PyDict, mk: any): void {
   const x = d.$it;
   if (x !== null) beforeDelete(x);
   if (mk !== null && typeof mk === "object" && d.$buckets !== null) {
-    const list = d.$buckets.get(Number(mk.h));
+    const list = d.$buckets.get(bucketOf(mk.h));
     if (list !== undefined) {
       const i = list.indexOf(mk);
       if (i >= 0) list.splice(i, 1);

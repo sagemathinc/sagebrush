@@ -30,6 +30,8 @@ export type HostConn = {
   onNotify(cb: (method: string, params: unknown) => void): () => void;
   /** told when the connection opens or closes */
   onState(cb: () => void): () => void;
+  /** the openings so far: a connection may be followed by another without being closed first */
+  gen?(): number;
   /** it opens again by itself (the page's own link does): nothing is tried from here */
   persists?: true;
 };
@@ -41,6 +43,8 @@ export const WATCH_ALL = 48;
 export const RETRY_MIN_MS = 5_000, RETRY_MAX_MS = 60_000;
 /** what one read of a file may total (a text file's editor; bigger files aren't opened here) */
 export const READ_MAX = 64 << 20;
+/** how much of a file is asked for first where a larger one isn't wanted (read's `max`) */
+const FIRST = 128 << 10;
 /** what one save may carry (the host's own limit for one call) */
 export const WRITE_MAX = 8 << 20;
 
@@ -189,11 +193,12 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     if (open.has(dir) && watched.has(dir)) void ask(dir);
     tell();
   });
-  let wasOnline = conn.online();
+  let wasOnline = conn.online(), wasGen = conn.gen?.();
   const offState = conn.onState(() => {
-    const now = conn.online();
-    if (now === wasOnline) return;
-    wasOnline = now;
+    // (another connection counts too, with none missing between them)
+    const now = conn.online(), gen = conn.gen?.();
+    if (now === wasOnline && gen === wasGen) return;
+    wasOnline = now; wasGen = gen;
     if (!now) tryAgain();
     else {
       backoff = RETRY_MIN_MS;
@@ -287,8 +292,8 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
 
     // (sha256 here is a content token, not a digest: the host's etag, given back as writeIfUnchanged's base, which the
     //  host compares; the file's bytes are never hashed in the page)
-    async read(p) {
-      const path = await abs(p);
+    async read(p, o = {}) {
+      const path = await abs(p), max = Math.min(o.max ?? READ_MAX, READ_MAX);
       // (one that was too large, and still is: the host isn't asked for its bytes again)
       if (large.has(path)) { const s = await stat(p); if (s.etag === large.get(path)) throw tooLarge(s.size); large.delete(path); }
       // (in slices of the host's own size; the same version from first to last, or read again once)
@@ -296,10 +301,13 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
         const parts: Uint8Array[] = [];
         let total = 0, etag: string | null = null, offset = 0, same = true;
         for (;;) {
-          const r = await call<{ data: string; size: number; etag: string; more?: boolean }>("fs.read", { path, offset });
+          if (o.signal?.aborted) throw new HostFileError("stopped", "stopped");
+          // (where only so much is wanted, a small part first: it says how large the file is)
+          const r = await call<{ data: string; size: number; etag: string; more?: boolean }>("fs.read", { path, offset, ...(o.max !== undefined && !offset ? { length: FIRST } : {}) });
           if (etag === null) etag = r.etag;
           else if (r.etag !== etag) { same = false; break; }
-          if (r.size > READ_MAX) { large.set(path, r.etag); throw tooLarge(r.size); }
+          if (r.size > READ_MAX) large.set(path, r.etag);
+          if (r.size > max || total > max) throw tooLarge(Math.max(r.size, total));
           const b = unb64(r.data);
           parts.push(b); total += b.length; offset += b.length;
           if (!r.more || b.length === 0) break;

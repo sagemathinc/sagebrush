@@ -56,7 +56,7 @@
   {
    "id": "skltree-footprint",
    "kind": "memory",
-   "where": "src/runtime/skltree.ts::check"
+   "where": "src/runtime/skltree.ts::room"
   }
  ]
 }

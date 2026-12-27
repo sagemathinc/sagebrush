@@ -196,9 +196,7 @@ def _reduce(d, lam, vecs, delta, eta):
 
 
 def _parameter(x):
-    """The real number x exactly: a fraction, or an irrational element of AA
-    (sqrt(3)/2).  A number that is neither (pi/4) is refused: its double could
-    be on the other side of a bound."""
+    """Keep a real parameter exact until the reduction bounds are tested."""
     if hasattr(x, "pyobject"):
         try:
             x = x.pyobject()   # (the number a symbolic constant holds)
@@ -216,6 +214,8 @@ def _parameter(x):
     try:
         y = _sa().AA(x)
     except (TypeError, ValueError, NotImplementedError):
+        if type(x).__name__ == "Expression" and not x.variables():
+            return x
         float(x)   # (its own error for what isn't a real number)
         raise NotImplementedError("LLL's parameter %s is not a rational or algebraic number, so it can't be "
                                   "compared exactly: give a rational number near it" % (x,)) from None
@@ -227,6 +227,15 @@ def _bracket(x, k):
     irrational x."""
     if isinstance(x, Fraction):
         return x, x
+    if type(x).__name__ == "Expression":
+        from _sage_real import _certified_n
+        y = _certified_n(x, k)
+        if y is None or not hasattr(y, "exact_rational"):
+            raise NotImplementedError("Cannot bound this LLL parameter exactly. Use a real algebraic value.")
+        # The parameter is between 1/4 and 1. Widen a correctly rounded
+        # result by one unit at 1 and retain the proved parameter bounds.
+        q, step = Fraction(y.exact_rational()), Fraction(1, 2 ** k)
+        return max(Fraction(1, 4), q - step), min(1, q + step)
     n = int((x * 2 ** k).floor())
     return Fraction(n, 2 ** k), Fraction(n + 1, 2 ** k)
 
@@ -236,13 +245,27 @@ def _parameters(delta, eta):
     0.501."""
     d = Fraction(99, 100) if delta is None else _parameter(delta)
     e = Fraction(501, 1000) if eta is None else _parameter(eta)
-    if d <= Fraction(1, 4):
+    from _sage_matrix import _sa
+    QQ = _sa().QQ
+
+    def sign(x):
+        if type(x).__name__ == "Expression":
+            from _sage_expr import _const_sign
+            result = _const_sign(x)
+            if result is None:
+                raise NotImplementedError("Cannot certify this LLL bound. Use real algebraic parameters.")
+            return result
+        return (x > 0) - (x < 0)
+
+    a = QQ(d) if isinstance(d, Fraction) else d
+    b = QQ(e) if isinstance(e, Fraction) else e
+    if sign(a - QQ(1)/4) <= 0:
         raise TypeError("delta must be > 0.25")
-    if d > 1:
+    if sign(a - 1) > 0:
         raise TypeError("delta must be <= 1")
-    if e < Fraction(1, 2):
+    if sign(b - QQ(1)/2) < 0:
         raise TypeError("eta must be >= 0.5")
-    if e * e >= d:
+    if sign(b * b - a) >= 0:
         raise TypeError("eta must be < sqrt(delta)")
     return d, e
 
@@ -290,7 +313,7 @@ def lll(M, delta=None, eta=None, algorithm=None, transformation=False, options=(
         raise TypeError("algorithm %s not supported" % (algorithm,))
     d, e = _parameters(delta, eta)
     # (rational ones at least as strict as irrational ones: still <= 1, >= 1/2)
-    d, e = _bracket(d, 64)[1], _bracket(e, 64)[0]
+    d, e = _bracket(d, 64)[1], max(Fraction(1, 2), _bracket(e, 64)[0])
     # (the lattice of den times the rows, divided again: scaling keeps both of
     # LLL's conditions)
     rows, den = _scaled_rows(M)

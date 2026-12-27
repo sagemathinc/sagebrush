@@ -65,6 +65,11 @@
   "owner": "Magma compatibility",
   "reason": "Only modelled parents and compatible generators are supported."
  },
+ "lib/_magma_constructors.py :: _group_built :: return _m._unsupported(kind, pos) #4": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Only modelled parents and compatible generators are supported."
+ },
  "lib/_magma_constructors.py :: _hom_images :: return _m._unsupported(\"hom\", pos) #0": {
   "class": "coverage",
   "owner": "Magma compatibility",

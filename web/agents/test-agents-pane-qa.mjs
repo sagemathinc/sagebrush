@@ -8,6 +8,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-pane-qa.mjs
 import { spawn } from "node:child_process";
 import { join } from "node:path";
+import { clearDatabases } from "../test-deadline.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
 import { delegateHost } from "./test-delegate-host.mjs";
@@ -36,7 +37,7 @@ try {
   };
 
   // ======================================================================== #1615: the draft, by chat
-  await P.navigate(`${site}/agents/`);
+  await P.navigate(`${site}/agents/?ui=old`);
   await P.draft("draft in chat one");
   // (reloaded at once: within the 300 ms the draft waits to be written, so it is the page's leaving that keeps it)
   await P.reload();
@@ -55,7 +56,7 @@ try {
   await P.ev(`(document.querySelector('#files-big').click(), true)`);
   for (const t = Date.now(); (await P.ev(`location.pathname`).catch(() => "")) !== "/" && Date.now() - t < 15000; ) await sleep(100);
   ok((await P.ev(`location.pathname`).catch(() => "")) === "/", "D3: Files… left the Agents page");
-  await P.navigate(`${site}/agents/`);
+  await P.navigate(`${site}/agents/?ui=old`);
   ok((await P.composer()) === "second draft", "D3: back from Files, the chat shown has its draft", await P.composer());
   await chat(1);
   ok((await P.composer()) === "draft in chat one", "D3: and the other chat has its own", await P.composer());
@@ -143,7 +144,8 @@ try {
   // (cleared from another page of the site: the Agents page stores its chats as it is left)
   await P.send("Page.navigate", { url: `${site}/agents/connect/` });
   await P.until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
-  await P.ev(`new Promise((r) => { localStorage.clear(); sessionStorage.clear(); const q = indexedDB.deleteDatabase('sagebrush-agents-chats'); q.onsuccess = q.onerror = () => r(true); })`);
+  await clearDatabases(P.send, site);
+  await P.ev(`(localStorage.clear(), sessionStorage.clear())`);
   // (the classic page's record, whichever UI the build has on)
   await P.navigate(`${site}/agents/?ui=classic`);
   await P.until(`document.querySelectorAll('#threads .thread').length === 1`);
@@ -161,7 +163,7 @@ try {
   // ======================================================================== #1617: Saving… only while a change is saved
   // (from a page of no chats: the pairing link's dialog, as a first visit shows it)
   await P.ev(`(localStorage.clear(), sessionStorage.clear(), true)`);
-  await P.navigate(`${site}/agents/?pair=123-456&port=${H.port}`);
+  await P.navigate(`${site}/agents/?ui=old&pair=123-456&port=${H.port}`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
   await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
   await P.until(`[...document.querySelectorAll('.sbag-box h2')].some((h) => h.textContent === 'Allow this agent?')`, 30000);
@@ -302,7 +304,8 @@ try {
   // ======================================================================== D6 in the next UI, from no chats
   await P.send("Page.navigate", { url: `${site}/agents/connect/` });
   await P.until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
-  await P.ev(`new Promise((r) => { localStorage.clear(); sessionStorage.clear(); const q = indexedDB.deleteDatabase('sagebrush-agents-chats'); q.onsuccess = q.onerror = () => r(true); })`);
+  await clearDatabases(P.send, site);
+  await P.ev(`(localStorage.clear(), sessionStorage.clear())`);
   await P.navigate(`${site}/agents/?ui=next&chat`);
   await P.draft("first");
   await P.until(`!!localStorage.getItem('sagebrush-agents-index-v1')`);

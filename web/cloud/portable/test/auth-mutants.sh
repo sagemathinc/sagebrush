@@ -53,6 +53,7 @@ mutant lock-mirror auth-machine.ts web/cloud/portable/auth/machine.ts '    mirro
 mutant revoke-before-delete auth-machine.ts web/cloud/portable/auth/machine.ts '    await revoke(account, s.h, s.exp * 1000);' '    void revoke;'
 mutant reconcile-enables auth-machine.ts web/cloud/portable/auth/machine.ts '      } else if (r.status === "active" && r.disabled !== null) drift.push(r.email_canon);' '      } else if (r.status === "active" && r.disabled !== null) mirror(db, r.account_id, "active");'
 mutant session-cap auth-machine.ts web/cloud/portable/auth/store.ts '    if (n >= SESSIONS_MAX) throw new Error("cap");' ''
+mutant session-confirmed auth-machine.ts web/cloud/portable/auth/store.ts 'SESSION_ABS_S, SESSION_IDLE_S, Date.now());' 'SESSION_ABS_S, SESSION_IDLE_S, null);'
 mutant success-clears-address auth-machine.ts web/cloud/portable/auth/limits.ts '  db.query("DELETE FROM selfhost_failures WHERE k = ?").run(keyEmail(email));' '  db.query("DELETE FROM selfhost_failures").run();'
 mutant limits-in-memory auth-machine.ts web/cloud/portable/auth/limits.ts 'return locked(keyAddr(addr)) || locked(GLOBAL) || (email !== null && locked(keyEmail(email)));' 'return false;'
 mutant cross-site auth-e2e.ts web/cloud/portable/auth/http.ts '  if (m === "POST" && !sameOrigin) return new Response("cross-site request", { status: 403 });' ''

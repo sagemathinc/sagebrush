@@ -19,8 +19,8 @@ const M = [join(real, "mcp-dev-smoke.mjs")], T = [join(real, "task-dev-smoke.mjs
 const OUTER_MS = 300_000;
 /** How soon a run must end once Chrome is killed or it is told to stop: well under the 240 s it gives a proposal. */
 const SOON_MS = 60_000;
-/** The repository's own list of the variables that send an agent elsewhere, and an API key and token; then what stays. */
-const ELSEWHERE = [.../^ENDPOINT_VARS = \(([^)]*)\)/m.exec(readFileSync(join(here, "../../engine/py/python/sagebrush/remote/agent_runtime.py"), "utf8"))[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+/** The variables that send an agent elsewhere, and an API key and token; then what stays. */
+const ELSEWHERE = ["ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "OPENAI_BASE_URL", "OPENAI_API_BASE"];
 const NAMES = [...ELSEWHERE, "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_MODEL", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"];
 // (name: the program, the stand-in's SMOKE_FAULT, and the FAIL lines the run must have, exactly those; none: it passes.
 //  `at`: the output after which, and once what the stand-in leaves behind is there, `chrome` is sent to its Chrome or

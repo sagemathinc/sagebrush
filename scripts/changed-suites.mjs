@@ -30,6 +30,7 @@ const GROUND = {
   "web-hosts.1": {},
   "web-sync-ops": {},
   "web-browser/notebook": {},
+  "web-browser/reactive": {},
   "web-browser/preload": {},
   "web-browser/space": {},
   // (its first-paint gate is off on a shared runner, as in its own job)
@@ -53,7 +54,7 @@ const GROUND = {
   "web-browser/latex": { build: { SAGEBRUSH_LATEX_PREVIEW: "test" } },
   "web-artifacts.1": { build: { SAGEBRUSH_AGENTS: "1" } },
   // (the CLI a host's notebooks run on, built again to hold the page, as in its own job)
-  "web-artifacts.4": { build: { SAGEBRUSH_AGENTS: "1" }, after: [["node", "scripts/build-cli.mjs"]] },
+  "web-artifacts-hosts.1": { build: { SAGEBRUSH_AGENTS: "1" }, after: [["node", "scripts/build-cli.mjs"]] },
   "web-sync.4": { before: SITE },
 };
 // (the web-browser job's groups run in google-chrome, where a suite may default to the image's chromium)

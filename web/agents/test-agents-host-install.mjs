@@ -37,7 +37,7 @@ const port = H.transport.loopbackPort;
 /** as if it had never been installed */
 const uninstall = (k) => { for (const v of ["claude-2.1.354", "codex-0.171.0"]) if (v.startsWith(k)) rmSync(join(home, ".sagebrush-host", "agents", v), { recursive: true, force: true }); };
 
-const B = await browser({ args: ["--window-size=1280,900"] });
+const B = await browser({ plain: true, args: ["--window-size=1280,900"] });
 try {
   const P = await B.tab();
   const text = (q) => `(document.querySelector(${JSON.stringify(q)})?.innerText.replace(/\\s+/g, " ") ?? "")`, log = text("#log"), card = text("#log .turn:last-of-type .model-prep");

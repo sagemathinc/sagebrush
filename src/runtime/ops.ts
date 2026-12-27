@@ -5,11 +5,11 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
-  type Hash,
+  dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, isNumericKey, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
+  type Hash, bucketOf,
 } from "./object";
+import { raiseCtrlC } from "./ctrlc";
 import { glibcPow } from "./libm";
-import { takeCtrlC } from "./interrupt";
 
 const isInt = Number.isInteger;
 const isSafe = Number.isSafeInteger;
@@ -549,11 +549,15 @@ export function binaryDunder(a: any, b: any, op: string): any {
   if (op === "add" && (ta as any).$sqConcat === true) return lookupType(ta, "__add__")(a, b);
   raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${typeName(a)}' and '${typeName(b)}'`);
 }
+// NumPy's bool and float32 classes, once it is loaded, and its check of what stands on the left of one of them in a
+// binary operator: it raises for an operation NumPy refuses, before any method of the left operand is asked
+export const NP_RIGHT: { bool: any; float32: any; check: (a: any, b: any, op: string) => void } = { bool: null, float32: null, check: () => {} };
 // The numeric part of a binary operator: the methods, in CPython's order,
 // NotImplemented if they all decline
 function binaryNumeric(a: any, b: any, op: string): any {
   const [name, rname] = OPS[op];
   const ta = typeOf(a), tb = typeOf(b);
+  if (tb === NP_RIGHT.bool || tb === NP_RIGHT.float32) NP_RIGHT.check(a, b, op);
   const seqMul = op === "mul";
   // (a type whose + is CPython's sq_concat (string.templatelib.Template, $sqConcat) has no nb_add: binaryDunder's)
   const left = (x: any) => {
@@ -1594,9 +1598,8 @@ function defaultEq(t: any): boolean {
   return t.$eqDefault;
 }
 // Equality as a JS boolean, with Python's identity shortcut for containers: identity as `is` has it, so a NaN is
-// itself ([x] == [x], math.nan in [math.nan], a shared NaN in tuple ordering, as CPython's). A float is a JS number
-// here, without an identity of its own, so every NaN is one object: two NaNs computed apart are equal inside a
-// container too, where CPython's are not (a documented deviation: design/python-deviations.md).
+// itself ([x] == [x], math.nan in [math.nan], a shared NaN in tuple ordering, as CPython's). Unboxed NaNs
+// still share an identity (design/python-deviations.md).
 export function eqBool(a: any, b: any): boolean {
   if (a === b || (a !== a && b !== b && typeof a === "number" && typeof b === "number")) return true;
   return truth(eq(a, b));
@@ -1826,9 +1829,12 @@ export function lengthHint(x: any): void {
 
 const HASH_MOD = (1n << 61n) - 1n;
 
+// (for dict and set buckets: a double doesn't hold 64 bits, and hashes that follow each other would share a bucket)
+const bucketHash = (b: bigint): number => b >= -9007199254740991n && b <= 9007199254740991n ? Number(b) : bucketOf(b);
+
 function hashInt(x: number | bigint): number {
   if (typeof x === "number" && x >= -1073741824 && x < 1073741824) return x === -1 ? -2 : x;
-  return Number(hashIntExact(x));
+  return bucketHash(hashIntExact(x));
 }
 function hashIntExact(x: number | bigint): bigint {
   const b = big(x);
@@ -1885,10 +1891,9 @@ export function hashExact(x: any): any {
 
 // CPython's _Py_HashDouble.
 function hashFloat(v: number): number {
-  // (a NaN's: CPython's is the object's identity, so never 0's; here one constant)
-  if (!Number.isFinite(v)) return Number.isNaN(v) ? 0x7ff80000 : v > 0 ? 314159 : -314159;
+  if (!Number.isFinite(v)) return Number.isNaN(v) ? 0 : v > 0 ? 314159 : -314159;
   if (isInt(v)) return hashInt(isSafe(v) ? v : BigInt(v));
-  return Number(hashFloatExact(v));
+  return bucketHash(hashFloatExact(v));
 }
 function hashFloatExact(v: number): bigint {
   let m = Math.abs(v);
@@ -1958,7 +1963,7 @@ export function hashAny(x: any): number {
     if ((x as any).$t !== true) raise(T.TypeError, "unhashable type: 'list'");
     return hashTuple(x);
   }
-  return Number(hashObject(x));
+  return bucketOf(hashObject(x));
 }
 // (the hash of an object with a type's __hash__, exact)
 function hashObject(x: any): Hash {
@@ -1990,7 +1995,7 @@ export function hashTupleOf(a: any[]): any {
 }
 const inHash64 = (r: bigint) => r >= -(1n << 63n) && r < 1n << 63n;
 function hashTuple(a: any[]): number {
-  return Number(hashTupleExact(a));
+  return bucketHash(hashTupleExact(a));
 }
 // An element's hash as a 64-bit lane, exactly as CPython's: what tuples and frozensets mix
 const hashLane = (v: any): bigint => BigInt.asUintN(64, BigInt(hashExact(v)));
@@ -2748,7 +2753,7 @@ export function forEachIterated(x: any, f: (v: any) => void) {
 const ITER_DONE = {};
 
 export function pollInterrupt() {
-  if (takeCtrlC()) raise(T.KeyboardInterrupt);
+  raiseCtrlC();
 }
 
 export function toArray(x: any): any[] {
@@ -2903,7 +2908,7 @@ export function setMergeInto(into: PySet, from: PySet): void {
       tm.set(k, true);
       const o = fo?.get(k);
       if (o !== undefined) (td.$orig ??= new Map()).set(k, o);
-      if (typeof k === "number" || typeof k === "bigint") {
+      if (isNumericKey(k)) {
         td.$hasNum = true;
         td.$nidx = null;
       }
@@ -2974,7 +2979,7 @@ export function setOp(a: PySet, b: PySet, op: string): PySet {
     // still finds it)
     const add = (k: any, orig: Map<any, any> | null) => {
       rm.set(k, true);
-      if (typeof k === "number" || typeof k === "bigint") r.$d.$hasNum = true;
+      if (isNumericKey(k)) r.$d.$hasNum = true;
       const o = orig?.get(k);
       if (o !== undefined) (ro ??= new Map()).set(k, o);
     };
@@ -3058,7 +3063,7 @@ export function dictCopy(d: PyDict): PyDict {
       // buckets stay apart)
       const e = { k: k.k, h: k.h };
       buckets ??= new Map();
-      const b = Number(e.h);
+      const b = bucketOf(e.h);
       const list = buckets.get(b);
       if (list === undefined) buckets.set(b, [e]);
       else list.push(e);

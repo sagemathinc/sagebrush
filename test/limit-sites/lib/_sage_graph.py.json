@@ -1,4 +1,13 @@
 {
+ "lib/_sage_graph.py ::  :: _TRIAL_LIMIT = 65536 #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "how far square factors are taken out of a radicand by trial division; a larger factor stays under the root, the value is exact, nothing is refused"
+ },
+ "lib/_sage_graph.py :: GenericGraph._fill :: raise NotImplementedError(\"graphs of the package %s cannot be read\" % (\"NetworkX\" if format == \"NX\" else format)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
  "lib/_sage_graph.py :: GenericGraph._from_matrix :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
   "class": "none",
   "owner": "Sage graphs",
@@ -34,6 +43,10 @@
   "owner": "Sage kernel",
   "reason": "Admit the enumeration or graph against a quarter of the session heap before allocation."
  },
+ "lib/_sage_graph.py :: GenericGraph.laplacian_matrix :: raise NotImplementedError(\"the Laplacian as an endomorphism (vertices=True)\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
  "lib/_sage_graph.py :: GenericGraph.relabel :: NotImplementedError: Non injective relabeling #0": {
   "class": "none",
   "owner": "Sage graphs",
@@ -43,7 +56,130 @@
   "class": "coverage",
   "owner": "Sage graphs"
  },
+ "lib/_sage_graph.py :: GenericGraph.spanning_trees_count :: raise NotImplementedError(\"the weights' denominators are too large\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
  "lib/_sage_graph.py :: GenericGraph.weighted_adjacency_matrix :: raise NotImplementedError(\"don't know how to represent weights for a multigraph\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: Graph._distance_search :: raise NotImplementedError(\"distance algorithm %r\" % algorithm) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph._distance_search :: raise NotImplementedError(\"single-source distances with negative undirected edge weights\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph._distance_search :: raise ValueError(\"negative edge weights are unsupported by DHV\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph._extreme_distance :: name = \"diameter\" if which is max else \"radius\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The graph diameter is the largest eccentricity."
+ },
+ "lib/_sage_graph.py :: Graph._single_edges :: raise NotImplementedError(\"this method does not support multiple edges yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "These graph algorithms take simple graphs; parallel edges are refused, not merged."
+ },
+ "lib/_sage_graph.py :: Graph.automorphism_group :: raise NotImplementedError(\"bliss automorphism backend is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.clique_number :: raise NotImplementedError(\"clique number algorithm or solver\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.diameter :: return self._extreme_distance(max, False, by_weight, algorithm, weight_function, check_weight) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The graph diameter is the largest eccentricity."
+ },
+ "lib/_sage_graph.py :: Graph.edge_connectivity :: raise NotImplementedError(\"explicit edge connectivity algorithm\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.edge_connectivity :: raise NotImplementedError(\"weighted edge connectivity\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.hamiltonian_cycle :: raise NotImplementedError(\"the Hamiltonian cycle algorithm %r is not available in sagebrush yet\" % (algorithm,)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "an option that isn't written yet: Sage's other algorithms for a Hamiltonian cycle; the default gives one"
+ },
+ "lib/_sage_graph.py :: Graph.has_perfect_matching :: raise NotImplementedError(\"matching solver selection\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.independent_set :: \"\"\"A maximum independent set or its cardinality.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The docstring describes the optimisation objective."
+ },
+ "lib/_sage_graph.py :: Graph.is_hamiltonian :: raise NotImplementedError(\"Hamiltonian cycle solver selection\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.is_planar :: raise NotImplementedError(\"a Kuratowski subgraph is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "an option that isn't written yet: Sage's kuratowski=True, a certificate; the answer itself is given"
+ },
+ "lib/_sage_graph.py :: Graph.matching :: \"\"\"Maximum cardinality matching.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The docstring describes the optimisation objective."
+ },
+ "lib/_sage_graph.py :: Graph.matching :: raise NotImplementedError(\"weighted matching\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.min_spanning_tree :: raise NotImplementedError(\"the spanning tree algorithm %r is not available in sagebrush yet\" % (algorithm,)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "an option that isn't written yet: Sage's other algorithms for a spanning tree; the default gives one of the same weight"
+ },
+ "lib/_sage_graph.py :: Graph.periphery :: return self._extreme_distance(max, True, by_weight, algorithm, weight_function, check_weight) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The graph diameter is the largest eccentricity."
+ },
+ "lib/_sage_graph.py :: Graph.vertex_connectivity :: raise NotImplementedError(\"vertex connectivity solver selection\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.vertex_cover :: raise NotImplementedError(\"vertex cover solver selection\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: _GraphGenerators.__call__ :: raise NotImplementedError(\"the graphs of a given size are not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "an option that isn't written yet: Sage's size=, the graphs with that many edges; the graphs on n vertices are given"
+ },
+ "lib/_sage_graph.py :: _complex_bits :: except (AttributeError, TypeError, ValueError, OverflowError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a ring that isn't one of floating-point numbers or fractions is told apart, no size is limited"
+ },
+ "lib/_sage_graph.py :: _determinant :: raise NotImplementedError(\"the weights' denominators are too large\") #0": {
   "class": "coverage",
   "owner": "Sage graphs"
  },
@@ -79,9 +215,57 @@
   },
   "owner": "Sage graphs"
  },
+ "lib/_sage_graph.py :: _is_fraction :: except (AttributeError, TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a ring that isn't one of floating-point numbers or fractions is told apart, no size is limited"
+ },
+ "lib/_sage_graph.py :: _normalized :: raise NotImplementedError(\"the normalized Laplacian matrix over %s (%s)\" % (ring, e)) from None #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _normalized_residues :: raise NotImplementedError(\"%d has no square root modulo %d\" % (d, n)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _normalized_residues :: raise NotImplementedError(\"the square root of %d modulo %d: no field for it (%s)\" % (d, n, e)) from None #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _polynomial_root :: raise NotImplementedError(\"square roots of polynomials over %s\" % (base,)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _polynomial_root :: raise NotImplementedError(\"square roots of polynomials over %s\" % (base,)) #1": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _real_bits :: except (AttributeError, TypeError, ValueError, OverflowError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a ring that isn't one of floating-point numbers or fractions is told apart, no size is limited"
+ },
  "lib/_sage_graph.py :: _real_number :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
   "class": "none",
   "owner": "Sage graphs",
   "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
+ },
+ "lib/_sage_graph.py :: _residue_root :: raise NotImplementedError(\"square roots modulo %d, which is no prime\" % n) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _ring_root :: raise NotImplementedError(\"square roots in %s\" % (ring,)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _square_part :: while p <= _TRIAL_LIMIT and p * p <= n: #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "how far square factors are taken out of a radicand by trial division; a larger factor stays under the root, the value is exact, nothing is refused"
+ },
+ "lib/_sage_graph.py :: edge_coloring :: raise NotImplementedError(\"Vizing heuristic\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm or weighting option is unavailable."
  }
 }

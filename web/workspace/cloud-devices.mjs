@@ -65,7 +65,7 @@ export async function open(P, url, ready = "window.ready === true", ms = WAIT_MS
  *  (a folder's index.html for a path ending in "/"); everything else goes to the Worker as before. */
 export async function deviceOrigin({ target, cookie, pages = {}, files = null }) {
   // (a fault hook: rewrite(fn) answers an upstream (path, status) with fn's status instead, e.g. a volume's 404 as 410)
-  let rewrite = null;
+  let rewrite = null, refuse = null;
   const { createServer, request } = await import("node:http");
   const { connect } = await import("node:net");
   const t = new URL(target);
@@ -93,6 +93,8 @@ export async function deviceOrigin({ target, cookie, pages = {}, files = null })
     if (page) return res.writeHead(200, { "content-type": page.type, "cache-control": "no-store" }).end(page.body);
     const file = req.method === "GET" || req.method === "HEAD" ? fileOf(pathname) : null;
     if (file) return res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" }).end(req.method === "HEAD" ? undefined : readFileSync(file));
+    // (one that never reaches the Worker)
+    if (refuse?.(req.method, req.url)) { req.resume(); return res.writeHead(503, { "content-type": "application/json" }).end("{}"); }
     const up = request({ host: t.hostname, port: t.port, method: req.method, path: req.url, headers: headersFor(req) }, (r) => {
       const h = { ...r.headers };
       delete h["set-cookie"]; // (the device's session is the proxy's, never the page's)
@@ -127,6 +129,7 @@ export async function deviceOrigin({ target, cookie, pages = {}, files = null })
   return {
     origin,
     rewrite: (fn) => { rewrite = fn; },
+    refuse: (fn) => { refuse = fn; },
     // (someone else signed in on this device, or nobody (""), from the next request on)
     session: (c) => { cookie = c; },
     sockets: (how) => { cut = how === "cut"; if (how !== "open") for (const p of [...live]) how === "cut" ? p.end() : p.silent(); },

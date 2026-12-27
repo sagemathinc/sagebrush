@@ -179,12 +179,24 @@ function take(r: Left, place = r.place, path = r.path, of = page): Kept {
   else try { put(); drop(); } catch { try { drop(); put(); } catch { try { localStorage.setItem(r.key, JSON.stringify(r.row)); } catch {} } }
   return asked(row);
 }
+/** The files at these paths by name, each once, two of one name by their paths. */
+function namesOf(all: string[]): string[] {
+  const paths = [...new Set(all)].sort(), last = (p: string) => p.split("/").pop()!;
+  return paths.map((p) => (paths.some((q) => q !== p && last(q) === last(p)) ? p : last(p)));
+}
+/** The hosts' files with text typed here and not saved there, by name: every page's that this browser keeps, and what this
+ *  tab alone has (too long to be kept). */
+export function filesUnsaved(): string[] {
+  flush();
+  const of = (place: string, from?: string) => ofHost(place) || !!from, l = rows().filter((r) => of(r.place, r.row.from)).map((r) => r.path);
+  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) { const [place, path] = fileOf(k); if (path && of(place, typedOn(k))) l.push(path); } } catch {}
+  return namesOf(l);
+}
 /** What a question before host `id` is forgotten says of its files with text kept from pages other than this, which goes
  *  with it; "": none. Each by its name, two of one name by their paths. */
 export function leftSaid(id: string): string {
-  const paths = [...new Set(rows().filter((r) => (r.place === `machine:${id}` || r.row.from === `machine:${id}`) && r.page !== page).map((r) => r.path))].sort(), last = (p: string) => p.split("/").pop()!;
-  if (!paths.length) return "";
-  const names = paths.map((p) => (paths.some((q) => q !== p && last(q) === last(p)) ? p : last(p)));
+  const names = namesOf(rows().filter((r) => (r.place === `machine:${id}` || r.row.from === `machine:${id}`) && r.page !== page).map((r) => r.path));
+  if (!names.length) return "";
   // (a tab that has one open still shows it, to copy)
   return ` What you typed in ${names.slice(0, 5).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""} isn't saved there yet: it goes too, unless a tab still has the file open.`;
 }

@@ -15,7 +15,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let server;
 const sitePort = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const url = `http://127.0.0.1:${sitePort}/agents/?ui=next&speed=20&chat`;
-const B = await browser();
+const B = await browser({ plain: true });
 // (a selection in the last message, copied and pasted with the browser's own commands)
 const LAST = `[...document.querySelectorAll('#log .user .bubble')].at(-1)`;
 const command = async (P, c) => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: c[0], commands: type === "keyDown" ? [c] : [] }); await sleep(80); };

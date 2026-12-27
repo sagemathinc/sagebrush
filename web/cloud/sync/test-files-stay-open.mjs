@@ -44,7 +44,7 @@ try {
     const w = window.__sbTestWs, meta = (k) => new Promise((ok, no) => { const r = w.ws.transaction("meta").objectStore("meta").get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
     const text = await w.read("/before.txt").then((r) => new TextDecoder().decode(r.content), (e) => String(e)), nb = await w.read("/before.ipynb").then((r) => JSON.stringify(r.content.cells ?? r.content), (e) => String(e));
     const made = "/made-" + Math.random().toString(36).slice(2) + ".txt", wrote = await w.putFile(made, new Uint8Array([65])).then(() => w.remove(made)).then(() => true, (e) => String(e));
-    return { bound: localStorage.getItem("sagebrush-myfiles-bound"), says: (await meta("myfiles")) ?? null, who: localStorage.getItem("sagebrush-signed-in"), other: (await indexedDB.databases()).some((d) => d.name === "sagebrush-signed-out"),
+    return { bound: localStorage.getItem("sagebrush-myfiles-bound"), says: (await meta("myfiles-keys")) ?? null, who: localStorage.getItem("sagebrush-signed-in"), other: (await indexedDB.databases()).some((d) => d.name === "sagebrush-signed-out"),
       files: text === "from before", notebook: nb.includes("6 * 7"), wrote, closed: /are an account's My files/.test(document.body.textContent) };
   })()`);
   const open = (v, who) => v.bound === null && v.says === null && !v.other && v.files && v.notebook && v.wrote === true && !v.closed && v.who === who;

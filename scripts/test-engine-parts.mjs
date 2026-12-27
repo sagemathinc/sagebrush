@@ -1,6 +1,6 @@
 // ci: checks.3 order=153
 // The engine jobs' parts (Dec 5 2026: engine-native and engine-cpython split by a matrix, each part on a runner of its
-// own, so neither is the longest job on make test's critical path; engine-modes and modes, Dec 24 2026, so a slow runner ends them in time): every row runs in exactly one part, and the
+// own, so neither is the longest job on make test's critical path; engine-modes and modes, Dec 24 2026, so a slow runner ends them in time; the .sage files in halves, Dec 26 2026): every row runs in exactly one part, and the
 // matrix names exactly the parts the scripts know.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -17,14 +17,14 @@ const ok = (c, name) => (assert.ok(c, name), n++);
 // ---- engine-native: scripts/native-ci.sh's parts
 const native = ci.jobs["engine-native"];
 const parts = native.strategy.matrix.part;
-ok(JSON.stringify(parts) === '["sage","corpora","node"]' && native.strategy["fail-fast"] === false, "engine-native: the matrix is sage, corpora, node, none cancelling another");
+ok(JSON.stringify(parts) === '["sage-1","sage-2","corpora","node"]' && native.strategy["fail-fast"] === false, "engine-native: the matrix is sage-1, sage-2, corpora, node, none cancelling another");
 ok(native.steps.some((s) => s.run === "sh scripts/native-ci.sh ${{ matrix.part }}"), "engine-native runs native-ci.sh with its part");
 const sh = readFileSync(join(root, "scripts/native-ci.sh"), "utf8").split("\n");
 // (each row's part: the `if in_part X; then` block it is in; the goldens' diff, after every block, runs in all)
 const rows = [];
 let block = null;
 for (const l of sh) {
-  const m = /^if in_part ([a-z]+); then$/.exec(l);
+  const m = /^if in_part ([a-z0-9-]+); then$/.exec(l);
   if (m) block = m[1];
   else if (l === "fi") block = null;
   else if (/^\s*run /.test(l)) rows.push({ part: block, row: l.trim() });
@@ -35,13 +35,20 @@ ok(parts.every((p) => inParts.some((r) => r.part === p)), "every part of the mat
 ok(new Set(inParts.map((r) => r.row)).size === inParts.length, "no row runs in two parts");
 const always = rows.filter((r) => r.part === null).map((r) => r.row);
 ok(always.length === 1 && always[0].startsWith("run git diff --exit-code -- sage-tests"), "only the goldens' check runs in every part");
-ok(sh.includes('case "$PART" in sage|corpora|node|all) ;; *) echo "native-ci.sh: unknown part $PART (sage, corpora, node or all)" >&2; exit 2;; esac'), "an unknown part is refused, never run as nothing");
+ok(sh.includes('case "$PART" in sage-1|sage-2|corpora|node|all) ;; *) echo "native-ci.sh: unknown part $PART (sage-1, sage-2, corpora, node or all)" >&2; exit 2;; esac'), "an unknown part is refused, never run as nothing");
 // (an empty part is refused before any setup: the script stops at its part check, exit 2)
-for (const arg of ["", "bogus"]) {
+for (const arg of ["", "bogus", "sage", "sage-3"]) {
   const r = spawnSync("sh", [join(root, "scripts/native-ci.sh"), arg], { cwd: root, encoding: "utf8", timeout: 20000 });
   ok(r.status === 2 && /unknown part/.test(r.stderr), `native-ci.sh ${JSON.stringify(arg)}: refused with exit 2 before setup (${r.status})`);
 }
-for (const p of ["sage", "corpora", "node"]) ok(sh.join("\n").includes(`if in_part ${p}; then`), `native-ci.sh knows part ${p}`);
+// (the .sage files, in halves: both, each once, and nothing else runs them)
+assert.deepEqual(rows.filter((r) => r.row.includes("sage-tests/run")), [
+  { part: "sage-1", row: "run python3 sage-tests/run.py -v --shard 1/2" },
+  { part: "sage-2", row: "run python3 sage-tests/run.py -v --shard 2/2" },
+  { part: "sage-2", row: "run python3 sage-tests/run_calculus.py" },
+], "engine-native: half of the .sage files in each of two parts");
+n++;
+for (const p of ["sage-1", "sage-2", "corpora", "node"]) ok(sh.join("\n").includes(`if in_part ${p}; then`), `native-ci.sh knows part ${p}`);
 // (a crash's native stacks, scripts/native-stacks.sh, with a gdb, a sudo and a node of the test's own: a process that dies
 // by a signal is shown once and its core dump removed, at most three in full, and nothing here can fail native-ci.sh,
 // which runs under set -eu; away from GitHub's Linux runners the machine's setting isn't touched)
@@ -151,6 +158,7 @@ const expectedPython = {
     "python3 engine/py/test_cusp_hecke.py",
     "python3 -m pip install numpy==2.5.1",
     "python3 engine/py/test_qq_numpy.py",
+    "python3 sage-tests/run_cpython.py -v --numpy",
     "python3 engine/py/test_zz_gcd.py",
   ],
   b: [
@@ -193,32 +201,34 @@ ok(cp.steps.every((s) => !s.run || s === build || step("a").includes(s) || step(
 
 // ---- engine-modes: each mode's test files in one part
 const em = ci.jobs["engine-modes"];
-ok(JSON.stringify(em.strategy) === '{"fail-fast":false,"matrix":{"part":["sage","magma, matlab"]}}', "engine-modes: the matrix is sage; magma, matlab, none cancelling another");
+ok(JSON.stringify(em.strategy) === '{"fail-fast":false,"matrix":{"part":["sage-1","sage-2","magma, matlab"]}}', "engine-modes: the matrix is sage-1; sage-2; magma, matlab, none cancelling another");
 const modeRuns = em.steps.filter((s) => /-tests\//.test(s.run ?? "")).map((s) => [s.if, s.run.trim().split("\n")]);
 assert.deepEqual(modeRuns, [
-  ["matrix.part == 'sage'", ["python3 sage-tests/run.py -v", "python3 sage-tests/run_calculus.py"]],
+  ["matrix.part == 'sage-1'", ["python3 sage-tests/run.py -v --shard 1/2"]],
+  ["matrix.part == 'sage-2'", ["python3 sage-tests/run.py -v --shard 2/2", "python3 sage-tests/run_calculus.py"]],
   ["matrix.part == 'magma, matlab'", ["python3 magma-tests/run.py -v", "python3 matlab-tests/run.py -v"]],
-], "engine-modes: the four runs, each in one part");
+], "engine-modes: the five runs, each in one part");
 n++;
-ok(em.steps.filter((s) => "if" in s).length === 2, "engine-modes: every other step runs in both parts");
+ok(em.steps.filter((s) => "if" in s).length === 3, "engine-modes: every other step runs in every part");
 
-// ---- modes: the .sage files in one part, the other groups in the other (test-ci-loops runs their loop)
+// ---- modes: the .sage files in two parts, the other groups in the third (test-ci-loops runs their loop)
 const md = ci.jobs.modes;
-ok(JSON.stringify(md.strategy) === '{"fail-fast":false,"matrix":{"part":["sage","magma, matlab, numeric, aux"]}}', "modes: the matrix is sage; magma, matlab, numeric, aux, none cancelling another");
+ok(JSON.stringify(md.strategy) === '{"fail-fast":false,"matrix":{"part":["sage-1","sage-2","magma, matlab, numeric, aux"]}}', "modes: the matrix is sage-1; sage-2; magma, matlab, numeric, aux, none cancelling another");
 // (the commands that run, whole: a comment is none, and an argument, such as a filter of the files, counts)
 const commands = (run) => run.split("\n").map((l) => l.trim()).filter((l) => !l.startsWith("#") && /python3/.test(l)).map((l) => l.replace(/^group [\w-]+ (.*) \|\| rc=\$\?$/, "$1"));
 const groupRuns = md.steps.filter((s) => /-tests\/|bench\//.test(s.run ?? "")).map((s) => [s.if, commands(s.run)]);
 assert.deepEqual(groupRuns, [
-  ["matrix.part == 'sage'", ["python3 sage-tests/run.py -v"]],
+  ["matrix.part == 'sage-1'", ["python3 sage-tests/run.py -v --shard 1/2"]],
+  ["matrix.part == 'sage-2'", ["python3 sage-tests/run.py -v --shard 2/2"]],
   ["matrix.part == 'magma, matlab, numeric, aux'", [
     "python3 magma-tests/run.py -v", "python3 matlab-tests/run.py -v", 'python3 bench/mpmath/compare.py -j "$SAGEBRUSH_CPUS"', "python3 pypi-tests/run.py", "python3 sage-tests/run_calculus.py",
   ]],
-], "modes: the six runs, each in one part");
+], "modes: the seven runs, each in one part");
 n++;
-ok(md.steps.filter((s) => "if" in s).length === 2, "modes: every other step runs in both parts");
+ok(md.steps.filter((s) => "if" in s).length === 3, "modes: every other step runs in every part");
 
 // ---- make test packs each part as a unit of its own: ci-local plans one run per part
 const plan = JSON.parse(execFileSync("python3", [join(root, "scripts/ci-local.py"), "--list-json"], { cwd: root, encoding: "utf8" }));
 const runs = Object.fromEntries(plan.jobs.map((j) => [j.name, j.runs]));
-ok(runs["engine-native"] === 3 && runs["engine-cpython"] === 2 && runs["engine-modes"] === 2 && runs.modes === 2, `ci-local plans 3 runs of engine-native, 2 of engine-cpython, 2 of engine-modes and 2 of modes (${runs["engine-native"]}, ${runs["engine-cpython"]}, ${runs["engine-modes"]}, ${runs.modes})`);
+ok(runs["engine-native"] === 4 && runs["engine-cpython"] === 2 && runs["engine-modes"] === 3 && runs.modes === 3, `ci-local plans 4 runs of engine-native, 2 of engine-cpython, 3 of engine-modes and 3 of modes (${runs["engine-native"]}, ${runs["engine-cpython"]}, ${runs["engine-modes"]}, ${runs.modes})`);
 console.log(`engine parts: ${n} checks ok`);

@@ -45,6 +45,42 @@ export function waitFor(helper, what, probe, ms = WAIT_MS) {
   }, ms);
 }
 
+// For the `catch` of a poll: a probe that failed isn't there yet; one that was never answered (browserCall) ends the poll,
+// and the suite, by its name.
+export const notYet = (error) => { if (error instanceof TestTimeout) throw error; return false; };
+
+// A socket (a tab's DevTools), once it's open: one that is refused, or closed first, or never opens, fails by its address.
+export function socketOpen(ws, ms = WAIT_MS) {
+  return deadline("open", ws.url, () => new Promise((resolve, reject) => {
+    ws.onopen = () => { ws.onerror = ws.onclose = null; resolve(ws); };
+    ws.onerror = ws.onclose = () => reject(new Error(`open(${ws.url}): refused, or closed before it was open`));
+  }), ms);
+}
+
+// A suite's DevTools call (its own `send`): `ask` sends it and gets the function its answer goes to; what `ask` returns
+// is called once nobody waits for that answer any more. One Chrome never
+// answers, an expression whose promise never settles among them, fails naming the method and the expression or URL,
+// where the suite used to hang until CI's own limit ended it without a word. (A call nobody waits for, `void send(…)`,
+// may stay unanswered, its tab closed: that is no failure.)
+export function browserCall(method, params, ask, ms = WAIT_MS) {
+  let forget;
+  const asked = new Promise((resolve, reject) => { forget = ask(resolve, reject); }); // (sent at once, as a bare promise was)
+  const answer = deadline("send", `${method} ${params?.expression ?? params?.url ?? ""}`.trim(), () => asked, ms)
+    .catch((error) => { if (typeof forget === "function") forget(); throw error; });
+  answer.catch(() => {});
+  return answer;
+}
+
+// Every IndexedDB database of `origin`, and its private files (the workspace keeps its files in both; with only one of
+// them gone it opens read only, its storage in need of attention), deleted by the browser, through a page's `send`: it
+// closes what still has one open, where indexedDB.deleteDatabase in the page waits for that, and Chrome was seen never to
+// answer it (no success, error or blocked event) as the page before was still going. From a page with none open: closed
+// by force under a page that works with it, a database's calls fail there as page errors.
+export async function clearDatabases(send, origin) {
+  const r = await send("Storage.clearDataForOrigin", { origin, storageTypes: "indexeddb,file_systems" });
+  if (r?.code) throw new Error(`Storage.clearDataForOrigin ${origin}: ${r.message}`);
+}
+
 // A child run to its end without blocking the event loop (execFileSync blocks it): a suite's watchdog timer can then fire
 // while a build hangs or runs long, not only once it has finished (#5715). Stdio is inherited unless options say
 // otherwise. The promise resolves with the child's stdout (when piped; "" otherwise) once it exits 0, and rejects

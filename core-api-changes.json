@@ -327,6 +327,14 @@
    "pr": 20257
   },
   {
+   "name": "sage_all.graphs",
+   "kind": true,
+   "old": "(constant)",
+   "new": "(function)",
+   "reason": "The existing graph generator object now accepts calls to enumerate graphs of a given order, as in Sage 10.10. Its named graph constructors remain available.",
+   "pr": 20164
+  },
+  {
    "name": "numpy.random.MT19937",
    "kind": true,
    "old": "(function)",
@@ -1108,6 +1116,20 @@
    "new": "(a, b=, overwrite_a=, overwrite_b=, check_finite=, homogeneous_eigvals=)",
    "reason": "SciPy 1.18.1's own signature: overwrite_b is its fourth parameter. The recorded one left it out, so check_finite was read from the fourth place, where SciPy reads overwrite_b. By keyword nothing changes.",
    "pr": 19780
+  },
+  {
+   "name": "sage_all.ClassFunction.exterior_power",
+   "old": "(self, k)",
+   "new": "(self, n)",
+   "reason": "Sage 10.10's own name of the parameter, probed on a character of SymmetricGroup(4): exterior_power(n=2).values() is [3, -1, -1, 0, 1] there and exterior_power(k=2) is a TypeError, so a call by keyword k= was never Sage code. By position nothing changes.",
+   "pr": 25083
+  },
+  {
+   "name": "sage_all.ClassFunction.symmetric_power",
+   "old": "(self, k)",
+   "new": "(self, n)",
+   "reason": "Sage 10.10's own name of the parameter, probed on a character of SymmetricGroup(4): symmetric_power(n=2).values() is [6, 2, 2, 0, 0] there and symmetric_power(k=2) is a TypeError, so a call by keyword k= was never Sage code. By position nothing changes.",
+   "pr": 25083
   }
  ]
 }

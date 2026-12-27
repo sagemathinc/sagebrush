@@ -14,6 +14,8 @@ import { consolePanel, consolePanelMarkup } from "../notebook-console";
 import { shellTerminal } from "../shell/open-shell";
 import { TAB } from "../shell/presence";
 import type { Whole } from "./notebook-whole";
+import { openHistoryDb, renameHistories } from "../notebook/stores.js";
+import { type At, finish } from "./moves";
 
 const SITE = new URL("../", import.meta.url);
 
@@ -42,6 +44,23 @@ export function notebookModule(): Promise<any> {
   return nbModule;
 }
 
+/** A place's file or folder has another name now: the TimeTravel histories kept under the old one go on under the new.
+ *  `open`: those of notebooks that go on as they are, which take theirs along (renamed). One opened meanwhile waits. */
+export function movedHistories(from: At, to: At, open: Set<string>): Promise<unknown> {
+  histories = histories.then(() => renamedIn(from, to, open)).catch((e) => console.warn("history:", e));
+  return Promise.all([histories, ...taking]);
+}
+async function renamedIn(from: At, to: At, open: Set<string>) {
+  const db = await openHistoryDb();
+  if (db) try { await renameHistories(db, historyOf(from.place, from.path), historyOf(to.place, to.path), open); } finally { db.close(); }
+}
+/** Where a place's notebook has its history in this browser. */
+export const historyOf = (place: string, path: string) => `place:${place}:${path}`;
+// (first, those that a page before didn't get to)
+let histories: Promise<void> = finish("histories", (from, to) => renamedIn(from, to, new Set())).catch(() => {});
+/** the open notebooks that are taking theirs along */
+const taking = new Set<Promise<void>>();
+
 export type NotebookChrome = {
   /** the toolbar, the line, the kernel's details and the panels: put above the notebook */
   top: HTMLElement;
@@ -62,6 +81,8 @@ export type NotebookChrome = {
   kernelStatus(text: string): void;
   /** once the notebook is attached: the toolbar wired to it */
   wire(): void;
+  /** the file has another name now (`history`: the key its TimeTravel is kept under then) */
+  renamed(path: string, address: string | null, history: string | null): void;
   /** TimeTravel: an edit recorded (doc, its base), and the history opened (after wire) */
   record(doc: unknown, base: unknown): void;
   startHistory(): void;
@@ -413,7 +434,7 @@ export function notebookChrome(o: {
     viewEl.append(viewRoot);
     sec.append(head, el("p", "muted hnb-ttnote", "The cells as they were, version by version, kept in this browser (outputs are not kept). Reverting adds a new version, so it can be undone here too."), viewEl);
     top.append(sec);
-    let h: any = null, view: any = null, why = "";
+    let h: any = null, view: any = null, why = "", store: any = null, begun: Promise<void> | null = null;
     const queue: { doc: any; base: any }[] = [];
     const versions = () => h?.versions() ?? [];
     function draw(toEnd = false) {
@@ -464,14 +485,17 @@ export function notebookChrome(o: {
       get shown() { return !sec.hidden; },
       show,
       /** the history opened (this notebook's, in this browser's history database), from the document as it opened */
-      async start() {
+      start() { return (begun = this.open()); },
+      async open() {
+        const at = key;
         const comp = o.comp(), mod = o.mod();
         queue.push({ doc: comp.snapshot(), base: "head" });
         try {
           const [hmod, db] = await Promise.all([import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href), mod.openHistoryDb()]);
+          await histories;
           if (!alive) return;
           if (!db) { why = "TimeTravel needs this browser's storage, which is not available here."; return; }
-          const hh = new hmod.NotebookHistory(new mod.IdbPatchStore(db, key));
+          const hh = new hmod.NotebookHistory((store = new mod.IdbPatchStore(db, at)));
           await hh.init();
           if (!alive) return hh.close();
           h = hh;
@@ -479,6 +503,12 @@ export function notebookChrome(o: {
           h.on(() => { if (!sec.hidden) draw(false); });
           if (!sec.hidden) draw(true);
         } catch (e) { why = `TimeTravel couldn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; if (!sec.hidden) draw(true); }
+      },
+      /** its file has another name now: its history goes on under that */
+      renamed(now: string) {
+        key = now;
+        const p: Promise<void> = Promise.resolve(begun).then(() => store?.renameTo(now)).catch((e: unknown) => console.warn("history:", e)).finally(() => taking.delete(p));
+        taking.add(p);
       },
       record(doc: any, base: any) { if (!base) return; if (h) h.record(doc, base); else queue.push({ doc, base }); },
       close() { try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
@@ -497,7 +527,7 @@ export function notebookChrome(o: {
   return {
     top,
     warning: warnEl,
-    saved: (t) => { saved.textContent = t; },
+    saved: (t) => { saved.textContent = saved.title = t; },
     warn,
     unwarn: () => { warnEl.hidden = true; },
     mode: () => showMode(o.comp()?.mode ?? "python"),
@@ -520,6 +550,13 @@ export function notebookChrome(o: {
       const show = reactiveControls({ nb: comp, autorun: T.autorun, runStale: T.runStale, about: () => { aboutDlg.isConnected || document.body.append(aboutDlg); aboutDlg.showModal(); }, shown: (on) => { howRuns.hidden = !on; } });
       show();
       syncFigures();
+    },
+    renamed(path, address, history) {
+      o.path = path; o.address = address;
+      const copy = T.fileMenu.querySelector<HTMLElement>('[data-f="copyaddr"]');
+      if (copy) copy.title = address ?? "";
+      if (!kpop.hidden) drawPop();
+      if (history) tt?.renamed(history);
     },
     record: (doc, base) => tt?.record(doc, base),
     startHistory: () => void tt?.start(),

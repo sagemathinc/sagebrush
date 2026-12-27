@@ -65,7 +65,10 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
       case "disk_rename": {
         if (!files.has(args.from) && !dirs.has(args.from)) return err(args.expect === "any" ? "not there" : CONFLICT);
         if (!holds(args.expect, args.from) || st(args.to)) return err(CONFLICT);
-        mk(parentOf(args.to)); files.set(args.to, files.get(args.from)); files.delete(args.from); return json(null);
+        mk(parentOf(args.to));
+        for (const k of [...files.keys()]) if (k === args.from || k.startsWith(args.from + "/")) { files.set(args.to + k.slice(args.from.length), files.get(k)); files.delete(k); }
+        for (const d of [...dirs]) if (d === args.from || d.startsWith(args.from + "/")) { dirs.delete(d); dirs.add(args.to + d.slice(args.from.length)); }
+        return json(null);
       }
       case "disk_remove": { if (!holds(args.expect, args.path)) return err(CONFLICT); files.delete(args.path); return json(null); }
     }
@@ -131,6 +134,22 @@ try {
   await ev("window.ws.write('/nav.txt', new TextEncoder().encode('fourth'))");
   k = await keep();
   check(text("/nav (from Sagebrush).txt") === "fourth" && text("/nav.txt") === "changed during the page", "on the next page, its saves still go to the copy (the record kept across the navigation)");
+  // (that page showed this window's version, never the other program's: an edit of what is shown goes on from there)
+  for (const moved of [false, true]) {
+    const [dir, to] = moved ? ["/F", "/G"] : ["/K", "/K"], shown = `window.ws.read('${to}/a.txt').then((r) => new TextDecoder().decode(r.content))`;
+    await ev(`window.ws.create('${dir}/a.txt', { content: new TextEncoder().encode('old') })`);
+    await keep();
+    external(`${dir}/a.txt`, "theirs");
+    await ev(`window.ws.write('${dir}/a.txt', new TextEncoder().encode('ours'))`);
+    await keep();
+    if (moved) await ev(`window.ws.rename('${dir}', '${to}')`);
+    await keep();
+    await page();
+    const here = await ev(shown);
+    await ev(`${shown}.then((t) => window.ws.write('${to}/a.txt', new TextEncoder().encode(t + '!')))`);
+    k = await keep();
+    check(here === "ours" && text(`${to}/a (from Sagebrush).txt`) === "ours!" && text(`${to}/a.txt`) === "theirs", `a conflict's copy${moved ? " in a folder renamed" : ""}, the next page: this window's version shown, an edit of it in the copy (${here}, ${text(`${to}/a (from Sagebrush).txt`)}, ${text(`${to}/a.txt`)})`);
+  }
 
   // 4. the record held, then failing
   await ev(`(() => { const s = W.idbState.save.bind(W.idbState); window.release = null; W.idbState.save = (st) => new Promise((r) => (window.release = r)).then(() => s(st)); return true; })()`);

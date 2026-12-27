@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
 import { browser } from "./a14-cases.mjs";
 import { withHostLine } from "./host-line.mjs";
+import { plainBox } from "./plain-box.mjs";
 import { startServe } from "../test-port.mjs";
 
 const { ok, done } = check("agents-box-kept"), okay = ok;
@@ -525,7 +526,7 @@ for (const md of [false, true]) await withHostLine(async (T) => {
   const FIELD = `document.querySelector("#editor ${md ? ".me-c" : "textarea"}")`, ok = (c, what, d) => okay(c, md ? `the new editor: ${what}` : what, d);
   const mark = (P) => P.ev(marked(FIELD)), same = (P) => P.ev(kept(FIELD));
   const P = T.P, H = hands(P), box = () => P.ev(md ? `[...(${FIELD}?.children ?? [])].map((v) => v.innerText.replace(/[\\u200b\\ufeff]/g, "").replace(/\\n$/, "")).join("\\n\\n")` : `(document.querySelector("#editor .mb") ? [...document.querySelectorAll("#editor .mb > *")].map((v) => v.querySelector("textarea")?.value ?? v.innerText.trim()).join("\\n\\n") : "")`);
-  await P.ev(`(localStorage.${md ? "setItem" : "removeItem"}("sagebrush-md-editor", "1"), true)`);
+  await P.ev(`(localStorage.setItem("sagebrush-md-editor", "${md ? 1 : 0}"), true)`);
   await T.pair();
   const c = T.H.chats.create("claude", "kept").id;
   T.H.chats.send(c, { id: "m-first", text: "hello" });
@@ -788,7 +789,7 @@ for (const md of [false, true]) await withHostLine(async (T) => {
   const port = await startServe(() => (server = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port, D = await browser();
   try {
     const at = `http://127.0.0.1:${port}/agents/?ui=next&chat`;
-    const tab = async () => { const T = await D.tab(); await T.navigate(at); await T.until(`!!document.querySelector("#editor")`); return T; };
+    const tab = async () => { const T = await D.tab(); await plainBox((...m) => T.send(...m)); await T.navigate(at); await T.until(`!!document.querySelector("#editor")`); return T; };
     const key = async (T, k, modifiers) => { for (const type of ["keyDown", "keyUp"]) await T.send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: 13, modifiers }); };
     const text = (T) => T.ev(`[...document.querySelectorAll("#editor .mb-block, #editor textarea")].map((e) => e.value ?? e.innerText).join(" ").replace(/\\s+/g, " ").trim()`);
     const front = (P) => P.send("Page.bringToFront");
