@@ -414,7 +414,7 @@ def linear_values(points, columns, queries, extrapolate, fill):
     n = len(points)
     out = np.empty((len(queries), columns.shape[1]))
     left, right = queries < points[0], queries > points[-1]
-    k = np.clip(np.searchsorted(points, queries, side='right') - 1, 0, n - 2)
+    k = np.minimum(np.maximum(np.searchsorted(points, queries, side='right') - 1, 0), n - 2)
     x0, x1 = points[k], points[k + 1]
     at0, at1 = queries == x0, queries == x1
     plain = _finite(x0) & _finite(x1) & _finite(queries) & _finite(x1 - x0)
@@ -422,10 +422,22 @@ def linear_values(points, columns, queries, extrapolate, fill):
     nan = queries != queries
     outside = beyond if not extrapolate else np.zeros(len(queries), dtype=bool)
     skip = outside | nan | at0 | at1
+    inside = not (np.any(beyond) or np.any(nan)) and bool(np.all(plain))
     with np.errstate(all='ignore'):
         for j in range(columns.shape[1]):
             v = columns[:, j]
             v0, v1 = v[k], v[k + 1]
+            if inside and np.all(_finite(v)):
+                # (the usual case: the steps below without what only the other cases need)
+                first = np.abs(v0) <= np.abs(v1)
+                a, b = np.where(first, v0, v1), np.where(first, v1, v0)
+                rise = b - a
+                ratio = (queries - np.where(first, x0, x1)) / np.where(first, x1 - x0, x0 - x1)
+                r = a + rise * ratio
+                if np.all(_finite(r)) and (np.max(np.abs(rise)) <= 1 or np.min(np.where(skip, 1.0, np.abs(ratio))) >= _SMALLEST_NORMAL):
+                    r = np.minimum(np.maximum(r, np.minimum(v0, v1)), np.maximum(v0, v1))
+                    out[:, j] = np.where(at0, v0, np.where(at1, v1, r))
+                    continue
             # (the line is followed from the end sample outside, from the sample of smaller magnitude inside)
             first = np.where(beyond, left, np.abs(v0) <= np.abs(v1))
             a, b = np.where(first, v0, v1), np.where(first, v1, v0)

@@ -2173,9 +2173,15 @@ def _colon_iter(a, d, b):
     if p is None:
         yield _math.nan
         return
-    import _matlab_colon
-    for part in _matlab_colon.blocks(p, 64):
-        yield from part.tolist()
+    if p.short is None:
+        import _matlab_colon
+        if p.n > 64:
+            for part in _matlab_colon.blocks(p, 64):
+                yield from part.tolist()
+            return
+        # (kept with the description: an inner loop runs through the same few numbers many times)
+        p.short = _matlab_colon.array(p).tolist()
+    yield from p.short
 
 
 def _colon_array(a, d, b, single=False):

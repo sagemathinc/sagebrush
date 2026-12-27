@@ -80,7 +80,7 @@ logical 1x2 [true true]
 logical 1x2 [true true]
 logical 1x1 true
 single 1x1 1
-single 1x1 1000000
+single 1x2 [1000000 1000001.375]
 double 1x1 1
 double 1x4 [2 9 24 101]
 double 1x1 Inf+2.2302733027705558e+307i

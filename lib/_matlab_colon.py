@@ -57,7 +57,7 @@ _CHUNK = 1 << 15
 
 class Plan:
     """A range: n elements, element k = (start + k*num) / den."""
-    __slots__ = ("n", "a", "b", "single", "start", "num", "den", "end_is_b")
+    __slots__ = ("n", "a", "b", "single", "start", "num", "den", "end_is_b", "short")
 
     def __init__(self, n, a, b, single, start=0, num=0, den=_ONE, end_is_b=False):
         self.n = n
@@ -68,6 +68,7 @@ class Plan:
         self.num = num
         self.den = den
         self.end_is_b = end_is_b
+        self.short = None           # a caller's list of a short range's elements
 
     def __len__(self):
         return self.n
@@ -311,6 +312,19 @@ def _filler(p):
             part += a
             part += 0.0
         return fill
+    last = p.start + (p.n - 1) * p.num
+    if max(p.den, abs(p.start), abs(last), abs(last - p.start)) <= 1 << 53:
+        # Decimals: numerator and denominator are exact in double, so the
+        # division is the one rounding.
+        start, num, den = float(p.start), float(p.num), float(p.den)
+
+        def fill(part, lo):
+            part[:] = np.arange(lo, lo + len(part), dtype=float)
+            part *= num
+            part += start
+            part /= den
+            part += 0.0
+        return fill
     top = math.frexp(max(abs(p.a), abs(p.b)))[1] - 1
     if top < -900 or p.n < 16:      # near underflow, or not worth the setup
         def fill(part, lo):
@@ -343,6 +357,11 @@ def _filler(p):
         else:
             sure = False
         np.add(s, t, out=part)
+        if np.array_equal(s + (t - slack), s + (t + slack)) and np.min(np.abs(part)) >= 2.0 ** -97:
+            with np.errstate(over="ignore"):
+                part *= back
+            part += 0.0
+            return
         sure = sure | ((s + (t - slack) == part) & (s + (t + slack) == part))
         sure &= (np.abs(part) >= 2.0 ** -97) | (part == 0)
         with np.errstate(over="ignore"):    # a last element past b, which

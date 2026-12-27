@@ -206,7 +206,7 @@ test("rescale: the page's formula, clipping to InputMin and InputMax, bounds by 
   assert.match(field(got, "oneb")[0], /give both the lower bound/);
   assert.deepEqual(field(got, "complex"), ["MATLAB:rescale:InvalidA", "First argument must be a real numeric or logical array."]);
   assert.match(field(got, "badname")[0], /'InputMin' and 'InputMax'/);
-  assert.match(field(got, "badsize")[0], /compatible with the size of A/);
+  assert.match(field(got, "badsize")[0], /the size of l does not fit A/);
 });
 
 // (MATLAB R2026b's output for the program below, recorded 2026-11-24 on MATLAB Online, every row in its own try; the

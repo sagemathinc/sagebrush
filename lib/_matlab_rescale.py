@@ -113,7 +113,7 @@ def zscore(x, w=0, axis=None):
             same = (p.min(axis=1, keepdims=True)
                     == p.max(axis=1, keepdims=True))
             d = np.where(same, 0.0, d)
-            mean = np.clip(mid + (first + second), lo, hi)
+            mean = np.minimum(np.maximum(mid + (first + second), lo), hi)
             means.append(np.where(same, p[:, :1], _pow2.ldexp(mean, shift)))
             devs.append(d)
             square += (d * d).sum(axis=1, keepdims=True)
@@ -232,7 +232,7 @@ def rescale(A, l=0.0, u=1.0, inputmin=None, inputmax=None):
     # Neutral values where the formula does not apply.
     low = np.where(unbounded | missing, 0.0, l)
     high = np.where(unbounded | missing, 1.0, u)
-    x = np.clip(np.where(missing, a, x), a, b)
+    x = np.minimum(np.maximum(np.where(missing, a, x), a), b)
     with np.errstate(over="ignore", under="ignore"):
         k, span = _width(a, b)
         span = np.where(constant, 1.0, span)
@@ -242,7 +242,7 @@ def rescale(A, l=0.0, u=1.0, inputmin=None, inputmax=None):
         nearer = _portion(np.where(constant, 0.0, np.minimum(above, below)),
                           span, width)
         r = np.where(above <= below, low + nearer, high - nearer)
-        r = np.clip(r, low, high)  # rounding may pass the far end
+        r = np.minimum(np.maximum(r, low), high)  # rounding may pass the far end
         r = np.where(constant, np.where(unbounded, np.nan, low), r)
         r = np.where(missing, np.nan, r)
         return r.astype(A.dtype)
