@@ -165,6 +165,39 @@ ${out(`[a, b, c, d, "Sandpile" in dir(), "Graph" in dir()]`)}`);
   assert.deepEqual(r, [true, false, false, true, false, true]);
 });
 
+test("a loop over globals() goes on when a name in it is used for the first time; a name of the user's own still ends it", () => {
+  // (Sage has all its names from the start, so nothing grows there: #25031's audit)
+  const r = sage(`from _sage_lazy import session_copy
+def told(f):
+    try:
+        return f()
+    except RuntimeError as e:
+        return str(e)
+def items():
+    n = 0
+    for k, v in globals().items():
+        n += Partitions(3).cardinality() == 3
+    return n >= len(start)
+def grows():
+    for k in globals():
+        globals()["own_" + k] = 1
+def both():
+    for k in globals():
+        globals()["other_" + k] = DihedralGroup(3)
+start = list(globals())
+a = told(lambda: [callable(EllipticCurve) for k in globals() if k == "__name__"])
+b = told(items)
+c = told(lambda: [callable(Graph) for v in globals().values() if v is ZZ])
+d = told(lambda: [callable(EllipticCurve) for k in session_copy(globals()) if k == "__name__"])
+e = eval("[callable(Permutation) for k in g if k == '__name__']", dict(g=globals(), Permutation=Permutation))
+h = session_copy(globals())
+i = eval("[callable(CuspForms) for k in globals() if k == 'ZZ']", h)
+j = told(grows), told(both), "DihedralGroup" in globals()
+${out("[a, b, c, d, e, i, j]")}`);
+  const changed = "dictionary changed size during iteration";
+  assert.deepEqual(r, [[true], true, [true], [true], [true], [true], [changed, changed, true]]);
+});
+
 test("the library's copies of the session are sessions: an interact input box's and a board check's text use a name not loaded yet", () => {
   // (lib/_sage_interact.py input_box.convert and lib/_sb_check.py prepare copy __main__'s names: _sage_lazy.session_copy)
   const r = sage(`from _sage_interact import input_box

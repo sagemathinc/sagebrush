@@ -4,7 +4,7 @@
 
 import * as SP from "./strpos";
 import {
-  T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
+  T, NS_LAZY, ObjMap, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
   dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, isNumericKey, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
   type Hash, bucketOf,
 } from "./object";
@@ -2187,6 +2187,13 @@ export class StrIter {
 const ENDED = new PyDict();
 const ENDED_META = dictMeta(ENDED);
 const NOTHING: Iterator<any> = [][Symbol.iterator]();
+// Sage mode's globals() grow when a name is used for the first time (NS_LAZY), which in Sage was there from the start:
+// n if d's newest n entries are all such names, so that a loop over it goes on; 0 otherwise.
+function lazyLoads(d: any, n: number): number {
+  const lazy = d.$m instanceof ObjMap ? d.$m.o[NS_LAZY] : d[NS_LAZY];
+  if (lazy === undefined || n <= 0) return 0;
+  return callObj(getattr(lazy, "_only_loads"), [tuple([...d.$m.keys()].slice(-n))]) === true ? n : 0;
+}
 export class DictIter {
   it: Iterator<any>;
   size: number;
@@ -2242,8 +2249,14 @@ export class DictIter {
   changed(): void {
     const d = this.d, m = d.$m;
     if (m.size !== this.size) {
-      this.size = -1;
-      raise(T.RuntimeError, "dictionary changed size during iteration");
+      const loaded = lazyLoads(d, m.size - this.size);
+      if (loaded === 0) {
+        this.size = -1;
+        raise(T.RuntimeError, "dictionary changed size during iteration");
+      }
+      this.size = m.size;
+      this.left += loaded;
+      if (this.x.clears === this.clears) return;
     }
     // (cleared: on in the new entries, from the position it had reached)
     this.clears = this.x.clears;
