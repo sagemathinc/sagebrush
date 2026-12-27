@@ -83,6 +83,8 @@ export type HostAgents = {
   nowId(id: string): string;
   /** a message there without an answer: its computer's name, and what the person can do with it */
   doubt(id: string, message: string): import("../../workspace/agent-chat/view").Unsent["doubt"];
+  /** …and one that waits for its host, which is offline */
+  waits(id: string, message: string): import("../../workspace/agent-chat/view").Unsent["waits"];
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
   label(id: string): { agent: string; model: string; /** its thinking level, if known */ effort: string; host: string; state: "on" | "wait" | ""; words: string } | null;
@@ -111,6 +113,8 @@ export type HostAgents = {
   /** whether a message there can be sent again now (its host connected, nothing running in the chat); and it sent */
   mayResend(id: string): boolean;
   resend(id: string, text: string, cutOff: boolean): Promise<void>;
+  /** the menu of its models, opened at the line under the message box */
+  models(id: string): void;
   /** what its agent may do there, to choose from the message box's + (null: its host or its agent has nothing to choose) */
   use(id: string): import("./plus-menu").HostUse | null;
   /** its host's sign-in for its agent, opened in a terminal there; what waited for it runs by itself after */

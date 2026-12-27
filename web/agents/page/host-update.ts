@@ -245,7 +245,7 @@ export function versionLine(link: HostLink, d: HTMLDialogElement, brief?: (text:
       if (g.step === "draining" && !g.now && g.waiting) return { text: `${what} once ${turnsWords(g.waiting)} ${g.waiting === 1 ? "ends" : "end"}`, detail: `It takes no new messages until then.${tail}`, acts: stop };
       return { text: `${what}…`, acts: [] };
     }
-    if (u.kind === "old") return { text: "Too old to be updated from here", acts: [], hand: { stop: "maybe" } };
+    if (u.kind === "old") return { text: on ? "Works, but needs an update by hand" : "Needs an update by hand", acts: [], hand: { stop: "maybe" } };
     if (u.kind === "odd") return { text: "This page can't read its version", acts: [] };
     if (!s) return { text: "", acts: [] };
     const w = versionWords(s), to = w.ready, had = u.there, cost = losses(had);

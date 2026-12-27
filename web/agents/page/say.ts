@@ -2,7 +2,7 @@
 // failed or stopped, asks something, or its host is gone or back. (The answer itself is in the page, to be read there.)
 // What a chat has as it's opened, or while it's still being read, is there to be read: nothing of it is said; nor is
 // what happens in it while Home or the board is shown.
-import { errorLine } from "../../workspace/agent-chat/events";
+import { errorLine, limitLine } from "../../workspace/agent-chat/events";
 import type { Thread, Turn } from "../../workspace/agent-chat/events";
 import { fileMode, overPlace } from "./home";
 import { hooks } from "./hooks";
@@ -59,7 +59,7 @@ function drawn(thread: Thread) {
       if (!quiet && !asked.has(k)) say(stop(`${agent} asks: ${a.title}`));
     }
     if (quiet || runs || e.left || !now) return;
-    say(e.error ? stop(errorLine(e.error.code, e.error.message, true)) : e.outcome === "error" ? `${agent}: this turn ended with an error.` : e.outcome === "interrupted" ? `${agent} stopped.` : `${agent} answered.`);
+    say(e.error?.until ? limitLine(e.error.code, e.error.until) : e.error ? stop(errorLine(e.error.code, e.error.message, true)) : e.outcome === "error" ? `${agent}: this turn ended with an error.` : e.outcome === "interrupted" ? `${agent} stopped.` : `${agent} answered.`);
   });
 }
 // (all of the chat, not what is drawn: a part far back is given to this one turn by turn, as it is read)

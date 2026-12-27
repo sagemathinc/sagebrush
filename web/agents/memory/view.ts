@@ -411,8 +411,8 @@ export function mountMemory(o: ViewOptions): View {
   }
   /** Whether its notes are being read for the first time. */
   const reads = (h: Host) => h.on && !h.failed && h.has === undefined;
-  /** What a computer that can't show its notes says. (A close that gave no words has only a number, which says nothing.) */
-  const trouble = (h: Host) => (h.has === false ? `${h.name} runs an older host program, which has no memory to show. Update it there.` : !h.on ? `${h.name} isn't connected${h.failed && !/^closed \(\d+\)$/.test(h.failed) ? ` (${h.failed})` : ""}.${h.has ? " Its notes are as they last were." : ""}` : h.failed ? `${h.name} didn't answer: ${h.failed}.` : reads(h) ? `Reading ${h.name}…` : null);
+  /** What a computer that can't show its notes says. (Why it's offline, and what to do, is in its own window.) */
+  const trouble = (h: Host) => (h.has === false ? `${h.name} runs an older host program, which has no memory to show. Update it there.` : !h.on ? `${h.name} is offline.${h.has && h.notes.size ? " Its notes may be out of date." : ""}` : h.failed ? `${h.name} didn't answer: ${h.failed}.` : reads(h) ? `Reading ${h.name}…` : null);
   function body(): Kid[] {
     const hosts = memory.all(), troubles = (quiet = false) => hosts.flatMap((h) => { const x = quiet && reads(h) ? null : trouble(h); return x ? [el("p", "mem-none", {}, x, h.on && h.failed && h.has !== false && button("Try again", `again ${h.id}`, () => { h.failed = undefined; void memory.load(h.id); draw(); }, "mem-again"))] : []; }), say = troubles();
     const showMore = (n: number) => n > more && button(`Show more (${(n - more).toLocaleString("en")})`, "more", () => { more += SHOWN; draw(); });
@@ -449,7 +449,7 @@ export function mountMemory(o: ViewOptions): View {
       asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks.map(({ h, n }) => row(h, n))),
       rest.length > 0 && el("section", "", {}, asks.length > 0 && el("h4", "", {}, "Kept"), ...rest.slice(0, more).map(({ h, n }) => row(h, n))),
       showMore(rest.length),
-      !all.length && hosts.some((h) => h.has) && el("p", "mem-none", {}, about && !query && !kind && !only ? "No notes for it yet. Its agents keep them as they work." : query || kind || only || about ? "No note matches." : "No notes yet. Agents keep them as they work; Remember on one of your messages keeps your own words."),
+      !all.length && hosts.some((h) => h.has && h.on) && el("p", "mem-none", {}, about && !query && !kind && !only ? "No notes for it yet. Its agents keep them as they work." : query || kind || only || about ? "No note matches." : "No notes yet. Agents keep them as they work; Remember on one of your messages keeps your own words."),
       ...memory.foot(),
     ];
   }

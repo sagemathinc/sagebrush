@@ -491,6 +491,22 @@ try {
   ok(inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }) === "Plan: A or B?", "…all of the line is read", inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }));
   const t0 = performance.now(); for (const x of ["**a `b ", "`a ``b ", "**a", "a** ", "\\\\", "`", "[", "[**a](", "$a ", "$", "__a ** [", ")**a "]) inShort({ text: x.repeat(100000) }); const took = performance.now() - t0;
   ok(took < 4000, "…a very long one without a wait that grows with its square", took);
+  // ---- written while the host was offline, by a page open in two tabs: it goes from both, and is there once
+  {
+    const made = await C.create("claude", "waits"), k = made.id, two = [new HostChats(client, {}), new HostChats(client, {})];
+    const no = two.map((X) => X.wait(k, "for later", "mwaits1", { held: Date.now() }));
+    ok(no.every((x) => x === null) && two.every((X) => X.waitsAs(k, "mwaits1") === "waits" && !X.inDoubt(k, "mwaits1")), "a message for a host that is offline waits: it isn't in doubt", no);
+    await Promise.all(two.map((X) => X.resume()));
+    const its = async () => (await client.call("chat.events", { conversation: k, after: 0 })).result.events.filter((e) => e.method === "chat.message").map((e) => e.params.text);
+    ok(await until(() => two.every((X) => X.waitsAs(k, "mwaits1") === undefined), 10_000) && (await its()).join() === "for later", "the host back: sent from two tabs, it's there once", await its());
+    const old = new HostChats(client, {});
+    old.wait(k, "too old", "mwaits2", { held: Date.now() - 90_000_000 }); old.wait(k, "after it", "mwaits3", { held: Date.now() });
+    await old.resume(); await new Promise((r) => setTimeout(r, 500));
+    ok(old.waitsAs(k, "mwaits2") === "asks" && old.waitsAs(k, "mwaits3") === "asks" && (await its()).length === 1, "one over a day old asks first, and what was written after it doesn't go before it", await its());
+    await old.sendAgain(k, "mwaits2");
+    ok(await until(() => old.waitsAs(k, "mwaits3") === undefined, 10_000), "…sent by hand: the one after it goes by itself", old.waitsAs(k, "mwaits3"));
+    ok((await its()).join() === "for later,too old,after it", "…and both are there, in order", await its());
+  }
 } finally {
   clearInterval(pump);
   client.close?.();

@@ -16,7 +16,7 @@ import { heldFolder } from "./folder.ts";
 import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts";
 import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
-import { agentEnv, copyRecord, endOf, notSignedIn, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
+import { agentEnv, copyRecord, endOf, limitEnds, notSignedIn, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
 import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 import { CodexMeter, usageEvent } from "../../../web/workspace/agent-chat/meters.mjs";
 import { codexEnd, type EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
@@ -387,7 +387,7 @@ export class CodexDriver {
     const followUps: { n: number; text: string; read?: () => void }[] = [];
     // (a steer Codex took goes in with its next request: after a tool it ran, or as the person's message in its items)
     const reads = steerReads();
-    let steerN = 0, sawFull = false, asked = "", prompted = false;
+    let steerN = 0, sawFull = false, ends: { until?: number } = {}, asked = "", prompted = false;
     let at = 0, usedAt = 0, told = "";
     // (what the turn used, so far or, at its end, in all)
     const used = (over = false) => {
@@ -413,7 +413,7 @@ export class CodexDriver {
         if (bad) emit({ type: "turn_error", code: "persist", message: `Couldn't keep Codex's record of the conversation: ${bad}`.slice(0, 2000) });
       }
       if (outcome === "error" && st.out) emit(notSignedIn("codex", account.id));
-      else if (outcome === "error") emit({ type: "turn_error", code: "codex", message: String(message ?? "Codex's turn failed.").slice(0, 2000), kind });
+      else if (outcome === "error") emit({ type: "turn_error", code: "codex", message: String(message ?? "Codex's turn failed.").slice(0, 2000), kind, ...(st.limited ? ends : {}) });
       emit({ type: "turn_finished", outcome, ...(by ? { ended: by } : {}) });
       finishP(outcome);
     };
@@ -476,7 +476,9 @@ export class CodexDriver {
         // (the subscription full while this turn runs: a failure then is its limit)
         if (m.method === "account/rateLimits/updated") {
           const rl = pr.rateLimits ?? pr;
-          if ([rl?.primary, rl?.secondary].some((w: any) => typeof w?.usedPercent === "number" && w.usedPercent >= 100)) sawFull = true;
+          const full = [rl?.primary, rl?.secondary].filter((w: any) => typeof w?.usedPercent === "number" && w.usedPercent >= 100);
+          // (both full: it goes on when the later one ends)
+          if (full.length) { sawFull = true; const at = full.map((w: any) => limitEnds(w.resetsAt).until); ends = at.every((x) => x) ? { until: Math.max(...at as number[]) } : {}; }
           return;
         }
         // (notes that come before turn/start answers are held, then replayed for this turn)
