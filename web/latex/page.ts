@@ -1253,12 +1253,14 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       // (a Save or Keep mine done while it read: what it read may be older than that; read again)
       if (docRev !== d0) { keepActor(by); again = true; return; }
       const rev = r.entry.rev ?? 0;
-      if (rev === docRev || rev === conflict?.rev) return;
+      if (rev === conflict?.rev) return;
+      // (as it was when this text was read or saved: after a refused write now known, and what the bar asked about is gone)
+      if (rev === docRev) { if (conflict || saver?.unread) { conflict = null; bar.hidden = true; saver?.settled(0); } return; }
       if (r.entry.remote) { onItsWay(by); return; }
       waits = 0;
       const j = judge(r);
       const same = j.o.kind === "text" && j.o.text === src.value;
-      if (same || !conflict && edits === e0 && src.value === savedText) {
+      if (same && j.ok || !conflict && edits === e0 && src.value === savedText) {
         // (no unsaved edits, before the read and after it: their text here; one the editor can't show leaves this
         //  text, and Save off. Or theirs is this very text, as when another tab found the same draft and wrote it first:
         //  saved, nothing to ask)

@@ -213,7 +213,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // (and both together: 188,744 / 69,011 on the shipped build, + 64 each)
 // Dec 27 2026, a .tex of My files that is only listed here is fetched as it's opened (#25088): 188,749 / 69,077 measured by CI on
 // the shipped build of the merge with master, + 64 each
-const AGG_RAW = 188813, AGG_GZIP = 69141;
+// Dec 28 2026, a file changed elsewhere to the text shown isn't asked about, and nothing is said to be saved after a refused
+// write till the file has been read again: 189,007 / 69,148 on the shipped build, + 64 each
+const AGG_RAW = 189071, AGG_GZIP = 69212;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
