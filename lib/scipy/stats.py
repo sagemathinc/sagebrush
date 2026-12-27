@@ -77,6 +77,9 @@ def _real(a):
         a = a.real
     elif a.dtype.kind in "US":
         raise TypeError("scipy.stats distributions take numbers, not text (dtype %s)" % (a.dtype,))
+    elif a.dtype.kind == "O":
+        # (each element by the same rules)
+        a = np.array([float(_real(v)) for v in a.reshape(-1).tolist()], dtype=float).reshape(a.shape)
     return np.asarray(a, dtype=float)
 
 
@@ -343,7 +346,8 @@ class _Dist:
         """(a, b) for the parameters: broadcast together, nan where they are invalid, as SciPy's (a discrete
         distribution's in its parameters' own dtype where none is)"""
         args, loc, scale = self._parse(args, kwds, scale_ok=not self.discrete)
-        fargs = [np.asarray(x, dtype=float) for x in args]
+        fargs = [_real(x) for x in args]
+        _real(loc), _real(scale)
         a, b = self._support(*fargs)
         if all(np.ndim(x) == 0 for x in list(args) + [loc, scale]):
             ok = bool(self._argcheck(*fargs)) and (self.discrete or float(scale) > 0)
@@ -387,7 +391,7 @@ class _Dist:
         return self.ppf(0.5, *args, **kwds)
 
     def interval(self, confidence, *args, **kwds):
-        c = np.asarray(confidence, dtype=float)
+        c = _real(confidence)
         if np.any((c > 1) | (c < 0)):
             raise ValueError("confidence must be in [0, 1]")
         return self.ppf((1 - c) / 2, *args, **kwds), self.ppf((1 + c) / 2, *args, **kwds)
@@ -653,8 +657,9 @@ _DOMAIN = ("Domain error in arguments. The `scale` parameter must be positive fo
 def _rvs_shape(dist, args, loc, scale, size, continuous):
     """the sample's shape (size, else the parameters' broadcast shape) after SciPy's checks: every parameter in its
     domain (ValueError otherwise) and the parameters broadcasting to size"""
-    fargs = [np.asarray(a, dtype=float) for a in args]
-    scales = np.asarray(scale, dtype=float)
+    fargs = [_real(a) for a in args]
+    scales = _real(scale)
+    _real(loc)
     ok = dist._argcheck(*fargs)
     if continuous:
         ok = ok & (scales > 0 if dist._specialized else scales >= 0)
@@ -1612,10 +1617,18 @@ class rv_discrete(_Dist):
         if not self._sample:
             # The terms are at the support's points between the bounds: a bound between two points is not one itself.
             start = a if _math.isfinite(a) else 0
+
+            def point(bound, rounded):
+                n = round((bound - loc - start) / self.inc)
+                x = start + n * self.inc
+                # (1.4 is the point 1 + .4, though 1.4 - .4 is less than 1)
+                if abs(x + loc - bound) > 1e-15 * max(abs(x), abs(loc), abs(bound)):
+                    x = start + rounded((bound - loc - start) / self.inc) * self.inc
+                return x
             if lb is not None and _math.isfinite(lo):
-                lo = start + _math.ceil((lo - start) / self.inc) * self.inc
+                lo = point(lb, _math.ceil)
             if ub is not None and _math.isfinite(hi):
-                hi = start + _math.floor((hi - start) / self.inc) * self.inc
+                hi = point(ub, _math.floor)
 
         def term(x):
             return (x + loc if func is None else func(x + loc)) * self.pmf(x, *args)

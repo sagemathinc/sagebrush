@@ -68,14 +68,18 @@ def _pass_out(a, out):
     return np.empty(a.shape, dtype=np.uint8) if out.dtype.kind == "b" else out
 
 
-def _wrapped(x, dtype):
-    # A Python number as C converts it to an integer type: truncated, and
-    # reduced to the type's range.
-    if not _m.isfinite(x):
-        return dtype.type(0)
-    span = 1 << 8 * dtype.itemsize
-    low = -(span >> 1) if dtype.kind == "i" else 0
-    return dtype.type((int(x) - low) % span + low)
+def _raised(part, height):
+    # part + height in part's integer type: the height truncated, and the
+    # sum reduced to the type's range.
+    n = int(height)
+    span = 1 << 8 * part.dtype.itemsize
+    if part.dtype == np.uint64:
+        # As doubles: 2**64 - 1 itself is not a uint64 here.
+        r = part.astype(float) + _m.fmod(n, span)
+        return np.where(r < 0, r + span, r)
+    low = -(span >> 1) if part.dtype.kind == "i" else 0
+    step = part.dtype.type((abs(n) - low) % span + low)
+    return part + step if n >= 0 else part - step
 
 
 def _select(values, rank):
@@ -580,15 +584,17 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
         raise RuntimeError("A sequence of modes is not supported for non-separable footprints")
     _budget(fp.size, 128 + 32 * fp.ndim)
     cval = _filter_cval(a, out, cval)
+    held = True
     if kind != "generic" and _mode(mode) == "constant":
         # SciPy fills the border in the input's type here (not in the
-        # separable filters). A value the type cannot hold is undefined in
-        # C: it stays as it is.
+        # separable filters), a boolean one's as a byte. A value the type
+        # cannot hold is undefined in C: it stays as it is.
         if a.dtype.kind == "f":
             cval = float(a.dtype.type(cval))
-        elif _m.isfinite(cval):
-            low, high = (0, 1) if a.dtype.kind == "b" else (np.iinfo(a.dtype).min, np.iinfo(a.dtype).max)
-            if low <= int(cval) <= high:
+        else:
+            low, high = (0, 255) if a.dtype.kind == "b" else (np.iinfo(a.dtype).min, np.iinfo(a.dtype).max)
+            held = _m.isfinite(cval) and low <= int(cval) <= high
+            if held:
                 cval = float(int(cval))
     v = _windows(a.astype(float), fp.shape, axes, origin, mode, cval)
     if fast_line and np.isnan(v).any():
@@ -602,33 +608,33 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
             r = np.frombuffer(r.astype(rank_dtype).tobytes(), dtype=out.dtype)
         return _put(out, r)
     r = None
-    has_nan = a.dtype.kind == "f" and bool(np.isnan(v).any())
+    # (a height can be NaN too, or make one: inf - inf)
+    has_nan = structure is not None and not np.isfinite(structure).all() or a.dtype.kind == "f" and bool(np.isnan(v).any())
     whole = rest = None
-    if structure is not None and a.dtype.kind != "f":
+    if structure is not None and a.dtype.kind != "f" and held:
         whole = a.astype(np.uint8) if a.dtype.kind == "b" else a
-        whole = _windows(whole, fp.shape, axes, origin, mode, _wrapped(cval, whole.dtype))
+        whole = _windows(whole, fp.shape, axes, origin, mode, whole.dtype.type(int(cval)))
     windows = []
     for i, active in enumerate(fp.ravel().tolist()):
         if active:
             pos = _coords(i, fp.shape)
             part = _view(v, a.shape, axes, pos)
             if structure is not None:
-                height = float(structure[pos])
+                height = structure[pos] if reverse else -structure[pos]
                 if r is None:
-                    part = part + height if reverse else part - height
+                    part = part + height
                 else:
                     # As in SciPy, every candidate but the first is held in
                     # the input's type, and its height is read in that type
-                    # (uint8 0 - 1 is 255, not a new minimum).
-                    if whole is not None:
-                        part = _view(whole, a.shape, axes, pos)
-                        height = _wrapped(height, whole.dtype)
-                    elif a.dtype == np.float32:
-                        height = float(np.float32(height))
-                    part = part + height if reverse else part - height
-                    if whole is not None:
+                    # (uint8 0 - 1 is 255, not a new minimum). An infinite or
+                    # NaN height has no such value and stays as it is.
+                    if whole is not None and _m.isfinite(height):
+                        part = _raised(_view(whole, a.shape, axes, pos), height)
                         rest = part if rest is None else (np.maximum if kind == "max" else np.minimum)(rest, part)
                         continue
+                    if a.dtype == np.float32:
+                        height = np.float64(np.float32(height))
+                    part = part + height
                     if a.dtype == np.float32:
                         part = part.astype(np.float32).astype(float)
             if kind in ("min", "max"):
@@ -643,7 +649,10 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
                 windows.append(part)
     if rest is not None:
         rest = rest.astype(float)
-        r = np.maximum(r, rest) if kind == "max" else np.minimum(r, rest)
+        if has_nan:
+            r = np.where(rest > r if kind == "max" else rest < r, rest, r)
+        else:
+            r = np.maximum(r, rest) if kind == "max" else np.minimum(r, rest)
     if windows and a.size:
         # Bound the stacked temporary by the available heap. Work in
         # raster order so stateful callbacks see a consistent sequence.

@@ -2952,13 +2952,22 @@ def sqrtm(A):
     if a.shape[-1] != a.shape[-2]:
         raise LinAlgError("Last 2 dimensions of the array must be square")
     if a.dtype.kind in "fc" and not np.isfinite(a).all():
-        d = np.diagonal(a) if a.ndim == 2 else None
-        if d is None or np.count_nonzero(a) != np.count_nonzero(d):
+        if a.ndim > 2:
+            return _batch(sqrtm, (a, 2), wrapped="sqrtm")
+        d = np.diagonal(a)
+        if np.count_nonzero(a) != np.count_nonzero(d):
             raise ValueError("array must not contain infs or NaNs")
         # A diagonal matrix has the roots of its diagonal, infinite ones too.
+        # As in SciPy, a NaN there spreads over the entries whose recurrence
+        # passes it: (i, j) with a NaN among the diagonal's i to j.
         if (d.real < 0).any():
             d = d.astype(complex)
-        return np.diag(_back(np.sqrt(_work(d)), _single(a)))
+        d = np.sqrt(_work(d))
+        r = np.diag(d)
+        lost = np.isnan(d)
+        seen = np.cumsum(lost)
+        r[np.triu(seen + lost[:, None] > seen[:, None], 1)] = complex(np.nan, np.nan) if d.dtype.kind == "c" else np.nan
+        return _back(r, _single(a))
     return _matrix_function(a, _triangular_root)
 
 

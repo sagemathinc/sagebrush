@@ -67,3 +67,19 @@ for mask in ([1, 1, .5, 1], [1, .5, .5, 1], [1, 256, 1, 1], [1, 1, 0, 1]):
                  lambda: nd.binary_dilation([1, 0, 0, 0], iterations=n, mask=mask, brute_force=brute))
             show(f"erosion {mask} {n} {brute}",
                  lambda: nd.binary_erosion([1, 1, 1, 1], iterations=n, mask=mask, brute_force=brute))
+
+# (heights of any sign and size, a NaN height, uint64)
+for d in (np.uint8, np.int8, np.uint16, np.int32, np.uint32, np.int64, np.uint64, np.float32, float):
+    for s in ([0, -1, 0], [0, 0, -3], [0, 2, 1], [2.7, 0, -2.7], [0, 100, 0]):
+        for f in (nd.grey_erosion, nd.grey_dilation):
+            if d is np.uint64 and f is nd.grey_erosion and s[0]:
+                continue  # (its first candidate is a negative double: undefined as uint64)
+            show(f"{f.__name__} {d.__name__} {s}", lambda: f(np.array([1, 2, 3, 9, 7], d), structure=s))
+for a in ([5., 7, 1, 4], [5., 7, 1, np.nan], [np.inf, 1, -np.inf, 3]):
+    for s in ([0, np.nan, 0], [np.nan, 0, 0], [0, 0, np.nan], [0, np.inf, 0], [0, -np.inf, 0]):
+        for d in (float, np.float32):
+            for f in (nd.grey_erosion, nd.grey_dilation):
+                show(f"{f.__name__} {a} {s} {d.__name__}", lambda: f(np.array(a, d), structure=s))
+for c in (0, 1, 2.5, 200.9):
+    for f in (nd.minimum_filter, nd.maximum_filter):
+        show(f"{f.__name__} bool {c}", lambda: f(np.array([False, True]), footprint=[1, 1, 0], mode="constant", cval=c, output=float))

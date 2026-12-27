@@ -164,3 +164,32 @@ Proof. The norm of order $-1$ is $\left(\sum_i |x_i|^{-1}\right)^{-1}$, whose li
 Pinned by `test/scipy-deviations.test.ts`.
 
 Ruling: under the general rule of December 21, 2026.
+
+## A border value the image's type cannot hold, and infinite heights
+
+| Input (`scipy.ndimage`) | SciPy 1.18.1 on x86-64 | Sagebrush |
+|---|---|---|
+| `maximum_filter(np.uint8([5, 7]), footprint=[1, 1, 0], mode='constant', cval=-1)` | `[255, 7]` | `[5, 7]` |
+| `grey_dilation(np.uint8([10, 20, 30]), structure=[0, 0, 1], mode='constant', cval=-1)` | `[0, 30, 255]` | `[20, 30, 30]` |
+| `grey_erosion(np.int32([10, 20, 30]), structure=[0, 0, -inf])` | `[-2147483628, -2147483618, -2147483618]` | `[10, 10, 20]` |
+
+Proof. The border's value is $-1$, less than every pixel, so it is never a maximum. SciPy converts $-1$ to an unsigned byte, which C leaves undefined, and its result depends on the processor. SciPy's own separable filter keeps the value: `maximum_filter(np.uint8([5, 7]), size=2, mode='constant', cval=-1)` is `[5, 7]`. A point with height $-\infty$ contributes $f - (-\infty) = \infty$ to a minimum, that is, nothing; SciPy gives that for `uint8` and floating point images. A value the type can hold is converted as in SciPy (2.5 is 2 in an integer or boolean image).
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+Ruling: under the general rule of December 21, 2026.
+
+## Distances at the ends of the floating point range
+
+| Input (`scipy.spatial.distance`) | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `pdist([[5e-324, 1], [0, 1]], 'jensenshannon')` | `[inf]` | `[1.3085492146388467e-162]` |
+| `jensenshannon([5e-324, 1], [0, 1])` | `inf` | `1.3085492146388467e-162` |
+| `pdist([[0.], [1e200], [2e200]], 'mahalanobis')` | `[0., 0., 0.]` | `[1., 2., 1.]` |
+| `pdist([[0., 1], [1e200, 3], [2e200, -1]], 'mahalanobis')` | `[1., 1., 2.]` | `[2., 2., 2.]` |
+
+Proof. With $a = 2^{-1074}$ and $m = a/2$ the only term is $a\log(a/m) = a\log 2$, so the distance is $\sqrt{a\log(2)/2} = 1.30854921463884\ldots\cdot 10^{-162}$; in SciPy $m$ is rounded to 0. The square root of the divergence is at most $\sqrt{\log 2}$, never infinite. The Mahalanobis distance does not change when a column is multiplied by a constant, and `pdist([[0.], [1.], [2.]], 'mahalanobis')` is `[1., 2., 1.]` in SciPy too; at $10^{200}$ its covariance overflows. Of $n$ points in general position in $n - 1$ dimensions every two have distance $\sqrt{2(n-1)}$, here 2.
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+Ruling: under the general rule of December 21, 2026.

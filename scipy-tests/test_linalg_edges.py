@@ -235,3 +235,13 @@ for x in ([1., -3, 0], [2, 0, 5], []):
         for axis in (None, 0):
             v = sparse_norm(sparse.csr_array(x), order, axis)
             print("sparse-norm", x, order, axis, np.shape(v), round(float(np.ravel(v)[0]), 12))
+for x in ([1e15, 1e15], [1e-20, 1e-20], [3, 4], [1e30, 1e30]):
+    x = np.float32(x)
+    for order in (1, 2, 3, .5, inf, -inf, -1, -2):
+        for v in (sparse_norm(sparse.csr_array(x), order), sparse_norm(sparse.csr_array(x[None]), order, axis=1)):
+            print("sparse-norm float32", x, order, v.dtype, "%.12g" % np.ravel(v)[0])
+# (the roots of diagonal matrices with NaNs and infinities, stacked too)
+for d in ([nan, 4], [4, nan], [inf, nan], [nan, -4], [-inf, 4], [1, nan, 4]):
+    show("sqrtm-nan", lambda: linalg.sqrtm(np.diag(np.array(d, float))))
+    show("sqrtm-nan stacked", lambda: linalg.sqrtm(np.array([np.diag(np.array(d, float)), np.eye(len(d))])))
+show("sqrtm-nan float32", lambda: linalg.sqrtm(np.diag(np.float32([nan, 4]))))

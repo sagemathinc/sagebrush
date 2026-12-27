@@ -175,11 +175,16 @@ def jensenshannon(p, q, base=None, *, axis=0, keepdims=False):
     p = p / np.sum(p, axis=axis, keepdims=True)
     q = q / np.sum(q, axis=axis, keepdims=True)
     m = (p + q) / 2
+    # The smallest double has no half: SciPy's infinite terms, here scaled.
+    lost = ((m == 0) & (p + q > 0)).any()
+    if lost:
+        p, q = p * 2.**600, q * 2.**600
+        m = (p + q) / 2
     js = (np.sum(rel_entr(p, m), axis=axis, keepdims=keepdims)
           + np.sum(rel_entr(q, m), axis=axis, keepdims=keepdims))
     if base is not None:
         js = js / np.log(base)
-    return np.sqrt(js / 2)
+    return np.sqrt(js / 2) * (2.**-300 if lost else 1)
 
 
 def hamming(u, v, w=None):
@@ -400,15 +405,26 @@ def _js(x, y):
     if fx == math.inf or fy == math.inf:
         # A sum below 2**-1024 has no reciprocal (SciPy gives NaN).
         x, y, fx, fy = [a / sx for a in x], [b / sy for b in y], 1., 1.
+    lost = False
     for a, b in zip(x, y):
         a, b = a * fx, b * fy
         m = (a + b) / 2
         if not m:
-            continue  # (nothing, or the smallest double, which has no half)
+            lost = lost or a + b > 0  # (the smallest double has no half)
+            continue
         if a:
             total += a * math.log(a / m)
         if b:
             total += b * math.log(b / m)
+    if lost and 0 <= total < 1e-290:
+        # Only such terms: the same sum with every term times 2**600.
+        big = 2.**600
+        for a, b in zip(x, y):
+            a = a * big * fx if a < 1 else a * fx * big
+            b = b * big * fy if b < 1 else b * fy * big
+            m = (a + b) / 2
+            total += (a * math.log(a / m) if a else 0.) + (b * math.log(b / m) if b else 0.)
+        return math.sqrt(total / 2) * 2.**-300
     # Reciprocal normalization can round proportional rows to a slightly
     # negative divergence. The pairwise kernel's square root then yields NaN.
     return math.sqrt(total / 2) if total >= 0 else math.nan
@@ -559,7 +575,7 @@ def _inverse_covariance(data):
     centered = (data - data.mean(axis=0)).T
     cov = np.array([[_inner(x, y) for y in centered] for x in centered])
     if not np.isfinite(cov).all():
-        return np.full(cov.shape, np.nan)
+        return np.full(cov.shape, np.nan)  # (missing or infinite observations: _options scales large ones)
     lu, pivots = lu_factor(cov * (1 / (len(data) - 1)))
     # Solve against the identity. Multiplying each row by the reciprocal
     # pivot, as in the reference triangular solve, matters to the last bit.
@@ -581,7 +597,9 @@ def _inverse_covariance(data):
 
 
 def _options(name, a, b, kw, named):
+    """complete kw's options; the powers of 2 by which to divide the columns, or None"""
     n = a.shape[1]
+    scale = None
     if kw.get("w") is not None:
         native = named and name not in ("cosine", "correlation")
         if native and np.ndim(kw["w"]) != 1:
@@ -608,11 +626,17 @@ def _options(name, a, b, kw, named):
                 raise ValueError(f"The number of observations ({len(data)}) is too small; the covariance "
                                  f"matrix is singular. For observations with {n} dimensions, at least "
                                  f"{n+1} observations are required.")
+            if np.isfinite(data).all() and n and abs(data).max() > 1e140:
+                # Their squares overflow (SciPy's distances are then 0 or
+                # NaN). The distance doesn't change with a column's unit.
+                scale = np.array([2. ** max(math.frexp(t)[1] - 1, -1022) for t in abs(data).max(axis=0).tolist()])
+                data = data / scale
             vi = _inverse_covariance(data)
         vi = np.asarray(vi, dtype=float)
         if vi.shape != (n, n):
             raise NotImplementedError("mahalanobis requires a square inverse covariance matching the feature dimension")
         kw["VI"] = vi
+    return scale
 
 
 def _pairwise(a, b, metric, out, kw):
@@ -664,7 +688,10 @@ def _pairwise(a, b, metric, out, kw):
                 b = np.ascontiguousarray(b, dtype=dtype)
         if kw.get("w", _DEFAULT) is None:
             kw.pop("w")
-        _options(name, a, b, kw, named)
+        scale = _options(name, a, b, kw, named)
+        if scale is not None:
+            a = a / scale
+            b = None if b is None else b / scale
     if named and name in wrapped:
         op = "pdist" if b is None else "cdist"
         if kw.get("w") is not None:

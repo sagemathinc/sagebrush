@@ -250,6 +250,17 @@ for f in (lambda: stats.uniform.cdf(np.array([.5 + 1j])), lambda: stats.expon.pd
         assert "complex" in str(e)
     else:
         raise AssertionError("the imaginary part was dropped")
+for x in (1 + 2j, np.array([1 + 2j]), np.array([np.complex128(1 + 2j)], object)):
+    for f in (lambda: stats.uniform.rvs(loc=x, size=1, random_state=0), lambda: stats.norm.rvs(scale=x, size=1), lambda: stats.gamma.rvs(x, size=1),
+              lambda: stats.binom.rvs(3, x, size=1), lambda: stats.norm.pdf(x), lambda: stats.uniform.interval(x), lambda: stats.uniform.interval(.5, x),
+              lambda: stats.gamma.support(x), lambda: stats.gamma.support(1, x), lambda: stats.gamma.mean(x)):
+        try:
+            f()
+        except NotImplementedError as e:
+            assert "complex" in str(e)
+        else:
+            raise AssertionError("the imaginary part was dropped")
+assert stats.norm.pdf(np.array([.5], object)).tolist() == [stats.norm.pdf(.5)]
 assert stats.uniform.cdf(np.array([.5 + 0j])).tolist() == [.5]
 `);
 });
@@ -282,5 +293,45 @@ for iterations in (1, 2):
     out = np.zeros((1, 5))
     ndimage.binary_erosion(np.ones((1, 5), bool), iterations=iterations, mask=np.array([[1, 0, 1, 1, 1]], bool), output=out)
     assert out.tolist() == [[0, 1, 0, 0, 0]], (iterations, out)
+`);
+});
+
+test("a border value the image's type can't hold, and heights that are not finite", () => {
+  run(`
+import numpy as np
+from scipy import ndimage as nd
+a = np.uint8([5, 7])
+constant = dict(mode="constant", cval=-1)
+assert nd.maximum_filter(a, footprint=[1, 1, 0], **constant).tolist() == [5, 7]
+assert nd.maximum_filter(a, size=2, **constant).tolist() == [5, 7]
+assert nd.minimum_filter(a, footprint=[1, 1, 0], output=float, **constant).tolist() == [-1, 5]
+assert nd.minimum_filter(a, size=2, output=float, **constant).tolist() == [-1, 5]
+for d in (np.uint8, np.uint64):
+    assert nd.grey_dilation(d([10, 20, 30]), structure=[0, 0, 1], **constant).tolist() == [20, 30, 30]
+for d in (np.int32, np.int64):
+    assert nd.grey_erosion(d([10, 20, 30]), structure=[0, 0, -np.inf]).tolist() == [10, 10, 20]
+`);
+});
+
+test("scipy.spatial.distance: the smallest double, and observations whose squares overflow", () => {
+  run(`
+import math
+import numpy as np
+from scipy.spatial import distance as D
+want = 1.3085492146388467e-162
+for got in (D.pdist([[5e-324, 1], [0, 1]], "jensenshannon")[0], D.cdist([[0, 1]], [[5e-324, 1]], "jensenshannon")[0, 0], D.jensenshannon([5e-324, 1], [0, 1])):
+    assert abs(got / want - 1) < 1e-14, got
+assert abs(D.jensenshannon([5e-324, 1], [0, 1], base=2) / (want / math.sqrt(math.log(2))) - 1) < 1e-14
+line = [[0.], [1.], [2.]]
+for unit in (1, 1e200, 1.7e307 / 2):
+    for metric in ("mahalanobis", D.mahalanobis):
+        assert np.allclose(D.pdist(np.array(line) * unit, metric), [1, 2, 1], rtol=1e-14)
+x = np.random.RandomState(0).randn(7, 3)
+y = x * [1e200, 1, 1e-3]
+assert np.allclose(D.pdist(y, "mahalanobis"), D.pdist(x, "mahalanobis"), rtol=1e-12)
+assert np.allclose(D.cdist(y[:2], y, "mahalanobis"), D.cdist(x[:2], x, "mahalanobis"), rtol=1e-12)
+assert np.allclose(D.pdist([[0., 1], [1e200, 3], [2e200, -1]], "mahalanobis"), 2, rtol=1e-12)
+for lost in (np.nan, np.inf):
+    assert np.isnan(D.pdist([[0.], [lost], [2.]], "mahalanobis")).all()
 `);
 });

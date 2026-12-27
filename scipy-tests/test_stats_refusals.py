@@ -38,3 +38,14 @@ for lb, ub in ((1, 2), (1, None), (None, 1), (0, 0), (5, 1)):
     show(f"expect {lb} {ub}", lambda: b.expect(lb=lb, ub=ub))
 show("expect shifted", lambda: stats.binom(2, .5, loc=.5).expect(lb=1.5, ub=2.5))
 show("expect long", lambda: stats.binom(200, .5).expect(lb=90, ub=110))
+for loc, lb, ub in ((.4, None, 1.4), (.4, 1.4, None), (.1, 1.1, 2.1), (-.7, .3, 1.3), (.7, 2.7, 2.7), (2.7, 3.7, 4.7), (1000.1, 1001.1, 1002.1)):
+    show(f"expect loc={loc} {lb} {ub}", lambda: stats.binom(3, .5, loc=loc).expect(lb=lb, ub=ub))
+
+for x in ("1", np.array(["1"]), np.array(["1"], object)):
+    kind = np.asarray(x).dtype.kind + str(np.ndim(x))
+    for name, f in (("pdf", lambda: stats.norm.pdf(x)), ("loc", lambda: stats.norm.pdf(1, loc=x)),
+                    ("interval", lambda: stats.uniform.interval(x)), ("interval loc", lambda: stats.uniform.interval(.5, x)),
+                    ("support", lambda: stats.gamma.support(x)), ("support loc", lambda: stats.gamma.support(1, x)),
+                    ("binom support", lambda: stats.binom.support(x, .5)), ("binom interval", lambda: stats.binom.interval(x, 3, .5)),
+                    ("ppf", lambda: stats.norm.ppf(x)), ("moment", lambda: stats.gamma.moment(2, x)), ("pmf", lambda: stats.binom.pmf(x, 3, .5))):
+        show(f"text {name} {kind}", f)
