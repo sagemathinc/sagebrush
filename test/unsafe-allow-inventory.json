@@ -772,9 +772,27 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-raster (deps: wasmheap, which has no workspace deps; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types, and it handles the module's own byte buffers (request bytes, REPLY, the bounded heap's pages, refusal statics). (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
+   "file": "engine/skltree/src/region.rs",
+   "item": "impl Region > fn buffers",
+   "hash": "ed0a5cc38268605ac5e324edac2d40132a3dc26fb12f5c4886962231a0617524",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item makes the three slices (float32, float64, bytes) of one live dataset in the region of the module's memory that holds only datasets and their table; it borrows the region exclusively. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/skltree/src/region.rs",
+   "item": "impl Region > fn table",
+   "hash": "3e5e08a76046e997fd838d9c91ed6233b3ff0dd2e82dac6c3bf2696728e7ee22",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item makes the slice of the region's own table of datasets (whole numbers only); it borrows the region exclusively. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/skltree/src/region.rs",
+   "item": "impl Space > fn shift",
+   "hash": "3a8aa4b51306af942be646d8c90fb6a9a82a906228980160870152e434a3fc4c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item copies words within that region, both ranges checked against its size (a dataset's numbers moved together, or the table when the region grows). (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
    "file": "engine/skltree/src/wasm.rs",
    "item": "fn skt_dataset_new",
-   "hash": "003b44a9abc8e263e0817ac1b7e95d4bb23e5c2d47c813ea75bbaa8cecb4d195",
+   "hash": "261bb5b0b745622775cd53d536a016debf585c7c3d44a6d3feb2b72fe1092106",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
@@ -792,7 +810,7 @@
   {
    "file": "engine/skltree/src/wasm.rs",
    "item": "fn skt_dataset_mask",
-   "hash": "068ffefb124c1b75175181df76879b1afd09eb6973e8d6175b70b4f19093598f",
+   "hash": "01866afa03c935def8fe59b917696057c8361dfc8181bce08ae3032274f3d54f",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
@@ -828,13 +846,13 @@
   {
    "file": "engine/skltree/src/wasm.rs",
    "item": "fn skt_begin",
-   "hash": "dca79a9809ce589d3551e67e2dec14bba57d6a37f6acd3cd9aea848b61d2dace",
+   "hash": "425da3b747d8d619b0fdcde3164815c9aef780559df0e337fbbb342450438cae",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/skltree/src/wasm.rs",
    "item": "fn skt_last_refusal",
-   "hash": "68e75c2b6f72c4cf7931f5847026ccb7c25b9a2db3c341011475372cf012a10d",
+   "hash": "ee6c8f82ca4fa915c2c4b4f8dd4d05b1c3e8c26afb2101ac0dbb0e659397c9fe",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
