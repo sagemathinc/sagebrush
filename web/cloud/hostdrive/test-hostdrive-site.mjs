@@ -42,9 +42,11 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   host: "127.0.0.1", port,
   workers: [
     { name: "front", modules: true, script: FRONT, compatibilityDate: "2026-10-01", serviceBindings: { SITE: "site", STORE: "store" } },
-    { name: "site", ...site, bindings: { ...vars, ...drive, DRIVE_ACCOUNTS: A }, serviceBindings: { ASSETS: "assets", DRIVE_STORE: "store" } },
+    { name: "site", ...site, bindings: { ...vars, ...drive, DRIVE_ACCOUNTS: A }, serviceBindings: { ASSETS: "assets", DRIVE_STORE: "store" }, ratelimits: { DRIVE_LIMIT: { namespace_id: "4112", simple: { limit: 3, period: 60 } } } },
     // (the site with this turned off, its store still bound)
     { name: "off", ...site, bindings: { ...vars, ...drive }, serviceBindings: { ASSETS: "assets", DRIVE_STORE: "store" } },
+    // (the site with its own sign-in, for a sign-out everywhere)
+    { name: "signin", ...site, bindings: { ...vars, ...drive, DRIVE_ACCOUNTS: A, AUTH_PROVIDER: "workos" }, serviceBindings: { ASSETS: "assets", DRIVE_STORE: "store" }, ratelimits: { DRIVE_LIMIT: { namespace_id: "4113", simple: { limit: 3, period: 60 } } } },
     // (the site as it is before anything of this is bound)
     { name: "unbound", ...site, bindings: vars, serviceBindings: { ASSETS: "assets" } },
     { name: "store", modules: true, script: siteBundle(join(here, "../store/worker.ts")), compatibilityDate: "2026-10-01", r2Buckets: ["BUCKET"], durableObjects: { LEDGER: { className: "VolumeLedger", useSQLite: true } },
@@ -60,7 +62,7 @@ for (const { path: m } of migrations())
 const send = (path, init = {}) => dispatch(mf, base + path, { redirect: "manual", ...init });
 const post = (path, body, headers = {}) => send(path, { method: "POST", headers: { "content-type": "application/json", origin: base, ...headers }, body: JSON.stringify(body) });
 const signIn = async (id) => ((await post("/auth/dev", { token: "dev-token", account_id: id })).headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session="));
-const cookie = await signIn(A), other = await signIn(B);
+let cookie = await signIn(A); const other = await signIn(B);
 const asHost = (grant) => send("/api/drive/v1/token", { method: "POST", headers: { authorization: `Bearer ${grant}` }, body: "{}" });
 const host = (o) => {
   const r = spawnSync("bun", [join(here, "../../../host/test/drive-site-host.mjs")], { encoding: "utf8", timeout: 60_000, input: JSON.stringify(o) });
@@ -88,6 +90,18 @@ ok((await asHost(made.grant)).status === 200, "(and not when it isn't)");
 ok((await post("/api/drive/v1/hosts/off", { host: HOST }, { cookie })).status === 200 && (await asHost(made.grant)).status === 401, "turned off: the host gets no more access");
 ok(host({ ...o, cookie, password: saved.password, read: "notes.txt" }).text === "from the host\n", "and its person still reads the copy");
 
+// (signed out everywhere: in one go with the sessions' end)
+const everywhere = async () => {
+  const c = await signIn(A);
+  await db.prepare("UPDATE sessions SET kind = 'workos' WHERE account_id = ?1").bind(A).run();
+  const r = await (await mf.getWorker("signin")).fetch(`${base}/auth/logout-everywhere`, { method: "POST", headers: { cookie: c, origin: base } });
+  return [r.status, (await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?1").bind(A).first()).n];
+};
+const back1 = await (await post("/api/drive/v1/hosts/restore", { host: HOST }, { cookie })).json(), on2 = await (await post("/api/drive/v1/hosts", { host: HOST }, { cookie })).json();
+const were = [(await asHost(back1.grant)).status, (await asHost(on2.grant)).status], went = await everywhere();
+ok(were.join() === "200,200" && went.join() === "200,0" && (await asHost(back1.grant)).status === 401 && (await asHost(on2.grant)).status === 200 && (await db.prepare("SELECT fence_owed FROM host_drives").first()).fence_owed === null, "signed out everywhere: what was given to put a copy back ends with the sessions, the host's own access doesn't", [were, went]);
+cookie = await signIn(A);
+
 // (the daily job, with a copy left half removed)
 await db.prepare("UPDATE host_drives SET deleting = 1").run();
 const bucket = await mf.getR2Bucket("BUCKET", "store"), objects = async (v = made.volume) => (await bucket.list({ prefix: `vols/${v}/` })).objects.length;
@@ -102,6 +116,16 @@ await db.prepare("UPDATE host_drives SET deleting = 1, grant_hash = NULL, accoun
 const closed = (await off.fetch(`${base}/api/drive/v1/hosts`, { headers: { cookie } })).status, there = await objects(more.volume);
 await off.scheduled({ cron: "0 3 * * *" });
 ok(closed === 404 && there === 1 && (await objects(more.volume)) === 0 && (await db.prepare("SELECT COUNT(*) AS n FROM host_drives").first()).n === 0, "turned off for the site: its routes are 404, and a deleted account's copy is still removed", [closed, there, await objects(more.volume)]);
+
+// (new copies in a minute: the Worker's own limit, 3 here; eight are more than two minutes' in a row)
+const many = await Promise.all([..."bcdefghi"].map(async (x) => { const r = await post("/api/drive/v1/hosts", { host: x.repeat(26) }, { cookie }); return [r.status, (await r.json()).error]; }));
+ok(many.every(([n, e]) => n === 200 || (n === 429 && /wait a minute/.test(e))) && many.some(([n]) => n === 429), "more new copies in a minute than an account may make: refused in words", many);
+
+// (its database not as far as this: signing out everywhere works all the same)
+for (const q of ["DROP INDEX host_drives_restore", "ALTER TABLE host_drives DROP COLUMN restore_hash", "ALTER TABLE host_drives DROP COLUMN restore_until"]) await db.prepare(q).run();
+const early = await everywhere();
+await db.prepare("DROP TABLE host_drives").run();
+ok(early.join() === "200,0" && (await everywhere()).join() === "200,0", "a database without this feature's columns, or its table: every session ends all the same", early);
 
 clearTimeout(watchdog);
 await mf.dispose();

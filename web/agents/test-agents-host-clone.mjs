@@ -262,12 +262,26 @@ try {
   ok("HC-freer-yes", await seen(`/Not approved: not now/.test(${text(card("c5555eeee"))})`) && decided().length === 1 && decided()[0][1].freer === true && await ev(`!document.querySelector('${yes("c5555eeee")}').disabled`), "ticked: approved, and the approval says it", decided());
   refuse = null;
   // (two folders whose names differ only in what a page doesn't show)
-  for (const [i, [a, b, sa, sb]] of [["/w/Quarter 1", "/w/Quarter  1", "/w/Quarter 1", '"/w/Quarter  1"'], ["/w/a b", "/w/a\u00a0b", "/w/a b", '"/w/a\\u{a0}b"'], ["/w/a", "/w/a ", "/w/a", '"/w/a "'], ["/w/a", "/w/a\nb", "/w/a", '"/w/a\\u{a}b"'], ["/w/a", "/w/a\u3164", "/w/a", '"/w/a\\u{3164}"'], ["/w/a", "/w/a\u115f", "/w/a", '"/w/a\\u{115f}"'], ["/w/a", "/w/a\ufe0f", "/w/a", '"/w/a\\u{fe0f}"'], ["/w/a", "/w/a\u2800", "/w/a", '"/w/a\\u{2800}"']].entries()) {
-    const id = `cfeed000${i}`;
+  for (const [i, [a, b, sa = a, sb = b, da, db]] of [["/w/Quarter 1", "/w/Quarter  1", "/w/Quarter 1", '"/w/Quarter  1"'], ["/w/a b", "/w/a\u00a0b", "/w/a b", '"/w/a\\u{a0}b"'], ["/w/a", "/w/a ", "/w/a", '"/w/a "'], ["/w/a", "/w/a\nb", "/w/a", '"/w/a\\u{a}b"'], ["/w/a", "/w/a\u3164", "/w/a", '"/w/a\\u{3164}"'], ["/w/a", "/w/a\u115f", "/w/a", '"/w/a\\u{115f}"'], ["/w/a", "/w/a\ufe0f", "/w/a", '"/w/a\\u{fe0f}"'], ["/w/a", "/w/a\u2800", "/w/a", '"/w/a\\u{2800}"'],
+    // (an accent, a syllable or a sign written in two ways, two marks in another order; and blanks of single scripts)
+    ["/w/\u00e9t\u00e9", "/w/e\u0301te\u0301", "/w/\u00e9t\u00e9", '"/w/e\\u{301}te\\u{301}"'], ["/w/\uac00", "/w/\u1100\u1161", "/w/\uac00", '"/w/\u1100\\u{1161}"'], ["/w/\u00c5  1", "/w/\u212b  1", '"/w/\u00c5  1"', '"/w/\\u{212b}  1"'], ["/w/q\u0323\u0307", "/w/q\u0307\u0323", "/w/q\u0323\u0307", '"/w/q\u0307\\u{323}"'],
+    ...[0x2d7f, 0x1107f, 0x13441, 0x13442, 0x16fe4, 0x1d159].map((c) => ["/w/a", `/w/a${String.fromCodePoint(c)}`, "/w/a", `"/w/a\\u{${c.toString(16)}}"`]),
+    // (right-to-left letters beside digits and signs, and how each is drawn: in the order of the name, words with a space between as one run)
+    ["/w/\u05d01", "/w/1\u05d0", , , "\u05d01", "1\u05d0"], ["/w/\u05d0-\u05d1", "/w/\u05d1-\u05d0", , , "\u05d0-\u05d1", "\u05d1-\u05d0"], ["/w/\u0628\u0662", "/w/\u0662\u0628", , , "\u0628\u0662", "\u0662\u0628"],
+    ["/w/\u05e9\u05dc \u05d0\u05d1", "/w/\u05d0\u200e1", , '"/w/\u05d0\\u{200e}1"', "\u05d1\u05d0 \u05dc\u05e9", '\u05d0\\u{200e}1"'],
+    // (a mark stays with the sign it's on)
+    ["/w/\u0663\u0338\u0664", "/w/\u0663\u0664\u0338", , , "\u0663\u0664", "\u0663\u0664"], ["/w/1\u05b0\u05b1", "/w/\u05d0\u05b01", , , "1", "\u05d01"]].entries()) {
+    const id = `cfeed0${String(i).padStart(3, "0")}`;
     reqs = [reqOf(id, {}, { freer: true, requester: { ...lead, mode: "plan", folder: a }, source: { ...builder, agent: "claude", mode: "plan", model: null, effort: null, folder: b, open: null }, tags: ["proj"], summary: false, sensors: null })]; reqs[0].wider = []; changed();
     await until(`!!document.querySelector('${card(id)}')`);
     const w = await ev(`(() => { const c = document.querySelector('${card(id)}'); c.querySelector("details").open = true; return [c.querySelector(".clq-tick small").innerText, c.querySelector("dl").innerText, c.querySelector(".clq-facts").innerText]; })()`);
     ok(`HC-folder-${i}`, w[0].includes(`in ${sb}. @lead: may do: Plan, in ${sa}. `) && w[1].includes(`in ${sa}\n`) && w[1].includes(sb) && w[2].includes(sb), "two folders that look the same: told apart, in the box's words, the facts and Details", w);
+    if (!da) continue;
+    // (by where the browser puts each character; no mark begins a text of its own; and what's copied is the name)
+    const d = await ev(`(() => { const c = document.querySelector('${card(id)}'), all = [c.querySelector(".clq-tick small"), c.querySelector(".clq-facts"), ...c.querySelectorAll("dd")].flatMap((x) => [...x.children]), r = document.createRange();
+      const drawn = all.map((x) => { const l = [], w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT); let loose = false; for (let n; (n = w.nextNode()); ) { loose ||= /^\\p{M}/u.test(n.data); for (let i = 0; i < n.data.length; i++) if (!/\\p{M}/u.test(n.data[i])) { r.setStart(n, i); r.setEnd(n, i + 1); l.push([r.getBoundingClientRect().left, n.data[i]]); } } return loose ? "a mark on its own" : l.sort((x, y) => x[0] - y[0]).map((x) => x[1]).join("").split("/w/")[1]; });
+      const s = getSelection(); s.selectAllChildren([...c.querySelectorAll("dt")].find((x) => x.textContent === "Folder").nextSibling); const copied = s.toString(); s.removeAllRanges(); return { drawn, copied }; })()`);
+    ok(`HC-folder-drawn-${i}`, d.drawn.join("|") === [db, da, db, da, db].join("|") && d.copied === sb, "…each drawn in the order of its name, wherever it's shown, and copied with nothing added", d);
   }
   reqs = [reqOf("c6666eeee", {}, { source: { ...builder, agent: "codex", mode: "read-only/never", held: true, model: null, effort: null, folder: "/w", open: null } })]; changed();
   ok("HC-modes", await seen(`/may do: read only, approvals never/i.test(document.querySelector('${card("c6666eeee")}')?.textContent) && /Held back/.test(document.querySelector('${card("c6666eeee")}').textContent)`), "a mode in the program's own words, and that it's held back", await ev(`document.querySelector('${card("c6666eeee")}')?.textContent`));

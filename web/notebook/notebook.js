@@ -428,6 +428,8 @@ export function createNotebook(root, opts = {}) {
   const locked = () => !!(opts.readOnly || opts.runOnly);
   // (read-only as asked (setReadOnly), or while an edit lock is held (lockEdits))
   let wantReadOnly = !!opts.readOnly, editLocks = 0, lockedBefore = false, reopen = false;
+  // (the numbers of a notebook loaded while it was read-only, still to be stored (load): once it can be edited)
+  let renumberLater = null;
   function applyReadOnly() {
     const ro = wantReadOnly || editLocks > 0, held = editLocks > 0, changed = ro !== !!opts.readOnly;
     if (ro) for (const c of cells()) if (c.blocks?.editor) c.blocks.settle(); // (what an input method has so far: written before the lock)
@@ -445,6 +447,7 @@ export function createNotebook(root, opts = {}) {
     lockedBefore = held;
     dropGestures();
     guard();
+    if (!ro) { const go = renumberLater; renumberLater = null; go?.(); }
     // (the page's own controls of the notebook, its title and settings, follow)
     if (changed) emit("readonly", ro);
   }
@@ -1647,6 +1650,7 @@ export function createNotebook(root, opts = {}) {
       it.setters[c.name] = (i) => { if (i == null) sel.selectedIndex = -1; else sel.value = i; it.values[c.name] = i == null ? null : +i; };
     } else if (c.kind === "button") {
       // (ipywidgets' Button: the value counts the clicks)
+      if (c.manual) it.manual = c.name;
       const b = v.appendChild(h("button", "", { id, textContent: c.text }));
       b.onclick = () => set((it.values[c.name] ?? 0) + 1);
       it.setters[c.name] = (x) => { it.values[c.name] = +x; };
@@ -1860,19 +1864,32 @@ export function createNotebook(root, opts = {}) {
     const revs = Object.keys(values).filter((n) => Number.isInteger(it.ctls[n]?.sbSpec?.rev)).map((n) => [n, it.ctls[n].sbSpec.rev]);
     return revs.length ? { ...values, $rev: Object.fromEntries(revs) } : values;
   }
-  function changed(it, names = [], click = false) {
+  // `clicked`: the values of a click of Run Interact that waited for the run before it
+  function changed(it, names = [], click = false, clicked = null) {
     // (one forgotten (its notebook replaced, the page destroyed, its output replaced) sends nothing more: a change
     // queued while it ran, an upload read after)
     if (interacts.get(it.el?.dataset.key) !== it) {
       it.dirty = false;
+      it.clicks = null;
       for (const w of it.waiters.splice(0)) w(); // (a setInteract waiting on it settles)
       return;
     }
     if (!kernel || it.gen !== generation()) {
       it.out.replaceChildren();
       appendText(it.out, "The interpreter restarted: run this cell again.\n", true);
+      it.clicks = null;
       for (const w of it.waiters.splice(0)) w();
       return;
+    }
+    // Keep the previous output while editing a manual interact. A click
+    // submits all its values together, even on a page sending partial edits.
+    if (it.manual && names.length) {
+      if (!names.includes(it.manual)) {
+        if (!it.busy) for (const w of it.waiters.splice(0)) w();
+        return;
+      }
+      names = Object.keys(it.values);
+      click = true; // (each click is a run of its own: never merged with the next)
     }
     const fb = fallbackOf(kernel);
     let move;
@@ -1899,6 +1916,8 @@ export function createNotebook(root, opts = {}) {
       for (const n of names) it.newer.add(n);
     }
     if (!move && it.busy) {
+      // (a click of Run Interact is never superseded: it waits, with the values as they are now)
+      if (it.manual && click) { (it.clicks ??= []).push(withRevs(it, { ...it.values })); return; }
       it.dirty = true;
       // (a rerun already showing its output is superseded: interrupted, what it still prints dropped, and the
       // latest values run when it has stopped; only where a Stop keeps the interpreter and stops nothing else)
@@ -1956,6 +1975,8 @@ export function createNotebook(root, opts = {}) {
       }
       it.enqueue = null;
       if (it.dirty) { it.dirty = false; return changed(it); }
+      const next = it.clicks?.shift();
+      if (next) return changed(it, [], true, next);
       for (const w of it.waiters.splice(0)) w();
     };
     // (where its output goes now: the buffer until it is shown, then the interact's own output)
@@ -1995,7 +2016,7 @@ export function createNotebook(root, opts = {}) {
         it.buffer = null;
         end(ms);
         // (a Stop: the changes made while it ran are dropped with it)
-        if (info?.interrupted) { it.dirty = false; it.newer = null; }
+        if (info?.interrupted) { it.dirty = false; it.clicks = it.newer = null; }
         // widgets are inputs: the cells reading the ones that changed rerun (not the cell showing them)
         if (info?.names?.length && reactive() && kernel.reactive) {
           const owner = it.out.closest(".cell")?.cell;
@@ -2003,7 +2024,7 @@ export function createNotebook(root, opts = {}) {
         }
         finish(info?.interrupted);
       },
-      stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; it.newer = it.sent = null; finish(true); },
+      stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; it.clicks = it.newer = it.sent = null; finish(true); },
     };
     if (move) {
       const send = ({ values, edit }, start) => {
@@ -2020,7 +2041,7 @@ export function createNotebook(root, opts = {}) {
     }
     it.sent = it.newer;
     it.newer = null;
-    ik.interact(it.iid, withRevs(it, it.values), { ...sink, start() { it.sent = null; sink.start(); } }, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
+    ik.interact(it.iid, clicked ?? withRevs(it, it.values), { ...sink, start() { it.sent = null; sink.start(); } }, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
   }
 
   // ---------------------------------------------------------- running cells
@@ -2090,7 +2111,11 @@ export function createNotebook(root, opts = {}) {
   // A code cell's last run time, kept in the document (for the estimates of
   // stale cells, and the time limit's choices, after a reload): two
   // significant digits, changed only when it changes noticeably (a rerun
-  // taking about as long leaves the document as it was).
+  // taking about as long leaves the document as it was). `cell.timed`: the
+  // code it is of. A cell edited since is saved without it where the page asks
+  // for that (opts.timesOfCode: a notebook that is a file, web/agents/place-notebook.ts),
+  // so the file says whether the code in it was run.
+  const timeOf = (cell) => (opts.timesOfCode && cell.timed !== cell.ta.value ? null : cell.ms ?? null);
   function rememberTime(cell, ms) {
     const r = ms < 10 ? Math.round(ms) : Number(ms.toPrecision(2));
     if (cell.ms == null || Math.abs(r - cell.ms) > Math.max(50, cell.ms / 4)) cell.ms = r;
@@ -2304,7 +2329,7 @@ export function createNotebook(root, opts = {}) {
     // doesn't reach keeps its saved outputs and execution count)
     const grouped = typeof extra?.stopGroup === "string";
     // (the run prompt it had: a reactive cell shows its position instead, setPrompt)
-    const before = cell.position == null ? cell.n.textContent : cell.classicPrompt, ranBefore = cell.ranText;
+    const before = cell.position == null ? cell.n.textContent : cell.classicPrompt, ranBefore = cell.ranText, timedBefore = cell.timed;
     if (!viaWave && !grouped && !keep) clear();
     else if (grouped && before !== "[*]") cell.nBefore = before;
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
@@ -2312,7 +2337,7 @@ export function createNotebook(root, opts = {}) {
     // input that produced this code, even if the editor has changed since submission.
     const registered = scoped && runK.reactive?.registration(cell.id);
     const source = registered?.code === code ? registered.source : code;
-    cell.ranText = source;
+    cell.ranText = cell.timed = source;
     // (a blank cell runs nothing and isn't counted, as in Jupyter: its output cleared, no execution count; not in the
     // reactive notebook or a remote wave, whose runs the engine plans)
     if (!code.trim() && !reactive() && !viaWave) {
@@ -2489,6 +2514,7 @@ export function createNotebook(root, opts = {}) {
         kernel?.ended?.set(cell.id, ending(info));
         if (reactive()) refreshSkipped();
         if (!info?.interrupted) rememberTime(cell, ms);
+        cell.timed = source;
         cell.time.textContent = `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
         if (rFailed(info)) setFailed(cell, true);
         // (a fallback runtime says how the run ended: its stderr is also R's messages and Python's warnings, not errors)
@@ -2524,6 +2550,7 @@ export function createNotebook(root, opts = {}) {
         if (grouped && !cleared) {
           setPrompt(cell, before === "[*]" ? cell.nBefore ?? "[ ]" : before);
           cell.ranText = ranBefore;
+          cell.timed = timedBefore;
           // (GNU R: a cell above it ran again, so its output may be out of date: stale, as done says of the cells below)
           if (runMode === "gnur" && cell.el.isConnected) {
             markStale(cell);
@@ -4403,7 +4430,7 @@ export function createNotebook(root, opts = {}) {
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
             ? { id: c.id, type: "raw", code: textOf(c), ...(c.attachments ? { attachments: c.attachments } : {}) }
-            : { id: c.id, ...(held(c) ? keptResult(c) : resultOf(c)), ...(c.ms != null ? { ms: c.ms } : {}) }),
+            : { id: c.id, ...(held(c) ? keptResult(c) : resultOf(c)), ...(timeOf(c) !== null ? { ms: c.ms } : {}) }),
         ...((metadata) => (metadata ? { metadata } : {}))(c.type === "code" && held(c) ? keptMetadata(c) : c.metadata),
       }))),
     };
@@ -4830,7 +4857,7 @@ export function createNotebook(root, opts = {}) {
       renderMd(cell);
     } else {
       loadOutputs(cell.out, c.outputs);
-      cell.ranText = cell.ta.value;
+      cell.ranText = cell.timed = cell.ta.value;
       if (c.n != null) setPrompt(cell, `[${c.n}]`);
       cell.ms = typeof c.ms === "number" && c.ms >= 0 ? c.ms : null;
       // (and one this interpreter's scheduler left stale while the notebook wasn't shown: a run it stopped then)
@@ -4845,6 +4872,7 @@ export function createNotebook(root, opts = {}) {
     loading = true;
     onScreen = null;
     shown = { synced: null, remoteSeen: 0 }; // (another document: its own)
+    renumberLater = null;
     leftChanged();
     pixels = new PixelBudget();
     const { cells: list, mode: m, rev, baseRev: _b, ...rest } = doc;
@@ -4880,11 +4908,14 @@ export function createNotebook(root, opts = {}) {
       // A local workspace record can predate numbering or contain an unnumbered insertion.
       // Bring it up to date once, like missing ids. A journal must keep the incoming revision
       // intact until an edit, as a whole write may already be based on it.
-      const renumber = source === store && source?.loadRecord && !source.journaled && reactive() && !opts.readOnly &&
+      // (read-only now, as while the page is still opening it: once it no longer is, if it is still the one shown)
+      const renumber = source === store && source?.loadRecord && !source.journaled && reactive() &&
         given.some((c, i) => cellType(c) === "code" && (String(c.n) !== snap.cells[i].n ||
           c.outputs?.some((o) => o.output_type === "execute_result" && o.execution_count !== Number(snap.cells[i].n))));
       // (and a cell's file text that its text no longer is, which an older page kept: out of the stored record too)
-      if ((idsGiven || renumber || fitCells(given) !== given) && store && !store.readOnly) { lastJson = null; schedule(); }
+      const save = () => { if (store && !store.readOnly) { lastJson = null; schedule(); } }, me = shown;
+      if (idsGiven || fitCells(given) !== given || (renumber && !opts.readOnly)) save();
+      else if (renumber) renumberLater = () => { if (shown === me && source === store) save(); };
     }); // after the observer's records for this
     reactiveLoad();
     typed = false; // (another document shown: nothing typed in it yet; one left with saves to make is the page's to ask)
@@ -4961,6 +4992,7 @@ export function createNotebook(root, opts = {}) {
     const place = r.executed?.numbered && c.position == null ? cells().filter((x) => x.type === "code").indexOf(c) + 1 : r.n;
     setPrompt(c, `[${place}]`);
     if (!r.interrupted) rememberTime(c, r.ms);
+    c.timed = c.ta.value;
     freshen(c);
     c.time.textContent = `${r.ms < 10 ? r.ms.toFixed(1) : Math.round(r.ms)} ms`;
     // Another GNU R run or the scheduler may have invalidated this parked result.
@@ -5112,12 +5144,15 @@ export function createNotebook(root, opts = {}) {
       // kept; otherwise the incoming one, unless it has none (cleared by a replacement that says so, `ms: null`, or by a
       // synced copy that no longer has the one both had)
       if (c.type === "code") {
-        const lt = c.ms ?? null, rt = typeof rc.ms === "number" && rc.ms >= 0 ? rc.ms : null;
+        const lt = timeOf(c), rt = typeof rc.ms === "number" && rc.ms >= 0 ? rc.ms : null, code = (rc.code ?? "").replace(/\r\n?/g, "\n");
+        // (the same time on both: of the code there, unless only this side changed it)
+        if (rt !== null && lt === rt && (L === code || b?.code !== rc.code)) c.timed = code;
         if (lt !== rt) {
           if (rt === null && (keepLocal ? b?.ms === lt : rc.ms === null)) c.ms = null;
           else if (rt === null || (b && b.ms === rt)) dirty = true;
           else {
             c.ms = rt;
+            c.timed = code;
             kernel?.reactive?.times.set(c.id, rt);
           }
         }

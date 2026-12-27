@@ -23,7 +23,7 @@ const out = (expr: string) => `import json as _json; print("@@" + _json.dumps(${
 
 // (the modules sage_all's start loads: itself and the base the preparser, ZZ, QQ, polynomials, matrices, the reals and
 // symbolic expressions need; the name index, read on a first use; _sage_shim installed in pyjs)
-const BASE = ["_sage_expr", "_sage_frac", "_sage_integer", "_sage_lang", "_sage_lazy", "_sage_matrix", "_sage_names", "_sage_poly", "_sage_real", "_sage_shim", "sage_all"];
+const BASE = ["_sage_cc", "_sage_expr", "_sage_frac", "_sage_integer", "_sage_lang", "_sage_lazy", "_sage_matrix", "_sage_names", "_sage_poly", "_sage_real", "_sage_shim", "sage_all"];
 
 test("a session starts with sage_all's base only; one use of a name loads its domain (and what that imports), nothing else", () => {
   assert.deepEqual(sage(out(LOADED)), BASE);
@@ -32,6 +32,19 @@ test("a session starts with sage_all's base only; one use of a name loads its do
   assert.deepEqual(after.filter((m) => !BASE.includes(m)), ["_sage_graph", "_sage_graph_search"]);
   const lie: string[] = sage(`C = crystals\n${out(LOADED)}`);
   assert.deepEqual(lie.filter((m) => !BASE.includes(m)), ["_sage_crystals", "_sage_lie"], "and the modules its DEPS name");
+});
+
+test("Magma leaves modular form computations unloaded until first use", () => {
+  // Sage 10.10 for the two expansions. Importing the public names alone is cheap.
+  const result = sage(`import sys
+from _magma import *
+from sage_all import delta_qexp, EtaProduct
+before = "_sage_modforms" in sys.modules
+delta = str(delta_qexp(5))
+after = "_sage_modforms" in sys.modules
+eta = str(EtaProduct(2, {1:24, 2:-24}).qexp(4))
+${out("[before, delta, after, eta]")}`);
+  assert.deepEqual(result, [false, "q - 24*q^2 + 252*q^3 - 1472*q^4 + O(q^5)", true, "q^-1 - 24 + 276*q - 2048*q^2 + O(q^3)"]);
 });
 
 test("free modules load on first use, after ordinary matrix and vector construction", () => {
@@ -166,8 +179,8 @@ ${out(`[a, b, c, d, "Sandpile" in dir(), "Graph" in dir()]`)}`);
 });
 
 test("the library's copies of the session are sessions: an interact input box's and a board check's text use a name not loaded yet", () => {
-  // (lib/_sage_interact.py input_box.convert and lib/_sb_check.py prepare copy __main__'s names: _sage_lazy.session_copy)
-  const r = sage(`from _sage_interact import input_box
+  // (lib/_interact.py input_box.convert and lib/_sb_check.py prepare copy __main__'s names: _sage_lazy.session_copy)
+  const r = sage(`from _interact import input_box
 import _sb_check
 a = int(input_box(3).convert("SymmetricGroup(3).order()"))
 _sb_check.prepare("null")

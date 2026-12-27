@@ -15,7 +15,7 @@
 import { Database } from "bun:sqlite";
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { Change, Core, Repo, Snapshot } from "../../../web/workspace/cloud-core.ts";
+import { partsOf, type Change, type Core, type Repo, type Snapshot } from "../../../web/workspace/cloud-core.ts";
 import { under } from "../files/place.ts";
 import { CACHED } from "./cached.ts";
 import { mergeIndexes, RepoKey } from "./repo-key.ts";
@@ -43,7 +43,7 @@ export function parseHead(b: Uint8Array): Head {
   return { snapshot: h.snapshot, generation: h.generation, host: String(h.host ?? ""), time: Number(h.time) || 0, index: h.index };
 }
 
-export type SaveCode = "gone" | "empty" | "many" | "other-host" | "moved" | "password" | "broken";
+export type SaveCode = "gone" | "empty" | "many" | "other-host" | "moved" | "password" | "broken" | "room";
 export class SaveError extends Error { constructor(readonly code: SaveCode, message: string) { super(message); } }
 
 export type SaveJob = {
@@ -55,7 +55,7 @@ export type SaveJob = {
   /** an empty folder is meant: everything in it was removed on purpose */
   emptied?: boolean;
 };
-export type Saved = { snapshot: string | null; generation: number; time: number; files: number; bytes: number; left: Left; /** files that changed while they were read, or too lately to be sure: look again soon */ again: boolean; /** the folders walked, for the host's watch (null: more than FOLDERS_TOLD) */ folders: string[] | null; steps: number };
+export type Saved = { snapshot: string | null; generation: number; time: number; /** the last version's own time, inside it: each one's is later than that of the one before */ at: number; files: number; bytes: number; left: Left; /** files that changed while they were read, or too lately to be sure: look again soon */ again: boolean; /** the folders walked, for the host's watch (null: more than FOLDERS_TOLD) */ folders: string[] | null; steps: number };
 export type SaveOptions = { store: VolumeStore; core: Core; progress?: (p: { files: number; bytes: number; ofFiles: number; ofBytes: number }) => void; step?: { bytes?: number; files?: number; tied?: number; index?: number; cache?: number }; now?: () => number };
 
 /** (id: walk.ts's; "" in a list made again from HEAD, which doesn't have it) */
@@ -223,14 +223,14 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     let head = read ? parseHead(read.body) : null, etag = read?.etag ?? null;
     if (head && head.host !== job.host) throw new SaveError("other-host", "another host saves there");
     const staged = new Map<string, Uint8Array>();
-    const fetch = async (k: string) => {
+    const fetch = partsOf(async (k: string) => {
       const kept = staged.get(k) ?? cache.get(k);
       if (kept) return kept;
       const r = await store.get(`repo/${k}`);
       if (!r) throw Object.assign(new Error("not there"), { status: 404 });
       cache.put(k, r.body);
       return r.body;
-    };
+    });
     /** `f`, once more without what the cache has if it was damaged */
     const trusted = async <T>(f: () => Promise<T>): Promise<T> => {
       try { return await f(); } catch (e) { if ((e as { kind?: string }).kind !== "CorruptBlob") throw e; cache.clear(); return f(); }
@@ -330,7 +330,7 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
 
     const step = async (deletes: string[], writes: { path: string; bytes: Uint8Array; row: Row; sure: boolean }[]) => {
       const changes: Change[] = [...deletes.map((path) => ({ path, bytes: null, mtime_ms: 0 })), ...writes.map((x) => ({ path: x.path, bytes: x.bytes, mtime_ms: x.row.mtime, mode: x.row.mode }))];
-      const s = await trusted(() => repo.edit(base, changes, fetch, { device: job.host, time_ms: now() }));
+      const s = await trusted(() => repo.edit(base, changes, fetch, { device: job.host, time_ms: base ? Math.max(now(), base.time_ms + 1) : now() }));
       staged.clear();
       for (const b of s.objects) staged.set(b.key, b.bytes);
       const next = await repo.snapshot(s.snapshot, fetch);
@@ -393,6 +393,6 @@ export async function save(job: SaveJob, o: SaveOptions): Promise<Saved> {
     if (!head) await step([], []);
     db.transaction(() => { db.exec("DELETE FROM dirs"); known([...ids].map(([d, id]) => [d, [id]])); known(held); })();
     const sum = db.query("SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS b FROM files").get() as { n: number; b: number };
-    return { snapshot: head!.snapshot, generation: head!.generation, time: now(), files: sum.n, bytes: sum.b, left: w.left, again, folders: folders.length > FOLDERS_TOLD ? null : folders, steps };
+    return { snapshot: head!.snapshot, generation: head!.generation, time: now(), at: base!.time_ms, files: sum.n, bytes: sum.b, left: w.left, again, folders: folders.length > FOLDERS_TOLD ? null : folders, steps };
   } finally { try { cache.trim(); } catch {} db.close(); }
 }

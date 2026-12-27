@@ -61,6 +61,7 @@ other things in it. Installs on the same folder at the same time run one after t
 | `--site URL` | the site whose Agents page the pairing link opens: `https://` and a host, no path (default https://sagebrush.space) |
 | `--origin O` | a page origin (`https://` and a host, no path) that may connect to the host over loopback; repeat it for several (default sagebrush.space's) |
 | `--port N` | the loopback port (default: one the host picks at its first start) |
+| `--direct on\|local\|off` | direct connections with your browsers, beside the relay ([link.md](link.md)): `on` (default); `local`, only over a network both are on; or `off` |
 | `--work W` | the folder the agents work in (default: your home folder) |
 | `--name-host N` | the host's name, as the page shows it (default: the computer's) |
 | `--dir D`, `--name N` | the host's own folder (new, empty, or a host's already; its `bin`, `versions` and `state` can't be links to other folders), and its service's name (for a second host on one computer) |
@@ -157,7 +158,7 @@ browser on that same computer. For a server, or any computer you use over ssh, e
 ## Installing again, over a host already there
 
 Run the same command again, with or without options at its end. What it had stays unless you give it again: `--relay`, `--site`,
-`--origin` (new ones replace all the old), `--port`, `--work`, `--name-host`, `--name` and the update URL. An empty value
+`--origin` (new ones replace all the old), `--port`, `--work`, `--name-host`, `--direct`, `--name` and the update URL. An empty value
 drops one: `--relay=`. If nothing changed, the running host isn't restarted; a new update URL is used from its next check
 on, without one either. Otherwise it restarts as for an upgrade (below): it takes no new messages and its running turns
 end first. While it waits, `install` says for how many turns, and how to stop them (`upgrade --now`) or leave the host as
@@ -267,8 +268,14 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`,
 
 `.github/workflows/host-release.yml` makes a release: started by hand, on master only. The channel says which way.
 **dev** builds one. **stable** never builds: it takes the release dev has now, once people have tried it there, the same
-files byte for byte. Three jobs either way, so the signing key, the bucket's credential and the build's dependencies are
-never in one:
+files byte for byte. The signing key, the bucket's credential and the build's dependencies are never in one job.
+A dev release is built from the commit of master that the person starting it names, in full, so what was tried is what is
+built, whatever has landed since. A job of its own (`release/commit.mjs`; no secret, nothing installed) refuses it first
+unless it's on master's first-parent line, master's own ci run for it succeeded, and it has master's release keys. The
+run's name says the commit to the person who approves the signing. The signer and the publisher are always master's own.
+The manifest names the commit too, and a commit older than the one of dev's present release is refused unless the person
+starting it says that's meant (`older`): what was repaired since would come back. For stable no commit is named. Then
+three jobs:
 1. for dev, **build** (no secret): the four executables (`host/build.ts`, the production keys built in), each named by its version
    (`sagebrush-host-<version>-<platform>`), the release's `install.sh` (`release/install-sh.ts`), and the UNSIGNED
    manifest (`release/manifest.ts`: channel, version, created, valid_until, each executable's sha256 and size, `install.sh`'s
@@ -289,7 +296,8 @@ never in one:
 3. **publish** (the `wasm-publish` environment, which holds the bucket's credential): `release/publish.mjs`, with plain
    Node and nothing installed, checks the signature and every sha256 again, for stable also that dev's folder has these
    same files, then writes `host/<channel>/`, reading each object back. A run that stopped half way is finished by running this
-   job again: for stable too, whatever dev has by then, once the first executable is written.
+   job again: for stable too, whatever dev has by then, once the first executable is written. For dev it's refused if
+   another release was published there since: the commit was checked against the one before, so a new run is started.
 
 A release's folder, `https://get.sagebrush.space/host/<channel>/` (`dev` or `stable`), is the `$B` of "Installing":
 

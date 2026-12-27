@@ -19,7 +19,7 @@ const LOOPBACK = /(^|\.)localhost$|^127(\.\d+){3}$|^\[::1\]$/;
 const mayAsk = (loc: Loc | undefined) => !!loc && !LOOPBACK.test(loc.hostname);
 
 /** Whether `w` dials this device: the host's own port, or a relay on this device, over ws: or wss: (Chrome asks for both). */
-export const onThisDevice = (w: Way) => { if ("port" in w) return true; try { return LOOPBACK.test(new URL(w.relay).hostname); } catch { return false; } };
+export const onThisDevice = (w: Way) => { if ("port" in w) return true; if (!("relay" in w)) return false; try { return LOOPBACK.test(new URL(w.relay).hostname); } catch { return false; } };
 
 export type LoopbackState = PermissionState | undefined;
 /** May this page reach apps on this device? undefined when the browser doesn't say. Reading it never asks the person. */

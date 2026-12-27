@@ -17,7 +17,7 @@ import { OVERLAY, runPage, rowsOf, Halt, type Hidden, type Overlay, type Store }
 import { D11, RW, entriesOf, type EntriesView, type Mapping } from "./sync-rewrite";
 import { VIEW_STORES, applyView, unplacedKeys, type JournalRecord, type ListedWhy } from "./sync-view";
 import { trashedHere } from "./sync-adopt";
-import { capNow, changedOff, notOver, pendingOf, putPending, sendsText, stateOf } from "./sync-pins";
+import { underLease, capNow, changedOff, notOver, pendingOf, putPending, sendsText, stateOf } from "./sync-pins";
 import { ledgerPage } from "./sync-refs";
 import { docKeyPage, type DocKeyVerdict } from "./sync-dockeys";
 import type { Entry, Op, SyncRenamed } from "./api";
@@ -182,12 +182,13 @@ export function idbStore(tx: IDBTransaction, prefix: string, stats?: { reads: nu
 }
 
 /** The preflight of `gen`'s unpublished record: a page of a hidden folder's subtree a transaction, its longest path and
- * depth relative to the folder kept, with the position.  Returns once done. */
-export async function preflightConfirmed(w: Workspace, gen: string) {
+ * depth relative to the folder kept, with the position.  Returns once done.  (`ns`'s sync's, as the page it is for: `underLease`) */
+export async function preflightConfirmed(w: Workspace, gen: string, ns: string) {
   for (;;) {
     const done = await inTx(w.ws, ["syncIndex", META], "readwrite", async (tx) => {
       const meta = tx.objectStore(META), rec = (await req(meta.get(crecordKey(gen)))) as CRecord | undefined;
       if (!rec || rec.published || rec.pre.done) return true;
+      await underLease(meta, ns);
       const pre = { ...rec.pre, max: { ...rec.pre.max } };
       const h = rec.cands[pre.ci];
       if (!h) {
@@ -360,7 +361,7 @@ export async function applyOps(
   w: Workspace,
   ns: string,
   ops: SyncOp[],
-  opts: { after?: number; over?: true; still?: (meta: IDBObjectStore) => Promise<boolean>; prefix?: string; cursorAt?: string; stores?: string[]; end?: (at: number) => number; onPage?: (tx: IDBTransaction, changed: string[], prefix: string, large?: LargeApplied, taken?: SyncOp[], outcomes?: Outcome[]) => Promise<void>; locked?: <T>(f: () => Promise<T>) => Promise<T>; afterLarge?: (gen: string) => Promise<void> } = {},
+  opts: { after?: number; /** the lease's generation, where it is at hand (`underLease`) */ lease?: number; over?: true; still?: (meta: IDBObjectStore) => Promise<boolean>; prefix?: string; cursorAt?: string; stores?: string[]; end?: (at: number) => number; onPage?: (tx: IDBTransaction, changed: string[], prefix: string, large?: LargeApplied, taken?: SyncOp[], outcomes?: Outcome[]) => Promise<void>; locked?: <T>(f: () => Promise<T>) => Promise<T>; afterLarge?: (gen: string) => Promise<void> } = {},
 ): Promise<Applied> {
   const stores = [...new Set(["syncIndex", META, ...(opts.stores ?? [])])];
   let at = 0, pages = 0, carry = 0, cursor = 0;
@@ -386,6 +387,8 @@ export async function applyOps(
       // (and its view's replay ended: known from its marker, for another connection's chain may have done the rewrite)
       if (opts.afterLarge && ((await req(meta.get(markerKey(ns)))) as { gen: string } | undefined)?.gen === prefix) return "replay" as const;
       if (at >= ops.length) return "end" as const;
+      // (asked here, not as the call begins: a move published before is finished whatever the lease says, then this)
+      await underLease(meta, ns, opts.lease);
       const found = { maps: [] as Mapping[] };
       const ready = rec && rec.pre.done && rec.op.seq === ops[at].seq ? { seq: rec.op.seq, hidden: rec.cands, check: boundsCheck(rec, found) } : undefined;
       const page = await runPage(idbStore(tx, prefix), ops.slice(at, Math.min(at + 1000, opts.end?.(at) ?? ops.length)), carry, { chunk: D11.chunk, ready });
@@ -445,7 +448,7 @@ export async function applyOps(
       continue;
     }
     if (step === "preflight") {
-      await preflightConfirmed(w, gen);
+      await preflightConfirmed(w, gen, ns);
       continue;
     }
     if (step === "end") return { applied: at, cursor, pages, changed: changedAll };
