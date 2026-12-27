@@ -50,7 +50,7 @@ export async function publish(h: PublishHost, o: { files: LazyFile[]; title: str
   };
   const keep = async (attempt: string) => { h.setMeta({ share_attempt: attempt }); try { await h.saved(); } catch { throw new Error(NOT_SAVED); } };
   const prev: string | null = h.shown().share_id ?? null;
-  let attempt: string | null = null;
+  let attempt: string | null = null, before = false; // (before: an earlier try of it is recorded, and may have made the share)
   if (prev) void settle(prev);
   else {
     // (kept with the notebook, and saved, before anything is read or sent)
@@ -65,13 +65,14 @@ export async function publish(h: PublishHost, o: { files: LazyFile[]; title: str
     // (one this device sent already comes first: its share may exist)
     const sent = await sentAttempt();
     attempt = sent ?? kept.share_attempt;
+    before = sent !== null;
     if (kept.share_attempt !== attempt) {
       await keep(attempt);
       const again = await record();
       if (again.share_id || again.share_attempt !== attempt) throw new Error(ELSEWHERE);
     } else if (h.shown().share_attempt !== attempt) h.setMeta({ share_attempt: attempt });
   }
-  let committing = false;
+  let committing = false, sending = false;
   /** Just before the request that makes the share: the notebook still has this attempt, and no share; and it's recorded. */
   const beforeCommit = async () => {
     const now = await record();
@@ -84,14 +85,20 @@ export async function publish(h: PublishHost, o: { files: LazyFile[]; title: str
   };
   let r: { id: string; url: string; frozen?: string; version?: string };
   try {
-    r = await uploadCollection({ id: prev, attempt, title: o.title, license: o.license, author: o.author, files: o.files }, progress, { beforeCommit });
+    r = await uploadCollection({ id: prev, attempt, title: o.title, license: o.license, author: o.author, files: o.files }, progress, { beforeCommit, sending: () => { sending = true; } });
   } catch (e) {
     // (not known what became of it (no answer, a 5xx): the attempt sent is the one kept, so a try again gets its share)
     if (committing && !(e instanceof AttemptError) && h.here() && !h.shown().share_id && h.shown().share_attempt !== attempt) {
       h.setMeta({ share_attempt: attempt });
       await h.saved().catch(() => {});
     }
-    if (!(e instanceof AttemptError)) throw e;
+    if (!(e instanceof AttemptError)) {
+      const status = (e as { status?: number })?.status ?? 0, no = status >= 400 && status < 500 && status !== 408;
+      // (the server's plain no: it made nothing, so what was recorded for this try goes)
+      if (no && committing && !before) await h.sent.drop(account, h.ref, attempt!).catch(() => {});
+      // (`unsure`: this try, or one before it, may have reached it all the same)
+      throw (sending && !no) || before ? Object.assign(e instanceof Error ? e : new Error(String(e)), { unsure: true }) : e;
+    }
     // (its share deleted by its owner: the dead link is let go only if this notebook has exactly that one, here and in its
     //  store; nothing more is sent)
     if (e.kind === "gone") {

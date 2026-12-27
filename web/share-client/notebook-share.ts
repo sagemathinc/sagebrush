@@ -211,6 +211,7 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
     fmtSize,
     bounds: () => ({ maxFiles: 10000, maxFileBytes: me?.limits?.max_file_bytes, bytesLeft: me?.limits ? me.limits.storage_bytes - me.usage : undefined }),
     published: () => { const id = h.shown().share_id; return id ? new URL("/s/" + id, location.href).href : null; },
+    unsure: async () => !!me && (await sent.get(me.account_id, h.ref)).tag === "attempt",
     notebook: () => ({ path: file + ".ipynb", data: bytes }),
     prepareNotebook: prepare,
     history: async () => {
