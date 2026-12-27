@@ -340,16 +340,11 @@ def _conv(F, x):
 
 
 def _admit(n, what):
-    """Refuse, before any coefficient list is built, a dense polynomial of more than the
-    exact polynomials' _MAX_DENSE_COEFFS coefficients (the memory guard's error, at 8 bytes a
-    coefficient, a lower bound), as _sage_poly refuses converting one (examples: the
-    ring's __call__).
+    """Refuse, before any coefficient list is built, a dense polynomial of n coefficients that
+    the memory left cannot hold, as _sage_poly does (examples: the ring's __call__).
     """
     import _sage_poly
-    cap = _sage_poly._MAX_DENSE_COEFFS
-    if n > cap:
-        import _memguard
-        raise _memguard.memory_guard(what, n * 8, cap * 8, "one polynomial", fixed=True)
+    _sage_poly._admit_terms(n, what, _sage_poly._EACH_NEW)
 
 
 def _one(B):
@@ -569,32 +564,33 @@ class PolynomialRingInexact:
             3.1415926535897932384626433833*t + 1.0000000000000000000000000000
 
         A polynomial is admitted before its coefficients are built, as _sage_poly's
-        conversion (a fixed limit of 2^20 coefficients)::
+        conversion::
 
             sage: R.<t> = RR[]
             sage: try:  # sagebrush only
-            ....:     R(SR.var('t')^1048577)
+            ....:     R(SR.var('t')^(2^40))
             ....: except MemoryError as e:
-            ....:     print(str(e).splitlines()[1])
-            Converting an expression of degree 1048577 to a dense polynomial needs about 8.4 MB, but Sagebrush has a fixed limit of about 8.3 MB for one polynomial.
+            ....:     print(str(e).splitlines()[1].split(",")[0])
+            Converting an expression of degree 1099511627776 to a dense polynomial needs about 35185 GB
             sage: R(SR.var('t')^2 + 1)
             t^2 + 1.00000000000000
 
         Growing operations are admitted before their coefficients are built: a shift and a power
-        past the bound, and (with the bound lowered to 11 for the example) a product and a square::
+        past the memory, and (with the memory taken for almost none, for the example) a product and a square::
 
             sage: def refused(f):  # sagebrush only
             ....:     try:
             ....:         f()
             ....:     except MemoryError as e:
             ....:         return str(e).splitlines()[1].split(" needs")[0]
-            sage: refused(lambda: t.shift(2^20)), refused(lambda: (t + 1)^(2^20))  # sagebrush only
-            ('Shifting a polynomial of degree 1 by 1048576', 'A power of degree 1048576 of a polynomial')
-            sage: import _sage_poly; cap = _sage_poly._MAX_DENSE_COEFFS; _sage_poly._MAX_DENSE_COEFFS = 11  # sagebrush only
+            sage: refused(lambda: t.shift(2^40)), refused(lambda: (t + 1)^(2^40))  # sagebrush only
+            ('Shifting a polynomial of degree 1 by 1099511627776', 'A power of degree 1099511627776 of a polynomial')
+            sage: import _sage_poly, _capacity; asked, room = _sage_poly._TERMS_ASKED, _capacity.room  # sagebrush only
+            sage: _sage_poly._TERMS_ASKED = 11; _capacity.room = lambda: 100  # sagebrush only
             sage: f, g = t^5 + 1, t^6 + 1  # sagebrush only
             sage: refused(lambda: f*g), refused(lambda: g*g), f*f  # sagebrush only
             ('A product of polynomials of degrees 5 and 6', 'A square of a polynomial of degree 6', t^10 + 2.00000000000000*t^5 + 1.00000000000000)
-            sage: _sage_poly._MAX_DENSE_COEFFS = cap  # sagebrush only
+            sage: _sage_poly._TERMS_ASKED, _capacity.room = asked, room  # sagebrush only
         """
         B = self._base
         if type(x).__name__ == "MPolynomial":

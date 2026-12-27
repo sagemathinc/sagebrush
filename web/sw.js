@@ -1,5 +1,5 @@
 // The service worker of sagebrush.space: the notebook works offline, and
-// installs as an app.  web/build.ts fills in VERSION, SHELL, LAZY, PAGES and DIGESTS.
+// installs as an app.  web/build.ts fills in VERSION, SHELL, LAZY, PAGES, EXTRAS and DIGESTS.
 //
 // The app's own files (SHELL, kept when this script installs; LAZY, kept the
 // first time they are fetched online through it or by "download all": the
@@ -12,7 +12,8 @@
 //
 // PAGES are the site's other pages that work offline, each with its scripts:
 // once one was opened, all of it is kept (keepPage), and offline that is what
-// is served.
+// is served.  EXTRAS are files of theirs that are kept too, if they can be had:
+// the page is whole, and kept, without them.
 //
 // The cache is the origin's storage, which any script of the origin can
 // write.  So a kept copy is used only if it is under this build's exact
@@ -28,6 +29,7 @@ const VERSION = "__VERSION__";
 const SHELL = __SHELL__;
 const LAZY = __LAZY__;
 const PAGES = __PAGES__;
+const EXTRAS = __EXTRAS__;
 const DIGESTS = __DIGESTS__;
 const CACHE = "sagebrush-" + VERSION;
 // (web/stall-fetch.js's bound, given by the build: a client's chunk fetch is given up after this long without data)
@@ -63,7 +65,7 @@ self.addEventListener("install", (ev) => {
       //  the Agents page what every Python cell needs of the library, or its notebooks wouldn't run)
       const older = (await caches.keys()).filter((k) => k.startsWith("sagebrush-") && k !== CACHE);
       for (const [p, files] of pages) {
-        for (const k of older) if (await (await caches.open(k)).match(pageKey(p))) { await keepAll([...files, ...pythonOf(p)], older); break; }
+        for (const k of older) if (await (await caches.open(k)).match(pageKey(p))) { await keepAll([...files, ...pythonOf(p)], older); await keepExtras(p, older); break; }
       }
     } catch (e) {
       if (!had) await caches.delete(CACHE);
@@ -83,7 +85,8 @@ const wanted = new Map(Object.entries(DIGESTS).map(([p, d]) => [new URL(p, scope
 // a page of PAGES (or the script that starts one), by its path -> its files' paths, itself the last: it is there only
 // once they all are
 const pages = new Map(Object.entries(PAGES).map(([p, files]) => [new URL(p, scope).pathname, [...files, p].map((f) => new URL(f, scope).pathname)]));
-const pageFiles = new Set([...pages.values()].flat());
+const extras = new Map(Object.entries(EXTRAS).map(([p, files]) => [new URL(p, scope).pathname, files.map((f) => new URL(f, scope).pathname)]));
+const pageFiles = new Set([...pages.values(), ...extras.values()].flat());
 const pageKey = (p) => new Request(new URL(p, scope));
 const MiB = 1 << 20;
 // (timers are N * timeScale; the test build's hook alone may change it, or the estimate it reads)
@@ -288,6 +291,10 @@ async function fromPage(req, p, ev) {
     if (res.ok && pages.has(p)) ev.waitUntil(keepPage(p));
     return res;
   } catch (e) {
+    // (a page's address without its last "/": sent on to the one with it, as the site does, for what the page asks for
+    //  by a name beside its own)
+    const at = new URL(req.url);
+    if (req.mode === "navigate" && at.pathname + "/" === p) return Response.redirect(p + at.search);
     const ok = await mine();
     if (ok) return ok;
     if (req.mode !== "navigate") throw e;
@@ -301,6 +308,7 @@ const keepPage = (p) => {
   if (!keeping.has(p)) keeping.set(p, offlineSerial(async () => {
     if (navigator.connection?.saveData) return;
     await keepAll(pages.get(p));
+    await keepExtras(p);
     // (the library's: each by itself, the page is whole without them)
     for (const c of pythonOf(p)) await offlineKeep(c, null).catch(() => {});
   }).catch(() => {}).finally(() => keeping.delete(p)));
@@ -310,7 +318,7 @@ const keepPage = (p) => {
 const pythonOf = (p) => (p === new URL("agents/", scope).pathname ? [...lazyChunks].filter((c) => /\/(?:core|mod-pyjs-pretty|mod-display-budget)\.(?:src|pre)\./.test(c)) : []);
 // (read whole and compared before it is put, so a good copy is never lost to a bad one, in any browser; `older`: the
 //  caches of builds before, whose copy is as good if it is the same file)
-async function keepAll(files, older = []) {
+async function keepAll(files, older = [], signal) {
   const cache = await caches.open(CACHE);
   for (const f of files) {
     if (await entryVerified(cache, pageKey(f), f)) continue;
@@ -324,7 +332,7 @@ async function keepAll(files, older = []) {
         bytes = null;
       }
       for (const how of bytes ? [] : ["default", "reload"]) {
-        const res = await fetch(pageKey(f), { cache: how, redirect: "error", credentials: "same-origin" });
+        const res = await fetch(pageKey(f), { cache: how, redirect: "error", credentials: "same-origin", signal });
         if (res.status !== 200) throw new Error(`${f}: HTTP ${res.status}`);
         bytes = await readExact(res.body, w.size, true);
         if (bytes && hex(await crypto.subtle.digest("SHA-256", bytes)) === w.sha256) break;
@@ -334,6 +342,10 @@ async function keepAll(files, older = []) {
       await cache.put(pageKey(f), new Response(bytes, { headers: { "Content-Type": w.headers["Content-Type"] } }));
     } finally { release(); }
   }
+}
+// (each by itself, and not waited for without end: one that can't be had now is asked for again at the page's next visit)
+async function keepExtras(p, older) {
+  for (const f of extras.get(p) ?? []) await keepAll([f], older, AbortSignal.timeout(STALL_LIMIT_MS)).catch(() => {});
 }
 // (a page opened before this script controlled it tells it so)
 self.addEventListener("message", (ev) => {
