@@ -576,7 +576,28 @@ try {
   ok("FV-md-fonts", was.blocks.length > 50 && Object.keys(was.words).length > 60 && !late.length, "a Markdown file with formulas: nothing moves once they're drawn, their fonts slow to come", late.slice(0, 6));
   const asked = await ev(`(() => { const l = performance.getEntriesByType("resource").map((e) => [new URL(e.name).pathname.split("/").at(-1), e.startTime, e.responseEnd]), of = (n) => l.find((e) => e[0] === n); return ["sagebrush-math.js", "katex.min.css", "KaTeX_Main-Regular.woff2", "KaTeX_Math-Italic.woff2", "KaTeX_Size1-Regular.woff2", "KaTeX_Size2-Regular.woff2"].map(of); })()`);
   ok("FV-md-fonts-early", asked.every((e) => e && e[1] < asked[0]?.[2]), "…its styles and fonts asked for with the formulas' script, not after it", asked);
+  // (…the rarer ones too, asked for once a formula has them)
+  await theirs("Real $\\mathbb{R}$ numbers, $\\mathbf{v}$ words.\n\nA $\\mathcal{C}$ curve, $\\mathtt{t}$ typed, $\\mathfrak{g}$ algebra, $\\mathsf{s}$ sans.\n\n$$\\left(\\begin{matrix}1\\\\2\\\\3\\\\4\\end{matrix}\\right)$$\n\nEnd\n");
+  await until(`${shown}.querySelectorAll('.place-view .katex').length === 7`, 10000);
+  const drawn2 = await where(); await ev(`new Promise((r) => setTimeout(r, 1500, true))`);
+  const late2 = moved(drawn2, await where()), faces = await ev(`[...document.fonts].filter((f) => /KaTeX/.test(f.family) && f.status === "loaded").length`);
+  ok("FV-md-fonts-rare", faces >= 9 && "End0" in drawn2.words && !late2.length, "…nor with letters of the rarer fonts (blackboard, bold, script), which come later still", { faces, late2: late2.slice(0, 6) });
   await send("Fetch.disable"); cdp.onmessage = paused;
+  // (what each of these is as it's read, and nothing moved as Edit is pressed and as it's read again)
+  const both = async (t) => {
+    await theirs(t); await until(`/End/.test(${shown}.querySelector('.place-view').lastElementChild?.textContent ?? "")`, 5000); await sleep(200);
+    const a = await where(); await press(toggle); await until(`!!${shown}.querySelector('.me-c')`, 5000); await sleep(200);
+    const b = await where(); await press(toggle); await until(`!!${shown}.querySelector('.place-view')`, 5000); await sleep(200);
+    return { a, off: [...moved(a, b), ...moved(a, await where())] };
+  };
+  await theirs("- [x] <!-- done -->\n- [ ] second\n  - [ ] <!-- inner -->\n\nTasks\n"); await until(`/Tasks/.test(${shown}.textContent)`, 5000); await sleep(200);
+  const boxes = await ev(`[...${shown}.querySelectorAll('.place-view li input')].map((e) => { const r = e.getBoundingClientRect(), l = e.closest("li").getBoundingClientRect(); return [r.top, r.bottom, l.height]; })`);
+  ok("FV-md-task-empty", boxes.length === 3 && boxes.every(([top, , high], i) => high > 20 && (!i || top - boxes[i - 1][0] > 20 && top >= boxes[i - 1][1])), "a task that shows no words has its line: no checkbox over another", boxes);
+  const loose = await both("- [ ] first\n\n- [x] second\n\n  more of it\n\n- [ ] $x$ third\n  - [x] inner\n\n    loose\n\n1. [ ] one\n2. [x] two\n\n- [ ] " + "long".repeat(60) + "\n\nEnd\n");
+  ok("FV-md-tasks", Object.keys(loose.a.words).filter((k) => /^li input/.test(k)).length === 7 && !loose.off.length, "✎ Edit on tasks with room between them: words and checkboxes where they were", loose.off.slice(0, 6));
+  const cells = await both("| Axis | Distance |\n|---:|:---:|\n|short|" + Array(24).fill("long").join(" ") + "|\n| | |\n\n| A | B | C |\n|---|:---:|--:|\n|" + Array(24).fill("long").join(" ") + "|" + Array(30).fill("word").join(" ") + "|x|\n|1||" + "9".repeat(90) + "|\n\nEnd\n");
+  ok("FV-md-tables", "End0" in cells.a.words && !cells.off.length, "✎ Edit on tables whose cells go on in more lines, or have no words: nothing moves", cells.off.slice(0, 6));
+  await theirs(many); await until(`!!${shown}.querySelector('.place-view .katex-display') && !!${shown}.querySelector('.place-view td .katex')`, 10000); await dot(".place-view");
   // (read, Edit, read, at each size of a screen's pixels; 1.1: the browser's zoom at 110%. Each measured as it's painted: a
   //  window of another size has its panes' new widths from its next frame on (layout.ts), and on a busy machine that frame
   //  comes long after the size does, so the text would be measured once at the last window's width and once at its own)
