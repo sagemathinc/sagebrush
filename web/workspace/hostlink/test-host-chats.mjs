@@ -13,7 +13,7 @@ import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, tempHome, until } from "../../../host/test/kit.mjs";
 import { lastExchanges } from "../../agents/chat-clone.ts";
 import { HostChats, inShort, keptList, LIST_KEPT, wokenBy } from "./host-chats.ts";
-import { readSent, writeSent } from "./sent-record.ts";
+import { dropSent, fateOf, keepGoing, notGoing, readSent, shareFate, writeSent } from "./sent-record.ts";
 import { fieldsOf } from "../agent-chat/search.ts";
 import { modelsFrom } from "../../agents/page/runs-on.ts";
 
@@ -31,12 +31,19 @@ const { ok, done } = check("host-chats");
 }
 // ---- messages whose fate isn't known: none with words that are nowhere else is dropped for its age
 {
-  const real = Object.getOwnPropertyDescriptor(globalThis, "localStorage"), m = new Map();
-  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k) } });
+  const real = Object.getOwnPropertyDescriptor(globalThis, "localStorage"), store = new Map();
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, String(v)), removeItem: (k) => void store.delete(k) } });
   const at = Date.now() - 60 * 86_400_000, x = (id, more) => ({ host: "h", chat: "c", id, text: id, at, ...more });
   writeSent([x("waits", { doubt: at, held: at }), x("doubt", { doubt: at }), x("long", { alone: true }), x("box"), x("taken", { taken: true }), x("done", { done: "there" })]);
   const l = readSent().map((y) => y.id).sort().join();
+  // (one on its way: there from the moment it goes, gone if it didn't, settled as its host has it; one that waits stays so)
+  const m = (id) => ({ host: "h", chat: "c2", id, text: id }), its = () => readSent().filter((y) => y.chat === "c2").map((y) => `${y.id}:${y.done ?? (y.held ? "held" : y.doubt ? "doubt" : "box")}`).join();
+  const steps = [];
+  keepGoing(m("a")); keepGoing(m("a")); steps.push(its()); notGoing("a"); steps.push(its());
+  keepGoing(m("b")); shareFate(m("b"), "there"); notGoing("b"); keepGoing(m("b")); steps.push(its(), fateOf("b"));
+  writeSent([...readSent(), { ...m("w"), at: Date.now(), doubt: 1, held: 1 }]); keepGoing(m("w")); notGoing("w"); steps.push(its()); dropSent(["c2"]); steps.push(its());
   if (real) Object.defineProperty(globalThis, "localStorage", real); else delete globalThis.localStorage;
+  ok(JSON.stringify(steps) === JSON.stringify(["a:doubt", "", "b:there", "there", "w:held,b:there", "b:there"]), "a message on its way is in the browser's record till it's known what became of it", steps);
   ok(l === "doubt,long,waits", "messages of two months ago: one that waits, one in doubt and one too long for the box's draft are kept; one in the box, taken back or settled isn't", l);
 }
 const home = tempHome();
