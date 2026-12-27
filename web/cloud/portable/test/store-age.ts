@@ -35,7 +35,7 @@ if (process.argv[2] === "--jobs") {
 const root = process.argv[2];
 if (!root) throw new Error("usage: store-age.ts <run-dir>");
 rmSync(root, { recursive: true, force: true });
-mkdirSync(root, { recursive: true });
+mkdirSync(root, { recursive: true, mode: 0o755 });
 let failures = 0, count = 0;
 const ok = (c: unknown, what: string) => {
   count++;
@@ -71,6 +71,7 @@ async function file(key: string, days: number) {
   b.close();
   open(join(site, "bucket", "index.sqlite"), (d) => d.query("UPDATE objects SET uploaded = ? WHERE key = ?").run(now - days * DAY, new TextEncoder().encode(key)));
 }
+const of = (account: string) => `a/${sha("sagebrush-account\n" + account).slice(0, 32)}/`;
 const there = (key: string) => open(join(site, "bucket", "index.sqlite"), (d) => {
   const r = d.query("SELECT id FROM objects WHERE key = ?").get(new TextEncoder().encode(key)) as { id: string } | null;
   return !!r && existsSync(join(site, "bucket", "data", r.id));
@@ -96,15 +97,27 @@ open(share, (d) => {
   // (an upload on its way, and one that no version uses yet, when it was saved)
   d.query("INSERT INTO reservations (id, account_id, bytes, key, expires) VALUES ('r', 'o', 1, 'a/x/uploading', ?)").run(Math.floor((now - 10 * DAY) / 1000) + 3600);
   d.query("INSERT INTO holdings (account_id, sha256, size, key, created) VALUES ('o', ?, 1, 'a/x/unused', ?)").run(sha("unused"), Math.floor((now - 10 * DAY) / 1000));
+  // (two people who had just asked for all they shared to be deleted: one's is at its files, one's hasn't begun)
+  for (const [who, status] of [["again1", "files"], ["again2", "pending"]]) {
+    d.query("INSERT INTO accounts (account_id, created, deleting) VALUES (?, 1, 1)").run(who);
+    d.query("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?, ?, ?, 'self', ?, ?)").run(who, sha("sagebrush-account\n" + who), who, status, Math.floor((now - 10 * DAY) / 1000));
+  }
+  d.query("INSERT INTO r2_deletes (key, prefix, account_id, purge, created) VALUES (?, 1, 'again1', 'again1', ?)").run(of("again1"), Math.floor((now - 10 * DAY) / 1000));
 });
+for (const who of ["again1", "again2"]) await file(of(who) + "early", 11);
 await file("a/x/uploading", 10);
 await file("a/x/unused", 10);
 setStamp(10);
 keep(saved);
 await file("a/x/shared-later", 5);
+for (const who of ["again1", "again2"]) await file(of(who) + "later", 5);
 await file(`s/${later.slice(0, 32)}/synced-later`, 5);
 open(share, (d) => {
   list(d, "a/x/shared-later", 5);
+  for (const who of ["again1", "again2"]) list(d, of(who) + "later", 5);
+  d.query("DELETE FROM r2_deletes").run();
+  d.query("UPDATE purges SET status = 'done', account_id = NULL").run();
+  d.query("UPDATE accounts SET deleting = NULL").run();
   d.query("INSERT INTO sync_accounts (account_hash, prefix, generation, state, created) VALUES (?, ?, 1, 'active', 1)").run(later, later.slice(0, 32));
   d.query("DELETE FROM reservations").run();
   d.query("DELETE FROM holdings").run();
@@ -112,27 +125,37 @@ open(share, (d) => {
 });
 setStamp(1);
 keep(right);
-const all = ["a/x/early", "a/x/leftover", "a/x/uploading", "a/x/unused", "a/x/shared-later", `s/${deleted.slice(0, 32)}/leftover`, `s/${alive.slice(0, 32)}/unknown`, `s/${"9".repeat(32)}/nobody`, `s/${later.slice(0, 32)}/synced-later`];
+const all = ["a/x/early", "a/x/leftover", "a/x/uploading", "a/x/unused", "a/x/shared-later", of("again1") + "later", of("again2") + "later", `s/${deleted.slice(0, 32)}/leftover`, `s/${alive.slice(0, 32)}/unknown`, `s/${"9".repeat(32)}/nobody`, `s/${later.slice(0, 32)}/synced-later`];
 const gone = () => all.filter((k) => !there(k)).join();
 
 // ---- the older one put back
 putBack(saved);
 const before = checked();
-ok(/^note .*2 of them came after/.test(before), `check says it before the server has started (${before})`);
+ok(/^note .*4 of them came after/.test(before), `check says it before the server has started (${before})`);
 let log = jobs();
 ok(gone() === "", `with an older database the daily jobs remove no file that nothing names (gone: ${gone()})`);
-ok(/older than its files: 2 of them came after/.test(log) && JSON.parse(noted() ?? "{}").files === 2, `the log says it, and the database notes it (${noted()}; ${log.slice(-300)})`);
+ok(/older than its files: 4 of them came after/.test(log) && JSON.parse(noted() ?? "{}").files === 4, `the log says it, and the database notes it (${noted()}; ${log.slice(-300)})`);
+ok(["again1", "again2"].every((w) => !there(of(w) + "early")) && open(share, (d) => (d.query("SELECT count(*) AS n FROM purges WHERE status <> 'done'").get() as { n: number }).n) === 0 && open(share, (d) => (d.query("SELECT count(*) AS n FROM accounts WHERE deleting IS NOT NULL").get() as { n: number }).n) === 0, "a person's own deletion of all they shared, on its way in the older one, ends there: what they had then goes, what they shared later stays");
 const first = noted();
 setStamp(10);
 log = jobs();
 ok(gone() === "" && noted() === first && /older than its files/.test(log) && stampOf() > now, `and so at every later start, though it's stamped again (gone: ${gone()}; ${noted()})`);
 ok(checked().includes(new Date(now - 10 * DAY).toISOString()), `check says after when (${checked()})`);
 
+// (an account deleted for good, by the host: all it has goes, listed or not, whenever it came)
+await file(of("left") + "later", 5);
+open(share, (d) => {
+  d.query("INSERT INTO accounts (account_id, created, deleting) VALUES ('left', 1, 1)").run();
+  d.query("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES ('left', ?, 'left', 'admin', 'pending', ?)").run(sha("sagebrush-account\nleft"), Math.floor((now - 10 * DAY) / 1000));
+});
+jobs();
+ok(noted() === first && !there(of("left") + "later") && gone() === "", `an account's deletion for good takes all it has, with an older database too (gone: ${gone()})`);
+
 // ---- one that was saved before there were stamps: the last thing it recorded counts
 putBack(saved);
 open(share, (d) => d.query("DELETE FROM selfhost_meta WHERE k = 'store_stamp'").run());
 jobs();
-ok(gone() === "" && JSON.parse(noted() ?? "{}").files === 2, `one without a stamp is seen too (gone: ${gone()}; ${noted()})`);
+ok(gone() === "" && JSON.parse(noted() ?? "{}").files === 4, `one without a stamp is seen too (gone: ${gone()}; ${noted()})`);
 
 // ---- the right one back: nothing is noted, and the jobs do their work
 putBack(right);
@@ -146,11 +169,51 @@ await file("a/x/deleting", 0);
 await file("a/y/deleting", 0);
 open(share, (d) => {
   d.query("INSERT INTO r2_deletes (key, created) VALUES ('a/x/deleting', 1)").run();
-  d.query("INSERT INTO r2_deletes (key, prefix, created) VALUES ('a/y/', 1, 1)").run();
+  d.query("INSERT INTO r2_deletes (key, prefix, account_id, purge, created) VALUES ('a/y/', 1, 'gone', 'gone', 1)").run();
+  d.query("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES ('gone', ?, 'gone', 'admin', 'files', 1)").run(sha("sagebrush-account\ngone"));
 });
 setStamp(1);
 jobs();
 ok(noted() === null && !there("a/x/deleting") && !there("a/y/deleting"), `files on their way out go, and nothing is noted (${noted()})`);
+
+// ---- a note stays for good: what mustn't make one on a site that is as it should be
+const clean = (what: string) => { jobs(); ok(noted() === null, `no note ${what} (${noted()})`); };
+const HOUR = 3600, s = Math.floor(now / 1000);
+const reserve = (key: string, ended: number) => open(share, (d) => d.query("INSERT INTO reservations (id, account_id, bytes, key, expires) VALUES (?1, 'o', 1, ?1, ?2)").run(key, s - ended));
+reserve("a/x/slow", 2 * HOUR);
+jobs();
+await file("a/x/slow", 0);
+clean("of an upload that put its file after its reservation had ended, and was cut short then");
+ok(there("a/x/slow"), "that file stays a day");
+open(share, (d) => d.query("UPDATE reservations SET expires = ?").run(s - 25 * HOUR));
+clean("when it goes");
+ok(!there("a/x/slow"), "and then goes, by its own row");
+await file("a/x/new", 0);
+open(share, (d) => list(d, "a/x/new", 0));
+setStamp(-3);
+clean("when the clock was three days ahead, and is right again");
+ok(stampOf() < now + DAY, "and the stamp is right again too");
+await file("a/x/ahead", -3);
+open(share, (d) => list(d, "a/x/ahead", -3));
+clean("of a file that came while the clock was ahead");
+setStamp(-3);
+await file("a/x/back", 3);
+open(share, (d) => list(d, "a/x/back", 3));
+clean("of one that came while the clock was behind");
+// (an upgrade from a release without stamps, with files shared and synced after anything else it recorded)
+await file(`s/${alive.slice(0, 32)}/new`, 0);
+await file(`s/${later.slice(0, 32)}/new`, 0);
+open(share, (d) => { d.query("DELETE FROM selfhost_meta WHERE k = 'store_stamp'").run(); d.query("DELETE FROM versions WHERE created > ?").run(s + HOUR); d.query("UPDATE versions SET created = created - 600").run(); });
+await file("a/x/ahead", 60);
+clean("after an upgrade, of what was shared and synced just before");
+// (a backup of a server that was killed long after its last stamp, restored)
+setStamp(9);
+const backups = join(root, "backups"), key = join(root, "backup-key"), into = join(root, "restored");
+mkdirSync(backups, { mode: 0o755 });
+const steps = [["backup-key", "--data", site, "--out", key], ["backup", "--data", site, "--to", backups], ["restore", "--from", backups, "--latest", "--into", into, "--key", key]].map((a) => run(CLI, ...a));
+ok(steps.every((r) => r.status === 0), `backed up and restored: ${steps.map((r) => r.stderr.slice(-300)).join(" | ")}`);
+const back = run(import.meta.path, "--jobs", into);
+ok(back.status === 0 && !/older than its files/.test(back.stderr), `no note in a restored site (${back.status}; ${back.stderr.slice(-300)})`);
 
 console.log(`${count - failures}/${count} checks passed`);
 process.exit(failures ? 1 : 0);

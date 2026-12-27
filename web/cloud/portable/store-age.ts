@@ -34,11 +34,13 @@ export function storeAhead(db: Database, bucket: string): { after: number; files
   let files = 0;
   if (!index) return { after, files };
   try {
-    const shared = db.query("SELECT 1 FROM holdings WHERE key = ?1 UNION ALL SELECT 1 FROM versions WHERE manifest_key = ?1 UNION ALL SELECT 1 FROM reservations WHERE key = ?1 UNION ALL SELECT 1 FROM r2_deletes WHERE key = ?1 OR (prefix = 1 AND substr(?1, 1, length(key)) = key) LIMIT 1");
+    const shared = db.query("SELECT 1 FROM holdings WHERE key = ?1 UNION ALL SELECT 1 FROM versions WHERE manifest_key = ?1 UNION ALL SELECT 1 FROM reservations WHERE key = ?1 UNION ALL SELECT 1 FROM r2_deletes WHERE key = ?1 LIMIT 1");
+    // (an account's deletion on its way: of its own "delete everything I shared", what came later isn't part)
+    const going = db.query("SELECT 1 FROM r2_deletes d JOIN purges p ON p.account_id = d.account_id AND p.kind <> 'collection' AND p.status <> 'done' WHERE d.prefix = 1 AND substr(?1, 1, length(d.key)) = d.key AND (p.kind = 'admin' OR ?2 < (p.created + 1) * 1000) LIMIT 1");
     const synced = db.query("SELECT 1 FROM sync_accounts WHERE prefix = ? AND state <> 'purged'");
-    for (const r of index.query("SELECT key FROM objects WHERE uploaded > ?").iterate(after) as Iterable<{ key: Uint8Array }>) {
+    for (const r of index.query("SELECT key, uploaded FROM objects WHERE uploaded > ?").iterate(after) as Iterable<{ key: Uint8Array; uploaded: number }>) {
       const key = new TextDecoder().decode(r.key);
-      if (key.startsWith("a/") ? !shared.get(key) : key.startsWith("s/") && !synced.get(key.split("/")[1])) files++;
+      if (key.startsWith("a/") ? !shared.get(key) && !going.get(key, r.uploaded) : key.startsWith("s/") && !synced.get(key.split("/")[1])) files++;
     }
   } finally {
     index.close();

@@ -1863,6 +1863,16 @@ async function runPurge(env: ShareEnv, rid: string): Promise<void> {
 }
 
 /**
+ * With a database that may be older than the files (INVENTORY): the time (ms) before which a file must have come to go
+ * with the account's own "delete everything I shared"; null: whenever it came (an account deleted for good).  Such a
+ * request may have ended long ago, and the account have shared again since.
+ */
+async function askedBefore(db: D1, account: string | null): Promise<number | null> {
+  const p = await db.prepare("SELECT MAX(created) AS t, MAX(kind = 'admin') AS admin FROM purges WHERE account_id = ?1 AND kind <> 'collection' AND status <> 'done'").bind(account).first<{ t: number | null; admin: number | null }>();
+  return p?.admin ? null : ((p?.t ?? 0) + 1) * 1000;
+}
+
+/**
  * Empty the outbox: delete each R2 object (or everything under a prefix,
  * a page at a time), and only then its row.  A prefix is done when it is
  * empty and its account has no upload still running; then its purge is
@@ -1879,14 +1889,28 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
         await db.prepare("DELETE FROM r2_deletes WHERE key = ?1").bind(r.key).run();
         continue;
       }
-      for (let page = 0; page < 10; page++) {
-        const l = await bucket.list({ prefix: r.key, limit: 1000 });
-        if (l.objects.length) await bucket.delete(l.objects.map((o) => o.key));
-        if (!l.truncated && !l.objects.length) break;
+      const until = env.INVENTORY?.held() ? await askedBefore(db, r.account_id) : null;
+      let more: boolean;
+      if (until === null) {
+        for (let page = 0; page < 10; page++) {
+          const l = await bucket.list({ prefix: r.key, limit: 1000 });
+          if (l.objects.length) await bucket.delete(l.objects.map((o) => o.key));
+          if (!l.truncated && !l.objects.length) break;
+        }
+        more = (await bucket.list({ prefix: r.key, limit: 1 })).objects.length > 0;
+      } else {
+        // (what came later stays, and doesn't hold up the end)
+        let cursor: string | undefined, page = 0;
+        do {
+          const l = await bucket.list({ prefix: r.key, limit: 1000, ...(cursor ? { cursor } : {}) });
+          const old = l.objects.filter((o) => new Date(o.uploaded).valueOf() < until);
+          if (old.length) await bucket.delete(old.map((o) => o.key));
+          cursor = l.truncated ? l.cursor : undefined;
+        } while (cursor && ++page < 100);
+        more = !!cursor;
       }
-      const left = await bucket.list({ prefix: r.key, limit: 1 });
       const uploading = r.account_id ? await db.prepare("SELECT 1 AS x FROM reservations WHERE account_id = ?1 AND expires > ?2 LIMIT 1").bind(r.account_id, now()).first() : null;
-      if (left.objects.length || uploading) continue; // (again next time)
+      if (more || uploading) continue; // (again next time)
       // done: every purge of this account (they coalesce) is, but for an account deletion's (kind 'admin') whose sync
       // part isn't: one that hasn't got to its files (its sync part not called yet, or failed: it keeps its lease and is
       // retried when that ends), or, with sync bound, one whose synced data is still being deleted (scheduled runs it
@@ -1969,8 +1993,9 @@ export async function scheduled(env: ShareEnv): Promise<void> {
     await runPurge(env, p.request_id).catch(() => {});
   }
   const held = env.INVENTORY?.held() ?? false;
-  // reservations whose upload ended without its D1 write: the object, if any, is unreferenced
-  for (const r of (await db.prepare("SELECT id, key FROM reservations WHERE expires < ?1 LIMIT 200").bind(t).all<{ id: string; key: string }>()).results) {
+  // reservations whose upload ended without its D1 write: the object, if any, is unreferenced.  (With INVENTORY a day
+  // later: an upload that outlives its reservation puts its file after it, and that file must have its row meanwhile)
+  for (const r of (await db.prepare("SELECT id, key FROM reservations WHERE expires < ?1 LIMIT 200").bind(env.INVENTORY ? t - DAY : t).all<{ id: string; key: string }>()).results) {
     await db.batch([
       ...(held ? [] : [db.prepare("INSERT OR IGNORE INTO r2_deletes (key, created) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM holdings WHERE key = ?1) AND NOT EXISTS (SELECT 1 FROM versions WHERE manifest_key = ?1)").bind(r.key, t)]),
       db.prepare("DELETE FROM reservations WHERE id = ?1").bind(r.id),
