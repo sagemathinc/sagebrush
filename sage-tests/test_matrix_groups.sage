@@ -189,3 +189,7 @@ print([G.exponent() for G in (SL(2,47), SL(2,3), GL(2,9), SL(3,3), GL(3,4), GL(4
 P = [MatrixGroup(G.gens()) for G in (SL(2,4), SL(2,8), SL(2,73), GL(8,2))]
 print([G.is_simple() for G in P[:2]], [G.is_solvable() for G in P[2:]], [G.is_perfect() for G in P[2:]], P[2].exponent())
 print(SL(2,73).is_isomorphic(P[2]), identity_matrix(GF(81),2) in SL(2,GF(9)), GL(2,Zmod(3)).gen(0) in GL(2,3), GL(2,3).gen(0) in GL(2,Zmod(3)))
+def gl2(q, *v): return MatrixGroup([matrix(GF(q),2,2,x) for x in v])
+C = [gl2(127,[3,0,0,27],[1,1,0,1]), gl2(6007,[0,1,1,0],[3,0,0,4005]), gl2(73,[5,0,0,1],[1,1,0,1]), gl2(5051,[1,1,0,1]), gl2(31,[1,1,0,1],[1,0,1,1],[1,0,0,-1])]
+print([(G.order(), G.is_solvable(), G.is_perfect(), G.is_simple()) for G in C])
+print(C[2].is_isomorphic(gl2(73,[1,0,0,11],[1,0,1,1])), C[3].is_isomorphic(gl2(5051,[1,2,0,1])), C[3].is_isomorphic(CyclicPermutationGroup(5051)), GL(4,2).is_isomorphic(AlternatingGroup(8)))

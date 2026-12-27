@@ -1615,11 +1615,39 @@ class _MatrixParent:
             raise TypeError("the other group must be a matrix group or a permutation group")
         if self is other or isinstance(other, _MatrixParent) and self == other:
             return True
-        if self.order() != other.order():
+        if self.order() != other.order() or self.is_abelian() != other.is_abelian():
             return False
-        if isinstance(other, _MatrixParent):
-            other = other._permutations()
-        return self._permutations().is_isomorphic(other)
+        if self.is_abelian():
+            # (cyclic where the exponent, from the generators, is the order)
+            from math import lcm
+            e, f = (lcm(*[int(g.order()) for g in G.gens()]) for G in (self, other))
+            if e != f or e == self.order():
+                return e == f
+        from sage_permgroup import _isomorphic
+        return _isomorphic(self._tables(), other._tables(), self.is_abelian())
+
+    def _tables(self):
+        """The elements and their products, for is_isomorphic."""
+        from sage_permgroup import _ElementTables
+        c, p = self._chain().c, self._chain().c.p
+
+        class Tables(_ElementTables):
+            def times(self, x, g):
+                return _times(x, g, p)
+
+            def invert(self, g):
+                return _inverse(g, p)
+
+            def image(self, i):
+                return self.elements[i]
+
+        gens, chain = [], _Chain(c, [])
+        for g, h in self._pairs():
+            if g not in chain:
+                gens.append(g)
+                chain._extend(0, [(g, h)])
+        _admit("Isomorphism of matrix groups", int(self.order()) * (500 + 80 * len(gens) + 16 * c.size ** 2))
+        return Tables(c.one, gens)
 
     def _all_of(self):
         """GL or SL of this degree and field where the group is all of it, or None."""
@@ -1629,38 +1657,87 @@ class _MatrixParent:
                 return G
         return None
 
+    def _normal_closure(self, elements, gens):
+        """(Generators, chain) of the least group with the elements that gens normalize."""
+        c, p = self._chain().c, self._chain().c.p
+        chain, found = _Chain(c, []), []
+
+        def add(x):
+            if x not in chain:
+                found.append((x, _inverse(x, p)))
+                chain._extend(0, found[-1:])
+
+        for x in elements:
+            add(x)
+        for x, _ in found:
+            for g, h in gens:
+                add(_times(_times(h, x, p), g, p))
+        return found, chain
+
+    def _derived(self, gens):
+        """The commutator subgroup of the group with these generators."""
+        p = self._chain().c.p
+        return self._normal_closure([_times(_times(h, k, p), _times(g, l, p), p)
+                                     for i, (g, h) in enumerate(gens) for l, k in gens[:i]], gens)
+
+    def _pairs(self):
+        flat = self._chain().c.flat
+        return [(flat(g), flat(~g)) for g in self._generators()]
+
     def is_solvable(self):
-        return (self._all_of() or self._permutations()).is_solvable()
+        if self.is_abelian():
+            return True
+        G = self._all_of()
+        if G is not None:
+            return G.is_solvable()
+        gens, order = self._pairs(), int(self.order())
+        while order > 1:
+            gens, chain = self._derived(gens)
+            if chain.order() == order:
+                return False
+            order = chain.order()
+        return True
 
     def is_perfect(self):
-        return (self._all_of() or self._permutations()).is_perfect()
+        if self.is_abelian():
+            return self.order() == 1
+        G = self._all_of()
+        if G is not None:
+            return G.is_perfect()
+        return (all(g.det() == 1 for g in self._generators())
+                and self._derived(self._pairs())[1].order() == self.order())
+
+    def _has_center(self):
+        """Whether an element but the identity commutes with a group that isn't abelian."""
+        from sage_all import matrix, prime_divisors
+        n, K, chain = self._n, self._K, self._chain()
+        q, z = int(K.order()), K.multiplicative_generator()
+        for l in prime_divisors(q - 1):
+            a = z ** ((q - 1) // int(l))
+            if chain.c.flat(self._matrix([a if i == j else 0 for i in range(n) for j in range(n)])) in chain:
+                return True
+        # Where only scalars commute with the generators, that was all of the center.
+        rows = [[(g[i, k] if j == l else K(0)) - (g[l, j] if i == k else K(0)) for k in range(n) for l in range(n)]
+                for g in self._generators() for i in range(n) for j in range(n)]
+        return matrix(K, rows).rank() < n * n - 1 and self.center().order() > 1
 
     def is_simple(self):
         if self.is_abelian():
             from sage_all import is_prime
             return bool(is_prime(self.order()))
-        if not self.is_perfect():
+        G = self._all_of()
+        if G is not None:
+            return G.is_simple()
+        if not self.is_perfect() or self._has_center():
             return False
         try:
-            return (self._all_of() or self._permutations()).is_simple()
+            return self._permutations().is_simple()
         except NotImplementedError:
             # Simple means: every element but the identity generates the group with its conjugates.
-            return all(c.representative().is_one() or self._is_normal_closure(c.representative())
+            flat, order = self._chain().c.flat, self.order()
+            return all(c.representative().is_one()
+                       or self._normal_closure([flat(c.representative().matrix())], self._pairs())[1].order() == order
                        for c in self.conjugacy_classes())
-
-    def _is_normal_closure(self, g):
-        """Whether g and its conjugates generate the group."""
-        gens, order = [g], self.order()
-        H = self.subgroup(gens)
-        for h in gens:
-            for s in self.gens():
-                if H.order() == order:
-                    return True
-                c = ~s * h * s
-                if c not in H:
-                    gens.append(c)
-                    H = self.subgroup(gens)
-        return H.order() == order
 
     def exponent(self):
         """The least e > 0 with g^e = 1 for all g, from all elements if the group isn't all of GL or SL.

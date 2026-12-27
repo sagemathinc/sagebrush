@@ -1025,3 +1025,5 @@ larger groups
 [51888, 12, 240, 312, 1260, 420, 60, 360]
 [True, True] [False, False] [True, True] 194472
 True True True True
+[(16002, True, False, False), (12012, True, False, False), (5256, True, False, False), (5051, True, False, True), (59520, False, False, False)]
+True True True True
