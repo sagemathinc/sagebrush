@@ -1351,7 +1351,7 @@ def plot(f, *args, **options):
             poly = [(x, float(fb(x))) for t, x, _ in good if t not in extra][::-1] + pts
         else:
             ys = [y for _, y in pts]
-            base = 0.0 if fill in (True, "axis") else min(ys) if fill == "min" else max(ys) if fill == "max" else float(fill)
+            base = 0.0 if fill is True or fill == "axis" else min(ys) if fill == "min" else max(ys) if fill == "max" else float(fill)
             poly = [(pts[0][0], base)] + pts + [(pts[-1][0], base)]
         prims.append(Polygon([q[0] for q in poly], [q[1] for q in poly],
                              color=lo["color"] if fillcolor in (None, "automatic") else fillcolor, alpha=fillalpha))

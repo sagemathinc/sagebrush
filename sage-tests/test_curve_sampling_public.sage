@@ -30,3 +30,7 @@ try:
     print(list(plot(lambda t: t, (0,1), **K)[0].xdata))
 except Exception as e:
     print(type(e).__name__, str(e))
+# (fill= a number: the base is that height, also for 1, which equals True in Python)
+for fill in (1, 1.0, 0, 2, -1, True, 'axis', 'min', 'max'):
+    G = plot(x^2, (x, 0, 3), fill=fill, randomize=False, plot_points=3, adaptive_recursion=0)
+    print(fill, [type(p).__name__ for p in G], float(G[0].ydata[0]))

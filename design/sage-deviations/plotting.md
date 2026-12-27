@@ -10,6 +10,7 @@
 - Finding poles and very thin peaks is a matter of sampling, in both programs.
 - Refinement also looks beside the middle of an interval, so a curve isn't taken for flat because its middle lies on the chord. It measures distances in the plane, for circles too.
 - The fill of a single `plot()` has the curve's colour at half opacity; in Sage it is gray, as the fill of parametric and polar curves is in both. Several curves are filled as in Sage, each with a light shade of its own hue, or in gray when `color=` is one colour for all.
+- `fill=` a list or a dictionary is for several curves; for a single one it is a TypeError. Sage fills to the axis there.
 - `linewidth=` is accepted as another name of `thickness=`; in Sage it is an unknown option.
 
 **Graphics arrays and `multi_graphics`**
