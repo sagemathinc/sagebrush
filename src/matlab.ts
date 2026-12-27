@@ -2730,7 +2730,7 @@ class Emitter {
     base = this.onceBase(e.frame, base);
     if (this.classCtx && this.ownIndex) return `_m._cd().paren(${base}, ${this.argList(e.args, scope, false, e.frame)}, ${nargout}${this.ctxArg()})`;
     const list = this.argList(e.args, scope, false, e.frame);
-    return `_m.paren(${base}, ${list}, ${nargout}${f.k === "id" && !this.isVar(f.name, scope) ? freshArg(list) : ""})`;
+    return `_m.paren(${base}, ${list}, ${nargout}${f.k === "id" ? freshArg(list) : ""})`;
   }
 
   /** an index's base as the code that makes it: when an end refers to the index and the
