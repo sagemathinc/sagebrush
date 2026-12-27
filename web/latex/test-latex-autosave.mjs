@@ -240,6 +240,30 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("undo-after-failed-write", !e.saver.failed && e.saver.state.k === "saved" && f.writes === 0, e.saver.state);
 }
 
+// Undo while the previous text is on its way to the file. It still matches the old
+// baseline when the draft fails. A change elsewhere then prevents saving the undo.
+for (const keep of [false, true]) {
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  e.type("mine");
+  const g = e.saver.gen;
+  let finish, writing;
+  if (keep) {
+    f.outside("theirs"); e.page.conflict = e.page.acting = true; e.saver.held();
+  } else {
+    f.hold = new Promise((yes) => { finish = yes; });
+    writing = e.saver.flush();
+  }
+  d.putFail = new Error("full"); e.type("start");
+  if (keep) {
+    await e.saver.flush(); // blur while Keep mine is still running
+    f.outside("mine"); e.page.savedText = f.text; e.page.docRev = f.rev;
+    e.page.conflict = e.page.acting = false; e.saver.settled(g);
+  } else { finish(); await writing; }
+  f.outside("changed again"); e.page.conflict = true; e.saver.held();
+  const safe = await e.saver.settle();
+  check("undo-without-draft-during-" + (keep ? "keep-mine" : "save"), !safe && e.saver.failed && !e.draft() && f.text === "changed again", { safe, state: e.saver.state });
+}
+
 // Undo to the saved file, with no room left for another draft. Reopening must respect the undo.
 {
   const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);

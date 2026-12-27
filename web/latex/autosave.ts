@@ -71,6 +71,9 @@ export class AutoSaver {
   private putting: Promise<boolean> = Promise.resolve(true);
 
   private draftError?: string;
+  // An undo can match the old baseline while an earlier save or Keep mine is
+  // replacing it. Only an acknowledged save makes that edit safe to forget.
+  private savedGen = 0;
 
   constructor(private io: SaverIO, private drafts: DraftStore, readonly id: { fid: string; writerId: string; path: () => string },
     private ui: SaverUI, private timers: Timers, private now: () => number = Date.now) {}
@@ -78,7 +81,7 @@ export class AutoSaver {
   private show(s: SaveState) {
     // A conflict stops the file write. If the browser couldn't keep a copy either, the
     // leave warning is still needed until the file or the next draft is durable.
-    if (s.k === "saved") this.draftError = undefined;
+    if (s.k === "saved") { this.savedGen = this.gen; this.draftError = undefined; }
     if (this.draftError && (s.k === "blocked" || s.k === "readonly" || s.k === "edited")) s = { k: "failed", why: this.draftError };
     this.state = s; if (!this.disposed) this.ui.state(s);
   }
@@ -102,7 +105,7 @@ export class AutoSaver {
     if (!this.writing && !this.ui.blocked() && !this.ui.dirty()) { this.settled(g); return; }
     const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now() };
     const kept = (e: unknown) => {
-      if (g !== this.gen || !this.ui.dirty()) return;
+      if (g !== this.gen || g === this.savedGen) return;
       this.draftError = "this browser couldn't keep a copy of your edits (" + String((e as Error)?.message ?? e).slice(0, 120) + ")";
       this.fail(this.draftError);
     };
@@ -124,8 +127,8 @@ export class AutoSaver {
     if (this.timer !== null) { this.timers.clear(this.timer); this.timer = null; }
     for (;;) {
       if (this.writing) { await this.writing; continue; }
-      if (!this.ui.dirty()) { this.show({ k: "saved" }); return true; }
       if (this.ui.blocked()) { this.show({ k: "blocked" }); return false; }
+      if (!this.ui.dirty()) { this.show({ k: "saved" }); return true; }
       const g = this.gen;
       this.writing = this.writeOnce(g);
       const ok = await this.writing;
