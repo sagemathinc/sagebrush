@@ -63,6 +63,12 @@ const kept = (P) => P.ev(`(async () => {
   return out;
 })()`);
 
+// (the editor, ready to be typed in; a page that opens the file it showed last by itself may draw it anew at first)
+const source = async (P, p, word = "") => {
+  await P.until(`new RegExp(${J(word)}).test(${text(p)}) && !${src(p)}.readOnly && !!${p.win}.document.querySelector(".tex-page[data-view]")`, 30_000);
+  // (it opens as the document alone: its source shown beside it)
+  await P.until(`(() => { const d = ${p.win}.document; if (${src(p)}.getClientRects().length) return true; d.querySelector('.tex-view [data-view="both"]').click(); return false; })()`, 10_000);
+};
 const open = async (P, p, f, word = "first") => {
   await P.send("Page.bringToFront");
   if (p === PLACES.page) await go(P, `/?latex=1&tex=${await A.ev(`${W}.stat(${J("/" + f)}).then((e) => e.fid)`)}`, `!!${src(p)}`);
@@ -72,12 +78,10 @@ const open = async (P, p, f, word = "first") => {
     await P.until(`!!${row(p.place, f)}`, 20_000);
     await P.ev(`(${row(p.place, f)}.click(), 1)`);
   }
-  await P.until(`new RegExp(${J(word)}).test(${text(p)}) && !${src(p)}.readOnly && !!${p.win}.document.querySelector(".tex-page[data-view]")`, 30_000);
-  // (it opens as the document alone: its source shown beside it)
-  await P.until(`(() => { const d = ${p.win}.document; if (${src(p)}.getClientRects().length) return true; d.querySelector('.tex-view [data-view="both"]').click(); return false; })()`, 10_000);
+  await source(P, p, word);
 };
 const keys = async (P, s) => { for (const c of s) { const k = { key: c, windowsVirtualKeyCode: c.toUpperCase().charCodeAt(0) }; await P.send("Input.dispatchKeyEvent", { type: "keyDown", text: c, ...k }); await P.send("Input.dispatchKeyEvent", { type: "keyUp", ...k }); } };
-const caret = (P, p, after) => P.ev(`(() => { const t = ${src(p)}; t.focus(); const i = t.value.indexOf(${J(after)}) + ${after.length}; t.setSelectionRange(i, i); return true; })()`);
+const caret = async (P, p, after) => (await source(P, p), P.ev(`(() => { const t = ${src(p)}; t.focus(); const i = t.value.indexOf(${J(after)}) + ${after.length}; t.setSelectionRange(i, i); return true; })()`));
 const typeIn = async (P, p, f, s = "zqzq") => {
   await open(P, p, f);
   await P.send("Page.bringToFront");
