@@ -287,6 +287,7 @@ fn cancelling() {
         ("binary log loss", 4, Box::new(|f| binary_log_loss(&y, &s, None, Precision::Double, f).map(drop))),
         ("binary brier", 4, Box::new(|f| binary_brier(&y, &s, None, f).map(drop))),
         ("brier", 5, Box::new(|f| brier(&c(4), &s, 4, None, Halve::No, f).map(drop))),
+        ("rows off", 4, Box::new(|f| rows_off(&s, 4, None, Precision::Double, f).map(drop))),
         ("dcg", 11, Box::new(|f| dcg(&w, &s, 4, None, Ties::Average, None, f).map(drop))),
         ("ndcg, one row", 56, Box::new(|f| ndcg(&w, &s, n, None, Ties::Average, None, f).map(drop))),
         ("top k", 4, Box::new(|f| top_k(&c(4), &s, 4, 2, Ties::Last, None, f).map(drop))),

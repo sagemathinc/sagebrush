@@ -365,7 +365,7 @@ export const GENERATED = {
         "0d3aee62cdf29befbaa8ae944223661267dcac57a3a6897fb822581080cfba34",
 
       "scripts/algos-archive.mjs":
-        "cd0b1e823dd7db81257f761fa355089b9dd18b9b00badfc9764019ff4ca16047",
+        "78fc92118ef1dd0f670f302a2c5e2a7159ab3710f4bc6a121633457cf67f3ed0",
 
       "scripts/ascii-source.mjs":
         "9734fb2acf90c9e4424e5d9b034533fe6068247f9ddce420b55932d56269ddf0",
@@ -377,16 +377,16 @@ export const GENERATED = {
         "147c4fa164bf8b76e1be83f4ce48caf720dfbc1b2bae6419c929e771038f7536",
 
       "scripts/check-no-server-imports.mjs":
-        "5195b9c9ea7cff3ef994ac435e8af0eaea66b32ac9c64966d41d10d56a8df60a",
+        "e08133841cc70b3de0f5bf03753e9b9a12f67f920b8eddfe7d10ec22e43b3581",
 
       "scripts/cli-sidecar.mjs":
-        "33b5c7e2260da1241f981514ea982b10171b346cabab208f48c5d5dd8f672ef4",
+        "8a28b6339b292b068ddb2d5f3cd577e6d9f774858bbda44b8a1d3dfd0f90b83f",
 
       "scripts/examples-lib.mjs":
         "cf7ddb9772d3607d30327e31270474b37c0d0b266adb30fc6784125ddaf4df32",
 
       "scripts/lazy-lib.mjs":
-        "47edbb99c6474fa0f27191d80d01c585a6412a5f52eb002c2df6c8157ad632d8",
+        "062bd7cd6933b2e37c05a0e5692fc5427c1b3f78c519ec2738414bd975066c8c",
 
       "scripts/packages.mjs":
         "ce6c19776746fd2095f805bd3f9272d2f0b02db7df5fbac055af2d3baf761ede",

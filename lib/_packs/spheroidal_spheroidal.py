@@ -86,16 +86,20 @@ def ufunc(f, args, kw, loop):
     if not nin <= len(args) <= nin + nout:
         raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (name, nin, nin + nout, len(args)))
     subok = np._check_subok(kw.pop("subok", True))
-    out, where = kw.pop("out", None), kw.pop("where", True)
+    where = kw.pop("where", True)
+    if len(args) > nin:
+        if "out" in kw:
+            raise TypeError("cannot specify 'out' as both a positional and keyword argument")
+        if any(a is Ellipsis for a in args[nin:]):
+            raise TypeError("out=... is only allowed as a keyword argument.")
+        args, kw["out"] = args[:nin], args[nin:] + (None,) * (nin + nout - len(args))
+    out = kw.pop("out", (None,) * nout)
     for k in kw:
         if k in ("casting", "order", "dtype", "signature"):
             raise NotImplementedError("scipy.special.%s: keyword argument %s is not supported in Sagebrush" % (name, k))
         raise TypeError("%s() got an unexpected keyword argument '%s'" % (name, k))
-    if len(args) > nin:
-        if out is not None:
-            raise TypeError("cannot specify 'out' as both a positional and keyword argument")
-        args, out = args[:nin], args[nin:] + (None,) * (nin + nout - len(args))
-    if out is None:
+    scalar = out is not Ellipsis  # (out=... asks for arrays)
+    if not scalar:
         out = (None,) * nout
     elif type(out) is not tuple:
         if nout > 1:
@@ -103,32 +107,29 @@ def ufunc(f, args, kw, loop):
         out = (out,)
     elif len(out) != nout:
         raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
+    if any(a is Ellipsis for a in out):
+        raise TypeError("must use `...` as `out=...` and not per-operand/in a tuple")
     if any(a is not None and not isinstance(a, np.ndarray) for a in out):
         raise TypeError("return arrays must be of ArrayType")
+    # (every one of them, before the first is written)
+    np._out_writeable(out)
     c, arrs = loop(name, args, False)
     # (a Python integer beside booleans is NumPy's integer)
     if any(type(x) is int for x in args) and all(a.dtype.kind == "b" for x, a in zip(args, arrs) if type(x) not in (int, float)):
         c = "d"
-    mask = None
-    shapes = [a.shape for a in arrs]
+    for i, a in enumerate(out):
+        if a is not None and not np.can_cast(np.dtype(c), a.dtype, "same_kind"):
+            raise np._UFuncTypeError("Cannot cast ufunc '%s' output%s from %r to %r with casting rule 'same_kind'"
+                                     % (name, " %d" % (nin + i) if nout > 1 else "", np.dtype(c), a.dtype))
+    mask = None if where is True else np._where_mask(None, where, None)
+    # (an array given for the results takes part in the broadcast, but isn't stretched)
+    shapes = [a.shape for a in (*arrs, *out, mask) if a is not None]
     try:
         shape = np.broadcast_shapes(*shapes)
-        np.broadcast_shapes(*shapes, *(a.shape for a in out if a is not None))
     except ValueError:
-        shapes += [a.shape for a in out if a is not None]
         raise ValueError("operands could not be broadcast together with shapes %s " % " ".join(str(x).replace(", ", ",") for x in shapes)) from None
-    if where is not True:
-        mask = np.asarray(where)
-        if mask.dtype != bool:
-            raise TypeError("Cannot cast array data from %r to dtype('bool') according to the rule 'safe'" % mask.dtype)
-        shape = np.broadcast_shapes(shape, mask.shape)
     for a in out:
-        if a is None:
-            continue
-        if not np.can_cast(np.dtype(c), a.dtype, "same_kind"):
-            raise TypeError("Cannot cast ufunc '%s' output from %r to %r with casting rule 'same_kind'" % (name, np.dtype(c), a.dtype))
-        shape = np.broadcast_shapes(shape, a.shape)
-        if shape != a.shape:
+        if a is not None and a.shape != shape:
             raise ValueError("non-broadcastable output operand with shape %s doesn't match the broadcast shape %s"
                              % tuple(str(x).replace(", ", ",") for x in (a.shape, shape)))
     size = 1
@@ -152,7 +153,7 @@ def ufunc(f, args, kw, loop):
                 into[mask] = a[mask]
             results.append(into)
         else:
-            results.append(np._ufunc_result(f, args, a, subok, index=i))
+            results.append(np._ufunc_result(f, args, a, subok, scalar, i))
     return results[0] if nout == 1 else tuple(results)
 
 

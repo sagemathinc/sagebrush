@@ -54,6 +54,11 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
  },
+ "engine/algo-windows-roll-moments/src/slide.rs :: mean :: Ok(if n <= MAX_ROWS { x.round(n, 1) } else { x.total::<Xd>().div_f64(n as f64).to_f64() } + 0.0) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "engine/algo-windows-roll-moments/src/slide.rs :: rolling :: let job = Job { cols: &cols, start, end, poll: Poll::new(cancel, o.max_work) }; #0": {
   "class": "none",
   "owner": "the packs' kernels",

@@ -228,6 +228,8 @@ function add(pack, area, name) {
   for (const d of [to, checked]) if (existsSync(d)) throw new Error(`${relative(root, d)} is there already`);
   const libName = (toml) => (field((/^\[lib\]/m.test(toml) ? toml.slice(toml.search(/^\[lib\]/m)).split(/\n\[/)[0] : ""), "name") ?? field(toml.slice(toml.search(/^\[package\]/m)), "name")).replaceAll("-", "_");
   const hasCheck = existsSync(join(pack, "check/Cargo.toml")) && existsSync(join(pack, "check/src/lib.rs"));
+  // (only src and tests are copied)
+  if (!existsSync(join(pack, "src/lib.rs"))) throw new Error(`${pack}: its library is not src/lib.rs`);
   const manifest = (toml, name, lib) => {
     // [package] and [lib] as they are but for the package's name; its check crate beside it; the workspace's lints
     const every = toml.split(/^(?=\[)/m), kept = (t) => /^\[(package|lib|dependencies|dev-dependencies|features)\]/.test(t);

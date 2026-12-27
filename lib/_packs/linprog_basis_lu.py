@@ -9,11 +9,12 @@ import _algos
 _TOO_LARGE = -11
 
 
-def solve(starts, rows, values, b, trans):
+def solve(starts, rows, values, b, trans, any_pivot=False):
     """The solution of A x = b, or of A' x = b if `trans`, for A by columns and b of shape (n,) or (n, k).
 
-    None where the kernel gives none: a pivot that is exactly 0, a number that isn't finite, a residual that stays
-    too large, or no memory.  Its caller decides then."""
+    None where the kernel gives none: a pivot that is 0 or can be all rounding, a number that isn't finite, a residual that
+    stays too large, or no memory.  Its caller decides then.  any_pivot: only an exact 0 is no pivot, for a matrix that is known not
+    to be singular."""
     n, nnz = len(starts) - 1, len(values)
     rhs = np.ascontiguousarray(b.T, dtype=np.float64)
     if not (np.isfinite(values).all() and np.isfinite(rhs).all()):
@@ -27,7 +28,7 @@ def solve(starts, rows, values, b, trans):
     refused = False
     while True:
         try:
-            got = _algos.call("linprog", "basis-lu", arrays, (n, 1 if b.ndim == 1 else b.shape[1], bool(trans), entries))
+            got = _algos.call("linprog", "basis-lu", arrays, (n, 1 if b.ndim == 1 else b.shape[1], bool(trans), entries, bool(any_pivot)))
         except MemoryError:
             # (only the first guess may have been too much)
             if refused or entries == least:

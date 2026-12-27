@@ -4,9 +4,10 @@ Ported from QUADPACK (public domain) via SciPy 1.18.1's C translation
 scipy/integrate/__quadpack.c and wrapper _quadpack_py.py (BSD-3-Clause,
 see NOTICE.md). Imported by quad only when a weight is requested.
 
-The integrals are computed by a compiled kernel (_packs/transforms_oscillatory_weighted.py), which is right where
-QUADPACK isn't in the cases listed in engine/algo-transforms-oscillatory-weighted/SPEC.md. The rules below are for when the
-kernel can't be loaded (no connection), and for NaN and infinite parameters.
+The integrals over a finite range are computed by a compiled kernel (_packs/transforms_oscillatory_weighted.py), which is
+right where QUADPACK isn't in the cases listed in engine/algo-transforms-oscillatory-weighted/SPEC.md. The rules below are
+for when the kernel can't be loaded (no connection), for NaN and infinite parameters, and for an infinite range (_qawfe),
+which is QUADPACK's own procedure with its estimates and warnings.
 """
 import math
 import warnings
@@ -572,15 +573,11 @@ def weighted(f, a, b, epsabs, epsrel, limit, weight, wvar, wopts, maxp1, limlst,
             limlst = _workspace_int(limlst)
             if limlst < 3:
                 raise ValueError("Cycle limit limlst must be >=3.")
-            side, below = _kernel(), a == -math.inf
-            r = side and side.fourier(f, b if below else a, below, omega, sine, epsabs, limit, limlst, full_output)
-            if not r:
-                if below:
-                    original = f
-                    f = lambda x: -original(-x) if sine else original(-x)
-                    a = -b
-                r = _qawfe(f, a, omega, sine, epsabs, limit, maxp1, limlst)
-            val, err, neval, ier, lst, values, errors, codes = r
+            if a == -math.inf:
+                original = f
+                f = lambda x: -original(-x) if sine else original(-x)
+                a = -b
+            val, err, neval, ier, lst, values, errors, codes = _qawfe(f, a, omega, sine, epsabs, limit, maxp1, limlst)
             out = (-val if flip else val, err)
             if full_output:
                 info = {"neval": neval, "lst": lst, "rslst": np.array(values), "erlst": np.array(errors),

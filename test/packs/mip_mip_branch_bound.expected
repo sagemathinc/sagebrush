@@ -63,3 +63,48 @@ sizes True
 refused after the start: 0
 too large, refused before its entries are looked for: True 1.0
 far True
+no whole solution, halves 2 False True
+no whole solution, free 2 False True
+no whole solution, tenths 2 False True
+no whole solution, tenths of two 2 False True
+no whole solution, thirds 2 False True
+no whole solution, sevenths 2 False True
+no whole solution, whole 2 False True
+no whole solution, a range 2 False True
+no whole solution, two together 2 False True
+no whole solution, beside an unbounded variable 2 False True
+no whole solution, 0 or 1 .. 2 2 False True
+whole solution 0 1.0 [1.0, 0.0]
+whole solution 0 3.0 [3.0, 0.0]
+whole solution 0 2.0 [2.0, 0.0]
+no whole solution, one fixed by its bounds 2 False True
+no whole solution, one fixed by an equation 2 False True
+no whole solution, fixed one by one 2 False True
+no whole solution, an integer at a half 2 False True
+no whole solution, the same number twice 2 False True
+no whole solution, a whole number between 2 False True
+whole solution, one fixed 0 1.25 [1.0, 0.0, 0.25]
+whole solution, the same number twice 0 3.5 [1.0, 1.0, 0.5]
+harmonic 0 1.0
+no whole solution, a row and its negative 2 False True
+no whole solution, a row and a multiple 2 False True
+no whole solution, an equation as two 2 False True
+no whole solution, in tenths 2 False True
+no whole solution, three of them 2 False True
+no whole solution, one value each 2 False True
+no whole solution, beside a fixed variable 2 False True
+no whole solution, two equations as four 2 False True
+whole solution of two 0 3.0 [3.0, 0.0]
+whole solution of two 0 1.0 [1.0, 0.0]
+whole solution of two 0 1.0 [1.0, 0.0]
+a point of two rows 0 True True
+a point of two rows 0 True True
+beside a row without sides 0 True
+no costs, one equation 0 True True True 0.0
+no costs, two rows 0 True True True 0.0
+no costs, far away 0 True True True 0.0
+no costs, far below 0 True True True 0.0
+no whole solution, no costs, none at all 2 False True
+no whole solution, no costs, none in integers 2 False True
+no costs, node_limit 0 True True
+no costs, node_limit 1 True True

@@ -129,6 +129,10 @@ test("a str subclass's re template with its own __getitem__ and a backslash: Not
   assert.equal(run("import re\nclass T(str):\n    def __getitem__(self, i): return 'Y'\ntry:\n    re.match('a', 'a').expand(T('lit'))\nexcept NotImplementedError:\n    print('refused')"), "refused");
 });
 
+test("struct.iter_unpack holds a bytearray as a memoryview does: a re-size meanwhile is accepted, and one that takes its items away refused at the next", () => {
+  assert.equal(run("import struct\nb = bytearray(b'ab')\nit = struct.iter_unpack('B', b)\nb.append(33)\nprint(list(it), bytes(b))"), "[(97,), (98,)] b'ab!'");
+  assert.equal(run("import struct\nb = bytearray(b'abcd')\nit = struct.iter_unpack('B', b)\nprint(next(it))\ndel b[1:]\ntry: print(next(it))\nexcept BufferError: print('BufferError')"), "(97,)\nBufferError");
+});
 test("a memoryview never pins a bytearray's size: held views and with blocks alike; an abandoned generator's block too; a view shrunk under is refused", () => {
   assert.equal(run("b = bytearray(b'ab')\nv = memoryview(b)\ndel b[::2]\nprint(bytes(b))"), "b'b'");
   assert.equal(run("b = bytearray(b'ab')\nwith memoryview(b) as m:\n    del b[::2]\nprint(bytes(b))"), "b'b'");
@@ -314,6 +318,18 @@ test("NumPy and pandas: more values nearer to the exact one", () => {
   for (const [ours, reference, exact] of near) assert.ok(Math.abs(ours - exact) < Math.abs(reference - exact));
 });
 
+test("NumPy: a polynomial beside a NumPy integer, and scalars NumPy refuses; Boolean weights of a histogram", () => {
+  const out = run([
+    "import math, numpy as np",
+    "print(repr(np.int64(3) - np.poly1d([1, 2])), repr(3 - np.poly1d([1, 2])))", // NumPy: array([2, 1]) first
+    "print(math.trunc(np.float32(1.5)), round(np.bool_(True)))", // NumPy: TypeError each
+    "try: np.sqrt(2**64)\nexcept TypeError as e: print(e)", // as NumPy: an array of objects
+    "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
+    "print(plt.hist([0, 0], bins=1, weights=[True, True])[0].tolist())", // Matplotlib: [1.0]
+  ].join("\n"));
+  assert.equal(out, "poly1d([-1,  1]) poly1d([-1,  1])\n1 1\nloop of ufunc does not support argument 0 of type int which has no callable sqrt method\n[2.0]");
+});
+
 test("NumPy, pandas and Matplotlib: answers the definition decides, or that depend on the reference's CPU", () => {
   const out = run(PANDAS + [
     "print(np.fft.irfft(np.array([7+0j])[:0], n=4).tolist(), np.fft.irfft(np.array([9+0j])[:0], n=4).tolist())",
@@ -405,4 +421,52 @@ test("sin and cos give the float nearest to the exact value, also where glibc an
     "0.25785003253266964 True", "0.25785003253266964 True",
     "-0.2160964679907942 True", "-0.2160964679907942 True", "-0.19200394107242127 True",
   ]);
+});
+
+test("Matplotlib: an axis shared after bars were drawn keeps their categories; lines alone are placed anew", () => {
+  const out = run([
+    "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
+    "at = lambda l: [float(v) for v in l.get_xdata(orig=False)] if hasattr(l, 'get_xdata') else [float(p.get_x() + p.get_width()/2) for p in l]",
+    "def show(f, *ls):",
+    "    f.canvas.draw(); print([at(l) for l in ls], *[''.join(t.get_text() for t in x.get_xticklabels()) for x in f.axes])",
+    "f, (a, b) = plt.subplots(1, 2); r = a.bar(['A','B'], [1,2]); b.sharex(a); show(f, r, b.bar(['B','C'], [3,4]))",
+    "f, (a, b) = plt.subplots(1, 2); r = a.bar(['A','B'], [1,2]); b.sharex(a); show(f, r, b.plot(['C','B'], [3,4])[0])",
+    "f, (a, b) = plt.subplots(1, 2, sharex=True); r = b.bar(['A','B'], [1,2]); a.clear(); show(f, r, a.bar(['C','D'], [1,2]))",
+    "f, (a, b) = plt.subplots(1, 2); r = a.plot(['A','B'], [1,2])[0]; s = b.plot(['B','C'], [1,2])[0]; b.sharex(a); show(f, r, s)",
+    "f, (a, b) = plt.subplots(1, 2); r = a.plot(['A','B'], [1,2])[0]; s = b.bar(['B','C'], [1,2]); b.sharex(a); show(f, r, s)",
+  ].join("\n"));
+  // (Matplotlib: [0, 1] and [0, 1] each time, the ticks BC, CB, CD, AB, AB)
+  assert.equal(out, [
+    "[[0.0, 1.0], [1.0, 2.0]] ABC ABC",
+    "[[0.0, 1.0], [2.0, 1.0]] ABC ABC",
+    "[[0.0, 1.0], [2.0, 3.0]] ABCD ABCD",
+    "[[0.0, 1.0], [1.0, 2.0]] ABC ABC",
+    "[[2.0, 0.0], [0.0, 1.0]] BCA BCA",
+  ].join("\n"));
+});
+
+test("Matplotlib: an axis shared after a layout or a draw: automatic limits hold the lines placed anew, limits set by hand stay", () => {
+  const out = run([
+    "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
+    "at = lambda l, c: [float(v) for v in getattr(l, 'get_%sdata' % c)(orig=False)]",
+    "def show(tag, c, ls, *axs):",
+    "    axs[0].figure.canvas.draw(); print(tag, [at(l, c) for l in ls], *sorted({tuple(round(float(v), 3) for v in getattr(x, 'get_%slim' % c)()) for x in axs}))",
+    "for k, before in enumerate((lambda f: None, lambda f: f.tight_layout(), lambda f: f.canvas.draw())):",
+    "    f, (a, b) = plt.subplots(1, 2); l, = a.plot(['A','B'], [1,2]); b.bar(['C','D'], [3,4]); before(f); b.sharex(a); show('bar', 'x', [l], a, b)",
+    "    f, (a, b) = plt.subplots(1, 2); l, = a.plot(['A','B'], [1,2]); m, = b.plot(['C','D'], [3,4]); before(f); b.sharex(a); show('two', 'x', [l, m], a, b)",
+    "    f, (a, b) = plt.subplots(1, 2); l, = a.plot([1,2], ['A','B']); b.barh(['C','D'], [3,4]); before(f); b.sharey(a); show('sharey', 'y', [l], a, b)",
+    "    f, ax = plt.subplots(1, 3); ls = [x.plot(list(s), [1,2])[0] for x, s in zip(ax, ('AB', 'CD', 'EA'))]; before(f); ax[1].sharex(ax[0]); before(f); ax[2].sharex(ax[1]); show('three', 'x', ls, *ax)",
+    "    f, (a, b) = plt.subplots(1, 2); t = a.twinx(); l, = a.plot(['A','B'], [1,2]); n, = t.plot(['Q','B'], [5,6]); m, = b.plot(['C','D'], [3,4]); before(f); b.sharex(a); show('twinx', 'x', [l, n, m], a, b, t)",
+    "    f, (a, b) = plt.subplots(1, 2); l, = a.plot(['A','B'], [1,2]); a.set_xlim(-2, 7); m, = b.plot(['C','D'], [3,4]); before(f); b.sharex(a); show('set', 'x', [l, m], a, b)",
+    "    plt.close('all')",
+  ].join("\n"));
+  const rows = [
+    "bar [[2.0, 3.0]] (-0.57, 3.17)",
+    "two [[0.0, 1.0], [2.0, 3.0]] (-0.15, 3.15)",
+    "sharey [[2.0, 3.0]] (-0.57, 3.17)",
+    "three [[0.0, 1.0], [2.0, 3.0], [4.0, 0.0]] (-0.2, 4.2)",
+    "twinx [[0.0, 1.0], [2.0, 1.0], [3.0, 4.0]] (-0.2, 4.2)",
+    "set [[0.0, 1.0], [2.0, 3.0]] (-2.0, 7.0)",
+  ];
+  assert.equal(out, [...rows, ...rows, ...rows].join("\n"));
 });

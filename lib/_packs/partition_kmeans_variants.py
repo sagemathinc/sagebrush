@@ -27,7 +27,7 @@ _ERRORS = {-10: "the shapes of the points, the centres and the weights don't fit
            -21: "picks must have min(k, half the batch's length) different positions for each batch",
            -24: "the problem is too large for the arithmetic"}
 
-MiniBatch = namedtuple("MiniBatch", "labels inertia centers counts steps stop smoothed replaced")
+MiniBatch = namedtuple("MiniBatch", "labels inertia centers counts steps stop smoothed replaced since")
 _Bisecting = namedtuple("Bisecting", "labels inertia centers inertias sizes splits tree")
 _BATCH_STOPS = "batches", "tol", "no improvement"
 _STOPS = "fixed", "tol", "max_iter", "rounding"
@@ -113,23 +113,26 @@ def _done(r):
     return r
 
 
-def mini_batch(X, centers, batches, *, weights=None, counts=None, picks=None, tol=0.0, max_no_improvement=10,
-               reassignment_ratio=0.01, weighted_steps=True):
+def mini_batch(X, centers, batches, *, weights=None, counts=None, since=None, picks=None, tol=0.0,
+               max_no_improvement=10, reassignment_ratio=0.01, weighted_steps=True):
     """Mini-batch k-means of the rows of X from the given centres.
 
     batches: for each step the numbers of its rows; a row may come more than once.  picks: for each batch
     min(len(centers), len(batch) // 2) different positions in it, whose rows replace centres lighter than
-    reassignment_ratio times the heaviest; needed unless reassignment_ratio is 0.  counts: the weights the centres have
-    already, to go on from an earlier result.  tol is relative to the mean variance of X's columns; 0 turns that rule off.
+    reassignment_ratio times the heaviest; needed unless reassignment_ratio is 0.  counts and since: the weights the
+    centres have already, and the rows gone by since light centres were last looked for, both of an earlier result, to go on
+    from its centers; since is needed with counts unless reassignment_ratio is 0 (0: none).  The rules for stopping, tol and
+    max_no_improvement, begin anew.  tol is relative to the mean variance of X's columns; 0 turns that rule off.
     max_no_improvement: stop after so many steps without a new least smoothed inertia, or None.  weighted_steps=False
     gives each row of a batch the weight 1, for batches drawn by weight, as MiniBatchKMeans.fit does; True is
     MiniBatchKMeans.partial_fit.
 
     Returns labels, inertia, centers, counts, steps, stop ("batches", "tol", "no improvement"), smoothed (the smoothed inertia of the
-    batches, None before the second step) and replaced (how many times a centre was).
+    batches, None before the second step), replaced (how many times a centre was) and since.
 
     Unlike scikit-learn: with tol > 0 and all points equal it stops at the second step; of equally light centres the first
-    are replaced; a reassignment_ratio above 1 is an error."""
+    are replaced; a reassignment_ratio above 1 is an error; since counts the rows of each batch, where partial_fit counts as many
+    for each as the first one had."""
     X = _points(X)
     centers = _centers(centers, X)
     n, k = len(X), len(centers)
@@ -149,15 +152,21 @@ def mini_batch(X, centers, batches, *, weights=None, counts=None, picks=None, to
         places, held = _lists(picks, "picks")
         if held.tolist() != np.minimum(k, lengths // 2).tolist():
             raise ValueError(_ERRORS[-21])
+    if counts is None:
+        if since:
+            raise ValueError("since goes with counts, those of the same earlier result")
+    elif since is None and ratio > 0:
+        raise ValueError("counts need since, of the same earlier result, unless reassignment_ratio is 0")
+    since = _count(since or 0, 0, "since")
     patience = -1 if max_no_improvement is None else _count(max_no_improvement, 0, "max_no_improvement")
     # arrays and numbers: engine/algos-partition/src/kmeans_variants.rs, MINI_BATCH
-    labels, found, held, (inertia, steps, stop, smoothed, replaced) = _done(_algos.call(
+    labels, found, held, (inertia, steps, stop, smoothed, replaced, since) = _done(_algos.call(
         "partition", "mini_batch",
         (X, _row(weights, n, "weights"), centers, _row(counts, k, "counts"), rows, np.cumsum(lengths).astype(np.uint32), places),
-        (*X.shape, k, _tol(tol), patience, ratio, bool(weighted_steps))))
+        (*X.shape, k, _tol(tol), patience, ratio, bool(weighted_steps), since)))
     steps = int(steps)
     return MiniBatch(labels.astype(np.int32), float(inertia), found, held, steps, _BATCH_STOPS[int(stop)],
-                     float(smoothed) if steps > 1 else None, int(replaced))
+                     float(smoothed) if steps > 1 else None, int(replaced), int(since))
 
 
 def bisecting(X, n_clusters, draws, *, weights=None, strategy="biggest_inertia", trials=1, max_iter=300, tol=0.0,

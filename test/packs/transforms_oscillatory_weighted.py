@@ -4,6 +4,7 @@
 import math, warnings
 import numpy as np
 from scipy.integrate import quad
+from scipy.special import j0, j1
 
 inf = math.inf
 
@@ -61,6 +62,47 @@ try:
 except IndexError as x:
     print("IndexError", x)
 
+print("an infinite range: QUADPACK's own procedure, as SciPy")
+
+
+def ray(name, f, w, k, exact, digits=9, **kw):
+    """The value as SciPy's, whether it is right (`exact`: closed forms and mpmath), and the warnings."""
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        r = quad(f, 0, inf, weight=k, wvar=w, **kw)
+    print(name, k, w, "%.*g" % (digits, r[0]) if exact or abs(r[0]) > 1.5e-8 else "about 0", abs(r[0] - exact) <= 1.5e-8, [str(z.message).split("\n")[0] for z in seen])
+
+
+# f is flat and then falls: a cycle says nothing about where
+fermi, edge, butter = lambda m: lambda x: 1 / (1 + math.exp(min(x - m, 700))), lambda m: lambda x: math.exp(-max(x - m, 0) ** 2), lambda m: lambda x: 1 / (1 + (x / m) ** 16)
+for name, f, rows in (
+        ("Fermi", fermi, ((10, .5, "sin", 1.61274355624801), (10, .8, "cos", .5068915595294185), (30, .5, "cos", .8877332272258428), (30, .8, "sin", 1.032686385683744),
+                          (30, 2, "cos", -.003576504461142625), (70, .5, "sin", 3.233665383395181), (70, 2, "sin", .502321051436286))),
+        ("Gaussian edge", edge, ((10, .8, "sin", 2.126659448397614), (10, 3, "cos", .1081880129935906), (30, .5, "cos", .5121458172522857), (30, .8, "sin", .1885704779114244),
+                                 (30, 2, "sin", .3643568023639573), (70, 2, "sin", .8120496642951803), (70, 3, "sin", .2931279295300696))),
+        ("Butterworth", butter, ((10, .5, "sin", 1.487030649546397), (10, 2, "cos", .06505469459743943), (30, .5, "cos", .4541863786172953), (30, .8, "sin", 1.23119865674241),
+                                 (70, .5, "sin", 2.029749450583197)))):
+    for m, w, k, exact in rows:
+        ray(f"{name} {m}", f(m), w, k, exact, 7)
+# Bessel functions, slower and faster than the weight
+for J, p, w, k, exact in ((j0, .6341, .46565, "sin", 0), (j0, .6341, .46565, "cos", (.6341 ** 2 - .46565 ** 2) ** -.5), (j0, .5, 2, "sin", 3.75 ** -.5), (j0, .5, 2, "cos", 0), (j0, 3, 1, "cos", 8 ** -.5),
+                          (j1, .5, 2, "cos", -(2 * 3.75 ** -.5 - 1) / .5), (j1, 3, 1, "sin", 1 / 3 / 8 ** .5), (j1, 3, 1, "cos", 1 / 3)):
+    # (faster than the weight, it ends with a warning, and the digits after the second are those of J's last bits)
+    ray(f"{J.__name__} {p}", lambda x: J(p * x), w, k, exact, 2 if p > w > .5 else 6)
+# an f that oscillates itself, a signal that ends, a chirp (wrong with a warning), narrow peaks
+ray("cos 7.5", lambda x: math.cos(7.5 * x) / (1 + x), .5, "cos", .0164903152596896, 5)
+ray("cos 4", lambda x: math.cos(4 * x) / (1 + x), 1, "cos", .0565588709185, 7)
+ray("a signal that ends", lambda x: math.cos(7 * x) / (1 + x) if x < 80 else 0, 1, "cos", .01952816796130119, 8, limlst=10)
+ray("sin x / x", lambda x: math.sin(.8633 * x) / x if x else .8633, .9943, "cos", 0, 3, epsabs=1e-5)
+ray("e^-x cos", lambda x: math.exp(-.0893 * x) * math.cos(1.4698 * x), 2.0325, "sin", 1.0094142278, limlst=20)
+for w, exact in ((6.5, .3416714452343761), (7, None), (8, None), (10, None)):
+    ray("chirp", lambda x: math.exp(-x / 100) * math.cos(x * x / 100), w, "cos", exact or math.inf, 4)
+ray("peak at 10", lambda x: math.exp(-((x - 10) / .05) ** 2), .157, "sin", .08862129916882433)
+ray("peak at 20", lambda x: math.exp(-((x - 20) / .1) ** 2), .3, "cos", .1 * math.pi ** .5 * math.exp(-.0009 / 4) * math.cos(6))
+# wrong without a warning, there and here (SPEC.md): omega 0 from 1, and an f that lives in a small part of a cycle
+row("omega 0 from 1", e, 1, inf, weight="cos", wvar=0)
+row("small omega", e, 0, inf, digits=4, weight="cos", wvar=1e-4)
+
 print("right, where SciPy isn't")
 SciPy = quad.__module__ != "scipy.integrate"  # (its own is scipy.integrate._quadpack_py)
 
@@ -70,8 +112,6 @@ def right(name, f, a, b, exact, tol, **kw):
     print(name, "%.6g" % exact if SciPy or abs(r[0] - exact) <= tol else r)
 
 
-right("omega 0 from 1", e, 1, inf, math.exp(-1), 1e-12, weight="cos", wvar=0)
-right("small omega", e, 0, inf, 1 / (1 + 1e-8), 1e-8, weight="cos", wvar=1e-4)
 right("few moments", e, 0, 1, (1 + math.exp(-1) * (50 * math.sin(50) - math.cos(50))) / 2501, 1e-12,
       weight="cos", wvar=50, maxp1=1, epsabs=1e-13)
 right("singular system", math.exp, -1, 1, (lambda w: (math.e * (math.cos(w) + w * math.sin(w)) - math.exp(-1) * (math.cos(w) - w * math.sin(w))) / (1 + w * w))(20.826932956962388), 1e-13,
@@ -96,17 +136,17 @@ if not SciPy:
 
     def rough(x):
         calls[0] += 1
-        return x * 1e6 % 1. if b == 1 else math.exp(-x) * (x * 1e6 % 1.)
+        return x * 1e6 % 1.
 
     # (the lists double: just over a power of 2 they have the most room to spare, and only a long one is more than what
     # every call gets)
     for w, v, b, limit in [("cos", 30, 1, 16400), ("cauchy", .3, 1, 2), ("cauchy", .3, 1, 70), ("alg", (.5, .2), 1, 260), ("alg-log", (300, 0), 1, 130),
-                           ("cauchy", .3, 1, 130), ("sin", 1e15, 1, 260), ("cos", .001, inf, 30), ("cos", 0, inf, 130)]:
+                           ("cauchy", .3, 1, 130), ("sin", 1e15, 1, 260)]:
         for bound in (2, None):
             _skltree._test_bound(None if bound is None else bound << 20)
             calls[0] = 0
             try:
-                i = quad(rough, 0, b, weight=w, wvar=v, limit=limit, limlst=3, epsabs=1e-13 if b == inf else 0, epsrel=1.2e-14, full_output=1)[2]
+                i = quad(rough, 0, b, weight=w, wvar=v, limit=limit, epsabs=0, epsrel=1.2e-14, full_output=1)[2]
                 full += i.get("last") == limit
             except MemoryError:
                 late += calls[0] > 0

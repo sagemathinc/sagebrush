@@ -32,6 +32,9 @@ TypeError ufunc 'hyp2f1' not supported for the input types, and the in
 TypeError ufunc 'hyp2f1' not supported for the input types, and the in
 TypeError hyp2f1() takes from 4 to 5 positional arguments but 3 were g
 ValueError operands could not be broadcast together with shapes () () (
+complex64 inf,0
+complex128 6.4e+07,3.52e+08 0.948874,0.183244
+complex64 0.992453,0.0308629 1.01922,0
 Sagebrush only
 43 complex values, off: [] together as alone: True
 a second pass: True

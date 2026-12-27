@@ -253,7 +253,15 @@ def main():
             print("no error")
         except m.MatlabError as e:
             print(e)
-    m._warn_ids["optim:quadprog:HessianNotSym"] = "off"
+    # fewer bounds than variables: the others have none, with a warning, however H and the bounds are stored
+    sparse = lambda v: m._B["sparse"].f(1, value(v))
+    for tag, make in (("full", value), ("sparse", sparse)):
+        for lb, ub in (([0, 0], None), (None, [1, 2]), (None, [[1, 2]]), ([-4], [-2, 3])):
+            m._lastwarn[:] = ["", ""]
+            x = quadprog(make([[1, 0, 0], [0, 1, 0], [0, 0, 1]]), [1, 1, 1] if ub is None else [-5, -5, -5], None, None, None, None,
+                         None if lb is None else make(lb), None if ub is None else make(ub), nargout=1)
+            print("short bounds,", tag, text(x), "|", *m._lastwarn)
+    m._warn_ids["Sagebrush:quadprog:notSymmetric"] = "off"
     show("not symmetric", [[1, -1.5], [-0.5, 2]], f, A, b)
     print(m._lastwarn[:2])
 

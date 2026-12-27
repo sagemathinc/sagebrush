@@ -108,7 +108,7 @@ def _doubles(n, k):
         d = a - b
         finite = d * np.floor(np.log2(np.maximum(b, 1))) < 1024
         steps = np.where(finite, np.minimum(b, d) * d, 0)
-        if key.size and int(steps.sum()) > _STEP * int(a[finite].max()) * int(b[finite].max()):
+        if finite.any() and int(steps.sum()) > _STEP * int(a[finite].max()) * int(b[finite].max()):
             pairs = [(int(x), int(y)) for x, y, f in zip(a, b, finite) if f]
             found = _integers(pairs)
             got = np.full(key.size, math.inf)

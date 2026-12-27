@@ -149,7 +149,8 @@ _EXIT_MODES = {-1: "Gradient evaluation required (g & a)",
 
 
 def _dense(a):
-    return a.toarray() if hasattr(a, "toarray") else a
+    # (as float64 first: two entries at one place, 100 + 100, are -56 in int8)
+    return a.astype(np.float64).toarray() if hasattr(a, "toarray") else a
 
 
 def new_constraint_to_old(con, x0):
@@ -230,7 +231,7 @@ def at_fixed(constraints, x0):
             over = np.maximum(lb - v, 0) + np.maximum(v - ub, 0)
         # (a violation that is NaN counts, as NumPy's sum in SciPy lets it)
         if np.sum(over):
-            worst = max(worst, np.max(over))
+            worst = max(worst, np.nanmax(over)) if np.nanmax(over, initial=0) > 0 else worst or np.nan
     return worst
 
 
@@ -391,14 +392,12 @@ _FOUND = ("\nLocal minimum found that satisfies the constraints.\n\nOptimization
 _POSSIBLE = ("\nLocal minimum possible. Constraints satisfied.\n\nfmincon stopped because the size of the current step is less than"
              "\nthe value of the step size tolerance and constraints are \nsatisfied to within the value of the constraint "
              "tolerance.\n\n<stopping criteria details>\n")
-_NO_POINT = ("\nConverged to an infeasible point.\n\nfmincon stopped because the size of the current step is less than\nthe value of "
-             "the step size tolerance but constraints are not\nsatisfied to within the value of the constraint tolerance.\n\n"
-             "<stopping criteria details>\n")
-_EARLY = "\nSolver stopped prematurely.\n\nfmincon stopped because it exceeded the %s limit.\n\n<stopping criteria details>\n"
-_NO_END = ("\nProblem appears unbounded.\n\nfmincon stopped because the objective function value is less than\nthe value of the "
-           "objective function limit and constraints \nare satisfied to within the value of the constraint tolerance.\n\n"
-           "<stopping criteria details>\n")
-_CROSSED = "\nNo feasible solution found.\n\nfmincon stopped because a lower bound exceeds the corresponding upper bound.\n\n"
+_NO_POINT = ("\nConverged to an infeasible point.\n\nfmincon found no step that brings the constraints closer to being satisfied. "
+             "There may be\na feasible point that can be reached from another start.\n\n")
+_EARLY = "\nSolver stopped prematurely.\n\nfmincon used up the %s it was allowed.\n\n"
+_NO_END = ("\nProblem appears unbounded.\n\nThe objective function falls below -1e20 at points that satisfy the constraints.\n\n")
+_CROSSED = ("\nNo feasible point.\n\nA lower bound exceeds its upper bound, or a bound is infinite on the wrong side: x is x0, as it was "
+            "given.\n\n")
 
 
 def _last(fun):
@@ -523,14 +522,15 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
         raise M._err("fmincon: Beq must be finite, and B must not be -Inf.")
 
     def bound(v, other, what):
-        return np.full(n, other) if none(v) else O._bound(real(v, what), n, other, what)
+        # (the elements column by column, as x has them)
+        return np.full(n, other) if none(v) else O._fill_bound(real(v, what).T.reshape(-1), n, other, what)
     lo, hi = bound(lb, -np.inf, "lb"), bound(ub, np.inf, "ub")
     con = None if none(nonlcon) else O._fun(nonlcon, "fmincon")
 
     d = O._options(options, "fmincon")
     display, algorithm = O._display(d), M._text(d["Algorithm"]) if M._istext(d["Algorithm"]) else ""
     if algorithm not in ("interior-point", "sqp", "sqp-legacy", "active-set", "trust-region-reflective"):
-        raise M._err("Invalid value for OPTIONS parameter Algorithm.")
+        raise M._err("fmincon: Algorithm must be 'interior-point', 'sqp', 'sqp-legacy', 'active-set' or 'trust-region-reflective'.")
     opt, tol = O._num(d, "OptimalityTolerance"), O._num(d, "ConstraintTolerance")
     maxit, maxfev = O._num(d, "MaxIterations"), O._num(d, "MaxFunctionEvaluations", n)
     if algorithm != "interior-point":
@@ -540,7 +540,7 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
         raise M._err("fmincon: the tolerances and limits in OPTIONS must be nonnegative numbers.")
     kind = M._text(d["FiniteDifferenceType"]) if M._istext(d["FiniteDifferenceType"]) else ""
     if kind not in ("forward", "central"):
-        raise M._err("Invalid value for OPTIONS parameter FiniteDifferenceType.")
+        raise M._err("fmincon: FiniteDifferenceType must be 'forward' or 'central'.")
     own_g, own_J = O._flag(d, "SpecifyObjectiveGradient"), O._flag(d, "SpecifyConstraintGradient") or con is None
     central, count, sizes = kind == "central", O._Counter(), None
 
@@ -566,13 +566,13 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
         """the k outputs, two or more, of a function of the caller's; an anonymous function has as many as its expression gives"""
         r = M._call(g, [O._shaped(x, shape)], k)
         if not isinstance(r, (list, tuple)) or len(r) < k:
-            raise M._err("Too many output arguments.", "MATLAB:TooManyOutputs")
+            raise M._err("Too many output arguments.")
         return r[:k]
 
     @_last
     def value(x):
         count.n += 1
-        return O._scalar_obj(M._call(f, [O._shaped(x, shape)], 1))
+        return O._scalar_obj(M._call(f, [O._shaped(x, shape)], 1), "fmincon")
 
     @_last
     def nonlinear(x):
@@ -629,12 +629,13 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
     cl = np.concatenate([np.full(mi, -np.inf), be, np.full(mc, -np.inf), np.zeros(mq)])
     cu = np.concatenate([bi, be, np.zeros(mc + mq)])
     if not np.all(np.isfinite(start)):
-        raise M._err("Constraint function is undefined at initial point. Fmincon cannot continue.")
+        raise M._err("fmincon: the constraints are not all finite at x0 (moved into its bounds).")
     if not np.isfinite(value(x)):
-        raise M._err("Objective function is undefined at initial point. Fmincon cannot continue.")
+        raise M._err("fmincon: the objective function is not finite at x0 (moved into its bounds).")
 
     def violation(c):
-        return max(float(np.max(cl - c, initial=0.0)), float(np.max(c - cu, initial=0.0)))
+        # (NaN if one of them is: max of Python's numbers can pass over it)
+        return float(np.max(np.concatenate([cl - c, c - cu]), initial=0.0))
 
     def finer():
         nonlocal central
@@ -678,7 +679,7 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
     elif status == _UNBOUNDED:
         flag, message = -3.0, _NO_END
     elif enough or status == _ITERATIONS:
-        flag, message = 0.0, _EARLY % ("function evaluation" if enough else "iteration")
+        flag, message = 0.0, _EARLY % ("function evaluations (MaxFunctionEvaluations)" if enough else "iterations (MaxIterations)")
     elif off <= tol:
         flag, message = 2.0, _POSSIBLE
     else:

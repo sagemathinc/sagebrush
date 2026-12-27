@@ -180,3 +180,65 @@ if side is not None:
 print("too large, refused before its entries are looked for:", said, round(solved().fun, 9))
 # 0 or at least 2, without an upper bound, and more than 1e5 needed (SciPy calls this infeasible)
 print("far", side is None or milp([1], integrality=2, bounds=(2, INF), constraints=([[1]], 3e6, INF)).x[0] == 3e6)
+
+# Equations between integer variables that no integers solve: branching alone would never end on them
+def end(name, *args, **kw):
+    s = milp(*args, options={"time_limit": 20}, **kw)
+    print("no whole solution,", name, s.status, s.success, s.x is None)
+
+
+free = (-INF, INF)
+for name, a, b, bounds in (("halves", [.5, -.5], .25, None), ("free", [.5, -.5], .25, free), ("tenths", [.1, -.1], .05, None), ("tenths of two", [.3, -.6], .1, None),
+                           ("thirds", [1 / 3, -1 / 3], 1 / 6, None), ("sevenths", [1 / 7, -3 / 7], 1 / 14, None), ("whole", [6, -9], 5, None)):
+    end(name, [1, 1], integrality=1, bounds=bounds, constraints=([a], b, b))
+end("a range", [0, 0], integrality=1, constraints=([[.3, -.3]], .1, .2))
+end("two together", [0, 0, 0], integrality=1, bounds=free, constraints=([[1, 1, 1], [1, -2, 4]], [0, 1], [0, 1]))
+end("beside an unbounded variable", [-1, -1, 0], integrality=1, constraints=([[.5, -.5, 0], [0, 0, 1]], [.25, 0], [.25, 1]))
+end("0 or 1 .. 2", [0, -1], integrality=[2, 0], bounds=([1, 0], [2, INF]), constraints=([[1, 0]], .5, .5))
+for a, b in (([.5, -.5], .5), ([.3, -.6], .9), ([1 / 7, -3 / 7], 2 / 7)):
+    s = milp([1, 2], integrality=1, constraints=([a], b, b))
+    print("whole solution", s.status, num(s.fun), s.x.round(6).tolist())
+# variables that their bounds or an equation fix, and others that aren't integers, hide such an equation
+inf = np.inf
+end("one fixed by its bounds", [0, 0, 0], integrality=1, bounds=(0, [inf, inf, 0]), constraints=([[.5, -.5, .25]], .25, .25))
+end("one fixed by an equation", [0, 0, 0], integrality=[1, 1, 0], constraints=([[.5, -.5, 1], [0, 0, 1]], [.25, 0], [.25, 0]))
+end("fixed one by one", [0] * 4, integrality=[1, 1, 0, 0], constraints=([[.5, -.5, 1, 0], [0, 0, 1, -2], [0, 0, 0, 3]], [1.25, 0, 1.5], [1.25, 0, 1.5]))
+end("an integer at a half", [0, 0], integrality=[1, 0], constraints=([[2, 0], [1, 1]], [1, -inf], [1, 9]))
+end("the same number twice", [0, 0, 0], integrality=[1, 1, 0], constraints=([[1, -1, 1], [2, 4, 1]], [.5, 0], [.5, 0]))
+end("a whole number between", [0, 0, 1], integrality=[1, 1, 0], bounds=(0, [inf, inf, .5]), constraints=([[2, -2, 1], [0, 0, 1]], [1.5, .5], [1.5, .5]))
+for name, a, b, whole in (("one fixed", [[.5, -.5, 1], [0, 0, 1]], [.75, .25], [1, 1, 0]), ("the same number twice", [[1, -1, 1], [2, 4, 1]], [.5, 6.5], [1, 1, 0])):
+    s = milp([1, 2, 1], integrality=whole, constraints=(a, b, b))
+    print("whole solution,", name, s.status, num(s.fun), s.x.round(6).tolist())
+# 800 fractions whose common denominator has 300 digits
+s = milp(np.ones(800), integrality=1, bounds=(0, 1), constraints=([[1 / i for i in range(1, 801)]], 1., 1.))
+print("harmonic", s.status, num(s.fun))
+# two inequalities that are one row with two sides, or an equation
+for name, a, b, whole in (("a row and its negative", [[.5, -.5], [-.5, .5]], [.4, -.1], 1), ("a row and a multiple", [[.3, -.6], [-1, 2]], [.2, -1 / 3], 1),
+                          ("an equation as two", [[1, -2, 2], [-.5, 1, -1]], [.5, -.25], 1), ("in tenths", [[.3, -.9], [-.1, .3]], [.2, -.05], 1),
+                          ("three of them", [[.5, -.5], [.5, -.5], [-1, 1]], [7, .4, -.2], 1),
+                          ("one value each", [[1.5, -1.5, .5], [.5, .5, -.5], [-1.5, 1.5, -.5], [-1, -1, 1]], [-.5, .05, .6, .5], 1),
+                          ("beside a fixed variable", [[.5, -.5, 1], [-.5, .5, 0], [0, 0, 1], [0, 0, -1]], [.9, -.1, .5, -.5], [1, 1, 0]),
+                          ("two equations as four", [[1, -1, 1], [-1, 1, -1], [2, 4, 1], [-2, -4, -1]], [.5, -.5, 0, 0], [1, 1, 0])):
+    end(name, [1] * len(a[0]), integrality=whole, constraints=(a, -INF, b))
+for a, b in (([[.3, -.6], [-.1, .2]], [.9, -.3]), ([[.5, -.5], [-.5, .5]], [.6, -.1]), ([[.5, -.5], [-1, 1]], [1.2, -.8])):
+    s = milp([1, 2], integrality=1, constraints=(a, -INF, b))
+    print("whole solution of two", s.status, num(s.fun), s.x.round(6).tolist())
+# (as two rows these kept the search from finding a point)
+for a, b in (([[-4, 8, 12, 8], [2, -4, -6, -4]], [56, -25]), ([[2, -4, -6, -4], [-2, 4, 6, 4]], [-25, 28])):
+    s = milp([0] * 4, integrality=[1, 1, 1, 0], constraints=(a, -INF, b), options={"time_limit": 20})
+    print("a point of two rows", s.status, s.success, bool(np.all(np.dot(a, s.x) <= np.add(b, 1e-6))) if s.success else None)
+s = milp([0] * 4, integrality=[1, 1, 1, 0], constraints=([[-4, 8, 12, 8], [2, -4, -6, -4]], [50, -INF], [56, INF]), options={"time_limit": 20})
+print("beside a row without sides", s.status, s.success)
+# Without costs a point near 0 is looked for first; what that search doesn't find it says nothing about
+for name, a, low, high, kw in (("one equation", [[-25, 75, -150]], 125, 125, {}), ("two rows", [[-1, 3, -6], [100, -300, 600]], -INF, [5.11, -481], {"bounds": free}),
+                               ("far away", [[1, 0, 0], [0, 1, -1]], [0, 5000], [1, 5000], {}), ("far below", [[1, 1, 0]], -90000, -80000, {"bounds": ([0, -INF, 0], INF)})):
+    s = milp([0] * 3, integrality=[0, 1, 1], constraints=(a, low, high), options={"time_limit": 20}, **kw)
+    v = np.dot(a, s.x) if s.success else np.nan
+    print("no costs,", name, s.status, s.success, bool(np.all((v >= np.subtract(low, 1e-6)) & (v <= np.add(high, 1e-6)))), s.success and s.x[1:].tolist() == s.x[1:].round().tolist(), s.fun)
+end("no costs, none at all", [0] * 3, integrality=[0, 1, 1], constraints=([[1, 1, 1], [1, 1, 1]], [2, -INF], [INF, 1]))
+end("no costs, none in integers", [0] * 3, integrality=[0, 1, 1], constraints=([[0, 2, 3], [0, 1, 1], [1, 0, 0]], [1, -INF, 0], [1, INF, 1]))
+# (the limit of nodes is one for both searches)
+hard = dict(integrality=[0, 1, 1], constraints=([[-25, 75, -150]], 125, 125))
+for nodes in (0, 1):
+    s = milp([0] * 3, options={"node_limit": nodes}, **hard)
+    print("no costs, node_limit", nodes, s.success or s.status in (1, 4), s.x is None or bool(abs(np.dot([-25, 75, -150], s.x) - 125) < 1e-6))

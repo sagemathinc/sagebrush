@@ -303,5 +303,10 @@
   "class": "none",
   "owner": "real/complex arithmetic",
   "reason": "a wrong operand type, refused as in Sage; not a cap"
+ },
+ "lib/_sage_real.py :: _ev_mpmath :: raise NotImplementedError(\"%s of a complex number at %d bits needs mpmath\" % (name, prec)) from None #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "complex gamma, zeta and erf past 53 bits are mpmath's; without that package they are refused, as before"
  }
 }

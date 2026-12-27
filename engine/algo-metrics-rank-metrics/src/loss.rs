@@ -67,6 +67,33 @@ fn check_classes(y: &[usize], p: &[f64], classes: usize, weights: Option<&[f64]>
     all(y, |&c| c < classes, Error::Class, poll)
 }
 
+/// Whether a row's probabilities do not add up to 1: further from it than the root of `eps`.
+fn astray(row: &[f64], eps: f64) -> bool {
+    row.iter().fold(Dd::ZERO, |s, &v| s.plus(v)).plus(-1.0).0.abs() > eps.sqrt()
+}
+
+/// How many rows of positive weight have probabilities that do not add up to 1 (`LogLoss::off`, for the Brier score).
+pub fn rows_off(
+    p: &[f64],
+    classes: usize,
+    weights: Option<&[f64]>,
+    precision: Precision,
+    cancel: &mut dyn FnMut() -> bool,
+) -> Result<usize, Error> {
+    let poll = &mut Poll::new(cancel);
+    if classes < 2 {
+        return Err(Error::Classes);
+    }
+    let rows = p.len() / classes;
+    check(rows, classes, p, weights, poll)?;
+    let (eps, mut off) = (precision.eps(), 0);
+    for (i, row) in p.chunks_exact(classes).enumerate() {
+        off += usize::from(weights.is_none_or(|w| w[i] > 0.0) && astray(row, eps));
+        poll.tick(classes)?;
+    }
+    Ok(off)
+}
+
 /// `y` has class numbers, `p` one column per class.
 pub fn log_loss(
     y: &[usize],
@@ -81,8 +108,7 @@ pub fn log_loss(
     let (eps, mut off) = (precision.eps(), 0);
     let l = mean(y.len(), weights, classes, poll, |i| {
         let row = &p[i * classes..(i + 1) * classes];
-        let s = row.iter().fold(Dd::ZERO, |s, &v| s.plus(v)).plus(-1.0).0;
-        off += usize::from(s.abs() > eps.sqrt());
+        off += usize::from(astray(row, eps));
         Dd(-row[y[i]].clamp(eps, 1.0 - eps).ln(), 0.0)
     })?;
     Ok(LogLoss { mean: l.mean, sum: l.sum, off })

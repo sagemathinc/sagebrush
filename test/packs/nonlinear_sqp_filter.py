@@ -196,3 +196,8 @@ else:
     print("restoration: True")
 s = contrary()
 print(s.success)
+
+# NaN beside a violation, with nothing left to vary and with something
+for bounds in ([(0., 0.)], [(-5., 5.)]):
+    for g in ([-1., np.nan], [np.nan, -1.], [np.nan]):
+        print("NaN and a violation", bounds, minimize(lambda x: 0., [0.], bounds=bounds, constraints={"type": "ineq", "fun": lambda x: np.array(g)}, **S).success)

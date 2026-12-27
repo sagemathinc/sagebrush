@@ -141,6 +141,77 @@ show("from 0, math.exp", lambda x, a, b, c: np.array([a * math.exp(b * v) + c fo
 
 
 
+# at the start the gradient is 0: a maximum of the sum of squares, 3 - 5998 a^2 + 3000000 a^4, not a minimum; and one with another parameter
+def bump(x, a):
+    return a * x + 1000 * a * a
+
+
+for options in {}, {"method": "trf"}, {"bounds": (-1, 1)}, {"method": "dogbox"}:
+    show("from a maximum", bump, [-1, 0, 1], [1, 1, 1], [0.0], digits=4, **options)
+popt = curve_fit(lambda x, a, b: bump(x, a) + b * x**3, [-1, 0, 1, 2], [1, 1, 1, 1], [0.0, 0.0])[0]
+print("from a saddle point", round(float(np.sum((bump(np.arange(-1.0, 3), popt[0]) + popt[1] * np.arange(-1.0, 3) ** 3 - 1) ** 2)), 5))
+# a model that is flat at the start, inside the box and at its edge
+for box in (0, 3), (-1, 3), (0, 1):
+    show(f"flat {box}", lambda x, a: a * a * x, [1, 2, 3], [2, 4, 6.5], [0.0], method="dogbox", bounds=box)
+
+# a maximum again, a = 0, where a step that changes the residuals by a hundredth is longer than the way to the minimum, 1
+hill = lambda x, a: a * (x + a)
+for h in 0.01, 0.001:
+    for options in {}, {"method": "trf"}, {"method": "dogbox"}, {"bounds": (-2, 3)}:
+        show(f"past the minimum {h} {options.get('method', '')}", hill, [-h, 0, h], [1, 1, 1], [0.0], **options)
+
+# every call of the model counts, and there are no more than maxfev
+def counted(f, *args, **options):
+    calls = [0, 0]
+
+    def model(*a):
+        calls[0] += 1
+        return f(*a)
+
+    if "jac" in options:
+        given = options["jac"]
+
+        def slopes(*a):
+            calls[1] += 1
+            return given(*a)
+        options["jac"] = slopes
+    popt, _, info, _, ier = curve_fit(model, *args, full_output=True, **options)
+    return calls, info, popt.round(4).tolist(), ier in (1, 2, 3, 4)
+
+
+calls, info, *rest = counted(lambda x, a: a * x, [1, 2, 3], [2, 4, 7], [1], maxfev=5)
+print("maxfev=5", calls[0], info["nfev"], *rest)
+for options in {}, {"maxfev": 40}, {"maxfev": 100}, {"maxfev": 5000}, {"jac": gradient}, {"jac": gradient, "maxfev": 20}:
+    calls, info, *rest = counted(decay, x, y, [1, 1, 1], **options)
+    print("counts", calls[0] == info["nfev"] <= options.get("maxfev", np.inf), calls[1] == info.get("njev", 0), *rest)
+
+# one observation
+one = [2], [4]
+for options in {}, {"bounds": (0, 1)}, {"sigma": [2.0]}, {"method": "dogbox"}, {"method": "trf", "loss": "cauchy"}, {"jac": lambda x, a: x[:, None]}, {"maxfev": 9}:
+    for absolute in True, False:
+        info = show(f"one observation {list(options)}", lambda x, a: a * x, *one, absolute_sigma=absolute, full_output=True, **options)[0]
+        print([(k, np.shape(info[k])) for k in ("fvec", "fjac", "ipvt", "qtf") if k in info])
+
+
+# what the caller's function raises comes back as it is
+def late(x, a, b):
+    global left
+    left -= 1
+    if left < 0:
+        raise KeyError("later")
+    return a * x + b
+
+
+for method in "lm", "trf", "dogbox":
+    show(f"raises {method}", fails, x, y, method=method)
+    show(f"jac raises {method}", line, x, y, method=method, jac=fails)
+    left = 4
+    show(f"raises later {method}", late, x, y, method=method)
+    show(f"divides {method}", lambda x, a: 1 / 0, x, y, method=method)
+show("shape, dogbox", lambda x, a, b: np.ones(4) * a, x, y, method="dogbox")
+show("nan model, dogbox", lambda x, a: a * x * np.nan, x, y, method="dogbox")
+
+
 def brief(tag, f, x, y, *start, digits, **options):
     try:
         popt, pcov = curve_fit(f, x, y, *start, **options)
@@ -162,3 +233,13 @@ brief("few digits", lambda x, a, b, c: decay(x, a, b, c).astype(np.float32), x, 
 print("b is 0", np.diag(curve_fit(line, np.arange(6.0), [0, 0, 1, 0, 1, 1])[1]).round(6))
 # a derivative and one sigma for all ("expected square matrix"): as without the derivative
 brief("derivative, one sigma", decay, x, y, jac=gradient, sigma=0.3, digits=5)
+# from a maximum with the exact derivative, where the gradient is exactly 0 (0, and 0.866 for its error); by hand: a^2 = 2999/3e6
+brief("from a maximum, derivative", bump, np.array([-1.0, 0, 1]), [1, 1, 1], [0.0], jac=lambda x, a: (x + 2000 * a)[:, None], digits=5)
+# the same with a longer step (0 and success for all three): a^2 = 1 - h^2/3; and with too few calls to end the search from the lower point
+slope = lambda x, a: (x + 2 * a)[:, None]
+brief("past the minimum, derivative", hill, np.array([-0.01, 0, 0.01]), [1, 1, 1], [0.0], jac=slope, digits=6)
+brief("past the minimum, derivative, dogbox", hill, np.array([-0.01, 0, 0.01]), [1, 1, 1], [0.0], jac=slope, method="dogbox", digits=6)
+brief("past the minimum, maxfev=30", hill, np.array([-0.01, 0, 0.01]), [1, 1, 1], [0.0], jac=slope, maxfev=30, digits=6)
+# flat at the edge of the box (1e-10, 8e7; 0 0): a^2 = 29.5/14, its error 0.0564692/(2 a); and the line 1.5^2 x + 1
+brief("flat, trf", lambda x, a: a * a * x, [1, 2, 3], [2, 4, 6.5], [0.0], bounds=(0, 3), digits=5)
+print("flat, two parameters", curve_fit(lambda x, a, b: a * a * x + b, [0, 1, 2, 3], [1, 3.25, 5.5, 7.75], [0.0, 0.0], bounds=(0, 3))[0].round(5))

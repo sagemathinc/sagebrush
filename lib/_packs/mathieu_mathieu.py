@@ -10,7 +10,7 @@ import math
 import numpy as np
 import _algos
 
-from scipy.special import _admit_work, _loop, _unsupported, _weak
+from scipy.special import _admit_work, _loop, _unsupported
 
 # (as the kernel numbers them)
 _NAMES = ("mathieu_a", "mathieu_b", "mathieu_cem", "mathieu_sem",
@@ -25,9 +25,9 @@ def _refusal(name, args, why):
     return NotImplementedError("scipy.special.%s(%s): %s" % (name, ", ".join(repr(float(a)) for a in args), _WHY[why]))
 
 
-def _outputs(name, nout, out):
-    """out= as a list of arrays or None, one for each result"""
-    if out is None:
+def _outputs(nout, out):
+    """out= as a list of arrays or None, one for each result; `...`, which asks for arrays, is None for each"""
+    if out is Ellipsis:
         return [None] * nout
     if not isinstance(out, tuple):
         if nout > 1:
@@ -36,6 +36,8 @@ def _outputs(name, nout, out):
     if len(out) != nout:
         raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
     for a in out:
+        if a is Ellipsis:
+            raise TypeError("must use `...` as `out=...` and not per-operand/in a tuple")
         if a is not None and not isinstance(a, np.ndarray):
             raise TypeError("return arrays must be of ArrayType")
         if a is not None and not a.flags.writeable:
@@ -57,9 +59,12 @@ def call(f, args, kw):
     if len(args) > nin:
         if "out" in kw:
             raise TypeError("cannot specify 'out' as both a positional and keyword argument")
+        if any(a is Ellipsis for a in args[nin:]):
+            raise TypeError("out=... is only allowed as a keyword argument.")
         kw["out"] = args[nin:] + (None,) * (nin + nout - len(args))
         args = args[:nin]
-    outs = _outputs(name, nout, kw.pop("out", None))
+    out = kw.pop("out", (None,) * nout)
+    outs = _outputs(nout, out)
     where, dtype, subok = kw.pop("where", True), kw.pop("dtype", None), np._check_subok(kw.pop("subok", True))
     for key, plain in (("casting", "same_kind"), ("order", "K"), ("signature", None)):
         if kw.pop(key, plain) != plain:
@@ -67,18 +72,17 @@ def call(f, args, kw):
     for key in kw:
         raise TypeError("%s() got an unexpected keyword argument '%s'" % (name, key))
 
-    # (a Python int that no integer type holds is a float here, as in NumPy)
-    args = tuple(float(a) if type(a) is int and not -2 ** 63 <= a < 2 ** 63 else a for a in args)
-    c, arrays = _loop(name, args, False) if dtype is None else (np.dtype(dtype).char, [np.asarray(a) for a in args])
-    if dtype is not None:
+    if dtype is None:
+        c, arrays = _loop(name, args, False)
+    else:
+        c, arrays = np.dtype(dtype).char, [np.asarray(float(a) if type(a) is int and not -2 ** 63 <= a < 2 ** 63 else a) for a in args]
         if c not in "fd":
             raise TypeError("No loop matching the specified signature and casting was found for ufunc " + name)
         for i, a in enumerate(arrays):
             if not np.can_cast(a.dtype, c, "same_kind"):
                 raise np._UFuncTypeError("Cannot cast ufunc '%s' input %d from %r to %r with casting rule 'same_kind'"
                                 % (name, i, a.dtype, np.dtype(c)))
-    elif c == "f" and any(type(a) is int for a in args) and all(a.dtype.kind == "b" for x, a in zip(args, arrays) if not _weak(x)):
-        c = "d"  # (a Python int makes booleans the default integer)
+        arrays = [a.astype(c) for a in arrays]
     for a in outs:
         if a is not None and not np.can_cast(np.dtype(c), a.dtype, "same_kind"):
             raise np._UFuncTypeError("Cannot cast ufunc '%s' output from %r to %r with casting rule 'same_kind'" % (name, np.dtype(c), a.dtype))
@@ -99,8 +103,7 @@ def call(f, args, kw):
 
     size = math.prod(shape)
     _admit_work(size * (nin + nout + 1) * 8, "scipy.special." + name)
-    # (through c: a float64 given to a float32 loop is rounded first)
-    cols = [np.broadcast_to(a.astype(c).astype("d"), shape) for a in arrays]
+    cols = [np.broadcast_to(a.astype("d"), shape) for a in arrays]
     # (what where= leaves out isn't computed, so it can't be refused either)
     kept = None if mask is None else np.broadcast_to(mask, shape)
     cols = [np.ascontiguousarray(a).ravel() if kept is None else a[kept] for a in cols]
@@ -115,7 +118,7 @@ def call(f, args, kw):
     given = []
     for i, (r, a) in enumerate(zip(results, outs)):
         if a is None:
-            given.append(np._ufunc_result(f, args, r, subok, index=i))
+            given.append(np._ufunc_result(f, args, r, subok, out is not Ellipsis, i))
         else:
             if kept is None:
                 a[...] = r

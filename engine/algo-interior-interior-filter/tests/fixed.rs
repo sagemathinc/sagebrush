@@ -399,6 +399,76 @@ fn firstorderopt_has_the_complementarity() {
     assert!(r.exitflag == 1 && product > 1e-5 && r.output.firstorderopt >= product && r.output.firstorderopt <= 1e-3);
 }
 
+/// `Problem::kept`, by hand. (x - 3)^2 + (y - 1)^2 on the unit disc: x = (3, 1)/sqrt 10 with the multiplier sqrt 10 - 1 (negative at an
+/// upper side), and on x + y <= 1 from its edge: (1.5, -.5) with 3. f is never asked outside, and no iterate is there, however long the step.
+#[test]
+fn kept_constraints() {
+    struct Inside(fn(&[f64]) -> f64);
+    impl Hooks for Inside {
+        fn iterate(&mut self, i: &IterInfo) -> bool {
+            assert!((self.0)(&i.x) < 0.0, "{:?}", i.x);
+            false
+        }
+    }
+    let run = |c: fn(&[f64]) -> f64, slope: fn(&[f64], &mut [f64]), x0: [f64; 2], hessian: HessianMode| {
+        let mut p: Problem<()> = Problem::free(2, Box::new(move |x| { assert!(c(x) < 0.0, "f at {x:?}"); Ok((x[0] - 3.0).powi(2) + (x[1] - 1.0).powi(2)) }))
+            .grad(Box::new(|x, g| { (g[0], g[1]) = (2.0 * (x[0] - 3.0), 2.0 * (x[1] - 1.0)); Ok(()) }))
+            .constraints(vec![-INF], vec![0.0], Box::new(move |x, v| { v[0] = c(x); Ok(()) }))
+            .jac(None, Box::new(move |x, j| { slope(x, j); Ok(()) }));
+        p.kept = vec![true];
+        solve(&mut p, &x0, &Options { hessian, ..Options::default() }, &mut Inside(c))
+    };
+    let disc = |x: &[f64]| x[0] * x[0] + x[1] * x[1] - 1.0;
+    let round = |x: &[f64], j: &mut [f64]| (j[0], j[1]) = (2.0 * x[0], 2.0 * x[1]);
+    let line = |x: &[f64]| x[0] + x[1] - 1.0;
+    let ones = |_: &[f64], j: &mut [f64]| j.fill(1.0);
+    let ten = 10f64.sqrt();
+    for hessian in [HessianMode::Bfgs, HessianMode::Differences] {
+        for x0 in [[0.1, 0.1], [-0.7, -0.7], [0.0, 0.9999], [0.0, -0.999999]] {
+            let s = run(disc, round, x0, hessian).unwrap();
+            assert!(s.status == Status::Converged && s.c[0] < 0.0 && s.counts.iterations < 40, "{s:?}");
+            close("x", &s.x, &[3.0 / ten, 1.0 / ten], 1e-6);
+            close("y", &s.y, &[1.0 - ten], 1e-5);
+        }
+        let s = run(line, ones, [0.5, 0.5 - 1e-9], hessian).unwrap();
+        assert!(s.status == Status::Converged && s.c[0] < 0.0);
+        close("x", &s.x, &[1.5, -0.5], 1e-6);
+        close("y", &s.y, &[-3.0], 1e-5);
+    }
+    // beside an equation: x + y = 1.2 is met on the disc, x + y = 3 nowhere, and that is found long before the limit of iterations
+    for (sum, x0) in [(1.2, [-0.5, 0.5]), (1.2, [0.0, -0.99]), (3.0, [0.1, 0.1]), (3.0, [-0.7, 0.7])] {
+        let mut p: Problem<()> = Problem::free(2, Box::new(move |x| { assert!(disc(x) < 0.0, "f at {x:?}"); Ok((x[0] - 3.0).powi(2) + (x[1] - 1.0).powi(2)) }))
+            .constraints(vec![-INF, sum], vec![0.0, sum], Box::new(move |x, v| { (v[0], v[1]) = (disc(x), x[0] + x[1]); Ok(()) }));
+        p.kept = vec![true, false];
+        p.grad = Some(Box::new(|x, g| { (g[0], g[1]) = (2.0 * (x[0] - 3.0), 2.0 * (x[1] - 1.0)); Ok(()) }));
+        let s = solve(&mut p, &x0, &Options { hessian: HessianMode::Bfgs, ..Options::default() }, &mut Inside(disc)).unwrap();
+        assert!((s.status == Status::Converged) == (sum == 1.2) && s.counts.iterations < 500, "{s:?}");
+        if sum == 1.2 {
+            // (0.6 + d, 0.6 - d) with 2 d^2 = 0.28
+            let d = 0.14f64.sqrt();
+            close("x", &s.x, &[0.6 + d, 0.6 - d], 1e-6);
+        }
+    }
+    // on the limit, and beyond
+    for x0 in [[1.0, 0.0], [2.0, 0.0]] {
+        assert!(matches!(run(disc, round, x0, HessianMode::Bfgs), Err(Error::BadInput(_))));
+    }
+}
+
+/// `Options::push`: how far the start is moved off a bound. The first point where f is asked.
+#[test]
+fn push_of_the_start() {
+    for (push, want) in [(1e-2, 0.01), (1.0, 0.01), (1e-6, 1e-6)] {
+        let first = std::cell::Cell::new(None);
+        let mut p: Problem<()> = Problem::new(vec![0.0], vec![INF], Box::new(|x| { first.set(first.get().or(Some(x[0]))); Ok((x[0] - 1.0).powi(2)) }));
+        let s = solve(&mut p, &[0.0], &Options { push, ..Options::default() }, &mut NoHooks).unwrap();
+        close("x", &s.x, &[1.0], 1e-6);
+        assert_eq!(first.get(), Some(want));
+    }
+    let mut p: Problem<()> = Problem::free(1, Box::new(|x| Ok(x[0] * x[0])));
+    assert!(matches!(solve(&mut p, &[1.0], &Options { push: 0.0, ..Options::default() }, &mut NoHooks), Err(Error::BadInput(_))));
+}
+
 /// By hand: the defaults MathWorks documents for the interior-point algorithm, and ours of `Options`.
 #[test]
 fn defaults() {
@@ -406,7 +476,7 @@ fn defaults() {
     assert_eq!((p.optimality_tolerance, p.constraint_tolerance, p.step_tolerance, p.max_iterations, p.max_function_evaluations, p.objective_limit), (1e-6, 1e-6, 1e-10, 1000, 3000, -1e20));
     assert_eq!(p.hessian, HessianMode::Auto);
     let want = Options {
-        tol: 1e-8, viol_tol: 1e-6, dual_tol: 1e-6, compl_tol: 1e-6, max_iter: 3000, max_evals: usize::MAX, mu0: 0.1, relax_c: 1e-8, relax_x: 0.0, strict_compl: false,
+        tol: 1e-8, viol_tol: 1e-6, dual_tol: 1e-6, compl_tol: 1e-6, max_iter: 3000, max_evals: usize::MAX, mu0: 0.1, push: 1e-2, relax_c: 1e-8, relax_x: 0.0, strict_compl: false,
         scale_max: 100.0, hessian: HessianMode::Auto, objective_limit: -1e20, diverge: 1e20, step_tol: 0.0, max_factor: usize::MAX, full_hess: true,
     };
     assert_eq!(Options::default(), want);

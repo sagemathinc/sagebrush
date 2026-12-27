@@ -17,6 +17,11 @@ try {
   start = performance.now();
   await assert.rejects(page.until(expression, 100), /A14.(until|send).*timed out after [\d.]+ s/);
   assert(performance.now() - start < 2000);
+  // (what is there at the first look, in the same millisecond: it came)
+  const { now } = Date, at = now();
+  let took;
+  try { Date.now = () => at; took = await page.until("true"); } finally { Date.now = now; }
+  assert(took, "a wait that ends at once reads as one that never did");
 
   journal = await journalBrowser();
   const tab = await journal.tab("deadline test");
@@ -25,7 +30,7 @@ try {
   assert(performance.now() - start < 2000);
   assert.equal(await tab.ev("3 + 3"), 6);
   await tab.close();
-  console.log("test-page-deadlines: A14 and journal hung evaluations/polls fail promptly; healthy calls still work");
+  console.log("test-page-deadlines: A14 and journal hung evaluations/polls fail promptly; healthy calls still work, one answered at once too");
 } finally {
   await a14?.close();
   await journal?.close();

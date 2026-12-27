@@ -82,7 +82,7 @@ def moving(A, before, after, stat, omit, ends, middle):
         got = _roll(x, stat, **more)
     if v is not None:
         i = np.arange(n)
-        cut = (i < before) | (i + after > n - 1)
+        cut = (i < min(before, n)) | (i + min(after, n) > n - 1)  # (a window may be longer than an int64 holds)
         if v != v:
             if not omit:
                 got[:, cut] = np.nan
@@ -90,7 +90,32 @@ def moving(A, before, after, stat, omit, ends, middle):
             # (a window of missing values alone has v, unless a missing value makes it missing)
             op = {("max", True): np.fmax, ("max", False): np.maximum, ("min", True): np.fmin, ("min", False): np.minimum}
             got[:, cut] = op[stat, bool(omit)](got[:, cut], v)
+    if stat != "median":
+        got = _last_zero(got, x, before, after, v)
     return got[:, before:n - after].T if ends == "discard" else got.T
+
+
+def _last_zero(got, x, before, after, v):
+    """Extremes `got` that are 0 with the sign of the last zero in their window, v beyond the ends included: what the loop
+    for small windows (lib/_matlab_data.py) gives, so that a zero's sign doesn't depend on the size."""
+    none = got == 0
+    if not none.any():
+        return got
+    zero, outside, n = x == 0, v is not None and v == 0, x.shape[1]
+    minus = zero & np.signbit(x)
+    if not outside and (not minus.any() or np.array_equal(minus, zero)):
+        return got
+    i = np.arange(n)
+    end = i + min(after, n)
+    # (the zeros' places in all rows one after the other, and how many there are up to each window's end)
+    at, row = np.append(np.flatnonzero(zero), -1), np.arange(len(x))[:, None] * n
+    last = at[np.cumsum(zero.reshape(-1)).reshape(x.shape)[:, np.minimum(end, n - 1)] - 1]
+    of = x.reshape(-1)[last]
+    last = last - row
+    if outside:
+        # (a window longer than the data on one side has its v last, as there)
+        of = np.where((last < np.maximum(i - min(before, n), 0)) | (end > n - 1) | (max(before, after) > n - 1), v, of)
+    return np.where(none, of, got)
 
 
 def ranks(x, size, rank):

@@ -82,6 +82,10 @@ fn refuses_drift_noise_and_wrong_signs() {
     }
     assert!(window(Kind::Sum, &[next(tiny, -1)], &[], next(tiny, -2)).is_ok());
     assert!(window(Kind::Sum, &[next(tiny, -5)], &[], next(tiny, -7)).is_err());
+    // just beyond a tie, far below the last bit; and at it
+    let (tie, up) = ([2f64.powi(900), 2f64.powi(847)], next(2f64.powi(900), 1));
+    assert!(window(Kind::Sum, &[tie[0], tie[1], 1e-9], &[], up) == Ok(0.0) && window(Kind::Sum, &[tie[0], tie[1], -1e-9], &[], tie[0]) == Ok(0.0));
+    assert!(window(Kind::Sum, &tie, &[], tie[0]) == Ok(0.0) && window(Kind::Sum, &tie, &[], up) != Ok(0.0));
     // infinities that aren't the exact value's
     let (a, i) = (2.4153359518857865e170, f64::INFINITY);
     let (x, y) = ([-a, a, a, -a, 5.4e-15 * a], [a, a, -a, -a, 2.4e-19 * a]);

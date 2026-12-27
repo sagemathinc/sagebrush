@@ -91,8 +91,7 @@ def _line(op, u_values, v_values, u_weights, v_weights):
     scale = 1.0
     if top > _HUGE:
         u, v, scale = u / _SCALE, v / _SCALE, _SCALE
-    if a is not None and b is not None:
-        a, b = a / a.sum(), b / b.sum()
+    # (the weights as they came: [3, 7] and [1, 2, 7] are the same shares, but not once each is divided by 10 and rounded)
     got, = _done(_ask("line", (np.ascontiguousarray(u), a, np.ascontiguousarray(v), b), (op,)))
     return np.float64(float(got[0]) * (scale if op == 0 else scale ** 0.5))
 
@@ -103,6 +102,15 @@ def wasserstein_distance(u_values, v_values, u_weights, v_weights):
 
 def energy_distance(u_values, v_values, u_weights, v_weights):
     return _line(1, u_values, v_values, u_weights, v_weights)
+
+
+def _balanced(a, n, b, m):
+    """the weights of n and of m points (None: equal ones) with one sum: whole numbers unrounded, others as shares of their sum"""
+    a, b = (np.ones(k) if w is None else w for w, k in ((a, n), (b, m)))
+    p, q = float(a.sum()), float(b.sum())
+    if p == q or p * q <= 2.0 ** 53 and all((w == np.floor(w)).all() for w in (a, b)):
+        return (a, b) if p == q else (a * q, b * p)
+    return a / p, b / q
 
 
 def wasserstein_distance_nd(u_values, v_values, u_weights, v_weights):
@@ -128,6 +136,9 @@ def wasserstein_distance_nd(u_values, v_values, u_weights, v_weights):
         # as on the line: no number if two points are at the same infinity in a coordinate
         every = np.concatenate((u, v))
         return float("nan" if max((every == np.inf).sum(axis=0).max(), (every == -np.inf).sum(axis=0).max()) > 1 else "inf")
+    if u.shape[1] == 1:
+        # (on a line: exact in the weights, and faster)
+        return float(_line(0, u[:, 0], v[:, 0], a, b))
     scale = 1.0
     if top > _HUGE:
         u, v, scale = u / _SCALE, v / _SCALE, _SCALE
@@ -136,8 +147,7 @@ def wasserstein_distance_nd(u_values, v_values, u_weights, v_weights):
         # (whole numbers of equal sum: no weight is rounded)
         a, b = np.full(n, float(m)), np.full(m, float(n))
     else:
-        a = np.full(n, 1 / n) if a is None else a / a.sum()
-        b = np.full(m, 1 / m) if b is None else b / b.sum()
+        a, b = _balanced(a, n, b, m)
     got, = _done(_ask_exact("points", (np.ascontiguousarray(u), np.ascontiguousarray(v), a, b), (u.shape[1],)))
     return float(got[0]) * scale
 

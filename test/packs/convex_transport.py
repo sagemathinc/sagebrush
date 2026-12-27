@@ -110,3 +110,9 @@ if T:
         except MemoryError:
             pass
 print("refused after the start:", Tight.refused)
+
+# equal measures with weights of other sums and at far places, and a mass that is almost nothing far away
+far = [0, 1e18], [0, 0, 1e18], [3, 7], [1, 2, 7]
+print("equal, far", float(wasserstein_distance(*far)), float(energy_distance(*far)), float(wasserstein_distance_nd([[0], [1e18]], [[0], [0], [1e18]], *far[2:])) + 0.0)
+print("equal, thirds", float(wasserstein_distance([1e18, 3], [1e18, 3, 3], [1, 2], [3, 5, 1])), float(wasserstein_distance([1e18, 3], [1e18, 3], [1, 2], [1 / 4, 2 / 4])))
+print("almost nothing", float(wasserstein_distance([-1e40, 0], [0], [1e-40, 1])))

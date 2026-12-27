@@ -22,6 +22,11 @@ cumulative_simpson nan x ndarray float64 (2,) nan nan
 cumulative_simpson empty ndarray float64 (0, 3)
 cumulative_simpson strided ndarray float64 (2, 2) 5.75 7 416.5 334
 cumulative_simpson 3-D ndarray float64 (2, 2, 4) 5.3333333333 10.333333333 17.333333333 26.333333333 42.666666667 60.666666667 82.666666667 108.66666667
+cumulative_simpson complex x, initial 2j ndarray complex128 (3,) (0,2) (1.5,2) (4,2)
+cumulative_simpson complex x, initial 1+2j ndarray complex128 (3,) (1,2) (2.5,2) (5,2)
+cumulative_simpson complex x, initial complex64 ndarray complex128 (3,) (0,1) (1.5,1) (4,1)
+cumulative_simpson complex x, initial list ndarray complex128 (3,) (0,2) (1.5,2) (4,2)
+cumulative_simpson complex x, initial real ndarray complex128 (3,) (3,0) (4.5,0) (7,0)
 romb line float64 float64 () 21.333333333
 romb axis ndarray float64 (2,) 4096 5220
 romb steps ndarray float64 (3,) 21.333333333 402.66666667 1744

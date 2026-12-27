@@ -166,6 +166,19 @@ for name, data in (("whole", A), ("gaps", B), ("falling", A[::-1])):
             print(name, stat, w, before, after, omit, ends, v.shape, fingerprint(v), repr(float(v[1000, 1])))
 
 
+# terms that cancel: the window's own answer, whatever stands in the rest of the column
+for last in (0.0, 1e300, -1.7e308):
+    C = np.zeros((1000, 1))
+    C[:3, 0], C[-1, 0] = [1e60, -1e60, 1.0], last
+    for stat in ("sum", "mean"):
+        v = _moving(C, 250, 249, stat, 0, False, "shrink")
+        print("cancelling", last, stat, [float("%.15g" % t) for t in v[[0, 1, 250, 251, 252, 253, 700], 0]])
+C = np.array([r.choice([1e60, -1e60, 1.0, 0.25, 1e25, -1e25, 3.0]) for _ in range(4000)]).reshape(2000, 2)
+for stat in ("sum", "mean"):
+    for before, after, ends in ((100, 99, "shrink"), (3, 300, "fill"), (150, 0, 1e60)):
+        print("cancelling, all along", stat, before, after, ends, fingerprint(_moving(C, before, after, stat, 0, False, ends)))
+
+
 # memory: what a call says it needs is enough, so that none is refused after its start
 def refused_halfway():
     if not ours:

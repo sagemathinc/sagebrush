@@ -124,17 +124,27 @@ impl Fftlog {
             }
             let (i, conj) = if m <= n / 2 { (m, 1.0) } else { (n - m, -1.0) };
             let (re, im) = (self.u[i].0, conj * self.u[i].1);
-            let v = if inverse {
+            x[m] = if inverse {
                 // a_m = sum c_m / conj(u_m) ... : (179), (181)
                 let s = re * re + im * im;
-                if s == 0.0 && !(self.lenient && m == 0) {
-                    return Err(Error::Singular);
+                if re == 0.0 && im == 0.0 {
+                    if !(self.lenient && m == 0) {
+                        return Err(Error::Singular);
+                    }
+                    (0.0, 0.0)
+                } else if (1e-280..=1e280).contains(&s) {
+                    mul(x[m], (re / s, im / s))
+                } else {
+                    // the squares are out of range, or have lost digits: divided by the larger part first
+                    let size = f64::max(re.abs(), im.abs());
+                    let (re, im) = (re / size, im / size);
+                    let s = re * re + im * im;
+                    let y = mul(x[m], (re / s, im / s));
+                    (y.0 / size, y.1 / size)
                 }
-                if s == 0.0 { (0.0, 0.0) } else { (re / s, im / s) }
             } else {
-                (re, im)
+                mul(x[m], (re, im))
             };
-            x[m] = mul(x[m], v);
         }
         self.fft.forward(&mut x, cancel)?;
         poll(cancel)?;

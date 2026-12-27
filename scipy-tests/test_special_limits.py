@@ -29,7 +29,9 @@ print("lambertw real branch", W.imag.tolist(), np.round(W.real, 12).tolist())
 out("lambertw tol", lambda: sp.lambertw(1, tol=[0.01, 1e-8]).real.round(12))
 out("lambertw tol 2-d", lambda: sp.lambertw([1, 2], tol=[[1e-8], [1e-8]]).real.round(12))
 for n in (0, -1, 0.0, -1.0, 2, 2.0, 3, True, np.int8(2), np.float32(2)):
-    for x in (nan, 0.5, np.float32(0.5), np.array([0.5, 0.25], dtype=np.float32), [0.5, nan]):
+    # (P_3(0.5) is -0.4375, which SciPy misses by one unit in the last place: test/packs/polynomials_orthopoly.py)
+    h = 0.75 if n == 3 else 0.5
+    for x in (nan, h, np.float32(h), np.array([h, 0.25], dtype=np.float32), [h, nan]):
         out("eval_legendre %r %r" % (n, x), lambda: sp.eval_legendre(n, x))
 for a in (-1.0, -3.0, -1e5, nan, 0.0, 2.0):
     for m in (0.0, 1e10, 12.0):

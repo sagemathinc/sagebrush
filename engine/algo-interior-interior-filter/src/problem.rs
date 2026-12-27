@@ -43,12 +43,15 @@ pub struct Problem<'a, E> {
     pub hess_pattern: Option<Pattern>,
     /// Jacobian entries known to be constant (number in the pattern, value): used instead of differences.
     pub jac_known: Vec<(usize, f64)>,
+    /// Inequality constraints that hold, strictly, at every iterate; f is called nowhere else but for its differences
+    /// (empty: none). Their sides are never relaxed, and the start must be strictly inside them and the bounds.
+    pub kept: Vec<bool>,
 }
 
 impl<'a, E> Problem<'a, E> {
     /// Only bounds: minimise f(x) subject to xl <= x <= xu.
     pub fn new(xl: Vec<f64>, xu: Vec<f64>, f: ScalarFn<'a, E>) -> Problem<'a, E> {
-        Problem { xl, xu, cl: vec![], cu: vec![], f, grad: None, c: None, jac: None, jac_pattern: None, hess: None, hess_pattern: None, jac_known: vec![] }
+        Problem { xl, xu, cl: vec![], cu: vec![], f, grad: None, c: None, jac: None, jac_pattern: None, hess: None, hess_pattern: None, jac_known: vec![], kept: vec![] }
     }
     /// Without bounds on x.
     pub fn free(n: usize, f: ScalarFn<'a, E>) -> Problem<'a, E> {
@@ -127,6 +130,13 @@ pub(crate) trait Inner<E> {
     fn eval(&mut self, w: &[f64], mu: f64, g: &mut [f64]) -> Result<f64, Halt<E>>;
     fn derivs(&mut self, w: &[f64], mu: f64, grad: &mut [f64], jac: &mut [f64]) -> Result<(), Halt<E>>;
     fn hess(&mut self, w: &[f64], sigma: f64, lam: &[f64], mu: f64, vals: &mut [f64]) -> Result<(), Halt<E>>;
+    /// The kept constraints, each with the number of its slack among the variables.
+    fn kept(&self) -> &[(usize, usize)] {
+        &[]
+    }
+    /// Make the slack of each kept constraint its value at the point where `eval` was last: the residual is then 0 (that of the
+    /// restoration problem q - p).
+    fn settle(&mut self, _w: &mut [f64], _g: &mut [f64]) {}
     fn counts(&mut self) -> &mut Counts;
     /// The regular problem's objective and constraints.
     fn regular_f(&mut self, w: &[f64], g: &mut [f64]) -> Result<f64, Halt<E>>;
@@ -166,6 +176,8 @@ pub(crate) struct Base<'p, 'a, E> {
     blo: Vec<f64>,
     bhi: Vec<f64>,
     x_fixed: Vec<f64>,
+    /// The kept constraints, each with the number of its slack among the variables.
+    kept: Vec<(usize, usize)>,
     pub jr: Vec<usize>,
     pub jc: Vec<usize>,
     jkeep: Vec<(usize, usize)>,
@@ -218,19 +230,18 @@ pub(crate) fn shift(relax: f64, b: f64, opts: &Options) -> f64 {
     (relax * b.abs().max(1.0)).min(0.5 * opts.viol_tol)
 }
 
-/// Section 3.6: into the interior.
-pub(crate) fn push(x: f64, l: f64, u: f64) -> f64 {
-    const K1: f64 = 1e-2;
-    const K2: f64 = 1e-2;
+/// Section 3.6: into the interior, by `k` (at most 1e-2) of a side's size or of the way to the other one.
+pub(crate) fn push(x: f64, l: f64, u: f64, k: f64) -> f64 {
+    let (k1, k2) = (k.min(1e-2), k.min(1e-2));
     match (l.is_finite(), u.is_finite()) {
         (true, true) => {
             let w = u - l;
-            let pl = (K1 * l.abs().max(1.0)).min(K2 * w);
-            let pu = (K1 * u.abs().max(1.0)).min(K2 * w);
+            let pl = (k1 * l.abs().max(1.0)).min(k2 * w);
+            let pu = (k1 * u.abs().max(1.0)).min(k2 * w);
             x.max(l + pl).min(u - pu)
         }
-        (true, false) => x.max(l + K1 * l.abs().max(1.0)),
-        (false, true) => x.min(u - K1 * u.abs().max(1.0)),
+        (true, false) => x.max(l + k1 * l.abs().max(1.0)),
+        (false, true) => x.min(u - k1 * u.abs().max(1.0)),
         _ => x,
     }
 }
@@ -311,6 +322,9 @@ impl<'p, 'a, E> Base<'p, 'a, E> {
         }
         if x0.iter().any(|v| !v.is_finite()) {
             return bad("the start has a NaN or an infinity");
+        }
+        if !prob.kept.is_empty() && prob.kept.len() != m {
+            return bad("kept and cl have different lengths");
         }
         for (l, u) in prob.xl.iter().zip(&prob.xu).chain(prob.cl.iter().zip(&prob.cu)) {
             if l.is_nan() || u.is_nan() || *l == f64::INFINITY || *u == f64::NEG_INFINITY {
@@ -426,6 +440,7 @@ impl<'p, 'a, E> Base<'p, 'a, E> {
         }
         // ---- constraints, slacks
         let ineq: Vec<usize> = (0..m).filter(|&i| !fixed(prob.cl[i], prob.cu[i])).collect();
+        let kept: Vec<(usize, usize)> = ineq.iter().enumerate().filter(|(_, &i)| prob.kept.get(i) == Some(&true)).map(|(s, &i)| (i, nf + s)).collect();
         let (mut jr, mut jc, mut jkeep) = (vec![], vec![], vec![]);
         for (k, (&i, &j)) in jp.rows.iter().zip(&jp.cols).enumerate() {
             if where_[j] != usize::MAX {
@@ -471,6 +486,7 @@ impl<'p, 'a, E> Base<'p, 'a, E> {
             blo,
             bhi,
             x_fixed,
+            kept,
             jr,
             jc,
             jkeep,
@@ -492,9 +508,17 @@ impl<'p, 'a, E> Base<'p, 'a, E> {
             jval: vec![0.0; nnz],
         };
         // ---- the start, then scaling at it (Section 3.8), then slacks
-        let mut w: Vec<f64> = b.free.iter().map(|&j| push(x0[j], b.blo[j], b.bhi[j])).collect();
+        // (with kept constraints the caller's start is the one strictly inside, and moving it could leave them)
+        let own = !b.kept.is_empty();
+        if own && b.free.iter().any(|&j| !(b.blo[j] < x0[j] && x0[j] < b.bhi[j])) {
+            return bad("a start that isn't strictly inside the bounds");
+        }
+        let mut w: Vec<f64> = b.free.iter().map(|&j| if own { x0[j] } else { push(x0[j], b.blo[j], b.bhi[j], opts.push) }).collect();
         let x = b.x_of(&w);
         b.values(&x).map_err(Error::User)?;
+        if !b.inside() {
+            return bad("a start that isn't strictly inside a kept constraint");
+        }
         if !b.fval.is_finite() {
             return Err(Error::NonFiniteStart("the objective"));
         }
@@ -516,7 +540,8 @@ impl<'p, 'a, E> Base<'p, 'a, E> {
         b.set_sides(opts);
         for (s, &i) in b.ineq.iter().enumerate() {
             let nf = b.free.len();
-            w.push(push(b.cval[i] * b.dc[i], b.lo[nf + s], b.hi[nf + s]));
+            let c = b.cval[i] * b.dc[i];
+            w.push(if b.kept.contains(&(i, nf + s)) { c } else { push(c, b.lo[nf + s], b.hi[nf + s], opts.push) });
         }
         Ok((b, w))
     }
@@ -545,11 +570,22 @@ impl<'p, 'a, E> Base<'p, 'a, E> {
         }
         for &i in &self.ineq {
             let (l, u) = (self.prob.cl[i], self.prob.cu[i]);
-            let l = if l.is_finite() { l - shift(opts.relax_c, l, opts) } else { l };
-            let u = if u.is_finite() { u + shift(opts.relax_c, u, opts) } else { u };
+            let relax = self.relax(i, opts);
+            let l = if l.is_finite() { l - shift(relax, l, opts) } else { l };
+            let u = if u.is_finite() { u + shift(relax, u, opts) } else { u };
             self.lo.push(l * self.dc[i]);
             self.hi.push(u * self.dc[i]);
         }
+    }
+
+    /// How far constraint i's sides are relaxed.
+    pub fn relax(&self, i: usize, opts: &Options) -> f64 {
+        if self.prob.kept.get(i) == Some(&true) { 0.0 } else { opts.relax_c }
+    }
+
+    /// Whether the last point is strictly inside the kept constraints.
+    fn inside(&self) -> bool {
+        self.kept.iter().all(|&(i, _)| self.prob.cl[i] < self.cval[i] && self.cval[i] < self.prob.cu[i])
     }
 
     /// Scale again with the derivatives at the point where the run ended (SPEC.md, "Scaling again"), and turn the
@@ -569,6 +605,9 @@ impl<'p, 'a, E> Base<'p, 'a, E> {
             zu[q] *= t / c;
             // (the side has moved by rounding: stay inside)
             let (l, u) = (self.lo[q], self.hi[q]);
+            if !self.kept.is_empty() && l < w[q] && w[q] < u {
+                continue; // (a point moved could break a kept constraint)
+            }
             let gap = |b: f64| (1e-8 * b.abs().max(1.0)).min(1e-2 * (u - l));
             if l.is_finite() {
                 w[q] = w[q].max(l + gap(l));
@@ -604,11 +643,22 @@ impl<'p, 'a, E> Base<'p, 'a, E> {
             return Ok(());
         }
         self.fx = vec![];
-        self.cnt.f += 1;
-        self.fval = (self.prob.f)(x)?;
+        let first = self.kept.is_empty();
+        if first {
+            self.cnt.f += 1;
+            self.fval = (self.prob.f)(x)?;
+        }
         let mut c = vec![0.0; self.m];
         self.call_c(x, &mut c)?;
         self.cval = c;
+        if !first {
+            // (outside a kept constraint f isn't asked, and NaN makes the step shorter)
+            self.fval = f64::NAN;
+            if self.inside() {
+                self.cnt.f += 1;
+                self.fval = (self.prob.f)(x)?;
+            }
+        }
         self.fx = x.to_vec();
         Ok(())
     }
@@ -860,6 +910,14 @@ impl<E> Inner<E> for Base<'_, '_, E> {
         }
         Ok(self.fval * self.df)
     }
+    fn kept(&self) -> &[(usize, usize)] {
+        &self.kept
+    }
+    fn settle(&mut self, w: &mut [f64], g: &mut [f64]) {
+        for &(i, q) in &self.kept {
+            (w[q], g[i]) = (self.cval[i] * self.dc[i], 0.0);
+        }
+    }
     fn derivs(&mut self, w: &[f64], _mu: f64, grad: &mut [f64], jac: &mut [f64]) -> Result<(), Halt<E>> {
         let x = self.x_of(w);
         self.first(&x).map_err(Halt::User)?;
@@ -1050,6 +1108,16 @@ impl<E> Inner<E> for Resto<'_, E> {
             *v = mu.sqrt() * d;
         }
         Ok(())
+    }
+    fn kept(&self) -> &[(usize, usize)] {
+        self.inner.kept()
+    }
+    fn settle(&mut self, w: &mut [f64], g: &mut [f64]) {
+        let (n, m) = (self.xr.len(), self.inner.m());
+        self.inner.settle(&mut w[..n], g);
+        for &(i, _) in self.inner.kept() {
+            g[i] = w[n + m + i] - w[n + i];
+        }
     }
     fn regular_f(&mut self, w: &[f64], g: &mut [f64]) -> Result<f64, Halt<E>> {
         self.inner.eval(w, 0.0, g)

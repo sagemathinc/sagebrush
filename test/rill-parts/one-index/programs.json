@@ -1,0 +1,2662 @@
+[
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nsay(\"x\", 1:3)[say(\"i\", 2)]",
+"x i [1] 2\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nsay(\"x\", m)[say(\"i\", 2)]",
+"x i [1] 2\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nsay(\"x\", m)[say(\"i\", 2), say(\"j\", 1)]",
+"x i j [1] 2\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nsay(\"x\", m)[say(\"i\", 2), say(\"j\", 1:2)]",
+"x i j [1] 2 4\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nsay(\"x\", m)[say(\"i\", 1:2), say(\"j\", 1:2), drop = say(\"drop\", FALSE)]",
+"x i j drop      [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nsay(\"x\", m)[drop = say(\"drop\", FALSE), say(\"i\", 1), say(\"j\", 1:2)]",
+"x drop i j      [,1] [,2]\n[1,]    1    3\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nsay(\"x\", m)[say(\"i\", 1), drop = say(\"drop\", FALSE), say(\"j\", 1:2)]",
+"x i drop j      [,1] [,2]\n[1,]    1    3\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nsay(\"x\", a)[say(\"i\", 1), say(\"j\", 2), say(\"k\", 3)]",
+"x i j k [1] 15\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nsay(\"x\", a)[say(\"i\", 1), , say(\"k\", 3)]",
+"x i k [1] 13 15 17\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nsay(\"x\", a)[drop = say(\"drop\", TRUE), say(\"k\", 1), say(\"j\", 2), say(\"i\", 1:2)]",
+"x drop k j i [1] 3 9\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nsay(\"x\", t)[say(\"i\", 1)]",
+"x i u \n2 \n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nsay(\"x\", t)[drop = say(\"drop\", FALSE), say(\"i\", 1)]",
+"x drop i \nu \n2 \n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\n\"[\"(say(\"x\", m), say(\"i\", 3))",
+"x i [1] 3\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\n\"[\"(say(\"x\", m), say(\"i\", 1), say(\"j\", 2:3))",
+"x i j [1] 3 5\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\n\"[\"(say(\"x\", a), say(\"i\", 1), say(\"j\", 2:3), drop = say(\"d\", FALSE), say(\"k\", 1))",
+"x i j d k , , 1\n\n     [,1] [,2]\n[1,]    3    5\n\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nset.seed(1); m[sample(2, 1), sample(3, 2)]",
+"[1] 5 1\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nset.seed(1); matrix(rnorm(6), 2)[sample(6, 3)]",
+"[1] -0.6264538  0.3295078 -0.8204684\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nset.seed(1); a[sample(2, 1), sample(3, 1), sample(4, 2)]",
+"[1]  5 11\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nset.seed(1); m[sample(2), sample(3), drop = runif(1) > 2]",
+"     [,1] [,2] [,3]\n[1,]    5    1    3\n[2,]    6    2    4\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nset.seed(1); m[drop = runif(1) > 2, sample(2), sample(3)]",
+"     [,1] [,2] [,3]\n[1,]    2    4    6\n[2,]    1    3    5\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[i = 1, j = 2:3]",
+"[1] 3 5\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[j = 1, i = 2:3]",
+"[1] 3 5\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[x = 1, 2:3]",
+"[1] 3 5\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[2:3, x = 1][1]",
+"Error in m[2:3, x = 1] : subscript out of bounds\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[1, 2:3, dro = FALSE]",
+"Error in m[1, 2:3, dro = FALSE] : incorrect number of dimensions\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[1, dro = 2:3]",
+"[1] 3 5\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\na[1, 2, exact = 3:4]",
+"[1] 15 21\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[, drop = FALSE]",
+"     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    6\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[drop = FALSE]",
+"     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    6\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[, , drop = FALSE]",
+"     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    6\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[, ]",
+"     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    6\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\na[, , ]",
+", , 1\n\n     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    6\n\n, , 2\n\n     [,1] [,2] [,3]\n[1,]    7    9   11\n[2,]    8   10   12\n\n, , 3\n\n     [,1] [,2] [,3]\n[1,]   13   15   17\n[2,]   14   16   18\n\n, , 4\n\n     [,1] [,2] [,3]\n[1,]   19   21   23\n[2,]   20   22   24\n\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\na[, 2, ]",
+"     [,1] [,2] [,3] [,4]\n[1,]    3    9   15   21\n[2,]    4   10   16   22\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\na[1, , , drop = TRUE]",
+"     [,1] [,2] [,3] [,4]\n[1,]    1    7   13   19\n[2,]    3    9   15   21\n[3,]    5   11   17   23\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nt[]",
+"\nu v \n2 1 \n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nt[drop = TRUE]",
+"\nu v \n2 1 \n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nt[, drop = FALSE]",
+"\nu v \n2 1 \n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nt[i = 1]",
+"u \n2 \n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[1, 2:3, drop = NA]",
+"[1] 3 5\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[1, 2:3, drop = 0]",
+"     [,1] [,2]\n[1,]    3    5\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[1, 2:3, drop = \"no\"]",
+"[1] 3 5\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[1, 2:3, drop = NULL]",
+"[1] 3 5\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\ny <- m[]; y[1] <- 9L; m[1]; y[1]",
+"[1] 1\n[1] 9\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nf <- function(z) { z[1] <- 100L; z }; w <- f(m[]); m[1]; w[1]",
+"[1] 1\n[1] 100\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nx <- I(1:3); y <- x[]; y[2] <- 9L; x",
+"[1] 1 2 3\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nx <- cbind(a = 1:2, b = 3:4); x[1, 2]; x[\"a\"]; x[1, \"b\"]; x[2, ]",
+"b \n3 \n[1] NA\nb \n3 \na b \n2 4 \n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nsapply(list(a = m, b = m + 1L), \"[\", 1, 2:3)",
+"     a b\n[1,] 3 4\n[2,] 5 6\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm |> _[1, ]",
+"[1] 1 3 5\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm |> _[m > 2]",
+"[1] 3 4 5 6\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nMap(\"[\", list(m, m), 1:2)",
+"[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nmapply(\"[\", list(m, m), 1:2)",
+"[1] 1 2\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\napply(a[, , 1], 1, sum)",
+"[1]  9 12\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\na[a[, , 1] > 2]",
+" [1]  3  4  5  6  9 10 11 12 15 16 17 18 21 22 23 24\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[m[1, ] > 2]",
+"[1] 2 3 5 6\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[NA, 1]; m[NA_integer_, ]; m[c(1, NA), ]",
+"[1] NA NA\n[1] NA NA NA\n     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]   NA   NA   NA\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[-3, 1]",
+"[1] 1 2\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[1, -4]",
+"[1] 1 3 5\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[0, ]; m[, 0]; m[integer(0)]",
+"     [,1] [,2] [,3]\n    \n[1,]\n[2,]\ninteger(0)\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[TRUE, ]; m[c(TRUE, FALSE), ]; m[, c(TRUE, FALSE)]",
+"     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    6\n[1] 1 3 5\n     [,1] [,2]\n[1,]    1    5\n[2,]    2    6\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\na[-1, -1, -1]",
+"     [,1] [,2] [,3]\n[1,]   10   16   22\n[2,]   12   18   24\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\na[5, 1, 1]",
+"Error in a[5, 1, 1] : subscript out of bounds\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\na[1, 2]",
+"Error in a[1, 2] : incorrect number of dimensions\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\na[1, 1, 1, 1]",
+"Error in a[1, 1, 1, 1] : incorrect number of dimensions\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\na[\"x\", 1, 1]",
+"Error in a[\"x\", 1, 1] : no 'dimnames' attribute for array\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[3, ]; 1",
+"Error in m[3, ] : subscript out of bounds\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[c(TRUE, FALSE, TRUE), 1]",
+"Error in m[c(TRUE, FALSE, TRUE), 1] : \n  (subscript) logical subscript too long\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[1:2, \"a\"]",
+"Error in m[1:2, \"a\"] : no 'dimnames' attribute for array\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[-1:1]",
+"Error in m[-1:1] : only 0's may be mixed with negative subscripts\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nc(a = 1)[[\"a\"]]",
+"[1] 1\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[1e10]; m[1, 1e10]",
+"[1] NA\n[1] NA\nWarning message:\nNAs introduced by coercion to integer range \n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nm[2^31, 1]",
+"[1] NA\nWarning message:\nNAs introduced by coercion to integer range \n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nstate.x77[c(\"Ohio\", \"Utah\"), \"Income\"]",
+"Ohio Utah \n4561 4022 \n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nstate.x77[1:2, c(\"Income\", \"Area\")]",
+"        Income   Area\nAlabama   3624  50708\nAlaska    6315 566432\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nprop.table(t)[1]",
+"        u \n0.6666667 \n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nround(prop.table(t), 2)[\"u\"]",
+"   u \n0.67 \n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\nx <- c(5, 3, 9); m[order(x)[1:2], 1]",
+"[1] 2 1\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\ni <- 2; m[i, ] + m[i - 1, ]",
+"[1]  3  7 11\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\ns <- 0; for (i in seq_len(nrow(m))) s <- s + sum(m[i, ]); s",
+"[1] 21\n"
+],
+[
+"say <- function(w, v) { cat(w, \"\"); v }\nm <- matrix(1:6, 2)\na <- array(1:24, c(2, 3, 4))\nt <- table(c(\"u\", \"v\", \"u\"))\ncor(mtcars$mpg, as.numeric(state.x77[1:32, \"Income\"]))",
+"[1] 0.04791045\n"
+],
+[
+"m <- matrix(1:6, 2); m[1:3]",
+"[1] 1 2 3\n"
+],
+[
+"m <- matrix(1:6, 2); m[m > 2]",
+"[1] 3 4 5 6\n"
+],
+[
+"a <- array(1:24, c(2,3,4)); a[1, 2, 3]; a[, , 1]; a[5]; a[a > 20]",
+"[1] 15\n     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    6\n[1] 5\n[1] 21 22 23 24\n"
+],
+[
+"a <- array(1:24, c(2,3,4)); a[, 1, , drop = FALSE]",
+", , 1\n\n     [,1]\n[1,]    1\n[2,]    2\n\n, , 2\n\n     [,1]\n[1,]    7\n[2,]    8\n\n, , 3\n\n     [,1]\n[1,]   13\n[2,]   14\n\n, , 4\n\n     [,1]\n[1,]   19\n[2,]   20\n\n"
+],
+[
+"m <- matrix(1:6, 2); m[1, ]; m[, 2]; m[, 2, drop = FALSE]; m[-1, 2:3]",
+"[1] 1 3 5\n[1] 3 4\n     [,1]\n[1,]    3\n[2,]    4\n[1] 4 6\n"
+],
+[
+"\"[\"(matrix(1:6, 2), 1:3)",
+"[1] 1 2 3\n"
+],
+[
+"sapply(list(matrix(1:4,2), matrix(5:8,2)), \"[\", 3)",
+"[1] 3 7\n"
+],
+[
+"sapply(list(matrix(1:4,2), matrix(5:8,2)), \"[\", 1, 2)",
+"[1] 3 7\n"
+],
+[
+"sapply(list(matrix(1:4,2), matrix(5:8,2)), \"[\", 1, TRUE)",
+"     [,1] [,2]\n[1,]    1    5\n[2,]    3    7\n"
+],
+[
+"sapply(list(table(c(1,1,2)), table(c(2,2,3))), \"[\", 1)",
+"1 2 \n2 2 \n"
+],
+[
+"matrix(1:6, 2) |> _[1:3]",
+"[1] 1 2 3\n"
+],
+[
+"x <- I(1:3); x[2]; x[]; class(x[2])",
+"[1] 2\n[1] 1 2 3\n[1] \"AsIs\"\n"
+],
+[
+"sum[1]",
+"Error in sum[1] : object of type 'builtin' is not subsettable\n"
+],
+[
+"(1:3)[1i]",
+"Error in (1:3)[0+1i] : invalid subscript type 'complex'\n"
+],
+[
+"(1:3)[list(1)]",
+"Error in (1:3)[list(1)] : invalid subscript type 'list'\n"
+],
+[
+"(1:3)[mean]",
+"Error in (1:3)[mean] : invalid subscript type 'closure'\n"
+],
+[
+"matrix(1:6, 2)[3, 1]",
+"Error in matrix(1:6, 2)[3, 1] : subscript out of bounds\n"
+],
+[
+"matrix(1:6, 2)[1, 2, 3]",
+"Error in matrix(1:6, 2)[1, 2, 3] : incorrect number of dimensions\n"
+],
+[
+"m <- matrix(1:4, 2); f <- function(e) tryCatch(e, error = function(c) conditionMessage(c)); f(m[\"a\"]); f(m[\"a\", 1]); f(m[9]); f(m[9, 1]); f(m[1, 2, 3])",
+"[1] NA\n[1] \"no 'dimnames' attribute for array\"\n[1] NA\n[1] \"subscript out of bounds\"\n[1] \"incorrect number of dimensions\"\n"
+],
+[
+"m <- matrix(1:4, 2, dimnames = list(c(\"a\", \"b\"), c(\"x\", \"y\"))); m[\"a\", ]; m[, \"y\"]; m[\"a\", \"y\"]; m[\"a\"]; m[c(\"b\", \"a\"), ]",
+"x y \n1 3 \na b \n3 4 \n[1] 3\n[1] NA\n  x y\nb 2 4\na 1 3\n"
+],
+[
+"x <- 1:3; x[array(1:2, 2)]",
+"[1] 1 2\n"
+],
+[
+"x <- c(a = 1, b = 2); x[table(c(1,1,2))]",
+"b a \n2 1 \n"
+],
+[
+"do.call(\"[\", list(matrix(1:6, 2), 1:3))",
+"[1] 1 2 3\n"
+],
+[
+"state.x77[1:3]; state.x77[\"Alabama\", ]",
+"[1] 3615  365 2212\nPopulation     Income Illiteracy   Life Exp     Murder    HS Grad      Frost \n   3615.00    3624.00       2.10      69.05      15.10      41.30      20.00 \n      Area \n  50708.00 \n"
+],
+[
+"\"\"(1)",
+"Error: attempt to use zero-length variable name\n"
+],
+[
+"\"sum\"(1:3); quote(\"sum\"(1:3))",
+"[1] 6\nsum(1:3)\n"
+],
+[
+"str(matrix(1:6,2)[1,]); str(table(c(1,1,2))[1])",
+" int [1:3] 1 3 5\n Named int 2\n - attr(*, \"names\")= chr \"1\"\n"
+],
+[
+"sapply(1:2, function(i) matrix(1:4, 2)[i, ])",
+"     [,1] [,2]\n[1,]    1    2\n[2,]    3    4\n"
+],
+[
+"m <- matrix(1:4, 2); for (i in 1:2) print(m[i, ])",
+"[1] 1 3\n[1] 2 4\n"
+],
+[
+"a <- array(1:8, c(2,2,2)); names(a[1,1,])",
+"NULL\n"
+],
+[
+"matrix(1:6, 2)[1, 1:2, drop = \"F\"]",
+"     [,1] [,2]\n[1,]    1    3\n"
+],
+[
+"matrix(1:6, 2)[-6]",
+"[1] 1 2 3 4 5\n"
+],
+[
+"matrix(1:6, 2)[c(0, 6)]",
+"[1] 6\n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"a\", \"a\"), NULL)); m[c(\"a\", \"a\", \"a\", \"a\", \"a\"), ]",
+"  [,1] [,2] [,3]\na    1    3    5\na    1    3    5\na    1    3    5\na    1    3    5\na    1    3    5\n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"a\", \"\"), NULL)); m[\"\", ]",
+"Error in m[\"\", ] : subscript out of bounds\n"
+],
+[
+"x <- table(c(\"\", \"b\", \"c\")); x[c(\"\", \"b\", \"c\", \"b\", \"c\")]",
+"\n<NA>    b    c    b    c \n        1    1    1    1 \n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"a\", NA), NULL)); m[c(\"a\", NA, \"a\", \"a\", \"a\"), ]",
+"Error in m[c(\"a\", NA, \"a\", \"a\", \"a\"), ] : subscript out of bounds\n"
+],
+[
+"(as.Date(\"2024-01-05\") - as.Date(\"2024-01-01\"))[]",
+"Time difference of 4 days\n"
+],
+[
+"m <- matrix(1:6, 2); m[1, drop = 2]",
+"[1] 1\n"
+],
+[
+"rbind(a = 1:2, b = 3:4)[1, 2]",
+"a \n2 \n"
+],
+[
+"matrix(1:6, 2)[1, 4]",
+"Error in matrix(1:6, 2)[1, 4] : subscript out of bounds\n"
+],
+[
+"e <- globalenv(); e[1]",
+"Error in e[1] : object of type 'environment' is not subsettable\n"
+],
+[
+"(1:3)[1, drop = FALSE, drop = TRUE]",
+"Error in (1:3)[1, drop = FALSE, drop = TRUE] : \n  incorrect number of dimensions\n"
+],
+[
+"a <- array(1:8, c(2, 2, 2), dimnames = list(c(\"a\", \"b\"), NULL, NULL)); a[0, , 1]",
+"     [,1] [,2]\n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"a\", \"b\"), NULL)); m[0, 1]",
+"integer(0)\n"
+],
+[
+"\"abc\"[1]",
+"[1] \"abc\"\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nmtcars[1:2, v]",
+"[1] 6 6\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nmtcars[1, v]",
+"[1] 6\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nhead(mtcars[v], 3)",
+"              cyl\nMazda RX4       6\nMazda RX4 Wag   6\nDatsun 710      4\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nmtcars[1:3, c(1, v)]",
+"               mpg cyl\nMazda RX4     21.0   6\nMazda RX4 Wag 21.0   6\nDatsun 710    22.8   4\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nmtcars[1:2, -v]",
+"              mpg disp  hp drat    wt  qsec vs am gear carb\nMazda RX4      21  160 110  3.9 2.620 16.46  0  1    4    4\nMazda RX4 Wag  21  160 110  3.9 2.875 17.02  0  1    4    4\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nr <- cbind(col = 1:3); for (k in 1:3) print(mean(mtcars[, r[k, 1]]))",
+"[1] 20.09062\n[1] 6.1875\n[1] 230.7219\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\np <- cbind(i = 1:2, j = 3:4); for (k in 1:2) print(cor(mtcars[, p[k, 1]], mtcars[, p[k, 2]]))",
+"[1] -0.8475514\n[1] 0.8324475\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nall.equal(1, 1.1, tolerance = v)",
+"[1] TRUE\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nall.equal(1, 1.5, scale = v)",
+"[1] \"Mean scaled difference: 0.25\"\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nas.Date(1:3, origin = v)",
+"[1] \"1970-01-04\" \"1970-01-05\" \"1970-01-06\"\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nmget(\"aa\", ifnotfound = v)",
+"$aa\n[1] 2\n\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nSys.getenv(\"NOPE_X\", unset = v)",
+"[1] \"2\"\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\narray(1:4, c(2, 2), dimnames = list(c(v, 5), NULL))",
+"  [,1] [,2]\n2    1    3\n5    2    4\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\ndata.frame(z = 1:2, row.names = c(v, 5L))",
+"  z\n2 1\n5 2\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\ntable(c(1, 2), deparse.level = v)",
+"c(1, 2)\n1 2 \n1 1 \n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nprop.table(table(c(1, 2, 2), c(1, 1, 2)), v)",
+"   \n      1   2\n  1 0.5 0.0\n  2 0.5 1.0\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nexists(\"aa\", where = v - 1)",
+"[1] FALSE\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nget(\"pi\", pos = v - 1)",
+"[1] 3.141593\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\n(y ~ x)[[v]]",
+"y\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]\nprettyNum(v, big.mark = \",\")",
+"  a \n\"2\" \n"
+],
+[
+"v <- cbind(a = c('mpg', 'cyl'), b = c('hp', 'x'))[1, 1]\nmtcars[1:3, v]",
+"[1] 21.0 21.0 22.8\n"
+],
+[
+"v <- cbind(a = c('mpg', 'cyl'), b = c('hp', 'x'))[1, 1]\nmean(mtcars[, v])",
+"[1] 20.09062\n"
+],
+[
+"v <- cbind(a = c('mpg', 'cyl'), b = c('hp', 'x'))[1, 1]\nmtcars[v][1:2, , drop = FALSE]",
+"              mpg\nMazda RX4      21\nMazda RX4 Wag  21\n"
+],
+[
+"v <- cbind(a = c('mpg', 'cyl'), b = c('hp', 'x'))[1, 1]\ntable(c(1, 2, 2), c(1, 1, 2), dnn = c(v, \"x\"))",
+"   x\nmpg 1 2\n  1 1 0\n  2 1 1\n"
+],
+[
+"v <- cbind(a = c('mpg', 'cyl'), b = c('hp', 'x'))[1, 1]\ntable(c(1, 2, 2), dnn = v)",
+"mpg\n1 2 \n1 2 \n"
+],
+[
+"v <- cbind(a = c(TRUE, FALSE), b = c(NA, TRUE))[1, 1]\nmtcars[1:2, 1, drop = v]",
+"[1] 21 21\n"
+],
+[
+"v <- cbind(a = c(TRUE, FALSE), b = c(NA, TRUE))[1, 1]\ncut(1:4, c(0, 2, 4), right = v)",
+"[1] (0,2] (0,2] (2,4] (2,4]\nLevels: (0,2] (2,4]\n"
+],
+[
+"v <- cbind(a = c(TRUE, FALSE), b = c(NA, TRUE))[1, 1]\nfactor(c(\"a\", \"b\"), ordered = v)",
+"[1] a b\nLevels: a < b\n"
+],
+[
+"v <- cbind(a = c(TRUE, FALSE), b = c(NA, TRUE))[1, 1]\ndata.frame(a = \"x\", stringsAsFactors = v)",
+"  a\n1 x\n"
+],
+[
+"v <- cbind(a = c(TRUE, FALSE), b = c(NA, TRUE))[1, 1]\nmerge(data.frame(k = 1:2, a = 1), data.frame(k = 2:3, b = 2), all = v)",
+"  k  a  b\n1 1  1 NA\n2 2  1  2\n3 3 NA  2\n"
+],
+[
+"v <- cbind(a = c(TRUE, FALSE), b = c(NA, TRUE))[1, 1]\nread.csv(text = \"a,b\\n1,2\", header = v)",
+"  a b\n1 1 2\n"
+],
+[
+"v <- cbind(a = \"x\")[1, 1]; x <- 3; rm(list = v); exists(\"x\")",
+"[1] FALSE\n"
+],
+[
+"summary(c(1, 2, 3))[]",
+"   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n"
+],
+[
+"summary(mtcars$mpg)[]",
+"    Min.  1st Qu.   Median     Mean  3rd Qu.     Max. \n10.40000 15.42500 19.20000 20.09062 22.80000 33.90000 \n"
+],
+[
+"summary(c(1, NA, 3))[]",
+"   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    1.0     1.5     2.0     2.0     2.5     3.0     1.0 \n"
+],
+[
+"summary(c(TRUE, FALSE, NA))[]",
+"   Mode   FALSE    TRUE    NA's \nlogical       1       1       1 \n"
+],
+[
+"summary(c('a', 'b'))[]",
+"   Length     Class      Mode \n        2 character character \n"
+],
+[
+"summary(c('a', 'b'))[drop = TRUE]",
+"   Length     Class      Mode \n        2 character character \n"
+],
+[
+"summary(numeric(0))[]",
+"   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n                                                \n"
+],
+[
+"y <- summary(mtcars$mpg)[]; y[['Mean']]",
+"[1] 20.09062\n"
+],
+[
+"y <- summary(mtcars$mpg)[]; y[[4]]",
+"[1] 20.09062\n"
+],
+[
+"y <- summary(c(\"a\", \"b\"))[]; y[[\"Mode\"]]",
+"[1] \"character\"\n"
+],
+[
+"y <- summary(c(1, 2))[]; y[[9]]",
+"Error in y[[9]] : subscript out of bounds\n"
+],
+[
+"summary(mtcars$mpg)[\"Mean\"]",
+"    Mean \n20.09062 \n"
+],
+[
+"summary(c('a', 'b'))[c(1, NA)]",
+"Length   <NA> \n     2        \n"
+],
+[
+"print(summary(c(1.2345678, 2))[], max = 2)",
+"    Min.  1st Qu. \n1.234568 1.425926 \n [ reached 'max' / getOption(\"max.print\") -- omitted 4 entries ]\n"
+],
+[
+"print(summary(c(1.2345678, 2))[], digits = 3)",
+"   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.23    1.43    1.62    1.62    1.81    2.00 \n"
+],
+[
+"NA_character_(1)",
+"Error in `NA`(1) : could not find function \"NA\"\n"
+],
+[
+"quote(NA_character_(1))",
+"`NA`(1)\n"
+],
+[
+"`NA` <- function(x) 7; NA_character_(1)",
+"[1] 7\n"
+],
+[
+"NULL(1)",
+"Error: attempt to apply non-function\n"
+],
+[
+"TRUE(1)",
+"Error: attempt to apply non-function\n"
+],
+[
+"NA(1)",
+"Error: attempt to apply non-function\n"
+],
+[
+"1(2)",
+"Error: attempt to apply non-function\n"
+],
+[
+"Inf(1)",
+"Error: attempt to apply non-function\n"
+],
+[
+"as.character(quote(\"f\"(1))[[1]])",
+"[1] \"f\"\n"
+],
+[
+"quote(\"f\"(1))[[1]] == \"f\"",
+"[1] TRUE\n"
+],
+[
+"quote(\"f\"(1))[[1]] != \"f\"",
+"[1] FALSE\n"
+],
+[
+"paste(quote(\"f\"(1))[[1]])",
+"[1] \"f\"\n"
+],
+[
+"nchar(quote(\"f\"(1))[[1]])",
+"[1] 1\n"
+],
+[
+"toupper(quote(\"f\"(1))[[1]])",
+"[1] \"F\"\n"
+],
+[
+"cat(quote(\"f\"(1))[[1]], \"\\n\")",
+"f \n"
+],
+[
+"as.character(quote(f(1))[[1]])",
+"[1] \"f\"\n"
+],
+[
+"quote(f(1))[[1]] == \"f\"",
+"[1] TRUE\n"
+],
+[
+"NULL[1, 2]",
+"NULL\n"
+],
+[
+"NULL[, 1]",
+"NULL\n"
+],
+[
+"x <- NULL; x[1, ]",
+"NULL\n"
+],
+[
+"sum[1, 2]",
+"Error in sum[1, 2] : object of type 'builtin' is not subsettable\n"
+],
+[
+"f <- function(x) x; f[1, 2]",
+"Error in f[1, 2] : object of type 'closure' is not subsettable\n"
+],
+[
+"quote(a)[1, 2]",
+"Error in quote(a)[1, 2] : object of type 'symbol' is not subsettable\n"
+],
+[
+"f <- function(m, i, j) m[i, j]; f(matrix(1:6, 2), 1)",
+"[1] 1 3 5\n"
+],
+[
+"f <- function(m, i, j) m[i, j]; f(matrix(1:6, 2), , 2)",
+"[1] 3 4\n"
+],
+[
+"f <- function(m, i, j) m[i, j]; f(matrix(1:6, 2), j = 2)",
+"[1] 3 4\n"
+],
+[
+"f <- function(m, i, j) m[i, j]; f(matrix(1:6, 2))",
+"     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    6\n"
+],
+[
+"f <- function(x, i) x[i]; f(1:3)",
+"[1] 1 2 3\n"
+],
+[
+"f <- function(x, i) x[i]; f(list(1, \"a\"))",
+"[[1]]\n[1] 1\n\n[[2]]\n[1] \"a\"\n\n"
+],
+[
+"f <- function(x, i) x[i]; f(NULL)",
+"NULL\n"
+],
+[
+"f <- function(a, i, j, k) a[i, j, k]; f(array(1:8, c(2, 2, 2)), 1, 2)",
+"[1] 3 7\n"
+],
+[
+"f <- function(d, i, j) d[i, j]; f(data.frame(a = 1:2, b = 3:4), 1)",
+"  a b\n1 1 3\n"
+],
+[
+"f <- function(d, i, j) d[i, j]; f(data.frame(a = 1:2, b = 3:4), , 2)",
+"[1] 3 4\n"
+],
+[
+"f <- function(d, j) d[j]; f(data.frame(a = 1:2, b = 3:4))",
+"  a b\n1 1 3\n2 2 4\n"
+],
+[
+"f <- function(m, i, drop) m[i, , drop = drop]; f(matrix(1:6, 2), 1)",
+"[1] 1 3 5\n"
+],
+[
+"f <- function(m, i, drop) m[i, , drop = drop]; f(matrix(1:6, 2), 1, FALSE)",
+"     [,1] [,2] [,3]\n[1,]    1    3    5\n"
+],
+[
+"f <- function(m, ...) m[...]; f(matrix(1:6, 2), 1, )",
+"[1] 1 3 5\n"
+],
+[
+"f <- function(m, ...) m[...]; f(matrix(1:6, 2), 1, , drop = FALSE)",
+"     [,1] [,2] [,3]\n[1,]    1    3    5\n"
+],
+[
+"f <- function(x, ...) x[..1]; f(1:3, )",
+"[1] 1 2 3\n"
+],
+[
+"f <- function(m, i, j) g(m, i, j); g <- function(m, a, b) m[a, b]; f(matrix(1:6, 2), , 2)",
+"[1] 3 4\n"
+],
+[
+"f <- function(x, i, j) g(x, i, j); g <- function(x, i, j) { a <- x[i, j]; b <- x[i, j]; a + b }; f(matrix(1:6, 2), 1)",
+"[1]  2  6 10\n"
+],
+[
+"f <- function(x, i, j) g(x, i, j); g <- function(x, i, j) { r <- x[i, j]; c(missing(i), missing(j)) }; f(matrix(1:6, 2), 1)",
+"[1] FALSE  TRUE\n"
+],
+[
+"f <- function(x, i, j) { r <- x[i, j]; j <- 2; c(r, x[i, j]) }; f(matrix(1:6, 2), 1)",
+"[1] 1 3 5 3\n"
+],
+[
+"f <- function(x, i, j) x[{j <- 2; 1}, j]; f(matrix(1:6, 2))",
+"[1] 3\n"
+],
+[
+"f <- function(x, i = j, j) x[i]; f(1:3)",
+"[1] 1 2 3\n"
+],
+[
+"f <- function(m, i, j) \"[\"(m, i, j); f(matrix(1:6, 2), 1)",
+"[1] 1 3 5\n"
+],
+[
+"f <- function(m, i, j) m[i, j + 1]; f(matrix(1:6, 2), 1)",
+"Error in f(matrix(1:6, 2), 1) : argument \"j\" is missing, with no default\n"
+],
+[
+"f <- function(m, i, j) m[i, (j)]; f(matrix(1:6, 2), 1)",
+"Error in f(matrix(1:6, 2), 1) : argument \"j\" is missing, with no default\n"
+],
+[
+"f <- function(m, i, j) m[i, c(j)]; f(matrix(1:6, 2), 1)",
+"Error in f(matrix(1:6, 2), 1) : argument \"j\" is missing, with no default\n"
+],
+[
+"f <- function(m, i, j) m[i, -j]; f(matrix(1:6, 2), 1)",
+"Error in f(matrix(1:6, 2), 1) : argument \"j\" is missing, with no default\n"
+],
+[
+"f <- function(m, i) i[1]; f(matrix(1:6, 2))",
+"Error in f(matrix(1:6, 2)) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(m, i) m[i]; f()",
+"Error in f() : argument \"m\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) i; f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) i + 1; f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) c(x, i); f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) sum(x, i); f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) if (i) 1; f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) { y <- i; y }; f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) list(x, i); f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) length(i); f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) x == i; f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, i) for (k in i) 1; f(1)",
+"Error in f(1) : argument \"i\" is missing, with no default\n"
+],
+[
+"f <- function(x, ...) c(...); f(1, 2, )",
+"Error in f(1, 2, ) : argument is missing, with no default\n"
+],
+[
+"a <- array(1:8, c(2, 2, 2), dimnames = list(c(\"a\", \"b\"), NULL, NULL)); dimnames(a[0, , 1])",
+"NULL\n"
+],
+[
+"summary(c(1, 2, 3))[, drop = FALSE]",
+"   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"+\"(), error = m); tryCatch(\"+\"(4), error = m); tryCatch(`+`(4, 2, 1), error = m)",
+"[1] \"operator needs one or two arguments\"\n[1] 4\n[1] \"operator needs one or two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"-\"(), error = m); tryCatch(\"-\"(4), error = m); tryCatch(`-`(4, 2, 1), error = m)",
+"[1] \"operator needs one or two arguments\"\n[1] -4\n[1] \"operator needs one or two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"*\"(), error = m); tryCatch(\"*\"(4), error = m); tryCatch(`*`(4, 2, 1), error = m)",
+"[1] \"operator needs one or two arguments\"\n[1] \"invalid unary operator\"\n[1] \"operator needs one or two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"/\"(), error = m); tryCatch(\"/\"(4), error = m); tryCatch(`/`(4, 2, 1), error = m)",
+"[1] \"operator needs one or two arguments\"\n[1] \"invalid unary operator\"\n[1] \"operator needs one or two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"^\"(), error = m); tryCatch(\"^\"(4), error = m); tryCatch(`^`(4, 2, 1), error = m)",
+"[1] \"operator needs one or two arguments\"\n[1] \"invalid unary operator\"\n[1] \"operator needs one or two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"%%\"(), error = m); tryCatch(\"%%\"(4), error = m); tryCatch(`%%`(4, 2, 1), error = m)",
+"[1] \"operator needs one or two arguments\"\n[1] \"invalid unary operator\"\n[1] \"operator needs one or two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"%/%\"(), error = m); tryCatch(\"%/%\"(4), error = m); tryCatch(`%/%`(4, 2, 1), error = m)",
+"[1] \"operator needs one or two arguments\"\n[1] \"invalid unary operator\"\n[1] \"operator needs one or two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"%*%\"(), error = m); tryCatch(\"%*%\"(4), error = m); tryCatch(`%*%`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to '%*%' which requires at least 2\"\n[1] \"1 argument passed to '%*%' which requires at least 2\"\n     [,1]\n[1,]    8\nWarning message:\nIn `%*%`(4, 2, 1) : more than 2 arguments passed to default method of '%*%'\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"%in%\"(), error = m); tryCatch(\"%in%\"(4), error = m); tryCatch(`%in%`(4, 2, 1), error = m)",
+"[1] \"argument \\\"x\\\" is missing, with no default\"\n[1] \"argument \\\"table\\\" is missing, with no default\"\n[1] \"unused argument (1)\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"==\"(), error = m); tryCatch(\"==\"(4), error = m); tryCatch(`==`(4, 2, 1), error = m)",
+"[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"!=\"(), error = m); tryCatch(\"!=\"(4), error = m); tryCatch(`!=`(4, 2, 1), error = m)",
+"[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"<\"(), error = m); tryCatch(\"<\"(4), error = m); tryCatch(`<`(4, 2, 1), error = m)",
+"[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\">\"(), error = m); tryCatch(\">\"(4), error = m); tryCatch(`>`(4, 2, 1), error = m)",
+"[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"<=\"(), error = m); tryCatch(\"<=\"(4), error = m); tryCatch(`<=`(4, 2, 1), error = m)",
+"[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\">=\"(), error = m); tryCatch(\">=\"(4), error = m); tryCatch(`>=`(4, 2, 1), error = m)",
+"[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"&\"(), error = m); tryCatch(\"&\"(4), error = m); tryCatch(`&`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to '&' which requires 2\"\n[1] \"1 argument passed to '&' which requires 2\"\n[1] \"3 arguments passed to '&' which requires 2\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"|\"(), error = m); tryCatch(\"|\"(4), error = m); tryCatch(`|`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to '|' which requires 2\"\n[1] \"1 argument passed to '|' which requires 2\"\n[1] \"3 arguments passed to '|' which requires 2\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"!\"(), error = m); tryCatch(\"!\"(4), error = m); tryCatch(`!`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to '!' which requires 1\"\n[1] FALSE\n[1] \"3 arguments passed to '!' which requires 1\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"&&\"(), error = m); tryCatch(\"&&\"(4), error = m); tryCatch(`&&`(4, 2, 1), error = m)",
+"[1] \"'&&' operator requires 2 arguments\"\n[1] \"'&&' operator requires 2 arguments\"\n[1] \"'&&' operator requires 2 arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"||\"(), error = m); tryCatch(\"||\"(4), error = m); tryCatch(`||`(4, 2, 1), error = m)",
+"[1] \"'||' operator requires 2 arguments\"\n[1] \"'||' operator requires 2 arguments\"\n[1] \"'||' operator requires 2 arguments\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"(\"(), error = m); tryCatch(\"(\"(4), error = m); tryCatch(`(`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to '(' which requires 1\"\n[1] 4\n[1] \"3 arguments passed to '(' which requires 1\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\":\"(), error = m); tryCatch(\":\"(4), error = m); tryCatch(`:`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to ':' which requires 2\"\n[1] \"1 argument passed to ':' which requires 2\"\n[1] \"3 arguments passed to ':' which requires 2\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"[\"(), error = m); tryCatch(\"[\"(4), error = m); tryCatch(`[`(4, 2, 1), error = m)",
+"NULL\n[1] 4\n[1] \"incorrect number of dimensions\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"$\"(), error = m); tryCatch(\"$\"(4), error = m); tryCatch(`$`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to '$' which requires 2\"\n[1] \"1 argument passed to '$' which requires 2\"\n[1] \"3 arguments passed to '$' which requires 2\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"<-\"(), error = m); tryCatch(\"<-\"(4), error = m); tryCatch(`<-`(4, 2, 1), error = m)",
+"[1] \"incorrect number of arguments to \\\"<-\\\"\"\n[1] \"incorrect number of arguments to \\\"<-\\\"\"\n[1] \"incorrect number of arguments to \\\"<-\\\"\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"<<-\"(), error = m); tryCatch(\"<<-\"(4), error = m); tryCatch(`<<-`(4, 2, 1), error = m)",
+"[1] \"incorrect number of arguments to \\\"<<-\\\"\"\n[1] \"incorrect number of arguments to \\\"<<-\\\"\"\n[1] \"incorrect number of arguments to \\\"<<-\\\"\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"=\"(), error = m); tryCatch(\"=\"(4), error = m); tryCatch(`=`(4, 2, 1), error = m)",
+"[1] \"incorrect number of arguments to \\\"=\\\"\"\n[1] \"incorrect number of arguments to \\\"=\\\"\"\n[1] \"incorrect number of arguments to \\\"=\\\"\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"[<-\"(), error = m); tryCatch(\"[<-\"(4), error = m); tryCatch(`[<-`(4, 2, 1), error = m)",
+"[1] \"SubAssignArgs: invalid number of arguments\"\n[1] \"SubAssignArgs: invalid number of arguments\"\n[1] 4 1\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"[[<-\"(), error = m); tryCatch(\"[[<-\"(4), error = m); tryCatch(`[[<-`(4, 2, 1), error = m)",
+"[1] \"SubAssignArgs: invalid number of arguments\"\n[1] \"SubAssignArgs: invalid number of arguments\"\n[1] 4 1\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"names<-\"(), error = m); tryCatch(\"names<-\"(4), error = m); tryCatch(`names<-`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to 'names<-' which requires 2\"\n[1] \"1 argument passed to 'names<-' which requires 2\"\n[1] \"3 arguments passed to 'names<-' which requires 2\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"dim<-\"(), error = m); tryCatch(\"dim<-\"(4), error = m); tryCatch(`dim<-`(4, 2, 1), error = m)",
+"[1] \"0 arguments passed to 'dim<-' which requires 2\"\n[1] \"1 argument passed to 'dim<-' which requires 2\"\n[1] \"3 arguments passed to 'dim<-' which requires 2\"\n"
+],
+[
+"\"+\"()",
+"Error in `+`() : operator needs one or two arguments\n"
+],
+[
+"\"-\"(4, 2, 1)",
+"Error in `-`(4, 2, 1) : operator needs one or two arguments\n"
+],
+[
+"\"==\"(4)",
+"Error: operator needs two arguments\n"
+],
+[
+"\"<-\"(4)",
+"Error: incorrect number of arguments to \"<-\"\n"
+],
+[
+"\"names<-\"(4)",
+"Error in `names<-`(4) : 1 argument passed to 'names<-' which requires 2\n"
+],
+[
+"`+`()",
+"Error in `+`() : operator needs one or two arguments\n"
+],
+[
+"`[`()",
+"NULL\n"
+],
+[
+"f <- function(...) \"[\"(...); f()",
+"NULL\n"
+],
+[
+"f <- function() \"==\"(4); f()",
+"Error in f() : operator needs two arguments\n"
+],
+[
+"f <- function() \"+\"(); f()",
+"Error in `+`() : operator needs one or two arguments\nCalls: f\n"
+],
+[
+"tryCatch(do.call(\"+\", list()), error = function(e) conditionMessage(e))",
+"[1] \"operator needs one or two arguments\"\n"
+],
+[
+"tryCatch(sapply(1:2, \"==\"), error = function(e) conditionMessage(e))",
+"[1] \"operator needs two arguments\"\n"
+],
+[
+"tryCatch(sapply(1:2, `%in%`), error = function(e) conditionMessage(e))",
+"[1] \"argument \\\"table\\\" is missing, with no default\"\n"
+],
+[
+"tryCatch(outer(1:2, 1:2, \"+\", 3), error = function(e) conditionMessage(e))",
+"[1] \"operator needs one or two arguments\"\n"
+],
+[
+"tryCatch(with(mtcars, \"&\"(mpg)), error = function(e) conditionMessage(e))",
+"[1] \"1 argument passed to '&' which requires 2\"\n"
+],
+[
+"\"+\"(\"a\"())",
+"Error in a() : could not find function \"a\"\n"
+],
+[
+"w <- function(s) { cat(s, \"\"); 1 }; \"==\"(w(\"a\"), w(\"b\"), w(\"c\"))",
+"a b c Error: operator needs two arguments\n"
+],
+[
+"w <- function(s) { cat(s, \"\"); 1 }; \"&&\"(w(\"a\"))",
+"Error: '&&' operator requires 2 arguments\n"
+],
+[
+"\"(\"(stop(\"early\"), 2)",
+"Error: early\n"
+],
+[
+"\"%%\"(1i)",
+"Error in `%%`(0+1i) : invalid complex unary operator\n"
+],
+[
+"\"*\"(I(2), 3, 4)",
+"Error in `*`(I(2), 3, 4) : operator needs one or two arguments\n"
+],
+[
+"\"+\"(table(1), 1, 2)",
+"Error in `+`(table(1), 1, 2) : operator needs one or two arguments\n"
+],
+[
+"\"%in%\"(table = 1)",
+"Error in `%in%`(table = 1) : argument \"x\" is missing, with no default\n"
+],
+[
+"\"%*%\"(1:2, 1:2, 3)",
+"     [,1]\n[1,]    5\nWarning message:\nIn `%*%`(1:2, 1:2, 3) :\n  more than 2 arguments passed to default method of '%*%'\n"
+],
+[
+"\"+\" <- function(...) \"mine\"; \"+\"()",
+"[1] \"mine\"\n"
+],
+[
+"\"(\" <- function(...) \"mine\"; \"(\"()",
+"[1] \"mine\"\n"
+],
+[
+"\"names<-\" <- function(x) \"mine\"; \"names<-\"(1)",
+"[1] \"mine\"\n"
+],
+[
+"nrow()",
+"Error in nrow() : argument \"x\" is missing, with no default\n"
+],
+[
+"ncol()",
+"Error in ncol() : argument \"x\" is missing, with no default\n"
+],
+[
+"\"nrow\"()",
+"Error in nrow() : argument \"x\" is missing, with no default\n"
+],
+[
+"tryCatch(head(), error = function(e) conditionMessage(e))",
+"[1] \"argument \\\"x\\\" is missing, with no default\"\n"
+],
+[
+"tryCatch(tail(), error = function(e) conditionMessage(e))",
+"[1] \"argument \\\"x\\\" is missing, with no default\"\n"
+],
+[
+"e <- list2env(list(f = 3)); q <- quote(\"f\"(1))[[1]]; get(q, e); get0(q, e); exists(q, e); exists(quote(\"sum\"(1))[[1]])",
+"[1] 3\n[1] 3\n[1] TRUE\n[1] TRUE\n"
+],
+[
+"f <- function(x, ...) paste(\"got\", x); q <- quote(\"f\"(1))[[1]]; sapply(1:2, q); apply(matrix(1:4, 2), 1, q); eapply(list2env(list(a = 1)), q)",
+"[1] \"got 1\" \"got 2\"\n     [,1]    [,2]   \n[1,] \"got 1\" \"got 2\"\n[2,] \"got 3\" \"got 4\"\n$a\n[1] \"got 1\"\n\n"
+],
+[
+"q <- quote(\"f\"(1))[[1]]; list(f = 1)[[q]]; data.frame(f = 1:2)[[q]]",
+"[1] 1\n[1] 1 2\n"
+],
+[
+"q <- quote(\"f\"(1))[[1]]; dim(q); nrow(q); ncol(q); environment(q); seq_along(q); seq(q); names(q)",
+"NULL\nNULL\nNULL\nNULL\n[1] 1\n[1] 1\nNULL\n"
+],
+[
+"factor(\"f\", labels = quote(\"f\"(1))[[1]])",
+"[1] f\nLevels: f\n"
+],
+[
+"tryCatch(stop(\"bad \", quote(\"f\"(1))[[1]]), error = function(e) conditionMessage(e))",
+"[1] \"bad f\"\n"
+],
+[
+"tryCatch(sqrt(quote(\"f\"(1))[[1]]), error = function(e) conditionMessage(e))",
+"[1] \"non-numeric argument to mathematical function\"\n"
+],
+[
+"tryCatch(quote(\"f\"(1))[[1]] + 1, error = function(e) conditionMessage(e))",
+"[1] \"non-numeric argument to binary operator\"\n"
+],
+[
+"tryCatch(!quote(\"f\"(1))[[1]], error = function(e) conditionMessage(e))",
+"[1] \"invalid argument type\"\n"
+],
+[
+"tryCatch(-quote(\"f\"(1))[[1]], error = function(e) conditionMessage(e))",
+"[1] \"invalid argument to unary operator\"\n"
+],
+[
+"format(quote(\"f\"(1))[[1]])",
+"[1] \"f\"\n"
+],
+[
+"\"names\"(x) <- \"a\"",
+"Error: object 'x' not found\n"
+],
+[
+"x <- 1:2; \"names\"(x) <- c(\"a\", \"b\"); \"names\"(x)[2] <- \"z\"; x",
+"a z \n1 2 \n"
+],
+[
+"1:3 |> \"sum\"()",
+"[1] 6\n"
+],
+[
+"f <- function(n) if (n <= 1) 1 else n * \"Recall\"(n - 1); f(5)",
+"[1] 120\n"
+],
+[
+"for (i in 1:3) { if (i == 2) \"break\"(); print(i) }",
+"[1] 1\n"
+],
+[
+"f <- function(x) \"return\"(x); f(3)",
+"[1] 3\n"
+],
+[
+"f <- function(x) \"missing\"(x); f()",
+"[1] TRUE\n"
+],
+[
+"f <- function(x) { \"sum\"(x) }; f",
+"function (x) \n{\n    sum(x)\n}\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]; tryCatch(round(factor(\"a\"), v), error = function(e) conditionMessage(e))",
+"[1] \"\u2018round\u2019 not meaningful for factors\"\n"
+],
+[
+"tryCatch(round(factor(1), cbind(d = 2)[1, 1]), error = function(e) conditionMessage(e))",
+"[1] \"\u2018round\u2019 not meaningful for factors\"\n"
+],
+[
+"v <- cbind(a = 1:2, b = 3:4)[2, 1]; tryCatch(prop.table(table(c(1, 2)), v), error = function(e) conditionMessage(e))",
+"[1] \"'MARGIN' does not match dim(X)\"\n"
+],
+[
+"\"$\"(list(a = 1), a)",
+"[1] 1\n"
+],
+[
+"y ~ \"log\"(x)",
+"y ~ log(x)\n"
+],
+[
+"\"no such\"(1)",
+"Error in `no such`(1) : could not find function \"no such\"\n"
+],
+[
+"sum <- function(...) \"mine\"; \"sum\"(1:3)",
+"[1] \"mine\"\n"
+],
+[
+"sum <- 3; \"sum\"(1:3)",
+"[1] 6\n"
+],
+[
+"f <- function(x, i) x[i]; g <- function(x, i) f(x, i); h <- function(x, i) g(x, i); h(1:3)",
+"[1] 1 2 3\n"
+],
+[
+"f <- function(x, i) g(x, i); g <- function(x, i) { x[i]; i }; f(1:3)",
+"Error in f(1:3) : argument \"i\" is missing, with no default\nCalls: f -> g\n"
+],
+[
+"f <- function(x, ...) x[...]; f(I(1:2), )",
+"[1] 1 2\n"
+],
+[
+"f <- function(x, ...) x[...]; f(factor(1:3), )",
+"[1] 1 2 3\nLevels: 1 2 3\n"
+],
+[
+"f <- function(x, ...) { g <- function() x[..1]; g() }; f(1:3, )",
+"Error in g() : argument \"..1\" is missing, with no default\nCalls: f -> g\n"
+],
+[
+"matrix(1:4, 2, dimnames = list(NULL, NULL))[1, 1]",
+"[1] 1\n"
+],
+[
+"x <- cbind(a = 1:3, b = 4:6); names(x[]) <- \"q\"; x",
+"     a b\n[1,] 1 4\n[2,] 2 5\n[3,] 3 6\n"
+],
+[
+"paste0(\"a\", quote(X))",
+"[1] \"aX\"\n"
+],
+[
+"v <- cbind(a = c(\"no\", \"x\"), b = \"x\")[1, 1]; table(c(1, NA), useNA = v)",
+"\n1 \n1 \n"
+],
+[
+"v <- cbind(a = c(NA, 1), b = 1)[1, 1]; table(c(1, NA), exclude = v)",
+"\n1 \n1 \n"
+],
+[
+"matrix(1:6, 2)[1, , drop = 2]",
+"[1] 1 3 5\n"
+],
+[
+"matrix(1:6, 2)[1, drop = FALSE, drop = TRUE]",
+"     [,1] [,2] [,3]\n[1,]    1    3    5\n"
+],
+[
+"array(1:24, c(2, 3, 4))[0, \"a\"]",
+"Error in array(1:24, c(2, 3, 4))[0, \"a\"] : incorrect number of dimensions\n"
+],
+[
+"matrix(1:6, 2)[matrix(1:3, 1)]",
+"[1] 1 2 3\n"
+],
+[
+"head(1:3, 1)",
+"[1] 1\n"
+],
+[
+"x <- c(1, 4); names(data.frame(\"sqrt\"(x), \"+\"(x, 1)))",
+"[1] \"sqrt.x.\" \"x...1\"  \n"
+],
+[
+"aggregate(mpg ~ cyl, mtcars, \"mean\")",
+"  cyl      mpg\n1   4 26.66364\n2   6 19.74286\n3   8 15.10000\n"
+],
+[
+"names(model.frame(\"log\"(dist) ~ speed, cars))",
+"[1] \"log(dist)\" \"speed\"    \n"
+],
+[
+"q <- quote(f(1))[[1]]; as.character(q); q == \"f\"; q != \"f\"; \"g\" != q; paste(q); nchar(q); toupper(q); cat(q, \"\\\\n\")",
+"[1] \"f\"\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] \"f\"\n[1] 1\n[1] \"F\"\nf \\n"
+],
+[
+"tryCatch(\"*\"(NULL), error = function(e) conditionMessage(e))",
+"[1] \"invalid argument to unary operator\"\n"
+],
+[
+"tryCatch(\"*\"(table(1)), error = function(e) conditionMessage(e))",
+"[1] \"invalid unary operator\"\n"
+],
+[
+"tryCatch(\"[<-\"(summary(c(1, 2))), error = function(e) conditionMessage(e))",
+"[1] \"SubAssignArgs: invalid number of arguments\"\n"
+],
+[
+"\"/\"(summary(c(1, 2)), 2, 3)",
+"Error in `/`(summary(c(1, 2)), 2, 3) : \n  operator needs one or two arguments\n"
+],
+[
+"q <- quote(\"%*%\"(1, d, c(1, 2))); q",
+"`%*%`(1, d, c(1, 2))\n"
+],
+[
+"quote(\"*\"(f(x), 2))",
+"f(x) * 2\n"
+],
+[
+"f <- y ~ \"+\"(x, z); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\" \"z\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"+\" \"x\" \"z\"\ny ~ x + z\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"+\"(x, z), d)); model.matrix(y ~ \"+\"(x, z), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\"\n  (Intercept) x z\n1           1 2 1\n2           1 1 1\n"
+],
+[
+"f <- y ~ w + \"+\"(x, z); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"w\" \"x\" \"z\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"+\" \"w\" \"x\" \"z\"\ny ~ w + (x + z)\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ w + \"+\"(x, z), d)); model.matrix(y ~ w + \"+\"(x, z), d)[1:2, ]",
+"[1] \"y\" \"w\" \"x\" \"z\"\n  (Intercept) w x z\n1           1 1 2 1\n2           1 2 1 1\n"
+],
+[
+"f <- y ~ \"+\"(x + z, w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\" \"z\" \"w\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"+\" \"x\" \"z\" \"w\"\ny ~ x + z + w\n"
+],
+[
+"f <- y ~ \"+\"(\"+\"(x, z), w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\" \"z\" \"w\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"+\" \"x\" \"z\" \"w\"\ny ~ x + z + w\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"+\"(\"+\"(x, z), w), d)); model.matrix(y ~ \"+\"(\"+\"(x, z), w), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x z w\n1           1 2 1 1\n2           1 1 1 2\n"
+],
+[
+"f <- y ~ \"+\"(x, \"+\"(z, w)); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\" \"z\" \"w\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"+\" \"x\" \"z\" \"w\"\ny ~ x + (z + w)\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"+\"(x, \"+\"(z, w)), d)); model.matrix(y ~ \"+\"(x, \"+\"(z, w)), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x z w\n1           1 2 1 1\n2           1 1 1 2\n"
+],
+[
+"f <- y ~ \"+\"(\"*\"(x, z), w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"   \"z\"   \"w\"   \"x:z\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"+\" \"*\" \"x\" \"z\" \"w\"\ny ~ x * z + w\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"+\"(\"*\"(x, z), w), d)); model.matrix(y ~ \"+\"(\"*\"(x, z), w), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x z w x:z\n1           1 2 1 1   2\n2           1 1 1 2   1\n"
+],
+[
+"f <- y ~ \"+\"(x, 1); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"+\" \"x\"\ny ~ x + 1\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"+\"(x, 1), d)); model.matrix(y ~ \"+\"(x, 1), d)[1:2, ]",
+"[1] \"y\" \"x\"\n  (Intercept) x\n1           1 2\n2           1 1\n"
+],
+[
+"f <- y ~ \"+\"(g, x); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"g\" \"x\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"+\" \"g\" \"x\"\ny ~ g + x\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"+\"(g, x), d)); model.matrix(y ~ \"+\"(g, x), d)[1:2, ]",
+"[1] \"y\" \"g\" \"x\"\n  (Intercept) gb x\n1           1  0 2\n2           1  1 1\n"
+],
+[
+"f <- y ~ \"-\"(x, z); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"-\" \"x\" \"z\"\ny ~ x - z\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"-\"(x, z), d)); model.matrix(y ~ \"-\"(x, z), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\"\n  (Intercept) x\n1           1 2\n2           1 1\n"
+],
+[
+"f <- y ~ w + \"-\"(x, z); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"w\" \"x\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"+\" \"w\" \"-\" \"x\" \"z\"\ny ~ w + (x - z)\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ w + \"-\"(x, z), d)); model.matrix(y ~ w + \"-\"(x, z), d)[1:2, ]",
+"[1] \"y\" \"w\" \"x\" \"z\"\n  (Intercept) w x\n1           1 1 2\n2           1 2 1\n"
+],
+[
+"f <- y ~ \"-\"(x + z, w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\" \"z\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"-\" \"+\" \"x\" \"z\" \"w\"\ny ~ x + z - w\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"-\"(x + z, w), d)); model.matrix(y ~ \"-\"(x + z, w), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x z\n1           1 2 1\n2           1 1 1\n"
+],
+[
+"f <- y ~ \"-\"(\"-\"(x, z), w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"-\" \"x\" \"z\" \"w\"\ny ~ x - z - w\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"-\"(\"-\"(x, z), w), d)); model.matrix(y ~ \"-\"(\"-\"(x, z), w), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x\n1           1 2\n2           1 1\n"
+],
+[
+"f <- y ~ \"-\"(x, \"+\"(z, w)); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"-\" \"x\" \"+\" \"z\" \"w\"\ny ~ x - (z + w)\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"-\"(x, \"+\"(z, w)), d)); model.matrix(y ~ \"-\"(x, \"+\"(z, w)), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x\n1           1 2\n2           1 1\n"
+],
+[
+"f <- y ~ \"-\"(\"*\"(x, z), w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"   \"z\"   \"x:z\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"-\" \"*\" \"x\" \"z\" \"w\"\ny ~ x * z - w\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"-\"(\"*\"(x, z), w), d)); model.matrix(y ~ \"-\"(\"*\"(x, z), w), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x z x:z\n1           1 2 1   2\n2           1 1 1   1\n"
+],
+[
+"f <- y ~ \"-\"(x, 1); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 0\nNULL\n[1] \"~\" \"y\" \"-\" \"x\"\ny ~ x - 1\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"-\"(x, 1), d)); model.matrix(y ~ \"-\"(x, 1), d)[1:2, ]",
+"[1] \"y\" \"x\"\n1 2 \n2 1 \n"
+],
+[
+"f <- y ~ \"-\"(g, x); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"g\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"-\" \"g\" \"x\"\ny ~ g - x\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"-\"(g, x), d)); model.matrix(y ~ \"-\"(g, x), d)[1:2, ]",
+"[1] \"y\" \"g\" \"x\"\n  (Intercept) gb\n1           1  0\n2           1  1\n"
+],
+[
+"f <- y ~ \"*\"(x, z); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"   \"z\"   \"x:z\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"*\" \"x\" \"z\"\ny ~ x * z\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"*\"(x, z), d)); model.matrix(y ~ \"*\"(x, z), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\"\n  (Intercept) x z x:z\n1           1 2 1   2\n2           1 1 1   1\n"
+],
+[
+"f <- y ~ w + \"*\"(x, z); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"w\"   \"x\"   \"z\"   \"x:z\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"+\" \"w\" \"*\" \"x\" \"z\"\ny ~ w + x * z\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ w + \"*\"(x, z), d)); model.matrix(y ~ w + \"*\"(x, z), d)[1:2, ]",
+"[1] \"y\" \"w\" \"x\" \"z\"\n  (Intercept) w x z x:z\n1           1 1 2 1   2\n2           1 2 1 1   1\n"
+],
+[
+"f <- y ~ \"*\"(x + z, w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"   \"z\"   \"w\"   \"x:w\" \"z:w\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"*\" \"+\" \"x\" \"z\" \"w\"\ny ~ (x + z) * w\n"
+],
+[
+"f <- y ~ \"*\"(\"*\"(x, z), w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"     \"z\"     \"w\"     \"x:z\"   \"x:w\"   \"z:w\"   \"x:z:w\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"*\" \"x\" \"z\" \"w\"\ny ~ x * z * w\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"*\"(\"*\"(x, z), w), d)); model.matrix(y ~ \"*\"(\"*\"(x, z), w), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x z w x:z x:w z:w x:z:w\n1           1 2 1 1   2   2   1     2\n2           1 1 1 2   1   2   2     2\n"
+],
+[
+"f <- y ~ \"*\"(x, \"+\"(z, w)); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"   \"z\"   \"w\"   \"x:z\" \"x:w\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"*\" \"x\" \"+\" \"z\" \"w\"\ny ~ x * (z + w)\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"*\"(x, \"+\"(z, w)), d)); model.matrix(y ~ \"*\"(x, \"+\"(z, w)), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x z w x:z x:w\n1           1 2 1 1   2   2\n2           1 1 1 2   1   2\n"
+],
+[
+"f <- y ~ \"*\"(x, 1); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"*\" \"x\"\ny ~ x * 1\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"*\"(x, 1), d)); model.matrix(y ~ \"*\"(x, 1), d)[1:2, ]",
+"[1] \"y\" \"x\"\n  (Intercept) x\n1           1 2\n2           1 1\n"
+],
+[
+"f <- y ~ \"*\"(g, x); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"g\"   \"x\"   \"g:x\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"*\" \"g\" \"x\"\ny ~ g * x\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"*\"(g, x), d)); model.matrix(y ~ \"*\"(g, x), d)[1:2, ]",
+"[1] \"y\" \"g\" \"x\"\n  (Intercept) gb x gb:x\n1           1  0 2    0\n2           1  1 1    1\n"
+],
+[
+"f <- y ~ \":\"(x, z); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x:z\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \":\" \"x\" \"z\"\ny ~ x:z\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \":\"(x, z), d)); model.matrix(y ~ \":\"(x, z), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\"\n  (Intercept) x:z\n1           1   2\n2           1   1\n"
+],
+[
+"f <- y ~ w + \":\"(x, z); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"w\"   \"x:z\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"+\" \"w\" \":\" \"x\" \"z\"\ny ~ w + x:z\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ w + \":\"(x, z), d)); model.matrix(y ~ w + \":\"(x, z), d)[1:2, ]",
+"[1] \"y\" \"w\" \"x\" \"z\"\n  (Intercept) w x:z\n1           1 1   2\n2           1 2   1\n"
+],
+[
+"f <- y ~ \":\"(x + z, w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x:w\" \"z:w\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \":\" \"+\" \"x\" \"z\" \"w\"\ny ~ (x + z):w\n"
+],
+[
+"f <- y ~ \":\"(\":\"(x, z), w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x:z:w\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \":\" \"x\" \"z\" \"w\"\ny ~ x:z:w\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \":\"(\":\"(x, z), w), d)); model.matrix(y ~ \":\"(\":\"(x, z), w), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x:z:w\n1           1     2\n2           1     2\n"
+],
+[
+"f <- y ~ \":\"(x, \"+\"(z, w)); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x:z\" \"x:w\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \":\" \"x\" \"+\" \"z\" \"w\"\ny ~ x:(z + w)\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \":\"(x, \"+\"(z, w)), d)); model.matrix(y ~ \":\"(x, \"+\"(z, w)), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x:z x:w\n1           1   2   2\n2           1   1   2\n"
+],
+[
+"f <- y ~ \":\"(\"*\"(x, z), w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x:w\"   \"z:w\"   \"x:z:w\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \":\" \"*\" \"x\" \"z\" \"w\"\ny ~ (x * z):w\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \":\"(\"*\"(x, z), w), d)); model.matrix(y ~ \":\"(\"*\"(x, z), w), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x:w z:w x:z:w\n1           1   2   1     2\n2           1   2   2     2\n"
+],
+[
+"f <- y ~ \":\"(x, 1); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"character(0)\n[1] 1\nNULL\n[1] \"~\" \"y\" \":\" \"x\"\ny ~ x:1\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \":\"(x, 1), d)); model.matrix(y ~ \":\"(x, 1), d)[1:2, ]",
+"[1] \"y\" \"x\"\n1 2 \n1 1 \n"
+],
+[
+"f <- y ~ \":\"(g, x); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"g:x\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \":\" \"g\" \"x\"\ny ~ g:x\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \":\"(g, x), d)); model.matrix(y ~ \":\"(g, x), d)[1:2, ]",
+"[1] \"y\" \"g\" \"x\"\n  (Intercept) ga:x gb:x\n1           1    2    0\n2           1    0    1\n"
+],
+[
+"f <- y ~ \"/\"(x, z); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"   \"x:z\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"/\" \"x\" \"z\"\ny ~ x/z\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"/\"(x, z), d)); model.matrix(y ~ \"/\"(x, z), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\"\n  (Intercept) x x:z\n1           1 2   2\n2           1 1   1\n"
+],
+[
+"f <- y ~ w + \"/\"(x, z); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"w\"   \"x\"   \"x:z\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"+\" \"w\" \"/\" \"x\" \"z\"\ny ~ w + x/z\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ w + \"/\"(x, z), d)); model.matrix(y ~ w + \"/\"(x, z), d)[1:2, ]",
+"[1] \"y\" \"w\" \"x\" \"z\"\n  (Intercept) w x x:z\n1           1 1 2   2\n2           1 2 1   1\n"
+],
+[
+"f <- y ~ \"/\"(x + z, w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"     \"z\"     \"x:z:w\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"/\" \"+\" \"x\" \"z\" \"w\"\ny ~ (x + z)/w\n"
+],
+[
+"f <- y ~ \"/\"(\"/\"(x, z), w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"     \"x:z\"   \"x:z:w\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"/\" \"x\" \"z\" \"w\"\ny ~ x/z/w\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"/\"(\"/\"(x, z), w), d)); model.matrix(y ~ \"/\"(\"/\"(x, z), w), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x x:z x:z:w\n1           1 2   2     2\n2           1 1   1     2\n"
+],
+[
+"f <- y ~ \"/\"(x, \"+\"(z, w)); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"   \"x:z\" \"x:w\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"/\" \"x\" \"+\" \"z\" \"w\"\ny ~ x/(z + w)\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"/\"(x, \"+\"(z, w)), d)); model.matrix(y ~ \"/\"(x, \"+\"(z, w)), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x x:z x:w\n1           1 2   2   2\n2           1 1   1   2\n"
+],
+[
+"f <- y ~ \"/\"(\"*\"(x, z), w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"     \"z\"     \"x:z\"   \"x:z:w\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"/\" \"*\" \"x\" \"z\" \"w\"\ny ~ x * z/w\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"/\"(\"*\"(x, z), w), d)); model.matrix(y ~ \"/\"(\"*\"(x, z), w), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x z x:z x:z:w\n1           1 2 1   2     2\n2           1 1 1   1     2\n"
+],
+[
+"f <- y ~ \"/\"(x, 1); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"/\" \"x\"\ny ~ x/1\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"/\"(x, 1), d)); model.matrix(y ~ \"/\"(x, 1), d)[1:2, ]",
+"[1] \"y\" \"x\"\n  (Intercept) x\n1           1 2\n2           1 1\n"
+],
+[
+"f <- y ~ \"/\"(g, x); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"g\"   \"g:x\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"/\" \"g\" \"x\"\ny ~ g/x\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"/\"(g, x), d)); model.matrix(y ~ \"/\"(g, x), d)[1:2, ]",
+"[1] \"y\" \"g\" \"x\"\n  (Intercept) gb ga:x gb:x\n1           1  0    2    0\n2           1  1    0    1\n"
+],
+[
+"f <- y ~ \"^\"(x, 2); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"^\" \"x\"\ny ~ x^2\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"^\"(x, 2), d)); model.matrix(y ~ \"^\"(x, 2), d)[1:2, ]",
+"[1] \"y\" \"x\"\n  (Intercept) x\n1           1 2\n2           1 1\n"
+],
+[
+"f <- y ~ \"%in%\"(x, z); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x:z\"\n[1] 1\nNULL\n[1] \"~\"    \"y\"    \"%in%\" \"x\"    \"z\"   \ny ~ x %in% z\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"%in%\"(x, z), d)); model.matrix(y ~ \"%in%\"(x, z), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\"\n  (Intercept) x:z\n1           1   2\n2           1   1\n"
+],
+[
+"f <- y ~ w + \"%in%\"(x, z); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"w\"   \"x:z\"\n[1] 1\nNULL\n[1] \"~\"    \"y\"    \"+\"    \"w\"    \"%in%\" \"x\"    \"z\"   \ny ~ w + x %in% z\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ w + \"%in%\"(x, z), d)); model.matrix(y ~ w + \"%in%\"(x, z), d)[1:2, ]",
+"[1] \"y\" \"w\" \"x\" \"z\"\n  (Intercept) w x:z\n1           1 1   2\n2           1 2   1\n"
+],
+[
+"f <- y ~ \"%in%\"(x + z, w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x:w\" \"z:w\"\n[1] 1\nNULL\n[1] \"~\"    \"y\"    \"%in%\" \"+\"    \"x\"    \"z\"    \"w\"   \ny ~ (x + z) %in% w\n"
+],
+[
+"f <- y ~ \"%in%\"(\"%in%\"(x, z), w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x:z:w\"\n[1] 1\nNULL\n[1] \"~\"    \"y\"    \"%in%\" \"x\"    \"z\"    \"w\"   \ny ~ x %in% z %in% w\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"%in%\"(\"%in%\"(x, z), w), d)); model.matrix(y ~ \"%in%\"(\"%in%\"(x, z), w), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x:z:w\n1           1     2\n2           1     2\n"
+],
+[
+"f <- y ~ \"%in%\"(x, \"+\"(z, w)); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x:z:w\"\n[1] 1\nNULL\n[1] \"~\"    \"y\"    \"%in%\" \"x\"    \"+\"    \"z\"    \"w\"   \ny ~ x %in% (z + w)\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"%in%\"(x, \"+\"(z, w)), d)); model.matrix(y ~ \"%in%\"(x, \"+\"(z, w)), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x:z:w\n1           1     2\n2           1     2\n"
+],
+[
+"f <- y ~ \"%in%\"(\"*\"(x, z), w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x:w\"   \"z:w\"   \"x:z:w\"\n[1] 1\nNULL\n[1] \"~\"    \"y\"    \"%in%\" \"*\"    \"x\"    \"z\"    \"w\"   \ny ~ (x * z) %in% w\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"%in%\"(\"*\"(x, z), w), d)); model.matrix(y ~ \"%in%\"(\"*\"(x, z), w), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x:w z:w x:z:w\n1           1   2   1     2\n2           1   2   2     2\n"
+],
+[
+"f <- y ~ \"%in%\"(x, 1); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 1\nNULL\n[1] \"~\"    \"y\"    \"%in%\" \"x\"   \ny ~ x %in% 1\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"%in%\"(x, 1), d)); model.matrix(y ~ \"%in%\"(x, 1), d)[1:2, ]",
+"[1] \"y\" \"x\"\n  (Intercept) x\n1           1 2\n2           1 1\n"
+],
+[
+"f <- y ~ \"%in%\"(g, x); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"g:x\"\n[1] 1\nNULL\n[1] \"~\"    \"y\"    \"%in%\" \"g\"    \"x\"   \ny ~ g %in% x\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"%in%\"(g, x), d)); model.matrix(y ~ \"%in%\"(g, x), d)[1:2, ]",
+"[1] \"y\" \"g\" \"x\"\n  (Intercept) ga:x gb:x\n1           1    2    0\n2           1    0    1\n"
+],
+[
+"f <- y ~ \"-\"(x); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"character(0)\n[1] 1\nNULL\n[1] \"~\" \"y\" \"-\" \"x\"\ny ~ -x\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"-\"(x), d)); model.matrix(y ~ \"-\"(x), d)[1:2, ]",
+"[1] \"y\" \"x\"\n1 2 \n1 1 \n"
+],
+[
+"f <- y ~ \"+\"(x); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"+\" \"x\"\ny ~ +x\n"
+],
+[
+"f <- y ~ \"(\"(x + z); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\" \"z\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"(\" \"+\" \"x\" \"z\"\ny ~ (x + z)\n"
+],
+[
+"f <- y ~ \"(\"(\"+\"(x, z)) * w; t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"   \"z\"   \"w\"   \"x:w\" \"z:w\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"*\" \"(\" \"+\" \"x\" \"z\" \"w\"\ny ~ (x + z) * w\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"(\"(\"+\"(x, z)) * w, d)); model.matrix(y ~ \"(\"(\"+\"(x, z)) * w, d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\"\n  (Intercept) x z w x:w z:w\n1           1 2 1 1   2   1\n2           1 1 1 2   2   2\n"
+],
+[
+"f <- y ~ \"log\"(x); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"log(x)\"\n[1] 1\nNULL\n[1] \"~\"   \"y\"   \"log\" \"x\"  \ny ~ log(x)\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"log\"(x), d)); model.matrix(y ~ \"log\"(x), d)[1:2, ]",
+"[1] \"y\"      \"log(x)\"\n  (Intercept)    log(x)\n1           1 0.6931472\n2           1 0.0000000\n"
+],
+[
+"f <- y ~ \"log\"(x) + log(x); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"log(x)\"\n[1] 1\nNULL\n[1] \"~\"   \"y\"   \"+\"   \"log\" \"x\"  \ny ~ log(x) + log(x)\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"log\"(x) + log(x), d)); model.matrix(y ~ \"log\"(x) + log(x), d)[1:2, ]",
+"[1] \"y\"      \"log(x)\"\n  (Intercept)    log(x)\n1           1 0.6931472\n2           1 0.0000000\n"
+],
+[
+"f <- y ~ log(\"sqrt\"(x)); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"log(sqrt(x))\"\n[1] 1\nNULL\n[1] \"~\"    \"y\"    \"log\"  \"sqrt\" \"x\"   \ny ~ log(sqrt(x))\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ log(\"sqrt\"(x)), d)); model.matrix(y ~ log(\"sqrt\"(x)), d)[1:2, ]",
+"[1] \"y\"            \"log(sqrt(x))\"\n  (Intercept) log(sqrt(x))\n1           1    0.3465736\n2           1    0.0000000\n"
+],
+[
+"f <- y ~ \"log\"(\"sqrt\"(x)) + log(sqrt(x)); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"log(sqrt(x))\"\n[1] 1\nNULL\n[1] \"~\"    \"y\"    \"+\"    \"log\"  \"sqrt\" \"x\"   \ny ~ log(sqrt(x)) + log(sqrt(x))\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"log\"(\"sqrt\"(x)) + log(sqrt(x)), d)); model.matrix(y ~ \"log\"(\"sqrt\"(x)) + log(sqrt(x)), d)[1:2, ]",
+"[1] \"y\"            \"log(sqrt(x))\"\n  (Intercept) log(sqrt(x))\n1           1    0.3465736\n2           1    0.0000000\n"
+],
+[
+"f <- y ~ \"I\"(x^2) + I(x^2); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"I(x^2)\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"+\" \"I\" \"^\" \"x\"\ny ~ I(x^2) + I(x^2)\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"I\"(x^2) + I(x^2), d)); model.matrix(y ~ \"I\"(x^2) + I(x^2), d)[1:2, ]",
+"[1] \"y\"      \"I(x^2)\"\n  (Intercept) I(x^2)\n1           1      4\n2           1      1\n"
+],
+[
+"f <- y ~ \"I\"(\"^\"(x, 2)) + I(x^2); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"I(x^2)\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"+\" \"I\" \"^\" \"x\"\ny ~ I(x^2) + I(x^2)\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"I\"(\"^\"(x, 2)) + I(x^2), d)); model.matrix(y ~ \"I\"(\"^\"(x, 2)) + I(x^2), d)[1:2, ]",
+"[1] \"y\"      \"I(x^2)\"\n  (Intercept) I(x^2)\n1           1      4\n2           1      1\n"
+],
+[
+"f <- y ~ x + \"offset\"(w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 1\n[1] 3\n[1] \"~\"      \"y\"      \"+\"      \"x\"      \"offset\" \"w\"     \ny ~ x + offset(w)\n"
+],
+[
+"f <- y ~ \"offset\"(w) + x; t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 1\n[1] 2\n[1] \"~\"      \"y\"      \"+\"      \"offset\" \"w\"      \"x\"     \ny ~ offset(w) + x\n"
+],
+[
+"f <- y ~ x + offset(\"log\"(w)); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 1\n[1] 3\n[1] \"~\"      \"y\"      \"+\"      \"x\"      \"offset\" \"log\"    \"w\"     \ny ~ x + offset(log(w))\n"
+],
+[
+"f <- \"log\"(y) ~ x; t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 1\nNULL\n[1] \"~\"   \"log\" \"y\"   \"x\"  \nlog(y) ~ x\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(\"log\"(y) ~ x, d)); model.matrix(\"log\"(y) ~ x, d)[1:2, ]",
+"[1] \"log(y)\" \"x\"     \n  (Intercept) x\n1           1 2\n2           1 1\n"
+],
+[
+"f <- \"+\"(y, 1) ~ x; t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 1\nNULL\n[1] \"~\" \"+\" \"y\" \"x\"\ny + 1 ~ x\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(\"+\"(y, 1) ~ x, d)); model.matrix(\"+\"(y, 1) ~ x, d)[1:2, ]",
+"[1] \"y + 1\" \"x\"    \n  (Intercept) x\n1           1 2\n2           1 1\n"
+],
+[
+"f <- \"-\"(\"+\"(y, 1), x) ~ z; t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"z\"\n[1] 1\nNULL\n[1] \"~\" \"-\" \"+\" \"y\" \"x\" \"z\"\ny + 1 - x ~ z\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(\"-\"(\"+\"(y, 1), x) ~ z, d)); model.matrix(\"-\"(\"+\"(y, 1), x) ~ z, d)[1:2, ]",
+"[1] \"y + 1 - x\" \"z\"        \n  (Intercept) z\n1           1 1\n2           1 1\n"
+],
+[
+"f <- \"*\"(\"+\"(y, 1), x) ~ z; t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"z\"\n[1] 1\nNULL\n[1] \"~\" \"*\" \"+\" \"y\" \"x\" \"z\"\n(y + 1) * x ~ z\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(\"*\"(\"+\"(y, 1), x) ~ z, d)); model.matrix(\"*\"(\"+\"(y, 1), x) ~ z, d)[1:2, ]",
+"[1] \"(y + 1) * x\" \"z\"          \n  (Intercept) z\n1           1 1\n2           1 1\n"
+],
+[
+"f <- y ~ \"poly\"(x, 2); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"poly(x, 2)\"\n[1] 1\nNULL\n[1] \"~\"    \"y\"    \"poly\" \"x\"   \ny ~ poly(x, 2)\n"
+],
+[
+"f <- y ~ \"factor\"(w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"factor(w)\"\n[1] 1\nNULL\n[1] \"~\"      \"y\"      \"factor\" \"w\"     \ny ~ factor(w)\n"
+],
+[
+"f <- y ~ \"+\"(x, \"-\"(1)); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 0\nNULL\n[1] \"~\" \"y\" \"+\" \"x\" \"-\"\ny ~ x + -1\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"+\"(x, \"-\"(1)), d)); model.matrix(y ~ \"+\"(x, \"-\"(1)), d)[1:2, ]",
+"[1] \"y\" \"x\"\n1 2 \n2 1 \n"
+],
+[
+"f <- y ~ \"-\"(x, \"+\"(z, 1)); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"\n[1] 0\nNULL\n[1] \"~\" \"y\" \"-\" \"x\" \"+\" \"z\"\ny ~ x - (z + 1)\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"-\"(x, \"+\"(z, 1)), d)); model.matrix(y ~ \"-\"(x, \"+\"(z, 1)), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\"\n1 2 \n2 1 \n"
+],
+[
+"f <- y ~ \"[\"(x, 1:6); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x[1:6]\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"[\" \"x\" \":\"\ny ~ x[1:6]\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"[\"(x, 1:6), d)); model.matrix(y ~ \"[\"(x, 1:6), d)[1:2, ]",
+"[1] \"y\"      \"x[1:6]\"\n  (Intercept) x[1:6]\n1           1      2\n2           1      1\n"
+],
+[
+"f <- y ~ d$\"[\"(x, 1); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"d$\\\"[\\\"(x, 1)\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"$\" \"d\" \"x\"\ny ~ d$\"[\"(x, 1)\n"
+],
+[
+"f <- y ~ \"$\"(d, x); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"d$x\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"$\" \"d\" \"x\"\ny ~ d$x\n"
+],
+[
+"f <- y ~ \"[[\"(d, \"x\"); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"d[[\\\"x\\\"]]\"\n[1] 1\nNULL\n[1] \"~\"  \"y\"  \"[[\" \"d\" \ny ~ d[[\"x\"]]\n"
+],
+[
+"f <- y ~ x + \"ifelse\"(g == \"a\", 1, 0); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x\"                        \"ifelse(g == \\\"a\\\", 1, 0)\"\n[1] 1\nNULL\n[1] \"~\"      \"y\"      \"+\"      \"x\"      \"ifelse\" \"==\"     \"g\"     \ny ~ x + ifelse(g == \"a\", 1, 0)\n"
+],
+[
+"f <- y ~ \"==\"(g, \"a\"); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"g == \\\"a\\\"\"\n[1] 1\nNULL\n[1] \"~\"  \"y\"  \"==\" \"g\" \ny ~ g == \"a\"\n"
+],
+[
+"f <- y ~ \"!\"(g == \"a\"); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"!g == \\\"a\\\"\"\n[1] 1\nNULL\n[1] \"~\"  \"y\"  \"!\"  \"==\" \"g\" \ny ~ !g == \"a\"\n"
+],
+[
+"f <- y ~ \"c\"(x); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"c(x)\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"c\" \"x\"\ny ~ c(x)\n"
+],
+[
+"f <- y ~ \"f\"(x); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"f(x)\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"f\" \"x\"\ny ~ f(x)\n"
+],
+[
+"t <- terms(\"~\"(y, x)); attr(t, \"term.labels\"); attr(t, \"intercept\")",
+"[1] \"x\"\n[1] 1\n"
+],
+[
+"t <- terms(\"~\"(y, \"+\"(x, z))); attr(t, \"term.labels\"); attr(t, \"intercept\")",
+"[1] \"x\" \"z\"\n[1] 1\n"
+],
+[
+"t <- terms(\"~\"(x)); attr(t, \"term.labels\"); attr(t, \"intercept\")",
+"[1] \"x\"\n[1] 1\n"
+],
+[
+"t <- terms(\"~\"(\"+\"(x, z))); attr(t, \"term.labels\"); attr(t, \"intercept\")",
+"[1] \"x\" \"z\"\n[1] 1\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); attr(terms(y ~ ., data = d), \"term.labels\"); names(model.frame(y ~ ., d))",
+"[1] \"x\" \"z\" \"w\" \"g\"\n[1] \"y\" \"x\" \"z\" \"w\" \"g\"\n"
+],
+[
+"d <- data.frame(y = c(1, 3, 2, 5, 4, 6), x = c(2, 1, 4, 3, 6, 5), z = c(1, 1, 2, 3, 5, 8), w = 1:6, g = factor(c('a', 'b', 'a', 'b', 'a', 'b'))); names(model.frame(y ~ \"-\"(., x), d)); model.matrix(y ~ \"-\"(., x), d)[1:2, ]",
+"[1] \"y\" \"x\" \"z\" \"w\" \"g\"\n  (Intercept) z w gb\n1           1 1 1  0\n2           1 1 2  1\n"
+],
+[
+"f <- y ~ \"log\"(.); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"log(.)\"\n[1] 1\nNULL\n[1] \"~\"   \"y\"   \"log\" \".\"  \ny ~ log(.)\n"
+],
+[
+"f <- y ~ \"|\"(x, g); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"x | g\"\n[1] 1\nNULL\n[1] \"~\" \"y\" \"|\" \"x\" \"g\"\ny ~ x | g\n"
+],
+[
+"f <- \"cbind\"(y, x) ~ g; t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"g\"\n[1] 1\nNULL\n[1] \"~\"     \"cbind\" \"y\"     \"x\"     \"g\"    \ncbind(y, x) ~ g\n"
+],
+[
+"f <- \"cbind\"(y, x) ~ \"+\"(g, w); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"g\" \"w\"\n[1] 1\nNULL\n[1] \"~\"     \"cbind\" \"y\"     \"x\"     \"+\"     \"g\"     \"w\"    \ncbind(y, x) ~ g + w\n"
+],
+[
+"f <- cbind(\"log\"(y), x) ~ g; t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"g\"\n[1] 1\nNULL\n[1] \"~\"     \"cbind\" \"log\"   \"y\"     \"x\"     \"g\"    \ncbind(log(y), x) ~ g\n"
+],
+[
+"f <- y ~ \"NA\"(x); t <- terms(f); attr(t, \"term.labels\"); attr(t, \"intercept\"); attr(t, \"offset\"); all.vars(f, functions = TRUE); f",
+"[1] \"`NA`(x)\"\n[1] 1\nNULL\n[1] \"~\"  \"y\"  \"NA\" \"x\" \ny ~ `NA`(x)\n"
+],
+[
+"dim(model.matrix(mpg ~ \"+\"(hp, wt), mtcars))",
+"[1] 32  3\n"
+],
+[
+"names(model.frame(mpg ~ \"+\"(hp, wt), mtcars))",
+"[1] \"mpg\" \"hp\"  \"wt\" \n"
+],
+[
+"model.matrix(mpg ~ \"*\"(hp, wt), mtcars[1:3, ])",
+"              (Intercept)  hp    wt  hp:wt\nMazda RX4               1 110 2.620 288.20\nMazda RX4 Wag           1 110 2.875 316.25\nDatsun 710              1  93 2.320 215.76\nattr(,\"assign\")\n[1] 0 1 2 3\n"
+],
+[
+"model.matrix(mpg ~ \"-\"(hp, 1), mtcars[1:3, ])",
+"               hp\nMazda RX4     110\nMazda RX4 Wag 110\nDatsun 710     93\nattr(,\"assign\")\n[1] 1\n"
+],
+[
+"names(model.frame(mpg ~ \":\"(hp, wt), mtcars))",
+"[1] \"mpg\" \"hp\"  \"wt\" \n"
+],
+[
+"dim(model.matrix(mpg ~ \"log\"(hp) + log(hp), mtcars))",
+"[1] 32  2\n"
+],
+[
+"aggregate(\"cbind\"(mpg, wt) ~ cyl, mtcars, mean)",
+"  cyl      mpg       wt\n1   4 26.66364 2.285727\n2   6 19.74286 3.117143\n3   8 15.10000 3.999214\n"
+],
+[
+"aggregate(mpg ~ \"factor\"(cyl), mtcars, mean)",
+"  factor(cyl)      mpg\n1           4 26.66364\n2           6 19.74286\n3           8 15.10000\n"
+],
+[
+"aggregate(mpg ~ \"+\"(cyl, am), mtcars, mean)",
+"  cyl am      mpg\n1   4  0 22.90000\n2   6  0 19.12500\n3   8  0 15.05000\n4   4  1 28.07500\n5   6  1 20.56667\n6   8  1 15.40000\n"
+],
+[
+"aggregate(mpg ~ \"(\"(cyl), mtcars, mean)",
+"  cyl      mpg\n1   4 26.66364\n2   6 19.74286\n3   8 15.10000\n"
+],
+[
+"aggregate(mpg ~ \"log\"(cyl) + log(cyl), mtcars, mean)",
+"  log(cyl)      mpg\n1 1.386294 26.66364\n2 1.791759 19.74286\n3 2.079442 15.10000\n"
+],
+[
+"aggregate(\"[\"(mpg, 1:32) ~ cyl, mtcars, mean)",
+"  cyl mpg[1:32]\n1   4  26.66364\n2   6  19.74286\n3   8  15.10000\n"
+],
+[
+"mtcars |> aggregate(\"~\"(mpg, cyl), FUN = mean)",
+"  cyl      mpg\n1   4 26.66364\n2   6 19.74286\n3   8 15.10000\n"
+],
+[
+"aggregate(cbind(\"sqrt\"(mpg), wt) ~ cyl, mtcars, mean)",
+"  cyl       V1       wt\n1   4 5.147091 2.285727\n2   6 4.440690 3.117143\n3   8 3.872129 3.999214\n"
+],
+[
+"all.vars(quote(\"f\"(x)), functions = TRUE)",
+"[1] \"f\" \"x\"\n"
+],
+[
+"class(quote(\"(\"(x))); class(quote(\"if\"(a, b))); class(quote(\"f\"(x)))",
+"[1] \"(\"\n[1] \"if\"\n[1] \"call\"\n"
+],
+[
+"as.formula(\"\\\"~\\\"(y, x)\"); formula(quote(\"~\"(y, x)))",
+"y ~ x\ny ~ x\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"+\"(\"sqrt\"(x), 1), 1)); quote(\"+\"(\"sqrt\"(x), 1))",
+"[1] \"sqrt.x....1\" \"X1\"         \nsqrt(x) + 1\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"/\"(x - 1, 2), 1)); quote(\"/\"(x - 1, 2))",
+"[1] \"X.x...1..2\" \"X1\"        \n(x - 1)/2\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(`/`(x - 1, 2), 1)); quote(`/`(x - 1, 2))",
+"[1] \"X.x...1..2\" \"X1\"        \n(x - 1)/2\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"[\"(x, \"f\"(1)), 1)); quote(\"[\"(x, \"f\"(1)))",
+"[1] \"x.f.1..\" \"X1\"     \nx[f(1)]\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"(\"(\"f\"(1)), 1)); quote(\"(\"(\"f\"(1)))",
+"[1] \"X.f.1..\" \"X1\"     \n(f(1))\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"+\"(\"f\"(1), x), 1)); quote(\"+\"(\"f\"(1), x))",
+"[1] \"f.1....x\" \"X1\"      \nf(1) + x\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"*\"(\"+\"(x, 1), 2), 1)); quote(\"*\"(\"+\"(x, 1), 2))",
+"[1] \"X.x...1....2\" \"X1\"          \n(x + 1) * 2\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(`*`(`+`(x, 1), 2), 1)); quote(`*`(`+`(x, 1), 2))",
+"[1] \"X.x...1....2\" \"X1\"          \n(x + 1) * 2\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"-\"(x, \"-\"(1, 2)), 1)); quote(\"-\"(x, \"-\"(1, 2)))",
+"[1] \"x....1...2.\" \"X1\"         \nx - (1 - 2)\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"^\"(\"-\"(x), 2), 1)); quote(\"^\"(\"-\"(x), 2))",
+"[1] \"X..x..2\" \"X1\"     \n(-x)^2\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"-\"(\"^\"(x, 2)), 1)); quote(\"-\"(\"^\"(x, 2)))",
+"[1] \"X.x.2\" \"X1\"   \n-x^2\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"[\"(\"+\"(x, 1), 1:2), 1)); quote(\"[\"(\"+\"(x, 1), 1:2))",
+"[1] \"X.x...1..1.2.\" \"X1\"           \n(x + 1)[1:2]\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"==\"(\"==\"(x, 4), TRUE), 1)); quote(\"==\"(\"==\"(x, 4), TRUE))",
+"[1] \"X.x....4.....TRUE\" \"X1\"               \n(x == 4) == TRUE\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"-\"(\"-\"(x, \"!\"(x)), 1), 1)); quote(\"-\"(\"-\"(x, \"!\"(x)), 1))",
+"[1] \"x.....x....1\" \"X1\"          \nx - (!x) - 1\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"+\"(\"if\"(TRUE, x), 1), 1)); quote(\"+\"(\"if\"(TRUE, x), 1))",
+"[1] \"X.if..TRUE..x....1\" \"X1\"                \n(if (TRUE) x) + 1\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"f\"(\"=\"(q, x)), 1)); quote(\"f\"(\"=\"(q, x)))",
+"[1] \"f..q...x..\" \"X1\"        \nf((q = x))\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"+\"(e1 = x, e2 = 1), 1)); quote(\"+\"(e1 = x, e2 = 1))",
+"[1] \"x...1\" \"X1\"   \nx + 1\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"&\"(x > 4, \"|\"(x < 5, TRUE)), 1)); quote(\"&\"(x > 4, \"|\"(x < 5, TRUE)))",
+"[1] \"x...4....x...5...TRUE.\" \"X1\"                    \nx > 4 & (x < 5 | TRUE)\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"!\"(\"&\"(x > 4, x < 5)), 1)); quote(\"!\"(\"&\"(x > 4, x < 5)))",
+"[1] \"X..x...4...x...5.\" \"X1\"               \n!(x > 4 & x < 5)\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"^\"(x, \"^\"(x, 0)), 1)); quote(\"^\"(x, \"^\"(x, 0)))",
+"[1] \"x.x.0\" \"X1\"   \nx^x^0\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"^\"(\"^\"(x, 2), 2), 1)); quote(\"^\"(\"^\"(x, 2), 2))",
+"[1] \"X.x.2..2\" \"X1\"      \n(x^2)^2\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\":\"(\"+\"(1, 1), 3), 1)); quote(\":\"(\"+\"(1, 1), 3))",
+"[1] \"X.1...1..3\" \"X1\"        \n(1 + 1):3\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"%%\"(\"*\"(x, 2), 3), 1)); quote(\"%%\"(\"*\"(x, 2), 3))",
+"[1] \"X.x...2...3\" \"X1\"         \n(x * 2)%%3\n"
+],
+[
+"x <- c(4, 9); f <- function(x) x; mpg <- 1; names(data.frame(\"*\"(\"{\"(x), 2), 1)); quote(\"*\"(\"{\"(x), 2))",
+"[1] \"X.\" \"X1\"\n{\n    x\n} * 2\n"
+],
+[
+"x <- c(4, 9); d <- data.frame(\"+\"(\"sqrt\"(x), 1)); d[[\"sqrt.x....1\"]]",
+"[1] 3 4\n"
+],
+[
+"quote(\"*\"(\"+\"(a, b), c))",
+"(a + b) * c\n"
+],
+[
+"quote(\"$\"(a, \"b\")); quote(\"$\"(\"+\"(a, b), c)); quote(\"$\"(a, 1)); quote(a$\"b c\")",
+"a$b\n(a + b)$c\n`$`(a, 1)\na$\"b c\"\n"
+],
+[
+"quote(\"<-\"(\"=\"(a, 1), 2)); quote(\"<-\"(a, \"<-\"(b, 1))); quote(\"~\"(\"~\"(a, b), c)); quote(\"~\"(c, \"~\"(a, b))); quote(\"~\"(\"~\"(a, b)))",
+"(a = 1) <- 2\na <- b <- 1\na ~ b ~ c\nc ~ (a ~ b)\n~(a ~ b)\n"
+],
+[
+"quote(\"%in%\"(\":\"(1, 2), 2)); quote(\"-\"(\"%o%\"(a, b))); quote(\":\"(a, \"-\"(b))); quote(\"+\"(\"while\"(a, b), 1)); quote(\"*\"(a, \"if\"(b, c)))",
+"1:2 %in% 2\n-(a %o% b)\na:-b\n(while (a) b) + 1\na * if (b) c\n"
+],
+[
+"tryCatch(`(`(1, 2), error = function(e) conditionMessage(e))",
+"[1] \"2 arguments passed to '(' which requires 1\"\n"
+],
+[
+"\"$<-\"(data.frame(a = 1), \"a\")",
+"Error in `$<-`(data.frame(a = 1), \"a\") : \n  2 arguments passed to '$<-' which requires 3\n"
+],
+[
+"`$<-`(data.frame(a = 1), \"a\")",
+"Error in `$<-`(data.frame(a = 1), \"a\") : \n  2 arguments passed to '$<-' which requires 3\n"
+],
+[
+"\"+\"(1, 2, as.Date(1))",
+"Error in `+`(1, 2, as.Date(1)) : operator needs one or two arguments\n"
+],
+[
+"\"^\"(\"a\")",
+"Error in `^`(\"a\") : invalid argument to unary operator\n"
+],
+[
+"\"/\"(\"a\")",
+"Error in `/`(\"a\") : invalid argument to unary operator\n"
+],
+[
+"\"[<-\"(1:3, 2)",
+"[1] 2 2 2\n"
+],
+[
+"\"[<-\"(1:3)",
+"Error: SubAssignArgs: invalid number of arguments\n"
+],
+[
+"class(Sys.getenv()[])",
+"[1] \"Dlist\"\n"
+],
+[
+"quote(\"*\"(\"f\"(1), \"+\"(a, b)))",
+"f(1) * (a + b)\n"
+],
+[
+"quote(\"+\"(\"f\"(1), b))",
+"f(1) + b\n"
+],
+[
+"x <- 1:2; \"names\"(\"x\") <- \"k\"",
+"Error in names(\"x\") <- \"k\" : \n  target of assignment expands to non-language object\n"
+],
+[
+"x <- 1:2; names(\"x\")[1] <- \"k\"",
+"Error in names(\"x\")[1] <- \"k\" : \n  target of assignment expands to non-language object\n"
+],
+[
+"\"x\"[1] <- 2",
+"Error in \"x\"[1] <- 2 : \n  target of assignment expands to non-language object\n"
+],
+[
+"names(NULL) <- \"k\"",
+"Error in names(NULL) <- \"k\" : invalid (NULL) left side of assignment\n"
+],
+[
+"x <- 1:2; \"names\"(x, stop(\"late\")) <- { cat(\"first\\n\"); \"a\" }",
+"first\nError: late\n"
+],
+[
+"print(summary(c(1, 2))[], na.print = \"-\")",
+"   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    1.25    1.50    1.50    1.75    2.00 \n"
+],
+[
+"print(summary(1:10)[drop = FALSE], na.print = \"\")",
+"   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    3.25    5.50    5.50    7.75   10.00 \n"
+],
+[
+"print(summary(c(TRUE, FALSE))[], na.print = \"-\", digits = 3)",
+"   Mode   FALSE    TRUE \nlogical       1       1 \n"
+],
+[
+"print(summary(c(\"a\", \"b\"))[], na.print = \"-\")",
+"   Length     Class      Mode \n        2 character character \n"
+],
+[
+"print(summary(c(1, 2))[1:2], na.print = \"-\")",
+"   Min. 1st Qu. \n   1.00    1.25 \n"
+],
+[
+"s <- summary(c(1, 2, 7)); tryCatch(prop.table(s[1:2], 2), error = function(e) conditionMessage(e))",
+"[1] \"'MARGIN' does not match dim(X)\"\n"
+],
+[
+"for (i in 1:2) for (j in sqrt(\"break\"())) 0; i",
+"[1] 1\n"
+],
+[
+"library(\"stats\"())",
+""
+],
+[
+"sapply(1:2, function(i) { \"return\"(i + 1) })",
+"[1] 2 3\n"
+],
+[
+"s <- summary(c(1, 2, 7)); prop.table(s[1:2]); proportions(s[c(\"Min.\", \"Max.\")]); prop.table(s[4]); prop.table(s[])",
+"   Min. 1st Qu. \n    0.4     0.6 \n Min.  Max. \n0.125 0.875 \nMean \n   1 \n      Min.    1st Qu.     Median       Mean    3rd Qu.       Max. \n0.05172414 0.07758621 0.10344828 0.17241379 0.23275862 0.36206897 \n"
+],
+[
+"s <- summary(c(1, 2, 7)); names(prop.table(s[1:2])); class(prop.table(s[1:2])); sum(prop.table(s[-1]))",
+"[1] \"Min.\"    \"1st Qu.\"\n[1] \"table\"\n[1] 1\n"
+],
+[
+"s <- summary(c(1, 2, 7)); tryCatch(prop.table(s[1:2], NA), error = function(e) conditionMessage(e))",
+"[1] \"'MARGIN' does not match dim(X)\"\n"
+],
+[
+"m <- function(e) conditionMessage(e); x <- 1:4; tryCatch(names(x, 1) <- \"a\", error = m); tryCatch(\"names\"(x, 1) <- \"a\", error = m); tryCatch(dim(x, 3) <- 4, error = m); tryCatch(\"dim\"(x, 3) <- 4, error = m); tryCatch(names(x, 1, 2) <- \"a\", error = m); x",
+"[1] \"3 arguments passed to 'names<-' which requires 2\"\n[1] \"3 arguments passed to 'names<-' which requires 2\"\n[1] \"3 arguments passed to 'dim<-' which requires 2\"\n[1] \"3 arguments passed to 'dim<-' which requires 2\"\n[1] \"4 arguments passed to 'names<-' which requires 2\"\n[1] 1 2 3 4\n"
+],
+[
+"m <- function(e) conditionMessage(e); x <- c(a = 1, b = 2); tryCatch(names(x, 1) <- NULL, error = m); f <- function() names(x, 1) <<- \"q\"; tryCatch(f(), error = m); x",
+"[1] \"3 arguments passed to 'names<-' which requires 2\"\n[1] \"3 arguments passed to 'names<-' which requires 2\"\na b \n1 2 \n"
+],
+[
+"m <- function(e) conditionMessage(e); tryCatch(\"+\"(1, 2, as.Date(1)), error = m); tryCatch(\"^\"(as.Date(1)), error = m); tryCatch(`^`(as.Date(1)), error = m); tryCatch(\"*\"(as.Date(1)), error = m); tryCatch(\"*\"(\"a\"), error = m); tryCatch(\"%*%\"(4), error = m)",
+"[1] \"operator needs one or two arguments\"\n[1] \"unary ^ not defined for \\\"Date\\\" objects\"\n[1] \"unary ^ not defined for \\\"Date\\\" objects\"\n[1] \"unary * not defined for \\\"Date\\\" objects\"\n[1] \"invalid argument to unary operator\"\n[1] \"1 argument passed to '%*%' which requires at least 2\"\n"
+],
+[
+"x |> \"$\"(_, a)",
+"Error: object 'x' not found\n"
+],
+[
+"x <- list(a = 1:3); x |> \"$\"(_, a)",
+"[1] 1 2 3\n"
+],
+[
+"x <- list(a = 1:3); x |> `$`(_, a)",
+"[1] 1 2 3\n"
+],
+[
+"x <- list(a = 1:3); x |> \"[[\"(_, \"a\")",
+"[1] 1 2 3\n"
+],
+[
+"x <- list(a = 1:3); x |> `[[`(_, \"a\")",
+"[1] 1 2 3\n"
+],
+[
+"x <- 1:3; x |> \"[\"(_, 2)",
+"[1] 2\n"
+],
+[
+"f <- function(x) x |> \"$\"(_, a)",
+""
+],
+[
+"quote(\"*\"(a, \"!\"(b))); quote(\"^\"(a, \"-\"(b))); quote(\"-\"(\"!\"(a))); quote(\"+\"(\"-\"(a), b)); quote(\"*\"(\"!\"(a), b))",
+"a * !b\na^-b\n-!a\n-a + b\n(!a) * b\n"
+],
+[
+"quote(\"-\"(\"-\"(a, \"!\"(b)), d)); quote(\"*\"(\"/\"(a, \"if\"(b, d)), e)); quote(\"&\"(\"==\"(a, \"!\"(b)), d)); quote(\"-\"(\"-\"(a, \"-\"(b)), d)); quote(\"+\"(\"*\"(a, \"-\"(b)), d))",
+"a - (!b) - d\na/(if (b) d) * e\na == !b & d\na - -b - d\na * -b + d\n"
+],
+[
+"quote(\"+\"(\"-\"(a, \"*\"(\"!\"(b), d)), e)); quote(\"*\"(\"*\"(a, \"+\"(b, \"!\"(d))), e)); quote(\"*\"(\"^\"(a, \"-\"(\"!\"(b))), d)); quote(\"+\"(\"*\"(a, \"if\"(b, \"+\"(d, 1))), e))",
+"a - (!b) * d + e\na * (b + !d) * e\na^-(!b) * d\na * (if (b) d + 1) + e\n"
+],
+[
+"for (i in 1:3) { for (j in \"sqrt\"(\"break\"())) 0 }; i",
+"[1] 1\n"
+],
+[
+"for (i in 1:2) for (j in sqrt(exp(\"break\"()))) 0; i",
+"[1] 1\n"
+],
+[
+"c(a = 1L, b = 2L) + matrix(1L, 1, 1)",
+"a b \n2 3 \nWarning message:\nIn c(a = 1L, b = 2L) + matrix(1L, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\n"
+],
+[
+"x <- c(a = 1L, b = 2L); (x) + matrix(1L, 1, 1)",
+"[1] 2 3\nWarning message:\nIn (x) + matrix(1L, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\n"
+],
+[
+"x <- c(a = 1L, b = 2L); \"(\"(x) + matrix(1L, 1, 1)",
+"[1] 2 3\nWarning message:\nIn (x) + matrix(1L, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\n"
+],
+[
+"x <- c(a = 1L, b = 2L); names(\"(\"(x) + matrix(1L, 1, 1))",
+"NULL\nWarning message:\nIn (x) + matrix(1L, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\n"
+],
+[
+"f <- function(d) names(d); f(data.frame(\"+\"(\"sqrt\"(c(4, 9)), 1)))",
+"[1] \"sqrt.c.4..9.....1\"\n"
+],
+[
+"quote(`%o%`(1, ))",
+"1 %o% \n"
+],
+[
+"quote(`%o%`(1, Y = ))",
+"`%o%`(1, Y = )\n"
+],
+[
+"quote(`$`(a, name = ))",
+"a$\n"
+],
+[
+"quote(`%in%`(x = 1, table = 2))",
+"`%in%`(x = 1, table = 2)\n"
+],
+[
+"quote(`%%`(e1 = 5, 2))",
+"5%%2\n"
+],
+[
+"quote(`+`(`%o%`(1, Y = ), 2))",
+"`%o%`(1, Y = ) + 2\n"
+],
+[
+"quote(\"+\"(e1 = 1, e2 = 2)); quote(\"$\"(a, ))",
+"1 + 2\na$\n"
+],
+[
+"quote(\"+\"(\"%o%\"(1, Y = 2), 3)); quote(\"^\"(\"%o%\"(1, Y = 2), 3)); quote(\"%o%\"(1, 2)); quote(\"^\"(\"%o%\"(1, 2), 3))",
+"`%o%`(1, Y = 2) + 3\n(`%o%`(1, Y = 2))^3\n1 %o% 2\n(1 %o% 2)^3\n"
+],
+[
+"quote(\"+\"(a, b)(c)); quote(\"-\"(a)(c)); quote(\"if\"(a, b)(c)); quote(\"+\"(a, b)(c)(d)); y ~ \"%c%\"(sqrt, abs)(x)",
+"(a + b)(c)\n(-a)(c)\n(if (a) b)(c)\n((a + b)(c))(d)\ny ~ (sqrt %c% abs)(x)\n"
+],
+[
+"quote(`+`(a, b)(c)); quote(`-`(a)(c)); quote(`if`(a, b, d)(c)); quote(`+`(a, b)(c)(d)); y ~ `%c%`(sqrt, abs)(x)",
+"(a + b)(c)\n(-a)(c)\n(if (a) b else d)(c)\n((a + b)(c))(d)\ny ~ (sqrt %c% abs)(x)\n"
+],
+[
+"quote(\"for\"(i, a, b)(c)); quote(\"while\"(a, b)(c)); quote(\"repeat\"(a)(c)); quote(\"break\"()(c)); quote(\"return\"(a)(c))",
+"(for (i in a) b)(c)\n(while (a) b)(c)\n(repeat a)(c)\n(break)(c)\n(return(a))(c)\n"
+],
+[
+"quote(\"*\"(a, b)(c)); quote(\"/\"(a, b)(c)); quote(\"^\"(a, b)(c)); quote(\"%%\"(a, b)(c)); quote(\"%/%\"(a, b)(c)); quote(\"%in%\"(a, b)(c)); quote(\":\"(a, b)(c)); quote(\"==\"(a, b)(c)); quote(\"<\"(a, b)(c)); quote(\">=\"(a, b)(c)); quote(\"&\"(a, b)(c)); quote(\"||\"(a, b)(c)); quote(\"~\"(a, b)(c)); quote(\"<-\"(a, b)(c)); quote(\"<<-\"(a, b)(c)); quote(\"=\"(a, b)(c))",
+"(a * b)(c)\n(a/b)(c)\n(a^b)(c)\n(a%%b)(c)\n(a%/%b)(c)\n(a %in% b)(c)\n(a:b)(c)\n(a == b)(c)\n(a < b)(c)\n(a >= b)(c)\n(a & b)(c)\n(a || b)(c)\n(a ~ b)(c)\n(a <- b)(c)\n(a <<- b)(c)\n(a = b)(c)\n"
+],
+[
+"quote(\"!\"(a)(c)); quote(\"~\"(a)(c)); quote(\"+\"(a, b, d)(c)); quote(\"+\"()(c)); quote(\"[<-\"(a, 1, b)(c)); quote(\"names<-\"(a, b)(c))",
+"(!a)(c)\n(~a)(c)\n(`+`(a, b, d))(c)\n(`+`())(c)\n(`[<-`(a, 1, b))(c)\n`names<-`(a, b)(c)\n"
+],
+[
+"quote(\"$\"(a, b)(c)); quote(\"@\"(a, b)(c)); quote(\"[\"(a, 1)(c)); quote(\"[[\"(a, 1)(c)); quote(\"(\"(a)(c)); quote(\"{\"(a)(c)); quote(f(a)(c)); quote(\"f\"(a)(c)); quote((function(x) x)(c)); quote(base::sum(c))",
+"a$b(c)\na@b(c)\na[1](c)\na[[1]](c)\n(a)(c)\n{\n    a\n}(c)\nf(a)(c)\nf(a)(c)\n(function(x) x)(c)\nbase::sum(c)\n"
+],
+[
+"quote(f(a)(b)(c)); quote(x$f(a)(c)); quote(x[[1]](a)(c)(d)); quote(base::f(a)(b)); quote((a + b)(c)(d)); quote(f(a)$g(b)(c)); quote(f(a)$g(b))",
+"(f(a)(b))(c)\n(x$f(a))(c)\n((x[[1]](a))(c))(d)\n(base::f(a))(b)\n((a + b)(c))(d)\n(f(a)$g(b))(c)\nf(a)$g(b)\n"
+],
+[
+"\"%c%\" <- function(f, g) function(x) f(g(x)); x <- c(4, 9); names(data.frame(\"%c%\"(sqrt, abs)(x), check.names = FALSE))",
+"[1] \"(sqrt %c% abs)(x)\"\n"
+],
+[
+"\"%c%\" <- function(f, g) function(x) f(g(x)); x <- c(4, 9); data.frame(\"%c%\"(sqrt, abs)(x), z = 1)",
+"  X.sqrt..c..abs..x. z\n1                  2 1\n2                  3 1\n"
+],
+[
+"attr(terms(y ~ \"%c%\"(sqrt, abs)(x)), \"term.labels\")",
+"[1] \"(sqrt %c% abs)(x)\"\n"
+],
+[
+"\"%c%\" <- function(f, g) function(x) f(g(x)); x <- c(4, 9); names(data.frame(`%c%`(sqrt, abs)(x), check.names = FALSE))",
+"[1] \"(sqrt %c% abs)(x)\"\n"
+],
+[
+"\"%c%\" <- function(f, g) function(x) f(g(x)); x <- c(4, 9); data.frame(`%c%`(sqrt, abs)(x), z = 1)",
+"  X.sqrt..c..abs..x. z\n1                  2 1\n2                  3 1\n"
+],
+[
+"attr(terms(y ~ `%c%`(sqrt, abs)(x)), \"term.labels\")",
+"[1] \"(sqrt %c% abs)(x)\"\n"
+],
+[
+"\"%c%\" <- function(f, g) function(x) f(g(x)); x <- c(4, 9); names(data.frame((sqrt %c% abs)(x), check.names = FALSE)); attr(terms(y ~ (sqrt %c% abs)(x)), \"term.labels\")",
+"[1] \"(sqrt %c% abs)(x)\"\n[1] \"(sqrt %c% abs)(x)\"\n"
+],
+[
+"f <- function(a) function(b) function(c) c + 1; x <- c(1, 2); data.frame(f(1)(2)(x), z = 1); attr(terms(y ~ f(1)(2)(x)), \"term.labels\")",
+"  X.f.1..2...x. z\n1             2 1\n2             3 1\n[1] \"(f(1)(2))(x)\"\n"
+],
+[
+"quote(`<=`(`<=`(a, b), c)); quote(`>=`(`>=`(a, b), c)); quote(`>=`(a, `<=`(b, c)))",
+"(a <= b) <= c\n(a >= b) >= c\na >= (b <= c)\n"
+],
+[
+"quote(\"+\"(\"repeat\"(a), b))",
+"(repeat a) + b\n"
+],
+[
+"quote(\"~\"(\"-\"(a, \"~\"(b)), c))",
+"a - ~b ~ c\n"
+],
+[
+"quote(\"=\"(\"<<-\"(a, b), 1))",
+"a <<- b = 1\n"
+],
+[
+"aggregate(mpg ~ \"-\"(cyl, gear), mtcars, mean)",
+"  cyl gear    mpg\n1   4    3 21.500\n2   6    3 19.750\n3   8    3 15.050\n4   4    4 26.925\n5   6    4 19.750\n6   4    5 28.200\n7   6    5 19.700\n8   8    5 15.400\n"
+],
+[
+"aggregate(cbind(mpg, wt) ~ \"-\"(cyl, gear), mtcars, mean)",
+"  cyl gear    mpg       wt\n1   4    3 21.500 2.465000\n2   6    3 19.750 3.337500\n3   8    3 15.050 4.104083\n4   4    4 26.925 2.378125\n5   6    4 19.750 3.093750\n6   4    5 28.200 1.826500\n7   6    5 19.700 2.770000\n8   8    5 15.400 3.370000\n"
+],
+[
+"quote(\"-\"(\"if\"(a, b))); quote(\"-\"(`if`(a, b)))",
+"-if (a) b\n-if (a) b\n"
+],
+[
+"quote(\"~\"(\"+\"(x, \"~\"(a)), b))",
+"x + ~a ~ b\n"
+],
+[
+"quote(\"next\"()(c)); quote(\"[[<-\"(a, 1, b)(c)); quote(\"$<-\"(a, n, b)(c)); quote(\"@<-\"(a, n, b)(c))",
+"(next)(c)\n(`[[<-`(a, 1, b))(c)\n(`$<-`(a, n, b))(c)\n(`@<-`(a, n, b))(c)\n"
+],
+[
+"quote(f(1)(2)(3, 4)); quote(f(1)(2)(3, b = 4)(5, 6))",
+"(f(1)(2))(3, 4)\n((f(1)(2))(3, b = 4))(5, 6)\n"
+],
+[
+"x <- c(4, 6, 8, 9); set.seed(1); sample(summary(x)[\"Max.\"])",
+"[1] 9 4 7 1 2 6 3 8 5\n"
+],
+[
+"x <- c(4, 6, 8, 9); set.seed(1); sample(summary(x)[\"Max.\"], 3); runif(1)",
+"[1] 9 4 7\n[1] 0.9082078\n"
+],
+[
+"set.seed(1); sample(I(5)); sample(I(5), 2, replace = TRUE); sample(I(5L), 1); sample(I(c(a = 5)))",
+"[1] 1 4 3 5 2\n[1] 5 3\n[1] 2\n[1] 3 5 1 4 2\n"
+],
+[
+"x <- c(4, 6, 8, 9); set.seed(2); m <- summary(x)[\"Max.\"]; sample(size = 2, x = m); sample(m, replace = TRUE); sample(m, 0); sample(m, 4, prob = NULL)",
+"[1] 5 7\n[1] 6 6 8 1 1 9 2 1 3\ninteger(0)\n[1] 6 8 2 3\n"
+],
+[
+"x <- c(4, 6, 8, 9); set.seed(3); m <- summary(x)[\"Max.\"]; sample.int(m); sample.int(m, 3); sample.int(size = 2, n = m, replace = TRUE); sample.int(I(5), 2)",
+"[1] 5 2 4 7 8 6 3 1 9\n[1] 4 2 7\n[1] 8 8\n[1] 5 2\n"
+],
+[
+"x <- c(4, 6, 8, 9); set.seed(4); sample(10, summary(x)[\"Min.\"]); sample(10, size = I(3)); sample(c(\"a\", \"b\", \"c\"), I(5), TRUE); sample(I(3), I(3)); sample(5, 7, I(TRUE)); sample.int(10, I(2))",
+"[1] 8 3 9 7\n[1] 3 6 5\n[1] \"b\" \"c\" \"b\" \"b\" \"b\"\n[1] 2 3 1\n[1] 4 3 3 3 5 5 5\n[1] 2 5\n"
+],
+[
+"x <- c(4, 6, 8, 9); set.seed(5); m <- summary(x)[\"Max.\"]; do.call(sample, list(m)); do.call(\"sample\", list(x = m, size = 2, replace = TRUE)); do.call(sample.int, list(n = I(5), size = 2))",
+"[1] 2 3 1 8 7 5 4 9 6\n[1] 7 3\n[1] 3 2\n"
+],
+[
+"x <- c(4, 6, 8, 9); set.seed(6); m <- summary(x)[\"Max.\"]; sapply(1:3, function(i) sample(m, 2)); sapply(1:2, sample, x = I(5)); sapply(list(m, I(4)), sample, 2)",
+"     [,1] [,2] [,3]\n[1,]    5    8    3\n[2,]    2    4    1\n[[1]]\n[1] 2\n\n[[2]]\n[1] 2 5\n\n     [,1] [,2]\n[1,]    2    3\n[2,]    6    4\n"
+],
+[
+"set.seed(7); n <- table(c(\"a\", \"b\", \"b\", \"b\"))[\"b\"]; sample(n); sample(n, 2); sample(table(c(\"k\", \"k\", \"k\"))); sample(table(c(\"k\", \"k\", \"k\")), 2)",
+"[1] 2 1 3\n[1] 3 2\n[1] 3 2 1\n[1] 3 2\n"
+],
+[
+"set.seed(8); sample(I(2.7)); sample(I(0.5)); sample(I(c(a = 0.5)), 2, TRUE); sample(I(-3)); sample(I(\"3\"))",
+"[1] 2 1\n[1] 0.5\n  a   a \n0.5 0.5 \n[1] -3\n[1] \"3\"\n"
+],
+[
+"set.seed(9); sample(as.Date(5)); sample(factor(3)); sample(as.Date(9) - as.Date(1), 2, TRUE); sample(I(as.Date(5)), 1)",
+"[1] \"1970-01-06\"\n[1] 3\nLevels: 3\nTime differences in days\n[1] 8 8\n[1] \"1970-01-06\"\n"
+],
+[
+"x <- c(4, 6, 8, 9); set.seed(10); sample(I(12345678), 3); sample(summary(x * 1e9)[\"Max.\"], 2); sample(20000000, I(2))",
+"[1]  4829552  4670902 10907135\n[1] 5429618200 3713965448\n[1]  7166727 10108246\n"
+],
+[
+"x <- c(4, 6, 8, 9); set.seed(1); m <- summary(x)[\"Min.\"]; rnorm(m); runif(I(3)); seq_len(m); diag(1, m); rep(1:2, m); rep_len(1:3, m); numeric(m); character(I(2)); seq(m)",
+"[1] -0.6264538  0.1836433 -0.8356286  1.5952808\n[1] 0.62911404 0.06178627 0.20597457\n[1] 1 2 3 4\n     [,1] [,2] [,3] [,4]\n[1,]    1    0    0    0\n[2,]    0    1    0    0\n[3,]    0    0    1    0\n[4,]    0    0    0    1\n[1] 1 2 1 2 1 2 1 2\n[1] 1 2 3 1\n[1] 0 0 0 0\n[1] \"\" \"\"\n[1] 1 2 3 4\n"
+],
+[
+"`[`(, 1)",
+"Error: argument is missing, with no default\n"
+],
+[
+"`[`(x = , 1)",
+"Error: argument is missing, with no default\n"
+],
+[
+"f <- function(...) `[`(...); f(, 1)",
+"Error in f(, 1) : argument is missing, with no default\n"
+],
+[
+"f <- function(...) `[`(...); f(, 1, 2)",
+"Error in f(, 1, 2) : argument is missing, with no default\n"
+],
+[
+"f <- function(...) `[`(...); f(drop = , 1)",
+"Error in f(drop = , 1) : argument is missing, with no default\n"
+],
+[
+"f <- function(...) ...[1]; f(, 1)",
+"Error in f(, 1) : argument is missing, with no default\n"
+],
+[
+"f <- function(...) `[`(...); f(, )",
+"Error in f(, ) : argument is missing, with no default\n"
+],
+[
+"g <- function(...) f(...); f <- function(...) `[`(...); g(, 1)",
+"Error in f(...) : argument is missing, with no default\nCalls: g -> f\n"
+],
+[
+"s <- `[`; f <- function(...) s(...); f(, 1)",
+"Error in f(, 1) : argument is missing, with no default\n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"r\", \"s\"), c(\"a\", \"b\", \"c\"))); L <- list(e = 1, f = \"b\")\ng <- function(x, ...) { x[...] <- 9L; x }; g(m)",
+"  a b c\nr 9 9 9\ns 9 9 9\n"
+],
+[
+"l <- list(matrix(1:6, 2), matrix(11:16, 2)); o <- factor(c(\"k\", \"l\", \"k\"))\ng <- function(x, ...) { x[...] <- \"l\"; x }; g(o)",
+"[1] l l l\nLevels: k l\n"
+],
+[
+"a <- array(1:24, c(2, 3, 4))\nh <- function(...) g(...); g <- function(x, ...) x[...]; h(a, 1, , 3)",
+"[1] 13 15 17\n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"r\", \"s\"), c(\"a\", \"b\", \"c\")))\nh <- function(...) g(...); g <- function(x, ...) x[...]; h(m, drop = , 1, )",
+"a b c \n1 3 5 \n"
+],
+[
+"d <- data.frame(p = 1:3, q = c(2.5, 3.5, 4.5))\nh <- function(...) g(...); g <- function(x, ...) x[...]; h(d, 1, )",
+"  p   q\n1 1 2.5\n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"r\", \"s\"), c(\"a\", \"b\", \"c\")))\ng <- function(...) `[`(...); g(m, , 2, drop = FALSE)",
+"  b\nr 3\ns 4\n"
+],
+[
+"a <- array(1:24, c(2, 3, 4))\ns <- `[`; s(a, , 2, )",
+"     [,1] [,2] [,3] [,4]\n[1,]    3    9   15   21\n[2,]    4   10   16   22\n"
+],
+[
+"a <- array(1:24, c(2, 3, 4))\nsuppressPackageStartupMessages(library(dplyr)); a %>% .[1, , 3]",
+"[1] 13 15 17\n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"r\", \"s\"), c(\"a\", \"b\", \"c\")))\nsuppressPackageStartupMessages(library(dplyr)); m %>% `[`(, 2)",
+"r s \n3 4 \n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"r\", \"s\"), c(\"a\", \"b\", \"c\")))\n(function(...) m[..., 1])()",
+"[1] 1\n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"r\", \"s\"), c(\"a\", \"b\", \"c\")))\n(function(x, ...) x[..1, ])(m, 1)",
+"a b c \n1 3 5 \n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"r\", \"s\"), c(\"a\", \"b\", \"c\")))\nf <- function(k) if (k == 0) m[, 1] else Recall(k - 1); f(2)",
+"r s \n1 2 \n"
+],
+[
+"m <- matrix(1:6, 2, dimnames = list(c(\"r\", \"s\"), c(\"a\", \"b\", \"c\"))); d <- data.frame(p = 1:3, q = c(2.5, 3.5, 4.5)); say <- function(w, v) { cat(w, \"\"); v }\nsay(\"x\", m)[drop = say(\"d\", FALSE), say(\"i\", 1), ]",
+"x d i   a b c\nr 1 3 5\n"
+],
+[
+"x <- I(c(5, 6, 7)); x[][1] <- 9; x",
+"[1] 9 6 7\n"
+],
+[
+"x <- I(c(a = 5, b = 6)); names(x[]) <- NULL; x",
+"a b \n5 6 \n"
+],
+[
+"x <- I(matrix(1:4, 2)); x[][2:1] <- 9L; x",
+"     [,1] [,2]\n[1,]    9    3\n[2,]    9    4\n"
+]
+]

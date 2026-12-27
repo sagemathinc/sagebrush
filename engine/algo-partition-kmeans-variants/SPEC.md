@@ -7,6 +7,7 @@ Rust crate `kmeans-variants`: std only, no `unsafe`. Whatever is random in these
 n points x_i in d columns, weights w_i >= 0 (1 if not given), k clusters, 1 <= k <= n. Mini-batch and bisecting k-means look for small `inertia` = sum_i w_i |x_i - c(i)|^2, with c(i) the centre that point i is given to; spherical k-means looks for a large `objective` = sum_i w_i <x_i/|x_i|, c(i)>. All three are local searches: **nothing is said about how far a result is from the best one.**
 
 - `mini_batch(points, weights, start, counts, k, batches, options, cancel)`, Section 3; `picks_needed(k, b)` = min(k, floor(b/2)).
+- `mini_batch_from`: the same, going on from an earlier result with its centres, `counts` and `since`.
 - `bisecting(points, weights, k, draws, options, cancel)`, Section 4, and `Tree::predict`, `nodes`, `leaves`, `columns`, `center`.
 - `spherical(points, weights, start, k, options, cancel)`, Section 5.
 
@@ -30,11 +31,11 @@ n points x_i in d columns, weights w_i >= 0 (1 if not given), k clusters, 1 <= k
 
 State: centres c_j (from `start`) and running weights W_j (from `counts`, else 0). The weight u_i of a row in a step is w_i, or 1 if `weighted_steps` is off (for batches that were drawn with probabilities proportional to the weights, as MiniBatchKMeans.fit does). A row may be more than once in a batch, and then counts more than once. For each batch B of b rows:
 
-1. **Test for light centres?** Yes if some W_j = 0, or if at least 10k rows have gone by since the last yes, this batch included.
+1. **Test for light centres?** Yes if some W_j = 0, or if at least 10k rows have gone by since the last yes, this batch included. The result's `since` is the number of rows since the last yes, below 10k: `mini_batch_from` takes it, so that a run in parts tests, and replaces, where one run does. (scikit-learn's partial_fit counts as many rows for each batch as the first one had.)
 2. Each row of B gets its nearest centre j, all by the centres before the step. Batch inertia: E = sum of u_i D over B, divided by b.
 3. Each centre whose rows have a positive sum of u becomes (W_j c_j + sum u_i x_i) / (W_j + sum u_i), and W_j grows by sum u_i. The code keeps the sums, not c_j W_j, so rounding does not build up through the centres.
 4. **Replacement**, if step 1 said yes and `reassignment_ratio` r > 0: the centres with W_j < r max W, the product as computed in f64, are light (with r = 0.4, which is a little above 2/5 in f64, a weight of 2 beside 5 is not, since 0.4 * 5 is rounded to 2). If there are more than floor(b/2), only the floor(b/2) lightest stay in the list (of equal ones the smaller index). In the order of their index they are replaced by the batch rows at the positions given in `picks`, and their W becomes the smallest W of the centres that were not replaced.
-5. **Stop rules**, not after the first step. Smoothed inertia S: E at the second step, then S (1 - a) + E a with a = min(1, 2b/(n+1)). First, if `tol` > 0: stop (`Tolerance`) if sum_j |c_j - c_j before|^2 <= tol V, replacements included, V the mean over the columns of their population variances (without weights). Then, with `max_no_improvement` = m: stop (`NoImprovement`) if S has not gone below its least value so far for m steps in a row (m = 0 stops at the second step).
+5. **Stop rules**, not after the first step. Smoothed inertia S: E at the second step, then S (1 - a) + E a with a = min(1, 2b/(n+1)). First, if `tol` > 0: stop (`Tolerance`) if sum_j |c_j - c_j before|^2 <= tol V, replacements included, V the mean over the columns of their population variances (without weights). Then, with `max_no_improvement` = m: stop (`NoImprovement`) if S has not gone below its least value so far for m steps in a row (m = 0 stops at the second step). Both rules begin anew where a run goes on from an earlier one.
 
 At the end all points get their nearest centre, and `inertia` is taken with the w_i. If r > 0 each batch must come with picks_needed(k, b) different positions, whether they are used or not. If r = 0, `picks` is empty. No batches at all: the start centres are returned with labels and inertia (on the scale of Section 2, so a coordinate more than 2^1422 times smaller than the largest can come back as 0).
 

@@ -354,7 +354,8 @@ def linprog(c, A_ub, b_ub, A_eq, b_eq, bounds, method, callback, options, x0, in
 
 def matlab(c, A, b, Aeq, beq, lb, ub, maxiter, final):
     """(status, x, ineqlin, eqlin, (lower, upper), iterations) as _simplex in lib/_matlab_optim.py: 0 optimal, 1 infeasible,
-    2 unbounded, 3 stopped by maxiter (None: no limit).  None where the method has no answer that is proved.
+    2 unbounded, 3 stopped by maxiter (None: no limit).  None where the method has no answer.  Its tolerance of 1e-9 is
+    absolute, so the caller checks: an optimum by its basis, 1 by the multipliers, 2 by x (the ray from there is exact).
     The places of x, A x and Aeq x in the optimal basis go into the list `final`, for _packs/mip_ranging.py."""
     m = len(b)
     rl, ru = np.concatenate((np.full(m, -np.inf), beq)), np.concatenate((b, beq))
@@ -364,5 +365,8 @@ def matlab(c, A, b, Aeq, beq, lb, ub, maxiter, final):
         lower, upper = _bounds_multipliers(z, places[:len(c)], lb, ub)
         final[:] = [places]
         return 0, x, 0.0 - y[:m], 0.0 - y[m:], (lower, 0.0 - upper), nit
-    known = {INFEASIBLE: 1, UNBOUNDED: 2, LIMIT: 3}.get(status)
-    return known and (known, None, None, None, None, nit)
+    if status == INFEASIBLE:
+        return 1, None, 0.0 - y[:m], 0.0 - y[m:], None, nit
+    if status == UNBOUNDED:
+        return 2, x, None, None, None, nit
+    return (3, None, None, None, None, nit) if status == LIMIT else None

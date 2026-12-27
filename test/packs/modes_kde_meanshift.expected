@@ -90,4 +90,12 @@ gaussian_kde small 3 ndarray float64 (5,) -10.285154 -7.06140378 -9.71518385 -26
 gaussian_kde, first weight 0 ndarray float64 (3,) 0.351925866 0.351925866 0.351925866
 gaussian_kde, first weight 0 ndarray float64 (3,) nan nan nan
 asked the kernel (18, False)
+gaussian_kde 2, 1e100 and 1e-100 ndarray float64 (2,) 0.0579745187 2.68907108e-33
+gaussian_kde 2, 1e100 and 1e-100 ndarray float64 (2,) -2.8477517 -74.9961123
+gaussian_kde 2, 1e100 and 1e-100 ndarray float64 (2,) 0.0579745187 2.68907108e-33
+gaussian_kde 2, 1e100 and 1e-100 ndarray float64 (2,) -2.8477517 -74.9961123
+gaussian_kde 6, 1e100 and 1e-100 ndarray float64 (2,) 0.000194854956 9.21835606e-36
+gaussian_kde 6, 1e100 and 1e-100 ndarray float64 (2,) -8.54325509 -80.6718666
+gaussian_kde 6, 1e100 and 1e-100 ndarray float64 (2,) 0.000194854956 9.21835606e-36
+gaussian_kde 6, 1e100 and 1e-100 ndarray float64 (2,) -8.54325509 -80.6718666
 gaussian_kde far ndarray float64 (1,) -245604.326

@@ -5,7 +5,7 @@ use crate::certificate::{NEARBY, ROW, SIGNS};
 use crate::dw::Dw;
 use crate::factor::{Core, Insert};
 use crate::matrix::{Point, Scaled};
-use crate::num::{length, EPS};
+use crate::num::{ldexp, length, EPS};
 use crate::{poll, Cancel, Error};
 
 /// Newton steps on the free variables between two changes of the free set.
@@ -106,13 +106,18 @@ impl Run<'_> {
         if bad == 0.0 { 0.0 } else { bad / terms }
     }
 
-    /// The non-free variable of largest gain among those with a gradient above `clear`; smallest index on ties.
+    /// The non-free variable with the largest admissible descent, in the caller's units, among those with a gradient above `clear`;
+    /// smallest index on ties. It is Lawson and Hanson's choice, and decides which minimiser is found where there are several.
     fn best(&self, c: &[f64], clear: &[f64], rejected: &[bool]) -> Option<usize> {
-        let mut best = (0.0, None);
+        let top = self.a.exp.iter().copied().max().unwrap_or(0);
+        let mut best = (-1.0, None); // (beside a far larger column a descent may underflow to 0: still one)
         for j in 0..self.x.len() {
             let g = self.gain(j, c[j]);
-            if g > best.0 && !rejected[j] && c[j].abs() > clear[j] {
-                best = (g, Some(j));
+            if g > 0.0 && !rejected[j] && c[j].abs() > clear[j] {
+                let g = ldexp(c[j].abs(), self.a.exp[j] - top);
+                if g > best.0 {
+                    best = (g, Some(j));
+                }
             }
         }
         best.1
