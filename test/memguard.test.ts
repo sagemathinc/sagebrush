@@ -124,6 +124,26 @@ test("each D1 site raises SagebrushMemoryError past its allowance, before anythi
   assert.equal(rest[4], "admitted");
 });
 
+test("a polynomial longer than V8's longest list is a MemoryError with any memory, never the end of the process", () => {
+  const r = run("--sage", [
+    "import _capacity; _capacity.room = lambda: 2^60",
+    "R.<x> = ZZ[]",
+    "for f in (lambda: x^(2^27 - 1), lambda: x^220000000, lambda: (x + 1).shift(300000000), lambda: (x + 1).reverse(300000000), lambda: R({300000000: 1}), lambda: R(range(300000000))):",
+    "    try: f(); print('computed')",
+    "    except MemoryError as e: print(e)",
+  ].join("\n") + "\n", ".sage");
+  assert.equal(r.stderr, "");
+  const said = (what: string, n: number) => `${what} needs a list of ${n} coefficients, more than the JavaScript engine's longest (about 2^27 = 134217728). The Python package (pip install sagebrush) has no such limit.`;
+  assert.deepEqual(r.stdout.split("\n"), [
+    said("A power of degree 134217727 of a polynomial", 134217728),
+    said("A power of degree 220000000 of a polynomial", 220000001),
+    said("Shifting a polynomial of degree 1 by 300000000", 300000002),
+    said("Reversing a polynomial to degree 300000000", 300000001),
+    said("Converting a dictionary of degree 300000000 to a dense polynomial", 300000001),
+    said("Converting a range to a polynomial of degree 299999999", 300000000), "",
+  ]);
+});
+
 test("an engine's refusal of memory over the binary wire is a MemoryError, its other errors as before", () => {
   const r = run("--sage", [
     "from _sage_ff import _sbw1_parse",

@@ -4023,10 +4023,14 @@ def _admit_terms(n, what, each=32):
     copy of it and the room that copy grows into."""
     if n > _TERMS_ASKED:
         import _capacity
+        import _memguard
         need, limit = n * each, _capacity.room()
         if need > limit:
-            import _memguard
             raise _memguard.memory_guard(what, need, limit, "one polynomial")
+        if n >= 1 << 27 and _memguard.where() != "package":
+            # (V8's longest list, whatever the memory; past it by half, V8 ends the process)
+            raise MemoryError("%s needs a list of %d coefficients, more than the JavaScript engine's longest (about 2^27 = 134217728). "
+                              "The Python package (pip install sagebrush) has no such limit." % (what, n))
 
 
 # The bits of a power (its number of coefficients times the width of each)
