@@ -138,10 +138,6 @@ def change_ring_curve(E, F):
 _CLASS_BYTES = 2048
 
 
-_CYCLIC_CLASS_BYTES = 2 * _CLASS_BYTES
-_CYCLIC_POINT_BYTES = 24
-
-
 def _classes_refusal(n, count, allow, group=None, each=_CLASS_BYTES):
     """The collection memory guard's refusal, for more classes than the
     allowance holds (count, or more than count)."""
@@ -267,18 +263,246 @@ def _classes_group(G):
     return G
 
 
-def _perm_order(h):
-    """The order of the permutation with images h: the lcm of its cycles' lengths."""
-    seen, o = [False] * len(h), 1
-    for i in range(len(h)):
-        if not seen[i]:
-            k, j = 0, i
-            while not seen[j]:
-                seen[j] = True
-                j = h[j] - 1
-                k += 1
-            o = o * k // _math.gcd(o, k)
-    return o
+# ---- the classes of a cyclic permutation group (rewritten from public
+# sources: Magma 2.18's printed answers).  Each element
+# is its own class (D. S. Dummit and R. M. Foote, Abstract Algebra, 3rd ed.,
+# sections 2.3 and 4.3).  Which generator of each subgroup Magma lists first,
+# as its printed ConjugacyClasses, Base, StrongGenerators and element lists
+# [x : x in G] show: it goes through the group's elements in the order of its
+# stabilizer chain, and the first element of an order not yet met gives that
+# order, and each divisor of it not yet met, its first class (itself, or its
+# power).  The chain is the textbook's deterministic one (D. F. Holt, Handbook of
+# Computational Group Theory, section 4.4.2); the elements here are exponents
+# of one generator c, and a point stands for its place in its cycle of c, so
+# that an exponent moves the points of a cycle of length L by itself mod L.
+
+# (above this degree Magma's chain has random generators too, which one
+# generator's powers don't depend on, and several generators' choice does;
+# above this order its classes follow another rule, not found: the last
+# order that agrees is 5000, the first that doesn't 5001)
+_CHAIN_DEGREE = 100
+_WALK_ORDER = 5000
+
+
+def _cycles_of(images):
+    """A permutation's cycles longer than 1, by their least points."""
+    seen, out = set(), []
+    for i in range(1, len(images) + 1):
+        if i not in seen and images[i - 1] != i:
+            z = []
+            while i not in seen:
+                seen.add(i)
+                z.append(i)
+                i = images[i - 1]
+            out.append(z)
+    return out
+
+
+def _power(n, cycles, e):
+    """The images of c^e, c of degree n given by its cycles."""
+    p = list(range(1, n + 1))
+    for z in cycles:
+        k = e % len(z)
+        for x, y in zip(z, z[k:] + z[:k]):
+            p[x - 1] = y
+    return p
+
+
+def _exponent(g, cycles):
+    """e with g = c^e, c given by its cycles (all the points c moves; g
+    fixes the others), or None when there is none."""
+    e, m = 0, 1
+    for z in cycles:
+        L, place = len(z), {x: i for i, x in enumerate(z)}
+        k = place.get(g[z[0] - 1])
+        if k is None or any(g[x - 1] != y for x, y in zip(z, z[k:] + z[:k])):
+            return None
+        d = _math.gcd(m, L)
+        if (k - e) % d:
+            return None
+        e += m * ((k - e) // d * pow(m // d, -1, L // d) % (L // d))
+        m = m // d * L
+    return e
+
+
+def _as_cyclic(n, gens):
+    """(m, the cycles of c, the generators as exponents of c) for the group
+    of order m that c generates, if these generators give one; else None."""
+    c, m = tuple(range(1, n + 1)), 1
+    for g in gens:
+        o = _math.lcm(*(len(z) for z in _cycles_of(g)))
+        if m % o:
+            # an element of order lcm(m, o), if c and g commute: c^(m/a) g^(o/b),
+            # a and b coprime divisors of m and o with a*b = lcm(m, o)
+            a, b = m, o // _math.gcd(m, o)
+            while (d := _math.gcd(a, b)) > 1:
+                a, b = a // d, b * d
+            b = _math.gcd(b, o)
+            h, k = _power(n, _cycles_of(c), m // a), _power(n, _cycles_of(g), o // b)
+            c, m = tuple(k[x - 1] for x in h), a * b
+    cycles = _cycles_of(c)
+    if _math.lcm(*(len(z) for z in cycles)) != m:
+        return None
+    moved, exps = {x for z in cycles for x in z}, []
+    for g in gens:
+        e = _exponent(g, cycles)
+        if e is None or any(y != x and x not in moved for x, y in enumerate(g, 1)):
+            return None
+        exps.append(e)
+    return m, cycles, exps
+
+
+def _transversal(m, L, S):
+    """{place: exponent} for the orbit of place 0 of a cycle of length L
+    under S, breadth first: at each place every generator, then every
+    generator's inverse."""
+    rep = {0: 0}
+    todo, moves = [0], S + [-s for s in S]
+    for a in todo:
+        for y in moves:
+            b = (a + y) % L
+            if b not in rep:
+                rep[b] = (rep[a] + y) % m
+                todo.append(b)
+    return rep
+
+
+def _chain(m, gens, orbits):
+    """The transversals (lists of exponents) of the stabilizer chain of the
+    cyclic group of order m the exponents gens give (distinct, none 0),
+    orbits its cycles as (length, least point)."""
+    def longest(s):
+        # the first point of the longest cycles of s
+        return min((z for z in orbits if s % z[0]), key=lambda z: (-(z[0] // _math.gcd(z[0], s)), z[1]))[0]
+
+    def fixing(S, base):
+        return [s for s in S if not any(s % L for L in base)]
+
+    base, S = [], gens
+    while S:
+        # a point of one generator's longest cycle; of several generators,
+        # the first of the points the fewest of them move
+        base.append(longest(S[0]) if len(S) == 1 else min(
+            (k, x, L) for L, x in orbits for k in (sum(s % L != 0 for s in S),) if k)[2])
+        S = fixing(S, base)
+    level = [fixing(gens, base[:i]) for i in range(len(base))]
+    reps = [_transversal(m, L, T) for L, T in zip(base, level)]
+
+    def residue(i):
+        # the first Schreier generator of level i that the levels after it
+        # don't hold, divided by what they do, and the level it stops at
+        L, r = base[i], reps[i]
+        for a, u in r.items():
+            for x in level[i]:
+                h, j = (u + x - r[(a + x) % L]) % m, i + 1
+                while h and j < len(base) and h % base[j] in reps[j]:
+                    h, j = (h - reps[j][h % base[j]]) % m, j + 1
+                if h:
+                    return h, j
+        return None
+
+    i = len(base) - 1
+    while i >= 0:
+        found = residue(i)
+        if found is None:
+            i -= 1
+            continue
+        h, j = found
+        if j == len(base):
+            base.append(longest(h))
+            level.append([])
+            reps.append({0: 0})
+        for k in range(i + 1, j + 1):
+            # (a generator added later extends an orbit: the old places by
+            # it alone, the new ones by every generator)
+            level[k].append(h)
+            r, L = reps[k], base[k]
+            old, todo = len(r), list(r)
+            for t, a in enumerate(todo):
+                for y in (h,) if t < old else level[k]:
+                    b = (a + y) % L
+                    if b not in r:
+                        r[b] = (r[a] + y) % m
+                        todo.append(b)
+        i = j
+    return [list(r.values()) for r in reps]
+
+
+def _elements(m, levels, i=0):
+    """The exponents in Magma's order: the stabilizer's elements, each
+    times the transversal's in turn."""
+    if i == len(levels):
+        yield 0
+        return
+    for h in _elements(m, levels, i + 1):
+        for u in levels[i]:
+            yield (h + u) % m
+
+
+def _first_of_order(m, elements):
+    """{d: the exponent of the first class of order d}, d every divisor of m."""
+    first, divisors = {}, [d for d in range(1, m + 1) if m % d == 0]
+    for a in elements:
+        o = m // _math.gcd(m, a)
+        if o not in first:
+            for d in divisors:
+                if o % d == 0:
+                    first.setdefault(d, a * (o // d) % m)
+            if o == m:
+                break
+    return first
+
+
+def _other_classes(G):
+    """The classes of a permutation group G that isn't given as Sym(n) or as a dihedral group: an _MClasses,
+    or None when G is all of Sym(n) (its classes follow below)."""
+    import _magma_groups as _g
+    _g.show_points(G)
+    n = G.n
+    ident = tuple(range(1, n + 1))
+    gens = [g for g in dict.fromkeys(tuple(g) for g in G.gens) if g != ident]
+    cyclic = _as_cyclic(n, gens)
+    if cyclic is None:
+        # (Sym(n), n > 2, isn't abelian, and has odd permutations)
+        if any(_MPerm(G, g)._sign() < 0 for g in gens) and _g.order(G) == _math.factorial(n):
+            return None
+        raise MagmaError("ConjugacyClasses of a permutation group other than Sym(n) or a cyclic group is not supported yet", "'ConjugacyClasses'")
+    m, cycles, exps = cyclic
+    if m > 1 and n == 2:
+        return None
+    what = None
+    if n == 3 and m == 3:
+        # (Alt(3), whatever generates it: (1, 2, 3) first)
+        cycles, exps = [[1, 2, 3]], [1]
+    elif m > 2:
+        # (whose choice depends on the generators: a computed subgroup's are private)
+        _g._refuse_private(G)
+        if getattr(G, "own_gens", False):
+            what = "whose generators are Sagebrush's own choice (Stabilizer, DerivedSubgroup)"
+    if m > _WALK_ORDER:
+        what = "of order more than %d" % _WALK_ORDER
+    elif n > _CHAIN_DEGREE and len(exps) > 1:
+        what = "of degree more than %d with several generators" % _CHAIN_DEGREE
+    if what:
+        raise MagmaError("ConjugacyClasses of a cyclic group %s is not supported yet" % what, "'ConjugacyClasses'")
+    # (admitted before any class is made: measured in a Node heap, a class of n points keeps about 10 n + 3200
+    # bytes, and as much again is in use while they are made)
+    allow, each = _m._COLLECT_MAX * _m._COLLECT_COST, 2 * _CLASS_BYTES + 24 * n
+    if m * each > allow:
+        raise _classes_refusal(n, m, allow, "a cyclic group of order %d" % m, each)
+    if m * each >= _m._HEAP_CHECK_BYTES:
+        _m._heap_admit(m * each, "A list of %d conjugacy classes of a cyclic group of order %d" % (m, m))
+    if len(exps) == 1:
+        elements = exps  # (its powers)
+    else:
+        elements = _elements(m, _chain(m, exps, [(len(z), z[0]) for z in cycles])) if exps else [0]
+    first = _first_of_order(m, elements)
+    if G._order is None:
+        G._order = m  # (Magma knows it from here on, and prints it)
+    C = _MClasses([MTuple([d, 1, _MPerm(G, _power(n, cycles, first[d] * j))])
+                   for d in sorted(first) for j in range(1, d + 1) if _math.gcd(j, d) == 1])
+    C._G, C._classes_table = G, True
+    return C
 
 
 def conjugacy_classes(G):
@@ -293,48 +517,8 @@ def conjugacy_classes(G):
     if isinstance(G, _MDihedralGroup) and G.n != 3:
         raise MagmaError("ConjugacyClasses of a dihedral group is not supported yet", "'ConjugacyClasses'")
     if not isinstance(G, (_MSymGroup, _MDihedralGroup)):
-        # (any other permutation group: Sym(n)'s cycle types are not its classes (Alt(n), CyclicGroup(n) and
-        # subgroups have other classes, other counts); a trivial group's one class is its identity's, and the
-        # rest is refused in words, as Magma's own representatives are not modelled)
-        n = G.n
-        if not G.gens or all(tuple(g) == tuple(range(1, n + 1)) for g in G.gens):
-            C = _MClasses([MTuple([1, 1, G._identity()])])
-            C._G, C._classes_table = G, True
-            return C
-        # (decided by the group, not by its generators: one of order n! is Sym(n), with Sym(n)'s classes, as Magma
-        # lists them for it; one whose first generator h has the group's order is cyclic, each power h^k its own
-        # class, listed by its order, then by k, as Magma 2.18 lists them (checked for CyclicGroup(n) for every n
-        # up to 120 and others to 500, and for 400 other presentations); m classes of n points each, admitted first)
-        size = G._order_value()
-        if size != _math.factorial(n):
-            h = tuple(G.gens[0])
-            m = _perm_order(h)
-            if m != size:
-                raise MagmaError("ConjugacyClasses of a permutation group other than Sym(n) or a cyclic group generated by its first generator is not supported yet", "'ConjugacyClasses'")
-            # (each class charged _CYCLIC_CLASS_BYTES + _CYCLIC_POINT_BYTES per point: measured in a Node heap, a class
-            # of n points keeps about 10 n + 3200 bytes once made, and the powers, the rows and the collector's
-            # headroom about as much again while they are made; against the collection allowance, then against the
-            # heap free now, so that a second list alive with the first is refused in words, never a fatal heap error)
-            each = _CYCLIC_CLASS_BYTES + _CYCLIC_POINT_BYTES * n
-            allow = _m._COLLECT_MAX * _m._COLLECT_COST
-            if m * each > allow:
-                raise _classes_refusal(n, m, allow, "a cyclic group of order %d" % m, each)
-            # (the heap free now is read, after a full collection, only for a list of at least _HEAP_CHECK_BYTES:
-            # a smaller one is admitted by the collection allowance alone, as a forced collection in a heap near its
-            # limit can abort it)
-            if m * each >= _m._HEAP_CHECK_BYTES:
-                _m._heap_admit(m * each, "A list of %d conjugacy classes of a cyclic group of order %d" % (m, m))
-            powers, p = [], tuple(range(1, n + 1))
-            for k in range(m):
-                powers.append(p)
-                p = tuple(h[x - 1] for x in p)
-            order = [m // _math.gcd(m, k) for k in range(m)]
-            rows = []
-            for k in sorted(range(m), key=lambda k: (order[k], k)):
-                rows.append(MTuple([order[k], 1, _MPerm(G, powers[k])]))
-            del powers
-            C = _MClasses(rows)
-            C._G, C._classes_table = G, True
+        C = _other_classes(G)
+        if C is not None:
             return C
     n = G.n
     # (the classes are one collection, admitted before any is made by their
