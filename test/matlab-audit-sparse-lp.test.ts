@@ -128,6 +128,30 @@ test("linprog: columns that nearly depend on each other, as the powers in a poly
   assert.deepEqual(out, ["1 1 1 1.49827e-02", "1 1 1 1.22241e-04", "1 1 1 6.98507e-07", "1 0 -1 1", "0 3"]);
 });
 
+test("linprog: constraints that nearly depend on each other, against the exact optimum", () => {
+  const fit = (m: number, k: number, y: string, d: number) =>
+    `t = 1 + (0:${m - 1})' * 2^-${k}; y = [${y}]'; X = t .^ (${d}:-1:0); e = ones(size(t)); [x, f, g, u] = linprog([zeros(${d + 1}, 1); 1], [X -e; -X -e], [y; -y], [], [], [], [], o); `;
+  const out = run([
+    "o = optimoptions('linprog', 'Display', 'none');",
+    // (the exact optimum of the first is 1/22, and no x in doubles comes near it: -9)
+    fit(6, 15, "1 2 3 5 8 13", 4) + "fprintf('%d %d %d %s\\n', g, abs(f - 1/22) < 1e-9, u.constrviolation > 0.1, u.message(1:24))",
+    fit(3, 37, "1 2 4", 1) + "fprintf('%d %.6f\\n', g, f)",
+    fit(4, 22, "1 2 4 8", 2) + "fprintf('%d %.6f\\n', g, f)",
+    "h = 2^-30; [x, f, g] = linprog([0; 1], [], [], [3 1; 3-h 1], [3000002; 3000002-1e6*h], [], [], o); fprintf('%g %g %g %d\\n', x, f, g)",
+    "h = 2^-40; [x, f, g] = linprog([0; 1], [], [], [1 1; 1 1+h], [1; 1+h], [], [], o); fprintf('%g %g %g %d\\n', x, f, g)",
+    "[x, f, g] = linprog([0; 1], [], [], [1 1; 1 1+h], [1; 1+h], [0; 0], [], o); fprintf('%g %g %g %d\\n', x, f, g)",
+    "[x, f, g] = linprog([-1-h; -1], [1 1], 1, [], [], [], [], o); fprintf('%d %d\\n', isempty(x), g)",
+    "[x, f, g] = linprog([1; 0], [0 1; 0 -1], [2; -2-h], [1 0], 1, [], [], o); fprintf('%d %d\\n', isempty(x), g)",
+    // (every exchange counts as an iteration)
+    "h = 2^-36; [~, ~, g, u] = linprog([0; 1], [], [], [1 1; 1 1+h], [1; 1+h], [0; 0], [], optimoptions(o, 'MaxIterations', 5)); fprintf('%d %d\\n', g, u.iterations)",
+    // (equations that follow from each other but for the rounding of 0.1 and 0.3, and equations that contradict each other)
+    "[x, f, g] = linprog([1; 1], [], [], [0.1 0.2; 0.3 0.6], [0.3; 0.9], [0; 0], [], o); fprintf('%g %g %g %d\\n', x, f, g)",
+    "[~, ~, g] = linprog([1; 1], [], [], [0.1 0.2; 0.3 0.6], [0.3; 1], [0; 0], [], o); disp(g)",
+  ]);
+  assert.deepEqual(out.map((l) => l.trim()), ["-9 1 1 Solver lost feasibility.", "1 0.250000", "1 0.125000", "1e+06 2 2 1", "0 1 1 1", "0 1 1 1", "1 -3", "1 -2",
+    "0 5", "0 1.5 1.5 1", "-2"]);
+});
+
 test("expm: a large independent block leaves the others' digits alone", () => {
   // (exp([1 1; 1 1]) is [e^2 + 1, e^2 - 1; e^2 - 1, e^2 + 1] / 2)
   const out = run([

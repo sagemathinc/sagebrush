@@ -84,6 +84,11 @@
   "owner": "matlab",
   "reason": "names and MATLAB's MaxIterations option; nothing refused"
  },
+ "lib/_matlab_optim.py :: _bears_rounding :: off[:y.size] = np.maximum(off[:y.size], 0.0) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the user's documented MaxIterations, or a least or largest of numbers, not a limit on a computation"
+ },
  "lib/_matlab_optim.py :: _exact_loop :: column) when the cost has no lower bound, (3, D) at maxit steps. The most negative cost enters; after many steps #0": {
   "class": "none",
   "owner": "matlab",
@@ -99,10 +104,25 @@
   "owner": "matlab",
   "reason": "linprog's exact step: MaxIterations is the user's option, and Bland's rule after steps without progress ends every run"
  },
- "lib/_matlab_optim.py :: _exact_simplex :: def _exact_simplex(c, Ai, bi, Ae, be, lo, hi, maxit): #0": {
+ "lib/_matlab_optim.py :: _exact_simplex :: def _exact_simplex(c, Ai, bi, Ae, be, lo, hi, maxit, start=None): #0": {
   "class": "none",
   "owner": "matlab",
-  "reason": "linprog's exact step: MaxIterations is the user's option, and Bland's rule after steps without progress ends every run"
+  "reason": "refuses nothing: the user's documented MaxIterations, or a least or largest of numbers, not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: _exact_simplex :: if it[0] >= maxit: #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the user's documented MaxIterations, or a least or largest of numbers, not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: _exact_simplex :: if it[0] >= maxit: #1": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the user's documented MaxIterations, or a least or largest of numbers, not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: _exact_simplex :: if it[0] >= maxit: #2": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the user's documented MaxIterations, or a least or largest of numbers, not a limit on a computation"
  },
  "lib/_matlab_optim.py :: _exact_simplex :: res = _exact_loop(M, D, basic, free, len(basic), closed, it, maxit) #0": {
   "class": "none",
@@ -113,6 +133,16 @@
   "class": "none",
   "owner": "matlab",
   "reason": "linprog's exact step: MaxIterations is the user's option, and Bland's rule after steps without progress ends every run"
+ },
+ "lib/_matlab_optim.py :: _optimal :: lower, upper = np.where(low, np.maximum(more, 0.0), 0.0), np.where(high, np.maximum(-more, 0.0), 0.0) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the user's documented MaxIterations, or a least or largest of numbers, not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: _optimal :: return 0, np.minimum(np.maximum(x, lo), hi), y, z, (lower, upper), res[5] #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the user's documented MaxIterations, or a least or largest of numbers, not a limit on a computation"
  },
  "lib/_matlab_optim.py :: _pivot_loop :: \"\"\"the simplex iterations on the tableau for the costs: 0 optimal, 2 unbounded, 3 at the MaxIterations option's #0": {
   "class": "none",
@@ -134,10 +164,10 @@
   "owner": "matlab",
   "reason": "numerical method: the point moved into the user's bounds lb and ub before linprog checks its rows; not a limit on a computation"
  },
- "lib/_matlab_optim.py :: _satisfies :: return bool(np.all(np.abs(near - x) <= 1e-12 * np.maximum(1.0, size)) #0": {
+ "lib/_matlab_optim.py :: _satisfies :: return bool(np.all(np.abs(near - x) <= tol * np.maximum(1.0, size)) #0": {
   "class": "none",
   "owner": "matlab",
-  "reason": "numerical method: the rounding allowed in a bound, against the variable's size or 1, when linprog checks the answer of its second attempt; not a limit on a computation"
+  "reason": "refuses nothing: the user's documented MaxIterations, or a least or largest of numbers, not a limit on a computation"
  },
  "lib/_matlab_optim.py :: _simplex :: def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit, relative=False): #0": {
   "class": "none",
@@ -230,11 +260,6 @@
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
  "lib/_matlab_optim.py :: fsolve_ :: stopped at a point that is not a root; 0: the iteration or evaluation limit. With Display 'final' (the #0": {
-  "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
- },
- "lib/_matlab_optim.py :: linprog_ :: again = _simplex(c, A1 / r1[:, None], b1 / r1, Ae / r2[:, None], be / r2, lo, hi, maxit - it if user else maxit) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"

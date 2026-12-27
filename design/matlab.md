@@ -1211,20 +1211,27 @@ The rest:
   before tspan does, can take tiny steps until the run is interrupted:
   many tiny steps in a row can also be a fast transient, after which the
   steps grow again;
-- linprog's answer counts as proved when it satisfies the constraints as
-  given and its multipliers show that no point is cheaper, or that no point
-  satisfies them. Where the first attempt's isn't, the rows, the columns and
-  the costs are divided by powers of 2 near the geometric middle of their
+- linprog's answer counts as proved when the constraints that hold x, solved
+  anew in both directions, give a feasible x and multipliers whose signs all
+  lie beyond the error of that solution. A value within the error counts as
+  0, but only where the error is at the size of the data's own rounding;
+  where the constraints nearly depend on each other it is far larger, and
+  nothing is proved. The differences of the equations and of the reduced
+  costs, times what they are worth, may change the cost by 1e-9 of its terms.
+  Where the first attempt isn't proved, the rows, the columns and the costs
+  are divided by powers of 2 near the geometric middle of their
   coefficients, since the tolerances are for coefficients near 1. Where that
-  isn't proved either (columns that nearly depend on each other, as the
-  powers in a polynomial fit), the same method runs on integers, without
-  rounding: every double is a whole number over a power of 2. A limit on the
-  iterations that the user sets is for all attempts together.
-  It finds no feasible point (exitflag -2) when a constraint is off by
-  more than 1e-9 of the size of its own terms (or of 1), at most 1e-7
-  (ConstraintTolerance's default) unless rounding needs more, 1e-12 of that
-  size, and a last attempt, each row divided by a power of 2 near its
-  largest coefficient, finds none either.
+  isn't proved either (the powers in a polynomial fit), the same method runs
+  on integers, without rounding, from the constraints the attempt ended at:
+  every double is a whole number over a power of 2. A limit on the
+  iterations that the user sets is for all attempts together, and every
+  exchange counts.
+  Where the exact optimum, rounded to doubles, breaks a constraint by more
+  than 1e-9 of the size its right side gives it, or misses the least cost by
+  more than 1e-7 of it, exitflag is -9 ("Solver lost feasibility" on
+  MathWorks' page), with that x, and the message says why.
+  Where no point satisfies the constraints exactly, a point that does but
+  for 1e-13 of each constraint's terms counts, else exitflag is -2.
   So a row of tiny coefficients counts as much as any other:
   `linprog(1,-1e-13,-1e-13,[],[],0,2)` is 1, the least x with
   -1e-13 x <= -1e-13, where MATLAB R2026b prints 0, off by less than its
