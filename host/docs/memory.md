@@ -112,7 +112,7 @@ A message goes to a handle on this host, or to `handle@host` on another of the p
 - It's as good as a message from an agent here, and no better: quoted, never the person's words, and no answer to a question or an approval that waits for them. An agent with no handle gets none.
 
 **Guards.** The person is told when one stops an agent. Nothing is dropped silently.
-- A third near-identical message in a row to the same agent is refused.
+- A third copy in a row to the same agent is refused. Capital letters and spacing make no difference. Different numbers make different messages.
 - 30 messages a minute per sender, or 250 a day from one agent to another (each direction counted on its own), stops it.
 - The counts, recent sends and when the person was last told are kept across restarts (`messages/rates.json`).
 - A retried send (the same text to the same agent) goes once: while the first is held or waits in the recipient's queue, however long, and within 20 s of its delivery, or of its turn starting if it waited. A restart in between changes nothing. After Stop dropped the first, it's a new message.

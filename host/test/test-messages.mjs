@@ -59,12 +59,14 @@ try {
   const replyB = () => client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === b && typeof n.params.event.params.event?.text === "string" && n.params.event.params.event.text.startsWith("stub reply")).map((n) => n.params.event.params.event.text);
   ok(await until(() => replyB().length >= 1, 15_000) && /\[A message from @lite-docs, another of the person's agents \(quoted/.test(replyB()[0]) && /\n> and tell me\./.test(replyB()[0]), "…its agent is given it framed as quoted material from @lite-docs, line by line", replyB()[0]?.slice(0, 200));
   ok(/already/.test((await tool(a, "send_message", { to: "lite-tests", text: "Please run the quokka suite\nand tell me." })).text), "the same send retried within 20 s: sent once");
-  // (the third near-identical message in a row)
-  await tool(a, "send_message", { to: "lite-tests", text: "status 1?" });
+  // (the same message a third time in a row)
+  await tool(a, "send_message", { to: "lite-tests", text: "status?" });
   await new Promise((r) => setTimeout(r, 21_000));
-  await tool(a, "send_message", { to: "lite-tests", text: "status 2?" });
-  const third = await tool(a, "send_message", { to: "lite-tests", text: "status 3?" });
-  ok(new RegExp(`same message to @lite-tests ${REPEATS} times in a row`).test(third.text), "the same message (numbers aside) a third time in a row: refused", third.text);
+  await tool(a, "send_message", { to: "lite-tests", text: "Status?" });
+  const third = await tool(a, "send_message", { to: "lite-tests", text: "status? " });
+  ok(new RegExp(`same message to @lite-tests ${REPEATS} times in a row`).test(third.text), "the same message (capital letters and spaces aside) a third time in a row: refused", third.text);
+  const landed = []; for (const n of [53, 54, 55]) landed.push((await tool(a, "send_message", { to: "lite-tests", text: `#${n} landed` })).text);
+  ok(landed.every((x) => /^Delivered/.test(x)), "…but another number makes it another message: three that say what landed all go", landed);
 
   // ---- the person's pause
   await client.call("messages.pause", { paused: true });
@@ -198,7 +200,7 @@ try {
     ok(!k.files().includes(K), "the recent messages are kept as hashes, never their texts", k.files());
     k.M.stop();
     const f = join(k.dir, "rates.json"), d = JSON.parse(readFileSync(f, "utf8"));
-    d.data.recent["alpha>beta"] = [`status ${K} #`, `status ${K} #`];
+    d.data.recent["alpha>beta"] = [`status ${K} 3`, `status ${K} 3`];
     d.data.sends = {};
     writeFileSync(f, JSON.stringify(d));
     k.known.push(K);
@@ -344,8 +346,8 @@ try {
   M10.stop();
   const al12 = [];
   const M12 = pair("part12", mkChats(), { alert: (c, text) => al12.push(text) });
-  M12.send(A1, "beta", "status 1"); M12.send(A1, "beta", "status 2");
-  ok(/3 times in a row/.test(M12.send(A1, "beta", "status 3")) && al12.some((x) => /3 times in a row/.test(x)), "12: a refused repeat tells the person too", al12);
+  M12.send(A1, "beta", "status"); M12.send(A1, "beta", "Status");
+  ok(/3 times in a row/.test(M12.send(A1, "beta", "STATUS")) && al12.some((x) => /3 times in a row/.test(x)), "12: a refused repeat tells the person too", al12);
   M12.stop();
 
   // 13, 14: retired handles, a removal while down
@@ -467,7 +469,12 @@ try {
   M6.stop(); M6 = open("r2-6", c6, { alert: (c, x) => al.push(x) });
   M6.send(A1, "beta", "after restart, same minute");
   ok(al.filter((x) => /30 messages in a minute/.test(x)).length === 1, "the person is told once per window, across a restart", al);
-  M6.stop();
+  // (the clock is put back an hour: what's dated ahead of it is no reason to hold a message back, or to say nothing)
+  t += 61_000; const f1 = M6.send(A1, "beta", "ready?"); t += 30_000 - 3_600_000; const n6 = c6.sent.length, f2 = M6.send(A1, "beta", "ready?");
+  ok(/^Delivered to @beta\.$/.test(f1) && /^Delivered to @beta\.$/.test(f2) && c6.sent.length === n6 + 1, "the clock was put back an hour since the same text was sent: it's a new message", [f1, f2]);
+  for (let i = 0; i <= 31; i++) M6.send(A1, "beta", `distinct again ${i} ${"y".repeat(i % 5)}`);
+  ok(al.filter((x) => /30 messages in a minute/.test(x)).length === 2, "…and the person is told of a limit, though they were told of one at a time that's ahead now", al);
+  t += 3_600_000; M6.stop();
 }
 
 // ---- the final review round ("r3-N:" its finding): on the real conversations, with the stand-in agent

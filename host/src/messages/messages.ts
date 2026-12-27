@@ -6,8 +6,8 @@
 //   - A message is delivered into the recipient's conversation as that agent's message (chats.ts send, from), quoted
 //     as material from it, never as the person's words. Its sender is the host's word (the calling conversation's
 //     handle), never anything in the call.
-//   - The guards, which alert the person and never drop silently: a third near-identical message in a row to the
-//     same agent is refused; 30 a minute per sender and 250 a day per pair stop it, and the person is told. A retried
+//   - A third consecutive copy to the same agent is refused, ignoring case and whitespace differences. Numbers count.
+//     Limits of 30 a minute per sender and 250 a day per pair stop a send too. The person is told in each case. A retried
 //     send (the same text to the same agent, while it's held or queued, however long, or within 20 s of its delivery or
 //     of its queued turn starting; across restarts too) is the same message, sent once. What looks like a credential
 //     (secrets.ts: the patterns, and the host's own secrets by value) is never sent; a known key of 8 to 15 characters
@@ -39,7 +39,7 @@ export const REPEATS = 3, PER_MINUTE = 30, PER_PAIR_DAY = 250, MAX_TEXT = 64_000
 export const HOST_MINUTE = 60, HOST_DAY = 1000;
 const DEDUPE_DELIVERED_MS = 20_000, MAX_DEADLINE_MIN = 7 * 24 * 60;
 export const MASKED = " A key this host knows was in it: [key] is in its place.";
-const norm = (t: string) => t.toLowerCase().replace(/[0-9]+/g, "#").replace(/\s+/g, " ").trim();
+const norm = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
 
 export type AgentEntry = { handle: string; tags: string[] };
 /** `sent`: the hash of the message as sent (sendKey), where its text here may be masked */
@@ -147,7 +147,7 @@ export function openMessages(o: MessagesOptions) {
   for (const [k, v] of Object.entries(rates.alerted)) alertedAt.set(k, v);
   /** The recent sends as they stand now: a queued one stays while it waits, however long; once its turn started it's
    *  delivered, as of then; one that was dropped (by Stop, or by a restart that found its turn never began), or
-   *  delivered 20 s ago, is forgotten. */
+   *  delivered 20 s ago, is forgotten. So is one dated in the future after the clock was put back. */
   const settleSends = (t: number) => {
     for (const [k, v] of sends) {
       let s = v;
@@ -157,7 +157,7 @@ export function openMessages(o: MessagesOptions) {
         if (ms?.state === "queued" || (!ms && !o.chats.get(v.to) && o.chats.exists(v.to))) continue;
         if (ms?.state === "started") { s = { ...v, state: "delivered", at: ms.at ?? t }; sends.set(k, s); }
       }
-      if (s.state !== "delivered" || ms?.state === "dropped" || t - s.at >= DEDUPE_DELIVERED_MS) sends.delete(k);
+      if (s.state !== "delivered" || ms?.state === "dropped" || t < s.at || t - s.at >= DEDUPE_DELIVERED_MS) sends.delete(k);
     }
   };
   const keepRates = () => {
@@ -218,8 +218,9 @@ export function openMessages(o: MessagesOptions) {
 
   /** Tell the person once per window (a minute, or a day for a pair's limit), never at every refused send. Whether it did. */
   const alertOnce = (key: string, windowMs: number, conversation: string, text: string) => {
-    const t = now();
-    if (t - (alertedAt.get(key) ?? -Infinity) < windowMs) return false;
+    const t = now(), was = alertedAt.get(key) ?? -Infinity;
+    // (told ahead of now: the clock was put back since)
+    if (t >= was && t - was < windowMs) return false;
     alertedAt.set(key, t);
     keepRates();
     try { o.alert?.(conversation, text); } catch {}

@@ -96,6 +96,8 @@ const two = async (names = ["Studio", "Big server"], o) => { const W = world(nam
   ok(A.chats.notices(a).length === 1 && /The message from @a-0-0 to @a-1-0@big-server wasn't delivered: the person stopped @a-1-0 before it got to it\. It began: "build it"/.test(A.chats.notices(a)[0]), "…and that the first never got to it is said, once", A.chats.notices(a));
   W.t += 5000; const s4 = await W.send(0, a, to, "build it"); W.t += 20_000; await W.send(0, a, to, "and test it"); const s5 = await W.send(0, a, to, "build it");
   ok(/5 s ago already/.test(s4) && /^Delivered to .*waits there/.test(s5), "within 20 s of its turn it's a retry, after that a new one", [s4, s5]);
+  const c = W.agent(1, 1); W.t += 11_000; await W.send(0, a, "a-1-1@big-server", "ready?"); B.chats.finish(c); W.t += 30_000 - 3_600_000; const s6 = await W.send(0, a, "a-1-1@big-server", "ready?");
+  ok(s6 === "Delivered to @a-1-1@big-server." && B.chats.texts(c).join() === "ready?,ready?", "the clock was put back an hour since: a new one too", s6);
   W.end();
 }
 // The recipient queued it on reconnect. The sender hasn't heard that yet when the same text is sent again.
