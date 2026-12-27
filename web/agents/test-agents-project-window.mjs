@@ -16,6 +16,16 @@ await rig("agents-project-window", async (K) => {
   /** each agent's line, as it's read out */
   const ROWS = `[...document.querySelectorAll("dialog.project-page[open] .pp-row")].map((b) => [...b.children].slice(0,4).map(e => e.textContent).join("").replace(/ idle since .*/, " idle since …").replace(/ last active .*/, " last active …"))`, rows = () => P.ev(ROWS), are = (want, ms) => seen(`JSON.stringify([...${ROWS}].sort()) === ${JSON.stringify(JSON.stringify([...want].sort()))}`, ms);
 
+  // A chat can write to a second project without a second row in the sidebar.
+  H1.messages.setAgent(loose, { handle: "tries", tags: [S, C] });
+  await P.until(`${K.LIST}.some(l => l[0] === "Sagebrush" && l.includes("Try something"))`);
+  await K.press(`${K.sec(C)} .thread-more`);
+  ok(await P.ev(`!document.querySelector(".tmenu .danger")`), "PW-secondary: a project with an agent listed elsewhere cannot be removed");
+  await K.item("About");
+  await P.ev(`(${D}.close(), true)`);
+  H1.messages.setAgent(loose, { tags: [] });
+  await K.has("Sagebrush", ["Relay tests", "Upgrade the kernels"]);
+
   await name(S);
   ok(await seen(`${D}?.querySelector("h3").textContent === "Sagebrush"`) && await K.has("Sagebrush", ["Relay tests", "Upgrade the kernels"]), "PW-open: a project's name opens its window; its chats stay as they are in the list");
   ok(await are(["Relay tests @relay-tests on lite idle since …", "Upgrade the kernels no name yet on big-server idle since …"]), "PW-who: its agents: what others call each, its computer, how it is", await rows());
@@ -49,6 +59,13 @@ await rig("agents-project-window", async (K) => {
     const row = ${D}.querySelector('[data-agent="' + id + '"]'), tip = document.querySelector('#threads .thread[data-thread="' + id + '"]').title;
     return !!row.title && tip.endsWith(row.title);
   })`), "PW-tip: running, idle and waiting rows have the same words in the left panel");
+  await P.ev(`(${D}.querySelector(".hp-details").open = true, true)`);
+  await P.until(`${D}.querySelector(".hp-details").innerText.includes("big-server")`);
+  H2.messages.setAgent(up, { tags: [] });
+  ok(await seen(`${D}.querySelector(".hp-details").innerText.includes("all on lite")`, 2500), "PW-computers: Details follows the last agent on a computer out of the project");
+  H2.messages.setAgent(up, { tags: [S] });
+  await P.until(`!!${D}.querySelector('[data-agent="${up}"]')`);
+  await P.ev(`(${D}.querySelector(".hp-details").open = false, true)`);
   await K.dark(false); await K.shot("project-light"); await K.dark(true); await K.shot("project-dark"); await K.dark(false);
   await P.ev(`(${one(loose)}.click(), true)`);
   ok(await seen(`document.querySelector('#ask-drawer:not([hidden]) .ask-q')?.textContent.includes("Which tests")`, 2500), "PW-answer: press to go to the question");
@@ -66,9 +83,26 @@ await rig("agents-project-window", async (K) => {
   await P.ev(`(document.querySelector('[aria-label="Close"]')?.click(), true)`);
 
   // ---- empty; folded by its arrow; opened from the ⋯ too
+  const key = async (key, windowsVirtualKeyCode, modifiers = 0) => {
+    for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode, modifiers });
+  };
   await K.press(`${K.sec(C)} .thread-more`); await K.item("About");
   ok(await seen(`/^No agents yet/.test(${D}?.querySelector(".muted").innerText ?? "")`), "PW-empty: one with nobody in it says how they come there, and its ⋯ opens the window too");
-  await P.ev(`(${D}.querySelector('[aria-label="Close"]').click(), true)`); await shut();
+  await key("Escape", 27); await shut();
+  ok(await seen(`document.activeElement.matches('${K.sec(C)} .thread-more')`, 1000), "PW-return: Escape from About returns to the project's menu button");
+  for (const button of [`${K.sec(C)} .thread-more`, `${K.row(relay)} ~ .thread-more`]) {
+    await K.press(button);
+    await key("Tab", 9, 8);
+    ok(await P.ev(`!document.querySelector(".tmenu")`), "PW-tab: Shift+Tab leaves the menu and closes it", button);
+  }
+  // A chat arrives after the menu opened, before Remove is pressed.
+  await K.press(`${K.sec(C)} .thread-more`);
+  H2.messages.setAgent(up, { tags: [C] });
+  await P.until(`${K.LIST}.some(l => l[0] === "CoCalc" && l.includes("Upgrade the kernels"))`);
+  await K.item("Remove");
+  ok(await seen(`/has agents/.test(document.querySelector("#toast").innerText)`, 2000) && !K.names(H2).find(p => p.id === C)?.gone, "PW-arrived: Remove explains why the newly occupied project stays");
+  H2.messages.setAgent(up, { tags: [S] });
+  await K.has("CoCalc", []);
   await K.press(`${K.sec(S)} .tcaret`);
   ok(await K.has("Sagebrush", []) && !(await P.ev(`!!${D}`)), "PW-fold: the arrow folds it, and opens nothing");
 

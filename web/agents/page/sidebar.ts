@@ -69,15 +69,23 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
   if (uiNext()) {
     const x = pos?.x ?? r.left, y = pos?.y ?? r.bottom + 4;
     Object.assign(menu.style, { left: `${Math.round(Math.max(4, Math.min(x, innerWidth - menu.offsetWidth - 6)))}px`, top: `${Math.round(Math.max(4, Math.min(y, innerHeight - menu.offsetHeight - 6)))}px` });
-    menu.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
-    menu.addEventListener("keydown", (e) => {
-      const bs = [...menu.querySelectorAll<HTMLButtonElement>("button")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
-      else if (e.key === "Escape") { e.preventDefault(); menu.remove(); focusRow(t.id); }
-    });
+    menuKeys(menu, () => focusRow(t.id));
   }
-  const off = (e: Event) => { if (!menu.contains(e.target as Node)) { menu.remove(); removeEventListener("pointerdown", off, true); } };
-  addEventListener("pointerdown", off, true);
+}
+/** A chat or project menu: arrows move inside it. Tab continues from the sidebar, in either direction. */
+export function menuKeys(menu: HTMLElement, back: () => void) {
+  menu.querySelector("button")?.focus({ preventScroll: true });
+  menu.addEventListener("keydown", (e) => {
+    if (e.key === "Tab" || e.key === "Escape") {
+      if (e.key === "Escape") e.preventDefault();
+      menu.remove();
+      back();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const bs = [...menu.querySelectorAll("button")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
+      bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus();
+    }
+  });
 }
 /** A long press (a touch held still for half a second) on `el`: `f` at the touch's place, its click then swallowed. */
 function longPress(el: HTMLElement, f: (x: number, y: number) => void) {
@@ -322,7 +330,7 @@ export function renderSidebar() {
       const asks = inside.filter((c) => c.waiting).length, asked = asks ? Object.assign(document.createElement("span"), { className: "twait tasks", textContent: asks > 1 ? `?${asks}` : "?", title: `${asks} ${asks === 1 ? "chat waits" : "chats wait"} for you` }) : null, busy = inside.some((c) => c.running) ? Object.assign(document.createElement("span"), { className: "dot", title: "working" }) : null;
       const more = pid ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: "About, rename or remove this project" }) : null;
       // (a heading without one keeps its room, so that the counts are under one another)
-      if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => projectMenu(pid, more, !s.count); }
+      if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => projectMenu(pid, more); }
       head.append(caret, name, ...(asked ? [asked] : []), ...(busy ? [busy] : []), ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), ...(more ? [more] : groups.length ? [Object.assign(document.createElement("span"), { className: "tmore-room" })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
@@ -543,6 +551,9 @@ export function watchSidebarPress() {
   };
   addEventListener("pointerdown", (e) => {
     up(); dragOver();
+    // One outside-press handler for all menus, including those dismissed by key.
+    const menu = document.querySelector(".tmenu");
+    if (menu && !menu.contains(e.target as Node)) menu.remove();
     if (e.button === 0 && e.target instanceof Node && $("#threads").contains(e.target)) sidebarPressed = true;
   }, true);
   addEventListener("pointerup", up, true);
