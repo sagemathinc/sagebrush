@@ -140,6 +140,20 @@ async function compare(p, position = 0) {
   } finally { s.close(); r.close(); }
 }
 
+// Another browser branched from a run buried in a snapshot. Its later edit is readable
+// by itself, but the preceding edit for comparison is known only by reading the run.
+for (const runs of [[10], [10, 11, 12]]) {
+  const p = drive(), a = await edits(20, { runs });
+  await p.send(a);
+  assert.ok(await p.snap());
+  const b = await edits(1, { clientId: "other", start: 24000, from: a.slice(0, runs.at(-1) + 1).map((l) => l.at) });
+  const sent = await linesFor(historyOf([...a, ...b], codec), [b[0].at], codec, null);
+  assert.ok(sent.lines.some((l) => l.id.startsWith("v ")));
+  await p.send(sent.lines, other);
+  await compare(p, a.length - runs.length);
+}
+console.log("ok   an edit supplied whole after a hidden run compares with the edit before the run");
+
 // Reduce the packing thresholds so even a short run crosses several piece boundaries.
 // The order of delivery is independent of the notebook clock. An unsent edit might
 // arrive by itself, or be followed by the whole document before it finally arrives.

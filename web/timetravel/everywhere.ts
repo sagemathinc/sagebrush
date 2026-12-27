@@ -66,6 +66,7 @@ export class Everywhere<D> {
   private docs = new Map<string, D | null>();
   /** what versions' documents are, in short, as far as that was needed; and whether the worker is at it */
   private signs = new Map<string, string>();
+  private signingHere = false;
   private signing: { done(): void } | null = null;
   private want: string | null = null;
   private asking: string | null = null;
@@ -86,7 +87,7 @@ export class Everywhere<D> {
     this.worker?.terminate();
     this.worker = null;
     this.theirs.clear(); this.docs.clear(); this.signs.clear();
-    this.signing?.done(); this.signing = null;
+    this.signing?.done(); this.signing = null; this.signingHere = false;
     // (what was being read is let go of, and the look that waits for it ends)
     this.done?.ok(); this.done = null;
     this.from = ""; this.want = this.asking = null;
@@ -186,6 +187,7 @@ export class Everywhere<D> {
       this.done?.ok();
     } else if ("error" in m) {
       this.asking = null;
+      this.signing?.done(); this.signing = null;
       if (m.changed) this.again = true;
       this.done?.no(new Error(m.error));
       if (!m.changed) this.stay();
@@ -199,9 +201,8 @@ export class Everywhere<D> {
   get earlier(): number { return Math.max(this.before, this.o.local()?.earlier?.() ?? 0); }
   /** The person went to version number `n` of all: it, or null, and it is read (`changed` is called). */
   goTo(n: number): Shown | null {
-    const l = this.versions(), before = this.earlier;
-    if (n >= before) { this.wanted = null; return l[Math.min(n - before, l.length - 1)] ?? null; }
     this.wanted = n;
+    if (n >= this.earlier) return this.found(n);
     this.backTo(n);
     return null;
   }
@@ -228,7 +229,9 @@ export class Everywhere<D> {
   }
   private found(n: number): Shown | null {
     const l = this.versions(), before = this.earlier;
-    if (n < before) return null;
+    // Before copies have been matched, a single edit can still take up two positions.
+    // Keep the requested number until the list can say which edit it means.
+    if (n < before || this.signing || this.signingHere) return null;
     this.wanted = null;
     return l[Math.min(n - before, l.length - 1)] ?? null;
   }
@@ -254,7 +257,13 @@ export class Everywhere<D> {
       if (this.signs.has(t)) continue;
       if (this.theirs.has(t)) ask.push(t);
       // (this browser's, not sent yet: a few, or the page has its turn in between)
-      else if (performance.now() - t0 > EVERYWHERE.hereMs) { setTimeout(() => { if (!this.closed) { this.rev++; this.o.changed(); } }); break; }
+      else if (performance.now() - t0 > EVERYWHERE.hereMs) {
+        if (!this.signingHere) {
+          this.signingHere = true;
+          setTimeout(() => { this.signingHere = false; if (!this.closed) { this.rev++; this.o.changed(); } });
+        }
+        break;
+      }
       else if (mine.has(t)) this.signs.set(t, signOf((this.o.sign ?? ((d) => d))(this.o.local()!.docAt(t))));
     }
     for (const v of all) v.sign = this.signs.get(v.time);

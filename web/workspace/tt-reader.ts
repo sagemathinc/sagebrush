@@ -83,7 +83,12 @@ export class Reader {
       let first: string | undefined;
       for (const [id, l] of p.lines) {
         const t = timeOf(id);
-        if (t && t <= last && isEnv(l.at) && (!first || t < first)) first = t;
+        if (!t || !isEnv(l.at)) continue;
+        if (t <= last && (!first || t < first)) first = t;
+        // A whole document can be read without its parent. To compare it, we must still
+        // know whether the parent is a notebook run whose preceding edit we need.
+        const parent = l.at.parents?.length === 1 ? l.at.parents[0] : undefined;
+        if (parent && parent <= last && !p.roots.has(parent) && !p.lines.has(`e ${parent}`) && (!first || parent < first)) first = parent;
       }
       if (!from || !first) { this.pieces.push(p); return; }
       this.late = true;

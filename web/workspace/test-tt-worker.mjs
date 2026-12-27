@@ -38,10 +38,10 @@ const until = async (f) => {
   }
 };
 let failed = 0;
-async function check(what, source, run, local = null) {
+async function check(what, source, run, local = null, draw = () => {}) {
   let news, changes = 0;
   const place = answer({ id: "drive", ...source, watch(f) { news = f; return () => {}; } }, () => ({ path: "a", kind: "text" }));
-  const panel = new Everywhere({ key: () => "key", kind: "text", local: () => local, doc: (l) => l[0].text, changed: () => changes++ });
+  const panel = new Everywhere({ key: () => "key", kind: "text", local: () => local, doc: (l) => l[0].text, changed: () => { changes++; draw(panel); } });
   const refresh = async () => { const was = changes; news(null); await until(() => changes > was); };
   try { await run(panel, place, refresh); console.log("ok  ", what); }
   catch (e) { console.error("FAIL", what, e); failed++; }
@@ -62,6 +62,34 @@ await check("an offline edit between 10 and 11 keeps 18 at position 19, before a
     assert.equal(await text(p, v.time), "state 18");
     assert.equal(p.goTo(19)?.time, id(18));
   });
+{
+  // One browser recorded the same edit under a different id. It is inside the snapshot.
+  const copy = envLine({ ...line(5.5, -1).at, parents: [], patch: codec.makePatch(doc(-1), doc(5)), meta: { elsewhere: true } });
+  const both = new Map([...files, ...(await addTo(new Map(), newId(), [copy])).write]);
+  const full = await Reader.open(opened(both), codec), s = await full.snapshot();
+  full.close();
+  assert(s?.bytes);
+  const slider = {}, selected = [];
+  let shown = null;
+  const draw = (p) => {
+    const v = sliderAt(slider, p.versions(), shown, p);
+    if (!v) return;
+    shown = { time: v.time, end: v.index === p.versions().length - 1 };
+    selected.push(v.time);
+  };
+  await check("a seek waits for another browser's copy to collapse before selecting the version", {
+    open: async () => opened(both, new Map([[s.name, s.bytes]])),
+  }, async (p) => {
+    await loaded(p);
+    selected.length = 0;
+    slider.value = "18";
+    assert.equal(p.goTo(18), null);
+    await until(() => slider.max === "19" && selected.length);
+    assert.deepEqual([...new Set(selected)], [id(18)]);
+    assert.equal(slider.value, "18");
+    assert.equal(await text(p, id(18)), "state 18");
+  }, null, draw);
+}
 for (const [start, count] of [[0, 20], [0, 10], [15, 20]]) {
   let first = start;
   const own = { versions: () => versions.slice(first, count), docAt: (t) => "local " + t, earlier: () => first, back: async (n) => { first = n; } };
