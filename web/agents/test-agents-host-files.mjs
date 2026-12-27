@@ -845,17 +845,21 @@ try {
         await inProj(X, "base27.tex"); await inProj(X, "base28.ipynb");
         await X.ev(`((r) => { const c = r.create.bind(r); r.create = async (p, ...a) => { if (${JSON.stringify([copyOf("base27.tex"), copyOf("base28.ipynb")])}.includes(p)) throw new Error("no room, for the test"); return c(p, ...a); }; })(${B}), true`);
         await move(X, "base27.tex"); await move(X, "base28.ipynb"); await sleep(1500);
+        // (the LaTeX editor takes the text itself, over the file it wasn't typed in only once the person says so)
+        const TEX = `[...document.querySelectorAll("#artifacts iframe.tex-frame")].map((f) => f.contentDocument).find((d) => d?.querySelector(".tex-conflict:not([hidden])"))`;
+        await openB(X, "base27.tex");
+        const asks = await X.until(`${TEX}?.querySelector(".tex-src")?.value === "no copy draft"`, 15000).catch(notYet), notOver = (await inB(X, "/base27/"))["/base27.tex"] === "base", still = (await rec(X, "base27")).includes("no copy draft");
+        await X.until(pressing(`[...(${TEX}?.querySelectorAll(".tex-conflict button") ?? [])].find((b) => /^Keep mine/.test(b.textContent))`), 5000).catch(notYet);
+        let put = false; for (let i = 0; i < 50 && !put; i++) { put = (await inB(X, "/base27/"))["/base27.tex"] === "no copy draft" && (await rec(X, "base27")) === ""; await sleep(100); }
+        ok("HF-moved-own-tex", asks && notOver && still && put, "…no copy can be made of a .tex's: put back in its editor, which asks, the file as it was; Keep mine writes it, and it's kept no more", { asks, notOver, still, put, rest: await rec(X, "base27"), files: await inB(X, "/base27/") });
         const saw = [];
-        for (const [f, words] of [["base27.tex", "no copy draft"], ["base28.ipynb", "no copy notebook"]]) {
-          await openB(X, f); saw.push(await X.until(OFFERS, 10000).catch(notYet), (await rec(X, f.slice(0, 6))).includes(words));
-        }
-        const Y = await anotherTab(); await openB(Y, "base27.tex"); saw.push(await Y.until(OFFERS, 10000).catch(notYet));
-        await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${mine}`); await openB(Y, "base27.tex"); saw.push(await Y.until(OFFERS, 10000).catch(notYet));
-        await openB(X, "base27.tex"); await X.until(OFFERS, 10000).catch(notYet);
+        await openB(X, "base28.ipynb"); saw.push(await X.until(OFFERS, 10000).catch(notYet), (await rec(X, "base28")).includes("no copy notebook"));
+        const Y = await anotherTab(); await openB(Y, "base28.ipynb"); saw.push(await Y.until(OFFERS, 10000).catch(notYet));
+        await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${mine}`); await openB(Y, "base28.ipynb"); saw.push(await Y.until(OFFERS, 10000).catch(notYet));
         await Y.ev(`(() => { const c = URL.createObjectURL; window.__saved = ""; URL.createObjectURL = (b) => { void b.text().then((t) => { window.__saved = t; }); return c.call(URL, b); }; })(), true`);
         await Y.press(`[...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Download a copy")`);
-        const got = await Y.until(`window.__saved === "no copy draft"`, 5000).catch(notYet), over = [await X.until(`!(${OFFERS})`, 5000).catch(notYet), await Y.until(`!(${OFFERS})`, 5000).catch(notYet)], rest = await rec(X, "base27");
-        ok("HF-moved-own-offer", saw.every(Boolean) && got && Y.downloads.length === 1 && over.every(Boolean) && rest === "", "…no copy can be made: kept, and offered as a download in the LaTeX editor and the notebook, in each tab, also after a reload; downloaded in one, no more", { saw, got, downloads: Y.downloads, over, rest });
+        const got = await Y.until(`window.__saved.includes("no copy notebook")`, 5000).catch(notYet), over = [await X.until(`!(${OFFERS})`, 5000).catch(notYet), await Y.until(`!(${OFFERS})`, 5000).catch(notYet)], rest = await rec(X, "base28");
+        ok("HF-moved-own-offer", saw.every(Boolean) && got && Y.downloads.length === 1 && over.every(Boolean) && rest === "", "…no copy can be made: kept, and offered as a download in the notebook, in each tab, also after a reload; downloaded in one, no more", { saw, got, downloads: Y.downloads, over, rest });
         await X.die(); await Y.die(); await forget("base28");
         for (const f of readdirSync(join(home, "proj"))) if (/^base2[4-8]/.test(f)) rmSync(at(f));
       }

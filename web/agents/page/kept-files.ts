@@ -115,7 +115,7 @@ export function tabText(k: string): (Kept & Whose & { at: number; page: string; 
 const draftOf = (k: string) => { let d = drafts.get(k); if (!d) drafts.set(k, (d = { id: someId(), at: 0 })); return d; };
 /** When the text `v` of file `k` was typed: now, after all of its draft before, whatever the clock says; but one that is only
  *  shown again, as it was, keeps its time. */
-function typedAt(k: string, v: Kept): number {
+export function typedAt(k: string, v: Kept): number {
   let d = draftOf(k);
   if (d.text === v.text) return d.at;
   const at = Math.max(Date.now(), d.at + 1);
@@ -305,6 +305,29 @@ async function closed(): Promise<(r: Left) => boolean> {
 }
 async function openIds(): Promise<Set<string> | null> {
   try { const q = await locks?.query(); return q ? new Set([...(q.held ?? []), ...(q.pending ?? [])].map((x) => x.name ?? "")) : null; } catch { return null; }
+}
+/** For a store beside these two (the LaTeX editor's, web/latex/kept.ts), by the same rules: this page's draft of file `k`; whether
+ *  draft `id` of it, its last text typed at `at`, is settled; and, where only that store has a draft, or its last text, whether
+ *  it's this page's from here on (not one a page still open has, or that is kept here, maybe under the name its file has now). */
+export const draftHere = (k: string) => { const d = drafts.get(k); return d ? { ...d } : null; };
+export const settledSince = (k: string, id: string, at: number) => isSettled(id, keyOf(...fileOf(k), id), at);
+export async function claimDraft(k: string, { id, at, text, was }: Upto & { text: string; was?: Upto[] }): Promise<boolean> {
+  const key = keyOf(...fileOf(k), id), its = () => { const d = drafts.get(k); return d?.text !== undefined ? d.id === id || !!was?.some((w) => w.id === d.id) : null; };
+  for (const end = Date.now() + 1500; ; await new Promise((ok) => setTimeout(ok, 100))) {
+    if (its() === false || (!its() && rows().some((r) => tag(r.id, r.key) === tag(id, key))) || isSettled(id, key, at)) return false;
+    if (await claim(id, key)) break;
+    if (Date.now() > end) return false;
+  }
+  drafts.set(k, { id, at, text, taken: true, from: was });
+  return true;
+}
+/** What a view of file `k` that this page had and closed left kept here: this page's own draft still. */
+export function ownLeft(k: string): (Kept & { at: number }) | null {
+  flush();
+  const r = usable().filter((r) => isMine(r) && UNSAVED_PREFIX + JSON.stringify([r.place, r.path]) === k).sort((a, b) => b.row.at - a.row.at)[0];
+  if (!r) return null;
+  const { on, from, was, ...row } = r.row;
+  return asked(row);
 }
 /** Whether another page kept text of file `k`: it may be one still open. */
 export const mayBeLeft = (k: string) => { const [place, path] = fileOf(k); return usable().some((r) => r.place === place && r.path === path && !isMine(r)); };

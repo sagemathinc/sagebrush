@@ -250,11 +250,10 @@ try {
   await a.until(`/^saved/.test((${PLACE})?.line ?? "")`, 40000);
   ok(await has(b, "/paper.tex", TEXDOC), "a LaTeX file made here is on the other browser");
   const FRAME = `[...document.querySelectorAll("#artifacts iframe")].filter(${VIS}).pop()?.contentDocument`, SRC = `${FRAME}?.querySelector(".tex-src")`, ASKS = `(() => { const x = ${FRAME}?.querySelector(".tex-conflict"); return !!x && !x.hidden; })()`;
-  const openTex = async () => { await a.until(`!!${row("paper.tex")}`, 20000); await a.ev(`(${row("paper.tex")}.click(), true)`); await a.until(`/documentclass/.test(${SRC}?.value ?? "")`, 40000); };
-  // (a paper opens as its page alone: its source beside it, to type in)
-  const source = async () => { await a.ev(`(${FRAME}.querySelector(".tex-view button[data-view=both]").click(), true)`); await a.until(`${SRC}.checkVisibility()`, 5000).catch(() => {}); };
+  // (it opens as the document alone: its source shown beside it)
+  const shownTex = async () => { await a.until(`/documentclass/.test(${SRC}?.value ?? "") && !!${FRAME}.querySelector(".tex-page[data-view]")`, 40000); await a.until(`(() => { if (${SRC}.getClientRects().length) return true; ${FRAME}.querySelector('.tex-view [data-view="both"]').click(); return false; })()`, 10000); };
+  const openTex = async () => { await a.until(`!!${row("paper.tex")}`, 20000); await a.ev(`(${row("paper.tex")}.click(), true)`); await shownTex(); };
   await openTex();
-  if (!(await a.ev(`${SRC}.checkVisibility()`))) await source();
   await put(b, "/paper.tex", theirs);
   await a.ev(`(() => { const t = ${SRC}; t.focus(); const k = t.value.indexOf("Hello.") + 6; t.setSelectionRange(k, k); return true; })()`);
   for (let i = 0; i < 200 && !(await a.ev(ASKS)); i++) { await a.ev(`${FRAME}.execCommand("insertText", false, " x")`); await sleep(60); }

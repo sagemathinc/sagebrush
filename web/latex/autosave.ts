@@ -21,7 +21,9 @@
 
 export const DEBOUNCE_MS = 800;
 
-export interface Draft { fid: string; writerId: string; gen: number; path: string; baseRev: number; text: string; t: number }
+export interface Draft { fid: string; writerId: string; gen: number; path: string; baseRev: number; text: string; t: number;
+  /** turned down: put in an editor on opening, and undone there. Never put in one again without asking */
+  down?: 1 }
 
 /** Where drafts are kept (drafts.ts; a fake in the tests). `put` is synchronous when it returns true (durable now),
  * else it returns the promise of the write that makes it durable (a large draft). `drop` removes this writer's
@@ -54,6 +56,8 @@ export interface SaverUI {
   rev(): number;
   /** A change made elsewhere being asked about, or a choice in its bar under way */
   blocked(): boolean;
+  /** The bar's choice under way (it may write the file itself): done when it is over; null when none is */
+  acting(): Promise<unknown> | null;
   /** A recovered draft put in the editor, as an edit of the person's (not saved) */
   adopt(text: string): void;
   /** A recovered draft made on an older revision than the file's: the page's bar asks, as for a change elsewhere */
@@ -80,10 +84,13 @@ export class AutoSaver {
   // An undo can match the old baseline while an earlier save or Keep mine is
   // replacing it. Only an acknowledged save makes that edit safe to forget.
   private savedGen = 0;
-  /** another writer's draft put in the editor, and in neither this writer's own nor the file yet; `undo`: the file is
-   * still the one it was put over, so going back to that text undoes it */
+  /** another writer's draft put in the editor, until the file has its text or it's turned down; `undo`: the file is still the
+   * one it was put over, so going back to that text undoes it; `copied`: this writer's own has it, its first one is gone */
   private adopted?: Draft;
   private undo = false;
+  private copied = false;
+  /** whether a draft turned down is on record: marked, or kept as a version */
+  private turned: Promise<boolean> = Promise.resolve(true);
   /** the gen of this writer's own draft, 0: none is kept */
   private own = 0;
   /** drafts found on open that are in this browser still */
@@ -101,6 +108,8 @@ export class AutoSaver {
   }
   /** Leaving must also wait when an undo matches a baseline that is about to change. */
   get pending(): boolean { return !!this.writing || this.gen !== this.savedGen || this.ui.dirty(); }
+  /** What is being written now, by the saver or by the bar's choice */
+  private under() { return this.writing ?? this.ui.acting(); }
   get failed(): boolean { return this.state.k === "failed" || !!this.draftError; }
   private fail(why: string) { this.show({ k: "failed", why }); }
   /** A writer's drafts of this file up to gen `upTo` removed (its own) */
@@ -175,15 +184,26 @@ export class AutoSaver {
     return true;
   }
 
-  /** The drafts done with go: this writer's up to `upTo`, and the recovered one if `text`, just written, is its very text;
-   * without `text`, the file's own text is shown again: if it was put over that one, it was undone. (One its own tab has
-   * written since is newer, and stays.) */
+  /** The drafts done with go: this writer's up to `upTo`, and the recovered one if `text`, just written, is its very text, or
+   * was typed on from it. Without `text`, the file's own text is shown again: if it was put over that one, it's turned down. (One
+   * its own tab has written since is newer, and stays.) */
   private async retire(upTo: number, text?: string): Promise<void> {
     const d = this.adopted, own = this.drop(upTo);
     if (upTo >= this.own) this.own = 0;
-    if (d && (text === undefined ? this.undo : text === d.text)) { this.adopted = undefined; await this.drop(d.gen, d.writerId); }
-    else if (text !== undefined) this.undo = false;
+    if (d && text === undefined) { if (this.undo) this.turnDown(d); }
+    else if (d && (text === d.text || this.copied)) { this.adopted = undefined; await this.drop(d.gen, d.writerId); }
+    else this.undo = false;
     await own;
+  }
+  /** A recovered draft the person undid isn't put back by itself again, nor deleted: it's marked, and kept as a version, and
+   * goes only then. Neither possible: not saved, so leaving asks. */
+  private turnDown(d: Draft): void {
+    if (this.io.shut?.()) return;
+    this.adopted = undefined;
+    const mark = async () => { await this.drafts.put({ ...d, t: this.now(), down: 1 }); };
+    this.turned = Promise.any([mark(), this.io.keepVersion(d.text).then(() => { void this.drop(d.gen, d.writerId); })]).then(() => true, (e) => {
+      this.adopted ??= d; this.fail("the draft found on opening couldn't be kept (" + errorText(e.errors[1]) + ")"); return false;
+    });
   }
 
   /** The editor shows the file's text, nothing being written: no draft of it is left, also of a text typed and undone
@@ -231,13 +251,15 @@ export class AutoSaver {
         const d = live[0];
         // (made on an older revision: the bar first, before anything waits, so no write can go out before the person
         //  chooses (the correctness review U8-RECOVERY-2))
-        if (d.baseRev !== this.ui.rev()) this.ui.stale();
+        if (d.down || d.baseRev !== this.ui.rev()) this.ui.stale();
         this.ui.adopt(d.text);
-        this.adopted = d; this.undo = true;
+        this.adopted = d; this.undo = true; this.copied = false;
         this.edited();
         // (the text now in this writer's draft: the other writer's dropped once that is durable. No room for it: written
-        //  to the file now, as it is, before anything is typed over it)
-        if (await this.putting) await this.retire(0, d.text); else void this.flush();
+        //  to the file now, as it is, before anything is typed over it. One turned down before stays, marked, until the
+        //  bar is answered)
+        if (!(await this.putting)) void this.flush();
+        else if (this.adopted === d) { this.copied = true; if (!d.down) await this.drop(d.gen, d.writerId); }
         return { ...none, recovered: 1 };
       }
       // (several, or an edit made meanwhile: each kept as a version, none chosen)
@@ -256,16 +278,19 @@ export class AutoSaver {
    * draft's IndexedDB write). A newer edit made meanwhile is settled too. False when neither: the write didn't happen
    * (blocked, read-only, refused) and the draft's put failed, so the edit lives only in the editor. */
   async settle(): Promise<boolean> {
-    for (;;) {
-      const g = this.gen;
-      if (this.pending && !this.ui.blocked()) await this.flush();
-      const safe = !this.pending || await this.putting;
-      if (this.gen === g) return safe;
+    // (whatever is being written ends first, by whoever began it: a write, its retry, the bar's choice; an edit's text is
+    //  tried once)
+    for (let tried = -1; ;) {
+      const g = this.gen, on = this.under();
+      if (on) { await on; continue; }
+      if ((this.pending || this.failed) && !this.ui.blocked() && tried !== g) { tried = g; await this.flush(); continue; }
+      const safe = await (this.pending ? this.putting : this.turned);
+      if (this.gen === g && !this.under()) return safe;
     }
   }
 
   /** The editor is closing: settled first (written, or durable in its draft); no UI change after. */
   async dispose(): Promise<boolean> {
-    try { return await this.settle(); } finally { this.disposed = true; }
+    try { return await this.settle(); } finally { this.disposed = true; this.stop(); }
   }
 }

@@ -231,6 +231,8 @@ function letWait(k: string): Kept | null {
 }
 /** A space, where the 3D view is offered. */
 const isSpace = (p: string) => !!__SB_SPACE__ && /\.space\.json$/i.test(p) && spaceOffered();
+/** A file the LaTeX editor's page shows, which puts back by itself what closed pages left of it (web/latex/kept.ts). */
+const texHere = (p: string) => !!__SB_LATEX__ && extOf(p) === "tex";
 /** The view a file has in a tab (mount below): "text", "notebook", or null, one that takes no text kept from another. */
 const viewOf = (a: Artifact): "text" | "notebook" | null => {
   const p = a.path!, other = a.location !== "browser";
@@ -398,7 +400,7 @@ export function offerLeft(h: Host, path: string) {
     if (!now()) return;
     // (a tab of the other form has its own there: oneTab)
     const form = "\u0000" + locationArtifactId("browser", path), own = handed.get(key) ?? ([...hosts.keys()].some((k) => k.endsWith(form)) ? null : readKept(key));
-    const its = own ? { text: own.text, drop: () => { letWait(key); guardLeave(); } } : mayBeLeft(key) ? await leftFor(key, null) : null;
+    const its = own ? { text: own.text, drop: () => { letWait(key); guardLeave(); } } : mayBeLeft(key) ? await leftFor(key, texHere(path) ? "text" : null) : null;
     if (!now() || (!its && !h.notice)) return;
     h.notice = its && offerOf(path, its.text, () => { its.drop(); h.notice = null; if (shownHost() === h) renderBar(h); void look(); });
     if (shownHost() === h) renderBar(h);
@@ -461,7 +463,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   // (…offered, and after it, one by one, what closed pages left of the file that this view can't show either)
   let nth = 0;
   const offer = async () => {
-    const n = ++nth, its = own ? { text: own.text, drop: () => { own = null; letWait(key); guardLeave(); } } : loc && mayBeLeft(key) ? await leftFor(key, viewOf(a)) : null;
+    const n = ++nth, its = own ? { text: own.text, drop: () => { own = null; letWait(key); guardLeave(); } } : loc && mayBeLeft(key) ? await leftFor(key, texHere(path) ? "text" : viewOf(a)) : null;
     if (n !== nth || hosts.get(h.key) !== h || drops.get(h)?.look !== look) return;
     notice = its && offerOf(path, its.text, () => { its.drop(); notice = null; drawBar(); void offer(); });
     drawBar();
