@@ -287,7 +287,7 @@ export class Editor {
   restore(s) { this.load(String(s.text ?? "")); this.m.set(s.a ?? 0, s.f ?? s.a ?? 0); this.undos = Array.isArray(s.undo) ? s.undo.map((u) => ({ ...u })) : []; this.draw(); this.setRaw(!!s.raw); if (this.ta) { const at = (p) => Math.max(0, Math.min(this.m.T.length, p ?? 0)); this.m.a = at(s.a); this.m.f = at(s.f ?? s.a); this.ta.setSelectionRange(this.m.lo, this.m.hi, this.m.f < this.m.a ? "backward" : "forward"); } }
   focus(at?: "start" | "end") {
     if (at === "end") this.m.set(this.m.T.length); else if (at === "start") this.m.set(0);
-    if (this.ta) { this.ta.focus({ preventScroll: true }); this.ta.setSelectionRange(this.m.lo, this.m.hi); }
+    if (this.ta) { this.ta.focus({ preventScroll: true }); this.ta.setSelectionRange(this.m.lo, this.m.hi, this.m.f < this.m.a ? "backward" : "forward"); }
     else { this.c.focus({ preventScroll: true }); this.opens(); this.select(); this.show(); this.o.onSelect?.(this); }
   }
 

@@ -82,6 +82,35 @@ try {
     ok(plain && (await until(P, into, 3000)), "…and into the box that's there before the editor is", { plain, at: await P.ev(`document.activeElement.outerHTML.slice(0, 200)`) });
   }
 
+  // Find borrows the focus from the draft. Replacing the selection afterwards must edit the same words.
+  for (const mode of ["the plain box", "rich text", "Markdown source"]) {
+    const source = mode === "Markdown source";
+    id = await begin(P, mode === "the plain box" ? "?ui=next&editor=plain&speed=20" : undefined);
+    if (mode !== "the plain box") { await wake(P); await until(P, `!!document.querySelector("#editor .me")`); }
+    if (source) await click(P, "#md-plain");
+    await type(P, "first second");
+    await press(P, "Home");
+    await press(P, "ArrowRight", CTRL | SHIFT, "ArrowRight", 39);
+    await press(P, "f", CTRL, "KeyF", 70);
+    const found = await P.ev(`document.activeElement.matches(".sb-find input")`);
+    await press(P, "Escape");
+    await type(P, "new");
+    const after = await draft(P, id);
+    ok(found && after === "new second", `Find then Escape keeps the selection in ${mode}`, { found, after });
+    if (source) {
+      await press(P, "End");
+      await press(P, "ArrowLeft", CTRL | SHIFT);
+      await press(P, "f", CTRL, "KeyF", 70);
+      await type(P, "xyz");
+      await press(P, "Escape");
+      await press(P, "ArrowLeft", SHIFT);
+      await type(P, "draft");
+      const extended = await draft(P, id);
+      ok(extended === "newdraft", "Escape preserves the moving end of a backward source selection", { extended });
+    }
+    if (source) await click(P, "#md-plain");
+  }
+
   // ---- Enter is a new line; a list goes on
   id = await fresh(P);
   await type(P, "- one"); await press(P, "Enter"); await type(P, "two");

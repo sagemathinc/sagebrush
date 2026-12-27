@@ -28,6 +28,8 @@ export interface MessageBox {
   /** what the person is writing in now, if they are */
   readonly field: HTMLElement | null;
   focus(): void;
+  /** Return from a temporary control at the selection left in the draft. */
+  resume?(): void;
   /** writes in it, the caret at a place of the text (or that much selected) */
   focusAt?(a: number, f?: number): void;
   setPlaceholder(text: string): void;
@@ -56,7 +58,7 @@ let asked: { turn: string; close(): void } | null = null;
 /** The editor in #editor (Shift+Enter sends, or while a turn runs steers it (queues where the agent can't be steered);
  *  Alt+Enter queues; Ctrl/Cmd+Enter adds a note) and the buttons' wiring. Only Send now and Stop interrupt the agent.
  *  With `smartPaste`, a block of text pasted into it offers Markdown, a code block or its language guessed. */
-export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: BoxParts) => MessageBox): void } {
+export function mountComposer(h: ComposerHooks): MessageBox & { resume(): void; swap(make: (p: BoxParts) => MessageBox): void } {
   let paste: SmartPaste | null = null;
   const primary = () => h.submit(running ? (steer ? "steer" : nowFirst ? "sent" : "queued") : "sent");
   // (the text as the page set it: the plain box reads it back without its blank lines at the ends. `ends`: those, still
@@ -88,9 +90,15 @@ export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: B
   // (the keys row under the prompt shows once there's something to send, #1806: also when the page sets the text, a
   //  draft brought back or the box cleared after a send)
   let now: MessageBox = editor;
+  // The plain box closes its active block on blur. Keep its selection before that happens.
+  let left: { a: number; f: number } | null = null;
+  editor.el.addEventListener("blur", (e) => {
+    if (e.target === editor.field) left = editor.caretIn(editor.value);
+  }, true);
   const box = {
     get value() { return now.value; },
     set value(v: string) {
+      left = null;
       paste?.dismiss(); now.value = as = v; keysShown(v);
       const plain = now === editor ? editor.value : v, at = plain.trim() === v.trim() && plain ? v.indexOf(plain) : -1;
       wrote = false;
@@ -115,6 +123,14 @@ export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: B
     },
     get addFiles() { const b = now; return b.addFiles && ((files: File[]) => b.addFiles!(files)); },
     focus: () => now.focus(),
+    resume() {
+      if (now !== editor) return now.resume ? now.resume() : now.focus();
+      if (!left) return editor.focus();
+      const { a, f } = left;
+      editor.focusAt(Math.min(a, f), Math.max(a, f));
+      const t = editor.field;
+      if (t && a > f) t.setSelectionRange(t.selectionStart, t.selectionEnd, "backward");
+    },
     focusAt(a: number, f = a) {
       if (now !== editor) { if (now.focusAt) now.focusAt(a, f); else now.focus(); return; }
       editor.focusAt(a);

@@ -211,7 +211,7 @@ export function open(at: HTMLElement, o: Parts): MessageBox & { source(on?: bool
       macros();
     },
     get field() { return ed.ta ?? (ed.focused ? ed.c : null); },
-    focus: () => ed.focus("end"), focusAt,
+    focus: () => ed.focus("end"), resume: () => ed.focus(), focusAt,
     setPlaceholder(t: string) { ed.o.placeholder = t; ed.c.dataset.ph = t; if (ed.ta) ed.ta.placeholder = t; },
     addFiles(files: File[]) { void ed.pasted({ files, getData: () => "" }); ed.focus(); },
     source(on?: boolean) { if (on !== undefined) { ed.setRaw(on); ed.focus(); } return !!ed.ta; },
