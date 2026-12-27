@@ -724,7 +724,6 @@ class Axes3D(Axes):
             # its own, as Matplotlib's)
             line._xy = (xs, ys) if k == 0 else None
             line.set_3d_properties(zs, zdir, axlim_clip)
-            line._zorder_given = kwargs.get("zorder")
             if "visible" in kwargs:
                 line.set_visible(bool(kwargs["visible"]))
             if "clip_on" in kwargs:
@@ -787,7 +786,8 @@ class Axes3D(Axes):
         label = "_child%d" % len(self._art3d) if label is None or str(label) == "" else str(label)
         col = Path3DCollection(art, zs, zdir, depthshade, depthshade_minalpha, axlim_clip, kwargs.get("alpha"),
                                edge_face, label)
-        col._zorder_given = kwargs.get("zorder")
+        if "zorder" in kwargs:
+            col.set_zorder(kwargs["zorder"])
         if "visible" in kwargs:
             col.set_visible(bool(kwargs["visible"]))
         if "clip_on" in kwargs:

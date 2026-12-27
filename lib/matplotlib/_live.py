@@ -4,6 +4,7 @@ figure is drawn. In a module of its own, loaded at the first of them, not with p
 import math as _math
 
 from matplotlib.colors import ListedColormap, LogNorm, Normalize, _Mappable, to_rgba
+from matplotlib._zorder import Zordered as _Zordered
 from matplotlib.pyplot import (_Artist, _alpha_checked, _cmap_object, _css_own_alpha, _default_cmap, _opaque, _png_url,
                                _rgb, colormap, rcParams, to_color)
 
@@ -364,7 +365,7 @@ def contour_grid(X, Y, shape, origin, extent):
     return X, Y[::-1] if origin == "upper" else Y
 
 
-class ContourSet(_Mappable):
+class ContourSet(_Mappable, _Zordered):
     """What contourf returns: the levels and the bands' colors (a mappable for colorbar)."""
 
     _ready = False
@@ -373,14 +374,6 @@ class ContourSet(_Mappable):
         """Whether the bands are cut at the Axes' edges, as matplotlib's."""
         from matplotlib.pyplot import _clip
         _clip([self._prim], b)
-
-    def get_zorder(self):
-        from _graphics import _z_of
-        return _z_of(self._prim)
-
-    def set_zorder(self, z):
-        """The bands' place among what the Axes draws, as matplotlib's (None: 0)."""
-        self._prim.options["zorder"] = 0 if z is None else z
 
     def __init__(self, levels, cmap, colors, extend, alpha, norm=None, log=None):
         import numpy as np

@@ -13,6 +13,10 @@ test("artists are drawn by zorder, given or not, whatever the order of the calls
   assert.deepEqual(run(join(TEST, "mpl_draw_order_cases.py")), readFileSync(join(TEST, "mpl_draw_order_cases.out"), "utf8").trimEnd().split("\n"));
 });
 
+test("an artist's zorder: None given or set, the attribute assigned, set_zorder's level=; titles, legends, axis labels, ticks, the grid and the frame in that order", () => {
+  assert.deepEqual(run(join(TEST, "mpl_zorder_set_cases.py")), readFileSync(join(TEST, "mpl_zorder_set_cases.out"), "utf8").trimEnd().split("\n"));
+});
+
 test("an SVG has that order too: an image and filled contours before the line plotted before them, the unclipped text last", () => {
   const got = run("-c", [
     "import io, re, matplotlib.pyplot as plt",
