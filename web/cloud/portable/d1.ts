@@ -5,7 +5,7 @@
 import { Database, type Statement } from "bun:sqlite";
 import type { Row } from "./sql";
 import { splitStatements } from "./sql";
-import { openDatabase } from "./disk-gate";
+import { openDatabase, syncNew } from "./disk-gate";
 
 type Meta = { duration: number; changes: number; last_row_id: number; changed_db: boolean; rows_read: number; rows_written: number; size_after: number };
 type Result<T> = { success: true; results: T[]; meta: Meta };
@@ -108,6 +108,7 @@ export class PortableD1 {
   constructor(file: string) {
     this.db = openDatabase(file);
     this.db.run("PRAGMA journal_mode=WAL");
+    if (file !== ":memory:") syncNew(file);
     this.db.run("PRAGMA synchronous=FULL");
     // (what is deleted is overwritten in the file, not left in its free pages: actor.ts)
     this.db.run("PRAGMA secure_delete=ON");
