@@ -3,7 +3,7 @@
 // Chromium, the built site (web/dist, or SB_DIST) and a helper page served from one origin
 // (test-board-journal-lib.mjs): the versions from before the journal kept read-only (test 15), a save's T1/T2 with no
 // pending copy (1, 14), refusals said (11), TimeTravel following the store (12), a document replaced in place (6b, 6c),
-// the conflict's one copy and its version recorded (13), and the load's bridge for pending copies (10).  The store
+// a save and a concurrent edit (13), and the load's bridge for pending copies (10).  The store
 // itself is test-board-journal.mjs's.
 //   bun web/build.ts && CHROME=google-chrome bun web/board/test-board-journal-page.mjs
 import { join } from "node:path";
@@ -97,9 +97,12 @@ try {
     await t.ev(setTj("L2"));
     await rowTj(t, id, "L2");
     await t.until(`${B}.versions().then((v) => v.length >= 3)`);
+    // The list can show L2 while the last save and its history entry are still being written.
+    await t.ev("window.sagebrush.wsFlush().then(() => true)");
+    const pre = "board:local:" + id;
+    check(await t.until(`${historyRowsExpr(pre)}.then((rows) => rows.length >= 3)`), "the three legacy versions are on disk");
     const n0 = await versions(t), r0 = await row(t, id);
     check(!("j" in r0) && !("hash" in r0) && (await pending(t, id)) === null, "journal off: the row as before (no envelope), the pending copy dropped once written (test 9's ground)");
-    const pre = "board:local:" + id;
     const legacy0 = J((await t.ev(historyRowsExpr(pre))).filter((r) => r.nb !== pre));
     await t.close();
     check(await helper.ev(activateExpr), "the journal activated (the helper page, as the notebook page's switch does)");
@@ -362,25 +365,33 @@ try {
     await v.close();
   }
 
-  section("test 13: the conflict's one copy");
-  // ---- test 13: the conflict's one copy; the other version stamped and recorded
+  section("test 13: a save and a concurrent edit");
+  // ---- test 13: a save meets a write made elsewhere: put together, in one board; the other version recorded
   {
     const t = await br.tab();
     const id = await newBoard(t);
+    await t.ev(`(() => {
+      const store = window.sagebrush.boardJournal(), load = store.load.bind(store);
+      window.reloads = 0;
+      store.load = (...args) => { window.reloads++; return load(...args); };
+      return true;
+    })()`);
     await t.ev(setTj("start"));
     await rowTj(t, id, "start");
+    await sleep(500);
+    check((await t.ev("window.reloads")) === 0, "the page's own save leaves its journal open without starting recovery");
     const d = await doc(t);
     await writeAsAgent(id, withTj(d, "theirs"));
     await t.ev(`(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(${B}.edit((x) => { (${nodesOf})(x).find((n) => n.id === "tj").text = "mine " + i; })); return true; })()`);
     await t.until(`window.sagebrush.saveLog().some((e) => e.what === "conflict")`);
-    await t.until(`(${nodesOf})(${B}.snapshot().doc).find((n) => n.id === "tj")?.text === "theirs"`);
+    await t.until(`(${nodesOf})(${B}.snapshot().doc).find((n) => n.id === "tj")?.text === "mine 5\\n\\ntheirs"`);
     await sleep(1500);
     const copies = await boardsNamed("(your changes, made while it changed elsewhere)");
     const r = await row(t, id), log = await t.ev(`window.sagebrush.saveLog().map((e) => e.what)`);
     const vd = await versionDocs(t);
-    check(copies.length === 1 && tjOf(copies[0].doc) === "mine 5", "test 13: the edits made while the conflict was handled all in ONE copy (the last of them in it): " + J(copies.map((c) => [c.path, tjOf(c.doc)])));
-    check(tjOf(await doc(t)) === "theirs" && tjOf(r.doc) === "theirs" && Number.isSafeInteger(r.j) && coherent(r) && vd.some((x) => tjOf(x) === "theirs"), "test 13: the board shows the other version, which the store's load stamped and kept as a version");
-    check(log.includes("passed over") || log.includes("to the copy"), "test 13: the queue's latest-only and its views' routing at work: " + J(log.slice(-12)));
+    check(copies.length === 0, "test 13: no second board is made: " + J(copies.map((c) => [c.path, tjOf(c.doc)])));
+    check(tjOf(await doc(t)) === "mine 5\n\ntheirs" && tjOf(r.doc) === "mine 5\n\ntheirs" && Number.isSafeInteger(r.j) && coherent(r) && vd.some((x) => tjOf(x) === "theirs") && vd.some((x) => tjOf(x) === "mine 5\n\ntheirs"), "test 13: one text changed on both sides: both in it, saved through the journal; the other version is one of TimeTravel's: " + J([tjOf(await doc(t)), tjOf(r.doc), vd.map(tjOf)]));
+    check(log.includes("passed over") || log.includes("taken in"), "test 13: the queue's latest-only and what was taken in at work: " + J(log.slice(-12)));
     await t.close();
   }
 
