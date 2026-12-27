@@ -944,6 +944,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-density"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-density-dbscan",
+ "sagebrush-algos-density-hdbscan",
+]
+
+[[package]]
+name = "sagebrush-algos-density-dbscan"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-density-dbscan-check",
+]
+
+[[package]]
+name = "sagebrush-algos-density-dbscan-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-density-hdbscan"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-density-hdbscan-check",
+]
+
+[[package]]
+name = "sagebrush-algos-density-hdbscan-check"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-algos-descent"
 version = "0.1.0"
 dependencies = [
@@ -1195,7 +1226,17 @@ name = "sagebrush-algos-metrics"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-metrics-cluster-metrics",
+ "sagebrush-algos-metrics-rank-metrics",
 ]
+
+[[package]]
+name = "sagebrush-algos-metrics-cluster-metrics"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-metrics-rank-metrics"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-mip"
@@ -1216,7 +1257,19 @@ name = "sagebrush-algos-mixtures"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-mixtures-gmm-em",
 ]
+
+[[package]]
+name = "sagebrush-algos-mixtures-gmm-em"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-mixtures-gmm-em-check",
+]
+
+[[package]]
+name = "sagebrush-algos-mixtures-gmm-em-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-multiple"
@@ -1313,6 +1366,30 @@ version = "0.1.0"
 dependencies = [
  "algohost",
 ]
+
+[[package]]
+name = "sagebrush-algos-partition"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-partition-birch",
+ "sagebrush-algos-partition-kmeans-variants",
+]
+
+[[package]]
+name = "sagebrush-algos-partition-birch"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-partition-kmeans-variants"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-partition-kmeans-variants-check",
+]
+
+[[package]]
+name = "sagebrush-algos-partition-kmeans-variants-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-pde"

@@ -2,8 +2,20 @@
 //! Written by scripts/packs.mjs sync, from the files beside this one.
 #![cfg(target_arch = "wasm32")]
 
+mod cluster_metrics;
+mod rank_metrics;
+
 /// The module's kernels, a line each.
-const KERNELS: &[algohost::Kernel] = &[];
+const KERNELS: &[algohost::Kernel] = &[
+    cluster_metrics::SILHOUETTE,
+    cluster_metrics::CENTROIDS,
+    cluster_metrics::AGREEMENT,
+    rank_metrics::CURVE,
+    rank_metrics::AVERAGE,
+    rank_metrics::PAIRS,
+    rank_metrics::LOSS,
+    rank_metrics::ROWS,
+];
 
 #[no_mangle]
 // SAFETY: an export of the kernels' wasm ABI (no_mangle; the alg_ prefix keeps the symbol
