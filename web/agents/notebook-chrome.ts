@@ -160,6 +160,7 @@ export function notebookChrome(o: {
   kbtn.setAttribute("aria-haspopup", "dialog");
   kbtn.setAttribute("aria-expanded", "false");
   const kpop = el("div", "hnb-kpop");
+  kpop.tabIndex = -1;
   kpop.setAttribute("role", "dialog");
   kpop.setAttribute("aria-label", "The kernel");
   kpop.hidden = true;
@@ -227,9 +228,16 @@ export function notebookChrome(o: {
     kpop.replaceChildren(...kids);
   }
   const closePop = () => { kpop.hidden = true; kbtn.setAttribute("aria-expanded", "false"); };
-  const openPop = () => { drawPop(); kpop.hidden = false; kbtn.setAttribute("aria-expanded", "true"); (kpop.querySelector(".hnb-kerr") as HTMLElement | null)?.focus(); };
+  const openPop = () => {
+    drawPop();
+    kpop.hidden = false;
+    kbtn.setAttribute("aria-expanded", "true");
+    // (⋯ stays in sight even when the kernel's line and these details are above the visible cells)
+    kpop.scrollIntoView({ block: "center" });
+    (kpop.querySelector<HTMLElement>(".hnb-kerr") ?? kpop).focus();
+  };
   kbtn.onclick = () => (kpop.hidden ? openPop() : closePop());
-  kpop.addEventListener("keydown", (e) => { if (e.key === "Escape") { closePop(); kbtn.focus(); } });
+  kpop.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePop(); kbtn.focus(); } });
   const watch = new MutationObserver(() => { running = o.nbRoot.querySelectorAll(".cell.running, .cell.queued").length; top.classList.toggle("busy", running > 0); showState(); });
   watch.observe(o.nbRoot, { subtree: true, attributes: true, attributeFilter: ["class"] });
   const endRunStop = runOrStop(o.nbRoot, T.runAll, T.stop);

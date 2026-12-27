@@ -81,6 +81,20 @@ try {
     const p2 = await place(), y2 = await last();
     ok("NC-plain-back", p2.src === null && p3.top < 0 && Math.abs(y2 - y3) < 4 && Math.abs(p2.h - p0.h) < 0.6, "Markdown again: as it looks, as high as before, the line written in where it was", { p0, p3, p2, y3, y2 });
     if (first) {
+      // (the toolbar stays in sight while the kernel's line scrolls away with the first cell)
+      const pane = `${CELL}.closest(".pane-host")`;
+      const details = await P.ev(`(() => {
+        const p = ${pane}, button = p.querySelector(".hnb-kstate"), bar = p.querySelector(".hnb-bar");
+        p.scrollTop = p.scrollHeight;
+        const away = button.getBoundingClientRect().bottom < bar.getBoundingClientRect().top;
+        bar.querySelector("[data-nb=morebtn]").click();
+        document.querySelector("[data-nb=moremenu]:not([hidden]) [data-nb=kernel]").click();
+        const pop = p.querySelector(".hnb-kpop"), r = pop.getBoundingClientRect();
+        return { away, focus: pop.contains(document.activeElement), top: r.top, bar: bar.getBoundingClientRect().bottom, bottom: r.bottom, end: p.getBoundingClientRect().bottom };
+      })()`);
+      ok("NC-interpreter", details.away && details.focus && details.top >= details.bar && details.bottom <= details.end, "⋯ > Interpreter brings the details into view below the toolbar and focuses them", details);
+      for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      ok("NC-dismiss", await P.ev(`${pane}.querySelector(".hnb-kpop").hidden && document.activeElement === ${pane}.querySelector(".hnb-kstate")`), "Escape closes the details and returns to the kernel button");
       // ---- a picture pasted there is in the file downloaded
       await P.ev(`(() => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(${JS(PNG)}), (c) => c.charCodeAt(0))], "p.png", { type: "image/png" })); ${CELL}.querySelector(".me-c").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); return true; })()`);
       ok("NC-paste", await until(P, `/attachment:[0-9a-f]{24}\\.png/.test(${CELL}.querySelector("textarea").value)`), "a picture pasted into it");
