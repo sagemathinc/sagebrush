@@ -881,9 +881,13 @@ def _satisfies(x, Ai, bi, Ae, be, lo, hi, tol=1e-12):
     can satisfy a row"""
     near = np.minimum(np.maximum(x, lo), hi)
     size = np.abs(near)
-    return bool(np.all(np.abs(near - x) <= tol * np.maximum(1.0, size))
-                and np.all(Ai @ near - bi <= tol * (np.abs(Ai) @ size + np.abs(bi)))
-                and np.all(np.abs(Ae @ near - be) <= tol * (np.abs(Ae) @ size + np.abs(be))))
+
+    def most(v):
+        # (above rounding, no more than ConstraintTolerance's default)
+        return np.minimum(tol * v, np.maximum(1e-7, 1e-12 * v))
+    return bool(np.all(np.abs(near - x) <= most(np.maximum(1.0, size)))
+                and np.all(Ai @ near - bi <= most(np.abs(Ai) @ size + np.abs(bi)))
+                and np.all(np.abs(Ae @ near - be) <= most(np.abs(Ae) @ size + np.abs(be))))
 
 
 def _endless(res, c, Ai, bi, Ae, be, lo, hi):
@@ -1030,8 +1034,8 @@ def _solved(c, Ai, bi, Ae, be, lo, hi, maxit, user):
         it += exact[5]
         if exact[0] != 1 or _impossible(exact, *given):
             return exact[:5] + (it,)
-    # (no point satisfies the constraints exactly, but one may but for rounding: the cheaper of the two that do)
-    near = [r for r in (first, other) if r[0] == 0 and _satisfies(r[1], *given, 1e-13)]
+    # (no point satisfies the constraints exactly, but one may within the tolerance: the cheaper of the two that do)
+    near = [r for r in (first, other) if r[0] == 0 and _satisfies(r[1], *given, 1e-9)]
     return min(near, key=lambda r: c @ r[1], default=exact or first)[:5] + (it,)
 
 

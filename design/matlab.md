@@ -1230,8 +1230,10 @@ The rest:
   than 1e-9 of the size its right side gives it, or misses the least cost by
   more than 1e-7 of it, exitflag is -9 ("Solver lost feasibility" on
   MathWorks' page), with that x, and the message says why.
-  Where no point satisfies the constraints exactly, a point that does but
-  for 1e-13 of each constraint's terms counts, else exitflag is -2.
+  Where no point satisfies the constraints exactly, one that is off by at
+  most 1e-9 of the size of each constraint's terms, and by no more than 1e-7
+  (ConstraintTolerance's default) unless rounding needs more, 1e-12 of that
+  size, still counts; else exitflag is -2.
   So a row of tiny coefficients counts as much as any other:
   `linprog(1,-1e-13,-1e-13,[],[],0,2)` is 1, the least x with
   -1e-13 x <= -1e-13, where MATLAB R2026b prints 0, off by less than its

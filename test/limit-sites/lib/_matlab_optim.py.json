@@ -164,10 +164,15 @@
   "owner": "matlab",
   "reason": "numerical method: the point moved into the user's bounds lb and ub before linprog checks its rows; not a limit on a computation"
  },
- "lib/_matlab_optim.py :: _satisfies :: return bool(np.all(np.abs(near - x) <= tol * np.maximum(1.0, size)) #0": {
+ "lib/_matlab_optim.py :: _satisfies :: return bool(np.all(np.abs(near - x) <= most(np.maximum(1.0, size))) #0": {
   "class": "none",
   "owner": "matlab",
-  "reason": "refuses nothing: the user's documented MaxIterations, or a least or largest of numbers, not a limit on a computation"
+  "reason": "refuses nothing: a least or largest of tolerances, not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: _satisfies.most :: return np.minimum(tol * v, np.maximum(1e-7, 1e-12 * v)) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: a least or largest of tolerances, not a limit on a computation"
  },
  "lib/_matlab_optim.py :: _simplex :: def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit, relative=False): #0": {
   "class": "none",

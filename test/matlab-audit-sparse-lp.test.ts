@@ -141,7 +141,7 @@ test("linprog: constraints that nearly depend on each other, against the exact o
     "h = 2^-40; [x, f, g] = linprog([0; 1], [], [], [1 1; 1 1+h], [1; 1+h], [], [], o); fprintf('%g %g %g %d\\n', x, f, g)",
     "[x, f, g] = linprog([0; 1], [], [], [1 1; 1 1+h], [1; 1+h], [0; 0], [], o); fprintf('%g %g %g %d\\n', x, f, g)",
     "[x, f, g] = linprog([-1-h; -1], [1 1], 1, [], [], [], [], o); fprintf('%d %d\\n', isempty(x), g)",
-    "[x, f, g] = linprog([1; 0], [0 1; 0 -1], [2; -2-h], [1 0], 1, [], [], o); fprintf('%d %d\\n', isempty(x), g)",
+    "[x, f, g] = linprog([1; 0], [0 1; 0 -1], [2; -2-1e-6], [1 0], 1, [], [], o); fprintf('%d %d\\n', isempty(x), g)",
     // (every exchange counts as an iteration)
     "h = 2^-36; [~, ~, g, u] = linprog([0; 1], [], [], [1 1; 1 1+h], [1; 1+h], [0; 0], [], optimoptions(o, 'MaxIterations', 5)); fprintf('%d %d\\n', g, u.iterations)",
     // (equations that follow from each other but for the rounding of 0.1 and 0.3, and equations that contradict each other)
