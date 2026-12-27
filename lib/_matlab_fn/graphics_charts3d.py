@@ -487,8 +487,9 @@ def _bars3(name, nargout, args, flat):
         raise _err("%s: stacking positive and negative values in one bar is not supported in Sagebrush: how MATLAB places them isn't documented." % name)
     order = sorted(locs)
     step = min((b - a for a, b in zip(order, order[1:])), default=1.0)
-    # (a group of n bars takes n/(n + 1.5) of the room between two groups, at most 0.8, as the figure of four does)
-    share = min(0.8, n / (n + 1.5)) / n if style == "grouped" else 1.0
+    # (a group takes the part of the room between two groups that bar's does)
+    from _matlab_shapes import _group_share
+    share = _group_share(n) / n if style == "grouped" else 1.0
     half = width * share / 2
 
     held = ax.holding()
@@ -556,50 +557,18 @@ def pie3_(nargout, *args):
     """a 3-D pie of X's elements: pie3(X), then explode and labels; four objects a slice: the lower face, the band, the
     upper face and the label"""
     ax, args = _p._axes_arg(args)
-    _need("pie3", args)
-    if len(args) > 3:
-        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
-    X = _flat(_data("pie3", args[0], "X"))
-    rest = args[1:]
-    labels = None
-    if rest and (type(rest[-1]) in (_m.Cell, _m.StrArr) or _m._istext(rest[-1])):
-        v = rest.pop()
-        if type(v) is _m.Cell and not all(_m._istext(e) for e in v.a):
-            raise _err("pie3: the labels must be a string array or a cell array of character vectors.")
-        labels = [t or "" for t in _p._label_list(v)]
-        if len(labels) != len(X):
-            raise _err("pie3: there must be a label for each element of X.")
-    explode = [0.0] * len(X)
-    if rest:
-        if len(rest) > 1:
-            raise _err("pie3: the labels must be a string array or a cell array of character vectors.")
-        E = _data("pie3", rest[0], "explode")
-        if _m._dims(rest[0]) != _m._dims(args[0]):
-            raise _err("pie3: explode must have the size of X.")
-        explode = _flat(E)
-    if not X:
-        raise _err("pie3: X must not be empty.")
-    if not all(t >= 0 and math.isfinite(t) for t in X):
-        raise _err("pie3: negative, infinite and NaN values are not supported in Sagebrush: what MATLAB draws for them isn't documented.")
-    total = math.fsum(X)
-    if total == 0:
+    slices = _p._slices("pie3", args)
+    if not any(s.fraction > 0 for s in slices):
         raise _err("pie3: at least one element of X must be positive.")
-    # (values adding up to 1 or less are the slices' shares, so less than 1 is a part of a pie)
-    share = [t / total for t in X] if total > 1 + 1e-12 else X
+    named = len(args) > 1 and type(args[-1]) in (_m.Cell, _m.StrArr)
     held = ax.holding()
     ax.newplot()
     out = []
-    a = math.pi / 2
     h = 0.35
     black = _p._rgb_value((0, 0, 0))
-    for k, f in enumerate(share):
-        b = a + 2 * math.pi * f
-        mid = (a + b) / 2
-        dx, dy = (0.1 * math.cos(mid), 0.1 * math.sin(mid)) if explode[k] else (0.0, 0.0)
-        n = max(1, math.ceil(100 * f))
-        arc = [a + (b - a) * j / n for j in range(n + 1)]
-        ring = [(dx, dy)] + [(dx + math.cos(t), dy + math.sin(t)) for t in arc] + [(dx, dy)]
-        text = labels[k] if labels is not None else "%d%%" % math.floor(100 * f + 0.5)
+    for k, s in enumerate(slices):
+        ring = list(zip(s.x.tolist(), s.y.tolist()))
+        text = s.label
         value = k + 1.0
         for z, side in ((0.0, -1), (h, 1)):
             p = PieFace(ax, FaceColor=_m.Char("flat"), EdgeColor=black)
@@ -612,12 +581,11 @@ def pie3_(nargout, *args):
             if side < 0:
                 w = SeriesSurface(ax, XData=_val([[q[0] for q in ring]] * 2), YData=_val([[q[1] for q in ring]] * 2),
                             ZData=_val([[0.0] * len(ring), [h] * len(ring)]), CData=_val([[value] * len(ring)] * 2))
-                if labels is not None:
+                if named:
                     w.props["DisplayName"] = _m.Char(text)
                 out.append(w)
-        out.append(_p.Text(ax, String=_m.Char(text), HorizontalAlignment=_m.Char("center"),
-                           Position=_p._colvec([dx + 1.25 * math.cos(mid), dy + 1.25 * math.sin(mid), h / 2])))
-        a = b
+        out.append(_p.Text(ax, String=_m.Char(text), HorizontalAlignment=_m.Char(s.halign), VerticalAlignment=_m.Char(s.valign),
+                           Position=_p._colvec([s.label_x, s.label_y, h / 2])))
     if not held:
         _view3d(ax, held)
         for A, l in (("X", (-1.2, 1.2)), ("Y", (-1.2, 1.2)), ("Z", (0.0, h))):
