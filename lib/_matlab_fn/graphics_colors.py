@@ -284,8 +284,8 @@ def colorcube_(*m):
 
 @bs("colormaplist")
 def colormaplist_():
-    """the names of MATLAB's colormaps, a string column"""
-    names = ("parula turbo hsv hot cool spring summer autumn winter gray bone copper pink sky abyss nebula jet lines colorcube prism flag").split()
+    """the names of the colormaps, a string column, viridis, the default here, first (parula is not in Sagebrush)"""
+    names = ("viridis turbo hsv hot cool spring summer autumn winter gray bone copper pink sky abyss nebula jet lines colorcube prism flag").split()
     return StrArr(names, (len(names), 1))
 
 
@@ -312,7 +312,7 @@ def brighten_(nargout, *args):
         else:
             fig = P._current_figure() if nargout else P.gcf()
         c = getattr(fig, "colormap", None)
-        a = _rows(c if c is not None else P.colormap_values("parula", 256), "brighten", "the figure's colormap")
+        a = _rows(c if c is not None else P.colormap_values("viridis", 256), "brighten", "the figure's colormap")
     if b == -1:
         r = (a == 1).astype(a.dtype)  # (the power Inf)
     else:

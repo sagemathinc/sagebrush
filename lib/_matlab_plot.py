@@ -1335,7 +1335,7 @@ class Axes(GObj):
 
     def figure_colormap(self):
         f = self.figure()
-        return f.colormap if f is not None and getattr(f, "colormap", None) is not None else colormap_values("parula", 256)
+        return f.colormap if f is not None and getattr(f, "colormap", None) is not None else colormap_values("viridis", 256)
 
     def reset_props(self):
         GObj.reset_props(self)
@@ -2578,95 +2578,6 @@ def _new_line(ax, cls, spec, props, **data):
 # ------------------------------------------------------------------ colormaps
 
 
-def _hot(x):
-    return (min(1.0, x * 8 / 3), max(0.0, min(1.0, x * 8 / 3 - 1)), max(0.0, min(1.0, x * 4 - 3)))
-
-
-def _hot_rows(m):
-    """hot: red, then green, then blue rise in turn, n = floor(3m/8) steps each"""
-    n = int(3 * m / 8)
-    r = [(k + 1) / n for k in range(n)] + [1.0] * (m - n) if n else [1.0] * m
-    g = [0.0] * n + [(k + 1) / n for k in range(n)] + [1.0] * (m - 2 * n) if n else [1.0] * m
-    b = [0.0] * (2 * n) + [(k + 1) / (m - 2 * n) for k in range(m - 2 * n)]
-    return [(r[k], g[k], b[k]) for k in range(m)]
-
-
-def _jet_rows(m):
-    """jet: a ramp u (up over n, flat over n-1, down over n), n = ceil(m/4),
-    placed for green at the middle and for red and blue n later and earlier"""
-    n = -(-m // 4)
-    u = [(k + 1) / n for k in range(n)] + [1.0] * (n - 1) + [(n - k) / n for k in range(n)]
-    g0 = -(-n // 2) - (1 if m % 4 == 1 else 0)
-    rows = [[0.0, 0.0, 0.0] for _ in range(m)]
-    for i, uv in enumerate(u):
-        for ch, off in ((0, n), (1, 0), (2, -n)):
-            k = g0 + (i + 1) + off  # (1-based)
-            if 1 <= k <= m:
-                rows[k - 1][ch] = uv
-    return [tuple(r) for r in rows]
-
-
-def _cmap_formula(name, m):
-    """the colormaps MATLAB defines by formulas"""
-    if name == "hot":
-        return _hot_rows(m)
-    if name == "jet":
-        return _jet_rows(m)
-    if name in ("bone", "pink"):
-        hot = _hot_rows(m)
-        out = []
-        for k in range(m):
-            x = k / (m - 1) if m > 1 else 0.0
-            h = hot[k]
-            if name == "bone":
-                # (7 gray + hot with its colors reversed) / 8
-                out.append(((7 * x + h[2]) / 8, (7 * x + h[1]) / 8, (7 * x + h[0]) / 8))
-            else:
-                out.append(tuple(math.sqrt((2 * x + v) / 3) for v in h))
-        return out
-    out = []
-    for k in range(m):
-        x = k / (m - 1) if m > 1 else 0.0
-        if name == "gray":
-            c = (x, x, x)
-        elif name == "jet":
-            f = lambda v: max(0.0, min(1.0, 1.5 - abs(4 * x - v)))
-            c = (f(3), f(2), f(1))
-        elif name == "hot":
-            c = _hot(x)
-        elif name == "cool":
-            c = (x, 1 - x, 1.0)
-        elif name == "spring":
-            c = (1.0, x, 1 - x)
-        elif name == "summer":
-            c = (x, 0.5 + x / 2, 0.4)
-        elif name == "autumn":
-            c = (1.0, x, 0.0)
-        elif name == "winter":
-            c = (0.0, x, 1 - x / 2)
-        elif name == "bone":
-            # (7 gray + hot with its colors reversed) / 8
-            h = _hot(x)
-            c = ((7 * x + h[2]) / 8, (7 * x + h[1]) / 8, (7 * x + h[0]) / 8)
-        elif name == "copper":
-            c = (min(1.0, 1.25 * x), 0.7812 * x, 0.4975 * x)
-        elif name == "pink":
-            h = _hot(x)
-            c = tuple(math.sqrt((2 * x + v) / 3) for v in h)
-        elif name == "hsv":
-            import colorsys
-            c = colorsys.hsv_to_rgb(x * (1 - 1 / m) if m > 1 else 0.0, 1, 1)
-        else:
-            raise _m._err("Unknown colormap '%s'." % name)
-        out.append(c)
-    return out
-
-
-# (an approximation of MATLAB's parula: the colors it passes through)
-_PARULA = [(0.2422, 0.1504, 0.6603), (0.2810, 0.3228, 0.9579), (0.1786, 0.5289, 0.9682), (0.0689, 0.6948, 0.8394),
-           (0.2161, 0.7843, 0.5923), (0.6720, 0.7793, 0.2227), (0.9970, 0.7659, 0.2199), (0.9769, 0.9839, 0.0805)]
-
-
 def _interp_stops(stops, m):
     out = []
     for k in range(m):
@@ -2691,9 +2602,7 @@ _NEW_MAPS = ("flag", "prism", "sky", "abyss", "nebula", "colorcube")
 def colormap_values(name, m=256):
     if name in _NEW_MAPS:
         return _m._B[name].call(1, [float(m)])
-    if name == "parula":
-        rows = _interp_stops(_PARULA, m)
-    elif name == "turbo" and m == 1:
+    if name == "turbo" and m == 1:
         # (one color: the table's last, as Octave's turbo(1) is)
         from _matlab_turbo import TURBO
         rows = [TURBO[-1]]
@@ -2705,7 +2614,13 @@ def colormap_values(name, m=256):
     elif name == "lines":
         rows = [COLOR_ORDER[k % len(COLOR_ORDER)] for k in range(m)]
     else:
-        rows = _cmap_formula(name, m)
+        import _matlab_colormaps as maps
+        if name != "parula" and name not in maps.NAMES:
+            raise _m._err("Unknown colormap '%s'." % name)
+        try:
+            rows = maps.rows(name, m)
+        except ValueError as e:
+            raise _m._err("%s: %s" % (name, e) if name != "parula" else str(e))
     M = np.array(rows, dtype=np.float64).reshape((m, 3))
     return _m._unmat(M)
 
@@ -2749,7 +2664,7 @@ def call(name, nargout, args):
     return _m.NOVAL if r is None else r
 
 
-_RETURN_ALWAYS = {"gcf", "gca", "groot", "ishold", "get", "isgraphics", "ishandle", "ishghandle", "parula", "jet", "hot", "gray", "cool",
+_RETURN_ALWAYS = {"gcf", "gca", "groot", "ishold", "get", "isgraphics", "ishandle", "ishghandle", "viridis", "parula", "jet", "hot", "gray", "cool",
                   "spring", "summer", "autumn", "winter", "bone", "copper", "pink", "hsv", "turbo", "lines"}
 # (functions that, asked a question, answer it even without an output: `xlim` shows ans)
 _QUERIES = {"xlim", "ylim", "zlim", "xticks", "yticks", "zticks", "xticklabels", "yticklabels", "zticklabels", "axis", "view",
@@ -4560,12 +4475,16 @@ _BAR_PLACES = tuple(a + b for a in ("north", "south", "east", "west") for b in (
 
 def _colormap_fn(name):
     def g(nargout, args):
-        m = int(_f(args[0])) if args else _map_length()
-        return colormap_values(name, m)
+        m = _map_length()
+        if args and name != "parula":
+            m = _f(args[0])
+            if _m.class_(args[0]) == "logical" or not (m >= 0 and m == math.floor(m)):
+                raise _m._err("%s: the number of colors must be a nonnegative whole number." % name)
+        return colormap_values(name, int(m))
     return g
 
 
-for _k in ("parula", "jet", "hot", "gray", "cool", "spring", "summer", "autumn", "winter", "bone", "copper", "pink", "hsv", "turbo", "lines"):
+for _k in ("viridis", "parula", "jet", "hot", "gray", "cool", "spring", "summer", "autumn", "winter", "bone", "copper", "pink", "hsv", "turbo", "lines"):
     _FUNCS[_k] = _colormap_fn(_k)
 
 
@@ -4578,13 +4497,13 @@ def colormap_(nargout, args):
     f = target if isinstance(target, Figure) else target.figure() if target is not None else gcf()
     if not args:
         ax = target if isinstance(target, Axes) else _current_axes(f)
-        return ax.get_prop("Colormap") if ax is not None else getattr(f, "colormap", None) if getattr(f, "colormap", None) is not None else colormap_values("parula", 256)
+        return ax.get_prop("Colormap") if ax is not None else getattr(f, "colormap", None) if getattr(f, "colormap", None) is not None else colormap_values("viridis", 256)
     v = args[0]
     if _m._istext(v):
-        # (a named map is as long as the current one, and 'default' is parula as a new figure has it)
+        # (a named map is as long as the current one, and 'default' is viridis, Sagebrush's default, as a new figure has it)
         name = _m._text(v)
         if name == "default":
-            vals = colormap_values("parula", 256)
+            vals = colormap_values("viridis", 256)
         else:
             cur = target if isinstance(target, Axes) else None
             M = cur.get_prop("Colormap") if cur is not None else getattr(f, "colormap", None)

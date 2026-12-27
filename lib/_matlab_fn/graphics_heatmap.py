@@ -15,7 +15,7 @@ from _matlab import _err, _istext, _text
 from _matlab_fn import bi
 
 _SCALINGS = ("scaled", "scaledrows", "scaledcolumns", "log")
-_MAPS = ("parula", "jet", "hot", "gray", "cool", "spring", "summer", "autumn", "winter", "bone", "copper", "pink", "hsv", "turbo", "lines",
+_MAPS = ("viridis", "jet", "hot", "gray", "cool", "spring", "summer", "autumn", "winter", "bone", "copper", "pink", "hsv", "turbo", "lines",
          "sky", "abyss", "nebula")
 # (properties of the page that need tables, or a layout this chart doesn't have yet)
 _TABLE_PROPS = ("sourcetable", "xvariable", "yvariable", "colorvariable")
@@ -34,6 +34,8 @@ def _ramp(m=256):
 
 def _named_map(name):
     name = name.lower()
+    if name == "parula":
+        _m._B[name].call(1, [])  # (refused, in its own words)
     b = _m._B.get(name) if name in _MAPS else None
     if b is None:
         raise _err("heatmap: the colormap '%s' is not supported in Sagebrush." % name)

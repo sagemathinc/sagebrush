@@ -2,20 +2,21 @@
 randperm and rng, which draw from the global one).
 
 The rules are those of MATLAB's public documentation of RandStream and its functions.  A stream is also what _matlab._rng holds while it is the global one: rand, randi and randperm draw from it with
-random_sample, randn with normals."""
+random_sample and words, randn with normals."""
 
 import math as _math
 
 import numpy as np
 
 import _matlab as _m
+import _matlab_random as _random
 from _matlab import Char, NOVAL, _err, _isnumlike, _istext, _numel, _scalar, _text, class_
 from _matlab_fn import bi, bs, overload
 
 _GENERATORS = {"dsfmt19937": "simdtwister", "mcg16807": "v4", "mlfg6331_64": "multfibonacci", "mrg32k3a": "combrecursive",
                "pcg64dxsm": "pcg", "philox4x32_10": "philox", "shr3cong": "v5normal", "swb2712": "v5uniform",
                "threefry4x64_20": "threefry", "xoshiro256pp": "xoshiro"}
-_TRANSFORMS = {"ziggurat": "Ziggurat", "polar": "Polar", "inversion": "Inversion"}
+_TRANSFORMS = {"polar": "Polar", "inversion": "Inversion"}
 _PROPS = ("Type", "NumStreams", "StreamIndex", "Substream", "Seed", "State", "NormalTransform", "Antithetic", "FullPrecision")
 _READONLY = ("Type", "NumStreams", "StreamIndex", "Seed")
 # (State's last word: the position, 0 to 624, and these bits, for randn's polar pairs: see RandStream.state)
@@ -36,7 +37,7 @@ class RandStream(_m.ValueObj, _m.HandleObj):
     shape = (1, 1)
     methods = ("rand", "randn", "randi", "randperm", "reset", "copy", "get", "set")
 
-    def __init__(self, seed=0, transform="Ziggurat", anti=False, rs=None):
+    def __init__(self, seed=0, transform="Inversion", anti=False, rs=None):
         _m.HandleObj.__init__(self)
         self.rs = _new_rs(seed) if rs is None else rs
         self.seed, self.transform, self.anti = int(seed), transform, anti
@@ -68,23 +69,21 @@ class RandStream(_m.ValueObj, _m.HandleObj):
     def normals(self, n):
         """n standard normals, by the stream's NormalTransform"""
         self.check()
-        if self.transform == "Inversion":
-            # (one uniform u each: Phi^-1(u) = -sqrt(2) erfcinv(2 u))
-            self._forget()
-            from _matlab_special import _erfcinv_all
-            return -_math.sqrt(2.0) * _erfcinv_all(2.0 * self._uniforms(n))
         if self.transform == "Polar":
             return self._polar(n)
-        if self.anti:
-            raise _err("randn: antithetic numbers by the Ziggurat transformation are not supported in Sagebrush; "
-                       "'Inversion' and 'Polar' are.")
-        import _matlab_random
-        held = _m._rng[0]
-        _m._rng[0] = self.rs
-        try:
-            return _matlab_random._randn(n)
-        finally:
-            _m._rng[0] = held
+        # (one uniform u each; with Antithetic 1 - u, whose normal is that of u with the other sign)
+        self._forget()
+        z = _random._num.normal(_random._Twister(self.rs), n)
+        return -z if self.anti else z
+
+    def words(self, n):
+        """the generator's next 32-bit words, for randi and randperm; with Antithetic their complements (own rule: the
+        integers' counterpart of 1 - u)"""
+        self.check()
+        if n:
+            self._forget()
+        w = _random._Twister(self.rs).words(n)
+        return 4294967295 - w if self.anti else w
 
     def _polar(self, n):
         """The polar method: from uniforms u1, u2 the point v = 2u - 1, taken when 0 < r = |v|^2 < 1, gives the two normals
@@ -140,7 +139,7 @@ class RandStream(_m.ValueObj, _m.HandleObj):
 
     def for_rng(self):
         """rng's settings hold no NormalTransform: with one of the stream's own, what rng does to it isn't documented"""
-        if self.transform != "Ziggurat" or self.anti:
+        if self.transform != "Inversion" or self.anti:
             raise _err("rng: the global stream is a RandStream with a NormalTransform or Antithetic of its own; what rng does "
                        "to these isn't confirmed. Use reset, or RandStream.setGlobalStream with a new stream.")
 
@@ -326,9 +325,13 @@ def _seed(v, shuffle=True):
 
 
 def _transform(v):
-    t = _TRANSFORMS.get(_text(v).lower()) if _istext(v) else None
+    name = _text(v).lower() if _istext(v) else None
+    if name == "ziggurat":
+        raise _err("RandStream: the NormalTransform 'Ziggurat' is not in Sagebrush: randn works by 'Inversion', the default here, "
+                   "or 'Polar'.")
+    t = _TRANSFORMS.get(name)
     if t is None:
-        raise _err("RandStream: NormalTransform must be 'Ziggurat', 'Polar' or 'Inversion'.")
+        raise _err("RandStream: NormalTransform must be 'Inversion' or 'Polar'.")
     return t
 
 
@@ -376,7 +379,7 @@ def _make(what, args, names):
         given[key] = rest[i + 1]
     if "FullPrecision" in given:
         _full(given["FullPrecision"])
-    s = RandStream(_seed(given.get("Seed", 0.0)), _transform(given.get("NormalTransform", Char("Ziggurat"))),
+    s = RandStream(_seed(given.get("Seed", 0.0)), _transform(given.get("NormalTransform", Char("Inversion"))),
                    _flag("Antithetic", given.get("Antithetic", False)))
     return s, given
 
