@@ -227,6 +227,9 @@ class MCurveFF:
             raise MagmaError("Argument 1 is not in the domain of the curve", "'@'")
         return MPointSet(self, F)
 
+    def _point_set(self):
+        return MPointSet(self, self.F)
+
 
 class MPointSet:
     """E(F): the points of E with coordinates in F, its field or a larger one (SetPtEll)."""
@@ -388,22 +391,37 @@ _m._POINTS = (MPointFF,)
 # ---- the field
 
 def together(a, b, op, pos):
-    """Refuses two collections of points of different curves: over two fields as Magma does; over one field Magma keeps
-    them in the points of the projective plane, which Sagebrush doesn't have."""
-    def curve(s):
-        u = getattr(s, "universe", None)
-        if u is None:
-            u = next((x for x in s if isinstance(x, MPointFF)), None) if isinstance(s, (MSeq, MSet)) else None
-        return u if isinstance(u, MCurveFF) else getattr(u, "E", None)
-    D, E = curve(a), curve(b)
-    if op == "cat" and (E is None and D is not None and len(b) or D is None and E is not None and len(a)):
-        raise MagmaError("Incompatible sequences", "'cat'", True, pos)
-    if isinstance(D, MCurveFF) and isinstance(E, MCurveFF) and D != E:
-        apart(D, E, *(("Incompatible sequences", "'cat'") if op == "cat" else ("No valid universe containing all elements", "'%s'" % op)), pos)
-
-
-def apart(D, E, text, where, pos):
-    raise MagmaError(text if D.F is not E.F else "points of different curves in one sequence or set are not supported yet", where, True, pos)
+    """The universe of a and b, two sequences or sets with points among them, for the operation op.  Of points of one curve
+    E, it is E when both have E itself for their universe, {E | P}, or one of them is a {} without a universe; else E's set of
+    points.  Points of two curves over one field meet in the projective plane, which Sagebrush doesn't have: they are
+    compared by their coordinates, diff and meet give those of a, and other operations are refused; but points in {E | P}
+    don't meet those of {R}, as Magma."""
+    multi = [isinstance(s, MSet) and s.kind == "multi" for s in (a, b)]
+    if not isinstance(b, MSet if isinstance(a, MSet) else (MSeq, MRange)) or multi[0] != multi[1] and op not in ("subset", "notsubset"):
+        return None  # (refused by the operation)
+    where, compares = "'%s'" % op, op in ("eq", "ne", "subset", "notsubset")
+    if isinstance(a, (MSeq, MRange)):
+        text = "Incompatible sequences"
+    elif multi[0] and multi[1] or a.kind == b.kind == "indexed" and (compares or op == "join"):
+        text = "Arguments 1 and 2 have incompatible universes"
+    else:
+        text = "Arguments 1 and 2 have incompatible universal sets" if compares else "No valid universe containing all elements"
+    P, Q = _m._points_space(a), _m._points_space(b)
+    whole = [getattr(s, "universe", None) if isinstance(getattr(s, "universe", None), MCurveFF) else None for s in (a, b)]
+    if P is None or Q is None:
+        s, u = (b, whole[0] or P) if Q is None else (a, whole[1] or Q)
+        if not isinstance(s, MRange) and not len(s) and _m._fixed_universe(s) is None and getattr(s, "_wit", None) is None:
+            return u
+        raise MagmaError(text, where, True, pos)
+    if P.E == Q.E and P.F is Q.F:
+        return whole[0] if None not in whole else P if whole[0] is None else Q
+    if P.E.F is not Q.E.F or (whole[0] is None) != (whole[1] is None):
+        raise MagmaError(text, where, True, pos)
+    if compares:
+        return None
+    if op in ("diff", "meet"):
+        return P  # (some of a's own points, on a's curve; Magma's are points of the plane)
+    raise MagmaError("points of different curves in one sequence or set are not supported yet", where, True, pos)
 
 
 def _ordered(F):
@@ -664,20 +682,29 @@ def change_ring(E, F, name="ChangeRing"):
 
 
 def _twisted(E, d):
-    """The quadratic twist of E by d, by one that isn't trivial for d = None (Silverman X.5.4; in characteristic 2
-    y^2 + h y = f becomes y^2 + h y = f + d h^2, h = a1 x + a3)."""
+    """The quadratic twist of E by d, by one that isn't trivial for d = None: d y^2 = f of the square completed (Silverman
+    X.5.4), and in characteristic 2 y^2 + h y = f + d h^2, h = a1 x + a3.  In characteristics 2 and 3 the equation is the
+    short one of Silverman's Appendix A, Proposition 1.1, as Magma prints it."""
     F = E.F
     a1, a2, a3, a4, a6 = E.a
     if F.p == 2:
         if d is None:
             d = _of_trace_one(F)
-        return MCurveFF(F, (a1, a2 + d * a1 * a1, a3, a4, a6 + d * a3 * a3))
+        elif not _trace2(F, d):
+            d = 0  # (d = s^2 + s, which s x + y for y takes away)
+        if a1:
+            return MCurveFF(F, (F.K(1), (a1 * a2 + a3) / a1 ** 3 + d, F.K(0), F.K(0), E.discriminant() / a1 ** 12))
+        return MCurveFF(F, (0, 0, a3, a4 + a2 * a2, a6 + a2 * a4 + d * a3 * a3))
     if d is None:
         d = _nonsquare(F.K)
-    if F.p == 3 or not (a1 or a2 or a3):
+    if F.p == 3 or not (a1 or a3):
         # (y^2 = x^3 + b2/4 x^2 + b4/2 x + b6/4, the square completed)
         b2, b4, b6, _ = E.b()
-        return MCurveFF(F, (0, d * b2 / 4, 0, d * d * b4 / 2, d * d * d * b6 / 4))
+        A, B, C = b2 / 4, b4 / 2, b6 / 4
+        if F.p == 3 and A:
+            r = B / A  # (x + r for x: 2 r A + B = 0)
+            B, C = 0 * B, C + r * (B + r * (A + r))
+        return MCurveFF(F, (0, d * A, 0, d * d * B, d * d * d * C))
     c4, c6 = E.c()
     return MCurveFF(F, (0, 0, 0, -d * d * c4 / 48, -d * d * d * c6 / 864))
 

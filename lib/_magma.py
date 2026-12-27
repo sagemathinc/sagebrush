@@ -2380,13 +2380,26 @@ _POINTS = ()  # the class of the points of curves over finite fields, once lib/_
 
 
 def _points_space(s):
-    """The points E(F) that the elements of the sequence or set s are in; None for elements of another kind."""
+    """The points E(F) that the elements of the sequence or set s are in, also when s is emptied or its universe is the
+    curve itself ({E | P}); None for elements of another kind."""
     if not _POINTS or not isinstance(s, (MSeq, MSet)):
         return None
-    if s.universe is not None:
-        return s.universe if getattr(s.universe, "_points", False) else None
+    u = s.universe
+    if u is not None:
+        return u if getattr(u, "_points", False) else u._point_set() if hasattr(u, "_point_set") else None
     x = _stands_for(s) if isinstance(s, MSeq) else next(iter(s.items), None)
+    if x is None:
+        x = getattr(s, "_wit", None)
     return x._magma_parent() if isinstance(x, _POINTS) else None
+
+
+def _points_pair(a, b, op, pos):
+    """The universe in which the points of curves over finite fields in the sequences or sets a and b meet, Magma's error
+    when there is none; None for elements of another kind (together, lib/_magma_curves.py)."""
+    if not _POINTS or _points_space(a) is None and _points_space(b) is None:
+        return None
+    import _magma_curves
+    return _magma_curves.together(a, b, op, pos)
 
 
 def _perm_items(items, kind, made, pos=None):
@@ -2984,7 +2997,7 @@ def _remember(s):
             continue
         if isinstance(s, MSeq) and s.sample is None:
             s.sample = y  # (a sequence made from a hole on: S := []; S[3] := [1])
-        if (isinstance(y, (_NFElt, MReal, _sp.Polynomial, _MFFPoly, _smat.Matrix, _MResElt) + _FFLIN) or _is_ff(y)
+        if (isinstance(y, (_NFElt, MReal, _sp.Polynomial, _MFFPoly, _smat.Matrix, _MResElt) + _FFLIN + _POINTS) or _is_ff(y)
                 or isinstance(s, MSet) and isinstance(y, (MSeq, MRange))):
             s._wit = y
         return
@@ -3620,15 +3633,15 @@ def _like(c, val, refuse, depth=2, spent=None):
         if not isinstance(val, MTuple) or len(val) != len(c):
             raise refuse()
         return MTuple([_fact_like(p, _like(p, q, refuse, depth + 1, spent)) for p, q in zip(c, val)])
-    if isinstance(val, (MSet, MTuple)) or isinstance(val, (MSeq, MRange)) and not isinstance(c, (_MVector, _MFFVec, _MPerm)):
-        raise refuse()
     if _POINTS and isinstance(c, _POINTS):
         try:
-            return c._magma_parent()._magma_coerce(val)
+            return c._magma_parent()._magma_coerce(val)  # (also from its coordinates, [4, 1])
         except MagmaError as e:
             if "supported" in str(e):
                 raise
             raise refuse()
+    if isinstance(val, (MSet, MTuple)) or isinstance(val, (MSeq, MRange)) and not isinstance(c, (_MVector, _MFFVec, _MPerm)):
+        raise refuse()
     y = _more().element_like(c, val, spent)
     if y is _NOCOERCE:
         raise refuse()
@@ -6461,6 +6474,8 @@ def _eq(a, b, pos=None, op="eq"):
     if ka == "seq" and all(isinstance(s, MRange) or len(s) for s in (a, b)) and any(
             not isinstance(s, MRange) and isinstance(s[0], (_SubgroupData, _SubgroupRecord)) for s in (a, b)):
         raise _Refusal("No equality algorithm for sequence elements", "'%s'" % op, True, pos)
+    if ka in ("seq", "set", "mset"):
+        _points_pair(a, b, op, pos)
     if ka in ("seq", "set", "mset") and _ff_universe_clash(a, b, op, pos):
         msg = {"seq": "Incompatible sequences", "set": "Arguments 1 and 2 have incompatible universal sets",
                "mset": "Arguments 1 and 2 have incompatible universes"}[ka]
@@ -7499,6 +7514,7 @@ def _subset(a, b, pos=None, op="subset"):
         import _magma_groups
         r = _magma_groups.subset(a, b)
         return r if op == "subset" else not r
+    _points_pair(a, b, op, pos)
     if isinstance(a, MSet) and isinstance(b, MSet) and a.kind == "set" and b.kind == "multi":
         b = MSet(b.items)  # (a set is in a multiset that has its elements)
     larger = isinstance(a, MSet) and isinstance(b, MSet) and len(a) > len(b) and (
@@ -7627,9 +7643,9 @@ def _cat(a, b, pos=None, replacing=False):
     if isinstance(a, (MSeq, MRange)) and isinstance(b, (MSeq, MRange)):
         if _ff_universe_clash(a, b, "cat", pos):
             raise _FFRefusal("Incompatible sequences", "'cat'", True, pos)
-        if _POINTS:
-            import _magma_curves
-            _magma_curves.together(a, b, "cat", pos)
+        U = _points_pair(a, b, "cat", pos)
+        if U is not None:
+            return MSeq(list(a) + list(b), U)
         U = _common_algebra(a, b)
         if U is not None:
             return _matalg().cat(a, b, U)
@@ -7849,18 +7865,18 @@ def _set_sides(a, b, op, pos, message):
 def _over(t, op, a, b, A, w, pos, mode="any"):
     """t, the result of a set operation on a and b, over the universe they meet in: that of the element w when a was put
     into it (A is another set), else as _set_result has it, an empty t standing for w's."""
+    U = _points_pair(a, b, op, pos)
+    if U is not None:
+        t.universe = U
+        return t
     if w is not None and A is not a:
         return _more().over(t, w, a, b)
     t = _set_result(t, op, a, b, pos, "No valid universe containing all elements", mode=mode)
-    if _POINTS and t.universe is None:
-        t.universe = _points_space(a) or _points_space(b)
     return t if w is None else _more().sided(t, w)
 
 
 def _join(a, b, pos=None):
-    if _POINTS:
-        import _magma_curves
-        _magma_curves.together(a, b, "join", pos)
+    _points_pair(a, b, "join", pos)
     a, b, A, B, w = _set_operands("join", a, b, pos, "No valid universe containing all elements")
     k = _set_kind(a, b)
     return _over(MSet(_members(A, k) + _members(B, k), k), "join", a, b, A, w, pos)
@@ -7919,6 +7935,7 @@ def _multi_counts(a, b, count):
 def _meet(a, b, pos=None):
     if _MADE and (isinstance(a, _MADE) or isinstance(b, _MADE)):
         return _made().meet(a, b, pos)
+    _points_pair(a, b, "meet", pos)
     a, b, A, B, w = _set_operands("meet", a, b, pos, "No valid universe containing all elements")
     if a.kind == b.kind == "multi":
         r = _multi_counts(A, B, min)
@@ -7929,6 +7946,7 @@ def _meet(a, b, pos=None):
 
 
 def _diff(a, b, pos=None):
+    _points_pair(a, b, "diff", pos)
     a, b, A, B, w = _set_operands("diff", a, b, pos, "No valid universe containing all elements")
     if a.kind == b.kind == "multi":
         r = _multi_counts(A, B, lambda m, n: max(m - n, 0))
@@ -7939,9 +7957,7 @@ def _diff(a, b, pos=None):
 
 
 def _sdiff(a, b, pos=None):
-    if _POINTS:
-        import _magma_curves
-        _magma_curves.together(a, b, "sdiff", pos)
+    _points_pair(a, b, "sdiff", pos)
     a, b, A, B, w = _set_operands("sdiff", a, b, pos, "No valid universe containing all elements")
     k = _set_kind(a, b)
     if k == "multi":
@@ -15198,9 +15214,8 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
     errors if not."""
     _no_poly_seq(name, s, x)
     u = getattr(s, "universe", None)
-    if u is None and _POINTS and len(s):
-        e = next((y for y in _iter(s) if y is not _UNDEF), None)
-        u = e._magma_parent() if isinstance(e, _POINTS) else None
+    if u is None and _POINTS:
+        u = _points_space(s)
     if getattr(u, "_collects", False):
         try:
             return u._magma_coerce(x)
@@ -15551,7 +15566,7 @@ def _declared(s):
     if u is None and isinstance(getattr(s, "_inf", None), (_MPolyRingZQ, _MNumberField, _MOrder, _MOrderField)):
         return s._inf
     return u if u is not None and (_is_struct(u) or isinstance(
-        u, (_MFinField, _MResRing, _MFFPolyRing, _MMRing, _MVectorSpace, _MOrder, MSet, MSeq, MRange)) or _is_perm_group(u)) else None
+        u, (_MFinField, _MResRing, _MFFPolyRing, _MMRing, _MVectorSpace, _MOrder, MSet, MSeq, MRange)) or _is_perm_group(u) or getattr(u, "_collects", False)) else None
 
 
 def Explode(s):
@@ -15628,7 +15643,9 @@ def Eltseq(x):
 def Universe(s):
     if not isinstance(s, (MSet, MSeq, MRange)):
         raise _bad_types("Universe", (s,))
-    u = _fixed_universe(s) or _points_space(s)
+    u = _fixed_universe(s)
+    if u is None:
+        u = _points_space(s)
     if u is not None:
         return u
     w = _universe(s)
