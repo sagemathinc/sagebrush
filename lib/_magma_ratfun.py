@@ -377,21 +377,126 @@ def coerce_value(F, x):
     polynomial; TypeError for what has no place, ZeroDivisionError for the denominator 0."""
     if isinstance(x, _MFunRatElt):
         return _from_field(F, x)
-    if isinstance(x, (MSeq, MRange)):
-        if _m._more().size(x) == 2:
-            n, d = (_ring_coefficients(F, c) for c in x)
-            return _value(F, n, d)
-        _m._admit_poly_ranges(x)
-        cs = []
-        for c in x:
-            c = _ring_coefficients(F, c)
-            if len(c) > 1:
-                raise TypeError("no constant")
-            cs.append(c[0] if c else F._backend_ring.base_ring()(0))
-        while cs and not cs[-1]:
-            cs.pop()
-        return _value(F, cs)
+    if _is_sequence(x):
+        return _from_sequence(F, x)
     return _value(F, _ring_coefficients(F, x))
+
+
+def _is_sequence(x):
+    return isinstance(x, (MSeq, MRange)) and not isinstance(x, MTuple)
+
+
+def _admit_sequence(x):
+    """Refuse a sequence x whose coercion isn't settled: a range of one integer (Magma 2.18 takes [3..3] into Q(t) as
+    0 and stops with an internal error over Z), or a hole; at any depth, after a count of the entries."""
+    _m._admit_poly_ranges(x)
+    stack = [x]
+    while stack:
+        y = stack.pop()
+        if isinstance(y, MRange):
+            if y.size() == 1:
+                raise MagmaError("coercion of a range of one integer into a field of rational functions is not supported yet", "'!'")
+        else:
+            for c in y:
+                if c is _UNDEF:
+                    raise MagmaError("coercion of a sequence with undefined entries is not supported yet", "'!'")
+                if _is_sequence(c):
+                    stack.append(c)
+
+
+def _from_sequence(F, x):
+    _admit_sequence(x)
+    if (x.size() if isinstance(x, MRange) else len(x)) == 2:
+        a, b = x
+        if F._ground is _QQ:
+            # (two whole numbers, whatever ring they lie in, are a rational number: only else elements of Q[t])
+            try:
+                return _constant_value(F, _whole_quotient(a, b))
+            except (TypeError, ZeroDivisionError):
+                pass
+        n, d = _entry(F, a), _entry(F, b)
+        return _value(F, n, d)
+    return _value(F, _stripped([_constant_entry(F, c, x) for c in x]))
+
+
+class _Whole:
+    """What _constant_entry asks of a field, for the ring of integers."""
+    _ground, _char = _ZZ, 0
+
+
+class _Rationals:
+    """The same for the rational numbers."""
+    _ground, _char = _QQ, 0
+
+
+def _stripped(cs):
+    while cs and not cs[-1]:
+        cs.pop()
+    return cs
+
+
+def _entry(F, x):
+    """An entry x of a sequence of two, as an element of F's polynomial ring: its coefficients."""
+    if _is_sequence(x):
+        return _stripped([_constant_entry(F, c, x) for c in x])
+    cs = _ring_coefficients(F, x)
+    if F._ground is _ZZ and any(_Fraction(c).denominator != 1 for c in cs):
+        raise TypeError("not integral")  # (Z(t)!(1/2) is there, but Z[t] has no 1/2)
+    return cs
+
+
+def _constant_entry(F, x, s):
+    """An entry x of the sequence s as a coefficient, an element of the ring behind F: a sequence again as that ring
+    takes it.  Over Z and Q a sequence of one is its entry, over Q one of two integers a quotient; over GF(p) one of
+    an integer or of an element of GF(p) is its entry, and one of no integers or no elements of GF(p) is 0."""
+    if not _is_sequence(x):
+        cs = _entry(F, x)
+        if len(cs) > 1:
+            raise TypeError("no constant")
+        return cs[0] if cs else F._ground.K(0) if F._char else _m._Rational(0)
+    if isinstance(x, MRange):
+        raise TypeError("a range")
+    if F._char:
+        u = _m._universe(x)
+        if u is None and isinstance(getattr(x, "universe", None), _MFinField):
+            u = ("struct", x.universe)
+        if u is None:
+            if len(x) or all(_m._universe(y) is None for y in s if _is_sequence(y)):
+                raise TypeError("no universe")
+            return F._ground.K(0)
+        R = u[1]
+        if u[0] != "struct":
+            R = _scalar_ring(R) if type(R) is int or _is_ff(R) else None
+        if len(x) > 1 or not (R is _ZZ or isinstance(R, _MFinField) and R.p == F._char and R.n == 1):
+            raise TypeError("no element of the prime field")
+        return _constant_entry(F, x[0], x) if len(x) else F._ground.K(0)
+    if len(x) == 1:
+        return _constant_entry(F, x[0], x)
+    if len(x) != 2 or F._ground is _ZZ:
+        raise TypeError("no number")
+    try:
+        return _whole_quotient(*x)
+    except ZeroDivisionError:
+        raise TypeError("no number")
+
+
+def _whole_quotient(a, b):
+    """a/b for two entries that are whole numbers by value; TypeError otherwise."""
+    a, b = _whole_number(a), _whole_number(b)
+    if not b:
+        raise ZeroDivisionError
+    return _m._Rational(a) / _m._Rational(b)
+
+
+def _whole_number(x):
+    if _is_sequence(x):
+        if isinstance(x, MRange) or len(x) != 1:
+            raise TypeError("no number")
+        return _whole_number(x[0])
+    cs = _entry(_Whole, x)
+    if len(cs) > 1:
+        raise TypeError("no number")
+    return int(cs[0]) if cs else 0
 
 
 def _from_field(F, x):
@@ -966,8 +1071,20 @@ def _lies_in(j, k):
 
 
 def _put(R, x):
-    """The scalar x in the ring R by value; _Absent or _NoUniverse where it doesn't go in."""
+    """x in the ring R by value; _Absent or _NoUniverse where it doesn't go in."""
     k = _kind(R)
+    if _is_sequence(x):
+        try:
+            return _by_bang(R, x)
+        except (TypeError, ValueError, ZeroDivisionError, MagmaError) as e:
+            _propagate(e)
+        if k is not None and k[0] == 1:
+            # (what a ring of polynomials doesn't take goes through its ring of coefficients)
+            try:
+                return _put_polynomial(R, k, _by_bang(k[1], x))
+            except (TypeError, ValueError, ZeroDivisionError, MagmaError) as e:
+                _propagate(e)
+        raise _NoUniverse
     if isinstance(x, _MFunRatElt):
         # (a constant counts as such everywhere, a polynomial in its own ring only)
         y = _plain(x)
@@ -990,6 +1107,54 @@ def _put(R, x):
     if _lies_in(j, k) or _lies_in(k, j):
         raise _Absent
     raise _NoUniverse
+
+
+def _propagate(e):
+    """Raise e again if it is a refusal, or a want of memory, and no answer about the value."""
+    if hasattr(e, "need_bytes") or isinstance(e, _m._Refusal) or "not supported yet" in str(e):
+        raise e
+
+
+def _by_bang(R, x):
+    """R!x, as an element of a collection over R is looked up: any sequence in place of an element, and any x in an
+    indexed set."""
+    if _is_sequence(x):
+        _admit_sequence(x)
+    k = _kind(R)
+    if k is None:
+        if _is_sequence(x) and isinstance(R, (_m._MResRing, _m.RealField_)):
+            raise TypeError("no element of the ring")
+        raise MagmaError("looking up this value among these elements is not supported yet", "'in'", True)
+    if k[0] == 2:
+        return _MFunRatElt(R, coerce_value(R, x))
+    try:
+        return _m._coerce(R, x)
+    except (TypeError, ValueError, ZeroDivisionError, MagmaError) as e:
+        _propagate(e)
+        if k[0] == 0 and not isinstance(R, _MFinField) and _is_sequence(x):
+            # (entries that are sequences themselves, [[1], [2]])
+            try:
+                c = _Fraction(_constant_entry(_Rationals if R is _QQ else _Whole, x, None))
+                return int(c) if R is _ZZ else _m._qelt(c)
+            except (TypeError, ZeroDivisionError):
+                pass
+        raise e
+
+
+def _bang_words(R, x, e):
+    """What Index says in an indexed set over R where R!x fails with e: the first line of the words of !."""
+    if isinstance(e, ZeroDivisionError):
+        return "Division by zero"
+    k = _kind(R)
+    if k[0] == 1 and _is_sequence(x):
+        # (Magma names the last entry that isn't a coefficient)
+        for i in range(len(x), 0, -1):
+            try:
+                _m._coerce(k[1], x[i - 1])
+            except (TypeError, ValueError, ZeroDivisionError, MagmaError):
+                return "Cannot coerce sequence element %d into the coefficient ring" % i
+    words = str(e).split("\n")[0] if isinstance(e, MagmaError) else ""
+    return words if k[0] == 2 and words or k[1] is _QQ and k[0] == 0 and _is_sequence(x) and words else "Illegal coercion"
 
 
 def _put_polynomial(R, k, x):
@@ -1091,10 +1256,22 @@ def index(name, s, x):
     u = _m._universe(s, True)
     if u is None:
         return 0
-    try:
-        y = _place(u, x)
-    except (_Absent, _NoUniverse):
-        raise cannot
+    R = None
+    if isinstance(s, MSet):
+        R = u[1] if u[0] == "struct" else None if isinstance(u[1], (MTuple, MSeq, MRange, MSet, bool, str)) else _scalar_ring(u[1])
+    if _kind(R) is not None:
+        # (an indexed set takes x by !, and says why it can't)
+        try:
+            y = _by_bang(R, x)
+        except (TypeError, ValueError, ZeroDivisionError, MagmaError) as e:
+            _propagate(e)
+            words = _bang_words(R, x, e)
+            raise MagmaError(words, "'%s'" % name, words.startswith("Cannot"), _m._located(name))
+    else:
+        try:
+            y = _place(u, x)
+        except (_Absent, _NoUniverse):
+            raise cannot
     if isinstance(s, MRange):
         return (y - s.a) // s.c + 1 if _m._in_range(y, s) else 0
     for k, z in enumerate(s if isinstance(s, MSeq) else _m._iter(s)):
