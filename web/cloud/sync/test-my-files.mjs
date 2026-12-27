@@ -1597,8 +1597,11 @@ try {
     const back62 = [await at62(g), await at62(a)];
     ok(back62.every((x) => J(x.here) === J(under("/w62b"))) && (await a.ev(`get("/w62b/in/n.ipynb")`))?.cells?.join() === "1 + 1" && (await a.ev(`get("/w62b/x.txt")`)) === "x", "62: …put back here: there again too, with all that was in it", back62);
     // (a file typed in as the folder goes, and a file somebody made in it here: both stay, with their folder)
+    // (made while it hasn't heard of the other name: it may sync by itself)
+    await offline(g, true); await g.until(`navigator.onLine === false`);
     await a.ev(`ws.rename("/w62b", "/w62c").then(() => true)`); await trySend(a);
-    await g.ev(`put("/w62b/mine.txt", "made here").then(() => true)`); await trySend(g); await trySend(a);
+    await g.ev(`put("/w62b/mine.txt", "made here").then(() => true)`);
+    await offline(g, false); await g.until(`navigator.onLine === true`); await trySend(g); await trySend(a);
     const kept62 = [await at62(g), await at62(a)];
     ok(kept62.every((x) => J(x.here) === J(["/w62b/", "/w62b/mine.txt", ...under("/w62c")].sort())), "62: …renamed there as a file is made in it here: that file stays, the others are at the new name", kept62);
     await a.ev(`Promise.all([ws.remove("/w62b"), ws.remove("/w62c")]).then(() => true)`); await trySend(a); await trySend(g);
@@ -1632,8 +1635,9 @@ try {
     // (a file written here once the sync has listed it, and one written as the folder goes: kept, with what was written)
     for (const [k, when] of [["h", "stat"], ["i", "remove"]]) {
       await a.ev(`(async () => { await put("/w62${k}/x.txt", "x"); await put("/w62${k}/y.txt", "y"); })()`); await trySend(a); await trySend(g);
-      await a.ev(`ws.remove("/w62${k}").then(() => true)`); await trySend(a);
-      await g.ev(`(() => { const was = ws.${when}; ws.${when} = async function (p, ...x) { if (p === "/w62${k}") { delete ws.${when}; await put("/w62${k}/x.txt", "typed here"); globalThis.typed62 = "${k}"; } return was.call(ws, p, ...x); }; return true; })()`); await trySend(g);
+      // (there before it is told: it may sync by itself)
+      await g.ev(`(() => { const was = ws.${when}; ws.${when} = async function (p, ...x) { if (p === "/w62${k}") { delete ws.${when}; await put("/w62${k}/x.txt", "typed here"); globalThis.typed62 = "${k}"; } return was.call(ws, p, ...x); }; return true; })()`);
+      await a.ev(`ws.remove("/w62${k}").then(() => true)`); await trySend(a); await trySend(g);
       const typed = [await g.ev(`get("/w62${k}/x.txt")`), await g.ev("globalThis.typed62"), (await at62(g)).trash.includes(`/w62${k}/`)];
       ok(J(typed) === J(["typed here", k, false]), `62: …a file in it written here ${when === "stat" ? "after the sync has listed it" : "as the folder goes"}: kept as written`, typed);
       await trySend(g); await trySend(a);
