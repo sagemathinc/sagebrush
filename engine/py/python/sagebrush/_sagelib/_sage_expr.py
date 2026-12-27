@@ -733,6 +733,33 @@ def _negative_multiple(x):
     return op[0] == "mul" and any(a[:2] == "n-" for a in op[1:])
 
 
+def _outer_first(e, rules):
+    """e with rules replaced for whole expressions: one that has another rule's expression inside goes first (the values
+    are made that way, from the innermost out)."""
+    return _one("subs", e._s, *[t for k, v in rules.items() for t in (k._s, _expr(v)._s)]) if rules else e
+
+
+def _inner_first(pairs):
+    """The rules of a substitution without those for an expression that another of them changes: x -> 2 makes x^2 4,
+    and a rule for x^2 has nothing left to replace, in whichever order they are given."""
+    rules = dict(zip(pairs[0::2], pairs[1::2]))
+    out = []
+    for k, v in zip(pairs[0::2], pairs[1::2]):
+        if k[:1] != "s":
+            # (its operands and theirs, each written in braces)
+            inner, open_ = set(), []
+            for i, c in enumerate(k):
+                if c == "{":
+                    open_.append(i + 1)
+                elif c == "}" and open_:
+                    inner.add(k[open_.pop():i])
+            inner = [t for t in inner if t in rules and t != k]
+            if inner and _one("subs", k, *[u for t in inner for u in (t, rules[t])])._s != k:
+                continue
+        out.extend((k, v))
+    return out
+
+
 def _whole_keys(e, pairs):
     """The pairs of a substitution in e with, for a key such as x^2, the same
     key as e writes it, x^2.0, and the other way round."""
@@ -1907,6 +1934,12 @@ class Expression:
                 if kind in ("<=", ">=") and (a - b).is_zero():
                     # (equal sides: x^0.5 <= sqrt(x))
                     return True
+                if "F3:abs" in a._s or "F3:abs" in b._s:
+                    # (abs(x) >= 0 for every number x, by the form of the difference)
+                    d, strict = _positive_form(kind, a, b)
+                    d = _exact_values(d)
+                    if d is not None and (_is_positive if strict else _is_nonneg)(d):
+                        return True
                 if _ASSUMPTIONS:
                     for r in _ASSUMPTIONS:
                         if _assumed_relation(r, self):
@@ -2041,6 +2074,8 @@ class Expression:
 
     def _latex_(self):
         t = _call("latex", self._s)[0].replace(_BESSEL_I, "bessel_I")
+        if "{\\rm " in t and "F9:" in self._s:
+            t = _latex_parts(t)
         if not _LATEX_NAMES:
             return t
         new = {}
@@ -2256,6 +2291,8 @@ class Expression:
 
             sage: SR(3).is_integer(), (x + 1).is_integer()
             (True, False)
+            sage: (log(4)/log(2)).is_integer(), (log(3)/log(2)).is_integer()
+            (True, False)
             sage: w = SR.var('w', domain='integer'); w.is_integer(), (w^2 + 1).is_integer(), (w/2).is_integer()
             (True, True, False)
         """
@@ -2273,6 +2310,11 @@ class Expression:
         if self.is_numeric() or self.is_relational():
             return False
         op = self._op()
+        if "F3:log" in self._s and not self._names():
+            # (a constant that the logarithms' rules prove to be a rational number: log(4)/log(2))
+            q = _log_form(self, hashing=True)
+            if isinstance(q, tuple):
+                return isinstance(q[1], (int, _Fraction)) and _Fraction(q[1]).denominator == 1
         if op[0] == "pow":
             k = _py_number(op[2])
             return isinstance(k, int) and k >= 0 and Expression(op[1]).is_integer()
@@ -2383,6 +2425,11 @@ class Expression:
             sage: (1/x^2).subs({x^2: (1 + 1/cos(y) + I/sin(y) + 1/cos(z) + I/sin(z))^20 - 1})
             x^(-2)
 
+        A rule for a part of an expression comes before one for the whole::
+
+            sage: (x^2).subs({x: 2, x^2: 9}), sin(x).subs({sin(x): 5, x: 0}), (x^2).subs({x^2: 9})
+            (4, 0, 9)
+
         One name takes one value; the same value twice is accepted::
 
             sage: (x + y).subs({x: 1}, x=2)
@@ -2440,6 +2487,8 @@ class Expression:
         # its own, and only a value proved nonzero: the inverse isn't built
         # otherwise, so y.subs({x^2: 1e308}) and a huge replacement stay as
         # cheap as before, and an exact zero isn't inverted)
+        if len(pairs) > 2 and any(k[:1] != "s" for k in pairs[0::2]):
+            pairs = _inner_first(pairs)
         keys = set(pairs[0::2])
         extra = []
         for i in range(0, len(pairs), 2):
@@ -2816,7 +2865,7 @@ class Expression:
         for node in reversed(list(_subexpressions(self, "fun:arg"))):
             if node in rules:
                 continue
-            operand = node.operands()[0].subs(rules)
+            operand = _outer_first(node.operands()[0], rules)
             phases.append(operand._compile_numeric(names, env))
             name = "_phase%d" % len(phases)
             while name in names:
@@ -2825,7 +2874,7 @@ class Expression:
             names.append(name)
         if not phases:
             return self._compile_numeric(names, env)
-        evaluate = self.subs(rules)._compile_numeric(names, env)
+        evaluate = _outer_first(self, rules)._compile_numeric(names, env)
 
         def with_phases(z):
             values = [z]
@@ -3516,7 +3565,7 @@ class Expression:
         groups = {}
         order = []
         for t in self.operands():
-            n, d = t.numerator_denominator()
+            n, d = t.numerator_denominator(normalize=False)
             k = repr(d)
             if k not in groups:
                 groups[k] = [d, []]
@@ -3531,35 +3580,41 @@ class Expression:
             out = out + (num if repr(d) == "1" else num / d)
         return out
 
-    def numerator(self):
-        """The numerator.
+    def numerator(self, normalize=True):
+        """The numerator, over one denominator (normalize=False: of the expression as it is written).
 
         EXAMPLES::
 
-            sage: ((x + 1)/(x - 1)).numerator()
-            x + 1
+            sage: ((x + 1)/(x - 1)).numerator(), SR(I/2).numerator()
+            (x + 1, I)
         """
-        return _one("numerator", self._s)
+        return self.numerator_denominator(normalize)[0]
 
-    def denominator(self):
-        """The denominator.
+    def denominator(self, normalize=True):
+        """The denominator, a sum's terms put over one (normalize=False: of the expression as it is written).
 
         EXAMPLES::
 
-            sage: ((x + 1)/(x - 1)).denominator()
-            x - 1
+            sage: ((x + 1)/(x - 1)).denominator(), SR(I/2).denominator()
+            (x - 1, 2)
         """
-        return _one("denominator", self._s)
+        return self.numerator_denominator(normalize)[1]
 
-    def numerator_denominator(self):
+    def numerator_denominator(self, normalize=True):
         """(numerator, denominator).
 
         EXAMPLES::
 
             sage: ((x + 1)/(x - 1)).numerator_denominator()
             (x + 1, x - 1)
+            sage: var('y'); (1/x + 1/y).numerator_denominator(), (x/2 + 1/3).numerator_denominator()
+            y
+            ((x + y, x*y), (3*x + 2, 6))
         """
-        return self.numerator(), self.denominator()
+        if not normalize or not self._names() and self.is_numeric() and self._s[:1] not in "nz" or self.is_relational():
+            return _one("numerator", self._s), _one("denominator", self._s)
+        n, d = _fraction_parts(self)
+        return n, d
 
     def degree(self, x):
         """The degree in x.
@@ -3612,11 +3667,22 @@ class Expression:
             sage: f = 3*x^2 + 2*x + 1
             sage: f.coefficient(x, 2), f.coefficient(x), f.coeff(x, 0)  # sagebrush only
             (3, 2, 1)
+            sage: (x*sin(x) + 3*x).coefficient(x), (1/x + x).coefficient(x, -1)
+            (sin(x) + 3, 1)
         """
         terms = self._algebraic_terms(x)
         if terms is not None:
             return next((c for c, k in terms if k.pyobject() == n), _expr(0))
-        return _one("coefficient", self._s, _var_name(x), str(int(n)))
+        if self.is_relational():
+            raise ValueError("a relation has no coefficients; take those of its sides")
+        k = _expr(n)
+        if (isinstance(x, str) or _expr(x).is_symbol()) and k._s[:1] == "n" and k.is_integer():
+            try:
+                return _one("coefficient", self._s, _var_name(x), str(int(k)))
+            except ValueError:
+                pass   # (no polynomial in x: x*sin(x), 1/x)
+        x = Expression(_sym_s(x)) if isinstance(x, str) else _expr(x)
+        return _cofactor(self.expand(), x, k)
 
     coeff = coefficient
 
@@ -3794,6 +3860,117 @@ class Expression:
 Expression.__module__ = "sage.symbolic.expression"
 Expression._defined_in = "_sage_expr"
 
+def _cofactor(e, x, k):
+    """The sum of the c with a term c*x^k in the expanded sum e, where x is any expression; c may have x inside a
+    function, as sin(x) in x*sin(x)."""
+    zero, out = _expr(0), _expr(0)
+    want = [t._s for t in x.operands()] if x._s[:1] == "M" and k._s == "n1/1;" else None
+    for t in e.operands() if e._s[:1] == "A" else [e]:
+        fs = t.operands() if t._s[:1] == "M" else [t]
+        if want is not None:
+            # (the coefficient of x*y in 2*x*y*z: its factors, each once)
+            rest = [f for f in fs if f._s not in want]
+            if len(rest) == len(fs) - len(want):
+                out = out + _product_of(rest)
+            continue
+        power, rest = zero, []
+        for f in fs:
+            op = f._op()
+            if f._s == x._s:
+                power = power + 1
+            elif op[0] == "pow" and op[1] == x._s:
+                power = power + Expression(op[2])
+            else:
+                rest.append(f)
+        if (power - k).is_trivial_zero():
+            out = out + _product_of(rest)
+    return out
+
+
+def _product_of(fs):
+    out = _expr(1)
+    for f in fs:
+        out = out * f
+    return out
+
+
+def _fraction_parts(e):
+    """(n, d) with e = n/d: the terms of a sum over one denominator, and no fractions among the coefficients of n and
+    d, factor by factor; what isn't a sum, a product or an integer power counts as one symbol."""
+    one = _expr(1)
+
+    def product(fs):
+        out = one
+        for f in fs:
+            out = out * f
+        # (2*(x + 1) is written 2*x + 2, as Sage's)
+        ops = out.operands() if out._s[:1] == "M" else ()
+        if len(ops) == 2 and any(_py_number(t._s) is not None for t in ops) and any(t._s[:1] == "A" for t in ops):
+            return out.expand()
+        return out
+
+    def ratio(a, b):
+        # (a, b) without the common factor of their numbers
+        p, q = (abs(int(_Fraction(_leading(t)))) for t in (a, b))
+        g = _m.gcd(p, q)
+        return (a, b) if g in (0, 1) else (product([a, _expr(_Fraction(1, g))]), product([b, _expr(_Fraction(1, g))]))
+
+    def parts(e):
+        s = e._s
+        if s[:1] in "nz":
+            m = _m.lcm(*[int(q) for q in _re.findall(r"/(\d+);", s)])
+            return (e, one) if m == 1 else (e * m, _expr(m))
+        op = e._op()
+        if op[0] == "mul":
+            both = [parts(t) for t in e.operands()]
+            return ratio(product([n for n, _ in both]), product([d for _, d in both]))
+        if op[0] == "pow" and _re.match(r"n-?\d+/1;$", op[2]):
+            k = _py_number(op[2])
+            n, d = parts(Expression(op[1]))
+            return (n ** k, d ** k) if k > 0 else (d ** -k, n ** -k)
+        if op[0] == "pow" and op[1] != "ce" and (op[2][:2] == "n-" or _negative_multiple(Expression(op[2]))):
+            return one, Expression(op[1]) ** -Expression(op[2])
+        if op[0] != "add":
+            return e, one
+        both = [parts(t) for t in e.operands()]
+        if any(d._names() or _py_number(d._s) is None for _, d in both):
+            r = e.simplify_rational()
+            if r._op()[0] != "add":
+                return parts(r)
+            raw = _one("numerator", r._s), _one("denominator", r._s)
+            if raw[1]._s != one._s:
+                return parts(raw[0] / raw[1])
+            # (a denominator that isn't rational, sqrt(x) or x^y)
+            ds = []
+            for _, d in both:
+                if d._s != one._s and not any(d._s == t._s for t in ds):
+                    ds.append(d)
+            out = _expr(0)
+            for n, d in both:
+                out = out + product([n] + [t for t in ds if t._s != d._s])
+            return ratio(out, product(ds))
+        m = _m.lcm(*[int(_py_number(d._s)) for _, d in both])
+        if m == 1:
+            return e, one
+        out = _expr(0)
+        for n, d in both:
+            out = out + product([n, _expr(m // int(_py_number(d._s)))])
+        return out, _expr(m)
+
+    return parts(e)
+
+
+def _leading(e):
+    """The greatest integer that divides the coefficients of e, as a rational number, 1 if they aren't all integers."""
+    for t in e.operands() if e._s[:1] == "M" else [e]:
+        if t._s[:1] in "nz":
+            qs = [_Fraction(q) for q in _re.findall(r"-?\d+/\d+", t._s)]
+            return _m.gcd(*[q.numerator for q in qs]) if all(q.denominator == 1 for q in qs) else 1
+    if e._s[:1] == "A":
+        return _m.gcd(*[int(_leading(t)) for t in e.operands()])
+    return 1
+
+
 def _known_sign(b):
     """What the assumptions give of the base b of a power: "+", "-", "*" (real) or "?"."""
     if _is_nonneg(b) or bool(b >= 0):
@@ -3970,12 +4147,57 @@ def _diff_steps(r, name, k):
     for _ in range(k):
         if r.is_trivial_zero():
             break
-        r = _one("diff", r._s, name, "1")
-        if ":conjugate1{" in r._s:
-            real = {v for v in r.variables() if _assumed_real(str(v))}
-            if real:
-                r = r.subs({Expression("F9:conjugate1{%s}" % v._s): v for v in real})
+        r = _diff_real(r, name)
     return r
+
+
+def _latex_parts(t):
+    """The LaTeX t with real parts, imaginary parts and conjugates in their usual signs."""
+    signs = {"real_part": "\\Re \\left( %s \\right)", "imag_part": "\\Im \\left( %s \\right)", "conjugate": "\\overline{%s}"}
+    while True:
+        # (the last one first: nothing of its kind is inside it)
+        found = [m for m in _re.finditer(r"\{\\rm (real_part|imag_part|conjugate)\}\\left\(", t)]
+        if not found:
+            return t
+        m = found[-1]
+        depth, i = 1, m.end()
+        for e in _re.finditer(r"\\left(?![a-z])|\\right(?![a-z])", t[i:]):
+            depth += 1 if e[0] == "\\left" else -1
+            if depth == 0:
+                break
+        else:
+            return t
+        t = t[:m.start()] + signs[m[1]] % t[i:i + e.start()] + t[i + e.end() + 1:]
+
+
+def _diff_real(r, name):
+    """The derivative of r in the variable name, where abs(u) has the derivative u*u'/abs(u) and conjugate(u) is u for
+    each u that is known to be real."""
+    rules, back, inner = {}, {}, []
+    for t in [t for f in ("fun:abs", "fun:conjugate") for t in _subexpressions(r, f)]:
+        u = Expression(t._op()[1])
+        if name not in u._names() or not (_is_real(u) or u.is_symbol() and _assumed_real(str(u))):
+            continue
+        if t._op()[0] == "fun:conjugate":
+            r = r.subs({t: u})
+        elif not any(t._s in o._s for o in rules):   # (inside another one: its turn comes with that one's u)
+            w = "_abs%d" % len(rules)
+            while w in r._s:
+                w += "_"
+            w = Expression(_sym_s(w))
+            rules[t], back[w] = w, t
+            inner.append((w, u))
+    r = r.subs(rules) if rules else r
+    out = _one("diff", r._s, name, "1")
+    for w, u in inner:
+        out = out + _one("diff", r._s, str(w), "1") * u * _diff_real(u, name) / w
+    for w, u in inner:
+        for t in _subexpressions(out, "pow"):
+            k = _py_number(t._op()[2])
+            if t._op()[1] == w._s and isinstance(k, int) and abs(k) > 1:
+                odd = k % 2 if k > 0 else -(k % 2)
+                out = out.subs({t: u ** (k - odd) * w ** odd})
+    return out.subs(back) if back else out
 
 
 def _limit_of(f, v, a, d):
@@ -5446,6 +5668,31 @@ def _iv_pow(a, n):
     return (0, False, up[0] ** n if up[0] != _INF else _INF, up[1])
 
 
+def _iv_abs(a):
+    """The sizes of the numbers of a."""
+    lo, lo_o, hi, hi_o = a
+    if lo >= 0:
+        return a
+    if hi <= 0:
+        return (-hi, hi_o, -lo, lo_o)
+    up = max((-lo, not lo_o), (hi, not hi_o))
+    return (0, False, up[0], not up[1])
+
+
+def _iv_reciprocal(a):
+    """1/a for the numbers of a other than 0, None if they lie on both sides of 0."""
+    lo, lo_o, hi, hi_o = a
+    if lo < 0 < hi:
+        return None
+    if hi <= 0 and lo < 0:
+        w = _iv_reciprocal((-hi, hi_o, -lo, lo_o))
+        return (-w[2], w[3], -w[0], w[1])
+    if hi == 0:
+        return None   # (only 0)
+    low = (0, True) if hi == _INF else (1 / _Fraction(hi), hi_o)
+    return low + ((_INF, True) if lo == 0 else (1 / _Fraction(lo), lo_o))
+
+
 def _var_boxes():
     """{variable name: interval} from the assumptions in one variable and
     the features (integrality isn't used, as Sage's backend doesn't: assume(n,
@@ -5511,9 +5758,13 @@ def _interval(e, boxes, depth=0):
             # (a positive constant to a real power: e^x > 0)
             return None if _interval(Expression(op[2]), boxes, depth + 1) is None else (0, True, _INF, True)
         n = _py_number(op[2])
-        if isinstance(n, int) and n > 0:
-            i = _interval(Expression(op[1]), boxes, depth + 1)
-            return None if i is None else _iv_pow(i, n)
+        if isinstance(n, int) and n != 0:
+            i = _interval(b, boxes, depth + 1)
+            if i is None or n > 0:
+                return None if i is None else _iv_pow(i, n)
+            # (where 1/b^k has a value; an even power of a real number is positive on both sides of 0)
+            w = _iv_reciprocal(_iv_pow(i, -n))
+            return w if w is not None or n % 2 else (0, True, _INF, True)
         if isinstance(n, (int, _Fraction)):
             # (another exponent: only the sign, from a positive base)
             i = _interval(Expression(op[1]), boxes, depth + 1)
@@ -5523,6 +5774,16 @@ def _interval(e, boxes, depth=0):
     if k == "fun:exp":
         i = _interval(Expression(op[1]), boxes, depth + 1)
         return None if i is None else (0, True, _INF, True)
+    if k in ("fun:abs", "fun:log", "fun:sin", "fun:cos", "fun:cosh", "fun:tanh") and len(op) == 2:
+        i = _interval(Expression(op[1]), boxes, depth + 1)
+        if i is None:
+            return None
+        if k == "fun:log":
+            # (real for a positive number only, and above or below 0 as that is above or below 1)
+            if i[0] >= 1:
+                return (0, i[0] > 1 or i[1], _INF, True)
+            return (-_INF, True, 0, i[2] < 1 or i[3]) if i[2] <= 1 and (i[0] > 0 or i[0] == 0 and i[1]) else None
+        return {"fun:abs": _iv_abs(i), "fun:cosh": (1, False, _INF, True), "fun:tanh": (-1, True, 1, True)}.get(k, (-1, False, 1, False))
     return None
 
 
@@ -6307,7 +6568,7 @@ def _is_nonneg(e, sage=False):
     if t == "pow":
         b, x = e.operands()
         # (and an even root of such: 1 + sqrt(u^2) is positive)
-        return (_is_even_expr(x) and _is_real(b, sage)) or _even_root_real(b, x, sage)
+        return (_is_even_expr(x) and _is_real(b, sage)) or _even_root_real(b, x, sage) or not sage and x._s[:1] == "n" and x._s[:2] != "n-" and _is_nonneg(b, sage)
     return t == "fun:abs"
 
 
@@ -8635,12 +8896,18 @@ def _sum_closed(f, v, a, b):
     if q is not None:
         fa = f.subs({v: a})
         if inf:
-            try:
-                ok = abs(complex(q.n())) < 1
-            except Exception:
-                ok = True   # symbolic ratio: as Sage under assume(abs(q) < 1)
-            if not ok:
-                raise ValueError("Sum is divergent.")
+            # (a ratio with variables: as Sage under assume(abs(q) < 1), unless the assumptions show it to be 1 or
+            # more, which _sage_sumrange has refused by now)
+            if not q._names():
+                from _sage_sumrange import size_against_one
+                side = size_against_one(q)
+                if side is None:
+                    size = abs(complex(q.n()))
+                    if abs(size - 1) < 1e-9:
+                        raise NotImplementedError("the ratio %s of the terms is too close to 1 in size to tell whether the sum converges" % q)
+                    side = 1 if size > 1 else -1
+                if side >= 0:
+                    raise ValueError("Sum is divergent.")
             return (fa / (1 - q)).simplify_rational() if q._names() else fa / (1 - q)
         return ((fa * (q ** (b - a + 1) - 1)) / (q - 1)).simplify_rational()
     if inf and str(a) in ("0", "1"):
@@ -8715,7 +8982,7 @@ def _sum_binomial(f, v, a, b):
     r = _geom_ratio(q, v)
     r = (q.subs({v: v + 1}) / q if r is None else r).simplify_rational()
     if vn not in r._names():
-        A, B = r.numerator(), r.denominator()
+        A, B = r.numerator(normalize=False), r.denominator(normalize=False)
         q0 = q.subs({v: 0})
         if not B._names():
             return q0 * (r + 1) ** n
@@ -8725,8 +8992,8 @@ def _sum_binomial(f, v, a, b):
         # B^n is not a factor of q0: keep (r + 1)^n only when the k = 1
         # term already divides by B (x^k/y^k), so no domain is lost
         q1 = q.subs({v: 1}).simplify_rational()
-        t = (q1.denominator() / B).simplify_rational()
-        if not t.denominator()._names():
+        t = (q1.denominator(normalize=False) / B).simplify_rational()
+        if not t.denominator(normalize=False)._names():
             return q0 * ((A + B) / B) ** n
     return None
 
@@ -8748,6 +9015,9 @@ def _sum_special(f, v, a):
                     divergent = True
                 elif s_.is_numeric() and not bool(s_ > 1):
                     return None
+                elif s_._names() and _ASSUMPTIONS and _at_most_one(s_):
+                    # (assume(x == 2); sum(k^x, k, 1, oo) was zeta(-x), 0 there)
+                    divergent = True
                 else:
                     return _sa.zeta(s_)
         except Exception:
@@ -8762,6 +9032,19 @@ def _sum_special(f, v, a):
             if vn not in xk._names():
                 return f.subs({v: 0}) * _sa.exp(xk)
     return None
+
+
+def _at_most_one(s):
+    """Whether the assumptions show that s is a real number <= 1, where the sum of 1/k^s diverges."""
+    equations = [(r.lhs(), r.rhs()) for r in _ASSUMPTIONS if isinstance(r, Expression) and r._op()[0] == "rel:Eq"]
+    if equations:
+        try:
+            values = [s.subs(w) for w in _solved_assumptions(equations, "") if w]
+            if values and all(not t._names() and _const_sign(t - 1) in (-1, 0) for t in values):
+                return True
+        except (ArithmeticError, RuntimeError, TypeError, ValueError, NotImplementedError):
+            pass
+    return _implied("<=", s - 1) is True
 
 
 def _sign_power(f, v, other_powers=False):
@@ -8824,7 +9107,7 @@ def _sum_signed_rational(f, v, a):
                 if rt.is_trivial_zero():
                     return _expr(0)
                 raise ValueError("Sum is divergent.")
-            num, den = rt.numerator(), rt.denominator()
+            num, den = rt.numerator(normalize=False), rt.denominator(normalize=False)
             if num.is_polynomial(v) and den.is_polynomial(v) and num.degree(v) >= den.degree(v):
                 raise NotImplementedError("the sum of an alternating series with a polynomial part is not available in sagebrush yet")
     if sp is None:
@@ -8833,7 +9116,7 @@ def _sum_signed_rational(f, v, a):
     # (over a common denominator: a sum such as 1/k + 1/(k*(k + 1)) is its
     # own numerator, with no denominator, and left this path: XE16)
     rt = r.simplify_rational()
-    num, den = rt.numerator(), rt.denominator()
+    num, den = rt.numerator(normalize=False), rt.denominator(normalize=False)
     if not (num.is_polynomial(v) and den.is_polynomial(v)):
         return None
     if vn not in den._names() and (s == 1 or vn not in num._names()):
@@ -9175,7 +9458,7 @@ def _ring_fraction(P, x):
     if type(P).__name__ == "PolynomialRing_padic_" or P.characteristic() and not P.is_integral_domain():
         raise TypeError(refused)  # (over Z/nZ and the p-adics nothing cancels, as in Sage)
     x = x.simplify_rational()  # (t + 1/t^2 over one denominator, (t^2 - 1)/(t - 1) a polynomial)
-    n, d = element(x.numerator()), element(x.denominator())
+    n, d = element(x.numerator(normalize=False)), element(x.denominator(normalize=False))
     if n is None or d is None:
         if P.base_ring() in (sa.AA, sa.QQbar):
             raise ValueError(refused)  # (sin(t) is not algebraic)
@@ -9805,6 +10088,7 @@ def solve(f, *args, **kw):
         # solution, solve(x^5 - x + 1 == 0, x) is [])
         from _sage_expr_more import _explicit_solutions
         return _explicit_solutions(f, args, kw)
+    members = kw.pop("_members", False)   # (each family x == a + b*I*z1 as its real member, if x is assumed real)
     alg = kw.pop("algorithm", None)
     if kw.pop("to_poly_solve", None) == "force":
         alg = None
@@ -9838,6 +10122,11 @@ def solve(f, *args, **kw):
         t = Expression(_sym_s(name))
         r = solve(eq.subs({x: t}), t, **dict(kw, algorithm=alg))
         return _put_back(r, {t: x})
+    if "F3:abs" in eq._s and not kw.get("multiplicities"):
+        # (|u| == 0 only where u == 0, for complex numbers too)
+        z = _sage_expr_more._without_abs(eq)
+        if z is not None:
+            return solve(z == 0, x, **dict(kw, algorithm=alg, _members=members))
     if not kw.get("_raw"):
         for u, c in ((eq.lhs(), eq.rhs()), (eq.rhs(), eq.lhs())):
             if str(u) == str(x) and str(c) in ("+Infinity", "-Infinity"):
@@ -9914,6 +10203,8 @@ def solve(f, *args, **kw):
     finally:
         _ASSUMPTIONS[:] = saved
     if mine:
+        if members and _assumed_real(str(x)):
+            new = _sage_expr_more._real_members(new, x)
         new = _checked_roots(new, eq, x, mine)
     if mu and any(isinstance(s, Expression) and set(s._names()) & _FAMILY_INTEGERS for s, _ in new):
         # (a family's multiplicity is per member and isn't proved: refused,
@@ -10635,7 +10926,7 @@ def _at_values(t, values):
     if not terms:
         return t.subs(values)
     t = t.subs({u: w for u, w in values.items() if u not in terms})
-    return t.subs(terms) if len(terms) == len(values) else t.expand().subs(terms)
+    return _outer_first(t if len(terms) == len(values) else t.expand(), terms)
 
 
 def _reduced_powers(e):
@@ -10656,7 +10947,7 @@ def _reduced_powers(e):
                 rules[t] = parts[0]**power
                 continue
         todo.extend(parts)
-    return e.subs(rules) if rules else e
+    return _outer_first(e, rules)
 
 
 def _no_value(r, values):
@@ -12034,7 +12325,7 @@ def _laplace(f, t, s):
                     if str(ab[0]) != "0":
                         # (Sage's form: the shifted transform over its expanded denominator)
                         G = G.subs({S: S - ab[0]})
-                        G = G.numerator() / G.denominator().expand()
+                        G = G.numerator(normalize=False) / G.denominator(normalize=False).expand()
                     return e**ab[1] * G
             if kop[0] == "fun:heaviside":
                 ab = _lin_in(k.operands()[0], t)
@@ -12246,7 +12537,7 @@ def _ode_rescale(de, x):
         if all(t._s == square or (t._op()[0] == "mul" and square in t._op()[1:])
                for t in base.operands()):
             rules[power] = x * sum(t / x ** 2 for t in base.operands()).sqrt()
-    return de.subs(rules) if rules else de
+    return _outer_first(de, rules)
 
 
 class _LogArc:
@@ -12262,11 +12553,11 @@ class _LogArc:
         # Substitute the innermost arguments first. A simultaneous
         # substitution does not revisit the right hand sides.
         for arc in reversed(list(_subexpressions(self._expr, "fun:arcsinh"))):
-            u = arc.operands()[0].subs(rules)
+            u = _outer_first(arc.operands()[0], rules)
             rules[arc] = log(u + (1 + u ** 2).sqrt())
         if not rules:
             raise NotImplementedError("logarc currently supports arcsinh")
-        return _LogArc(self._expr.subs(rules))
+        return _LogArc(_outer_first(self._expr, rules))
 
     def sage(self):
         return self._expr

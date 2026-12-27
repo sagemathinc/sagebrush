@@ -942,14 +942,20 @@ def _ratio(f, v):
     shown to be 1 or more, else 0."""
     if not _names(f, v):
         return 1
+    from _sage_expr import _geom_ratio
     try:
-        q = (f.subs({v: v + 1}) / f).simplify_factorial().simplify_full()
+        q = _geom_ratio(f, v)   # ((-1)^k/x^k: the powers of -1 don't cancel below)
+        if q is None or q._names() and _has(q, v):
+            q = (f.subs({v: v + 1}) / f).simplify_factorial().simplify_full()
         if _has(q, v):
             q = q.limit(**{str(v): SR(oo)})
     except _NOT_KNOWN + (RuntimeError,):
         return 0
     if not q._names():
         return 1
+    side = _size_side(q)
+    if side is not None:
+        return -side
     p = 1 / q
     if (_holds(abs(q) < 1) or _holds(q < 1) and _holds(q > -1)
             or _holds(abs(p) > 1) or _holds(p > 1) or _holds(p < -1)):
@@ -958,6 +964,105 @@ def _ratio(f, v):
             or _holds(p > 0) and _holds(p < 1) or _holds(p < 0) and _holds(p > -1)):
         return -1
     return 0
+
+
+def _size_side(q):
+    """-1 if the assumptions show abs(q) < 1, 1 if they show abs(q) >= 1, None if neither: with the value of a
+    variable that is assumed equal to something, else from the bounds of the factors of q."""
+    from _sage_expr import _ASSUMPTIONS, _decide, _solved_assumptions
+    if not _ASSUMPTIONS:
+        return None
+    equations = [(r.lhs(), r.rhs()) for r in _ASSUMPTIONS if isinstance(r, type(q)) and r._op()[0] == "rel:Eq"]
+    if equations:
+        try:
+            values = [w for w in _solved_assumptions(equations, "") if w]
+            sizes = {size_against_one(q.subs(w)) for w in values}
+        except _NOT_KNOWN + (RuntimeError,):
+            sizes = set()
+        # (the same side for every solution of a^2 == 4)
+        if len(sizes) == 1 and None not in sizes:
+            return 1 if sizes.pop() >= 0 else -1
+    try:
+        lo, lo_open, hi, hi_open = _size_bounds(q)
+    except _NOT_KNOWN + (RuntimeError,):
+        return None
+    return -1 if hi < 1 or hi == 1 and hi_open else 1 if lo >= 1 else None
+
+
+def size_against_one(q):
+    """The sign of abs(q) - 1 for a constant q, or None if it isn't shown."""
+    from _sage_expr import _const_sign
+    if q._names():
+        return None
+    r = _rational(q)
+    if r is not None:
+        return (abs(r) > 1) - (abs(r) < 1)
+    try:
+        re, im = q.real(), q.imag()
+        if im.is_trivial_zero():
+            # (abs(q) of a real number: from its two differences, which may be exact where a square isn't)
+            above, below = _const_sign(q - 1), _const_sign(q + 1)
+            if above is not None and below is not None:
+                return 1 if above > 0 or below < 0 else 0 if not above or not below else -1
+        return _const_sign((re ** 2 + im ** 2).expand() - 1)
+    except _NOT_KNOWN + (RuntimeError,):
+        return None
+
+
+def _size_bounds(q):
+    """(lo, is lo excluded, hi, is hi excluded) for abs(q) under the assumptions."""
+    import _sage_expr as E
+    boxes = E._var_boxes()
+    anything = (0, False, E._INF, True)
+
+    def size(e):
+        r = _rational(e)
+        if r is not None:
+            r = abs(r)
+            r = E._Fraction(int(r.numerator()), int(r.denominator()))
+            return (r, False, r, False)
+        if not e._names():
+            lo, hi = _enclose(abs(e), PRECISIONS[0])
+            return tuple(t for v in (lo, hi) for t in (E._Fraction(int(v.numerator()), int(v.denominator())), False))
+        op = e.operator()
+        if op == _MUL:
+            out = size(e.operands()[0])
+            for t in e.operands()[1:]:
+                out = E._iv_mul(out, size(t))
+            return out
+        if op == _POW:
+            b, n = e.operands()
+            k = _number(n)
+            if k is not None and parent(k) is ZZ:
+                w = size(b)
+                w = E._iv_pow(w, abs(int(k)))
+                return w if k > 0 else E._iv_reciprocal(w)
+            if not b._names() and E._const_sign(b) == 1:
+                # (b^w is above or below 1 as w is above or below 0, for real w)
+                w, s = E._interval(n, boxes), E._const_sign(b - 1)
+                if w is not None and s is not None:
+                    up = s if w[0] > 0 or w[0] == 0 and w[1] else -s if w[2] < 0 or w[2] == 0 and w[3] else 0
+                    if up:
+                        return (1, True, E._INF, True) if up > 0 else (0, True, 1, True)
+            return anything
+        out = anything
+        w = E._interval(e, boxes)
+        if w is not None:
+            out = E._iv_meet(out, E._iv_abs(w))
+        for r in E._ASSUMPTIONS:
+            # (assumed of abs(e) itself)
+            if isinstance(r, type(e)) and r._op()[0][:4] == "rel:":
+                kind, a, b = E._relop(r._op()[0][4:]), r.lhs(), r.rhs()
+                if _name(b) == "abs":
+                    kind, a, b = E._FLIP[kind], b, a
+                c = _rational(b)
+                if _name(a) == "abs" and c is not None and (a.operands()[0] - e).is_trivial_zero():
+                    i = E._iv_of_kind(kind)
+                    if i is not None:
+                        c = E._Fraction(int(c.numerator()), int(c.denominator()))
+                        out = E._iv_meet(out, (i[0] + c, i[1], i[2] + c, i[3]))
+        return out
+    return size(q)
 
 
 # ------------------------------------------------------------- interface
