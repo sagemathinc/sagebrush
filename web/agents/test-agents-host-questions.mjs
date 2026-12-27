@@ -252,8 +252,18 @@ try {
   await click("#host-ask button");
   await until(`${drawer} && !!document.querySelector("#ask-drawer .ask-where")`, 5000);
   await ev(`(document.querySelector("#log").scrollTop = 0, true)`);
+  await ev(`(() => { let t0 = 0; new MutationObserver((l, o) => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains("turn") && !n.nextElementSibling && t0) { window.__anew = { ms: Math.round(performance.now() - t0), marked: n.classList.contains("ask-here") }; o.disconnect(); return; } }).observe(document.querySelector("#log"), { childList: true }); document.addEventListener("click", (e) => { if (e.target.closest?.(".ask-where")) t0 ||= performance.now(); }, true); return true; })()`);
   await click("#ask-drawer .ask-where");
-  ok("HQ-where", await seen(`(() => { const t = document.querySelector("#log .turn.ask-here"), l = document.querySelector("#log").getBoundingClientRect(); if (!t) return false; const r = t.getBoundingClientRect(); return t === [...document.querySelectorAll("#log .turn")].at(-1) && r.bottom <= l.bottom + 2 && r.bottom > l.top; })()`, 3000), "\"Show where it asked\" brings the log to that turn");
+  const marked = `(() => { const t = document.querySelector("#log .turn.ask-here"), l = document.querySelector("#log").getBoundingClientRect(); if (!t) return false; const r = t.getBoundingClientRect(); return t === [...document.querySelectorAll("#log .turn")].at(-1) && r.bottom <= l.bottom + 2 && r.bottom > l.top; })()`;
+  const looks = () => ev(`JSON.stringify([[...document.querySelectorAll("#log .turn")].map((t) => [t.className, Math.round(t.getBoundingClientRect().bottom)]), Math.round(document.querySelector("#log").getBoundingClientRect().bottom)])`);
+  ok("HQ-where", await seen(marked, 3000), "\"Show where it asked\" brings the log to that turn", await looks());
+  // (a turn that runs is drawn anew as more of it comes, and only then: the reply's first piece may have been drawn before
+  //  the click, so one more comes now. The first time counts, unless that was after the two seconds a mark lasts)
+  writeFileSync(`${process.env.STUB_HOLD}.more`, "and a little more ");
+  ok("HQ-where-stays", await seen(`!!window.__anew`, 8000) && await ev(`window.__anew.ms >= 2000 || window.__anew.marked`), "\u2026and it stays marked as that turn is drawn anew", await ev(`window.__anew`));
+  // (what an earlier mark had left of its two seconds doesn't shorten the next one)
+  const left = await ev(`(() => { const t = document.querySelector("#log .turn.ask-here") ?? [...document.querySelectorAll("#log .turn")].at(-1); t.style.animationDelay = "-1500ms"; document.querySelector("#ask-drawer .ask-where").click(); return document.querySelector("#log .turn.ask-here")?.getAnimations().map((a) => a.effect.getTiming().delay); })()`);
+  ok("HQ-where-again", left?.length === 1 && left[0] === 0, "…and asked again, it's marked for the full two seconds", left);
   // (the same in the Turns view)
   const viewed = (name) => ev(`(document.querySelector('.top [data-view="${name}"]').click(), true)`);
   await sleep(1700);
@@ -272,7 +282,7 @@ try {
   await until(`${drawer} && !!document.activeElement?.closest(${JSON.stringify(ask("q6"))})`, 3000);
   await enter();
   ok("HQ-steered", await seen(`[...document.querySelectorAll("#log .turn .inline-steer .tag.answers, #log .user .tag.answers")].some((e) => /Answers: Now or later\\?/.test(e.textContent))`, 8000) && given().filter((t) => /q6/.test(t)).length <= 1, "an answer while the turn runs goes to the agent, marked with its question", await ev(log));
-  rmSync(process.env.STUB_HOLD);
+  for (const f of ["", ".more"]) rmSync(process.env.STUB_HOLD + f);
   await until(`!/Working|Thinking…/.test(${log})`, 15000);
 
   // ---- what's written is never lost, and the caret stays where the person put it

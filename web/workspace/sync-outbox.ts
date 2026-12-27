@@ -28,7 +28,7 @@ import { entriesOf } from "./sync-rewrite";
 import { markerKey } from "./sync-replay";
 import { jsonTextSize } from "../notebook/stores.js";
 import { genKey, genPrefix, idbStore, cursorKey, trashTop } from "./sync-confirmed";
-import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pending, type Pin, noteSince, SINCE } from "./sync-pins";
+import { Fenced, RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pending, type Pin, noteSince, SINCE } from "./sync-pins";
 import { LedgerTx, isWire, queueObsolete, cleanObsoleteStep, hubOf } from "./sync-ledger";
 import { PROTO, PROTO_KEY, OLD_SYNC_HOOK, OldSyncError, detectOldSync } from "./sync-old";
 import type { Sealed } from "./sync-seal";
@@ -54,9 +54,7 @@ export const OUTBOX = {
  * generation, so nothing taken under an older one, mid-flight across the switch, is ever sent or changes
  * anything (the coordinator's (4)). */
 export type Lease = { ns: string; gen: number };
-export class Fenced extends Error {
-  constructor(lease: Lease) { super(`sync: the lease for ${lease.ns} (generation ${lease.gen}) is no longer current`); }
-}
+export { Fenced };
 const CURRENT = "sync:current";
 
 /** An op as the server takes it (design/sync-server.md §5.2's `ops` item). */

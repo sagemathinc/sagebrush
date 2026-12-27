@@ -15,7 +15,7 @@ const CLI = join(__dirname, "../src/cli.js");
 const MAGMA_JS = join(__dirname, "../src/magma.js");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const M = require(MAGMA_JS);
-const { magmaToPython, MagmaSyntaxError, TOO_DEEP, TOO_LONG, tooDeep, MAX_NESTING, MAX_PY_NEST, MAX_PY_BLOCKS, CHAIN_FLAT, MAX_OPS } = M;
+const { magmaToPython, MagmaSyntaxError, TOO_DEEP, TOO_LONG, tooDeep, MAX_NESTING, MAX_PY_NEST, MAX_PY_BLOCKS, CHAIN_FLAT, MAX_OPS, magmaIsIncomplete } = M;
 
 const deep = (open: string, close: string, n: number) => "x := " + open.repeat(n) + "1" + close.repeat(n) + ";";
 const ifs = (n: number, inner = "x := 1;") => "if true then\n".repeat(n) + inner + "\n" + "end if;\n".repeat(n);
@@ -139,6 +139,47 @@ test("nested for loops: 89 levels (87 in a function) are translated and 100 refu
   const inside = (n: number) => `function F()\n${fors(n)}return 0;\nend function;\nF();\n`;
   for (const stack of [undefined, 250]) {
     assert.deepEqual(translate([fors(89), inside(87), fors(100), inside(100)], stack), ["py", "py", "refused", "refused"], `stack ${stack}`);
+  }
+});
+
+// (a stack that runs out before the nesting bound is reached: refused in the same words, and the session's or the
+// file's other statements are as they were)
+test("a stack too small for 100 levels: the statement is refused, never an escaped RangeError", () => {
+  const fors = "for i in [1] do\n".repeat(100) + "print i;\n" + "end for;\n".repeat(100);
+  const srcs = [deep("(", ")", 100), deep("-(", ")", 100), fors, `function F()\n${fors}return 0;\nend function;\nF();\n`];
+  for (const stack of [220, 200, 170]) assert.deepEqual(translate(srcs, stack), srcs.map(() => "refused"), `stack ${stack}`);
+});
+
+// (a refused statement goes whole: nothing of it runs or is bound, and what stands before and after it is as without it)
+test("a statement refused for its depth is dropped to its own semicolon, on whatever line, with what it binds, at a small stack too", () => {
+  const script = String.raw`
+    const { magmaToPython, MagmaSession } = require(process.argv[1]);
+    const plain = (p) => p.replace(/_m\._source\(.*\)\n/, "").replace(/_(m[a-z]*)\d+/g, "_$1N");
+    const run = (src) => { const session = new MagmaSession(); return [plain(magmaToPython(src, "t.m", { recover: "session", session })), [...session.bindings].sort()]; };
+    const head = "h := 3;\nfunction g(u) return u; end function;\n", tail = "\nt := 5;\nfunction f(a) loc := a; return loc; end function;\nprint f(t);";
+    const inside = (k) => "\nfunction()\nz := 7;\nreturn " + "(".repeat(k) + "z" + ")".repeat(k) + ";\nend function";
+    const srcs = ["x := " + "(".repeat(100) + "\n42\n" + ")".repeat(100) + ";", "x := " + "(".repeat(44) + inside(10) + ")".repeat(44) + ";",
+      "x := " + "[".repeat(99) + inside(1) + "]".repeat(99) + ";", "if true then\nw := 1;\nx := " + "-(".repeat(100) + "\n1" + ")".repeat(100) + ";\nw := 2;\nend if;"];
+    console.log(JSON.stringify(srcs.map((s) => {
+      const [p, b] = run(head + s + tail), [want, wb] = run(head + "\n".repeat(s.split("\n").length - 1) + tail);
+      const cut = p.split(/_m\._syntax_error\(3, 1, "this statement is nested too deeply for Sagebrush", True\)\n/);
+      return cut.length === 2 && cut.join("") === want && JSON.stringify(b) === JSON.stringify(wb) ? "whole" : p;
+    })));`;
+  for (const stack of [984, 250, 200, 170, 140]) {
+    const r = spawnSync(process.execPath, [`--stack-size=${stack}`, "-e", script, MAGMA_JS], { encoding: "utf8", timeout: 120000, maxBuffer: 1 << 28 });
+    assert.equal(r.status, 0, r.stderr.slice(-2000));
+    assert.deepEqual(JSON.parse(r.stdout), ["whole", "whole", "whole", "whole"], `stack ${stack}`);
+  }
+});
+
+// (the words of the program's text in an error's message aren't the host's)
+test("an ordinary syntax error that quotes the words of a stack overflow stays one", () => {
+  for (const words of ["Maximum call stack size exceeded", "call stack", "stack overflow", "too much recursion"]) {
+    const src = `if true then\nprint 1 "${words}";\nprint 42;\nend if;\nprint 9;`, py = magmaToPython(src, "t.m", { recover: "session" });
+    assert.doesNotMatch(py, /too deeply/);
+    assert.match(py, /_m\._syntax_error\(2, 9, [^]*_print_values\(\[42\][^]*_m\._syntax_error\(4, 1, [^]*_print_values\(\[9\]/);
+    assert.doesNotMatch(magmaToPython(`'${words}' := 1;`, "t.m", { recover: "session" }), /too deeply/);
+    assert.equal(magmaIsIncomplete(`if true then\nprint 1 "${words}";`), magmaIsIncomplete('if true then\nprint 1 "words";'));
   }
 });
 
@@ -331,21 +372,23 @@ test("the parser's recursion: every cycle passes a charge, and at most 12 calls 
   // (the tenth: the operand of !, tightOperand; then #'s operand in cardExpr, a # of a # and a # in a tight
   // operand, and the operands of @ and @@: fourteen)
   // (and a generator's computed index, G.n, G.(n), G.#X: fifteen)
-  // (another variable of for x, y in S: sixteen)
-  assert.equal(a.charged, 16);
+  // (another variable of for x, y in S: sixteen; where's value makes one more, and a tuple's element, now read as any
+  // other expression, one less)
+  // (the loops after a comma, for x in S, y in T: seventeen)
+  assert.equal(a.charged, 17);
   // (the audit itself: a charge taken away, or made beside the recursive call, is a cycle with none)
   for (const [from, to] of [
-    ["a = this.deeper(() => this.selectExpr());", "a = this.selectExpr();"],
+    ["b = this.deeper(() => this.selectExpr());", "b = this.selectExpr();"],
     ['this.deeper(() => this.stmt()); this.emit("_m._time_end()")', 'this.stmt(); this.emit("_m._time_end()")'],
     ["this.deeper(() => this.primary())", "(this.deeper(() => 0), this.primary())"],
   ]) {
     assert.ok(src.includes(from), from);
     assert.throws(() => auditParser(src.replace(from, to)), /a cycle with no charge/, to);
   }
-  // (a charge that only shortens the runs between two: a tuple element's, which would leave a run of 16 calls)
-  const tuple = "tupleElem(): string {\n    return this.deeper(() => this.selectExpr());";
-  assert.ok(src.includes(tuple));
-  assert.ok(auditParser(src.replace(tuple, "tupleElem(): string {\n    return this.selectExpr();")).longest.length > 12);
+  // (a charge that only shortens the runs between two: a statement's expression, which would leave a run of 13 calls)
+  const whole = "let from = this.i;\n    try {\n      const e = this.deeper(() => this.selectExpr());";
+  assert.ok(src.includes(whole));
+  assert.ok(auditParser(src.replace(whole, whole.replace("this.deeper(() => this.selectExpr())", "this.selectExpr()"))).longest.length > 12);
 });
 
 // a seeded mix of every recursive construct, statements and expressions, around the bounds

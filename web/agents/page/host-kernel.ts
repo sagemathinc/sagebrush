@@ -16,7 +16,7 @@ import { hostConn } from "./host-live";
 
 export type HostPlace = { /** the location's id */ id: string; label: string; conn: HostConn };
 /** The host a file's place is, or null: a place that isn't one of this browser's hosts. */
-export function hostPlace(loc: FileLocation): HostPlace | null {
+export function hostPlace(loc: Pick<FileLocation, "id" | "label">): HostPlace | null {
   const r = loc.id.startsWith("machine:") ? hostRecords().find((x) => `machine:${x.id}` === loc.id) : undefined;
   return r ? { id: loc.id, label: loc.label, conn: hostConn(r) } : null;
 }
@@ -97,15 +97,17 @@ function edit(key: string, id: string, f: (k: Kernel) => Kernel | null) {
   const k = kept(at);
   keep(at, { ...k, kernels: kernelsOf(k).flatMap((x) => { const y = x.id === id ? f(x) : x; return y ? [y] : []; }) });
 }
-/** A file or folder of the place was renamed or moved: its notebooks' kernels, and where they run, are theirs still. */
-export function movedKernels(place: string, from: string, to: string) {
+/** A file or folder of the place was renamed or moved (`to`: null, to another place): its notebooks' kernels, and where they
+ *  run, are theirs still. One that is no notebook now, or isn't in this place any more, has none: its view closes, which
+ *  ends its kernel; one that no page shows is ended here, or the next notebook of that name would have it. */
+export function movedKernels(place: string, from: string, to: string | null, p = hostPlace({ id: place, label: "" })) {
   const v = all(), at = keyOf(place, from);
   for (const key of Object.keys(v)) {
-    // (named as no notebook now: its view closes, which ends its kernel and takes its record out)
-    if ((key !== at && !key.startsWith(`${at}/`)) || (key === at && !/\.ipynb$/i.test(to))) continue;
+    if (key !== at && !key.startsWith(`${at}/`)) continue;
     keep(key, {});
     // (over what an earlier file of that name left)
-    keep(keyOf(place, to) + key.slice(at.length), v[key]);
+    if (to !== null && (key !== at || /\.ipynb$/i.test(to))) keep(keyOf(place, to) + key.slice(at.length), v[key]);
+    else for (const k of kernelsOf(v[key])) if (p) void endUnseen(p, k.id);
   }
 }
 /** Whether the notebook runs in this browser by the person's choice; and that choice. */
@@ -179,6 +181,12 @@ export async function stopThere(p: HostPlace, id?: string): Promise<void> {
       keep(key, { stop: left().filter((x) => x !== l[0]) });
     }
   } finally { stopping.delete(p.id); }
+}
+
+/** End kernel `id` if no page has it. */
+async function endUnseen(p: HostPlace, id: string) {
+  const free = await claim(id);
+  if (free) await stopThere(p, id).finally(free);
 }
 
 /** One message at a time may be this large (the host's limit); this many wait for their answers at once (a connection

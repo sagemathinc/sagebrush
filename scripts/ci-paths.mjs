@@ -131,6 +131,8 @@ const latexBudgetPaths = [
   /^web\/safe-(?:preview|markup)\.ts$/, /^web\/safe-svg-values\.js$/,
   /^web\/workspace\/(?:agent-ui|agent-pair|agent-made-tex|pair-link|notebook-edit|notebook-form|agent-grant|agent-schema|verbs|verbs-page|branch-rules|git-branch|view-state|entry-url|image-store)\.ts$/, /^src\/modes\.ts$/,
   /^web\/code\/(?:langs|url)\.ts$/,
+  // (and what the pages keep for work without a connection)
+  /^web\/keep-offline\.ts$/,
   // (and the highlighting chunk's highlighter, the notebook's)
   /^web\/notebook\/highlight\.js$/,
   // (and what makes those bundles from them, which no metafile lists: the build and its helpers and the dependencies;
@@ -184,7 +186,7 @@ const fullTierPaths = [
 // neither): its `// ci:` header names its job, read as scripts/web-tests.mjs reads it, from the checkout (or
 // CI_PATHS_ROOT, for the tests).  A suite of a job only the full tier runs selects the full tier; a web-browser
 // suite selects its group, and a web-runner, export or lookalike suite its job.  (a deleted suite runs nowhere)
-const fullOnlyJobs = ["web-sync", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts"];
+const fullOnlyJobs = ["web-sync", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts", "web-artifacts-hosts"];
 const suitePaths = [/^web\/(?:.*\/)?test-[^/]*\.mjs$/, /^scripts\/test-[^/]*\.mjs$/];
 const suiteRoot = process.env.CI_PATHS_ROOT ?? ".";
 // Some wheel tests also run through the CLI in checks. Derive those inputs
@@ -649,6 +651,11 @@ const fastSwitch = switchOn(process.env.CI_PR_FAST_FILE);
 // request can't be merged into master by anything but a train: the security review's condition on #12183, Dec 11 2026)
 // (what engine/py/test_audit.py checks Sage behaviour of: kept in engine-cpython even on a fast pull request)
 const sageAuditPaths = [/^lib\/_sage/, /^lib\/sage_all\.py$/, /^engine\/py\/test_audit\.py$/];
+// (the CPython package's own files, engine/py/: its Python, its Rust and its tests, which engine-cpython alone runs, a new
+// test file's check that some list runs it included: kept on a fast pull request too, the coordinator, Dec 26 2026.  Not
+// _sagelib/, the copies of lib/ that nearly every library change regenerates, and not the package's .md pages; a change
+// elsewhere under engine/ meets the job in its train)
+const packagePaths = [/^engine\/py\/(?!python\/sagebrush\/_sagelib\/)(?!.*\.md$)/];
 const prFast = fastPull({ event, base: process.env.GITHUB_BASE_REF, headRef, labels, on: fastSwitch });
 // (light and fast both keep the engine's Rust jobs when a Rust source, a crate manifest or the lock file changed, test-only
 // changes included: they skip unaffected suites, they must not leave a Rust change uncompiled until its train; the
@@ -672,8 +679,8 @@ if (prFast) {
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests"]) outputs[key] = false;
   Object.assign(outputs, { web_groups: "[]", web_matrix: "[]", examples_ids: "[]", examples_matrix: "[]", slow_scope: "" });
   // (but a Sage library change keeps engine-cpython: its test_audit.py pins Sage behaviour that only trains ran before,
-  // and #6665 and #15515 each broke two trains that way)
-  outputs.engine_cpython = matches(sageAuditPaths);
+  // and #6665 and #15515 each broke two trains that way; and so does a change to the package itself)
+  outputs.engine_cpython = matches(sageAuditPaths) || matches(packagePaths);
   outputs.engine_smoke = keepRust;
   outputs.size_inputs = checksRan;
   // (and a pull request that changes a browser suite runs that file, of whatever job: the web-runner job does it, with
@@ -761,7 +768,7 @@ export const SHADOW_MAP = [
   { name: "latex", re: /^(web\/latex|articles\/latex|bench\/latex)\//, jobs: ["web-browser", "web-artifacts"] },
 ];
 export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-totals", "size-base", "size-gate", "web-sync", "web-export",
-  "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
+  "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts", "web-artifacts-hosts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
   "mpmath-suite", "engine-rust", "engine-nd-neon", "cloud-core", "windows-smoke", "engine-unsafe-sweep", "wasm-modules", "engine-wasm", "engine-modes",
   "engine-native", "engine-cpython", "engine-clippy", "examples", "examples-census", "magma-gates"];
 export function shadowPlan(ev, list) {

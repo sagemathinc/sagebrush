@@ -120,6 +120,8 @@ try {
   // the agent chunk's fetch failing (the network down): said, and the next try fetches it again; on the Agent button,
   // then on a ?pair= link (its code unused: nothing connected)
   const failedSaid = `/Couldn't load the agent connection/.test(document.querySelector(".tex-status")?.textContent ?? "")`;
+  // (past the service worker meanwhile: what it asks for isn't seen here)
+  await send("Network.setBypassServiceWorker", { bypass: true });
   await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-agent.js*" }] });
   failChunk = true;
   await ev(`document.querySelector(".tex-agent").click()`);
@@ -130,7 +132,7 @@ try {
   failChunk = true;
   ok(await go(`?tex=${encodeURIComponent(fid)}&latex=1&pair=${first.code}&port=${first.port}`) && await until(failedSaid), "a ?pair= link whose chunk fails: said too");
   failChunk = false;
-  await send("Fetch.disable");
+  await send("Fetch.disable"); await send("Network.setBypassServiceWorker", { bypass: false });
   // a ?pair= link: Connect, then the grant (the paper's folder, may change files, until the page closes)
   ok(await go(`?tex=${encodeURIComponent(fid)}&latex=1&pair=${first.code}&port=${first.port}`), "the ?pair= link opens the editor");
   ok(await until(`!!document.querySelector(".sbag-box button.primary")`), "the Connect dialog shows", console_.slice(-5));

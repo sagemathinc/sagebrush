@@ -769,13 +769,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
-name = "sagebrush-algos"
+name = "sagebrush-algos-cluster"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "kmeans",
+ "linkage",
+]
+
+[[package]]
+name = "sagebrush-algos-optimize"
 version = "0.1.0"
 dependencies = [
  "algohost",
  "diffevol",
- "kmeans",
- "linkage",
 ]
 
 [[package]]
