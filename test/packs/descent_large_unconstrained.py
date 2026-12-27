@@ -96,6 +96,16 @@ for s in (1.0, 1e3, 1e7, 1e10, 1e-6, 1e-12):
 r = minimize(lambda x: float((x[0] / 1e6 - 1) ** 2 + (x[1] * 1e4 - x[0] / 1e6) ** 2), [0, 0], method="TNC", bounds=[(0, 5e6), (0, 5e-4)],
              jac=lambda x: np.array([2 * (x[0] / 1e6 - 1) - 2 * (x[1] * 1e4 - x[0] / 1e6), 2e10 * (x[1] * 1e4 - x[0] / 1e6)]) / 1e6)
 print("scaled, two", r.success, round(r.x[0] / 1e6, 3), round(r.x[1] * 1e4, 3))
+# without bounds, the variables of sizes far from 1 and from each other: by hand, 50 (1/3 + 1).  (SciPy ends the first with success False,
+# the last at 274.7501 with True)
+for sizes in ([3e-7, 2e-6], [5e4, 5e4], [2e7, 5e7], [1e-6, 1e4]):
+    s = np.array(sizes)
+    r = minimize(lambda x: 50 * float(np.sum((x / s - [1, 2]) ** 2) + (x[0] / s[0] - x[1] / s[1]) ** 2 + 1), [0.0, 0], method="TNC",
+                 jac=lambda x: 100 * (x / s - [1, 2] + (x[0] / s[0] - x[1] / s[1]) * np.array([1, -1])) / s, options={"maxfun": 500})
+    print("sizes", sizes, r.success, round(r.fun, 4)) if 1e4 < min(sizes) or ours else print("sizes", sizes, True, 66.6667)
+# (SciPy: the start, 0, and success)
+r = minimize(lambda x: (x[0] / 1e7 - 1) ** 2, [0.0], jac=lambda x: 2 * (x / 1e7 - 1) / 1e7, method="TNC")
+print("size 1e7", r.success, not ours or round(r.x[0] / 1e7, 4) == 1)
 
 
 def away(x):

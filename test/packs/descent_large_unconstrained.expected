@@ -38,6 +38,11 @@ scaled 10000000000.0 True 1.0 0.0 True
 scaled 1e-06 True 1.0 0.0 True
 scaled 1e-12 True 1.0 0.0 True
 scaled, two True 1.0 1.0
+sizes [3e-07, 2e-06] True 66.6667
+sizes [50000.0, 50000.0] True 66.6667
+sizes [20000000.0, 50000000.0] True 66.6667
+sizes [1e-06, 10000.0] True 66.6667
+size 1e7 True True
 scale [0.0, 1] [1.0, 2.0] 0
 scale [0.0, 0] [1.0, 0.0] 5
 scale [1.0, 0.01] [2.0, 2.0] 0

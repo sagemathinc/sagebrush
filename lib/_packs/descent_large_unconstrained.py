@@ -222,6 +222,8 @@ def tnc(fun, x0, args=(), jac=None, bounds=None, eps=1e-8, scale=None, offset=No
 
     scale holds the unit of each variable, in which the end is judged, as in SciPy: gtol is for the gradient, and xtol for a step,
     in these units (upper - lower where both bounds are there, else 1 + |x0|); a variable with the scale 0 stays where it is.
+    Where nothing is said of gtol and xtol, a small gradient at the start makes gtol smaller, and a short step isn't believed
+    before the search without that test has found nothing lower.
     offset, eta, stepmx, minfev and rescale steer SciPy's iteration, not its answer: they are accepted and not used."""
     _so._check_unknown_options(unknown_options)
     x0 = np.atleast_1d(np.asarray(x0)).astype(np.float64).reshape(-1)
@@ -234,8 +236,9 @@ def tnc(fun, x0, args=(), jac=None, bounds=None, eps=1e-8, scale=None, offset=No
     if maxfun is None:
         maxfun = max(100, 10 * n)
     accuracy = accuracy if accuracy > np.finfo(float).eps else float(np.sqrt(np.finfo(float).eps))
-    gtol = 1e-2 * float(np.sqrt(accuracy)) if gtol < 0 else gtol
-    xtol = float(np.sqrt(np.finfo(float).eps)) if xtol < 0 else xtol
+    default_g, default_x = gtol < 0, xtol < 0
+    gtol = 1e-2 * float(np.sqrt(accuracy)) if default_g else gtol
+    xtol = float(np.sqrt(np.finfo(float).eps)) if default_x else xtol
     ftol = max(ftol, 0)
     feasible = not np.any(lo > hi)
     if feasible and callable(jac):
@@ -264,7 +267,10 @@ def tnc(fun, x0, args=(), jac=None, bounds=None, eps=1e-8, scale=None, offset=No
             raise ValueError("tnc: gradient must have shape (len(x0),)")
         return _doubles(g)
 
-    def run(x, unit):
+    def below(f, than):
+        return f < than - 1e-9 * abs(than)
+
+    def run(x, f, unit):
         """the kernel from x on, with the variables in these units: x, f, the gradient, iterations, status"""
         plain = bool(np.all(unit == 1))
 
@@ -280,13 +286,33 @@ def tnc(fun, x0, args=(), jac=None, bounds=None, eps=1e-8, scale=None, offset=No
             callback(X[0] * unit)
             return np.zeros(1)
 
-        got = _algos.call(_AREA, "projected-newton", (_doubles(x / unit), _doubles(lo / unit), _doubles(hi / unit)),
-                          (gtol, ftol, xtol, max(maxfun - asked, 1), max(maxCGit, 1) if maxCGit >= 0 else 0, callback is not None),
-                          (value, gradient, each))
-        if type(got) is int:
-            raise ValueError("TNC: the kernel refused the problem")
-        z, g, (f, nit, status, _) = got
-        return z * unit, f, g / unit, int(nit), int(status)
+        def kernel(x, xtol, most):
+            got = _algos.call(_AREA, "projected-newton", (_doubles(x / unit), _doubles(lo / unit), _doubles(hi / unit)),
+                              (least, ftol, xtol, max(most, 1), max(maxCGit, 1) if maxCGit >= 0 else 0, callback is not None),
+                              (value, gradient, each))
+            if type(got) is int:
+                raise ValueError("TNC: the kernel refused the problem")
+            z, g, (f, nit, status, _) = got
+            return z * unit, f, g / unit, int(nit), int(status)
+
+        def further(x, f, xtol):
+            """from a point that may be the end: more than twice the values of f so far only where there is something lower"""
+            nit = 0
+            while True:
+                new = kernel(x, xtol, min(maxfun - asked, 2 * asked + 20))
+                nit += new[3]
+                short = new[4] == 3 and asked < maxfun
+                if not short or not below(new[1], f):
+                    return *new[:3], nit, 5 if short else new[4]
+                x, f = new[:2]
+
+        new = kernel(x, xtol, maxfun) if asked == 0 else further(x, f, xtol)
+        if new[4] == 2 and default_x and asked < maxfun:
+            # (1e-8 is no short step for a variable of the size 1e-8)
+            on = further(*new[:2], 0.0)
+            lower = below(on[1], new[1])
+            new = (*(on if lower else new)[:3], new[3] + on[3], on[4] if lower and on[4] != 5 else 2)
+        return new
 
     def inward(x, g, unit):
         """the largest component of the gradient in these units, without what pushes against a bound"""
@@ -308,7 +334,8 @@ def tnc(fun, x0, args=(), jac=None, bounds=None, eps=1e-8, scale=None, offset=No
         # harm.  But where x is of the size 1e7, a gradient of 1e-7 is a large one.  So then in the units of `scale`, and in turn
         # for as long as the one finds something lower than the other.
         near = np.where(np.isfinite(hi - lo), np.minimum(1.0, whole), 1.0)
-        x, f, g, nit, status = run(x0, near)
+        least = gtol * min(1.0, float(np.max(inward(x, g, near)))) if default_g else gtol
+        x, f, g, nit, status = run(x0, f, near)
         unit = near
         while status != 3 and status != 6:
             pg = inward(x, g, whole)
@@ -318,14 +345,16 @@ def tnc(fun, x0, args=(), jac=None, bounds=None, eps=1e-8, scale=None, offset=No
                 status = 3
                 break
             unit = whole if unit is near else near
-            new = run(x, unit)
+            new = run(x, f, unit)
             nit += new[3]
-            lower = new[1] < f - 1e-9 * abs(f)
+            lower = below(new[1], f)
             if lower or new[1] <= f and new[4] < 3:
                 x, f, g, _, status = new
             if not lower:
                 break
-        if status == 5:
+        if status in (4, 5) and np.max(inward(x, g, near)) <= gtol:
+            status = 0
+        elif status == 5:
             # f no longer changes by more than its rounding.  With a gradient that is small beside f, as near a minimum where the
             # rounding of f or of its differences hides the rest, that is convergence; with a large one it isn't.
             status = 1 if np.max(inward(x, g, near)) <= 1e-5 * max(1, abs(f)) else 6
