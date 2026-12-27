@@ -994,7 +994,7 @@ to its Cloud; what can't be told is kept in this browser, held back, and asked a
   another account's time is not the files' account's. The list is bounded, but nothing drops off it: two times that follow each
   other become one, and one that covers two accounts is nobody's own.
 - **Seen to.** Once a copy has everything in Cloud, the other accounts' times that ended by then no longer count *for that
-  copy*: noted with it (`myfiles:past:<vid>`), never in the shared list.
+  copy*: noted with it (`myfiles-past:<vid>`), never in the shared list.
 - **A page that stays open.** Each page keeps, from before it opens the files, which account was in last and the number of that
   change (`accountsSeen`). Once another account has been in (`othersSince`), whoever is in by then, the page writes nothing
   more: asked before the workspace's lock, with it, and in the change's own transaction. It says so, and what is typed in it

@@ -106,9 +106,9 @@ export function updateMyFiles(w: Pick<Workspace, "ws">, f: (cur: MyFilesBinding 
   });
 }
 
-/** "myfiles:past:<vid>": other accounts' turns in this browser (signed-in.ts) that ended before all of this copy's changes
+/** "myfiles-past:<vid>": other accounts' turns in this browser (signed-in.ts) that ended before all of this copy's changes
  *  were in `vid`: kept with the copy itself, so it says nothing about another copy in the same browser. */
-const PAST = "myfiles:past:";
+const PAST = "myfiles-past:";
 export function readPast(w: Pick<Workspace, "ws">, vid: string): Promise<string[]> {
   return new Promise((ok, no) => {
     const r = w.ws.transaction("meta", "readonly").objectStore("meta").get(PAST + vid);
