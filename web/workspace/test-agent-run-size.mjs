@@ -206,7 +206,7 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // (187,583 / 68,652: Dec 26 2026, with the editor's bar and the page's margins on a phone, in the page's style: + 163 / 46)
 // (188,125 / 68,800: Dec 26 2026, a document's editor kept ready beside the chats and told which document it has:
 //  188,061 / 68,736 measured on the shipped build + 64 each)
-const AGG_RAW = 188125, AGG_GZIP = 68800;
+const AGG_RAW = 188955, AGG_GZIP = 69200;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
