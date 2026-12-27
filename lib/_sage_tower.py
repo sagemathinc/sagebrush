@@ -646,7 +646,7 @@ class _TowerPolynomial:
             for c in self:
                 d = c.denominator()
                 if d != 1:
-                    den = den.lcm(d)
+                    den = den.lcm(d) if hasattr(den, "lcm") else den * (d // den.gcd(d))  # (nested ones have a gcd)
         return (self if den == 1 else self * den), den
 
     def denominator(self):

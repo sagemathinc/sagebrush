@@ -94,3 +94,39 @@ Univariate Polynomial Ring in y over Symbolic Ring | TypeError
 Univariate Polynomial Ring in y over Rational Field | (y*x + 1)/x
 Univariate Polynomial Ring in y over Rational Field | y/x
 Univariate Polynomial Ring in y over Rational Field | True
+False False True True False False False False
+False False True True False False False False
+False False True True False False False False
+False False True True False False False False
+False False True True False False False False
+False False True True False False False False
+False False True True False False False False
+False False True True False False False False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[(True, True), (True, True), (True, True), (True, True)] False
+[(True, True), (True, True), (True, True), (True, True)] False
+[(True, True), (True, True), (True, True), (True, True)] False
+[(True, True), (True, True), (True, True), (True, True)] False
+[(True, True), (True, True), (True, True), (True, True)] False
+[(True, True), (True, True), (True, True), (True, True)] False
+True True
+x | x*y + 1
+y | y*z + 1
+x^2 + x | x*y + x + 1
+x^2 | y + x
+y^2 + y | y*z + y + 1
+y^2 - 1 | (y - 1)*z + 1

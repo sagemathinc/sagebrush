@@ -30,3 +30,38 @@ x = SR['x'].gen()
 for y in (SR['y'].gen(), QQ['y'].gen()):
     for f in (lambda: 1/x + y, lambda: y*(1/x), lambda: 1/x/y*y == 1/x):
         shown(y.parent(), f)
+
+# a comparison of two that have no common parent is False, in either order, in a list and as a key beside an equal hash
+class Key:
+    def __init__(self, v):
+        self.v = v
+    def __hash__(self):
+        return int(1)
+    def __eq__(self, o):
+        return self.v == o.v
+
+X, U = SR['x'].gen(), SR['y'].gen()
+Y = ZZ['y']['x'].gen()
+for a, b in ((1/X, U), (1/U, X), (1/Y, Zmod(9)['x'].gen()), (1/Y, Zmod(9)['y'].gen()), (1/U, GF(5)['x']['y'].gen()),
+             (1/Y, GF(7)['y']['x'].gen()), (1/Frac(QQ['s'])['x'].gen(), RDF['x'].gen()), (1/Y, 1/U)):
+    print(a == b, b == a, a != b, b != a, a in [b], b in [a], Key(a) in {Key(b): 1}, Key(b) in {Key(a): 1})
+for a, b in ((1/X, U), (1/Y, Zmod(9)['x'].gen()), (1/Y, Zmod(9)['y'].gen())):
+    for f in (lambda: a + b, lambda: b + a, lambda: a*b, lambda: b - a, lambda: a/b):
+        try:
+            print(f())
+        except TypeError:
+            print("TypeError")
+
+# polynomials over real numbers beside a fraction over a nested ring: the values
+Y = QQ['x']['y'].gen()
+for Z in (Y, ZZ['x']['y'].gen(), Frac(ZZ['x'])['y'].gen()):
+    for f in (RR['x']['y'].gen(), RDF['x']['y'].gen()):
+        v = [1/Z + f, 1/Z - f, 1/Z + f + Z, sum([1/Z, f])]
+        print([(g.numerator()(2)(3) == n, g.denominator()(2)(3) == d) for g, (n, d) in zip(v, ((5, 2), (-3, 2), (9, 2), (5, 2)))], 1/Z == f)
+a, b = 1/Frac(QQ['s'])['x'].gen(), RDF['x'].gen()
+print((a + b).numerator()(2) == 5, (b - a).denominator()(2) == 2)
+
+# numerators and denominators where the coefficients' denominators are nested, or over fractions
+t, z = Frac(QQ['s'])['x'].gen(), QQ['y']['z'].gen()
+for g in (1/t + Y, 1/Y + z, 1/t + 1/(t + 1)*Y, 1/t + 1/t^2*Y, 1/Y + 1/(Y + 1)*z, 1/(Y^2 - 1) + 1/(Y + 1)*z):
+    print(g.denominator(), "|", g.numerator())

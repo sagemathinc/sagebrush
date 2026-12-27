@@ -505,6 +505,10 @@ def _paired(a, b, op, reverse=False):
             if op == "==":
                 return a, None
             raise
+        except NotImplementedError:
+            if a._num.parent().characteristic() or b.parent().characteristic():
+                raise
+            return a, a._coerce(b)  # (no fractions of RDF[s] here: the sum stays in a's field)
         T = n.parent()
         if type(n).__name__ == type(m).__name__ == "_TowerPolynomial" and getattr(T._inner, "is_integral_domain", bool)():
             return (a if T is a._num.parent() else FractionFieldElement(n, T(a._den))), FractionFieldElement(m, T(1), False)
@@ -512,8 +516,15 @@ def _paired(a, b, op, reverse=False):
         if t is not None:
             return t
         if type(b).__name__ in _MEET:
-            # (n and m are in a ring of another kind, with a's variables and b's: not b with its variable renamed)
-            return n / a._den._pair(b, op)[0], m
+            if type(n).__name__ != "_TowerPolynomial":
+                # (n and m are in a ring of another kind, with a's variables and b's: not b with its variable renamed)
+                return n / a._den._pair(b, op)[0], m
+            if T.characteristic() != a._num.parent().characteristic():
+                if op == "==":
+                    return a, None
+                from _sage_ff import _no_coercion
+                _no_coercion(op, b, a) if reverse else _no_coercion(op, a, b)
+            # (a nested ring without fractions here, as RR[x][y]: _coerce, which refuses another variable)
     if _tower(a) or _tower(b):
         # (a fraction and a nested polynomial: that one's own arithmetic)
         return a, None if isinstance(a, FractionFieldElement) and type(b).__name__ == "_TowerPolynomial" and not _tower(a) else a._coerce(b)
@@ -1397,7 +1408,13 @@ class FractionFieldElement:
         if isinstance(o, _sa()._Expr) and self._num.base_ring() is not _sa().SR:
             f = self._symbolic(o)
             return f is not None and bool(f == o)  # (None: they meet nowhere)
-        self, o = _pair(self, o, "==")
+        try:
+            a, b = _pair(self, o, "==")
+        except TypeError:
+            return False  # (no common parent)
+        if b is None and _tower(self) and type(o).__name__ == "_TowerPolynomial":
+            return False  # (its own == asks this one)
+        self, o = a, b
         if type(o) is not FractionFieldElement:
             return NotImplemented if o is None else self == o
         try:
