@@ -153,7 +153,7 @@ const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
   const Q = await at(), full = await reply(Q, "chat-a", 60, t), other = await reply(Q, "chat-b", 0, t);
   ok(full.isError && /60 times/.test(full.text) && !other.isError, "a page opened again: a chat that posted 60 times in this hour still can't", [full, other]);
   for (let i = 1; i < 60; i++) await reply(Q, "chat-b", i, t);
-  P.copy.heard([...Q.copy.rows()]);
+  await P.copy.heard([...Q.copy.rows()].map((r) => r.id));
   ok((await reply(P, "chat-c", 0, t)).isError && (await reply(await at(), "chat-c", 0, t)).isError && (await P.call("board.post", { thread: t, text: "Stop" })).result, "…and all of them together, in this tab, another and a new one; the person still posts");
   for (let i = 0; i < AGENT_HOUR; i++) await P.tools.call(`n-${i % 7}`, "memory_write", { kind: "fact", description: `f${i}` });
   const R = await at();
@@ -195,7 +195,7 @@ const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
   await P.copy.add(X.map((x) => said1(...x)), "hostA");
   const theirs = await O.copy.turn(async () => (await O.copy.makeAll([{ kind: "post", of: "t00000000e3", data: { post: id, title: "Signed", kind: "note", text: "Signed words" }, by: "person" }]))[0]);
   await P.copy.add([theirs.rec], "hostA");
-  const rows = [...P.copy.rows()].reverse(), Q = await browser({ db: { ...P.db, load: async () => ({ id: P.copy.me, rows }) }, key: P.key });
+  const rows = [...P.copy.rows()].reverse(), Q = await browser({ db: { ...P.db, load: async () => ({ ...(await P.db.load()), rows }) }, key: P.key });
   for (const [B, how] of [[P, "as they came"], [Q, "in another order"]]) {
     if (B === Q) { B.tools.forMessage("chat-1", "x"); B.tools.started("chat-1", true); }
     const m = B.tools.forMessage("chat-1", "x"), first = B.tools.forMessage("chat-2", "x"); B.tools.started("chat-2", false);

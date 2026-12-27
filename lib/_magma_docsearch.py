@@ -294,6 +294,10 @@ TABLE = {
     "Codomain": (["maps"], "The codomain of a map."),
     "Image": (["maps"], "The set of images of a map given by its graph."),
     "Inverse": (["maps"], "The inverse of a map given by a rule; applying it needs an inverse rule."),
+    "Error": (["structures"], "An error object whose Object is x, for the error statement; try ... catch e gives one for the error it caught."),
+    "SetVerbose": (["structures"], "Sets the verbose flag to level n; vprint, vprintf and vtime with this flag, and a level up to n, then print. User1 to User5 are for programs."),
+    "GetVerbose": (["structures"], "The level that the verbose flag is set to; 0 to begin with."),
+    "IsVerbose": (["structures"], "Whether the verbose flag is set to level n or higher; without n, whether it is set to 1 or higher."),
 }
 
 # name -> an example, written for Sagebrush: Magma input after the prompt
@@ -1391,6 +1395,21 @@ Rational Field""",
 > g := Inverse(f);
 > g(10);
 6""",
+    "Error": """\
+> e := Error("too small"); e`Object; try error e; catch f print "caught:", f`Object; end try;
+too small
+caught: too small""",
+    "SetVerbose": """\
+> SetVerbose("User1", 1); vprint User1: "working"; SetVerbose("User1", 0); vprint User1: "silent";
+working""",
+    "GetVerbose": """\
+> GetVerbose("User1"); SetVerbose("User1", 1); GetVerbose("User1");
+0
+1""",
+    "IsVerbose": """\
+> SetVerbose("LLL", 2); IsVerbose("LLL"); IsVerbose("LLL", 3);
+true
+false""",
 }
 
 
