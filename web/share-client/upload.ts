@@ -48,9 +48,10 @@ export class AttemptError extends Error {
   }
 }
 
+const CUT = "its answer broke off";
 async function api(method: string, path: string, body?: unknown): Promise<any> {
   const r = await fetch(path, { method, credentials: "same-origin", headers: body === undefined ? {} : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const v = await r.json().catch(() => ({}));
+  const v = await r.json().catch(() => { if (r.ok) throw new Error(CUT); return {}; }); // (a refusal keeps its status)
   if (r.status === 409 && v.error === "attempt_used") throw new AttemptError("used", { id: v.collection, version: v.version, url: new URL(v.url, location.href).href });
   if (r.status === 410 && v.error === "attempt_retired") throw new AttemptError("retired");
   if (!r.ok) throw Object.assign(new Error(v.error ?? `HTTP ${r.status}`), { status: r.status });
@@ -142,5 +143,7 @@ export async function uploadCollection(
   const v = o.id === null
     ? await api("POST", "/api/share/first-upload", { ...body, attempt: o.attempt })
     : await api("POST", `/api/share/collections/${o.id}/versions`, body).catch(async (e) => { throw e?.status === 404 && (await recordGone(o.id!)) ? new AttemptError("gone") : e; });
+  // (its status arrived and its text didn't: no answer, so never taken for a share without an address)
+  if (![o.id ?? v?.collection, v?.version, v?.url, v?.frozen].every((x) => typeof x === "string" && x)) throw new Error(CUT);
   return { id: o.id ?? v.collection, version: v.version, url: new URL(v.url, location.href).href, frozen: new URL(v.frozen, location.href).href };
 }
