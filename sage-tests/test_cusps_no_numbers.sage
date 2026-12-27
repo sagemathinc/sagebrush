@@ -27,8 +27,6 @@ print([kind(lambda: vector(v)) for v in [[Cusp(oo)], [c], [1, c], [c, 1/2]]], [k
 print(vector(QQ, [c, 1]), vector(QQ, [c]).base_ring(), vector(ZZ, [Cusp(3)]), matrix(QQ, 1, 1, [c])[0, 0].parent(), matrix(QQ, [[c, 1]]), matrix(ZZ, 1, 1, [Cusp(3)]), matrix(QQ, 1, 1, lambda i, j: c))
 print([kind(g) for g in [lambda: vector(QQ, [Cusp(oo)]), lambda: matrix(QQ, 1, 1, [Cusp(oo)]), lambda: matrix(ZZ, 1, 1, [c]), lambda: GF(5)(Cusp(oo)), lambda: GF(2)(c)]])
 print(GF(5)(c), Zmod(6)(Cusp(1/5)), vector(GF(5), [c]), matrix(GF(5), 1, 1, [c]), QQ['x'](c), QQ[['q']](c), QQ(c), ZZ(Cusp(3)))
-# the Galois action at level 1, where all cusps are one
-print([Cusp(a/b).galois_action(t, 1) for a in [0, 1, 2, 3, 9, -1, -5] for b in [1, 2, 7] for t in [1, 2]], Cusp(oo).galois_action(3, 1))
 # Hecke operators: no common ring is unequal, not an error
 T = ModularSymbols(DirichletGroup(5).gen(), 3).T(1); K = CyclotomicField(4)
 V = [GF(5)(1), GF(3)(1), Zmod(6)(1), QuadraticField(2, 'b')(1), RR(1), QQbar(1), SR(1), 1.0, '1', None, GF(5)['x'](1), matrix(GF(5), 1, 1, 1), GF(5)[['q']](1), QQ['x'].fraction_field()(1), RIF(1), CC(1), Qp(5)(1), Cusp(1)]

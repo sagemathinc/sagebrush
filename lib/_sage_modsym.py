@@ -1915,26 +1915,22 @@ class _Cusp:
 
     def galois_action(self, t, N):
         """The cusp on X_1(N) that the automorphism zeta_N -> zeta_N^t takes
-        this cusp u/v to: u/(v t') with t t' = 1 mod N.  Where u and v t'
-        have a common factor, the denominator is moved by a multiple k N,
-        k the part of u that is prime to v t' N (0/m is N/m).
+        this cusp u/v to: u/(v t') with t t' = 1 mod N (Stevens, Arithmetic
+        on Modular Curves, section 1.3).  Where u and v t' have a common
+        factor, the denominator is v t' + k N with the least k > 0 that has
+        none with u; and 0/m is N/m, as in Sage's manual.
 
         EXAMPLES::
 
-            sage: Cusp(1/2).galois_action(3, 11), Cusp(2/3).galois_action(6, 11), Cusp(0).galois_action(3, 11)
-            (1/8, 2/17, 11/4)
+            sage: Cusp(1/2).galois_action(3, 11), Cusp(2/3).galois_action(6, 11), Cusp(0).galois_action(3, 50)
+            (1/8, 2/17, 50/17)
 
-        At level 1 there is one cusp only, and the result is Infinity or 0,
-        as Sage chooses them::
+        At level 1 every t is 1 modulo 1, so nothing moves.  Sage 10.10 may
+        name another cusp of the same class, there and where u and v t' have
+        a common factor::
 
-            sage: [Cusp(a/7).galois_action(1, 1) for a in (0, 1, 2, -1)]
-            [0, Infinity, 0, Infinity]
-
-        In lowest terms, with a positive denominator (Sage 10.10 has -5/-7
-        and 0/-1 here)::
-
-            sage: Cusp(-5).galois_action(5, 12), Cusp(0).galois_action(11, 12)  # sagebrush only
-            (5/7, 0)
+            sage: Cusp(2/7).galois_action(1, 1), Cusp(-5).galois_action(5, 12), Cusp(0).galois_action(11, 12)  # sagebrush only
+            (2/7, -5/17, 12/11)
         """
         from sage_all import ZZ
         t, N = int(ZZ(t)), abs(int(ZZ(N)))
@@ -1942,16 +1938,11 @@ class _Cusp:
             return self
         if N == 0 or _gcd(t, N) != 1:
             raise ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (t, N))
-        if N == 1:
-            return _Cusp(1, 0) if abs(self._a) == 1 else _Cusp(0)
-        u, v = self._a, self._b * pow(t, -1, N)
+        u, v = self._a, self._b * (pow(t, -1, N) if N > 1 else 1)
         if u == 0:
-            u = N if v not in (1, N - 1) else 0
-        elif _gcd(u, v) != 1:
-            k = u
-            while (g := _gcd(k, v * N)) != 1:
-                k //= g
-            v += k * N  # (a prime of u divides exactly one of the two terms)
+            u = N if v > 1 else 0
+        while _gcd(u, v) != 1:
+            v += N  # (ends: a common prime divides t', so it doesn't divide N)
         return _Cusp(u, v)
 
     def is_gamma0_equiv(self, other, N):

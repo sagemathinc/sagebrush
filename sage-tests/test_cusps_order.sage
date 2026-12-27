@@ -30,10 +30,14 @@ for N in [12, 25, 36]:
     print([Gamma0(N).reduce_cusp(Cusp(a, b)) for a in [-3, 5, 7, 11] for b in [0, 1, 2, 3, 4, 5, 6, 9, 18, 36]])
 print([[Gamma0(N).reduce_cusp(c) for c in Gamma0(N).cusps()] == Gamma0(N).cusps() for N in range(1, 61)] == [True]*60)
 print([Gamma0(12).are_equivalent(a, b) for a in [0, 1/2, oo, Cusp(1/4)] for b in [Cusp(5, 12), 1/7, Cusp(3/2), 3/4]], Gamma0(6).is_regular_cusp(1/2))
-print([Cusp(a/b).galois_action(t, 27) for a in [6, 15, 30] for b in [1, 7, 19] for t in [2, 5, 11]])
+# (the class of u/(v*t'), t*t' = 1 modulo N; which cusp of the class is named is each system's own choice)
+def moved(c, t, N):
+    d, u, v = c.galois_action(t, N), c.numerator(), c.denominator()*(inverse_mod(t, N) if N > 1 else 1)
+    return any((d.denominator() - s*v) % N == 0 and (d.numerator() - s*u) % gcd(v, N) == 0 for s in [1, -1])
+print([all(moved(Cusp(a/b), t, N) for a in [-5, 0, 1, 6, 15, 30] for b in [1, 7, 19, 30] for t in [1..2*N] if gcd(t, N) == 1) for N in [1, 2, 9, 12, 23, 27]])
 print([Cusp(1/2).apply(g) for g in [[2, 1, 1, 1], [0, -1, 1, 0], [1, 5, 0, 1], [1, 0, 2, -1]]], Cusp(oo).apply([1, 2, 3, 4]))
 print([Cusp(a/b).galois_action(t, 12) for a in [1, 5] for b in [1, 2, 3, 6] for t in [1, 5, 7, 11]], [Cusp(0).galois_action(t, 12) for t in [1, 5, 7]])
-print([Cusp(u).galois_action(t, 23) for u in [10/7, 30, 15/13, -7/3, oo] for t in [2, 3, 6]], kind(lambda: Cusp(1/2).galois_action(2, 12)))
+print([Cusp(oo).galois_action(t, 23) for t in [2, 3, 6]], Cusp(oo).galois_action(3, 1), kind(lambda: Cusp(1/2).galois_action(2, 12)))
 # coordinates are elements of the space's field, read as numbers of their own real field
 S = CuspForms(11)
 print([S.linear_combination_of_basis([x])[1] for x in [0.1000000000000000, 0.123456789012345678901234, 0.12345678901234567, 12345678901234567890.0]])

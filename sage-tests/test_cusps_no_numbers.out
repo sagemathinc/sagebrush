@@ -11,7 +11,6 @@
 (1/2, 1) Rational Field (3) Rational Field [1/2   1] [3] [1/2]
 ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'ZeroDivisionError']
 3 5 (3) [3] 1/2 1/2 1/2 3
-[0, 0, 0, 0, 0, 0, Infinity, Infinity, Infinity, Infinity, Infinity, Infinity, 0, 0, Infinity, Infinity, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Infinity, Infinity, Infinity, Infinity, Infinity, Infinity, 0, 0, 0, 0, 0, 0] Infinity
 0 0 18
 [True, False, True, True, True, True, True, True]
 [True, True, True, True, False, True]
