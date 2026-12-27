@@ -780,9 +780,16 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
 
 
 def _bound(v, n, default, what):
+    """lb or ub, a vector or a matrix, as its elements column by column.  If there are fewer than variables the others have no
+    bound, with a warning (as the pages say); more are an error."""
     if v is None or (not _istext(v) and _m._isnumlike(v) and _m._numel(v) == 0):
         return np.full(n, default)
     b = _md(v).T.reshape(-1).astype(np.float64)
+    which, tag = ("lower", "Lb") if default < 0 else ("upper", "Ub")
+    if b.size < n:
+        _m.warning_("Length of %s bounds is < length(x); filling in missing %s bounds with %s." % (which, which, "-Inf" if default < 0 else "+Inf"),
+                    "optimlib:checkbounds:Pad%sWith%sInf" % (tag, "Minus" if default < 0 else ""))
+        return np.concatenate([b, np.full(n - b.size, default)])
     if b.size != n:
         raise _err("The number of elements in %s must equal the number of variables (%d)." % (what, n))
     return b

@@ -243,6 +243,105 @@ pub fn energy_distance(x: &[f64], a: Option<&[f64]>, y: &[f64], b: Option<&[f64]
     Ok(EnergyDistance { squared, distance: top * (2.0 * s.get()).sqrt() })
 }
 
+/// A number as the sum of two doubles, the second below the rounding of the first: about 106 bits.
+#[derive(Debug, Clone, Copy, Default)]
+struct Two(f64, f64);
+
+fn two_sum(a: f64, b: f64) -> Two {
+    let s = a + b;
+    let t = s - a;
+    Two(s, (a - (s - t)) + (b - t))
+}
+
+impl Two {
+    fn add(self, o: Two) -> Two {
+        let (s, t) = (two_sum(self.0, o.0), two_sum(self.1, o.1));
+        let s = two_sum(s.0, s.1 + t.0);
+        two_sum(s.0, s.1 + t.1)
+    }
+    /// (Dekker's product: no multiply-add in WebAssembly)
+    fn times(self, o: Two) -> Two {
+        let split = |a: f64| {
+            let c = 134217729.0 * a;
+            let h = c - (c - a);
+            (h, a - h)
+        };
+        let p = self.0 * o.0;
+        let ((a, b), (c, d)) = (split(self.0), split(o.0));
+        let e = ((a * c - p) + a * d + b * c) + b * d;
+        two_sum(p, e + (self.0 * o.1 + self.1 * o.0))
+    }
+}
+
+/// W_1 or the energy distance of measures whose weights, `None` for equal ones, may have different sums: each counts by its
+/// shares.  The shares are compared by cross multiplication in double-double, so equal ones are equal if sums and products of the weights
+/// fit in 106 bits, as those of whole numbers do, and a share far below the rounding of the others still counts.
+pub fn distance_by_shares(x: &[f64], a: Option<&[f64]>, y: &[f64], b: Option<&[f64]>, energy: bool, cancel: Cancel) -> Result<f64, Error> {
+    if x.len().max(y.len()) > MAX_LEN {
+        return Err(Error::TooLarge);
+    }
+    all_finite(x)?;
+    all_finite(y)?;
+    // the places of positive weight along the line, the weights scaled by a power of 2, and their sum
+    let side = |x: &[f64], w: Option<&[f64]>| -> Result<(Vec<u32>, Vec<f64>, Two), Error> {
+        if x.is_empty() {
+            return Err(Error::Empty);
+        }
+        let w = match w {
+            None => vec![1.0; x.len()],
+            Some(w) if w.len() != x.len() => return Err(Error::Shape),
+            Some(w) => {
+                crate::grid::check_weights(w)?;
+                let e = crate::grid::log2_floor(w.iter().fold(0.0, |t: f64, &w| t.max(w)));
+                w.iter().map(|&w| crate::grid::ldexp(w, -e)).collect()
+            }
+        };
+        let mut o = order(x, cancel)?;
+        o.retain(|&i| w[i as usize] > 0.0);
+        let sum = o.iter().fold(Two::default(), |s, &i| s.add(Two(w[i as usize], 0.0)));
+        Ok((o, w, sum))
+    };
+    let ((ox, a, all_a), (oy, b, all_b)) = (side(x, a)?, side(y, b)?);
+    let whole = all_a.0 * all_b.0;
+    let (mut p, mut q) = (0, 0);
+    let (mut f, mut g, mut last) = (Two::default(), Two::default(), f64::NAN);
+    // the lengths between neighbours where the shares up to there differ, and by how much
+    let mut parts: Vec<(f64, f64)> = Vec::with_capacity(ox.len() + oy.len());
+    while p < ox.len() || q < oy.len() {
+        if (p + q) % STEPS == 0 {
+            cancel.check()?;
+        }
+        let u = ox.get(p).map_or(f64::INFINITY, |&i| x[i as usize]);
+        let v = oy.get(q).map_or(f64::INFINITY, |&j| y[j as usize]);
+        let z = u.min(v);
+        if z > last {
+            let (s, t) = (f.times(all_b), g.times(all_a));
+            let d = s.add(Two(-t.0, -t.1)).0 / whole;
+            if d != 0.0 {
+                parts.push((z - last, d.abs()));
+            }
+        }
+        last = z;
+        if u <= v {
+            f = f.add(Two(a[ox[p] as usize], 0.0));
+            p += 1;
+        } else {
+            g = g.add(Two(b[oy[q] as usize], 0.0));
+            q += 1;
+        }
+    }
+    if !energy {
+        return fin(sum(parts.iter().map(|&(l, d)| l * d)));
+    }
+    // (the largest term taken out: squares can be too small for f64)
+    let top = parts.iter().fold(0.0, |t: f64, &(l, d)| t.max(l.sqrt() * d));
+    if top == 0.0 {
+        return Ok(0.0);
+    }
+    let squared = fin(2.0 * sum(parts.iter().map(|&(l, d)| l * (d * d))))?;
+    Ok(if squared >= 1e-280 { squared.sqrt() } else { top * (2.0 * sum(parts.iter().map(|&(l, d)| (l.sqrt() * d / top).powi(2)))).sqrt() })
+}
+
 /// W_1 on a circle of length `period`.
 pub fn circular_w1(
     x: &[f64],

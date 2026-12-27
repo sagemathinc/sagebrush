@@ -15,13 +15,20 @@ import _algos
 _RANK = 1e-10
 # What an equation, or the objective along a direction without constraint, may be off by, relative to its terms.
 _ROUNDING = 1e-9
+# An objective along a direction in which the constraints say nothing: 0 up to the first, relative to its terms, and beyond the
+# second one that is not 0.  Between the two nobody can tell a bounded program from an unbounded one.
+_ZERO, _SLOPE = 2e-15, _ROUNDING
 # A stalled run counts as solved, with a warning, if all its errors are below this (CVXOPT stops at a gap of 1e-6).
 _NEAR = 1e-6
+# Rows of a matrix are brought to one size if they are further apart than this.
+_UNEVEN = 1e4
 
 Solution = namedtuple("Solution", "y dual slack error iterations doubt")
 
 _NONE = "the constraints have no solution"
 _UNBOUNDED = "the objective is unbounded, or the constraints have no solution"
+_UNSURE = ("rounding hides whether the objective is bounded: along a direction that the constraints leave free it is 0 but for the last digits "
+           "of the numbers")
 _DOUBT = ("the solution meets the constraints to the solver's tolerance, but its value could not be confirmed (usual where the "
           "solutions of the constraints, or of the dual problem, have no interior)")
 
@@ -74,7 +81,8 @@ def _table(blocks, m):
 
 
 def _equations(blocks, m):
-    """The solutions of the equations, as y0 + N z; None if there are none."""
+    """The solutions of the equations, as y0 + N z; None if there are none: each must hold beside its own terms, however large
+    those of the others are."""
     D, K, _ = _table(blocks, m)
     scale = _size(D, 0)
     D = D / scale
@@ -84,15 +92,46 @@ def _equations(blocks, m):
     if (empty & (K != 0)).any():
         return None
     pivots, columns, free, R, c = _reduced(D / rows[:, None], -K / rows)
-    rest = np.delete(c, pivots)
-    if len(rest) and np.abs(rest).max() > _ROUNDING * np.abs(K / rows).max():
-        return None
     y0, N = np.zeros(m), np.zeros((m, len(free)))
     N[free, np.arange(len(free))] = 1
     if pivots:
         y0[columns] = c[pivots]
         N[columns] = -R[pivots][:, free]
+
+    def off(y):
+        left = K + D @ y
+        return left, np.abs(left) > _ROUNDING * (np.abs(K) + np.abs(D) @ np.abs(y))
+    left, wrong = off(y0)
+    for _ in range(3):
+        if not wrong.any():
+            break
+        # (the elimination rounds beside the largest numbers: what is left over is solved for again)
+        _, _, _, _, c = _reduced(D / rows[:, None], -left / rows)
+        y0[columns] += c[pivots]
+        left, wrong = off(y0)
+    if wrong.any():
+        # what is left may still be the rounding of a K that was computed: beside the largest values of the variables that hang
+        # together with those of the row
+        own, there = np.arange(m), D != 0
+        while True:
+            row = np.where(there, own, m).min(axis=1, initial=m)
+            new = np.minimum(own, np.where(there, row[:, None], m).min(axis=0, initial=m))
+            if (new == own).all():
+                break
+            own = new
+        most = np.zeros(m + 1)
+        np.maximum.at(most, own, np.abs(y0))
+        if (np.abs(left) > 1e-15 * (10 + m) * np.abs(D).max(axis=1, initial=0) * most[row])[wrong].any():
+            return None
     return y0 / scale, N / scale[:, None]
+
+
+def _slopes(cost, size, count):
+    """What the objective does along free directions, from its slopes and the sizes of their terms: 0 nothing, 1 it changes, None if
+    rounding hides which.  count: of terms"""
+    if (np.abs(cost) > _SLOPE * size).any():
+        return 1
+    return None if (np.abs(cost) > _ZERO * (10 + count) * size).any() else 0
 
 
 def _put_in(block, y0, N):
@@ -168,6 +207,41 @@ def _core(block):
     return (small(K), {i: small(a) for i, a in D.items()}), P if Q is None else Q @ P
 
 
+def _even(block):
+    """The block as (E K E, E D_k E), and E's diagonal, powers of 2, where its rows are of very different sizes: the kernel measures
+    errors beside the largest numbers, and 1 <= 0 is almost true beside 1e10.  The block and None where they aren't."""
+    K, D = block
+    n, sparse, all_ = K.n, type(K), (K, *D.values())
+    at, v = np.concatenate([a.at for a in all_]), np.abs(np.concatenate([a.v for a in all_]))
+    i, j = at // n, at % n
+
+    def largest(e):
+        size = np.zeros(n)
+        np.maximum.at(size, i, v * e[i] * e[j])
+        return np.where(size > 0, size, 1.0)
+    e = np.ones(n)
+    size = largest(e)
+    if size.max() <= _UNEVEN * size.min():
+        return block, None
+    for _ in range(20):
+        size = largest(e)
+        if size.max() <= 16 * size.min():
+            break
+        e *= np.exp2(-np.round(np.log2(size) / 2))
+    scaled = lambda a: sparse(n, a.at, a.v * e[a.at // n] * e[a.at % n])
+    return (scaled(K), {k: scaled(a) for k, a in D.items()}), e
+
+
+def _broken(K, D, y, tolerance):
+    """Whether K + sum_k y_k D_k has a negative eigenvalue beyond the tolerance, each row beside its own terms."""
+    n, S, T = K.n, np.zeros(K.n * K.n), np.zeros(K.n)
+    for a, t in ((K, 1.0), *((a, y[k]) for k, a in D.items())):
+        S[a.at] += a.v * t
+        np.add.at(T, a.at // n, np.abs(a.v) * max(1.0, abs(t)))
+    d = 1 / np.sqrt(np.where(T > 0, T, 1.0))
+    return _least(S.reshape(n, n) * d[:, None] * d) < -tolerance
+
+
 _CODES = {-13: "a nonzero number of the program is outside 1e-100 .. 1e100", -17: "a matrix is too large for the solver: more than 65536 rows"}
 
 
@@ -240,13 +314,15 @@ def solve(b, rows, tolerance, most):
         blocks = [_put_in(block, y0, N) for block in blocks]
         cost, size = N.T @ b, np.abs(N).T @ np.abs(b)
     whole, cores = blocks, [_core(block) for block in blocks]
-    blocks = [block for block, _ in cores if block is not None]
+    evened = [(None, None) if block is None else _even(block) for block, _ in cores]
+    blocks = [block for block, _ in evened if block is not None]
     count = len(cost)
     loose = np.ones(count, bool)
     for _, D in blocks:
         loose[list(D)] = False
-    if (np.abs(cost) > _ROUNDING * size)[loose].any():
-        return _UNBOUNDED
+    slope = _slopes(cost[loose], size[loose], m)
+    if slope != 0:
+        return _UNBOUNDED if slope else _UNSURE
     used = np.flatnonzero(~loose)
     z = np.zeros(count)
     dual, slack = [None] * len(rows), [None] * len(rows)
@@ -254,8 +330,7 @@ def solve(b, rows, tolerance, most):
     if not len(used):
         for t, (K, _) in zip(others, whole):
             slack[t], dual[t] = K.dense(), np.zeros((K.n, K.n))
-            terms = np.abs(rows[t][0].v).max(initial=0) + sum(np.abs(a.v).max() * abs(y0[k]) for k, a in rows[t][1].items() if len(a.at))
-            if _least(slack[t]) < -tolerance * terms:
+            if _broken(*rows[t][:2], y0, tolerance):
                 return _NONE
     else:
         info, y, X, S = _kernel(cost, blocks, used, tolerance, most)
@@ -269,11 +344,11 @@ def solve(b, rows, tolerance, most):
             c, w = cost[used] / scale, R[pivots][:, free]
             gap = np.abs(c[free] - c[columns] @ w)
             terms = np.abs(c[free]) + np.abs(c[columns]) @ np.abs(w) + size[used][free] / scale[free]
-            if (gap > _NEAR * terms).any():
-                return _UNBOUNDED
-            if not (gap > _ROUNDING * terms).any():
-                used = used[np.sort(columns)]
-                info, y, X, S = _kernel(cost, blocks, used, tolerance, most)
+            slope = _slopes(gap, terms, len(used))
+            if slope != 0:
+                return _UNBOUNDED if slope else _UNSURE
+            used = used[np.sort(columns)]
+            info, y, X, S = _kernel(cost, blocks, used, tolerance, most)
             if info[0] == 6:
                 return "no solution was found: the matrices of the variables are too close to linearly dependent"
         status, _, _, error, iterations, proved = info.tolist()
@@ -292,10 +367,14 @@ def solve(b, rows, tolerance, most):
             doubt = "the solver ended with a relative error of %.1e, above its tolerance: the value may be less accurate" % error
         z[used] = y
         done = iter(zip(X, S))
-        for t, (block, Q) in zip(others, cores):
+        for t, (block, Q), (_, e) in zip(others, cores, evened):
             x, s = next(done) if block is not None else (np.zeros((0, 0)),) * 2
+            if e is not None:
+                x, s = x * e[:, None] * e, s / e[:, None] / e
             dual[t], slack[t] = (x, s) if Q is None else (Q @ x @ Q.T, Q @ s @ Q.T)
     y = y0 + (z if N is None else N @ z)
+    if any(_broken(*rows[t][:2], y, _NEAR) for t in others):
+        return "no solution was found: a constraint holds only beside much larger numbers of the program"
     if equal:
         # W with sum over the equations of <D_k, W> = -b_k - sum over the others of <D_k, X>, the least one; it is any symmetric matrix,
         # and the two inequalities have its positive and negative parts

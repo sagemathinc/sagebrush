@@ -8,7 +8,8 @@ and hard problems take it much longer (engine/algo-mip-mip-branch-bound/RESULTS.
 
 import time
 import warnings
-from math import gcd
+from fractions import Fraction
+from math import ceil, floor, gcd, lcm
 from operator import index
 
 import numpy as np
@@ -18,6 +19,7 @@ _INF = np.inf
 # (the kernel's row in engine/algos-mip/src/mip_branch_bound.rs has the numbers of its statuses and errors)
 _OPTIMAL, _INFEASIBLE, _RAY, _NEAR_RAY, _UNPROVED, _NODES, _TIME, _MEMORY = range(8)
 _EMPTY = (-11, -12, -13)  # crossed bounds, crossed rows, no integer between the bounds
+_NEAR = 1e-7  # (the solver's tolerance for a row)
 _MB = 1 << 20
 
 
@@ -49,6 +51,7 @@ class _Model:
         self.cols, self.rows = cols, rows.astype(np.uint32)
         self.ptr = np.concatenate([[0], np.cumsum(np.bincount(cols, minlength=self.c.size))]).astype(np.uint32)
         self._divide()
+        self._whole_rows()
 
     def _divide(self):
         """A row of integers over integer variables takes only multiples of their common divisor, so its sides move to
@@ -77,6 +80,55 @@ class _Model:
             fit = (np.abs(now) < 1e8) & (g > 0) & (g < 2.0**53)
             side[at[fit]] = up((now[fit] + off) / g[fit]) * g[fit] + 0.0
 
+    def _whole_rows(self):
+        """The same for rows of fractions, 0.5x - 0.5y = 0.25, whose sides are moved only if no multiple is between them; and
+        `equal`: the equations in whole numbers, each as its variables, coefficients and right side, for `_no_whole_point`."""
+        m, self.equal = self.bl.size, []
+        if not self.vals.size:
+            return
+        # (rows with both sides, over integer variables only; of those with whole numbers the equations)
+        good = (np.bincount(self.rows, minlength=m) > 0) & np.isfinite(self.bl) & np.isfinite(self.bu)
+        good[self.rows[self.whole[self.cols] == 0]] = False
+        broken = np.zeros(m, bool)
+        broken[self.rows[self.vals != np.rint(self.vals)]] = True
+        want = np.flatnonzero(good & (broken | (self.bu - self.bl <= 2 * _NEAR)))
+        if not want.size:
+            return
+        use = np.isin(self.rows, want)
+        order = np.argsort(self.rows[use], kind="stable")
+        rows, cols, vals = self.rows[use][order], self.cols[use][order], self.vals[use][order]
+        size, place = np.unique(np.abs(vals), return_inverse=True)
+        if size.size > 20000:
+            return  # (numbers without a pattern)
+        ratios = [_ratio(v) for v in size.tolist()]
+        begin = np.searchsorted(rows, want).tolist() + [rows.size]
+        for i, a, b in zip(want.tolist(), begin, begin[1:]):
+            parts = [ratios[k] for k in place[a:b].tolist()]
+            if None in parts:
+                # (perhaps in the unit of the smallest one: 2^-30 (x - y))
+                least = float(np.abs(vals[a:b]).min())
+                parts = [_ratio(v / least) for v in np.abs(vals[a:b]).tolist()] if least > 0 else [None]
+                if None in parts:
+                    continue
+            else:
+                least = 1.0
+            many = lcm(*(p.denominator for p in parts))
+            whole = [int(p * many) for p in parts]
+            d = gcd(*whole)
+            if d == 0:
+                continue
+            # (the row takes the multiples of `unit`)
+            unit = d * least / many
+            low, high = float(self.bl[i]), float(self.bu[i])
+            if not unit > 4 * _NEAR or max(abs(low), abs(high)) > 1e8 * min(unit, 1.0):
+                continue
+            first, last = ceil((low - _NEAR) / unit), floor((high + _NEAR) / unit)
+            if first > last:
+                self.bl[i], self.bu[i] = first * unit, last * unit
+            elif first == last:
+                signs = np.sign(vals[a:b]).astype(int).tolist()
+                self.equal.append((cols[a:b].tolist(), [s * w // d for s, w in zip(signs, whole)], first))
+
     def finite(self):
         """whether the numbers are ones a problem can have"""
         return (np.isfinite(self.vals).all() and not (np.isnan(self.bl) | np.isnan(self.bu) | (self.bl == _INF) | (self.bu == -_INF)).any()
@@ -90,6 +142,70 @@ class _Model:
             if v.size:
                 s *= v.max() / v.min()
         return s
+
+
+def _ratio(v):
+    """the fraction with a small denominator that v is but for rounding, or None"""
+    if not 1e-9 < v < 1e9:
+        return Fraction(v) if v.is_integer() and v < 2.0 ** 53 else None
+    f = Fraction(v).limit_denominator(1000000)
+    return f if abs(float(f) - v) <= 4 * 2.0 ** -53 * v else None
+
+
+def _no_whole_point(equal):
+    """Whether the equations in whole numbers have no solution in whole numbers at all, wherever the bounds are.  The search never
+    learns that where variables have no bounds: x - y = 2z and x - y = 2w + 1 have no solution, and each branch has another
+    fraction.  All solutions of the equations so far are x = start + sum z_k way_k with whole z; the next one gives one z_k, or
+    shows that there is none (the Hermite normal form, row by row)."""
+    if len(equal) < 2:
+        return False  # (one alone has been looked at)
+    used = sorted({j for cols, _, _ in equal for j in cols})
+    if len(used) ** 2 * len(equal) > 2_000_000:
+        return False
+    start = {}
+    ways = [{j: 1} for j in used]
+    for cols, a, b in equal:
+        row = dict(zip(cols, a))
+        dot = lambda v: sum(row[j] * t for j, t in v.items() if j in row) if len(v) < len(row) else sum(t * v[j] for j, t in row.items() if j in v)
+        b -= dot(start)
+        some, rest = [], []
+        for w in ways:
+            c = dot(w)
+            if c:
+                some.append((c, w))
+            else:
+                rest.append(w)
+        # Euclid's algorithm on the coefficients, until one is left
+        while len(some) > 1:
+            k = min(range(len(some)), key=lambda k: abs(some[k][0]))
+            some[0], some[k] = some[k], some[0]
+            c, w = some[0]
+            left = [some[0]]
+            for d, v in some[1:]:
+                q = d // c
+                v = dict(v)
+                for j, t in w.items():
+                    v[j] = v.get(j, 0) - q * t
+                v = {j: t for j, t in v.items() if t}
+                d -= q * c
+                if d:
+                    left.append((d, v))
+                else:
+                    rest.append(v)
+            some = left
+        if not some:
+            if b:
+                return True
+            continue
+        c, w = some[0]
+        if b % c:
+            return True
+        for j, t in w.items():
+            start[j] = start.get(j, 0) + b // c * t
+        ways = rest
+        if any(abs(t) > 1 << 200 for w in ways for t in w.values()):
+            return False  # (the numbers grow without end)
+    return False
 
 
 class _Answer:
@@ -135,6 +251,8 @@ def _solve(p, rel, gap, nodes=-1, end=None, start=None):
     The solver's answer may rest on the tolerances of its linear programs (`proved` is false).  Where costs and entries are
     of very different sizes that has given a wrong optimum, so there the search is done again with bounds that are theorems,
     and what these don't confirm is called unproved."""
+    if _no_whole_point(p.equal):
+        return _Answer(_INFEASIBLE)
     a = _run(p, rel, gap, nodes, end, start)
     if a.proved or a.status not in (_OPTIMAL, _INFEASIBLE) or p.spread() <= 1e10:
         return a
@@ -146,6 +264,13 @@ def _solve(p, rel, gap, nodes=-1, end=None, start=None):
         b.x, b.fun, b.violation = a.x, a.fun, a.violation
     b.status = _UNPROVED
     return b
+
+
+def _ray(p, end):
+    """The status where the problem without the integers is unbounded.  So is the problem itself if any point is feasible, as
+    the ray is rational; a search for one, without costs, tells."""
+    b = _run(p, 0, 0, 10000, end, None, False, np.zeros(p.c.size))
+    return _INFEASIBLE if b.status == _INFEASIBLE else _NEAR_RAY if b.x is None else _RAY
 
 
 # ---------------------------------------------------------------------------------------------------------------- milp
@@ -182,7 +307,8 @@ def _entries(A):
             _algos.room("mip", "mip_branch_bound", lengths, (0, 0, 0, -1, *_room(lengths, _INF), 0))
         cols, rows = np.nonzero(A.T)
         return cols, rows, A[rows, cols].astype(np.float64)
-    A = A.tocsc(copy=True)
+    # (as float64 first: 100 + 100 is -56 in int8)
+    A = A.astype(np.float64).tocsc(copy=True)
     A.sum_duplicates()
     A = A.tocoo()
     return np.asarray(A.col), np.asarray(A.row), np.asarray(A.data).astype(np.float64)
@@ -307,6 +433,8 @@ def _solve_semi(c, A, bl, bu, lb, ub, kind, rel, nodes, end):
         if not p.finite():
             return _MODEL_ERROR
         a = _solve(p, rel, 1e-6, nodes, end)
+        if a.status == _RAY:
+            a.status = _ray(p, end)
         if a.x is not None:
             # (what the rows' tolerance left)
             on, x = a.x[c.size:], a.x[:c.size]
@@ -385,9 +513,7 @@ def milp(c, integrality, bounds, constraints, options):
         if a.status == _UNPROVED and not mixed and a.x is not None and p.spread() <= 1e10:
             a.status = _OPTIMAL
         if a.status == _RAY and mixed:
-            # The relaxation is unbounded.  So is the problem, if any point is feasible: the ray is rational.
-            b = _run(p, 0, 0, 10000, end, None, False, np.zeros(c.size))
-            a.status = _INFEASIBLE if b.status == _INFEASIBLE else _NEAR_RAY if b.x is None else _RAY
+            a.status = _ray(p, end)
     if not isinstance(a, _Answer):
         (status, text), a = a, _Answer(_UNPROVED)
     elif a.x is None:
@@ -472,7 +598,9 @@ def intlinprog(nargout, f, intcon, A, b, Aeq, beq, lb, ub, x0, options):
         if empty(v):
             ends.append(None if default is None else np.full(n, default))
             continue
-        v = numbers(v, what, default is not None).T.reshape(-1)
+        M = numbers(v, what, default is not None)
+        # (fewer bounds than variables: the others have none, with a warning)
+        v = M.T.reshape(-1) if default is None else _o._bound(v, n, default, what)
         if v.size != n:
             raise refuse("The number of elements in %s must equal the number of variables (%d)." % (what, n), "SizeMismatch" + what)
         ends.append(v)

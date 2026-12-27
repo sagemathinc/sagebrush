@@ -24,7 +24,7 @@ pub use exact::{
 pub use gauss::{gaussian_barycenter, gaussian_w2, GaussianBarycenter, GaussianDistance};
 pub use gromov::{gromov_wasserstein, GromovPlan};
 pub use line::{
-    barycenter_1d, circular_w1, energy_distance, quantile_coupling, sliced, wasserstein1_cdf, wasserstein_1d,
+    barycenter_1d, circular_w1, distance_by_shares, energy_distance, quantile_coupling, sliced, wasserstein1_cdf, wasserstein_1d,
     CircularDistance, Coupling, EnergyDistance, LineBarycenter, LineDistance, SlicedDistance,
 };
 pub use partial::{partial_transport, PartialPlan};

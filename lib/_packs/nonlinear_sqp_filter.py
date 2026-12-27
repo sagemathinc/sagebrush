@@ -149,7 +149,8 @@ _EXIT_MODES = {-1: "Gradient evaluation required (g & a)",
 
 
 def _dense(a):
-    return a.toarray() if hasattr(a, "toarray") else a
+    # (as float64 first: two entries at one place, 100 + 100, are -56 in int8)
+    return a.astype(np.float64).toarray() if hasattr(a, "toarray") else a
 
 
 def new_constraint_to_old(con, x0):
@@ -230,7 +231,7 @@ def at_fixed(constraints, x0):
             over = np.maximum(lb - v, 0) + np.maximum(v - ub, 0)
         # (a violation that is NaN counts, as NumPy's sum in SciPy lets it)
         if np.sum(over):
-            worst = max(worst, np.max(over))
+            worst = max(worst, np.nanmax(over)) if np.nanmax(over, initial=0) > 0 else worst or np.nan
     return worst
 
 
@@ -523,7 +524,8 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
         raise M._err("fmincon: Beq must be finite, and B must not be -Inf.")
 
     def bound(v, other, what):
-        return np.full(n, other) if none(v) else O._bound(real(v, what), n, other, what)
+        # (`real` only checks: _bound itself takes the elements column by column, as x has them)
+        return np.full(n, other) if none(v) or real(v, what) is None else O._bound(v, n, other, what)
     lo, hi = bound(lb, -np.inf, "lb"), bound(ub, np.inf, "ub")
     con = None if none(nonlcon) else O._fun(nonlcon, "fmincon")
 
@@ -634,7 +636,8 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
         raise M._err("Objective function is undefined at initial point. Fmincon cannot continue.")
 
     def violation(c):
-        return max(float(np.max(cl - c, initial=0.0)), float(np.max(c - cu, initial=0.0)))
+        # (NaN if one of them is: max of Python's numbers can pass over it)
+        return float(np.max(np.concatenate([cl - c, c - cu]), initial=0.0))
 
     def finer():
         nonlocal central

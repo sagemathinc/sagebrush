@@ -47,12 +47,12 @@ if HERE:
         arrays = A.indptr.astype(np.uint32), A.indices.astype(np.uint32), A.data, np.ones(n)
         # (a call that fails: the next one gets a new instance of the module, with no room left over from the last)
         try:
-            _algos.call("linprog", "basis-lu", (), (n, 1, False, entries))
+            _algos.call("linprog", "basis-lu", (), (n, 1, False, entries, False))
         except SystemError:
             pass
         _skltree._test_bound(int(need) + 2 * 1024 * 1024 + _algos._state()[0])
         try:
-            _algos.call("linprog", "basis-lu", arrays, (n, 1, False, entries))
+            _algos.call("linprog", "basis-lu", arrays, (n, 1, False, entries, False))
         except MemoryError:
             refused += 1
     _skltree._test_bound(None)

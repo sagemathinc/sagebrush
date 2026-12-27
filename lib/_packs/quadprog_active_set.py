@@ -424,8 +424,9 @@ def quadprog(nargout, *args):
     Ai, bi = _rows(A, b, n, ("A", "b"), True)
     Ae, be = _rows(Aeq, beq, n, ("Aeq", "beq"), False)
     needs = _variables(n)
-    lo = _vector(lb, n, "lb", needs, True, -np.inf)
-    hi = _vector(ub, n, "ub", needs, True, np.inf)
+    # (fewer bounds than variables are filled up, with a warning)
+    lo, hi = (_o._bound(v, n, end, what) if _given(v) and _real(v, what, True).size < n else _vector(v, n, what, needs, True, end)
+              for v, what, end in ((lb, "lb", -np.inf), (ub, "ub", np.inf)))
     start = _vector(x0, n, "x0", needs) if _given(x0) else None
     # (as its page says: the default algorithm takes no start)
     used = None if algorithm == "interior-point-convex" else start

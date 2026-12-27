@@ -62,7 +62,7 @@ def _sparse(a):
 def _full(a, n):
     """a matrix that may be sparse or an operator, as an array"""
     if _sparse(a):
-        return a.toarray()
+        return _dense(a)
     if not isinstance(a, np.ndarray) and hasattr(a, "matvec"):
         return np.asarray(a.dot(np.eye(n)))
     return np.asarray(a, dtype=np.float64)
@@ -110,7 +110,8 @@ class _Constraint:
             A = con.A if sparse_jacobian or _sparse(con.A) else np.atleast_2d(np.asarray(con.A))
             if _sparse(A):
                 # (a CSR matrix may have a place twice, which tocsr() leaves so, and a COO one of one row times x has no dimension)
-                A = A.tocsr(copy=True)
+                # (as float64 first: 100 + 100 is -56 in int8)
+                A = A.astype(np.float64).tocsr(copy=True)
                 A.sum_duplicates()
             self.sparse = bool(sparse_jacobian or sparse_jacobian is None and _sparse(A))
             self.J = A
@@ -154,7 +155,7 @@ class _Constraint:
             raise ValueError("`constraint` of an unknown type is passed.")
         self.lb, self.ub, keep = (np.broadcast_to(np.asarray(v, dtype=t), self.m)
                                   for v, t in ((con.lb, float), (con.ub, float), (con.keep_feasible, bool)))
-        kept = keep & (self.lb != self.ub)
+        self.kept = kept = keep & (self.lb != self.ub)
         if np.any(self.f[kept] < self.lb[kept]) or np.any(self.f[kept] > self.ub[kept]):
             raise ValueError("`x0` is infeasible with respect to some inequality constraint with `keep_feasible` "
                              "set to True.")
@@ -289,7 +290,7 @@ class _Objective:
 
 
 def _dense(a):
-    return a.toarray() if _sparse(a) else a
+    return a.astype(np.float64).toarray() if _sparse(a) else a
 
 
 class _Hessian:
@@ -356,7 +357,7 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
                                  factorization_method=None, disp=False, workers=None):
     """minimize(method='trust-constr').  Where it is not SciPy's: the method (an interior point method with a filter line
     search), so the iterates and all counts; bounds are kept throughout, whatever `keep_feasible` says, and the start is
-    moved inside them; differences are of three points; the start's radius, penalty and barrier tolerance and
+    moved inside them; a constraint with `keep_feasible` holds at every iterate (it may be computed beyond, as in SciPy); differences are of three points; the start's radius, penalty and barrier tolerance and
     `factorization_method` have no meaning and are ignored, and the result's `tr_radius`, `constr_penalty` and
     `barrier_tolerance` are NaN.  success is True only at a point that meets the first-order conditions.  While the method
     is on its way back to the constraints it has no multipliers: a callback's state then holds the last ones it had.
@@ -375,6 +376,7 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
     if grad in _FD and hess in _FD:
         raise ValueError("Whenever the gradient is estimated via finite-differences, we require the Hessian to be "
                          "estimated using one of the quasi-Newton strategies.")
+    keep = np.zeros(n, dtype=bool)
     if bounds is None:
         lb, ub, fd_bounds = np.full(n, -np.inf), np.full(n, np.inf), (-np.inf, np.inf)
     else:
@@ -418,8 +420,23 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
         given = callable(grad) and all(callable(c.con.jac) for _, c in nonlinear)
         updated = any(isinstance(h, so.HessianUpdateStrategy) for h in rough)
         mode, H = (_DIFFERENCES if given and not updated else _BFGS), None
+    # The rows with keep_feasible: a point that breaks one is none to go to.  Its values are NaN for the kernel, which then takes a
+    # shorter step.  So the differences, which may look beyond, are taken here, and the sides are a little inside: the
+    # kernel itself allows 1e-10.
+    hard = np.concatenate([np.zeros(0, dtype=bool)] + [c.kept for c in cons])
+    inside = np.where(hard, 2e-10 * np.maximum(1, np.maximum(np.where(np.isfinite(clo), np.abs(clo), 0), np.where(np.isfinite(chi), np.abs(chi), 0))), 0)
+    inside[chi - clo <= 8 * inside] = 0
+    begun = False
+
+    def constrained(X):
+        nonlocal begun
+        v = np.concatenate([np.zeros(0)] + [c.values(X[0]) for c in cons])
+        if begun:
+            v[hard & ((v < cl) | (v > cu))] = np.nan
+        begun = True
+        return _numbers(v)
     # (the kernel takes the differences of all constraints or of none)
-    by_kernel = all(c.plain for _, c in nonlinear)
+    by_kernel = all(c.plain for _, c in nonlinear) and not hard.any()
 
     start = time.time()
     enough, go_on = np.ones(1), np.zeros(1)
@@ -432,12 +449,12 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
         _row(["-" * w for w in _WIDTHS], _WIDTHS)
 
     def violation(x):
-        v = [0.0]
+        v = [np.maximum(lb - x, x - ub)]
         for c in cons:
             f = c.values(x)
-            v.append(np.max(np.maximum(np.maximum(c.lb - f, f - c.ub), 0), initial=0))
-        v.append(np.max(np.maximum(np.maximum(lb - x, x - ub), 0), initial=0))
-        return np.float64(max(v))
+            v.append(np.maximum(c.lb - f, f - c.ub))
+        # (NaN if one of them is)
+        return np.float64(np.max(np.concatenate(v), initial=0))
 
     def counts(nit):
         return dict(nit=nit, nfev=objective.nfev, njev=objective.njev, nhev=objective.nhev, cg_niter=0, cg_stop_cond=0,
@@ -484,13 +501,13 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
 
     functions = (lambda X: np.array([objective.value(X[0])]),
                  lambda X: objective.gradient(X[0]),
-                 lambda X: _numbers(np.concatenate([c.values(X[0]) for c in cons])),
+                 constrained,
                  lambda X: _numbers(np.concatenate([c.entries(X[0]) for c in cons])),
                  H, watch)
 
     def again():
-        nonlocal count
-        count = 0
+        nonlocal count, begun
+        count, begun = 0, False
 
     def solve():
         rows, cols, known, vals, at = [], [], [], [], 0
@@ -507,7 +524,7 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
         # (a tolerance of 0 can't be met: as small as rounding lets it be)
         tight, near = max(float(gtol), 1e-16), max(float(barrier_tol), 1e-16)
         return _run("interior_filter",
-                    (_numbers(x0), lo, hi, clo, chi, _whole(join(rows)), _whole(join(cols)), _whole(join(known)),
+                    (_numbers(x0), lo, hi, clo + inside, chi - inside, _whole(join(rows)), _whole(join(cols)), _whole(join(known)),
                      _numbers(join(vals)), hr, hc),
                     (min(tight, near), tight, tight, near, max(0, maxiter - 1), max(0.0, float(xtol)),
                      float(initial_barrier_parameter), mode, not objective.plain, bool(cons) and not by_kernel,
@@ -515,11 +532,20 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
                     functions, again)
 
     def mend(x, y, z, g, vals):
-        """The derivatives, in place, by a variable that its bounds fix: the kernel, which stays within them, takes no differences there."""
+        """The derivatives, in place, by a variable that its bounds fix: the kernel, which stays within them, takes no differences there.
+        With keep_feasible no function may be asked outside either: they are given as 0, as SciPy does."""
         if not (np.any(np.isnan(z)) or np.any(np.isnan(g)) or np.any(np.isnan(vals))):
             return
         for j in np.nonzero(lo == hi)[0]:
-            if bounds.keep_feasible[j]:
+            if keep[j]:
+                g[j] = 0 if np.isnan(g[j]) else g[j]
+                at = 0
+                for i, c in enumerate(cons):
+                    rows, cols = c.pattern()
+                    here = at + np.nonzero(cols == j)[0]
+                    vals[here[np.isnan(vals[here])]] = 0
+                    at += rows.size
+                z[j] = g[j] - pull(j, y, vals)
                 continue
             h = 6e-6 * max(1.0, abs(x[j]))
             a, b = np.copy(x), np.copy(x)
@@ -535,13 +561,17 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
                     here = np.nonzero(cols == j)[0]
                     vals[at + here] = d[rows[here]]
                 at += rows.size
-            z[j] = g[j]
-            at = 0
-            for i, c in enumerate(cons):
-                rows, cols = c.pattern()
-                here = cols == j
-                z[j] -= np.dot(vals[at:at + rows.size][here], y[offsets[i] + rows[here]])
-                at += rows.size
+            z[j] = g[j] - pull(j, y, vals)
+
+    def pull(j, y, vals):
+        """the constraints' part of the Lagrangian's derivative by x_j"""
+        total, at = 0.0, 0
+        for i, c in enumerate(cons):
+            rows, cols = c.pattern()
+            here = cols == j
+            total += np.dot(vals[at:at + rows.size][here], y[offsets[i] + rows[here]])
+            at += rows.size
+        return total
 
     def slopes(y, z, g, vals):
         """the derivatives at a point, with the multipliers in SciPy's signs"""
@@ -621,7 +651,7 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
         status = 3
     elif how in (2, 3):
         status, message = 0, "The iterates or the objective function run to infinity: the problem looks unbounded."
-    elif violation(x) > gtol:
+    elif not violation(x) <= gtol:
         status = 4
     else:
         # (as far as rounding and xtol let it come: a success only where the first-order conditions hold nearly)

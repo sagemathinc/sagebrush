@@ -13,7 +13,8 @@ asked for and not in every digit, and where there are several roots another one 
 - anderson: Anderson mixing of the last M steps; ill-conditioned ones are dropped, in the place of the regularization w0.
 
 Every search is globalized by step control, whatever line_search says.  A search that can't go on ends at once with
-NoConvergence, and not only after maxiter steps.  F always gets float64, and x comes back in the type of the start.
+NoConvergence, and not only after maxiter steps.  F gets float64 while it searches.  x is float64 too,
+or in the type of a narrower start if F keeps that type and x is a solution there as well.
 """
 
 import sys
@@ -156,7 +157,16 @@ class _Search:
         return bool(np.isfinite(size)) and self.small(self.f, self.x, self.norm(np.full(self.n, size)))
 
     def answer(self):
-        return self.shaped(self.x.astype(self.like.dtype))
+        """x, and self.f to go with it.  Rounded to the type of a float32 start x is another point, with another residual: that one
+        is the answer only if F keeps the type (else SciPy's x is float64 too) and if it is as good."""
+        x = self.x.astype(self.like.dtype)
+        if self.steps and x.dtype != np.float64:
+            f = _inexact(self.F(self.shaped(x)), "value").reshape(-1)
+            if f.dtype == np.float64 or self.status == 1 and self.iter is None and not self.small(f, x, 0.0):
+                x = self.x
+            else:
+                self.f = np.array(f, dtype=np.float64)
+        return self.shaped(x)
 
 
 def _call(s, kernel, numbers, functions):
