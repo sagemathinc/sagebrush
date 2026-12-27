@@ -1655,8 +1655,11 @@ The coefficients of a polynomial over `RR`, `CC`, `RDF`, `CDF`, `RealField(n)` o
 | `xgcd(f, g)[0]` with the roots 1/2, 1/4, 3, 7 of `f` and 1/2, 1/4, 5, 11 of `g` | `1.00000000000000` | `x^2 - 0.750000000000000*x + 0.125000000000000` |
 | `matrix(RR, [[0]]).charpoly().is_gen()` | `False`, though it is `x` | `True` |
 | a coefficient that is infinite or NaN | `NaN`, `0` or `-infinity` | `ValueError` |
+| `f = AA['x']([-4, 0, 1]); p = matrix(RR, [[2, 1], [0, 3]]).charpoly(); gcd(f, p), gcd(p, f)` | `1.00000000000000`, `x - 2.00000000000000` | `x - 2.00000000000000` twice |
+| `pow(p, -1, q)`, `pow(p, 2, 0*p)` | `1/p`, `p^2`: the modulus is ignored | the inverse of `p` modulo `q` or an error; `ZeroDivisionError` |
+| `p // AA['x']([1, 1])` over RDF, CC and CDF; `matrix(RR, [[2]]).charpoly()/QQbar['x']([1, 1])` | `TypeError` | the quotient, as Sage has it for the other fields |
 
-Pinned by `sage-tests/test_inexact_poly_gcd_dev.sage` and `test_inexact_poly_functions_dev.sage`; the answers that agree by `sage-tests/test_inexact_poly_gcd.sage` and `test_inexact_poly_functions.sage`.
+Pinned by `sage-tests/test_inexact_poly_gcd_dev.sage`, `test_inexact_poly_functions_dev.sage` and `test_inexact_poly_operands_dev.sage`; the answers that agree by `sage-tests/test_inexact_poly_gcd.sage`, `test_inexact_poly_functions.sage` and `test_inexact_poly_operands.sage`.
 
 ## Rounding, norms and roots of algebraic numbers
 

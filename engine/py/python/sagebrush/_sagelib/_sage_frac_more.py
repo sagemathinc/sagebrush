@@ -31,6 +31,11 @@ def partial_fraction_decomposition(self):
             q = q - p
         return q.numerator(), parts
     if type(d).__name__ == "PolynomialInexact":
+        # (what n and d have in common first, exactly: a pole that isn't there leaves a rounding error for a part)
+        g = n.gcd(d)
+        if g.degree() > 0:
+            n, d = n // g, d // g
+            self = FractionFieldElement(n, d)
         f = -(-self)  # (with a monic denominator)
         q, r = f._num._quo_rem(f._den)
         if d.degree() < 2:

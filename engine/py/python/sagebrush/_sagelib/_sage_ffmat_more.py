@@ -1276,11 +1276,14 @@ class FFMatrixMethods:
 
             sage: matrix(GF(7), [[2, 0], [0, 2]]).minpoly()
             x + 5
+            sage: f = matrix(RR, [[2, 0], [0, 5]]).minpoly(); f, f[1] + 7
+            (x^2 - 7.00000000000000*x + 10.0000000000000, 0.000000000000000)
         """
         n = self.nrows()
         R = _sa().PolynomialRing(self._base, var) if _nf_ring(self._base) else _ff.PolynomialRing_ff(self._base, var)
         powers = [identity_matrix(self._base, n)]
-        for d in range(1, n + 1):
+        for d in range(1, n if getattr(self._base, "_numeric", False) else n + 1):
+            # (over a real or complex field one of degree n is the characteristic polynomial, with fewer roundings)
             powers.append(powers[-1] * self)
             vecs = [P.list() for P in powers]
             k = FFMatrix(self._base, vecs).left_kernel()

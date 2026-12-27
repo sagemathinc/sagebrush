@@ -58,8 +58,6 @@ def _rounding(B):
 def _scalar(c):
     """What kind of scalar c is: "exact" (an integer or a rational), "I" (the
     imaginary unit), (double, complex, precision) for an inexact number, else None."""
-    if isinstance(c, bool):
-        return None
     if isinstance(c, (int, _F)) or type(c).__name__ in ("Integer", "Rational"):
         return "exact"
     if type(c) is float:
@@ -261,6 +259,13 @@ def _parent_repr(x, foreign):
 
 def _refuse_mixed(a, b):
     raise NotImplementedError("arithmetic with %s and %s together is not available in sagebrush yet" % (a, b))
+
+
+def _algebraic_base(x):
+    """AA or QQbar if x is a polynomial over it, else None."""
+    if type(x).__name__ == "Polynomial_ff" and type(x.base_ring()).__name__ in ("_AlgebraicRealField", "_AlgebraicField"):
+        return x.base_ring()
+    return None
 
 
 def _refuse_foreign(P, other, rev, sym):
@@ -935,6 +940,9 @@ class PolynomialInexact:
                 S = PolynomialRing_inexact(S._base, S._name)
             a, b = self._in(S), other._in(S)
             return (b, a) if rev else (a, b)
+        if _algebraic_base(other) is not None:
+            a, b = self._meeting(other, sym)
+            return (b, a) if rev else (a, b)
         if hasattr(other, "_c") and hasattr(other, "_ring") and hasattr(other, "variable_name") and type(other).__name__ == "Polynomial":
             if other.variable_name() != R._name:
                 self._refuse_parents(other, rev, sym)
@@ -1006,7 +1014,7 @@ class PolynomialInexact:
         r = self._symbolic(other, lambda a, b: a / b, False)
         if r is not None and r is not NotImplemented:
             return r
-        if isinstance(other, PolynomialInexact) or type(other).__name__ == "Polynomial":
+        if isinstance(other, PolynomialInexact) or type(other).__name__ == "Polynomial" or _algebraic_base(other) is not None:
             if other.variable_name() != self._ring._name:
                 _refuse_types(self, other)
             a, b = self._operands(other, False, "/")
@@ -1042,7 +1050,8 @@ class PolynomialInexact:
             _refuse_types(other, self)
         if type(other).__name__ == "Polynomial" and other.variable_name() != self._ring._name:
             _refuse_types(other, self)
-        _refuse_foreign(self, other, True, "/")
+        if _algebraic_base(other) is None:
+            _refuse_foreign(self, other, True, "/")
         p = self._operands(other, True, "/")
         if p is None:
             return NotImplemented
@@ -1106,7 +1115,11 @@ class PolynomialInexact:
         """(q, r) of the division by other (rev: of other by self); NotImplemented for what is no such operand."""
         if type(other).__name__ == "Expression":
             return NotImplemented
-        p = self._operands(other, rev, sym)
+        if type(other).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
+            p = self._meeting(other, sym)
+            p = p[::-1] if rev else p
+        else:
+            p = self._operands(other, rev, sym)
         if p is None:
             return NotImplemented
         if not p[1]:
@@ -1142,16 +1155,27 @@ class PolynomialInexact:
         """Each coefficient times the inverse of c, as Sage."""
         return self._scale(_inverse(self._ring._base, c))
 
-    def __pow__(self, n):
+    def __pow__(self, n, mod=None):
         """A power by a nonnegative integer (Sage's binary powering; a constant by its
-        coefficient's power).
+        coefficient's power). With a modulus as power_mod.
 
         EXAMPLES::
 
             sage: R.<t> = RDF[]
             sage: (1.1*t + 1)^3
             1.3310000000000004*t^3 + 3.630000000000001*t^2 + 3.3000000000000003*t + 1.0
+            sage: pow(t + 1, 3, t^2 + 1), pow(t, 2, 0*t + 3)
+            (2.0*t - 2.0, 0)
+
+        A negative power is one of the inverse modulo mod (Sage 10.10 ignores the modulus there)::
+
+            sage: pow(t, -1, t^2 + 1)  # sagebrush only
+            -t
         """
+        if mod is not None:
+            from _sage_frac_more import polynomial_power_mod
+            a, m = self._meeting(mod, "%")
+            return polynomial_power_mod(a, n, m)
         if type(n).__name__ == "Expression" or not (isinstance(n, int) or type(n).__name__ == "Integer" or (isinstance(n, _F) and type(n) is not _F and n.denominator == 1)):
             if _refused_exponent(n):
                 raise TypeError("non-integral exponents not supported")
@@ -1543,9 +1567,13 @@ class PolynomialInexact:
             if other.base_ring().characteristic():
                 raise TypeError("no conversion of %r to %r" % (other, self._ring))
             S = self._ring
-            if other.base_ring() is _sa().QQbar:
+            if type(_algebraic_base(other)).__name__ == "_AlgebraicField":
                 S = self._ring_over(_meet_scalar(S._base, "I", None))
             return self._in(S), S([_conv(S._base, c) for c in other.list()])
+        if type(other).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
+            # (+, *, / and == with these are theirs, _sage_qqbar)
+            S = self._ring if type(other).__name__ == "AlgebraicReal" else self._ring_over(_meet_scalar(self._ring._base, "I"))
+            return self._in(S), S([_conv(S._base, other)])
         p = None if isinstance(other, (str, type(None))) or type(other).__name__ == "Expression" else self._operands(other, False, name)
         if p is None:
             raise TypeError("no conversion of %r to %r" % (other, self._ring))
@@ -1808,8 +1836,9 @@ class PolynomialInexact:
         Q, R, m = _pseudo_quo_rem(A, B)
         return tuple(S([_rounded(S._base, x, m ** 0, e) for x in C]) for C, e in ((Q, c * d ** (k - 1)), (R, c * d ** k)))
 
-    def sylvester_matrix(self, other):
-        """The Sylvester matrix.
+    def sylvester_matrix(self, other, variable=None):
+        """The Sylvester matrix. (variable is for polynomials in several
+        variables; there is only one here.)
 
         EXAMPLES::
 
