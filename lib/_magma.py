@@ -1121,6 +1121,20 @@ class MRange:
         self.a, self.c = a, c
         self.b = a + (n - 1) * c if n > 0 else a - c
 
+    def _before(self, o):
+        """Whether the range comes before o, a sequence or a range, term by term, as Python's lists do."""
+        if isinstance(o, MRange) and (self.a, self.c) == (o.a, o.c):
+            return self.size() < o.size()
+        # (two other ranges differ within two terms)
+        return next((x < y for x, y in zip(self, o) if x != y), self.size() < (o.size() if isinstance(o, MRange) else len(o)))
+
+    # (for Max, Min and Sort of ranges among sequences)
+    def __lt__(self, o):
+        return self._before(o) if isinstance(o, (MRange, MSeq)) else NotImplemented
+
+    def __gt__(self, o):
+        return not self._before(o) and self != o if isinstance(o, (MRange, MSeq)) else NotImplemented
+
     def __len__(self):
         return self.size()
 
@@ -5543,6 +5557,10 @@ def _div1(a, b, pos, op):
         return _fun_binary(op, a, b, pos)
     if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
         return _MMPoly.binary("/", a, b, pos)
+    if op == "/:=" and isinstance(b, _MATRICES):
+        r = _matalg().over_matrix(a, b, op, pos)
+        if r is not None:
+            return r
     if isinstance(a, _MATRICES) != isinstance(b, _MATRICES):
         r = _matalg().beside_scalar(op, a, b, pos)
         if r is not None:
@@ -20061,6 +20079,9 @@ def _common_kind(name, args):
 
 
 # (what Sort(~S) and Reverse(~S) take, by reference; the other intrinsics' calls by reference aren't checked)
+# (the intrinsics with a form that changes its first argument, Append(~S, x): src/magma.ts's IN_PLACE; given a reference
+# any other one, or one of these at another place, is Magma's "Bad argument types", its variable left as it is)
+_IN_PLACE = frozenset("Append AssignNames ChangeUniverse Exclude ExtractRep Include Insert Prune Remove Reverse Rotate Sort Undefine".split())
 _BY_REF_TYPES = {"Sort": ("SeqEnum", "SetIndx"), "Reverse": ("SeqEnum",)}
 
 
@@ -20105,6 +20126,8 @@ def _guarded(name, f):
                 raise MagmaError("%s of this polynomial or its ring is not supported yet" % name, "'%s'" % name)
         by_ref = _REFCALL[0] is not None and _REFCALL[0][0] is intrinsic
         if by_ref:
+            if name not in _IN_PLACE or _REFCALL[0][1] != (0,) and not (name == "Sort" and _REFCALL[0][1] == (0, 2)):
+                raise _bad_types(name, args, _call_pos(name))
             if name in _BY_REF_TYPES and args and _dispatch_type(args[0]) not in _BY_REF_TYPES[name]:
                 raise _bad_types(name, args, _call_pos(name))
         elif tuple(map(type, args)) not in taken:
