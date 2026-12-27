@@ -194,7 +194,7 @@ export function takeTab(k: string): Kept | null {
   return v && asked(v);
 }
 function tabCopy(k: string): (Kept & Whose) | null {
-  try { const v = JSON.parse(sessionStorage.getItem(k) ?? "null"); return typeof v?.text === "string" && (v.as ?? "text") === "text" && theirs(fileOf(k)[0], v) ? v : null; } catch { return null; }
+  try { const v = window.parent === window ? JSON.parse(sessionStorage.getItem(k) ?? "null") : null; return typeof v?.text === "string" && (v.as ?? "text") === "text" && theirs(fileOf(k)[0], v) ? v : null; } catch { return null; }
 }
 /** The newest text of file `k` that a page closed since left and a view of this kind can't show, and how to let go of it. */
 export async function leftFor(k: string, view: "text" | "notebook" | null): Promise<LeftText | null> {
@@ -320,7 +320,8 @@ if (typeof window !== "undefined") {
   rows(); // (those too old go)
   // (the tab's own copies say which host they're from, also one too long for a record)
   try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) try { const { from } = JSON.parse(sessionStorage.getItem(k)!); if (typeof from === "string") cameFrom(k, from); } catch {} } catch {}
-  if (!here.began) { here.began = true; during(reclaim()); }
+  // (not in a frame, the LaTeX editor's beside a chat, say: the tab's copies are those of the page around it, which is open)
+  if (!here.began && window.parent === window) { here.began = true; during(reclaim()); }
   window.addEventListener(HOSTS_FORGOTTEN, () => { wiped = true; });
   const open = (on: number) => { for (const r of rows()) if (r.page === page) try { localStorage.setItem(r.key, JSON.stringify({ ...r.row, on })); } catch {} };
   window.addEventListener("pagehide", () => { flush(); if (!locks) open(0); here.left = true; here.free?.(); here.free = null; });
