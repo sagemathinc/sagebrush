@@ -105,6 +105,24 @@ for (const agent of ["claude", "codex"]) {
   });
 }
 
+await part("while an update waits for the turn", async () => {
+  const h = open("update"), [id, a] = h.three("claude"), WAITS = "the host is restarting for an update";
+  h.C.send(id, { id: "m1", text: "slower work" });
+  await h.takes(id); await nap(300);
+  h.C.paused = WAITS;
+  const said = h.M.send(a, "kay", "before the update"), at = h.states(id, h.of(id, "before the update"));
+  ok(said === "Delivered to @kay." && at === "dispatching,delivered", "another agent's message goes into the turn that still runs, and isn't said to wait for the update", [said, at]);
+  process.kill(h.pid, "SIGKILL");
+  await until(() => !h.C.isRunning(id), 10_000); await nap(200);
+  const s = h.states(id, h.of(id, "before the update"));
+  ok(h.turns(id) === 1 && s === "dispatching,delivered,unread,queued,queued" && h.evs(id).findLast((e) => e.method === "chat.receipt").params.reason === "update", "that turn ends before it was read: it waits, and is said to wait for the update", [h.turns(id), s]);
+  h.stop();
+  const c = open("update"); await until(() => c.turns(id) === 2, 10_000); await c.idle(id);
+  const g = given().filter((x) => x.includes("> before the update"));
+  ok(c.turns(id) === 2 && g.length >= 1 && MAYBE.test(g.at(-1).split("> before the update")[0]) && c.states(id, h.of(id, "before the update")).split("started").length <= 2, "…it begins once after it, and says that it may have come already", [c.turns(id), g.length]);
+  c.stop();
+});
+
 await part("those that wait, beside one still on its way", async () => {
   const hold = process.env.STUB_HOLD; writeFileSync(process.env.STUB_HOLD = join(home, "size-hold"), "> markA");
   const h = open("size"), [id, a] = h.three("claude"), texts = [20_000, 29_000, 14_000, 20_000].map((n, i) => `mark${"ABCD"[i]} ${"abcd"[i].repeat(n)}`);
@@ -216,7 +234,9 @@ await part("the host stops, or an update ends the turn, before it was read; one 
     h = open(`down-${how}`, undefined, { others }); const again = bring(); await h.idle(id);
     const g = given().filter((x) => x.includes(`as it ${how}`)).at(-1) ?? "", at = [`> near, as it ${how}`, `> far, as it ${how}`].map((x) => g.indexOf(x));
     ok(before.every((x) => x === "dispatching,delivered") && came.state === "starting" && ["queued", "starting"].includes(again.state), `it ${how}: both went into the turn; the other host, asking again, hears that its message waits here`, [before, came, again]);
-    ok(h.turns(id) === 2 && at[0] >= 0 && at[0] < at[1] && g.split("may have reached you already").length === 3, "…the next turn has both, once, in their order, and says that they may have come already", [h.turns(id), g]);
+    // (the turn that the update cut off goes on first, as one of its own)
+    const onward = given().findIndex((x) => x.includes("[after the host's update] Go on") && x.includes("slower work")), both = given().findLastIndex((x) => x === g);
+    ok((how === "updates" ? h.turns(id) === 3 && onward >= 0 && onward < both : h.turns(id) === 2) && at[0] >= 0 && at[0] < at[1] && g.split("may have reached you already").length === 3, "…the next turn has both, once, in their order, and says that they may have come already", [h.turns(id), onward, both, g]);
     ok(bring().state === "started" && h.theirs(id).length === 2, "…and then it hears that its agent had it", [bring(), h.theirs(id).length]);
     h.stop();
   }
