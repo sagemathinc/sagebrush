@@ -424,10 +424,14 @@ class _NFCharge:
         self.limit = _heap_limit() // _HEAP_SHARE
 
     def row(self, r):
+        sizes = {}  # (one object at many places in a row is measured once, and charged at each)
         for x in r:
-            t = self.unit
-            for c in x._c:
-                t += 2 * (_int_heap(c.numerator) + _int_heap(c.denominator))
+            t = sizes.get(id(x))
+            if t is None:
+                t = self.unit
+                for c in x._c:
+                    t += 2 * (_int_heap(c.numerator) + _int_heap(c.denominator))
+                sizes[id(x)] = t
             self.total += t
         if self.total > self.limit:
             # (the memory guard's refusal, as _admit_size's: the charge so far
@@ -2963,13 +2967,18 @@ class FFMatrix:
         else:
             cell = lambda x: rep_mapping.get(x, repr(x))
         limit = _allocation_allowance()
-        cells, size = [], 0
+        cells, size, texts = [], 0, {}
         for r in self._rows:
             row = []
             for x in r:
                 if rep_mapping is not None and self._base in (_sa().ZZ, _sa().QQ):
                     x = self._base(x)
-                s = cell(x)
+                s = texts.get(id(x)) if cell is repr else None
+                if s is None:
+                    s = cell(x)
+                    if cell is repr:
+                        # (one object at many places, as in a character table, is written once; the rows keep it alive)
+                        texts[id(x)] = s
                 size += 64 + 4 * len(s)
                 if size > limit:
                     _check_allocation("Formatting a matrix", size, limit, "one matrix string")

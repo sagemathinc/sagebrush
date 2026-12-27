@@ -465,6 +465,7 @@ pub struct Classes<'a> {
     order: BigInt,
     remaining: BigInt,
     charges: Vec<Reservation>,
+    lookups: std::cell::Cell<u64>,
 }
 
 // Fix the least moved point at each level, then minimize each transversal
@@ -559,6 +560,7 @@ impl<'a> Classes<'a> {
             order: order.clone(),
             remaining: order.clone(),
             charges: vec![],
+            lookups: Default::default(),
         };
         if let Some((alt, factorial)) = natural_action(g, &order) {
             c.natural = true;
@@ -785,11 +787,12 @@ impl<'a> Classes<'a> {
         let Some(indices) = self.by_type.get(&x.cycle_type()) else {
             return Ok(None);
         };
-        if self.remaining.is_zero() && indices.len() == 1 {
-            return Ok(Some(indices[0]));
-        }
-        for &i in indices {
+        for (place, &i) in indices.iter().enumerate() {
             check();
+            // With all classes known, x is in the last one if in no other.
+            if self.remaining.is_zero() && place + 1 == indices.len() {
+                return Ok(Some(i));
+            }
             let r = &self.reps[i];
             if r == x {
                 return Ok(Some(i));
@@ -828,6 +831,7 @@ impl<'a> Classes<'a> {
     }
 
     fn index(&self, x: &Perm) -> Result<usize, String> {
+        self.lookups.set(self.lookups.get() + 1);
         self.find(x)?
             .ok_or_else(|| "permutation has no conjugacy class in this group".into())
     }
@@ -864,15 +868,34 @@ impl<'a> Classes<'a> {
         Ok(members)
     }
 }
-// rewritten from public sources: Dixon (1967), pp. 446–450, Schneider (1990),
-// pp. 601–606, Holt, Eick and O'Brien (2005), chapter 7.
+
+/// The irreducible characters, by their restrictions to cyclic subgroups.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Characters {
+    /// Classes whose powers cover the group: (class of g, classes of 1, g, g^2, ...).
+    pub cyclic: Vec<(usize, Vec<usize>)>,
+    /// For each character and each entry of `cyclic`, the multiplicity of
+    /// each eigenvalue 1, z, z^2, ... of g, for z of the order of g.
+    pub rows: Vec<Vec<Vec<u64>>>,
+}
+
+// Dixon's method: J. D. Dixon, High speed computation of group characters
+// (1967), pp. 446-450, with class matrices chosen as in G. J. A. Schneider,
+// Dixon's character table algorithm revisited (1990), pp. 601-606; Holt,
+// Eick and O'Brien (2005), chapter 7. What goes beyond them is derived here.
+//
+// For a character x let v(c) = x(g_c)/x(1). The sum of a class i acts on
+// the class algebra, and averaging x over products gives
+//     sum over y in class i of v(y^-1 r) = |i| v(i^-1) v(r)   for each r.
+// So v is an eigenvector of M_i(r, c) = #{y in i : y^-1 r in c}, with value
+// |i| v(i^-1), and the vectors v are the common eigenvectors with v(1) = 1.
 mod dixon {
     use super::*;
     use num_integer::Integer;
-    use sagebrush_bigint::BigInt;
+    use sagebrush_bigint::nmod::{is_prime, Modulus};
 
-    type Matrix = Vec<Vec<BigInt>>;
     const INVALID: &str = "the character table could not be certified";
+    type Vector = Vec<u64>;
 
     fn prime_divisors(mut n: u64) -> Vec<u64> {
         let mut primes = Vec::new();
@@ -893,374 +916,441 @@ mod dixon {
         primes
     }
 
-    struct Field(BigInt);
-
-    // An element of order p-1 certifies primality. Factor p-1=k|G|
-    // using the chain indices so the only new factorization is k.
-    fn splitting_field(g: &Group, exponent: &BigInt) -> (Field, BigInt) {
-        let n = g.order();
-        let mut primes = std::collections::BTreeSet::new();
-        for level in &g.chain.levels {
-            primes.extend(
-                prime_divisors(level.orbit.len() as u64)
-                    .into_iter()
-                    .map(BigInt::from),
-            );
-        }
-        let mut k = BigInt::zero();
-        loop {
-            check();
-            k += 1u32;
-            let m = &k * &n;
-            if m.is_one() || m.is_odd() {
-                continue;
-            }
-            let p = &m + 1u32;
-            let mut factors = primes.clone();
-            let mut rest = k.clone();
-            let mut d = BigInt::from(2);
-            while &d * &d <= rest {
-                check();
-                while (&rest % &d).is_zero() {
-                    factors.insert(d.clone());
-                    rest /= &d;
-                }
-                d += 1u32;
-            }
-            if !rest.is_one() {
-                factors.insert(rest);
-            }
-            let mut a = BigInt::from(2);
-            while a < p {
-                check();
-                if !a.modpow(&m, &p).is_one() {
-                    break;
-                }
-                if factors.iter().all(|q| !a.modpow(&(&m / q), &p).is_one()) {
-                    let root = a.modpow(&(&m / exponent), &p);
-                    return (Field(p), root);
-                }
-                a += 1u32;
-            }
-        }
-    }
-
-    #[test]
-    fn splitting_beyond_machine_words() {
-        let g = crate::named::alternating(21).unwrap();
-        let order = g.order();
-        let (f, z) = splitting_field(&g, &order);
-        assert!(f.0 > order && order.to_u64().is_none());
-        assert!(z.modpow(&order, &f.0).is_one());
-        for q in (2..=21).filter(|&q| crate::named::is_prime(q)) {
-            assert!(!z.modpow(&(&order / BigInt::from(q)), &f.0).is_one());
-        }
-    }
-
-    fn identity(n: usize) -> Matrix {
-        let mut a = vec![vec![BigInt::zero(); n]; n];
-        for (i, row) in a.iter_mut().enumerate() {
-            row[i] = BigInt::one();
-        }
-        a
-    }
-
-    fn scalar(a: &Matrix) -> bool {
-        a.iter().enumerate().all(|(i, row)| {
-            row.iter()
-                .enumerate()
-                .all(|(j, x)| if i == j { *x == a[0][0] } else { x.is_zero() })
-        })
+    #[derive(Clone, Copy)]
+    struct Field {
+        m: Modulus,
+        small: bool,
     }
 
     impl Field {
-        fn inverse(&self, x: &BigInt) -> BigInt {
-            x.modpow(&(&self.0 - 2u32), &self.0)
+        fn new(p: u64) -> Self {
+            Self {
+                m: Modulus::new(p),
+                small: p < 1 << 31,
+            }
         }
-        fn product(&self, a: &Matrix, b: &Matrix) -> Matrix {
-            let mut c = vec![vec![BigInt::zero(); b[0].len()]; a.len()];
-            for (row, out) in a.iter().zip(&mut c) {
-                check();
-                for (x, src) in row.iter().zip(b) {
-                    if !x.is_zero() {
-                        for (y, z) in out.iter_mut().zip(src) {
-                            sagebrush_bigint::add_mul_assign(y, x, z);
-                        }
+        fn mul(&self, a: u64, b: u64) -> u64 {
+            if self.small {
+                a * b % self.m.n
+            } else {
+                self.m.mul(a, b)
+            }
+        }
+        fn inverse(&self, a: u64) -> Result<u64, String> {
+            self.m.inv(a).ok_or_else(|| INVALID.into())
+        }
+        fn dot<'a>(&self, a: &[u64], b: impl Iterator<Item = &'a u64>) -> u64 {
+            if self.small {
+                // Each product is below square < 2^62, so the sum stays below 2^63.
+                let square = self.m.n * self.m.n;
+                let mut s = 0;
+                for (x, y) in a.iter().zip(b) {
+                    s += x * y;
+                    if s >= square {
+                        s -= square;
                     }
                 }
-                for y in out {
-                    *y %= &self.0;
-                }
+                s % self.m.n
+            } else {
+                a.iter()
+                    .zip(b)
+                    .fold(0, |s, (x, y)| self.m.add(s, self.m.mul(*x, *y)))
             }
-            c
         }
-        fn reduce(&self, a: &mut Matrix) -> Vec<usize> {
-            let mut pivots = vec![];
-            for j in 0..a[0].len() {
-                check();
-                let r = pivots.len();
-                let Some(i) = (r..a.len()).find(|&i| !a[i][j].is_zero()) else {
-                    continue;
-                };
-                a.swap(r, i);
-                let inv = self.inverse(&a[r][j]);
-                for x in &mut a[r][j..] {
-                    *x = (&*x * &inv) % &self.0;
-                }
-                let pivot = a[r].clone();
-                for (s, row) in a.iter_mut().enumerate() {
-                    if s != r && !row[j].is_zero() {
-                        let k = &self.0 - &row[j];
-                        for (x, y) in row[j..].iter_mut().zip(&pivot[j..]) {
-                            *x = (&*x + &k * y) % &self.0;
-                        }
-                    }
-                }
-                pivots.push(j);
+        /// a += k b
+        fn add_multiple(&self, a: &mut [u64], k: u64, b: &[u64]) {
+            if k == 0 {
+                return;
             }
-            pivots
-        }
-
-        fn kernel(&self, mut a: Matrix) -> Matrix {
-            let pivots = self.reduce(&mut a);
-            let mut basis = vec![];
-            for j in 0..a.len() {
-                if pivots.binary_search(&j).is_ok() {
-                    continue;
-                }
-                let mut v = vec![BigInt::zero(); a.len()];
-                v[j] = BigInt::one();
-                for (&i, row) in pivots.iter().zip(&a) {
-                    if !row[j].is_zero() {
-                        v[i] = &self.0 - &row[j];
-                    }
-                }
-                basis.push(v);
-            }
-            basis
-        }
-
-        fn shifted(&self, a: &Matrix, t: &BigInt) -> Matrix {
-            let mut b = a.clone();
-            for (i, row) in b.iter_mut().enumerate() {
-                row[i] = (&row[i] + t) % &self.0;
-            }
-            b
-        }
-
-        // A class operator is split semisimple here. Its restriction to
-        // a common eigenspace of earlier operators is split semisimple too.
-        fn separate(&self, a: &Matrix) -> Result<Vec<Matrix>, String> {
-            let mut t = BigInt::zero();
-            while t < self.0 {
-                check();
-                let mut b = self.shifted(a, &t);
-                t += 1u32;
-                let mut n = (&self.0 - 1u32) / 2u32;
-                let mut y = identity(a.len());
-                while !n.is_zero() {
-                    if n.is_odd() {
-                        y = self.product(&y, &b);
-                    }
-                    n >>= 1usize;
-                    if !n.is_zero() {
-                        b = self.product(&b, &b);
-                    }
-                }
-                if scalar(&y) {
-                    continue;
-                }
-                let pieces: Vec<_> = [BigInt::zero(), BigInt::one(), &self.0 - 1u32]
-                    .iter()
-                    .map(|shift| self.kernel(self.shifted(&y, shift)))
-                    .filter(|k| !k.is_empty())
-                    .collect();
-                if pieces.len() < 2 || pieces.iter().map(Vec::len).sum::<usize>() != a.len() {
-                    return Err(INVALID.into());
-                }
-                return Ok(pieces);
-            }
-            Err(INVALID.into())
-        }
-
-        // Each basis is in reduced row echelon form, so pivot entries
-        // in the ambient coordinates are the coordinates in that basis.
-        fn refine(&self, operator: &Matrix, mut todo: Vec<Matrix>) -> Result<Vec<Matrix>, String> {
-            let mut done = Vec::new();
-            while let Some(basis) = todo.pop() {
-                check();
-                if basis.len() == 1 {
-                    done.push(basis);
-                    continue;
-                }
-                let mut a = vec![];
-                for row in &basis {
-                    check();
-                    let i = row.iter().position(|x| !x.is_zero()).ok_or(INVALID)?;
-                    a.push(
-                        basis
-                            .iter()
-                            .map(|v| {
-                                operator[i]
-                                    .iter()
-                                    .zip(v)
-                                    .fold(BigInt::zero(), |s, (x, y)| s + x * y)
-                                    % &self.0
-                            })
-                            .collect(),
-                    );
-                }
-                if scalar(&a) {
-                    done.push(basis);
+            for (x, y) in a.iter_mut().zip(b) {
+                *x = if self.small {
+                    (*x + k * y) % self.m.n
                 } else {
-                    for part in self.separate(&a)? {
-                        let mut next = self.product(&part, &basis);
-                        if self.reduce(&mut next).len() != next.len() {
-                            return Err(INVALID.into());
-                        }
-                        todo.push(next);
-                    }
-                }
+                    self.m.add(*x, self.m.mul(k, *y))
+                };
             }
-            Ok(done)
         }
-
-        fn lift(
-            &self,
-            v: &[BigInt],
-            n: &BigInt,
-            sizes: &[BigInt],
-            powers: &[Vec<usize>],
-            root: &BigInt,
-            e: &BigInt,
-        ) -> Result<Matrix, String> {
-            if !v[0].is_one() {
-                return Err(INVALID.into());
+        fn scale(&self, a: &mut [u64], k: u64) {
+            for x in a {
+                *x = self.mul(*x, k);
             }
-            let mut norm = BigInt::zero();
-            for (i, map) in powers.iter().enumerate() {
-                let inverse = *map.last().ok_or(INVALID)?;
-                norm += &sizes[i] * &v[i] * &v[inverse];
-            }
-            let d2 = n * self.inverse(&norm) % &self.0;
-            let d = d2.sqrt();
-            if d.is_zero() || &d * &d != d2 {
-                return Err(INVALID.into());
-            }
-            let mut row = Vec::with_capacity(v.len());
-            for map in powers {
-                let m = BigInt::from(map.len() as u64);
-                let z = root.modpow(&(e - e / &m), &self.0);
-                let scale = &d * self.inverse(&m) % &self.0;
-                let mut spectrum = Vec::with_capacity(map.len());
-                let mut step = BigInt::one();
-                let mut remaining = d.clone();
-                for _ in 0..map.len() {
-                    check();
-                    let sum = map
-                        .iter()
-                        .rev()
-                        .fold(BigInt::zero(), |s, &i| (&v[i] + &step * s) % &self.0);
-                    let multiplicity = sum * &scale % &self.0;
-                    remaining -= &multiplicity;
-                    spectrum.push(multiplicity);
-                    step = step * &z % &self.0;
-                }
-                if !remaining.is_zero() {
-                    return Err(INVALID.into());
-                }
-                row.push(spectrum);
-            }
-            // Check restriction to every subgroup and change of generator.
-            for (i, map) in powers.iter().enumerate() {
-                let m = map.len();
-                for (t, &j) in map.iter().enumerate() {
-                    check();
-                    let g = t.gcd(&m);
-                    let mut image = vec![BigInt::zero(); m / g];
-                    let mut k = 0;
-                    for count in &row[i] {
-                        image[k] += count;
-                        k = (k + t / g) % image.len();
-                    }
-                    if image != row[j] {
-                        return Err(INVALID.into());
-                    }
-                }
-            }
-            Ok(row)
+        }
+        fn random(&self, rng: &mut Rng) -> u64 {
+            rng.next() % self.m.n
         }
     }
 
-    // Inclusion-exclusion on the distinct primes dividing the order of
-    // a cyclic subgroup isolates the generators of that subgroup.
-    fn weights(sizes: &[BigInt], powers: &[Vec<usize>]) -> Result<Vec<BigInt>, String> {
-        let mut w = vec![BigInt::from(0); sizes.len()];
-        let mut marked = vec![false; sizes.len()];
-        for (i, map) in powers.iter().enumerate() {
-            if marked[i] {
+    // The least usable prime p = 1 mod e and an element of order e. With
+    // p > 2 sqrt(n) a degree is known from its square and a multiplicity
+    // from its residue. Such a p does not divide n: a prime divisor of n
+    // divides e. A larger start makes chance equalities of eigenvalues rare.
+    fn splitting_field(n: &BigInt, e: &BigInt) -> Result<(Field, u64), String> {
+        let bound = (n.sqrt() + BigInt::one()) * BigInt::from(2);
+        let (Some(low), Some(e)) = (
+            bound.to_u64().filter(|&b| b < 1 << 62),
+            e.to_u64().filter(|&e| e < 1 << 56),
+        ) else {
+            return Err("the group's order is beyond the character calculation".into());
+        };
+        let mut p = low.max(1 << 24) / e * e + 1;
+        loop {
+            check();
+            p = p.checked_add(e).ok_or(INVALID)?;
+            if is_prime(p) {
+                break;
+            }
+        }
+        let f = Field::new(p);
+        let primes = prime_divisors(e);
+        for a in 2..p {
+            check();
+            let z = f.m.pow(a, (p - 1) / e);
+            if primes.iter().all(|q| f.m.pow(z, e / q) != 1) {
+                return Ok((f, z));
+            }
+        }
+        Err(INVALID.into())
+    }
+
+    // Reduced row echelon form of independent rows; the pivot columns.
+    fn reduce(f: &Field, a: &mut [Vector]) -> Result<Vec<usize>, String> {
+        let mut pivots = vec![];
+        for j in 0..a.first().map_or(0, Vec::len) {
+            let r = pivots.len();
+            if r == a.len() {
+                break;
+            }
+            let Some(i) = (r..a.len()).find(|&i| a[i][j] != 0) else {
                 continue;
+            };
+            check();
+            a.swap(r, i);
+            let k = f.inverse(a[r][j])?;
+            f.scale(&mut a[r][j..], k);
+            let pivot = std::mem::take(&mut a[r]);
+            for row in a.iter_mut().filter(|row| !row.is_empty()) {
+                let k = f.m.neg(row[j]);
+                f.add_multiple(&mut row[j..], k, &pivot[j..]);
             }
-            let m = map.len();
-            let (mut generators, mut phi) = (BigInt::zero(), 0u64);
-            for (t, &j) in map.iter().enumerate() {
-                check();
-                if m.gcd(&t) == 1 {
-                    phi += 1;
-                    if !marked[j] {
-                        generators += &sizes[j];
-                        marked[j] = true;
-                    }
-                }
-            }
-            if generators.is_zero() || !(&generators % BigInt::from(phi)).is_zero() {
-                return Err(INVALID.into());
-            }
-            let count = generators / BigInt::from(phi);
-            let mut divisors = vec![(1usize, true)];
-            for p in prime_divisors(m as u64) {
-                for k in 0..divisors.len() {
-                    let (q, plus) = divisors[k];
-                    divisors.push((q * p as usize, !plus));
-                }
-            }
-            for (q, plus) in divisors {
-                let j = map[q % m];
-                let a = &count * BigInt::from((m / q) as u64);
-                w[j] += if plus { a } else { -a };
-            }
+            a[r] = pivot;
+            pivots.push(j);
         }
-        Ok(w)
-    }
-
-    fn verify(
-        n: &BigInt,
-        sizes: &[BigInt],
-        powers: &[Vec<usize>],
-        rows: &[Matrix],
-    ) -> Result<(), String> {
-        let mut left = n.clone();
-        for row in rows {
-            let d = &row[0][0];
-            left -= d * d;
-        }
-        if !left.is_zero() {
+        if pivots.len() != a.len() {
             return Err(INVALID.into());
         }
-        let w = weights(sizes, powers)?;
-        for (i, a) in rows.iter().enumerate() {
-            for (j, b) in rows[..=i].iter().enumerate() {
+        Ok(pivots)
+    }
+
+    // Independent vectors, each kept with the combination that made it.
+    #[derive(Default)]
+    struct Echelon(Vec<(usize, Vector, Vector)>);
+
+    impl Echelon {
+        /// Adds v, or gives the combination that is zero. `tag` follows every step.
+        fn add(&mut self, f: &Field, mut v: Vector, mut tag: Vector) -> Result<Option<Vector>, String> {
+            for (j, row, t) in &self.0 {
+                let k = f.m.neg(v[*j]);
+                f.add_multiple(&mut v, k, row);
+                f.add_multiple(&mut tag, k, t);
+            }
+            let Some(j) = v.iter().position(|&x| x != 0) else {
+                return Ok(Some(tag));
+            };
+            let k = f.inverse(v[j])?;
+            f.scale(&mut v, k);
+            f.scale(&mut tag, k);
+            self.0.push((j, v, tag));
+            Ok(None)
+        }
+    }
+
+    // Polynomials: coefficients from the constant one, no zero at the end.
+    fn trim(a: &mut Vector) {
+        while a.last() == Some(&0) {
+            a.pop();
+        }
+    }
+
+    /// The remainder in place; the quotient by a monic d.
+    fn divide(f: &Field, a: &mut Vector, d: &[u64]) -> Vector {
+        let n = d.len() - 1;
+        let mut q = vec![0; a.len().saturating_sub(n)];
+        while a.len() > n {
+            let k = *a.last().unwrap();
+            let i = a.len() - 1 - n;
+            q[i] = k;
+            f.add_multiple(&mut a[i..], f.m.neg(k), d);
+            a.pop();
+        }
+        trim(a);
+        q
+    }
+
+    fn gcd(f: &Field, mut a: Vector, mut b: Vector) -> Result<Vector, String> {
+        while !b.is_empty() {
+            let k = f.inverse(*b.last().unwrap())?;
+            f.scale(&mut b, k);
+            divide(f, &mut a, &b);
+            std::mem::swap(&mut a, &mut b);
+        }
+        Ok(a)
+    }
+
+    // The roots of a monic product of different linear factors: x + t is a
+    // square for about half of them, and those divide (x+t)^((p-1)/2) - 1.
+    fn roots(f: &Field, g: Vector, rng: &mut Rng) -> Result<Vector, String> {
+        let mut todo = vec![g];
+        let mut out = vec![];
+        while let Some(g) = todo.pop() {
+            check();
+            match g.len() {
+                0 => return Err(INVALID.into()),
+                1 => continue,
+                2 => {
+                    out.push(f.m.neg(g[0]));
+                    continue;
+                }
+                _ => (),
+            }
+            let half = (f.m.n - 1) / 2;
+            let t = f.random(rng);
+            let mut y = vec![1];
+            for i in (0..64 - half.leading_zeros()).rev() {
                 check();
-                let mut sum = BigInt::from(0);
-                for ((x, y), factor) in a.iter().zip(b).zip(&w) {
-                    // The dot product on a cyclic subgroup is at most
-                    // the product of the two degrees, hence at most n.
-                    let dot = x.iter().zip(y).fold(BigInt::zero(), |a, (s, t)| a + s * t);
-                    if !dot.is_zero() {
-                        sum += factor * dot;
+                let mut z = vec![0; 2 * y.len()];
+                for (j, &a) in y.iter().enumerate() {
+                    f.add_multiple(&mut z[j..], a, &y);
+                }
+                trim(&mut z);
+                if half >> i & 1 == 1 {
+                    z.insert(0, 0);
+                    let (low, high) = (z[1..].to_vec(), &mut z);
+                    f.add_multiple(high, t, &low);
+                }
+                divide(f, &mut z, &g);
+                y = z;
+            }
+            if y.is_empty() {
+                y.push(0);
+            }
+            y[0] = f.m.sub(y[0], 1);
+            trim(&mut y);
+            let h = gcd(f, g.clone(), y)?;
+            let mut rest = g.clone();
+            let mut other = divide(f, &mut rest, &h);
+            if !rest.is_empty() {
+                return Err(INVALID.into());
+            }
+            trim(&mut other);
+            todo.push(h);
+            todo.push(other);
+        }
+        Ok(out)
+    }
+
+    // The eigenspaces of a matrix that is diagonal in some basis. A random
+    // w is a sum of eigenvectors. Its annihilator h is the product of x - a
+    // over their eigenvalues, and h/(x - a) applied to w is a multiple
+    // (not 0) of the part for a. Parts are collected until they span.
+    fn eigenspaces(f: &Field, a: &[Vector], rng: &mut Rng) -> Result<Vec<Vec<Vector>>, String> {
+        let d = a.len();
+        let mut parts: BTreeMap<u64, (Echelon, Vec<Vector>)> = BTreeMap::new();
+        let mut found = 0;
+        // (each round fails with probability about 1/p)
+        let mut rounds = 2 * d + 64;
+        while found < d {
+            rounds -= 1;
+            if rounds == 0 {
+                return Err(INVALID.into());
+            }
+            let mut w: Vector = (0..d).map(|_| f.random(rng)).collect();
+            let mut powers = vec![];
+            let mut seen = Echelon::default();
+            let mut h = loop {
+                check();
+                let mut tag = vec![0; d + 1];
+                tag[powers.len()] = 1;
+                if let Some(h) = seen.add(f, w.clone(), tag)? {
+                    break h;
+                }
+                let next = a.iter().map(|row| f.dot(row, w.iter())).collect();
+                powers.push(std::mem::replace(&mut w, next));
+            };
+            trim(&mut h);
+            for r in roots(f, h.clone(), rng)? {
+                check();
+                let mut part = vec![0; d];
+                let mut k = 0;
+                for (i, v) in powers.iter().enumerate().rev() {
+                    k = f.m.add(h[i + 1], f.mul(k, r));
+                    f.add_multiple(&mut part, k, v);
+                }
+                let (span, basis) = parts.entry(r).or_default();
+                if span.add(f, part.clone(), vec![])?.is_none() {
+                    basis.push(part);
+                    found += 1;
+                }
+            }
+        }
+        Ok(parts.into_values().map(|(_, basis)| basis).collect())
+    }
+
+    // The discrete Fourier transform sum over t of x[t] z^(jt), for z of
+    // order x.len(), by the least prime factor of the length.
+    fn transform(f: &Field, x: &[u64], z: u64) -> Vector {
+        let m = x.len();
+        if m == 1 {
+            return x.to_vec();
+        }
+        check();
+        let p = (2..).find(|&p| m % p == 0 || p * p > m).unwrap();
+        let p = if m % p == 0 { p } else { m };
+        let zp = f.m.pow(z, p as u64);
+        let parts: Vec<_> = (0..p)
+            .map(|i| {
+                let part: Vector = x[i..].iter().step_by(p).copied().collect();
+                transform(f, &part, zp)
+            })
+            .collect();
+        let mut step = 1;
+        (0..m)
+            .map(|j| {
+                let y = parts
+                    .iter()
+                    .rev()
+                    .fold(0, |s, part| f.m.add(part[j % part.len()], f.mul(s, step)));
+                step = f.mul(step, z);
+                y
+            })
+            .collect()
+    }
+
+    // The classes of all powers. A class that is a power g^t of an earlier
+    // representative g needs no search: (g^t)^s = g^(ts).
+    struct Powers {
+        cyclic: Vec<(usize, Vec<usize>)>,
+        /// for each class: the entry of `cyclic`, the exponent t, the order
+        place: Vec<(usize, usize, usize)>,
+    }
+
+    impl Powers {
+        fn class(&self, i: usize, s: u64) -> usize {
+            let (c, t, m) = self.place[i];
+            let map = &self.cyclic[c].1;
+            // (64 bits: usize has 32 in WebAssembly)
+            map[(t as u64 * (s % m as u64) % map.len() as u64) as usize]
+        }
+
+        // The permutations of the classes by g -> g^a, for the a prime to
+        // the exponent e that are 1 modulo e/q for a prime power q exactly
+        // dividing e. These a generate all.
+        fn conjugations(&self) -> Vec<Vec<usize>> {
+            let e = self.cyclic.iter().fold(1, |e, c| (c.1.len() as u64).lcm(&e));
+            let mut maps = std::collections::BTreeSet::new();
+            for p in prime_divisors(e) {
+                let mut q = p;
+                while (e / q).is_multiple_of(p) {
+                    q *= p;
+                }
+                for a in (0..q).map(|i| 1 + e / q * i).filter(|a| a % p != 0) {
+                    check();
+                    maps.insert((0..self.place.len()).map(|i| self.class(i, a)).collect::<Vec<_>>());
+                }
+            }
+            maps.into_iter()
+                .filter(|map| map.iter().enumerate().any(|(i, &j)| i != j))
+                .collect()
+        }
+
+        // The eigenvalue z^a of g is z^(ta) for g^t.
+        fn spectrum(&self, row: &[Vector], i: usize) -> Vector {
+            let (c, t, m) = self.place[i];
+            let t = t / (self.cyclic[c].1.len() / m);
+            let mut out = vec![0; m];
+            let mut a = 0;
+            for &count in &row[c] {
+                out[a] += count;
+                a = (a + t) % m;
+            }
+            out
+        }
+
+        // Weights w with (sum of a function over the group) = sum over the
+        // classes i of w(i) (sum over <g_i>)/|g_i|: inclusion-exclusion on
+        // the primes dividing |g_i| isolates the generators of <g_i>.
+        fn weights(&self, sizes: &[BigInt]) -> Result<Vec<(usize, i128)>, String> {
+            let k = self.place.len();
+            let mut w = vec![0i128; k];
+            let mut marked = vec![false; k];
+            for i in 0..k {
+                if marked[i] {
+                    continue;
+                }
+                let m = self.place[i].2;
+                let (mut generators, mut phi) = (0i128, 0);
+                for t in (0..m).filter(|t| m.gcd(t) == 1) {
+                    check();
+                    phi += 1;
+                    let j = self.class(i, t as u64);
+                    if !std::mem::replace(&mut marked[j], true) {
+                        generators += sizes[j].to_i128().ok_or(INVALID)?;
                     }
                 }
-                if (i == j && &sum != n) || (i != j && !sum.is_zero()) {
+                if generators == 0 || generators % phi != 0 {
+                    return Err(INVALID.into());
+                }
+                let mut divisors = vec![(1, generators / phi)];
+                for p in prime_divisors(m as u64) {
+                    for k in 0..divisors.len() {
+                        let (q, a) = divisors[k];
+                        divisors.push((q * p, -a));
+                    }
+                }
+                for (q, a) in divisors {
+                    w[self.class(i, q)] += a * (m as u64 / q) as i128;
+                }
+            }
+            Ok(w.into_iter().enumerate().filter(|x| x.1 != 0).collect())
+        }
+    }
+
+    // Degree squares and the inner products of all rows, from the spectra.
+    // A sum over the group is at most n^2 < 2^126 for n < 2^63, whatever its
+    // parts do, so wrapping sums are exact there; beyond, they are a check
+    // modulo 2^128.
+    fn verify(n: &BigInt, sizes: &[BigInt], powers: &Powers, rows: &[Vec<Vector>]) -> Result<(), String> {
+        let weights = powers.weights(sizes)?;
+        let n = n.to_i128().ok_or(INVALID)?;
+        let degrees: Vec<u64> = rows.iter().map(|row| row[0].iter().sum()).collect();
+        if degrees.iter().map(|&d| (d as i128).pow(2)).sum::<i128>() != n {
+            return Err(INVALID.into());
+        }
+        // One flat row of spectra for each character, with their weights.
+        let flat: Vec<Vector> = rows
+            .iter()
+            .map(|row| weights.iter().flat_map(|&(i, _)| powers.spectrum(row, i)).collect())
+            .collect();
+        for (i, a) in flat.iter().enumerate() {
+            for (j, b) in flat[..=i].iter().enumerate() {
+                check();
+                // The dot product on a cyclic subgroup is at most the product of the degrees.
+                let small = degrees[i].checked_mul(degrees[j]).is_some();
+                let mut sum = 0i128;
+                let mut start = 0;
+                for &(c, w) in &weights {
+                    let end = start + powers.place[c].2;
+                    let pairs = a[start..end].iter().zip(&b[start..end]);
+                    let dot = if small {
+                        pairs.map(|(x, y)| x * y).sum::<u64>() as i128
+                    } else {
+                        pairs.map(|(x, y)| *x as i128 * *y as i128).sum()
+                    };
+                    if dot != 0 {
+                        sum = sum.wrapping_add(w.wrapping_mul(dot));
+                    }
+                    start = end;
+                }
+                if sum != if i == j { n } else { 0 } {
                     return Err(INVALID.into());
                 }
             }
@@ -1268,25 +1358,249 @@ mod dixon {
         Ok(())
     }
 
-    impl Classes<'_> {
-        fn class_operator(&self, i: usize) -> Result<Matrix, String> {
-            let k = self.reps.len();
-            let mut a = vec![vec![BigInt::zero(); k]; k];
-            let members = self.orbit(&self.reps[i])?;
-            if BigInt::from(members.len() as u64) != self.sizes[i] {
-                return Err(INVALID.into());
-            }
-            for x in members {
-                check();
-                let inverse = x.inv();
-                for (r, row) in self.reps.iter().zip(&mut a) {
-                    row[self.index(&inverse.mul(r))?] += 1u32;
-                }
-            }
-            Ok(a)
+    struct Space {
+        basis: Vec<Vector>,
+        pivots: Vec<usize>,
+    }
+
+    impl Space {
+        // The other basis vectors are 0 at the class of 1, so v(j) is the
+        // same for all characters in this space just if they are 0 at j.
+        fn split_at(&self, j: usize) -> bool {
+            self.basis[1..].iter().any(|v| v[j] != 0)
         }
 
-        pub fn characters(&self) -> Result<Vec<Matrix>, String> {
+        // Two conjugate characters found without a class matrix. Raising all
+        // elements to a power prime to the group's exponent permutes the
+        // irreducible characters. If it keeps a space with two of them and
+        // moves something there, then it exchanges them, and they have one
+        // degree d. With v, w = u + t, u - t it fixes u and negates t, and
+        // from <v,v> = <w,w> = n/d^2 and <v,w> = 0, for the sum
+        // <a,b> = sum |i| a(i) b(i^-1), follows <t,t> = <u,u>. As u is 1
+        // at the class of 1 and t is 0 there, this gives them up to order.
+        fn conjugate_pair(
+            &self,
+            f: &Field,
+            galois: &[Vec<usize>],
+            inverse: &[usize],
+            weight: &[u64],
+        ) -> Result<Option<Vec<Vector>>, String> {
+            let [b, t] = self.basis.as_slice() else {
+                return Ok(None);
+            };
+            let q = self.pivots[1];
+            let form = |v: &[u64]| {
+                (0..v.len()).fold(0, |s, i| {
+                    f.m.add(s, f.mul(weight[i], f.mul(v[i], v[inverse[i]])))
+                })
+            };
+            for map in galois {
+                // The images are b + y t and -t, or this is no exchange.
+                let y = b[map[q]];
+                if !map
+                    .iter()
+                    .enumerate()
+                    .all(|(i, &j)| t[j] == f.m.neg(t[i]) && b[j] == f.m.add(b[i], f.mul(y, t[i])))
+                {
+                    continue;
+                }
+                let mut u = b.clone();
+                f.add_multiple(&mut u, f.mul(y, f.inverse(2)?), t);
+                let square = f.mul(form(&u), f.inverse(form(t))?);
+                let found = roots(f, vec![f.m.neg(square), 0, 1], &mut Rng::new(3))?;
+                return Ok(Some(
+                    found
+                        .into_iter()
+                        .map(|x| {
+                            let mut v = u.clone();
+                            f.add_multiple(&mut v, x, t);
+                            v
+                        })
+                        .collect(),
+                ));
+            }
+            Ok(None)
+        }
+    }
+
+    impl Classes<'_> {
+        /// How many elements have been looked up among the classes.
+        pub fn lookups(&self) -> u64 {
+            self.lookups.get()
+        }
+
+        fn powers(&self, orders: &[usize]) -> Result<Powers, String> {
+            let k = orders.len();
+            let mut place = vec![(0, 0, 0); k];
+            let mut cyclic = vec![];
+            let mut by_order: Vec<_> = (0..k).collect();
+            by_order.sort_by_key(|&i| std::cmp::Reverse(orders[i]));
+            for i in by_order {
+                if place[i].2 != 0 {
+                    continue;
+                }
+                let m = orders[i];
+                let mut map = Vec::with_capacity(m);
+                let mut x = Perm::identity(self.g.n);
+                for t in 0..m {
+                    check();
+                    let j = self.index(&x)?;
+                    if place[j].2 == 0 {
+                        place[j] = (cyclic.len(), t, m / t.gcd(&m));
+                    }
+                    if place[j].2 != orders[j] {
+                        return Err(INVALID.into());
+                    }
+                    map.push(j);
+                    x = x.mul(&self.reps[i]);
+                }
+                cyclic.push((i, map));
+            }
+            Ok(Powers { cyclic, place })
+        }
+
+        // The rows r of the class matrix M_i. For s commuting with r,
+        // (s^-1 y s)^-1 r is conjugate to y^-1 r, so one y from each orbit
+        // of the centralizer of r on the class will do. Over all r these are
+        // about |i| (sum over r of 1/|C(r)|) = |i| lookups, instead of k |i|.
+        fn class_matrix(&self, f: &Field, i: usize, rows: &[usize]) -> Result<Vec<Vector>, String> {
+            let mut members = self.orbit(&self.reps[i])?;
+            let _members = reserve(
+                "conjugacy class of a class matrix",
+                members.len() as u64 * (33 + 4 * self.g.n as u64),
+            )?;
+            members.sort_unstable();
+            let mut out = vec![];
+            for &r in rows {
+                let rep = &self.reps[r];
+                let gens: Vec<_> = central(self.g, rep)?
+                    .into_iter()
+                    .filter(|s| !s.is_identity())
+                    .collect();
+                let mut row = vec![0; self.reps.len()];
+                let mut seen = vec![false; members.len()];
+                let mut todo = vec![];
+                let mut y = Perm::identity(self.g.n);
+                for a in 0..members.len() {
+                    if std::mem::replace(&mut seen[a], true) {
+                        continue;
+                    }
+                    let mut size = 0;
+                    todo.push(a);
+                    while let Some(b) = todo.pop() {
+                        check();
+                        size += 1;
+                        for s in &gens {
+                            for (from, &to) in members[b].0.iter().enumerate() {
+                                y.0[s.0[from] as usize] = s.image(to);
+                            }
+                            let c = members.binary_search(&y).map_err(|_| INVALID)?;
+                            if !std::mem::replace(&mut seen[c], true) {
+                                todo.push(c);
+                            }
+                        }
+                    }
+                    let j = self.index(&members[a].inv().mul(rep))?;
+                    row[j] = (row[j] + size) % f.m.n;
+                }
+                out.push(row);
+            }
+            Ok(out)
+        }
+
+        // Splits the class functions until each space holds one character.
+        // `weight` holds the class sizes in the field.
+        fn common_eigenvectors(
+            &self,
+            f: &Field,
+            powers: &Powers,
+            inverse: &[usize],
+            weight: &[u64],
+        ) -> Result<Vec<Vector>, String> {
+            let k = self.reps.len();
+            let galois = powers.conjugations();
+            let mut rng = Rng::new(1);
+            let mut done = vec![];
+            let mut todo = vec![Space {
+                basis: (0..k)
+                    .map(|i| (0..k).map(|j| u64::from(i == j)).collect())
+                    .collect(),
+                pivots: (0..k).collect(),
+            }];
+            if k == 1 {
+                done.extend(todo.pop().map(|s| s.basis));
+            }
+            loop {
+                let mut left = vec![];
+                for s in todo {
+                    check();
+                    match s.conjugate_pair(f, &galois, inverse, weight)? {
+                        Some(pair) => done.push(pair),
+                        None => left.push(s),
+                    }
+                }
+                todo = left;
+                if todo.is_empty() {
+                    break;
+                }
+                // The smallest class that splits a space, and of these the
+                // one that acts on the most.
+                let i = (1..k)
+                    .filter_map(|i| {
+                        let gain: usize = todo
+                            .iter()
+                            .filter(|s| s.split_at(inverse[i]))
+                            .map(|s| s.basis.len())
+                            .sum();
+                        (gain > 0).then_some((&self.sizes[i], k - gain, i))
+                    })
+                    .min()
+                    .ok_or(INVALID)?
+                    .2;
+                let (split, keep): (Vec<_>, Vec<_>) =
+                    todo.into_iter().partition(|s| s.split_at(inverse[i]));
+                todo = keep;
+                let mut rows: Vec<_> = split.iter().flat_map(|s| s.pivots.clone()).collect();
+                rows.sort_unstable();
+                rows.dedup();
+                let matrix = self.class_matrix(f, i, &rows)?;
+                for s in split {
+                    // In echelon form the pivot entries are the coordinates.
+                    let mut a = vec![];
+                    for r in &s.pivots {
+                        check();
+                        let row = &matrix[rows.binary_search(r).map_err(|_| INVALID)?];
+                        a.push(s.basis.iter().map(|v| f.dot(row, v.iter())).collect::<Vector>());
+                    }
+                    let parts = eigenspaces(f, &a, &mut rng)?;
+                    if parts.len() < 2 {
+                        return Err(INVALID.into());
+                    }
+                    for part in parts {
+                        let mut basis = vec![];
+                        for v in part {
+                            let mut w = vec![0; k];
+                            for (&x, b) in v.iter().zip(&s.basis) {
+                                f.add_multiple(&mut w, x, b);
+                            }
+                            basis.push(w);
+                        }
+                        let pivots = reduce(f, &mut basis)?;
+                        if pivots[0] != 0 {
+                            return Err(INVALID.into());
+                        }
+                        if basis.len() == 1 {
+                            done.push(basis);
+                        } else {
+                            todo.push(Space { basis, pivots });
+                        }
+                    }
+                }
+            }
+            Ok(done.into_iter().flatten().collect())
+        }
+
+        pub fn characters(&self) -> Result<Characters, String> {
             let n = &self.order;
             let sizes = &self.sizes;
             let k = self.reps.len();
@@ -1298,13 +1612,11 @@ mod dixon {
                 return Err(INVALID.into());
             }
             let count = k as u64;
-            let entry = 48 + n.bits().div_ceil(8);
             let _scratch = reserve(
                 "character eigenspaces",
-                count.saturating_mul((entry * 16).saturating_mul(count).saturating_add(512)),
+                count.saturating_mul(count.saturating_mul(64).saturating_add(512)),
             )?;
             let mut e = BigInt::one();
-            let mut total = 0u64;
             let mut orders = Vec::with_capacity(k);
             for r in &self.reps {
                 check();
@@ -1313,44 +1625,92 @@ mod dixon {
                     return Err(INVALID.into());
                 }
                 e = m.lcm(&e);
-                total = total.saturating_add(m.to_u64().unwrap_or(u64::MAX));
-                orders.push(m);
+                orders.push(m.to_usize().ok_or(INVALID)?);
             }
-            let _data = reserve(
-                "character spectra and power maps",
-                total.saturating_mul(24u64.saturating_add(entry.saturating_mul(count))),
-            )?;
-            let (f, root) = splitting_field(self.g, &e);
-            let mut choices: Vec<_> = (1..k).collect();
-            choices.sort_by_key(|&i| &sizes[i]);
-            let mut spaces = vec![identity(k)];
-            for i in choices {
-                if spaces.len() == k {
-                    break;
-                }
-                spaces = f.refine(&self.class_operator(i)?, spaces)?;
-            }
-            if spaces.len() != k {
-                return Err(INVALID.into());
-            }
-            let mut powers = Vec::with_capacity(k);
-            for (r, m) in self.reps.iter().zip(orders) {
-                let m = m.to_usize().ok_or(INVALID)?;
-                let mut map = Vec::with_capacity(m);
-                let mut x = Perm::identity(self.g.n);
-                for _ in 0..m {
-                    check();
-                    map.push(self.index(&x)?);
-                    x = x.mul(r);
-                }
-                powers.push(map);
-            }
+            let powers = self.powers(&orders)?;
+            let weighted = powers.weights(sizes)?;
+            let entries = powers.cyclic.iter().map(|c| c.1.len() as u64).sum::<u64>()
+                + weighted.iter().map(|&(i, _)| orders[i] as u64).sum::<u64>();
+            let _data = reserve("character spectra and power maps", count.saturating_mul(entries * 8 + 64))?;
+            let (f, root) = splitting_field(n, &e)?;
+            let e = e.to_u64().ok_or(INVALID)?;
+            let residue = |x: &BigInt| (x % &BigInt::from(f.m.n)).to_u64().ok_or(INVALID);
+            let inverse: Vec<_> = (0..k).map(|i| powers.class(i, orders[i] as u64 - 1)).collect();
+            let weight = sizes.iter().map(residue).collect::<Result<Vector, _>>()?;
+            let order = residue(n)?;
+            let mut rng = Rng::new(2);
             let mut rows = Vec::with_capacity(k);
-            for line in spaces {
-                rows.push(f.lift(&line[0], n, sizes, &powers, &root, &e)?);
+            for v in self.common_eigenvectors(&f, &powers, &inverse, &weight)? {
+                check();
+                // The norm of the character is 1, so n/d^2 = sum |i| v(i) v(i^-1).
+                let mut norm = 0;
+                for i in 0..k {
+                    norm = f.m.add(norm, f.mul(weight[i], f.mul(v[i], v[inverse[i]])));
+                }
+                let square = f.mul(order, f.inverse(norm)?);
+                let d = roots(&f, vec![f.m.neg(square), 0, 1], &mut rng)?
+                    .into_iter()
+                    .min()
+                    .ok_or(INVALID)?;
+                if d == 0 || !(n % &BigInt::from(d)).is_zero() {
+                    return Err(INVALID.into());
+                }
+                let mut row = Vec::with_capacity(powers.cyclic.len());
+                for (_, map) in &powers.cyclic {
+                    // Fourier inversion on the cyclic subgroup.
+                    let m = map.len() as u64;
+                    let scale = f.mul(d, f.inverse(m % f.m.n)?);
+                    let values: Vector = map.iter().map(|&i| f.mul(v[i], scale)).collect();
+                    let spectrum = transform(&f, &values, f.m.pow(root, e - e / m));
+                    if spectrum.iter().map(|&x| x as u128).sum::<u128>() != d as u128 {
+                        return Err(INVALID.into());
+                    }
+                    row.push(spectrum);
+                }
+                rows.push(row);
             }
             verify(n, sizes, &powers, &rows)?;
-            Ok(rows)
+            Ok(Characters {
+                cyclic: powers.cyclic,
+                rows,
+            })
+        }
+    }
+
+    #[test]
+    fn large_prime() {
+        // A field beyond 31 bits, and the same roots and transforms in it.
+        let order = (1..=21u64).fold(BigInt::one(), |a, i| a * BigInt::from(i));
+        let e = BigInt::from(232792560u64);
+        let (f, z) = splitting_field(&order, &e).unwrap();
+        assert!(!f.small && BigInt::from(f.m.n) * BigInt::from(f.m.n) > order * BigInt::from(4));
+        assert_eq!(f.m.pow(z, 232792560), 1);
+        for (f, z, m) in [(f, z, 232792560), {
+            let (f, z) = splitting_field(&BigInt::from(60), &BigInt::from(60)).unwrap();
+            (f, z, 60)
+        }] {
+            let mut want: Vector = (1..40).map(|i| i * i * 1000 % f.m.n).collect();
+            let mut g = vec![1];
+            for r in &want {
+                let mut h = vec![0; g.len() + 1];
+                h[1..].copy_from_slice(&g);
+                f.add_multiple(&mut h, f.m.neg(*r), &g);
+                g = h;
+            }
+            let mut got = roots(&f, g, &mut Rng::new(5)).unwrap();
+            got.sort();
+            want.sort();
+            assert_eq!(got, want);
+            for n in [1, 2, 6, 7, 12, 60u64].into_iter().filter(|n| m % n == 0) {
+                let z = f.m.pow(z, m / n);
+                let x: Vector = (0..n).map(|i| i * i + 1).collect();
+                for (j, y) in transform(&f, &x, z).into_iter().enumerate() {
+                    let direct = (0..n).fold(0, |s, t| {
+                        f.m.add(s, f.mul(x[t as usize], f.m.pow(z, t * j as u64)))
+                    });
+                    assert_eq!(y, direct);
+                }
+            }
         }
     }
 }
