@@ -93,7 +93,7 @@ for (const agent of ["claude", "codex"]) {
     h.watch(id);
     h.C.send(id, { id: "m1", text: "hold the build" });
     await until(() => h.evs(id).some((e) => e.params.event?.type === "tool_call" || e.params.event?.type === "tool_started" || e.params.event?.type === "tool_use") || h.C.running.get(id)?.canSteer());
-    await nap(500);
+    await nap(100);
     await h.says("built");
     const w = h.wakes(id);
     ok(w.length === 1 && w[0].steer === true && !w[0].turn_id && h.C.isRunning(id) && /"built"/.test(w[0].text), "a line in a watched file while it works: in the conversation, into that turn", w);
