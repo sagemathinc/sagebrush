@@ -935,6 +935,17 @@ def _product_ring(R, S, pos):
         return R
     if isinstance(R, _MModSpace) or isinstance(S, _MModSpace):
         return None
+    if isinstance(R, (_MOrder, _MOrderField)) or isinstance(S, (_MOrder, _MOrderField)):
+        # (an order goes into its field of fractions, both into the number field; an order and the rationals meet in the
+        # field of fractions)
+        K = (R if isinstance(R, (_MOrder, _MOrderField)) else S).K
+        if R is _QQ or S is _QQ:
+            return K._fractions
+        if R is _ZZ or S is _ZZ:
+            return S if R is _ZZ else R
+        if any(getattr(U, "K", U) is not K for U in (R, S)):
+            return None
+        return next(U for T in (_NFField, _MOrderField) for U in (R, S) if isinstance(U, T))
     if isinstance(R, RealField_) and isinstance(S, RealField_):
         return R if R.prec <= S.prec else S  # (reals meet at the lower precision, in either order)
     if isinstance(R, _MFinField) and isinstance(S, _MFinField):
@@ -3439,7 +3450,7 @@ def _like(c, val, refuse, depth=2, spent=None):
         u = _fixed_universe(c)
         if isinstance(u, _MMRing) and isinstance(c, MSeq):
             return MSeq(_into_universe(val, u, "seq"), u)
-        known = u is not None and (_udesc(u) is not None or isinstance(u, (_MFinField, _MPairUniverse, _MResRing, _MFFPolyRing, _MVectorSpace, _MSubspace, _MAnalyticRing))
+        known = u is not None and (_udesc(u) is not None or isinstance(u, (_MFinField, _MPairUniverse, _MResRing, _MFFPolyRing, _MVectorSpace, _MSubspace, _MAnalyticRing, _MOrder, _MOrderField))
                                    or _is_perm_group(u) or u is c.universe and isinstance(u, (MSet, MSeq, MRange)))
         if isinstance(u, (_MVectorSpace, _MSubspace)):
             _vspace_admit(u, len(val), ":=")
@@ -4360,6 +4371,8 @@ def _map_takes(x, space):
                 return _NOCOERCE
         return _coerce_struct(x, space)
     if _is_ring(space):
+        if isinstance(space, _NFField) and isinstance(x, _MNFElt) and x.parent() is not space:
+            x = _rational(x)  # (another field's 7 is this field's)
         return _ring_into(space, x)
     return x if _in(x, space) else _NOCOERCE
 
@@ -6617,6 +6630,11 @@ def _in(x, s, pos=None, op="in"):
         x = p.constant_coefficient()
         if _is_ff(x):
             x = int(x)
+    if isinstance(x, _MNFElt) and isinstance(s, (MSeq, MSet)):
+        w = _universe(s)
+        U = None if w is None else w[1].parent() if isinstance(w[1], _MNFElt) else w[1].K if isinstance(w[1], (_MOrder, _MOrderField)) else w[1]
+        if isinstance(U, _NFField) and U is not x.parent():
+            x = _rational(x)  # (another field's 7 is the 7 of the collection's)
     if isinstance(x, _MFunRatElt) and isinstance(s, MRange):
         # (as in the sequence of its integers)
         v = _fun_constant(x) if x.F._char else _fun_whole(x)
@@ -7894,6 +7912,8 @@ def _empty_identity(op, s, pos):
             return u(k)
         if isinstance(u, (_MFinField, _MFFPolyRing, _MResRing)) or (k and _is_perm_group(u)):
             return _coerce(u, k, pos)
+        if isinstance(u, (_MOrder, _MOrderField)):
+            return u._magma_coerce(k)
         if isinstance(u, _smat.MatrixSpace_):
             m, n = u.nrows(), u.ncols()
             if k and m != n:
@@ -16063,6 +16083,8 @@ class _MOrder:
         self._basis = None
 
     def _collection_element(self, x):
+        if isinstance(x, _MNFElt) and x.parent() is not self.K:
+            x = _rational(x)  # (another field's 7 is this order's, as in O!x)
         if _num(x):
             x = self.K(x)
         if isinstance(x, _MNFElt) and x.parent() is self.K:

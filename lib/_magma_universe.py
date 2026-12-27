@@ -251,7 +251,7 @@ def _stands(x):
     universe since it was made), or all of them when they are collections, whose first can be empty."""
     if isinstance(x, MRange):
         return [x.a] if len(x) else []
-    if isinstance(x, MSeq) and not len(x):
+    if not len(x):
         y = _kept(x)
         return [] if y is None else [y]
     ys = x.items if isinstance(x, MSet) else x
@@ -260,12 +260,27 @@ def _stands(x):
 
 
 def _kept(x):
-    """An element of the universe an empty sequence has (from its declaration, or kept when it was emptied), or None."""
+    """An element of the universe an empty sequence or set has (from its declaration, or kept when it was emptied), or
+    None."""
     u = _m._fixed_universe(x)
-    if u is None:
-        return _m._stands_for(x)
-    y = 0 if u is _ZZ else _coerce_struct(0, u)
-    return _m._stands_for(x) if y is _NOCOERCE else y
+    y = None if u is None else 0 if u is _ZZ else _coerce_struct(0, u)
+    if u is not None and y is not _NOCOERCE:
+        return y
+    return getattr(x, "_wit", None) if isinstance(x, MSet) else _m._stands_for(x)
+
+
+def _typical(items):
+    """An element that says as much of the universe of items, which are of one already, as all of them do: the rows
+    [], [1] are of one universe, and only the second says which."""
+    xs = [x for x in items if x is not _UNDEF]
+    if not isinstance(xs[0], (MTuple, MSeq, MRange, MSet)):
+        return xs[0]
+    if isinstance(xs[0], MTuple):
+        return MTuple(_typical(c) for c in zip(*xs))
+    ys = [y for x in xs for y in _stands(x) if y is not _UNDEF]
+    if not ys:
+        return xs[0]
+    return MSet([_typical(ys)], xs[0].kind) if isinstance(xs[0], MSet) else MSeq([_typical(ys)])
 
 
 def _nested(items):
@@ -287,16 +302,20 @@ def _nested(items):
         raise NoUniverse(owner[e.k])
     if one is flat:
         return items
-    w = next(y for y in one if y is not _UNDEF)
+    w = _typical(one)
     out, made, memo = [], 0, {}
     for x in items:
         if x is _UNDEF or not len(x):
-            y = _kept(x) if isinstance(x, MSeq) else None
+            y = None if x is _UNDEF else _kept(x)
             if y is not None:
                 old = [y, w]
                 ys = unify(old)
                 if ys is not old and ys[0] is not y:
-                    x = MSeq([], None, ys[0])
+                    if isinstance(x, MSet):
+                        x = MSet((), x.kind)
+                        x._wit = ys[0]
+                    else:
+                        x = MSeq([], None, ys[0])
                     x._inf = _m._infer_from(ys[:1])
             out.append(x)
             continue

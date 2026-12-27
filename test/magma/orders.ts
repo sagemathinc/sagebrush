@@ -506,3 +506,194 @@ Maximal Order of Equation Order with defining polynomial x^2 - 5 over its ground
 []
 {}
 `));
+
+test("an order's elements beside its field's: empty rows and sets, tuples joined by cat, another field's integers (Magma 2.18-5)", () => same(`P<x> := PolynomialRing(Integers());
+K<a> := NumberField(x^2-5); O := MaximalOrder(K); L<r> := QuadraticField(2); OL := MaximalOrder(L);
+g := O![4,1]; h := g/1; F := Parent(h); C:=CyclotomicField(5);
+u := func<t | <Type(t), Type(Parent(t)), Eltseq(t)>>;
+S := [[[]],[[g]],[[a]]]; u(S[2][1][1]);
+S := [[[a]],[[]],[[g]]]; u(S[3][1][1]); Universe(S[2][1]);
+S := [[],[[]],[[g]],[[1/2]]]; u(S[3][1][1]); 
+S := [<[],[g]>,<[a],[]>]; u(S[1][2][1]); u(S[2][1][1]);
+S := [<[],[g]>,<[g],[a]>]; u(S[1][2][1]); u(S[2][1][1]);
+S := [{g},{K|}]; u(Setseq(S[1])[1]);
+S := [{K|},{g}]; u(Setseq(S[2])[1]);
+S := [{O|},{a}]; Universe(S[1]);
+S := [{O|},{K|}]; Universe(S[1]);
+S := [{1},{Rationals()|}]; Universe(S[1]);
+S := [{Integers()|},{1/2}]; Universe(S[1]);
+S := [{@Integers()|@},{@1/2@}]; Universe(S[1]);
+S := [[[]],[[1]],[[1/2]]]; Universe(S[2][1]);
+S := [{[]},{[1]},{[1/2]}]; Universe(Setseq(S[2])[1]);
+S := [[{Integers()|}],[{1}],[{1/2}]]; Universe(S[2][1]);
+f := func<T | <u(T[1][1]),u(T[2][1])>>;
+f([<a,1>] cat [<g,1>]); f([<g,1>] cat [<a,1>]); f([<g,1>] cat [<h,1>]); f([<h,1>] cat [<g,1>]); f([<a,1>] cat [<h,1>]); f([<g,1>] cat [<1/2,1>]);
+f([<1/2,1>] cat [<g,1>]); f([<h,1>] cat [<1/2,1>]); f([<g,1>] cat [<2,1>]); f([<2,1>] cat [<g,1>]); f([<2,1>] cat [<h,1>]);
+f([<g,1>] cat [<r,1>]);
+f([<g,1>] cat [<L!7,1>]);
+f([<a,1>] cat [<L!7,1>]);
+L!7 in {O|7}; O!7 in {L|7}; L!7 in [O|7]; Index([O|7],L!7);
+f := map<{7} -> C | y :-> L!y>; f(7);
+OC := MaximalOrder(C); f := map<{7} -> OC | y :-> L!y>; f(7);
+n := map<OC -> Integers() | y :-> Integers()!Norm(y)>; n(L!7);
+f := map<{7} -> O | y :-> [L!y,0]>; f(7);
+S:=[[O|],[g]]; Append(~S,[g]); #S; Append(~S,[a]);
+S:=[{O|},{g}]; Append(~S,{g}); #S;
+&+[O|]; &*[O|]; &+[F|]; &*{O|}; Parent(&+[O|]);
+L!7 in {K|7}; 7 in {L!7}; {L!7} eq {O!7}; {L!7} eq {7}; [L!7] eq [O!7]; [L!7] eq [7]; {K!7} eq {O!7};
+r in {O|7}; r in {K|7}; r in [O|7]; h in {O|7}; a in {O|7}; O!7 in {7}; O!7 in {K|7}; L!7 in {7}; L!7 in {C|7}; L!7 in {1/2,7};
+f := map<{7} -> C | y :-> r>; f(7);
+f := map<{7} -> L | y :-> O!y>; f(7);
+{O|7} subset {L|7}; {O|7} meet {L|7};
+f := map<{7} -> O | y :-> OL!y>; f(7);
+f := map<{7} -> O | 7 -> L!7>; f(7);
+f := map<{7} -> O | y :-> r>; f(7);
+n := map<O -> Integers() | y :-> Norm(y)>; n(L!7); n(r);
+[O | L!7]; {K | L!7}; #Include({O | 1}, L!7); T := [K | 1]; Append(~T, L!7); T; T[1] := OL!3; T;
+S := [{*g*},{*K|*}]; u([y : y in S[1]][1]);
+S := [<{},{g}>,<{K|},{g}>]; u(Setseq(S[1][2])[1]);
+S := [[[[]]],[[[1]]],[[[1/2]]]]; Universe(S[2][1][1]);
+`, `<FldNumElt, FldNum, [ 7/2, 1/2 ]>
+<FldNumElt, FldNum, [ 7/2, 1/2 ]>
+Number Field with defining polynomial x^2 - 5 over the Rational Field
+<FldOrdElt, FldOrd, [ 4, 1 ]>
+<RngOrdElt, RngOrd, [ 4, 1 ]>
+<FldNumElt, FldNum, [ 0, 1 ]>
+<FldNumElt, FldNum, [ 7/2, 1/2 ]>
+<RngOrdElt, RngOrd, [ 4, 1 ]>
+<FldNumElt, FldNum, [ 7/2, 1/2 ]>
+<FldNumElt, FldNum, [ 7/2, 1/2 ]>
+Number Field with defining polynomial x^2 - 5 over the Rational Field
+Number Field with defining polynomial x^2 - 5 over the Rational Field
+Rational Field
+Rational Field
+Rational Field
+Rational Field
+Rational Field
+Rational Field
+<<FldNumElt, FldNum, [ 0, 1 ]>, <FldNumElt, FldNum, [ 7/2, 1/2 ]>>
+<<FldNumElt, FldNum, [ 7/2, 1/2 ]>, <FldNumElt, FldNum, [ 0, 1 ]>>
+<<FldOrdElt, FldOrd, [ 4, 1 ]>, <FldOrdElt, FldOrd, [ 4, 1 ]>>
+<<FldOrdElt, FldOrd, [ 4, 1 ]>, <FldOrdElt, FldOrd, [ 4, 1 ]>>
+<<FldNumElt, FldNum, [ 0, 1 ]>, <FldNumElt, FldNum, [ 7/2, 1/2 ]>>
+<<FldOrdElt, FldOrd, [ 4, 1 ]>, <FldOrdElt, FldOrd, [ 1/2, 0 ]>>
+<<FldOrdElt, FldOrd, [ 1/2, 0 ]>, <FldOrdElt, FldOrd, [ 4, 1 ]>>
+<<FldOrdElt, FldOrd, [ 4, 1 ]>, <FldOrdElt, FldOrd, [ 1/2, 0 ]>>
+<<RngOrdElt, RngOrd, [ 4, 1 ]>, <RngOrdElt, RngOrd, [ 2, 0 ]>>
+<<RngOrdElt, RngOrd, [ 2, 0 ]>, <RngOrdElt, RngOrd, [ 4, 1 ]>>
+<<FldOrdElt, FldOrd, [ 2, 0 ]>, <FldOrdElt, FldOrd, [ 4, 1 ]>>
+
+>> f([<g,1>] cat [<r,1>]);
+             ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> f([<g,1>] cat [<L!7,1>]);
+             ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> f([<a,1>] cat [<L!7,1>]);
+             ^
+Runtime error in 'cat': Incompatible sequences
+
+true
+true
+true
+1
+7
+[7, 0, 0, 0]
+2401
+[7, 0]
+3
+3
+[0, 0]
+[1, 0]
+0
+[1, 0]
+Maximal Order of Equation Order with defining polynomial x^2 - 5 over its ground order
+true
+true
+
+>> L!7 in {K|7}; 7 in {L!7}; {L!7} eq {O!7}; {L!7} eq {7}; [L!7] eq [O!7]; [L!
+                                   ^
+Runtime error in 'eq': Arguments 1 and 2 have incompatible universal sets
+
+true
+
+>> L!7 in {K|7}; 7 in {L!7}; {L!7} eq {O!7}; {L!7} eq {7}; [L!7] eq [O!7]; [L!
+                                                                 ^
+Runtime error in 'eq': Incompatible sequences
+
+true
+true
+
+>> r in {O|7}; r in {K|7}; r in [O|7]; h in {O|7}; a in {O|7}; O!7 in {7}; O!7
+     ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> r in {O|7}; r in {K|7}; r in [O|7]; h in {O|7}; a in {O|7}; O!7 in {7}; O!7
+                 ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> r in {O|7}; r in {K|7}; r in [O|7]; h in {O|7}; a in {O|7}; O!7 in {7}; O!7
+                             ^
+Runtime error in 'in': No valid universe containing all elements
+
+false
+false
+true
+true
+true
+true
+true
+
+>> f := map<{7} -> C | y :-> r>; f(7);
+                                  ^
+Runtime error in map application: Element is not in the codomain of the map
+
+7
+
+>> {O|7} subset {L|7}; {O|7} meet {L|7};
+         ^
+Runtime error in 'subset': Arguments 1 and 2 have incompatible universal sets
+
+
+>> {O|7} subset {L|7}; {O|7} meet {L|7};
+                             ^
+Runtime error in 'meet': No valid universe containing all elements
+
+[7, 0]
+[7, 0]
+
+>> f := map<{7} -> O | y :-> r>; f(7);
+                                  ^
+Runtime error in map application: Element is not in the codomain of the map
+
+49
+
+>> n := map<O -> Integers() | y :-> Norm(y)>; n(L!7); n(r);
+                                                       ^
+Runtime error in map application: Element is not in the domain of the map
+
+[
+    [7, 0]
+]
+{
+    7
+}
+2
+[
+    1,
+    7
+]
+[
+    3,
+    7
+]
+<FldNumElt, FldNum, [ 7/2, 1/2 ]>
+<RngOrdElt, RngOrd, [ 4, 1 ]>
+Rational Field
+`));
