@@ -61,4 +61,5 @@ coo, places twice 0 True -36.0 -36.0 0.0 [3.0, 0.0, 7.0, 0.0] Optimization termi
 Constraint limits must be dense arrays.
 sizes True
 refused after the start: 0
+too large, refused before its entries are looked for: True 1.0
 far True

@@ -66,14 +66,50 @@ def _positive_there(H, Aeq, fixed):
     return bool(w[0] >= -8 * H.shape[0] * _EPS * np.max(np.abs(w)))
 
 
+def _slope(g, d):
+    """by how much g'd falls, relative to its terms"""
+    return -float(g @ d) / max(float(np.abs(g) @ np.abs(d)), 1e-300)
+
+
+def _way_down(H, problem):
+    """A direction in which the convex objective falls for ever: H d = 0 to rounding, g'd < 0 by more than rounding errors, and d keeps every
+    side of A and of the bounds.  None if there is none; False if that couldn't be told.
+
+    It is the solution of a linear program: the coordinates z of d in the eigenvectors of H whose eigenvalue is 0 but for rounding, |z| <= 1."""
+    g, A, cl, cu, l, u = problem
+    n = len(g)
+    d = np.diag(H).clip(0.0, None)
+    unit = 1 / np.sqrt(np.where(d > 0, d, 1.0))
+    w, V = np.linalg.eigh(H * unit * unit[:, None])
+    level = 4 * (n + 10) * _EPS
+    N = unit[:, None] * V[:, w <= level * max(w[-1], 0.0)]
+    N = N / np.max(np.abs(N), axis=0, initial=0.0)
+    if not N.shape[1] or not g.any():
+        return None
+    low, high = np.concatenate([cl, l]) > -np.inf, np.concatenate([cu, u]) < np.inf
+    sides = low | high
+    R = np.vstack([A, np.eye(n)])[sides]
+    # (a side counts as kept if it is but for the rounding errors of its terms)
+    slack = level * np.sum(np.abs(R) @ np.abs(N), axis=1)
+    k = N.shape[1]
+    s = solve(np.zeros((k, k)), N.T @ g, R @ N, np.where(low[sides], -slack, -np.inf), np.where(high[sides], slack, np.inf),
+              np.full(k, -1.0), np.ones(k))
+    if s.verdict > KKT_POINT:
+        return False
+    # (a direction reaches |z| = 1: a shorter one is of the sides' rounding errors)
+    d = N @ s.x
+    return d if np.max(np.abs(s.x)) > 0.5 and _slope(g, d) > 1e-10 else None
+
+
 def minimize(H, g, A, cl, cu, l, u, x0=None, max_iter=None, local=False):
     """`solve` for data that are rounded themselves, as nearly all are.  Unless local, an H that has a negative eigenvalue where the equations
     leave x free gives NOT_CONVEX; one that is semidefinite there up to rounding counts as convex.
 
     The solver answers for the doubles given, and beside a singular H = C'*C these are often unbounded by their last bits: g has a
-    slope of 1e-16 of its terms along a direction in which H has no curvature.  So before a convex problem is called unbounded (or unresolved), it is
-    solved with the diagonal of H larger by some eps; that x is the answer (`rounded` is then True) if it is one for the problem given too, after a change of g by
-    rounding errors.  If the problem falls for more than such reasons, x is so far out that this fails."""
+    slope of 1e-16 of its terms along a direction in which H has no curvature.  So a convex problem is called unbounded only with a
+    direction in which the objective falls by more than rounding errors (`_way_down`; `proof` is that direction).  Else it has a minimum, and x comes from the
+    problem with the diagonal of H larger by some eps, solved again around the last x until that changes nothing: it is the answer (`rounded` is then
+    True) if it is one for the problem given, after a change of g by rounding errors.  If it isn't, the verdict is UNRESOLVED."""
     A = _doubles(A).reshape((-1, len(g)))
     problem = [_doubles(v) for v in (g, A, cl, cu, l, u)]
     g, A, cl, cu, l, u = problem
@@ -87,20 +123,50 @@ def minimize(H, g, A, cl, cu, l, u, x0=None, max_iter=None, local=False):
             s = solve(H, *problem, x0, max_iter)
             if s.verdict in (STRICT_LOCAL, KKT_POINT):
                 s.verdict = GLOBAL
-    if not convex or s.verdict not in (UNBOUNDED, UNRESOLVED):
+    if not convex:
+        return s
+    if s.verdict in (GLOBAL, NEAR_GLOBAL):
+        # (for the doubles given there is a minimum: is it so far out only because of the last bits of a curvature that is 0?)
+        turn = float(np.abs(s.x) @ np.abs(H) @ np.abs(s.x))
+        if not (turn > 0 and float(s.x @ H @ s.x) <= 4 * (len(g) + 10) * _EPS * turn and _slope(g, s.x) > 1e-10):
+            return s
+        way = _way_down(H, problem)
+        if way is None or way is False:
+            return s
+        s.verdict, s.proof, s.mark = UNBOUNDED, way, 0.0
+        return s
+    if s.verdict not in (UNBOUNDED, UNRESOLVED):
         return s
     d = np.diag(H).clip(0.0, None)
     level = 2 * (d.size + 10) * _EPS
     more = level * d
-    t = solve(H + np.diag(more), *problem, x0, max_iter)
     unit = 1 / np.sqrt(np.where(d > 0, d, 1.0))
-    off = more * np.abs(t.x)
-    if t.verdict > KKT_POINT or not np.max(unit * off) <= 32 * level * np.max(unit * np.abs(g)):
+    way = _way_down(H, problem)
+    if way is not None and way is not False:
+        if s.verdict == UNRESOLVED and solve(H + np.diag(more), 0 * g, *problem[1:], x0, max_iter).verdict <= KKT_POINT:
+            s.verdict = UNBOUNDED  # (there is a point within the constraints)
+        if s.verdict == UNBOUNDED and not (len(s.proof) and _slope(g, s.proof) > 1e-10):
+            s.proof, s.mark = way, 0.0
+        return s
+    x, nit, solved = np.zeros(d.size), s.nit, False
+    for _ in range(4):
+        t = solve(H + np.diag(more), g - more * x, *problem[1:], x0, max_iter)
+        nit += t.nit
+        if t.verdict > KKT_POINT:
+            break
+        # (x solves the problem whose g is off by this much)
+        off, x = more * np.abs(t.x - x), t.x
+        size = np.abs(g) + (np.abs(H) @ np.abs(x) if way is None else 0.0)
+        solved = bool(np.max(unit * off) <= 32 * level * np.max(unit * size))
+        if np.max(unit * off) <= level * np.max(unit * np.abs(g)):
+            break
+    if not solved:
+        s.verdict = UNRESOLVED
         return s
     t.verdict, t.rounded = GLOBAL, True
     t.fun = float(t.x @ (0.5 * (H @ t.x) + g))
     t.stationarity += float(np.max(off))
-    t.nit += s.nit
+    t.nit = nit
     return t
 
 

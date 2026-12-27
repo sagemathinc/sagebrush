@@ -764,6 +764,7 @@ impl<'s, E> Solver<'s, E> {
             let e0 = self.error(0.0);
             {
                 let theta = self.theta();
+                let state = if self.hooks.wants_state() { self.p.state(&self.cur.w, &self.lam, &self.zl, &self.zu, self.opts)? } else { None };
                 let info = IterInfo {
                     iteration: self.p.counts().iterations,
                     x: self.p.user_x(&self.cur.w),
@@ -772,6 +773,7 @@ impl<'s, E> Solver<'s, E> {
                     mu: self.mu,
                     step: self.alpha,
                     restoration: resto,
+                    state,
                 };
                 if self.hooks.iterate(&info) {
                     return Ok(End::Stopped);

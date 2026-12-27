@@ -108,12 +108,16 @@ class _Constraint:
         self.plain = False
         if self.linear:
             A = con.A if sparse_jacobian or _sparse(con.A) else np.atleast_2d(np.asarray(con.A))
+            if _sparse(A):
+                # (a CSR matrix may have a place twice, which tocsr() leaves so, and a COO one of one row times x has no dimension)
+                A = A.tocsr(copy=True)
+                A.sum_duplicates()
             self.sparse = bool(sparse_jacobian or sparse_jacobian is None and _sparse(A))
             self.J = A
             self.f = np.asarray(A.dot(x0), dtype=np.float64)
             self.m = A.shape[0]
             if _sparse(A):
-                coo = A.tocsr().tocoo()  # (a place given twice is summed)
+                coo = A.tocoo()
                 self.rows, self.cols, self.vals = np.asarray(coo.row), np.asarray(coo.col), np.asarray(coo.data, dtype=np.float64)
             else:
                 self.rows, self.cols = np.nonzero(A)
@@ -139,9 +143,13 @@ class _Constraint:
                     self.places.add(J)
             elif con.finite_diff_jac_sparsity is not None:
                 from scipy.sparse import coo_array
+                S = con.finite_diff_jac_sparsity
+                S = coo_array(S if _sparse(S) else np.atleast_2d(np.asarray(S)))
+                if S.shape != (self.m, n):
+                    raise ValueError(f"`finite_diff_jac_sparsity` must have the shape {(self.m, n)} of the Jacobian, not {S.shape}")
                 self.sparse = sparse_jacobian is None or self.sparse
                 self.places = _Places(n)
-                self.places.add(coo_array(con.finite_diff_jac_sparsity))
+                self.places.add(S)
         else:
             raise ValueError("`constraint` of an unknown type is passed.")
         self.lb, self.ub, keep = (np.broadcast_to(np.asarray(v, dtype=t), self.m)
@@ -203,7 +211,7 @@ class _Constraint:
     def matrix(self, vals):
         """the Jacobian as SciPy gives it back"""
         if self.linear and self.sparse == _sparse(self.J):
-            return self.J.tocsr() if self.sparse else np.copy(self.J)
+            return self.J.copy()
         r, c = self.pattern()
         if self.sparse:
             from scipy.sparse import csr_array
@@ -350,7 +358,9 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
     search), so the iterates and all counts; bounds are kept throughout, whatever `keep_feasible` says, and the start is
     moved inside them; differences are of three points; the start's radius, penalty and barrier tolerance and
     `factorization_method` have no meaning and are ignored, and the result's `tr_radius`, `constr_penalty` and
-    `barrier_tolerance` are NaN.  success is True only at a point that meets the first-order conditions."""
+    `barrier_tolerance` are NaN.  success is True only at a point that meets the first-order conditions.  While the method
+    is on its way back to the constraints it has no multipliers: a callback's state then holds the last ones it had.
+    `finite_diff_jac_sparsity` must have the Jacobian's shape (m, n)."""
     from scipy import optimize as so
     x0 = np.atleast_1d(x0).astype(float)
     n = x0.size
@@ -413,7 +423,7 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
 
     start = time.time()
     enough, go_on = np.ones(1), np.zeros(1)
-    told, count = 0, 0
+    told, count, kept = 0, 0, (np.zeros(offsets[-1]), np.zeros(n))
     last_nit = 0
     if callback is not None or verbose >= 2:
         objective.seen = {}
@@ -437,12 +447,12 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
                     method="interior_point_filter", tr_radius=np.nan, constr_penalty=np.nan, niter=nit)
 
     def watch(X):
-        nonlocal told, count, last_nit
+        nonlocal told, count, last_nit, kept
         count += 1
         if count <= told:
             return go_on  # (a run made again with more room: this step was told before)
         told = count
-        x, (it, error, mu) = X[0, :n].copy(), X[0, n:].tolist()
+        x, (it, error, mu), rest = X[0, :n].copy(), X[0, n:n + 3].tolist(), X[0, n + 3:].copy()
         f = objective.seen.get(x.tobytes())
         if f is None:
             f = objective.value(x)
@@ -457,6 +467,16 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
             _row((last_nit, objective.nfev, 0, f"{f:+.4e}", "nan", f"{error:.2e}", f"{state.constr_violation:.2e}"), _WIDTHS)
         if callback is None:
             return go_on
+        if rest.size:
+            y, z, g, vals = np.split(rest, np.cumsum([offsets[-1], n, n]))
+            mend(x, y, z, g, vals)
+            kept = y, z
+        else:
+            # (on the way back to the constraints the method has no multipliers of the problem: the last ones it had)
+            (y, z), g = kept, objective.gradient(x)
+            vals = np.concatenate([np.zeros(0)] + [c.entries(x) for c in cons])
+        state.update(slopes(y, z, g, vals))
+        state.optimality = np.float64(np.max(np.abs(state.lagrangian_grad), initial=0))
         try:
             return enough if callback(state) else go_on
         except StopIteration:
@@ -494,8 +514,37 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
                      objective.seen is not None),
                     functions, again)
 
-    def ended(x, f, status, message, nit, g, vals, y, z, mu):
-        """the result, with the multipliers in SciPy's signs"""
+    def mend(x, y, z, g, vals):
+        """The derivatives, in place, by a variable that its bounds fix: the kernel, which stays within them, takes no differences there."""
+        if not (np.any(np.isnan(z)) or np.any(np.isnan(g)) or np.any(np.isnan(vals))):
+            return
+        for j in np.nonzero(lo == hi)[0]:
+            if bounds.keep_feasible[j]:
+                continue
+            h = 6e-6 * max(1.0, abs(x[j]))
+            a, b = np.copy(x), np.copy(x)
+            a[j], b[j] = x[j] - h, x[j] + h
+            if objective.plain:
+                g[j] = (objective.raw(b) - objective.raw(a)) / (b[j] - a[j])
+                objective.nfev += 2
+            at = 0
+            for c in cons:
+                rows, cols = c.pattern()
+                if not c.linear and by_kernel:
+                    d = (c.values(b) - c.values(a)) / (b[j] - a[j])
+                    here = np.nonzero(cols == j)[0]
+                    vals[at + here] = d[rows[here]]
+                at += rows.size
+            z[j] = g[j]
+            at = 0
+            for i, c in enumerate(cons):
+                rows, cols = c.pattern()
+                here = cols == j
+                z[j] -= np.dot(vals[at:at + rows.size][here], y[offsets[i] + rows[here]])
+                at += rows.size
+
+    def slopes(y, z, g, vals):
+        """the derivatives at a point, with the multipliers in SciPy's signs"""
         v, J, at = [], [], 0
         for i, c in enumerate(cons):
             k = c.pattern()[0].size
@@ -513,9 +562,14 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
                 J.append(eye_array(n, format="csr"))
             else:
                 J.append(np.eye(n))
-        r = so.OptimizeResult(counts(nit), fun=np.float64(f), grad=g, lagrangian_grad=lagrangian,
-                              constr=[np.copy(c.values(x)) for c in cons] + [np.copy(x)] * (bounds is not None), jac=J, v=v, x=x,
-                              optimality=np.float64(np.max(np.abs(lagrangian), initial=0)), constr_violation=violation(x),
+        return dict(grad=g, lagrangian_grad=lagrangian, jac=J, v=v)
+
+    def ended(x, f, status, message, nit, g, vals, y, z, mu):
+        """the result"""
+        d = slopes(y, z, g, vals)
+        r = so.OptimizeResult(counts(nit), fun=np.float64(f), grad=g, lagrangian_grad=d["lagrangian_grad"],
+                              constr=[np.copy(c.values(x)) for c in cons] + [np.copy(x)] * (bounds is not None), jac=d["jac"], v=d["v"], x=x,
+                              optimality=np.float64(np.max(np.abs(d["lagrangian_grad"]), initial=0)), constr_violation=violation(x),
                               execution_time=time.time() - start)
         r.update(counts(nit))
         if inequalities:
@@ -557,33 +611,7 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
     if how != 6:
         last_nit = int(iterations) + 1
 
-    if np.any(np.isnan(z)) or np.any(np.isnan(g)) or np.any(np.isnan(vals)):
-        # (differences of a variable that its bounds fix, which the kernel doesn't take: it stays within them)
-        for j in np.nonzero(lo == hi)[0]:
-            if bounds.keep_feasible[j]:
-                continue
-            h = 6e-6 * max(1.0, abs(x[j]))
-            a, b = np.copy(x), np.copy(x)
-            a[j], b[j] = x[j] - h, x[j] + h
-            if objective.plain:
-                g[j] = (objective.raw(b) - objective.raw(a)) / (b[j] - a[j])
-                objective.nfev += 2
-            at = 0
-            for c in cons:
-                rows, cols = c.pattern()
-                if not c.linear and by_kernel:
-                    d = (c.values(b) - c.values(a)) / (b[j] - a[j])
-                    here = np.nonzero(cols == j)[0]
-                    vals[at + here] = d[rows[here]]
-                at += rows.size
-            z[j] = g[j]
-            at = 0
-            for i, c in enumerate(cons):
-                rows, cols = c.pattern()
-                here = cols == j
-                z[j] -= np.dot(vals[at:at + rows.size][here], y[offsets[i] + rows[here]])
-                at += rows.size
-
+    mend(x, y, z, g, vals)
     message = None
     if how == 0:
         status = 1

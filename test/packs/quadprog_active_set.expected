@@ -52,6 +52,11 @@ fixed 1 | 2 | -6 |  |  | 0 | 2
 start 1 | 0 | 0 |  |  | 0 | 0
 start 1 | -1 | -0.5 |  |  | 1 | 0
 singular fits {1.0: 100} True
+singular, f = 0 1 0 True
+singular, far bounds 1 -0.5 True
+singular, simplex 1 0 True
+singular, and falls for ever -3 |  |  |  |  |  |
+random singular problems 325 35 []
 0.66666667 1.3333333; 0.66666667 1.3333333; 0.66666667 1.3333333
 quadprog: H and f must not both be empty.
 quadprog: f has 2 elements, but H has 1 row.

@@ -113,16 +113,28 @@ show("rows", lambda: minimize(f, [0.0, 0.0], constraints={"type": "eq", "fun": l
 for tag, a in [("limits", ([[1, 2]], [0, 0], [1, 1])), ("matrix", (np.zeros((2, 2, 2)),))]:
     show(tag, lambda: LinearConstraint(*a))
 
+# few variables and many constraints: the least polynomial of degree 2 above sin(5 t), and the point nearest to 1 in a polytope
+t = np.linspace(0, 1, 10000)
+s = minimize(lambda x: x @ x, [3.0, 0.0, 0.0], constraints={"type": "ineq", "fun": lambda x: x[0] + x[1] * t + x[2] * t * t - np.sin(5 * t)}, **S)
+print("10000 constraints", s.success, r(s.fun), r(s.x, 3))
+A = rng.normal(size=(8000, 10))
+low = -np.abs(rng.normal(size=8000)) - 1
+s = minimize(lambda x: np.sum((x - 1) ** 2), np.zeros(10), constraints={"type": "ineq", "fun": lambda x: A @ x - low}, **S)
+print("8000 constraints", s.success, r(s.fun), r(s.x, 3))
+
 # the memory a call says it needs (engine/algos-nonlinear/src/sqp_filter.rs) is enough: with no more than that, no call that has started is
-# refused.  The least bound that lets it start is looked for first; the
-# shapes are large enough that the matrices count and not the products' scratch.
+# refused for the memory of a step.  The restoration phase, which most of these enter, asks for its own when it is there: a call that
+# is refused then has not used more than it had, so its instance is not given up.  The least bound that lets a call start is looked for first; the
+# shapes are large enough that the matrices count and not the products' scratch, and each needs more than the one before, whose memory it gets.
 late = 0
 try:
     import _skltree
     from _packs import nonlinear_sqp_filter as side
 except ImportError:  # (SciPy)
     _skltree = None
-for n, m, contradictory in [(1, 0, 0), (300, 0, 0), (1, 1, 1), (2, 40, 1), (3, 110, 0), (150, 100, 0), (4, 200, 1), (3, 250, 0), (100, 60, 1), (40, 150, 1)] if _skltree else []:
+else:
+    import _algos
+for n, m, contradictory in [(1, 0, 0), (1, 1, 1), (2, 40, 1), (3, 110, 0), (3, 250, 0), (100, 60, 1), (150, 100, 0), (40, 150, 1), (4, 200, 1), (6, 260, 1), (300, 0, 0)] if _skltree else []:
     G, A = rng.normal(size=(n, n)), rng.normal(size=(m, n))
     if contradictory:
         A[m // 2:] = -A[:m - m // 2]
@@ -148,5 +160,39 @@ for n, m, contradictory in [(1, 0, 0), (300, 0, 0), (1, 1, 1), (2, 40, 1), (3, 1
             high = middle
         else:
             low = middle
-    late += not starts(high, f) or not called
+    given_up = _algos._state()[1]
+    done = starts(high, f)
+    late += not called
+    # (and the least bound for all of it, between the one for the steps and one that is large enough)
+    low, high = high, 2 ** 28
+    while not done and high - low > high // 8:
+        middle = (low + high) // 2
+        if starts(middle, f):
+            high = middle
+        else:
+            low = middle
+    late += _algos._state()[1] - given_up
 print("refused after the start:", late)
+
+# a restoration phase too large for the bound is refused in words, and the next call is right
+G = rng.normal(size=(200, 3))
+G = np.concatenate([G, -G])
+
+
+def contrary():
+    return minimize(lambda x: x @ x, np.zeros(3), constraints={"type": "ineq", "fun": lambda x: G @ x - 1}, **S)
+
+
+if _skltree:
+    _skltree._test_bound(_algos._state()[0] + 3 * 2 ** 20)
+    try:
+        contrary()
+        print("not refused")
+    except MemoryError as e:
+        print("restoration:", "Constrained minimization needs about" in str(e))
+    finally:
+        _skltree._test_bound(None)
+else:
+    print("restoration: True")
+s = contrary()
+print(s.success)

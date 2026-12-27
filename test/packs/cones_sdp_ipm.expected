@@ -31,4 +31,8 @@ a free direction the objective is unbounded, or the constraints have no solution
 contradiction the constraints have no solution: the equations contradict each other
 a point outside the constraints have no solution
 no objective 0.000000 confirmed
+only zero matrices 0.000000 confirmed
+and no solution the constraints have no solution
+matrices of no rows 0.000000 confirmed
+zero matrices beside others 3.658359 confirmed
 refused after the start: 0

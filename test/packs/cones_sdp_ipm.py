@@ -187,6 +187,28 @@ program("contradiction", with_two(contradiction), "the constraints have no solut
 program("a point outside", with_two(outside), "the constraints have no solution")
 program("no objective", with_two(no_objective), 0.0, "confirmed")
 
+
+def zero(side):
+    def add(p, a, b):
+        p.add_constraint(0 * a * p[0] <= side * b)
+    return add
+
+
+def nothing(p, a, b):
+    p.add_constraint(matrix(RDF, 0, 0) * p[0] <= matrix(RDF, 0, 0))
+
+
+def zero_beside(p, a, b):
+    p.add_constraint(a * p[0] + 0 * b * p[1] <= 6)
+    p.add_constraint(0 * a * p[0] + b * p[1] <= 4)
+    p.set_objective(p[0] + p[1])
+
+
+program("only zero matrices", with_two(zero(1)), 0.0, "confirmed")
+program("and no solution", with_two(zero(-1)), "the constraints have no solution")
+program("matrices of no rows", with_two(nothing), 0.0, "confirmed")
+program("zero matrices beside others", with_two(zero_beside), 6 / top + 2, "confirmed")
+
 # a call that starts is never refused memory halfway: under a bound of just what the kernel says it needs
 late = 0
 if _algos is not None:

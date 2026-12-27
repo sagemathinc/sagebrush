@@ -22,6 +22,11 @@ _ROOM, _LATE = -18, -19  # (the kernel's own errors 8 and 9)
 _MB = 1 << 20
 
 
+def _least(entries, m):
+    """the least room for the factors that a problem is tried with"""
+    return 65536 + 256 * (entries + m)
+
+
 def solve(columns, c, rl, ru, l, u, maxiter=None, primal_tol=1e-7, dual_tol=1e-7, clock=None):
     """Minimize c'x, rl <= A x <= ru, l <= x <= u; columns: A as (starts, rows, values) by columns, no entry twice.
 
@@ -41,7 +46,7 @@ def solve(columns, c, rl, ru, l, u, maxiter=None, primal_tol=1e-7, dual_tol=1e-7
     # take, so none is refused halfway; the last one says how much memory there would have to be.
     most = 1900 * _MB
     room = min(256 * _MB, 65536 + 600 * m * (m + 8))
-    least = min(room, 65536 + 256 * (len(values) + m))
+    least = min(room, _least(len(values), m))
     while room > least:
         try:
             _algos.room("linprog", "dual-simplex", [a.size for a in arrays], numbers(room))
@@ -67,9 +72,13 @@ def _bounds_multipliers(z, places, l, u):
     return np.where(basic | at_upper, 0.0, z), np.where(~basic & at_upper, z, 0.0)
 
 
-def _dense_columns(A):
-    """a dense matrix by columns, without its zeros"""
-    T = A.T
+def _dense_columns(*parts):
+    """dense matrices, one below the other, by columns and without their zeros"""
+    e, m, n = sum(np.count_nonzero(A) for A in parts), sum(map(len, parts)), parts[0].shape[1]
+    if e > 1 << 20:
+        # (a problem there is no room for is refused here: finding this many entries takes a long time)
+        _algos.room("linprog", "dual-simplex", [n + 1, e, e, n, m, m, n, n], (-1, 1e-7, 1e-7, min(256 * _MB, _least(e, m)), False))
+    T = np.vstack(parts).T
     j, i = np.nonzero(T)
     return np.concatenate(([0], np.cumsum(np.bincount(j, minlength=len(T))))), i, T[j, i]
 
@@ -279,7 +288,7 @@ def linprog(c, A_ub, b_ub, A_eq, b_eq, bounds, method, callback, options, x0, in
         return r
 
     if sps is None:
-        columns = _dense_columns(np.vstack((A_ub, A_eq)))
+        columns = _dense_columns(A_ub, A_eq)
     else:
         A = sps.csc_array(sps.vstack((A_ub, A_eq)))
         A.sum_duplicates()
@@ -349,7 +358,7 @@ def matlab(c, A, b, Aeq, beq, lb, ub, maxiter, final):
     The places of x, A x and Aeq x in the optimal basis go into the list `final`, for _packs/mip_ranging.py."""
     m = len(b)
     rl, ru = np.concatenate((np.full(m, -np.inf), beq)), np.concatenate((b, beq))
-    x, y, z, places, numbers = solve(_dense_columns(np.vstack((A, Aeq))), c, rl, ru, lb, ub, maxiter, 1e-9, 1e-9)
+    x, y, z, places, numbers = solve(_dense_columns(A, Aeq), c, rl, ru, lb, ub, maxiter, 1e-9, 1e-9)
     status, nit = numbers[0], int(numbers[2])
     if status == OPTIMAL:
         lower, upper = _bounds_multipliers(z, places[:len(c)], lb, ub)

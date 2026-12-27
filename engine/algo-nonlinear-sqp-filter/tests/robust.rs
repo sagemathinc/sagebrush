@@ -299,3 +299,42 @@ fn noise() {
         }
     }
 }
+
+/// x^2 + 1 = 0, whose linearisations have no solution in the trust region: the way goes to the restoration phase at once
+#[test]
+fn room_for_the_restoration_phase() {
+    struct Bounded(usize, Vec<(usize, usize)>);
+    impl Nlp for Bounded {
+        fn objective(&mut self, x: &[f64]) -> Result<f64, Fail> {
+            Ok(x[0])
+        }
+        fn gradient(&mut self, _: &[f64], g: &mut [f64]) -> Result<(), Fail> {
+            g[0] = 1.0;
+            Ok(())
+        }
+        fn constraints(&mut self, x: &[f64], c: &mut [f64]) -> Result<(), Fail> {
+            c.copy_from_slice(&[x[0] * x[0] + 1.0, x[0]]);
+            Ok(())
+        }
+        fn jacobian(&mut self, x: &[f64], j: &mut [f64]) -> Result<(), Fail> {
+            j.copy_from_slice(&[2.0 * x[0], 1.0]);
+            Ok(())
+        }
+        fn room(&mut self, variables: usize, rows: usize) -> bool {
+            self.1.push((variables, rows));
+            self.1.len() <= self.0
+        }
+    }
+    // (the second constraint can't be violated: it is not in the phase's programs)
+    let b = Bounds { cl: &[0.0, -1e9], cu: &[0.0, INF], xl: &[-INF], xu: &[INF] };
+    let o = Options { hessian: Hessian::Bfgs, ..Options::default() };
+    let mut p = Bounded(usize::MAX, Vec::new());
+    let s = solve(&mut p, &b, &[1.0], None, &o, &|| false).unwrap();
+    assert!(matches!(s.status, Status::LocallyInfeasible(_)));
+    assert!(!p.1.is_empty() && p.1.iter().all(|&r| r == (2, 2)), "{:?}", p.1);
+    for most in 0..p.1.len().min(3) {
+        let mut p = Bounded(most, Vec::new());
+        assert_eq!(solve(&mut p, &b, &[1.0], None, &o, &|| false), Err(Error::Cancelled));
+        assert_eq!(p.1.len(), most + 1);
+    }
+}

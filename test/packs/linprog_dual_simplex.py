@@ -75,7 +75,7 @@ print(r.status, r.success, r.x, r.message[:19])
 try:
     import _algos, _skltree
 except ImportError:
-    print("True\n0")
+    print("True\n0\nToo large, refused before its entries are looked for: True True 1.0")
 else:
     from _packs import linprog_dual_simplex as side
     s, x, yi, ye, (lo, up), _ = side.matlab(np.array([-1.0, -3, 1]), np.array([[1.0, 1, 0]]), np.array([4.0]), np.array([[1.0, 0, 1]]), np.array([2.0]),
@@ -106,3 +106,26 @@ else:
             refused += 1
         _skltree._test_bound(None)
     print(refused)
+
+    # a dense program too large for the bound is refused before the long search for its entries
+    A, looked, search = np.ones((1100, 1000)), [], np.nonzero
+
+    def nonzero(a):
+        looked.append(1)
+        return search(a)
+
+    def solved():
+        return linprog(np.ones(1000), A_ub=-A, b_ub=-np.ones(1100))
+
+    np.nonzero = nonzero
+    _skltree._test_bound(_algos._state()[0] + 8 * MB)
+    try:
+        solved()
+        said = "not refused"
+    except MemoryError:
+        said = not looked
+    finally:
+        _skltree._test_bound(None)
+    r = solved()
+    np.nonzero = search
+    print("Too large, refused before its entries are looked for:", said, len(looked) > 0, round(r.fun, 9))
