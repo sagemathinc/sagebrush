@@ -1281,7 +1281,7 @@ def converted(x, R, prec):
         y^-1
     """
     if _s._symbolic_base(R._base):
-        r = _series_of_symbols(x, R) if type(x) is _s.Series else None
+        r = _series_of_symbols(x, R) if type(x) is _s.Series else _polynomial_over_symbols(x, R)
         return r if r is None or prec is None else r.add_bigoh(prec)
     if type(x) is not _s.Series:
         P = x.parent()
@@ -1372,6 +1372,11 @@ def polynomial_over_series(x, R):
     """
     P, B = x.parent(), R._base
     K, c = P.base_ring(), x.list()
+    if len(c) > 0 and type(B.ring() if _is_fraction_field(B) else B).__name__.startswith("MPolynomialRing"):
+        # (Sage takes no 0 into polynomials in several variables over SR that way, and nothing but numbers into those
+        # over inexact fields: refused as well, for the variable is only by its place the series variable)
+        if any(map(_s._is_zero, c)) if _s._symbolic_base(B) else _bottom_kind(B) == "inexact" and any(a._v or len(a._c) > 1 for a in c if not _s._is_zero(a)):
+            raise TypeError("unable to convert %s to an element of %r" % (x, R))
     for T in _under(B)[:-1]:
         if (type(T).__name__ == "_SeriesPolynomialRing" or _s._series_base(T)) and _s._names(T) == _s._names(P) and _s._ring_coerces(K, T.base_ring()):
             return _s.Series(R, 0, [B(x)], None)
@@ -1438,6 +1443,95 @@ def _unit_part(x):
     """The power series u with x = t^n*u, n the valuation of the Laurent series x in t."""
     P = x._R
     return _s.Series(_s.PowerSeriesRing(P._base, P._name, P._dp, sparse=P._sparse), 0, x._c, None if x._prec is None else x._prec - x._v)
+
+
+def _polynomial_over_symbols(x, R):
+    """The element x of a ring of polynomials over SR, or of its fractions, in the ring R of series with SR below: by the
+    names of the variables where its ring lies in the coefficients.  None for the rules of R._element: of the
+    polynomials in one variable that is then the series variable, and of other elements.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: x, y = SR['x,y'].gens(); S = PowerSeriesRing(SR['y'], 'x'); S(x*y + y), S(SR['y'].gen()), S(SR['z'].gen())
+        (y + y*x, y, x)
+        sage: for R in (PowerSeriesRing(SR['y'], 't'), PowerSeriesRing(SR, 'x')):
+        ....:     try: R(x + y)
+        ....:     except TypeError: print("TypeError")
+        TypeError
+        TypeError
+    """
+    import _sage_common_ring as _r
+    P = _r._parent(x)
+    if not _r.over_symbols(R, P) or _r._nested(R) and _r._flat(P):
+        return None  # (series over series over series: _by_variables, as over numbers)
+    if _constants(P, R):
+        return _s.Series(R, 0, [_r.by_names(P, R)(x)], None)
+    if _is_fraction_field(P) and _constants(P.ring(), R):
+        # (a fraction that the coefficients have no fractions for lies in them if its denominator divides)
+        c = _r.by_names(P.ring(), R)
+        c = c(x.numerator()) / c(x.denominator())
+        if _is_fraction_field(c.parent()) and not _is_fraction_field(R._base) and c.denominator() == 1:
+            c = c.numerator()
+        if not _s._same_ring(c.parent(), R._base):
+            raise TypeError("unable to convert %s to an element of %r" % (x, R))
+        return _s.Series(R, 0, [c], None)
+    if any(map(_s._series_base, _under(R._base))):
+        return R._by_variables(x) if type(x).__name__ == "MPolynomial" else None
+    if _is_fraction_field(P) and _is_fraction_field(P.ring().base_ring()) and len(x.denominator().list()) == 1:
+        d = x.denominator().list()[0]
+        return R(x.numerator() if d == 1 else P.ring()([a / d for a in x.numerator().list()]))
+    if type(x).__name__ == "_TowerPolynomial" and _is_fraction_field(P.base_ring()):
+        # (y of SR(x)[y] is the series variable, by its place, and x goes where the coefficients have SR(x), by its name; into
+        # series in x over SR itself x is that variable, and then y has no image)
+        c, K = x.list(), P.base_ring()
+        if type(R._base).__name__ == "_SymbolicRing" and R._name in _s._names(K.ring()):
+            if len(c) == 1:
+                return R(c[0])
+            c = c and [None]
+        out = [None if a is None else _constant_number(a, False) for a in c]
+        N = R._base.ring() if _is_fraction_field(R._base) else R._base
+        if _constants(K, R):
+            out = [R(a)[0] if b is None else b for a, b in zip(c, out)]
+        elif not _r._flat(N) and _constants(K.ring(), R):
+            out = [_r.by_names(K.ring(), R)(a.numerator()) if b is None and a.denominator() == 1 else b for a, b in zip(c, out)]
+        elif _r._poly(N) and N.base_ring() is K.ring().base_ring() and len(_s._names(N)) == len(_s._names(K.ring())) == 1:
+            # (one variable to the other, as SR['x'](SR['y'].gen()) has it)
+            out = [R._base(a if N is not R._base else a.numerator()) if b is None and (N is not R._base or a.denominator() == 1) else b for a, b in zip(c, out)]
+        if any(a is None for a in out):
+            raise TypeError("unable to convert %s to an element of %r" % (x, R))
+        return _s.Series(R, 0, [R._base(a) for a in out], None)
+    return R._by_variables(x) if type(x).__name__ == "MPolynomial" else None
+
+
+def _constants(P, R):
+    """Whether the elements of the ring P over SR are coefficients of the ring R of series: polynomials in several
+    variables at once wherever the coefficients have these variables, in any order."""
+    import _sage_common_ring as _r
+    B = R._base
+    return _r.lies_in(P, B) or _r._flat(P) and not any(map(_s._series_base, _under(B))) and set(_r._all_names(P)) <= set(_vars_under(B.ring() if _is_fraction_field(B) else B))
+
+
+def refuse_precision(x, R):
+    """TypeError for a coefficient x of the Laurent series ring R, a polynomial or fraction over SR, that is
+    converted together with a precision, as in Sage.
+
+    EXAMPLES::
+
+        sage: x, y = SR['x,y'].gens(); L = LaurentSeriesRing(Frac(SR['x,y']), 't'); L(1/(x + y)), L(1, prec=2)
+        ((1/(x + y)), 1 + O(t^2))
+        sage: try: L(1/(x + y), prec=2)
+        ....: except TypeError: print("TypeError")
+        TypeError
+    """
+    import _sage_common_ring as _r
+    P = _r._parent(x) if _s._symbolic_base(R._base) else None
+    if P is not None and _r.over_symbols(R, P) and not (_r._nested(R) and _r._flat(P)) and _constants(P.ring() if _is_fraction_field(P) else P, R):
+        # (SR[x] beside Laurent series in x: refused only where it is the very ring of the coefficients)
+        own = not _is_fraction_field(P) and _s._names(P) == (R._name,)
+        if any(_s._same_ring(T, P) for T in ((R._base,) if own else _under(R._base))) or not (own or _is_fraction_field(P)):
+            raise TypeError("unable to convert %s to an element of %r with a precision" % (x, R))
 
 
 def _series_of_symbols(x, R):

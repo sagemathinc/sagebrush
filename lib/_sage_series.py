@@ -462,6 +462,9 @@ class SeriesRing_(_ParentMethods):
             # (Sage's signatures, (x, n=0, prec=infinity) and (f, prec=infinity, check=True): an
             # extra argument, or one given twice, is a TypeError, not dropped)
             n, prec = _laurent_args(*args, **kwds)
+            if prec is not None:
+                from _sage_series_coerce import refuse_precision
+                refuse_precision(x, self)
             r = self._element(x, None)
             n = int(n)
             if n:
@@ -637,7 +640,7 @@ class SeriesRing_(_ParentMethods):
         P = x.parent()
         if _symbolic_base(P):
             # (SR['t'] is no part of SR: its polynomials are series by their coefficients)
-            return _ring_coerces(P.ring() if type(P).__name__ == "_FractionField" else P, self._base)
+            return lies_in(P.ring() if type(P).__name__ == "_FractionField" else P, self._base)
         return _symbolic_base(self._base) or lies_in(P, self._base)  # (symbolic coefficients take every variable)
 
     def _by_coefficients(self, x):
@@ -683,9 +686,10 @@ class SeriesRing_(_ParentMethods):
         elif own is None and _tower_under(self._base) and self._name in names:
             B = self._base.ring() if type(self._base).__name__ == "_FractionField" else self._base
             own = None if self._name in [str(n) for n in _names(B)] else self._name
-        if own in names and len(names) == 2 and is_number_ring(x.parent().base_ring()):
+        symbols = _symbolic_base(x.parent()) and _symbolic_base(self._base)
+        if own in names and len(names) == 2 and (is_number_ring(x.parent().base_ring()) or symbols and type(self._base).__name__ != "_SymbolicRing"):
             return Series(self, 0, in_one_variable(x, self, names.index(own)), None)
-        if own not in names:
+        if own not in names and not symbols:
             try:
                 return Series(self, 0, [self._base(x)], None)
             except (TypeError, ValueError):
@@ -797,6 +801,8 @@ def _defers(s, o):
         return False
     B = s._R._base
     import _sage_common_ring
+    if _sage_common_ring.over_symbols(s._R, o.parent()):
+        return False
     known = type(f).__name__ == "_TowerPolynomial" and _knows(s._R, f._ring._name)
     if known and (_sage_common_ring.involved(B) or _sage_common_ring.outer_variable(s._R, o.parent())):
         # (coefficients with fractions; x of k[y][x] beside a series in x over k[x,y] or k[x][y], the series
@@ -4776,15 +4782,6 @@ def _beside_vector(name, f):
             from _sage_common_ring import beside_symbols, value_beside_symbols
             if beside_symbols(R, o):
                 return getattr(self, name)(value_beside_symbols(R, o))
-            if type(R._base).__name__ == "_SymbolicRing" and (
-                    kind in ("_TowerPolynomial", "MPolynomial") and o.parent().base_ring() is R._base or kind == "FractionFieldElement"):
-                Q = o.parent()
-                P = Q._R if kind == "FractionFieldElement" else Q
-                if P.base_ring() is R._base and [str(n) for n in _names(P)] != [R._name]:
-                    # (SR[z] and SR[[x]] have no common ring; SR[x] lies in SR[[x]])
-                    if op == "==":
-                        return name == "__ne__"
-                    raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, *((Q, R) if reflected else (R, Q))))
             if op != "==" and R._laurent and _series_base(R._base) and kind in ("_TowerPolynomial", "FractionFieldElement"):
                 from _sage_series_coerce import other_order
                 pair = other_order(*((o, self, o.parent(), R) if reflected else (self, o, R, o.parent())))
