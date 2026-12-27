@@ -99,7 +99,7 @@ export class DriveKeys {
 }
 
 /** The tree's place for this browser's files, as an expression: its name, its line, what it takes. */
-export const PLACE = `(() => { const row = document.querySelector('#side-files-body .ft-place[data-place="browser"]'); const t = (c) => row?.querySelector(c)?.textContent ?? ""; return row ? { label: t(".ft-name"), line: t(".ft-status"), used: t(".ft-root"), usedTitle: row.querySelector(".ft-root")?.title ?? "" } : null; })()`;
+export const PLACE = `(() => { const row = document.querySelector('#side-files-body .ft-place[data-place="browser"]'); const t = (c) => row?.querySelector(c)?.textContent ?? ""; return row ? { label: t(".ft-name"), line: row.querySelector(".ft-status")?.textContent ?? row.querySelector(".ft-dot")?.title ?? "", used: t(".ft-root"), usedTitle: row.querySelector(".ft-root")?.title ?? "" } : null; })()`;
 
 /** `n` devices of one account on the bare page, or the built one: { h, bucket, tab(i), origins, close() }. */
 export async function rig({ account, n = 2, built = false, more = {} }) {
