@@ -117,7 +117,9 @@ def _plot_graph(G, options):
             except TypeError:
                 raise NotImplementedError("Graph.plot color_by_label=True with unhashable edge labels is not supported in Sagebrush "
                                           "(give a dict or a function of the label)")
-            pal = dict(zip(_sorted(distinct), _rainbow(len(distinct))))
+            # (in the order the labels come up in the edges, as Sage's)
+            distinct = dict.fromkeys(l for _, _, l in edges)
+            pal = dict(zip(distinct, _rainbow(len(distinct))))
             colour_of = {i: pal[l] for i, (_, _, l) in enumerate(edges)}
     # (the edges indexed once, the parallel ones together; every item read
     # counted, HARD-856-2)
@@ -133,7 +135,8 @@ def _plot_graph(G, options):
         except Exception:
             return False
     budget = [sp.MAX_EDGES, 100 * sp.MAX_EDGES]
-    for c, es in _bounded((options.get("edge_colors") or {}).items(), sp.MAX_EDGES, "edge_colors"):
+    # (color_by_label wins over edge_colors, as in Sage)
+    for c, es in _bounded(({} if cbl else options.get("edge_colors") or {}).items(), sp.MAX_EDGES, "edge_colors"):
         got = _bounded(es, budget[0], "edge_colors")
         budget[0] -= len(got)
         for e in got:
@@ -146,6 +149,22 @@ def _plot_graph(G, options):
             for hit in hits:
                 if len(hits) == 1 or len(e) < 3 or same(edges[hit][2], e[2]):
                     colour_of[hit] = c
+    # (the order they are drawn in, as Sage's: with color_by_label the edges
+    # of a label together, with edge_colors those of a colour, then the rest)
+    drawn = range(len(edges))
+    if cbl:
+        together = {}
+        for i, (_, _, l) in enumerate(edges):
+            try:
+                together.setdefault((0, l), []).append(i)
+            except TypeError:
+                together[1, i] = [i]
+        drawn = [i for es in together.values() for i in es]
+    elif colour_of:
+        together = {c: [] for c in options["edge_colors"]}
+        for i in sorted(colour_of):
+            together[colour_of[i]].append(i)
+        drawn = [i for es in together.values() for i in es] + [i for i in drawn if i not in colour_of]
     size = options.get("vertex_size", 200)
     r = math.sqrt(float(size)) * 0.9
     loop = float(options.get("loop_size", 0.075))
@@ -191,8 +210,8 @@ def _plot_graph(G, options):
         L = math.hypot(x1 - x0, y1 - y0) or 1.0
         nx, ny = -(y1 - y0) / L * off, (x1 - x0) / L * off
         return (x0 + nx, y0 + ny), (x1 + nx, y1 + ny)
-    for i, e in enumerate(edges):
-        u, v, _ = e
+    for i in drawn:
+        u, v, _ = edges[i]
         c = colour_of.get(i, edge_color)
         if u == v:
             # (a circle of radius loop_size through the vertex, up and to
@@ -245,14 +264,16 @@ def _plot_graph(G, options):
             t = labels.get(v) if isinstance(labels, dict) else labels(v) if callable(labels) else str(v)
             if t is not None:
                 vlabel[v] = str(t)
-                g += sa.text(vlabel[v], pos[v], color="black", zorder=3)
+            # (no label is an empty text, as Sage's)
+            g += sa.text(vlabel.get(v, ""), pos[v], color="black", zorder=3)
     # (on Sage's white, so that the line under a label does not cross it)
     background = options.get("edge_labels_background", "white")
     if background == "transparent":
         background = None
     elabel = {}
     if options.get("edge_labels"):
-        for i, (u, v, l) in enumerate(edges):
+        for i in drawn:
+            u, v, l = edges[i]
             elabel[i] = str(l)
             if u == v:
                 x, y = pos[u]

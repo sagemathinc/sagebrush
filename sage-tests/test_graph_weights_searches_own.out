@@ -1,0 +1,7 @@
+G=Graph([(0,1,1/100),(1,2,1/100),(2,3,1),(0,3,1/10)]) ;; G.eccentricity(by_weight=True,algorithm='DHV') -> [0.1, 0.11, 0.12000000000000001, 0.12]
+G=Graph([(0,1,1/10),(1,2,1/5),(2,3,3/10),(0,3,1)]) ;; G.periphery(by_weight=True,algorithm='DHV'), G.center(by_weight=True,algorithm='DHV') -> ([0, 3], [2])
+Graph([(0,1,float('nan')),(0,1,3)],weighted=True,multiedges=True).min_spanning_tree() -> [(1, 0, 3)]
+Graph([(0,1,1),(1,2,-1),(3,4,1)]).shortest_path_lengths(0,by_weight=True) -> ValueError
+Graph(2).eccentricity([0,0,1],with_labels=True) -> {0: +Infinity, 1: +Infinity}
+Graph([(0,1),(0,1)],multiedges=True).has_perfect_matching(algorithm='LP'), Graph([(0,0),(1,1)],loops=True).has_perfect_matching(algorithm='LP') -> (True, False)
+g=Graph(graphs.WheelGraph(5),loops=True); g.add_edge(0,0) ;; (g.vertex_connectivity(),g.vertex_connectivity(k=3)) -> (3, True)

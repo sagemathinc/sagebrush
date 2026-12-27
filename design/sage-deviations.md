@@ -938,6 +938,13 @@ is enough). A vertex named `None` is a vertex like another (Sage: a path that ha
 The rows are in `sage-tests/test_graph_live_edges_own.sage`,
 `sage-tests/test_graph_live_edges_more_own.sage` and `sage-tests/test_graph_live_edges_loops_own.sage`.
 
+An edge of weight NaN is as if it weren't there, whatever the order of parallel edges. `periphery` and `center` with
+`algorithm='DHV'` compare rational weights as they are (Sage: their sums as doubles, which tell equal distances apart).
+If an undirected edge of negative weight can be reached there are no shortest walks, and distances by weight are a
+`ValueError` (Sage: in a graph that isn't connected, numbers that aren't distances). A loop changes neither a perfect
+matching nor the connectivity (Sage: it does with `algorithm='LP'` and in `vertex_connectivity`). The rows are in
+`sage-tests/test_graph_weights_searches_own.sage`.
+
 ## `factor` of NaN and of an infinity
 
 A nonzero element of a field has no prime factors: its factorization is itself, as the unit. Sage 10.10 answers so for
