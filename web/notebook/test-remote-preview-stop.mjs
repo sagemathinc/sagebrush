@@ -1,5 +1,5 @@
 // ci: none (imported by other suites, not one itself: web/notebook/test-remote-kernel.mjs)
-// The preview's Stop (the simulated gateway, remote-ui.js PreviewGateway): a Stop while a Run runs on the preview's
+// The preview's Stop (the simulated gateway, remote-preview-fixture.js PreviewGateway): a Stop while a Run runs on the preview's
 // interpreter ends that run when the interpreter says it stopped, not at the Stop, so a Run asked after it is
 // delivered only then, never into the interpreter's fallback (WorkerKernel.interrupt's restart, which stops every
 // run pending there).  On a stub interpreter whose stop the test releases by hand (no timers):
@@ -11,7 +11,7 @@
 // Run by test-remote-kernel.mjs: runPreviewStopTests(check).
 
 import { page } from "./test-remote-gate.mjs";
-import { PreviewGateway } from "./remote-ui.js";
+import { PreviewGateway } from "./remote-preview-fixture.js";
 
 // (an interpreter: runs one at a time, in order; "hold" runs until the test releases them; the others print their
 // word and end on their own, a turn later)

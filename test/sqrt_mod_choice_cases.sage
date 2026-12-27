@@ -8,5 +8,5 @@ try:
     Mod(1, prod(p for p in range(3, 128) if is_prime(p))).sqrt(all=True)
 except NotImplementedError as e:
     print("refused: %s" % str(e)[:39])
-# A nonsquare modulo a prime with all=True: no roots here; Sage 10.10 raises for some primes
-print(Mod(5, 10007).is_square(), Mod(5, 10007).sqrt(all=True))
+# A nonsquare modulo a composite 10^4 <= n < 46341 with all=True: no roots here; Sage 10.10 raises for some of them
+print(Mod(3, 36104).is_square(), Mod(3, 36104).sqrt(all=True))

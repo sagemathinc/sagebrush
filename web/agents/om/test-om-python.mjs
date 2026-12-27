@@ -224,7 +224,7 @@ const sig = () => new AbortController().signal;
   const by = { python: await inLang({}), sage: await inLang(kernel("sagemath", "sage")), magma: await inLang(kernel("magma", "magma")), matlab: await inLang(kernel("matlab", "matlab")), r: await inLang(kernel("ir", "R")) };
   ok(Object.entries(by).every(([k, x]) => x.modes === k && x.ran), "notebook_check runs a notebook's cells in its own language (Python, Sage, Magma, MATLAB, R), and loads no other", by);
   const std = await inLang({ ...kernel("python3", "python"), sagebrush: { mode: "cpython" } });
-  ok(!std.ran && /code cells aren't run here/.test(std.text), "a notebook of a runtime that isn't Sagebrush's (standard Python): its cells not run here, said", std);
+  ok(!std.ran && /code cells NOT run: the notebook is set to standard Python/.test(std.text), "a notebook of a runtime that isn't Sagebrush's (standard Python): its cells not run here, said", std);
   setPythonWorker(() => new PyWorker());
 }
 

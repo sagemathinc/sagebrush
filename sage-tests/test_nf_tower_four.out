@@ -1,0 +1,279 @@
+TM: d + c1  =>  d + c1
+MT: c1 + d  =>  d + c1
+TM: d - c1  =>  d - c1
+MT: c1 - d  =>  -d + c1
+TM: d * c1  =>  c1*d
+MT: c1 * d  =>  c1*d
+TM: d / c1  =>  1/5*c1*d
+MT: c1 / d  =>  1/7*c1*d
+TM: d // c1  =>  1/5*c1*d
+MT: c1 // d  =>  1/7*c1*d
+TM: d == c1  =>  False
+MT: c1 == d  =>  False
+TM: d != c1  =>  True
+MT: c1 != d  =>  True
+TM: 0 + 0  =>  0
+MT: 0 + 0  =>  0
+TM: 0 / 0  =>  ZeroDivisionError
+MT: 0 / 0  =>  ZeroDivisionError
+TM: 0 == 0  =>  True
+MT: 0 == 0  =>  True
+TM: 2 + 2  =>  4
+MT: 2 + 2  =>  4
+TM: 2 / 2  =>  1
+MT: 2 / 2  =>  1
+TM: 2 == 2  =>  True
+MT: 2 == 2  =>  True
+T(c1) and c1 in M  =>  (True, True, 0)
+T(2) in M  =>  True
+TM v*s  =>  (c1*d, c1)
+TM s*v  =>  (c1*d, c1)
+TM v/s  =>  (1/5*c1*d, 1/5*c1)
+TM X*s  =>  [c1*d   c1]
+[   0 c1*d]
+TM s*X  =>  [c1*d   c1]
+[   0 c1*d]
+TM X+s  =>  [d + c1      1]
+[     0 d + c1]
+TM v+w  =>  (d + c1, 3)
+TM v*w  =>  c1*d + 2
+TM X*w  =>  (c1*d + 2, 2*d)
+TM w*X  =>  (c1*d, 2*d + c1)
+TM X+Y  =>  [ d + 1 c1 + 1]
+[     2  d + 1]
+TM X*Y  =>  [   d + 2 c1*d + 1]
+[     2*d        d]
+TM Y*X  =>  [       d c1*d + 1]
+[     2*d    d + 2]
+TM X\w  =>  (1/7*c1*d - 2/7, 2/7*d)
+TM v==w  =>  False
+TM vec  =>  True
+TA: d + a1  =>  d + a1
+AT: a1 + d  =>  d + a1
+TA: d - a1  =>  d - a1
+AT: a1 - d  =>  -d + a1
+TA: d * a1  =>  a1*d
+AT: a1 * d  =>  a1*d
+TA: d / a1  =>  1/2*a1*d
+AT: a1 / d  =>  1/7*a1*d
+TA: d // a1  =>  1/2*a1*d
+AT: a1 // d  =>  1/7*a1*d
+TA: d == a1  =>  False
+AT: a1 == d  =>  False
+TA: d != a1  =>  True
+AT: a1 != d  =>  True
+TA: 0 + 0  =>  0
+AT: 0 + 0  =>  0
+TA: 0 / 0  =>  ZeroDivisionError
+AT: 0 / 0  =>  ZeroDivisionError
+TA: 0 == 0  =>  True
+AT: 0 == 0  =>  True
+TA: 2 + 2  =>  4
+AT: 2 + 2  =>  4
+TA: 2 / 2  =>  1
+AT: 2 / 2  =>  1
+TA: 2 == 2  =>  True
+AT: 2 == 2  =>  True
+T(a1) and a1 in A  =>  (True, True, 0)
+T(2) in A  =>  True
+TA v*s  =>  (a1*d, a1)
+TA s*v  =>  (a1*d, a1)
+TA v/s  =>  (1/2*a1*d, 1/2*a1)
+TA X*s  =>  [a1*d   a1]
+[   0 a1*d]
+TA s*X  =>  [a1*d   a1]
+[   0 a1*d]
+TA X+s  =>  [d + a1      1]
+[     0 d + a1]
+TA v+w  =>  (d + a1, 3)
+TA v*w  =>  a1*d + 2
+TA X*w  =>  (a1*d + 2, 2*d)
+TA w*X  =>  (a1*d, 2*d + a1)
+TA X+Y  =>  [ d + 1 a1 + 1]
+[     2  d + 1]
+TA X*Y  =>  [   d + 2 a1*d + 1]
+[     2*d        d]
+TA Y*X  =>  [       d a1*d + 1]
+[     2*d    d + 2]
+TA X\w  =>  (1/7*a1*d - 2/7, 2/7*d)
+TA v==w  =>  False
+TA vec  =>  True
+TQQ: d + 1/2  =>  d + 1/2
+QQT: 1/2 + d  =>  d + 1/2
+TQQ: d - 1/2  =>  d - 1/2
+QQT: 1/2 - d  =>  -d + 1/2
+TQQ: d * 1/2  =>  1/2*d
+QQT: 1/2 * d  =>  1/2*d
+TQQ: d / 1/2  =>  2*d
+QQT: 1/2 / d  =>  1/14*d
+TQQ: d // 1/2  =>  2*d
+QQT: 1/2 // d  =>  1/14*d
+TQQ: d == 1/2  =>  False
+QQT: 1/2 == d  =>  False
+TQQ: d != 1/2  =>  True
+QQT: 1/2 != d  =>  True
+TQQ: 0 + 0  =>  0
+QQT: 0 + 0  =>  0
+TQQ: 0 / 0  =>  ZeroDivisionError
+QQT: 0 / 0  =>  ZeroDivisionError
+TQQ: 0 == 0  =>  True
+QQT: 0 == 0  =>  True
+TQQ: 2 + 2  =>  4
+QQT: 2 + 2  =>  4
+TQQ: 2 / 2  =>  1
+QQT: 2 / 2  =>  1
+TQQ: 2 == 2  =>  True
+QQT: 2 == 2  =>  True
+T(1/2) and 1/2 in QQ  =>  (True, True, 0)
+T(2) in QQ  =>  True
+MN: c1 + b1  =>  c1 + b1
+NM: b1 + c1  =>  c1 + b1
+MN: c1 - b1  =>  c1 - b1
+NM: b1 - c1  =>  -c1 + b1
+MN: c1 * b1  =>  b1*c1
+NM: b1 * c1  =>  b1*c1
+MN: c1 / b1  =>  1/3*b1*c1
+NM: b1 / c1  =>  1/5*b1*c1
+MN: c1 // b1  =>  1/3*b1*c1
+NM: b1 // c1  =>  1/5*b1*c1
+MN: c1 == b1  =>  False
+NM: b1 == c1  =>  False
+MN: c1 != b1  =>  True
+NM: b1 != c1  =>  True
+MN: 0 + 0  =>  0
+NM: 0 + 0  =>  0
+MN: 0 / 0  =>  ZeroDivisionError
+NM: 0 / 0  =>  ZeroDivisionError
+MN: 0 == 0  =>  True
+NM: 0 == 0  =>  True
+MN: 2 + 2  =>  4
+NM: 2 + 2  =>  4
+MN: 2 / 2  =>  1
+NM: 2 / 2  =>  1
+MN: 2 == 2  =>  True
+NM: 2 == 2  =>  True
+M(b1) and b1 in N  =>  (True, True, 0)
+M(2) in N  =>  True
+MN v*s  =>  (b1*c1, b1)
+MN s*v  =>  (b1*c1, b1)
+MN v/s  =>  (1/3*b1*c1, 1/3*b1)
+MN X*s  =>  [b1*c1    b1]
+[    0 b1*c1]
+MN s*X  =>  [b1*c1    b1]
+[    0 b1*c1]
+MN X+s  =>  [c1 + b1       1]
+[      0 c1 + b1]
+MN v+w  =>  (c1 + b1, 3)
+MN v*w  =>  b1*c1 + 2
+MN X*w  =>  (b1*c1 + 2, 2*c1)
+MN w*X  =>  (b1*c1, 2*c1 + b1)
+MN X+Y  =>  [c1 + 1 b1 + 1]
+[     2 c1 + 1]
+MN X*Y  =>  [   c1 + 2 b1*c1 + 1]
+[     2*c1        c1]
+MN Y*X  =>  [       c1 b1*c1 + 1]
+[     2*c1    c1 + 2]
+MN X\w  =>  (1/5*b1*c1 - 2/5, 2/5*c1)
+MN v==w  =>  False
+MN vec  =>  True
+MA: c1 + a1  =>  c1 + a1
+AM: a1 + c1  =>  c1 + a1
+MA: c1 - a1  =>  c1 - a1
+AM: a1 - c1  =>  -c1 + a1
+MA: c1 * a1  =>  a1*c1
+AM: a1 * c1  =>  a1*c1
+MA: c1 / a1  =>  1/2*a1*c1
+AM: a1 / c1  =>  1/5*a1*c1
+MA: c1 // a1  =>  1/2*a1*c1
+AM: a1 // c1  =>  1/5*a1*c1
+MA: c1 == a1  =>  False
+AM: a1 == c1  =>  False
+MA: c1 != a1  =>  True
+AM: a1 != c1  =>  True
+MA: 0 + 0  =>  0
+AM: 0 + 0  =>  0
+MA: 0 / 0  =>  ZeroDivisionError
+AM: 0 / 0  =>  ZeroDivisionError
+MA: 0 == 0  =>  True
+AM: 0 == 0  =>  True
+MA: 2 + 2  =>  4
+AM: 2 + 2  =>  4
+MA: 2 / 2  =>  1
+AM: 2 / 2  =>  1
+MA: 2 == 2  =>  True
+AM: 2 == 2  =>  True
+M(a1) and a1 in A  =>  (True, True, 0)
+M(2) in A  =>  True
+MA v*s  =>  (a1*c1, a1)
+MA s*v  =>  (a1*c1, a1)
+MA v/s  =>  (1/2*a1*c1, 1/2*a1)
+MA X*s  =>  [a1*c1    a1]
+[    0 a1*c1]
+MA s*X  =>  [a1*c1    a1]
+[    0 a1*c1]
+MA X+s  =>  [c1 + a1       1]
+[      0 c1 + a1]
+MA v+w  =>  (c1 + a1, 3)
+MA v*w  =>  a1*c1 + 2
+MA X*w  =>  (a1*c1 + 2, 2*c1)
+MA w*X  =>  (a1*c1, 2*c1 + a1)
+MA X+Y  =>  [c1 + 1 a1 + 1]
+[     2 c1 + 1]
+MA X*Y  =>  [   c1 + 2 a1*c1 + 1]
+[     2*c1        c1]
+MA Y*X  =>  [       c1 a1*c1 + 1]
+[     2*c1    c1 + 2]
+MA X\w  =>  (1/5*a1*c1 - 2/5, 2/5*c1)
+MA v==w  =>  False
+MA vec  =>  True
+NA: b1 + a1  =>  b1 + a1
+AN: a1 + b1  =>  b1 + a1
+NA: b1 - a1  =>  b1 - a1
+AN: a1 - b1  =>  -b1 + a1
+NA: b1 * a1  =>  a1*b1
+AN: a1 * b1  =>  a1*b1
+NA: b1 / a1  =>  1/2*a1*b1
+AN: a1 / b1  =>  1/3*a1*b1
+NA: b1 // a1  =>  1/2*a1*b1
+AN: a1 // b1  =>  1/3*a1*b1
+NA: b1 == a1  =>  False
+AN: a1 == b1  =>  False
+NA: b1 != a1  =>  True
+AN: a1 != b1  =>  True
+NA: 0 + 0  =>  0
+AN: 0 + 0  =>  0
+NA: 0 / 0  =>  ZeroDivisionError
+AN: 0 / 0  =>  ZeroDivisionError
+NA: 0 == 0  =>  True
+AN: 0 == 0  =>  True
+NA: 2 + 2  =>  4
+AN: 2 + 2  =>  4
+NA: 2 / 2  =>  1
+AN: 2 / 2  =>  1
+NA: 2 == 2  =>  True
+AN: 2 == 2  =>  True
+N(a1) and a1 in A  =>  (True, True, 0)
+N(2) in A  =>  True
+NA v*s  =>  (a1*b1, a1)
+NA s*v  =>  (a1*b1, a1)
+NA v/s  =>  (1/2*a1*b1, 1/2*a1)
+NA X*s  =>  [a1*b1    a1]
+[    0 a1*b1]
+NA s*X  =>  [a1*b1    a1]
+[    0 a1*b1]
+NA X+s  =>  [b1 + a1       1]
+[      0 b1 + a1]
+NA v+w  =>  (b1 + a1, 3)
+NA v*w  =>  a1*b1 + 2
+NA X*w  =>  (a1*b1 + 2, 2*b1)
+NA w*X  =>  (a1*b1, 2*b1 + a1)
+NA X+Y  =>  [b1 + 1 a1 + 1]
+[     2 b1 + 1]
+NA X*Y  =>  [   b1 + 2 a1*b1 + 1]
+[     2*b1        b1]
+NA Y*X  =>  [       b1 a1*b1 + 1]
+[     2*b1    b1 + 2]
+NA X\w  =>  (1/3*a1*b1 - 2/3, 2/3*b1)
+NA v==w  =>  False
+NA vec  =>  True
+abs in degree 12  =>  [0.98094471, 2.7096658, 0.85758335]

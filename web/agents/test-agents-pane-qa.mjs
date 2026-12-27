@@ -8,6 +8,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-pane-qa.mjs
 import { spawn } from "node:child_process";
 import { join } from "node:path";
+import { clearDatabases } from "../test-deadline.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
 import { delegateHost } from "./test-delegate-host.mjs";
@@ -36,7 +37,7 @@ try {
   };
 
   // ======================================================================== #1615: the draft, by chat
-  await P.navigate(`${site}/agents/`);
+  await P.navigate(`${site}/agents/?ui=old`);
   await P.draft("draft in chat one");
   // (reloaded at once: within the 300 ms the draft waits to be written, so it is the page's leaving that keeps it)
   await P.reload();
@@ -55,7 +56,7 @@ try {
   await P.ev(`(document.querySelector('#files-big').click(), true)`);
   for (const t = Date.now(); (await P.ev(`location.pathname`).catch(() => "")) !== "/" && Date.now() - t < 15000; ) await sleep(100);
   ok((await P.ev(`location.pathname`).catch(() => "")) === "/", "D3: Files… left the Agents page");
-  await P.navigate(`${site}/agents/`);
+  await P.navigate(`${site}/agents/?ui=old`);
   ok((await P.composer()) === "second draft", "D3: back from Files, the chat shown has its draft", await P.composer());
   await chat(1);
   ok((await P.composer()) === "draft in chat one", "D3: and the other chat has its own", await P.composer());
@@ -79,44 +80,63 @@ try {
   const d5 = await P.ev(`JSON.parse(localStorage.getItem('sagebrush-agents-drafts-v1') ?? '{}')`);
   ok(!("gone" in d5) && Object.values(d5).length === 1 && Object.values(d5)[0].includes("more"), "D5: a draft of a chat no longer stored goes; the chat's own is written", d5);
 
-  // (D6: the limit in all holds when many chats' drafts wait to be written together: the page's 300 ms draft timer held
-  //  (the test's, never fired), so all ten are written only when the page is left; the composer's chat keeps its own,
-  //  the correctness review's SEC case)
-  await P.ev(`(() => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 300 ? 0 : st(f, ms, ...a)); return true; })()`);
-  const big = "x".repeat(60000);
-  for (let i = 0; i < 10; i++) {
-    const n = await P.ev(`document.querySelectorAll('#threads .thread').length`);
-    await P.ev(`(document.querySelector('#new').click(), true)`);
-    await P.until(`document.querySelectorAll('#threads .thread').length === ${n + 1}`);
-    await P.draft(big + "#" + i);
-  }
-  const pendingBefore = await P.ev(`Object.values(JSON.parse(localStorage.getItem('sagebrush-agents-drafts-v1') ?? '{}')).filter((t) => t.startsWith('xxx')).length`);
-  await P.reload();
-  const raw6 = await P.ev(`localStorage.getItem('sagebrush-agents-drafts-v1') ?? ''`);
-  const bigs = Object.values(JSON.parse(raw6 || "{}")).filter((t) => t.startsWith("xxx"));
-  ok(pendingBefore === 0 && raw6.length <= 524288 && bigs.length === 8 && bigs.some((t) => t.endsWith("#9")), "D6: ten long drafts written at once: the record stays within its limit as stored, the composer's chat's draft kept", { pendingBefore, size: raw6.length, kept: bigs.map((t) => t.slice(-2)) });
-  // (the newest chat, first in the list: the test's hold kept the chats' own save from saying which was shown)
-  await chat(0);
-  ok((await P.composer()).endsWith("#9"), "D6: and that chat has its draft after the reload");
+  // (D6: the limit in all holds when many chats' drafts wait to be written together, 512 KiB, and in the next UI
+  //  1 MiB: the page's 300 ms timers held (the test's, never fired, with a handle as a timer has), so all are written
+  //  only when the page is left; the composer's chat keeps its own, the correctness review's SEC case)
+  const d6 = async (ui) => {
+    const next = await P.ev(`!!localStorage.getItem('sagebrush-agents-index-v1')`), [of, fit, limit] = next ? [20, 17, 1048576] : [10, 8, 524288];
+    await P.ev(`(() => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 300 ? -1 : st(f, ms, ...a)); return true; })()`);
+    const big = "x".repeat(60000);
+    for (let i = 0; i < of; i++) {
+      const n = await P.ev(`document.querySelectorAll('#threads .thread').length`);
+      await P.ev(`(document.querySelector('#new').click(), true)`);
+      await P.until(`document.querySelectorAll('#threads .thread').length === ${n + 1}`);
+      await P.draft(big + "#" + i);
+    }
+    const pendingBefore = await P.ev(`Object.values(JSON.parse(localStorage.getItem('sagebrush-agents-drafts-v1') ?? '{}')).filter((t) => t.startsWith('xxx')).length`);
+    // (some have no room: the page asks before it goes)
+    let asked = 0;
+    const yes = (m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked++; void P.send("Page.handleJavaScriptDialog", { accept: true }); } };
+    B.handlers.add(yes); await P.reload(); B.handlers.delete(yes);
+    const raw6 = await P.ev(`localStorage.getItem('sagebrush-agents-drafts-v1') ?? ''`);
+    const bigs = Object.values(JSON.parse(raw6 || "{}")).filter((t) => t.startsWith("xxx")), last = "#" + (of - 1);
+    ok(asked === 1 && pendingBefore === 0 && raw6.length <= limit && bigs.length === fit && bigs.some((t) => t.endsWith(last)), `D6${ui}: ${of} long drafts written at once: the record stays within its limit as stored, the composer's chat's draft kept`, { asked, next, pendingBefore, size: raw6.length, kept: bigs.map((t) => t.slice(-3)) });
+    // (the newest chat, first in the list: the test's hold kept the chats' own save from saying which was shown)
+    await P.until(`document.querySelectorAll('#threads .thread').length > ${of}`).catch(() => {});
+    await chat(0);
+    ok((await P.composer()).endsWith(last), `D6${ui}: and that chat has its draft after the reload`, (await P.composer()).slice(-20));
+    return next;
+  };
+  await d6("");
 
   // (D7: the browser's storage refuses the drafts' record: a draft still comes back on a switch to another chat and
   //  back, as this page keeps it (the correctness review's TESTS case))
   await P.ev(`(document.querySelector('#new').click(), true)`);
-  const n7 = await P.ev(`document.querySelectorAll('#threads .thread').length`);
+  // (each found by its id: the next UI doesn't list an empty chat once another is shown, so the rows move)
+  const shown = `document.querySelector('#threads .thread.on')?.dataset.thread`, id7 = await P.ev(shown);
   await P.ev(`(() => { const old = Storage.prototype.setItem; window.__restoreStorage = () => (Storage.prototype.setItem = old); Storage.prototype.setItem = function (k, v) { if (k === 'sagebrush-agents-drafts-v1') throw new DOMException('fixture quota', 'QuotaExceededError'); return old.call(this, k, v); }; return true; })()`);
   await P.draft("UNSENT_QUOTA_DRAFT");
   await sleep(800);
   await P.ev(`(document.querySelector('#new').click(), true)`);
-  await P.until(`document.querySelectorAll('#threads .thread').length === ${n7 + 1}`);
-  await chat(1);
+  await P.until(`(${shown} ?? '${id7}') !== '${id7}'`);
+  await P.ev(`(document.querySelector('#threads .thread[data-thread="${id7}"]').click(), true)`);
+  await P.until(`${shown} === '${id7}'`);
+  await P.ev(`new Promise((r) => requestAnimationFrame(() => r(true)))`);
   ok((await P.composer()) === "UNSENT_QUOTA_DRAFT", "D7: storage refusing the drafts' record, a draft still comes back after a switch to another chat", await P.composer());
   await P.ev(`(__restoreStorage(), true)`);
-  // (and once the storage takes it again, the next draft's write writes the refused one too)
-  await chat(0);
+  // (and once the storage takes it again, it's written as the person types in it, not with another chat's)
+  await P.ev(`(document.querySelector('#new').click(), true)`);
+  await P.until(`(${shown} ?? '${id7}') !== '${id7}'`);
   await P.draft("after the refusal");
   await sleep(800);
   const d7 = await P.ev(`Object.values(JSON.parse(localStorage.getItem('sagebrush-agents-drafts-v1') ?? '{}'))`);
-  ok(d7.includes("UNSENT_QUOTA_DRAFT") && d7.includes("after the refusal"), "D7: once storage takes writes again, the refused draft is written with the next one", d7.map((t) => t.slice(0, 30)));
+  await P.ev(`(document.querySelector('#threads .thread[data-thread="${id7}"]').click(), true)`);
+  await P.until(`${shown} === '${id7}'`);
+  const still = await P.composer(), line = await P.ev(`document.querySelector('#draft-unkept')?.textContent`);
+  await P.draft("UNSENT_QUOTA_DRAFT again");
+  await sleep(800);
+  const d7b = await P.ev(`Object.values(JSON.parse(localStorage.getItem('sagebrush-agents-drafts-v1') ?? '{}'))`);
+  ok(!d7.includes("UNSENT_QUOTA_DRAFT") && d7.includes("after the refusal") && still === "UNSENT_QUOTA_DRAFT" && /storage is full/.test(line) && d7b.some((t) => t.includes("UNSENT_QUOTA_DRAFT")) && d7b.includes("after the refusal"), "D7: once storage takes writes again, the refused draft stays in its box, which says so, and is written as it's typed in", [d7, still, line, d7b].map((t) => JSON.stringify(t).slice(0, 80)));
 
   // (D8: a new chat's draft written before the chats' own save: the chat is added to the stored record as the one shown,
   //  not with the record's older choice (the page came back to the other chat after Files, the correctness review's D3 note). The
@@ -124,8 +144,10 @@ try {
   // (cleared from another page of the site: the Agents page stores its chats as it is left)
   await P.send("Page.navigate", { url: `${site}/agents/connect/` });
   await P.until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
-  await P.ev(`(localStorage.clear(), sessionStorage.clear(), true)`);
-  await P.navigate(`${site}/agents/`);
+  await clearDatabases(P.send, site);
+  await P.ev(`(localStorage.clear(), sessionStorage.clear())`);
+  // (the classic page's record, whichever UI the build has on)
+  await P.navigate(`${site}/agents/?ui=classic`);
   await P.until(`document.querySelectorAll('#threads .thread').length === 1`);
   await P.draft("in the first chat");
   await sleep(800);
@@ -141,7 +163,7 @@ try {
   // ======================================================================== #1617: Saving… only while a change is saved
   // (from a page of no chats: the pairing link's dialog, as a first visit shows it)
   await P.ev(`(localStorage.clear(), sessionStorage.clear(), true)`);
-  await P.navigate(`${site}/agents/?pair=123-456&port=${H.port}`);
+  await P.navigate(`${site}/agents/?ui=old&pair=123-456&port=${H.port}`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
   await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
   await P.until(`[...document.querySelectorAll('.sbag-box h2')].some((h) => h.textContent === 'Allow this agent?')`, 30000);
@@ -279,6 +301,16 @@ try {
   await P.until(`!document.body.classList.contains('has-artifact')`, 15000).catch(() => {});
   const after = await P.ev(`({ live: window.__codeWatchers.live.size, made: window.__codeWatchers.made, open: document.body.classList.contains('has-artifact') })`);
   ok(before.made >= 1 && before.live >= 1 && !after.open && after.live === 0, "R1: the code editors' resize watchers are let go when the pane closes (none left watching)", { before, after });
+  // ======================================================================== D6 in the next UI, from no chats
+  await P.send("Page.navigate", { url: `${site}/agents/connect/` });
+  await P.until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
+  await clearDatabases(P.send, site);
+  await P.ev(`(localStorage.clear(), sessionStorage.clear())`);
+  await P.navigate(`${site}/agents/?ui=next&chat`);
+  await P.draft("first");
+  await P.until(`!!localStorage.getItem('sagebrush-agents-index-v1')`);
+  await sleep(500);
+  ok(await d6(" (next UI)"), "D6 (next UI): the page was the next UI's");
   ok(P.errors.length === 0, "no page errors", P.errors);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

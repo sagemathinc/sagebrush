@@ -90,8 +90,10 @@ function idbStore(epoch = linkEpoch()): KeyStore {
         // (signed out since: not written. A write already begun is deleted by the sign-out, which waits its turn)
         if (linkEpoch() !== epoch) throw new Error(SIGNED_OUT);
         const made = crypto.randomUUID();
-        await req(s.put({ publicKey: k.publicKey, privateKey: k.privateKey, made }, ID));
+        // (before the write, not after it: another tab's sign-out may be heard while it's under way, its deletion done
+        //  before this database was opened here, and then only this takes the key back)
         undoOnForget(() => unmake(made));
+        await req(s.put({ publicKey: k.publicKey, privateKey: k.privateKey, made }, ID));
         return "put";
       } finally { db.close(); }
     },

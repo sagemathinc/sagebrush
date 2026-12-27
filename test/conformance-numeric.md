@@ -1,7 +1,9 @@
 # Numeric corpus baselines
 
-`conformance-numeric.test.ts` runs each program in the NumPy, SciPy and optional
-pandas corpora. Each corpus has an `expected-pass.json` listing its passing
+The tests run each program in the NumPy, SciPy and optional pandas corpora:
+NumPy's in `conformance-numpy-{1,2}.test.ts`, SciPy's in
+`conformance-numeric.test.ts` (with the ratchet's own tests) and pandas' in
+`conformance-pandas-corpus.test.ts`. Each corpus has an `expected-pass.json` listing its passing
 programs. CI fails on either a regression or a newly passing program and reports
 its filename. The optional package workflow also checks pandas on package changes.
 

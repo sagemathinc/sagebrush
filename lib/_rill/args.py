@@ -43,19 +43,10 @@ class Primitive:
         self.least = len(names) if least is None else least
 
 
-def _deparse_args(call, idx, multiline):
-    """R's "(foo = 1, 5)": the actual arguments at idx, as the call wrote them."""
-    from .fmt import deparse, deparse_call_line
-    from .values import Lang, sym
-    render = deparse if multiline else deparse_call_line
-    text = render(Lang(sym("f"), [call.args[i] for i in idx]))
-    return text[1:]
-
-
-def match(call, sig, name, multiline=False):
+def match(call, sig, name, options=None):
     """For each actual argument of `call`, the formal it matches (None: `...`).
     Raises R's error for an argument that matches no formal, a formal matched
-    twice, or a partial name matching several formals."""
+    twice, or a partial name matching several formals, its numbers by options (the session's)."""
     if isinstance(sig, Primitive):
         return _match_primitive(call, sig, name)
     formals = sig.formals
@@ -102,8 +93,8 @@ def match(call, sig, name, multiline=False):
         else:
             unused.append(i)
     if unused:
-        word = "argument" if len(unused) == 1 else "arguments"
-        raise RError("unused %s %s" % (word, _deparse_args(call, unused, multiline)), call)
+        from .unused import unused_args
+        raise RError("unused " + unused_args([actuals[i] for i in unused], options), call)
     return plan
 
 
@@ -125,12 +116,9 @@ def _match_primitive(call, sig, name):
 
 # (R 4.5.3: where the closure first uses the missing argument, the frames of its "Calls:" line, and the method its
 # header names, if any)
-MISSING_FRAMES = {"quantile": (("quantile", "quantile.default", "is.factor"), "quantile.default"),
-                  "pretty": (("pretty", "pretty.default"), "pretty.default"),
-                  "median": (("median", "median.default", "is.factor"), "median.default"),
+MISSING_FRAMES = {"pretty": (("pretty", "pretty.default"), "pretty.default"),
                   "summary": (("summary", "summary.default", "is.factor"), "summary.default"),
-                  "var": (("var", "is.data.frame"), None), "sd": (("sd", "var", "is.data.frame"), None),
-                  "IQR": (("IQR", "diff", "quantile"), None), "with": (("with", "with.default", "eval"), "with.default"),
+                  "with": (("with", "with.default", "eval"), "with.default"),
                   "cut": (("cut", "cut.default"), "cut.default")}
 
 

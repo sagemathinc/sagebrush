@@ -89,7 +89,7 @@ try {
 } finally {
   chrome.kill();
   await sleep(300);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 console.log(failures ? `${failures} of ${count} failed` : `ok: the runner's chunks tried again, ${count} checks`);
 process.exit(failures ? 1 : 0);

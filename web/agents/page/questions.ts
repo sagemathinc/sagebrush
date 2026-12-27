@@ -14,11 +14,14 @@
 import { BlockEditor } from "../../board/blocks";
 import { mountSmartPaste } from "../../workspace/agent-chat/smart-paste";
 import { inShort, type Question, type ShortQuestion } from "../../workspace/hostlink/host-chats";
+import { marked, markIn } from "../../workspace/hostlink/hidden";
 import { HOST_ANSWERS } from "../../workspace/hostlink/sign-out";
 import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
-import { setUnsent, unsentIn } from "./drafts";
+import { addUnsent } from "./drafts";
+import { hooks } from "./hooks";
 import { md, renderedNode, typeset } from "./render";
+import { letGo } from "./read-place";
 import { revealEntry } from "./search-turns";
 import { state } from "./session";
 import { fileMode } from "./home";
@@ -156,7 +159,7 @@ function drop(b: Box, box = false) {
   if (!box) put(b.key, null);
   for (const l of b.late.splice(0)) toMessage(b.chat, l);
 }
-function toMessage(chat: string, text: string) { if (!A?.who(chat)) return; const v = unsentIn(chat); setUnsent(chat, v.trim() ? `${v}\n\n${text}` : text); }
+function toMessage(chat: string, text: string) { if (!A?.who(chat)) return; addUnsent(chat, text); }
 /** Whether the caret is nowhere else now: in this box, or on nothing (a button gone, a box out of use while it sends). */
 const free = (b: Box) => !document.activeElement || document.activeElement === document.body || b.el.contains(document.activeElement);
 
@@ -236,12 +239,13 @@ function make(chat: string, q: Question, whole: boolean): Box {
     if (root.dataset.asked !== asked) {
       root.dataset.asked = asked;
       ask.innerHTML = `<div class="board-text">${md(b.q.text)}</div>`;
-      if (b.q.title) ask.prepend(el("b", { className: "ask-title", textContent: b.q.title }));
+      markIn(ask);
+      if (b.q.title) ask.prepend(el("b", { className: "ask-title" }, ...marked(b.q.title)));
       typeset(ask);
       root.setAttribute("aria-label", `Question: ${inShort(b.q)}`);
       const its: NonNullable<Question["options"]> = [...(b.q.options ?? []), ...more.map((label) => ({ label }))];
       opts.replaceChildren(...its.map((o) => {
-        const x = el("button", { type: "button", className: "ask-opt" }, el("b", { textContent: o.label }), ...(o.description ? [el("span", { textContent: o.description })] : []));
+        const x = el("button", { type: "button", className: "ask-opt" }, el("b", {}, ...marked(o.label)), ...(o.description ? [el("span", {}, ...marked(o.description))] : []));
         x.onclick = () => {
           if (b.busy) return;
           const on = b.picks.has(o.label);
@@ -263,7 +267,7 @@ function make(chat: string, q: Question, whole: boolean): Box {
       ...(turn ? [el("button", { type: "button", className: "ask-where", textContent: "Show where it asked", onclick: () => where(turn) })] : []));
     root.classList.toggle("closed", b.closed);
     root.inert = b.busy;
-    note.textContent = [b.closed ? (has && !b.sent!.lost ? "Your answer went as it was before you changed it. As it is now, it wasn't sent:" : "This question was answered or dismissed elsewhere. Your words for it weren't sent:") : b.note || (b.sent?.lost && !b.busy ? "Your answer didn't reach the agent: its turn was stopped first. Send it again, or change it." : ""),
+    note.textContent = [b.closed ? (has && !b.sent!.lost ? "Your answer went as it was before you changed it. As it is now, it wasn't sent:" : "This question was answered or dismissed elsewhere, or the agent took it back. Your words for it weren't sent:") : b.note || (b.sent?.lost && !b.busy ? "Your answer didn't reach the agent: its turn was stopped first. Send it again, or change it." : ""),
       b.unkept ? "This answer isn't kept if you reload the page: it's too long, or this browser's storage is full." : ""].filter(Boolean).join(" ");
     note.hidden = !note.textContent;
     row.replaceChildren(...(b.closed ? [el("span", { className: "grow" }), away, move] : [plus, el("span", { className: "grow" }), no, go]));
@@ -280,8 +284,16 @@ function where(turn: string) {
   if (!renderedNode(turn)?.getClientRects().length) revealEntry(turn);
   const n = renderedNode(turn);
   if (!n?.getClientRects().length) { toast("That part of the chat isn't shown now.", 3000); return; }
+  letGo();
   n.scrollIntoView({ block: n.getBoundingClientRect().height > $("#log").clientHeight ? "end" : "center" });
-  n.classList.remove("ask-here"); void n.offsetWidth; n.classList.add("ask-here");
+  n.classList.remove("ask-here"); n.style.animationDelay = ""; void n.offsetWidth; n.classList.add("ask-here");
+  shown = { turn, at: performance.now() };
+}
+/** (the turn marked last: one that runs is drawn anew meanwhile, and stays marked for as long as it would have been) */
+let shown = { turn: "", at: 0 };
+function stillMarked(node: HTMLElement, turn: string) {
+  const ms = Math.round(performance.now() - shown.at);
+  if (turn === shown.turn && ms < 2000) { node.style.animationDelay = `-${ms}ms`; node.classList.add("ask-here"); }
 }
 
 const newId = () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
@@ -368,7 +380,20 @@ function place() {
   main.style.setProperty("--ask-w", `${Math.round(Math.min(width, r.width - W.chat))}px`);
   main.style.setProperty("--ask-top", `${Math.round($(".top").getBoundingClientRect().bottom - r.top)}px`);
 }
-export function hide() { opened.delete(shownFor || state.current); A?.redraw(); }
+/** What was typed or taken out a moment ago, kept now; and what this tab has words for, by chat and question. */
+export function keepAnswers(): string[] {
+  for (const b of boxes.values()) if (b.timer) keep(b, true);
+  return [...boxes.values()].filter((b) => b.editor.value.trim()).map((b) => b.key);
+}
+/** The answers begun and not sent, by chat and question, every tab's: the person's own words in each, as they were typed ("": only choices). */
+export function answersKept(): Map<string, string> {
+  return new Map(Object.entries(kept()).filter(([, k]) => { const t = answerText(k.picks, k.text); return !!t && !(k.sent?.went && !k.sent.lost && k.sent.text === t); }).map(([key, k]) => [key, k.text.trim() && k.text]));
+}
+export function hide() {
+  // (what was typed or taken out a moment ago is kept first: the bar goes by what's kept, and nothing may draw it again soon)
+  for (const b of boxes.values()) if (b.timer) keep(b, true);
+  opened.delete(shownFor || state.current); A?.redraw();
+}
 
 /** The questions of the chat shown, its drawer opened, at `question` if it's given. */
 export function show(chat: string, question?: string) {
@@ -471,7 +496,7 @@ export function bar(chat: string): { text: string; button: string } | null {
   const open = openOf(chat), who = A.who(chat);
   if (!who) return null;
   if (open.length) return { text: `${who.agent} asks${open.length > 1 ? ` ${open.length} questions` : ""}: ${inShort(open[0])}`, button: "Answer" };
-  return orphans(chat, open).length || [...boxes.values()].some((b) => b.chat === chat && b.closed && textOf(b)) ? { text: "An answer you wrote here wasn't sent: its question was answered or dismissed elsewhere.", button: "Show" } : null;
+  return orphans(chat, open).length || [...boxes.values()].some((b) => b.chat === chat && b.closed && textOf(b)) ? { text: "An answer you wrote here wasn't sent: its question was answered or dismissed elsewhere, or the agent took it back.", button: "Show" } : null;
 }
 
 /** The words written for the chat's questions and not sent: in its boxes, and those kept that have none. */
@@ -487,6 +512,7 @@ export function forgetAnswers(chat: string, forever = false) {
 }
 
 export function mountQuestions(a: Asker) {
+  hooks.entryNode.push((node, _, e) => { if (e.kind === "turn") stillMarked(node, e.turn_id); });
   A = a;
   setInterval(() => { for (const e of document.querySelectorAll<HTMLElement>(".ask-ago[data-at]")) { const t = ago(Number(e.dataset.at)); if (e.textContent !== t) e.textContent = t; } }, 30_000);
   // (another tab wrote for one, sent it or let it go)

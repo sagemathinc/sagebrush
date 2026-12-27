@@ -43,11 +43,11 @@ else:
     skip = {"fprintf"}
     # (the built-ins of the start that the module replaces; fprintf is left out, as it prints)
     probe = """abs accumarray acos acosh acot acoth acsc acsch all angle any arrayfun asec asech asin asinh atan atan2 atanh
-        ceil char chol circshift cond conj cos cosh cot csc cumprod cumsum deg2rad diag dot double eig eps exp expm1
-        eye false fft2 fftn find fix flintmax flip fliplr flipud floor gamma ifft2 ifftn imag int16 int32 int64 int8
+        bounds ceil char chol circshift cond conj cos cosh cot csc cumprod cumsum deg2rad diag dot double eig eps exp expm1
+        eye false fft2 fftn fftshift find fix flintmax flip fliplr flipud floor gamma ifft2 ifftn ifftshift imag int16 int32 int64 int8
         inv isinf isnan isreal kron log log10 log1p log2 logical lu max mean median min minus mod nnz norm nthroot
-        ones permute plus power prod qr rad2deg rand randi randn rdivide real realmax realmin rem repmat reshape rot90
-        round sec sign sin single sinh sort sprintf sqrt squeeze std sum svd tan tanh times tril triu true uint16
+        ones permute plus power prod qr rad2deg rand randi randn rdivide real realmax realmin rem repelem repmat reshape rot90
+        round sec sign sin single sinh sort sortrows sprintf sqrt squeeze std sum svd tan tanh times tril triu true uint16
         uint32 uint64 uint8 unique var xor zeros"""
     before = {n: results(n) for n in probe.split()}
     # (and those only the module has whose ordinary case is in _matlab: an ordinary full matrix doesn't import it; other

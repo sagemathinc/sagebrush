@@ -2,9 +2,10 @@
 // as it is), not a state file (refused, left as it is), atomic writes with mode 0600.
 //   bun host/test/test-state-file.mjs
 // ci: checks.1 order=52 runner=bun
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { loadKeys } from "../src/link/keys.ts";
 import { readState, StateFileError, writeState } from "../src/state-file.ts";
 import { check, tempHome } from "./kit.mjs";
 
@@ -59,5 +60,29 @@ refused(px, /other than data/, "a versioned file with extra fields: refused, lef
   const script = `import { writeState } from ${JSON.stringify(new URL("../src/state-file.ts", import.meta.url).pathname)}; try { writeState(${JSON.stringify(pw)}, { name: "t", version: 3, initial: () => ({}) }, { items: ["x".repeat(4096)] }); console.log("WROTE"); } catch (e) { console.log("REFUSED " + e.code); }`;
   const r = spawnSync("bash", ["-c", `trap '' XFSZ; ulimit -f 1; exec ${JSON.stringify(process.execPath)} -e ${JSON.stringify(script)}`], { encoding: "utf8" });
   ok(/REFUSED/.test(r.stdout) && readFileSync(pw, "utf8") === before && readdirSync(home).every((n) => !n.includes(".tmp")), "a write over the file-size limit fails, the old file is kept and no temporary is left", r.stdout + r.stderr);
+}
+// (a file that can't be read just now isn't a file that isn't there: read as empty, every device would be let go, and the
+//  host would have a new key that nothing knows)
+{
+  const why = (f) => { try { f(); return null; } catch (e) { return e; } };
+  const dir = join(home, "asdir.json"); mkdirSync(dir);
+  const e1 = why(() => readState(dir, f));
+  ok(e1 instanceof StateFileError && /couldn't be read/.test(e1.message), "there but not readable: refused, never the initial value", e1?.message);
+  const loop = join(home, "loop.json"); symlinkSync(loop, loop);
+  const e2 = why(() => readState(loop, f));
+  ok(e2 instanceof StateFileError && /couldn't be read \(ELOOP\)/.test(e2.message), "whether it's there can't be told: refused, with why", e2?.message);
+  const e0 = why(() => readState(join(home, "extra.json", "x.json"), f));
+  ok(e0 instanceof StateFileError && /couldn't be read \(ENOTDIR\)/.test(e0.message), "…nor where its folder can't be read", e0?.message);
+  const st = join(home, "keys"), id = loadKeys(st).id, was = readFileSync(join(st, "host-keys.json"), "utf8");
+  ok(loadKeys(st).id === id, "(a host's keys: made once)");
+  if (process.getuid?.() !== 0) {
+    chmodSync(st, 0o000);
+    const e3 = why(() => loadKeys(st));
+    chmodSync(st, 0o700);
+    ok(e3 && loadKeys(st).id === id && readFileSync(join(st, "host-keys.json"), "utf8") === was, "a host's keys that can't be read just now: it doesn't start, and the keys stay", e3?.message);
+  }
+  const lone = join(home, "keys2"); mkdirSync(lone); symlinkSync(join(lone, "host-keys.json"), join(lone, "host-keys.json"));
+  const e4 = why(() => loadKeys(lone));
+  ok(e4 && lstatSync(join(lone, "host-keys.json")).isSymbolicLink(), "…nor are new ones made in their place", e4?.message);
 }
 done();

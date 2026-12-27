@@ -147,8 +147,27 @@ impl Key {
             }
             key.0[range].copy_from_slice(&bytes);
         }
+        key.check(config)?;
+        Ok(key)
+    }
+
+    /// A volume opened by its master key itself (encrypt ‖ mac.k ‖ mac.r),
+    /// which the caller keeps wrapped some other way than in a key file.
+    pub fn from_master(config: &[u8], master: &[u8]) -> Result<Self> {
+        let key = Key(Zeroizing::new(master.try_into().map_err(|_| BadKey)?));
+        key.check(config)?;
+        Ok(key)
+    }
+
+    /// The master key itself, for that caller.
+    pub fn master(&self) -> Zeroizing<Vec<u8>> {
+        Zeroizing::new(self.0.to_vec())
+    }
+
+    // The volume's config opens under this key and is one this core can use.
+    fn check(&self, config: &[u8]) -> Result<()> {
         let cfg: Config =
-            serde_json::from_slice(&key.unseal(config).map_err(|_| BadKey)?).map_err(|_| BadKey)?;
+            serde_json::from_slice(&self.unseal(config).map_err(|_| BadKey)?).map_err(|_| BadKey)?;
         if cfg.version != 2 {
             return Err(Unsupported);
         }
@@ -156,7 +175,7 @@ impl Key {
         if !valid_id(&cfg.id) || !irreducible(poly) {
             return Err(BadKey);
         }
-        Ok(key)
+        Ok(())
     }
 
     pub(crate) fn seal(&self, plain: &[u8]) -> Result<Vec<u8>> {
@@ -236,6 +255,31 @@ mod tests {
             ),
             Err(TooLarge)
         ));
+    }
+
+    #[test]
+    fn master_key() {
+        let (key, config) = Key::create().unwrap();
+        let master = key.master();
+        assert_eq!(master.len(), 64);
+        let again = Key::from_master(&config, &master).unwrap();
+        assert_eq!(again.unseal(&key.seal(b"x").unwrap()).unwrap(), b"x");
+        // Another volume's, one a byte off anywhere, and one of another length.
+        let (_, other) = Key::create().unwrap();
+        assert!(matches!(Key::from_master(&other, &master), Err(BadKey)));
+        for i in 0..64 {
+            let mut bad = master.to_vec();
+            // (a bit that Poly1305 doesn't clamp away)
+            bad[i] ^= 1 << if i >= 48 && i % 4 == 0 { 2 } else { 0 };
+            assert!(matches!(Key::from_master(&config, &bad), Err(BadKey)), "byte {i}");
+        }
+        for n in [0, 32, 63] {
+            assert!(matches!(Key::from_master(&config, &master[..n]), Err(BadKey)));
+        }
+        // The key a key file holds is the one the volume was made with.
+        let kdf = Kdf { n: 1 << 17, r: 8, p: 1 };
+        let file = key.wrap(b"p", kdf).unwrap();
+        assert_eq!(*Key::open(&config, &file, b"p").unwrap().master(), *master);
     }
 
     #[test]

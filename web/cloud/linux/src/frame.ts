@@ -2,7 +2,6 @@
 // gate O1, #16718: no unkernel guest on the app origin). Its script is ./frame-client.js (served at /linux/frame.js).
 // The one origin that may frame it and talk to it is APP_ORIGIN, the Worker's setting: exact, never a pattern. Without
 // a valid one the frame isn't served at all.
-import { RELAY_ORIGIN } from "./page.ts";
 
 /** The app origin from the Worker's setting, or null if it isn't exactly an origin (https, or http on loopback). */
 export function appOrigin(v: unknown): string | null {
@@ -13,6 +12,12 @@ export function appOrigin(v: unknown): string | null {
   if (u.origin !== v || !/^[a-z0-9.-]+$/.test(u.hostname)) return null;
   if (u.protocol === "https:") return v;
   return u.protocol === "http:" && (u.hostname === "127.0.0.1" || u.hostname === "localhost") ? v : null;
+}
+
+/** The relay's origin from the Worker's setting, or null if it isn't exactly an origin (wss, or ws on loopback). */
+export function relayOrigin(v: unknown): string | null {
+  const m = typeof v === "string" ? /^(ws|wss)(:\/\/.*)$/.exec(v) : null;
+  return m && appOrigin(`${m[1] === "wss" ? "https" : "http"}${m[2]}`) ? v as string : null;
 }
 
 export const FRAME_CSS = `html, body { margin: 0; height: 100%; background: #0e1116; color: #e6edf3; font: 13px system-ui, sans-serif; }
@@ -27,8 +32,9 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 #term { flex: 1; min-height: 0; padding: 4px; }
 `;
 
-export const framePage = (app: string) => `<!doctype html>
-<html lang="en" data-app="${app.replace(/[&"<>]/g, "")}"><head><meta charset="utf-8">
+const attr = (s: string) => s.replace(/[&"<>]/g, "");
+export const framePage = (app: string, relay: string, { byQuery = false, installs = false } = {}) => `<!doctype html>
+<html lang="en" data-app="${attr(app)}" data-relay="${attr(relay)}"${byQuery ? ' data-relay-by="query"' : ""}${installs ? ' data-relay-installs="yes"' : ""}><head><meta charset="utf-8">
 <title>Linux in this tab · Sagebrush</title>
 <link rel="stylesheet" href="/linux/frame.css"></head>
 <body>
@@ -46,13 +52,13 @@ export const framePage = (app: string) => `<!doctype html>
  * and the relay; styles from here and inline (xterm writes its own <style> elements); CORP same-site, so the app page,
  * itself cross-origin isolated (COEP require-corp), may embed it.
  */
-export function frameHeaders(app: string): Record<string, string> {
+export function frameHeaders(app: string, relay: string): Record<string, string> {
   return {
     "content-security-policy": [
       "default-src 'none'",
       "script-src 'self' 'wasm-unsafe-eval'",
       "worker-src 'self' blob:",
-      `connect-src 'self' ${app} ${RELAY_ORIGIN}`,
+      `connect-src 'self' ${app} ${relay}`,
       "img-src 'self' data:",
       "style-src 'self' 'unsafe-inline'",
       `frame-ancestors ${app}`,

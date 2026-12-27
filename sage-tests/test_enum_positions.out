@@ -1,0 +1,26 @@
+3
+(True, True)
+ValueError
+ValueError
+ValueError
+None
+[39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
+[38, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
+635013559599
+([], [0, 1, 2])
+ValueError
+([2, 3], [0, 1, 2], [])
+UnboundLocalError
+(7, 7, [8, 7], 9, [8, 9])
+(6, (0, (9,)), 12, (2, (1, (9,))))
+ZeroDivisionError
+ZeroDivisionError
+3
+([-2], [-3, 1])
+(Partitions of the integer -7, 0, [])
+[-1]
+True
+True
+(False, False)
+True
+False

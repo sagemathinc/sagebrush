@@ -178,7 +178,7 @@ const lg = latexGroup(dev), js = lg.js, css = lg.css, jsRaw = lg.raw, jsGz = lg.
 const fonts = [...dev.keys()].filter((n) => n.startsWith("dist/") && /\.(woff2?|ttf|otf)$/.test(n) && !prod.has(n));
 check(`the LaTeX group's JS: at most ${LATEX_CAPS.raw / 1024} KiB minified, ${LATEX_CAPS.gzip / 1024} KiB gzip`, lg.ok, { files: js, raw: jsRaw, gzip: jsGz });
 // 4b-4f. each lazy chunk under its own cap (scripts/latex-group.mjs LATEX_LAZY_CAPS, shared with CI), when DEV has it
-for (const c of latexLazy(dev)) if (c.present) check(`${c.label}: at most ${c.cap.raw / 1024} KiB minified, ${c.cap.gzip / 1024} KiB gzip`, c.ok, { raw: c.raw, gzip: c.gzip });
+for (const c of latexLazy(dev)) if (c.present) check(c.cap ? `${c.label}: at most ${c.cap.raw / 1024} KiB minified, ${c.cap.gzip / 1024} KiB gzip` : c.label, c.ok, { raw: c.raw, gzip: c.gzip });
 // (the test build's holds on image and file reads and its comments write, web/latex/page.ts: folded away in the DEV build, so named in none of its files)
 const testHooks = [...dev.keys()].filter((n) => n.startsWith("dist/") && /\.(js|html)$/.test(n) && /__sbTex(ImageRead|MountRead|CommentsWrite|SaveWrite)/.test(readFileSync(dev.get(n), "latin1")));
 check("DEV: the test build's hooks folded away (no file names __sbTexImageRead, __sbTexMountRead, __sbTexCommentsWrite or __sbTexSaveWrite)", testHooks.length === 0, { testHooks });

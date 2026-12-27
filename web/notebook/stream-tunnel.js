@@ -1,3 +1,4 @@
+// Only the older fleet page (/agents/fleet/) still uses this; it goes with that page once the new hosts are on in production, so build nothing on it.
 // The kernel tunnel to one of your hosts over its agent channel (fleet reachability r2, step 8): pair-tunnel.js's
 // Tunnel (RemoteClient's gateway requests as frames, its closed route table, ids and bounds, all unchanged), on one
 // `kernel` stream that the host forwards message for message to `sagebrush --gateway-fd` (src/gateway-fd.ts).
@@ -11,8 +12,7 @@
 // - The hello is {protocol 1, purpose "kernel", jwk, jkt}: no pairing code, no session and no `via` (the gateway
 //   answers with its own).  Its answer must say via "fd", with the token, the nonce and the frame limit; it carries
 //   no version, incarnation or channel list.
-// - There are no relay controls on this leg (no pings, receipts or acks: relay-tunnel.js's RelayLeg is the relay's
-//   own).  The stream's end is its close: 1000 when the gateway is done (or unpaired), any other code an error.
+// - There are no relay controls on this leg (no pings, receipts or acks).  The stream's end is its close: 1000 when the gateway is done (or unpaired), any other code an error.
 //
 // Nothing here is a fallback to anything else: no fetch, no other socket, nothing replayed.
 

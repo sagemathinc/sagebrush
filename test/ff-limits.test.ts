@@ -57,6 +57,10 @@ test("ff.work, lowered: MinimalPolynomial in GF(2^20) is admitted at its 343620 
   boundary("magma", "ff.work", 343620, 'L := GF(2^20); x := L.1^3 + L.1; print "ADMITTED", Degree(MinimalPolynomial(x));\n', "ADMITTED 20", "is not supported yet (work)", true);
 });
 
+test("ff.work: Mod(1, 2^19).nth_root(2^17, all=True) is charged for its 262144 roots, 1048848 multiplications, before they are listed (Sage)", () => {
+  boundary("sage", "ff.work", 1048848, 'print("ADMITTED", len(Mod(1, 2^19).nth_root(2^17, all=True)))\n', "ADMITTED 262144", "is not supported yet (work)", true);
+});
+
 test("ff.work, raised: a relative MinimalPolynomial of 14745056 cops is admitted at that limit, refused one short, and admitted by default (unlimited, plan-c0) (Magma)", () => {
   boundary("magma", "ff.work", 14745056, 'L := GF(2^20); k := GF(4); x := L.1^3 + L.1; print "ADMITTED", Degree(MinimalPolynomial(x, k));\n', "ADMITTED 10", "within a bounded amount of work", true);
 });

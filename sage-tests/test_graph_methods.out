@@ -1,0 +1,170 @@
+hamiltonian [False, False, False, False, False, False, True, False, True, True, False, True]
+connectivity [0, 0, 1, 0, 1, 1, 2, 2, 2, 3, 3, 4]
+threshold [True, True, False]
+invalid-k ValueError parameter k must be strictly positive
+complete-cut (4, [], [[], []])
+separator (1, [3], [[0, 1, 2], [4, 5, 6]])
+actions [(1, True, []), (1, True, [[0]]), (2, True, [[0, 1]]), (2, False, [[0, 4], [1, 3], [2], [5]]), (6, False, [[0], [1, 2, 3]]), (2, False, [[0, 4], [1, 3], [2]]), (10, True, [[0, 1, 2, 3, 4]]), (12, False, [[0, 1], [2, 3, 4]]), (4, False, [[(0, 0), (0, 2), (1, 0), (1, 2)], [(0, 1), (1, 1)]]), (48, True, [['000', '001', '010', '011', '100', '101', '110', '111']]), (120, True, [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]), (120, True, [[0, 1, 2, 3, 4]])]
+stabilizer (2, [[0], [1, 4], [2, 3]])
+orbit ((4, 0), 5)
+twins 479001600
+labels (8, 8, 2, [[0, 1], [2, 3]])
+degrees [[], [2, 2, 2, 1, 1, 0], [3, 3, 2, 2, 2], [3, 3, 2, 2, 2, 2]]
+histogram [[], [1, 2, 3], [0, 0, 3, 2], [0, 0, 4, 2]]
+mean-degree [0, 8/5, 7/3, 4]
+empty-degree ZeroDivisionError rational division by zero
+bipartite [True, True, True, True, True, True, False, True, True, True, False, False]
+parts [([], []), ([0, 2, 4, 5], [1, 3]), ([0, 1], [2, 3, 4]), ([(0, 0), (0, 2), (1, 1)], [(0, 1), (1, 0), (1, 2)])]
+no-parts RuntimeError Graph is not bipartite.
+odd-cycle (False, 1, True)
+eulerian [True, True, False, False, False, False, True, False, False, False, False, True, True, False]
+open-trail [False, (0, 4), False, ((0, 1), (1, 1))]
+forest [True, True, True, True, True, True, False, False, False, False, False, False]
+forest-proof ((True, None), 5)
+cycle [False, False, False, False, False, False, True, False, False, False, False, False, False]
+path [False, True, True, False, False, True, False, False, False, False, False, False]
+clique [True, True, True, False, False, False, False, False, False, False, False, True, True, False]
+triangles [True, True, True, True, True, True, True, True, True, True, True, False, False]
+regular [False, False, False, False, False, False, (5, 2, 0, 1), False, False, False, (10, 3, 0, 1), False, (6, 2, 1, 0)]
+perfect [True, False, True, False, False, False, False, False, True, True, True, False]
+clique-number [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 3]
+cover [0, 0, 1, 2, 1, 2, 3, 2, 3, 4, 6, 4]
+cover-proof [(6, True), (2, True), (2, True)]
+diameter [0, 1, +Infinity, 2, 4, 2, 2, 3, 3, 2, 1]
+radius [0, 1, +Infinity, 1, 2, 2, 2, 2, 3, 2, 1]
+center [[], [2], [0, 1, 2, 3, 4, 5], [(0, 1), (1, 1)], [0]]
+periphery [[], [0, 4], [0, 1, 2, 3, 4, 5], [(0, 0), (0, 2), (1, 0), (1, 2)], [1, 2, 3]]
+eccentricity ([4, 3, 2, 3, 4], 2, [4, 2, 3], 2)
+labels-distance [(0, 4), (1, 3), (2, 2), (3, 3), (4, 4)]
+lengths [(0, 2), (1, 1), (2, 0), (3, 1), (4, 2)]
+missing LookupError vertex (9) is not a vertex of the graph
+mean-distance [2, 3/2, 5/3, +Infinity, 1]
+Wiener [0, 20, 15, 25, 75, +Infinity]
+empty-diameter ValueError diameter is not defined for the empty graph
+empty-radius ValueError radius is not defined for the empty graph
+empty-Wiener ValueError Wiener index is not defined for the empty graph
+singleton-mean ValueError average distance is not defined for empty or one-element graph
+weights ([5, 3, 5], 10/3, 5.0)
+BFS (4, [(0, 2), (1, 1), (2, 0), (3, 1), (4, 2)])
+weighted-BFS ValueError the 'BFS' algorithm does not work on weighted graphs
+fixed-point (12, [[0], [1, 4, 5], [2, 3, 6, 7, 8, 9]])
+missing-label LookupError vertex 'abc' is not a vertex of the graph
+generators [(True, 120, True), (True, 4, True), (True, 12, True), (True, 48, True)]
+seeded-edges ([2, 2, 2, 2, 1, 1], False, 0, (12, False, [[0, 5], [1], [2, 3, 4]]))
+spanning-cycles [False, True, False, False, False, True, True]
+loop-trail (1, 2)
+loop-components True
+empty-k [True, False, False, False]
+cut-pair (1, [1])
+disconnected-cut (0, [], [[5], [0, 1, 2, 3, 4]])
+matrix-triangle [False, True]
+empty-clique (False, False, True)
+loop-permission ['ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError']
+clique-selector ['unavailable', 'unavailable', 'unavailable', 2]
+group-selector unavailable
+solver-selector refused
+order-only 2
+orbits-only [[0, 4], [1, 3], [2]]
+incomplete-partition KeyError 1
+strong [False, False, True, True]
+cover-reductions [6, 6]
+matching-selector [True, True, True]
+certificates (False, 5, True, True, False, 3, True)
+preserves (2, 2, True, True)
+singleton-ecc ([0], [0], 0, {0: 0})
+empty-ecc ([], {}, [])
+repeat-ecc (4, [3, 4, 3], {0: 4})
+repeat-all ValueError parameter vertex_list is incorrect for this graph
+dist-dict [8, +Infinity, 8]
+weighted-extrema (3.0, [1], [0, 2])
+mixed-ecc TypeError cannot convert non-integral float to integer
+mixed-lengths TypeError cannot convert non-integral float to integer
+mixed-dhv (2.25, [2.25, 2.0, 2.25])
+mixed-integral [4, 2, 4]
+bad-weight ValueError the weight function cannot find the weight of (0, 1, 'red')
+unchecked-weight ValueError could not convert string to float: 'red'
+bad-function ValueError the weight function cannot find the weight of (0, 1, None)
+negative-cycle ValueError the graph contains a negative cycle
+negative-sum ValueError the graph contains a negative cycle
+fractional-mean (1.6666666666666665, 0.5555555555555555)
+fractional-ecc [1072285625564404/1286742750677285, 1/2, 1072285625564404/1286742750677285]
+integral-sum 5/3
+dhv 2
+partial-dhv ValueError algorithm 'DHV' works only if all eccentricities are needed
+custom-weight (4.0, 4.0, 1)
+custom-lengths [(0, 0), (1, 3)]
+custom-bfs ValueError the 'BFS' algorithm does not work on weighted graphs
+real-first TypeError
+float-first [2.25, 2.0, 2.25]
+unit-first [1, 1, 1]
+negative-dijkstra RuntimeError
+negative-extrema ['ValueError', 'ValueError']
+generator-images ((2, 1, 0), ['c', 'b', 'a'], [('a', 'c'), ('b', 'b'), ('c', 'a')])
+other-labels (False, True, True)
+stabilizer-orders (2, 1)
+vertex-stabilizer (['a', 'b', 'c'], ('c', 'b', 'a'), ['a', 'c'], 1)
+unknown-point ValueError 'x' does not belong to the domain
+real-center [0, 1]
+real-callback 2.00000000000000
+first-edge (['z', 'y', 'a'], [1, 1, 1])
+numeric-order [1, 3/2, 3/2]
+bool-weight [0, 1, 2]
+bool-lengths [(0, False), (1, False), (2, True)]
+int-conversion True
+explicit-bfs 2
+weighted-bfs ValueError algorithm 'BFS' does not work with weights
+explicit-dhv [2, 1, 2]
+repeat-disconnected [[+Infinity, +Infinity], [+Infinity, +Infinity], [+Infinity, +Infinity]]
+repeat-labels [(0, +Infinity), (1, +Infinity)]
+loop-match ValueError
+loop-relabel ValueError
+simple-tour 3
+tour-permissions ('ValueError', 2)
+ifub [2, 0, +Infinity, 2]
+weighted-ifub ValueError algorithm 'iFUB' does not work on weighted graphs
+floyd [2, 1, 2]
+weighted-floyd [3/2, 1, 3/2]
+floyd-relax [5, 3, 5]
+partial-floyd ValueError algorithm 'Floyd-Warshall-Python' works only if all eccentricities are needed
+cliques 2
+unused-cliques 2
+union-flags [(5, 'ValueError'), (7, 'ValueError'), (1, 'ValueError')]
+singleton-flags ([1], 'ValueError')
+selected-flags 5
+weighted-tours (26, 'ValueError', 3, 3)
+tour-weights (4, 2)
+generated-methods [(0, 0, 6), (1, 0, 2), (2, 1, 2), (3, 2, 6)]
+filtered-methods [24]
+label-product True
+label-subgroup ['a', 'c']
+label-stabilizers [1, 2, 1]
+selector-calls [([(0, 1, 3)], [(0, 1, 3)]), ([(0, 1, 3), (1, 2, 7), (2, 3, 5)], [(0, 1, 3)])]
+product-parent ('c', 'a', 'b')
+point-labels ("('a','c')", '((0,1),(1,3))')
+label-actions [True, False, True]
+generator-choice ValueError you must specify which generator you want
+mapped-edges [([10], 3/2, [1, 3/2, 3/2]), ([16], 3/2, [1, 3/2, 3/2]), ([0, 1, 9], 1, [1, 1, 1])]
+sparse-neighbors 1/2
+merged-vertices ('NotImplementedError', 2, 'NotImplementedError')
+renamed-path ([2, 0, 1], (1, 0, 2))
+nan-vertex (True, 1)
+thirds [(0.9999999999999999, 27.999999999999996), (10/9, 40), (1.2222222222222223, 55.00000000000001)]
+nan-center [0, 1, 2]
+nan-detour 8
+overflow-path +Infinity
+overflow-sum inf
+round-trip-loops ValueError
+round-trip-weight 5
+floyd-loop [2, 1]
+floyd-diagonal ValueError the graph contains a negative cycle
+floyd-bool [[0, 0, 0], [True, True, 1]]
+weighted-repeat [[0], {0: 0}]
+disconnected-ifub +Infinity
+disconnected-weight ValueError the weight function cannot find the weight of (0, 1, 'bad')
+relabel-slots ('NotImplementedError', [0, 2, 1], [0, 4, 2], 1)
+induced-calls [[(3, 0), (2, 1), (3, 2)], [(0, 3), (2, 3)], [(0, 3), (1, 2), (2, 3)], [(0, 3), (1, 2), (2, 3)]]
+graph-parents (False, True, True, True, 'c', 'cba')
+tuple-point (1, 3)
+True True True 1
+(3, 2, 1) (3, 2, 1) 1
+KeyError

@@ -241,6 +241,10 @@ async function others() {
   const inOld = await w.create("/old/x.txt", { content: "x" });
   const [co] = await since(w, s2);
   check(co?.op === "create" && co.fid === inOld.fid && !("after" in co) && co.parent === undefined, "made in a folder without an id yet: its identity, but no `after` and no parent (never taken for the root): " + J(co));
+  // (what is saved there is still to go up: its server has the file's place, and the write changes none)
+  await w.write("/old/x.txt", "x2");
+  const wo = (await ops(w)).at(-1);
+  check(wo?.op === "write" && wo.after?.id === inOld.fid && wo.after.parent === null && wo.after.sha256 === wo.sha256 && !("parent" in wo) && W.isWire(wo), "saved there: a change to send, no parent named: " + J(wo));
   w.close();
 }
 

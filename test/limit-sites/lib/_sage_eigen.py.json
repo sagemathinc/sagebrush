@@ -1,0 +1,62 @@
+{
+ "lib/_sage_eigen.py :: _closure_roots :: raise NotImplementedError(\"the eigenvalues in QQbar are not separated at %d digits\" % digits) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "an unsupported case of eigenvalues, eigenvectors or diagonalization, not a cap"
+ },
+ "lib/_sage_eigen.py :: _closure_roots :: raise NotImplementedError(\"the eigenvalues in QQbar of a matrix over %r are not available in sagebrush yet\" % (K,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "an unsupported case of eigenvalues, eigenvectors or diagonalization, not a cap"
+ },
+ "lib/_sage_eigen.py :: _embedded :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "catches an error to try another method; refuses nothing"
+ },
+ "lib/_sage_eigen.py :: _factors :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "catches an error to try another method; refuses nothing"
+ },
+ "lib/_sage_eigen.py :: _target :: raise NotImplementedError(\"the diagonalization of a symbolic matrix over %s is not available in sagebrush yet\" % (F,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "an unsupported case of eigenvalues, eigenvectors or diagonalization, not a cap"
+ },
+ "lib/_sage_eigen.py :: eigenmatrix :: raise NotImplementedError(\"generalized eigenvector decomposition is implemented for RDF and CDF, but not for %s\" % (A.base_ring(),)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "an unsupported case of eigenvalues, eigenvectors or diagonalization, not a cap"
+ },
+ "lib/_sage_eigen.py :: eigenvalues :: raise NotImplementedError(\"eigenvalue algorithm '%s' is not available over %r\" % (algorithm, K)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "an unsupported case of eigenvalues, eigenvectors or diagonalization, not a cap"
+ },
+ "lib/_sage_eigen.py :: eigenvalues :: raise NotImplementedError(\"eigenvalues outside %r are not available in sagebrush yet\" % (K,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "an unsupported case of eigenvalues, eigenvectors or diagonalization, not a cap"
+ },
+ "lib/_sage_eigen.py :: eigenvectors :: raise NotImplementedError(\"eigenvectors over %r are not available in sagebrush yet\" % (K,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "an unsupported case of eigenvalues, eigenvectors or diagonalization, not a cap"
+ },
+ "lib/_sage_eigen.py :: eigenvectors :: raise NotImplementedError(\"generalized eigenvector decomposition is implemented for RDF and CDF, but not for %s\" % (A.base_ring(),)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "an unsupported case of eigenvalues, eigenvectors or diagonalization, not a cap"
+ },
+ "lib/_sage_eigen.py :: eigenvectors :: raise NotImplementedError(_OUTSIDE) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "an unsupported case of eigenvalues, eigenvectors or diagonalization, not a cap"
+ },
+ "lib/_sage_eigen.py :: eigenvectors :: raise NotImplementedError(_OUTSIDE) #1": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "an unsupported case of eigenvalues, eigenvectors or diagonalization, not a cap"
+ }
+}

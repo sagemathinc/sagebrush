@@ -9,8 +9,8 @@
 //! and the next call works; any other panic is a fault, after which every
 //! call in this process is refused (the host retires the process).
 
-use napi::bindgen_prelude::{Buffer, Uint8Array};
-use napi::{Env, Error, JsFunction, JsTypedArray, NapiRaw, Result, Status, TypedArrayType};
+use napi::bindgen_prelude::Uint8Array;
+use napi::{Env, Error, JsArrayBuffer, JsFunction, JsTypedArray, NapiRaw, Result, Status, TypedArrayType};
 use napi_derive::napi;
 use sagebrush_interrupt::node_host;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -229,27 +229,43 @@ pub fn sym_call(env: Env, req: String) -> Result<String> {
     })
 }
 
+/// A binary reply as a plain Uint8Array over an ArrayBuffer of its own size,
+/// in memory that JavaScript allocates and frees: the addon hands out none of
+/// its own.  JavaScript's constructor makes it, so a reply too large to
+/// allocate is its RangeError, which the caller can catch.
+fn reply_array(env: &Env, reply: &[u8]) -> Result<JsTypedArray> {
+    let make: JsFunction = env.get_global()?.get_named_property("ArrayBuffer")?;
+    let made = make.new_instance(&[env.create_double(reply.len() as f64)?])?;
+    let mut memory = JsArrayBuffer::try_from(made.into_unknown())?.into_value()?;
+    let to: &mut [u8] = memory.as_mut();
+    if to.len() != reply.len() {
+        return Err(coded("bad_reply", format!("an ArrayBuffer of {} bytes for a reply of {}", to.len(), reply.len())));
+    }
+    to.copy_from_slice(reply);
+    memory.into_raw().into_typedarray(TypedArrayType::Uint8, reply.len(), 0)
+}
+
 /// A multivariate polynomial call (engine/web's sb_mp_call): the request's
 /// bytes as given (its byteOffset and length honoured), a fresh reply.
 #[napi(js_name = "mpCall")]
-pub fn mp_call(env: Env, req: Uint8Array) -> Result<Buffer> {
+pub fn mp_call(env: Env, req: Uint8Array) -> Result<JsTypedArray> {
     let bytes: &[u8] = &req;
-    guarded(&env, || {
+    let reply = guarded(&env, || {
         sagebrush_web::new_run();
         sagebrush_mpoly::call_framed(bytes)
-    })
-    .map(Buffer::from)
+    })?;
+    reply_array(&env, &reply)
 }
 
 /// A binary call (engine/web's sb_bin_call).
 #[napi(js_name = "binCall")]
-pub fn bin_call(env: Env, req: Uint8Array) -> Result<Buffer> {
+pub fn bin_call(env: Env, req: Uint8Array) -> Result<JsTypedArray> {
     let bytes: &[u8] = &req;
-    guarded(&env, || {
+    let reply = guarded(&env, || {
         sagebrush_web::new_run();
         sagebrush_web::bin_ops::call_bin(bytes)
-    })
-    .map(Buffer::from)
+    })?;
+    reply_array(&env, &reply)
 }
 
 /// The last symbolic-engine error (engine/web's sb_last_error): `""` or

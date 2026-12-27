@@ -10,3 +10,4 @@ export { RunnerWorker } from "./runner-worker.js";
 export { MemoryStore, IdbStore, IdbPatchStore, openDb, openHistoryDb } from "./stores.js";
 // TimeTravel (history.js, with patchflow: 170 kB) is its own bundle, sagebrush-history.js.
 export { toIpynb, fromFile, toScript, cellId } from "./ipynb.js";
+export { withMark } from "../../src/exact-json.ts";

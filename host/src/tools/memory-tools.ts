@@ -102,7 +102,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
       const r = mem.write(a, { by: "agent", conversation: chat, handle: handleOf(chat) });
       if (!r.ok) return err(`memory_write: ${r.why}`);
       const kept = r.note.kind === "handoff" && r.note.private ? " It's private: an agent on an open model isn't given it." : "";
-      return `Kept as ${r.note.id} (${r.note.kind}, ${r.note.scope}${r.note.provenance === "relayed" ? ", relayed: the person confirms it" : ""}).${r.warn ? ` Note: ${r.warn}.` : ""}${kept}${absent.length ? ` There's no file now at ${absent.join(", ")}.` : ""}`;
+      return `Kept as ${r.note.id} (${r.note.kind}, ${mem.shown(r.note).scope}${r.note.provenance === "relayed" ? ", relayed: the person confirms it" : ""}).${r.warn ? ` Note: ${r.warn}.` : ""}${kept}${absent.length ? ` There's no file now at ${absent.join(", ")}.` : ""}`;
     },
   });
   t.register({
@@ -112,7 +112,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
     handler: (chat, a) => {
       const r = mem.change(String(a.id), { archived: true }, { by: "agent", conversation: chat, handle: handleOf(chat) });
-      return r.ok ? `Archived ${r.note.id}.` : err(`memory_archive: ${r.why}`);
+      return r.ok ? `Archived ${r.note.id}.${r.warn ? ` Note: ${r.warn}.` : ""}` : err(`memory_archive: ${r.why}`);
     },
   });
   t.register({

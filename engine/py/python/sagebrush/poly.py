@@ -40,7 +40,7 @@ def _dec(s):
 def mul(a, b):
     """The product of integer polynomials (constant term first, trailing
     zeros dropped): Kronecker substitution on one NTT product in the
-    engine, refused past its caps (a product of at most 2^25 bits).
+    engine, of any size the memory allows (a MemoryError otherwise).
 
     >>> from sagebrush.poly import mul
     >>> mul([1, 1], [-1, 1])
@@ -55,7 +55,7 @@ def qmul(a, b):
     """The product of rational polynomials (int or Fraction coefficients,
     constant term first), in lowest terms with trailing zeros dropped: the
     engine's qpoly_mul (the common denominators, one integer product, each
-    coefficient reduced), refused past its caps.
+    coefficient reduced), of any size the memory allows.
 
     >>> from fractions import Fraction
     >>> from sagebrush.poly import qmul
@@ -332,6 +332,35 @@ def resultant(a, b):
     # (hex both ways: no decimal conversion, which CPython limits to 4300
     # digits by default)
     return int(call("poly_resultant", a=_enc_hex(a), b=_enc_hex(b)), 16)
+
+
+def xgcd(a, b):
+    """(r, s, t) for integer polynomials a and b (constant term first):
+    s a + t b = r = Res(a, b), deg s < deg b, deg t < deg a.  None when these
+    conditions don't have exactly one solution with r nonzero: a common
+    factor of positive degree, two constants, or a zero argument.
+
+    >>> from sagebrush.poly import xgcd
+    >>> xgcd([1, 0, 1], [0, 3])
+    (9, [9], [0, -3])
+    >>> xgcd([-1, 1], [-1, 0, 1])
+    """
+    r = call("poly_xgcd", a=_enc_hex(a), b=_enc_hex(b))
+    return None if r is None else (int(r[0], 16), _ints(r[1]), _ints(r[2]))
+
+
+def qxgcd(a, b, da=1, db=1):
+    """The monic gcd g of the nonzero polynomials a / da and b / db over Q (a
+    and b integer coefficients, constant term first, da and db positive), and
+    its cofactors of least degree: g = s (a / da) + t (b / db).  The engine's
+    tokens for g, s and t: `num[/den]` in hex, in lowest terms, joined by
+    commas.
+
+    >>> from sagebrush.poly import qxgcd
+    >>> qxgcd([1, 0, 1], [0, 3], 1, 2)
+    ['1', '1', '0,-2/3']
+    """
+    return call("poly_xgcd", a=_enc_hex(a), b=_enc_hex(b), da=format(da, "x"), db=format(db, "x"))
 
 
 def gcd(a, b):

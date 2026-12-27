@@ -652,7 +652,7 @@ try {
   chrome?.kill();
   await pwBrowser?.close().catch(() => {});
   server.close();
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(dir, { recursive: true, force: true });
 }
 console.log(failures ? `${failures} FAILED` : "all passed");

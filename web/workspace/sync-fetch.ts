@@ -8,7 +8,7 @@ import type { Entry, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { entriesOf, fenceCheck } from "./sync-rewrite";
 import { TRASH, parentOf } from "./paths";
-import { pendingOf, stateOf, putPending } from "./sync-pins";
+import { underLease, pendingOf, stateOf, putPending } from "./sync-pins";
 import { noteToken, chainOf, historyActive, indexGeneration, HIST_STORES } from "../history/tokens";
 
 /** A queue item: what to fetch, for which revision; a signed URL once asked for, kept with its expiry, so a retry or a
@@ -63,24 +63,32 @@ const ROOM_PAGE = 200;
 export async function keepUrl(w: Workspace, ns: string, it: FetchItem, url: string | undefined, exp: number | undefined) {
   await inTx(w.ws, "meta", "readwrite", async (tx) => {
     const meta = tx.objectStore("meta");
+    await underLease(meta, ns);
     if (url === undefined || exp === undefined) meta.delete(urlKey(ns, it.fid));
     else meta.put({ fid: it.fid, sha256: it.sha256, size: it.size, rev: it.rev, url, exp }, urlKey(ns, it.fid));
   });
 }
 
-/** A file that can't be fetched here, set apart: its `fetch` cleared (it stays `remote`, listed), why recorded. */
-export async function finalize(w: Workspace, ns: string, it: FetchItem, why: string) {
+/** What a file says whose bytes aren't here, and that no device has sent encrypted: it was listed by an earlier sync. */
+export const AWAY = "not here: open Sagebrush on the device that has it";
+/** A file that can't be fetched here, set apart: its `fetch` cleared (it stays `remote`, listed), why recorded.
+ * `away`, for one no device has sent (AWAY): the keys under which where it is would be, none of them there still (one sent
+ * just now is fetched); it is asked for again once a device sends it (sync-view.ts contentOf). */
+export async function finalize(w: Workspace, ns: string, it: FetchItem, why: string, away?: string[]) {
   await w.locked(() => inTx(w.ws, ["entries", "meta"], "readwrite", async (tx) => {
+    await underLease(tx.objectStore("meta"), ns);
     // (by identity, the row where it physically is: a large move's rows keep their fetch (D11 r8 N4); nothing moves)
     await fenceCheck(tx, []);
     const st = tx.objectStore("entries"), meta = tx.objectStore("meta");
     const e = (await req(st.index("byIdent").get(it.fid))) as Entry | undefined;
     if (!e || e.fetch !== it.sha256 || (e.rev ?? 0) !== it.rev) return;
+    for (const k of away ?? []) if ((await req(meta.getKey(k))) !== undefined) return;
     const n: Entry = { ...e };
     delete n.fetch;
-    n.fetchFailed = { why, at: Date.now(), final: true };
+    n.fetchFailed = { why, at: Date.now(), final: true, ...(away ? { away: true as const } : {}) };
     st.put(n);
     meta.delete(urlKey(ns, it.fid));
+    if (away) return;
     meta.put({ ...it, url: undefined, exp: undefined, why }, finalKey(ns, it.fid));
   }));
 }
@@ -88,7 +96,8 @@ export async function finalize(w: Workspace, ns: string, it: FetchItem, why: str
 /** A download of `it` that failed and will be tried again: why, on its entry (by identity, while it still waits for
  * these bytes), so its row says so rather than "on another device" (B5, Nov 1 2026); gone once it is installed. */
 export async function noteFetchFailed(w: Workspace, ns: string, it: FetchItem, why: string, room?: { n: number; next: number }) {
-  await w.locked(() => inTx(w.ws, ["entries"], "readwrite", async (tx) => {
+  await w.locked(() => inTx(w.ws, ["entries", "meta"], "readwrite", async (tx) => {
+    await underLease(tx.objectStore("meta"), ns);
     await fenceCheck(tx, []);
     const st = tx.objectStore("entries");
     const e = (await req(st.index("byIdent").get(it.fid))) as Entry | undefined;
@@ -116,11 +125,12 @@ async function withRoom<T>(w: Workspace, stores: string[], put: (tx: IDBTransact
 /** Before `it`, which waited for room, is asked for again, in its reservation (L2): this device's bytes of it kept as a
  * version now, and room for the others as the browser counts it, so nothing is downloaded while there is still none
  * (NoRoom).  The install finds the version kept. */
-export async function makeRoom(w: Workspace, it: FetchItem): Promise<void> {
+export async function makeRoom(w: Workspace, ns: string, it: FetchItem): Promise<void> {
   await w.locked(async () => {
     const was = await w.replacedVersion(it.fid, it.sha256);
     if (!was || was.v.sha256 === it.sha256) return;
     await withRoom(w, ["entries", "meta", "versions", "versionBytes", "prunable"], async (tx) => {
+      await underLease(tx.objectStore("meta"), ns);
       await fenceCheck(tx, []);
       const e = (await req(tx.objectStore("entries").index("byIdent").get(it.fid))) as Entry | undefined;
       if (e?.fetch === it.sha256) await w.keepReplaced(tx, was);
@@ -137,19 +147,20 @@ export async function makeRoom(w: Workspace, it: FetchItem): Promise<void> {
  * at revision `it.rev`, gets the bytes in fileBytes and loses `remote` and `fetch`.  Otherwise nothing is written
  * ("stale"); a newer fetch the entry carries stays queued.  The bytes it replaces go into the file's version history, as
  * a save's do (#22836): what this device had when another's version took its place can be looked at and brought back.
- * No room for them: NoRoom, and nothing is written (#23025).
+ * No room for them: NoRoom, and nothing is written (#23025).  `ns`'s sync turned off or replaced meanwhile: Fenced, the same.
  */
 export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Uint8Array): Promise<Installed> {
   if (bytes.byteLength !== it.size) throw new Error("sync: install given bytes of another length than the item's");
   return w.locked(async () => {
     const was = await w.replacedVersion(it.fid, it.sha256), keep = was && was.v.sha256 !== it.sha256 ? was : null;
     const stores = ["entries", "fileBytes", "meta", "ops", ...HIST_STORES, "versions", "versionBytes", "prunable", "pending"];
-    const put = async (tx: IDBTransaction) => {
+    const put = async (tx: IDBTransaction): Promise<string | undefined> => {
+      await underLease(tx.objectStore("meta"), ns);
       const v = await fenceCheck(tx, []);
       const st = tx.objectStore("entries");
       const e = (await req(st.index("byIdent").get(it.fid))) as Entry | undefined;
       tx.objectStore("meta").delete(urlKey(ns, it.fid));
-      if (!e || e.kind !== "file" || e.fid !== it.fid || !e.remote || e.sha256 !== it.sha256 || (e.rev ?? 0) !== it.rev) return "stale";
+      if (!e || e.kind !== "file" || e.fid !== it.fid || !e.remote || e.sha256 !== it.sha256 || (e.rev ?? 0) !== it.rev) return undefined;
       if (keep) await w.keepReplaced(tx, keep);
       tx.objectStore("fileBytes").put(bytes, it.fid);
       // (a write that never went up (`unsent`) is no longer what is here: what is written next isn't made from it)
@@ -164,15 +175,18 @@ export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Ui
       // (the bytes now here are a change a version needs (stage A: exports are always hydrated): history's token, in
       // this transaction (web/history/tokens.ts; inert until history is turned on: one read), at the index's generation
       // (A1.1: no op is logged here), its place read through the logical view, as a large move may have its row elsewhere)
+      const at = v.logical(n).path;
       if (await historyActive(tx)) {
-        const at = v.logical(n).path;
         await noteToken(tx, { ident: it.fid, rev: await indexGeneration(tx), kind: "file", chain: () => chainOf(at, !!n.trashed || at === TRASH || at.startsWith(TRASH + "/"), (p) => v.get(p), parentOf) });
       }
-      return "installed" as const;
+      return at;
     };
     // (no room for both: nothing is replaced, for this device's text may be nowhere else (#23025))
-    const out = await (keep ? withRoom(w, stores, put) : inTx(w.ws, stores, "readwrite", put));
+    const installed = await (keep ? withRoom(w, stores, put) : inTx(w.ws, stores, "readwrite", put));
     if (keep) w.versionsLeft();
-    return out;
+    if (!installed) return "stale";
+    // The server op announced the entry before its bytes were here. Tell open pages once they are.
+    w.tell({ ops: [], installed });
+    return "installed";
   });
 }

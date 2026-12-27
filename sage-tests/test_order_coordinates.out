@@ -1,0 +1,6 @@
+5/2*e + 1/2 2*e + 1 1/2*e + 1/2 2*e + 1 2*e + 1
+2*e + 1 2*e + 1 True
+TypeError
+TypeError
+ValueError
+True True False True False True True

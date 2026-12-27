@@ -13,6 +13,7 @@
 // they do not correspond); MATLAB cells in the MATLAB lexer's tokens
 // (src/rename-matlab.ts); Magma cells are not renamed.
 import { parse } from "../pyparse/src/index";
+import { PyScanner, stringPrefix } from "./py-scan";
 import { preparse } from "./sagepre";
 import { isTranslated, type ModeName } from "./modes";
 import { octaveName } from "./matlab";
@@ -1747,8 +1748,13 @@ export function renameInCell(source: string, name: string, to: string, opts: { m
 // and `}}` being text, and PEP 701's nested quotes, `f"{d["k"]}"`), #5499.
 // (The whole cell at once: a line may start inside a triple-quoted string.)
 function wordSpans(text: string, name: string): [number, number][][] {
-  const found: [number, number][] = [];
-  scanCode(text, 0, name, found, false);
+  const found: [number, number][] = [], scan = new PyScanner();
+  for (let i = 0; i < text.length;) {
+    const from = i;
+    i = scan.step(text, i);
+    // (a conversion's r or s, f"{x!r}", is no name)
+    if (scan.token === "code" && !(scan.top.k === "field" && scan.top.past)) scanCode(text, from, i, name, found);
+  }
   const out: [number, number][][] = [[]];
   let start = 0, k = 0;
   for (let j = 0; j <= text.length; j++) {
@@ -1762,99 +1768,29 @@ function wordSpans(text: string, name: string): [number, number][][] {
 // are not names, and its `.` is not one before another: `1..n`)
 const WORD = /[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*/uy, NUMBER = /\d(?:\w|\.(?!\.))*/y, KWARG = /[ \t]*=(?!=)/y;
 
-// wordSpans' scan of code from `i`: to the text's end, or (`field`) to the
-// end of an f-string field's expression (a `}`, `:` or `!` outside
-// brackets), returning where it stopped.
-function scanCode(line: string, i: number, name: string, out: [number, number][], field: boolean): number {
-  let depth = 0;
-  while (i < line.length) {
-    const c = line[i];
-    if (c === "#") {
-      i = line.indexOf("\n", i);
-      if (i < 0) return line.length;
-      continue;
-    }
-    if (c === "'" || c === '"') {
-      i = scanString(line, i, "", name, out);
-      continue;
-    }
+// wordSpans' scan of a run of code, [i, end), with no string, comment or bracket in it.
+function scanCode(line: string, i: number, end: number, name: string, out: [number, number][]) {
+  while (i < end) {
     WORD.lastIndex = i;
     const w = WORD.exec(line);
     if (w) {
-      const end = i + w[0].length;
-      // (a string's prefix: r, u, b, f, t and their pairs, in either case)
-      if ((line[end] === "'" || line[end] === '"') && /^(?:[rR]?[bBfFtT]|[bBfFtT][rR]|[rRuU])$/.test(w[0])) {
-        i = scanString(line, end, w[0], name, out);
-        continue;
-      }
-      KWARG.lastIndex = end;
-      // (not an attribute, nor a keyword argument: f(name=...))
-      if (w[0] === name && (line[i - 1] !== "." || line[i - 2] === ".") && !(KWARG.test(line) && /[(,]/.test(line[before(line, i)]))) out.push([i, end]);
-      i = end;
+      const to = i + w[0].length;
+      KWARG.lastIndex = to;
+      // (not a string's prefix, an attribute, nor a keyword argument: f(name=...))
+      if (w[0] === name && !((line[to] === "'" || line[to] === '"') && stringPrefix(line, to)) && (line[i - 1] !== "." || line[i - 2] === ".") &&
+        !(KWARG.test(line) && /[(,]/.test(line[before(line, i)]))) out.push([i, to]);
+      i = to;
       continue;
     }
     NUMBER.lastIndex = i;
-    if (NUMBER.test(line)) {
-      i = NUMBER.lastIndex;
-      continue;
-    }
-    if ("([{".includes(c)) depth++;
-    else if (")]}".includes(c)) {
-      if (field && depth === 0) return i;
-      depth--;
-    } else if (field && depth === 0 && (c === ":" || (c === "!" && line[i + 1] !== "="))) return i;
-    i++;
+    i = NUMBER.test(line) ? NUMBER.lastIndex : i + 1;
   }
-  return i;
 }
 
 // The index of the last character before `i` that is not a space or a tab (-1 if none).
 function before(line: string, i: number): number {
   while (--i >= 0 && (line[i] === " " || line[i] === "\t"));
   return i;
-}
-
-// A backslash's escape at `i` in an f-string's text (or a format spec):
-// the index after it.  (`\{` and `\}` are a backslash and a brace, raw or not; `\N{...}` one
-// character; `\` and a newline go on to the next line.)
-function escapeEnd(line: string, i: number, raw: boolean, fields: boolean): number {
-  if (fields && (line[i + 1] === "{" || line[i + 1] === "}")) return i + 1;
-  if (fields && !raw && line.startsWith("N{", i + 1)) {
-    const e = line.slice(i, i + 200).search(/[}\n]/);
-    return e < 0 || line[i + e] === "\n" ? i + 2 : i + e + 1;
-  }
-  return i + 2;
-}
-
-// wordSpans' scan of a string literal whose quote is at `i` (after its
-// prefix): returns the index after it (or where the line ends a one-quote
-// string unclosed); an f-string's (or t-string's) fields are scanned as code.
-function scanString(line: string, i: number, prefix: string, name: string, out: [number, number][]): number {
-  const q = line.startsWith(line[i].repeat(3), i) ? line[i].repeat(3) : line[i];
-  const raw = /[rR]/.test(prefix), fields = /[fFtT]/.test(prefix);
-  i += q.length;
-  while (i < line.length && !line.startsWith(q, i) && !(q.length === 1 && line[i] === "\n")) {
-    const c = line[i];
-    if (c === "\\") i = escapeEnd(line, i, raw, fields);
-    else if (fields && (c === "{" || c === "}")) i += line[i + 1] === c ? 2 : c === "{" ? scanField(line, i + 1, q, raw, name, out) - i : 1;
-    else i++;
-  }
-  return line.startsWith(q, i) ? i + q.length : Math.min(i, line.length);
-}
-
-// An f-string field from after its `{`: its expression, a `!r` conversion and a
-// format spec, whose own fields (`{x:>{w}}`) are code and whose escapes
-// (`\"`) are text; returns the index after its `}` (or where the string's
-// quote, or for a one-quote string the line, ends it).
-function scanField(line: string, i: number, q: string, raw: boolean, name: string, out: [number, number][]): number {
-  i = scanCode(line, i, name, out, true);
-  if (line[i] === "!") i += 2;
-  if (line[i] === ":") {
-    i++;
-    while (i < line.length && line[i] !== "}" && !line.startsWith(q, i) && !(q.length === 1 && line[i] === "\n"))
-      i = line[i] === "{" ? scanField(line, i + 1, q, raw, name, out) : line[i] === "\\" ? escapeEnd(line, i, raw, true) : i + 1;
-  }
-  return line[i] === "}" ? i + 1 : i;
 }
 
 /**
@@ -2051,14 +1987,16 @@ function varCallsHidden(tree: any, name: string, text: string, scanned: number):
 // The positions of Sage code's `var('... name ...')` calls (outside strings and comments).
 function varCalls(code: string, name: string): number[] {
   // (the whole cell at once: a triple-quoted string may span lines)
-  const re = /(#[^\n]*)|((?:\b[rRbBuUfF]{1,2})?(?:"""(?:\\[\s\S]|(?!""")[^\\])*(?:"""|$)|'''(?:\\[\s\S]|(?!''')[^\\])*(?:'''|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?))|([\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*)/gu;
-  const at: number[] = [];
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(code))) {
-    if (m[3] !== "var" || code[m.index - 1] === ".") continue;
-    const call = /^\s*\(\s*(['"])([^'"]*)\1/.exec(code.slice(m.index + 3));
-    // (the string's escapes decoded, as Python reads it; a \N{...} name may be anything: counted as naming it)
-    if (call && (/\\N\{/.test(call[2]) || unescapePy(call[2]).split(/[\s,]+/).includes(name))) at.push(m.index);
+  const at: number[] = [], scan = new PyScanner(), word = /(?<!\p{ID_Continue})var(?!\p{ID_Continue})/gu;
+  let m = word.exec(code);
+  for (let i = 0; m && i < code.length;) {
+    i = scan.step(code, i);
+    for (; m && m.index < i; m = word.exec(code)) {
+      if (scan.token !== "code" || scan.stack.length > 1 || code[m.index - 1] === ".") continue;
+      const call = /^\s*\(\s*(['"])([^'"]*)\1/.exec(code.slice(m.index + 3));
+      // (the string's escapes decoded, as Python reads it; a \N{...} name may be anything: counted as naming it)
+      if (call && (/\\N\{/.test(call[2]) || unescapePy(call[2]).split(/[\s,]+/).includes(name))) at.push(m.index);
+    }
   }
   return at;
 }

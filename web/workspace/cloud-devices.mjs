@@ -56,22 +56,45 @@ export async function open(P, url, ready = "window.ready === true", ms = WAIT_MS
  * other request, WebSocket upgrades included, to the sync Worker at `target` (startCloud's url) AS THIS DEVICE: with the
  * device's session cookie (a `name=value` from signIn) and the Worker's own Origin, which it checks. A browser can't
  * hold a `__Host-` cookie on plain http, and two devices must not share one, so each device gets its own origin; its
- * tabs share its session, as on a real device. Resolves to { origin, rewrite(fn), close() }.
+ * tabs share its session, as on a real device. Resolves to { origin, rewrite(fn), session(cookie), close() }.
  */
-export async function deviceOrigin({ target, cookie, pages = {} }) {
+/** …and sockets(how): "open" as they come (at first), "cut" (those open dropped, new ones refused) or "silent" (those open
+ *  kept, nothing carried on them any more, as when a laptop slept through a change of network; new ones as they come);
+ *  upgrades(): how many were asked for so far. */
+/** `files`: a directory (a built site, web/dist) whose files are served too, for a GET of a path that is one of them
+ *  (a folder's index.html for a path ending in "/"); everything else goes to the Worker as before. */
+export async function deviceOrigin({ target, cookie, pages = {}, files = null }) {
   // (a fault hook: rewrite(fn) answers an upstream (path, status) with fn's status instead, e.g. a volume's 404 as 410)
-  let rewrite = null;
+  let rewrite = null, refuse = null;
   const { createServer, request } = await import("node:http");
   const { connect } = await import("node:net");
   const t = new URL(target);
   const headersFor = (req) => {
     const h = { ...req.headers, host: t.host, origin: t.origin, cookie };
+    if (!cookie) delete h.cookie;
     delete h["proxy-connection"];
     return h;
   };
+  const { existsSync, statSync, readFileSync } = await import("node:fs");
+  const { join: pjoin, normalize, extname } = await import("node:path");
+  const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".md": "text/markdown", ".webmanifest": "application/manifest+json" };
+  const fileOf = (pathname) => {
+    if (!files) return null;
+    let rel;
+    try { rel = decodeURIComponent(pathname); } catch { return null; }
+    if (rel.endsWith("/")) rel += "index.html";
+    const at = normalize(pjoin(files, rel));
+    if (!at.startsWith(normalize(files) + "/") || !existsSync(at) || !statSync(at).isFile()) return null;
+    return at;
+  };
   const server = createServer((req, res) => {
-    const page = pages[new URL(req.url, "http://x").pathname];
+    const pathname = new URL(req.url, "http://x").pathname;
+    const page = pages[pathname];
     if (page) return res.writeHead(200, { "content-type": page.type, "cache-control": "no-store" }).end(page.body);
+    const file = req.method === "GET" || req.method === "HEAD" ? fileOf(pathname) : null;
+    if (file) return res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" }).end(req.method === "HEAD" ? undefined : readFileSync(file));
+    // (one that never reaches the Worker)
+    if (refuse?.(req.method, req.url)) { req.resume(); return res.writeHead(503, { "content-type": "application/json" }).end("{}"); }
     const up = request({ host: t.hostname, port: t.port, method: req.method, path: req.url, headers: headersFor(req) }, (r) => {
       const h = { ...r.headers };
       delete h["set-cookie"]; // (the device's session is the proxy's, never the page's)
@@ -81,7 +104,11 @@ export async function deviceOrigin({ target, cookie, pages = {} }) {
     up.on("error", (e) => { if (!res.headersSent) res.writeHead(502); res.end(String(e)); });
     req.pipe(up);
   });
+  let cut = false, upgrades = 0;
+  const live = new Set(), all = new Set();
   server.on("upgrade", (req, socket, head) => {
+    upgrades++;
+    if (cut) return socket.destroy();
     const up = connect(Number(t.port), t.hostname, () => {
       const lines = [`${req.method} ${req.url} HTTP/1.1`, ...Object.entries(headersFor(req)).map(([k, v]) => `${k}: ${v}`), "", ""];
       up.write(lines.join("\r\n"));
@@ -89,7 +116,11 @@ export async function deviceOrigin({ target, cookie, pages = {} }) {
       up.pipe(socket);
       socket.pipe(up);
     });
-    const end = () => { socket.destroy(); up.destroy(); };
+    const end = () => { live.delete(pair); all.delete(pair); socket.destroy(); up.destroy(); };
+    const pair = { end, silent: () => { live.delete(pair); up.unpipe(socket); socket.unpipe(up); up.pause(); socket.pause(); } };
+    live.add(pair);
+    all.add(pair);
+    socket.on("close", end);
     up.on("error", end);
     socket.on("error", end);
   });
@@ -98,6 +129,11 @@ export async function deviceOrigin({ target, cookie, pages = {} }) {
   return {
     origin,
     rewrite: (fn) => { rewrite = fn; },
-    close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(() => r()); }),
+    refuse: (fn) => { refuse = fn; },
+    // (someone else signed in on this device, or nobody (""), from the next request on)
+    session: (c) => { cookie = c; },
+    sockets: (how) => { cut = how === "cut"; if (how !== "open") for (const p of [...live]) how === "cut" ? p.end() : p.silent(); },
+    upgrades: () => upgrades,
+    close: () => new Promise((r) => { for (const p of [...all]) p.end(); server.closeAllConnections?.(); server.close(() => r()); }),
   };
 }

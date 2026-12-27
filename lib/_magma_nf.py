@@ -3,8 +3,8 @@ loaded with the first field."""
 
 import _magma as _m
 import _sage_nf as _snf
-from _magma import (MagmaError, _CYCLO_CLASS_MAX, _Fraction, _MOrder, _global_name, _m_num, _math, _sp,
-                    _type_of, _zz_poly_ring_named)
+from _magma import (MagmaError, _CYCLO_CLASS_MAX, _Fraction, _MOrder, _MOrderField, _cyc_elt, _global_name, _m_num,
+                    _math, _num, _order_coords, _qelt, _rational, _sp, _type_of, _zz_poly_ring_named)
 
 
 class _MNFElt(_snf.NumberFieldElement):
@@ -59,6 +59,7 @@ class _MNumberField(_snf.NumberField_absolute):
         self._zf = [a // g for a in zf] if not over_z else [int(a) for a in self._uf]
         self._quadratic = quadratic
         self._order = None
+        self._fractions = _MOrderField(self)
         self._fring = getattr(f, "_ring", None)  # the defining polynomial's ring
 
     def _fvar(self):
@@ -79,7 +80,11 @@ class _MNumberField(_snf.NumberField_absolute):
         return "%s.1" % v if v is not None else "$.1"
 
     def _magma_gen(self, i):
-        return self.gen()
+        # A linear NumberField has the rational field's generator (see DefiningPolynomial).
+        return _qelt(1) if self.degree() == 1 else self.gen()
+
+    def _magma_contains(self, x):
+        return x in self or _num(_rational(x))
 
     def _magma_degree(self):
         return self.degree()
@@ -98,6 +103,8 @@ class _MNumberField(_snf.NumberField_absolute):
         return _m_num(_sp.PolynomialRing_(_sp.QQ, "x")(self._zf).discriminant())
 
     def _magma_coerce(self, x):
+        if isinstance(x, (_MOrderElt, _MOrderFraction)) and x.parent() is self:
+            return self._from_model(x._c)
         try:
             return self(x)
         except TypeError as e:
@@ -137,6 +144,24 @@ class _MCycField(_MNumberField):
     def __repr__(self):
         return "Cyclotomic Field of order %d and degree %d" % (self._cyclotomic_order, self._n)
 
+    def _magma_contains(self, x):
+        if not _cyc_elt(x) or x in self:
+            return super()._magma_contains(x)
+        # Q(zeta_m) intersects Q(zeta_n) in Q(zeta_g), g = gcd(m,n).
+        # Test the element itself: it must be fixed by every automorphism
+        # zeta_m -> zeta_m^k with k = 1 mod g, even for a proper subfield.
+        K = x.parent()
+        m = K._cyclotomic_order
+        g = _math.gcd(m, self._cyclotomic_order)
+        for k in range(1 + g, m, g):
+            if _math.gcd(k, m) == 1:
+                c = [0] * m
+                for i, a in enumerate(x._c):
+                    c[i * k % m] = a
+                if _snf._reduce(c, K._f) != list(x._c):
+                    return False
+        return True
+
     def _class_admit(self):
         if self._n > _CYCLO_CLASS_MAX:
             raise MagmaError("the class group or units of a cyclotomic field of degree more than %d are not supported yet" % _CYCLO_CLASS_MAX)
@@ -158,4 +183,46 @@ class _MCycField(_MNumberField):
         return super()._magma_coerce(x)
 
 
+class _MOrderFraction(_MNFElt):
+    __slots__ = ()
+
+    def _magma_parent(self):
+        return self._K._fractions
+
+    @property
+    def coords(self):
+        return _order_coords(self, self._K._maximal_order()._integral_basis(), integral=False)
+
+    def __repr__(self):
+        name = _global_name(self._magma_parent()) or _global_name(self._K._maximal_order()) or "$"
+        coords = self.coords
+        integral = all(q.denominator == 1 for q in coords)
+        terms = []
+        for i, q in enumerate(coords):
+            if q:
+                sign = (" - " if terms else "-") if q < 0 else (" + " if terms else "")
+                coeff = "" if integral and abs(q) == 1 else "%d/%d*" % (abs(q.numerator), q.denominator)
+                terms.append("%s%s%s.%d" % (sign, coeff, name, i + 1))
+        return "".join(terms) or "0"
+
+
+class _MOrderElt(_MNFElt):
+    """Keep the order coordinates for Eltseq, the field value for arithmetic."""
+    __slots__ = ()
+
+    @property
+    def coords(self):
+        return _order_coords(self, self._magma_parent()._integral_basis())
+
+    def _magma_parent(self):
+        return self._K._maximal_order()
+
+    def _magma_norm(self):
+        return int(self.norm())
+
+    def __repr__(self):
+        return "[" + ", ".join(str(x) for x in self.coords) + "]"
+
+
 _m._MNFElt, _m._MNumberField, _m._MCycField = _MNFElt, _MNumberField, _MCycField
+_m._MOrderElt, _m._MOrderFraction = _MOrderElt, _MOrderFraction

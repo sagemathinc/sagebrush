@@ -1,4 +1,4 @@
-"""The native kernel: one child process of `sagebrush remote`, holding one
+"""The native kernel: one child process of fd.py's gateway, holding one
 notebook binding's namespace in the box's own CPython (its packages, its
 GPUs), with the Sagebrush engine and Sage syntax (design remote-v1 §4).
 

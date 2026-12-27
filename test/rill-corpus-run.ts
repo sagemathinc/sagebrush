@@ -23,7 +23,52 @@ const CLI = join(__dirname, "..", "src", "cli.js");
 
 export type Outcome = { stdout: string; stderr: string; status: number };
 export type Known = { class: string; reason: string; sha256: string };
-export const REASON_CLASSES = ["not-implemented", "layout-undocumented", "rng-stream", "lapack-rounding", "help-system", "loop-order", "r-inexact", "libm-rounding"];
+export const REASON_CLASSES = ["not-implemented", "layout-undocumented", "rng-stream", "lapack-rounding", "help-system", "loop-order", "r-inexact", "libm-rounding",
+  "own-words", "own-arithmetic", "refused"];
+
+/** The own-arithmetic cases where R's numbers left the doubles' range and ours didn't: R prints NaN, NA or 0 there. */
+export const OUT_OF_RANGE = ["rill-tests/stats/test_3.R#cor-underflow", "rill-tests/stats/test_3.R#cor-matrix-nan-kept"];
+
+const REFUSAL = /^Error: Sagebrush's R doesn't support /m;
+
+/** A printed number, also one %a wrote; NaN for anything else. */
+function printedNumber(token: string): number {
+  const hex = /^(-?)0x1(?:\.([0-9a-f]+))?p([+-]\d+)$/.exec(token);
+  if (!hex) return /^-?\d/.test(token) ? Number(token) : NaN;
+  const m = 1 + (hex[2] ? parseInt(hex[2], 16) / 16 ** hex[2].length : 0);
+  return (hex[1] ? -m : m) * 2 ** Number(hex[3]);
+}
+
+/** Whether a difference is of the kind its class names (functions written from public documentation, rill-tests/basis/):
+ *  own-words: both are errors, or the same value with a warning in other words (or a condition message printed as text);
+ *  own-arithmetic: the numbers agree to 7 digits, or the case is one of OUT_OF_RANGE and R printed NaN, NA or 0;
+ *  refused: ours is Rill's refusal.  Returns what is wrong, or null; another class isn't looked at. */
+export function outsideClass(cls: string, key: string, src: string, got: Outcome, want: Outcome): string | null {
+  const refusal = got.status === 1 && REFUSAL.test(got.stderr);
+  if (cls === "refused") return refusal ? null : "ours is no refusal";
+  if (cls !== "own-words" && cls !== "own-arithmetic") return null;
+  if (refusal) return "ours is a refusal";
+  if (got.status !== want.status) return "only one of the two is an error";
+  if (cls === "own-words") {
+    if (got.status !== 0) return got.stdout === want.stdout && /^Error/m.test(got.stderr) && /^Error/m.test(want.stderr) ? null : "not two errors after the same output";
+    if (got.stdout === want.stdout) return /^Warning/m.test(got.stderr) && /^Warning/m.test(want.stderr) ? null : "not two warnings";
+    const a = got.stdout.split("\n"), b = want.stdout.split("\n");
+    const text = (line: string) => line !== "" && !/\d/.test(line.replace(/^\[1\] /, ""));
+    return src.includes("conditionMessage(") && got.stderr === want.stderr && a.length === b.length && a.every((l, i) => l === b[i] || (text(l) && text(b[i])))
+      ? null : "the values differ";
+  }
+  const outside = OUT_OF_RANGE.includes(key);
+  if (got.stderr !== want.stderr && !outside) return "the warnings differ";
+  const a = got.stdout.replaceAll('"', "").split(/\s+/), b = want.stdout.replaceAll('"', "").split(/\s+/);
+  if (a.length !== b.length) return "the shapes differ";
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === b[i]) continue;
+    const x = printedNumber(a[i]), y = printedNumber(b[i]);
+    if (outside && Number.isFinite(x) && ["NaN", "NA", "0"].includes(b[i])) continue;
+    if (!(Math.abs(x - y) <= 5e-8 * Math.abs(y))) return `${a[i]} isn't ${b[i]} to 7 digits`;
+  }
+  return null;
+}
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 export const outcomeHash = (o: Outcome) => sha(JSON.stringify({ stdout: o.stdout, stderr: o.stderr, status: o.status }));
@@ -100,8 +145,35 @@ export function checkScopeAndKnown() {
     assert.ok(REASON_CLASSES.includes(k.class), `KNOWN.json: ${key}: unknown class ${k.class}`);
     assert.ok(k.reason && k.reason.length <= 200, `KNOWN.json: ${key}: a reason of one line`);
     assert.match(k.sha256, /^[0-9a-f]{64}$/, `KNOWN.json: ${key}: sha256`);
+    if (k.class === "own-arithmetic" && OUT_OF_RANGE.includes(key)) assert.match(k.reason, /range/, `KNOWN.json: ${key}: names the numbers that left the doubles' range`);
     if (k.class === "not-implemented") assert.match(k.reason, /\bA\d\.\d[a-z]?\b|\bA[2-5]\b|\b[BCD]\b/, `KNOWN.json: ${key}: a not-implemented entry names the PR that implements it`);
   }
+}
+
+/** outsideClass on made-up outcomes: a wrong value never passes as one of the classes. */
+export function checkClasses() {
+  const o = (stdout: string, stderr = "", status = 0): Outcome => ({ stdout, stderr, status });
+  const no = "Error: Sagebrush's R doesn't support this yet\n", range = OUT_OF_RANGE[0];
+  const ok = (cls: string, got: Outcome, want: Outcome, key = "k", src = "f(x)") => assert.equal(outsideClass(cls, key, src, got, want), null);
+  const bad = (cls: string, got: Outcome, want: Outcome, key = "k", src = "f(x)") => assert.notEqual(outsideClass(cls, key, src, got, want), null);
+  ok("own-words", o("", "Error in f(x) : ours\n", 1), o("", "Error in g(x) : theirs\n", 1));
+  ok("own-words", o("[1] NA\n", "Warning message:\nours\n"), o("[1] NA\n", "Warning message:\ntheirs\n"));
+  ok("own-words", o("[1] 9\nours \n"), o("[1] 9\ntheirs \n"), "k", "conditionMessage(e)");
+  bad("own-words", o("[1] 9\nours \n"), o("[1] 9\ntheirs \n"));
+  bad("own-words", o("[1] 8\nours \n"), o("[1] 9\ntheirs \n"), "k", "conditionMessage(e)");
+  bad("own-words", o("[1] 1\n", "Warning message:\nours\n"), o("[1] 2\n", "Warning message:\ntheirs\n"));
+  bad("own-words", o("[1] 1\n"), o("", "Error in g(x) : theirs\n", 1));
+  bad("own-words", o("", no, 1), o("", "Error in g(x) : theirs\n", 1));
+  ok("own-arithmetic", o('[1] "0.45999999999999996"\n'), o('[1] "0.46000000000000002"\n'));
+  ok("own-arithmetic", o("-0x1.ddd5d400849e7p-1\n"), o("-0x1.ddd5d400849e8p-1\n"));
+  bad("own-arithmetic", o("[1] 3.59375\n"), o("[1] 4.0625\n"));
+  bad("own-arithmetic", o("[1] 1\n"), o("[1] NaN\n"));
+  bad("own-arithmetic", o("[1] 1 2\n"), o("[1] 1\n"));
+  ok("own-arithmetic", o("[1] 1\n"), o("[1] NaN\n"), range);
+  bad("own-arithmetic", o("[1] 1\n"), o("[1] 0.5\n"), range);
+  bad("own-arithmetic", o("[1] NaN\n"), o("[1] 0.5\n"), range);
+  ok("refused", o("", no, 1), o("[1] 1\n"));
+  bad("refused", o("[1] 2\n"), o("[1] 1\n"));
 }
 
 /** Partition n: every scoped file of it, exact or KNOWN both ways; returns the wall time in ms. */
@@ -125,7 +197,9 @@ export function checkPartition(n: number): number {
       const exact = g.stdout === w.stdout && g.stderr === w.stderr && g.status === w.status;
       const entry = k[key];
       if (entry) {
+        const outside = exact ? null : outsideClass(entry.class, key, src, g, w);
         if (exact) problems.push(`${key}: now exact; remove it from KNOWN.json`);
+        else if (outside) problems.push(`${key}: not ${entry.class}: ${outside}`);
         else if (outcomeHash(g) !== entry.sha256) {
           if (update) {
             entry.sha256 = outcomeHash(g);

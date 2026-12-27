@@ -37,6 +37,9 @@ const MESSAGES: Record<string, (name: string) => string> = {
   command: (n) => `\\${n} is not supported by the preview (it shows as a grey \\${n} chip)`,
   environment: (n) => `the ${n} environment is not supported by the preview (its content is shown in a plain box)`,
   "not-rendered": (n) => `${n} is not drawn by the preview (a placeholder is shown instead)`,
+  // Both warnings leave the basic box visible.
+  "unsupported-option": (n) => "The preview draws the box without " + n,
+  "unsupported-library": (n) => MESSAGES["unsupported-option"]("\\" + n),
   // (packages and misspelt commands: the source's own marks too, diags.ts)
   ...SOURCE_MESSAGES,
   // (Codex W01: results whose run imported a file of the .tex's folder since changed or gone: not used)

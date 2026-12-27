@@ -36,20 +36,18 @@ export const SENSITIVE: readonly SensitiveAction[] = Object.freeze([
   { id: "fleet.host_grant", methods: ["POST"], path: /^\/api\/fleet\/v1\/hosts\/[^/]+\/grants$/, example: "/api/fleet/v1/hosts/h1/grants" },
   { id: "fleet.pair_approve", methods: ["POST"], path: /^\/api\/fleet\/v1\/pairings\/approve$/, example: "/api/fleet/v1/pairings/approve" },
   { id: "e2e.volume_key_put", methods: ["PUT"], path: /^\/api\/sync\/v1\/e2e\/volume-key\/[^/]+$/, example: "/api/sync/v1/e2e/volume-key/v1" },
+  { id: "e2e.cli_code", methods: ["POST"], path: /^\/api\/sync\/v1\/e2e\/enroll-cli$/, example: "/api/sync/v1/e2e/enroll-cli" },
   { id: "sync.delete", methods: ["POST"], path: /^\/api\/sync\/v1\/delete$/, example: "/api/sync/v1/delete", names_account: true },
-  { id: "sync.grant_make", methods: ["POST"], path: /^\/api\/sync\/v1\/grants$/, example: "/api/sync/v1/grants", names_account: true },
-  // (a new token for a grant; revoking one only takes access away, and never waits for a sign-in)
-  { id: "sync.grant_rotate", methods: ["POST"], path: /^\/api\/sync\/v1\/grants\/[^/]+\/rotate$/, example: "/api/sync/v1/grants/abcdefghijkl/rotate", names_account: true },
   { id: "share.delete_everything", methods: ["POST"], path: /^\/api\/share\/delete-everything$/, example: "/api/share/delete-everything", names_account: true },
   { id: "admin.grants", methods: "*", path: /^\/api\/admin\/grants(\/|$)/, example: "/api/admin/grants", max_age_ms: ADMIN_MAX_AGE_MS },
   { id: "admin.classes", methods: "*", path: /^\/api\/admin\/classes(\/|$)/, example: "/api/admin/classes", max_age_ms: ADMIN_MAX_AGE_MS },
   { id: "admin.lti", methods: ["POST"], path: /^\/admin\/lti(\/|$)/, example: "/admin/lti/codes", max_age_ms: ADMIN_MAX_AGE_MS },
 ]);
 
-/** Adding a device to the account's encrypted sync. Its path takes every entry of the key chain, and only an add needs a
- * recent sign-in (removing a lost device never waits for one), so it isn't in SENSITIVE: the chain's store says which
- * entry is an add, once it has verified it (web/sync/e2e-chain.ts), and the route answers with this action's refusal. */
-export const E2E_DEVICE_ADD: SensitiveAction = Object.freeze({ id: "e2e.device_add", methods: ["POST"], path: /^\/api\/sync\/v1\/e2e\/chain$/, example: "/api/sync/v1/e2e/chain" });
+/** Beginning the key chain of the account's encrypted sync, or changing its devices or recovery code. Its path takes every
+ * entry of the chain, and not every one needs a recent sign-in, so it isn't in SENSITIVE: the chain's store says which
+ * entry does, once it has verified it (web/sync/e2e-chain.ts), and the route answers with this action's refusal. */
+export const E2E_CHAIN_CHANGE: SensitiveAction = Object.freeze({ id: "e2e.chain_change", methods: ["POST"], path: /^\/api\/sync\/v1\/e2e\/chain$/, example: "/api/sync/v1/e2e/chain" });
 
 /** The sensitive action a request is, or null. */
 export const sensitiveAction = (method: string, pathname: string): SensitiveAction | null =>

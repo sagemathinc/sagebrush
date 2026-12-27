@@ -113,3 +113,4 @@ append a+ utf-8, a missing file: 'one\r' + 9000 x + '\r\n', readlines(1024), tru
 append a+ utf-8, a missing file: 'a\r\nb\r' + 9000 x + '\n', read(4), seek(tell()), readline(), truncate(): keeps at least CPython's bytes (True, True)
 append a+ utf-8, a missing file: 'é\r' * 12000, readlines(), seek(0), read(9999), truncate(): keeps at least CPython's bytes (True, True)
 append a+ utf-8, a missing file: 'ab\r' + 'é' * 5000 + '\n', read(3), truncate(): keeps at least CPython's bytes (True, True)
+append ab, buffering=0: seek(1), write(b''), truncate(), write(b'z') ((0, 1, 1, 1, 2), b'xz')

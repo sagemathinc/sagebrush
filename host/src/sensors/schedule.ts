@@ -84,7 +84,7 @@ const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2
 export function describeSchedule(s: Schedule): string {
   const on = "days" in s && s.days ? ` on ${s.days.map((x) => DAY[x]).join(", ")}` : "";
   if (s.kind === "interval") {
-    const every = s.minutes % 60 === 0 ? (s.minutes === 60 ? "hour" : `${s.minutes / 60} hours`) : `${s.minutes} minutes`;
+    const every = s.minutes % 60 === 0 ? (s.minutes === 60 ? "hour" : `${s.minutes / 60} hours`) : s.minutes === 1 ? "minute" : `${s.minutes} minutes`;
     return `every ${every}${s.window ? ` between ${s.window.start} and ${s.window.end}` : ""}${on}${s.window || s.days ? ` (${s.timezone ?? "UTC"})` : ""}`;
   }
   if (s.kind === "daily") return `daily at ${s.times.join(", ")}${on} (${s.timezone})`;
@@ -129,6 +129,12 @@ function dayFrom(t: number, tz: string, k: number) {
   return { y: noon.getUTCFullYear(), mo: noon.getUTCMonth() + 1, d: noon.getUTCDate(), wd: noon.getUTCDay() };
 }
 
+/** The run after `t` of a script's or a prompt's schedule, at least its kind's minimum after `slot`, the last time of a
+ *  schedule of its that came (none: it never ran): what the host runs by, and what the page says before the person
+ *  approves it. (A schedule's own times can fall closer than that, on either side of a clock change or a day's end; and a
+ *  new version's to the last run of the one before.) */
+export const nextAllowed = (x: { kind: "script" | "prompt"; schedule: Schedule }, slot: number | undefined, t: number): number | null =>
+  nextRun(x.schedule, Number.isFinite(slot) ? Math.max(t, slot! + (x.kind === "prompt" ? MIN_MINUTES : MIN_SCRIPT_MINUTES) * 60_000 - 1) : t);
 /** The first run strictly after `after` (ms), or null if none within 13 months. */
 export function nextRun(s: Schedule, after: number): number | null {
   if (s.kind === "interval" && !s.window && !s.days) { const step = s.minutes * 60_000; return (Math.floor(after / step) + 1) * step; }
