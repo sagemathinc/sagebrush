@@ -357,7 +357,7 @@ sudo systemctl start sagebrush
   ```
 
   A backup on this machine is lost with this machine: copy its folder, `<id>`, to another one.
-- `backup` refuses while the server runs. It also refuses if `check` reports a problem it would copy: an unfinished restore, an object the server refused, or a disk-state record that isn't "clean" (see "After a disk error").
+- `backup` refuses while the server runs. It also refuses if `check` reports a problem it would copy: an unfinished restore, an object the server refused, a file store that isn't complete, or a disk-state record that isn't "clean" (see "After a disk error").
 - Each backup is `<id>/backup.tar.age`, then `<id>/COMPLETE.json`, which is written last. An upload that didn't finish has no `COMPLETE.json` and is never restored.
 
 ### Restoring
@@ -450,6 +450,22 @@ What you get is the files as they were backed up (`MANIFEST.json` lists each wit
 ### Practise
 
 Restore your latest backup into a scratch directory now and then, and run `check` on it. A backup you have never restored is a hope, not a backup.
+
+### When files are gone and there is no backup
+
+`serve` and `backup` refuse a site whose database lists files when its file store has none of them, and `check` counts those that are missing. First look for them: is the disk with `/var/lib/sagebrush/site/bucket` mounted, was the folder moved, is there a backup? If they are gone for good, one command lets the site go on without them:
+
+```sh
+sudo systemctl stop sagebrush
+sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server forget-files --data /var/lib/sagebrush/site
+```
+
+It changes nothing yet: it says how many files are gone. Run it again with that number, for example `--count 3`, and it takes those files out of the site's lists. Then start the server again.
+
+- No file is removed, and everything that is still there stays. The links to what is gone stop working. People can share it again.
+- It first copies the database beside itself, as `data/share.sqlite.before-…` (and `bucket/index.sqlite.before-…`, if that changes too). Delete these copies when all is well: people you delete later are still in them.
+- If the store has files but its index is gone, nobody can say which file is which. The command then asks you to move the `bucket` folder out of the site's directory. Keep it.
+- It needs a disk-state record that says "clean", as `backup` does.
 
 ## 13. After a disk error
 

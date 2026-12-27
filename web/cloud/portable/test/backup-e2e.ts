@@ -535,6 +535,92 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
   ok(z.status === 0, `…and the same restore again succeeds (${z.stderr.trim().slice(0, 200)})`);
 }
 
+// ---- the site's files are the ones its database lists, or it is neither served nor backed up
+{
+  const { PortableDiskBucket } = await import("../r2-disk.ts");
+  const bucket = join(site, "bucket"), aside = join(root, "bucket-aside"), other = join(root, "backups-files");
+  const files = () => (existsSync(bucket) ? readdirSync(join(bucket, "data")).sort().join() : "no folder");
+  const checked = () => run(["check", "--data", site]).stdout.split("\n").filter((l) => /files? the site's database lists|doesn't name|another size|has its size/.test(l)).join(" / ");
+  const db = new Database(join(site, "data", "share.sqlite"));
+  const list = (n: number) => db.run("INSERT INTO holdings (account_id, sha256, size, key, created) VALUES ('a', ?, 1, ?, 1)", [`h${n}`, `a/x/${n}`]);
+  const b = new PortableDiskBucket(bucket);
+  for (const n of [1, 2]) { await b.put(`a/x/${n}`, "x"); list(n); }
+  b.close();
+  const copyNames = () => [join(site, "data"), bucket].flatMap((d) => readdirSync(d).filter((f) => f.includes(".before-")).map((f) => join(d, f)));
+  const whole = checked();
+  list(3);
+  const cut = readdirSync(join(bucket, "data")).filter((f) => lstatSync(join(bucket, "data", f)).size === 1).map((f) => join(bucket, "data", f))[0];
+  writeFileSync(cut, "");
+  writeFileSync(join(bucket, "data", "0".repeat(32)), "x");
+  const some = checked();
+  db.run("DELETE FROM holdings WHERE sha256 = 'h3'");
+  unlinkSync(join(bucket, "data", "0".repeat(32)));
+  writeFileSync(cut, "x");
+  ok(/^ok .*\(2\) \/ ok .*\(\d+\)$/.test(whole) && /^FAIL 1 of the 3 files.* \/ FAIL 1 of the \d+ files .*another size.* \/ note 1 file\(s\) in .*doesn't name/.test(some), `check counts the files listed that aren't there, those of another size, and those that nothing names (${whole}; ${some})`);
+  // (another store in its place: none at all, or one never used)
+  cpSync(bucket, aside, { recursive: true });
+  const said: string[] = [];
+  for (const make of [() => {}, () => new PortableDiskBucket(bucket).close()]) {
+    rmSync(bucket, { recursive: true });
+    make();
+    const before = files(), c = checked(), v = await serve(site);
+    await v.stop();
+    const k = run(["backup", "--data", site, "--to", other]);
+    const none = /none of the 2 files the site's database lists/;
+    said.push(`${/^FAIL/.test(c) && none.test(c)} ${!/Serving/.test(v.log()) && none.test(v.log())} ${k.status !== 0 && none.test(k.stderr) && !existsSync(other)} ${files() === before}`);
+    if (!existsSync(bucket)) mkdirSync(bucket);
+  }
+  rmSync(bucket, { recursive: true });
+  cpSync(aside, bucket, { recursive: true });
+  ok(said.every((x) => x === "true true true true"), `a site without the files it lists: check fails, serve and backup refuse, and nothing is made (${said})`);
+  // (the way out without a backup: only with the number of files that are gone, and only their rows go.  h1 stays, h2's
+  // file is gone; of the versions, one lost its list and has a file left, one lost both)
+  {
+    const at = (key: string) => { const i = new Database(join(bucket, "index.sqlite"), { readonly: true }); const r = i.query("SELECT id FROM objects WHERE key = ?").get(new TextEncoder().encode(key)) as { id: string } | null; i.close(); return r && join(bucket, "data", r.id); };
+    const forget = (...a: string[]) => run(["forget-files", "--data", site, ...a]);
+    const rows = () => [(db.query("SELECT sha256 FROM holdings WHERE account_id = 'a' ORDER BY 1").all() as { sha256: string }[]).map((r) => r.sha256), (db.query("SELECT hash FROM versions ORDER BY 1").all() as { hash: string }[]).map((r) => r.hash), (db.query("SELECT version FROM version_blobs ORDER BY 1").all() as { version: string }[]).map((r) => r.version)].join(" ");
+    const none = forget();
+    for (const [v, h] of [["v1", "h1"], ["v2", "h2"]]) {
+      db.run("INSERT INTO versions (hash, collection, owner, created, size, manifest_key, manifest_bytes) VALUES (?, 'c', 'a', 1, 1, ?, 1)", [v, `a/m/${v}`]);
+      db.run("INSERT INTO version_blobs VALUES (?, ?)", [v, h]);
+    }
+    unlinkSync(at("a/x/2")!);
+    const before = [rows(), files()].join("|"), asked = forget(), wrong = forget("--count", "7"), same = [rows(), files()].join("|") === before;
+    const done = forget("--count", "2"), copy = readdirSync(join(site, "data")).filter((f) => /^share\.sqlite\.before-\d{8}T\d{9}Z$/.test(f));
+    const c = copy.length === 1 ? new Database(join(site, "data", copy[0]), { readonly: true }) : null, had = c && (c.query("SELECT count(*) AS n FROM holdings WHERE account_id = 'a'").get() as { n: number }).n;
+    c?.close();
+    ok(none.status === 0 && /No file is missing/.test(none.stdout) && asked.status !== 0 && /2 file\(s\).*are gone[^]*--count 2$/m.test(asked.stderr) && wrong.status !== 0 && /not 7: nothing was changed/.test(wrong.stderr) && same, `forget-files says how many files are gone, and changes nothing without that number (${none.stdout.trim()}; ${asked.stderr.trim()}; ${wrong.stderr.trim()}; ${same})`);
+    ok(done.status === 0 && /1 more version/.test(done.stdout) && rows() === "h1 v1 v1" && files() === before.split("|")[1] && !at("a/x/2") && !!at("a/x/1") && had === 2 && (lstatSync(join(site, "data", copy[0])).mode & 0o777) === 0o600, `with it, only the rows of what is gone go: a version with a file left stays, every file stays, and a copy is kept (${done.status} ${done.stdout.trim()} ${done.stderr.trim()}; ${rows()}; ${had})`);
+    const s1 = await serve(site);
+    await s1.stop();
+    // (all of them gone, with the folder: refused, the step taken, served)
+    rmSync(bucket, { recursive: true });
+    const refused = await serve(site);
+    await refused.stop();
+    const all = Number(forget().stderr.match(/--count (\d+)$/m)?.[1]), step = forget("--count", String(all));
+    const s2 = await serve(site);
+    await s2.stop();
+    const saved = run(["backup", "--data", site, "--to", join(root, "backups-after")]);
+    ok(/Serving/.test(s1.log()) && !/Serving/.test(refused.log()) && all === 2 && step.status === 0 && /Serving/.test(s2.log()) && saved.status === 0, `after it the site is served and backed up again, also when every file is gone (${all}; ${step.stderr.trim()}; ${saved.stderr.trim()}; ${s2.log().slice(-200)})`);
+    // (files whose index is gone: nobody can say what they are)
+    rmSync(bucket, { recursive: true });
+    cpSync(aside, bucket, { recursive: true });
+    list(1);
+    for (const x of ["", "-wal", "-shm"]) rmSync(join(bucket, "index.sqlite") + x, { force: true });
+    const f0 = files(), lostIndex = forget();
+    ok(lostIndex.status !== 0 && /no index that says what they are. Move that folder out/.test(lostIndex.stderr) && files() === f0, `with files and no index it asks for the folder to be moved away (${lostIndex.stderr.trim()})`);
+    rmSync(bucket, { recursive: true });
+    cpSync(aside, bucket, { recursive: true });
+    list(2);
+    for (const x of copyNames()) unlinkSync(x);
+  }
+  const back = await serve(site);
+  await back.stop();
+  ok(/Serving/.test(back.log()), "with its files again it serves");
+  for (const x of ["holdings", "versions", "version_blobs"]) db.run(`DELETE FROM ${x}`);
+  db.close();
+}
+
 // ---- S3: SeaweedFS on loopback, labelled a drill
 {
   const { startTestS3 } = await import("./s3-server.ts");

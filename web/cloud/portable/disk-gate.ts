@@ -531,8 +531,14 @@ export function halfMade(f: string, e: unknown): boolean {
   return journal.length >= 28 && journal.subarray(0, 8).toString("hex") === "d9d505f920a163d7" && journal.readUInt32BE(16) === 0;
 }
 
+/** Whether a database file is empty with its log still beside it: SQLite, asked anything of it, would remove the log */
+export function onlyItsLog(f: string): boolean {
+  return statSync(f).size === 0 && existsSync(`${f}-wal`) && statSync(`${f}-wal`).size > 0;
+}
+
 /** `read` of a database opened read-only; one that is half made is first taken back by SQLite to before its first write */
 function readDatabase<T>(f: string, read: (d: Database) => T): T {
+  if (onlyItsLog(f)) throw new Error("the file is empty, with its log still beside it");
   const once = () => {
     const d = new Database(f, { readonly: true });
     try {
@@ -557,22 +563,38 @@ function readDatabase<T>(f: string, read: (d: Database) => T): T {
   }
 }
 
-/** What is wrong with a disk bucket's index before it is opened; null: nothing.  Its table of files is made before the
- * first file, so files without that table aren't a new bucket's.  Nothing is written.  `read` false: no database is read */
+/** The files of a disk bucket's own in its data folder (r2-disk.ts names them so) */
+export function bucketFiles(data: string): string[] {
+  return existsSync(data) ? readdirSync(data, { withFileTypes: true }).filter((e) => e.isFile() && /^[0-9a-f]{32}$/.test(e.name)).map((e) => e.name) : [];
+}
+
+/** What is wrong with a disk bucket before it is opened; null: nothing.  Its table of files is made before the first file,
+ * so files without that table aren't a new bucket's; and a file is there before its row, and goes after it, so a table
+ * with not one of its files there isn't this folder's.  Nothing is written.  `read` false: no database is read */
 export function indexLost(bucket: string, read = true): string | null {
   const data = join(bucket, "data"), index = join(bucket, "index.sqlite");
-  const there = existsSync(index);
-  if (!existsSync(data) || (there && (!read || hasObjects(index)))) return null;
-  const n = readdirSync(data).filter((f) => /^[0-9a-f]{32}$/.test(f)).length;
+  const there = existsSync(index), rows = there && read ? rowsThere(index, data) : null;
+  if (rows === "no file") return `${data}: none of the files its index lists is there`;
+  if (rows || (there && !read)) return null;
+  const n = bucketFiles(data).length;
   return n ? `${index}: ${there ? "without its table of files" : "missing"}, with ${n} of its files still there` : null;
 }
 
-function hasObjects(index: string): boolean {
+/** Of a bucket's index: null without its table of files; else whether the table has rows and the data folder none of them
+ * (it looks no further than the first file that is there) */
+function rowsThere(index: string, data: string): "good" | "no file" | null {
+  if (onlyItsLog(index)) return null;
   const d = new Database(index, { readonly: true });
   try {
-    return !!d.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'objects'").get();
+    if (!d.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'objects'").get()) return null;
+    let any = false;
+    for (const r of d.query("SELECT id FROM objects").iterate() as Iterable<{ id: string }>) {
+      if (existsSync(join(data, r.id))) return "good";
+      any = true;
+    }
+    return any ? "no file" : "good";
   } catch (e) {
-    if (halfMade(index, e)) return false;
+    if (halfMade(index, e)) return null;
     throw e;
   } finally {
     d.close();
@@ -608,6 +630,8 @@ export function integrityCheck(dirs: string[], buckets: string[], say: (line: st
         if (lost) problems.push(lost);
         continue;
       }
+      // (named above)
+      if (onlyItsLog(idx)) continue;
       const d = new Database(idx, { readonly: true });
       try {
         // (killed before its index had anything in it: a bucket never used, if its folder for files, made first, is there and empty)

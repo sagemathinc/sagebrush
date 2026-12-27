@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { BackupError, encrypt, newId, sealRecord, type BackupRecord, type BackupSource } from "./archive.ts";
 import { restoreMarkers } from "./markers.ts";
 import { openDatabase, readRecord } from "../disk-gate.ts";
+import { storeLost } from "../store-check.ts";
 import type { Store } from "./store.ts";
 import { END, header, padding, tarSize, type TarEntry } from "./tar.ts";
 
@@ -180,6 +181,9 @@ export async function runBackup(dir: string, opts: { recipient: string; macKey: 
   let migrations: string[] = [];
   const share = join(dir, "data", "share.sqlite");
   if (!existsSync(share)) throw new BackupError("no database here yet (data/share.sqlite): nothing to back up");
+  // (a copy without the site's files would pass for a whole one)
+  const lost = storeLost(share, join(dir, "bucket"));
+  if (lost) throw new BackupError(`${lost}: a backup would be without them`);
   const databases = checkpointAll(dir);
   {
     const db = new Database(share, { readonly: true });
