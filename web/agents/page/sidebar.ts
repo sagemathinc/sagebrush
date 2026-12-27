@@ -18,13 +18,14 @@ import { uiNext } from "./ui-flag";
 import { agoNode } from "./questions";
 import { SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
 import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
+import { arranged, byActivity, onAgentOrder, orderOf, type Place, place } from "./agent-order";
 import { listedIn, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
 import { hasOpenModel, openModelSettings } from "./open-models";
 import { openProjectPage } from "./project-page";
 import { againAt, END_SHORT } from "../../workspace/agent-chat/turn-end";
 import { activity, coordinatorOf, localActivity, stoppedHere, stopWords } from "./project-who";
-import { moveTo, projectMenu, projectWindow, retitled } from "./projects";
+import { moveTo, projectMenu, projectWindow, retitled, sectionMenu } from "./projects";
 import { nameNews } from "../../workspace/agent-name";
 import { whoWords } from "../dialog-head";
 import { aboutChat } from "./chat-about";
@@ -64,6 +65,7 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
   }
   for (const m of hooks.sideMenuItems) if (!!m.host === host && (m.shows?.(t) ?? true)) item(m.label, () => m.run(t));
   if (uiNext()) item(host ? "Name and project…" : "Project…", () => projectWindow(t.id));
+  if (uiNext()) for (const [label, up] of [["Move up", true], ["Move down", false]] as const) if (beside(t.id, up)) item(label, () => { const to = beside(t.id, up); if (to) { place(to.part, to.ids, t.id, to.place); focusRow(t.id); } });
   item("Delete", () => { if (host) hostAgents?.remove(t.id); else void deleteThread(t); }, true);
   const r = at.getBoundingClientRect();
   if (!uiNext()) Object.assign(menu.style, { left: `${Math.round(r.left)}px`, top: `${Math.round(r.bottom + 4)}px` });
@@ -90,19 +92,6 @@ export function menuKeys(menu: HTMLElement, back: () => void) {
       bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus();
     }
   });
-}
-/** A long press (a touch held still for half a second) on `el`: `f` at the touch's place, its click then swallowed. */
-function longPress(el: HTMLElement, f: (x: number, y: number) => void) {
-  let timer = 0, x0 = 0, y0 = 0, fired = false;
-  el.addEventListener("pointerdown", (e) => {
-    if (e.pointerType !== "touch") return;
-    fired = false; x0 = e.clientX; y0 = e.clientY; clearTimeout(timer);
-    timer = window.setTimeout(() => { fired = true; f(x0, y0); }, 550);
-  });
-  const stop = () => clearTimeout(timer);
-  el.addEventListener("pointermove", (e) => { if (Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stop(); });
-  el.addEventListener("pointerup", stop); el.addEventListener("pointercancel", stop);
-  el.addEventListener("click", (e) => { if (fired) { fired = false; e.preventDefault(); e.stopPropagation(); } }, true);
 }
 /** The keyboard on a chat's row, as the list is drawn now. */
 const focusRow = (id: string) => document.querySelector<HTMLElement>(`#threads .thread[data-thread="${CSS.escape(id)}"]`)?.focus();
@@ -248,8 +237,14 @@ function projectsNow(hosts: { name: string; chats: OnHost[] }[]) {
   const its = new Map<string, { t: Thread; on?: OnHost; at: string; last: number }[]>(), add = (id: string | undefined, x: { t: Thread; on?: OnHost; at: string; last: number }) => { if (id) its.set(id, [...(its.get(id) ?? []), x]); };
   for (const h of hosts) for (const c of h.chats) add(listedIn(c.tags), { t: asThread(c), on: c, at: h.name, last: c.updated });
   for (const t of state.threads) add(listedHere(t), { t, at: "this browser", last: lastIn(t) });
-  return projectNames().filter((p) => !p.gone || its.has(p.id)).map((p) => ({ id: p.id, name: p.name, its: (its.get(p.id) ?? []).sort((a, b) => Number(!!b.t.pinned) - Number(!!a.t.pinned) || (b.last === a.last ? 0 : b.last - a.last)) }));
+  return projectNames().filter((p) => !p.gone || its.has(p.id)).map((p) => ({ id: p.id, name: p.name, its: arranged(`project:${p.id}`, (its.get(p.id) ?? []).sort((a, b) => Number(!!b.t.pinned) - Number(!!a.t.pinned) || (b.last === a.last ? 0 : b.last - a.last)), (x) => (x.on ? { id: x.on.id, pinned: x.on.pinned, created: x.on.created } : madeHere(x.t))) }));
 }
+/** One of this browser's own chats, among others: it's as old as its first message. */
+const madeHere = (t: Thread) => ({ id: t.id, pinned: t.pinned, created: t.entries.map((e) => (e as { time?: number }).time).find((x) => x) ?? Infinity });
+/** A computer's chats that are in no project. */
+const onlyOn = <C extends OnHost>(h: { id: string; chats: C[] }) => arranged(`host:${h.id}`, h.chats.filter((c) => !listedIn(c.tags)), (c) => c);
+/** This browser's own, in no project: the latest made first. */
+const ownNow = (chats: Thread[]) => arranged("browser", [...chats].reverse().filter((t) => !listedHere(t)), (t) => ({ id: t.id, pinned: t.pinned, created: state.threads.indexOf(t) }));
 /** A chat with nothing in it: no message, nothing typed for it or attached, no file open beside it, and neither named nor
  *  pinned. It isn't listed (the next UI) but as the one shown; it's kept as it is. */
 const nothingIn = (t: Thread) => !t.entries.length && t.title === UNTITLED && !t.named && !t.pinned && !t.artifacts.length && !isRunning(t) && !hasDraft(t.id) && !filesOnWay(t.id, (c) => c);
@@ -268,8 +263,9 @@ let asksDrawn = "", overUntil = 0, overTimer = 0;
 /** The chats as the list last had them, each with whether it's pinned: while the mouse is over it they keep that order. */
 let order = new Map<string, number>();
 const placeOf = (t: { id: string; pinned?: boolean }) => t.id + (t.pinned ? " pinned" : "");
-function calm<T extends { id: string; pinned?: boolean }>(l: T[]): T[] {
-  if (Date.now() >= overUntil || !l.every((t) => order.has(placeOf(t)))) return l;
+/** (Not of a part the person sorted: nothing but their own hand moves anything there.) */
+function calm<T extends { id: string; pinned?: boolean }>(part: string, l: T[]): T[] {
+  if (orderOf(part) || Date.now() >= overUntil || !l.every((t) => order.has(placeOf(t)))) return l;
   return [...l].sort((a, b) => order.get(placeOf(a))! - order.get(placeOf(b))!);
 }
 /** The mouse goes over the list: what would move its rows under it waits until it's gone, or still for a moment. */
@@ -288,7 +284,7 @@ export function renderSidebar() {
   if (sidebarPressed || dragged || still) { sidebarPending = true; return; }
   const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
   const hosts = hostAgents?.hosts() ?? [], groups = projectsNow(hosts), leads = new Map(groups.map((g) => { const c = coordinatorOf(g.id); return [g.id, c?.here && c.chat]; }));
-  const own = [...chats].reverse().filter((t) => !listedHere(t)), shown = [own.filter((t) => t.pinned), own.filter((t) => !t.pinned), ...hosts.map((h) => h.chats.filter((c) => !listedIn(c.tags))), ...groups.map((g) => g.its.map((x) => x.t))].map((l) => calm<{ id: string; pinned?: boolean }>(l).map((t) => t.id));
+  const all = ownNow(chats), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned), parts: [string, { id: string; pinned?: boolean }[]][] = [["browser", pinned], ["browser", rest], ...hosts.map((h): [string, OnHost[]] => [`host:${h.id}`, onlyOn(h)]), ...groups.map((g): [string, Thread[]] => [`project:${g.id}`, g.its.map((x) => x.t)])], shown = parts.map(([part, l]) => [calm(part, l).map((t) => t.id), !!orderOf(part)]);
   const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t), !isRunning(t) && stoppedHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
   if (key === sidebarKey) return;
   sidebarKey = key;
@@ -300,9 +296,8 @@ export function renderSidebar() {
   const y = list.scrollTop, first = y > 0 ? [...list.querySelectorAll<HTMLElement>(".thread[data-thread]")].find((r) => inSight(r, list)) : null, was = first?.getBoundingClientRect().top ?? 0;
   list.innerHTML = "";
   // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
-  const all = [...chats].reverse().filter((t) => !listedHere(t)), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
   const group = (name: string) => list.append(Object.assign(document.createElement("div"), { className: "tgroup", textContent: name }));
-  const mine = () => { if (pinned.length) { group("Pinned"); calm(pinned).forEach((t) => row(t)); group("Recent"); } calm(rest).forEach((t) => row(t)); };
+  const mine = () => { if (pinned.length) { group("Pinned"); calm("browser", pinned).forEach((t) => row(t)); group("Recent"); } calm("browser", rest).forEach((t) => row(t)); };
   // (the next UI, with projects or paired hosts: a section for each project, for each host with its chats that are in none,
   //  then this browser's own; each folds to its heading, and a heading is dragged where the person wants it)
   // (whose they are isn't known yet, as the page starts: bars in their place, as many as they had; page/first-paint.ts)
@@ -315,9 +310,9 @@ export function renderSidebar() {
     const shut = folded(), sections = [
       ...blank.map((h) => ({ key: h.key, blank: h.n, name: "", title: "", dot: "", update: undefined as string | undefined, count: h.n, name2: "", open() {}, add: (): unknown => null, body() {} })),
       ...groups.map((g) => ({ key: `project:${g.id}`, blank: -1, name: g.name, title: `${g.name}: a project. Click for its agents and what it gives them; drag to move it.`, dot: "", update: undefined, count: g.its.length, name2: g.name, open: () => openProjectPage(g.id), add: () => { const at = [...list.querySelectorAll<HTMLElement>(".thost")].find((x) => x.dataset.key === `project:${g.id}`)!; if (!newChatMenu(at, () => newHere(g.id), g.id)) newHere(g.id); },
-        body: () => { calm(g.its.map((x) => ({ ...x, id: x.t.id, pinned: x.t.pinned }))).forEach((x) => row(x.t, x.on, x.t.id === leads.get(g.id) ? g.name : "", x.on ? (hosts.length > 1 || g.its.some((y) => !y.on) ? x.at : "") : hosts.length ? "this browser" : "")); if (!g.its.length) none(); } })),
-      ...hosts.map((h) => ({ ...h, all: h.chats.length, chats: h.chats.filter((c) => !listedIn(c.tags)) })).map((h) => ({ key: `host:${h.id}`, blank: -1, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
-        body: () => { calm(h.chats).forEach((c) => row(asThread(c), c)); if (!h.all) none(h.none); } })),
+        body: () => { calm(`project:${g.id}`, g.its.map((x) => ({ ...x, id: x.t.id, pinned: x.t.pinned }))).forEach((x) => row(x.t, x.on, x.t.id === leads.get(g.id) ? g.name : "", x.on ? (hosts.length > 1 || g.its.some((y) => !y.on) ? x.at : "") : hosts.length ? "this browser" : "")); if (!g.its.length) none(); } })),
+      ...hosts.map((h) => ({ ...h, all: h.chats.length, chats: onlyOn(h) })).map((h) => ({ key: `host:${h.id}`, blank: -1, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
+        body: () => { calm(`host:${h.id}`, h.chats).forEach((c) => row(asThread(c), c)); if (!h.all) none(h.none); } })),
       { key: "browser", blank: -1, name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!state.threads.length) none(); } },
     ];
     // (one not dragged yet: a project above the others, anything else below)
@@ -353,10 +348,11 @@ export function renderSidebar() {
       // (one whose host is offline can't be seen to now: grey, not a colour that asks for something)
       const away = (c: unknown) => hosts.some((h) => h.state !== "on" && (h.chats as unknown[]).includes(c));
       const asks = closed ? inside.filter((c) => c.waiting).length : 0, runs = inside.filter((c) => c.running).length, asked = asks ? Object.assign(document.createElement("span"), { className: "twait tasks" + (inside.some((c) => c.waiting && !away(c)) ? "" : " off"), textContent: asks > 1 ? `?${asks}` : "?", title: `${asks} ${asks === 1 ? "chat waits" : "chats wait"} for you` }) : null, halted = !closed ? [] : inside.filter((c) => c.stopped && !c.stopped.again && !c.waiting), cut = halted.length, cuts = cut ? stopMark(`${cut} ${cut === 1 ? "chat" : "chats"} stopped`, cut > 1 ? `!${cut}` : "!", halted.every(away)) : null, busy = runs ? Object.assign(document.createElement("span"), { className: "truns", textContent: `${runs} of`, title: `${runs} of ${s.count} ${s.count === 1 ? "agent is" : "agents are"} working` }) : null;
-      const more = pid ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: "About, rename or remove this project" }) : null;
+      // (a computer's, or this browser's: only once its agents are in an order of the person's, to go back)
+      const more = pid || orderOf(s.key) ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: pid ? "About, rename, sort or remove this project" : `How the agents ${id ? "on" : "in"} ${s.name2} are sorted` }) : null;
       // (a heading without one keeps its room, so that the counts are under one another)
-      if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => projectMenu(pid, more); }
-      head.append(caret, name, ...(asked ? [asked] : []), ...(cuts ? [cuts] : []), ...waits, ...(upd ? [upd] : []), ...(busy ? [busy] : []), ...(s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count), title: `${s.count} ${s.count === 1 ? "agent" : "agents"}` })] : []), ...(more ? [more] : groups.length ? [Object.assign(document.createElement("span"), { className: "tmore-room" })] : []), add);
+      if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => (pid ? projectMenu(pid, more) : sectionMenu(s.key, more, (item) => sortBack(s.key, item))); }
+      head.append(caret, name, ...(asked ? [asked] : []), ...(cuts ? [cuts] : []), ...waits, ...(upd ? [upd] : []), ...(busy ? [busy] : []), ...(s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count), title: `${s.count} ${s.count === 1 ? "agent" : "agents"}` })] : []), ...(more ? [more] : groups.length || sections.some((x) => orderOf(x.key)) ? [Object.assign(document.createElement("span"), { className: "tmore-room" })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
       const takes = (e: DragEvent) => !!e.dataTransfer?.types.includes("text/sb-section");
@@ -416,26 +412,16 @@ export function renderSidebar() {
   /** One chat; `on`: it's on one of the person's hosts (page/host-agents.ts), as its host has it; `leads`: the project it's
    *  listed in, if it coordinates that; `place`: where, said on it in a project that has chats of several places. */
   function row(t: Thread, on?: OnHost, leads = "", place = "") {
-    const wrap = Object.assign(document.createElement("div"), { className: "trow", draggable: groups.length > 0 });
+    const wrap = Object.assign(document.createElement("div"), { className: "trow" });
+    if (t.pinned) wrap.dataset.pinned = "";
     const lift = () => {
       const its = on ? hosts.find((h) => h.chats.some((c) => c.id === t.id)) : undefined;
-      dragged = { chat: t.id, home: its ? `host:${its.id}` : "browser", at: (on ? listedIn(its?.chats.find((c) => c.id === t.id)?.tags) : listedHere(session.chat(t.id) as Thread)) ?? "" };
+      dragged = { chat: t.id, pinned: !!t.pinned, home: its ? `host:${its.id}` : "browser", at: (on ? listedIn(its?.chats.find((c) => c.id === t.id)?.tags) : listedHere(session.chat(t.id) as Thread)) ?? "" };
     };
     wrap.onpointerdown = (e) => {
-      byTouch = e.pointerType === "touch";
-      if (byTouch || !groups.length || !e.isPrimary || e.button !== 0 || (e.target as Element).closest("input")) return;
-      dragRow(e, wrap, t, lift);
+      if (!uiNext() || !e.isPrimary || e.button !== 0 || (e.target as Element).closest("input")) return;
+      dragRow(e, wrap, t, lift, (x, y) => threadMenu(t, more, a, { x, y }, !!on));
     };
-    wrap.ondragstart = (e) => {
-      e.stopPropagation();
-      if (!byTouch) { e.preventDefault(); return; } // (the mouse: dragRow)
-      e.dataTransfer?.setData("text/sb-chat", t.id);
-      if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
-      lift();
-      // (a moment later: what's drawn at the pointer is the row as it was)
-      setTimeout(() => { if (dragged) wrap.classList.add("dragging"); });
-    };
-    wrap.ondragend = () => dragOver();
     const a = document.createElement("button");
     a.className = "thread" + (t.id === state.current && !fileMode ? " on" : "");
     a.dataset.thread = t.id;
@@ -475,52 +461,72 @@ export function renderSidebar() {
     const more = Object.assign(document.createElement("button"), { className: "thread-more", type: "button", textContent: "⋯", title: uiNext() ? "Rename, pin, clone or delete this chat" : "Rename, pin or delete this chat" });
     more.setAttribute("aria-label", `More for ${t.title}`);
     more.onclick = (e) => { e.stopPropagation(); threadMenu(t, more, a, undefined, !!on); };
-    // (the next UI: the same menu by right-click, a long press, or the ContextMenu key (Shift+F10) on the chat)
+    // (the next UI: the same menu by right-click, a long press (dragRow), or the ContextMenu key (Shift+F10) on the chat)
     if (uiNext()) {
-      wrap.addEventListener("contextmenu", (e) => { e.preventDefault(); threadMenu(t, more, a, { x: e.clientX, y: e.clientY }, !!on); });
+      wrap.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!dragged) threadMenu(t, more, a, { x: e.clientX, y: e.clientY }, !!on); });
       a.addEventListener("keydown", (e) => { if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); threadMenu(t, more, a, undefined, !!on); } });
-      longPress(wrap, (x, y) => threadMenu(t, more, a, { x, y }, !!on));
     }
     wrap.prepend(a);
     wrap.append(more);
     list.append(wrap);
   }
 }
-// ---- a chat dragged to a project, or out of it (host/docs/global.md, Projects). The whole part of the list that a project
-// has takes it, its heading and its chats; so does its own computer's part (this browser's for a chat of its own), which has
-// it in no project. Where it would land is marked; the list isn't drawn anew meanwhile. Near its top and bottom, and
-// over what is above and below it, it scrolls; so does the wheel (../../notebook/pointer-drag.js: a mouse's drag; a finger's
-// is the browser's own). Escape, or letting go anywhere else, changes nothing.
+// ---- a chat dragged: to another place in its own part of the list, to a project, or out of it (host/docs/global.md,
+// Projects). A line shows where it would land: among the rows that are pinned as it is, or aren't. Of another part, a
+// project's or its own computer's (this browser's for a chat of its own; in no project there), the whole is marked too; on
+// its heading, or where it has no such rows, no place in it is meant. The list isn't drawn anew meanwhile. Near its top and
+// bottom, and over what is above and below it, it scrolls; so does the wheel (../../notebook/pointer-drag.js). A finger
+// that stays has the chat's menu, and moving on from there drags. Escape, or letting go anywhere else, changes nothing.
 /** The one dragged now: the section it has when in no project, and the project it's listed in ("": none). */
-let dragged: { chat: string; home: string; at: string } | null = null;
-let mark: HTMLElement | null = null;
-/** The last press on a row was a finger's. */
-let byTouch = true;
-/** Ends the mouse's drag, or the press that may become one. */
+let dragged: { chat: string; pinned: boolean; home: string; at: string } | null = null;
+let mark: HTMLElement | null = null, line: HTMLElement | null = null;
+/** Ends the drag, or the press that may become one. */
 let letGo: (() => void) | null = null;
-/** The project it would be in, let go over `at` with the pointer at `y` ("": none), and that part of the list; null: nothing would change. */
-function landing(at: Element | null, y: number): { to: string; head: HTMLElement; last: HTMLElement } | null {
-  const list = $("#threads"), all = [...list.children].filter((x): x is HTMLElement => x !== mark) as HTMLElement[];
-  if (!at || !list.contains(at)) return null;
+type Landing = { /** the project it would be in; "": none */ to: string; /** …which it isn't in now: that part of the list */ other?: { head: HTMLElement; last: HTMLElement }; part: string; ids: string[]; place?: Place; /** the line's */ y?: number };
+const idIn = (row: HTMLElement | undefined) => row?.querySelector<HTMLElement>(".thread")?.dataset.thread;
+/** The list's own children, as drawn; and the part of it that the one at `i` is in: its key, heading, and what's in it. */
+const drawn = () => [...$("#threads").children].filter((x): x is HTMLElement => x !== mark && x !== line);
+function partAt(all: HTMLElement[], i: number): { key: string; head?: HTMLElement; in: HTMLElement[] } {
+  while (i >= 0 && !all[i].matches(".thost")) i--;
+  const from = i + 1;
+  let j = from;
+  while (all[j] && !all[j].matches(".thost, .asks-h")) j++;
+  // (no headings: this browser's chats are all there is)
+  return { key: all[i]?.dataset.key ?? (all.some((x) => x.matches(".thost")) ? "" : "browser"), head: all[i], in: all.slice(from, j) };
+}
+/** Where it would land, let go over `at` with the pointer at `y`; null: nothing would change. */
+function landing(at: Element | null, y: number): Landing | null {
+  const list = $("#threads"), all = drawn();
+  if (!at || !list.contains(at) || !dragged) return null;
   let on = at as HTMLElement | null;
   while (on && on.parentElement !== list) on = on.parentElement;
   // (between two rows)
-  let i = on && on !== mark ? all.indexOf(on) : all.findLastIndex((x) => x.getBoundingClientRect().top <= y);
+  const i = on && on !== mark && on !== line ? all.indexOf(on) : all.findLastIndex((x) => x.getBoundingClientRect().top <= y);
   if (i < 0 || (!on && y > all.at(-1)!.getBoundingClientRect().bottom + 24)) return null;
-  while (i >= 0 && !all[i].matches(".thost")) i--;
-  const key = all[i]?.dataset.key ?? "", to = key.startsWith("project:") ? key.slice(8) : key === dragged!.home ? "" : null;
-  if (to === null || to === dragged!.at) return null;
-  let j = i;
-  while (all[j + 1] && !all[j + 1].matches(".thost, .asks-h")) j++;
-  return { to, head: all[i], last: all[j] };
+  const s = partAt(all, i), to = s.key.startsWith("project:") ? s.key.slice(8) : s.key === dragged.home ? "" : null;
+  if (to === null) return null;
+  const own = to === dragged.at, rows = s.in.filter((x) => x.matches(".trow")), ids = rows.flatMap((r) => idIn(r) ?? []), land: Landing = { to, part: s.key, ids, ...(own ? {} : { other: { head: s.head!, last: s.in.at(-1) ?? s.head! } }) };
+  const like = rows.filter((r) => (r.dataset.pinned !== undefined) === dragged!.pinned), rest = like.filter((r) => idIn(r) !== dragged!.chat);
+  if (!rest.length || (!own && all[i] === s.head)) return own ? null : land;
+  const k = rest.findIndex((r) => { const q = r.getBoundingClientRect(); return y < (q.top + q.bottom) / 2; }), before = k < 0 ? undefined : rest[k], after = rest[(k < 0 ? rest.length : k) - 1];
+  // (where it is)
+  if (own && like.findIndex((r) => idIn(r) === dragged!.chat) === (k < 0 ? rest.length : k)) return null;
+  return { ...land, place: { before: idIn(before), after: idIn(after) }, y: before ? before.offsetTop : after!.offsetTop + after!.offsetHeight };
 }
-function show(l: ReturnType<typeof landing>) {
-  if (!l) { mark?.remove(); return; }
-  mark ??= Object.assign(document.createElement("div"), { className: "drop-here" });
-  const list = $("#threads"), top = l.head.offsetTop, text = l.to ? "Move here" : "Out of its project";
-  Object.assign(mark.style, { top: `${top}px`, height: `${l.last.offsetTop + l.last.offsetHeight - top}px` });
-  if (mark.dataset.says !== text) mark.dataset.says = text;
-  if (!mark.isConnected) list.append(mark);
+function show(l: Landing | null) {
+  const list = $("#threads");
+  if (!l?.other) mark?.remove();
+  else {
+    mark ??= Object.assign(document.createElement("div"), { className: "drop-here" });
+    const top = l.other.head.offsetTop, text = l.to ? "Move here" : "Out of its project";
+    Object.assign(mark.style, { top: `${top}px`, height: `${l.other.last.offsetTop + l.other.last.offsetHeight - top}px` });
+    if (mark.dataset.says !== text) mark.dataset.says = text;
+    if (!mark.isConnected) list.append(mark);
+  }
+  if (l?.y === undefined) { line?.remove(); return; }
+  line ??= Object.assign(document.createElement("div"), { className: "drop-line" });
+  line.style.top = `${l.y}px`;
+  if (!line.isConnected) list.append(line);
 }
 /** The drag is over: the list is as it was, and what came meanwhile is drawn. */
 function dragOver() {
@@ -529,39 +535,40 @@ function dragOver() {
   stop?.();
   if (!dragged) return;
   dragged = null;
-  mark?.remove();
+  mark?.remove(); line?.remove();
   document.querySelector("#threads .trow.dragging")?.classList.remove("dragging");
   sidebarPending = false;
   renderSidebar();
 }
-/** A row pressed with the mouse: moved, it is dragged. */
-function dragRow(e: PointerEvent, wrap: HTMLElement, t: Thread, lift: () => void) {
+/** The place one up or down from where a chat is: past its neighbour, pinned or not as it is; null: there's none. */
+function beside(id: string, up: boolean): { part: string; ids: string[]; place: Place } | null {
+  const all = drawn(), i = all.findIndex((x) => x.matches(".trow") && idIn(x) === id);
+  if (i < 0) return null;
+  const s = partAt(all, i), rows = s.in.filter((x) => x.matches(".trow")), like = rows.filter((r) => r.dataset.pinned === all[i].dataset.pinned), past = idIn(like[like.indexOf(all[i]) + (up ? -1 : 1)]);
+  return past === undefined || !s.key ? null : { part: s.key, ids: rows.flatMap((r) => idIn(r) ?? []), place: up ? { before: past } : { after: past } };
+}
+/** A row pressed: moved, it is dragged. A finger is held still first: then it has the chat's menu (`menu`), and drags from there. */
+function dragRow(e: PointerEvent, wrap: HTMLElement, t: Thread, lift: () => void, menu: (x: number, y: number) => void) {
   const list = $("#threads"), at = (x: number, y: number) => landing(document.elementFromPoint(x, y), y);
   letGo = pointerDrag(e, {
-    grip: wrap, cls: "row-drags", wheel: true, end: dragOver,
-    begin: () => { lift(); wrap.classList.add("dragging"); },
+    grip: wrap, cls: "row-drags", wheel: true, end: () => { fingerHeld = false; dragOver(); },
+    held: (x, y) => { fingerHeld = true; menu(x, y); },
+    begin: () => { if (fingerHeld) document.querySelector(".tmenu")?.remove(); lift(); wrap.classList.add("dragging"); },
     ghost: () => Object.assign(document.createElement("div"), { className: "row-dragged", textContent: t.title }),
     view: () => { const r = list.getBoundingClientRect(), side = $("#chats").getBoundingClientRect(); return { scroller: list, top: r.top, bottom: r.bottom, left: side.left, right: side.right }; },
     move: (x, y) => show(at(x, y)),
-    drop: (x, y) => { const l = at(x, y); return l ? () => void moveTo(t.id, l.to) : undefined; },
+    drop: (x, y) => {
+      const l = at(x, y);
+      if (!l) return;
+      return () => { const back = l.place && place(l.part, l.ids, t.id, l.place); if (l.other) void moveTo(t.id, l.to, back); };
+    },
   });
 }
-function watchDrag() {
-  const list = $("#threads");
-  list.addEventListener("dragover", (e) => {
-    if (!dragged) return;
-    const l = landing(e.target as Element, e.clientY);
-    show(l);
-    if (l) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = "move"; }
-  });
-  list.addEventListener("dragleave", (e) => { if (dragged && !list.contains(e.relatedTarget as Node | null)) show(null); });
-  list.addEventListener("drop", (e) => {
-    const l = dragged && landing(e.target as Element, e.clientY), chat = dragged?.chat;
-    if (!l || !chat) return;
-    e.preventDefault();
-    dragOver();
-    void moveTo(chat, l.to);
-  });
+/** A finger is held on a row: from then on it doesn't scroll the list. */
+let fingerHeld = false;
+/** A part's ⋯: what goes back to the order by the latest activity, while it has one of the person's. */
+export function sortBack(part: string, item: (label: string, f: () => void) => void) {
+  if (orderOf(part)) item(part === "browser" ? "Sort by newest" : "Sort by latest activity", () => { order = new Map(); byActivity(part); });
 }
 /** The sign of a project's coordinator, in words too. */
 export function leadSign(project: string): HTMLElement {
@@ -571,8 +578,10 @@ export function leadSign(project: string): HTMLElement {
   return e;
 }
 export function watchSidebarPress() {
-  watchDrag();
+  // (there before the finger is: only then may the browser be kept from scrolling with it)
+  $("#threads").addEventListener("touchmove", (e) => { if (fingerHeld && e.cancelable) e.preventDefault(); }, { passive: false });
   onSideOrder(renderSidebar);
+  onAgentOrder(renderSidebar);
   addEventListener("storage", (e) => {
     if (e.key === SIDE_FOLDED_KEY || e.key === null) foldedHere = undefined;
   });
