@@ -181,8 +181,9 @@ export type ClearedBy = { by: string; project: string };
 type Msg = { id: string; text: string; /** when it was sent */ at: number; /** its event's number in the log */ seq?: number; /** guidance that the turn couldn't take */ unsteered?: true; /** taken while an update waited: its receipt says so */ update?: true; context?: unknown; command?: boolean; answers?: string; host?: boolean; /** another host's agent's */ away?: boolean; /** another agent's, here or elsewhere; maybe: as it's given once a turn ended that may have had it; again: it is */ agent?: { maybe: string; again?: true }; /** the person's own */ person?: boolean; /** a wake a fresh run answers (agents/fresh.ts) */ fresh?: Fresh; /** its agent went on by itself: nothing is sent to it */ own?: Account };
 /** Other agents' messages given to the running turn, as one: `note`, what its receipt says of that; read: its agent is known to have them. */
 type Handed = { msgs: Msg[]; note: { sum?: string; mark?: Mark }; read?: true };
-/** a wake put into a running turn that its agent isn't known to have yet; read: it has */
-type Woken = { text: string; note: Handed["note"]; read: () => void };
+/** a wake put into a running turn; read: its agent has it, `had` then (kept to the turn's end: one with the same words is
+ *  another) */
+type Woken = { text: string; note: Handed["note"]; read: () => void; had?: true };
 /** A message's words as its agent has them: another agent's without the line that says whose it is. */
 const wordsOf = (text: string, agent: boolean) => text.slice(agent ? text.indexOf("\n> ") + 1 : 0);
 /** What of `q` runs as the next turn, and what waits for the one after: a command has a turn of its own, as a fresh run
@@ -362,8 +363,10 @@ export class Chats {
   private ungiven = new Map<string, { turn: string; program: string; msgs: Msg[]; failed: boolean; opts?: { model?: string; effort?: string }; out?: true; go?: true }>();
   /** what was steered into each conversation's running turn: a restart may give it again */
   private steered = new Map<string, Msg[]>();
-  /** the wakes put into each conversation's running turn that its agent isn't known to have yet */
+  /** the wakes put into each conversation's running turn */
   private woken = new Map<string, Map<string, Woken>>();
+  /** …those its agent isn't known to have yet */
+  private unread(chat: string): string[] { return [...(this.woken.get(chat) ?? [])].flatMap(([id, x]) => (x.had ? [] : [id])); }
   /** other agents' messages put into each conversation's running turn that its agent isn't known to have yet */
   private handed = new Map<string, Handed[]>();
   private onWay(chat: string): Msg[] { return (this.handed.get(chat) ?? []).flatMap((x) => (x.read ? [] : x.msgs)); }
@@ -1403,15 +1406,15 @@ export class Chats {
    *  their sender is told of that, and not that its agent never had them. `onward`: an update ends it, and it goes on after
    *  that: what it has isn't given again then, nor what its watches saw. */
   private readByStop(l: ConversationLog, turn: string, onward = false) {
-    const chat = l.meta.id, all = this.handed.get(chat) ?? [], woken = [...(this.woken.get(chat)?.values() ?? [])], wakes = onward ? woken : [];
-    const way = all.filter((x) => !x.read), mark = [...all, ...woken].find((x) => x.note.mark)?.note.mark;
+    const chat = l.meta.id, all = this.handed.get(chat) ?? [], woken = [...(this.woken.get(chat)?.values() ?? [])], wakes = onward ? woken.filter((x) => !x.had) : [];
+    const way = all.filter((x) => !x.read), mark = [...all, ...woken].flatMap((x) => x.note.mark ?? []).sort((x, y) => x.at - y.at || x.size - y.size)[0];
     if (!way.length && !wakes.length || !mark || this.o.alone === false) return;
     let lines: Line[] | null = null;
     try { lines = this.driver(l.meta.agent).seen(mark, chat); } catch {}
     if (!lines) return;
     const given = (x: Handed): Given[] => x.msgs.map((m) => ({ words: wordsOf(m.text, true), ...(x.note.sum ? { sum: x.note.sum } : {}), ...(x.msgs.length > 1 ? { as: x.msgs[0].id } : {}), ...(x.read ? { had: true as const } : {}) }));
-    const seen = (x: Woken): Given => ({ words: x.text, ...(x.note.sum ? { sum: x.note.sum } : {}) });
-    const its = [...way.flatMap(given), ...wakes.map(seen)], each = hasEach(lines, its, [...all.filter((x) => x.read).flatMap(given), ...(onward ? [] : woken.map(seen)), ...(this.steered.get(chat) ?? []).map((m) => ({ words: m.text }))], mark);
+    const seen = (x: Woken): Given => ({ words: x.text, ...(x.note.sum ? { sum: x.note.sum } : {}), ...(x.had ? { had: true as const } : {}) });
+    const its = [...way.flatMap(given), ...wakes.map(seen)], each = hasEach(lines, its, [...all.filter((x) => x.read).flatMap(given), ...woken.filter((x) => !wakes.includes(x)).map(seen), ...(this.steered.get(chat) ?? []).map((m) => ({ words: m.text }))], mark);
     let i = 0;
     for (const x of way) { if (each[i] === "has") this.wasRead(l, x, turn); i += x.msgs.length; }
     for (const x of wakes) if (each[i++] === "has") x.read();
@@ -1598,7 +1601,7 @@ export class Chats {
     const note = this.marking.get(chat)?.(given) ?? {};
     this.accept(l, { id: m.id, state: "dispatching", turn_id: t.id, ...note });
     const mine = this.woken.get(chat) ?? new Map<string, Woken>();
-    const read = () => { if (this.woken.get(chat)?.delete(m.id) && this.logs.get(chat) === l) { this.words.delete(`${chat}/${m.id}`); this.receipt(l, { id: m.id, state: "read", turn_id: t.id }); post?.had(); } };
+    const read = () => { const w = this.woken.get(chat)?.get(m.id); if (w && !w.had && this.logs.get(chat) === l) { w.had = true; this.words.delete(`${chat}/${m.id}`); this.receipt(l, { id: m.id, state: "read", turn_id: t.id }); post?.had(); } };
     this.woken.set(chat, mine.set(m.id, { text, note, read }));
     if (t.steer(given, read, post?.text ? null : false)) { this.receipt(l, { id: m.id, state: "delivered", turn_id: t.id }); return true; }
     mine.delete(m.id);
@@ -1628,7 +1631,8 @@ export class Chats {
    *  did (it isn't in the conversation, or the host stopped as its turn began): give it again; null, not known now (its turn has only begun, or its log couldn't be read at start). */
   had(chat: string, id: string): boolean | null | "unread" {
     if (!this.logs.has(chat)) return this.exists(chat) ? null : true;
-    if (this.woken.get(chat)?.has(id)) return null;
+    const w = this.woken.get(chat)?.get(id);
+    if (w && !w.had) return null;
     if (this.missed.has(`${chat}/${id}`)) return "unread";
     const b = this.begun.get(chat);
     if (b?.id === id && !b.given) return null;
@@ -1884,7 +1888,7 @@ export class Chats {
         const q = this.queued.get(chat) ?? [], person = ended?.by === "person";
         if (live() && (unnoted || outcome === "interrupted")) { this.queued.set(chat, q.filter((x) => !x.away || person)); this.drop(l, [...[...its].map((id) => ({ id })), ...(person ? [] : q.filter((x) => x.away))], person ? undefined : unnoted ? "storage" : "stopped"); }
       }
-      const missed = this.woken.get(chat), untold = this.onWay(chat);
+      const missed = this.unread(chat), untold = this.onWay(chat);
       this.woken.delete(chat); this.handed.delete(chat);
       if (!live()) return; // (removed while it ran: its folder is aside, nothing more is written)
       if (waitingOpen && !this.stopping && !this.cut.has(mine)) {
@@ -1896,7 +1900,7 @@ export class Chats {
       if (mine.limited) { try { this.o.onLimited?.(l.meta); } catch {} }
       if (out) { try { this.o.onSignedOut?.(l.meta); } catch {} this.lookAgain(l, turnId); } else if (given) this.looks.delete(chat);
       // (a wake it isn't known to have read: its watch gives it again)
-      for (const id of missed?.keys() ?? []) {
+      for (const id of missed) {
         const w = this.words.get(`${chat}/${id}`);
         if (w === undefined) this.missed.add(`${chat}/${id}`); else { this.words.delete(`${chat}/${id}`); this.wordAgain(l, id, w); }
         this.receipt(l, { id, state: "unread", turn_id: turnId });
@@ -2191,7 +2195,7 @@ export class Chats {
   /** What's in the chat's log and its agent isn't known to have had: what waits, which may still be taken back; and what was
    *  put into its running turn, which goes to a new session by itself. */
   private toCome(chat: string): { id: string }[] {
-    return [...(this.ungiven.get(chat)?.msgs ?? []), ...(this.queued.get(chat) ?? []), ...(this.steered.get(chat) ?? []), ...this.onWay(chat), ...[...(this.woken.get(chat)?.keys() ?? [])].map((id) => ({ id }))];
+    return [...(this.ungiven.get(chat)?.msgs ?? []), ...(this.queued.get(chat) ?? []), ...(this.steered.get(chat) ?? []), ...this.onWay(chat), ...this.unread(chat).map((id) => ({ id }))];
   }
   /** The new session has done something with that message: it knows. */
   private caughtUp(l: ConversationLog) {

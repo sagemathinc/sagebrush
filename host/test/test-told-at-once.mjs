@@ -136,6 +136,17 @@ for (const agent of ["claude", "codex"]) await part(`${agent}: an update ends th
   h.stop();
 });
 
+await part("an update, when its agent has what its watch saw, and a message sent after that is still on its way", async () => {
+  // (the message's place in the record is after the watch's line)
+  process.env.STUB_THINK_MS = "2500"; const h = open("update-order"), [id, a] = h.three("claude"), wake = "[watch] seen before the message", has = () => given().filter((g) => g.includes(wake)).length;
+  h.C.send(id, { id: "m1", text: "go" }); await h.takes(id); await until(() => given().at(-1)?.endsWith("go"), 5000);
+  h.C.wakeInto(id, { id: "wake-o", text: wake }); await until(() => has() === 1, 10_000, 5); await nap(50);
+  h.M.send(a, "kay", "after the watch"); const m = h.of(id, "after the watch"), before = [h.states(id, "wake-o"), h.states(id, m)];
+  h.C.paused = "restarting"; h.C.interruptAll(); await until(() => !h.C.isRunning(id), 10_000); delete process.env.STUB_THINK_MS;
+  ok(before.every((x) => x === "dispatching,delivered") && h.C.had(id, "wake-o") === true && h.states(id, m).endsWith("queued"), "the first is read, the other waits", [before, h.states(id, "wake-o"), h.states(id, m)]);
+  h.stop();
+});
+
 await part("those that wait, beside one still on its way", async () => {
   const hold = process.env.STUB_HOLD; writeFileSync(process.env.STUB_HOLD = join(home, "size-hold"), "> markA");
   const h = open("size"), [id, a] = h.three("claude"), texts = [20_000, 29_000, 14_000, 20_000].map((n, i) => `mark${"ABCD"[i]} ${"abcd"[i].repeat(n)}`);

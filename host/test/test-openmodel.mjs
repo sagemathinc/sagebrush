@@ -1061,6 +1061,15 @@ await part("a file watch's reach", async () => {
     script = () => ({ text: "went on" }); const k7 = seen.length; W = startHost({ ...opts, dir: D6 }); await until(() => seen.length > k7 && !W.chats.isRunning(id7), 10_000);
     ok(had7 === "look around,two pears,three beans,a watch saw it" && words7() === had7 && st7.every((x) => x === "read"), "an update ends its turn, with messages and a watch's news in its last request: they're read, and there once as it goes on", [had7, words7(), st7]);
 
+    // (two of its watch's lines with the same words: it had the first and called a tool again, and the second waits for its next request)
+    const id9 = chat(), l9 = W.chats.get(id9), app9 = l9.append, green = () => JSON.stringify(seen.at(-1).body.messages).split("the build is green").length - 1; let n9 = 0, open9; const wait9 = new Promise((r) => (open9 = r));
+    script = () => (++n9 < 3 ? { call: { name: "ls", args: { path: "." } } } : { text: "ok", holds: { 0: wait9 } }); let starts9 = 0;
+    l9.append = (m, p, ...r) => { const x = app9.call(l9, m, p, ...r); if (p.event?.type === "tool_call_started" && ++starts9 === 1) W.chats.wakeInto(id9, { id: "wake-g1", text: "the build is green" }); return x; };
+    W.chats.send(id9, { id: "g", text: "look around" }); await until(() => n9 === 3, 10_000); W.chats.wakeInto(id9, { id: "wake-g2", text: "the build is green" }); const had9 = green();
+    W.chats.paused = "restarting"; W.chats.interruptAll(); await until(() => !W.chats.isRunning(id9), 10_000); W.chats.paused = null;
+    ok(had9 === 1 && W.chats.had(id9, "wake-g1") === true && W.chats.had(id9, "wake-g2") === "unread", "two of the same words, an update once it had the first: the second isn't taken for it, and is given again", [had9, W.chats.had(id9, "wake-g1"), W.chats.had(id9, "wake-g2")]);
+    open9(); await until(() => !W.chats.isRunning(id9), 10_000);
+
     // (a call it wrote as text, its host killed: once its result was in a request; and while it ran)
     for (const when of ["had its result", "ran"]) {
       const id8 = chat(), D8 = join(H2, `.state8-${when.length}`), l8 = W.chats.get(id8), app8 = l8.append, dir8 = D6; let cut8 = false, n8 = 0;
