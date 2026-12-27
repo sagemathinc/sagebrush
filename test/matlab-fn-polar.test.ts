@@ -248,3 +248,10 @@ test("every Cartesian plot replaces polar axes with hold off, and is refused wit
     ["polarplot([1 2]); xscale log", "xscale needs Cartesian axes; the axes are polar."],
   ]);
 });
+
+test("polarplot, polarscatter: MarkerFaceColor 'auto' is the axes' Color", () => {
+  for (const f of ["polarplot(1:2, 1:2, 'o', 'MarkerFaceColor', 'auto')", "polarscatter(1:2, 1:2, 'MarkerFaceColor', 'auto')"]) {
+    const { svg } = program(`${f}; a = gca; a.Color = 'r';\n`, ["--figures", "figs"]);
+    assert.ok((svg.match(/<(circle|use|path)[^>]*fill="#ff0000"/g) ?? []).length >= 2, f);
+  }
+});

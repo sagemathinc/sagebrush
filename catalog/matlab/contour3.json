@@ -1,0 +1,34 @@
+[
+  {
+    "name": "contour3",
+    "kind": "function",
+    "signature": "contour3(Z)\ncontour3(X, Y, Z)\ncontour3(___, n)\ncontour3(___, levels)\ncontour3(___, LineSpec)\ncontour3(___, Name, Value)\ncontour3(ax, ___)\nM = contour3(___)\n[M, c] = contour3(___)",
+    "summary": "Contour lines of a matrix in 3-D, each at the height of its level.",
+    "doc": "X and Y are vectors, strictly increasing or decreasing, or matrices of the size of Z; without them they are the column and row numbers. The levels: n of them evenly inside Z's range, the increasing vector levels ([k k] for the one level k), or by default as contour chooses them. A line has its level's color, scaled to the range of the levels, or the color of the LineSpec, whose marker is ignored. ShowText 'on' writes the levels on the lines. M is the contour matrix, as contourc gives it, and c the contour object, whose LineWidth, LineStyle, LineColor, ShowText and LevelList can be set.",
+    "examples": [
+      {
+        "code": "[x, y] = meshgrid(0:2, 0:1);\n[M, c] = contour3(x, y, 2*x + y, [2 2], 'LineWidth', 2);\nM, c.LevelList",
+        "expected": "\nM =\n\n    2.0000    0.5000    1.0000\n    2.0000    1.0000         0\n\n\nans =\n\n     2\n\n"
+      },
+      {
+        "code": "try, contour3(ones(3)), catch e, disp(e.message), end",
+        "expected": "contour3: Z must have at least two different values.\n"
+      }
+    ],
+    "differs": [
+      "The levels chosen by default are contour's (Sagebrush's rule, which MATLAB doesn't document), and the lines' order and starting points have not been checked against MATLAB yet.",
+      "ShowText writes one label on each line, at its middle: LabelSpacing has no effect.",
+      "The properties Fill, FaceColor, FaceAlpha, EdgeAlpha, LevelStep, TextStep, LabelColor and LabelFormat, and infinite values in Z, are refused.",
+      "A cell of the grid with a NaN corner has no line, as for contour; MATLAB's documentation says nothing about NaN here."
+    ],
+    "status": "partial",
+    "see_also": [
+      "contour",
+      "contourslice",
+      "surf"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

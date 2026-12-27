@@ -1,0 +1,36 @@
+[
+  {
+    "name": "yyaxis",
+    "kind": "function",
+    "signature": "yyaxis left\nyyaxis right\nyyaxis(ax, 'left')\nyyaxis(ax, 'right')",
+    "summary": "Makes one side of axes with two y-axes active: what is plotted next goes to that side.",
+    "doc": "The second y-axis is made if the axes have only one, and the axes if there are none. The left side has the first color of the axes' color order and the right side the second; several lines on a side keep its color and take one line style after another. Axes that already had charts keep them and their colors on the left, and the right side takes the next color. ylabel, ylim, yticks, YScale, YDir, YColor, ColorOrder and Children are the active side's; x limits, title, legend and hold are shared, and the grid follows the left axis' ticks. ax.YAxis(1) and ax.YAxis(2) are the left and right axes (Limits, Color, Direction, Scale, Label, TickValues, TickLabels), whichever side is active. cla clears the active side; cla reset clears both and removes the right y-axis.",
+    "examples": [
+      {
+        "code": "t = 0:5;\nyyaxis left, plot(t, 3*t), ylabel('Distance')\nyyaxis right, plot(t, 400 - t.^3), ylabel('Height')",
+        "expected": ""
+      },
+      {
+        "code": "figure('Visible', 'off'); ax = axes;\nyyaxis(ax, 'left'), ylim(ax, [0 5])\nyyaxis(ax, 'right'), ylim(ax, [-20 20])\ndisp(ax.YAxisLocation), disp(ax.YLim), disp(ax.YAxis(1).Limits)",
+        "expected": "right\n   -20    20\n     0     5\n"
+      }
+    ],
+    "differs": [
+      "The line styles of several lines on one side, '-', '--', ':', '-.', 'o-' and '^-', are from output printed in MATLAB Answers 601309 and 421583; MathWorks' page doesn't say it. Sagebrush refuses a seventh line unless it has a style or the axes' LineStyleOrder is set. Reading LineStyleOrder is refused until it is set.",
+      "Plotting on a side with hold off keeps the title, the x label and the x-axis' properties: MathWorks says that only the active side is affected, not which of these belong to it.",
+      "A 3-D view, equal data units (axis equal) and a colorbar are refused with two y-axes.",
+      "The axis lines are drawn in the axes' usual color; the ticks, tick labels and y label have the side's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "hold",
+      "colororder",
+      "cla",
+      "ylabel",
+      "ylim"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

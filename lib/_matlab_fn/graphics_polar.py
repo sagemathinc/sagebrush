@@ -144,8 +144,11 @@ def _pi_label(v):
 
 # ------------------------------------------------------------------ the axes
 
-class _Cartesian(Exception):
-    """a Cartesian plotting function met polar axes (around)"""
+class _Cartesian(_m.MatlabError):
+    """a Cartesian plotting function met polar axes (around, for those it is there for; an error for the others)"""
+
+    def __init__(self):
+        _m.MatlabError.__init__(self, "The current axes is polar, and this plot needs Cartesian axes: make them first, with figure, subplot, axes or nexttile.")
 
 
 class PolarAxes(_p.Axes):
@@ -166,7 +169,7 @@ class PolarAxes(_p.Axes):
              "TickLabelInterpreter": _C("tex"), "RAxis": None, "ThetaAxis": None, "Layout": None}
         base = _p.Axes.defaults(self)
         for k in ("NextPlot", "LineStyleOrder", "LineStyleCyclingMethod", "ColorOrder", "ColorOrderIndex", "CLim", "CLimMode", "Colormap",
-                  "Visible", "Position", "InnerPosition", "Units", "Title", "Subtitle", "Legend"):
+                  "Visible", "Position", "InnerPosition", "Units", "Title", "Subtitle", "Legend", "ALim", "ALimMode", "Alphamap"):
             d[k] = base[k]
         return d
 
@@ -499,7 +502,7 @@ class PolarAxes(_p.Axes):
         return out
 
     def tick_labels(self, mx):
-        size = float(_p._f(self.props["FontSize"]))
+        size = _p._points(self, 10.0)
         tex = lambda s: _p._tex(self, s, "TickLabelInterpreter")
         names = _p._cycled(self.labels("Theta"), len(self.ticks("Theta")))
         for k, t in self.shown_angles():
@@ -542,7 +545,7 @@ class PolarAxes(_p.Axes):
                 v = _p._vec(c.props["Position"])
                 x, y = self.xy([v[0]], [v[1]])
                 if x[0] == x[0]:
-                    mx.text(float(x[0]), float(y[0]), _p._tex(c, _p._text_value(c.props["String"])), fontsize=_p._f(c.props["FontSize"]),
+                    mx.text(float(x[0]), float(y[0]), _p._tex(c, _p._text_value(c.props["String"])), fontsize=_p._text_points(c),
                             color=_p._hex(_p._rgbof(c.props["Color"])), ha=_text(c.props["HorizontalAlignment"]),
                             va=_p._VA.get(_text(c.props["VerticalAlignment"]).lower(), "center"), rotation=_p._f(c.props["Rotation"]))
             elif hasattr(c, "draw_in"):
@@ -741,10 +744,11 @@ class PolarLine(_Polar, _p.Line):
         col = _p._hex(_p._rgbof(self.props["Color"]))
         if col is None:
             return
+        back = _p._behind(ax) or "none"
         paint = lambda k, auto: auto if _istext(self.props[k]) and _text(self.props[k]) == "auto" else _p._hex(_p._rgbof(self.props[k])) or "none"
         edge = paint("MarkerEdgeColor", col)
         look = {"marker": marker, "markersize": float(_p._f(self.props["MarkerSize"])), "markeredgecolor": edge,
-                "markerfacecolor": edge if marker == "." else paint("MarkerFaceColor", "none")} if marker else {}
+                "markerfacecolor": edge if marker == "." else paint("MarkerFaceColor", back)} if marker else {}
         kw = {"color": col, "linewidth": _p._lw(self.props["LineWidth"])}
         name = {"label": label} if label else {}
         ok = ax.inside(x, y) | np.isnan(x)
@@ -881,16 +885,21 @@ class PolarScatter(_Polar, _p.Scatter):
         if marker in ("+", "*", ".", "x", "_", "|"):
             # (these have no inside: a dot is drawn in the edge's color)
             face = edge if marker == "." else _C("none")
+        elif _istext(face) and _text(face) == "auto":
+            back = _p._behind(ax)
+            face = _C("none") if back is None else _p._rgb_value(_p._color(_C(back)))
         kw = {"marker": marker, "linewidths": _p._lw(self.props["LineWidth"])}
         xs, ys, sz = [float(x[k]) for k in at], [float(y[k]) for k in at], [s[k] for k in at]
         name = {"label": label} if label else {}
-        for paint, alpha, filled in ((pick(face), self.props["MarkerFaceAlpha"], True), (pick(edge), self.props["MarkerEdgeAlpha"], False)):
+        for paint, alpha, filled in ((pick(face), "MarkerFaceAlpha", True), (pick(edge), "MarkerEdgeAlpha", False)):
             if paint is None or not at:
                 continue
             look = {"facecolors": paint, "edgecolors": "none"} if filled else {"facecolors": "none", "edgecolors": paint}
             if marker in ("+", "*", ".", "x", "_", "|"):
                 look = {"c": paint}
-            mx.scatter(xs, ys, s=sz, alpha=float(_p._f(alpha)), **look, **kw, **name)
+            o = _p._marker_alphas(self, alpha, len(ok))
+            o = [o[k] for k in at]
+            mx.scatter(xs, ys, s=sz, alpha=float(o[0]) if len(set(o)) == 1 else o, **look, **kw, **name)
             name = {}
 
 

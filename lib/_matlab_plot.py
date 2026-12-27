@@ -301,12 +301,17 @@ class GObj(_m.HandleObj):
         new.adopting(self)
         self.touch()
         f = self.figure()
-        if old is not None and self in old.children:
-            old.children.remove(self)
+        if old is not None:
+            old.let_go(self)
         if f is not None and f.current_axes is self and new.figure() is not f:
             f.current_axes = None
         self.parent = new
         new.children.append(self)
+
+    def let_go(self, o):
+        """o is no longer in this object: deleted, or put in another"""
+        if o in self.children:
+            self.children.remove(o)
 
     def PARENTS(self):
         return (Axes, Group)
@@ -315,7 +320,11 @@ class GObj(_m.HandleObj):
         """called before o is put in this object: a transform refuses what it can't move"""
 
     def copied(self):
-        """called on a copy (copyobj), once what it keeps is its own"""
+        """called on a copy (copyobj), once what it keeps is its own, and on an object read from a figure file (openfig)"""
+
+    def saved(self):
+        """{name: value}: the attributes savefig writes, in containers of Python's own; copied() makes others of them again"""
+        return self.__dict__
 
     def set_children(self, value):
         """Children: the same objects in another order (the first is in front)"""
@@ -375,8 +384,8 @@ class GObj(_m.HandleObj):
 
     def delete(self):
         _invalidate(self)
-        if self.parent is not None and self in self.parent.children:
-            self.parent.children.remove(self)
+        if self.parent is not None:
+            self.parent.let_go(self)
         self.touch()
         _prune_links()
 
@@ -882,7 +891,7 @@ def _font_from(o):
     ax = o.parent
     if o.font != GObj.font or not isinstance(ax, Axes):
         return None
-    return ax if isinstance(o, AxesPart) or any(o is t for t in (ax.title, ax.subtitle, ax.xlabel, ax.ylabel, ax.zlabel)) else None
+    return ax if isinstance(o, AxesPart) or any(o is t for t in ax.own_texts()) else None
 
 
 def _font_of(o):
@@ -944,7 +953,7 @@ def _in_font(o, s):
     if o is None or not s:
         return s
     name, ax = _own_font(o), o.parent
-    if name is None and isinstance(ax, Axes) and (isinstance(o, AxesPart) or any(o is t for t in (ax.title, ax.subtitle, ax.xlabel, ax.ylabel, ax.zlabel))):
+    if name is None and isinstance(ax, Axes) and (isinstance(o, AxesPart) or any(o is t for t in ax.own_texts())):
         name = _own_font(ax)
     return _each_line("\\fontname{%s}" % name, s) if name else s
 
@@ -953,6 +962,8 @@ class Axes(GObj):
     _mclass = "matlab.graphics.axis.Axes"
     TYPE = "axes"
     SUMMARY = ("XLim", "YLim", "XScale", "YScale", "GridLineStyle", "Position", "Units")
+    # (whether the y-axis being drawn is the right one of two: yyaxis)
+    y_at_right = False
 
     def __init__(self, fig, grid=None):
         GObj.__init__(self, fig)
@@ -976,6 +987,10 @@ class Axes(GObj):
 
     def PARENTS(self):
         return (Figure, TiledLayout)
+
+    def own_texts(self):
+        """the texts that are the axes' own: its title, subtitle and axis labels"""
+        return [self.title, self.subtitle, self.xlabel, self.ylabel, self.zlabel]
 
     def defaults(self):
         return {"XLim": np.array([[0.0], [1.0]]), "YLim": np.array([[0.0], [1.0]]), "ZLim": np.array([[-1.0], [1.0]]),
@@ -1115,8 +1130,9 @@ class Axes(GObj):
             return _colvec(_tick_values(l[0], l[1], 3 if k == "ZTick" and self.is3d() else 5))
         if k in ("XTickLabel", "YTickLabel", "ZTickLabel") and _m._text(self.props[k + "Mode"]) == "auto":
             t = _vec(self.get_prop(k[0] + "Tick"))
-            label = self.rulers[k[0]].get("label")
-            if label is not None:
+            if "format" in self.rulers[k[0]]:
+                from _matlab_fn.graphics_ticks import labeller
+                label = labeller(self.rulers[k[0]]["format"])
                 if _m._text(self.props[k[0] + "Scale"]) == "log":
                     raise _m._err("A tick label format on a logarithmic axis is not supported in Sagebrush: use %stickformat('auto')." % k[0].lower())
                 return _m.Cell([_m.Char(label(v)) for v in t], (len(t), 1))
@@ -1500,7 +1516,7 @@ class Axes(GObj):
     def auto_alim(self):
         """the automatic ALim: the span of the scaled alpha data given, or [0 1]"""
         v = []
-        for c in self.children:
+        for c in self.kids("c"):
             D = c.props.get(_alpha_name(c))
             if D is not None and _m._numel(D) > 1 and _m._text(c.props["AlphaDataMapping"]) == "scaled":
                 v += [x for x in _vec(D) if math.isfinite(x)]
@@ -1565,6 +1581,22 @@ def _alphas(c, D):
                 k = np.floor(a) - 1 if _m.class_(c.props[_alpha_name(c)]) in ("double", "single") else a
         out = amap[np.clip(np.nan_to_num(k, nan=0.0), 0, m - 1).astype(np.int64)]
     return np.where(np.isnan(a), 0.0, out)
+
+
+def _marker_alphas(c, k, n):
+    """the opacity of each of c's n markers, of their faces or edges (property k): one for all, or by the alpha data"""
+    a = c.props[k]
+    if not _m._istext(a):
+        return [_f(a)] * n
+    D = np.asarray(_m._mat(c.props["AlphaData"])).reshape(-1)
+    o = _alphas(c, D).tolist() if D.size in (1, n) else [0.0]
+    return o * n if len(o) == 1 else o
+
+
+def _behind(ax):
+    """the axes' Color, a marker's face where MarkerFaceColor is 'auto': white until it is set, None for 'none'"""
+    v = next((ax.props[k] for k in ax.props if k.lower() == "color"), None)
+    return "#ffffff" if v is None else _hex(_rgbof(v))
 
 
 def _surface_alphas(c, m, n):
@@ -2048,6 +2080,20 @@ class Histogram(Bar):
         d.update({"Data": np.zeros((0, 1)), "BinEdges": np.zeros((0, 1)), "Values": np.zeros((0, 1)), "NumBins": 0.0,
                   "BinWidth": 0.0, "Normalization": _m.Char("count"), "FaceAlpha": 0.6})
         return d
+
+    def set_prop(self, k, value):
+        if k not in ("Normalization", "BinEdges", "Data") or not _m._numel(self.props["Values"]):
+            self.props[k] = value
+            return
+        new = {**self.props, k: value}
+        edges = _vec(new["BinEdges"])
+        norm = _hist_norm(new["Normalization"])
+        if k == "BinEdges" and (len(edges) < 2 or any(not b > a for a, b in zip(edges, edges[1:]))):
+            raise _m._err("histogram: the bin edges must be a vector of at least two increasing values.")
+        self.props["Values"] = _colvec(_hist_values(_counts([v for v in _vec(new["Data"]) if v == v], edges), edges, norm, _m._numel(new["Data"])))
+        self.props[k] = _colvec(edges) if k == "BinEdges" else _m.Char(norm) if k == "Normalization" else value
+        if k == "BinEdges":
+            self.props.update(NumBins=float(len(edges) - 1), BinWidth=float(edges[1] - edges[0]))
 
     def extent(self, axis):
         e = _vec(self.props["BinEdges"])
@@ -3389,6 +3435,31 @@ def _counts(data, edges):
     return c
 
 
+def _hist_norm(v):
+    """a Normalization of histogram or histcounts"""
+    t = _m._text(v).lower() if _m._istext(v) else ""
+    if t not in ("count", "probability", "percentage", "pdf", "countdensity", "cumcount", "cdf"):
+        raise _m._err("Invalid 'Normalization' value '%s'." % (_m._text(v) if _m._istext(v) else "?"))
+    return t
+
+
+def _hist_values(counts, edges, norm, total):
+    """the bins' values from their counts, by the formulas of histogram's and histcounts' pages; total: the number of
+    elements of the data"""
+    total = float(total) or 1.0
+    if norm in ("cumcount", "cdf"):
+        counts = list(itertools.accumulate(counts))
+    if norm in ("probability", "cdf"):
+        return [c / total for c in counts]
+    if norm == "percentage":
+        return [100.0 * c / total for c in counts]
+    if norm in ("pdf", "countdensity"):
+        n = total if norm == "pdf" else 1.0
+        # (n*w rounds once; past the largest double, step by step)
+        return [c / (n * w) if math.isfinite(n * w) else c / n / w for c, w in zip(counts, (b - a for a, b in zip(edges, edges[1:])))]
+    return counts
+
+
 @_fn("histogram")
 def histogram_(nargout, args):
     ax, args = _axes_arg(args)
@@ -3415,31 +3486,9 @@ def histogram_(nargout, args):
             del props[k]
     if edges is None:
         edges = _hist_edges(data, nbins, width=width, name="histogram")
-    vals = _counts(data, edges)
-    norm = "count"
-    for k, v in list(props.items()):
-        if k.lower() == "normalization":
-            norm = _m._text(v).lower()
+    norm = next((_hist_norm(v) for k, v in props.items() if k.lower() == "normalization"), "count")
     # (N in the page's formulas is the number of elements of the input data, NaNs among them)
-    total = _m._numel(pos[0])
-    if norm == "probability":
-        vals = [c / total for c in vals]
-    elif norm == "pdf":
-        vals = [c / (total * (edges[i + 1] - edges[i])) for i, c in enumerate(vals)]
-    elif norm == "cdf":
-        acc = 0.0
-        out = []
-        for c in vals:
-            acc += c
-            out.append(acc / total)
-        vals = out
-    elif norm == "cumcount":
-        acc = 0.0
-        out = []
-        for c in vals:
-            acc += c
-            out.append(acc)
-        vals = out
+    vals = _hist_values(_counts(data, edges), edges, norm, _m._numel(pos[0]))
     ax.newplot()
     h = Histogram(ax, Data=_m.cp(pos[0]), BinEdges=_colvec(edges), Values=_colvec(vals), NumBins=float(len(edges) - 1),
                   BinWidth=float(edges[1] - edges[0]), FaceColor=_rgb_value(ax.next_color()))
@@ -5775,8 +5824,8 @@ def _hc_args(args, name="histcounts"):
             last = k
     if "binmethod" in opts and _m._text(opts["binmethod"]).lower() not in ("auto", "integers", "scott", "fd", "sturges", "sqrt"):
         raise _m._err("%s: 'BinMethod', '%s' is not supported in Sagebrush." % (name, _m._text(opts["binmethod"])))
-    if "normalization" in opts and _m._text(opts["normalization"]).lower() not in ("count", "probability", "pdf", "countdensity", "cumcount", "cdf"):
-        raise _m._err("Invalid 'Normalization' value '%s'." % _m._text(opts["normalization"]))
+    if "normalization" in opts:
+        _hist_norm(opts["normalization"])
     if "binedges" in opts:
         edges = _vec(opts["binedges"])
     if "numbins" in opts:
@@ -5829,22 +5878,8 @@ def _bin_of(v, edges):
 def histcounts_(nargout, args):
     X, edges, opts = _hc_args(args)
     data = [v for v in _vec(X) if v == v]
-    N = _counts(data, edges)
-    norm = _m._text(opts.get("normalization", _m.Char("count"))).lower()
     # (N in the page's formulas is the number of elements of the input data, NaNs among them)
-    total = float(_m._numel(X)) or 1.0
-    if norm == "probability":
-        N = [c / total for c in N]
-    elif norm == "pdf":
-        N = [c / total / (edges[i + 1] - edges[i]) for i, c in enumerate(N)]
-    elif norm == "countdensity":
-        N = [c / (edges[i + 1] - edges[i]) for i, c in enumerate(N)]
-    elif norm in ("cumcount", "cdf"):
-        acc, out = 0.0, []
-        for c in N:
-            acc += c
-            out.append(acc / total if norm == "cdf" else acc)
-        N = out
+    N = _hist_values(_counts(data, edges), edges, _hist_norm(opts.get("normalization", _m.Char("count"))), _m._numel(X))
     row = lambda vs: np.array(vs, dtype=float).reshape((len(vs), 1))
     out = [row(N), row(edges)]
     if nargout >= 3:
@@ -6084,7 +6119,7 @@ def _log_span(ax, k, span):
 def _second_label(ax, k):
     """the axis' secondary label as TeX markup, "" when it has none or it is hidden"""
     r = ax.rulers[k]
-    return "" if r.get("hidden") else _tex(None, r.get("second", ""))
+    return "" if r.get("hidden") else _in_font(ax, _tex(None, r.get("second", "")))
 
 
 def _draw_axes(ax, mx, mfig):
@@ -6102,7 +6137,7 @@ def _draw_axes(ax, mx, mfig):
         if isinstance(c, Histogram):
             e = _vec(c.props["BinEdges"])
             v = _vec(c.props["Values"])
-            mx.bar([(e[k] + e[k + 1]) / 2 for k in range(len(v))], v, width=e[1] - e[0], color=_hex(_rgbof(c.props["FaceColor"])),
+            mx.bar([(e[k] + e[k + 1]) / 2 for k in range(len(v))], v, width=[e[k + 1] - e[k] for k in range(len(v))], color=_hex(_rgbof(c.props["FaceColor"])),
                    edgecolor="#000000", linewidth=_BAR_EDGE, label=label, alpha=_f(c.props["FaceAlpha"]))
         elif isinstance(c, Bar):
             _draw_bar(c, mx, label)
@@ -6206,7 +6241,7 @@ def _draw_axes(ax, mx, mfig):
     for k, put in (("X", mx.set_xticks), ("Y", mx.set_yticks)):
         # (ticks set, at a chart's bars, or where the labels given go; the others are the renderer's own)
         named = _m._text(ax.props[k + "TickLabelMode"]) == "manual"
-        if _m._text(ax.props[k + "TickMode"]) != "manual" and not named and not ax.bar_ticks(k) and "label" not in ax.rulers[k]:
+        if _m._text(ax.props[k + "TickMode"]) != "manual" and not named and not ax.bar_ticks(k) and "format" not in ax.rulers[k]:
             continue
         at = _vec(ax.get_prop(k + "Tick"))
         labs = _ticklabels(ax.get_prop(k + "TickLabel"))
@@ -6214,11 +6249,11 @@ def _draw_axes(ax, mx, mfig):
         put([_fy(t) for t in at] if k == "Y" else at, [_tex(ax, l, "TickLabelInterpreter") for l in labs])
     # (x's under the tick labels, farther down when they are turned; y's above the axis)
     below = -(60 if ax.props["XTickLabelRotation"] else 30) / max(1.0, mx._rect[3] * _fig_size(ax.figure())[1])
-    for k, x, y, ha, va in (("X", 1.0, below, "right", "top"), ("Y", 0.0, 1.01, "left", "bottom")):
+    for k, x, y, ha, va in (("X", 1.0, below, "right", "top"), ("Y",) + ((1.0, 1.01, "right") if ax.y_at_right else (0.0, 1.01, "left")) + ("bottom",)):
         if ax.props[k + "TickLabelRotation"]:
             mx.tick_params(axis=k.lower(), labelrotation=ax.props[k + "TickLabelRotation"])
         if _second_label(ax, k):
-            mx.text(x, y, _second_label(ax, k), transform=mx.transAxes, fontsize=9, color=_INK, ha=ha, va=va)
+            mx.text(x, y, _second_label(ax, k), transform=mx.transAxes, fontsize=_points(ax, 9), color=_INK, ha=ha, va=va)
     ink = _rgbof(ax.get_prop("YColor")) if "YColor" in ax.props else None
     if ink is not None:
         mx.tick_params(axis="y", colors=_hex(ink))
@@ -6523,9 +6558,7 @@ def _draw_scatter(c, mx, label, cmap, clim, xy=None):
         kw["c"] = [_hex(tuple(r)) for r in M]
     a = c.props["MarkerFaceAlpha"]
     if _m._istext(a):
-        D = np.asarray(_m._mat(c.props["AlphaData"])).reshape(-1)
-        o = _alphas(c, D).tolist() if D.size in (1, len(xs)) else [0.0]
-        kw["alpha"] = o * len(xs) if len(o) == 1 else o
+        kw["alpha"] = _marker_alphas(c, "MarkerFaceAlpha", len(xs))
     elif not _m._istext(c.props["MarkerEdgeAlpha"]) and _f(a) == _f(c.props["MarkerEdgeAlpha"]) < 1:
         # (one opacity for a marker's face and edge: the renderer has no other)
         kw["alpha"] = _f(a)
@@ -6770,9 +6803,10 @@ class _Faces(_Primitive):
     a fifth item is the face's opacity (None: alpha), a sixth its edge's width"""
     kind = "polygon"
 
-    def __init__(self, faces, what="surface", thickness=0.6, alpha=None, dash=None):
+    def __init__(self, faces, what="surface", thickness=0.6, alpha=None, dash=None, edge_alpha=None):
         _Primitive.__init__(self)
         self.dash = dash
+        self.edge_alpha = edge_alpha
         self.faces = faces
         self.what = what
         self.thickness = thickness
@@ -6799,7 +6833,8 @@ class _Faces(_Primitive):
             out.append('<path d="%s" fill="%s"%s%s%s/>' % (
                 d, _gesc(fill or "none"), op,
                 ' stroke="%s" stroke-width="%s" stroke-linejoin="round"' % (_gesc(stroke), _gfmt((f[5] if len(f) > 5 else self.thickness) if edge else 0.5)) if stroke else "",
-                ' stroke-dasharray="%s"' % self.dash if self.dash and edge else ""))
+                (' stroke-dasharray="%s"' % self.dash if self.dash and edge else "")
+                + (' stroke-opacity="%s"' % _gfmt(self.edge_alpha) if self.edge_alpha is not None and edge else "")))
         return "".join(out)
 
     def describe(self):
@@ -7204,7 +7239,10 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
             continue
         if hasattr(c, "faces3d"):
             # (a chart that knows its own order from far to near, or draws lines among the faces: _matlab_fn/graphics_charts3d.py)
-            faces += c.faces3d(ax, proj, cmap, clim, _shader(ax, proj, c))
+            new = c.faces3d(ax, proj, cmap, clim, _shader(ax, proj, c))
+            if hasattr(c, "face_look"):
+                looks.update((id(f), c.face_look()) for f in new)
+            faces += new
         elif isinstance(c, Surface):
             faces += _wide(c, _surface_faces(c, proj, cmap, clim, _shader(ax, proj, c)))
         elif isinstance(c, Patch):
@@ -7317,7 +7355,7 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
             q = proj(*at(i, lims[i][1], base))
             if not outside(q):
                 mx.text(q[0] + 0.16 * unit * dx * (i < 2), q[1] + (0.16 * dy if i < 2 else 0.06) * unit, _second_label(ax, "XYZ"[i]),
-                        fontsize=9, color=_INK, ha=ha, va=va if i < 2 else "bottom")
+                        fontsize=_points(ax, 9), color=_INK, ha=ha, va=va if i < 2 else "bottom")
         lab = _text_value(labels[i].props["String"])
         p = list(base)
         p[i] = mid[i]

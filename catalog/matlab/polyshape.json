@@ -1,0 +1,691 @@
+[
+  {
+    "name": "polyshape",
+    "kind": "function",
+    "signature": "p = polyshape(x, y, Name=Value)",
+    "summary": "A region of the plane bounded by polygons, with holes and separate parts.",
+    "doc": "polyshape(x, y) takes the vertices as two vectors, with NaN between boundaries; polyshape(P) takes them as a matrix of two columns; polyshape({x1, x2}, {y1, y2}) takes a cell for each boundary; polyshape() is empty. Boundaries that cross or repeat vertices are changed, with a warning, so that every point that an odd number of them goes around is inside: from the outermost inward, solid and hole alternate. Vertices has the result's vertices, solid boundaries clockwise and holes counterclockwise; NumRegions and NumHoles count them. Simplify=false keeps the vertices as given, KeepCollinearPoints=true keeps vertices on a straight line, and SolidBoundaryOrientation=\"cw\" or \"ccw\" says which direction is solid. Polyshapes make arrays: [p q].",
+    "examples": [
+      {
+        "code": "p = polyshape([0 0 4 4], [3 0 0 3])",
+        "expected": "\np = \n\n  polyshape with properties:\n\n      Vertices: [4×2 double]\n    NumRegions: 1\n      NumHoles: 0\n\n"
+      },
+      {
+        "code": "p = polyshape({[0 0 6 6], [1 1 3 3]}, {[0 5 5 0], [1 2 2 1]});\ndisp([p.NumRegions p.NumHoles area(p)])",
+        "expected": "     1     1    28\n"
+      }
+    ],
+    "differs": [
+      "The Vertices can't be set: make a new polyshape.",
+      "Points within 2^-46 of the largest coordinate of each other count as one, and lines that near as collinear: MATLAB doesn't document its tolerance.",
+      "With SolidBoundaryOrientation \"cw\" or \"ccw\", boundaries that don't alternate between solid and hole are refused.",
+      "A property of an array of polyshapes, [p q].NumHoles, is refused.",
+      "Which boundaries are holes, and so NumRegions and NumHoles, is refused for several boundaries that cross with Simplify=false. The area of one that crosses itself is the size of the sum in which its parts cancel."
+    ],
+    "status": "partial",
+    "see_also": [
+      "nsidedpoly",
+      "addboundary",
+      "regions",
+      "polybuffer"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "nsidedpoly",
+    "kind": "function",
+    "signature": "p = nsidedpoly(n, Center=[x y], Radius=r)",
+    "summary": "A regular polygon as a polyshape.",
+    "doc": "The polygon has n sides, the center [0 0] and a circumscribed circle of radius 1. Center, and Radius or SideLength, change that. Its lowest side is level, and its vertices go clockwise from that side's left end.",
+    "examples": [
+      {
+        "code": "p = nsidedpoly(4, SideLength=6, Center=[3 1]);\np.Vertices",
+        "expected": "\nans =\n\n     0    -2\n     0     4\n     6     4\n     6    -2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "polyshape",
+      "turningdist"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "addboundary",
+    "kind": "function",
+    "signature": "q = addboundary(p, x, y, Name=Value)",
+    "summary": "A polyshape with more boundaries.",
+    "doc": "The new boundaries are vectors x and y, a matrix of two columns, or two cell arrays, as for polyshape, which also has the same options. Solid and hole are found anew from the nesting of all boundaries. To cover the area of two polyshapes use union.",
+    "examples": [
+      {
+        "code": "p = polyshape([0 0 6 6], [0 6 6 0]);\nq = addboundary(p, [1 1 3 3], [1 3 3 1]);\narea(q)",
+        "expected": "\nans =\n\n    32\n\n"
+      }
+    ],
+    "differs": [
+      "Points within 2^-46 of the largest coordinate of each other count as one, and lines that near as collinear: MATLAB doesn't document its tolerance."
+    ],
+    "status": "partial",
+    "see_also": [
+      "polyshape",
+      "rmboundary",
+      "union"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "boundingbox",
+    "kind": "function",
+    "signature": "[xlim, ylim] = boundingbox(p, I)",
+    "summary": "The least and greatest x and y of a polyshape.",
+    "doc": "Each output is a row of two numbers. For an array of polyshapes they are the limits of all together; boundingbox(p, I) gives those of the boundaries numbered in I.",
+    "examples": [
+      {
+        "code": "p = polyshape([0 0 5 5 2 2], [0 6 6 4 4 0]);\n[x, y] = boundingbox(p); disp([x y])",
+        "expected": "     0     5     0     6\n"
+      }
+    ],
+    "differs": [
+      "The box of a polyshape without boundaries is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "polyshape",
+      "centroid"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "centroid",
+    "kind": "function",
+    "signature": "[x, y] = centroid(p, I)",
+    "summary": "The center of the area of a polyshape.",
+    "doc": "For an array of polyshapes the outputs have its size; centroid(p, I) gives the center of each boundary numbered in I.",
+    "examples": [
+      {
+        "code": "p = polyshape([1 1 7 7], [2 4 4 2]);\n[x, y] = centroid(p); disp([x y])",
+        "expected": "     4     3\n"
+      }
+    ],
+    "differs": [
+      "The centroid of a polyshape without area is refused.",
+      "With a vector of boundary numbers the result is a column, whatever the vector's direction: MATLAB doesn't document this."
+    ],
+    "status": "partial",
+    "see_also": [
+      "area",
+      "boundingbox"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "holes",
+    "kind": "function",
+    "signature": "q = holes(p)",
+    "summary": "The holes of a polyshape as polyshapes of their own.",
+    "doc": "q is a column with a solid polyshape for each hole of p.",
+    "examples": [
+      {
+        "code": "p = polyshape({[0 0 6 6], [1 1 3 3]}, {[0 5 5 0], [1 2 2 1]});\narea(holes(p))",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "ishole",
+      "rmholes",
+      "regions"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "ishole",
+    "kind": "function",
+    "signature": "TF = ishole(p, I)",
+    "summary": "Whether boundaries of a polyshape are holes.",
+    "doc": "TF is a column with an element for each boundary, or for each one numbered in I.",
+    "examples": [
+      {
+        "code": "p = polyshape({[0 0 6 6], [1 1 3 3]}, {[0 5 5 0], [1 2 2 1]});\nishole(p)",
+        "expected": "\nans =\n\n  2×1 logical array\n\n   0\n   1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "holes",
+      "numboundaries"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "isinterior",
+    "kind": "function",
+    "signature": "[in, on] = isinterior(p, x, y)",
+    "summary": "Which points are inside a polyshape.",
+    "doc": "The points are two vectors, or a matrix of two columns. Both outputs are columns: in is true for points in a region or on a boundary, on for those on a boundary. A point in a hole is outside.",
+    "examples": [
+      {
+        "code": "p = polyshape({[0 0 6 6], [1 1 3 3]}, {[0 5 5 0], [1 2 2 1]});\n[in, on] = isinterior(p, [1 2 5 7], [1 1.5 4 0]); disp([in on])",
+        "expected": "   1   1\n   0   0\n   1   0\n   0   0\n"
+      }
+    ],
+    "differs": [
+      "Whether a point is on a boundary is decided exactly from the doubles, without a tolerance: MATLAB doesn't document one."
+    ],
+    "status": "partial",
+    "see_also": [
+      "nearestvertex",
+      "overlaps"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "issimplified",
+    "kind": "function",
+    "signature": "TF = issimplified(p)",
+    "summary": "Whether polyshapes are well-defined.",
+    "doc": "TF has p's size. A polyshape is well-defined when its boundaries neither cross nor repeat vertices.",
+    "examples": [
+      {
+        "code": "p = polyshape([0 4 4 0], [0 4 0 4], Simplify=false);\nissimplified(p)",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "polyshape"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "nearestvertex",
+    "kind": "function",
+    "signature": "[v, b, k] = nearestvertex(p, x, y)",
+    "summary": "The vertex of a polyshape nearest to each point.",
+    "doc": "v is its row in p.Vertices, b the number of its boundary and k its place in that boundary. The points are two vectors, or a matrix of two columns; the outputs are columns.",
+    "examples": [
+      {
+        "code": "p = polyshape({[0 0 6 6], [1 1 3 3]}, {[0 5 5 0], [1 2 2 1]});\n[v, b, k] = nearestvertex(p, 3.2, 2.1); disp([v b k])",
+        "expected": "     8     2     3\n"
+      }
+    ],
+    "differs": [
+      "Of several vertices as near, it is the first: MATLAB doesn't document which."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isinterior"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "numboundaries",
+    "kind": "function",
+    "signature": "n = numboundaries(p)",
+    "summary": "The number of boundaries of a polyshape.",
+    "doc": "Solid boundaries and holes both count. n has the size of the array p.",
+    "examples": [
+      {
+        "code": "p = polyshape({[0 0 6 6], [1 1 3 3]}, {[0 5 5 0], [1 2 2 1]});\nnumboundaries(p)",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "numsides",
+      "ishole"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "numsides",
+    "kind": "function",
+    "signature": "n = numsides(p, I)",
+    "summary": "The number of sides of a polyshape.",
+    "doc": "The sides of all boundaries count, or, with I, those of each boundary numbered.",
+    "examples": [
+      {
+        "code": "p = polyshape([0 0 5 5 2 2], [0 6 6 4 4 0]);\nnumsides(p)",
+        "expected": "\nans =\n\n     6\n\n"
+      }
+    ],
+    "differs": [
+      "With a vector of boundary numbers the result is a column, whatever the vector's direction: MATLAB doesn't document this."
+    ],
+    "status": "partial",
+    "see_also": [
+      "numboundaries",
+      "perimeter"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "overlaps",
+    "kind": "function",
+    "signature": "TF = overlaps(p, q)",
+    "summary": "Whether polyshapes have a region in common.",
+    "doc": "A common point or side alone is no overlap. The arrays p and q have compatible sizes; overlaps(v) compares each two elements of a vector.",
+    "examples": [
+      {
+        "code": "a = polyshape([0 0 2 2], [0 2 2 0]);\noverlaps([a translate(a, 1, 1) translate(a, 2, 0)])",
+        "expected": "\nans =\n\n  3×3 logical array\n\n   1   1   0\n   1   1   1\n   0   1   1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "isinterior",
+      "subtract"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "perimeter",
+    "kind": "function",
+    "signature": "L = perimeter(p, I)",
+    "summary": "The length of the boundaries of a polyshape.",
+    "doc": "Holes count too. L has the size of the array p; perimeter(p, I) gives the length of each boundary numbered in I.",
+    "examples": [
+      {
+        "code": "p = polyshape({[0 0 6 6], [1 1 3 3]}, {[0 5 5 0], [1 2 2 1]});\nperimeter(p)",
+        "expected": "\nans =\n\n    28\n\n"
+      }
+    ],
+    "differs": [
+      "With a vector of boundary numbers the result is a column, whatever the vector's direction: MATLAB doesn't document this.",
+      "alphaShape objects are not in Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "numsides",
+      "centroid"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "polybuffer",
+    "kind": "function",
+    "signature": "q = polybuffer(p, d, JointType=t)",
+    "summary": "The region within a distance of points, of lines or of a polyshape.",
+    "doc": "polybuffer(P, \"points\", d) and polybuffer(P, \"lines\", d) take a matrix of two columns: circles around the points, or a band along the line through them. For a polyshape p, a positive d adds what is within d of it, and a negative one takes away what is within -d of its outside. JointType is \"round\", \"square\" or \"miter\"; a miter longer than MiterLimit times d, 3 by default, is cut square.",
+    "examples": [
+      {
+        "code": "p = polyshape([0 0 4 4], [0 3 3 0]);\nq = polybuffer(p, 1, JointType=\"miter\");\nq.Vertices",
+        "expected": "\nans =\n\n    -1    -1\n    -1     4\n     5     4\n     5    -1\n\n"
+      }
+    ],
+    "differs": [
+      "A round joint has a vertex at least every 2 degrees: MATLAB documents only that a circle has 180, for one radius, so the number of vertices, and the last digits of the area, can differ.",
+      "JointType \"square\" and \"miter\" are refused where a corner that turns inward would need a joint."
+    ],
+    "status": "partial",
+    "see_also": [
+      "polyshape",
+      "union"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "regions",
+    "kind": "function",
+    "signature": "q = regions(p)",
+    "summary": "The separate regions of a polyshape.",
+    "doc": "q is a column of polyshapes, one for each solid boundary with the holes in it.",
+    "examples": [
+      {
+        "code": "p = polyshape([0 0 1 NaN 3 3 5], [0 1 0 NaN 0 2 0]);\nr = regions(p); disp(area(r(2)))",
+        "expected": "     2\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "holes",
+      "sortregions"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "rmboundary",
+    "kind": "function",
+    "signature": "q = rmboundary(p, I)",
+    "summary": "A polyshape without some of its boundaries.",
+    "doc": "I has the boundaries' numbers. Solid and hole are found anew from the nesting of the others; with Simplify=false they stay as they are.",
+    "examples": [
+      {
+        "code": "p = polyshape({[0 0 6 6], [1 1 3 3]}, {[0 5 5 0], [1 2 2 1]});\nq = rmboundary(p, 2); area(q)",
+        "expected": "\nans =\n\n    30\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "addboundary",
+      "rmholes"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "rmholes",
+    "kind": "function",
+    "signature": "q = rmholes(p)",
+    "summary": "A polyshape with its holes filled.",
+    "doc": "Only the solid boundaries are left.",
+    "examples": [
+      {
+        "code": "p = polyshape({[0 0 6 6], [1 1 3 3]}, {[0 5 5 0], [1 2 2 1]});\nq = rmholes(p); disp([area(q) q.NumHoles])",
+        "expected": "    30     0\n"
+      }
+    ],
+    "differs": [
+      "A polyshape with a region inside a hole is refused: MATLAB doesn't document what becomes of that region."
+    ],
+    "status": "partial",
+    "see_also": [
+      "holes",
+      "rmboundary"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "rmslivers",
+    "kind": "function",
+    "signature": "q = rmslivers(p, tol)",
+    "summary": "Not in Sagebrush: a polyshape without thin spikes.",
+    "doc": "MATLAB's page defines the tolerance by the ratio of two distances that only a figure shows, so Sagebrush refuses the function.",
+    "examples": [
+      {
+        "code": "p = nsidedpoly(3);\ntry, rmslivers(p, 0.01), catch e, disp(extractBefore(e.message, \":\")), end",
+        "expected": "rmslivers is not supported in Sagebrush\n"
+      }
+    ],
+    "differs": [
+      "Every call is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "rmboundary",
+      "polyshape"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "scale",
+    "kind": "function",
+    "signature": "q = scale(p, s, [x y])",
+    "summary": "A polyshape made larger or smaller.",
+    "doc": "s is a positive factor, or a row with one for x and one for y. The point [x y], [0 0] by default, stays where it is.",
+    "examples": [
+      {
+        "code": "p = polyshape([1 1 3 3], [0 2 2 0]);\nq = scale(p, [2 3], [1 0]); q.Vertices",
+        "expected": "\nans =\n\n     1     0\n     1     6\n     5     6\n     5     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "translate",
+      "polybuffer"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "sortboundaries",
+    "kind": "function",
+    "signature": "q = sortboundaries(p, criterion, direction)",
+    "summary": "A polyshape with its boundaries in another order.",
+    "doc": "The criterion is \"area\", \"perimeter\", \"numsides\" or \"centroid\", the distance of a boundary's center from [0 0] or from the ReferencePoint given. The direction is \"ascend\" or \"descend\".",
+    "examples": [
+      {
+        "code": "p = polyshape([0 0 1 NaN 3 3 5], [0 1 0 NaN 0 2 0]);\nq = sortboundaries(p, \"area\", \"descend\"); area(q, 1)",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "The order by area is refused where it depends on whether a hole's area counts as negative."
+    ],
+    "status": "partial",
+    "see_also": [
+      "sortregions"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "sortregions",
+    "kind": "function",
+    "signature": "q = sortregions(p, criterion, direction)",
+    "summary": "A polyshape with its regions in another order.",
+    "doc": "The criterion is \"area\", \"perimeter\", \"numsides\" or \"centroid\", the distance of a region's center from [0 0] or from the ReferencePoint given. A region's holes count, and come after its solid boundary.",
+    "examples": [
+      {
+        "code": "p = polyshape([0 0 1 NaN 3 3 5], [0 1 0 NaN 0 2 0]);\nr = regions(sortregions(p, \"perimeter\", \"descend\")); area(r(1))",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "Where a region's holes stand among the boundaries is Sagebrush's choice."
+    ],
+    "status": "partial",
+    "see_also": [
+      "regions",
+      "sortboundaries"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "subtract",
+    "kind": "function",
+    "signature": "[r, shapeID, vertexID] = subtract(p, q)",
+    "summary": "What one polyshape has and another doesn't cover.",
+    "doc": "The arrays p and q have compatible sizes. For two scalars, shapeID and vertexID say of each vertex of r whether it is from p (1), from q (2) or new (0), and its row in the Vertices there. union, intersect and xor take polyshapes too.",
+    "examples": [
+      {
+        "code": "p = polyshape([0 0 4 4], [0 4 4 0]);\nr = subtract(p, translate(p, 1, 0)); r.Vertices",
+        "expected": "\nans =\n\n     0     0\n     0     4\n     1     4\n     1     0\n\n"
+      }
+    ],
+    "differs": [
+      "Where a boundary has only vertices that are new, its first vertex and its place among the boundaries are Sagebrush's choice: last, from the leftmost, lowest vertex.",
+      "Points within 2^-46 of the largest coordinate of each other count as one, and lines that near as collinear: MATLAB doesn't document its tolerance.",
+      "Simplify=false is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "polyshape",
+      "overlaps"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "translate",
+    "kind": "function",
+    "signature": "q = translate(p, [x y])",
+    "summary": "A polyshape moved.",
+    "doc": "translate(p, x, y) is the same. Every element of an array is moved.",
+    "examples": [
+      {
+        "code": "p = polyshape([0 0 1], [0 1 0]);\nq = translate(p, 2, -1); q.Vertices",
+        "expected": "\nans =\n\n     2    -1\n     2     0\n     3    -1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scale"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "turningdist",
+    "kind": "function",
+    "signature": "d = turningdist(p, q)",
+    "summary": "How much the shapes of two polygons differ.",
+    "doc": "It is 0 for polygons of the same shape, whatever their size, place and rotation: the least root mean square difference of the directions of their sides along the boundaries (Arkin and others, 1991). turningdist(v) compares each two elements of a vector.",
+    "examples": [
+      {
+        "code": "a = polyshape([0 0 3], [0 4 0]);\nturningdist(a, scale(a, 2))",
+        "expected": "\nans =\n\n     0\n\n"
+      }
+    ],
+    "differs": [
+      "Polyshapes with several boundaries, or with none, are refused: MATLAB doesn't document what they give."
+    ],
+    "status": "partial",
+    "see_also": [
+      "nsidedpoly",
+      "overlaps"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "boundary",
+    "kind": "function",
+    "signature": "[x, y] = boundary(p, I)",
+    "summary": "The vertices of a polyshape's boundaries.",
+    "doc": "x and y are columns. The first vertex of each boundary is repeated at its end, and NaN stands between two boundaries. I has the numbers of the boundaries wanted.",
+    "examples": [
+      {
+        "code": "p = polyshape([0 0 2 2], [0 3 3 0]);\n[x, y] = boundary(p); disp([x y])",
+        "expected": "     0     0\n     0     3\n     2     3\n     2     0\n     0     0\n"
+      }
+    ],
+    "differs": [
+      "Only for polyshapes: the boundary of a set of points is not in Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "numboundaries",
+      "polyshape"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "convhull",
+    "kind": "function",
+    "signature": "q = convhull(p)",
+    "summary": "The convex hull of a polyshape.",
+    "doc": "For an array of polyshapes, q has the hull of each.",
+    "examples": [
+      {
+        "code": "p = polyshape([0 0 1 1 3 3], [0 3 3 1 1 0]);\narea(convhull(p))",
+        "expected": "\nans =\n\n     7\n\n"
+      }
+    ],
+    "differs": [
+      "Only for polyshapes: the hull of a set of points is not in Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "polyshape",
+      "boundingbox"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "rotate",
+    "kind": "function",
+    "signature": "q = rotate(p, theta, [x y])",
+    "summary": "A polyshape turned.",
+    "doc": "theta is in degrees, counterclockwise. The point [x y], [0 0] by default, stays where it is.",
+    "examples": [
+      {
+        "code": "p = polyshape([0 0 2 2], [0 1 1 0]);\nq = rotate(p, 90); q.Vertices",
+        "expected": "\nans =\n\n     0     0\n    -1     0\n    -1     2\n     0     2\n\n"
+      }
+    ],
+    "differs": [
+      "Only for polyshapes: turning graphics objects is not in Sagebrush."
+    ],
+    "status": "partial",
+    "see_also": [
+      "translate",
+      "scale"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "simplify",
+    "kind": "function",
+    "signature": "q = simplify(p, KeepCollinearPoints=tf)",
+    "summary": "A polyshape without crossing boundaries.",
+    "doc": "The boundaries are replaced by ones that don't cross and around the same region.",
+    "examples": [
+      {
+        "code": "p = polyshape([0 4 4 0], [0 4 0 4], Simplify=false);\nq = simplify(p); disp([issimplified(q) area(q)])",
+        "expected": "     1     8\n"
+      }
+    ],
+    "differs": [
+      "Only for polyshapes."
+    ],
+    "status": "partial",
+    "see_also": [
+      "issimplified",
+      "polyshape"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  }
+]

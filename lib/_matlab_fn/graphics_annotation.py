@@ -304,6 +304,16 @@ class _Written:
         return {"String": _c(""), "Interpreter": _c("tex"), "FontName": _c("Helvetica"), "FontSize": 10.0, "FontWeight": _c("normal"),
                 "FontAngle": _c("normal"), "FontUnits": _c("points")}
 
+    def usual_font(self, k):
+        """FontName or FontSize (with its units) at its default again"""
+        usual = self.words()
+        self.props[k] = usual[k]
+        if k == "FontName":
+            self.font_named = False
+        else:
+            self.props["FontUnits"] = usual["FontUnits"]
+        self.touch()
+
     def set_words(self, k, value):
         """a text property set; False when k is another one"""
         if k not in _TEXT:

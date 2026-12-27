@@ -13,19 +13,6 @@
     ]
   },
   {
-    "name": "digraph",
-    "kind": "class",
-    "signature": "G = digraph(s, t, weights)",
-    "summary": "A directed graph object, with nodes, weighted edges and graph algorithms.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No directed graphs in any mode's graph library. In MATLAB mode, an adjacency matrix with loops: shortest paths by Dijkstra's algorithm (nonnegative weights) or Floyd's (no negative cycles), in a few lines.",
-    "tags": [
-      "graphs"
-    ]
-  },
-  {
     "name": "fmincon",
     "kind": "function",
     "signature": "x = fmincon(fun, x0, A, b)",
@@ -49,19 +36,6 @@
     "alternative": "Ordinary arrays: there is no GPU, and none is needed.",
     "tags": [
       "parallel"
-    ]
-  },
-  {
-    "name": "graph",
-    "kind": "class",
-    "signature": "G = graph(s, t, weights)",
-    "summary": "An undirected graph object, with nodes, weighted edges and graph algorithms.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Sage mode's Graph, for undirected graphs: shortest_path(u, v, by_weight=True), distance, connected_components, degree and adjacency_matrix (no minimum spanning tree there). In MATLAB mode, an adjacency matrix or an edge list with loops: for a minimum spanning tree, sortrows of the edges by weight and add each one that joins two components (Kruskal).",
-    "tags": [
-      "graphs"
     ]
   },
   {
@@ -104,19 +78,6 @@
     ]
   },
   {
-    "name": "minspantree",
-    "kind": "function",
-    "signature": "T = minspantree(G)",
-    "summary": "A minimum spanning tree of a graph.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No graph objects in MATLAB mode, and Sage mode's Graph has no minimum spanning tree: sortrows of the edge list [s t w] by weight, then add each edge that joins two components (Kruskal), tracking components in a vector.",
-    "tags": [
-      "graphs"
-    ]
-  },
-  {
     "name": "parpool",
     "kind": "function",
     "signature": "parpool",
@@ -140,19 +101,6 @@
     "alternative": "Without constraints and with H positive definite (the problem then has a unique minimum), x = -H \\ f. Constrained quadratic programs have no solver in Sagebrush; a penalty term with fminsearch only approximates them and can return an infeasible point.",
     "tags": [
       "optimization"
-    ]
-  },
-  {
-    "name": "shortestpath",
-    "kind": "function",
-    "signature": "P = shortestpath(G, s, t)",
-    "summary": "A shortest path between two nodes of a graph.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Sage mode's Graph(...).shortest_path(s, t, by_weight=True) for an undirected graph; in MATLAB mode, Dijkstra's algorithm on an adjacency matrix (nonnegative weights), taking the min over the unvisited nodes.",
-    "tags": [
-      "graphs"
     ]
   },
   {

@@ -2968,6 +2968,11 @@ class Panel:
         self.primitives = list(primitives or [])
         self.options = options
 
+    def _tick_family(self):
+        # (the tick labels' font: a MATLAB axes' FontName)
+        fam = getattr(self.options.get("markup"), "family", None)
+        return ' font-family="%s"' % _esc(fam) if fam else ""
+
     def data_bbox(self, boxes=None):
         """(xmin, xmax, ymin, ymax) of the primitives' data, None where none
         has any (an axhline has a y only), or None; boxes: each of
@@ -4001,11 +4006,11 @@ class Panel:
         if xc is None and yc is None and xw == yw and ts == ys:
             # (both the page's text color: one path and one group, as always)
             out.append('<path d="%s" stroke="currentColor" stroke-width="0.8"/>' % "".join(tick + ytick))
-            out.append('<g font-size="%s"%s>%s</g>' % (_fmt(ts), _BOLD if xw else "", "".join(labels + ylabels)))
+            out.append('<g font-size="%s"%s%s>%s</g>' % (_fmt(ts), self._tick_family(), _BOLD if xw else "", "".join(labels + ylabels)))
         else:
             for c, w, tk, lb, size in ((xc, xw, tick, labels, ts), (yc, yw, ytick, ylabels, ys)):
                 out.append('<path d="%s" stroke="%s" stroke-width="0.8"/>' % ("".join(tk), _esc(c or "currentColor")))
-                out.append('<g font-size="%s"%s%s>%s</g>' % (_fmt(size), _BOLD if w else "", _fill(c), "".join(lb)))
+                out.append('<g font-size="%s"%s%s%s>%s</g>' % (_fmt(size), self._tick_family(), _BOLD if w else "", _fill(c), "".join(lb)))
         return "".join(out)
 
     def _best_legend_loc(self, P, place, w, h):

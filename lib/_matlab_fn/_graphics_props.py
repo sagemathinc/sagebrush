@@ -98,6 +98,10 @@ _LISTS = {
         " ShowOthers Data Values Normalization BinCounts BinCountsMode SourceTable DataVariable DisplayStyle"
         " Orientation BarWidth FaceColor EdgeColor FaceAlpha EdgeAlpha LineStyle LineWidth SeriesIndex DisplayName"
         " Annotation DataTipTemplate",
+    "Histogram2":
+        "NumBins BinWidth XBinEdges YBinEdges XBinLimits XBinLimitsMode YBinLimits YBinLimitsMode BinMethod"
+        " ShowEmptyBins Data Values Normalization BinCounts BinCountsMode DisplayStyle FaceColor EdgeColor FaceAlpha"
+        " EdgeAlpha FaceLighting LineStyle LineWidth SeriesIndex DisplayName Annotation DataTipTemplate",
     "Image":
         "CData CDataMapping AlphaData AlphaDataMapping Interpolation MaxRenderedResolution XData YData"
         " DataTipTemplate Clipping",

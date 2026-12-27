@@ -208,6 +208,20 @@ test("grouped data on a logarithmic z axis, and a handle's transpose", () => row
   ["p = plot(1:3); disp(isgraphics(p')); disp(isequal(p', p)); disp(isequal(p.', p)); disp(isequal(gca', gca)); h = plot([1 2; 3 4]); disp(size(h'))", "1 1 1 1 1 2"],
 ]));
 
+test("copyobj: axes with two y-axes, whose parts are the copy's own", () => rows([
+  ["yyaxis left; h = plot(1:3); ylabel('L'); ytickformat('%.2f'); yyaxis right; plot(4:6); ylabel('R'); b = copyobj(gca, figure); delete(h); yyaxis(b, 'left'); disp(numel(b.Children)); disp(b.YLabel.String); disp(ytickformat); b.YLabel.String = 'Q'; yyaxis(b, 'right'); disp(b.YLabel.String)", "1 L %.2f R"],
+]));
+
+test("copyobj: a binned chart takes its tiles along; the copied legend of two y-axes lists each line once", () => rows([
+  ["h = binscatter(0:3, 0:3, 2); b = copyobj(h, axes(figure)); b.NumBins = [3 3]; disp(b.Values); disp(h.NumBins)", "1 0 0 0 1 0 0 0 2 2 2"],
+  ["h = binscatter(0:3, 0:3, 2); d = tempname; mkdir(d); f = figure; b = copyobj(h, axes(f)); colormap(f, 'gray'); saveas(f, fullfile(d, 'a.svg')); disp(numel(strfind(fileread(fullfile(d, 'a.svg')), '<path')) > 1); delete(b); disp(numel(findall(gca, 'Type', 'patch'))); disp(isvalid(h)); rmdir(d, 's')", "1 0 1"],
+  ["yyaxis left; plot(1:3); yyaxis right; plot(2:4); legend('a', 'b'); f = copyobj(gcf, groot); disp(strjoin(f.CurrentAxes.Legend.String, ',')); hold on; plot(3:5); disp(strjoin(f.CurrentAxes.Legend.String, ','))", "a,b a,b,data3"],
+]));
+
+test("findall: the objects of both y-axes and their labels (findall's page: all descendants)", () => rows([
+  ["yyaxis left; plot(1:3); ylabel('LL'); yyaxis right; plot([1 2; 3 4]); ylabel('RR'); disp(numel(findall(gcf, 'Type', 'line'))); disp(numel(findall(gcf, 'String', 'LL'))); disp(numel(findall(gcf, 'String', 'RR'))); disp(numel(findobj(gcf, 'Type', 'line')))", "3 1 1 3"],
+]));
+
 test("findobj and findall by '-property' find what isprop says exists; a refused legend text changes nothing", () => rows([
   ["a = axes; disp([isprop(a, 'Color') numel(findobj(a, 'flat', '-property', 'Color')) numel(findobj(a, 'flat', '-property', 'color')) numel(findobj(a, 'flat', '-property', 'LineJoin'))])", "1 1 1 0"],
   ["f = figure; a = axes; h = surf(magic(3)); disp(numel(findobj(f, '-property', 'Color'))), disp(numel(findobj(f, '-property', 'FaceAlpha')))", "2 1"],

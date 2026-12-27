@@ -1,0 +1,286 @@
+[
+  {
+    "name": "stream2",
+    "kind": "function",
+    "signature": "XY = stream2(X, Y, U, V, startX, startY)\nXY = stream2(U, V, startX, startY)\nXY = stream2(___, step)\nXY = stream2(___, [step maxvert])",
+    "summary": "The vertices of lines that follow a 2-D vector field from given points.",
+    "doc": "X and Y are a grid as meshgrid gives it (1:n and 1:m when left out), U and V the field's components there, interpolated linearly. XY is a cell array with an array of vertices, one a row, for each start. Each step moves step grid cells (0.1 by default) along the axis where it moves most, in the field's direction at the step's start. A line ends before it would leave the grid, where the field is zero or NaN, or at maxvert vertices (10000 by default). For the line against the flow, give -U and -V. streamline draws the lines.",
+    "examples": [
+      {
+        "code": "[x, y] = meshgrid(0:3, 0:2);\nc = stream2(x, y, ones(3, 4), 0.5*ones(3, 4), 0, 1, 0.5);\nc{1}",
+        "expected": "\nans =\n\n         0    1.0000\n    0.5000    1.2500\n    1.0000    1.5000\n    1.5000    1.7500\n    2.0000    2.0000\n\n"
+      }
+    ],
+    "differs": [
+      "MathWorks' page doesn't describe the method: the steps are those its published pictures show. How the last digits round, and where the grid isn't uniform, has not been compared with MATLAB.",
+      "A start outside the grid gives an empty element (0-by-2 or 0-by-3); MATLAB's has not been confirmed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "stream3",
+      "streamline",
+      "streamslice",
+      "quiver"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "stream3",
+    "kind": "function",
+    "signature": "XYZ = stream3(X, Y, Z, U, V, W, startX, startY, startZ)\nXYZ = stream3(U, V, W, startX, startY, startZ)\nXYZ = stream3(___, step)\nXYZ = stream3(___, [step maxvert])",
+    "summary": "The vertices of lines that follow a 3-D vector field from given points.",
+    "doc": "stream2 in space: X, Y and Z are a grid as meshgrid gives it, U, V and W the field's components there, and each element of XYZ has three columns.",
+    "examples": [
+      {
+        "code": "c = stream3(ones(2, 3, 2), zeros(2, 3, 2), zeros(2, 3, 2), 1, 2, 1, 1);\nc{1}",
+        "expected": "\nans =\n\n     1     2     1\n     2     2     1\n     3     2     1\n\n"
+      }
+    ],
+    "differs": [
+      "MathWorks' page doesn't describe the method: the steps are those its published pictures show. How the last digits round, and where the grid isn't uniform, has not been compared with MATLAB.",
+      "A start outside the grid gives an empty element (0-by-2 or 0-by-3); MATLAB's has not been confirmed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "stream2",
+      "streamline",
+      "streamtube",
+      "streamribbon"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "streamline",
+    "kind": "function",
+    "signature": "streamline(X, Y, U, V, startX, startY)\nstreamline(X, Y, Z, U, V, W, startX, startY, startZ)\nstreamline(U, V, startX, startY)\nstreamline(U, V, W, startX, startY, startZ)\nstreamline(verts)\nstreamline(___, options)\nstreamline(___, Name, Value)\nstreamline(ax, ___)\nlineobj = streamline(___)",
+    "summary": "Draws lines that follow a vector field.",
+    "doc": "The lines are those of stream2 or stream3 (options is their step or [step maxvert]), or the cell array of vertices given. They are added to the axes in its next color, one color for all, and the view stays as it is: view(3) shows lines in space. Name-value pairs are properties of the lines.",
+    "examples": [
+      {
+        "code": "[x, y] = meshgrid(-3:3);\nstreamline(x, y, -y, x, [1 2], [0 0], [0.1 70])",
+        "expected": ""
+      },
+      {
+        "code": "h = streamline({[0 0; 1 2], [0 1; 1 3; 2 4]}, 'LineWidth', 2);\nnumel(h), h(2).YData",
+        "expected": "\nans =\n\n     2\n\n\nans =\n\n     1     3     4\n\n"
+      }
+    ],
+    "differs": [
+      "The steps are stream2's, which see."
+    ],
+    "status": "partial",
+    "see_also": [
+      "stream2",
+      "stream3",
+      "streamslice",
+      "streamparticles"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "streamslice",
+    "kind": "function",
+    "signature": "streamslice(X, Y, U, V)\nstreamslice(U, V)\nstreamslice(X, Y, Z, U, V, W, xslice, yslice, zslice)\nstreamslice(U, V, W, xslice, yslice, zslice)\nstreamslice(___, density)\nstreamslice(___, arrowsmode)\nstreamslice(___, method)\nstreamslice(ax, ___)\nlineobj = streamslice(___)\n[verts, averts] = streamslice(___)",
+    "summary": "Draws evenly spaced lines of a vector field, with arrows, in the plane or in planes through a volume.",
+    "doc": "Lines are drawn until none more fits: about 20 times density across the grid (density 1 by default). In a volume, each value of xslice is the plane x = xslice(k), and likewise for yslice and zslice ([] for none); the lines follow the field's part in the plane, interpolated there by method ('linear', the default, 'cubic' or 'nearest'). 'noarrows' leaves the arrows out. With two outputs nothing is drawn: verts and averts are cell arrays of the lines' and the arrows' vertices, for streamline and the like.",
+    "examples": [
+      {
+        "code": "[x, y] = meshgrid(-4:4);\nstreamslice(x, y, x, -y)",
+        "expected": ""
+      },
+      {
+        "code": "[x, y] = meshgrid(0:4);\n[v, a] = streamslice(x, y, ones(5), zeros(5), 'noarrows');\nsize(a)",
+        "expected": "\nans =\n\n     0     0\n\n"
+      }
+    ],
+    "differs": [
+      "Which lines are drawn, their number and their arrows are Sagebrush's own: MATLAB documents only that they are spaced automatically.",
+      "In the plane, the methods 'cubic' and 'nearest' are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "streamline",
+      "stream2",
+      "contourslice",
+      "slice"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "streamparticles",
+    "kind": "function",
+    "signature": "streamparticles(verts)\nstreamparticles(verts, n)\nstreamparticles(___, Name, Value)\nstreamparticles(target, ___)\nlineobj = streamparticles(___)",
+    "summary": "Draws markers along lines given by their vertices.",
+    "doc": "A marker at every vertex; at n of them for n > 1, or at the part n of them for n <= 1, evenly over all vertices. With ParticleAlignment 'on', n counts on the line with the most vertices, and the others get the same spacing. target is the axes, or a line object to turn into the particles. The result is one line object without a line, its markers red disks; Marker, MarkerFaceColor and the like change them.",
+    "examples": [
+      {
+        "code": "h = streamparticles({[1:6; 1:6]', [1:4; 2:5]'}, 5);\nh.XData",
+        "expected": "\nans =\n\n     1     3     5     1     3\n\n"
+      }
+    ],
+    "differs": [
+      "Animate and FrameRate are accepted, but only the still picture is drawn; Animate Inf is refused.",
+      "Which vertices are taken is Sagebrush's choice: MATLAB documents their number as approximate.",
+      "The markers are drawn in the line's Color, which is set from MarkerFaceColor (or MarkerEdgeColor, for a marker without a face) when they are made."
+    ],
+    "status": "partial",
+    "see_also": [
+      "streamline",
+      "streamslice",
+      "interpstreamspeed"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "interpstreamspeed",
+    "kind": "function",
+    "signature": "vertsout = interpstreamspeed(X, Y, U, V, vertices)\nvertsout = interpstreamspeed(X, Y, Z, U, V, W, vertices)\nvertsout = interpstreamspeed(X, Y, speed, vertices)\nvertsout = interpstreamspeed(X, Y, Z, speed, vertices)\nvertsout = interpstreamspeed(U, V, vertices)\nvertsout = interpstreamspeed(U, V, W, vertices)\nvertsout = interpstreamspeed(speed, vertices)\nvertsout = interpstreamspeed(___, sf)",
+    "summary": "New vertices along lines, far apart where the field is fast and close where it is slow.",
+    "doc": "Each new vertex lies on the line given, sf (1 by default) times the speed at the one before away from it, measured along the line: the distance covered in the time sf. A larger sf gives fewer vertices. The speed is the magnitude of the components on the grid, or the array speed, interpolated linearly.",
+    "examples": [
+      {
+        "code": "[x, y] = meshgrid(1:5);\nc = interpstreamspeed(x, y, x, {[1 2; 5 2]}, 0.5);\nc{1}",
+        "expected": "\nans =\n\n    1.0000    2.0000\n    1.5000    2.0000\n    2.2500    2.0000\n    3.3750    2.0000\n\n"
+      }
+    ],
+    "differs": [
+      "MATLAB documents only that the magnitude times sf controls the spacing: that it is the distance in data units, and that the line's last vertex is left out, has not been confirmed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "stream2",
+      "stream3",
+      "streamline",
+      "streamparticles"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "streamtube",
+    "kind": "function",
+    "signature": "streamtube(X, Y, Z, U, V, W, startx, starty, startz)\nstreamtube(U, V, W, startx, starty, startz)\nstreamtube(vertices, X, Y, Z, divergence)\nstreamtube(vertices, divergence)\nstreamtube(vertices, width)\nstreamtube(vertices)\nstreamtube(___, [scale n])\nstreamtube(ax, ___)\nh = streamtube(___)",
+    "summary": "Draws tubes along lines in space.",
+    "doc": "The lines are stream3's, or the vertices given. width is the tubes' diameter, one number or a cell array of vectors with a value for each vertex; otherwise it is chosen, and varies with the field's divergence where that is known. scale multiplies the width, and n (20 by default) is the number of points around a tube. Each tube is a surface object, a row of its data for each vertex. The view stays as it is: use view(3).",
+    "examples": [
+      {
+        "code": "h = streamtube({[0 0 0; 0 0 1; 0 0 2]}, 1, [1 8]);\nsize(h.XData), max(h.XData(1,:))",
+        "expected": "\nans =\n\n     3     9\n\n\nans =\n\n    0.5000\n\n"
+      }
+    ],
+    "differs": [
+      "The automatic width is Sagebrush's: 1/30 of the diagonal of the box around the vertices, times 1/2 to 3/2 as the divergence goes from minus to plus its largest size on the lines.",
+      "A scale of 0 (no automatic scaling) is refused where the width comes from the divergence.",
+      "The surfaces are colored by height; the layout of their data has not been compared with MATLAB's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "streamribbon",
+      "streamline",
+      "stream3",
+      "divergence"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "streamribbon",
+    "kind": "function",
+    "signature": "streamribbon(X, Y, Z, U, V, W, startx, starty, startz)\nstreamribbon(U, V, W, startx, starty, startz)\nstreamribbon(vertices, X, Y, Z, cav, speed)\nstreamribbon(vertices, cav, speed)\nstreamribbon(vertices, twistangle)\nstreamribbon(___, width)\nstreamribbon(ax, ___)\nh = streamribbon(___)",
+    "summary": "Draws ribbons along lines in space, twisted as the field turns.",
+    "doc": "The lines are stream3's, or the vertices given. twistangle is a cell array of vectors, the angle in radians at each vertex. With a field, or its angular velocity cav (as curl gives it) and speed, the angle is the integral of cav/speed along the line: what a particle turns on its way. At angle 0 the ribbon is level where the line starts, and is then carried along the line without turning about it. Each ribbon is a surface object with two columns, its edges. The view stays as it is: use view(3).",
+    "examples": [
+      {
+        "code": "h = streamribbon({[0 0 0; 0 0 1]}, {[0; pi/2]}, 2);\nround(h.XData), round(h.YData)",
+        "expected": "\nans =\n\n    -1     1\n     0     0\n\n\nans =\n\n     0     0\n    -1     1\n\n"
+      }
+    ],
+    "differs": [
+      "The automatic width (1/20 of the diagonal of the box around the vertices) and the direction of a ribbon at angle 0 are Sagebrush's: MATLAB doesn't document them.",
+      "The surfaces are colored by height; MATLAB's published pictures color them otherwise."
+    ],
+    "status": "partial",
+    "see_also": [
+      "streamtube",
+      "streamline",
+      "stream3",
+      "curl"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "quiver3",
+    "kind": "function",
+    "signature": "quiver3(X, Y, Z, U, V, W)\nquiver3(Z, U, V, W)\nquiver3(___, scale)\nquiver3(___, LineSpec)\nquiver3(___, LineSpec, 'filled')\nquiver3(___, Name, Value)\nquiver3(ax, ___)\nq = quiver3(___)",
+    "summary": "Draws arrows in space.",
+    "doc": "An arrow with components (U, V, W) starts at each (X, Y, Z). Vectors X and Y stand for the grid meshgrid(X, Y) when the others are matrices; without them, they are Z's columns and rows. The arrows are scaled to the points' spacing times scale (0.9 by default); scale 0 or 'off' draws them as they are. A marker in LineSpec takes the heads' place. AutoScale, AutoScaleFactor, ScaleFactor (the scale drawn), ShowArrowHead, MaxHeadSize, Alignment and Marker are properties of the result.",
+    "examples": [
+      {
+        "code": "[x, y] = meshgrid(-2:2);\nquiver3(x, y, x.*y, -y, -x, ones(5)); axis equal",
+        "expected": ""
+      },
+      {
+        "code": "q = quiver3(1:3, 1:3, 1:3, [1 0 0], [0 1 0], [0 0 1], 0);\nq.ScaleFactor, q.AutoScale",
+        "expected": "\nans =\n\n     1\n\n\nans =\n\n    'off'\n\n"
+      }
+    ],
+    "differs": [
+      "The automatic scale is Sagebrush's: the longest arrow is the diagonal of the box around the points over the square root of their number (the cube root, for 3-D arrays), times the factor.",
+      "The figure is a still picture: the notebook's view that turns doesn't show arrows yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "quiver",
+      "coneplot",
+      "plot3"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "coneplot",
+    "kind": "function",
+    "signature": "coneplot(X, Y, Z, U, V, W, Cx, Cy, Cz)\nconeplot(U, V, W, Cx, Cy, Cz)\nconeplot(___, s)\nconeplot(___, colors)\nconeplot(___, 'quiver')\nconeplot(___, method)\nconeplot(X, Y, Z, U, V, W, 'nointerp')\nconeplot(ax, ___)\np = coneplot(___)",
+    "summary": "Draws cones that show a 3-D vector field's direction and size at given points.",
+    "doc": "Each cone has the center of its base at (Cx, Cy, Cz) and points along the field there, interpolated by method ('linear', the default, 'nearest', 'cubic' or 'spline'). The cones are scaled to their spacing times s (1 by default); s = 0 makes each as long as its vector. colors, an array of U's size, is interpolated too and colors the cones. 'quiver' draws arrows instead, and 'nointerp' puts a cone at every point of the grid. The result is one patch object (a quiver object for 'quiver'). Points outside the grid, or where the field is zero or NaN, have no cone. Use view(3), axis equal and camlight to see the shape.",
+    "examples": [
+      {
+        "code": "[x, y, z] = meshgrid(-2:2);\np = coneplot(x, y, z, -y, x, 0*z + 1, [1 -1], [0 0], [0 0]);\np.FaceColor = 'red'; p.EdgeColor = 'none'; view(3); axis equal; camlight",
+        "expected": ""
+      },
+      {
+        "code": "[x, y, z] = meshgrid(0:2);\np = coneplot(x, y, z, 0*x, 0*x, x + 1, 1, 1, 0, 0);\nmax(p.Vertices)",
+        "expected": "\nans =\n\n    1.3000    1.3000    2.0000\n\n"
+      }
+    ],
+    "differs": [
+      "The automatic scale is Sagebrush's: the longest cone is the diagonal of the box around the points over the cube root of their number. So is a cone's shape: 12 sides, and a base 0.3 of its length wide.",
+      "The 'makima' method is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "quiver3",
+      "streamline",
+      "slice",
+      "patch"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

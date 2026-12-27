@@ -138,8 +138,10 @@ def _labels(o):
     """the texts that belong to o without being its children, those that say something"""
     if isinstance(o, _p.Figure):
         ts = [o.__dict__.get("suptitle")]
-    elif isinstance(o, (_p.Axes, _p.TiledLayout)):
-        ts = [getattr(o, k, None) for k in ("title", "subtitle", "xlabel", "ylabel", "zlabel")]
+    elif isinstance(o, _p.Axes):
+        ts = o.own_texts()
+    elif isinstance(o, _p.TiledLayout):
+        ts = [getattr(o, k, None) for k in ("title", "subtitle", "xlabel", "ylabel")]
     elif isinstance(o, (_p.Legend, _p.Colorbar)):
         ts = [o.props["Title" if isinstance(o, _p.Legend) else "Label"]]
     else:
@@ -147,13 +149,18 @@ def _labels(o):
     return [t for t in ts if t is not None and t.valid and _p._text_value(t.props["String"])]
 
 
+def _other_side(o):
+    """the objects of the other one of two y-axes, which the Children of its axes don't list (yyaxis' page)"""
+    return [c for c in o.unseen() if c.TYPE != "numericruler" and not any(c is t for t in o.own_texts())]
+
+
 def _below(o):
     """the objects just below o, hidden handles too, the newest first"""
     out = []
-    for c in reversed(o.children):
+    for c in reversed(o.children + _other_side(o)):
         if isinstance(c, _p.Axes):
             # (beside their axes, as MATLAB has them)
-            out += [t for t in (c.legend, c.colorbar, getattr(c, "right_axes", None)) if t is not None and t.valid]
+            out += [t for t in (c.legend, c.colorbar, getattr(c, "right_axes", None), c.__dict__.get("bubble_legend")) if t is not None and t.valid]
         out.append(c)
     if o.__dict__.get("annotations"):
         # (a figure's annotations are in front, in a container that isn't among its Children)
@@ -286,8 +293,8 @@ def findall_(objs, *args):
 # ------------------------------------------------------------------ copyobj
 
 # (what an object keeps for itself: made anew for its copy, or not copied: the page leaves out DataTipTemplate)
-_OWN = ("parent", "children", "props", "_props", "legend", "colorbar", "title", "subtitle", "xlabel", "ylabel", "zlabel", "suptitle",
-        "current_axes", "zoom_base", "leaving", "keep", "held", "appdata", "guidata", "linked", "annotations", "right_axes",
+_OWN = ("parent", "children", "props", "_props", "legend", "colorbar", "bubble_legend", "title", "subtitle", "xlabel", "ylabel", "zlabel",
+        "suptitle", "current_axes", "zoom_base", "leaving", "keep", "held", "appdata", "guidata", "linked", "annotations", "right_axes",
         "RAxis", "ThetaAxis", "owner", "items", "seen", "tip_template", "mode_Brush", "mode_DataCursorManager", "legacy_modes")
 # (those that are objects beside its children: copied with it)
 _BESIDE = ("title", "subtitle", "xlabel", "ylabel", "zlabel", "suptitle", "annotations", "right_axes", "RAxis", "ThetaAxis")
@@ -316,7 +323,9 @@ def _clone(o, parent, memo, legacy):
     memo[id(o)] = new
     memo.setdefault("new", []).append(new)
     new.parent, new.children = parent, []
-    new.props = {k: v if isinstance(v, _p.GObj) else _m.cp(v) for k, v in o.props.items()}
+    # (as a figure file has them: without what a chart computes from its properties, which its copy does too)
+    kept = o.saved()
+    new.props = {k: v if isinstance(v, _p.GObj) else _m.cp(v) for k, v in kept["props"].items()}
     if "defaults_set" in o.__dict__:
         new.defaults_set = dict(o.defaults_set)
     if legacy:
@@ -349,7 +358,11 @@ def _clone(o, parent, memo, legacy):
         new.legend = new.colorbar = None
         if "held" in o.__dict__:
             new.held = [new.props[k] for k in o.props if any(o.props[k] is v for v in o.held)]
-    for c in o.children:
+        # (the objects of the other y-axis, which are not among the children: _finish puts the copies where they belong)
+        for c in o.unseen():
+            if c.valid and id(c) not in memo:
+                _clone(c, new, memo, legacy)
+    for c in kept.get("children", ()):
         if c.valid:
             new.children.append(_clone(c, new, memo, legacy))
     if isinstance(o, _p.Figure):
@@ -359,7 +372,7 @@ def _clone(o, parent, memo, legacy):
     if isinstance(o, (_p.Figure, _p.TiledLayout)):
         # (their axes' legends and colorbars are among their children)
         for a in o.children:
-            for part in (a.legend, a.colorbar) if isinstance(a, _p.Axes) else ():
+            for part in (a.legend, a.colorbar, a.__dict__.get("bubble_legend")) if isinstance(a, _p.Axes) else ():
                 if part is not None and part.valid:
                     _clone_part(part, memo[id(a)], memo, legacy)
     return new
@@ -394,8 +407,12 @@ def _clone_part(o, ax, memo, legacy):
     if new.props[k] is not None:
         new.props[k] = _clone(o.props[k], new, memo, legacy)
     if isinstance(o, _p.Legend):
-        new.items, new.seen = listed, set(id(c) for c in ax.children)
-        ax.legend = new
+        # (the objects of both y-axes)
+        new.items, new.seen = listed, set(id(memo[id(c)]) for c in _axes_of(o).kids("c") if id(c) in memo)
+        if o.TYPE == "bubblelegend":
+            ax.bubble_legend = new
+        else:
+            ax.legend = new
     else:
         ax.colorbar = new
     return new
@@ -468,10 +485,12 @@ def copyobj_(obj, parent, *how):
                     if isinstance(c, _p.Line):
                         c.auto_style = c.auto_marker = False
     for o, p in pairs:
-        # (a function's surface: the contour lines below it, an object beside it)
-        t, memo = o.__dict__.get("floor"), memos[id(p)]
-        if isinstance(t, _p.GObj) and t.valid and id(t) not in memo:
-            p.children.append(_clone(t, p, memo, bool(how)))
+        # (a function's surface: the contour lines below it; a binned chart: its tiles; objects beside it)
+        memo = memos[id(p)]
+        for k in ("floor", "tiles"):
+            t = o.__dict__.get(k)
+            if isinstance(t, _p.GObj) and t.valid and id(t) not in memo:
+                p.children.append(_clone(t, p, memo, bool(how)))
     for memo in memos.values():
         _finish(memo)
     for new in out:
@@ -1007,7 +1026,7 @@ def _refresh(objs, name, strict):
 
 def _all_under(o):
     out = [o]
-    for c in o.children:
+    for c in o.children + _other_side(o):
         if c.valid:
             out += _all_under(c)
     return out

@@ -415,9 +415,11 @@ class RightAxes(_p.Axes):
         col = _p._rgbof(self.props["YColor"]) if "YColor" in self.props else None
         if col is not None:
             tw.tick_params(axis="y", colors=_p._hex(col))
+        if _p._sized(self, 10.0):
+            tw.tick_params(axis="y", labelsize=_p._points(self, 10.0))
         t = _p._text_value(self.ylabel.props["String"])
         if t:
-            tw.set_ylabel(_p._tex(self.ylabel, t))
+            tw.set_ylabel(_p._tex(self.ylabel, t), **_p._sized(self.ylabel, 10.0))
 
 
 # ------------------------------------------------------------------ bar3 and bar3h

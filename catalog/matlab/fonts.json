@@ -1,0 +1,62 @@
+[
+  {
+    "name": "fontname",
+    "kind": "function",
+    "signature": "fontname(name)\nfontname(\"default\")\nfontname(obj, ___)",
+    "summary": "Sets the font of all text in the current figure, or in a graphics object.",
+    "doc": "Sets FontName of every object with text: axes (their tick labels), titles, axis labels, legends, colorbars, and texts. obj is a figure, an axes, a text or any other graphics object, or an array of them; an object without text is left as it is. \"default\" goes back to the automatic font. The font must be one the browser or viewer has: otherwise it shows another.",
+    "examples": [
+      {
+        "code": "plot(1:4); t = title('Speed');\nfontname('Georgia')\nt.FontName",
+        "expected": "\nans =\n\n    'Georgia'\n\n"
+      }
+    ],
+    "differs": [
+      "Font names with characters other than letters, digits, spaces, '-' and '_' are refused.",
+      "FontName can be read only after it was set: the default font's name isn't given.",
+      "The numbers on a contour's lines keep their font."
+    ],
+    "status": "partial",
+    "see_also": [
+      "fontsize",
+      "title",
+      "legend"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "fontsize",
+    "kind": "function",
+    "signature": "fontsize(size, units)\nfontsize(\"increase\")\nfontsize(\"decrease\")\nfontsize(scale=factor)\nfontsize(\"default\")\nfontsize(obj, ___)",
+    "summary": "Sets or scales the font size of all text in the current figure, or in a graphics object.",
+    "doc": "fontsize(size, units) gives every text the same size, in \"points\", \"pixels\", \"inches\" or \"centimeters\", and sets FontUnits where the object has it; the FontSize of legends, colorbars and constant lines is always in points. \"increase\" multiplies each size by 1.1, \"decrease\" by 0.9, and scale=factor by the factor, so that larger text stays larger. \"default\" goes back to the automatic sizes. obj is a figure, an axes, a text or any other graphics object, or an array of them.",
+    "examples": [
+      {
+        "code": "plot(1:4); t = title('Speed');\nfontsize(18, \"points\")\nfontsize(scale=0.5)\nt.FontSize",
+        "expected": "\nans =\n\n     9\n\n"
+      },
+      {
+        "code": "plot(1:4); fontsize(\"increase\")\nget(gca, 'FontSize')",
+        "expected": "\nans =\n\n    11\n\n"
+      }
+    ],
+    "differs": [
+      "Before any size is set, a title is drawn at 12 points and axis labels at 10, though their FontSize counts as 11: a scale multiplies the size as drawn.",
+      "The automatic FontSize of an sgtitle or a tiled layout's title, which the documentation doesn't give, counts as 10.",
+      "FontUnits can be read only after it was set.",
+      "The numbers on a contour's lines keep their size, and so do a graph plot's labels (NodeFontSize, EdgeFontSize) and a donut chart's CenterLabel (CenterLabelFontSize): the page says that objects without a FontSize are not affected.",
+      "BubbleLegend's page gives no default FontSize: until it is set, a scale counts it as 9."
+    ],
+    "status": "partial",
+    "see_also": [
+      "fontname",
+      "title",
+      "legend"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]

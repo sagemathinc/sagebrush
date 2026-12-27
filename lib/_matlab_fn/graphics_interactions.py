@@ -416,6 +416,10 @@ class _Button(_Control):
     def PARENTS(self):
         return (AxesToolbar,)
 
+    def figure(self):
+        # (a toolbar is a part of its axes, and its buttons are the toolbar's: neither is among an axes' children)
+        return self.parent.figure() if self.parent is not None else None
+
     def mget(self, name):
         if name.lower() in ("icon", "tooltip", "valuechangedfcn", "buttonpushedfcn"):
             self.check_valid()
@@ -732,6 +736,9 @@ class DataTip(_p.GObj):
     @props.setter
     def props(self, d):
         self._props = d
+
+    def saved(self):
+        return {**{k: v for k, v in self.__dict__.items() if k != "_props"}, "props": self._props}
 
     def place(self):
         """its coordinates, or None when the chart has no such data point any more"""

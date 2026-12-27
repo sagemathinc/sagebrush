@@ -1,0 +1,656 @@
+[
+  {
+    "name": "adjacency",
+    "kind": "function",
+    "signature": "A = adjacency(G, weights)",
+    "summary": "Sparse adjacency matrix of a graph.",
+    "doc": "A(i,j) is 1 for an edge from i to j; an undirected graph's matrix is symmetric. With 'weighted' the edge weights are the elements, or those of a vector with an element for each edge. Edges of weight zero don't show.",
+    "examples": [
+      {
+        "code": "full(adjacency(digraph([1 3], [2 1])))",
+        "expected": "\nans =\n\n     0     1     0\n     0     0     0\n     1     0     0\n\n"
+      },
+      {
+        "code": "full(adjacency(graph([1 2], [2 3], [4 9]), 'weighted'))",
+        "expected": "\nans =\n\n     0     4     0\n     4     0     9\n     0     9     0\n\n"
+      }
+    ],
+    "differs": [
+      "A graph with parallel edges is refused: use simplify or edgecount."
+    ],
+    "status": "partial",
+    "see_also": [
+      "incidence",
+      "laplacian",
+      "graph"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "allcycles",
+    "kind": "function",
+    "signature": "[cycles, edgecycles] = allcycles(G, Name, Value)",
+    "summary": "All cycles of a graph.",
+    "doc": "Each cycle starts with its smallest node, and they come in lexicographic order; an undirected cycle is given once. Options: MaxNumCycles, MaxCycleLength, MinCycleLength.",
+    "examples": [
+      {
+        "code": "allcycles(digraph([1 2 3 3], [2 3 1 2]))",
+        "expected": "\nans =\n\n  2×1 cell array\n\n    {[1 2 3]}\n    {[  2 3]}\n\n"
+      }
+    ],
+    "differs": [
+      "Without a result the cell array is 0-by-0; MATLAB's size for it is not confirmed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "cyclebasis",
+      "hascycles",
+      "allpaths"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "allpaths",
+    "kind": "function",
+    "signature": "[paths, edgepaths] = allpaths(G, s, t, Name, Value)",
+    "summary": "All paths between two nodes.",
+    "doc": "Paths repeat no node and come in lexicographic order. Options: MaxNumPaths, MaxPathLength, MinPathLength.",
+    "examples": [
+      {
+        "code": "allpaths(graph([1 1 2], [2 3 3]), 1, 3)",
+        "expected": "\nans =\n\n  2×1 cell array\n\n    {[1 2 3]}\n    {[  1 3]}\n\n"
+      }
+    ],
+    "differs": [
+      "Mixing a node number and a node name in one call is refused.",
+      "Without a result the cell array is 0-by-0; MATLAB's size for it is not confirmed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "shortestpath",
+      "allcycles"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "bctree",
+    "kind": "function",
+    "signature": "[tree, ind] = bctree(G)",
+    "summary": "Block-cut tree of an undirected graph.",
+    "doc": "The tree has a node for each biconnected component and then one for each cut vertex; tree.Nodes says which. ind(i) is the node of the tree for node i, 0 for a node without edges.",
+    "examples": [
+      {
+        "code": "[T, ind] = bctree(graph([1 2], [2 3])); ind",
+        "expected": "\nind =\n\n     2     3     1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "biconncomp",
+      "condensation"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "bfsearch",
+    "kind": "function",
+    "signature": "[T, E] = bfsearch(G, s, event, 'Restart', tf)",
+    "summary": "Breadth-first search of a graph.",
+    "doc": "Gives the nodes in the order they are discovered, or for another event ('finishnode', 'startnode', 'edgetonew', 'edgetodiscovered', 'edgetofinished') its nodes or edges. With 'Restart' true the search goes on from the smallest node not found yet.",
+    "examples": [
+      {
+        "code": "bfsearch(graph([1 1 2], [3 2 4]), 1)'",
+        "expected": "\nans =\n\n     1     2     3     4\n\n"
+      }
+    ],
+    "differs": [
+      "Several events at once, and 'allevents', give a table with a categorical variable, which Sagebrush doesn't have yet: ask for one kind of event at a time."
+    ],
+    "status": "partial",
+    "see_also": [
+      "dfsearch"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "biconncomp",
+    "kind": "function",
+    "signature": "[bins, iC] = biconncomp(G, 'OutputForm', form)",
+    "summary": "Biconnected components of an undirected graph, and its cut vertices.",
+    "doc": "bins(k) is the component of edge k, 0 for a self-loop. With 'OutputForm' 'cell', bins{j} has the nodes of component j.",
+    "examples": [
+      {
+        "code": "[bins, iC] = biconncomp(graph([1 2 2 3], [2 3 4 4]))",
+        "expected": "\nbins =\n\n     2     1     1     1\n\n\niC =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "'OutputForm','cell' of a graph with node names is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "bctree",
+      "conncomp"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "centrality",
+    "kind": "function",
+    "signature": "C = centrality(G, type, Name, Value)",
+    "summary": "How important each node of a graph is.",
+    "doc": "Types: 'degree', 'closeness' and 'eigenvector' for undirected graphs, 'indegree', 'outdegree', 'incloseness', 'outcloseness', 'hubs' and 'authorities' for directed ones, 'betweenness' and 'pagerank' for both. Options: Cost, Importance, FollowProbability, Tolerance, MaxIterations.",
+    "examples": [
+      {
+        "code": "centrality(graph([1 2 3], [2 3 4]), 'betweenness')'",
+        "expected": "\nans =\n\n     0     2     2     0\n\n"
+      },
+      {
+        "code": "centrality(digraph([1 2 3], [3 3 1]), 'pagerank')'",
+        "expected": "\nans =\n\n    0.4636    0.0500    0.4864\n\n"
+      }
+    ],
+    "differs": [
+      "'eigenvector' is computed to full accuracy whatever the Tolerance, so its last digits can differ from MATLAB's; fewer than 100 iterations are refused for it.",
+      "'betweenness' of a graph with parallel edges and 'pagerank' of an undirected graph with self-loops are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "degree",
+      "distances"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "condensation",
+    "kind": "function",
+    "signature": "C = condensation(G)",
+    "summary": "Directed graph of the strongly connected components.",
+    "doc": "Node i of C is component i of conncomp(G); an edge joins two components when an edge of G does.",
+    "examples": [
+      {
+        "code": "C = condensation(digraph([1 2 2], [2 1 3])); C.Edges",
+        "expected": "\nans =\n\n  table\n\n    EndNodes\n    ________\n\n     1    2 \n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "conncomp",
+      "bctree"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "conncomp",
+    "kind": "function",
+    "signature": "[bins, binsizes] = conncomp(G, Name, Value)",
+    "summary": "Connected components of a graph.",
+    "doc": "bins(i) is the component of node i. For a directed graph these are the strong components, numbered so that edges lead to larger numbers, or with 'Type' 'weak' the weak ones. 'OutputForm' 'cell' lists each component's nodes.",
+    "examples": [
+      {
+        "code": "[bins, sizes] = conncomp(graph([1 2], [4 5]))",
+        "expected": "\nbins =\n\n     1     2     3     1     2\n\n\nsizes =\n\n     2     2     1\n\n"
+      }
+    ],
+    "differs": [
+      "'OutputForm','cell' of a graph with node names is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "condensation",
+      "biconncomp"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "cyclebasis",
+    "kind": "function",
+    "signature": "[cycles, edgecycles] = cyclebasis(G)",
+    "summary": "Fundamental cycle basis of an undirected graph.",
+    "doc": "One cycle for each edge outside a spanning tree; every cycle of the graph is a combination of them.",
+    "examples": [
+      {
+        "code": "cyclebasis(graph([1 2 3 1 4], [2 3 1 4 3]))",
+        "expected": "\nans =\n\n  2×1 cell array\n\n    {[1 2 3]}\n    {[1 3 4]}\n\n"
+      }
+    ],
+    "differs": [
+      "Which of the possible bases is returned can differ from MATLAB: the page doesn't say how it is chosen.",
+      "Without a result the cell array is 0-by-0; MATLAB's size for it is not confirmed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "allcycles",
+      "minspantree"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "dfsearch",
+    "kind": "function",
+    "signature": "[T, E] = dfsearch(G, s, event, 'Restart', tf)",
+    "summary": "Depth-first search of a graph.",
+    "doc": "As bfsearch, but each node's neighbours are searched as soon as it is found.",
+    "examples": [
+      {
+        "code": "dfsearch(graph([1 1 2], [3 2 4]), 1)'",
+        "expected": "\nans =\n\n     1     2     4     3\n\n"
+      }
+    ],
+    "differs": [
+      "Several events at once, and 'allevents', give a table with a categorical variable, which Sagebrush doesn't have yet: ask for one kind of event at a time."
+    ],
+    "status": "partial",
+    "see_also": [
+      "bfsearch"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "distances",
+    "kind": "function",
+    "signature": "d = distances(G, s, t, 'Method', algorithm)",
+    "summary": "Lengths of the shortest paths between nodes.",
+    "doc": "d(i,j) is the distance from s(i) to t(j), Inf without a path. Edge weights are the lengths unless Method is 'unweighted'. Negative weights are allowed in a directed graph without a negative cycle.",
+    "examples": [
+      {
+        "code": "distances(digraph([1 2 1], [2 3 3], [1 2 5]))",
+        "expected": "\nans =\n\n     0     1     3\n   Inf     0     2\n   Inf   Inf     0\n\n"
+      }
+    ],
+    "differs": [
+      "NaN and infinite edge weights are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "shortestpath",
+      "nearest"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "hascycles",
+    "kind": "function",
+    "signature": "tf = hascycles(G)",
+    "summary": "Whether a graph has a cycle.",
+    "doc": "Self-loops count, and so do two parallel edges of an undirected graph.",
+    "examples": [
+      {
+        "code": "hascycles(graph([1 2], [2 3]))",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "isdag",
+      "allcycles"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "incidence",
+    "kind": "function",
+    "signature": "I = incidence(G)",
+    "summary": "Sparse incidence matrix of a graph.",
+    "doc": "Column j has -1 at the source and 1 at the target of edge j. Not defined for a graph with self-loops.",
+    "examples": [
+      {
+        "code": "full(incidence(digraph([2 3], [1 2])))",
+        "expected": "\nans =\n\n     1     0\n    -1     1\n     0    -1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "adjacency",
+      "laplacian"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "isdag",
+    "kind": "function",
+    "signature": "tf = isdag(G)",
+    "summary": "Whether a directed graph has no cycle.",
+    "doc": "A self-loop is a cycle.",
+    "examples": [
+      {
+        "code": "isdag(digraph([1 2], [2 3]))",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "toposort",
+      "hascycles"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "isisomorphic",
+    "kind": "function",
+    "signature": "tf = isisomorphic(G1, G2, Name, Value)",
+    "summary": "Whether two graphs are equal up to the order of their nodes.",
+    "doc": "NodeVariables and EdgeVariables name variables that must agree too.",
+    "examples": [
+      {
+        "code": "isisomorphic(graph([1 2], [2 3]), graph([1 1], [2 3]))",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [
+      "Variables that are complex or have NaN or missing values are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isomorphism"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "isomorphism",
+    "kind": "function",
+    "signature": "[P, edgeperm] = isomorphism(G1, G2, Name, Value)",
+    "summary": "An isomorphism between two graphs.",
+    "doc": "reordernodes(G2, P) has the structure of G1; P is [] when there is none.",
+    "examples": [
+      {
+        "code": "isomorphism(graph([1 2], [2 3]), graph([1 1], [2 3]))'",
+        "expected": "\nans =\n\n     2     1     3\n\n"
+      }
+    ],
+    "differs": [
+      "Of several isomorphisms the first in lexicographic order is returned; MATLAB may return another.",
+      "Variables that are complex or have NaN or missing values are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isisomorphic",
+      "reordernodes"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "laplacian",
+    "kind": "function",
+    "signature": "L = laplacian(G)",
+    "summary": "Sparse Laplacian matrix of an undirected graph.",
+    "doc": "The degrees on the diagonal and -1 for each edge. Not defined for self-loops and parallel edges.",
+    "examples": [
+      {
+        "code": "full(laplacian(graph([1 2], [2 3])))",
+        "expected": "\nans =\n\n     1    -1     0\n    -1     2    -1\n     0    -1     1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "adjacency",
+      "incidence"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "maxflow",
+    "kind": "function",
+    "signature": "[mf, GF, cs, ct] = maxflow(G, s, t, algorithm)",
+    "summary": "Maximum flow between two nodes, with a minimum cut.",
+    "doc": "The edge weights are the capacities, 1 without weights. GF has the edges with a flow, as weights; cs and ct are the two sides of a minimum cut.",
+    "examples": [
+      {
+        "code": "[mf, GF, cs] = maxflow(digraph([1 1 2 3], [2 3 4 4], [3 2 2 4]), 1, 4)",
+        "expected": "\nmf =\n\n     4\n\n\nGF = \n\n  digraph with properties:\n\n    Edges: [4×2 table]\n    Nodes: [4×0 table]\n\n\ncs =\n\n     1\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "All algorithms are one here (Dinic's), so of several maximum flows or minimum cuts MATLAB can return another.",
+      "GF and the cut of an infinite flow are refused.",
+      "Mixing a node number and a node name in one call is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "shortestpath"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "minspantree",
+    "kind": "function",
+    "signature": "[T, pred] = minspantree(G, Name, Value)",
+    "summary": "Minimum spanning tree of an undirected graph.",
+    "doc": "pred(i) is the node before i on the way from the root, 0 for the root and NaN outside the tree. Options: Method ('dense', 'sparse'), Root, Type ('tree', 'forest').",
+    "examples": [
+      {
+        "code": "[T, pred] = minspantree(graph([1 2 3], [2 3 1], [5 1 2])); T.Edges, pred",
+        "expected": "\nans =\n\n  2×2 table\n\n    EndNodes    Weight\n    ________    ______\n\n     1    3       2   \n     2    3       1   \n\n\npred =\n\n     0     3     1\n\n"
+      }
+    ],
+    "differs": [
+      "Of several minimum trees MATLAB can return another."
+    ],
+    "status": "partial",
+    "see_also": [
+      "shortestpathtree"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "nearest",
+    "kind": "function",
+    "signature": "[nodeIDs, dist] = nearest(G, s, d, Name, Value)",
+    "summary": "Nodes within a distance of a node.",
+    "doc": "The nearest come first. Options: Method, and Direction ('outgoing', 'incoming') for a directed graph.",
+    "examples": [
+      {
+        "code": "[n, d] = nearest(graph([1 2 1], [2 3 4], [2 2 1]), 1, 3)",
+        "expected": "\nn =\n\n     4\n     2\n\n\nd =\n\n     1\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "NaN and infinite edge weights are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "distances"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "shortestpath",
+    "kind": "function",
+    "signature": "[P, d, edgepath] = shortestpath(G, s, t, 'Method', algorithm)",
+    "summary": "Shortest path between two nodes.",
+    "doc": "d is its length, Inf when there is no path, and edgepath the numbers of its edges. Methods: 'auto', 'unweighted', 'positive', 'mixed', 'acyclic'.",
+    "examples": [
+      {
+        "code": "[P, d] = shortestpath(graph([1 2 1], [2 3 3], [1 1 5]), 1, 3)",
+        "expected": "\nP =\n\n     1     2     3\n\n\nd =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "Of several shortest paths one is returned, not always the one MATLAB picks with weighted edges.",
+      "NaN and infinite edge weights are refused.",
+      "Mixing a node number and a node name in one call is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "distances",
+      "shortestpathtree",
+      "allpaths"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "shortestpathtree",
+    "kind": "function",
+    "signature": "[TR, D, E] = shortestpathtree(G, s, t, Name, Value)",
+    "summary": "Shortest paths from one node, or to one node.",
+    "doc": "TR is a directed graph; with 'OutputForm' 'cell' the paths, with 'vector' each node's predecessor (successor for several sources). Method is that of shortestpath.",
+    "examples": [
+      {
+        "code": "TR = shortestpathtree(graph([1 2 1], [2 3 3], [1 1 5]), 1); TR.Edges",
+        "expected": "\nans =\n\n  2×2 table\n\n    EndNodes    Weight\n    ________    ______\n\n     1    2       1   \n     2    3       1   \n\n"
+      },
+      {
+        "code": "shortestpathtree(digraph([1 2], [2 3]), 1, 'OutputForm', 'vector')",
+        "expected": "\nans =\n\n     0     1     2\n\n"
+      }
+    ],
+    "differs": [
+      "Of several shortest paths one is returned, not always the one MATLAB picks with weighted edges.",
+      "TR has the weights and the nodes' variables of G; that MATLAB's has them is not confirmed.",
+      "The third output with 'OutputForm','vector' is refused.",
+      "NaN and infinite edge weights are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "shortestpath",
+      "distances"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "subgraph",
+    "kind": "function",
+    "signature": "H = subgraph(G, nodeIDs)",
+    "summary": "Part of a graph: some nodes and the edges among them.",
+    "doc": "Node k of H is nodeIDs(k); a logical vector takes the nodes where it is true. The nodes and edges keep their variables.",
+    "examples": [
+      {
+        "code": "H = subgraph(graph([1 2 3], [2 3 1], [5 6 7]), [3 1]); H.Edges",
+        "expected": "\nans =\n\n  1×2 table\n\n    EndNodes    Weight\n    ________    ______\n\n     1    2       7   \n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "rmnode",
+      "reordernodes"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "toposort",
+    "kind": "function",
+    "signature": "[n, H] = toposort(G, 'Order', algorithm)",
+    "summary": "Topological order of a directed graph without cycles.",
+    "doc": "Every edge goes from an earlier to a later node of n; H is G with its nodes in that order. 'Order' 'stable' takes the smallest possible node each time.",
+    "examples": [
+      {
+        "code": "toposort(digraph([4 2 4], [2 1 3]))",
+        "expected": "\nans =\n\n     4     3     2     1\n\n"
+      },
+      {
+        "code": "toposort(digraph([4 2 4], [2 1 3]), 'Order', 'stable')",
+        "expected": "\nans =\n\n     4     2     1     3\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "isdag",
+      "reordernodes"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "transclosure",
+    "kind": "function",
+    "signature": "H = transclosure(G)",
+    "summary": "Transitive closure of a directed graph.",
+    "doc": "H has an edge from i to j when G has a path from i to j.",
+    "examples": [
+      {
+        "code": "full(adjacency(transclosure(digraph([1 2], [2 3]))))",
+        "expected": "\nans =\n\n     0     1     1\n     0     0     1\n     0     0     0\n\n"
+      }
+    ],
+    "differs": [
+      "A node on a cycle has an edge to itself, as the page's rule says when it is taken at its word; that MATLAB adds it is not confirmed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "transreduction"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  },
+  {
+    "name": "transreduction",
+    "kind": "function",
+    "signature": "H = transreduction(G)",
+    "summary": "Transitive reduction of a directed graph.",
+    "doc": "The graph with the fewest edges that has paths between the same nodes as G. A strong component becomes a cycle through its nodes in order.",
+    "examples": [
+      {
+        "code": "H = transreduction(digraph([1 2 1], [2 3 3])); H.Edges",
+        "expected": "\nans =\n\n  2×1 table\n\n    EndNodes\n    ________\n\n     1    2 \n     2    3 \n\n"
+      }
+    ],
+    "differs": [
+      "The edges between a component with several nodes and others are at its smallest node; MATLAB may use another one."
+    ],
+    "status": "partial",
+    "see_also": [
+      "transclosure"
+    ],
+    "tags": [
+      "graphs"
+    ]
+  }
+]

@@ -2,7 +2,7 @@
 for each area, loaded at its first call).
 
 An axes keeps what has no property of its own in ax.rulers (lib/_matlab_plot.py): for X, Y and Z, "format" (the tick
-format as text), "label" (the function giving a tick's label), "second" (the secondary label), "hidden" (whether it is
+format as text; labeller gives the labels), "second" (the secondary label), "hidden" (whether it is
 hidden), "dates" and "limits" (the ticks and limits datetick chose)."""
 
 import math
@@ -132,6 +132,16 @@ def _literal(name, s):
     return t.replace("%%", "%")
 
 
+_labellers = {}
+
+
+def labeller(fmt):
+    """_labeller of a format that is in use"""
+    if fmt not in _labellers:
+        _labellers[fmt] = _labeller("tickformat", fmt)
+    return _labellers[fmt]
+
+
 def _labeller(name, fmt):
     """the function from a tick's value to its label in a numeric format"""
     m = _FORMAT.fullmatch(fmt)
@@ -163,14 +173,13 @@ def _tickformat(k, nargout, args):
     if fmt is None:
         raise _err("%s: the format must be a character vector or a string scalar." % name)
     fmt = _FORMATS.get(fmt, fmt)
-    label = _labeller(name, fmt)
+    _labeller(name, fmt)  # (an error now for a format that isn't one)
     old = dict(r)
     if fmt == "%g":
         # ('auto', which the page says is this: the axes' own labels)
         r.pop("format", None)
-        r.pop("label", None)
     else:
-        r["format"], r["label"] = fmt, label
+        r["format"] = fmt
     try:
         for s in _p._ticklabels(ax.get_prop(k + "TickLabel")):
             _p._tex_checked(ax, s, "TickLabelInterpreter")
