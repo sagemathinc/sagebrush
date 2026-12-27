@@ -63,10 +63,11 @@ for kind, draw in (("integer", lambda: rnd.randint(-9, 9)), ("logical", lambda: 
 singular = heavy(60)
 singular.data[:60] = singular.data[60:120]
 measure("det, singular", call["det"], [("x", singular)])
-# (decided by the elimination in whole numbers, whose numbers grow with each step)
-twice = matrix(64)
-twice.data[-64:] = twice.data[:64]
-measure("det, two equal columns", call["det"], [("x", twice)])
+# (decided by the elimination in whole numbers, whose numbers grow with each step, and by the further primes)
+for n in (40, 64):
+    twice = matrix(n)
+    twice.data[-n:] = twice.data[:n]
+    measure("det, two equal columns, order %d" % n, call["det"], [("x", twice)])
 
 
 def stopped(*given):
