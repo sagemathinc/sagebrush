@@ -92,6 +92,10 @@ const PLANTS = [
   ["a file not listed for want of room isn't said", 'isOver(how === "all" ? EVERY : dirOf(p));', "", 1],
   ["two that stand for one file are not told apart", "if (was)\n              await this.outdated(", "if (false)\n              await this.outdated(", 1],
   ["a file made here as another was to be listed isn't seen", "if (now === null)\n                await again();\n              continue;", "continue;", 1],
+  ["a file put back from Trash, its removal not answered, goes on standing for its old path", "!since?.has(was.mark.v)", "!since", 1],
+  ["one listed since that removal is taken for one from before it", "!since?.has(was.mark.v) && ", "", 1],
+  ["one put back, its removal not found among the last commits, is taken off the list", "c.files[p] === null)", "false)", 1],
+  ["files are let go of though the record couldn't be kept a moment ago", "this.rested = false;\n    this.from", "this.from", 1],
 ];
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;
