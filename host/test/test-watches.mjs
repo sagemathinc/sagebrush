@@ -243,12 +243,12 @@ await part("validation, PRs, repos, files", async () => {
     writeFileSync(path, "");
     const { ws, delivered } = harness("expires-count");
     ws.add("c", { kind: "file", path: "/expires.log", until_hours: 1 });
-    for (let i = 0; i < 12; i++) { appendFileSync(path, "event\n"); ws.tick(); }
+    for (let i = 0; i < 12; i++) { appendFileSync(path, "event\n"); ws.tick(); await settle(); }
     appendFileSync(path, Array.from({ length: 250 }, (_, i) => `extra-${i}\n`).join("")); ws.tick();
     await settle();
     t += 3_600_000;
     ws.tick(); await settle();
-    ok(delivered.length === 2 && /250 lines.*last 20/.test(delivered[1].text) && !/extra-229/.test(delivered[1].text) && /extra-230[\s\S]*extra-249/.test(delivered[1].text), "an expiring file watch counts every held match, including lines no longer retained");
+    ok(delivered.length === 13 && /250 lines.*last 20/.test(delivered[12].text) && !/extra-229/.test(delivered[12].text) && /extra-230[\s\S]*extra-249/.test(delivered[12].text), "an expiring file watch counts every held match, including lines no longer retained");
     t = start;
     ws.stop();
   }
@@ -978,7 +978,7 @@ await part("a file watch's reach", async () => {
     // (lines waiting for a free wake, past the hourly limit)
     const f = file("top/q.log"), { ws, delivered, who, dir } = setup("reach-queued", open);
     ws.add("c1", { kind: "file", path: "/top/q.log" });
-    for (let i = 0; i < 12; i++) { appendFileSync(f, `said ${i}\n`); ws.tick(); }
+    for (let i = 0; i < 12; i++) { appendFileSync(f, `said ${i}\n`); ws.tick(); await settle(); }
     appendFileSync(f, "UNSAID queued\n"); ws.tick(); await settle();
     ok(ws.list("c1")[0].seen.queued.length === 1, "(a line waits for a free wake)");
     who.now = strict; t += 3_700_000; ws.tick(); await settle(); ws.flush();
