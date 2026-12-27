@@ -410,6 +410,27 @@ await part("asked for, and the host killed", async () => {
   const b = mk(`${dir}-after`); await line(b, "two"); runs = false; b.tick(); await nap(50); b.tick();
   ok(got.length === 1 && got[0].indexOf('"one"') > 0 && got[0].indexOf('"one"') < got[0].indexOf('"two"') && got[0].split("\n").filter((l) => MAYBE.test(l)).length === 1, "the host killed before that turn was over: it's told again, first, saying it may have come already", got);
   b.stop();
+  // (by the turn it asked in, whatever has begun since, and however soon the host starts again)
+  const d2 = join(home, "wasked2"), log2 = join(work, "asked2.log"), was = new Map(); let now1 = "t1"; writeFileSync(log2, ""); got.length = 0;
+  const mk2 = (dir) => openWatches({ dir, checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, every, deliver: () => "busy", waits: () => "turn", had: () => true, turnNow: () => now1, turnWas: (c, t) => was.get(t) ?? null });
+  const kept = (w) => w.held().reduce((n, x) => n + x.n, 0), x = mk2(d2); x.add("c1", { kind: "file", path: log2 }); x.tick(); appendFileSync(log2, "three\n"); x.tick(); await nap(50);
+  const told = x.news("c1"); cpSync(d2, `${d2}-cut`, { recursive: true }); x.stop(); cpSync(d2, `${d2}-over`, { recursive: true }); now1 = "t2";
+  was.set("t1", "over"); const y = mk2(`${d2}-over`), over = kept(y); y.stop();
+  was.set("t1", "cut"); const z = mk2(`${d2}-cut`), cut = kept(z); z.stop();
+  ok(/"three"/.test(told) && over === 0 && cut === 1, "that turn over as the host ended, and another begun: not told again; cut off by the host's end: again", [told, over, cut]);
+});
+await part("asked for, and the host started again right after, on the assembled host", async () => {
+  const w = join(home, "rwork"), dir = join(home, "rstate"); mkdirSync(w); writeFileSync(join(w, "r.log"), "");
+  const mk = () => startHost({ dir, name: "lab", home, work: w, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, watches: { every }, log: () => {} });
+  let H = mk(); const id = H.chats.create("claude", "r").id, turns = () => H.chats.get(id).after(0, 1e9).filter((e) => e.params.event?.type === "turn_started").length;
+  try {
+    H.chats.send(id, { id: "m0", text: "slow work" }); await until(() => H.chats.takesWake(id)); await H.tools.call(id, "watch", { kind: "file", path: "r.log" });
+    // (held, so that asking shows it)
+    H.chats.takesMore = () => false; appendFileSync(join(w, "r.log"), "green\n"); H.watches.tick(); await nap(60);
+    const said = (await H.tools.call(id, "watches", {})).text; await until(() => !H.chats.isRunning(id), 10_000);
+    await H.stop(); H = mk(); H.watches.tick(); await nap(300); H.watches.tick(); await until(() => !H.chats.isRunning(id), 10_000);
+    ok(/"green"/.test(said) && turns() === 1, "its turn ended well, and no look of the host's in between: it isn't told again", [said, turns()]);
+  } finally { await H.stop(); }
 });
 rmSync(join(home, "cc"), { recursive: true, force: true });
 await part("the wake budget used up: told which watch used it", async () => {
@@ -431,6 +452,13 @@ await part("the wake budget used up: told which watch used it", async () => {
   use("paid", ["w4"], 40); b.set({ daily: 1000 }); use("paid", ["w4"], 60);
   const its = said.filter((x) => x[1] === "paid" && /limit of 100/.test(x[2]));
   ok(its.length === 2 && /Of its 100, 100 came from the watch w4 .*Further wakes will wait/.test(its[0][2]) && its[1][0] === "agent" && /Of your 100, 100 came from/.test(its[1][2]), "a paid chat's own", its);
+  // (which limit holds it changes, there and back, as others' wakes come and go)
+  { const file = join(home, "turns.json"), had = [], DAY = 86_400_000; let at = 1e9;
+    const mk = () => new WakeBudget({ file, now: () => at, active: () => ["a", "b", "c", "d"], notice: (c, x) => had.push(x), tell: () => {} });
+    let x = mk(); x.set({ daily: 8 }); x.record("b", "b1"); at += DAY - 120_000; for (let i = 0; i < 6; i++) x.record("a", `a${i}`); const why = [];
+    const ask = () => { x = mk(); why.push(x.spent("a")?.of); x.room("a"); };
+    ask(); at += 60_000; x.record("c", "c1"); ask(); at += 61_000; ask(); at += 120_000; x.record("d", "d1"); ask();
+    ok(why.join() === "share,host,share,host" && had.length === 2 && new Set(had).size === 2, "one limit, then another, and back: each said once, also over restarts", [why, had]); }
   // (a file from before it was counted by source)
   const f0 = join(home, "used0.json"), old = JSON.parse(readFileSync(file, "utf8")); for (const w of old.data.wakes) delete w.by; delete old.data.said; writeFileSync(f0, JSON.stringify(old)); said.length = 0;
   const o = new WakeBudget({ file: f0, now: () => t, active: () => ["paid"], notice: (c, x) => said.push(x) }); o.set({ daily: 100 });

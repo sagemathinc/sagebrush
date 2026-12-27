@@ -814,6 +814,10 @@ export class Chats {
   }
   /** What became of another agent's message to this conversation; null: not known. */
   fateOf(chat: string, id: string): Fate | null { return this.turnEnds.get(chat)?.fate(id) ?? null; }
+  /** The turn it runs, by its id. */
+  turnNow(chat: string): string | undefined { return this.running.get(chat)?.id; }
+  /** What became of a turn, as the log has it: over, or cut off by the host's own end; null: it isn't said to have ended. */
+  turnWas(chat: string, turn: string): "over" | "cut" | null { const e = this.turnEnds.get(chat)?.endOf(turn); return !e ? null : e.kind === "host" ? "cut" : "over"; }
   /** How its turns ended, those still known, the oldest first. */
   endsOf(chat: string): TurnEnd[] { return this.turnEnds.get(chat)?.all() ?? []; }
   /** Whether a turn was to go on by itself so soon that it's nobody's news (goes-on.ts). */

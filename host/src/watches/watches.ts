@@ -65,7 +65,7 @@ export type Watch = {
 /** from: the watch it's from, when it says what was read (asked again as it goes: reach.ts) */
 type From = { watch: string; kind: WatchKind; path?: string };
 /** once: its key is its sender's own (wakeSaved): remembered after it's delivered, so it's never taken again */
-type Held = { line: string; key: string; at: number; from?: From; once?: true; /** it went into a turn whose agent isn't known to have had it */ again?: true; /** its sender says that it may go into a running turn (a sensor's, what became of a job) */ into?: true; /** (a job's, held by a host from before `into`) */ job?: true; /** it starts a fresh run (agents/fresh.ts) */ fresh?: Fresh };
+type Held = { line: string; key: string; at: number; from?: From; once?: true; /** it went into a turn whose agent isn't known to have had it */ again?: true; /** its sender says that it may go into a running turn (a sensor's, what became of a job) */ into?: true; /** (a job's, held by a host from before `into`) */ job?: true; /** (in `asked`) the turn it was told in */ turn?: string; /** it starts a fresh run (agents/fresh.ts) */ fresh?: Fresh };
 /** sending: per conversation, how many of its held wakes are on their way as one message (saved before it goes, so
  *  after a crash the same wakes go again as the same message, which the conversation takes once) */
 type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; lost: Record<string, number>; sending: Record<string, number>;
@@ -96,7 +96,7 @@ const isWatch = (w: any) => isObj(w) && /^w[0-9a-f]{8}$/.test(w.id) && typeof w.
 // (what each kind's spec must hold for the watch to be read at all: a record without it is refused at load)
 const specOk = (kind: string, s: Record<string, any>) => kind === "pr" ? typeof s.repo === "string" && Number.isSafeInteger(s.number) && Array.isArray(s.events) : kind === "repo" ? typeof s.repo === "string" && Array.isArray(s.events) : kind === "file" ? typeof s.path === "string" : true;
 const isFrom = (f: any) => isObj(f) && typeof f.watch === "string" && (KINDS as readonly string[]).includes(f.kind) && (f.path === undefined || typeof f.path === "string");
-const isHeld = (h: any) => isObj(h) && typeof h.line === "string" && typeof h.key === "string" && Number.isFinite(h.at) && (h.from === undefined || isFrom(h.from)) && (h.fresh === undefined || isFresh(h.fresh)) && (h.job === undefined || h.job === true) && (h.into === undefined || h.into === true);
+const isHeld = (h: any) => isObj(h) && typeof h.line === "string" && typeof h.key === "string" && Number.isFinite(h.at) && (h.from === undefined || isFrom(h.from)) && (h.fresh === undefined || isFresh(h.fresh)) && (h.job === undefined || h.job === true) && (h.into === undefined || h.into === true) && (h.turn === undefined || typeof h.turn === "string");
 export const WATCHES_STATE: StateFormat<State> = {
   name: "watches", version: 1, initial: () => ({ watches: [], paused: false, held: {}, lost: {}, sending: {} }),
   check: (d: any) => {
@@ -155,6 +155,10 @@ export type WatchesOptions = {
   /** what a conversation's wakes wait for in the ordinary way: the turn that runs, or the host's own restart */
   waits?: (chat: string) => "turn" | "restart" | "refused" | null;
   budget?: WakeBudget;
+  /** the turn a conversation's agent runs, by its id; and what became of one: over, however it ended, cut off by the host's
+   *  own end, or null: it runs yet, or isn't known */
+  turnNow?: (chat: string) => string | undefined;
+  turnWas?: (chat: string, turn: string) => "over" | "cut" | null;
   /** how many sensors there are besides the watches (the backstop counts both) */
   others?: () => number;
   /** intervals (tests): GitHub PRs, repos, the 5 s tick, the batching of a conversation's wakes */
@@ -239,9 +243,22 @@ export function openWatches(o: WatchesOptions) {
   const log = o.log ?? (() => {});
   const every = { pr: o.every?.pr ?? 60_000, repo: o.every?.repo ?? 180_000, tick: o.every?.tick ?? 5_000, batch: o.every?.batch ?? 5_000 };
   let st: State = readState(path, WATCHES_STATE);
-  // (told as it asked, in a turn that the host's end cut off: again, saying so, after what is on its way)
-  for (const [chat, l] of Object.entries(st.asked ?? {})) { const all = st.held[chat] ?? [], n = st.sending[chat] ?? 0; st.held = { ...st.held, [chat]: [...all.slice(0, n), ...l.map((h) => ({ ...h, again: true as const })), ...all.slice(n)] }; }
-  st.asked = {};
+  settleAsked(true);
+  /** What an agent was told as it asked (news), once that turn has ended: it had it; but where the host's end cut the turn
+   *  off, it comes again, saying so, after what is on its way. By that very turn, whatever has begun since. True: any had. */
+  function settleAsked(starting = false): boolean {
+    let any = false;
+    for (const [chat, l] of Object.entries(st.asked ?? {})) {
+      const was = (h: Held) => (h.turn && o.turnWas ? o.turnWas(chat, h.turn) ?? (starting ? "cut" : null) : starting ? "cut" : ["turn", "restart"].includes(o.waits?.(chat) ?? "") ? null : "over");
+      const stay: Held[] = [], again: Held[] = [];
+      for (const h of l) { const x = was(h); if (x === null) stay.push(h); else if (x === "cut") { const { turn: _, ...line } = h; again.push({ ...line, again: true }); } }
+      if (stay.length === l.length) continue;
+      any = true;
+      const { [chat]: _, ...asked } = st.asked!, all = st.held[chat] ?? [], n = st.sending[chat] ?? 0;
+      st = { ...st, asked: stay.length ? { ...asked, [chat]: stay } : asked, ...(again.length ? { held: { ...st.held, [chat]: [...all.slice(0, n), ...again, ...all.slice(n)] } } : {}) };
+    }
+    return any;
+  }
   const checks = new Map<string, { at: number; ok: boolean; error?: string }>();
   const sources: (() => WakeSource[])[] = [];
   // (stopped: nothing more is checked, sent or written (a poll still under way finds it and drops what it read), but
@@ -431,8 +448,9 @@ export function openWatches(o: WatchesOptions) {
     for (const h of goInto(all.slice(n), (h) => !!h.from && h.from.kind !== "time" && !way.has(h.from.watch))) { if (mine.length && (size += h.line.length + 1) > MESSAGE_CHARS) break; if (mine.length === 0) size = h.line.length; mine.push(h); }
     if (!mine.length) return "";
     const text = mine.map(stateNow).join("\n");
+    const turn = o.turnNow?.(chat);
     letGo(chat, mine);
-    st = { ...st, asked: { ...asked, [chat]: [...(asked?.[chat] ?? []), ...mine] } };
+    st = { ...st, asked: { ...asked, [chat]: [...(asked?.[chat] ?? []), ...mine.map((h) => ({ ...h, ...(turn ? { turn } : {}) }))] } };
     if (!flush()) { st = { ...st, held, taken, asked }; return ""; }
     changed();
     return text;
@@ -586,9 +604,7 @@ export function openWatches(o: WatchesOptions) {
   /** Held wakes sent where they can go now (on resume, as a turn ends, as the budget's window rolls). */
   function release() {
     settle();
-    // (its turn is over: it had what it was told in it)
-    const over = Object.keys(st.asked ?? {}).filter((chat) => !["turn", "restart"].includes(o.waits?.(chat) ?? ""));
-    if (over.length) { st = { ...st, asked: Object.fromEntries(Object.entries(st.asked!).filter(([chat]) => !over.includes(chat))) }; saveSoon(); }
+    if (settleAsked()) saveSoon();
     let any = false;
     // (a conversation with more than one message's worth goes on as each is taken)
     for (const chat of Object.keys(st.held)) { for (let i = 0; i < 20 && sendHeld(chat); i++) any = true; }

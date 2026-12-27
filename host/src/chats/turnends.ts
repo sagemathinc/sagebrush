@@ -216,6 +216,8 @@ export class TurnEnds {
   get toldHeld() { return this.saidHeld; }
   /** The last turn's end, till another begins; the one's that is to go on, also with a command after it. */
   lastEnd(): TurnEnd | null { return this.now ? null : this.last; }
+  /** One turn's, if it's still known. */
+  endOf(turn: string): TurnEnd | undefined { return this.ends.get(turn); }
   /** Every turn's that is still known, the oldest first. */
   all(): TurnEnd[] { return [...this.ends.values()]; }
 }
