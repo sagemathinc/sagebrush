@@ -22,7 +22,7 @@ import { agentRuns } from "./agent-pane";
 import { personName } from "./account";
 import { toast } from "./dom";
 import { renderHeader } from "./header";
-import { chatMemory, globalCall, globalContext, globalForget, globalGiven, globalInstruction, globalTools, isGlobalTool, setChatMemory } from "./global";
+import { chatMemory, globalCall, globalContext, globalForget, globalGiven, globalInstruction, globalStill, globalTools, isGlobalTool, setChatMemory } from "./global";
 import { hooks } from "./hooks";
 import { linuxAgents } from "./linux-frame";
 import { ownTerminal, terminalIcon } from "./host-term";
@@ -142,7 +142,7 @@ export async function offerLinuxClaude(): Promise<void> {
   const origin = linuxOrigin();
   if (!origin) return;
   try {
-    setLinuxClaude(linuxAgents({ origin, panel: ownTerminal, ...(uiNext() ? { icon: terminalIcon } : {}), grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, cloud, pictures: picturesOf, more: globalContext, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), may: linuxOpen, begun: linuxBegun, off: linuxOff }));
+    setLinuxClaude(linuxAgents({ origin, panel: ownTerminal, ...(uiNext() ? { icon: terminalIcon } : {}), grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, cloud, pictures: picturesOf, more: globalContext, still: globalStill, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), may: linuxOpen, begun: linuxBegun, off: linuxOff }));
     // (My files turned on, or off, while Linux runs: said to it, once each, also where it's offered again after a no)
     if (cloudWas === null) onMyFiles(() => { if (cloud.on() !== cloudWas) { cloudWas = !cloudWas; linuxClaude?.regrant(); } });
     cloudWas = cloud.on();

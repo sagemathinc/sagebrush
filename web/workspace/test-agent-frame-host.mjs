@@ -702,6 +702,15 @@ const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "im
     const x = later(), gone = turn("stopped", x.p); await tick(); gone.h.interrupt(); await gone.h.done; x.done("late"); await tick();
     ok(turnOf(t).prompt === "again" && !gone.said.length, "Stop while they're looked for: never sent");
   }
+  // (…which may still go or no longer, asked as the turn leaves, however long it waited for the frame)
+  for (const may of [true, false]) {
+    const t = setup(), said = []; let still = true;
+    t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "hello", more: Promise.resolve("\n\n[memory]"), still: () => still }, () => {}, (sent) => said.push(sent));
+    await tick(20); still = may;
+    t.hello(); t.fromFrame({ tells: { steers: true } }); t.fromFrame({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }); await tick();
+    const got = turnOf(t)?.prompt; t.fromFrame({ steerable: { turn: turnOf(t)?.id, on: true } }); await tick();
+    ok(got === (may ? "hello\n\n[memory]" : "hello") && said.join() === String(may), may ? "words from memory that waited with the turn for the frame, and still may go: they go" : "…that may no longer go by then: the message goes without them, and the page is told they didn't", [got, said]);
+  }
 }
 
 // ---- cleanDraft and cleanResult on their own

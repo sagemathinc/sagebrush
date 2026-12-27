@@ -76,7 +76,9 @@ export type HostClient = {
   readonly trip: { ms: number; at: number } | undefined;
   /** whether the host refuses a call that comes after this has stopped waiting for it */
   readonly dated: boolean;
-  call(method: string, params?: unknown, ms?: number): Promise<Reply>;
+  /** still: asked each time it is sent, which may be a while after this (the host's time asked first; a second try): no, and
+   *  it isn't */
+  call(method: string, params?: unknown, ms?: number, still?: () => boolean): Promise<Reply>;
   /** Whether the host still answers: asked with a ping, and given longer while something big is on its way. `slow`: told
    *  once if nothing at all has been heard SLOW_MS after (and that longer). */
   alive(ms?: number, slow?: () => void): Promise<boolean>;
@@ -231,7 +233,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     get waiting() { return waiting.size; },
     get trip() { return trips.length ? { ms: [...trips].sort((a, b) => a - b)[trips.length >> 1], at: tripAt } : undefined; },
     get dated() { return !!beat; },
-    call(method, params = {}, ms = 15_000) {
+    call(method, params = {}, ms = 15_000, still) {
       if (ended) return Promise.resolve({ closed: ended, unsent: true });
       if (!ch) return Promise.resolve({ closed: { code: 4400, reason: "the channel isn't open" }, unsent: true });
       return new Promise<Reply>((resolve) => {
@@ -240,6 +242,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
         const t = setTimeout(() => { over = true; waiting.delete(id); resolve({ timeout: true, ...(id ? {} : { unsent: true }) }); try { o.onTimeout?.(); } catch {} }, ms);
         const done = (r: Reply) => { clearTimeout(t); resolve(r); };
         const go = () => {
+          if (still && !still()) { over = true; done({ closed: { code: 4400, reason: "it's no longer to be sent" }, unsent: true }); return; }
           id = ++n;
           // (until this stops waiting, in the host's time: what's left of `ms`, from now)
           const by = beat && { e: beat.e, t: Math.floor(beat.t + since(beat.came).least + ms - since(began).most - MARGIN_MS) };

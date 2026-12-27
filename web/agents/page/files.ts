@@ -189,7 +189,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         stopped = true;
         say((e as { code?: string }).code === "conflict" ? "Not saved: changed or replaced elsewhere since (your text stays here; reopen to see that version)" : `Not saved: ${(e as Error).message}`);
       }
-    }).finally(() => { writes--; askIfLost(); });
+    }).finally(() => { writes--; asksFirst(unsaved()); });
     return inflight;
   };
   const changed = (value: string) => {
@@ -201,15 +201,19 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     // (a moment after the last key; never typed on for long with nothing written)
     since ||= Date.now();
     timer = window.setTimeout(() => void write(), Math.max(0, Math.min(700, since + 3000 - Date.now())));
-    askIfLost();
+    asksFirst(true);
+  };
+  // (text the file doesn't have yet: leaving the page asks first, and it's written meanwhile. The listener is there only
+  //  while there is such text, as location-file.ts's is, and why)
+  const onLeave = (e: BeforeUnloadEvent) => { if (!unsaved()) return; if (open && !stopped) void write(); e.preventDefault(); e.returnValue = ""; };
+  let asking = false;
+  const asksFirst = (on: boolean) => {
+    if (on !== asking) (on ? addEventListener : removeEventListener)("beforeunload", onLeave as EventListener);
+    asking = on;
   };
   // (the page left, or put behind another, as something was just typed: written now)
   const hidden = () => { if (document.hidden && open && !stopped && unsaved()) void write(); };
   document.addEventListener("visibilitychange", hidden);
-  // (with text not written yet, or that can't be, the browser asks before the page goes, and it's being written meanwhile.
-  //  Only then: a page that has such a listener is treated differently on a reload)
-  const lost = (e: BeforeUnloadEvent) => { if (!uiNext() || !unsaved()) return; if (open && !stopped) void write(); e.preventDefault(); e.returnValue = ""; };
-  const askIfLost = () => (unsaved() ? addEventListener : removeEventListener)("beforeunload", lost as EventListener);
   say("Loading…");
   const tex = /\.tex$/i.test(path);
   type Latex = { mountEditor?: (root: HTMLElement, o: { text: string; onChange?(t: string): void; layout?: "split" | "preview" }) => { getText(): string; destroy(): void } };
@@ -405,8 +409,8 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     document.removeEventListener("visibilitychange", hidden);
     box.removeEventListener("compositionstart", composes);
     for (const t of ["compositionend", "focusout"]) box.removeEventListener(t, composed);
-    removeEventListener("beforeunload", lost as EventListener);
     clearTimeout(timer);
+    asksFirst(false);
     destroyEditor();
     destroyEditor = () => {};
   };
