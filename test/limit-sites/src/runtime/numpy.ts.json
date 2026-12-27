@@ -879,7 +879,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: set_printoptions's threshold, a print option stored; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
  },
- "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false); #0": {
+ "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false, O.truth(stable)); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944); keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
