@@ -28,13 +28,16 @@ export function readSent(): KeptSent[] {
   } catch { return []; }
 }
 /** …written: all that are in doubt or taken back (the chats bound them); of the ones in a box, the latest, and of the
- *  settled. */
-export function writeSent(l: KeptSent[]) {
+ *  settled. False: the storage didn't take it, and what was there is there still. */
+export function writeSent(l: KeptSent[]): boolean {
   const unsure = (x: KeptSent) => !x.done && (x.doubt !== undefined || x.taken), size = (x: KeptSent) => JSON.stringify(x).length, sure = l.filter(unsure);
   let room = CHARS_MAX - sure.reduce((n, x) => n + size(x), 0);
   const all = [...sure, ...l.filter((x) => !x.done && !unsure(x)).slice(-IN_BOX_MAX).reverse().filter((x) => (room -= size(x)) > 0).reverse(), ...l.filter((x) => x.done).slice(-DONE_MAX)];
-  try { if (all.length) localStorage.setItem(HOST_SENT, JSON.stringify(all)); else localStorage.removeItem(HOST_SENT); } catch {}
+  const s = all.length ? JSON.stringify(all) : null;
+  try { if (s !== null) localStorage.setItem(HOST_SENT, s); else localStorage.removeItem(HOST_SENT); return localStorage.getItem(HOST_SENT) === s; } catch { return false; }
 }
+/** Whether a message's words are in the record, read back; or it's settled there, and nothing has to keep them. */
+export const hasSent = (id: string, text: string): boolean => readSent().some((x) => x.id === id && (!!x.done || x.text === text));
 const fate = (x: KeptSent | undefined): Fate | undefined => x?.done ?? (x?.taken ? "taken" : undefined);
 /** What became of one, as far as any page has written. */
 export const fateOf = (id: string): Fate | undefined => fate(readSent().find((x) => x.id === id));
@@ -45,7 +48,36 @@ export const fates = (): Map<string, Fate> => new Map(readSent().flatMap((x) => 
  *  there's no room for it. */
 export function keepHeld(m: { host: string; chat: string; id: string; text: string; held: number }): boolean {
   writeSent([...readSent().filter((x) => x.id !== m.id), { ...m, at: Date.now(), doubt: m.held }]);
-  return readSent().some((x) => x.id === m.id);
+  return readSent().some((x) => x.id === m.id && x.held === m.held && x.text === m.text);
+}
+
+/** One that goes to its host now: written before it leaves the box or the list it waited in, as one in doubt, so it's in its
+ *  chat again if the browser dies on the way, and goes once, for it has its id. (One that waits, or is settled, is there.)
+ *  False: there's no room for it, and it's to stay where it was too. */
+export function keepGoing(m: { host: string; chat: string; id: string; text: string; steer?: boolean; turn?: string }): boolean {
+  const l = readSent(), at = Date.now();
+  if (l.some((x) => x.id === m.id && (x.done || x.taken || x.held !== undefined))) return true;
+  writeSent([...l.filter((x) => x.id !== m.id), { host: m.host, chat: m.chat, id: m.id, text: m.text, at, doubt: at, ...(m.steer ? { steer: true as const } : {}), ...(m.turn ? { turn: m.turn } : {}) }]);
+  return hasSent(m.id, m.text);
+}
+/** …which didn't go, for certain: its words are the box's. */
+export function notGoing(id: string) {
+  const l = readSent(), now = l.filter((x) => x.id !== id || x.done || x.taken || x.held !== undefined);
+  if (now.length < l.length) writeSent(now);
+}
+/** Chats that are no more, and what was on its way to them. */
+export function dropSent(chats: string[]) {
+  const l = readSent(), now = l.filter((x) => x.done || !chats.includes(x.chat));
+  if (now.length < l.length) writeSent(now);
+}
+
+/** One taken back whose words the box couldn't be given in the storage: they stay here, and come to the box after a reload;
+ *  false: the box has them now. */
+export function onlyHere(id: string, on: boolean) {
+  const l = readSent(), x = l.find((y) => y.id === id);
+  if (!x || x.done || !x.taken || !!x.alone === on) return;
+  if (on) x.alone = true; else delete x.alone;
+  writeSent(l);
 }
 
 /** What became of one here, for the other pages: at once. (One settled that was never written concerns none of them.) */

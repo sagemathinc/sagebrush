@@ -1,0 +1,109 @@
+// ci: web-hosts.1 order=73 runner=bun chrome
+// A message's words are gone from where they were only once they're stored where they go (page/drafts.ts staysTill,
+// onceStored; page/host-agents.ts handed; hostlink/sent-record.ts), in headless Chromium against an assembled host whose
+// answers can be held: the browser's storage full to the last characters, and it dies; and messages as long as may be sent,
+// their chat being made as it dies. Back again, with room, each is at the host once, or in the box.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-full.mjs
+import "../own-home.mjs";
+import { hostPage } from "./host-page-kit.mjs";
+import { VerbTable } from "../../host/src/verbs.ts";
+
+// (`door`: calls of this verb wait there, before it's done or after)
+let door = null;
+const register = VerbTable.prototype.register, wait = (at, name) => (door?.name === name && door.at === at ? ((door.came = true), door.open) : null);
+VerbTable.prototype.register = function (v) { return register.call(this, { ...v, handler: async (p, c) => { if ((await wait("before", v.name)) === "lost") throw new Error("lost on the way"); const r = await v.handler(p, c); await wait("after", v.name); return r; } }); };
+const hold = (name, at) => { let go; const open = new Promise((r) => (go = r)); door = { name, at, open, go, came: false }; };
+const letIn = (how) => { door?.go(how); door = null; };
+
+await hostPage("agents-host-full", { ms: 5 }, async (K) => {
+  const { ok, ev, until, sleep } = K, js = JSON.stringify, NAME = "lab box";
+  const OFF = `!document.querySelector("#threads .thost .conn.on")`, ON = `!!document.querySelector("#threads .thost .conn.on")`;
+  let H = K.host(NAME), n = 0;
+  await K.pair(H); await K.chat(H);
+  const away = async () => { H.stop(); await until(OFF); await sleep(1500); };
+  const fresh = async () => { await ev(`(document.querySelector('#threads .thost[data-key^="host:"] .tnew-host').click(), true)`); await until(`document.querySelector("#threads .thread.on")?.dataset.thread.startsWith("host-")`); };
+  /** nothing more fits, but for a few characters */
+  const fill = () => ev(`(() => { const s = localStorage; s.removeItem("sb-first-paint-v1"); let l = 0, h = 6 * 1024 * 1024; while (h - l > 1) { const m = (l + h) >> 1; try { s.setItem("x-fill", ".".repeat(m)); l = m; } catch { h = m; } } s.setItem("x-fill", ".".repeat(l - 60)); return l; })()`);
+  /** typed, and stored as the box's draft; then the storage is `full`; then it's sent */
+  const say = async (text, full) => {
+    if (!(await ev(`!!document.querySelector("#editor textarea")`))) {
+      const [x, y] = await ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await K.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+      await until(`!!document.querySelector("#editor textarea")`, 5000);
+    }
+    await ev(`(document.querySelector("#editor textarea").focus(), true)`); await K.send("Input.insertText", { text });
+    for (let i = 0; i < 40 && !(await boxes(text)); i++) await sleep(50);
+    if (full) await fill();
+    for (const type of ["keyDown", "keyUp"]) await K.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
+  };
+  const users = (k) => until(`document.querySelectorAll("#log .user").length >= ${k}`);
+  const came = async () => { for (let i = 0; i < 300 && !door.came; i++) await sleep(50); if (!door.came) throw new Error(`nobody at the door of ${door.name}`); await sleep(300); };
+  const ids = (t) => H.chats.list().flatMap((c) => H.chats.get(c.id).after(0, 1e7).filter((e) => e.method === "chat.message" && e.params.text === t).map((e) => [c.id, e.params.id]));
+  const said = (t) => H.chats.list().flatMap((c) => K.said(H, c.id)).filter((x) => x === t).length;
+  /** in which boxes, as stored */
+  const boxes = (t) => ev(`Object.values(JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}")).filter((d) => d.split("\\n\\n").includes(${js(t)})).length`);
+  /** The browser dies; back in a tab of its own (nothing of the old tab's), or in the same one. */
+  const die = async (sameTab, lost) => {
+    void K.send("Page.crash"); await sleep(600); letIn(lost ? "lost" : "");
+    await K.send("Page.navigate", { url: `${K.origin}/favicon.ico` }); await sleep(400);
+    await ev(`(localStorage.removeItem("x-fill"), ${sameTab ? "0" : `sessionStorage.clear()`}, true)`);
+    await K.go(`${K.origin}/agents/?ui=next&home&speed=${500 + ++n}`); await until(ON, 30000);
+  };
+  const settled = async (name, all, what) => {
+    let w;
+    for (const t0 = Date.now(); Date.now() - t0 < 12000; await sleep(200)) { w = []; for (const t of all) w.push([said(t), await boxes(t)]); if (w.every((x) => x[0] + x[1] === 1)) break; }
+    // (and nothing more comes)
+    await sleep(700); w = []; for (const t of all) w.push([said(t), await boxes(t)]);
+    ok(name, w.every((x) => x[0] <= 1 && x[0] + x[1] >= 1), `${what}: at the host once, or in a box`, [w, ...all.map(ids)]);
+  };
+
+  // ---- long ones, their chat being made
+  for (const [size, verb, at] of [[20_000, "chat.create", "after"], [64_000, "chat.create", "after"], [64_000, "chat.create", "before"], [64_000, "chat.send", "before"]]) {
+    const t = `long${++n} ${"word ".repeat(size / 5)}`.slice(0, size - 1) + "z";
+    await fresh(); hold(verb, at); await K.say(t); await came(); await die(false);
+    await settled(`HF-long-${size}-${verb}-${at}`, [t], `a new chat's first message of ${size} characters, the browser dead ${at} ${verb}`);
+  }
+
+  // ---- the storage full
+  const big = (s) => `${s} ${"x".repeat(1500)}`;
+  {
+    const a = big("fa-there"); await K.chat(H); hold("chat.send", "before"); await say(a, true); await came(); await die(false, true);
+    await settled("HF-there", [a], "full, sent in a chat that is there");
+  }
+  for (const same of [true, false]) {
+    const a = big(`fb-new-${same}`); await fresh(); hold("chat.create", "before"); await say(a, true); await came(); await die(same, true);
+    await settled(`HF-new-${same ? "same" : "other"}-tab`, [a], `full, a new chat's first message, back in ${same ? "the same" : "another"} tab`);
+  }
+  {
+    const a = big("fc-waited"), b = big("fc-behind"); await fresh(); await away(); await K.say(a); await users(1); await K.say(b); await users(2);
+    await fill(); hold("chat.send", "before"); H = K.host(NAME); await came(); await die(false, true);
+    await settled("HF-waited", [a, b], "two that waited, the storage full as their chat is made");
+  }
+  {
+    const a = big("fd-offline"); await K.chat(H); await away(); await say(a, true); await users(1); await sleep(500);
+    H = K.host(NAME); hold("chat.send", "before"); await die(false);
+    await settled("HF-offline", [a], "full, sent in a chat whose host is away");
+  }
+  for (const kind of ["new", "there"]) {
+    const a = big(`fe-back-${kind}`); if (kind === "new") await fresh(); else await K.chat(H);
+    await away(); await K.say(a); await users(1); await fill();
+    await ev(`([...document.querySelectorAll("#log .att-actions button")].find((b) => b.textContent === "Don't send").click(), true)`); await sleep(700);
+    H = K.host(NAME); await die(false); await sleep(2500);
+    const w = [said(a), await boxes(a)];
+    ok(`HF-dont-send-${kind}`, w[0] === 0 && w[1] === 1, "full, taken back before it went: in the box, and never sent", w);
+  }
+  {
+    // (typed while the chat is made: under its new id only where that fits; and it all goes on once there's room)
+    const a = big("ff-first"), b = big("ff-next"); await fresh(); hold("chat.create", "before"); await K.say(a); await users(1);
+    await K.send("Input.insertText", { text: b }); await sleep(600); await fill(); letIn(); await sleep(1500); await die(false);
+    await settled("HF-typed", [a, b], "full, the next one typed as the chat was made");
+  }
+  {
+    // (nothing dies: it's sent, and what the box kept of it goes)
+    const a = big("fg-goes"); await K.chat(H); await say(a, true);
+    for (let i = 0; i < 60 && !said(a); i++) await sleep(100);
+    for (let i = 0; i < 60 && (await boxes(a)); i++) await sleep(100);
+    ok("HF-goes", said(a) === 1 && !(await boxes(a)) && (await ev(`document.querySelector("#editor").innerText.trim()`)) === "", "full, and the host answers: sent once, and the box's record is empty", [said(a), await boxes(a)]);
+    await ev(`(localStorage.removeItem("x-fill"), true)`);
+  }
+});

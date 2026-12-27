@@ -193,7 +193,26 @@ try {
     const f1 = await reload(A, { path: URL_("gamma") }), asked = await B.ev("window.__asked"), said = await who();
     ok("FP-unknown-tab", asked > 0 && late(f1) > 5 && !none(f1).length, "another tab may have the agent: no frame names one till it has answered", { asked, late: late(f1), said, bad: none(f1).slice(0, 1).map((f) => [f.t, f.who]) });
     // (a narrow window's header, two rows once its buttons are there: its first one stays at the top till it's known)
-    const inNarrow = async () => { const at = (width) => A.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false }); await at(800); await sleep(200); const x = await A.ev(`getComputedStyle(document.querySelector("main > .top")).alignContent`); await at(1400); await sleep(200); return x; };
+    // Give the rows extra room and measure the first one's movement. Chrome may report flex-start as flow-start.
+    const inNarrow = async () => {
+      const at = (width) => A.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      const shifts = [];
+      for (const width of [390, 800]) {
+        await at(width); await sleep(200);
+        shifts.push(await A.ev(`(() => {
+          const top = document.querySelector("main > .top"), menu = document.querySelector("#menu");
+          if (!menu.getClientRects().length) return null;
+          const y = () => menu.getBoundingClientRect().top - top.getBoundingClientRect().top;
+          const before = y(), old = top.style.minHeight;
+          try {
+            top.style.minHeight = top.getBoundingClientRect().height + 80 + "px";
+            return y() - before;
+          } finally { top.style.minHeight = old; }
+        })()`));
+      }
+      await at(1400); await sleep(200);
+      return shifts;
+    };
     const waits = await inNarrow();
     // (a message sent meanwhile waits, and no demo answers it)
     const turns = `document.querySelectorAll("#log > .turn, #log > .user").length`, n = await A.ev(turns);
@@ -221,7 +240,7 @@ try {
     ok("FP-unknown-agent-known", await A.until(`!!document.querySelector("#who").innerText.trim()`, 8000), "…it isn't there: the header says how it is", await who());
     await A.until(`!document.body.classList.contains("first-head")`, 8000);
     const over = await inNarrow();
-    ok("FP-unknown-narrow", waits === "flex-start" && over !== "flex-start", "a narrow window's header keeps its first row in its place till it's known, and no longer", { waits, over });
+    ok("FP-unknown-narrow", waits.every((dy) => dy !== null && Math.abs(dy) < 1) && over.every((dy) => dy > 1), "a narrow window's header keeps its first row in its place till it's known, and no longer", { waits, over });
     await seed(A, CHATS, WIDE); await A.go(URL_("gamma"), REAL); await sleep(1500);
     await A.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-workspace"); q.onsuccess = () => { const tx = q.result.transaction("meta", "readwrite"); tx.objectStore("meta").delete("grant:first"); tx.oncomplete = () => { q.result.close(); r(true); }; }; })`);
     await reload(A);
