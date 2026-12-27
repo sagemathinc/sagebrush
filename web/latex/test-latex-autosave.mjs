@@ -240,6 +240,20 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("undo-after-failed-write", !e.saver.failed && e.saver.state.k === "saved" && f.writes === 0, e.saver.state);
 }
 
+// A draft recovered with no room for this editor's own copy, then written: the old draft must not come back over later text.
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t);
+  a.type("old draft"); t.q = [];
+  const e = editor(f, d, t); d.putFail = new Error("full");
+  await e.saver.recover(f.text);
+  const until = a.draft()?.text;
+  t.fire(); await settle();
+  e.type("newer text"); t.fire(); await settle();
+  d.putFail = null;
+  const n = editor(f, d, t), r = await n.saver.recover(f.text);
+  check("recovered-draft-written-is-over", until === "old draft" && f.text === "newer text" && !a.draft() && !r.recovered && n.text === "newer text" && !n.stale, { until, f: f.text, a: a.draft(), r, n: n.text });
+}
+
 // Undo while the previous text is on its way to the file. It still matches the old
 // baseline when the draft fails. A change elsewhere then prevents saving the undo.
 for (const keep of [false, true]) {
