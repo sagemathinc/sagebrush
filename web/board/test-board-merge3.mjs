@@ -31,6 +31,23 @@ const board = recs({
 });
 
 // ---- fixed cases
+// Pictures are named independently. Saving another picture must not undo a deletion.
+{
+  const pic = { w: 1, h: 1 }, changed = { w: 2, h: 2 };
+  const pics = images => recs({ nodes: [], ...(images && { images }) });
+  const images = r => r.records.find(x => x.type === "doc").images;
+  const base = pics({ a: pic, b: pic }), del = pics({ b: pic }), add = pics({ a: pic, b: pic, c: pic });
+  for (const [a, b] of [[del, add], [add, del]]) {
+    const r = m3(base, a, b);
+    check(!r.reports.length && canon(images(r)) === canon({ b: pic, c: pic }), "a deleted picture stays gone alongside a new one");
+  }
+  const last = m3(pics({ a: pic }), pics(), pics({ a: pic, b: pic }));
+  check(!last.reports.length && canon(images(last)) === canon({ b: pic }), "deleting the last picture keeps a concurrent addition");
+  const conflict = m3(base, pics({ b: pic, left: pic }), pics({ a: changed, b: pic, right: pic }));
+  const both = { b: pic, left: pic, right: pic };
+  check(conflict.reports.length === 1 && conflict.reports[0].field === "images" && canon(images(conflict)) === canon(both) &&
+    canon(conflict.alternatives[0].value) === canon({ ...both, a: changed }), "a deletion against a changed picture: either choice keeps both unrelated additions");
+}
 {
   // the correctness review's probe: crossed reparenting (A under B on one side, B under A on the other): no record lost
   const x = edit(board, "a", (r) => ({ ...r, parent: "b" })), y = edit(board, "b", (r) => ({ ...r, parent: "a" }));
