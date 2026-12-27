@@ -88,4 +88,8 @@ await rig("agents-turn-ended", async (K) => {
   ok(await until(() => !H2.chats.goesOnAt(far), 5000) && await seen(`${again} === "" && !/goes on by itself/.test(${turn}) && !${buttons}.includes("Don't")`), "…pressed: it doesn't", await P.ev(`${turn} + ${buttons}`));
   H2.chats.times.waits = [900]; await say(H2, far, "do:overloaded Once more"); await until(() => H2.chats.endsOf(far).at(-1).kind && !H2.chats.goesOnAt(far), 8000);
   ok(await seen(`document.querySelector("#log").innerText.includes("Went on by itself, after its turn was cut short: the provider was overloaded") && !document.querySelector("#log").innerText.includes("Lines that begin with")`), "…and when it did, one line in the chat says so");
+
+  // ---- its host offline: nothing can be done about it now, so its mark asks for nothing
+  H2.chats.times.waits = []; await say(H2, far, "do:odd The last"); await seen(`${mark(far)} === "Stopped: an error"`); const colour = `getComputedStyle(${row(far)}.querySelector(".tstop")).backgroundColor`, was = await P.ev(colour);
+  await K.stop(H2); ok(await seen(`${row(far)}?.querySelector(".tstop.off") && ${colour} !== ${js(was)}`, 20_000), "TE-off: its host is offline: the mark is grey", [was, await P.ev(colour)]); await K.shot("te-off");
 });
