@@ -17,6 +17,10 @@ from _matlab import _bs, _bi, _err, _istext, _text
 
 # (the options the optimset page documents, in its order)
 _OPTIONS = ["Display", "FunValCheck", "MaxFunEvals", "MaxIter", "OutputFcn", "PlotFcns", "TolFun", "TolX"]
+# (and the older names, from the optimoptions page's table, of those of the Optimization Toolbox solvers' options that
+# fsolve, fminunc, lsqcurvefit and linprog read from such a structure, lib/_matlab_optim._options; in a structure only
+# when they are set)
+_TOOLBOX_OPTIONS = ["Algorithm", "GradObj", "Jacobian", "TolCon"]
 
 # (each solver's defaults, as the optimset page gives them; a default that
 # depends on the problem, such as fminsearch's 200 times the number of
@@ -34,10 +38,11 @@ def _option_name(name, fname="optimset"):
     """an option's full name from enough leading characters, case ignored,
     as the optimset page allows"""
     low = name.lower()
-    exact = [o for o in _OPTIONS if o.lower() == low]
+    known = _OPTIONS + _TOOLBOX_OPTIONS
+    exact = [o for o in known if o.lower() == low]
     if exact:
         return exact[0]
-    hits = [o for o in _OPTIONS if o.lower().startswith(low)]
+    hits = [o for o in known if o.lower().startswith(low)]
     if len(hits) == 1 and low:
         return hits[0]
     if not hits:
@@ -54,12 +59,16 @@ def _check_value(name, v):
     not have, is refused"""
     if v is None or _is_empty(v):
         return v
-    if name in ("Display", "FunValCheck"):
+    if name == "Algorithm":
+        if not _istext(v):
+            raise _err("optimset: Algorithm must be text.")
+        return v
+    if name in ("Display", "FunValCheck", "GradObj", "Jacobian"):
         words = ("notify", "final", "off", "none", "iter") if name == "Display" else ("on", "off")
         if not _istext(v) or _text(v).lower() not in words:
             raise _err("optimset: %s must be %s." % (name, ", ".join("'%s'" % w for w in words[:-1]) + " or '%s'" % words[-1]))
         return _m.Char(_text(v).lower())
-    if name in ("MaxFunEvals", "MaxIter", "TolFun", "TolX"):
+    if name in ("MaxFunEvals", "MaxIter", "TolFun", "TolX", "TolCon"):
         ok = not _istext(v) and _m._isnumlike(v) and type(v) is not _m.Sparse and _m._numel(v) == 1 \
             and not np.iscomplexobj(_m._arr(v))
         x = float(_m._scalar(v)) if ok else _math.nan
@@ -104,7 +113,8 @@ def optimset_(nargout, *args):
     old structure if one is given; optimset(oldopts, newopts) takes
     newopts' nonempty values over oldopts'.  With neither arguments nor an
     output it lists the options and their values (in Sagebrush's own
-    format)"""
+    format).  The Optimization Toolbox names Algorithm, GradObj, Jacobian and
+    TolCon are taken too, for fsolve, fminunc, lsqcurvefit and linprog"""
     args = list(args)
     if not args:
         if nargout == 0:

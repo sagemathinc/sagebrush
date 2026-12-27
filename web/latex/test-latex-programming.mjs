@@ -152,6 +152,9 @@ export const CASES = [
   ["\\usepackage{ifthen}", "\\begin{figure}[h]\\caption{c}\\end{figure}\\edef\\q{\\arabic{figure}}\\ifthenelse{\\equal{\\q}{1}}{Y}{N}\\edef\\q{\\Roman{figure}}\\ifthenelse{\\equal{\\q}{I}}{Y}{N}\\edef\\q{\\thefigure}\\ifthenelse{\\equal{\\q}{1}}{Y}{N}\\ifthenelse{\\isodd{\\q}}{Y}{N}\\stepcounter{figure}\\ifthenelse{\\equal{\\q}{\\thefigure}}{Y}{N}\\ifthenelse{\\equal{\\q}{\\alph{figure}}}{Y}{N}", "Figure 1: c YYYYNN"],
   ["\\usepackage{ifthen,etoolbox}", "\\setcounter{equation}{4}\\edef\\q{\\alph{equation}}\\ifthenelse{\\equal{\\q}{d}}{Y}{N}\\edef\\q{\\roman{equation}x}\\ifthenelse{\\equal{\\q}{ivx}}{Y}{N}\\edef\\q{\\arabic{equation}}\\ifnumcomp{\\q}{=}{4}{Y}{N}\\ifthenelse{\\q>3}{Y}{N}", "YNYY"],
   ["\\usepackage{ifthen}", "\\ifthenelse{\\equal{\\alph{enumii}}{}}{Y}{N}", "Y"],
+  ["\\usepackage{etoolbox,ifthen}\\newcounter{k}", "\\setcounter{k}{26}\\ifthenelse{\\equal{\\alph{k}}{z}}{Y}{N}\\ifthenelse{\\equal{\\Alph{k}}{Z}}{Y}{N}", "YY"],
+  ["\\usepackage{etoolbox,ifthen}\\newcounter{k}", "\\ifthenelse{\\equal{\\arabic{section}}{0}}{Y}{N}\\section{S}\\edef\\x{\\arabic{section}}\\section{T}\\x, \\arabic{section}, \\ifthenelse{\\equal{\\x}{1}}{Y}{N}", "Y 1 S 2 T 1, 2, Y"],
+  ["\\usepackage{ifthen}", "\\ifthenelse{1=1}{}{}\\ifthenelse{\\equal{a}{a}}{}{}\\newcounter{k}\\setcounter{k}{28}a\\ifcase\\value{k}\\or\\else b\\fi \\roman{k}", "abxxviii"],
   // (the document's own names stay its own; without the package they are unknown, as in LaTeX)
   ["\\newcommand{\\iftoggle}[1]{mine #1}", "\\iftoggle{x}", "mine x"],
 ];
@@ -165,6 +168,9 @@ const need = (pre, body) => !!new Engine({}).update(doc(pre, body), {}).needProg
 check("asked for", need("", "\\uppercase{a}") && need("\\newcount\\n", "x") && need(I, "x") && need("\\def\\u{\\usepackage}\\u{etoolbox}", "x") && need("\\newcommand{\\m}{\\ifmmode a\\else b\\fi}", "\\m") && need("\\newcommand{\\m}{\\ensuremath{x}}", "\\m") && need("", "\\makeatletter\\@tempcnta=3 x") && need("", "\\makeatletter\\ifnum\\count@>2 a\\else b\\fi"), null);
 check("not asked for", !need("\\usepackage{amsmath}\\newcounter{n}\\newif\\ifx\\newcommand{\\loop}{a}", "\\loop \\verb|\\newcount|"), null);
 check("preloaded", declaresProgramming(doc(I, "")) && declaresProgramming("\\newcount\\n") && declaresProgramming("\\ifmmode a") && declaresProgramming("\\ensuremath{x}") && declaresProgramming("\\ifdefined\\newtoks") && declaresProgramming("\\advance\\@tempcnta\\@ne") && !declaresProgramming("\\newcounter{n}\\looping"), null);
+// (read in a test only, in a file the document reads: asked for too)
+const inputs = { files: new Map([["o.tex", "\\ifdefined\\newtoks Y\\else N\\fi"]]), version: 1, resolve: () => ({ key: "o.tex" }), jobname: "main" };
+check("asked for by an \\input file", !!new Engine({}).update(doc("", "\\input{o}"), { inputs }).needProgramming, null);
 const e = new Engine({}), D = doc("", "\\MakeUppercase{a}"), failed = await withChunks(e.update(D, {}), { programming: () => Promise.reject(new Error("offline")) }, () => e.update(D, {}));
 check("a failed fetch is said", /TeX programming .* could not be loaded \(offline\)/.test(failed.chunks.join("")), failed.chunks);
 const again = await withChunks(new Engine({}).update(D, {}), { programming: async () => installProgramming(programmingCode) }, () => e.update(D, {}));
@@ -181,6 +187,18 @@ for (const [pre, body, want] of CASES) {
   const r = new Engine({}).update(doc(pre, body), {}), got = text(r);
   check(pre + " | " + body, bare(got) === bare(want) && !r.problems.some((p) => p.kind !== "quietpackage"), [want, got, r.problems.map((p) => p.name ?? p.kind)]);
 }
+check("an \\input file's test", text(new Engine({}).update(doc("", "\\input{o}"), { inputs })) === "Y", null);
+// (whose a name is, where packages share some)
+for (const [pkg, there, not] of [["hyperref", "phantomsection", "bibname"], ["natbib", "bibname", "phantomsection"], ["todonotes", "phantomsection", "autoref"], ["siunitx", "text square ul cancel", "bcancel xcancel so"], ["physics", "real lparen rparen bra ket", "Bra Ket Braket Set"], ["braket", "Bra Ket Braket Set", "real"]]) {
+  const got = text(new Engine({}).update(doc(O + "\\usepackage{" + pkg + "}", (there + " " + not).split(" ").map((n) => "\\ifcsdef{" + n + "}{Y}{N}").join("")), {}));
+  check("shared names of " + pkg, bare(got) === "Y".repeat(there.split(" ").length) + "N".repeat(not.split(" ").length), got);
+}
+// (a name a package has only from \begin{document} on, and a class's own)
+for (const [cls, pkg, late, now] of [["article", "siunitx", "square ul cancel color", "num SI text"], ["article", "todonotes", "phantomsection", "todo"], ["article", "biblatex", "bibname nolinkurl", "refname textcite"], ["article", "mathtools", "coloneqq dblcolon", "tag dcases"], ["article", "caption", "captionof", "captionsetup"], ["article", "minted", "textcolor", "mint"], ["report", "biblatex", "refname", "bibname"], ["report", "natbib", "", "bibname refname"]]) {
+  const t = (l) => l.split(" ").filter(Boolean).map((n) => "\\ifcsdef{" + n + "}{\\appto\\ans{Y}}{\\appto\\ans{N}}").join(""), all = t(late) + t(now), n = late.split(" ").filter(Boolean).length, m = now.split(" ").length;
+  const got = bare(text(new Engine({}).update("\\documentclass{" + cls + "}" + O + "\\usepackage{" + pkg + "}\\def\\ans{}" + all + "\\begin{document}" + all + "\\ans\\end{document}", {})));
+  check("when " + pkg + " has its names in " + cls, got === "N".repeat(n) + "Y".repeat(m + n + m), got);
+}
 // (whose name it is: there with its package, or with one that loads that, and not without)
 for (const [pkg, names] of Object.entries({"amsmath": "tag eqref intertext allowdisplaybreaks theparentequation alignedat iint", "mathtools": "tag coloneqq drcases", "amssymb": "mathbb varnothing", "amsthm": "theoremstyle proofname qed", "hyperref": "autoref pdfbookmark sectionautorefname", "tikz": "includegraphics textcolor foreach tikzset", "todonotes": "todo textcolor", "siunitx": "num color percent", "algorithm": "floatname thealgorithm ifthenelse", "subcaption": "captionof captionsetup subcaption", "enumitem": "setlist setitemize", "booktabs": "toprule cmidrule", "listings": "lstset lstdefinestyle", "natbib": "citep citeauthor", "biblatex": "textcite printbibliography", "csquotes": "blockquote", "fancyhdr": "fancyhead headwidth", "titlesec": "titleformat", "rotating": "rotate", "minted": "mint Verbatim", "setspace": "spacing", "calc": "maxof real", "physics": "qty tr tag", "units": "unit nicefrac"})) {
   const body = names.split(" ").map((n) => "\\ifcsdef{" + n + "}{Y}{N}").join(""), on = (pre) => bare(text(new Engine({}).update(doc(O + pre, body), {})));
@@ -192,6 +210,10 @@ for (const body of ["\\ifthenelse{\\equal{a}}{yes}{no}", "\\whiledo{1=1", "\\whi
   check("what follows stays: " + body, h.includes("First") && h.includes("Later text.") && !h.includes("Expansion stopped"), h.slice(0, 300));
 }
 for (const [body, name] of [["Text\\label{a}. \\ifthenelse{\\pageref{a}>5}{far}{near}", "pageref"], ["\\ifthenelse{\\lengthtest{1pt<2pt}}{a}{b}", "lengthtest"], ["\\label{s}\\def\\p{\\pageref{s}}\\ifthenelse{\\equal{\\p}{1}}{Y}{N}", "pageref"], ["\\label{s}\\def\\p{\\pageref{s}}\\ifthenelse{\\isodd{\\p}}{Y}{N}", "pageref"], ["\\ifthenelse{\\isodd{\\value{page}}}{Y}{N}", "value"], ["\\ifthenelse{\\equal{\\value{page}}{1}}{Y}{N}", "value"], ["\\ifthenelse{\\isodd{\\thepage}}{Y}{N}", "arabic"], ["\\newcount\\n\\loop\\ifnum\\nosuch<3 x\\repeat", "loop"], ["\\newcount\\n\\loop x\\n=0 \\ifnum\\n<3 \\repeat", "loop"], ["\\newcounter{n}\\whiledo{\\value{n}<3}{x}", "whiledo"]]) { const r = new Engine({}).update(doc(B, body), {}); check("said: " + name, r.problems.some((p) => p.name === name), r.problems); }
+{
+  const r = new Engine({}).update(doc(I, "\\edef\\q{\\arabic{page}}\\ifthenelse{\\equal{\\q}{1}}{Y}{N}"), {});
+  check("a page's number kept by \\edef is said in a test", r.problems.some((p) => p.name === "value"), r.problems);
+}
 // (a command without its argument inside a test: the test's own branches stay its own, and nothing after them is lost)
 for (const b of ["\\ifnumodd{\\ifstrempty}", "\\ifnumodd{\\csuse}", "\\ifnumodd{\\ifthenelse{1=1}}", "\\ifnumcomp{\\ifstrequal{a}}{=}{1}"]) {
   const t = text(new Engine({}).update(doc(B, "F " + b + "{Y}{N} L"), {})); check("a branch and what follows: " + b, /^F [YN] L$/.test(t), t);

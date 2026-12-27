@@ -241,6 +241,10 @@ export function _PyPegen_get_expr_name(e: any): string | null {
     case "Compare": return "comparison";
     case "IfExp": return "conditional expression";
     case "NamedExpr": return "named expression";
+    // (Sage's nodes, src/sage.ts)
+    case "SageNumber": return "literal";
+    case "SageGen": return "generator";
+    case "SageRange": return "range";
     default: return null;
   }
 }

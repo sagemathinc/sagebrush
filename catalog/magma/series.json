@@ -1,0 +1,147 @@
+[
+  {
+    "name": "PowerSeriesRing",
+    "kind": "function",
+    "signature": "(<Rng> R [, <RngIntElt> prec]) -> RngSerPow",
+    "summary": "Power series in a named variable, optionally truncated at absolute precision prec.",
+    "examples": [
+      {
+        "code": "P<q> := PowerSeriesRing(Rationals()); P;",
+        "expected": "Power series ring in q over Rational Field\n"
+      },
+      {
+        "code": "P2<x> := PowerSeriesRing(GF(5), 8); x^10; (1 - x)^-1;",
+        "expected": "O(x^8)\n1 + x + x^2 + x^3 + x^4 + x^5 + x^6 + x^7 + O(x^8)\n"
+      }
+    ],
+    "differs": [
+      "Only integer, rational and prime field coefficients. Printing a ring requires a named variable over the rationals without a fixed precision.",
+      "IsUnit is false for 0, and for 2 over the integers; Magma 2.18-5 answers true."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "LaurentSeriesRing",
+    "kind": "function",
+    "signature": "(<Rng> R) -> RngSerLaur",
+    "summary": "Laurent series in a named variable, allowing negative exponents.",
+    "examples": [
+      {
+        "code": "L<t> := LaurentSeriesRing(Rationals()); L;",
+        "expected": "Laurent series field in t over Rational Field\n"
+      }
+    ],
+    "differs": [
+      "Only integer, rational and prime field coefficients. Printing a ring requires a named variable over the rationals."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "O",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The series error term starting at the indicated power of the variable.",
+    "examples": [
+      {
+        "code": "P<q> := PowerSeriesRing(Rationals()); f := 1 + q + O(q^5); f; f^2; 1/f;",
+        "expected": "1 + q + O(q^5)\n1 + 2*q + q^2 + O(q^5)\n1 - q + q^2 - q^3 + q^4 + O(q^5)\n"
+      }
+    ],
+    "differs": [
+      "Only powers of the series variable. Printing terms of order less than two is refused. Inverting a nonmonomial requires a precision."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Exp",
+    "kind": "function",
+    "signature": "(<RngSerPowElt> f) -> RngSerPowElt",
+    "summary": "The exponential of a series with zero constant coefficient.",
+    "examples": [
+      {
+        "code": "P<q> := PowerSeriesRing(Rationals()); g := Exp(q + O(q^6)); g;",
+        "expected": "1 + q + 1/2*q^2 + 1/6*q^3 + 1/24*q^4 + 1/120*q^5 + O(q^6)\n"
+      }
+    ],
+    "differs": [
+      "Requires finite precision and all divisions in the coefficient ring."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Valuation",
+    "kind": "function",
+    "signature": "(f) -> RngIntElt",
+    "summary": "The least exponent with a nonzero coefficient, or the precision for a pure O term.",
+    "examples": [
+      {
+        "code": "L<t> := LaurentSeriesRing(Rationals()); h := t^-2 + 1 + O(t^3); h; h*t^2; Valuation(h); Valuation(O(t^3));",
+        "expected": "t^-2 + 1 + O(t^3)\n1 + t^2 + O(t^5)\n-2\n3\n"
+      }
+    ],
+    "differs": [
+      "Valuation of the exact zero series is unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Coefficient",
+    "kind": "function",
+    "signature": "(f, <RngIntElt> i) -> RngElt",
+    "summary": "The coefficient of exponent i in a power or Laurent series.",
+    "examples": [
+      {
+        "code": "P<q> := PowerSeriesRing(Rationals()); f := 1 + q + O(q^5); Coefficient(f, 2);",
+        "expected": "0\n"
+      }
+    ],
+    "differs": [
+      "Indices at or beyond the known precision are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Precision",
+    "kind": "function",
+    "signature": "(<RngSerPowElt> f)",
+    "summary": "A power series element is an invalid argument to Precision in Magma 2.18-5.",
+    "examples": [
+      {
+        "code": "P<q> := PowerSeriesRing(Rationals());\nf := 1 + q + O(q^5); f; f^2; 1/f; Precision(f);",
+        "expected": "1 + q + O(q^5)\n1 + 2*q + q^2 + O(q^5)\n1 - q + q^2 - q^3 + q^4 + O(q^5)\n\n>> f := 1 + q + O(q^5); f; f^2; 1/f; Precision(f);\n                                              ^\nRuntime error in 'Precision': Bad argument types\nArgument types given: RngSerPowElt[FldRat]\n\n"
+      }
+    ],
+    "differs": [
+      "Only this type error is reproduced. Other inputs are refused."
+    ],
+    "status": "stub-error",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  }
+]

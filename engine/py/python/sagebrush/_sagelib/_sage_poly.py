@@ -2188,7 +2188,7 @@ class Polynomial:
         if o is None:
             L, other = self._scalar_lift(other)
             return NotImplemented if L is None else L + other
-        # (in the engine: sagebrush.poly.qadd, refused past its caps)
+        # (in the engine: sagebrush.poly.qadd, of any size the memory allows)
         from _sagebrush_lib import poly
         ring = o._ring if o._ring._base is QQ else self._ring
         return _from_tokens(ring, poly.qadd(self._c, o._c, raw=True))
@@ -2757,10 +2757,10 @@ class Polynomial:
             sage: (x^3).derivative(2), (x^3).derivative(x, 0), (x^3).derivative(x, 2, x)
             (6*x, x^3, 6)
 
-        In the engine (sagebrush.poly.qderivative), refused past its caps.
+        In the engine (sagebrush.poly.qderivative), of any size the memory allows.
         """
         k = _derivative_count(args, self._ring.gen(), self._ring._name)
-        # (in the engine: sagebrush.poly.qderivative, refused past its caps)
+        # (in the engine: sagebrush.poly.qderivative, of any size the memory allows)
         from _sagebrush_lib import poly
         return _from_tokens(self._ring, poly.qderivative(self._c, int(k), raw=True))
 
@@ -2776,7 +2776,7 @@ class Polynomial:
             sage: (3*x^2 + 1).integral()
             x^3 + x
 
-        In the engine (sagebrush.poly.qintegral), refused past its caps.
+        In the engine (sagebrush.poly.qintegral), of any size the memory allows.
         """
         from _sagebrush_lib import poly
         if var is not None:
@@ -2853,7 +2853,7 @@ class Polynomial:
             sage: (2*x^2 + 3).monic()
             x^2 + 3/2
 
-        In the engine (sagebrush.poly.qscale), refused past its caps.
+        In the engine (sagebrush.poly.qscale), of any size the memory allows.
         """
         if not self._c:
             # (the zero polynomial has no leading coefficient to divide by,
