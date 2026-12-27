@@ -150,7 +150,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // one lazy group per MATLAB family, design/matlab.md)
   if (top === "_matlab_data") return "matlab-data";
   // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
-  if (/^_matlab_(funfun|quadrature|nnls)$/.test(top)) return "matlab-funfun";
+  if (/^_matlab_(funfun|quadrature)$/.test(top)) return "matlab-funfun";
+  if (top === "_matlab_nnls") return "matlab-nnls"; // (lsqnonneg only)
   // (and the figures and plots, the same way: matlab-plot)
   if (top === "_matlab_plot") return "matlab-plot";
   // (and the text functions with the number and index conversions, the same way, and _matlab_text, which imports them)
