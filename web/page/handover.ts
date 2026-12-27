@@ -481,13 +481,15 @@ export function writerHandover(page: HandoverPage) {
       return end(req, w, { t: "failed", req, why: `the change couldn't be saved there (${String((e as Error)?.message ?? e).slice(0, 200)})` });
     }
     const rec = await st.loadRecord().catch(() => null);
-    if (w.author && !mark?.time && (!rec || rec.rev === w.rec.rev)) {
+    // (a write of what is there already saves nothing, and one that changes nothing a version holds has none due)
+    const same = sameDoc(wrote, w.rec), unversioned = same || (!!st.history?.versionKey && st.history.versionKey(next) === st.history.versionKey(w.rec));
+    if (w.author && !mark?.time && !same && (!rec || rec.rev === w.rec.rev)) {
       revert(w, wrote, st);
       return end(req, w, { t: "failed", req, why: "the change couldn't be saved there with its version kept in TimeTravel" });
     }
     await pause("wrote", req);
     // (its version not kept with the author: said, the write stands)
-    const late = w.author && !mark?.time ? { late: "TimeTravel didn't keep this change as a version of its own: it is kept with the notebook's next version" } : {};
+    const late = w.author && !mark?.time && !unversioned ? { late: "TimeTravel didn't keep this change as a version of its own: it is kept with the notebook's next version" } : {};
     end(req, w, { t: "wrote", req, rev: rec?.rev ?? null, ...late });
   }
 
