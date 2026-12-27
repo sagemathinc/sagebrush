@@ -1683,9 +1683,10 @@ def _coerced_eq(x, y):
     groups = _sys.modules.get("_sage_groups")
     if getattr(type(y), "_no_scalar", False) or groups is not None and isinstance(y, groups._MatrixGroupElement):
         return y == x
+    import _sage_matrix
+    x, y = _sage_matrix._by_entries(x), _sage_matrix._by_entries(y)
     # A nonconstant polynomial cannot equal a matrix of constants.
     # Compare constant polynomials by their scalar coefficients.
-    import _sage_matrix
     if _sage_matrix._poly_scalar(y) and _sage_matrix._polynomials_ring(x) is None:
         frac = _sys.modules.get("_sage_frac")
         if frac is not None and isinstance(y, frac.FractionFieldElement):

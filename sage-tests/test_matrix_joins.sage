@@ -253,3 +253,13 @@ for n, A, shown in (('quotient', matrix([[w, 1], [1, 1]]), OPS), ('quotient of r
         ask('%s, %s: unlike the same matrix typed in' % (n, how), lambda: sorted(k for k, G in OPS.items() if answer(G, M) != answer(G, T)))
         ask('%s, %s' % (n, how), lambda: ', '.join('%s %s' % (k, answer(OPS[k], M).replace('\n', ' ')) for k in shown))
 ask('intervals of rank 1, augment QQ', lambda: matrix([[RIF(1, 2), 1], [RIF(1, 2), 1]]).augment(C).rank())
+
+# --- a join beside numbers, vectors and matrices over other rings of series
+q = QQ[["q"]].gen(); L.<l> = LaurentSeriesRing(QQ)
+u = 1/q; zs = ZZ[['q']].gen()
+for n, A in (('series', matrix([[q, 1], [1 + q, 2]])), ('series over ZZ', matrix([[zs, 1], [1 + zs, 2]])), ('Laurent series', matrix([[l, 1], [1 + l, 2]]))):
+    b = 1/l if n[0] == 'L' else u; M = A.augment(identity_matrix(2))[:, 0:2]; N = matrix([[b, 1], [0, 1]])
+    for w, G in (('times 1/q', lambda: M*b), ('1/q times', lambda: b*M), ('plus 1/q', lambda: M + b), ('1/q minus', lambda: b - M), ('times a vector', lambda: M*vector([b, 1])), ('a vector times', lambda: vector([b, 1])*M), ('times a matrix', lambda: M*N), ('a matrix times', lambda: N*M), ('plus a matrix', lambda: M + N), ('a matrix minus', lambda: N - M)):
+        ask(n + ' ' + w, lambda: str(G()))
+    ask(n + ' equal', lambda: [M == 3, 3 == M, M == 1/2, M == N, N == M, M == A, M != A, M == matrix(SR, [[pi, 1], [1, 2]]), matrix(QQ, 2) == M])
+    ask(n + ' solved', lambda: [(M*M.solve_right(X) - X).is_zero() for X in (M.column(0), M, vector([b, 0]))])
