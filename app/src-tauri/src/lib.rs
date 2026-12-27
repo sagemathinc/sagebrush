@@ -320,14 +320,13 @@ impl PageCsp {
 /// the site's own pages) a short one with a way back.  A response that can't be sent is logged, never the end of the
 /// server, which serves until the app exits (answer_each).
 fn serve_page(app: &tauri::AppHandle, listener: std::net::TcpListener, files: std::collections::HashSet<String>) -> Result<(), Box<dyn std::error::Error>> {
-    let server = tiny_http::Server::from_listener(listener, None).map_err(|e| e.to_string())?;
     let assets = app.asset_resolver();
     let csp = PageCsp::from_json(&assets.get("/page-csp.json".into()).map(|a| a.bytes).unwrap_or_default()).with_nav_selftest_frame(selftest_persist().as_deref());
     #[cfg(any(debug_assertions, desktop))]
     let started = std::time::Instant::now();
     #[cfg(any(debug_assertions, desktop))]
     if request_log_cap() > 0 {
-        let port = server.server_addr().to_ip().map_or(0, |a| a.port());
+        let port = listener.local_addr().map_or(0, |a| a.port());
         let build = if cfg!(debug_assertions) { "debug build" } else { "release build, self-test" };
         eprintln!("[localhost] logger start port={port} cap={} ({build}; \"set:\" is what this server put on the response, not what the web view received)", request_log_cap());
     }
@@ -385,33 +384,26 @@ fn serve_page(app: &tauri::AppHandle, listener: std::net::TcpListener, files: st
             eprintln!("[app] a page file wasn't sent in full: {path} ({e})");
         }
     };
-    std::thread::spawn(move || answer_each(&server, answer));
-    Ok(())
+    answer_each(listener, answer)
 }
 
-/// Each request `server` gets, answered by `answer` on a thread of its own: a visitor that stops reading its response
-/// (a web view can, for as long as it likes) holds up no other window.  A connection that failed is logged, never the
-/// end of the server.  Doesn't return.
-fn answer_each(server: &tiny_http::Server, answer: impl Fn(tiny_http::Request) + Send + Sync + 'static) {
-    let answer = std::sync::Arc::new(answer);
-    let mut failed = 0;
-    loop {
-        match server.recv() {
-            Ok(req) => {
-                let answer = answer.clone();
-                // (no thread to be had: the request is dropped, which answers it 500)
-                if let Err(e) = std::thread::Builder::new().spawn(move || answer(req)) {
-                    eprintln!("[app] a page request had no thread ({e})");
-                }
-            }
-            Err(e) => {
-                failed += 1;
-                if failed <= 20 {
-                    eprintln!("[app] a connection to the page server failed ({e})");
-                }
+/// Serves `listener` until the app exits, each request answered by `answer` on its connection's own thread, one at a
+/// time for each connection: a web view that stops reading a response (it can, for as long as it likes) holds up that
+/// connection only, with that one response in memory.  A connection that failed is logged, never the server's end.
+fn answer_each(listener: std::net::TcpListener, answer: impl Fn(tiny_http::Request) + Send + Sync + 'static) -> Result<(), Box<dyn std::error::Error>> {
+    let failed = std::sync::atomic::AtomicUsize::new(0);
+    let server = tiny_http::Server::answering(listener, move |req| match req {
+        Ok(req) => answer(req),
+        Err(e) => {
+            if failed.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 20 {
+                eprintln!("[app] a connection to the page server failed ({e})");
             }
         }
-    }
+    })
+    .map_err(|e| e.to_string())?;
+    // (dropping it would end it)
+    std::mem::forget(server);
+    Ok(())
 }
 
 // (a page the app doesn't have: the person can always get back to their files)
@@ -922,29 +914,53 @@ mod tests {
         }
     }
 
-    // (the bytes of the first read of what `at` answers; an error after 5 s without any)
-    fn asked(at: std::net::SocketAddr) -> std::io::Result<usize> {
+    // (whether `at` answers a new connection's request with its page, whole, in 5 s)
+    fn served(at: std::net::SocketAddr) -> bool {
         use std::io::{Read, Write};
-        let mut c = std::net::TcpStream::connect(at)?;
-        c.set_read_timeout(Some(std::time::Duration::from_secs(5)))?;
-        c.write_all(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")?;
-        c.read(&mut [0u8; 256])
+        let get = || -> std::io::Result<String> {
+            let mut c = std::net::TcpStream::connect(at)?;
+            c.set_read_timeout(Some(std::time::Duration::from_secs(5)))?;
+            c.write_all(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")?;
+            let mut all = String::new();
+            c.read_to_string(&mut all)?;
+            Ok(all)
+        };
+        matches!(get(), Ok(all) if all.starts_with("HTTP/1.1 200 ") && all.ends_with("\r\n\r\nthe page"))
     }
 
     #[test]
-    fn a_window_that_stops_reading_holds_up_no_other() {
-        use std::io::Write;
+    fn a_window_that_stops_reading_holds_up_no_other_and_one_response_at_a_time_is_ready_for_it() {
+        use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicUsize, Ordering};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let at = listener.local_addr().unwrap();
-        let server = tiny_http::Server::from_listener(listener, None).unwrap();
-        // (more than the system keeps for a connection nobody reads)
-        std::thread::spawn(move || super::answer_each(&server, |r| drop(r.respond(tiny_http::Response::from_data(vec![b'x'; 64 << 20])))));
-        let mut stopped: Vec<_> = (0..12).map(|_| std::net::TcpStream::connect(at).unwrap()).collect();
+        let ready = std::sync::Arc::new(AtomicUsize::new(0));
+        let made = ready.clone();
+        // (/large: more than the system keeps for a connection nobody reads)
+        super::answer_each(listener, move |r| {
+            let body = if r.url() == "/large" { made.fetch_add(1, Ordering::SeqCst); vec![b'x'; 16 << 20] } else { b"the page".to_vec() };
+            drop(r.respond(tiny_http::Response::from_data(body)));
+        })
+        .unwrap();
+        // (four requests at once on each of six connections, as many as a web view opens)
+        let mut stopped: Vec<_> = (0..6).map(|_| std::net::TcpStream::connect(at).unwrap()).collect();
         for c in &mut stopped {
-            c.write_all(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
+            c.write_all("GET /large HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".repeat(4).as_bytes()).unwrap();
         }
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        assert!(matches!(asked(at), Ok(n) if n > 0), "a window was never answered while others didn't read");
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert_eq!(ready.load(Ordering::SeqCst), 6, "responses made ready for six connections nobody reads");
+        assert!(served(at), "a window got no page while others didn't read");
+        // (and one that reads again gets all four, whole)
+        let c = &mut stopped[0];
+        c.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        let (mut buf, mut xs) = (vec![0u8; 1 << 16], 0);
+        while xs < 4 * (16 << 20) {
+            let n = c.read(&mut buf).expect("the rest of the four responses");
+            assert!(n > 0, "the connection ended early");
+            // (no header here has an x)
+            xs += buf[..n].iter().filter(|b| **b == b'x').count();
+        }
+        assert_eq!(ready.load(Ordering::SeqCst), 9);
     }
 
     #[test]
@@ -954,12 +970,11 @@ mod tests {
         // (a listener that doesn't wait: each accept with no connection there fails at once)
         let same = listener.try_clone().unwrap();
         same.set_nonblocking(true).unwrap();
-        let server = tiny_http::Server::from_listener(listener, None).unwrap();
-        std::thread::spawn(move || super::answer_each(&server, |r| drop(r.respond(tiny_http::Response::from_string("ok")))));
+        super::answer_each(listener, |r| drop(r.respond(tiny_http::Response::from_string("the page")))).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(200));
         same.set_nonblocking(false).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(200));
-        assert!(matches!(asked(at), Ok(n) if n > 0), "no window was answered after one connection failed");
+        assert!(served(at), "no window got its page after one connection failed");
     }
 
     #[test]
