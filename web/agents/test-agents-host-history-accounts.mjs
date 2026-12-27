@@ -279,9 +279,10 @@ async function any(tabs, seed) {
     } else if (r < 77 && mine.length) { const [k] = pick(mine); say("close", k); await t.T.close(k); open.delete(k); }
     else if (r < 83) { if (held) { say("free"); await held.T.free(); held = null; } else { say("hold"); await t.T.hold(); held = t; } }
     else if (r < 85 && mine.length) {
-      // (their own of that notebook goes, and no other's)
+      // (their own of that notebook goes, and no other's; also what is typed in it in the other tab, where it has another name
+      //  now, till its history has gone along)
       const [k, b] = pick(mine);
-      if (b.of === who) { say("clear", k, b.path, b.of); clears.push({ path: b.path, of: b.of }); await t.ev(`(T.clear(${J(k)}), true)`); for (const x of texts.values()) if ((x.of === b.of || x.of === null) && x.paths.has(b.path)) x.maybe = true; }
+      if (b.of === who) { say("clear", k, b.path, b.of); const l = [...along(b.path)]; for (const path of l) clears.push({ path, of: b.of }); await t.ev(`(T.clear(${J(k)}), true)`); for (const x of texts.values()) if ((x.of === b.of || x.of === null) && l.some((p) => x.paths.has(p))) x.maybe = true; }
       // (nobody's page may hear of an account as that is done)
       if (b.of === null) { await t.T.close(k); open.delete(k); }
     } else if (r < 92) {
