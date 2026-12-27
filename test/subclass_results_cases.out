@@ -84,3 +84,26 @@ property 'length' of 'X' object has no setter
 9 2
 zero 1 {'length': 10, 'name': 'v', '0': 'zero', '12': 'x'} [1, 2] True [1, 2] [1, 2] [1, 2, 3]
 {'length': 10, 'name': 'v', '0': 'zero', '12': 'x'} []
+[(7, False, 'class fill', 'method'), (8, False, 'class fill', 'method'), (7, False, 'class fill', 'method')]
+[((8, False, 'class fill', 'method'), 3), ((7, False, 'own fill', 'own'), 'own pop'), ((None, False, 'class fill', 'method'), 4), ((7, False, 'own fill', 'own'), 'own pop')] [1, 2] {'filter': 8, 'reverse': False}
+(7, False, 'class fill', 'method') 2 [1]
+[(0, 0), (1, 1), (2, 2), (3, 3), (4, 4)] [1] []
+1 2 3 4 [1, 1, 1] {'a': 1, 'n': 2, 'im': 3, 'f': 4, 'b': 5} [97, 98]
+False {'a': 2, 'im': 6, 'f': 4, 'b': 5} 6
+0 1 {'a': 0, 'f': 1} False
+1 2 3 4 [1, 1, 1] {'a': 1, 'n': 2, 'im': 3, 'f': 4, 'b': 5} [97, 98]
+False {'a': 2, 'im': 6, 'f': 4, 'b': 5} 6
+0 1 {'a': 0, 'f': 1} False
+1 2 3 4 [1, 1, 1] {'a': 1, 'n': 2, 'im': 3, 'f': 4, 'b': 5} ((2+1j), (3+1j), 2.23606797749979)
+False {'a': 2, 'im': 6, 'f': 4, 'b': 5} 6
+0 1 {'a': 0, 'f': 1} False
+1 2 3 4 [1, 1, 1] {'a': 1, 'n': 2, 'im': 3, 'f': 4, 'b': 5} ['1', '2']
+False {'a': 2, 'im': 6, 'f': 4, 'b': 5} 6
+0 1 {'a': 0, 'f': 1} False
+(1+2j) (1+2j) 9 9
+[('class a', 3), ('class a', 1), ('class a', 3)]
+[(1, 'own'), ('class a', 1), (1, 'own')] b'xyz'
+False {'name': 'x'} x
+'function' object has no attribute 'calls'
+True 1
+cannot create weak reference to 'T' object
