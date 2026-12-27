@@ -36,8 +36,10 @@ export interface Files {
   /** every file under the folder, with its SHA-256 (hex); paths still awaiting a hash go in `skipped`, those of what
    *  is there but isn't synced (a notebook, a board) in `others`, and those of files that aren't the volume's (`owned`)
    *  in `apart`. A file of the volume's listed here without its contents has its mark's token for a SHA-256
-   *  (cloud-marks.ts), here and wherever one is given or taken below; `marks`: every entry with a mark, those in Trash too */
-  list(skipped?: Set<string>, others?: Set<string>, apart?: Set<string>, marks?: Marked[]): Promise<Map<string, string>>;
+   *  (cloud-marks.ts), here and wherever one is given or taken below; `marks`: every entry with a mark, those in Trash too.
+   *  `empty`: folders here with no file in them, nor in any folder of theirs, which have no entry in the volume but may
+   *  have to make way for a file */
+  list(skipped?: Set<string>, others?: Set<string>, apart?: Set<string>, marks?: Marked[], empty?: Set<string>): Promise<Map<string, string>>;
   /** each of `files` listed here without its contents, if what is at its path is still `now` (null: nothing), which it takes
    *  the place of: only another such file, never contents. Whether each was. Absent: this device holds every file whole */
   place?(files: { path: string; mark: Omit<Mark, "vid">; now: string | null }[]): Promise<Placed[]>;
@@ -100,6 +102,8 @@ export interface Files {
   /** "changed" if `from` isn't `expect` (without it: whatever file is there that isn't the volume's), "taken" if something
    *  is at `to` */
   rename(from: string, to: string, expect?: string): Promise<"done" | "changed" | "taken">;
+  /** Move a folder only if there is still no file in it. */
+  renameEmpty?(from: string, to: string): Promise<"done" | "changed" | "taken">;
   /** called after any change under the folder (to sync soon); returns its unsubscribe */
   watch?(f: () => void): () => void;
 }
@@ -1356,7 +1360,8 @@ export class VolumeSync {
     if (seen && (headSnap ? !(await this.follows(headSnap, seen.snapshot, seen.time)) : !base!.snapshot)) throw new Error("Cloud gave an older version of these files than this device has seen, so nothing was changed here");
     const skipped = new Set<string>(), others = new Set<string>(), apart = new Set<string>(), lookalikes = this.files.lookalikes === true;
     const marks: Marked[] = [];
-    const local = await this.files.list(skipped, others, apart, marks);
+    const empty = new Set<string>();
+    const local = await this.files.list(skipped, others, apart, marks, empty);
     // (what this device last agreed on: its record, and what the files listed here without their contents say themselves)
     const recorded: Record<string, string> = base?.files ?? Object.create(null), { files: baseFiles, by, agree, early } = withMarks(base, marks, this.moves, local);
     // (one deleted from Trash too whose file was listed here again since: that entry says what becomes of it, and no more this)
@@ -1515,7 +1520,7 @@ export class VolumeSync {
     // (…its folders too, for a file of the volume's may be gone from here, and its removal still to be sent)
     let volumes: Set<string> | null = null;
     const theirFolder = (p: string) => (volumes ??= new Set([...Object.keys(baseFiles), ...Object.keys(unread)].flatMap(above))).has(p);
-    const taken = (p: string) => local.has(p) || folders.has(p) || theirFolder(p) || skipped.has(p) || apart.has(p) || ours.has(p) || p in agreed || p in unread || used.has(p);
+    const taken = (p: string) => local.has(p) || empty.has(p) || folders.has(p) || theirFolder(p) || skipped.has(p) || apart.has(p) || ours.has(p) || p in agreed || p in unread || used.has(p);
     // (a conflict copy's name for p, `more` units of the path still to come after it; null: there is no room for one. Then
     //  neither version is moved or written over: the volume's stays in the volume, ours here, said (`long`), and the other
     //  files go on)
@@ -1697,12 +1702,27 @@ export class VolumeSync {
         if (sha !== null && (await besideIt(p, () => copyName(as(p)), sha, setApart)) === null) long.add(p); // (left where it is, below)
       }
       // (whether anything may be in the way of p: a quick look, before every name here is compared)
-      const maybe = (p: string) => folders.has(p) || [...above(p), p].some((f) => (f !== p && (local.has(f) || skipped.has(f) || others.has(f) || apart.has(f))) || [...(names.get(look(f)) ?? [])].some((x) => x !== f)) || others.has(p) || apart.has(p);
+      const maybe = (p: string) => empty.has(as(p)) || folders.has(p) || [...above(p), p].some((f) => (f !== p && (local.has(f) || skipped.has(f) || others.has(f) || apart.has(f))) || [...(names.get(look(f)) ?? [])].some((x) => x !== f)) || others.has(p) || apart.has(p);
       // (a name is a file or a folder, never both, and where lookalikes are refused, only one of the names that look the
       // same: what stands here in the way of the volume's p goes first, to Trash if it's as agreed (the volume can't have
       // it any more), and otherwise aside as a conflict copy, a folder's files together. False if any of it changed)
       const inTheWay = (p: string) => (maybe(p) ? [...local.keys(), ...apart].filter((q) => inWay(q, as(p), lookalikes) !== null) : []);
       const clear = async (p: string) => {
+        // A folder already empty when listed has no files to move aside below. Keep the folder itself.
+        const dir = as(p);
+        if (empty.has(dir) && this.files.renameEmpty) {
+          if (await packed(dir)) throw new Full(dir);
+          const copy = copyName(dir);
+          if (!copy) throw new NoRoom(dir);
+          this.noted([copy]); // (before it is moved, and again after: as for `aside`)
+          const moved = await this.files.renameEmpty(dir, copy);
+          if (moved === "changed") throw new Moved();
+          if (moved === "taken") { used.add(copy); return false; }
+          empty.delete(dir);
+          empty.add(copy);
+          this.noted([copy]);
+          this.conflicts.push(copy);
+        }
         const copies = new Map<string, string>(), all = inTheWay(p);
         const copyOf = async (q: string) => {
           const top = inWay(q, as(p), lookalikes)!;
@@ -2053,11 +2073,11 @@ export class VolumeSync {
     };
     // (a file of ours the volume can't take beside one that isn't here: kept, and said, for the person to rename)
     const beside = (more: Iterable<string> = []) => { const absent = [...away, ...Object.keys(unread), ...more]; return (p: string) => absent.some((q) => q === p || inWay(q, p, false) !== null); };
-    const cant = beside(), held = [...ours.keys()].filter((p) => ours.get(p) !== null && cant(p));
+    const cant = beside(), held = [...ours.keys()].filter((p) => ours.get(p) !== null && cant(p)), heldAs = new Set(held.map((p) => ours.get(p)!));
     for (const p of held) ours.delete(p);
     // (a conflict copy the person has deleted or renamed since is dealt with: not reported)
     const standing = async () => {
-      const gone = async (c: string) => (await this.files.sha(c).catch(() => undefined)) === null;
+      const gone = async (c: string) => !empty.has(c) && (await this.files.sha(c).catch(() => undefined)) === null;
       for (const c of [...this.conflicts]) if (await gone(c)) {
         this.conflicts = this.conflicts.filter((x) => x !== c);
         this.noted([], [c]);
@@ -2166,12 +2186,24 @@ export class VolumeSync {
           changes.splice(changes.indexOf(c), 1);
           held.push(c.path);
           const from = c.from !== undefined && pushed[c.path] === agreed[c.from] ? changes.findIndex((x) => x.path === c.from && removes(x)) : -1;
+          if (c.from === undefined) heldAs.add(pushed[c.path]!);
           delete pushed[c.path];
           if (from < 0) continue;
           delete pushed[c.from!];
           changes.splice(from, 1);
           staying.add(c.from!);
           more = true;
+        }
+      }
+      // (one whose contents are here, too: with its old path gone, and no other file there with the same, they would be on this
+      //  device alone. Not where that name is needed by what goes up)
+      if (heldAs.size) {
+        const there = new Set([...Object.keys(agreed).filter((p) => !(p in pushed)).map((p) => agreed[p]), ...Object.values(pushed)]);
+        for (const { path: p } of changes.filter(removes)) {
+          if (!heldAs.has(agreed[p]) || there.has(agreed[p]) || changes.some((c) => !removes(c) && inWay(p, c.path, false) !== null)) continue;
+          changes.splice(changes.findIndex((c) => c.path === p), 1);
+          delete pushed[p];
+          there.add(agreed[p]);
         }
       }
       // (kept before it is said: with the name free again, the file is one that comes back, not one deleted here)

@@ -3,7 +3,8 @@
 // here (host-facts.ts), then corrected in place.
 //   - Its sign-ins (host-accounts.ts) and the version with its updates are shown in its place, as large as it is, with a
 //     way back; what's longer scrolls in there.
-//   - "Details" (its id, how it's reached, the browsers it's paired with (host-browsers.ts), forgetting it) is closed: opened by the person,
+//   - "Details" (its id, how it's reached, the browsers it's paired with (host-browsers.ts), whether it
+//     works with the person's other hosts (host-together.ts), forgetting it) is closed: opened by the person,
 //     it makes the window longer below everything else.
 import type { ChatSummary } from "../../workspace/hostlink/host-chats";
 import { openLink, type HostLink, whyAway } from "./host-live";
@@ -11,6 +12,7 @@ import { signIns } from "./host-accounts";
 import { asYou, NOT_KNOWN } from "../../workspace/hostlink/deployment";
 import { pairedBrowsers } from "./host-browsers";
 import { factsOf } from "./host-facts";
+import { together } from "./host-together";
 import { hooks, saysWaits } from "./hooks";
 import { updatesOf, versionLine } from "./host-update";
 import { watchWay, wayOf } from "./host-way";
@@ -54,7 +56,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
 
   // (its sign-ins are asked for when they're shown: the host asks each program, which may take it a while)
   const si = signIns({ record: r, client: () => link.client }), signInsNow = () => { if (at === "signins") si.refresh(); }, told = (m: string, p?: unknown) => { if (at === "signins") si.told(m, p); };
-  const id = el("dd", { textContent: r.id }), reached = el("dd"), paired = pairedBrowsers(link, facts), down = el("p", { className: "muted" });
+  const id = el("dd", { textContent: r.id }), reached = el("dd"), paired = pairedBrowsers(link, facts), others = together(link), down = el("p", { className: "muted" });
   // (the way it is now, and how far: asked only while Details is open. Two lines are kept for it, whatever it says)
   reached.style.minHeight = "2lh";
   const drawReached = () => {
@@ -66,7 +68,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
   let unwatch: (() => void) | undefined;
   const watch = (on: boolean) => { unwatch?.(); unwatch = on ? watchWay(r, drawReached) : undefined; };
   const details = el("details", { className: "hp-details" }, el("summary", { textContent: "Details" }),
-    el("dl", {}, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el), paired.note,
+    el("dl", {}, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el, el("dt", { textContent: "Other hosts" }), others.el), paired.note,
     el("div", { className: "row" }, button("Forget this host", () => h.forget(d))), down);
 
   // (what its agents can reach: both of the ways it may be said have their place at once, so it's as high whichever shows)
@@ -99,11 +101,11 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
     plain.classList.toggle("on", facts.deployment === "account");
     other.classList.toggle("on", !!facts.deployment && facts.deployment !== "account");
     down.textContent = why ? `Not connected: ${why}` : "";
-    paired.draw();
+    paired.draw(); others.draw();
     drawVersion(); drawReached();
   }
-  link.state.add(draw); link.state.add(signInsNow); link.notify.add(told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
-  d.addEventListener("close", () => { watch(false); link.state.delete(draw); link.state.delete(signInsNow); link.notify.delete(told); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
+  link.state.add(draw); link.state.add(signInsNow); link.notify.add(told); link.notify.add(others.told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
+  d.addEventListener("close", () => { watch(false); link.state.delete(draw); link.state.delete(signInsNow); link.notify.delete(told); link.notify.delete(others.told); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
   show(first); draw();
   d.showModal();
   signInsNow();

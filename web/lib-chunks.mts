@@ -24,7 +24,7 @@
 // top-level module or package, its name in lowercase letters, digits and
 // "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse are mod-scipy-special,
 // mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial, mod-scipy-signal and mod-scipy-sparse, apart from scipy's other submodules (scipy.interpolate with
-// _bsplines and _fitpack is mod-scipy-interpolate, scipy._minpack and _lsq mod-scipy-minpack, scipy.cluster mod-scipy-cluster, scipy._differentialevolution mod-scipy-diffevol, and scipy.sparse.csgraph is mod-scipy-csgraph); numpy._ufunc_loops is mod-numpy-ufunc-loops; numpy._random_more is mod-numpy-random-more; numpy._geev_wasm is mod-numpy-geev-wasm;
+// _bsplines and _fitpack is mod-scipy-interpolate, scipy._minpack and _lsq mod-scipy-minpack, scipy.cluster mod-scipy-cluster, and scipy.sparse.csgraph is mod-scipy-csgraph); numpy._ufunc_loops is mod-numpy-ufunc-loops; numpy._random_more is mod-numpy-random-more; numpy._geev_wasm is mod-numpy-geev-wasm;
 // matplotlib._colorbar is mod-matplotlib-colorbar;
 // fredapi, yfinance and _sbdata_live together are mod-live-data; each of Rill's parts, _rill/parts/<part>/, is
 // rill-<part>, and what they share, _rill/adapt.py, rill-adapt).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
@@ -60,6 +60,8 @@ export type LibManifest = {
   jit?: ChunkRef;
   /** the pinned zone data's index (web/tzdata-chunks.mts), for a browser's time */
   tzdata?: ChunkRef & { version: string };
+  /** the packs' index (web/algos-chunk.mts) */
+  algos?: ChunkRef;
 };
 export type Packages = { registry: { packages: Record<string, { dir: string; files?: Record<string, string> }> }; files: Record<string, string> };
 
@@ -182,9 +184,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // those calls only: a group each, so that neither mod-scipy's nor mod-scipy-optimize's other users fetch them)
   if (/^scipy\/(interpolate|_bsplines|_fitpack)\.py$/.test(path)) return "mod-scipy-interpolate";
   if (/^scipy\/(_minpack|_lsq)\.py$/.test(path)) return "mod-scipy-minpack";
-  // (scipy.cluster, and what scipy.optimize's differential_evolution imports at its call: likewise a group each)
+  // (scipy.cluster: likewise)
   if (path.startsWith("scipy/cluster/")) return "mod-scipy-cluster";
-  if (path === "scipy/_differentialevolution.py") return "mod-scipy-diffevol";
   // (numpy._ufunc_loops, the ufunc loop selection, imported by a ufunc call's first dtype=, signature= or casting='no'
   // or 'equiv': a group of its own, mod-numpy-ufunc-loops, apart from numpy's other lazy files (mod-numpy), so that
   // neither's users fetch the other)

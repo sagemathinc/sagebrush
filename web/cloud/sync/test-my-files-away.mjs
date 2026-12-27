@@ -8,7 +8,8 @@
 //      and an edit after it goes up; asked for many times at once, fetched once;
 //   3. what happens to a file while it is being fetched: changed elsewhere, renamed, deleted;
 //   4. offline, or not to be read: said so, with a way to try again; nothing is lost by it;
-//   5. a folder with more files than are listed here: said, and all of them stay in the account.
+//   5. a folder with more files than are listed here: said, and all of them stay in the account;
+//   6. a file made elsewhere in an empty folder's place: both kept, with the folder's new name shown.
 //
 //   CHROME=chromium node web/cloud/sync/test-my-files-away.mjs
 import { execFileSync } from "node:child_process";
@@ -228,6 +229,27 @@ try {
   await flush(c);
   const now = await c.ev(`account()`);
   ok(now["data/of-c.txt"] === "c" && Object.keys(before).every((p) => now[p] === before[p]), "5: what is done here goes up, and what isn't listed stays in the account", { missing: Object.keys(before).filter((p) => now[p] !== before[p]) });
+
+  // An empty folder isn't in the volume. A file made elsewhere now has its name.
+  const folder = await b.ev(`ws.mkdir("/local").then((e) => e.fid)`);
+  await b.ev(`ws.mkdir("/local (conflict, dev-b)")`);
+  await a.ev(`put("/local", "from a")`);
+  await flush(a);
+  await b.until(`at("/local").then((e) => e?.remote)`, 30000);
+  await flush(b);
+  const copy = "local (conflict, dev-b 2)";
+  await b.until(`view().conflicts.includes(${J(copy)})`, 5000).catch(() => {});
+  const moved = await b.ev(`ws.stat("/" + ${J(copy)}).then((e) => e?.fid)`), state = await b.ev(`view()`);
+  ok(folder && moved === folder && state.conflicts.includes(copy) && (await b.ev(`text("/local")`)) === "from a", "6: an empty folder whose name Cloud took is kept beside the file and named", { folder, moved, state });
+  // (…so is one with nothing in it but folders)
+  const inner = await b.ev(`ws.mkdir("/plans").then(() => ws.mkdir("/plans/next")).then((e) => e.fid)`);
+  await a.ev(`put("/plans", "of a")`);
+  await flush(a);
+  await b.until(`at("/plans").then((e) => e?.remote)`, 30000);
+  await flush(b);
+  await b.until(`view().conflicts.includes("plans (conflict, dev-b)")`, 5000).catch(() => {});
+  const nested = { inner: await b.ev(`ws.stat("/plans (conflict, dev-b)/next").then((e) => e?.fid)`), text: await b.ev(`text("/plans")`), conflicts: await b.ev(`view().conflicts`) };
+  ok(inner && nested.inner === inner && nested.text === "of a" && nested.conflicts.includes("plans (conflict, dev-b)"), "6: …so is one with nothing in it but folders", nested);
 
   const errors = tabs.flatMap((P) => P.errors).filter((e) => !/Failed to fetch|NetworkError|net::/.test(e));
   ok(errors.length === 0, "no page exceptions", errors.slice(0, 3));
