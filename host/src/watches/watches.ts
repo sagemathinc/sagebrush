@@ -543,10 +543,11 @@ export function openWatches(o: WatchesOptions) {
     let lines = pend ? all.slice(0, pend) : batch(all);
     // (a file's lines alone start a turn only as often as their watch may: with none here that may start one, what may goes
     //  first, and they go along as far as there's room)
-    if (!into && !pend && !lines.some(starts)) {
-      const may = all.filter(starts);
-      if (!may.length) return false;
-      all = [...may, ...all.filter((h) => !starts(h))]; lines = batch(all);
+    if (!into && !pend) {
+      // (asked once of each, at one time: an hour that ends meanwhile neither loses a line nor changes their order)
+      const at = now(), may = new Set(all.filter((h) => starts(h, at)));
+      if (!may.size) return false;
+      if (!lines.some((h) => may.has(h))) { all = [...may, ...all.filter((h) => !may.has(h))]; lines = batch(all); }
     }
     // (one counted already, going again after a stop, isn't held for the budget it was counted in)
     const id = idOf(lines);
@@ -844,13 +845,13 @@ export function openWatches(o: WatchesOptions) {
     try { const real = realpathSync(abs); return may(real) && sameFile(lstatSync(real), fstatSync(fd)); } catch { return false; }
   }
   /** When a file watch's lines started a turn, in the last hour. */
-  const hourOf = (w: Watch): number[] => (w.seen?.wakes ?? []).filter((t: number) => now() - t < HOUR);
+  const hourOf = (w: Watch, at = now()): number[] => (w.seen?.wakes ?? []).filter((t: number) => at - t < HOUR);
   /** When it may start one again, by those (0: it may now). */
   const freeAt = (l: number[]) => (l.length < FILE_WAKES_PER_HOUR ? 0 : l[l.length - FILE_WAKES_PER_HOUR] + HOUR);
   /** The file watches that lines are from: those still live. */
   const filesOf = (lines: Held[]) => [...new Set(lines.flatMap((h) => (h.from?.kind === "file" ? [h.from.watch] : [])))].flatMap((id) => st.watches.find((w) => w.id === id && w.state === "armed") ?? []);
-  /** Whether a held line may start a turn now. */
-  const starts = (h: Held) => filesOf([h]).every((w) => hourOf(w).length < FILE_WAKES_PER_HOUR);
+  /** Whether a held line may start a turn at that time. */
+  const starts = (h: Held, at: number) => filesOf([h]).every((w) => hourOf(w, at).length < FILE_WAKES_PER_HOUR);
   /** A file's turns of the hour with one that starts now: not one of its own if it had them all, and its lines only went along. */
   const withThis = (w: Watch) => (hourOf(w).length < FILE_WAKES_PER_HOUR ? [...hourOf(w), now()] : hourOf(w));
   /** Those of them that have started their last turn for a while with these lines, and whose agent wasn't told so in the last hour. */

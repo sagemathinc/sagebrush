@@ -170,21 +170,33 @@ await part("a turn is counted as it starts, once for each file", async () => {
 });
 await part("two busy files", async () => {
   const mk = (how, more) => { const logs = ["a", "b"].map((x) => join(work, `two-${how}-${x}.log`)); logs.forEach((l) => writeFileSync(l, ""));
-    const x = { t: Date.parse("2026-12-27T00:00:00Z"), runs: false, got: [], fate: new Map() };
-    x.open = () => { x.w = openWatches({ dir: join(home, `wt-${how}`), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => x.t, every: { ...every, batch: 10 },
+    const x = { t: Date.parse("2026-12-27T00:00:00Z"), runs: false, got: [], fate: new Map(), now: () => x.t };
+    x.open = () => { x.w = openWatches({ dir: join(home, `wt-${how}`), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => x.now(), every: { ...every, batch: 10 },
       deliver: (chat, id, text) => { if (x.runs) return "busy"; x.got.push(text); x.fate.set(id, true); return true; }, takes: () => x.runs, into: (chat, id) => { x.fate.set(id, null); return true; }, had: (chat, id) => x.fate.get(id) ?? (x.fate.has(id) ? null : false) }); };
     x.open(); for (const path of logs) x.w.add("c1", { kind: "file", path }); x.w.tick();
     x.add = (i, s) => { appendFileSync(logs[i], `${s}\n`); x.w.tick(); }; x.go = async () => { await nap(30); x.w.tick(); };
     x.turns = async (i) => { for (let k = 0; k < 12; k++) { x.t += 60_000; x.add(i, `${"ab"[i]}${k}.`); await x.go(); } }; return x; };
   // (more than one message of the first file's lines, meant for a turn that's over, unread; then a line of the other)
-  const l = mk("long"); await l.turns(0); l.runs = true; l.add(0, "earlier"); await l.go();
+  const long = async (how) => { const l = mk(how); await l.turns(0); l.runs = true; l.add(0, "earlier"); await l.go();
   for (let i = 0; i < 10; i++) l.add(0, Array.from({ length: 20 }, (_, k) => `${i}-${k}.${"a".repeat(288)}`).join("\n"));
-  l.fate.set([...l.fate.keys()].at(-1), "unread"); l.runs = false; l.w.tick(); await l.go();
-  const none = l.got.length === 12, due = l.w.held()[0]?.until; l.add(1, "from-b"); await l.go(); await l.go();
+  l.fate.set([...l.fate.keys()].at(-1), "unread"); l.runs = false; l.w.tick(); await l.go(); return l; };
+  const every200 = (all) => Array.from({ length: 200 }, (_, i) => `${Math.floor(i / 20)}-${i % 20}.`).every((x, i, a) => all.split(`"${x}a`).length === 2 && (!i || all.indexOf(`"${a[i - 1]}a`) < all.indexOf(`"${x}a`)));
+  const l = await long("long"), none = l.got.length === 12, due = l.w.held()[0]?.until; l.add(1, "from-b"); await l.go(); await l.go();
   ok(none && l.got.length === 13 && l.got[12].includes("from-b") && l.w.held()[0]?.until === due && due === Date.parse("2026-12-27T01:01:00Z"), "the other file's line starts one turn, with it there, and none for the first file's lines alone; when those come stays as it was said", [none, l.got.length, l.got.slice(12).map((x) => x.includes("from-b")), due, l.w.held()]);
   l.t = due; for (let i = 0; i < 3; i++) { l.w.tick(); await l.go(); } const all = l.got.slice(12).join("\n");
-  ok(!l.w.held().length && Array.from({ length: 200 }, (_, i) => `${Math.floor(i / 20)}-${i % 20}.`).every((x, i, a) => all.split(`"${x}a`).length === 2 && (!i || all.indexOf(`"${a[i - 1]}a`) < all.indexOf(`"${x}a`))), "…and then they all come, once, in their order", l.w.held());
+  ok(!l.w.held().length && every200(all), "…and then they all come, once, in their order", l.w.held());
   l.w.stop();
+  // (the first file's hour ends while a message is put together: the clock goes on at its nth reading, for each n)
+  const c = await long("clock"), end = c.w.held()[0].until, dir = join(home, "wt-clock"), bad = [];
+  c.t = end - 1; c.add(1, "from-b"); c.w.stop(); const saved = readFileSync(join(dir, "watches.json"));
+  let passed = 0;
+  for (let k = 1, on = true; on && k < 1000; k++) {
+    writeFileSync(join(dir, "watches.json"), saved); c.t = end - 1; c.got.length = 0; c.open(); let n = 0; c.now = () => (++n >= k ? end : end - 1);
+    let e = ""; try { c.w.tick(); } catch (x) { e = String(x); } if (n >= k) passed++; else on = false;
+    c.now = () => c.t; c.t = end + 3_600_000; for (let i = 0; i < 4; i++) { try { c.w.tick(); } catch (x) { e ||= String(x); } await nap(1); }
+    const all = c.got.join("\n"); if (e || !every200(all) || all.split("from-b").length !== 2 || c.w.held().length) bad.push([k, e, c.got.length, c.w.held()]); c.w.stop();
+  }
+  ok(passed > 5 && passed < 999 && !bad.length, "the first file's hour ends at any reading of the clock: every line comes, once, in its order", [passed, bad.length, bad.slice(0, 2)]);
   const s = mk("separate"); await s.turns(0); await s.turns(1); s.t += 60_000; s.add(0, "later-a"); s.add(1, "later-b"); await s.go();
   const h = s.w.held()[0]; ok(h?.until === Date.parse("2026-12-27T01:01:00Z") && h.first === true && h.lines === 2, "each waits for its own time: the first of them is said as that", s.w.held());
   s.t = h.until; s.w.tick(); await s.go(); const h2 = s.w.held()[0];
