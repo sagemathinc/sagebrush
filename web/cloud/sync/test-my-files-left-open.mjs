@@ -180,17 +180,25 @@ try {
     // (its own edit first, kept, and a version)
     const change = (t) => P.ev(`window.sagebrush.board.edit((d) => { (d.nodes.find((n) => typeof n.text === "string") ?? d.nodes[0]).text = ${J(t)}; }).then(() => true, (e) => String(e))`);
     const versions = () => P.ev(`(async () => { const d = await new Promise((r) => { const q = indexedDB.open("sagebrush-board-history"); q.onsuccess = () => r(q.result); }); const n = await new Promise((r) => { const q = d.transaction("history").objectStore("history").getAllKeys(); q.onsuccess = () => r(q.result.filter((k) => /examples/.test(String(k[0]))).length); }); d.close(); return n; })()`);
+    // (as the board has them: each version's texts; and as TimeTravel's bar says, once it is opened)
+    const listed = () => P.ev(`(async () => { const b = window.sagebrush.board, out = []; for (const v of await b.versions()) out.push(JSON.stringify(await b.version(v.index))); return out.map((x) => ["OWN example 2", "OWN example", "BEES"].find((t) => x.includes(t)) ?? ""); })()`);
+    const ttOpen = () => P.ev(`(async () => { document.querySelector('[data-sbb="timetravel"]').onclick(); for (let i = 0; i < 100 && document.querySelector('[data-sbb="tt"]').hidden; i++) await new Promise((r) => setTimeout(r, 50)); await new Promise((r) => setTimeout(r, 500)); const s = document.querySelector('[data-sbb="ttwhen"]').textContent.split(" ·")[0]; document.querySelector('[data-sbb="ttclose"]').onclick(); return s; })()`);
     const mine0 = () => P.ev(`Object.keys(localStorage).filter((k) => localStorage.getItem(k).includes("OWN example")).length`);
-    await sleep(1500); const did = await change("OWN example"); await sleep(1500);
-    const was = [await versions(), await mine0()];
+    await sleep(1500); const did = [await change("OWN example"), await change("OWN example 2")]; await sleep(1500);
+    const was = [await versions(), await mine0()], had = await listed();
     await other(P);
     await P.ev(`window.sagebrush.board.edit((d) => { (d.nodes.find((n) => typeof n.text === "string") ?? d.nodes[0]).text = "BEES example, open"; }).then(() => true, (e) => String(e))`);
     await sleep(1000);
     const k = await kept(P, "BEES example");
     ok(k.length === 0, "board: an example changed on a page left open since before the other account: nothing kept", k);
+    const bar = await ttOpen(), looked = await listed();
     await P.ev(`(document.querySelector('[data-sbb="revert"]').onclick(), true)`); await sleep(1500);
-    const now = [await versions(), await mine0()];
+    const now = [await versions(), await mine0()], after = await listed(), bar2 = await ttOpen();
     ok(was[0] > 0 && was[1] === 1 && J(now) === J(was), "board: …no version either, and Revert there takes away neither the copy nor the versions from before", { did, was, now });
+    ok(J(had) === J(["", "OWN example", "OWN example 2"]) && bar === "Version 3 of 3" && J(looked) === J(had), "board: …TimeTravel opened there lists what was kept, and keeps nothing of what is on the page", { had, bar, looked });
+    await back(P); await go(P, 0, EX, ready); await sleep(1000);
+    const later = await listed(), shown = await P.ev(`JSON.stringify(window.sagebrush.board.snapshot().doc).includes("OWN example 2")`);
+    ok(J(after) === J(had) && bar2 === "Version 3 of 3" && J(later) === J(had) && shown, "board: …after Revert there the board still has each of its versions, there and in the next page of the files' own account, with the copy", { after, bar2, later, shown });
     const cookie = await h.signIn(B); origins[0].session(cookie);
     await go(P, 0, "/", `localStorage.getItem("sagebrush-signed-in") === ${J(hashOf(B))}`);
     await go(P, 0, "/board/?new=python", ready); await sleep(500);
