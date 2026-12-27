@@ -385,8 +385,11 @@ try {
 
   // ---- what the logs on disk have, against what was sent
   const logOf = (id) => { const d = join(chatsDir, id), l = []; for (const f of readdirSync(join(d, "chunks")).sort()) l.push(...readFileSync(join(d, "chunks", f), "utf8").split("\n")); l.push(...readFileSync(join(d, "live.jsonl"), "utf8").split("\n")); return l.filter(Boolean).map((x) => JSON.parse(x)); };
-  const told = existsSync(`${STUB}.told`) ? readFileSync(`${STUB}.told`, "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x).text) : [];
-  const given = new Map(); for (const t of told) for (const m of t.match(MARK) ?? []) given.set(m, (given.get(m) ?? 0) + 1);
+  const told = existsSync(`${STUB}.told`) ? readFileSync(`${STUB}.told`, "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x)) : [];
+  // (each by the conversation it was told to: the sender's own is told what became of its message, with its words)
+  const given = new Map(); for (const { id, text } of told) for (const m of text.match(MARK) ?? []) { const by = given.get(m) ?? new Map(); given.set(m, by.set(id, (by.get(id) ?? 0) + 1)); }
+  const sessionOf = new Map(readdirSync(chatsDir).flatMap((c) => { try { return [[JSON.parse(readFileSync(join(chatsDir, c, "meta.json"), "utf8")).data?.session, c]]; } catch { return []; } }));
+  const timesGiven = (m) => [...(given.get(m.mark) ?? [])].reduce((n, [id, k]) => n + ((sessionOf.get(id) ?? m.chat) === m.chat ? k : 0), 0);
   const logs = new Map(), used = new Set([...ledger.map((m) => m.chat), ...sensed, watching, ...workers, ...talkers]);
   for (const c of used) {
     const l = logOf(c); logs.set(c, l);
@@ -402,7 +405,7 @@ try {
   for (const W of [A, B]) kept[W.name] = await W.P.ev(`JSON.stringify([...Object.entries(localStorage), ...Object.entries(sessionStorage)])`).catch(() => "");
   for (const m of ledger) {
     if (!m.sent && !m.maybe) continue;
-    const n = inLog(m).length, g = given.get(m.mark) ?? 0, f = fates(m), page = /^window/.test(m.who), box = page && kept[m.who.slice(-1)].includes(m.mark);
+    const n = inLog(m).length, g = timesGiven(m), f = fates(m), page = /^window/.test(m.who), box = page && kept[m.who.slice(-1)].includes(m.mark);
     m.inLog = n; m.given = g; m.fates = f; m.box = box;
     if (m.maybe && !n && !g) continue;
     if (n > 1) fault("twice", `a message is ${n} times in its chat's log`, m);

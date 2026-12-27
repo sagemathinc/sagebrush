@@ -118,7 +118,7 @@ await part("a sender's own time, while it's to go on", async () => {
 });
 await part("a host killed as it goes on", async () => {
   mkdirSync(join(home, "work"), { recursive: true });
-  const chats = (dir) => new Chats({ dir, onEvent: () => {}, account: () => ({ id: "default", configDir: join(home, "accounts") }), goesOn: { waits: [500, 500], look: 60 }, claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", onProcess: () => {} }, codex: { cwd: join(home, "work"), bin: () => "codex", overrides: [], onProcess: () => {} } }), evs = (C, id) => C.get(id).after(0, 1e9);
+  const chats = (dir) => new Chats({ dir, onEvent: () => {}, account: () => ({ id: "default", configDir: join(home, "accounts") }), goesOn: { waits: [500, 500], look: 60 }, claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", configDirs: () => [undefined, join(home, "accounts")], onProcess: () => {} }, codex: { cwd: join(home, "work"), bin: () => "codex", overrides: [], homes: () => [undefined, join(home, "accounts")], onProcess: () => {} } }), evs = (C, id) => C.get(id).after(0, 1e9);
   {
     // (killed as the turn that goes on has begun, before and after its agent may have it)
     const dir = join(home, "c3"), C = chats(dir), id = C.create("claude", "t").id, m = "ap-goes", l = C.get(id), append = l.append; let k = 0;

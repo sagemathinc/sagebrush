@@ -577,7 +577,8 @@ try {
         skew += 121_000; w.restart();
       }
       const retry = w.send("check this once");
-      ok(/may not have been read/.test(retry) && w.given("check this once") === 1, "a retry before the warning tells the sender the delivery is uncertain without duplicating it", retry);
+      await w.idle();
+      ok(/Sent again.*first one may have been read too/.test(retry) && w.given("check this once") === 2 && w.replies("check this once") === 1, "the sender sends the same words again: they go, and it's told that the first may have been read too", retry);
       w.chats.send(w.from, { id: "next", text: "next turn" });
       await until(() => !w.chats.isRunning(w.from));
       const echoed = () => w.chats.get(w.from).after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && e.params.event.revision !== 1).map((e) => e.params.event.text).join("");
@@ -586,11 +587,8 @@ try {
       w.chats.send(w.from, { id: "after", text: "another turn" });
       await until(() => !w.chats.isRunning(w.from));
       ok(told && echoed().split("may not have been read").length === 2, "the sender hears the warning on its next turn only");
-      const again = w.send("check this once"), duplicate = w.send("check this once");
-      await w.idle();
-      ok(/Sent again.*first one may have been read too/.test(again) && /already/.test(duplicate) &&
-        w.given("check this once") === 2 && w.replies("check this once") === 1,
-        "after hearing the warning the sender can repeat the same words once", [again, duplicate]);
+      const duplicate = old ? "already" : w.send("check this once");
+      ok(/already/.test(duplicate) && w.given("check this once") === 2, "…and once more, right after: that one's there already", duplicate);
       w.close();
     }
 

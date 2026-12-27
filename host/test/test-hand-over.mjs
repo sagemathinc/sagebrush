@@ -1,0 +1,182 @@
+// A host that's killed, or stopped, at any point of giving an agent a message (chats/chats.ts open, agents/given.ts): the
+// agent has it once, never twice and never not at all. Whether it had it is read in the agent's own record; where that
+// can't be told, it isn't given again: the person is told, and its sender, and the same words can be sent anew. Each host is
+// a process of its own, which ends for real; the programs it leaves are ended as at a host's start (agents/left.ts).
+//   bun host/test/test-hand-over.mjs
+// ci: checks.1 order=62 runner=bun
+import "../../web/own-home.mjs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { runningPrograms } from "../src/agents/left.ts";
+import { hasEach, hasTurn, markOf, sumOf } from "../src/agents/given.ts";
+import { ModelStore } from "../src/agents/openmodel/models.ts";
+import { Chats } from "../src/chats/chats.ts";
+import { check, tempHome, until } from "./kit.mjs";
+
+const STUBS = new URL("./stubs/", import.meta.url).pathname;
+const START = "hold the line", evs = (C, id) => C.get(id).after(0, 1e9);
+const files = (d) => (existsSync(d) ? readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(d, e.name)) : join(d, e.name))) : []);
+const json = (f) => readFileSync(f, "utf8").split("\n").flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+const textOf = (c) => (typeof c === "string" ? c : (c ?? []).map((x) => x.text ?? "").join("\n"));
+/** what the agents' own records have been told, each time */
+const told = (dir) => files(dir).filter((f) => /\.jsonl$|openmodel-session\.json$/.test(f) && !/live\.jsonl$|chunks/.test(f)).flatMap((f) => json(f)).flatMap((l) => (l.data ?? l).messages ?? [l]).flatMap((l) => (l.type === "user" || l.role === "user" ? [textOf((l.message ?? l).content)] : l.payload?.role === "user" ? [textOf(l.payload.content)] : []));
+const times = (dir, words) => told(dir).filter((t) => t.includes(words)).length;
+
+if (process.argv[2]) {
+  // ---- a host: `begin` gives the message and ends at that point; `again` is its next start
+  const [, , mode, dir, agent, who, how, point, words] = process.argv, running = runningPrograms(join(dir, "programs")), alone = running.endLeft() && mode !== "notalone", acc = join(dir, "accounts"), open = agent === "open";
+  for (const d of ["work", "accounts", "store"]) mkdirSync(join(dir, d), { recursive: true });
+  const models = new ModelStore(join(dir, "store"), { openRouterBase: process.env.OR }), m1 = open ? models.list()[0]?.id ?? models.add({ provider: "openrouter", model: "a/b", name: "A", key: "sk-or-v1-0123456789abcdef0123" }).id : "";
+  const C = new Chats({
+    dir: join(dir, "chats"), alone, onEvent: () => {}, account: () => ({ id: "default", configDir: acc }),
+    claude: { cwd: join(dir, "work"), bin: () => join(STUBS, "claude"), privateDir: join(dir, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", configDirs: () => [acc], onProcess: running.onProcess },
+    codex: { cwd: join(dir, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [acc], onProcess: running.onProcess },
+    open: { models, tools: () => ({ tools: { call: async () => ({ text: "", isError: false }) }, specs: [] }), standing: "stub", hostName: "h", strict: () => true },
+  });
+  const M = who === "away" ? "ap-1" : "m1";
+  const give = (id, m, more = "") => who === "wake" ? C.wake(id, { id: m, text: words }) : who === "into" ? C.wakeInto(id, { id: m, text: words }) : C.send(id, { id: m, text: more ? `next: ${words.replace("words", "then")}` : words, ...(who === "away" ? { from: "docs@studio" } : who === "agent" ? { from: "docs", fromConversation: C.list().find((c) => c.title === "from").id } : who === "steer" ? { steer: true } : {}) });
+  if (mode === "begin") {
+    C.create("claude", "from");
+    const c = C.create(agent, "to"), l = C.get(c.id), append = l.append, into = who === "steer" || who === "into";
+    if (open) C.set(c.id, { model: m1 });
+    if (into) { C.send(c.id, { id: "m0", text: START }); await until(() => evs(C, c.id).some((e) => e.params.event?.type === "tool_call_started" || open && e.params.event?.type === "text_delta"), 15_000); }
+    let over = false;
+    const update = async () => { C.paused = "restarting"; C.interruptAll(); await until(() => !C.isRunning(c.id), 5000); C.stopAll(); process.exit(0); };
+    const end = () => { if (over) return; over = true; if (how === "update") return void update(); if (how === "kill") process.kill(process.pid, "SIGKILL"); setTimeout(() => { C.stopAll(); process.exit(0); }, 0); };
+    let mine = false;
+    l.append = (method, p, ...r) => {
+      if (point === "reading" && method === "chat.receipt" && p.id === M && p.state === "read") { if (how === "kill") process.kill(process.pid, "SIGKILL"); end(); }
+      const x = append.call(l, method, p, ...r);
+      if (method === "chat.message" && p.id === M) mine = true;
+      const at = !mine ? "" : method === "chat.message" ? "said" : method === "chat.receipt" && p.id === M ? p.state : method === "chat.given" ? "noted" : p.event?.type === "turn_started" ? "began" : "";
+      if (at === point) end();
+      if (point === "written" && (at === "noted" || at === "dispatching")) setTimeout(end, 60);
+      return x;
+    };
+    give(c.id, M);
+    // (and one more of the same sender's, right behind it)
+    if (process.env.BEHIND && !into && who !== "wake") give(c.id, `${M}-b`, "b");
+    if (point === "taken") await until(() => (open ? evs(C, c.id).length && existsSync(join(dir, "asked")) : times(acc, words) > 0), 15_000).then(end);
+    await new Promise(() => setTimeout(() => { console.log("no such point"); process.exit(3); }, 20_000));
+  }
+  const id = C.list().find((c) => c.title === "to").id, was = C.became(id, M), wake = who === "wake" || who === "into", had = wake ? C.had(id, M) : undefined;
+  // (killed before anything goes on)
+  if (mode === "only") { console.log("{}"); process.kill(process.pid, "SIGKILL"); }
+  C.resolveSenders(() => undefined);
+  C.resume();
+  const idle = () => !C.isRunning(id) && !C.get(id).queued;
+  // (as its watch does)
+  if (had === false || had === "unread") { await until(() => idle() && C.wake(id, { id: `${M}b`, text: words }) === true, 15_000); }
+  if (mode === "anew") give(id, `${M}-2`);
+  await until(() => idle(), 20_000); await Bun.sleep(150); await until(() => idle(), 20_000);
+  const from = C.list().find((c) => c.title === "from").id;
+  console.log(JSON.stringify({ was, had, now: C.became(id, M), notices: evs(C, id).flatMap((e) => (e.method === "chat.notice" ? e.params.text : [])), notes: evs(C, from).flatMap((e) => (e.method === "chat.note" ? e.params.text : [])), states: evs(C, id).flatMap((e) => (e.method === "chat.receipt" && e.params.id === M ? e.params.state : [])) }));
+  C.stopAll(); process.exit(0);
+}
+
+const { ok, done } = check("hand-over");
+const home = tempHome();
+// ---- what a record says of several, each in a line of its own
+{
+  const at = markOf(), said = (...l) => l.map((x) => ({ said: x })), g = (...l) => l.map((words) => ({ words })), each = (l, ...its) => hasEach(l, g(...its), [], at).join();
+  const r = [each(said("go on", "go on with\n the tests [a note]"), "go on with the tests", "go on"), each(said("go on with the tests [a note]"), "go on with the tests", "go on"), each(said("one\n\ntwo"), "one", "two"),
+    each(said("one", "something else"), "one", "two"), each([{ said: "one" }, { anew: true }], "one", "two"), each([], "one"), each(null, "one"), each("none", "one"), hasEach([], g("one"), [], { ...at, boot: "x" }).join()];
+  ok(r.join(" ") === "has,has has,hasnt has,unknown has,unknown has,unknown hasnt unknown hasnt unknown", "several put into a turn: one is taken as had by a line of its own, as not had only where every line is somebody else's", r);
+  const t = (l, more = {}) => hasTurn(l, ["one", "two"], sumOf("one two and a note"), { ...at, ...more }), s = [t(said("one two and a note")), t(said("before that: two")), t([]), t([{ did: true, at: at.at - 5 }]), t([{ did: true, at: at.at + 5 }]), t(said("another")), t("none"), t(null), t([], { boot: "x" })];
+  ok(s.join() === "has,has,hasnt,hasnt,unknown,unknown,hasnt,unknown,unknown", "…and a turn's own, which go as one", s);
+}
+for (const s of ["claude", "codex"]) chmodSync(join(STUBS, s), 0o755);
+// (an open model's provider: a turn that's cut off waits for its answer)
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
+  const u = new URL(req.url), dir = join(home, u.pathname.split("/")[1]);
+  if (req.method === "GET") return Response.json({ data: {} });
+  await req.json(); writeFileSync(join(dir, "asked"), "");
+  if (!existsSync(join(dir, "quick"))) await Bun.sleep(4000);
+  const ch = (x) => `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", ...x })}\n\n`;
+  return new Response(ch({ choices: [{ index: 0, delta: { role: "assistant", content: "Hello!" } }] }) + ch({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }) + ch({ choices: [], usage: { prompt_tokens: 1, completion_tokens: 1 } }) + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+} });
+const run = async (mode, dir, slow, ...a) => {
+  if (mode !== "begin") writeFileSync(join(dir, "quick"), "");
+  const p = Bun.spawn([process.execPath, import.meta.path, mode, dir, ...a], { stdout: "pipe", stderr: "pipe", env: { ...process.env, OR: `http://127.0.0.1:${server.port}/${dir.split("/").at(-1)}/api/v1`, STUB_REQUESTS: join(dir, "requests"), STUB_LOG: join(dir, "stub.log"), STUB_TAKE_MS: slow === "take" ? "900" : "", STUB_THINK_MS: slow === "think" ? "5000" : "" } });
+  const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+  try { return JSON.parse(out.trim().split("\n").at(-1)); } catch { return { out, err: err.slice(-600), code: await p.exited }; }
+};
+let n = 0;
+const jobs = [], at = (f) => jobs.push(f);
+/** A message at a point where the host ends, then its next start(s). between: what happens while it's off. */
+async function one(agent, who, how, point, between, next = ["again"], behind = !between) {
+  const dir = join(home, `h${++n}`), words = `words ${n} for ${agent}`; mkdirSync(dir);
+  const slow = point === "taken" ? "think" : point === "written" || point === "dispatching" || point === "delivered" ? "take" : "", a = [agent, who, how, point, words];
+  process.env.BEHIND = behind ? "1" : ""; const first = await run("begin", dir, slow, ...a);
+  between?.(dir, words);
+  const r = [];
+  for (const m of next) {
+    if (typeof m === "function") { m(dir, words); continue; }
+    if (m === "anew") for (const f of files(join(dir, "accounts"))) chmodSync(f, 0o600);
+    r.push(await run(m, dir, "", ...a));
+  }
+  for (const f of files(join(dir, "accounts"))) chmodSync(f, 0o600);
+  // (what came behind it: once, and after it)
+  const all = told(dir).join("\n"), then = `next: ${words.replace("words", "then")}`, sent = files(join(dir, "chats")).some((f) => f.endsWith(".jsonl") && readFileSync(f, "utf8").includes(then)), b = times(dir, then);
+  return { n: times(dir, words), all, order: !sent || b === 1 && all.lastIndexOf(words) < all.indexOf(then), sent, r, first, words };
+}
+const WHO = { person: "the person's message", agent: "another agent's", away: "another host's", wake: "a wake", steer: "the person's guidance into a running turn", into: "a wake into a running turn" };
+const POINTS = { said: "as it's in the log", began: "as its turn begins", noted: "as it's noted what is given", dispatching: "as it's noted that it goes", written: "as it was written to its agent", delivered: "as it went in", taken: "as its agent took it", reading: "as its agent had read it", read: "as that's noted" };
+for (const [agent, whos] of [["claude", ["person", "agent", "away", "wake", "steer", "into"]], ["codex", ["person", "away", "wake"]], ["open", ["person", "away"]]])
+  for (const who of whos) at(async () => {
+    const into = who === "steer" || who === "into", points = into ? ["dispatching", "written", "delivered", "reading", "read"] : ["said", "began", "noted", ...(who === "away" || who === "wake" ? ["dispatching"] : []), "written", "taken"], wrong = [];
+    await Promise.all(points.flatMap((p) => ["kill", "stop"].map(async (how) => {
+      const x = await one(agent, who, how, p), r = x.r[0], had = who === "wake" || who === "into" ? true : r.now === "had";
+      // (a wake its agent had and didn't answer: the person hears that)
+      if (x.n !== 1 || !x.order || ["written", "taken"].includes(p) && !["wake", "steer", "into"].includes(who) && !x.sent || !had || r.notices?.length && !(["written", "taken"].includes(p) && who === "wake" || ["reading", "read"].includes(p) && who === "into") || r.states?.includes("possibly_delivered")) wrong.push([p, how, x.n, r, x.first]);
+    })));
+    ok(!wrong.length, `${agent}: ${WHO[who]}, its host killed or stopped ${points.map((p) => POINTS[p]).join(", ")}: its agent has it, once${into || who === "wake" ? "" : ", and before the next one of the same sender's"}`, wrong);
+  });
+// ================= it can't be told: its record is shorter than it was, so it isn't the same one
+const lost = (dir) => { for (const f of files(join(dir, "accounts"))) if (f.endsWith(".jsonl")) chmodSync(f, 0); };
+const doubts = (r) => r.notices?.filter((t) => /isn't known whether|may not have been/.test(t)).length;
+for (const [agent, who] of [["claude", "person"], ["claude", "agent"], ["claude", "away"], ["claude", "wake"], ["claude", "steer"], ["codex", "away"]]) at(async () => {
+  const x = await one(agent, who, "kill", who === "steer" ? "written" : "taken", lost, ["again", "again"]), [a, b] = x.r;
+  ok(x.n <= 1 && x.r.every((r) => who === "wake" || r.now === "unsure") && doubts(a) === 1 && doubts(b) === 1 && b.states.filter((s) => s === "possibly_delivered").length === 1, `${agent}: ${WHO[who]} ${who === "steer" ? "written to its agent" : "its agent took"}, whose record can't be read: it isn't given again, and the person is told so, once, also over another start`, x);
+  if (who === "agent") ok(b.notes.length === 1 && /may not have been read/.test(b.notes[0]), "…and the agent that sent it", b.notes);
+});
+// (a program that a killed host left and that couldn't be ended may take it yet)
+at(async () => {
+  const x = await one("claude", "person", "kill", "written", () => {}, ["notalone"]);
+  ok(x.n === 0 && x.r[0].now === "unsure" && doubts(x.r[0]) === 1, "a program that a killed host left may still run: what it has can't be told yet, so that's said", x);
+});
+// (that a steer was read is told by what its agent's program does next: where nothing followed, its record has the last word)
+for (const who of ["steer", "into"]) at(async () => {
+  const x = await one("claude", who, "kill", "read", (dir, words) => { let k = 0; for (const f of files(join(dir, "accounts"))) if (f.endsWith(".jsonl")) { const l = readFileSync(f, "utf8").split("\n"); k += l.length; writeFileSync(f, l.filter((y) => !y.includes(words)).join("\n")); k -= readFileSync(f, "utf8").split("\n").length; } if (k !== 1) throw new Error(`${k} lines`); });
+  ok(x.n === 1 && !doubts(x.r[0]), `claude: ${WHO[who]}, taken as read, and it never came to be in its agent's record: it's given now, once`, x);
+});
+// (what a start has found stays so at the next one, whatever becomes of that record: here a turn an update cut off, whose
+//  agent had the message; the host is killed before that turn goes on)
+at(async () => {
+  const x = await one("claude", "person", "update", "taken", () => {}, ["only", (dir, words) => { for (const f of files(join(dir, "accounts"))) if (f.endsWith(".jsonl")) writeFileSync(f, readFileSync(f, "utf8").replaceAll(words, "something else")); }, "again"]);
+  ok(x.n === 0 && x.all.includes("something else") && x.all.includes("[after the host's update]") && x.r[1].now === "had", "a turn that an update cut off goes on at a later start: its agent had the message, so it isn't given it once more", x);
+});
+// (an older host's log, whose person was told nothing of it then: nor are they now, of every one there ever was)
+at(async () => {
+  const x = await one("claude", "person", "kill", "taken", (dir) => { lost(dir); });
+  const dir = join(home, readdirSync(home).find((d) => existsSync(join(home, d, "chats")) && files(join(home, d, "chats")).some((f) => readFileSync(f, "utf8").includes(x.words)))), live = files(join(dir, "chats")).find((f) => f.endsWith("live.jsonl") && readFileSync(f, "utf8").includes("possibly_delivered"));
+  writeFileSync(live, readFileSync(live, "utf8").split("\n").filter((l) => !l.includes('"chat.notice"')).join("\n").replace(',"say":true', ""));
+  const y = await run("again", dir, "", "claude", "person", "kill", "taken", x.words);
+  ok(doubts(x.r[0]) === 1 && y.now === "unsure" && !doubts(y), "what an older host wasn't sure of, long ago: nothing is said of it now", [x, y]);
+});
+for (const who of ["person", "agent"]) at(async () => {
+  const x = await one("claude", who, "kill", "taken", lost, ["again", "anew"]), y = x.r[1];
+  ok(x.r[0].now === "unsure" && x.n === 2 && y.notices.length === 1, `${WHO[who]}: the same words sent again after that go to its agent`, x);
+});
+// (a computer that was started anew since: what isn't in the record may have been lost with it, but not where the host
+//  stopped in an orderly way)
+const anew = (dir) => { let k = 0; for (const f of files(join(dir, "chats"))) if (f.endsWith(".jsonl")) { const s = readFileSync(f, "utf8"), t = s.replace(/"boot":"[0-9a-f]+"/g, () => (k++, '"boot":"0000000000000000"')); if (t !== s) writeFileSync(f, t); } if (!k) throw new Error("no mark"); };
+for (const agent of ["claude", "codex", "open"]) at(async () => {
+  const [x, y] = await Promise.all(["kill", "stop"].map((how) => one(agent, "away", how, "dispatching", anew)));
+  ok(x.n === 0 && x.r[0].now === "unsure" && doubts(x.r[0]) === 1, `${agent}: the computer went down with the host: what its agent hasn't in its record may have been there, so that's said`, x);
+  ok(y.n === 1 && y.r[0].now === "had" && !y.r[0].notices.length, "…but if the host had stopped before, in an orderly way, it's known, and given now", y);
+});
+let i = 0;
+await Promise.all(Array.from({ length: 4 }, async () => { while (i < jobs.length) await jobs[i++](); }));
+server.stop(true);
+done();

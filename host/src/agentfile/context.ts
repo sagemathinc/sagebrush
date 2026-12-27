@@ -48,15 +48,15 @@ function claude(text: string, w: Where): Context | null {
   return { text: out.join("\n") + "\n", messages: kept.filter(message).length, compacted: at >= 0 };
 }
 
-// (what Codex tells a model of where it runs goes as the user's: never a person's words)
-const THEIRS = /^\s*(?:<(?:environment_context|user_instructions|skills_instructions|permissions instructions|collaboration_mode|apps_instructions|INSTRUCTIONS)\b|# AGENTS\.md instructions)/;
+/** What Codex tells a model of where it runs goes as the user's: never a person's words. */
+export const CODEX_OWN = /^\s*(?:<(?:environment_context|user_instructions|skills_instructions|permissions instructions|collaboration_mode|apps_instructions|INSTRUCTIONS)\b|# AGENTS\.md instructions)/;
 const ITEMS = new Set(["function_call", "function_call_output", "custom_tool_call", "custom_tool_call_output", "local_shell_call", "local_shell_call_output", "web_search_call", "tool_search_call", "tool_search_output", "reasoning", "compaction", "compaction_summary"]);
 function item(p: unknown): Obj | null {
   if (!obj(p)) return null;
   const { internal_chat_message_metadata_passthrough: _, ...x } = p;
   if (x.type !== "message") return ITEMS.has(x.type) ? x : null;
   if ((x.role !== "user" && x.role !== "assistant") || !Array.isArray(x.content)) return null;
-  const content = x.content.filter((c: any) => obj(c) && typeof c.type === "string" && !(x.role === "user" && typeof c.text === "string" && THEIRS.test(c.text)));
+  const content = x.content.filter((c: any) => obj(c) && typeof c.type === "string" && !(x.role === "user" && typeof c.text === "string" && CODEX_OWN.test(c.text)));
   return content.length ? { ...x, content } : null;
 }
 function codex(text: string, w: Where): Context | null {

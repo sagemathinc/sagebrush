@@ -40,7 +40,7 @@ function world(names, o = {}) {
     return gone || !up(a, b) || b.run !== its || a.run !== run ? closed : { result: JSON.parse(JSON.stringify(r)) };
   };
   const open = (h) => { h.run = {}; h.M = openMessages({ dir: h.dir, chats: h.chats, now, log: (l) => h.lines.push(l), retryMs: o.retryMs ?? 3_600_000, listMs: o.listMs, alert: (c, text, about, again) => { if (W.dies?.(h, "before")) throw new Error("killed"); const r = h.chats.notice(c, text, about, again); if (W.dies?.(h, "after")) throw new Error("killed"); return r; }, others: { place: h.place, list: () => W.hosts.filter((x) => joined(h, x)).map((x) => ({ id: x.id, name: x.name, connected: up(h, x) })), call: call(h, h.run), secret: (id, use) => (joined(h, by(id)) ? createHash("sha256").update([h.id, id].sort().join() + use).digest() : null) } }); h.up = true; };
-  names.forEach((n, i) => { const h = { i, name: n, place: n.toLowerCase().replace(/ /g, "-"), id: o.ids?.[i] ?? "abcdefgh"[i].repeat(26), dir: join(dir, String(i)), chats: mkChats(now, o.lazy), lines: [], up: false }; mkdirSync(h.dir, { recursive: true }); W.hosts.push(h); });
+  names.forEach((n, i) => { const h = { i, name: n, place: n.toLowerCase().replace(/ /g, "-"), id: o.ids?.[i] ?? "abcdefgh"[i].repeat(26), dir: join(dir, String(i)), chats: mkChats(now, o.lazy, o.doubt), lines: [], up: false }; mkdirSync(h.dir, { recursive: true }); W.hosts.push(h); });
   for (const h of W.hosts) open(h);
   const both = (i, j, f) => { const [a, b] = [W.hosts[i], W.hosts[j]]; return Promise.all([f(a, b), f(b, a)]); };
   Object.assign(W, {
@@ -313,6 +313,28 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   ok(B0(W) === m2 && !A.M.held().length && A.chats.notices(a).slice(n2).filter((t) => /that host doesn't work with this one any more\. It began: "taken out and/.test(t)).length === 1, "…and let in again before it could be: over all the same, and said", [B0(W) - m2, A.M.held().length, A.chats.notices(a).slice(n2)]);
   W.end();
 }
+// ================= one that's over goes no more, and never after a later one
+for (const how of ["stops", "is killed"]) {
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts, to = "a-1-0@big-server", file = join(A.dir, "agents.json");
+  await W.send(0, a, to, "zero"); W.t += 11_000; W.off(0, 1); const s1 = await W.send(0, a, to, "one");
+  chmodSync(A.dir, 0o500); W.part(0, 1); chmodSync(A.dir, 0o700); await W.join(0, 1); await W.on(0, 1);
+  const s2 = await W.send(0, a, to, "two"), was = readFileSync(file);
+  W.halt(0); if (how === "is killed") writeFileSync(file, was);
+  await W.start(0); await W.on(0, 1); for (let i = 0; i < 3; i++) B.chats.finish(b);
+  const got = B.chats.texts(b).join(), told = A.chats.notices(a).filter((t) => /doesn't work with this one any more\. It began: "one"/.test(t)).length;
+  ok(/^Held/.test(s1) && /^Delivered/.test(s2) && got === "zero,two" && told === 1, `a host is taken out while nothing can be written here, and let in again; one more is sent, and this host ${how}: the first, which was over, never comes after the second, and it's said`, [s1, s2, got, A.chats.notices(a)]);
+  W.end();
+}
+// (asked about while it's on its way: "it isn't here" says nothing about it)
+{
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), to = "a-1-0@big-server"; let go; const held1 = new Promise((r) => { go = r; });
+  W.slow = (_a, _b, method) => (method === "peer.message" ? held1 : undefined);
+  const s1 = W.send(0, a, to, "on its way"); await until(() => B0(W), 2000, 1); const s2 = await W.send(0, a, to, "on its way");
+  W.eat = (_a, _b, method) => { if (method === "peer.message") W.part(0, 1); return false; }; go();
+  const said = await s1;
+  ok(/already held/.test(s2) && W.hosts[1].chats.texts(b).join() === "on its way" && /^It isn't known whether/.test(said), "one that came, though its answer didn't: never said not to have been delivered, also when it was asked about on its way", [said, s2, W.hosts[1].chats.texts(b)]);
+  W.end();
+}
 // ================= its turn has begun, and the host is killed before its agent is given it
 {
   let lazy = true; const W = await two(["Studio", "Big server"], { lazy: () => lazy }), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts, to = "a-1-0@big-server";
@@ -323,6 +345,21 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   W.halt(1); lazy = false; await W.start(1); await W.send(0, a, to, "second"); for (let i = 0; i < 3; i++) B.chats.finish(b);
   ok(s === "Delivered to @a-1-0@big-server." && !nothing && B.chats.texts(b).join() === "first,second", "a host killed as the message's turn began: its agent gets it all the same, once, and before the next", [s, B.chats.texts(b)]);
   await A.M.met(B.id); ok(!held(A) && !A.chats.notices(a).length, "…and nothing is left waiting, or said", A.chats.notices(a));
+  W.end();
+}
+// ================= the host stopped as it gave it to its agent, and nobody can say whether that has it
+{
+  let lazy = true; const W = await two(["Studio", "Big server"], { lazy: () => lazy }), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts, to = "a-1-0@big-server";
+  await W.send(0, a, to, "in doubt"); B.chats.doubt(b, B.chats.all.get(b).fresh.id); lazy = false; B.chats.finish(b);
+  await A.M.met(B.id);
+  const said = A.chats.notices(a);
+  ok(said.length === 1 && /isn't known|its host stopped as it was being given to @a-1-0/.test(said[0]) && /Send it again if it still matters/.test(said[0]) && !A.M.held().length, "a message nobody can say its agent got: its sender's side hears so, once, and nothing is brought again", said);
+  await A.M.met(B.id); ok(A.chats.notices(a).length === 1 && B.chats.texts(b).join() === "in doubt", "…also as the two meet again", [A.chats.notices(a), B.chats.texts(b)]);
+  const s = await W.send(0, a, to, "in doubt"), s2 = await W.send(0, a, to, "in doubt");
+  ok(/^Delivered/.test(s) && !/already/.test(s) && /already/.test(s2) && B.chats.texts(b).length === 2, "…and the same words, sent again at once, go; and a third time not", [s, s2, B.chats.texts(b)]);
+  // (that host had said its agent has it, and is killed: its next start says nobody can say)
+  await W.send(0, a, to, "said too soon"); B.chats.finish(b); await A.M.met(B.id); B.chats.finish(b); B.chats.doubt(b, B.chats.all.get(b).log.at(-1).id); const s3 = await W.send(0, a, to, "said too soon");
+  ok(/^Delivered/.test(s3) && !/already/.test(s3) && [...B.chats.texts(b), ...B.chats.waiting(b)].filter((t) => t === "said too soon").length === 2, "…also where that was found only after it was said to have come", [s3, B.chats.texts(b), B.chats.waiting(b)]);
   W.end();
 }
 // ================= an agent gets another name, or two there have the same one
@@ -374,7 +411,7 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
 {
   let x = Number(process.env.SEED ?? 1) >>> 0 || 1; const steps = Number(process.env.STEPS ?? 800);
   const rnd = () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 2 ** 32; }, pick = (l) => l[Math.floor(rnd() * l.length)];
-  const N = 3, K = 2, W = world(["One", "Two", "Three"], { retryMs: 15, lazy: () => rnd() < 0.4, wait: () => (rnd() < 0.7 ? Promise.resolve() : sleep(rnd() * 3)) }), agents = [];
+  const N = 3, K = 2, W = world(["One", "Two", "Three"], { retryMs: 15, lazy: () => rnd() < 0.4, doubt: () => rnd() < 0.3, wait: () => (rnd() < 0.7 ? Promise.resolve() : sleep(rnd() * 3)) }), agents = [];
   for (let i = 0; i < N; i++) for (let k = 0; k < K; k++) agents.push({ i, k, c: W.agent(i, k) });
   await Promise.all([W.on(0, 1), W.on(0, 2), W.on(1, 2)]);
   const word = (n) => [...String(n)].map((d) => "abcdefghij"[d]).join(""), sent = [], last = new Map(), count = {}; let n = 0;
@@ -416,14 +453,14 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   const by = new Map(), get = (t) => by.get(t) ?? (by.set(t, { made: 0, maybe: 0, came: 0, not: 0, unsure: 0, says: [] }), by.get(t));
   for (const m of sent) { const g = get(m.text), s = m.says; g.says.push(s); if (s === undefined) g.maybe++; else if (/^(Not sent|There's no|This same message|Delivered to \S+ \d+ s ago)/.test(s)) { count.refused = (count.refused ?? 0) + 1; } else { g.made++; if (/^Not delivered/.test(s)) g.not++; if (/^It isn't known/.test(s)) g.unsure++; } }
   for (const a of agents) for (const t of W.hosts[a.i].chats.texts(a.c)) get(t).came++;
-  for (const a of agents) for (const t of W.hosts[a.i].chats.notices(a.c)) { const w = /It began: (".*")$/.exec(t); if (w) get(JSON.parse(w[1]))[/may not have been/.test(t) ? "unsure" : "not"]++; }
+  for (const a of agents) for (const t of W.hosts[a.i].chats.notices(a.c)) { const w = /It began: (".*")$/.exec(t); if (w) { const g = get(JSON.parse(w[1])); g[/may not have been/.test(t) ? "unsure" : "not"]++; g.says.push(t); } }
   const wrong = [...by].filter(([, g]) => { const said = g.came + g.not; return !(said <= g.made + g.maybe && said + g.unsure >= g.made && g.came <= g.made + g.maybe); });
   const order = [], times = new Map(); for (const m of sent) times.set(m.text, (times.get(m.text) ?? 0) + 1);
   for (const b of agents) { const seen = new Map(); for (const t of W.hosts[b.i].chats.texts(b.c)) if (times.get(t) === 1) { const m = sent.find((y) => y.text === t); if ((seen.get(m.key) ?? -1) > m.n) order.push([m.key, t]); seen.set(m.key, m.n); } }
   const sum = (k) => [...by.values()].reduce((s, g) => s + g[k], 0), all = `${sum("made")} messages in ${steps} steps, seed ${process.env.SEED ?? 1}: ${sum("came")} came, ${sum("not")} said not to have, ${sum("unsure")} not known, killed ${kills} times as it was said`;
   if (process.env.WHY) { const c = {}; for (const [, g] of by) for (const s of g.says) { const w = String(s).replace(/@\S+|\d+|"[^"]*"/g, "_").slice(0, 90); c[w] = (c[w] ?? 0) + 1; } for (const a of agents) for (const t of W.hosts[a.i].chats.notices(a.c)) { const w = "notice " + t.replace(/@\S+|\d+|"[^"]*"/g, "_").slice(0, 160); c[w] = (c[w] ?? 0) + 1; } console.log(c, Math.round(performance.now())); }
   ok(!left(), `at random: nothing is left waiting (${all})`, W.hosts.map((h) => h.M.held().length));
-  ok(!wrong.length && sum("came") > steps / 20, "…each came once, or it was said that it didn't: never both, neither or twice", [wrong.length, wrong.slice(0, 3)]);
+  ok(!wrong.length && sum("came") > steps / 40, "…each came once, or it was said that it didn't: never both, neither or twice", [wrong.length, wrong.slice(0, 3)]);
   ok(!order.length, "…and those from one agent to another came in their order", order.slice(0, 5));
   W.end();
 }
