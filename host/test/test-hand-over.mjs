@@ -82,6 +82,8 @@ const home = tempHome();
   const r = [each(said("go on", "go on with\n the tests [a note]"), "go on with the tests", "go on"), each(said("go on with the tests [a note]"), "go on with the tests", "go on"), each(said("one\n\ntwo"), "one", "two"),
     each(said("one", "something else"), "one", "two"), each([{ said: "one" }, { anew: true }], "one", "two"), each([], "one"), each(null, "one"), each("none", "one"), hasEach([], g("one"), [], { ...at, boot: "x" }).join()];
   ok(r.join(" ") === "has,has has,hasnt has,unknown has,unknown has,unknown hasnt unknown hasnt unknown", "several put into a turn: one is taken as had by a line of its own, as not had only where every line is somebody else's", r);
+  const first = "> go on\n\ngo", also = [{ words: "go" }, { words: "", sum: sumOf(first) }], u = [hasEach(said(first), g("go on"), also, at), hasEach(said(first, "go on [a note]"), g("go on"), also, at)];
+  ok(u.join(" ") === "hasnt has", "…nor by the turn's first line, which is known whole, though it has the same words in it", u);
   const t = (l, more = {}) => hasTurn(l, ["one", "two"], sumOf("one two and a note"), { ...at, ...more }), s = [t(said("one two and a note")), t(said("before that: two")), t([]), t([{ did: true, at: at.at - 5 }]), t([{ did: true, at: at.at + 5 }]), t(said("another")), t("none"), t(null), t([], { boot: "x" })];
   ok(s.join() === "has,has,hasnt,hasnt,unknown,unknown,hasnt,unknown,unknown", "…and a turn's own, which go as one", s);
 }

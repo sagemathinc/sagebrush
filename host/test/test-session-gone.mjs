@@ -140,6 +140,21 @@ await part("the host is killed as a new session begins, with a message put in", 
   H2.stop();
 });
 
+await part("the host is killed when the new session has the message, and not yet the one put in", async () => {
+  // (that one has words of the chat's end, which went with the first)
+  const { c, its } = await begun("k"); let H = start("k"), H2;
+  await env({ STUB_NO_SESSION: its, STUB_THINK_MS: "4000" }, async () => {
+    H.chats.send(c, { id: "a", text: "go" }); H.chats.send(c, { id: "b", text: "and the beans in bed two", steer: true });
+    const from = told().length; await until(() => told().length > from, 15_000, 5);
+    H2 = killed(H, "k", "k2");
+  });
+  const from = told().length;
+  await until(() => told().length > from && !H2.chats.isRunning(c), 5_000); await sleep(300);
+  const after = told().slice(from).map((t) => t.split("\n").filter((x) => !x.startsWith(">")));
+  ok(after.length === 1 && after[0].includes("and the beans in bed two") && !after[0].includes("go"), "the one put in is given it then, and the other not again", [told().slice(from), log(H2, c).filter((e) => e.params.id === "b").slice(1)]);
+  H2.stop();
+});
+
 await part("Claude Code is told to keep its transcripts", async () => {
   const given = async (d) => { const H = start(d), { id: c } = H.chats.create("claude", "Seeds"); await say(H, c, "hello"); H.stop(); const a = runs().at(-1), i = a.indexOf("--settings"); return i < 0 ? null : JSON.parse(readFileSync(a[i + 1], "utf8")); };
   ok((await given("g"))?.cleanupPeriodDays === 3650, "for ten years, where nobody chose");
