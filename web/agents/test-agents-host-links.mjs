@@ -156,6 +156,8 @@ try {
   await goes("HL-line", chip("#log .user", "long.py"), "500,1,true", "…:500: the file is opened at that line, marked for a moment");
   await goes("HL-line-again", chip("#log .turn .msg", "long.py"), "300,3,true", "…and with it open, lines 300-302 of it: there");
   await goes("HL-line-mine", chip("#log .user", "mine.py"), "700,3,true", "a file of this browser's too");
+  const noted = await ev(`JSON.parse(localStorage.getItem("sb-files-recent-v1")).slice(0, 2)`);
+  ok("HL-line-recent", noted.join() === "browser:/mine.py,lab-box:~/proj/long.py", "…and each is one recent file, by no line of it", noted);
   await press(chip("#log .user", "long.py")); await until(on("/proj/long.py"), 5000);
   await press(`[...${shownHost}.querySelectorAll(".mode-toggle:not(.place-copy):not(.place-reload)")].find((b) => !b.hidden && b.offsetParent !== null)`);
   const field = `${shownHost}?.querySelector("textarea.lf-edit")`;
