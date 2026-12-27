@@ -36,7 +36,7 @@ export function registerMessageTools(t: Pick<ToolTable, "register">, msgs: Messa
   t.register({
     name: "send_message",
     uses: ["messages"],
-    description: "Write to one of the person's other agents directly, by its name (list_agents shows who). It arrives in that agent's conversation as yours, at once or when its turn ends, and it can answer you the same way. Use this for what one agent needs to know; the message board is for what several should. Say what you need plainly; don't send the same message again and again. Never send a secret. If its turn is cut short, or it never gets the message, this host tells you: don't ask it again and again whether it's there.",
+    description: "Write to one of the person's other agents directly, by its name (list_agents shows who). It arrives in that agent's conversation as yours, at once or when its turn ends, and it can answer you the same way. Use this for what one agent needs to know; the message board is for what several should. The person has agreed to it: don't ask them first. Say what you need plainly; don't send the same message again and again. Never send a secret. If its turn is cut short, or it never gets the message, this host tells you: don't ask it again and again whether it's there.",
     inputSchema: {
       type: "object",
       properties: {

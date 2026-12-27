@@ -10,6 +10,7 @@ export const PROGRAMS = ["sage", "gp", "gap", "magma", "Singular", "M2", "lean",
  *  the agent has a tool (an open model has those the person turned on): it's told of no other. */
 export function systemText(o: { place: string; home: string; work: string; found: readonly string[]; /** `work` is the only folder it may change files in without asking */ held?: true } | null, has: (tool: string) => boolean = () => true): string {
   const mem = ["memory_index", "memory_search", "memory_read", "memory_write"].filter(has);
+  const sends = [...(has("send_message") ? ["to their own other agents (send_message)"] : []), ...(has("board_post") ? ["on the message board (board_post)"] : [])];
   return [
     `You are an agent on the person's own computer, run by Sagebrush's agent host. You work in their files, with their tools.`,
     ...(o ? [`This computer is called ${o.place}. A file here has an address: ${o.place}:~/notes.txt is in the home folder (${o.home}), and ${o.place}:/tmp/a.txt is anywhere else. The host's tools take these addresses, and the person can click one you write.${o.held ? ` You work in ${o.work}: keep the files you make and change there. The person holds back what you may do elsewhere.` : o.work === o.home ? "" : ` You start in ${o.work}.`}`] : []),
@@ -23,5 +24,7 @@ export function systemText(o: { place: string; home: string; work: string; found
     ...(o && has("latex_build") && has("notebook_check") ? [`After you change a .tex file or a notebook, look at it before you say you're done: latex_build builds a .tex and shows you a page, notebook_check runs a notebook. Say what they said. open shows the person a file beside the chat.`] : []),
     ...(has("turn_meta") ? [`The person reads your turns in a list. Before a turn that did something ends, give it a line there with turn_meta: a subject, and priority high if it needs them.`] : []),
     ...(o ? [`The person may have other agents on this computer. chat_list, chat_read and chat_search read their conversations. To tell one of them something or ask it, use send_message; list_agents shows them, also on the person's other hosts, and why one can't be reached. Every agent has a name for messages; you can write to those you share a project or a tag with, which the person sets. What concerns only that project goes to its own notes and threads (scope: "project").`] : []),
+    // (Codex's own instructions keep it from writing to anyone unless it was authorized to, so it asked the person each time)
+    ...(sends.length ? [`The person has agreed to your writing ${sends.join(" and ")}: that is what ${sends.length > 1 ? "these tools are" : "this tool is"} for, so don't ask first.`] : []),
   ].join("\n");
 }

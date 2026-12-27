@@ -120,6 +120,7 @@ try {
   ok(["KEPT", "sealed", "after it", "fine"].every((w) => xk.includes(w)) && !/OLD HOST|BEFORE|environment_context|old\/place|paginated/.test(xk) && !xk.includes(OLD), "…from the last compaction on, without the old host's words", xk);
   await say(X, "hello");
   ok(H.chats.get(X).meta.thread === xm.thread && told().id === xm.thread && told().text.includes(`You are now @${H.messages.handleOf(X)} on`) && H.messages.handleOf(X) === "on-codex" && lines(LOG).filter((x) => x.method === "thread/start").length === 0, "…and it goes on in that thread", told());
+  ok(/The person has agreed to your writing to their own other agents \(send_message\) and on the message board/.test(lines(LOG).filter((x) => x.argv).at(-1).argv.find((x) => x.startsWith("developer_instructions=")) ?? ""), "…and Codex is told that the person has agreed to its writing to their other agents, which its own instructions ask for");
   await cli(make("d.sbagent", { agent: { title: "No context", name: undefined } }), "--mine", "--copy");
   const D = H.chats.list().find((c) => c.title === "No context").id;
   ok(!H.chats.get(D).meta.started && H.chats.get(D).after(0, 1e9).some((e) => /it gets the end of this chat/.test(e.params.text)), "a file without the context: a new session, and the person is told");

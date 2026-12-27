@@ -419,10 +419,11 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   script = () => ({ text: "ok" });
   ok(on.text.includes("Kept as") && on.text.includes("Posted as"), "the model writes a note and posts on the board through its own tools");
   ok(group.every((n) => on.names.includes(n)) && on.text.includes(note) && !["list_agents", "send_message", "notify_agent"].some((n) => on.names.includes(n)), "notes and board without GitHub or direct messaging", on.names);
+  ok(/The person has agreed to your writing on the message board \(board_post\): that is what this tool is for/.test(on.text), "…and that it may post there without asking first: it says no more than that");
   ok(!on.sensors.includes("sensor_propose"), "empty sensors list names no unavailable tool", on.sensors);
   H.models.set(m.id, { useNotes: false, readChats: true, ghReads: true });
   const off = await turn(m.id);
-  ok(!group.some((n) => off.names.includes(n)) && !off.text.includes(note) && !/memory_read|board_read/.test(off.text), "notes off excludes archival, automatic notes and tool instructions even with chat and GitHub reads", off.names);
+  ok(!group.some((n) => off.names.includes(n)) && !off.text.includes(note) && !/memory_read|board_read|has agreed to your writing/.test(off.text), "notes off excludes archival, automatic notes and tool instructions even with chat and GitHub reads", off.names);
   H.models.set(m.id, { useNotes: true, readChats: false, ghReads: false });
 }
 {
