@@ -210,6 +210,131 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("readonly-write-keeps-draft", !ok && e.saver.state.k === "readonly" && !e.saver.failed && e.draft()?.text === "mixed endings edit" && f.writes === 0, { ok, st: e.saver.state, d: e.draft() });
 }
 
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  d.putFail = new Error("QuotaExceededError");
+  e.type("mine"); t.fire(); await settle();
+  check("file-write-despite-draft-quota", f.text === "mine" && e.saver.state.k === "saved", { text: f.text, state: e.saver.state });
+}
+
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  d.putFail = new Error("full"); e.type("mine");
+  f.outside("other"); e.page.conflict = true; e.saver.held();
+  await e.saver.flush();
+  check("no-draft-while-conflicted", e.saver.failed && !await e.saver.settle() && !e.draft(), e.saver.state);
+}
+
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  let abort; d.putAsync = new Promise((_, reject) => { abort = reject; });
+  e.type("large"); d.putAsync = null; e.type("small");
+  await e.saver.flush(); abort(new Error("aborted")); await settle();
+  check("old-draft-abort-after-save", f.text === "small" && e.saver.state.k === "saved", e.saver.state);
+}
+
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  f.failNext = new Error("offline"); e.type("mine"); await e.saver.flush();
+  e.type("start"); t.fire(); await settle();
+  check("undo-after-failed-write", !e.saver.failed && e.saver.state.k === "saved" && f.writes === 0, e.saver.state);
+}
+
+// A draft recovered with no room for this editor's own copy, then written: the old draft must not come back over later text.
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t);
+  a.type("old draft"); t.q = [];
+  const e = editor(f, d, t); d.putFail = new Error("full");
+  await e.saver.recover(f.text);
+  const until = a.draft()?.text;
+  t.fire(); await settle();
+  e.type("newer text"); t.fire(); await settle();
+  d.putFail = null;
+  const n = editor(f, d, t), r = await n.saver.recover(f.text);
+  check("recovered-draft-written-is-over", until === "old draft" && f.text === "newer text" && !a.draft() && !r.recovered && n.text === "newer text" && !n.stale, { until, f: f.text, a: a.draft(), r, n: n.text });
+}
+// ...but what the other tab, open still, types after that stays.
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t);
+  a.type("theirs 1"); t.q = [];
+  const e = editor(f, d, t); d.putFail = new Error("full");
+  await e.saver.recover(f.text);
+  d.putFail = null; a.type("theirs 2"); t.q = [];
+  await e.saver.flush();
+  check("recovered-draft-newer-stays", f.text === "theirs 1" && a.draft()?.text === "theirs 2", { f: f.text, a: a.draft() });
+}
+
+// Undone while the write of what is undone is under way, with no room for a draft: that text is nowhere but in the editor.
+for (const large of [false, true]) {
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  let release, abort; f.hold = new Promise((r) => (release = r));
+  e.type("mine"); t.fire(); await tick();
+  if (large) d.putAsync = new Promise((_, no) => (abort = no)); else d.putFail = new Error("full");
+  e.type("start"); abort?.(new Error("full")); await settle();
+  const during = e.saver.failed;
+  release(); f.hold = null; await settle(); t.fire(); await settle();
+  check(`undo-during-write-when-full${large ? "-large" : ""}`, during && f.text === "start" && !e.saver.failed && e.saver.state.k === "saved", { during, f: f.text, st: e.saver.state });
+}
+
+// Undo while the previous text is on its way to the file. It still matches the old
+// baseline when the draft fails. A change elsewhere then prevents saving the undo.
+for (const keep of [false, true]) {
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  e.type("mine");
+  const g = e.saver.gen;
+  let finish, writing;
+  if (keep) {
+    f.outside("theirs"); e.page.conflict = e.page.acting = true; e.saver.held();
+  } else {
+    f.hold = new Promise((yes) => { finish = yes; });
+    writing = e.saver.flush();
+  }
+  d.putFail = new Error("full"); e.type("start");
+  if (keep) {
+    await e.saver.flush(); // blur while Keep mine is still running
+    f.outside("mine"); e.page.savedText = f.text; e.page.docRev = f.rev;
+    e.page.conflict = e.page.acting = false; e.saver.settled(g);
+  } else { finish(); await writing; }
+  f.outside("changed again"); e.page.conflict = true; e.saver.held();
+  const safe = await e.saver.settle();
+  check("undo-without-draft-during-" + (keep ? "keep-mine" : "save"), !safe && e.saver.failed && !e.draft() && f.text === "changed again", { safe, state: e.saver.state });
+}
+
+// A switch just after Undo must wait for the older write and save the undo against its result.
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  let finish; f.hold = new Promise((yes) => { finish = yes; });
+  e.type("mine"); const writing = e.saver.flush();
+  d.putFail = new Error("full"); e.type("start");
+  let left = false;
+  const closing = e.saver.dispose().then((ok) => { left = true; return ok; });
+  await tick(); const early = left;
+  finish(); await writing; const ok = await closing;
+  check("switch-waits-for-undo", !early && ok && f.text === "start" && f.writes === 2 && !e.saver.failed, { early, ok, file: f.text, writes: f.writes });
+}
+
+// Undo to the saved file, with no room left for another draft. Reopening must respect the undo.
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  e.type("abandoned");
+  d.putFail = new Error("full"); e.type("start");
+  await e.saver.dispose(); t.q = []; d.putFail = null;
+  const next = editor(f, d, t);
+  const r = await next.saver.recover(f.text);
+  check("undo-reopen-when-full", !r.recovered && next.text === "start", { r, text: next.text });
+}
+
+// On restart there may be several drafts and only room to save some as versions.
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers();
+  const a = editor(f, d, t), b = editor(f, d, t);
+  a.type("A"); b.type("B"); t.q = [];
+  const e = editor(f, d, t);
+  e.page.io.keepVersion = async (text) => { if (text === "B") throw new Error("disk full"); f.versions.push(text); };
+  const r = await e.saver.recover(f.text);
+  check("recovery-partial-warning", r.kept === 1 && r.remaining === 1 && !a.draft() && b.draft()?.text === "B", r);
+}
+
 // ---- 10. two editors of one file (two tabs): each its own draft, never replacing the other's
 {
   const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t), b = editor(f, d, t);
@@ -411,6 +536,36 @@ function editor(f, drafts, timers, page = fakePage(f)) {
     settles[1](true); const [o1, o2] = await Promise.all([r1, r2]);
     check("leave: two leaves: the older superseded lets go of nothing; the newer asks once and, declined, lets go (H4)",
       o1 === null && o2 === false && !midLog.includes("A-") && asks.length === 1 && log[log.length - 1] === "A-", { o1, o2, midLog, log: [...log], asks });
+  }
+}
+
+// ---- another account signed in since the file was opened (shut): no draft of what is typed then, small or large, and the
+// one from before stays as it is, also as the page's bar settles and the editor closes
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  e.type("own");
+  e.page.io.shut = () => "another account";
+  const write = e.page.io.write;
+  e.page.io.write = async () => { throw new Error("another account"); };
+  e.type("others'");
+  const now = { draft: e.draft()?.text, st: e.saver.state, timers: t.q.length };
+  e.saver.settled(); d.putAsync = Promise.resolve(); e.type("others', large"); await settle();
+  const closed = await e.saver.dispose();
+  check("shut: nothing typed then is a draft, it says why, and the one from before stays", now.draft === "own" && now.st.k === "failed" && now.st.why === "another account" && e.draft()?.text === "own" && closed === false, { now, after: e.draft()?.text, closed });
+  // (the next page of the files' own account)
+  d.putAsync = null; e.page.io.write = write; delete e.page.io.shut;
+  const n = editor(f, d, t); await n.saver.recover(f.text); t.fire(); await settle();
+  check("shut: ...which the next page recovers and writes", f.text === "own", f.text);
+}
+
+// ---- the same as drafts are recovered: one, several, or one as the file has it: all of them stay, and no version is made
+{
+  for (const texts of [["one"], ["one", "two"], ["start"]]) {
+    const f = fakeFile(), d = fakeDrafts(), t = fakeTimers();
+    texts.forEach((text, i) => { const x = editor(f, d, t); x.type(text); x.saver.disposed = true; });
+    const n = d.m.size, e = editor(f, d, t); e.page.io.shut = () => "another account";
+    const r = await e.saver.recover(f.text); await settle();
+    check(`shut: ${texts.length} draft${texts.length > 1 ? "s" : ""} (${texts}) not recovered, kept as they are`, r.recovered === 0 && r.kept === 0 && d.m.size === n && f.versions.length === 0 && e.text === f.text, { r, v: f.versions, n: d.m.size, was: n });
   }
 }
 

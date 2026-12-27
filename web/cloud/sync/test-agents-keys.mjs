@@ -101,10 +101,8 @@ try {
   };
   /** …typed in, which can't be saved, and the file changed elsewhere: the text is only on the screen. */
   const refused = async (P, path, typed, there) => {
-    await edit(P, path, `const w = ${W}, write = w.write; w.write = (p, ...a) => (p === ${J(path)} ? Promise.reject(new Error("no room for it")) : write.call(w, p, ...a)); type(${J(typed)});`);
-    await P.until(`/Not saved: no room for it/.test(document.querySelector("#artifacts").innerText)`, 15000);
-    await P.ev(`(delete ${W}.write, true)`);
-    await put(P, path, there);
+    await edit(P, path, `type(${J(typed)}); await ${W}.putFile(${J(path)}, new TextEncoder().encode(${J(there)}));`);
+    await P.until(`/changed elsewhere since you opened it; your text here isn't saved there/.test(document.querySelector("#artifacts").innerText)`, 15000);
   };
   const menu = (P, label) => P.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); const b = [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === ${J(label)} && !x.hidden); if (!b) return false; b.click(); return true; })()`);
   const gone = (P) => P.until(`!${DLG}`, 30000).catch(async (e) => { throw new Error(`still open: ${J(await text(P))}: ${e.message}`); });

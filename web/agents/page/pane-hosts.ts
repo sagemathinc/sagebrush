@@ -17,7 +17,7 @@ import { askFrame, mountFile, mountTexFrame } from "./files";
 import { pinTab, threadOfKey } from "./tabs";
 import { cellMark } from "./bookmark-files";
 import { hooks } from "./hooks";
-import { offerLeft } from "./location-file";
+import { mountOwnText, offerLeft, ownText } from "./location-file";
 import { hereName, onMyFiles } from "./my-files";
 import { type Host, kernelChanged, ranOrStopped, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
@@ -68,6 +68,11 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
   }
   // (drawn while this browser's files are still being opened, as the page starts: once they are)
   if (a.path && filesWait) { filesWait.push(() => { if (hosts.get(h.key) === h) mountHost(threadId, a, h); }); return; }
+  if (workspace && ownText(a)) {
+    mountOwnText(threadId, a, h);
+    keepFocus();
+    return;
+  }
   // (text of it from before it was in this browser, or had this name, that is nowhere else: offered)
   if (a.path && uiNext()) offerLeft(h, a.path);
   if (a.kind === "notebook" && a.path && workspace) {

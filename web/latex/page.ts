@@ -146,7 +146,7 @@ type Host = {
    * pane answered by this page's own leave guard */
   embed?: boolean;
   /** Where its versions are kept (TimeTravel) and who changed it; none: this browser's file `fid` */
-  history?: Pick<TextHistoryOptions, "key" | "who" | "earlier" | "saved">;
+  history?: Pick<TextHistoryOptions, "key" | "who" | "earlier" | "saved" | "mine">;
 };
 // (true only in a SAGEBRUSH_LATEX_PREVIEW=test build, web/build.ts: the page test's hold on image reads)
 declare const __SB_LATEX_TEST__: boolean | undefined;
@@ -752,7 +752,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (TimeTravel: its versions here, as a notebook's, and its panel in the place of the source and the preview)
   const ttModule = new URL("sagebrush-latex-timetravel.js", import.meta.url).href, own = () => bundle(ttModule).then((m) => m.ownHistory(() => host.ws, () => host.fid));
   const tt = textHistory({
-    ...(host.history ?? { key: async () => (await own()).key(), who: async (t) => (await own()).who!(t), earlier: async (ms) => (await own()).earlier!(ms) }), module: ttModule,
+    ...(host.history ?? { key: async () => (await own()).key(), who: async (t) => (await own()).who!(t), earlier: async (ms) => (await own()).earlier!(ms), mine: () => !host.ws?.others }), module: ttModule,
     name: nameOf(where.path), text: () => src.value, may: () => saveable && !src.readOnly && !acting,
     revert: (t) => { E.setText(t); edits++; saver?.edited(); tt.typed(t); tt.flush(); },
     place: (p) => main.after(p), shown: (on) => { main.style.display = on ? "none" : ""; if (!on) request(); }, say,
@@ -1126,7 +1126,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  its last write is under way it says so, rather than leaving an older state shown: a slow close write read as a
   //  failure (#551's DB3 follow-up))
   const closingSaid = () => { if (saver && saver.state.k !== "saved" && saver.state.k !== "readonly") { saveState.classList.remove("failed"); saveState.textContent = "Saving before switching…"; } };
-  current = { dispose: () => { void saver?.dispose(); dispose(); }, close: async () => { closingSaid(); await saver?.dispose(); dispose(); }, dirty: () => !!saver?.failed || (!!leaveWords && !!saver && isDirty()), pending: () => !!saver && isDirty(), hold: (on: boolean) => { held = on; src.readOnly = on || roSaver; }, settle: () => saver ? saver.settle() : Promise.resolve(true) };
+  current = { dispose: () => { void saver?.dispose(); dispose(); }, close: async () => { closingSaid(); await saver?.dispose(); dispose(); }, dirty: () => !!saver?.failed || (!!leaveWords && !!saver && isDirty()), pending: () => !!saver?.pending, hold: (on: boolean) => { held = on; src.readOnly = on || roSaver; }, settle: () => saver ? saver.settle() : Promise.resolve(true) };
   mine = current;
   // (the test build only: the page test tells this workspace an op as sync's view would; elsewhere this folds away)
   if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) { (globalThis as any).__sbTexWs = host.ws; (globalThis as any).__sbTexActor = () => actor; (globalThis as any).__sbTexSession = () => sageSession; }
@@ -1170,7 +1170,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (!saveable && (st.k === "saved" || st.k === "edited")) st = { k: "readonly" };
     saveState.classList.toggle("failed", st.k === "failed");
     saveState.textContent = st.k === "saving" ? "Saving…" : st.k === "saved" ? "Saved ✓" : st.k === "edited" ? "Edited" : st.k === "blocked" ? "Not saved yet: changed elsewhere" : st.k === "readonly" ? "Read-only" : "Not saved: " + st.why;
-    saveState.title = st.k === "failed" ? "Your edits are kept in this browser; they are written again on the next edit or Ctrl/Cmd+S" : st.k === "readonly" ? whyNot : "";
+    saveState.title = st.k === "failed" && !host.ws.others ? "Keep this page open until your edits are saved. Retry with Ctrl/Cmd+S." : st.k === "readonly" ? whyNot : "";
   };
 
   // ---- a change to this file made elsewhere (an agent through sagebrush-mcp, another tab, another device): with no
@@ -1352,6 +1352,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         const made = await host.ws.keepVersion(at.entry, encodeText(text, eol)) as unknown;
         if (typeof made === "string") beside.push(nameOf(made)); // (a place's file: kept beside it)
       },
+      shut: () => host.ws.othersWhy,
     }, browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
       text: () => src.value,
       dirty: isDirty,
@@ -1370,9 +1371,13 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     // (edits this file had that never reached it: another tab's, or this browser's before it closed)
     if (saveable) void s.recover(savedText).then((r) => {
       if (!live()) return;
-      if (r.recovered) say("Recovered your unsaved edits");
-      else if (beside.length) say(`What you wrote here before and wasn't saved is in ${beside.join(", ")}`);
-      else if (r.kept) say(r.kept + " unsaved drafts from other tabs were kept as versions of this file: open its history to compare them");
+      if (r.recovered) { say("Recovered your unsaved edits"); return; }
+      const notes = [];
+      if (beside.length) notes.push(`What you wrote here before and wasn't saved is in ${beside.join(", ")}`);
+      else if (r.kept) notes.push(r.kept + " unsaved drafts from other tabs were kept as versions of this file: open its history to compare them");
+      if (r.remaining) notes.push((r.remaining === 1 ? "One unsaved draft remains" : r.remaining + " unsaved drafts remain") +
+        " in this browser. Reopen the file to try saving them again.");
+      if (notes.length) say(notes.join(" • "));
     });
   }
 
