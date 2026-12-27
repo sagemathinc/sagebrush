@@ -918,6 +918,168 @@ for (const stage of ["prepare", "forget", "deferred forget", "execute", "wave"])
   });
 }
 
+for (const host of ["cell by cell", "waves"]) {
+  test(`a Stop while names are forgotten is the whole action's (${host}): no cell starts, all wait; the next Run runs them`, async () => {
+    const { r, cells, executed, events, states, forgot } = hooked(["w = 1\nx = 1", "print(x)", "print('two')"]);
+    // (a wave not formed: the names are forgotten by themselves, just before the first cell)
+    if (host === "waves") r.host.executeWave = async () => null;
+    await r.runAll();
+    executed.length = events.length = 0;
+    cells[0].code = "x = 2";
+    let stop = true;
+    const forget = r.host.forget;
+    r.host.forget = async (names, cs) => { await forget(names, cs); return { stopped: stop }; };
+    const report = await r.runAll();
+    assert.deepEqual(forgot.map((f) => f.names), [["w", "x"]]);
+    assert.equal(executed.length, 0);
+    forgot.length = 0;
+    // (cells that won't run: not asked about either)
+    if (host === "cell by cell") assert.deepEqual(events, ["begin", "end"]);
+    assert.deepEqual([report.ran, [...report.stale].sort()], [[], ["c0", "c1", "c2"]]);
+    for (const id of ["c0", "c1", "c2"]) assert.deepEqual(states.get(id), { state: "stale", why: "interrupted" });
+    // that Stop ended with its action, also when the next one forgets names again
+    stop = false;
+    cells[0].code = "x = 3\nv = 1";
+    await r.runAll();
+    assert.deepEqual(executed.map((e) => e.id), ["c0", "c1", "c2"]);
+    assert.equal(r.stale.size, 0);
+    // (what the stopped step may have left goes with them, once)
+    assert.deepEqual(forgot.map((f) => f.names), [["w", "x"]]);
+    await r.runAll();
+    assert.equal(forgot.length, 1);
+  });
+}
+
+test("names whose deletion was stopped, or not done, go before the next action's cells, unless defined again since or the interpreter restarted", async () => {
+  const start = async (answer: { stopped?: boolean; kept?: boolean }) => {
+    const h = hooked(["w = 1", "print(globals().get('w', 'gone'))"]);
+    await h.r.runAll();
+    h.cells[0].code = "v = 2";
+    let say: { stopped?: boolean; kept?: boolean } = answer;
+    const forget = h.r.host.forget;
+    h.r.host.forget = async (names, cs) => { await forget(names, cs); const x = say; say = {}; return x; };
+    h.executed.length = 0;
+    await h.r.runAll();
+    assert.deepEqual(h.executed.map((e) => e.id), answer.stopped ? [] : ["c0", "c1"]); // (not done: no Stop, the cells are asked for)
+    assert.deepEqual(h.forgot, [{ names: ["w"], cells: ["c0"] }]);
+    h.forgot.length = 0;
+    return h;
+  };
+  for (const answer of [{ stopped: true }, { kept: true }, { stopped: true, kept: true }]) {
+    // nothing edited: by themselves, once
+    const a = await start(answer);
+    await a.r.runAll();
+    await a.r.runAll();
+    assert.deepEqual(a.forgot, [{ names: ["w"], cells: ["c0"] }]);
+    // an action of a changed file's readers, too
+    const f = await start(answer);
+    f.r.graph.readersOf = () => ["c1"];
+    await f.r.filesChanged(["F"]);
+    assert.deepEqual(f.forgot, [{ names: ["w"], cells: ["c0"] }]);
+    // a host that sends waves: in the wave
+    const w = await start(answer);
+    const sent: unknown[] = [];
+    w.r.host.executeWave = async (plan) => { sent.push(plan.forget); return null; };
+    await w.r.runAll();
+    assert.deepEqual(sent, [{ names: ["w"], cells: ["c0"] }]);
+    assert.equal(w.forgot.length, 1);
+    // the interpreter restarted: nothing to delete
+    const s = await start(answer);
+    s.r.restarted();
+    await s.r.runAll();
+    assert.equal(s.forgot.length, 0);
+  }
+  // defined again by a cell that ran after the deletion failed: that cell's now
+  const h = hooked(["w = 1", "print(1)"]);
+  await h.r.runAll();
+  h.cells[0].code = "v = 2";
+  h.cells[1].code = "w = 5";
+  const forget = h.r.host.forget;
+  h.r.host.forget = async (names, cs) => { await forget(names, cs); return { kept: true }; };
+  await h.r.runAll();
+  assert.deepEqual(h.forgot.map((x) => x.names), [["w"]]);
+  await h.r.runAll();
+  assert.equal(h.forgot.length, 1);
+});
+
+test("a wave stopped, or not sent, before any of its cells ran: its names' deletion goes with the next one", async () => {
+  for (const ran of [false, true]) {
+    const h = hooked(["w = 1", "print(1)"]);
+    await h.r.runAll();
+    h.cells[0].code = "v = 2";
+    const sent: (string[] | undefined)[] = [];
+    let first = true;
+    h.r.host.executeWave = async (plan) => {
+      sent.push(plan.forget?.names);
+      const stop = first;
+      first = false;
+      return { decisions: plan.entries.map(() => ({ kind: "run" as const })), results: plan.entries.map((_, k) => (stop && !(ran && k === 0) ? { ok: false, ms: 0, stopped: true } : { ok: true, ms: 1 })) };
+    };
+    await h.r.runAll();
+    await h.r.runAll();
+    assert.deepEqual(sent, [["w"], ran ? undefined : ["w"]]);
+  }
+  // a wave of a deletion alone has no cells to tell by: it says itself whether it was done
+  for (const kept of [false, true]) {
+    const h = hooked(["w = 1", "print(1)"]);
+    await h.r.runAll();
+    const sent: (string[] | undefined)[] = [];
+    h.r.host.executeWave = async (plan) => (sent.push(plan.forget?.names), { decisions: plan.entries.map(() => ({ kind: "run" as const })), results: plan.entries.map(() => ({ ok: true, ms: 1 })), kept: kept && !plan.entries.length });
+    h.cells.splice(0, 1);
+    await h.r.run([], { remove: ["c0"] });
+    await h.r.runAll();
+    assert.deepEqual(sent, [["w"], kept ? ["w"] : undefined]);
+  }
+  // one that didn't get to the names of the cells it cancelled
+  {
+    const h = hooked(["k = 1", "y = k"]);
+    await h.r.runAll();
+    const sent: (string[] | undefined)[] = [];
+    h.r.host.executeWave = async (plan) => (sent.push(plan.forget?.names), sent.length === 1
+      ? { decisions: [{ kind: "run" }, { kind: "cancelled", by: 0, why: "exception" }], results: [{ ok: false, ms: 1 }, undefined], kept: true }
+      : { decisions: plan.entries.map(() => ({ kind: "run" as const })), results: plan.entries.map(() => ({ ok: true, ms: 1 })) });
+    await h.r.runAll();
+    await h.r.runAll();
+    assert.deepEqual(sent, [undefined, ["y"]]);
+  }
+});
+
+test("names whose deletion was stopped are deleted in the interpreter they are in, not in another language's", async () => {
+  const { r, cells, forgot } = hooked(["w = 7"]);
+  let where = "cpython", stopped = false;
+  r.host.runtime = () => where;
+  const forget = r.host.forget;
+  r.host.forget = async (names, cs) => { await forget(names, cs); return { stopped }; };
+  await r.runAll();
+  where = "";
+  await r.runAll();
+  stopped = true;
+  cells[0].code = "v = 2";
+  await r.runAll();
+  stopped = false;
+  assert.deepEqual(forgot.map((f) => f.names), [["w"]]);
+  where = "cpython";
+  await r.runAll();
+  assert.equal(forgot.length, 1);
+  where = "";
+  await r.runAll();
+  assert.deepEqual(forgot.map((f) => f.names), [["w"], ["w"]]);
+});
+
+test("a Stop while names are forgotten after the cells ran: the reader of a file written then waits, not run", async () => {
+  for (const stopped of [false, true]) {
+    const nb = notebook(["print(1) # r:F", "x = 1 # w:F", "k = 1", "y = k"], [], false, true);
+    nb.r.budget = Infinity;
+    const forget = nb.r.host.forget;
+    nb.r.host.forget = async (names, cs) => { await forget(names, cs); return { stopped }; };
+    nb.set(2, "k = 1\nraise k");
+    const report = await nb.r.runAll();
+    assert.deepEqual(nb.log, ["c0", "c1", "c2", "forget:y", ...(stopped ? [] : ["c0"])]);
+    assert.deepEqual(report.stale, stopped ? ["c0"] : []);
+    if (stopped) assert.deepEqual(nb.states.get("c0"), { state: "stale", why: "interrupted" });
+  }
+});
+
 test("runSpec is exactly what execute passes the host; runOutput is it, frozen, the same object until the cell's own output changes", async () => {
   const h = hooked(["a = 1", "b = a + 1"]);
   await h.r.load();

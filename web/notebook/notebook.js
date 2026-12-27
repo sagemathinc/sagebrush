@@ -2695,18 +2695,29 @@ export function createNotebook(root, opts = {}) {
           const cell = cellById(id);
           return cell ? execCell(cell, code, forget, scoped, extra, null, k).then((x) => { markEdited(cell); return x; }) : Promise.resolve({ ok: false, ms: 0, stopped: true });
         },
-        forget: (names, ids = [], extra) => !live() ? Promise.resolve() : new Promise((resolve) => k.execute("", { mode, forget: names, ...(extra ?? {}) }, {
-          start() {}, out() {}, display() {}, interact() {}, clear() {}, done: resolve, skipped: resolve,
-          stopped(message, title) {
-            // A standalone removal has no execCell sink. Its owners may
-            // include cells that have already been deleted.
-            if (title && live() && mode === "gnur") for (const id of ids) {
-              const cell = cellById(id);
-              if (cell) appendText(cell.out, message, true);
-            }
-            resolve();
-          },
-        })),
+        // (each fallback language has an interpreter of its own; Sagebrush's share one)
+        runtime: () => (isFallback() ? mode : ""),
+        // (a Stop meanwhile is the whole action's, not this step's, which has often done its work already: heard from the
+        // kernel ("interrupt"), or said in the step's own end: interrupted, or skipped in the queue. Not run for another
+        // reason (`kept`: no connection, say), it isn't a Stop: the cells are asked for, and say why they don't run)
+        forget: (names, ids = [], extra) => !live() ? Promise.resolve() : new Promise((ok) => {
+          let stopped = false;
+          const off = k.on?.("interrupt", () => { stopped = true; });
+          const resolve = (over, kept) => { off?.(); ok({ stopped: stopped || over, kept }); };
+          k.execute("", { mode, forget: names, ...(extra ?? {}) }, {
+            start() {}, out() {}, display() {}, interact() {}, clear() {}, done: (_ms, info) => resolve(!!info?.interrupted, false), skipped: (info) => resolve(!info?.notRun, true),
+            stopped(message, title) {
+              // A standalone removal has no execCell sink. Its owners may
+              // include cells that have already been deleted.
+              if (title && live() && mode === "gnur") for (const id of ids) {
+                const cell = cellById(id);
+                if (cell) appendText(cell.out, message, true);
+              }
+              // (`title`: the removal itself failed, as said above, and would again)
+              resolve(false, !title);
+            },
+          });
+        }),
         // one wave (a remote kernel that sends them: remote-kernel.js executeWave; the gate's host checks it): each
         // entry that runs gets its cell's sink (execCell, its output cleared only when it starts); the others are
         // placeholders.  null if a cell to run is gone (nothing was sent): the scheduler runs cell by cell.
@@ -2727,14 +2738,16 @@ export function createNotebook(root, opts = {}) {
             }, k) : Promise.resolve(undefined)));
             await all;
             const policy = (e) => ({ cell: e.cell, auto: e.auto, est: e.est, parents: e.parents, desc: e.desc, defs: e.defs });
+            let stopped = false; // (a Stop meanwhile: forget's, above)
+            const off = k.on?.("interrupt", () => { stopped = true; });
             const r = await k.executeWave({
               entries: plan.entries.map((e, i) => (e.run ? { ...policy(e), ...regs[i] } : { ...policy(e), place: e.place, ...(e.note ? { note: e.note } : {}) })),
               policy: plan.policy, forget: plan.forget, mode,
-            }, extra?.gate);
+            }, extra?.gate).finally(() => off?.());
             const res = await Promise.all(results);
             cells.forEach((c) => c && markEdited(c));
             if (r.refused) return { refused: r.refused };
-            return { decisions: r.decisions, results: res.map((x, i) => (r.decisions[i]?.kind === "run" ? x : undefined)) };
+            return { decisions: r.decisions, results: res.map((x, i) => (r.decisions[i]?.kind === "run" ? x : undefined)), kept: stopped || !!r.kept };
           },
         } : {}),
         // page-order scoping (src/rename.ts in the analyzer's worker)
