@@ -2,7 +2,7 @@
 // The history of what the person opened (page/history.ts, bookmarks/view.ts; design/bookmarks.md), in real Chrome with two
 // hosts: a chat and a file looked at for five seconds are listed, one passed by isn't, nor one an agent opened; by day,
 // with what another of their browsers had; this device alone; searched from the bookmarks' tab too; a line's bookmark; one
-// removed, all of it cleared, and turned off.
+// removed, all of it cleared, and turned off; and written a minute after, once.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-history.mjs   (SHOTS=<folder>: pictures)
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -29,6 +29,14 @@ await rig("agents-history", async (K) => {
   // (the chat and the file beside it are both at five seconds within one: either may be first)
   ok(await all(/^Relay tests/) && /^Relay tests big-server /.test((await list())[0]) && (await list()).slice(1).sort().join("\n").replace(/ \d.*/g, "") === "Partial sums lite\nnotes.md lite:~" && !(await list()).some((x) => /Passed by/.test(x)), "a chat and a file looked at for five seconds, the last first; one passed by isn't there", await list());
   ok((await P.ev(`[...document.querySelectorAll("#marks-page .k-day")].map((x) => x.textContent).join()`)) === "Today" && /bookmarks=history/.test(await P.ev("location.search")), "under its day, at an address of its own", await P.ev("location.search"));
+
+  // ---- written while the tab stays in sight: a minute after, and once
+  const later = () => P.ev(`(() => { const f = Date.now; Date.now = () => f() + 61_000; return true; })()`), kept = () => JSON.stringify(recs().map((r) => r.rec.data));
+  await sleep(1500); const early = kept();
+  await later();
+  ok(!/Relay tests/.test(early) && await until(() => /Relay tests/.test(kept()), 8000), "a minute after the last one was noted, it's on the hosts, for the other browsers", [early, kept()]);
+  const n = H1.global.all().length; await later(); await sleep(2500);
+  ok(H1.global.all().length === n, "…and nothing is written again while nothing new was opened", [n, H1.global.all().length]);
 
   // ---- another browser of theirs
   const O = await browser(), L = await pair(H1), Y = openHistory(O.copy, { name: "Firefox on macOS", now: () => Date.now() + clock.ahead });
