@@ -816,7 +816,8 @@ fn poll_scan(i: usize, next: &mut usize) {
 const SCAN_POLL: usize = 0x10000;
 
 /// Where a scan of a request of n bytes asks first: at its start, as it can follow another scan.  The three scans of a
-/// short request, the most frequent one, are together no more than 64 KB, and ask for nothing.
+/// short request, the most frequent one, are together no more than 64 KB, and ask for nothing themselves: such a call is
+/// one plain check, counted with the others (see `json_charges`).
 fn first_poll(n: usize) -> usize {
     if n > SCAN_POLL / 3 { 0 } else { SCAN_POLL }
 }
@@ -833,6 +834,11 @@ fn json_charges(req: &str) -> (u64, u64) {
     // Stop is checked each time the scan passes another 64 KB, inside a
     // string or scalar token as well
     let mut next_check = first_poll(b.len());
+    if next_check > 0 {
+        // (a short request: a plain check, once a call.  A host without a clock would be asked by every call if it
+        // were a coarse one, and by none of any number of short calls if there were none)
+        sagebrush_interrupt::check();
+    }
     macro_rules! poll {
         () => {
             poll_scan(i, &mut next_check);
