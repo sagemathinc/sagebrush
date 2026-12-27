@@ -1503,6 +1503,8 @@ keeps the ring of `A` when `A` is over ZZ or GF(2), and converts the entries of 
 | `matrix(AA, [[AA(2).sqrt()]]).augment(matrix(QuadraticField(-1, 'i'), [[1]])).base_ring()` | `TypeError` | `Algebraic Field` |
 | `matrix(SR, 0, 1).stack(matrix(GF(5), 0, 1)).base_ring()` | `Symbolic Ring` | `TypeError` |
 | `matrix(QQ, [[1/2]]).stack(matrix([[1/GF(5)['x'].gen()]]))[0, 0]` | `3` | `TypeError` |
+| `matrix([[ZZ['z'].quotient(ZZ['z'].gen()^2 + 1, 'q').gen()]]).stack(matrix([[GF(5)['z'].quotient(GF(5)['z'].gen()^2 + 1, 'q').gen()]])).base_ring()` | `Univariate Quotient Polynomial Ring in q over Integer Ring with modulus z^2 + 1` | `Univariate Quotient Polynomial Ring in q over Finite Field of size 5 with modulus z^2 + 1` |
+| `matrix([[1/ZZ['x'].gen()]]).stack(matrix([[QQ[['x']].gen()]])).list()` | `TypeError` | `[x^-1, x]` |
 
 A sum of numbers from the two rings decides in the same way: QQ and GF(5) have no common ring, so there is no matrix of both.
 An integer or an algebraic number goes to the nearest number of RR or RDF. For `matrix(SR, 0, 1)` and residues Sage refuses every matrix that has

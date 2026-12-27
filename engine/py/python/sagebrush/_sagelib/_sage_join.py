@@ -37,6 +37,8 @@ def _operand(M, how):
     if isinstance(M, _sm.Vector):
         R = M._ring if M._ring is not None else M.base_ring()
         e = list(list.__iter__(M))
+        if R is _sm._sa().SR and _odd(e):
+            R = None
     elif type(M).__name__ == "FFVector" and _sm._is_ffvector(M):
         R, e = M._base, list(M._e)
     elif getattr(M, "_is_vector", False) is True and getattr(M, "_vec", None):
@@ -50,6 +52,14 @@ def _operand(M, how):
     if how == "augment":
         return R, [[x] for x in e], 1, True
     return R, [e], len(e), True
+
+
+def _odd(entries):
+    """Whether entries said to be over SR are elements of some other ring,
+    series or intervals, and numbers."""
+    kinds = {t for t in set(map(type, entries)) if not issubclass(t, (int, float, complex, _sm._F))}
+    names = {t.__name__ for t in kinds}
+    return "Expression" not in names and bool(names - {"AlgebraicReal", "AlgebraicNumber"})
 
 
 def _entries_ring(rows):
@@ -101,7 +111,14 @@ def _find_common(R, S):
     if P is not R or Q is not S:
         return _common(P, Q)
     if ff._mod_ring(R) and ff._mod_ring(S):
-        return ff._mod_pushout(R, S)
+        T = ff._mod_pushout(R, S)
+        if T is None and all(isinstance(X, ff._ff.FiniteField_ext) for X in (R, S)):
+            # (GF(4) and GF(8) in GF(64))
+            T = ff._ff._ff_common(R, S)
+        return T
+    if type(R).__name__ == type(S).__name__ == "RealIntervalField_":
+        # (the lower precision: an interval of the higher one lies in one of it, not the other way)
+        return R if R.precision() <= S.precision() else S
     if ff._num_kind(R) is not None and ff._num_kind(S) is not None:
         return ff._num_pushout(R, S)
     for T in _candidates(R, S, ff):
@@ -169,15 +186,21 @@ def _goes(R, T, ff):
         pass
     if kind in _OVER_A_RING:
         return _goes_over(R, T, ff)
-    if kind == "QuotientRing_":
-        if type(R).__name__ == kind:
-            P, Q = R.cover_ring(), T.cover_ring()
-            return str(R.gen()) == str(T.gen()) and _goes(P, Q, ff) and Q(R.modulus()) == T.modulus()
-        return _goes(R, T.cover_ring(), ff)
+    if kind in _QUOTIENTS:
+        Q = T.cover_ring()
+        if type(R).__name__ not in _QUOTIENTS:
+            return _goes(R, Q, ff)
+        # (x to x, whatever the names of the classes, when what is 0 in R is 0 in T)
+        ideal = [hasattr(X, "defining_ideal") for X in (R, T)]
+        return ideal[0] == ideal[1] and _goes(R.cover_ring(), Q, ff) and all(
+            T(Q(f)) == 0 for f in (R.defining_ideal().gens() if ideal[0] else [R.modulus()]))
     if _padic(T):
         return R is _sm._sa().QQ and T._field or _padic(R) and R._p == T._p and (T._field or not R._field)
     return False
 
+
+# (R[x]/(f), and those of polynomials in several variables by an ideal: two classes of one name)
+_QUOTIENTS = frozenset(("QuotientRing_", "_QuadraticQuotient"))
 
 # (rings of polynomials, their fractions, and series: each over a ring of coefficients)
 _OVER_A_RING = frozenset(("PolynomialRing_", "PolynomialRing_nf_", "PolynomialRing_ff_", "PolynomialRingInexact", "MPolynomialRing_",
@@ -215,8 +238,6 @@ def _converter(S, T):
     """The function that takes a stored entry of a matrix over S into T, None
     when the entries stay as they are."""
     sa = _sm._sa()
-    if S is T:
-        return None
     if T is sa.QQ:
         return None  # (from ZZ: an integer of QQ is stored as an int)
     if T is sa.SR:
@@ -249,7 +270,26 @@ def _rational_or_self(x):
         return x
 
 
+def _elements(rows, T):
+    """rows, the entries of a matrix or vector over T, every one an element of
+    T: one that was given by its entries still holds a number, or an element
+    of a smaller ring, as it came (7 beside t of GF(5)[[t]], whose class is 2)."""
+    sa = _sm._sa()
+    if T is sa.ZZ or T is sa.QQ:
+        return rows
+    number = (int, _sm._F)
+    if T is sa.SR:
+        f = lambda x: _sm._symbolic_entry(x) if isinstance(x, number) else x
+        plain = lambda r: any(issubclass(t, number) for t in set(map(type, r)))
+    else:
+        f = lambda x: x if not isinstance(x, number) and (x.parent() is T or x.parent() == T) else T(x)
+        plain = lambda r: any(isinstance(x, number) or x.parent() is not T for x in r)
+    return [[f(x) for x in r] for r in rows] if any(map(plain, rows)) else rows
+
+
 def _converted(rows, S, T):
+    if S is T:
+        return _elements(rows, T)
     f = _converter(S, T)
     if f is None:
         return rows
@@ -334,31 +374,20 @@ def join(A, B, how, subdivide=False):
     if S is None:
         S = _entries_ring(below)
     T = _common(R, S)
-    M = None
-    if rows is None or below is None:
-        ff = _sm._ffmat()
-        if ff._is_ff(T) or ff._nf_ring(T):
-            ff._admit_size(T, height, width)
+    M, ff = None, _sm._ffmat()
+    # (the whole result, before a row of it is made)
+    if ff._is_ff(T) or ff._nf_ring(T):
+        ff._admit_size(T, height, width)
         if T is R and T is S and rows is None and below is None:
             M = _words(A, B, across, height, width, ff)
-        if M is None:
-            rows = A._rows if rows is None else rows
-            below = B._rows if below is None else below
-    elif T is R and T is S:
-        _sm._shape(height, width)
     else:
-        ff = _sm._ffmat()
-        if ff._is_ff(T) or ff._nf_ring(T):
-            ff._admit_size(T, height, width)
-        else:
-            _sm._shape(height, width)
+        _sm._shape(height, width)
     if M is None:
         if isinstance(B, _sm.Vector) and (S is _sm._sa().QQ or S is _sm._sa().ZZ):
             below = [[_sm._norm(x) for x in r] for r in below]
-        if T is not R:
-            rows = _converted(rows, R, T)
-        if T is not S:
-            below = _converted(below, S, T)
+        # (an FFMatrix holds elements of its ring alone)
+        rows = A._rows if rows is None and T is R else _converted(A._rows if rows is None else rows, R, T)
+        below = B._rows if below is None and T is S else _converted(B._rows if below is None else below, S, T)
         if across:
             rows = [[*r, *s] for r, s in zip(rows, below)]
         else:

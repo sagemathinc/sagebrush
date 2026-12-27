@@ -2719,6 +2719,25 @@ def _binary_extension(base):
     return isinstance(base, _ff.FiniteField_ext) and base._p == 2 and base._n <= 16
 
 
+def _cells_text(cells, w, rc, cc):
+    """The rows of strings cells, each entry w wide, as a matrix prints, with
+    its lines before the rows rc and the columns cc."""
+    if not rc and not cc:
+        return "\n".join("[" + " ".join(c.rjust(w) for c in r) + "]" for r in cells)
+    # (subdivided: | between column blocks, a -+- line between row blocks)
+    cuts = [0] + list(cc) + [len(cells[0]) if cells else 0]
+    segs = [(cuts[i], cuts[i + 1]) for i in range(len(cuts) - 1)]
+    # (a line before row i for each time i is listed, so also at the
+    # bottom edge and twice for a repeated index, as Sage prints them)
+    sep = "[" + "+".join("-" * max(0, (b - a) * (w + 1) - 1) for a, b in segs) + "]"
+    lines = []
+    for i, r in enumerate(cells):
+        lines.extend([sep] * rc.count(i))
+        lines.append("[" + "|".join(" ".join(c.rjust(w) for c in r[a:b]) for a, b in segs) + "]")
+    lines.extend([sep] * rc.count(len(cells)))
+    return "\n".join(lines)
+
+
 @_meet_symbolic
 class FFMatrix:
     """A dense matrix over a finite field.
@@ -2909,20 +2928,7 @@ class FFMatrix:
         rc, cc = getattr(self, "_subdiv", None) or ([], [])
         need = (self.nrows() + len(rc)) * (self.ncols() * (w + 1) + len(cc) + 3) * 4
         _check_allocation("Formatting a matrix", size + need, limit, "one matrix string")
-        if not rc and not cc:
-            return "\n".join("[" + " ".join(c.rjust(w) for c in r) + "]" for r in cells)
-        # (subdivided: | between column blocks, a -+- line between row blocks)
-        cuts = [0] + list(cc) + [self.ncols()]
-        segs = [(cuts[i], cuts[i + 1]) for i in range(len(cuts) - 1)]
-        # (a line before row i for each time i is listed, so also at the
-        # bottom edge and twice for a repeated index, as Sage prints them)
-        sep = "[" + "+".join("-" * max(0, (b - a) * (w + 1) - 1) for a, b in segs) + "]"
-        lines = []
-        for i, r in enumerate(cells):
-            lines.extend([sep] * rc.count(i))
-            lines.append("[" + "|".join(" ".join(c.rjust(w) for c in r[a:b]) for a, b in segs) + "]")
-        lines.extend([sep] * rc.count(len(cells)))
-        return "\n".join(lines)
+        return _cells_text(cells, w, rc, cc)
 
 
     def _latex_(self):

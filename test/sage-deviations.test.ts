@@ -518,6 +518,8 @@ test("matrices side by side are over the ring where their two rings meet, as one
     ["matrix(AA, [[AA(2).sqrt()]]).augment(matrix(QuadraticField(-1, 'i'), [[1]])).base_ring()", "TypeError", "Algebraic Field"],
     ["matrix(SR, 0, 1).stack(matrix(GF(5), 0, 1)).base_ring()", "Symbolic Ring", "TypeError"],
     ["matrix(QQ, [[1/2]]).stack(matrix([[1/GF(5)['x'].gen()]]))[0, 0]", "3", "TypeError"],
+    ["matrix([[ZZ['z'].quotient(ZZ['z'].gen()^2 + 1, 'q').gen()]]).stack(matrix([[GF(5)['z'].quotient(GF(5)['z'].gen()^2 + 1, 'q').gen()]])).base_ring()", "Univariate Quotient Polynomial Ring in q over Integer Ring with modulus z^2 + 1", "Univariate Quotient Polynomial Ring in q over Finite Field of size 5 with modulus z^2 + 1"],
+    ["matrix([[1/ZZ['x'].gen()]]).stack(matrix([[QQ[['x']].gen()]])).list()", "TypeError", "[x^-1, x]"],
   ];
   const src = ["F.<a> = GF(4)", "def show(f):", "    try: print(str(f()))", "    except (TypeError, ValueError) as e: print(type(e).__name__)",
     ...rows.map((r) => `show(lambda: ${r[0]})`)].join("\n") + "\n";

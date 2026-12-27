@@ -48,7 +48,7 @@ Ours: the ring where the two meet, as `stack`; TypeError where there is none. Th
 ## 2. `augment` with the first over GF(4), GF(8), GF(16), ..., GF(512)
 Sage, dense matrices: TypeError for a second one over ZZ, GF(2), Z/6 or ZZ['x'], and with any `subdivide=` argument, also for two over the same field; two fields such as GF(4,'a') and GF(16,'a'), or GF(4) and GF(16): the whole process ends.
 With a vector over QQ or ZZ['x'] it answers over GF(4), having reduced the entries (1/3 becomes 1, x becomes a); with a vector without entries it gives the first back unchanged, whatever its number of rows.
-Ours: as `stack`. `matrix(GF(4,'a'),2,1,[a,0]).augment(matrix(ZZ,2,1,[3,0]))` is `[a 1]` over GF(4); with QQ, GF(5), RR or GF(16,'a') TypeError; with ZZ['x'] the polynomials over GF(4); GF(4) with GF(16) is over GF(16); lines as for every other ring; sizes are compared always.
+Ours: as `stack`. `matrix(GF(4,'a'),2,1,[a,0]).augment(matrix(ZZ,2,1,[3,0]))` is `[a 1]` over GF(4); with QQ, GF(5), RR or GF(16,'a') TypeError; with ZZ['x'] the polynomials over GF(4); GF(4) with GF(16) is over GF(16), and with GF(8) over GF(64), as Sage's `stack` has it; lines as for every other ring; sizes are compared always.
 
 ## 3. A real algebraic number into RR, RDF, CC, CDF
 Sage's entry is not the nearest number: sqrt(2) = 1.41421356237309504880... becomes 1.414213562373095 (Sage) instead of 1.4142135623730951. Ours is the nearest.
@@ -130,3 +130,12 @@ Sage gives the fractions mod 5 (1/2 becomes 3, and 1/5 fails). Rational numbers 
 
 ## 9. A second operand that is no matrix or vector
 Sage: `augment` with A over ZZ gives AttributeError for a list, a number, None, a string, ...; TypeError for A over QQ and for `stack`. Ours: always TypeError. (Vertices of polyhedra: AttributeError in Sage, TypeError in ours.)
+
+## 10. Quotient rings over ZZ beside those over QQ or GF(5)
+`a` the class of z in `ZZ['z'].quotient(z^2 + 1)`, `b` that in the quotient of `QQ['z']`, `c` that in the quotient of `GF(5)['z']`, all named q. Sage takes the ring over ZZ, for a sum as well: there is no map from the
+other two into it. So `matrix([[a]]).stack(matrix([[b/2]]))` is a TypeError in Sage, and `matrix([[a]]).stack(matrix([[c]]))` gives residues mod 5 as integers. Ours: over QQ, `[q, 1/2*q]`, and over GF(5).
+With two names for the classes (`q` and `r`) and one modulus Sage prints each entry with the name it came with; ours are all entries of the one ring, with the first one's name. For moduli of which neither
+divides the other (z^4 - 1 and z^6 - 1) and two names, Sage's answer depends on which rings the session made before: TypeError in a new one, as in ours.
+
+## 11. Fractions of ZZ['x'] beside power series in x over QQ
+`matrix([[1/x]]).stack(matrix([[t]]))`, t the generator of `QQ[['x']]`: TypeError in Sage, for the sum too; ours is over the Laurent series, `[x^-1, x]`, the ring of our sum. Both entries are exact there.

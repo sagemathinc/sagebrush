@@ -49,6 +49,22 @@ for a, e in (('series', t), ('tower', L.gen()), ('quotient', w), ('nested', Y.ge
         if b not in ('ZZ', 'GF5', 'K'): ask('%s augment %s' % (b, a), lambda: B.augment(A))
         ask('%s stack %s' % (b, a), lambda: B.stack(A))
 
+# --- a number beside elements of a ring, as in matrix([[t, 7]]): every entry of the join is in its ring, and adds there (fractions mod 5 beside QQ: see the deviations)
+def held(M): S = M.base_ring(); return M.list(), [c + 1 for c in M.list()], [c.parent() == S for c in M.list()], S
+P5 = GF(5)['z']; Q5 = P5.quotient(P5.gen()^2 + 2, 'q'); Pxy = QQ['x', 'y']
+for a, e in (('series mod 5', GF(5)[['t']].gen()), ('series', t), ('series over ZZ', ZZ[['t']].gen()), ('Laurent mod 5', LaurentSeriesRing(GF(5), 'l').gen()), ('Laurent', q), ('quotient mod 5', Q5.gen()), ('quotient', w), ('quotient in x, y', Pxy.quotient(Pxy.gen(0)^2, names=('u', 'v')).gen()),
+             ('intervals', RIF(1/3)), ('intervals of 90 bits', RealIntervalField(90)(1/3)), ('polynomials mod 5', GF(5)['x'].gen()), ('polynomials', x), ('polynomials in x, y', Pxy.gen(1)), ('nested', Y.gen()*x), ('fractions', 1/x), ('fractions mod 5', 1/GF(5)['x'].gen()), ('fractions in x, y', 1/Pxy.gen(1)),
+             ('GF(5)', GF(5)(3)), ('GF(25)', GF(25, 'c').gen()), ('number field', K.gen()), ('tower', L.gen()), ('AA', AA(2).sqrt()), ('QQbar', QQbar(-1).sqrt()), ('RR', RR(1/3)), ('RDF', RDF(1/4)), ('CC', CC(1, 2)), ('SR', pi)):
+    for k in (7, -6, int(8), 1/2, True):
+        A = lambda: matrix([[e, k]])
+        ask('%s and %s, stack ZZ' % (a, k), lambda: held(A().stack(matrix(ZZ, 1, 2, [1, 7]))))
+        ask('%s and %s, ZZ stack' % (a, k), lambda: held(matrix(ZZ, 1, 2, [1, 7]).stack(A())))
+        ask('%s and %s, stack its rows changed' % (a, k), lambda: held(A().stack(matrix([[k, e]]))))
+        ask('%s and %s, augment vector ZZ' % (a, k), lambda: held(A().augment(vector(ZZ, [8]))))
+        if a != 'fractions mod 5': ask('%s and %s, stack QQ' % (a, k), lambda: held(A().stack(matrix(QQ, 1, 2, [1/3, 7]))))
+        ask('%s and %s, as a vector' % (a, k), lambda: held(matrix([[e, e]]).stack(vector([e, k]))))
+        ask('%s and %s, as a column' % (a, k), lambda: held(matrix([[e], [e]]).augment(vector([e, k]))))
+
 # --- pairs that have a sum or a ring, but not for both
 G = Frac(GF(5)['x'])
 for a, A, b, B in (('intervals', matrix([[RIF(1)]]), 'RR', matrix(RR, 1, 1, [1])), ('intervals', matrix([[RIF(1)]]), 'RDF', matrix(RDF, 1, 1, [1])), ('intervals', matrix([[RIF(1)]]), 'CC', matrix(CC, 1, 1, [1])),
@@ -157,3 +173,47 @@ def g():
 ask('the first changed afterwards', g)
 M = matrix(GF(7), 3, 3, [1, 2, 3, 0, 1, 4, 5, 6, 0])
 ask('inverse', lambda: M.inverse()); ask('echelon form of a join', lambda: M.augment(identity_matrix(GF(7), 3)).echelon_form())
+
+# --- quotient rings: modulo both, whatever the names of the classes
+PQ = QQ['z']; zz = PQ.gen(); quo = lambda f, n: PQ.quotient(f, n).gen()
+for a, f, g in (('z^2 + 1 twice', zz^2 + 1, zz^2 + 1), ('z^2 + 1 and z^4 - 1', zz^2 + 1, zz^4 - 1), ('z^4 - 1 and z^2 + 1', zz^4 - 1, zz^2 + 1), ('z^4 - 1 and z^6 - 1', zz^4 - 1, zz^6 - 1), ('z^2 + 1 and z^2 + 2', zz^2 + 1, zz^2 + 2)):
+    for n in ('q', 'r'):
+        if n == 'r' and a == 'z^4 - 1 and z^6 - 1': continue  # see the deviations
+        for how in ('augment', 'stack'):
+            for v, F in (('matrix', lambda c: matrix([[c, 3]]) if how == 'stack' else matrix([[c], [3]])), ('vector', lambda c: vector([c, 3]))):
+                ask('%s, %s, %s a %s' % (a, n, how, v), lambda: (lambda M, S: (S.modulus(), M.list()[0]*M.list()[2 if how == 'stack' else 1], [c^4 for c in M.list()], [c.parent() == S for c in M.list()]))(*(lambda M: (M, M.base_ring()))(getattr(matrix([[quo(f, 'q'), 3]]) if how == 'stack' else matrix([[quo(f, 'q')], [3]]), how)(F(quo(g, n))))))
+Px, Py = Pxy.gens(); mquo = lambda I, n: Pxy.quotient(I, names=n).gens()
+for a, I, n, J, m in (('x^2 and y^2', Px^2, ('u', 'v'), Py^2, ('u', 'v')), ('x^2 and (x^2, y^2)', Px^2, ('u', 'v'), Pxy.ideal(Px^2, Py^2), ('u', 'v')), ('(x^2, y^2) and x^2', Pxy.ideal(Px^2, Py^2), ('u', 'v'), Px^2, ('u', 'v')), ('x and x - 1', Px, ('u', 'v'), Px - 1, ('u', 'v'))):
+    for how in ('augment', 'stack'):
+        ask('%s, %s' % (a, how), lambda: (lambda M: (M.list(), [c^2 for c in M.list()], [c.parent() == M.base_ring() for c in M.list()], M.base_ring()))(getattr(matrix([[mquo(I, n)[0]]]), how)(matrix([[mquo(J, m)[1]]]))))
+ask('x^2, other names', lambda: (lambda M: ([c^3 for c in M.list()][0], (M[0, 0]*M[1, 0])^2, [c.parent() == M.base_ring() for c in M.list()], M.base_ring()))(matrix([[mquo(Px^2, ('u', 'v'))[0]]]).stack(matrix([[mquo(Px^2, ('c', 'd'))[1]]]))))
+ask('quotient in x, y and polynomials in one', lambda: (lambda M: (M.list(), M.base_ring()))(matrix([[mquo(Px^2, ('u', 'v'))[0]]]).stack(mat(x.parent(), 1, 1, [x^3 + 1]))))
+ask('quotient in x, y and GF(7)', lambda: matrix([[mquo(Px^2, ('u', 'v'))[0]]]).stack(matrix(GF(7), 1, 1, [1])))
+ask('quotient in x, y and in z', lambda: matrix([[mquo(Px^2, ('u', 'v'))[0]]]).stack(matrix([[quo(zz^2 + 1, 'u')]])))
+
+# --- intervals of two precisions: the lower one
+for p in (53, 90, 20):
+    for r in (53, 90, 20):
+        E, F = RealIntervalField(p)(1)/3, RealIntervalField(r)(2)/7
+        for how in ('augment', 'stack'):
+            ask('intervals of %s and %s bits, %s' % (p, r, how), lambda: (lambda M: (M.list(), M.base_ring(), 1/3 in M[0, 0], 2/7 in M.list()[1], [c.parent() == M.base_ring() for c in M.list()]))(getattr(matrix([[E]]), how)(matrix([[F]]))))
+            ask('intervals of %s and %s bits, %s a vector' % (p, r, how), lambda: getattr(matrix([[E]]), how)(vector([F])).base_ring())
+
+# --- two finite fields, neither in the other
+for a, b in ((4, 8), (8, 4), (4, 32), (8, 16), (16, 64), (9, 27), (27, 9), (25, 125), (4, 9), (9, 25)):
+    A, B = GF(a), GF(b)
+    for how in ('augment', 'stack'):
+        if how == 'augment' and a % 2 == 0: continue  # see the deviations
+        ask('GF(%s) %s GF(%s)' % (a, how, b), lambda: (lambda M: (M.list(), M.base_ring(), M[0, 0]*M.list()[1] + 1))(getattr(matrix(A, 1, 1, [A.gen()]), how)(matrix(B, 1, 1, [B.gen()]))))
+        ask('GF(%s) %s vector over GF(%s)' % (a, how, b), lambda: getattr(matrix(A, 1, 1, [A.gen()]), how)(vector(B, [B.gen()])).base_ring().order())
+ask('fields with names of their own', lambda: matrix(GF(4, 'a'), 1, 1, [1]).stack(matrix(GF(8, 'b'), 1, 1, [1])))
+
+# --- lines beside p-adic numbers
+for a, F in (('Qp', Qp(5, 4)), ('Zp', Zp(5, 4))):
+    B = matrix(F, 2, 2, [1, 5, 7, 25]); A = matrix(QQ, 2, 2, [1, 2, 3, 4]); C = matrix(QQ, 2, 2, [1, 2, 3, 4]); C.subdivide([1], [1])
+    for b, X in (('', A), (' lines', C)):
+        for how in ('augment', 'stack'):
+            ask('QQ%s %s %s' % (b, how, a), lambda: [lines(getattr(X, how)(B, subdivide=s)) for s in (True, False)]); print(getattr(X, how)(B, subdivide=True)); print(getattr(X, how)(B))
+    M = A.stack(B, subdivide=True); N = copy(M); N.subdivide(1, 1)
+    ask(a + ' transpose, copy, sum', lambda: [lines(m) for m in (M.transpose(), copy(M), M + M, N, M)])
+    ask(a + ' without rows', lambda: lines(matrix(QQ, 0, 2).stack(matrix(F, 0, 2), subdivide=True)))
