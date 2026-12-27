@@ -34,8 +34,7 @@ export const chipPlaces: ChipPlaces = {
   known: (p) => placeNames().includes(p),
   state: (a) => (!opens(a) && clashes().some((c) => c.name === a.place) ? "ambiguous"
     : a.place === CLOUD_PLACE || a.place === BROWSER_PLACE ? null : locsOf(a.place).some((l) => l.status() === "online") ? "live" : "offline"),
-  // (a machine's home isn't told to the page by its location: its ~/… addresses are shown as they're written)
-  home: () => null,
+  home: (p) => locsOf(p)[0]?.home?.() ?? null,
   label: (p) => (p === CLOUD_PLACE ? "Cloud" : p === BROWSER_PLACE ? hereName() : locsOf(p)[0]?.label ?? p),
 };
 

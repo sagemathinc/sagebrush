@@ -94,6 +94,8 @@ export type HostLocationOptions = {
 
 export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocation & { readonly place: { name: string }; close(): void } {
   let home: string | null = null;
+  /** …as it was last told: still the best that's known while it's asked for again */
+  let homeWas: string | null = null;
   const listeners = new Set<() => void>();
   const tell = () => { for (const f of [...listeners]) { try { f(); } catch {} } };
   // (the folders listed, the last one last; those of open files, with who follows them; and those watched on this
@@ -167,7 +169,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     if (home !== null && conn.online()) return home;
     const h = await call<{ home: string }>("fs.home", {});
     if (typeof h?.home !== "string" || !h.home.startsWith("/")) throw new HostFileError("the host didn't say where its home folder is");
-    home = h.home.replace(/\/+$/, "") || "/";
+    homeWas = home = h.home.replace(/\/+$/, "") || "/";
     return home;
   }
   const abs = async (given: string) => {
@@ -336,6 +338,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     label: o.label,
     kind: "machine",
     place: { name: o.place },
+    home: () => home ?? homeWas ?? o.copy?.home() ?? null,
     caps: { restore: true },
     trashDir: HOST_TRASH_DIR,
     // ("trash:/<id>/where/it/was")

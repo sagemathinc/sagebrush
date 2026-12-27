@@ -71,6 +71,9 @@ export interface FileLocation {
    *  without one, with a dir that isn't a clean absolute path, or sharing its place with another, isn't reachable by
    *  address (it's still drawn in Files). */
   readonly place?: { name: string; dir?: string };
+  /** Given where the location's paths start at its place's home folder ("/x" here is ~/x there: a machine's): that
+   *  folder there, null while it isn't known (address.ts reads the place's own paths by it). */
+  home?(): string | null;
   writable(): boolean;
   status(): LocationStatus;
   /** The person asks for something of it (a file pressed, Reload): connected now if it isn't, also where the page no

@@ -66,6 +66,7 @@ const until2 = (f, ms) => until(f, ms);
 const L = hostLocation(conn, { id: H.transport.keys.id, label: "test host", place: "test-host" });
 let told = 0;
 L.onChange(() => told++);
+const { addressOf, resolve } = await import("../address.ts");
 const reason = async (p) => { try { await p; return "ok"; } catch (e) { return e.reason ?? e.message; } };
 
 try {
@@ -73,6 +74,17 @@ try {
   writeFileSync(join(home, "proj", "a.txt"), "one\n");
   writeFileSync(join(home, "notes.md"), "# notes\n");
   symlinkSync(join(home, "proj"), join(home, "proj-link"));
+  // ---- the host's own paths, as its agents write them, read through this location: the same file (a copy of the home
+  // folder's whole path inside it holds another)
+  {
+    mkdirSync(join(home, home), { recursive: true });
+    writeFileSync(join(home, home, "notes.md"), "another file\n");
+    const get = async (a) => { try { const r = resolve(a, [L]); return dec((await r.loc.read(r.path)).bytes); } catch (e) { return e.message; } };
+    const early = await get(`test-host:${home}/notes.md`), tilde = await get("test-host:~/notes.md"), whole = await get(`test-host:${home}/notes.md`), inner = await get(`test-host:~${home}/notes.md`), out = await get(`test-host:${outside}/x`);
+    ok(/until it has connected/.test(early) && tilde === "# notes\n" && whole === tilde && inner === "another file\n" && /outside test-host's home folder/.test(out), "ADDR", "a file by its ~/ address and by its whole path is the same one; before the host has said where its home is, and outside it, a path is refused", { early, tilde, whole, inner, out });
+    ok(addressOf(L, "/notes.md") === "test-host:~/notes.md", "ADDR-of", "a file's address is one its agents read as that file", addressOf(L, "/notes.md"));
+    rmSync(join(home, home.split("/")[1]), { recursive: true });
+  }
   symlinkSync(join(home, ".sagebrush-host", "host-keys.json"), join(home, "keys-link"));
 
   ok(L.id === `machine:${H.transport.keys.id}` && L.kind === "machine" && L.place.name === "test-host" && L.trashDir === HOST_TRASH_DIR, "a machine location: its id, kind, place name and Trash");
