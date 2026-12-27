@@ -2864,8 +2864,11 @@ export function createNotebook(root, opts = {}) {
     else if (sinceHere && st.note?.startsWith("not run: a cell ")) st = { ...st, note: st.note.replace(" changed in the file after ", " changed after ") };
     // (why it wasn't run stays said when the cells are gone through again in the notebook's new language: setMode)
     if (st.state === "stale" && st.why === "loaded" && cell.notRun) st = { state: "stale", why: "changed", note: cell.notRun };
-    else if (st.state === "stale" && st.why === "changed" && st.note) cell.notRun = st.note;
-    else if (st.state === "queued") cell.notRun = null;
+    else if (st.state === "stale" && st.why === "changed" && st.note) {
+      // (said aloud, once: the person who pressed Run may be typing in the cell, or be elsewhere on the page)
+      if (st.note.startsWith("not run: changed ") && cell.notRunSaid !== st.note) announce(`Cell ${cell.position ?? index(cell) + 1} ${st.note}`);
+      cell.notRun = cell.notRunSaid = st.note;
+    } else if (st.state === "queued") cell.notRun = cell.notRunSaid = null;
     if (st.state === "queued") {
       cls.remove("stale", "cancelled", "error");
       cls.add("queued");

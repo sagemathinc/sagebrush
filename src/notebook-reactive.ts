@@ -99,7 +99,8 @@ export interface ReactiveHost {
   status(id: string, s: CellState): void;
   /**
    * Whether a text version was written by another program, not by the person here (optional; a notebook whose code has
-   * a host's files): one that came after a Run was pressed isn't run by it (Seen).
+   * a host's files): one that came after a Run was pressed isn't run by it (Seen). (One the person typed isn't either, in
+   * a cell the Run was pressed for: that needs no word of the host's.)
    */
   elsewhere?(version: object): boolean;
   /** …and whether another program took this cell away: one that needed it, whose Run was pressed before, isn't run */
@@ -543,12 +544,13 @@ export class Reactive {
   private goesOn: ({ ids: Set<string> } & GoesOn) | null = null;
 
   /** What the person sees as they press Run, which waits its turn: for `run`'s `seen` (taken at the call, without it). */
-  seenNow(): Seen | undefined {
-    return this.host.elsewhere ? new Map(this.host.cells().map((c) => [c.id, { code: c.code, version: c.version }])) : undefined;
+  seenNow(): Seen {
+    return new Map(this.host.cells().map((c) => [c.id, { code: c.code, version: c.version }]));
   }
 
   // What a Run that waited leaves alone, decided once, as it starts: of the cells it covers, each whose text another
-  // program wrote since it was pressed (`changed`), and those that need one (all of them: `blocked`).  It covers `ids` and
+  // program wrote since it was pressed, or, of those it was pressed for, whose text is another now, whoever typed it
+  // (`changed`), and those that need one (all of them: `blocked`).  It covers `ids` and
   // what it would run before them: the stale or `pending` cells they need, by the texts as they were at the press or as
   // they are now, and the cells changing an object one of these changes.  (One that ran and is up to date isn't covered:
   // its value is what the person saw, and is used as it is.)  The rest of what an action would run: leaveTheirs.
@@ -577,13 +579,17 @@ export class Reactive {
     for (const id of covered) if (orphans.has(id)) blocked.add(id);
     return { changed, blocked, orphans };
   }
-  // (each cell whose text another program wrote since the Run in progress was pressed: none of them runs in it)
+  // (each cell whose text another program wrote, or that was pressed and typed in, since the Run in progress was pressed:
+  // none of them runs in it)
   private theirs = new Set<string>();
+  // (…of these, the ones only typed in here)
+  private typed = new Set<string>();
   // (…and each that needed one another program has taken away since)
   private orphans = new Set<string>();
   // A cell the action leaves alone (`written`: its own text is another; else that of one it needs), and why, said of it.
   private leaveAlone(id: string, written: boolean, now: string | undefined): string {
-    const note = written ? "not run: changed in the file after you pressed Run" : "not run: a cell it needs changed in the file after you pressed Run";
+    const here = written ? this.typed.has(id) : !this.orphans.size && this.typed.size === this.theirs.size;
+    const note = `not run: ${written ? "" : "a cell it needs "}changed ${here ? "" : "in the file "}after you pressed Run`;
     this.leave.set(id, note);
     // (its Run was asked for with a text it isn't registered with: a Run that needs it later runs that text first, not
     // the older one; with the text it has run, its value is still good)
@@ -1053,6 +1059,7 @@ export class Reactive {
       this.halted = false;
       this.leave = new Map();
       this.theirs = new Set();
+      this.typed = new Set();
       this.orphans = new Set();
       this.host.beginAction?.();
       try {
@@ -1229,14 +1236,19 @@ export class Reactive {
     // (never-run cells the cells run need, by their text now: submitted with them, so that they run first; so is a
     // "changed" one, whatever way they need it: a name it defines or changes in place, a file, an output)
     let waiting = [...this.byHand(cells)].filter(([, why]) => why === "changed").map(([id]) => id);
-    const theirs = seen && ids.length ? cells.filter((c) => c.version && this.host.elsewhere!(c.version) && seen.get(c.id)?.version !== c.version).map((c) => c.id) : [];
+    const written = seen && ids.length && this.host.elsewhere ? cells.filter((c) => c.version && this.host.elsewhere!(c.version) && seen.get(c.id)?.version !== c.version).map((c) => c.id) : [];
+    // (typed here since: only a cell the Run was pressed for, and only if its text is another. One it brings along runs as
+    // it is now)
+    const asked = new Set(ids), typed = seen ? cells.filter((c) => asked.has(c.id) && seen.has(c.id) && seen.get(c.id)!.code !== c.code && !written.includes(c.id)).map((c) => c.id) : [];
+    const theirs = [...written, ...typed];
     const gone = seen && ids.length ? [...seen.keys()].filter((id) => !present.has(id) && this.host.deleted?.(id)) : [];
     if (theirs.length || gone.length) {
-      const { changed: written, blocked, orphans } = await this.unseen(ids, pending.filter((id) => present.has(id)), theirs, gone, cells, seen!);
+      const { changed, blocked, orphans } = await this.unseen(ids, pending.filter((id) => present.has(id)), theirs, gone, cells, seen!);
       this.theirs = new Set(theirs);
+      this.typed = new Set(typed);
       this.orphans = orphans;
       // (only said: nothing ran, so one that was up to date still is, and its value can be used)
-      for (const id of blocked) this.host.status(id, { state: "stale", why: "changed", note: this.leaveAlone(id, written.has(id), cells.find((c) => c.id === id)!.code) });
+      for (const id of blocked) this.host.status(id, { state: "stale", why: "changed", note: this.leaveAlone(id, changed.has(id), cells.find((c) => c.id === id)!.code) });
       ids = ids.filter((id) => !blocked.has(id));
       // (nor is a text not seen submitted for a cell that needs none of it)
       const drop = new Set([...theirs, ...blocked]);

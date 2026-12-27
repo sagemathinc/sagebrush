@@ -1,7 +1,7 @@
 // A Run that waits while cells change (src/notebook-reactive.ts: leaveTheirs, unseen), over many small notebooks made at
 // random (always the same ones: SEED, N): the person types, Runs wait behind each other, and another program rewrites
 // cells in the file meanwhile. Whatever the notebook, no Run executes a text the person hadn't seen, nor a cell another
-// program changed since it was pressed; and once they run everything, it's as if the notebook had been run afresh.
+// program changed since it was pressed, nor one it was pressed for that was typed in since; and once they run everything, it's as if the notebook had been run afresh.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { analyzeCell, type CellAnalysis } from "../src/dataflow";
@@ -53,7 +53,7 @@ test("a Run that waited executes no text the person hadn't seen, and no cell ano
     for (let steps = 1 + below(6); steps > 0; steps--) {
       look();
       if (random() < 0.3) write(false);
-      const ids = random() < 0.2 ? cells.map((c) => c.id) : [...new Set([pick(cells).id, ...(random() < 0.3 ? [pick(cells).id] : [])])], all = random() < 0.15, at = new Map(cells.map((c) => [c.id, c.version]));
+      const ids = random() < 0.2 ? cells.map((c) => c.id) : [...new Set([pick(cells).id, ...(random() < 0.3 ? [pick(cells).id] : [])])], all = random() < 0.15, at = new Map(cells.map((c) => [c.id, c.version])), text = new Map(cells.map((c) => [c.id, c.code]));
       const pending = cells.filter((c) => !c.manual && r.submitted(c.id) !== undefined && r.submitted(c.id) !== c.code).map((c) => c.id);
       story.push(`Run ${all ? "all" : ids}, edited ${pending}`);
       log = [];
@@ -62,6 +62,7 @@ test("a Run that waited executes no text the person hadn't seen, and no cell ano
       midway = false;
       during = random() < 0.3 ? () => { midway = true; write(true); } : null;
       const changed = new Set(cells.filter((c) => theirs.has(c.version as object) && at.get(c.id) !== c.version).map((c) => c.id));
+      const typed = new Set(cells.filter((c) => (all || ids.includes(c.id)) && text.get(c.id) !== c.code).map((c) => c.id));
       const report = await run;
       await second;
       during = null;
@@ -69,6 +70,7 @@ test("a Run that waited executes no text the person hadn't seen, and no cell ano
       for (const l of log) if (!seen.has(l.code)) say("a text nobody had seen", how());
       // (of one Run alone, and what changed before it began)
       if (!second && !midway) for (const l of log) if (changed.has(l.id)) say("a changed cell, with its older text", how());
+      if (!second) for (const l of log) if (typed.has(l.id)) say("a cell it was pressed for, typed in since", how());
     }
     look();
     log = [];
