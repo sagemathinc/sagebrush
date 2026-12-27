@@ -1915,6 +1915,38 @@ def _solve_right(M, b):
     return _sa().vector(M._base, [_elt(M._base, t) for t in x.tolist()])
 
 
+def _shortest_solution(M, b):
+    """The solution X of least norm of M X = b, M not square, over RDF or
+    CDF; None if there is none to the noise of doubles (elimination decides
+    then: rows of very different size are its case). Singular values below
+    2^-52 of the largest one count as 0, as in Sage's answers. Each equation
+    must hold to half precision relative to the sum of the absolute values of
+    its terms."""
+    np = _np()
+    from _sage_ffmat import FFMatrix
+    mat = isinstance(b, FFMatrix)
+    number = complex if M._base is CDF else float
+    A = _array(M)
+    B = _array(b) if mat else np.array([[number(t)] for t in b])
+    if not B.shape[1]:
+        return None
+    if not (np.isfinite(A).all() and np.isfinite(B).all()):
+        raise ValueError("a system with an infinite or undefined entry has no solution")
+    try:
+        X = np.linalg.lstsq(A, B, rcond=2.0 ** -52)[0]
+        with np.errstate(all="ignore"):
+            off, a = abs(A @ X - B), abs(A)
+            small = off * 2.0 ** 26 <= a @ abs(X) + abs(B)
+            # (or be off by noise beside its largest coefficient times the
+            # largest unknown: X has 1e-16 for the 0 of the equation x = 0)
+            small |= off * 2.0 ** 40 <= a.max(axis=1, keepdims=True) * abs(X).max(axis=0, keepdims=True) + abs(B)
+    except np.linalg.LinAlgError:
+        return None
+    if not small.all():
+        return None
+    return _from_array(M._base, X) if mat else _sa().vector(M._base, [_elt(M._base, t[0]) for t in X.tolist()])
+
+
 def _numpy(M, dtype=None):
     return _array(M)
 

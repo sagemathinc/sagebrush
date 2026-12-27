@@ -1312,6 +1312,7 @@ arithmetic, so its last digits differ, and for some singular matrices it returns
 | `matrix(RealField(100),2,2,[3,1,0,3]).eigenvalues()` | in 64 bits, for every field | in the field's 100 bits |
 | `matrix(RR,2,0).solve_right(vector(RR,[1,0]))` | `()`, though the system says 1 = 0 | `ValueError`, as Sage over `QQ` |
 | `matrix(RR,2,2,[1,2,2,4]).solve_right(vector(RR,[1,3]))` | `(1.00000000000000, 0.000000000000000)`, no solution | `ValueError`; with `check=False` as Sage |
+| `matrix(RDF,2,1,[1,1]).solve_right(vector(RDF,[1,2]))` | `(1.4999999999999998)`, the least-squares fit, no solution | `ValueError` |
 
 An eigenvector has 2-norm 1 and a positive first nonzero entry; the vectors come in the order of `eigenvalues()`. A
 repeated eigenvalue is a `ValueError` for the eigenvectors. With `extend=False` real eigenvalues are kept, where Sage

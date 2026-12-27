@@ -364,35 +364,74 @@ def _interval_solution(F, a, b, n):
 def _checked(A, C, p, check):
     """Solve the first independent rows over QQ. With check, require
     each residual to be at most 2^(-floor(p/2)) of the size of its terms.
-    If those rows are independent only by rounding, try least squares
-    on all rows, then on rows scaled relative to their right sides."""
+    A right-hand side whose equations then fail is solved by itself, so
+    that no other one changes its solution (_repaired)."""
     X = A.solve_right(C, check=False)
-    if not check or _satisfied(A, X, C, p):
+    if not check:
         return X._rows
-    T = A.transpose()
-    X = (T * A).solve_right(T * C, check=False)
-    if _satisfied(A, X, C, p):
+    bad = _unsatisfied(A, X, C, p)
+    if not bad:
         return X._rows
+    rows = [list(r) for r in X._rows]
+    M, T, QQ = type(A), A.transpose(), _sa().QQ
+    # Least squares on rows of one size: how large the integers of a row are
+    # depends on the denominators in it, those of other right sides too.
+    sizes = [_bits([r]) for r in A._rows]
+    W = _weighted(T, sizes)
+    S = W * A
+    for j in bad:
+        c = M(QQ, [[r[j]] for r in C._rows], 1)
+        for r, x in zip(rows, _repaired(A, T, W, S, c, p)):
+            r[j] = x[0]
+    return rows
+
+
+def _weighted(T, sizes):
+    """The transpose T of a matrix, column i divided by 4^sizes[i], up to one
+    common factor: the weights of least squares on rows divided by 2^sizes[i]."""
+    top = max(sizes)
+    return type(T)(_sa().QQ, [[x << (2 * (top - e)) for x, e in zip(r, sizes)] for r in T._rows], T.ncols())
+
+
+def _repaired(A, T, W, S, c, p):
+    """The solution of A x = c, one column, where the first independent rows
+    don't give one: they are independent only by rounding, or their rounding
+    is large beside the terms of another equation. T is A's transpose, W that
+    with weights, S = W A. First least squares on all rows, with these
+    weights, then on rows scaled relative to their right sides; then the rows
+    that leave x the least room first, by the size of their terms at the point
+    found (x = 0 leaves none)."""
+    M, QQ = type(A), _sa().QQ
+    x = S.solve_right(W * c, check=False)
+    if not _unsatisfied(A, x, c, p):
+        return x._rows
     # Equilibrate the right sides, so large rows cannot drown out
     # smaller equations. Use a common multiple of the dyadic weights.
-    sizes = [_bits([c]) or _bits([a]) for a, c in zip(A._rows, C._rows)]
-    top = max(sizes)
-    T = type(A)(_sa().QQ, [[x << (2 * (top - e)) for x, e in zip(r, sizes)]
-                           for r in T._rows], A.nrows())
-    X = (T * A).solve_right(T * C, check=False)
-    if not _satisfied(A, X, C, p):
-        raise ValueError("matrix equation has no solutions")
-    return X._rows
+    sizes = [_bits([r]) or _bits([a]) for a, r in zip(A._rows, c._rows)]
+    W = _weighted(T, sizes)
+    y = (W * A).solve_right(W * c, check=False)
+    if not _unsatisfied(A, y, c, p):
+        return y._rows
+    for z in (x, y):
+        room = [sum((abs(a * v[0]) for a, v in zip(r, z._rows)), abs(b[0])) / (max(map(abs, r)) or 1)
+                for r, b in zip(A._rows, c._rows)]
+        order = sorted(range(len(room)), key=room.__getitem__)
+        z = M(QQ, [A._rows[i] for i in order], A.ncols()).solve_right(
+            M(QQ, [c._rows[i] for i in order], 1), check=False)
+        if not _unsatisfied(A, z, c, p):
+            return z._rows
+    raise ValueError("matrix equation has no solutions")
 
 
-def _satisfied(A, X, C, p):
+def _unsatisfied(A, X, C, p):
+    """The columns of C whose equations don't hold for that column of X."""
     Y = A * X
     if Y == C:
-        return True
+        return []
     size = lambda M: type(M)(_sa().QQ, [[abs(x) for x in r] for r in M._rows], M.ncols())
     Z = size(A) * size(X)
-    return all(abs(y - c) * (1 << p // 2) <= z + abs(c)
-               for u, v, w in zip(Y._rows, C._rows, Z._rows) for y, c, z in zip(u, v, w))
+    return [j for j in range(C.ncols())
+            if any(abs(y[j] - c[j]) * (1 << p // 2) > z[j] + abs(c[j]) for y, c, z in zip(Y._rows, C._rows, Z._rows))]
 
 
 def _exact_solution(F, a, b, c, d, k, t, check):

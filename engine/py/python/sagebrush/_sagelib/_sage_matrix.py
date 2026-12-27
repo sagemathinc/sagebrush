@@ -3144,14 +3144,20 @@ class Matrix:
         return self.inverse()
 
     # ---- linear algebra (sagebrush.linalg)
-    def determinant(self):
-        """The determinant (exact over ZZ and QQ).
+    def determinant(self, algorithm=None):
+        """The determinant (exact over ZZ and QQ). The algorithm, one of
+        Sage's names, changes nothing.
 
         EXAMPLES::
 
             sage: matrix(ZZ, [[1, 2], [3, 4]]).determinant(), matrix(QQ, [[1/2, 1], [1, 3]]).det()
             (-2, 1/2)
+            sage: matrix(ZZ, [[1, 2], [3, 4]]).det(algorithm='padic')
+            -2
         """
+        if algorithm not in (None, "pari", "flint") and algorithm not in (
+                ("default", "padic", "ntl", "linbox") if self._base is _sa().ZZ else ("generic",)):
+            raise ValueError("no algorithm '%s'" % (algorithm,))
         if not self.is_square():
             raise ValueError("self must be a square matrix")
         if self._base is _sa().SR:
@@ -3215,7 +3221,8 @@ class Matrix:
         return Matrix(_sa().QQ, linalg.inverse(self._rows))
 
     def charpoly(self, var="x", algorithm=None):
-        """The characteristic polynomial det(x I - self).
+        """The characteristic polynomial det(x I - self). The algorithm, one
+        of Sage's names, changes nothing.
 
         EXAMPLES::
 
@@ -4168,9 +4175,10 @@ class Matrix:
                 out.append((_primitive(g.list()), int(e)))
         return out
 
-    def eigenvalues(self, extend=True):
+    def eigenvalues(self, extend=True, algorithm=None):
         """The eigenvalues with multiplicity, in QQbar where they aren't all
-        rational; with extend=False the rational ones only.
+        rational; with extend=False the rational ones only. The algorithm
+        can be 'sage'.
 
         EXAMPLES::
 
@@ -4180,7 +4188,7 @@ class Matrix:
         if self._base is _sa().SR:
             return self._symbolic_eigen('eigenvalues')
         import _sage_eigen
-        return _sage_eigen.eigenvalues(self, extend)
+        return _sage_eigen.eigenvalues(self, extend, algorithm)
 
     def _symbolic_eigen(self, name, side=None, other=None):
         _no_generalized(self, other)
@@ -4209,7 +4217,7 @@ class Matrix:
 
     right_eigenvectors = eigenvectors_right
 
-    def eigenvectors_left(self, other=None, *, extend=True):
+    def eigenvectors_left(self, other=None, *, extend=True, algorithm=None):
         """[(value, basis, multiplicity)]: the eigenvalues with the reduced
         echelon bases of their left eigenspaces.
 
@@ -4221,7 +4229,7 @@ class Matrix:
         if self._base is _sa().SR:
             return self._symbolic_eigen('eigenvectors', "left", other)
         import _sage_eigen
-        return _sage_eigen.eigenvectors(self, "left", other, extend=extend)
+        return _sage_eigen.eigenvectors(self, "left", other, extend=extend, algorithm=algorithm)
 
     left_eigenvectors = eigenvectors_left
 
@@ -4341,6 +4349,8 @@ class Matrix:
         _no_generalized(self, other)
         return self._eigenmatrix("right")
 
+    right_eigenmatrix = eigenmatrix_right
+
     def eigenmatrix_left(self, other=None):
         """(D, P) with D diagonal and P self = D P; P's rows are eigenvectors.
 
@@ -4352,6 +4362,8 @@ class Matrix:
         """
         _no_generalized(self, other)
         return self._eigenmatrix("left")
+
+    left_eigenmatrix = eigenmatrix_left
 
     def diagonal(self):
         """The diagonal entries.

@@ -213,6 +213,15 @@ def _never_meets(P, B):
     return False
 
 
+def _own_poly(f):
+    """The polynomial f over an inexact field as an element of Sage's
+    polynomial ring there, whose elements have roots and compare."""
+    K = f.parent().base_ring()
+    if not getattr(K, "_numeric", False):
+        return f
+    return _sa().PolynomialRing(K, f.parent().variable_name())(f.list())
+
+
 def _mod_ring(R):
     """Whether R is GF(q) or Z/nZ: the rings whose meeting matrix and
     scalar arithmetic models (_meet, _pushout, _mod_pushout)."""
@@ -3705,14 +3714,19 @@ class FFMatrix:
         """
         return [self._rows[i][i] for i in range(min(len(self._rows), self._ncols))]
 
-    def det(self):
-        """The determinant.
+    def det(self, algorithm=None):
+        """The determinant. The algorithm changes nothing: over GF(p) and
+        Z/nZ it is one of Sage's names, elsewhere any, as in Sage.
 
         EXAMPLES::
 
             sage: matrix(GF(7), [[1, 2], [3, 4]]).det()
             5
+            sage: matrix(RR, [[1, 2], [3, 4]]).det(algorithm='hessenberg')
+            -2.00000000000000
         """
+        if algorithm not in (None, "flint", "linbox") and isinstance(self._base, _ff.IntegerModRing_):
+            raise ValueError("no algorithm '%s'" % (algorithm,))
         if _mpfr_field(self._base):
             import _sage_realmat
             return _sage_realmat.determinant(self)
@@ -3980,6 +3994,11 @@ class FFMatrix:
             (2)
             sage: matrix(GF(5), [[1], [1]]).solve_right(vector(GF(5), [1, 2]), check=False)
             (1)
+
+        Over RDF and CDF the shortest solution when there are many::
+
+            sage: x = matrix(RDF, [[1, 1]]).solve_right(vector(RDF, [2])); (x - vector(RDF, [1, 1])).norm() < 1e-14
+            True
         """
         if _mpfr_field(self._base):
             import _sage_realmat
@@ -4026,6 +4045,11 @@ class FFMatrix:
         if _numpy_solve_field(self._base) and self.is_square():
             import _sage_rdf
             return _sage_rdf._solve_right(self, b)
+        if type(self._base).__name__ in ("RealDoubleField_", "ComplexDoubleField_") and not self.is_square() and self._rows and self._ncols:
+            import _sage_rdf
+            x = _sage_rdf._shortest_solution(self, b)
+            if x is not None:
+                return x
         if isinstance(b, FFMatrix):
             _admit_size(self._base, self._ncols, b.ncols())
             n, k = self._ncols, b.ncols()
@@ -4117,14 +4141,42 @@ class FFMatrix:
         return self._rdivide(o)
 
     def eigenmatrix_right(self, other=None):
-        """Eigenvalues and corresponding columns (zero for missing vectors)."""
+        """(D, P) with self P = P D: D has the eigenvalues, the columns of P
+        are eigenvectors (zero for missing ones).
+
+        EXAMPLES::
+
+            sage: A = matrix(QQbar, [[1, 1], [1, 0]]); D, P = A.eigenmatrix_right(); A*P == P*D, D.trace()
+            (True, 1.000000000000000?)
+        """
+        return self._eigenmatrix_side("right", other)
+
+    right_eigenmatrix = eigenmatrix_right
+
+    def eigenmatrix_left(self, other=None):
+        """(D, P) with P self = D P: D has the eigenvalues, the rows of P are
+        eigenvectors (zero for missing ones).
+
+        EXAMPLES::
+
+            sage: matrix(QQbar, [[1, 2], [0, 3]]).eigenmatrix_left()
+            (
+            [3 0]  [ 0  1]
+            [0 1], [ 1 -1]
+            )
+        """
+        return self._eigenmatrix_side("left", other)
+
+    left_eigenmatrix = eigenmatrix_left
+
+    def _eigenmatrix_side(self, side, other):
         if getattr(self._base, "_numeric", False):
-            return self.__getattr__("eigenmatrix_right")(other)
+            return self.__getattr__("eigenmatrix_" + side)(other)
         import _sage_matrix
         _sage_matrix._no_generalized(self, other)
         _check_field_work(self._base, self.nrows()**4, "eigenmatrix")
         _admit_size(self._base, self.nrows(), self.ncols(), 4)
-        return _sage_matrix.Matrix._eigenmatrix(self, "right")
+        return _sage_matrix.Matrix._eigenmatrix(self, side)
 
     def elementary_divisors(self):
         """Over a field each nonzero Smith factor is a unit."""
@@ -4141,14 +4193,22 @@ class FFMatrix:
         r = self.rank()
         return [self._base.one()] * r + [self._base.zero()] * (n - r)
 
-    def charpoly(self, var="x"):
-        """The characteristic polynomial (Hessenberg reduction).
+    def charpoly(self, var="x", algorithm=None):
+        """The characteristic polynomial. The algorithm, one of Sage's names,
+        changes nothing.
 
         EXAMPLES::
 
             sage: matrix(GF(7), [[1, 2], [3, 4]]).charpoly()
             x^2 + 2*x + 5
+            sage: matrix(GF(7), [[1, 2], [3, 4]]).charpoly('y', algorithm='df')
+            y^2 + 2*y + 5
+            sage: f = matrix(RR, [[1, 2], [3, 4]]).charpoly(); f, f.parent() is RR['x']
+            (x^2 - 5.00000000000000*x - 2.00000000000000, True)
         """
+        if algorithm not in (None, "hessenberg", "df") and not (
+                algorithm in ("flint", "linbox", "crt") and isinstance(self._base, _ff.IntegerModRing_)):
+            raise ValueError("no algorithm '%s'" % (algorithm,))
         if not self.is_square():
             raise ArithmeticError("charpoly of non-square matrix not defined")
         n = self.nrows()
@@ -4162,7 +4222,7 @@ class FFMatrix:
             # diagonal entry, preserving the rounding of the trace.
             (a, b), (c, d) = self._rows
             trace = a + d
-            return R([d * trace - (b * c + d * d), -trace, self._base.one()])
+            return _own_poly(R([d * trace - (b * c + d * d), -trace, self._base.one()]))
         p = _engine_prime(self._base)
         if p and 0 < n <= _ENGINE_CHARPOLY_MAX_N:
             # in Rust (engine/arith nmod_mat: Krylov or Hessenberg)
@@ -4170,6 +4230,10 @@ class FFMatrix:
             rows = ";".join(",".join(str(int(x)) for x in r) for r in self._rows)
             c = call("nmod_charpoly", m=rows, p=str(p), wire="csv").split(",")
             return R([self._base(int(t)) for t in c])
+        if isinstance(self._base, _ff.IntegerModRing_) and not _field(self._base):
+            # (not every pivot has an inverse)
+            from _sagebrush_lib import linalg
+            return R([self._base(int(t)) for t in linalg.charpoly([[int(x) for x in r] for r in self._rows])])
         h = _hessenberg([list(r) for r in self._rows], self._base)
         # p_k(x) = (x - h_kk) p_{k-1} - sum_i h_ik (prod h_{j+1,j}) p_{i-1}
         x = R.gen()
@@ -4181,7 +4245,7 @@ class FFMatrix:
                 prod = prod * h[i + 1][i]
                 t = t - h[i][k] * prod * p[i]
             p.append(t)
-        return p[n]
+        return _own_poly(p[n])
 
     characteristic_polynomial = charpoly
 
