@@ -1441,7 +1441,7 @@ export const PRINT_CSS = `
   html.tex-print body { background: #fff !important; }
   html.tex-print .tex-page { position: static !important; display: block !important; inset: auto !important; left: 0 !important; background: #fff !important; z-index: auto; }
   html.tex-print .tex-page > :not(.tex-main), html.tex-print .tex-left, html.tex-print .tex-right > :not(.tex-preview), html.tex-print .tex-filemenu { display: none !important; }
-  html.tex-print .tex-main, html.tex-print .tex-right { display: block !important; overflow: visible !important; background: none !important; padding: 0 !important; border: 0 !important; }
+  html.tex-print .tex-page .tex-main, html.tex-print .tex-page .tex-right { display: block !important; overflow: visible !important; background: none !important; padding: 0 !important; border: 0 !important; }
   html.tex-print .tex-page .page { max-width: none !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; zoom: 1 !important; }
   html.tex-print .tex-preview .pc { content-visibility: visible !important; contain-intrinsic-size: none !important; }
   html.tex-print .tex-preview .ch.sync-flash { outline: none !important; }

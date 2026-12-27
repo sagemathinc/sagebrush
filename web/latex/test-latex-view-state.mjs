@@ -68,6 +68,9 @@ try {
   // two .tex files of this browser's workspace
   let t = await open(site);
   check(await until(t, "!!window.sagebrush?.workspace", 60000), "(the workspace)");
+  // (the view last chosen: both, so that both have a place to keep)
+  const views = (v) => t.ev(`(localStorage.setItem("sagebrush-tex-view", ${JSON.stringify(JSON.stringify(v))}), 1)`);
+  await views({ last: "both" });
   const fids = [];
   for (const k of [1, 2]) fids.push(await t.ev(`window.sagebrush.workspace.create("/view${k}.tex", { content: new TextEncoder().encode(${JSON.stringify(DOC(k))}) }).then((e) => e.fid)`));
   await t.close();
@@ -160,6 +163,22 @@ try {
   await sleep(300);
   r = await t.ev(read);
   check(!!held && mine > 0 && Math.abs(r.src - mine) <= 4 && r.group <= 2, `tex: the person scrolled the source before the view chunk came: nothing put back, their place stays (${JSON.stringify({ held: !!held, mine, r })})`);
+  await t.close();
+
+  // the document alone, its source out of sight: the source's place, which can't be seen, stays the one kept, and is there
+  // when the source is shown
+  t = await open(site);
+  await views({ last: "both", [fids[1]]: "pdf" });
+  const src0 = (await keptOf(fids[1])).src;
+  await t.goto(urlOf(fids[1]));
+  check(await until(t, ready), "(the document alone)");
+  await t.ev(`(() => { const r = document.querySelector(".tex-right"); r.scrollTop = 700; r.dispatchEvent(new Event("scroll")); return 1; })()`);
+  await sleep(800);
+  const k3 = await keptOf(fids[1]);
+  await t.ev(`(document.querySelector('.tex-view [data-view="both"]').click(), 1)`);
+  await sleep(500);
+  const top = await t.ev(`(() => { const s = document.querySelector(".tex-src"), l = document.querySelector(".tex-hl").children[${src0?.line}]; return { off: Math.abs(l.offsetTop - s.scrollTop), sel: s.selectionStart }; })()`);
+  check(src0?.line > 10 && JSON.stringify(k3.src) === JSON.stringify(src0) && k3.preview?.anchor > 0 && top.off <= 4 && top.sel === src0.sel, `tex: read as the document alone, the source's place stays kept, and is there when the source is shown (${JSON.stringify({ src0, k3, top })})`);
   await t.close();
 
   // the view chunk unreachable: the editor opens and works as before, nothing put back, no error
