@@ -4111,8 +4111,12 @@ def _packed_power(f, n):
         share = _capacity.poly_share()
         if size * w > (_ENGINE_POLY_DEFAULT_BYTES if share is None else share):
             return None
-    a = _joined(c, w)
-    out, rest = [], [(a ** n, size)]
+    a = q = _joined(c, w)
+    for bit in bin(n)[3:]:
+        q = _long_product(q, q)
+        if bit == "1":
+            q = _long_product(q, a)
+    out, rest = [], [(q, size)]
     while rest:
         q, m = rest.pop()
         if m == 1:
@@ -4131,6 +4135,20 @@ def _packed_power(f, n):
         return Polynomial(f._ring, out)
     from _sagebrush_lib import poly
     return _from_tokens(f._ring, poly.qscale(out, _F(1, L ** n), raw=True))
+
+
+def _long_product(a, b):
+    """The integer a b, by products of at most 2^26 bits: Stop is heard between two of them, never within one."""
+    if a.bit_length() + b.bit_length() <= 1 << 26:
+        return a * b
+    if abs(a) < abs(b):
+        a, b = b, a
+    h = a.bit_length() // 2
+    hi, lo = a >> h, a & ((1 << h) - 1)
+    if a != b:
+        return (_long_product(hi, b) << h) + _long_product(lo, b)
+    x, z, m = _long_product(hi, hi), _long_product(lo, lo), hi + lo
+    return (x << (2 * h)) + ((_long_product(m, m) - x - z) << h) + z
 
 
 def _joined(c, w):

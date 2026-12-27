@@ -1592,8 +1592,8 @@ _ENGINE_POLY_MUL_MAX = 1 << 15
 _ENGINE_POLY_DIV_MAX = 1 << 15
 _ENGINE_POLY_GCD_MAX = 1 << 14
 _ENGINE_POLY_MIN_WORK = 256
-# The bytes of the longest integer that _packed_product makes.
-_PACKED_BYTES = 1 << 26
+# The bytes of the longest integer that _packed_product makes: Stop waits for the end of a product of integers.
+_PACKED_BYTES = 1 << 23
 # SBW1 frame less 100 bytes (header, longest name, p, counts and
 # lengths), split between the two vectors as in bin_ops.rs.
 _ENGINE_RESULTANT_MAX = ((1 << 28) - 100) // 16
@@ -1810,7 +1810,7 @@ def _packed_product(n, u, v):
         return [c % n for c in out]
     k = (len(v) * (n - 1) ** 2).bit_length() // 8 + 1
     if k * (len(u) + len(v)) > _PACKED_BYTES and len(u) > 48:
-        # (more than one integer may hold: in halves)
+        # (in halves)
         h = len(u) // 2
         lo, hi = _packed_product(n, u[:h], v), _packed_product(n, u[h:], v)
         m = len(lo) - h
@@ -5889,6 +5889,16 @@ class Polynomial_ff:
                 if r is not None:
                     return _from_words(self._ring, r[0])
                 return Polynomial_ff(self._ring, _engine_coeffs(B, _engine_poly("mul", p, self._c, b._c)))
+            if self._raw is None and b._raw is None and (len(self._c) < 24 or len(b._c) < 24):
+                n = B._n
+                prod = [0] * (len(self._c) + len(b._c) - 1)
+                bv = [int(y._v) for y in b._c]
+                for i, x in enumerate(self._c):
+                    xv = x._v
+                    if xv:
+                        for j, y in enumerate(bv):
+                            prod[i + j] += xv * y
+                return Polynomial_ff(self._ring, [_elt(B, v % n) for v in prod])
             u, v = ([int(c._v) for c in f._c] if f._raw is None else f._raw for f in (self, b))
             if p and p < 1 << 63:
                 return _from_words(self._ring, _array.array("Q", _packed_product(B._n, u, v)))
