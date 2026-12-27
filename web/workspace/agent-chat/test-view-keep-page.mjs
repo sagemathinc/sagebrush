@@ -205,7 +205,7 @@ try {
   await call("s5", "ok");
   await call("s6", "unknown");
   check((await steps()).join("|") === "6 steps, 1 failed, 1 unknown · 1 min 7 s", "while the turn is at them, a file changed is in the line as well", await steps());
-  await E("a", "s1", { type: "text_delta", message: "m1", revision: 1, text: "So far." }); await settle();
+  await E("a", "s1", { type: "message_revised", message: "m1", revision: 1 }); await E("a", "s1", { type: "text_delta", message: "m1", revision: 1, text: "So far." }); await settle();
   check((await steps()).join("|") === "3 steps, 1 failed · 1 min 6 s|tool:s4|2 steps, 1 unknown · 0.8 s", "once it says more, the file has a row of its own, and the calls after it their own line", await steps());
 
   // ---- what the person opened stays in sight as calls that ran side by side end one by one
@@ -229,7 +229,7 @@ try {
   check((await T2()) === "9 steps open", "a file changed, and two over while the one before them runs: the line, opened", await T2());
   await end("G");
   check((await T2()) === "9 steps open", "…the one before them over: still open", await T2());
-  await E("a", "s2", { type: "text_delta", message: "m2", revision: 1, text: "So far." }); await settle();
+  await E("a", "s2", { type: "message_revised", message: "m2", revision: 1 }); await E("a", "s2", { type: "text_delta", message: "m2", revision: 1, text: "So far." }); await settle();
   check((await T2()) === "5 steps open|tool:F|3 steps open", "…the file's row by itself once it says more: what was open on either side of it still is", await T2());
 
   // ---- the classic page (no next): as before, a redraw draws each row as its default, and an empty chip is drawn

@@ -244,8 +244,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const now = h.next ? nowAtEnd(parts, steps, keys, going, scope) : null;
   if (h.next) foldSteps(parts, steps, going);
   // (its last line stands under a line of steps: that one takes the turn's own space below, so it moves nothing as it comes)
-  if (h.next && /^<details class="(?:steps|tool)\b/.test(parts.at(-1) ?? "")) div.classList.add("step-last");
-  if (h.next && going) div.classList.add("going");
+  if (h.next && /^<details class="(?:steps|tool)\b/.test(parts.at(-1) ?? "")) div.className += " step-last";
+  if (h.next && going) div.className += " going";
   // (a failed or interrupted turn: Retry, which sends the same message again as a new turn below; once retried, said so)
   const failed = turn.outcome === "error" || turn.outcome === "interrupted";
   // (the provider refuses every message: another try is no way on)
