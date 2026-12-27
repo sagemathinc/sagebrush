@@ -372,10 +372,11 @@ export function hostPast(g: PastGlue) {
     if (no) toast(`Couldn't load what that tool gave: ${no}`, 4000);
     return !no;
   }
+  /** what its host found last in a chat's tools: which row each is in */
+  let found = { chat: "", rows: new Map<number, FarHit>() };
   /** For find in this chat: the whole chat, searched by its host. */
   const whole = (): WholeChat | null => {
     const left = () => !!g.thread(state.current)?.entries.some((x) => x.kind === "turn" && Object.values(x.tools).some((t) => t.left));
-    const found = new Map<number, FarHit>();
     const v = shown() ?? (g.part(state.current) || left() ? { chat: state.current } : null);
     if (!v) return null;
     /** The chat at one of its events. */
@@ -399,10 +400,10 @@ export function hostPast(g: PastGlue) {
         if (!Array.isArray(a?.hits)) return null;
         const hits = a.hits.slice(0, 2000).filter((h) => typeof h?.entry === "string" && Number.isSafeInteger(h.seq) && Number.isSafeInteger(h.n) && h.n > 0 && ["text", "summary", "body"].includes(h.field));
         const l = hits.map((h): FarHit => ({ seq: h.seq, entry: h.entry, field: h.field, key: typeof h.key === "string" ? h.key : "", piece: Number.isSafeInteger(h.piece) ? h.piece : 0, n: h.n }));
-        for (const h of l) if (h.field !== "text") found.set(h.seq, h);
+        found = { chat: v.chat, rows: new Map(l.filter((h) => h.field !== "text").map((h) => [h.seq, h])) };
         return { hits: l, more: a.more === true || !!a.reading || !!a.unread || hits.some((h) => h.more === true) };
       },
-      go: async (seq: number) => (await to(seq)) && (await filled(v.chat, seq, found.get(seq))),
+      go: async (seq: number) => (await to(seq)) && (await filled(v.chat, seq, found.chat === v.chat ? found.rows.get(seq) : undefined)),
     };
   };
 
