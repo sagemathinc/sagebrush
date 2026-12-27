@@ -583,7 +583,14 @@ export class HostChats {
     if (!c || p.at === undefined || this.entry(p)) return false;
     c.thread.entries.push({ kind: "user", id: p.id, text: p.text, mode: p.steer && !this.over(p) ? "steer" : "sent", time: p.at, ...(p.held !== undefined ? { waits: true as const } : p.doubt ? { doubt: true as const } : {}) });
     (c.sending ??= new Set()).add(p.id);
+    this.waitLast(c);
     return true;
+  }
+  /** What waits for its host is under all that was said, whenever it was written: it's yet to be. */
+  private waitLast(c: Conv) {
+    if (!c.sending?.size) return;
+    const waits = (x: Thread["entries"][number]) => x.kind === "user" && !!x.waits, l = c.thread.entries, i = l.findIndex(waits);
+    if (i >= 0 && l.slice(i).some((x) => !waits(x))) c.thread.entries = [...l.filter((x) => !waits(x)), ...l.filter(waits)];
   }
   /** …and no longer (if the host has it after all, its event brings it back). */
   private unshow(p: Sent) {
@@ -880,7 +887,8 @@ export class HostChats {
   }
 
   // ---- one event into the conversation's thread
-  private ingest(c: Conv, e: LogEvent) {
+  private ingest(c: Conv, e: LogEvent) { this.read(c, e); this.waitLast(c); }
+  private read(c: Conv, e: LogEvent) {
     c.last = e.seq;
     const t = c.thread, p = e.params;
     const user = (id: unknown) => t.entries.find((x): x is UserEntry => x.kind === "user" && x.id === id);

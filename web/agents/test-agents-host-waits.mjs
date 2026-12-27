@@ -97,7 +97,7 @@ await hostPage("agents-host-waits", { ms: 5 }, async (K) => {
   const old = 30 * 86400000;
   await K.send("Page.navigate", { url: `${K.origin}/favicon.ico` }); await sleep(500);
   // (this tab's own copy gone too, as in a browser opened again)
-  await ev(`(sessionStorage.clear(), localStorage.setItem("sb-host-new-v1", JSON.stringify(JSON.parse(localStorage.getItem("sb-host-new-v1")).map((x) => ({ ...x, at: x.at - ${old}, typed: (x.typed ?? x.at) - ${old}, waits: x.waits && x.waits - ${old}, later: x.later?.map((y) => ({ ...y, at: y.at - ${old} })) })))), true)`);
+  await ev(`(sessionStorage.clear(), localStorage.setItem("sb-host-new-v1", JSON.stringify(JSON.parse(localStorage.getItem("sb-host-new-v1")).map((x) => ({ ...x, at: x.at - ${old}, typed: (x.typed ?? x.at) - ${old}, queue: x.queue?.map((y) => ({ ...y, at: y.at - ${old} })) })))), true)`);
   await K.go(`${K.origin}/agents/?ui=next&home&speed=${300 + ++n}`);
   const list = `[...document.querySelectorAll('#threads .thread[data-thread^="host-"]')].find((x) => /very old/.test(x.innerText))`;
   const kept = await seen(`!!${list}`, 15000);

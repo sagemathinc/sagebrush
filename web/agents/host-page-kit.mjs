@@ -156,6 +156,18 @@ export async function hostPage(name, { ms = 100, chromeArgs = [], /** the page i
         hosts.push(H);
         return H;
       },
+      /** another tab of the same browser: to look at, and to press in */
+      async tab() {
+        const t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json()), ws = new WebSocket(t.webSocketDebuggerUrl), asked = new Map();
+        await new Promise((r) => (ws.onopen = r));
+        let i = 0;
+        ws.onmessage = (e) => { const m = JSON.parse(e.data); if (asked.has(m.id)) (asked.get(m.id)(m.result ?? {}), asked.delete(m.id)); else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
+        const send = (method, params = {}) => new Promise((r) => { asked.set(++i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+        const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+        const seen = async (expr, ms = 10000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(50)) if (await ev(expr).catch(() => false)) return true; return false; };
+        await send("Runtime.enable"); await send("Page.enable");
+        return { send, ev, seen, front: () => send("Page.bringToFront"), async go(url) { await send("Page.navigate", { url }); await sleep(300); await seen(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`); await sleep(300); }, async close() { await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`).catch(() => {}); ws.close(); } };
+      },
       record: (h) => ev(`JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").find((r) => r.id === ${JSON.stringify(h.transport.keys.id)})`),
       /** paired by the far relay, from a link without the host's port */
       async pair(h) {

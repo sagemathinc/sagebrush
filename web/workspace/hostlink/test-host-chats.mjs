@@ -499,9 +499,12 @@ try {
     old.wait(k, "too old", "mwaits2", { held: Date.now() - 90_000_000 }); old.wait(k, "after it", "mwaits3", { held: Date.now() });
     await old.resume(); await new Promise((r) => setTimeout(r, 500));
     ok(old.waitsAs(k, "mwaits2") === "asks" && old.waitsAs(k, "mwaits3") === "asks" && (await its()).length === 1, "one over a day old asks first, and what was written after it doesn't go before it", await its());
+    await H.chats.send(k, { id: "meanwhile", text: "said meanwhile" });
+    await old.catchUp(k); const under = () => old.thread(k).entries.filter((e) => e.kind === "user").map((e) => e.text);
+    ok(await until(() => under().slice(-3).join() === "said meanwhile,too old,after it", 5000), "what waits is under what was said since", under());
     await old.sendAgain(k, "mwaits2");
     ok(await until(() => old.waitsAs(k, "mwaits3") === undefined, 10_000), "…sent by hand: the one after it goes by itself", old.waitsAs(k, "mwaits3"));
-    ok((await its()).join() === "for later,too old,after it", "…and both are there, in order", await its());
+    ok((await its()).join() === "for later,said meanwhile,too old,after it", "…and both are there, in order", await its());
   }
 } finally {
   clearInterval(pump);

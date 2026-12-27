@@ -79,8 +79,8 @@ type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Mode
  *  lost on the way) the host makes it once; `sent`: its first message as last tried, with its id; `named`: by the person;
  *  `made`: its chat there, once the host has made it (it refused what was chosen, or its answer was lost): still this one
  *  until it's written in */
-type Later = { id: string; text: string; at: number };
-type Draft = { host: string; thread: Thread; choice: Choice; making: boolean; key: string; named?: boolean; sent?: { id: string; text: string }; /** its first message (`sent`) waits for its host, which was offline: since when */ waits?: number; /** …and those written after it, which go after it, in order */ later?: Later[]; made?: string; /** when it was last typed in, or begun */ typed?: number; /** the project it was begun in and whatever else the person said (projects.ts), given with its first message */ tags?: string[]; handle?: string };
+type Waits = { id: string; text: string; at: number };
+type Draft = { host: string; thread: Thread; choice: Choice; making: boolean; key: string; named?: boolean; sent?: { id: string; text: string }; /** what waits for its host, in the order it was written: each till it goes itself, or is taken back */ queue?: Waits[]; /** the one that goes now, no longer among them; `waited`: it was */ going?: Waits & { waited: boolean }; made?: string; /** when it was last typed in, or begun */ typed?: number; /** the project it was begun in and whatever else the person said (projects.ts), given with its first message */ tags?: string[]; handle?: string };
 
 const live = new Map<string, Live>();
 const drafts = new Map<string, Draft>();
@@ -133,13 +133,15 @@ const attaching = new Map<string, number>();
  *  open beside them (what the person typed in the box is the composer's to keep, and in a file the pane's); and in the
  *  storage all tabs share, with this page's name, so one with words in it outlives its tab (takeLeft). `all`: those being
  *  made too, as the page goes. */
-/** What waits in a new chat, as it's kept. (While its first message is being sent, that one is held as any sent one is
- *  (hold): those after it are kept as what waits.) */
-const waiting = (d: Draft) => { const [next, ...later] = d.later ?? []; return d.making && next ? { sent: { id: next.id, text: next.text }, waits: next.at, later } : { sent: d.sent, waits: d.waits, later: d.later }; };
+/** What waits in a new chat, as it's kept. One on its way is still among them, so none is lost if the browser dies then (it
+ *  has its id, and runs once); as the page goes (`all`) it's in the box instead (keepSent). */
+const waiting = (d: Draft, all: boolean): Waits[] | undefined => { const { waited: _, ...g } = d.going ?? { waited: false }; return !all && "id" in g && g.text.length <= WAITS_MAX ? [g as Waits, ...(d.queue ?? [])] : d.queue; };
+/** the longest message that waits in a new chat */
+const WAITS_MAX = 16384;
 function keepDrafts(all = false) {
   if (!begun || over) return; // (not put back yet; or a later page has them)
   const at = Date.now(), was = readNew(), whose = new Map(was.map((x) => [x.id, x.page]));
-  const l = [...drafts.values()].filter((d) => !(claimed.has(d.thread.id) && (whose.get(d.thread.id) ?? page) !== page) && (all || !!d.later?.length || (!d.making && (!d.thread.entries.length || d.waits !== undefined)))).map((d) => ({ id: d.thread.id, host: d.host, key: d.key, choice: d.choice, ...waiting(d), made: d.made, tags: d.tags, handle: d.handle, artifacts: d.thread.artifacts, closed: d.thread.closed, ...(d.named ? { title: d.thread.title } : {}), page, at, typed: (d.typed = Math.max(d.typed ?? 0, typedAt(d.thread.id)) || begunAt(d.thread.id)) }));
+  const l = [...drafts.values()].filter((d) => !(claimed.has(d.thread.id) && (whose.get(d.thread.id) ?? page) !== page) && (all || !!d.queue?.length || !!d.going?.waited || (!d.making && !d.thread.entries.length))).map((d) => ({ id: d.thread.id, host: d.host, key: d.key, choice: d.choice, sent: d.sent, queue: waiting(d, all), made: d.made, tags: d.tags, handle: d.handle, artifacts: d.thread.artifacts, closed: d.thread.closed, ...(d.named ? { title: d.thread.title } : {}), page, at, typed: (d.typed = Math.max(d.typed ?? 0, typedAt(d.thread.id)) || begunAt(d.thread.id)) }));
   holdNew(l.length > 0);
   // (none of a host forgotten or paired anew in another tab, which this one may not have heard of yet)
   const paired = new Map(hostRecords().map((r) => [r.id, r.paired])), mine = l.filter((d) => paired.has(d.host) && paired.get(d.host) === live.get(d.host)?.record.paired), ids = new Set(l.map((d) => d.id));
@@ -155,7 +157,7 @@ function keepDrafts(all = false) {
  *  and 256 KiB at most, as stored; of the others who has them and whose they are (`only`), so their words go with their
  *  host, and are back in a new chat once their page is closed (takeLeft). One without words is let go of then, or after
  *  NEW_DAYS. */
-type Kept = { id: string; host: string; page: string; at: number; typed?: number; only?: true; alone?: true; sent?: { id: string; text: string }; waits?: number; later?: Later[] };
+type Kept = { id: string; host: string; page: string; at: number; typed?: number; only?: true; alone?: true; sent?: { id: string; text: string }; queue?: Waits[] };
 const NEW_MAX = 50, NEW_BYTES = 256 * 1024, NEW_DAYS = 7, begunAt = (id: string) => parseInt(id.split("-")[1], 36) || 0;
 const readNew = (): Kept[] => { const v = readJson<Kept[]>(HOST_NEW, []); return Array.isArray(v) ? v.filter((x) => [x?.id, x?.host, x?.page].every((s) => typeof s === "string")) : []; };
 /** those this page wrote there as its own: with another's name since, they're that one's */
@@ -167,12 +169,12 @@ const unsure = new Map<string, Kept>();
 /** False: the storage took nothing. */
 function writeNew(l: Kept[]): boolean {
   const worded = wordsKept(), bytes = (s: string) => new TextEncoder().encode(s).length;
-  const all = l.map((x) => ({ x, words: x.waits !== undefined || worded(x.id), typed: x.typed ?? (begunAt(x.id) || x.at) })).sort((a, b) => +b.words - +a.words || b.typed - a.typed)
+  const all = l.map((x) => ({ x, words: !!x.queue?.length || worded(x.id), typed: x.typed ?? (begunAt(x.id) || x.at) })).sort((a, b) => +b.words - +a.words || b.typed - a.typed)
     .map(({ x, typed, words }) => { const s = JSON.stringify({ id: x.id, host: x.host, page: x.page, at: x.at, typed, only: true }); return { x, s, words, n: bytes(s) + 1 }; });
   let room = NEW_BYTES - 2 - all.reduce((n, e) => n + e.n, 0), full = 0;
   for (const e of all) {
     // (messages that wait are kept in full, whatever else there is no room for: nothing else has their words)
-    if (e.x.waits !== undefined && !e.x.only) { room += e.n; e.s = JSON.stringify(e.x); continue; }
+    if (e.x.queue?.length && !e.x.only) { room += e.n; e.s = JSON.stringify(e.x); continue; }
     if (e.x.only || full >= NEW_MAX) continue;
     const s = JSON.stringify(e.x), more = bytes(s) + 1 - e.n;
     if (more > room) continue;
@@ -188,10 +190,10 @@ function restore(k: any): boolean {
   restored.add(k.id);
   const named = typeof k.title === "string";
   drafts.set(k.id, { host: k.host, key: k.key, thread: { ...newThread(k.id, named ? k.title : "New chat"), artifacts: k.artifacts, closed: k.closed }, choice: k.choice, making: false, named, ...(typeof k.typed === "number" ? { typed: k.typed } : {}), ...(typeof k.made === "string" ? { made: k.made } : {}), ...(Array.isArray(k.tags) ? { tags: k.tags.filter((t: unknown) => typeof t === "string") } : {}), ...(typeof k.handle === "string" ? { handle: k.handle } : {}), ...(typeof k.sent?.id === "string" && typeof k.sent.text === "string" ? { sent: k.sent } : {}) });
-  if (typeof k.waits === "number" && typeof k.sent?.text === "string") {
+  if (Array.isArray(k.queue)) {
     const d = drafts.get(k.id)!;
-    if (Array.isArray(k.later)) d.later = k.later.filter((x: any) => typeof x?.id === "string" && typeof x.text === "string" && typeof x.at === "number");
-    waitFirst(d, k.sent.text, k.waits);
+    d.queue = k.queue.filter((x: any) => typeof x?.id === "string" && typeof x.text === "string" && typeof x.at === "number");
+    if (d.queue!.length) showWaiting(d);
   }
   return true;
 }
@@ -245,7 +247,7 @@ async function takeLeft(again = 0) {
       else if (k?.page === x.page) mine.push(x.only ? k : !x.sent && (k.sent?.text.length ?? 0) > 16384 ? { ...x, sent: k.sent } : x);
       // (with words in it, it's the person's however old it is; where there was no room for its choices, with those a new
       //  chat has now)
-      else if (x.waits !== undefined || worded(x.id)) mine.push(x.only ? { ...x, key: x.id, choice: choiceOn(x.host), artifacts: [] } as Kept : x);
+      else if (x.queue?.length || worded(x.id)) mine.push(x.only ? { ...x, key: x.id, choice: choiceOn(x.host), artifacts: [] } as Kept : x);
       else if (x.only || x.at < now - NEW_DAYS * 86_400_000) old.push(x.id);
     }
     const typed = (x: Kept) => x.typed ?? begunAt(x.id), took = new Set(mine.sort((a, b) => typed(a) - typed(b)).filter(restore).map((x) => x.id));
@@ -266,7 +268,7 @@ async function takeLeft(again = 0) {
 }
 /** Another page has one of these now (two that opened at once, or this one was asleep for long): it's that one's. */
 function yielded() {
-  const whose = new Map(readNew().map((x) => [x.id, x.page])), lost = [...drafts].filter(([id, d]) => claimed.has(id) && (whose.get(id) ?? page) !== page && !d.making && (!d.thread.entries.length || d.waits !== undefined)).map(([id]) => id);
+  const whose = new Map(readNew().map((x) => [x.id, x.page])), lost = [...drafts].filter(([id, d]) => claimed.has(id) && (whose.get(id) ?? page) !== page && !d.making && (!d.thread.entries.length || !!d.queue?.length)).map(([id]) => id);
   if (!lost.length || over) return;
   for (const id of lost) { drafts.delete(id); claimed.delete(id); restored.delete(id); }
   keepDrafts();
@@ -857,6 +859,8 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
   // (nor to one known to be offline: it waits in the chat)
   if (stateOf(l) === "off" && l.link.down && !updatesOf(l.link).holds() && waitFor(l, id, text)) return true;
   if (!l.link.client || updatesOf(l.link).holds() || (!d && (l.chats.telling(id) || l.chats.comingBack(id) || (l.chats.waitsForAnswer(id) && (l.catching || l.gen !== l.link.gen || loads.has(id)))))) { void once(l, id, text, mode); return false; }
+  // (one written while its host was away, and about to go: this one goes after it)
+  if (d && goesItself(d) && waitFor(l, id, text)) { goFirst(l); return true; }
   if (d) { void first(d, text); return true; }
   // (looked at only far back till now: it's begun to be loaded, with this in it)
   const far = past.blank(id);
@@ -954,10 +958,9 @@ function waitFor(l: Live, id: string, text: string): boolean {
   const d = drafts.get(id);
   if (d) {
     // (one as long as that isn't kept with the new chats: writeNew)
-    if (d.making || text.length > 16384) return false;
-    if (d.waits === undefined) waitFirst(d, text, Date.now());
-    else { (d.later ??= []).push({ id: newId(), text, at: Date.now() }); showWaiting(d); }
-    keepDrafts();
+    if (d.making || text.length > WAITS_MAX) return false;
+    (d.queue ??= []).push({ id: idIn(d, text), text, at: Date.now() });
+    showWaiting(d); keepDrafts();
   } else {
     const mid = l.chats.idFor(id, text), held = Date.now(), no = l.chats.wait(id, text, mid, { held, mark: ++sends, context: besideOf(l, l.chats.thread(id)) });
     if (no !== null) { toast(`Not sent: ${no}`, 6000); return false; }
@@ -969,48 +972,40 @@ function waitFor(l: Live, id: string, text: string): boolean {
   return true;
 }
 const newId = () => `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
-/** …a new chat's first one. */
-function waitFirst(d: Draft, text: string, since: number) {
-  if (d.sent?.text !== text) d.sent = { id: newId(), text };
-  d.waits = since; d.making = false;
-  if (!d.named) d.thread.title = titleFrom(text).title;
-  showWaiting(d);
-}
-/** What waits, as it's shown: the first, unless it's being sent (its own line is there then), and those after it. */
+/** The id a message in a new chat goes with: the one it had, if it's the last one tried there (its host may have it). */
+const idIn = (d: Draft, text: string) => (d.sent?.text === text && !d.queue?.some((x) => x.id === d.sent!.id) ? d.sent.id : newId());
+const asksNow = (x: Waits) => Date.now() - x.at > HELD_ASKS_MS;
+/** Whether the first that waits goes by itself. */
+const goesItself = (d: Draft) => !!d.queue?.length && !asksNow(d.queue[0]);
+/** A new chat as it's shown: the message that goes, then those that wait; named by the first of them. */
 function showWaiting(d: Draft) {
-  const one = (x: Later): UserEntry => ({ kind: "user", id: x.id, text: x.text, mode: "sent", time: x.at, waits: true });
-  d.thread.entries = [...(d.waits !== undefined ? [one({ ...d.sent!, at: d.waits })] : []), ...(d.later ?? []).map(one)];
+  const one = (x: Waits, waits: boolean): UserEntry => ({ kind: "user", id: x.id, text: x.text, mode: "sent", time: x.at, ...(waits ? { waits: true as const } : {}) });
+  d.thread.entries = [...(d.going ? [one(d.going, false)] : []), ...(d.queue ?? []).map((x) => one(x, true))];
+  const called = (d.going ?? d.queue?.[0])?.text;
+  if (!d.named) d.thread.title = called === undefined ? "New chat" : titleFrom(called).title;
 }
-/** One of them isn't to be sent after all: the next is the first then. */
+/** One of them isn't to be sent after all: its words are in the box, and those after it no longer wait for it. */
 function dontWait(id: string, d: Draft, mid: string) {
-  const i = d.later?.findIndex((x) => x.id === mid) ?? -1;
-  let text: string;
-  if (i >= 0) { text = d.later!.splice(i, 1)[0].text; showWaiting(d); }
-  else if (d.waits === undefined || d.sent?.id !== mid) return;
-  else { text = endWait(d); const next = d.later?.shift(); if (next) { d.sent = { id: next.id, text: next.text }; waitFirst(d, next.text, next.at); } }
-  keepDrafts(); renderAll(); back(id, text, ++sends);
+  const i = d.queue?.findIndex((x) => x.id === mid) ?? -1;
+  if (i < 0) return;
+  const [x] = d.queue!.splice(i, 1);
+  if (!d.making) d.sent = { id: x.id, text: x.text };
+  showWaiting(d); back(id, x.text, ++sends); keepDrafts(); renderAll();
+  const l = live.get(d.host);
+  if (l) goFirst(l);
 }
-/** One that asked is sent: before those that ask still. */
+/** One that asked is sent, at the person's word; the others wait on, each as it did. */
 function sendWaiting(d: Draft, mid: string) {
-  if (d.waits === undefined || d.making) return;
-  const i = d.later?.findIndex((x) => x.id === mid) ?? -1;
-  if (i >= 0) { const [x] = d.later!.splice(i, 1); d.later!.unshift({ ...d.sent!, at: d.waits }); d.sent = { id: x.id, text: x.text }; d.waits = x.at; }
-  else if (d.sent?.id !== mid) return;
-  const since = d.waits;
-  void first(d, endWait(d), since);
+  const i = d.queue?.findIndex((x) => x.id === mid) ?? -1;
+  if (d.making || i < 0) return;
+  void first(d, d.queue![i].text, d.queue!.splice(i, 1)[0]);
 }
-/** …which doesn't wait any more: it goes now, or its words are in the box again. */
-function endWait(d: Draft): string {
-  delete d.waits; showWaiting(d);
-  if (!d.named) d.thread.title = "New chat";
-  return d.sent!.text;
-}
-/** The host is back: the new chats that wait for it are made there, but for one that has waited so long that it asks. */
+/** The host is back: the new chats with messages for it are made there, but where the first has waited so long that it asks. */
 function goFirst(l: Live) {
   if (!l.link.client || updatesOf(l.link).holds()) return;
-  for (const d of [...drafts.values()]) if (live.get(d.host) === l && d.waits !== undefined && !d.making && Date.now() - d.waits <= HELD_ASKS_MS) { const since = d.waits; void first(d, endWait(d), since); }
+  for (const d of [...drafts.values()]) if (live.get(d.host) === l && !d.making && goesItself(d)) { const x = d.queue!.shift()!; void first(d, x.text, x); }
   // (one that asks can be sent now: its Send is there)
-  if (up && drafts.get(state.current)?.waits !== undefined) renderThread();
+  if (up && drafts.get(state.current)?.queue?.length) renderThread();
 }
 /** the messages sent, in order; and those that came back to a chat's box, at its start, by that order */
 let sends = 0;
@@ -1102,24 +1097,38 @@ function restoreSent(waiting = false) {
 /** What became of any in another tab: so it is here. */
 function hearSent() { for (const l of live.values()) l.chats.hear(); }
 
-/** A new chat's first message: the chat made on its host, with its agent, model and thinking level, then the message. */
-async function first(d: Draft, text: string, /** it waited for its host, since then */ since?: number) {
-  const l = live.get(d.host)!, t = d.thread, was = t.id;
+/** A new chat's first message: the chat made on its host, with its agent, model and thinking level, then the message. Those
+ *  that wait there (`queue`) are left as they are, and wait in the chat once it's made. */
+async function first(d: Draft, text: string, /** it was one of those */ waited?: Waits) {
+  const l = live.get(d.host)!, t = d.thread, was = t.id, mid = waited?.id ?? idIn(d, text);
   d.making = true;
-  if (d.sent?.text !== text) d.sent = { id: newId(), text };
-  t.entries.unshift({ kind: "user", id: d.sent.id, text, mode: "sent", time: Date.now() });
-  if (!d.named) t.title = titleFrom(text).title;
-  const at = ++sends, free = hold(was, text, d.sent.id), context = besideOf(l, t);
+  d.sent = { id: mid, text };
+  d.going = { id: mid, text, at: waited?.at ?? Date.now(), waited: !!waited };
+  showWaiting(d);
+  const at = ++sends, free = hold(was, text, mid), context = besideOf(l, t);
   came.delete(was);
-  // (those that waited behind it come back with it, in order)
-  const allBack = () => { back(was, text, at); for (const x of d.later?.splice(0) ?? []) back(was, x.text, ++sends); };
-  const undo = (why: string | null) => { d.making = false; t.entries = []; if (!d.named) t.title = "New chat"; if (state.current === was) renderAll(); allBack(); keepDrafts(); if (why && updatesOf(l.link).holds()) void once(l, was, text, "sent"); else if (why) toast(`Not sent: ${why}`, 6000); };
+  if (waited || d.queue?.length) keepDrafts();
+  if (waited && state.current === was) renderAll();
+  // (this chat is no more: all its words are shown)
+  const lost = () => { back(was, text, at); for (const x of d.queue?.splice(0) ?? []) back(was, x.text, ++sends); };
+  const stay = () => { d.making = false; delete d.going; };
+  const undo = (why: string | null) => {
+    stay(); back(was, text, at);
+    // (one that waited came back: those that were to go after it by themselves don't go without it)
+    if (waited) while (goesItself(d)) back(was, d.queue!.shift()!.text, ++sends);
+    showWaiting(d);
+    if (state.current === was) renderAll();
+    keepDrafts();
+    if (why && updatesOf(l.link).holds()) void once(l, was, text, "sent"); else if (why) toast(`Not sent: ${why}`, 6000);
+    goFirst(l);
+  };
   try {
-    const lost = allBack;
     const no = await l.chats.unsettled(was);
     if (no !== null) return drafts.get(was) === d ? undo(no) : lost();
-    if (!(await ensure(l, since !== undefined))) {
-      if (drafts.get(was) !== d) lost(); else if (since === undefined) undo(null); else { waitFirst(d, text, since); keepDrafts(); redraw(); }
+    if (!(await ensure(l, !!waited))) {
+      if (drafts.get(was) !== d) lost(); else if (!waited) undo(null);
+      // (it waits on, where it was among them)
+      else { stay(); d.queue = [...(d.queue ?? []), waited].sort((a, b) => a.at - b.at); showWaiting(d); keepDrafts(); redraw(); if (state.current === was) renderThread(); }
       return;
     }
     // (one with a mode kept: made on the agent it's kept for, in that mode, and then given its own, so the host does as for
@@ -1154,9 +1163,9 @@ async function first(d: Draft, text: string, /** it waited for its host, since t
     looked.add(made.id);
     await l.chats.open(made.id);
     if (drafts.get(was) !== d) return lost();
-    const sent = l.chats.send(made.id, text, { id: d.sent.id, mark: at, context });
+    const sent = l.chats.send(made.id, text, { id: mid, mark: at, context });
     // (those written after it wait in the chat now, as in any other: each goes after the one before it)
-    const later = d.later?.splice(0) ?? [];
+    const later = d.queue?.splice(0) ?? [];
     for (const x of later) { l.chats.wait(made.id, x.text, x.id, { held: x.at, mark: ++sends }); known.add(x.id); keepHeld({ host: l.record.id, chat: made.id, id: x.id, text: x.text, held: x.at }); }
     // (what was typed for the next message while it was made is the chat's)
     const typed = unsentIn(was);
@@ -1520,12 +1529,11 @@ const hostAgents: import("./state").HostAgents = {
     const d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
     if (!l) return undefined;
     if (d) {
-      if (d.waits === undefined) return undefined;
       // (one that asks holds back those after it: they ask too)
-      const all = [{ id: d.sent!.id, at: d.waits }, ...(d.later ?? [])], i = all.findIndex((x) => x.id === mid);
+      const all = d.queue ?? [], i = all.findIndex((x) => x.id === mid);
       if (i < 0) return undefined;
-      const asks = all.slice(0, i + 1).some((x) => Date.now() - x.at > HELD_ASKS_MS);
-      return { host: l.record.name, asks, dont: () => dontWait(id, d, mid), ...(asks && l.link.client ? { send: () => sendWaiting(d, mid) } : {}) };
+      const asks = all.slice(0, i + 1).some(asksNow);
+      return { host: l.record.name, asks, dont: () => dontWait(id, d, mid), ...(asks && l.link.client && !d.making ? { send: () => sendWaiting(d, mid) } : {}) };
     }
     const how = l.chats.waitsAs(id, mid);
     return how && { host: l.record.name, asks: how === "asks", dont: () => void takeBack(l, id, mid), ...(how === "asks" && l.link.client ? { send: () => void sendAgain(l, id, mid) } : {}) };
