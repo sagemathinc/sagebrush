@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { scrubCredentials } from "../secrets.ts";
 import { contextOf, linesOf, maskAll, withoutThinking } from "./context.ts";
-import { asSeen, type Event, eventOf, line, LIMITS, type Program, refOf } from "./format.ts";
+import { asSeen, type Event, eventOf, line, LIMITS, numbered, plainName, type Program, refOf } from "./format.ts";
 import { AgentFile } from "./write.ts";
 
 export type Make = {
@@ -52,9 +52,9 @@ export function make(j: Make): Made {
     const forms = (n: string) => [...new Set([n, n.replace(/[<>\\&]/g, "\\$&"), n.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")])];
     const place = (n: string) => {
       if (!given.has(n)) {
-        const p = join(j.attachments, n), size = statSync(p).size, name = `files/${n.replace(/[^\p{L}\p{N}._ -]+/gu, "-").replace(/^[.\-~ ]+|[ .]+$/g, "").slice(-120) || "file"}`;
-        let to: string | null = name;
-        for (let i = 2; [...given.values()].includes(to); i++) to = name.replace(/(\.[^.]*)?$/, `-${i}$1`);
+        const p = join(j.attachments, n), size = statSync(p).size, name = plainName(n);
+        let to: string | null = `files/${name}`;
+        for (let i = 2; [...given.values()].includes(to); i++) to = `files/${numbered(name, i)}`;
         if (bytes + size > FILES) to = null; else try { f.add(to, readFileSync(p)); bytes += size; } catch { to = null; }
         if (!to) lost++;
         given.set(n, to);

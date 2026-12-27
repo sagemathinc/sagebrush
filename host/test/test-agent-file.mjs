@@ -4,7 +4,7 @@
 // any point of an import has all of it or nothing, and a long chat doesn't hold it up.
 //   bun host/test/test-agent-file.mjs
 // ci: checks.1 order=100 runner=bun
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { open } from "../../web/zip/read.ts";
@@ -89,7 +89,7 @@ try {
   const fz = await out(F);
   ok(/1 attached file: not there any more/.test(fz.r.out) && fz.z["files/report.pdf"]?.toString() === "REPORT", "a file attached that isn't there any more: said", fz.r.out);
   await cli(home, "import", fz.f, "--mine", "--copy"); const G = newest("Files"), said = evs(G).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join("");
-  ok(said.includes(`${att}/${G.slice(0, 6)}-report.pdf`) && !JSON.stringify(evs(G)).includes("agentfile:") && existsSync(join(att, `${G.slice(0, 6)}-report.pdf`)), "one that an answer names too is found from there as well", said);
+  ok(said.includes(`${att}/report (2).pdf`) && !JSON.stringify(evs(G)).includes("agentfile:") && existsSync(join(att, "report (2).pdf")) && !list(att).some((f) => f.startsWith(".")), "one that an answer names too is found from there as well", said);
 
   writeFileSync(join(att, "report"), "DIFFERENT");
   const prefix = H.chats.create("claude", "Missing attachment").id;
@@ -102,7 +102,17 @@ try {
   const archive = await out(quoted);
   await cli(home, "import", archive.f, "--mine", "--copy");
   const copy = newest("Quoted path"), message = evs(copy).find((e) => e.method === "chat.message");
-  ok(message.params.text === `Read '${att}/${copy.slice(0, 6)}-report.pdf'`, "single quotes around an attachment survive a round trip with the new path", message.params.text);
+  ok(message.params.text === `Read '${att}/report (3).pdf'`, "single quotes around an attachment survive a round trip with the new path", message.params.text);
+
+  writeFileSync(join(att, "it's.txt"), "ITS"); writeFileSync(join(att, "naïve 図 (final).png"), "PNG");
+  const plainly = H.chats.create("claude", "Plain names").id;
+  await say(plainly, `See ![](<${att}/naïve 図 (final).png>)`); await say(plainly, `Read \`${att}/it's.txt\``);
+  const names = await out(plainly), shownOf = await cli(home, "import", names.f);
+  ok(names.z["files/it's.txt"]?.toString() === "ITS" && names.z["files/naïve 図 (final).png"] && /last +Read it's\.txt/.test(shownOf.out) && !shownOf.out.includes("agentfile:"), "a file goes out under its own name, and what's shown of the file says that name", [Object.keys(names.z), shownOf.out]);
+  await cli(home, "import", names.f, "--mine", "--copy"); const texts = evs(newest("Plain names")).filter((e) => e.method === "chat.message").map((e) => e.params.text);
+  ok(texts[0] === `See ![](<${att}/naïve 図 (final) (2).png>)` && texts[1] === `Read \`${att}/it's (2).txt\`` && readFileSync(join(att, "it's (2).txt"), "utf8") === "ITS" && readFileSync(join(att, "it's.txt"), "utf8") === "ITS", "…and arrives as \"it's (2).txt\" where there's one of that name", texts);
+  await cli(home, "import", craft("Bare address", [msg("p1", "See ![](agentfile:files/a%20b.png)")], { parts: { "files/a b.png": "PNG" } }), "--mine", "--copy");
+  ok(evs(newest("Bare address"))[0].params.text === `See ![](<${att}/a b.png>)`, "…an address with a space in it still an address", evs(newest("Bare address"))[0].params.text);
 
   // ================= whole, or refused
   const good = [msg("p1", "One"), msg("p2", "Two")], bad = async (what, f, re) => { const before = H.chats.list().length, x = [await cli(home, "import", f), await cli(home, "import", f, "--mine", "--copy")]; ok(x.every((r) => r.code === 1 && re.test(r.err)) && H.chats.list().length === before && list(join(dir, "incoming")).every((s) => s.startsWith("brief-")), `${what}: refused, also only to look at`, x); };
@@ -118,21 +128,22 @@ try {
 
   // ================= a host that stops in the middle
   const src = craft("Crash", [msg("p1", "See ![](agentfile:files/a.png)"), ...answer("t1", ["p1"], "Yes, I SAW IT")], { name: "wombat", parts: { "files/a.png": "PNG" } });
-  const shot = (to) => cpSync(home, to, { recursive: true, filter: (p) => p !== to && !lstatSync(p).isSocket() }), homes = [tempHome("sbaf1-"), tempHome("sbaf2-")], adopt = H.chats.adopt;
+  // (a copy's files are each its own: the two names of the one that comes are made one file again)
+  const shot = (to) => { cpSync(home, to, { recursive: true, filter: (p) => p !== to && !lstatSync(p).isSocket() }); const s = list(at(to).att).find((f) => /^\.[a-z2-7]{16}-0$/.test(f)); if (s) { rmSync(join(at(to).att, "a.png")); linkSync(join(at(to).att, s), join(at(to).att, "a.png")); } }, homes = [tempHome("sbaf1-"), tempHome("sbaf2-")], adopt = H.chats.adopt;
   H.chats.adopt = function (...a) { shot(homes[0]); adopt.apply(this, a); shot(homes[1]); };
   const cr = await cli(home, "import", src, "--mine", "--copy", "--name", "numbat"); delete H.chats.adopt;
   ok(cr.code === 0 && H.messages.handleOf(newest("Crash")) === "numbat", "(taken in here, two copies of the host's folder made on the way)", cr);
   const [h0, h1] = homes, before = newest("Crash");
   { const h = start(h0);
     try {
-      ok(!newest("Crash", h) && !list(at(h0).att).some((f) => f.startsWith(before.slice(0, 6))) && !list(join(at(h0).dir, "incoming")).some((f) => f.includes(before)), "stopped just before the chat was there: nothing of it is left", [list(at(h0).att), list(join(at(h0).dir, "incoming"))]);
+      ok(!newest("Crash", h) && !list(at(h0).att).some((f) => f === "a.png" || f.startsWith(".")) && !list(join(at(h0).dir, "incoming")).some((f) => f.includes(before)), "stopped just before the chat was there: nothing of it is left", [list(at(h0).att), list(join(at(h0).dir, "incoming"))]);
       const again = await cli(h0, "import", src, "--mine", "--copy", "--name", "numbat");
       ok(again.code === 0 && h.messages.handleOf(newest("Crash", h)) === "numbat", "…and it can be taken in again, under that name", again);
     } finally { h.stop(); } }
   { const h = start(h1);
     try {
       const c = newest("Crash", h);
-      ok(!!c && h.messages.handleOf(c) === "numbat" && evs(c, h).some((e) => e.method === "chat.notice" && /came from a Sagebrush host/.test(e.params.text)) && existsSync(join(at(h1).att, `${c.slice(0, 6)}-a.png`)), "stopped just after: it's whole, with its name, its files and where it came from", c && evs(c, h).at(-1));
+      ok(!!c && h.messages.handleOf(c) === "numbat" && evs(c, h).some((e) => e.method === "chat.notice" && /came from a Sagebrush host/.test(e.params.text)) && existsSync(join(at(h1).att, "a.png")) && !list(at(h1).att).some((f) => f.startsWith(".")), "stopped just after: it's whole, with its name, its files and where it came from", c && evs(c, h).at(-1));
       await say(c, "hi", h);
       ok(/you are a copy of @wombat/.test(told()) && told().includes("You are now @numbat on") && told().includes("I SAW IT"), "…and its agent is told what it is and what it knew", told());
     } finally { h.stop(); } }
@@ -141,7 +152,7 @@ try {
   const removed = () => list(join(dir, "chats", ".removed")).length, r0 = removed(), chats = H.chats.list().length;
   const block = async (f) => { const p = cli(home, "import", f, "--mine", "--copy"); let id; await until(() => (id = list(join(dir, "incoming")).find((x) => /^[a-z2-7]{16}$/.test(x))), 10_000, 1); mkdirSync(join(dir, "incoming", `brief-${id}.json`, "x"), { recursive: true }); return [await p, id]; };
   const nb = craft("No brief", [msg("p1", "One"), ...answer("t1", ["p1"], "Yes")], { parts: { "files/b.png": "PNG" } }), [b1, id] = await block(nb);
-  ok(b1.code === 1 && H.chats.list().length === chats && removed() === r0 && !list(join(dir, "incoming")).includes(id) && !list(att).some((f) => f.startsWith(id.slice(0, 6))), "what its agent is to be told can't be kept: not taken in, and nothing is left, nor among the removed", [b1, removed() - r0, list(join(dir, "incoming"))]);
+  ok(b1.code === 1 && H.chats.list().length === chats && removed() === r0 && !list(join(dir, "incoming")).includes(id) && !list(att).some((f) => f === "b.png" || f.startsWith(".")), "what its agent is to be told can't be kept: not taken in, and nothing is left, nor among the removed", [b1, removed() - r0, list(join(dir, "incoming"))]);
   const b2 = await cli(home, "import", nb, "--mine", "--copy");
   ok(b2.code === 0 && !!newest("No brief"), "…and it can be tried again", b2);
   const mdir = join(dir, "messages"), modes = [mdir, ...list(mdir).map((f) => join(mdir, f))].map((p) => [p, lstatSync(p).mode & 0o777]); chmodSync(mdir, 0o500);

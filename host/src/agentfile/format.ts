@@ -39,6 +39,17 @@ const OPT_RE = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,63}$/;
 /** A name a file may have: what a zip may have (web/zip/read.ts), and no hidden file or folder (a .git or .claude would be
  *  read by programs as settings), nothing a command could take for an option, no part too long for a disk. */
 export const fileName = (n: string) => n.startsWith("files/") && n.length <= 1000 && n.split("/").slice(1).every((s) => !!s && !/^[.\-~ ]|[ .]$|[\u0000-\u001f\u007f\\:*?"<>|]/.test(s) && new TextEncoder().encode(s).length <= 200);
+/** A file's own name as one a person knows it by, as far as a zip, a disk and an address in Markdown can have it. */
+export function plainName(name: string): string {
+  const n = name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, "").replace(/[\\/:*?"<>|`&]+/g, "-").replace(/^[.\-~ ]+|[ .]+$/g, "") || "file";
+  const long = (s: string) => new TextEncoder().encode(s).length > 180, ext = /[^.]\.([^. ]{1,11})$/.exec(n)?.[1];
+  if (!long(n)) return n;
+  const end = ext ? `.${ext}` : "", stem = [...(end ? n.slice(0, -end.length) : n)];
+  while (long(stem.join("") + end)) stem.pop();
+  return stem.join("").replace(/[ .]+$/, "") + end;
+}
+/** The same name for another file: "it's.txt", "it's (2).txt". */
+export const numbered = (name: string, i: number) => (i < 2 ? name : name.replace(/(?<=.)(\.[^.]*)?$/, ` (${i})$1`));
 export const known = (n: string) => ["manifest.json", "log.jsonl", "context/claude.jsonl", "context/codex.jsonl", "transcript.md"].includes(n) || fileName(n);
 
 export function checkManifest(x: any): Manifest {

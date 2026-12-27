@@ -7,7 +7,7 @@
 //     free one after it, or, where it had none, one of its title.
 //   - Its agent is told with its first message what it is now, and where: brief(), as a clone is told (clones/clones.ts).
 import { randomUUID } from "node:crypto";
-import { constants, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { constants, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { copyFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -57,12 +57,18 @@ export function openImport(o: {
   const briefOf = (chat: string) => join(root, `brief-${chat}.json`);
   const read = (chat: string): Brief | null => { try { return JSON.parse(readFileSync(briefOf(chat), "utf8")); } catch { return null; } };
   const write = (chat: string, b: Brief) => writeFileAtomic(briefOf(chat), JSON.stringify(b));
-  /** Nothing of one that never came. */
-  const undo = (chat: string) => { for (const f of read(chat)?.files ?? []) if (f.startsWith(`${chat.slice(0, 6)}-`) && !f.includes("/")) rmSync(join(o.attachments, f), { force: true }); rmSync(briefOf(chat), { recursive: true, force: true }); };
+  /** Beside its place, the same file under a hidden name of the chat's, till the chat is there: what has the plain name is
+   *  this chat's only while it is that very file, and nobody else's is ever deleted for it. */
+  const stage = (chat: string, i: number) => join(o.attachments, `.${chat}-${i}`);
+  const same = (a: string, b: string) => { try { const x = lstatSync(a, { bigint: true }), y = lstatSync(b, { bigint: true }); return x.ino === y.ino && x.dev === y.dev; } catch { return false; } };
+  const unstage = (chat: string, files: string[]) => files.forEach((_, i) => rmSync(stage(chat, i), { force: true }));
+  /** Nothing of one that never came. (A host before gave each file a name that began with the chat's.) */
+  const undo = (chat: string) => { const files = read(chat)?.files ?? []; files.forEach((f, i) => { if (!f.includes("/") && (f.startsWith(`${chat.slice(0, 6)}-`) || same(join(o.attachments, f), stage(chat, i)))) rmSync(join(o.attachments, f), { force: true }); }); unstage(chat, files); rmSync(briefOf(chat), { recursive: true, force: true }); };
   /** The last of one that is there: its name, the one it's to have or one of its title. Why it couldn't have the first. */
   function name(chat: string): string | undefined {
     const b = read(chat);
     if (!b || (b.name === undefined && !b.files)) return;
+    unstage(chat, b.files ?? []);
     // (one the person has given it since stays)
     const { name: want, files: _, ...rest } = b, free = !o.messages.handleOf(chat) || o.messages.isAuto(chat), r = want === undefined || !free ? { ok: true as const } : attempt(() => o.messages.setAgent(chat, { handle: want }));
     if (!r.ok) o.log(`[import] ${chat}: not @${want}: ${r.why}`);
@@ -131,7 +137,12 @@ export function openImport(o: {
         write(id, { after: u.events, text, ...(h ? { name: h } : {}), files });
         // (under its name there at once, without a copy; on another disk, one)
         if (files.length) mkdirSync(at.files, { recursive: true });
-        for (const f of files) try { linkSync(join(its, f), join(at.files, f)); } catch { await copyFile(join(its, f), join(at.files, f), constants.COPYFILE_EXCL); }
+        for (const [i, f] of files.entries()) {
+          const s = stage(id, i);
+          try { linkSync(join(its, f), s); } catch { await copyFile(join(its, f), s, constants.COPYFILE_EXCL); }
+          // (never over another file; a disk without links has a copy)
+          try { linkSync(s, join(at.files, f)); } catch (e) { if ((e as NodeJS.ErrnoException).code === "EEXIST") throw e; await copyFile(s, join(at.files, f), constants.COPYFILE_EXCL); }
+        }
         rmSync(its, { recursive: true, force: true });
         o.chats.adopt(at.chat, meta);
       } catch (e) { try { undo(id); } finally { drop(id); } throw e; }

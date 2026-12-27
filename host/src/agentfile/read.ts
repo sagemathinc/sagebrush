@@ -2,15 +2,17 @@
 // itself never does for a file. look() says what's in it and writes nothing; unpack() checks each file against the
 // manifest and writes the chat as this host keeps one, into a folder of the host's that no conversation is in yet.
 import { createHash } from "node:crypto";
-import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { open, ZipError, type ZipArchive } from "../../../web/zip/read.ts";
 import { contextOf, linesOf, rolloutName, summaryOf } from "./context.ts";
 import { addText, noTexts } from "../xchat/texts.ts";
 import { endOf } from "../xchat/xchat.ts";
-import { asSeen, checkManifest, type Event, eventOf, FILE_REF, known, LIMITS, line, type Manifest, Settle } from "./format.ts";
+import { asSeen, checkManifest, type Event, eventOf, FILE_REF, known, LIMITS, line, type Manifest, numbered, plainName, Settle } from "./format.ts";
 
 const dec = new TextDecoder();
+/** Where a text names a file that came with it. */
+const REFS = /agentfile:files\/([^\s)>"'\]`]+)/g, plain = (rest: string) => { try { return decodeURIComponent(rest); } catch { return rest; } };
 export type Opened = { zip: ZipArchive; manifest: Manifest; bytes: number };
 export async function openFile(path: string): Promise<Opened> {
   const st = statSync(path);
@@ -54,7 +56,7 @@ export async function look(o: Opened, now = Date.now()): Promise<Look> {
   for (const n of Object.keys(o.manifest.files)) await member(o, n);
   let messages = 0, first = "", last = "";
   const { events: log, unsent } = asSeen((await events(o, now)).all);
-  for (const e of log) if (e.method === "chat.message") { messages++; if (e.params.author === "person" && !unsent.has(e.params.id as string)) { last = line(String(e.params.text).replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt) => `(a picture${alt ? `: ${alt}` : ""})`), 160); first ||= last; } }
+  for (const e of log) if (e.method === "chat.message") { messages++; if (e.params.author === "person" && !unsent.has(e.params.id as string)) { last = line(String(e.params.text).replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt) => `(a picture${alt ? `: ${alt}` : ""})`).replace(/`agentfile:files\/([^\s`]+)`/g, (_, f) => plain(f)).replace(REFS, (_, f) => plain(f)), 160); first ||= last; } }
   const c = `context/${o.manifest.agent.program}.jsonl`, x = o.zip.has(c) ? contextOf(o.manifest.agent.program, await lines(o, c), { id: "x", cwd: "/", now }) : null;
   return { manifest: o.manifest, bytes: o.bytes, messages, first, last, context: x && { messages: x.messages, compacted: x.compacted } };
 }
@@ -67,22 +69,24 @@ export type Place = { conversation: string; session: string; chat: string; cwd: 
 export type Unpacked = { events: number; messages: number; dropped: number; files: number; context: boolean; /** where its agent last started afresh */ cleared?: number; /** the summary its context began with, where that is only quoted */ summary?: string; /** the end of the chat, quoted (xchat.ts), for an agent that begins without that context */ end?: string };
 export async function unpack(o: Opened, to: Place, known: readonly string[] = [], now = Date.now()): Promise<Unpacked> {
   const put = (p: string, b: string | Uint8Array) => { mkdirSync(dirname(p), { recursive: true, mode: 0o700 }); const fd = openSync(p, "wx", 0o600); try { writeFileSync(fd, b); fsyncSync(fd); } finally { closeSync(fd); } };
-  // (each under a name nothing else there has: all of one chat's begin the same)
+  // (each under its own name, with a number where another file there has it)
   const names = new Map<string, string>(), used = new Set<string>();
   for (const n of Object.keys(o.manifest.files)) if (n.startsWith("files/")) {
-    const flat = n.slice(6).replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(-80), free = (i: number): string => { const s = `${to.conversation.slice(0, 6)}${i > 1 ? `-${i}` : ""}-${flat}`; return used.has(s) ? free(i + 1) : s; };
-    const name = free(1); used.add(name); names.set(n, name); put(join(to.chat, "files", name), await member(o, n));
+    const flat = plainName(n.slice(6)), taken = (x: string) => used.has(x.toLowerCase()) || existsSync(join(to.files, x));
+    let i = 1; while (taken(numbered(flat, i))) i++;
+    const name = numbered(flat, i); used.add(name.toLowerCase()); names.set(n, name); put(join(to.chat, "files", name), await member(o, n));
   }
   // (the log, numbered anew, in closed chunks: whole before the host opens it)
-  const settle = new Settle(), { all, dropped } = await events(o, now), texts = noTexts(), refs = /agentfile:files\/([^\s)>"'\]`]+)/g;
-  const here = (_: string, rest: string) => { let p = rest; try { p = decodeURIComponent(rest); } catch {} const n = names.get("files/" + p); return n ? join(to.files, n) : `${FILE_REF}${rest}`; };
+  const settle = new Settle(), { all, dropped } = await events(o, now), texts = noTexts();
+  // (a Markdown address with a space or a bracket in it has to stand in <>)
+  const here = (_: string, rest: string, at: number, all: string) => { const n = names.get("files/" + plain(rest)), p = n && join(to.files, n); return !p ? `${FILE_REF}${rest}` : all[at - 1] === "(" && all[at - 2] === "]" && /[\s()]/.test(p) ? `<${p}>` : p; };
   let seq = 0, cleared: number | undefined, chunk: string[] = [];
   const close = () => { if (chunk.length) put(join(to.chat, "chunks", `${pad(seq - chunk.length + 1)}-${pad(seq)}.jsonl`), chunk.join("\n") + "\n"); chunk = []; };
   const add = (e: Event) => {
-    for (const p of [e.params, e.params.event] as { text?: unknown }[]) if (typeof p?.text === "string" && p.text.includes(FILE_REF)) p.text = p.text.replace(refs, here);
+    for (const p of [e.params, e.params.event] as { text?: unknown }[]) if (typeof p?.text === "string" && p.text.includes(FILE_REF)) p.text = p.text.replace(REFS, here);
     // (a picture it drew: only one that came with it)
     const ev = e.params.event as { picture?: { path: string } } | undefined;
-    if (ev?.picture) { const p = ev.picture.path.replace(refs, here); if (p !== ev.picture.path && !p.startsWith(FILE_REF)) ev.picture.path = p; else delete ev.picture; }
+    if (ev?.picture) { const p = ev.picture.path.replace(REFS, here); if (p !== ev.picture.path && !p.startsWith(FILE_REF)) ev.picture.path = p; else delete ev.picture; }
     const x = { seq: ++seq, t: e.t, method: e.method, params: { ...e.params, conversation: to.conversation } };
     addText(texts, x); chunk.push(JSON.stringify(x)); if (chunk.length === CHUNK) close();
   };
