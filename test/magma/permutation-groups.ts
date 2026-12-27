@@ -10,10 +10,12 @@ function run(...lines: string[]) {
 }
 
 test("what a permutation group's functions refuse, in words", () => {
-  const out = run("G := Sym(4); f, I, K := CosetAction(G, sub<G | (1,2)>);", "I;", "f(G.1);", "Stabilizer(G, {1,2});", "IsRegular(1);", "[1,,2]^G.1;", "SymmetricGroup(GrpPC, 4);", "AlternatingGroup(GrpPC, 4);");
+  const out = run("G := Sym(4); f, I, K := CosetAction(G, sub<G | (1,2)>);", "I;", "f(G.1);", "Stabilizer(G, {1,2});", "IsRegular(1);", "[1,,2]^G.1;", "SymmetricGroup(GrpFP, 4);", "AlternatingGroup(GrpFP, 4);", "SymmetricGroup(GrpPC, 4);", "AlternatingGroup(GrpPC, 4);", "AlternatingGroup(GrpGPC, 4);");
   assert.equal(out.match(/the points on which Magma lets a quotient of a permutation group act/g)?.length, 2, out);
-  for (const said of ["Stabilizer of a set is not supported yet", "IsRegular of a RngIntElt is not supported yet", "SymmetricGroup of the category GrpPC is not supported yet",
-    "AlternatingGroup of the category GrpPC is not supported yet"]) assert.ok(out.includes(said), said + "\n" + out);
+  for (const said of ["Stabilizer of a set is not supported yet", "IsRegular of a RngIntElt is not supported yet", "SymmetricGroup of the category GrpFP is not supported yet",
+    "AlternatingGroup of the category GrpFP is not supported yet"]) assert.ok(out.includes(said), said + "\n" + out);
+  for (const said of ["Runtime error in 'SymmetricGroup': Bad argument types Argument types given: Cat[GrpPC], RngIntElt", "Runtime error in 'AlternatingGroup': Bad argument types Argument types given: Cat[GrpPC], RngIntElt",
+    "Runtime error in 'AlternatingGroup': Bad argument types Argument types given: Cat[GrpGPC], RngIntElt"]) assert.ok(out.includes(said), said + "\n" + out); // (Magma 2.18-5)
   assert.doesNotMatch(out, /[A-Z][a-z]+Error: |object has no attribute/);
 });
 
