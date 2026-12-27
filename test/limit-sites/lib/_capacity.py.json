@@ -488,5 +488,25 @@
  "lib/_capacity.py :: poly_share :: cap, not an aggregate one: concurrent native top-level factorizations #0": {
   "class": "2",
   "owner": "python"
+ },
+ "lib/_capacity.py :: room :: return max(free, heap_figure() // 4) if hasattr(_sys, \"_sagebrush_heap_limit\") else free #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "the memory left on the machine: a dense polynomial's coefficient list against it, a MemoryError in words before the list is made"
+ },
+ "lib/_capacity.py :: room :: under any limit seen, less the reserve, but at least a quarter of it #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "the memory left on the machine: a dense polynomial's coefficient list against it, a MemoryError in words before the list is made"
  }
 }

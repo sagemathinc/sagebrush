@@ -74,15 +74,25 @@
   "owner": "matlab",
   "reason": "numerical method: the rounding allowed in a constraint, against the size of its terms or 1, when linprog decides whether a feasible point exists; not a limit on a computation"
  },
+ "lib/_matlab_optim.py :: _balanced_simplex :: be / rs[m:], lo * cs, hi * cs, maxit, True) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "names and MATLAB's MaxIterations option; nothing refused"
+ },
+ "lib/_matlab_optim.py :: _balanced_simplex :: def _balanced_simplex(c, Ai, bi, Ae, be, lo, hi, maxit): #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "names and MATLAB's MaxIterations option; nothing refused"
+ },
  "lib/_matlab_optim.py :: _pivot_loop :: \"\"\"the simplex iterations on the tableau for the costs: 0 optimal, 2 unbounded, 3 at the MaxIterations option's #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
  },
- "lib/_matlab_optim.py :: _pivot_loop :: def _pivot_loop(tab, basis, cost, ncols, it, maxit): #0": {
+ "lib/_matlab_optim.py :: _pivot_loop :: def _pivot_loop(tab, basis, cost, ncols, it, maxit, relative=False): #0": {
   "class": "none",
   "owner": "matlab",
-  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+  "reason": "names and MATLAB's MaxIterations option; nothing refused"
  },
  "lib/_matlab_optim.py :: _pivot_loop :: if it[0] >= maxit: #0": {
   "class": "none",
@@ -99,10 +109,10 @@
   "owner": "matlab",
   "reason": "numerical method: the rounding allowed in a bound, against the variable's size or 1, when linprog checks the answer of its second attempt; not a limit on a computation"
  },
- "lib/_matlab_optim.py :: _simplex :: def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit): #0": {
+ "lib/_matlab_optim.py :: _simplex :: def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit, relative=False): #0": {
   "class": "none",
   "owner": "matlab",
-  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+  "reason": "names and MATLAB's MaxIterations option; nothing refused"
  },
  "lib/_matlab_optim.py :: _simplex :: if np.all(np.isfinite(zr)) and np.max(off(np.maximum(zr, 0.0))) < np.max(off(zs)): #0": {
   "class": "none",
@@ -119,20 +129,40 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
  },
- "lib/_matlab_optim.py :: _simplex :: status = _pivot_loop(tab, basis, cost1, N + m, it, maxit) #0": {
+ "lib/_matlab_optim.py :: _simplex :: status = _pivot_loop(tab, basis, cost1, N + m, it, maxit, relative) #0": {
   "class": "none",
   "owner": "matlab",
-  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+  "reason": "names and MATLAB's MaxIterations option; nothing refused"
  },
- "lib/_matlab_optim.py :: _simplex :: status = _pivot_loop(tab2, basis2, cost2, N, it, maxit) #0": {
+ "lib/_matlab_optim.py :: _simplex :: status = _pivot_loop(tab2, basis2, cost2, N, it, maxit, relative) #0": {
   "class": "none",
   "owner": "matlab",
-  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+  "reason": "names and MATLAB's MaxIterations option; nothing refused"
  },
  "lib/_matlab_optim.py :: _simplex :: zs = np.maximum(zr, 0.0) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'maximum' or '.max' in np.maximum, which keeps a nonnegative variable's rounding at 0; not a limit"
+ },
+ "lib/_matlab_optim.py :: _solved :: def _solved(c, Ai, bi, Ae, be, lo, hi, maxit, user): #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "names and MATLAB's MaxIterations option; nothing refused"
+ },
+ "lib/_matlab_optim.py :: _solved :: first = _simplex(c, *given, maxit) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "names and MATLAB's MaxIterations option; nothing refused"
+ },
+ "lib/_matlab_optim.py :: _solved :: ordinary size, so where the proof fails _balanced_simplex is asked, whose answer needs the same proof. A limit on #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "names and MATLAB's MaxIterations option; nothing refused"
+ },
+ "lib/_matlab_optim.py :: _solved :: other = _balanced_simplex(c, *given, maxit - first[5] if user else maxit) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "names and MATLAB's MaxIterations option; nothing refused"
  },
  "lib/_matlab_optim.py :: fminunc_ :: OptimalityTolerance (relative to the first); 2: the step is below StepTolerance; 0: the limits.\"\"\" #0": {
   "class": "none",
@@ -189,10 +219,10 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
- "lib/_matlab_optim.py :: linprog_ :: status, x, y_rows, y_eq, red, it = _simplex(c, A1, b1, Ae, be, lo, hi, maxit) #0": {
+ "lib/_matlab_optim.py :: linprog_ :: status, x, y_rows, y_eq, red, it = _solved(c, A1, b1, Ae, be, lo, hi, maxit, user) #0": {
   "class": "none",
   "owner": "matlab",
-  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+  "reason": "names and MATLAB's MaxIterations option; nothing refused"
  },
  "lib/_matlab_optim.py :: linprog_ :: user = _user_set(options, \"MaxIterations\") #0": {
   "class": "none",
