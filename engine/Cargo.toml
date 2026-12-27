@@ -6,6 +6,8 @@ members = [
     "algo-host",
     # approx
     "algos-approx",
+    "algo-approx-taylor-diff",
+    "algo-approx-taylor-diff-check",
     # arima
     "algos-arima",
     # audio
@@ -56,6 +58,8 @@ members = [
     "algos-dates",
     # descent
     "algos-descent",
+    "algo-descent-curve-fit",
+    "algo-descent-large-unconstrained",
     # design
     "algos-design",
     # distributions
@@ -144,6 +148,11 @@ members = [
     "algos-optimize",
     "algo-diffevol",
     "algo-diffevol-check",
+    "algo-optimize-dual-annealing",
+    "algo-optimize-dual-annealing-check",
+    "algo-optimize-global-direct",
+    "algo-optimize-qap",
+    "algo-optimize-qap-check",
     # orthogonal
     "algos-orthogonal",
     # panel
@@ -204,6 +213,8 @@ members = [
     "algos-spatial",
     # special
     "algos-special",
+    "algo-special-tails",
+    "algo-special-tails-check",
     # spectra
     "algos-spectra",
     # spectrum
