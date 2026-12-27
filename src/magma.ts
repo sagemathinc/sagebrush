@@ -2400,19 +2400,28 @@ class Parser {
    * isn't such a function's; unknown (n: -1) for one of an earlier input. */
   private decls: Map<string, Decl>[] = [new Map()];
   // (the names a call of which can't be known from the one definition read so far: _m._call looks at what they hold)
-  private unsettled: Set<string> | null = null;
+  private unsettled: ((name: string, at: number) => boolean) | null = null;
   /** The names of this input that get a value in more than one way: defined or assigned twice (in a branch not taken, in
    * a loop after the call, by a definition Magma rejects), given to a procedure as ~f, a quantifier's witness, or the
    * variable of a loop, a comprehension or a where, which are read after the calls of them.  By the tokens alone, so a
-   * name too many is possible: its calls go through _m._call, with the same answers. */
-  private unsettledNames(): Set<string> {
-    if (this.unsettled) return this.unsettled;
-    const out = new Set<string>(), once = new Set<string>(), T = this.toks;
-    const given = (n: string) => void (once.has(n) ? out.add(n) : once.add(n));
+   * name too many is possible: its calls go through _m._call, with the same answers.  Said for the call at a token: what
+   * another function's body gives its own variables says nothing about it. */
+  private unsettledAt(name: string, at: number): boolean {
+    if (this.unsettled) return this.unsettled(name, at);
+    // (body: the program is 0, each function's or procedure's body the next; how often each gives a name a value)
+    type Body = { up: number; times: Map<string, number> };
+    const T = this.toks, bodies: Body[] = [{ up: -1, times: new Map() }], body = new Int32Array(T.length);
+    let b = 0;
+    const given = (n: string, by = 1) => void bodies[b].times.set(pyName(n), (bodies[b].times.get(pyName(n)) ?? 0) + by);
     for (let k = 0; k < T.length; k++) {
       const v = T[k].t === "str" ? "" : T[k].v;
-      if ((v === "function" || v === "procedure") && T[k + 1]?.t === "id") given(T[k + 1].v);
-      else if (v === "~" && T[k + 1]?.t === "id") out.add(T[k + 1].v);
+      if (v === "function" || v === "procedure") {
+        if (T[k - 1]?.t === "kw" && T[k - 1].v === "end") b = Math.max(bodies[b].up, 0);
+        else {
+          if (T[k + 1]?.t === "id") given(T[k + 1].v);
+          b = bodies.push({ up: b, times: new Map() }) - 1;
+        }
+      } else if (v === "~" && T[k + 1]?.t === "id") given(T[k + 1].v, 2);
       else if (v === "in" || v === "is" || v === ":=") {
         // (the names a, b before it: a, b in S; where a, b is v; a, b := v)
         let q = k - 1;
@@ -2422,10 +2431,17 @@ class Parser {
           if (T[q - 1]?.v !== ",") break;
           q -= 2;
         }
-        for (const n of names) if (v === ":=" && T[q - 1]?.v !== "where") given(n); else out.add(n);
+        for (const n of names) if (v === ":=" && T[q - 1]?.v !== "where") given(n); else given(n, 2);
       }
+      body[k] = b;
     }
-    return (this.unsettled = new Set([...out, ...this.witnesses].map(pyName)));
+    const witnesses = new Set([...this.witnesses].map(pyName));
+    this.unsettled = (n, k) => {
+      let times = witnesses.has(n) ? 2 : 0;
+      for (let q = body[k]; q >= 0 && times < 2; q = bodies[q].up) times += bodies[q].times.get(n) ?? 0;
+      return times > 1;
+    };
+    return this.unsettled(name, at);
   }
 
   private declared(name: string): Decl | null {
@@ -2876,7 +2892,7 @@ class Parser {
     // checks its arguments' count, a procedure where a value is needed, and a function that ends without a return;
     // a procedure's call that is a whole statement is a direct one again, stmt())
     const decl = named && !located && !a.refs.length ? this.declared(pyName(head.v)) : null;
-    const settled = !named || !this.unsettledNames().has(pyName(head.v));
+    const settled = !named || !this.unsettledAt(pyName(head.v), h0);
     const direct = !!decl && settled && decl.n === a.nPos && !decl.refs;
     const viaCall = located || !named || !settled || (!!decl && !(direct && !decl.procedure && decl.returns));
     // (a program's function or procedure given parameters, called directly: checked against what it declares, at
