@@ -64,8 +64,10 @@ async function run(seed) {
       stats.versions += l.length;
       // (it makes a snapshot as it's due, or as what it sent has its base far back)
       const o = p.opened(), due = S.isDue(o.parts, o.snaps), got = await (await Reader.open(o, codec)).snapshot(!due);
-      if (got) { stats.snaps++; if (!due) stats.late++; if (!(await S.checkSnap(got.name, got.bytes))) fails.push("a snapshot that isn't what its name says"); p.put(p.snaps, got.name, got.bytes); }
+      if (got?.bytes) { stats.snaps++; if (!due) stats.late++; if (!(await S.checkSnap(got.name, got.bytes))) fails.push("a snapshot that isn't what its name says"); p.put(p.snaps, got.name, got.bytes); }
     };
+    // (some of it once more, by a browser that lost its note of what it sent)
+    const again = async (b) => { const l = [...b.envs.values()].filter((e) => b.sent.has(e.time)), i = int(l.length); if (l.length) { await p.add(b.log, l.slice(i, i + 1 + int(9)).map(envLine)); stats.again = (stats.again ?? 0) + 1; } };
     // (everything the others sent, as a document open in both gets it: it's kept here too, and sent once more)
     const take = async (b) => { for (const [id, l] of (await L.readLogs(p.logs())).lines) if (id.startsWith("e ")) b.envs.set(l.at.time, l.at); };
     for (let k = 0; k < 130; k++) {
@@ -73,7 +75,7 @@ async function run(seed) {
       if (k === 30) { bs[2].away = true; await take(bs[2]); }
       if (k === 110) { bs[2].away = false; now += 30 * DAY; }
       await edit(b);
-      if (!b.away) { if (r() < 0.7) await send(b); if (r() < 0.5) await take(b); }
+      if (!b.away) { if (r() < 0.7) await send(b); if (r() < 0.08) await again(b); if (r() < 0.5) await take(b); }
     }
     for (const b of bs) { await send(b); if (r() < 0.5) await take(b); }
     const want = await plain(p), part = await Reader.open(p.opened(), codec), first = part.list();
@@ -101,6 +103,25 @@ async function run(seed) {
   ok(stats.snaps > many && stats.late > 0 && stats.merges > 0 && stats.partly > many / 2, "…with snapshots in all of them, late versions and merges among them", stats);
   console.log(JSON.stringify(stats));
   Object.assign(L.TT, TT0); Object.assign(S.SNAP, SNAP0);
+}
+
+// ---- a line sent again, whose number is another one's than its first: the piece before a snapshot ends where the snapshot
+// was made, not where that line was first
+{
+  const doc = (i) => codec.fromString(JSON.stringify({ type: "text", text: `state ${i}` })), id = (i) => (1_700_000_000_000 + i * 1000).toString(36).padStart(11, "0") + "_one";
+  const l = Array.from({ length: 640 }, (_, i) => envLine({ time: id(i), wall: 1_700_000_000_000 + i * 1000, patch: codec.makePatch(i ? doc(i - 1) : codec.fromString(""), doc(i)), parents: i ? [id(i - 1)] : [], userId: 0, version: i + 1 }));
+  for (const [what, n, ...sent] of [["none", 400], ["the last one", 400, [399, 400]], ["one of before it", 400, [395, 396]], ["some of long before", 640, [18, 35]]]) for (const more of [false, true]) {
+    const p = place(), log = L.newId(), whole = l.slice(0, n - (more ? 40 : 0));
+    await p.add(log, [whoLine({ log, name: "one" }), kindLine("text"), ...whole.slice(0, 18)]); await p.add(log, whole.slice(18, 318)); await p.add(log, whole.slice(318));
+    for (const [i, j] of sent) await p.add(log, l.slice(i, j).filter((x) => whole.includes(x)));
+    const snap = await (await Reader.open(p.opened(), codec)).snapshot();
+    p.put(p.snaps, snap.name, snap.bytes);
+    // (…and what is written after it, some of it twice too)
+    if (more) { await p.add(log, l.slice(n - 40, n)); for (const [i, j] of sent) await p.add(log, l.slice(i, j)); }
+    const want = await plain(p), x = await Reader.open(p.opened(), codec), first = x.earlier + x.list().length, got = await all(x);
+    ok(want.l.length === n && got.whole && same(got, want) && (more || first === n), `${n} versions, ${what} sent again${more ? ", and more after the snapshot" : ""}: read back to the first, all are there`, [want.l.length, got.l.length, got.whole, first]);
+    x.close();
+  }
 }
 
 // ---- a hundred thousand versions: what is read to show the last ones

@@ -8,3 +8,6 @@ export { mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY } from "../.
 export { myFilesFiles } from "../../workspace/my-files-ws.ts";
 export { claimFor } from "../../workspace/my-files-bind.ts";
 export { Given } from "../../workspace/given.ts";
+export { whole, withoutHistories, takesHistories } from "../../workspace/tt-hidden.ts";
+export { HISTORY_FOLDER } from "../../workspace/tt-logs.ts";
+export { NOT_OURS } from "../../workspace/my-files-ws.ts";

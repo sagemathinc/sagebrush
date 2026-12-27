@@ -16,7 +16,7 @@ export const KINDS: readonly Kind[] = ["notebook", "board", "text"];
 /** A file, by its path in its place: in My files as the drive has it ("a/b.md", no leading "/"), on a host as its location
  *  has it. `doc`: its identity in this browser, where it has one (My files'): the path is then the one it has when it's asked
  *  for, wherever it went meanwhile. */
-export type TtFile = { path: string; kind: Kind; doc?: string; /** on a host: the file's id, as the host gave it with the file: its path only finds it */ h?: string };
+export type TtFile = { path: string; kind: Kind; doc?: string; /** on a host: the file's id, as the host gave it with the file: its path only finds it; in a drive: versions of this history, whichever file is there now */ h?: string };
 /** A version, as a line of a log. */
 export const versionLine = (e: Env): Line => ({ id: `e ${e.time}`, at: e });
 
@@ -27,9 +27,16 @@ export class NotNow extends Error {
   constructor(readonly why: "later" | "old" | "gone", message = "TimeTravel's versions can't be reached now") { super(message); this.name = "NotNow"; }
 }
 
+/** Up to `ms`, by this browser's clock, a document here was another file: the one of the history `h` (none: not known). */
+export type Cut = { ms: number; h?: string };
 /** The file has another history now, which has none of this browser's versions of it: all of them are to go there.
- *  `before`: another file is in its place since then; what was sent before, or made before, was the other's. */
-export class Anew extends Error { constructor(readonly before?: number) { super("this file has another history now"); this.name = "Anew"; } }
+ *  `cuts`: but for those made up to then, which are of the files it was before, the first one first: each goes to that one's
+ *  history (add, with its `h`), and stays here where that isn't known. */
+export class Anew extends Error {
+  constructor(readonly cuts: readonly Cut[] = []) { super("this file has another history now"); this.name = "Anew"; }
+  /** when it became the file it is */
+  get before(): number | undefined { return this.cuts.at(-1)?.ms; }
+}
 
 /** The history has other files by now than those that were listed: it is opened again. */
 export class Changed extends Error { constructor() { super("this file's history has changed meanwhile"); this.name = "Changed"; } }
@@ -62,7 +69,8 @@ export interface TtPlace {
    *  next push); lines asked for twice are there once. What isn't in the answer is asked for again some other time. `all`:
    *  these are all the versions this browser has of the file; where they aren't, and the file has another history now than
    *  the one the others went to, it says so (Anew), and all are asked for. */
-  add(file: TtFile, lines: Line[], o?: { all?: boolean; /** told the file's id, once lines are in its history */ is?: (h: string) => void }): Promise<Set<string>>;
+  add(file: TtFile, lines: Line[], o?: { all?: boolean; /** told the file's id, once lines are in its history */ is?: (h: string) => void;
+    /** of the times it said this file was another up to (Anew `before`), the last that is seen to here */ cut?: number }): Promise<Set<string>>;
   /** Of these files, those that have a history there, where that is cheaper to say than `read` for each. */
   which?(paths: string[]): Promise<string[]>;
   /** What became of files. Done once it is written down there, or kept here for when it can be. */

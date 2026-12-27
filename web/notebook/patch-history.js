@@ -38,7 +38,7 @@ export const AUTHORED_PAYLOAD_MAX = (256 << 10) - 1024;
 // of it): the session holds the versions since a snapshot (stores.js loadFrom), whose document it begins with, and those
 // before are read a stretch between two snapshots at a time (back), each a session of its own, once somebody goes there.
 // A version that comes and was made before the snapshot, or on one from before it: the session is made again from the store,
-// from as far back as that takes. Where a snapshot can't be used, or isn't its version's, all is read, as without any.
+// from as far back as that takes, and with what is made or comes while it's read. Where a snapshot can't be used, or isn't its version's, all is read, as without any.
 /** A snapshot after so many versions, and as much text of theirs as the document has: they never come to more than those do.
  *  `least`: so many versions are always read (log.ts looks through the last ones). */
 export const SNAPSHOTS = { every: 300, least: 50 };
@@ -51,6 +51,7 @@ export function authoredTooLarge(env, margin = 0) {
 
 // (whether a snapshot is what was kept, and every version's document is known by what the session made with it has)
 const usable = (s, from, [root]) => hashString(root.snapshot) === from.sum && !s.needsMoreHistory() && s.isValueAvailable();
+const has = (s, time) => { try { return !!s.getPatch(time); } catch { return false; } };
 const lastIndexOf = (l, x) => { for (let i = l.length - 1; i >= 0; i--) if (l[i] === x) return i; return -1; };
 
 export class PatchHistory {
@@ -66,8 +67,10 @@ export class PatchHistory {
     // (read anew, as another tab has cleared it or it moved: there is no session till this is done)
     this.anew = null;
     this.clientId = makeClientId(); this.lastMs = 0; this.version = 1;
-    // (the store as the session sees it: its append noting a refusal, the rest as they are)
-    this.guarded = new Proxy(store, { get: (t, k) => (k === "append" ? (env) => this.appendMade(env) : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
+    // (the versions made or told of here while a session is read that is to take this one's place: what it read may be from before)
+    this.meanwhile = null;
+    // (the store as the session sees it: its append noting a refusal, what comes noted too, the rest as they are)
+    this.guarded = new Proxy(store, { get: (t, k) => (k === "append" ? (env) => this.appendMade(env) : k === "subscribe" ? (f) => t.subscribe((env) => { this.meanwhile?.push(env); f(env); }) : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
   }
   // (a session's options: a synced document's history adds its slot's client (web/notebook/journal.js, 2c-2))
   sessionOptions() { return { codec: this.codec, patchStore: this.guarded }; }
@@ -94,7 +97,17 @@ export class PatchHistory {
   // (whether a version that came can go into the session as it is: made since the snapshot it begins with, and on those it has.
   // One made on a version this tab wasn't told of would be read wrong)
   fits(session, from, env) {
-    return (!from || env.time > from.at) && (env.parents ?? []).every((p) => { try { session.getPatch(p); return true; } catch { return false; } });
+    return (!from || env.time > from.at) && (env.parents ?? []).every((p) => has(session, p));
+  }
+  // (what was made or came while `got` was read, put into it; false: some of it can't be known by what it has, and all is to
+  // be read again)
+  catchUp({ session, from }, l) {
+    for (const env of l) {
+      if (env.time === this.refusedTime || has(session, env.time)) continue;
+      if (this.recent && !this.fits(session, from, env)) return false;
+      session.applyRemote(env);
+    }
+    return true;
   }
   // (the session changed; the stretches before it stay, as far as they still are)
   begin({ session, from }) {
@@ -162,7 +175,7 @@ export class PatchHistory {
     this.paused = false; this.pausedForDebt = null;
   }
   // (the next generation of the session: any rebuild of the one before let go; one running no longer joined)
-  nextGen() { this.gen++; this.rebuilding = null; this.again = false; }
+  nextGen() { this.gen++; this.rebuilding = this.meanwhile = null; this.again = false; }
   // (the session made again from what the store keeps, after any append still waiting; one rebuild at a time,
   // run again while asked for meanwhile or while the session lacks the tail; let go whole once of an earlier generation)
   rebuild() {
@@ -174,15 +187,16 @@ export class PatchHistory {
         this.again = false;
         await this.store.appending;
         if (gen !== this.gen) return;
-        const got = await this.openSession(this.from ? this.from.n : this.recent && this.session ? 0 : Infinity);
+        const l = (this.meanwhile = []), got = await this.openSession(this.from ? this.from.n : this.recent && this.session ? 0 : Infinity);
         if (gen !== this.gen) { got.session.close(); return; }
+        if (!this.catchUp(got, l)) { got.session.close(); this.again = true; continue; }
         this.session?.close();
         this.begin(got);
         this.refusedTime = null;
       } while (this.again || (this.tail && !this.session.versions().includes(this.tail.time)));
       this.tail = null;
     })().catch((e) => console.warn("history:", e)).finally(() => {
-      if (this.rebuilding === run) this.rebuilding = null;
+      if (this.rebuilding === run) this.rebuilding = this.meanwhile = null;
       if (gen === this.gen) this.emit();
     });
     return (this.rebuilding = run);
@@ -258,6 +272,7 @@ export class PatchHistory {
     }
     this.edits = null;
     const env = this.session.commit(next, { ...(meta ? { meta } : {}), ...(preview ? { preview } : {}) });
+    this.meanwhile?.push(env);
     this.snapshotDue();
     this.emit();
     return env;
