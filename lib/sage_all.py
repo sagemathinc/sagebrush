@@ -20,7 +20,7 @@ from fractions import Fraction as _Fraction
 from copy import copy, deepcopy  # (globals in Sage)
 
 __all__ = [
-    "AbelianGroup", "AdditiveAbelianGroup", "GL", "MatrixGroup", "Sp",
+    "AbelianGroup", "AdditiveAbelianGroup", "GL", "MatrixGroup", "SL", "Sp",
     "flatten", "Sequence", "add", "mul", "reduce", "compose", "exists", "basis", "charpoly",
     "gen", "objgen", "is_odd", "odd_part", "prime_to_m_part", "log2",
     # permutation groups (Sagebrush's engine)
@@ -3264,7 +3264,7 @@ def _the_integer(n):
         # (known to finitely many digits only: no integer is singled out)
         raise TypeError("a p-adic number is not exactly an integer")
     if kind == "RealIntervalElement":
-        if n._lo != n._hi or n._lo.denominator != 1:
+        if n._lo != n._hi or type(n._lo) is float or n._lo.denominator != 1:
             raise ValueError("unable to convert interval %s to an integer" % n)
         return int(n._lo)
     if kind == "_TowerPolynomial" and n.degree() <= 0:
@@ -4945,11 +4945,11 @@ def bsgs(a, b, bounds, operation="*", identity=None, inverse=None, op=None):
 
 def _dl_rho_digit(gamma, h, pi):
     """discrete_log's digit c in [0, pi) with gamma^c = h by the engine's
-    Pollard rho, for integers modulo an odd prime of at most 1024 bits and a
-    gamma of prime order pi from 2^28 up (_sage_ff._rho_digit); None where
-    that does not apply, and baby-step giant-step finds the digit.  An h
-    that is no power of gamma is a ValueError, as it is from bsgs; h = 0,
-    whose inverse bsgs asks for, is left to it.
+    index calculus or Pollard rho, for integers modulo an odd prime of at most
+    1024 bits and a gamma of prime order pi from 2^28 up (_sage_ff._rho_digit).
+    Return None otherwise so the caller falls back to baby-step giant-step
+    (including h = 0, where bsgs raises on the missing inverse).  Raise
+    ValueError when h is not a power of gamma.
 
     EXAMPLES::
 
@@ -5066,9 +5066,9 @@ def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, i
     use baby-step giant-step, Pollard rho, or Pollard lambda, as selected.
     The result is reduced modulo ord. For integers modulo an odd prime of at
     most 1024 bits, a digit of prime order from 2^28 up that bounds do not
-    narrow is found by Pollard's rho in the engine (sagebrush.nf.dlog),
-    whatever the algorithm named: baby-step giant-step's table of the
-    order's square root is not built.
+    narrow is found in the engine (sagebrush.nf.dlog) by index calculus or
+    Pollard's rho, whatever the algorithm named: baby-step giant-step's
+    table of the order's square root is not built.
 
     EXAMPLES::
 
@@ -6260,6 +6260,7 @@ def _sine_of_pi(G, lo, hi):
 
 def _interval_factorial(x):
     """An interval holding Gamma(y + 1) for each y in x."""
+    x._finite()
     lo, hi = x._lo + 1, x._hi + 1
     F = x.parent()
     if min(_math.floor(hi), 0) >= lo:
@@ -6471,7 +6472,7 @@ def _complex_factorial(z):
             return make(v)
         # (an element of RR may be past the doubles)
         parts = [_cc_mp()._R(v), _cc_mp()._R(0)]
-        return _cc_from_mp(ComplexNumberMP(_cc_mp(), *parts), allow_wide=True)
+        return _cc_from_mp(ComplexNumberMP(_cc_mp(), *parts))
     if double and not (abs(float(re)) < float("inf") and abs(float(im)) < float("inf")):
         raise ValueError("cannot convert float %s to integer" % ("NaN" if re != re or im != im else "infinity"))
     try:
@@ -6491,7 +6492,7 @@ def _complex_factorial(z):
         if max(abs(a), abs(b)) == float("inf"):
             raise _double_overflow()
         return make(a, b)
-    return ComplexNumberMP(make, *parts) if p != 53 else _cc_from_mp(ComplexNumberMP(_cc_mp(), *parts), allow_wide=True)
+    return ComplexNumberMP(make, *parts) if p != 53 else _cc_from_mp(ComplexNumberMP(_cc_mp(), *parts))
 
 
 def _double_overflow():
@@ -6822,16 +6823,10 @@ def sqrt(x, prec=None, extend=None, all=False):
         sage: sqrt(16), sqrt(9/4), sqrt(2), sqrt(2.0)
         (4, 3/2, sqrt(2), 1.41421356237310)
 
-    Of an element of CC, Sage's sqrt: an exact 0 real part on the negative
-    real axis, |z| correctly rounded (here the bounds of its rounding, in
-    exact fractions)::
+    Of an element of CC each part is rounded once::
 
         sage: sqrt(CC(-4, 0)), sqrt(CC(-3, 4)), sqrt(CC(0, 0))
         (2.00000000000000*I, 1.00000000000000 + 2.00000000000000*I, 0.000000000000000)
-        sage: import random, math; from fractions import Fraction as F; from _sage_matrix import _hypot_rn  # sagebrush only
-        sage: random.seed(1); xs = [(math.ldexp(random.uniform(1, 2), random.randint(-60, 60)), math.ldexp(random.uniform(1, 2), random.randint(-60, 60))) for i in range(1000)]  # sagebrush only
-        sage: all((F(h) - F(math.ulp(h)) / 2) ** 2 <= F(x) ** 2 + F(y) ** 2 <= (F(h) + F(math.ulp(h)) / 2) ** 2 for x, y in xs for h in [_hypot_rn(x, y)])  # sagebrush only
-        True
     """
     if prec is not None:
         from _sage_ff import FiniteFieldElement, IntegerMod, _prime_field_constant
@@ -6864,22 +6859,13 @@ def sqrt(x, prec=None, extend=None, all=False):
         return ([r, -r] if r else [r]) if all else r
     if isinstance(x, float):
         if isinstance(x, _RealBig):
-            # an element of RR past the doubles: its root in the MP field
-            # (CC holds doubles only)
-            r = (-x).sqrt() if x < 0 else x.sqrt()
-            if x > 0:
-                return r
-            if isinstance(r, _RealBig):
-                raise NotImplementedError("sqrt(%s): a complex number past the double range is not available in sagebrush yet" % x)
-            return CC(0, float(r))
+            # an element of RR past the doubles
+            return CC(0, (-x).sqrt()) if x < 0 else x.sqrt()
         if x < 0:
             return CC(0, _math.sqrt(-x))
         return RealNumber(_math.sqrt(x))
     if type(x).__name__ == "ComplexNumber":
-        # (an element of CC: Sage's sqrt, step by step, not its power z^0.5,
-        # which is exp(log(z)/2) and NaN at 0)
-        from _sage_matrix import _cc_sqrt
-        return _cc_sqrt(x)
+        return x.sqrt()
     if isinstance(x, complex):
         return CC(x ** 0.5)
     if isinstance(x, int) and x >= 0:
