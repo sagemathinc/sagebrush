@@ -9,7 +9,7 @@ import { buildEntry, startCloud } from "./test-harness.mjs";
 
 const { CloudClient, CloudError } = await import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/cloud-client.ts")));
 const { AccountUse, VolumeUse, fullFor, limitsOf } = await import("data:text/javascript," + encodeURIComponent(buildEntry("cloud-limits.ts")));
-const account = (n) => `c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1d1${n}`, [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P] = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25].map(account);
+const account = (n) => `c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1d1${n}`, [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P, Q] = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26].map(account);
 let count = 0, failures = 0;
 function ok(cond, what) {
   count++;
@@ -21,7 +21,7 @@ const refused = (p) => p.then(() => null, (e) => e);
 let made = 0;
 const object = (n) => { const b = Buffer.alloc(n, 7); b.write(`object ${++made} `); return new Uint8Array(b); };
 const STORED = 100_000, COMMITS = 20, DAY = 150_000, CONFIG = 12;
-const h = await startCloud({ accounts: [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P], cloud: true, bindings: { CLOUD_STORED_BYTES: String(STORED), CLOUD_COMMITS_A_DAY: String(COMMITS), CLOUD_BYTES_A_DAY: String(DAY) } });
+const h = await startCloud({ accounts: [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P, Q], cloud: true, bindings: { CLOUD_STORED_BYTES: String(STORED), CLOUD_COMMITS_A_DAY: String(COMMITS), CLOUD_BYTES_A_DAY: String(DAY) } });
 try {
   /** a browser of that account, signed in by itself */
   const browser = async (a) => {
@@ -178,6 +178,18 @@ try {
     const during = await b.push(vid, 1, { bytes: 30_000 }).catch((e) => e);
     await vol(vid).testOpen({ name: "swap" });
     ok(during.push_id && (await commit).generation === 2, "…and a commit under way counts what it has stored once: " + JSON.stringify(during.full ?? null));
+    // (…one that came too late, begun again and committed: the first counts for nothing after that)
+    {
+      const c = await browser(Q), d = await browser(Q), v = await volume(c), o = object(40_000);
+      const at = (push, base, x) => ({ push_id: push, base_generation: base, snapshot: sha(x), index: [], packs: [], locator: null, declared_bytes: 1, on_conflict: "reject" });
+      const first = await c.push(v, 0, { bytes: 40_000 });
+      await c.putObject(v, first.push_id, sha(o), o);
+      await send(d, v, 0, 100);
+      const late = await refused(c.commit(v, at(first.push_id, 0, o))), next = await c.push(v, 1, { bytes: 40_000 });
+      await c.putObject(v, next.push_id, sha(o), o);
+      const done = await c.commit(v, at(next.push_id, 1, o)), now = await d.push(v, 2, { bytes: 30_000 }).catch((e) => e), full = await d.push(v, 2, { bytes: STORED - CONFIG - 40_100 }).catch((e) => e);
+      ok(late?.status === 409 && done.generation === 2 && now.stored === CONFIG + 40_100 && full.stored === CONFIG + 40_100, "a commit that came too late, sent again and committed: stored once, and the first is no longer to come: " + JSON.stringify([late?.status, now.stored ?? now.full, full.stored ?? full.full]));
+    }
     // (80,000 sent today: two that don't say how much can't both have what is left)
     const p1 = await a.push(vid, 2), p2 = await b.push(vid, 2);
     await upload(a, vid, p1.push_id, 25_000);

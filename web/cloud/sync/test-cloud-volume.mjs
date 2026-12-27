@@ -1272,12 +1272,12 @@ try {
     full = null;
     const then = await sa.sync(); await sb.sync();
     ok(then.state === "idle" && !then.full && fb.names() === "kept,moved-to,new.md,theirs" && fb.text("kept") === "changed", "…and with room again all of it goes up: " + fb.names());
-    // (renamed and changed since: which one it was isn't known, so none of its kind goes; and of two alike, one renamed, the other goes)
+    // (renamed and changed since: which one it was isn't known, so none of its kind goes; and of two alike, one renamed, one stays: the first by name, for nothing here says which it was)
     fa.put("a.txt", "a"); fa.put("b.md", "b"); fa.put("t1", "twin"); fa.put("t2", "twin"); await sa.sync();
     full = { what: "stored", used: 1000, max: 50e9 };
     fa.del("a.txt"); fa.put("a2.txt", "a, and more"); fa.del("b.md"); fa.del("t1"); fa.del("t2"); fa.put("t3", "twin");
     const some = await sa.sync(); await sb.sync();
-    ok(some.full && fb.text("a.txt") === "a" && !fb.names().includes("b.md") && [fb.text("t1"), fb.text("t2")].filter((x) => x === "twin").length === 1, "no room, a file renamed and changed: it stays there under its old name, and of two alike one: " + fb.names());
+    ok(some.full && fb.text("a.txt") === "a" && !fb.names().includes("b.md") && fb.text("t1") === "twin" && fb.text("t2") === undefined, "no room, a file renamed and changed: it stays there under its old name, and of two alike the first by name: " + fb.names());
     full = null; await sa.sync(); await sb.sync();
     ok(fb.names() === fa.names() && fb.text("a2.txt") === "a, and more" && fb.text("t3") === "twin", "…until there is room: " + fb.names());
     // (what couldn't be uploaded isn't stored)
