@@ -6,7 +6,7 @@
 //   bun host/test/test-load.mjs
 // ci: checks.1 order=90 runner=bun
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ClaudeDriver } from "../src/agents/claude.ts";
 import { CodexDriver } from "../src/agents/codex.ts";
@@ -17,6 +17,7 @@ import { agentPrograms } from "../src/agents/programs.ts";
 import { callRow, toolOutcome, wasKilled } from "../src/agents/tools.ts";
 import { adminCall } from "../src/release/ask.ts";
 import { systemdUnit } from "../src/release/service.ts";
+import { placeStarter } from "../src/release/starter.ts";
 import { DELEGATED_ENV, divide, isBusy, noMemory, placeFor } from "../src/share.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, freePort, tempHome, until } from "./kit.mjs";
@@ -167,8 +168,37 @@ const read = (f) => { try { return readFileSync(f, "utf8").trim(); } catch { ret
   D.stopAll();
 }
 
-// ================= the host in its own service: one of its agents' commands takes all the memory
 const manager = linux && spawnSync("systemctl", ["--user", "show", "-p", "Version"], { encoding: "utf8" });
+// ================= a new version's first start, in a real unit: what looks after it is in the same cgroup, and goes with it
+if (manager && manager.status === 0 && existsSync("/sys/fs/cgroup/cgroup.controllers")) {
+  const share = new URL("../src/share.ts", import.meta.url).pathname, prog = join(home, "divides.ts");
+  writeFileSync(prog, `import { readFileSync, readdirSync } from "node:fs";
+const cg = "/sys/fs/cgroup" + /^0::(.*)$/m.exec(readFileSync("/proc/self/cgroup", "utf8"))![1], n = (d: string) => { try { return readFileSync(d + "/cgroup.procs", "utf8").split("\\n").filter(Boolean).length; } catch { return -1; } };
+const before = n(cg), { protectHost } = await import(${JSON.stringify(share)});
+let said = ""; protectHost((s: string) => (said += s));
+console.log("RESULT " + JSON.stringify({ before, divided: /own part/.test(said), left: n(cg), host: n(cg + "/host"), programs: n(cg + "/programs") }));
+if (process.env.HANGS) await new Promise((r) => setTimeout(r, 20_000));
+`);
+  const go = (what, trial, first = "") => {
+    const D = join(home, `start-${what}`), exe = (v) => join(D, "versions", v, "sagebrush-host");
+    for (const v of ["0.1.1", "0.1.2"]) { mkdirSync(join(exe(v), ".."), { recursive: true }); writeFileSync(exe(v), `#!/bin/sh\n${first}\nsleep 0.3\nexec ${process.execPath} ${prog}\n`, { mode: 0o755 }); }
+    mkdirSync(join(D, "bin")); symlinkSync("../versions/0.1.2/sagebrush-host", join(D, "bin", "current")); placeStarter(D, true);
+    if (trial) writeFileSync(join(D, "upgrade-pending.json"), '{\n "from": "0.1.1",\n "to": "0.1.2",\n "attempts": 0,\n "waits": 0,\n "at": 1\n}\n');
+    const r = spawnSync("systemd-run", ["--user", "--wait", "--pipe", "-q", "-p", "Delegate=yes", "-p", "Type=exec", "-E", `${DELEGATED_ENV}=1`, "-E", `PATH=${process.env.PATH}`, "-E", "SB_TRIAL_SECONDS=3", ...(what === "hangs" ? ["-E", "HANGS=1"] : []), join(D, "bin", "start")], { encoding: "utf8", timeout: 40_000 });
+    let got = null; try { got = JSON.parse(/RESULT (.*)/.exec(r.stdout)[1]); } catch {}
+    return { got, ended: /isn't up after 3 seconds: ended/.test(r.stderr), out: (r.stdout + r.stderr).slice(-600) };
+  };
+  let r = go("plain", false);
+  ok(r.got?.divided && r.got.before === 1 && r.got.left === 0, "started by bin/start with no upgrade: its cgroup is divided", r);
+  r = go("trial", true);
+  ok(r.got?.divided && r.got.before > 1 && r.got.left === 0 && r.got.host > 1 && r.got.programs === 0, "a new version's first start: divided too, what looks after it beside the host, not among its programs", r);
+  r = go("hangs", true);
+  ok(r.got?.divided && r.ended, "…which still ends it if it hangs", r);
+  r = go("stranger", true, "sleep 30 &");
+  ok(r.got && !r.got.divided && r.got.left === r.got.before && r.got.programs === -1, "another program in it as well: nothing is moved", r);
+}
+
+// ================= the host in its own service: one of its agents' commands takes all the memory
 if (!manager || manager.status !== 0 || !existsSync("/sys/fs/cgroup/cgroup.controllers")) ok(true, "the host in a service of its own: skipped (needs a systemd user manager)");
 else {
   const unit = `sb-test-load-${process.pid}`, dir = join(home, "state"), port = await freePort();
