@@ -3,7 +3,8 @@
 // opens with the chat in front, whatever its agent wrote, and its files wait under Artifacts. A file opened (its card,
 // Artifacts, the file list) is a step of its own: Back closes it and leaves the chat, Forward shows it again, its ✕ takes
 // the step away. In a chat of this browser and one on a host. In a wide window all is as before, and a window made wide
-// or narrow meanwhile loses no file and gets no step.
+// or narrow meanwhile loses no file and gets no step. The narrow header names the chat, and who waits for the person is in
+// sight as the list opens.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-phone-steps.mjs
 //   SHOTS=<a folder that is there>: pictures
 import { writeFileSync } from "node:fs";
@@ -102,11 +103,37 @@ await rig("agents-phone-steps", async (K) => {
   await click(F);
   ok(await is(relay, "results.txt") && (await now()).says === `${relay}+file`, `ST-list: a file pressed in the file list: in front of the chat, by an address of its own  ${await said()}`);
   await back();
-  ok(await is(relay, ""), `ST-list-back: Back: the chat  ${await said()}`);
+  ok(await is(relay, "") && !(await P.ev(`!!document.querySelector(${js(F + ".shown")})`)), `ST-list-back: Back: the chat, the file marked as open no more  ${await said()}`);
   // ---- Home and back
   await forward(); await is(relay, "results.txt");
   await click("#brand"); await is("home", ""); await back();
   ok(await is(relay, "results.txt"), `ST-home: Home from there, and Back: the file again  ${await said()}`);
   await back();
   ok(await is(relay, ""), `ST-home-back: …and Back once more: its chat  ${await said()}`);
+
+  // ---- the chat's name in the narrow header, first, in one line that is as tall before it is known
+  const long = "A long talk about elliptic curves and what they are good for";
+  const talk = K.chat(H1, long); await say(talk, "hello");
+  const HEAD = `(() => { const w = document.querySelector("#who"), b = getComputedStyle(w, "::before"), t = document.querySelector("main > .top").getBoundingClientRect(), r = w.getBoundingClientRect(); return { name: b.content, shown: b.display !== "none" && b.position === "static", cut: w.scrollWidth > w.clientWidth, h: Math.round(r.height), top: Math.round(t.height), words: w.textContent.trim() }; })()`;
+  const head = () => P.ev(HEAD);
+  for (const width of [390, 360]) {
+    await K.size(width, 844, true); await load(relay); await K.shot(`phone-name-${width}`);
+    const a = await head(); await load(talk); await K.shot(`phone-name-long-${width}`); const b = await head();
+    ok(a.name === '"Relay tests"' && a.shown && /^Claude Code/.test(a.words) && b.name === js(long) && b.cut && a.h === b.h && a.top === b.top, `ST-name-${width}: the chat's name first in the header, then what it runs on; a long one is cut, the line as tall  ${js([a, b])}`);
+  }
+  // (every frame of a load: the header's height, once it's drawn, and where the chat begins)
+  const s = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__h = []; { const look = () => { const t = document.querySelector("main > .top"), l = document.querySelector("#log"); if (t && l && document.readyState !== "loading") { const x = Math.round(document.querySelector("#who").getBoundingClientRect().top) + "/" + Math.round(l.getBoundingClientRect().top); if (__h.at(-1) !== x) __h.push(x); } requestAnimationFrame(look); }; look(); }` });
+  for (const [k, id] of [["browser", "plain"], ["host", talk]]) { await load(id); await load(id); const h = await P.ev("window.__h"); ok(h.length === 1, `ST-name-still-${k}: nothing in the header or under it moves as the name comes  ${js(h)}`); }
+  await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: s.identifier });
+  await K.size(1400, 900); await load(relay);
+  ok((await head()).name === "none", `ST-name-wide: a wide header is as it was  ${js(await head())}`);
+
+  // ---- somebody waits for the person: in sight as the list is opened, wherever the chat shown is in it
+  for (let i = 0; i < 25; i++) { const id = K.chat(H1, `Chat ${i}`); await say(id, "hello"); }
+  await H1.tools.call(notes, "ask_person", { questions: [{ title: "Branch", question: "Which branch?", options: [{ label: "main" }, { label: "next" }] }] });
+  await K.size(390, 844, true); await load(relay); await seen(`!!document.querySelector("#threads .asks-h")`);
+  await click("#menu"); await sleep(600);
+  const ASKS = `(() => { const l = document.querySelector("#threads"), r = document.querySelector("#threads .asks-row").getBoundingClientRect(), b = l.getBoundingClientRect(); return { inSight: r.top >= b.top && r.bottom <= b.bottom && r.left >= 0, long: l.scrollHeight > l.clientHeight * 2 }; })()`, w = await P.ev(ASKS);
+  await K.shot("phone-waiting");
+  ok(w.inSight && w.long, `ST-waits: an agent asked: "Waiting for you" is in sight as the list opens  ${js(w)}`);
 });
