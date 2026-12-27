@@ -20,7 +20,7 @@ setExtKnown((name) => {
   if (k === undefined) { k = /^(?:left|right|middle)$/.test(name) || ["", "{a}", "{a}{b}", "("].some((args) => { try { renderToString("\\" + name + args, { throwOnError: true, strict: "ignore" }); return true; } catch { return false; } }); KATEX_KNOWN.set(name, k); }
   return k;
 });
-import { boxPackage, mayLoadAms, numbersLeft, needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
+import { boxPackage, mayLoadAms, needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
 import { pageOf } from "./page.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS, JOURNAL_NAMES } from "./symbols.mjs";
 import { symbolCommands } from "./mathsymbols.mjs";
@@ -109,7 +109,7 @@ export function installGeometry(m) { geometry = m.install(); }
 // enumitem's and the enumerate package's lists and calc's expressions (engine/lists.mjs) are a chunk too (installLists):
 // until then a list has LaTeX's own labels and the render says it needs them (needLists)
 let lists = false;
-export function installLists(m) { m.install(Renderer.prototype, Machine.prototype, CMDS, { mayLoadAms, numbersLeft, labelFill, CAT, mkChar, isCs, meaning, TAG_MARK, SEC_LEVEL, CAPS, ARABIC_PART }); lists = true; }
+export function installLists(m) { m.install(Renderer.prototype, Machine.prototype, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, meaning, TAG_MARK, SEC_LEVEL, CAPS, ARABIC_PART }); lists = true; }
 // (LaTeX's own programming commands, engine/internals.mjs: the machine's, asked for by one that is run)
 export { installInternals } from "./demo-machine.mjs";
 // the journal abbreviations' text (\apj: "ApJ") is engine/journals.mjs, installed by the host (installJournals) as the
@@ -222,7 +222,7 @@ export function buildTree(events, items = []) {
       case "ref":
         top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, ...(e.pre ? { pre: e.pre } : {}), ...(e.ns ? { ns: e.ns } : {}), star: !!e.star, ...(e.all ? { all: true } : {}), ...(e.cap ? { cap: true } : {}), ...(e.as !== undefined ? { as: e.as, al: e.al } : {}), ...(e.end !== undefined ? { end: e.end } : {}) }); break;
       case "doc": st.length = 1; root.kids.push({ t: "doc" }); break;
-      case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt }); break;
+      case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt, left: e.left }); break;
       case "algEnv": if (at.env === e.env && !before) { at.user = false; at.algorithm = true; } break;
       case "algCmd": top().kids.push({ t: "x", v: e.v, algCmd: e.cmd, own: e.own }); break;
       case "natbib": top().kids.push({ t: "natbib", opt: e.opt, more: e.more }); break;
@@ -234,7 +234,7 @@ export function buildTree(events, items = []) {
       case "amsthm": case "glob": top().kids.push({ t: e.k }); break;
       case "nm": { const n = { t: "nm", name: e.name, lang: e.lang, kids: [] }; if (e.cap) at.hold = { ...at.hold, [e.name]: n.kids }; else at.kids.push(n); if (e.lang === undefined) st.push(n); continue; }
       case "geom": top().kids.push({ t: "geom", opt: e.opt }); break;
-      case "pkg": top().kids.push({ t: "pkg", names: e.names, where: e.where || {}, opt: e.opt }); break;
+      case "pkg": top().kids.push({ t: "pkg", names: e.names, where: e.where || {}, opt: e.opt, left: e.left }); break;
       case "lists": top().kids.push({ t: "lists" }); break;
       // (a Magma name the document defines itself: ours is off for it, said once by check and the editor)
       case "own": top().kids.push({ t: "own", name: e.name, kind: e.kind }); break;
@@ -1088,7 +1088,7 @@ class Renderer {
         //  (a harmless one: "quietpackage", never said, so that check knows a command may be its)
         //  (one beside the .tex, or not yet looked for by the host: "quietpackage" too: the document's own, or maybe)
         case "lists": this.needLists = true; break;
-        case "pkg": this.amsEq ||= mayLoadAms("pkg", n.names); this.leqno = numbersLeft("pkg", n.names, n.opt, this.leqno); if (n.names.includes("amsthm")) this.amsthm = true;
+        case "pkg": this.amsEq ||= mayLoadAms("pkg", n.names); this.leqno = n.left; if (n.names.includes("amsthm")) this.amsthm = true;
           if (n.names.includes("enumitem") || n.names.includes("enumerate")) this.needLists = true;
           if (/(^|,)\s*shortlabels\s*(,|$)/.test(n.opt ?? "")) this.loads.add("opt:shortlabels");
           for (const name of n.names) { this.loads.add("pkg:" + name); for (const p of impliedBy("pkg", name)) this.loads.add("pkg:" + p); }
@@ -1107,7 +1107,7 @@ class Renderer {
         // (a class other than the standard ones (a conference's, KOMA's): it may define commands near LaTeX's, packages.mjs)
         case "cls": if (!STANDARD_CLASSES.has(n.cls)) this.prePush({ kind: "quietpackage", name: n.cls + ".cls", own: true, ...this.where() });
           if (FM_CLASS.test(n.cls)) { if (frontmatter) this.fm = this.fmKind(n.cls); else this.needFrontmatter = true; }
-          if (mayLoadAms("cls", n.cls, n.opt)) this.amsEq = true; this.leqno = numbersLeft("cls", n.cls, n.opt); this.loads.add("cls:" + n.cls); for (const p of impliedBy("cls", n.cls, typeof n.opt === "string" ? n.opt : "")) this.loads.add("pkg:" + p); this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.komaPrefix(this.clsOpt); this.book = hasChapters(n.cls); this.koma = KOMA.test(n.cls); if (this.book) this.subs.chapter = [...(n.cls === "amsbook" ? [] : ["equation"]), "figure", "table", "footnote", "lstlisting", "listing"]; this.secnumdepth = depthOf(n.cls);
+          if (mayLoadAms("cls", n.cls, n.opt)) this.amsEq = true; this.leqno = n.left; this.loads.add("cls:" + n.cls); for (const p of impliedBy("cls", n.cls, typeof n.opt === "string" ? n.opt : "")) this.loads.add("pkg:" + p); this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.komaPrefix(this.clsOpt); this.book = hasChapters(n.cls); this.koma = KOMA.test(n.cls); if (this.book) this.subs.chapter = [...(n.cls === "amsbook" ? [] : ["equation"]), "figure", "table", "footnote", "lstlisting", "listing"]; this.secnumdepth = depthOf(n.cls);
           // (classes that load amsthm themselves, as pdflatex's theorem heads show ("Claim 1."): the AMS classes, acmart,
           //  elsarticle, and beamer unless [noamsthm]; revtex4-2 and llncs don't ("Claim 1"))
           if (/^(ams(art|book|proc)|acmart|elsarticle)$/.test(n.cls) || (n.cls === "beamer" && !/(^|,)\s*noamsthm\s*(,|$)/.test(this.clsOpt))) this.amsthm = true;

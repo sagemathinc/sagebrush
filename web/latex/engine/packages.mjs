@@ -54,8 +54,8 @@ export const boxPackage = (name, where) => (name === "tcolorbox" || name === "fr
 export function needsSaying(name) { return !SUPPORTED.has(name) && !HARMLESS.has(name); }
 
 const hasOpt = (opt, o) => String(opt ?? "").split(",").some((x) => x.trim() === o);
-/** Whether equations are numbered on the left after this class or package, was: before it (amsmath's own option has the last word). */
-export const numbersLeft = (kind, names, opt, was) => kind === "pkg" ? (names.includes("amsmath") ? !hasOpt(opt, "reqno") && (was || hasOpt(opt, "leqno")) : was)
+/** Whether equations are numbered on the left after this class or package, was: before it (amsmath's own option, which mathtools and empheq pass on, has the last word). */
+export const numbersLeft = (kind, names, opt, was) => kind === "pkg" ? (names.some((n) => /^(?:amsmath|mathtools|empheq)$/.test(n)) ? !hasOpt(opt, "reqno") && (was || hasOpt(opt, "leqno")) : was)
   : /^ams(art|book|proc)$/.test(names) ? !hasOpt(opt, "reqno") : hasOpt(opt, "leqno");
 /** Whether amsmath may be loaded with these: with it \nonumber takes an equation's number away, without it the number stays
  * (pdflatex, each class named here and each package the preview knows). One not known counts as loading it. */
