@@ -276,6 +276,9 @@ class Poly3DCollection(ScalarMappable):
         # computed_zorder sets it)
         return self.__dict__.get("_zorder", 1)
 
+    def set_zorder(self, z):
+        self._zorder = 1 if z is None else z
+
     def remove(self):
         if self.axes is not None and self in self.axes._art3d:
             self.axes._art3d.remove(self)
@@ -439,6 +442,9 @@ class Line3DCollection:
     def get_zorder(self):
         # (a line collection's, 2, until drawn: then its place among the Axes' collections far to near)
         return self.__dict__.get("_zorder", 2)
+
+    def set_zorder(self, z):
+        self._zorder = 2 if z is None else z
 
     def get_linewidth(self):
         import numpy as np
@@ -630,6 +636,9 @@ class Line3D(Line2D):
         """clipped to the Axes' box when drawn (True by default), as Matplotlib's"""
         self._clip_on = bool(b)
 
+    def set_zorder(self, z):
+        self._zorder_given = z
+
     def get_zorder(self):
         # (a line's, 2, or as given; computed_zorder doesn't change it, as Matplotlib's)
         z = self.__dict__.get("_zorder_given")
@@ -757,6 +766,10 @@ class Path3DCollection:
         if z is None:
             z = self.__dict__.get("_zorder_given")
         return 1 if z is None else z
+
+    def set_zorder(self, z):
+        # (its own, until the Axes' computed_zorder sets another when drawn)
+        self._zorder = 1 if z is None else z
 
     def get_alpha(self):
         return self._alpha_given

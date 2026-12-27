@@ -351,6 +351,23 @@ class Axes3D(Axes):
     def get_w_lims(self):
         return self._lims6()
 
+    def _is_inverted(self, a):
+        return bool(self._lim[a][1] < self._lim[a][0])
+
+    def _set_inverted(self, a, inverted):
+        self._put_lim(a, *sorted(self._lim[a], reverse=bool(inverted)))
+
+    def _invert(self, a):
+        self._set_inverted(a, not self._is_inverted(a))
+
+    def xaxis_inverted(self):
+        """Whether the x axis is inverted (its left limit above its right)."""
+        return self._is_inverted("x")
+
+    def yaxis_inverted(self):
+        """Whether the y axis is inverted."""
+        return self._is_inverted("y")
+
     def has_data(self):
         return bool(self._art3d)
 
