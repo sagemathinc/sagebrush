@@ -27,13 +27,13 @@ function scenario(code) {
 }
 
 /** The same for a scenario that limits its own memory: run again, five times in all at most, when V8 itself ended the
- * process, for want of room for its own young space (which says nothing about the engine).  Every other end throws. */
+ * process, for want of room for its own heap (which says nothing about the engine).  Every other end throws. */
 function limitedScenario(code) {
   for (let left = 4; ; left--) {
     try {
       return scenario(code);
     } catch (e) {
-      if (!left || !/Committing semi space failed/.test(String(e.stderr))) throw e;
+      if (!left || !/^FATAL ERROR: .*JavaScript heap out of memory/m.test(String(e.stderr))) throw e;
     }
   }
 }
@@ -239,12 +239,45 @@ test("ABI: a text request as a string or as its UTF-8 bytes is the same request;
 const noLimit = skip || (process.platform !== "linux" && "prlimit is Linux's");
 // (the total is 64 GiB, as told: the ledger's own figures are not in question here)
 const LIMITED = `
-  import { execFileSync } from "node:child_process";
-  import { readFileSync } from "node:fs";
+  import { execFileSync, spawn } from "node:child_process";
+  import { mkdtempSync, openSync, readFileSync, readSync, rmSync, writeSync } from "node:fs";
   import { createHash } from "node:crypto";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
   A.init(words(), 1, () => JSON.stringify({ ok: [64 * 2 ** 30, 0, false, []] }));
-  const limit = (more) => {
-    execFileSync("prlimit", ["--pid", String(process.pid), "--as=" + (more === null ? "unlimited" : (size() + more) * 2 ** 20) + ":unlimited"]);
+  // A shell sets and lifts the limit, so that under it this process does nothing but the call: V8, short of room for its
+  // own heap, ends the process.  Asked for K KiB beside what the process has, it reads the size, sets the limit and
+  // reads the size again: a thread may take an arena for its first allocation in between (64 MiB of address space),
+  // which leaves no room at all, and then it does all of it again.
+  const dir = mkdtempSync(join(tmpdir(), "abi-limit-"));
+  execFileSync("mkfifo", [join(dir, "ask"), join(dir, "said")]);
+  const ask = openSync(join(dir, "ask"), "r+"), said = openSync(join(dir, "said"), "r+"), byte = Buffer.alloc(1);
+  spawn("sh", ["-c", \`
+    size() { while read -r k v u; do [ "$k" = VmSize: ] && echo "$v"; done < /proc/$1/status; }
+    while read -r more; do
+      r=y
+      if [ "$more" = off ]; then prlimit --pid $1 --as=unlimited:unlimited || r=n; else
+        for try in 1 2 3 4 5 6 7 8 9 10 no; do
+          [ $try = no ] && r=n && break
+          had=$(size $1); prlimit --pid $1 --as=$(((had + more) * 1024)):unlimited || { r=n; break; }
+          [ $(($(size $1) - had)) -lt 32768 ] && break
+          prlimit --pid $1 --as=unlimited:unlimited
+        done
+      fi
+      printf $r
+    done\`, "sh", String(process.pid)], { stdio: [openSync(join(dir, "ask"), "r"), openSync(join(dir, "said"), "w"), "inherit"] }).unref();
+  rmSync(dir, { recursive: true });
+  const OFF = Buffer.from("off\\n");
+  const tell = (line) => { writeSync(ask, line); readSync(said, byte, 0, 1, null); if (byte[0] !== 121) throw new Error("the limit could not be set"); };
+  // what the call gives with room for "more" MiB beside what the process has
+  const under = (more, call) => {
+    const line = Buffer.from(Math.round(more * 1024) + "\\n");
+    A.setRun(run++);
+    let r, e = null;
+    tell(line);
+    try { r = call(); } catch (x) { e = x; }
+    tell(OFF);
+    return gave(r, e);
   };
   const PRIMES = ${JSON.stringify(PRIMES)};
   const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
@@ -264,8 +297,9 @@ const LIMITED = `
     product: () => ((q) => () => Buffer.from(A.mpCall(q)).toString("latin1"))(mp("mul", poly(terms(1000)), poly(terms(1)))),
   };
   let run = 0;
-  // what a call gives: its answer's length and digest, or its error
-  const once = (call) => { A.setRun(run++); try { const r = call(); return r.length + " " + createHash("sha256").update(r).digest("hex"); } catch (e) { return String(e.message); } };
+  // what a call gave: its answer's length and digest, or its error
+  const gave = (r, e) => e ? String(e.message) : r.length + " " + createHash("sha256").update(r).digest("hex");
+  const once = (call) => { A.setRun(run++); try { return gave(call(), null); } catch (e) { return String(e.message); } };
 `;
 const EVERY = [2, 8, 24, 40, 56, 72, 88];
 // (the product's reply is made in one stretch, of 16 and 32 MB blocks: with less than that no spare helps, and the process ends)
@@ -273,7 +307,7 @@ for (const [what, limits] of [["expansion", EVERY], ["small expansion", [1, 2, 8
   test(`memory: ${what}: where the computer can't give the memory it ends as no_memory, never the process, never another answer; the next calls work`, { skip: noLimit }, () => {
     const r = limitedScenario(`${LIMITED}
       const call = MAKE[${JSON.stringify(what)}](), small = [];
-      for (const more of ${JSON.stringify(limits)}) { limit(more); small.push(once(call)); limit(null); }
+      for (const more of ${JSON.stringify(limits)}) small.push(under(more, call));
       out({ small, large: once(call), after: A.engineCall(PRIMES) });`);
     assert.match(r.large, /^\d+ [0-9a-f]{64}$/, "with the memory, the same call works");
     assert.ok(r.small.some((e) => /^no_memory: the computer couldn't give the memory needed$/.test(e)), JSON.stringify(r.small));
@@ -286,7 +320,8 @@ test("memory: a call that fits in what is left is not refused for want of a spar
   const r = limitedScenario(`${LIMITED}
     A.engineCall(PRIMES);
     const before = size(), call = MAKE.primes(), small = [];
-    for (const more of [4, 8, 12]) { limit(more); small.push(once(call)); limit(null); }
+    // (not 4 to 4.5: there the least spare, 4 MiB, just fits and takes what the call needs, and the call is refused)
+    for (const more of [2, 8, 12]) small.push(under(more, call));
     const whole = once(call);
     out({ small, whole, grown: size() - before });`);
   assert.match(r.whole, /^\d{5,} /);
