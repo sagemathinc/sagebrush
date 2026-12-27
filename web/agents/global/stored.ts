@@ -11,16 +11,17 @@ export type Stores = { records: Table<string> & { all(): Promise<Row[]> }; meta:
 export type Use = <T>(write: boolean, run: (s: Stores) => Promise<T>) => Promise<T>;
 
 export function storedIn(use: Use, newId: () => string): Db {
-  /** how often each of the two lists of what went was changed, so that a tab reads them again only then */
-  const revOf = async (s: Stores, k: "gone" | "let-go") => ((await s.meta.get(`${k}-rev`)) ?? 0) as number;
-  const goneIn = async (s: Stores) => new Gone(((await s.meta.get("gone")) ?? []) as Went["list"]);
-  const letGoIn = async (s: Stores) => { try { return new LetGo(LetGo.check((await s.meta.get("let-go")) ?? [])); } catch (e) { console.warn("global: what went to make room isn't known:", e); return new LetGo(); } };
+  /** how often each of the two lists of what went was changed, so that a tab reads them again only then. went: threads,
+   *  altogether; gone: what went to make room (a page from before the first of them has it there too, so that keeps its name) */
+  const revOf = async (s: Stores, k: "went" | "gone") => ((await s.meta.get(`${k}-rev`)) ?? 0) as number;
+  const goneIn = async (s: Stores) => new Gone(((await s.meta.get("went")) ?? []) as Went["list"]);
+  const letGoIn = async (s: Stores) => { try { return new LetGo(LetGo.check((await s.meta.get("gone")) ?? [])); } catch (e) { console.warn("global: what went to make room isn't known:", e); return new LetGo(); } };
   /** kept, as one more change of it. Its number for a tab that knew it up to `known`: none where that tab missed another's */
-  const keep = (s: Stores, k: "gone" | "let-go", l: Gone | LetGo, rev: number, known: number) => { s.meta.put(l.list(), k); s.meta.put(rev + 1, `${k}-rev`); return rev === known ? rev + 1 : -1; };
+  const keep = (s: Stores, k: "went" | "gone", l: Gone | LetGo, rev: number, known: number) => { s.meta.put(l.list(), k); s.meta.put(rev + 1, `${k}-rev`); return rev === known ? rev + 1 : -1; };
   const lifeIn = async (s: Stores, now: number): Promise<Lived> => { const was = (await s.meta.get("lived")) as Lived | undefined; return was ? livedAt(was, now) : { lived: 0, wall: now }; };
   const backIn = async (s: Stores) => ((await s.meta.get("back")) ?? 0) as number;
   /** all that a tab has of what is stored */
-  const allIn = async (s: Stores): Promise<Stored> => ({ rows: await s.records.all(), back: await backIn(s), gone: { list: (await goneIn(s)).list(), rev: await revOf(s, "gone") }, letGo: { list: (await letGoIn(s)).list(), rev: await revOf(s, "let-go") } });
+  const allIn = async (s: Stores): Promise<Stored> => ({ rows: await s.records.all(), back: await backIn(s), gone: { list: (await goneIn(s)).list(), rev: await revOf(s, "went") }, letGo: { list: (await letGoIn(s)).list(), rev: await revOf(s, "gone") } });
   return {
     load: () => use(true, async (s) => {
       let id = (await s.meta.get("id")) as string | undefined;
@@ -28,23 +29,23 @@ export function storedIn(use: Use, newId: () => string): Db {
       return { id, ...(await allIn(s)) };
     }),
     since: (ids, known) => use(false, async (s) => {
-      if ((await revOf(s, "gone")) !== known.gone || (await revOf(s, "let-go")) !== known.letGo) return allIn(s);
+      if ((await revOf(s, "went")) !== known.gone || (await revOf(s, "gone")) !== known.letGo) return allIn(s);
       return { rows: (await Promise.all(ids.map((id) => s.records.get(id)))).filter(Boolean) as Row[], back: await backIn(s) };
     }),
     setBack: (ms) => use(true, async (s) => { s.meta.put(Math.max(ms, await backIn(s)), "back"); }),
     put: (rows, now, known) => use(true, async (s) => {
-      const { lived } = await lifeIn(s, now), of = [...new Set(rows.map((r) => r.rec.of))], ofThreads = new Set(rows.filter((r) => inThread(r.rec)).map((r) => r.rec.of)), rev = await revOf(s, "gone"), rev1 = await revOf(s, "let-go"), out: { gone?: Went; letGo?: Room; had: Row[] } = { had: [] }, again: string[] = [];
+      const { lived } = await lifeIn(s, now), of = [...new Set(rows.map((r) => r.rec.of))], ofThreads = new Set(rows.filter((r) => inThread(r.rec)).map((r) => r.rec.of)), rev = await revOf(s, "went"), rev1 = await revOf(s, "gone"), out: { gone?: Went; letGo?: Room; had: Row[] } = { had: [] }, again: string[] = [];
       // (a thread that went is here again: all of it, also where another tab let it go and this one doesn't know)
       if (ofThreads.size && (known.back.length || rev !== known.gone)) {
         const g = await goneIn(s), back = [...ofThreads].filter((x) => g.back(x));
         again.push(...back);
-        out.gone = back.length ? { list: g.list(), rev: keep(s, "gone", g, rev, known.gone) } : { list: g.list(), rev: rev === known.gone ? rev : -1 };
+        out.gone = back.length ? { list: g.list(), rev: keep(s, "went", g, rev, known.gone) } : { list: g.list(), rev: rev === known.gone ? rev : -1 };
       }
       // (…and so with what went to make room)
       if (known.wanted.length || rev1 !== known.letGo) {
         const l = await letGoIn(s), back = [...new Set([...of, ...known.wanted])].filter((x) => (known.wanted.includes(x) || !known.some(x)) && l.back(x));
         again.push(...back);
-        out.letGo = { list: l.list(), rev: back.length ? keep(s, "let-go", l, rev1, known.letGo) : rev1 === known.letGo ? rev1 : -1 };
+        out.letGo = { list: l.list(), rev: back.length ? keep(s, "gone", l, rev1, known.letGo) : rev1 === known.letGo ? rev1 : -1 };
       }
       const now1 = new Set(rows.map((r) => r.id));
       for (const x of again) for (const r of known.of(x)) if (!now1.has(r.id) && !(await s.records.get(r.id))) s.records.put({ ...r, lived });
@@ -54,20 +55,20 @@ export function storedIn(use: Use, newId: () => string): Db {
     }),
     mark: (marks) => use(true, async (s) => { for (const m of marks) { const r = (await s.records.get(m.id)) as Row | undefined; if (r) s.records.put({ ...r, ...m }); } }),
     clear: (now, goes) => use(true, async (s) => {
-      const life = await lifeIn(s, now), rows = await s.records.all(), g = await goneIn(s), rev = await revOf(s, "gone");
+      const life = await lifeIn(s, now), rows = await s.records.all(), g = await goneIn(s), rev = await revOf(s, "went");
       s.meta.put(life, "lived");
       // (kept before this was counted: from now on)
       for (const r of rows) if (r.lived === undefined && inThread(r.rec)) { r.lived = life.lived; s.records.put(r); }
       const now1 = goes(rows, life.lived, g);
       for (const x of now1) g.add(...x);
       for (const [, ids] of now1) for (const id of ids) s.records.delete(id);
-      if (now1.length) keep(s, "gone", g, rev, rev);
+      if (now1.length) keep(s, "went", g, rev, rev);
       return { ...(await allIn(s)), went: now1.length };
     }),
     drop: (l, known) => use(true, async (s) => {
-      const was = await letGoIn(s), rev = await revOf(s, "let-go");
+      const was = await letGoIn(s), rev = await revOf(s, "gone");
       for (const [of, ids] of l) { was.add(of, ids); for (const id of ids) s.records.delete(id); }
-      return keep(s, "let-go", was, rev, known);
+      return keep(s, "gone", was, rev, known);
     }),
     told: (chat, t) => use(chat !== undefined, async (s) => {
       const l = ((await s.meta.get("told")) ?? {}) as Record<string, unknown>;

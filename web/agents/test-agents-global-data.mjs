@@ -6,7 +6,7 @@
 //   bun web/agents/test-agents-global-data.mjs
 import { idOf as hostId, openGlobal } from "../../host/src/global/store.ts";
 import { COPY_MAX, textOf, THREAD_MAX, WORDS_MAX } from "../../host/src/global/records.ts";
-import { HOST_DAY_BYTES, HOST_HOUR } from "../../host/src/global/shares.ts";
+import { HOST_DAY_BYTES, HOST_HOUR, LetGo } from "../../host/src/global/shares.ts";
 import { check, tempHome } from "../../host/test/kit.mjs";
 import { openCarry } from "../../host/src/global/carry.ts";
 import { codeOf, idOf } from "./global/copy.ts";
@@ -342,6 +342,20 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
     const L = await browser({ db: A.db, key: A.key }), both = said("post", th(23), words(231, "Twice", "Twice"), who), id = idOf(both); await A.copy.add([both], "hostA"); clock.ahead += 7_200_000; await L.copy.add([both], "hostB");
     const old = [A, L].map((x) => Math.round(x.copy.age({ id }) / 60_000)), row = await fresh((x) => [Math.round(x.copy.age({ id }) / 60_000), x.copy.get(id).from]); ok(old.join() === "120,120" && row.join() === "120,hostA", "a record that two tabs took by themselves: as old in each as when it first came, also in one opened later", [old, row]);
     for (const x of [A, B, alone]) tabs.shut(x); for (const x of [O, L]) { x.carry.stop(); x.copy.stop(); }
+  }
+  // ---- what a page from before threads were cleared out noted of what went to make room: the same name, and it means the same
+  {
+    const Q = await browser(), t = th(41), start = said("post", t, words(411, "Which day?", "Picnic"), who), reply = said("post", t, words(412, "Friday"), who, start), id = idOf(reply), open = () => browser({ db: Q.db, key: Q.key }), is = (x) => [!!x.board.get(t), x.copy.over(t), x.copy.gone(id)].join();
+    await Q.copy.add([start], "hostA"); Q.db.meta.set("gone", [[t, [id]]]);
+    const N = await open(), first = is(N), again = (await N.copy.add([reply], "hostA")).took.length, r = await N.call("board.post", { thread: t, text: "Take Saturday" });
+    ok(first === "true,false,true" && !again && !!r.result && N.board.get(t).posts.map((p) => p.text).join() === "Which day?,Take Saturday", "part of a thread went to make room in an earlier version of the page: the thread is on the board and can be posted in, and that part isn't taken again", [first, again, r]);
+    // (and that page, still open in a tab, reads there no thread that went altogether)
+    await N.call("board.done", { thread: t, done: true }); for (const w of ["there", "whole"]) await N.copy.mark(N.copy.ids(), w); await days(15, N.copy);
+    const old = Q.db.meta.get("gone") ?? []; ok(N.copy.over(t) && LetGo.check(old) && !old.some(([of]) => of === t), "…and a thread that went altogether since isn't noted there", old);
+    // (threads noted there as what went altogether: taken neither for that nor for what made room)
+    Q.db.meta.set("gone", [[th(42), [id], []]]); Q.db.meta.delete("went"); const M = await open(), early = [M.copy.over(th(42)), M.copy.gone(id)].join(); await M.copy.add([said("post", th(42), words(421, "Here", "Shown"), who)], "hostA");
+    ok(early === "false,false" && !!M.board.get(th(42)), "…nor is anything else that is there read as either", early);
+    for (const x of [Q, N, M]) { x.carry.stop(); x.copy.stop(); }
   }
   // ---- a part of a thread that went comes, and its start doesn't
   {
