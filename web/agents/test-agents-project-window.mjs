@@ -19,7 +19,7 @@ await rig("agents-project-window", async (K) => {
   await name(S);
   ok(await seen(`${D}?.querySelector("h3").textContent === "Sagebrush"`) && await K.has("Sagebrush", ["Relay tests", "Upgrade the kernels"]), "PW-open: a project's name opens its window; its chats stay as they are in the list");
   ok(await are(["Relay tests @relay-tests on lite idle since …", "Upgrade the kernels no name yet on big-server idle since …"]), "PW-who: its agents: what others call each, its computer, how it is", await rows());
-  ok(await P.ev(`(() => { const t = ${D}.innerText; return /can write to each other, also from one computer to another when the two work together/.test(t) && /as its word, never as yours/.test(t) && /on the computer they were written on\\. They aren't copied to the others/.test(t) && /no files, terminals or commands of one computer to agents on another/.test(t); })()`), "PW-says: what it gives them, and what it doesn't", await P.ev(`${D}.innerText`));
+  ok(await P.ev(`(() => { const d = ${D}.querySelector(".hp-details"), few = !/can write to each other/.test(${D}.innerText) && /Agents that work on one thing\\./.test(${D}.innerText); d.open = true; const t = d.innerText; d.open = false; return few && /can write to each other, also from one host to another when the two work together/.test(t) && /as its word, never as yours/.test(t) && /on the host they were written on\\. They aren't copied to the others/.test(t) && /no files, terminals or commands of one host to agents on another/.test(t); })()`), "PW-says: what it gives them, and what it doesn't", await P.ev(`${D}.innerText`));
   await K.shot("a14-window");
   // (one comes in from elsewhere, one is renamed: in place)
   await P.ev(`(window.__row = ${D}.querySelector(".pp-row"), true)`);

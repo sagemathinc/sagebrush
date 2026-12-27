@@ -17,12 +17,12 @@ await rig("agents-project-coordinator", async (K) => {
   const SIGN = `[...document.querySelectorAll("#threads .tlead")].map((e) => e.closest(".thread").dataset.thread + " " + e.getAttribute("aria-label")).join()`, sign = (id) => seen(`${SIGN} === ${js(id ? `${id} coordinator of Sagebrush` : "")}`);
 
   await window_();
-  ok(await P.ev(`${D}.querySelector(".pp-lead select").disabled && /Give one of its agents a name first/.test(${says})`), "PC-nobody: with nobody who has a name in it there's nothing to choose, and it says why", await P.ev(says));
+  ok(await P.ev(`${D}.querySelector(".pp-lead").getClientRects().length === 0 && ${D}.querySelector(".pp-lead-says").getClientRects().length === 0`), "PC-nobody: with nobody who has a name in it there's no coordinator to choose, and none is spoken of", await P.ev(`${D}.innerText`));
   await close();
   H1.messages.setAgent(relay, { handle: "relay-tests", tags: [S] }); H1.messages.setAgent(docs, { tags: [S] }); H2.messages.setAgent(up, { handle: "upgrades", tags: [S] });
   await K.has("Sagebrush", ["Relay tests", "Docs", "Upgrade the kernels"]);
   await window_();
-  ok(await seen(`${OPTS}.split(",").sort().join() === "@relay-tests on lite,@upgrades on big-server,None"`) && /It gets no right over them/.test(await P.ev(says)), "PC-may: the person can choose one that has a name, on either computer; what it means stands there", [await P.ev(OPTS), await P.ev(says)]);
+  ok(await seen(`${D}.querySelector(".pp-lead").getClientRects().length > 0 && ${OPTS}.split(",").sort().join() === "@relay-tests on lite,@upgrades on big-server,None"`) && /It gets no right over them/.test(await P.ev(says)), "PC-may: the person can choose one that has a name, on either computer; what it means stands there", [await P.ev(OPTS), await P.ev(says)]);
   await pick(up);
   const c = { host: K.idOf(H2), chat: up, name: "upgrades" };
   ok(await both(c) && await seen(`/@upgrades, *coordinator/.test(${D}.querySelector('.pp-row[data-agent="${up}"]').textContent)`), "PC-chosen: both computers have it, signed by this browser, and its line says so", [on(H1), on(H2)]);
