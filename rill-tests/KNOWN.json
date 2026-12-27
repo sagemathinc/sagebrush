@@ -716,9 +716,9 @@
    "sha256": "1718632543ce0437c7e737847aa4aa43e5b0cee995c37163f0d0779858644d76"
   },
   "rill-tests/dates/test_1.R#date-custom-incomplete": {
-   "class": "not-implemented",
-   "reason": "A3 Date parsing of incomplete formats can consult the current date, so it is refused.",
-   "sha256": "3fbe325908f6927d823d614545fa8c2d34a9812fb71b649e1f3a365238c7f190"
+   "class": "refused",
+   "reason": "a text without a year, or without month and day, needs today's date, which is refused",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/dates/test_1.R#date-parse-unknown-format": {
    "class": "not-implemented",
@@ -726,9 +726,9 @@
    "sha256": "2f7218b63efbe8abaeaf78f17f06039e02c7049b0bdb7cc3cccba3fc68a0d9cf"
   },
   "rill-tests/dates/test_1.R#date-range-empty": {
-   "class": "not-implemented",
-   "reason": "A1.4 multiple warnings are not fitted. An empty Date range needs both min and max warnings.",
-   "sha256": "61e7574f2b1867b7f926a99b2c550e199695192e2c92612e408979a807c98347"
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/dates/test_1.R#date-strftime-zone": {
    "class": "not-implemented",
@@ -771,9 +771,9 @@
    "sha256": "54c2daaf9f83da49926ba1cce0631bc782c6323cb891da110ca465c81e89f01d"
   },
   "rill-tests/dates/test_1.R#range-difftime-date-refused": {
-   "class": "not-implemented",
-   "reason": "range() of time differences first with Dates: R 4.5.3's Summary.difftime rejects the mix (its error not fitted); refused rather than ranged as days (B)",
-   "sha256": "a2fdb86c025a257b9c0bed80a10776d4a3cb4879b4ddbeed290258b51bfe969b"
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/dates/test_1.R#range-use-names-twice-refused": {
    "class": "not-implemented",
@@ -781,9 +781,9 @@
    "sha256": "01789fcd8fa27a14d981a3aba7b3321a2258db75998cce190151f1003c7db0b7"
   },
   "rill-tests/dates/test_1.R#date-strings-error-window-refused": {
-   "class": "not-implemented",
-   "reason": "text of a Date in the years just past the last one R writes: R 4.5.3 errors (invalid format '%d'); refused rather than written as missing (B)",
-   "sha256": "fdd6429a012d36c56f6daee7793950ab883fdec681421dd738fd0f1ac06d5626"
+   "class": "refused",
+   "reason": "paste() of a date after the year 2147483647 is refused",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/parse/test_6.R#surrogate-u-brace": {
    "class": "not-implemented",
@@ -921,14 +921,14 @@
    "sha256": "c78aa537b9874406847229348423e16191de68b42fbab319b154b96fa3ad58b6"
   },
   "rill-tests/dates/test_1.R#subassign-date-bad-string-refused": {
-   "class": "not-implemented",
-   "reason": "a string that isn't a date assigned into a Date: R 4.5.3's as.Date error under `[<-.Date`'s calls (not fitted); refused (B)",
-   "sha256": "c8f9c95fd5c8e5b7368cc2b7265a0fd58baa79b193828f8bcf7c1db82c686034"
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/dates/test_1.R#subassign-date-unconvertible-refused": {
-   "class": "not-implemented",
-   "reason": "a value as.Date() can't convert (TRUE) assigned into a Date: R 4.5.3's as.Date.default error under `[<-.Date`'s calls (not fitted); refused (B)",
-   "sha256": "37c5249a3dc0e1cbd1b7bd98a900f6d3e8e05930f4e9cf230b9bb5ba3e0291ab"
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/dates/test_1.R#subassign-difftime-string-refused": {
    "class": "not-implemented",
@@ -936,14 +936,214 @@
    "sha256": "cfbe03ad0dcea04b74923f7648b6f0bd651f69e426f8fcdbd7a7dbd6fd284e5b"
   },
   "rill-tests/dates/test_1.R#subassign2-date-string-refused": {
-   "class": "not-implemented",
-   "reason": "a string into a Date by [[<-: R 4.5.3 has no Date method there and coerces it (NA, with a POSIXlt warning; not fitted); refused (B)",
-   "sha256": "8c8105f2296b9a4cfdf69bc10c78d8d8b833d3f9621284586312d94a92d98631"
+   "class": "refused",
+   "reason": "a text put into a date with [[ ]] is refused",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/dates/test_1.R#subassign-date-by-name-refused": {
-   "class": "not-implemented",
-   "reason": "`[<-`(d, i, v) with the value unnamed: R 4.5.3's `[<-.Date` errors (\"value\" missing) under the method's call (not fitted); refused (B)",
-   "sha256": "2c91f937b62419bef327dadef67368a8a962ab79b63faeebe24a8fff9618ad61"
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#as-character-date-digits-once": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#as-character-date-digits-partial-twice": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#as-character-date-digits-twice": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#as-character-date-digits-twice-dots": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#as-character-date-format-warns": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#as-character-date-outdec-twice": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-add-date": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-arith-recycling-warnings": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-compare-dims-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-compare-dims-error-right": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-compare-non-conformable": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-compare-recycling-warning": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-difference-dims-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-difference-non-conformable": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-intdiv-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-invalid-default": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-julian-origin-length": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-minus-asis-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-minus-dims-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-minus-non-conformable": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-minus-table-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-origin-invalid": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-parse-yearday-warning": {
+   "class": "own-words",
+   "reason": "day 366 of a common year: one warning in our own words",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-plus-dims-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-plus-non-conformable": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-recycled-cell-complex-names": {
+   "class": "refused",
+   "reason": "a date plus or minus a complex number is refused",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-recycled-cell-no-names": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-recycling": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-seq-alone": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-seq-invalid-unit": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-seq-sign": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-seq-step-past-integer": {
+   "class": "own-words",
+   "reason": "the same error, without the warning before it",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-seq-step-past-integer-weeks": {
+   "class": "own-words",
+   "reason": "the same error, without the warning before it",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-seq-weeks-overflow": {
+   "class": "own-words",
+   "reason": "the same error, without the warning before it",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-sub-reversed": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-times-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#date-times-error-left": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#difftime-assign-units-every-pair": {
+   "class": "own-arithmetic",
+   "reason": "a change of units is the exact value rounded once; the digits differ from the 16th on",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#difftime-dims-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/dates/test_1.R#difftime-non-conformable": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/fac/test_1.R#subassign-factor-by-name-refused": {
    "class": "not-implemented",
@@ -954,6 +1154,16 @@
    "class": "not-implemented",
    "reason": "m[k] <- v with k a matrix of coordinates (a column per dimension): R 4.5.3 writes those cells (not fitted); refused, not written elsewhere (B)",
    "sha256": "b215c53cdf4280bda2e1c7292dfbb147f17c44f23aea843f552dd801d46428f3"
+  },
+  "rill-tests/arr/test_1.R#arr-date-extremes-mixed": {
+   "class": "refused",
+   "reason": "a complex number as na.rm of max(), min() or range() of dates is refused",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/arr/test_1.R#arr-date-extremes-names-and-empty": {
+   "class": "refused",
+   "reason": "complex numbers among the values of max(), min() or range() of dates are refused",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "rill-tests/syntax-shadow/test_1.R#quote-formal-missing": {
    "class": "not-implemented",

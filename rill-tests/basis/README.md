@@ -1,8 +1,10 @@
-# Where the statistics functions and the operators come from
+# Where the statistics functions, the operators and dates come from
 
 `median()`, `quantile()`, `IQR()`, `mad()`, `var()`, `sd()`, `cov()` and `cor()` in `lib/_rill` (`median.py`, `quantiles.py`, `mad.py`, `spread.py`) are written from R's public help pages, named publications, recorded results, what R 4.5.3 answered as a black box, and written derivations. `sd()`, `cov()` and `cor()` are in `var/`, `IQR()` in `quantile/`.
 
 The operators, `&&`, `||`, `xor()`, `any()`, `all()`, `isTRUE()`, `isFALSE()`, `abs()` and `sign()` (`arithmetic/`), and `round()`, `signif()`, `%%`, `%/%` and the division and powers of complex numbers, data frames, time differences and series (`rounding/`) are written in the same way. Their code is in `lib/_rill/parts/`, their tests in `test/rill-parts/`.
+
+Dates and time differences (`dates/`: `as.Date()`, `format()`, `difftime()`, `seq()`, `cut()`, their operators and summaries) are written in the same way. Their code is in `lib/_rill/parts/dates/`, their tests in `test/rill-parts/dates/`.
 
 The other folders here are each named like the folder of `lib/_rill/parts/` they describe: `linear/` is about `lib/_rill/parts/linear/`. They were written under the same test, and their tests are in `test/rill-parts/`.
 

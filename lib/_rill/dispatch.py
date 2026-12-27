@@ -50,10 +50,15 @@ def apply_method(sess, name, e, args):
 
 
 def _dispatched(sess, name, args):
-    """The argument R's generic `name` dispatches on: the one its first formal matched, else the first.  An empty one
-    with that name, f(x = , v), has left its place to the next value (adapt.match_empty)."""
+    """The argument R's generic `name` dispatches on: the one its first formal matched, else the first; where the first
+    formal is `...` (max(), range()), the first that matched none of the others (na.rm = TRUE before a Date, R 4.5.3).  An
+    empty one with that name, f(x = , v), has left its place to the next value (adapt.match_empty)."""
     formals = getattr(sess.formals.get(name), "formals", None) if args else None
     first = formals[0] if formals else None
+    if name == "seq":
+        return args[0][1] if args else None         # (the first as written, whatever its name: R 4.5.3)
+    if first == "...":
+        return next((v for n, v in args if n not in formals), args[0][1])
     own = [v for n, v in args if n == first] if first is not None else []
     return next((v for v in own if v is not MISSING), own[0] if own else args[0][1] if args else None)
 
@@ -97,12 +102,17 @@ def print_method(sess, value):
     return True
 
 
+def _dates_pair(f, g):
+    """Whether both methods are the dates part's (a Date's and a time difference's): it knows what the pair means."""
+    return getattr(f, "part", None) == getattr(g, "part", None) == "dates"
+
+
 def ops_method(sess, op, e1, e2, call):
     """The Ops group method for `e1 op e2` (or `op e1`): R's rule, the left operand's method or the right's; when
     both have one and they differ, R warns "Incompatible methods" and uses the internal operator (None)."""
     m1 = method_for(sess, op, e1) or method_for(sess, "Ops", e1)
     m2 = (method_for(sess, op, e2) or method_for(sess, "Ops", e2)) if e2 is not None else None
-    if m1 is not None and m2 is not None and m1 is not m2:
+    if m1 is not None and m2 is not None and m1 is not m2 and not _dates_pair(m1, m2):
         from .eval import NotSupported
         raise NotSupported("an operator on two values whose classes have different methods")
     return m1 or m2

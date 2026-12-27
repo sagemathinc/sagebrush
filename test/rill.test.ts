@@ -192,7 +192,7 @@ test("a long Calls: line is shortened as R shortens it, inside with() too (#3531
   for (const [source, calls] of [
     ['with(list(x = ""), read.csv(text = x))', "with ... with.default -> eval -> eval -> read.csv -> read.table"],
     ['with(list(), outer(1:2, 1, "rank"))', "with ... with.default -> eval -> eval -> outer -> FUN -> stopifnot"],
-    ['with(list(), as.Date(1, origin = "bad"))', "with ... as.Date.numeric -> as.Date -> as.Date.character -> charToDate"],
+    ['with(list(), as.Date(1, origin = "bad"))', "with -> with.default -> eval -> eval -> as.Date"],
     ['with(list(), aggregate(data.frame(x=1), list(g=1), FUN = "nosuch"))',
       "with ... aggregate -> aggregate.data.frame -> match.fun -> get"],
     ["with(list(x=1:3), seq(1, 2, by = -1))", "with -> with.default -> eval -> eval -> seq -> seq.default"],
@@ -595,14 +595,14 @@ test("names<- of a grouped data frame renames its grouping variables with their 
 });
 
 // (the automatic Codex review of #3580 at 211f8b52) a complex Date, from arithmetic with a complex value, was a host
-// error when formatted; refused
-test("formatting a complex Date is refused", () => {
+// error when formatted; the arithmetic is refused
+test("a Date and a complex number are refused", () => {
   for (const src of ["as.Date(0) + 1i", "x <- 1; names(x) <- as.Date(0) + 1i; names(x)",
                      "d <- as.Date(0) + array(1:2, 2L); as.character(d + c(1i, 2i))"]) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, /doesn't support formatting a complex Date yet/, src);
+    assert.match(r.stderr, /doesn't support complex numbers with a date yet/, src);
   }
 });
 
@@ -614,18 +614,18 @@ test("an operator on a classed value and a complex array is refused", () => {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, /doesn't support \+\(\) of a classed value and an array yet/, src);
+    assert.match(r.stderr, /doesn't support complex numbers with a date yet/, src);
   }
 });
 
 // (the automatic Codex review of #3580 at c73b4d8b) a function or a formula among a Date's max() values was a host
-// error; refused as on track/r
-test("max() or min() of a Date and a function or formula is refused, not a host error", () => {
+// error; an error in R
+test("max() or min() of a Date and a function or formula is an error, as in R, not a host error", () => {
   for (const src of ["max(as.Date(integer(0)), mean)", "max(as.Date(integer(0)), ~x)", "min(as.Date(0), mean)"]) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, /doesn't support (max|min)\(\) of this kind of value yet/, src);
+    assert.match(r.stderr, /^Error: (max|min)\(\) of dates can't take this value\n$/, src);
   }
 });
 
@@ -658,7 +658,7 @@ test("x[i] <- value keeps x's class, levels, units and dim, as R's [<- methods d
     ["d <- as.Date(0) + table(c(\"u\", \"v\")); d[\"v\"] <- as.Date(9); d; d[3] <- as.Date(1); d",
      "           u            v \n\"1970-01-02\" \"1970-01-10\" \n           u            v              \n\"1970-01-02\" \"1970-01-10\" \"1970-01-02\" \n", "", 0],
     ["x <- as.Date(1:3); x[c(NA, 1)] <- c(1, 2)",
-     "", "Error in NextMethod(.Generic) : \n  NAs are not allowed in subscripted assignments\nCalls: [<- -> [<-.Date -> .Date -> NextMethod\n", 1],
+     "", "Error: NAs are not allowed in subscripted assignments\n", 1],
     ["f <- factor(c(\"a\", \"b\", \"a\")); f[c(NA, 1)] <- c(\"a\", \"b\")",
      "", "Error in x[...] <- m : NAs are not allowed in subscripted assignments\nCalls: [<- -> [<-.factor\n", 1],
   ];
@@ -679,7 +679,7 @@ test("x[i] <- value: one-way arrays by name, empty values and method diagnostics
     ["y <- (as.Date(0) + table(c(\"u\", \"v\"))) - as.Date(0); y[\"v\"] <- 9; is.array(y); y[rep(FALSE, 3)] <- numeric(0); names(y)",
      "[1] FALSE\n[1] \"u\" \"v\" \"\" \n", "", 0],
     ["d <- as.Date(1:3); `[<-`(d, 2, numeric(0))",
-     "", "Error in `[<-.Date`(d, 2, numeric(0)) : \n  argument \"value\" is missing, with no default\nCalls: [<- -> [<-.Date\n", 1],
+     "", "Error in `[<-.Date`(d, 2, numeric(0)) : \n  argument \"value\" is missing, with no default\n", 1],
     ["d <- as.Date(1:3); n <- 0; d[{n <- n + 1; 2}] <- numeric(0); n; d[stop(\"forced\")] <- numeric(0); d[2] <- list(); d",
      "[1] 0\n[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n", "", 0],
     ["f <- factor(c(\"a\", \"b\")); f[1:2] <- c(1L, 3L); as.integer(f); f[2:1] <- 2:1; f[1:2] <- c(5L, NA)",
@@ -689,13 +689,13 @@ test("x[i] <- value: one-way arrays by name, empty values and method diagnostics
     ["f <- factor(c(\"a\", \"b\")); f[1] <- character(0)",
      "", "Error in x[...] <- m : replacement has length zero\nCalls: [<- -> [<-.factor\n", 1],
     ["d <- as.Date(1:3) - as.Date(0); d[1] <- numeric(0)",
-     "", "Error in NextMethod(\"[<-\") : replacement has length zero\nCalls: [<- -> [<-.difftime -> NextMethod\n", 1],
+     "", "Error: replacement has length zero\n", 1],
     ["f <- factor(c(\"a\", \"b\")); f[[1]] <- c(\"a\", \"z\")",
      "", "Error in x[[...]] <- m : more elements supplied than there are to replace\nCalls: [[<- -> [[<-.factor\nIn addition: Warning message:\nIn `[[<-.factor`(`*tmp*`, 1, value = c(\"a\", \"z\")) :\n  invalid factor level, NA generated\n", 1],
     ["f <- factor(c(\"a\", \"b\")); f[[1]] <- character(0)",
      "", "Error in x[[...]] <- m : replacement has length zero\nCalls: [[<- -> [[<-.factor\n", 1],
     ["a <- function() b(); b <- function() g(); g <- function() h(); h <- function() j(); j <- function() { d <- as.Date(1:3); d[c(NA, 1)] <- 1:2 }; a()",
-     "", "Error in NextMethod(.Generic) : \n  NAs are not allowed in subscripted assignments\nCalls: a ... g -> h -> j -> [<- -> [<-.Date -> .Date -> NextMethod\n", 1],
+     "", "Error in j() : NAs are not allowed in subscripted assignments\nCalls: a -> b -> g -> h -> j\n", 1],
   ];
   for (const [src, stdout, stderr, status] of cases) {
     assert.deepEqual(rill(src, ROOT), { stdout, stderr, status }, src);
@@ -704,17 +704,17 @@ test("x[i] <- value: one-way arrays by name, empty values and method diagnostics
 
 // (#11159's second review) a Date's empty value: `value` named anywhere among `[<-`'s arguments is the method's value
 // (R 4.5.3 returns d); a subscript named x or value, which R's method takes as its own formal (d[x = as.Date(9)] <-
-// list() is as.Date(9), d[value = 2] <- list() an error), is refused, never d as it was
-test("a Date's empty replacement matches value and x by name as R's method, or refuses", () => {
+// list() is as.Date(9), d[value = 2] <- list() an error), is taken so, never d as it was
+test("a Date's empty replacement matches value and x by name as R's method", () => {
   assert.deepEqual(rill("d <- as.Date(1:3); `[<-`(d, value = numeric(0), numeric(0))", ROOT),
     { stdout: "[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n", stderr: "", status: 0 });
-  for (const src of ["d <- as.Date(1:3); d[x = as.Date(9)] <- list(); d", "d <- as.Date(1:3); d[value = 2] <- list(); d",
-                     "d <- as.Date(1:3); `[<-`(d, x = as.Date(9), value = numeric(0))"]) {
-    const r = rill(src, ROOT);
-    assert.equal(r.status, 1, src);
-    assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, /doesn't support \[<- of a Date with an argument named x or value yet/, src);
+  for (const src of ["d <- as.Date(1:3); d[x = as.Date(9)] <- list(); d", "d <- as.Date(1:3); `[<-`(d, x = as.Date(9), value = numeric(0))"]) {
+    assert.deepEqual(rill(src, ROOT), { stdout: "[1] \"1970-01-10\"\n", stderr: "", status: 0 }, src);
   }
+  const r = rill("d <- as.Date(1:3); d[value = 2] <- list(); d", ROOT);
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, "");
+  assert.match(r.stderr, /formal argument "value" matched by multiple actual arguments/);
 });
 
 // (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
@@ -1574,6 +1574,7 @@ from _rill.eval import Session
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse('d <- read.csv(text = c("%s", "7"))' % ("a" * 2500))[0])
+s.evaluate(parse('d[1, 1]')[0])   # (looks for a method of [ for d, which imports what finds methods)
 mem._allowance = lambda: (max(0, (2 << 20) - mem._open[0]), None)
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -5047,16 +5048,17 @@ s = Session(lambda t: None, lambda t: None)
 cold = "_rill.dates" not in sys.modules
 s.evaluate(parse('x <- as.Date("2024-01-31")')[0])
 warm = "_rill.dates" in sys.modules
-from _rill import dates
+s.evaluate(parse('y <- rep(x, 900)')[0])
 mem.SMALL_BYTES = 0
 mem._allowance = lambda: (8192 - mem.open_bytes(), None)
 built = []
 def fail(*args):
     built.append(True)
     raise AssertionError("allocated before reservation")
-dates._days = strings._piece = fail
+from _rill.parts.dates import daycount
+daycount.day_number = strings._piece = fail
 out = {}
-for src in ('seq(x, length.out = 1000000, by = "month")', 'format(x, "%9999999999999999999Y")'):
+for src in ('seq(x, length.out = 1000000, by = "month")', 'format(y, "%2000Y")'):
     try:
         s.evaluate(parse(src)[0])
         out[src] = "admitted"

@@ -27,7 +27,7 @@ import itertools
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector, plain, plain_days
+from .values import NULL, RList, RVector, plain, taken
 
 MAX_PRINT = 100000
 
@@ -86,6 +86,7 @@ def _extents(sess, call, v, what):
 def _atomic_data(v, what):
     if v is NULL:
         return "logical", []
+    v = taken(v)
     if not isinstance(v, RVector) or (v.attrs and "class" in v.attrs):
         raise NotSupported("%s of this kind of value" % what)
     return v.type, v.data
@@ -125,7 +126,7 @@ def _dimnames(dn, dims, call):
 def array(sess, call, args):
     """array(data = NA, dim = length(data), dimnames = NULL)."""
     a = dict(args)
-    t, data = _atomic_data(plain_days(a.get("data", RVector("logical", [None]))), "array()")
+    t, data = _atomic_data(a.get("data", RVector("logical", [None])), "array()")
     if "dim" in a:
         count, n, negative, coerced = _scan(a["dim"], "array(dim =)")
         if coerced:

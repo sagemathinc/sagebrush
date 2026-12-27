@@ -28,7 +28,7 @@ from .summary import max_, min_, prod, sum_
 from .vecops import (cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError, Shortened, condition_message, stop
-from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, has_class, lgl, plain_days, sym
+from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, has_class, lgl, plain_days, sym, taken
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -284,6 +284,7 @@ def combine(sess, call, args):
             continue
         if not isinstance(v, RVector):
             raise NotSupported("c() of this type")
+        v = taken(v)
         if v.attrs and set(v.attrs) != {"names"}:
             raise NotSupported("c() of time differences (as.numeric() of one works)" if has_class(v, "difftime") else "c() of values with attributes other than names")
         named = named or name is not None or bool(v.attrs)
@@ -549,14 +550,9 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         return
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                        sess.options["width"] if width is None else width)
-    if has_class(v, "Date") or has_class(v, "difftime") or isinstance(v, RVector) and v.attrs and "origin" in v.attrs:
-        limit = sess.options["max.print"] if max_print is None else max_print
-        # (R 4.5.3 prints the first max.print and a line counting the rest: Dates and matrices beyond max.print, a
-        # vector of differences or Julian days beyond one more, as numbers are)
-        if len(v.data) > limit + (0 if has_class(v, "Date") or "dim" in v.attrs else 1):
-            raise NotSupported("printing dates or time differences longer than max.print")
-        from . import dates
-        dates.print_value(v, sess.write_out, opts, quote)
+    if isinstance(v, RVector) and v.attrs and "origin" in v.attrs:
+        from .dates import print_with_origin
+        print_with_origin(sess, v, digits, width, max_print, gap, quote)
         return
     if factors.is_factor(v):
         _print_factor(sess, v, opts)
@@ -797,7 +793,7 @@ def _print_list(sess, v, opts):
         return
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
-        _write_list(v, write, opts)
+        _write_list(sess, v, opts)
 
 
 def _printable_list_leaf(v):
@@ -831,7 +827,8 @@ def _list_tag(nm, i):
     return "$" + fmt.deparse_symbol(nm)
 
 
-def _write_list(v, write, opts):
+def _write_list(sess, v, opts):
+    write = sess.write_out
     frames = [(v, "", 0)]
     while frames:
         x, prefix, i = frames.pop()
@@ -850,8 +847,8 @@ def _write_list(v, write, opts):
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
         elif plain_days(e) is not e:
-            from .dates import print_value
-            print_value(e, write, opts)
+            from .dates import print_listed
+            print_listed(sess, e, opts)
         else:
             fmt.print_value(e, write, opts)
         write("\n")
@@ -1208,14 +1205,6 @@ nclass_sturges_ = _lazy("pretty", "nclass.Sturges")
 cbind_ = _lazy("mat", "cbind")
 rbind_ = _lazy("mat", "rbind")
 outer_ = _lazy("mat", "outer")
-as_date_ = _lazy("dates", "as.Date")
-format_date_ = _lazy("dates", "format.Date")
-strftime_ = _lazy("dates", "strftime")
-weekdays_ = _lazy("dates", "weekdays")
-months_ = _lazy("dates", "months")
-julian_ = _lazy("dates", "julian")
-difftime_ = _lazy("dates", "difftime")
-units_ = _lazy("dates", "units")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
 sysenv_Sys_getenv = _lazy("sysenv", "Sys.getenv")
@@ -1362,14 +1351,6 @@ FORMALS = {
     "complex": Closure("length.out", "real", "imaginary", "modulus", "argument"),
     "is.vector": Closure("x", "mode", required=("x",)),
     "typeof": Closure("x", required=("x",)),
-    "as.Date": Closure("x", "format", "tryFormats", "optional", DOTS, "origin", required=("x",)),
-    "format.Date": Closure("x", "format", DOTS, required=("x",)),
-    "strftime": Closure("x", "format", "tz", required=("x",)),
-    "weekdays": Closure("x", "abbreviate", required=("x",)),
-    "months": Closure("x", "abbreviate", required=("x",)),
-    "julian": Closure("x", "origin", DOTS, required=("x",)),
-    "difftime": Closure("time1", "time2", "tz", "units", required=("time1", "time2")),
-    "units": Closure("x", required=("x",)),
     "Sys.Date": Closure(),
     "Sys.getenv": Closure("x", "unset", "names"),
     "Sys.setenv": Closure(DOTS),
@@ -1754,14 +1735,6 @@ BUILTINS["formatC"] = formatC
 BUILTINS["format.pval"] = format_pval_
 BUILTINS["printCoefmat"] = print_coefmat_
 # A3 calendar values (dates.py, rill-more)
-BUILTINS["as.Date"] = as_date_
-BUILTINS["format.Date"] = format_date_
-BUILTINS["strftime"] = strftime_
-BUILTINS["weekdays"] = weekdays_
-BUILTINS["months"] = months_
-BUILTINS["julian"] = julian_
-BUILTINS["difftime"] = difftime_
-BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
 # (the session's functions, sysenv.py: X3-R)
 BUILTINS["Sys.getenv"] = sysenv_Sys_getenv
