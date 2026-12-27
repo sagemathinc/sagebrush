@@ -100,7 +100,7 @@
     "kind": "function",
     "signature": "fimplicit(f)\nfimplicit(f, [min max])\nfimplicit(f, [xmin xmax ymin ymax])\nfimplicit(___, LineSpec)\nfimplicit(___, Name, Value)\nfimplicit(ax, ___)\nh = fimplicit(___)",
     "summary": "The curve where f(x, y) is 0.",
-    "doc": "The intervals are [-5 5] unless given. The curve is found where f changes sign on a grid of MeshDensity (151) points in each direction, and each point is then moved to the zero; a pole is left out. f is called with arrays and must work elementwise (.*, ./, .^); a function that returns another size is called point by point, with a warning. Values that aren't real, or are infinite, leave a gap. The object returned keeps the function: setting Function, XRange, YRange or MeshDensity draws it again.",
+    "doc": "The intervals are [-5 5] unless given. The curve is found where f changes sign on a grid of MeshDensity (151) points in each direction, each point then moved to the zero, and at grid points where f is exactly 0, the edges of the intervals too: the curves of f and -f are the same. Where f changes sign without going through 0, at a pole or a jump, nothing is drawn. f is called with arrays and must work elementwise (.*, ./, .^); a function that returns another size is called point by point, with a warning. Values that aren't real, or are infinite, leave a gap. The object returned keeps the function: setting Function, XRange, YRange or MeshDensity draws it again.",
     "examples": [
       {
         "code": "fimplicit(@(x,y) x.^2 + 4*y.^2 - 9)",
@@ -114,6 +114,7 @@
     "differs": [
       "f must be a function handle: text and symbolic expressions are refused.",
       "A zero where f doesn't change sign, such as that of (x-y)^2, is found only at grid points.",
+      "A change of sign that is as steep as the doubles can show, such as tanh(1e20*(x-sqrt(2)))'s, can't be told from a jump, and is not drawn.",
       "The first color is [0 0.4470 0.7410], as for every plot in Sagebrush; current MATLAB's is another."
     ],
     "status": "partial",
@@ -131,7 +132,7 @@
     "kind": "function",
     "signature": "fimplicit3(f)\nfimplicit3(f, [min max])\nfimplicit3(f, [xmin xmax ymin ymax zmin zmax])\nfimplicit3(___, LineSpec)\nfimplicit3(___, Name, Value)\nfimplicit3(ax, ___)\nh = fimplicit3(___)",
     "summary": "The surface where f(x, y, z) is 0.",
-    "doc": "The intervals are [-5 5] unless given. The surface is found where f changes sign on a grid of MeshDensity (35) points in each direction, and each point is then moved to the zero; a pole is left out. f is called with arrays and must work elementwise (.*, ./, .^); a function that returns another size is called point by point, with a warning. Values that aren't real, or are infinite, leave a gap. Setting Function, XRange, YRange, ZRange or MeshDensity of the object returned draws it again.",
+    "doc": "The intervals are [-5 5] unless given. The surface is found where f changes sign on a grid of MeshDensity (35) points in each direction, each point then moved to the zero, and at grid points where f is exactly 0, the sides of the box too: the surfaces of f and -f are the same. Where f changes sign without going through 0, at a pole or a jump, nothing is drawn. f is called with arrays and must work elementwise (.*, ./, .^); a function that returns another size is called point by point, with a warning. Values that aren't real, or are infinite, leave a gap. Setting Function, XRange, YRange, ZRange or MeshDensity of the object returned draws it again.",
     "examples": [
       {
         "code": "fimplicit3(@(x,y,z) x.^2 + y.^2 - z, [-2 2 -2 2 0 4], 'MeshDensity', 20)",
@@ -145,6 +146,7 @@
     "differs": [
       "f must be a function handle: text and symbolic expressions are refused.",
       "The surface is drawn as triangles, whose edges are all shown.",
+      "A change of sign that is as steep as the doubles can show, such as tanh(1e20*(x-sqrt(2)))'s, can't be told from a jump, and is not drawn.",
       "Markers on the surface are refused. In the still picture its edges are solid lines whatever LineStyle says ('none' hides them) and FaceAlpha has no effect.",
       "A color in LineSpec is the edges' color."
     ],
