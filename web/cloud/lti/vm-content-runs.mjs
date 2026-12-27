@@ -37,7 +37,7 @@ const ok = (cond, what) => {
 
 const TOOL = "https://lti.vmtest";
 const TOOL_KEY = JSON.stringify({ ...generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "jwk" }), kid: "tool1" });
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const objects = { LTI_REG: { className: "LtiReg", useSQLite: true }, LTI_SHARD: { className: "LtiLaunchShard", useSQLite: true }, LTI_COURSE: { className: "LtiCourse", useSQLite: true }, LTI_FLEET: { className: "LtiFleet", useSQLite: true }, LTI_GATE: { className: "LtiContentGate", useSQLite: true } };
 // (the admin caller: POST /rpc/<method> {args} -> env.ADMIN[method](...args); PUT /rpc/bundle?meta=<json> with the raw
 // bytes -> env.ADMIN.bundle(meta, bytes), handed over only when they are meta.size of them, as Sagebrush's page must)

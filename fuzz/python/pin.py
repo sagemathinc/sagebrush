@@ -23,7 +23,9 @@ def pin(rows, ref="ref", impl="master", n=200, keep=()):
         s = r["s"]
         cf, co, crc = record(r, ref)
         sf, so, src = record(r, impl)
-        ok = agrees(cf, co, sf, so, crc, src) and "TIMEOUT" not in co and crc != "TIMEOUT"
+        # (a kept seed's "held": the files Sagebrush leaves by the held-writer divergence, where they aren't the reference's)
+        want = json.loads(kept[s]).get("held", cf) if s in kept else cf
+        ok = agrees(want, co, sf, so, crc, src) and "TIMEOUT" not in co and crc != "TIMEOUT"
         if s in kept:
             seen.add(s)
             if not ok:

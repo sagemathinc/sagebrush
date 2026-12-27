@@ -167,14 +167,14 @@ export class Checker {
   private running = new Map<string, Promise<CheckResult>>();
   private active = 0;
   private waiting: (() => void)[] = [];
-  private auth: { gh: string; at: number; ok: boolean } | null = null;
+  private auth: { gh: string; at: number; ok: boolean; why?: string } | null = null;
   private authing: Promise<void> | null = null;
   private timeout: number;
   private maxBuffer: number;
   private cacheMs: number;
   private now: () => number;
   constructor(private o: CheckerOptions) {
-    this.timeout = o.timeoutMs ?? 8000;
+    this.timeout = o.timeoutMs ?? 30_000;
     this.maxBuffer = o.maxBytes ?? 256 << 10;
     this.cacheMs = o.cacheMs ?? CACHE_MS;
     this.now = o.now ?? Date.now;
@@ -251,21 +251,27 @@ export class Checker {
       });
     });
   }
-  /** gh, if it's here and signed in (asked at most every 10 minutes; its output never kept or shown). */
+  /** gh, if it's here and signed in: a yes is kept for 10 minutes, a no for 15 seconds (gh says no too when it can't reach
+   *  GitHub, so one dropped connection never turns GitHub off for long). Its output is never kept or shown. */
   private async gh(): Promise<{ ok: true; gh: string } | { ok: false; why: string }> {
     const g = this.o.gh ? this.o.gh() : Bun.which("gh", { PATH: process.env.PATH ?? "" });
     if (!g) return { ok: false, why: "no gh on this host" };
     // (one sign-in check at a time, shared by every check that asks meanwhile)
-    while (!this.auth || this.auth.gh !== g || this.now() - this.auth.at > 10 * 60_000) {
+    while (!this.auth || this.auth.gh !== g || this.now() - this.auth.at > (this.auth.ok ? 10 * 60_000 : 15_000)) {
       if (!this.authing) {
         this.authing = (async () => {
           await this.slot();
-          try { this.auth = { gh: g, at: this.now(), ok: (await this.exec(g, ["auth", "status"])).code === 0 }; } finally { this.free(); this.authing = null; }
+          try {
+            const r = await this.exec(g, ["auth", "status"]), had = this.auth?.gh === g && this.auth.ok;
+            // (no answer in time, or one that's no answer, says nothing about its sign-in: what was known stands, and
+            //  it's asked again soon)
+            this.auth = r.why ? { gh: g, at: had ? this.now() - 10 * 60_000 + 15_000 : this.now(), ok: had, why: r.why } : { gh: g, at: this.now(), ok: r.code === 0 };
+          } finally { this.free(); this.authing = null; }
         })();
       }
       await this.authing;
     }
-    return this.auth.ok ? { ok: true, gh: g } : { ok: false, why: "gh isn't signed in on this host" };
+    return this.auth.ok ? { ok: true, gh: g } : { ok: false, why: this.auth.why ? `gh couldn't say on this host if it's signed in: ${this.auth.why}` : "gh isn't signed in on this host, or can't reach GitHub now" };
   }
   // (a freed slot is handed straight to the next waiter, so no new caller slips in between: never more than CONCURRENT)
   private async slot() { if (this.active >= CONCURRENT) { await new Promise<void>((r) => this.waiting.push(r)); return; } this.active++; }

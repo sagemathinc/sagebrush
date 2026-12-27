@@ -1,0 +1,122 @@
+{5, 1, 5, 3}
+(3, 'z', 'z', 'y', True, True, True)
+0
+ValueError
+IndexError
+EmptySetError
+TypeError
+[{}, {0}, {0, 1, 2, 3, 4}, {0, ..., 5}]
+({12, 9, ..., -3}, [2, 6, 10, 14, 18, 22])
+(5, 14, 6, -2, True, True, True)
+IndexError
+ValueError
+IndexError
+NotImplementedError
+({7, 10, ...}, +Infinity, 31, 100)
+[5, 3, 1, -1, -3]
+NotImplementedError
+IndexError
+(Family (4, 7), [0, 1], Family ())
+(Finite family {'a': 2, 'z': 1}, ['z', 'a'], [1, 2])
+Finite family {3: 4, 1: 2}
+KeyError
+Lazy family (<lambda>(i))_{i in range(0, 4)}
+([4, 1], 1, 4, 49, 49, [4, 1, 2, 7, 7])
+Lazy family (<class 'sage.combinat.permutation.Permutations'>(i))_{i in Non negative integers}
+Standard permutations of 37
+[([0, 1, 3, 4], True, 2, True, False, None, None, True), ([(0, 0), (0, 1), (1, 3), (1, 4)], True, 2, False, True, None, None, True), ([0, 1, 3, 4], True, 2, True, False, 2, None, True), ([(0, 0), (0, 1), (1, 3), (1, 4)], True, 2, False, True, None, 2, True)]
+[('z', 0), ('a', 0), ('a', 1)]
+(6, (0, [1, 1, 1]), (0, [1, 1, 1]), (1, [2, 1]), True, True, True)
++Infinity
+NotImplementedError
+(Standard permutations, [[], [1], [1, 2], [2, 1], [1, 2, 3], [1, 3, 2]])
+[[3, 3], [3, 1], [1, 3]]
+[(4, 0), (4, 1), (4, 2), (2, 0), (2, 1), (2, 2)]
+The Cartesian product of 3 copies of {0, 1}
+The Cartesian product of 2 copies of Rational Field
+[(0, 0), (1, 0), (0, 1), (-1, 0), (1, 1), (0, -1)]
+(6, (2, 'x'), (6, 'x'), (6, 'y'), True, True, True)
+(18, ({1}, [1, 2, 3]), ({2}, [3, 1, 2]), ({3}, [3, 2, 1]), True, True, True)
+(20, ([1, 1, 1], [4]), ([1, 1, 1], [3, 1]), ([3], [1, 1, 1, 1]), True, True, True)
+(4, (1, 4), (1, 4), (3, 5), True, True, True)
+((7, 0), True, (7, 0), 0, True, True, False, False)
+5
+ValueError
+IndexError
+IndexError
+StopIteration
+EmptySetError
+[]
+[()]
+[(0, 0), (1, 0), (0, 1), (2, 0), (1, 1), (0, 2), (3, 0), (2, 1)]
+36
+1639007668666368000
+([5, 7], 0)
+220
+(Graph on 6 vertices, [(1, 0), (1, 1), (2, 0), (2, 1), (4, 0), (4, 1)], [((1, 0), (1, 1), None), ((1, 0), (2, 0), None), ((1, 1), (2, 1), None), ((2, 0), (2, 1), None), ((4, 0), (4, 1), None)])
+True
+TypeError
+[(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)]
+[(0, 0), (1, 0), (0, 1), (2, 0), (1, 1), (0, 2)]
+The Cartesian product of 2 copies of Standard permutations of 3
+3
+[{1}, {1}, {2}]
+Subsets of The Cartesian product of ({3, 1}, {4, 7}) of size 2
+ValueError
+[0, 1, 2, 3]
++Infinity
+TypeError
+IndexError
+Lazy family (successor(i))_{i in {0, 1}}
+UnboundLocalError
+ValueError
+ValueError
+11
+[]
+(999999999999, 2)
+50000000000000000000004
+[((1, 3), (1, 4), None), ((1, 3), (2, 3), None), ((1, 4), (2, 4), None), ((2, 3), (2, 4), None)]
+[((1,2), (1,2)), ((1,2)(3,4), (1,2)(3,4)), ((1,2), (1,2)), ((1,3), (1,3)), ((1,4)(2,3), (1,4)(2,3)), ((1,5)(2,4), (1,5)(2,4))]
+[[((), 0), ((1,2), 0)], [((), 0), ((3,4), 0), ((1,2), 0), ((1,2)(3,4), 0)], [((), 0), ((1,3)(2,4), 0), ((1,4,3,2), 0), ((1,2,3,4), 0), ((2,4), 0), ((1,3), 0), ((1,4)(2,3), 0), ((1,2)(3,4), 0)]]
+[1, 9, 5, 11, 7, 3, 12, 8, 4, 10, 6, 2, 1, 9, 5, 11, 7, 3, 12, 8, 4, 10, 6, 2]
+(16, ((), 1), ((1,3), 1), ((1,2)(3,4), 2), True, True, True)
+(6, 6, 6)
+([(0, 0), (1, 5), (1, 6), (0, 1)], 1, 6, [(0, 0), (1, 5), (1, 6), (0, 1), (0, 2), (2, 0), (0, 3), (2, 1)])
+(+Infinity, 2, [0, 1, -1, 2, -2])
+5
+(True, True, True, 0)
+(True, ['a', 'b'], [2, 5], True)
+(['a'], ['a', 'b'], [2, 5])
+(2, 2, [5, 1, 5], [9, 5, 9])
+(Integer Ring, Integer Ring, Rational Field)
+(True, True, True, True, True, True, True, True)
+((0, 0), (0, 0))
+(True, [2, 1])
+ValueError
+(True, False, False)
+[(0, 0), (0, 1), (1, 0), (0, 2), (1, 1), (2, 0)]
+(True, True, False, False)
+(True, True, True, 0)
+(True, True, True, False)
+(True, True)
+(True, True, False, False)
+(True, True, True, 0)
+(True, True, ('a', 0), 0, [('a', 0), ('a', 1), ('b', 5), ('b', 6)], [0, 1, 2, 3], [('a', 0), ('a', 1), ('b', 5), ('b', 6)])
+(True, True, (5, 0), 0, [(5, 0), (5, 1), (2, 5), (2, 6)], [0, 1, 2, 3], [(5, 0), (5, 1), (2, 5), (2, 6)])
+[2, 2, 2, 2]
+[Finite Field of size 5, Ring of integers modulo 5, Ring of integers modulo 6]
+ValueError
+(Transitive group number 2 of degree 3, True)
+ValueError
+[([3, 1], True), ([1, 3, 2], True), (1, True), (3, True)]
+ValueError
+ValueError
+(8, (1, 2))
+(((1,3,2), True), [(), (1,3,2), (1,2,3), (2,3), (1,3), (1,2)])
+True
+(True, True, True, None, True)
+(True, True, True, 0)
+ValueError
+([(1,), (2,), (3,)], [(2,), (3,), (4,)], [0, 0, 1], [0, 1, 0, 1, 2])
+(2, 9, 9, 9, 1, [9, 1, 9], [(3, 9), (1, 1), (3, 9)], [9, 1, 9], 9, 9, 3, 2)
+ValueError

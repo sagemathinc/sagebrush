@@ -47,6 +47,32 @@ test("fzero: a pole is exit flag -5, and the widest brackets and smallest starts
   ]);
 });
 
+test("ode23: the first step on a fast decay is within the tolerance (#23445)", () => {
+  // (h = 1/L, where the pair's own error estimate is 0, gave 1/3 for exp(-1), 100 tolerances off; the later steps of
+  // the slow problem are off by up to 21, those of the fast ones must not be worse)
+  const fast = "[t,y] = ode23(@(t,y) -L*y, [0 15/L], 1, o); e = abs(y - exp(-L*t))./max(1e-3*exp(-L*t), 1e-6);";
+  checks([
+    ...["1e5", "1e6", "1e8"].flatMap((L): [string, string][] => ["odeset()", "odeset('NormControl','on')"].map((o) =>
+      [`L = ${L}; o = ${o}; ${fast}`, "e(2) < 1 && max(e) < 25"])),
+    ["[t,y] = ode23(@(t,y) 1e6*y, [0 -15e-6], 1); e = abs(y(2) - exp(1e6*t(2)));", "e < 1e-3"],
+    // (a first step limited by InitialStep is the user's)
+    ["[t,y] = ode23(@(t,y) -1e6*y, [0 15e-6], 1, odeset('InitialStep',1e-6));", "t(2) == 1e-6 && abs(y(2) - 1/3) < 1e-15"],
+    ["[t,y] = ode23(@(t,y) -1e6*y, [0 15e-6], 4e-5);", "abs(y(2) - 4e-5*exp(-1e6*t(2))) < 1e-6"],
+    // (other equations keep their step: these two are exact at it, and the first allows no smaller one)
+    ["[t,y] = ode23(@(t,y) 2*t-(y-t^2)/(4*t+1), [0 10], 0, odeset('MinStep',1));", "t(end) == 10 && abs(y(end) - 100) < 1e-9"],
+    ["[t,y] = ode23(@(t,y) 2e8*t-12e6*(1-1e6*t)^2*(y-1e8*t^2), [0 2e-7 1e-6], 0, odeset('MaxStep',1e-6));", "abs(y(2) - 4e-6) < 1e-15"],
+    // (the smallest step allowed is tried before a refused one is taken after all)
+    ["[t,y] = ode23(@(t,y) -3e5*y, [0 5e-5], 1, odeset('MinStep',1e-6));", "abs(t(2) - 1e-6) < 1e-18 && abs(y(2) - exp(-0.3)) < 1e-3 && t(end) == 5e-5"],
+    ["[t,y] = ode23(@(t,y) -1e6*y, [0 1e-6], 1, odeset('MaxStep',1e-6,'MinStep',1.7e-7,'RelTol',1e-4));", "t(end) == 1e-6 && abs(y(2) - exp(-1e6*t(2))) < 1e-4"],
+    // (where the pair itself refuses the smallest step, the run goes on with the first one, as without this check)
+    ["[t,y] = ode23(@(t,y) -1e6*y, [0 1e-5], 1, odeset('MinStep',7e-7));", "t(end) == 1e-5 && t(2) == 1e-6 && abs(y(2) - 1/3) < 1e-15"],
+    // (and so does a decay whose first step cannot be smaller)
+    ["[t,y] = ode23(@(t,y) -y, [0 15], 1, odeset('MinStep',1));", "numel(t) > 1 && t(2) == 1 && abs(y(2) - 1/3) < 1e-15"],
+    // (a problem whose first step is good keeps it)
+    ["[t,y] = ode23(@(t,y) -1e3*y, [0 15e-3], 1);", "abs(t(2)*1e3 - 0.2155) < 1e-4"],
+  ]);
+});
+
 test("the ODE solvers: tiny states under NormControl, times far from 0, and events at one time", () => {
   checks([
     ["o = odeset('NormControl','on','RelTol',1e-9,'AbsTol',1e-220); [t,y] = ode23(@(t,y) -y, [0 1], 1e-200, o);", "abs(y(end)/1e-200 - exp(-1)) < 1e-8"],
@@ -135,4 +161,162 @@ test("fzero: a function that is single only at some points keeps the double zero
     "function y = g(x), y = double(x) - 16777217; if y == 0, y = single(y); end, end",
     "function y = f(x), y = (double(x) - double(single(1/3)))*(double(x) + 1); if x > 0 && x < 1, y = single(y); end, end",
   ].join("\n")), "double 16777217 0 1\ndouble 16777217 0 1\ndouble 16777217 0 1\ndouble 1 1\nsingle 1\nsingle\n");
+});
+
+test("the ODE solvers: an event value that is exactly 0 is an event at the first time it is 0", () => {
+  // (a value of 0 at a step's end lost the bracket: 9.1585 for the first row's 10; the odeset page: an event occurs
+  // when value(i) is equal to zero)
+  const ev = (v: string, term = 1) => `odeset('Events', @(t,y) deal(${v}, ${term}, 0))`;
+  checks([
+    [`[t,y,te] = ode45(@(t,y) -1, [0 10], 10, ${ev("10-t")});`, "isequal(te, 10) && t(end) == 10"],
+    ...["ode45", "ode23", "ode15s", "ode23s"].flatMap((s): [string, string][] => [
+      [`[t,y,te] = ${s}(@(t,y) -1, [0 10], 3, ${ev("double(y>0)")});`, "numel(te) == 1 && abs(te - 3) < 1e-13 && t(end) == te"],
+      [`[t,y,te] = ${s}(@(t,y) [y(2);-9.8], [0 5], [10;0], ${ev("max(y(1),0)")});`, "numel(te) == 1 && abs(te - sqrt(20/9.8)) < 1e-3"],
+      [`[t,y,te] = ${s}(@(t,y) 1, [10 0], 0, ${ev("double(t>4)", 0)});`, "numel(te) == 1 && abs(te - 4) < 1e-13"],
+      [`[t,y,te] = ${s}(@(t,y) 1, [0 10], 0, ${ev("t-10")});`, "numel(te) == 1 && abs(te - 10) < 1e-13"],
+      // (positive, 0 from t = 4, negative from t = 6)
+      [`[t,y,te] = ${s}(@(t,y) 1, [0 10], 0, ${ev("max(4-t,0)-3*max(t-6,0)", 0)});`, "numel(te) == 1 && abs(te - 4) < 1e-12"],
+      [`[t,y,te,ye,ie] = ${s}(@(t,y) cos(t), [0 7], 0, ${ev("sign(sin(t)-0.5)", 0)});`, "numel(te) == 3 && max(abs(te' - [pi/6 5*pi/6 13*pi/6])) < 1e-13"],
+    ]),
+  ]);
+});
+
+test("ode23s: a fast transient of thousands of tiny steps is followed to its end", () => {
+  // (a series RLC circuit switched on at t = 1: it rings at 1e8 rad/s, the ringing falling by e every 4e-5 s, then the
+  // steps grow again, and the capacitor has the source's voltage)
+  checks([
+    ["C=1e-13; L=1e-3; R=50; lastwarn(''); [t,y] = ode23s(@(t,y) [y(2)/C; ((t>=1)-y(1)-R*y(2))/L], [0 1 2], [0;0]);",
+      "isempty(lastwarn) && isequal(t, [0;1;2]) && abs(y(end,1) - 1) < 1e-3"],
+  ]);
+});
+
+test("ode15s and ode23s: the last requested time is reached when the steps before it end just short", () => {
+  checks(["ode15s", "ode23s"].flatMap((s) => ["1", "2", "8", "11", "16", "0.7"].map((T): [string, string] =>
+    [`T = ${T}; lastwarn(''); [t,y] = ${s}(@(t,y) 1e-9*y, [0 T/2 T], 1);`,
+      "isequal(t, [0; T/2; T]) && max(abs(y - exp(1e-9*t))) < 1e-14 && isempty(lastwarn)"])));
+  // (an interval far shorter than 1, and one of a few of the smallest steps at 1: no step is longer than MaxStep)
+  checks(["ode15s", "ode23s"].flatMap((s): [string, string][] => [
+    [`lastwarn(''); [t, y] = ${s}(@(t,y) 1e-9*y, [0 5e-14], 1, odeset('MaxStep',4e-15));`, "t(end) == 5e-14 && max(diff(t)) <= 4e-15*(1+1e-9) && isempty(lastwarn)"],
+    [`[t, y] = ${s}(@(t,y) 1e-9*y, [0 2.55e-14 5.1e-14], 1);`, "isequal(t, [0; 2.55e-14; 5.1e-14]) && isempty(lastwarn)"],
+    [`[t, y] = ${s}(@(t,y) 1e-9*y, [1 1+5e-14], 1, odeset('MaxStep',4e-15));`, "t(end) == 1+5e-14 && max(diff(t)) <= 4e-15*(1+1e-9) && isempty(lastwarn)"],
+  ]));
+});
+
+const OFF = "o = optimset('Display','off');";
+
+test("linprog: each constraint is checked by itself, the bounds are part of constrviolation", () => {
+  checks([
+    // (x(1) <= 1 and x(1) = 2: a bound of 1e9 on x(2) excused it)
+    [`${OFF} [x,f,k] = linprog([1 0], [], [], [1 0], 2, [0 0], [1 1e9], o);`, "k == -2 && isempty(x)"],
+    ["[x,f,k] = linprog(1, [1;-1;1], [0;-5;1e10], [], [], [], [], o);", "k == -2"],
+    ["[x,f,k] = linprog([1 1], [1 0;1e6 1e6], [.99;1e7], [1 1], 1, [0 0], [1 .005], o);", "k == -2"],
+    ["[x,f,k] = linprog([-1 4], [10 30;2e-4 -2e-4;-3e5 5e5], [150;-0.0012;-3e5], [], [], [3 -7], [5 Inf], o);", "k == -2"],
+    // (x(2) is at most 1e9 - 2 and x(1) at most 1: their sum is 1 short)
+    ["[x,f,k] = linprog([1 0], [], [], [1 1], 1e9, [0 0], [1 1e9-2], o);", "k == -2"],
+    // (feasible with the same sizes)
+    ["[x,f,k,u] = linprog([1 0], [], [], [1 0], 1, [0 0], [1 1e9], o);", "k == 1 && x(1) == 1 && u.constrviolation == 0"],
+    ["[x,f,k,u] = linprog([-1 -1], [1 1], 3e9, [], [], [0 0], [1e9 1e9], o);", "k == 1 && isequal(x, [1e9;1e9]) && u.constrviolation == 0"],
+    ["[x,f,k] = linprog([4 2 1], [-1e8 -3e8 -3e8;1e-6 5e-6 -3e-6;-3e8 1e8 3e8;-5e-7 2e-7 5e-7;-2e4 -5e4 2e4;0 4e3 -2e3], [-1.5e9;3.1e-5;-5e8;-1e-6;-2.8e5;2.2e4], [4 1 2;-1 -5 5], [21;-29], [3 3 0], [], o);",
+      "k == 1 && max(abs(x - [4;5;0])) < 1e-7"],
+    // (the second attempt, with scaled rows, found [0;2], off by 1 in the row as given)
+    ["[x,f,k] = linprog([1 1], [1e10 1], 1, [], [], [0 2], [], o);", "k == -2"],
+    ["[x,f,k] = linprog(1, [1e6;-1e6], [1e6;-1e6-5e-4], [], [], [], [], o);", "k == -2"],
+    // (a limit the user sets is for both attempts; the first alone does not show that there is no feasible point)
+    ["P = @(m) linprog([1 1 1], [], [], diag([1 1 1e-11]), [1;1;1e-5], [0 0 0], [], optimset(o,'MaxIter',m)); [x,f,k,u] = P(3);", "k == 0 && u.iterations == 3"],
+    ["[x,f,k,u] = P(4);", "k == 0 && u.iterations == 4"],
+    ["[x,f,k,u] = P(50);", "k == 1 && max(abs(x - [1;1;1e6])) < 1e-3"],
+    // (x = 2 against x <= 1: a far bound of x itself excused it)
+    ...["1e12", "1e14", "1e300"].flatMap((B): [string, string][] => [
+      [`[x,f,k] = linprog(1, 1, 1, 1, 2, -${B}, [], o);`, "k == -2"],
+      [`[x,f,k] = linprog(-1, -1, -1, 1, 0, [], ${B}, o);`, "k == -2"],
+      [`[x,f,k,u,l] = linprog(1, -1, 3, [], [], -${B}, ${B}, o);`, "isequal([x k l.ineqlin l.lower l.upper], [-3 1 1 0 0])"],
+      [`[x,f,k,u,l] = linprog([1 -1], [], [], [], [], [-${B} -${B}], [${B} ${B}], o);`, `isequal(x, [-${B};${B}]) && k == 1 && isequal(l.lower, [1;0]) && isequal(l.upper, [0;1])`],
+    ]),
+    // (3e-9 outside the bounds, within ConstraintTolerance)
+    ["[x,f,k,u] = linprog([1 1 1], [], [], [1 1 1], 3, [1 1 1]+1e-9, [], o);", "k == 1 && abs(u.constrviolation - max([1+1e-9-x; abs(sum(x)-3)])) < 1e-15 && u.constrviolation > 1e-9"],
+    // (rows of very different sizes, tried again divided by their sizes: that answer must keep the bounds, 2 for x(2), and
+    // not take a step of 5e-13 past one, times 2e23, for 1e11)
+    ["[x,f,k] = linprog([4 -5 5 -2], [-3e-10 -4e-16 4e-14 -5e-10;0 3e5 0 4e15], [6e-10;-2e5], [], [], [0 2 0 0], [], o);", "k == -2"],
+    ["[x,f,k] = linprog([-4 2 -3 -2], [2e23 5e11 2e23 1e11], 6e11, [], [], [0 2 0 -3], [], o);", "k == -2"],
+    // (the row alone is more than its right side at the lower bounds; solved with x(1) = 2.997 and x(4) = -5.003, and
+    // unbounded, before)
+    ["[x,f,k] = linprog([-1 1 1], [300 1e-5 3e9], 899.1, [], [], [3 1 0], [], o);", "k == -2"],
+    ["[x,f,k] = linprog([-1 2 -2 -2], [.5 2e-6 1e7 5e-10], 3.9974985e-6, [], [], [0 2 0 3], [], o);", "k == -2"],
+    ["[x,f,k] = linprog([0 0 -1], [1e10 1 0], 1, [], [], [0 2 0], [], o);", "k == -2"],
+    ["[x,f,k] = linprog([1 1 -1], [1e10 1 0], 1, [], [], [0 2 0], [], o);", "k == -2"],
+  ]);
+});
+
+test("linprog: Inf in b is no constraint, -Inf holds nowhere, and NaN and complex inputs are refused", () => {
+  checks([
+    [`${OFF} [x,f,k,u,l] = linprog(-1, [1;-1], [3;Inf], [], [], [], [], o);`, "isequal([x f k u.constrviolation], [3 -3 1 0]) && isequal(l.ineqlin, [1;0])"],
+    ["[x,f,k] = linprog(1, 1, -Inf, [], [], [], [], o);", "k == -2"],
+    ["[x,f,k] = linprog(1, [], [], [], [], Inf, [], o);", "k == -2"],
+  ]);
+  errors([
+    ["linprog([NaN 1], [], [], [], [], [0 0], [1 1]);", "f must not contain NaN"],
+    ["linprog(1, 1, NaN);", "b must not contain NaN"],
+    ["linprog(1, [], [], [], [], NaN);", "lb must not contain NaN"],
+    ["linprog(1, Inf, 1);", "A must not contain Inf"],
+    ["linprog([1 2i], [], [], [], [], [0 0], [1 1]);", "f must be real"],
+    ["linprog(1, 1, 1i);", "b must be real"],
+  ]);
+});
+
+test("quad: equally spaced points that miss the integrand are not the answer", () => {
+  // (the values are the integrals in closed form, 2*pi*I0(1) the second; 3e-31, 17.08, -0.26 and 45.50002 before)
+  checks([
+    ["q = quad(@(x) sin(pi*x).^2, 0, 4);", "abs(q - 2) < 1e-5"],
+    ["q = quad(@(x) exp(cos(4*x)), 0, 2*pi);", "abs(q - 7.95492652101284) < 1e-5"],
+    ["q = quad(@(x) sin(100*x), 0, 1);", "abs(q - (1-cos(100))/100) < 1e-5"],
+    ["q = quad(@(x) floor(x), 0, 10);", "abs(q - 45) < 1e-4"],
+    // (the halves' samples miss the fast wave too, down to 1/64: 1 after 147 evaluations)
+    ["q = quad(@(x) cos(256*pi*x)-cos(8*pi*x), 0, 1);", "abs(q) < 1e-5"],
+    // (with a large tolerance too, whose errors in the many parts would add up: -.42)
+    ["q = quad(@(x) cos(512*pi*x)-cos(8*pi*x), 0, 1, 1e-3);", "abs(q) < .05"],
+    ["[q,n] = quad(@(x) x.^3, 0, 2);", "q == 4 && n == 7"],
+  ]);
+});
+
+test("lsqcurvefit: large data are fitted, not returned as the start", () => {
+  checks([
+    [`${OFF} X = [1 2 3]*1e5; [x,rn] = lsqcurvefit(@(b,x) b*x, 1, X, 5*X, [], [], o);`, "abs(x - 5) < 1e-6 && rn < 1"],
+    ["[x,rn] = lsqcurvefit(@(b,t) b(1)*exp(b(2)*t), [1e6 .1], 0:10, 3e6*exp(.05*(0:10)), [], [], o);", "abs(x(1)/3e6 - 1) < 1e-6 && abs(x(2) - .05) < 1e-7"],
+    ["T = [300 320 350]*1000; x = lsqcurvefit(@(R,T) R*T, 8, T, 8.314*T, [], [], o);", "abs(x - 8.314) < 1e-6"],
+    // (from ones: the first needs two fits)
+    ["X = 1:9; [x,rn,r,k,u] = lsqcurvefit(@(b,x) b(1)*x.^b(2), [1 1], X, 1e3*X.^1.7, [], [], o);", "max(abs(x./[1e3 1.7] - 1)) < 1e-6 && k == 1 && u.funcCount <= 402"],
+    ["F = @(b,t) b(1)*exp(b(2)*t); Y = 3e6*exp(.05*(0:10)); [x,rn,r,k] = lsqcurvefit(F, [1 1], 0:10, Y, [], [], o);", "max(abs(x./[3e6 .05] - 1)) < 1e-6 && k == 1"],
+    // (a limit the user sets is for all the fits together, and the first one gets it first)
+    ["[x,rn,r,k,u] = lsqcurvefit(F, [1 1], 0:10, Y, [], [], optimset(o,'MaxFunEvals',100));", "k == 0 && u.funcCount <= 102"],
+    ["X = [1 2 3]*1e5; [x,rn,r,k,u] = lsqcurvefit(@(b,x) b*x, 1, X, 5*X, [], [], optimset(o,'MaxIter',2));", "k == 0 && u.iterations == 2"],
+    // (fun has no real value past the bound 4: no difference step goes there, and a later fit keeps what it reached)
+    ["[x,rn,r,k] = lsqcurvefit(@(b,t) t*sqrt(4-b), 1, 1e6, 1e5, 0, 4, o);", "abs(x - 3.99) < 1e-7 && rn < 1 && k == 1"],
+    // (a step that ends on the upper bound of b(1), 54389, is not the end: the line through the data is inside the bounds)
+    ["X = [1e5 1.05e6 2e6]; [x,rn,r,k] = lsqcurvefit(@(b,x) b(1)+b(2)*x, [36259.8 1.42], X, 26080+1.941*X, [21755 .85], [54389 2.13], o);", "abs(x(1) - 26080) < 1e-3 && abs(x(2) - 1.941) < 1e-9 && rn < 1e-6 && k == 1"],
+  ]);
+});
+
+test("lsqcurvefit: an S-curve and a decay on a baseline are fitted, not replaced by a constant", () => {
+  checks([
+    // ([.. 550], a constant, with exit flag 1 before)
+    [`${OFF} T = 0:10; f = @(b,t) b(1)./(1+exp(-b(2)*(t-b(3))))+b(4); [x,rn,r,k] = lsqcurvefit(f, [100 1 4 0], T, f([100 2 5 500],T), [], [], o);`,
+      "max(abs(x - [100 2 5 500])) < 1e-5 && k == 1"],
+    ["[x,rn] = lsqcurvefit(f, [1000 2 7 0], T, f([1000 1 4 5000],T), [], [], o);", "max(abs(x - [1000 1 4 5000])) < 1e-3"],
+    ["g = @(b,t) b(1)*exp(-b(2)*t)+b(3); [x,rn] = lsqcurvefit(g, [1000 .5 7500], T, g([1000 .5 5000],T), [], [], o);", "max(abs(x - [1000 .5 5000])) < 1e-3"],
+    // (every output is of the point returned, here with a bound that holds b(4) = 400)
+    ["[x,rn,r,k,u,l,J] = lsqcurvefit(f, [100 1 4 0], T, f([100 2 5 500],T), [0 0 0 0], [1e3 9 9 400], o);",
+      "x(4) == 400 && isequal(r, f(x,T)-f([100 2 5 500],T)) && abs(rn - sum(r.^2)) <= 1e-12*rn && l.upper(4) > 0 && all(l.lower == 0) && abs(l.upper(4) + 2*J(:,4)'*r(:)) <= 1e-9*l.upper(4) && max(abs(J(:,1) - (f(x+[1 0 0 0],T)-f(x,T))')) < 1e-5 && u.firstorderopt == max(abs(2*J'*r(:)))"],
+  ]);
+});
+
+test("fminunc: a steep start, a region of NaN and a tiny scale reach the minimum", () => {
+  checks([
+    // (139.56 with exit flag 1, 2.8 and 0 before)
+    [`${OFF} [x,f,k] = fminunc(@(r) 4*(r^-12-r^-6), .9, o);`, "abs(x - 2^(1/6)) < 1e-5 && abs(f + 1) < 1e-9 && k == 1"],
+    ["x = fminunc(@(x) x-log(max(x,0))+0/(x>0), 10, o);", "abs(x - 1) < 1e-5"],
+    // (forward differences of width sqrt(eps) move this minimum, 3e-8, by half of it)
+    ["[x,f] = fminunc(@(x) (1e8*x-3)^2, 0, o);", "abs(x - 3e-8) < 1e-8 && f < 1"],
+    // (a function that gives its own gradient is always asked for both)
+    ["g = optimoptions('fminunc','SpecifyObjectiveGradient',true,'Display','off'); [x,f,k] = fminunc(@(x) deal((x-3)^2/2,x-3), 0, g);", "isequal([x f k], [3 0 1])"],
+  ]);
 });

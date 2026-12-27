@@ -1953,7 +1953,7 @@ class KirillovReshetikhinTypeA(Crystal):
         self._space = self._classical._space
         self._WL = _lie.WeightLattice(RootSystem_(ct), True)
         self._repr = "Kirillov-Reshetikhin crystal of type %r with (r,s)=(%d,%d)" % (ct, r, s)
-        self.module_generators = (_KRElement(self, self._classical.module_generators[0]),)
+        self.module_generators = [_KRElement(self, self._classical.module_generators[0])]
 
     def index_set(self):
         """The index set 0, ..., n.
@@ -2234,14 +2234,14 @@ class KirillovReshetikhinGeneric(Crystal):
                 # B(0) + B(Lambda_2) + ... + B(s Lambda_2)
                 self._classical, self._dec = _DirectSum(_e6_adjoint_powers(la, s)), None
             else:
-                raise NotImplementedError("Kirillov-Reshetikhin crystals of type %r" % (ct,))
+                raise NotImplementedError("Kirillov-Reshetikhin crystals of type %r with (r,s)=(%d,%d)" % (ct, r, s))
         else:
             cl, shapes = _kr_shapes(ct, r, s)
             self._classical = Tableaux(cl, shapes=shapes)
             self._dec = None
         self._space = self._classical._space
         # (each classical component's highest weight element, the largest component's last)
-        self.module_generators = tuple(_KRElement(self, g) for g in self._classical.module_generators)
+        self.module_generators = [_KRElement(self, g) for g in self._classical.module_generators]
 
     _comarks = _comarks
 
@@ -2270,6 +2270,8 @@ class KirillovReshetikhinGeneric(Crystal):
         return self._classical
 
     def _elements(self):
+        if self._classical is None:
+            raise NotImplementedError("the elements of %s" % self._repr)
         if getattr(self, "_cache", None) is None:
             self._cache = [_KRElement(self, b) for b in self._classical]
             self._pos = {b: k for k, b in enumerate(self._cache)}
@@ -2283,7 +2285,7 @@ class KirillovReshetikhinGeneric(Crystal):
             sage: K = crystals.KirillovReshetikhin(["D",4,1], 2, 1); K.module_generator()
             [[1], [2]]
             sage: K.module_generators
-            ([], [[1], [2]])
+            [[], [[1], [2]]]
         """
         return self.module_generators[-1]
 
@@ -2377,9 +2379,23 @@ def KirillovReshetikhin(ct, r, s, model=None):
         ([[2], [4]], None, -Lambda[0] + Lambda[2])
     """
     ct = CartanType(ct)
-    if ct._letter == "A" and ct._affine and not ct._dual:
-        return KirillovReshetikhinTypeA(ct, int(r), int(s))
-    return KirillovReshetikhinGeneric(ct, int(r), int(s))
+    a = ct._letter == "A" and ct._affine and not ct._dual
+    values = []
+    for v, name in ((r, "r"), (s, "s")):
+        try:
+            if v is None or isinstance(v, str):
+                raise TypeError
+            # (3.0 is 3 here, as in Sage; 1/2 is refused, not cut to 0)
+            values.append(int(_sa()._index_value(v)))
+        except (TypeError, ValueError):
+            # (the exception Sage has: a ValueError for the width of a rectangle of type A)
+            raise (ValueError if a and name == "s" else TypeError)("%s must be an integer, not %r" % (name, v)) from None
+    r, s = values
+    if s < 0:
+        raise ValueError("s must be a non-negative integer, not %d" % s)
+    if a:
+        return KirillovReshetikhinTypeA(ct, r, s)
+    return KirillovReshetikhinGeneric(ct, r, s)
 
 
 

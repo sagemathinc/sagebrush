@@ -40,7 +40,7 @@ def _dec(s):
 def mul(a, b):
     """The product of integer polynomials (constant term first, trailing
     zeros dropped): Kronecker substitution on one NTT product in the
-    engine, refused past its caps (a product of at most 2^25 bits).
+    engine, of any size the memory allows (a MemoryError otherwise).
 
     >>> from sagebrush.poly import mul
     >>> mul([1, 1], [-1, 1])
@@ -55,7 +55,7 @@ def qmul(a, b):
     """The product of rational polynomials (int or Fraction coefficients,
     constant term first), in lowest terms with trailing zeros dropped: the
     engine's qpoly_mul (the common denominators, one integer product, each
-    coefficient reduced), refused past its caps.
+    coefficient reduced), of any size the memory allows.
 
     >>> from fractions import Fraction
     >>> from sagebrush.poly import qmul
@@ -143,7 +143,7 @@ def zdivrem(a, b):
     trailing zeros dropped): from the top degree down, a coefficient at least
     |lc(b)| in size gives the floor of its quotient by lc(b), a smaller one
     none and stays in r (so r may keep a degree >= deg b).  The engine's
-    zpoly_divrem, refused past its caps.
+    zpoly_divrem, of any size the memory allows.
 
     >>> from sagebrush.poly import zdivrem
     >>> zdivrem([0, 1], [1, 2])
@@ -182,7 +182,7 @@ def _qtokens(coeffs, who):
 def qdivrem(a, b):
     """(q, r) with a = q b + r and deg r < deg b in Q[x] (int and Fraction
     coefficients, constant term first; results in lowest terms, trailing
-    zeros dropped): the engine's qpoly_divrem, refused past its caps.
+    zeros dropped): the engine's qpoly_divrem, of any size the memory allows.
 
     >>> from fractions import Fraction
     >>> from sagebrush.poly import qdivrem
@@ -203,7 +203,7 @@ def _qlist(r):
 def qscale(a, s, ints=False, raw=False):
     """s * a for a polynomial a over Q and a rational s (int and Fraction
     coefficients, constant term first; results in lowest terms, trailing
-    zeros dropped): the engine's qpoly_scale, refused past its caps.  With
+    zeros dropped): the engine's qpoly_scale, of any size the memory allows.  With
     ints=True, None unless every result coefficient is an integer (read from
     the reply's tokens, before any is decoded); with raw=True the reply's
     tokens themselves (a caller that decodes them once into its own type).
@@ -224,7 +224,7 @@ def qscale(a, s, ints=False, raw=False):
 def qderivative(a, k=1, raw=False):
     """The k-th derivative of a polynomial a over Q (int and Fraction
     coefficients, constant term first; lowest terms, trailing zeros
-    dropped): the engine's qpoly_derivative, refused past its caps (raw=True:
+    dropped): the engine's qpoly_derivative, of any size the memory allows (raw=True:
     the reply's tokens).
 
     >>> from fractions import Fraction
@@ -243,7 +243,7 @@ def qderivative(a, k=1, raw=False):
 def qintegral(a, c=0, raw=False):
     """The integral of a polynomial a over Q with constant term c (int and
     Fraction coefficients, constant term first; lowest terms, trailing zeros
-    dropped): the engine's qpoly_integral, refused past its caps (raw=True:
+    dropped): the engine's qpoly_integral, of any size the memory allows (raw=True:
     the reply's tokens).
 
     >>> from fractions import Fraction
@@ -260,7 +260,7 @@ def qintegral(a, c=0, raw=False):
 def qadd(a, b, raw=False):
     """a + b for polynomials a and b over Q (int and Fraction coefficients,
     constant term first; results in lowest terms, trailing zeros dropped):
-    the engine's qpoly_add, refused past its caps (raw=True: the reply's
+    the engine's qpoly_add, of any size the memory allows (raw=True: the reply's
     tokens).
 
     >>> from fractions import Fraction
@@ -274,7 +274,7 @@ def qadd(a, b, raw=False):
 
 def qsub(a, b, raw=False):
     """a - b for polynomials a and b over Q (as qadd): the engine's
-    qpoly_sub, refused past its caps.
+    qpoly_sub, of any size the memory allows.
 
     >>> from fractions import Fraction
     >>> from sagebrush.poly import qsub
@@ -288,7 +288,7 @@ def qsub(a, b, raw=False):
 def zfdiv(a, b, raw=False):
     """floor(a_i / b) for each coefficient of an integer polynomial a
     (exact ints, constant term first; trailing zeros dropped) and a nonzero
-    integer b: the engine's zpoly_fdiv, refused past its caps (raw=True: the
+    integer b: the engine's zpoly_fdiv, of any size the memory allows (raw=True: the
     reply's tokens).
 
     >>> from sagebrush.poly import zfdiv
@@ -302,8 +302,8 @@ def zfdiv(a, b, raw=False):
 def qeval(a, v, raw=False):
     """a(v) for a polynomial a over Q and a rational v (int and Fraction
     coefficients, constant term first), in lowest terms: the engine's
-    qpoly_eval (the common denominator, then Horner on integers), refused
-    past its caps (raw=True: the reply's token).
+    qpoly_eval (the common denominator, then Horner on integers), of any
+    size the memory allows (raw=True: the reply's token).
 
     >>> from fractions import Fraction
     >>> from sagebrush.poly import qeval
@@ -321,11 +321,46 @@ def _compose(a, b):
     return call_hex("poly_compose", _qtokens(a, "compose"), _qtokens(b, "compose"))
 
 
+def _subresultants(a, b):
+    """Index and integer coefficients of each nonzero minor polynomial."""
+    for j, row in call("poly_subresultants", a=_enc_hex(a), b=_enc_hex(b)):
+        yield j, [int(t, 16) for t in row.split(",")]
+
+
 def resultant(a, b):
     """The resultant of integer polynomials (constant term first)."""
     # (hex both ways: no decimal conversion, which CPython limits to 4300
     # digits by default)
     return int(call("poly_resultant", a=_enc_hex(a), b=_enc_hex(b)), 16)
+
+
+def xgcd(a, b):
+    """(r, s, t) for integer polynomials a and b (constant term first):
+    s a + t b = r = Res(a, b), deg s < deg b, deg t < deg a.  None when these
+    conditions don't have exactly one solution with r nonzero: a common
+    factor of positive degree, two constants, or a zero argument.
+
+    >>> from sagebrush.poly import xgcd
+    >>> xgcd([1, 0, 1], [0, 3])
+    (9, [9], [0, -3])
+    >>> xgcd([-1, 1], [-1, 0, 1])
+    """
+    r = call("poly_xgcd", a=_enc_hex(a), b=_enc_hex(b))
+    return None if r is None else (int(r[0], 16), _ints(r[1]), _ints(r[2]))
+
+
+def qxgcd(a, b, da=1, db=1):
+    """The monic gcd g of the nonzero polynomials a / da and b / db over Q (a
+    and b integer coefficients, constant term first, da and db positive), and
+    its cofactors of least degree: g = s (a / da) + t (b / db).  The engine's
+    tokens for g, s and t: `num[/den]` in hex, in lowest terms, joined by
+    commas.
+
+    >>> from sagebrush.poly import qxgcd
+    >>> qxgcd([1, 0, 1], [0, 3], 1, 2)
+    ['1', '1', '0,-2/3']
+    """
+    return call("poly_xgcd", a=_enc_hex(a), b=_enc_hex(b), da=format(da, "x"), db=format(db, "x"))
 
 
 def gcd(a, b):

@@ -1,3 +1,4 @@
+// Only the older fleet page (/agents/fleet/) still uses this; it goes with that page once the new hosts are on in production, so build nothing on it.
 // A notebook kernel on CoCalc's compute gateway (remote-client.js): the
 // notebook's Kernel interface (web/notebook/types.ts), with the code running
 // in a Python kernel of the person's own invisible CoCalc compute project

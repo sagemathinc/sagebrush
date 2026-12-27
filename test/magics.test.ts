@@ -12,11 +12,21 @@ import { needsMore } from "../src/interactive";
 // %timeit run expanded into the cell) and lib/_pyjs_magic.py (the magics;
 // every one Sagebrush does not have is an error).
 
-// (outputs with the times taken replaced)
+// (outputs with the times taken replaced; a time as IPython prints it, %.3g, so "1e+03 µs" too)
+const T = String.raw`[\d.]+(?:e[+-]\d+)?`;
 const untimed = (s: string) => s
-  .replace(/Wall time: [\d.]+ (s|ms|µs|ns)\n/g, "WALL\n")
-  .replace(/The slowest run took [\d.]+ times longer[^\n]*\n/g, "")
-  .replace(/[\d.]+ (s|ms|µs|ns) ± [\d.]+ (s|ms|µs|ns) per loop/g, "T per loop");
+  .replace(new RegExp(`Wall time: ${T} (s|ms|µs|ns)\n`, "g"), "WALL\n")
+  .replace(new RegExp(`The slowest run took ${T} times longer[^\n]*\n`, "g"), "")
+  .replace(new RegExp(`${T} (s|ms|µs|ns) ± ${T} (s|ms|µs|ns) per loop`, "g"), "T per loop");
+
+test("the times are replaced however IPython prints them (%.3g: '1e+03 µs' too)", () => {
+  assert.equal(untimed("Wall time: 1e+03 µs\n"), "WALL\n");
+  assert.equal(untimed("Wall time: 1.23 ms\n"), "WALL\n");
+  assert.equal(untimed("Wall time: 2.5e-05 s\n"), "WALL\n");
+  assert.equal(untimed("The slowest run took 1e+03 times longer than the fastest.\nok\n"), "ok\n");
+  assert.equal(untimed("1e+03 µs ± 12.3 µs per loop (mean ± std. dev. of 7 runs, 1 loop each)"), "T per loop (mean ± std. dev. of 7 runs, 1 loop each)");
+  assert.equal(untimed("4.56 ns ± 1e+03 ns per loop"), "T per loop");
+});
 
 async function session() {
   const { notebookSession } = require("../src/notebook-session");
@@ -426,7 +436,7 @@ test("notebook session: a pip line is read as pip 26.3 and the shell read it", a
 
 test("notebook session: importing a module Sagebrush does not include says so, after the traceback", async () => {
   const s = await session();
-  const hint = /Sagebrush runs Python in this page, compiled to JavaScript: .*packages cannot be installed\. 'polars' is not included \(yet\)\.\n$/;
+  const hint = /Sagebrush runs a Python of its own, compiled to JavaScript: .*packages cannot be installed\. 'polars' is not included \(yet\)\.\n$/;
   const r = await s.run("import polars as pl");
   assert.ok(r.failed);
   assert.match(r.err, /^Traceback \(most recent call last\):\n/);

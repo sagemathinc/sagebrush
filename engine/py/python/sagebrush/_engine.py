@@ -18,6 +18,7 @@ _LIMITED = {
     "primes_above": (("prime_work", "poly.work"),),
     "bnf": (("prime_work", "poly.work"), ("rounds", "nf.relation_rounds"),),
     "bnf_relations": (("prime_work", "poly.work"), ("rounds", "nf.relation_rounds"),),
+    "nf_local_classes": (("prime_work", "poly.work"),),
     "quadratic_class_group": (("rounds", "nf.relation_rounds"),),
     "bnf_certify": (("prime_work", "poly.work"), ("norm_max", "nf.certify_norm_max"), ("index_max", "nf.certify_index_max")),
 }

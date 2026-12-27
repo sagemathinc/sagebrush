@@ -3,7 +3,7 @@
 // control socket (its secret required), admin offline with the server stopped, and an account-wide change left by a
 // crash finished at the next start, except a reset, which stays locked until the admin asks for it again.
 //   SAGEBRUSH_OVERLAY=worktree scripts/with-core.sh -- bun web/cloud/portable/test/auth-cli.ts <run-dir>
-import { spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn as spawnChild, spawnSync } from "node:child_process";
 import { chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
@@ -22,13 +22,38 @@ const ok = (c: unknown, what: string) => {
     console.log("FAIL", what);
   }
 };
-/** A child's exit: at once if it has already exited (a server that refused to start), never a wait for an event gone by */
-const exitOf = (p: { exitCode: number | null; signalCode: string | null; once(e: "exit", f: () => void): unknown }) =>
-  p.exitCode !== null || p.signalCode !== null ? Promise.resolve() : new Promise<void>((res) => p.once("exit", () => res()));
 const ended = (p: { exitCode: number | null; signalCode: string | null }) => p.exitCode !== null || p.signalCode !== null;
+/** Every child started here.  However this test ends (its last line, an error, a signal), none outlives it */
+const children = new Set<ChildProcess>();
+const spawn = ((...a: Parameters<typeof spawnChild>) => {
+  const p = spawnChild(...a);
+  children.add(p);
+  return p;
+}) as typeof spawnChild;
+process.on("exit", () => { for (const p of children) if (!ended(p)) p.kill("SIGKILL"); });
+for (const s of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(s, () => process.exit(1));
+/** How long a command may take to end, in ms: far more than a busy machine needs.  One that takes longer (a `serve` that
+ * should have refused to start) ends the test with an error, which names the command and never shows its output: that
+ * can hold a one-time password */
+const ENDS = 120_000;
+/** A child's exit, and its exit code: at once if it has already exited (a server that refused to start), never a wait
+ * for an event gone by, nor one without an end */
+const exitOf = async (p: ChildProcess) => {
+  if (!ended(p)) await new Promise<void>((res, rej) => {
+    const t = setTimeout(() => rej(new Error(`${p.spawnargs[1] === CLI ? p.spawnargs[2] : "a helper process"} still running after ${ENDS / 1000} s`)), ENDS);
+    p.once("exit", () => { clearTimeout(t); res(); });
+  });
+  return p.exitCode;
+};
 /** How long a server may take to say it serves, in tenths of a second: a busy machine's start, not a hang */
 const STARTS = 600;
-const run = (...a: string[]) => spawnSync(process.execPath, [CLI, ...a], { encoding: "utf8" });
+/** The command, run to its end.  One still running after ENDS is killed, and the test ends there: its null status is no
+ * refusal */
+const run = (...a: string[]) => {
+  const r = spawnSync(process.execPath, [CLI, ...a], { encoding: "utf8", timeout: ENDS, killSignal: "SIGKILL" });
+  if (r.status === null) throw new Error(`${a[0]} didn't end by itself (${r.signal ?? "no signal"})`);
+  return r;
+};
 const otpOf = (s: string) => s.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1] ?? null;
 
 // ---- check's disk-state sample (sampleRecord), against scripted lock probes and records: a sample stands when its two
@@ -111,13 +136,14 @@ ok(run("init", "--data", join(root, "x"), "--admin-email", "not an email").statu
   await exitOf(brief);
 }
 const dir = join(root, "site");
-const [p1, p2] = [0, 1].map(() => new Promise<{ code: number | null; out: string }>((res) => {
+const [p1, p2] = [0, 1].map(async () => {
   const p = spawn(process.execPath, [CLI, "init", "--data", dir, "--admin-email", "Admin@Example.ORG"], { stdio: ["ignore", "pipe", "pipe"] });
   let out = "";
   p.stdout.on("data", (d) => (out += d));
   p.stderr.on("data", (d) => (out += d));
-  p.on("exit", (code) => res({ code, out }));
-}));
+  const code = await exitOf(p);
+  return { code, out };
+});
 const both = await Promise.all([p1, p2]);
 const winners = both.filter((r) => r.code === 0 && otpOf(r.out));
 ok(winners.length === 1, `two inits at once: exactly one makes the admin (${both.map((b) => b.code).join(",")})`);
@@ -163,7 +189,7 @@ ok(/Bun \d+\.\d+\.\d+/.test(run("--version").stdout) && /a source checkout/.test
   const inst = join(root, "installed");
   mkdirSync(join(inst, "share"), { recursive: true });
   writeFileSync(join(inst, "MANIFEST.json"), JSON.stringify({ v: 1, assets: { n: 31, cloud: "a".repeat(40), core: "b".repeat(40), engine: "0123456789abcdef0123" }, server: { cloud: "c".repeat(40), core: "d".repeat(40) }, files: {} }));
-  const v = spawnSync(process.execPath, [CLI, "--version"], { encoding: "utf8", env: { ...process.env, SAGEBRUSH_SHARE: join(inst, "share") } });
+  const v = spawnSync(process.execPath, [CLI, "--version"], { encoding: "utf8", timeout: ENDS, killSignal: "SIGKILL", env: { ...process.env, SAGEBRUSH_SHARE: join(inst, "share") } });
   ok(v.status === 0 && v.stdout.includes(`assets: release n31 (cloud ${"a".repeat(40)}, core ${"b".repeat(40)}, engine 0123456789abcdef0123)`) && v.stdout.includes(`server: cloud ${"c".repeat(40)}, core ${"d".repeat(40)}`), `--version on an installed download: the assets' release and the server's commits, apart (${v.stdout.trim()})`);
 }
 ok(run("init", "--data", join(root, "px"), "--admin-email", "a@example.org", "--trusted-proxy", "proxy.example").status !== 0, "a trusted proxy that isn't one IP address is refused");
@@ -206,6 +232,26 @@ ok(resumed.status === 0 && otpOf(resumed.stdout) && JSON.parse(readFileSync(join
     ok(s.status === 2 && a.status === 2 && s.stderr === a.stderr && /a restore into .* was interrupted/.test(s.stderr) && readFileSync(join(open, "config.json"), "utf8") === before, `an unfinished restore (${marker.slice(root.length + 1)}): signup refuses as admin does, nothing changed`);
     unlinkSync(marker);
   }
+}
+
+// ---- a place for hosts' folders: off at first; on makes its two keys once, and off keeps them (what's stored needs them)
+{
+  const site = join(root, "drives"), file = join(site, "config.json"), drive = (...a: string[]) => run("drive", "--data", site, ...a);
+  type D = { on: boolean; accounts: unknown; store_key: string; admin_key: string; bytes?: number };
+  const cfg = () => (JSON.parse(readFileSync(file, "utf8")) as { drives?: D }).drives, edit = (f: (d: D) => void) => { const c = JSON.parse(readFileSync(file, "utf8")); f(c.drives); writeFileSync(file, JSON.stringify(c)); };
+  ok(run("init", "--data", site, "--admin-email", "admin@example.org").status === 0 && cfg() === undefined, "a new site has none");
+  for (const bad of [[], ["maybe"], ["on", "off"], ["off", "--bytes", "5"], ["on", "--bytes", "lots"], ["on", "--bytes", "-1"], ["on", "--accounts", "nobody"], ["on", "--accounts", ","], ["on", "--acounts", "a@example.org"], ["on", "--accounts"]])
+    ok(drive(...bad).status !== 0 && cfg() === undefined, `drive ${bad.join(" ")}: refused, nothing changed`);
+  const on = drive("on", "--accounts", "Ann@example.org,bob@example.org", "--bytes", "5000000000"), a = cfg()!;
+  ok(on.status === 0 && a.on === true && JSON.stringify(a.accounts) === '["ann@example.org","bob@example.org"]' && a.bytes === 5e9 && [a.store_key, a.admin_key].every((k) => /^[\w-]{43}$/.test(k)) && a.store_key !== a.admin_key, "on for two accounts, with a limit and two keys of its own");
+  ok(!(on.stdout + on.stderr).includes(a.store_key) && !(on.stdout + on.stderr).includes(a.admin_key) && /5 GB/.test(on.stdout), "which are never printed");
+  ok(drive("off").status === 0 && cfg()!.on === false && cfg()!.store_key === a.store_key, "off keeps the keys");
+  ok(drive("on").status === 0 && cfg()!.on && cfg()!.accounts === "*" && cfg()!.store_key === a.store_key && cfg()!.admin_key === a.admin_key && cfg()!.bytes === 5e9, "on again: the same keys, every account");
+  edit((d) => { d.accounts = []; });
+  ok(drive("on", "--accounts", "ann@example.org").status === 0 && cfg()!.store_key === a.store_key, "a list that isn't one is mended by it");
+  edit((d) => { d.store_key = "short"; d.accounts = []; });
+  const lost = drive("on");
+  ok(lost.status !== 0 && /put back the ones a backup has/.test(lost.stderr) && cfg()!.store_key === "short", "a key that isn't one: refused, never made anew over what's stored");
 }
 
 // ---- two commands that change the config at once: neither loses the other's change.  The first is stopped at its read of
@@ -296,6 +342,8 @@ server.stdout.on("data", (d) => (log += d));
 server.stderr.on("data", (d) => (log += d));
 for (let i = 0; i < STARTS && !/Serving/.test(log) && !ended(server); i++) await new Promise((r) => setTimeout(r, 100));
 ok(/Serving/.test(log), "the server starts");
+/** what `check` says of this machine's disk: why it can't be compared, or null */
+let cannotCompare: string | null = null;
 {
   const ck = run("check", "--data", dir, "--share", share);
   ok(ck.status === 0 && /different hostnames/.test(ck.stdout) && /every migration recorded/.test(ck.stdout), "check passes on the running site (origins, migrations, no drift)");
@@ -303,6 +351,9 @@ ok(/Serving/.test(log), "the server starts");
     // (whether a kill while writing needs a reboot: every data directory is tried, as serve would)
     const says = (r: { status: number | null; stdout: string }) => [r.status, /^note this disk can.*$/m.exec(r.stdout)?.[0] ?? ""] as const;
     const can = says(ck), told: string[] = [];
+    cannotCompare = /^note this disk can't be compared \((.*)\): a server killed/.exec(can[1])?.[1] ?? null;
+    ok(can[1] !== "" && (cannotCompare === null) === /can be compared/.test(can[1]), "check says whether this disk can be compared: " + can[1]);
+    if (process.env.RUNNER_ENVIRONMENT === "github-hosted") ok(cannotCompare === null, "…on a GitHub machine it can");
     // (once the server is idle: a record it can't write while its folder is closed would, rightly, end it)
     const idle = () => JSON.parse(readFileSync(join(dir, "state", "disk-state.json"), "utf8")).state === "clean";
     for (let i = 0; i < 200 && !idle(); i++) await new Promise((r) => setTimeout(r, 100));
@@ -320,7 +371,7 @@ ok(/Serving/.test(log), "the server starts");
     if (/can be compared/.test(can[1])) {
       const trigger = join(root, "check-fsync-now");
       writeFileSync(trigger, "");
-      const r = spawnSync(process.execPath, [CLI, "check", "--data", dir, "--share", share], { encoding: "utf8", env: { ...process.env, LD_PRELOAD: shim, SB_FSYNC_FAIL_FILE: trigger, SB_FSYNC_FAIL_MATCH: ".disk-probe-" } });
+      const r = spawnSync(process.execPath, [CLI, "check", "--data", dir, "--share", share], { encoding: "utf8", timeout: ENDS, killSignal: "SIGKILL", env: { ...process.env, LD_PRELOAD: shim, SB_FSYNC_FAIL_FILE: trigger, SB_FSYNC_FAIL_MATCH: ".disk-probe-" } });
       rmSync(trigger);
       ok(r.status === 1 && /^FAIL the disk: a file written in .*EIO.*reboot/m.test(r.stdout), "check fails on a disk that fails: " + r.status + " " + /^FAIL.*$/m.exec(r.stdout)?.[0]);
     }
@@ -468,18 +519,19 @@ await exitOf(server3);
     let l = "";
     sv.stdout.on("data", (d) => (l += d));
     sv.stderr.on("data", (d) => (l += d));
-    const exited = new Promise((res) => sv.once("exit", res));
     for (let i = 0; i < STARTS && !/Serving/.test(l) && !ended(sv); i++) await new Promise((r) => setTimeout(r, 100));
-    return { sv, log: () => l, exited };
+    return { sv, log: () => l, get exited() { return exitOf(sv); } };
   };
   const a = await start();
   a.sv.kill("SIGKILL");
   await a.exited;
   ok(lstatSync(join(dir, "control.sock")).isSocket(), "(a killed server left its control socket's file)");
   // (killed while its disk-state record was armed: in the same boot the next start compares every file with the disk,
-  // checks every database, and serves: disk-gate.ts)
+  // checks every database, and serves: disk-gate.ts.  Where check said that this disk can't be compared, it is refused)
   const same = await start();
-  ok(/files \(\d+ MB\) are on the disk as written, and every database passed integrity_check/.test(same.log()) && /Serving/.test(same.log()) && /admin@example.org\tadmin/.test(run("admin", "--data", dir, "list").stdout), "after a SIGKILL while armed, a start in the same boot compares the disk, checks and serves");
+  if (cannotCompare === null)
+    ok(/files \(\d+ MB\) are on the disk as written, and every database passed integrity_check/.test(same.log()) && /Serving/.test(same.log()) && /admin@example.org\tadmin/.test(run("admin", "--data", dir, "list").stdout), "after a SIGKILL while armed, a start in the same boot compares the disk, checks and serves");
+  else ok(!/Serving/.test(same.log()) && same.log().includes(`The disk couldn't be compared without a reboot: ${cannotCompare}.`) && ended(same.sv), `after a SIGKILL while armed, a start in the same boot is refused, for this disk can't be compared (${cannotCompare})`);
   same.sv.kill("SIGTERM");
   await same.exited;
   // (a disk error seen: refused in the same boot; after a reboot (a new boot id, tests only) checked, and it serves)
@@ -494,6 +546,23 @@ await exitOf(server3);
   const code = await b.exited;
   const rec = JSON.parse(readFileSync(join(dir, "state", "disk-state.json"), "utf8"));
   ok(code === 0 && rec.state === "clean", "SIGTERM: a clean exit, the disk-state record clean (the next start needs no reboot)");
+  // (stopped while it is still starting, its record armed already, and at the very moment it says that it serves: as clean
+  // a stop, so the next start needs no comparison and no reboot)
+  for (const at of ["armed", "Serving"]) {
+    const early = spawn(process.execPath, [CLI, "serve", "--data", dir, "--share", share], { stdio: ["ignore", "pipe", "pipe"] });
+    let l = "", then = "";
+    const state = () => JSON.parse(readFileSync(recFile, "utf8")).state as string;
+    const stop = () => { then = `${state()}, ${/Serving/.test(l) ? "serving" : "starting"}`; early.kill("SIGTERM"); };
+    early.stdout.on("data", (d) => { l += d; if (at === "Serving" && !then && /Serving/.test(l)) stop(); });
+    early.stderr.on("data", (d) => (l += d));
+    for (const t = Date.now(); !then && !ended(early) && Date.now() - t < 60_000; ) {
+      if (at === "armed" && state() === "armed") stop();
+      else await new Promise((r) => setTimeout(r, 1));
+    }
+    if (!then) early.kill("SIGKILL");
+    await exitOf(early);
+    ok(then === (at === "armed" ? "armed, starting" : "armed, serving") && early.exitCode === 0 && state() === "clean", `SIGTERM ${at === "armed" ? "while the site starts" : 'as it says "Serving"'}: a clean exit, the disk-state record clean (${JSON.stringify([then, early.exitCode, early.signalCode, state(), l.slice(-300)])})`);
+  }
   writeFileSync(join(dir, "control.sock"), "not a socket");
   const c2 = await start();
   await c2.exited;

@@ -32,6 +32,7 @@ import { parse as pyparse } from "../pyparse/src/index";
 import { TokState } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { Py_None } from "../pyparse/src/helpers";
+import { PyScanner } from "./py-scan";
 import { preparse } from "./sagepre";
 
 const LINE_MAGIC = /^(\s*)%([A-Za-z_][\w.]*)(.*)$/;
@@ -131,83 +132,30 @@ const lit = (s: string) => JSON.stringify(s);
 
 // ------------------------------------------------------------------ the lexer
 
-type Ctx =
-  | { k: "code"; depth: number }
-  | { k: "str"; q: string; raw: boolean; f: boolean }   // q: the closing quote(s)
-  | { k: "fexpr"; depth: number }                        // an f-string's {...}
-  | { k: "fspec" };                                      // its :format spec
-const STRING_PREFIX = /^(?:[rRuUbBfFtT]|[bB][rR]|[rR][bB]|[fF][rR]|[rR][fF]|[tT][rR]|[rR][tT])$/;
-const IDENT = /[\p{L}\p{N}_]/u;
-
-class Lexer {
-  stack: Ctx[] = [{ k: "code", depth: 0 }];
-  continued = false;
+/** The scanner of src/py-scan.ts, a line at a time: a magic's line, whose argument may hold an unbalanced quote, is not
+ *  given to it. */
+export class LineScanner {
+  private scan = new PyScanner();
+  private continued = false;
 
   /** Whether the next line starts a statement. */
   atStatement(): boolean {
-    const base = this.stack[0] as { depth: number };
-    return this.stack.length === 1 && base.depth === 0 && !this.continued;
+    const base = this.scan.stack[0] as { depth: number };
+    return !this.inString() && base.depth === 0 && !this.continued;
+  }
+
+  /** Whether the next line starts in a string, or in an f-string's replacement field. */
+  inString(): boolean {
+    return this.scan.stack.length > 1;
   }
 
   line(s: string) {
-    this.continued = false;
-    let strContinued = false;   // (a string's text continued with \ at the line's end)
-    let i = 0;
-    while (i < s.length) {
-      const top = this.stack[this.stack.length - 1];
-      const c = s[i];
-      if (top.k === "str") {
-        if (c === "\\") {
-          // (an escaped character, or a continued line at the end; in an
-          // f-string, \{ still opens a field)
-          if (i === s.length - 1) strContinued = true;
-          i += top.f && (s[i + 1] === "{" || s[i + 1] === "}") ? 1 : 2;
-          continue;
-        }
-        if (top.f && c === "{") {
-          if (s[i + 1] === "{") i += 2;
-          else { this.stack.push({ k: "fexpr", depth: 0 }); i++; }
-          continue;
-        }
-        if (top.f && c === "}") { i += s[i + 1] === "}" ? 2 : 1; continue; }
-        if (s.startsWith(top.q, i)) { this.stack.pop(); i += top.q.length; continue; }
-        i++;
-        continue;
-      }
-      if (top.k === "fspec") {
-        if (c === "{") this.stack.push({ k: "fexpr", depth: 0 });
-        else if (c === "}") { this.stack.pop(); this.stack.pop(); }
-        i++;
-        continue;
-      }
-      // code, or an f-string's replacement field
-      if (c === "#") break;
-      if (c === "'" || c === '"') {
-        let p = i;
-        while (p > 0 && /[A-Za-z]/.test(s[p - 1])) p--;
-        const prefix = s.slice(p, i);
-        const ok = prefix === "" || (STRING_PREFIX.test(prefix) && !(p > 0 && IDENT.test(s[p - 1])));
-        const pre = ok ? prefix.toLowerCase() : "";
-        const triple = s.startsWith(c.repeat(3), i);
-        const q = triple ? c.repeat(3) : c;
-        this.stack.push({ k: "str", q, raw: pre.includes("r"), f: pre.includes("f") || pre.includes("t") });
-        i += q.length;
-        continue;
-      }
-      if (c === "(" || c === "[" || c === "{") top.depth++;
-      else if (c === ")" || c === "]" || c === "}") {
-        if (top.k === "fexpr" && top.depth === 0 && c === "}") { this.stack.pop(); i++; continue; }
-        top.depth = Math.max(0, top.depth - 1);
-      } else if (top.k === "fexpr" && top.depth === 0 && c === ":") this.stack.push({ k: "fspec" });
-      else if (c === "\\" && i === s.length - 1) this.continued = true;
-      i++;
-    }
-    // A line's end inside a one-line string's text ends it, unless the line
-    // is continued with \ (an unterminated string is the compiler's error to
-    // report).  An f-string's replacement field may go on to the next line
-    // (Python 3.12+), and so may a triple-quoted string.
-    const top = this.stack[this.stack.length - 1];
-    if (top.k === "str" && top.q.length === 1 && !strContinued) this.stack.pop();
+    // (with its line end, where a one-quote string ends unless a backslash continues it)
+    s += "\n";
+    let from = 0;
+    for (let i = 0; i < s.length;) i = this.scan.step(s, from = i);
+    // (a backslash is a token with the line end after it)
+    this.continued = this.scan.token === "code" && s[from] === "\\";
   }
 }
 
@@ -333,7 +281,7 @@ function magicLine(lines: string[], i: number, sage: boolean): [string, number, 
 }
 
 function lineMagics(lines: string[], sage = false, marks?: Set<number>, offset = 0): string[] {
-  const lex = new Lexer();
+  const lex = new LineScanner();
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];

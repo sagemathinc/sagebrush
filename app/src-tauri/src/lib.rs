@@ -749,7 +749,18 @@ pub fn run() {
             // (the web view data folders of the last launch's other windows, gone before any window opens, windows.rs)
             #[cfg(desktop)]
             if let Ok(d) = disk::data_dir(app.handle()) {
-                windows::clear_webview_dirs(&d);
+                let left = windows::clear_webview_dirs(&d);
+                // (one its web view still holds: again for up to a minute, beside the app's start; no new window gets
+                // its number)
+                if !left.is_empty() {
+                    app.state::<windows::NextWindow>().skip(&left);
+                    std::thread::spawn(move || {
+                        let t = std::time::Instant::now();
+                        let still = windows::remove_left(left, std::time::Duration::from_secs(60), std::time::Duration::from_millis(250), windows::remove_found);
+                        let why: Vec<String> = still.iter().map(|(d, e)| format!("{}: {e}", d.path.file_name().unwrap_or_default().to_string_lossy())).collect();
+                        eprintln!("[windows] the last launch's web view data folders: {} after {} ms", if why.is_empty() { "removed".into() } else { format!("left ({})", why.join("; ")) }, t.elapsed().as_millis());
+                    });
+                }
                 // (and a previous launch's approvals window folder, before that window can open: signer.rs)
                 eprintln!("[signer] startup data folder: {}", signer::startup_cleanup(&d).code());
             }
@@ -843,6 +854,43 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    // (a web view keeps its connections open, and a second window opens several at once: each must be answered, however
+    // few of the server's threads are idle.  tiny_http 0.12.0 as published fails here: vendor/tiny_http/VENDORED.md)
+    #[test]
+    fn connections_opened_together_are_all_answered() {
+        use std::io::{Read, Write};
+        use std::net::TcpStream;
+        use std::time::Duration;
+        let get = |c: &mut TcpStream| -> std::io::Result<usize> {
+            c.set_read_timeout(Some(Duration::from_secs(5)))?;
+            c.write_all(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")?;
+            c.read(&mut [0u8; 256])
+        };
+        // (held open, then opened together: with the pool's four threads, one idle thread is left for the first pairs)
+        for (held, together) in [(3, 2), (2, 3), (3, 3), (1, 4), (2, 4)].into_iter().cycle().take(20) {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let at = listener.local_addr().unwrap();
+            let server = std::sync::Arc::new(tiny_http::Server::from_listener(listener, None).unwrap());
+            let serving = server.clone();
+            let thread = std::thread::spawn(move || {
+                for r in serving.incoming_requests() {
+                    let _ = r.respond(tiny_http::Response::from_string("ok"));
+                }
+            });
+            let open = |n: usize| -> Vec<TcpStream> { (0..n).map(|_| TcpStream::connect(at).unwrap()).collect() };
+            let mut first = open(held);
+            for c in &mut first {
+                assert!(get(c).unwrap() > 0);
+            }
+            let mut second = open(together);
+            for (i, c) in second.iter_mut().enumerate() {
+                assert!(matches!(get(c), Ok(n) if n > 0), "{held} connections open, {together} more together: number {} was never answered", i + 1);
+            }
+            server.unblock();
+            thread.join().unwrap();
+        }
+    }
+
     #[test]
     fn each_page_gets_its_own_policy_and_any_other_the_one_without_hashes() {
         let csp = super::PageCsp::from_json(br#"{"*": "base", "index.html": "notebook", "board/index.html": "board", "examples/a/index.html": "example"}"#);

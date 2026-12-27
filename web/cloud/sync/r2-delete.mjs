@@ -16,25 +16,37 @@ export const DELETE_BATCH = 1000;
 const xml = (s) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
 /**
+ * One DeleteObjects of `keys`, signed with `cred`; R2's response.  It checks nothing: deleteBatch does, below (and the DEV
+ * delete probe, dev-delete-probe.ts, sends what R2 must refuse).
+ */
+export async function sendDelete(c, cred, keys, { fetch: send = fetch, now = Date.now(), md5 = (b) => crypto.subtle.digest("MD5", b) } = {}) {
+  const body = new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?><Delete xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Quiet>true</Quiet>${keys.map((k) => `<Object><Key>${xml(k)}</Key></Object>`).join("")}</Delete>`);
+  const contentMd5 = btoa(String.fromCharCode(...new Uint8Array(await md5(body))));
+  return signedSend(c, cred, { method: "POST", query: "delete=", body, headers: { "content-md5": contentMd5 }, type: "application/xml" }, { fetch: send, now });
+}
+
+/**
+ * One request to the bucket's S3 endpoint, header-signed with `cred`: `key` "" for the bucket itself, `query` canonical.
+ * @param {{ method: string, key?: string, query?: string, body?: Uint8Array, headers?: Record<string, string>, type?: string }} q
+ */
+export async function signedSend(c, cred, q, { fetch: send = fetch, now = Date.now() } = {}) {
+  const { method, key = "", query = "", body, headers = {}, type } = q;
+  const payloadHash = hex(await sha256(body ?? "")), amzDate = amzDateOf(now), host = r2Host(c), path = `/${c.bucket}${key && "/" + key}`;
+  const signed = { ...headers, host, "x-amz-content-sha256": payloadHash, "x-amz-date": amzDate, "x-amz-security-token": cred.session_token };
+  const auth = await authorization({ method, path, query, headers: signed, payloadHash, region: "auto", amzDate, keyId: cred.access_key_id, secret: cred.secret_access_key });
+  const { host: _, ...sent } = signed;
+  return send(`https://${host}${path}${query && "?" + query}`, { method, headers: { ...sent, authorization: auth, ...(type ? { "content-type": type } : {}) }, ...(body === undefined ? {} : { body }) });
+}
+
+/**
  * One DeleteObjects of `keys`, all of them volume `vid`'s (a RangeError otherwise, before anything is sent).  Resolves
  * to R2's HTTP status; whether the objects went is the caller's next listing to say.
  */
-export async function deleteBatch(c, vid, keys, { fetch: send = fetch, now = Date.now(), md5 = (b) => crypto.subtle.digest("MD5", b) } = {}) {
+export async function deleteBatch(c, vid, keys, o = {}) {
   if (keys.length < 1 || keys.length > DELETE_BATCH) throw new RangeError("a batch is 1 to 1000 keys");
-  const cred = await deleteCredential(c, vid, now); // (checks vid)
+  const now = o.now ?? Date.now(), cred = await deleteCredential(c, vid, now); // (checks vid)
   for (const k of keys) if (!k.startsWith(`v/${vid}/`) && !k.startsWith(`up/${vid}/`)) throw new RangeError("a key outside the volume");
-  const body = new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?><Delete xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Quiet>true</Quiet>${keys.map((k) => `<Object><Key>${xml(k)}</Key></Object>`).join("")}</Delete>`);
-  const payloadHash = hex(await sha256(body)), amzDate = amzDateOf(now), host = r2Host(c), path = `/${c.bucket}`;
-  const headers = {
-    "content-md5": btoa(String.fromCharCode(...new Uint8Array(await md5(body)))),
-    host,
-    "x-amz-content-sha256": payloadHash,
-    "x-amz-date": amzDate,
-    "x-amz-security-token": cred.session_token,
-  };
-  const auth = await authorization({ method: "POST", path, query: "delete=", headers, payloadHash, region: "auto", amzDate, keyId: cred.access_key_id, secret: cred.secret_access_key });
-  const { host: _, ...sent } = headers;
-  const r = await send(`https://${host}${path}?delete=`, { method: "POST", headers: { ...sent, authorization: auth, "content-type": "application/xml" }, body });
+  const r = await sendDelete(c, cred, keys, { ...o, now });
   await r.body?.cancel();
   return r.status;
 }

@@ -64,13 +64,22 @@ test("square roots modulo p^e (p = 2 included) and their composites match Sage, 
     "nonsquare 3 mod 8: []; extend=False: []",
     "nonsquare 2 mod 15: []; extend=False: []",
     "nonsquare 3 mod 2187: []; extend=False: []",
+    "nonsquare 2 mod 101: []; extend=False: []",
+    "nonsquare 3 mod 103: NotImplementedError: Finding all square roots in extensions is not implemented; try extend=False to find only roots in the base ring Zmod(n).; extend=False: []",
+    "nonsquare 5 mod 9973: []; extend=False: []",
+    "nonsquare 5 mod 10007: NotImplementedError: Finding all square roots in extensions is not implemented; try extend=False to find only roots in the base ring Zmod(n).; extend=False: []",
+    "nonsquare 11 mod 10009: NotImplementedError: Finding all square roots in extensions is not implemented; try extend=False to find only roots in the base ring Zmod(n).; extend=False: []",
+    "nonsquare 2 mod 10201: NotImplementedError: Finding all square roots in extensions is not implemented; try extend=False to find only roots in the base ring Zmod(n).; extend=False: []",
+    "nonsquare 3 mod 46337: NotImplementedError: Finding all square roots in extensions is not implemented; try extend=False to find only roots in the base ring Zmod(n).; extend=False: []",
+    "nonsquare 2 mod 46343: NotImplementedError: Finding all square roots in extensions is not implemented; try extend=False to find only roots in the base ring Zmod(n).; extend=False: []",
+    "nonsquare 2 mod 46353: NotImplementedError: Finding all square roots in extensions is not implemented; try extend=False to find only roots in the base ring Zmod(n).; extend=False: []",
     "exhaustive n < 160: 0 mismatches",
     "random squares: 0 failures",
   ]);
 });
 
 // The documented deviation (design/sage-deviations.md, "Square roots modulo n"): Sage 10.10 gives 1826622064, 13647
-// and 6498 for the first three, which square back as well; it doesn't cap the list, and raises for the last.
+// and 6498 for the first three, which square back as well; it doesn't cap the list, and raises for some moduli like the last.
 test("sqrt() modulo a power of 2 or a composite n >= 12167 returns the least root (a documented deviation)", () => {
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", TEST + "sqrt_mod_choice_cases.sage"], { encoding: "utf8", timeout: 120000 });
   assert.deepEqual(out.trim().split("\n"), [

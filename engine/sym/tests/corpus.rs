@@ -23,8 +23,8 @@ fn sage_printing() {
     sagebrush_sym::err::install_quiet_hook();
     let (a, n, bad1) = check("corpus.json");
     let (b, m, bad2) = check("order.json");
-    // known differences: pi's place in sums, b*x + a*y, sin(x)/x + cos(x)
-    assert!(a + b + 4 >= n + m, "{} of {} differ:\n{}\n{}", n + m - a - b, n + m, bad1.join("\n"), bad2.join("\n"));
+    let bad = [bad1, bad2].concat();
+    assert_eq!(a + b, n + m, "{}", bad.join("\n"));
 }
 
 #[test]

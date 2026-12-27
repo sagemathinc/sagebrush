@@ -610,7 +610,7 @@ for (const closeAtOnce of [true, false]) {
 // edit goes to the remote, the copy failing at once (board-doccache-bounded)
 {
   const realIdb = globalThis.indexedDB;
-  globalThis.indexedDB = { open: () => ({}) }; // (a request that never answers)
+  globalThis.indexedDB = { open: () => new EventTarget() }; // (a request that never answers)
   try {
     const cache = new IdbDocCache("stalled", 200, 100), R = fakeRemote(doc("saved"));
     const t0 = Date.now(), store = cachedStore(R, "k-stall", cache, FAST);

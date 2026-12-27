@@ -542,6 +542,10 @@ for _names, _pair in (
         _FAMILIES[_n] = _pair
 
 
+# (those with a byte-order mark)
+_MARKED = [_FAMILIES[_n] for _n in ("utf-16", "utf-32", "utf-8-sig")]
+
+
 def _family(encoding):
     return _FAMILIES.get(encoding.lower().replace("_", "-").replace(" ", "-"))
 
@@ -551,12 +555,24 @@ def _check_text_encoding(encoding):
     "".encode(encoding)
 
 
+def _stopped(lines, hint):
+    # (readlines(hint) gave these lines and stopped before the end: their characters are more than hint)
+    n = 0 if hint is None else hint.__index__()
+    return n > 0 and sum(len(list(line)) for line in lines) > n
+
+
+_ENCODERS = {}
+
+
 def _incremental_encoder(encoding):
     pair = _family(encoding)
     if pair is not None and pair[0] is not None:
         return pair[0]
-    "".encode(encoding)
-    return type("IncrementalEncoder", (_StatelessEncoder,), {"name": encoding})
+    made = _ENCODERS.get(encoding)
+    if made is None:
+        "".encode(encoding)
+        made = _ENCODERS[encoding] = type("IncrementalEncoder", (_StatelessEncoder,), {"name": encoding})
+    return made
 
 
 def _incremental_decoder(encoding):
@@ -1314,9 +1330,11 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
                 raise TypeError("TextIOWrapper() argument 'errors' must be str or None, not %s" % type(errors).__name__)  # (Sagebrush: C's message)
 
         self._buffer = buffer
+        self._read_on = False
         self._decoded_chars = ''  # buffer for text returned from decoder
         self._decoded_chars_used = 0  # offset into _decoded_chars for read()
         self._snapshot = None  # info for reconstructing decoder state
+        self._told = None  # (Sagebrush: tell()'s last start point)
         self._seekable = self._telling = self.buffer.seekable()
         self._has_read1 = hasattr(self.buffer, 'read1')
         self._configure(encoding, errors, newline,
@@ -1417,7 +1435,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
             raise TypeError("reconfigure() argument 'errors' must be str or None, not %s" % type(errors).__name__)
         if newline is not Ellipsis and newline is not None and not isinstance(newline, str):
             raise TypeError("reconfigure() argument 'newline' must be str or None, not %s" % type(newline).__name__)
-        if (self._decoder is not None
+        if (self._read_on  # (Sagebrush: C's: text read and not used up; at the end of the file or after a seek there is none)
                 and (encoding is not None or errors is not None
                      or newline is not Ellipsis)):
             raise UnsupportedOperation(
@@ -1454,10 +1472,8 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
                         line_buffering, write_through)
 
     def seekable(self):
-        self._checkAttached()  # (Sagebrush: C's)
-        if self.closed:
-            raise ValueError("I/O operation on closed file.")
-        return self._seekable
+        self._checkAttached()  # (Sagebrush: C's, the buffer asked, whose words a closed one's are)
+        return self.buffer.seekable()
 
     def readable(self):
         self._checkAttached()  # (Sagebrush: C's)
@@ -1469,6 +1485,8 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
 
     def flush(self):
         self._checkAttached()  # (Sagebrush: C's)
+        if self.closed:
+            raise ValueError("I/O operation on closed file.")  # (Sagebrush: C's message)
         self.buffer.flush()
         self._telling = self._seekable
 
@@ -1502,7 +1520,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
     def write(self, s, /):
         'Write data, where s is a str'
         if not isinstance(s, str):  # (Sagebrush: C's, the argument's type first)
-            raise TypeError("write() argument must be str, not %s" % s.__class__.__name__)
+            raise TypeError("write() argument must be str, not %s" % ("None" if s is None else s.__class__.__name__))
         self._checkAttached()  # (Sagebrush: C's)
         if self.closed:
             raise ValueError("I/O operation on closed file.")  # (Sagebrush: C's messages and its writable check)
@@ -1519,7 +1537,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         if self._line_buffering and (haslf or "\r" in s):
             self.flush()
         if self._snapshot is not None:
-            self._set_decoded_chars('')
+            self._set_decoded_chars('', False)
             self._snapshot = None
         if self._decoder:
             self._decoder.reset()
@@ -1541,10 +1559,11 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
     # The following three methods implement an ADT for _decoded_chars.
     # Text returned from the decoder is buffered here until the client
     # requests it by calling our read() or readline() method.
-    def _set_decoded_chars(self, chars):
+    def _set_decoded_chars(self, chars, read_on=True):
         """Set the _decoded_chars buffer."""
         self._decoded_chars = chars
         self._decoded_chars_used = 0
+        self._read_on = read_on  # (Sagebrush: C's decoded_chars isn't NULL)
 
     def _get_decoded_chars(self, n=None):
         """Advance into the _decoded_chars buffer."""
@@ -1585,7 +1604,10 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         if self._decoder is None:
             raise ValueError("no decoder")
 
-        if self._telling:
+        # (Sagebrush: while there is a snapshot it is kept right through next() too, which C's isn't: telling again after
+        # flush() there counts from another chunk's start)
+        snap = self._telling or self._snapshot is not None
+        if snap:
             # To prepare for tell(), we need to snapshot a point in the
             # file where the decoder's input buffer is empty.
 
@@ -1613,7 +1635,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         else:
             self._b2cratio = 0.0
 
-        if self._telling:
+        if snap:
             # At the snapshot point, len(dec_buffer) bytes before the read,
             # the next input to be decoded is dec_buffer + input_chunk.
             self._snapshot = (dec_flags, dec_buffer + input_chunk)
@@ -1627,14 +1649,15 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         # into the decoder with need_eof as the EOF flag, then skip
         # chars_to_skip characters of the decoded result.  For most simple
         # decoders, tell() will often just give a byte offset in the file.
-        return (position | (dec_flags<<64) | (bytes_to_feed<<128) |
-               (chars_to_skip<<192) | bool(need_eof)<<256)
+        # (Sagebrush: C's fields, 64 bits and then three of 32)
+        return (position | (dec_flags<<64) | (bytes_to_feed<<96) |
+               (chars_to_skip<<128) | bool(need_eof)<<160)
 
     def _unpack_cookie(self, bigint):
         rest, position = divmod(bigint, 1<<64)
-        rest, dec_flags = divmod(rest, 1<<64)
-        rest, bytes_to_feed = divmod(rest, 1<<64)
-        need_eof, chars_to_skip = divmod(rest, 1<<64)
+        rest, dec_flags = divmod(rest, 1<<32)
+        rest, bytes_to_feed = divmod(rest, 1<<32)
+        need_eof, chars_to_skip = divmod(rest, 1<<32)
         return position, dec_flags, bytes_to_feed, bool(need_eof), chars_to_skip
 
     def tell(self):
@@ -1649,13 +1672,12 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         position = self.buffer.tell()
         decoder = self._decoder
         if decoder is None or self._snapshot is None:
-            if self._decoded_chars:
-                # This should never happen.
-                raise AssertionError("pending decoded text")
+            # (Sagebrush: C's release build doesn't check that no decoded text is pending, as there is after next())
             return position
 
         # Skip backward to the snapshot point (see _read_chunk).
-        dec_flags, next_input = self._snapshot
+        snapshot = self._snapshot
+        dec_flags, next_input = snapshot
         position -= len(next_input)
 
         # How many decoded characters have been used up since the snapshot?
@@ -1678,14 +1700,23 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
             skip_bytes = int(self._b2cratio * chars_to_skip)
             skip_back = 1
             assert skip_bytes <= len(next_input)
+            # (Sagebrush: the start point the last tell() of this snapshot found, with the characters before it: bytes
+            # up to it are not decoded again, so telling after each line of a chunk decodes the chunk once, not once a
+            # line)
+            known = self._told
+            if known is None or known[0] is not snapshot:
+                known = (snapshot, 0, 0, dec_flags)
             while skip_bytes > 0:
-                decoder.setstate((b'', dec_flags))
+                _, at, n, d = known if known[1] <= skip_bytes else (snapshot, 0, 0, dec_flags)
+                decoder.setstate((b'', d))
                 # Decode up to temptative start point
-                n = len(decoder.decode(next_input[:skip_bytes]))
+                if at < skip_bytes:
+                    n += len(decoder.decode(next_input[at:skip_bytes]))
                 if n <= chars_to_skip:
                     b, d = decoder.getstate()
                     if not b:
                         # Before pos and no bytes buffered in decoder => OK
+                        self._told = (snapshot, skip_bytes, n, d)
                         dec_flags = d
                         chars_to_skip -= n
                         break
@@ -1706,6 +1737,29 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
             if chars_to_skip == 0:
                 # We haven't moved from the start point.
                 return self._pack_cookie(start_pos, start_flags)
+
+            # (Sagebrush: whole runs of bytes first, each to a safe start point still before the current location, where
+            # one byte at a time would come to it too)
+            while chars_to_skip > 16:
+                run = chars_to_skip - 2
+                n = len(decoder.decode(next_input[skip_bytes:skip_bytes + run]))
+                b, d = decoder.getstate()
+                run = min(run, len(next_input) - skip_bytes) - len(b)
+                if b or n >= chars_to_skip:
+                    decoder.setstate((b'', start_flags))
+                    if n >= chars_to_skip or run <= 0:
+                        break
+                    n = len(decoder.decode(next_input[skip_bytes:skip_bytes + run]))
+                    b, d = decoder.getstate()
+                    if b:
+                        decoder.setstate((b'', start_flags))
+                        break
+                elif run <= 0:
+                    break
+                skip_bytes += run
+                start_pos += run
+                chars_to_skip -= n
+                start_flags = dec_flags = d
 
             # Feed the decoder one byte at a time.  As we go, note the
             # nearest "safe start point" before the current location
@@ -1788,7 +1842,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
                 raise UnsupportedOperation("can't do nonzero end-relative seeks")
             self.flush()
             position = self.buffer.seek(0, whence)
-            self._set_decoded_chars('')
+            self._set_decoded_chars('', False)
             self._snapshot = None
             if self._decoder:
                 self._decoder.reset()
@@ -1807,16 +1861,18 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
 
         # Seek back to the safe start point.
         self.buffer.seek(start_pos)
-        self._set_decoded_chars('')
+        self._set_decoded_chars('', False)
         self._snapshot = None
 
         # Restore the decoder to its state from the safe start point.
         if cookie == 0 and self._decoder:
             self._decoder.reset()
-        elif self._decoder or dec_flags or chars_to_skip:
+        elif (self._decoder or dec_flags or chars_to_skip
+              # (Sagebrush: C has a decoder from the start, and tells it that a byte-order mark isn't expected here)
+              or cookie and _family(self._encoding) in _MARKED and self.readable()):
             self._decoder = self._decoder or self._get_decoder()
             self._decoder.setstate((b'', dec_flags))
-            self._snapshot = (dec_flags, b'')
+        self._snapshot = (dec_flags, b'')  # (Sagebrush: C's, for a seek to the start too)
 
         if chars_to_skip:
             # Just like _read_chunk, feed the decoder and save a snapshot.
@@ -1842,6 +1898,8 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         if size is None:
             size = -1
         self._checkAttached()  # (Sagebrush: C's)
+        if self.closed:
+            raise ValueError("I/O operation on closed file.")  # (Sagebrush: C's, before the mode's refusal)
         self._checkReadable()
         decoder = self._decoder or self._get_decoder()
         if size < 0:
@@ -1852,7 +1910,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
             result = (self._get_decoded_chars() +
                       decoder.decode(chunk, final=True))
             if self._snapshot is not None:
-                self._set_decoded_chars('')
+                self._set_decoded_chars('', False)
                 self._snapshot = None
             return result
         else:
@@ -1864,9 +1922,25 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
                 result += self._get_decoded_chars(size - len(result))
             return result
 
+    def readlines(self, hint=None):
+        # (Sagebrush: C's iterates the stream, so telling the position is off after a stop at hint, on again at the end)
+        from io import _index_hint
+        hint = _index_hint(hint, "argument should be integer or None, not '%s'")  # (once)
+        self._telling = False
+        lines = TextIOBase.readlines(self, hint)
+        self._telling = self._seekable and not _stopped(lines, hint)
+        return lines
+
     def __next__(self):
         self._checkAttached()  # (Sagebrush: C's)
         self._telling = False
+        if self._readtranslate and not self._buffer.closed:
+            # (Sagebrush: a line that is decoded already, readline()'s answer without its steps)
+            chars, used = self._decoded_chars, self._decoded_chars_used
+            end = chars.find("\n", used) + 1
+            if end:
+                self._decoded_chars_used = end
+                return chars[used:end]
         line = self.readline()
         if not line:
             self._snapshot = None
@@ -1884,6 +1958,16 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         self._checkAttached()  # (Sagebrush: C's)
         if self.closed:
             raise ValueError("I/O operation on closed file.")  # (Sagebrush: C's message)
+
+        if self._readtranslate:
+            # (Sagebrush: a line that is decoded already, without a copy of the text after it)
+            chars, used = self._decoded_chars, self._decoded_chars_used
+            end = chars.find("\n", used) + 1
+            if end:
+                if 0 <= size < end - used:
+                    end = used + size
+                self._decoded_chars_used = end
+                return chars[used:end]
 
         # Grab all the decoded text (we will rewind any extra bits later).
         line = self._get_decoded_chars()
@@ -1954,7 +2038,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
                 line += self._get_decoded_chars()
             else:
                 # end of file
-                self._set_decoded_chars('')
+                self._set_decoded_chars('', False)
                 self._snapshot = None
                 return line
 

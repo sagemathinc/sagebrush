@@ -10,9 +10,9 @@ export const newDevice = () => x25519GenerateNoble();
 export const keyOf = (dev) => b64u(dev.raw);
 
 /** Connect `device` to the host (`hostId`, its Noise key `hostKey`) at `url` (with `token`, the relay's connect): resolves once the channel is up, or with
- *  {failed: close} when the socket closes first. */
-export function connectClient({ url, hostId, hostKey, device, token }) {
-  const ws = new WebSocket(url);
+ *  {failed: close} when the socket closes first. (`socket`: one that opens by itself, in place of `url`.) */
+export function connectClient({ url, socket, hostId, hostKey, device, token }) {
+  const ws = socket ?? new WebSocket(url);
   ws.binaryType = "arraybuffer";
   let ch = null, n = 0, closeInfo = null;
   const hs = initiate(noise, { s: device, rs: hostKey, hostId });
@@ -39,13 +39,15 @@ export function connectClient({ url, hostId, hostKey, device, token }) {
     closed,
     get closeInfo() { return closeInfo; },
     /** One call: resolves to the reply ({result} or {error}), or {closed} when the connection closes first. */
-    call(method, params, ms = 5000) {
+    call(method, params, ms = 5000) { return this.raw({ method, params }, ms); },
+    /** The same, with whatever else is said beside the params (`by`). */
+    raw(m, ms = 5000) {
       const id = ++n;
       return new Promise((resolve) => {
         if (closeInfo) { resolve({ closed: closeInfo }); return; }
         const t = setTimeout(() => { waiting.delete(id); resolve({ timeout: true }); }, ms);
-        waiting.set(id, (m) => { clearTimeout(t); resolve(m); });
-        this.sendText(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
+        waiting.set(id, (r) => { clearTimeout(t); resolve(r); });
+        this.sendText(JSON.stringify({ jsonrpc: "2.0", id, ...m }));
       });
     },
     sendText(text) { for (const m of ch.seal(text)) ws.send(m); },

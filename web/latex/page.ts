@@ -31,6 +31,7 @@ import { seenOf, checkedResults } from "./results-check.mjs";
 import { staleWhy } from "./engine/sagetex.mjs";
 import { MADE_CHANNEL } from "../workspace/agent-made-tex";
 import { safePreviewHtml } from "../safe-preview";
+import { noteOffline } from "../keep-offline";
 // (the embeddable editor, for the questions site: component.ts)
 export { mountEditor, type LatexEditor } from "./component";
 /** latex_build's dependencies (tools.ts latexBuild, build.ts): this module's own styles and input and image rules, so
@@ -38,6 +39,7 @@ export { mountEditor, type LatexEditor } from "./component";
 //  (a list, in build.ts BuildDeps's order: what an object's names would cost every .tex open is kept out of the group)
 export const buildDeps = [PAGE_CSS, imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, engineInputs, admitInput, safePreviewHtml] as const;
 import { viewOf } from "./component";
+noteOffline("/sagebrush-latex.js");
 // (comments on the preview: comments.ts, its own chunk, /sagebrush-latex-comments.js, fetched on the first call;
 // a document without comments never loads it)
 export type { Thread } from "./comments";
@@ -1075,13 +1077,14 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       const e = await host.ws.stat(cmPath());
       if (!e || e.trashed) return { content: null, base: null };
       const r = await host.ws.readUpTo(cmPath(), (2 << 20) + 1);
-      return { content: new TextDecoder().decode(r.content), base: r.entry.rev ?? 0 };
+      return { content: new TextDecoder().decode(r.content), base: JSON.stringify({ base: r.entry.rev ?? 0, fid: r.entry.fid }) };
     },
     write: async (content: string, base: unknown) => {
       // (the test build only: the page test can write as an agent here, between this write's read and itself)
       if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) await (globalThis as any).__sbTexCommentsWrite?.();
       const bytes = new TextEncoder().encode(content);
-      if (base !== null) return host.ws.write(cmPath(), bytes, { base: base as number });
+      // (of the very file read: one a sync put at its path meanwhile may be at the same revision)
+      if (base !== null) return host.ws.write(cmPath(), bytes, JSON.parse(base as string));
       try { return await host.ws.createByPerson(cmPath(), { content: bytes }); } catch (e: any) { throw e?.code === "exists" ? Object.assign(new Error("made meanwhile"), { code: "conflict" }) : e; }
     },
   };

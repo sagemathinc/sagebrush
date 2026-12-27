@@ -2,3 +2,4 @@
 // as a location over it, from one bundle.
 export { Workspace } from "./api";
 export { browserLocation } from "./location-browser";
+export { imageFolder } from "./image-store";

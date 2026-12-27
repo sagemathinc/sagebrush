@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // web/viewer3d.js's checkScene: a scene is untrusted data, refused (the
 // static picture stays) unless well formed and within LIMITS, counted
@@ -195,4 +198,28 @@ test("checkScene refuses hostile scenes: malformed, not finite, out of range, or
   for (let k = 0; k < n; k++) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) F[(k * n + j) * n + i] = Math.hypot(i - 7.5, j - 7.5, k - 7.5);
   assert.ok(marchingCubes(F, [n, n, n], [-1, 1, -1, 1, -1, 1], 5).idx.length > 300);
   assert.throws(() => marchingCubes(F, [n, n, n], [-1, 1, -1, 1, -1, 1], 5, null, { verts: 50, idx: 1e9 }), /bigger than its budget/);
+});
+
+test("gen-viewer3d.mjs writes the same viewer, its hash the page's script's, whatever the source's line endings", () => {
+  const root = join(__dirname, "..", ".."), dir = mkdtempSync(join(tmpdir(), "sb-viewer3d-"));
+  try {
+    for (const d of ["scripts", "web", "lib"]) mkdirSync(join(dir, d));
+    const generator = join(dir, "scripts", "gen-viewer3d.mjs"), made = join(dir, "lib", "_viewer3d.py");
+    cpSync(join(root, "scripts", "gen-viewer3d.mjs"), generator);
+    const lf = (s: string) => s.replace(/\r\n?/g, "\n");
+    const source = lf(readFileSync(join(root, "web", "viewer3d.js"), "utf8")), kept = lf(readFileSync(join(root, "lib", "_viewer3d.py"), "utf8"));
+    for (const [what, end] of [["LF", "\n"], ["CRLF", "\r\n"], ["CR", "\r"]]) {
+      writeFileSync(join(dir, "web", "viewer3d.js"), source.replace(/\n/g, end));
+      execFileSync(process.execPath, [generator]);
+      const py = readFileSync(made, "utf8"), value = (name: string) => JSON.parse(new RegExp(`^${name} = (".*")$`, "m").exec(py)![1]);
+      // (a page's script as a browser reads it)
+      assert.equal(value("PAGE_HASH"), "sha256-" + createHash("sha256").update(lf(value("VIEWER_JS") + value("PAGE_JS"))).digest("base64"), what);
+      assert.ok(py === kept, `${what}: the file is the one in lib/`);
+      // (and it is up to date, checked out with either)
+      writeFileSync(made, py.replace(/\n/g, end));
+      execFileSync(process.execPath, [generator, "--check"]);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

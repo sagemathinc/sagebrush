@@ -5,7 +5,17 @@ import { syncScheduled, type Env as SyncSiteEnv } from "../../sync/server.ts";
 import * as BUILD_ID from "./build-id.ts";
 import { handleVersion } from "../../version.ts";
 import { handleChanges } from "../../changes.ts";
+import { handleDeploys } from "../../deploys-db.ts";
 import { handleGhPage, handleSharePage } from "./preview.ts";
+
+/** The answer for a file that isn't here, never kept by a browser: _headers' rules are applied to it as to any other, so
+ *  one asked for while a deploy goes round, at a name kept for good, would stay missing there for good. */
+const missing = (r: Response): Response => {
+  if (r.status !== 404) return r;
+  const headers = new Headers(r.headers);
+  headers.set("Cache-Control", "no-store");
+  return new Response(r.body, { status: 404, statusText: r.statusText, headers });
+};
 
 // Static assets are served before this runs (the atlas isn't served: its pages and data come back later through
 // the site's own publishing; web/atlas stays in the tree).  The share
@@ -17,8 +27,10 @@ export default {
     // (which build this is, for the stamp the site's pages show: web/version.ts; a build with no release answers nothing)
     const version = handleVersion(request, BUILD_ID);
     if (version) return version;
-    // ("What changed": the deploys, from the site's /deploys.json, as a page: web/changes.ts)
-    const changes = await handleChanges(request, () => (env as any).ASSETS.fetch(new Request(new URL("/deploys.json", request.url))));
+    // (the site's deploys, from the share database: web/deploys-db.ts; and "What changed", the same as a page: web/changes.ts)
+    const deploys = await handleDeploys(request, (env as ShareEnv).SHARE_DB);
+    if (deploys) return deploys;
+    const changes = await handleChanges(request, () => handleDeploys(new Request(new URL("/deploys.json", request.url)), (env as ShareEnv).SHARE_DB));
     if (changes) return changes;
     const shared = await handleShare(request, env as ShareEnv, ctx);
     if (shared) return shared;
@@ -39,7 +51,7 @@ export default {
     // from the reader's browser (web/gh/source.ts); this Worker never fetches GitHub
     const gh = handleGhPage(request, url, env as any);
     if (gh) return gh;
-    return env.ASSETS.fetch(request);
+    return missing(await env.ASSETS.fetch(request));
   },
   // The daily jobs, side by side: sharing's, and sync's inventory and receipt prune
   // (design/sync-server.md §9), each on its own, so one failing never stops the other.  Sync's returns at once where its

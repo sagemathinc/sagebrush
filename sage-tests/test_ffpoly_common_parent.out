@@ -143,3 +143,438 @@ GF49 QQx lcm | TypeError: no common canonical parent for objects with parents: '
 GF49 QQx xgcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 7^2' and 'Univariate Polynomial Ring in x over Rational Field'
 GF49 QQx resultant | TypeError: no canonical coercion from Univariate Polynomial Ring in x over Rational Field to Univariate Polynomial Ring in x over Finite Field in a of size 7^2
 GF49 QQx subresultants | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 7^2' and 'Univariate Polynomial Ring in x over Rational Field'
+GF7 x inverse_mod x+a | TypeError
+GF7 x inverse_mod K x+1 | 6 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x inverse_mod GF7 x+3 | 2 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x inverse_mod GF7 2 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x inverse_mod GF7 0 | ArithmeticError
+GF7 x inverse_mod Z14 x+3 | 2 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x inverse_mod Z14 7x+1 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x inverse_mod GF2 x+1 | 6 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x inverse_mod t^2+3 | 2*x | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x inverse_mod 7t | ArithmeticError
+GF7 x inverse_mod q+1 | 6 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x inverse_mod 7q | ArithmeticError
+GF7 x inverse_mod q/3 | TypeError
+GF7 x inverse_mod QQ[x] 1/3 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x inverse_mod QQ 1/3 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x inverse_mod 0 | ArithmeticError
+GF7 x inverse_mod 3 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x inverse_mod y | TypeError
+GF7 x inverse_mod a | TypeError
+GF7 x inverse_mod RR | TypeError
+GF7 3 inverse_mod x+a | TypeError
+GF7 3 inverse_mod K x+1 | 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 3 inverse_mod GF7 x+3 | 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 3 inverse_mod GF7 2 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 3 inverse_mod GF7 0 | 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 3 inverse_mod Z14 x+3 | 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 3 inverse_mod Z14 7x+1 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 3 inverse_mod GF2 x+1 | 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 3 inverse_mod t^2+3 | 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 3 inverse_mod 7t | 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 3 inverse_mod q+1 | 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 3 inverse_mod 7q | 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 3 inverse_mod q/3 | TypeError
+GF7 3 inverse_mod QQ[x] 1/3 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 3 inverse_mod QQ 1/3 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 3 inverse_mod 0 | 5 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 3 inverse_mod 3 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 3 inverse_mod y | TypeError
+GF7 3 inverse_mod a | TypeError
+GF7 3 inverse_mod RR | TypeError
+GF7 x+1 inverse_mod x+a | TypeError
+GF7 x+1 inverse_mod K x+1 | ArithmeticError
+GF7 x+1 inverse_mod GF7 x+3 | 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x+1 inverse_mod GF7 2 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x+1 inverse_mod GF7 0 | ArithmeticError
+GF7 x+1 inverse_mod Z14 x+3 | 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x+1 inverse_mod Z14 7x+1 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x+1 inverse_mod GF2 x+1 | ArithmeticError
+GF7 x+1 inverse_mod t^2+3 | 5*x + 2 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x+1 inverse_mod 7t | ArithmeticError
+GF7 x+1 inverse_mod q+1 | ArithmeticError
+GF7 x+1 inverse_mod 7q | ArithmeticError
+GF7 x+1 inverse_mod q/3 | TypeError
+GF7 x+1 inverse_mod QQ[x] 1/3 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x+1 inverse_mod QQ 1/3 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x+1 inverse_mod 0 | ArithmeticError
+GF7 x+1 inverse_mod 3 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x+1 inverse_mod y | TypeError
+GF7 x+1 inverse_mod a | TypeError
+GF7 x+1 inverse_mod RR | TypeError
+Z14 x inverse_mod x+a | TypeError
+Z14 x inverse_mod K x+1 | 13 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 x inverse_mod GF7 x+3 | 9 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 x inverse_mod GF7 2 | ArithmeticError
+Z14 x inverse_mod GF7 0 | ArithmeticError
+Z14 x inverse_mod Z14 x+3 | 9 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 x inverse_mod Z14 7x+1 | 7 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 x inverse_mod GF2 x+1 | 13 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 x inverse_mod t^2+3 | 9*x | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 x inverse_mod 7t | ArithmeticError
+Z14 x inverse_mod q+1 | 13 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 x inverse_mod 7q | ArithmeticError
+Z14 x inverse_mod q/3 | TypeError
+Z14 x inverse_mod QQ[x] 1/3 | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 x inverse_mod QQ 1/3 | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 x inverse_mod 0 | ArithmeticError
+Z14 x inverse_mod 3 | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 x inverse_mod y | TypeError
+Z14 x inverse_mod a | TypeError
+Z14 x inverse_mod RR | TypeError
+Z14 3 inverse_mod x+a | TypeError
+Z14 3 inverse_mod K x+1 | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 3 inverse_mod GF7 x+3 | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 3 inverse_mod GF7 2 | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 3 inverse_mod GF7 0 | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 3 inverse_mod Z14 x+3 | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 3 inverse_mod Z14 7x+1 | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 3 inverse_mod GF2 x+1 | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 3 inverse_mod t^2+3 | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 3 inverse_mod 7t | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 3 inverse_mod q+1 | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 3 inverse_mod 7q | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 3 inverse_mod q/3 | TypeError
+Z14 3 inverse_mod QQ[x] 1/3 | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 3 inverse_mod QQ 1/3 | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 3 inverse_mod 0 | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 3 inverse_mod 3 | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 3 inverse_mod y | TypeError
+Z14 3 inverse_mod a | TypeError
+Z14 3 inverse_mod RR | TypeError
+Z14 x+1 inverse_mod x+a | TypeError
+Z14 x+1 inverse_mod K x+1 | ArithmeticError
+Z14 x+1 inverse_mod GF7 x+3 | ArithmeticError
+Z14 x+1 inverse_mod GF7 2 | ArithmeticError
+Z14 x+1 inverse_mod GF7 0 | ArithmeticError
+Z14 x+1 inverse_mod Z14 x+3 | ArithmeticError
+Z14 x+1 inverse_mod Z14 7x+1 | ArithmeticError
+Z14 x+1 inverse_mod GF2 x+1 | ArithmeticError
+Z14 x+1 inverse_mod t^2+3 | ArithmeticError
+Z14 x+1 inverse_mod 7t | ArithmeticError
+Z14 x+1 inverse_mod q+1 | ArithmeticError
+Z14 x+1 inverse_mod 7q | ArithmeticError
+Z14 x+1 inverse_mod q/3 | TypeError
+Z14 x+1 inverse_mod QQ[x] 1/3 | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 x+1 inverse_mod QQ 1/3 | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 x+1 inverse_mod 0 | ArithmeticError
+Z14 x+1 inverse_mod 3 | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 14
+Z14 x+1 inverse_mod y | TypeError
+Z14 x+1 inverse_mod a | TypeError
+Z14 x+1 inverse_mod RR | TypeError
+Z4 2x+1 inverse_mod 0 | 2*x + 1 | Univariate Polynomial Ring in x over Ring of integers modulo 4
+Z4 2x+1 inverse_mod 3 | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 4
+Z4 2x+1 inverse_mod a | TypeError
+GF4 x resultant GF16 x+1 | TypeError
+GF4 x quo_rem GF16 x+1 | TypeError
+GF4 x resultant GF4 x+1 | 1 | Finite Field in b of size 2^2
+GF4 x quo_rem GF4 x+1 | (x + 1, 0) | Univariate Polynomial Ring in x over Finite Field in b of size 2^2
+GF4 x resultant GF2 x+1 | 1 | Finite Field in b of size 2^2
+GF4 x quo_rem GF2 x+1 | (x + 1, 0) | Univariate Polynomial Ring in x over Finite Field in b of size 2^2
+GF4 x resultant GF49 x+a | TypeError
+GF4 x quo_rem GF49 x+a | TypeError
+GF4 x resultant GF7 x+1 | TypeError
+GF4 x quo_rem GF7 x+1 | TypeError
+GF16 x resultant GF16 x+1 | 1 | Finite Field in c of size 2^4
+GF16 x quo_rem GF16 x+1 | (x + 1, 0) | Univariate Polynomial Ring in x over Finite Field in c of size 2^4
+GF16 x resultant GF4 x+1 | TypeError
+GF16 x quo_rem GF4 x+1 | TypeError
+GF16 x resultant GF2 x+1 | 1 | Finite Field in c of size 2^4
+GF16 x quo_rem GF2 x+1 | (x + 1, 0) | Univariate Polynomial Ring in x over Finite Field in c of size 2^4
+GF16 x resultant GF49 x+a | TypeError
+GF16 x quo_rem GF49 x+a | TypeError
+GF16 x resultant GF7 x+1 | TypeError
+GF16 x quo_rem GF7 x+1 | TypeError
+GF2 x resultant GF16 x+1 | 1 | Finite Field in c of size 2^4
+GF2 x quo_rem GF16 x+1 | (x + 1, 0) | Univariate Polynomial Ring in x over Finite Field in c of size 2^4
+GF2 x resultant GF4 x+1 | 1 | Finite Field in b of size 2^2
+GF2 x quo_rem GF4 x+1 | (x + 1, 0) | Univariate Polynomial Ring in x over Finite Field in b of size 2^2
+GF2 x resultant GF2 x+1 | 1 | Finite Field of size 2
+GF2 x quo_rem GF2 x+1 | (x + 1, 0) | Univariate Polynomial Ring in x over Finite Field of size 2 (using GF2X)
+GF2 x resultant GF49 x+a | TypeError
+GF2 x quo_rem GF49 x+a | TypeError
+GF2 x resultant GF7 x+1 | TypeError
+GF2 x quo_rem GF7 x+1 | TypeError
+GF49 x resultant GF16 x+1 | TypeError
+GF49 x quo_rem GF16 x+1 | TypeError
+GF49 x resultant GF4 x+1 | TypeError
+GF49 x quo_rem GF4 x+1 | TypeError
+GF49 x resultant GF2 x+1 | TypeError
+GF49 x quo_rem GF2 x+1 | TypeError
+GF49 x resultant GF49 x+a | a | Finite Field in a of size 7^2
+GF49 x quo_rem GF49 x+a | (x + 6*a, a + 5) | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF49 x resultant GF7 x+1 | 1 | Finite Field in a of size 7^2
+GF49 x quo_rem GF7 x+1 | (x + 6, 2) | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF7 x resultant GF16 x+1 | TypeError
+GF7 x quo_rem GF16 x+1 | TypeError
+GF7 x resultant GF4 x+1 | TypeError
+GF7 x quo_rem GF4 x+1 | TypeError
+GF7 x resultant GF2 x+1 | TypeError
+GF7 x quo_rem GF2 x+1 | TypeError
+GF7 x resultant GF49 x+a | a | Finite Field in a of size 7^2
+GF7 x quo_rem GF49 x+a | (x + 6*a, a + 5) | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF7 x resultant GF7 x+1 | 1 | Finite Field of size 7
+GF7 x quo_rem GF7 x+1 | (x + 6, 2) | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 quo_rem s | (0, 1 + x^2) | Power Series Ring in x over Finite Field in a of size 7^2
+GF7 mod s | 1 + x^2 | Power Series Ring in x over Finite Field in a of size 7^2
+GF7 x^3 quo_rem s | (x^2, 0) | Power Series Ring in x over Finite Field in a of size 7^2
+GF7 x^3 mod s | 0 | Power Series Ring in x over Finite Field in a of size 7^2
+GF49 quo_rem s | (0, 1 + x^2) | Power Series Ring in x over Finite Field in a of size 7^2
+GF49 mod s | 1 + x^2 | Power Series Ring in x over Finite Field in a of size 7^2
+GF7 quo_rem s^2+O(s^5) | (0, 1 + x^2) | Power Series Ring in x over Finite Field in a of size 7^2
+GF7 mod s^2+O(s^5) | 1 + x^2 | Power Series Ring in x over Finite Field in a of size 7^2
+GF7 x^3 quo_rem s^2+O(s^5) | (x + O(x^4), 0) | Power Series Ring in x over Finite Field in a of size 7^2
+GF7 x^3 mod s^2+O(s^5) | 0 | Power Series Ring in x over Finite Field in a of size 7^2
+GF49 quo_rem s^2+O(s^5) | (0, 1 + x^2) | Power Series Ring in x over Finite Field in a of size 7^2
+GF49 mod s^2+O(s^5) | 1 + x^2 | Power Series Ring in x over Finite Field in a of size 7^2
+GF7 quo_rem 1+s | (1 + 6*x + 2*x^2 + 5*x^3 + 2*x^4 + 5*x^5 + 2*x^6 + 5*x^7 + 2*x^8 + 5*x^9 + 2*x^10 + 5*x^11 + 2*x^12 + 5*x^13 + 2*x^14 + 5*x^15 + 2*x^16 + 5*x^17 + 2*x^18 + 5*x^19 + O(x^20), 0) | Power Series Ring in x over Finite Field in a of size 7^2
+GF7 mod 1+s | 0 | Power Series Ring in x over Finite Field in a of size 7^2
+GF7 x^3 quo_rem 1+s | (x^3 + 6*x^4 + x^5 + 6*x^6 + x^7 + 6*x^8 + x^9 + 6*x^10 + x^11 + 6*x^12 + x^13 + 6*x^14 + x^15 + 6*x^16 + x^17 + 6*x^18 + x^19 + 6*x^20 + x^21 + 6*x^22 + O(x^23), 0) | Power Series Ring in x over Finite Field in a of size 7^2
+GF7 x^3 mod 1+s | 0 | Power Series Ring in x over Finite Field in a of size 7^2
+GF49 quo_rem 1+s | (1 + 6*x + 2*x^2 + 5*x^3 + 2*x^4 + 5*x^5 + 2*x^6 + 5*x^7 + 2*x^8 + 5*x^9 + 2*x^10 + 5*x^11 + 2*x^12 + 5*x^13 + 2*x^14 + 5*x^15 + 2*x^16 + 5*x^17 + 2*x^18 + 5*x^19 + O(x^20), 0) | Power Series Ring in x over Finite Field in a of size 7^2
+GF49 mod 1+s | 0 | Power Series Ring in x over Finite Field in a of size 7^2
+GF7 quo_rem s0 | ZeroDivisionError
+GF7 mod s0 | ZeroDivisionError
+GF7 x^3 quo_rem s0 | ZeroDivisionError
+GF7 x^3 mod s0 | ZeroDivisionError
+GF49 quo_rem s0 | ZeroDivisionError
+GF49 mod s0 | ZeroDivisionError
+GF7 quo_rem ZZ s | (0, 1 + x^2) | Power Series Ring in x over Finite Field of size 7
+GF7 mod ZZ s | 1 + x^2 | Power Series Ring in x over Finite Field of size 7
+GF7 x^3 quo_rem ZZ s | (x^2, 0) | Power Series Ring in x over Finite Field of size 7
+GF7 x^3 mod ZZ s | 0 | Power Series Ring in x over Finite Field of size 7
+GF49 quo_rem ZZ s | (0, 1 + x^2) | Power Series Ring in x over Finite Field in a of size 7^2
+GF49 mod ZZ s | 1 + x^2 | Power Series Ring in x over Finite Field in a of size 7^2
+GF7 quo_rem QQ s | TypeError
+GF7 mod QQ s | TypeError
+GF7 x^3 quo_rem QQ s | TypeError
+GF7 x^3 mod QQ s | TypeError
+GF49 quo_rem QQ s | TypeError
+GF49 mod QQ s | TypeError
+GF7 quo_rem 1/l | (x + x^3, 0) | Laurent Series Ring in x over Finite Field of size 7
+GF7 mod 1/l | 0 | Laurent Series Ring in x over Finite Field of size 7
+GF7 x^3 quo_rem 1/l | (x^4, 0) | Laurent Series Ring in x over Finite Field of size 7
+GF7 x^3 mod 1/l | 0 | Laurent Series Ring in x over Finite Field of size 7
+GF49 quo_rem 1/l | (x + x^3, 0) | Laurent Series Ring in x over Finite Field in a of size 7^2
+GF49 mod 1/l | 0 | Laurent Series Ring in x over Finite Field in a of size 7^2
+GF7 quo_rem l^2+l^3 | (x^-2 + 6*x^-1 + 2 + 5*x + 2*x^2 + 5*x^3 + 2*x^4 + 5*x^5 + 2*x^6 + 5*x^7 + 2*x^8 + 5*x^9 + 2*x^10 + 5*x^11 + 2*x^12 + 5*x^13 + 2*x^14 + 5*x^15 + 2*x^16 + 5*x^17 + O(x^18), 0) | Laurent Series Ring in x over Finite Field of size 7
+GF7 mod l^2+l^3 | 0 | Laurent Series Ring in x over Finite Field of size 7
+GF7 x^3 quo_rem l^2+l^3 | (x + 6*x^2 + x^3 + 6*x^4 + x^5 + 6*x^6 + x^7 + 6*x^8 + x^9 + 6*x^10 + x^11 + 6*x^12 + x^13 + 6*x^14 + x^15 + 6*x^16 + x^17 + 6*x^18 + x^19 + 6*x^20 + O(x^21), 0) | Laurent Series Ring in x over Finite Field of size 7
+GF7 x^3 mod l^2+l^3 | 0 | Laurent Series Ring in x over Finite Field of size 7
+GF49 quo_rem l^2+l^3 | (x^-2 + 6*x^-1 + 2 + 5*x + 2*x^2 + 5*x^3 + 2*x^4 + 5*x^5 + 2*x^6 + 5*x^7 + 2*x^8 + 5*x^9 + 2*x^10 + 5*x^11 + 2*x^12 + 5*x^13 + 2*x^14 + 5*x^15 + 2*x^16 + 5*x^17 + O(x^18), 0) | Laurent Series Ring in x over Finite Field in a of size 7^2
+GF49 mod l^2+l^3 | 0 | Laurent Series Ring in x over Finite Field in a of size 7^2
+GF7 quo_rem QQ 1/3 | TypeError
+GF7 mod QQ 1/3 | TypeError
+GF7 x^3 quo_rem QQ 1/3 | TypeError
+GF7 x^3 mod QQ 1/3 | TypeError
+GF49 quo_rem QQ 1/3 | TypeError
+GF49 mod QQ 1/3 | TypeError
+GF7 quo_rem str | TypeError
+GF7 mod str | TypeError
+GF7 x^3 quo_rem str | TypeError
+GF7 x^3 mod str | TypeError
+GF49 quo_rem str | TypeError
+GF49 mod str | TypeError
+GF7 quo_rem Z14 3 | (5*x^2 + 5, 0) | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 mod Z14 3 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x^3 quo_rem Z14 3 | (5*x^3, 0) | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x^3 mod Z14 3 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF49 quo_rem Z14 3 | (5*x^2 + 5, 0) | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF49 mod Z14 3 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF7 quo_rem Z14 x+3 | (x + 4, 3) | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 mod Z14 x+3 | 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x^3 quo_rem Z14 x+3 | (x^2 + 4*x + 2, 1) | Univariate Polynomial Ring in x over Finite Field of size 7
+GF7 x^3 mod Z14 x+3 | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+GF49 quo_rem Z14 x+3 | (x + 4, 3) | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF49 mod Z14 x+3 | 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+0 gcd 0 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+0 lcm 0 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+0 gcd 0, reversed | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+0 gcd 7t | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+0 lcm 7t | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+7t gcd 0, reversed | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+0 gcd K 0 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+0 lcm K 0 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+K 0 gcd 0, reversed | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+0 gcd 3 | 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+0 lcm 3 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+3 gcd 0, reversed | 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+0 gcd 2x | 2*x | Univariate Polynomial Ring in x over Finite Field of size 7
+0 lcm 2x | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+2x gcd 0, reversed | 2*x | Univariate Polynomial Ring in x over Finite Field of size 7
+3 gcd 0 | 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+3 lcm 0 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+0 gcd 3, reversed | 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+3 gcd 7t | 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+3 lcm 7t | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+7t gcd 3, reversed | 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+3 gcd K 0 | 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+3 lcm K 0 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+K 0 gcd 3, reversed | 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+3 gcd 3 | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+3 lcm 3 | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+3 gcd 3, reversed | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+3 gcd 2x | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+3 lcm 2x | x | Univariate Polynomial Ring in x over Finite Field of size 7
+2x gcd 3, reversed | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+3x+3 gcd 0 | 3*x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+3x+3 lcm 0 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+0 gcd 3x+3, reversed | 3*x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+3x+3 gcd 7t | 3*x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+3x+3 lcm 7t | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+7t gcd 3x+3, reversed | 3*x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+3x+3 gcd K 0 | 3*x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+3x+3 lcm K 0 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+K 0 gcd 3x+3, reversed | 3*x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+3x+3 gcd 3 | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+3x+3 lcm 3 | x + 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+3 gcd 3x+3, reversed | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+3x+3 gcd 2x | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+3x+3 lcm 2x | x^2 + x | Univariate Polynomial Ring in x over Finite Field of size 7
+2x gcd 3x+3, reversed | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+past a word | x + 1 1
+K quo_rem 1/x | (x^3 + x, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(K % 1/x) + 7 | 7 | Integer Ring
+quo_rem(K, 1/x)[1] + 7 | 7 | Integer Ring
+K // 1/x | x^3 + x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+K quo_rem x/(x+1) | ((x^3 + x^2 + x + 1)/x, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(K % x/(x+1)) + 7 | 7 | Integer Ring
+quo_rem(K, x/(x+1))[1] + 7 | 7 | Integer Ring
+K // x/(x+1) | (x^3 + x^2 + x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+K quo_rem 1/u | (x^3 + x, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(K % 1/u) + 7 | 7 | Integer Ring
+quo_rem(K, 1/u)[1] + 7 | 7 | Integer Ring
+K // 1/u | x^3 + x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+K // s | TypeError
+K % s | 1 + x^2 | Power Series Ring in x over Finite Field in a of size 7^2
+K // s + 1 | TypeError
+K % s + 1 | 0 | Power Series Ring in x over Finite Field in a of size 7^2
+K // l | TypeError
+K % l | 0 | Laurent Series Ring in x over Finite Field in a of size 7^2
+K // 1/l + 1 | TypeError
+K % 1/l + 1 | 0 | Laurent Series Ring in x over Finite Field in a of size 7^2
+K0 quo_rem 1/x | (0, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(K0 % 1/x) + 7 | 7 | Integer Ring
+quo_rem(K0, 1/x)[1] + 7 | 7 | Integer Ring
+K0 // 1/x | 0 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+K0 quo_rem x/(x+1) | (0, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(K0 % x/(x+1)) + 7 | 7 | Integer Ring
+quo_rem(K0, x/(x+1))[1] + 7 | 7 | Integer Ring
+K0 // x/(x+1) | 0 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+K0 quo_rem 1/u | (0, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(K0 % 1/u) + 7 | 7 | Integer Ring
+quo_rem(K0, 1/u)[1] + 7 | 7 | Integer Ring
+K0 // 1/u | 0 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+K0 // s | TypeError
+K0 % s | 0 | Power Series Ring in x over Finite Field in a of size 7^2
+K0 // s + 1 | TypeError
+K0 % s + 1 | 0 | Power Series Ring in x over Finite Field in a of size 7^2
+K0 // l | TypeError
+K0 % l | 0 | Laurent Series Ring in x over Finite Field in a of size 7^2
+K0 // 1/l + 1 | TypeError
+K0 % 1/l + 1 | 0 | Laurent Series Ring in x over Finite Field in a of size 7^2
+F quo_rem 1/x | (x^3 + x, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(F % 1/x) + 7 | 7 | Integer Ring
+quo_rem(F, 1/x)[1] + 7 | 7 | Integer Ring
+F // 1/x | x^3 + x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+F quo_rem x/(x+1) | ((x^3 + x^2 + x + 1)/x, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(F % x/(x+1)) + 7 | 7 | Integer Ring
+quo_rem(F, x/(x+1))[1] + 7 | 7 | Integer Ring
+F // x/(x+1) | (x^3 + x^2 + x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+F quo_rem 1/u | (x^3 + x, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+(F % 1/u) + 7 | 7 | Integer Ring
+quo_rem(F, 1/u)[1] + 7 | 7 | Integer Ring
+F // 1/u | x^3 + x | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+F // s | TypeError
+F % s | 1 + x^2 | Power Series Ring in x over Finite Field in a of size 7^2
+F // s + 1 | TypeError
+F % s + 1 | 0 | Power Series Ring in x over Finite Field in a of size 7^2
+F // l | TypeError
+F % l | 0 | Laurent Series Ring in x over Finite Field in a of size 7^2
+F // 1/l + 1 | TypeError
+F % 1/l + 1 | 0 | Laurent Series Ring in x over Finite Field in a of size 7^2
+x inverse_mod q/7 + 1 | ZeroDivisionError
+x inverse_mod q/7 | ZeroDivisionError
+x inverse_mod 1/7 | ZeroDivisionError
+x inverse_mod q/14 + 1 | ZeroDivisionError
+x inverse_mod 7*q | ArithmeticError
+u inverse_mod q/7 + 1 | TypeError
+u inverse_mod q/7 | TypeError
+u inverse_mod 1/7 | ZeroDivisionError
+u inverse_mod q/14 + 1 | TypeError
+u inverse_mod 7*q | ArithmeticError
+u + 1 inverse_mod q/7 + 1 | TypeError
+u + 1 inverse_mod q/7 | TypeError
+u + 1 inverse_mod 1/7 | ZeroDivisionError
+u + 1 inverse_mod q/14 + 1 | TypeError
+u + 1 inverse_mod 7*q | ArithmeticError
+K 0 gcd 3*u+3 | 3*x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+3*u+3 gcd K 0 | 3*x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF(2) resultant GF(2) | 1 | Finite Field of size 2
+GF(2) resultant GF(4) | 1 | Finite Field in z2 of size 2^2
+GF(2) resultant GF(16) | 1 | Finite Field in z4 of size 2^4
+GF(2) resultant GF(64) | 1 | Finite Field in z6 of size 2^6
+GF(2) resultant GF(7) | TypeError
+GF(2) resultant GF(49) | TypeError
+GF(2) resultant GF(27) | TypeError
+GF(2) resultant GF(9) | TypeError
+GF(4) resultant GF(2) | 1 | Finite Field in z2 of size 2^2
+GF(4) resultant GF(4) | 1 | Finite Field in z2 of size 2^2
+GF(4) resultant GF(16) | TypeError
+GF(4) resultant GF(64) | TypeError
+GF(4) resultant GF(7) | TypeError
+GF(4) resultant GF(49) | TypeError
+GF(4) resultant GF(27) | TypeError
+GF(4) resultant GF(9) | TypeError
+GF(16) resultant GF(2) | 1 | Finite Field in z4 of size 2^4
+GF(16) resultant GF(4) | 1 | Finite Field in z4 of size 2^4
+GF(16) resultant GF(16) | 1 | Finite Field in z4 of size 2^4
+GF(16) resultant GF(64) | TypeError
+GF(16) resultant GF(7) | TypeError
+GF(16) resultant GF(49) | TypeError
+GF(16) resultant GF(27) | TypeError
+GF(16) resultant GF(9) | TypeError
+GF(64) resultant GF(2) | 1 | Finite Field in z6 of size 2^6
+GF(64) resultant GF(4) | 1 | Finite Field in z6 of size 2^6
+GF(64) resultant GF(16) | TypeError
+GF(64) resultant GF(64) | 1 | Finite Field in z6 of size 2^6
+GF(64) resultant GF(7) | TypeError
+GF(64) resultant GF(49) | TypeError
+GF(64) resultant GF(27) | TypeError
+GF(64) resultant GF(9) | TypeError
+GF(7) resultant GF(2) | TypeError
+GF(7) resultant GF(4) | TypeError
+GF(7) resultant GF(16) | TypeError
+GF(7) resultant GF(64) | TypeError
+GF(7) resultant GF(7) | 1 | Finite Field of size 7
+GF(7) resultant GF(49) | 1 | Finite Field in z2 of size 7^2
+GF(7) resultant GF(27) | TypeError
+GF(7) resultant GF(9) | TypeError
+GF(49) resultant GF(2) | TypeError
+GF(49) resultant GF(4) | TypeError
+GF(49) resultant GF(16) | TypeError
+GF(49) resultant GF(64) | TypeError
+GF(49) resultant GF(7) | 1 | Finite Field in z2 of size 7^2
+GF(49) resultant GF(49) | 1 | Finite Field in z2 of size 7^2
+GF(49) resultant GF(27) | TypeError
+GF(49) resultant GF(9) | TypeError
+GF(27) resultant GF(2) | TypeError
+GF(27) resultant GF(4) | TypeError
+GF(27) resultant GF(16) | TypeError
+GF(27) resultant GF(64) | TypeError
+GF(27) resultant GF(7) | TypeError
+GF(27) resultant GF(49) | TypeError
+GF(27) resultant GF(27) | 1 | Finite Field in z3 of size 3^3
+GF(27) resultant GF(9) | TypeError
+GF(9) resultant GF(2) | TypeError
+GF(9) resultant GF(4) | TypeError
+GF(9) resultant GF(16) | TypeError
+GF(9) resultant GF(64) | TypeError
+GF(9) resultant GF(7) | TypeError
+GF(9) resultant GF(49) | TypeError
+GF(9) resultant GF(27) | TypeError
+GF(9) resultant GF(9) | 1 | Finite Field in z2 of size 3^2
+(f*f.inverse_mod(m) - 1) in the ideal of m, m = 2*v^2 + v | 1 | Integer Ring
+(f*f.inverse_mod(m) - 1) in the ideal of m, m = 2*v^2 + v + 1 | 1 | Integer Ring
+(f*f.inverse_mod(m) - 1) in the ideal of m, m = 2*v^3 + v + 1 | 1 | Integer Ring

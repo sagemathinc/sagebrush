@@ -426,9 +426,12 @@ async function chatSurface(site, page) {
         const at = await page.ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
         for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
       }
-      if (!(await page.until(`document.activeElement?.tagName === "TEXTAREA" && !!document.activeElement.closest("#editor")`, 10000))) throw new Error("the composer's click didn't start writing");
+      // (the plain box's textarea, or the Markdown editor, which takes the box over and draws what is written: there the
+      //  words are compared, not their marks)
+      if (!(await page.until(`!!document.activeElement?.closest("#editor") && (document.activeElement.tagName === "TEXTAREA" || document.activeElement.isContentEditable)`, 10000))) throw new Error("the composer's click didn't start writing");
       await page.send("Input.insertText", { text: prompt });
-      if (!(await page.until(`document.activeElement?.value === ${JSON.stringify(prompt)}`, 5000))) throw new Error("the prompt didn't go into the composer");
+      const words = (t) => t.replace(/[^\p{L}\p{N}]+/gu, "");
+      if (!(await page.until(`(() => { const a = document.activeElement; return a?.tagName === "TEXTAREA" ? a.value === ${JSON.stringify(prompt)} : !!a?.closest("#editor") && a.innerText.replace(/[^\\p{L}\\p{N}]+/gu, "") === ${JSON.stringify(words(prompt))}; })()`, 5000))) throw new Error("the prompt didn't go into the composer: " + (await page.ev(`(document.querySelector("#editor")?.innerText ?? "").slice(0, 200)`)));
       await page.ev(`(document.querySelector("#send").click(), true)`);
       for (let t = Date.now(); A.asked.length === before && Date.now() - t < 10000; ) await sleep(50);
       const m = A.asked.at(-1);

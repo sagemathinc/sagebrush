@@ -3,6 +3,8 @@
 //                         [--files-url URL] [--listen-files HOST:PORT] [--trusted-proxy ADDR] [--relay] [--signup]
 //   sagebrush-server relay --data DIR on [--accounts EMAIL,EMAIL]|off     the site's own relay for people's hosts (off unless
 //                         init had --relay): on from the server's next start; off at once, ending what is open
+//   sagebrush-server drive --data DIR on [--accounts EMAIL,EMAIL] [--bytes N]|off   a place for people's hosts' folders, saved
+//                         encrypted in the data directory (off at first); from the server's next start
 //   sagebrush-server signup --data DIR on|off       whether people can make their own accounts (built-in sign-in; off
 //                                                  unless init had --signup); from the server's next start
 //   sagebrush-server serve --data DIR [--share DIR] [--previous DIR]
@@ -10,6 +12,7 @@
 //   sagebrush-server --version
 //   sagebrush-server admin --data DIR <create|reset|disable|enable|promote|demote|set-limit|list> [EMAIL] [--admin]
 //                          [--storage BYTES --max-file BYTES]
+//   sagebrush-server admin --data DIR delete EMAIL [--confirm EMAIL]
 //   sagebrush-server admin --data DIR relay-token EMAIL [--label NAME] | relay-tokens EMAIL | relay-revoke EMAIL ID
 //   sagebrush-server backup --data DIR --to DEST [--s3-endpoint URL] [--loopback-drill]
 //   sagebrush-server restore --from DEST (--id ID | --latest) --into DIR --key FILE|- [--s3-endpoint URL] [--loopback-drill]
@@ -58,6 +61,10 @@ export interface SiteConfig {
   /** the site's own relay for people's hosts (web/cloud/hostrelay), and who may use it: every account ("*"), or these
    * emails.  Absent: off.  `sagebrush-server relay on|off` changes it. */
   relay?: { accounts: "*" | string[] };
+  /** the site's own store for people's hosts' folders (host-drives.ts): who may use it, its two keys (made by the first
+   * `sagebrush-server drive on`), and the bytes each host's copy may take.  `on` false: off, its keys kept (without them
+   * what's stored can't be reached again). */
+  drives?: { on: boolean; accounts: "*" | string[]; store_key: string; admin_key: string; bytes?: number };
   /** sign-up (built-in sign-in only): whoever can reach the site can make a user account.  Absent or false: only an
    * admin makes them.  `sagebrush-server signup on|off` changes it, from the server's next start. */
   signup?: boolean;
@@ -318,7 +325,7 @@ async function admin(argv: string[]) {
     if (!c.relay) die("the relay is off: turn it on first (sagebrush-server relay --data DIR on)");
     if (c.relay!.accounts !== "*" && !c.relay!.accounts.includes(canonEmail(email ?? "") ?? "")) die("the relay isn't on for that account (sagebrush-server relay --data DIR on --accounts ...)");
   }
-  const cmd: ControlRequest = { op, email, role: argv.includes("--admin") ? "admin" : "user", storage: Number(arg(argv, "storage")), max_file: Number(arg(argv, "max-file")), label: arg(argv, "label"), id };
+  const cmd: ControlRequest = { op, email, role: argv.includes("--admin") ? "admin" : "user", storage: Number(arg(argv, "storage")), max_file: Number(arg(argv, "max-file")), label: arg(argv, "label"), id, confirm: arg(argv, "confirm") };
   const lockDb = takeLock(paths(dir).serverLock);
   let answer;
   if (lockDb) {
@@ -343,14 +350,40 @@ async function admin(argv: string[]) {
     setGate(null);
     lockDb.close();
   } else {
-    const r = await fetch("http://localhost/", { unix: paths(dir).control, method: "POST", headers: { authorization: `Bearer ${c.control_secret}`, "content-type": "application/json" }, body: JSON.stringify(cmd) } as RequestInit);
-    answer = await r.json();
+    const ask = async (c2: unknown = cmd) => (await fetch("http://localhost/", { unix: paths(dir).control, method: "POST", headers: { authorization: `Bearer ${c.control_secret}`, "content-type": "application/json" }, body: JSON.stringify(c2) } as RequestInit)).json();
+    answer = await ask();
+    // (a deletion goes on in the server; asked again until it's done, for three minutes at most: what was synced goes in
+    // steps half a minute apart)
+    if (answer.deleted?.done === false) console.log("Deleting.  This can take a minute or two.");
+    const begun = answer.deleted?.done === false;
+    for (const until = Date.now() + 180_000; answer.deleted?.done === false && Date.now() < until; ) answer = await ask();
+    // (the server's own job may have ended it between two questions: the account is then no longer there)
+    if (begun && !answer.ok) {
+      const l = await ask({ op: "list" });
+      if (l.accounts && !l.accounts.some((a: { email: string }) => a.email === canonEmail(email))) answer = { ok: true, deleted: { done: true } };
+    }
   }
   if (!answer.ok) die(answer.error);
   if (answer.accounts) for (const a of answer.accounts) console.log(`${a.email}\t${a.role}\t${a.status}${a.must_change ? "\t(password to set)" : ""}`);
   if (answer.otp) console.log(`One-time password for ${email} (shown only now): ${answer.otp}`);
   if (answer.relay_tokens) for (const t of answer.relay_tokens) console.log(`${t.id}\t${t.label}\t${t.revoked ? "revoked" : t.last_used ? `last used ${new Date(t.last_used * 1000).toISOString()}` : "not used yet"}`);
   if (answer.relay_token) console.log(`Relay token for ${email} (shown only now): ${answer.relay_token}\nIt lets a host register as that account's.  On the host, put it in SB_RELAY_TOKEN and start the host with:\n  --relay ${c.public_url.replace(/^http/, "ws")}/relay --site ${c.public_url}`);
+  if (answer.holds) {
+    const h = answer.holds, n = (k: number, what: string) => `${k} ${what}${k === 1 ? "" : "s"}`;
+    console.log(`${email} holds, on this site:
+  synced by an earlier release: ${n(h.synced_files, "data file")} (${h.synced_bytes} bytes)${h.synced_total === null ? "; its notebooks couldn't be counted" : `; with notebooks and boards ${h.synced_total} bytes in all, as storage is counted`}
+  shared: ${n(h.shares, "share")}, ${n(h.shared_files, "stored file")} (${h.shared_bytes} bytes); their links stop working
+  saved by its hosts, encrypted: ${n(h.host_folders, "folder")} (${h.host_bytes === null ? "their size isn't known now" : `${h.host_bytes} bytes`})
+  ${n(h.remotes, "connected computer")}, ${n(h.relay_tokens, "relay token")}, ${n(h.sessions, "session")}
+Nothing was deleted.  To delete the account and all of this, for good, run the same command with: --confirm ${email}
+Backups made before keep their copy.`);
+    return;
+  }
+  if (answer.deleted) {
+    if (!answer.deleted.done) die(`not finished: ${email} is disabled, and this is still there: ${answer.deleted.left.join("; ")}.  The server goes on by itself once a day; to go on sooner, run the same command again in five minutes`);
+    console.log(`Deleted: ${email}, and everything this site held for it.  Backups made before keep their copy.`);
+    return;
+  }
   if (!answer.accounts && !answer.otp && !answer.relay_tokens && !answer.relay_token) console.log("Done.");
 }
 
@@ -369,6 +402,8 @@ async function serve(argv: string[]) {
   const bad = originProblems(c);
   const relayBad = relayProblem(c.relay);
   if (relayBad) bad.push(relayBad);
+  const drivesBad = drivesProblem(c.drives);
+  if (drivesBad) bad.push(drivesBad);
   const downloadsBad = downloadsProblem(c.downloads_per_address);
   if (downloadsBad) bad.push(downloadsBad);
   if (bad.length) die(bad.join("; "));
@@ -400,6 +435,26 @@ async function serve(argv: string[]) {
     if (!g.poisoned) g.closeAll();
     return die(why);
   };
+  // (a stop is heard from here on, before the first write arms the record: a signal while the site is still starting, or
+  // just as it says that it serves, also leaves the record "clean".  Before this, in the comparison and the check above,
+  // it ends the process as it is, with the record as it was)
+  let site: Awaited<ReturnType<typeof import("./sync-server.ts").startSyncServer>> | undefined, ctl: { stop(closeActive?: boolean): unknown } | undefined;
+  const stop = () => {
+    // (after a disk error nothing is committed, closed or checkpointed: the process ends as it is)
+    if (g.poisoned) return g.kill(`a shutdown after a disk error: ${g.reason}`);
+    site?.daily?.stop();
+    ctl?.stop(true);
+    site?.server.stop(true);
+    site?.filesServer?.stop(true);
+    // (every pending group commit committed and every database closed, its errors seen; then the record is "clean".  With
+    // the site not up yet, nobody has been told of a commit: what is open is closed, as after a start that fails)
+    site?.runtime.closeAll();
+    g.closeAll();
+    lockDb.close();
+    process.exit(0);
+  };
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
   try {
     await serveSite();
   } catch (e) {
@@ -444,29 +499,20 @@ async function serve(argv: string[]) {
       dataDir: p.data, stateDir: p.state, bucket: new PortableDiskBucket(p.bucket), hostname: host, port: Number(portS),
       auth: c.auth === "builtin" ? { mode: "builtin", origin: pub.origin, signup: c.signup === true } : undefined,
       site: { origin: pub.origin, filesOrigin: new URL(c.files_url!).origin, assets, engines, filesHostname: fhost, filesPort: Number(fportS), downloadsPerAddress: c.downloads_per_address, dailyHourUtc: c.daily_hour_utc ?? 9 },
-      vars: { SESSION_KEY: c.session_key, DEFAULT_LIMITS: JSON.stringify(c.default_limits), SYNC_PLAN: JSON.stringify({ ...c.default_limits, sync: { enabled: true, version_bytes: 10 * 2 ** 20, read_bytes_per_day: 10 * GB } }), SYNC_ADMIT: "all", SYNC_URL_KEY: c.url_key, AUTH_PROVIDER: "local" },
+      vars: { SESSION_KEY: c.session_key, DEFAULT_LIMITS: JSON.stringify(c.default_limits), SYNC_PLAN: JSON.stringify({ ...c.default_limits, sync: { enabled: true, version_bytes: 10 * 2 ** 20, read_bytes_per_day: 10 * GB } }), AUTH_PROVIDER: "local" },
       trustedProxy: c.trusted_proxy ?? undefined,
+      // (nobody's files are synced on a self-hosted site: they would be readable on its server.  What an earlier release
+      // synced stays stored: SYNC_PLAN keeps sync on, as an account that reads a plan without it takes its membership as
+      // ended, and its synced files are deleted 90 days later)
+      sync: false,
       relay: c.relay,
+      drives: c.drives && { ...c.drives, off: !c.drives.on },
     });
+    site = s;
     const { controlHandler } = await import("./auth/control.ts");
-    const ctl = Bun.serve({ unix: p.control, fetch: controlHandler(s.d1.db, s.revoke, c.control_secret, c.auth, s.relay) });
+    ctl = Bun.serve({ unix: p.control, fetch: controlHandler(s.d1.db, s.revoke, c.control_secret, c.auth, s.relay, s.del) });
     (await import("node:fs")).chmodSync(p.control, 0o600);
     console.log(`Serving ${c.public_url} (listening on ${c.listen}), files at ${c.files_url} (on ${c.listen_files}).${c.relay ? ` The relay is on, for ${relayFor(c.relay)}.` : ""}${s.locked.length ? ` ${s.locked.length} account(s) left locked by an unfinished change: run the same admin command again.` : ""}`);
-    const stop = () => {
-      // (after a disk error nothing is committed, closed or checkpointed: the process ends as it is)
-      if (g.poisoned) return g.kill(`a shutdown after a disk error: ${g.reason}`);
-      s.daily?.stop();
-      ctl.stop(true);
-      s.server.stop(true);
-      s.filesServer?.stop(true);
-      // (every pending group commit committed and every database closed, its errors seen; then the record is "clean")
-      s.runtime.closeAll();
-      g.closeAll();
-      lockDb.close();
-      process.exit(0);
-    };
-    process.on("SIGTERM", stop);
-    process.on("SIGINT", stop);
   }
 }
 
@@ -675,6 +721,9 @@ async function check(argv: string[]) {
   const relayBad = relayProblem(c.relay);
   const downloadsBad = downloadsProblem(c.downloads_per_address);
   if (downloadsBad) say(false, downloadsBad);
+  const drivesBad = drivesProblem(c.drives);
+  if (drivesBad) say(false, drivesBad);
+  else console.log(c.drives?.on ? `note hosts' folders can be saved here, for ${relayFor(c.drives)}` : "note hosts' folders can't be saved here (sagebrush-server drive on)");
   if (relayBad) say(false, relayBad);
   else console.log(c.relay ? `note the relay for people's hosts is on, for ${relayFor(c.relay)}` : "note the relay for people's hosts is off");
   console.log(c.backup_recipient ? `note backups are encrypted to ${c.backup_recipient.slice(0, 12)}…; its key file isn't checked here (keep it off this machine too)` : "note no backup key: run sagebrush-server backup-key before the first backup");
@@ -752,6 +801,17 @@ export function relayProblem(r: unknown): string | null {
   const no = a.find((e) => typeof e !== "string" || canonEmail(e) !== e);
   return no === undefined ? null : `config.json: relay.accounts: ${JSON.stringify(no)} isn't an email address as this site writes it (lower case): ${fix}`;
 }
+/** What's wrong with the config's place for hosts' folders, or null: never read as "every account", nor served with a key
+ * that isn't one */
+export function drivesProblem(d: unknown): string | null {
+  if (d === undefined) return null;
+  const x = d as { on?: unknown; accounts?: unknown; store_key?: unknown; admin_key?: unknown; bytes?: unknown } | null, fix = "set it again with sagebrush-server drive --data DIR on";
+  if (typeof x?.on !== "boolean") return `config.json: drives.on is true or false: ${fix}`;
+  const who = relayProblem({ accounts: x.accounts });
+  if (who) return `config.json: drives.accounts is "*" or a list of emails, lower case: ${fix}`;
+  if (![x.store_key, x.admin_key].every((k) => typeof k === "string" && /^[A-Za-z0-9_-]{43}$/.test(k))) return "config.json: drives.store_key and drives.admin_key are 32 bytes each, base64url: put back the ones a backup has (new ones can't open what's stored)";
+  return x.bytes === undefined || (Number.isSafeInteger(x.bytes) && (x.bytes as number) > 0) ? null : "config.json: drives.bytes is a whole number of bytes";
+}
 /** What's wrong with the config's downloads_per_address, or null */
 export function downloadsProblem(n: unknown): string | null {
   return n === undefined || (Number.isSafeInteger(n) && (n as number) > 0) ? null : "config.json: downloads_per_address is a whole number from 1 up (or leave it out: 100)";
@@ -808,6 +868,47 @@ async function relay(argv: string[]) {
   console.log(`The relay is on, for ${relayFor({ accounts })}, at ${c.public_url.replace(/^http/, "ws")}/relay, when the server next starts.${accounts === "*" ? "\nEvery account means strangers too, if people can make their own accounts here: --accounts EMAIL,EMAIL names who may use it." : ""}`);
 }
 
+/** A place for people's hosts' folders, on or off, in the config; a running server reads it at its next start.  Off keeps
+ * the keys and what's stored: on again, it's all there. */
+async function drive(argv: string[]) {
+  const usage = "drive --data DIR on [--accounts EMAIL,EMAIL] [--bytes N] | off";
+  const opt: Record<string, string> = {}, words: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const at = argv[i], m = /^--([^=]*)(?:=(.*))?$/s.exec(at);
+    if (!m) { words.push(at); continue; }
+    const v = m[2] ?? argv[++i];
+    if (!["data", "accounts", "bytes"].includes(m[1]) || m[1] in opt || !v || (m[2] === undefined && v.startsWith("--"))) die(`${at}: not understood. ${usage}`);
+    opt[m[1]] = v;
+  }
+  if (words.length !== 1 || (words[0] !== "on" && words[0] !== "off") || (words[0] === "off" && ("accounts" in opt || "bytes" in opt))) die(usage);
+  const dir = dataDir(opt.data);
+  const lockDb = configLock(dir);
+  const c = readConfig(dir), wrong = drivesProblem(c.drives);
+  if (wrong && !/drives\.accounts|drives\.on|drives\.bytes/.test(wrong)) die(wrong);
+  if (words[0] === "off") {
+    if (c.drives) writeConfig(dir, { ...c, drives: { ...c.drives, on: false } });
+    lockDb.close();
+    return console.log("Hosts' folders are no longer saved here, when the server next starts. What is stored stays.");
+  }
+  const bad = originProblems(c);
+  if (bad.length) die(`hosts' folders need the site's own origin: ${bad.join("; ")}`);
+  let accounts: "*" | string[] = "*";
+  if ("accounts" in opt) {
+    accounts = opt.accounts.split(",").map((e) => e.trim()).filter(Boolean).map((e) => canonEmail(e) ?? die(`--accounts: ${e} isn't an email address this site accepts`));
+    if (!accounts.length) die("--accounts EMAIL,EMAIL");
+  }
+  const bytes = opt.bytes === undefined ? c.drives?.bytes : Number(opt.bytes);
+  if (bytes !== undefined && !(Number.isSafeInteger(bytes) && bytes > 0)) die("--bytes: a whole number of bytes, for each host");
+  const key = () => randomBytes(32).toString("base64url");
+  const drives = { on: true, accounts, store_key: c.drives?.store_key ?? key(), admin_key: c.drives?.admin_key ?? key(), ...(bytes ? { bytes } : {}) };
+  // (a key that isn't one, behind what this command just mended)
+  const still = drivesProblem(drives);
+  if (still) die(still);
+  writeConfig(dir, { ...c, drives });
+  lockDb.close();
+  console.log(`People's hosts can save a folder each here, encrypted, for ${relayFor({ accounts })}, when the server next starts: up to ${Math.round((bytes ?? 20e9) / 1e9)} GB a host, in ${join(paths(dir).data, "host-drives")}.${accounts === "*" ? "\nEvery account means strangers too, if people can make their own accounts here: --accounts names who may." : ""}`);
+}
+
 /** Sign-up on or off, in the config; a running server reads it at its next start */
 async function signup(argv: string[]) {
   const dir = dataDir(arg(argv, "data"));
@@ -828,8 +929,8 @@ export async function main(argv: string[]) {
     version();
     process.exit(0);
   }
-  const run = { init, serve, admin, relay, signup, check, backup, restore, "backup-key": backupKey, integrity }[cmd as string] ?? null;
-  if (!run) die("usage: sagebrush-server init|serve|admin|relay|signup|check|backup|restore|backup-key ... | --version");
+  const run = { init, serve, admin, relay, drive, signup, check, backup, restore, "backup-key": backupKey, integrity }[cmd as string] ?? null;
+  if (!run) die("usage: sagebrush-server init|serve|admin|relay|drive|signup|check|backup|restore|backup-key ... | --version");
   await run!(rest);
 }
 

@@ -8,16 +8,17 @@ import { makeOtp, makeVerifier, normalizeOtp } from "./password.ts";
 import { audit, byEmail, insertAccount, nowS } from "./store.ts";
 import { change, enable, OpRefused, promote, setLimit, type OpKind, type Revoke } from "./machine.ts";
 import { readBounded } from "./body.ts";
+import type { DeleteAnswer, Deleter, Holdings } from "./delete.ts";
 import { MAX_REVOKED, MAX_TOKENS, newToken, PRUNE_HOSTS, PRUNE_TOKENS, tokenHash } from "../../hostrelay/tokens.ts";
 
 /** A command's JSON, at most this many bytes (auth/body.ts) */
 const COMMAND_MAX = 4096;
 
-export interface ControlRequest { op: string; email?: string; role?: "admin" | "user"; storage?: number; max_file?: number; label?: string; id?: string }
+export interface ControlRequest { op: string; email?: string; role?: "admin" | "user"; storage?: number; max_file?: number; label?: string; id?: string; confirm?: string }
 /** The running server's relay (sync-server.ts), for the commands that end what it has open */
 export interface RelayControl { off(): Promise<void>; revoked(tokenId: string): Promise<void> }
 type RelayTokenRow = { id: string; label: string; created: number; last_used: number | null; revoked: number | null };
-export type ControlAnswer = { ok: true; otp?: string; relay_token?: string; relay_tokens?: RelayTokenRow[]; accounts?: { email: string; role: string; status: string; must_change: boolean }[] } | { ok: false; error: string };
+export type ControlAnswer = { ok: true; otp?: string; relay_token?: string; relay_tokens?: RelayTokenRow[]; holds?: Holdings; deleted?: DeleteAnswer; accounts?: { email: string; role: string; status: string; must_change: boolean }[] } | { ok: false; error: string };
 
 const same = (a: string, b: string) => {
   const x = Buffer.from(a), y = Buffer.from(b);
@@ -25,9 +26,10 @@ const same = (a: string, b: string) => {
 };
 
 /** One admin command, as the host: create (with its one-time password), reset (its new one), disable, enable,
- * promote, demote, set-limit, list; an account's relay tokens: relay-token (a new one), relay-tokens, relay-revoke; and
+ * promote, demote, set-limit, list; delete (what the account holds; with its email as `confirm`, its deletion, begun or
+ * gone on with: delete.ts; only a running server can); an account's relay tokens: relay-token (a new one), relay-tokens, relay-revoke; and
  * relay-off (cli.ts relay).  Throws nothing: refusals are answers. */
-export async function runCommand(db: Database, revoke: Revoke, c: ControlRequest, mode: "builtin" | "workos", relay?: RelayControl | null): Promise<ControlAnswer> {
+export async function runCommand(db: Database, revoke: Revoke, c: ControlRequest, mode: "builtin" | "workos", relay?: RelayControl | null, del?: Deleter | null): Promise<ControlAnswer> {
   const host = { kind: "host" } as const;
   try {
     if (c.op === "relay-off") {
@@ -51,6 +53,12 @@ export async function runCommand(db: Database, revoke: Revoke, c: ControlRequest
     }
     const x = byEmail(db, email);
     if (!x) return { ok: false, error: "no account has that email" };
+    if (c.op === "delete") {
+      if (!del) return { ok: false, error: "the server isn't running: start it first, as only the running site can delete an account" };
+      if (c.confirm === undefined) return { ok: true, holds: await del.plan(x.account_id) };
+      if (canonEmail(c.confirm) !== email) return { ok: false, error: "nothing was deleted: --confirm must be the same email as the account's" };
+      return { ok: true, deleted: await del.run(x.account_id) };
+    }
     if (c.op === "enable") return enable(db, x.account_id, host), { ok: true };
     if (c.op === "promote") return promote(db, x.account_id, host), { ok: true };
     if (c.op === "set-limit") return setLimit(db, x.account_id, Number(c.storage), Number(c.max_file), host), { ok: true };
@@ -72,6 +80,7 @@ export async function runCommand(db: Database, revoke: Revoke, c: ControlRequest
   } catch (e) {
     if (e instanceof OpRefused) return { ok: false, error: e.message };
     if (String(e).includes("exists")) return { ok: false, error: "an account with that email exists" };
+    console.error(`admin ${c.op} failed: ${String(e instanceof Error ? e.message : e).slice(0, 300)}`);
     return { ok: false, error: "that couldn't be finished; if an account was locked, it stays locked until the same command succeeds" };
   }
 }
@@ -91,7 +100,7 @@ async function relayToken(db: Database, account: string, email: string, label: s
 }
 
 /** The control endpoint's handler: POST / with the control secret as a bearer token and one command as JSON */
-export function controlHandler(db: Database, revoke: Revoke, secret: string, mode: "builtin" | "workos", relay?: RelayControl | null) {
+export function controlHandler(db: Database, revoke: Revoke, secret: string, mode: "builtin" | "workos", relay?: RelayControl | null, del?: Deleter | null) {
   return async (req: Request): Promise<Response> => {
     const auth = req.headers.get("authorization") ?? "";
     if (req.method !== "POST" || !auth.startsWith("Bearer ") || !same(auth.slice(7), secret)) return Response.json({ ok: false, error: "not allowed" }, { status: 403 });
@@ -101,6 +110,6 @@ export function controlHandler(db: Database, revoke: Revoke, secret: string, mod
       c = buf ? (JSON.parse(new TextDecoder().decode(buf)) as ControlRequest) : null;
     } catch {}
     if (!c || typeof c !== "object" || typeof c.op !== "string") return Response.json({ ok: false, error: "a command is required" }, { status: 400 });
-    return Response.json(await runCommand(db, revoke, c, mode, relay));
+    return Response.json(await runCommand(db, revoke, c, mode, relay, del));
   };
 }

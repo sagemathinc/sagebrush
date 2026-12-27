@@ -1,0 +1,137 @@
+F F T T T T F F F F T T
+T F T F F F T T F T F T
+F F T T T T F F F F T T
+F F T T T T F F F F T T
+F T F T F F T T T F T F
+F F T T T T F F F F T T
+F F T T T T F F F F T T
+F F T T T T F F F F T T
+F F T T T T F F F F T T
+T F T F F F T T F T F T
+F F T T T T F F F F T T
+F F T T T T F F F F T T
+TypeError TypeError TypeError TypeError F F T T TypeError TypeError TypeError TypeError
+TypeError TypeError TypeError TypeError F F T T TypeError TypeError TypeError TypeError
+TypeError TypeError TypeError TypeError F F T T TypeError TypeError TypeError TypeError
+TypeError TypeError TypeError TypeError F F T T TypeError TypeError TypeError TypeError
+F F T T T T F F F F T T
+T F T F F F T T F T F T
+F F T T T T F F F F T T
+F F T T T T F F F F T T
+F T F T F F T T T F T F
+F F T T T T F F F F T T
+F F T T T T F F F F T T
+F F T T T T F F F F T T
+F F T T T T F F F F T T
+3
+f f f f f f t t f f f f
+f f f f f f t t f f f f
+f f f f f f t t f f f f
+t f t f f f t t f t f t
+t f t f f f t t f t f t
+f f f f f f f f f f f f
+f f f f f f f f f f f f
+[True, False, True]
+[True, True, False]
+[True, True, False]
+f f f f f f t t f f f f
+f f f f f f t t f f f f
+f f f f f f t t f f f f
+t f t f f f t t f t f t
+t f t f f f t t f t f t
+f f f f f f f f f f f f
+f f f f f f f f f f f f
+[True, False, True]
+[True, True, False]
+[True, True, False]
+f f f f f f t t f f f f
+f f f f f f t t f f f f
+f f f f f f t t f f f f
+t f t f f f t t f t f t
+t f t f f f t t f t f t
+t f t f f f t t f t f t
+f t f t f f t t t f t f
+[True, False, True]
+[True, True, False]
+[True, True, False]
+(0.3090169943749474? + 0.9510565162951536?*I) < sqrt(2)
+f t f t f f t t t f t f
+F T F T F F T T T F T F
+True True
+([3, 1, -2, 4], False)
+([3, 1, -2, 4], False)
+([3, 1, -2, 4], False)
+([3, 1, -2, 4], False)
+([3, 1, -2, 4], False)
+([3, 1, -2, 4], False)
+([3, 1, -2, 4], False)
+TypeError
+TypeError
+TypeError
+[True, True, False]
+True
+True
+True
+(2, False, False)
+(2, False, False)
+(2, False, False)
+(2, False, False)
+(2, False, False)
+(2, False, False)
+(2, False, False)
+(2, False, False)
+T F T F F F T T F T F T
+F F T T T T F F F F T T
+F F T T T T F F F F T T
+F T F T F F T T T F T F
+F F T T T T F F F F T T
+T F T F F F T T F T F T
+F F T T T T F F F F T T
+F F T T T T F F F F T T
+F T F T F F T T T F T F
+F F T T T T F F F F T T
+T F T F F F T T F T F T
+F F T T T T F F F F T T
+F F T T T T F F F F T T
+F T F T F F T T T F T F
+F F T T T T F F F F T T
+-1 != +Infinity True
+([0, 1, 2, 6], False, 0)
+([0, 1, 6], False, 0)
+([0, 2], False, 0)
+([3], False, 3)
+([4, 5], False, 4)
+([4, 5], False, 4)
+([0, 1, 6], False, 0)
+TypeError TypeError TypeError TypeError F F T T TypeError TypeError TypeError TypeError
+TypeError TypeError TypeError TypeError F F T T TypeError TypeError TypeError TypeError
+([0, 1, 2, 3], False, 0)
+([0, 1], False, 0)
+([0, 2], False, 0)
+([0, 3], False, 0)
+([4, 5, 6], False, 4)
+([4, 5, 6], False, 4)
+([4, 5, 6], False, 4)
+TypeError TypeError TypeError TypeError F F T T TypeError TypeError TypeError TypeError
+TypeError TypeError TypeError TypeError F F T T TypeError TypeError TypeError TypeError
+(True, False, True, True, x^4 + x^3 + x^2 + x + 1)
+(True, True, True, True, x^3 - 3/4*x + 1/8)
+(True, True, True, True, x^6 - 7/4*x^4 + 7/8*x^2 - 7/64)
+(True, True, True, True, x^4 - 10*x^2 + 1)
+(True, False, True, True, x^2 + 3)
+(True, True, True, True, x^5 - 2)
+(True, True, True, True, x - 3/2)
+(False, False)
+TypeError
+(False, False)
+ValueError
+(False, False)
+TypeError
+(False, False)
+TypeError
+True False True True 0 2 3
+True False True True 0 2 3
+True False True True 0 2 3
+F F T T T T F F F F T T
+False True True
+[2, 0, 1, 3] True

@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rawLiteral, welcomeNotebooks, welcomeSource } from "./welcome.ts";
+import { MADE, madeDigest } from "../workspace/sync-kept.ts";
 
 let n = 0;
 const fails = [];
@@ -27,6 +28,11 @@ check(JSON.stringify(gen.welcomeNotebooks()) === JSON.stringify(nbs), "the gener
 const corpus = (slug) => { const root = join(import.meta.dir, "..", "..", "examples", "notebook", slug); const m = JSON.parse(readFileSync(join(root, "example.json"), "utf8")); return JSON.parse(readFileSync(join(root, m.main), "utf8")).cells.length; };
 check(JSON.stringify(Object.keys(nbs)) === JSON.stringify(["Welcome", "Sage"]) && nbs.Welcome.length === corpus("welcome") && nbs.Sage.length === corpus("sage-first-steps") && nbs.Welcome.some((c) => typeof c === "object" && c.md), "Welcome and Sage, each with its corpus notebook's cells, Markdown as {md}");
 check(!/readFileSync|node:fs|import\.meta/.test(src), "the generated module reads no files");
+// (sync knows one nobody has changed by these digests, web/workspace/sync-kept.ts MADE: a changed text changes them there)
+for (const [name, cells] of Object.entries(nbs)) {
+  const d = await madeDigest(cells.map((c) => (typeof c === "string" ? { code: c } : { type: "markdown", code: c.md })));
+  check(MADE[name]?.sha256 === d, `sync-kept.ts MADE.${name}.sha256 is its cells' digest, ${d}`);
+}
 const cases = ["a\\b", "x`y", "${z}", "a\r\nb", "ends\\", "plain", "", "\u00e9\n\t", "Gr\u00f6bner \u25b6 \u2013", "\\\u00e9", "\\`", "\\${x}", "$", "\\$", "\ud83d\ude00!", "a\\\\\\"];
 // (and random strings over the characters that matter)
 const alphabet = ["a", "\\", "`", "$", "{", "}", "\r", "\n", "\u00e9", "\u25b6", "\ud83d\ude00", "u", "x"];

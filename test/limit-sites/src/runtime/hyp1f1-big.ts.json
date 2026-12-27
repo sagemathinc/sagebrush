@@ -1,0 +1,67 @@
+{
+ "src/runtime/hyp1f1-big.ts ::  :: const { abs, ceil, floor, log2, max } = Math; #0": {
+  "class": "none",
+  "owner": "scipy.special",
+  "reason": "matched text that refuses nothing: the maximum function taken from Math"
+ },
+ "src/runtime/hyp1f1-big.ts ::  :: export const WORK_MAX = 150000; #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B18-4"
+   }
+  },
+  "owner": "scipy.special",
+  "reason": "a fixed work cap of one element of hyp1f1 or hyperu, refused by name with NotImplementedError; FU-B18-4"
+ },
+ "src/runtime/hyp1f1-big.ts :: one :: if (work + (5.5 * Number(xv) + 3 * P + abs(av) + abs(bv)) * (6 + P / 64) > WORK_MAX) return null; #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B18-4"
+   }
+  },
+  "owner": "scipy.special",
+  "reason": "a fixed work cap of one element of hyp1f1 or hyperu, refused by name with NotImplementedError; FU-B18-4"
+ },
+ "src/runtime/hyp1f1-big.ts :: rgamma :: if (work > WORK_MAX) return null; #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B18-4"
+   }
+  },
+  "owner": "scipy.special",
+  "reason": "a fixed work cap of one element of hyp1f1 or hyperu, refused by name with NotImplementedError; FU-B18-4"
+ },
+ "src/runtime/hyp1f1-big.ts :: scan :: if ((j & 63) === 63 && j * (6 + (big + F) / 64) > WORK_MAX) { work = Infinity; break; } #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B18-4"
+   }
+  },
+  "owner": "scipy.special",
+  "reason": "a fixed work cap of one element of hyp1f1 or hyperu, refused by name with NotImplementedError; FU-B18-4"
+ },
+ "src/runtime/hyp1f1-big.ts :: scan :: if (work > WORK_MAX) return null; #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B18-4"
+   }
+  },
+  "owner": "scipy.special",
+  "reason": "a fixed work cap of one element of hyp1f1 or hyperu, refused by name with NotImplementedError; FU-B18-4"
+ },
+ "src/runtime/hyp1f1-big.ts :: scan :: if (work > WORK_MAX) return null; #1": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B18-4"
+   }
+  },
+  "owner": "scipy.special",
+  "reason": "a fixed work cap of one element of hyp1f1 or hyperu, refused by name with NotImplementedError; FU-B18-4"
+ }
+}

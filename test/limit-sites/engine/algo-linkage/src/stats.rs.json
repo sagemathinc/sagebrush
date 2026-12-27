@@ -1,0 +1,10 @@
+{
+ "engine/algo-linkage/src/stats.rs :: cophenetic :: if n > crate::MAX_POINTS { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "clustering and minimization kernels",
+  "reason": "what the address space can index (products of sizes in a usize, ids in 32 bits); the host refuses for memory, explained, long before (src/runtime/algos.ts)"
+ }
+}

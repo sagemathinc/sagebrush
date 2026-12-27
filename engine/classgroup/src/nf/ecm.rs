@@ -235,6 +235,25 @@ impl Mont {
     pub fn gcd_n(&self, a: &E) -> BigUint {
         from_limbs(a, self.k).gcd(&self.nbig)
     }
+
+    /// The modulus' number of limbs: an element's limbs beyond them are 0.
+    pub fn limbs(&self) -> usize {
+        self.k
+    }
+
+    /// a^e, by squaring from e's top bit down: a and the result are in
+    /// Montgomery form (to_mont), and e = 0 gives one().  The time depends
+    /// on e's bits.
+    pub fn pow(&self, a: &E, e: &BigUint) -> E {
+        let mut r = self.one;
+        for i in (0..e.bits()).rev() {
+            r = self.mul(&r, &r);
+            if e.bit(i) {
+                r = self.mul(&r, a);
+            }
+        }
+        r
+    }
 }
 
 fn rng(state: &mut u64) -> u64 {

@@ -16,6 +16,10 @@ export type LocationEntry = {
   size: number;
   mtime_ms: number;
   version: string;
+  /** which file or folder it is, where the location can say: the same while it's edited or renamed, another for one
+   *  made again at its path (and, in the Trash, for each time it went there). Opaque, compared for equality only, and
+   *  given back as an `expect` (below) */
+  id?: string;
   /** kept on this device / how much of it is here (caps.pin only) */
   pinned?: boolean;
   cached?: "none" | "partial" | "all";
@@ -33,12 +37,22 @@ export type WriteResult = { ok: true; version: string; sha256: string; late?: st
  *  the versions it keeps around the change say so. */
 export type ChangeBy = { author: Author };
 
+/** What isn't in a download of a folder: how many links, how many others, and the first of those others, each with why. */
+export type LeftOut = { links: number; others: number; first: { path: string; why: string }[] };
+/** A folder's files and folders (each before what's in it), and what was left out. */
+export type FolderWalk = { files: { path: string; size: number; mtime_ms: number }[]; folders: string[]; bytes: number; left: LeftOut };
+
 export type LocationStatus = "online" | "offline" | "locked";
 
 /** The optional abilities a location may have; the browser offers each only where it's true. history: it keeps a
  *  version of a file before and after each change an agent makes, credited to the agent (an agent's write outside this
  *  browser is refused where it doesn't: no agent write without history). */
-export type LocationCaps = { range?: boolean; pin?: boolean; restore?: boolean; history?: boolean };
+/** trashRead: a file in its Trash can be read where the Trash lists it. */
+export type LocationCaps = { range?: boolean; pin?: boolean; restore?: boolean; history?: boolean; trashRead?: boolean };
+/** What a change is meant for, when the caller saw it before: the entry of this `id`, holding these bytes (`sha256`,
+ *  a file's, as `read` gives it). A location that keeps ids refuses (throws, nothing changed) when another file is at
+ *  the path now, or its bytes are others. */
+export type Expect = { id?: string; sha256?: string };
 
 export interface FileLocation {
   /** unique among the registered: "browser", "cloud:<vid>", "machine:<id>" */
@@ -50,6 +64,8 @@ export interface FileLocation {
   /** Where its Trash is listed (`list(trashDir)`), if it has one: "/Trash" for this browser; Cloud's is outside the
    *  volume's own paths, so it never hides a folder of that name. */
   readonly trashDir?: string;
+  /** The folder a thing listed there was in, where its path there has more in it than that. */
+  trashedFrom?(path: string): string;
   /** Its place in agents' addresses (address.ts): "browser" for this browser; the Cloud place with the volume's folder as `dir`
    *  for a Cloud volume (cloud:/My files/x is the volume whose dir is "/My files"); a machine's place name. A location
    *  without one, with a dir that isn't a clean absolute path, or sharing its place with another, isn't reachable by
@@ -57,32 +73,44 @@ export interface FileLocation {
   readonly place?: { name: string; dir?: string };
   writable(): boolean;
   status(): LocationStatus;
-  /** Told when anything shown may have changed (its files, its status, a pending state); returns the unsubscribe. */
-  onChange(cb: () => void): () => void;
+  /** The person asks for something of it (a file pressed, Reload): connected now if it isn't, also where the page no
+   *  longer tries by itself. Whether it is. */
+  reach?(): Promise<boolean>;
+  /** Told when anything shown may have changed (its files, its status, a pending state); returns the unsubscribe.
+   *  `path`: the file that's open, for a place that tells only of folders it has been asked about. */
+  onChange(cb: () => void, path?: string): () => void;
 
   list(dir: string): Promise<LocationEntry[]>;
-  read(path: string): Promise<{ bytes: Uint8Array; version: string; sha256: string }>;
+  /** `max`: a larger file is refused by its size ("too_large"), the rest of it not read; `signal`: nothing more is read. */
+  read(path: string, o?: { max?: number; signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string; sha256: string }>;
   /** caps.range: bytes [start, end) of a file, without reading the rest */
   readRange?(path: string, start: number, end: number): Promise<Uint8Array>;
+  /** a file of any size for a download: its bytes in order, a part at a time, with the size of the whole; rejects if it
+   *  changed meanwhile */
+  readInParts?(path: string, part: (bytes: Uint8Array, size: number) => void, o?: { signal?: AbortSignal }): Promise<void>;
+  /** what's in a folder, all the way down, for a download (hidden files too, links not); rejects past `max` */
+  walk?(dir: string, max: { files: number; folders: number; bytes: number }, o?: { signal?: AbortSignal; found?: (files: number) => void }): Promise<FolderWalk>;
   /** each path's version now, or missing */
   versions(paths: string[]): Promise<({ path: string; version: string } | { path: string; missing: true })[]>;
   writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string, by?: ChangeBy): Promise<WriteResult>;
   /** The file as another place keeps it, where that isn't what `read` gives (this browser's notebooks and boards: their
    *  .ipynb and .board.json, pictures in them; `missing`: how many couldn't be); absent, `read`'s bytes are the file's. */
   readOut?(path: string): Promise<{ bytes: Uint8Array; missing: number }>;
-  /** A copy of a file in the place itself, where that keeps more than its bytes do (this browser's documents: their
-   *  pictures; `missing`: how many couldn't be); refused if the name is taken. Absent, a copy is read and created. */
-  duplicate?(from: string, to: string): Promise<LocationEntry & { missing?: number }>;
   /** a new file; refused if the name is taken */
   create(path: string, bytes: Uint8Array, by?: ChangeBy): Promise<LocationEntry>;
   /** create, made by the person in this site's own UI (the Files tree's New): where the location keeps who made a file
    *  (this browser: provenance "person", design/capabilities.md §6); absent, the tree uses create */
   createByPerson?(path: string, bytes: Uint8Array): Promise<LocationEntry>;
-  rename(from: string, to: string): Promise<LocationEntry>;
+  rename(from: string, to: string, expect?: Expect): Promise<LocationEntry>;
+  /** a copy of a file at a path that's free, by the location's own means (what the file is, who made it and the
+   *  pictures it names kept); `left`: how many of its pictures couldn't be copied. Absent: read and create */
+  copy?(from: string, to: string, expect?: Expect): Promise<LocationEntry & { left?: number }>;
+  /** whether what's at `path` is still the entry of this `id` (absent: its folder is listed, and the ids compared) */
+  still?(path: string, id: string): Promise<boolean>;
   /** to the location's Trash; where it went there */
-  trash(path: string): Promise<LocationEntry>;
+  trash(path: string, expect?: Expect): Promise<LocationEntry>;
   /** caps.restore: back from Trash */
-  restore?(path: string): Promise<LocationEntry>;
+  restore?(path: string, expect?: Expect): Promise<LocationEntry>;
   mkdir(path: string): Promise<LocationEntry>;
   /** gone for good (only what's in Trash) */
   unlink(path: string): Promise<void>;

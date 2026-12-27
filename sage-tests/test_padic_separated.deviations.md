@@ -1,0 +1,12 @@
+# test_padic_separated: recorded deviations from Sage 10.10
+
+Every line of test_padic_separated.out is Sage 10.10's output for this exact file. The loop `for k in [1,2,3,6]` became `for k in [2,3,6]`: for k = 1, Sagebrush's roots of t*(t + p) over Qp(p, 3) differ from Sage 10.10's in all 20 rows (4 primes, 5 print modes).
+
+The polynomial's constant coefficient is an exact zero, so 0 is exactly a root. Sagebrush lists it as `(0, 1)`, as Sage itself does for k >= 2. Over all polynomials within the precision, the other root -p moves by at most p^(min(4 + 1, 3 + 2)) / |f'(-p)| = p^(5 - 1), so it is known modulo p^4. Sage gives it modulo p^3 and lists 0 as `O(p^3)`. Both answers are right; Sagebrush's is more precise. An independent check (see test_padic_clusters.deviations.md) passed both answers on the 20 rows. The row for p = 3 in series mode is pinned as a doctest of `Polynomial_padic.roots` in lib/_sage_padic_ext.py.
+
+| p | Sage 10.10 (series, terse, bars, digits, val-unit) | Sagebrush |
+| --- | --- | --- |
+| 2 | `[(2 + 2^2 + O(2^3), 1), (O(2^3), 1)]`, `[(6 + O(2^3), 1), (O(2^3), 1)]`, `[(...1\|1\|0, 1), (...0\|0\|0, 1)]`, `[(...110, 1), (...000, 1)]`, `[(2 * 3 + O(2^3), 1), (O(2^3), 1)]` | `[(0, 1), (2 + 2^2 + 2^3 + O(2^4), 1)]`, `[(0, 1), (14 + O(2^4), 1)]`, `[(0, 1), (...1\|1\|1\|0, 1)]`, `[(0, 1), (...1110, 1)]`, `[(0, 1), (2 * 7 + O(2^4), 1)]` |
+| 3 | `[(2*3 + 2*3^2 + O(3^3), 1), (O(3^3), 1)]`, `[(24 + O(3^3), 1), (O(3^3), 1)]`, `[(...2\|2\|0, 1), (...0\|0\|0, 1)]`, `[(...220, 1), (...000, 1)]`, `[(3 * 8 + O(3^3), 1), (O(3^3), 1)]` | `[(0, 1), (2*3 + 2*3^2 + 2*3^3 + O(3^4), 1)]`, `[(0, 1), (78 + O(3^4), 1)]`, `[(0, 1), (...2\|2\|2\|0, 1)]`, `[(0, 1), (...2220, 1)]`, `[(0, 1), (3 * 26 + O(3^4), 1)]` |
+| 5 | `[(4*5 + 4*5^2 + O(5^3), 1), (O(5^3), 1)]`, `[(120 + O(5^3), 1), (O(5^3), 1)]`, `[(...4\|4\|0, 1), (...0\|0\|0, 1)]`, `[(...440, 1), (...000, 1)]`, `[(5 * 24 + O(5^3), 1), (O(5^3), 1)]` | `[(0, 1), (4*5 + 4*5^2 + 4*5^3 + O(5^4), 1)]`, `[(0, 1), (620 + O(5^4), 1)]`, `[(0, 1), (...4\|4\|4\|0, 1)]`, `[(0, 1), (...4440, 1)]`, `[(0, 1), (5 * 124 + O(5^4), 1)]` |
+| 7 | `[(6*7 + 6*7^2 + O(7^3), 1), (O(7^3), 1)]`, `[(336 + O(7^3), 1), (O(7^3), 1)]`, `[(...6\|6\|0, 1), (...0\|0\|0, 1)]`, `[(...660, 1), (...000, 1)]`, `[(7 * 48 + O(7^3), 1), (O(7^3), 1)]` | `[(0, 1), (6*7 + 6*7^2 + 6*7^3 + O(7^4), 1)]`, `[(0, 1), (2394 + O(7^4), 1)]`, `[(0, 1), (...6\|6\|6\|0, 1)]`, `[(0, 1), (...6660, 1)]`, `[(0, 1), (7 * 342 + O(7^4), 1)]` |

@@ -1,0 +1,235 @@
+# Univariate Polynomial Ring in x over Rational Field
+x | x | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Rational Field 0 in Rational Field TypeError
+x | 2*x + 1 | -2 in Rational Field | -2 in Rational Field -2 in Rational Field 4 in Rational Field 1 in Rational Field -1/8 in Rational Field TypeError
+x | x^2 + 1 | -x in Rational Field | -x in Rational Field -x in Rational Field -1 in Rational Field 1 in Rational Field -x in Rational Field TypeError
+x | x^2 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Rational Field 0 in Rational Field TypeError
+x | 2 | 0 in Rational Field | 0 in Rational Field 0 in Rational Field 0 in Rational Field 1 in Rational Field 0 in Rational Field TypeError
+x | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+x | 3 | 0 in Rational Field | 0 in Rational Field 0 in Rational Field 0 in Rational Field 1 in Rational Field 0 in Rational Field TypeError
+x | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+2*x + 1 | x | 1 in Rational Field | 1 in Rational Field 1 in Rational Field 1 in Rational Field 1 in Rational Field 1 in Rational Field TypeError
+2*x + 1 | 2*x + 1 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Rational Field 0 in Rational Field TypeError
+2*x + 1 | x^2 + 1 | -2/5*x + 1/5 in Rational Field | -2/5*x + 1/5 in Rational Field -2/5*x + 1/5 in Rational Field -4/25*x - 3/25 in Rational Field 1 in Rational Field -2*x - 11 in Rational Field TypeError
+2*x + 1 | x^2 | -2*x + 1 in Rational Field | -2*x + 1 in Rational Field -2*x + 1 in Rational Field -4*x + 1 in Rational Field 1 in Rational Field 6*x + 1 in Rational Field TypeError
+2*x + 1 | 2 | 0 in Rational Field | 0 in Rational Field 0 in Rational Field 0 in Rational Field 1 in Rational Field 0 in Rational Field TypeError
+2*x + 1 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+2*x + 1 | 3 | 0 in Rational Field | 0 in Rational Field 0 in Rational Field 0 in Rational Field 1 in Rational Field 0 in Rational Field TypeError
+2*x + 1 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+2 | x | 1/2 in Rational Field | 1/2 in Rational Field 1/2 in Rational Field 1/4 in Rational Field 1 in Rational Field 8 in Rational Field TypeError
+2 | 2*x + 1 | 1/2 in Rational Field | 1/2 in Rational Field 1/2 in Rational Field 1/4 in Rational Field 1 in Rational Field 8 in Rational Field TypeError
+2 | x^2 + 1 | 1/2 in Rational Field | 1/2 in Rational Field 1/2 in Rational Field 1/4 in Rational Field 1 in Rational Field 8 in Rational Field TypeError
+2 | x^2 | 1/2 in Rational Field | 1/2 in Rational Field 1/2 in Rational Field 1/4 in Rational Field 1 in Rational Field 8 in Rational Field TypeError
+2 | 2 | 0 in Rational Field | 0 in Rational Field 0 in Rational Field 0 in Rational Field 1 in Rational Field 0 in Rational Field TypeError
+2 | 0 | 1/2 in Rational Field | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+2 | 3 | 0 in Rational Field | 0 in Rational Field 0 in Rational Field 0 in Rational Field 1 in Rational Field 0 in Rational Field TypeError
+2 | 0 | 1/2 in Rational Field | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+0 | x | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Rational Field 0 in Rational Field TypeError
+0 | 2*x + 1 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Rational Field 0 in Rational Field TypeError
+0 | x^2 + 1 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Rational Field 0 in Rational Field TypeError
+0 | x^2 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Rational Field 0 in Rational Field TypeError
+0 | 2 | 0 in Rational Field | 0 in Rational Field 0 in Rational Field 0 in Rational Field 1 in Rational Field 0 in Rational Field TypeError
+0 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+0 | 3 | 0 in Rational Field | 0 in Rational Field 0 in Rational Field 0 in Rational Field 1 in Rational Field 0 in Rational Field TypeError
+0 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+# Univariate Polynomial Ring in z over Integer Ring
+z | z | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring 0 in Integer Ring TypeError
+z | 2*z + 1 | -2 in Integer Ring | -2 in Integer Ring -2 in Integer Ring 4 in Integer Ring 1 in Integer Ring z^3 in Integer Ring TypeError
+z | z^2 + 1 | -z in Integer Ring | -z in Integer Ring -z in Integer Ring -1 in Integer Ring 1 in Integer Ring -z in Integer Ring TypeError
+z | 2*z^2 + 2*z + 1 | -2*z - 2 in Integer Ring | -2*z - 2 in Integer Ring -2*z - 2 in Integer Ring 4*z + 2 in Integer Ring 1 in Integer Ring z^3 in Integer Ring TypeError
+z | 2*z^2 + 2 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring z^3 in Integer Ring TypeError
+z | -1 | 0 in Integer Ring | 0 in Integer Ring 0 in Integer Ring 0 in Integer Ring 1 in Integer Ring 0 in Integer Ring TypeError
+z | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+z | 2 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring z^3 in Integer Ring TypeError
+z | 3 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring z^3 in Integer Ring TypeError
+z | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+2*z + 1 | z | 1 in Integer Ring | 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring TypeError
+2*z + 1 | 2*z + 1 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring 0 in Integer Ring TypeError
+2*z + 1 | z^2 + 1 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring -2*z - 11 in Integer Ring TypeError
+2*z + 1 | 2*z^2 + 2*z + 1 | -2*z - 1 in Integer Ring | -2*z - 1 in Integer Ring -2*z - 1 in Integer Ring -1 in Integer Ring 1 in Integer Ring -2*z - 1 in Integer Ring TypeError
+2*z + 1 | 2*z^2 + 2 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring -2*z - 11 in Integer Ring TypeError
+2*z + 1 | -1 | 0 in Integer Ring | 0 in Integer Ring 0 in Integer Ring 0 in Integer Ring 1 in Integer Ring 0 in Integer Ring TypeError
+2*z + 1 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+2*z + 1 | 2 | 1 in Integer Ring | 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring TypeError
+2*z + 1 | 3 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring 2*z^3 + 1 in Integer Ring TypeError
+2*z + 1 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+2*z^2 + 1 | z | 1 in Integer Ring | 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring TypeError
+2*z^2 + 1 | 2*z + 1 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring -z^3 + z^2 + 3 in Integer Ring TypeError
+2*z^2 + 1 | z^2 + 1 | -1 in Integer Ring | -1 in Integer Ring -1 in Integer Ring 1 in Integer Ring 1 in Integer Ring -1 in Integer Ring TypeError
+2*z^2 + 1 | 2*z^2 + 2*z + 1 | z + 1 in Integer Ring | z + 1 in Integer Ring z + 1 in Integer Ring z^2 + 2*z + 1 in Integer Ring 1 in Integer Ring -4*z - 4 in Integer Ring TypeError
+2*z^2 + 1 | 2*z^2 + 2 | -1 in Integer Ring | -1 in Integer Ring -1 in Integer Ring 1 in Integer Ring 1 in Integer Ring -1 in Integer Ring TypeError
+2*z^2 + 1 | -1 | 0 in Integer Ring | 0 in Integer Ring 0 in Integer Ring 0 in Integer Ring 1 in Integer Ring 0 in Integer Ring TypeError
+2*z^2 + 1 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+2*z^2 + 1 | 2 | 1 in Integer Ring | 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring TypeError
+2*z^2 + 1 | 3 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring 2*z^6 + 1 in Integer Ring TypeError
+2*z^2 + 1 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+1 | z | 1 in Integer Ring | 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring TypeError
+1 | 2*z + 1 | 1 in Integer Ring | 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring TypeError
+1 | z^2 + 1 | 1 in Integer Ring | 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring TypeError
+1 | 2*z^2 + 2*z + 1 | 1 in Integer Ring | 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring TypeError
+1 | 2*z^2 + 2 | 1 in Integer Ring | 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring TypeError
+1 | -1 | 1 in Integer Ring | 0 in Integer Ring 0 in Integer Ring 0 in Integer Ring 1 in Integer Ring 0 in Integer Ring TypeError
+1 | 0 | 1 in Integer Ring | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+1 | 2 | 1 in Integer Ring | 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring TypeError
+1 | 3 | 1 in Integer Ring | 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 1 in Integer Ring TypeError
+1 | 0 | 1 in Integer Ring | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+2 | z | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring 8 in Integer Ring TypeError
+2 | 2*z + 1 | -z in Integer Ring | -z in Integer Ring -z in Integer Ring z^2 in Integer Ring 1 in Integer Ring 8 in Integer Ring TypeError
+2 | z^2 + 1 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring 8 in Integer Ring TypeError
+2 | 2*z^2 + 2*z + 1 | -z^2 - z in Integer Ring | -z^2 - z in Integer Ring -z^2 - z in Integer Ring z^4 - z^2 - z in Integer Ring 1 in Integer Ring 8 in Integer Ring TypeError
+2 | 2*z^2 + 2 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring 8 in Integer Ring TypeError
+2 | -1 | 0 in Integer Ring | 0 in Integer Ring 0 in Integer Ring 0 in Integer Ring 1 in Integer Ring 0 in Integer Ring TypeError
+2 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+2 | 2 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring 0 in Integer Ring TypeError
+2 | 3 | -1 in Integer Ring | -1 in Integer Ring -1 in Integer Ring 1 in Integer Ring 1 in Integer Ring 2 in Integer Ring TypeError
+2 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+0 | z | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring 0 in Integer Ring TypeError
+0 | 2*z + 1 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring 0 in Integer Ring TypeError
+0 | z^2 + 1 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring 0 in Integer Ring TypeError
+0 | 2*z^2 + 2*z + 1 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring 0 in Integer Ring TypeError
+0 | 2*z^2 + 2 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring 0 in Integer Ring TypeError
+0 | -1 | 0 in Integer Ring | 0 in Integer Ring 0 in Integer Ring 0 in Integer Ring 1 in Integer Ring 0 in Integer Ring TypeError
+0 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+0 | 2 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring 0 in Integer Ring TypeError
+0 | 3 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Integer Ring 0 in Integer Ring TypeError
+0 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+# Univariate Polynomial Ring in g over Finite Field of size 7
+g | g | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Finite Field of size 7 0 in Finite Field of size 7 TypeError
+g | g^2 + 1 | 6*g in Finite Field of size 7 | 6*g in Finite Field of size 7 6*g in Finite Field of size 7 6 in Finite Field of size 7 1 in Finite Field of size 7 6*g in Finite Field of size 7 TypeError
+g | 2*g^2 + 3 | 4*g in Finite Field of size 7 | 4*g in Finite Field of size 7 4*g in Finite Field of size 7 4 in Finite Field of size 7 1 in Finite Field of size 7 2*g in Finite Field of size 7 TypeError
+g | 3 | 0 in Finite Field of size 7 | 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 1 in Finite Field of size 7 0 in Finite Field of size 7 TypeError
+g | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+g | 1 | 0 in Finite Field of size 7 | 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7
+g | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+g + 3 | g | 5 in Finite Field of size 7 | 5 in Finite Field of size 7 5 in Finite Field of size 7 4 in Finite Field of size 7 1 in Finite Field of size 7 6 in Finite Field of size 7 TypeError
+g + 3 | g^2 + 1 | 2*g + 1 in Finite Field of size 7 | 2*g + 1 in Finite Field of size 7 2*g + 1 in Finite Field of size 7 4*g + 4 in Finite Field of size 7 1 in Finite Field of size 7 5*g + 4 in Finite Field of size 7 TypeError
+g + 3 | 2*g^2 + 3 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Finite Field of size 7 g + 3 in Finite Field of size 7 TypeError
+g + 3 | 3 | 0 in Finite Field of size 7 | 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 1 in Finite Field of size 7 0 in Finite Field of size 7 TypeError
+g + 3 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+g + 3 | 1 | 0 in Finite Field of size 7 | 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7
+g + 3 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+3 | g | 5 in Finite Field of size 7 | 5 in Finite Field of size 7 5 in Finite Field of size 7 4 in Finite Field of size 7 1 in Finite Field of size 7 6 in Finite Field of size 7 TypeError
+3 | g^2 + 1 | 5 in Finite Field of size 7 | 5 in Finite Field of size 7 5 in Finite Field of size 7 4 in Finite Field of size 7 1 in Finite Field of size 7 6 in Finite Field of size 7 TypeError
+3 | 2*g^2 + 3 | 5 in Finite Field of size 7 | 5 in Finite Field of size 7 5 in Finite Field of size 7 4 in Finite Field of size 7 1 in Finite Field of size 7 6 in Finite Field of size 7 TypeError
+3 | 3 | 0 in Finite Field of size 7 | 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 1 in Finite Field of size 7 0 in Finite Field of size 7 TypeError
+3 | 0 | 5 in Finite Field of size 7 | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+3 | 1 | 0 in Finite Field of size 7 | 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7
+3 | 0 | 5 in Finite Field of size 7 | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+0 | g | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Finite Field of size 7 0 in Finite Field of size 7 TypeError
+0 | g^2 + 1 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Finite Field of size 7 0 in Finite Field of size 7 TypeError
+0 | 2*g^2 + 3 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Finite Field of size 7 0 in Finite Field of size 7 TypeError
+0 | 3 | 0 in Finite Field of size 7 | 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 1 in Finite Field of size 7 0 in Finite Field of size 7 TypeError
+0 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+0 | 1 | 0 in Finite Field of size 7 | 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7 0 in Finite Field of size 7
+0 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+# Univariate Polynomial Ring in d over Ring of integers modulo 6
+d | d | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Ring of integers modulo 6 0 in Ring of integers modulo 6 TypeError
+d | 2*d^2 | ArithmeticError | ValueError ValueError ValueError ValueError ValueError ValueError
+d | d^2 + 1 | 5*d in Ring of integers modulo 6 | 5*d in Ring of integers modulo 6 5*d in Ring of integers modulo 6 5 in Ring of integers modulo 6 1 in Ring of integers modulo 6 5*d in Ring of integers modulo 6 TypeError
+d | 5 | 0 in Ring of integers modulo 6 | 0 in Ring of integers modulo 6 0 in Ring of integers modulo 6 0 in Ring of integers modulo 6 1 in Ring of integers modulo 6 0 in Ring of integers modulo 6 TypeError
+d | 2 | ArithmeticError | ValueError ValueError ValueError ValueError ValueError ValueError
+d | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+d | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+2*d + 1 | d | 1 in Ring of integers modulo 6 | 1 in Ring of integers modulo 6 1 in Ring of integers modulo 6 1 in Ring of integers modulo 6 1 in Ring of integers modulo 6 1 in Ring of integers modulo 6 TypeError
+2*d + 1 | 2*d^2 | 4*d + 1 in Ring of integers modulo 6 | ValueError ValueError ValueError ValueError ValueError ValueError
+2*d + 1 | d^2 + 1 | 2*d + 5 in Ring of integers modulo 6 | 2*d + 5 in Ring of integers modulo 6 2*d + 5 in Ring of integers modulo 6 2*d + 3 in Ring of integers modulo 6 1 in Ring of integers modulo 6 4*d + 1 in Ring of integers modulo 6 TypeError
+2*d + 1 | 5 | 0 in Ring of integers modulo 6 | 0 in Ring of integers modulo 6 0 in Ring of integers modulo 6 0 in Ring of integers modulo 6 1 in Ring of integers modulo 6 0 in Ring of integers modulo 6 TypeError
+2*d + 1 | 2 | 3 in Ring of integers modulo 6 | ValueError ValueError ValueError ValueError ValueError ValueError
+2*d + 1 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+2*d + 1 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+5 | d | 5 in Ring of integers modulo 6 | 5 in Ring of integers modulo 6 5 in Ring of integers modulo 6 1 in Ring of integers modulo 6 1 in Ring of integers modulo 6 5 in Ring of integers modulo 6 TypeError
+5 | 2*d^2 | 5 in Ring of integers modulo 6 | ValueError ValueError ValueError ValueError ValueError ValueError
+5 | d^2 + 1 | 5 in Ring of integers modulo 6 | 5 in Ring of integers modulo 6 5 in Ring of integers modulo 6 1 in Ring of integers modulo 6 1 in Ring of integers modulo 6 5 in Ring of integers modulo 6 TypeError
+5 | 5 | 5 in Ring of integers modulo 6 | 0 in Ring of integers modulo 6 0 in Ring of integers modulo 6 0 in Ring of integers modulo 6 1 in Ring of integers modulo 6 0 in Ring of integers modulo 6 TypeError
+5 | 2 | 5 in Ring of integers modulo 6 | ValueError ValueError ValueError ValueError ValueError ValueError
+5 | 0 | 5 in Ring of integers modulo 6 | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+5 | 0 | 5 in Ring of integers modulo 6 | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+# Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t | t | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+t | t^2 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+t | t^2 - a | 1/2*a*t in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 1/2*a*t in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1/2*a*t in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1/2*a in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? a*t in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+t | 2 | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+t | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+t | 3 | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+t | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+a*t + 1 | t | 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+a*t + 1 | t^2 | -a*t + 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | -a*t + 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? -a*t + 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? -2*a*t + 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 3*a*t + 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+a*t + 1 | t^2 - a | (1/7*a + 4/7)*t - 2/7*a - 1/7 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | (1/7*a + 4/7)*t - 2/7*a - 1/7 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? (1/7*a + 4/7)*t - 2/7*a - 1/7 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? (-18/49*a - 16/49)*t + 22/49*a + 25/49 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? (3*a + 4)*t + 6*a + 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+a*t + 1 | 2 | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+a*t + 1 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+a*t + 1 | 3 | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+a*t + 1 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+a | t | 1/2*a in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 1/2*a in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1/2*a in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1/2 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 2*a in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+a | t^2 | 1/2*a in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 1/2*a in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1/2*a in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1/2 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 2*a in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+a | t^2 - a | 1/2*a in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 1/2*a in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1/2*a in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1/2 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 2*a in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+a | 2 | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+a | 0 | 1/2*a in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+a | 3 | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+a | 0 | 1/2*a in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+0 | t | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+0 | t^2 | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+0 | t^2 - a | ArithmeticError | ArithmeticError ArithmeticError ArithmeticError 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+0 | 2 | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+0 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+0 | 3 | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? TypeError
+0 | 0 | ArithmeticError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+# Univariate Polynomial Ring in u over Algebraic Real Field
+u | u | ValueError | ValueError ValueError ValueError 1 in Algebraic Real Field 0 in Algebraic Real Field TypeError
+u | u^2 + 1 | -u in Algebraic Real Field | -u in Algebraic Real Field -u in Algebraic Real Field -1 in Algebraic Real Field 1 in Algebraic Real Field -u in Algebraic Real Field TypeError
+u | u^2 + 1/2 | -2*u in Algebraic Real Field | -2*u in Algebraic Real Field -2*u in Algebraic Real Field -2 in Algebraic Real Field 1 in Algebraic Real Field -1/2*u in Algebraic Real Field TypeError
+u | u^2 + I | I*u in Algebraic Field | I*u in Algebraic Field I*u in Algebraic Field I in Algebraic Field 1 in Algebraic Field -I*u in Algebraic Field TypeError
+u | u^2 + 1 | -u in Algebraic Field | -u in Algebraic Field -u in Algebraic Field -1 in Algebraic Field 1 in Algebraic Field -u in Algebraic Field TypeError
+u | 0 | ValueError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+u | 2 | 0 in Algebraic Real Field | 0 in Algebraic Real Field 0 in Algebraic Real Field 0 in Algebraic Real Field 1 in Algebraic Real Field 0 in Algebraic Real Field TypeError
+u + 1 | u | 1 in Algebraic Real Field | 1 in Algebraic Real Field 1 in Algebraic Real Field 1 in Algebraic Real Field 1 in Algebraic Real Field 1 in Algebraic Real Field TypeError
+u + 1 | u^2 + 1 | -1/2*u + 1/2 in Algebraic Real Field | -1/2*u + 1/2 in Algebraic Real Field -1/2*u + 1/2 in Algebraic Real Field -1/2*u in Algebraic Real Field 1 in Algebraic Real Field 2*u - 2 in Algebraic Real Field TypeError
+u + 1 | u^2 + 1/2 | -2/3*u + 2/3 in Algebraic Real Field | -2/3*u + 2/3 in Algebraic Real Field -2/3*u + 2/3 in Algebraic Real Field -8/9*u + 2/9 in Algebraic Real Field 1 in Algebraic Real Field 5/2*u - 1/2 in Algebraic Real Field TypeError
+u + 1 | u^2 + I | (1/2*I - 1/2)*u - 1/2*I + 1/2 in Algebraic Field | (1/2*I - 1/2)*u - 1/2*I + 1/2 in Algebraic Field (1/2*I - 1/2)*u - 1/2*I + 1/2 in Algebraic Field I*u - 1/2*I - 1/2 in Algebraic Field 1 in Algebraic Field (-I + 3)*u - 3*I + 1 in Algebraic Field TypeError
+u + 1 | u^2 + 1 | -1/2*u + 1/2 in Algebraic Field | -1/2*u + 1/2 in Algebraic Field -1/2*u + 1/2 in Algebraic Field -1/2*u in Algebraic Field 1 in Algebraic Field 2*u - 2 in Algebraic Field TypeError
+u + 1 | 0 | ValueError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+u + 1 | 2 | 0 in Algebraic Real Field | 0 in Algebraic Real Field 0 in Algebraic Real Field 0 in Algebraic Real Field 1 in Algebraic Real Field 0 in Algebraic Real Field TypeError
+0 | u | ValueError | ValueError ValueError ValueError 1 in Algebraic Real Field 0 in Algebraic Real Field TypeError
+0 | u^2 + 1 | ValueError | ValueError ValueError ValueError 1 in Algebraic Real Field 0 in Algebraic Real Field TypeError
+0 | u^2 + 1/2 | ValueError | ValueError ValueError ValueError 1 in Algebraic Real Field 0 in Algebraic Real Field TypeError
+0 | u^2 + I | ValueError | ValueError ValueError ValueError 1 in Algebraic Field 0 in Algebraic Field TypeError
+0 | u^2 + 1 | ValueError | ValueError ValueError ValueError 1 in Algebraic Field 0 in Algebraic Field TypeError
+0 | 0 | ValueError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+0 | 2 | 0 in Algebraic Real Field | 0 in Algebraic Real Field 0 in Algebraic Real Field 0 in Algebraic Real Field 1 in Algebraic Real Field 0 in Algebraic Real Field TypeError
+# Univariate Polynomial Ring in u over Algebraic Field
+u | u | ValueError | ValueError ValueError ValueError 1 in Algebraic Field 0 in Algebraic Field TypeError
+u | u^2 + 1 | -u in Algebraic Field | -u in Algebraic Field -u in Algebraic Field -1 in Algebraic Field 1 in Algebraic Field -u in Algebraic Field TypeError
+u | u^2 + 1/2 | -2*u in Algebraic Field | -2*u in Algebraic Field -2*u in Algebraic Field -2 in Algebraic Field 1 in Algebraic Field -1/2*u in Algebraic Field TypeError
+u | u^2 + I | I*u in Algebraic Field | I*u in Algebraic Field I*u in Algebraic Field I in Algebraic Field 1 in Algebraic Field -I*u in Algebraic Field TypeError
+u | 0 | ValueError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+u + I | u | -I in Algebraic Field | -I in Algebraic Field -I in Algebraic Field -1 in Algebraic Field 1 in Algebraic Field -I in Algebraic Field TypeError
+u + I | u^2 + 1 | ValueError | ValueError ValueError ValueError 1 in Algebraic Field -4*u - 4*I in Algebraic Field TypeError
+u + I | u^2 + 1/2 | 2*u - 2*I in Algebraic Field | 2*u - 2*I in Algebraic Field 2*u - 2*I in Algebraic Field -8*I*u - 6 in Algebraic Field 1 in Algebraic Field -7/2*u - 5/2*I in Algebraic Field TypeError
+u + I | u^2 + I | (1/2*I + 1/2)*u - 1/2*I + 1/2 in Algebraic Field | (1/2*I + 1/2)*u - 1/2*I + 1/2 in Algebraic Field (1/2*I + 1/2)*u - 1/2*I + 1/2 in Algebraic Field u - 1/2*I + 1/2 in Algebraic Field 1 in Algebraic Field (-I - 3)*u - I + 3 in Algebraic Field TypeError
+u + I | 0 | ValueError | ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+# Univariate Polynomial Ring in u over Rational Field
+u | u^2 + 1/2 | -2*u in Rational Field | -2*u in Rational Field -2*u in Rational Field -2 in Rational Field 1 in Rational Field -1/2*u in Rational Field TypeError
+u | u^2 + 1 | -u in Rational Field | -u in Algebraic Field -u in Algebraic Field -1 in Algebraic Field 1 in Algebraic Field -u in Algebraic Field TypeError
+u + 1 | u^2 + 1/2 | -2/3*u + 2/3 in Rational Field | -2/3*u + 2/3 in Rational Field -2/3*u + 2/3 in Rational Field -8/9*u + 2/9 in Rational Field 1 in Rational Field 5/2*u - 1/2 in Rational Field TypeError
+u + 1 | u^2 + 1 | -1/2*u + 1/2 in Rational Field | -1/2*u + 1/2 in Algebraic Field -1/2*u + 1/2 in Algebraic Field -1/2*u in Algebraic Field 1 in Algebraic Field 2*u - 2 in Algebraic Field TypeError
+# an integer to a power modulo a polynomial, and other exponents
+['1/3 in Rational Field', '1 in Rational Field', '9 in Rational Field']
+['ArithmeticError', '1 in Integer Ring', '9 in Integer Ring']
+['5 in Finite Field of size 7', '1 in Finite Field of size 7', '2 in Finite Field of size 7']
+['1/3 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?', '1 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?', '9 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?']
+['1/3 in Algebraic Real Field', '1 in Algebraic Real Field', '9 in Algebraic Real Field']
+['g in Finite Field of size 7', '6 in Finite Field of size 7', '6 in Finite Field of size 7', 'g in Finite Field of size 7', 'TypeError', 'TypeError', '1 in Finite Field of size 7']
+# the modulus is converted into the ring of the polynomial
+6*g in Finite Field of size 7
+-x in Rational Field
+-x in Rational Field
+-1/2*a*t in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0 in Rational Field
+TypeError
+TypeError
+TypeError
+-x in Integer Ring
+TypeError
+-x in Rational Field
+TypeError
+TypeError
+0 in Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+TypeError

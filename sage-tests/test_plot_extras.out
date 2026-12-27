@@ -1,0 +1,123 @@
+ellipse (Graphics object consisting of 1 graphics primitive, Ellipse centered at (0.0, 1.0) with radii (3.0, 2.0) and angle 0.0, 1.0, (-3.0, 3.0, -1.0, 3.0))
+rotated (Graphics object consisting of 1 graphics primitive, Ellipse centered at (1.0, 2.0) with radii (3.0, 1.0) and angle 0.7853981633974483, 1.0, (-1.236068, 3.236068, -0.236068, 4.236068))
+3D ellipse NotImplementedError plotting ellipse in 3D is not implemented
+3D arc NotImplementedError
+bad ellipse ValueError both radii must be positive
+arc (Graphics object consisting of 1 graphics primitive, Arc with center (1.0,1.0) radii (2.0,2.0) angle 0.0 inside the sector (0.0,1.5707963267948966), 1.0, (1.0, 3.0, 1.0, 3.0))
+ellipse arc (Graphics object consisting of 1 graphics primitive, Arc with center (0.0,0.0) radii (3.0,2.0) angle 1.5707963267948966 inside the sector (1.5707963267948966,3.141592653589793), 1.0, (-2.0, 0.0, -3.0, 0.0))
+sector extent (1.414214, 2.0, 0.0, 0.707107)
+bad radius ValueError the radii must be positive real numbers
+bad sector ValueError the sector must consist of two angles
+bins (Graphics object consisting of 1 graphics primitive, Histogram defined by a data list of size 6, 'automatic', (1.0, 8.0, 0.0, 3.0))
+edges (Graphics object consisting of 1 graphics primitive, Histogram defined by a data list of size 6, 'automatic', (1.0, 8.0, 0.0, 2.0))
+density (1.0, 8.0, 0.0, 0.285714)
+groups Histogram defined by 2 data lists
+group bounds (0.0, 5.0, 0.0, 2.0)
+cumulative (1.0, 8.0, 0.0, 3.0)
+scatter (Graphics object consisting of 1 graphics primitive, Scatter plot graphics primitive on 3 data points, 'automatic', (1.0, 4.0, 3.0, 7.0))
+scatter empty Graphics object consisting of 0 graphics primitives
+marker 36
+step (Graphics object consisting of 1 graphics primitive, [([0.0, 1.0, 1.0, 2.0, 2.0], [1.0, 1.0, 3.0, 3.0, 2.0])])
+gaps (Graphics object consisting of 2 graphics primitives, [([0.0, 1.0], [1.0, 1.0]), ([1.0, 2.0], [3.0, 3.0])])
+short (Graphics object consisting of 0 graphics primitives, Graphics object consisting of 0 graphics primitives)
+list y (Graphics object consisting of 1 graphics primitive, 'semilogy', 10, Point set defined by 4 point(s), [0.0, 1.0, 2.0, 3.0])
+list x (Graphics object consisting of 1 graphics primitive, 'semilogx', 10, Line defined by 2 points, [1.0, 10.0])
+list xy (Graphics object consisting of 1 graphics primitive, 'loglog', 2, Point set defined by 2 point(s), [1.0, 2.0])
+xy (Graphics object consisting of 1 graphics primitive, 'loglog', 10, Line defined by 3 points, [1.0, 3.16228, 10.0])
+x (Graphics object consisting of 1 graphics primitive, 'semilogx', 10, Line defined by 3 points, [1.0, 10.0, 100.0])
+y (Graphics object consisting of 1 graphics primitive, 'semilogy', 10, Line defined by 3 points, [0.0, 2.0, 4.0])
+domain ValueError
+bars (Graphics object consisting of 1 graphics primitive, BarChart defined by a 4 datalist, 'automatic', (0.0, 4.0, 0.0, 3.0))
+disk (Graphics object consisting of 1 graphics primitive, Disk defined by (0.0,1.0) with r=2.0 spanning (0.0, 1.5707963267948966) radians, 1.0, (-2.0, 2.0, -1.0, 3.0))
+point edge red
+faceted True
+label Text 'hi' at the point (1.0,2.0)
+axis label True
+polygon 4
+fill [Polygon defined by 3 points, Line defined by 3 points]
+fill edge 0
+region [ContourPlot defined by a 9 x 11 data grid]
+border [ContourPlot defined by a 100 x 100 data grid, ContourPlot defined by a 100 x 100 data grid]
+implicit levels [ContourPlot defined by a 13 x 17 data grid]
+implicit fill [ContourPlot defined by a 15 x 15 data grid, ContourPlot defined by a 15 x 15 data grid]
+implicit curves [ContourPlot defined by a 15 x 15 data grid]
+equations TypeError unable to convert [x == 1, y == 1] to a symbolic expression
+integer contours 2
+zero border 1
+style alone TypeError 'None' must be a Color, list, tuple, or string
+zero line 0
+array bars (Graphics object consisting of 1 graphics primitive, BarChart defined by a 3 datalist, 'automatic', (0.0, 3.0, 1.0, 3.0))
+tuple bars TypeError can only concatenate tuple (not "list") to tuple
+equal arc (-2.0, 2.0, -1.0, 1.0)
+equal disk (-1.0, 1.0, -1.0, 1.0)
+signed disk (-2.0, 2.0, -2.0, 2.0)
+signed weights (1.0, 3.0, -5.0, 1.0)
+negative groups (-5.0, 0.0, 0.0, 1.0)
+group weights (0.0, 4.0, 0.0, 2.0)
+weight matrix ValueError weights should have the same shape as a.
+weight save ValueError weights should have the same shape as x
+aligned range (0.0, 5.0, 0.0, 2.0)
+bar options Histogram defined by a data list of size 3
+cumulative range (1.0, 3.0, 0.0, 2.0)
+ragged groups ValueError setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+ragged scatter ValueError setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+marker styles (['red', 'blue'], [10, 20])
+bad sizes ValueError s must be a scalar, or float array-like with the same size as x and y
+negative semilogy True
+negative loglog True
+negative list True
+narrow log True
+paired bases (Graphics object consisting of 1 graphics primitive, 'loglog', [2, 3], Point set defined by 3 point(s), [5.0, 6.0, 7.0])
+tuple scale automatic
+invalid ticks ValueError The base of the logarithm must be greater than 1
+empty log None
+plot scale TypeError sage.plot.plot.plot() got multiple values for keyword argument 'scale'
+list scale TypeError sage.plot.plot.list_plot() got multiple values for keyword argument 'scale'
+implicit cmap ['red']
+hue [(1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 0.0)]
+arc style (2, 'green')
+step style (2, 'red')
+bad scale tuple ValueError If the input is a tuple, it must be of the form (scale, base) or (scale, basex, basey)
+level endpoints True
+one group True
+tangent grids [ContourPlot defined by a 40 x 40 data grid, ContourPlot defined by a 80 x 80 data grid, ContourPlot defined by a 10 x 10 data grid]
+missed level ContourPlot defined by a 10 x 10 data grid
+explicit color [['red'], ['red']]
+gray levels True
+explicit log range True
+joined log data [([0.0, 1.0, 2.0], [1.0, -1.0, 2.0])]
+zero lower limit True
+negative upper limit True
+log histogram True
+cumulative log True
+constant groups (0.0, 5.5, 0.0, 2.0)
+constant negatives (-4.5, 0.0, 0.0, 2.0)
+fixed group edges (0.0, 5.0, 0.0, 2.0)
+histogram colors True
+single color True
+color count ValueError
+empty histogram (1, 'IndexError')
+empty group (0.0, 1.0, -1.0, 1.0)
+bar limits (0.0, 2.0, 2.0, 4.0)
+constant bars (0.0, 2.0, 1.0, 3.0)
+scatter shapes [True, True, True]
+bad face ((1.0, 2.0, 1.0, 2.0), 'ValueError')
+bad marker ((1.0, 2.0, 1.0, 2.0), 'ValueError')
+primitive bounds [(-2.0, 2.0, -1.0, 1.0), (1.414214, 2.0, 0.0, 0.707107), (1.0, 3.0, 0.0, 2.0), (1.0, 1.0, 2.0, 3.0), (-1.0, 1.0, -1.0, 1.0), (0.0, 2.0, 2.0, 2.0)]
+shape widths [2, 2]
+step widths ([(1, 2), (1, 2)], 'TypeError')
+polar widths [2, 2]
+group palette (True, True)
+legend widths [(2, 1), (2, 1), (2, 1)]
+shallow quadratic (ContourPlot defined by a 10 x 10 data grid, True, (-1, 0), ['white', 'blue'], True)
+shallow quartic (ContourPlot defined by a 150 x 150 data grid, True, (-1, 0), ['white', 'blue'], True)
+shallow positive (ContourPlot defined by a 10 x 11 data grid, True, (-1, 0), ['white', 'red'], True)
+null implicit color ([None], 'TypeError')
+log density ticks True
+log minor ticks True
+binary margins True
+log baseline True
+translucent bars True
+group outlines True
+matching edges True
+null square face True

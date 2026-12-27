@@ -124,20 +124,28 @@ for (const item of prs) {
   if (!Array.isArray(pr.labels) || !pr.labels.every((l) => typeof (typeof l === "string" ? l : l?.name) === "string")) { console.error(`#${n}: its labels aren't a list, no note written`); process.exitCode = 1; continue; }
   if (!pr.merged_at) { console.error(`#${n}: not merged, skipped`); continue; }
   if (noNote(pr)) { console.error(`#${n}: labelled ${NO_NOTE}, no note`); continue; }
-  const usage = {};
+  // (the labels read now, before the text goes to a model and again before its note is written: one can have been set since
+  // the file was made, or while the model wrote.  Labels that can't be read are a label that may be there)
+  const open = () => {
+    let now = null;
+    try { now = gh(`repos/${repo}/issues/${n}`).labels; } catch {}
+    if (!Array.isArray(now) || !now.every((l) => typeof l?.name === "string")) { console.error(`#${n}: its labels couldn't be read again, no note written`); process.exitCode = 1; return false; }
+    if (noNote({ labels: now })) { console.error(`#${n}: labelled ${NO_NOTE} now, no note`); return false; }
+    return true;
+  };
+  const usage = {}, askModel = askWith(usage);
+  // (before every run of the model, a second try's too)
+  let shut = false;
+  const ask = (text) => { if (shut || !open()) { shut = true; throw new Error("not to be described"); } return askModel(text); };
   const t0 = Date.now();
-  const { note, source, refused, runFailed } = await makeNote(pr, askWith(usage), extra);
+  const { note, source, refused, runFailed } = await makeNote(pr, ask, extra);
+  if (shut) continue;
   if (runFailed) process.exitCode = 1;
   // (a model that couldn't be run says nothing about the change: no row, so the page says its description is coming and a
   // later run writes it, never "Internal change" for a whole batch because a sign-in had expired)
   if (runFailed && source !== "model") { console.error(`#${n}: the model run failed, no note written`); continue; }
   if (!note) { console.error(`#${n}: no note the gate allows, none written`); process.exitCode = 1; continue; }
-  // (the label once more, read now: it can have been set since the file was made, or while the model wrote.  Labels that
-  // can't be read are a label that may be there)
-  let now = null;
-  try { now = gh(`repos/${repo}/issues/${n}`).labels; } catch {}
-  if (!Array.isArray(now)) { console.error(`#${n}: its labels couldn't be read again, no note written`); process.exitCode = 1; continue; }
-  if (noNote({ labels: now })) { console.error(`#${n}: labelled ${NO_NOTE} now, no note`); continue; }
+  if (!open()) continue;
   const row = { pr: n, merged_at: pr.merged_at, merge_sha: pr.merge_sha, ...note, source, generator: source === "model" ? `${runner}${model ? ":" + model : ""}` : source, usage, seconds: Math.round((Date.now() - t0) / 1000), refused };
   const line = JSON.stringify(row);
   if (out) appendFileSync(out, line + "\n");

@@ -1,0 +1,190 @@
+// ci: web-artifacts.2 order=33 runner=bun chrome
+// The whiteboards in the Activity window (page/open-things.ts, activity/view.ts), in headless Chromium against the
+// assembled host: in Files and beside a chat, shown where they are; a few of many until asked for; a notebook and a
+// whiteboard's code in another tab of this browser, running or idle, stopped from here. And the day's wakes, pressed to
+// change how many. (Notebooks there: test-agents-notebook-behind.mjs)
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-open-things.mjs
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startServe } from "../test-port.mjs";
+import { startHost } from "../../host/src/main.ts";
+import { newDevice, pairedClient } from "../../host/test/client.mjs";
+import { browser } from "./a14-cases.mjs";
+
+const here = import.meta.dirname, JS = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => {
+  checks++;
+  if (!cond) fails++;
+  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JS(detail)?.slice(0, 900) : ""}`);
+};
+const home = mkdtempSync(join(tmpdir(), "sb-openthings-")), STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
+process.env.STUB_LOG = join(home, "stub.log");
+let server, B, H, code = 1;
+try {
+  const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+  const origin = `http://127.0.0.1:${port}`;
+  H = startHost({ dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, port: 0, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+  // (another of the person's browsers)
+  const { client: C } = await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: H.pairingLink().code });
+  B = await browser();
+  const P = await B.tab(), exceptions = [];
+  const page = (P) => {
+    const seen = async (expr, ms = 10_000) => { const t = Date.now(); for (;;) { if (await P.ev(expr).catch(() => false)) return true; if (Date.now() - t > ms) return false; await sleep(50); } };
+    const body = () => P.ev(`document.querySelector("dialog.win .win-body")?.innerText ?? ""`);
+    const row = (re) => `[...document.querySelectorAll("dialog.win .act-run")].find((r) => ${re}.test(r.innerText))`;
+    const press = async (expr, ms = 10_000) => { if (!(await seen(`!!(${expr}) && !(${expr}).disabled`, ms))) return false; return P.ev(`((${expr}).click(), true)`); };
+    return {
+      seen, body, row, press,
+      act: async () => { await press(`document.querySelector("#activity-btn")`); return seen(`!!document.querySelector("dialog.win[open]")`); },
+      shut: async () => { await press(`document.querySelector('dialog.win [data-key="close"]')`); await seen(`!document.querySelector("dialog.win")`); },
+      has: (re, ms) => seen(`${re}.test(document.querySelector("dialog.win .win-body")?.innerText ?? "")`, ms),
+      in: (r, t) => press(`[...(${row(r)}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JS(t)})`),
+      buttons: (r) => P.ev(`[...(${row(r)}?.querySelectorAll("button") ?? [])].map((b) => b.textContent)`),
+    };
+  };
+  const W = page(P);
+  await P.navigate(`${origin}/agents/`);
+  await P.ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
+  await P.navigate(`${origin}/agents/?speed=20#${H.transport.pairing().query}`);
+  await P.until(`!!document.querySelector("dialog[open] .sb-yes")`);
+  await P.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
+  await P.until(`!!document.querySelector("#threads .thost .conn")?.classList.contains("on")`);
+  await P.ev(`(window.addEventListener("error", (e) => (window.__errors ??= []).push(String(e.message))), document.querySelector("dialog[open]")?.close(), true)`);
+
+  await W.act();
+  ok("OT-none", await W.has(/wakes used/) && !/Notebooks|Whiteboards/.test(await W.body()), "nothing open: no heading for it", await W.body());
+
+  // ---- whiteboards: in Files, and beside a chat
+  await W.shut();
+  await W.press(`document.querySelector("#brand")`);
+  await W.press(`[...document.querySelectorAll("#home [data-home=board]")][0]`);
+  ok("OT-made", await W.seen(`!!document.querySelector("#artifacts .board-frame")`, 20_000), "(a whiteboard made in Files)");
+  await W.press(`[...document.querySelectorAll("#threads [data-thread]")][0]`);
+  await W.seen(`!document.body.classList.contains("file-main")`);
+  await W.act();
+  ok("OT-board", await W.has(/Whiteboards\s+Untitled board\s+in Files/) && JS(await W.buttons(/Untitled board/)) === JS(["Open"]), "a whiteboard open in Files is listed, by its name", await W.body());
+  await W.in(/Untitled board/, "Open");
+  ok("OT-board-open", await W.seen(`document.body.classList.contains("file-main") && !!document.querySelector("#artifacts .board-frame")?.offsetParent`), "Open shows it there");
+  // (its tab closed)
+  await W.press(`document.querySelector("#artifacts [data-close]")`);
+  await W.seen(`!document.querySelector("#artifacts .board-frame")`);
+  await W.act();
+  ok("OT-board-closed", await W.has(/wakes used/) && !/Whiteboards/.test(await W.body()), "closed: not listed", await W.body());
+  await W.shut();
+  // (beside a chat of this browser's: ten of them, kept)
+  await P.ev(`(document.querySelector("#new").click(), true)`);
+  if (await W.seen(`!!document.querySelector(".new-menu")`, 1500)) await W.press(`[...document.querySelectorAll(".new-menu button")].find((b) => /^In this browser/.test(b.innerText))`);
+  await W.seen(`!document.body.classList.contains("file-main") && !!document.querySelector("#editor .mb")`);
+  const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`, N = 10;
+  const board = (n) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.place === "browser" && r.dataset.path === "/b${n}.board.json")`;
+  for (let n = 0; n < N; n++) await P.ev(`${REG}.create("/b${n}.board.json", new TextEncoder().encode(${JS(JS({ format: "sagebrush-board", version: 1, title: `B${n}`, nodes: [], edges: [] }))})).then(() => true)`);
+  for (let n = 0; n < N; n++) {
+    await W.seen(`!!${board(n)}`);
+    await P.ev(`(() => { const r = ${board(n)}; r.scrollIntoView({ block: "center" }); for (const [t, detail] of [["click", 1], ["click", 2], ["dblclick", 2]]) r.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, detail })); return true; })()`);
+    await W.seen(`document.querySelectorAll("#artifacts [data-tab]").length === ${n + 1}`);
+  }
+  const there = await P.ev(`new URLSearchParams(location.search).get("chat")`);
+  await W.press(`document.querySelector("#brand")`);
+  await W.seen(`document.body.classList.contains("file-main")`);
+  await W.act();
+  const count = `document.querySelectorAll("dialog.win .act-whiteboards .act-run").length`;
+  ok("OT-many", await W.has(/b0\s+beside “/) && (await P.ev(count)) === 5, "whiteboards beside a chat that isn't shown: which chat, and a few of many", await W.body());
+  await W.press(`[...document.querySelectorAll("dialog.win .act-whiteboards button")].find((b) => b.textContent === "5 more")`);
+  ok("OT-more", await W.seen(`${count} === ${N}`), "…the others when they're asked for", await W.body());
+  await W.in(/^b1\s/, "Open");
+  ok("OT-beside", await W.seen(`!document.body.classList.contains("file-main") && new URLSearchParams(location.search).get("chat") === ${JS(there)} && /b1/.test(document.querySelector("#artifacts [data-tab].on, #artifacts [data-tab][aria-selected=true]")?.textContent ?? "")`), "Open shows it beside its chat", await P.ev(`[location.search, document.querySelector("#artifacts .pane-head")?.innerHTML.slice(0, 500)]`));
+
+  await W.press(`[...document.querySelectorAll("#artifacts [data-close]")].find((b) => /b1\\b/.test(b.getAttribute("aria-label")))`);
+  await W.seen(`document.querySelectorAll("#artifacts [data-tab]").length === ${N - 1}`);
+  await W.act();
+  if (await P.ev(`${count} < 6`)) await W.press(`[...document.querySelectorAll("dialog.win .act-whiteboards button")].find((b) => / more$/.test(b.textContent))`);
+  ok("OT-beside-closed", await W.seen(`${count} === ${N - 1}`) && !/\bb1\s/.test(await W.body()), "its tab closed there: not listed", [await P.ev(`[...document.querySelectorAll("#artifacts [data-tab]")].map((t) => t.textContent).join()`), await W.body()]);
+  await W.shut();
+
+  // ---- this browser's other tabs: a notebook of its own page, its interpreter kept; and a whiteboard's code
+  const P2 = await B.tab(), W2 = page(P2);
+  await P2.navigate(`${origin}/agents/?speed=20`);
+  await P2.until(`!!document.querySelector("#threads .thost .conn")?.classList.contains("on")`);
+  const P3 = await B.tab(), W3 = page(P3), ELSE = /in another tab/;
+  await P3.send("Page.navigate", { url: `${origin}/` }); // (the notebook page, not the Agents page)
+  await W3.seen(`!!window.sagebrush?.kernel?.ready && sagebrush.notebook.cells().length > 0`, 60_000);
+  // (a code cell of it given `code` and run; what a cell wrote)
+  const cell = (code, i = 1) => P3.ev(`(() => { const nb = sagebrush.notebook, c = nb.cells().filter((c) => c.type === "code")[${i}]; c.ta.value = ${JS(code)}; c.ta.dispatchEvent(new Event("input", { bubbles: true })); void nb.run(c); return true; })()`);
+  const wrote = (re, ms = 20_000) => W3.seen(`${re}.test(document.querySelector("#cells").innerText)`, ms);
+  await P.send("Page.bringToFront");
+  await W.act();
+  await sleep(700); // (asked, and the time an answer has)
+  ok("OT-tab-none", await W.has(/wakes used/) && !ELSE.test(await W.body()), "another tab's notebook that nothing ran in: not listed", await W.body());
+  await cell("kept = 41\nprint('ran', kept)", 0); await wrote(/ran 41/);
+  ok("OT-tab-idle", await W.has(/Notebooks[^]*Idle in another tab/) && JS(await W.buttons(ELSE)) === JS(["Restart"]), "one whose interpreter something ran in is, idle, with Restart", await W.body());
+  await cell("while True: pass");
+  ok("OT-tab-runs", await W.has(/Running in another tab/) && JS(await W.buttons(ELSE)) === JS(["Stop"]), "…running, with Stop", await W.body());
+  await W.in(ELSE, "Stop");
+  await wrote(/KeyboardInterrupt/);
+  ok("OT-tab-stop", await W.has(/Idle in another tab/), "Stop stops the cell there", [await W.body(), await P3.ev(`document.querySelector("#cells").innerText`)]);
+  await cell("print('still', kept + 1)");
+  ok("OT-tab-kept", await wrote(/still 42/), "…and its variables stay", await P3.ev(`document.querySelector("#cells").innerText`));
+  // (the cell ends as Stop is pressed: the button said Stop, so nothing else is ended)
+  await cell("while True: pass"); await W.has(/Running in another tab/);
+  await P3.ev(`(sagebrush.notebook.interrupt(), true)`);
+  await P3.until(`!document.querySelector("#cells .running, #cells .queued")`);
+  await W.in(ELSE, "Stop");
+  await W.has(/Idle in another tab/);
+  await cell("print('again', kept + 2)");
+  ok("OT-tab-late", await wrote(/again 43/), "Stop pressed as the cell has just ended: the variables stay", await P3.ev(`document.querySelector("#cells").innerText`));
+  await W.has(/Idle in another tab/);
+  await W.in(ELSE, "Restart");
+  ok("OT-tab-end", await W.seen(`!${W.row(ELSE)}`), "Restart: afresh, and not listed any more", await W.body());
+  await cell("print('kept' in globals())");
+  ok("OT-tab-gone", await wrote(/False/), "…its variables gone", await P3.ev(`document.querySelector("#cells").innerText`));
+  await P3.send("Page.navigate", { url: "about:blank" });
+  await W.shut();
+  // (a whiteboard's, in Files here: said on its own row, once; and to the other tab)
+  await P.ev(`${REG}.create("/loop.board.json", new TextEncoder().encode(${JS(JS({ format: "sagebrush-board", version: 1, title: "Loop", nodes: [{ id: "c", kind: "code", x: 0, y: 0, w: 300, h: 100, code: "print('on')\nwhile True: pass" }], edges: [] }))})).then(() => true)`);
+  await W.press(`document.querySelector("#brand")`);
+  const loop = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.place === "browser" && r.dataset.path === "/loop.board.json")`;
+  await W.seen(`!!${loop}`);
+  await P.ev(`(() => { const r = ${loop}; r.scrollIntoView({ block: "center" }); r.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })); return true; })()`);
+  await W.seen(`document.querySelector("#artifacts .board-frame")?.contentWindow?.sagebrushBoard?.kernel() === "running"`, 40_000);
+  await W.act();
+  ok("OT-board-runs", await W.has(/loop\s+Running in Files/) && JS(await W.buttons(/^loop/)) === JS(["Open", "Stop"]) && !ELSE.test(await W.body()), "a whiteboard whose code runs says so, on one row, with Stop", await W.body());
+  await P2.send("Page.bringToFront");
+  await W2.act();
+  ok("OT-board-tab", await W2.has(/loop\s+Running in another tab/) && JS(await W2.buttons(ELSE)) === JS(["Stop"]), "…and in another tab's Activity", await W2.body());
+  await W2.in(ELSE, "Stop");
+  ok("OT-board-stop", await W2.has(/loop\s+Idle in another tab/) && JS(await W2.buttons(ELSE)) === "[]", "stopped from there", await W2.body());
+  await W2.shut();
+  await P.send("Page.bringToFront");
+  ok("OT-board-idle", await W.has(/loop\s+Idle in Files/), "…and it says so here", await W.body());
+  await W.shut();
+
+  // ---- the wakes: the words are the way to the number
+  await W.act();
+  const wakes = `document.querySelector("dialog.win .act-wakes")`;
+  ok("OT-wakes", await W.seen(`/^0 of 2,000 wakes used in 24 hours$/.test(${wakes}?.textContent ?? "")`), "2,000 a day until the person says otherwise", await P.ev(`${wakes}?.outerHTML`));
+  await C.call("sensor.budget", { raise: true });
+  await W.seen(`/of 3,000/.test(${wakes}?.textContent)`, 70_000);
+  await W.press(wakes);
+  const box = `document.querySelector("dialog.win .act-daily input")`;
+  ok("OT-wakes-box", await W.seen(`document.activeElement === ${box} && ${box}.value === "2000"`), "pressed: the number a day, what was allowed for 24 hours not in it", await P.ev(`${box}?.value`));
+  await P.send("Input.insertText", { text: "60000" });
+  await W.press(`[...document.querySelectorAll("dialog.win .act-daily button")].find((b) => b.textContent === "Set")`);
+  ok("OT-wakes-set", await W.seen(`/of 61,000 wakes/.test(${wakes}?.textContent)`) && (await C.call("sensor.list", {})).result.budget.daily === 60_000, "as many as the person likes", await P.ev(`${wakes}?.textContent`));
+  await W.press(wakes); await W.seen(`!!${box}`); await W.press(wakes);
+  ok("OT-wakes-again", await W.seen(`!${box}`), "pressed again: put away");
+  exceptions.push(...(await P.ev(`window.__errors ?? []`)));
+  ok("OT-errors", exceptions.length === 0, "no page errors", exceptions);
+  C.close();
+  code = fails ? 1 : 0;
+} catch (e) { fails++; console.log(`FAIL (stopped): ${e?.stack ?? e}`); }
+finally {
+  try { H?.stop(); } catch {}
+  await B?.close();
+  server?.kill("SIGKILL");
+  rmSync(home, { recursive: true, force: true });
+}
+console.log(fails ? `${checks - fails}/${checks} passed` : `${checks}/${checks} passed, all passed`);
+process.exit(code);

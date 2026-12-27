@@ -103,6 +103,7 @@ export const CLOUD_WORD_AS_DATA = [
   { path: "web/workspace/test-doc-sync.mjs", text: 'process.env.SERVER === "cloud"' },
   { path: "web/workspace/test-doc-sync.mjs", text: 'CLOUD ? "cloud" : "ref"' },
   { path: "web/workspace/test-doc-sync.mjs", text: 'CLOUD ? "cloud" : "reference"' },
+  { path: "web/workspace/test-notebook-new-doc.mjs", text: 'process.env.SERVER === "cloud"' },
   // (an HTTP route's prefix, which the browser's client fetches over the network; no module of web/cloud/ is loaded)
   { path: "web/workspace/cloud-client.ts", text: 'const PREFIX = "/api/cloud/v1/";' },
   // (the same route's prefix in the cloud drive's fault rows: a device's origin answers 410 for that volume's paths;

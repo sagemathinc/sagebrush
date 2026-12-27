@@ -1,0 +1,15 @@
+[1] Finite Field of size 2 True True True
+[0] Finite Field of size 2 True True True
+[1, 0, 1, 1] Finite Field of size 2 True True True
+[0] Finite Field of size 2 True True True
+[0] Finite Field of size 2 True True True
+[0, 0, 0, 0] Finite Field of size 2 True True True
+[1] Ring of integers modulo 2 True True True
+[0] Ring of integers modulo 2 True True True
+[1, 0, 1, 1] Ring of integers modulo 2 True True True
+[a] Finite Field in a of size 2^2 True True True
+[0] Finite Field in a of size 2^2 True True True
+[a, 0, a, a] Finite Field in a of size 2^2 True True True
+[b] Finite Field in b of size 2^3 True True True
+[0] Finite Field in b of size 2^3 True True True
+[b, 0, b, b] Finite Field in b of size 2^3 True True True

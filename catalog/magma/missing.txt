@@ -14,7 +14,6 @@ CuspidalSubspace
 CyclotomicField
 Decomposition
 Denominator
-Dimension
 DimensionCuspFormsGamma0
 DimensionNewCuspFormsGamma0
 DivisorSigma
@@ -25,10 +24,12 @@ EllipticCurve
 Eltseq
 Exclude
 Format
+FourDescent
 Gamma0
 HeckeOperator
 HeckePolynomial
 HermiteForm
+HyperellipticCurve
 Image
 Include
 Insert
@@ -74,6 +75,7 @@ PrimesInInterval
 qExpansion
 QuadraticField
 Quotrem
+RamificationIndex
 Random
 RationalField
 Rationals

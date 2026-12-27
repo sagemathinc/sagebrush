@@ -1,0 +1,1344 @@
+Graph Nab copy copy copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab copy copy s ['None'] [] ['y']
+Graph Nab copy copy G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab copy copy add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+Graph Nab copy im copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab copy im s ['None'] [] ['y']
+Graph Nab copy im G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab copy im add TypeError
+Graph Nab copy Gm copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab copy Gm s ['None'] [] ['y']
+Graph Nab copy Gm G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab copy Gm add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+Graph Nab copy D copy ['None', 'None', 'b', 'a'] ['None', 'None', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph Nab copy D s ValueError
+Graph Nab copy D G ['None', 'None', 'None', 'None', 'a', 'b', 'a', 'b'] [] ['x', 'y', 'x', 'y']
+Graph Nab copy D add ['None', 'None', 'z', 'a', 'b'] ['None', 'None', 'a', 'b'] ['z', 'x', 'y', 'x', 'y']
+Graph Nab copy rel copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab copy rel s ['None'] [] ['y']
+Graph Nab copy rel G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab copy rel add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+Graph Nab copy dir copy ['None', 'None', 'a', 'b'] ['None', 'None', 'a', 'b'] ['x', 'y', 'x', 'y']
+Graph Nab copy dir s ValueError
+Graph Nab copy dir G ['None', 'None', 'None', 'None', 'b', 'a', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+Graph Nab copy dir add ['None', 'None', 'z', 'b', 'a'] ['None', 'None', 'b', 'a'] ['z', 'y', 'x', 'y', 'x']
+Graph Nab copy dv copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab copy dv s ['None'] [] ['x']
+Graph Nab copy dv G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab copy dv add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+Graph Nab im copy copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab im copy s ['None'] [] ['y']
+Graph Nab im copy G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab im copy add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+Graph Nab im im copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab im im s ['None'] [] ['x']
+Graph Nab im im G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab im im add TypeError
+Graph Nab im Gm copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab im Gm s ['None'] [] ['y']
+Graph Nab im Gm G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab im Gm add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+Graph Nab im D copy ['None', 'None', 'b', 'a'] ['None', 'None', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph Nab im D s ValueError
+Graph Nab im D G ['None', 'None', 'None', 'None', 'a', 'b', 'a', 'b'] [] ['x', 'y', 'x', 'y']
+Graph Nab im D add ['None', 'None', 'z', 'a', 'b'] ['None', 'None', 'a', 'b'] ['z', 'x', 'y', 'x', 'y']
+Graph Nab im rel copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab im rel s ['None'] [] ['x']
+Graph Nab im rel G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab im rel add TypeError
+Graph Nab im dir copy ['None', 'None', 'a', 'b'] ['None', 'None', 'a', 'b'] ['x', 'y', 'x', 'y']
+Graph Nab im dir s ValueError
+Graph Nab im dir G ['None', 'None', 'None', 'None', 'b', 'a', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+Graph Nab im dir add TypeError
+Graph Nab im dv copy TypeError
+Graph Nab im dv s TypeError
+Graph Nab im dv G TypeError
+Graph Nab im dv add TypeError
+Graph Nab G copy copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab G copy s ['None'] [] ['y']
+Graph Nab G copy G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab G copy add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+Graph Nab G im copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab G im s ['None'] [] ['y']
+Graph Nab G im G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab G im add TypeError
+Graph Nab G Gm copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab G Gm s ['None'] [] ['y']
+Graph Nab G Gm G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab G Gm add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+Graph Nab G D copy ['None', 'None', 'b', 'a'] ['None', 'None', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph Nab G D s ValueError
+Graph Nab G D G ['None', 'None', 'None', 'None', 'a', 'b', 'a', 'b'] [] ['x', 'y', 'x', 'y']
+Graph Nab G D add ['None', 'None', 'z', 'a', 'b'] ['None', 'None', 'a', 'b'] ['z', 'x', 'y', 'x', 'y']
+Graph Nab G rel copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab G rel s ['None'] [] ['y']
+Graph Nab G rel G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab G rel add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+Graph Nab G dir copy ['None', 'None', 'a', 'b'] ['None', 'None', 'a', 'b'] ['x', 'y', 'x', 'y']
+Graph Nab G dir s ValueError
+Graph Nab G dir G ['None', 'None', 'None', 'None', 'b', 'a', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+Graph Nab G dir add ['None', 'None', 'z', 'b', 'a'] ['None', 'None', 'b', 'a'] ['z', 'y', 'x', 'y', 'x']
+Graph Nab G dv copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab G dv s ['None'] [] ['x']
+Graph Nab G dv G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab G dv add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+Graph Nab D copy copy ['None', 'None', 'b', 'a'] ['None', 'None', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph Nab D copy s ValueError
+Graph Nab D copy G ['None', 'None', 'None', 'None', 'a', 'b', 'a', 'b'] [] ['x', 'y', 'x', 'y']
+Graph Nab D copy add ['None', 'None', 'z', 'a', 'b'] ['None', 'None', 'a', 'b'] ['z', 'x', 'y', 'x', 'y']
+Graph Nab D im copy ['None', 'None', 'b', 'a'] ['None', 'None', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph Nab D im s ValueError
+Graph Nab D im G ['None', 'None', 'None', 'None', 'a', 'b', 'a', 'b'] [] ['x', 'y', 'x', 'y']
+Graph Nab D im add TypeError
+Graph Nab D Gm copy ['None', 'None', 'None', 'None', 'a', 'b', 'a', 'b'] [] ['x', 'y', 'x', 'y']
+Graph Nab D Gm s ['None'] [] ['y']
+Graph Nab D Gm G ['None', 'None', 'None', 'None', 'a', 'b', 'a', 'b'] [] ['x', 'y', 'x', 'y']
+Graph Nab D Gm add ['None', 'None', 'None', 'None', 'z', 'b', 'a', 'b', 'a'] [] ['z', 'y', 'x', 'y', 'x']
+Graph Nab D D copy ['None', 'None', 'b', 'a'] ['None', 'None', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph Nab D D s ValueError
+Graph Nab D D G ['None', 'None', 'None', 'None', 'a', 'b', 'a', 'b'] [] ['x', 'y', 'x', 'y']
+Graph Nab D D add ['None', 'None', 'z', 'a', 'b'] ['None', 'None', 'a', 'b'] ['z', 'x', 'y', 'x', 'y']
+Graph Nab D rel copy ['None', 'None', 'b', 'a'] ['None', 'None', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph Nab D rel s ValueError
+Graph Nab D rel G ['None', 'None', 'None', 'None', 'a', 'b', 'a', 'b'] [] ['x', 'y', 'x', 'y']
+Graph Nab D rel add ['None', 'None', 'z', 'a', 'b'] ['None', 'None', 'a', 'b'] ['z', 'x', 'y', 'x', 'y']
+Graph Nab D dir copy ['None', 'None', 'a', 'b'] ['None', 'None', 'a', 'b'] ['x', 'y', 'x', 'y']
+Graph Nab D dir s ValueError
+Graph Nab D dir G ['None', 'None', 'None', 'None', 'b', 'a', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+Graph Nab D dir add ['None', 'None', 'z', 'b', 'a'] ['None', 'None', 'b', 'a'] ['z', 'y', 'x', 'y', 'x']
+Graph Nab D dv copy ['None', 'None', 'a', 'b'] ['None', 'None', 'a', 'b'] ['x', 'y', 'x', 'y']
+Graph Nab D dv s ValueError
+Graph Nab D dv G ['None', 'None', 'None', 'None', 'b', 'a', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+Graph Nab D dv add ['None', 'None', 'z', 'b', 'a'] ['None', 'None', 'b', 'a'] ['z', 'y', 'x', 'y', 'x']
+Graph Nab rel copy copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab rel copy s ['None'] [] ['y']
+Graph Nab rel copy G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab rel copy add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+Graph Nab rel im copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab rel im s ['None'] [] ['y']
+Graph Nab rel im G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab rel im add TypeError
+Graph Nab rel Gm copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab rel Gm s ['None'] [] ['y']
+Graph Nab rel Gm G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab rel Gm add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+Graph Nab rel D copy ['None', 'None', 'b', 'a'] ['None', 'None', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph Nab rel D s ValueError
+Graph Nab rel D G ['None', 'None', 'None', 'None', 'a', 'b', 'a', 'b'] [] ['x', 'y', 'x', 'y']
+Graph Nab rel D add ['None', 'None', 'z', 'a', 'b'] ['None', 'None', 'a', 'b'] ['z', 'x', 'y', 'x', 'y']
+Graph Nab rel rel copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab rel rel s ['None'] [] ['y']
+Graph Nab rel rel G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab rel rel add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+Graph Nab rel dir copy ['None', 'None', 'a', 'b'] ['None', 'None', 'a', 'b'] ['x', 'y', 'x', 'y']
+Graph Nab rel dir s ValueError
+Graph Nab rel dir G ['None', 'None', 'None', 'None', 'b', 'a', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+Graph Nab rel dir add ['None', 'None', 'z', 'b', 'a'] ['None', 'None', 'b', 'a'] ['z', 'y', 'x', 'y', 'x']
+Graph Nab rel dv copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab rel dv s ['None'] [] ['x']
+Graph Nab rel dv G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab rel dv add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+Graph Nab und copy copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab und copy s ['None'] [] ['x']
+Graph Nab und copy G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab und copy add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+Graph Nab und im copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab und im s ['None'] [] ['x']
+Graph Nab und im G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab und im add TypeError
+Graph Nab und Gm copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab und Gm s ['None'] [] ['x']
+Graph Nab und Gm G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab und Gm add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+Graph Nab und D copy ['None', 'None', 'a', 'b'] ['None', 'None', 'a', 'b'] ['x', 'y', 'x', 'y']
+Graph Nab und D s ValueError
+Graph Nab und D G ['None', 'None', 'None', 'None', 'b', 'a', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+Graph Nab und D add ['None', 'None', 'z', 'b', 'a'] ['None', 'None', 'b', 'a'] ['z', 'y', 'x', 'y', 'x']
+Graph Nab und rel copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab und rel s ['None'] [] ['x']
+Graph Nab und rel G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+Graph Nab und rel add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+Graph Nab und dir copy ['None', 'None', 'b', 'a'] ['None', 'None', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph Nab und dir s ValueError
+Graph Nab und dir G ['None', 'None', 'None', 'None', 'a', 'b', 'a', 'b'] [] ['x', 'y', 'x', 'y']
+Graph Nab und dir add ['None', 'None', 'z', 'a', 'b'] ['None', 'None', 'a', 'b'] ['z', 'x', 'y', 'x', 'y']
+Graph Nab und dv copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab und dv s ['None'] [] ['y']
+Graph Nab und dv G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+Graph Nab und dv add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+Graph Nab del copy copy ['None', 'None', 'a', 'b'] [] ['y', 'x']
+Graph Nab del copy s ['None'] [] ['x']
+Graph Nab del copy G ['None', 'None', 'a', 'b'] [] ['y', 'x']
+Graph Nab del copy add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'x', 'y']
+Graph Nab del im copy ['None', 'None', 'a', 'b'] [] ['y', 'x']
+Graph Nab del im s ['None'] [] ['x']
+Graph Nab del im G ['None', 'None', 'a', 'b'] [] ['y', 'x']
+Graph Nab del im add TypeError
+Graph Nab del Gm copy ['None', 'None', 'a', 'b'] [] ['y', 'x']
+Graph Nab del Gm s ['None'] [] ['x']
+Graph Nab del Gm G ['None', 'None', 'a', 'b'] [] ['y', 'x']
+Graph Nab del Gm add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'x', 'y']
+Graph Nab del D copy ['None', 'None', 'b', 'a'] ['None', 'None', 'b', 'a'] ['x', 'y', 'x', 'y']
+Graph Nab del D s ValueError
+Graph Nab del D G ['None', 'None', 'None', 'None', 'a', 'b', 'a', 'b'] [] ['y', 'x', 'y', 'x']
+Graph Nab del D add ['None', 'None', 'z', 'a', 'b'] ['None', 'None', 'a', 'b'] ['z', 'y', 'x', 'y', 'x']
+Graph Nab del rel copy ['None', 'None', 'a', 'b'] [] ['y', 'x']
+Graph Nab del rel s ['None'] [] ['x']
+Graph Nab del rel G ['None', 'None', 'a', 'b'] [] ['y', 'x']
+Graph Nab del rel add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'x', 'y']
+Graph Nab del dir copy ['None', 'None', 'a', 'b'] ['None', 'None', 'a', 'b'] ['y', 'x', 'y', 'x']
+Graph Nab del dir s ValueError
+Graph Nab del dir G ['None', 'None', 'None', 'None', 'b', 'a', 'b', 'a'] [] ['x', 'y', 'x', 'y']
+Graph Nab del dir add ['None', 'None', 'z', 'b', 'a'] ['None', 'None', 'b', 'a'] ['z', 'x', 'y', 'x', 'y']
+Graph Nab del dv copy ['None', 'None', 'b', 'a'] [] ['x', 'y']
+Graph Nab del dv s ['None'] [] ['y']
+Graph Nab del dv G ['None', 'None', 'b', 'a'] [] ['x', 'y']
+Graph Nab del dv add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'y', 'x']
+Graph Nab s copy copy ['None'] [] ['y']
+Graph Nab s copy s ['None'] [] ['y']
+Graph Nab s copy G ['None'] [] ['y']
+Graph Nab s copy add ['z'] [] ['z']
+Graph Nab s im copy ['None'] [] ['y']
+Graph Nab s im s ['None'] [] ['y']
+Graph Nab s im G ['None'] [] ['y']
+Graph Nab s im add TypeError
+Graph Nab s Gm copy ['None'] [] ['y']
+Graph Nab s Gm s ['None'] [] ['y']
+Graph Nab s Gm G ['None'] [] ['y']
+Graph Nab s Gm add ['None', 'z'] [] ['z', 'y']
+Graph Nab s D copy ['None'] ['None'] ['y']
+Graph Nab s D s ['None'] ['None'] ['y']
+Graph Nab s D G ['None'] [] ['y']
+Graph Nab s D add ['z'] ['None'] ['z']
+Graph Nab s rel copy ['None'] [] ['y']
+Graph Nab s rel s ['None'] [] ['y']
+Graph Nab s rel G ['None'] [] ['y']
+Graph Nab s rel add ['z'] [] ['z']
+Graph Nab s dir copy ['None'] ['None'] ['y']
+Graph Nab s dir s ['None'] ['None'] ['y']
+Graph Nab s dir G ['None'] [] ['y']
+Graph Nab s dir add ['z'] ['None'] ['z']
+Graph Nab s dv copy ['None'] [] ['y']
+Graph Nab s dv s ['None'] [] ['y']
+Graph Nab s dv G ['None'] [] ['y']
+Graph Nab s dv add ['z'] [] ['z']
+Graph rev copy copy copy ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev copy copy s ['d'] [] ['y']
+Graph rev copy copy G ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev copy copy add ['z', 'd', 'c', 'b', 'a'] [] ['z', 'y', 'x']
+Graph rev copy im copy ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev copy im s ['d'] [] ['y']
+Graph rev copy im G ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev copy im add TypeError
+Graph rev copy Gm copy ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev copy Gm s ['d'] [] ['y']
+Graph rev copy Gm G ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev copy Gm add ['z', 'd', 'c', 'b', 'a'] [] ['z', 'y', 'x']
+Graph rev copy D copy ['d', 'c', 'b', 'a'] ['d', 'c', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph rev copy D s ValueError
+Graph rev copy D G ['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'] [] ['x', 'y', 'x', 'y']
+Graph rev copy D add ['z', 'a', 'b', 'c', 'd'] ['a', 'b', 'c', 'd'] ['z', 'x', 'y', 'x', 'y']
+Graph rev copy rel copy ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev copy rel s ['d'] [] ['y']
+Graph rev copy rel G ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev copy rel add ['z', 'd', 'c', 'b', 'a'] [] ['z', 'y', 'x']
+Graph rev copy dir copy ['a', 'b', 'c', 'd'] ['a', 'b', 'c', 'd'] ['x', 'y', 'x', 'y']
+Graph rev copy dir s ValueError
+Graph rev copy dir G ['d', 'c', 'b', 'a', 'd', 'c', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+Graph rev copy dir add ['z', 'd', 'c', 'b', 'a'] ['d', 'c', 'b', 'a'] ['z', 'y', 'x', 'y', 'x']
+Graph rev copy dv copy ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev copy dv s ['a'] [] ['x']
+Graph rev copy dv G ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev copy dv add ['z', 'a', 'b', 'c', 'd'] [] ['z', 'x', 'y']
+Graph rev im copy copy ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev im copy s ['d'] [] ['y']
+Graph rev im copy G ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev im copy add ['z', 'd', 'c', 'b', 'a'] [] ['z', 'y', 'x']
+Graph rev im im copy ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev im im s ['a'] [] ['x']
+Graph rev im im G ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev im im add TypeError
+Graph rev im Gm copy ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev im Gm s ['d'] [] ['y']
+Graph rev im Gm G ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev im Gm add ['z', 'd', 'c', 'b', 'a'] [] ['z', 'y', 'x']
+Graph rev im D copy ['d', 'c', 'b', 'a'] ['d', 'c', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph rev im D s ValueError
+Graph rev im D G ['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'] [] ['x', 'y', 'x', 'y']
+Graph rev im D add ['z', 'a', 'b', 'c', 'd'] ['a', 'b', 'c', 'd'] ['z', 'x', 'y', 'x', 'y']
+Graph rev im rel copy ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev im rel s ['a'] [] ['x']
+Graph rev im rel G ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev im rel add TypeError
+Graph rev im dir copy ['a', 'b', 'c', 'd'] ['a', 'b', 'c', 'd'] ['x', 'y', 'x', 'y']
+Graph rev im dir s ValueError
+Graph rev im dir G ['d', 'c', 'b', 'a', 'd', 'c', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+Graph rev im dir add TypeError
+Graph rev im dv copy TypeError
+Graph rev im dv s TypeError
+Graph rev im dv G TypeError
+Graph rev im dv add TypeError
+Graph rev G copy copy ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev G copy s ['d'] [] ['y']
+Graph rev G copy G ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev G copy add ['z', 'd', 'c', 'b', 'a'] [] ['z', 'y', 'x']
+Graph rev G im copy ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev G im s ['d'] [] ['y']
+Graph rev G im G ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev G im add TypeError
+Graph rev G Gm copy ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev G Gm s ['d'] [] ['y']
+Graph rev G Gm G ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev G Gm add ['z', 'd', 'c', 'b', 'a'] [] ['z', 'y', 'x']
+Graph rev G D copy ['d', 'c', 'b', 'a'] ['d', 'c', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph rev G D s ValueError
+Graph rev G D G ['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'] [] ['x', 'y', 'x', 'y']
+Graph rev G D add ['z', 'a', 'b', 'c', 'd'] ['a', 'b', 'c', 'd'] ['z', 'x', 'y', 'x', 'y']
+Graph rev G rel copy ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev G rel s ['d'] [] ['y']
+Graph rev G rel G ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev G rel add ['z', 'd', 'c', 'b', 'a'] [] ['z', 'y', 'x']
+Graph rev G dir copy ['a', 'b', 'c', 'd'] ['a', 'b', 'c', 'd'] ['x', 'y', 'x', 'y']
+Graph rev G dir s ValueError
+Graph rev G dir G ['d', 'c', 'b', 'a', 'd', 'c', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+Graph rev G dir add ['z', 'd', 'c', 'b', 'a'] ['d', 'c', 'b', 'a'] ['z', 'y', 'x', 'y', 'x']
+Graph rev G dv copy ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev G dv s ['a'] [] ['x']
+Graph rev G dv G ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev G dv add ['z', 'a', 'b', 'c', 'd'] [] ['z', 'x', 'y']
+Graph rev D copy copy ['d', 'c', 'b', 'a'] ['d', 'c', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph rev D copy s ValueError
+Graph rev D copy G ['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'] [] ['x', 'y', 'x', 'y']
+Graph rev D copy add ['z', 'a', 'b', 'c', 'd'] ['a', 'b', 'c', 'd'] ['z', 'x', 'y', 'x', 'y']
+Graph rev D im copy ['d', 'c', 'b', 'a'] ['d', 'c', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph rev D im s ValueError
+Graph rev D im G ['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'] [] ['x', 'y', 'x', 'y']
+Graph rev D im add TypeError
+Graph rev D Gm copy ['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'] [] ['x', 'y', 'x', 'y']
+Graph rev D Gm s ['d'] [] ['y']
+Graph rev D Gm G ['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'] [] ['x', 'y', 'x', 'y']
+Graph rev D Gm add ['z', 'd', 'c', 'b', 'a', 'd', 'c', 'b', 'a'] [] ['z', 'y', 'x', 'y', 'x']
+Graph rev D D copy ['d', 'c', 'b', 'a'] ['d', 'c', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph rev D D s ValueError
+Graph rev D D G ['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'] [] ['x', 'y', 'x', 'y']
+Graph rev D D add ['z', 'a', 'b', 'c', 'd'] ['a', 'b', 'c', 'd'] ['z', 'x', 'y', 'x', 'y']
+Graph rev D rel copy ['d', 'c', 'b', 'a'] ['d', 'c', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph rev D rel s ValueError
+Graph rev D rel G ['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'] [] ['x', 'y', 'x', 'y']
+Graph rev D rel add ['z', 'a', 'b', 'c', 'd'] ['a', 'b', 'c', 'd'] ['z', 'x', 'y', 'x', 'y']
+Graph rev D dir copy ['a', 'b', 'c', 'd'] ['a', 'b', 'c', 'd'] ['x', 'y', 'x', 'y']
+Graph rev D dir s ValueError
+Graph rev D dir G ['d', 'c', 'b', 'a', 'd', 'c', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+Graph rev D dir add ['z', 'd', 'c', 'b', 'a'] ['d', 'c', 'b', 'a'] ['z', 'y', 'x', 'y', 'x']
+Graph rev D dv copy ['a', 'b', 'c', 'd'] ['a', 'b', 'c', 'd'] ['x', 'y', 'x', 'y']
+Graph rev D dv s ValueError
+Graph rev D dv G ['d', 'c', 'b', 'a', 'd', 'c', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+Graph rev D dv add ['z', 'd', 'c', 'b', 'a'] ['d', 'c', 'b', 'a'] ['z', 'y', 'x', 'y', 'x']
+Graph rev rel copy copy ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev rel copy s ['d'] [] ['y']
+Graph rev rel copy G ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev rel copy add ['z', 'd', 'c', 'b', 'a'] [] ['z', 'y', 'x']
+Graph rev rel im copy ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev rel im s ['d'] [] ['y']
+Graph rev rel im G ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev rel im add TypeError
+Graph rev rel Gm copy ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev rel Gm s ['d'] [] ['y']
+Graph rev rel Gm G ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev rel Gm add ['z', 'd', 'c', 'b', 'a'] [] ['z', 'y', 'x']
+Graph rev rel D copy ['d', 'c', 'b', 'a'] ['d', 'c', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph rev rel D s ValueError
+Graph rev rel D G ['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'] [] ['x', 'y', 'x', 'y']
+Graph rev rel D add ['z', 'a', 'b', 'c', 'd'] ['a', 'b', 'c', 'd'] ['z', 'x', 'y', 'x', 'y']
+Graph rev rel rel copy ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev rel rel s ['d'] [] ['y']
+Graph rev rel rel G ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev rel rel add ['z', 'd', 'c', 'b', 'a'] [] ['z', 'y', 'x']
+Graph rev rel dir copy ['a', 'b', 'c', 'd'] ['a', 'b', 'c', 'd'] ['x', 'y', 'x', 'y']
+Graph rev rel dir s ValueError
+Graph rev rel dir G ['d', 'c', 'b', 'a', 'd', 'c', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+Graph rev rel dir add ['z', 'd', 'c', 'b', 'a'] ['d', 'c', 'b', 'a'] ['z', 'y', 'x', 'y', 'x']
+Graph rev rel dv copy ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev rel dv s ['a'] [] ['x']
+Graph rev rel dv G ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev rel dv add ['z', 'a', 'b', 'c', 'd'] [] ['z', 'x', 'y']
+Graph rev und copy copy ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev und copy s ['a'] [] ['x']
+Graph rev und copy G ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev und copy add ['z', 'a', 'b', 'c', 'd'] [] ['z', 'x', 'y']
+Graph rev und im copy ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev und im s ['a'] [] ['x']
+Graph rev und im G ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev und im add TypeError
+Graph rev und Gm copy ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev und Gm s ['a'] [] ['x']
+Graph rev und Gm G ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev und Gm add ['z', 'a', 'b', 'c', 'd'] [] ['z', 'x', 'y']
+Graph rev und D copy ['a', 'b', 'c', 'd'] ['a', 'b', 'c', 'd'] ['x', 'y', 'x', 'y']
+Graph rev und D s ValueError
+Graph rev und D G ['d', 'c', 'b', 'a', 'd', 'c', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+Graph rev und D add ['z', 'd', 'c', 'b', 'a'] ['d', 'c', 'b', 'a'] ['z', 'y', 'x', 'y', 'x']
+Graph rev und rel copy ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev und rel s ['a'] [] ['x']
+Graph rev und rel G ['d', 'c', 'b', 'a'] [] ['y', 'x']
+Graph rev und rel add ['z', 'a', 'b', 'c', 'd'] [] ['z', 'x', 'y']
+Graph rev und dir copy ['d', 'c', 'b', 'a'] ['d', 'c', 'b', 'a'] ['y', 'x', 'y', 'x']
+Graph rev und dir s ValueError
+Graph rev und dir G ['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'] [] ['x', 'y', 'x', 'y']
+Graph rev und dir add ['z', 'a', 'b', 'c', 'd'] ['a', 'b', 'c', 'd'] ['z', 'x', 'y', 'x', 'y']
+Graph rev und dv copy ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev und dv s ['d'] [] ['y']
+Graph rev und dv G ['a', 'b', 'c', 'd'] [] ['x', 'y']
+Graph rev und dv add ['z', 'd', 'c', 'b', 'a'] [] ['z', 'y', 'x']
+Graph rev del copy copy ['a', 'd', 'c', 'b'] [] ['y', 'x']
+Graph rev del copy s ['b'] [] ['x']
+Graph rev del copy G ['a', 'd', 'c', 'b'] [] ['y', 'x']
+Graph rev del copy add ['z', 'b', 'c', 'd', 'a'] [] ['z', 'x', 'y']
+Graph rev del im copy ['a', 'd', 'c', 'b'] [] ['y', 'x']
+Graph rev del im s ['b'] [] ['x']
+Graph rev del im G ['a', 'd', 'c', 'b'] [] ['y', 'x']
+Graph rev del im add TypeError
+Graph rev del Gm copy ['a', 'd', 'c', 'b'] [] ['y', 'x']
+Graph rev del Gm s ['b'] [] ['x']
+Graph rev del Gm G ['a', 'd', 'c', 'b'] [] ['y', 'x']
+Graph rev del Gm add ['z', 'b', 'c', 'd', 'a'] [] ['z', 'x', 'y']
+Graph rev del D copy ['b', 'c', 'd', 'a'] ['b', 'c', 'd', 'a'] ['x', 'y', 'x', 'y']
+Graph rev del D s ValueError
+Graph rev del D G ['a', 'd', 'c', 'b', 'a', 'd', 'c', 'b'] [] ['y', 'x', 'y', 'x']
+Graph rev del D add ['z', 'a', 'd', 'c', 'b'] ['a', 'd', 'c', 'b'] ['z', 'y', 'x', 'y', 'x']
+Graph rev del rel copy ['a', 'd', 'c', 'b'] [] ['y', 'x']
+Graph rev del rel s ['b'] [] ['x']
+Graph rev del rel G ['a', 'd', 'c', 'b'] [] ['y', 'x']
+Graph rev del rel add ['z', 'b', 'c', 'd', 'a'] [] ['z', 'x', 'y']
+Graph rev del dir copy ['a', 'd', 'c', 'b'] ['a', 'd', 'c', 'b'] ['y', 'x', 'y', 'x']
+Graph rev del dir s ValueError
+Graph rev del dir G ['b', 'c', 'd', 'a', 'b', 'c', 'd', 'a'] [] ['x', 'y', 'x', 'y']
+Graph rev del dir add ['z', 'b', 'c', 'd', 'a'] ['b', 'c', 'd', 'a'] ['z', 'x', 'y', 'x', 'y']
+Graph rev del dv copy ['b', 'c', 'd', 'a'] [] ['x', 'y']
+Graph rev del dv s ['a'] [] ['y']
+Graph rev del dv G ['b', 'c', 'd', 'a'] [] ['x', 'y']
+Graph rev del dv add ['z', 'a', 'd', 'c', 'b'] [] ['z', 'y', 'x']
+Graph rev s copy copy ['d'] [] ['y']
+Graph rev s copy s ['d'] [] ['y']
+Graph rev s copy G ['d'] [] ['y']
+Graph rev s copy add ['z'] [] ['z']
+Graph rev s im copy ['d'] [] ['y']
+Graph rev s im s ['d'] [] ['y']
+Graph rev s im G ['d'] [] ['y']
+Graph rev s im add TypeError
+Graph rev s Gm copy ['d'] [] ['y']
+Graph rev s Gm s ['d'] [] ['y']
+Graph rev s Gm G ['d'] [] ['y']
+Graph rev s Gm add ['z', 'd'] [] ['z', 'y']
+Graph rev s D copy ['d'] ['d'] ['y']
+Graph rev s D s ['d'] ['d'] ['y']
+Graph rev s D G ['d'] [] ['y']
+Graph rev s D add ['z'] ['d'] ['z']
+Graph rev s rel copy ['d'] [] ['y']
+Graph rev s rel s ['d'] [] ['y']
+Graph rev s rel G ['d'] [] ['y']
+Graph rev s rel add ['z'] [] ['z']
+Graph rev s dir copy ['d'] ['d'] ['y']
+Graph rev s dir s ['d'] ['d'] ['y']
+Graph rev s dir G ['d'] [] ['y']
+Graph rev s dir add ['z'] ['d'] ['z']
+Graph rev s dv copy ['d'] [] ['y']
+Graph rev s dv s ['d'] [] ['y']
+Graph rev s dv G ['d'] [] ['y']
+Graph rev s dv add ['z'] [] ['z']
+Graph dup copy copy copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup copy copy s ['a'] [] ['x']
+Graph dup copy copy G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup copy copy add ['z', 'a', 'c', 'a', 'b', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup copy im copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup copy im s ['a'] [] ['x']
+Graph dup copy im G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup copy im add TypeError
+Graph dup copy Gm copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup copy Gm s ['a'] [] ['x']
+Graph dup copy Gm G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup copy Gm add ['z', 'a', 'c', 'a', 'b', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup copy D copy ['a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup copy D s ValueError
+Graph dup copy D G ['a', 'b', 'a', 'c', 'a', 'a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup copy D add ['z', 'a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup copy rel copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup copy rel s ['a'] [] ['x']
+Graph dup copy rel G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup copy rel add ['z', 'a', 'c', 'a', 'b', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup copy dir copy ['a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup copy dir s ValueError
+Graph dup copy dir G ['a', 'c', 'a', 'b', 'a', 'a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup copy dir add ['z', 'a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup copy dv copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup copy dv s ['a'] [] ['x']
+Graph dup copy dv G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup copy dv add ['z', 'a', 'b', 'a', 'c', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup im copy copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup im copy s ['a'] [] ['x']
+Graph dup im copy G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup im copy add ['z', 'a', 'c', 'a', 'b', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup im im copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup im im s ['a'] [] ['x']
+Graph dup im im G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup im im add TypeError
+Graph dup im Gm copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup im Gm s ['a'] [] ['x']
+Graph dup im Gm G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup im Gm add ['z', 'a', 'c', 'a', 'b', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup im D copy ['a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup im D s ValueError
+Graph dup im D G ['a', 'b', 'a', 'c', 'a', 'a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup im D add ['z', 'a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup im rel copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup im rel s ['a'] [] ['x']
+Graph dup im rel G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup im rel add TypeError
+Graph dup im dir copy ['a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup im dir s ValueError
+Graph dup im dir G ['a', 'c', 'a', 'b', 'a', 'a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup im dir add TypeError
+Graph dup im dv copy TypeError
+Graph dup im dv s TypeError
+Graph dup im dv G TypeError
+Graph dup im dv add TypeError
+Graph dup G copy copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup G copy s ['a'] [] ['x']
+Graph dup G copy G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup G copy add ['z', 'a', 'c', 'a', 'b', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup G im copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup G im s ['a'] [] ['x']
+Graph dup G im G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup G im add TypeError
+Graph dup G Gm copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup G Gm s ['a'] [] ['x']
+Graph dup G Gm G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup G Gm add ['z', 'a', 'c', 'a', 'b', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup G D copy ['a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup G D s ValueError
+Graph dup G D G ['a', 'b', 'a', 'c', 'a', 'a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup G D add ['z', 'a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup G rel copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup G rel s ['a'] [] ['x']
+Graph dup G rel G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup G rel add ['z', 'a', 'c', 'a', 'b', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup G dir copy ['a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup G dir s ValueError
+Graph dup G dir G ['a', 'c', 'a', 'b', 'a', 'a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup G dir add ['z', 'a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup G dv copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup G dv s ['a'] [] ['x']
+Graph dup G dv G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup G dv add ['z', 'a', 'b', 'a', 'c', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup D copy copy ['a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D copy s ValueError
+Graph dup D copy G ['a', 'b', 'a', 'c', 'a', 'a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D copy add ['z', 'a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D im copy ['a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D im s ValueError
+Graph dup D im G ['a', 'b', 'a', 'c', 'a', 'a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D im add TypeError
+Graph dup D Gm copy ['a', 'b', 'a', 'c', 'a', 'a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D Gm s ['a'] [] ['x']
+Graph dup D Gm G ['a', 'b', 'a', 'c', 'a', 'a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D Gm add ['z', 'a', 'c', 'a', 'b', 'a', 'a', 'c', 'a', 'b', 'a'] [] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D D copy ['a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D D s ValueError
+Graph dup D D G ['a', 'b', 'a', 'c', 'a', 'a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D D add ['z', 'a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D rel copy ['a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D rel s ValueError
+Graph dup D rel G ['a', 'b', 'a', 'c', 'a', 'a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D rel add ['z', 'a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D dir copy ['a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D dir s ValueError
+Graph dup D dir G ['a', 'c', 'a', 'b', 'a', 'a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D dir add ['z', 'a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D dv copy ['a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D dv s ValueError
+Graph dup D dv G ['a', 'c', 'a', 'b', 'a', 'a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup D dv add ['z', 'a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup rel copy copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup rel copy s ['a'] [] ['x']
+Graph dup rel copy G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup rel copy add ['z', 'a', 'c', 'a', 'b', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup rel im copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup rel im s ['a'] [] ['x']
+Graph dup rel im G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup rel im add TypeError
+Graph dup rel Gm copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup rel Gm s ['a'] [] ['x']
+Graph dup rel Gm G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup rel Gm add ['z', 'a', 'c', 'a', 'b', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup rel D copy ['a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup rel D s ValueError
+Graph dup rel D G ['a', 'b', 'a', 'c', 'a', 'a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup rel D add ['z', 'a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup rel rel copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup rel rel s ['a'] [] ['x']
+Graph dup rel rel G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup rel rel add ['z', 'a', 'c', 'a', 'b', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup rel dir copy ['a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup rel dir s ValueError
+Graph dup rel dir G ['a', 'c', 'a', 'b', 'a', 'a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup rel dir add ['z', 'a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup rel dv copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup rel dv s ['a'] [] ['x']
+Graph dup rel dv G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup rel dv add ['z', 'a', 'b', 'a', 'c', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup und copy copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup und copy s ['a'] [] ['x']
+Graph dup und copy G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup und copy add ['z', 'a', 'b', 'a', 'c', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup und im copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup und im s ['a'] [] ['x']
+Graph dup und im G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup und im add TypeError
+Graph dup und Gm copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup und Gm s ['a'] [] ['x']
+Graph dup und Gm G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup und Gm add ['z', 'a', 'b', 'a', 'c', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup und D copy ['a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup und D s ValueError
+Graph dup und D G ['a', 'c', 'a', 'b', 'a', 'a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup und D add ['z', 'a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup und rel copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup und rel s ['a'] [] ['x']
+Graph dup und rel G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup und rel add ['z', 'a', 'b', 'a', 'c', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup und dir copy ['a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup und dir s ValueError
+Graph dup und dir G ['a', 'b', 'a', 'c', 'a', 'a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup und dir add ['z', 'a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup und dv copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup und dv s ['a'] [] ['x']
+Graph dup und dv G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup und dv add ['z', 'a', 'c', 'a', 'b', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup del copy copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup del copy s ['a'] [] ['x']
+Graph dup del copy G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup del copy add ['z', 'a', 'b', 'a', 'c', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup del im copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup del im s ['a'] [] ['x']
+Graph dup del im G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup del im add TypeError
+Graph dup del Gm copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup del Gm s ['a'] [] ['x']
+Graph dup del Gm G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup del Gm add ['z', 'a', 'b', 'a', 'c', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup del D copy ['a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup del D s ValueError
+Graph dup del D G ['a', 'c', 'a', 'b', 'a', 'a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup del D add ['z', 'a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup del rel copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup del rel s ['a'] [] ['x']
+Graph dup del rel G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+Graph dup del rel add ['z', 'a', 'b', 'a', 'c', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup del dir copy ['a', 'c', 'a', 'b', 'a'] ['a', 'c', 'a', 'b', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup del dir s ValueError
+Graph dup del dir G ['a', 'b', 'a', 'c', 'a', 'a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+Graph dup del dir add ['z', 'a', 'b', 'a', 'c', 'a'] ['a', 'b', 'a', 'c', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+Graph dup del dv copy ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup del dv s ['a'] [] ['x']
+Graph dup del dv G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+Graph dup del dv add ['z', 'a', 'c', 'a', 'b', 'a'] [] ['z', 'x', 'y', 'x']
+Graph dup s copy copy ['a'] [] ['x']
+Graph dup s copy s ['a'] [] ['x']
+Graph dup s copy G ['a'] [] ['x']
+Graph dup s copy add ['z'] [] ['z']
+Graph dup s im copy ['a'] [] ['x']
+Graph dup s im s ['a'] [] ['x']
+Graph dup s im G ['a'] [] ['x']
+Graph dup s im add TypeError
+Graph dup s Gm copy ['a'] [] ['x']
+Graph dup s Gm s ['a'] [] ['x']
+Graph dup s Gm G ['a'] [] ['x']
+Graph dup s Gm add ['z', 'a'] [] ['z', 'x']
+Graph dup s D copy ['a'] ['a'] ['x']
+Graph dup s D s ['a'] ['a'] ['x']
+Graph dup s D G ['a'] [] ['x']
+Graph dup s D add ['z'] ['a'] ['z']
+Graph dup s rel copy ['a'] [] ['x']
+Graph dup s rel s ['a'] [] ['x']
+Graph dup s rel G ['a'] [] ['x']
+Graph dup s rel add ['z'] [] ['z']
+Graph dup s dir copy ['a'] ['a'] ['x']
+Graph dup s dir s ['a'] ['a'] ['x']
+Graph dup s dir G ['a'] [] ['x']
+Graph dup s dir add ['z'] ['a'] ['z']
+Graph dup s dv copy ['a'] [] ['x']
+Graph dup s dv s ['a'] [] ['x']
+Graph dup s dv G ['a'] [] ['x']
+Graph dup s dv add ['z'] [] ['z']
+DiGraph Nab copy copy copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab copy copy s ValueError
+DiGraph Nab copy copy G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab copy copy add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+DiGraph Nab copy im copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab copy im s ValueError
+DiGraph Nab copy im G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab copy im add TypeError
+DiGraph Nab copy Gm copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab copy Gm s ['None'] [] ['x']
+DiGraph Nab copy Gm G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab copy Gm add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+DiGraph Nab copy D copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab copy D s ValueError
+DiGraph Nab copy D G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab copy D add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+DiGraph Nab copy rel copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab copy rel s ValueError
+DiGraph Nab copy rel G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab copy rel add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+DiGraph Nab copy dir copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab copy dir s ValueError
+DiGraph Nab copy dir G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab copy dir add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+DiGraph Nab copy dv copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab copy dv s ValueError
+DiGraph Nab copy dv G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab copy dv add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+DiGraph Nab im copy copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab im copy s ValueError
+DiGraph Nab im copy G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab im copy add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+DiGraph Nab im im copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab im im s ValueError
+DiGraph Nab im im G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab im im add TypeError
+DiGraph Nab im Gm copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab im Gm s ['None'] [] ['x']
+DiGraph Nab im Gm G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab im Gm add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+DiGraph Nab im D copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab im D s ValueError
+DiGraph Nab im D G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab im D add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+DiGraph Nab im rel copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab im rel s ValueError
+DiGraph Nab im rel G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab im rel add TypeError
+DiGraph Nab im dir copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab im dir s ValueError
+DiGraph Nab im dir G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab im dir add TypeError
+DiGraph Nab im dv copy TypeError
+DiGraph Nab im dv s TypeError
+DiGraph Nab im dv G TypeError
+DiGraph Nab im dv add TypeError
+DiGraph Nab G copy copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab G copy s ['None'] [] ['x']
+DiGraph Nab G copy G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab G copy add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+DiGraph Nab G im copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab G im s ['None'] [] ['x']
+DiGraph Nab G im G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab G im add TypeError
+DiGraph Nab G Gm copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab G Gm s ['None'] [] ['x']
+DiGraph Nab G Gm G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab G Gm add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+DiGraph Nab G D copy ['None', 'None', 'a', 'b'] ['None', 'None', 'a', 'b'] ['x', 'y', 'x', 'y']
+DiGraph Nab G D s ValueError
+DiGraph Nab G D G ['None', 'None', 'None', 'None', 'b', 'a', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+DiGraph Nab G D add ['None', 'None', 'z', 'b', 'a'] ['None', 'None', 'b', 'a'] ['z', 'y', 'x', 'y', 'x']
+DiGraph Nab G rel copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab G rel s ['None'] [] ['x']
+DiGraph Nab G rel G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab G rel add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+DiGraph Nab G dir copy ['None', 'None', 'b', 'a'] ['None', 'None', 'b', 'a'] ['y', 'x', 'y', 'x']
+DiGraph Nab G dir s ValueError
+DiGraph Nab G dir G ['None', 'None', 'None', 'None', 'a', 'b', 'a', 'b'] [] ['x', 'y', 'x', 'y']
+DiGraph Nab G dir add ['None', 'None', 'z', 'a', 'b'] ['None', 'None', 'a', 'b'] ['z', 'x', 'y', 'x', 'y']
+DiGraph Nab G dv copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab G dv s ['None'] [] ['y']
+DiGraph Nab G dv G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab G dv add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+DiGraph Nab D copy copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab D copy s ValueError
+DiGraph Nab D copy G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab D copy add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+DiGraph Nab D im copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab D im s ValueError
+DiGraph Nab D im G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab D im add TypeError
+DiGraph Nab D Gm copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab D Gm s ['None'] [] ['x']
+DiGraph Nab D Gm G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab D Gm add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+DiGraph Nab D D copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab D D s ValueError
+DiGraph Nab D D G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab D D add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+DiGraph Nab D rel copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab D rel s ValueError
+DiGraph Nab D rel G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab D rel add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+DiGraph Nab D dir copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab D dir s ValueError
+DiGraph Nab D dir G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab D dir add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+DiGraph Nab D dv copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab D dv s ValueError
+DiGraph Nab D dv G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab D dv add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+DiGraph Nab rel copy copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab rel copy s ValueError
+DiGraph Nab rel copy G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab rel copy add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+DiGraph Nab rel im copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab rel im s ValueError
+DiGraph Nab rel im G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab rel im add TypeError
+DiGraph Nab rel Gm copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab rel Gm s ['None'] [] ['x']
+DiGraph Nab rel Gm G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab rel Gm add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+DiGraph Nab rel D copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab rel D s ValueError
+DiGraph Nab rel D G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab rel D add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+DiGraph Nab rel rel copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab rel rel s ValueError
+DiGraph Nab rel rel G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab rel rel add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+DiGraph Nab rel dir copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab rel dir s ValueError
+DiGraph Nab rel dir G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab rel dir add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+DiGraph Nab rel dv copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab rel dv s ValueError
+DiGraph Nab rel dv G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab rel dv add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+DiGraph Nab und copy copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab und copy s ['None'] [] ['y']
+DiGraph Nab und copy G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab und copy add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+DiGraph Nab und im copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab und im s ['None'] [] ['y']
+DiGraph Nab und im G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab und im add TypeError
+DiGraph Nab und Gm copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab und Gm s ['None'] [] ['y']
+DiGraph Nab und Gm G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab und Gm add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+DiGraph Nab und D copy ['None', 'None', 'b', 'a'] ['None', 'None', 'b', 'a'] ['y', 'x', 'y', 'x']
+DiGraph Nab und D s ValueError
+DiGraph Nab und D G ['None', 'None', 'None', 'None', 'a', 'b', 'a', 'b'] [] ['x', 'y', 'x', 'y']
+DiGraph Nab und D add ['None', 'None', 'z', 'a', 'b'] ['None', 'None', 'a', 'b'] ['z', 'x', 'y', 'x', 'y']
+DiGraph Nab und rel copy ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab und rel s ['None'] [] ['y']
+DiGraph Nab und rel G ['None', 'None', 'a', 'b'] [] ['x', 'y']
+DiGraph Nab und rel add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'y', 'x']
+DiGraph Nab und dir copy ['None', 'None', 'a', 'b'] ['None', 'None', 'a', 'b'] ['x', 'y', 'x', 'y']
+DiGraph Nab und dir s ValueError
+DiGraph Nab und dir G ['None', 'None', 'None', 'None', 'b', 'a', 'b', 'a'] [] ['y', 'x', 'y', 'x']
+DiGraph Nab und dir add ['None', 'None', 'z', 'b', 'a'] ['None', 'None', 'b', 'a'] ['z', 'y', 'x', 'y', 'x']
+DiGraph Nab und dv copy ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab und dv s ['None'] [] ['x']
+DiGraph Nab und dv G ['None', 'None', 'b', 'a'] [] ['y', 'x']
+DiGraph Nab und dv add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'x', 'y']
+DiGraph Nab del copy copy ['None', 'None', 'a', 'b'] [] ['y', 'x']
+DiGraph Nab del copy s ValueError
+DiGraph Nab del copy G ['None', 'None', 'b', 'a'] [] ['x', 'y']
+DiGraph Nab del copy add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'x', 'y']
+DiGraph Nab del im copy ['None', 'None', 'a', 'b'] [] ['y', 'x']
+DiGraph Nab del im s ValueError
+DiGraph Nab del im G ['None', 'None', 'b', 'a'] [] ['x', 'y']
+DiGraph Nab del im add TypeError
+DiGraph Nab del Gm copy ['None', 'None', 'b', 'a'] [] ['x', 'y']
+DiGraph Nab del Gm s ['None'] [] ['y']
+DiGraph Nab del Gm G ['None', 'None', 'b', 'a'] [] ['x', 'y']
+DiGraph Nab del Gm add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'y', 'x']
+DiGraph Nab del D copy ['None', 'None', 'a', 'b'] [] ['y', 'x']
+DiGraph Nab del D s ValueError
+DiGraph Nab del D G ['None', 'None', 'b', 'a'] [] ['x', 'y']
+DiGraph Nab del D add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'x', 'y']
+DiGraph Nab del rel copy ['None', 'None', 'a', 'b'] [] ['y', 'x']
+DiGraph Nab del rel s ValueError
+DiGraph Nab del rel G ['None', 'None', 'b', 'a'] [] ['x', 'y']
+DiGraph Nab del rel add ['None', 'None', 'z', 'b', 'a'] [] ['z', 'x', 'y']
+DiGraph Nab del dir copy ['None', 'None', 'b', 'a'] [] ['x', 'y']
+DiGraph Nab del dir s ValueError
+DiGraph Nab del dir G ['None', 'None', 'a', 'b'] [] ['y', 'x']
+DiGraph Nab del dir add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'y', 'x']
+DiGraph Nab del dv copy ['None', 'None', 'b', 'a'] [] ['x', 'y']
+DiGraph Nab del dv s ValueError
+DiGraph Nab del dv G ['None', 'None', 'a', 'b'] [] ['y', 'x']
+DiGraph Nab del dv add ['None', 'None', 'z', 'a', 'b'] [] ['z', 'y', 'x']
+DiGraph Nab s copy copy ValueError
+DiGraph Nab s copy s ValueError
+DiGraph Nab s copy G ValueError
+DiGraph Nab s copy add ValueError
+DiGraph Nab s im copy ValueError
+DiGraph Nab s im s ValueError
+DiGraph Nab s im G ValueError
+DiGraph Nab s im add ValueError
+DiGraph Nab s Gm copy ValueError
+DiGraph Nab s Gm s ValueError
+DiGraph Nab s Gm G ValueError
+DiGraph Nab s Gm add ValueError
+DiGraph Nab s D copy ValueError
+DiGraph Nab s D s ValueError
+DiGraph Nab s D G ValueError
+DiGraph Nab s D add ValueError
+DiGraph Nab s rel copy ValueError
+DiGraph Nab s rel s ValueError
+DiGraph Nab s rel G ValueError
+DiGraph Nab s rel add ValueError
+DiGraph Nab s dir copy ValueError
+DiGraph Nab s dir s ValueError
+DiGraph Nab s dir G ValueError
+DiGraph Nab s dir add ValueError
+DiGraph Nab s dv copy ValueError
+DiGraph Nab s dv s ValueError
+DiGraph Nab s dv G ValueError
+DiGraph Nab s dv add ValueError
+DiGraph rev copy copy copy ['b', 'd'] ['a', 'c'] ['x', 'y']
+DiGraph rev copy copy s ValueError
+DiGraph rev copy copy G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev copy copy add ['z', 'd', 'b'] ['c', 'a'] ['z', 'y', 'x']
+DiGraph rev copy im copy ['b', 'd'] ['a', 'c'] ['x', 'y']
+DiGraph rev copy im s ValueError
+DiGraph rev copy im G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev copy im add TypeError
+DiGraph rev copy Gm copy ['c', 'a', 'd', 'b'] [] ['y', 'x']
+DiGraph rev copy Gm s ['b'] [] ['x']
+DiGraph rev copy Gm G ['c', 'a', 'd', 'b'] [] ['y', 'x']
+DiGraph rev copy Gm add ['z', 'b', 'd', 'a', 'c'] [] ['z', 'x', 'y']
+DiGraph rev copy D copy ['b', 'd'] ['a', 'c'] ['x', 'y']
+DiGraph rev copy D s ValueError
+DiGraph rev copy D G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev copy D add ['z', 'd', 'b'] ['c', 'a'] ['z', 'y', 'x']
+DiGraph rev copy rel copy ['b', 'd'] ['a', 'c'] ['x', 'y']
+DiGraph rev copy rel s ValueError
+DiGraph rev copy rel G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev copy rel add ['z', 'd', 'b'] ['c', 'a'] ['z', 'y', 'x']
+DiGraph rev copy dir copy ['d', 'b'] ['c', 'a'] ['y', 'x']
+DiGraph rev copy dir s ValueError
+DiGraph rev copy dir G ['b', 'd', 'a', 'c'] [] ['x', 'y']
+DiGraph rev copy dir add ['z', 'b', 'd'] ['a', 'c'] ['z', 'x', 'y']
+DiGraph rev copy dv copy ['d', 'b'] ['c', 'a'] ['y', 'x']
+DiGraph rev copy dv s ValueError
+DiGraph rev copy dv G ['b', 'd', 'a', 'c'] [] ['x', 'y']
+DiGraph rev copy dv add ['z', 'b', 'd'] ['a', 'c'] ['z', 'x', 'y']
+DiGraph rev im copy copy ['b', 'd'] ['a', 'c'] ['x', 'y']
+DiGraph rev im copy s ValueError
+DiGraph rev im copy G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev im copy add ['z', 'd', 'b'] ['c', 'a'] ['z', 'y', 'x']
+DiGraph rev im im copy ['d', 'b'] ['c', 'a'] ['y', 'x']
+DiGraph rev im im s ValueError
+DiGraph rev im im G ['b', 'd', 'a', 'c'] [] ['x', 'y']
+DiGraph rev im im add TypeError
+DiGraph rev im Gm copy ['c', 'a', 'd', 'b'] [] ['y', 'x']
+DiGraph rev im Gm s ['b'] [] ['x']
+DiGraph rev im Gm G ['c', 'a', 'd', 'b'] [] ['y', 'x']
+DiGraph rev im Gm add ['z', 'b', 'd', 'a', 'c'] [] ['z', 'x', 'y']
+DiGraph rev im D copy ['b', 'd'] ['a', 'c'] ['x', 'y']
+DiGraph rev im D s ValueError
+DiGraph rev im D G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev im D add ['z', 'd', 'b'] ['c', 'a'] ['z', 'y', 'x']
+DiGraph rev im rel copy ['d', 'b'] ['c', 'a'] ['y', 'x']
+DiGraph rev im rel s ValueError
+DiGraph rev im rel G ['b', 'd', 'a', 'c'] [] ['x', 'y']
+DiGraph rev im rel add TypeError
+DiGraph rev im dir copy ['d', 'b'] ['c', 'a'] ['y', 'x']
+DiGraph rev im dir s ValueError
+DiGraph rev im dir G ['b', 'd', 'a', 'c'] [] ['x', 'y']
+DiGraph rev im dir add TypeError
+DiGraph rev im dv copy TypeError
+DiGraph rev im dv s TypeError
+DiGraph rev im dv G TypeError
+DiGraph rev im dv add TypeError
+DiGraph rev G copy copy ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev G copy s ['a'] [] ['x']
+DiGraph rev G copy G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev G copy add ['z', 'a', 'c', 'b', 'd'] [] ['z', 'x', 'y']
+DiGraph rev G im copy ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev G im s ['a'] [] ['x']
+DiGraph rev G im G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev G im add TypeError
+DiGraph rev G Gm copy ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev G Gm s ['a'] [] ['x']
+DiGraph rev G Gm G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev G Gm add ['z', 'a', 'c', 'b', 'd'] [] ['z', 'x', 'y']
+DiGraph rev G D copy ['a', 'c', 'b', 'd'] ['a', 'c', 'b', 'd'] ['x', 'y', 'x', 'y']
+DiGraph rev G D s ValueError
+DiGraph rev G D G ['d', 'b', 'c', 'a', 'd', 'b', 'c', 'a'] [] ['y', 'x', 'y', 'x']
+DiGraph rev G D add ['z', 'd', 'b', 'c', 'a'] ['d', 'b', 'c', 'a'] ['z', 'y', 'x', 'y', 'x']
+DiGraph rev G rel copy ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev G rel s ['a'] [] ['x']
+DiGraph rev G rel G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev G rel add ['z', 'a', 'c', 'b', 'd'] [] ['z', 'x', 'y']
+DiGraph rev G dir copy ['d', 'b', 'c', 'a'] ['d', 'b', 'c', 'a'] ['y', 'x', 'y', 'x']
+DiGraph rev G dir s ValueError
+DiGraph rev G dir G ['a', 'c', 'b', 'd', 'a', 'c', 'b', 'd'] [] ['x', 'y', 'x', 'y']
+DiGraph rev G dir add ['z', 'a', 'c', 'b', 'd'] ['a', 'c', 'b', 'd'] ['z', 'x', 'y', 'x', 'y']
+DiGraph rev G dv copy ['a', 'c', 'b', 'd'] [] ['x', 'y']
+DiGraph rev G dv s ['d'] [] ['y']
+DiGraph rev G dv G ['a', 'c', 'b', 'd'] [] ['x', 'y']
+DiGraph rev G dv add ['z', 'd', 'b', 'c', 'a'] [] ['z', 'y', 'x']
+DiGraph rev D copy copy ['b', 'd'] ['a', 'c'] ['x', 'y']
+DiGraph rev D copy s ValueError
+DiGraph rev D copy G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev D copy add ['z', 'd', 'b'] ['c', 'a'] ['z', 'y', 'x']
+DiGraph rev D im copy ['b', 'd'] ['a', 'c'] ['x', 'y']
+DiGraph rev D im s ValueError
+DiGraph rev D im G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev D im add TypeError
+DiGraph rev D Gm copy ['c', 'a', 'd', 'b'] [] ['y', 'x']
+DiGraph rev D Gm s ['b'] [] ['x']
+DiGraph rev D Gm G ['c', 'a', 'd', 'b'] [] ['y', 'x']
+DiGraph rev D Gm add ['z', 'b', 'd', 'a', 'c'] [] ['z', 'x', 'y']
+DiGraph rev D D copy ['b', 'd'] ['a', 'c'] ['x', 'y']
+DiGraph rev D D s ValueError
+DiGraph rev D D G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev D D add ['z', 'd', 'b'] ['c', 'a'] ['z', 'y', 'x']
+DiGraph rev D rel copy ['b', 'd'] ['a', 'c'] ['x', 'y']
+DiGraph rev D rel s ValueError
+DiGraph rev D rel G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev D rel add ['z', 'd', 'b'] ['c', 'a'] ['z', 'y', 'x']
+DiGraph rev D dir copy ['d', 'b'] ['c', 'a'] ['y', 'x']
+DiGraph rev D dir s ValueError
+DiGraph rev D dir G ['b', 'd', 'a', 'c'] [] ['x', 'y']
+DiGraph rev D dir add ['z', 'b', 'd'] ['a', 'c'] ['z', 'x', 'y']
+DiGraph rev D dv copy ['d', 'b'] ['c', 'a'] ['y', 'x']
+DiGraph rev D dv s ValueError
+DiGraph rev D dv G ['b', 'd', 'a', 'c'] [] ['x', 'y']
+DiGraph rev D dv add ['z', 'b', 'd'] ['a', 'c'] ['z', 'x', 'y']
+DiGraph rev rel copy copy ['b', 'd'] ['a', 'c'] ['x', 'y']
+DiGraph rev rel copy s ValueError
+DiGraph rev rel copy G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev rel copy add ['z', 'd', 'b'] ['c', 'a'] ['z', 'y', 'x']
+DiGraph rev rel im copy ['b', 'd'] ['a', 'c'] ['x', 'y']
+DiGraph rev rel im s ValueError
+DiGraph rev rel im G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev rel im add TypeError
+DiGraph rev rel Gm copy ['c', 'a', 'd', 'b'] [] ['y', 'x']
+DiGraph rev rel Gm s ['b'] [] ['x']
+DiGraph rev rel Gm G ['c', 'a', 'd', 'b'] [] ['y', 'x']
+DiGraph rev rel Gm add ['z', 'b', 'd', 'a', 'c'] [] ['z', 'x', 'y']
+DiGraph rev rel D copy ['b', 'd'] ['a', 'c'] ['x', 'y']
+DiGraph rev rel D s ValueError
+DiGraph rev rel D G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev rel D add ['z', 'd', 'b'] ['c', 'a'] ['z', 'y', 'x']
+DiGraph rev rel rel copy ['b', 'd'] ['a', 'c'] ['x', 'y']
+DiGraph rev rel rel s ValueError
+DiGraph rev rel rel G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev rel rel add ['z', 'd', 'b'] ['c', 'a'] ['z', 'y', 'x']
+DiGraph rev rel dir copy ['d', 'b'] ['c', 'a'] ['y', 'x']
+DiGraph rev rel dir s ValueError
+DiGraph rev rel dir G ['b', 'd', 'a', 'c'] [] ['x', 'y']
+DiGraph rev rel dir add ['z', 'b', 'd'] ['a', 'c'] ['z', 'x', 'y']
+DiGraph rev rel dv copy ['d', 'b'] ['c', 'a'] ['y', 'x']
+DiGraph rev rel dv s ValueError
+DiGraph rev rel dv G ['b', 'd', 'a', 'c'] [] ['x', 'y']
+DiGraph rev rel dv add ['z', 'b', 'd'] ['a', 'c'] ['z', 'x', 'y']
+DiGraph rev und copy copy ['a', 'c', 'b', 'd'] [] ['x', 'y']
+DiGraph rev und copy s ['d'] [] ['y']
+DiGraph rev und copy G ['a', 'c', 'b', 'd'] [] ['x', 'y']
+DiGraph rev und copy add ['z', 'd', 'b', 'c', 'a'] [] ['z', 'y', 'x']
+DiGraph rev und im copy ['a', 'c', 'b', 'd'] [] ['x', 'y']
+DiGraph rev und im s ['d'] [] ['y']
+DiGraph rev und im G ['a', 'c', 'b', 'd'] [] ['x', 'y']
+DiGraph rev und im add TypeError
+DiGraph rev und Gm copy ['a', 'c', 'b', 'd'] [] ['x', 'y']
+DiGraph rev und Gm s ['d'] [] ['y']
+DiGraph rev und Gm G ['a', 'c', 'b', 'd'] [] ['x', 'y']
+DiGraph rev und Gm add ['z', 'd', 'b', 'c', 'a'] [] ['z', 'y', 'x']
+DiGraph rev und D copy ['d', 'b', 'c', 'a'] ['d', 'b', 'c', 'a'] ['y', 'x', 'y', 'x']
+DiGraph rev und D s ValueError
+DiGraph rev und D G ['a', 'c', 'b', 'd', 'a', 'c', 'b', 'd'] [] ['x', 'y', 'x', 'y']
+DiGraph rev und D add ['z', 'a', 'c', 'b', 'd'] ['a', 'c', 'b', 'd'] ['z', 'x', 'y', 'x', 'y']
+DiGraph rev und rel copy ['a', 'c', 'b', 'd'] [] ['x', 'y']
+DiGraph rev und rel s ['d'] [] ['y']
+DiGraph rev und rel G ['a', 'c', 'b', 'd'] [] ['x', 'y']
+DiGraph rev und rel add ['z', 'd', 'b', 'c', 'a'] [] ['z', 'y', 'x']
+DiGraph rev und dir copy ['a', 'c', 'b', 'd'] ['a', 'c', 'b', 'd'] ['x', 'y', 'x', 'y']
+DiGraph rev und dir s ValueError
+DiGraph rev und dir G ['d', 'b', 'c', 'a', 'd', 'b', 'c', 'a'] [] ['y', 'x', 'y', 'x']
+DiGraph rev und dir add ['z', 'd', 'b', 'c', 'a'] ['d', 'b', 'c', 'a'] ['z', 'y', 'x', 'y', 'x']
+DiGraph rev und dv copy ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev und dv s ['a'] [] ['x']
+DiGraph rev und dv G ['d', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev und dv add ['z', 'a', 'c', 'b', 'd'] [] ['z', 'x', 'y']
+DiGraph rev del copy copy ['a', 'd', 'b'] ['c', 'a'] ['y', 'x']
+DiGraph rev del copy s ValueError
+DiGraph rev del copy G ['b', 'd', 'a', 'a', 'c'] [] ['x', 'y']
+DiGraph rev del copy add ['z', 'b', 'd', 'a'] ['a', 'c'] ['z', 'x', 'y']
+DiGraph rev del im copy ['a', 'd', 'b'] ['c', 'a'] ['y', 'x']
+DiGraph rev del im s ValueError
+DiGraph rev del im G ['b', 'd', 'a', 'a', 'c'] [] ['x', 'y']
+DiGraph rev del im add TypeError
+DiGraph rev del Gm copy ['a', 'c', 'b', 'd', 'a'] [] ['x', 'y']
+DiGraph rev del Gm s ['a'] [] ['y']
+DiGraph rev del Gm G ['a', 'c', 'b', 'd', 'a'] [] ['x', 'y']
+DiGraph rev del Gm add ['z', 'a', 'd', 'b', 'c', 'a'] [] ['z', 'y', 'x']
+DiGraph rev del D copy ['a', 'd', 'b'] ['c', 'a'] ['y', 'x']
+DiGraph rev del D s ValueError
+DiGraph rev del D G ['b', 'd', 'a', 'a', 'c'] [] ['x', 'y']
+DiGraph rev del D add ['z', 'b', 'd', 'a'] ['a', 'c'] ['z', 'x', 'y']
+DiGraph rev del rel copy ['a', 'd', 'b'] ['c', 'a'] ['y', 'x']
+DiGraph rev del rel s ValueError
+DiGraph rev del rel G ['b', 'd', 'a', 'a', 'c'] [] ['x', 'y']
+DiGraph rev del rel add ['z', 'b', 'd', 'a'] ['a', 'c'] ['z', 'x', 'y']
+DiGraph rev del dir copy ['b', 'd', 'a'] ['a', 'c'] ['x', 'y']
+DiGraph rev del dir s ValueError
+DiGraph rev del dir G ['a', 'd', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev del dir add ['z', 'a', 'd', 'b'] ['c', 'a'] ['z', 'y', 'x']
+DiGraph rev del dv copy ['b', 'd', 'a'] ['a', 'c'] ['x', 'y']
+DiGraph rev del dv s ValueError
+DiGraph rev del dv G ['a', 'd', 'b', 'c', 'a'] [] ['y', 'x']
+DiGraph rev del dv add ['z', 'a', 'd', 'b'] ['c', 'a'] ['z', 'y', 'x']
+DiGraph rev s copy copy ValueError
+DiGraph rev s copy s ValueError
+DiGraph rev s copy G ValueError
+DiGraph rev s copy add ValueError
+DiGraph rev s im copy ValueError
+DiGraph rev s im s ValueError
+DiGraph rev s im G ValueError
+DiGraph rev s im add ValueError
+DiGraph rev s Gm copy ValueError
+DiGraph rev s Gm s ValueError
+DiGraph rev s Gm G ValueError
+DiGraph rev s Gm add ValueError
+DiGraph rev s D copy ValueError
+DiGraph rev s D s ValueError
+DiGraph rev s D G ValueError
+DiGraph rev s D add ValueError
+DiGraph rev s rel copy ValueError
+DiGraph rev s rel s ValueError
+DiGraph rev s rel G ValueError
+DiGraph rev s rel add ValueError
+DiGraph rev s dir copy ValueError
+DiGraph rev s dir s ValueError
+DiGraph rev s dir G ValueError
+DiGraph rev s dir add ValueError
+DiGraph rev s dv copy ValueError
+DiGraph rev s dv s ValueError
+DiGraph rev s dv G ValueError
+DiGraph rev s dv add ValueError
+DiGraph dup copy copy copy ['a', 'b', 'a', 'c'] ['a'] ['x', 'y', 'x']
+DiGraph dup copy copy s ValueError
+DiGraph dup copy copy G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup copy copy add ['z', 'c', 'a', 'b', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup copy im copy ['a', 'b', 'a', 'c'] ['a'] ['x', 'y', 'x']
+DiGraph dup copy im s ValueError
+DiGraph dup copy im G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup copy im add TypeError
+DiGraph dup copy Gm copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+DiGraph dup copy Gm s ['a'] [] ['x']
+DiGraph dup copy Gm G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+DiGraph dup copy Gm add ['z', 'a', 'b', 'a', 'c', 'a'] [] ['z', 'x', 'y', 'x']
+DiGraph dup copy D copy ['a', 'b', 'a', 'c'] ['a'] ['x', 'y', 'x']
+DiGraph dup copy D s ValueError
+DiGraph dup copy D G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup copy D add ['z', 'c', 'a', 'b', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup copy rel copy ['a', 'b', 'a', 'c'] ['a'] ['x', 'y', 'x']
+DiGraph dup copy rel s ValueError
+DiGraph dup copy rel G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup copy rel add ['z', 'c', 'a', 'b', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup copy dir copy ['c', 'a', 'b', 'a'] ['a'] ['x', 'y', 'x']
+DiGraph dup copy dir s ValueError
+DiGraph dup copy dir G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+DiGraph dup copy dir add ['z', 'a', 'b', 'a', 'c'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup copy dv copy ['c', 'a', 'b', 'a'] ['a'] ['x', 'y', 'x']
+DiGraph dup copy dv s ValueError
+DiGraph dup copy dv G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+DiGraph dup copy dv add ['z', 'a', 'b', 'a', 'c'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup im copy copy ['a', 'b', 'a', 'c'] ['a'] ['x', 'y', 'x']
+DiGraph dup im copy s ValueError
+DiGraph dup im copy G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup im copy add ['z', 'c', 'a', 'b', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup im im copy ['c', 'a', 'b', 'a'] ['a'] ['x', 'y', 'x']
+DiGraph dup im im s ValueError
+DiGraph dup im im G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+DiGraph dup im im add TypeError
+DiGraph dup im Gm copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+DiGraph dup im Gm s ['a'] [] ['x']
+DiGraph dup im Gm G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+DiGraph dup im Gm add ['z', 'a', 'b', 'a', 'c', 'a'] [] ['z', 'x', 'y', 'x']
+DiGraph dup im D copy ['a', 'b', 'a', 'c'] ['a'] ['x', 'y', 'x']
+DiGraph dup im D s ValueError
+DiGraph dup im D G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup im D add ['z', 'c', 'a', 'b', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup im rel copy ['c', 'a', 'b', 'a'] ['a'] ['x', 'y', 'x']
+DiGraph dup im rel s ValueError
+DiGraph dup im rel G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+DiGraph dup im rel add TypeError
+DiGraph dup im dir copy ['c', 'a', 'b', 'a'] ['a'] ['x', 'y', 'x']
+DiGraph dup im dir s ValueError
+DiGraph dup im dir G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+DiGraph dup im dir add TypeError
+DiGraph dup im dv copy TypeError
+DiGraph dup im dv s TypeError
+DiGraph dup im dv G TypeError
+DiGraph dup im dv add TypeError
+DiGraph dup G copy copy ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup G copy s ['a'] [] ['x']
+DiGraph dup G copy G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup G copy add ['z', 'a', 'a', 'b', 'a', 'c'] [] ['z', 'x', 'y', 'x']
+DiGraph dup G im copy ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup G im s ['a'] [] ['x']
+DiGraph dup G im G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup G im add TypeError
+DiGraph dup G Gm copy ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup G Gm s ['a'] [] ['x']
+DiGraph dup G Gm G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup G Gm add ['z', 'a', 'a', 'b', 'a', 'c'] [] ['z', 'x', 'y', 'x']
+DiGraph dup G D copy ['a', 'a', 'b', 'a', 'c'] ['a', 'a', 'b', 'a', 'c'] ['x', 'y', 'x', 'x', 'y', 'x']
+DiGraph dup G D s ValueError
+DiGraph dup G D G ['c', 'a', 'b', 'a', 'a', 'c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+DiGraph dup G D add ['z', 'c', 'a', 'b', 'a', 'a'] ['c', 'a', 'b', 'a', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+DiGraph dup G rel copy ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup G rel s ['a'] [] ['x']
+DiGraph dup G rel G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup G rel add ['z', 'a', 'a', 'b', 'a', 'c'] [] ['z', 'x', 'y', 'x']
+DiGraph dup G dir copy ['c', 'a', 'b', 'a', 'a'] ['c', 'a', 'b', 'a', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+DiGraph dup G dir s ValueError
+DiGraph dup G dir G ['a', 'a', 'b', 'a', 'c', 'a', 'a', 'b', 'a', 'c'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+DiGraph dup G dir add ['z', 'a', 'a', 'b', 'a', 'c'] ['a', 'a', 'b', 'a', 'c'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+DiGraph dup G dv copy ['a', 'a', 'b', 'a', 'c'] [] ['x', 'y', 'x']
+DiGraph dup G dv s ['c'] [] ['x']
+DiGraph dup G dv G ['a', 'a', 'b', 'a', 'c'] [] ['x', 'y', 'x']
+DiGraph dup G dv add ['z', 'c', 'a', 'b', 'a', 'a'] [] ['z', 'x', 'y', 'x']
+DiGraph dup D copy copy ['a', 'b', 'a', 'c'] ['a'] ['x', 'y', 'x']
+DiGraph dup D copy s ValueError
+DiGraph dup D copy G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup D copy add ['z', 'c', 'a', 'b', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup D im copy ['a', 'b', 'a', 'c'] ['a'] ['x', 'y', 'x']
+DiGraph dup D im s ValueError
+DiGraph dup D im G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup D im add TypeError
+DiGraph dup D Gm copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+DiGraph dup D Gm s ['a'] [] ['x']
+DiGraph dup D Gm G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+DiGraph dup D Gm add ['z', 'a', 'b', 'a', 'c', 'a'] [] ['z', 'x', 'y', 'x']
+DiGraph dup D D copy ['a', 'b', 'a', 'c'] ['a'] ['x', 'y', 'x']
+DiGraph dup D D s ValueError
+DiGraph dup D D G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup D D add ['z', 'c', 'a', 'b', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup D rel copy ['a', 'b', 'a', 'c'] ['a'] ['x', 'y', 'x']
+DiGraph dup D rel s ValueError
+DiGraph dup D rel G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup D rel add ['z', 'c', 'a', 'b', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup D dir copy ['c', 'a', 'b', 'a'] ['a'] ['x', 'y', 'x']
+DiGraph dup D dir s ValueError
+DiGraph dup D dir G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+DiGraph dup D dir add ['z', 'a', 'b', 'a', 'c'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup D dv copy ['c', 'a', 'b', 'a'] ['a'] ['x', 'y', 'x']
+DiGraph dup D dv s ValueError
+DiGraph dup D dv G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+DiGraph dup D dv add ['z', 'a', 'b', 'a', 'c'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup rel copy copy ['a', 'b', 'a', 'c'] ['a'] ['x', 'y', 'x']
+DiGraph dup rel copy s ValueError
+DiGraph dup rel copy G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup rel copy add ['z', 'c', 'a', 'b', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup rel im copy ['a', 'b', 'a', 'c'] ['a'] ['x', 'y', 'x']
+DiGraph dup rel im s ValueError
+DiGraph dup rel im G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup rel im add TypeError
+DiGraph dup rel Gm copy ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+DiGraph dup rel Gm s ['a'] [] ['x']
+DiGraph dup rel Gm G ['a', 'c', 'a', 'b', 'a'] [] ['x', 'y', 'x']
+DiGraph dup rel Gm add ['z', 'a', 'b', 'a', 'c', 'a'] [] ['z', 'x', 'y', 'x']
+DiGraph dup rel D copy ['a', 'b', 'a', 'c'] ['a'] ['x', 'y', 'x']
+DiGraph dup rel D s ValueError
+DiGraph dup rel D G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup rel D add ['z', 'c', 'a', 'b', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup rel rel copy ['a', 'b', 'a', 'c'] ['a'] ['x', 'y', 'x']
+DiGraph dup rel rel s ValueError
+DiGraph dup rel rel G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup rel rel add ['z', 'c', 'a', 'b', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup rel dir copy ['c', 'a', 'b', 'a'] ['a'] ['x', 'y', 'x']
+DiGraph dup rel dir s ValueError
+DiGraph dup rel dir G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+DiGraph dup rel dir add ['z', 'a', 'b', 'a', 'c'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup rel dv copy ['c', 'a', 'b', 'a'] ['a'] ['x', 'y', 'x']
+DiGraph dup rel dv s ValueError
+DiGraph dup rel dv G ['a', 'b', 'a', 'c', 'a'] [] ['x', 'y', 'x']
+DiGraph dup rel dv add ['z', 'a', 'b', 'a', 'c'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup und copy copy ['a', 'a', 'b', 'a', 'c'] [] ['x', 'y', 'x']
+DiGraph dup und copy s ['c'] [] ['x']
+DiGraph dup und copy G ['a', 'a', 'b', 'a', 'c'] [] ['x', 'y', 'x']
+DiGraph dup und copy add ['z', 'c', 'a', 'b', 'a', 'a'] [] ['z', 'x', 'y', 'x']
+DiGraph dup und im copy ['a', 'a', 'b', 'a', 'c'] [] ['x', 'y', 'x']
+DiGraph dup und im s ['c'] [] ['x']
+DiGraph dup und im G ['a', 'a', 'b', 'a', 'c'] [] ['x', 'y', 'x']
+DiGraph dup und im add TypeError
+DiGraph dup und Gm copy ['a', 'a', 'b', 'a', 'c'] [] ['x', 'y', 'x']
+DiGraph dup und Gm s ['c'] [] ['x']
+DiGraph dup und Gm G ['a', 'a', 'b', 'a', 'c'] [] ['x', 'y', 'x']
+DiGraph dup und Gm add ['z', 'c', 'a', 'b', 'a', 'a'] [] ['z', 'x', 'y', 'x']
+DiGraph dup und D copy ['c', 'a', 'b', 'a', 'a'] ['c', 'a', 'b', 'a', 'a'] ['x', 'y', 'x', 'x', 'y', 'x']
+DiGraph dup und D s ValueError
+DiGraph dup und D G ['a', 'a', 'b', 'a', 'c', 'a', 'a', 'b', 'a', 'c'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+DiGraph dup und D add ['z', 'a', 'a', 'b', 'a', 'c'] ['a', 'a', 'b', 'a', 'c'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+DiGraph dup und rel copy ['a', 'a', 'b', 'a', 'c'] [] ['x', 'y', 'x']
+DiGraph dup und rel s ['c'] [] ['x']
+DiGraph dup und rel G ['a', 'a', 'b', 'a', 'c'] [] ['x', 'y', 'x']
+DiGraph dup und rel add ['z', 'c', 'a', 'b', 'a', 'a'] [] ['z', 'x', 'y', 'x']
+DiGraph dup und dir copy ['a', 'a', 'b', 'a', 'c'] ['a', 'a', 'b', 'a', 'c'] ['x', 'y', 'x', 'x', 'y', 'x']
+DiGraph dup und dir s ValueError
+DiGraph dup und dir G ['c', 'a', 'b', 'a', 'a', 'c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x', 'x', 'y', 'x']
+DiGraph dup und dir add ['z', 'c', 'a', 'b', 'a', 'a'] ['c', 'a', 'b', 'a', 'a'] ['z', 'x', 'y', 'x', 'x', 'y', 'x']
+DiGraph dup und dv copy ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup und dv s ['a'] [] ['x']
+DiGraph dup und dv G ['c', 'a', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup und dv add ['z', 'a', 'a', 'b', 'a', 'c'] [] ['z', 'x', 'y', 'x']
+DiGraph dup del copy copy ['a', 'c', 'b', 'a'] ['a'] ['x', 'y', 'x']
+DiGraph dup del copy s ValueError
+DiGraph dup del copy G ['a', 'b', 'c', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup del copy add ['z', 'a', 'b', 'c', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup del im copy ['a', 'c', 'b', 'a'] ['a'] ['x', 'y', 'x']
+DiGraph dup del im s ValueError
+DiGraph dup del im G ['a', 'b', 'c', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup del im add TypeError
+DiGraph dup del Gm copy ['a', 'a', 'b', 'c', 'a'] [] ['x', 'y', 'x']
+DiGraph dup del Gm s ['a'] [] ['x']
+DiGraph dup del Gm G ['a', 'a', 'b', 'c', 'a'] [] ['x', 'y', 'x']
+DiGraph dup del Gm add ['z', 'a', 'c', 'b', 'a', 'a'] [] ['z', 'x', 'y', 'x']
+DiGraph dup del D copy ['a', 'c', 'b', 'a'] ['a'] ['x', 'y', 'x']
+DiGraph dup del D s ValueError
+DiGraph dup del D G ['a', 'b', 'c', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup del D add ['z', 'a', 'b', 'c', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup del rel copy ['a', 'c', 'b', 'a'] ['a'] ['x', 'y', 'x']
+DiGraph dup del rel s ValueError
+DiGraph dup del rel G ['a', 'b', 'c', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup del rel add ['z', 'a', 'b', 'c', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup del dir copy ['a', 'b', 'c', 'a'] ['a'] ['x', 'y', 'x']
+DiGraph dup del dir s ValueError
+DiGraph dup del dir G ['a', 'c', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup del dir add ['z', 'a', 'c', 'b', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup del dv copy ['a', 'b', 'c', 'a'] ['a'] ['x', 'y', 'x']
+DiGraph dup del dv s ValueError
+DiGraph dup del dv G ['a', 'c', 'b', 'a', 'a'] [] ['x', 'y', 'x']
+DiGraph dup del dv add ['z', 'a', 'c', 'b', 'a'] ['a'] ['z', 'x', 'y', 'x']
+DiGraph dup s copy copy ValueError
+DiGraph dup s copy s ValueError
+DiGraph dup s copy G ValueError
+DiGraph dup s copy add ValueError
+DiGraph dup s im copy ValueError
+DiGraph dup s im s ValueError
+DiGraph dup s im G ValueError
+DiGraph dup s im add ValueError
+DiGraph dup s Gm copy ValueError
+DiGraph dup s Gm s ValueError
+DiGraph dup s Gm G ValueError
+DiGraph dup s Gm add ValueError
+DiGraph dup s D copy ValueError
+DiGraph dup s D s ValueError
+DiGraph dup s D G ValueError
+DiGraph dup s D add ValueError
+DiGraph dup s rel copy ValueError
+DiGraph dup s rel s ValueError
+DiGraph dup s rel G ValueError
+DiGraph dup s rel add ValueError
+DiGraph dup s dir copy ValueError
+DiGraph dup s dir s ValueError
+DiGraph dup s dir G ValueError
+DiGraph dup s dir add ValueError
+DiGraph dup s dv copy ValueError
+DiGraph dup s dv s ValueError
+DiGraph dup s dv G ValueError
+DiGraph dup s dv add ValueError

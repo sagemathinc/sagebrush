@@ -74,7 +74,8 @@ const note = (id) => node(id).then((x) => x?.note);
 
 try {
   for (const m of ["Page.enable", "Runtime.enable"]) await send(m);
-  await send("Page.navigate", { url: `${base}board/` });
+  // (what a note is written in here is the plain box; the Markdown editor has a suite of its own, test-md-notes.mjs)
+  await send("Page.navigate", { url: `${base}board/?editor=plain` });
   if (!(await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000))) throw new Error("the page's board was not shown");
   await ev("localStorage.clear()");
   await ev(`window.sagebrush.board.load(${JSON.stringify(DOC)}).then(() => 1)`);

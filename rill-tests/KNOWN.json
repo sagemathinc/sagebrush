@@ -924,6 +924,226 @@
    "class": "not-implemented",
    "reason": "a user's `function` forcing its formals, R's pairlist (length 2): Rill has no pairlist value and refuses (#16812) (A1.1's evaluator)",
    "sha256": "ec76ab21f75a4dbfb61c86b91b3e68e3b962993c8e7204690a12d760714cd491"
+  },
+  "rill-tests/df/test_11.R#agg-error-in-method": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "9673ccd75d114008f01ee993d9325d8d3143b4abd99265fa6728c7f03f2e7f27"
+  },
+  "rill-tests/df/test_11.R#agg-error-in-method-formula": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "2f3832873b4a21de06dc17417f8608230e8a76a565e82847c09faa2f995ba963"
+  },
+  "rill-tests/fac/test_9.R#fac-median-f": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "09f398ff3e6b5bca60a3876c042a52d3e7e8085f452de65724455c3297d14e99"
+  },
+  "rill-tests/fac/test_9.R#fac-median-o": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "3361561921254bfd1e30aa5d892e45a181a1656d308e4a7b8ce616d5db9ac8a9"
+  },
+  "rill-tests/fac/test_9.R#fac-quantile-f": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "316f648c846ec69671ad6f251269d58c60d4032e3b881c9c1014c830a2d5094b"
+  },
+  "rill-tests/fac/test_9.R#fac-sd-f": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "917524adba3b5586aacbe8f4e6f181049e66cfd69b866d2c912dcfb0c08471aa"
+  },
+  "rill-tests/fac/test_9.R#fac-sd-o": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "e4c0c2147192a03ee3218446c6945b3a6d69b18650b139e5c5e083e5506d233f"
+  },
+  "rill-tests/stats/test_2.R#iqr-missing-x": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "ffda54d920f04a9f6208eb8be04493e6d1e095d4e1ba17920d4a401745bb3115"
+  },
+  "rill-tests/stats/test_2.R#iqr-na": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "eccf195b3f6fef10862f4a6711234c05e32c236d16ff22b23c5bbda66017b888"
+  },
+  "rill-tests/stats/test_2.R#iqr-strings": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "8eed78e268d91d4fab836bb82eba14f037a9f63890db873ce1a212a0c92d699b"
+  },
+  "rill-tests/stats/test_2.R#median-factor": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "44a4623b09463578589786de388fc35406abc6552d4eb0ffb4eb1c27775b5206"
+  },
+  "rill-tests/stats/test_2.R#median-missing-x": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "100c0f05ce1bc873af136f2b27d2a5a674e0ccbd1d12e304b9f34dd939df58de"
+  },
+  "rill-tests/stats/test_2.R#median-strings-even": {
+   "class": "own-words",
+   "reason": "NA with the same warning text on both sides; ours names no call",
+   "sha256": "6a66b95f2fe37585c2fc71400f19125f92963a36f0d4b0586ea528580105c62f"
+  },
+  "rill-tests/stats/test_2.R#quantile-digits-below-one": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "998882eede423adda66c2f0b213eadabac0427c96a0cde3ef2e712f2b28a99c9"
+  },
+  "rill-tests/stats/test_2.R#quantile-digits-infinite": {
+   "class": "own-words",
+   "reason": "the same five values and names; the warning that 50 digits are the most is in our own words",
+   "sha256": "7e573ea230f19ca172831d75093dc667948f2cb55e4bea10da36bacf78899a68"
+  },
+  "rill-tests/stats/test_2.R#quantile-digits-na-probs": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "b0a85b2d05f60e848155ce20b63dc89d1cadb58d7ab4b8f385c21aab9af6b328"
+  },
+  "rill-tests/stats/test_2.R#quantile-digits-nan": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "39da76651561acd9fffd0e77a404c5b02e770fcca22ba627930a059d9e481b09"
+  },
+  "rill-tests/stats/test_2.R#quantile-digits-string": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "bd9de350fbae382682ef40885cdb6c7a4786b4124d6ae0b70fc32dfeba66f9bd"
+  },
+  "rill-tests/stats/test_2.R#quantile-discontinuous-fuzz": {
+   "class": "refused",
+   "reason": "quantile() of type 3 at an even rank reached by rounding: refused, as no page explains the recorded 123; the other value is the same",
+   "sha256": "527615758417cf35061a9185aa9b433b45b5510bb128d055ea0dfc8796dd15ae"
+  },
+  "rill-tests/stats/test_2.R#quantile-factor": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "14c9e6081764a1dc9c9f2e630c08eefa04b5d83cb673ae9c85f2c1d0c75c22ab"
+  },
+  "rill-tests/stats/test_2.R#quantile-missing-x": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "883663961edcfb46e9de33d542090dc92ab02980d406314c368d476835e94372"
+  },
+  "rill-tests/stats/test_2.R#quantile-na": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "93abf71ca938110d45af29285f202b97bed3e745079f1a47d39fbe7825ced7d4"
+  },
+  "rill-tests/stats/test_2.R#quantile-na-before-probs": {
+   "class": "own-words",
+   "reason": "an error on both sides: the program has two faults, and ours reports the probabilities first",
+   "sha256": "419beac5839c61b2efc5efd72bd17d6db1506320da4d7ee4238ec752623ff18b"
+  },
+  "rill-tests/stats/test_2.R#quantile-probs-outside": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "4bea99ebd0e99c9062f53083e615202622154edb550ad0059a70406d8d1621ed"
+  },
+  "rill-tests/stats/test_2.R#quantile-strings-probs": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "6c2bf2bac18fa77564817c760d5e89580813793dacb7f5db3d77b48349510651"
+  },
+  "rill-tests/stats/test_2.R#quantile-strings-type7": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "ed49e7bdaa4fd745bc0a12ce31a85a1ce898f8e3952243d64e82afea16a52679"
+  },
+  "rill-tests/stats/test_2.R#quantile-type-errors": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "671915e18921d6e434f5a8a026d9dccbced5782d89aa433fca4a75c55f77a3c4"
+  },
+  "rill-tests/stats/test_2.R#quantile-type-logical": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "f5548e43cc89ade1c74b8d4aa4e9e9df3819e9462c04ede9b2e2d6135ec5a559"
+  },
+  "rill-tests/stats/test_2.R#quantile-type7-bits": {
+   "class": "own-arithmetic",
+   "reason": "exact arithmetic, rounded once: only digits past the seventh differ",
+   "sha256": "e1a8b55ac6f6de92c70d902332488c5b6deea0d45406e701993899dcaae8dfb4"
+  },
+  "rill-tests/stats/test_2.R#sd-factor": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "27f5c997760560af2f74a2419943b312b4e056481739a00acc37b2c027afcc66"
+  },
+  "rill-tests/stats/test_2.R#sd-missing-x": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "70351abcf1adbebb2717c8f61c88cc36d9be2e569caaa58a1311e6b8450bcf06"
+  },
+  "rill-tests/stats/test_2.R#sd-na-rm-na": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "75fa8e1095b906a1c051bd268738405f92eb210717973464031a7eb7bb553b11"
+  },
+  "rill-tests/stats/test_2.R#sd-strings": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning about coercion names the user's call",
+   "sha256": "bc24cfcaa724f571ebd3541628e7bf1e9dcf5532716a04f740be187b0d9c9521"
+  },
+  "rill-tests/stats/test_2.R#var-complex": {
+   "class": "own-words",
+   "reason": "the same values; the warning about imaginary parts names the user's call in sd()",
+   "sha256": "01ca134955d61d53f09d0f24514873625739df01a622f097249c8407c216514d"
+  },
+  "rill-tests/stats/test_2.R#var-missing-x": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "72cd5c0ec36fbe78652726e3ec1e1523bea7f78f6a0e5c646ec9f9898a01f544"
+  },
+  "rill-tests/stats/test_2.R#var-na-rm-na": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "4c3bab9bed1b513d4f51d5ba08b17a55246304ed05b756b50fff5d5de0b7e893"
+  },
+  "rill-tests/stats/test_3.R#cor-bad-method": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "15f82b6d50a4827f42e5ed67595a19640c49a7cd9d3bd34549ba16e726c60056"
+  },
+  "rill-tests/stats/test_3.R#cor-cov-matrix": {
+   "class": "own-arithmetic",
+   "reason": "exact arithmetic, rounded once: only digits past the seventh differ",
+   "sha256": "56d824e3cfb46f9aa7b6a9ab8dbd0c8f71059a5f11f38d763ee808e4bec7b5ac"
+  },
+  "rill-tests/stats/test_3.R#cor-cov-non-numeric-matrix-or-frame": {
+   "class": "own-words",
+   "reason": "the same errors, caught; cov()'s message is in our own words",
+   "sha256": "049985b0ebb6266f62dcc6a88b80bdb0a12de9f05f57dcd13da04243f379c241"
+  },
+  "rill-tests/stats/test_3.R#cor-extended-precision": {
+   "class": "own-arithmetic",
+   "reason": "exact arithmetic, rounded once: only digits past the seventh differ",
+   "sha256": "8f8affee38695f129e63126741a63bed1a867cc93af401694968ebd45fb12cca"
+  },
+  "rill-tests/stats/test_3.R#cor-matrix-clamped-and-constant": {
+   "class": "own-arithmetic",
+   "reason": "exact arithmetic, rounded once: only digits past the seventh differ",
+   "sha256": "a7ee2f3b203c718ea953e6a927fc6a0fe47daac902dce0d66afdd75661b15a6a"
+  },
+  "rill-tests/stats/test_3.R#cor-matrix-nan-kept": {
+   "class": "own-arithmetic",
+   "reason": "squares near 1e400 and 1e-400 leave the doubles' range, so R prints NaN, 0, or NA with a warning; exact arithmetic gives the correlations 1 and -1",
+   "sha256": "60f53f32e4e5fd129055424351b95a9a94122dce8a67f0aea54e5774fa124480"
+  },
+  "rill-tests/stats/test_3.R#cor-underflow": {
+   "class": "own-arithmetic",
+   "reason": "squares near 1e-400 leave the doubles' range, so R prints NaN; exact arithmetic gives the correlations 1 and -0.5",
+   "sha256": "ad9fb5d81ccf04f08f640d6fd0834ddfd21955aaad56bc19bddba185495a5a4b"
+  },
+  "rill-tests/vec/test_8.R#quantile-error-probs-in-outer": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "7e7edb574cd8f2b56ed8821927d8fdad3fad7b659e9666187cfdd8183ed7f961"
   }
  },
  "format": 1

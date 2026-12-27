@@ -4,6 +4,7 @@
 //   SUPPORTED: what the preview draws (all of the package, or the parts documents use: articles/latex/02-how-it-differs.md).
 //   HARMLESS: packages whose effect the preview doesn't need to show (encodings, fonts, page layout, spacing, headers,
 //     programming helpers): nothing is said. Their commands, if the preview doesn't know one, are still said one by one.
+//   boxPackage: drawn by the lazy chunk unless a local package supplies the name.
 //   Anything else: "package" problems, made exact by classify() with the names chunk (tex-names.ts): a package TeX Live
 //   doesn't have is LaTeX's "File `x.sty' not found"; one it has is "not supported in the preview yet".
 export const SUPPORTED = new Set([
@@ -11,7 +12,7 @@ export const SUPPORTED = new Set([
   "amsmath", "amssymb", "amsfonts", "amsthm", "amscd", "mathtools", "latexsym", "bm", "mathrsfs", "cancel", "gensymb",
   "upgreek", "stmaryrd", "dsfont", "bbm",
   // structure, text, lists, references
-  "enumitem", "verbatim", "url", "hyperref", "cleveref", "nameref", "xspace", "appendix", "makeidx", "todonotes",
+  "enumitem", "enumerate", "verbatim", "url", "hyperref", "cleveref", "nameref", "xspace", "appendix", "makeidx", "todonotes",
   "fancybox", "ulem", "soul",
   // floats, graphics, tables
   "graphicx", "graphics", "float", "caption", "wrapfig", "pdfpages", "booktabs", "tabularx", "longtable", "array",
@@ -41,10 +42,13 @@ export const HARMLESS = new Set([
 // (LaTeX's standard classes and the ones the preview draws: any other may define commands of its own)
 export const STANDARD_CLASSES = new Set(["article", "report", "book", "letter", "minimal", "proc", "slides", "amsart", "amsbook", "amsproc", "beamer"]);
 // (a drawing environment the preview doesn't draw, and the package it comes from: its placeholder names both. Not a box
-//  of text (tcolorbox, mdframed, algorithmic): its content is shown in a plain box, as before)
+//  of text (mdframed, algorithmic): its content is shown in a plain box, as before)
 export const ENV_PACKAGE = {
   tikzcd: "tikz-cd", psmatrix: "pst-node", pspicture: "pstricks", axis: "pgfplots", circuitikz: "circuitikz", forest: "forest", xy: "xy",
 };
+
+// These also need the ordinary local package lookup. The renderer supplies them only in its absence.
+export const boxPackage = (name, where) => (name === "tcolorbox" || name === "framed") && where[name] !== "local";
 
 /** The packages a \usepackage line names that the preview neither draws nor ignores: a "package" problem each. */
 export function needsSaying(name) { return !SUPPORTED.has(name) && !HARMLESS.has(name); }

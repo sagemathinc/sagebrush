@@ -1,0 +1,192 @@
+[((2, 4), 1, False), ((2, 4), 1, False), ((1/2, 1), 1, False), ((1/2, 1), 1, False), ((1/2, 1), 1, False), ((-1, -2), 1, False), ((2, 4), 1, False), ((0, 0), 1, False)]
+[((a, 2*a), 2, True), ((a, 2*a), 2, True), ((1/2*a, a), 2, True), ((2, 4), 2, False), ((a + 1, 3), 2, True)]
+[((2, 2*a), 1, True), ((2, 2*a), 1, True), ((1/2, 1/2*a), 1, True), ((1/2, 1/2*a), 1, True), ((1/2, 1/2*a), 1, True), ((-1, -a), 1, True), ((2, 2*a), 1, True), ((0, 0), 1, True)]
+[((a, 2), 1, True), ((a, 2), 1, True), ((1/2*a, 1), 1, True), ((2, a + 2), 2, True), ((a + 1, a + 1), 2, True)]
+[((2, 4), 1, False), ((2, 4), 1, False), ((b, 2*b), 2, False), ((b, 2*b), 2, False)]
+True
+[True, True, True]
+ValueError
+True 1
+[True, True, True]
+ValueError
+True 1
+[True, True, True]
+ValueError
+True 1
+[True, True, True]
+ValueError
+True 1
+Finite Field of size 7 True 1 x must be a list of the right length
+Finite Field of size 7 True 2 x must be a list of the right length
+Finite Field of size 7 True 4 x must be a list of the right length
+Finite Field of size 7 True 2 x must be a list of the right length
+Finite Field of size 7 False 1 x must be a list of the right length
+Finite Field of size 7 False 2 x must be a list of the right length
+Finite Field of size 7 False 4 x must be a list of the right length
+Finite Field of size 7 False 2 x must be a list of the right length
+Finite Field of size 2147483629 True 1 x must be a list of the right length
+Finite Field of size 2147483629 True 2 x must be a list of the right length
+Finite Field of size 2147483629 True 4 x must be a list of the right length
+Finite Field of size 2147483629 True 2 x must be a list of the right length
+Finite Field of size 2147483629 False 1 x must be a list of the right length
+Finite Field of size 2147483629 False 2 x must be a list of the right length
+Finite Field of size 2147483629 False 4 x must be a list of the right length
+Finite Field of size 2147483629 False 2 x must be a list of the right length
+Finite Field of size 2147483647 True 1 entries must be a list of length 3
+Finite Field of size 2147483647 True 2 entries must be a list of length 3
+Finite Field of size 2147483647 True 4 entries must be a list of length 3
+Finite Field of size 2147483647 True 2 entries must be a list of length 3
+Finite Field of size 2147483647 False 1 entries must be a list of length 3
+Finite Field of size 2147483647 False 2 entries must be a list of length 3
+Finite Field of size 2147483647 False 4 entries must be a list of length 3
+Finite Field of size 2147483647 False 2 entries must be a list of length 3
+Finite Field of size 2147483659 True 1 entries must be a list of length 3
+Finite Field of size 2147483659 True 2 entries must be a list of length 3
+Finite Field of size 2147483659 True 4 entries must be a list of length 3
+Finite Field of size 2147483659 True 2 entries must be a list of length 3
+Finite Field of size 2147483659 False 1 entries must be a list of length 3
+Finite Field of size 2147483659 False 2 entries must be a list of length 3
+Finite Field of size 2147483659 False 4 entries must be a list of length 3
+Finite Field of size 2147483659 False 2 entries must be a list of length 3
+Finite Field in a of size 3^2 True 1 entries must be a list of length 3
+Finite Field in a of size 3^2 True 2 entries must be a list of length 3
+Finite Field in a of size 3^2 True 4 entries must be a list of length 3
+Finite Field in a of size 3^2 True 2 entries must be a list of length 3
+Finite Field in a of size 3^2 False 1 entries must be a list of length 3
+Finite Field in a of size 3^2 False 2 entries must be a list of length 3
+Finite Field in a of size 3^2 False 4 entries must be a list of length 3
+Finite Field in a of size 3^2 False 2 entries must be a list of length 3
+Ring of integers modulo 6 True 1 x must be a list of the right length
+Ring of integers modulo 6 True 2 x must be a list of the right length
+Ring of integers modulo 6 True 4 x must be a list of the right length
+Ring of integers modulo 6 True 2 x must be a list of the right length
+Ring of integers modulo 2147483646 True 1 x must be a list of the right length
+Ring of integers modulo 2147483646 True 2 x must be a list of the right length
+Ring of integers modulo 2147483646 True 4 x must be a list of the right length
+Ring of integers modulo 2147483646 True 2 x must be a list of the right length
+Ring of integers modulo 2147483648 True 1 entries must be a list of length 3
+Ring of integers modulo 2147483648 True 2 entries must be a list of length 3
+Ring of integers modulo 2147483648 True 4 entries must be a list of length 3
+Ring of integers modulo 2147483648 True 2 entries must be a list of length 3
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1.0, 0.0) True
+(True, True, True) (1.0, 0.0) True
+(True, True, True) (1.0, 0.0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (x, 0) True
+(True, True, True) (x, 0) True
+(True, True, True) (x, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+(True, True, True) (1, 0) True
+[True, True] True True True
+0 0 10 0 7/2 [1, 2]
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, 'TypeError', 'TypeError', 'TypeError']
+[False, False, 1, 'TypeError', 'TypeError']
+[False, False, 1, 'TypeError', 'TypeError']
+c + 1
+[(2, 4), (0, 0), (3, 6), 5, False, (1, 2)] True
+[(2, 1), (0, 0), (3, 3/2), 5/4, False, (1, 1/2)] True
+[(2, 2*x), (0, 0), (3, 3*x), x^2 + 1, False, (1, x)] True
+[(2*x, 4), (0, 0), (3*x, 6), x^2 + 4, False, (x, 2)] True
+[(2.0, 4.0), (0.0, 0.0), (3.0, 6.0), 5.0, False, (1.0, 2.0)] True
+[(2, 2*a), (0, 0), (3, 3*a), 3, False, (1, a)] True
+[(2, 4), (0, 0), (3, 6), 5, False, (1, 2)] True
+[(2, 0), (0, 0), (3, 0), 1, False, (1, 0)] True
+(1, 2)
+(1, 2)
+(1, 2)
+[2, 2, 2, 2, 2, 2, 2, 3]
+[2, 2, 2, 2, 2, 2, 2, 3]
+[2, 2, 2, 2, 2, 2, 2, 3]
+[2, 2, 2, 2, 2, 2, 2, 3]
+[(1, 2), (3, 4)] True True False
+[(1, 2), (3, 4)] True True False
+[(1, 2), (3, 4)] True True False
+[(1, 2), (3, 4)] True True False
+[(1, 2), (3, 4)] True True False
+[(1, 2), (3, 4)] True True False
+(1, 2) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(7, 10)', '(5, 11)', 'TypeError', 'False']
+(1, 2) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(7, 17/2)', '(2, 11)', 'TypeError', 'False']
+(1, 2) ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '(5)', 'TypeError', 'False']
+(1, 2) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(x + 2, 2*x + 1)', '(x + 2, 2*x + 1)', 'TypeError', 'False']
+(1/2, 2) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(13/2, 9)', '(9/2, 19/2)', 'TypeError', 'False']
+(1/2, 2) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(13/2, 33/4)', '(3/2, 19/2)', 'TypeError', 'False']
+(1/2, 2) ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '(9/2)', 'TypeError', 'False']
+(1/2, 2) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(1/2*x + 2, 2*x + 1/2)', '(1/2*x + 2, 2*x + 1/2)', 'TypeError', 'False']
+(1, -1/2) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(-1/2, 0)', '(0, 1)', 'TypeError', 'False']
+(1, -1/2) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(-1/2, -3/2)', '(3/4, 1)', 'TypeError', 'False']
+(1, -1/2) ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '(0)', 'TypeError', 'False']
+(0, 1) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(3, 4)', '(2, 4)', 'TypeError', 'False']
+(0, 1) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(3, 4)', '(1/2, 4)', 'TypeError', 'False']
+(0, 1) ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '(2)', 'TypeError', 'False']
+(0, 1) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(1, x)', '(1, x)', 'TypeError', 'False']
+(0, 0) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(0, 0)', '(0, 0)', 'TypeError', 'False']
+(0, 0) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(0, 0)', '(0, 0)', 'TypeError', 'False']
+(0, 0) ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '(0)', 'TypeError', 'False']
+(0, 0) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(0, 0)', '(0, 0)', 'TypeError', 'False']
+(0, 0) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(0, 0)', '(0, 0)', 'TypeError', 'False']
+(0, 0) ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '(0)', 'TypeError', 'False']
+(0, 0) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(0, 0)', '(0, 0)', 'TypeError', 'False']
+(x, 1) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(x + 3, 2*x + 4)', '(x + 2, 3*x + 4)', 'TypeError', 'False']
+(x, 1) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(x + 3, 1/2*x + 4)', '(x + 1/2, 3*x + 4)', 'TypeError', 'False']
+(x, 1) ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '(x + 2)', 'TypeError', 'False']
+(x, 1) ['TypeError', 'TypeError', 'TypeError', 'TypeError', '(x^2 + 1, 2*x)', '(x^2 + 1, 2*x)', 'TypeError', 'False']
+[True, True, False, False, True]
+[True, True, False, False, True]
+[True, True, False, False, True]
+(1, 0) [True, False, False, False, False, False, False] True True
+(1, 0) [True, False, False, False, False, False, False] True True
+(1, 0) [True, False, False, False, False, False, False] True True
+(1, 0, -1/3) [True, False, False, False, False, False, False] True True
+True False False
+(6, 10) (1, 2)
+(7, 2) Ambient free module of rank 2 over the principal ideal domain Integer Ring
+(7, 0)
+True True True

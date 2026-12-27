@@ -115,6 +115,8 @@ for name, s in [("9/2", (_sage_const_1 , QQ(_sage_const_9 )/_sage_const_2 )), ("
     row("static %s" % name, lambda: channels.StaticErrorRateChannel(V, s).number_errors())
 row("errors and erasures", lambda: channels.ErrorErasureChannel(V, [_sage_const_1 , _sage_const_2 ], (_sage_const_1 , QQ(_sage_const_5 )/_sage_const_2 )))
 row("transmit 1/2", lambda: channels.StaticErrorRateChannel(V, (QQ(_sage_const_1 )/_sage_const_2 , _sage_const_2 )).transmit(V.zero()))
+row("transmit errors 1/2", lambda: channels.ErrorErasureChannel(V, (QQ(_sage_const_1 )/_sage_const_2 , _sage_const_2 ), _sage_const_0 ).transmit(V.zero()))
+row("transmit erasures 3/2", lambda: channels.ErrorErasureChannel(V, _sage_const_0 , (_sage_const_1 , QQ(_sage_const_3 )/_sage_const_2 )).transmit(V.zero()))
 row("transmit", lambda: channels.StaticErrorRateChannel(V, [_sage_const_4 , _sage_const_4 ]).transmit(V.zero()).hamming_weight())
 
 # the subfield of a rank metric code

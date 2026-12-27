@@ -100,6 +100,23 @@ try {
   got = await ev(view);
   check(got.cell === wanted.cell && Math.abs(got.dy - wanted.dy) <= 2, "a reload restores the top cell and offset: " + JSON.stringify(got));
 
+  // Left at its very top, it opens at its top, also when the toolbar takes another row as it opens (Run stale shown, a
+  // narrow window; here, by its padding): nothing scrolls, so Run all stays where a press was aimed.
+  await ev("scrollTo(0, 0)");
+  await sleep(800);
+  live = await ev(kept(id));
+  await ev(`window.sagebrush.open(${JSON.stringify(other)})`);
+  await until(`localStorage.getItem('sagebrush-current') === ${JSON.stringify(other)}`);
+  const aimed = await ev(`window.sagebrush.open(${JSON.stringify(id)}).then(() => {
+    const r = document.querySelector("#runall").getBoundingClientRect();
+    document.querySelector(".bar").style.paddingBottom = "46px";
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  })`);
+  await sleep(500);
+  const top = await ev(`({ y: scrollY, long: document.documentElement.scrollHeight > innerHeight + 100, at: document.elementFromPoint(${aimed.x}, ${aimed.y})?.id })`);
+  await ev("(document.querySelector('.bar').style.paddingBottom = '', 1)");
+  check(live?.frac === 0 && top.long && top.y === 0 && top.at === "runall", "a notebook left at its top opens at its top, Run all where it was, though the toolbar grows: " + JSON.stringify({ kept: live, ...top }));
+
   // If another writer removed the anchor cell, the saved fraction is the
   // fallback.  It is bounded before it is turned back into a scroll offset.
   await ev(`(async () => { const nb = window.sagebrush.notebook; await nb.applyEdits({ remove: [${JSON.stringify(wanted.cell)}] }); await nb.saved(); return 1; })()`);

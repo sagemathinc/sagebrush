@@ -4,6 +4,7 @@
 // beside a chat reaches its agent as a note of facts after the message, never logged.
 //   bun host/test/test-xchat.mjs
 // ci: checks.1 order=62 runner=bun
+import "../../web/own-home.mjs";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { contextNote, validateContext } from "../src/xchat/context-note.ts";
@@ -34,7 +35,7 @@ process.env.STUB_LOG = join(home, "stub.log");
 {
   const logs = new Map();
   const mkChat = (id, title, events) => logs.set(id, { meta: { id, title, agent: "claude" }, events });
-  const chats = { get: (id) => { const c = logs.get(id); return c ? { meta: c.meta, after: (n, max = 2000) => c.events.filter((e) => e.seq > n).slice(0, max) } : null; }, list: () => [...logs.values()].map((c) => c.meta), isRunning: () => false };
+  const chats = { get: (id) => { const c = logs.get(id); return c ? { meta: c.meta, after: (n, max = 2000) => c.events.filter((e) => e.seq > n).slice(0, max) } : null; }, titleOf: (id) => logs.get(id)?.meta.title ?? "", list: () => [...logs.values()].map((c) => c.meta), isRunning: () => false };
   let seq = 0;
   const ev = (method, params) => ({ seq: ++seq, t: 1_800_000_000_000 + seq, method, params });
   const td = (msg, rev, text) => ev("turn.event", { turn_id: "t1", event: { type: "text_delta", message: msg, revision: rev, text } });
@@ -49,6 +50,11 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(/> The root cause is the stale lockfile\./.test(X.read(me, "bbbbbbbbbbbbbbbb")) && X.search(me, "root cause").includes("bbbbbbbbbbbbbbbb"), "a message streamed in pieces: read and found whole (deltas appended)");
   logs.get("bbbbbbbbbbbbbbbb").events.push(rv("m1", 2), td("m1", 2, "Final: a stale lockfile."));
   ok(/> Final: a stale lockfile\./.test(X.read(me, "bbbbbbbbbbbbbbbb")) && !/root cause/.test(X.read(me, "bbbbbbbbbbbbbbbb")), "…a new revision replaces it");
+  logs.get("bbbbbbbbbbbbbbbb").events.push(ev("chat.message", { id: "p1", author: "person", text: "keep this walrus" }), ev("chat.message", { id: "p2", author: "person", text: "oops zebracorn" }));
+  const had = X.search(me, "zebracorn").includes("oops zebracorn"), chars = X.cacheChars();
+  logs.get("bbbbbbbbbbbbbbbb").events.push(ev("chat.receipt", { id: "p2", state: "dropped", reason: "withdrawn" }));
+  const now = X.read(me, "bbbbbbbbbbbbbbbb");
+  ok(had && now.includes("walrus") && !now.includes("zebracorn") && X.search(me, "zebracorn").includes("nothing found") && X.cacheChars() === chars - "oops zebracorn".length, "a message the person took back: neither read nor found");
   const huge = X.read(me, "cccccccccccccccc");
   ok(huge.includes("THE END") && /its start is cut/.test(huge) && huge.length <= OUT_CHARS + 500, "the newest text alone longer than the limit: its end, cut, rather than nothing");
   const sr = X.search(me, "deploy token");
@@ -70,7 +76,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   const logs = new Map();
   let onAfter = null;
   const mk = (id, events, title = id) => logs.set(id, { meta: { id, title, agent: "claude" }, events });
-  const chats = { get: (id) => { const c = logs.get(id); return c ? { meta: c.meta, after: (n, max = 2000) => { onAfter?.(n); return c.events.filter((e) => e.seq > n).slice(0, max); } } : null; }, list: () => [...logs.values()].map((c) => c.meta), isRunning: () => false };
+  const chats = { get: (id) => { const c = logs.get(id); return c ? { meta: c.meta, after: (n, max = 2000) => { onAfter?.(n); return c.events.filter((e) => e.seq > n).slice(0, max); } } : null; }, titleOf: (id) => logs.get(id)?.meta.title ?? "", list: () => [...logs.values()].map((c) => c.meta), isRunning: () => false };
   let seq = 0;
   const msg = (text, at = t + ++seq) => ({ seq: ++seq, t: at, method: "chat.message", params: { author: "person", text } });
   const tev = (event) => ({ seq: ++seq, t: t + seq, method: "turn.event", params: { turn_id: "t1", event } });
@@ -114,7 +120,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   // 6
   const many = Array.from({ length: 2001 }, (_, i) => msg(i === 2000 ? "walnut" : `event ${i}`));
   mk("iiiiiiiiiiiiiiii", many);
-  const X6 = openXchat({ dir: join(home, "cx6"), chats: { ...chats, list: () => [{ id: "iiiiiiiiiiiiiiii" }] }, now: () => t });
+  const X6 = openXchat({ dir: join(home, "part6"), chats: { ...chats, list: () => [{ id: "iiiiiiiiiiiiiiii" }] }, now: () => t });
   onAfter = (n) => { if (n === 0) t += 5000; };
   const r6 = X6.personSearch("walnut", 5);
   onAfter = null;
@@ -124,7 +130,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   X.read(me, "jjjjjjjjjjjjjjjj");
   ok(X.cacheChars() <= CACHE_CHARS, "7: the caches never hold more than their bound, even for one chat over it", X.cacheChars());
   // 13
-  const d13 = join(home, "cx13");
+  const d13 = join(home, "part13");
   mkdirSync(d13, { recursive: true });
   writeFileSync(join(d13, "settings.json"), JSON.stringify({ v: 1, data: { agents: true, private: ["bbbbbbbbbbbbbbbb"] } }));
   const X13 = openXchat({ dir: d13, chats, now: () => t });
@@ -175,6 +181,32 @@ try {
     ok(added.result?.model && l.includes('"uses [key] now"') && !l.includes(key), `chat_list: a model's key of ${n} characters in a title is masked`, l);
     ok(r.includes('"uses [key] now"') && r.includes("> the quince key is [key] here") && r.includes("stub reply to: the quince key is [key] here") && !r.includes(key), `chat_read: a model's key of ${n} characters in a title and in the messages is masked`, r);
     ok(s.includes('"uses [key] now"') && s.includes("> the quince key is [key] here") && !s.includes(key), `chat_search: a model's key of ${n} characters in a title and in a snippet is masked`, s);
+  }
+  // (a chat without a title is called by its first line, cut: a key that runs over the cut is masked before it, whole,
+  //  also where the title kept is that cut line itself; the person's own list has their words)
+  {
+    const key = "green-meadow-in-spring", said = `Can you check this example ${key}`, cut = said.slice(0, 48);
+    const added = await client.call("models.add", { provider: "endpoint", model: "over-the-cut", base: "http://127.0.0.1:9/v1", key });
+    const d = await mk("");
+    await client.call("chat.send", { conversation: d, id: "over1", text: `${said}\nand the apricot below` });
+    await finished(d, 1);
+    const mine = async () => (await client.call("chat.list", {})).result.chats.find((x) => x.id === d).title;
+    const tags = ["cut"];
+    await client.call("messages.set", { conversation: a, handle: "cut-reader", tags });
+    await client.call("messages.set", { conversation: d, handle: "cut-line", tags });
+    for (const kept of [false, true]) {
+      if (kept) await client.call("chat.set", { conversation: d, title: cut });
+      const all = Object.entries({ chat_list: {}, chat_read: { conversation: d }, chat_search: { query: "apricot" }, list_agents: {} });
+      for (const [name, args] of all) {
+        const { text } = await tool(a, name, args);
+        ok(added.result?.model && text.includes("Can you check this example [key]") && !text.includes("green-mea"), `${name}: a key that runs over the cut of a chat's name${kept ? ", kept as its title," : ""} is masked`, text);
+      }
+      ok(cut.length === 48 && (await mine()) === cut, "…and the person's list has the first words as they were written", await mine());
+    }
+    await client.call("chat.set", { conversation: d, title: `Mine ${"x".repeat(60)} ${key}` });
+    const { text } = await tool(a, "list_agents", {});
+    ok(text.includes(`Mine ${"x".repeat(60)} [key]`), "…a long title of the person's own is said whole, masked", text);
+    await client.call("chat.remove", { conversation: d });
   }
   ok((await client.call("xchat.private", { conversation: c, private: true })).error?.code === -32601, "there's no per-chat Private verb");
   const ps = await client.call("xchat.search", { query: "quokka" });

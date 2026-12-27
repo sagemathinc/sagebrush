@@ -25,6 +25,7 @@ try {
     mkdirSync(join(tree, "workspace"));
     copyFileSync(join(here, "test-workspace-migrate-time.mjs"), join(tree, "workspace", "test.mjs"));
     writeFileSync(join(tree, "workspace", "index.ts"), entry);
+    copyFileSync(join(here, "../test-deadline.mjs"), join(tree, "test-deadline.mjs"));
     writeFileSync(join(tree, "test-port.mjs"), `export const devtoolsPort = async () => { throw new Error("not reached"); };\n`);
     const r = spawnSync(process.execPath, [join(tree, "workspace", "test.mjs")], { env: { ...process.env, TMPDIR: tmp, CHROME: "/nonexistent-chrome-4088" }, encoding: "utf8", timeout: 60_000 });
     const out = (r.stdout ?? "") + (r.stderr ?? ""), left = readdirSync(tmp);

@@ -1,0 +1,1895 @@
+[3 2]
+[3 6]
+[-1  2]
+[ 3  2]
+[2 4]
+[6 8]
+
+>> D/2;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[3 2]
+[3 6]
+[ 1 -2]
+[-3 -2]
+[2 4]
+[6 8]
+
+>> 2/D;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngInt], AlgMatElt[RngInt]
+
+[1 2]
+[3 4]
+[1 2]
+[3 4]
+[0 0]
+[0 0]
+
+>> D/0;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[1 2]
+[3 4]
+[-1 -2]
+[-3 -4]
+[0 0]
+[0 0]
+
+>> 0/D;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngInt], AlgMatElt[RngInt]
+
+[0 2]
+[3 3]
+[2 2]
+[3 5]
+[-1 -2]
+[-3 -4]
+[-1 -2]
+[-3 -4]
+[0 2]
+[3 3]
+[-2 -2]
+[-3 -5]
+[-1 -2]
+[-3 -4]
+
+>> m1/D;
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngInt], AlgMatElt[RngInt]
+
+[3/2   2]
+[  3 9/2]
+[1/2   2]
+[  3 7/2]
+[1/2   1]
+[3/2   2]
+
+>> D/h;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], AlgMatElt[FldRat]
+
+[3/2   2]
+[  3 9/2]
+[-1/2   -2]
+[  -3 -7/2]
+[1/2   1]
+[3/2   2]
+
+>> h/D;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], AlgMatElt[FldRat]
+
+[3 2]
+[3 6]
+[-1  2]
+[ 3  2]
+[2 4]
+[6 8]
+
+>> D/e;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[3 2]
+[3 6]
+[ 1 -2]
+[-3 -2]
+[2 4]
+[6 8]
+
+>> e/D;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], AlgMatElt[FldRat]
+
+[2.50000000000000000000000000000 2.00000000000000000000000000000]
+[3.00000000000000000000000000000 5.50000000000000000000000000000]
+[-0.500000000000000000000000000000 2.00000000000000000000000000000]
+[3.00000000000000000000000000000 2.50000000000000000000000000000]
+[1.50000000000000000000000000000 3.00000000000000000000000000000]
+[4.50000000000000000000000000000 6.00000000000000000000000000000]
+
+>> D/r;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldRe], AlgMatElt[FldRe]
+
+[2.50000000000000000000000000000 2.00000000000000000000000000000]
+[3.00000000000000000000000000000 5.50000000000000000000000000000]
+[0.500000000000000000000000000000 -2.00000000000000000000000000000]
+[-3.00000000000000000000000000000 -2.50000000000000000000000000000]
+[1.50000000000000000000000000000 3.00000000000000000000000000000]
+[4.50000000000000000000000000000 6.00000000000000000000000000000]
+
+>> r/D;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldRe], AlgMatElt[FldRe]
+
+[3 2]
+[3 6]
+[-1  2]
+[ 3  2]
+[2 4]
+[6 8]
+
+>> D/f;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[3 2]
+[3 6]
+[ 1 -2]
+[-3 -2]
+[2 4]
+[6 8]
+
+>> f/D;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[1 2]
+[3 4]
+[1 2]
+[3 4]
+[0 0]
+[0 0]
+
+>> D/o;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[1 2]
+[3 4]
+[-1 -2]
+[-3 -4]
+[0 0]
+[0 0]
+
+>> o/D;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[4 2]
+[3 7]
+[-2  2]
+[ 3  1]
+[ 3  6]
+[ 9 12]
+
+>> D/g;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[4 2]
+[3 7]
+[ 2 -2]
+[-3 -1]
+[ 3  6]
+[ 9 12]
+
+>> g/D;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[w^22    2]
+[   3 w^17]
+[ w^5    2]
+[   3 w^10]
+[   w  w^7]
+[w^19 w^13]
+
+>> D/w;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[w^22    2]
+[   3 w^17]
+[w^17    3]
+[   2 w^22]
+[   w  w^7]
+[w^19 w^13]
+
+>> w/D;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[x + 1     2]
+[    3 x + 4]
+[-x + 1      2]
+[     3 -x + 4]
+[  x 2*x]
+[3*x 4*x]
+
+>> D/x;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[FldRat]], AlgMatElt[RngUPol[FldRat]]
+
+[x + 1     2]
+[    3 x + 4]
+[x - 1    -2]
+[   -3 x - 4]
+[  x 2*x]
+[3*x 4*x]
+
+>> x/D;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[FldRat]], AlgMatElt[RngUPol[FldRat]]
+
+[t + 1     2]
+[    3 t + 4]
+[-t + 1      2]
+[     3 -t + 4]
+[  t 2*t]
+[3*t 4*t]
+
+>> D/t;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[RngInt]], AlgMatElt[RngUPol[RngInt]]
+
+[t + 1     2]
+[    3 t + 4]
+[t - 1    -2]
+[   -3 t - 4]
+[  t 2*t]
+[3*t 4*t]
+
+>> t/D;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[RngInt]], AlgMatElt[RngUPol[RngInt]]
+
+[i + 1     2]
+[    3 i + 4]
+[-i + 1      2]
+[     3 -i + 4]
+[  i 2*i]
+[3*i 4*i]
+
+>> D/i;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldQuad[FldRat]], AlgMatElt[FldQuad[FldRat]]
+
+[i + 1     2]
+[    3 i + 4]
+[i - 1    -2]
+[   -3 i - 4]
+[  i 2*i]
+[3*i 4*i]
+
+>> i/D;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldQuad[FldRat]], AlgMatElt[FldQuad[FldRat]]
+
+[6 2]
+[3 9]
+[-4  2]
+[ 3 -1]
+[ 5 10]
+[15 20]
+
+>> D/u;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[6 2]
+[3 9]
+[ 4 -2]
+[-3  1]
+[ 5 10]
+[15 20]
+
+>> u/D;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngIntRes], AlgMatElt[RngIntRes]
+
+[  3   2]
+[  3 5/2]
+[  -1    2]
+[   3 -3/2]
+[2 4]
+[6 1]
+[1/2   1]
+[3/2 1/4]
+[  3   2]
+[  3 5/2]
+[  1  -2]
+[ -3 3/2]
+[2 4]
+[6 1]
+
+>> 2/Q;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], AlgMatElt[FldRat]
+
+[  1   2]
+[  3 1/2]
+[  1   2]
+[  3 1/2]
+[0 0]
+[0 0]
+
+>> Q/0;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[  1   2]
+[  3 1/2]
+[  -1   -2]
+[  -3 -1/2]
+[0 0]
+[0 0]
+
+>> 0/Q;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], AlgMatElt[FldRat]
+
+[   0    2]
+[   3 -1/2]
+[  2   2]
+[  3 3/2]
+[  -1   -2]
+[  -3 -1/2]
+[  -1   -2]
+[  -3 -1/2]
+[   0    2]
+[   3 -1/2]
+[  -2   -2]
+[  -3 -3/2]
+[  -1   -2]
+[  -3 -1/2]
+
+>> m1/Q;
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], AlgMatElt[FldRat]
+
+[3/2   2]
+[  3   1]
+[1/2   2]
+[  3   0]
+[1/2   1]
+[3/2 1/4]
+[2 4]
+[6 1]
+[3/2   2]
+[  3   1]
+[-1/2   -2]
+[  -3    0]
+[1/2   1]
+[3/2 1/4]
+
+>> h/Q;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], AlgMatElt[FldRat]
+
+[  3   2]
+[  3 5/2]
+[  -1    2]
+[   3 -3/2]
+[2 4]
+[6 1]
+[1/2   1]
+[3/2 1/4]
+[  3   2]
+[  3 5/2]
+[  1  -2]
+[ -3 3/2]
+[2 4]
+[6 1]
+
+>> e/Q;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], AlgMatElt[FldRat]
+
+[2.50000000000000000000000000000 2.00000000000000000000000000000]
+[3.00000000000000000000000000000 2.00000000000000000000000000000]
+[-0.500000000000000000000000000000 2.00000000000000000000000000000]
+[3.00000000000000000000000000000 -1.00000000000000000000000000000]
+[1.50000000000000000000000000000 3.00000000000000000000000000000]
+[4.50000000000000000000000000000 0.750000000000000000000000000000]
+
+>> Q/r;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldRe], AlgMatElt[FldRe]
+
+[2.50000000000000000000000000000 2.00000000000000000000000000000]
+[3.00000000000000000000000000000 2.00000000000000000000000000000]
+[0.500000000000000000000000000000 -2.00000000000000000000000000000]
+[-3.00000000000000000000000000000 1.00000000000000000000000000000]
+[1.50000000000000000000000000000 3.00000000000000000000000000000]
+[4.50000000000000000000000000000 0.750000000000000000000000000000]
+
+>> r/Q;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldRe], AlgMatElt[FldRe]
+
+[3 2]
+[3 0]
+[4 2]
+[3 1]
+[2 4]
+[1 1]
+
+>> Q/f;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[3 2]
+[3 0]
+[1 3]
+[2 4]
+[2 4]
+[1 1]
+
+>> f/Q;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[1 2]
+[3 3]
+[1 2]
+[3 3]
+[0 0]
+[0 0]
+
+>> Q/o;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[1 2]
+[3 3]
+[4 3]
+[2 2]
+[0 0]
+[0 0]
+
+>> o/Q;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[   4    2]
+[   3    1]
+[   3    2]
+[   3    0]
+[   3    1]
+[   4    4]
+
+>> Q/g;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[   4    2]
+[   3    1]
+[   2    3]
+[   2    0]
+[   3    1]
+[   4    4]
+
+>> g/Q;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[w^22    2]
+[   3  w^2]
+[ w^5    2]
+[   3  w^3]
+[   w  w^7]
+[w^19 w^19]
+
+>> Q/w;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[w^22    2]
+[   3  w^2]
+[w^17    3]
+[   2 w^15]
+[   w  w^7]
+[w^19 w^19]
+
+>> w/Q;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[  x + 1       2]
+[      3 x + 1/2]
+[  -x + 1        2]
+[       3 -x + 1/2]
+[    x   2*x]
+[  3*x 1/2*x]
+
+>> Q/x;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[FldRat]], AlgMatElt[RngUPol[FldRat]]
+
+[  x + 1       2]
+[      3 x + 1/2]
+[  x - 1      -2]
+[     -3 x - 1/2]
+[    x   2*x]
+[  3*x 1/2*x]
+
+>> x/Q;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[RngUPol[FldRat]], AlgMatElt[RngUPol[FldRat]]
+
+
+>> Q+t;
+    ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], RngUPolElt[RngInt]
+
+
+>> Q-t;
+    ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], RngUPolElt[RngInt]
+
+
+>> Q*t;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], RngUPolElt[RngInt]
+
+
+>> Q/t;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], RngUPolElt[RngInt]
+
+
+>> t+Q;
+    ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: RngUPolElt[RngInt], AlgMatElt[FldRat]
+
+
+>> t-Q;
+    ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: RngUPolElt[RngInt], AlgMatElt[FldRat]
+
+
+>> t*Q;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: RngUPolElt[RngInt], AlgMatElt[FldRat]
+
+
+>> t/Q;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: RngUPolElt[RngInt], AlgMatElt[FldRat]
+
+[        i + 1             2]
+[            3 1/2*(2*i + 1)]
+[        -i + 1              2]
+[             3 1/2*(-2*i + 1)]
+[      i     2*i]
+[    3*i 1/2*i]
+
+>> Q/i;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldQuad[FldRat]], AlgMatElt[FldQuad[FldRat]]
+
+[        i + 1             2]
+[            3 1/2*(2*i + 1)]
+[        i - 1            -2]
+[           -3 1/2*(2*i - 1)]
+[      i     2*i]
+[    3*i 1/2*i]
+
+>> i/Q;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldQuad[FldRat]], AlgMatElt[FldQuad[FldRat]]
+
+
+>> Q+u;
+    ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], RngIntResElt
+
+
+>> Q-u;
+    ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], RngIntResElt
+
+
+>> Q*u;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], RngIntResElt
+
+
+>> Q/u;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldRat], RngIntResElt
+
+
+>> u+Q;
+    ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: RngIntResElt, AlgMatElt[FldRat]
+
+
+>> u-Q;
+    ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: RngIntResElt, AlgMatElt[FldRat]
+
+
+>> u*Q;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: RngIntResElt, AlgMatElt[FldRat]
+
+
+>> u/Q;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: RngIntResElt, AlgMatElt[FldRat]
+
+
+>> PQ+2;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatFldElt[FldRat], RngIntElt
+
+
+>> PQ-2;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: ModMatFldElt[FldRat], RngIntElt
+
+[28 14]
+[14 34]
+[   7  7/2]
+[ 7/2 17/2]
+
+>> 2+PQ;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: RngIntElt, ModMatFldElt[FldRat]
+
+
+>> 2-PQ;
+    ^
+Runtime error in '-': Bad argument types
+Argument types given: RngIntElt, ModMatFldElt[FldRat]
+
+[28 14]
+[14 34]
+
+>> 2/PQ;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: RngIntElt, ModMatFldElt[FldRat]
+
+
+>> PQ+0;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatFldElt[FldRat], RngIntElt
+
+
+>> PQ-0;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: ModMatFldElt[FldRat], RngIntElt
+
+[0 0]
+[0 0]
+
+>> PQ/0;
+     ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> 0+PQ;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: RngIntElt, ModMatFldElt[FldRat]
+
+
+>> 0-PQ;
+    ^
+Runtime error in '-': Bad argument types
+Argument types given: RngIntElt, ModMatFldElt[FldRat]
+
+[0 0]
+[0 0]
+
+>> 0/PQ;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: RngIntElt, ModMatFldElt[FldRat]
+
+
+>> PQ+m1;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatFldElt[FldRat], RngIntElt
+
+
+>> PQ-m1;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: ModMatFldElt[FldRat], RngIntElt
+
+[-14  -7]
+[ -7 -17]
+[-14  -7]
+[ -7 -17]
+
+>> m1+PQ;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: RngIntElt, ModMatFldElt[FldRat]
+
+
+>> m1-PQ;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: RngIntElt, ModMatFldElt[FldRat]
+
+[-14  -7]
+[ -7 -17]
+
+>> m1/PQ;
+     ^
+Runtime error in '/': Bad argument types
+Argument types given: RngIntElt, ModMatFldElt[FldRat]
+
+
+>> PQ+h;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldRatElt
+
+
+>> PQ-h;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldRatElt
+
+[   7  7/2]
+[ 7/2 17/2]
+[28 14]
+[14 34]
+
+>> h+PQ;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: FldRatElt, ModMatFldElt[FldRat]
+
+
+>> h-PQ;
+    ^
+Runtime error in '-': Bad argument types
+Argument types given: FldRatElt, ModMatFldElt[FldRat]
+
+[   7  7/2]
+[ 7/2 17/2]
+
+>> h/PQ;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: FldRatElt, ModMatFldElt[FldRat]
+
+
+>> PQ+e;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldRatElt
+
+
+>> PQ-e;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldRatElt
+
+[28 14]
+[14 34]
+[   7  7/2]
+[ 7/2 17/2]
+
+>> e+PQ;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: FldRatElt, ModMatFldElt[FldRat]
+
+
+>> e-PQ;
+    ^
+Runtime error in '-': Bad argument types
+Argument types given: FldRatElt, ModMatFldElt[FldRat]
+
+[28 14]
+[14 34]
+
+>> e/PQ;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: FldRatElt, ModMatFldElt[FldRat]
+
+
+>> PQ+r;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldReElt
+
+
+>> PQ-r;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldReElt
+
+
+>> PQ*r;
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], FldReElt
+
+
+>> PQ/r;
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], FldReElt
+
+
+>> r+PQ;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: FldReElt, ModMatFldElt[FldRat]
+
+
+>> r-PQ;
+    ^
+Runtime error in '-': Bad argument types
+Argument types given: FldReElt, ModMatFldElt[FldRat]
+
+
+>> r*PQ;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldReElt, ModMatFldElt[FldRat]
+
+
+>> r/PQ;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: FldReElt, ModMatFldElt[FldRat]
+
+
+>> PQ+f;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> PQ-f;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> PQ*f;
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> PQ/f;
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> f+PQ;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> f-PQ;
+    ^
+Runtime error in '-': Bad argument types
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> f*PQ;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> f/PQ;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> PQ+o;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> PQ-o;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> PQ*o;
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> PQ/o;
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> o+PQ;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> o-PQ;
+    ^
+Runtime error in '-': Bad argument types
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> o*PQ;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> o/PQ;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> PQ+g;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> PQ-g;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> PQ*g;
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> PQ/g;
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> g+PQ;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> g-PQ;
+    ^
+Runtime error in '-': Bad argument types
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> g*PQ;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> g/PQ;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> PQ+w;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> PQ-w;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> PQ*w;
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> PQ/w;
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], FldFinElt
+
+
+>> w+PQ;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> w-PQ;
+    ^
+Runtime error in '-': Bad argument types
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> w*PQ;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> w/PQ;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: FldFinElt, ModMatFldElt[FldRat]
+
+
+>> PQ+x;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatFldElt[FldRat], RngUPolElt[FldRat]
+
+
+>> PQ-x;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: ModMatFldElt[FldRat], RngUPolElt[FldRat]
+
+
+>> PQ*x;
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], RngUPolElt[FldRat]
+
+
+>> PQ/x;
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], RngUPolElt[FldRat]
+
+
+>> x+PQ;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: RngUPolElt[FldRat], ModMatFldElt[FldRat]
+
+
+>> x-PQ;
+    ^
+Runtime error in '-': Bad argument types
+Argument types given: RngUPolElt[FldRat], ModMatFldElt[FldRat]
+
+
+>> x*PQ;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: RngUPolElt[FldRat], ModMatFldElt[FldRat]
+
+
+>> x/PQ;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: RngUPolElt[FldRat], ModMatFldElt[FldRat]
+
+
+>> PQ+t;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatFldElt[FldRat], RngUPolElt[RngInt]
+
+
+>> PQ-t;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: ModMatFldElt[FldRat], RngUPolElt[RngInt]
+
+
+>> PQ*t;
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], RngUPolElt[RngInt]
+
+
+>> PQ/t;
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], RngUPolElt[RngInt]
+
+
+>> t+PQ;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: RngUPolElt[RngInt], ModMatFldElt[FldRat]
+
+
+>> t-PQ;
+    ^
+Runtime error in '-': Bad argument types
+Argument types given: RngUPolElt[RngInt], ModMatFldElt[FldRat]
+
+
+>> t*PQ;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: RngUPolElt[RngInt], ModMatFldElt[FldRat]
+
+
+>> t/PQ;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: RngUPolElt[RngInt], ModMatFldElt[FldRat]
+
+
+>> PQ+i;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldQuadElt[FldRat]
+
+
+>> PQ-i;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: ModMatFldElt[FldRat], FldQuadElt[FldRat]
+
+
+>> PQ*i;
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], FldQuadElt[FldRat]
+
+
+>> PQ/i;
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], FldQuadElt[FldRat]
+
+
+>> i+PQ;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: FldQuadElt[FldRat], ModMatFldElt[FldRat]
+
+
+>> i-PQ;
+    ^
+Runtime error in '-': Bad argument types
+Argument types given: FldQuadElt[FldRat], ModMatFldElt[FldRat]
+
+
+>> i*PQ;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldQuadElt[FldRat], ModMatFldElt[FldRat]
+
+
+>> i/PQ;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: FldQuadElt[FldRat], ModMatFldElt[FldRat]
+
+
+>> PQ+u;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatFldElt[FldRat], RngIntResElt
+
+
+>> PQ-u;
+     ^
+Runtime error in '-': Bad argument types
+Argument types given: ModMatFldElt[FldRat], RngIntResElt
+
+
+>> PQ*u;
+     ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], RngIntResElt
+
+
+>> PQ/u;
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatFldElt[FldRat], RngIntResElt
+
+
+>> u+PQ;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: RngIntResElt, ModMatFldElt[FldRat]
+
+
+>> u-PQ;
+    ^
+Runtime error in '-': Bad argument types
+Argument types given: RngIntResElt, ModMatFldElt[FldRat]
+
+
+>> u*PQ;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: RngIntResElt, ModMatFldElt[FldRat]
+
+
+>> u/PQ;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: RngIntResElt, ModMatFldElt[FldRat]
+
+[x + 2     1]
+[    0 x + 2]
+[x - 2     1]
+[    0 x - 2]
+[2*x   2]
+[  0 2*x]
+[1/2*x   1/2]
+[    0 1/2*x]
+[x + 2     1]
+[    0 x + 2]
+[-x + 2     -1]
+[     0 -x + 2]
+[2*x   2]
+[  0 2*x]
+[x 1]
+[0 x]
+[x 1]
+[0 x]
+[0 0]
+[0 0]
+
+>> X/0;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[x 1]
+[0 x]
+[-x -1]
+[ 0 -x]
+[0 0]
+[0 0]
+[x - 1     1]
+[    0 x - 1]
+[x + 1     1]
+[    0 x + 1]
+[-x -1]
+[ 0 -x]
+[-x -1]
+[ 0 -x]
+[x - 1     1]
+[    0 x - 1]
+[-x - 1     -1]
+[     0 -x - 1]
+[-x -1]
+[ 0 -x]
+[x + 1/2       1]
+[      0 x + 1/2]
+[x - 1/2       1]
+[      0 x - 1/2]
+[1/2*x   1/2]
+[    0 1/2*x]
+[2*x   2]
+[  0 2*x]
+[x + 1/2       1]
+[      0 x + 1/2]
+[-x + 1/2       -1]
+[       0 -x + 1/2]
+[1/2*x   1/2]
+[    0 1/2*x]
+[x + 2     1]
+[    0 x + 2]
+[x - 2     1]
+[    0 x - 2]
+[2*x   2]
+[  0 2*x]
+[1/2*x   1/2]
+[    0 1/2*x]
+[x + 2     1]
+[    0 x + 2]
+[-x + 2     -1]
+[     0 -x + 2]
+[2*x   2]
+[  0 2*x]
+[2*x   1]
+[  0 2*x]
+[0 1]
+[0 0]
+[x^2   x]
+[  0 x^2]
+[2*x   1]
+[  0 2*x]
+[ 0 -1]
+[ 0  0]
+[x^2   x]
+[  0 x^2]
+[3 2]
+[3 1]
+[4 2]
+[3 2]
+[2 4]
+[1 3]
+[3 1]
+[4 2]
+[3 2]
+[3 1]
+[1 3]
+[2 3]
+[2 4]
+[1 3]
+
+>> 2/A;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[1 2]
+[3 4]
+[1 2]
+[3 4]
+[0 0]
+[0 0]
+
+>> A/0;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[1 2]
+[3 4]
+[4 3]
+[2 1]
+[0 0]
+[0 0]
+
+>> 0/A;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[0 2]
+[3 3]
+[2 2]
+[3 0]
+[4 3]
+[2 1]
+[4 3]
+[2 1]
+[0 2]
+[3 3]
+[3 3]
+[2 0]
+[4 3]
+[2 1]
+
+>> m1/A;
+     ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[4 2]
+[3 2]
+[3 2]
+[3 1]
+[3 1]
+[4 2]
+[2 4]
+[1 3]
+[4 2]
+[3 2]
+[2 3]
+[2 4]
+[3 1]
+[4 2]
+
+>> h/A;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[3 2]
+[3 1]
+[4 2]
+[3 2]
+[2 4]
+[1 3]
+[3 1]
+[4 2]
+[3 2]
+[3 1]
+[1 3]
+[2 3]
+[2 4]
+[1 3]
+
+>> e/A;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+
+>> A+r;
+    ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], FldReElt
+
+
+>> A-r;
+    ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], FldReElt
+
+
+>> A*r;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], FldReElt
+
+
+>> A/r;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], FldReElt
+
+
+>> r+A;
+    ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: FldReElt, AlgMatElt[FldFin]
+
+
+>> r-A;
+    ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldReElt, AlgMatElt[FldFin]
+
+
+>> r*A;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldReElt, AlgMatElt[FldFin]
+
+[3 2]
+[3 1]
+[4 2]
+[3 2]
+[2 4]
+[1 3]
+[3 1]
+[4 2]
+[3 2]
+[3 1]
+[1 3]
+[2 3]
+[2 4]
+[1 3]
+
+>> f/A;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[1 2]
+[3 4]
+[1 2]
+[3 4]
+[0 0]
+[0 0]
+
+>> A/o;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[1 2]
+[3 4]
+[4 3]
+[2 1]
+[0 0]
+[0 0]
+
+>> o/A;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[4 2]
+[3 2]
+[3 2]
+[3 1]
+[3 1]
+[4 2]
+[2 4]
+[1 3]
+[4 2]
+[3 2]
+[2 3]
+[2 4]
+[3 1]
+[4 2]
+
+>> g/A;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[w^22    2]
+[   3 w^17]
+[ w^5    2]
+[   3 w^10]
+[   w  w^7]
+[w^19 w^13]
+
+>> A/w;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[w^22    2]
+[   3 w^17]
+[w^17    3]
+[   2 w^22]
+[   w  w^7]
+[w^19 w^13]
+
+>> w/A;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+
+>> Q5*GF(5)!2;
+   ^
+User error: Identifier 'Q5' has not been declared or assigned
+
+>> Q5+GF(7)!2;
+   ^
+User error: Identifier 'Q5' has not been declared or assigned
+[6 2]
+[3 9]
+[ 5 10]
+[15 20]
+
+>> D/Integers(6)!5;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[1 2]
+[3 4]
+
+>> Q5+true;
+   ^
+User error: Identifier 'Q5' has not been declared or assigned
+
+>> D+"a";
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: AlgMatElt[RngInt], MonStgElt
+
+
+>> D+[1];
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: AlgMatElt[RngInt], SeqEnum[RngIntElt]
+
+
+>> D+<1,2>;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: AlgMatElt[RngInt], Tup
+
+
+>> D/true;
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: AlgMatElt[RngInt], BoolElt
+
+
+>> true/D;
+       ^
+Runtime error in '/': Bad argument types
+Argument types given: BoolElt, AlgMatElt[RngInt]
+
+
+>> D/"a";
+    ^
+Runtime error in '/': Bad argument types
+Argument types given: AlgMatElt[RngInt], MonStgElt
+
+[3 2]
+[3 6]
+Integer Ring
+
+>> D/N!2;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+[-1 -2]
+[-3 -4]
+
+>> Q5/N!2;
+   ^
+User error: Identifier 'Q5' has not been declared or assigned
+
+>> Q5+N!2;
+   ^
+User error: Identifier 'Q5' has not been declared or assigned
+
+>> BaseRing(Q5+N!2);
+            ^
+User error: Identifier 'Q5' has not been declared or assigned
+[w^22    2]
+[   3 w^17]
+[w^22    2]
+[   3 w^17]
+[   w  w^7]
+[w^19 w^13]
+[   w  w^7]
+[w^19 w^13]
+[ w^5    2]
+[   3 w^10]
+
+>> A/w;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+
+>> w/A;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]
+
+[3 1]
+[4 2]
+[3 2]
+[3 1]
+Finite field of size 5
+
+>> A+GF(7)!1;
+    ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: AlgMatElt[FldFin], FldFinElt
+
+
+>> C*w;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: ModMatFldElt[FldFin], FldFinElt
+
+
+>> w*C;
+    ^
+Runtime error in '*': Arguments are not compatible
+Argument types given: FldFinElt, ModMatFldElt[FldFin]
+
+
+>> C/w;
+    ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: ModMatFldElt[FldFin], FldFinElt
+
+
+>> C+w;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: ModMatFldElt[FldFin], FldFinElt
+
+[2 4 1]
+[3 0 2]
+[3 1 4]
+[2 0 3]
+Finite field of size 5
+[w^15    1]
+[   0    4]
+[ w^7    2]
+[   0    4]
+[w^19    3]
+[   0    1]
+[ $.1^8671         1]
+[        0  $.1^9576]
+[  $.1^777   $.1^126]
+[        0  $.1^4032]
+true
+true
+true
+[2 2]
+[3 5]
+[0 0]
+[0 0]
+true
+-8
+[3/2   2]
+[  3 9/2]
+[1/2   2]
+[  3 7/2]
+[1/4   1]
+[3/2 7/4]
+[2 2]
+[3 0]
+[3 2]
+[3 6]
+[ 1 -2]
+[-3 -2]
+[1.50000000000000000000000000000 3.00000000000000000000000000000]
+[4.50000000000000000000000000000 6.00000000000000000000000000000]
+[1.23456789000000000000000000000 2.46913578000000000000000000000]
+[3.70370367000000000000000000000 4.93827156000000000000000000000]
+
+>> D*R!1.5;
+     ^
+User error: Identifier 'R' has not been declared or assigned
+[0.33333 0.66666]
+[1.0000 1.3333]
+[100000000000000000000 200000000000000000000]
+[300000000000000000000 400000000000000000000]
+[-1.50000000000000000000000000000 -3.00000000000000000000000000000]
+[-4.50000000000000000000000000000 -6.00000000000000000000000000000]
+[0 0]
+[0 0]
+[
+    [1.5000 3.0000]
+    [4.5000 6.0000]
+]
+<
+    [1.5000 3.0000]
+    [4.5000 6.0000],
+
+    1
+>
+[3.0000 6.0000]
+[9.0000 12.000]
+(1.5000 3.0000)
+-4.5000
+[10.500 15.000]
+[22.500 33.000]
+[2.5000 5.0000]
+[7.5000 10.000]
+[2.5000 3.0000]
+[4.5000 7.0000]
+[1.5000 4.5000]
+[3.0000 6.0000]
+[ 28  64]
+[ 64 154]
+[12346. 24691.]
+[37037. 49382.]
+[      i     2*i]
+[    3*i 1/2*i]
+[      i + 1         2*i]
+[        3*i 1/2*(i + 2)]
+[  1/2*i         i]
+[3/2*i   1/4*i]
+[       -7        -3]
+[ -9/2 -25/4]
+[      i + 1     2*i + 2]
+[    3*i + 3 1/2*(i + 1)]
+[  1/3*i 2/3*i]
+[        i   1/6*i]
+[
+    [      i     2*i]
+    [    3*i 1/2*i],
+
+    [      i     2*i]
+    [    3*i 1/2*i]
+]
+<
+    [      i     2*i]
+    [    3*i 1/2*i],
+
+    1
+>
+[      i     2*i]
+[    3*i 1/2*i]
+
+[      i     2*i]
+[    3*i 1/2*i]
+true
+[      -1       -2]
+[      -3 -1/2]
+[      -i     -2*i]
+[    -3*i -1/2*i]
+[      2*i       2*i]
+[      3*i 3/2*i]
+[      1       2]
+[      3 1/2]
+[1/6*(2*i + 3) 1/3*(2*i + 3)]
+[1/2*(2*i + 3) 1/3*(4*i + 6)]
+[-1  4]
+[ 6  5]
+[0 0]
+[0 0]
+true
+[  x + 1     2*x]
+[    3*x 4*x + 1]
+[x - 1    -2]
+[   -3 x - 4]
+x^2 - 5*x - 2
+[1/2*x - 1/2          -1]
+[       -3/2   1/2*x - 2]
+[ 7*x^2 10*x^2]
+[15*x^2 22*x^2]

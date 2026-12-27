@@ -185,7 +185,8 @@ for (const sealedLate of [null, [], { by: 2, at: date(2) }, { by: writer, at: "2
   const empty = await load(f, async () => ({ ...f.log, records: [] }));
   check(empty.integrity, { state: "not checked" }, "empty record list");
   const failed = await load(f, async () => { throw new Error(); });
-  check([failed.integrity.state, failed.versions.length, failed.notices], ["not checked", 4, ["Could not read host records."]], "host unavailable");
+  check([failed.integrity.state, failed.versions.length, failed.notices], ["not checked", 4, ["Could not read host records.",
+    f.names[2] + ": the history file before this one is missing or was changed (a project restored from a backup can lack some)"]], "host unavailable, and a file changed above (#13493)");
   const mismatch = await load(f, async () => ({ ...f.log, project_id: "other" }));
   check(lines(panel(mismatch)).includes("altered (time unknown)"), true, "no invented cutoff time");
   const partial = await fixture();
@@ -262,6 +263,22 @@ for (const sealedLate of [null, [], { by: 2, at: date(2) }, { by: writer, at: "2
     try { await exportZip(exp); } catch { refused = true; }
     check(refused, true, "OFFLINE on " + verb + ": no zip of an incomplete snapshot");
   }
+}
+{
+  // (#13493: a file gone, no host records: the panel says so. One that only couldn't be read is not called missing, and
+  //  another notebook's files neither hide a gap nor make one)
+  const gap = "the history file before this one is missing", said = (exp) => lines(panel(exp)).filter((l) => l.includes(gap)).map((l) => l.split(":")[0]);
+  const g = await fixture();
+  check(said(await load(g)), [], "nothing missing");
+  const read = g.files.read, unread = { ...g.files, read: async (p, ...o) => { if (p.endsWith(g.names[1])) throw Object.assign(new Error("offline"), { code: "OFFLINE" }); return read(p, ...o); } };
+  const part = await loadProjectHistory({ files: unread, path });
+  check([part.incomplete, said(part)], [true, []], "a file that couldn't be read isn't said to be missing");
+  const lost = { ...g.files, list: async (...o) => (await g.files.list(...o)).filter((e) => e.name !== g.names[1]) };
+  check(said(await loadProjectHistory({ files: lost, path })), [g.names[2]], "a missing file said, once");
+  const second = await sha(g.original.get(g.names[1]));
+  g.touch(folder + "base-9000-writer02.json.gz", await gzip({ ...segment, path: "copy.ipynb", writer: "writer02", replaces: [second] }));
+  g.touch(folder + "seg-9500-writer03-1.json.gz", await gzip({ ...segment, path: "copy.ipynb", writer: "writer03", seq: 1, prev: "0".repeat(64) }));
+  check(said(await loadProjectHistory({ files: lost, path })), [g.names[2]], "another notebook's files change nothing");
 }
 {
   // (a late seal only on a sealed file, by another tab: on an open file, or by its own writer, it's dropped, said)

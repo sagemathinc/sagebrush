@@ -61,6 +61,7 @@ export function bufferArg(x: any): Uint8Array {
 // A fill byte (the `char` converter): a bytes or bytearray of length 1
 export function byteCharArg(fname: string, arg: string, x: any): number {
   if (x instanceof PyBytes && x.n === 1) return x.a[0];
+  if (x instanceof PyBytes) raise(T.TypeError, `${fname}(): ${arg} must be a byte string of length 1, not a ${typeName(x)} object of length ${x.n}`);
   return badArgument(fname, arg, "a byte string of length 1", x);
 }
 

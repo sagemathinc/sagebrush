@@ -29,7 +29,6 @@ ValueError
 [0, 1]
 {0: [0]}
 ValueError
-TypeError
 [2, 1]
 TypeError
 True
@@ -314,7 +313,7 @@ Orientation of Cycle graph: Digraph on 3 vertices
 3
 ValueError
 2
-[(0, 1, 5), (2, 1, None)]
+True
 (0, 2)
 ValueError
 [(1, 0, -5), (1, 2, 2)]

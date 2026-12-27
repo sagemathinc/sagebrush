@@ -1,0 +1,32 @@
+{
+ "lib/_sage_dirichlet.py :: DirichletCharacter.__pow__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s %d over Ring of integers modulo %d'\" #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_sage_dirichlet.py :: DirichletCharacter._sagebrush_chi :: raise NotImplementedError(\"modular forms with finite-field-valued Dirichlet characters\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_dirichlet.py :: DirichletCharacter.gauss_sum :: raise NotImplementedError(\"Gauss sums only currently implemented when the base ring is a cyclotomic field, QQ, QQbar, or a complex field\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_dirichlet.py :: DirichletCharacter.gauss_sum_numerical :: raise NotImplementedError(\"complex Gauss sums of Dirichlet characters with values in %r\" % self._G._base) #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_dirichlet.py :: DirichletGroup._root :: raise NotImplementedError(\"choice of a primitive root of unity in %r\" % K) #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "Sage's choice of a generator is known for cyclotomic fields, fields whose generator is a root of unity, and quadratic fields."
+ },
+ "lib/_sage_dirichlet.py :: DirichletGroup._roots :: raise NotImplementedError(\"Dirichlet characters over %r\" % (K,)) #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_dirichlet.py :: DirichletGroup._field :: raise NotImplementedError(\"modular forms with finite-field-valued Dirichlet characters\") #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "Spaces of modular forms and symbols are over QQ, a cyclotomic field or a number field."
+ }
+}

@@ -5,8 +5,9 @@
 import assert from "node:assert/strict";
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installTables, installBeamer, NEWPAGE } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths, installBeamer, NEWPAGE } from "./engine/render.mjs";
 installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 import * as beamer from "./engine/beamer.mjs";
 import { itemKey, WRAPPER_VERSION } from "./engine/sagetex.mjs";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";

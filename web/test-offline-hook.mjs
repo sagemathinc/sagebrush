@@ -142,7 +142,7 @@ async function deploy(settings = {}, edit = (t) => t) {
 // a path of an item, and the item's paths (the inventory's rules, as the service worker applies them)
 const itemPaths = (id) => {
   const it = inv.items.find((x) => x.id === id), gs = new Set(it.groups ?? []);
-  return LAZY.filter((p) => it.rule === "engine" ? p === "/sagebrush-engine.wasm" : it.rule === "plotly" ? p === "/sagebrush-plotly.js" : it.rule === "pdf" ? /^\/sagebrush-pdf[.-]/.test(p) : it.rule === "myst" ? p === "/sagebrush-myst.js" : it.rule === "docs" ? /^\/docs-index(-[a-z]+)?\.json$/.test(p) : it.rule === "tzdata" ? p.startsWith("/lib/tzdata/") : gs.has(/\/lib\/([a-z0-9-]+)\.(?:src|pre)\.[0-9a-f]{16}\.json$/.exec(p)?.[1]));
+  return LAZY.filter((p) => it.rule === "engine" ? p === "/sagebrush-engine.wasm" : it.rule === "plotly" ? p === "/sagebrush-plotly.js" : it.rule === "pdf" ? /^\/sagebrush-pdf[.-]/.test(p) : it.rule === "myst" ? p === "/sagebrush-myst.js" : it.rule === "docs" ? /^\/docs-(index(-[a-z]+)?|upstream-[a-z]+)\.json$/.test(p) : it.rule === "tzdata" ? p.startsWith("/lib/tzdata/") : gs.has(/\/lib\/([a-z0-9-]+)\.(?:src|pre)\.[0-9a-f]{16}\.json$/.exec(p)?.[1]));
 };
 const bound = (c) => {
   // (§13 R3-2: at most one copy of a path outside... one in flight: at most one path with two copies; bytes within
@@ -171,7 +171,10 @@ await listenStops();
 // N10 [hook]: admission at the exact boundary, then the per-put check with a shrinking estimate
 {
   const Q = 5 * 1024 * MiB, docs = inv.items.find((it) => it.id === "docs"), tz = inv.items.find((it) => it.id === "tzdata");
-  ok(itemPaths("docs").reduce((t, p) => t + size(p), 0) === docs.stored, "(the inventory's stored total for docs is its files' sizes)");
+  for (const id of ["docs", "modules"]) {
+    const item = inv.items.find(it => it.id === id);
+    ok(itemPaths(id).reduce((t, p) => t + size(p), 0) === item.stored, `(the stored total for ${id} matches its files)`);
+  }
   let need = 48 * MiB + docs.stored;
   await hook({ quota: { quota: Q, usage: Q - Q / 5 - need } });
   let r = await api({ offline: "fetch", build: A, items: ["docs"] });
@@ -283,7 +286,7 @@ await listenStops();
 
 // N7 [hook]: the 30 min deadline (time-scaled to 1 s): the job settles failed with its lists, exactly once
 {
-  const all = inv.items.map((it) => it.id);
+  const all = inv.items.filter(it => !it.hidden).map(it => it.id);
   await api({ offline: "remove", build: A, items: all }, 60000);
   await clearHttp();
   // (the job held at its first put, whatever the machine's speed: the deadline fires during the hold, then it resumes)
@@ -328,7 +331,8 @@ await listenStops();
   for (const p of [p0, p1, p2]) delete overrides[urlOf.get(p)];
   saveOverrides();
   await hook({ scale: 1 });
-  ok((await api({ offline: "fetch", build: A, items: ["modules"] })).last?.done === true, "(the modules downloaded again)");
+  const retry = await api({ offline: "fetch", build: A, items: ["modules"] });
+  ok(retry.last?.done === true, "(the modules downloaded again): " + J(retry.last));
 }
 
 // C3 [hook]: the probe forced false: status says unsupported, fetch is refused before any request, and loading a

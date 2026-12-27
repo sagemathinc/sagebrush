@@ -239,7 +239,7 @@ check(J(using(/DOC_SYNC\.on = true/)) === J(["workspace/doc-sync-switch.ts"]) &&
 // `replaying` only through the setter it gives it, beside its declaration)
 const session = src(join(web, "page", "session.ts"));
 check(page.split("await recreating(").length === 3 && page.split("replaying = ").length === 3 && page.includes("let db = null, replaying = false;") && page.includes("set replaying(v) { replaying = v; }") && session.split("p.replaying = ").length === 3 && session.split("    p.replaying = true;\n").length === 2 && session.split("      p.replaying = false;\n").length === 2 && /async function recreating\(run: \(\) => Promise<any>\) \{\n    while \(p\.docSwitch\) await p\.docSwitch;\n    if \(p\.docSyncNeedsReload\) \{/.test(session), "the page's two session recreations (replay, recompute) go through recreating (web/page/session.ts), the one place replaying is set: after the switch, never once it needs a reload (astra's DEVSW-2-R2, R3)");
-check(page.split("  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload);").length === 2, "the page's showWriter keeps the switch's reload read-only (astra's DEVSW-2-R3)");
+check(page.split("  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload || !!docSwitch);").length === 2, "the page's showWriter keeps the switch's reload read-only, and an open while the switch holds the notebook (astra's DEVSW-2-R3)");
 check(["    own: ownNotebook,", "    readOnlyNow: shownReadOnly,", "    reopen: reopenJournaled,", "    needReload: docSyncReload,", "    begun: () => w.journalBegun(),", "    setDocs: (docs) => owner.setDocs(docs),"].every((l) => page.split(l).length === 2), "the notebook page's switch uses its own read-only rule, reopen and reload (tested in test-journal.mjs), and the workspace's journalBegun");
 check(J(using(/activateJournal\(\)/).filter((p) => p !== "workspace/api.ts")) === J(["index.html"]) && new RegExp(PAGE_THEN.source + "[\\s\\S]*activate: \\(\\) => w\\.activateJournal\\(\\)").test(page), "only the page's switch activates the journal, after the gate");
 check(J(using(/followDocSync(<[^>]*>)?\(/)) === J(["board/page.ts", "workspace/doc-sync-switch.ts"]) && /if \(!allowed\) return;\s*await followDocSync\(\{/.test(board) && /if \(!NO_SYNC\) void docSyncHere\(ws\)/.test(board), "the board page carries notebooks (followDocSync) only after the gate");
@@ -290,6 +290,11 @@ const lastRo = (t) => t.ro.at(-1);
   t.ch.onmessage({ data: { pull: 5 } });
   check(J(t.kicks.slice(2)) === J(["n3!", "n4!"]) && J(t.posted.slice(2)) === J([{ pull: "n3" }]), "enable: a page's pull kicks this DocSync to start it here and is told on the channel; another tab's pull the same; anything else ignored: " + J({ kicks: t.kicks, posted: t.posted }));
   check(t.DOC.stoppedOf("n9")?.code === "chain" && t.DOC.stoppedOf("n1") === null, "enable: what this DocSync stopped, by id (never said to be still arriving): " + J(t.DOC.stoppedOf("n9")));
+  {
+    const n = t.kicks.length;
+    t.docs[0].absent = new Set(["n8"]);
+    check(t.DOC.stoppedOf("n8")?.code === "plain_doc" && J(t.kicks.slice(n)) === J(["n8!"]), "enable: one no device has sent since the account was encrypted: said, and asked for again: " + J(t.kicks.slice(n)));
+  }
   check(t.all === 1, "enable: another tab's `on` kicks every notebook started on this DocSync (this tab may hold the connection: that tab's reopened notebook was told to no one, #266 r5's case 14): " + t.all);
 }
 {

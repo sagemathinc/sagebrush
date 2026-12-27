@@ -140,11 +140,11 @@ try {
   if (gl) await until("document.querySelector('figure.plot3d img.print3d')?.complete && document.querySelector('figure.plot3d img.print3d').naturalWidth > 0", 8000);
   await ev("document.querySelector('#nbname').value = 'Homework 3'; dispatchEvent(new Event('beforeprint'))");
   await send("Emulation.setEmulatedMedia", { media: "print" });
-  const st = await ev(`(() => { const d = (s) => getComputedStyle(document.querySelector(s)).display; return { header: d('header'), bar: d('.bar'), about: d('.about'), ta: d('.cell textarea'), head: d('.cell .head'), printhead: d('#printhead'), name: document.querySelector('#printname').textContent, title: document.title, bg: getComputedStyle(document.body).backgroundColor }; })()`);
+  const st = await ev(`(() => { const d = (s) => getComputedStyle(document.querySelector(s)).display; return { header: d('header'), bar: d('.bar'), corner: d('#sbcorner'), about: d('.about'), ta: d('.cell textarea'), head: d('.cell .head'), printhead: d('#printhead'), name: document.querySelector('#printname').textContent, title: document.title, bg: getComputedStyle(document.body).backgroundColor }; })()`);
   const p3 = await ev(`(() => { const f = document.querySelector('figure.plot3d'), c = f.querySelector('canvas'), i = f.querySelector('img.print3d'), r = i?.getBoundingClientRect(); return { canvas: c ? getComputedStyle(c).display : null, img: i ? getComputedStyle(i).display : null, w: Math.round(r?.width ?? 0), h: Math.round(r?.height ?? 0), svg: getComputedStyle(f.querySelector('svg')).display }; })()`);
   if (gl) ok(p3.canvas === "none" && p3.img === "block" && p3.w > 200 && p3.h > 150, "a 3D view prints as a picture of its current view: " + JSON.stringify(p3));
   else ok(p3.svg !== "none", "without WebGL the 3D plot prints its SVG: " + JSON.stringify(p3));
-  ok(st.header === "none" && st.bar === "none" && st.about === "none" && st.ta === "none" && st.head === "none" && st.printhead === "block" && st.name === "Homework 3" && st.title === "Homework 3" && st.bg === "rgb(255, 255, 255)",
+  ok(st.header === "none" && st.bar === "none" && st.corner === "none" && st.about === "none" && st.ta === "none" && st.head === "none" && st.printhead === "block" && st.name === "Homework 3" && st.title === "Homework 3" && st.bg === "rgb(255, 255, 255)",
      "print shows only the notebook, titled by its name: " + JSON.stringify(st));
   const pdf = await send("Page.printToPDF", { printBackground: true });
   const bytes = Buffer.from(pdf.data ?? "", "base64");

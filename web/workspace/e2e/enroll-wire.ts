@@ -25,7 +25,7 @@ export class EnrollWireError extends Error {
 const bad = (why: string): never => { throw new EnrollWireError("bad_message", why); };
 
 /** N's device record as phase 1 carries it, and as the add's `device` names it. */
-export type EnrollDevice = { id: string; name: string; kind: "browser"; sign: string; kem: string };
+export type EnrollDevice = { id: string; name: string; kind: "browser" | "cli"; sign: string; kem: string };
 export type Phase1 = { v: 1; account: string; device: EnrollDevice; commit: string };
 export type Phase2 = { v: 1; device: { id: string; sign: string }; head: { seq: number; hash: string }; nE: string };
 export type Phase3 = { v: 1; nN: string };
@@ -43,13 +43,15 @@ const b64of = (s: unknown, n: number): string => {
 };
 const id = (s: unknown): string => (F().isId(s) ? (s as string) : bad("not an id"));
 
-/** Parse and check a phase's message text; anything else refuses (before any crypto). */
-export function parsePhase(phase: 1, text: unknown): Phase1;
+/** Parse and check a phase's message text; anything else refuses (before any crypto). `kind`: what phase 1's device must
+ * be: a browser in the ordinary mailbox, a command-line device ("cli") only in one opened with a one-time code
+ * (cli-join.mjs), whose envelope is checked first. */
+export function parsePhase(phase: 1, text: unknown, kind?: EnrollDevice["kind"]): Phase1;
 export function parsePhase(phase: 2, text: unknown): Phase2;
 export function parsePhase(phase: 3, text: unknown): Phase3;
 export function parsePhase(phase: 4, text: unknown): Phase4;
 export function parsePhase(phase: 5, text: unknown): Phase5;
-export function parsePhase(phase: number, text: unknown): Phase {
+export function parsePhase(phase: number, text: unknown, kind: EnrollDevice["kind"] = "browser"): Phase {
   if (typeof text !== "string" || text.length === 0 || new TextEncoder().encode(text).length > MESSAGE_MAX) bad("not a message of at most 4 KiB");
   let m: unknown;
   try { m = F().parseCanonical(F().enc(text as string), MESSAGE_MAX); } catch { return bad("not canonical JSON"); }
@@ -64,7 +66,7 @@ export function parsePhase(phase: number, text: unknown): Phase {
       const dd = d as Record<string, unknown>;
       id(dd.id);
       if (typeof dd.name !== "string" || !NAME.test(dd.name)) bad("phase 1's device name");
-      if (dd.kind !== "browser") bad("phase 1's device kind");
+      if (dd.kind !== kind) bad("phase 1's device kind");
       b64of(dd.sign, 32);
       b64of(dd.kem, 32);
       b64of(o.commit, 32);

@@ -7,7 +7,7 @@
 //   pyjs -i program.py        run, then stay interactive
 //   pyjs --emit program.py    print the generated JavaScript
 
-import { readFileSync, readSync, writeSync, mkdirSync, appendFileSync, writeFileSync, existsSync, realpathSync, mkdtempSync, rmSync, rmdirSync, unlinkSync, readdirSync, lstatSync, statSync, opendirSync, type Dirent } from "fs";
+import { readFileSync, readSync, writeSync, fstatSync, mkdirSync, appendFileSync, writeFileSync, existsSync, realpathSync, mkdtempSync, rmSync, rmdirSync, unlinkSync, readdirSync, lstatSync, statSync, opendirSync, type Dirent } from "fs";
 import { basename, dirname, resolve, join, isAbsolute } from "path";
 import { createRequire } from "module";
 import { homedir, tmpdir } from "os";
@@ -38,7 +38,8 @@ import type { ReplMode } from "./modes";
 import { PromptSession, type StepResult } from "./repl-step";
 import { PressGate, PRESS_GRACE } from "./prompt-press";
 import { hostLiveData } from "./live-data-node";
-import { sourceText } from "./runtime/source-coding";
+import { readSource } from "./runtime/source-coding";
+import { setStdioEncoding } from "./runtime/stdio-encoding";
 
 // __pyjs_compile_magma__: Magma for one Python driver, `sagebrush latex run` (src/magma-builtin.ts)
 installMagmaCompile(R);
@@ -64,8 +65,8 @@ const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
            every key (ff.work, ff.conway_work, ff.embed_max, ff.root_bits,
            poly.work, nf.relation_rounds, nf.certify_norm_max,
            nf.certify_index_max, padic.kedlaya_work, matlab.lu_work,
-           pandas.decoded_bytes, sklearn.matrix_cells,
-           sklearn.resample_samples) is
+           graphs.orientation_work, pandas.decoded_bytes,
+           sklearn.matrix_cells, sklearn.resample_samples) is
            "unlimited" by default: set finite values to opt in to work
            limits (grading, shared compute); memory guards always apply;
            invalid limits end the run with status 2 before it starts
@@ -131,7 +132,7 @@ Examples: https://sagebrush.space/examples/ (in the page: File > Examples…)
 const STDIN_SOURCE_MAX = 8 << 20;
 
 /** The program on stdin, or null after refusing one past STDIN_SOURCE_MAX bytes. */
-function readStdin(): string | null {
+function readStdin(): Buffer | null {
   const chunks: Buffer[] = [];
   let total = 0;
   const buf = Buffer.alloc(1 << 16);
@@ -157,8 +158,22 @@ function readStdin(): string | null {
     total += n;
     chunks.push(Buffer.from(buf.subarray(0, n)));
   }
-  return Buffer.concat(chunks, total).toString("utf8");
+  return Buffer.concat(chunks, total);
 }
+// Whether a descriptor is at the beginning of its file, or null for a pipe or a terminal, which have no position
+function atFileStart(fd: number): boolean | null {
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) return null;
+    if (st.size === 0) return true;
+    // (Node has no lseek: Linux tells a descriptor's position here; elsewhere a file with contents is appended to)
+    return /^pos:\s*0$/m.test(readFileSync(`/proc/self/fdinfo/${fd}`, "utf8"));
+  } catch {
+    return false;
+  }
+}
+// (one in another language, which is UTF-8)
+const readStdinText = (): string | null => readStdin()?.toString("utf8") ?? null;
 
 function exitCode(c: any): number {
   if (c === null || c === undefined) return 0;
@@ -190,24 +205,22 @@ function exitCode(c: any): number {
 // A SystemExit's code as CPython reads it (Python/pythonrun.c, #12672): when a class before SystemExit in the
 // exception's MRO defines code or __getattribute__, that is asked (a property, a class attribute, an override);
 // otherwise SystemExit's own member, which is never missing (deleted or never set, it is None: a __getattr__ isn't
-// asked), the status this runtime keeps (exc.code).  If the lookup raises, that kept status, as before: the runtime's
-// lookup doesn't yet model every case CPython's does (super().code, a descriptor-bound __getattribute__, #16428's
-// review), so a raise isn't taken as the program's own.  src/cli.ts, src/exit-status.ts and
+// asked), the status this runtime keeps (exc.$code).  If the lookup raises, the
+// status is the exception itself, written as text, as CPython's; but where a class has its own __getattribute__, that
+// kept status: the runtime doesn't model every descriptor-bound one (#16428's review).  src/cli.ts, src/exit-status.ts and
 // src/notebook-session.ts (the cell's and the kernel's) each have this rule.
 function systemExitCode(exc: any): any {
-  let asked = false;
+  let asked = false, custom = false;
   for (const c of R.typeOf(exc).$mro) {
     if (c === R.T.SystemExit) break;
-    if (c.$dict.get("code") !== undefined || c.$dict.get("__getattribute__") !== undefined) {
-      asked = true;
-      break;
-    }
+    if (c.$dict.get("code") !== undefined) asked = true;
+    if (c.$dict.get("__getattribute__") !== undefined) asked = custom = true;
   }
-  if (!asked) return exc.code;
+  if (!asked) return exc.$code ?? null;
   try {
     return R.getattr(exc, "code");
   } catch {
-    return exc.code;
+    return custom ? (exc.$code ?? null) : exc;
   }
 }
 
@@ -1184,7 +1197,19 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
       if (py !== null) process.stdout.write(py);
       return;
     }
-    process.stdout.write(compile(readFileSync(file, "utf8"), file, "__main__", false, false, { sage: sage || file.endsWith(".sage") }).code + "\n");
+    let source = "";
+    const failed = guarded(() => void (source = readSource(readFileSync(file!), file!, "file")));
+    R.stderr.flush();
+    if (failed !== null) process.exitCode = failed;
+    else process.stdout.write(compile(source, file, "__main__", false, false, { sage: sage || file.endsWith(".sage") }).code + "\n");
+    return;
+  }
+  // (the program's standard streams, before anything is written to them; the servers' and kernels', which commands above
+  // run, stay UTF-8, as Jupyter's are)
+  const badStdio = setStdioEncoding(process.env.PYTHONIOENCODING, atFileStart);
+  if (badStdio !== null) {
+    process.stderr.write(`sagebrush: PYTHONIOENCODING: ${oneLine(badStdio)}\n`);
+    process.exitCode = 1;
     return;
   }
   // (in the prompt's worker the prompt is always interactive: its stdin is no terminal of its own)
@@ -1201,7 +1226,7 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
   if (!interactive && !isatty(0)) R.stdinInput = true;
   const sys = R.importModule("sys");
   sys.argv.length = 0;
-  sys.argv.push(cmd !== null ? "-c" : mod !== null ? mod : file ?? "", ...argv);
+  sys.argv.push(cmd !== null ? "-c" : mod !== null ? "-m" : file ?? "", ...argv);
   const scriptAt = sys.path.length;
   if (file !== null && file !== "-") sys.path.push(dirname(resolve(file)));
   else sys.path.push(process.cwd());
@@ -1285,29 +1310,29 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     code = guarded(() => {
       // (made: the module as soon as it exists, so that -i after a program that raised has what it defined)
       // (in the codec a coding declaration names, PEP 263, else UTF-8: its errors are the program's SyntaxError)
-      const source = sourceText(bytes);
+      const source = readSource(bytes, filename, "file");
       main = execModule(source, filename, "__main__", false, sageFile, (m) => (main = m));
     });
   } else if (!interactive && isRill(null)) {
     // R on stdin (or `--r -`): a program, as `Rscript -` runs one
-    const src = readStdin();
+    const src = readStdinText();
     code = src === null ? 1 : guarded(() => R.loader.exec(rillSource(src), main, "exec", "<stdin>", opts()));
   } else if (!interactive && isMatlab(null)) {
     // MATLAB on stdin (or `--matlab -`): a program, run as a file of it is, up to its first
     // error, which gives exit status 1, as `matlab -batch` does
-    const src = readStdin();
+    const src = readStdinText();
     const py = src === null ? null : matlabSource(src, "<stdin>");
     code = py === null ? 1 : guarded(() => R.loader.exec(py, main, "exec", "<stdin>", opts()));
   } else if (!interactive && isMagma(null)) {
     // Magma on stdin: a session, as `magma < file` is
-    const src = readStdin();
+    const src = readStdinText();
     const py = src === null ? null : magmaSource(src, "<stdin>", "session");
     if (src === null) code = 1;
     else if (py !== null) code = guarded(() => R.loader.exec(py, main, "exec", "<stdin>", opts()));
   } else if (!interactive) {
     // program on stdin
     const source = readStdin();
-    code = source === null ? 1 : guarded(() => R.loader.exec(source, main, "exec", "<stdin>", opts()));
+    code = source === null ? 1 : guarded(() => R.loader.exec(readSource(source, "<stdin>", "file"), main, "exec", "<stdin>", opts()));
   }
   flushFiles();
   R.stdout.flush();
@@ -1382,15 +1407,34 @@ function flushFiles() {
 // itself when a package's __main__ runs, else the module's parent ("" at the top level), which relative imports read;
 // and marked as -m's run, for importlib.resources.files() (markRunByDashM).
 function execModuleAsMain(name: string): any {
-  const found = findModuleSource(name);
+  // (__main__ is there, and sys.argv[0] is "-m", while the packages' __init__s run, as runpy has them)
+  const main = R.newModule("__main__");
+  main.__builtins__ = R.builtins;
+  R.dictSet(R.sysModules, "__main__", main);
+  let found = findModuleSource(name);
+  const leaf = name.split(".").pop();
+  const isPackage = leaf !== "__main__" && (found === null || basename(found[1]) === "__main__.py");
+  if (isPackage) {
+    // (a package runs its __init__ first, #10990, then its __main__, found by its __path__ as that left it)
+    let m: any = null;
+    try {
+      m = R.importModule(name);
+    } catch (e) {
+      // (no such module: said below; an ImportError of the package's own is the program's)
+      const exc = R.toPyExc(e);
+      if (found !== null || !R.typeOf(exc).$mro.includes(R.T.ModuleNotFoundError) || exc.name !== name) throw e;
+    }
+    // (a mounted package's __main__ isn't in every registry's list of its modules)
+    if (m !== null) found = (m.__path__ === undefined ? null : findModuleSource(`${name}.__main__`)) ?? (found !== null && !existsSync(found[1]) ? found : null);
+  }
   if (found === null) {
-    R.stderr.write(`pyjs: No module named ${name}\n`);
+    const bare = isPackage && R.sysModules.$m.get(name)?.__path__ !== undefined;
+    R.stderr.write(`pyjs: No module named ${bare ? `${name}.__main__; '${name}' is a package and cannot be directly executed` : name}\n`);
     throw R.T.SystemExit(1);
   }
   R.importModule("sys").argv[0] = found[1];
-  const ranMain = basename(found[1]) === "__main__.py" && name.split(".").pop() !== "__main__";
-  const pkg = ranMain ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "";
-  return execModule(found[0], found[1], "__main__", false, undefined, markRunByDashM, undefined, pkg);
+  const pkg = isPackage ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "";
+  return execModule(found[0], found[1], "__main__", false, undefined, markRunByDashM, undefined, pkg, main);
 }
 
 // (a local gateway's native session host, src/local-gateway.ts processPort: its own process, so one native engine

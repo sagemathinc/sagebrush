@@ -1,0 +1,476 @@
+(7, 1) t^3 + 5 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 2) t^3 + 5 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 3) 2*y^2 + z*y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Finite Field of size 7
+(7, 4) 2*y^2 + z*y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Finite Field of size 7
+(7, 5) 4*z + 5 | Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 6) 4*z + 5 | Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 7) 2 | Finite Field of size 7
+(7, 8) 2 | Finite Field of size 7
+(7, 9) 2*z - 3*x + 1 | Multivariate Polynomial Ring in z, x over Finite Field of size 7
+(7, 10) y^2 + 2*y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Finite Field of size 7
+(7, 11) 4*z*t^3 + 5 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 12) 4*z*t^3 + 5 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 13) 4*z + 5 | Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 14) TypeError
+(7, 15) 6 | Finite Field of size 7
+(7, 16) 4*z + 5 | Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 17) 6 | Finite Field of size 7
+(7, 18) TypeError
+(7, 20) TypeError
+(7, 21) 2*z - 3*x + 1 | Multivariate Polynomial Ring in z, x over Finite Field of size 7
+(7, 22) x*y^2 + z*y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Finite Field of size 7
+(7, 23) 4*t^4 + 5 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 24) -1 | Multivariate Polynomial Ring in z, x over Finite Field of size 7
+(7, 25) 4*t^4 + 5 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(3, 1) 2*t^3 + 2 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 3
+(3, 2) 2*t^3 + 2 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 3
+(3, 3) -y^2 + z*y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Finite Field of size 3
+(3, 4) -y^2 + z*y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Finite Field of size 3
+(3, 5) 2*z + 2 | Univariate Polynomial Ring in z over Finite Field of size 3
+(3, 6) 2*z + 2 | Univariate Polynomial Ring in z over Finite Field of size 3
+(3, 7) 1 | Finite Field of size 3
+(3, 8) 1 | Finite Field of size 3
+(3, 9) -z + x + 1 | Multivariate Polynomial Ring in z, x over Finite Field of size 3
+(3, 10) y^2 - y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Finite Field of size 3
+(3, 11) z*t^3 + 2 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 3
+(3, 12) z*t^3 + 2 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 3
+(3, 13) 2*z + 2 | Univariate Polynomial Ring in z over Finite Field of size 3
+(3, 14) TypeError
+(3, 15) 1 | Finite Field of size 3
+(3, 16) z + 2 | Univariate Polynomial Ring in z over Finite Field of size 3
+(3, 17) 1 | Finite Field of size 3
+(3, 18) TypeError
+(3, 20) TypeError
+(3, 21) -z + x + 1 | Multivariate Polynomial Ring in z, x over Finite Field of size 3
+(3, 22) x*y^2 + z*y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Finite Field of size 3
+(3, 23) t^4 + 2 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 3
+(3, 24) 0 | Multivariate Polynomial Ring in z, x over Finite Field of size 3
+(3, 25) t^4 + 2 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 3
+(0, 30) TypeError
+(0, 31) TypeError
+(0, 32) 38 | Rational Field
+(0, 33) 0 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 34) 2 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 35) 2 | Rational Field
+(0, 36) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 37) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 38) 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 39) 1 | Rational Field
+(0, 40) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 41) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 42) 12*t^3 + 16 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 43) (4*z + 4)*t^3 + (12*z + 12)*t^2 + (12*z + 12)*t + 9*z + 10 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 44) (4*z + 4)*t^3 + 5*z + 6 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 45) 0 | Univariate Polynomial Ring in z over Rational Field
+(0, 46) 3 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(7, 30) TypeError
+(7, 31) TypeError
+(7, 32) 3 | Finite Field of size 7
+(7, 33) 0 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 34) 2 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 35) 2 | Finite Field of size 7
+(7, 36) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 37) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 38) 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 39) 1 | Finite Field of size 7
+(7, 40) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 41) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 42) 5*t^3 + 2 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 43) (4*z + 4)*t^3 + (5*z + 5)*t^2 + (5*z + 5)*t + 2*z + 3 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 44) (4*z + 4)*t^3 + 5*z + 6 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 45) 0 | Univariate Polynomial Ring in z over Finite Field of size 7
+(7, 46) 3 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7
+50 x^2 + 1 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+51 5 | Ring of integers modulo 6
+52 x^2 + 1 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+53 3 | Ring of integers modulo 6
+56 x + 1 | Univariate Polynomial Ring in x over Rational Field
+57 4 | Rational Field
+QQ | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | 7 | Rational Field
+QQ | 2*z^2 + 7/3*z | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | (3*t^3 + 3*t^2 + t)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | ERR ZeroDivisionError
+QQ | t + 9 | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | 11 | Rational Field
+QQ | 27 | Rational Field
+QQ | z^2 + 2*z + t + 1 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | z^2 + t | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | 0 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | 2 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | 7 | Rational Field
+QQ | ERR TypeError
+QQ | z^2 + z | Fraction Field of Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | z^2 + t | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | t + 4 | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | 7 | Rational Field
+ZZ | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | 7 | Rational Field
+ZZ | 2*z^2 + 7/3*z | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | (3*t^3 + 3*t^2 + t)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | ERR ZeroDivisionError
+ZZ | t + 9 | Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | 11 | Rational Field
+ZZ | 27 | Rational Field
+ZZ | z^2 + 2*z + t + 1 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | z^2 + t | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | 0 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | 2 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | 7 | Rational Field
+ZZ | ERR TypeError
+ZZ | z^2 + z | Fraction Field of Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | z^2 + t | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | t + 4 | Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | 7 | Rational Field
+GF(5) | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | 2 | Finite Field of size 5
+GF(5) | 2*z^2 + 4*z | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | (3*t^3 + 3*t^2 + t)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | ERR ZeroDivisionError
+GF(5) | t + 4 | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | 1 | Finite Field of size 5
+GF(5) | 2 | Finite Field of size 5
+GF(5) | z^2 + 2*z + t + 1 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | z^2 + t | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | 0 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | 2 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | 2 | Finite Field of size 5
+GF(5) | ERR TypeError
+GF(5) | z^2 + z | Fraction Field of Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | z^2 + t | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | t + 4 | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | 2 | Finite Field of size 5
+two | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | 7 | Multivariate Polynomial Ring in s, t over Rational Field
+two | 2*z^2 + 7/3*z | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | (3*t^3 + 3*t^2 + t)/(t + 1) | Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | ERR ZeroDivisionError
+two | t + 9 | Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | 11 | Multivariate Polynomial Ring in s, t over Rational Field
+two | 27 | Multivariate Polynomial Ring in s, t over Rational Field
+two | z^2 + 2*z + t + 1 | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | z^2 + t | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | 0 | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | 2 | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | 7 | Multivariate Polynomial Ring in s, t over Rational Field
+two | ERR TypeError
+a, b | 2*y + 3 | Univariate Polynomial Ring in y over Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field
+a, b | 2*y + b | Univariate Polynomial Ring in y over Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field
+a, b | b + 2 | Multivariate Polynomial Ring in a, b over Rational Field
+a, b | ERR ZeroDivisionError
+no variable q | z | Univariate Polynomial Ring in z over Univariate Polynomial Ring in t over Rational Field
+no variable q | t | Univariate Polynomial Ring in t over Rational Field
+SR | X^2 + 2*X + sin(1) | Univariate Polynomial Ring in X over Symbolic Ring
+SR | 2*u + sin(1) + 4 | Symbolic Ring
+SR | X^2 + 2*X + sin(1) | Univariate Polynomial Ring in X over Symbolic Ring
+SR | s*X^2 + s*X + sin(s) | Univariate Polynomial Ring in X over Symbolic Ring
+SR | 9*s + sin(s) + 3 | Symbolic Ring
+SR | pi*X^2 + u*X | Univariate Polynomial Ring in X over Symbolic Ring
+SR | u*X | Univariate Polynomial Ring in X over Symbolic Ring
+SR | s*X^2 + u*X + sin(s) | Univariate Polynomial Ring in X over Symbolic Ring
+SR | s*X^2 + u*X + sin(s) | Univariate Polynomial Ring in X over Symbolic Ring
+SR | 3*u + sin(1) + 9 | Symbolic Ring
+SR | ERR TypeError
+SR | 2*X^2 + (u + 4)*X + u + sin(2) + 2 | Univariate Polynomial Ring in X over Symbolic Ring
+SR | u*X^2 + s*X + sin(u) | Univariate Polynomial Ring in X over Symbolic Ring
+SR | 1/2*X^2 + u*X + sin(1/2) | Univariate Polynomial Ring in X over Symbolic Ring
+SR | 0 | Univariate Polynomial Ring in X over Symbolic Ring
+SR | 1 | Univariate Polynomial Ring in X over Symbolic Ring
+SR | 2 | Symbolic Ring
+SR | ERR TypeError
+SR | X^2 + 3 | Univariate Polynomial Ring in X over Symbolic Ring
+Frac(SR['t']) | Z^2 + t*Z + 3 | Univariate Polynomial Ring in Z over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+Frac(SR['t']) | 2*t + 7 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+Frac(SR['t']) | Z^2 + 5*Z + s | Univariate Polynomial Ring in Z over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+Frac(SR['t']) | Z^2 + 5*Z + 1 | Univariate Polynomial Ring in Z over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+Frac(SR['t']) | Z^2 + t*Z + u | Univariate Polynomial Ring in Z over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+Frac(SR['t']) | Z^2 + t*Z + s | Univariate Polynomial Ring in Z over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+[u*w, 2*u*w, 3*u*w, 4*u*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w, 2*u*w, 3*u*w, 4*u*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w, 2*u*w, 3*u*w, 4*u*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w, 2*u*w, 3*u*w, 4*u*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w, 2*u*w, 3*u*w, 4*u*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w, 2*u*w, 3*u*w, 4*u*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w, 2*u*w, 3*u*w, 4*u*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w, 2*u*w, 3*u*w, 4*u*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u^2*w, u*v*w, u*w, 0] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u^2*w, u*v*w, u*w, 0] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w + 3*v*w, 2*u*w + 4*v*w, w, 2*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w + 3*v*w, 2*u*w + 4*v*w, w, 2*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[1/2*u*w, 1/2*u, 0, 1/2*u*v] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[1/2*u*w, 1/2*u, 0, 1/2*u*v] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u^2*w, u*v^2 + u^2, u*w, u] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u^2*w, u*v^2 + u^2, u*w, u] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[1/2*v*w, v*w, 0, 3*v*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[1/2*v*w, v*w, 0, 3*v*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+[2*u^2 + 4*u, 2*u*v, 6*u^2 + 8*u, 6*u*v] | Multivariate Polynomial Ring in u, v over Rational Field
+[2*u^2 + 4*u, 2*u*v, 6*u^2 + 8*u, 6*u*v] | Multivariate Polynomial Ring in u, v over Rational Field
+[u + w, 2*u, 3*u, 4*u + w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u + w, 2*u, 3*u, 4*u + w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w + 1, 2, 3, u*w + 4] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w + 1, 2, 3, u*w + 4] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w + 1, 2, 3, u*w + 4] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w + 1, 2, 3, u*w + 4] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u + w, 2*u, 3*u, 4*u + w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u + w, 2*u, 3*u, 4*u + w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u^2 + w, u*v, u, w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u^2 + w, u*v, u, w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u + 3*v + w, 2*u + 4*v, 1, w + 2] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u + 3*v + w, 2*u + 4*v, 1, w + 2] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[1/2*u + w, 1, 0, 1/2*u + v] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[1/2*u + w, 1, 0, 1/2*u + v] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u^2 + w, u*v + 1, u, v] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u^2 + w, u*v + 1, u, v] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[v + 1/2*w, w, 0, v + 3*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[v + 1/2*w, w, 0, v + 3*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+[3*u + 2, v, 3*u + 4, 2*u + 3*v] | Multivariate Polynomial Ring in u, v over Rational Field
+[3*u + 2, v, 3*u + 4, 2*u + 3*v] | Multivariate Polynomial Ring in u, v over Rational Field
+[u*w - 1, -2, -3, u*w - 4] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w - 1, -2, -3, u*w - 4] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u - w, 2*u, 3*u, 4*u - w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u - w, 2*u, 3*u, 4*u - w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[-u + w, 2*w, 3*w, -u + 4*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[-u + w, 2*w, 3*w, -u + 4*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[-u + w, 2*w, 3*w, -u + 4*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[-u + w, 2*w, 3*w, -u + 4*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w - u, -v, -1, u*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w - u, -v, -1, u*w] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w - 1, v*w - 2, w - 3, -4] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w - 1, v*w - 2, w - 3, -4] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w - 1/2, u, 0, u*v - 1/2] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w - 1/2, u, 0, u*v - 1/2] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w - u, v^2 + u, w, -u + 1] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[u*w - u, v^2 + u, w, -u + 1] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[v*w - 1/2, -1, 0, v*w - 3] | Multivariate Polynomial Ring in u, v, w over Rational Field
+[v*w - 1/2, -1, 0, v*w - 3] | Multivariate Polynomial Ring in u, v, w over Rational Field
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+[u, 4*u - v, 6*u - 1, 8*u] | Multivariate Polynomial Ring in u, v over Rational Field
+[u, 4*u - v, 6*u - 1, 8*u] | Multivariate Polynomial Ring in u, v over Rational Field
+[1, 2, 3, 4] | Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+[u, 2*u, 3*u, 4*u] | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+True u
+[1, 2, 3, 4] | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+[sqrt(2)*z, 2*sqrt(2)*z, 3*sqrt(2)*z, 4*sqrt(2)*z] | Symbolic Ring
+[sqrt(2)*u, 2*sqrt(2)*u, 3*sqrt(2)*u, 4*sqrt(2)*u] | Symbolic Ring
+[sqrt(2)*u, 2*sqrt(2)*u, 3*sqrt(2)*u, 4*sqrt(2)*u] | Symbolic Ring
+[pi*z, 2*pi*z, 3*pi*z, 4*pi*z] | Symbolic Ring
+[pi*u, 2*pi*u, 3*pi*u, 4*pi*u] | Symbolic Ring
+[pi*u, 2*pi*u, 3*pi*u, 4*pi*u] | Symbolic Ring
+[q*z, 2*q*z, 3*q*z, 4*q*z] | Symbolic Ring
+[q*u, 2*q*u, 3*q*u, 4*q*u] | Symbolic Ring
+[q*u, 2*q*u, 3*q*u, 4*q*u] | Symbolic Ring
+True True True
+[2*sqrt(2)*u, 2*u, 0, 2*u] | Symbolic Ring
+[sqrt(2)*u*v, u*v, 0, u*v] | Symbolic Ring
+[1, v^2, v^2, v] | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+[u/v, u*v, u*v, u] | Fraction Field of Multivariate Polynomial Ring in u, v over Rational Field
+ERR TypeError
+[y*t, 2*y*t, 3*y*t, 4*y*t] | Multivariate Polynomial Ring in z, t, x over Univariate Polynomial Ring in y over Finite Field of size 7
+[x*y, 2*x*y, 3*x*y, -3*x*y] | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+ERR TypeError
+[0.100000000000000*t, 0.200000000000000*t, 0.300000000000000*t, 0.400000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[0.100000000000000*t, 0.200000000000000*t, 0.300000000000000*t, 0.400000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[0.100000000000000*t, 0.200000000000000*t, 0.300000000000000*t, 0.400000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[0.100000000000000*t, 0.200000000000000*t, 0.300000000000000*t, 0.400000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[0.100000000000000*t, 0.200000000000000*t, 0.300000000000000*t, 0.400000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[0.100000000000000*z, 0.200000000000000*z, 0.300000000000000*z, 0.400000000000000*z] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[t + 0.100000000000000, 0.200000000000000, 0.300000000000000, t + 0.400000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 0.100000000000000, 0.200000000000000, 0.300000000000000, t + 0.400000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 0.100000000000000, 2.00000000000000*t, 3.00000000000000*t, 4.00000000000000*t + 0.100000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 0.100000000000000, 0.200000000000000, 0.300000000000000, t + 0.400000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 0.100000000000000, 0.200000000000000, 0.300000000000000, t + 0.400000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[z + 0.100000000000000, 0.200000000000000, 0.300000000000000, z + 0.400000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[3.14159265358979*t, 6.28318530717959*t, 9.42477796076938*t, 12.5663706143592*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[3.14159265358979*t, 6.28318530717959*t, 9.42477796076938*t, 12.5663706143592*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[3.14159265358979*t, 6.28318530717959*t, 9.42477796076938*t, 12.5663706143592*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[3.14159265358979*t, 6.28318530717959*t, 9.42477796076938*t, 12.5663706143592*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[3.14159265358979*t, 6.28318530717959*t, 9.42477796076938*t, 12.5663706143592*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[3.14159265358979*z, 6.28318530717959*z, 9.42477796076938*z, 12.5663706143592*z] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[t + 3.14159265358979, 6.28318530717959, 9.42477796076938, t + 12.5663706143592] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 3.14159265358979, 6.28318530717959, 9.42477796076938, t + 12.5663706143592] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 3.14159265358979, 2.00000000000000*t, 3.00000000000000*t, 4.00000000000000*t + 3.14159265358979] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 3.14159265358979, 6.28318530717959, 9.42477796076938, t + 12.5663706143592] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 3.14159265358979, 6.28318530717959, 9.42477796076938, t + 12.5663706143592] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[z + 3.14159265358979, 6.28318530717959, 9.42477796076938, z + 12.5663706143592] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[0.1*t, 0.2*t, 0.30000000000000004*t, 0.4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[0.1*t, 0.2*t, 0.30000000000000004*t, 0.4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[0.1*t, 0.2*t, 0.30000000000000004*t, 0.4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[0.1*t, 0.2*t, 0.30000000000000004*t, 0.4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[0.1*t, 0.2*t, 0.30000000000000004*t, 0.4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[0.1*z, 0.2*z, 0.30000000000000004*z, 0.4*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[t + 0.1, 0.2, 0.30000000000000004, t + 0.4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[t + 0.1, 0.2, 0.30000000000000004, t + 0.4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[t + 0.1, 2.0*t, 3.0*t, 4.0*t + 0.1] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[t + 0.1, 0.2, 0.30000000000000004, t + 0.4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[t + 0.1, 0.2, 0.30000000000000004, t + 0.4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[z + 0.1, 0.2, 0.30000000000000004, z + 0.4] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[0.10000000000000000000000000000*t, 0.20000000000000000000000000000*t, 0.30000000000000000000000000000*t, 0.40000000000000000000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[0.10000000000000000000000000000*t, 0.20000000000000000000000000000*t, 0.30000000000000000000000000000*t, 0.40000000000000000000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[0.10000000000000000000000000000*t, 0.20000000000000000000000000000*t, 0.30000000000000000000000000000*t, 0.40000000000000000000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[0.10000000000000000000000000000*t, 0.20000000000000000000000000000*t, 0.30000000000000000000000000000*t, 0.40000000000000000000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[0.10000000000000000000000000000*t, 0.20000000000000000000000000000*t, 0.30000000000000000000000000000*t, 0.40000000000000000000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[0.10000000000000000000000000000*z, 0.20000000000000000000000000000*z, 0.30000000000000000000000000000*z, 0.40000000000000000000000000000*z] | Multivariate Polynomial Ring in x, y, z over Real Field with 100 bits of precision
+[t + 0.10000000000000000000000000000, 0.20000000000000000000000000000, 0.30000000000000000000000000000, t + 0.40000000000000000000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[t + 0.10000000000000000000000000000, 0.20000000000000000000000000000, 0.30000000000000000000000000000, t + 0.40000000000000000000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[t + 0.10000000000000000000000000000, 2.0000000000000000000000000000*t, 3.0000000000000000000000000000*t, 4.0000000000000000000000000000*t + 0.10000000000000000000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[t + 0.10000000000000000000000000000, 0.20000000000000000000000000000, 0.30000000000000000000000000000, t + 0.40000000000000000000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[t + 0.10000000000000000000000000000, 0.20000000000000000000000000000, 0.30000000000000000000000000000, t + 0.40000000000000000000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[z + 0.10000000000000000000000000000, 0.20000000000000000000000000000, 0.30000000000000000000000000000, z + 0.40000000000000000000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 100 bits of precision
+[1/3*t, 2/3*t, t, 4/3*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[1/3*t, 2/3*t, t, 4/3*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[1/3*t, 2/3*t, t, 4/3*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[1/3*t, 2/3*t, t, 4/3*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[1/3*t, 2/3*t, t, 4/3*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[1/3*z, 2/3*z, z, 4/3*z] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[t + 1/3, 2/3, 1, t + 4/3] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1/3, 2/3, 1, t + 4/3] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1/3, 2*t, 3*t, 4*t + 1/3] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1/3, 2/3, 1, t + 4/3] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1/3, 2/3, 1, t + 4/3] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[z + 1/3, 2/3, 1, z + 4/3] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[2*t, 4*t, 6*t, 8*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[2*t, 4*t, 6*t, 8*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[2*t, 4*t, 6*t, 8*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[2*t, 4*t, 6*t, 8*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[2*t, 4*t, 6*t, 8*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[2*z, 4*z, 6*z, 8*z] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[t + 2, 4, 6, t + 8] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 2, 4, 6, t + 8] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 2, 2*t, 3*t, 4*t + 2] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 2, 4, 6, t + 8] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 2, 4, 6, t + 8] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[z + 2, 4, 6, z + 8] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[t, 2*t, 3*t, 4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t, 2*t, 3*t, 4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t, 2*t, 3*t, 4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t, 2*t, 3*t, 4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t, 2*t, 3*t, 4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[z, 2*z, 3*z, 4*z] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[t + 1, 2, 3, t + 4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1, 2, 3, t + 4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1, 2*t, 3*t, 4*t + 1] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1, 2, 3, t + 4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1, 2, 3, t + 4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[z + 1, 2, 3, z + 4] | Multivariate Polynomial Ring in x, y, z over Rational Field
+True True True
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[7.00000000000000*a, 10.0000000000000*a, 15.0000000000000*a, 22.0000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[7.0*a, 10.0*a, 15.0*a, 22.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[7.00000000000000*a, 10.0000000000000*a, 15.0000000000000*a, 22.0000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[7.0*a, 10.0*a, 15.0*a, 22.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[7.00000000000000*a, 10.0000000000000*a, 15.0000000000000*a, 22.0000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[7.0*a, 10.0*a, 15.0*a, 22.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[0.25*x, 0.5*x, 0, 0.25*x] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[0.25*x, 0.5*x, 0, 0.25*x] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[0.25*z, 0.5*z, 0, 0.25*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[1.5*x, 3.0*x, 0, 1.5*x] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[2.5*x - 0.25, 5.0*x - 0.5, 0, 2.5*x - 0.25] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[2.25*z, 5.0*z, 0, 2.25*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[x + 0.250000000000000, 0.500000000000000, 0, x + 0.250000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[x + 0.250000000000000, 2.00000000000000*x, 0, x + 0.250000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[z + 0.250000000000000, 0.500000000000000, 0, z + 0.250000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+ERR TypeError
+ERR TypeError
+ERR TypeError
+[(1.0 + 2.0*I)*x, (2.0 + 4.0*I)*x, 0, (1.0 + 2.0*I)*x] | Multivariate Polynomial Ring in x, y, z over Complex Double Field
+[(1.0 + 2.0*I)*x, (2.0 + 4.0*I)*x, 0, (1.0 + 2.0*I)*x] | Multivariate Polynomial Ring in x, y, z over Complex Double Field
+[(1.0 + 2.0*I)*z, (2.0 + 4.0*I)*z, 0, (1.0 + 2.0*I)*z] | Multivariate Polynomial Ring in x, y, z over Complex Double Field
+[(9.0 + 20.0*I)*x, (18.0 + 40.0*I)*x, 0, (9.0 + 20.0*I)*x] | Multivariate Polynomial Ring in x, y, z over Complex Double Field
+[(10.0 + 20.0*I)*x - 1.0 - 2.0*I, (20.0 + 40.0*I)*x - 2.0 - 4.0*I, 0, (10.0 + 20.0*I)*x - 1.0 - 2.0*I] | Multivariate Polynomial Ring in x, y, z over Complex Double Field
+[(9.0 + 18.0*I)*z, (20.0 + 40.0*I)*z, 0, (9.0 + 18.0*I)*z] | Multivariate Polynomial Ring in x, y, z over Complex Double Field
+[x + 1.00000000000000 + 2.00000000000000*I, 2.00000000000000 + 4.00000000000000*I, 0, x + 1.00000000000000 + 2.00000000000000*I] | Multivariate Polynomial Ring in x, y, z over Complex Field with 53 bits of precision
+[x + 1.00000000000000 + 2.00000000000000*I, 2.00000000000000*x, 0, x + 1.00000000000000 + 2.00000000000000*I] | Multivariate Polynomial Ring in x, y, z over Complex Field with 53 bits of precision
+[z + 1.00000000000000 + 2.00000000000000*I, 2.00000000000000 + 4.00000000000000*I, 0, z + 1.00000000000000 + 2.00000000000000*I] | Multivariate Polynomial Ring in x, y, z over Complex Field with 53 bits of precision
+ERR TypeError
+ERR TypeError
+ERR TypeError
+[3*x, 6*x, 0, 3*x] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[3*x, 6*x, 0, 3*x] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[3*z, 6*z, 0, 3*z] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[29*x, 58*x, 0, 29*x] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[30*x - 3, 60*x - 6, 0, 30*x - 3] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[27*z, 60*z, 0, 27*z] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[x + 3.00000000000000, 6.00000000000000, 0, x + 3.00000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[x + 3.00000000000000, 2.00000000000000*x, 0, x + 3.00000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[z + 3.00000000000000, 6.00000000000000, 0, z + 3.00000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+ERR TypeError
+ERR TypeError
+[z + 3, -1, 0, z + 3] | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+ERR TypeError
+[0.5*x, x, 0, 0.5*x] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[0.5*z, z, 0, 0.5*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[5.0*x - 0.5, 10.0*x - 1.0, 0, 5.0*x - 0.5] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[4.5*z, 10.0*z, 0, 4.5*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[x + 0.500000000000000, 2.00000000000000*x, 0, x + 0.500000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[z + 0.500000000000000, 1.00000000000000, 0, z + 0.500000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[3*x, 6*x, 0, 3*x] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[3*z, 6*z, 0, 3*z] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[30*x - 3, 60*x - 6, 0, 30*x - 3] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[27*z, 60*z, 0, 27*z] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[x + 3.00000000000000, 2.00000000000000*x, 0, x + 3.00000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[z + 3.00000000000000, 6.00000000000000, 0, z + 3.00000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[z + 3.141592653589793, 1.5707963267948966, 0, z + 9.42477796076938] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[0.1*z, 0.05*z, 0, 0.30000000000000004*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[(1.0 + 2.0*I)*z, (0.5 + 1.0*I)*z, 0, (3.0 + 6.0*I)*z] | Multivariate Polynomial Ring in x, y, z over Complex Double Field
+[0.5*y, 0.25*y, 0, 1.5*y] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[z + +infinity, +infinity, NaN, z + +infinity] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[+infinity*z, +infinity*z, NaN*z, +infinity*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[z + +infinity, +infinity, NaN, z + +infinity] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[+infinity*z, +infinity*z, NaN*z, +infinity*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[z + NaN, NaN, NaN, z + NaN] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[NaN*z, NaN*z, NaN*z, NaN*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field

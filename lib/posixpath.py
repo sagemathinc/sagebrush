@@ -440,12 +440,7 @@ def _ask(f, path, call):
             # (stat of a negative descriptor: EBADF, an OSError)
             return False
         raise NotImplementedError("os.path functions of a file descriptor are not supported in Sagebrush")
-    path = _fsdecode(path)
-    for c in path:
-        if "\udc80" <= c <= "\udcff":
-            # (a byte of a name that is not UTF-8: _fs takes paths as text)
-            raise NotImplementedError("os.path functions of a file name that is not UTF-8 are not supported in Sagebrush")
-    return f(path)
+    return f(_fsdecode(path))
 
 
 def exists(path):

@@ -101,13 +101,18 @@ real_admit = M._admit_bytes
 M._admit_bytes = lambda b, what="": charges.append(b)
 try:
     S = N._un_nd(np.array([[1.0, np.nan, 3.0]]))
-    r1 = D.rmmissing_(2, S, 1e15)
+    try:
+        # (rmmissing's page: dim is 1 or 2)
+        D.rmmissing_(2, S, 1e15)
+        raise AssertionError("rmmissing answered for dim 1e15")
+    except M.MatlabError:
+        pass
     r2 = D.fillmissing_(2, S, C("linear"), 1e15)
 finally:
     M._admit_bytes = real_admit
-assert M._dims(r1[1]) == (1, 1) and M._dims(r2[0]) == (1, 3), (M._dims(r1[1]), M._dims(r2[0]))
+assert M._dims(r2[0]) == (1, 3), M._dims(r2[0])
 assert charges and max(charges) < 2048, charges
-ok("rmmissing and fillmissing: a dimension far past the array's last costs nothing (dim 1e15, charges under 2 KB)")
+ok("rmmissing refuses a dimension past 2; fillmissing's far past the array's last costs nothing (dim 1e15, charges under 2 KB)")
 
 # (a malformed window is refused before it is read: a 2,000,000-element single window or a 1,000,000-element int8 one
 # is never converted, so no copy of it is made before the refusal; a sentinel in place of the window's conversion is

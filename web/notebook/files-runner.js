@@ -1,6 +1,8 @@
 // The runner's files-mode frame (runner-worker.js): its page, a srcdoc, and
 // its one inline script, by itself, so that a page whose policy the frame
 // inherits can allow that script by its hash (web/csp.ts: /frame/*).
+// (a downloaded board allows this very script too, by its hash, whichever engine it runs with, its own or the latest:
+// changed, it takes a new ENGINE_API, web/build.ts; web/board/test-export-policy.mjs holds the two together)
 // (its script tags built at run time: this module is bundled into pages'
 // inline scripts, where a literal </script ends the page's script, and a
 // literal <script after a <!-- makes the parser skip the page's own end tag)

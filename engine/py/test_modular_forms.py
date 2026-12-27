@@ -603,8 +603,6 @@ def check_deviations():
         # Not a prime: Sage has the whole space for p = 66, no lifts being taken from level 1.
         ("9", lambda: CuspForms(66).new_subspace(66).dimension(), "ValueError"),
         ("0", lambda: CuspForms(66).new_subspace(1).dimension(), "ValueError"),
-        # A fractional level is a TypeError, as Sage's own Gamma0(23/2).
-        ("NotImplementedError", lambda: ModularSymbols(QQ(23) / 2), "TypeError"),
     ]:
         assert ours(call) == want, (sage, want, ours(call))
     # The default precision depends on the space alone; Sage's becomes 20
@@ -625,7 +623,7 @@ def check_deviations():
 
         def table(c):
             # (chi(u) = e^(2 pi i t), as t mod 1)
-            return [Fraction(0) if c is None else Fraction(c._exponent(u), c.parent()._lam) % 1 for u in units]
+            return [Fraction(0) if c is None else Fraction(c._value_exponent(u), c.parent()._lam) % 1 for u in units]
         for chi in DirichletGroup(N):
             if chi.is_trivial():
                 continue

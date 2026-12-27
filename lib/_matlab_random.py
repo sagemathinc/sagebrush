@@ -164,6 +164,8 @@ def randn_(*args):
 @_bs("randperm")
 def randperm_(n, k=None):
     n = _m._int_arg(n)
+    if k is not None and not 0 <= _m._int_arg(k) <= n:
+        raise _err("randperm: K must be from 0 to N.")
     u = _m._rng[0].random_sample(n)
     p = np.argsort(u, kind="stable") + 1
     if k is not None:

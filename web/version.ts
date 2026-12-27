@@ -118,7 +118,7 @@ export async function linkDeploy(el: HTMLElement, v: SiteVersion, fetchImpl: typ
   // (off the site, /deploys.json isn't asked for: no request fails on a checkout's or a test's server)
   if (!onSite(host)) return false;
   try {
-    const res = await fetchImpl("/deploys.json", { cache: "no-store", headers: { accept: "application/json" } });
+    const res = await fetchImpl("/deploys.json?brief=1", { cache: "no-store", headers: { accept: "application/json" } });
     if (!res.ok) return false;
     const deploys = parseDeploys(await res.json());
     if (!deploys) return false;

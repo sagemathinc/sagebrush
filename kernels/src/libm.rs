@@ -307,8 +307,18 @@ unsafe fn log_main(z: f64, k: i32, i: usize, t: &LogTab) -> f64 {
     let hi = w + r;
     let lo = w - hi + r + kd * t.ln2lo();
     let r2 = r * r;
-    lo + r2 * t.a(0) + r * r2 * (t.a(1) + r * t.a(2) + r2 * (t.a(3) + r * t.a(4))) + hi
+    // (near a rounding boundary, glibc's fused form: see glibcLog in the TS; everywhere, where fusing costs nothing)
+    if !cfg!(feature = "relaxed") {
+        let s = lo + r2 * t.a(0) + r * r2 * (t.a(1) + r * t.a(2) + r2 * (t.a(3) + r * t.a(4)));
+        if s - LOG_SLACK + hi == s + LOG_SLACK + hi {
+            return s + hi;
+        }
+    }
+    let p = fma(r2, fma(r, t.a(4), t.a(3)), fma(r, t.a(2), t.a(1)));
+    fma(r * r2, p, fma(r2, t.a(0), lo)) + hi
 }
+/// 2^-64, above the difference between log's fused and unfused sums
+const LOG_SLACK: f64 = 1.0 / 18446744073709551616.0;
 
 /// y[i] = log(x[i]), i < n; tab: (invc, logc)[128], a[5], b[11], ln2hi, ln2lo.
 #[no_mangle]
@@ -317,6 +327,7 @@ pub unsafe extern "C" fn vlog(x: *const f64, y: *mut f64, n: usize, tab: *const 
     let (a0, a1, a2, a3, a4) = (spl(t.a(0)), spl(t.a(1)), spl(t.a(2)), spl(t.a(3)), spl(t.a(4)));
     let (l2h, l2l) = (spl(t.ln2hi()), spl(t.ln2lo()));
     let one = spl(1.0);
+    let slack = spl(LOG_SLACK);
     let mut i = 0;
     while i + 2 <= n {
         let v = ld(x.add(i));
@@ -347,10 +358,22 @@ pub unsafe extern "C" fn vlog(x: *const f64, y: *mut f64, n: usize, tab: *const 
         let hi = f64x2_add(w, r);
         let lo = f64x2_add(f64x2_add(f64x2_sub(w, hi), r), f64x2_mul(kd, l2l));
         let r2 = f64x2_mul(r, r);
+        if cfg!(feature = "relaxed") {
+            let p = fma2(r2, fma2(r, a4, a3), fma2(r, a2, a1));
+            st(y.add(i), f64x2_add(fma2(f64x2_mul(r, r2), p, fma2(r2, a0, lo)), hi));
+            i += 2;
+            continue;
+        }
         let inner = f64x2_add(f64x2_add(a1, f64x2_mul(r, a2)), f64x2_mul(r2, f64x2_add(a3, f64x2_mul(r, a4))));
         let mut res = f64x2_add(lo, f64x2_mul(r2, a0));
         res = f64x2_add(res, f64x2_mul(f64x2_mul(r, r2), inner));
-        st(y.add(i), f64x2_add(res, hi));
+        let (down, up) = (f64x2_add(f64x2_sub(res, slack), hi), f64x2_add(f64x2_add(res, slack), hi));
+        if v128_any_true(f64x2_ne(down, up)) {
+            *y.add(i) = log1(*x.add(i), &t);
+            *y.add(i + 1) = log1(*x.add(i + 1), &t);
+        } else {
+            st(y.add(i), f64x2_add(res, hi));
+        }
         i += 2;
     }
     if i < n {

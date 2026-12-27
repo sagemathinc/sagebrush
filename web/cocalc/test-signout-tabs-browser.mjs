@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "../test-port.mjs";
-import { runChild } from "../test-deadline.mjs";
+import { browserCall, notYet, socketOpen, runChild } from "../test-deadline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,12 +38,12 @@ const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sand
 async function tab(cdp) {
   const t = await (await fetch(`http://127.0.0.1:${cdp}/json/new?${encodeURIComponent(base)}`, { method: "PUT" })).json();
   const ws = new WebSocket(t.webSocketDebuggerUrl);
-  await new Promise((r) => (ws.onopen = r));
+  await socketOpen(ws);
   let n = 0; const waiting = new Map();
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
-  for (let i = 0; i < 100 && !(await ev("!!globalThis.T").catch(() => false)); i++) await sleep(100);
+  for (let i = 0; i < 100 && !(await ev("!!globalThis.T").catch(notYet)); i++) await sleep(100);
   // (`gone`: the tab closed, as a person closes it)
   return { ev, close: () => ws.close(), gone: async () => { ws.close(); await fetch(`http://127.0.0.1:${cdp}/json/close/${t.id}`); await sleep(100); } };
 }
@@ -275,13 +275,17 @@ try {
     const saved = await until(b, "T.saved().then((s) => s['hw/n.ipynb']?.length === 3)");
     ok(refused && saved && same(times(await b.ev("T.saved()"), N), v), `B leaves the notebook while it holds its versions${lapsed ? ", its sign-in lapsed" : ""}: still saved`);
   }
-  {
-    // (B holds them, but for the first, which A saved; the history cleared on purpose in a third tab, open since)
+  for (const saving of [false, true]) {
+    // (B holds them, but for the first, which A saved; the history cleared on purpose in a third tab, open since. `saving`:
+    //  as B tries again to save them, and has read them but sent nothing yet)
     const { a, b, v } = await two("DISK_FULL");
     const refused = OTHER.test((await finish(a)).status), c = await at(N);
-    await c.ev("T.clear()"); await b.ev("T.fail = null");
+    if (saving) { await b.ev("T.lag = 2000; T.w = T.writes.length; void T.main.recorder.seal(); T.fail = null"); await sleep(300); }
+    await c.ev("T.clear()");
+    const heard = await until(b, "T.main.recorder.finalPatches.length === 0"), sent = await b.ev(saving ? "T.writes.length - T.w" : "0");
+    await b.ev("T.fail = null");
     const free = await until(b, "T.locks().then((l) => !l.length)"), r = await a.ev("T.signOut()"), got = times(await a.ev("T.saved()"), N);
-    ok(refused && free && SIGNED.test(r.status) && !got.some((t) => v.slice(1).includes(t)), `a history cleared on purpose while B holds a copy: not written after all (${JSON.stringify([v, got])})`);
+    ok(refused && heard && sent === 0 && free && SIGNED.test(r.status) && !got.some((t) => v.slice(1).includes(t)), `a history cleared on purpose while B ${saving ? "is about to write its" : "holds a"} copy: not written after all (${JSON.stringify([v, got, heard, sent])})`);
   }
   {
     // (B's versions all in this browser's history before A looks: A saves them, and B, asked to hold them, looks first)
@@ -315,7 +319,7 @@ try {
 } finally {
   chrome.kill("SIGKILL"); server.kill("SIGKILL");
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); rmSync(dir, { recursive: true, force: true });
 }
 console.log(failures ? `FAIL: ${failures} of ${count} checks` : `ok: sign-out across tabs with native IndexedDB, ${count} checks`);
 process.exit(failures ? 1 : 0);

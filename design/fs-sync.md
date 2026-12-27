@@ -1,5 +1,7 @@
 # fs-sync: syncing a local folder with a Sagebrush folder, once, when asked
 
+*Status (December 2026): not built, and its first pieces are removed. The planner, scan and apply steps were on master without a command or a connection to a server, and the server access they were written for could read paths and contents. Sync is end-to-end encrypted now, so a folder on a computer syncs through a command-line device of the account and its encrypted cloud volumes. This text stays as a record, because other designs refer to its rules.*
+
 *Status: design, docs only, nothing built. Authors: the remote compute agent (§1, the CLI) and the sync client agent (§2–§7). Reviews: the correctness review, the limits review, the test review, board (COPY). Commissioned by William, Nov 8 2026 (~1:24 PM PST): "you run `sagebrush fs-sync ...` ... scan the local files and the state in sagebrush for a folder, compare them, make a plan, get confirmation, etc. It's basically what reflect-sync does periodically."*
 
 *Built on design/agent-endpoint.md (grants, pairing, the verbs and their limits) and design/sync-server.md (the index, ops with a base hash, blobs by SHA-256). It needs the agent endpoint to be built and on; until then this note is a plan only. Out of scope: anything automatic or periodic (a watcher, a daemon), and the lazy "in the cloud" files of design/tiered-files.md.*

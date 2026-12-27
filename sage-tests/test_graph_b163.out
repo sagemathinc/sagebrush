@@ -1,0 +1,30 @@
+weighted trees [2, 0, -3, 1/2, 1208925819614629174706176, 2.5]
+unweighted labels 1
+weighted triangle -13/2
+weighted loop 2
+weighted parents [True, True, True, True, True]
+missing weight ValueError
+weighted orientation (5, True, True)
+callback orientation (5/2, True, True)
+legacy weighted orientation (5, True, True)
+invalid orientation weight ValueError
+unchecked orientation weight 1
+incomparable vertices 1 True x
+Tutte label collision x^3 + 2*x^2 + 2*x*y + y^2 + x + y
+Tutte distinct labels x^3 + 2*x^2 + 2*x*y + y^2 + x + y
+parallel trees 2 2 2 False x + y
+parallel copy and delete [(0, 1, 'a'), (0, 1, 'b'), (1, 2, 'c')] [(0, 1, 'b'), (1, 2, 'c')] 1
+parallel adjacency [0, 2, 0, 2, 0, 1, 0, 1, 0]
+parallel matrix input 2 2 1
+parallel rejection ValueError NotImplementedError
+explicit vertices and edges [0, 1, 2] [(0, 1), (1, 2)] 1
+explicit isolated vertex ['a', 'b', 'c'] [('a', 'b', 4)]
+constructor positions {0: (2, 3)} {0: (2, 3)} {0: (4, 5)}
+path positions {} {0: (0, 0)} {0: (0, 0), 1: (1, 0), 2: (2, 0), 3: (3, 0)}
+path layout boundary (1, 0) (-0.5406408175, 0.8412535328)
+grid positions {(0, 0): (0, 0), (0, 1): (1, 0), (0, 2): (2, 0), (1, 0): (0, -1), (1, 1): (1, -1), (1, 2): (2, -1)}
+grid dimensions {0: (0, 0), 1: (1, 0), 2: (2, 0)} None (1, -2)
+cube positions {'000': (0.0, 0.0), '001': (-0.5, 0.8660254038), '010': (0.5, 0.8660254038), '011': (0.0, 1.7320508076), '100': (1.0, 0.0), '101': (0.5, 0.8660254038), '110': (1.5, 0.8660254038), '111': (1.0, 1.7320508076)}
+house positions {0: (-1, 0), 1: (1, 0), 2: (-1, 1), 3: (1, 1), 4: (0, 2)} {0: (-1, 0), 1: (1, 0), 2: (-1, 1), 3: (1, 1), 4: (0, 2)}
+other named positions {0: (0, 1), 1: (-1, 0), 2: (1, 0), 3: (0, -1)} (-3.8042260652, 1.2360679776)
+empty spanning trees [0, 1, 0]

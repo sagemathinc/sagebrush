@@ -40,7 +40,7 @@ const key = () => core.keyFromSeed(new Uint8Array(32).fill(seedN++ & 255).map((x
 const text = (b) => new TextDecoder().decode(b);
 const rand = (n) => core.b64(core.random(n));
 
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
 // (AUTH_PROVIDER "local": the site's sessions of kind 'local', written straight into SHARE_DB as a deployment's own
 // sign-in would, as share/test-local-sessions.mjs does)
 const worker = (d1, bindings = { FLEET_AUD: AUD }, src = script) => new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "fleet", modules: true, script: src, compatibilityDate: "2026-10-01", d1Databases: d1, bindings }] }));
