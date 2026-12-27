@@ -915,6 +915,29 @@ works. Sagebrush gives the graph on the subgroup's own generators, the same grap
 
 Ruling: December 22, 2026 (an accidental internal error is not a convention). Pinned by `test/group-algebra.test.ts`.
 
+## The edges of a graph, cuts and spanning trees
+
+`G.edges()` follows the graph, as Sage's does: after `G.add_edge(0, 1)` a list of edges that was taken before has the new
+edge, and `(1, 0)` is in `G.edges(labels=False)` if `(0, 1)` is. It differs from Sage 10.10 where programs would lose
+something: it still equals the list of the same edges and has a list's methods (once it is changed itself it follows
+the graph no more), and `in` agrees with what the list has (Sage: the edge `(0, 1)` is "in" `D.edges(vertices=[1])`,
+whose list doesn't have it).
+
+A loop over the edges of a graph that changes on the way meets each pair of ends that it began with as the graph has it
+when its turn comes: not at all once deleted, with its present label, and as many times as there are parallel edges.
+A loop over a sorted list keeps its order and what was in it. Both are as in Sage, whose loop also meets edges between
+other vertices that are added during it, so that one that adds edges need not end. Of parallel edges with labels in
+whose midst the loop is, ours goes on with those that are still there (Sage: `KeyError`), and after `G.relabel()` with the
+edges whose ends still exist (Sage ends the loop). Where a label is a list
+and is changed itself, a sorted `G.edges(sort=True)` that was taken before keeps its order until the graph changes.
+`G.subgraph([0, 7], edges=[])` has no vertex 7 if the graph has none (Sage: it has one).
+
+`min_spanning_tree` takes the lightest of parallel edges (Sage: the one that was added first, so its tree isn't
+minimal). `edge_connectivity` counts no loops (Sage gives 2 for the path 0, 1, 2 with loops at 0 and 2, where one edge
+is enough). A vertex named `None` is a vertex like another (Sage: a path that has one gets the diameter `+Infinity`).
+The rows are in `sage-tests/test_graph_live_edges_own.sage`,
+`sage-tests/test_graph_live_edges_more_own.sage` and `sage-tests/test_graph_live_edges_loops_own.sage`.
+
 ## `factor` of NaN and of an infinity
 
 A nonzero element of a field has no prime factors: its factorization is itself, as the unit. Sage 10.10 answers so for
