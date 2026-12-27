@@ -895,6 +895,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     }
     const inner = jstore ?? new mod.IdbStore(guarded, ref);
     stored = () => inner.loadRecord();
+    // The workspace saves the title when a notebook is renamed. Its notice can come before moved() or after it.
+    // Check before applying the record so an edit that comes with a title change still says where it came from.
+    const retitled = new WeakSet<object>();
     const plain = {
       load: () => inner.load(),
       save: (doc: unknown, o?: unknown) => {
@@ -904,7 +907,12 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         if (typeof refused === "string") return Promise.resolve(refused);
         return bound && alive ? save(doc, o) : Promise.resolve("not saved: this notebook was let go by the pane");
       },
-      subscribe: (f: (d: unknown) => void) => inner.subscribe(f),
+      subscribe: (f: (d: unknown) => void) => inner.subscribe((d: any) => {
+        const titleChanged = d.name !== comp.meta.name && (moving || d.name === path.split("/").pop()!.replace(/\.ipynb$/i, ""));
+        try {
+          if (titleChanged && showsRecord(d, comp.snapshot())) retitled.add(d);
+        } finally { f(d); }
+      }),
     };
     // (the save of an agent's edit, the one of exactly what it made: its version is the agent's, also when that save fails
     //  and is made again; any other lets that go)
@@ -960,7 +968,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       // (not while closing: the close says what became of it)
       if (refused && !frozen) void check();
     });
-    comp.on("remote", () => {
+    comp.on("remote", (doc: object) => {
+      if (retitled.has(doc)) return;
       touched = false;
       last = "Saved";
       say("Updated from elsewhere");
