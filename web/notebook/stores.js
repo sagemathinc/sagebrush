@@ -948,8 +948,9 @@ export class IdbPatchStore {
     const row = this.failed;
     if (!row) return true;
     if (this.owned && refusal(this)) return false;
+    // Leave this row for its owner. A later edit can still be kept as a snapshot.
     const owner = this.owner?.();
-    if (owner?.account !== row.owner?.account || owner?.project !== row.owner?.project) return false;
+    if (owner?.account !== row.owner?.account || owner?.project !== row.owner?.project) return "waiting";
     const out = await this.writeClassic(row);
     if (this.failed === row && !out.aborted) this.failed = null;
     return true;
@@ -1021,14 +1022,17 @@ export class IdbPatchStore {
     // ends: {kept: true} once the row is written, else {refused}, never left waiting)
     const t = this.expect(time);
     this.queue(async () => {
-      if (this.failed && !(await this.retry())) return t.settle({ refused: "this history is no longer writable" });
+      const retry = this.failed && await this.retry();
+      if (retry === false) return t.settle({ refused: "this history is no longer writable" });
       const row = { time, text, earliest, owner };
+      let successor;
       if (this.failed) {
         const next = JSON.parse(text);
         if (next.parents?.includes(this.failed.time)) {
           // A caller waiting for a durable result (NotebookHistory.keep) can retry itself.
           if (!snapshot) return t.settle({ refused: "the previous version couldn't be kept" });
           const prev = JSON.parse(this.failed.text);
+          if (retry === "waiting") successor = { time, parents: next.parents };
           // No patch based on the missing one. Its parents are still checked in the transaction:
           // they order the snapshot after the old head, and a Clear still wins.
           const { patch, mergeParent, mergePatch, ...rest } = next;
@@ -1040,13 +1044,15 @@ export class IdbPatchStore {
       const out = await this.writeClassic(row);
       if (snapshot) {
         if (out.aborted && !this.failed) for (const f of refusedSubs) try { f("TimeTravel couldn't save a version in this browser. It will try again with your next edit."); } catch {}
-        this.failed = out.aborted ? row : null;
+        if (out.aborted) this.failed = row;
+        else if (retry !== "waiting") this.failed = null;
+        else if (out.kept && successor && this.failed) this.failed.successor = successor;
       }
       t.settle(out);
     }).catch((e) => { t.settle({ refused: `not kept: ${e?.message ?? e}` }); console.warn("history:", e); }).finally(() => { if (this.owned) { backlog.entries--; backlog.bytes -= size; } });
     return true;
   }
-  async writeClassic({ text, earliest, owner }) {
+  async writeClassic({ text, earliest, owner, successor }) {
     const env = JSON.parse(text);
     if (this.owned && this.fence === undefined) this.bindFence((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence);
     return underLock(!this.owned || lockedUpdates.has(this), async () => {
@@ -1074,6 +1080,20 @@ export class IdbPatchStore {
             };
           };
           const write = () => {
+            if (!successor) return keep();
+            // The first snapshot after an owner change bypassed this version. Restore
+            // its original parents in the same transaction, or the old edit becomes
+            // a second head and gets merged back into the current text.
+            const r = st.get([this.id, successor.time]);
+            r.onsuccess = () => {
+              const child = r.result;
+              if (!child?.env?.isSnapshot) { out = { refused: "the history was cleared meanwhile" }; return; }
+              child.env.parents = successor.parents;
+              st.put(child);
+              keep();
+            };
+          };
+          const keep = () => {
             st.put({ nb: this.id, time: env.time, env });
             if (owner) st.put({ nb: UNSAVED + this.id, time: env.time, owner });
             out = { kept: true };
@@ -1099,7 +1119,12 @@ export class IdbPatchStore {
           // (its versions from before are nobody's to save now, whether or not the other tab's word has come yet)
           if (out?.cleared) { for (const f of clearedHere) f({ id: this.id, clear: true, at: out.at }); this.lost?.(out.at); }
           // A subscriber can immediately base its next edit on this patch.
-          if (out?.kept) getHistoryChannel()?.postMessage({ from: tabId, id: this.id, env });
+          if (out?.kept && successor) {
+            // Other sessions may already have the snapshot with its temporary parents.
+            const m = { from: tabId, id: this.id, relinked: true };
+            getHistoryChannel()?.postMessage(m);
+            for (const f of historySubs) f(m);
+          } else if (out?.kept) getHistoryChannel()?.postMessage({ from: tabId, id: this.id, env });
         };
         tx.onabort = () => ok({ aborted: true, refused: `not kept: ${tx.error?.message ?? "the write was stopped"}` });
         tx.onerror = () => { console.warn("history:", tx.error); };
@@ -1150,9 +1175,13 @@ export class IdbPatchStore {
     releases.subs.add(g);
     return () => { historySubs.delete(g); releases.subs.delete(g); };
   }
-  /** Called when another tab clears this notebook's history. */
-  onClear(f) {
-    const g = (m) => { if (m.id === this.id && m.clear) { this.failed = null; f(m.at); } };
+  /** A Clear in another tab, or a snapshot linked back to a version that was waiting for its owner. */
+  onClear(f, reload) {
+    const g = (m) => {
+      if (m.id !== this.id) return;
+      if (m.clear) { this.failed = null; f(m.at); }
+      else if (m.relinked) reload?.();
+    };
     getHistoryChannel();
     historySubs.add(g);
     return () => historySubs.delete(g);

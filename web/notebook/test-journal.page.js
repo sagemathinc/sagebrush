@@ -2576,6 +2576,64 @@ async function idlessWithHistoryLeft() {
 }
 // The same IndexedDB store without the journal. Fail writes after append already returned,
 // including when descendants are queued. The other tab gets only committed versions.
+// A version that couldn't be written waits for its owner. Other owners' edits still reach disk.
+async function abortedOwner() {
+  const other = await import("./all.js?second"), db = await S.openHistoryDb(), put = IDBObjectStore.prototype.put;
+  const value = (t) => doc([["x", t]]), read = (h) => h.versions().map(({ time }) => h.docAt(time).cells[0].code);
+  let id, who, left = 0;
+  IDBObjectStore.prototype.put = function (row, ...args) {
+    const r = put.call(this, row, ...args);
+    if (left && row.nb === (who ? "unsaved:" + id : id)) { left--; this.transaction.abort(); }
+    return r;
+  };
+  const reload = async () => {
+    const h = await new other.H.NotebookHistory(new other.S.IdbPatchStore(db, id)).init();
+    try {
+      const marks = (await S.unsavedHistories(db)).find((x) => x.id === id)?.marks ?? [];
+      return { versions: read(h), owners: marks.map((m) => m.owner.account), head: h.docOfHead().cells?.[0].code };
+    } finally { h.close(); }
+  };
+  try {
+    for (const change of ["account", "signin", "detached", "refused"]) {
+      id = "owner-" + change;
+      const first = change === "signin" ? null : { project: "p", account: "a" };
+      who = first;
+      const st = new S.IdbPatchStore(db, id, { owner: () => who }), h = await new H.NotebookHistory(st).init();
+      let prev = H.NO_VERSIONS;
+      const edit = async (t) => { const n = value(t); h.record(n, prev); prev = n; await st.appending; };
+      try {
+        if (change === "account" || change === "signin") {
+          await edit("v1"); left = 1; await edit("v2");
+          who = { project: "p", account: "b" };
+          for (const t of ["v3", "v4", "v5"]) await edit(t);
+          const away = await reload();
+          check(J(away.versions) === J(["v1", "v3", "v4", "v5"]) && J(away.owners) === J([...(first ? ["a"] : []), "b", "b", "b"]), change + " after an abort stores the new owner's edits with their marks: " + J(away));
+          const watching = await new other.H.NotebookHistory(new other.S.IdbPatchStore(db, id)).init();
+          who = first;
+          window.dispatchEvent(new Event("pagehide")); await st.appending;
+          const back = await reload();
+          check(J(back.versions) === J(["v1", "v2", "v3", "v4", "v5"]) && J(back.owners) === J([...(first ? ["a", "a"] : []), "b", "b", "b"]) && back.head === "v5", change + " retries the waiting version on return without changing the head: " + J(back));
+          for (let i = 0; i < 50 && watching.versions().length < 5; i++) await sleep(5);
+          check(J(read(watching)) === J(back.versions) && watching.heads().length === 1 && watching.docOfHead().cells?.[0].code === "v5", change + " restores the earlier edit in an open tab with a single head");
+          watching.close();
+        } else {
+          h.refused("x"); await h.rebuilding;
+          if (change === "detached") {
+            left = 1; await edit("d1"); await h.rebuilding;
+            who = { project: "p", account: "b" };
+          } else st.writeClassic = async () => ({ refused: "not writable" });
+          let loads = 0;
+          const load = st.loadInitial.bind(st);
+          st.loadInitial = () => { loads++; return load(); };
+          await edit("d2");
+          await Promise.race([h.rebuilding, sleep(500)]);
+          check(!h.rebuilding && loads <= 1 && (change === "refused" ? h.paused : (await reload()).head === "d2"), change + " ends the detached rebuild: " + J({ loads, ...h.pauseState() }));
+        }
+      } finally { h.close(); await st.drop(); }
+    }
+  } finally { IDBObjectStore.prototype.put = put; db.close(); }
+}
+
 async function abortedPatches() {
   const other = await import("./all.js?second"), put = IDBObjectStore.prototype.put;
   for (const board of [true, false]) {
@@ -2664,7 +2722,7 @@ async function abortedPatches() {
     }
   }
 }
-const CASES = [abortedPatches, syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, goesAgain, unackedCount, workspaceMade, inactive, saves, heldForSave, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, releaseKeepsOnlyEarlierSaves, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
+const CASES = [abortedOwner, abortedPatches, syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, goesAgain, unackedCount, workspaceMade, inactive, saves, heldForSave, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, releaseKeepsOnlyEarlierSaves, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
   // (last: its pull's page writes a cursor row, which the early cases' recount of every row doesn't measure)
   arrivingStarted, startTooLarge, bundleSynced];
 export async function run() {

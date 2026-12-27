@@ -79,7 +79,7 @@ export class PatchHistory {
   // (the next generation of the session: any rebuild of the one before let go; one running no longer joined)
   nextGen() { this.gen++; this.rebuilding = null; this.again = false; }
   // (the session made again from what the store keeps, after any append still waiting; one rebuild at a time,
-  // run again while asked for meanwhile or while the session lacks the tail; let go whole once of an earlier generation)
+  // run again if asked for meanwhile; let go whole once of an earlier generation)
   rebuild() {
     if (this.rebuilding) { this.again = true; return this.rebuilding; }
     const gen = this.gen;
@@ -100,7 +100,10 @@ export class PatchHistory {
         this.session.on("change", () => { this.edits = null; this.emit(); });
         this.refusedTime = null;
         this.edits = null;
-      } while (this.again || (this.tail && !this.session.versions().includes(this.tail.time)));
+      } while (this.again);
+      // With no newer edit during the read, a missing tail was refused. The next edit
+      // must start from a whole document, not a version that never reached the store.
+      if (this.tail && !this.session.versions().includes(this.tail.time)) this.paused = true;
       this.tail = null;
     })().catch((e) => console.warn("history:", e)).finally(() => {
       if (this.rebuilding === run) this.rebuilding = null;
@@ -155,7 +158,7 @@ export class PatchHistory {
     this.session.on("change", () => { this.edits = null; this.emit(); });
     this.unclear?.();
     if (!this.store.journal && this.store.retryPending) globalThis.addEventListener?.("pagehide", this.retry);
-    this.unclear = this.store.onClear?.((at) => this.clearedElsewhere(at));
+    this.unclear = this.store.onClear?.((at) => this.clearedElsewhere(at), () => this.rebuild());
     return this;
   }
   on(f) { this.listeners.add(f); return () => this.listeners.delete(f); }
