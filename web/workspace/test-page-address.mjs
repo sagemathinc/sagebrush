@@ -51,6 +51,23 @@ ok(JSON.stringify(placeNames(all)) === JSON.stringify(["browser", CLOUD, "lite"]
 ok(addressOf(C1, "/x.tex") === `${CLOUD}:/My files/x.tex` && addressOf(B, "/") === "browser:/" && addressOf(C2, "/") === `${CLOUD}:/My files/Shared`, "addressOf is resolve's reverse", [addressOf(C1, "/x.tex"), addressOf(C2, "/")]);
 for (const a of ["browser:/n.md", `${CLOUD}:/My files/Shared/q.txt`, "lite:/etc/hosts"]) { const x = resolve(a, all); ok(addressOf(x.loc, x.path) === a, `round trip: ${a}`); }
 
+// ---- a machine whose location's top is its home folder: "~/…" and an absolute path name the one file, from there
+{
+  let home = null;
+  const H = { ...loc("machine:h", { name: "box" }), home: { now: () => home, ask: async () => home } };
+  const at = (a) => { const x = resolve(a, [B, H]); return [x.path, x.shown]; };
+  ok(at("box:~/x.txt").join() === "/x.txt,box:~/x.txt" && at("box:~").join() === "/,box:~" && at("sb://box/~/a%20b#L3").join() === "/a b,box:~/a b:3", "a machine's ~ is its location's top, its home folder known or not", at("box:~/x.txt"));
+  throws(() => resolve("box:/home/u/x.txt", [H]), /home folder isn't known here yet: write box:~/, "an absolute path before the home folder is known: said, never taken from the top");
+  home = "/home/u";
+  ok(at("box:/home/u/x.txt").join() === "/x.txt,box:~/x.txt" && at("box:/home/u/home/u/x.txt:7").join() === "/home/u/x.txt,box:~/home/u/x.txt:7" && at("box:/home/u").join() === "/,box:~", "an absolute path in the home folder: the file at that path, not one so named inside the folder", at("box:/home/u/x.txt"));
+  throws(() => resolve("box:/etc/hosts", [H]), /outside box's home folder \(\/home\/u\)/, "one outside it: refused, saying so");
+  throws(() => resolve("box:/home/u2/x", [H]), /outside box's home folder/, "…and one in a folder whose name only begins so");
+  throws(() => resolve("sb://box/~/x%3A10", [H]), /ends like a line reference/, "a name ending \":10\" there: refused as elsewhere");
+  ok(addressOf(H, "/x.txt") === "box:~/x.txt" && addressOf(H, "/") === "box:~" && addressOf(H, "/x:10") === null && ["/x.txt", "/home/u/x.txt", "/"].every((p) => at(addressOf(H, p))[0] === p), "addressOf: under ~, and resolve's reverse", addressOf(H, "/x.txt"));
+  home = "/";
+  ok(at("box:/x.txt").join() === "/x.txt,box:~/x.txt" && at("box:/").join() === "/,box:~", "a home folder that's the root: the same path, one address", at("box:/x.txt"));
+}
+
 // ---- what no address reaches: an invalid dir, a shared place; every location still registered
 {
   const BAD = loc("cloud:bad", { name: CLOUD, dir: "../x" });

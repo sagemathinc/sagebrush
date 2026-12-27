@@ -71,6 +71,9 @@ export interface FileLocation {
    *  without one, with a dir that isn't a clean absolute path, or sharing its place with another, isn't reachable by
    *  address (it's still drawn in Files). */
   readonly place?: { name: string; dir?: string };
+  /** Where its top is a home folder (a machine's): it's "~" in its addresses, and this is that folder's absolute path
+   *  there: as last known (null: not yet), and asked of the place if it isn't. Absent: its paths are its addresses'. */
+  readonly home?: { now(): string | null; ask(): Promise<string | null> };
   writable(): boolean;
   status(): LocationStatus;
   /** The person asks for something of it (a file pressed, Reload): connected now if it isn't, also where the page no

@@ -17,6 +17,7 @@ import { startHost } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, until } from "../../../host/test/kit.mjs";
 import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./host-location.ts";
+import { addressOf, resolve } from "../address.ts";
 import { LocationDoc } from "../location-doc.ts";
 import { download, DOWNLOAD_MAX, leftWords } from "../place-download.ts";
 import { walk } from "./host-download.ts";
@@ -77,6 +78,19 @@ try {
 
   ok(L.id === `machine:${H.transport.keys.id}` && L.kind === "machine" && L.place.name === "test-host" && L.trashDir === HOST_TRASH_DIR, "a machine location: its id, kind, place name and Trash");
   ok(L.status() === "online" && L.writable(), "online while connected");
+
+  // ---- its addresses: the file an absolute path names on the host, not one so named inside its home folder
+  {
+    const unknown = L.home?.now(), asked = await L.home?.ask();
+    ok(unknown === null && asked === home && L.home.now() === home, "its home folder: not known at first, then as the host says it", { unknown, asked });
+    writeFileSync(join(home, "x.txt"), "HOME");
+    mkdirSync(join(home, home), { recursive: true });
+    writeFileSync(join(home, home, "x.txt"), "NESTED");
+    const read = async (a) => { try { const r = resolve(a, [L]); return dec((await L.read(r.path)).bytes); } catch (e) { return e.message; } };
+    const got = [await read(`test-host:${home}/x.txt`), await read("test-host:~/x.txt"), await read(addressOf(L, "/x.txt")), await read(`test-host:${join(home, home)}/x.txt`)];
+    ok(got.join() === "HOME,HOME,HOME,NESTED" && /outside/.test(await read(`test-host:${outside}/x.txt`)), "an absolute address and ~/… of one file read that file; one outside the home folder is refused", got);
+    rmSync(join(home, "x.txt")); rmSync(join(home, home.split("/")[1]), { recursive: true });
+  }
 
   // ---- listing: the home folder at the top
   const top = await L.list("/");

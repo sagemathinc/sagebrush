@@ -5,7 +5,7 @@
 // registered Files locations (locations.ts) and the address is production's (web/workspace/address.ts: the host's
 // parser): an address whose place isn't one of them stays plain text. It registers itself through page/hooks.ts; in
 // the classic UI nothing here runs.
-import { addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, placeNames, resolve, tryParse, type Address } from "../../workspace/address";
+import { addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, isHomePath, placeNames, resolve, tryParse, type Address } from "../../workspace/address";
 import { locations, onLocations, type FileLocation } from "../../workspace/locations";
 import { changeRecent, noteRecent, recentFiles } from "../../workspace/files-tree";
 import { highlightMarkdown } from "../../notebook/highlight.js";
@@ -30,12 +30,15 @@ const locsOf = (place: string): FileLocation[] => addressable(locations()).ok.fi
 const clashes = () => addressable(locations()).clashes;
 /** Whether an address opens here (or would, its place back online): not one two locations claim. */
 const opens = (a: Address) => { try { resolve(a); return true; } catch { return false; } };
+/** A machine's home folder, where its place has said it. */
+const homeOf = (place: string) => locsOf(place).find((l) => l.home)?.home!.now() ?? null;
 export const chipPlaces: ChipPlaces = {
   known: (p) => placeNames().includes(p),
+  // (a machine's files are its home folder's here: once that's known, an address outside it stays text)
+  reaches: (a) => homeOf(a.place) === null || isHomePath(a.path) || opens(a),
   state: (a) => (!opens(a) && clashes().some((c) => c.name === a.place) ? "ambiguous"
     : a.place === CLOUD_PLACE || a.place === BROWSER_PLACE ? null : locsOf(a.place).some((l) => l.status() === "online") ? "live" : "offline"),
-  // (a machine's home isn't told to the page by its location: its ~/… addresses are shown as they're written)
-  home: () => null,
+  home: homeOf,
   label: (p) => (p === CLOUD_PLACE ? "Cloud" : p === BROWSER_PLACE ? hereName() : locsOf(p)[0]?.label ?? p),
 };
 
@@ -51,9 +54,15 @@ export const composerHighlight = (src: string) => markAddresses(highlightMarkdow
 export async function openAddress(text: string): Promise<void> {
   const a = tryParse(text);
   if (!a) return;
+  const into = openInto();
+  // (whether an absolute path is in a machine's home folder: that's asked for, if it isn't known yet)
+  if (!isHomePath(a.path) && homeOf(a.place) === null) for (const l of locsOf(a.place)) if (l.home) {
+    if (l.status() !== "online") { void l.reach?.(); if (!l.copied?.()) { toast(`${l.label} is offline: its files open when it's back`, 4000); return; } }
+    await l.home.ask();
+  }
   let r: ReturnType<typeof resolve>;
   try { r = resolve(a); } catch (e) { toast(`Can't open ${text}: ${(e as Error).message}`, 5000); return; }
-  const { loc, path, shown } = r, into = openInto();
+  const { loc, path, shown } = r;
   if (loc.status() !== "online") {
     void loc.reach?.();
     // (its saved copy opens meanwhile)
@@ -131,7 +140,9 @@ function start() {
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      const now = JSON.stringify([placeNames().map((p) => [p, locsOf(p).map((l) => l.status())]), clashes()]);
+      // (a machine's home folder, asked for once it's there)
+      for (const l of locations()) if (l.home && l.home.now() === null && l.status() === "online") void l.home.ask().then((h) => { if (h !== null) repaint(); });
+      const now = JSON.stringify([placeNames().map((p) => [p, homeOf(p), locsOf(p).map((l) => l.status())]), clashes()]);
       if (now === was) return;
       was = now;
       const log = document.getElementById("log");

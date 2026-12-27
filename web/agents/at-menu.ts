@@ -52,18 +52,18 @@ const SEP = /[\/\s._-]/;
  *  middle, a shorter path over a longer. An empty `q` matches everything, equally. */
 export function fuzzyScore(q: string, text: string): number | null {
   if (!q) return 0;
-  const ql = q.toLowerCase(), t = text.toLowerCase();
+  // (whole characters: an emoji is two units of the string)
+  const ql = q.toLowerCase(), letters = [...ql], t = text.toLowerCase();
   const nameAt = t.lastIndexOf("/") + 1;
   // (the letters matched left to right, each as late a run as keeps the order: scored as they go)
   const scoreFrom = (from: number): number | null => {
     let score = 0, ti = from, run = 0;
-    for (let qi = 0; qi < ql.length; qi++) {
-      const c = ql[qi];
-      let at = t.indexOf(c, ti);
+    for (const c of letters) {
+      const at = t.indexOf(c, ti);
       if (at < 0) return null;
-      run = at === ti && qi > 0 ? run + 1 : 0;
+      run = at === ti && ti > from ? run + 1 : 0;
       score += 1 + run * 3 + (at === 0 || SEP.test(t[at - 1]) ? 4 : 0) + (at >= nameAt ? 2 : 0);
-      ti = at + 1;
+      ti = at + c.length;
     }
     return score;
   };
@@ -125,16 +125,19 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
   const fetchAll = () => {
     if (asking || (index && Date.now() - index.at < 15_000)) return;
     const n = turn, at = () => (n === turn ? Date.now() : 0);
-    asking = h.all().then((list) => { index = { at: at(), list }; }, () => { index = { at: at(), list: [] }; }).finally(() => { asking = null; if (menu) draw(); });
+    asking = h.all().then((list) => { index = { at: at(), list }; }, () => { index = { at: at(), list: [] }; }).finally(() => { asking = null; if (menu) draw(true); });
   };
-  const draw = () => {
+  /** `keep`: the files may be others now, with the one chosen still so if it's there. */
+  const draw = (keep = false) => {
     const w = word();
     if (!w || !ta) return shut();
     // (the caret moved back in the word: the rest of it is still the word's)
     const caret = ta.caret()!, text = ta.text(), end = at?.start === w.start ? text.length - at.after : caret;
     at = { start: w.start, after: text.length - (/^[^\s`]+$/.test(text.slice(caret, end)) ? end : caret), text, caret };
     fetchAll();
+    const was = keep ? items[on]?.text : undefined;
     items = rankFiles(w.q, h.first(), index?.list ?? []);
+    if (was !== undefined) on = Math.max(0, items.findIndex((f) => f.text === was));
     on = Math.min(on, Math.max(0, items.length - 1));
     // (a press on the menu leaves the field its focus)
     menu ??= Object.assign(document.createElement("div"), { className: "at-menu", onmousedown: (ev: Event) => ev.preventDefault() });
@@ -146,7 +149,7 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
       b.setAttribute("role", "option");
       b.setAttribute("aria-selected", String(i === on));
       b.dataset.addr = f.text;
-      const name = f.addr.path.split("/").pop() || "/";
+      const lines = f.addr.lines, name = (f.addr.path.split("/").pop() || "/") + (lines ? `:${lines[0]}${lines[1] !== lines[0] ? `-${lines[1]}` : ""}` : "");
       b.append(
         Object.assign(document.createElement("b"), { textContent: `${f.dir ? "📁" : f.addr.place === CLOUD_PLACE ? "☁" : "📄"} ${name}` }),
         Object.assign(document.createElement("span"), { textContent: `${h.label(f.addr.place)} · ${h.folder(f.addr)}${f.why ? ` · ${f.why}` : ""}` }),
@@ -168,7 +171,13 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
   };
   box.addEventListener("input", (e) => { if (e.target instanceof HTMLTextAreaElement) { ta = plain(e.target); on = 0; draw(); } });
   box.addEventListener("md-typed", (e) => { ta = (e as CustomEvent<AtField>).detail; on = 0; draw(); });
-  box.addEventListener("md-moved", (e) => { if (menu && ta === (e as CustomEvent<AtField>).detail) follow(); });
+  box.addEventListener("md-moved", (e) => {
+    const f = (e as CustomEvent<AtField>).detail;
+    if (!menu) return;
+    if (ta === f) follow();
+    // (an editor that has taken the place of the box the @ was typed in: the menu is its)
+    else if (!(ta?.el instanceof HTMLTextAreaElement && f.el.contains(ta.el))) { ta = f; at = null; draw(true); }
+  });
   // (first, in the capture phase, while the menu is open: its keys are the menu's, not the editor's or the page's; an
   //  Escape here closes the menu and goes no further, so it never stops a running turn)
   box.addEventListener("keydown", (e) => {
@@ -187,10 +196,12 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
     if (index) index = { at: 0, list: index.list.filter(still) };
     if (menu) draw();
   };
-  /** Files changed: the list is asked for again when next drawn; `f`: what it has till then, each made `f` of it. */
+  /** Files changed: the list is asked for again, at once if the menu is open, else when next drawn; `f`: what it has till
+   *  then, each made `f` of it. */
   const filesChanged = (f?: (x: AtFile) => AtFile) => {
     turn++;
     if (index) index = { at: 0, list: f ? index.list.map(f) : index.list };
+    if (menu) draw(true);
   };
   return { shut, isOpen: () => !!menu, placesChanged, filesChanged };
 }
