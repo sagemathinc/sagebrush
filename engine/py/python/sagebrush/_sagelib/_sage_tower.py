@@ -579,7 +579,8 @@ class _TowerPolynomial:
         requires compatible variables and a common coefficient domain.
         """
         R = self._ring
-        if _parents.in_no_ring(other):
+        if _parents.in_no_ring(other) or other is None or isinstance(other, (str, bytes, list, tuple, dict)):
+            # (R converts these: x + 'x' was 2*x)
             raise TypeError("no arithmetic of %r with %r" % (R, other))
         if _is_series(other):
             import _sage_series_poly
@@ -1052,8 +1053,26 @@ class _TowerPolynomial:
     def __floordiv__(self, other):
         if isinstance(other, _frac.FractionFieldElement) and other.parent().ring() == self._ring:
             other = self._ring(other)  # (a polynomial, as Sage)
+        if isinstance(other, str):
+            try:
+                other = self.base_ring()(other)  # (as Sage: x//'2' is 1/2*x)
+            except (NameError, SyntaxError):
+                raise TypeError("no conversion of %r to %r" % (other, self.base_ring())) from None
         a, b = self._pair(other, "//")
         return a.quo_rem(b)[0]
+
+    def __divmod__(self, other):
+        """
+        EXAMPLES::
+
+            sage: s = QQ['s'].gen(); x = Frac(QQ['s'])['x'].gen(); divmod(x^2 + 1, s*x + 1), divmod(x, 2), divmod(3, x)
+            ((1/s*x - 1/s^2, (s^2 + 1)/s^2), (1/2*x, 0), (0, 3))
+        """
+        return self.quo_rem(other)
+
+    def __rdivmod__(self, other):
+        b, a = self._pair(other)
+        return a.quo_rem(b)
 
     def __truediv__(self, other):
         if _is_series(other):

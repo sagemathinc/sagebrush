@@ -1,0 +1,36 @@
+1 1/s^2 -1/s^2
+2 1/s*x - 1/s^2 (s^2 + 1)/s^2
+3 1/2*x 0
+4 0 3
+5 x - 1 s + 1
+6 1/2 0
+7 ZeroDivisionError
+8 ArithmeticError
+9 x - 1 1
+10 x - 1 1
+11 1 -1
+12 x^2 + s*x + s^2 0
++ 'x' TypeError
++ '1' TypeError
++ [1, 2] TypeError
+r+ 'x' TypeError
+r+ '1' TypeError
+r+ [1, 2] TypeError
+- 'x' TypeError
+- '1' TypeError
+- [1, 2] TypeError
+* 'x' TypeError
+* '1' TypeError
+* [1, 2] TypeError
+/ 'x' TypeError
+/ '1' TypeError
+/ [1, 2] TypeError
+// 'x' TypeError
+// '1' x
+% 'x' TypeError
+% '1' TypeError
+% [1, 2] TypeError
+divmod 'x' TypeError
+divmod '1' TypeError
+divmod [1, 2] TypeError
+False True False False True
