@@ -11,7 +11,7 @@ type Row = { id: string; rec: Rec; from?: string; there?: true; whole?: true };
 type Gave = { took: string[]; refused: { id?: string; /** it may be taken in a while */ later?: true }[]; /** what went from here is wanted again */ again?: true };
 /** A copy of the records. What it has to be given (rows, the age of each, and mark: some host has these now, or all of their threads): the page's only. */
 export type Carried = { key?: string; digest(): string; get(id: string): unknown; /** it had that one, and let it go */ gone?(id: string): boolean; /** ages: how long it has had each */ add(l: unknown[], from: string, ages: unknown[]): Gave | Promise<Gave>; rows?(): Iterable<Row>; age?(r: Row): number; mark?(ids: string[], what: "there" | "whole"): Promise<unknown>; onChange(f: (ids: string[]) => void): () => void };
-export type Peer = { id: string; call: (method: string, params: unknown) => Promise<Reply> };
+export type Peer = { id: string; /** still: asked as it is sent, which may be a while later; not sent then */ call: (method: string, params: unknown, still?: () => boolean) => Promise<Reply> };
 /** What a limit keeps out for a while is tried again so often; a try ends after so many calls in a row that brought nothing. */
 const LATER_MS = 600_000, IDLE = 5;
 const NAMED_MAX = COPY_MAX + 2 * WORDS_MAX;

@@ -4,13 +4,25 @@
 import { Gone, inThread, type Lived, livedAt } from "../../../host/src/global/records";
 import { LetGo } from "../../../host/src/global/shares";
 import type { Db, Room, Row, Stored, Went } from "./copy";
+import { type Gate, OPEN } from "./gate";
 
 type Table<K> = { get(k: K): Promise<unknown>; put(v: unknown, k?: K): void; delete(k: K): void };
 export type Stores = { records: Table<string> & { all(): Promise<Row[]> }; meta: Table<string> };
 /** One transaction: `run` asks nothing else but the stores. Done once what it wrote is there for good. */
 export type Use = <T>(write: boolean, run: (s: Stores) => Promise<T>) => Promise<T>;
 
-export function storedIn(use: Use, newId: () => string): Db {
+/** …each asked of the gate: before, in the transaction as it begins and as it ends (it's undone where that is shut by then),
+ *  and, where what is stored comes out of it, once more after (`gives`: also of one that writes). */
+function guarded(use: Use, gate: Gate) {
+  return async <T>(write: boolean, run: (s: Stores) => Promise<T>, gives = !write): Promise<T> => {
+    gate.ask();
+    const out = await use(write, async (s) => { gate.ask(); const r = await run(s); gate.ask(); return r; });
+    if (gives) gate.ask();
+    return out;
+  };
+}
+export function storedIn(raw: Use, newId: () => string, gate: Gate = OPEN): Db {
+  const use = guarded(raw, gate);
   /** how often each of the two lists of what went was changed, so that a tab reads them again only then. went: threads,
    *  altogether; gone: what went to make room (a page from before the first of them has it there too, so that keeps its name) */
   const revOf = async (s: Stores, k: "went" | "gone") => ((await s.meta.get(`${k}-rev`)) ?? 0) as number;
@@ -27,7 +39,7 @@ export function storedIn(use: Use, newId: () => string): Db {
       let id = (await s.meta.get("id")) as string | undefined;
       if (!id) { id = newId(); s.meta.put(id, "id"); }
       return { id, ...(await allIn(s)) };
-    }),
+    }, true),
     since: (ids, known) => use(false, async (s) => {
       if ((await revOf(s, "went")) !== known.gone || (await revOf(s, "gone")) !== known.letGo) return allIn(s);
       return { rows: (await Promise.all(ids.map((id) => s.records.get(id)))).filter(Boolean) as Row[], back: await backIn(s) };
@@ -64,7 +76,7 @@ export function storedIn(use: Use, newId: () => string): Db {
       for (const [, ids] of now1) for (const id of ids) s.records.delete(id);
       if (now1.length) keep(s, "went", g, rev, rev);
       return { ...(await allIn(s)), went: now1.length };
-    }),
+    }, true),
     drop: (l, known) => use(true, async (s) => {
       const was = await letGoIn(s), rev = await revOf(s, "gone");
       for (const [of, ids] of l) { was.add(of, ids); for (const id of ids) s.records.delete(id); }
@@ -78,6 +90,6 @@ export function storedIn(use: Use, newId: () => string): Db {
       const kept = Object.fromEntries(Object.entries(l).slice(-300));
       s.meta.put(kept, "told");
       return kept;
-    }),
+    }, true),
   };
 }

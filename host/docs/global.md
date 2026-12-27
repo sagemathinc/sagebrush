@@ -30,6 +30,8 @@ There's no copy on Sagebrush's servers. **Hosts that are online at once have eac
 
 A sign-out clears the page's copy, as it does the page's hosts. If something in it is on no host yet, the person is asked first; also when the browser can't tell in 3 seconds, or can't read it. **What was written while nobody was signed in** is asked about at the next sign-in: "Are these yours?", with how many notes and posts there are and the first lines of three. Until the person answers, no host and no agent is given any of it, and nothing deletes it but their answer or a sign-out they choose. The same goes for what was written after a sign-out whose answer never came. **A sign-in that has run out** leaves the copy as it is. If a first host is then paired with nobody signed in, only what no host has stays, shut: the page says how much there is, never what, and it's back when that account signs in. It goes when another account does.
 
+**The copy a tab has open is the account's that was in as it opened it.** A tab may hear late that another one signed in. So it isn't trusted to know: whose the copy is is asked in the browser's storage each time something is read from it, shown, signed, written or sent, to a host or with a chat's message, and at the moment that it's sent, however long it waited. While nobody is signed in, or it isn't certain who, the tab shows nothing of it and writes nothing. If another account was in since, also one that is out again by now, the tab lets go of what it has and opens the copy anew. The same person out and in again loses nothing.
+
 Two browsers of the person's have each other's records through a host both are paired with.
 
 ## Hosts linked through the relay

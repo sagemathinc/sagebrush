@@ -21,7 +21,7 @@ export const signer = async () => {
 };
 let ids = 0;
 /** as db.ts, in memory: a transaction at a time, all of it or nothing (rows: what's stored) */
-const memDb = () => {
+export const memStore = () => {
   const rows = new Map(), meta = new Map(), id = `page-${String(++ids).padStart(12, "0")}`, copy = structuredClone;
   let last = Promise.resolve();
   const use = (write, run) => (last = last.catch(() => {}).then(async () => {
@@ -31,8 +31,9 @@ const memDb = () => {
     for (const [x, y] of [[rows, r], [meta, m]]) { x.clear(); for (const [k, v] of y) x.set(k, v); }
     return out;
   }));
-  return { rows, meta, ...storedIn(use, () => id) };
+  return { rows, meta, use, newId: () => id };
 };
+const memDb = () => { const s = memStore(); return { rows: s.rows, meta: s.meta, ...storedIn(s.use, s.newId) }; };
 /** the page's clock: ms ahead of the real one. `stop`: it stands still while that runs, so what two tabs say of one moment
  *  can be compared to the millisecond */
 export const clock = {

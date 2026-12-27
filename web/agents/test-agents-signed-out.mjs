@@ -9,6 +9,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-signed-out.mjs
 import "../own-home.mjs";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -714,6 +715,12 @@ try {
     if (!(await N.ev(`location.search.endsWith("late=${ms}")`))) late += ` ${ms}`;
   }
   ok(!late, "(a page that loads itself again as the test sends it elsewhere: it gets there)", late);
+  // (another account comes and goes in another tab, faster than a page asks: what this one has open is opened anew by itself)
+  who = "acct-1"; await N.send("Page.bringToFront"); await N.go("&home"); await sleep(1500); await note(); await seen(N, `/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`); await shutMem(N);
+  await R.go("&home"); await N.ev("(window.__same = true)");
+  await R.ev(`(() => { const [n, who] = localStorage.getItem("sagebrush-signed-in-count").split(" "), at = Math.max(Number(n) + 1, Date.now()); localStorage.setItem("sagebrush-signed-in-count", at + " " + "b".repeat(64) + " " + n); localStorage.setItem("sagebrush-signed-in-count", (at + 1) + " " + who + " " + at); localStorage.setItem("sagebrush-signed-in", "b".repeat(64)); localStorage.setItem("sagebrush-signed-in", who); return true; })()`);
+  await sleep(1500); await memory(N);
+  ok(await seen(N, `!!${MEM} && /zebras at noon/.test(${MEM}.innerText)`, 8000) && await N.ev("window.__same === true"), "another account came and went in another tab: what this page has is opened anew by itself, with all of the first one's in it", said);
   ok(!N.errors.length, "(no page exceptions there)", N.errors.slice(0, 3));
   // ---- two tabs' copies of the notes and the board, on pages with nothing else on them (under another name of this site, so
   //      with a storage of their own): a tab hears of the other's change once it isn't certain who is signed in, or somebody
@@ -726,21 +733,38 @@ try {
       window.__free = () => { window.__hold = false; for (const [c, m] of held.splice(0)) post.call(c, m); };
       window.G = await (await import("/agents/global.js")).openGlobal(); window.__news = 0; G.copy.onChange(() => window.__news++); return true; })()`;
     const at = async () => { const T = await B.tab(); await T.send("Page.navigate", { url: far }); await seen(T, `location.href === ${JSON.stringify(far)} && document.readyState === "complete"`); return T; };
-    const says = (T, text) => T.ev(`G.call("board.post", { title: ${JSON.stringify(text)}, text: ${JSON.stringify(text)} }).then((r) => !!r.result, () => false)`), shows = (T) => T.ev(`[G.board.list().map((t) => t.title).sort().join(), window.__news].join("|")`);
-    const X = await at(), DOUBT = "sagebrush-signed-in-doubt"; await X.ev(`(() => { ${set({ "sb-hosts-owner": "acct-1", "sagebrush-signed-in": "one" })} return true; })()`);
+    const says = (T, text) => T.ev(`G.call("board.post", { title: ${JSON.stringify(text)}, text: ${JSON.stringify(text)} }).then((r) => !!r.result, () => false)`), TITLES = `(() => { try { return G.board.list().map((t) => t.title).sort().join(); } catch { return "shut"; } })()`, shows = (T) => T.ev(`[${TITLES}, window.__news].join("|")`);
+    // (as a page writes who has signed in: `n`, the number of that change)
+    const hash = (id) => createHash("sha256").update(`sagebrush-account\n${id}`).digest("hex"), isIn = (id, n) => ({ "sb-hosts-owner": id, "sagebrush-signed-in": hash(id), "sagebrush-signed-in-count": `${n} ${hash(id)} ${n - 1}` });
+    const X = await at(), DOUBT = "sagebrush-signed-in-doubt"; await X.ev(`(() => { ${set(isIn("acct-1", 1))} return true; })()`);
     const Y = await at(); await X.ev(OPEN); await Y.ev(OPEN);
     await says(X, "Water"); const both = await seen(Y, `G.board.list().length === 1`, 5000); await sleep(300);
     await X.ev(`(window.__hold = true)`); const told = await says(X, "Pears"), was = await shows(Y), n = await count(Y);
     await X.ev(`(() => { ${set({ [DOUBT]: JSON.stringify({ id: "acct-2", asked: Date.now() }) })} window.__free(); return true; })()`); await sleep(1000);
     const then = await shows(Y), wrote = await says(Y, "Mine"), n2 = await count(Y);
-    ok(both && told && was === then && !/Pears/.test(then) && !wrote && n2 === n, "it isn't certain who is signed in, and a tab hears of what another wrote just before: it takes and shows nothing of it, and writes nothing", { both, told, was, then, wrote, n, n2 });
+    ok(both && told && /^Water\|/.test(was) && then === was.replace("Water", "shut") && !wrote && n2 === n, "it isn't certain who is signed in, and a tab hears of what another wrote just before: it takes nothing of it, shows nothing at all, and writes nothing", { both, told, was, then, wrote, n, n2 });
     await X.ev(`(() => { ${set({ [DOUBT]: null })} return true; })()`);
-    ok(await seen(Y, `G.board.list().map((t) => t.title).sort().join() === "Pears,Water"`, 10_000) && await says(Y, "Mine"), "…it's the same one after all: that tab has it by itself", said);
+    ok(await seen(Y, `${TITLES} === "Pears,Water"`, 10_000) && await says(Y, "Mine"), "…it's the same one after all: that tab has it by itself", said);
     // (somebody else's by now: what a tab of theirs writes, and this tab hasn't heard of the change)
-    const own = await shows(Y); await X.ev(`(() => { ${set({ "sb-hosts-owner": "acct-2", "sagebrush-signed-in": "two" })} return true; })()`);
+    const own = await shows(Y); await X.ev(`(() => { ${set(isIn("acct-2", 2))} return true; })()`);
     const Z = await at(); await Z.ev(OPEN); await says(Z, "Of Ben's"); await sleep(1000); const n3 = await count(Z), after = await shows(Y), wrote2 = await says(Y, "Of Ada's"), n4 = await count(Z);
-    ok(n3 > n && own.split("|")[0] === after.split("|")[0] && !wrote2 && n4 === n3, "another account is signed in, and a tab still has the copy of the one before: it takes nothing of the new one's, and writes nothing to it", { own, after, wrote2, n3, n4 });
-    for (const T of [X, Y, Z]) await T.ev(`(G.stop(), true)`);
+    ok(n3 > n && /^Mine,Pears,Water\|/.test(own) && /^shut\|/.test(after) && !wrote2 && n4 === n3, "another account is signed in, and a tab still has the copy of the one before: it takes nothing of the new one's, shows nothing, and writes nothing to it", { own, after, wrote2, n3, n4 });
+    // (the first one's again by then, and nothing said to the tab of either change)
+    const V = await at(); await V.ev(OPEN); const n5 = await count(V), open = await shows(V);
+    await X.ev(`(() => { ${set(isIn("acct-1", 3))} ${set(isIn("acct-2", 4))} return true; })()`);
+    const back = await shows(V), wrote3 = await says(V, "After both"), n6 = await count(V);
+    ok(n5 === n3 && /Of Ben's/.test(open) && /^shut\|/.test(back) && !wrote3 && n6 === n5, "another account was signed in for a moment, and the first one is again: what the tab has open is shut all the same, and writes nothing", { open, back, wrote3, n5, n6 });
+    // (another one comes in just as it's opened for the first time: as it asks for the rows, as it lets go of the database)
+    let i = 4, took = "";
+    for (const [of, name] of [["IDBDatabase", "transaction"], ["IDBObjectStore", "getAll"], ["IDBDatabase", "close"]]) for (const then of [["acct-3"], ["acct-3", "acct-2"]]) {
+      const W = await at(); await X.ev(`(() => { ${set(isIn("acct-2", ++i))} return true; })()`);
+      const n = await count(W), to = then.map((id) => set(isIn(id, ++i))).join(" ");
+      const how = await W.ev(`(async () => { const p = ${of}.prototype, was = p.${name}; let done = false; p.${name} = function (...a) { if (!done && (this.name === "sagebrush-global-v1" || this.transaction?.db?.name === "sagebrush-global-v1")) { done = true; ${to} } return was.apply(this, a); }; try { const G = await (await import("/agents/global.js")).openGlobal(); G.stop(); return "opened"; } catch { return done ? "" : "not asked"; } finally { p.${name} = was; } })()`);
+      if (how || (await count(W)) !== n) took += ` ${name}, ${then}: ${how}`;
+      await W.ev(`(location.href = "about:blank", true)`).catch(() => {});
+    }
+    ok(!took, "another account comes in, or comes and goes, as this browser's copy is opened: it isn't, and nothing is written", took);
+    for (const T of [X, Y, Z, V]) await T.ev(`(G.stop(), true)`);
   }
   ok(!P.errors.length && !Q.errors.length && !R.errors.length, "no page exceptions", [...P.errors, ...Q.errors, ...R.errors].slice(0, 3));
 } catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 600)}`); }

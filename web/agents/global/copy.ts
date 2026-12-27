@@ -8,6 +8,7 @@ import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
 import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, namesAll, placesOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, VERSIONS_MAX, type Went as WentThread, wordsIn } from "../../../host/src/global/records";
 import { everTheirs, wordRoom } from "../../../host/src/global/hostword";
+import { type Gate, OPEN } from "./gate";
 import { LetGo, openShares, spent, whatWent } from "../../../host/src/global/shares";
 import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
 
@@ -58,9 +59,9 @@ export const idOf = (r: Rec) => hashOf(textOf(r)).slice(0, 40);
 const DIGITS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const codeOf = (key: string) => [...BigInt(`0x${hashOf(key).slice(0, 25)}`).toString(32).padStart(20, "0")].map((c) => DIGITS[parseInt(c, 32)]).join("").replace(/(.{5})(?=.)/g, "$1 ");
 
-export type CopyOptions = { db: Db; signer: () => Promise<SignKey>; now?: () => number; /** another tab is told: something is stored that wasn't, these records came or went (`heard`) */ tell?: (ids: string[]) => void; verify?: typeof signedBy; /** (tests) how many records one share is, and the whole copy */ share?: number; most?: number };
+export type CopyOptions = { db: Db; signer: () => Promise<SignKey>; now?: () => number; /** another tab is told: something is stored that wasn't, these records came or went (`heard`) */ tell?: (ids: string[]) => void; verify?: typeof signedBy; /** asked by whatever reads or changes this copy (gate.ts); `db` asks it too */ gate?: Gate; /** (tests) how many records one share is, and the whole copy */ share?: number; most?: number };
 export async function openCopy(o: CopyOptions) {
-  const now = o.now ?? Date.now, verify = o.verify ?? signedBy, most = o.most ?? COPY_MAX;
+  const gate = o.gate ?? OPEN, now = o.now ?? Date.now, verify = o.verify ?? signedBy, most = o.most ?? COPY_MAX;
   const all = new Map<string, Kept>(), rows = new Map<string, Row>(), about = new Map<string, Kept[]>(), size = new Map<string, number>(), listeners = new Set<(ids: string[]) => void>();
   let newest = 0, top = 0, places: { rev: number; is: ReturnType<typeof placesOf> } | undefined;
   let bytes = 0, rev = 0, keys = new Set<string>(), over = false, queue: Promise<unknown> = Promise.resolve();
@@ -213,7 +214,7 @@ export async function openCopy(o: CopyOptions) {
   }
   /** One thing after another; nothing more once this copy is over (signed out). */
   function turn<T>(run: () => Promise<T>): Promise<T> {
-    const p = queue.then(() => { if (over) throw new Error("signed out"); setBack(); return run(); });
+    const p = queue.then(() => { if (over) throw new Error("signed out"); gate.ask(); setBack(); return run(); });
     queue = p.catch(() => {});
     return p;
   }
@@ -280,34 +281,39 @@ export async function openCopy(o: CopyOptions) {
     if ("why" in r) throw new Error(r.why);
     return r;
   }
+  /** Every reader of what is in memory asks first. */
+  const read = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { gate.askNow(); return f(...a); };
   const first = setTimeout(() => void clear().catch(() => {}), 30_000), every = setInterval(() => void clear().catch(() => {}), CLEAR_MS);
   return {
-    clear, /** whether it went from here, with its thread */ went: (id: string) => gone.has(id), /** whether that thread went: what stays of it says only that it ended */ over: (thread: string) => gone.over(thread),
+    clear, /** whether it went from here, with its thread */ went: read((id: string) => gone.has(id)), /** whether that thread went: what stays of it says only that it ended */ over: read((thread: string) => gone.over(thread)),
     me, key: key.key, code: codeOf(key.key),
-    get rev() { setBack(); return rev; },
+    /** (what is made of the copy, and kept, is made anew by this: so it asks for all of that) */
+    get rev() { gate.askNow(); setBack(); return rev; },
+    /** whether there is anything: said also while it's shut, for who tidies up */
+    some: () => all.size > 0,
     /** now, as rows have it: this device's clock, but never put back */
     tick,
     /** where a note, a thread or a post ("thread post") stands among all: records.ts, placesOf */
-    place: (id: string) => { if (places?.rev !== rev) places = { rev, is: placesOf(all.values()) }; return places.is.get(id); },
+    place: read((id: string) => { if (places?.rev !== rev) places = { rev, is: placesOf(all.values()) }; return places.is.get(id); }),
     turn, make, makeAll,
     /** Records from a host (its id), and how long it has had each. */
     add: (list: unknown[], from: string, ages: readonly unknown[] = []) => turn(() => take(list, from, ages)),
-    age: (r: { id: string }) => { setBack(); const x = rows.get(r.id); return x ? Math.max(0, tick() - (x.since ?? x.got)) : 0; },
-    all: () => { setBack(); return all.values(); }, of: (x: string): Kept[] => { setBack(); return about.get(x) ?? []; }, get: (id: string) => all.get(id), /** it went from here, to make room or with its thread */ gone: (id: string) => letGo.has(id) || gone.has(id), ids: () => [...all.keys()].sort(), rows: () => rows.values(),
+    age: read((r: { id: string }) => { setBack(); const x = rows.get(r.id); return x ? Math.max(0, tick() - (x.since ?? x.got)) : 0; }),
+    all: read(() => { setBack(); return all.values(); }), of: read((x: string): Kept[] => { setBack(); return about.get(x) ?? []; }), get: read((id: string) => all.get(id)), /** it went from here, to make room or with its thread */ gone: read((id: string) => letGo.has(id) || gone.has(id)), ids: read(() => [...all.keys()].sort()), rows: read(() => rows.values()),
     /** What this browser's agents wrote in the last hour, of those kinds, by who wrote it. From the records, so a page
      *  opened again or another tab begins no new hour. */
-    lastHour: (is: (r: Rec) => boolean): Said[] => { const t = tick(), l: Said[] = []; for (const r of rows.values()) if (!r.from && Math.abs(t - r.got) < 3_600_000 && !isSigned(r.rec.by) && r.rec.by.host === me && r.rec.by.conversation !== undefined && is(r.rec)) l.push(r.rec.by); return l; },
-    digest: () => hashOf([...all.keys()].sort().join("\n")),
+    lastHour: read((is: (r: Rec) => boolean): Said[] => { const t = tick(), l: Said[] = []; for (const r of rows.values()) if (!r.from && Math.abs(t - r.got) < 3_600_000 && !isSigned(r.rec.by) && r.rec.by.host === me && r.rec.by.conversation !== undefined && is(r.rec)) l.push(r.rec.by); return l; }),
+    digest: read(() => hashOf([...all.keys()].sort().join("\n"))),
     /** what's marked on kept records (that a host has them) */
     mark: (ids: string[], what: "there" | "whole") => turn(async () => { const l = ids.filter((id) => rows.has(id)); await o.db.mark(l.map((id) => ({ id, [what]: true }))); for (const id of l) rows.set(id, { ...rows.get(id)!, [what]: true }); }),
     heard,
     /** The browsers this one doesn't know whose records are here, which only the person can tell. */
-    strangers(): { key: string; code: string; count: number; last: number }[] {
+    strangers: read((): { key: string; code: string; count: number; last: number }[] => {
       const by = new Map<string, { count: number; last: number }>();
       for (const k of all.values()) if (isSigned(k.rec.by) && !k.person && k.rec.kind !== "browser") { const x = by.get(k.rec.by.key) ?? { count: 0, last: 0 }; by.set(k.rec.by.key, { count: x.count + 1, last: Math.max(x.last, k.since) }); }
       for (const x of by.keys()) if ((about.get(x) ?? []).some((k) => k.person && k.rec.kind === "browser")) by.delete(x);
       return [...by].map(([key, x]) => ({ key, code: codeOf(key), ...x }));
-    },
+    }),
     /** The person says whether another browser is theirs. */
     vouch: (key: string, mine: boolean) => turn(() => make("browser", key, { mine }, "person")),
     onChange: (f: (ids: string[]) => void) => { listeners.add(f); return () => void listeners.delete(f); },
