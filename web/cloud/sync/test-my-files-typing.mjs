@@ -144,7 +144,7 @@ try {
   const now5 = "same\n\nlast and more\n";
   ok((await has(b, "/lab/list (copy).md", now5)) && (await get(a, "/old/list.md")) === "same\n\nlast\n" && (await get(a, "/lab 2026/list.md")) === "same\n\nlast\n" && (await get(a, "/lab/list.md")) === null && (await said(a)).startsWith("Saved in list (copy).md: list.md was deleted, moved or replaced elsewhere"), "its folder renamed on the other browser: what is typed next is in a copy where it was, said, and no other file with its text is written to", { said: await said(a), there: await get(b, "/lab 2026/list.md"), all: await a.ev(`${W}.list("/", { recursive: true }).then((l) => l.map((e) => e.path))`) });
 
-  // (the folder it was in: nothing is in it any more. What went to Trash there comes back where it was)
+  // (the folder it was in: nothing is in it any more. One deleted there goes to Trash here whole, and comes back where it was)
   const folders = (P) => P.ev(`${W}.list("/", { recursive: true }).then((l) => l.filter((e) => e.kind === "folder").map((e) => e.path).sort())`);
   await a.ev(`${W}.mkdir("/empty").then(() => true)`);
   await put(b, "/deep/er/one.txt", "1\n");
@@ -152,8 +152,8 @@ try {
   await b.ev(`${W}.remove("/deep").then(() => true)`);
   await a.until(`${W}.stat("/deep").then((e) => !e, () => true)`, 30000).catch(() => {});
   const left = await folders(a);
-  const back = await a.ev(`${W}.list("/Trash").then((l) => ${W}.restore(l.find((e) => e.trashed?.from === "/deep/er/one.txt").path)).then((e) => e.path, (e) => String(e))`);
-  ok(J(left) === J(["/empty", "/lab", "/lab 2026", "/old"]) && back === "/deep/er/one.txt", "a folder renamed or deleted on the other browser isn't left here with nothing in it (an empty one made here stays), and a file of it comes back from Trash", { left, back });
+  const back = await a.ev(`${W}.list("/Trash").then((l) => ${W}.restore(l.find((e) => e.trashed?.from === "/deep").path)).then((e) => e.path, (e) => String(e))`), wholeAgain = await get(a, "/deep/er/one.txt").catch(String);
+  ok(J(left) === J(["/empty", "/lab", "/lab 2026", "/old"]) && back === "/deep" && wholeAgain === "1\n", "a folder renamed or deleted on the other browser isn't left here with nothing in it (an empty one made here stays), and one deleted comes back from Trash with its files", { left, back, wholeAgain });
   await a.ev(`${W}.remove("/deep").then(() => ${W}.remove("/empty")).then(() => true)`);
   await b.until(`${W}.stat("/deep").then((e) => !e, () => true)`, 30000).catch(() => {});
 
