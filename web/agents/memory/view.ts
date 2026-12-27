@@ -449,7 +449,7 @@ export function mountMemory(o: ViewOptions): View {
       asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks.map(({ h, n }) => row(h, n))),
       rest.length > 0 && el("section", "", {}, asks.length > 0 && el("h4", "", {}, "Kept"), ...rest.slice(0, more).map(({ h, n }) => row(h, n))),
       showMore(rest.length),
-      !all.length && hosts.some((h) => h.has && (h.on || h.notes.size > 0)) && el("p", "mem-none", {}, about && !query && !kind && !only ? "No notes for it yet. Its agents keep them as they work." : query || kind || only || about ? "No note matches." : "No notes yet. Agents keep them as they work; Remember on one of your messages keeps your own words."),
+      !all.length && hosts.some((h) => h.has && (!only || h.id === only) && (h.on || h.notes.size > 0)) && el("p", "mem-none", {}, about && !query && !kind && !only ? "No notes for it yet. Its agents keep them as they work." : query || kind || only || about ? "No note matches." : "No notes yet. Agents keep them as they work; Remember on one of your messages keeps your own words."),
       ...memory.foot(),
     ];
   }
