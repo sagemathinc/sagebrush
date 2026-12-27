@@ -1,7 +1,7 @@
 // ci: web-browser/board-unit.2 order=140 runner=bun
 // A document's colours: \colorlet in text, boxes, formulas and figures, the colours it and \definecolor name in formulas,
 // xcolor's mixes, and arrow tips with options. The values are xcolor's as pdfLaTeX converts them (\convertcolorspec to
-// RGB, TeX Live 2023; a mix in text may round one off).
+// RGB, TeX Live 2025; a mix in text may round one off).
 //   bun web/latex/test-latex-colors.mjs
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
