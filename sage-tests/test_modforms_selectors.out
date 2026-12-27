@@ -1,0 +1,54 @@
+g -> TypeError
+g -> TypeError
+g -> TypeError
+g -> (36/5, 36/5, 36/5, 12/5, 0, 1)
+f -> TypeError
+f -> TypeError
+f -> TypeError
+f -> (-2, -2, -2, 1, 0, 0)
+h -> TypeError
+h -> TypeError
+h -> TypeError
+h -> (-2, -2, -2, 1, 0, 0)
+strings -> TypeError
+string -> TypeError
+coefficient -> 36/5
+strings -> TypeError
+string -> TypeError
+coefficient -> -2
+newform strings -> [-2, -2]
+bytes -> TypeError
+bytearray -> TypeError
+list -> TypeError
+tuple -> TypeError
+bytes -> TypeError
+bytearray -> TypeError
+list -> TypeError
+tuple -> TypeError
+bytes -> TypeError
+bytearray -> TypeError
+list -> TypeError
+tuple -> TypeError
+(11, 2, 1) -> 6
+(26, 2, 3) -> 6
+(42, 2, 7) -> 18
+(44, 2, 5) -> 14
+(48, 2, 11) -> 27
+(60, 2, 11) -> 27
+(72, 2, 15) -> 36
+(76, 2, 5) -> 24
+(14, 4, 4) -> 11
+(20, 6, 6) -> 16
+(66, 'all') -> 38
+(68, 'all') -> 29
+(96, 'all') -> 55
+levels -> (True, False, False, False, True)
+[5, 0] -> (True, False, 0)
+[0, 0] -> (True, False, 0)
+[5/3, 10] -> (True, False, 0)
+1/5 -> ZeroDivisionError
+(11, 2147483648, 11) -> 1789569706
+(11, 2147483649, 11) -> 0
+(11, 1099511627776, 11) -> 916259689812
+(11, 2147483646, 11) -> 1789569704
+(11, 0, 11) -> 0
