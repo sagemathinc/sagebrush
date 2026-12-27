@@ -232,15 +232,15 @@ itself, unless that is turned off for the chat (`goBack: false` in `chat.set`; `
   `thread/fork` with `lastTurnId` (checked: the new thread ends at that turn), Claude Code's `--resume … --resume-session-at …
   --fork-session`, an open model's session as it was kept then. The program's old session stays as it was.
 - The log keeps everything, with a `chat.back` event: `{to, at, refused, auto?, times?}` (the turn it went back to, when that
-  ended, the first turn refused, and whether it was done by itself, after how many if more than one). Files the agent changed since aren't undone.
-- Nothing that was refused is sent again. What waits goes on. Before the next message the agent is told, in a sentence, that
-  what came after isn't in its context, with the first 100 characters of the refused message; if that turn is refused too,
-  they may be why: it goes back again at once, by itself unless that is off, and isn't told them.
-- By itself it's else done once: refused twice more with no turn
-  that ended well between, it's stuck as above, and `back` is then the
-  turn before the one it went back to (`further`), for the person.
+  ended, the first turn refused, and whether it was done by itself, after how many). Files the agent changed since aren't undone.
+- Nothing that was refused is sent again. What waits goes on. Before the next message the agent is told that a message (the
+  person's, if so) was refused, that this and what came after isn't in its context, and that it may be sent again in other
+  words: nothing of its text, which could set the filter off once more.
+- By itself it's done once: refused twice more with no turn that ended well between, it's stuck as above, and `back` is then
+  the turn before the one it went back to (`further`), for the person.
 - Never to before a Clear, nor to a place of another agent of the chat, or of a session its program lost.
 - A version of a program that can't do it says so in the chat, everything is as it was, and `chat.afresh` is the way on.
+- A host put back to an older version just after Claude Code's agent went back, before its next message, begins that session empty.
 
 **A turn that a passing fault cut short goes on by itself** (`src/chats/goes-on.ts`): after `overloaded` and `network`,
 about 30 seconds later, then 2, 8, 20 and 60 minutes, at most five tries in a row; after `limit`, once a sign-in it can use

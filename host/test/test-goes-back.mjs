@@ -90,11 +90,11 @@ for (const agent of ["claude", "codex", "open"]) {
     }
     // ---- a host that stops here goes on from there
     C.stopAll(); C = open("press");
-    ok(C.get(c).meta.back.refused.length === 100 && C.get(c).meta.back.refused.startsWith("poison xxx"), "the first 100 characters of what was refused are kept", C.get(c).meta.back);
+    ok(C.get(c).meta.back.person === true && !/poison/.test(JSON.stringify(C.get(c).meta)), "whose message was refused is kept, and nothing of its text", C.get(c).meta.back);
     const end = await turn(C, c, "what fruit");
     ok(end.outcome === "completed" && /pear/.test(words(C, c)), "after a restart: the next message is answered, with what it knew then", [end, words(C, c), C.said]);
     const g = told(C, c).at(-1);
-    ok(/^\[From this host \(Sagebrush\): your provider's filter refused what came after your last turn here, so those later messages aren't in your context, though files changed since are as they were left; the refused message began "poison x{60} y{32}"\.\]\n\nwhat fruit/.test(g), "…and it was told so, in one sentence", g);
+    ok(/^\[From this host \(Sagebrush\): your provider's filter refused a message of the person's after your last turn here, so that and what came after it aren't in your context, though files changed since are as they were left\. The person may send it again in other words\.\]\n\nwhat fruit/.test(g), "…and it was told so, with nothing of the refused message", g);
     ok(await knows(C, c) === "pear" && !/^\[From this host/.test(told(C, c).at(-1)), "…once: the message after has it no more", told(C, c).at(-1));
     ok(C.get(c).meta.back === undefined && C.get(c).meta.from === undefined && C.get(c).meta.places.length === 3, "…and it can go back to each of its turns", C.get(c).meta);
     ok(told(C, c).filter((t) => t.startsWith("poison")).length === 1, "what was refused was sent once in all");
@@ -114,9 +114,12 @@ for (const agent of ["claude", "codex", "open"]) {
     ok(l.length === 1 && l[0].params.auto === true && l[0].params.times === 2, "refused twice in a row: it goes back by itself, and the log says so", [l, C.said]);
     ok(ends(C, c).at(-1).outcome === "completed" && /pear/.test(words(C, c)), "…and what waited is answered, with what it knew before", [ends(C, c), words(C, c)]);
     ok(told(C, c).filter((t) => t.startsWith("poison one")).length === 1 && told(C, c).filter((t) => t.startsWith("and now?")).length === 1, "neither refused message is sent again", told(C, c));
-    ok(/the refused message began "poison one"/.test(told(C, c).at(-1)), "…its agent is told which it was: the first of them", told(C, c).at(-1));
+    ok(/filter refused a message of the person's after/.test(told(C, c).at(-1)) && !/poison|and now/.test(told(C, c).at(-1)), "…its agent is told that, and nothing of their text", told(C, c).at(-1));
     ok(evs(C, c, "chat.message").every((e) => e.params.author === "person") && !evs(C, c, "chat.notice").length, "…and nobody else says anything");
     ok(!C.isStuck(c) && C.wake(c, { id: "w1", text: "a watch saw something" }) === true, "what wakes it isn't held back"); await settled(C, c);
+    // (one that isn't the person's)
+    C.wake(c, { id: "w2", text: "poison w" }); await until(() => its(C, c).stopped?.back); await C.backTo(c, its(C, c).stopped.turn); await turn(C, c, "what fruit");
+    ok(/filter refused a message after your last turn here, .* It may be sent again in other words\.\]/.test(told(C, c).at(-1)) && /pear/.test(words(C, c)), "a watch's refused: it isn't said to be the person's", [told(C, c).at(-1), words(C, c)]);
     C.stopAll();
   });
 }
@@ -168,20 +171,14 @@ await part("no end of it", async () => {
   const C = open("again"), c = make(C, "codex"), backs = () => evs(C, c, "chat.back").length;
   for (const f of ["apple", "pear"]) await turn(C, c, `remember ${f}`);
   await turn(C, c, "poison one"); await turn(C, c, "hello"); await settled(C, c);
-  await turn(C, c, "poison two"); ok(/the refused message began "poison one"/.test(told(C, c).at(-1)), "(it was told what was refused)", told(C, c).at(-1));
-  // (which may be why this one was refused, whatever it was: so once more, without, and at once)
-  await settled(C, c);
-  ok(backs() === 2 && evs(C, c, "chat.back").every((e) => e.params.to === evs(C, c, "chat.back")[0].params.to), "refused with the words of the first refusal in its context, which the host put there: back to the same place by itself, at once", evs(C, c, "chat.back"));
-  ok(evs(C, c, "chat.back").map((e) => e.params.times ?? 0).join() === "2,0", "…and the log doesn't say it was refused twice", evs(C, c, "chat.back"));
-  await turn(C, c, "poison three"); const g = told(C, c).at(-1); await turn(C, c, "hello"); await settled(C, c); const s = its(C, c).stopped;
-  ok(/aren't in your context, though files changed since are as they were left\.\]\n\npoison three/.test(g), "…and this time it isn't told those words", g);
-  ok(backs() === 2 && s.stuck && s.back?.further === true && C.isStuck(c), "refused twice after that too: it doesn't go back by itself another time", s);
+  await turn(C, c, "poison two"); await turn(C, c, "hello"); await settled(C, c); const s = its(C, c).stopped;
+  ok(backs() === 1 && s.stuck && s.back?.further === true && C.isStuck(c), "refused twice after that too: it doesn't go back by itself another time", s);
   ok(await C.backTo(c, s.turn) && await knows(C, c) === "apple", "the person can have it go back one turn further", words(C, c));
   await turn(C, c, "poison four"); await turn(C, c, "hello"); await settled(C, c);
-  ok(backs() === 4 && evs(C, c, "chat.back").at(-1).params.auto, "…and after a turn that ended well it goes back by itself again");
+  ok(backs() === 3 && evs(C, c, "chat.back").at(-1).params.auto, "…and after a turn that ended well it goes back by itself again");
   // ---- turned off
   C.set(c, { goBack: false }); await turn(C, c, "what fruit"); await turn(C, c, "poison five"); await turn(C, c, "hello"); await sleep(300);
-  ok(its(C, c).goBack === false && backs() === 4 && its(C, c).stopped.stuck && its(C, c).stopped.back, "turned off for this agent: only the person has it go back", its(C, c));
+  ok(its(C, c).goBack === false && backs() === 3 && its(C, c).stopped.stuck && its(C, c).stopped.back, "turned off for this agent: only the person has it go back", its(C, c));
   C.set(c, { goBack: true }); ok(its(C, c).goBack === true, "…and on again");
   C.stopAll();
 });

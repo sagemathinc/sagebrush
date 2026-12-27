@@ -266,8 +266,6 @@ const afreshAfter = (e: TurnEnd | null | undefined) => (e?.kind === "filter" || 
 const startHead = (why: string) => `[From this host (Sagebrush): ${why}, so the person cleared your context and asks you to go on. Lines that begin with > are quoted.]`;
 /** …once a turn that may have had it ended: the next says so. */
 const saidAgain = (m: Msg): Msg => (m.agent ? { ...m, text: m.agent.maybe, agent: { ...m.agent, again: true } } : m);
-/** as many characters of a refused message its agent is told */
-const REFUSED = 100;
 /** as many characters of other agents' messages go into a turn at once (a longer one goes alone) */
 const INTO_MAX = 56_000;
 /** what a turn says that the host's own stop, or its death, cut short (the page has the same words) */
@@ -2232,9 +2230,6 @@ export class Chats {
   /** Where its agent's context stood as this turn ended well. */
   private keepPlace(l: ConversationLog, turn: string, event: Record<string, unknown>, spot?: Spot) {
     const m = l.meta;
-    // (on disk as the turn's chunk closes. What was refused isn't quoted to its agent a second time: that may be what set
-    //  the filter off again)
-    if (event.kind === "filter" && m.back?.agent === m.agent && m.back.refused !== undefined) { const { refused: _r, ...back } = m.back; l.meta = { ...m, back: { ...back, quoted: true } }; }
     if (event.outcome !== "completed" || !spot) return;
     // (another agent's, which the chat may be given back to, stands)
     const rest = { ...m };
@@ -2252,15 +2247,14 @@ export class Chats {
   private placeFor(l: ConversationLog): { place: Place; further: boolean } | null {
     const t = this.turnEnds.get(l.meta.id), m = l.meta;
     if (!t || !t.refusals.length || t.lastEnd()?.kind !== "filter") return null;
-    const now = m.agent === "claude" ? m.session : m.agent === "codex" ? m.thread : "open", all = (m.places ?? []).filter((p) => p.agent === m.agent && p.in === now), further = t.wentBack && t.refusals.length > 1 && !m.back?.quoted, place = all.at(further ? -2 : -1);
+    const now = m.agent === "claude" ? m.session : m.agent === "codex" ? m.thread : "open", all = (m.places ?? []).filter((p) => p.agent === m.agent && p.in === now), further = t.wentBack && t.refusals.length > 1, place = all.at(further ? -2 : -1);
     return place ? { place, further } : null;
   }
   /** Whether it's put back by itself: the filter stopped two turns in a row, and that's the first such try since a turn
-   *  ended well; or it stopped the one that was told the refused words, which this host had put there: then at once, and
-   *  without them. (Once a message is refused it can stay in what its agent sends, and each turn after it is refused too.) */
+   *  ended well. (Once a message is refused it can stay in what its agent sends, and each turn after it is refused too.) */
   private goesBack(l: ConversationLog): boolean {
-    const t = this.turnEnds.get(l.meta.id)!, b = l.meta.back;
-    return this.backs.has(l.meta.id) || !l.meta.noBack && (t.refusals.length > 1 && !t.wentBack || !!b?.quoted && b.agent === l.meta.agent) && this.noWay.get(l.meta.id) !== t.refusals.at(-1) && !!this.placeFor(l);
+    const t = this.turnEnds.get(l.meta.id)!;
+    return this.backs.has(l.meta.id) || !l.meta.noBack && t.refusals.length > 1 && !t.wentBack && this.noWay.get(l.meta.id) !== t.refusals.at(-1) && !!this.placeFor(l);
   }
   /** …begins to be, if so: what waits goes on once that's over, however it ends. */
   private backByItself(l: ConversationLog): boolean {
@@ -2290,13 +2284,13 @@ export class Chats {
       const was = l.meta, all = was.places ?? [];
       // (that place is no good: the next one, or none, is what there is)
       if ("no" in r) { if (r.cant) l.saveMeta({ ...was, places: all.filter((p) => p.agent !== agent) }); return r.no; }
-      const { from: _, lost: _l, ...rest } = was, refused = was.back?.quoted ? "" : this.saidIn(l, refusals[0]);
+      const { from: _, lost: _l, ...rest } = was;
       l.saveMeta({
         ...rest, ...(agent === "claude" ? { session: r.in, started: false, from: { in: place.in, id: place.id } } : agent === "codex" ? { thread: r.in } : {}),
         places: all.slice(0, all.indexOf(place) + 1).map((p) => (p.agent === agent && p.in === place.in ? { ...p, in: r.in } : p)),
-        back: { at: l.last + 1, agent, ...(refused ? { refused } : {}) },
+        back: { at: l.last + 1, agent, ...(this.personsOnly(l, refusals[0]) ? { person: true as const } : {}) },
       });
-      try { l.append("chat.back", { to: place.turn, at: place.at, refused: refusals[0], ...(byItself ? { auto: true, ...(refusals.length > 1 ? { times: refusals.length } : {}) } : {}) }, true); }
+      try { l.append("chat.back", { to: place.turn, at: place.at, refused: refusals[0], ...(byItself ? { auto: true, times: refusals.length } : {}) }, true); }
       catch (e) { l.saveMeta(was); throw e; }
       try { this.o.onBack?.(chat); } catch (e) { this.o.log?.(`[chats] ${chat}: ${(e as Error).message}`); }
       return null;
@@ -2308,7 +2302,7 @@ export class Chats {
         this.o.log?.(`[chats] ${chat}: its agent didn't go back (${no})`);
         // (its session is as it was)
         try { this.driver(agent).drop(chat); } catch {}
-        if (byItself) try { this.notice(chat, `The provider's filter refused ${refusals.length > 1 ? `${refusals.length} turns in a row` : "this too"}, and the agent couldn't go back to before that: ${no}. Clear its context to go on.`); } catch {}
+        if (byItself) try { this.notice(chat, `The provider's filter refused ${refusals.length} turns in a row, and the agent couldn't go back to before that: ${no}. Clear its context to go on.`); } catch {}
       }
       if (this.why && this.queued.get(chat)?.length) this.held.add(chat);
       queueMicrotask(() => { this.runWaiting(chat); this.o.onList?.(); });
@@ -2318,17 +2312,17 @@ export class Chats {
     this.o.onList?.();
     return p;
   }
-  /** How the message began that this turn was given, on one line: enough to know it again, and no more, as the filter may take
-   *  offence at it once more. */
-  private saidIn(l: ConversationLog, turn: string): string {
+  /** Whether what this turn was given is the person's alone. */
+  private personsOnly(l: ConversationLog, turn: string): boolean {
     const all = l.after(0, Number.MAX_SAFE_INTEGER), ids = all.find((e) => e.method === "turn.event" && e.params.turn_id === turn && (e.params.event as { type?: unknown } | undefined)?.type === "turn_started")?.params.messages;
-    const text = Array.isArray(ids) ? all.find((e) => e.method === "chat.message" && ids.includes(e.params.id))?.params.text : "";
-    return [...scrubCredentials(String(text ?? "")).replace(/\s+/g, " ").trim()].slice(0, REFUSED).join("");
+    const given = Array.isArray(ids) ? all.filter((e) => e.method === "chat.message" && ids.includes(e.params.id)) : [];
+    return given.length > 0 && given.every((e) => e.params.author === "person");
   }
-  /** What its agent is told of that, before its next message, till it has done something with it. */
+  /** What its agent is told of that, before its next message, till it has done something with it. Nothing of
+   *  the refused message's text: that can set the filter off again. */
   private backHead(l: ConversationLog, agent: ChatAgent): string {
     const b = l.meta.back;
-    return b?.agent !== agent || b.told ? "" : `[From this host (Sagebrush): your provider's filter refused what came after your last turn here, so those later messages aren't in your context, though files changed since are as they were left${b.refused ? `; the refused message began ${JSON.stringify(b.refused)}` : ""}.]\n\n`;
+    return b?.agent !== agent || b.told ? "" : `[From this host (Sagebrush): your provider's filter refused a message${b.person ? " of the person's" : ""} after your last turn here, so that and what came after it aren't in your context, though files changed since are as they were left. ${b.person ? "The person may send it again" : "It may be sent again"} in other words.]\n\n`;
   }
 
   /** The person has an agent whose last turn the provider's filter stopped, or whose chat is too long for its model, start

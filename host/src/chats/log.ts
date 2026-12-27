@@ -52,9 +52,8 @@ export type ChatMeta = {
   /** where its agents' context was at the end of its last turns that ended well, the oldest first (Chats.goBack) */
   places?: Place[];
   /** its agent's context was put back to the end of an earlier turn, and no turn has ended well since: where in the log that
-   *  was; how the message began that its provider had refused, to tell it; quoted: it was told that, and the turn was refused
-   *  too; told: it has done something since it was told what it doesn't have */
-  back?: { at: number; agent: ChatAgent; refused?: string; quoted?: true; told?: true };
+   *  was; person: what its provider had refused was the person's; told: it has done something since it was told of it */
+  back?: { at: number; agent: ChatAgent; person?: true; told?: true };
   /** Claude Code's session goes on from another one, from this message of that, and hasn't begun yet */
   from?: Spot;
   /** its agent isn't put back by itself where its provider keeps refusing */
@@ -99,7 +98,7 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.cleared === undefined || (Number.isSafeInteger(m.cleared) && m.cleared > 0))
   && (m.lost === undefined || (!!m.lost && Number.isSafeInteger(m.lost.at) && m.lost.at > 0 && CHAT_AGENTS.includes(m.lost.agent)))
   && (m.places === undefined || (Array.isArray(m.places) && m.places.length <= PLACES && m.places.every((p: any) => isSpot(p) && typeof (p as Place).turn === "string" && Number.isSafeInteger((p as Place).at) && CHAT_AGENTS.includes((p as Place).agent))))
-  && (m.back === undefined || (!!m.back && Number.isSafeInteger(m.back.at) && m.back.at > 0 && CHAT_AGENTS.includes(m.back.agent) && (m.back.refused === undefined || typeof m.back.refused === "string")))
+  && (m.back === undefined || (!!m.back && Number.isSafeInteger(m.back.at) && m.back.at > 0 && CHAT_AGENTS.includes(m.back.agent) && (m.back.person === undefined || m.back.person === true)))
   && (m.from === undefined || isSpot(m.from)) && (m.noBack === undefined || m.noBack === true)
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
