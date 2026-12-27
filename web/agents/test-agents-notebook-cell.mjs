@@ -97,6 +97,38 @@ try {
       const cell = JSON.parse(out.text ?? "{}").cells?.[0], att = Object.values(cell?.attachments ?? {});
       ok("NC-download", out.name === "Box.ipynb" && att.length === 1 && att[0]["image/png"] === PNG && !/sagebrush\/file/.test(out.text), "File > Download: the .ipynb has the picture in it, as Jupyter keeps it", [out.name, cell?.attachments]);
     }
+    if (!first) {
+      // (its cells are sized together: one after the other, the page was laid out anew for each, a long notebook stopping it)
+      const cells = Array.from({ length: 80 }, (_, k) => ({ cell_type: "code", id: `k${k}`, metadata: {}, source: [`x${k} = 1\ny = 2`], execution_count: null, outputs: [] }));
+      await P.ev(`(async () => { await globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser").createByPerson("/Many.ipynb", new TextEncoder().encode(${JS(JS({ cells, metadata: {}, nbformat: 4, nbformat_minor: 5 }))})); return true; })()`);
+      const row = `[...document.querySelectorAll("nav.side *")].find((e) => !e.children.length && e.textContent.trim() === "Many.ipynb")`, eds = `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .nb-root .cell .ed textarea")]`;
+      await until(P, `!!${row}`); await sleep(300);
+      await P.send("Performance.enable");
+      const layouts = async () => (await P.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount").value, was = await layouts();
+      await P.ev(`(window.__labels = 0, window.__refits = 0, new MutationObserver((l, o) => {
+        window.__refits += l.filter(r => r.attributeName === "hidden" && r.oldValue !== null && r.target.matches('[data-nb="stop"][hidden]')).length;
+        window.__labels += l.filter(r => r.attributeName === "aria-label" && r.target.matches(".cell")).length;
+        if (${eds}.length === 80) { window.__made = true; window.__done = () => o.disconnect(); }
+      }).observe(document.querySelector("#artifacts"), { childList: true, subtree: true, attributeOldValue: true, attributeFilter: ["aria-label", "hidden"] }), ${row}.click(), true)`);
+      await until(P, `window.__made`); const now = await layouts();
+      await sleep(400);
+      const [labels, refits] = await P.ev("(window.__done(), [window.__labels, window.__refits])");
+      ok("NC-toolbar", !refits, "drawing idle cells leaves Stop hidden without asking the toolbar to fit it again", refits);
+      ok("NC-labels", labels <= cells.length && await P.ev(`${eds}.every((t, i) => t.closest(".cell").getAttribute("aria-label") === "Cell " + (i + 1))`), "opening labels all 80 cells without renumbering earlier ones for each insertion", labels);
+      const heights = await P.ev(`${eds}.map((t) => [t.scrollHeight, t.clientHeight])`);
+      ok("NC-sized-once", now - was < 60 && heights.length === cells.length && heights.every(([text, h]) => h > 25 && text <= h + 1),
+        "all 80 editors fit their text without the page laid out for each of them", { layouts: now - was, heights: heights.slice(0, 5) });
+      // A width change can wrap lines before the next resize callback. The editor must grow with them and shrink back.
+      const wrapped = await P.ev(`(() => {
+        if (!CSS.supports("field-sizing", "content")) return true;
+        const t = ${eds}[0], before = t.clientHeight;
+        t.style.width = "50px";
+        const high = t.clientHeight, needed = t.scrollHeight;
+        t.style.width = "";
+        return high > before && high + 1 >= needed && t.clientHeight === before;
+      })()`);
+      ok("NC-wrap", wrapped, "in a browser with automatic sizing the cell fits wrapped text immediately");
+    }
     ok("NC-errors", !P.errors.length, "no error in the page", P.errors);
   }
 } finally { await B.close(); server?.kill(); }

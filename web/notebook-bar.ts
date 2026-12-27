@@ -111,9 +111,11 @@ export function menuOf(btn: HTMLElement, menu: HTMLElement, signal?: AbortSignal
 const autoPlain = (opt: HTMLOptionElement) => opt.textContent!.replace(/^Auto /, "");
 /** Auto's list closed: the chosen time says "Auto 10 s". */
 export function labelAuto(auto: HTMLSelectElement) {
-  for (const opt of auto.options) opt.textContent = autoPlain(opt);
-  const opt = auto.selectedOptions[0];
-  if (opt && opt.value !== "about") opt.textContent = "Auto " + opt.textContent;
+  const chosen = auto.selectedOptions[0];
+  for (const opt of auto.options) {
+    const text = (opt === chosen && opt.value !== "about" ? "Auto " : "") + autoPlain(opt);
+    if (opt.textContent !== text) opt.textContent = text;
+  }
 }
 /** Auto's value as a time budget (ms; Infinity: always, 0: never). */
 export const budgetOf = (v: string) => (v === "always" ? Infinity : v === "never" ? 0 : Number(v) || 10000);
@@ -139,7 +141,8 @@ export function reactiveControls(o: { nb: any; autorun: HTMLSelectElement; runSt
   runStaleEl.onclick = () => { const s = nb.reactive?.staleSummary(); if (s?.cells.length) nb.runCells(s.cells, { budget: Infinity }); };
   function show() {
     const r = nb.reactive;
-    autorunEl.hidden = !nb.reactiveOn;
+    // fitBar observes labels and visibility. Writing the same values still makes it measure the whole bar.
+    if (autorunEl.hidden !== !nb.reactiveOn) autorunEl.hidden = !nb.reactiveOn;
     o.shown?.(!!nb.reactiveOn);
     if (nb.reactiveOn) {
       const b = nb.budget, v = b === Infinity ? "always" : b === 0 ? "never" : String(b);
@@ -150,9 +153,10 @@ export function reactiveControls(o: { nb: any; autorun: HTMLSelectElement; runSt
     // (there as long as the notebook is reactive, greyed with nothing stale, and as wide whatever it counts: a run moves
     //  none of the buttons beside it. How long it would take is in its tooltip)
     const s = r?.staleSummary(), n = s?.cells.length ?? 0;
-    runStaleEl.hidden = !nb.reactiveOn;
+    if (runStaleEl.hidden !== !nb.reactiveOn) runStaleEl.hidden = !nb.reactiveOn;
     runStaleEl.disabled = !n;
-    runStaleEl.textContent = n ? `Run ${n} stale` : BAR_TEXT.runstale[0];
+    const label = n ? `Run ${n} stale` : BAR_TEXT.runstale[0];
+    if (runStaleEl.textContent !== label) runStaleEl.textContent = label;
     runStaleEl.title = n ? "" : BAR_TEXT.runstale[1];
     if (s && n) {
       // (an estimate from the cells' last run times: "+" when some were never timed)
@@ -171,8 +175,8 @@ export function reactiveControls(o: { nb: any; autorun: HTMLSelectElement; runSt
 export function runOrStop(cells: HTMLElement, runAll: HTMLElement, stop: HTMLElement) {
   const showBusy = () => {
     const busy = !!cells.querySelector(".cell.running, .cell.queued");
-    runAll.hidden = busy;
-    stop.hidden = !busy;
+    if (runAll.hidden !== busy) runAll.hidden = busy;
+    if (stop.hidden !== !busy) stop.hidden = !busy;
   };
   const watch = new MutationObserver(showBusy);
   watch.observe(cells, { subtree: true, attributes: true, attributeFilter: ["class"], childList: true });
@@ -221,9 +225,12 @@ export function fitBar(bar: HTMLElement, search: HTMLInputElement, free = () => 
     if (free()) return;
     for (const step of ["fit1", "fit2"]) { if (oneRow()) return; bar.classList.remove("fit1", "fit2"); bar.classList.add(step); }
   };
-  // (its own width, which is its place's: what's around it may have no box to watch. Its height is what this changes)
+  // The bar's own width, including its first layout. Fitting also changes its height, and its parent's.
   let wide = -1;
-  const size = new ResizeObserver(() => { const w = bar.clientWidth; if (w !== wide) { wide = w; fit(); } });
+  const size = new ResizeObserver(([entry]) => {
+    const width = entry.contentRect.width;
+    if (width !== wide) { wide = width; if (width) fit(); }
+  });
   size.observe(bar);
   const full = search.placeholder, ctx = document.createElement("canvas").getContext("2d")!;
   const room = new ResizeObserver(() => {
@@ -236,7 +243,6 @@ export function fitBar(bar: HTMLElement, search: HTMLInputElement, free = () => 
   room.observe(search);
   const changed = new MutationObserver(fit);
   changed.observe(bar, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
-  fit();
   signal?.addEventListener("abort", () => { size.disconnect(); room.disconnect(); changed.disconnect(); });
   return fit;
 }

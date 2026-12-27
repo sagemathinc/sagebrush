@@ -3053,20 +3053,49 @@ export function createNotebook(root, opts = {}) {
     schedule(); // (the person's, while a cell runs too)
   }
 
+  // A browser that sizes a textarea from its content already follows wrapping, font and width changes.
+  // Reading offsetParent and scrollHeight here would force it to lay out every new cell during the load.
+  const autoHeight = globalThis.CSS?.supports?.("field-sizing", "content");
   function autosize(ta) {
+    if (autoHeight && ta.parentElement?.classList.contains("ed")) return;
+    if (sizing) { sizing.push(ta); return; }
     if (!ta.offsetParent) return; // hidden: measured when it shows (the ResizeObserver below)
     ta.style.height = "auto";
     ta.style.height = ta.scrollHeight + "px";
+  }
+  // Many cells made in one go: their editors are sized together after it, so the page is laid out once, not for each.
+  let sizing = null;
+  function sizedOnce(make) {
+    if (sizing) return make();
+    sizing = [];
+    try { return make(); } finally {
+      const all = new Set(sizing); sizing = null;
+      const shown = [...all].filter((ta) => ta.offsetParent);
+      for (const ta of shown) ta.style.height = "auto";
+      const heights = shown.map((ta) => ta.scrollHeight);
+      shown.forEach((ta, i) => { ta.style.height = heights[i] + "px"; });
+    }
   }
   // Wrapped lines change with the width (phone rotation) and the font (web
   // fonts load after the first layout), so size every editor again then.
   let resizing = 0;
   const resizeAll = () => {
     cancelAnimationFrame(resizing);
-    resizing = requestAnimationFrame(() => cellsEl.querySelectorAll(".ed textarea, .mb-edit textarea").forEach(autosize));
+    resizing = requestAnimationFrame(() => {
+      const editors = cellsEl.querySelectorAll(autoHeight ? ".mb-edit textarea" : ".ed textarea, .mb-edit textarea");
+      if (!editors.length) return;
+      const size = () => editors.forEach(autosize);
+      // (together only where nothing is scrolled, as when it's just been opened: all of them low for a moment, the
+      // place being read could be lost)
+      let top = true;
+      for (let el = cellsEl; el && top; el = el.parentElement) top = el.scrollTop === 0;
+      if (top) sizedOnce(size); else size();
+    });
   };
   addEventListener("resize", resizeAll);
-  document.fonts?.ready.then(resizeAll);
+  // Reading fonts.ready here can force a layout before the first cell exists. The first resize
+  // covers fonts already loaded. Measure again if the browser finishes loading fonts later.
+  document.fonts?.addEventListener("loadingdone", resizeAll, { once: true });
   // ...and when the notebook itself changes width, or shows after being hidden
   let lastWidth = -1;
   const sizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(([e]) => {
@@ -3223,7 +3252,7 @@ export function createNotebook(root, opts = {}) {
   const fitNote = (cell) => { cell.metadata = fitSource(cell.metadata, cell.ta.value); };
   // (a cell's text as saved: the editor ends every line in LF; a raw cell's is kept as it was given while it isn't edited)
   const textOf = (cell) => (cell.type === "raw" && cell.given?.replace(/\r\n?/g, "\n") === cell.ta.value ? cell.given : cell.ta.value);
-  function addCell(code = "", where = null, focus = false, type = "code", id = null) {
+  function addCell(code = "", where = null, focus = false, type = "code", id = null, labelNow = true) {
     const el = h("div", "cell");
     el.tabIndex = -1;
     el.setAttribute("role", "group");
@@ -3265,9 +3294,8 @@ export function createNotebook(root, opts = {}) {
     else if (where?.after) where.after.after(el);
     else if (where?.first) cellsEl.prepend(el);
     else cellsEl.appendChild(el);
-    setType(cell, type);
+    setType(cell, type, labelNow);
     autosize(cell.ta);
-    paint(cell);
     if (focus) focusInput(cell, "start");
     return cell;
   }
@@ -3888,7 +3916,7 @@ export function createNotebook(root, opts = {}) {
     cell.ta.dispatchEvent(new Event("input"));
     if (cell.el.classList.contains("rendered")) void renderMd(cell);
   }
-  function setType(cell, type) {
+  function setType(cell, type, labelNow = true) {
     // raw cells (nbformat's): text kept as it is, never run
     cell.type = type === "markdown" || type === "raw" ? type : "code";
     cell.el.classList.toggle("markdown", cell.type === "markdown");
@@ -3904,7 +3932,7 @@ export function createNotebook(root, opts = {}) {
     else closeBlocks(cell);
     showManual(cell);
     paint(cell);
-    relabel();
+    if (labelNow) relabel();
   }
   // Highlight fenced Python/Sage (MATLAB, Magma, R) code in Markdown as in code cells.
   const mdHighlight = (code, lang) => (/^(matlab|m)$/i.test(lang ?? "") || (!lang && isMatlab()) ? highlightMatlab(code).replace(/\n$/, "")
@@ -5014,7 +5042,11 @@ export function createNotebook(root, opts = {}) {
     // (a stored cell without an id shown with one, the same on every device and load (nbformat.js cellIdFor), never one
     // made at random: the history matches cells by id; and saved once by the writer, below, so the ids are stored)
     const stored = list ?? [], given = withCellIds(rest.id, stored), idsGiven = given !== stored;
-    for (const c of given.length ? given : [{ code: "" }]) fill(addCell(c.code ?? "", null, false, c.type, c.id), c);
+    // Number the whole document once, before taking the snapshot. Renumbering every prefix visits n(n+1)/2 cells.
+    sizedOnce(() => {
+      for (const c of given.length ? given : [{ code: "" }]) fill(addCell(c.code ?? "", null, false, c.type, c.id, false), c);
+      relabel();
+    });
     // (an R cell whose last run failed, as its metadata says (setFailed), is shown marked failed again)
     for (const c of cells()) if (c.type === "code" && sbOf(c).failed === true) c.el.classList.add("error");
     const snap = snapshot();
@@ -6034,6 +6066,7 @@ export function createNotebook(root, opts = {}) {
       runWatch.disconnect();
       sizeObserver?.disconnect();
       removeEventListener("resize", resizeAll);
+      document.fonts?.removeEventListener("loadingdone", resizeAll);
       removeEventListener("visibilitychange", onHidden);
       removeEventListener("beforeunload", onBeforeUnload);
       guarded = false;
