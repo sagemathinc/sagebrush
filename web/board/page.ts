@@ -58,6 +58,7 @@ import { canon, boardMerge3 } from "./merge";
 const pageMerge = (base: any[], head: any[], local: any[]) => boardMerge3(base, head, local, { work: 2_000_000 });
 import { mountBoard, type BoardHost, type BoardTimeTravel } from "./mount";
 import { DOC_INDEX, prepareIndex, type DocEntry } from "../docsearch";
+import { keepOffline } from "../keep-offline";
 import { answerChannel, type AnswerChannel } from "./channel";
 import { EditChannel, EDIT_BOUNDS, inlinePictures, utf8Length, type Kept } from "./edit-channel";
 import { PictureChannel, byReference } from "./edit-pictures";
@@ -108,6 +109,10 @@ import { modeOf, modeKey, rememberMode } from "../doc-mode";
 import { tauri } from "../tauri-ipc";
 import { exact } from "../shell/exact";
 import { fetchEditor } from "../mdedit/option";
+
+// (the site's own page, also beside a chat; an exported file may be on any site, and a frame has no worker. First of all,
+//  for the page may be closed while its document is still being read)
+if (!embedded() && /^\/board\/(index\.html)?$/.test(location.pathname)) keepOffline("/board/");
 // (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
 const TAURI = tauri();
 // (this build's boards work under an active journal (plan-sync-slice2-client r4 §2, option (ii) of Oct 27): a
@@ -1706,6 +1711,8 @@ if (openAsFailed && host.store) {
   host.store.load = async () => { const r = await load0(); return r ? { ...r, notice: openAsFailed + (r.notice ? "\n\n" + r.notice : "") } : r; };
 }
 const mounted = mountBoard(document.getElementById("board")!, host);
+// (for the page whose pane this is in, of this very origin: Activity)
+if (q.get("embed") === "1") (window as any).sagebrushBoard = { tab: TAB, kernel: mounted.kernel, stop: mounted.stop };
 // (embedded in the Agents page's pane: that page asks before it loads afresh, {t: "may-close", id}, as it asks a .tex's
 //  editor, and hears whether everything here is kept, {t: "may-close", id, ok}; only from the frame's own parent, of this
 //  very origin. Marked in one step with the board: from here there may be something to keep)
@@ -1762,10 +1769,13 @@ if (ws && !file && !TAURI) {
     } catch {}
     const procs: any[] = [{ tab: TAB, kind: "board" as const, name: document.title.replace(/\s*[\u00b7\u2014-]\s*Sagebrush$/, "") || "board", path, mode,
       state: document.hidden ? "hidden" : "idle", since: Math.round(performance.timeOrigin), heap: (performance as any).memory?.usedJSHeapSize }];
+    const state = mounted.kernel();
+    if (state === "running") procs[0].state = state;
+    if (state) procs[0].kernel = { state, key: "board", ...(state === "running" ? { end: "Stop" } : {}) };
     if (term) procs.push({ tab: TAB, kind: "terminal", name: "bash", mode: "bash", state: term.busy ? "running" : "idle", since: term.since });
     return procs;
   };
-  answerPresence(here);
+  answerPresence(here, (_, how) => { if (how !== "Stop" || mounted.kernel() !== "running") return false; mounted.stop(); return true; });
   const termBtn = document.querySelector<HTMLButtonElement>('#board [data-sbb="term"]');
   const termEnd = document.querySelector<HTMLButtonElement>('#board [data-sbb="termend"]');
   if (termBtn && ws) {
@@ -1929,7 +1939,6 @@ if (ws && !inPane) {
   try { pref = localStorage.getItem("sagebrush-files-sidebar"); } catch {}
   if (pref === "1") show(true);
 }
-
 (window as any).board = mounted.board;
 (window as any).boardBench = mounted.bench;
 (window as any).sagebrush = { ...(window as any).sagebrush, leaving: () => held, board: mounted.agent, ...(ws ? { workspace: ws.forAgent("agent:page"), saveLog: () => wsLog.slice(), wsFlush } : {}),

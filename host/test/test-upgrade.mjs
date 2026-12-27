@@ -13,7 +13,7 @@ import { PRODUCTION, PROTOTYPE_KEY, builtInKeys } from "../src/release/key.ts";
 import { startFailed, trialWaits } from "../src/release/upgrade.ts";
 import {
   Drain, FORMAT, KEYS_FORMAT, MAX_ATTEMPTS, acceptStatement, acceptedKeys, savedStatement, verifyKeyStatement, RESTART_CODE, Updater, compareVersions, downloadVerified, exeOf, installedVersions, isInstalled, layout,
-  linkVersion, markHealthy, platformKey, readFailed, readNote, readPending, signManifest, startupCheck, switchTo, verifyManifest, writePending,
+  linkVersion, markHealthy, platformKey, readFailed, readNote, readPending, signManifest, startupCheck, switchTo, verifyManifest, writeNote, writePending,
 } from "../src/release/upgrade.ts";
 import { upgradeCli } from "../src/release/service.ts";
 import { check, freePort, tempHome, until } from "./kit.mjs";
@@ -148,6 +148,66 @@ ok(startupCheck(D, "0.1.2").action === "none" && !readPending(D), "a pending upg
 writePending(D, { from: "0.0.9", to: "0.1.2", attempts: MAX_ATTEMPTS, at: Date.now() });
 s = startupCheck(D, "0.1.2");
 ok(s.action === "none" && readNote(D).kind === "failed" && linkVersion(layout(D).current) === "0.1.2", "nothing to roll back to: a note, and the version stays");
+
+// ---- a folder in which nothing can be written, as on a full disk: that is no reason not to start
+if (process.getuid?.() !== 0) {
+  const F = join(D, "full");
+  for (const v of ["0.1.1", "0.1.2"]) { mkdirSync(join(F, "versions", v), { recursive: true }); writeFileSync(exeOf(F, v), "", { mode: 0o755 }); }
+  mkdirSync(join(F, "bin")); switchTo(F, "0.1.1"); switchTo(F, "0.1.2");
+  writeNote(F, { kind: "rolled-back", from: "0.1.1", to: "0.1.2", at: Date.now(), text: "an earlier try failed: its reason" });
+  writePending(F, { from: "0.1.1", to: "0.1.2", attempts: 0, at: 1 });
+  chmodSync(F, 0o500);
+  const said = [];
+  for (let i = 0; i < MAX_ATTEMPTS; i++) { let r; try { r = startupCheck(F, "0.1.2"); } catch (e) { r = e.message; } said.push(r.action ?? r, r.attempts, readPending(F)?.attempts); }
+  ok(said.join() === Array.from({ length: MAX_ATTEMPTS }, (_, i) => `trial,${i + 1},${i + 1}`).join(), "the start goes on where its count can't be written anew, and is counted all the same", said);
+  let up; try { up = markHealthy(F, "0.1.2"); } catch (e) { up = e.message; }
+  ok(/^upgraded from 0\.1\.1 to 0\.1\.2$/.test(up) && readPending(F)?.attempts === 0 && !/earlier try/.test(readNote(F)?.text ?? ""), "…and so does the host that came up, which says so, not what an older note said; its starts are counted from none again", [up, readPending(F), readNote(F)]);
+  for (let i = 0; i < 4; i++) { startupCheck(F, "0.1.2"); trialWaits(F, "0.1.2", true); }
+  ok(readPending(F).attempts === 0, "…starts that wait for a port aren't counted there either", readPending(F));
+  chmodSync(F, 0o700); chmodSync(join(F, "bin"), 0o500);
+  writePending(F, { from: "0.1.1", to: "0.1.2", attempts: MAX_ATTEMPTS, at: 1 });
+  const stuck = [startupCheck(F, "0.1.2").action, startupCheck(F, "0.1.2").action, linkVersion(layout(F).current), !!readPending(F), readFailed(F).length];
+  chmodSync(join(F, "bin"), 0o700);
+  const back = startupCheck(F, "0.1.2");
+  ok(stuck.join() === "trial,trial,0.1.2,true,0" && back.action === "rolled-back" && /started 2 times/.test(back.text) && linkVersion(layout(F).current) === "0.1.1" && !readPending(F), "it can't be switched back: the record stays and the host goes on; the next start that can goes back", [stuck, back]);
+  switchTo(F, "0.1.2"); writePending(F, { from: "0.1.1", to: "0.1.2", attempts: 0, at: Date.now() });
+  const next = startupCheck(F, "0.1.2");
+  ok(next.attempts === 1 && markHealthy(F, "0.1.2") && !readPending(F) && readNote(F)?.kind === "upgraded", "…and once it can be written again, all of it is as ever", next);
+  ok(!readdirSync(F).some((n) => /\.tmp-/.test(n)), "…and nothing half written is left", readdirSync(F));
+}
+
+// ---- a disk that is really full (one of its own, in memory, where this system lets a test have one), of bytes and of
+// files, and filled again after each step: each start of a new version that never comes up is counted, and the one past the
+// last goes back to the old one; and the record of the host's own socket is written over the last one's, or waited for
+{
+  const F = join(D, "disk"); mkdirSync(F);
+  const src = (f) => JSON.stringify(new URL(`../src/release/${f}.ts`, import.meta.url).pathname);
+  const child = `import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"; import { join } from "node:path";
+    import { exeOf, layout, linkVersion, readPending, startupCheck, switchTo, writePending } from ${src("upgrade")}; import { startAdmin } from ${src("admin")};
+    const F = ${JSON.stringify(F)}, socks = [${JSON.stringify(join(D, "socks"))}], sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (const v of ["0.1.1", "0.1.2"]) { mkdirSync(join(F, "versions", v), { recursive: true }); writeFileSync(exeOf(F, v), "x", { mode: 0o755 }); }
+    mkdirSync(join(F, "bin")); mkdirSync(join(F, "state")); mkdirSync(join(F, "f")); switchTo(F, "0.1.1"); switchTo(F, "0.1.2"); writePending(F, { from: "0.1.1", to: "0.1.2", attempts: 0, at: 1 });
+    const file = layout(F).admin, log = []; writeFileSync(file, JSON.stringify({ socket: "/nowhere/admin-00000000.sock", token: "old", pid: 1 }) + "\\n", { mode: 0o600 });
+    let n = 0; const fill = () => { const e = []; try { for (;;) appendFileSync(join(F, "f", "fill"), Buffer.alloc(4096)); } catch (x) { e.push(x.code); } try { for (;;) writeFileSync(join(F, "f", String(n++)), ""); } catch (x) { e.push(x.code); } return e.join(); };
+    const full = fill(), said = [];
+    const A = startAdmin({ dir: F, version: "0.1.2", chats: { busy: () => 0, interruptAll() {}, paused: null }, updater: null, folders: socks, service: false, retryMs: 200, alive: () => false, log: (l) => log.push(l) });
+    const over = A.reachable; A.stop(); fill();
+    const B = startAdmin({ dir: F, version: "0.1.2", chats: { busy: () => 0, interruptAll() {}, paused: null }, updater: null, folders: socks, service: false, retryMs: 200, alive: () => false, log: (l) => log.push(l) });
+    const without = B.reachable; rmSync(join(F, "f"), { recursive: true }); await sleep(700); const later = B.reachable; mkdirSync(join(F, "f")); B.stop(); fill();
+    for (let i = 0; i <= ${MAX_ATTEMPTS}; i++) { try { const r = startupCheck(F, "0.1.2"); said.push(r.action, readPending(F)?.attempts ?? null); } catch (e) { said.push(e.message); } fill(); }
+    console.log(JSON.stringify({ full, over, without, later, log, said, now: linkVersion(layout(F).current), parts: [F, join(F, "bin"), join(F, "state")].flatMap((d) => readdirSync(d)).filter((n) => /tmp-/.test(n)) }));`;
+  writeFileSync(join(D, "full.mjs"), child);
+  // (the disk is seen by this one process only, and goes with it; as root where a user may not have one)
+  const run = (...how) => { try { return Bun.spawnSync([...how, "sh", "-c", 'mount -t tmpfs -o size=256k,nr_inodes=60 tmpfs "$1" && echo mounted >&2 && exec "$2" "$3"', "sh", F, process.execPath, join(D, "full.mjs")]); } catch (e) { return { stdout: "", stderr: String(e?.message ?? e) }; } };
+  const had = (p) => /mounted/.test(p.stderr.toString());
+  let p = run("unshare", "-Urm"); if (!had(p)) p = run("sudo", "-n", "unshare", "-m");
+  if (!had(p)) console.log("  (not run: no disk of its own here)", p.stderr.toString().trim().slice(0, 120));
+  else {
+    let r; try { r = JSON.parse(p.stdout.toString()); } catch { r = { err: p.stderr.toString().slice(0, 600) }; }
+    ok(r.full === "ENOSPC,ENOSPC" && r.said?.join() === [...Array.from({ length: MAX_ATTEMPTS }, (_, i) => ["trial", i + 1]).flat(), "rolled-back", null].join() && r.now === "0.1.1" && !r.parts.length, "a full disk: a new version that never comes up is given its starts, then the old one is back", r);
+    ok(r.over === true && r.without === false && r.later === true && r.log?.length === 2 && /tries again every minute/.test(r.log[0]), "…the record of the host's socket is written over the last one's; with none there the host is up without it, says so once, and writes it when there's room", r);
+  }
+}
 
 // ---- draining
 let busy = 2, interrupted = 0;

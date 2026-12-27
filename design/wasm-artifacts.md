@@ -4,12 +4,17 @@ Status: implemented (sections 1 to 11), and since Nov 28 2026 section 13: **a pu
 master's CI commits it after the merge. Where an earlier section says a pull request commits its pin, or a stale pin
 fails a run, section 13 replaces it.
 
-**Since the browser cloud core (Dec 2026) there are six modules** (`sagebrush-cloud-core.wasm`, built by
+**Since the clustering and minimization kernels (Dec 2026) there are seven modules:** `sagebrush-algos.wasm`, built by
+`scripts/build-algos.mjs` (engine/algos), has SciPy's hierarchical clustering and differential evolution, and k-means. A
+page downloads a module whole at the first call of any kernel in it, so one module holds at most about 150 KB compressed;
+kernels beyond that go into another.
+
+**Since the browser cloud core (Dec 2026) there were six** (`sagebrush-cloud-core.wasm`, built by
 `scripts/build-cloud-core.mjs` from `cloud-core/`, its own crate with the same pinned toolchain; see section 13,
 "Adding a module"). **Since the decision-tree kernel (Nov 2026) there were five:** `sagebrush-skltree.wasm`, built by
 `scripts/build-skltree.mjs` (engine/skltree), joined the four below under the same rule. Where this design says
-"four" or "five", read "six": current pins name all six (pending ones may omit a module just added: section 13,
-"Adding a module"), and every check covers all six.
+"four", "five" or "six", read "seven": current pins name all seven (pending ones may omit a module just added: section 13,
+"Adding a module"), and every check covers all seven.
 
 The four WebAssembly modules in `wasm/` are build outputs of Rust code in `engine/`:
 
@@ -20,6 +25,7 @@ The four WebAssembly modules in `wasm/` are build outputs of Rust code in `engin
 | `sagebrush-mp.wasm` | `scripts/build-mp.mjs` | 207,943 |
 | `sagebrush-nd.wasm` | `scripts/build-nd.mjs` | 72,841 |
 | `sagebrush-skltree.wasm` | `scripts/build-skltree.mjs` | (added later) |
+| `sagebrush-algos.wasm` | `scripts/build-algos.mjs` | (added later) |
 
 **Today:**
 - All four are committed, so that building Sagebrush doesn't need Rust.

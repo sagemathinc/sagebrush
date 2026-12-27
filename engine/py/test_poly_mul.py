@@ -4,9 +4,9 @@ arithmetic, on many shapes: tiny, square, unbalanced, huge and negative
 coefficients, cancellation, zero factors; and sagebrush.poly.qmul (qpoly_mul,
 over QQ: the common denominators, the product and each coefficient's
 reduction in the engine) against Fraction arithmetic.  Both call through
-sagebrush._engine.call_hex, checked against call().  Past the caps the engine refuses,
-naming the cap: the quadratic shape (many one-digit coefficients times one
-huge one) is refused before any allocation.  Runs on CPython and in pyjs:
+sagebrush._engine.call_hex, checked against call().  No product is refused for
+its size: one that needs more memory than there is (many one-digit
+coefficients times one huge one) is a MemoryError before any allocation.  Runs on CPython and in pyjs:
 
     python engine/py/test_poly_mul.py
     node dist/src/cli.js engine/py/test_poly_mul.py
@@ -1206,13 +1206,19 @@ def main():
     for a, b in edge:
         assert P.mul(a, b) == reference(a, b), (a, b)
         n += 1
-    # the quadratic shape: refused, naming the cap, before any allocation
+    # past 2^25 bits, where products were once refused (#25226): an even and a very uneven shape
+    big = [3 ** k for k in range(2600)]
+    assert P.mul(big, big) == [(k + 1 if k < 2600 else 5199 - k) * 3 ** k for k in range(5199)]
+    ones = (1 << 60000) - 1
+    assert P.mul([1] * 700, [ones]) == [ones] * 700
+    n += 2
+    # the quadratic shape (2^41 bits, more memory than any engine's share): refused in words, before any allocation
     try:
-        P.mul([1] * (1 << 16), [(1 << 600000) - 1])
-    except ValueError as e:
-        assert "the product's bits" in str(e) and "a smaller product per call" in str(e), e
+        P.mul([1] * (1 << 20), [(1 << 2000000) - 1])
+    except MemoryError as e:
+        assert "this product of polynomials" in str(e).lower(), e
     else:
-        raise AssertionError("a 2^25-bit-plus product was admitted")
+        raise AssertionError("a product of 2^41 bits was admitted")
     # over QQ: qmul against Fraction arithmetic, lowest terms and int for an
     # integral coefficient (as Fraction's own arithmetic normalizes)
     from fractions import Fraction
@@ -1233,12 +1239,12 @@ def main():
                  ([Fraction(1, 3), Fraction(2, 3)], [3, -3]), ([Fraction(-7, 2 ** 70)], [2 ** 70]), ([1, 2, 3], [4, 5])]:
         assert P.qmul(a, b) == qnorm(reference(a, b)), (a, b)
         n += 1
-    # many distinct coprime denominators: refused by the lcm's metered work,
-    # naming it
+    # many distinct coprime denominators, whose lcm times each coefficient takes
+    # tens of GB: the memory's refusal, before that product
     try:
         P.qmul([Fraction(1, (1 << 62) + 2 * i + 1) for i in range(20000)], [Fraction(1, 3)])
-    except ValueError as e:
-        assert "the denominators' lcm needs more than" in str(e), e
+    except MemoryError as e:
+        assert "this product of polynomials" in str(e).lower(), e
     else:
         raise AssertionError("20000 coprime denominators were admitted")
     # Sage mode's products go through it (ZZ[x] by poly_mul, QQ[x] by qpoly_mul)

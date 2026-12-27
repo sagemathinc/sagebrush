@@ -675,13 +675,13 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
   assert.equal(classify(["web/index.html"], "bug,full-ci-later").full, "false");
 });
 
-test("a train that changes the Agents page, its link to a host, its terminal or the host's program runs the suites with hosts (web-hosts, the full tier); an ordinary pull request keeps its selection", () => {
+test("a train that changes the Agents page, its link to a host, its terminal or the host's program runs the suites with hosts (web-hosts and web-artifacts-hosts, the full tier); an ordinary pull request keeps its selection", () => {
   const sw = join(dir, "pr-ci-fast-hosts");
   writeFileSync(sw, "true\n");
   const FAST = { CI_PR_FAST_FILE: sw, GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true", CI_PATH_AWARE: "true" };
   const TRAIN = { ...FAST, GITHUB_HEAD_REF: "batch/train-9" };
-  // (what ci.yml's web-hosts job asks for)
-  const runs = (o: Record<string, string>) => o.web === "true" && o.full === "true" && !(o.plan_skip ?? "").includes(",web-hosts,");
+  // (what ci.yml's web-hosts and web-artifacts-hosts jobs ask for)
+  const runs = (o: Record<string, string>) => o.web === "true" && o.full === "true" && [",web-hosts,", ",web-artifacts-hosts,"].every((j) => !(o.plan_skip ?? "").includes(j));
   for (const f of [
     "web/agents/page/host-term.ts", "web/agents/page/host-may.ts", "web/agents/page/host-accounts.ts", "host/src/main.ts",
     "host/src/term/terms.ts", "web/agents/page.ts", "web/agents/index.html", "web/agents/window/window.ts", "web/agents/board/view.ts",
@@ -794,6 +794,21 @@ test("ci.yml: every needs.changes.outputs.X a job reads is among the changes job
   // agents never push workflow files; until then no job reads them, and this holds either way)
   const read = new Set([...yml.matchAll(/needs\.changes\.outputs\.([a-z_]+)/g)].map((m) => m[1]));
   assert.deepEqual([...read].filter((k) => !exported.has(k)), []);
+});
+
+// (the check master requires is `ci`, a summary of its needs: a new job left out of its needs or its results could fail,
+// or never run, without anyone noticing)
+test("ci.yml: every job is in ci's needs and results, but for those that run outside it", () => {
+  const yml = readFileSync(join(__dirname, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
+  const jobs = yml.slice(yml.indexOf("\njobs:\n"));
+  const names = [...jobs.matchAll(/^  ([a-z0-9-]+):$/gm)].map((m) => m[1]);
+  const ci = jobs.slice(jobs.indexOf("\n  ci:\n") + 1).split(/\n  [a-z0-9-]+:\n/)[0];
+  const needs = [...ci.matchAll(/^      - ([a-z0-9-]+)$/gm)].map((m) => m[1]);
+  const results = [...ci.matchAll(/\$\{\{ needs\.([a-z0-9-]+)\.result \}\}/g)].map((m) => m[1]);
+  // (the summary itself, the nightly report, master's stamps and pins, and the two that nightly-red watches beside ci)
+  const outside = ["ci", "nightly-red", "size-base", "windows-smoke", "newest-publish", "newest-pins", "newest-stamp", "wasm-pins", "core-api-surface", "core-api-stamp"];
+  assert.deepEqual(names.filter((n) => !needs.includes(n)).sort(), [...outside].sort());
+  assert.deepEqual([...new Set(results)].sort(), [...needs].sort());
 });
 
 test("a changed suite runs on its own pull request: its `// ci:` job, and the full tier for a full-tier-only job (#565)", () => {
@@ -1019,7 +1034,7 @@ test("size_inputs: an engine source is a gate input, on a track and on master", 
 
 test("wasm_build: what the modules are built from or handled by builds them on a pull request; every other event builds", () => {
   const build = (files: string[], env: Record<string, string> = {}) => classify(files, "", env).wasm_build;
-  for (const f of ["engine/poly/src/lib.rs", "wasm/pins.json", "Cargo.lock", "scripts/build-mp.mjs", "scripts/build-raster.mjs", "scripts/build-skltree.mjs",
+  for (const f of ["engine/poly/src/lib.rs", "wasm/pins.json", "Cargo.lock", "scripts/build-mp.mjs", "scripts/build-raster.mjs", "scripts/build-skltree.mjs", "scripts/build-algos.mjs",
     "scripts/wasm-fetch.mjs", "scripts/wasm-artifact.mjs", "scripts/wasm-publish.mjs", ".github/actions/wasm-modules/action.yml",
     ".github/workflows/ci.yml"]) {
     assert.equal(build([f]), "true", f);
