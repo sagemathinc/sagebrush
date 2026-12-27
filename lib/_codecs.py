@@ -46,4 +46,6 @@ def decode(obj, encoding="utf-8", errors="strict"):
         data = memoryview(obj)
     except TypeError:
         raise TypeError(f"a bytes-like object is required, not '{type(obj).__name__}'") from None
+    if not data.c_contiguous:
+        raise BufferError("memoryview: underlying buffer is not C-contiguous")
     return bytes(data).decode(encoding, errors)

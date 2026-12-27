@@ -1,7 +1,7 @@
 // The struct module: pack/unpack of C structs via DataView, with CPython's
 // native ('@') sizes and alignment for a 64-bit little-endian platform.
 
-import { T, PyBytes, PyByteArray, StrLayout, unbox, raise, typeName, tuple, objectType, isinstance, callObj, table, positionalArray, checkArity } from "./object";
+import { T, DONE, PyBytes, PyByteArray, StrLayout, unbox, raise, typeName, tuple, objectType, isinstance, callObj, table, positionalArray, checkArity } from "./object";
 import * as O from "./ops";
 import * as Ty from "./types";
 import { str } from "./format";
@@ -283,9 +283,16 @@ export function fromHalf(h: number): number {
   return s * (1 + m / 1024) * 2 ** (e - 15);
 }
 
+// (its bytes as they lie, never a copy: a strided memoryview is refused, and a class's own __buffer__ asked, as CPython's
+// y* argument)
 function buffer(b: any): Uint8Array {
-  const r = O.bufferOf(b);
-  if (r !== undefined) return r;
+  const c = b?.constructor;
+  if (c === PyBytes || c === PyByteArray) return b.a.subarray(0, b.n);
+  const r = O.bytesHooks.take(b);
+  if (r !== undefined) {
+    r[1]();
+    return r[0];
+  }
   raise(T.TypeError, `a bytes-like object is required, not '${typeName(b)}'`);
 }
 
@@ -330,14 +337,31 @@ function packIntoArgs(fmt: any, b: any, offset: any, args: any[]): any {
   packInto(L, new DataView(b.a.buffer, b.a.byteOffset, b.a.byteLength), off, args, "pack_into");
   return null;
 }
+// (each item read when it is asked for, from what the buffer holds by then; the buffer let go of at the end)
+class UnpackIter {
+  at = 0;
+  constructor(readonly L: Layout, public a: Uint8Array | null) {}
+  $next(): any {
+    if (this.a === null) return DONE;
+    if (this.at + this.L.size > this.a.length) {
+      this.a = null;
+      return DONE;
+    }
+    const r = tuple(unpackFrom(this.L, this.a, this.at));
+    this.at += this.L.size;
+    return r;
+  }
+}
+const unpackIterator = Ty.iteratorType("unpack_iterator", UnpackIter);
+unpackIterator.$dict.set("__module__", "_struct");
+Ty.method(unpackIterator, "__length_hint__", (r: UnpackIter) => r.a === null ? 0 : (r.a.length - r.at) / r.L.size);
+
 function iterUnpack(fmt: any, b: any): any {
   const L = layout(fmt);
   const a = buffer(b);
   if (L.size === 0) raise(StructError, "cannot iteratively unpack with a struct of length 0");
   if (a.length % L.size !== 0) raise(StructError, `iterative unpacking requires a buffer of a multiple of ${L.size} bytes`);
-  const out: any[] = [];
-  for (let o = 0; o < a.length; o += L.size) out.push(tuple(unpackFrom(L, a, o)));
-  return O.iter(out);
+  return new UnpackIter(L, a);
 }
 
 newBuiltinModule("struct", (m) => {

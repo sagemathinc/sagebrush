@@ -3624,17 +3624,21 @@ newBuiltinModule("os", (m) => {
   }));
   fn(m, "write", (fd: any, data: any) => fdCall(() => {
     const f = cInt(fd);
-    const b = O.bufferOf(data);
-    if (b === undefined || b === null) raise(T.TypeError, `a bytes-like object is required, not '${typeName(data)}'`);
-    fdOpen(f);
-    if (shimFs) {
-      const n = fs.writeSync(f, b);
-      return typeof n === "number" ? n : b!.length;
+    // (its bytes as they lie: a strided memoryview is refused, a class's own __buffer__ asked)
+    const [b, release] = O.bytesHooks.take(data) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(data)}'`);
+    try {
+      fdOpen(f);
+      if (shimFs) {
+        const n = fs.writeSync(f, b);
+        return typeof n === "number" ? n : b.length;
+      }
+      const c = cliPos.get(f);
+      const n = fs.writeSync(f, b, 0, b.length, c && !c.append ? c.pos : null);
+      if (c) c.pos = c.append ? fs.fstatSync(f).size : c.pos + n;
+      return n;
+    } finally {
+      release();
     }
-    const c = cliPos.get(f);
-    const n = fs.writeSync(f, b, 0, b!.length, c && !c.append ? c.pos : null);
-    if (c) c.pos = c.append ? fs.fstatSync(f).size : c.pos + n;
-    return n;
   }));
   fn(m, "lseek", (fd: any, pos: any, how: any) => fdCall(() => {
     const f = cInt(fd), off = Number(cWide(pos, "long")), wh = cInt(how);
