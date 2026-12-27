@@ -622,13 +622,14 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     console.log(JSON.stringify({ code: "cloud_use_unknown", what, error: e instanceof Error ? e.name : "" }));
     return null;
   }
-  /** What pushes have uploaded of which nothing more can come is counted, and they are forgotten. */
-  private async pushesOver(vid: string): Promise<void> {
-    for (const push_id of this.use.over(Date.now(), VOLUME.leaseCapMs)) {
+  /** What pushes whose time was over at `by` have uploaded is counted, and they are forgotten.  Throws where it can't be: such a
+   *  push is kept, to be counted another time. */
+  private async pushesOver(vid: string, by = Date.now()): Promise<void> {
+    for (const push_id of this.use.over(by, VOLUME.leaseCapMs)) {
       const prefix = keys.staging(vid, push_id);
       for (let cursor: string | undefined; ; ) {
         const page = await this.bucket().list({ prefix, cursor, limit: 1000 });
-        this.arrived(push_id, prefix, page.objects);
+        this.count(push_id, prefix, page.objects);
         if (!page.truncated) break;
         cursor = page.cursor;
       }
@@ -644,29 +645,33 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   private async deleteLeft(): Promise<void> {
     const vid = this.get("vid");
     if (!vid) return;
-    await this.pushesOver(vid);
-    const ended = this.sql.exec("SELECT push_id FROM pushes WHERE MIN(expires, started + ?) + ? <= ? AND push_id NOT IN (SELECT push_id FROM push_may)", VOLUME.leaseCapMs, VOLUME.settleMs, Date.now()).toArray() as { push_id: string }[];
-    for (const { push_id } of ended) {
+    // (only those: of a younger one an upload may still come, to be counted then)
+    const by = Date.now() - VOLUME.settleMs;
+    await this.pushesOver(vid, by);
+    const ended = this.sql.exec("SELECT push_id, started FROM pushes WHERE MIN(expires, started + ?) <= ? AND push_id NOT IN (SELECT push_id FROM push_may)", VOLUME.leaseCapMs, by).toArray() as { push_id: string; started: number }[];
+    for (const { push_id, started } of ended) {
       for (let more = true; more; ) {
         const page = await this.bucket().list({ prefix: keys.staging(vid, push_id), limit: 1000 });
         if (page.objects.length) await this.bucket().delete(page.objects.map((x) => x.key));
         more = page.truncated;
       }
+      // (the sweep asks when the last one was)
+      this.set("last_push", String(Math.max(Number(started), Number(this.get("last_push") ?? 0))));
       this.endPush(push_id);
     }
   }
   /** When that is next due; Infinity: no push is left, or the volume is being deleted, with all of it. */
   private leftDue(): number {
-    if (this.get("deleting")) return Infinity;
+    // (while the sweep is only deciding, it may be kept)
+    if ((this.get("deleting") ?? "deciding") !== "deciding") return Infinity;
     const { t } = this.sql.exec("SELECT MIN(MIN(expires, started + ?)) AS t FROM pushes", VOLUME.leaseCapMs).toArray()[0] as { t: number | null };
-    return t === null ? Infinity : Math.max(Number(t) + VOLUME.settleMs, this.leftAgain);
+    return t === null ? Infinity : Math.max(Number(t) + VOLUME.settleMs, Number(this.get("left_again") ?? 0));
   }
-  /** (not before then, after it failed) */
-  private leftAgain = 0;
-  private arrived(push: string, prefix: string, objects: Iterable<R2Obj>): void {
+  private count(push: string, prefix: string, objects: Iterable<R2Obj>): void {
     const now = Date.now();
-    this.noted("sent", () => this.use.arrived(push, [...objects].map((x) => ({ name: x.key.slice(prefix.length), size: x.size, at: x.uploaded?.getTime() ?? now })), now));
+    this.use.arrived(push, [...objects].map((x) => ({ name: x.key.slice(prefix.length), size: x.size, at: x.uploaded?.getTime() ?? now })), now);
   }
+  private arrived(push: string, prefix: string, objects: Iterable<R2Obj>): void { this.noted("sent", () => this.count(push, prefix, objects)); }
   /** One question to the account's object at a time, each with all that was answered before. */
   private asking<T>(f: () => Promise<T>): Promise<T> {
     const run = this.askTail.then(f);
@@ -727,6 +732,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       // (it is there before it is asked for, so that all that is told of this volume meanwhile holds it)
       const id = randomId(), now = Date.now();
       this.sql.exec("INSERT INTO pushes (push_id, device, base_generation, started, expires) VALUES (?, ?, ?, ?, ?)", id, device, a.base_generation, now, now + VOLUME.leaseMs);
+      // (a set an ended push began is free again; its row stays till what it uploaded is deleted)
+      this.sql.exec("DELETE FROM push_sets WHERE push_id NOT IN (SELECT push_id FROM pushes WHERE expires >= ?)", now);
       this.volumeAlarm();
       const answer = await this.known("push", async () => {
         // (its pushes from before are mostly given up, and ask again if not)
@@ -1110,10 +1117,10 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (this.isRegistry()) return this.registryAlarm();
     for (const ws of this.feedOpen()) if (pastEnd(this.feedOf(ws).until)) this.feedEnd(ws, SESSION_CHECK_DUE, "connect again");
     if (this.leftDue() <= Date.now()) {
-      // (one set before the work, so a run that is cut off is still followed by another)
-      this.leftAgain = Date.now() + VOLUME.retryMs;
+      // (not before then, if it fails. Set before the work, so a run that is cut off is still followed by another)
+      this.set("left_again", String(Date.now() + VOLUME.retryMs));
       this.volumeAlarm();
-      try { await this.deleteLeft(); this.leftAgain = 0; } catch (e) { console.log(JSON.stringify({ code: "cloud_uploads_left", error: e instanceof Error ? e.name : "" })); }
+      try { await this.deleteLeft(); this.set("left_again", "0"); } catch (e) { console.log(JSON.stringify({ code: "cloud_uploads_left", error: e instanceof Error ? e.name : "" })); }
     }
     this.volumeAlarm();
   }
@@ -1229,8 +1236,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       const now = Date.now() + this.ahead;
       // (the row's age too: its create may not have reached this object yet)
       if (now - Math.max(a.created_ms, owner ? Number(this.get("created")) : 0) < VOLUME.sweepAgeMs) return kept("young");
-      const last = this.sql.exec("SELECT MAX(started) AS t FROM pushes").toArray()[0] as { t: number | null };
-      if (last.t !== null && now - Number(last.t) < VOLUME.sweepPushMs) return kept("push");
+      const { t } = this.sql.exec("SELECT MAX(started) AS t FROM pushes").toArray()[0] as { t: number | null };
+      if (now - Math.max(Number(t ?? 0), Number(this.get("last_push") ?? 0)) < VOLUME.sweepPushMs) return kept("push");
       const never = await this.neverCommitted(a.vid).catch(() => "unreadable" as const);
       if (never !== true) return kept(never);
       if (await this.staged(a.vid)) return kept("staged");

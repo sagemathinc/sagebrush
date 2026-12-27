@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { buildEntry, startCloud } from "./test-harness.mjs";
 
 const { CloudClient } = await import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/cloud-client.ts")));
-const account = (n) => `c1c1c1c1-0004-4c1c-8c1c-c1c1c1c1d1${n}`, [A, B, C, D, E, F, G, H] = [11, 12, 13, 14, 15, 16, 17, 18].map(account);
+const account = (n) => `c1c1c1c1-0004-4c1c-8c1c-c1c1c1c1d1${n}`, [A, B, C, D, E, F, G, H, I, J, K] = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map(account);
 let count = 0, failures = 0, made = 0;
 function ok(cond, what) {
   count++;
@@ -17,7 +17,7 @@ function ok(cond, what) {
 const sha = (b) => createHash("sha256").update(b).digest("hex"), b64 = (s) => Buffer.from(s).toString("base64");
 const refused = (p) => p.then(() => null, (e) => e), MIN = 60_000, HOUR = 60 * MIN, DAY = 150_000;
 const object = (n) => { const b = Buffer.alloc(n, 7); b.write(`object ${++made} `); return new Uint8Array(b); };
-const h = await startCloud({ accounts: [A, B, C, D, E, F, G, H], cloud: true, bindings: { CLOUD_BYTES_A_DAY: String(DAY) } });
+const h = await startCloud({ accounts: [A, B, C, D, E, F, G, H, I, J, K], cloud: true, bindings: { CLOUD_BYTES_A_DAY: String(DAY) } });
 try {
   const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync"), objects = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync");
   const browser = async (a) => {
@@ -125,6 +125,50 @@ try {
     ok(full?.what === "day" && full.used === 93_000, "what was deleted had been sent all the same: " + JSON.stringify(full));
   }
 
+  // ---- a slow upload, whose push's lease is over: another push's end doesn't count it too early
+  {
+    const v = await start(I), old = await v.c.push(v.vid, 0, { bytes: 100 }), slow = await v.c.push(v.vid, 0, { bytes: 90_000 }), big = object(90_000);
+    await v.vol.testLeaseUntil({ push_id: slow.push_id, expires: Date.now() - MIN });
+    await v.ends(old.push_id, HOUR + MIN);
+    await bucket.put(`up/${v.vid}/${slow.push_id}/${sha(big)}`, big);
+    await v.ends(slow.push_id, HOUR + MIN);
+    const full = (await refused(v.c.push(v.vid, 0, { bytes: 70_000 })))?.full;
+    ok(!(await v.left(slow.push_id)).length && full?.what === "day" && full.used === 90_000, "an upload that arrives after its lease, and after another push's end: counted before it is deleted: " + JSON.stringify(full));
+  }
+
+  // ---- what can't be counted stays
+  {
+    const v = await start(J), a = object(8000), p = await v.c.push(v.vid, 0, { bytes: 8000 });
+    await v.up(p.push_id, v.c, a);
+    await v.vol.testFailCount();
+    const next = await v.ends(p.push_id, 2 * HOUR);
+    ok((await v.left(p.push_id)).length === 1 && next > 59 * MIN && next <= HOUR, "counting failed: what it uploaded stays, to be tried again in an hour: " + next);
+    await v.vol.testSet({ k: "left_again", v: "0" });
+    await v.vol.testAlarm();
+    const full = (await refused(v.c.push(v.vid, 0, { bytes: DAY })))?.full;
+    ok(!(await v.left(p.push_id)).length && full?.used === 8000, "…then counted, and deleted: " + JSON.stringify(full));
+  }
+
+  // ---- a locator's set, begun by a push that ended: free for the next one at once
+  {
+    const v = await start(K), own = { owner: "acct-left", device: "dev" }, vid = "k".repeat(26), vol = objects.get(objects.idFromName("vol:" + vid)), object = "set-" + "a".repeat(32), shard = Buffer.from("a shard"), shards = [{ shard: "00", sha256: sha(shard) }];
+    await vol.create({ ...own, vid, sealed_meta: "m", config: b64("config"), key_commitment: "kc", key: b64("key") });
+    const send = async () => {
+      const { push_id } = (await vol.push({ ...own, base_generation: 0 })).ok;
+      await bucket.put(`up/${vid}/${push_id}/${sha(shard)}`, shard, { sha256: sha(shard) });
+      return { push_id, go: () => vol.locatorShards({ ...own, push_id, object, shards }) };
+    };
+    const one = await send();
+    await vol.testFailCopy();
+    ok((await one.go()).error?.status === 503, "a set's first shard isn't stored: the bucket failed");
+    const during = await send();
+    ok((await during.go()).error?.status === 409, "…while that push lives, the set is its own");
+    await vol.testLeaseUntil({ push_id: one.push_id, expires: Date.now() - MIN });
+    const r = await (await send()).go();
+    ok(r.ok?.stored === 1, "…its lease over, the next push may write it: " + JSON.stringify(r));
+    ok((await bucket.list({ prefix: `up/${vid}/${one.push_id}/` })).objects.length === 1 && v.vid, "…and what it had uploaded waits for its hour all the same");
+  }
+
   // ---- many, and a bucket that fails
   {
     const v = await start(G), p = await v.c.push(v.vid, 0, { bytes: 5000 }), names = Array.from({ length: 1100 }, (_, i) => sha("n" + i));
@@ -133,7 +177,14 @@ try {
     const next = await v.ends(p.push_id, 2 * HOUR);
     ok((await v.left(p.push_id)).length === 1100 && next > 59 * MIN && next <= HOUR, "the bucket failed: nothing is forgotten, and it is tried again in an hour: " + next);
     await v.vol.testRestart().catch(() => {});
-    const after = await objects.get(objects.idFromName("vol:" + v.vid)).testAlarm();
+    const again = objects.get(objects.idFromName("vol:" + v.vid));
+    await v.c.push(v.vid, 0, { bytes: 10 });
+    await new Promise((r) => setTimeout(r, 1500));
+    const still = (await again.testAlarmAt()) - Date.now();
+    ok((await v.left(p.push_id)).length === 1100 && still > 58 * MIN && still <= HOUR, "…also after a restart, and with another push begun: " + still);
+    await again.testSet({ k: "left_again", v: "0" });
+    for (const { push_id } of await again.testPushes()) await again.testLeaseUntil({ push_id, expires: Date.now() - 2 * HOUR });
+    const after = await again.testAlarm();
     ok(!(await v.left(p.push_id)).length && after === null, "…and then all 1,100 are deleted, and no alarm is left: " + after);
   }
 
@@ -144,6 +195,9 @@ try {
     await v.vol.testSet({ k: "deleting", v: "1" });
     await v.ends(p.push_id, 2 * HOUR);
     ok((await v.left(p.push_id)).length === 1, "a volume that is being deleted: its own delete sees to all of it");
+    await v.vol.testSet({ k: "deleting", v: "deciding" });
+    const next = await v.ends(p.push_id, 30 * MIN);
+    ok(next > 29 * MIN && next <= 30 * MIN, "one that the sweep only looks at, and may keep: its alarm stays: " + next);
   }
 } finally {
   await h.stop();

@@ -227,10 +227,13 @@ export class SyncVolume extends Volume {
   // (the next put whose key ends with \`suffix\` throws, as a transient bucket failure; or its bytes are altered in
   // transit, its options (a checksum) kept)
   async testFailPut(a) { this.failPut = a.suffix; }
+  async testPushes() { return this.ctx.storage.sql.exec("SELECT push_id FROM pushes").toArray(); }
   /** (a word of its own changed) */
   async testSet(a) { this.set(a.k, a.v); }
   /** (the next delete throws) */
   async testFailDelete() { this.failDelete = true; }
+  /** (the next count of what a push uploaded throws) */
+  async testFailCount() { const { use } = this, { arrived } = use; use.arrived = () => { use.arrived = arrived; throw new Error("count failed"); }; }
   /** (the next PUT of that key lands, and its answer is lost) */
   async testLosePut(a) { this.losePut = a.suffix; }
   /** (the next volume's row can't be written) */
