@@ -518,7 +518,16 @@ class RealDoubleElement(float):
             return ComplexDoubleElement._of(_cdiv(z, cmath.log(b)))
         if x == 0:
             return RealDoubleElement(float("-inf"))
-        return RealDoubleElement(math.log(x) if base is None else math.log(x) / math.log(float(base)))
+        if base is None:
+            return RealDoubleElement(math.log(x))
+        b = float(base)
+        if not b > 0 or x != x:
+            return RealDoubleElement(math.nan)  # (GSL's log is NaN there)
+        if b == 1:
+            return RealDoubleElement(math.nan if x == 1 else math.inf if x > 1 else -math.inf)
+        if math.isinf(x) and math.isinf(b):
+            return RealDoubleElement(math.nan)
+        return RealDoubleElement(math.log(x) / math.log(b))
 
     def sin(self):
         """The sine.
@@ -1036,6 +1045,9 @@ class ComplexDoubleElement:
             return None
         if _parents._is_a(o, _parents._OF_POLYNOMIALS):
             # (a constant one converts, but the operation is in its ring over CDF)
+            return None
+        if type(o).__name__ == "RealIntervalElement":
+            # (no coercion between CDF and an interval field, as Sage: complex() takes the midpoint)
             return None
         try:
             return complex(o)

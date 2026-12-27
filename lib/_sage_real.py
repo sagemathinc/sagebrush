@@ -5000,6 +5000,9 @@ class ComplexNumberMP:
         if _is_a(o, _OF_POLYNOMIALS):
             # (a constant one converts, but the operation is in its ring over ComplexField(p))
             return None
+        if isinstance(o, RealIntervalElement):
+            # (no coercion between ComplexField(p) and an interval field, as Sage: the conversion takes the midpoint)
+            return None
         try:
             return self._C(o)
         except (TypeError, ValueError):
