@@ -142,6 +142,8 @@ try {
   await press(chip("#log .marker", "codex-1")); await until(on("/.bell/codex-1"), 5000).catch(notYet);
   await press(row("proj/")); await press(row("fit.py"));
   ok("HL-tree", await seen(on("/proj/fit.py")) && (await count("fit.py")) === 1, "and opened from the Files tree: that tab again", await tabs());
+  const copies = `[...document.querySelectorAll("#artifacts .pane-host")].find((h) => !h.hidden)?.querySelector(".place-copy")?.title`;
+  ok("HL-copy", await seen(`${copies} === "lab-box:~/proj/fit.py"`), "its Copy address has the file under the home folder", await ev(copies));
   ok("HL-one-address", (await seen(`[...new Set([...document.querySelectorAll("#log .sb-chip")].filter((c) => c.querySelector(".chip-name").textContent === "fit.py").map((c) => c.querySelector(".chip-dir").textContent))].join() === "~/proj" && ![...document.querySelectorAll("#log .sb-chip")].some((c) => c.dataset.addr.includes("sb-agents-host"))`)), "both chips say the same folder, and copy the same address", await ev(`[...document.querySelectorAll("#log .sb-chip")].map((c) => c.innerText)`));
 
   // ---- the home folder is a link: a file by its real path
