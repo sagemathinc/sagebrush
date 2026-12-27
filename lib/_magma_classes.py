@@ -485,12 +485,13 @@ def _other_classes(G):
         what = "of degree more than %d with several generators" % _CHAIN_DEGREE
     if what:
         raise MagmaError("ConjugacyClasses of a cyclic group %s is not supported yet" % what, "'ConjugacyClasses'")
-    # (admitted before any class is made: a tuple and a permutation of n points each)
-    allow, each = _m._COLLECT_MAX * _m._COLLECT_COST, _CLASS_BYTES + 8 * n
+    # (admitted before any class is made: measured in a Node heap, a class of n points keeps about 10 n + 3200
+    # bytes, and as much again is in use while they are made)
+    allow, each = _m._COLLECT_MAX * _m._COLLECT_COST, 2 * _CLASS_BYTES + 24 * n
     if m * each > allow:
-        raise _classes_refusal(n, m, allow, "a cyclic group of degree %d" % n, each)
+        raise _classes_refusal(n, m, allow, "a cyclic group of order %d" % m, each)
     if m * each >= _m._HEAP_CHECK_BYTES:
-        _m._heap_admit(m * each, "A list of %d conjugacy classes" % m)
+        _m._heap_admit(m * each, "A list of %d conjugacy classes of a cyclic group of order %d" % (m, m))
     if len(exps) == 1:
         elements = exps  # (its powers)
     else:
