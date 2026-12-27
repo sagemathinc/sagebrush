@@ -110,13 +110,20 @@ fn machine_availability_refuses_when_others_use_the_machine() {
     // C r13 section 3: the process share fits, but external usage leaves
     // too little available (fake /proc/meminfo)
     let _g = fresh(total_for_usable(64 << 30));
-    let avail = 300 << 20; // reserve(300 MiB) = 256 MiB + 30 MiB: room 14 MiB
+    let avail = 600 << 20; // reserve(600 MiB) = 256 MiB + 60 MiB: room 284 MiB
     hooks::set_fake_usage(Some((1 << 20, Some(avail))));
     let room = avail - reserve_for(avail);
     assert!(reserve("fits", room).is_ok());
     match reserve("over", room + 1) {
         Err(EngineError::Memory(r)) => assert_eq!(r.available, Some(room)),
         _ => panic!("availability must refuse"),
+    }
+    // little left: a quarter of it, whatever the reserve
+    for (avail, room) in [(300u64 << 20, 75u64 << 20), (40 << 20, 10 << 20), (0, 0)] {
+        hooks::set_fake_usage(Some((1 << 20, Some(avail))));
+        assert_eq!(room_for(avail), room);
+        assert!(reserve("fits", room).is_ok());
+        assert!(matches!(reserve("over", room + 1), Err(EngineError::Memory(r)) if r.available == Some(room)));
     }
 }
 
@@ -367,11 +374,11 @@ fn fixture(dir: &std::path::Path, name: &str, text: &str) -> String {
 }
 
 /// A cgroup row's figure in the cgroup tests (about 16.5 GB: the engine's
-/// share of it, E / phi, about 1.57 GB, is far above this test process's own
+/// share of it, E / phi, about 1.56 GB, is far above this test process's own
 /// anonymous memory), and the scale that makes their usage figures, written
-/// as small numbers, cgroup-sized: 1000000 scaled is 100 MB below the
-/// figure (no room past D0's reserve), 50000 scaled about 820 MB.
-const CG_FIGURE: u64 = 16_484_000_000;
+/// as small numbers, cgroup-sized: 1000000 scaled is the figure
+/// itself (no room), 50000 scaled about 820 MB.
+const CG_FIGURE: u64 = 16_384_000_000;
 const CG_SCALE: u64 = 16384;
 
 /// The text with each number scaled by CG_SCALE.
@@ -466,7 +473,7 @@ fn any_number_of_rows_is_measured_no_cutoff() {
         drop(r);
     }
     std::fs::write(d.join("g42"), cg("1000000\n")).unwrap();
-    // (by its room: 100 MB left under its figure, below D0's reserve)
+    // (by its room: nothing left under its figure)
     assert!(matches!(reserve("x", 1024), Err(EngineError::Memory(r)) if r.measured && r.available == Some(0)), "the 43rd row refuses");
     std::fs::remove_dir_all(&d).unwrap();
 }
@@ -1011,9 +1018,9 @@ fn a_cgroup_rows_inactive_file_pages_are_not_live() {
     assert!(case("cache-v2", "memory.current", Some(v2)), "page cache is not live use");
     let v1 = "cache 991000\nrss 9000\ninactive_file 0\ntotal_cache 991000\ntotal_rss 9000\ntotal_inactive_file 990000\n";
     assert!(case("cache-v1", "memory.usage_in_bytes", Some(v1)), "v1: total_inactive_file");
-    let shmem = "anon 9000\nfile 991000\nshmem 990000\nactive_anon 999000\ninactive_anon 0\nactive_file 0\ninactive_file 1000\n";
+    let shmem = "anon 9000\nfile 991000\nshmem 990000\nactive_anon 999000\ninactive_anon 0\nactive_file 1000\ninactive_file 0\n";
     assert!(!case("shmem", "memory.current", Some(shmem)), "tmpfs pages stay counted");
-    let anon = "anon 990000\nfile 10000\nshmem 0\nactive_anon 990000\nactive_file 0\ninactive_file 10000\n";
+    let anon = "anon 990000\nfile 10000\nshmem 0\nactive_anon 990000\nactive_file 10000\ninactive_file 0\n";
     assert!(!case("anon", "memory.current", Some(anon)), "anonymous memory stays counted");
     assert!(!case("no-stat", "memory.current", None), "no memory.stat: the full usage");
     assert!(!case("bad-stat", "memory.current", Some("inactive_file lots\n")), "no number: the full usage");
@@ -1030,8 +1037,8 @@ fn a_cgroup_rows_working_set_is_room_not_the_engines_share() {
     // inactive_file) was 1.92 GB, the engine's own process about 130 MB of
     // anonymous memory; every engine call was refused, the working set
     // standing as the engine's live against E / phi = 1.545 GB.  The
-    // working set is the row's room now: admitted.  A cgroup with 100 MB
-    // left refuses by its room, and the reading is this process's own
+    // working set is the row's room now: admitted.  A full cgroup
+    // refuses by its room, and the reading is this process's own
     // anonymous memory and the figure less the working set.
     let _g = fresh(total_for_usable(1000));
     hooks::set_fake_usage(None);
@@ -1050,7 +1057,7 @@ fn a_cgroup_rows_working_set_is_room_not_the_engines_share() {
     let r = reserve("a JSON request's parsed form", 1517).expect("others' 1.92 GB is not the engine's live");
     drop(r);
     // a full cgroup refuses, by its room
-    std::fs::write(&usage, format!("{}\n", figure - 100_000_000 + 7_581_000_000)).unwrap();
+    std::fs::write(&usage, format!("{}\n", figure + 7_581_000_000)).unwrap();
     match reserve("x", 1024) {
         Err(EngineError::Memory(r)) => {
             assert!(r.measured && r.available == Some(0), "{:?}", r);
@@ -1059,6 +1066,88 @@ fn a_cgroup_rows_working_set_is_room_not_the_engines_share() {
         other => panic!("a full cgroup must refuse: {:?}", other.map(|_| ())),
     }
     std::fs::remove_dir_all(&d).unwrap();
+}
+
+#[test]
+fn a_sessions_own_memory_is_in_the_room_not_in_the_engines_share() {
+    // #25443: under a 3 GB limit a fresh session's 356 MB, read as the
+    // engine's live, was more than the whole share (3 GB x 2/21 = 293 MB),
+    // and a 1.5 kB request was refused with 2.6 GB free.  So was one under a
+    // larger limit once the person's own objects had grown.
+    const MB: u64 = 1_000_000;
+    let _g = fresh(3000 * MB);
+    let calls = |limit: u64, own: u64| {
+        hooks::set_fake_rows(Some(vec![(limit * MB, own * MB, Some((limit - own) * MB))]));
+        reserve("a JSON request's parsed form", 1517)
+    };
+    for limit in [1000, 2000, 3000, 4000, 8000, 16000] {
+        assert!(calls(limit, 356).is_ok(), "a fresh session of 356 MB under {limit} MB");
+        assert!(calls(limit, limit / 2).is_ok(), "a session holding half of {limit} MB");
+    }
+    // the room still refuses what does not fit in it: 1000 MB left, less its reserve
+    let room = 1000 * MB - reserve_for(1000 * MB);
+    let at = |x: u64| {
+        hooks::set_fake_rows(Some(vec![(16000 * MB, 15000 * MB, Some(1000 * MB))]));
+        reserve("x", x)
+    };
+    assert!(at(room).is_ok());
+    assert!(matches!(at(room + 1), Err(EngineError::Memory(r)) if r.available == Some(room) && r.live == 0));
+    // and what the engine itself holds still counts, long-lived or reserved
+    let held = at(200 * MB).unwrap().register_resident();
+    hooks::set_fake_rows(Some(vec![(3000 * MB, 500 * MB, Some(2500 * MB))]));
+    let usable = 3000 * MB / SHARE_DEN * FRAG_DEN / FRAG_NUM;
+    let r = reserve("y", 50 * MB).unwrap();
+    assert!(matches!(reserve("z", usable - 250 * MB + 1), Err(EngineError::Memory(r)) if (r.live, r.outstanding, r.available) == (200 * MB, 50 * MB, None)));
+    assert!(reserve("z", usable - 250 * MB).is_ok());
+    drop((r, held));
+}
+
+#[test]
+fn a_grown_calls_allocated_bytes_count_in_the_share_and_once_in_the_room() {
+    const MB: u64 = 1_000_000;
+    let _g = fresh(3000 * MB);
+    let usable = 3000 * MB / SHARE_DEN * FRAG_DEN / FRAG_NUM;
+    // 200 MB allocated, 2500 MB left: the rest of the share, not one byte more
+    hooks::set_fake_rows(Some(vec![(3000 * MB, 500 * MB, Some(2500 * MB))]));
+    assert!(matches!(reserve_beside("g", usable - 200 * MB + 1, 200 * MB), Err(EngineError::Memory(r)) if (r.live, r.available) == (200 * MB, None)));
+    assert_eq!((resident_bytes(), outstanding_bytes()), (0, 0), "a refusal registers nothing");
+    let (r, held) = reserve_beside("g", usable - 200 * MB, 200 * MB).unwrap();
+    assert_eq!((held.amount(), resident_bytes(), outstanding_bytes()), (200 * MB, 200 * MB, usable - 200 * MB));
+    drop((r, held));
+    assert_eq!((resident_bytes(), outstanding_bytes()), (0, 0));
+    // the room, measured with the 200 MB allocated, holds all of itself
+    let room = room_for(400 * MB);
+    hooks::set_fake_rows(Some(vec![(30000 * MB, 29600 * MB, Some(400 * MB))]));
+    assert!(reserve_beside("g", room, 200 * MB).is_ok());
+    assert!(matches!(reserve_beside("g", room + 1, 200 * MB), Err(EngineError::Memory(r)) if r.available == Some(room)));
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_process_limits_use_is_its_room() {
+    // the same for RLIMIT_AS and RLIMIT_DATA (ulimit -v, -d): this process's
+    // VmSize and VmData against the limit, not against the engine's share
+    let _g = fresh(1 << 30);
+    hooks::set_fake_usage(None);
+    for kind in [MeasureKind::AddressSpace, MeasureKind::DataSegment] {
+        let set = |figure: u64| {
+            let t = Some(Total { bytes: figure, status: TotalStatus::Observed, joint: true, uncertified: false });
+            set_total_and_measure(t, &[Row { kind: kind.clone(), figure }]);
+            assert!(certified());
+            let mut seen = Vec::new();
+            assert!(state().measure.read_each(|r| seen.push(r)));
+            assert_eq!(seen[0].available, Some(figure.saturating_sub(seen[0].usage)));
+            seen[0].usage
+        };
+        let used = set(1 << 40);
+        assert!(used > 0);
+        // (1 GiB left, whatever part of the limit is used)
+        set(used + (1 << 30));
+        assert!(reserve("a JSON request's parsed form", 1517).is_ok(), "{kind:?}");
+        // under what is in use: no room
+        set(used / 2);
+        assert!(matches!(reserve("x", 1024), Err(EngineError::Memory(r)) if r.available == Some(0)), "{kind:?}");
+    }
 }
 
 #[test]
