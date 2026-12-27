@@ -278,6 +278,13 @@ for (const dies of ["took", "wrote"]) {
   ok(r.ok && r.paired === "new" && r.device.letInBy === a.key, "the new browser shows it to the host, the first one closed: in", r);
   await met(b, h); await a.sync();
   ok(A.list().vouchers.length === 0, "used: it's gone from the record", A.list().vouchers);
+  { // a host from before browsers said who they are, updated since: signing for another early is of no use there
+    const A = account(), a = A.browser("a"), h = real(), ch = randomBytes(32); await a.sync(); pair(a, h);
+    h.sessions.hello(b64u(ch), { kind: "browser", name: "a", code: h.sessions.newCode().code }); a.on(() => a.hosts.accepted(h.id, true)); await a.sync();
+    const b = A.browser("b", { by: a }); await a.on(() => a.hosts.approved(b.id)); a.hosts.stop(); await b.sync();
+    const early = await enter(b, h), one = await enter(a, h, { ch }), then = await enter(b, h);
+    ok(A.list().vouchers.length === 1 && early.reason === "voucher" && one.ok && then.ok, "a host that never heard who the first browser is takes its word for no other, till it has been there itself", [early, one, then]);
+  }
   // a host only b is paired with
   pair(b, h2); await b.sync(); await met(b, h2, { code: true }); await a.sync();
   ok(!(await enter(a, h2)).ok === false || A.list().vouchers.some((v) => v.host === h2.id && v.to === a.id && v.by === b.id), "a host paired in the second: it says it doesn't know the first, which is signed for by itself", A.list().vouchers);
