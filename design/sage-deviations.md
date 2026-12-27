@@ -614,6 +614,21 @@ and `sum([])/2` is the rational number 0.
 
 Pinned by `test/sage-deviations.test.ts`.
 
+## Python ints and Integers under CPython
+
+In the browser and in the JavaScript command line an integer has one type. The Python package has two, as Sage, and what is
+an `Integer` in Sage 10.10 is one for the user, so that `K.degree()/2` is a rational number and no float. What differs:
+
+| Values | Sage 10.10 | Python package |
+| --- | --- | --- |
+| Norm, trace and list of a number field element, the norm of an ideal | `Rational` | `Integer` if the value is integral, as in the browser. Quotients are the same. |
+| The exponents of `factor(n)` for large n | `int` | `Integer` |
+| `AA(0).sign()` | `Integer` (`int` for other numbers) | `int` |
+| The rank and nullity of a graph's adjacency matrix | `Integer` (`int` for `matrix(ZZ, 2, 2, 1)`) | `int` |
+| The rank of a Cartan type read from a string, as `'B3'` | `int` | `Integer`, as for `['B', 3]` in both |
+
+Pinned by `engine/py/test_integers.py` and `sage-tests/test_integer_types.sage`.
+
 ## Membership in a ring depends on the value alone
 
 In Sage 10.10 `x in R` converts `x` and compares, so the answer can depend on how a number was written, and the
