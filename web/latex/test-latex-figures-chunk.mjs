@@ -21,6 +21,8 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { algorithmPlugins } from "./algorithm-build.mjs";
 import { declaresBoxes, declaresExam, Engine } from "./engine/pipeline.mjs";
 import { itemKey, WRAPPER_VERSION } from "./engine/sagetex.mjs";
+import { installSageShow } from "./engine/render.mjs";
+installSageShow(await import("./engine/sageshow.mjs"));
 
 const results = [];
 const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) console.log("FAIL", name, JSON.stringify(detail)?.slice(0, 800)); };
@@ -197,6 +199,13 @@ try {
     check("tables-declared", declared.length === 2 && declared.every((r) => r.ok && /<table class="tabular"/.test(html(r)) && !probs(r).length), declared.map(probs));
     const py = await ask({ text: pyDoc, sage: { wrapper: WRAPPER_VERSION, saved: saved(pyDoc, ["\\begin{tabular}{l}RESULT\\end{tabular}"]) } });
     check("tables-pythontex", py?.ok && /<td class="al-l">RESULT<\/td>/.test(html(py)) && !probs(py).length, { problems: probs(py), h: html(py).slice(0, 300) });
+    // (a code item, and natbib's settings, that the text doesn't show: their chunks come after the first look, and the
+    //  document is read again with them, the item's code and the setting as if they had been there)
+    const cs = (n) => "\\csname " + n + "\\endcsname";
+    const lateItem = await ask({ text: doc("A " + cs("sage") + "{1+1} B") });
+    check("late-code-item", lateItem?.ok && lateItem.check?.sage?.length === 1 && lateItem.check.sage[0].err == null && !probs(lateItem).length, { sage: lateItem?.check?.sage, problems: probs(lateItem), h: html(lateItem).slice(0, 300) });
+    const nat = await ask({ text: doc("X \\citep{k}. \\begin{thebibliography}{9}\\bibitem[Ann(2001)]{k} Ann.\\end{thebibliography}", cs("usepackage") + "{natbib}" + cs("setcitestyle") + "{numbers,round}") });
+    check("late-natbib-setting", nat?.ok && html(nat).replace(/<[^>]*>/g, "").includes("X (1).") && !probs(nat).length, { problems: probs(nat), h: html(nat).slice(0, 300) });
     // (a table in an \\input, which the text doesn't declare: its \\cite has its entry in the .bbl made from the .bib, and an
     //  overlay command in a cell asks for beamer's chunk, in the first response)
     const known = [["/p/main.bbl", { absent: true }], ["/p/refs.bib", { text: "@book{knuth, author={Donald Knuth}, title={The Book}, publisher={AW}, year=1984}\n@book{other, author={Ann Other}, title={Uncited}, publisher={AW}, year=1990}\n" }], ["/p/tab.tex", { text: "\\begin{tabular}{l}See \\cite{knuth} \\only<1>{OVER}\\end{tabular}\n" }]];
