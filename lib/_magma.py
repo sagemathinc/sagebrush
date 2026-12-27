@@ -9970,6 +9970,8 @@ for _c in _CATEGORIES:
 def _type_name(x):
     if _is_err(x):
         return "Err"
+    if isinstance(x, (_Cell, _CellCall)):
+        return "UserProgram"  # (a name declared by forward)
     if isinstance(x, (_MSeries, _MSeriesRing, _MComplex, _MComplexField)):
         return x.category
     if isinstance(x, MModSym):
@@ -13312,7 +13314,7 @@ def Sqrt(x):
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
-    "SetVerbose GetVerbose IsVerbose "
+    "SetVerbose GetVerbose IsVerbose Random "
     "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo "
@@ -15885,12 +15887,24 @@ def Random(s, b=None):
     if _SEEDED:
         raise MagmaError("Random after SetSeed or GetSeed is not supported yet: Sagebrush can't reproduce Magma's random numbers", "'Random'")
     if b is None:
+        if _int(s):
+            # (Random(n): an integer from 0 to n)
+            if s < 0:
+                raise MagmaError("Argument 1 (%d) should be >= 0" % s, "'Random'", True, _call_pos("Random"))
+            return random.randint(0, s)
+        if s is _ZZ or s is _QQ or isinstance(s, (bool, _Fraction, MReal, str)):
+            raise _bad_types("Random", (s,), _call_pos("Random"))
         return _random_elt(s, random)
+    if s is _ZZ and _int(b):
+        # (Random(Integers(), n): from -n to n)
+        if b < 0:
+            raise MagmaError("Random(Integers(), n) with n < 0 is not supported yet", "'Random'")
+        return random.randint(-b, b)
     # Random(a, b): an integer in [a, b]
     if not all(isinstance(v, int) and not isinstance(v, bool) for v in (s, b)):
         raise MagmaError("Bad argument types\nArgument types given: %s, %s" % (_type_of(s), _type_of(b)), "'Random'")
     if s > b:
-        raise MagmaError("Random(a, b) with a > b is not supported yet", "'Random'")
+        raise MagmaError("Argument 2 (%d) should be >= argument 1 (%d)" % (b, s), "'Random'", True, _call_pos("Random"))
     return random.randint(s, b)
 
 

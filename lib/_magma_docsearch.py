@@ -177,7 +177,7 @@ TABLE = {
     "Set": (["sequences and sets"], "The set of the elements of a sequence or other collection."),
     "Eltseq": (["sequences and sets", "polynomials"], "The sequence of an object's coefficients or elements."),
     "Universe": (["sequences and sets"], "The structure containing the elements of a set or sequence."),
-    "Random": (["sequences and sets"], "A random element of a set, sequence or structure."),
+    "Random": (["sequences and sets"], "A random element of a set, sequence or structure; Random(n): an integer from 0 to n; Random(a, b): one from a to b."),
     # records
     "Names": (["records"], "The field names of a record format or a record."),
     "Format": (["records"], "The format of a record."),
