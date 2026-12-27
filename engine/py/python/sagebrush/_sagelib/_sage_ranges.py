@@ -420,29 +420,12 @@ def _allowance(tolerance, q):
     if kind == "RealNumberMP":
         return _binary(tolerance)
     t, x = float(tolerance), None if type(tolerance) is float else _binary(tolerance)
-    if t < 0:                                           # (see _place: rounded once, after the subtraction)
-        return x if x is not None else _Fraction(*t.as_integer_ratio())
     return x if _m.isinf(t) or x and not t else _Fraction(repr(t)) if x is None else max(x, _Fraction(repr(t)))
 
 
-def _rounded(q, bits):
-    """The Fraction q rounded to a floating-point number of that precision, half to even."""
-    if not q:
-        return q
-    shift = bits - abs(q.numerator).bit_length() + q.denominator.bit_length()
-    if abs(q) * _Fraction(2) ** shift >= 2**bits:
-        shift -= 1
-    unit = _Fraction(2) ** shift
-    return round(q * unit) / unit
-
-
-def _place(q, tol, bits=53):
+def _place(q, tol):
     """(n, hit) for the rational q = (end - start)/step: n numbers of the range lie before the end, and hit says
-    whether number n is the end, that is, whether an integer n >= 0 lies within tol of q (the least such one).
-    With tol < 0 nothing is hit, and the numbers are those with an index below q - tol, some of them past the end; that is
-    a difference of numbers of so many bits, as Sage's: 0.9 + 0.1 is 1, and 1 isn't below it."""
-    if tol < 0:
-        return max(0, _m.ceil(_rounded(_rounded(q, bits) - _rounded(tol, bits), bits))), False
+    whether number n is the end, that is, whether an integer n >= 0 lies within tol of q (the least such one)."""
     k = _m.ceil(q - tol)
     if k <= q + tol:
         return (k, True) if k >= 0 else (0, False)
@@ -466,38 +449,31 @@ def _cancelled(q):
     return sage_all.QQ(k) if k.variables() else k
 
 
-def _bits(*numbers):
-    """The least precision among the floating-point numbers; 53 if there are none."""
-    of = [x.parent().precision() if hasattr(x, "exact_rational") else 53
-          for x in numbers if isinstance(x, float) or type(x).__name__ == "RealDoubleElement" or hasattr(x, "exact_rational")]
-    return min(of, default=53)
-
-
-def _place_symbolic(q, tol, bits):
+def _place_symbolic(q, tol):
     import sage_all
     try:
-        return _place(_ratio(sage_all.QQ(q)), tol, bits)
+        return _place(_ratio(sage_all.QQ(q)), tol)
     except (TypeError, ValueError, ArithmeticError):
         pass
     # an enclosure, until both its ends say the same.  They go on differing only if q is n - tol or n + tol in a form
     # not recognized; "within" includes that, so it is a hit.
-    at = 64
-    while at <= 4096:
+    bits = 64
+    while bits <= 4096:
         try:
-            around = sage_all.RealIntervalField(at)(q)
-            low, high = _place(_binary(around.lower()), tol, bits), _place(_binary(around.upper()), tol, bits)
+            around = sage_all.RealIntervalField(bits)(q)
+            low, high = _place(_binary(around.lower()), tol), _place(_binary(around.upper()), tol)
         except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError):
             break
         if low == high:
             return low
-        at *= 2
+        bits *= 2
     else:
         return low if low[1] else high
     try:
         x = float(q)
     except TypeError:
-        return _place_symbolic(_cancelled(q), tol, bits)
-    return _place(_binary(x), tol, bits)
+        return _place_symbolic(_cancelled(q), tol)
+    return _place(_binary(x), tol)
 
 
 def _place_algebraic(q):
@@ -531,25 +507,9 @@ def _constant(k):
     return int(sage_all.ZZ(k))
 
 
-def _begun(d, step):
-    """How many multiples of step are begun in d, both of ZZ['a,b']: the quotient of the coefficients at step's monomial,
-    rounded up: 2 multiples of 3 in 5, 2 of 2b + 1 in 3b.  None if step has more than one monomial beside a constant."""
-    if len([m for m in step.monomials() if not m.is_constant()]) > 1:
-        return None
-    lead, by, n = tuple(step.lm().exponents()[0]), int(step.lc()), 0
-    for at, c in d.dict().items():
-        at = tuple(at)
-        if at == lead:
-            n = -(-int(c) // by)
-        elif -(-int(c) // by) and all(i >= j for i, j in zip(at, lead)):
-            raise TypeError("cannot convert nonconstant polynomial")
-    return max(0, n)
-
-
 def _place_polynomial(d, step):
-    """The multiple k*step that division with remainder in the ring finds in d is counted, k an integer: k numbers, and
-    a hit if nothing remains.  In ZZ['t'] there is one number more if the coefficients at step's degree leave a remainder,
-    in ZZ['a,b'] see _begun."""
+    """d/step, by division with remainder in the ring, rounded up: so many numbers if it is an integer, else a TypeError; a
+    hit if nothing remains."""
     import sage_all
     P = d.parent()
     try:
@@ -566,16 +526,10 @@ def _place_polynomial(d, step):
         k = d // step
     except (ZeroDivisionError, NotImplementedError):
         raise TypeError("the steps of a range of these polynomials can't be counted") from None
-    many = type(d).__name__ == "MPolynomial" and P.base_ring() is sage_all.ZZ
     if k * step == d:
         n = _constant(k)
         return (n, True) if n >= 0 else (0, False)
-    if many and (n := _begun(d, step)) is not None:
-        return n, False
-    n = _constant(k)
-    if n > 0 and type(d).__name__ == "Polynomial" and P.base_ring() is sage_all.ZZ:
-        n += d[step.degree()] % step.leading_coefficient() != 0
-    return max(0, n), False
+    return max(0, _constant(-(-d // step))), False
 
 
 def _place_fraction(q):
@@ -588,6 +542,22 @@ def _place_fraction(q):
     except (ValueError, ArithmeticError, NotImplementedError):
         raise TypeError("the number of steps isn't an integer") from None
     return (n, True) if n >= 0 else (0, False)
+
+
+def _place_below(q, tolerance):
+    """_place for a tolerance < 0: nothing is hit, and the numbers are those with an index below q - tolerance, some of
+    them past the end.  As in Sage that difference is rounded as its field rounds, a symbolic one to a double: 0.9 + 0.1
+    is 1, and 1 isn't below it."""
+    try:
+        d = q - tolerance
+    except NotImplementedError:                         # (a field that rounds up and a symbolic tolerance)
+        d = float(q) - float(tolerance)
+    if type(d).__name__ == "Expression":
+        try:
+            d = float(d)
+        except TypeError:
+            d = float(_cancelled(q) - tolerance)
+    return max(0, _m.ceil(_binary(d))), False
 
 
 def _place_of(q, tolerance):
@@ -608,16 +578,16 @@ def _place_of(q, tolerance):
         if i != 0 or r - r != 0:
             raise TypeError("a range in the complex numbers needs a real number of steps")
         return _place_of(r, tolerance)
-    if isinstance(q, float) or kind == "RealDoubleElement" or hasattr(q, "exact_rational"):
-        return _place(_binary(q), _allowance(tolerance, q), _bits(q, tolerance))
-    if kind == "Expression":
-        return _place_symbolic(q, _allowance(tolerance, q), _bits(tolerance))
+    if isinstance(q, float) or kind in ("RealDoubleElement", "Expression") or hasattr(q, "exact_rational"):
+        tol = _allowance(tolerance, q)
+        if tol < 0:
+            return _place_below(q, tolerance)
+        return _place_symbolic(q, tol) if kind == "Expression" else _place(_binary(q), tol)
     if kind in ("AlgebraicReal", "AlgebraicNumber") or kind.startswith("NumberField") or "OrderElement" in kind:
         return _place_algebraic(q)
     if kind in ("FractionFieldElement", "MFraction"):
         return _place_fraction(q)
-    q = float(q)
-    return _place(_binary(q), _allowance(tolerance, q))
+    return _place_of(float(q), tolerance)
 
 
 def _quotient(d, step):

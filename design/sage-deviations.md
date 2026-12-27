@@ -1143,10 +1143,9 @@ it. The count is exact, also where the end is as far past a number as the tolera
 | `ellipsis_range(1.0, Ellipsis, 3, 'x')` | `[1.00000000000000, 2.00000000000000, 3, 'x']` | `[1.00000000000000, 2.00000000000000, 3.00000000000000, 'x']` |
 | `ellipsis_range(QQbar(1/2), Ellipsis, 3)` | `ValueError` | `[1/2, 3/2, 5/2]` |
 | `ellipsis_range(1, Ellipsis, None)` | `[0, 1]` | `TypeError` |
-| `srange(0, 5, 3, universe=ZZ['a,b'])` | `[0]` | `[0, 3]` |
 | `[0*v, v..2*v]` for `v = vector(GF(3), [1, 0])` | `[(0, 0), (1, 0)]` | `[(0, 0), (1, 0), (2, 0)]` |
 
-Pinned by `test/sage-deviations.test.ts`; the last two rows by `sage-tests/test_range_tolerances`.
+Pinned by `test/sage-deviations.test.ts`; the last row by `sage-tests/test_range_tolerances`.
 
 ## The denominator of a symbolic matrix is least
 

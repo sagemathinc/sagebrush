@@ -21,6 +21,14 @@ def lengths(K, tolerance):
 for K in (RR, RDF, RealField(24), RealField(100), SR):
     for name, tolerance in (("-0.1", -0.1), ("-1/10", -1/10), ("float", float(-0.1)), ("100 bits", RealField(100)(-1/10)), ("-0.25", -0.25)):
         show("%s, %s" % (K, name), lambda: lengths(K, tolerance))
+# the difference is taken in the numbers' own field, in its precision and direction, and a symbolic one is a double
+show("SR 2^-53", lambda: srange(0, SR(1 + 2^-53), endpoint_tolerance=-2^-53))
+show("SR(1)", lambda: srange(0, SR(1), endpoint_tolerance=RealField(100)(-2^-60)))
+show("a symbolic tolerance", lambda: len(srange(0, RealField(100)(1), endpoint_tolerance=SR(-2^-60))))
+U, D = RealField(24, rnd='RNDU'), RealField(53, rnd='RNDD')
+show("rounded up", lambda: len(srange(U(0), U(9/10), U(1), endpoint_tolerance=-1/10)))
+show("rounded down", lambda: len(srange(D(0), D(1), D(1), endpoint_tolerance=-3*2^-54)))
+show("rounded up, symbolic", lambda: len(srange(U(0), U(19/10), U(1), endpoint_tolerance=SR(-1/10))))
 
 # polynomials in several variables
 P = ZZ['a,b']; a, b = P.gens()
@@ -35,6 +43,30 @@ show("3b + 1 by b", lambda: srange(0, 3*b + 1, b))
 show("b - a by 3b", lambda: srange(0, b - a, 3*b))
 show("a^2 by 5a^2", lambda: srange(0, a^2, 5*a^2))
 show("a by b", lambda: srange(0, a, b))
+show("a + 4 by 2", lambda: srange(0, a + 4, 2, universe=P))
+show("a + 4 by 2, iterator", lambda: list(xsrange(0, a + 4, 2, universe=P)))
+show("6 + b by 3", lambda: srange(0, 6 + b, 3))
+show("a^2 + 4a by 2a + 1", lambda: srange(0, a^2 + 4*a, 2*a + 1))
+show("not constant", lambda: srange(0, -2*a^2 + 5*a, 3*a + 1))
+show("-2b by -3", lambda: srange(0, -2*b, -3))
+show("4a by 3a + 1", lambda: [0, 3*a + 1 .. 4*a])
+show("3a + b by 2a", lambda: srange(0, 3*a + b, 2*a))
+show("3a by 2a + b", lambda: srange(0, 3*a, 2*a + b))
+show("a - b to -3 by 2", lambda: srange(a - b, P(-3), P(2), include_endpoint=True))
+show("6b + 3 to ab by 3b + 2", lambda: srange(6*b + 3, a*b, 3*b + 2, include_endpoint=True))
+show("-3 to a - b by 3", lambda: srange(P(-3), a - b, P(3)))
+show("2ab to a - b by 3b + 2", lambda: srange(2*a*b, a - b, 3*b + 2, include_endpoint=True))
+show("3b by 2b", lambda: srange(P(0), 3*b, 2*b))
+show("three variables", lambda: srange(0, 5, 3, universe=ZZ['a,b,c']))
+def count(d, s):
+    try:
+        return len(srange(d.parent()(0), d, s))
+    except TypeError:
+        return 'T'
+print("grid", [count(i*a + j*b, k*a + b) for i in (-5, -3, 2, 7) for j in (-4, 1, 6) for k in (-3, -2, 2, 3)])
+print("squares", [count(i*a^2 + j*a + 5, k*a + 1) for i in (-5, 1, 7) for j in (-4, 6) for k in (-3, -2, 2, 3)])
+t = ZZ['t'].gen()
+print("one variable", [count(i*t^2 + j*t, k*t + 1) for i in (-5, 0, 7) for j in (-7, -4, 6) for k in (-3, -2, 2, 3)])
 show("iterator", lambda: list(xsrange(0, 1, 2, universe=P)))
 show("0, 5, 3", lambda: srange(0, 5, 3, universe=P))
 show("0, 5, 3 in ZZ", lambda: srange(0, 5, 3))
