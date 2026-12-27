@@ -52,12 +52,12 @@ async function cases(A, B) {
   const again = () => A.go(url);
   const X = "/x.ipynb", Y = "/y.ipynb";
   /** `who` makes a version of `path`, and closes it. */
-  const made = async (who, path, ...texts) => { if ((await A.T.ownerNow() ?? null) !== who) await A.T.account(who); await A.T.open("m", path); for (const t of texts) { await A.T.type("m", t); await sleep(3); } await A.T.settled(); await sleep(60); await A.T.close("m"); };
+  const made = async (who, path, ...texts) => { if ((await A.T.ownerNow() ?? null) !== who) await A.T.account(who); await A.T.opened("m", path); for (const t of texts) { await A.T.type("m", ...[t].flat()); await sleep(3); } await A.T.settled(); await sleep(60); await A.T.close("m"); };
   const looks = async (who, path) => { if ((await A.T.ownerNow() ?? null) !== who) await A.T.account(who); return A.T.look(path); };
 
   { // ---- what waits
-    await fresh(); await A.T.account("a"); await A.T.hold(); await A.T.open("m", X); await sleep(80); await A.T.type("m", "a1"); await A.T.close("m");
-    await A.T.account("b"); await A.T.open("n", X); await sleep(80); await A.T.free(); await A.T.settled();
+    await fresh(); await A.T.account("a"); await A.T.hold(); await A.T.opened("m", X); await A.T.type("m", "a1"); await A.T.close("m");
+    await A.T.account("b"); await A.T.opened("n", X); await A.T.free(); await A.T.settled();
     const b = [await A.T.seen("n"), await A.T.look(X)], a = await looks("a", X);
     ok("HA-write", b.every((l) => !has(l, "a1")) && has(a, "a1"), "a version that waited to be written as the account changed is its maker's, and nobody else sees it", { b, a });
     // (closed at once, before its history had opened)
@@ -65,30 +65,31 @@ async function cases(A, B) {
     const b2 = await A.T.look("/z.ipynb"), a2 = await looks("a", "/z.ipynb");
     ok("HA-write-closed", !has(b2, "a2") && has(a2, "a2"), "…also in a notebook that was closed before its history had opened", { b2, a2 });
 
-    await fresh(); await made("b", X, "b kept"); await made("a", X, "a gone"); await A.T.open("m", X); await sleep(80); await A.T.loading("m");
-    await A.T.hold(); await A.ev(`(T.clear("m"), true)`); await A.T.account("b"); await A.T.open("n", Y); await sleep(80); await A.T.free(); await A.T.settled(); await sleep(80);
+    await fresh(); await made("b", X, "b kept"); await made("a", X, "a gone"); await A.T.opened("m", X); await A.T.loading("m");
+    await A.T.hold(); await A.ev(`(T.clear("m"), true)`); await A.T.account("b"); await A.T.opened("n", Y); await A.T.free(); await A.T.settled(); await sleep(80);
     const cb = await A.T.look(X), ca = await looks("a", X);
     ok("HA-clear", has(cb, "b kept") && Array.isArray(ca) && !has(ca, "a gone"), "a history cleared, the account changed before it was: its own is gone, the other's is there", { cb, ca });
 
     for (const open of [true, false]) {
-      await fresh(); await made("b", X, "b at x"); await made("b", Y, "b at y"); await made("a", X, "a at x"); await made("a", Y, "a at y");
-      if (open) { await A.T.open("m", X); await sleep(80); }
-      await A.T.hold(); await A.T.rename(X, Y); await A.T.account("b"); await A.T.open("n", "/z.ipynb"); await A.T.free(); await A.T.settled(); await sleep(80);
+      await fresh(); await made("b", X, "b at x"); await made("b", Y, "b at y"); await made("a", X, "a at x"); await made("a", Y, "a at y"); await made("a", "/q.ipynb", "q");
+      if (open) { await A.T.opened("m", X); }
+      // (after another one, so it isn't even begun yet)
+      await A.T.hold(); await A.T.rename("/q.ipynb", "/r.ipynb"); await A.T.rename(X, Y); await A.T.account("b"); await A.T.open("n", "/z.ipynb"); await A.T.free(); await A.T.settled(); await sleep(80);
       const bx = await A.T.look(X), by = await A.T.look(Y), ax = await looks("a", X), ay = await A.T.look(Y);
       ok(`HA-rename-${open ? "open" : "closed"}`, has(bx, "b at x") && !has(bx, "b at y") && has(by, "b at y") && !has(by, "b at x") && has(ay, "a at x") && !has(ay, "a at y") && !has(ax, "a at x"), "a notebook renamed, the account changed before its history was: its own went along, over what an earlier one of that name had; the other's two stay as they were", { bx, by, ax, ay });
     }
     // (open twice in the page, in two chats; and one left open there by another account)
-    await fresh(); await made("a", X, "a1"); await made("a", Y, "a at y"); await A.T.open("m", X); await A.T.open("n", X); await sleep(80); await A.T.type("m", "a2"); await A.T.type("n", "a3"); await A.T.rename(X, Y); await A.T.settled(); await sleep(80);
+    await fresh(); await made("a", X, "a1"); await made("a", Y, "a at y"); await A.T.open("m", X); await A.T.opened("n", X); await A.T.type("m", "a2"); await A.T.type("n", "a3"); await A.T.rename(X, Y); await A.T.settled(); await sleep(80);
     const two = await A.T.look(Y);
     ok("HA-rename-two", ["a1", "a2", "a3"].every((t) => has(two, t)) && !has(two, "a at y"), "one that is open twice as it's renamed: all of it is under its new name", two);
-    await fresh(); await made("b", Y, "b at y"); await A.T.open("m", X); await sleep(80); await A.T.type("m", "b at x"); await A.T.account("a"); await A.T.rename(X, Y); await A.T.settled(); await sleep(80);
+    await fresh(); await made("b", Y, "b at y"); await A.T.opened("m", X); await A.T.type("m", "b at x"); await A.T.account("a"); await A.T.rename(X, Y); await A.T.settled(); await sleep(80);
     const oy = await looks("b", Y), ox = await A.T.look(X);
     ok("HA-rename-left-open", has(oy, "b at y") && !has(oy, "b at x") && has(ox, "b at x"), "renamed by another account than the one it was left open by: that one's two stay as they were", { oy, ox });
     await A.T.account("a"); await A.T.account("b"); await A.T.type("m", "b later"); await A.T.settled(); await sleep(80);
     const later = [await A.T.look(X), await A.T.look(Y)];
     ok("HA-rename-back", !has(later[0], "b later") && has(later[1], "b later") && has(later[1], "b at y"), "…and once it's back, what it types there is in the history of its new name", later);
     // (nobody's, renamed by an account that was in for a moment, and typed in again before that is done)
-    await fresh(); await B.go(url); await B.T.hold(); await A.T.open("m", X); await sleep(80); await A.T.account("a"); await A.T.rename(X, Y); await A.T.account(null); await A.T.type("m", "n1"); await A.T.account("b"); await A.T.type("m", "b1"); await sleep(50); await B.T.free(); await A.T.settled(); await sleep(150); await A.T.settled();
+    await fresh(); await B.go(url); await B.T.hold(); await A.T.opened("m", X); await A.T.account("a"); await A.T.rename(X, Y); await A.T.account(null); await A.T.type("m", "n1"); await A.T.account("b"); await A.T.type("m", "b1"); await sleep(50); await B.T.free(); await A.T.settled(); await sleep(150); await A.T.settled();
     const wb = await A.T.look(Y);
     ok("HA-rename-typed", has(wb, "n1") && has(wb, "b1"), "one that is renamed while the account changes, and typed in meanwhile by two: all of it is kept", wb);
     // (closed, and renamed, with a version still to be written)
@@ -96,41 +97,46 @@ async function cases(A, B) {
     const cy = await looks("a", Y);
     ok("HA-rename-written", has(cy, "a1"), "one closed and renamed with a version still to be written: that is under its new name too", cy);
     // (what was made under that name since, in another tab, stays)
-    await fresh(); await made("a", X, "a at x"); await B.go(url); await B.T.hold(); await A.T.rename(X, Y); await B.T.open("y", Y); await sleep(80); await B.T.type("y", "y since"); await B.T.free(); await A.T.settled(); await sleep(100);
+    await fresh(); await made("a", X, "a at x"); await made("a", "/q.ipynb", "q"); await B.go(url); await B.T.hold(); await A.T.rename("/q.ipynb", "/r.ipynb"); await A.T.rename(X, Y); await B.T.opened("y", Y); await B.T.type("y", "y since"); await B.T.free(); await A.T.settled(); await sleep(100);
     const since = await A.T.look(Y);
     ok("HA-rename-since", has(since, "y since") && has(since, "a at x"), "…or is made under the new name while the rename still waits", since);
     // (open in another tab too, under the name it had and the one it gets)
-    await fresh(); await made("a", X, "a at x"); await made("a", Y, "a at y"); await B.go(url); await B.T.open("x", X); await B.T.open("y", Y); await sleep(80); await A.T.rename(X, Y); await A.T.settled(); await sleep(100); await B.T.type("x", "x later"); await B.T.type("y", "y later"); await B.T.settled(); await sleep(80);
+    await fresh(); await made("a", X, "a at x"); await made("a", Y, "a at y"); await B.go(url); await B.T.opened("x", X); await B.T.type("x", "x once", "t"); await B.T.opened("y", Y); await B.T.type("y", "y once", "u"); await B.T.settled(); await A.T.rename(X, Y); await A.T.settled(); await sleep(100); await B.T.type("x", "x once, and later", "t"); await B.T.type("y", "y once, and later", "u"); await B.T.settled(); await sleep(80);
     const tx = await A.T.look(X), ty = await A.T.look(Y);
-    ok("HA-rename-tabs", has(tx, "x later") && !has(tx, "a at x") && has(ty, "y later") && has(ty, "a at x"), "renamed while it, and the one it goes over, are open in another tab: what is typed there after is kept, whole", { tx, ty });
+    ok("HA-rename-tabs", has(tx, "x once, and later") && !has(tx, "a at x") && has(ty, "y once, and later") && has(ty, "a at x"), "renamed while it, and the one it goes over, are open in another tab: what is typed there after is kept, whole", { tx, ty });
     // (the note of it outlives the sign-out, for whoever made them; and the page that would have done it)
-    await fresh(); await made("b", X, "b1"); await made("a", X, "a1"); await B.go(url); await B.T.hold(); await A.T.rename(X, Y); await sleep(50); await A.T.account(null); await A.go(url); await B.T.free(); await A.T.settled(); await sleep(100); await A.T.settled();
+    await fresh(); await made("b", X, "b1"); await made("a", X, "a1"); await made("a", Y, "a at y"); await B.go(url); await B.T.hold(); await A.T.rename(X, Y); await sleep(50); await A.T.account(null); await A.go(url); await B.T.free(); await A.T.settled(); await sleep(100); await A.T.settled();
     const ry = await looks("a", Y), rb = await looks("b", Y);
-    ok("HA-rename-next-page", has(ry, "a1") && !has(ry, "b1") && has(rb, "b1") && !has(rb, "a1") && !(await A.ev(`localStorage.getItem("sb-files-moved-v1")`)), "one renamed, and signed out before its history was: the next page finishes it, for the account that did", { ry, rb });
+    ok("HA-rename-next-page", has(ry, "a1") && !has(ry, "a at y") && !has(ry, "b1") && has(rb, "b1") && !has(rb, "a1") && !(await A.ev(`localStorage.getItem("sb-files-moved-v1")`)), "one renamed, and signed out before its history was: the next page finishes it, for the account that did", { ry, rb });
     ok("HA-rename-others", has(rb, "b1"), "a notebook's other accounts find their versions of it under its new name too", rb);
   }
   { // ---- nobody signed in
     await fresh(); await made(null, X, "n1"); await A.T.account("a"); await A.T.account(null); const none = await A.T.look(X); const b = await looks("b", X), a = await looks("a", X);
     ok("HA-nobody-next", !has(none, "n1") && !has(b, "n1") && has(a, "n1"), "what was made with nobody signed in is the account's that signs in next, not that one's which opens it next", { none, b, a });
-    await fresh(); await A.T.open("m", X); await sleep(80); await A.T.type("m", "n1"); await A.T.account("a"); await A.T.type("m", "a1"); await sleep(150); const m = await A.T.seen("m"); await A.T.type("m", "a2"); await sleep(80);
+    await fresh(); await A.T.opened("m", X); await A.T.type("m", "n1"); await A.T.account("a"); await A.T.type("m", "a1"); await sleep(150); const m = await A.T.seen("m"); await A.T.type("m", "a2"); await sleep(80);
     await A.T.account("b"); await A.T.type("m", "late"); const stale = await A.T.seen("m"), b2 = await A.T.look(X), a2 = await looks("a", X);
     ok("HA-nobody-goes-on", ["n1", "a1"].every((t) => has(m, t)) && all(b2).length === 0 && ["n1", "a1", "a2"].every((t) => has(a2, t)) && !has(a2, "late"), "a notebook left open goes on as the account's that signs in, and what is typed in it then is that one's", { m, b2, a2 });
     ok("HA-stale-says", typeof stale === "string" && /account signed in here has changed/.test(stale), "a page left open from before the account changed shows none of it, and says why", stale);
     // (nobody, then two accounts, in a page that stays open and hears of neither: each version was made from the one before)
-    await fresh(); await A.T.open("m", X); await sleep(80); await A.T.type("m", "n1"); await A.T.account("a"); await A.T.account(null); await A.T.type("m", "n2"); await A.T.settled(); await sleep(60);
+    await fresh(); await A.T.opened("m", X); await A.T.type("m", "n1", "t"); await A.T.account("a"); await A.T.account(null); await A.T.type("m", "n1 and n2", "t"); await A.T.settled(); await sleep(60);
     const nb = await looks("b", X), na = await looks("a", X);
-    ok("HA-nobody-parted", has(nb, "n2") && !has(nb, "n1") && has(na, "n1") && !has(na, "n2"), "versions made one from the other that go to two accounts: each has its own, whole", { nb, na });
+    ok("HA-nobody-parted", has(nb, "n1 and n2") && !has(nb, "n1") && has(na, "n1") && !has(na, "n1 and n2"), "versions made one from the other that go to two accounts: each has its own, whole", { nb, na });
     // (an account's visit in between took what there was: what the page adds after is whole, for whoever looks)
-    await fresh(); await B.go(url); await A.T.open("m", X); await sleep(80); await A.T.type("m", "n1"); await A.T.settled(); await B.T.account("a"); await B.T.look(X); await B.T.account(null); await sleep(50); await A.T.type("m", "n2"); await A.T.settled(); await sleep(60);
+    await fresh(); await B.go(url); await A.T.opened("m", X); await A.T.type("m", "n1"); await A.T.settled(); await B.T.account("a"); await B.T.look(X); await B.T.account(null); await sleep(50); await A.T.type("m", "n2"); await A.T.settled(); await sleep(60);
     const n = await B.T.look(X), va = await looks("b", X), vb = await looks("a", X);
     ok("HA-nobody-between", has(n, "n2") && !has(n, "n1") && has(va, "n2") && !has(va, "n1") && has(vb, "n1") && !has(vb, "n2"), "…also with an account in and out in another tab meanwhile", { n, va, vb });
     // (typed before the history had opened, and written once somebody else was in)
-    await fresh(); await A.T.account("a"); await A.T.account(null); await B.go(url); await B.T.hold(); await A.T.rename("/q.ipynb", "/q2.ipynb"); await A.T.open("m", X); await A.T.type("m", "n1"); await sleep(50); await B.T.account("b"); await B.T.account("a"); await B.T.free(); await A.T.settled(); await sleep(150); await A.T.settled();
+    await fresh(); await made("a", "/q.ipynb", "q"); await A.T.account(null); await B.go(url); await B.T.hold(); await A.T.rename("/q.ipynb", "/r.ipynb"); await A.T.open("m", X); await A.T.type("m", "n1"); await sleep(50); await B.T.account("b"); await B.T.account("a"); await B.T.free(); await A.T.settled(); await sleep(150); await A.T.settled();
     const qa = await looks("a", X), qb = await looks("b", X);
     ok("HA-nobody-waited", has(qb, "n1") && !has(qa, "n1"), "one that waited for its history to open goes by when it was typed", { qa, qb });
   }
+  { // ---- typed as the history is read anew
+    await fresh(); await A.T.account("a"); await A.T.opened("m", X); await A.T.type("m", "a1"); await A.T.settled(); await A.T.typeAsReadAnew("m", "a2", `of:${await A.T.accountHash("a")}:place:machine:a:${X}`); await A.T.settled(); await sleep(80);
+    const l = await A.T.look(X);
+    ok("HA-read-anew", has(l, "a1") && has(l, "a2"), "a version typed just as another tab has changed the history is kept", l);
+  }
   { // ---- signed out
-    await fresh(); await A.T.account("a"); await A.T.open("m", X); await sleep(80); await A.T.type("m", "a1"); await A.T.settled(); await A.T.account(null); await A.T.type("m", "late"); await sleep(100); await A.T.close("m");
+    await fresh(); await A.T.account("a"); await A.T.opened("m", X); await A.T.type("m", "a1"); await A.T.settled(); await A.T.account(null); await A.T.type("m", "late"); await sleep(100); await A.T.close("m");
     const none = await A.T.look(X), a = await looks("a", X);
     ok("HA-late", !has(none, "late") && !has(none, "a1") && has(a, "a1") && !has(a, "late"), "a page left open as its account signs out adds nothing to its history", { none, a });
   }

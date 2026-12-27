@@ -27,11 +27,22 @@ export function open(k: string, path: string) {
   books.set(k, b);
   b.chrome.startHistory();
 }
-/** A cell of that text is typed, in place of the one typed before. */
-export function type(k: string, text: string) {
+/** open(), till its history has loaded. */
+export async function opened(k: string, path: string) {
+  open(k, path);
+  for (let i = 0; i < 300 && /^Loading/.test(loading(k)); i++) await sleep(10);
+}
+/** A cell of that text is typed, in place of the one typed before (`cell`: in that one, so it's a change of its text). */
+export function type(k: string, text: string, cell = text) {
   const b = books.get(k)!, base = b.doc;
-  b.doc = { mode: "python", cells: [...FILE.cells, { id: text, code: text }] };
+  b.doc = { mode: "python", cells: [...FILE.cells, { id: cell, code: text }] };
   b.chrome.record(b.doc, base);
+}
+/** …just as another tab has said that this notebook's history is another now, and it's being read anew. */
+export async function typeAsReadAnew(k: string, text: string, name: string) {
+  const other = new BroadcastChannel("sagebrush-history"), here = new BroadcastChannel("sagebrush-history");
+  await new Promise<void>((done) => { here.onmessage = () => { type(k, text); done(); }; other.postMessage({ from: "another tab", id: name, clear: true }); });
+  other.close(); here.close();
 }
 export function close(k: string) { books.get(k)!.chrome.dispose(); books.delete(k); }
 const info = (b: Open) => b.chrome.top.querySelector(".hnb-ttinfo")!.textContent!;
