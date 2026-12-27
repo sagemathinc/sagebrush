@@ -589,6 +589,20 @@ const CASES = {
     if ((await a.vs.letGo(other)).join() !== "y") return "none go after it either";
     return state({ x: "one", y: "two" });
   },
+  "the store refuses the record of a sync that took a deletion over, then has room: nothing goes before the next sync": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync();
+    const sha = a.ws.entries.get("/x").sha256;
+    await b.ws.remove("/x"), await b.sync();
+    let refused = 0;
+    a.map.set = () => { refused++; throw new Error("no room"); };
+    const how = await a.vs.sync().then((s) => s.state, () => "threw");
+    delete a.map.set;
+    if (!refused || how === "idle") return `the store refused ${refused} times, and the sync ended ${how}`;
+    if ((await a.vs.letGo(new Map([["x", sha]]))).length) return "contents went though the record is an older one";
+    await a.sync();
+    if (![...a.ws.entries.values()].some((e) => e.path !== "/x" && e.sha256 === sha && e.bytes)) return "what was deleted isn't in Trash";
+    return state({ y: "two" });
+  },
   "two files that aren't here are moved and sent, and the contents of one come in just then": async ({ a, b, state }) => {
     await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("x"), await a.letGo("y");
     await a.ws.rename("/x", "/v"), await a.ws.rename("/y", "/w");

@@ -41,13 +41,13 @@ if (!process.argv.includes("--plant")) {
 //  these rounds: the seeds are from before the sync put any together)
 const PLANTS = [
   ["a page lets go of contents before a sync of its own", "|| !this.rested", "", 1],
-  ["…or after one that was cut short", "this.rested = false;", "", 377358035],
+  ["…or after one that was cut short", "this.rested = false;\n    try {", "try {", 1],
   ["…or of one a commit without an answer was to delete", "!unanswered.has(p) && ", "", 1],
   ["a cleared list's record keeps the sum of all its marks", "marks.filter((m) => m.trashed || m.path !== m.mark.at)", "marks", 1],
   ["a path whose entry this sync moved counts as a loss", "this.moved(m.at, tokenOf(m), null, true);", "void 0;", 1],
   ["…or its name here for the volume's own", "tokenOf(m), null, true)", "tokenOf(m), null)", 1],
   ["…or that the volume has it is forgotten", "files[at] = was;", "void 0;", 233462771],
-  ["…or is, once the record is kept again", "if (!m.sent || m.was === null || b.files[at] !== m.was)", "", 470022549],
+  ["…or is, once the record is kept again", "if (!m.sent || m.was === null || b.files[at] !== m.was)", "", 1],
   ["what a file's contents fetched since are isn't known for the volume's", "states.includes(t) && !states.includes(sha) ? [...states, sha] : states", "states", 1],
   ["the marks aren't compared with the record's sum", 'sumOf(tokens.values()) === (base?.cloud ?? "")', "true", 1],
   ["a sync that begins again knows nothing of what it listed", "this.moved(p, now, sha);", "", 1],
@@ -57,7 +57,7 @@ const PLANTS = [
   ["what was fetched here is the account's only at the path it was listed at", "took.has(identOf(e))", "changes.some((c) => c.was.id === identOf(e) && at(c.was.path) === e.path)", 1],
   ["a copy with marks and no record can't be let go of", "if (p in (base?.owed", "if (p in (base.owed", 1],
   ["the marks aren't changed once a commit is made", "marks.length || by.size ? await this.stamp(sent) : []", "[]", 1],
-  ["…or once one is found to have landed", "await this.stamp(landed.sent, were, marked.agree)", "[]", 1],
+  ["…or once one is found to have landed", "await this.stamp(landed.sent, were, marked.agree ? undefined : landed.since)", "[]", 1],
   ["…or are changed again by a commit already told", " && was.mark.v !== sent.snapshot", "", 1],
   ["a mark goes on standing for what the volume has changed", "await this.outdated(marks.some(({ mark: m }) => !m.out && !(m.at in agreed)) ? null : marks, agreed, undefined, new Set(drop));", "", 1],
   // (either of the two is enough by itself)
@@ -65,7 +65,7 @@ const PLANTS = [
   ["…or for what was deleted here as the volume let go of it", "if (back.size)", "if (false)", 1],
   ["…or for one whose contents came in just then", "m.sha !== undefined && !m.out && tokenOf(m) === local.get(path)", "false", 1],
   ["…and were written since", "(away || of) && agreed", "away && agreed", 1],
-  ["…or takes marks later than it for outdated", "were, marked.agree)", "were)", 1],
+  ["…or takes marks later than it for outdated", "marked.agree ? undefined : landed.since", "undefined", 1],
   ["a commit found landed is taken for sure though the marks aren't", "marked.agree ? undefined : UNSURE", "undefined", 498265265],
   ["a move and what becomes of its source are sent apart", "c.from === undefined || c.of !== undefined ? undefined :", "true ? undefined :", 1],
   ["…or the move alone, its old path gone since the sync looked", "|| await this.files.sha(from) !== null)", "|| true)", 1],
@@ -76,7 +76,6 @@ const PLANTS = [
   ["contents are let go of before the record says so", "this.saveBase({ ...base, files: next }, () => {});\n    await this.record.kept();\n    const gone", "const gone", 1],
   ["…or is kept", "await this.record.kept();\n    const gone", "const gone", 1],
   ["a file put back from Trash, its removal not answered, goes on standing for its old path", "!since?.has(was.mark.v)", "!since", 1],
-  ["one listed since that removal is taken for one from before it", "!since?.has(was.mark.v) && ", "", 1],
   ["one put back, its removal not found among the last commits, is taken off the list", "c.files[p] === null)", "false)", 1],
   ["files are let go of though the record couldn't be kept a moment ago", "this.rested = false;\n    this.from", "this.from", 1],
 ];
