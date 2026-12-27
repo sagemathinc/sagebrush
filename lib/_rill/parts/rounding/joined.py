@@ -4,8 +4,9 @@ each step).  Nothing here computes a number.  The storage beside a result is res
 (elementwise.py)."""
 from ...adapt import Closure, Function, has_class
 from ...elementwise import whole
-from ...operators import REAL, number_kind
-from ...values import RVector
+from ...eval import NotSupported
+from ...operators import REAL, number_kind, refuse_own
+from ...values import RList, RVector
 from . import edges
 
 
@@ -25,7 +26,11 @@ def _operator(name):
                     if result is not None:
                         return result
                 return whole(pairs, kind, sess, call, args)
-        return whole(f, kind, sess, call, args)
+        result = whole(f, kind, sess, call, args)
+        if isinstance(result, RList) and any("dim" in (getattr(c, "attrs", None) or {}) and len(c.attrs["dim"].data) > 1 for c in result.data):
+            # (print() and the other functions on data frames read such a column as a vector)
+            raise NotSupported("a data frame with a matrix as a column")
+        return result
     return run
 
 
@@ -48,6 +53,7 @@ def _of_numbers(name, f, rule, start):
                             rules.clear()
                         rules[d] = rule(d)
                     return RVector("double", [rules[d](x.data[0])])
+        refuse_own(sess, "Math", name, [x])
         if has_class(x, "factor"):
             # (Rill's own error for a factor)
             from ...mathfn import _factor_round

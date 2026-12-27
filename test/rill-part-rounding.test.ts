@@ -40,16 +40,28 @@ for (const where of ["engine", "python3"] as const) {
   });
 }
 
-test("programs as a statistics course has them print what R 4.5.3 prints", { timeout: 120000 }, () => {
-  const cases = JSON.parse(readFileSync(join(DIR, "programs.json"), "utf8")) as [string, string][];
+/** What Rill prints for each program, standard output and errors together. */
+function printed(file: string): string[] {
   const src = `import json, _rill
-with open(${JSON.stringify(join(DIR, "programs.json"))}) as f:
+with open(${JSON.stringify(join(DIR, file))}) as f:
     cases = json.load(f)
-print(json.dumps([(r["stdout"] + r["stderr"]).strip() for r in _rill.run_cases([(str(i), p) for i, (p, _) in enumerate(cases)])]))`;
+print(json.dumps([(r["stdout"] + r["stderr"]).strip() for r in _rill.run_cases([(str(i), c[0]) for i, c in enumerate(cases)])]))`;
   const r = spawnSync(process.execPath, [CLI, "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 100000, maxBuffer: 16 << 20 });
   assert.equal(r.status, 0, r.stderr);
-  const got = JSON.parse(r.stdout) as string[];
-  assert.deepEqual(got.map((out, i) => [cases[i][0], out]), cases);
+  return JSON.parse(r.stdout) as string[];
+}
+const listed = (file: string) => JSON.parse(readFileSync(join(DIR, file), "utf8")) as [string, string, string?][];
+
+test("programs as a statistics course has them print what R 4.5.3 prints", { timeout: 120000 }, () => {
+  const cases = listed("programs.json");
+  assert.deepEqual(printed("programs.json").map((out, i) => [cases[i][0], out]), cases);
+});
+
+test("where the rule is our own it holds: signif() at written ties, methods of the program's own, signs of zeros", { timeout: 120000 }, () => {
+  // (a third entry is what R 4.5.3 prints: rill-tests/basis/rounding/DIFFERENCES.md)
+  const cases = listed("ours.json");
+  assert.deepEqual(printed("ours.json").map((out, i) => [cases[i][0], out]), cases.map((c) => c.slice(0, 2)));
+  assert.ok(cases.every((c) => c.length === 2 || c[1] !== c[2]));
 });
 
 test("§8.5: the measured peak of each call stays within its reservation, and one byte short is refused before it runs", { timeout: 300000 }, () => {

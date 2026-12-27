@@ -7,7 +7,7 @@ from . import vector_ops
 FUNCTIONS = {
     "xor": exclusive, "any": quantifier("any"), "all": quantifier("all"),
     "isTRUE": vector_ops.is_exactly("isTRUE", True), "isFALSE": vector_ops.is_exactly("isFALSE", False),
-    "abs": absolute, "sign": under(vector_ops.r_sign, lambda values: "double"),
+    "abs": absolute, "sign": under(vector_ops.r_sign, lambda values: "double", "Math", "sign"),
 }
 JOINED = {
     "xor": Function(Closure("x", "y", required=("x", "y")), order=True),

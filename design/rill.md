@@ -611,8 +611,9 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | Decimal literals and `as.numeric` | `2.374371854141803e175 == 0x1.7fffffffffffep582` | `TRUE` (parsed to a neighbouring double) | `FALSE` (correctly rounded) |
 | Hexadecimal literals and text below the normal range | `0x1p-1074` | `0` | `4.940656e-324` (correctly rounded) |
 | `%%` and `%/%` of doubles: the exact remainder and floor, rounded once | `641.421 %/% 0.171`; `641.421 %% 0.171` | `3751`; `0` | `3750`; `0.171` |
-| `signif` where the last figure wanted stands more than 27 places from the point: the last digits, and the side of a tie | `signif(3.5e37, 1)` | `3e+37` | `4e+37` |
-| `signif` with 2147483648 or more digits: the number stays | `signif(2.5, 1e10)` | `2` | `2.5` |
+| `signif`: a 5 behind the last figure wanted goes to the even figure of the number as it is written | `signif(2.345, 3)` | `2.35` | `2.34` |
+| `signif` gives the double nearest to its decimal, at every size | `signif(1.380649e-23, 3) == 1.38e-23` | `FALSE` | `TRUE` |
+| `signif` with 17 or more digits: the number stays | `signif(2.5, 1e10)` | `2` | `2.5` |
 | `round` to hundred thousands and to some higher places: an exact tie goes to the even digit | `round(250000, -5)` | `3e+05` | `2e+05` |
 | `round` with digits below -308 or fractional digits | `round(1e308, -308.1)` | `0` | `1e+308` |
 | Division and powers of complex numbers: each part exact, rounded once | `(2+0i)^1024` | `Inf+NaNi` | `Inf+0i` |

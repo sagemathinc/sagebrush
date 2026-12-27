@@ -10,7 +10,7 @@ parts/rounding/).  Nothing here computes a number.  base.py imports this module 
 import math
 
 from .adapt import _RUNNING, has_class, view
-from .elementwise import NO_NUMBER, census, each, holds, holds_nan, whole
+from .elementwise import NO_NUMBER, census, each, holds_nan, whole
 from .eval import NotSupported, RError
 from .mem import reserve
 from .parts.arithmetic import vector_ops
@@ -33,6 +33,19 @@ def _logical(values):
 
 def _classed(args):
     return [v for _, v in args if v is not NULL and (getattr(v, "attrs", None) or {}).get("class") is not None]
+
+
+def refuse_own(sess, group, name, values):
+    """A method that the program itself defines for the class of one of these values, `Ops.AsIs` or `+.AsIs`, isn't called
+    by these functions yet: refused, not passed over.  A generic function looks for `name.class`, then `group.class`
+    (help page groupGeneric)."""
+    for v in values:
+        kinds = (getattr(v, "attrs", None) or {}).get("class")
+        for kind in () if kinds is None or kinds is NULL else kinds.data:
+            for method in (name + "." + kind, group + "." + kind):
+                own = sess._binding(method, sess.frame)[0]
+                if own is not None and not isinstance(own, (RVector, RList)) and own is not NULL:
+                    raise NotSupported("%s of a value with a method of your own, %s()," % (name, method))
 
 
 # up to this many elements two plain vectors take the shorter way
@@ -66,8 +79,6 @@ def short_pair(op):                                             # row 77 of arit
             with reserve(n, "logical"):
                 return RVector("logical", each(loops, x, y, n))
         if op in "/^" or one == "double" or two == "double":
-            if op == "^" and holds(x, -math.inf):
-                return None
             if op in "/^":
                 x, y = list(map(float, x)), list(map(float, y))
             with reserve(n, "double"):
@@ -104,6 +115,7 @@ def _arithmetic(op):
                 return whole(f, kind, sess, call, args)
         classed = _classed(args)
         if classed:
+            refuse_own(sess, "Ops", op, classed)
             if any(has_class(v, "Date") for v in classed):
                 from .dates import arithmetic
                 return arithmetic(sess, call, args)
@@ -151,6 +163,8 @@ def _comparison(op):
         if not ordered and any(type(v) is Sym for _, v in args):    # (a name is compared as its text, R 4.5.3)
             args = [(name, RVector("character", [v.name]) if type(v) is Sym else v) for name, v in args]
         classed = _classed(args)
+        if classed:
+            refuse_own(sess, "Ops", op, classed)
         if classed and any(has_class(v, "Date") for v in classed):
             from .dates import comparison
             return comparison(sess, call, args)
@@ -171,6 +185,8 @@ def quantifier(name, kind=_logical):
     f = vector_ops.quantifier(name, name == "any")
 
     def run(sess, call, args):
+        # (the group is for the class of the first argument)
+        refuse_own(sess, "Summary", name, [v for key, v in args if key != "na.rm"][:1])
         if any(has_class(v, "factor") for _, v in args):
             from .summary import factor_summaries
             result = factor_summaries(sess, call, args, name)
@@ -180,14 +196,16 @@ def quantifier(name, kind=_logical):
     return run
 
 
-def under(f, kind=_logical):
+def under(f, kind=_logical, group=None, name=None):
     def run(sess, call, args):
+        if group:
+            refuse_own(sess, group, name, _classed(args))
         return whole(f, kind, sess, call, args)
     return run
 
 
 def _logic(op):
-    f, short = under(vector_ops.elementwise_logic(op)), short_pair(op)
+    f, short = under(vector_ops.elementwise_logic(op), group="Ops", name=op), short_pair(op)
 
     def run(sess, call, args):
         if len(args) == 2:
@@ -202,6 +220,8 @@ def _logic(op):
 
 def exclusive(sess, call, args):
     """xor(), which gives a table's result as a matrix; print() has no lines for the names of its variables yet"""
+    for op in "|&!":
+        refuse_own(sess, "Ops", op, _classed(args))
     for _, v in args:
         extents, labels = (vector_ops.attribute(v, name) for name in ("dim", "dimnames"))
         if extents is not None and len(extents.data) > 1 and vector_ops.attribute(labels, "names") is not None:
@@ -214,6 +234,7 @@ def absolute(sess, call, args):
     x = args[0][1] if len(args) == 1 else None
     if type(x) is RVector and not x.attrs and x.type in ("double", "integer") and len(x.data) == 1 and x.data[0] is not None:
         return RVector(x.type, [abs(x.data[0])])
+    refuse_own(sess, "Math", "abs", [x])
     if has_class(x, "factor"):
         raise RError("\u2018abs\u2019 not meaningful for factors", Lang(sym("Math.factor"), call.args))
     held = (getattr(x, "attrs", None) or {}).get("class")
@@ -230,7 +251,7 @@ OPERATORS = {
     "==": _comparison("=="), "!=": _comparison("!="), "<": _comparison("<"), ">": _comparison(">"),
     "<=": _comparison("<="), ">=": _comparison(">="),
     "&": _logic("&"), "|": _logic("|"),
-    "!": under(vector_ops.negate),
+    "!": under(vector_ops.negate, group="Ops", name="!"),
 }
 
 

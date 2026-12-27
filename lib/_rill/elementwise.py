@@ -23,14 +23,6 @@ def census(data, kind):
     return fitting, gaps
 
 
-def holds(data, value):
-    """whether one of the elements equals value"""
-    for x in data:
-        if x == value:
-            return True
-    return False
-
-
 def holds_nan(data):
     for x in data:
         if x != x:
