@@ -85,6 +85,8 @@ export class AutoSaver {
   private under() { return this.writing ?? this.ui.acting(); }
   get failed(): boolean { return this.state.k === "failed"; }
   private fail(why: string) { this.show({ k: "failed", why }); }
+  /** A writer's drafts of this file up to gen `upTo` removed (its own) */
+  private drop(upTo: number, writer = this.id.writerId) { return this.drafts.drop(this.id.fid, writer, upTo).catch(() => {}); }
   private stop() { if (this.timer !== null) this.timers.clear(this.timer); this.timer = null; }
   private schedule() {
     this.stop();
@@ -133,9 +135,9 @@ export class AutoSaver {
    * while the bar asks, nor with another account in (shut): they stay. */
   private async clean(): Promise<void> {
     for (let g = -1; !this.ui.dirty() && !this.writing; ) {
-      if (this.ui.blocked()) { if (!this.failed) this.show({ k: "blocked" }); return; }
-      if (g === this.gen || this.io.shut?.()) { this.show({ k: "saved" }); return; }
-      await this.drafts.drop(this.id.fid, this.id.writerId, g = this.gen).catch(() => {});
+      const asks = this.ui.blocked();
+      if (asks || g === this.gen || this.io.shut?.()) { if (!asks || !this.failed) this.show({ k: asks ? "blocked" : "saved" }); return; }
+      await this.drop(g = this.gen);
     }
   }
 
@@ -149,7 +151,7 @@ export class AutoSaver {
       this.fail(errorText(e)); return false;
     }
     if (r !== "saved") { this.show({ k: r }); return false; }
-    await this.drafts.drop(this.id.fid, this.id.writerId, g).catch(() => {});
+    await this.drop(g);
     return true;
   }
 
@@ -164,8 +166,8 @@ export class AutoSaver {
   settled(upTo = this.gen): void {
     if (this.disposed || this.io.shut?.()) return;
     const dirty = this.ui.dirty();
-    void this.drafts.drop(this.id.fid, this.id.writerId, dirty ? upTo : this.gen).catch(() => {});
-    if (dirty) { this.show({ k: "edited" }); this.schedule(); } else this.show({ k: "saved" });
+    void this.drop(dirty ? upTo : this.gen);
+    this.show({ k: dirty ? "edited" : "saved" }); if (dirty) this.schedule();
   }
 
   /** On open: the drafts of this file that edits never reached it (any writer: another tab, a closed one). One: put
@@ -183,7 +185,7 @@ export class AutoSaver {
       const best = new Map<string, Draft>();
       for (const d of all) if (d.writerId !== this.id.writerId && (!best.has(d.writerId) || best.get(d.writerId)!.gen < d.gen)) best.set(d.writerId, d);
       const live = [...best.values()].filter((d) => d.text !== savedText);
-      for (const d of best.values()) if (d.text === savedText) await this.drafts.drop(d.fid, d.writerId, d.gen).catch(() => {});
+      for (const d of best.values()) if (d.text === savedText) await this.drop(d.gen, d.writerId);
       if (this.disposed || !live.length || this.io.shut?.()) return { recovered: 0, kept: 0 };
       if (live.length === 1 && this.gen === gen0 && !this.ui.blocked()) {
         const d = live[0];
@@ -193,7 +195,7 @@ export class AutoSaver {
         this.ui.adopt(d.text);
         this.edited();
         // (the text now in this writer's draft: the other writer's dropped once that is durable, and not if it failed)
-        if (await this.putting) await this.drafts.drop(d.fid, d.writerId, d.gen).catch(() => {});
+        if (await this.putting) await this.drop(d.gen, d.writerId);
         return { recovered: 1, kept: 0 };
       }
       // (several, or an edit made meanwhile: each kept as a version, none chosen)
