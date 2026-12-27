@@ -189,6 +189,9 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   const full = M.receive("a".repeat(26), { id: "r-a", from: "who", tags: ["x"], to: "me1", text: "t" }); t -= 365 * 86_400_000;
   const after = M.receive("a".repeat(26), { id: "r-b", from: "who", tags: ["x"], to: "me1", text: "t" });
   ok(full.later === "many" && after.state === "delivered" && given.at(-1).from === "who@studio-aaaa", "a clock that's put back stops nothing for good", [full, after]);
+  const before = lines.length;
+  for (let i = 0; i < PER_MINUTE + 2; i++) M.receive("c".repeat(26), { id: `again${i}`, from: "much", tags: ["x"], to: "me1", text: `another ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}` });
+  ok(lines.slice(before).filter((l) => /stopped @much/.test(l)).length === 1, "the first refusal in a new minute after a clock correction is reported once", lines.slice(before));
   hosts = []; M.stop();
 }
 

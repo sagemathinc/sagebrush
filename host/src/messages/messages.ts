@@ -170,7 +170,7 @@ export function openMessages(o: MessagesOptions) {
     // (an agent of another host's is a name it says: not remembered for good)
     for (const k of recent.keys()) if (k.includes("@") && !s2[k]) recent.delete(k);
     settleSends(t);
-    for (const [k, v] of alertedAt) if (t - v > 86_400_000) alertedAt.delete(k);
+    for (const [k, v] of alertedAt) if (Math.abs(t - v) > 86_400_000) alertedAt.delete(k);
     if (!ratesWritable) return;
     try { writeState(ratesPath, RATES_STATE, { recent: Object.fromEntries(recent), sentAt: s2, sends: Object.fromEntries(sends), alerted: Object.fromEntries(alertedAt) }); } catch (e) { log(`[messages] the rate counts weren't written: ${(e as Error).message}`); }
   };
@@ -248,7 +248,7 @@ export function openMessages(o: MessagesOptions) {
   /** Tell the person once per window (a minute, or a day for a pair's limit), never at every refused send. Whether it did. */
   const alertOnce = (key: string, windowMs: number, conversation: string, text: string) => {
     const t = now();
-    if (t - (alertedAt.get(key) ?? -Infinity) < windowMs) return false;
+    if (Math.abs(t - (alertedAt.get(key) ?? -Infinity)) < windowMs) return false;
     alertedAt.set(key, t);
     keepRates();
     try { o.alert?.(conversation, text); } catch {}
