@@ -1593,7 +1593,7 @@ _ENGINE_POLY_DIV_MAX = 1 << 15
 _ENGINE_POLY_GCD_MAX = 1 << 14
 _ENGINE_POLY_MIN_WORK = 256
 # The bytes of the longest integer that _packed_product makes.
-_PACKED_BYTES = 1 << 25
+_PACKED_BYTES = 1 << 24
 # SBW1 frame less 100 bytes (header, longest name, p, counts and
 # lengths), split between the two vectors as in bin_ops.rs.
 _ENGINE_RESULTANT_MAX = ((1 << 28) - 100) // 16
