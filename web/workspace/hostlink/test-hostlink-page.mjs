@@ -125,7 +125,7 @@ try {
     const P = await open(query);
     const d = await P.ev(`(() => { const d = ${DLG}, bold = [...d.querySelectorAll("b")]; return { bold: bold.map((b) => b.textContent), after: !!(bold[0].compareDocumentPosition(d.querySelector(".sb-hosts-ask")) & 4) }; })()`);
     ok(/^Your browser may ask .*Click "Allow"/.test(await note(P)), "N-1: a link to this device: told, before Pair, that the browser may ask", await note(P));
-    ok(d.bold.length === 1 && /^Only use a pairing link/.test(d.bold[0]) && d.after, "N-2: the warning about links stays first and the only bold text", d);
+    ok(d.bold.length === 1 && /^Only add it if you got this link from your own host/.test(d.bold[0]) && d.after, "N-2: the warning about links stays first and the only bold text", d);
     const kept = await P.ev(`JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href, document.documentElement.outerHTML])`);
     ok(!kept.includes(code) && L.sessions.list().devices.length === 0, "N-3: the code is nowhere in the page, its address or its storage, and nothing is dialed yet");
     // (headless Chrome answers its own question with a lasting no, so each answer is set here, and one browser that
@@ -187,7 +187,7 @@ try {
     ok(await until(() => hold === "answers", 5000) && await until(() => devices() === n0 + 1, 5000), "C7: the code is sent, and the host's answer is on its way");
     ok(await T.ev(`${DLG}.querySelector(".sb-no").disabled`), "C7: …from then on Cancel can't be pressed (the pairing is under way at the host)");
     for (let i = 0; i < 3; i++) { await T.key("Escape"); await new Promise((r) => setTimeout(r, 150)); }
-    ok(await T.ev(`!!${DLG} && ${DLG}.querySelector(".sb-yes").textContent === "Pairing…"`), "N-13: …and Escape, pressed again and again, doesn't leave it running out of sight");
+    ok(await T.ev(`!!${DLG} && ${DLG}.querySelector(".sb-yes").textContent === "Adding…"`), "N-13: …and Escape, pressed again and again, doesn't leave it running out of sight");
     release();
     ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg") && /Paired with/.test(document.getElementById("toast").textContent)`, 5000) && await T.ev(`!!localStorage.getItem("sb-hosts-v1")`), "N-14: …it ends as it should: paired, the dialog gone, and said");
     ok(T.errors.length === 0, "N-15: no exceptions on the page", T.errors);
@@ -202,7 +202,7 @@ try {
     ok(await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000), "P-1: a pairing link: the person is asked first");
     const d = await P.ev(`({ text: document.querySelector("dialog.sb-hosts-dlg").textContent, href: location.href, kept: localStorage.getItem("sb-hosts-v1") })`);
     ok(!d.href.includes(code) && !/pair=|key=/.test(d.href), "P-2: the code left the address bar before anything else (as the page loaded)", d.href);
-    ok(/only use a pairing link from your host's own terminal or panel/i.test(d.text) && /one that someone sent you would give them your browser/i.test(d.text), "P-3: the dialog says a pairing link comes only from the host's own terminal or panel", d.text);
+    ok(/Only add it if you got this link from your own host\. A link from someone else would give them your browser\./.test(d.text), "P-3: the dialog says to take a link only from one's own host", d.text);
     ok(d.kept === null, "P-4: nothing paired before the person says so");
     await P.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-yes").click()`);
     ok(await seen(P, `!!localStorage.getItem("sb-hosts-v1")`, 10_000), "P-5: Pair: the page pairs through the relay with the host's code");
@@ -1101,7 +1101,7 @@ try {
     ok(await until(() => asked.length === 2, 5000), "S-1: a link naming the site's own relay: the site is asked whether it serves one");
     const w = await P.ev(`({ href: location.href, all: JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, document.cookie]), yes: document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").textContent })`);
     ok(!w.href.includes(code) && !/pair=|key=/.test(w.href) && !w.all.includes(code), "S-2: while the answer is on its way, the code is neither in the address bar nor stored", w);
-    ok(w.yes === "Pairing…" && dialed.length === 0, "S-3: …no answer yet isn't a no, and nothing is dialed", { w, dialed });
+    ok(w.yes === "Adding…" && dialed.length === 0, "S-3: …no answer yet isn't a no, and nothing is dialed", { w, dialed });
     release();
     ok(await until(() => dialed.length > 0, 5000) && dialed.every((u) => u.startsWith(`${site}/relay/v1/connect?host=`)), "S-4: the late yes: the page dials its own origin plus /relay", dialed);
     await back(P);

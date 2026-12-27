@@ -50,7 +50,7 @@ export async function relaysFor(relay: string | undefined): Promise<readonly str
  *  relay admits this page only by its session, on the relay's own origin (web/cloud/hostrelay/README.md, "Known gap"). */
 export const hostLinkAuth: { token?: () => Promise<string | undefined> } = {};
 
-const WARNING = "Only use a pairing link from your host's own terminal or panel. One that someone sent you would give them your browser.";
+const WARNING = "Only add it if you got this link from your own host. A link from someone else would give them your browser.";
 
 // (the link, read and taken out of the address bar at once)
 const found = typeof location === "undefined" ? { none: true as const } : readPairing(location.href);
@@ -60,10 +60,10 @@ if (typeof location !== "undefined" && !("none" in found)) {
 
 /** How a host is reached, in the person's words; `asking`: before it's paired, when another site's address says nothing to
  *  them. */
-export function reachedBy(h: { relay?: string; port?: number }, asking = false): string {
+export function reachedBy(h: { relay?: string; port?: number }): string {
   if (!h.relay) return `on this device, port ${h.port}`;
   const at = new URL(h.relay).host;
-  return `through ${at === location.host ? "this site" : asking ? "another site" : at}, encrypted end to end`;
+  return `through ${at === location.host ? "this site" : at}, encrypted end to end`;
 }
 
 /** What this browser kept of the chats of hosts it no longer lists goes: whether it's known to be gone. */
@@ -281,17 +281,22 @@ function askToPair(link: Pairing) {
     <p class="sb-hosts-warn"><b>${esc(WARNING)}</b></p>${note && `
     <p class="sb-hosts-ask">${esc(note)}</p>`}
     <p class="sb-hosts-msg" role="status"></p>
-    <div class="row"><button type="button" class="sb-no">Cancel</button> <button type="button" class="sb-yes primary">Pair</button></div>`;
+    <div class="row"><button type="button" class="sb-no">Cancel</button> <button type="button" class="sb-yes primary">Add</button></div>`;
   d.querySelector("h3")!.id = "sb-pair-t";
   d.setAttribute("aria-labelledby", "sb-pair-t");
-  // (its name is the host's to say, once paired; a host this browser knows has said it. Only once it's known whose the
-  //  hosts here are)
-  const name = () => {
+  // (its name is this browser's own, for the host with this very key, never the link's to say: any other is asked about in
+  //  full. Only once it's known whose the hosts here are. How it's reached is in sight if that's through another site)
+  const by = `It's reached ${reachedBy(link)}.`, elsewhere = !!link.relay && new URL(link.relay).host !== location.host;
+  const which = d.querySelector(".sb-hosts-which") as HTMLElement, warn = d.querySelector(".sb-hosts-warn") as HTMLElement;
+  const name = (first = false) => {
     const known = ownerSettled() && !hostsHidden() ? hostRecords().find((x) => x.id === link.host && x.key === link.key)?.name : undefined;
-    (d.querySelector("h3") as HTMLElement).textContent = `Pair this browser with ${known ?? "a host"}?`;
-    (d.querySelector(".sb-hosts-which") as HTMLElement).textContent = known ? "It's paired already: pair again if it can't connect." : `It's reached ${reachedBy(link, true)}. You'll see its name once you're paired.`;
+    (d.querySelector("h3") as HTMLElement).textContent = known ? `Add ${known} again?` : "Add this host?";
+    which.textContent = `${known ? "It's here already. Add it again if it can't connect." : "You'll see its name once it's added."}${elsewhere ? ` ${by}` : ""}`;
+    if (!elsewhere) which.title = by;
+    // (once shown it stays: the buttons don't move under the pointer)
+    warn.hidden = !!known && (first || !!warn.hidden);
   };
-  name();
+  name(true);
   const msg = d.querySelector(".sb-hosts-msg") as HTMLElement;
   const no = d.querySelector(".sb-no") as HTMLButtonElement;
   no.onclick = () => { stop.abort(); d.close(); };
@@ -313,7 +318,7 @@ function askToPair(link: Pairing) {
   let advice = false;
   const saySignIn = () => {
     const a = Object.assign(document.createElement("a"), { href: signInUrl(location.pathname + location.search), target: "_blank", rel: "noopener", textContent: "Sign in" });
-    msg.replaceChildren("You're not signed in here, and this host is reached through this site. ", a, " (it opens a new tab), then come back to this one to pair.");
+    msg.replaceChildren("You're not signed in here, and this host is reached through this site. ", a, " (it opens a new tab), then come back to this one to add it.");
     advice = true;
   };
   // (asked anew for such a link, as the page may have been open for long, and as the person comes back from signing in)
@@ -321,7 +326,7 @@ function askToPair(link: Pairing) {
     name();
     if (!d.open || yes.disabled) return;
     if (signedOut(whose)) { if (!msg.textContent) saySignIn(); }
-    else if (advice && whose === "in") { advice = false; msg.textContent = ""; yes.textContent = "Pair"; }
+    else if (advice && whose === "in") { advice = false; msg.textContent = ""; yes.textContent = "Add"; }
   });
   ask();
   const again = () => { if (advice && !yes.disabled && document.visibilityState === "visible") ask(); };
@@ -331,7 +336,7 @@ function askToPair(link: Pairing) {
   window.addEventListener(HOSTS_FORGOTTEN, forgotten);
   d.addEventListener("close", () => { if (!d.isConnected || dropped) window.removeEventListener(HOSTS_FORGOTTEN, forgotten); });
   yes.onclick = async () => {
-    yes.disabled = true; yes.textContent = "Pairing…"; msg.textContent = ""; advice = false;
+    yes.disabled = true; yes.textContent = "Adding…"; msg.textContent = ""; advice = false;
     let r: Awaited<ReturnType<typeof pairFromLink>>;
     let relays: readonly string[] | null = null, out = false;
     // (another tab said who is signed in while the site was asked for its relays, and the link is still this person's:
