@@ -61,6 +61,11 @@ near("zero", s.eval_legendre(1000, np.full(40, 0.0015699))[0], 2.788261034647379
 near("degree 10^6", s.eval_legendre(1000000, 0.3), -0.0005450618677707417)
 near("degree 2000000", s.eval_legendre(2000000, 0.3), -0.00014973808498966055)
 near("not whole", s.eval_legendre(2500.5, 0.3), 0.009023975236233025)
+for v in (s.eval_legendre(3, 0.5), s.eval_legendre(3.0, 0.5), s.eval_legendre(3, np.float32([0.5, 0.25]))[0], s.legendre_p(3, 0.5)[()]):
+    near("degree 3", v, -0.4375, 0)
+for n, true in (300, 19.568518732322786), (500, 25.250243196539163):
+    near("jacobi at 1", s.eval_jacobi(n, 0.5, 0.5, 1.0), true, 0)
+    near("jacobi at 1", s.eval_jacobi([n, n], 0.5, 0.5, 1.0)[1], true, 0)
 near("laguerre", s.eval_genlaguerre(3000, 2.5, 50.0), -343020257410.8084)
 near("parameter -1/2", s.eval_gegenbauer(2.5, -0.5, 0.3), 0.29114988610671955)
 near("limit", s.eval_chebyu(3, -np.inf), -np.inf)

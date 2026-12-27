@@ -88,6 +88,14 @@ zero ok
 degree 10^6 ok
 degree 2000000 ok
 not whole ok
+degree 3 ok
+degree 3 ok
+degree 3 ok
+degree 3 ok
+jacobi at 1 ok
+jacobi at 1 ok
+jacobi at 1 ok
+jacobi at 1 ok
 laguerre ok
 parameter -1/2 ok
 limit ok
