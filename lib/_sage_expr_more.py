@@ -125,6 +125,39 @@ def _exact_sign_capped(d):
     finally:
         _sage_qqbar._degree_cap = old
 
+
+def _equal_algebraic(a, b):
+    """Whether the constants a and b are the same algebraic number, however each is written: each by itself as an element
+    of QQbar, so that no field of both is built; None where that isn't decided (pi, say).
+    A sum beside 0 is its first term beside the others.
+
+    EXAMPLES::
+
+        sage: bool(SR(8)^(1/8) == SR(2)^(3/8)), bool(SR(8)^(1/8) - SR(2)^(3/8) == 0), bool(SR(8)^(1/8) <= SR(2)^(3/8))
+        (True, True, True)
+        sage: r = AA(2).sqrt(); a = r^SR(3/4); b = r^(3/4); bool(a == b), bool(b != a), b in [a], bool(a == r^(4/5))
+        (True, False, True, False)
+    """
+    import _sage_expr
+    import _sage_qqbar
+    if len(a._s) + len(b._s) > 4000 or any(e.is_relational() or _sage_expr._has_float(e) for e in (a, b)):
+        return None
+    if any(_sage_expr._quick_signs(a - b)):
+        return False
+    for x, y in ((a, b), (b, a)):
+        if x._s == "n0/1;" and y._op()[0] == "add":
+            terms = y.operands()
+            a, b = terms[0], -sum(terms[1:])
+    old = _sage_qqbar._degree_cap
+    _sage_qqbar._degree_cap = 64 if old is None else min(old, 64)
+    try:
+        return bool(_sage_qqbar._convert(a) == _sage_qqbar._convert(b))
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError, MemoryError, RecursionError):
+        return None
+    finally:
+        _sage_qqbar._degree_cap = old
+
+
 # ------------------------------------------------------------------ solve's kernel method
 # (solve(..., algorithm='maxima') and the refusal of a wrong []: lib/_sage_expr.py's solve imports this module
 # lazily, so this code is outside Sage mode's start)
