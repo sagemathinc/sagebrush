@@ -16,3 +16,7 @@ for one in (np.float64(1), F(1), I(1), C(1), True, 1, 1.0, 1 + 0j, np.int64(1), 
                 r = type(e).__name__
             print(type(one).__name__, type(big).__name__, type(r).__name__, r)
 print(sum([1j, F("inf"), 1.0]), sum([1j, np.float64("nan")]), sum([np.float64(0.1)] * 10, 0j), sum([0.1] * 10, 0j))
+# an int subclass with an attribute named dtype is no NumPy scalar; an integer past 2**53 among floats
+class N(int): dtype = "count"
+print(sum([1e16, N(1), -1e16]), repr(sum([1.0, np.int64(2**53 + 1), np.float64(1)])), repr(sum([1.0, np.uint64(2**53 + 1), 2.0])))
+print(repr(sum([np.uint8(2), np.int64(2**53 + 1), np.complex128(1e308 + 2j)], 0j)))

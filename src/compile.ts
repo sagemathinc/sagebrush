@@ -112,7 +112,7 @@ export function compile(source: string, filename: string, moduleName: string, ev
     const [st] = mod.body;
     if (st?.k === "Expr" && st.value.k === "Const" && st.value.value.t === "str") {
       const value: typeof st.value = { ...st.value, value: { t: "str", v: cleanDoc(st.value.value.v) } };
-      mod.body[0] = { k: "Assign", line: st.line, targets: [{ k: "Name", line: st.line, id: "__doc__" }], value };
+      mod.body[0] = { k: "Assign", doc: true, line: st.line, targets: [{ k: "Name", line: st.line, id: "__doc__" }], value };
     }
   }
   try {

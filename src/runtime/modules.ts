@@ -2918,7 +2918,20 @@ newBuiltinModule("_fs", (m) => {
   // so that a later chdir changes nothing, its (device, inode), its size, and what tells that it has been written since:
   // null while it was written so lately that another write may leave it the same time. Null in the browser, whose open()
   // to read asks for no stat, test/open-stream.test.ts: there a reader has what the file held at its open)
-  let lately: { path: string; st: any } | null = null;
+  // And when it was made, a file that replaced the replaced one often having the first's inode again (undefined births:
+  // not asked yet; false where a stat gives the time of the last change for it, as libuv does without statx)
+  let lately: { path: string; st: any } | null = null, births: boolean | undefined;
+  const born = (st: any): number => {
+    if (births === undefined) {
+      try {
+        const own = fs.statSync(process.execPath);
+        births = own.birthtimeMs !== own.ctimeMs;
+      } catch {
+        births = false;
+      }
+    }
+    return births ? st.birthtimeMs : 0;
+  };
   fn(m, "look", (path: any) => {
     if (typeof fs.seekFd === "function") return null;
     try {
@@ -2929,9 +2942,18 @@ newBuiltinModule("_fs", (m) => {
       if (!st.isFile()) return null;
       const { size, mtimeMs: ms } = st, ago = Date.now() - ms;
       const recent = size <= 1 << 20 && ago > -20 && ago < 20;
-      return tuple([path.startsWith("/") ? path : cwd() + "/" + path, `${st.dev}:${st.ino}`, size, recent ? null : `${size}:${ms}`]);
+      return tuple([path.startsWith("/") ? path : cwd() + "/" + path, `${st.dev}:${st.ino}`, size, recent ? null : `${size}:${ms}`, born(st)]);
     } catch {
       return null;
+    }
+  });
+  // (the bytes of a buffer, asked for as CPython's y* argument is: contiguous, of a class's own __buffer__(0))
+  fn(m, "buffer_bytes", (x: any) => {
+    const [b, release] = O.bytesHooks.take(x) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(x)}'`);
+    try {
+      return new PyBytes(b.slice());
+    } finally {
+      release();
     }
   });
   // (s's size in UTF-8; -1 when a lone surrogate leaves it none)

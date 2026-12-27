@@ -154,3 +154,4 @@ docstring in the locals None {'__doc__': 'doc'}
 docstring in a class doc
 'shown'
 the script's own None
+docstring, then global __doc__ hi 1

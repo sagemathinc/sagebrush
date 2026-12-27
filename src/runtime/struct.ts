@@ -337,31 +337,40 @@ function packIntoArgs(fmt: any, b: any, offset: any, args: any[]): any {
   packInto(L, new DataView(b.a.buffer, b.a.byteOffset, b.a.byteLength), off, args, "pack_into");
   return null;
 }
-// (each item read when it is asked for, from what the buffer holds by then; the buffer let go of at the end)
+// (each item read when it is asked for, from what the buffer holds by then; the buffer let go of at the end. That of a
+// bytearray or array is held as a memoryview holds it, which doesn't pin its size: design/python-deviations.md)
 class UnpackIter {
   at = 0;
-  constructor(readonly L: Layout, public a: Uint8Array | null) {}
+  constructor(readonly L: Layout, readonly size: number, public bytes: (() => Uint8Array) | null, readonly release: () => void) {}
   $next(): any {
-    if (this.a === null) return DONE;
-    if (this.at + this.L.size > this.a.length) {
-      this.a = null;
+    if (this.bytes === null) return DONE;
+    if (this.at + this.L.size > this.size) {
+      this.bytes = null;
+      this.release();
       return DONE;
     }
-    const r = tuple(unpackFrom(this.L, this.a, this.at));
+    const r = tuple(unpackFrom(this.L, this.bytes(), this.at));
     this.at += this.L.size;
     return r;
   }
 }
 const unpackIterator = Ty.iteratorType("unpack_iterator", UnpackIter);
 unpackIterator.$dict.set("__module__", "_struct");
-Ty.method(unpackIterator, "__length_hint__", (r: UnpackIter) => r.a === null ? 0 : (r.a.length - r.at) / r.L.size);
+Ty.method(unpackIterator, "__length_hint__", (r: UnpackIter) => r.bytes === null ? 0 : (r.size - r.at) / r.L.size);
 
 function iterUnpack(fmt: any, b: any): any {
   const L = layout(fmt);
-  const a = buffer(b);
   if (L.size === 0) raise(StructError, "cannot iteratively unpack with a struct of length 0");
-  if (a.length % L.size !== 0) raise(StructError, `iterative unpacking requires a buffer of a multiple of ${L.size} bytes`);
-  return new UnpackIter(L, a);
+  const [a, release] = O.bytesHooks.take(b) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(b)}'`);
+  const own = Ty.pyExporter(b);
+  if (!own) release();
+  if (a.length % L.size !== 0) {
+    if (own) release();
+    raise(StructError, `iterative unpacking requires a buffer of a multiple of ${L.size} bytes`);
+  }
+  if (own || (b instanceof PyBytes && !(b instanceof PyByteArray))) return new UnpackIter(L, a.length, () => a, own ? release : () => {});
+  const view = callObj(T.memoryview, [b]);
+  return new UnpackIter(L, a.length, () => O.bufferViewOf(view)!, () => {});
 }
 
 newBuiltinModule("struct", (m) => {

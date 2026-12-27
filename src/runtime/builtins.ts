@@ -511,7 +511,7 @@ export class SumAcc {
       case 1: {
         const x = exactFloat(v) ? O.fv(v)! : longValue(v);
         if (x !== undefined) this.f!.add(x);
-        else this.enter(O.add(this.total(), v), 2);
+        else this.enter(O.add(this.total(), widened(v)), 2);
         return;
       }
       case 2: {
@@ -522,11 +522,11 @@ export class SumAcc {
         }
         const x = exactFloat(v) ? O.fv(v)! : longValue(v) ?? floatValue(v);
         if (x !== undefined) this.f!.add(x);
-        else this.enter(O.add(this.total(), v), 3);
+        else this.enter(O.add(this.total(), widened(v)), 3);
         return;
       }
       default:
-        this.s = O.add(this.s, v);
+        this.s = O.add(this.s, doubled(this.s) ? widened(v) : v);
     }
   }
   total(): any {
@@ -556,10 +556,23 @@ function longValue(x: any): number | undefined {
 }
 // NumPy's scalars but np.float64, no ints or floats to CPython: added as they are
 const numpyOwn = (x: any): boolean => {
-  if (x === null || typeof x !== "object" || lookupType(typeOf(x), "dtype") === undefined) return false;
-  const f64 = O.f64Class();
-  return f64 && !(x instanceof f64);
+  const f64 = O.f64Type();
+  if (f64 === null || x === null || typeof x !== "object") return false;
+  if (generic === null) generic = f64.$mro.find((c: any) => c.$name === "generic");
+  return typeOf(x).$mro.includes(generic) && !(x instanceof f64.$ctor);
 };
+let generic: any = null;
+// a np.float64, a complex or a np.complex128: what an integer is added to as a double
+const doubled = (x: any): boolean => {
+  if (x === null || typeof x !== "object") return false;
+  return x.constructor === O.f64Class() || typeOf(x) === T.complex || (typeOf(x).$name === "complex128" && numpyOwn(x));
+};
+// (a NumPy integer past 2**53, which its own addition to a float refuses here, as the np.float64 NumPy makes of it)
+function widened(x: any): any {
+  if (!numpyOwn(x)) return x;
+  const u = unbox(x);
+  return typeof u === "bigint" || (typeof u === "number" && Math.abs(u) > 9007199254740992) ? callObj(O.f64Type(), [O.mkfloat(Number(u))]) : x;
+}
 // an instance of a float subclass (np.float64 is one) as a double: CPython's sum of complex numbers takes these too, its
 // sum of floats only exact ones
 function floatValue(x: any): number | undefined {

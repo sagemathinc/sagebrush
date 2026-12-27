@@ -357,3 +357,6 @@ class Documented:
 print("docstring in a class", Documented.__doc__)
 exec(compile('"shown"', "x", "single"))
 print("the script's own", __doc__)
+d = {}
+exec('"hi"\nglobal __doc__\ny = 1', d)
+print("docstring, then global __doc__", d["__doc__"], d["y"])
