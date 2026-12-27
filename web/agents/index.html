@@ -121,7 +121,7 @@
   /* A closed project window can return focus to ⋯ even with the pointer away. */
   #threads .thost:hover .thread-more, #threads .thost:focus-within .thread-more { opacity: 1; }
   #threads .thost .tasks { flex: none; min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; margin-left: 4px; }
-  #threads .thost > .dot { flex: none; margin: 0 6px; }
+  #threads .truns { flex: none; margin-right: -3px; display: flex; align-items: center; gap: 5px; margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--ink); } #threads .truns::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
   #threads .tplace { flex: none; margin-left: auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
   #in-project { border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); padding: 4px 8px; border-radius: 8px; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #in-project:hover { background: light-dark(rgba(0, 0, 0, .06), rgba(255,255,255,.081)); color: var(--ink); } #in-project[hidden] { display: none; }
   @media (max-width: 700px) { #in-project { padding: 4px 0; } #in-project span:not(.ip-as) { display: none; } #in-project:not(:has(.ip-as)) { display: none; } }

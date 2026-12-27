@@ -116,6 +116,16 @@ try {
   if (process.env.SHOTS) await P.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1250, deviceScaleFactor: 1, mobile: false });
   await shot("wide");
 
+  // ---- how many there are, and how many work now: open and closed the same, and nothing of it where none works
+  const counts = () => P.ev(`[".truns", ".tcount"].map((x) => document.querySelector('${sec(SB)} ' + x)?.textContent ?? "")`), dotSize = () => P.ev(`(getComputedStyle(document.querySelector('${sec(SB)} .truns'), "::before").width)`);
+  ok((await counts()).join() === ",2", "PJ-count: an open project says how many agents it has", await counts());
+  H1.chats.send(relay, { id: "count-1", text: "slower tests" });
+  ok(await until(async () => (await counts()).join() === "1 of,2") && (await dotSize()) === "7px", "PJ-running: …and how many of them work now, beside a dot", await counts());
+  await press(`${sec(SB)} .tcaret`);
+  ok(await until(async () => (await counts()).join() === "1 of,2"), "…closed too", await counts());
+  await shot("running-closed"); await press(`${sec(SB)} .tcaret`); await shot("running-open");
+  ok(await until(async () => (await counts()).join() === ",2", 15_000), "…and no longer, once it ended", await counts());
+
   // ---- closed: what waits inside
   await H1.tools.call(relay, "ask_person", { question: "Which port may it use?" });
   await P.until(`!!document.querySelector('${row(relay)} .twait')`);
