@@ -20,7 +20,6 @@
 "Axes.set_yticks": "antialiased clip_box clip_on clip_path in_layout label language parse_math sketch_params snap transform_rotates_text wrap zorder zz_bogus",
 "Axes.stem": "data zz_bogus",
 "Axes.step": "drawstyle",
-"Axes.tick_params": "gridOn label1On label2On labelfontfamily labelrotation_mode rotation_mode tick1On tick2On top zorder zz_bogus",
 "Axes.vlines": "aa antialiased antialiaseds in_layout snap",
 "Axes3D.get_xticklabels": "which",
 "Axes3D.get_yticklabels": "which",

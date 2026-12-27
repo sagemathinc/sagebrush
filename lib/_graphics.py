@@ -861,6 +861,8 @@ class Line(Primitive):
         else:
             if hasattr(P, "log_bases"):
                 points = P.log_line(self.xs, self.ys)
+            elif P.far is not None and P.beyond(self.xs, self.ys):
+                points = P.far_line(self.xs, self.ys)
             else:
                 points = P.map_all(self.xs, self.ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(self.xs, self.ys)]
             for p in points:
@@ -2161,6 +2163,11 @@ def _even_steps(vals, v):
     return i + max(0.0, (v - vals[i]) / (vals[i + 1] - vals[i]))
 
 
+def _far_scales(o):
+    """_Placed.far of the matplotlib Axes with the options o"""
+    return tuple((o.get("_%sscale_kw" % a) or {}).get("nonpositive", "clip") != "mask" for a in "xy")
+
+
 class _Placed:
     """Data -> pixel mapping of a laid-out panel."""
 
@@ -2302,6 +2309,50 @@ class _Placed:
                     yield clip(xy, prev)
             yield point
             prev, mapped = xy, point
+
+    # (matplotlib's Axes: whether a value of 0 or less on its x and on its y axis, a log one, is far below its low end
+    # (nonpositive='clip', the default), not left out ('mask'); None: no log axis, or another front end's)
+    far = None
+
+    def beyond(self, xs, ys):
+        """whether far_line draws a line of these points otherwise than map_all"""
+        return any(log and far and any(v is not None and v <= 0 for v in vs)
+                   for log, far, vs in zip((self.xlog, self.ylog), self.far, (xs, ys)))
+
+    def far_line(self, xs, ys):
+        """map(x, y) of each point of a line on log axes, one of 0 or less 1000 decades below 1, as matplotlib's: a segment
+        to such a point drawn up to the edge of the figure, None where the line is broken"""
+        wide, high = getattr(self, "fig", None) or (self.left + self.w, self.top + self.h)
+        ends = (-10.0, wide + 10.0), (-10.0, high + 10.0)
+
+        def out(p, q):
+            # (where the segment from p to q, far away, leaves the figure; None if p is past that edge already)
+            t = 1.0
+            for a, b, (lo, hi) in zip(p, q, ends):
+                if b > hi:
+                    t = min(t, (hi - a) / (b - a)) if a < hi else 0.0
+                elif b < lo:
+                    t = min(t, (lo - a) / (b - a)) if a > lo else 0.0
+            return tuple(a + t * (b - a) for a, b in zip(p, q)) if t > 0 else None
+
+        prev = None  # (the point before, and whether it is far)
+        for x, y in zip(xs, ys):
+            p = None if x is None or y is None else self.map(x, y, clamp=False, clip=True)
+            low = [log and p is not None and v <= 0 for v, log in ((x, self.xlog), (y, self.ylog))]
+            if p is None or p[0] != p[0] or p[1] != p[1] or any(b and not f for b, f in zip(low, self.far)):
+                prev = None
+                yield None
+                continue
+            bad = any(low)
+            if bad:
+                if prev is not None and not prev[1]:
+                    yield out(prev[0], p)
+                yield None
+            else:
+                if prev is not None and prev[1]:
+                    yield out(p, prev[0])
+                yield tuple(max(-1e5, min(1e5, v)) for v in p)
+            prev = p, bad
 
     def map_all(self, xs, ys):
         """map(x, y) of each point, clamped, in one loop (the same numbers:
@@ -3750,6 +3801,8 @@ class Panel:
         P.markup = o.get("markup")
         if (xlog or ylog) and "xbase" in o:
             P.log_bases = float(o["xbase"]), float(o["ybase"])
+        elif (xlog or ylog) and o.get("autoscale") == "matplotlib":
+            P.far = o.get("far", (True, True))
         P.prims = self._data_prims()  # (the panel's data, for a quiver's eps as matplotlib's dataLim gives it)
         P.mirror = getattr(self, "_mirror", (False, False))
         P.fig = getattr(self, "_fig", None) or (x + w, y + h)  # (the figure's size, for figure coordinates)

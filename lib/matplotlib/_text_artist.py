@@ -182,6 +182,24 @@ class _Annotation(_TextArtist):
         from matplotlib._annotations import set_text_position
         set_text_position(self._prim, xy)
 
+    def set_transform(self, t):
+        """Changes nothing drawn: xycoords and textcoords say where the text is, as matplotlib's, which sets the transform
+        from them each time it draws."""
+        from matplotlib.transforms import _parts
+        if _parts(t) is None:
+            raise NotImplementedError("Annotation.set_transform: not by %s in Sagebrush's matplotlib" % type(t).__name__)
+
+    def get_clip_on(self):
+        return self.__dict__.get("_clip_on", True)
+
+    def set_clip_on(self, b):
+        """Whether the text and its box are cut at the Axes' edges: only of one made with clip_on=True, as matplotlib's (no
+        other has a clip box)."""
+        o = self._prim.options
+        self._clip_on = bool(b)
+        if o.get("clip_axes") is not None:
+            o["clip_axes"] = self._clip_on
+
     def get_position(self):
         # (in textcoords' units, as given)
         o = self._prim.options

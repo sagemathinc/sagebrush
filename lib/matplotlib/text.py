@@ -553,6 +553,14 @@ class Text(_Boxed):
         from matplotlib.transforms import IdentityTransform
         return IdentityTransform() if self._transform is None else self._transform
 
+    def get_clip_on(self):
+        return self._clip_on
+
+    def set_clip_on(self, b):
+        self._clip_on = bool(b)
+        if self._prim is not None and self.axes is not None:
+            self._prim.options["clip"], self._prim.options["free"] = self._clip_on, not self._clip_on
+
     def set_transform(self, t):
         if self._prim is not None and self.axes is not None:
             self.axes._moved([self._prim], t)

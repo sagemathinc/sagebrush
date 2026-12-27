@@ -370,11 +370,14 @@ def annotation_svg(t, P, p):
         # for no text) and its arrow's path, within the Axes for clip_on=True; none if that has no width or no
         # height (an empty text's straight arrow), the drawing's ink not measured)
         # (an empty text: none at all, its arrow too, as matplotlib's null tight box for it)
+        # (a FancyArrowPatch: its path's box)
         box = (x0, y0, x1, y1) if t.string else (math.nan,) * 4
-        ext = arrow_extents(arrow) if arrow and t.string else None
+        ext = arrow_extents(arrow) if arrow and (t.string or o.get("patch")) else None
+        if ext and not t.string:
+            box = ext
         if ext:
             box = (min(box[0], ext[0]), min(box[1], ext[1]), max(box[2], ext[2]), max(box[3], ext[3]))
-        if o.get("clip_axes"):
+        if o.get("clip_axes") or o.get("patch") and o.get("clip") is not False:
             box = (max(box[0], P.left), max(box[1], P.top), min(box[2], P.left + P.w), min(box[3], P.top + P.h))
         ok = all(math.isfinite(v) for v in box) and box[2] > box[0] and box[3] > box[1]
         out = ['<g data-tight="%s">' % (" ".join(_fmt(v) for v in box) if ok else "none")] + out + ["<!--/tight--></g>"]
