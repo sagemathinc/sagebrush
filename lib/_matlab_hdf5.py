@@ -754,8 +754,7 @@ class Object:
             # (what has it open reads the new value)
             self.change_attr(same, a.raw)
             return
-        tracked = [x.order for x in self.attrs() if x.order is not None]
-        a.order = same.order if same is not None else (max(tracked) + 1 if tracked else 0)
+        a.order = same.order if same is not None else self._next_order(self.attrs())
         self._write_attrs(old + [a])
         self.f.count_type(a.type, 1)
         if same is not None:
@@ -775,11 +774,30 @@ class Object:
         self._write_attrs([x for x in self.attrs() if x is not a])
         self.f.count_type(a.type, -1)
 
+    def _next_order(self, attrs):
+        """the creation order that the next attribute gets: it never goes back"""
+        info = self.find(M_ATTRINFO)
+        return max([_uint(info, 2, 2) if info is not None and info[1] & 1 else 0] + [a.order + 1 for a in attrs if a.order is not None])
+
+    def _attr_info(self, attrs):
+        """[the Attribute Info message] for these attributes, all in the header.  A version 2 header that has attributes
+        has it (the format's section IV.A.2.v): the library takes their number to be 0 without it"""
+        old = next((m for m in self.msgs if m[0] == M_ATTRINFO), None)
+        if old is None and (self.ver == 1 or not attrs):
+            return []
+        un = self.f.undef.to_bytes(self.f.so, "little")
+        info = self.find(M_ATTRINFO) if old else bytes([0, self.flags >> 2 & 3])
+        fl = info[1]
+        n = struct.pack("<H", min(self._next_order(attrs), 65535)) if fl & 1 else b""
+        return [[M_ATTRINFO, old[1] & ~2 if old else 0, bytes([0, fl]) + n + un * (3 if fl & 2 else 2), old[3] if old else 0]]
+
     def _write_attrs(self, attrs):
         f = self.f
         f.want_write()
         keep, attrs = self.msgs, sorted(attrs, key=lambda a: a.name.encode("utf-8", "surrogateescape"))
+        info = self._attr_info(attrs)
         self.drop(M_ATTR, M_ATTRINFO)
+        self.msgs += info
         for a in attrs:
             name = a.name.encode("utf-8", "surrogateescape") + b"\0"
             if a.type.addr is not None:
@@ -792,8 +810,12 @@ class Object:
                 self.msgs = keep
                 raise H5Error("the attribute %s has more than 64 KB of data, which Sagebrush can't write" % a.name)
             self.msgs.append([M_ATTR, 0, body, (a.order or 0) & 0xFFFF])
+        try:
+            self.save()
+        except H5Error:
+            self.msgs = keep
+            raise
         self._attrs = attrs
-        self.save()
 
     # -- groups
 

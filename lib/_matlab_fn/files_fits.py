@@ -302,8 +302,9 @@ class HDU:
             return
         if comment is None:
             comment = _parse(self.cards[i])[1]
+        c = _card(name, value, comment)
         self.drop(i, True)
-        self.cards[i] = _card(name, value, comment)
+        self.cards[i] = c
 
     def drop(self, i, keep=False):
         """delete record i and the CONTINUE records of its value (keep: only those)"""
@@ -413,15 +414,33 @@ class File:
         self._tile = None           # (setTileDim's sizes)
 
     def _move(self, k):
-        """the current HDU is number k: factors of setBscale and setTscale hold until another one is"""
+        """the current HDU is number k"""
         if k != self._cur:
-            self._leave()
+            self.leave()
         self._cur = k
 
-    def _leave(self):
+    def leave(self):
+        """another HDU is to be the current one: this one is finished, and the factors of setBscale and setTscale end"""
         if self._cur < len(self.hdus):
             h = self.hdus[self._cur]
+            h.settle()
             h.scale, h.tscale = None, {}
+
+    def state(self):
+        """a function that makes the file again what it is now, for a call that changes the list or the current HDU"""
+        a, k = self.all, self._cur
+        hdus, was = list(a._hdus), (a._dirty, a._packing, a._tile)
+        h = hdus[k] if k < len(hdus) else None
+        had = h and {**h.__dict__, "cards": list(h.cards), "tscale": dict(h.tscale)}
+
+        def back():
+            a._hdus[:] = hdus
+            a._dirty, a._packing, a._tile = was
+            self._cur = k
+            if h is not None:
+                h.__dict__.clear()
+                h.__dict__.update(had)
+        return back
 
     cur = property(lambda self: self._cur, _move)
     hdus = property(lambda self: self.all._hdus)
@@ -543,7 +562,7 @@ class File:
                 a.fh = None
 
     def add(self, h, at=None):
-        self._leave()
+        self.leave()
         self.hdus.insert(len(self.hdus) if at is None else at, h)
         self.cur = len(self.hdus) - 1 if at is None else at
         self.dirty = True
@@ -1493,9 +1512,9 @@ def get_num_hdus(fptr):
 
 def _move(f, k):
     if not 0 <= k < len(f.hdus):
+        if f.cur < len(f.hdus):
+            f.here().settle()
         raise _err("The FITS file has no HDU %d: it has %d." % (k + 1, len(f.hdus)))
-    if f.cur < len(f.hdus):
-        f.here().settle()
     f.cur = k
     return Char(f.hdus[k].type)
 
@@ -1519,19 +1538,20 @@ def mov_nam_hdu(fptr, hdutype, extname, extver):
     f = _file(fptr)
     kind = _word(hdutype, ("image_hdu", "ascii_tbl", "binary_tbl", "any_hdu"), "HDU type").upper()
     name, ver = _text(extname).strip().upper(), _whole(extver, "extension's version", 0)
+    found = None
     for k, h in enumerate(f.hdus):
-        if kind not in ("ANY_HDU", h.type):
-            continue
-        if name not in (h.text("EXTNAME").upper(), h.text("HDUNAME").upper()) or not name:
-            continue
-        if ver and h.num("EXTVER", h.num("HDUVER", 1)) != ver:
-            continue
-        if k:
-            # (the search begins at the first HDU)
-            f.cur = 0
-        _move(f, k)
-        return None
-    raise _err("The FITS file has no HDU of that type, name and version.")
+        if kind in ("ANY_HDU", h.type) and name and name in (h.text("EXTNAME").upper(), h.text("HDUNAME").upper()) and \
+                not (ver and h.num("EXTVER", h.num("HDUVER", 1)) != ver):
+            found = k
+            break
+    # (the search goes from the first HDU on, and back if there is no such HDU: the current one is left if either moves)
+    if f.cur or found is None and len(f.hdus) > 1:
+        f.leave()
+    elif f.hdus:
+        f.here().settle()
+    if found is None:
+        raise _err("The FITS file has no HDU of that type, name and version.")
+    f.cur = found
 
 
 @bs("matlab.io.fits.deleteHDU")
@@ -1769,16 +1789,18 @@ def write_key(fptr, keyname, value, comment=None, decimals=None):
     if _istext(value):
         s = _plain(value, "keyword's value")
         if _before(name) + len(_quoted(s)) > 80:
+            i = h.find(name)
+            if i >= 0 and com is None:
+                com = _parse(h.cards[i])[1]
+            new = _longstr(name, s, com or "")
             if h.find("LONGSTRN") < 0:
                 h.cards.append(_card("LONGSTRN", _quoted("OGIP 1.0"), "The HEASARC Long String Convention may be used."))
                 h.cards += _LONGWARN
-            i = h.find(name)
             if i >= 0:
-                if com is None:
-                    com = _parse(h.cards[i])[1]
                 h.drop(i)
-            i = len(h.cards) if i < 0 else i
-            h.cards[i:i] = _longstr(name, s, com or "")
+            else:
+                i = len(h.cards)
+            h.cards[i:i] = new
             return
         v = _quoted(s)
     else:
@@ -1876,7 +1898,7 @@ def create_img(fptr, bitpix, naxes):
     else:
         h = _new_image(not f.hdus, b, n)
     if f.hdus:
-        f.here().settle()
+        f.here()
     f.add(h)
 
 
@@ -1888,7 +1910,7 @@ def insert_img(fptr, bitpix, naxes):
         raise _refuse("insertImg with a compression algorithm set.")
     b, n = _bitpix(bitpix), _axes(naxes)
     if f.hdus:
-        f.here().settle()
+        f.here()
         f.add(_new_image(False, b, n), f.cur + 1)
     else:
         f.add(_new_image(True, b, n))
@@ -2058,7 +2080,7 @@ def img_compress(infptr, outfptr):
     if not f.hdus:
         f.add(_new_image(True, 16, []))
         f.hdus[0].open = False
-    f.here().settle()
+    f.here()
     f.add(new)
     # (the settings are for one image, as in the library)
     f.packing = f.tile = None
@@ -2087,7 +2109,7 @@ def create_tbl(fptr, tbltype, nrows, ttype, tform, tunit=None, extname=Char(""))
         w, at = _ascii_layout(tform)
         c = _ascii_cards(w, n, ttype, at, tform, tunit, extname)
     if f.hdus:
-        f.here().settle()
+        f.here()
     _add_table(f, c)
     return fptr
 
@@ -2100,7 +2122,7 @@ def insert_btbl(fptr, nrows, ttype, tform, tunit, extname, pcount):
     _whole(pcount, "size of the heap", 0)
     c = _bin_cards(n, *_table_args(ttype, tform, tunit, extname))
     if f.hdus:
-        f.here().settle()
+        f.here()
     _add_table(f, c, f.cur + 1)
 
 
@@ -2115,7 +2137,7 @@ def insert_atbl(fptr, rowlen, nrows, ttype, tbcol, tform, tunit, extname):
         raise _err("The columns' positions and formats must be as many.")
     w, at = _ascii_layout(tform, at, w)
     if f.hdus:
-        f.here().settle()
+        f.here()
     _add_table(f, _ascii_cards(w, n, ttype, at, tform, tunit, extname), f.cur + 1)
 
 
@@ -2442,7 +2464,7 @@ def _to_column(c, v, letter):
         both = np.stack([flat.real, flat.imag], 1)
         return _encode(_contig(both).reshape(-1), t)
     if k == "c":
-        flat = _contig(flat.real)
+        raise _err("Complex values can't be written to a column of real numbers.")
     return _encode(flat, _BIN[letter][2], c.scale, c.zero)
 
 
@@ -2452,7 +2474,7 @@ def _ascii_text(c, v):
     if a.dtype.kind == "b":
         raise _refuse("Writing logical values to a column that isn't logical.")
     if a.dtype.kind == "c":
-        a = _contig(a.real)
+        raise _err("Complex values can't be written to a column of real numbers.")
     out = []
     for x in a.reshape(-1).tolist():
         if x != x or abs(x) == float("inf"):
@@ -2744,3 +2766,27 @@ def fitsdisp_(filename, *args):
             _m._write("\n")
     finally:
         f.close()
+
+
+# ------------------------------------------------------------------ refused calls
+
+def _whole_or_not(fn):
+    """a built-in that changes a file: a call that ends with an error leaves the file, or both files, as they were"""
+    def call(nargout, *args):
+        files = [_open.get(_m._scalar(p)) for p in args[:2] if not _istext(p) and _m._isnumlike(p) and _m._numel(p) == 1]
+        back = [f.state() for f in files if f]
+        try:
+            return fn(nargout, *args)
+        except BaseException:
+            for b in back:
+                b()
+            raise
+    call.__doc__ = fn.__doc__
+    call._takes_sparse = False
+    return call
+
+
+for _n in ("writeKeyUnit", "writeKey", "writeComment", "writeHistory", "writeDate", "deleteKey", "deleteRecord", "createImg", "insertImg",
+           "writeImg", "imgCompress", "createTbl", "insertBTbl", "insertATbl", "insertRows", "deleteRows", "deleteCol", "insertCol",
+           "writeCol", "deleteHDU", "copyHDU", "writeChecksum"):
+    _m._B["matlab.io.fits." + _n].f = _whole_or_not(_m._B["matlab.io.fits." + _n].f)
