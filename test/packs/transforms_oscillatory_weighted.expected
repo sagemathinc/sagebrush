@@ -7,6 +7,11 @@ limit 0.0243937 float ['The maximum number of subdivisions (5) has been achieved
 Fourier 0.51590566 float [] 410 12
 Fourier, to -inf -0.84568398 float [] 175 5
 Fourier, cycles 0.516802 float [] 185 3 The maximum number of cycles allowed has been achieved., e.e.
+Fourier, peak at 10 0.08862129917 float []
+Fourier, peak at 20 0.1701474647 float []
+Fourier, corner at 25 -0.320329314 float []
+Fourier, cos 4x 0.05655887 float []
+Fourier, sin 7x / x 1.57079633 float []
 alg 1.258924257 float [] 50 2
 alg-loga -0.409987872 float []
 alg-logb -0.3037328496 float []
@@ -41,5 +46,33 @@ near pole 46.0517
 exponent 7000 0.000142837
 exponent 1023 9.52744e-07
 NaN at one point 0.454649
+cos 7.5x, 0.5 0.0164903
+sin 7.5x, 0.5 0.0020306
+cos 9x, 3 0.0156043
+sin 9x, 3 0.00891719
+cos 6x, 2 0.0320689
+sin 6x, 2 0.0176092
+cos 2.5x, 0.5 0.111883
+sin 2.5x, 0.5 0.0326619
+cos 3x, 1 0.0971117
+sin 3x, 1 0.0474336
+sin 3x / x, 1 1.5708
+sin 5x / x, 1 1.5708
+sin 11x / x, 1 1.5708
+peak at 10, cos 7.05715e-05
+peak at 10, sin 0.0886213
+peak at 3, cos 0.00250751
+peak at 3, sin 0.0353594
+peak at 50, cos 0.803366
+peak at 50, sin -0.218436
+peak at 100, cos -0.737527
+peak at 100, sin 1.61153
+peak at 6, cos 0.00642262
+peak at 6, sin 0.0165199
+peak at 200, cos 1.43222
+peak at 200, sin 3.2041
+corner at 40 -1.29209
+corner at 39.3 -0.930144
+corner at 100 0.430308
 ValueError: too large a phase
 refused after the start: 0 used all of the limit: True

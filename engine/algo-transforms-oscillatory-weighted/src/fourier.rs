@@ -142,11 +142,20 @@ fn alternate(v: &[f64], small: f64) -> bool {
         && v.windows(3).all(|w| w[1] * w[1] <= (1.0 + 1e-6) * w[0] * w[2] + small * w[1].abs())
 }
 
+/// Does each of the last three cycles have more than twice the size of the one before? Then f comes up to a peak that lies ahead, and
+/// the sums are like those of a geometric series with a ratio over 1: the epsilon algorithm gives such a series a "limit" too.
+fn rising(v: &[f64]) -> bool {
+    v.len() >= 4 && v[v.len() - 4..].windows(2).all(|w| w[1].abs() > 2.0 * w[0].abs())
+}
+
 /// Where f isn't small, for cycles which are all 0 (within the tolerance): a peak narrower than the distance of two nodes, or a bump
 /// beyond the last cycle. Half of the places are spread evenly, half in proportion to the distance from a. Of a row of neighbours
-/// where f isn't small the ends and the place of the largest value are given.
+/// where f isn't small the ends and the place of the largest value are given (what lies beyond the ends can be missed again: small
+/// is a hundredth of the tolerance).
 fn scan<E>(f: &mut impl FnMut(f64) -> Result<f64, E>, a: f64, cycle: f64, epsabs: f64, cancel: &dyn Fn() -> bool) -> Result<(Vec<f64>, u64), Error<E>> {
     let length = f64::max(AHEAD * cycle, FAR);
+    // (from about FAR e^-14 = 5e-5 on, whatever the length of a cycle)
+    let depth = 14.0 + (length / FAR).ln();
     let mut found: Vec<(f64, f64)> = Vec::new();
     found.try_reserve_exact(PLACES as usize).map_err(|_| Error::Memory)?;
     let mut neval = 0;
@@ -156,11 +165,11 @@ fn scan<E>(f: &mut impl FnMut(f64) -> Result<f64, E>, a: f64, cycle: f64, epsabs
         }
         // the parts of k/golden ratio after the point: any number of them is spread evenly
         let t = (f64::from(k) * 0.618_033_988_749_894_9).fract();
-        let (x, width) = if k % 2 == 0 { (length * t, 2.0 * length / f64::from(PLACES)) } else { let x = length * (-14.0 * t).exp(); (x, x) };
+        let (x, width) = if k % 2 == 0 { (length * t, 2.0 * length / f64::from(PLACES)) } else { let x = length * (-depth * t).exp(); (x, x) };
         if a + x > a && (a + x).is_finite() {
             neval += 1;
             let v = f(a + x).map_err(Error::Integrand)?.abs();
-            found.push((a + x, if v * width > epsabs { v } else { 0.0 }));
+            found.push((a + x, if v * width > 0.01 * epsabs { v } else { 0.0 }));
         }
     }
     found.sort_unstable_by(|p, q| p.0.total_cmp(&q.0));
@@ -283,8 +292,10 @@ fn sum_up<E>(f: &mut impl FnMut(f64) -> Result<f64, E>, all: &Cycles, o: &Fourie
         more = 50.0 * q.value.abs();
         let tail = errsum + more;
         let alternate = alternate(&r.rslst[from..], 1e-3 * o.epsabs);
+        // (after a bad cycle there is a warning in any case)
+        let rising = r.status != Status::BadCycle && rising(&r.rslst);
         // (cycles that don't alternate can also pass through 0)
-        calm = if tail <= o.epsabs { calm + 1 } else { 0 };
+        calm = if tail <= o.epsabs && !rising { calm + 1 } else { 0 };
         // nothing is known before the last place where a cycle is to be cut
         let ahead = cuts.last().is_some_and(|x| *x >= c2);
         let sure = if alternate { 1 } else { CALM };
@@ -297,13 +308,14 @@ fn sum_up<E>(f: &mut impl FnMut(f64) -> Result<f64, E>, all: &Cycles, o: &Fourie
             eps = f64::max(least, correc * p1);
             r.status = Status::BadCycle;
         }
-        calm_enough = if r.status == Status::BadCycle && tail <= 10.0 * correc { calm_enough + 1 } else { 0 };
+        calm_enough = if r.status == Status::BadCycle && tail <= 10.0 * correc && !rising { calm_enough + 1 } else { 0 };
         if i >= 5 && calm_enough >= sure && !ahead {
             direct = true;
             break;
         }
-        // f begins here: sums which say nothing about the limit (0, 0, 0) would only mislead the epsilon algorithm
-        if i > from && r.rslst[from..i].iter().all(|v| v.abs() < CANCELLED * q.value.abs()) {
+        // f begins here, or is still coming up: sums which say nothing about the limit (0, 0, 0) would only mislead the epsilon
+        // algorithm
+        if i > from && (rising || r.rslst[from..i].iter().all(|v| v.abs() < CANCELLED * q.value.abs())) {
             (from, shift) = (i, 0.0);
             table = Epsilon::new();
             seen.clear();

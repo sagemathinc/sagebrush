@@ -575,7 +575,18 @@ fn limits_of_the_rules() {
     let r = ray(|x| Ok(x * x), 1.0, Trig::Sin);
     near(r.value, -2.0, 1e-10);
     assert_eq!(r.status, Status::Converged);
-    let r = ray(|x| Ok((x / 10.0).exp()), 1.0, Trig::Cos);
-    near(r.value, -0.1 / 1.01, 1e-10);
-    assert_eq!(r.status, Status::Converged);
+}
+
+/// Cycles that grow like e^x: f has not begun yet, or the integral doesn't exist. The epsilon algorithm gives these a limit too,
+/// that of the geometric series (SciPy 1.18.1 for the four: -2.9e-18, -7.0e-20, 1.9e-46 and -0.0990099, without a warning).
+#[test]
+fn rising_cycles_have_no_limit() {
+    let ray = |f: &dyn Fn(f64) -> f64, w| qawf(|x: f64| R::Ok(f(x)), Ray::Above(0.0), w, Trig::Cos, &FourierOptions::default(), &never).unwrap();
+    for (c, s, w) in [(40.0_f64, 1.0_f64, 0.7_f64), (39.3, 0.9, 0.7), (100.0, 1.0, 1.5)] {
+        let r = ray(&|x| (-(x - c).abs() / s).exp(), w);
+        let exact = s * (2.0 * (w * c).cos() - (-c / s).exp()) / (1.0 + w * w * s * s);
+        assert!(r.status == Status::Converged && (r.value - exact).abs() < 1.49e-8, "{c} {s} {w}: {} {exact}", r.value);
+    }
+    let r = ray(&|x| (x / 10.0).exp(), 1.0);
+    assert!(r.status != Status::Converged, "{} {} {:?}", r.value, r.abserr, r.status);
 }

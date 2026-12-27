@@ -64,6 +64,12 @@ no order TypeError unsupported operand type(s) for +: 'NoneType' and 'int'
 text TypeError unsupported operand type(s) for /: 'float' and 'str'
 no bias TypeError unsupported operand type(s) for *: 'NoneType' and 'float'
 keyword TypeError ifht() got an unexpected keyword argument 'a'. Did you mean 'A'?
+ifht(0.1, 2000, 0.0, 48) float64 (4,) 1.42449e-158 2.16528e-158 -1.23749e-157 -8.91049e-155
+back(0.1, 2000, 0.0, 48) float64 (4,) 1.00000e+00 2.00000e+00 3.00000e+00 4.00000e+00
+ifht(0.1, 300.5, 0.0, 60) float64 (4,) 2.03521e-149 4.59637e-146 -9.31018e-145 -3.33695e-143
+back(0.1, 300.5, 0.0, 60) float64 (4,) 1.00000e+00 2.00000e+00 3.00000e+00 4.00000e+00
+ifht(0.1, 2000, 0.0, -60) float64 (4,) 1.31714e+203 1.79733e+200 -2.57084e+197 1.14580e+198
+back(0.1, 2000, 0.0, -60) float64 (4,) 1.00000e+00 2.00000e+00 3.00000e+00 4.00000e+00
 4096 points float64 (5,) 6.09556e-01 7.30553e-01 4.10079e-01 4.25540e-02 1.03128e-04
 5000 points float64 (5,) 6.09556e-01 7.30553e-01 4.10079e-01 4.25540e-02 1.03128e-04
 refused after the start: 0

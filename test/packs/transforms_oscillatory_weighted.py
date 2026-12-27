@@ -32,6 +32,12 @@ row("limit", lambda x: abs(x - .3), 0, 1, digits=6, weight="sin", wvar=41, epsab
 row("Fourier", lambda x: 1 / (1 + x * x), 0, inf, digits=8, weight="sin", wvar=2, full_output=1)
 row("Fourier, to -inf", math.exp, 1, -inf, digits=8, weight="sin", wvar=3, full_output=1)
 row("Fourier, cycles", lambda x: 1 / (1 + x * x), 0, inf, digits=6, weight="sin", wvar=2, limlst=3, full_output=1)
+# narrow peaks which a rule for a first cycle in pieces can miss, and an f that oscillates itself
+row("Fourier, peak at 10", lambda x: math.exp(-((x - 10) / .05) ** 2), 0, inf, weight="sin", wvar=.157)
+row("Fourier, peak at 20", lambda x: math.exp(-((x - 20) / .1) ** 2), 0, inf, weight="cos", wvar=.3)
+row("Fourier, corner at 25", lambda x: math.exp(-abs(x - 25) / .2), 0, inf, digits=9, weight="cos", wvar=.1)
+row("Fourier, cos 4x", lambda x: math.cos(4 * x) / (1 + x), 0, inf, digits=7, weight="cos", wvar=1)
+row("Fourier, sin 7x / x", lambda x: math.sin(7 * x) / x if x else 7., 0, inf, digits=9, weight="cos", wvar=.5)
 row("alg", e, 0, 1, weight="alg", wvar=[-.5, .5], full_output=1)
 for w in ("alg-loga", "alg-logb", "alg-log"):
     row(w, e, 0, 1, weight=w, wvar=np.array([.3, .2]))
@@ -81,6 +87,22 @@ right("near pole", lambda x: 1., 0, 1, 20 * math.log(10), 1e-12, weight="cauchy"
 right("exponent 7000", lambda x: 1., 0, 1, 1 / 7001, 1e-9, weight="alg", wvar=(7000, 0))
 right("exponent 1023", lambda x: 1., 0, 1, 1 / 1024 / 1025, 1e-9, weight="alg", wvar=(1023, 1))
 right("NaN at one point", lambda x: math.nan if x == .5 else 1., 0, 1, math.sin(2) / 2, 1e-14, weight="cos", wvar=2)
+# an f that oscillates itself: the cycles need not alternate, and SciPy's extrapolated values are off, most of them without a
+# warning (the integrals of cos(px)/(1+x) and sin(px)/(1+x) with mpmath's cosine integral)
+for p, k, w, exact in [(7.5, "cos", .5, .0164903152596896), (7.5, "sin", .5, .00203059531332912), (9, "cos", 3, .0156042924353779), (9, "sin", 3, .00891719464064678),
+                       (6, "cos", 2, .0320689377700086), (6, "sin", 2, .0176092178236482), (2.5, "cos", .5, .111883412100848), (2.5, "sin", .5, .0326618909364842),
+                       (3, "cos", 1, .0971117293154946), (3, "sin", 1, .0474335737218378)]:
+    f = getattr(math, k)
+    right(f"{k} {p}x, {w}", lambda x: f(p * x) / (1 + x), 0, inf, exact, 1e-11, weight=k, wvar=w)
+for p, w in [(3, 1), (5, 1), (11, 1)]:
+    right(f"sin {p}x / x, {w}", lambda x: math.sin(p * x) / x if x else p, 0, inf, math.pi / 2, 1e-9, weight="cos", wvar=w)
+# peaks which none of the first rules meets, also behind cycles which grow like a geometric series
+for c, s, w in [(10, .05, .157), (3, .02, .5), (50, .5, 1), (100, 1, .02), (6, .01, .2), (200, 2, .1)]:
+    for k in "cos", "sin":
+        right(f"peak at {c}, {k}", lambda x: math.exp(-((x - c) / s) ** 2), 0, inf, s * math.pi ** .5 * math.exp(-(w * s) ** 2 / 4) * getattr(math, k)(w * c),
+              1e-9, weight=k, wvar=w)
+for c, s, w in [(40, 1, .7), (39.3, .9, .7), (100, 1, 1.5)]:
+    right(f"corner at {c}", lambda x: math.exp(-abs(x - c) / s), 0, inf, s * (2 * math.cos(w * c) - math.exp(-c / s)) / (1 + (w * s) ** 2), 1e-8, weight="cos", wvar=w)
 try:
     print(SciPy and None.x, quad(e, 0, 1, weight="cos", wvar=1e19))
 except (ValueError, AttributeError):

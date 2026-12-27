@@ -84,12 +84,13 @@ pub const FINITE: Kernel = Kernel {
 pub const FOURIER: Kernel = Kernel {
     name: "oscillatory-weighted-fourier",
     what: "A Fourier integral",
-    // (a cycle's lists are gone before the next one's.  For each cycle two doubles and a byte, in lists that double, like
-    // those they grew out of; the statuses as numbers, twice)
+    // (a cycle's lists are gone before the next one's.  For each cycle three doubles and a byte, in lists that double, like
+    // those they grew out of; the statuses as numbers, twice.  The places where a first cycle is cut: 8 bytes for each of twice
+    // `limit` and 1,100; and 4,096 values of f in a cycle with their places, 65,536 bytes)
     need: |x, _| {
         let &[.., limit, cycles] = x else { return Need::default() };
         let cycles = cycles.max(8.0);
-        Need { work: lists(limit) + 80.0 * cycles + FIXED, largest: 16.0 * limit.max(cycles) + FIXED, results: 20.0 * cycles + FIXED }
+        Need { work: lists(limit) + 16.0 * limit + 104.0 * cycles + FIXED + 81920.0, largest: 16.0 * limit.max(cycles) + FIXED, results: 20.0 * cycles + FIXED }
     },
     run: |call| {
         let [sine, below, end, omega, epsabs, limit, limlst] = call.numbers()?;

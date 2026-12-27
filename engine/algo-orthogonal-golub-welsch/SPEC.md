@@ -22,6 +22,7 @@ These degrees are for exact arithmetic; what the numbers returned reach is in se
 |---|---|---|---|
 | `Legendre`, `Chebyshev1`, `Chebyshev2` | $1$, $(1-x^2)^{-1/2}$, $(1-x^2)^{1/2}$ | $[-1,1]$ | |
 | `Jacobi{s,t}` | $(1-x)^s(1+x)^t$ | $[-1,1]$ | $-1<s,t\le10^{10}$ |
+| `Gegenbauer{alpha}` | $(1-x^2)^{\alpha-1/2}$; near $\alpha=-\frac12$ the exponent isn't a double, and the mass is $\approx 1/(\alpha+\frac12)$ | $[-1,1]$ | $-\frac12<\alpha\le10^{10}$ |
 | `Laguerre{s}` | $x^s e^{-x}$ | $[0,\infty)$ | $-1<s\le10^{12}$ |
 | `Hermite{s}` | $\lvert x\rvert^{2s}e^{-x^2}$ | $\mathbb R$ | $-\frac12<s\le10^{12}$ |
 | `MeixnerPollaczek{lambda,phi}` | $\frac1{2\pi}e^{(2\varphi-\pi)x}\lvert\Gamma(\lambda+ix)\rvert^2$ | $\mathbb R$ | $0<\lambda\le10^{12}$, $10^{-60}\le\varphi<\pi$ |
@@ -39,7 +40,7 @@ Coefficients don't show the support of the measure. So prescribed nodes are acce
 
 ## 2. The answer
 - `nodes`, strictly ascending as doubles. `node_tails`: node + tail is the node to more than double precision; tails are at most half a unit in the last place. With a parameter within about $10^{-16}$ of $-1$ the first or last node can round to the end $\mp1$ itself; the tail shows the distance.
-- `weights`. A weight outside the range of doubles is 0, subnormal or infinite; `out_of_range` counts these, and `log_weights` has the natural logarithm of every weight, always finite. `log_mass` is $\ln b_0$.
+- `weights`. A weight outside the range of doubles is 0, subnormal or infinite; `out_of_range` counts these, and `log_weights` has the natural logarithm of every weight, always finite. `log_mass` is $\ln b_0$, `mass` is $b_0$ (infinite above the largest double).
 - Prescribed nodes are returned as given, with tail 0.
 - Exact symmetry: for the symmetric named weights, and for recurrences with $a_0=a_1=\dots=0$, with `Free` or `Two(-c,c)`, nodes, tails, weights and logarithms of $i$ and $N+1-i$ agree bit for bit (nodes with opposite signs), and the middle node of an odd rule is 0. If all $a_j$ are the same $m\ne0$, the weights are symmetric bit for bit and the nodes are $m\pm$ the same number, rounded.
 
