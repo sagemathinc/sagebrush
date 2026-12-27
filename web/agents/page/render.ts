@@ -153,6 +153,9 @@ export const renderedNode = (id: string): HTMLElement | null => { const r = rend
 //  way, the nearest first, and at once as they come near what's in view)
 const TAIL = 40;
 const due = new Set<string>();
+/** as many as this are drawn in one go before its last few: some hundredths of a second, and all of what comes after a short
+ *  while without a connection */
+const AT_ONCE = 150;
 let left: (UserEntry | Turn)[] = [], filling = 0, scrolled = 0, put = -1, off = 0;
 const idOf = (e: UserEntry | Turn) => (e.kind === "user" ? e.id : e.turn_id);
 const isEmpty = (id: string) => renderedThread === current().id && !!rendered.get(id)?.empty;
@@ -365,7 +368,7 @@ export function renderThread() {
   }
   left = all.slice(0, from);
   // (its last few are always drawn; of those before them only so many at once, see `due`)
-  let more = uiNext() && !shown && !instead ? TAIL : Infinity;
+  let more = uiNext() && !shown && !instead ? AT_ONCE : Infinity;
   for (let i = from; i < all.length; i++) {
     const entry = all[i], id = idOf(entry), r = rendered.get(id), after: Element = prev ?? $("#empty");
     seen.add(id);
