@@ -38,10 +38,6 @@ const relOf = (p: string) => (p.startsWith("/") && p.length > 1 ? p.slice(1).nor
 /** The identity a held file is kept by: its own (a data file's fid, a document's ref), else its path when it has none. */
 export const identOf = (e: Pick<Entry, "ident" | "fid" | "ref" | "path">) => e.ident ?? e.fid ?? e.ref ?? "path:" + e.path;
 
-/** The one time an entry in Trash was put there: its own id. (An entry from before they had one: its place there, and what
- *  is noted with it) */
-const removalOf = (e: Entry) => e.trashed!.id ?? JSON.stringify([e.path, e.trashed!.at, e.trashed!.from]);
-
 /** How many files `wipe` puts in Trash before it empties it of them: a page closed in between leaves no more there. */
 const WIPE_AT_ONCE = 32;
 
@@ -182,6 +178,16 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     for (const x of [p, ...made]) held.set(up(x), (held.get(up(x)) ?? 0) + 1);
     return true;
   };
+  /** when each file in Trash was put there, by its identity; as read since the last listing */
+  let binned: Promise<Map<string, number>> | null = null;
+  const inTrash = async () => {
+    const all = await ws.list(TRASH, { recursive: true }), tops = new Map(all.flatMap((e) => (e.trashed ? [[e.path, e.trashed.at] as const] : []))), out = new Map<string, number>();
+    for (const e of all) {
+      const next = e.path.indexOf("/", TRASH.length + 1), at = tops.get(next < 0 ? e.path : e.path.slice(0, next));
+      if (e.kind !== "folder" && at !== undefined) out.set(identOf(e), at);
+    }
+    return out;
+  };
   /** Refused for how many are here, in all or in a folder: not for what it is. */
   const full = (x: unknown) => { const c = (x as { current?: { folderFull?: unknown; workspaceFull?: unknown } } | null)?.current; return codeOf(x) === "limit" && !!(c?.folderFull || c?.workspaceFull); };
   // (the folders a path needs, made first: a pulled file may be the first in its folder here. False if something else has
@@ -214,9 +220,10 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   const unless = (f: Promise<unknown>) => f.then(() => true, (x) => { if (changed(x)) return false; throw x; });
   return {
     scope: JSON.stringify(["my-files", workspace, generation, o.scope]),
-    async list(skipped, _others, apart) {
+    async list(skipped, _others, apart, idents) {
       const out = new Map<string, string>();
       const entries = await ws.list("/", { recursive: true });
+      binned = null; // (what is gone from these went before Trash is read)
       last = { entries, total: await ws.entryCount(), trash: !!(await ws.stat(TRASH)) };
       here();
       const ours = await owned(entries);
@@ -233,6 +240,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         const s = await shaOf(e);
         if (s === null) { skipped?.add(rel); continue; }
         out.set(rel, s);
+        idents?.set(rel, identOf(e));
       }
       return out;
     },
@@ -249,19 +257,14 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       const p = abs(rel.normalize("NFC"));
       try { return normPath(p) !== p || within(p, TRASH) || DRIVE_FOLDER.test(p.slice(1)); } catch { return true; }
     },
-    async removals() {
-      return (await ws.list(TRASH)).flatMap((e) => { const from = e.trashed && relOf(e.trashed.from); return from ? [{ id: removalOf(e), from }] : []; });
-    },
-    async foreign(rel, old) {
+    async foreign(rel, idents = []) {
       if (!o.away || !(await o.away(null))) return false;
       const e = await statFile(rel);
       if (e) return o.away(e.updated);
-      // (removed: when it, or a folder it was in, was put in Trash. Not in Trash any more, or nothing there but what was
-      //  before it (`old`), as when it was renamed: when isn't known)
-      const p = at(rel);
-      let when: number | null = null;
-      for (const x of await ws.list(TRASH)) if (x.trashed && within(p, x.trashed.from) && old && !old.has(removalOf(x))) when = Math.max(when ?? 0, x.trashed.at);
-      return o.away(when);
+      // (removed: when that file, by itself or in a folder, was put in Trash. Not there, as when it was renamed, or Trash
+      //  emptied since: when isn't known. What else had its name says nothing)
+      const bin = await (binned ??= inTrash()), at = idents.map((id) => bin.get(id)).find((x) => x !== undefined);
+      return o.away(at ?? null);
     },
     // (by the identity of the entry whose contents these are: one put there meanwhile is left as it was)
     async disown(rel, sha) {
