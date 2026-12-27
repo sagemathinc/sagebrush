@@ -208,8 +208,13 @@ for name, (use, values) in {
         "quantile_values": (lambda v: A.quantile_values(v, [0.5]), doubles), "quantile_values, probs": (lambda v: A.quantile_values(doubles[:9], v), [0.5] * N),
         "fivenum_values": (A.fivenum_values, doubles), "format_numbers": (A.format_numbers, doubles), "format_common": (A.format_common, doubles),
         "numbers_as_text": (lambda v: A.numbers_as_text(v, 7), doubles), "format_pval": (A.format_pval, doubles),
-        "column_widths": (A.column_widths, texts), "make_names": (A.make_names, texts), "unique_names": (A.unique_names, texts)}.items():
+        "column_widths": (A.column_widths, texts), "make_names": (A.make_names, texts), "unique_names": (A.unique_names, texts),
+        "common_type": (A.common_type, [i([1])] * N), "common_type, nothing in them": (A.common_type, [i([])] * N),
+        "sort_order": (lambda v: A.sort_order(sess, v), [i([1])] * N)}.items():
     check("little memory, values that don't say how many: " + name, lambda: stopped(use, values), ("refused", "refused"))
+check("common_type of a generator", lambda: (A.common_type(v for v in [i([1]), NULL, d([2.5])]), A.common_type(iter([]))),
+      (("double", [("double", [1.0]), ("double", [2.5])]), ("logical", [])))
+check("sort_order of a generator", lambda: A.sort_order(sess, (v for v in [i([2, 1, 2]), i([3, 9, 1])])), [2, 3, 1])
 check("places of a long extent", lambda: refused(lambda: A.places(i([1]), 100000, map(str, range(100000)))), "refused")
 # (many rows and no column: the places are counted, though nothing comes out)
 Tall = RVector("integer", [1] * 2000000, {"dim": i([2000000, 1])})
@@ -485,11 +490,49 @@ check("the length of base's environment", lambda: A.length_of(A.BASE_ENV), "NotS
 check("an argument not evaluated", lambda: A.type_of(A._promised(sess, A.LazyArg(A.Name("q")))),
       "NotSupported: typeof() of this kind of value")
 
+# the order of evaluation
+plan = ["x", None, "n", None, "k"]
+order = A.in_order("n ... x")(call, plan)
+check("in_order: places by formal name, those of ... as they stand", lambda: list(order), [2, 1, 3, 0])
+check("in_order: the names, the call, no value yet", lambda: (order.names, order.call is call, order.values), (["x", "...", "n", "...", "k"], True, {}))
+check("in_order: only `...` given, and not named", lambda: list(A.in_order("x")(call, [None, None])), [])
+check("in_order: nothing given", lambda: list(A.in_order("x n")(call, [])), [])
+check("Order.where", lambda: (order.where("k"), order.where("..."), order.where("nn")), (4, 1, -1))
+check("Order.seen without after keeps nothing", lambda: (order.seen(1, "v"), order.values), (None, {}))
+
+
+def then(names, i):
+    out = A.in_order("n ... x")(call, plan)
+    out.then(i, names)
+    return list(out)
+
+
+check("Order.then: the rest anew, without what was evaluated", lambda: (then("k n x", 1), then("", 2), then("... k", 0)), ([2, 4, 0], [2, 1], [1, 3, 4]))
+told = []
+order = A.in_order("n x", lambda *a: told.append(a[1:]))(call, plan)
+order.asked = lambda function, *a: function(*a)
+check("Order.seen tells the name, the value and what follows", lambda: (order.seen(1, "v"), order.seen(2, "w"), told, order.values),
+      (None, None, [("n", "v", 1), ("x", "w", 2)], {"n": "v", "x": "w"}))
+check("Function: no order, the formals', one of its own", lambda: (
+    A.Function(A.Closure("x", "n")).order, list(A.Function(A.Closure("x", "...", "n"), order=True).order(call, ["n", None, "x"])),
+    A.Function(A.Closure("x"), order=then).order is then), (None, [2, 1, 0], True))
+
+turn = A._Turn(A.in_order("n ... x")(call, ["x", None, "n"]), [0, 2, 3], 5)
+check("the evaluator's order: places among all arguments, the empty ones last", lambda: list(turn), [3, 2, 0, 1, 4])
+heard_of = []
+order = A.in_order("n x", lambda order, name, value, i: (heard_of.append((name, i)), name == "n" and order.then(i, "k")))(call, ["x", "n", "k"])
+order.asked = lambda function, *a: function(*a)
+turn = A._Turn(order, [1, 2, 4], 5)
+check("a value changes what follows, the empty ones stay last", lambda: (list(turn), turn.seen(1, "v"), list(turn), turn.seen(2, "w"), turn.seen(3, None), heard_of),
+      ([2, 1, 0, 3], None, [2, 4, 0, 3], None, None, [("n", 1), ("k", 2)]))
+check("a plain list of places, and none left out", lambda: (list(A._Turn([1, 0], None, 2)), list(A._Turn([1], [0, 2], 3))), ([1, 0], [2, 1]))
+check("as_called outside a part's function leaves the arguments", lambda: A.as_called(call, [("x", 1), ("n", 2)]), [("x", 1), ("n", 2)])
+
 # what refuses
 check("a helper of a part not joined", lambda: A._Later("minimize", "no-such-part")(1), "NotSupported: this call, which needs minimize of the part no-such-part")
 check("one nobody writes", lambda: A.compile_pattern(1), "NotSupported: this call, which needs compile_pattern")
 check("no helper at all", lambda: A.no_such_helper, "AttributeError: no_such_helper")
-check("a file", lambda: A.files.open(sess, "a", "r"), "NotSupported: this call, which needs a file on the disk")
+check("a file", lambda: A.files.open(sess, "a", "r"), "NotSupported: reading and writing files isn't available in R yet")
 
 print("%d of %d pass, %d fail" % (passed, passed + len(failed), len(failed)))
 sys.exit(1 if failed else 0)
