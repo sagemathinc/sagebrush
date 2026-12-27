@@ -6679,8 +6679,11 @@ def linspace_(a, b, n=100.0):
     cplx = isinstance(x1, complex) or isinstance(x2, complex)
     if single:
         x1, x2 = (np.complex64(x) if isinstance(x, complex) else np.float32(x) for x in (x1, x2))
-    # (admitted first: the numbers N-k and k, the exact products' and sums' parts, the points and the class's copy)
-    with _made((1, max(0, int(n)) if n == n else 1), (16 if cplx else 8) // (2 if single else 1), native=16 if cplx else 8, copies=12):
+    # (admitted first: the steps, the points and the class's copy; where the points are taken as exact sums, near the ends
+    # of the double range, also the products' and sums' parts)
+    tops = [max(abs(float(u)), abs(float(v))) for u, v in ((x1.real, x2.real), (x1.imag, x2.imag)) if u or v]
+    with _made((1, max(0, int(n)) if n == n else 1), (16 if cplx else 8) // (2 if single else 1), native=16 if cplx else 8,
+               copies=4 if all(1e-200 < t < 1e200 for t in tops) else 12):
         try:
             return _unmat(points.linspace(x1, x2, n))
         except points.MatrixFunctionError as e:

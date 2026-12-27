@@ -1,0 +1,37 @@
+{
+ "lib/_matlab_nnls.py :: _limit :: def _limit(value, name): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: _outer_step :: x[P] = np.maximum(xp, 0.0) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: Returns x, resnorm = ||C x - d||^2, residual = d - C x, exitflag (1; 0 for maxiter), #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: def nonneg(C, d, tolx=None, maxiter=None): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: flag, reason = 0, 'iteration limit reached' #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: if iterations >= maxiter: #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: maxiter = _limit(maxiter, 'maxiter') #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ }
+}

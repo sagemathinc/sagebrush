@@ -29,17 +29,30 @@ def _to_single(a):
 
 
 def _floating(a, name):
-    """a in double precision (real or complex)."""
+    """a in double precision (real or complex); a itself if it is so already,
+    so never write to the result."""
     a = np.asarray(a)
+    if a.dtype in (np.float64, np.complex128):
+        return a
     if a.dtype.kind not in "biufc":
         _fail(f"{name} must be numeric")
     return a.astype(np.complex128 if a.dtype.kind == "c" else np.float64)
 
 
-def _times2(x, e):
-    """x * 2**e for -1074 <= e <= 2000, rounded at most once (numpy.ldexp,
-    which Sagebrush's numpy lacks)."""
-    return x * 2.0 ** e if e < 1024 else x * 2.0 ** 1000 * 2.0 ** (e - 1000)
+def _two_powers(e):
+    """Two doubles whose product is 2**e, |e| < 2000.  Of the two
+    multiplications by them only the last can round."""
+    if e > 1023:
+        return 2.0 ** 1023, 2.0 ** (e - 1023)
+    if e < -1022:
+        return 2.0 ** (e + 1022), 2.0 ** -1022
+    return 2.0 ** e, 1.0
+
+
+def _ldexp(x, e):
+    """x * 2**e.  (Sagebrush's numpy has no ldexp or frexp.)"""
+    first, second = _two_powers(e)
+    return x * first if second == 1 else x * first * second
 
 
 # -------------------------------------------------------------- linspace
@@ -66,8 +79,62 @@ def _two_product(a, b):
     return p, a2 * b2 - (((p - a1 * b1) - a2 * b1) - a1 * b2)
 
 
+def _whole_product(a, k):
+    """a * k = p + t exactly for whole 0 <= k < 2^26: the split of k is (k, 0),
+    so Algorithm 3.3 loses the terms with its second half."""
+    p = k * a
+    a1, a2 = _split(a)
+    t = k * a1
+    t -= p
+    t += k * a2
+    return p, t
+
+
 def _spaced(a, b, n):
-    """a + k*(b-a)/N for k = 0..N, N = n-1 >= 1, each rounded nearly correctly."""
+    """n >= 3 points from a to b: the quick way for many points and ends of
+    moderate size, the careful way otherwise."""
+    if n > 4096 and 1e-200 < max(abs(a), abs(b)) < 1e200:
+        y = _spaced_quick(a, b, n)
+        if y is not None:
+            return y
+    return _spaced_careful(a, b, n)
+
+
+def _spaced_quick(a, b, n):
+    """The first half as a + k*h, the second as b - k*h, h = (b-a)/(n-1).
+
+    h is held as hi + lo, hi so short that k*hi is exact.  Then k*h is rounded
+    once (to within a tiny rest) and the sum once: the error is at most
+    ulp(k*h)/2 + ulp(y)/2 <= 1 ulp of the larger end, as k*h <= |b-a|/2.
+    Both roundings preserve order, so each half is monotonic; the middle is
+    looked at, and None returned if it is not.  b-a, h, hi, lo only change sign
+    when a and b are exchanged, so reversal gives the same numbers.
+    """
+    N = n - 1
+    d, rest = _two_sum(b, -a)
+    h = d / N
+    c = float((1 << N.bit_length()) + 1) * h     # Algorithm 3.2, another length
+    hi = c - (c - h)
+    lo = ((d - hi * N) + rest) / N               # d - hi*N is exact
+    m = n // 2
+    x = np.arange(m, dtype=float)
+    tail = x * lo
+    x *= hi
+    x += tail
+    y = np.empty(n)
+    y[:m] = x + a
+    y[n - m:] = (b - x)[::-1]
+    if n % 2:
+        y[m] = a / 2 + b / 2
+    y[0], y[-1] = a, b
+    middle = y[m - 1:m + 2].tolist()
+    if middle != sorted(middle, reverse=b < a):
+        return None
+    return y
+
+
+def _spaced_careful(a, b, n):
+    """a + k*(b-a)/N for k = 0..N, N = n-1, each rounded nearly correctly."""
     N = float(n - 1)
     k = np.arange(n, dtype=float)
     top = max(abs(a), abs(b))
@@ -81,14 +148,15 @@ def _spaced(a, b, n):
     else:
         e = math.frexp(top)[1]
         # The numerator a*(N-k) + b*k as an unevaluated sum of two doubles.
-        p, dp = _two_product(_times2(a, -e), N - k)
-        q, dq = _two_product(_times2(b, -e), k)
+        product = _whole_product if n <= 2 ** 26 else _two_product
+        p, dp = product(float(_ldexp(a, -e)), N - k)
+        q, dq = product(float(_ldexp(b, -e)), k)
         s, ds = _two_sum(p, q)
         high, low = _two_sum(s, ds + (dp + dq))
         y = high / N
         back, dback = _two_product(y, N)
         y = y + (((high - back) - dback) + low) / N
-        y = np.clip(_times2(y, e), min(a, b), max(a, b))
+        y = np.clip(_ldexp(y, e), min(a, b), max(a, b))
     y[0], y[-1] = a, b
     return y
 

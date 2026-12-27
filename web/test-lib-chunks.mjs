@@ -124,6 +124,13 @@ const mod_ = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_ode.py": "O =
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
 ok(mod_.manifest.files["_matlab_ode.py"] === "matlab-ode" && mod_.manifest.files["_matlab_ode_stiff.py"] === "matlab-more", "_matlab_ode: matlab-ode; _matlab_ode_stiff stays in matlab-more");
 ok(mod_.manifest.chunks["matlab-ode"]?.src && !mod_.manifest.chunks["matlab-ode"].pre && !mod_.manifest.modes.matlab.includes("matlab-ode"), "matlab-ode: sources only, and no mode's start fetches it");
+// (the modules of methods beside the families that call them)
+const mps = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_quadrature.py": "", "_matlab_nnls.py": "", "_matlab_rk.py": "", "_matlab_linspace.py": "", "_matlab_matrices.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+for (const [f, g] of [["_matlab_quadrature", "matlab-funfun"], ["_matlab_nnls", "matlab-funfun"], ["_matlab_rk", "matlab-ode"], ["_matlab_linspace", "matlab-arrays"], ["_matlab_matrices", "matlab-matrices"]]) {
+  ok(mps.manifest.files[f + ".py"] === g, f + ": " + g + ", not " + mps.manifest.files[f + ".py"]);
+  ok(!mps.manifest.modes.matlab.includes(g), g + ": no mode's start fetches it");
+}
 // (MATLAB's matrix functions, _matlab_matfun, are their own group too, matlab-matfun: sources only, fetched by no
 // start; a name that only starts alike stays in matlab-more)
 const mf = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_matfun.py": "M = 1\n", "_matlab_matfun_extra.py": "", "_matlab_plot.py": "" },

@@ -4,7 +4,7 @@ spline, for the MATLAB modules that register them.
 Written from public sources, all of them read: MathWorks' documentation pages
 (del2, corrcoef, cov, sprand, rand, normest, invhilb, magic, spline, mkpp);
 https://hbiostat.org/bbr/corr.html section 8.2; https://dlmf.nist.gov/8.17,
-/3.10 and /5.11; MathWorld's "Hilbert Matrix" and "Magic Square"; Wikipedia's
+/3.10, /5.11 and /7.12; MathWorld's "Hilbert Matrix" and "Magic Square"; Wikipedia's
 "Strachey method for magic squares".  Not consulted, and the basis of no step:
 the books and papers those pages cite (Fornberg 1988, Fisher, Numerical Recipes,
 Golub and Van Loan, Choi 1983, Kraitchik 1942, Rouse Ball 1911, de Boor); our
@@ -13,12 +13,11 @@ follows a rule of our own (design/matlab.md lists them) or raises
 MatrixFunctionError.
 """
 from collections import namedtuple
-from statistics import NormalDist
 import math
 
 import numpy as np
 
-from _matlab_linspace import MatrixFunctionError, _fail, _floating, _is_single, _times2, _to_single
+from _matlab_linspace import MatrixFunctionError, _fail, _floating, _is_single, _ldexp, _to_single, _two_powers
 
 
 #: Sparse matrix as triplets: 0-based rows and cols (column-major order, no
@@ -35,20 +34,6 @@ def _count(n, name):
     if not math.isfinite(v) or v != math.floor(v) or v < 0:
         _fail(f"{name} must be a nonnegative integer")
     return int(v)
-
-
-def _power_scale(x):
-    """The exponent e with max(|re|, |im|) of x in [2**(e-1), 2**e)."""
-    top = np.abs(x.real).max()
-    if np.iscomplexobj(x):
-        top = max(top, np.abs(x.imag).max())
-    return int(math.frexp(top)[1])
-
-
-def _ldexp(x, e):
-    if np.iscomplexobj(x):
-        return _times2(x.real, e) + 1j * _times2(x.imag, e)
-    return _times2(x, e)
 
 
 # ------------------------------------------------------------------ del2
@@ -69,7 +54,12 @@ def _second_difference(u, spacing):
         if not math.isfinite(h) or h == 0:
             _fail("del2: spacing must be finite and nonzero")
         if n > 2:
-            out[1:-1] = ((u[2:] + u[:-2]) - 2 * u[1:-1]) / h / h
+            inner = u[2:] + u[:-2]
+            inner -= 2 * u[1:-1]
+            if h != 1:
+                inner /= h
+                inner /= h
+            out[1:-1] = inner
         left = right = 1.0
     else:
         if s.size != max(s.shape) or s.size != n:
@@ -111,7 +101,8 @@ def del2(U, *spacing):
     if u.size == max(shape, default=1):                     # a vector: 1-D
         if len(spacing) > 1:
             _fail("del2: a vector takes one spacing; the page does not settle more")
-        L = _second_difference(u.reshape(-1), spacing[0] if spacing else 1.0) / 4
+        L = _second_difference(u.reshape(-1), spacing[0] if spacing else 1.0)
+        L /= 4
         L = L.reshape(shape)
     else:
         work = u
@@ -128,10 +119,11 @@ def del2(U, *spacing):
         else:
             _fail(f"del2: give one spacing or {N} of them")
         axes = [1, 0] + list(range(2, N))
-        total = np.zeros_like(work)
+        total = None
         for axis, h in zip(axes, each):
             d = _second_difference(np.moveaxis(work, axis, 0), h)
-            total = total + np.moveaxis(d, 0, axis)
+            d = np.moveaxis(d, 0, axis)
+            total = d if total is None else total + d
         L = (total / (2 * N)).reshape(shape)
     return _to_single(L) if single else L
 
@@ -149,25 +141,25 @@ def _gamma_ratio(a):
 
 
 def _beta_fraction(x, a, b):
-    """The continued fraction 1/(1 + d1/(1 + d2/(1 + ...))) of DLMF 8.17.22-23,
-    by Steed's algorithm, DLMF 3.10.16-17, with every b equal to 1."""
-    D = step = value = 1.0
+    """The continued fraction 1/(1 + d1/(1 + d2/(1 + ...))) of DLMF 8.17.22-23
+    for an array x, by Steed's algorithm, DLMF 3.10.16-17, with every b = 1."""
+    D, step, value = np.ones_like(x), np.ones_like(x), np.ones_like(x)
     for k in range(1, 100000):
         m = k // 2
         if k % 2:
-            t = -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1))
+            t = x * (-(a + m) * (a + b + m) / ((a + 2 * m) * (a + 2 * m + 1)))
         else:
-            t = m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m))
+            t = x * (m * (b - m) / ((a + 2 * m - 1) * (a + 2 * m)))
         D = 1 / (1 + t * D)
-        step *= D - 1
-        value += step
-        if abs(step) < 1e-17 * abs(value):
+        step = step * (D - 1)
+        value = value + step
+        if np.all(np.abs(step) < 1e-17 * np.abs(value)):
             return value
     _fail("corrcoef: the incomplete beta function did not converge")
 
 
 def correlation_pvalue(r, N):
-    """Two-sided p-value of r from N pairs under rho = 0.
+    """Two-sided p-values of r (a number or an array) from N pairs under rho = 0.
 
     t = r*sqrt((N-2)/(1-r^2)) has Student's distribution with nu = N-2 degrees
     of freedom (https://hbiostat.org/bbr/corr.html, 8.2).  Substituting
@@ -175,73 +167,140 @@ def correlation_pvalue(r, N):
     into I_x(nu/2, 1/2) (DLMF 8.17), so t itself is never formed.  NaN for
     N < 3, where no degree of freedom is left.
     """
-    if N < 3:
-        return math.nan
-    r = abs(float(r))
-    if math.isnan(r):
-        return math.nan
-    if r >= 1:
+    shape = np.shape(r)
+    r = np.abs(np.asarray(r, dtype=float)).reshape(-1)
+    p = np.full(r.shape, np.nan)
+    if N >= 3:
+        p[r >= 1] = 0.0
+        p[r == 0] = 1.0
+        a = (N - 2) / 2
+        x = (1 - r) * (1 + r)
+        # x^a (1-x)^(1/2) / B(a,1/2), and Gamma(1/2) = sqrt(pi)
+        scale = _gamma_ratio(a) / math.sqrt(math.pi)
+        inside = (r > 0) & (r < 1)
+        tail = x < (a + 1) / (a + 2.5)
+        w = np.flatnonzero(inside & tail)
+        if w.size:
+            q = r[w]
+            big = q > 0.5
+            log_x = np.where(big, np.log(x[w]), np.log1p(-q * q))
+            p[w] = np.exp(a * log_x) * q * scale / a * _beta_fraction(x[w], a, 0.5)
+        w = np.flatnonzero(inside & ~tail)
+        if w.size:
+            q = r[w]
+            p[w] = 1 - np.exp(a * np.log1p(-q * q)) * q * scale * 2 * _beta_fraction(q * q, 0.5, a)
+        p = np.clip(p, 0, 1)
+    return p.reshape(shape) if shape else float(p[0])
+
+
+def _normal_half_width(alpha):
+    """z with P(|Z| > z) = erfc(z/sqrt(2)) = alpha for a standard normal Z.
+
+    Newton's method for g(u) = log erfc(u) - log(alpha).  g is decreasing and
+    concave and erfc(u) <= exp(-u^2), so from u = sqrt(-log(alpha)) on, which
+    is not left of the root, the steps fall to the root without overshoot.
+    For tiny alpha, where erfc underflows, log erfc(u) is -u^2 plus the log of
+    the asymptotic series DLMF 7.12.1, solved for u^2 by fixed-point steps."""
+    if alpha >= 1:
         return 0.0
-    if r == 0:
-        return 1.0
-    a, x = (N - 2) / 2, (1 - r) * (1 + r)
-    log_x = math.log(x) if r > 0.5 else math.log1p(-r * r)
-    # x^a (1-x)^(1/2) / B(a,1/2), and Gamma(1/2) = sqrt(pi)
-    front = math.exp(a * log_x) * r * _gamma_ratio(a) / math.sqrt(math.pi)
-    if x < (a + 1) / (a + 2.5):
-        p = front / a * _beta_fraction(x, a, 0.5)
-    else:
-        p = 1 - front / 0.5 * _beta_fraction(r * r, 0.5, a)
-    return min(1.0, max(0.0, p))
+    goal = math.log(alpha)
+    u = math.sqrt(-goal)
+    if goal < -640:
+        for _ in range(8):
+            v = 1 / (2 * u * u)
+            series = 1 - v * (1 - 3 * v * (1 - 5 * v * (1 - 7 * v)))
+            u = math.sqrt(math.log(series / (u * math.sqrt(math.pi))) - goal)
+        return u * math.sqrt(2)
+    for _ in range(100):
+        e = math.erfc(u)
+        step = (math.log(e) - goal) * e * math.sqrt(math.pi) / 2 * math.exp(u * u)
+        u += step
+        if abs(step) <= 1e-15 * u:
+            break
+    return u * math.sqrt(2)
 
 
 def correlation_bounds(r, N, alpha=0.05):
     """Bounds of the 100*(1-alpha)% interval by Fisher's z transformation:
     tanh(atanh(r) -+ z(alpha/2)/sqrt(N-3)) (https://hbiostat.org/bbr/corr.html,
-    8.2).  NaN for N < 4, where the standard error 1/sqrt(N-3) is undefined."""
-    if N < 4:
-        return math.nan, math.nan
-    r = float(r)
-    if math.isnan(r):
-        return math.nan, math.nan
-    if alpha == 0:
-        return -1.0, 1.0
-    if abs(r) >= 1:
-        return r, r
-    half = -NormalDist().inv_cdf(alpha / 2) / math.sqrt(N - 3)
-    z = math.atanh(r)
-    return min(r, math.tanh(z - half)), max(r, math.tanh(z + half))
-
-
-def _unit_deviations(X):
-    """Columns minus their means, scaled to 2-norm 1; NaN for a column that is
-    constant or holds NaN or Inf."""
-    U = np.full(X.shape, np.nan, dtype=X.dtype)
-    for j in range(X.shape[1]):
-        x = X[:, j]
-        if x.size == 0 or not np.all(np.isfinite(x)) or np.all(x == x[0]):
-            continue
-        y = _ldexp(x, -_power_scale(x))          # exact, and no square overflows
-        d = y - y.mean()
-        d = d - d.mean()                         # removes the first mean's rounding
-        U[:, j] = d / np.linalg.norm(d)
-    return U
+    8.2), for a number or an array r.  NaN for N < 4, where the standard error
+    1/sqrt(N-3) is undefined."""
+    shape = np.shape(r)
+    r = np.asarray(r, dtype=float).reshape(-1)
+    low, high = np.full(r.shape, np.nan), np.full(r.shape, np.nan)
+    if N >= 4:
+        known = ~np.isnan(r)
+        if alpha == 0:
+            low[known], high[known] = -1.0, 1.0
+        else:
+            low[known] = high[known] = r[known]  # stays for |r| = 1
+            w = np.flatnonzero(np.abs(r) < 1)
+            half = _normal_half_width(alpha) / math.sqrt(N - 3)
+            z = np.arctanh(r[w])
+            low[w] = np.minimum(r[w], np.tanh(z - half))
+            high[w] = np.maximum(r[w], np.tanh(z + half))
+    if shape:
+        return low.reshape(shape), high.reshape(shape)
+    return float(low[0]), float(high[0])
 
 
 def _correlate(X):
-    U = _unit_deviations(X)
+    """R of the columns of X.  A column that is constant or holds NaN or Inf
+    has NaN in its row and column."""
     k = X.shape[1]
-    R = np.empty((k, k), dtype=X.dtype)
-    for i in range(k):
-        for j in range(i, k):
-            r = np.vdot(U[:, i], U[:, j])        # conjugates the first, as cov does
-            if i == j:
-                r = r if np.isnan(r) else 1.0
-            elif abs(r) > 1:
-                r = r / abs(r)
-            R[i, j] = r
-            R[j, i] = np.conj(r)
+    R = np.full((k, k), np.nan, dtype=X.dtype)
+    if X.shape[0] == 0:
+        return R
+    Z = np.ascontiguousarray(X.T)                # variables as rows: contiguous sums
+    with np.errstate(all="ignore"):
+        U, square = _centred(Z)
+        usual = np.all((square > 1e-200) & (square < 1e200))
+    if usual:                                    # finite, not constant, no scaling needed
+        return _products(U, square)
+    good = np.isfinite(Z).all(axis=1) & (Z != Z[:, :1]).any(axis=1)
+    if not good.any():
+        return R
+    if not good.all():
+        Z = Z[good]
+    if np.iscomplexobj(Z):
+        top = np.maximum(np.abs(Z.real).max(axis=1), np.abs(Z.imag).max(axis=1))
+    else:
+        top = np.maximum(Z.max(axis=1), -Z.min(axis=1))
+    first, second = zip(*(_two_powers(-math.frexp(v)[1]) for v in top.tolist()))
+    Z = Z * np.array(first)[:, None]             # exact, and no square overflows
+    if min(second) < 1 or max(second) > 1:
+        Z = Z * np.array(second)[:, None]
+    C = _products(*_centred(Z))
+    if good.all():
+        return C
+    at = np.flatnonzero(good)
+    R[at[:, None], at] = C
     return R
+
+
+def _centred(Z):
+    """Rows minus their means, and the sums of squares.  The first entry goes
+    first: that makes an all-equal row exactly 0, and only such a row."""
+    Z = Z - Z[:, :1]
+    Z -= Z.mean(axis=1)[:, None]
+    Z -= Z.mean(axis=1)[:, None]                 # removes the first mean's rounding
+    square = Z.real ** 2 + Z.imag ** 2 if np.iscomplexobj(Z) else Z * Z
+    return Z, square.sum(axis=1)
+
+
+def _products(Z, square):
+    """The correlations of the centred rows of Z (which is overwritten)."""
+    Z /= np.sqrt(square)[:, None]
+    C = (Z.conj() if np.iscomplexobj(Z) else Z) @ Z.T     # conjugates the first, as cov does
+    size = np.abs(C)
+    over = size > 1
+    if over.any():
+        C[over] /= size[over]
+    C = np.triu(C, 1)                            # one triangle decides both
+    C = C + C.conj().T
+    index = np.arange(len(C))
+    C[index, index] = 1
+    return C
 
 
 def corrcoef(A, B=None, *, alpha=0.05, rows="all", nargout=1, pvalue=None):
@@ -278,7 +337,7 @@ def corrcoef(A, B=None, *, alpha=0.05, rows="all", nargout=1, pvalue=None):
             u, v = X.reshape(-1)[0], Y.reshape(-1)[0]
             special = math.nan if u == v or np.isnan(u) or np.isnan(v) else 1.0
         else:
-            X = np.stack([X.reshape(-1, order="F"), Y.reshape(-1, order="F")], axis=1)
+            X = np.stack([X.T.reshape(-1), Y.T.reshape(-1)], axis=1)
     else:
         if X.size == 0:
             _fail("corrcoef: the page does not define the result for one empty input")
@@ -294,7 +353,8 @@ def corrcoef(A, B=None, *, alpha=0.05, rows="all", nargout=1, pvalue=None):
         # at most one observation: no statistic exists
         return (special,) + (np.full_like(special, np.nan)[()],) * (nargout - 1)
 
-    missing = np.isnan(X)
+    if rows != "all":
+        missing = np.isnan(X)
     if rows == "complete":
         X = X[~missing.any(axis=1)]
     k = X.shape[1]
@@ -318,16 +378,21 @@ def corrcoef(A, B=None, *, alpha=0.05, rows="all", nargout=1, pvalue=None):
                 _fail("corrcoef: P, RL and RU are invalid for complex R")
             R = R.real
         P, RL, RU = (np.where(np.isnan(R), np.nan, 1.0) for _ in range(3))
-        for i in range(k):
-            for j in range(i + 1, k):
-                r, N = R[i, j], int(counts[i, j])
-                if np.isnan(r):
-                    continue
-                P[i, j] = P[j, i] = (pvalue or correlation_pvalue)(r, N) if N > 2 else np.nan
-                if nargout > 2:
-                    lo, hi = correlation_bounds(r, N, alpha)
-                    RL[i, j] = RL[j, i] = lo
-                    RU[i, j] = RU[j, i] = hi
+        index = np.arange(k)
+        i, j = np.nonzero((index[:, None] < index) & ~np.isnan(R))
+        r, N = R[i, j], counts[i, j]
+        for size in np.unique(N).tolist():       # one size unless Rows is 'pairwise'
+            w = N == size
+            a, b = i[w], j[w]
+            if pvalue is None or size < 3:
+                p = correlation_pvalue(r[w], size)
+            else:
+                p = [pvalue(v, size) for v in r[w].tolist()]
+            P[a, b] = P[b, a] = p
+            if nargout > 2:
+                lo, hi = correlation_bounds(r[w], size, alpha)
+                RL[a, b] = RL[b, a] = lo
+                RU[a, b] = RU[b, a] = hi
         out = [R, P, RL, RU][:nargout]
     if single:
         out = [_to_single(o) for o in out]
@@ -403,9 +468,12 @@ def sprand(m, n, density, source, rc=None, typename="double"):
     if rc is None:
         rows = np.minimum((np.asarray(source.doubles(target), dtype=float) * m).astype(np.int64), m - 1)
         cols = np.minimum((np.asarray(source.doubles(target), dtype=float) * n).astype(np.int64), n - 1)
-        places = np.unique(np.stack([cols, rows], axis=1), axis=0) if target \
-            else np.zeros((0, 2), dtype=np.int64)
-        out = _sparse(places[:, 1], places[:, 0], _entries(source, len(places)), (m, n))
+        order = np.lexsort((rows, cols))
+        rows, cols = rows[order], cols[order]
+        first = np.ones(target, dtype=bool)      # keep each position once
+        first[1:] = (rows[1:] != rows[:-1]) | (cols[1:] != cols[:-1])
+        rows, cols = rows[first], cols[first]
+        out = Sparse(rows, cols, _entries(source, len(rows)), (m, n))
         return _typed(out, typename)
 
     rc = np.asarray(rc)
@@ -507,13 +575,14 @@ def normest(S, tol=1e-6):
     def give(e, k):
         return (np.float32(e) if single else float(e)), k
 
-    if np.isnan(vals).any():
-        return give(math.nan, 0)
-    if not np.all(np.isfinite(vals)):
-        return give(math.inf, 0)
-    if not vals.any():
+    if vals.size == 0:
         return give(0.0, 0)
-    e = _power_scale(vals)
+    parts = (vals.real, vals.imag) if np.iscomplexobj(vals) else (vals,)
+    tops = [float(np.abs(part).max()) for part in parts]     # NaN if an entry is
+    top = math.nan if any(map(math.isnan, tops)) else max(tops)
+    if top == 0 or not math.isfinite(top):
+        return give(top, 0)
+    e = math.frexp(top)[1]
     vals = _ldexp(vals, -e)
     if isinstance(S, Sparse):
         def total(index, v, k):
@@ -530,14 +599,14 @@ def normest(S, tol=1e-6):
         row2, col2 = np.bincount(r, square, m), np.bincount(c, square, n)
     else:
         M = vals.reshape(m, n)
-        MH = M.conj().T
+        MH = M.conj().T if np.iscomplexobj(M) else M.T
 
         def times(x):
             return M @ x
 
         def adjoint(y):
             return MH @ y
-        square = np.abs(M) ** 2
+        square = M * M if not np.iscomplexobj(M) else np.abs(M) ** 2
         row2, col2 = square.sum(axis=1), square.sum(axis=0)
 
     # Start: S' * w with fixed, unequal, positive weights w (a Weyl sequence).
@@ -560,7 +629,7 @@ def normest(S, tol=1e-6):
             break
         x = x / size
     best = max(estimate, previous, math.sqrt(row2.max()), math.sqrt(col2.max()))
-    return give(_times2(best, e), count)
+    return give(_ldexp(best, e), count)
 
 
 # --------------------------------------------------------------- invhilb
@@ -603,8 +672,8 @@ def _siamese(n):
     the last number when the cell is taken
     (https://mathworld.wolfram.com/MagicSquare.html).  A run of n numbers ends in a taken cell, so
     run q starts 2q rows below and q columns left of the first cell."""
-    k = np.arange(n * n)
-    run, step = k // n, k % n
+    count = np.arange(n * n)
+    run, step = count // n, count % n
     M = np.empty((n, n))
     M[(2 * run - step) % n, (n // 2 - run + step) % n] = np.arange(1, n * n + 1)
     return M
@@ -645,7 +714,7 @@ def magic(n):
         first = a.reshape(-1)[0]
         v = float(first[0] if isinstance(first, bytes) else ord(first[0]))
     elif a.size and a.dtype.kind in "biufc":
-        v = float(a.reshape(-1, order="F")[0].real)
+        v = float(a.reshape(-1)[0].real)
     else:
         _fail("magic: n must be numeric and not empty")
     if not math.isfinite(v):
@@ -688,7 +757,7 @@ def spline_few(x, y):
         dim, Y = 1, Y.reshape(1, -1)
     else:
         dim = Y.shape[0] if Y.ndim == 2 else list(Y.shape[:-1])
-        Y = Y.reshape(-1, Y.shape[-1], order="F")
+        Y = Y.transpose(*range(Y.ndim - 2, -1, -1), Y.ndim - 1).reshape(-1, Y.shape[-1])
     if Y.shape[1] not in (n, n + 2):
         _fail(f"spline_few: y needs {n} values, or {n + 2} with end slopes")
     if not np.all(np.isfinite(x)) or not np.all(np.isfinite(Y)):
@@ -730,9 +799,16 @@ def spline_few(x, y):
 
 def few_slopes(x, y):
     """The derivatives at the points x of spline_few's polynomial, for y a list
-    of numbers or of arrays (one per point): a list of the same kind."""
+    of numbers or of arrays (one per point): a list of the same kind.  Our own
+    rule where values are infinite or NaN: the slopes of those columns are NaN,
+    and of the line through two points its rise over its run."""
     y = np.asarray(y)
-    pp = spline_few(np.asarray(x), y.reshape(len(x), -1).T)
-    c, t = pp["coefs"], np.asarray(x, dtype=float) - x[0]
-    d = [c[:, -2] + (2 * c[:, 0] * v if pp["order"] == 3 else 0) for v in t]
+    x = np.asarray(x, dtype=float)
+    rows = y.reshape(len(x), -1).T
+    known = np.isfinite(rows).all(axis=1)
+    pp = spline_few(x, np.where(known[:, None], rows, 0))
+    c, t = pp["coefs"], x - x[0]
+    with np.errstate(all="ignore"):
+        rest = (rows[:, 1] - rows[:, 0]) / (x[1] - x[0]) if len(x) == 2 else np.nan
+    d = [np.where(known, c[:, -2] + (2 * c[:, 0] * v if pp["order"] == 3 else 0), rest) for v in t]
     return [v.reshape(y.shape[1:]) if y.ndim > 1 else v[0] for v in d]

@@ -16,6 +16,8 @@ The papers of the two pairs (Bogacki and Shampine 1989; Dormand and Prince
 1980) were not consulted: the coefficients are [R]'s.
 "Own rule" marks what no source settles (design/matlab.md lists these rules).
 """
+import math
+
 import numpy as np
 
 
@@ -28,14 +30,13 @@ class Pair:
     """
 
     def __init__(self, a, e, d, refine, order):
-        self.a = [np.array(row, float) for row in a]
-        self.c = np.array([0.0] + [sum(row) for row in a[:-1]] + [1.0])
-        self.e = np.array(e, float)
-        self.d = None if d is None else np.array(d, float)
+        self.a = [[float(w) for w in row] for row in a]
+        self.c = [0.0] + [float(sum(row)) for row in a[:-1]] + [1.0]
+        self.e, self.d = e, d
         self.refine = refine
         self.power = 1.0 / order         # error estimate ~ h^order
-        gaps = np.diff(np.unique(np.append(self.c, [0.0, 1.0])))
-        self.ulps = 1.0 / gaps[gaps > 1e-10].min()
+        c = sorted(self.c)
+        self.ulps = 1.0 / min(q - p for p, q in zip(c, c[1:]) if q - p > 1e-10)
 
 
 PAIRS = {
@@ -60,10 +61,16 @@ PAIRS = {
 SAFETY, MIN_FACTOR, MAX_FACTOR = 0.9, 0.2, 10.0
 
 
+# Own rule, for speed only: systems of up to _SMALL equations are computed with
+# lists of plain numbers, larger ones with arrays.  The formulas are the same.
+_SMALL = 8
+
+
 class Step:
     """One accepted step and its continuous extension.
 
     y(t0 + s h) = Hermite cubic of (y0, h f0, y1, h f1) + s^2 (1-s)^2 h d.
+    The fields are arrays, or lists for a small system.
     """
     __slots__ = ('t0', 't1', 'y0', 'y1', 'f0', 'f1', 'bump', 'floor')
 
@@ -72,15 +79,32 @@ class Step:
         self.f0, self.f1, self.bump, self.floor = f0, f1, bump, floor
 
     def __call__(self, t):
+        return np.array(self.at(t))
+
+    def at(self, t):
+        """y at t, as a list for a small system."""
         if t == self.t1:
-            return self.y1.copy()
+            return self.y1
         h = self.t1 - self.t0
         s = (t - self.t0) / h
         r = 1.0 - s
-        dy = self.y1 - self.y0
-        y = self.y0 + s * (dy + r * (r * (h * self.f0 - dy) - s * (h * self.f1 - dy)))
+        # The same polynomial by the weights of dy, h f0, h f1 and h d.
+        w = s * s * (3.0 - 2.0 * s)
+        w0, w1, w2 = h * s * r * r, -h * s * s * r, (s * r) ** 2
+        if type(self.y0) is list:
+            if self.bump is None:
+                y = [a + w * (b - a) + w0 * f + w1 * g for a, b, f, g in
+                     zip(self.y0, self.y1, self.f0, self.f1)]
+            else:
+                y = [a + w * (b - a) + w0 * f + w1 * g + w2 * d for a, b, f, g, d in
+                     zip(self.y0, self.y1, self.f0, self.f1, self.bump)]
+            if self.floor is not None:
+                for i in self.floor.tolist():
+                    y[i] = max(y[i], 0.0)
+            return y
+        y = self.y0 + w * (self.y1 - self.y0) + w0 * self.f0 + w1 * self.f1
         if self.bump is not None:
-            y = y + (s * r) ** 2 * self.bump
+            y = y + w2 * self.bump
         if self.floor is not None:       # own rule: also between the steps
             y[self.floor] = np.maximum(y[self.floor], 0.0)
         return y
@@ -94,17 +118,17 @@ class Step:
         h f1 at s = 1.  Where NonNegative holds a component at 0, it is 0.
         """
         if t == self.t0:
-            return self.f0.copy()
+            return np.array(self.f0)
         if t == self.t1:
-            return self.f1.copy()
+            return np.array(self.f1)
         h = self.t1 - self.t0
         s = (t - self.t0) / h
         r = 1.0 - s
-        dy = self.y1 - self.y0
-        v = (dy + r * (1 - 3 * s) * (h * self.f0 - dy)
-             - s * (2 - 3 * s) * (h * self.f1 - dy))
+        dy = np.asarray(self.y1) - np.asarray(self.y0)
+        v = (dy + r * (1 - 3 * s) * (h * np.asarray(self.f0) - dy)
+             - s * (2 - 3 * s) * (h * np.asarray(self.f1) - dy))
         if self.bump is not None:
-            v = v + 2 * s * r * (r - s) * self.bump
+            v = v + 2 * s * r * (r - s) * np.asarray(self.bump)
         v = v / h
         if self.floor is not None:
             v[self.floor[self(t)[self.floor] <= 0]] = 0.0
@@ -149,6 +173,40 @@ def _positive(v, name):
 def _norm2(v):
     m = np.abs(v).max(initial=0.0)       # scaled, so that squares stay finite
     return float(m * np.sqrt(((np.abs(v) / m) ** 2).sum())) if 0 < m < np.inf else float(m)
+
+
+def _finite(v):
+    if type(v) is list:
+        for a in v:
+            if a - a != 0:
+                return False
+        return True
+    return bool(np.isfinite(v).all())
+
+
+def _advance(y, h, row, k):
+    """y + h sum(w k) over the stages, or h sum(w k) if y is None."""
+    if type(k[0]) is not list:
+        total = None
+        for w, v in zip(row, k):
+            if w:
+                total = h * w * v if total is None else total + h * w * v
+        return total if y is None else y + total
+    pairs = [(h * w, v) for w, v in zip(row, k) if w]
+    out = []
+    for i in range(len(k[0])):
+        a = 0.0
+        for w, v in pairs:
+            a += w * v[i]
+        out.append(a if y is None else y[i] + a)
+    return out
+
+
+def _spacing(t, single):
+    """The distance from |t| to the next number of the class."""
+    if single:
+        return 2.0 ** (max(math.frexp(t)[1], -125) - 24)
+    return math.ulp(t)
 
 
 def _find_event(value, s, i, t0, g0, t1, g1, spacing):
@@ -226,7 +284,8 @@ def solve(name, f, tspan, y0, reltol=1e-3, abstol=1e-6, normcontrol=False,
             (np.diff(ts) > 0).all() or (np.diff(ts) < 0).all()):
         raise ValueError('tspan must have at least two finite elements, all '
                          'increasing or all decreasing.')
-    n, t, tf = y.size, ts[0], ts[-1]
+    n, t, tf = y.size, float(ts[0]), float(ts[-1])
+    small = n <= _SMALL
     way = 1.0 if tf > t else -1.0
     span = abs(tf - t)
 
@@ -278,39 +337,63 @@ def solve(name, f, tspan, y0, reltol=1e-3, abstol=1e-6, normcontrol=False,
                 v = v.astype(np.complex64 if v.dtype.kind == 'c' else np.float32)
         return v
 
+    if small:
+        y = y.tolist()
+    bounds = atol.tolist() * (n if atol.size == 1 else 1)
+
     def rhs(t, y):
         nonlocal single
-        v = np.asarray(f(out(t)[()], out(y).copy()))
+        if single:
+            v = f(np.float32(t), np.array(out(y)))
+        else:
+            v = f(np.float64(t), np.array(y))
+        if type(v) is not np.ndarray:
+            v = np.asarray(v)
         sol.nfevals += 1
         if v.size != n:
             raise ValueError(f'The function returned {v.size} values, but y0 '
                              f'has {n}.')
-        if v.dtype.kind not in 'fcbiu':
-            raise ValueError('The function must return numbers.')
-        single = single or v.dtype in (np.float32, np.complex64)
-        v = v.astype(complex if v.dtype.kind == 'c' else float).reshape(-1)
+        if v.dtype != np.float64:
+            if v.dtype.kind not in 'fcbiu':
+                raise ValueError('The function must return numbers.')
+            single = single or v.dtype in (np.float32, np.complex64)
+            v = v.astype(complex if v.dtype.kind == 'c' else float)
+        if v.ndim != 1:
+            v = v.reshape(-1)
         if nonneg is not None:
             if v.dtype.kind == 'c':
                 raise ValueError('NonNegative needs a real function.')
             # Own rule: a solution that stays >= 0 cannot fall from 0 in
             # the direction of integration, so this
             # changes f only where the solution never is.
-            low = nonneg[y[nonneg] <= 0]
+            low = nonneg[np.asarray(y)[nonneg] <= 0]
+            v = v.copy()
             v[low] = way * np.maximum(way * v[low], 0.0)
-        return v
-
-    def spacing(t):
-        return float(np.spacing(np.float32(abs(t)) if single else abs(t)))
+        return v.tolist() if small else v
 
     def ratio(e, y0, y1):
         """The error over what [O] allows; y is the larger of the step's ends."""
         if normcontrol:
-            return _norm2(e) / max(rtol * max(_norm2(y0), _norm2(y1)), atol[0])
+            return _norm2(np.asarray(e)) / max(rtol * max(_norm2(np.asarray(y0)),
+                                                          _norm2(np.asarray(y1))), bounds[0])
+        if small:
+            worst = 0.0
+            try:
+                for d, a, b, most in zip(e, y0, y1, bounds):
+                    d, a, b = abs(d), abs(a), abs(b)
+                    d /= max(rtol * (a if a > b else b), most)
+                    if d != d:
+                        return math.inf
+                    if d > worst:
+                        worst = d
+            except OverflowError:                # |z| of a complex number
+                return math.inf
+            return worst
         return float((np.abs(e) / np.maximum(
             rtol * np.maximum(np.abs(y0), np.abs(y1)), atol)).max())
 
     def event_values(t, y):
-        r = events(out(t)[()], out(y).copy())
+        r = events(out(np.float64(t))[()], np.array(out(y)))
         v = np.asarray(r[0])
         if v.dtype.kind not in 'fbiu':
             raise ValueError('The event function must return real values.')
@@ -340,13 +423,13 @@ def solve(name, f, tspan, y0, reltol=1e-3, abstol=1e-6, normcontrol=False,
     # method; quadgk's page and Shampine's 2008 paper set the same floor for quadrature.
     rtol = sol.reltol = max(rtol, 100 * float(np.finfo(np.float32 if single else float).eps))
     if outputfcn is not None:
-        outputfcn(out([t, tf]), out(y if sel is None else y[sel]), 'init')
+        outputfcn(out([t, tf]), out(y if sel is None else np.asarray(y)[sel]), 'init')
     if events is not None:
         g0, _, _ = event_values(t, y)
         if np.isnan(g0).any():
             raise ValueError('An event function is NaN.')
 
-    if not (np.isfinite(k0).all() and np.isfinite(y).all()):
+    if not (_finite(k0) and _finite(y)):
         sol.status = 'nonfinite'
         h = 0.0
     elif first is not None:
@@ -357,11 +440,11 @@ def solve(name, f, tspan, y0, reltol=1e-3, abstol=1e-6, normcontrol=False,
         with np.errstate(all='ignore'):
             d0, d1 = ratio(y, y, y), ratio(k0, y, y)
             h0 = min(1e-6 if d0 < 1e-5 or d1 < 1e-5 else 0.01 * d0 / d1, hmax)
-            h0 = max(h0, min(pair.ulps * spacing(t), hmax))
-            y1 = y + way * h0 * k0
+            h0 = max(h0, min(pair.ulps * _spacing(t, single), hmax))
+            y1 = _advance(y, way * h0, (1.0,), [k0])
         k1 = rhs(t + way * h0, y1)
         with np.errstate(all='ignore'):
-            d2 = ratio(k1 - k0, y, y) / h0
+            d2 = ratio(_advance(None, 1.0, (1.0, -1.0), [k1, k0]), y, y) / h0
             big = max(d1, d2)
             if not np.isfinite(big):
                 h = h0
@@ -377,7 +460,7 @@ def solve(name, f, tspan, y0, reltol=1e-3, abstol=1e-6, normcontrol=False,
         failed = False
         while True:
             left = abs(tf - t)
-            hmin = max(least, pair.ulps * spacing(max(abs(t), min(abs(t) + h, abs(tf)))))
+            hmin = max(least, pair.ulps * _spacing(max(abs(t), min(abs(t) + h, abs(tf))), single))
             h = min(max(h, hmin), hmax)
             # Own rule: no sliver at the end but two equal steps, unless they
             # would be shorter than allowed.
@@ -393,21 +476,27 @@ def solve(name, f, tspan, y0, reltol=1e-3, abstol=1e-6, normcontrol=False,
                 break
             k = [k0]
             for row, c in zip(pair.a, pair.c[1:]):
-                with np.errstate(all='ignore'):
-                    ynew = y + hs * sum(w * v for w, v in zip(row, k) if w)
-                if not np.isfinite(ynew).all():
+                if small:
+                    ynew = _advance(y, hs, row, k)
+                else:
+                    with np.errstate(all='ignore'):
+                        ynew = _advance(y, hs, row, k)
+                if not _finite(ynew):
                     break
                 k.append(rhs(tnew if c == 1 else t + c * hs, ynew))
             err = np.inf
             if len(k) == len(pair.c):
-                with np.errstate(all='ignore'):
-                    err = ratio(hs * sum(w * v for w, v in zip(pair.e, k) if w), y, ynew)
-                    if nonneg is not None:
-                        # The solution is >= 0, so what is below 0 is error.
-                        below = np.zeros(n)
-                        below[nonneg] = np.maximum(-ynew[nonneg], 0.0)
-                        err = max(err, ratio(below, y, ynew))
-                if not (np.isfinite(k[-1]).all() and np.isfinite(err)):
+                if small:
+                    err = ratio(_advance(None, hs, pair.e, k), y, ynew)
+                else:
+                    with np.errstate(all='ignore'):
+                        err = ratio(_advance(None, hs, pair.e, k), y, ynew)
+                if nonneg is not None:
+                    # The solution is >= 0, so what is below 0 is error.
+                    below = np.zeros(n)
+                    below[nonneg] = np.maximum(-np.asarray(ynew)[nonneg], 0.0)
+                    err = max(err, ratio(below.tolist() if small else below, y, ynew))
+                if not (_finite(k[-1]) and err - err == 0):
                     err = np.inf
             if err <= 1:
                 break
@@ -422,11 +511,13 @@ def solve(name, f, tspan, y0, reltol=1e-3, abstol=1e-6, normcontrol=False,
 
         sol.nsteps += 1
         k1 = k[-1]
-        if nonneg is not None and (ynew[nonneg] < 0).any():
-            ynew = ynew.copy()
+        if nonneg is not None and (np.asarray(ynew)[nonneg] < 0).any():
+            ynew = np.array(ynew)
             ynew[nonneg] = np.maximum(ynew[nonneg], 0.0)
+            if small:
+                ynew = ynew.tolist()
             k1 = rhs(tnew, ynew)
-        bump = None if pair.d is None else hs * sum(w * v for w, v in zip(pair.d, k) if w)
+        bump = None if pair.d is None else _advance(None, hs, pair.d, k)
         step = Step(t, tnew, y, ynew, k0, k1, bump, nonneg)
 
         tend, yend, stopped = tnew, ynew, False
@@ -440,7 +531,7 @@ def solve(name, f, tspan, y0, reltol=1e-3, abstol=1e-6, normcontrol=False,
                                     & ((direction == 0) | (direction * (g1 - g0) > 0))):
                 at = tnew if g1[i] == 0 else _find_event(
                     event_values, step, i, t, g0[i], tnew, g1[i],
-                    max(spacing(t), spacing(tnew)))
+                    max(_spacing(t, single), _spacing(tnew, single)))
                 found.append((way * at, int(i), at))
             found.sort()
             terminal = [e for e in found if stop[e[1]]]
@@ -451,10 +542,10 @@ def solve(name, f, tspan, y0, reltol=1e-3, abstol=1e-6, normcontrol=False,
             elif terminal:
                 tend, stopped = terminal[0][2], True
                 found = [e for e in found if e[0] <= way * tend]
-                yend = step(tend)
+                yend = step.at(tend)
             for _, i, at in found:
                 te.append(at)
-                ye.append(yend if at == tend else step(at))
+                ye.append(yend if at == tend else step.at(at))
                 ie.append(i + 1)
             g0 = g1
         steps.append(step)
@@ -464,9 +555,9 @@ def solve(name, f, tspan, y0, reltol=1e-3, abstol=1e-6, normcontrol=False,
         else:                                    # [T]: only tspan's points
             points = []
             while ask < ts.size and way * ts[ask] <= way * tend:
-                points.append(ts[ask])
+                points.append(float(ts[ask]))
                 ask += 1
-        halt = emit(points, [yend if p == tend else step(p) for p in points])
+        halt = emit(points, [yend if p == tend else step.at(p) for p in points])
         t, y, k0 = tend, yend, k1
         if stopped:
             sol.status = 'event'

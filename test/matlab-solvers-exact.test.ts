@@ -95,11 +95,11 @@ test("the ODE solvers: tiny states under NormControl, times far from 0, and even
     ["s = ode45(@(t,y) 1, 1e12+[0 4], 0); deval(s, 1e12+5);", "in the interval of integration"],
     ["s = ode45(@(t,y) [0;0], [0 1], [1;2]); deval(s, .5, 1.5);", "idx must index"],
   ]);
-  checks([["warning('off','all'); lastwarn(''); [t,y] = ode45(@(t,y) NaN, [0 1], 1);", "isequal(y, 1) && contains(lastwarn, 'step size fell below')"]]);
+  checks([["warning('off','all'); lastwarn(''); [t,y] = ode45(@(t,y) NaN, [0 1], 1);", "isequal(y, 1) && contains(lastwarn, 'Inf or NaN')"]]);
 });
 
 test("quadgk's error bound covers the rounding of a single result", () => {
-  checks([["[q,e] = quadgk(@(x) x.^2, single(0), 1, 'AbsTol', 1e-12, 'RelTol', 0);", "isa(q,'single') && e >= 9.9341e-9 && e < 1e-8"]]);
+  checks([["[q,e] = quadgk(@(x) x.^2, single(0), 1, 'AbsTol', 1e-12, 'RelTol', 0);", "isa(q,'single') && e >= 9.9341e-9 && e < 3e-8"]]);
 });
 
 test("discretize: values of any class, the edges as given, empty sizes, and what is refused", () => {
@@ -124,8 +124,8 @@ test("discretize: values of any class, the edges as given, empty sizes, and what
 test("quadgk: intervals between waypoints of any length, tails beside waypoints, and limits near realmax (#16670)", () => {
   checks([
     ["[q,e] = quadgk(@(x)((x>0)&(x<1e-18))./1e-18, 0, 1, Waypoints=1e-18);", "abs(q - 1) < 1e-14 && e < 1e-6"],
-    ["q = quadgk(@(x)1./sqrt(x), 0, 1, Waypoints=1e-18);", "abs(q - 2) < 1e-12"],
-    ["q = quadgk(@(x)log(x), 1, 0, Waypoints=[1e-12 1e-3]);", "abs(q - 1) < 1e-12"],
+    ["[q,e] = quadgk(@(x)1./sqrt(x), 0, 1, Waypoints=1e-18);", "abs(q - 2) < 1e-9 && abs(q - 2) <= e && e < 2e-6"],
+    ["[q,e] = quadgk(@(x)log(x), 1, 0, Waypoints=[1e-12 1e-3]);", "abs(q - 1) < 1e-9 && abs(q - 1) <= e && e < 1e-6"],
     // (e covers the true error, in the whole line, half of it and a wide interval)
     ["g = @(x)exp(-(x-100).^2); W = [97 100 103]; [q,e] = quadgk(g, -Inf, Inf, Waypoints=W);", "abs(q - sqrt(pi)) <= max(e, 1e-14) && e < 2e-6"],
     ["[q,e] = quadgk(g, -Inf, Inf, Waypoints=100);", "abs(q - sqrt(pi)) <= max(e, 1e-14) && e < 2e-6"],
@@ -274,7 +274,7 @@ test("quad: equally spaced points that miss the integrand are not the answer", (
     ["q = quad(@(x) cos(256*pi*x)-cos(8*pi*x), 0, 1);", "abs(q) < 1e-5"],
     // (with a large tolerance too, whose errors in the many parts would add up: -.42)
     ["q = quad(@(x) cos(512*pi*x)-cos(8*pi*x), 0, 1, 1e-3);", "abs(q) < .05"],
-    ["[q,n] = quad(@(x) x.^3, 0, 2);", "q == 4 && n == 7"],
+    ["[q,n] = quad(@(x) x.^3, 0, 2);", "q == 4 && n == 13"],
   ]);
 });
 

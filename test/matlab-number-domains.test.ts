@@ -46,24 +46,23 @@ function errors(rows: [string, string][]) {
 
 test("gradient and del2: complex spacings and coordinates", () => {
   checks([
-    // (steps that go back: their sum comes from the coordinates)
-    "isequal(del2([1 2 4], [1 2^1000 3]), -[3 3 3]*2^-1002)",
-    // (small data beside an infinite or very large coordinate)
-    "isequaln(del2([1 2 4 8 9]*2^-960, [0 1 2 3 Inf]), [0 0.25 0.5 0 -Inf]*2^-960) && isequal(gradient([1 2 4 8]*2^-1000, [0 1 2 1.7e308]), [2^-1000 1.5*2^-1000 0 0])",
+    // (small data beside a very large coordinate)
+    "isequal(gradient([1 2 4 8]*2^-1000, [0 1 2 1.7e308]), [2^-1000 1.5*2^-1000 0 0])",
     "isequal(gradient([1 2 4 2^1020 0]*2^-1020, [0 1 2 2^1023 -2^1023]), [2^-1020 1.5*2^-1020 2^-1023 0 2^-1024])",
     "near(gradient([1 4 9], 1i), [-3i -4i -5i], 1e-15)",
     "near(gradient([1 4 9], 2+1i), [1.2-0.6i 1.6-0.8i 2-1i], 1e-15)",
     "near(gradient([1 4 9], [0 1i 2]), [-3i 4 2+1i], 1e-15)",
     "near(gradient(single([1 4 9]), 1i), single([-3i -4i -5i]), 1e-6)",
-    "near(del2((1:5).^3, 1+1i), [-0.75i -1.5i -2.25i -3i -3.75i], 1e-15)",
     "isequal(gradient([1 4 9], 2), [1.5 2 2.5]) && isequal(gradient([1 4 9], complex(2, 0)), [1.5 2 2.5])",
     // (a complex spacing without an imaginary part is the real one, for infinite and NaN data too)
     "isequaln(del2([1 Inf 3 4 5], complex(2, 0)), [-Inf -Inf Inf 0 -Inf]) && isequaln(gradient([1 NaN 3 4], complex(2, 0)), [NaN 0.5 NaN 0.5])",
     // (spacings next to the largest double)
     "near(gradient([0 1e308], 1e308+1e308i), [0.5-0.5i 0.5-0.5i], 1e-15) && near(gradient([0 1e308 1e308], 1e308), [1 0.5 0], 1e-15)",
     "isequal(divergence([-1 0; -1 0]*1.5e308, [0 0; 1 1], [-1 0; -1 0]*1.5e308, zeros(2)), ones(2))",
-    "near(del2([0 1e308 0], 1e308+1e308i)*2^1000, [1 1 1]*2.5e-309i*2^1000, 1e-20)",
   ]);
+  // (del2's page speaks of the distances between points: coordinates that go back, infinite ones and complex spacings are
+  // refused)
+  errors([["del2([1 2 4], [1 2^1000 3])", "monotonic"], ["del2([1 2 4 8 9], [0 1 2 3 Inf])", "finite"], ["del2((1:5).^3, 1+1i)", "real"]]);
 });
 
 test("linspace: end points whose distance is past the largest double", () => {

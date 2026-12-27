@@ -38,24 +38,26 @@ and runs on a runtime library with MATLAB's semantics:
     p"; only generated code follows the data's);
   - **lib/_matlab_ode.py** (lazy, its own chunk matlab-ode: stubs in lib/_matlab.py
     import it on the first call): odeset, odeget, ode45, ode23 and deval:
-    the Dormand-Prince (1980) and Bogacki-Shampine (1989) pairs, with
-    Shampine's (1986) interpolant for ode45 and cubic Hermite
-    interpolation for ode23; the step size control is SciPy's (BSD, from
-    Hairer, Norsett and Wanner II.4; see NOTICE.md), Sagebrush's choice,
-    so steps and Stats counts differ from MATLAB's published ones while
-    solutions agree to the tolerances; the error test is odeset's
-    documented one. ode23's first step is refused where
-    its slopes are those of a decay y' = L (y - c) and its error on
-    that decay is above the tolerance, unless InitialStep is given: the
-    pair's own estimate is 0 at h = 1/L, where the rule for the
-    starting step lands on a fast decay (design/scipy-deviations.md has
-    the proof). Also Sagebrush's own: RelTol raised to 100*eps,
-    events located by regula falsi on the interpolant, the smallest step
-    (100 spacings of the floating-point numbers at t, so that a step
-    cannot straddle a pole where the error estimates of its two sides
-    cancel) and the warning when a step must be smaller, a plot after (not during) the
-    integration when there is no output, and sol.idata's contents. Mass,
-    NonNegative and the DAE options are refused;
+    the options, outputs, events' shapes and plots around the integration,
+    which is **lib/_matlab_rk.py**'s, written from public sources: the two
+    pairs of Shampine and Reichelt's "The MATLAB ODE Suite" (1997) with
+    the coefficients, starting step and step factors of SciPy's rk.py and
+    common.py (BSD, see NOTICE.md), and odeset's documented error test. The
+    number and places of the steps are Sagebrush's, so a solution without
+    requested times can have another number of rows than MATLAB's, while
+    the values agree to the tolerances. Our own rules: ode45's
+    interpolant is the fourth-order one with the least mean square
+    fifth-order terms; the smallest step is the one at which the stages'
+    times are still distinct numbers; less than two steps before the end,
+    two equal ones are taken; an event is a change of sign in a step or
+    arrival at 0 at its end, found to two spacings of t (a value of 0 at
+    the start is none), and one that ends the integration is the last row of
+    t and y only where tspan has two times; MinStep ends the integration
+    where the tolerances ask for a shorter step, and must be less than
+    MaxStep; a plot comes after (not during) the integration when there is
+    no output. Mass and the DAE options are refused, and so are an
+    AbsTol or RelTol that isn't positive, an AbsTol vector with NormControl and a
+    NaN from an event function;
   - **lib/_matlab_funfun.py** (lazy, its own chunk matlab-funfun: stubs in lib/_matlab.py
     import it on the first call): function functions: the optimization options
     (optimset, optimget, from their documentation pages: the eight
@@ -68,13 +70,14 @@ and runs on a runtime library with MATLAB's semantics:
     Forsythe, Malcolm and Moler 1976, section 8.2), with the tolerance
     whose bound its page gives; fminsearch is the Nelder-Mead method of
     Lagarias, Reeds, Wright and Wright (1998) in the steps MATLAB's
-    "fminsearch Algorithm" page spells out; lsqnonneg is Lawson and
-    Hanson's NNLS (1974, chapter 23); quad is Gander and Gautschi's
-    adaptive Simpson step (2000, section 3) with the page's absolute
-    tolerance per subinterval; integral and quadgk are Shampine's
-    vectorized adaptive Gauss-Kronrod quadrature (2008), with the (7, 15)
-    pair computed for Sagebrush from its definition; integral2 and
-    integral3 iterate it;
+    "fminsearch Algorithm" page spells out; lsqnonneg is
+    **lib/_matlab_nnls.py**'s, Lawson and Hanson's active-set method (1974)
+    as a later paper restates it; quad, integral and quadgk are the glue
+    around **lib/_matlab_quadrature.py**, written from public sources: quad's
+    comparison of two Simpson values is from Gander and Gautschi (2000),
+    integral's and quadgk's vectorized adaptive Gauss-Kronrod rule from
+    Shampine (2008), with the (7, 15) pair computed from its definition;
+    integral2 and integral3 iterate it;
   - **lib/_matlab_linalg.py** and **lib/_matlab_poly.py** (lazy, in the chunk
     matlab-numeric): the matrix factorizations, and the polynomial, interpolation
     and counting functions
@@ -362,7 +365,13 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   counted back from the end point, consistent with MATLAB's observed
   output (`0:0.1:0.5` holds exactly 0.3); its tolerance and middle element
   are Sagebrush's and need not be MATLAB's. **`linspace`** follows its
-  documentation: the spacing (x2 - x1)/(n - 1), both ends included.
+  documentation: the spacing (x2 - x1)/(n - 1), both ends included. Up to
+  4096 points each is the exact point rounded once; from there on each is within one
+  spacing of the doubles at the larger end, so a point near 0 between ends of
+  either sign has fewer correct digits of its own. The points are symmetric for
+  opposite ends and the same in reverse order for exchanged ones. With an
+  infinite or NaN end (our rule) the inner points are the limit of
+  (1 - t) x1 + t x2 (lib/_matlab_linspace.py).
   **`rand`** gives MATLAB's numbers: the Mersenne twister seeded
   with 5489, as `rng default` does, and so do `randi` and `randperm(n)`.
   (`sprand` and `sprandn` draw their places with replacement and keep each
@@ -1127,26 +1136,19 @@ The rest:
   best in each component, every value within TolFun of the best), as are
   a complex value being an error and the messages other than the
   converged one. PlotFcns is refused;
-- lsqnonneg's likewise: TolX as the threshold for entering (a dual
-  tolerance; a passive solution's positivity is tested exactly and the
-  variable limiting the step back reaches 0 exactly, as in Lawson and
-  Hanson's steps 6 to 11, so that a solution of any scale is kept), the
-  iteration limit when MaxIter is
-  unset (Lawson and Hanson's 3 times the number of variables), what
-  counts as an iteration (a least-squares solve), and the message for
-  exitflag 0. Display 'iter', which its page does not list, is refused;
-- quad's evaluation limit is GNU Octave's for its adaptive Simpson
-  quadrature, quadv: observed with Octave 11.1, it stops at exactly 10001
-  evaluations, whatever the integrand. Sagebrush's quad never goes beyond
-  10001: a subinterval whose step or halves would is accepted with the
-  value it has, and a warning says the tolerance may not be met;
-- quad accepts a subinterval of at least 1/16 of the whole, or a part of one
-  that failed this check, only when the integrand at two more, unequally
-  spaced points is near the quartic through its five, in such a part by its
-  share of the tolerance, but at least 1/16 of it, as the errors of many
-  parts can add up: five equally spaced points alone gave 0 for
-  sin(pi*x).^2 on [0, 4]. Two evaluations for each such subinterval; the
-  value is the same;
+- lsqnonneg's likewise: a variable enters when its multiplier exceeds TolX,
+  which must be positive; a set of variables seen before is not tried again,
+  so the method ends; an iteration is an accepted outer step, and there is no
+  limit on them unless MaxIter is set. Display 'iter', which its page does not
+  list, is refused;
+- quad's own rules (lib/_matlab_quadrature.py): the first three pieces are cut at
+  the golden ratio, so that short periods do not fall in step with the points
+  (13 evaluations at least); a piece is accepted when its two Simpson values
+  differ by at most tol, or by no more than the rounding of the integral of |f|
+  so far; the pieces are halved level by level, so the trace's rows come in that
+  order; at most 100000 evaluations, then a warning; an infinite value at a
+  limit is replaced by the one just inside. The counts of evaluations therefore differ from
+  MATLAB's. A peak or a fast oscillation between the points can be missed;
 - the ODE solvers stop early only when a step must be smaller than the
   smallest one. A solution that slides along a jump of the slope, or ends
   before tspan does, can take tiny steps until the run is interrupted:
@@ -1178,29 +1180,31 @@ The rest:
   all the fits. A default limit is for each fit, so funcCount can be up to
   about three times 100*numberOfVariables; a limit the user sets is for all
   of them together, and the first fit gets it first;
-- quad's own choices: a subinterval with an Inf or NaN value is not
-  subdivided (with a warning), the trace's number format, and a single
-  result for single limits or values;
+- quad's trace has a number format of its own, and single limits or values give
+  a single result;
 - integral's error test for an array-valued integrand is component by
   component, each component's error estimate against its own tolerance,
   as the page's abs(q - Q) <= max(AbsoluteTolerance,
   RelativeTolerance*abs(q)) reads for each element: a large component does
   not hide a small one's error (Octave's integral too gets the small one
   right);
-- integral's and quadgk's likewise: how the initial 10 subintervals are
-  made (each break interval cut into equal pieces, the paper's 150
-  samples for one interval), the change of variable for (-Inf, Inf)
-  (x = t/(1-t^2)), the parametrization of a complex path, minus the reversed integral
-  for xmin > xmax, and the warnings' wording past the published start of
-  quadgk's interval-limit warning;
+- integral's and quadgk's own rules: x = t/(1-t^2) for (-Inf, Inf); waypoints
+  only add samples to those of the call without them (each is a place around
+  which the points are dense), and those outside the interval are passed over;
+  a piece whose points are closer than 100 eps is not halved, and a warning comes
+  only if the total then misses the tolerance; the error bound is the sum of
+  the pieces' absolute estimates, and where the limit on the intervals stops the
+  work on a tail that still oscillates, the tail's value is added to it; the
+  warnings' words;
 - integral2's and integral3's: "auto" is the page's "iterated" method
   (integral over x of integral over y, and z), since the "tiled" method,
   Shampine's 2-D program, is not available here and is refused; the inner
   integrals use the same tolerances, and their warnings are reported
   once. Waypoints, complex integrands and limits, and a Method that is
   not text are refused;
-- `normest`'s estimates on the way and its count: it is Higham's power
-  method (the estimate ||S x|| for a unit x) with MATLAB's documented
-  stopping rule, and MATLAB documents neither its own estimate formula
-  nor its starting vector, so the iterations, and an estimate stopped
-  early by a loose tolerance, can differ from MATLAB's.
+- `normest`'s start and its count: it is the power method with the documented
+  stopping rule. The page gives neither the starting vector nor what is counted:
+  here the start is fixed, so a result repeats, and the count is that of the
+  products with S in the loop. For the page's `clement(7)` it is 8, where the
+  page prints 11. The estimate is never above the norm but for rounding; one stopped
+  early by a loose tolerance can differ from MATLAB's.

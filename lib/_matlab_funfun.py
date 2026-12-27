@@ -1124,7 +1124,14 @@ def _integrate(nargout, solver, fun, a, b, opts):
         return np.zeros(e.args[0]) if nargout <= 1 else [np.zeros(e.args[0]), 0.0]
     _quality(solver, r, maxcount, _m.warning_)
     q = _m._box(np.array(r.q)) if arrayvalued else _number_value(r.q)
-    return q if nargout <= 1 else [q, _number_value(r.errbnd)][:nargout]
+    if nargout <= 1:
+        return q
+    e = r.errbnd
+    if r.q.dtype in (np.float32, np.complex64) and np.isfinite(r.q):
+        # (the sum is made in double: a single result is off by its own rounding too, our rule)
+        z = complex(r.q)
+        e = np.float32(e + _math.hypot(*(_math.ldexp(1.0, max(_math.frexp(v)[1], -125) - 25) for v in (z.real, z.imag) if v)))
+    return [q, _number_value(e)][:nargout]
 
 
 @_bi("integral")
