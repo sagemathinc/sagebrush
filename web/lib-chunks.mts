@@ -174,6 +174,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (/^_matlab_(sets|random|colon|pow2)$/.test(top)) return "matlab-arrays";
   if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
   if (/^_matlab/.test(top)) return "matlab-more";
+  if (top === "_magma_curves") return "magma-curves";
   // (rational functions with the parts and families of polynomials; and Sort with the row and column operations: a
   // group each, so that magma-more's other users don't fetch them)
   if (/^_magma_(ratfun|polyparts|polyfamilies)$/.test(top)) return "magma-polys";
