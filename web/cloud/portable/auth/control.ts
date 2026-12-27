@@ -64,9 +64,9 @@ export async function runCommand(db: Database, revoke: Revoke, c: ControlRequest
     if (c.op === "set-limit") return setLimit(db, x.account_id, Number(c.storage), Number(c.max_file), host), { ok: true };
     if (c.op === "relay-token") return relayToken(db, x.account_id, x.email_canon, c.label ?? "host");
     if (c.op === "relay-tokens")
-      return { ok: true, relay_tokens: db.query("SELECT id, label, created, last_used, revoked FROM relay_tokens WHERE account_id = ? ORDER BY created DESC").all(x.account_id) as RelayTokenRow[] };
+      return { ok: true, relay_tokens: db.query("SELECT id, label, created, last_used, revoked FROM relay_tokens WHERE account_id = ? AND id NOT LIKE 'rk%' ORDER BY created DESC").all(x.account_id) as RelayTokenRow[] };
     if (c.op === "relay-revoke") {
-      if (db.query("UPDATE relay_tokens SET revoked = ? WHERE id = ? AND account_id = ? AND revoked IS NULL").run(nowS(), c.id ?? "", x.account_id).changes !== 1) return { ok: false, error: "that account has no such live token (relay-tokens lists them, by id)" };
+      if (db.query("UPDATE relay_tokens SET revoked = ? WHERE id = ? AND account_id = ? AND revoked IS NULL AND id NOT LIKE 'rk%'").run(nowS(), c.id ?? "", x.account_id).changes !== 1) return { ok: false, error: "that account has no such live token (relay-tokens lists them, by id)" };
       audit(db, "host", "relay-revoke", email);
       await relay?.revoked(c.id!);
       return { ok: true };
@@ -87,13 +87,14 @@ export async function runCommand(db: Database, revoke: Revoke, c: ControlRequest
 
 /** A relay token for an account, as POST /api/relay/v1/tokens makes one for a signed-in person: only its hash is kept */
 async function relayToken(db: Database, account: string, email: string, label: string): Promise<ControlAnswer> {
-  if (!label.trim() || label.length > 100 || /[\u0000-\u001f\u007f]/.test(label)) return { ok: false, error: "a label is 1 to 100 printable characters" };
+  label = label.trim();
+  if (!label || label.length > 100 || /[\u0000-\u001f\u007f]/.test(label)) return { ok: false, error: "a label is 1 to 100 printable characters" };
   const { id, token } = newToken();
   const hash = await tokenHash(token);
   db.transaction(() => { db.query(PRUNE_TOKENS).run(account, MAX_REVOKED); db.query(PRUNE_HOSTS).run(account); })();
   const made = db.query(`INSERT INTO relay_tokens (id, hash, account_id, label, created) SELECT ?1, ?2, ?3, ?4, ?5
-    WHERE (SELECT COUNT(*) FROM relay_tokens WHERE account_id = ?3 AND revoked IS NULL) < ?6
-      AND EXISTS (SELECT 1 FROM accounts WHERE account_id = ?3 AND disabled IS NULL AND deleting IS NULL)`).run(id, hash, account, label.trim(), nowS(), MAX_TOKENS).changes;
+    WHERE (SELECT COUNT(*) FROM relay_tokens WHERE account_id = ?3 AND revoked IS NULL AND id NOT LIKE 'rk%') < ?6
+      AND EXISTS (SELECT 1 FROM accounts WHERE account_id = ?3 AND disabled IS NULL AND deleting IS NULL)`).run(id, hash, account, label, nowS(), MAX_TOKENS).changes;
   if (made !== 1) return { ok: false, error: `no token made: the account is disabled, or has ${MAX_TOKENS} live tokens (relay-revoke one first)` };
   audit(db, "host", "relay-token", email);
   return { ok: true, relay_token: token };

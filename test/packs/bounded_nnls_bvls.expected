@@ -79,3 +79,31 @@ bounds crossed ValueError Each lower bound must be strictly less than each upper
 bounds' shape ValueError Bounds have wrong shape.
 method ValueError `method` must be 'trf' or 'bvls'
 refused after the start: 0
+int8 [1.0] 0.0 True
+beside 1e+08 [0.0, 1.0] 0.0 True
+beside 1e+15 [0.0, 1.0] 0.0 True
+several [0.0, 0.0, 1.3333333] 0.0 float64 float
+several 4 5 [0.1499277, 0.0, 0.0, 0.6208316, 0.6231838] 1.0202541 float64 float
+several 3 6 [0.1413502, 0.4054852, 0.0, 0.0, 0.0, 0.0] 1.5298713 float64 float
+several 4 8 [0.07109, 0.0868878, 0.0, 0.0339652, 1.0624013, 0.0, 0.0, 0.0] 0.0 float64 float
+several 4 9 [0.0, 0.0, 0.2770682, 0.0, 0.8689336, 0.4688482, 0.0, 0.0, 0.0] 2.9086063 float64 float
+several 4 7 [0.0, 0.0, 0.0, 0.0, 0.0, 0.5310734, 0.3502825] 3.8889965 float64 float
+several 2 5 [1.0754717, 0.0, 0.0, 0.0, 0.1886792] 0.0 float64 float
+several 3 8 [0.0, 0.0, 0.9545455, 0.0454545, 0.0, 0.0, 0.0, 0.5454545] 0.0 float64 float
+several 2 4 [0.0, 0.0, 0.7380952, 0.7142857] 0.0 float64 float
+several 4 6 [0.4593496, 0.796748, 0.8485772, 0.0, 0.0, 0.0] 3.2516412 float64 float
+several 4 9 [0.0, 0.386162, 0.0, 0.0, 0.0, 1.187463, 0.0, 0.0, 0.0] 1.4108643 float64 float
+several 2 4 [0.7142857, 1.2857143, 0.0, 0.0] 0.0 float64 float
+several 3 8 [1.0972222, 0.125, 0.0, 0.0, 0.0, 0.0, 0.2256944, 0.0] 0.0 float64 float
+several 3 5 [0.0, 0.0, 0.0, 3.0, 2.0] 0.0 float64 float
+several 2 7 [0.0, 0.0, 0.6428571, 0.0, 0.0, 0.0, 0.7857143] 0.0 float64 float
+several 3 4 [0.8376068, 0.0, 0.8717949, 0.1538462] 0.0 float64 float
+several 4 8 [0.0, 0.4157395, 0.0, 0.0, 0.1007606, 0.0, 0.0, 0.7498271] 6.2048546 float64 float
+several 4 9 [0.0, 0.3310131, 0.0, 0.0, 0.0, 0.0765661, 0.7525135, 0.0, 0.0] 3.3717814 float64 float
+several 4 7 [0.0, 1.7393433, 0.0, 0.0, 0.0, 0.5836605, 0.4006373] 0.8698631 float64 float
+several 3 6 [2.5454545, 0.0, 0.0, 0.0, 0.0, 0.1818182] 2.8603878 float64 float
+several 1 2 [0.0, 0.75] 0.0 float64 float
+several 3 7 [0.0, 0.0, 0.0, 0.637931, 0.0, 0.0, 0.0] 3.4341088 float64 float
+several 3 6 [0.584, 0.0, 0.0, 0.392, 0.384, 0.0] 0.0 float64 float
+several 2 6 [0.0, 0.0, 0.0, 0.0, 1.1504425, 0.0] 2.7280905 float64 float
+several 3 7 [0.2087126, 1.553316, 0.0, 0.0, 0.0, 0.0, 0.0] 4.4354934 float64 float

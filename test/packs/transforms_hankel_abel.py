@@ -56,6 +56,10 @@ for name, f in [("scalar", lambda: fht(1.0, 0.1, 1.0)), ("empty", lambda: fht([]
                 ("complex", lambda: fht(a + 1j, 0.1, 1.0)), ("no order", lambda: fht(a, 0.1, None)), ("text", lambda: fht(a, "x", 1.0)), ("no bias", lambda: ifht(a, 0.1, 1.0, 0.0, None)),
                 ("keyword", lambda: ifht(a=a, dln=0.1, mu=1.0))]:
     row(name, f)
+# multipliers whose squares are over or under the range of a double
+for args in [(0.1, 2000, 0.0, 48), (0.1, 300.5, 0.0, 60), (0.1, 2000, 0.0, -60)]:
+    row(f"ifht{args}", lambda: ifht(a[:4], *args))
+    row(f"back{args}", lambda: ifht(fht(a[:4], *args), *args))
 for n in (4096, 5000):
     x = np.exp((np.arange(n) - (n - 1) / 2) * 0.01)
     row(f"{n} points", lambda: fht(x**2 * np.exp(-x * x / 2), 0.01, 1.0)[n // 2:n // 2 + 200:40])

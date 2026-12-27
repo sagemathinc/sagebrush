@@ -54,6 +54,18 @@ for m in ("l1", "sqeuclidean", "cosine", "chebyshev", "seuclidean", "canberra"):
     show(m, M.silhouette_samples, X, y, metric=m)
 show("minkowski", M.silhouette_samples, X, y, metric="minkowski", p=3)
 show("a function", M.silhouette_samples, X[:12], y[:12], metric=lambda a, b: float(abs(a - b).max()))
+for o in ({}, {"squared": True}, {"squared": False, "copy": False}, {"missing_values": 0}, {"missing_values": 0, "squared": True}, {"missing_values": 99, "squared": True}, {"missing_values": math.nan, "squared": True}, {"other": 1}):
+    show(f"nan_euclidean {o}", M.silhouette_samples, np.column_stack([np.rint(X[:20]), np.ones(20)]), y[:20], metric="nan_euclidean", **o)
+show("nan_euclidean, squared", M.silhouette_score, [[0], [1], [5], [6]], [0, 0, 1, 1], metric="nan_euclidean", squared=True)
+# (a mark that is no float32: Python's number is found among float32 points, NumPy's float64 isn't)
+E = [[-999.9, 1], [4, 1], [2, 5], [2, 6]]
+for t in ("float32", "float64", "int64"):
+    for m in (-999.9, np.float64(-999.9), np.float32(-999.9), -999):
+        show(f"nan_euclidean, {t}, {type(m).__name__} {m:.6g}", M.silhouette_samples, np.array(E).astype(t), [0, 0, 1, 1], digits=5, metric="nan_euclidean", missing_values=m)
+# (six digits: scikit-learn's mean of float32 numbers has no more)
+score = lambda *a, **k: round(M.silhouette_score(*a, **k), 6)
+show("nan_euclidean, float32", score, np.float32(E), [0, 0, 1, 1], metric="nan_euclidean", missing_values=-999.9)
+show("nan_euclidean, a sample", score, np.float32(E * 3), [0, 0, 1, 1] * 3, metric="nan_euclidean", missing_values=-999.9, sample_size=8, random_state=1)
 D = np.array([[math.dist(a, b) for b in X.tolist()] for a in X.tolist()])
 show("distances", M.silhouette_samples, D, y, metric="precomputed")
 show("almost 0 on the diagonal", M.silhouette_score, D + 1e-14 * np.eye(60), y, metric="precomputed")
@@ -74,7 +86,7 @@ outer = [M.rand_score, M.adjusted_rand_score, M.fowlkes_mallows_score, M.mutual_
 a = [r.randrange(5) for _ in range(400)]
 b = [v if r.random() < 0.5 else r.randrange(7) for v in a]
 for name, p, q in [("400 labels", a, b), ("text", [f"k{v}" for v in a], np.array(b, dtype=np.uint8)), ("equal", a, a), ("one cluster", [0] * 4, [0, 0, 1, 1]), ("empty", [], []), ("halves", [0.5, 0.5, 1, 2], [0, 0, 1, 1]),
-                   ("NaN", [math.nan, 1], [0, 1]), ("lengths", [0, 1], [0]), ("2-D", [[0], [1]], [0, 1]), ("None", None, [0])]:
+                   ("NaN", [math.nan, 1], [0, 1]), ("NaN among objects", np.array([1, 1, math.nan, math.nan], dtype=object), [0, 0, 1, 1]), ("lengths", [0, 1], [0]), ("2-D", [[0], [1]], [0, 1]), ("None", None, [0])]:
     for f in outer:
         show(f"{name}: {f.__name__}", f, p, q)
 for m in ("min", "max", "geometric"):

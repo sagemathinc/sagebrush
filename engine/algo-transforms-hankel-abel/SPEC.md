@@ -145,7 +145,7 @@ through the symmetric T; `inverse` the same with R and K exchanged. O(N^2). The 
 grid and arguments as `scipy.fft.fht`: `r_j = r_c e^((j-jc) dln)`, `k_j = e^offset/r_(n-1-j)`, `jc = (n-1)/2`.
 `forward`, `inverse`: an inverse pair on periodic samples in exact arithmetic (rounding: see below): the inverse divides by the same
 multiplier `u_m` (Hermitian in m, so that real data give real results). `low_ringing_offset`: Hamilton (186).
-A pole of `Gamma((mu+1+q)/2)` is `Error::Singular`; a zero multiplier is `Error::Singular` in `inverse`. `Fftlog::without_the_mean` leaves that frequency (0) out in both cases, as SciPy does with a warning.
+A pole of `Gamma((mu+1+q)/2)` is `Error::Singular`; a zero multiplier is `Error::Singular` in `inverse`, which divides by it without forming a square that is out of range. `Fftlog::without_the_mean` leaves that frequency (0) out in both cases, as SciPy does with a warning.
 For a whole order mu < 0 use `(-1)^mu` times the transform of order -mu: the poles of both gamma functions cancel, but `Fftlog` does not take that limit. For even n an offset very near the
 worst one makes the multiplier of the highest frequency nearly 0, and the round trip loses digits (about 1e-8 at a distance of 1e-10 dln); the low-ringing offset avoids it.
 `log_transform(transform, r0, dln, f, options)` does any row of the table in section 1; `log_inverse` undoes it when `pad = 0`, **with an error that is not relative to f**.

@@ -4,6 +4,11 @@
   "owner": "scipy.stats",
   "reason": "SciPy's domain error for maximum likelihood fitting outside the support."
  },
+ "lib/_scipy_rv.py :: FitUniformFixedScaleDataError.__init__ :: ValueError.__init__(self, \"Invalid values in `data`.  Maximum likelihood estimation with the uniform \" #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "SciPy's domain error for a fixed scale below the data's range (matched by 'Maximum likelihood')."
+ },
  "lib/_scipy_rv.py :: discrete_sum :: def discrete_sum(dist, term, args, lo, hi, maxcount=1000, tolerance=1e-10, chunksize=32): #0": {
   "class": "none",
   "owner": "scipy.stats",

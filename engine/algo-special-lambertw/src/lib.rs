@@ -19,6 +19,7 @@ mod trial;
 
 pub use ball::{derivative, lambertw};
 pub use double::{lambertw_f64, real_f64};
+pub use elem::exp_f64;
 pub use taylor::taylor;
 // (a caller makes and reads balls without naming the engine's crates)
 pub use sagebrush_ball as balls;

@@ -97,6 +97,15 @@ test("a pack's manifest and its kernels, however they are written, in a checkout
       assert.ok(!existsSync(join(at, "engine/algo-text-new")) && !existsSync(join(at, "engine/algo-text-new-check")));
     }
     writeFileSync(join(at, "new/check/Cargo.toml"), good);
+    // (nor does one whose library is not in src, which is all that is copied; its Cargo.toml is as good as any)
+    mkdirSync(join(at, "layout"));
+    writeFileSync(join(at, "layout/lib.rs"), "");
+    for (const f of ["SPEC.md", "PROVENANCE.md"]) writeFileSync(join(at, "layout", f), "");
+    writeFileSync(join(at, "layout/Cargo.toml"), good + '\n[lib]\npath = "lib.rs"\n');
+    for (let k = 0; k < 2; k++) {
+      assert.match(run("add", join(at, "layout"), "text", "layout"), /its library is not src\/lib\.rs/);
+      assert.ok(!existsSync(join(at, "engine/algo-text-layout")));
+    }
     assert.equal(run("add", join(at, "new"), "text", "new"), "ok");
     assert.ok(existsSync(join(at, "engine/algo-text-new-check/Cargo.toml")));
   } finally {

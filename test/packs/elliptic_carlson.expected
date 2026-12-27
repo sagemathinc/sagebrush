@@ -185,6 +185,77 @@ elliprj outside its domain complex128 complex128 () nan,nan
 ellipkinc ndarray float64 (5,) 0.50614021196 0.97777065461 -45.882932703 inf nan
 ellipeinc ndarray float64 (5,) 0.49399114473 2.4769839326 -13.10801126 inf nan
 --
+elliprc where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprd where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprf where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprg where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprj where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprc where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprd where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprf where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprg where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprj where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprc where int8 TypeError Cannot cast array data from dtype('int8') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprd where int8 TypeError Cannot cast array data from dtype('int8') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprf where int8 TypeError Cannot cast array data from dtype('int8') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprg where int8 TypeError Cannot cast array data from dtype('int8') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprj where int8 TypeError Cannot cast array data from dtype('int8') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprc where bool ndarray float64 (2,) 0.7853981634 99
+left ndarray float64 (2,) 0.7853981634 99
+elliprd where bool ndarray float64 (2,) 0.29046028103 99
+left ndarray float64 (2,) 0.29046028103 99
+elliprf where bool ndarray float64 (2,) 0.72694593547 99
+left ndarray float64 (2,) 0.72694593547 99
+elliprg where bool ndarray float64 (2,) 1.4018471 99
+left ndarray float64 (2,) 1.4018471 99
+elliprj where bool ndarray float64 (2,) 0.23984809975 99
+left ndarray float64 (2,) 0.23984809975 99
+elliprc where list ndarray float64 (2,) 0.7853981634 99
+left ndarray float64 (2,) 0.7853981634 99
+elliprd where list ndarray float64 (2,) 0.29046028103 99
+left ndarray float64 (2,) 0.29046028103 99
+elliprf where list ndarray float64 (2,) 0.72694593547 99
+left ndarray float64 (2,) 0.72694593547 99
+elliprg where list ndarray float64 (2,) 1.4018471 99
+left ndarray float64 (2,) 1.4018471 99
+elliprj where list ndarray float64 (2,) 0.23984809975 99
+left ndarray float64 (2,) 0.23984809975 99
+elliprc where 3 ValueError operands could not be broadcast together with shapes () () (2,) (3,)
+left ndarray float64 (2,) 88 99
+elliprd where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (3,)
+left ndarray float64 (2,) 88 99
+elliprf where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (3,)
+left ndarray float64 (2,) 88 99
+elliprg where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (3,)
+left ndarray float64 (2,) 88 99
+elliprj where 3 ValueError operands could not be broadcast together with shapes () () () () (2,) (3,)
+left ndarray float64 (2,) 88 99
+elliprc out=... ndarray float64 () 0.7853981634
+elliprc ... in its place TypeError out=... is only allowed as a keyword argument.
+elliprd out=... ndarray float64 () 0.29046028103
+elliprd ... in its place TypeError out=... is only allowed as a keyword argument.
+elliprf out=... ndarray float64 () 0.72694593547
+elliprf ... in its place TypeError out=... is only allowed as a keyword argument.
+elliprg out=... ndarray float64 () 1.4018471
+elliprg ... in its place TypeError out=... is only allowed as a keyword argument.
+elliprj out=... ndarray float64 () 0.23984809975
+elliprj ... in its place TypeError out=... is only allowed as a keyword argument.
+--
 elliprc [0.0, 5e-324] 0x1.921fb54442d18p+537
 elliprc [5e-324, -2.0] 0x1.0000000000000p-538
 elliprc [0.3, 0.7] 0x1.5aeb17d94308ap+0

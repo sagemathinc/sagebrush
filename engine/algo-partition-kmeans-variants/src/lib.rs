@@ -7,7 +7,7 @@ mod num;
 mod spherical;
 
 pub use bisecting::{bisecting, Bisecting, BisectingOptions, Largest, Node, Split, Tree};
-pub use mini_batch::{mini_batch, picks_needed, Batches, MiniBatch, MiniBatchOptions, MiniBatchStop};
+pub use mini_batch::{mini_batch, mini_batch_from, picks_needed, Batches, MiniBatch, MiniBatchOptions, MiniBatchStop};
 pub use spherical::{spherical, Spherical, SphericalOptions};
 
 /// Most rows: labels and the numbers of rows are u32.

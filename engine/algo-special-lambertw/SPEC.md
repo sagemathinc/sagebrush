@@ -8,6 +8,7 @@
 - `taylor(k, z, n, prec, cancel)`: the coefficients c_0 .. c_(n-1) of `W_k(z + h) = sum c_j h^j`, for any n (none for n = 0); so many that they need more than the largest working precision, about 520000, are a `PrecisionLimit`. For an exact z the radii of c_j are at most `2^-prec |c_j|`. For z on a cut they belong to the function continued analytically from above.
 - `lambertw_f64(k, re, im, cancel)`: the doubles nearest Re W and nearest Im W, each part by itself (ties to even, subnormal numbers included). So each part is within half a unit in its own last place, which is stronger than 1 ulp in norm. A real value has the imaginary part 0.0. A part that rounds to 0: the imaginary part has the sign of the true one; the real part is -0.0 only if the value was proved negative at the precision reached.
 - `real_f64(k, x, cancel)`: the same where W is real: `W_0(x)` for x > -1/e, `W_-1(x)` for -1/e < x < 0.
+- `exp_f64(re, im, prec, cancel)`: e^(re + i im) as a ball with radii of about 2^-prec e^re, by the exponential of section 4.6, for callers that need many bits and a stop (the pack `mathieu-wright`). |re| < 2^41, else `Range`.
 
 A double stands for the exact number it is, and -0.0 for 0. So no double is -1/e, and the sign of a zero imaginary part doesn't choose a side of a cut. `W_k(x - 0i)` is `conj W_-k(x + 0i)`.
 

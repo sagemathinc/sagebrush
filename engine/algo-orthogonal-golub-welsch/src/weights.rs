@@ -26,6 +26,10 @@ pub(crate) fn class(w: &Weight) -> Result<Class, Error> {
         Weight::Chebyshev1 => Class::Jacobi(dw(0.5), dw(0.5)),
         Weight::Chebyshev2 => Class::Jacobi(dw(1.5), dw(1.5)),
         Weight::Jacobi { s, t } => Class::Jacobi(up_to(MAX_JACOBI, s, -1.0)?, up_to(MAX_JACOBI, t, -1.0)?),
+        Weight::Gegenbauer { alpha } => {
+            let s = up_to(MAX_JACOBI, alpha, -0.5)?;
+            Class::Jacobi(s, s)
+        }
         Weight::Laguerre { s } => Class::Laguerre(over(s, -1.0)?),
         Weight::Hermite { s } => Class::Hermite(over(s, -0.5)?),
         Weight::MeixnerPollaczek { lambda, phi } => {

@@ -106,6 +106,18 @@ show("ellipkinc", lambda: special.ellipkinc([0.5, 1.5, -20.0, inf, 1.0], [0.3, -
 show("ellipeinc", lambda: special.ellipeinc([0.5, 1.5, -20.0, inf, 1.0], [0.3, -4.0, 0.99, 0.5, 2.0]))
 print("--")
 
+# out= and where=: what a refused call leaves in out
+for tag, make in [("where int", lambda: dict(where=np.array([1, 0]))), ("where float", lambda: dict(where=np.array([1.0, 0.0]))), ("where int8", lambda: dict(where=np.int8([1, 0]))),
+                  ("where bool", lambda: dict(where=np.array([True, False]))), ("where list", lambda: dict(where=[1, 0])), ("where 3", lambda: dict(where=np.array([True] * 3)))]:
+    for name, k in FUNCTIONS:
+        a = np.array([88.0, 99.0])
+        show(name + " " + tag, lambda: getattr(special, name)(*[1.0, 2.0, 3.0, 4.0][:k], out=a, **make()))
+        print("left", text(a))
+for name, k in FUNCTIONS:
+    show(name + " out=...", lambda: getattr(special, name)(*[1.0, 2.0, 3.0, 4.0][:k], out=...))
+    show(name + " ... in its place", lambda: getattr(special, name)(*[1.0, 2.0, 3.0, 4.0][:k], ...))
+print("--")
+
 # (at the ends of the doubles, on Carlson's conditions, and to the last bit)
 ROWS = [
     ("elliprc", 0.0, 5e-324), ("elliprc", 5e-324, -2.0), ("elliprc", 0.3, 0.7), ("elliprc", 1.7, -0.3),

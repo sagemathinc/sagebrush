@@ -136,7 +136,7 @@ by_hand("a point that is no vertex is refused", lambda: said(lambda: optim._sens
     [[(0, 1.0), (0, -1.0)], np.zeros(1), [(0, 1.0), (0, -1.0)], [2, 3]])),
         "linprog: no sensitivity for this problem: the point found is not a vertex: variable 1 is at none of its bounds.")
 by_hand("a property can't be set", lambda: said(lambda: matlab([1], [], [], [], [], [0], [])[5].mset("lowerbound", 1.0)),
-        "Unable to set the 'LowerBound' property of class 'SensitivityAnalysis' because it is read-only.")
+        "linprog: the property LowerBound of the sensitivity output is read-only.")
 by_hand("no solution, no sensitivity", lambda: repr([(r[2], m._numel(r[5])) for r in (
     matlab([1], [[1]], [-1], [], [], [0], []), matlab([-1], [], [], [], [], [0], []))]), "[(-2.0, 0), (-3.0, 0)]")
 

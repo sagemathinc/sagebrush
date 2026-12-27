@@ -37,6 +37,9 @@ def evaluate(family, dtype, arrays, columns, monic=False):
     if whole and largest > 2.0 ** 53:
         # (as doubles two such degrees may be one)
         raise NotImplementedError("scipy.special.eval_%s: a degree above 2^53" % family)
+    if family == "legendre":
+        # (P_(-n-1) = P_n, with its sign at a zero)
+        n = np.where((n < 0) & (n > -2.0 ** 53) & (n == np.floor(n)), -1 - n, n)
     finite = n[np.isfinite(n)]
     other = bool(((finite < 0) | (finite != np.floor(finite))).any())
     parameters = given[1:] + [_NO_PARAMETER] * (3 - len(given))

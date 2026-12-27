@@ -54,14 +54,19 @@ class Mixture(SimpleNamespace):
     and labels, those of the points it was fitted to."""
 
 
+def _real(a):
+    a = np.asarray(a)
+    if a.dtype.kind == "c":
+        raise ValueError("Complex data not supported\n{}\n".format(a))
+    return a
+
+
 def _doubles(a):
-    return None if a is None else np.ascontiguousarray(np.asarray(a, dtype=np.float64))
+    return None if a is None else np.ascontiguousarray(_real(a), dtype=np.float64)
 
 
 def _points(X):
-    X = np.asarray(X)
-    if X.dtype.kind == "c":
-        raise ValueError("Complex data not supported\n{}\n".format(X))
+    X = _real(X)
     if X.ndim != 2 or X.size == 0:
         raise ValueError(f"Expected a 2D array with at least one row and one column, got one of shape {X.shape}")
     return X if X.dtype == np.float32 else _doubles(X)
@@ -76,7 +81,7 @@ def _done(got):
 # ---- parameters given by the caller
 
 def _given(a, shape, name):
-    a = np.asarray(a)
+    a = _real(a)
     if a.dtype != np.float32:
         a = a.astype(np.float64)
     if a.shape != shape:
@@ -163,7 +168,7 @@ def _clusters(X, k, random_state, warn):
 
 
 def _from_rows(X, rows, kind, reg):
-    """The start where component j has row rows[j] alone: weights, means, covariances, factors of the precisions."""
+    """The start where component j has row rows[j] alone: covariances, factors of the precisions."""
     k, d = len(rows), X.shape[1]
     if kind != "tied":
         # one point has no variance but reg_covar
@@ -179,7 +184,7 @@ def _from_rows(X, rows, kind, reg):
             factor = np.triu(np.linalg.inv(np.linalg.cholesky(cov)).T)
         except np.linalg.LinAlgError:
             raise ValueError(_ILL_DEFINED) from None
-    return np.full(k, 1 / k), X[rows], cov, np.ascontiguousarray(factor)
+    return cov, np.ascontiguousarray(factor)
 
 
 def _start(X, k, kind, reg, how, given, random_state, warn):
@@ -201,11 +206,13 @@ def _start(X, k, kind, reg, how, given, random_state, warn):
         rows = random_state.choice(n, size=k, replace=False)
     else:
         rows = _seeds(X, k, random_state)
-    own = _from_rows(_doubles(X), rows, kind, reg)
-    weights, means = own[0] if weights is None else weights, _doubles(own[1]) if means is None else means
+    points = _doubles(X)
+    weights, means = np.full(k, 1 / k) if weights is None else weights, _doubles(points[rows]) if means is None else means
     if precisions is not None:
+        # (the rows' own variances aren't asked for: without reg_covar they are 0)
         return [None, weights, means, precisions, None, None]
-    return [None, weights, means, None, own[3], own[2]]
+    cov, factors = _from_rows(points, rows, kind, reg)
+    return [None, weights, means, None, factors, cov]
 
 
 # ---- the fit

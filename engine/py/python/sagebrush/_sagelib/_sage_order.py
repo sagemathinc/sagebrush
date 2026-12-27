@@ -306,7 +306,8 @@ def polynomial_pair(a, b, op):
             return b._pair(a)[::-1]
         if poly and P.variable_name() != Q.variable_name():
             raise TypeError
-        if isinstance(a, PolynomialInexact) and isinstance(b, (Polynomial, PolynomialInexact, int, model._Fraction, float, complex)):
+        if isinstance(a, PolynomialInexact) and (isinstance(b, (Polynomial, PolynomialInexact, int, model._Fraction, float, complex))
+                                                 or type(b).__name__ in ("RealNumberMP", "_RealLiteralMP", "ComplexNumberMP", "ComplexDoubleElement")):
             pair = a._operands(b, False)
             if pair is not None:
                 return pair
@@ -433,4 +434,8 @@ def split_polynomial(f, real):
         items.append((R([K(c) for c in cs]), m))
     if sum(h.degree() * m for h, m in items) != f.degree():
         raise ArithmeticError("could not certify a complete set of roots")
-    return PolyFactorization(items, unit, field=True)
+    if model._is_a(unit, model._ALGEBRAIC):
+        return PolyFactorization(items, unit, field=True)
+    # (over real and complex numbers by degree, then the coefficients from the highest down, whatever the exponents)
+    items.sort(key=lambda t: (t[0].degree(), [(exact(c),) if real else (exact(c.real()), exact(c.imag())) for c in reversed(t[0].list())]))
+    return PolyFactorization(items, unit, field=True, by_exponent=True)

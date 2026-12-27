@@ -372,7 +372,7 @@ def _cobyla(fun, x0, args, held, rhobeg, tol, maxiter, disp, catol, f_target, ca
         broken[:k] = np.maximum(-c[:k], 0)
         maxcv = float(np.max(broken)) if len(c) else 0.0
     fval, maxcv = np.float64(fval), np.float64(maxcv)
-    if maxcv > catol:
+    if not maxcv <= catol:
         success, message = False, _INFEASIBLE
     else:
         success, message = status in (0, 1), f"Return from COBYLA because {_COBYLA[status]}"

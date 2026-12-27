@@ -65,6 +65,117 @@ list ValueError Arguments must be scalars.
 half ValueError Modes must be integers.
 n < m ValueError negative dimensions are not allowed
 text c TypeError must be real number, not str
+pro_ang1 second read-only ValueError output array is read-only
+  left ['42', '43'] ['7', '8']
+pro_ang1 second of integers UFuncTypeError Cannot cast ufunc 'pro_ang1' output 5 from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+  left ['42', '43'] ['7', '8']
+pro_ang1 second too long ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8', '9']
+pro_ang1 second a list TypeError return arrays must be of ArrayType
+  left ['42', '43'] ['7', '8']
+pro_ang1 second ... TypeError must use `...` as `out=...` and not per-operand/in a tuple
+  left ['42', '43'] Ellipsis
+pro_ang1 where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+pro_ang1 where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+pro_ang1 where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8']
+pro_ang1 where bool tuple ndarray float64 (2,) ['0.297339629', '43']
+pro_ang1 where bool tuple ndarray float64 (2,) ['0.973452919', '8']
+  left ['0.297339629', '43'] ['0.973452919', '8']
+obl_ang1 second read-only ValueError output array is read-only
+  left ['42', '43'] ['7', '8']
+obl_ang1 second of integers UFuncTypeError Cannot cast ufunc 'obl_ang1' output 5 from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+  left ['42', '43'] ['7', '8']
+obl_ang1 second too long ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8', '9']
+obl_ang1 second a list TypeError return arrays must be of ArrayType
+  left ['42', '43'] ['7', '8']
+obl_ang1 second ... TypeError must use `...` as `out=...` and not per-operand/in a tuple
+  left ['42', '43'] Ellipsis
+obl_ang1 where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+obl_ang1 where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+obl_ang1 where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8']
+obl_ang1 where bool tuple ndarray float64 (2,) ['0.302739418', '43']
+obl_ang1 where bool tuple ndarray float64 (2,) ['1.02745326', '8']
+  left ['0.302739418', '43'] ['1.02745326', '8']
+pro_rad1 second read-only ValueError output array is read-only
+  left ['42', '43'] ['7', '8']
+pro_rad1 second of integers UFuncTypeError Cannot cast ufunc 'pro_rad1' output 5 from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+  left ['42', '43'] ['7', '8']
+pro_rad1 second too long ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8', '9']
+pro_rad1 second a list TypeError return arrays must be of ArrayType
+  left ['42', '43'] ['7', '8']
+pro_rad1 second ... TypeError must use `...` as `out=...` and not per-operand/in a tuple
+  left ['42', '43'] Ellipsis
+pro_rad1 where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+pro_rad1 where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+pro_rad1 where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8']
+pro_rad1 where bool tuple ndarray float64 (2,) ['0.380320961', '43']
+pro_rad1 where bool tuple ndarray float64 (2,) ['0.18983814', '8']
+  left ['0.380320961', '43'] ['0.18983814', '8']
+obl_rad1 second read-only ValueError output array is read-only
+  left ['42', '43'] ['7', '8']
+obl_rad1 second of integers UFuncTypeError Cannot cast ufunc 'obl_rad1' output 5 from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+  left ['42', '43'] ['7', '8']
+obl_rad1 second too long ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8', '9']
+obl_rad1 second a list TypeError return arrays must be of ArrayType
+  left ['42', '43'] ['7', '8']
+obl_rad1 second ... TypeError must use `...` as `out=...` and not per-operand/in a tuple
+  left ['42', '43'] Ellipsis
+obl_rad1 where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+obl_rad1 where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+obl_rad1 where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8']
+obl_rad1 where bool tuple ndarray float64 (2,) ['0.34961764', '43']
+obl_rad1 where bool tuple ndarray float64 (2,) ['0.172080932', '8']
+  left ['0.34961764', '43'] ['0.172080932', '8']
+pro_rad2 second read-only ValueError output array is read-only
+  left ['42', '43'] ['7', '8']
+pro_rad2 second of integers UFuncTypeError Cannot cast ufunc 'pro_rad2' output 5 from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+  left ['42', '43'] ['7', '8']
+pro_rad2 second too long ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8', '9']
+pro_rad2 second a list TypeError return arrays must be of ArrayType
+  left ['42', '43'] ['7', '8']
+pro_rad2 second ... TypeError must use `...` as `out=...` and not per-operand/in a tuple
+  left ['42', '43'] Ellipsis
+pro_rad2 where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+pro_rad2 where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43'] ['7', '8']
+pro_rad2 where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (2,) (2,) (3,)
+  left ['42', '43'] ['7', '8']
+pro_rad2 where bool tuple ndarray float64 (2,) ['-1.3948349', '43']
+pro_rad2 where bool tuple ndarray float64 (2,) ['3.11442866', '8']
+  left ['-1.3948349', '43'] ['3.11442866', '8']
+pro_cv where TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43']
+pro_cv where TypeError Cannot cast array data from dtype('int8') to dtype('bool') according to the rule 'safe'
+  left ['42', '43']
+pro_cv where ndarray ndarray float64 (2,) ['2.59308458', '43']
+  left ['2.59308458', '43']
+obl_cv where TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+  left ['42', '43']
+obl_cv where TypeError Cannot cast array data from dtype('int8') to dtype('bool') according to the rule 'safe'
+  left ['42', '43']
+obl_cv where ndarray ndarray float64 (2,) ['1.39320631', '43']
+  left ['1.39320631', '43']
+out=... tuple ndarray float64 () ['0.487753178']
+out=... tuple ndarray float64 () ['0.926953481']
+out=None TypeError 'out' must be a tuple of arrays
+... in its place TypeError out=... is only allowed as a keyword argument.
 3. not as SciPy
 the ends tuple ndarray float64 (4,) ['1', '0', '0', '0']
 the ends tuple ndarray float64 (4,) ['0', '-inf', '-30', '0']

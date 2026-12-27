@@ -11,8 +11,9 @@ from _check import check
 # within 2e-16, and SciPy's spherical functions: 5e-13 at j_500'(100), 2e-13
 # at y_2(3.96), where Sagebrush's are within 3e-16; and SciPy's struve next to
 # a zero, by 1.7e-13 at (0, -4.334), and at large orders, where Sagebrush's is
-# within 2.6e-16)
-RTOL = {"exp1": 2e-12, "betaln": 1e-12, "binom": 1e-12, "y1": 1e-12, "struve": 1e-12,
+# within 2.6e-16; and SciPy's eval_jacobi of degree 300 at 1: 3.7e-13, where
+# Sagebrush's is the nearest double, test/packs/polynomials_orthopoly.py)
+RTOL = {"exp1": 2e-12, "betaln": 1e-12, "binom": 1e-12, "y1": 1e-12, "struve": 1e-12, "eval_jacobi": 1e-12,
         "spherical_jn": 1e-12, "spherical_yn": 2e-13}
 
 

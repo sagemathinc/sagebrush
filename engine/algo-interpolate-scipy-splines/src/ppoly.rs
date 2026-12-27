@@ -127,6 +127,18 @@ fn zeros_inside(a: &[f64], lo: f64, hi: f64, at_lo: f64, at_hi: f64) -> Vec<f64>
     extrema
 }
 
+/// Where `solve` looks at piece i: from its left end (or minus infinity) to its right end (or infinity), in the variable
+/// u = (x - x_i) / h.
+struct Stretch {
+    i: usize,
+    h: f64,
+    /// the u of its right end: 0 for a piece of length 0 whose polynomial goes on to the left, or that is one point
+    end: f64,
+    empty: bool,
+    left: bool,
+    right: bool,
+}
+
 impl PPoly {
     /// Breakpoints x (not decreasing, first < last), degree k, `dim` components, (k+1) * (x.len()-1) * dim coefficients.
     pub fn new(c: &[f64], x: &[f64], k: usize, dim: usize) -> Result<PPoly, Error> {
@@ -233,18 +245,37 @@ impl PPoly {
     /// `jumps`, also the breakpoints where the function jumps from one side of y to the other. With `extrapolate`, also the
     /// points outside where the first or last polynomial is y.
     pub fn solve(&self, y: f64, jumps: bool, extrapolate: bool, cancel: Cancel) -> Result<Vec<Vec<f64>>, Error> {
-        self.solve_with(y, jumps, extrapolate, &mut Meter::new(cancel)?)
+        self.solve_with(y, jumps, extrapolate, &[], &mut Meter::new(cancel)?)
     }
 
-    fn solve_with(&self, y: f64, jumps: bool, extrapolate: bool, meter: &mut Meter) -> Result<Vec<Vec<f64>>, Error> {
+    /// `noise`: for each piece how large rounding errors made its values, if that is known.
+    fn solve_with(&self, y: f64, jumps: bool, extrapolate: bool, noise: &[f64], meter: &mut Meter) -> Result<Vec<Vec<f64>>, Error> {
         crate::finite_input(&[y])?;
-        let real: Vec<usize> = (0..self.pieces()).filter(|&i| self.x[i] < self.x[i + 1]).collect();
-        (0..self.dim).map(|d| self.solve_one(d, y, jumps, extrapolate, &real, meter)).collect()
+        let on = self.stretches(extrapolate);
+        (0..self.dim).map(|d| self.solve_one(d, y, (jumps, extrapolate), &on, noise, meter)).collect()
     }
 
-    /// Coefficients of piece i minus y in the variable (x - x_i) / (x_{i+1} - x_i), lowest power first.
-    fn scaled(&self, i: usize, d: usize, y: f64) -> Result<Vec<f64>, Error> {
-        let h = self.x[i + 1] - self.x[i];
+    /// The pieces that have a length, and those of length 0 at the two ends that say what the function is there: the last one from
+    /// the last breakpoint on, the first one to the left of the first breakpoint, as in `eval`.
+    fn stretches(&self, extrapolate: bool) -> Vec<Stretch> {
+        let last = self.pieces() - 1;
+        let long = |i: usize| self.x[i] < self.x[i + 1];
+        let mut out: Vec<Stretch> = (0..=last)
+            .filter(|&i| long(i))
+            .map(|i| Stretch { i, h: self.x[i + 1] - self.x[i], end: 1.0, empty: false, left: extrapolate && i == 0, right: extrapolate && i == last })
+            .collect();
+        // (such a piece has no length of its own to measure in: it takes that of its neighbour)
+        if let Some(h) = out.last().filter(|_| !long(last)).map(|s| s.h) {
+            out.push(Stretch { i: last, h, end: if extrapolate { 1.0 } else { 0.0 }, empty: true, left: false, right: extrapolate });
+        }
+        if let Some(h) = out.first().filter(|_| extrapolate && !long(0)).map(|s| s.h) {
+            out.insert(0, Stretch { i: 0, h, end: 0.0, empty: true, left: true, right: false });
+        }
+        out
+    }
+
+    /// Coefficients of piece i minus y in the variable (x - x_i) / h, lowest power first.
+    fn scaled(&self, &Stretch { i, h, .. }: &Stretch, d: usize, y: f64) -> Result<Vec<f64>, Error> {
         finite_result(&[h])?;
         let mut a = Vec::with_capacity(self.k + 1);
         let mut lost = false;
@@ -263,56 +294,50 @@ impl PPoly {
         Ok(a)
     }
 
-    fn solve_one(&self, d: usize, y: f64, jumps: bool, extrapolate: bool, real: &[usize], meter: &mut Meter) -> Result<Vec<f64>, Error> {
+    fn solve_one(&self, d: usize, y: f64, (jumps, extrapolate): (bool, bool), on: &[Stretch], noise: &[f64], meter: &mut Meter) -> Result<Vec<f64>, Error> {
         let mut out = Vec::new();
-        let Some(&first) = real.first() else { return Err(Error::Bounds) };
+        let Some(first) = on.first() else { return Err(Error::Bounds) };
         // one unit for all pieces, so that sums of coefficients are finite
         let mut unit = 1.0;
-        for &i in real {
+        for s in on {
             meter.tick(self.k + 1)?;
-            if self.scaled(i, d, y)?.iter().any(|v| v.abs() > LARGE) {
+            if self.scaled(s, d, y)?.iter().any(|v| v.abs() > LARGE) {
                 unit = 1.0 / 16777216.0;
             }
         }
-        let piece = |i: usize| -> Result<Vec<f64>, Error> { Ok(self.scaled(i, d, y)?.iter().map(|v| v * unit).collect()) };
+        let piece = |s: &Stretch| -> Result<Vec<f64>, Error> { Ok(self.scaled(s, d, y)?.iter().map(|v| v * unit).collect()) };
         let mut a = piece(first)?;
-        // the value at the left end of the piece
-        let mut start = a[0];
-        // (rounding in c - y alone: at u = 0 the other coefficients, which grow with the length of the piece, add none)
-        if !extrapolate && start.abs() <= 4.0 * U * unit * y.abs() {
-            start = 0.0;
-        }
         // set if the value at the left end of the piece is only rounding, but not 0, and no zero was found close to it on the left
         let mut touches: Option<f64> = None;
-        for (n, &i) in real.iter().enumerate() {
+        // set if one was found so close that the values from there on are only rounding: up to this
+        let mut found: Option<f64> = None;
+        for (n, s) in on.iter().enumerate() {
             meter.tick((self.k + 1).pow(3) * 32)?;
-            let small = touches.take();
-            let (x, right, h) = (self.x[i], self.x[i + 1], self.x[i + 1] - self.x[i]);
-            let next = match real.get(n + 1) {
-                Some(&j) => Some(piece(j)?),
+            let (small, near) = (touches.take(), found.take());
+            let (x, h) = (self.x[s.i], s.h);
+            let noise = noise.get(s.i).map_or(0.0, |v| v * unit);
+            // (at u = 0 the value is the difference c - y itself: no other coefficient adds a rounding error)
+            let start = a[0];
+            // Two zeros are one if they are some rounding units apart and the polynomial is 0 up to rounding between them, not for
+            // the distance alone: where the sites are large and the pieces short, many zeros lie as near as that.
+            let same = |p: f64, q: f64, e: f64| ((q - p) * h).abs() <= 8.0 * U * h.max((x + q * h).abs()) && flat(&a, p, q, e);
+            let next = match on.get(n + 1) {
+                Some(s) => Some(piece(s)?),
                 None => None,
             };
             if a.iter().all(|&c| c == 0.0) {
-                push(&mut out, x, 0.0);
-                out.push(f64::NAN);
+                push(&mut out, x);
+                if !s.empty {
+                    out.push(f64::NAN);
+                }
             } else {
-                if n == 0 && extrapolate {
-                    for u in beyond(&a, -1.0) {
-                        push(&mut out, x + u * h, h);
-                    }
-                    for u in zeros_inside(&a, -1.0, 0.0, value(&a, -1.0).0, start) {
-                        push(&mut out, x + u * h, h);
-                    }
-                }
-                if start == 0.0 {
-                    push(&mut out, x, h);
-                }
-                let (mut end, bound) = value(&a, 1.0);
+                let (mut end, bound) = value(&a, s.end);
+                let mut error = bound;
                 let mut at_right = false;
                 match &next {
                     // continuous up to rounding: both pieces use the same value
                     Some(b) if (end - b[0]).abs() <= 256.0 * bound => {
-                        let error = bound + (end - b[0]).abs();
+                        error = bound + (end - b[0]).abs();
                         end = b[0];
                         // both pieces must get away from this value, or it is no more special than its neighbours
                         let moves = |a: &[f64]| a[1..].iter().any(|v| v.abs() > error);
@@ -333,28 +358,75 @@ impl PPoly {
                         }
                     }
                 }
-                let inside = zeros_inside(&a, 0.0, 1.0, start, end);
-                // A zero without change of sign at a breakpoint. If the values from it to the next zero found are all that small,
-                // it is that one.
-                if small.is_some_and(|e| inside.first().is_none_or(|u| value(&a, 0.5 * u).0.abs() > e)) {
-                    push(&mut out, x, h);
+                if s.left {
+                    let (v, bound) = value(&a, -1.0);
+                    let v = if v.abs() <= bound { 0.0 } else { v };
+                    let mut far = beyond(&a, -1.0);
+                    let mut inner = zeros_inside(&a, -1.0, 0.0, v, if s.end == 0.0 { end } else { start });
+                    if v == 0.0 {
+                        while far.last().is_some_and(|&u| same(u, -1.0, 0.0)) {
+                            far.pop();
+                        }
+                        let again = inner.iter().take_while(|&&u| same(-1.0, u, 0.0)).count();
+                        inner.drain(..again);
+                        far.push(-1.0);
+                    }
+                    for u in far.into_iter().chain(inner) {
+                        push(&mut out, x + u * h);
+                    }
                 }
-                let last = inside.last().copied().or((start == 0.0).then_some(0.0));
-                touches = touches.filter(|&e| last.is_none_or(|u| value(&a, 0.5 + 0.5 * u).0.abs() > e));
+                let mut inside = if s.end == 0.0 { Vec::new() } else { zeros_inside(&a, 0.0, 1.0, start, end) };
+                // The zero of the piece before at its right end, or the one at the left end of this piece, found again
+                if let Some(e) = near.or((start == 0.0).then_some(noise)) {
+                    let again = inside.iter().take_while(|&&u| same(0.0, u, e)).count();
+                    inside.drain(..again);
+                }
+                // a zero as near to the left end as 1e-15 and a rounding unit of the piece, where y is c up to rounding: that end
+                if n == 0 && !extrapolate && start != 0.0 && start.abs() <= 4.0 * U * unit * y.abs() {
+                    if let Some(u) = inside.first_mut().filter(|u| **u * h <= 8.0 * U * h.min(1.0)) {
+                        *u = 0.0;
+                    }
+                }
+                if s.end == 1.0 || !s.left {
+                    if start == 0.0 {
+                        push(&mut out, x);
+                    }
+                    // A zero without change of sign at a breakpoint. If the values from it to the next zero found are all that
+                    // small, it is that one.
+                    if small.is_some_and(|e| inside.first().is_none_or(|&u| !flat(&a, 0.0, u, e))) {
+                        push(&mut out, x);
+                    }
+                }
+                // Zeros so near the right end that the values between are only rounding: the breakpoint is that zero
+                if end == 0.0 && s.end == 1.0 {
+                    while inside.last().is_some_and(|&u| same(u, 1.0, error.max(noise))) {
+                        inside.pop();
+                    }
+                }
+                let last = inside.last().copied().or((start == 0.0 && s.end == 1.0).then_some(0.0));
+                if end != 0.0 {
+                    touches = touches.filter(|&e| last.is_none_or(|u| !flat(&a, u, s.end, e)));
+                    let e = error.max(noise);
+                    found = last.filter(|&u| same(u, s.end, e)).map(|_| e);
+                }
                 for u in inside {
-                    push(&mut out, x + u * h, h);
+                    push(&mut out, x + u * h);
                 }
                 if at_right {
-                    push(&mut out, right, h);
+                    push(&mut out, if s.empty { x + s.end * h } else { self.x[s.i + 1] });
                 }
-                if next.is_none() && extrapolate {
-                    for u in beyond(&a, 1.0) {
-                        push(&mut out, x + u * h, h);
+                if s.right {
+                    let mut far = beyond(&a, 1.0);
+                    if end == 0.0 {
+                        let again = far.iter().take_while(|&&u| same(1.0, u, 0.0)).count();
+                        far.drain(..again);
+                    }
+                    for u in far {
+                        push(&mut out, x + u * h);
                     }
                 }
             }
             if let Some(b) = next {
-                start = b[0];
                 a = b;
             }
         }
@@ -362,25 +434,31 @@ impl PPoly {
     }
 }
 
-/// Adds a point unless it is the last one again, found from the other side.
-fn push(out: &mut Vec<f64>, r: f64, size: f64) {
-    if r.is_finite() && !out.last().is_some_and(|&l| (r - l).abs() <= 8.0 * U * size.max(r.abs())) {
+/// Whether the polynomial is 0 up to rounding (its own, or `error` if that is more) between two zeros: then these can be one.
+fn flat(a: &[f64], from: f64, to: f64, error: f64) -> bool {
+    let middle = 0.5 * from + 0.5 * to;
+    // (further out the value may have no double, and is none of rounding)
+    middle.abs() <= 2.0 && {
+        let (v, bound) = value(a, middle);
+        v.abs() <= bound.max(error)
+    }
+}
+
+/// Adds a point. (Two zeros whose places round to one double are one point, as in SciPy.)
+fn push(out: &mut Vec<f64>, r: f64) {
+    if r.is_finite() && out.last() != Some(&r) {
         out.push(r);
     }
 }
 
-/// The zeros u with u < -1 (side = -1) or u > 1 (side = 1), in order: the zeros of the reversed polynomial in 1/u.
+/// The zeros u with u < -1 (side = -1) or u > 1 (side = 1), in order, as `zeros_inside` gives them: the zeros of the reversed polynomial in 1/u.
 fn beyond(a: &[f64], side: f64) -> Vec<f64> {
     let degree = a.iter().rposition(|&c| c != 0.0).unwrap_or(0);
     let b: Vec<f64> = a[..=degree].iter().rev().copied().collect();
     let (at_one, bound) = value(&b, side);
     let at_one = if at_one.abs() <= bound { 0.0 } else { at_one };
     let inside = if side < 0.0 { zeros_inside(&b, -1.0, 0.0, at_one, b[0]) } else { zeros_inside(&b, 0.0, 1.0, b[0], at_one) };
-    let mut out: Vec<f64> = inside.iter().rev().map(|v| 1.0 / v).collect();
-    if side < 0.0 && at_one == 0.0 {
-        out.push(-1.0);
-    }
-    out
+    inside.iter().rev().map(|v| 1.0 / v).collect()
 }
 
 impl BSpline {
@@ -414,20 +492,22 @@ impl BSpline {
             while i < n && open(i) {
                 i += 1;
             }
-            if t[from] == t[i] {
-                continue;
-            }
+            // (a piece of length 0 here says nothing: its neighbours go on through that knot)
+            let Some(to) = (from..i).rev().find(|&j| t[j] < t[j + 1]) else { continue };
             // A piece that is 0 everywhere is reported as its left end and a NaN. That end is a zero of the piece before, unless
             // there is none or it is 0 everywhere too: then no other zero lies between the two NaNs.
             let (mut since, mut first) = (0, true);
-            for r in PPoly::some_pieces(self, from..i, &mut meter)?.solve_with(0.0, false, false, &mut meter)?.concat() {
+            // (the coefficients of the pieces have rounding errors of the size of the spline's)
+            let noise: Vec<f64> = (from..=to).map(|i| c[i - 3..=i].iter().fold(0.0, |m: f64, v| m.max(v.abs())) * 16.0 * U).collect();
+            for r in PPoly::some_pieces(self, from..to + 1, &mut meter)?.solve_with(0.0, false, false, &noise, &mut meter)?.concat() {
                 if r.is_nan() {
                     if since == 1 && (!first || out.last() == Some(&start)) {
                         out.pop();
                     }
                     (since, first) = (0, false);
                 } else {
-                    push(&mut out, r, 0.0);
+                    // (only the same double is the same zero: between two stretches the spline isn't 0)
+                    push(&mut out, r);
                     since += 1;
                 }
             }

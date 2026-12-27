@@ -1,6 +1,6 @@
 # scipy.optimize.nnls and lsq_linear over their kernel (engine/algo-bounded-nnls-bvls), against SciPy 1.18.1 under
 # CPython, whose output is bounded_nnls_bvls.expected.  Every problem here has one solution, and SciPy finds it, but for
-# "dependent columns".
+# "dependent columns" and "several".
 import numpy as np
 import scipy.sparse as sp
 from scipy.optimize import Bounds, lsq_linear, nnls
@@ -124,3 +124,21 @@ def halfway():
 
 
 print("refused after the start:", halfway())
+
+# 100 + 100 at one place of an int8 matrix, and columns of very different sizes
+s = lsq_linear(sp.csr_array((np.array([100, 100], np.int8), [0, 0], [0, 2]), shape=(1, 1)), [200.], bounds=(0, 3))
+print("int8", plain(s.x), plain(s.cost), s.success)
+for big in (1e8, 1e15):
+    A = np.zeros((10, 2))
+    A[0, 0], A[1, 1] = big, 1
+    s = lsq_linear(A, [0, 1] + [0] * 8, bounds=(0, 2))
+    print("beside %g" % big, plain(s.x), plain(s.cost), s.success)
+
+# More columns than rows, so that several x are best: the one that the largest gradient leads to, as in SciPy
+row("several", lambda: both([[1, 2, 3]], [4]))
+r = np.random.default_rng(3)
+for k in range(24):
+    m = int(r.integers(1, 5))
+    n = m + int(r.integers(1, 6))
+    A, b = r.integers(0, 10, (m, n)) * 1.0, r.integers(1, 12, m) * 1.0
+    row("several %d %d" % (m, n), lambda: both(A, b))

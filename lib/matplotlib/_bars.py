@@ -6,7 +6,7 @@ import math
 from _graphics import Rects
 from matplotlib.colors import to_rgba as _to_rgba
 from matplotlib.pyplot import (
-    PT, _Artist, _bar_edges, _color_list, _lw_each, _lw_once, _object_elements, _one_float, _opaque,
+    PT, _Artist, _bar_edges, _color_list, _format_ticks, _lw_each, _lw_once, _object_elements, _one_float, _opaque,
     _clip, _patch_prim, _patches_mod, _scalar_lw, builtin_range, to_color)
 
 
@@ -92,16 +92,6 @@ def _bar_drawn(boxes):
     return out
 
 
-def _from_data(data, v):
-    """an argument as matplotlib's data= replaces it: a string that names an entry, that entry; else as it is"""
-    if isinstance(v, str):
-        try:
-            return data[v]
-        except Exception:
-            pass
-    return v
-
-
 def _bar_check(kw, name, what="Rectangle", level=4):
     """the patch properties given to bars checked before anything is drawn: one matplotlib draws and this doesn't warns,
     an unknown one is matplotlib's AttributeError"""
@@ -151,7 +141,8 @@ def _bar_container(ax, prim, boxes, flat, face, edge, width, alpha, labels, valu
         prim.options["bar_styles"] = [_bar_style(r) for r in bars]
     if angle:
         # (turned bars count for the limits by their corners, as matplotlib's)
-        prim._plotted_rects = [_box_of(r.get_verts()) for r in bars]
+        prim._plotted_rects = [_box_of(r.get_verts()) if all(math.isfinite(float(v)) for v in box) else (math.nan,) * 4
+                               for r, box in zip(bars, boxes)]
     return c
 
 
@@ -239,6 +230,221 @@ def _bars_swatch(c):
     return _bar_swatch(c.patches[0] if len(c.patches) else _patches_mod().Rectangle((0, 0), 1, 1))
 
 
+def has_text(v):
+    """whether v (a value, a list, an array, rows of them) holds a string"""
+    if isinstance(v, str):
+        return True
+    kind = getattr(getattr(v, "dtype", None), "kind", None)
+    if kind is not None and kind not in "OUSTb":
+        return False
+    if kind is not None:
+        v = v.tolist()
+        if isinstance(v, str):
+            return True
+    return isinstance(v, (list, tuple)) and any(isinstance(t, str) or (isinstance(t, (list, tuple)) or hasattr(t, "dtype"))
+                                                and has_text(t) for t in v)
+
+
+def texts(v):
+    """v, strings with numbers among them, as numpy's array of it holds them: the numbers as strings too"""
+    if isinstance(v, str):
+        return [v]
+    if isinstance(v, (list, tuple)):
+        import numpy as np
+        try:
+            t = np.asarray(v)
+        except ValueError:
+            return v
+        if t.dtype.kind == "U":
+            return t.tolist()
+    return v
+
+
+def _units(ax, a, names, line=False):
+    """the categories of ax's a axis with those of names not there yet put after them: one list, for every Axes sharing the
+    axis when it was made, as matplotlib's UnitData. An Axes that joined since, or was cleared, has none: a new list then,
+    the lines of the others placed anew after its own; but bars, points or bins among the others stay where they are, and
+    so does the list (matplotlib, which doesn't move them, labels them with the new categories). line: names are a line's"""
+    k = "_" + a + "cats"
+    cats = ax._opts.get(k)
+    if cats is None:
+        group = ax._group(a)
+        cats = next((g._opts[k] for g in group if k in g._opts and k + "_fixed" in g._opts), None)
+        if cats is None:
+            cats = list(dict.fromkeys(names))
+            for g in group:
+                _place_lines(g, a, cats)
+        for g in group:
+            g._opts[k] = cats
+    if not line:
+        ax._opts[k + "_fixed"] = True
+    _more(cats, names)
+    return cats
+
+
+def _more(cats, names):
+    there = set(cats)
+    cats.extend(v for v in dict.fromkeys(names) if v not in there)
+
+
+def _place_lines(ax, a, cats):
+    """ax's lines of strings at their places in cats, those not there put after them"""
+    from matplotlib.pyplot import Line2D
+    import numpy as np
+    for p in ax._prims:
+        given = p.__dict__.get("_%stext" % a)
+        if given is None:
+            continue
+        names = np.asarray(texts(given)).ravel().tolist()
+        _more(cats, names)
+        at = {v: float(i) for i, v in enumerate(cats)}
+        xs = [at[v] for v in names]
+        if xs != np.asarray(p.__dict__.get(a + "s", ())).ravel().tolist():
+            # (moved: automatic limits are made again, those set by hand stay)
+            ax._request(a)
+        for k in a + "s", "_%sdata" % a, "_%sgiven" % a:
+            if k in p.__dict__:
+                setattr(p, k, list(xs))
+        for k in "bbox", "_plotted_xs", "_plotted_ys":
+            p.__dict__.pop(k, None)
+        p._proc = None
+        Line2D(p)._restep()
+        # (the data limits are of the lines where they are now)
+        ax.__dict__.pop("_data_sum", None)
+
+
+def join_categories(ax, a, other):
+    """ax joins other's a axis, both having categories: other's for both, ax's own after them, if only lines are placed by
+    one of the two lists (bars and points of both stay where they are, as in matplotlib)"""
+    k = "_" + a + "cats"
+    mine, cats = ax._opts.get(k), other._opts.get(k)
+    if mine is None or cats is None or mine is cats:
+        return
+    group = ax._group(a)
+    if any(k + "_fixed" in g._opts and g._opts.get(k) is mine for g in group):
+        if any(k + "_fixed" in g._opts and g._opts.get(k) is cats for g in group):
+            return
+        mine, cats = cats, mine
+    for g in group:
+        if g._opts.get(k) is mine:
+            g._opts[k] = cats
+            _place_lines(g, a, cats)
+    label_categories(other, a, cats)
+
+
+def categories(ax, a, *values, line=False):
+    """strings as positions on the a axis, as matplotlib's category units: 0, 1, ... in the order first seen on any Axes
+    sharing it, its ticks theirs; a value that is no string among them its TypeError. values: each a string, a list, an array
+    or rows of them; returns them so with the positions in place of the strings. line: a line's"""
+    def plain(v):
+        v = v.tolist() if hasattr(v, "tolist") else v
+        return [plain(t) for t in v] if isinstance(v, (list, tuple)) else v
+    values = [plain(v) for v in values]
+    names = {}
+
+    def seen(v):
+        if isinstance(v, (list, tuple)):
+            for t in v:
+                seen(t)
+        elif not isinstance(v, str):
+            raise TypeError("'value' must be an instance of str or bytes, not a %s" % type(v).__name__)
+        else:
+            names[str(v)] = None
+    for v in values:
+        seen(v)
+    cats = _units(ax, a, names, line)
+    at = {v: float(i) for i, v in enumerate(cats)}
+
+    def placed(v):
+        return [placed(t) for t in v] if isinstance(v, (list, tuple)) else at[str(v)]
+    label_categories(ax, a, cats)
+    out = [placed(v) for v in values]
+    return out[0] if len(out) == 1 else out
+
+
+def label_categories(ax, a, cats=None):
+    """ticks at 0, 1, ... labelled with the categories, on every Axes sharing the axis; ticks or labels set by hand stay,
+    ticks without labels labelled with the category there, as matplotlib's category units (cats None: those there are)"""
+    for g in ax._group(a):
+        o, was = g._opts, g._opts.get("_" + a + "cats_made", (None, None))
+        cs = cats if cats is not None else next(x._opts["_" + a + "cats"] for x in [g] + ax._group(a) if "_" + a + "cats" in x._opts)
+        ticks, names = o.get(a + "ticks"), o.get(a + "ticklabels")
+        made = [None, None]
+        if ticks is None or ticks is was[0]:
+            ticks = o[a + "ticks"] = made[0] = list(builtin_range(len(cs)))
+        if o.get("_" + a + "fmt") is not None:
+            # (labels set by hand: by position or by value, none at the other ticks, as matplotlib's formatters)
+            o[a + "ticklabels"] = _format_ticks(o["_" + a + "fmt"], ticks)
+            o.pop(a + "ticklabels_pos", None)
+        elif names is None or names is was[1]:
+            # (a tick's category, that of its position rounded)
+            o[a + "ticklabels"] = made[1] = [cs[round(t)] if 0 <= round(t) < len(cs) else "" for t in ticks]
+        elif len(names) < len(ticks):
+            # (labels set by hand for fewer ticks: none at the new ones, as matplotlib's FixedFormatter)
+            o[a + "ticklabels"] = list(names) + [""] * (len(ticks) - len(names))
+        o["_" + a + "cats_made"] = tuple(made)
+
+
+def bin_count(rule, sets, range, weights):
+    """how many bins a rule by name ('auto', 'fd', 'sturges'...) makes of the datasets together, as numpy's
+    histogram_bin_edges does under matplotlib's hist (the published rules, by the bin width each asks for)"""
+    import numpy as np
+    if rule not in ("stone", "auto", "doane", "fd", "rice", "scott", "sqrt", "sturges"):
+        raise ValueError("%r is not a valid estimator for `bins`" % (rule,))
+    if weights is not None:
+        raise TypeError("Automated estimation of the number of bins is not supported for weighted data")
+    if rule == "stone":
+        raise NotImplementedError("bins='stone' is not supported by Sagebrush's matplotlib")
+    x = np.concatenate([np.asarray(s).ravel() for s in sets])
+    if range is not None:
+        lo, hi = range
+        if lo > hi:
+            raise ValueError("max must be larger than min in range parameter.")
+        x = x[(x >= lo) & (x <= hi)]
+    elif x.dtype.kind == "f":
+        x = x[~np.isnan(x)]
+    n = int(x.size)
+    if not n:
+        return 1
+    if x.dtype.kind == "b":
+        if x.min() == x.max():
+            return 1
+        raise TypeError("numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` operator, "
+                        "or the logical_xor function instead.")
+    least, most = float(x.min()), float(x.max())
+    if range is None:
+        lo, hi = least, most
+    if not (math.isfinite(lo) and math.isfinite(hi)):
+        raise ValueError("supplied range of [%s, %s] is not finite" % (lo, hi))
+    if lo == hi:
+        lo, hi = lo - 0.5, hi + 0.5
+    whole = most - least
+
+    def width(rule):
+        if rule == "sqrt":
+            return whole / math.sqrt(n)
+        if rule == "sturges":
+            return whole / (math.log2(n) + 1.0)
+        if rule == "rice":
+            return whole / (2.0 * n ** (1.0 / 3))
+        if rule == "scott":
+            return (24.0 * math.pi ** 0.5 / n) ** (1.0 / 3.0) * float(np.std(x))
+        if rule == "fd":
+            q = np.percentile(x, [75, 25])
+            return 2.0 * float(q[0] - q[1]) * n ** (-1.0 / 3.0)
+        if rule == "auto":
+            return min(max(width("fd"), width("sqrt") / 2), width("sturges"))
+        sigma = float(np.std(x)) if n > 2 else 0.0
+        if not sigma > 0.0:
+            return 0.0
+        skew = float(np.mean(((x - np.mean(x)) / sigma) ** 3))
+        return whole / (1.0 + math.log2(n) + math.log2(1.0 + abs(skew) / math.sqrt(6.0 * (n - 2) / ((n + 1.0) * (n + 3)))))
+    w = width(rule)
+    if x.dtype.kind in "iu" and 0 < w < 1:
+        w = 1  # (whole numbers: no bin narrower than one)
+    return int(math.ceil((hi - lo) / w)) if w else 1
+
+
 def _hist_artist(p):
     """what hist returns for one dataset: its BarContainer, or its step's artist"""
     c = p.__dict__.get("_container")
@@ -258,10 +464,11 @@ def bar_draw(self, flat, at, size, thick, base, align, color, label, edgecolor, 
     from matplotlib.patches import _check_alpha
     data = kw.pop("data", None)
     if data is not None:
+        from matplotlib.pyplot import _in_data
         # (data=: each argument that names one of its entries, that entry, as matplotlib's)
         at, size, thick, base, align, color, label, edgecolor, tick_label, alpha = (
-            _from_data(data, v) for v in (at, size, thick, base, align, color, label, edgecolor, tick_label, alpha))
-        kw = {k: _from_data(data, v) for k, v in kw.items()}
+            _in_data(data, v) for v in (at, size, thick, base, align, color, label, edgecolor, tick_label, alpha))
+        kw = {k: _in_data(data, v) for k, v in kw.items()}
     for short, name in _BAR_ALIASES.items():
         if short in kw and (name in kw or name == "edgecolor" and edgecolor is not None):
             raise TypeError("Got both %r and %r, which are aliases of one another"
@@ -284,9 +491,14 @@ def bar_draw(self, flat, at, size, thick, base, align, color, label, edgecolor, 
     ats = [at] if isinstance(at, (int, float, str)) else list(at)
     a = "y" if flat else "x"
     # (those of the bars drawn before on this axis keep their places, new ones after them, as matplotlib's)
-    group = self._group(a)
-    cats = next((g._opts["_" + a + "cats"] for g in group if "_" + a + "cats" in g._opts), [])
-    cats = list(dict.fromkeys(cats + ats)) if ats and isinstance(ats[0], str) else None
+    named = any(isinstance(v, str) for v in ats)
+    for v in ats if named else ():
+        if not isinstance(v, str):
+            raise TypeError("'value' must be an instance of str or bytes, not a %s" % type(v).__name__)
+    cats = _units(self, a, ats) if named else None
+    # (heights that are strings: categories of their own axis, as matplotlib's)
+    if has_text(size):
+        size = categories(self, "x" if flat else "y", size)
     ats = [float(cats.index(v)) for v in ats] if cats is not None else _bar_numbers(at if hasattr(at, "tolist") else ats)
     bases = _bar_numbers(0 if base is None else base)
     sizes = _bar_sizes(_bar_numbers(size), bases)
@@ -356,18 +568,7 @@ def bar_draw(self, flat, at, size, thick, base, align, color, label, edgecolor, 
     if kw.get("zorder") is not None:
         prim.options["zorder"] = kw["zorder"]
     if cats is not None:
-        # (categories: ticks at 0, 1, ... labelled with them, on every Axes sharing the axis; ticks or labels set
-        # by hand stay, ticks without labels labelled with the category there, as matplotlib's category units)
-        for g in group:
-            o, was = g._opts, g._opts.get("_" + a + "cats_made", (None, None))
-            ticks, names = o.get(a + "ticks"), o.get(a + "ticklabels")
-            made = [None, None]
-            if ticks is None or ticks is was[0]:
-                ticks = o[a + "ticks"] = made[0] = list(builtin_range(len(cats)))
-            if names is None or names is was[1]:
-                # (a tick's category, that of its position rounded)
-                o[a + "ticklabels"] = made[1] = [cats[int(round(t))] if -0.5 <= t < len(cats) - 0.5 else "" for t in ticks]
-            o["_" + a + "cats"], o["_" + a + "cats_made"] = list(cats), tuple(made)
+        label_categories(self, a, cats)
     self._opts.setdefault("_barsh" if flat else "_bars", True)
     # (each bar's base a sticky value, as matplotlib's bar sets sticky_edges)
     self._opts.setdefault("_xsticky" if flat else "_ysticky", []).extend(float(b) for b in bases)

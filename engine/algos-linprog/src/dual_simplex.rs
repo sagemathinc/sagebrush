@@ -29,7 +29,7 @@ fn wide(v: Vec<u32>) -> Vec<usize> {
 /// Minimize c'x subject to rl <= A x <= ru and l <= x <= u.  Arrays: A by columns, the columns' starts and the entries' rows
 /// (uint32) and values; c, rl, ru, l, u.  Numbers: the most iterations (negative: none), the primal and the dual tolerance, the bytes the
 /// factors of a basis may take, 1 if there is a clock.  Function: the clock, not 0 when the time is up.
-/// Results: x, the rows' multipliers y, z = c - A'y, the places in the basis of the columns, then of the rows (uint8: 0 basic,
+/// Results: x, the rows' multipliers y (of an infeasible problem those of its proof), z = c - A'y of the last basis, the places in the basis of the columns, then of the rows (uint8: 0 basic,
 /// 1 at the lower bound, 2 at the upper one, 3 free), and [status (0 optimal, 1 infeasible, 2 infeasible within, 3 unbounded, 4 near unbounded, 5 iteration limit,
 /// 6 numerical trouble), the objective, the iterations, the largest violation of a bound or row, the largest wrong multiplier, the
 /// radius or the defect of the proof].
@@ -108,10 +108,10 @@ pub const SOLVE: Kernel = Kernel {
             Status::Numerical => 6.0,
             Status::Cancelled => return Err(STOPPED),
         };
-        let proof = match s.proof {
-            Proof::Farkas { radius, .. } => radius,
-            Proof::Ray { defect, .. } => defect,
-            _ => f64::INFINITY,
+        let (proof, y) = match s.proof {
+            Proof::Farkas { radius, y, .. } => (radius, y),
+            Proof::Ray { defect, .. } => (defect, s.y),
+            _ => (f64::INFINITY, s.y),
         };
         let place = |v: &VarStatus| match v {
             VarStatus::Basic => 0,
@@ -121,7 +121,7 @@ pub const SOLVE: Kernel = Kernel {
         };
         let places: Vec<u8> = s.basis.cols.iter().chain(&s.basis.rows).map(place).collect();
         call.give_f64s(s.x)?;
-        call.give_f64s(s.y)?;
+        call.give_f64s(y)?;
         call.give_f64s(s.z)?;
         call.give(Array::U8(places), &[problem.n + problem.m])?;
         call.give_f64s(vec![status, s.objective, s.iterations as f64, s.residuals.primal, s.residuals.dual, proof])

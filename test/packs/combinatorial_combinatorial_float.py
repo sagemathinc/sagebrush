@@ -68,6 +68,10 @@ for tag, f in [("ints", lambda: s.stirling2(9, 4)), ("grid", lambda: s.stirling2
                ("exact 0-d", lambda: s.stirling2(np.array(9), 4, exact=True)), ("exact grid", lambda: s.stirling2(grid[:, None], grid, exact=True)),
                ("exact far", lambda: s.stirling2([300, 7, 120], [290, 3, 5], exact=True))]:
     show("stirling2 " + tag, f)
+for t in (np.int8, np.uint8, np.int16, np.uint16, np.int32, np.uint32, np.int64, np.uint64):  # (a bound of 171 is beyond an int8)
+    show(f"factorial {t.__name__}", lambda: s.factorial(np.array([0, 3, 4, 5], t)))
+# (more than 100 of them, all past the doubles)
+show("stirling2 beyond the doubles", lambda: np.isposinf(s.stirling2(np.arange(500, 620), 100)).sum())
 for name, f in [("bernoulli", s.bernoulli), ("euler", s.euler)]:
     for n in (0, 1, 2.7, True, 30, -1, NAN, INF, [3], None, "3"):
         show(f"{name} {n!r}", lambda: f(n))

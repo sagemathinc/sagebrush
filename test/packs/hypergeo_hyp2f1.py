@@ -38,6 +38,10 @@ for args in [(1, 2, 3, 0.5j), (F(1), F(2), F(3), np.complex64(0.5j)), (F(1), F(2
     except Exception as e:
         print(type(e).__name__, str(e)[:60])
 
+# (a complex64 x: the parameters are float32s first, and -0.999999999 is the pole -1)
+for y in (f(1.0, 1.0, -0.999999999, np.complex64(0.5j)), f(1.0, 1.0, np.array([-0.999999999, 2.5]), np.complex64(0.5j)), f(0.1, 0.2, 0.3, np.complex64([0.5j, 0.25]))):
+    print(y.dtype, *["%.6g,%.6g" % (v.real, v.imag) for v in np.ravel(y).tolist()])
+
 print("Sagebrush only")
 try:
     import _algos

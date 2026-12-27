@@ -1,7 +1,7 @@
 //! Balls that are proved to contain the value (SPEC.md, section 5).
 
 use crate::{arguments, Error};
-use lambertw::lambertw;
+use lambertw::{exp_f64, lambertw};
 use sagebrush_ball::{lgamma, ln2, pi, Ball, CBall, Mag, GAMMA_PREC_MAX};
 use sagebrush_bigint::BigInt;
 use std::cell::Cell;
@@ -11,6 +11,8 @@ use std::cmp::Ordering;
 pub const MIN_PREC: u64 = 53;
 pub const MAX_PREC: u64 = GAMMA_PREC_MAX - 32;
 pub const MAX_PREC_OMEGA: u64 = lambertw::MAX_PREC - 8;
+/// The engine's exp, sin and cos are used up to this many bits: they can't be stopped, and take half a minute for 100000.
+const UNSTOPPED: u64 = 4096;
 /// Above this P the index of the largest term is no longer a whole number that u64 holds with room for its neighbours.
 const P_MAX: f64 = (1u64 << 62) as f64;
 
@@ -116,10 +118,17 @@ pub fn wright_omega_ball(re: f64, im: f64, prec: u64, cancel: &mut dyn FnMut() -
         if cancel() {
             return Err(Error::Cancelled);
         }
-        let r = ball(re).exp(wp).ok_or(Error::Range)?;
-        let q = if im == 0.0 {
-            CBall::real(r)
+        let r = |wp| ball(re).exp(wp).ok_or(Error::Range);
+        let q = if wp > UNSTOPPED {
+            match exp_f64(re, im, wp, cancel) {
+                Ok(q) => q,
+                Err(lambertw::Error::Cancelled) => return Err(Error::Cancelled),
+                Err(_) => return Err(Error::Range),
+            }
+        } else if im == 0.0 {
+            CBall::real(r(wp)?)
         } else {
+            let r = r(wp)?;
             let y = ball(im);
             let (s, c) = (y.sin(wp + 1100).ok_or(Error::Range)?, y.cos(wp + 1100).ok_or(Error::Range)?);
             CBall::new(r.mul(&c, wp), r.mul(&s, wp))

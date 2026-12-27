@@ -83,3 +83,6 @@ curve 11 [0 0 0.4 0.6666666667 0.6666666667 0.2857142857 0.25 1 1 1 1] [0 0.1 0.
 calibration errors, exact edges True [3 3 6 6 3 3 3 6] [0.2393939394] [0.45]
 calibration errors, exact edges False [6 3 3 3 3 3 3 3 3 3] [0.2393939394] [0.6666666667]
 refused after the start: 0
+far apart ['1', '1', '1e+250']
+far apart ['1.5e-05', '1.5e-05', '1e+200']
+far apart ['1', '1', '5']

@@ -438,3 +438,18 @@ fn gromov() {
     let p = gromov_wasserstein(&d, &d, &[0.5; 2], &[0.5; 2], Some(&start), 1e-12, 100, NO()).unwrap();
     assert_eq!((p.plan.as_slice(), p.iterations), (start.as_slice(), 0));
 }
+
+#[test]
+fn distances_by_shares_far_from_0() {
+    let d = |x: &[f64], a: &[f64], y: &[f64], b: &[f64], energy| distance_by_shares(x, Some(a), y, Some(b), energy, Cancel::never()).unwrap();
+    for energy in [false, true] {
+        // 3 and 7 of 10 at 0 and 1e18, the 3 also in two parts; 1/3 and 2/3, from sums 3 and 9
+        assert_eq!(d(&[0.0, 1e18], &[3.0, 7.0], &[0.0, 0.0, 1e18], &[1.0, 2.0, 7.0], energy), 0.0);
+        assert_eq!(d(&[1e18, 3.0], &[1.0, 2.0], &[1e18, 3.0, 3.0], &[3.0, 5.0, 1.0], energy), 0.0);
+    }
+    // a share of 1e-40 at 1e40
+    assert!((d(&[-1e40, 0.0], &[1e-40, 1.0], &[0.0], &[1.0], false) - 1.0).abs() < 1e-15);
+    // 1/2 of the mass goes 3 far: W_1 = 3/2, and the energy distance is (2 * 3 / 4)^(1/2)
+    assert_eq!(d(&[0.0, 3.0], &[2.0, 2.0], &[0.0], &[5.0], false), 1.5);
+    assert!((d(&[0.0, 3.0], &[2.0, 2.0], &[0.0], &[5.0], true) - 1.5f64.sqrt()).abs() < 1e-15);
+}

@@ -15,7 +15,7 @@ import numpy as np
 import _algos
 
 from _numpy import _admit_work
-from scipy.special import _loop, _weak
+from scipy.special import _loop
 
 _NUMBER = {"elliprc": 0, "elliprd": 1, "elliprf": 2, "elliprg": 3, "elliprj": 4}
 _FIRST, _SECOND = 5, 6
@@ -31,19 +31,15 @@ def evaluate(ufunc, nin, args, kw):
     if not nin <= len(args) <= nin + 1:
         raise TypeError("%s() takes from %d to %d positional arguments but %d %s given"
                         % (name, nin, nin + 1, len(args), "was" if len(args) == 1 else "were"))
-    out = kw.pop("out", None)
     if len(args) > nin:
-        if out is not None:
+        if "out" in kw:
             raise TypeError("cannot specify 'out' as both a positional and keyword argument")
-        out, args = args[nin], args[:nin]
-    if type(out) is tuple:
-        if len(out) != 1:
-            raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
-        out = out[0]
-    if out is not None and not isinstance(out, np.ndarray):
-        raise TypeError("return arrays must be of ArrayType")
-    if out is not None and not out.flags.writeable:
-        raise ValueError("output array is read-only")
+        np._high_out(args[nin])
+        kw["out"], args = args[nin], args[:nin]
+    out = kw.pop("out", None)
+    scalar = out is not Ellipsis
+    out = np._ufunc_out(out) if scalar else None
+    np._out_writeable(out)
     where, dtype = kw.pop("where", True), kw.pop("dtype", None)
     for key in kw:
         if key in ("casting", "order", "signature"):
@@ -51,34 +47,27 @@ def evaluate(ufunc, nin, args, kw):
         raise TypeError("%s() got an unexpected keyword argument '%s'" % (name, key))
 
     kind, arrays = _loop(name, args, True)
-    if kind == "f" and any(type(x) is int for x in args) and all(a.dtype.kind == "b" for x, a in zip(args, arrays) if not _weak(x)):
-        kind = "d"  # (a Python integer makes booleans alone the default integer)
     if dtype is not None:
         asked = np.dtype(dtype).char
         if asked not in "fdFD":
             raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % name)
+        # (the arguments as they are, not in the type of the loop that they would have chosen)
+        arrays = [np.asarray(float(a) if type(a) is int and not -2 ** 63 <= a < 2 ** 63 else a) for a in args]
         for i, a in enumerate(arrays):
             if not np.can_cast(a.dtype, asked, "same_kind"):
                 raise np._UFuncTypeError("Cannot cast ufunc '%s' input %d from %r to %r with casting rule 'same_kind'" % (name, i, a.dtype, np.dtype(asked)))
         kind = asked
-    if out is not None and not np.can_cast(np.dtype(kind), out.dtype, "same_kind"):
-        raise np._UFuncTypeError("Cannot cast ufunc '%s' output from %r to %r with casting rule 'same_kind'" % (name, np.dtype(kind), out.dtype))
+    np._out_cast(name, np.dtype(kind), out, "same_kind")
 
     masked = where is not True
-    shaped = arrays + ([np.asarray(where, dtype=bool)] if masked else [])
-    try:
-        shape = np.broadcast_shapes(*[a.shape for a in shaped], *([] if out is None else [out.shape]))
-    except ValueError:
-        shape = None
-    if shape is None or out is not None and shape != out.shape:
-        shapes = " ".join(str(a.shape) for a in shaped + ([] if out is None else [out]))
-        raise ValueError("operands could not be broadcast together with shapes %s " % shapes)
+    mask = np._where_mask(None, where, None) if masked else None
+    shape = np._float_out_shape([a.shape for a in arrays], out, mask)
     size = 1
     for d in shape:
         size *= d
     wide = 2 if kind in "FD" else 1
     _admit_work(size * (2 * nin + 2) * 8 * wide, "scipy.special." + name)
-    chosen = np.broadcast_to(shaped[-1], shape) if masked else None
+    chosen = np.broadcast_to(mask, shape) if masked else None
     count = int(np.count_nonzero(chosen)) if masked else size
 
     columns = []
@@ -87,7 +76,7 @@ def evaluate(ufunc, nin, args, kw):
             a = np.broadcast_to(a, shape)
             if masked:
                 a = a[chosen]
-        # (through the loop's own type: a double in a float32 loop is rounded first)
+        # (through the loop's own type, which `dtype` can make smaller than the argument's)
         columns.append(a.astype(kind).astype("D" if wide == 2 else "d").ravel())
     if count and wide == 2:
         parts = [np.ascontiguousarray(c.real) for c in columns] + [np.ascontiguousarray(c.imag) for c in columns]
@@ -117,7 +106,7 @@ def evaluate(ufunc, nin, args, kw):
         result[chosen] = values
     else:
         result = values.reshape(shape)
-    return np._ufunc_result(ufunc, args, result, subok, index=0)
+    return np._ufunc_result(ufunc, args, result, subok, scalar, 0)
 
 
 def incomplete(phi, m, second):

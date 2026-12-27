@@ -86,6 +86,7 @@ def cumulative_simpson(y, x, dx, axis, initial):
             if np.any(x.imag != 0):
                 raise NotImplementedError("cumulative_simpson: complex points are not implemented in Sagebrush")
             x = x.real
+            y = y.astype(np.result_type(y, np.complex64))  # (`initial` can have an imaginary part, though y and x have none)
         spacing, kind, step = _doubles(x), 2 if x.ndim == 1 else 3, 1.0
     else:
         dx = _numeric(dx, who)

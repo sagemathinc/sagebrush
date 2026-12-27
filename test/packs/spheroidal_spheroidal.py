@@ -48,6 +48,29 @@ for tag, f in [("text", lambda: s.pro_cv(0, 1, "a")), ("complex", lambda: s.pro_
                ("text c", lambda: s.obl_cv_seq(0, 3, "a"))]:
     show(tag, f)
 
+# (a refused call leaves every array of out= as it was; obl_rad2 has no right digit in SciPy, so it isn't among these)
+def fixed(a):
+    a.flags.writeable = False
+    return a
+
+
+for f, m, n, c, at in [(s.pro_ang1, 0, 1, 1.0, [0.3, 0.4]), (s.obl_ang1, 0, 1, 1.0, [0.3, 0.4]), (s.pro_rad1, 0, 1, 1.0, [1.3, 1.4]), (s.obl_rad1, 0, 1, 1.0, [1.3, 1.4]), (s.pro_rad2, 0, 1, 1.0, [1.3, 1.4])]:
+    for tag, b, more in [("second read-only", fixed(np.array([7.0, 8.0])), {}), ("second of integers", np.array([7, 8]), {}), ("second too long", np.array([7.0, 8.0, 9.0]), {}),
+                         ("second a list", [7.0, 8.0], {}), ("second ...", ..., {}), ("where int", np.array([7.0, 8.0]), {"where": np.array([1, 0])}),
+                         ("where float", np.array([7.0, 8.0]), {"where": np.array([1.0, 0.0])}), ("where 3", np.array([7.0, 8.0]), {"where": np.array([True] * 3)}),
+                         ("where bool", np.array([7.0, 8.0]), {"where": np.array([True, False])})]:
+        a = np.array([42.0, 43.0])
+        show(f.__name__ + " " + tag, lambda: f(m, n, c, at, out=(a, b), **more))
+        print("  left", ["%.9g" % v for v in a], b if b is ... else ["%.9g" % v for v in b])
+for f in (s.pro_cv, s.obl_cv):
+    for w in (np.array([1, 0]), np.int8([1, 0]), [1, 0]):
+        a = np.array([42.0, 43.0])
+        show(f.__name__ + " where", lambda: f(0, 1, [1.0, 2.0], where=w, out=a))
+        print("  left", ["%.9g" % v for v in a])
+show("out=...", lambda: s.pro_ang1(0, 1, 1.0, 0.5, out=...))
+show("out=None", lambda: s.pro_ang1(0, 1, 1.0, 0.5, out=None))
+show("... in its place", lambda: s.pro_ang1(0, 1, 1.0, 0.5, ...))
+
 print("3. not as SciPy")
 show("the ends", lambda: s.pro_ang1([0, 1, 2, 3], [0, 2, 3, 4], 0.0, [1, -1, 1, 1]))
 show("x = 1", lambda: s.pro_rad2(0, 1, 1.0, 1))

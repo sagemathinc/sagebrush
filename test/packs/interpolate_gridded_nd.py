@@ -43,7 +43,7 @@ def make(method, values=V, points=(x, y, z), **k):
 for m in ("linear", "nearest", "slinear", "cubic", "quintic", "pchip", "cubic_legacy"):
     f = make(m)
     show(m, lambda: f(q))
-    show(m + " grid points", lambda: f([[x[3], y[2], z[1]], [x[7], y[0], z[6]]]) - [V[3, 2, 1], V[7, 0, 6]] < 1e-9)
+    show(m + " grid points", lambda: abs(f([[x[3], y[2], z[1]], [x[7], y[0], z[6]]]) - [V[3, 2, 1], V[7, 0, 6]]) < 1e-9)
     show(m + " out of bounds", lambda: f(far))
     show(m + " filled", lambda: make(m, bounds_error=False, fill_value=-1.5)(far[:3]))
     show(m + " nan outside", lambda: make(m, bounds_error=False)(far[:3]))
@@ -57,8 +57,16 @@ for m in ("linear", "nearest", "slinear", "cubic", "quintic", "pchip", "cubic_le
     show(m + " nan data", lambda: RegularGridInterpolator((x, y, z), np.where(V == V[4, 4, 4], np.nan, V), method=m)(q[:1]))
     show(m + " derivative", lambda: f(q, nu=[1, 0, 2]))
     show(m + " two points", lambda: make(m, noise(2, 2), ([0, 1], [0, 1]))([0.3, 0.6]))
-    show(m + " asked for", lambda: make("linear")(q, method=m) - f(q) < 0.1)
+    show(m + " asked for", lambda: abs(make("linear")(q, method=m) - f(q)) < 0.1)
 
+# the caller changes his array of values: a spline keeps its coefficients
+for m in ("slinear", "cubic", "quintic"):
+    at = np.arange(6.0)
+    u = at % 4
+    f = make(m, u, (at,))
+    u[1] = 10
+    show(m + " values changed", lambda: f([[1.0], [1.5], [4.2]]))
+    show(m + " values changed, derivative", lambda: f([[1.0], [1.5], [4.2]], nu=(1,)))
 f = make("linear")
 show("columns", lambda: f((1.5, y[:, None], np.array([3.0, 4.0]))))
 show("one point axis", lambda: make("linear", [[1.0, 2, 4]], ([5], [0, 1, 3]), bounds_error=False, fill_value=None)([[5, 2], [6, 2]]))

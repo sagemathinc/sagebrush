@@ -157,6 +157,8 @@ most 16 min(n, m) (used + neg), or 8 times the least nonzero |C_ij| if that is m
 * `quantile_coupling(x, a, y, b)`: that coupling, as (i, j, mass) with the caller's indices, at most n + m - 1
   entries, in increasing order along the line. It is optimal for every p >= 1.
 * `wasserstein1_cdf`: W_1 as the integral of |F - G| (formula 2.37), divided by M. A second way to the same number.
+* `distance_by_shares(x, a, y, b, energy)`: W_1 or the energy distance of measures whose weights may have different sums; each counts by its
+  shares of its own sum, which are compared by cross multiplication in double-double. So equal measures have distance 0 wherever they lie.
 * `energy_distance` -> `squared` = 2E|X-Y| - E|X-X'| - E|Y-Y'| and `distance` = its square root (the convention of
   SciPy). Computed as 2 * integral of (F - G)^2 for the normalised measures. Proof of the identity: |x - y| is the
   integral over t of [x <= t < y] + [y <= t < x]; expectations give 2(F(1-G) + G(1-F)) - 2F(1-F) - 2G(1-G) = 2(F-G)^2. []

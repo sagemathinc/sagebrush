@@ -26,6 +26,7 @@
 // patchflow (170 kB) comes in the sagebrush-history.js bundle, loaded the
 // first time it is needed: the module is passed in.
 
+import { cycleCuts } from "./parent-cycles";
 import { FORMAT, VERSION, type BoardDoc, type BoardPage, type DocNode } from "./doc";
 
 /** Records as patchflow's immer-db codec keeps them. */
@@ -60,7 +61,7 @@ const TYPES = ["doc", "page", "item", "edge"];
 
 const plain = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 // (equal records: the same JSON, whatever the order of their keys)
-const canon = (x: unknown): string => JSON.stringify(x, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
+export const canon = (x: unknown): string => JSON.stringify(x, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
 
 /** A board as records. */
 export function toRecords(d: BoardDoc): any[] {
@@ -95,23 +96,68 @@ export function toRecords(d: BoardDoc): any[] {
   return plain(out);
 }
 
-/** Records as a board. */
-export function fromRecords(rs: Records): BoardDoc {
+export interface RecordRepair { type: "item"; page: string; id: string; field: "id" | "parent" | "page"; cycle?: true }
+
+/** Records as a board. A history may not have passed through either board merge. */
+export function fromRecords(rs: Records, report: (repair: RecordRepair) => void = r => console.warn("board: repaired item", r)): BoardDoc {
   const byPos = (a: any, b: any) => (a.pos ?? 0) - (b.pos ?? 0);
   const { type: _t, page: _p, id: _i, paged, ...meta } = rs.getOne({ type: "doc" }) ?? {};
   const d: any = { format: FORMAT, version: VERSION, ...plain(meta) };
-  const items = rs.get({ type: "item" }), edges = rs.get({ type: "edge" });
+  const pages = new Map<string, any>();
+  if (paged) for (const p of rs.get({ type: "page" }).slice().sort(byPos)) pages.set(p.page, p);
+  const first = pages.keys().next().value ?? "";
+  const items = new Map<string, any[]>(), edges = rs.get({ type: "edge" });
+  for (const r of rs.get({ type: "item" })) {
+    const pid = pages.has(r.page) ? r.page : first;
+    if (pid !== r.page) report({ type: "item", page: pid, id: r.id, field: "page" });
+    if (!items.has(pid)) items.set(pid, []);
+    items.get(pid)!.push(r);
+  }
   const build = (pid: string) => {
-    const kids = new Map<string, any[]>();
-    for (const r of items) if (r.page === pid) (kids.get(r.parent) ?? kids.set(r.parent, []).get(r.parent)!).push(r);
-    const tree = (parent: string): DocNode[] => (kids.get(parent) ?? []).sort(byPos).map((r) => {
-      const { type: _a, page: _b, parent: _c, pos: _d, ...n } = plain(r);
-      return n.kind === "group" ? { ...n, children: tree(n.id) } : n;
+    const rows = items.get(pid) ?? [];
+    // Normalize ids before resolving any parent. Reserve even the ids we
+    // haven't visited yet. An ambiguous second record gets its own root.
+    const taken = new Set(rows.map(r => r.id)), seen = new Set<string>(), next = new Map<string, number>();
+    type Entry = { node: any; parent: string };
+    const groups = new Map<string, Entry>();
+    const entries = rows.sort(byPos).map(r => {
+      const { type, page, parent, pos, ...node } = plain(r);
+      const duplicate = seen.has(node.id) || !node.id;
+      if (duplicate) {
+        const original = node.id || "item";
+        let i = next.get(original) ?? 2;
+        while (taken.has(original + "-" + i)) i++;
+        node.id = original + "-" + i;
+        next.set(original, i + 1);
+        taken.add(node.id);
+        report({ type: "item", page: pid, id: node.id, field: "id" });
+      }
+      seen.add(node.id);
+      const entry = { node, parent: duplicate ? "" : parent };
+      if (node.kind === "group") {
+        node.children = [];
+        groups.set(node.id, entry);
+      }
+      return entry;
     });
-    return { nodes: tree(""), edges: edges.filter((e) => e.page === pid).sort(byPos).map((e) => { const { type: _a, page: _b, id: _c, pos: _d, ...rest } = plain(e); return rest; }) };
+    // Follow exactly the parent objects we will attach to. On returning to
+    // an item on this path, root one member of the loop and report it.
+    const parentOf = (e: Entry) => groups.get(e.parent);
+    for (const cut of cycleCuts(entries, parentOf, e => JSON.stringify(e.node.id))) {
+      cut.parent = "";
+      report({ type: "item", page: pid, id: cut.node.id, field: "parent", cycle: true });
+    }
+    // Every record is placed once. No recursive expansion by group name.
+    const nodes: DocNode[] = [];
+    for (const e of entries) {
+      const parent = parentOf(e);
+      if (e.parent && !parent) report({ type: "item", page: pid, id: e.node.id, field: "parent" });
+      (parent?.node.children ?? nodes).push(e.node);
+    }
+    return { nodes, edges: edges.filter((e) => e.page === pid).sort(byPos).map((e) => { const { type: _a, page: _b, id: _c, pos: _d, ...rest } = plain(e); return rest; }) };
   };
-  if (paged) {
-    d.pages = rs.get({ type: "page" }).slice().sort(byPos).map((p) => {
+  if (pages.size) {
+    d.pages = [...pages.values()].map((p) => {
       const { type: _a, page: pid, id: _c, pos: _d, anon, ...rest } = plain(p);
       // (an id made for a page without one: marked so; records from before the mark, by its form)
       return { ...((anon ?? /^#\d+#*$/.test(pid)) ? {} : { id: pid }), ...rest, ...build(pid) };

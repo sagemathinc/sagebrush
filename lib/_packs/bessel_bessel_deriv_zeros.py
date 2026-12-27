@@ -34,15 +34,16 @@ def _floats(a):
     return np.ascontiguousarray(a, dtype=np.float64).reshape(-1)
 
 
-def _values(name, kernel, orders, xs, numbers, limits):
-    """the kernel's arrays of values for two arrays of one shape; `limits`: what it takes at most, in words"""
+def _values(name, kernel, orders, xs, numbers, limits, asked=None):
+    """the kernel's arrays of values for two arrays of one shape; `limits`: what it takes at most, in words; `asked`: the
+    two as the caller gave them, for a refusal"""
     if xs.size == 0:
         return [np.empty(0), np.empty(0)]
     flags, *parts = _call(kernel, (_floats(orders), _floats(xs)), numbers)
     why, at = flags.tolist()
     if why:
         at = int(at)
-        shown = "%r, %r" % (orders.reshape(-1)[at].item(), xs.reshape(-1)[at].item())
+        shown = "%r, %r" % tuple(np.broadcast_to(a, xs.shape).reshape(-1)[at].item() for a in asked or (orders, xs))
         raise _refused(name, "at (%s) %s" % (shown, limits if why == 1 else "no digit of the value is certain"))
     return parts
 
@@ -75,17 +76,15 @@ def derivative(name, v, z, n):
         raise TypeError("ufunc 'subtract' did not contain a loop with signature matching types (%r, dtype('int64')) -> None" % order.dtype)
     if n and order.dtype.kind == "O" and order.ndim == 0:
         order.item() - n
-    if order.dtype.kind == "c":
-        raise _unsupported(ufunc)
     if n:
         # (what v - n is: an array's dtype, no longer a Python number's, and no bool)
         v = order.astype(np.int64) if order.dtype.kind == "b" else order
-    loop, arrays = _loop(ufunc, (v, z), True)
+    # (v and z in the loop's types, as the function itself gets them: beside a float32 the order 1.99999999 is 2)
+    asked = order, np.asarray(z)
+    loop, (v, z) = _loop(ufunc, (v, z), True, real=1)
     if loop in "FD":
         raise _refused(name, "a complex argument is not supported in Sagebrush")
-    if loop == "f" and any(type(a) is int for a in (v, z)) and all(b.dtype.kind == "b" for a, b in zip((v, z), arrays) if type(a) is not int):
-        loop = "d"
-    single, (v, z) = loop == "f", arrays
+    single = loop == "f"
     try:
         v, z = np.broadcast_arrays(v, z)
     except ValueError:
@@ -94,7 +93,7 @@ def derivative(name, v, z, n):
         raise _refused(name, "derivatives beyond the %dth are not supported in Sagebrush" % _MAX_DERIVATIVE)
     hankel = name[0] == "h"
     parts = _values(name, "hankel" if hankel else "derivative", v, z, (which, n),
-                    "the order is beyond 2**40 in absolute value, where the digits are lost")
+                    "the order is beyond 2**40 in absolute value, where the digits are lost", asked)
     if hankel:
         out = np.empty(z.size, dtype=np.complex128)
         out.real, out.imag = parts
@@ -124,6 +123,7 @@ def spherical(name, n, z, derivative):
     if n.dtype.kind == "c":
         raise _unsupported("remainder")
     # (a degree is cut to an integer; one that isn't finite has no value)
+    given = n
     if n.dtype.kind == "f":
         n = np.where(np.isfinite(n), np.trunc(n), np.nan)
     elif n.dtype.kind not in "biu":
@@ -139,23 +139,29 @@ def spherical(name, n, z, derivative):
         raise _refused(name, "a complex argument is not supported in Sagebrush")
     # (only k_n has a single precision result: SciPy's others go through a double)
     single = name == "spherical_kn" and z.dtype == np.float32
-    z, n = np.broadcast_arrays(z, n)
+    z, n, given = np.broadcast_arrays(z, n, given)
     kind = _SPHERICAL[name]
     out = _values(name, "spherical", n, z, (kind, bool(derivative)), "the degree is beyond 2**39, where the digits are lost")[0]
     if name in ("spherical_jn", "spherical_yn", "spherical_in"):
-        _scipys_ends(name, n.reshape(-1), z.reshape(-1).astype(np.float64), derivative, out)
+        if given.dtype.kind == "f":
+            # (SciPy has the values for z < 0 by reflection, with the parity of the degree as it was given: one that is
+            # no integer counts as odd, so an even degree it is cut to has the other sign)
+            other = (given % 2 != 0) & (n % 2 == 0) & (z < 0) & ((z != -np.inf) | (name == "spherical_in"))
+            if other.any():
+                out[other.reshape(-1)] *= -1
+        _scipys_ends(name, n.reshape(-1), given.reshape(-1) % 2 != 0, z.reshape(-1).astype(np.float64), derivative, out)
     if single:
         with np.errstate(over="ignore", under="ignore"):
             out = out.astype(np.float32)
     return out.reshape(z.shape)[()]
 
 
-def _scipys_ends(name, n, z, derivative, out):
+def _scipys_ends(name, n, odd, z, derivative, out):
     """SciPy's values at 0 and infinity in `out`: signs of zeros; j_n' and i_n' at 0 also for a degree that has none; y_n' at 0
-    for n >= 1, where the limit from the right is inf"""
+    for n >= 1, where the limit from the right is inf.  odd: whether the degree counts as odd, as it was given"""
     origin, far = z == 0, np.isinf(z)
     if name != "spherical_in" and far.any():
-        negative = (z < 0) & ((n % 2 != 0) ^ (name == "spherical_yn") ^ bool(derivative))
+        negative = (z < 0) & (odd ^ (name == "spherical_yn") ^ bool(derivative))
         out[far & (n >= 0) & (negative ^ (bool(derivative) & (n == 0)))] = -0.0
     if derivative and origin.any():
         if name == "spherical_yn":

@@ -64,10 +64,10 @@ const BAD: f64 = 1e-12;
 
 /// Solves B x = a, or B'x = a, for several a.  Arrays: B by columns (starts, row indices, values) and the right-hand sides, one
 /// after the other.  Numbers: B's order, how many right-hand sides, 1 for B', the most entries of the factors with what is
-/// still to be eliminated.  Result: the solutions, a row for each.
+/// still to be eliminated, 1 to refuse no pivot but an exact 0.  Result: the solutions, a row for each.
 ///
-/// No entry but an exact 0 is refused as a pivot (rank_tol 0), as in SuperLU: a matrix near a singular one is factored, not
-/// studied.  The pack's test of a solution is in one norm, made for bases whose rows are of one size, and it leaves a relative
+/// Without that last number a pivot that can be all rounding ends the call as a singular matrix does.  For then nothing here tells
+/// whether the matrix is singular, and refinement would make a solution for one that is: the caller finds out.  The pack's test of a solution is in one norm, made for bases whose rows are of one size, and it leaves a relative
 /// error of 1e-11 alone; so each solution is refined here until every row holds beside its own terms, or refused.
 pub const SOLVE: Kernel = Kernel {
     name: "basis-lu",
@@ -82,7 +82,7 @@ pub const SOLVE: Kernel = Kernel {
     //   nucleus is gone, L and U twice more, which is less.
     // (the vectors of `error` come when the nucleus is gone)
     need: |x, len| {
-        let (&[m, k, _, e], &[_, z, ..]) = (x, len) else { return Need::default() };
+        let (&[m, k, _, e, _], &[_, z, ..]) = (x, len) else { return Need::default() };
         let results = 8.0 * m * k;
         Need {
             work: results + 136.0 * e + 80.0 * z + 850.0 * m + 65536.0,
@@ -91,15 +91,17 @@ pub const SOLVE: Kernel = Kernel {
         }
     },
     run: |call| {
-        let [m, k, trans, max_entries] = call.numbers()?;
-        let (m, k, trans) = (m as usize, k as usize, trans == 1.0);
+        let [m, k, trans, max_entries, any] = call.numbers()?;
+        let (order, m, k, trans) = (m, m as usize, k as usize, trans == 1.0);
         let wide = |v: Vec<u32>| v.into_iter().map(|i| i as usize).collect::<Vec<usize>>();
         let b = Columns { starts: wide(call.u32s(0)?), rows: wide(call.u32s(1)?), values: call.f64s(2)? };
         let rhs = call.f64s(3)?;
         if m == 0 || rhs.len() != m * k {
             return Err(HOST);
         }
-        let options = Options { rank_tol: 0.0, max_entries: max_entries as usize, ..Options::default() };
+        // (rounding grows with the order: 1e-13 is that of about 450 steps)
+        let rank_tol = if any == 1.0 { 0.0 } else { (order * f64::EPSILON).clamp(Options::default().rank_tol, 1e-10) };
+        let options = Options { rank_tol, max_entries: max_entries as usize, ..Options::default() };
         let checked = ColMatrix::new(m, m, &b.starts, &b.rows, &b.values).map_err(code)?;
         let mut lu = BasisLu::factor(&checked, &(0..m).collect::<Vec<_>>(), options, &stop).map_err(code)?;
         drop(checked);

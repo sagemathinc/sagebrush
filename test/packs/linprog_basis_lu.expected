@@ -56,3 +56,16 @@ not square ValueError matrix must be square (has shape (100, 90))
 b too short ValueError matrix - rhs dimension mismatch ((100, 100) - 90)
 no such order ValueError invalid value for 'ColPerm' parameter
 each equation to 1e-15: True
+rank 63 csc_matrix (64,) 64 ['MatrixRankWarning']
+rank 63 csc_matrix (64, 2) 128 ['MatrixRankWarning']
+path 64 csc_matrix (64,) 64 ['MatrixRankWarning']
+path 64 csc_matrix (64, 2) 128 ['MatrixRankWarning']
+path 64 csr_matrix (64,) 64 ['MatrixRankWarning']
+path 64 csr_matrix (64, 2) 128 ['MatrixRankWarning']
+path 500 csc_matrix (500,) 500 ['MatrixRankWarning']
+path 500 csc_matrix (500, 2) 1000 ['MatrixRankWarning']
+path 500 csr_matrix (500,) 500 ['MatrixRankWarning']
+path 500 csr_matrix (500, 2) 1000 ['MatrixRankWarning']
+near True True
+nearer [1.0, 1.0, 1.0]
+nearer [1.0, 1.0, 1.0]

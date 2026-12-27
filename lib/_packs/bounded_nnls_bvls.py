@@ -40,7 +40,8 @@ def solve(A, b, l=None, u=None, limit=None):
     if isinstance(A, np.ndarray):
         arrays = [np.ascontiguousarray(A.T), None, None]
     else:
-        A = A.tocsc(copy=True)
+        # (as float64 first: 100 + 100 at one place is -56 in int8)
+        A = A.astype(np.float64).tocsc(copy=True)
         A.sum_duplicates()
         arrays = [np.ascontiguousarray(A.data).astype(np.float64), _uint32(A.indptr), _uint32(A.indices)]
     b = np.ascontiguousarray(b)
@@ -146,6 +147,19 @@ def _bounds(bounds, n):
     return lb, ub
 
 
+def _without_bounds(A, b):
+    """NumPy's lstsq.  Its cutoff, relative to the largest singular value, takes a column for a dependent one that is only
+    1e15 times smaller than another: where it cuts, once more with the columns brought to one size."""
+    got = np.linalg.lstsq(A, b, rcond=None)
+    if got[2] == min(A.shape):
+        return got
+    size = np.abs(A).max(axis=0)
+    unit = np.array([2.0 ** -math.frexp(v)[1] if v else 1.0 for v in size.tolist()])
+    scaled = np.linalg.lstsq(A * unit, b, rcond=None)
+    # (with all columns independent there is one solution; else the shortest one is wanted)
+    return (scaled[0] * unit, *scaled[1:3], got[3]) if scaled[2] == A.shape[1] or scaled[2] > got[2] else got
+
+
 def lsq_linear(A, b, bounds, method, tol, lsq_solver, lsmr_tol, max_iter, verbose, lsmr_maxiter):
     from scipy.optimize import OptimizeResult, _unsupported
     from scipy._lsq import CL_scaling_vector
@@ -195,10 +209,10 @@ def lsq_linear(A, b, bounds, method, tol, lsq_solver, lsmr_tol, max_iter, verbos
         if not (np.isfinite(A).all() and np.isfinite(b).all()):
             raise ValueError(_ERRORS[-10])
         # (not SciPy's rcond=-1: that divides by singular values which are only rounding, where columns are dependent)
-        free = np.linalg.lstsq(A, b, rcond=None)
+        free = _without_bounds(A, b)
         x = free[0]
-        if np.all((x >= lb) & (x <= ub)):
-            r = A @ x - b
+        r = A @ x - b
+        if np.all((x >= lb) & (x <= ub)) and (free[2] == min(m, n) or _as_good(A, b, x, r, lb, ub, limit)):
             return _report(OptimizeResult(
                 x=x, fun=r, cost=0.5 * np.dot(r, r), optimality=np.max(np.abs(A.T @ r), initial=0.0),
                 active_mask=np.zeros(n), unbounded_sol=free, nit=0, status=3, message=_MESSAGES[3], success=True), verbose)
@@ -224,6 +238,15 @@ def lsq_linear(A, b, bounds, method, tol, lsq_solver, lsmr_tol, max_iter, verbos
         first = A @ np.clip(0.0, lb, ub) - b  # (where the kernel starts)
         return _report(res, verbose, 0.5 * np.dot(first, first))
     return _report(res, verbose)
+
+
+def _as_good(A, b, x, r, lb, ub, limit):
+    """whether the solver finds no better point than lstsq's x, whose residual is r: in heavy rows columns can look dependent
+    that the light ones tell apart"""
+    s = solve(A, b, lb, ub, limit)
+    if s.status > NEARLY or s.norm > np.linalg.norm(r):
+        return True
+    return not np.any(np.abs(r) - np.abs(s.residual) > 1e-10 * (np.abs(b) + np.abs(A) @ np.abs(x)))
 
 
 def _report(res, verbose, initial=None):
@@ -259,7 +282,7 @@ _FOUND = ("\nMinimum found that satisfies the constraints.\n\nOptimization compl
           "satisfied to within the value of the constraint tolerance.\n\n<stopping criteria details>\n")
 
 
-def lsqlin(nargout, C, d, linear, lb, ub, options):
+def lsqlin(nargout, C, d, linear, lb, ub, x0, options):
     import _matlab as _m
     import _matlab_optim as _o
     err = _m._err
@@ -276,7 +299,7 @@ def lsqlin(nargout, C, d, linear, lb, ub, options):
         if type(v) is _m.Sparse:
             v = _m._B["full"].f(1, v)
         if _m._istext(v) or not _m._isnumlike(v) or _m.class_(v) != "double":
-            raise err("LSQLIN requires the following inputs to be of data type double: '%s'." % what, "optim:lsqlin:NonDoubleInput")
+            raise err("lsqlin: %s must be numeric, of class double." % what)
         M = _o._md(v)
         if np.iscomplexobj(M):
             if np.any(M.imag != 0):
@@ -287,15 +310,17 @@ def lsqlin(nargout, C, d, linear, lb, ub, options):
             raise err("lsqlin: %s must not contain NaN%s." % (what, "" if bound else " or Inf"))
         return M
 
-    def vector(v, n, what, default=None):
+    def vector(v, n, what, default=None, each="row of C"):
         if default is not None and empty(v):
             return np.full(n, default)
-        M = data(v, what, default is not None)
+        if default is not None:
+            return _o._fill_bound(data(v, what, True).T.reshape(-1), n, default, what)
+        M = data(v, what)
         if M.size and min(M.shape) != 1:
             raise err("lsqlin: %s must be a vector." % what)
         v = M.T.reshape(-1)
         if v.size != n:
-            raise err("lsqlin: %s must have %d elements, one for each %s of C." % (what, n, "row" if default is None else "column"))
+            raise err("lsqlin: %s must have %d elements, one for each %s." % (what, n, each))
         return v
 
     A = data(C, "C")
@@ -313,15 +338,17 @@ def lsqlin(nargout, C, d, linear, lb, ub, options):
 
     none = _o._empty
     if np.any(lo > hi) or np.any(lo == np.inf) or np.any(hi == -np.inf):
-        flag, message, changes, off = -2.0, "\nNo feasible solution found.\n\nlsqlin stopped because a lower bound exceeds an upper bound.\n", 0, none()
-        x = norm = residual = first = lower = upper = none()
+        flag, message, changes, off = -2.0, "\nNo feasible point.\n\nA lower bound exceeds its upper bound, or a bound is infinite on the wrong side.\n", 0, none()
+        norm = residual = first = lower = upper = none()
+        # (as the page says: x is x0, resnorm and residual are [])
+        x = none() if empty(x0) else column(vector(x0, n, "x0", each="variable"))
     else:
         r = solve(A, b, lo, hi, limit)
         g, place, changes, off = r.gradient, r.place, r.changes, 0.0
         if r.status <= NEARLY:
             flag, message = 1.0, _FOUND
         elif r.status == LIMIT and limit is not None:
-            flag, message = 0.0, "\nSolver stopped prematurely.\n\nlsqlin stopped because it exceeded the iteration limit.\n"
+            flag, message = 0.0, "\nNot finished.\n\nlsqlin has taken as many iterations as options.MaxIterations allows.\n"
         else:
             flag, message = -8.0, "\n" + _HIDDEN % "lsqlin" + "\n"
         # (C'*(C*x - d) - lower + upper = 0)

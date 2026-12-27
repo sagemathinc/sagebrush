@@ -24,6 +24,11 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
  },
+ "engine/algo-mathieu-wright/tests/values.rs :: balls :: assert_eq!(wright_omega_ball(1.0, 1.0, MAX_PREC_OMEGA + 1, never).unwrap_err(), Error::Precision); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "engine/algo-mathieu-wright/tests/values.rs :: many_bits :: assert!(u.overlaps(&v) && u.rel_accuracy_bits() >= MAX_PREC as i64 - 1); #0": {
   "class": "none",
   "owner": "the packs' kernels",

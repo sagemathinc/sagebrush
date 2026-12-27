@@ -132,3 +132,17 @@ for m in ("krylov", "Broyden1", "anderson"):
     print([(x.category.__name__, str(x.message)) for x in w])
 print(root(square, [1.0]).success, root(square, [1.0], method="lm").success)
 tried("unknown", lambda: root(square, [1.0], method="foo"))
+
+# a float32 start for a function in float64: x is the point that has the residual
+steep = lambda x: np.array([3e6 * float(x[0]) - 1e6])
+for m in ("broyden1", "anderson", "krylov"):
+    s = root(steep, np.array([.5], "f4"), method=m)
+    print("steep", m, s.x.dtype, s.success, bool(abs(steep(s.x)[0]) < 6e-6), bool(abs(s.fun - steep(s.x)).max() < 1e-8))
+# also where the start is taken as it is
+wave = lambda x: 1000 * np.sin(np.pi * x)
+for m in ("krylov", "broyden1", "anderson"):
+    for x0 in (np.array([1.], np.float32), np.array([1., 2.], np.float32), np.array([1.], np.float64), np.array([1])):
+        s = root(wave, x0, method=m)
+        # (SciPy's other two stay in float32 and fail)
+        solved = (s.x.dtype, s.success, bool(abs(s.fun).max() < 6e-6)) if m == "krylov" or x0.dtype != np.float32 else ()
+        print("at the start", m, x0.dtype, bool(np.array_equal(s.fun, wave(s.x))), *solved)

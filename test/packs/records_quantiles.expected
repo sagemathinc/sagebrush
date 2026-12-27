@@ -48,6 +48,10 @@ nanmedian float64 float64 () 0x1.aa6aeb07cd500p-5
 q too large ValueError: Quantiles must be in the range [0, 1]
 q NaN ValueError: Quantiles must be in the range [0, 1]
 percent ValueError: Percentiles must be in the range [0, 100]
+q uint32 inverted_cdf ValueError: kth(=4294967295) out of bounds (20003)
+q uint32 1 inverted_cdf ndarray float64 (1,) 0x1.ffe5cf90dc6c2p+1
+q uint32 closest_observation ValueError: kth(=4294967295) out of bounds (20003)
+q uint32 1 closest_observation ndarray float64 (1,) 0x1.ffe5cf90dc6c2p+1
 no q ndarray float64 (0,)
 no axis AxisError: axis 3 is out of bounds for array of dimension 1
 no kernel list float64 (3,) 0x1.aa0261961e380p-5 -0x1.99374e7400934p+0 0x1.00678b9d8ef49p+2
