@@ -1236,8 +1236,9 @@ it. The count is exact, also where the end is as far past a number as the tolera
 | `ellipsis_range(1.0, Ellipsis, 3, 'x')` | `[1.00000000000000, 2.00000000000000, 3, 'x']` | `[1.00000000000000, 2.00000000000000, 3.00000000000000, 'x']` |
 | `ellipsis_range(QQbar(1/2), Ellipsis, 3)` | `ValueError` | `[1/2, 3/2, 5/2]` |
 | `ellipsis_range(1, Ellipsis, None)` | `[0, 1]` | `TypeError` |
+| `[0*v, v..2*v]` for `v = vector(GF(3), [1, 0])` | `[(0, 0), (1, 0)]` | `[(0, 0), (1, 0), (2, 0)]` |
 
-Pinned by `test/sage-deviations.test.ts`.
+Pinned by `test/sage-deviations.test.ts`; the last row by `sage-tests/test_range_tolerances`.
 
 ## The denominator of a symbolic matrix is least
 
@@ -1268,8 +1269,12 @@ compares random nested entries with fractions over `QQ[x,y]`.
 | `f == h`, with `f = CuspForms(11).0`, `h = Newforms(11)[0]` | `False` | `True` | Sage has `h == f`. They are the same form, and equality is symmetric. |
 | `CuspForms(2, 2)(CuspForms(44, 2).basis()[-1])` | `0` | `ValueError` | The form is not 0. Sage compares only up to the Sturm bound of level 2. Forms of levels M and N are equal when they agree to the Sturm bound of the least common multiple, a level both have. |
 | `CuspForms(1, 12)(CuspForms(11).0)` | the form of weight 12 | `ValueError` | Nonzero forms of different weights are not equal. |
+| `CuspForms(11).sturm_bound(CuspForms(23))` | `NotImplementedError` | `49` | The Sturm bound of level 253, the least common multiple: a form of one space and one of the other that agree to it are equal. It was 5, the larger of the two spaces' own bounds, which does not show that. Different weights, and different characters, are refused. |
+| `CuspForms(11).0 + ModularForms(11).eisenstein_subspace().gen(0)` | `TypeError` | the sum, in `ModularForms(11)` | Both forms are in that space. |
+| `CuspForms(11).q_expansion_basis()[0].prec()`, after `q_expansion_basis(9)` | `9` | `6` | The default precision depends on the space only, not on earlier calls. |
 
-Pinned by `engine/py/test_modular_forms.py`.
+Pinned by `engine/py/test_modular_forms.py`, and the last three by the doctests of `sturm_bound`, `eisenstein_subspace` and
+`q_expansion_basis` in `lib/_sage_modular.py`.
 
 ## The order of factorizations of ideals
 

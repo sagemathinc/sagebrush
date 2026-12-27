@@ -377,6 +377,9 @@ def _scalar_compare(name, self, other):
             other = _np.seq_items(other, False)
             if other is None:  # (its items can't be read: one object, left to its own operator)
                 return NotImplemented
+        elif getattr(t, "__array_ufunc__", None) is not None:
+            # (the comparison's ufunc asks it, NEP 13, as an array's operator does: of the number's 0-d array)
+            return _g[name](asarray(self), other)
         elif _builtins.any(hasattr(t, a) for a in ("__array_ufunc__", "__array_priority__")) or not hasattr(t, "__array__"):
             return NotImplemented
     return _np.compare(name, self, other)
@@ -1336,7 +1339,14 @@ def asarray(a, dtype=None, order=None, *, device=None, copy=None, like=None):
     if dtype is not None:
         t = type(dtype)
         d = _QUICK_DTYPES.get(dtype) if t is type or t is str else None
-        dtype = d if d is not None else _array_dtype(dtype)
+        if d is not None:
+            dtype = d
+        else:
+            dtype = _array_dtype(dtype)
+            if type(dtype) is str and dtype[:1] == ">" and type(a) is ndarray and not copy and _np_dtype(dtype) is a.dtype:
+                # (a byte-swapped dtype named by its string is a new one, equal to the array's, not the same: NumPy
+                # gives a view of the array, whose shape is its own, not the array itself)
+                a = a.view()
         if _matrix_type:
             a = _matrices_in(a, dtype)
     if device is not None or like is not None:
@@ -3019,7 +3029,7 @@ def _wrapped(wrap, result, context=None, scalar=False):
 
 
 def _check_subok(value):
-    if type(value) is not _builtins.bool:
+    if type(value) is not _builtins.bool and value is not _omitted:
         raise TypeError("'subok' must be a boolean")
     return value
 
@@ -4194,10 +4204,14 @@ def _overriders(args):
 def _dispatch(uf, method, inputs, kw, found):
     # (NumPy's order: left to right, an operand skipped where one to its right is an instance of a subclass of its
     # type; each asked by its type's hook, the operand first)
-    for i, x in enumerate(found):
+    # (one that was asked and refused no longer holds back the class it derives from: after it the search begins again)
+    left = list(found)
+    while left:
+        i = 0
+        while _builtins.any(type(y) is not type(left[i]) and isinstance(y, type(left[i])) for y in left[i + 1:]):
+            i += 1
+        x = left.pop(i)
         t = type(x)
-        if _builtins.any(type(y) is not t and isinstance(y, t) for y in found[i + 1:]):
-            continue
         r = getattr(t, "__array_ufunc__")(x, uf, method, *inputs, **kw)
         if r is not NotImplemented:
             return r
@@ -4275,6 +4289,14 @@ def _method_override(uf, method, inputs, given):
     return _dispatch(uf, method, inputs, kwargs, found)
 
 
+def _function_override(uf, inputs, subok):
+    # (a ufunc written here as a function, gcd say: its operands' override, NEP 13; _NOOVR where there is none)
+    if _np._no_override(*inputs):
+        return _NOOVR
+    found = _overriders(inputs)
+    return _dispatch(uf, "__call__", inputs, {} if subok is _omitted else {"subok": subok}, found) if found else _NOOVR
+
+
 def _with_override(impl, overridden):
     # (outer and at keep their own signatures (the Core API's); overridden(self, ...) answers the override first)
     f = overridden
@@ -4343,8 +4365,11 @@ def _default_admit(name, args, dt):
     return ufunc(name, 2)._admit(args, [dt, dt], "same_kind")
 
 
-def float_power(x, y, *, subok=True):
+def float_power(x, y, *, subok=_omitted):
     _check_subok(subok)
+    r = _function_override(float_power, (x, y), subok)
+    if r is not _NOOVR:
+        return r
     return _ufunc_result(float_power, (x, y), _float_power(x, y), subok)
 
 
@@ -4370,8 +4395,11 @@ def _float_power(x, y):
     return r[()] if r.ndim == 0 else r
 
 
-def conjugate(x, *, subok=True):
+def conjugate(x, *, subok=_omitted):
     _check_subok(subok)
+    r = _function_override(conjugate, (x,), subok)
+    if r is not _NOOVR:
+        return r
     return _ufunc_result(conjugate, (x,), _conjugate(x), subok)
 
 
@@ -4545,6 +4573,26 @@ round = around
 round_ = _removed_alias(around, "round_", "np.round")
 
 
+def _clip_complex(x, lo, hi):
+    # (NumPy's complex clip: by the real part, then the imaginary part, plain comparisons, so that of the operands only
+    # x's NaN is passed on whatever the bounds are: np.maximum and np.minimum pass on a bound's too)
+    dt = result_type(x, lo, hi)
+    x, lo, hi = [asarray(v).astype(dt) for v in (x, lo, hi)]
+
+    def pick(v, w, before):
+        keep = isnan(v) | before(v.real, w.real) | ((v.real == w.real) & before(v.imag, w.imag))
+        return _np.where3(asarray(keep), v, w)
+    return asarray(pick(asarray(pick(x, lo, greater)), hi, less))[()]
+
+
+def _array_bound(x):
+    t = type(x)
+    return t not in _NO_HOOK and not isinstance(x, (ndarray, generic, str, bytes)) and (
+        isinstance(x, (list, tuple, range, _builtins.memoryview)) or hasattr(t, "__buffer__")
+        or _builtins.any(c.__module__ == "array" and c.__name__ == "array" for c in t.__mro__)
+        or hasattr(t, "__array__") and not hasattr(t, "__array_ufunc__") and not hasattr(t, "__array_priority__"))
+
+
 def clip(a, a_min=None, a_max=None, out=None, **kw):
     if a_min is None and "min" in kw:
         a_min = kw["min"]
@@ -4571,10 +4619,50 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
         _general_dtype(kw.get("dtype"))
     # (strings refused: NumPy has no clip loop for them, even with no bounds)
     r = _np.numeric(a)
-    # Two-sided float clip keeps the input on equality (including its zero sign).
-    # Real maximum/minimum take the second operand on ties, also for one-sided clip.
-    if a_min is not None and a_max is not None and r.dtype.kind == "f":
+    rk = r.dtype.kind
+    # (a sequence, a buffer or an array-protocol object is its array, with that array's dtype)
+    a_min, a_max = [asarray(x) if _array_bound(x) else x for x in (a_min, a_max)]
+    if rk in "iu" and (_type(a_min) is _builtins.int or _type(a_max) is _builtins.int):
+        # (a Python int at or past the end of the array's own range is no bound, never an error, as NumPy's)
+        bits = 8 * r.dtype.itemsize - (rk == "i")
+        if _type(a_min) is _builtins.int and a_min <= (-(1 << bits) if rk == "i" else 0):
+            a_min = None
+        if _type(a_max) is _builtins.int and a_max >= (1 << bits) - 1:
+            a_max = None
+    dt = None
+    # (the usual rule lets every operand into the type found for them: only another one has to be asked)
+    strict = casting != "same_kind"
+    if kw.get("dtype") is not None or a_min is None and a_max is None or strict and (a_min is None or a_max is None):
+        rest = dict((k, v) for k, v in kw.items() if k not in ("min", "max"))
+        if a_min is None or a_max is None:
+            # (NumPy's clip with one bound is maximum or minimum itself, with none positive, their dtype= and all)
+            if where is not True:
+                rest["where"] = where
+            f, args = (positive, (r,)) if a_min is a_max else (minimum, (r, a_max)) if a_min is None else (maximum, (r, a_min))
+            return _method_result(a, f(*args, out=out, **rest))
+        dt = _dtype_of(kw["dtype"])
+        if dt.kind not in "biufc":
+            raise NotImplementedError("clip with dtype=%s is not supported yet" % dt)
+    elif a_min is not None and a_max is not None and (strict or rk == "c" or not (
+            _type(a_min) is _type(a_max) and (_type(a_min) is _builtins.float and rk in "iuf"
+                                              or _type(a_min) is _builtins.int and rk in "iuf"
+                                              or _type(a_min) is ndarray and r.dtype is a_min.dtype is a_max.dtype))):
+        # (but for bounds that leave the array's type as it is, or make integers float64 each by itself)
+        dt = result_type(r, a_min, a_max)
+    if dt is not None and (strict or dt != r.dtype or kw.get("dtype") is not None) and dt.kind in "biufc":
+        # (one loop for the three operands, dtype='s or their common type's, each cast to it first: a bound isn't
+        # checked against, or rounded to, the type the array and the other bound have between them)
+        try:
+            r, a_min, a_max = [asarray(x).astype(d) for x, d in ufunc("clip", 2)._admit((r, a_min, a_max), dt, casting)]
+        except NotImplementedError:  # (an integer past 2**53, which an array here doesn't hold)
+            if kw.get("dtype") is not None:
+                raise
+    # Two-sided float clip keeps the input on equality (including its zero sign) where each bound is one value; with an
+    # array of bounds the bound's zero is taken, as by the real maximum/minimum's ties below, also for one-sided clip.
+    if a_min is not None and a_max is not None and r.dtype.kind == "f" and getattr(a_min, "size", 1) == 1 == getattr(a_max, "size", 1):
         r = minimum(a_max, maximum(a_min, r))
+    elif dt is not None and dt.kind == "c":
+        r = _clip_complex(r, a_min, a_max)
     else:
         if a_min is not None:
             r = maximum(r, a_min)
@@ -4623,8 +4711,11 @@ def isneginf(x):
     return logical_and(isinf(x), less(x, 0))
 
 
-def heaviside(x1, x2, *, subok=True):
+def heaviside(x1, x2, *, subok=_omitted):
     _check_subok(subok)
+    r = _function_override(heaviside, (x1, x2), subok)
+    if r is not _NOOVR:
+        return r
     return _ufunc_result(heaviside, (x1, x2), _heaviside(x1, x2), subok)
 
 
@@ -4719,13 +4810,19 @@ def _gcd_lcm(name, f, a, b):
     return out.reshape(shape) if shape else out[0]
 
 
-def gcd(a, b, *, subok=True):
+def gcd(a, b, *, subok=_omitted):
     _check_subok(subok)
+    r = _function_override(gcd, (a, b), subok)
+    if r is not _NOOVR:
+        return r
     return _ufunc_result(gcd, (a, b), _gcd_lcm("gcd", _math.gcd, a, b), subok)
 
 
-def lcm(a, b, *, subok=True):
+def lcm(a, b, *, subok=_omitted):
     _check_subok(subok)
+    r = _function_override(lcm, (a, b), subok)
+    if r is not _NOOVR:
+        return r
     return _ufunc_result(lcm, (a, b), _gcd_lcm("lcm", _math.lcm, a, b), subok)
 
 
@@ -4885,6 +4982,19 @@ def _unsafe_mask(ndim, name):
                     % ("scalar" if ndim == 0 else "array data", name))
 
 
+def _bool_array(v, method):
+    # (v's __array__ asked for bool: what it gives must be an array)
+    try:
+        r = method(_np_dtype("bool"))
+    except NotImplementedError:  # (a pandas Index here takes no dtype)
+        if type(v).__module__.partition(".")[0] != "pandas":
+            raise
+        return asarray(v).astype(bool_)
+    if not isinstance(r, ndarray):
+        raise ValueError("object __array__ method not producing an array")
+    return r
+
+
 def _where_mask(a, where, axis):
     # (a reduction's where=: a bool mask. An array is converted by the safe rule (an int or float one refused, a 0-d one
     # as a scalar in NumPy's words), anything else by its truth values, below. Then the reduction's axes are checked,
@@ -4893,14 +5003,7 @@ def _where_mask(a, where, axis):
     if m is not _NO_ARRAY_METHOD:
         # (an array-protocol object is its array, as NumPy's: its __array__ asked for bool positionally, the result
         # then converted by the safe rule below, not the object's own truth value, #3941)
-        try:
-            where = m(_np_dtype("bool"))
-        except NotImplementedError:  # (a pandas Index here takes no dtype)
-            if type(where).__module__.partition(".")[0] != "pandas":
-                raise
-            where = asarray(where).astype(bool_)
-        if not isinstance(where, ndarray):
-            raise ValueError("object __array__ method not producing an array")
+        where = _bool_array(where, m)
     if isinstance(where, (_builtins.bytearray, _builtins.memoryview)) or (
             not isinstance(where, (ndarray, generic, bytes, str, type)) and hasattr(type(where), "__buffer__")):
         # Reject unsafe buffers from their format, before reading their contents.
@@ -4945,7 +5048,9 @@ def _where_mask(a, where, axis):
                     return memoryview(v).tolist()
                 if _where_array_method(v) is not _NO_ARRAY_METHOD:
                     # (an array-protocol object, a flat iterator; one that is a single value by its own truth)
-                    a = asarray(v)
+                    # (asked for bool, as NumPy asks every array-protocol object in the nested data)
+                    a = _where_array_method(v)
+                    a = asarray(v) if a is _NO_ARRAY_METHOD or top else _bool_array(v, a)
                     return truth(a) if a.ndim or top else _builtins.bool(v)
                 # (a polynomial has a length here, but is one value)
                 if isinstance(v, dict) or kind.__name__ == "mappingproxy" or (
@@ -5367,10 +5472,12 @@ def _divided_quietly(r, n):
 def _divided(r, n):
     # (NumPy's true_divide(r, n, out=r, casting='unsafe'), or r.dtype.type(r / n) for a scalar: the quotient in the
     # loop both resolve to (a float32 sum by an intp count in float64), converted back to r's dtype)
+    # (complex64 by an int count: divided in complex128, as by NumPy's intp. Its own loop multiplies by a rounded
+    # reciprocal, and 5/3 would be 1.6666667)
     if isinstance(r, ndarray):
         if _fp_watch and r.dtype.kind in "fc":
             return true_divide(r, asarray(n), out=r, casting="unsafe")
-        r[...] = r / n
+        r[...] = r / (intp(n) if type(n) is int and r.dtype.char == "F" else n)
         return r
     if _fp_watch and type(r) in (float32, complex64):
         # (NumPy divides in double precision, then casts: the errors are the cast's)
@@ -5384,7 +5491,7 @@ def _divided(r, n):
         # divisor (an array of counts, a ddof-derived number) takes the general path)
         return float64(float.__truediv__(r, n))
     # (converted as an array cast converts: a NaN quotient (an empty slice's) into an integer dtype is NumPy's value)
-    q = r / n
+    q = r / (intp(n) if type(r) is complex64 and type(n) is int else n)
     # Keep the division above for its warnings and errstate. A zero sum over
     # zero elements produces a negative quiet NaN in NumPy's float64 loop.
     # JS can lose the sign when the quotient passes through an array.
@@ -7880,6 +7987,15 @@ def _pad_constants(values, ndim, dt):
         for i, v in enumerate(items):
             x.flat[i] = v if to is None else to(v)
     few = x.ndim < 3 and (x.size == 1 or x.size == 2 and x.shape != (2, 1))
+    if ndim and few and kind is None and x.dtype.kind in "iuf":
+        # (NumPy scalars of the constants' own dtype: into an unsigned dtype an integer wraps, -1 to 255 in a uint8
+        # array; into a signed one a value goes by its Python int, so one that doesn't fit, a NaN too, is an error)
+        pair = [x.flat[0], x.flat[x.size - 1]]
+        if dt.kind == "u" and x.dtype.kind != "f":
+            x = asarray([_scalar_cast(v, dt) for v in pair], dt)
+            return [[x[0], x[1]]] * ndim
+        if dt.kind == "i" and x.dtype.kind == "f":
+            return [[_builtins.int(v) for v in pair]] * ndim
     if few and (dt.kind == "O" or kind is not None):
         pair = [x.flat[0], x.flat[x.size - 1]]
         if kind is not None and dt.kind == "O" and kind.kind != "O":
@@ -7942,11 +8058,14 @@ def pad(array, pad_width, mode="constant", constant_values=0):
                 parts.append(_pad_fill(s, constants[ax][1], a.dtype))
         elif mode == "edge":
             n = res.shape[ax]
+            if not n and (lo or hi):
+                raise ValueError("can't extend empty axis %d using modes other than 'constant' or 'empty'" % ax)
             parts = [take(res, [0] * lo, ax), res, take(res, [n - 1] * hi, ax)]
         else:
             raise NotImplementedError("pad mode %r" % mode)
         res = _of_dtype(concatenate(parts, axis=ax), a.dtype)
-    return res
+    # (a new array always, a 0-d operand's too, which has no axis to pad)
+    return res if res is not a else a.copy()
 
 
 # ------------------------------------------------------------------ searching and sorting
@@ -8114,6 +8233,17 @@ def _check_search_depth(a):
         raise ValueError("object of too small depth for desired array" if a.ndim == 0 else "object too deep for desired array")
 
 
+def _search_left(side):
+    # ("left" or "right", as bytes too; anything else is an error, never taken for "right")
+    if isinstance(side, (str, bytes)):
+        if side in ("left", b"left"):
+            return True
+        if side in ("right", b"right"):
+            return False
+        raise ValueError("search side must be 'left' or 'right' (got %r)" % (side,))
+    raise TypeError("search side must be str, not %s" % type(side).__name__)
+
+
 def searchsorted(a, v, side="left", sorter=None):
     return _method_result(a, _searchsorted(a, v, side, sorter))
 
@@ -8121,8 +8251,13 @@ def searchsorted(a, v, side="left", sorter=None):
 def _searchsorted(a, v, side, sorter):
     a = asarray(a)
     _check_search_depth(a)
-    vv = asarray(v)
-    left = side == "left"
+    if a.dtype.kind == "U" and isinstance(v, (list, tuple)):
+        # (each item's own text, never that of a common number type: 1 beside 2.0 is "1", not "1.0")
+        vv = asarray(v)
+        vv = vv if vv.dtype.kind in "UO" else array(v, str)
+    else:
+        vv = asarray(v)
+    left = _search_left(side)
     if sorter is None:
         r = _np.searchsorted_real(a, vv, left)
         if r is not None:
@@ -8138,7 +8273,12 @@ def _searchsorted(a, v, side, sorter):
     n = len(a)
     at = a.__getitem__
     if sorter is not None:
-        order = asarray(sorter).tolist()
+        order = asarray(sorter)
+        if order.dtype.kind not in "iu":
+            raise TypeError("sorter must only contain integers")
+        if order.ndim != 1:
+            raise TypeError("could not parse sorter argument")
+        order = order.tolist()
         if len(order) != n:
             raise ValueError("sorter.size must equal a.size")
 
@@ -8924,16 +9064,28 @@ def interp(x, xp, fp, left=None, right=None, period=None):
     return r if r.ndim else r[()]
 
 
+def _one_axis(x):
+    # (an operand of convolve or correlate: one of more axes is refused, never flattened; a 0-d one is one element to
+    # convolve, and refused by correlate)
+    x = asarray(x)
+    if x.ndim > 1:
+        raise ValueError("object too deep for desired array")
+    return x
+
+
 def convolve(a, v, mode="full"):
     return _convolve(a, v, mode, False)
 
 
 def correlate(a, v, mode="valid"):
-    return _convolve(a, asarray(v)[::-1].conj(), mode, True)
+    a, v = _one_axis(a), _one_axis(v)
+    if not a.ndim or not v.ndim:
+        raise ValueError("object of too small depth for desired array")
+    return _convolve(a, v[::-1].conj(), mode, True)
 
 
 def _convolve(a, v, mode, correlation):
-    a, v = asarray(a).ravel(), asarray(v).ravel()
+    a, v = _one_axis(a).ravel(), _one_axis(v).ravel()
     if a.size == 0:
         raise ValueError("first array argument cannot be empty" if correlation else "a cannot be empty")
     if v.size == 0:
@@ -9239,6 +9391,20 @@ def dot(a, b, out=None):
     return _out(r if r.ndim else r[()], out)
 
 
+def _matmul_loop(a, b, out, casting="same_kind", dtype=None):
+    # (matmul's casting= and dtype=: the operands cast to the loop's dtype, dtype or their common one, under the rule)
+    if casting not in _CASTINGS:
+        raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
+    _general_dtype(dtype)
+    dt = result_type(a, b) if dtype is None else _dtype_of(dtype)
+    if dt.kind not in "biufc" or casting != "same_kind" and out is not None and out is not Ellipsis:
+        raise NotImplementedError("matmul with this casting=, dtype= or out= is not supported yet")
+    for i, x in enumerate((a, b)):
+        if not _can_cast_rule(x.dtype, dt, casting):
+            raise _UFuncTypeError("Cannot cast ufunc 'matmul' input %d from %r to %r with casting rule '%s'" % (i, x.dtype, dt, casting))
+    return a.astype(dt), b.astype(dt)
+
+
 def matmul(*args, out=_NoValue, **kw):
     # (a ufunc's call, as NumPy's: the operands positional only, counted first, out= the third positional too)
     if len(args) not in (2, 3):
@@ -9250,6 +9416,7 @@ def matmul(*args, out=_NoValue, **kw):
             _np._fp_products("matmul", args[0], args[1])
         return r if type(r) is not ndarray or r.ndim else _ufunc_result(matmul, args, r)
     subok, axes = kw.pop("subok", _omitted), kw.pop("axes", _omitted)
+    given = dict((k, kw.pop(k)) for k in ("casting", "dtype") if k in kw)
     if kw:
         raise TypeError("matmul() got an unexpected keyword argument '%s'" % next(iter(kw)))
     if len(args) == 3:
@@ -9280,9 +9447,12 @@ def matmul(*args, out=_NoValue, **kw):
                     options["subok"] = subok
                 if axes is not _omitted:
                     options["axes"] = axes
+                options.update(given)
                 return _dispatch(matmul, "__call__", (x, y), options, found)
     subok = True if subok is _omitted else _check_subok(subok)
     a, b = (x, y) if type(x) is ndarray and type(y) is ndarray else (asarray(x), asarray(y))
+    if given:
+        a, b = _matmul_loop(a, b, out, **given)
     if axes is not _omitted:
         return _matmul_axes(a, b, axes, out, args[:2], subok)
     if out is not Ellipsis and _ufunc_out(out) is not None:
@@ -11501,13 +11671,17 @@ class poly1d:
     """A one-dimensional polynomial, highest power first."""
 
     def __init__(self, c_or_r, r=False, variable=None):
-        given = c_or_r.coeffs if isinstance(c_or_r, poly1d) else c_or_r
-        c = atleast_1d(poly(given) if r else given)
+        if isinstance(c_or_r, poly1d):
+            # (a polynomial is itself, whatever r says: its coefficients are never taken for roots)
+            self.coeffs = c_or_r.coeffs
+            self.variable = variable or c_or_r.variable
+            return
+        c = atleast_1d(poly(c_or_r) if r else c_or_r)
         if c.ndim > 1:
             raise ValueError("Polynomial must be 1d only.")
         nz = flatnonzero(c)
         self.coeffs = c[int(nz[0]):] if len(nz) else array([0], dtype=c.dtype)
-        self.variable = variable or getattr(c_or_r, "variable", "x")
+        self.variable = variable or "x"
 
     @property
     def order(self):
@@ -11624,9 +11798,18 @@ class poly1d:
         return isinstance(o, poly1d) and array_equal(self.coeffs, o.coeffs)
 
     def __truediv__(self, o):
-        if not isinstance(o, poly1d) and asarray(o).ndim == 0:
+        # (a number, not a 0-d array: that is a polynomial, with a quotient and a remainder, as NumPy's isscalar has it)
+        if isscalar(o):
             return poly1d(self.coeffs / o)
         q, r = polydiv(self.coeffs, self._other(o))
+        return poly1d(q), poly1d(r)
+
+    def __rtruediv__(self, o):
+        if isscalar(o):
+            r = o / self.coeffs
+            # (a NumPy number divides the coefficients as its array does, and gives an array)
+            return r if isinstance(o, generic) else poly1d(r)
+        q, r = polydiv(self._other(o), self.coeffs)
         return poly1d(q), poly1d(r)
 
     def deriv(self, m=1):
@@ -11679,7 +11862,17 @@ for _n in ("angle", "argsort", "array_split", "cumprod", "cumsum", "cumulative_p
            "repeat", "reshape", "roll", "rot90", "sort", "spacing", "split", "squeeze", "swapaxes", "take_along_axis",
            "tile", "transpose", "vsplit", "zeros_like"):
     globals()[_n] = _keeps_matrix(globals()[_n], first=True)
-for _n in ("column_stack", "concatenate", "dstack", "hstack", "stack", "vstack"):
+
+def _stack_matrices(r, args, kw):
+    # (a matrix has two dimensions always, so stacking has no axis to make: only matrices of one row (arrays of that
+    # shape among them), one under another, give a matrix. NumPy raises, or, for another axis, may leave part of the result unset)
+    if r.ndim != 3 or r.shape[1] != 1 or _normalize_axis_index(_argument(args, kw, 1, "axis", 0), 3):
+        raise ValueError("shape too large to be a matrix.")
+    return _as_matrix(r)
+
+
+stack = _keeps_matrix(stack, _stack_matrices, nested="rows")
+for _n in ("column_stack", "concatenate", "dstack", "hstack", "vstack"):
     globals()[_n] = _keeps_matrix(globals()[_n], nested="rows")
 concat, conj = concatenate, conjugate
 for _n in ("average", "median", "nanargmax", "nanargmin", "nanmax", "nanmean", "nanmedian", "nanmin", "nanprod",
