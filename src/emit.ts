@@ -105,6 +105,8 @@ const MODULE_SITES = 4096;
 export interface Compiled {
   code: string;
   lineMap: number[];
+  /** The __future__ features it is compiled with (src/frontend.ts; none for the library's). */
+  future?: number;
   /** Its functions know their script ($src). */
   stamped?: boolean;
 }
@@ -117,6 +119,8 @@ export class Emitter {
   private moduleSites = 0;
   // (whether a class body reads a global through $M)
   private usesM = false;
+  // (the __future__ features the code is compiled with, its functions' co_flags too)
+  private future = 0;
   private counter = 0;
   private cells = 0;
 
@@ -949,7 +953,7 @@ export class Emitter {
       if (lone) steps.push(`${pt} = R.starArgs(${pt}, ${builtin})`);
       steps.push(`R.kwDone(${nt})`);
       const callerLocals = scope.kind === "module" ? "null" : `() => ${localsExpr()}`;
-      return `(${steps.join(", ")}, R.introCall(${q(f.id)}, ${pt}, ${nt}, ${vt}, [], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${e.future ? ", true" : ""}))`;
+      return `(${steps.join(", ")}, R.introCall(${q(f.id)}, ${pt}, ${nt}, ${vt}, [], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${e.future ? `, ${e.future}` : ""}))`;
     }
     if (n < 1 || n > 3) return null;
     const slots: (A.Expr | undefined)[] = [...e.args];
@@ -972,7 +976,7 @@ export class Emitter {
     const callerLocals = scope.kind === "module" ? "null" : slots[1] === undefined && slots[2] === undefined ? localsExpr() : `() => ${localsExpr()}`;
     const fn = f.id === "eval" ? "R.evalIn" : "R.execIn";
     // (a function's exec and eval run in its globals, $G)
-    return `(${pre}${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${args[3] !== undefined ? `, ${args[3]}` : e.future && fn === "R.execIn" ? ", undefined" : ""}${e.future ? ", true" : ""}))`;
+    return `(${pre}${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${args[3] !== undefined ? `, ${args[3]}` : e.future && fn === "R.execIn" ? ", undefined" : ""}${e.future ? `, ${e.future}` : ""}))`;
   }
 
   // `tuple(x for ...)`, `sum(...)`, `any(...)` etc. on the builtin: run the
@@ -1192,8 +1196,9 @@ export class Emitter {
     this.fn = saved;
     // (its class cell, as a def's: sys._sagebrush_class_cell)
     const cell = usesClass ? this.classCellOf(scope) : null;
-    if (cell !== null) return `withClassCell(${this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig)}, ${cell})`;
-    return this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig);
+    const code = this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig);
+    const f = this.future ? `R.withCoFlags(${code}, ${this.future})` : code;
+    return cell !== null ? `withClassCell(${f}, ${cell})` : f;
   }
   lambdaCode(star: string, self: string, ps: string, pro: string[], decls: string[], live: boolean, body: string, scope: Scope, defaults: string, kwdefaults: string, sig: string): string {
     return `defn(function${star} ${self}(${ps}) { ${pro.join(" ")} ${decls.length ? `let ${decls.join(", ")}; ` : ""}${live ? `const $live = R.frameEnter(); try { return ${body}; } finally { R.frameLeave($live); }` : `return ${body};`} }, "<lambda>", ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, null, $g)`;
@@ -1574,6 +1579,7 @@ export class Emitter {
     if (hot) this.w("} finally { if ($t === true) $h.leave(); }");
     this.w(`}${scope.isAsync ? ")" : ""}, ${q(st.name)}, ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, ${doc}, $g);`);
     this.w(`${f}.$line = ${st.line};`);
+    if (this.future) this.w(`${f}.$coFlags |= ${this.future};`);
     if (this.stamped && scope.qualname === st.name) this.w(`${f}.$src = $S;`);
     if (hot) this.w(`R.hot(${f});`);
     // (the class cell its body, or a function in it, reads for __class__ or super(): CPython's free __class__, which
@@ -1769,13 +1775,16 @@ export class Emitter {
 
   // ------------------------------------------------------------ module
 
-  module(body: A.Stmt[], evalMode = false): Compiled {
+  module(body: A.Stmt[], evalMode = false, future = 0, doc?: string): Compiled {
+    this.future = future;
     this.fn = new Fn(this.top, null, "$module$$", null);
     if (evalMode) {
       if (body.length !== 1 || body[0].k !== "Expr") this.fail("invalid syntax", body[0]?.line ?? 1);
       this.line = body[0].line;
       this.w(`return ${this.ex((body[0] as Extract<A.Stmt, { k: "Expr" }>).value)};`);
     } else {
+      // (its docstring first; a library module's is not in its code: src/compile.ts stripDocstrings, lib/_pyjs_doctest.py)
+      if (doc !== undefined && !this.library) this.w(`$g.__doc__ = ${q(cleanDoc(doc))};`);
       // (a module's annotated names, as CPython 3.14's: its __annotate__
       // first, and __conditional_annotations__, the indexes of those
       // executed, read when __annotate__ is called)
@@ -1819,7 +1828,7 @@ export class Emitter {
     }
     out.push("})");
     lineMap.push(0);
-    return { code: out.join("\n"), lineMap, stamped: this.stamped };
+    return { code: out.join("\n"), lineMap, stamped: this.stamped, future };
   }
 
 }

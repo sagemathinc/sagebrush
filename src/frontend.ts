@@ -35,11 +35,12 @@ const CMP: Record<string, string> = {
 
 /** CPython's own AST of `source` (pyparse's tree, as ast.parse gives it, no Sage syntax), or its PySyntaxError.
  *  `warn` is told the parser's SyntaxWarnings; intMaxStrDigits: sys.get_int_max_str_digits(), the limit on a
- *  decimal int literal's digits; featureVersion: ast.parse's feature_version, the 3.x whose newer syntax is refused. */
+ *  decimal int literal's digits; featureVersion: ast.parse's feature_version, the 3.x whose newer syntax is refused;
+ *  barry and noImpliedDedent: compile()'s flags (../pyparse). */
 export function rawTree(source: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", warn?: (w: ParseWarning) => void,
-                        intMaxStrDigits = 0, featureVersion?: number): any {
+                        intMaxStrDigits = 0, featureVersion?: number, barry = false, noImpliedDedent = false): any {
   try {
-    return pyparse(source, mode, { warn, intMaxStrDigits, featureVersion });
+    return pyparse(source, mode, { warn, intMaxStrDigits, featureVersion, barry, noImpliedDedent });
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;
@@ -58,15 +59,21 @@ export function rawTree(source: string, filename: string, mode: "exec" | "eval" 
 /** opts.sage: Sage syntax (`^` is `**`, `^^` is xor, int/int is a Rational). */
 /** opts.transform: changes pyparse's tree (CPython's AST) before it is lowered (the reactive notebook's renaming of a cell's `_` names). */
 /** opts.warn: told the parser's SyntaxWarnings (an invalid escape sequence in a literal), as they are found. */
-/** opts.future: `from __future__ import annotations` holds from the start (compile()'s flag, or its caller's code). */
+/** The __future__ features an import still turns on, by their CO_ flags (Include/cpython/code.h): the others are how
+ *  Python 3.14 compiles anyway. */
+const FUTURE: Record<string, number> = { barry_as_FLUFL: 0x400000, annotations: 0x1000000 };
+export const CO_FUTURE_BARRY_AS_BDFL = FUTURE.barry_as_FLUFL, CO_FUTURE_ANNOTATIONS = FUTURE.annotations;
+
+/** opts.future: the __future__ features that hold from the start (compile()'s flags, or its caller's code's). */
+/** opts.topAwait: compile()'s PyCF_ALLOW_TOP_LEVEL_AWAIT, refused as not supported where the code needs it. */
 /** opts.optimize: compile()'s: at 1 an assert statement never runs and __debug__ is False, at 2 the docstrings go too. */
-export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: boolean; optimize?: number } = {}): A.Module {
+export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: number; optimize?: number; topAwait?: boolean } = {}): A.Module {
   if (opts.sage) source = preparse(source);
   // (a file's byte order mark is no part of its first line)
   const lines = (source.charCodeAt(0) === 0xfeff ? source.slice(1) : source).split("\n");
   let tree: any;
   try {
-    tree = pyparse(source, mode, { sage: opts.sage, warn: opts.warn, interactive: opts.interactive });
+    tree = pyparse(source, mode, { sage: opts.sage, warn: opts.warn, interactive: opts.interactive, barry: ((opts.future ?? 0) & CO_FUTURE_BARRY_AS_BDFL) !== 0 });
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;
@@ -76,9 +83,13 @@ export function parse(source: string, filename: string, mode: "exec" | "eval" | 
   }
   opts.transform?.(tree);
   const c = new Convert(filename, lines, !!opts.sage, opts.optimize);
-  c.futureAnnotations = !!opts.future;
-  if (mode === "eval") return { body: [{ k: "Expr", line: tree.body.lineno, value: c.expr(tree.body) }], lines };
-  return { body: c.stmts(tree.body), lines };
+  c.future = opts.future ?? 0;
+  c.topAwait = !!opts.topAwait;
+  if (mode === "eval") return { body: [{ k: "Expr", line: tree.body.lineno, value: c.expr(tree.body) }], lines, future: c.future };
+  // (single mode has no docstring: a string first is an expression to display)
+  const doc = !opts.interactive && c.docstring(tree) ? tree.body[0].value.value : undefined;
+  const body = opts.interactive ? c.stmts(tree.body) : c.body(tree);
+  return { body, lines, future: c.future, ...(doc === undefined || (opts.optimize ?? -1) >= 2 ? {} : { doc }) };
 }
 
 // Sage's preparser: src/sagepre.ts
@@ -222,7 +233,10 @@ class Convert {
 
   // `from __future__ import annotations`: an annotation is then the str of
   // its source, as CPython's ast_unparse writes it, never evaluated
-  futureAnnotations = false;
+  future = 0;
+  get futureAnnotations(): boolean {
+    return (this.future & CO_FUTURE_ANNOTATIONS) !== 0;
+  }
   annot(n: any): A.Expr {
     if (!this.futureAnnotations) return this.expr(n);
     this.checkStringized(n, strScope("annot", null));
@@ -302,14 +316,23 @@ class Convert {
   // Whether the innermost function is an `async def` (await, async for and
   // async with are only allowed there), and a counter for desugaring temps.
   private inAsync = false;
+  // (whether an await where the code is would be the module's own, which compile()'s PyCF_ALLOW_TOP_LEVEL_AWAIT allows)
+  topAwait = false;
+  private noAwait(n: any, what: string): never {
+    const l = n.lineno;
+    if (this.topAwait) throw new PySyntaxError("compile()'s PyCF_ALLOW_TOP_LEVEL_AWAIT is not supported yet for code that awaits at its top level", this.filename, l, "", 1, undefined, undefined, "NotImplementedError");
+    throw new PySyntaxError(`${what} outside async function`, this.filename, l, this.lines[l - 1] ?? "", (n.col_offset ?? 0) + 1);
+  }
   private tmp = 0;
   asyncFn<R>(isAsync: boolean, f: () => R): R {
-    const saved = this.inAsync;
+    const saved = this.inAsync, top = this.topAwait;
     this.inAsync = isAsync;
+    this.topAwait = false;
     try {
       return f();
     } finally {
       this.inAsync = saved;
+      this.topAwait = top;
     }
   }
   name(id: string, line: number): A.Expr {
@@ -335,7 +358,7 @@ class Convert {
   //   if $done: orelse
   asyncFor(s: any): A.Stmt {
     const line = s.lineno;
-    if (!this.inAsync) throw new PySyntaxError("'async for' outside async function", this.filename, line, this.lines[line - 1] ?? "", (s.col_offset ?? 0) + 1);
+    if (!this.inAsync) this.noAwait(s, "'async for'");
     const n = this.tmp++;
     const ai = `$ai${n}`, done = `$done${n}`, v = `$v${n}`;
     const T = (b: boolean): A.Expr => ({ k: "Const", line, value: { t: "bool", v: b } });
@@ -370,7 +393,7 @@ class Convert {
   //     if $ok: await $x(None, None, None)
   asyncWith(s: any, items: any[]): A.Stmt[] {
     const line = s.lineno;
-    if (!this.inAsync) throw new PySyntaxError("'async with' outside async function", this.filename, line, this.lines[line - 1] ?? "", (s.col_offset ?? 0) + 1);
+    if (!this.inAsync) this.noAwait(s, "'async with'");
     const [item, ...rest] = items;
     const n = this.tmp++;
     const m = `$m${n}`, x = `$x${n}`, ok = `$ok${n}`, e = `$e${n}`;
@@ -414,12 +437,14 @@ class Convert {
     return `_${this.klass}${name}`;
   }
   withClass<R>(name: string | null, f: () => R): R {
-    const saved = this.klass;
+    const saved = this.klass, top = this.topAwait;
+    if (name !== null) this.topAwait = false;
     this.klass = name === null ? null : name.replace(/^_+/, "") || null;
     try {
       return f();
     } finally {
       this.klass = saved;
+      this.topAwait = top;
     }
   }
 
@@ -432,7 +457,7 @@ class Convert {
     return out;
   }
 
-  // (a function's or class's statements: at optimize 2 the docstring is a pass, so that no later string literal
+  // (a module's, function's or class's statements: at optimize 2 the docstring is a pass, so that no later string literal
   // becomes it, as CPython's ast_preprocess.c has it)
   body(s: any): A.Stmt[] {
     if (this.optimize < 2 || !this.docstring(s)) return this.stmts(s.body);
@@ -440,7 +465,7 @@ class Convert {
   }
   docstring(s: any): boolean {
     const first = s.body[0];
-    return first._type === "Expr" && first.value._type === "Constant" && typeof first.value.value === "string";
+    return first?._type === "Expr" && first.value._type === "Constant" && typeof first.value.value === "string";
   }
 
   stmt(s: any): A.Stmt | null {
@@ -481,10 +506,10 @@ class Convert {
       case "Import":
         return { k: "Import", line, names: s.names.map((a: any) => ({ name: a.name, asname: a.asname ? this.m(a.asname) : this.m(a.name) !== a.name ? this.m(a.name) : null })) };
       case "ImportFrom":
-        // (a future import changes the compiler: annotations is honoured,
-        // as strings; the others are Python 3's behaviour already)
+        // (a future import changes the compiler: annotations is honoured, as strings, and barry_as_FLUFL, by the
+        // parser; the others are Python 3's behaviour already)
         if (s.module === "__future__") {
-          if (s.names.some((a: any) => a.name === "annotations")) this.futureAnnotations = true;
+          for (const a of s.names) this.future |= Object.hasOwn(FUTURE, a.name) ? FUTURE[a.name] : 0;
           return null;
         }
         return { k: "ImportFrom", line, module: s.module ?? "", level: s.level ?? 0, names: s.names.map((a: any) => ({ name: a.name, asname: a.asname ? this.m(a.asname) : this.m(a.name) !== a.name ? this.m(a.name) : null })) };
@@ -823,14 +848,15 @@ class Convert {
   }
 
   // (code compiled by a call of compile, exec or eval inherits its caller's `from __future__ import annotations`, as
-  // CPython's PyEval_MergeCompilerFlags: only the compiler knows which code calls)
+  // CPython's PyEval_MergeCompilerFlags. A call by another name, or by a builtin such as map, finds its caller on the
+  // stack, src/runtime/index.ts callerFuture; so does every call with barry_as_FLUFL's flag to pass on too)
   inheriting(c: Extract<A.Expr, { k: "Call" }>): A.Expr {
-    if (!this.futureAnnotations) return c;
+    if (!this.futureAnnotations || (this.future & CO_FUTURE_BARRY_AS_BDFL) !== 0) return c;
     // (builtins.compile and the like: the builtins found by an attribute's name, any other function left as it is)
     if (c.func.k === "Attribute" && ["compile", "exec", "eval"].includes(c.func.attr)) return { ...c, func: this.intrinsic("future_compile", [c.func], c.line) };
     if (c.func.k !== "Name") return c;
     if (c.func.id === "compile") return { ...c, func: this.intrinsic("future_compile", [c.func], c.line) };
-    return c.func.id === "exec" || c.func.id === "eval" ? { ...c, future: true } : c;
+    return c.func.id === "exec" || c.func.id === "eval" ? { ...c, future: CO_FUTURE_ANNOTATIONS } : c;
   }
 
   expr(e: any): A.Expr {
@@ -888,7 +914,7 @@ class Convert {
       case "Lambda":
         return { k: "Lambda", line, args: this.params(e.args), body: this.asyncFn(false, () => this.expr(e.body)) };
       case "Await":
-        if (!this.inAsync) throw new PySyntaxError("'await' outside async function", this.filename, line, this.lines[line - 1] ?? "", (e.col_offset ?? 0) + 1);
+        if (!this.inAsync) this.noAwait(e, "'await'");
         return this.await(this.expr(e.value), line);
       case "Starred":
         return { k: "Starred", line, value: this.expr(e.value) };

@@ -1,4 +1,29 @@
 {
+ "src/runtime/index.ts :: callerFrame :: const saved = frameState.captureLimit; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the innermost Python frame, whose __future__ features and globals exec, eval and compile take: 40 JS frames are read first, then the whole stack (Infinity) when none of them is Python's, and the capture's own setting is put back; it refuses nothing"
+ },
+ "src/runtime/index.ts :: callerFrame :: for (const limit of [40, Infinity]) { #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the innermost Python frame, whose __future__ features and globals exec, eval and compile take: 40 JS frames are read first, then the whole stack (Infinity) when none of them is Python's, and the capture's own setting is put back; it refuses nothing"
+ },
+ "src/runtime/index.ts :: callerFrame :: frameState.captureLimit = limit; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the innermost Python frame, whose __future__ features and globals exec, eval and compile take: 40 JS frames are read first, then the whole stack (Infinity) when none of them is Python's, and the capture's own setting is put back; it refuses nothing"
+ },
+ "src/runtime/index.ts :: callerFrame :: frameState.captureLimit = saved; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the innermost Python frame, whose __future__ features and globals exec, eval and compile take: 40 JS frames are read first, then the whole stack (Infinity) when none of them is Python's, and the capture's own setting is put back; it refuses nothing"
+ },
+ "src/runtime/index.ts :: callerFrame :: return sites.length < limit ? undefined : null; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the innermost Python frame, whose __future__ features and globals exec, eval and compile take: 40 JS frames are read first, then the whole stack (Infinity) when none of them is Python's, and the capture's own setting is put back; it refuses nothing"
+ },
  "src/runtime/index.ts :: formatError :: if (Obj.isinstance(e, T.NotImplementedError)) return; #0": {
   "class": "none",
   "owner": "the display formatters (agents UI)",

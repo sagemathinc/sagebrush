@@ -575,6 +575,9 @@ function execNamespace(globals: any, locals: any, g: any, callerLocals: any, bl?
     // and its storage behind them, as LOAD_NAME's globals, CORR-FBF-2)
     return Obj.typeOf(globals) === T.dict ? ns : layered(mappingNamespace(globals), ns);
   }
+  // (called by another name, or by map: the globals of the code that calls, found on the stack; a function's locals
+  // can't be found there, so its names are its globals')
+  if (g === null || g === undefined) g = callerFrame()?.info.globals?.deref();
   if (g === null || g === undefined) g = Obj.dictGet(M.sysModules, "__main__") ?? Ty.newModule("__main__");
   // (explicit locals over the real globals: an exec inside exec's top level
   // reads its locals, then the globals, never the outer locals, CORR-C0F-3)
@@ -709,7 +712,8 @@ export class CodeObject {
   /** compile()'s optimize: 1 drops assert statements, 2 docstrings too (-1 and 0: neither) */
   optimize = -1;
   /** compiled under `from __future__ import annotations` by compile()'s flag, or its caller's code */
-  future = false;
+  /** the __future__ features it is compiled with, their CO_ flags (src/frontend.ts), and co_flags' other compile() flags */
+  future = 0;
   constructor(public src: string, public filename: string, public mode: string, public sage = false, public name = "<module>") {}
 }
 const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T.TypeError, "cannot create 'code' objects"));
@@ -741,8 +745,8 @@ function withoutMark(text: string, src: any, filename: string): string {
 }
 
 // (what compile() was told of a code object's source; a source string's is only what its caller's code passes on)
-const compiledAs = (src: any, future: boolean) => (src instanceof CodeObject ? { warned: true, optimize: src.optimize, future: src.future } : { warned: false, future });
-export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: any, future = false): any {
+const compiledAs = (src: any, future: number) => (src instanceof CodeObject ? { warned: true, optimize: src.optimize, future: src.future } : { warned: false, future: future || callerFuture() });
+export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: any, future = 0): any {
   const ns = execNamespace(globals, locals, g, callerLocals, bl, { v: closure, src });
   const [text, filename] = sourceOf(src, "exec");
   const sage = src instanceof CodeObject && src.sage;
@@ -752,7 +756,7 @@ export function execIn(src: any, globals: any, locals: any, g: any, callerLocals
 }
 // (the namespace, its checks and __builtins__ first, then the source, as CPython's builtin_eval_impl; a code object
 // compiled to exec or single runs as exec would, None its value)
-export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, future = false): any {
+export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, future = 0): any {
   const ns = execNamespace(globals, locals, g, callerLocals, bl, undefined, "eval");
   const [text, filename] = sourceOf(src, "eval");
   const sage = src instanceof CodeObject && src.sage;
@@ -806,7 +810,7 @@ function compileFilename(f: any): [string, any] {
   if (text.includes("\0")) raise(T.ValueError, "embedded null character");
   return [text, obj];
 }
-function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, optimize = -1, future = false): CodeObject {
+function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, optimize = -1, future = 0, how: { topAwait?: boolean; noImpliedDedent?: boolean } = {}): CodeObject {
   const [filename, filenameObj] = compileFilename(rawFilename);
   if (typeof mode !== "string" && !Obj.isinstance(mode, T.str)) raise(T.TypeError, `compile() argument 'mode' must be str, not ${mode === null ? "None" : typeName(mode)}`);
   if (typeof mode !== "string") mode = Obj.unbox(mode);
@@ -815,11 +819,11 @@ function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, opt
   // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
   const text = withoutMark(sourceOf(src, "compile", filename)[0], src, filename);
-  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future });
+  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future, ...how });
   const code = new CodeObject(text, filename, mode, sage);
   // (code compiled again, or run: what compile()'s optimize dropped stays dropped)
   code.optimize = src instanceof CodeObject && optimize < 0 ? src.optimize : optimize;
-  code.future = future || (src instanceof CodeObject && src.future);
+  code.future = future | (src instanceof CodeObject ? src.future : 0);
   if (filenameObj !== filename) code.filenameObj = filenameObj;
   return code;
 }
@@ -847,10 +851,13 @@ function compileArgs(pos: any[], name: string, names: string[] = [], values: any
 const PyCF_ONLY_AST = 0x400;
 const PyCF_TYPE_COMMENTS = 0x1000;
 const PyCF_OPTIMIZED = 0x8000;
+const PyCF_DONT_IMPLY_DEDENT = 0x200;
+const PyCF_ALLOW_TOP_LEVEL_AWAIT = 0x2000;
 const CO_FUTURE_ANNOTATIONS = 0x1000000;
+const CO_FUTURE_MASK = 0x1fe0000;
 const COMPILE_FLAGS = 0x1fef610;
-// (inherited: whether the calling code has `from __future__ import annotations`)
-function compileWith(args: any[], inherited: boolean): any {
+// (inherited: the calling code's __future__ features, where the compiler knew them; else the caller is found on the stack)
+function compileWith(args: any[], inherited: number): any {
   const [src, , mode] = args;
   // (each argument converted in its order, as argument clinic's; then the flags', optimize's and mode's checks)
   const filename = compileFilename(args[1])[1];
@@ -862,21 +869,22 @@ function compileWith(args: any[], inherited: boolean): any {
   const version = args[6] === undefined ? -1 : cIntArg(args[6]);
   if ((flags & ~COMPILE_FLAGS) !== 0) raise(T.ValueError, "compile(): unrecognised flags");
   if (optimize < -1 || optimize > 2) raise(T.ValueError, "compile(): invalid optimize value");
+  const future = (flags & CO_FUTURE_MASK) | (alone ? 0 : inherited || callerFuture());
   if ((flags & PyCF_ONLY_AST) === 0) {
     if (Obj.unbox(mode) === "func_type") raise(T.ValueError, "compile() mode 'func_type' requires flag PyCF_ONLY_AST");
-    return compileSource(src, filename, mode, false, optimize, (flags & CO_FUTURE_ANNOTATIONS) !== 0 || (inherited && !alone));
+    return compileSource(src, filename, mode, false, optimize, future, { topAwait: (flags & PyCF_ALLOW_TOP_LEVEL_AWAIT) !== 0, noImpliedDedent: (flags & PyCF_DONT_IMPLY_DEDENT) !== 0 });
   }
   // (ast.parse is this compile: lib/ast.py)
-  return Obj.callKw(Obj.getattr(M.importModule("ast"), "parse"), [src, filename, mode], ["type_comments", "feature_version", "optimize"], [(flags & PyCF_TYPE_COMMENTS) !== 0, version, (flags & PyCF_OPTIMIZED) !== 0 ? Math.max(optimize, 0) : -1]);
+  return Obj.callObj(Obj.getattr(M.importModule("ast"), "_compile_tree"), [src, filename, mode, (flags & PyCF_TYPE_COMMENTS) !== 0, version, optimize, (flags & PyCF_OPTIMIZED) !== 0, future, (flags & PyCF_DONT_IMPLY_DEDENT) !== 0]);
 }
-function compileFunction(inherited: boolean): any {
+function compileFunction(inherited: number): any {
   const f: any = Obj.builtin((...args: any[]) => compileWith(compileArgs(args, "compile"), inherited), "compile");
   f.$kw = (pos: any[], names: string[], values: any[]): any => compileWith(compileArgs(pos, "compile", names, values), inherited);
   return f;
 }
-const compileBuiltin = compileFunction(false);
+const compileBuiltin = compileFunction(0);
 // (a call of compile in code with `from __future__ import annotations`: src/frontend.ts)
-const compileInheriting = compileFunction(true);
+const compileInheriting = compileFunction(CO_FUTURE_ANNOTATIONS);
 const inheriting = new Map<any, any>([[compileBuiltin, compileInheriting]]);
 B.intrinsics.future_compile = (f: any) => inheriting.get(f) ?? f;
 B.builtins.compile = compileBuiltin;
@@ -1263,17 +1271,17 @@ B.builtins.input = Obj.builtin((...args: any[]) => {
   return line;
 }, "input");
 // (inherited: as compile()'s)
-const execFunction = (inherited: boolean) => Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
+const execFunction = (inherited: number) => Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
   if (more.length) raise(T.TypeError, `exec() takes at most 3 positional arguments (${3 + more.length} given)`);
   return execIn(src, gl ?? null, lo, null, null, undefined, undefined, inherited);
 }, "exec");
-const evalFunction = (inherited: boolean) => Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
+const evalFunction = (inherited: number) => Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
   if (more.length) raise(T.TypeError, `eval() takes at most 3 arguments (${3 + more.length} given)`);
   return evalIn(src, gl ?? null, lo, null, null, undefined, inherited);
 }, "eval");
-B.builtins.exec = execFunction(false);
-B.builtins.eval = evalFunction(false);
-inheriting.set(B.builtins.exec, execFunction(true)).set(B.builtins.eval, evalFunction(true));
+B.builtins.exec = execFunction(0);
+B.builtins.eval = evalFunction(0);
+inheriting.set(B.builtins.exec, execFunction(CO_FUTURE_ANNOTATIONS)).set(B.builtins.eval, evalFunction(CO_FUTURE_ANNOTATIONS));
 // (globals and locals by name too, as CPython 3.13's; exec's closure, which only a code object with free variables
 // takes: None here, a source string having none)
 // (CPython's argument parsing, in its order: the count of all the arguments, unknown ones too ("keyword" ones when none
@@ -1296,7 +1304,7 @@ function introArgs(name: string, pos: any[], names: string[], values: any[]): an
   }
   return args;
 }
-for (const name of ["eval", "exec"]) for (const inherited of [false, true]) {
+for (const name of ["eval", "exec"]) for (const inherited of [0, CO_FUTURE_ANNOTATIONS]) {
   const f = inherited ? inheriting.get(B.builtins[name]) : B.builtins[name];
   f.$kw = (pos: any[], names: string[], values: any[]) => {
     const args = introArgs(name, pos, names, values);
@@ -1306,7 +1314,7 @@ for (const name of ["eval", "exec"]) for (const inherited of [false, true]) {
 }
 // (eval or exec called with * or ** arguments, the compiler's (src/emit.ts introspectionCall): the mappings' keywords
 // merged as a call's, then the builtin's parsing, run with the caller's globals, locals and builtins)
-export function introCall(name: string, pos: any[], names: string[], values: any[], maps: any[], g: any, callerLocals: any, bl: any, future = false): any {
+export function introCall(name: string, pos: any[], names: string[], values: any[], maps: any[], g: any, callerLocals: any, bl: any, future = 0): any {
   for (const m of maps) kwMerge(names, values, m, B.builtins[name]);
   const args = introArgs(name, pos, names, values);
   if (name === "exec") return execIn(args[0], args[1], args[2], g, callerLocals, bl, args[3], future);
@@ -1483,12 +1491,14 @@ export interface ScriptInfo {
   stamped?: boolean;
   /** what compile() was given: what optimize leaves out of the code (an assert) is no part of its functions */
   optimize?: number;
-  future?: boolean;
+  /** its code's __future__ features (src/frontend.ts), which the code it compiles inherits: callerFuture */
+  future?: number;
 }
 // (a script registered while a fake-globals run is running, exec/eval code with its globals: one of the run's,
 // fakeScript)
 export const scripts = new (class extends Map<string, ScriptInfo> {
   set(name: string, info: ScriptInfo): this {
+    if (info.future) anyFuture = true;
     if (Ty.annotateState.fake !== null && info.globals !== undefined) fakeScript(name, info.globals.deref());
     return super.set(name, info);
   }
@@ -1735,6 +1745,38 @@ function capture(fn: string): Capture {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   return withSites((s) => (isCallSites(s) ? readFrames(s) : null), true) ?? raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
 }
+// The code that calls compile, exec or eval here, CPython's current frame: the innermost Python frame, whatever calls
+// them for it (map, a sort's key, functools.partial, C code in CPython). Null on an engine whose frames can't be
+// verified (Safari, Bun: a frame that returned a call is gone).
+function callerFrame(): Frame | null {
+  if (!engineVerified()) return null;
+  const saved = frameState.captureLimit;
+  try {
+    // (the caller is nearly always near: a deep stack is read whole only when it isn't)
+    for (const limit of [40, Infinity]) {
+      frameState.captureLimit = limit;
+      const found = withSites((sites) => {
+        if (!isCallSites(sites)) return undefined;
+        for (const cs of sites) {
+          const [f] = pyFrames([cs]);
+          if (f !== undefined && !f.file.endsWith("/functools.py")) return f;
+        }
+        return sites.length < limit ? undefined : null;
+      }, false);
+      if (found !== null) return found ?? null;
+    }
+    return null;
+  } finally {
+    frameState.captureLimit = saved;
+  }
+}
+// The caller's __future__ features (their CO_ flags), which what is compiled here inherits, CPython's
+// PyEval_MergeCompilerFlags. Looked for only once code with such an import, or compiled with such a flag, has run;
+// where frames can't be verified, only a call written by name inherits (src/frontend.ts inheriting).
+let anyFuture = false;
+const callerFuture = (): number => (anyFuture ? callerFrame()?.info.future ?? 0 : 0);
+/** A lambda of code compiled with __future__ features: its co_flags (src/emit.ts lambda). */
+export const withCoFlags = (f: any, flags: number): any => ((f.$coFlags |= flags), f);
 // Is a global name's miss here in code annotationlib's fake-globals run gives the fake globals (CPython runs the
 // function's code with them, and every function and exec/eval code made where they are the globals; a function it
 // calls has its own)? Each run calls its function inside a marker (Ty.fakeRunCall): the Python frame just inside one
@@ -2191,6 +2233,7 @@ export const R: any = {
   siteCall: Obj.siteCall,
   frameEnter,
   frameLeave,
+  withCoFlags,
   callObj: Obj.callObj,
   callKw: Obj.callKw,
   tooManyArgs: Obj.tooManyArgs,
