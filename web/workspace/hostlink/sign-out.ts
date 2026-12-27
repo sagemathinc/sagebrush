@@ -88,7 +88,7 @@ export const FILES_MOVED = "sb-files-moved-v1";
 /** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
  *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). FILE_KEPT_PREFIX: the same of the
- *  hosts' files in localStorage, for after the tab is closed (kept-files.ts; the page's name third in the JSON). */
+ *  hosts' files in localStorage, for after the tab is closed (kept-files.ts; the draft's id third in the JSON). */
 export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", HOME_TABS_KEY = "sb-home-tabs-v1", SIDE_ORDER_KEY = "sb-side-order", SIDE_FOLDED_KEY = "sb-side-folded", UNSAVED_PREFIX = "sb-location-unsaved:", FILE_KEPT_PREFIX = "sb-host-file-kept:";
 /** The Files tree's own (files-tree.ts): the listings last seen, the folders open, the places seen, the large folders,
  *  and the addresses of the files opened last. */
@@ -174,12 +174,13 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(SIDE_FOLDED_KEY, (v) => without(v, section));
   // (by the hosts' names there, not their ids: every place but this browser and Cloud is one)
   if (host === undefined) edit(FILES_RECENT_KEY, (v) => (Array.isArray(v) ? v.filter((x) => /^(browser|cloud):/.test(String(x))) : v));
-  // (…but what's kept of such text for after its tab is closed goes with a host forgotten too)
+  // (…but what's kept of such text for after its tab is closed goes with a host forgotten too; `of`: an account's, of its
+  //  own files in this browser)
   if (!tab) try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith(FILE_KEPT_PREFIX)) { let p: unknown, from: unknown; try { p = JSON.parse(k.slice(FILE_KEPT_PREFIX.length))[0]; from = JSON.parse(localStorage.getItem(k)!).from; } catch {} if (at(p) || at(from)) localStorage.removeItem(k); }
+    for (const k of Object.keys(localStorage)) if (k.startsWith(FILE_KEPT_PREFIX)) { let p: unknown, from: unknown, of: unknown; try { p = JSON.parse(k.slice(FILE_KEPT_PREFIX.length))[0]; ({ from, of } = JSON.parse(localStorage.getItem(k)!)); } catch {} if (at(p) || at(from) || (of && host === undefined)) localStorage.removeItem(k); }
   } catch {}
   if (host === undefined) try {
-    for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) { let p: unknown, from: unknown; try { p = JSON.parse(k.slice(UNSAVED_PREFIX.length))[0]; from = JSON.parse(sessionStorage.getItem(k)!).from; } catch {} if (at(p) || at(from)) sessionStorage.removeItem(k); }
+    for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) { let p: unknown, from: unknown, of: unknown; try { p = JSON.parse(k.slice(UNSAVED_PREFIX.length))[0]; ({ from, of } = JSON.parse(sessionStorage.getItem(k)!)); } catch {} if (at(p) || at(from) || of) sessionStorage.removeItem(k); }
   } catch {}
 }
 /** Where a sign-out tells this site's other tabs. */

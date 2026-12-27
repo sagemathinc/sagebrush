@@ -15,7 +15,7 @@ import { $, esc, toast, toastKept } from "./dom";
 import { askFrame, mountFile, mountTexFrame } from "./files";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
-import { offerLeft } from "./location-file";
+import { mountOwnText, offerLeft, ownText } from "./location-file";
 import { hereName, myFilesView, onMyFiles, whyClosed } from "./my-files";
 import { type Host, kernelChanged, mountAnew, ranOrStopped, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
@@ -76,6 +76,12 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
   }
   // (drawn while this browser's files are still being opened, as the page starts: once they are)
   if (a.path && filesWait) { filesWait.push(() => { if (hosts.get(h.key) === h) mountHost(threadId, a, h); }); return; }
+  if (workspace && ownText(a)) {
+    mountOwnText(threadId, a, h);
+    void comesLater(a.path!, h);
+    keepFocus();
+    return;
+  }
   // (text of it from before it was in this browser, or had this name, that is nowhere else: offered)
   if (a.path && uiNext()) offerLeft(h, a.path);
   if (a.path && workspace) void comesLater(a.path, h);
