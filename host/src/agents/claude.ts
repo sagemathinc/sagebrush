@@ -100,7 +100,7 @@ export function privateMode(mode: number, platform: string = process.platform): 
 type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; /** its program said it was interrupted, which the host never asks of it */ cut?: true; /** Claude Code said that it isn't signed in */ out: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; /** what it said it runs on, last; when it began, and when it last said what it used */ info: string; at: number; usedAt: number; end(outcome: string, message?: string, ended?: Ended): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
-const LIMITS_MS = 60_000;
+const LIMITS_MS = 60_000, LIMITS_QUIET_MS = 2000;
 type Proc = {
   p: Subprocess<"pipe", "pipe", "pipe">; place: Place; account: Account; cwd: string; opts: string; owner: TurnState | null; pending: number;
   idle: ReturnType<typeof setTimeout> | undefined; model: string | null; stale: boolean; dead: boolean;
@@ -112,7 +112,7 @@ type Proc = {
    *  we asked it (a control request, by its id) */
   meter: ClaudeMeter; effort: string | null; paid: "plan" | "extra" | "key" | null; asked: Map<string, (r: any) => void>;
   /** when it was last asked how much of its subscription is used */
-  limitsAt?: number;
+  limitsAt?: number; limitsIn?: ReturnType<typeof setTimeout>;
   /** it has said anything yet but what we asked it of itself: before that, nothing of the turn has been done */
   said: boolean;
   /** what earlier turns left running, as this one began (null: not known) */
@@ -162,6 +162,8 @@ export type ClaudeOptions = {
   /** how long a turn whose steers have no result yet may be silent after one: Claude Code has read them all, or isn't known to have */
   steerIdleMs?: number;
   steerUnreadMs?: number;
+  /** how long after a turn it's asked how much of its subscription is used */
+  limitsQuietMs?: number;
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
   onCompact?: (chat: string) => void;
   /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
@@ -347,7 +349,14 @@ export class ClaudeDriver {
       if (typeof w?.utilization === "number" && Number.isFinite(resetsAt)) safely(() => this.o.onRateLimit?.(me.account.id, { rateLimitType: type, utilization: w.utilization / 100, resetsAt }));
     }
   }
-  /** Asked as a turn ends, at most once in this long (Claude Code asks its server for it), and not while it waits for the
+  /** …asked once the conversation has been quiet for a moment after a turn, and nothing runs or waits its turn: Claude Code
+   *  may read nothing more until it has fetched the numbers, and a message sent to it would wait for that. */
+  private limitsSoon(chat: string, me: Proc) {
+    clearTimeout(me.limitsIn);
+    me.limitsIn = setTimeout(() => { if (!me.dead && !me.stale && !this.stopped && !me.owner && !me.pending && !this.last.has(chat)) this.askLimits(me); }, this.o.limitsQuietMs ?? LIMITS_QUIET_MS);
+    me.limitsIn.unref?.();
+  }
+  /** Asked at most once in this long (Claude Code asks its server for it), and not while it waits for the
    *  person's answer. One that fails is let go: the numbers stay as they were. */
   private askLimits(me: Proc) {
     const now = Date.now();
@@ -387,7 +396,7 @@ export class ClaudeDriver {
       if (bad) me.owner?.emit({ type: "turn_error", code: "persist", message: `Couldn't keep that the conversation's session started: ${bad}`.slice(0, 2000) });
     }
     // (counted whether or not a turn waits for it: what Claude Code did between two turns is the next one's)
-    if (m.type === "result") { me.meter.result(m, me.model, me.effort); this.askLimits(me); }
+    if (m.type === "result") { me.meter.result(m, me.model, me.effort); this.limitsSoon(chat, me); }
     const t = me.owner;
     if (m.type === "control_cancel_request") return me.asks.cancel(String(m.request_id));
     if (m.type === "control_request") return this.asked(chat, me, m);
