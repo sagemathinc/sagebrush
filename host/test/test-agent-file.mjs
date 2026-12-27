@@ -144,9 +144,10 @@ try {
   const lr = await cli(home, "import", lf, "--mine", "--copy"); clearInterval(beat); ConversationLog.prototype.after = after;
   console.log(`  (40,000 events: at most ${most} read at once, the longest pause ${Math.round(gap)} ms)`);
   ok(lr.code === 0 && most <= 2000, "a chat of 40,000 events is never read by the host at once", [lr, most, gap]);
-  const sizes = () => H.chats.list().map((c) => `${c.title} ${evs(c.id).length}`).sort().join(), had = sizes(); H.stop(); const t0 = performance.now(); H = start(); const took = Math.round(performance.now() - t0);
+  const sizes = () => H.chats.list().map((c) => `${c.title} ${evs(c.id).length} ${c.lastReply} ${c.activeSince}`).sort().join(), had = sizes(); H.stop(); const t0 = performance.now(); H = start(); const took = Math.round(performance.now() - t0);
   console.log(`  (started again with it in ${took} ms)`);
-  ok(sizes() === had, "…nor has it anything to write into any of these when it starts again", [had, sizes()]);
+  ok(sizes() === had, "…nor has it anything to write into any of these when it starts again; each one's last answer and its time are the same before", [had, sizes()]);
+  ok(/Long \d+ Answer 9999 \d+/.test(had), "…and the list of chats has its last answer at once", had);
   { const o1 = await out(R), o2 = join(home, "twice.sbagent"); await cli(home, "import", o1.f, "--mine", "--copy", "--again"); const R2 = newest("Raw"); await cli(home, "export", R2, o2);
     const l = (z) => String(z["log.jsonl"]).split("\n").filter((x) => !x.includes('"chat.notice"')); ok(R2 !== R && l(o1.z).join() === l(await unzip(o2)).join(), "out, in and out again: the same log, nothing added each time", [l(o1.z).length, l(await unzip(o2)).length]); }
   await say(newest("Long"), "hi");

@@ -719,8 +719,8 @@ export class Chats {
     new ConversationLog(from, meta);
     renameSync(from, to);
     // (its log is whole and over: nothing in it runs, waits or asks, so it's opened as a new one's, not read through: a long
-    //  one would hold up everything else)
-    try { this.open(new ConversationLog(to), true); }
+    //  one would hold up everything else. The list's last answer is near its end)
+    try { const l = new ConversationLog(to); this.open(l, true); for (const e of l.after(l.last - 500)) this.activity.get(l)!.apply(e); }
     catch (e) { this.logs.delete(meta.id); renameSync(to, from); throw e; }
     this.o.onList?.();
   }
