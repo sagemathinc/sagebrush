@@ -46,7 +46,7 @@ type Upto = { id: string; at: number };
  *  each file (by its key in the tab's storage), the locks that say they're its own, whether it
  *  was left, what is being found out, which files' texts came from a host, and who was signed in here as it began (the first
  *  script's word: it is the one that asks). */
-type Here = { drafts: Map<string, Draft>; held: Set<string>; free: (() => void)[]; seen: () => Seen; left: boolean; busy: Promise<void> | null; began: boolean; moved: Map<string, string> };
+type Here = { writes?: Writes; drafts: Map<string, Draft>; held: Set<string>; free: (() => void)[]; seen: () => Seen; left: boolean; busy: Promise<void> | null; began: boolean; moved: Map<string, string> };
 const here: Here = ((globalThis as any)[Symbol.for("sagebrush.kept-files.v1")] ??= { drafts: new Map(), held: new Set(), free: [], seen: pageSeen, left: false, busy: null, began: false, moved: new Map() });
 const { drafts, held } = here;
 const SETTLED = "sb-draft-settled:", NOTES = 300, DAYS = 30, ONE = 512 * 1024, ALL = 1024 * 1024, MARKS = 32;
@@ -130,7 +130,8 @@ function rows(): Left[] {
   try {
     for (const key of Object.keys(localStorage)) if (key.startsWith(FILE_KEPT_PREFIX)) try {
       const s = localStorage.getItem(key)!, row = JSON.parse(s) as Row, [place, path, id] = JSON.parse(key.slice(FILE_KEPT_PREFIX.length));
-      if (typeof row.text !== "string" || !fresh(row.at)) localStorage.removeItem(key);
+      // Older pages could write a draft back after saving it. Its settlement covers only that edit and earlier ones.
+      if (typeof row.text !== "string" || !fresh(row.at) || noted(id, key, row.at)) localStorage.removeItem(key);
       else l.push({ key, place, path, id, size: bytes(s), row });
     } catch { localStorage.removeItem(key); }
   } catch {}
@@ -138,9 +139,16 @@ function rows(): Left[] {
 }
 
 type Now = Kept | (() => Kept | null);
-const waiting = new Map<string, { v: Now; at?: number }>();
-// (what didn't fit in the browser's store, and in the tab's: tried again as the page goes, there may be room then)
-const missed = new Map<string, { v: Now; at?: number }>(), missedInTab = new Map<string, { v: Kept; at: number }>();
+// The page can queue a tab's newer text in reclaim() and Code can save it before the timer fires.
+// Settling it in either script must cancel both the queued write and any retries when the page is left.
+type Write = { v: Now; at?: number };
+type Writes = {
+  waiting: Map<string, Write>; timer: number;
+  missed: Map<string, Write>; missedInTab: Map<string, { v: Kept; at: number }>;
+  unkept: Map<string, string>; onUnkept: Set<() => void>;
+};
+const writes = here.writes ??= { waiting: new Map(), timer: 0, missed: new Map(), missedInTab: new Map(), unkept: new Map(), onUnkept: new Set() };
+const { waiting, missed, missedInTab, unkept } = writes;
 /** the files of no host whose text this page keeps here, each with the host it's from: moved from one, with a text of a page
  *  closed since */
 const moved = here.moved;
@@ -161,7 +169,7 @@ const usable = () => rows().filter((r) => theirs(r.place, r.row));
 /** The place of the host whose text file `k` has; undefined: none's. */
 const hostOf = (k: string) => { const [place] = fileOf(k); return ofHost(place) ? place : moved.get(k); };
 const paired = (place: string) => hostRecords().some((r) => `machine:${r.id}` === place);
-let timer = 0, wiped = false; // (`wiped`: signed out since this page began)
+let wiped = false; // (`wiped`: signed out since this page began)
 /** Whether file `k`'s text is of a host this browser was signed out of since this page began, or of a file of its own closed by
  *  that: nothing keeps it any more. (One host forgotten: a tab that has its file open still shows the text, and keeps it for
  *  itself.) */
@@ -173,7 +181,7 @@ export function keepFile(k: string, v: Now | null, at?: number) {
   missed.delete(k);
   if (!v) missedInTab.delete(k);
   if (!ofHost(place) && place !== OWN && !moved.has(k)) return;
-  if (v) { waiting.set(k, { v, at }); timer ||= window.setTimeout(flush, 500); return; }
+  if (v) { waiting.set(k, { v, at }); writes.timer ||= window.setTimeout(flush, 500); return; }
   waiting.delete(k);
   const d = drafts.get(k);
   if (d?.text !== undefined) {
@@ -224,8 +232,8 @@ function markOld(storage: Storage, key: string, v: Kept) {
 }
 /** What waits to be kept, kept now. */
 export function flush() {
-  clearTimeout(timer);
-  timer = 0;
+  clearTimeout(writes.timer);
+  writes.timer = 0;
   for (const [k, w] of [...waiting]) {
     const now = w.v;
     waiting.delete(k);
@@ -265,11 +273,10 @@ export function flush() {
     say(k, kept ? "" : bytes(JSON.stringify(row)) + MARKS > ONE ? "This text is too long to be kept if the page is closed before it's saved." : "This browser has no room to keep this text if the page is closed before it's saved.");
   }
 }
-const unkept = new Map<string, string>();
 /** Why the text of file `k` would be gone with this page, or "". */
 export const fileUnkept = (k: string) => unkept.get(k) ?? "";
 /** Told when that changes. */
-export const onUnkept = new Set<() => void>();
+export const onUnkept = writes.onUnkept;
 function say(k: string, why: string) {
   if (fileUnkept(k) === why) return;
   if (why) unkept.set(k, why); else unkept.delete(k);
