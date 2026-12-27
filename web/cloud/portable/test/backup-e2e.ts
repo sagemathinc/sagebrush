@@ -653,6 +653,29 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     renameSync(file2, join(root, "kept-file"));
     const moved = forget();
     afresh();
+    // (a version's list, there but not in the index, while its file is in both; and a link to a file kept elsewhere)
+    await new PortableDiskBucket(bucket).put("a/m/v9", "x");
+    db.run("INSERT INTO versions (hash, collection, owner, created, size, manifest_key, manifest_bytes) VALUES ('v9', 'c9', 'a', 1, 1, 'a/m/v9', 1)");
+    db.run("INSERT INTO version_blobs VALUES ('v9', 'h1')");
+    const list9 = at("a/m/v9")!;
+    inIndex("DELETE FROM objects WHERE key = ?", key("a/m/v9"));
+    const listOnly = forget();
+    for (const t of ["versions WHERE hash", "version_blobs WHERE version"]) db.run(`DELETE FROM ${t} = 'v9'`);
+    unlinkSync(list9);
+    renameSync(file2, join(root, "linked-file"));
+    symlinkSync(join(root, "linked-file"), file2);
+    inIndex("DELETE FROM objects WHERE key = ?", key("a/x/2"));
+    const linked = stopped(older(file2));
+    unlinkSync(join(root, "linked-file"));
+    afresh();
+    unlinkSync(file2);
+    symlinkSync(join(root, "linked-file"), file2);
+    const nowhere = stopped(/can't be looked at.*link to something that isn't there/);
+    unlinkSync(file2);
+    mkdirSync(file2);
+    const folder = forget();
+    afresh();
+    ok(listOnly.status !== 0 && older(list9).test(listOnly.stderr) && linked && nowhere && folder.status === 0 && folder.stdout.includes(file2) && rows() === all2, `nor does it pass over a version's list that is there, a link to a file, one that leads nowhere, or a folder in a file's place (${listOnly.stderr.trim().slice(0, 200)}; ${linked} ${nowhere}; ${folder.stdout.trim()})`);
     ok(one && every && replaced && /older than they are/.test(warned) && /\b1 file\(s\) of this site are gone[^]*--count 1$/.test(moved.stderr.trim()), `an index older than its files (one row missing, all of them, another file's name in it): forget-files stops and names the files; with them moved away it goes on (${one} ${every} ${replaced}; ${warned}; ${moved.stderr.trim()})`);
     writeFileSync(file2, "");
     const short = forget();
@@ -692,6 +715,19 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     const bare = join(root, "bare.sqlite"), said2: string[] = [];
     writeFileSync(bare, "");
     writeFileSync(`${bare}-wal`, "log");
+    // (the same by the commands; and with a record that isn't clean)
+    const twin = join(root, "twin"), log = join(twin, "data", "share.sqlite-wal"), record = join(twin, "state", "disk-state.json");
+    cpSync(site, twin, { recursive: true });
+    const onTwin = () => [["forget-files"], ["check"], ["backup", "--to", other]].map(([c, ...a]) => run([c, "--data", twin, ...a]));
+    const was = readFileSync(record, "utf8");
+    writeFileSync(record, was.replace('"clean"', '"armed"'));
+    const armed = run(["forget-files", "--data", twin]);
+    writeFileSync(record, was);
+    writeFileSync(join(twin, "data", "share.sqlite"), "");
+    writeFileSync(log, "log");
+    const empty = onTwin();
+    ok(/record isn't "clean" \(armed\)/.test(armed.stderr) && empty.every((r) => r.status !== 0 && /empty, with its log still beside it/.test(r.stdout + r.stderr) && !/^ +at /m.test(r.stderr)) && readFileSync(log, "utf8") === "log", `forget-files, check and backup stop at an empty database with its log, and forget-files at a record that isn't clean (${armed.stderr.trim()}; ${empty.map((r) => r.stderr.trim().slice(0, 160)).join("; ")})`);
+    rmSync(twin, { recursive: true });
     for (const f of [storeLost, lostFiles]) try { f(bare, bucket); said2.push("read"); } catch (e) { said2.push((e as Error).message); }
     ok(said2.every((x) => /empty, with its log still beside it/.test(x)) && existsSync(`${bare}-wal`), `a database that is empty with its log beside it isn't opened, and keeps the log (${said2.join("; ")})`);
     for (const x of copyNames()) unlinkSync(x);

@@ -564,8 +564,19 @@ function readDatabase<T>(f: string, read: (d: Database) => T): T {
 }
 
 /** Whether something is at a path.  existsSync says no to any error too (a folder this user can't read, a disk's), and
- * what can't be looked at isn't gone: here that error is thrown */
-export const isThere = (path: string) => statSync(path, { throwIfNoEntry: false }) !== undefined;
+ * what can't be looked at isn't gone: here that error is thrown, and one for a link that leads nowhere (to a disk that
+ * isn't mounted) */
+export function isThere(path: string): boolean {
+  if (statSync(path, { throwIfNoEntry: false })) return true;
+  if (lstatSync(path, { throwIfNoEntry: false })) throw new Error(`${path} is a link to something that isn't there`);
+  return false;
+}
+/** The size of the file at a path; null: nothing is there; -1: something that is no file */
+export function fileSize(path: string): number | null {
+  if (!isThere(path)) return null;
+  const st = statSync(path);
+  return st.isFile() ? st.size : -1;
+}
 
 /** The files of a disk bucket's own in its data folder (r2-disk.ts names them so), links to files too */
 export function bucketFiles(data: string): string[] {

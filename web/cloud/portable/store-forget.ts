@@ -8,9 +8,9 @@
 // - Nothing goes while the store has files that its index doesn't name: the index may be older than they are (a copy
 //   without its log, an older one put back), and the "gone" ones among them.  Without their rows the site would delete them.
 import { Database } from "bun:sqlite";
-import { rmSync, statSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { bucketFiles, fsyncPath, isThere, onlyItsLog, openDatabase } from "./disk-gate.ts";
+import { bucketFiles, fileSize, fsyncPath, isThere, onlyItsLog, openDatabase } from "./disk-gate.ts";
 import { ONLY_ITS_LOG, openIndex } from "./store-check.ts";
 
 export interface Lost {
@@ -38,12 +38,12 @@ export function lostFiles(shareDb: string, bucket: string): Lost | string {
   if (db0) {
     try {
       for (const r of db0.query("SELECT key, id, size FROM objects").iterate() as Iterable<{ key: Uint8Array; id: string; size: number }>) {
-        const st = statSync(join(data, r.id), { throwIfNoEntry: false });
+        const size = fileSize(join(data, r.id));
         ids.add(r.id);
-        if (!st) gone.push(r.key);
+        if (size === null) gone.push(r.key);
         else {
           there.add(new TextDecoder().decode(r.key));
-          if (st.size !== r.size) cut.push(join(data, r.id));
+          if (size !== r.size) cut.push(join(data, r.id));
         }
       }
     } finally {
@@ -73,7 +73,9 @@ export function lostFiles(shareDb: string, bucket: string): Lost | string {
   }
   for (const k of lost.files) keys.add(k);
   lost.count = keys.size;
-  if (lost.count && unnamed.length) return `${lost.count} file(s) of this site aren't where its index says, or not in it, and ${data} has ${unnamed.length} file(s) that the index doesn't name: they may be the same ones, with an index that is older than they are. Nothing was changed.
+  // (a version's list alone too: nothing would go here, but the list may be there)
+  const none = lost.count + lost.kept.length;
+  if (none && unnamed.length) return `${none} file(s) of this site aren't where its index says, or not in it, and ${data} has ${unnamed.length} file(s) that the index doesn't name: they may be the same ones, with an index that is older than they are. Nothing was changed.
 Put the right index.sqlite back (with its index.sqlite-wal, if there was one), or restore a backup. If there is none, move these files to a folder outside the site's directory, keep them, and run this again:
 ${unnamed.slice(0, 20).map((f) => `  ${join(data, f)}`).join("\n")}${unnamed.length > 20 ? `\n  … and ${unnamed.length - 20} more` : ""}`;
   return lost;

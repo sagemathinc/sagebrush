@@ -587,7 +587,7 @@ async function backup(argv: string[]) {
     console.log(`${store.drill ? "DRILL (http on this machine, not a backup to rely on): " : ""}Backed up ${dir}: ${r.files} files (${r.databases} databases), ${r.record.bytes} bytes encrypted, to ${store.where} as ${r.record.id}.`);
     if (r.without) console.error(`WARNING: the site has lost ${r.without} file(s), or parts of them, and this backup is without them too. Run check, and see RUNBOOK.md, section 12.`);
   } catch (e) {
-    if (e instanceof BackupError || (e as Error).name === "S3Error" || /^E[A-Z0-9]+$/.test((e as NodeJS.ErrnoException).code ?? "")) die((e as Error).message);
+    if (e instanceof BackupError || (e as Error).name === "S3Error" || /^(E[A-Z0-9]+|SQLITE_\w+)$/.test((e as NodeJS.ErrnoException).code ?? "")) die((e as Error).message);
     throw e;
   }
 }

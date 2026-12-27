@@ -2,9 +2,8 @@
 // The database's rows (holdings, versions) are written after their files and removed before them, so a row whose file the
 // bucket doesn't have is never a deletion or an upload on its way; a file that nothing names may be.
 import { Database } from "bun:sqlite";
-import { statSync } from "node:fs";
 import { join } from "node:path";
-import { bucketFiles, halfMade, indexLost, isThere, onlyItsLog } from "./disk-gate.ts";
+import { bucketFiles, fileSize, halfMade, indexLost, isThere, onlyItsLog } from "./disk-gate.ts";
 
 /** (SQLite, asked anything of such a database, would remove the log, which has all there is of it) */
 export const ONLY_ITS_LOG = (f: string) => `${f} is empty, with its log still beside it: it isn't opened. Restore the site from a backup`;
@@ -49,7 +48,7 @@ function indexOf(bucket: string): { has(key: string): boolean; file(key: string)
   const one = db.query("SELECT id FROM objects WHERE key = ?"), id = (key: string) => (one.get(new TextEncoder().encode(key)) as { id: string } | null)?.id;
   return {
     has: (key) => id(key) !== undefined,
-    file: (key) => { const i = id(key); return i !== undefined && isThere(join(bucket, "data", i)); },
+    file: (key) => { const i = id(key); return i !== undefined && (fileSize(join(bucket, "data", i)) ?? -1) >= 0; },
     rows: () => db.query("SELECT id, size FROM objects").all() as { id: string; size: number }[],
     close: () => db.close(),
   };
@@ -96,7 +95,7 @@ export function storeCounts(shareDb: string, bucket: string): StoreCounts {
       return {
         keys, rows,
         missing: keys.filter((k) => !index.has(k)),
-        damaged: rows.filter((r) => statSync(join(data, r.id), { throwIfNoEntry: false })?.size !== r.size).map((r) => r.id),
+        damaged: rows.filter((r) => fileSize(join(data, r.id)) !== r.size).map((r) => r.id),
         unnamed: files.filter((f) => !ids.has(f)),
       };
     } finally {
