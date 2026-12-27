@@ -1,0 +1,10 @@
+Graphics Array of size 0 x 0 0 0 0
+Graphics Array of size 1 x 0 0 1 0
+Graphics Array of size 1 x 2 2 1 2
+Graphics Array of size 2 x 2 4 2 2
+TypeError array must be a list of equal-size lists of Graphics objects, not [[Graphics object consisting of 1 graphics primitive], [Graphics object consisting of 1 graphics primitive, Graphics object consisting of 1 graphics primitive]]
+TypeError every element of array must be a Graphics object
+Graphics Array of size 2 x 2 0 True True
+True 2
+IndexError list index out of range
+NotImplementedError Appending to a graphics array is not yet implemented

@@ -518,9 +518,16 @@ def medfilt(volume, kernel_size=None):
     if sliding:
         return _running_median(padded, sizes[0])  # (padded: a dense copy)
     out = np.empty_like(volume)
+    select = None
+    if volume.dtype.kind == "f" and np.isnan(volume).any():
+        # A NaN takes its place in the window as in SciPy's rank filter; it does not make the whole window NaN.
+        from scipy.ndimage import _select as select
     for i in _indices(volume.shape):
-        region = tuple(slice(j, j + k) for j, k in zip(i, sizes))
-        out[i] = np.median(padded[region])
+        region = padded[tuple(slice(j, j + k) for j, k in zip(i, sizes))]
+        if select is not None and np.isnan(region).any():
+            out[i] = select(region.ravel().tolist(), region.size // 2)
+        else:
+            out[i] = np.median(region)
     return out
 
 

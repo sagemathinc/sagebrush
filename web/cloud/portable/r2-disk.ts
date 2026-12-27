@@ -17,7 +17,7 @@ import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { DiskPoisoned, emptyLog, gate, openDatabase } from "./disk-gate";
+import { DiskPoisoned, emptyLog, gate, indexLost, openDatabase } from "./disk-gate";
 import { writeAll } from "./write-all";
 import {
   PortableR2Object,
@@ -150,9 +150,13 @@ export class PortableDiskBucket implements PortableR2Bucket {
       if (Number((this.db.query("PRAGMA query_only").get() as { query_only: number }).query_only) !== 1) throw new Error(`${dir}: query_only not in effect`);
       return;
     }
+    const lost = onDisk("look at the index", false, () => indexLost(dir));
+    if (lost) throw new Error(`${lost}. Restore the site from a backup (RUNBOOK.md)`);
     onDisk("mkdir", true, () => mkdirSync(this.data, { recursive: true }));
     this.db = openDatabase(join(dir, "index.sqlite"));
     this.db.run("PRAGMA journal_mode=WAL");
+    // (as disk-gate.ts syncNew)
+    onDisk("sync-new", true, () => fsyncDir(dir));
     this.db.run("PRAGMA synchronous=FULL");
     // (what is deleted is overwritten in the file, not left in its free pages: actor.ts)
     this.db.run("PRAGMA secure_delete=ON");
