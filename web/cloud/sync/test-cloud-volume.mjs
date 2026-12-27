@@ -3856,6 +3856,24 @@ try {
       const cloud = await d.cloud();
       ok(first.state === "error" && s.state === "idle" && cloud === "deep=mine" && d.here() === "deep=mine notes=theirs", "My files: what counts as deleted here, a push that failed: " + JSON.stringify([first.state, s.state, cloud, d.here()]));
     }
+    // (what was in Trash is there no more: emptied, or put back beside the file, between two syncs)
+    for (const how of ["emptied", "one put back"]) for (const goes of [true, false]) {
+      const d = await make();
+      await d.write("/deep", "old");
+      await d.sync.sync();
+      d.bin("/deep");
+      await d.sync.sync();
+      await d.write("/deep", "mine");
+      await d.sync.sync();
+      if (how === "emptied") d.ws.entries.delete("/Trash/1");
+      else { d.ws.move("/Trash/1", "/deep (restored)"); delete d.ws.entries.get("/deep (restored)").trashed; }
+      if (goes) await d.ws.rename("/deep", "/notes");
+      await d.other(goes ? "/notes" : null, "theirs");
+      const s = await d.sync.sync();
+      await d.sync.sync();
+      const cloud = await d.cloud(), also = how === "emptied" ? [] : ["deep (restored)=old"];
+      ok(s.state === "idle" && cloud === ["deep=mine", ...also].join(" ") && d.here() === [...also, "deep=mine", ...(goes ? ["notes=theirs"] : [])].sort().join(" "), `My files: what counts as deleted here, Trash ${how}${goes ? "" : ", the file still here"}: ` + JSON.stringify([s.state, cloud, d.here()]));
+    }
     // (deleted by the person since it was in sync: deleted in Cloud, whatever else Trash has, and whatever the clock says)
     for (const old of [0, 1, 2]) for (const back of [0, 1e6]) for (const lost of [false, true]) {
       const d = await make();
