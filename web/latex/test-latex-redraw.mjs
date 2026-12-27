@@ -13,13 +13,18 @@ for (const f of ["RefNames", "Tables", "Natbib", "Lists", "Internals", "Lengths"
 // (before the programming chunk is there: no first pages of a text that needs it)
 const looks = (text) => { const s = new Engine().start(text, {}); for (let k = 0; ; ) { const r = s.step(-1); if (r.chunks) k++; if (r.done) return [k, r.result.needProgramming, r.result.chunks[0]].join(); } };
 const LOOKS = ["\\ifdim1pt<2pt Y\\else N\\fi", "Z"].map((x) => looks("\\documentclass{article}\\begin{document}" + x + "\n\n" + ("word ".repeat(320) + "\n\n").repeat(63) + "\\end{document}"));
+// (and one that comes between two steps: the text read without it asks for it still, and the next run has it)
+const between = new Engine(), begun = between.start("\\documentclass{article}\\begin{document}\\iffalse\\ifdim1pt>0pt A\\else B\\fi C\\fi D\n\n" + ("word ".repeat(320) + "\n\n").repeat(63) + "\\end{document}", {});
+const LATE = [begun.step(0)];
 installProgramming(await import("./engine/programming.mjs"));
+while (!LATE.at(-1).done) LATE.push(begun.step(-1));
 let n = 0, bad = 0;
 const ok = (what, cond, more = "") => { n++; if (!cond) { bad++; console.log("FAIL " + what + (more ? "\n  " + String(more).slice(0, 700) : "")); } };
 const show = (r) => JSON.stringify([r.chunks, r.chunkPos, r.problems, r.stats.outcome, r.stats.unknown, r.stats.formulas, r.stats.katexErrors, r.stats.katexErrorSamples, r.stats.labels, r.stats.refs, r.stats.toc, r.cites, r.imageRefs]);
 const differ = (x, y) => { if (x === y) return ""; let i = 0; while (x[i] === y[i]) i++; return "got  " + x.slice(Math.max(0, i - 80), i + 200) + "\n  want " + y.slice(Math.max(0, i - 80), i + 200); };
 const whole = (text, opts) => show(new Engine({ ...opts, keepFrom: Infinity }).update(text, { cold: true }));
 
+ok("a chunk that comes between two steps", !LATE[0].done && !LATE.some((r) => r.chunks) && LATE.at(-1).result.needProgramming && between.update(between.text, {}).chunks[0] === '<div class="p">D</div>', LATE.at(-1).result.chunks[0]);
 ok("no first pages before a chunk they need", LOOKS[0].startsWith("0,true,") && LOOKS[1] === '1,false,<div class="p">Z</div>', LOOKS);
 
 // 1. (long enough for a place before the edits: what is read again, some forty paragraphs, counts as changed.) What

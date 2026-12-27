@@ -289,7 +289,7 @@ export function install(M) {
   M.dimRange = function () {
     let g = 1, s = "", t; while ((t = this.skipSpacesX()) === other("-") || t === other("+")) if (t === other("-")) g = -g;
     const m = isCs(t) ? this.mean(t) : null;
-    if (m && (/^(count|chardef)$/.test(m.type) || m.name === "numexpr")) { this.back(t); const n = this.scanInt(); if (n < 0) g = -g; s = "" + Math.abs(n); t = this.nextX(); }
+    if (m && (/^(count|chardef|mathchardef)$/.test(m.type) || /^(numexpr|count)$/.test(m.name))) { this.back(t); const n = this.wholeNumber(); if (!n) return null; if (n[0] < 0) g = -g; s = "" + Math.abs(n[0]); t = this.nextX(); }
     else for (; t !== null && !isCs(t) && /^[\d.,]$/.test(this.toks2str([t])); t = this.nextX()) s += this.toks2str([t]);
     while (t === SPACE_TOK) t = this.nextX();
     const k = s ? parseFloat(s.replace(",", ".")) || 0 : 1, whole = Math.floor(k), part = Math.round((k - whole) * PT), times = (x) => span((v) => g * (whole * v + cut(v * part / PT)), x);
@@ -306,13 +306,16 @@ export function install(M) {
     if (p > 0) return span((x) => g * k * p * x * PT, [0.5, 2.5]);
     const v = g * Math.floor((whole * PT + part) * p[0] / p[1]); return [v, v];
   };
-  // (e-TeX's: sums of lengths, each multiplied and divided by whole numbers, rounded)
-  M.dimExpr = function () {
+  // (a number, as a range too; null: one that isn't read here, the renderer's own counters)
+  M.wholeNumber = function () { const was = this.missed; this.missed = null; const n = this.scanInt(), ok = this.missed === null; this.missed = was; return ok ? [n, n] : null; };
+  // (e-TeX's: sums of lengths, each multiplied and divided by whole numbers, rounded; whole: of numbers, one of those in parentheses)
+  M.dimExpr = function (whole) {
     let sum = [0, 0], g = 1, t;
     for (;;) {
       let x;
-      if ((t = this.skipSpacesX()) === other("(")) { x = this.dimExpr(); if ((t = this.skipSpacesX()) !== other(")") && t !== null) this.back(t); } else { if (t !== null) this.back(t); x = this.dimRange(); }
-      while ((t = this.skipSpacesX()) === other("*") || t === other("/")) { const n = this.scanInt(); x &&= t === other("*") ? span((v) => v * n, x) : n ? span((v) => Math.sign(v / n) * Math.floor(Math.abs(v / n) + 0.5), x) : null; }
+      if ((t = this.skipSpacesX()) === other("(")) { x = this.dimExpr(whole); if ((t = this.skipSpacesX()) !== other(")") && t !== null) this.back(t); } else { if (t !== null) this.back(t); x = whole ? this.wholeNumber() : this.dimRange(); }
+      while ((t = this.skipSpacesX()) === other("*") || t === other("/")) { const op = t; let y; if ((t = this.skipSpacesX()) === other("(")) { y = this.dimExpr(true); if ((t = this.skipSpacesX()) !== other(")") && t !== null) this.back(t); } else { if (t !== null) this.back(t); y = this.wholeNumber(); }
+        const n = y?.[0]; x = !x || !y ? null : op === other("*") ? span((v) => v * n, x) : n ? span((v) => Math.sign(v / n) * Math.floor(Math.abs(v / n) + 0.5), x) : null; }
       sum = x && sum && (g > 0 ? [sum[0] + x[0], sum[1] + x[1]] : [sum[0] - x[1], sum[1] - x[0]]);
       if (t === other("+") || t === other("-")) { g = t === other("+") ? 1 : -1; continue; }
       if (t !== null) this.back(t); return sum;

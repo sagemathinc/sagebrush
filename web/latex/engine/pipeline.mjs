@@ -95,7 +95,6 @@ export const declaresProgramming = (text) => declaresPkg(text, "ifthen") || decl
 let programming = false;
 export function installProgramming(m) { m.install(Machine.prototype); programming = true; }
 function wantsProgramming(events, intern) {
-  if (programming) return false;
   // (\loop, a name documents give their own macros, only where it is run and undefined)
   const loop = intern.ids.has("loop") ? intern.tok("loop") : null;
   return PROGRAMMING.concat(SCRATCH).some((n) => n !== "loop" && intern.ids.has(n)) || intern.names.some((n) => IS_NUMBER.test(n)) || events.some((e) => typeof e === "number" ? e === loop : e.k === "pkg" && e.names.some((n) => /^(ifthen|etoolbox)$/.test(n)));
@@ -179,7 +178,7 @@ async function withChunk(r, what, kind, load, again) {
 // (whether the document needs the names chunk, docnames.mjs: it uses \figurename or its like or \sectionautorefname, loads
 //  babel, gives the caption package a name=, or has \autoref and a name of its own, hyperref's next choice: \lemmaname)
 const DOC_NAME = /^(?:(?:contents|ref|bib|figure|table|part|chapter|appendix|abstract|proof|listfigure|listtable|index)name|.+autorefname)$/;
-const wantsNames = (I, events, texts) => !docNames && (I.names.some((x) => DOC_NAME.test(x)) || events.some((e) => e.k === "pkg" && (e.names.includes("babel") || (e.names.some((x) => /^(sub)?caption$/.test(x)) && texts.some((t) => /name\s*=/.test(t)))) || (e.k === "ref" && e.cmd === "autoref" && texts.some((t) => /\\(?:(?:new|renew|provide)command\*?\s*\{?|[gx]?def\s*)\\[A-Za-z@]+name(?![A-Za-z@])/.test(t)))));
+const wantsNames = (I, events, texts) => (I.names.some((x) => DOC_NAME.test(x)) || events.some((e) => e.k === "pkg" && (e.names.includes("babel") || (e.names.some((x) => /^(sub)?caption$/.test(x)) && texts.some((t) => /name\s*=/.test(t)))) || (e.k === "ref" && e.cmd === "autoref" && texts.some((t) => /\\(?:(?:new|renew|provide)command\*?\s*\{?|[gx]?def\s*)\\[A-Za-z@]+name(?![A-Za-z@])/.test(t)))));
 export async function withChunks(r, {
   beamer,
   frontmatter,
@@ -263,10 +262,10 @@ export class Engine {
     return starter && text.length >= (this.opts.keepFrom ?? KEEP_FROM) ? starter(this, text, opts) : { step: () => ({ done: true, result: this.update(text, opts) }), drop() {} };
   }
   world(a) { docNames?.setKinds(this.kinds); return world(a); }
-  // (the chunks a page asks for that its renderer doesn't know of)
+  // (the chunks a page asks for that its renderer doesn't know of; one that came while it was read, in steps, too)
   asks(events, intern, out, texts) {
     return {
-      needProgramming: wantsProgramming(events, intern), needDocNames: wantsNames(intern, events, texts),
+      needProgramming: !this.programming && wantsProgramming(events, intern), needDocNames: !this.docNames && wantsNames(intern, events, texts),
       needPy: out.sageItems.some((it, n) => isPy(it) && !it.err && /^(ok|stale)$/.test(out.sageStates?.[n]?.s)),
     };
   }
