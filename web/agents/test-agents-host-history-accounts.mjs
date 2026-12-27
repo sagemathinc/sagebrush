@@ -103,7 +103,7 @@ async function cases(A, B) {
     const cy = await looks("a", Y);
     ok("HA-rename-written", has(cy, "a1"), "one closed and renamed with a version still to be written: that is under its new name too", cy);
     // (what was made under that name since, in another tab, stays)
-    await fresh(); await made("a", X, "a at x"); await made("a", "/q.ipynb", "q"); await B.go(url); await B.T.hold(); await A.T.rename("/q.ipynb", "/r.ipynb"); await A.T.rename(X, Y); await B.T.opened("y", Y); await B.T.type("y", "y since"); await B.T.free(); await A.T.settled(); await sleep(100);
+    await fresh(); await made("a", X, "a at x"); await made("a", "/q.ipynb", "q"); await B.go(url); await B.T.opened("y", Y); await B.T.settled(); await B.T.hold(); await A.T.rename("/q.ipynb", "/r.ipynb"); await A.T.rename(X, Y); await sleep(5); await B.T.type("y", "y since"); await B.T.free(); await A.T.settled(); await sleep(100);
     const since = await A.T.look(Y);
     ok("HA-rename-since", has(since, "y since") && has(since, "a at x"), "…or is made under the new name while the rename still waits", since);
     // (done, and the page gone before that was noted: the next one does it once more)
@@ -140,7 +140,7 @@ async function cases(A, B) {
     }
     // (the second in another tab; and the note of a tab that is gone)
     for (const gone of [false, true]) {
-      await fresh(); await made(null, Y, "y before"); await made("a", X, "first"); await B.go(url); await B.T.hold(); await A.T.rename(X, Y); await sleep(20); await B.T.rename(Y, Z); if (gone) await A.go(url); await sleep(20); await B.T.free(); for (const t of [A, B, A]) await t.T.settled(); await sleep(60);
+      await fresh(); await made(null, Y, "y before"); await made("a", X, "first"); await made("a", "/q.ipynb", "q"); await B.go(url); await B.T.hold(); await A.T.rename("/q.ipynb", "/r.ipynb"); await A.T.rename(X, Y); await sleep(20); await B.T.rename(Y, Z); if (gone) await A.go(url); await sleep(20); await B.T.free(); for (const t of [A, B, A]) await t.T.settled(); await sleep(60);
       const z = await A.T.look(Z), y = await A.T.look(Y);
       ok(`HA-twice-tabs${gone ? "-gone" : ""}`, has(z, "first") && none(z, "y before") && none(y, "first"), "renamed in one tab and then in another: under its last name", { z, y });
     }
@@ -150,12 +150,24 @@ async function cases(A, B) {
     await fresh(); await made("a", Y, "a at y"); await made("a", X, "a1"); await A.ev(`(T.open("m", ${J(X)}), T.rename(${J(X)}, ${J(Y)}), T.close("m"), true)`); await quiet();
     const c = [await A.T.look(X), await A.T.look(Y)];
     ok("HA-closed-soon", none(c[0], "a1") && has(c[1], "a1") && none(c[1], "a at y"), "renamed and closed before its history had opened: that is under its new name", c);
-    await fresh(); await made("a", Y, "a at y"); await made("a", X, "a1"); await A.T.opened("m", X); await A.T.loading("m"); await A.T.hold(); await A.T.rename(X, Y); await sleep(5); await A.ev(`(T.clear("m"), true)`); await quiet(); await A.T.type("m", "a2"); await A.T.settled();
+    await fresh(); await made("a", Y, "a at y"); await made("a", X, "a1"); await A.T.opened("m", X); await A.T.loading("m"); await A.T.hold(); await A.ev(`(T.rename(${J(X)}, ${J(Y)}), T.pass(5), T.clear("m"), true)`); await quiet(); await A.T.type("m", "a2"); await A.T.settled();
     const cl = [await A.T.look(X), await A.T.look(Y)];
     ok("HA-clear-after", none(cl[0], "a1", "a2") && none(cl[1], "a1", "a at y") && has(cl[1], "a2"), "renamed, and its history cleared before that was done: neither that nor the one it goes over is there", cl);
     await fresh(); await made("b", X, "b1"); await A.T.opened("m", X); await A.T.settled(); await A.T.account("a"); await A.T.rename(X, Y); await A.T.settled(); await A.T.account("b"); await A.T.rename(Y, Z); await A.T.type("m", "b2"); await A.T.settled(); await sleep(60);
     const s = [await A.T.look(Y), await A.T.look(Z)];
     ok("HA-left-open-twice", none(s[0], "b1", "b2") && has(s[1], "b1") && has(s[1], "b2"), "left open, renamed by another account and then by its own: its history is under its last name", s);
+    await fresh(); await made("b", X, "b at x"); await made("b", Y, "b at y"); await A.T.opened("m", X); await A.T.settled(); await A.T.account("a"); await A.T.rename(X, Y); await A.T.settled(); await A.T.account("b"); await A.T.rename(Y, Z); await A.T.settled(); await sleep(60);
+    const k = [await A.T.look(X), await A.T.look(Z)];
+    ok("HA-left-open-kept", has(k[0], "b at x") && has(k[1], "b at y") && none(k[1], "b at x"), "…and one that stayed, as there was another of the new name, isn't taken along then", k);
+    // (its history hadn't opened yet as another account renamed it)
+    await fresh(); await made("b", Y, "b at y"); await made("b", "/q.ipynb", "q"); await B.go(url); await A.T.hold(); await A.T.rename("/q.ipynb", "/r.ipynb"); await A.T.open("m", X); await A.T.account("a"); await A.T.rename(X, Y); await A.T.account("b"); await A.T.type("m", "b1"); await sleep(30);
+    await B.ev("(T.hold(), true)"); await A.T.free(); await sleep(80); await A.T.type("m", "b2"); await sleep(30); await B.T.free(); await A.T.settled(); await A.T.settled(); await sleep(60);
+    const u = [await A.T.look(X), await A.T.look(Y)];
+    ok("HA-left-open-soon", none(u[0], "b1", "b2") && has(u[1], "b1") && has(u[1], "b2"), "left open before its history had opened, and renamed meanwhile: what is typed once its account is back is under the new name", u);
+    // (written one by one while the rename is done, with somebody in by then)
+    await fresh(); await made("b", X, "b1"); await made("a", "/q.ipynb", "q"); await A.T.account(null); await A.T.opened("m", X); await A.T.settled(); await A.T.hold(); await A.T.rename("/q.ipynb", "/r.ipynb"); const many = ["n1", "n2", "n3", "n4", "n5", "n6"]; for (const t of many) await A.T.type("m", t); await A.T.rename(X, Y); await A.T.account("b"); await quiet();
+    const w = [await A.T.look(X), await A.T.look(Y)];
+    ok("HA-rename-whole", none(w[0], "b1", ...many) && ["b1", ...many].every((t) => has(w[1], t)), "renamed while much of it is still to be written, and an account in by then: all of it is under the new name", w);
   }
   { // ---- nobody signed in
     await fresh(); await made(null, X, "n1"); await A.T.account("a"); await A.T.account(null); const none = await A.T.look(X); const b = await looks("b", X), a = await looks("a", X);

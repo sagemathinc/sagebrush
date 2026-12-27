@@ -46,6 +46,8 @@ export async function typeAsReadAnew(k: string, text: string, name: string, who?
   other.close(); here.close();
   if (who) await account(who);
 }
+/** Time goes by, and nothing else is done meanwhile. */
+export function pass(ms: number) { for (const end = Date.now() + ms; Date.now() < end; ); }
 export function close(k: string) { books.get(k)!.chrome.dispose(); books.delete(k); }
 const info = (b: Open) => b.chrome.top.querySelector(".hnb-ttinfo")!.textContent!;
 const button = (b: Open, name: string) => b.chrome.top.querySelector<HTMLButtonElement>(`.hnb-tt [aria-label="${name}"]`)!;
@@ -108,7 +110,7 @@ export async function settled() {
  *  of each one's time. What was made with nobody in is the next one's; what isn't known any more may be nobody's (null), never
  *  another's, and the last ones' is known. */
 export async function turnsNoted(n: number, seed: number) {
-  const real = Date.now, wrong: string[] = [], spans: { who: string | null; at: number }[] = [], hash = new Map<string | null, string>([[null, ""]]);
+  const real = Date.now, wrong: string[] = [], spans: { who: string | null; at: number; only?: boolean }[] = [], hash = new Map<string | null, string>([[null, ""]]);
   const rnd = (k: number) => (seed = (seed * 48271) % 2147483647) % k;
   for (const w of "abcd") hash.set(w, await accountHash(w));
   let now = real(), who: string | null = null, unknown = 0;
@@ -118,17 +120,20 @@ export async function turnsNoted(n: number, seed: number) {
       const l = (rnd(4) ? [who === null ? "abcd"[rnd(4)] : null] : [null, ..."abcd"]).filter((w) => i === 0 || w !== who);
       who = l[rnd(l.length)] as string | null;
       const asked = accountAsked();
+      const before = now;
       now += rnd(2000);
       await setSignedInHere(who, asked);
+      // (a page that knew already, or still, that nobody was in)
+      if (now > before + 2 && i && (!who || !spans.at(-1)!.who)) spans.push({ who: null, at: before + 1, only: true });
       spans.push({ who, at: (now += 30_000) });
       now += 30_000 + rnd(9000);
     }
     const by = whoMade();
-    spans.forEach(({ who, at }, i) => {
+    spans.forEach(({ who, at, only }, i) => {
       const of = who ?? spans.slice(i + 1).find((s) => s.who)?.who ?? null;
-      for (const out of who ? [false] : [false, true]) {
+      for (const out of who ? [false] : only ? [true] : [false, true]) {
         const said = by(at, out);
-        if (said === null && i < n - 12) unknown++;
+        if (said === null && i < spans.length - 12) unknown++;
         else if (said !== hash.get(of)) wrong.push(`${i} of ${n}, ${who} in${out ? ", said so" : ""}: ${[...hash].find(([, h]) => h === said)?.[0] ?? said}'s, not ${of}'s`);
       }
     });

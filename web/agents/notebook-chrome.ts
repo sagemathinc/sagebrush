@@ -465,8 +465,10 @@ export function notebookChrome(o: {
     let h: any = null, view: any = null, why = "", store: any = null, begun: Promise<void> | null = null;
     /** whose history it is: the account of the page as it was opened */
     let whose = tabOwner(), elsewhere = false;
-    // (what waits for the history, with whose it is and when it was typed)
-    const queue: { doc: any; base: any; who: string | null; at: number }[] = [];
+    /** which opening of it is the one now */
+    let turn = 0;
+    // (what waits for the history, with the opening it's for and when it was typed)
+    const queue: { doc: any; base: any; n: number; at: number }[] = [];
     /** Whether it's still theirs. (Another account is in, or nobody, and this page hasn't heard it yet: it shows and adds nothing.)
      *  Nobody's goes on as the account's that signs in, in that one's history. */
     const mine = () => {
@@ -477,10 +479,10 @@ export function notebookChrome(o: {
       const was = whose;
       whose = now; elsewhere = false;
       if (!begun) return true;
-      const at = key, first = before();
+      const at = key, first = before(), n = ++turn;
       h?.close(); h = null;
-      // (what was typed before that and still waits is written first, as whose it is)
-      begun = begun.then(() => store?.appending).then(() => (queue.some((q) => q.who === was && q.base !== "head") ? me.open(at, was, first) : undefined)).then(() => me.open(at, now, first));
+      // (what was typed before that and still waits is written first, as whose it was)
+      begun = begun.then(() => store?.appending).then(() => (queue.some((q) => q.n === n - 1 && q.base !== "head") ? me.open(at, was, first, n - 1) : undefined)).then(() => me.open(at, now, first, n));
       written();
       return true;
     };
@@ -535,14 +537,14 @@ export function notebookChrome(o: {
       show,
       /** the history opened (this notebook's, in this browser's history database), from the document as it opened */
       start() { begun = me.open(); written(); },
-      async open(at = key, who = whose, first = before()): Promise<void> {
+      async open(at = key, who = whose, first = before(), n = turn): Promise<void> {
         const mod = o.mod();
-        if (alive) queue.push({ doc: o.comp().snapshot(), base: "head", who, at: Date.now() });
+        if (alive) queue.push({ doc: o.comp().snapshot(), base: "head", n, at: Date.now() });
         try {
           const [hmod, db] = await Promise.all([historyModule(), mod.openHistoryDb()]);
           await first;
           // (closed meanwhile: what was typed in it is kept all the same)
-          if (!alive && !queue.some((q) => q.who === who && q.base !== "head")) return;
+          if (!alive && !queue.some((q) => q.n === n && q.base !== "head")) return;
           if (!db) { why = "TimeTravel needs this browser's storage, which is not available here."; return; }
           const its = new mod.IdbPatchStore(db, await settled(db, at, who)), append = its.append.bind(its), hh = new hmod.NotebookHistory(its);
           store = its;
@@ -550,14 +552,14 @@ export function notebookChrome(o: {
           // (each with the time it was typed: by that it's known whose it is, where nobody was signed in)
           const waited = () => {
             for (const q of queue.splice(0)) {
-              if (q.who !== who) { queue.push(q); continue; }
+              if (q.n !== n) { queue.push(q); continue; }
               its.append = (env: any, from: any) => append({ ...env, wall: q.at }, from);
               hh.record(q.doc, q.base === "head" ? hh.docOfHead() : q.base);
             }
             its.append = append;
           };
           waited();
-          if (!alive || whose !== who) return hh.close();
+          if (!alive || n !== turn) return hh.close();
           h = hh;
           // (it was being read anew as something was typed: another tab had cleared it, or it moved)
           h.on(() => { if (hh.session && queue.length) waited(); if (!sec.hidden) draw(false); });
@@ -574,19 +576,15 @@ export function notebookChrome(o: {
         key = now;
         const taken = before(true).then(async () => {
           if (!store) return null;
-          const again = await first, to = await settled(store.db, now, who);
-          let name = "";
-          // (all that was typed in it till then, so that what goes to another account goes there whole)
-          for (let l: unknown = null; !name || l !== store.appending; ) { await (l = store.appending); name = await settled(store.db, was, who); }
-          await store.renameTo(to, again ? "beside" : "over", at);
-          return name;
+          await store.renameTo(await settled(store.db, now, who), (await first) ? "beside" : "over", at);
+          return historyOfAccount(await hashOf(who), was);
         }).catch((e: unknown) => { console.warn("history:", e); return null; });
         taking.push({ who, was, taken });
         histories = taken;
       },
       record(doc: any, base: any) {
         if (!base || !mine()) return;
-        if (h?.session) h.record(doc, base); else queue.push({ doc, base, who: whose, at: Date.now() });
+        if (h?.session) h.record(doc, base); else queue.push({ doc, base, n: turn, at: Date.now() });
       },
       close() { written(); try { h?.close(); } catch {} try { view?.destroy?.(); } catch {} },
     };

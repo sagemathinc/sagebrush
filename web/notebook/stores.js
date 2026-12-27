@@ -535,23 +535,15 @@ export async function settleHistory(db, id, who, made, parted) {
 }
 /** The histories of `from`, and of what is in it if it's a folder, go on as those of `to`; those named in `open` have
  * gone there already, with the notebooks that a page has open: what is still here of them joins them. `who`'s, whose doing it is, go over what an earlier notebook of that name left;
- * any other account's go too where it has none of that name, and else both stay as they are. (What another tab gives to its
- * account meanwhile goes along too.)
+ * any other account's go too where it has none of that name, and else both stay as they are.
  * @param {IDBDatabase} db @param {string} from @param {string} to @param {number} at when @param {string | undefined} who @param {Set<string>} open
  * @param {(id: string) => Promise<unknown>} settle settleHistory, of one notebook */
 export async function renameHistories(db, from, to, at, who, open, settle) {
   const now = (/** @type {string} */ id) => to + id.slice(from.length);
   // (what is under the new name of one that has gone there is its own: given to whom it's of as it's opened, once theirs are there)
   const gone = new Set([...open].map((name) => now(name.replace(/^of:[^:]*:/, ""))));
-  for (const seen = new Set(); ; ) {
-    for (const id of new Set((await historiesOf(db, from, true)).flatMap((h) => [h.id, now(h.id)]))) if (!gone.has(id)) await settle(id);
-    const l = (await historiesOf(db, from, true)).filter((h) => !seen.has(h.name));
-    if (!l.length) return;
-    for (const h of l) {
-      seen.add(h.name);
-      await new IdbPatchStore(db, h.name).renameTo(h.who === null ? now(h.id) : historyOfAccount(h.who, now(h.id)), h.who !== who ? "free" : open.has(h.name) ? "beside" : "again", at);
-    }
-  }
+  for (const id of new Set((await historiesOf(db, from, true)).flatMap((h) => [h.id, now(h.id)]))) if (!gone.has(id)) await settle(id);
+  for (const h of await historiesOf(db, from, true)) await new IdbPatchStore(db, h.name).renameTo(h.who === null ? now(h.id) : historyOfAccount(h.who, now(h.id)), h.who !== who ? "free" : open.has(h.name) ? "beside" : "again", at);
 }
 
 /** The SHA-256 of bytes, in hex (a 53-bit hash, "c53:...", where there is no crypto.subtle: not a secure context). */
