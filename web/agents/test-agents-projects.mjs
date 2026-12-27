@@ -117,7 +117,7 @@ try {
   await shot("wide");
 
   // ---- how many there are, and how many work now: open and closed the same, and nothing of it where none works
-  const counts = () => P.ev(`[".truns", ".tcount"].map((x) => document.querySelector('${sec(SB)} ' + x)?.textContent ?? "")`), dotSize = () => P.ev(`(getComputedStyle(document.querySelector('${sec(SB)} .truns'), "::before").width)`);
+  const counts = () => P.ev(`[".truns", ".tcount"].map((x) => document.querySelector('${sec(SB)} ' + x)?.textContent ?? "")`), dotSize = () => P.ev(`(getComputedStyle(document.querySelector('${sec(SB)} .truns > span'), "::before").width)`);
   ok((await counts()).join() === ",2", "PJ-count: an open project says how many agents it has", await counts());
   H1.chats.send(relay, { id: "count-1", text: "slower tests" });
   ok(await until(async () => (await counts()).join() === "1 of,2") && (await dotSize()) === "7px", "PJ-running: …and how many of them work now, beside a dot", await counts());

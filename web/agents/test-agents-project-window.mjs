@@ -135,6 +135,21 @@ await rig("agents-project-window", async (K) => {
   ok(counts.length >= 2 && same(counts), "PW-counts: how many chats each project and computer has, open or closed: under one another", counts);
   await K.shot("columns-counts");
   for (const k of [S, `host:${K.idOf(H1)}`]) await K.press(`${K.sec(k)} .tcaret`);
+
+  // ---- a heading stays as it is, whatever its agents do: a long name, eleven of them, a wide panel and a narrow one, open
+  // and closed; how many there are is in sight always
+  const L = await K.project("A project with a name that is longer than the panel"), many = Array.from({ length: 11 }, (_, i) => K.chat(H1, `Agent number ${i + 1}`));
+  for (const x of many) H1.messages.setAgent(x, { tags: [L] });
+  await seen(`document.querySelector('${K.sec(L)} .tcount')?.textContent === "11"`, 15_000);
+  const head = () => P.ev(`(() => { const h = document.querySelector('${K.sec(L)}'), box = (q) => { const r = h.querySelector(q).getBoundingClientRect(); return [r.left, r.right].map((x) => Math.round(x * 10) / 10); }, list = document.querySelector("#threads"), t = h.querySelector(".tcount"), r = t.getBoundingClientRect();
+    return { at: { name: box(".thost-name"), count: box(".tcount"), add: box(".tnew-host") }, name: box(".thost-name")[1] - box(".thost-name")[0], says: [h.querySelector(".truns").textContent, t.textContent].join(" "), marks: h.querySelector(".tmarks")?.textContent ?? "", seen: r.right <= list.getBoundingClientRect().right && document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2) === t && list.scrollWidth <= list.clientWidth }; })()`);
+  const four = async () => { const out = {}; for (const w of ["", "200px"]) { await side(w); for (const how of ["open", "closed"]) { await sleep(80); out[`${w || "wide"}, ${how}`] = await head(); if (how === "closed" || w) await K.shot(`heading-${w || "wide"}-${how}-${out[`${w || "wide"}, ${how}`].says.length > 3 ? "works" : "idle"}`); await K.press(`${K.sec(L)} .tcaret`); } } await side(""); return out; };
+  const idles = await four();
+  H1.chats.send(many[3], { id: "w1", text: "cutoff" }); await H1.tools.call(many[5], "ask_person", { question: "Which port may it use?" });
+  await seen(`document.querySelector('${K.sec(L)} .truns')?.textContent === "1 of" && !!document.querySelector('${K.row(many[5])} .twait')`, 15_000);
+  const work = await four(), all = [...Object.values(idles), ...Object.values(work)];
+  ok(Object.keys(idles).every((k) => JSON.stringify(idles[k].at) === JSON.stringify(work[k].at) && idles[k].says === " 11" && work[k].says === "1 of 11") && work["wide, closed"].marks === "?" && idles["wide, closed"].marks === "", "PW-heading-still: an agent begins to work and another one waits: the heading's name, counts and buttons stay where they are, to the pixel", { idles, work });
+  ok(all.every((x) => x.seen && x.name >= 24), "PW-heading-total: …and how many there are is in sight, beside a long name, in a narrow panel too", all.map((x) => [x.seen, x.name]));
   await K.size(1400, 900); await P.ev(`(document.querySelector("nav.side").removeAttribute("style"), true)`);
 
   // ---- a wake-up that comes as an agent works waits for its turn's end: said so on its line, as an ordinary thing; what
