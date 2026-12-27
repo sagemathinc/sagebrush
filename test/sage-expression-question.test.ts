@@ -72,7 +72,7 @@ test("Python mode: sage_all's functions reach the symbolic names they use, first
 });
 
 test("Python mode: the norm of a rational number leaves the symbolic ring unloaded", () => {
-  assert.equal(run(["-c", `import sage_all as s\nprint(s.norm(s.QQ(2)), s.norm(5), ${LOADED})`]), "2 5 False\n");
+  assert.equal(run(["-c", `import sage_all as s\nprint(s.norm(s.QQ(2)), s.norm(s.QQ(-3)/4), ${LOADED})`]), "2 -3/4 False\n");
 });
 
 test("Sage mode has the symbolic ring from its start, its names bound", () => {
