@@ -10,6 +10,7 @@
 //     draft another tab is still saving isn't replayed, and a tab waiting takes it over if that tab goes first.
 // No path or content is logged.
 import { openDb } from "../board/idb-open";
+import { downloadName } from "../workspace/download-name";
 
 export const DB = "sb-project-drafts";
 export const MAX_AGE_MS = 7 * 24 * 3600 * 1000;
@@ -210,11 +211,11 @@ export function holdDraftLock(k: DraftKey, locks: LockManager | undefined = brow
 
 /**
  * A file name safe to offer for download: the basename only, no control characters (C0, C1), no invisible or
- * direction-changing format characters, at most 120 characters.
+ * direction-changing format characters, at most 120 bytes, its extension kept.
  */
 export function safeBasename(p: string): string {
-  const base = p.slice(p.lastIndexOf("/") + 1).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\\/:*?"<>|]/g, "_").replace(/^\.+/, "_").slice(0, 120);
-  return base || "file";
+  const base = p.slice(p.lastIndexOf("/") + 1).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\\/:*?"<>|]/g, "_").replace(/^\.+/, "_");
+  return downloadName(base, 120) || "file";
 }
 
 /**

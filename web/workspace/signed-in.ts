@@ -114,6 +114,13 @@ function changedSince(before: Seen, owner: string): boolean {
   return now.n !== before.n && !(before.n === 0 && before.who === "" && now.n === 1 && now.who === owner);
 }
 
+/** Whether nobody had ever been signed in on this browser at `before` (pageSeen), and `owner` is the only one since: what was
+ *  made here then is its own, and needn't be asked about. (No `before`: not known, so it's asked.) */
+export function firstAccountHere(owner: string, before?: Seen): boolean {
+  const now = accountsSeen();
+  return !!before && before.n === 0 && before.who === "" && now.n === 1 && now.who === owner && !awayFrom(owner, null);
+}
+
 /** A page asks for the account now (before it does): when, for the answer (setSignedInHere, accountStill). */
 export function accountAsked(): number {
   const now = Date.now();

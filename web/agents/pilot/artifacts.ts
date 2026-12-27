@@ -3,6 +3,7 @@
 // artifact drawn as it is (Markdown rendered, code, a diff), every version the agent made of it, what changed since
 // the one before, Copy and Download, and the other artifacts of the same agent beside it.
 import type { Artifact } from "../../workspace/agent-chat/events";
+import { downloadName } from "../../workspace/download-name";
 import { artifactIcon, artifactLabel, diffHtml } from "../../workspace/agent-chat/view";
 
 export type ArtVersion = { at: number; turn: string; title: string; body: string };
@@ -53,7 +54,7 @@ export function openArtifactViewer(o: { agent?: string; list: () => ArtRef[]; op
     else if (what === "download") {
       const name = (r.a.path?.split("/").pop() || r.a.title.replace(/[^\w.-]+/g, "-")) + (r.a.path ? "" : r.a.kind === "markdown" ? ".md" : r.a.kind === "diff" ? ".diff" : ".txt");
       const u = URL.createObjectURL(new Blob([body], { type: "text/plain" }));
-      Object.assign(document.createElement("a"), { href: u, download: name }).click(); setTimeout(() => URL.revokeObjectURL(u), 1000);
+      Object.assign(document.createElement("a"), { href: u, download: downloadName(name) }).click(); setTimeout(() => URL.revokeObjectURL(u), 1000);
     }
   });
   d.addEventListener("keydown", (ev) => { if (ev.key === "Escape") d.close(); });
