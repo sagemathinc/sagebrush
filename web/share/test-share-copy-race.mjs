@@ -193,9 +193,9 @@ for (const when of ["fetch", "read"]) {
       write: async (q, content) => { if (p.refused) throw new Error(p.refused); const rev = files.get(q).rev + 1; files.set(q, { ...stored(content, rev), ref: "ref1" }); return { rev }; } };
     const mineBtn = {}, f = { path: "ch.ipynb" };
     const workspace = async () => { await p.saves?.(); if (p.refused) throw new Error(p.refused); return ws; };
-    const made = new Function("MemoryStore", "workspace", "folderOf", "c", "NOTEBOOK", "remember", "yours", "textOf", "$", "keyOf", "gh", "copies", "store", "nb", "current", "confirm", "mineBtn", "noCopy", "location", page)(
+    const made = new Function("MemoryStore", "workspace", "folderOf", "c", "NOTEBOOK", "remember", "yours", "textOf", "$", "keyOf", "gh", "copies", "store", "nb", "current", "confirm", "mineBtn", "location", page)(
       MemoryStore, workspace, folderOf, { manifest: { title: "Book", files: [f] } }, /\.ipynb$/i, (k, at) => (p.copies[k] = at), () => {}, (d) => JSON.stringify(d.cells.map((x) => x.code)), () => p.status, (x) => x.path, null, () => p.copies, null, nb, f,
-      (says) => { p.asked.push(says); return p.answers.shift() ?? false; }, mineBtn, () => "no copy", { set href(x) { p.went.push(x); } });
+      (says) => { p.asked.push(says); return p.answers.shift() ?? false; }, mineBtn, { set href(x) { p.went.push(x); } });
     p.store = new made.CopyStore(doc(p.text), f, null, true);
     made.use(p.store);
     return Object.assign(p, { mayLeave: made.mayLeave, stayed: made.stayed, mine: () => mineBtn.onclick(), files });

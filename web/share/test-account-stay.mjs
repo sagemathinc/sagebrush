@@ -23,7 +23,7 @@ const dev = await startDev({ sitePort: 0, filesPort: 0, limits: { [A]: limits, [
 const J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const quiet = (p) => p.then(() => true, () => false);
 let failures = 0, count = 0;
-const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail).slice(0, 900) : "")); if (!c) failures++; };
+const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail).slice(0, 1500) : "")); if (!c) failures++; };
 const D = await device();
 // (every question of a page or the browser, by its tab: one of the kind `stay` is told to stay, any other one yes)
 const asked = [], closing = new Set();
@@ -488,7 +488,7 @@ try {
     await retry.until("document.querySelector('#ws-error').hidden && !!window.__pageFiles?.w", 20000);
     ok(await retry.ev("window.__same === true"), "…and with Retry, where the site doesn't answer who it is: the files open in the page as it is");
     // (a sketch's copy saved; the files of two others are still opening as nobody is signed in any more)
-    const saves = async (P, name) => { await makes(P, name); ok(await there(`/${name}.space.json`), `a space loaded signed out, once somebody is signed in: a copy is saved (${name})`); await sleep(300); return bytes(`/${name}.space.json`); };
+    const saves = async (P, name) => { await makes(P, name); const made = await there(`/${name}.space.json`); ok(made, `a space loaded signed out, once somebody is signed in: a copy is saved (${name})`, made || (await P.ev(`({ says: ${el("problem")}?.textContent, hint: ${el("hint")}?.textContent, save: [${el("save")}.disabled, ${el("save")}.textContent], open: ${el("name")}?.form.closest("dialog")?.open, name: ${el("name")}?.value, sees: document.visibilityState, here: Object.entries(localStorage).filter(([k]) => /signed-in|bound/.test(k)) })`))); await sleep(300); return bytes(`/${name}.space.json`); };
     /** (what is done in it now, where it stayed) */
     const lets = async (P) => { const went = await quiet(P.until("window.__same !== true", 10000)); if (!went) { await P.send("Page.bringToFront"); await nudge(P)(); await P.ev(`(${el("save")}.click(), true)`); await sleep(2000); } return went; };
     const one = await saves(sketch, "One");
