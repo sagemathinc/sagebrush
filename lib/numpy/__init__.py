@@ -5205,18 +5205,17 @@ def _sq_dev(a, arrmean, given):
 def _divided(r, n):
     # (NumPy's true_divide(r, n, out=r, casting='unsafe'), or r.dtype.type(r / n) for a scalar: the quotient in the
     # loop both resolve to (a float32 sum by an intp count in float64), converted back to r's dtype)
-    if type(n) is int and r.dtype == complex64:
-        # (divided in complex128: complex64's own loop multiplies by a rounded reciprocal, and 5/3 would be 1.6666667)
-        n = intp(n)
+    # (complex64 by an int count: divided in complex128, as by NumPy's intp. Its own loop multiplies by a rounded
+    # reciprocal, and 5/3 would be 1.6666667)
     if isinstance(r, ndarray):
-        r[...] = r / n
+        r[...] = r / (intp(n) if type(n) is int and r.dtype.char == "F" else n)
         return r
     if type(r) is float64 and type(n) is int and n:
         # (a float64 sum by a nonzero int count: the double quotient itself, as NumPy's loop gives it; any other
         # divisor (an array of counts, a ddof-derived number) takes the general path)
         return float64(float.__truediv__(r, n))
     # (converted as an array cast converts: a NaN quotient (an empty slice's) into an integer dtype is NumPy's value)
-    q = r / n
+    q = r / (intp(n) if type(r) is complex64 and type(n) is int else n)
     # Keep the division above for its warnings and errstate. A zero sum over
     # zero elements produces a negative quiet NaN in NumPy's float64 loop.
     # JS can lose the sign when the quotient passes through an array.
