@@ -23,20 +23,33 @@ const shelf = () => {
 const open = (s) => new TextLog({ PatchHistory, createImmerDbCodec }, s.tab()).init();
 const texts = (l) => l.versions().map((v) => l.textAt(v.time));
 const AGENT = { kind: "agent", actor: "agent:claude", label: "Claude Code", place: "this browser", person: null };
+// A lazy bundle whose writer is supplied by the test. Each history can fail its first few loads.
+const writerModule = "data:text/javascript;base64," + btoa('export function keep(key, o) { if (o.failures > 0) { o.failures--; throw "offline (expected)"; } return o; }');
 {
-  const events = [], module = "data:text/javascript," + encodeURIComponent("export function keep(key, o) { return o; }");
-  const h = textHistory({ module, key: () => "first", typed: (text) => events.push(text), close: () => events.push("closed") });
+  const events = [];
+  const h = textHistory({ module: writerModule, failures: 2, key: () => "retry", text: () => "ab",
+    came: (text, base) => events.push([base, text].join("-")), show: () => events.push("shown"), close() {} });
+  h.opened("ab"); h.came("a12b"); h.came("ab");
+  await h.show(true); await h.close();
+  ok("TL-retry", events.join() === "ab-a12b,a12b-ab,shown", "a retry keeps the initial text and edits in order before showing history", events);
+}
+{
   const old = globalThis.window;
   globalThis.window = globalThis;
-  try { h.opened("base"); h.typed("first"); await h.close(); }
-  finally { if (old === undefined) delete globalThis.window; else globalThis.window = old; }
-  ok("TL-close-first", events.join() === "first,closed", "closing flushes the first edit and releases its history before returning", events);
+  try {
+    for (const failures of [0, 1]) {
+      const events = [];
+      const h = textHistory({ module: writerModule, failures, key: () => "first", typed: (text, base) => events.push(base, text), close: () => events.push("closed") });
+      h.opened("original"); h.typed("last"); await h.close();
+      ok(failures ? "TL-close-retry" : "TL-close-first", events.join() === "original,last,closed", failures ? "close retries a failed load even when there is no next edit" : "closing flushes the first edit and releases its history before returning", events);
+    }
+  } finally { if (old === undefined) delete globalThis.window; else globalThis.window = old; }
 }
 {
   // (a rename waits for the file's closing history, even as its bundle is being fetched)
-  const events = [], module = "data:text/javascript," + encodeURIComponent("export function keep(key, o) { return o; }");
+  const events = [];
   let moves = Promise.resolve();
-  const h = textHistory({ module, key: () => "old", ready: () => moves, came: () => events.push("written"), close: () => events.push("closed") });
+  const h = textHistory({ module: writerModule, key: () => "old", ready: () => moves, came: () => events.push("written"), close: () => events.push("closed") });
   h.opened("base"); h.came("change");
   await Promise.resolve();
   moves = h.close().then(() => events.push("moved"));
