@@ -1026,6 +1026,12 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the composition's reserved peak against the live heap). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates two process-wide atomics (LIVE, PEAK) with fetch_add, fetch_sub and fetch_max (no allocation, no locks), and touches no memory the allocator hands out."
   },
   {
+   "file": "engine/arith/tests/lent_alloc.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "dc70ff839cf3c355e2c60c4bee101496186388f28c5ae9e3b8fa0a80acb8973b",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator with test-only failure injection (what the polynomial ops tell their memory's lender against the live heap, and each of their large buffers failed in turn). alloc and dealloc pass the caller's own pointer and layout to System unchanged (realloc is GlobalAlloc's default, by these two); the counting only updates process-wide atomics (LIVE, PEAK, FAIL) with fetch_add, fetch_sub, fetch_max and load (no allocation, no locks), and touches no memory the allocator hands out. alloc can refuse one allocation of at least 1 MiB, the one a set count reaches, by returning null without calling System, which GlobalAlloc's contract allows (the caller's try_reserve_exact sees the failure)."
+  },
+  {
    "file": "engine/arith/tests/nmod_fast_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
    "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
@@ -1060,6 +1066,12 @@
    "item": "impl GlobalAlloc for Counting",
    "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue, in the classgroup crate's ecm_peak test binary only: a System-forwarding counting allocator (each pre-sieve ECM stage's peak against its charged bound), the same code as siqs_peak.rs. alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
+  },
+  {
+   "file": "engine/classgroup/tests/gsieve_peak.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the index calculus's peak against its charged bound). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
   },
   {
    "file": "engine/classgroup/tests/siqs_peak.rs",
@@ -1608,9 +1620,27 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-raster (deps: wasmheap, which has no workspace deps; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types, and it handles the module's own byte buffers (request bytes, REPLY, the bounded heap's pages, refusal statics). (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
+   "file": "engine/skltree/src/region.rs",
+   "item": "impl Region > fn buffers",
+   "hash": "ed0a5cc38268605ac5e324edac2d40132a3dc26fb12f5c4886962231a0617524",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item makes the three slices (float32, float64, bytes) of one live dataset in the region of the module's memory that holds only datasets and their table; it borrows the region exclusively. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/skltree/src/region.rs",
+   "item": "impl Region > fn table",
+   "hash": "3e5e08a76046e997fd838d9c91ed6233b3ff0dd2e82dac6c3bf2696728e7ee22",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item makes the slice of the region's own table of datasets (whole numbers only); it borrows the region exclusively. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/skltree/src/region.rs",
+   "item": "impl Space > fn shift",
+   "hash": "3a8aa4b51306af942be646d8c90fb6a9a82a906228980160870152e434a3fc4c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item copies words within that region, both ranges checked against its size (a dataset's numbers moved together, or the table when the region grows). (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
    "file": "engine/skltree/src/wasm.rs",
    "item": "fn skt_dataset_new",
-   "hash": "003b44a9abc8e263e0817ac1b7e95d4bb23e5c2d47c813ea75bbaa8cecb4d195",
+   "hash": "261bb5b0b745622775cd53d536a016debf585c7c3d44a6d3feb2b72fe1092106",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
@@ -1628,7 +1658,7 @@
   {
    "file": "engine/skltree/src/wasm.rs",
    "item": "fn skt_dataset_mask",
-   "hash": "068ffefb124c1b75175181df76879b1afd09eb6973e8d6175b70b4f19093598f",
+   "hash": "01866afa03c935def8fe59b917696057c8361dfc8181bce08ae3032274f3d54f",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
@@ -1664,13 +1694,13 @@
   {
    "file": "engine/skltree/src/wasm.rs",
    "item": "fn skt_begin",
-   "hash": "dca79a9809ce589d3551e67e2dec14bba57d6a37f6acd3cd9aea848b61d2dace",
+   "hash": "425da3b747d8d619b0fdcde3164815c9aef780559df0e337fbbb342450438cae",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/skltree/src/wasm.rs",
    "item": "fn skt_last_refusal",
-   "hash": "68e75c2b6f72c4cf7931f5847026ccb7c25b9a2db3c341011475372cf012a10d",
+   "hash": "ee6c8f82ca4fa915c2c4b4f8dd4d05b1c3e8c26afb2101ac0dbb0e659397c9fe",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
@@ -1876,6 +1906,12 @@
    "item": "impl GlobalAlloc for Counting",
    "hash": "c20e9df7228adb3484790cc50e9027a6789548a77a9d5c107329fcad28776095",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator. alloc and dealloc pass the caller's own pointer and layout to System unchanged (realloc is GlobalAlloc's default, through those two); the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. Here it measures a parsed JSON request's peak against json_tree_bound and a refused request's allocations."
+  },
+  {
+   "file": "engine/web/tests/loan_count.rs",
+   "item": "impl GlobalAlloc for Failing",
+   "hash": "1cbd26e002e3ed63703e7168938c72bf01fd681238eb81e178c421bbe93f6866",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding allocator with test-only failure injection (each large buffer of a division failed in turn, and the ledger's counts read after it by the test, never here). alloc and dealloc pass the caller's own pointer and layout to System unchanged (realloc is GlobalAlloc's default, by these two); the counting only updates one process-wide atomic (FAIL) with load and fetch_sub (no allocation, no locks), and touches no memory the allocator hands out. alloc can refuse one allocation of at least 1 MiB, the one a set count reaches, by returning null without calling System, which GlobalAlloc's contract allows (the caller's try_reserve_exact sees the failure)."
   },
   {
    "file": "engine/web/tests/new_run.rs",

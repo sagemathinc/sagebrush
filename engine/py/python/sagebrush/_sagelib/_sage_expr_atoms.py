@@ -645,9 +645,14 @@ class _IntervalRelation(_AlgebraicRelation):
             lo = hi = -1 if expr._s == "c+" else 1
         else:
             try:
-                lo, hi = (embedded_sign(AA(QQ(t)), expr) for t in (box._lo, box._hi))
+                # (an end that the constant equals, as 3 = log(8)/log(2), first: no enclosure tells the two apart)
+                # (an infinite end is on its side of every real constant; a NaN is a ValueError)
+                lo, hi = ((1 if t > 0 else -1) if abs(t) == float("inf") else
+                          0 if bool(expr == QQ(t)) else embedded_sign(AA(QQ(t)), expr) for t in (box._lo, box._hi))
             except (NotImplementedError, ValueError, ArithmeticError):
                 raise TypeError("Cannot separate this constant from the interval endpoints.") from None
+            if lo < 0 < hi and float in (type(box._lo), type(box._hi)):
+                raise TypeError("Cannot separate this constant from the interval endpoints.")
         if self._symbol == "!=":
             return lo > 0 or hi < 0
         test = self.operator()
