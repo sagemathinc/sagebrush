@@ -11,6 +11,7 @@
 //   - the Agents page: Earlier versions… in a file's menu, Look, Bring back, Undo.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=chromium node web/cloud/sync/test-my-files-versions.mjs
 import { checks, PLACE, rig } from "./my-files-rig.mjs";
+import { open } from "../../workspace/cloud-devices.mjs";
 
 const A = "a9f1a9f1-0003-4a9f-8a9f-a9f1a9f1b003", J = JSON.stringify;
 const { ok, done } = checks();
@@ -135,6 +136,23 @@ try {
     await c.ev(LOOK);
     const own = await c.ev(`back("/m1.txt", 0)`);
     ok(/isn't in My files yet/.test(own) && (await c.ev(`get("/m1.txt")`)) === "from before", "a file of this browser's that isn't in My files: nothing is brought back over it", own);
+
+    // ---- another account was signed in here for a while, and all of this one's changes are in Cloud since: that is noted, and
+    // the earlier versions are there as before, looked at first after it or already before it
+    await b.ev(`m.signedIn.setSignedInHere("a9f1a9f1-0004-4a9f-8a9f-a9f1a9f1b004").then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => true)`);
+    await open(b, r.origins[1].origin + "/");
+    await b.ev(`boot("dev-b")`);
+    await b.until(`settled()`);
+    await b.ev(LOOK);
+    await sent(b, "/other.txt", "after another account");
+    const noted = `m.readPast(ws, mf.sync.vid).then((p) => p.length > 0)`;
+    await b.until(noted, 20000).catch(() => {});
+    const after = [await b.ev(noted)];
+    for (const text of ["", " again"]) {
+      if (text) await sent(b, "/other.txt", "after another account again");
+      after.push(await b.ev(`look("other.txt").then((l) => l.map((v) => v.text).join(), (e) => String(e))`));
+    }
+    ok(J(after) === J([true, "after another account,made again,another file", "after another account again,after another account,made again,another file"]), "another account was signed in here, and what this one changed is all in Cloud since: its files' earlier versions open", after);
 
     // ---- signed out: nothing more
     const h = await a.ev(`(async () => { window.h = await mf.history(); window.v0 = (await look("other.txt", false))[1]; await m.signedIn.setSignedInHere(null); const n = requests.length; const say = (p) => p.then(() => "read", () => "refused"); return [await say(h.read(v0)), await say(h.versions("f/b.txt").next()), await say(mf.history()), requests.length - n]; })()`);
