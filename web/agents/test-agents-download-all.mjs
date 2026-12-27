@@ -145,6 +145,21 @@ try {
   await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
   await ev(`(window.__quick(), true)`);
 
+  // ("Export again" closed as it starts, and asked for anew at once: refused, with a way out)
+  await ev(`(__SB_EXPORT_TEST__.beforePreflight = () => { throw new Error("stopped by the test"); }, true)`);
+  await start();
+  await seen(`/The export stopped/.test(${D}?.innerText ?? "")`, 15000);
+  await ev(`(() => { delete __SB_EXPORT_TEST__.beforePreflight; const L = navigator.locks, was = L.request.bind(L); window.__quick = () => { delete L.request; }; L.request = (name, ...a) => (/export/.test(name) ? new Promise((r) => setTimeout(r, 3000)).then(() => was(name, ...a)) : was(name, ...a)); return true; })()`);
+  const pressed = await press("Export again");
+  await sleep(100);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
+  await start();
+  const refused = await seen(`/hadn't stopped yet/.test(${D}?.innerText ?? "")`, 10000), saysSo = await said();
+  ok("DA-refused", pressed && refused && (await press("Close")) && (await seen(`!document.querySelector('dialog.sb-all-dlg')`, 5000)), "asked for while an Export again is stopping: it says so, with Close", saysSo);
+  await ev(`(window.__quick(), true)`);
+  await sleep(3200);
+
   // ---- open here and not saved: a .tex, a board, a notebook renamed elsewhere, and five files in all, each by its name
   const PANE = `document.querySelector('#artifacts .pane-host:not([hidden])')`;
   const show = async (path, drawn) => { await until(`!!${row(path)}`, 10000); await ev(`(${row(path)}.click(), true)`); await until(`!!${PANE} && (${drawn})`, 40000); };

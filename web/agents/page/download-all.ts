@@ -11,6 +11,7 @@ const at = (file: string) => new URL(`../${file}`, import.meta.url).href;
 const why = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 300);
 
 // (the window before this one's export, till it has stopped: one at a time in a page)
+const CHECKING = "Checking…";
 let last: Promise<void> = Promise.resolve();
 /** `save`: what's open here saved first, the paths of what couldn't be. */
 export function downloadAll(ws: Workspace, save: () => Promise<string[]>) {
@@ -33,7 +34,7 @@ export function downloadAll(ws: Workspace, save: () => Promise<string[]>) {
       }
       const m = (await import(/* @vite-ignore */ at("sagebrush-export.js"))) as { openExport: typeof openExport };
       if (over.signal.aborted) return;
-      box.textContent = "Checking…";
+      box.textContent = CHECKING;
       await last;
       if (over.signal.aborted) return;
       // (it empties its box once it's cancelled or closed)
@@ -44,6 +45,8 @@ export function downloadAll(ws: Workspace, save: () => Promise<string[]>) {
       }, box);
       last = run.catch(() => {});
       await run;
+      // (refused: another export of this page began meanwhile, an "Export again" say, whose window was closed)
+      if (box.textContent === CHECKING) throw new Error("the last one hadn't stopped yet. Close this and try again.");
     } catch (e) {
       if (over.signal.aborted) return;
       box.replaceChildren(el("p", { className: "warn", textContent: `It couldn't be made: ${why(e)}` }), el("button", { type: "button", textContent: "Close", onclick: () => d.close() }));

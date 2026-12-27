@@ -211,7 +211,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // master 99d26920's 188,357 / 68,890: 188,540 / 68,934 on the shipped build, + 64 each
 // Dec 27 2026, Run refuses code whose part of the preview didn't load: 188,561 / 68,964 on the shipped build, + 64 each
 // (and both together: 188,744 / 69,011 on the shipped build, + 64 each)
-const AGG_RAW = 188808, AGG_GZIP = 69075;
+// Dec 27 2026 (#26099): 188,777 / 69,103 at 6050778c, +50 / +31: the LaTeX editor in a pane says whether its file has all
+// that is typed in it ("Download everything" asks); + 64.
+const AGG_RAW = 188841, AGG_GZIP = 69167;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
