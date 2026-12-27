@@ -104,8 +104,19 @@ export function showLocked(on: boolean, open: () => void) {
   addEventListener(SIGNED_IN_EVENT, anew);
   addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY) anew(); });
 }
+/** A file named by the address (/?tex=<fid>, /?code=<fid>: workspace/entry-url.ts), opened in Home; the address is Home's then. */
+async function openAsked(w: NonNullable<typeof workspace>) {
+  const q = new URLSearchParams(location.search), fid = q.get("tex") ?? q.get("code");
+  if (fid === null || !uiNext()) return;
+  for (const k of ["tex", "code"]) q.delete(k);
+  history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);
+  const at = await w.pathOfFile(fid).catch(() => null);
+  if (at?.ok) await openFromSide(at.entry, "here");
+  else toast("That file isn't in this browser's files.", 8000);
+}
 export function mountSideFiles() {
   if (sideFiles || !workspace) return;
+  void openAsked(workspace);
   // (the next UI: the Files tree, every place's files (page/files.ts mountFilesTree); the classic UI: the file browser)
   if (uiNext()) return mountFilesTree($("#side-files-body"), { openEntry: (e, how, tab, into) => void openFromSide(e, how, tab, into), openLocation: (loc, e, tab, into) => openLocationFile(loc, e, undefined, tab, into), shows: (e) => sideShows(e) });
   sideFiles = mountBrowser($("#side-files-body"), {

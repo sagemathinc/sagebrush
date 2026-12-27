@@ -5,7 +5,7 @@
 (() => {
   if (location.pathname !== "/") return;
   const q = new URLSearchParams(location.search);
-  if (!["code", "host", "kpair", "kport", "nb", "open", "openas", "remote", "resume", "share", "tex", "tex-doc", "wsopen"].some((k) => q.has(k))
+  if (!["host", "kpair", "kport", "nb", "open", "openas", "remote", "resume", "share", "tex-doc", "wsopen"].some((k) => q.has(k))
     && !/^#(?:.*&)?[cz]=[\w-]/.test(location.hash)) return;
   // (the rest of this page isn't read: it is neither drawn nor started while the other one is on its way)
   stop();

@@ -54,6 +54,18 @@ try {
       const q = path.slice(1).split("#")[0];
       ok(at.path === "/notebook" && at.came.split("#")[0] === "/notebook" + q && (await P.ev(says)), `${path.replace(z, "…")}: the notebook page, at /notebook, the address whole`, at);
     }
+    // ---- a LaTeX document's address, and a code file's: opened here, in Home
+    await lands(P, "/", UP);
+    const ids = await P.ev(`(async () => { const w = window.__pageFiles.w, enc = (s) => new TextEncoder().encode(s);
+      await w.create("/paper.tex", { content: enc("\\\\documentclass{article}\\n\\\\begin{document}\\nWords here.\\n\\\\end{document}\\n") }); await w.create("/sum.py", { content: enc("print(1 + 1)\\n") });
+      return [(await w.stat("/paper.tex")).fid, (await w.stat("/sum.py")).fid]; })()`);
+    const FRAME = `document.querySelector("#artifacts iframe.tex-frame")?.contentDocument?.querySelector(".tex-src")?.value`;
+    for (const [q, shown, what] of [...(LATEX ? [["tex=" + ids[0], `/Words here/.test(${FRAME} ?? "")`, "a LaTeX document's"]] : []), ["code=" + ids[1], `/print\\(1 \\+ 1\\)/.test([...document.querySelectorAll("#artifacts textarea")].map((t) => t.value).join() + document.querySelector("#artifacts").innerText)`, "a code file's"]]) {
+      const at = await lands(P, "/?" + q, `${UP} && ${shown}`, 40_000);
+      ok(at.path === "/" && (await P.ev(shown)) && !/tex=|code=/.test(at.search) && /home/.test(at.search), `${what} own address: open in Home, and the address is Home's`, at);
+    }
+    await lands(P, "/?tex=0000000000000000", `/isn't in this browser's files/.test(document.querySelector("#toast").textContent)`);
+    ok(await P.ev(`location.pathname === "/" && !/tex=/.test(location.search) && /isn't in this browser's files/.test(document.querySelector("#toast").textContent)`), "one of no file here: said, in Home");
     ok(await keptBy("notebook", VERSION), "the notebook page, once opened, is kept");
     ok(await keptBy(PAGE, VERSION), "…and so is the first page");
 
