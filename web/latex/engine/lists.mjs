@@ -381,11 +381,12 @@ export function install(R, M, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, 
     const keep = (m, star, o, a) => {
       const ks = m.toks2str(o ?? []).split(",").map((x) => x.trim()).filter(Boolean), lv = ks.filter((k) => /^\d+$/.test(k)), nm = ks.filter((k) => !/^\d+$/.test(k));
       const got = parts(a).map((p) => optOf(m, p)).filter((x) => x && x.key !== "series"), start = got.findLast((x) => x.key === "start" && x.text), res = got.findLast((x) => x.key !== "start");
-      // (which of the two comes last, and so has the last word: a start= "s", a resume "r"; then the resume's series)
-      const both = res && (start && got.indexOf(start) > got.indexOf(res) ? "s" : "r") + seriesOf(m, res);
+      // (which of the two comes last, and so has the last word: a start= "s", a resume "r"; then the
+      //  resume's series as written, for a list to read when it begins: resume=sec\thesection)
+      const both = res && [start && got.indexOf(start) > got.indexOf(res) ? "s" : "r", ...(res.text === undefined ? [] : res.toks)];
       for (const k of !ks.length ? [""] : !nm.length ? lv : !lv.length ? nm : nm.flatMap((n) => lv.map((l) => n + "," + +l))) {
         if (start || !star) m.setS("sb:sls:" + k, start && meaning("data", { data: [...m.str2toks("start="), ...group(start.toks)] }), false);
-        const was = star && m.getS("sb:slr:" + k); if (res || !star || start) m.setS("sb:slr:" + k, both || (was ? "s" + was.slice(1) : undefined), false);
+        const was = star && m.getS("sb:slr:" + k); if (res || !star || start) { const d = both || was && ["s", ...was.data.slice(1)]; m.setS("sb:slr:" + k, d ? meaning("data", { data: d }) : undefined, false); }
       }
     };
     M.setlArgs = function () {
@@ -434,7 +435,7 @@ export function install(R, M, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, 
       //  kind, and of its level; a resume*, wherever it is written, with those of the list it repeats; its own)
       if (this.getS("sb:setl")) {
         let n = 0, k = 0; for (const g of this.groups) if (g.kind === "env") { if (isEnum(this, g.env) === f) n++; if (isEnum(this, g.env) || ITEMS.test(g.env) || this.getS("sb:nl:" + g.env)) k++; }
-        for (const q of ["", k, env, env + "," + n]) { const x = this.getS("sb:sls:" + q), re = this.getS("sb:slr:" + q), r = re && { r: re.slice(1) }; if (re?.[0] === "s") evs.push(r); if (x) evs.push(optOf(this, x.data)); if (re?.[0] === "r") evs.push(r); }
+        for (const q of ["", k, env, env + "," + n]) { const x = this.getS("sb:sls:" + q), [re, ...toks] = this.getS("sb:slr:" + q)?.data ?? [], r = re && { r: seriesOf(this, { text: "", toks }) }; if (re === "s") evs.push(r); if (x) evs.push(optOf(this, x.data)); if (re === "r") evs.push(r); }
       }
       const saved = (r) => this.getS(r ? "sb:ser:" + r : "sb:last:" + f)?.data;
       if (all !== null) { if (saved(all)?.length > 3) evs.push({ toks: saved(all).slice(3) }); if (saved(all)?.[2]) evs.push({ r: saved(all)[2], name: true }); evs.push({ r: all }); }
