@@ -4,7 +4,8 @@
 //     looked at now (a disk that fails or isn't mounted, a right taken away) is refused, or a host would start with new
 //     keys and no devices, and write that over what it had;
 //   - older (v < N): brought up to N by the format's migrations, one version at a time, and written back at N before
-//     it's used, so a crash mid-way leaves the old file or the new one, never a mix;
+//     it's used, so a crash mid-way leaves the old file or the new one, never a mix (a new version still on trial keeps
+//     a copy of the old one first: beforeMigration);
 //   - newer (v > N): refused with a plain reason, never read as if it were this version (a rolled-back host must not
 //     quietly drop what a newer one wrote); the file is left as it is;
 //   - not a state file (bad JSON, no "v"): refused the same way; never overwritten.
@@ -40,6 +41,11 @@ export function isThere(path: string): boolean {
   catch (e) { const code = (e as NodeJS.ErrnoException).code; if (code === "ENOENT") return false; throw new StateFileError(path, `couldn't be read (${code ?? "error"}); left as it is`); }
 }
 
+/** Told of a file just before it's brought up to a newer version: its path, and the version it has (a new version of the
+ *  host on trial keeps a copy: release/upgrade.ts keepOlder). If it throws, the file stays as it is. */
+let before: ((path: string, v: number) => void) | null = null;
+export const beforeMigration = (f: typeof before) => { before = f; };
+
 /** Read a state file at the format's current version (see the top of this file). */
 export function readState<T>(path: string, f: StateFormat<T>): T {
   if (!Number.isSafeInteger(f.version) || f.version < 1) throw new Error(`${f.name}: version must be an integer >= 1`);
@@ -67,13 +73,13 @@ export function readState<T>(path: string, f: StateFormat<T>): T {
   }
   let value: T;
   try { value = f.check ? f.check(data) : (data as T); } catch (e) { throw new StateFileError(path, `not a valid ${f.name} (version ${f.version}): ${(e as Error).message}; left as it is`); }
-  if (from < f.version) writeState(path, f, value);
+  if (from < f.version) { before?.(path, from); writeState(path, f, value); }
   return value;
 }
 
-/** Write a state file at the format's current version, atomically (see the top of this file). */
-export function writeState<T>(path: string, f: StateFormat<T>, data: T): void {
-  writeFileAtomic(path, JSON.stringify({ v: f.version, data }));
+/** Write a state file at the format's current version, atomically (see the top of this file; `settle`: writeFileAtomic's). */
+export function writeState<T>(path: string, f: StateFormat<T>, data: T, settle?: (dir: string) => void): void {
+  writeFileAtomic(path, JSON.stringify({ v: f.version, data }), settle);
 }
 
 /** The folders that weren't there and couldn't be made as the host started: only these are made later. One that was there
@@ -93,8 +99,9 @@ export function openFolder(dir: string, log: (s: string) => void = () => {}): vo
 export const filesIn = (dir: string): string[] => (unmade.has(dir) && !isThere(dir) ? [] : readdirSync(dir));
 
 /** Write a text file atomically, as a state file is written (mode 0600, every byte, flushed, renamed in, the folder
- *  flushed): a crash leaves the old file or the new one, never a part. */
-export function writeFileAtomic(path: string, text: string): void {
+ *  flushed): a crash leaves the old file or the new one, never a part. `settle` flushes the folder for a caller that has to
+ *  know: what it throws is thrown, and the new file is there by then, but not for certain after a power cut. */
+export function writeFileAtomic(path: string, text: string, settle?: (dir: string) => void): void {
   const tmp = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString("hex")}.tmp`);
   let fd: number;
   // (its folder couldn't be made as the host started, for want of room: now, maybe)
@@ -113,6 +120,7 @@ export function writeFileAtomic(path: string, text: string): void {
   } catch (e) { closeSync(fd); rmSync(tmp, { force: true }); throw e; }
   closeSync(fd);
   try { renameSync(tmp, path); } catch (e) { rmSync(tmp, { force: true }); throw e; }
+  if (settle) return settle(dir);
   // (the folder's entry too, so the rename survives a power cut; some file systems refuse fsync on a folder)
   try { const d = openSync(dirname(path), "r"); try { fsyncSync(d); } finally { closeSync(d); } } catch {}
 }

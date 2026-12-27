@@ -27,7 +27,7 @@ const watched = new Map<HostLink, () => void>();
 // ---- one more host for the windows: every host
 export const GLOBAL = "global";
 const record = { id: GLOBAL, name: "Every host" } as HostRecord;
-const link: HostLink = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, refused: false, quiet: false, missed: false, answers: new Set(), dropped: false, skipped: false, way: null, port: null, direct: null, left: new Set() };
+const link: HostLink = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, lost: 0, stopped: false, refused: false, removed: false, letGo: new Set(), quiet: false, missed: false, answers: new Set(), way: null, port: null, direct: null, left: new Set(), dropped: false, skipped: false };
 const BOARD = new Set(["post", "claim", "done", "decide"]);
 /** The copy, where it may be used now: everything of this page that shows or gives something of it takes it from here, and
  *  the copy's own readers ask once more (global/gate.ts). */

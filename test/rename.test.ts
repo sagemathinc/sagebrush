@@ -702,21 +702,23 @@ test("B1303 re-land with #5436: Sage boards through the scheduler (a soft var() 
   assert.deepEqual(run(["u = 7", "a = var('u')", "try:\n    int('1')\nexcept ValueError as u:\n    pass", "print(u)"]), ["", "", "", "u"]);
 });
 
-// Whether renaming a cell built of k statements scales about linearly: the best of two runs at 4k against at k, under 8
-// times (quadratic is 16), with a floor for timer noise.
+// Whether renaming a cell built of k statements scales about linearly: the best time at 4k against the best at k, under 8
+// times (quadratic is 16), with a floor for timer noise. The two sizes take turns, and up to five times: a busy machine
+// makes some runs slow, a quadratic scan all of them. Two turns at least: one slow small run would hide such a scan.
 function scales(cell: (k: number) => string): boolean {
   const time = (k: number) => {
     const cells = [{ id: "c0", code: "x=1", defines: true, reads: false }, { id: "c1", code: cell(k), defines: true, reads: false }, { id: "c2", code: "print(x)", defines: false, reads: true }];
-    let best = Infinity;
-    for (let r = 0; r < 2; r++) {
-      const t = performance.now();
-      renameRedefinitions(cells, "x", new Set(["x", "var", "print", "latex_name"]), "sage", "ʹ");
-      best = Math.min(best, performance.now() - t);
-    }
-    return best;
+    const t = performance.now();
+    renameRedefinitions(cells, "x", new Set(["x", "var", "print", "latex_name"]), "sage", "ʹ");
+    return performance.now() - t;
   };
-  const small = time(2000), large = time(8000);
-  return large < 8 * Math.max(small, 25);
+  let small = Infinity, large = Infinity;
+  for (let r = 0; r < 5; r++) {
+    small = Math.min(small, time(2000));
+    large = Math.min(large, time(8000));
+    if (r > 0 && large < 8 * Math.max(small, 25)) return true;
+  }
+  return false;
 }
 
 test("Sage var() statements in one cell are bound in linear time (#5629 4)", () => {

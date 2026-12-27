@@ -71,6 +71,10 @@ def _real_function(name, args):
     if len(args) != 1:
         return False
     a = args[0]
+    if name in ("gamma", "psi") and _const_sign(a) == -1:
+        # (between the poles)
+        q = _py_number(a._s)
+        return q.denominator != 1 if isinstance(q, (int, _Fraction)) else _const_sign(_fun("sin", a * Expression("cp"))) in (-1, 1)
     if name in ("gamma", "log", "log_gamma", "psi", "Ei", "lambert_w"):
         return _const_sign(a) == 1
     if name in ("arcsin", "arccos", "arctanh"):
