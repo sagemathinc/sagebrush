@@ -100,10 +100,17 @@ await hostPage("still", { ms: 5 }, async (K) => {
   await ev("window.__still?.take(), true");
   await click(row("run.ipynb"));
   await until(`!!${cell(3)}?.querySelector(".runb")`); await sleep(1600);
-  const opened = (await ev("window.__still.take()")).moves, wide = new Set(opened.filter((m) => /^main/.test(m.what)).flatMap((m) => m.at));
-  const own = opened.filter((m) => ![LOG, /^span\.hnb-saved/, /^(main|div\.composer|div#editor|div#log|div\.top)/].some((x) => x.test(m.what)));
-  const alone = own.filter((m) => m.at.some((t) => !wide.has(t)));
-  ok("ST-nb-open", !alone.length, "a notebook opens: its cells are as high, and its bar as it is, from the first", alone.slice(0, 8).map((m) => `${m.what} ${JSON.stringify(m.steps)}`));
+  // (a frame in which the chat only goes down or gets lower, as when a line comes over the page, isn't one)
+  const alone = async () => {
+    const all = (await ev("window.__still.take()")).moves, wide = new Set(all.filter((m) => /^main/.test(m.what)).flatMap((m) => m.at.filter((_, i) => m.steps[i][0][2] !== m.steps[i][1][2])));
+    return all.filter((m) => ![LOG, /^span\.hnb-saved/, /^(main|div\.composer|div#editor|div#log|div\.top)/].some((x) => x.test(m.what)) && m.at.some((t) => !wide.has(t))).map((m) => `${m.what} ${JSON.stringify(m.steps)}`);
+  };
+  const opened = await alone();
+  ok("ST-nb-open", !opened.length, "a notebook opens: its cells are as high, and its bar as it is, from the first", opened.slice(0, 8));
+  // (the row above sees it: a line over the page, coming late, pushes the notebook down and leaves the chat as wide)
+  await ev(`(() => { const l = document.createElement("div"); l.id = "test-line"; l.textContent = "Connecting…"; l.style.cssText = "flex:none;height:37px"; document.querySelector("#ws-error").before(l); return true; })()`); await sleep(400);
+  const pushed = await alone(); await ev(`(document.querySelector("#test-line").remove(), true)`); await sleep(300); await ev("window.__still.take(), true");
+  ok("ST-nb-push", pushed.length > 0, "…and what a line that comes over it later pushes down is seen", pushed.slice(0, 4));
   await click(`${cell(0)}.querySelector(".runb")`); await until(`/^1/.test(${cell(0)}.querySelector(".out").innerText) && ${idle}`, 60000); await sleep(500);
   const run = async (id, msg, f) => { const m = await moved(f, [[/^(?!input|.*(hnb-|"Run all|"Stop|stale"$|"Auto))/], /^span\.hnb-(saved|link)/]); ok(id, !m.length, msg, m.slice(0, 8)); };
   await run("ST-nb-run", "a cell runs, says more and more, and ends: the bar and the kernel's state stay, and what's below only goes down", async () => { await click(`${cell(1)}.querySelector(".runb")`); await sleep(400); await until(idle, 30000); });
