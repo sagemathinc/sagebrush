@@ -9,9 +9,9 @@ import itertools
 from fractions import Fraction as _F
 
 import _sage_ff as _ff
-from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, _Basis, _nf_ring, _admit_size, _complex_kind, _echelon, _field_elements, _in_ring,
-                         _mod_ring, _never_meets, _num_kind, _pushout, _real_numeric_kind, _real_part_field, _rhs_entries,
-                         _ring_class, _scalar_parent, _vector_pushout, identity_matrix, _sa, _vec_base)
+from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, _Basis, _nf_ring, _admit_size, _complex_kind, _echelon, _field_elements, _in_ring, _inexact_kind, _own_poly,
+                         _mod_pushout, _mod_ring, _never_meets, _num_kind, _pushout, _real_numeric_kind, _real_part_field, _rhs_entries,
+                         _ring_class, _scalar_parent, _vector_matrix, _vector_pushout, identity_matrix, _sa, _vec_base)
 
 
 def _check_mutable(M):
@@ -1278,7 +1278,7 @@ class FFMatrixMethods:
             x + 5
         """
         n = self.nrows()
-        R = _ff.PolynomialRing_ff(self._base, var)
+        R = _sa().PolynomialRing(self._base, var) if _nf_ring(self._base) else _ff.PolynomialRing_ff(self._base, var)
         powers = [identity_matrix(self._base, n)]
         for d in range(1, n + 1):
             powers.append(powers[-1] * self)
@@ -1287,7 +1287,7 @@ class FFMatrixMethods:
             if k.dimension() > 0:
                 c = k._basis[-1]
                 f = R(list(c))
-                return f.monic()
+                return _own_poly(f.monic())
         return self.charpoly(var)
 
     def multiplicative_order(self):
@@ -1335,6 +1335,9 @@ class FFMatrixMethods:
             # field, CDF(1, 2)/matrix(RDF, ...) over CDF as Sage)
             # (a Python complex is refused, as Sage: complex(1, 2)/M fails there)
             F = _pushout(self._base, o)
+            if F is not None and _inexact_kind(F) is not None and _inexact_kind(self._base) is not None and type(o) is not complex and not (_complex_kind(o) is not None and not _inexact_kind(self._base)[0]):
+                # (a number of a lower precision: the matrix rounded to it first)
+                return FFMatrix(F, [[F(x) for x in r] for r in self._rows], self._ncols)._rdivide(F(o))
             if F is None or _complex_kind(o) is None or type(o) is complex:
                 return NotImplemented
             c = F(o)
@@ -1437,8 +1440,31 @@ class FFVectorMethods:
             sage: vector(GF(101), [1, 3]).outer_product(vector(GF(101), [2, 5]))
             [ 2  5]
             [ 6 15]
+
+        Over the ring where the two vectors' rings meet::
+
+            sage: vector(Zmod(4), [2, 3]).outer_product(vector(GF(2), [1])).list(), vector(GF(5), [3]).outer_product(vector(ZZ, [7]))
+            ([0, 1], [1])
+            sage: vector(GF(5), [1]).outer_product(vector(GF(5)['x'], [])).dimensions(), vector(GF(5), []).outer_product(vector(SR, [1])).dimensions()
+            ((1, 0), (0, 1))
         """
-        o = [self._base(x) for x in other]
+        S = _vec_base(other)
+        if S is None:
+            raise AttributeError("'%s' object has no attribute 'row'" % type(other).__name__)
+        if S is not self._base:
+            try:
+                return _vector_matrix(self, True) * _vector_matrix(other)
+            except TypeError:
+                # (no entry shows the ring of polynomials; and Sage has the 0 x n matrix over SR, not the n x 0 one)
+                if self._e and len(other) or _mod_ring(S) or S is _sa().SR and self._e:
+                    raise
+            A = S
+            while not _mod_ring(A) and A is not _sa().ZZ and callable(getattr(A, "base_ring", None)) and A.base_ring() is not A:
+                A = A.base_ring()  # (GF(5) meets ZZ['x'] and GF(5)['x'], but not QQ['x'])
+            if S is not _sa().SR and A is not _sa().ZZ and not (_mod_ring(A) and _mod_pushout(self._base, A)):
+                raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % (self._base, S))
+            return FFMatrix(self._base, [[] for _ in self._e], len(other))
+        o = list(other)
         return FFMatrix(self._base, [[a * b for b in o] for a in self._e], len(o))
 
     def monic(self):

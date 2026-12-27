@@ -1,0 +1,70 @@
+true
+{ (4 : 1 : 1) }
+{ (4 : 1 : 1) }
+{}
+true
+true
+{@ (0 : 1 : 0), (4 : 1 : 1), (4 : 6 : 1), (5 : 0 : 1), (6 : 1 : 1), (6 : 6 : 1) 
+@}
+Set of points of E with coordinates in GF(7)
+Set of points of E with coordinates in GF(7)
+{@ (0 : 1 : 0), (4 : 1 : 1), (4 : 6 : 1), (5 : 0 : 1), (6 : 1 : 1), (6 : 6 : 1) 
+@}
+true
+{ (4 : 1 : 1) }
+Set of points of E with coordinates in GF(7)
+true
+{ (4 : 1 : 1) }
+[ (4 : 1 : 1), (4 : 1 : 1) ]
+true
+Set of points of E with coordinates in GF(7)
+{ (4 : 1 : 1), (4 : 6 : 1) }
+{ (4 : 1 : 1) }
+[ (4 : 1 : 1), (4 : 6 : 1) ]
+
+>> 1 subset T;
+     ^
+Runtime error in 'subset': Bad argument types
+Argument types given: RngIntElt, SeqEnum[PtEll[FldFin]]
+
+
+>> T eq 1;
+     ^
+Runtime error in 'eq': Bad argument types
+Argument types given: SeqEnum[PtEll[FldFin]], RngIntElt
+
+
+>> {P} eq [P];
+       ^
+Runtime error in 'eq': Bad argument types
+Argument types given: SetEnum[PtEll[FldFin]], SeqEnum[PtEll[FldFin]]
+
+
+>> 1 meet {P};
+     ^
+Runtime error in 'meet': Bad argument types
+Argument types given: RngIntElt, SetEnum[PtEll[FldFin]]
+
+
+>> {P} join 1;
+       ^
+Runtime error in 'join': Bad argument types
+Argument types given: SetEnum[PtEll[FldFin]], RngIntElt
+
+
+>> [P] cat {P};
+       ^
+Runtime error in 'cat': Bad argument types
+Argument types given: SeqEnum[PtEll[FldFin]], SetEnum[PtEll[FldFin]]
+
+
+>> {P} meet {* P *};
+       ^
+Runtime error in 'meet': Bad argument types
+Argument types given: SetEnum[PtEll[FldFin]], SetMulti[PtEll[FldFin]]
+
+true
+(0 : 1 : 0)
+true
+(0 : 1 : 0)
+(0 : 1 : 0)

@@ -214,8 +214,15 @@ def radical(n, *args, **kwds):
         return Integer(1)
     if kwds.get("algorithm") not in (None, "pari", "flint", "qsieve", "kash", "magma", "ecm"):
         raise ValueError("algorithm is not known")
+    F = factor(n, *args, **kwds)
+    # (as Sage: of an integer the positive one; of a polynomial with its unit, 2*x for 2*x^2, but for a constant over ZZ
+    # or in characteristic p, and for one of degree p or more there)
     result = Integer(1)
-    for p, e in factor(n, *args, **kwds):
+    if _is_poly(n):
+        result, q = n.parent()(1), n.parent().characteristic()
+        if 0 < n.degree() < q if q else n.degree() > 0 or n.base_ring() is not ZZ:
+            result *= F.unit()
+    for p, e in F:
         if e < 1:
             raise ValueError("all exponents in the factorization must be positive")
         result *= p

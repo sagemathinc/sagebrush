@@ -1,7 +1,7 @@
 """probe: the code (joined.py says what for)."""
 from ...adapt import (BASE_ENV, EMPTY, EMPTY_ENV, GLOBAL_ENV, NULL, Eval, Force, Jump, NotSupported, RError, RVector, Run,
                       assign, attr, binding, chr_, deparse, files, find_function, frame, int_, invisible, jump_target, lgl, make_call,
-                      names_in, names_of, new_env, parent_of)
+                      method_for, names_in, names_of, new_env, parent_of)
 
 
 def _mine(sess):
@@ -375,6 +375,39 @@ def keep_checking(sess, call, args):
 def leap_kept(sess, call, args):
     from .joined import KEPT
     raise Jump(KEPT[-1], NULL)
+
+
+# ---- what the check of a method sees
+
+def kinds(sess, call, args):
+    return chr_(["own"])
+
+
+literal = kinds
+
+
+def kinds_lazy(sess, call, args):
+    """Hands the values of its arguments to the method of kinds()."""
+    values = []
+    for name, p in args:
+        values.append((name, (yield Force(p))))
+    return method_for(sess, "kinds", dict(values)["x"])(sess, call, values)
+
+
+def kinds_probed(sess, call, args):
+    from .joined import SEEN
+    return chr_(list(SEEN))
+
+
+def literal_probed(sess, call, args):
+    return dict(args)["beta"]
+
+
+def kinds_set(sess, call, args):
+    return args[0][1]
+
+
+kinds_set_probed = kinds_probed
 
 
 # ---- errors at a yield

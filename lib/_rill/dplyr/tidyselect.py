@@ -16,7 +16,7 @@ import re
 from ..eval import NotSupported, RError
 from ..fmt import deparse
 from ..rregex import translate
-from ..values import Lang, RVector, Sym
+from ..values import RVector, Sym, head_of
 
 
 class SelectError(RError):
@@ -25,10 +25,6 @@ class SelectError(RError):
 
 def _missing_column(name):
     return SelectError("Can't select columns that don't exist.\n✖ Column `%s` doesn't exist." % name)
-
-
-def _fn_name(e):
-    return e.fn.name if isinstance(e, Lang) and isinstance(e.fn, Sym) else None
 
 
 def _string(sess, e, what):
@@ -89,7 +85,7 @@ def positions(sess, e, names):
                     return [i for i in range(n) if i != k - 1]
                 out.append(_location(e, k, n) - 1)
             return out
-    name = _fn_name(e)
+    name = head_of(e)
     if name == "(" and len(e.args) == 1:
         return positions(sess, e.args[0][1], names)
     if name in ("-", "!") and len(e.args) == 1:
@@ -174,7 +170,7 @@ def positions(sess, e, names):
 def _excludes(e):
     """-sel: removes from what came before (from every column when it comes first).  !sel is not one: it selects
     sel's complement, joined like any other selection (select(d, a, !b) is a and c, dplyr 1.2.1)."""
-    return _fn_name(e) == "-" and len(e.args) == 1
+    return head_of(e) == "-" and len(e.args) == 1
 
 
 def _one(sess, e, names):

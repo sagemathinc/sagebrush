@@ -509,12 +509,60 @@
     ],
     "differs": [
       "The order and representatives are checked against Magma for n up to 30; a larger n runs the same rule, as far as memory allows.",
-      "Only the symmetric groups (and DihedralGroup(3), which is Sym(3)): another dihedral group's classes are refused, since Magma's representatives there come from its own algorithm.",
+      "Only the symmetric groups (and DihedralGroup(3), which is Sym(3)) and abelian groups. Of an abelian group that is not cyclic, or a cyclic one of order above 5000, of degree above 100 with several generators, or from Stabilizer, DerivedSubgroup and the like, only the number of classes is known: # gives it, and an entry is refused, since Magma's order there isn't known.",
       "The table inside another value ([C], <C>) or in a string (Sprint) is refused: Magma lays it out in ways of its own."
     ],
     "status": "partial",
     "see_also": [
       "Sym"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "NumberOfClasses",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntElt",
+    "summary": "The number of conjugacy classes of a symmetric or an abelian permutation group.",
+    "examples": [
+      {
+        "code": "NumberOfClasses(Sym(5)); NumberOfClasses(CyclicGroup(12));",
+        "expected": "7\n12\n"
+      }
+    ],
+    "differs": [
+      "Another group's number of classes is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ConjugacyClasses",
+      "Nclasses"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Nclasses",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntElt",
+    "summary": "The number of conjugacy classes of a symmetric or an abelian permutation group.",
+    "examples": [
+      {
+        "code": "Nclasses(Sym(5)); Nclasses(CyclicGroup(12));",
+        "expected": "7\n12\n"
+      }
+    ],
+    "differs": [
+      "Another group's number of classes is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ConjugacyClasses",
+      "NumberOfClasses"
     ],
     "upstream_version": "Magma 2.18",
     "tags": [
@@ -646,6 +694,60 @@
       {
         "code": "SetVerbose(\"LLL\", 2); IsVerbose(\"LLL\"); IsVerbose(\"LLL\", 3);",
         "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "AbelianInvariants",
+    "kind": "function",
+    "signature": "(<GrpAb> G) -> SeqEnum",
+    "summary": "The invariants of an abelian group, as Invariants.",
+    "examples": [
+      {
+        "code": "AbelianInvariants(AbelianGroup([6, 4]));",
+        "expected": "[ 2, 12 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Id",
+    "kind": "function",
+    "signature": "(<Str> G) -> Elt",
+    "summary": "The identity of a group, an elliptic curve's group of points among them.",
+    "examples": [
+      {
+        "code": "Id(AbelianGroup([2, 3])); Id(EllipticCurve([GF(7) | 1, 3]));",
+        "expected": "0\n(0 : 1 : 0)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Invariants",
+    "kind": "function",
+    "signature": "(<GrpAb> G) -> SeqEnum",
+    "summary": "The orders, each a divisor of the next, of cyclic groups whose product is the abelian group G.",
+    "examples": [
+      {
+        "code": "Invariants(AbelianGroup([6, 4]));",
+        "expected": "[ 2, 12 ]\n"
       }
     ],
     "differs": [],

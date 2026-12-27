@@ -1,0 +1,32 @@
+{
+ "engine/algo-modes-kde-meanshift/tests/pack.rs :: errors_are_values :: assert_eq!(m.sample(&[0.5], &[0.0], &never).err(), Some(Error::Unsupported)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/pack.rs :: fmath_never_panics :: all.extend([i64::MIN, i64::MAX].map(|e| Scaled { m: 1.0, e })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/pack.rs :: fmath_never_panics :: let _ = (exp_neg(x), cos_half_pi(x), Dd::from(x).add(Dd::from(1.0)).div_count(0), Dd::from(x).div_count(usize::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/pack.rs :: gauss_far_seeds :: let g = mean_shift_gauss(&x, 2, 1.0, &GaussOptions { max_iter: 1, ..o }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/pack.rs :: wild_input :: let o = FlatOptions { seeds, cluster_all: round % 2 == 0, max_iter: 50 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/pack.rs :: wild_input :: let o = GaussOptions { seeds, max_iter: 50, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

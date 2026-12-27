@@ -1,0 +1,14 @@
+[package]
+name = "sagebrush-algos-mixtures-gmm-em"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "gmm_em"
+
+[dev-dependencies]
+gmm_em_check = { path = "../algo-mixtures-gmm-em-check", package = "sagebrush-algos-mixtures-gmm-em-check" }
+
+[lints]
+workspace = true

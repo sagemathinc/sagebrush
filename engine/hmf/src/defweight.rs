@@ -12,8 +12,11 @@
 //!
 //! the functions on B^x \ B^^x / O^_0(N)^x with values in L_k, without a
 //! central quotient, as in weight 2 (definite.rs). By Jacquet-Langlands
-//! (Dembélé 2005, Theorem 2.3) this is S_k(N) for k != (2, 2), with no
-//! Eisenstein part (L_k is a nontrivial irreducible representation).
+//! this is S_k(N) for k != (2, 2), with no Eisenstein part (L_k is a
+//! nontrivial irreducible representation): Dembélé-Voight 2013, Theorem
+//! 7.28 (with D = 1) and section 8, (8.3)-(8.5), for arbitrary narrow class
+//! number. Dembélé 2005, Theorem 2.3, assumes narrow class number one and
+//! is the source only for Q(sqrt 5) (weight.rs).
 //!
 //! The weight. m = k - 2, mu = max(m1, m2) and v = (mu - m)/2 as in
 //! weight.rs (weights of mixed parity are refused by Weight). L_k =

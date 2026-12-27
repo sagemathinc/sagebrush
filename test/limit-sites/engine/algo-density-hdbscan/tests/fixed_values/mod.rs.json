@@ -1,0 +1,192 @@
+{
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: name: \"Prims, root and maximum size\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: name: \"maximum size\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Chebyshev, min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 12, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: true, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 2, min_samples: Some(1), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 2, min_samples: Some(1), alpha: 1.0, epsilon: 5.0, selection: Selection::Leaf, allow_single_cluster: true, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 2, min_samples: Some(1), alpha: 1.0, epsilon: 5.0, selection: Selection::Leaf, allow_single_cluster: true, max_cluster_size: None, scale_core: false, convention: Convention::ScikitLearn(Path::Prims), search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 0.5, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::ScikitLearn(Path::Brute), search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #3": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #4": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #5": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::ScikitLearn(Path::Brute), search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::ScikitLearn(Path::Brute), search: Search::Auto }, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::ScikitLearn(Path::Prims), search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: Some(7), scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Leaf, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 4.0, selection: Selection::Leaf, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 4.0, selection: Selection::Leaf, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::ScikitLearn(Path::Prims), search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.6, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.6, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::ScikitLearn(Path::Brute), search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.6, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::ScikitLearn(Path::Prims), search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 3, min_samples: Some(2), alpha: 1.6, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: true, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 4, min_samples: Some(1), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 4, min_samples: Some(1), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: true, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 4, min_samples: Some(1), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: true, max_cluster_size: Some(5), scale_core: false, convention: Convention::ScikitLearn(Path::Prims), search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 4, min_samples: Some(1), alpha: 1.0, epsilon: 0.0, selection: Selection::Leaf, allow_single_cluster: true, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 4, min_samples: Some(1), alpha: 1.0, epsilon: 0.0, selection: Selection::Leaf, allow_single_cluster: true, max_cluster_size: None, scale_core: false, convention: Convention::ScikitLearn(Path::Prims), search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 4, min_samples: Some(1), alpha: 1.0, epsilon: 2.0, selection: Selection::Eom, allow_single_cluster: true, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 4, min_samples: Some(1), alpha: 1.0, epsilon: 2.0, selection: Selection::Eom, allow_single_cluster: true, max_cluster_size: None, scale_core: false, convention: Convention::ScikitLearn(Path::Prims), search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 4, min_samples: Some(3), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Euclidean, min_cluster_size: 5, min_samples: None, alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Manhattan, min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Minkowski(1.5), min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Minkowski(3.0), min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed_values/mod.rs ::  :: params: Params { metric: Metric::Minkowski(3.0), min_cluster_size: 3, min_samples: Some(2), alpha: 1.0, epsilon: 0.0, selection: Selection::Eom, allow_single_cluster: false, max_cluster_size: None, scale_core: false, convention: Convention::Merged, search: Search::Auto }, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
