@@ -63,7 +63,7 @@ import { CLAUDE_MODELS, claudeLine, claudeModel } from "../agents/claude-models.
 import type { Allowed, Approval } from "../agents/approvals.ts";
 import type { Folders } from "../agents/folder.ts";
 import { chatOf, type Fresh, freshKey, freshPrompt, isFresh, notFresh, ofChat } from "../agents/fresh.ts";
-import { bootNow, type Given, type Has, hasEach, hasTurn, isMark, type Mark, sumOf } from "../agents/given.ts";
+import { bootNow, type Given, type Has, hadWhole, hasEach, hasTurn, isMark, type Mark, sumOf } from "../agents/given.ts";
 import { carried, knowsMode, modeOf } from "../agents/modes.ts";
 import { CodexDriver, type CodexOptions } from "../agents/codex.ts";
 import { OPEN_MODEL_ID_RE } from "../agents/openmodel/models.ts";
@@ -349,6 +349,8 @@ export class Chats {
   private woken = new Map<string, Set<string>>();
   /** other agents' messages put into each conversation's running turn that its agent isn't known to have yet */
   private handed = new Map<string, Msg[]>();
+  /** …as what (one text), and where its agent's own record of the conversation ended then */
+  private handedAs = new WeakMap<Msg[], { sum: string; mark?: Mark }>();
   /** ("conversation/id") the ones whose turn ended so: their watch gives them again */
   private missed = new Set<string>();
   /** the host is stopping: what runs is cut off by it, not by the person */
@@ -1339,16 +1341,27 @@ export class Chats {
   /** They are given to the running turn, each recorded (synced) as on its way. False: it took none. */
   private tell(l: ConversationLog, t: Turn, msgs: Msg[], its: string): boolean {
     const chat = l.meta.id, ids = msgs.map((m) => m.id);
+    const as = this.marking.get(chat)?.(its);
+    if (as) this.handedAs.set(msgs, as);
     this.handed.set(chat, msgs);
-    const read = () => {
-      if (this.handed.get(chat) !== msgs || this.logs.get(chat) !== l) return;
-      this.handed.delete(chat);
-      for (const id of ids) { this.fate(chat, id, "started"); this.receipt(l, { id, state: "read", turn_id: t.id }); }
-      this.feedSoon(chat);
-    };
+    const read = () => { if (this.handed.get(chat) === msgs && this.logs.get(chat) === l) { this.hadThem(l, t.id, msgs); this.feedSoon(chat); } };
     if (!t.steer(its, read, false)) { this.handed.delete(chat); return false; }
     for (const id of ids) this.receipt(l, { id, state: "delivered", turn_id: t.id });
     return true;
+  }
+  /** The running turn's agent has those that went into it. */
+  private hadThem(l: ConversationLog, turn: string, msgs: Msg[]) {
+    this.handed.delete(l.meta.id);
+    for (const { id } of msgs) { this.fate(l.meta.id, id, "started"); this.receipt(l, { id, state: "read", turn_id: turn }); }
+  }
+  /** The person stopped the turn before its agent showed that it had those that went into it: whether it has is in its own
+   *  record, the one it goes on from. Said before the turn's end is, so their sender is told of that, and not that its agent
+   *  never had them. What the record doesn't have whole is dropped, as what waits is. */
+  private hadAtStop(l: ConversationLog, turn: string) {
+    const msgs = this.handed.get(l.meta.id), as = msgs && this.handedAs.get(msgs);
+    if (!as?.mark || this.o.alone === false) return;
+    try { if (hadWhole(this.driver(l.meta.agent).after(as.mark), as.sum)) this.hadThem(l, turn, msgs!); }
+    catch (e) { this.o.log?.(`[chats] ${l.meta.id}: whether its agent had what went into the turn can't be told (${(e as Error).message})`); }
   }
   /** Those that wait go into the running turn, in the order they came, once it takes them. */
   private feed(chat: string) {
@@ -1640,6 +1653,7 @@ export class Chats {
         const by = this.enders.get(turnId) ?? (event.outcome === "interrupted" ? { by: "program" } : null);
         this.enders.delete(turnId);
         stopped = by?.by === "person";
+        if (stopped && live() && this.running.get(chat)?.id === turnId) this.hadAtStop(l, turnId);
         if (event.outcome !== "completed") {
           const kind = endKind((event.ended as Ended | undefined) ?? by, said), again = !live() ? null : kind === "host" && this.on.get(chat)?.turn === turnId ? afterUpdate() : this.planFor(l, kind, person);
           event = { ...event, ...(by ? { ended: (ended = by as Ended) } : {}), kind, ...(again ? { again } : {}) };
