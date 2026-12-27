@@ -258,7 +258,7 @@ def r_matrix(sess, call, args):
         sess.warn(warning, call)
     labels = _dimnames_argument(_given(args, "dimnames"), (rows, cols), call)
     cells = rows * cols
-    again = (cells + n, "list") if n and (cells % n or by_row) else (0, "list")        # the list that is cut or turned
+    again = (cells + n + (cells // 8 + rows if by_row else 0), "list") if n and (cells % n or by_row) else (0, "list")   # cut, turned
     with reserve(cells, "integer" if kind == "logical" else kind, again):              # [B9]
         if not n:
             grid = [NULL if kind == "list" else None] * cells                         # [B6]
@@ -605,7 +605,8 @@ def _kronecker(sess, call, x, y, fun, label, extra):
     else:
         kind = "list"
     kinds = [kind] if fun is None else ["list" if isinstance(v, RList) else v.type for v in (x, y)]
-    with reserve(cells, kind, (cells, "integer"), (cells, "list"), *((cells, k) for k in kinds)):
+    factors = (nx + ny if fun is None else 0, kind)                                   # (as doubles or complex numbers)
+    with reserve(cells, kind, (cells, "integer"), (cells, "list"), factors, *((cells, k) for k in kinds)):
         # where[p] = position of X's term + nx * position of Y's term for cell p, built extent by extent
         where, sx, sy = [0] if cells else [], 1, nx
         for a, b in zip(dx, dy):
