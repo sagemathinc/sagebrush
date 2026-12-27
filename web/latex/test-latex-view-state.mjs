@@ -144,6 +144,8 @@ try {
   t = await open("about:blank");
   let held = null;
   t.on((m) => { if (m.method === "Fetch.requestPaused") held = m.params.requestId; });
+  // (seen here only when it doesn't go by the page's service worker)
+  await t.send("Network.enable"); await t.send("Network.setBypassServiceWorker", { bypass: true });
   await t.send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-view.js*" }] });
   await t.goto(urlOf(fids[1]));
   check(await until(t, `document.querySelectorAll(".tex-preview .ch").length > 20`), "(the file, its view chunk held)");
@@ -176,7 +178,7 @@ try {
 } finally {
   chrome.kill();
   await sleep(300);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the LaTeX editor's kept view, ${checks} checks`);
 process.exit(fails.length ? 1 : code);

@@ -1,30 +1,37 @@
 // The Agents page (web/agents/page.ts): what each of the pane's hosts holds.
 import { spaceOffered } from "../../workspace/space-gate";
+import { filesLocked } from "../../workspace/signed-in";
 import type { Artifact } from "../../workspace/agent-chat/events";
 import { diffHtml } from "../../workspace/agent-chat/view";
 import type { SpaceHost } from "../../workspace/space3d";
 import { mountNotebook, type NotebookExtras, type NotebookUi } from "../notebook-artifact";
 import { notebookChrome, type NotebookChrome } from "../notebook-chrome";
 import { locations } from "../../workspace/locations";
-import { mountPlaceTexFrame, placeAddress, placeHead } from "./place-views";
+import { mountPlaceTexFrame, nameHeads, placeAddress, placeHead } from "./place-views";
 import { uiNext } from "./ui-flag";
-import { $, esc, toast } from "./dom";
-import { mountFile, mountTexFrame } from "./files";
+import { $, esc, toast, toastKept } from "./dom";
+import { askFrame, mountFile, mountTexFrame } from "./files";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
-import { type Host, renderArtifacts, renderBar, shownHost } from "./pane";
+import { offerLeft } from "./location-file";
+import { hereName, myFilesView, onMyFiles, whyClosed } from "./my-files";
+import { type Host, kernelChanged, mountAnew, ranOrStopped, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
-import { FILES, paneOf } from "./home";
+import { FILES } from "./home";
 
-/** The next UI: a file of this browser's, its head as every place's file has it (its name, This browser and its folder,
+/** The next UI: a file of this browser's, its head as every place's file has it (its name, This browser, or My files where
+ *  it's on, as Files says, and its folder,
  *  how it is, Copy address: page/place-views.ts), in place of the path line. Null in the classic UI. */
-function browserHead(path: string) {
+function browserHead(path: string, place: string | (() => string) = hereName) {
   if (!uiNext()) return null;
   const loc = locations().find((l) => l.id === "browser");
-  return placeHead({ name: path.split("/").pop() || path, place: loc?.label ?? "This browser", path, address: loc ? placeAddress(loc, path) : null });
+  return placeHead({ name: path.split("/").pop() || path, place, path, address: loc ? placeAddress(loc, path) : null });
 }
-import { agentCellsByPath, hosts, setHeadKey, workspace } from "./state";
+// (a file open as My files comes on, or goes)
+let called = hereName();
+onMyFiles(() => { if (called !== (called = hereName())) nameHeads(); });
+import { agentCellsByPath, hosts, pairing, workspace } from "./state";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -34,6 +41,23 @@ declare const __SB_LATEX__: boolean | undefined;
 declare const __SB_SPACE__: boolean | undefined;
 
 // What an artifact's host holds: a notebook, a workspace file (Markdown, LaTeX, code), or the artifact's own text.
+/** Whether `a` is a file of this browser's, with nothing but its name here, while this browser's files aren't open. */
+export const closedHere = (a: Artifact) => !!a.path && !a.location && !workspace && (!a.body || a.body === a.kind);
+/** Whether My files may still bring files here. */
+const bringing = () => { const v = myFilesView(); return !!v && v.state !== "saved" && v.state !== "waiting"; };
+/** A file of this browser's shown before it is here (signed in again, My files' files come back one by one): shown anew once
+ *  it is. */
+async function comesLater(path: string, h: Host) {
+  const ws = workspace!, there = () => ws.stat(path).then((e) => !!e, () => false);
+  if (await there()) return;
+  let looking = false;
+  const off = ws.watch(() => {
+    if (hosts.get(h.key) !== h || workspace !== ws) return off();
+    if (looking) return;
+    looking = true;
+    void there().then((is) => { looking = false; if (is && hosts.get(h.key) === h) { off(); mountAnew(h); } });
+  });
+}
 /** Edited: a preview's tab is kept (page/tabs.ts). */
 const pinHost = (h: Host, a: Artifact) => { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); };
 export function mountHost(threadId: string, a: Artifact, h: Host) {
@@ -48,6 +72,9 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     keepFocus();
     return;
   }
+  // (text of it from before it was in this browser, or had this name, that is nowhere else: offered)
+  if (a.path && uiNext()) offerLeft(h, a.path);
+  if (a.path && workspace) void comesLater(a.path, h);
   if (a.kind === "notebook" && a.path && workspace) {
     const bh = browserHead(a.path);
     if (bh) { const body = Object.assign(document.createElement("div"), { className: "file-body" }); h.el.replaceChildren(bh.head, body); }
@@ -58,7 +85,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const path = a.path, ws = workspace;
     const extras: NotebookExtras = bh ? {
       reactive: true,
-      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: "Runs in this browser", whereTitle: o.notice, savedIn: "This browser", address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
+      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: hereName(), address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
     } : {};
     const ui: NotebookUi = {
       saved: (t) => (chrome ? chrome.saved(t) : (saved.textContent = t)),
@@ -69,23 +96,39 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
         if (shownHost() === h) renderBar(h);
       },
       agentName,
-      running: (on) => {
-        h.running = on;
-        setHeadKey("");
-        if (paneOf().id === threadId) renderArtifacts();
-      },
-      notice: (text) => toast(text, 8000),
+      running: (on) => ranOrStopped(h, on),
+      kernel: kernelChanged,
+      notice: (text) => toastKept(text),
+      missing: () => (bringing() ? `${path.split("/").pop()} isn't in this browser yet. It opens here once it has come from your My files.` : null),
     };
     // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)
     const nb = mountNotebook(workspace, a.path, $(".file-body", h.el), ui, agentCellsByPath.get(a.path) ?? Promise.resolve(null), extras);
     h.nb = nb;
     h.copy = nb.copyText;
     h.flush = nb.flush;
+    h.leave = nb.leave;
     h.release = nb.release;
     h.dispose = nb.dispose;
     h.download = nb.download;
+    if (bh) {
+      h.settle = nb.settle;
+      h.stay = nb.stay;
+      h.moved = (path) => {
+        if (!nb.moved(path)) return false;
+        const address = placeAddress(locations().find((l) => l.id === "browser")!, path);
+        bh.moved(path, address);
+        chrome?.renamed(path, address, null);
+        return true;
+      };
+    }
     nb.hidden(shownHost() !== h);
-    void nb.ready.then(() => hosts.get(h.key) === h && keepFocus());
+    // (not once the person went into it themselves while it opened, by a press in it or Tab: the focus is where they want it; nor
+    //  once another is shown in its place: the focus is that one's)
+    let theirs = false;
+    const opening = new AbortController(), listen = { capture: true, signal: opening.signal };
+    h.el.addEventListener("pointerdown", () => { theirs = true; }, listen);
+    document.addEventListener("keydown", (e) => { if (e.key === "Tab") theirs = true; }, listen);
+    void nb.ready.then(() => { opening.abort(); if (hosts.get(h.key) === h && shownHost() === h && !theirs) keepFocus(); });
     return;
   }
   // (a board the person opened from the sidebar: the board page itself in a frame of this site, as a .tex is the LaTeX
@@ -111,6 +154,15 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       host.className = "board-host";
       host.append(frame);
       body.append(host);
+      // (this page about to load afresh, back from the browser's cache: a board whose last changes aren't kept in the
+      //  files says no)
+      h.leave = () => askFrame(frame, "html[data-asks]");
+      h.code = () => { const b = (frame.contentWindow as { sagebrushBoard?: { tab: string; kernel(): "" | "running" | "idle"; stop(): void } } | null)?.sagebrushBoard; return b ? { state: b.kernel(), stop: b.stop, tab: b.tab } : null; };
+      // (and closing asks the same: a frame taken away takes what it was still saving with it)
+      h.release = async () => {
+        if (await h.leave!()) return { ok: true };
+        return { ok: false, why: `${name}: the board's last changes aren't saved yet, or it didn't answer within 30 seconds.` };
+      };
     });
     let json: string | null = null;
     void ws.read(path).then((r) => { json = JSON.stringify(r.content, null, 2); }, () => {});
@@ -157,10 +209,19 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const ws = workspace, path = a.path;
     let m: SpaceHost | null = null, gone = false;
     h.copy = () => m?.copy() ?? "";
+    // (the object last selected is written a moment after; and edits in the view that aren't saved)
+    h.leave = async () => !m || (await m.leave());
+    h.unsaved = () => !!m?.unsaved();
     h.dispose = async () => { gone = true; await m?.dispose(); };
     h.release = async () => {
+      // (the selection written, 3 s at most, and looked at again after: another object selected or an edit made meanwhile
+      //  isn't in the file)
+      for (const until = Date.now() + 3000; m && !m.dirty() && m.unsaved(); ) {
+        if (!(await Promise.race([m.leave(), new Promise<boolean>((r) => setTimeout(r, Math.max(0, until - Date.now()), false))]))) break;
+      }
       if (m?.dirty()) return { ok: false, why: "Unsaved changes in the 3D view. Save the space before closing." };
-      await h.dispose();
+      if (m?.unsaved()) return { ok: false, why: "The object selected last in the 3D view isn't saved in the file yet." };
+      await h.dispose!();
       return { ok: true };
     };
     void (import(new URL("../sagebrush-space3d.js", import.meta.url).href) as Promise<typeof import("../../workspace/space3d")>).then(
@@ -180,12 +241,16 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     // (the next UI: as a place's .tex, as the prototype has its own files: the source and the PDF side by side, beside a
     //  chat as in Home, the place mode's File menu, no Terminal button. The classic UI: the workspace's page, the source
     //  and the PDF side by side in Home, at full width)
-    const loc = uiNext() ? locations().find((l) => l.id === "browser") : undefined;
-    const f = loc ? mountPlaceTexFrame(body, { loc, path: a.path, address: placeAddress(loc, a.path) ?? a.path, edited: () => pinHost(h, a) }) : mountTexFrame(a.path, body, threadId === FILES.id);
+    // (…but one the connected agent made (created, or built) in this chat: the workspace's page there too, side by side,
+    //  as only that one asks the pairing whether it may run once by itself: workspace/agent-made-tex.ts)
+    const p = pairing, agents = !!a.turn_id && p?.state === "granted" && [p.created, p.built].some((c) => c?.kind === "file" && c.path === a.path);
+    const loc = uiNext() && !agents ? locations().find((l) => l.id === "browser") : undefined;
+    const f = loc ? mountPlaceTexFrame(body, { loc, path: a.path, address: placeAddress(loc, a.path) ?? a.path, edited: () => pinHost(h, a) }) : mountTexFrame(a.path, body, threadId === FILES.id || uiNext());
     h.copy = f.text;
     h.settle = f.settle;
     h.stay = f.stay;
     h.flush = f.flush;
+    h.leave = f.leave;
     h.release = f.release;
     h.dispose = f.dispose;
     h.download = f.download;
@@ -197,12 +262,21 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     if (bh) { const body = Object.assign(document.createElement("div"), { className: "file-body" }); h.el.replaceChildren(bh.head, body); }
     else h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span></div><div class="file-body"></div>`;
     const f = mountFile(a, $(".file-body", h.el), $(".saved", h.el));
+    h.leave = f.leave;
+    h.unsaved = f.unsaved;
     h.copy = f.text;
     h.flush = f.flush;
     h.release = f.release;
     h.dispose = f.dispose;
     h.download = f.download;
     keepFocus();
+    return;
+  }
+  // (a file of this browser's whose files are closed here, after a sign-out say: what happened, in place of its view)
+  if (closedHere(a)) {
+    const says = Object.assign(document.createElement("p"), { className: "file-closed", textContent: whyClosed(a.path!.split("/").pop()!) });
+    const bh = browserHead(a.path!, filesLocked() ? "My files" : undefined);
+    h.el.replaceChildren(...(bh ? [bh.head] : []), says);
     return;
   }
   if (a.kind === "markdown") h.el.innerHTML = `<div class="doc board-text">${md(a.body)}</div>`;

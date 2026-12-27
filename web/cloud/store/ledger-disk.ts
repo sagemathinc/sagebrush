@@ -14,9 +14,10 @@ export class FileLedgers {
   private db: Database;
   private chain: Promise<unknown> = Promise.resolve();
 
-  constructor(root: string | null, private now: () => number = Date.now, private graceMs = GRACE_MS) {
+  /** `open`: how its database is opened (a server that opens all of its own through one place) */
+  constructor(root: string | null, private now: () => number = Date.now, private graceMs = GRACE_MS, open = (file: string) => new Database(file, { create: true })) {
     if (root) mkdirSync(root, { recursive: true, mode: 0o700 });
-    this.db = new Database(root ? join(root, "ledger.sqlite") : ":memory:", { create: true });
+    this.db = open(root ? join(root, "ledger.sqlite") : ":memory:");
     this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
     this.db.exec("CREATE TABLE IF NOT EXISTS kv (vol TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY (vol, k)) WITHOUT ROWID");
   }

@@ -18,5 +18,15 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a docstring's expected output for that refusal of an RR or CC value past the doubles in a symbolic expression, not a cap"
+ },
+ "lib/_sage_lang.py :: RealNumber.nearby_rational :: def nearby_rational(self, max_error=None, max_denominator=None): #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "User-supplied approximation bounds and exclusivity check."
+ },
+ "lib/_sage_lang.py :: RealNumber.nearby_rational :: return _rr_operand(self).nearby_rational(max_error, max_denominator) #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "User-supplied approximation bounds and exclusivity check."
  }
 }

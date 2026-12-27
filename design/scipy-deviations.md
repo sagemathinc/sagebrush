@@ -91,3 +91,20 @@ What changes elsewhere: none of the RK23 values recorded in `scipy-tests/` and `
 Pinned by `test/scipy-deviations.test.ts` ("RK23's first step on a fast decay"). MATLAB's `ode23` in Sagebrush uses the same pair and the same check (`design/matlab.md`).
 
 Ruling: December 23, 2026 (project ruling, #23445), under the general rule of December 21, 2026.
+
+## A residual function that returns one buffer from every call
+
+`root` and `least_squares` in SciPy 1.18.1 keep the array that the residual function returns, not a copy. A function that fills one buffer and returns it then overwrites the values SciPy kept. The differences between two evaluations are zero, and SciPy reports convergence at the starting point. Sagebrush copies each result.
+
+With `buf = np.zeros(1)` and `def f(x): buf[0] = x[0] - 2; return buf`:
+
+| Call | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `least_squares(f, [1.], jac='3-point')` | `x = [1.]`, `jac = [[0.]]`, success | `x` within $10^{-6}$ of $2$, success |
+| `least_squares(f, [1.], jac='3-point', method='lm')` | the same | the same |
+
+Proof. The residual is $x - 2$, so its only zero is $x = 2$, its derivative is $1$ everywhere, and $x = 1$ is neither a solution nor a stationary point of $\frac12(x-2)^2$. The results here equal those for `lambda x: f(x).copy()`, in value and in the number of evaluations; SciPy agrees with them for that function.
+
+Pinned by `test/scipy-optimize.test.ts` ("a residual function that reuses its buffer converges").
+
+Ruling: under the general rule of December 21, 2026: the reference reports success at a point that isn't a solution.

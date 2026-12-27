@@ -129,14 +129,17 @@ for (const item of prs) {
   const open = () => {
     let now = null;
     try { now = gh(`repos/${repo}/issues/${n}`).labels; } catch {}
-    if (!Array.isArray(now)) { console.error(`#${n}: its labels couldn't be read again, no note written`); process.exitCode = 1; return false; }
+    if (!Array.isArray(now) || !now.every((l) => typeof l?.name === "string")) { console.error(`#${n}: its labels couldn't be read again, no note written`); process.exitCode = 1; return false; }
     if (noNote({ labels: now })) { console.error(`#${n}: labelled ${NO_NOTE} now, no note`); return false; }
     return true;
   };
-  if (!open()) continue;
-  const usage = {};
+  const usage = {}, askModel = askWith(usage);
+  // (before every run of the model, a second try's too)
+  let shut = false;
+  const ask = (text) => { if (shut || !open()) { shut = true; throw new Error("not to be described"); } return askModel(text); };
   const t0 = Date.now();
-  const { note, source, refused, runFailed } = await makeNote(pr, askWith(usage), extra);
+  const { note, source, refused, runFailed } = await makeNote(pr, ask, extra);
+  if (shut) continue;
   if (runFailed) process.exitCode = 1;
   // (a model that couldn't be run says nothing about the change: no row, so the page says its description is coming and a
   // later run writes it, never "Internal change" for a whole batch because a sign-in had expired)

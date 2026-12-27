@@ -6,7 +6,7 @@
 //   bun web/workspace/test-agent-pair.mjs
 import { failHint, agentSays, onlyCurrent, readConnect, unusableSession, ONLY_CODE, SAFARI, CHROME_ALLOW, OTHER_FAIL } from "./agent-ui.ts";
 import { handOver, takeHandoff, HANDOFF_KEY, HANDOFF_MS } from "./pair-handoff.ts";
-import { AgentPairing, AgentError, CHANGED_WHILE_RUNNING, parseStrict, actorOf, parseReloadRecord, reloadDecision, takeReloadRecord, putReloadRecord, markReloadLeft, RELOAD_KEY, RETURN_MS } from "./agent-pair.ts";
+import { AgentPairing, AgentError, CHANGED_WHILE_RUNNING, parseStrict, actorOf, parseReloadRecord, reloadDecision, takeReloadRecord, putReloadRecord, markReloadLeft, markCameBack, RELOAD_KEY, RETURN_MS } from "./agent-pair.ts";
 
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
@@ -591,6 +591,20 @@ ok(actorOf("Claude Code", "claude-code") === "agent:Claude-Code" && actorOf("", 
     ok(sx.getItem(RELOAD_KEY) === raw0, "U-1.other-workspace: the same page in another workspace leaves it byte for byte too");
     markReloadLeft(sx, 999, own);
     ok(parseReloadRecord(sx.getItem(RELOAD_KEY))?.leftAt === 999, "U-1.own-again: its own page's pagehide renews it");
+  }
+  // (Back to a page from the back/forward cache, which then loads as a "reload": past 10 min its record is over, by the
+  //  clock of the page that starts)
+  {
+    const at = (r, page = own.page) => { const sx = store(); putReloadRecord(sx, r); const raw = sx.getItem(RELOAD_KEY); markCameBack(sx, page); return { same: sx.getItem(RELOAD_KEY) === raw, r: parseReloadRecord(sx.getItem(RELOAD_KEY)) }; };
+    const left = { ...noLeft, grant: { ...noLeft.grant, expires: null }, leftAt: 1000 }, scope = own, how = (r, age) => reloadDecision(r, { scope, navType: "reload", now: 1000 + age });
+    const b = at(left).r;
+    ok(b?.back === true && b.leftAt === 1000 && how(b, RETURN_MS) === "silent" && how(b, RETURN_MS + 1) === "discard" && how(left, RETURN_MS + 1) === "click", "U-1.cached: a cached return's record says so, the time it left kept: at 10 min it reconnects, 1 ms later it is discarded, never one click as a reload's is");
+    const till = at({ ...left, grant: { ...left.grant, expires: 1000 + 9 * RETURN_MS } }).r;
+    ok(how(till, 2 * RETURN_MS) === "silent" && how(till, 9 * RETURN_MS) === "discard" && at(left, own.page + "board/").same && at(noLeft).same, "U-1.cached-others: a grant with an end lasts till then; another page's record, and one with no time it left, are left as they are");
+    ok(parseReloadRecord(JSON.stringify({ ...left, back: false })) === null && parseReloadRecord(JSON.stringify({ ...left, back: 1 })) === null, "U-1.cached-shape: present only as true");
+    const full = store(); putReloadRecord(full, left); full.setItem = () => { throw new Error("full"); };
+    markCameBack(full, own.page);
+    ok(full.getItem(RELOAD_KEY) === null, "U-1.cached-full: storage that refuses the write is left with no record");
   }
   const taken = takeReloadRecord(s1);
   ok(taken.kind === "ok" && taken.record.leftAt === 777 && s1.getItem(RELOAD_KEY) === null, "R1-c: take returns the record and removes it before any attempt");

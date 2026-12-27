@@ -285,7 +285,7 @@ try {
 } finally {
   try { process.kill(-chrome.pid); } catch {}
   server?.kill();
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 console.log(fails.length ? `${fails.length} FAILED of ${checks}` : `ok: a prompt in the Terminal panel, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

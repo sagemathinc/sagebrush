@@ -133,7 +133,7 @@ function makeCleanup(h) {
     if (h.front) { h.front.closeAllConnections?.(); h.front.close(); }
     await h.mf?.dispose();
     await sleep(300);
-    if (h.profile) rmSync(h.profile, { recursive: true, force: true });
+    if (h.profile) rmSync(h.profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
 }
 /** Whether `url` answers 200 within `ms`: {ok} or {ok: false, why}, never a hang (LIMIT-PWA103-3). */

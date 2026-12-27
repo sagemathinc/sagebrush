@@ -15,11 +15,38 @@
 import type { Board } from "./board";
 import { LANGUAGE_NAMES as LANGUAGES, getOwn, type BoardDoc, type DocGroup, type DocNote } from "./doc";
 import { docHead, entryExamples, searchIndex, type DocEntry } from "../docsearch";
-import { prepare, type ImageStore, type ImageInfo } from "./images";
+import { ONLY_PICTURES, PICTURE_GONE, prepare, type ImageStore, type ImageInfo } from "./images";
 import { highlight as highlightPython, highlightMarkdown } from "../notebook/highlight.js";
 import { icon } from "./icons";
 import { BlockEditor, fitHeight } from "./blocks";
 import { COLORS } from "./colors";
+import { mdWanted } from "../mdedit/option";
+
+/** What a note uses of the new Markdown editor (web/notebook/md-editor.ts). By itself: that file's own types would bring
+ *  the whole editor into the board's stricter type check. */
+interface MdText {
+  readonly el: HTMLElement;
+  readonly editor: { readonly c: HTMLElement; readonly ta?: HTMLTextAreaElement | null };
+  value: string;
+  focus(where?: "start" | "end" | { x: number; y: number; spot?: MdSpot | null } | { a: number; f: number }): void;
+  /** where the caret is on the page, while it is in the text */
+  caret(): { top: number; height: number } | null;
+  settle(): void;
+  /** in its place on the page: its Markdown itself is shown, if that's how the person has it */
+  settled(): void;
+  destroy(): void;
+}
+type MdSpot = { text: string; i: number; before: boolean; more: number };
+/** The new Markdown editor's file (sagebrush-mdeditor.js, web/notebook/md-editor.ts), as the notebook's cells use it. */
+export interface MdModule {
+  open(o: {
+    value: string; past?: string[]; placeholder: string; label?: string; remote: boolean;
+    onChange(text: string): void; onCaret(): void; onKey(e: KeyboardEvent): boolean; onEdge(up: boolean): boolean;
+    picture(src: string): string | null; typeset(el: Element): void;
+  }): MdText;
+  spotIn(shown: Element, x: number, y: number): MdSpot | null;
+}
+let mdModule: MdModule | null = null; // (once it is there)
 
 export interface InPlaceHost {
   board: Board;
@@ -44,6 +71,24 @@ export interface InPlaceHost {
   /** whether this item has one (a note) */
   canOpenDrawer(id: string): boolean;
   images: ImageStore | null;
+  /** pictures that don't go in the item: each a note of its own, beside it */
+  addBeside(id: string, files: File[]): void;
+  /** a picture on its way into the item: the page shown stays until it's there */
+  bringing<T>(p: Promise<T>): Promise<T>;
+  /** this item being written where it is, by whoever (also as that ends: not `active` then) */
+  writing(id: string): InPlace | null;
+  /** which document is on the board, by number */
+  which(): number;
+  /** said on the board */
+  say(text: string): void;
+  /** the new Markdown editor's file, for whoever has turned it on (mdedit/option.ts); null: not on this page */
+  mdEditor: (() => Promise<MdModule>) | null;
+  /** typeset the math in an element, KaTeX loaded for it if it isn't yet */
+  typeset(el: HTMLElement): void;
+  /** a picture's address as the shown item has it, never another site's; null: not shown */
+  picture(src: string): string | null;
+  /** another site's pictures shown at once, as in the shown item, not when clicked */
+  remotePictures(): boolean;
 }
 
 // a small or touch screen: the toolbar docks above the keyboard
@@ -55,7 +100,10 @@ export class InPlace {
   private colors: HTMLElement | null = null;
   private group = false;
   private title!: HTMLTextAreaElement;
-  private text!: BlockEditor;
+  private text!: BlockEditor | MdText;
+  private composing = false; // (an input method at work in it)
+  private past: string[] = []; // (what its text was in the blocks, as it was typed while the new editor's file came: for its Undo)
+  private passed: KeyboardEvent | null = null; // (the last key the new editor left to the item)
   private code: HTMLTextAreaElement | null = null;
   private codePart: HTMLElement | null = null;
   private detail: HTMLTextAreaElement | null = null;
@@ -97,6 +145,8 @@ export class InPlace {
     this.el = el;
     // (the caret where it was double-clicked: in its title or code as shown, before they become fields)
     const p = at && this.toClient(at), shown = p ? caretIn(el, p.x, p.y) : null;
+    // (in its text too, for the new editor, which may lay it out otherwise)
+    const words = p && !shown && mdModule && el.querySelector(":scope > .board-text"), spot = words ? mdModule!.spotIn(words, p.x, p.y) : null;
     this.group = n.kind === "group";
     const note = n as DocNote;
     this.color = n.color;
@@ -109,24 +159,26 @@ export class InPlace {
     this.toolbar();
     this.listen();
     this.fit();
+    if (!(this.text instanceof BlockEditor)) this.text.settled();
     // the field to write in: the one double-clicked, where it was; else a
     // code item's code, a new or untitled note's title, or the end of its text
-    let first: HTMLTextAreaElement | HTMLInputElement;
-    const hit = shown?.part === "title" ? this.title : shown?.part === "code" ? this.code : p ? this.fieldAt(p.x, p.y) : null;
+    let first: HTMLElement;
+    const hit = shown?.part === "title" ? this.title : shown?.part === "code" ? this.code : spot && !(this.text instanceof BlockEditor) ? "text" : p ? this.fieldAt(p.x, p.y) : null;
     if (hit === "text" || (!hit && !(this.hasCode && !this.hideCode) && !this.fresh && note.text)) {
-      this.text.focus(hit === "text" && p ? p : "end");
-      first = this.text.field!;
+      if (hit !== "text" || !p) this.text.focus("end"); else if (this.text instanceof BlockEditor) this.text.focus(p); else this.text.focus({ ...p, spot });
+      first = this.writing()!;
     } else {
-      first = (hit as HTMLTextAreaElement | HTMLInputElement | null) ?? (this.hasCode && !this.hideCode ? this.code! : this.title);
+      let f = (hit as HTMLTextAreaElement | HTMLInputElement | null) ?? (this.hasCode && !this.hideCode ? this.code! : this.title);
       // (not a field it doesn't show: an untitled item's first that it does, its detail or link)
-      if (first.hidden) first = this.detail ?? this.ref ?? (this.title.hidden = false, this.title);
-      const k = shown ? Math.min(shown.offset, first.value.length) : (hit && p && caretAt(first, p.x, p.y)) ?? first.value.length;
-      first.focus({ preventScroll: true });
-      first.setSelectionRange(k, k);
+      if (f.hidden) f = this.detail ?? this.ref ?? (this.title.hidden = false, this.title);
+      const k = shown ? Math.min(shown.offset, f.value.length) : (hit && p && caretAt(f, p.x, p.y)) ?? f.value.length;
+      f.focus({ preventScroll: true });
+      f.setSelectionRange(k, k);
+      first = f;
     }
     // (a double tap is followed by its mouse events, whose press takes the
     // focus to where the tap was: given back, in the click, so that a phone's keyboard opens)
-    const back = () => { if (!this.ended && !this.el.contains(document.activeElement)) first.focus({ preventScroll: true }); };
+    const back = () => { if (!this.ended && !this.el.contains(document.activeElement)) (first.isConnected ? first : this.writing() ?? first).focus({ preventScroll: true }); };
     document.addEventListener("click", back, true);
     const unback = () => document.removeEventListener("click", back, true);
     setTimeout(unback, 700);
@@ -174,15 +226,8 @@ export class InPlace {
       // detail or link, CORR-9E1-1)
       this.title.hidden = true;
     }
-    const { board } = this.host;
-    this.text = new BlockEditor(n.text ?? "", {
-      render: (s) => board.markdown?.(s) ?? esc(s),
-      typeset: board.typeset,
-      placeholder: this.group ? "Text (Markdown)" : "Text: Markdown, with math: $x^2$",
-      onChange: () => { this.fit(); this.place(); },
-    });
+    this.text = this.textEditor(n.text ?? "");
     const text = this.text.el;
-    text.classList.add("be-text");
     // (no text: none shown where its field would push down what the item
     // shows under it, its code, detail or link, until Enter in its title or
     // + Text asks for it; a new item's shown, to write in, CORR-9E1-1)
@@ -196,6 +241,46 @@ export class InPlace {
     el.replaceChildren(...parts.filter((p): p is HTMLElement => !!p));
     if (this.codePart) this.codePart.hidden = !this.hasCode || this.hideCode;
   }
+
+  // Its text's editor: the blocks, or, with the option on (mdedit/option.ts), the new Markdown editor, once its file is
+  // there: it is fetched when an item is first written in, and takes over what is being written in the blocks meanwhile.
+  private textEditor(value: string, past?: string[]): BlockEditor | MdText {
+    const { board } = this.host, placeholder = this.group ? "Text (Markdown)" : "Text: Markdown, with math: $x^2$";
+    const wanted = !!this.host.mdEditor && mdWanted(), changed = () => { this.fit(); this.place(); };
+    if (wanted && !mdModule) this.host.mdEditor!().then((m) => { mdModule = m; this.takeOver(); }, () => {}); // (offline: the blocks stay)
+    this.past = [value];
+    let t: BlockEditor | MdText;
+    if (wanted && mdModule) {
+      t = mdModule.open({
+        value, past, placeholder, label: "Text",
+        onChange: changed,
+        onCaret() {},
+        // (the keys that leave the item, or make another: listen()'s, which has them next)
+        onKey: (e) => { const its = !e.isComposing && (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey || (e.altKey && !e.shiftKey)))); if (its) this.passed = e; return its; },
+        onEdge: () => false,
+        picture: (src) => this.host.picture(src), remote: this.host.remotePictures(),
+        typeset: (el) => this.host.typeset(el as HTMLElement),
+      });
+    } else t = new BlockEditor(value, { render: (s) => board.markdown?.(s) ?? esc(s), typeset: board.typeset, placeholder, onChange: (v) => { if (wanted && !mdModule) { this.past.push(v); if (this.past.length > 200) this.past.shift(); } changed(); } });
+    t.el.classList.add("be-text");
+    return t;
+  }
+  // (what is being written goes on in the new editor, the caret and the focus too; never under an input method's work)
+  private takeOver() {
+    const was = this.text;
+    if (this.ended || this.composing || !mdModule || !mdWanted() || !(was instanceof BlockEditor)) return;
+    const f = was.field, text = was.value, at = f && document.activeElement === f && was.caretIn(text);
+    const now = this.textEditor(text, this.past) as MdText;
+    now.el.hidden = was.el.hidden;
+    this.text = now;
+    was.el.replaceWith(now.el);
+    now.settled();
+    if (at) now.focus(at);
+    this.fit();
+    this.place();
+  }
+  /** What has the caret as its text is written. */
+  private writing(): HTMLElement | null { return this.text instanceof BlockEditor ? this.text.field : this.text.editor.ta ?? this.text.editor.c; }
 
   // its head's ▶: runs the code as it is written, the focus staying in it
   private runButton: HTMLElement | null = null;
@@ -697,22 +782,67 @@ export class InPlace {
     input.style.cssText = "position:fixed;left:-9999px";
     input.onchange = async () => {
       input.remove();
-      const f = input.files?.[0], ready = f ? await prepare(f) : null;
-      if (!ready || !this.host.images || this.ended) return;
-      this.pic = { key: await this.host.images.put(ready.blob), info: { w: ready.w, h: ready.h } };
-      const old = this.picEl;
-      const box = this.picture();
-      if (old) old.replaceWith(box);
-      else this.text.el.before(box);
-      this.refresh();
-      this.save();
-      this.place();
+      if (input.files?.[0]) void this.takePicture(input.files[0]).catch(this.failed);
     };
     // (one at most: a chooser cancelled earlier left its input behind)
     for (const old of document.querySelectorAll("input.sb-fileinput")) old.remove();
     document.body.append(input);
     input.click();
   }
+  private failed = (e: unknown) => this.host.say(String((e as Error)?.message ?? e));
+  private takePicture(f: File, paste = false) { return this.host.bringing(this.pictureIn(f, paste)); }
+  private async pictureIn(f: File, paste: boolean) {
+    const { images } = this.host, which = this.host.which(), ready = images && await prepare(f, { paste });
+    if (!ready) return this.host.say(ONLY_PICTURES);
+    const pic = { key: await images.put(ready.blob), info: { w: ready.w, h: ready.h } };
+    // (left meanwhile, and open again by now: into what is written there, which keeps the picture it knows of)
+    let on: InPlace | null = this;
+    while (on && !on.active) { await on.end(); on = this.host.writing(this.id); }
+    // (another document meanwhile: an item of its may have this one's id)
+    if (which !== this.host.which()) return this.host.say(PICTURE_GONE);
+    if (on && on !== this) return on.bring(pic, f);
+    // (left: into the item all the same, or beside it if it has another by now)
+    if (!on) {
+      let there: boolean | null = true; // (null: the item is gone)
+      await this.host.commit((d) => {
+        const n = this.host.node(d, this.id) as DocNote | null;
+        if (!n || n.image) { there = n ? false : null; return; }
+        n.image = pic.key;
+        (d.images ??= {})[pic.key] ??= pic.info;
+      }, false);
+      if (there === null) this.host.say(PICTURE_GONE);
+      else if (!there) this.host.addBeside(this.id, [f]);
+      return;
+    }
+    this.show(pic);
+  }
+  /** A picture of this item's, pasted before it was left and opened again: in it, or beside it where it has one. */
+  private bring(pic: { key: string; info: ImageInfo }, f: File) {
+    if (this.group || this.pic || this.taking) this.host.addBeside(this.id, [f]);
+    else this.show(pic);
+  }
+  private show(pic: { key: string; info: ImageInfo }) {
+    this.pic = pic;
+    const old = this.picEl;
+    const box = this.picture();
+    if (old) old.replaceWith(box);
+    else this.text.el.before(box);
+    this.refresh();
+    this.save();
+    this.place();
+  }
+  // A picture pasted, whichever of its fields has the caret: the item's, as the toolbar's; where it has one already, or is a
+  // group, and any more of them: beside it. (With words too, the words are what's pasted.)
+  private paste(e: ClipboardEvent) {
+    const files = [...(e.clipboardData?.files ?? [])];
+    if (!files.length || e.clipboardData!.getData("text/plain")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const mine = this.group || this.pic || this.taking ? null : files.shift()!;
+    if (mine) { this.taking = true; void this.takePicture(mine, true).catch(this.failed).finally(() => { this.taking = false; }); }
+    if (files.length) this.host.addBeside(this.id, files);
+  }
+  private taking = false; // (a pasted picture is on its way in)
 
   private listen() {
     const on = <K extends keyof DocumentEventMap>(t: EventTarget, type: K | string, f: (e: any) => void, capture = false) => {
@@ -725,7 +855,7 @@ export class InPlace {
     // leaving: a press anywhere else (or Esc)
     on(document, "pointerdown", (e: PointerEvent) => {
       const t = e.target as Element;
-      if (this.el.contains(t) || this.bar.contains(t) || this.completer?.contains(t) || t.closest?.(".sb-fileinput")) return;
+      if (this.el.contains(t) || this.bar.contains(t) || this.completer?.contains(t) || t.closest?.(".sb-fileinput, .me-menu, .me-colors")) return;
       // (its grip drags it, still being written, William's B2)
       if (this.host.board.gripAt(e.clientX, e.clientY, e.pointerType === "touch") === this.id) return;
       this.end();
@@ -733,6 +863,8 @@ export class InPlace {
     const keys = (e: KeyboardEvent) => {
       // (the board's and the page's keys are not for these fields)
       e.stopPropagation();
+      // (the new editor's own: its input method's, or one that closed the bar under a paste)
+      if (e.key === "Escape" && e !== this.passed && (e.target as Element).closest?.(".me")) return;
       if (e.key === "Escape") { e.preventDefault(); this.end(); }
       else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); this.end(); }
       // (Alt+Enter: a code item run, then another item of its kind below it, written in; as the notebook's "run, insert a cell below")
@@ -748,10 +880,13 @@ export class InPlace {
         this.fit();
       }
     };
+    on(this.el, "paste", (e: ClipboardEvent) => this.paste(e), true);
     on(this.el, "keydown", keys);
     on(this.bar, "keydown", keys);
     on(this.el, "input", () => { this.fit(); this.place(); });
-    on(this.el, "focusin", () => this.reveal());
+    // (the new editor puts its caret just after it has the focus)
+    on(this.el, "focusin", (e: FocusEvent) => { if ((e.target as Element).closest(".me")) requestAnimationFrame(() => this.reveal()); else this.reveal(); });
+    for (const t of ["compositionstart", "compositionend"]) on(this.el, t, () => { this.composing = t === "compositionstart"; if (!this.composing) setTimeout(() => this.takeOver(), 0); });
     const vv = window.visualViewport;
     if (vv) for (const t of ["resize", "scroll"]) on(vv, t, () => { this.place(); this.reveal(); });
     on(window, "resize", () => this.place());
@@ -761,7 +896,7 @@ export class InPlace {
   private fit() {
     for (const ta of this.el.querySelectorAll<HTMLTextAreaElement>("textarea")) {
       // (a hidden field has no height to measure: measured when it shows)
-      if (!ta.offsetParent) continue;
+      if (!ta.offsetParent || ta.closest(".me")) continue; // (nor the new editor's, which sizes its own)
       fitHeight(ta);
     }
     // (an untitled code item's head as tall as it was while its title is empty: the code below stays where it was)
@@ -811,7 +946,8 @@ export class InPlace {
     const vv = window.visualViewport, top = Math.max((vv?.offsetTop ?? 0) + 48, clearTop(), phone() ? this.bar.getBoundingClientRect().bottom + 6 : 0);
     const bottom = (vv ? vv.offsetTop + vv.height : innerHeight) - 8;
     const left = (vv?.offsetLeft ?? 0) + 8, right = (vv ? vv.offsetLeft + vv.width : innerWidth) - 8;
-    const r = a.getBoundingClientRect(), need = Math.min(r.height, 48);
+    // (the new editor is one field, as tall as the whole text: its caret, up and down)
+    const f = a.getBoundingClientRect(), c = this.text instanceof BlockEditor || !this.text.el.contains(a) ? null : this.text.caret(), r = c ? new DOMRect(f.left, c.top, f.width, c.height) : f, need = Math.min(r.height, 48);
     const dy = r.top < top ? r.top - top : r.top + need > bottom ? r.top + need - bottom : 0;
     const dx = r.left < left ? r.left - left : r.right > right && r.width <= right - left ? r.right - right : 0;
     if (dx || dy) this.host.board.panBy(dx, dy);
@@ -880,6 +1016,7 @@ export class InPlace {
   }
 
   private close() {
+    if (!(this.text instanceof BlockEditor)) { this.text.settle(); this.text.el.inert = true; } // (what an input method has goes in; no more is taken)
     this.ended = true;
     for (const f of this.off) f();
     this.off = [];
@@ -890,6 +1027,7 @@ export class InPlace {
   // (its element is built again from the document)
   private finish() {
     if (this.host.board.editingElement === this.el) this.host.board.editElement(null);
+    if (!(this.text instanceof BlockEditor)) this.text.destroy();
     this.onEnd();
   }
 }

@@ -1,0 +1,16 @@
+{
+ "title": "Widgets 3: buttons, dates, files, media and layout",
+ "summary": "Buttons and callbacks, color and date pickers, file upload, pictures and sound, Output, boxes, and interact, interactive and interactive_output.",
+ "tags": [
+  "interactive",
+  "sagebrush"
+ ],
+ "level": "intro",
+ "main": "main.ipynb",
+ "files": [
+  "main.ipynb"
+ ],
+ "mode": "python",
+ "author": "Sagebrush",
+ "license": "MIT"
+}

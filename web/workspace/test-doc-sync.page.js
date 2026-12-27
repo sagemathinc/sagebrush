@@ -2,10 +2,13 @@
 // Locks): a workspace with the journal active and DEV's docsync on, a notebook store per notebook, and doc-sync.ts's
 // DocSync on a minimal account socket to the reference server (hello, welcome, then the document requests).  The
 // harness drives two of these, as two devices of one account.
-import { W, N, H, DS, P, NB, ST, E, DK } from "./all.js";
+import { W, N, H, DS, P, NB, ST, E, DK, MO } from "./all.js";
+// (case 14's owners send files and patches as they are, with no keys: what it tests is whose connection it is, and that
+// client goes with the readable sync's code. A page never makes one: test-sync-owner-e2e.mjs)
+W.SYNC_E2E_HOOK.client = (w, opts) => new W.SyncClient(w, { onIndex: W.confirmedIndex(w), ...opts });
 
 const J = JSON.stringify;
-const T = { stores: new Map(), pending: new Map(), req: 0, log: [], warns: [] };
+const T = { asked: [], stores: new Map(), pending: new Map(), req: 0, log: [], warns: [] };
 window.T = T;
 // (this device's console warnings, as text: a remote change the store didn't merge says why there (store.js remoteArrived))
 const warn = console.warn.bind(console);
@@ -61,6 +64,8 @@ T.useDocKeys = async (account, fills) => {
     account,
     chain: async () => ({ ...T.chain }),
     epochKeys: async (n) => {
+      // (T.unread: the next so many reads get no answer, as with the network gone)
+      if (T.unread > 0) { T.unread--; if (T.unread % 2) throw new TypeError("Failed to fetch"); return null; }
       if (!(String(n) in fills)) return null;
       if (!held.has(n)) held.set(n, await E.deriveEpochKeys(new Uint8Array(32).fill(fills[n]), account, n));
       return held.get(n);
@@ -82,10 +87,12 @@ T.useDocKeys = async (account, fills) => {
   });
   return true;
 };
+T.unreadNext = (n) => { T.unread = n; return true; };
+T.unreadLeft = () => T.unread ?? 0;
 /** The chain this device last verified moved: its head, and the account's current epoch at it. */
 T.setChain = (head, currentEpoch) => { T.chain = { head, currentEpoch }; return true; };
 /** The account socket (the front adds this device's session), hello, welcome, then DocSync connected on it. */
-T.connect = async (dev, account) => {
+T.connect = async (dev, account, device = `device-${dev}-0000`) => {
   const owner = await P.accountHash(account);
   const ws = new WebSocket(`ws://${location.host}/api/sync/v1/account?dev=${dev}`);
   T.ws = ws;
@@ -101,12 +108,12 @@ T.connect = async (dev, account) => {
     ws.onclose = () => { for (const [, f] of T.pending) f({ t: "error", code: "busy" }); T.pending.clear(); T.ds.disconnected(); };
   });
   await new Promise((ok) => { ws.onopen = ok; });
-  ws.send(J({ t: "hello", v: 3, device: `device-${dev}-0000`, name: dev, index_after: 0 }));
+  ws.send(J({ t: "hello", v: 3, device, name: dev, index_after: 0 }));
   await Promise.race([welcome, new Promise((_, no) => setTimeout(() => no(new Error("no welcome: " + J(T.log))), 10_000))]);
   await T.ds.connected({
     owner,
     reserve: () => ++T.req,
-    ask: (req, msg) => new Promise((answer) => { T.pending.set(req, answer); ws.send(J({ ...msg, req })); }),
+    ask: (req, msg) => new Promise((answer) => { T.asked.push([msg.doc, msg.t]); T.pending.set(req, answer); ws.send(J({ ...msg, req })); }),
   });
   return true;
 };
@@ -139,10 +146,33 @@ T.idle = async () => {
 T.warnsFrom = (from) => T.warns.slice(from);
 T.hiddenCount = () => T.hidden.length;
 T.warnCount = () => T.warns.length;
+/** This device's DocSync's next history transaction (a pulled page's) held before it runs (`txHeld`), until `txOn`. */
+T.holdTx = () => {
+  const ds = T.ds, orig = ds.tx.bind(ds);
+  let there;
+  T.txGate = { there: new Promise((r) => { there = r; }) };
+  const on = new Promise((r) => { T.txGate.on = r; });
+  ds.tx = async (...a) => { ds.tx = orig; there(); await on; return orig(...a); };
+  return true;
+};
+T.txHeld = async (ms = 10_000) => !!(await Promise.race([T.txGate.there.then(() => true), new Promise((r) => setTimeout(r, ms))]));
+T.txOn = () => { T.txGate.on(); return true; };
+/** This browser made My files' copy, as the person says so while this sync is on here; whether notebook `id` is held. */
+T.myFiles = async (account, id) => {
+  const hash = await P.accountHash(account), meta = async (mode, f) => { const tx = T.w.ws.transaction("meta", mode), r = f(tx.objectStore("meta")); await new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = () => no(tx.error); }); return r.result; };
+  await meta("readwrite", (s) => s.put({ ns: `${hash}:1:x`, gen: 1 }, "sync:current"));
+  const was = await MO.otherSync(T.w, hash);
+  const said = await MO.sayInstead(T.w, hash, was, () => false);
+  const b = await MO.bindHere(T.w, { account: hash, vid: "v" }, was, () => false, () => true);
+  const lease = await meta("readonly", (s) => s.get("sync:current")), fid = (await T.w.stat(await T.w.pathOf("notebook", id)))?.fid;
+  return { said, held: Array.isArray(b?.held) && b.held.some((x) => J(x).includes(id) || (fid && J(x).includes(fid))), off: lease?.off === true, why: lease?.why ?? null };
+};
 T.record = async (id) => { const r = await rawGet(T.w.main, "notebooks", id); return r ? { codes: codesOf(r), mark: r.unjournaled ?? null, j: r.j, hashOk: r.hash === (await N.docHash(r)), proof: r.proof ?? null, from: Array.isArray(r.from) ? r.from.length : 0, at: Array.isArray(r.at) ? r.at.length : 0, legacy: !!r.legacy } : null; };
 /** DEV's notebook sync turned off or on in this page (a notebook made and saved before sync was on, as a device has) */
 T.docSync = (on) => { N.DOC_SYNC.on = !!on; return N.DOC_SYNC.on; };
 T.journal = async (id) => { const js = await N.readJournal(T.hdb, id); return { start: js.start, slot: js.slot, lrows: js.lrows, cursor: js.cursor, J: js.J }; };
+/** What this device asked the server about notebook `id` since the last look: the requests' kinds, in order. */
+T.askedOf = (id) => T.asked.splice(0).filter(([doc]) => doc === id).map(([, t]) => t);
 T.events = () => T.ds.events.splice(0);
 T.stopped = () => Object.fromEntries(T.ds.stopped);
 /** (case C) This device's pull cursor for `id` dropped from its history (its synced history kept), and the notebook
@@ -170,9 +200,9 @@ T.resetDebt = () => { if (T.debtKeep) Object.assign(N.SYNC_DEBT, T.debtKeep); re
 // ---- a DocSync of its own over a deferred link (no server): each request of the notebook `only` waits until the test
 // answers it (fakeAnswer); any other notebook's is answered `busy` at once.  Lets a case answer a pull, drop the
 // connection while a request waits, or kick during a flight, deterministically
-T.fakeStart = async (account, only, retryMs = 60_000) => {
+T.fakeStart = async (account, only) => {
   const owner = await P.accountHash(account);
-  T.fake = { q: [], sent: [], only, owner, ds: new DS.DocSync({ retryMs, askMs: 60_000 }) };
+  T.fake = { q: [], sent: [], only, owner, ds: new DS.DocSync({ retryMs: 60_000, askMs: 60_000 }) };
   T.fake.link = {
     owner,
     reserve: () => ++T.req,
@@ -186,6 +216,26 @@ T.fakeStart = async (account, only, retryMs = 60_000) => {
 };
 T.fakeConnect = () => { void T.fake.ds.connected(T.fake.link); return true; };
 T.fakeKick = () => { T.fake.ds.kick(T.fake.only); return true; };
+/** From here on a hold of `ms` ends only by fakeHoldsEnd, however long the test takes: its timer isn't started. */
+T.fakeHolds = (ms) => {
+  const real = globalThis.setTimeout;
+  T.fake.timers = [];
+  T.fake.holdsBack = () => { globalThis.setTimeout = real; };
+  globalThis.setTimeout = (f, after, ...more) => (after === ms ? (T.fake.timers.push(f), 0) : real(f, after, ...more));
+  return true;
+};
+/** Every such timer runs out now; then a moment for what follows. How many there were. */
+T.fakeHoldsEnd = async () => {
+  T.fake.holdsBack();
+  for (const f of T.fake.timers) f();
+  await new Promise((r) => setTimeout(r, 300));
+  return T.fake.timers.length;
+};
+/** Whether the notebook is held, waited for up to `ms`. */
+T.fakeHeld = async (ms = 5000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 10))) if (T.fakeState().held) return true;
+  return false;
+};
 /** The next waiting request of type `t` (its message), or null after `ms`. */
 T.fakeWait = async (t, ms = 5000) => {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 10))) {

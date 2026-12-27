@@ -103,12 +103,12 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
   const float = (m) => { const e = m.groups.map((g) => /^(sub|wrap|sideways|SC)?(figure|table)\*?$/.exec(g.env ?? "")).filter(Boolean).at(-1); return !e ? "figure" : e[1] === "sub" ? "" : e[2]; };
   const book = (m) => depthOf(m.getS("sb:cls") ?? "") < 3;
   // (the name the command or environment nm prints, null for none)
-  const PRINTS = {
+  const LISTING = /^(?:tableofcontents|listof(?:figure|table)s)$/, PRINTS = {
     part: () => "partname",
     chapter: (m) => (m.getS("sb:apx") ? "appendixname" : "chaptername"),
     section: (m) => (m.getS("sb:apx") && /^ams(art|proc)$/.test(m.getS("sb:cls") ?? "") ? "appendixname" : null),
     caption: (m) => { const f = float(m); return f && f + "name"; },
-    abstract: () => "abstractname", proof: () => "proofname", tableofcontents: () => "contentsname",
+    abstract: () => "abstractname", proof: () => "proofname", tableofcontents: () => "contentsname", listoffigures: () => "listfigurename", listoftables: () => "listtablename",
     thebibliography: (m) => (book(m) ? "bibname" : "refname"),
   };
   // (the kind of each label an \autoref names whose kind's name holds commands, by its key: the last render's, as LaTeX
@@ -194,7 +194,7 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
       else {
         const k = PRINTS[nm](m), x = k && m.getS("m:" + k);
         // (a starred heading prints none, nor a proof with a heading of its own)
-        if (!x || (nm !== "tableofcontents" && next(m) === (nm === "proof" ? OPT : star) && nm !== "thebibliography")) return false;
+        if (!x || (!LISTING.test(nm) && next(m) === (nm === "proof" ? OPT : star) && nm !== "thebibliography")) return false;
         if (plain(x)) { if (m.toks2str(x.body) !== NAMES[k]) say(m, k, true, x.body); return false; }
         out = run(m, k, true);
       }
@@ -205,7 +205,7 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
     env(m, nm, t) { return machine.first(m, nm, t, open, ...m.str2toks(nm), close); },
     token(m, t) {
       const n = m.intern.name(t);
-      if (n === "tableofcontents") return machine.first(m, n, t);
+      if (LISTING.test(n)) return machine.first(m, n, t);
       if ((n === "maketitle" || n === "titlepage") && again(m, t)) return true;
       if (n === "appendix") m.setS("sb:apx", 1, true);
       // (a title given in the preamble is printed by \maketitle, in the document's language)

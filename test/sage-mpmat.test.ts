@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
-// RealField(p) matrices (p > 53) in the multiprecision core (lib/_sage_mpmat.py):
-// what sage-tests/test_realfield_matrix can't show against Sage's output, since
-// Sage computes these by its own elimination: that det, inverse and solve_right
-// do go through the core, that the determinant is taken with 10 guard bits, and
-// that a solution follows the field's directed rounding.
+// Matrices over RealField(p) (lib/_sage_realmat.py): what
+// sage-tests/test_realfield_matrix can't show against Sage's output, since
+// Sage computes by its own elimination: that the determinant is the exact one
+// rounded once, that a system without a solution is refused, and that a
+// solution follows the field's directed rounding.
 
 const CLI = __dirname + "/../src/cli.js";
 // (each child's wall-clock bound, scaled by SAGEBRUSH_TIME_SCALE as in test/ffmat-heap.test.ts)
@@ -17,52 +17,32 @@ const sage = (src: string) => {
   return r.stdout.trim().split("\n");
 };
 
-test("det, inverse and solve_right over RealField(p), p > 53, are one call into the core each; p = 53 is not", () => {
+test("the determinant is that of the stored entries, rounded once, where cancellation costs bits", () => {
+  // (Hilbert matrices, as rounded into the field)
   const out = sage(`
-import _sage_mpmat as S
-calls = []
-core = S._core
-class Counting:
-    def __getattr__(self, name):
-        f = getattr(core(), name)
-        def g(*a):
-            calls.append(name)
-            return f(*a)
-        return g
-S._core = lambda: Counting()
-for p in [64, 333, 53]:
+for p in [53, 64, 100, 200]:
     R = RealField(p)
-    M = matrix(R, [[4, 1, 0], [1, 3, 1], [0, 1, 2]])
-    M.det()
-    matrix(R, [[4, 1, 0], [1, 3, 1], [0, 1, 2]]).inverse()
-    matrix(R, [[4, 1, 0], [1, 3, 1], [0, 1, 2]]).solve_right(vector(R, [1, 2, 3]))
-    matrix(R, [[4, 1, 0], [1, 3, 1], [0, 1, 2]]).solve_right(matrix(QQ, 3, 2, [1, 0, 0, 1, 1, 1]))
-    print(p, ' '.join(calls))
-    del calls[:]
+    for n in [3, 4, 12]:
+        H = matrix(R, n, n, lambda i, j: 1 / (i + j + 1))
+        print(p, n, H.det() == R(matrix(QQ, [[x.exact_rational() for x in r] for r in H.rows()]).det()))
 `);
-  assert.deepEqual(out, [
-    "64 mat_det mat_inverse mat_lu_solve mat_lu_solve mat_lu_solve",
-    "333 mat_det mat_inverse mat_lu_solve mat_lu_solve mat_lu_solve",
-    "53",
-  ]);
+  assert.deepEqual(out, [53, 64, 100, 200].flatMap((p) => [3, 4, 12].map((n) => `${p} ${n} True`)));
 });
 
-test("the determinant is the core's at 10 bits more than the field's, rounded once: correctly rounded here, where at the field's precision it is not", () => {
-  // (Hilbert matrices of order 3 and 4: cancellation costs a few bits, which
-  // the guard bits absorb; the exact value is the determinant of the entries
-  // as rounded into the field)
+test("a system without a solution is refused, one that only its rounding makes unsolvable is solved", () => {
   const out = sage(`
-import _sage_mpmat as S
-for p in [64, 100, 200]:
-    R = RealField(p)
-    for n in [3, 4]:
-        H = matrix(R, n, n, lambda i, j: 1 / (i + j + 1))
-        exact = R(matrix(QQ, [[x.exact_rational() for x in r] for r in H.rows()]).det())
-        a = S._raws(x for r in H.rows() for x in r)
-        at_p = S._real(R, S._core().mat_det(a, n, p, "n"))
-        print(p, n, H.det() == exact, at_p == exact)
+def t(A, b, **kw):
+    try: return A.solve_right(b, **kw)
+    except ValueError as e: return "ValueError: %s" % e
+for K in [RR, RealField(100), ComplexField(70)]:
+    A = matrix(K, 3, 2, [1/10, 3/10, 2/10, 6/10, 1, 1])
+    b = A * vector(K, [1/3, 1/7])
+    x = t(A, b)
+    print(max(abs(x[0] - 1/3), abs(x[1] - 1/7)) < 1e-14, t(A, b + vector(K, [0, 0, 1/1000])) != "", t(A, b + vector(K, [0, 1/1000, 0])))
+    print(t(matrix(K, 3, 1, [1, 1, 1]), vector(K, [1, 1, 1 + 1e-6])), t(matrix(K, 3, 1, [1, 1, 1]), vector(K, [1, 1, 2]), check=False)[0] == 1)
 `);
-  assert.deepEqual(out, ["64 3 True False", "64 4 True False", "100 3 True False", "100 4 True False", "200 3 True False", "200 4 True False"]);
+  const no = "ValueError: matrix equation has no solutions";
+  assert.deepEqual(out, Array(3).fill(["True True " + no, no + " True"]).flat());
 });
 
 test("an inconsistent, numerically singular system raises, where Sage returns an unchecked vector (a deliberate deviation)", () => {
@@ -83,7 +63,7 @@ for p in [64, 333]:
 });
 
 test("solve_right rounds in the field's direction (RealField(p, rnd=...)), not to nearest", () => {
-  // (3 x = +-1: the core's quotient in the field's rounding; printed as the
+  // (3 x = +-1: the quotient in the field's rounding; printed as the
   // sign of x - exact: RNDU above, RNDD below, RNDZ toward zero)
   const out = sage(`
 for p in [64, 100, 333]:

@@ -1,0 +1,316 @@
+[x, x^2 + 1](y) [y, y^2 + 1] | y over Rational Field | same
+[x, x^2 + 1](2) [2, 5] | Rational Field | same
+[x, x^2 + 1](1/2) [1/2, 5/4] | Rational Field | same
+[x, x^2 + 1](0.5) [0.500000000000000, 1.25000000000000] | Real Field with 53 bits of precision | same
+[x, x^2 + 1](s) [s, 3] | Number Field in s | same
+[x, x^2 + 1](x^2) [x^2, x^4 + 1] | x over Rational Field | same
+[x, x^2 + 1](w) [w, w^2 + 1] | w over Number Field in s | same
+[x, x^2 + 1](z) | TypeError
+[t, 1](y) [y, 1] | y over Rational Field | same
+[t, 1](2) [2, 1] | Integer Ring | same
+[t, 1](1/2) [1/2, 1] | Rational Field | same
+[t, 1](0.5) [0.500000000000000, 1.00000000000000] | Real Field with 53 bits of precision | same
+[t, 1](s) [s, 1] | Number Field in s | same
+[t, 1](x^2) [x^2, 1] | x over Rational Field | same
+[t, 1](w) [w, 1] | w over Number Field in s | same
+[t, 1](z) [z, 1] | z over Finite Field of size 7 | same
+[w + s, w^2](y) [y + s, y^2] | y over Number Field in s | same
+[w + s, w^2](2) [s + 2, 4] | Number Field in s | same
+[w + s, w^2](1/2) [s + 1/2, 1/4] | Number Field in s | same
+[w + s, w^2](0.5) [1.9142135623731, 0.250000000000000] | Real Field with 53 bits of precision | same
+[w + s, w^2](s) [2*s, 2] | Number Field in s | same
+[w + s, w^2](x^2) [x^2 + s, x^4] | x over Number Field in s | same
+[w + s, w^2](w) [w + s, w^2] | w over Number Field in s | same
+[w + s, w^2](z) | TypeError
+[1/x, 1](y) [1/y, 1] | Frac y over Rational Field | same
+[1/x, 1](2) [1/2, 1] | Rational Field | same
+[1/x, 1](1/2) [2, 1] | Rational Field | same
+[1/x, 1](0.5) [2.00000000000000, 1.00000000000000] | Real Field with 53 bits of precision | same
+[1/x, 1](s) [1/2*s, 1] | Number Field in s | same
+[1/x, 1](x^2) [1/x^2, 1] | Frac x over Rational Field | same
+[1/x, 1](w) [1/w, 1] | Frac w over Number Field in s | same
+[1/x, 1](z) | TypeError
+[a, 1](y) [y, 1] | y over Algebraic Real Field | same
+[a, 1](2) [2, 1] | Algebraic Real Field | same
+[a, 1](1/2) [1/2, 1] | Algebraic Real Field | same
+[a, 1](0.5) [0.500000000000000, 1.00000000000000] | Real Field with 53 bits of precision | same
+[a, 1](s) [1.41421356237315?, 1] | Algebraic Real Field | same
+[a, 1](x^2) [x^2, 1] | x over Algebraic Real Field | same
+[a, 1](w) [w, 1] | w over Algebraic Real Field | same
+[a, 1](z) | TypeError
+[x, 0.1](y) [y, 0.100000000000000] | y over Real Field with 53 bits of precision | same
+[x, 0.1](2) [2.00000000000000, 0.100000000000000] | Real Field with 53 bits of precision | same
+[x, 0.1](1/2) [0.500000000000000, 0.100000000000000] | Real Field with 53 bits of precision | same
+[x, 0.1](0.5) [0.500000000000000, 0.100000000000000] | Real Field with 53 bits of precision | same
+[x, 0.1](x^2) [x^2, 0.100000000000000] | x over Real Field with 53 bits of precision | same
+[x, 0.1](z) | TypeError
+subs t = 3 [1/3, 3, 1, 9] | Rational Field | same
+subs in x [x, 1] | x over Rational Field | same
+subs v [1/2, 1/4] | x over Rational Field | same
+empty [] | Integer Ring | []
+(0, 2) True
+True True
+[g, 0.1] [g, 0.100000000000000] | g, h over Real Field with 53 bits of precision | same
+[0.5, r] [0.500000000000000, r] | r over Real Field with 53 bits of precision | same
+[r, i] [r, I] | r over Complex Field with 53 bits of precision | same
+x.x x^2 + 1 | x over Rational Field
+x x x [0, 0, 0] | x over Rational Field | same
+x == x True False
+x.g | TypeError
+x x g | TypeError
+x == g False True
+x.r | TypeError
+x x r | TypeError
+x == r False True
+x.1/x 2 | Frac x over Rational Field
+x x 1/x [0, 0, (x^2 - 1)/x] | Frac x over Rational Field | same
+x == 1/x False True
+x.1/z | TypeError
+x x 1/z | TypeError
+x == 1/z False True
+x.z | TypeError
+x x z | TypeError
+x == z False True
+x.RR x + 1.50000000000000 | x over Real Field with 53 bits of precision
+x x RR [2.00000000000000, -2.00000000000000*x, 1.50000000000000*x - 1.00000000000000] | x over Real Field with 53 bits of precision | same
+x == RR False True
+x.K x + s | x over Number Field in s
+x x K [2, -2*x, s*x - 1] | x over Number Field in s | same
+x == K False True
+x.QQ x + 1/2 | x over Rational Field
+x x QQ [2, -2*x, 1/2*x - 1] | x over Rational Field | same
+x == QQ False True
+g.x | TypeError
+g x x | TypeError
+g == x False True
+g.g g^2 + 1 | g, h over Rational Field
+g x g [0, 0, 0] | g, h over Rational Field | same
+g == g True False
+g.r | TypeError
+g x r | TypeError
+g == r False True
+g.1/x | TypeError
+g x 1/x | TypeError
+g == 1/x False True
+g.1/z | TypeError
+g x 1/z | TypeError
+g == 1/z False True
+g.z | TypeError
+g x z | TypeError
+g == z False True
+g.RR g + 1.50000000000000 | g, h over Real Field with 53 bits of precision
+g x RR [2.00000000000000, -2.00000000000000*g, 1.50000000000000*g - 1.00000000000000] | g, h over Real Field with 53 bits of precision | same
+g == RR False True
+g.K g + s | g, h over Number Field in s
+g x K [2, -2*g, s*g - 1] | g, h over Number Field in s | same
+g == K False True
+g.QQ g + 1/2 | g, h over Rational Field
+g x QQ [2, -2*g, 1/2*g - 1] | g, h over Rational Field | same
+g == QQ False True
+r.x | TypeError
+r x x | TypeError
+r == x False True
+r.g | TypeError
+r x g | TypeError
+r == g False True
+r.r r^2 + 1.00000000000000 | r over Real Field with 53 bits of precision
+r x r [0, 0, 0] | r over Real Field with 53 bits of precision | same
+r == r True False
+r.1/z | TypeError
+r x 1/z | TypeError
+r == 1/z False True
+r.z | TypeError
+r x z | TypeError
+r == z False True
+r.RR r + 1.50000000000000 | r over Real Field with 53 bits of precision
+r x RR [2.00000000000000, -2.00000000000000*r, 1.50000000000000*r - 1.00000000000000] | r over Real Field with 53 bits of precision | same
+r == RR False True
+r.QQ r + 0.500000000000000 | r over Real Field with 53 bits of precision
+r x QQ [2.00000000000000, -2.00000000000000*r, 0.500000000000000*r - 1.00000000000000] | r over Real Field with 53 bits of precision | same
+r == QQ False True
+r.GF(7) | TypeError
+r x GF(7) | TypeError
+r == GF(7) False True
+1/z.x | TypeError
+1/z x x | TypeError
+1/z == x False True
+1/z.g | TypeError
+1/z x g | TypeError
+1/z == g False True
+1/z.r | TypeError
+1/z x r | TypeError
+1/z == r False True
+1/z.1/x | TypeError
+1/z x 1/x | TypeError
+1/z == 1/x False True
+1/z.1/z (z^2 + 1)/z^2 | Frac z over Finite Field of size 7
+1/z x 1/z [0, 0, 0] | Frac z over Finite Field of size 7 | same
+1/z == 1/z True False
+1/z.z 2 | Frac z over Finite Field of size 7
+1/z x z [0, 0, (6*z^2 + 1)/z] | Frac z over Finite Field of size 7 | same
+1/z == z False True
+1/z.RR | TypeError
+1/z x RR | TypeError
+1/z == RR False True
+1/z.K | TypeError
+1/z x K | TypeError
+1/z == K False True
+1/z.QQ (4*z + 1)/z | Frac z over Finite Field of size 7
+1/z x QQ [2, 5/z, (6*z + 4)/z] | Frac z over Finite Field of size 7 | same
+1/z == QQ False True
+1/z.GF(7) (2*z + 1)/z | Frac z over Finite Field of size 7
+1/z x GF(7) [3, 4/z, (6*z + 2)/z] | Frac z over Finite Field of size 7 | same
+1/z == GF(7) False True
+z.x | TypeError
+z x x | TypeError
+z == x False True
+z.z z^2 + 1 | z over Finite Field of size 7
+z x z [0, 0, 0] | z over Finite Field of size 7 | same
+z == z True False
+RR.x x + 1.50000000000000 | x over Real Field with 53 bits of precision
+RR x x [-2.00000000000000, 2.00000000000000*x, -1.50000000000000*x + 1.00000000000000] | x over Real Field with 53 bits of precision | same
+RR == x False True
+RR.z | TypeError
+RR x z | TypeError
+RR == z False True
+K.x x + s | x over Number Field in s
+K x x [-2, 2*x, -s*x + 1] | x over Number Field in s | same
+K == x False True
+K.z | TypeError
+K x z | TypeError
+K == z False True
+QQ.x x + 1/2 | x over Rational Field
+QQ x x [-2, 2*x, -1/2*x + 1] | x over Rational Field | same
+QQ == x False True
+QQ.z | TypeError
+QQ x z | TypeError
+QQ == z False True
+GF(7).z z + 2 | z over Finite Field of size 7
+GF(7) x z [4, 3*z, 5*z + 1] | z over Finite Field of size 7 | same
+GF(7) == z False True
+K \ [x, 1] [x, 1] | Frac x over Number Field in s | same
+K \ [g, 1] [g, 1] | Frac g, h over Number Field in s | same
+K \ [w, s] [w, s] | Frac w over Number Field in s | same
+K \ [z, 1] | TypeError
+QQ \ [x, 1] [-2*x + 1, 3/2*x - 1/2] | Frac x over Rational Field | same
+QQ \ [g, 1] [-2*g + 1, 3/2*g - 1/2] | Frac g, h over Rational Field | same
+QQ \ [w, s] [-2*w + s, 3/2*w - 1/2*s] | Frac w over Number Field in s | same
+QQ \ [z, 1] | TypeError
+GF(7) \ [x, 1] | TypeError
+GF(7) \ [g, 1] | TypeError
+GF(7) \ [w, s] | TypeError
+GF(7) \ [z, 1] [5*z + 1, 5*z + 3] | Frac z over Finite Field of size 7 | same
+X \ [x, 1] [(x - 1)/x, 1] | Frac x over Rational Field | same
+X \ [g, 1] | TypeError
+X \ [z, 1] | TypeError
+True False True False False True False False
+True False 2 False
+[w, s, u] [w, sqrt(2), u] | Symbolic Ring | same
+[x, 1] [x, 1] | Symbolic Ring | same
+rows [1, 2, w, sqrt(2)] | Symbolic Ring | same
+columns [w, 1, sqrt(2), 2] | Symbolic Ring | same
+[z, u] | TypeError
+[1/x, u] [1/x, u] | Symbolic Ring | same
+[1/z, 1/2] [1/z, 4] | Frac z over Finite Field of size 7 | same
+[z, 1/2] | TypeError
+[1/z] + [1/2] [(4*z + 1)/z] | Frac z over Finite Field of size 7 | same
+[z]*[1/2] | TypeError
+[1/2]*(1/z) [4/z] | Frac z over Finite Field of size 7 | same
+change_ring QQ[x] [x, x^2, 1, x + 1] | x over Rational Field | same
+change_ring K[x] [x, x^2, 1, x + 1] | x over Number Field in s | same
+rref [1, 0, 0, 1] | Frac x over Rational Field | same
+rref K [1, s/w] | Frac w over Number Field in s | same
+rref z [1, 4*z] | Frac z over Finite Field of size 7 | same
+rref g [1, 1/2*g] | Frac g, h over Rational Field | same
+echelon 1/x [1, 1/2*x^3] | Frac x over Rational Field | same
+False False True False False False False
+0 1.00000000000000 True True
+0 1 True True
+0 1 True True
+x/ZZ, X == True True True True False
+x/ZZ, X v + v [2*x, 2] | x, y over Rational Field | same
+x/ZZ, X v*v x^2 + 1 | x, y over Rational Field
+x/ZZ, X [p, q] [x, x] | x, y over Rational Field | same
+x/ZZ, X m*m [x^2, 2*x, 0, x^2] | x, y over Rational Field | same
+x/ZZ, X m*v [x^2 + 1, x] | x, y over Rational Field | same
+x/ZZ, X cross [1, -x, x] | x, y over Rational Field | same
+x/ZZ, X solve [(x - 1)/x, 1] | Frac x, y over Rational Field | same
+x/ZZ, X stack [x, 1, x, 2] | x, y over Rational Field | same
+x, X == True True True True False
+x, X v + v [2*x, 2] | x, y over Rational Field | same
+x, X v*v x^2 + 1 | x, y over Rational Field
+x, X [p, q] [x, x] | x, y over Rational Field | same
+x, X m*m [x^2, 2*x, 0, x^2] | x, y over Rational Field | same
+x, X m*v [x^2 + 1, x] | x, y over Rational Field | same
+x, X cross [1, -x, x] | x, y over Rational Field | same
+x, X solve [(x - 1)/x, 1] | Frac x, y over Rational Field | same
+x, X stack [x, 1, x, 2] | x, y over Rational Field | same
+x, X/K == True True True True False
+x, X/K v + v [2*x, 2] | x, y over Number Field in s | same
+x, X/K v*v x^2 + 1 | x, y over Number Field in s
+x, X/K [p, q] [x, x] | x, y over Number Field in s | same
+x, X/K m*m [x^2, 2*x, 0, x^2] | x, y over Number Field in s | same
+x, X/K m*v [x^2 + 1, x] | x, y over Number Field in s | same
+x, X/K cross [1, -x, x] | x, y over Number Field in s | same
+x, X/K solve [(x - 1)/x, 1] | Frac x, y over Number Field in s | same
+x, X/K stack [x, 1, x, 2] | x, y over Number Field in s | same
+x/K, X3 == True True True True False
+x/K, X3 v + v [2*x, 2] | x, y, z over Number Field in s | same
+x/K, X3 v*v x^2 + 1 | x, y, z over Number Field in s
+x/K, X3 [p, q] [x, x] | x, y, z over Number Field in s | same
+x/K, X3 m*m [x^2, 2*x, 0, x^2] | x, y, z over Number Field in s | same
+x/K, X3 m*v [x^2 + 1, x] | x, y, z over Number Field in s | same
+x/K, X3 cross [1, -x, x] | x, y, z over Number Field in s | same
+x/K, X3 solve [(x - 1)/x, 1] | Frac x, y, z over Number Field in s | same
+x/K, X3 stack [x, 1, x, 2] | x, y, z over Number Field in s | same
+x/7, X/7 == True True True True False
+x/7, X/7 v + v [2*x, 2] | x, y over Finite Field of size 7 | same
+x/7, X/7 v*v x^2 + 1 | x, y over Finite Field of size 7
+x/7, X/7 [p, q] [x, x] | x, y over Finite Field of size 7 | same
+x/7, X/7 m*m [x^2, 2*x, 0, x^2] | x, y over Finite Field of size 7 | same
+x/7, X/7 m*v [x^2 + 1, x] | x, y over Finite Field of size 7 | same
+x/7, X/7 cross [1, -x, x] | x, y over Finite Field of size 7 | same
+x/7, X/7 solve [(x - 1)/x, 1] | Frac x, y over Finite Field of size 7 | same
+x/7, X/7 stack [x, 1, x, 2] | x, y over Finite Field of size 7 | same
+1/x, Xlast == False False False False False
+1/x, Xlast v + v [(x^2 + 1)/x, 2] | Frac y, x over Rational Field | same
+1/x, Xlast v*v 2 | Frac y, x over Rational Field
+1/x, Xlast [p, q] [1/x, x] | Frac y, x over Rational Field | same
+1/x, Xlast m*m [1, (x^2 + 1)/x, 0, 1] | Frac y, x over Rational Field | same
+1/x, Xlast m*v [2, 1/x] | Frac y, x over Rational Field | same
+1/x, Xlast cross [1, (-1)/x, (-x^2 + 2)/x] | Frac y, x over Rational Field | same
+1/x, Xlast solve [x^2 - x, 1] | Frac y, x over Rational Field | same
+1/x, Xlast stack [1/x, 1, x, 2] | Frac y, x over Rational Field | same
+x, 1/X == False False False False False
+x, 1/X v + v [(x^2 + 1)/x, 2] | Frac x, y over Rational Field | same
+x, 1/X v*v 2 | Frac x, y over Rational Field
+x, 1/X [p, q] [x, 1/x] | Frac x, y over Rational Field | same
+x, 1/X m*m [1, (x^2 + 1)/x, 0, 1] | Frac x, y over Rational Field | same
+x, 1/X m*v [2, x] | Frac x, y over Rational Field | same
+x, 1/X cross [1, -x, (2*x^2 - 1)/x] | Frac x, y over Rational Field | same
+x, 1/X solve [(-x + 1)/x^2, 1] | Frac x, y over Rational Field | same
+x, 1/X stack [x, 1, 1/x, 2] | Frac x, y over Rational Field | same
+1/x, 1/X == True True True True False
+1/x, 1/X v + v [2/x, 2] | Frac x, y over Rational Field | same
+1/x, 1/X v*v (x^2 + 1)/x^2 | Frac x, y over Rational Field
+1/x, 1/X [p, q] [1/x, 1/x] | Frac x, y over Rational Field | same
+1/x, 1/X m*m [1/x^2, 2/x, 0, 1/x^2] | Frac x, y over Rational Field | same
+1/x, 1/X m*v [(x^2 + 1)/x^2, 1/x] | Frac x, y over Rational Field | same
+1/x, 1/X cross [1, (-1)/x, 1/x] | Frac x, y over Rational Field | same
+1/x, 1/X solve [-x + 1, 1] | Frac x, y over Rational Field | same
+1/x, 1/X stack [1/x, 1, 1/x, 2] | Frac x, y over Rational Field | same
+x = 2 [2, 1] | Rational Field | same
+1/x, x = 2 [1/2] | Rational Field | same
+w = 1/2 [1/2, s] | Number Field in s | same
+x = 0.5 [0.500000000000000, 1.00000000000000] | Real Field with 53 bits of precision | same
+w = 0.5 [0.500000000000000, 1.4142135623731] | Real Field with 53 bits of precision | same
+x = x^2 [x^2, 1] | x over Rational Field | same
+y = 2 [x, 1] | x over Rational Field | same
+X = 2 [2, 1] | x, y over Rational Field | same
+x 0
+x 0
+x 0
+x 0
+x 0
+x 0
+False True True False

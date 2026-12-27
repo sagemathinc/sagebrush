@@ -29,7 +29,6 @@ const NOT_SENSITIVE = {
   "/api/fleet/v1/host/grant": "the host's own signed read of its grant",
   "/api/fleet/v1/host/revoke": "the host's own signed stop: it only ends its own pairing",
   "/api/fleet/v1/pairings/lookup": "shows the pending pairing a typed code names; approving it is fleet.pair_approve",
-  "/api/remote/v1/revoke": "ends the account's own remote access: it only takes access away",
   "/api/relay/token": "mints the signed-in account's own short-lived relay token",
   "/api/relay/v1/tokens": "makes and lists the account's own relay tokens for its agent hosts: no page makes one yet, so there is no sign-in step",
   "/api/relay/v1/tokens/revoke": "ends one of the account's own relay tokens: it only takes access away",
@@ -37,11 +36,10 @@ const NOT_SENSITIVE = {
   "/v1/owner-key": "gives a volume's owner key again to a request signed with the store's admin key",
   "/v1/tokens": "mints a volume's storage credentials for a request signed with its owner key",
   // sync
-  "/api/sync/v1/e2e/chain": "appends an entry an enrolled device signed; the session alone can't make one, and an add needs a recent sign-in, judged at the entry (E2E_DEVICE_ADD)",
+  "/api/sync/v1/e2e/chain": "appends an entry an enrolled device signed; the session alone can't make one, and a change of its devices or recovery code needs a recent sign-in, judged at the entry (E2E_CHAIN_CHANGE)",
   "/api/sync/v1/e2e/keyring/(\\d{1,15})$": "reads the account's own keyring, sealed to its devices",
-  "/api/sync/v1/grants/": "the prefix of the account's own agents' grants",
-  "/api/sync/v1/grants/log": "reads the account's own agents' log",
-  "/api/sync/v1/grants/([a-z2-7]{12})/(revoke|rotate)$": "the router's one pattern for both: rotate is sync.grant_rotate; revoke only takes access away",
+  "/api/sync/v1/e2e/volume-key": "lists the account's own volume keys, each sealed to its devices, a read; storing one is e2e.volume_key_put",
+  "/api/cloud/dev/delete-probe": "the DEV site's delete probe, on two volumes of its own, with DEV's token; 404 anywhere else",
   "/api/admin/client-floor": "always answers 503",
   // sharing
   "/api/admin/": "the prefix the router answers 404 under, past the grant and class routes",
@@ -109,7 +107,7 @@ const sources = files.flatMap((f) => { try { return [{ f, text: readFileSync(joi
   const calls = (re) => sources.filter(({ f }) => f !== "web/cloud/auth/sensitive.ts").flatMap(({ f, text }) => { const n = [...text.matchAll(re)].length; return n ? [`${f} ${n}`] : []; }).sort();
   const gates = calls(/\brequireFresh\(/g), judges = calls(/\bfreshCovers\(/g);
   ok(JSON.stringify(gates) === JSON.stringify(["web/cloud/fleet/pairing.ts 1", "web/cloud/fleet/person.ts 1", "web/cloud/share/grants.ts 1", "web/cloud/share/server.ts 1", "web/cloud/site/src/admin/lti.ts 1", "web/cloud/sync/server.ts 1"]), "requireFresh is called once in each router that serves a sensitive action", gates);
-  ok(JSON.stringify(judges) === JSON.stringify(["web/cloud/auth/active-grants.ts 1", "web/cloud/fleet/person.ts 1", "web/cloud/share/server.ts 1", "web/cloud/sync/server.ts 1"]), "freshCovers is called only by the gate, the list of active grants, the fleet's check at the write (reauthCovers), the session's own answer (/api/share/session) and the key chain's add (E2E_DEVICE_ADD)", judges);
+  ok(JSON.stringify(judges) === JSON.stringify(["web/cloud/auth/active-grants.ts 1", "web/cloud/fleet/person.ts 1", "web/cloud/share/server.ts 1", "web/cloud/sync/server.ts 1"]), "freshCovers is called only by the gate, the list of active grants, the fleet's check at the write (reauthCovers), the session's own answer (/api/share/session) and the key chain's changes (E2E_CHAIN_CHANGE)", judges);
   // (the census on fixtures: each way of naming a new route is seen, and what isn't a route isn't)
   for (const src of ['if (p === "/api/x/v1/keys") {}', "if (p === `/api/x/v1/tokens`) {}", "p.startsWith(`/api/billing/${id}`)", "const path = `/api/projects/${projectId}/keys`;", "f(`/api/projects/${a}/files/${b}/purge?x=1`)", 'const path = "/api/projects/" + (id + "/members");', String.raw`/^\/api\/x\/([a-z]+)\/purge$/.exec(p)`, 'const P = "/admin/members";'])
     ok(pathsIn("x.ts", src).length === 1 && !covered(pathsIn("x.ts", src)[0]), `the census sees a new route: ${src}`, pathsIn("x.ts", src));
@@ -126,9 +124,8 @@ const asked = (method, account) => ({ method, headers: new Headers(account === u
   const table = SENSITIVE.map((a) => `${a.id} ${a.methods === "*" ? "*" : a.methods.join(",")} ${a.example} ${a.max_age_ms ?? "grant"}${a.names_account ? " named" : ""}`);
   const want = [
     "fleet.chain POST /api/fleet/v1/chain grant", "fleet.host_grant POST /api/fleet/v1/hosts/h1/grants grant", "fleet.pair_approve POST /api/fleet/v1/pairings/approve grant",
-    "e2e.volume_key_put PUT /api/sync/v1/e2e/volume-key/v1 grant",
-    "sync.delete POST /api/sync/v1/delete grant named", "sync.grant_make POST /api/sync/v1/grants grant named", "sync.grant_rotate POST /api/sync/v1/grants/abcdefghijkl/rotate grant named",
-    "share.delete_everything POST /api/share/delete-everything grant named",
+    "e2e.volume_key_put PUT /api/sync/v1/e2e/volume-key/v1 grant", "e2e.cli_code POST /api/sync/v1/e2e/enroll-cli grant",
+    "sync.delete POST /api/sync/v1/delete grant named", "share.delete_everything POST /api/share/delete-everything grant named",
     "admin.grants * /api/admin/grants 300000", "admin.classes * /api/admin/classes 300000", "admin.lti POST /admin/lti/codes 300000",
   ];
   ok(JSON.stringify(table) === JSON.stringify(want), "SENSITIVE is exactly this table", table);
@@ -170,7 +167,7 @@ const asked = (method, account) => ({ method, headers: new Headers(account === u
   const names = SENSITIVE.filter((a) => a.names_account);
   ok(sender.ACCOUNT_HEADER === ACCOUNT_HEADER && names.every((a) => a.methods.join() === "POST") && JSON.stringify(names.map((a) => String(a.path))) === JSON.stringify(sender.NAMED.map(String)), "dispatch-named.mjs names the account for exactly the actions that need it");
   // (what only takes access away never waits for a sign-in)
-  for (const [m, p] of [["POST", "/api/sync/v1/grants/abcdefghijkl/revoke"], ["GET", "/api/sync/v1/grants/log"], ["POST", "/api/fleet/v1/host/revoke"], ["POST", "/api/remote/v1/revoke"]]) ok(sensitiveAction(m, p) === null, `${m} ${p} is no sensitive action`);
+  for (const [m, p] of [["POST", "/api/relay/v1/tokens/revoke"], ["GET", "/api/sync/v1/e2e/volume-key/v1"], ["POST", "/api/fleet/v1/host/revoke"]]) ok(sensitiveAction(m, p) === null, `${m} ${p} is no sensitive action`);
   ok(ADMIN_MAX_AGE_MS === 300_000 && SENSITIVE.filter((a) => a.id.startsWith("admin.")).every((a) => a.max_age_ms === ADMIN_MAX_AGE_MS), "every admin action needs a sign-in at most 5 minutes old");
   ok(FRESH_SKEW_MS === AUTH_SKEW_MS, "the skew is the fleet's");
   ok(freshCovers({ reauthMs: now, freshUntil: now }, now) && !freshCovers({ reauthMs: now, freshUntil: now }, now + 1), "a grant covers its last millisecond and no more");

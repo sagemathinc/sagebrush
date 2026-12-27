@@ -1415,9 +1415,9 @@ print(SymmetricGroup([2,3,4])((2,3)) in PGL(2,3), SymmetricGroup([1,2,3,4])((1,2
   ]);
 });
 
-test("a relabelled group never changes the shared standard group, and has no group algebra yet", () => {
-  // Domains, equality and the first algebra line: Sage 10.10. Sage also builds the
-  // algebra of a relabelled group; here it is refused, never computed on 1..n.
+test("a relabelled group never changes the shared standard group, and a named one has no group algebra yet", () => {
+  // Domains, equality and the algebras of the explicit groups: Sage 10.10. Sage also builds
+  // the algebra of a relabelled symmetric group; here it is refused, never computed on 1..n.
   const out = cli("--sage", "-c", `
 S = SymmetricGroup(3)
 print(S is SymmetricGroup([1,2,3]), list(SymmetricGroup([2,1,3]).domain()), list(SymmetricGroup(3).domain()))
@@ -1434,7 +1434,20 @@ for G in (SymmetricGroup([4,5,6]), PermutationGroup([(4,5,6)], domain=[4,5,6])):
     "True [2, 1, 3] [1, 2, 3]",
     "False True",
     "[(), (3,5,4), (3,4,5), (1,2), (1,2)(3,5,4), (1,2)(3,4,5)]",
-    "group algebra of a permutation group on a domain other than 1..n",
-    "group algebra of a permutation group on a domain other than 1..n",
+    "group algebra of a named permutation group on a domain other than 1..n",
+    "Algebra of Permutation Group with generators [(4,5,6)] over Rational Field",
   ]);
+});
+
+test("a permutation of labelled points is in a group only if the group has that permutation", () => {
+  // Sage 10.10 compares such permutations by the places of the points in the two domains:
+  // True, True, 2 and a KeyError, and the first algebra again for the last one (design/sage-deviations.md).
+  const out = cli("--sage", "-c", `
+P = PermutationGroup([[('a','c')]], domain=['a','b','c']); Q = PermutationGroup([[('b','a')]], domain=['b','c','a'])
+print(Q.gen() in P, P.is_subgroup(Q), (P.gen()*Q.gen()).parent().order(), P.gen() == PermutationGroup([[(1,3)]]).gen())
+g = Graph([('a','b'),('b','c')]).automorphism_group(); h = Graph([('b','c'),('c','a')]).automorphism_group()
+print(h.gen() in g, g.is_subgroup(h), (g.gen()*h.gen()).parent().order())
+print(P.algebra(QQ).gens(), PermutationGroup([[('x','z')]], domain=['x','y','z']).algebra(QQ).gens())
+`);
+  assert.equal(out, "False False 6 False\nFalse False 6\n(('a','c'),) (('x','z'),)\n");
 });

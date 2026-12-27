@@ -3,7 +3,7 @@
 // fake model (tarball-agent.mjs), and the Agents page in headless Chrome, as a person uses them:
 //   0. Pair: the person asks for a notebook; the agent writes /notes/plot.ipynb, shown beside the chat;
 //   1. turns Delegate on (its confirmation);
-//   2. starts a task on that notebook (Delegate…, the sheet: the file open in the pane as its document);
+//   2. starts a task on that notebook (typed in the message box, then Task…: the file open in the pane as its document);
 //   3. closes the page while the task is still working (checked: its chip, and the agent's own task record);
 //   4. with no page paired, the agent finishes the task: its own record (task.json, under the agent's tasks home)
 //      reaches the proposal before anything is opened again;
@@ -54,25 +54,28 @@ try {
   const shot = async (name) => { if (process.env.SHOT_DIR) await page.shot(join(process.env.SHOT_DIR, `delegate-e2e-${name}.png`)); };
   const must = async (js, what, ms = 30000) => { if (!(await page.until(js, ms))) throw new Error(`${what}: not seen in ${ms / 1000} s (${await page.ev("location.href").catch(() => "?")})`); };
   const turnOn = async () => {
-    await must(`!!document.querySelector("#delegate-switch")?.offsetParent && document.querySelector("#delegate-switch").textContent === "Delegate: off"`, "the Delegate switch, off");
+    await must(`!!document.querySelector("#delegate-switch")?.offsetParent && document.querySelector("#delegate-switch").textContent === "Tasks: off"`, "the Delegate switch, off");
     await page.ev(`(document.querySelector("#delegate-switch").click(), true)`);
     await must(`[...document.querySelectorAll("dialog.delegate-dlg[open] button")].some((b) => b.textContent === "Turn on")`, "the switch's confirmation");
     await page.ev(`([...document.querySelectorAll("dialog.delegate-dlg[open] button")].find((b) => b.textContent === "Turn on").click(), true)`);
-    await must(`document.querySelector("#delegate-switch").textContent === "Delegate: on"`, "Delegate: on");
+    await must(`document.querySelector("#delegate-switch").textContent === "Tasks: on"`, "Tasks: on");
   };
 
   // ---- 0. Pair: the person asks for a notebook
   await pairTarballAgent(page, site, agent, GRANT);
   await must(`document.querySelector("#connect")?.textContent === "Connected"`, "connected");
-  await must(`!!document.querySelector("#editor .mb-block, #editor textarea")`, "the composer");
-  // (as the harness's chat surface types: the composer's textarea is there only once a real click on its block starts it)
-  if (await page.ev(`!!document.querySelector("#editor textarea")`)) await page.ev(`(document.querySelector("#editor textarea").focus(), true)`);
-  else {
-    const at = await page.ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-    for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
-  }
-  await must(`document.activeElement?.tagName === "TEXTAREA" && !!document.activeElement.closest("#editor")`, "the composer's textarea", 10000);
-  await page.send("Input.insertText", { text: "make the e2e notebook" });
+  const typeMessage = async (text) => {
+    await must(`!!document.querySelector("#editor .mb-block, #editor textarea")`, "the composer");
+    // (as the harness's chat surface types: the composer's textarea is there only once a real click on its block starts it)
+    if (await page.ev(`!!document.querySelector("#editor textarea")`)) await page.ev(`(document.querySelector("#editor textarea").focus(), true)`);
+    else {
+      const at = await page.ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
+    }
+    await must(`document.activeElement?.tagName === "TEXTAREA" && !!document.activeElement.closest("#editor")`, "the composer's textarea", 10000);
+    await page.send("Input.insertText", { text });
+  };
+  await typeMessage("make the e2e notebook");
   await page.ev(`(document.querySelector("#send").click(), true)`);
   await must(`document.querySelector(".pane-head .tab.on")?.dataset.tab === ${JSON.stringify(NOTEBOOK)}`, "the agent's notebook beside the chat", 60000);
   await must(`[...document.querySelectorAll(".turn")].some((t) => t.textContent.includes("Done: run the cells beside the chat."))`, "the Pair turn's end", 60000);
@@ -84,14 +87,17 @@ try {
   ok(true, "1. Delegate turned on, after its confirmation");
 
   // ---- 2. a task on that notebook
+  // (the task is typed in the message box, then Task… instead of Send)
+  const prompt = "Add a closing note to the notebook, slowly.";
+  await typeMessage(prompt);
   await page.ev(`(document.querySelector("#delegate").click(), true)`);
-  await must(`!!document.querySelector("dialog.sheet[open]")`, "the Delegate sheet");
+  await must(`document.querySelector("dialog.sheet[open] #delegate-task")?.textContent === ${JSON.stringify(prompt)}`, "the closing note request in the task dialog");
   const docs = await page.ev(`[...document.querySelectorAll("dialog.sheet[open] .docs li")].map((li) => li.dataset.path)`);
   if (!docs.includes(NOTEBOOK.slice(1))) await page.ev(`(() => { const i = document.querySelector("#delegate-add"); i.value = ${JSON.stringify(NOTEBOOK.slice(1))}; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); return true; })()`);
-  await page.ev(`(() => { const d = document.querySelector("dialog.sheet[open]"); d.querySelector("#delegate-prompt").value = "Add a closing note to the notebook, slowly."; d.querySelector("#delegate-title").value = "A closing note"; const r = d.querySelector("#delegate-run"); if (r.checked) r.click(); return true; })()`);
+  await page.ev(`(() => { const d = document.querySelector("dialog.sheet[open]"); const r = d.querySelector("#delegate-run"); if (r.checked) r.click(); return true; })()`);
   await shot("2-sheet");
   await page.ev(`(document.querySelector("dialog.sheet[open] button[type=submit]").click(), true)`);
-  await must(`!document.querySelector("dialog.sheet[open]") && document.querySelector("#task-view h2")?.textContent === "A closing note"`, "the started task's view");
+  await must(`!document.querySelector("dialog.sheet[open]") && document.querySelector("#task-view h2")?.textContent === ${JSON.stringify(prompt)}`, "the started task's view");
   const task = await page.ev(`document.querySelector("#tasks .task.on")?.dataset.task ?? null`);
   ok(/^[0-9a-f]{32}$/.test(task ?? ""), "2. a task started on " + NOTEBOOK + ": its view shown, listed", { task });
   await shot("2-started");
@@ -121,7 +127,7 @@ try {
   await agent.nextCode(code);
   await pairTarballAgent(page, site, agent, GRANT);
   await must(`document.querySelector("#connect")?.textContent === "Connected"`, "connected again");
-  await must(`document.querySelector("#delegate-switch")?.textContent === "Delegate: on"`, "Delegate on after Allow");
+  await must(`document.querySelector("#delegate-switch")?.textContent === "Tasks: on"`, "Tasks on after Allow");
   ok(true, "5. paired again: Allow accepted the Delegate choice from the switch");
 
   // ---- 6. the proposal

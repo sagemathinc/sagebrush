@@ -29,8 +29,9 @@ export const dirOf = (loc: FileLocation): string | null => {
   if (typeof d !== "string" || normPath(d) !== d) return null;
   return d;
 };
-/** A name as said in an error: quoted, so a blank or odd one is seen. */
-export const quoted = (s: string) => JSON.stringify(String(s));
+/** A name as said in an error or an answer: quoted, so a blank or odd one is seen, and on one line (JSON leaves U+0085,
+ *  U+2028 and U+2029, which break a line too, as they are). */
+export const quoted = (s: string) => JSON.stringify(String(s)).replace(/[\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 /** Whether `path` is `dir` or under it. */
 const under = (path: string, dir: string) => !dir || path === dir || path.startsWith(dir + "/");
 const placeKey = (name: string, dir: string) => `${name}\u0000${dir}`;

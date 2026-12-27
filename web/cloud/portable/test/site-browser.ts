@@ -5,11 +5,12 @@
 // the boundary: the site's hostname on the files port does carry the cookie (cookies aren't port-scoped), and is
 // refused (421) before the files Worker sees anything.
 //   CHROME=chromium bun web/cloud/portable/test/site-browser.ts <run dir>   (after web/build.ts)
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { devtoolsPort, devtoolsTargets } from "../../../test-port.mjs";
 import { startSyncServer } from "../sync-server";
 import { PortableDiskBucket } from "../r2-disk";
 import { PortableAssets } from "../assets";
@@ -57,25 +58,11 @@ bootstrap(s.d1.db, ADMIN, (await makeVerifier(normalizeOtp(otp)))!);
 
 // ---- Chromium over the DevTools protocol (as the sync client's browser tests drive it)
 const profile = mkdtempSync(join(tmpdir(), "sb-br-"));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
 let code = 1;
 try {
-  let dport = 0;
-  for (let i = 0; i < 300 && !dport; i++) {
-    try {
-      dport = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
-    } catch {}
-    if (!dport) await Bun.sleep(100);
-  }
-  let targets: { type: string; webSocketDebuggerUrl: string }[] = [];
-  for (let i = 0; i < 300; i++) {
-    try {
-      targets = await (await fetch(`http://127.0.0.1:${dport}/json`)).json();
-      if (targets.some((t) => t.type === "page")) break;
-    } catch {}
-    await Bun.sleep(100);
-  }
-  const ws = new WebSocket(targets.find((t) => t.type === "page")!.webSocketDebuggerUrl);
+  const targets = await devtoolsTargets(await devtoolsPort(profile, undefined, { child: chrome }));
+  const ws = new WebSocket(targets.find((t) => t.type === "page")!.webSocketDebuggerUrl!);
   await new Promise((r) => (ws.onopen = r));
   let n = 0;
   const waiting = new Map<number, (v: any) => void>();

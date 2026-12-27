@@ -4,7 +4,7 @@
 // there. (Decided Nov 19 2026: a .tex the agent created or built runs once by itself in the editor when it is shown,
 // under Everything and May run code, as a notebook the agent created does; the agent's own results never become the
 // person's file: latex_build on the main branch saves none, and the editor's run is the person's.)
-// (On chat the pane frames the LaTeX editor's page, the PDF by default; on mcp the person opens the document from the
+// (On chat the pane frames the LaTeX editor's page, the source and the PDF; on mcp the person opens the document from the
 // notebook page, in a tab of its own, as from Files. The editor's page needs a build whose hosts include this one:
 // SAGEBRUSH_LATEX_PREVIEW=test on loopback.)
 const PATH = "/sin x squared.tex";
@@ -53,13 +53,31 @@ export default {
       const img = [...p.querySelectorAll("img.sageplot")].find((i) => i.complete && i.naturalWidth > 100);
       return { view: d.querySelector(".tex-page")?.dataset.view ?? null, text: p.textContent.replace(/\\s+/g, ""), plot: !!img, run: !!d.querySelector(".tex-head .tex-run:not([hidden])") }; })()`;
     h.ok(await page.until(`!!${pdf}?.run && /derivative/.test(${pdf}.text)`, 60000), "the document is shown, with its Run", await page.ev(pdf).catch((e) => String(e)));
-    if (h.surface === "chat") h.ok((await page.ev(pdf))?.view === "pdf", "the pane shows the PDF");
+    if (h.surface === "chat") h.ok((await page.ev(pdf))?.view === "both", "the pane shows the source and the PDF side by side");
     // (nothing pressed: it runs once by itself; then the derivative, as Sage gave it, 2 x cos(x^2), typeset, and the plot,
     //  drawn)
     const seen = await page.until(`(() => { const s = ${pdf}; return !!s && /2xcos\\(x2\\)/.test(s.text) && s.plot; })()`, 180000);
     const s = await page.ev(pdf).catch((e) => String(e));
     h.ok(seen, "with nothing pressed, the PDF shows the derivative Sage computed (2 x cos(x^2)) and the plot", { ...s, text: s?.text?.slice(0, 200) });
     await (page === h ? h.shot("pdf") : page.shot("pdf"));
+    // (only what the agent made: a .tex of the person's own, opened from Files, waits for its Run)
+    if (h.surface === "chat") {
+      const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.place === "browser" && r.dataset.path === "/mine.tex")`;
+      await h.ev(`(() => {
+        if (!document.querySelector("#side-files.open")) document.querySelector("#side-files .sec-h").click();
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File([${JSON.stringify(TEX.replace("The derivative of", "Mine:"))}], "mine.tex", { type: "text/x-tex" }));
+        const place = [...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === "browser");
+        for (const type of ["dragenter", "dragover", "drop"]) place.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
+        return true;
+      })()`);
+      h.ok(await h.until(`!!${row}`, 20000), "the person's own .tex is in Files");
+      await h.ev(`(${row}.click(), true)`);
+      const waits = await h.until(`(() => { const s = ${pdf}; return !!s?.run && /Mine/.test(s.text) && /notrunyet/.test(s.text); })()`, 60000);
+      await new Promise((r) => setTimeout(r, 4000));
+      const m = await h.ev(pdf).catch((e) => String(e));
+      h.ok(waits && /notrunyet/.test(m?.text) && !m.plot, "the person's own .tex, opened from Files: nothing runs till they press Run", { ...m, text: m?.text?.slice(0, 200) });
+    }
     await h.agentStillThere();
   },
 };

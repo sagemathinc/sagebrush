@@ -5,11 +5,12 @@
 // turn runs, a message queued behind a running turn, the model menu (the host's choices), what the agent asked the
 // person (ask_person) and its answer, and the chat list per host.
 //   CHROME=google-chrome bun web/agents/test-host-chats-page.mjs
+import "../own-home.mjs";
 import { join } from "node:path";
 import { browser } from "./a14-cases.mjs";
 import { pairingUrl } from "../../host/src/link/pair-link.ts";
 import { startHost } from "../../host/src/main.ts";
-import { check, tempHome } from "../../host/test/kit.mjs";
+import { check, tempHome, until } from "../../host/test/kit.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const { ok, done } = check("host-chats-page");
@@ -85,7 +86,7 @@ try {
   ok(models === "claude-opus-5-6,claude-fable-5-2,claude-sonnet-5-6,claude-haiku-5-5" && shown === "Opus 5.6*,Fable 5.2,Sonnet 5.6,Haiku 5.5", "M-1: the model menu: the host's Claude models by version, the default chosen", { models, shown });
   await P.ev(`(() => { const s = document.querySelector(".hc-model"); s.value = "claude-sonnet-5-6"; s.dispatchEvent(new Event("change")); return true; })()`);
   ok(await seen(P, `document.querySelector(".hc-model")?.value === "claude-sonnet-5-6"`, 5000), "M-2: choosing one sets it on the host (the list shows it)");
-  ok((await (async () => { const r = H.chats.list().find((c) => c.model === "claude-sonnet-5-6"); return !!r; })()), "M-3: …the host has it for the conversation");
+  ok(await until(() => H.chats.list().some((c) => c.model === "claude-sonnet-5-6"), 5000), "M-3: …the host has it for the conversation");
 
   // ---- ask_person
   const conv = H.chats.list()[0].id;

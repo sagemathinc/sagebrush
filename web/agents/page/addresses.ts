@@ -16,7 +16,8 @@ import { filesTree } from "./files";
 import { paneOf } from "./home";
 import { hooks } from "./hooks";
 import { openLocationFile } from "./location-file";
-import { md } from "./render";
+import { hereName, onMyFiles } from "./my-files";
+import { mdMine } from "./render";
 import { closedOf } from "./pane";
 import { openFromSide, sideShows } from "./side";
 import { openInto, stillThere } from "./tabs";
@@ -35,11 +36,11 @@ export const chipPlaces: ChipPlaces = {
     : a.place === CLOUD_PLACE || a.place === BROWSER_PLACE ? null : locsOf(a.place).some((l) => l.status() === "online") ? "live" : "offline"),
   // (a machine's home isn't told to the page by its location: its ~/… addresses are shown as they're written)
   home: () => null,
-  label: (p) => (p === CLOUD_PLACE ? "Cloud" : p === BROWSER_PLACE ? "This browser" : locsOf(p)[0]?.label ?? p),
+  label: (p) => (p === CLOUD_PLACE ? "Cloud" : p === BROWSER_PLACE ? hereName() : locsOf(p)[0]?.label ?? p),
 };
 
 /** The composer's blocks, drawn: Markdown with its addresses as chips. */
-export const composerRender = (src: string) => chipHtml(md(src), chipPlaces);
+export const composerRender = (src: string) => chipHtml(mdMine(src), chipPlaces);
 /** The composer's field, highlighted as it's typed: Markdown's, with each address marked. */
 export const composerHighlight = (src: string) => markAddresses(highlightMarkdown(src, false), chipPlaces);
 
@@ -53,7 +54,7 @@ export async function openAddress(text: string): Promise<void> {
   let r: ReturnType<typeof resolve>;
   try { r = resolve(a); } catch (e) { toast(`Can't open ${text}: ${(e as Error).message}`, 5000); return; }
   const { loc, path, shown } = r, into = openInto();
-  if (loc.status() !== "online") { toast(`${loc.label} is ${loc.status() === "locked" ? "locked" : "offline"}: its files open when it's back`, 4000); return; }
+  if (loc.status() !== "online") { void loc.reach?.(); toast(`${loc.label} is ${loc.status() === "locked" ? "locked" : "offline"}: its files open when it's back`, 4000); return; }
   // (a place's own root, or a home folder: no folder lists it)
   if (path === "/" || path === "~") { toast(`${shown} is a folder`, 3000); return; }
   if (loc.kind === "browser") {
@@ -144,6 +145,9 @@ function start() {
     repaint();
   };
   onLocations(watch);
+  // (what Files calls this browser's files changes as My files comes on, or goes)
+  let called = hereName();
+  onMyFiles(() => { if (called !== (called = hereName())) paintChips(document, chipPlaces); });
   watch();
   // (a file or folder renamed or moved here: the @ menu and the recent files have its new address at once)
   hooks.fileMoved.push((from, to) => {

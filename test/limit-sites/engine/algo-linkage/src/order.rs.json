@@ -1,0 +1,20 @@
+{
+ "engine/algo-linkage/src/order.rs ::  :: use crate::{check_condensed, pair, pow2, Error, Ticker, Tree, MAX_POINTS}; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage/src/order.rs :: optimal_order :: check_condensed(n, d, f64::MAX, &mut ticker)?; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage/src/order.rs :: optimal_order :: if n > MAX_POINTS { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "clustering and minimization kernels",
+  "reason": "what the address space can index (products of sizes in a usize, ids in 32 bits); the host refuses for memory, explained, long before (src/runtime/algos.ts)"
+ }
+}

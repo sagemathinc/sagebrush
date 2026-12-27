@@ -54,7 +54,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { capture, judge, python } from "./run-judge.mjs";
 import { heldBy, untilFree } from "./folder-held.mjs";
-import { signerVerdict } from "./signer-judge.mjs";
+import { signerControl, signerVerdict } from "./signer-judge.mjs";
 import { controlsMode, controlNamesIn, releaseSignerVerdict, expectation, CONTROL_NAMES } from "./release-judge.mjs";
 
 const RUN_MS = 360000;
@@ -397,7 +397,7 @@ if (passed && controls === "in") {
 if (passed && controls === "in") {
   for (const control of [null, "cap", "cap+check", "csp-off", "frame+cap", "guard-off"]) {
     console.log(`\nthe approvals window${control ? `, the control "${control}"` : ": only its own page signs"}`);
-    const v = await signerLaunch(control);
+    const v = await signerControl(control, signerLaunch);
     console.log(v.ok ? "as it must" : `FAIL ${v.why.join("; ")}`);
     passed &&= v.ok; // (every row runs, after a failure too: a control's outcome says why the positive failed)
   }

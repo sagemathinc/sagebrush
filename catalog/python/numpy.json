@@ -368,6 +368,25 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.fill_diagonal",
+    "kind": "function",
+    "signature": "(a, val, wrap=False)",
+    "summary": "Fill the main diagonal of an array in place, with a number or with a sequence's values repeated.",
+    "examples": [
+      {
+        "code": "a = np.zeros((3, 3), dtype=int)\nnp.fill_diagonal(a, 5)\na",
+        "expected": "array([[5, 0, 0],\n       [0, 5, 0],\n       [0, 0, 5]])\n"
+      },
+      {
+        "code": "a = np.ones((2, 2))\nnp.fill_diagonal(a, [7, 9])\na",
+        "expected": "array([[7., 1.],\n       [1., 9.]])\n"
+      }
+    ],
+    "status": "full",
+    "differs": [],
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.tri",
     "kind": "function",
     "signature": "(N, M=None, k=0, dtype=float)",
@@ -3897,6 +3916,46 @@
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.matrix",
+    "kind": "class",
+    "signature": "(data, dtype=None, copy=True)",
+    "summary": "A two-dimensional array with matrix multiplication for *.",
+    "examples": [
+      {
+        "code": "np.matrix([[1, 2]]) * np.matrix([[2], [3]])",
+        "expected": "matrix([[8]])\n"
+      }
+    ],
+    "differs": [
+      "Not a subclass of ndarray. An index or a string or object dtype whose result can't be a two-dimensional numeric matrix raises NotImplementedError, and some ndarray methods are missing."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "numpy.asmatrix",
+    "kind": "function",
+    "signature": "(data, dtype=None)",
+    "summary": "Interpret an array or numeric string as a matrix.",
+    "examples": [
+      {
+        "code": "np.asmatrix('[1 2;3 4]').shape",
+        "expected": "(2, 2)\n"
+      }
+    ],
+    "differs": [
+      "Not a subclass of ndarray. An index or a string or object dtype whose result can't be a two-dimensional numeric matrix raises NotImplementedError, and some ndarray methods are missing."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1",
+    "tags": [
+      "linear algebra"
+    ]
   },
   {
     "name": "numpy.flatiter",

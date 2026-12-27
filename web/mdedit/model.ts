@@ -835,6 +835,55 @@ export class Model {
     this.a = this.f = this.snap(this.hi);
   }
 
+  /** Does `k`: a mark (strong, em, del, code, u), a color `c` (null: none), a formula, space between list items, or a
+   *  kind of block. */
+  act(k, c?: string | null) {
+    if (TAGS[k]) this.toggle(k);
+    else if (k === "color") this.colour(c);
+    else if (k === "space") this.space();
+    else if (k === "math") { this.fill(); const t = this.a !== this.f ? this.T.slice(this.lo, this.hi) : "x"; this.erase(); const p = this.a; this.cut([[p, p, `$${t}$`]]); this.a = p + 1; this.f = p + 1 + t.length; }
+    else this.block(k === "block" ? "code" : k);
+  }
+  /** The same in the source, where the caret can be anywhere (beside a marker, on an empty line) and there is no style of
+   *  what is typed next: with nothing selected the marks themselves are put in, the caret between them. */
+  actRaw(k, c?: string | null) {
+    this.pend = this.slot = this.born = this.rule = null;
+    const back = this.f < this.a, some = this.a !== this.f, T = this.T;
+    let s = this.lo, e = this.hi;
+    while (some && s < e && /\s/.test(T[s])) s++;
+    while (e > s && /\s/.test(T[e - 1])) e--;
+    if (some && s === e) return; // (spaces only)
+    const put = (x, y, t, a, f = a) => { this.T = T.slice(0, x) + t + T.slice(y); this.a = a; this.f = f; };
+    if (k === "space") return void this.space();
+    if (k === "math") { const t = T.slice(s, e) || "x"; return put(s, e, `$${t}$`, s + 1, s + 1 + t.length); }
+    if (k === "link" && !some && !this.marksAt(s).some((m) => m.tag === "a")) return c ? put(s, s, `[${c}](${dest(c)})`, s + c.length + dest(c).length + 4) : undefined;
+    const tag = TAGS[k];
+    if (!some && (tag || k === "color")) {
+      const [l, r] = k === "color" ? [/<span style="color: [^<>"]*">$/.exec(T.slice(0, s))?.[0], "</span>"] : [tag, shut(tag)], n = l?.length ?? 0;
+      const stars = (d) => { let i = 0; while (T[d < 0 ? s - 1 - i : s + i] === "*") i++; return i; }, x = stars(-1), y = stars(1);
+      // (marks with nothing between them yet)
+      if (k === "em" ? x % 2 && y % 2 : k === "strong" ? x > 1 && y > 1 : l && T.slice(s - n, s) === l && T.startsWith(r, s) && !(k === "code" && T[s - 2] === "`"))
+        return k === "color" && c ? put(s - n, s, `<span style="color: ${c}">`, s - n + 22 + c.length) : put(s - n, s + r.length, "", s - n);
+      const L = this.leafAt(s), here = s >= L.s && s <= L.e;
+      // (a line of nothing but marks, "****", reads as a rule or a fence until something is between them)
+      if (here && !texty(L) && !/^\s*[*~]+\s*$/.test(T.slice(this.lineStart(s), this.lineEnd(s)))) return;
+      const on = here ? this.marksAt(s, L) : [], m = on.findLast((m) => m.tag === k);
+      if (m) {
+        if (k !== "color" || !c) return s === m.cs && k !== "color" ? void (this.a = this.f = m.e) : this.cut([[m.s, m.os, ""], [m.cs, m.e, ""]]);
+        if (T.slice(m.cs, m.e) === "</span>") return this.cut([[m.s, m.os, `<span style="color: ${c}">`]]);
+      }
+      if (on.some(solid) || (k === "color" && !c)) return;
+      const d = k === "color" ? `<span style="color: ${c}">` : tag;
+      return put(s, s, d + r, s + d.length);
+    }
+    const at = this.lineStart(s), lead = { h2: "## ", bullet: "- ", number: "1. ", task: "- [ ] ", quote: "> " }[k];
+    if (!some && !tag && k !== "link" && !T.slice(at, this.lineEnd(s)).trim()) return k === "block" ? put(at, this.lineEnd(s), "```\n\n```", at + 4) : lead && put(at, this.lineEnd(s), lead, at + lead.length);
+    this.set(back ? e : s, back ? s : e);
+    if (some && this.a === this.f) return; // (markers only)
+    if (k === "link") this.link(c); else this.act(k, c);
+    this.pend = null;
+  }
+
   /** Every block the selection touches made a paragraph, h1..h6, quote, bullet, number, task or code. */
   block(kind) {
     this.fill();
@@ -887,6 +936,8 @@ export class Model {
     for (const id of ids) {
       let x = this.leaves[id];
       if (x.type === "h") { this.plainHeading(x); x = this.leaves[id]; }
+      // (an empty heading at the end leaves nothing there to change: its new marker goes in where the caret is)
+      if (!x) { if (lead && !same) { const p = this.a; this.cut([[p, p, lead]]); this.a = this.f = p + lead.length; } continue; }
       if (!lead || same) continue;
       const ed = [], cs = this.cs(x), pre = this.prefix(x);
       ed.push([cs, cs, kind === "number" ? ids.length - ids.indexOf(id) + ". " : lead]);
@@ -911,7 +962,7 @@ export class Model {
   /* ---- pasting ---- */
 
   /** Markdown put in at the caret: in the line if it is one line, as blocks of its own if it is blocks. */
-  paste(md) {
+  paste(md, own = false) { // (`own`: a paragraph of its own, whatever it is)
     this.fill();
     md = md.replace(/\r\n?/g, "\n").replace(/\u0000/g, "");
     if (this.a !== this.f) this.erase();
@@ -919,14 +970,17 @@ export class Model {
     const L = this.leafAt(this.a), pre = this.prefix(L);
     if (L.type === "code") return this.insertCode(L, md);
     if (flows(L)) md = closed(md);
-    if (!md.includes("\n") && !(BLOCK.test(md) && !L.empty)) return this.insert(md);
+    if (!md.includes("\n") && !(own && flows(L)) && !(BLOCK.test(md) && !L.empty)) return this.insert(md);
     md = trimLines(md);
     if (!md) return;
     if (!flows(L)) return this.insert(md);
-    const blocky = BLOCK.test(md) || /\n[ \t]*\n/.test(md) || /\n[ \t]*(?:```|~~~|\$\$|#{1,6} |[-*+] |>)/.test(md);
+    const blocky = own || BLOCK.test(md) || /\n[ \t]*\n/.test(md) || /\n[ \t]*(?:```|~~~|\$\$|#{1,6} |[-*+] |>)/.test(md);
     const put = md.replace(/\n/g, "\n" + pre);
     if (!blocky) return this.cut([[this.a, this.a, put]], this.a + put.length);
     const sep = "\n" + pre.trimEnd() + "\n" + pre, p = this.a, head = p === this.cs(L), tail = p === this.ce(L);
+    // (beside a heading, not in it: above it from its start, below all of it from its end)
+    if (own && L.type === "h" && head && !tail) return this.cut([[L.s, L.s, put + sep]], L.s + put.length);
+    if (own && L.type === "h" && tail) return this.cut([[L.e, L.e, sep + put + (L.parent.kids[L.index + 1] && !/^\n[ \t>]*\n/.test(this.T.slice(L.e)) ? "\n" + pre.trimEnd() : "")]], L.e + sep.length + put.length);
     const li = head && L.empty && L.parent.type === "item" && /^[ \t]*(?:[-*+]|\d+[.)]) /.test(md);
     if (li) { // (items pasted in an empty item: in its place)
       const it = L.parent, at = it.mark;

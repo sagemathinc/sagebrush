@@ -26,7 +26,7 @@ sagebrush-ledger = { path = "../ledger", features = ["test-hooks"] }
 sagebrush-poly = { path = "../poly", features = ["bench"] }
 # (tests/hermite_progress.rs records the progress values published on the computing thread)
 sagebrush-arith = { path = "../arith", features = ["test-hooks"] }
-# (the hermite meter test counts the Stop checks; tests/nf_order_stop.rs traces and arms Stop at a chosen check)
+# (tests/roots_poll.rs traces the root isolation's host polls; the hermite meter test counts the Stop checks; tests/nf_order_stop.rs traces and arms Stop at a chosen check)
 sagebrush-interrupt = { path = "../interrupt", features = ["test-hooks"] }
 # (hnf_mod's extended gcd with the fallback forced, tests/hnf_mod_xgcd_charge.rs)
 sagebrush-bigint = { path = "../bigint", features = ["test-hooks"] }

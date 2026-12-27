@@ -4,7 +4,7 @@
 
 *William's direction, Nov 8 2026: "we would not even try to do something like that [a real `git clone`]. The functionality won't exist at all, since real git doesn't. However, we may at least consider having a lightweight 'we own it' git command in our terminal and/or UI, where we own what 'git clone' does… What we really want is to just support what is needed for a agent/human lightweight PR workflow like we prototyped under `/git`."*
 
-*Built on design/tiered-files.md (files "in the cloud"), design/sync-server.md (the account object, ops, reservations, R2 blobs by SHA-256), design/agent-endpoint.md (server-side writers with their own identity), design/fs-sync.md (its three-way rules, its ignores, its name rules) and web/gitpush (the branch rules, the notebook export).*
+*Built on design/tiered-files.md (files "in the cloud"), design/sync-server.md (the account object, ops, reservations, R2 blobs by SHA-256), design/fs-sync.md (its three-way rules, its ignores, its name rules) and web/gitpush (the branch rules, the notebook export).*
 
 ## In plain words
 
@@ -128,7 +128,7 @@ Anything else: `git <command>: not supported. This is Sagebrush's git: it suppor
 ## 6. Agents
 
 The `/git` prototype's flow:
-- an agent works in its own copy (`/Branches/<agent>/…`), through the workspace verbs and its grant (design/agent-endpoint.md);
+- an agent works in its own copy (`/Branches/<agent>/…`), through the workspace verbs and its grant;
 - the person reviews its changes file by file, with a note, and accepts some, all or none; accepted files are copied into the git project, and the agent sees the decision through `git_status`;
 - an agent never proposes to GitHub, and never sees the token.
 

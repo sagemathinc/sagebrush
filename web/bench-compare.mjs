@@ -416,7 +416,7 @@ async function session(page) {
     mem?.stop();
     chrome.kill("SIGKILL");
     await sleep(300);
-    rmSync(profile, { recursive: true, force: true });
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 function take() {
