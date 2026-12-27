@@ -1,0 +1,27 @@
+{
+ "lib/_matlab_null_rational.py :: null_rational :: exact = (_pow2.ldexp(limit, shift) < 1 #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the tolerance under which an entry counts as zero"
+ },
+ "lib/_matlab_null_rational.py :: null_rational :: if limit < 1e-290 and not kept.all(): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the tolerance under which an entry counts as zero"
+ },
+ "lib/_matlab_null_rational.py :: null_rational :: limit = float(_pow2.ldexp(tol, -shift)) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the tolerance under which an entry counts as zero"
+ },
+ "lib/_matlab_null_rational.py :: null_rational :: limit = max(m, n) * eps * float(np.abs(scaled).sum(axis=1).max()) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the tolerance under which an entry counts as zero"
+ },
+ "lib/_matlab_null_rational.py :: null_rational :: z = _exact_basis(work) if exact else _float_basis(scaled, limit) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: the tolerance under which an entry counts as zero"
+ }
+}

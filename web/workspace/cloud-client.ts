@@ -25,12 +25,15 @@ export type Commit = {
   on_conflict?: string;
 };
 
+export type Full = { what: "stored" | "commits" | "day"; used: number; max: number; again_ms?: number };
 export class CloudError extends Error {
   readonly status: number;
   readonly code: string;
   readonly head: ConflictHead | undefined;
   /** the refusal was the token route's (getting access), not the call's own: a 404 here says nothing of a volume */
   fromToken = false;
+  /** the account's limits have no room for this push (code "full"): which one, what is used of it, and when a day's begins anew */
+  full?: Full;
   constructor(status: number, code: string, message: string, head?: ConflictHead) {
     super(message);
     this.name = "CloudError";
@@ -109,13 +112,15 @@ export class CloudClient {
 
   private async parse(r: Response): Promise<unknown> {
     if (r.ok) return r.json();
-    let e: { error?: { code?: string; message?: string }; head?: Head } = {};
+    let e: { error?: { code?: string; message?: string; full?: Full }; head?: Head } = {};
     try {
       e = (await r.json()) ?? {};     // (`null` is JSON too: #13440)
     } catch {
       // (not the route's JSON: a proxy's page; the status alone)
     }
-    throw new CloudError(r.status, e.error?.code ?? "http", e.error?.message ?? `HTTP ${r.status}`, e.head);
+    const error = new CloudError(r.status, e.error?.code ?? "http", e.error?.message ?? `HTTP ${r.status}`, e.head);
+    if (e.error?.full) error.full = e.error.full;
+    throw error;
   }
 
   /** One call with the token; on a 401, once more with a fresh one (the token lapsed, or the session's changed). */
@@ -194,8 +199,8 @@ export class CloudClient {
   // ---- a push: its lease, its staged objects, its commit
   /** A lease to stage objects against base_generation.  The route grants it whatever the volume's generation is: a stale
    *  base is found at commit (a 409 carrying the current generation and snapshot). */
-  async push(vid: string, base_generation: number): Promise<{ push_id: string; lease_ms: number }> {
-    return (await this.parse(await this.call("POST", `volumes/${CloudClient.vid(vid)}/pushes`, { json: { base_generation } }))) as { push_id: string; lease_ms: number };
+  async push(vid: string, base_generation: number, o: { bytes?: number; deletes?: boolean } = {}): Promise<{ push_id: string; lease_ms: number; stored?: number; stored_max?: number }> {
+    return (await this.parse(await this.call("POST", `volumes/${CloudClient.vid(vid)}/pushes`, { json: { base_generation, ...o } }))) as { push_id: string; lease_ms: number; stored?: number; stored_max?: number };
   }
 
   async renew(vid: string, push_id: string): Promise<{ lease_ms: number }> {
