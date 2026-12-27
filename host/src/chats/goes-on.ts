@@ -1,7 +1,7 @@
 // An agent's turn that a passing fault cut short goes on by itself, a few times: the provider was overloaded or couldn't be
 // reached (after a wait that grows), or a usage limit is reached and its program said until when (then). Never after the
 // provider's filter, nor for want of credit, a sign-in or room in the chat, nor what the person stopped, nor as the host
-// went, nor for an end that isn't known: those are somebody's to see to.
+// went (but for one that an update cut off: its end says {at, n} too, and chats.ts goAfter has it go on), nor for an end that isn't known: those are somebody's to see to.
 //   - The plan ({at, n}) is in the turn's own "turn_finished" event: it's there with the end or not at all, also after a
 //     restart, and nothing else has to be kept.
 //   - It's over once another turn begins, whoever's: what the person or an agent writes goes first, and its turn starts by

@@ -39,8 +39,8 @@ export const home = tempHome("sb-agents-hostupd-"), dir = join(home, ".sagebrush
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 process.env.STUB_HOLD = join(home, "hold");
-/** Its agents' turns whose words say "hold on" run until they're let go. */
-export const hold = () => writeFileSync(process.env.STUB_HOLD, "hold on"), letGo = () => rmSync(process.env.STUB_HOLD, { force: true });
+/** Its agents' turns whose words say "hold on" (or `words`: only those then) run until they're let go. */
+export const hold = (words = "hold on") => writeFileSync(process.env.STUB_HOLD, words), letGo = () => rmSync(process.env.STUB_HOLD, { force: true });
 { const v = "0.1.3"; mkdirSync(dirname(exeOf(dir, v)), { recursive: true, mode: 0o700 }); writeFileSync(exeOf(dir, v), "#!/bin/sh\n"); chmodSync(exeOf(dir, v), 0o755); switchTo(dir, v); }
 /** the host as it runs now: another once it has started again */
 export let H = null;

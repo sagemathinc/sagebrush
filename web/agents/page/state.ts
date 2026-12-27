@@ -85,6 +85,8 @@ export type HostAgents = {
   doubt(id: string, message: string): import("../../workspace/agent-chat/view").Unsent["doubt"];
   /** …and one that waits for its host, which is offline */
   waits(id: string, message: string): import("../../workspace/agent-chat/view").Unsent["waits"];
+  /** …and one its computer keeps till it has updated */
+  waiting(id: string, message: import("../../workspace/agent-chat/events").UserEntry): import("../../workspace/agent-chat/view").Unsent["update"];
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
   label(id: string): { agent: string; model: string; /** its thinking level, if known */ effort: string; host: string; state: "on" | "wait" | ""; words: string } | null;
