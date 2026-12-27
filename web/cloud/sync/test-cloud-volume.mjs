@@ -96,6 +96,17 @@ function memFiles() {
       files.delete(p);
       return true;
     },
+    // (a folder whole: nothing of it, unless what is in it is exactly that as it goes)
+    async removeFolder(d, all) {
+      const inIt = () => [...files.keys()].filter((p) => p.startsWith(d + "/"));
+      for (const p of all.keys()) edit("remove", p);
+      for (const [p, sha] of all) if (!(await still(p, sha))) return false;
+      const go = inIt();
+      if (go.length !== all.size || !go.every((p) => all.has(p))) return false;
+      f.whole.push(d);
+      for (const p of go) { trash.push([p, files.get(p)]); files.delete(p); }
+      return true;
+    },
     async rename(a, b, expect) {
       edit("rename", a);
       if (!(await still(a, expect))) return "changed";
@@ -123,6 +134,8 @@ function memFiles() {
     names() {
       return f.paths().join(",");
     },
+    /** the folders that went to Trash as one */
+    whole: [],
     trashed(p) {
       return trash.filter(([q]) => q === p).map(([, b]) => dec.decode(b));
     },
@@ -302,6 +315,12 @@ FOLDERS.mine = (later) => {
       if (held.has(p)) return false;
       const done = await f.remove(p, expect);
       if (done) { theirs.delete(p); ids.delete(p); }
+      return done;
+    },
+    async removeFolder(d, all) {
+      if ([...held].some((p) => p.startsWith(d + "/"))) return false;
+      const done = await f.removeFolder(d, all);
+      if (done) for (const p of all.keys()) { theirs.delete(p); ids.delete(p); }
       return done;
     },
     async rename(a, b, expect) {
@@ -2276,6 +2295,58 @@ try {
       const s = await rest(d.open(), d.sa);
       ok(s.state === "idle" && all(d.a) === "d/y=y" && all(d.b) === "d/y=y" && (beside === "nothing" ? first.state === "error" : first.name_taken?.join() === "d" && d.b.kind("d/n.ipynb") === "notebook"),
         `${folder}: a folder's file made way for a file that wasn't written, ${beside} beside it, put back there, a reload: back here, never deleted there: ` + JSON.stringify({ first, s, a: all(d.a), b: all(d.b) }));
+    }
+    // (a folder removed or renamed there: here it goes to Trash whole; not one with anything else in it, and never what was
+    //  changed or made in it since. Closed right after it went: nothing of it comes back)
+    if (folder !== "workspace") for (const [what, here, want, whole] of [
+      ["renamed", null, "e/s/y=y e/x=x k=k", "d"], ["renamed, one file changed here", (b) => b.put("d/x", "mine"), "d/x=mine e/s/y=y e/x=x k=k", "d/s"],
+      ["renamed, a file made in it here", (b) => b.put("d/new", "mine"), "d/new=mine e/s/y=y e/x=x k=k", "d/s"], ["renamed, one inside changed here", (b) => b.put("d/s/y", "mine"), "d/s/y=mine e/s/y=y e/x=x k=k", ""],
+      ["renamed, one put in it as it goes", "late", "d/new=mine e/s/y=y e/x=x k=k", ""], ["renamed, the page closed as it's gone", "closed", "e/s/y=y e/x=x k=k", "d"] ]) {
+      const d = await pair(folder);
+      d.a.put("d/x", "x"); d.a.put("d/s/y", "y"); d.a.put("k", "k");
+      await d.sa.sync(); await d.sb.sync();
+      for (const p of ["d/x", "d/s/y"]) { d.a.put("e" + p.slice(1), d.a.text(p)); d.a.del(p); }
+      await d.sa.sync();
+      if (typeof here === "function") here(d.b);
+      const f = d.b.sync, go = f.removeFolder;
+      let first = null;
+      if (typeof here === "string") f.removeFolder = async (...x) => { f.removeFolder = go; if (here === "late") { d.b.put("d/new", "mine"); return go(...x); } await go(...x); first.closed(); return never(); };
+      const closed = new Promise((r) => (first = { closed: r }));
+      await Promise.race([d.sb.sync(), closed]);
+      const s = await rest(d.open(), d.sa);
+      ok(s.state === "idle" && s.conflicts.length === 0 && all(d.a) === want && all(d.b) === want && d.b.whole.join() === whole, `${folder}: a folder ${what}: ` + JSON.stringify({ s, a: all(d.a), b: all(d.b), whole: d.b.whole }));
+    }
+    // (…nor one with a file beside them that only the volume has, for it can't be read here)
+    if (folder !== "workspace") {
+      const d = await pair(folder), f = d.b.sync, write = f.write;
+      f.write = async (p, ...x) => (p === "d/n" ? "unread" : write(p, ...x));
+      d.a.put("d/x", "x"); d.a.put("d/n", "not here");
+      await d.sa.sync();
+      const first = await d.sb.sync();
+      d.a.del("d/x");
+      await d.sa.sync();
+      const s = await d.sb.sync();
+      ok(first.unread?.join() === "d/n" && s.unread?.join() === "d/n" && all(d.b) === "" && d.b.whole.length === 0 && all(d.a) === "d/n=not here", `${folder}: a folder's file removed there, one beside it only in the volume: that one goes by itself, not the folder: ` + JSON.stringify({ first, s, a: all(d.a), b: all(d.b), whole: d.b.whole }));
+    }
+    // (a folder removed there and a file made at its name, or above it: whole all the same, but for what was made or changed
+    //  here; closed right after it went, nothing of it is back)
+    if (folder !== "workspace") for (const [what, at, here, want, there, whole] of [
+      ["at its name", "d", null, "d=file", "d=file", "d"], ["at the name of the one around it", "o", null, "o=file", "o=file", "o"],
+      ["at its name, one inside changed here", "d", (b) => b.put("d/s/y", "mine"), "d=file", null, ""], ["at its name, one in it made here", "d", (b) => b.put("d/new", "mine"), "d=file", null, "d/s"],
+      ["at its name, the page closed as it's gone", "d", "closed", "d=file", "d=file", "d"] ]) {
+      const d = await pair(folder), o = at === "o" ? "o/d" : "d";
+      d.a.put(o + "/x", "x"); d.a.put(o + "/s/y", "y");
+      await d.sa.sync(); await d.sb.sync();
+      d.a.del(o + "/x"); d.a.del(o + "/s/y"); d.a.put(at, "file");
+      await d.sa.sync();
+      if (typeof here === "function") here(d.b);
+      const f = d.b.sync, go = f.removeFolder;
+      let shut = null;
+      const closed = new Promise((r) => (shut = r));
+      if (here === "closed") f.removeFolder = async (...x) => { f.removeFolder = go; await go(...x); shut(); return never(); };
+      await Promise.race([d.sb.sync(), closed]);
+      const s = await rest(d.open(), d.sa), b = all(d.b);
+      ok(s.state === "idle" && (there === null ? b.split(" ").includes(want) && b.includes("=mine") : b === want) && all(d.a) === b && d.b.whole.join() === whole, `${folder}: a folder removed there, a file ${what}: ` + JSON.stringify({ s, a: all(d.a), b, whole: d.b.whole }));
     }
     // (a file brought, the next one's bytes unreadable; the first removed there, and a reload)
     const d = await pair(folder), read = d.repo.read;
