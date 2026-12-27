@@ -599,7 +599,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   if (isSpace(path)) {
     const at = following(loc), dl = placeDownload(at, path);
     if (dl) head.head.append(" ", dl);
-    mountSpaceView(h, spaceFilesOf(at), path, head);
+    mountSpaceView(h, spaceFilesOf(at), path, head, at);
     return;
   }
   // (a picture, a PDF: shown as it is, read only, with Download)

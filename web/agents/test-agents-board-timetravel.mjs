@@ -48,7 +48,7 @@ const PLAN = board([{ id: "a", kind: "note", text: "The first words.", x: 0, y: 
   ok("BT-as-was", J(back).tools[0] === "note" && J(back).images[PIC].src === SRC && J(back).nodes[0].text === "The first words." && back.endsWith("}\n"), "put back: the file's toolbar as it is, and a picture that the version only names", J(back));
 }
 
-put("plan.board.json", PLAN); put("plain.md", "# Plain\n");
+put("plan.board.json", JSON.stringify({ ...JSON.parse(PLAN), tools: ["note"] }, null, 1) + "\n"); put("plain.md", "# Plain\n");
 
 await suite(async (first) => {
   const A = on(first), B = on(await openPage(true));
@@ -65,6 +65,7 @@ await suite(async (first) => {
   await A.openFile("plan.board.json"); await wait(() => A.inFrame(EDIT, "true"));
   await change(A, `d.nodes[0].text = "Second words.";`); await change(A, `d.nodes[1].x = 520;`);
   ok("BT-sent", await told((d) => d.nodes[1].x === 520) && await A.all("/proj/plan.board.json") === 3, "each change to a whiteboard on a host is a version, read back from the host", [await A.kept(), await A.sent()]);
+  ok("BT-one-place", (await A.kept(["sagebrush-board-history"]))["/proj/plan.board.json"] === 3 && !(await A.kept(["sagebrush-history"]))["/proj/plan.board.json"], "…kept in this browser where the board's own page keeps them", await A.kept(["sagebrush-history"]));
   await A.travel();
   ok("BT-panel", await A.many() === 3 && await wordsAre(A, /^Second words\.\|/), "⋯ has TimeTravel, and it shows the board", [await A.info(), await words(A).catch(String)]);
   await A.shot("board"); await A.dark(true); await A.shot("board-dark"); await A.dark(false);
@@ -75,7 +76,7 @@ await suite(async (first) => {
   await A.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await A.shot("board-narrow");
   await A.send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   await revert(A);
-  ok("BT-revert", await told((d) => d.nodes[0].text === "The first words." && d.nodes[1].x === 420 && d.edges[0].id === "mine" && d.images[PIC].src === SRC), "put back: the file has it, with its picture and what the board doesn't show", disk());
+  ok("BT-revert", await told((d) => d.nodes[0].text === "The first words." && d.nodes[1].x === 420 && d.edges[0].id === "mine" && d.images[PIC].src === SRC && d.tools?.join() === "note"), "put back: the file has it, with its picture, its toolbar and what the board doesn't show", disk());
   ok("BT-revert-shown", await wait(() => A.inFrame(EDIT, `sagebrush.board.snapshot().doc.nodes[0].text === "The first words."`)) && await A.ev(`!${T(".tt-bar")}`), "…and the board shows it, to go on from");
   ok("BT-revert-version", await A.all("/proj/plan.board.json") === 4, "…as a new version", await A.kept());
 
@@ -85,10 +86,11 @@ await suite(async (first) => {
   const seenIn = []; for (let i = await B.many(); i > 0; i--) { await sleep(500); seenIn.push([await B.info(), await words(B).catch(String)]); if (i > 1) await B.older(); }
   ok("BT-both", seenIn.length === 5 && / · this browser/.test(seenIn[0][0]) && / · Chrome on Linux/.test(seenIn[1][0]) && /^Second words/.test(seenIn[2][1]) && /^The first words/.test(seenIn[4][1]), "another browser has them all, each once, with the browser that made it", seenIn);
   await B.leave();
-  put("plan.board.json", board([{ id: "a", kind: "note", text: "An agent wrote this.", x: 0, y: 0 }]));
+  put("plan.board.json", JSON.stringify(JSON.parse(board([{ id: "a", kind: "note", text: "An agent wrote this.", x: 0, y: 0 }]))));
   ok("BT-agent", await wait(() => A.inFrame(EDIT, `sagebrush.board.snapshot().doc.nodes[0].text === "An agent wrote this."`)), "an agent's change comes into the board");
   await A.travel(); await wait(() => wordsAre(A, /^An agent wrote this\.$/));
   ok("BT-agent-version", /changed elsewhere/.test(await A.info()) && await words(A) === "An agent wrote this.", "…and is a version, said as such", await A.info());
+  ok("BT-agent-same", await A.ev(`[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .tt-panel:not([hidden]) button")].find((b) => b.textContent === "Revert to this version").disabled`), "…the file as it is, though written another way: nothing to go back to");
   await A.leave();
 
   // ---- from the board's own menu

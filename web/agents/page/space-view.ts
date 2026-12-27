@@ -2,17 +2,35 @@
 // Cloud's (page/location-file.ts): the viewer in a frame, following the file as the agent writes it, and the person's
 // selection written back to it (web/workspace/space3d.ts's mountSpace, a chunk of its own, fetched when one is shown;
 // where ../../workspace/space-gate.ts offers it).
-import type { SpaceFiles, SpaceHost } from "../../workspace/space3d";
+import type { SpaceFiles, SpaceHost, SpaceVersions } from "../../workspace/space3d";
 import type { FileLocation } from "../../workspace/locations";
+import { spaceLook } from "../../timetravel/space-look";
 import type { Host } from "./pane";
+import { fileHistory, historySource } from "./text-history";
 
-export function mountSpaceView(h: Host, files: SpaceFiles, path: string, own: { head: HTMLElement; status: HTMLElement } | null) {
-  let m: SpaceHost | null = null, gone = false;
+/** …and its versions, kept and shown as any file's of the pane (TimeTravel, in its head: `own`); `loc`: its place. */
+export function mountSpaceView(h: Host, files: SpaceFiles, path: string, own: { head: HTMLElement; status: HTMLElement } | null, loc: Pick<FileLocation, "id" | "kind">) {
+  let m: SpaceHost | null = null, gone = false, tt: ReturnType<typeof fileHistory> | null = null;
+  const begin = (text: string) => {
+    if (!own || gone) return;
+    tt = fileHistory(own.head, h.el.querySelector<HTMLElement>(".space-frame")!, historySource(loc, path, () => m?.fid()), {
+      name: path.split("/").pop()!, text: () => m?.text() ?? null, may: () => m?.can() ?? false,
+      // (still selected there: what was selected last)
+      settled: async () => { await m?.leave(); },
+      revert: (t) => m!.put(t), space: () => spaceLook(path),
+    });
+    tt.opened(text);
+    tt.more.hidden = false;
+  };
+  const kept: SpaceVersions = {
+    opened: begin, came: (t) => tt?.came(t), typed: (t) => { tt?.typed(t); tt?.flush(); },
+    another: (t) => { const was = tt; tt = null; void (was?.shown ? was.show(false) : Promise.resolve()).then(() => was?.close()); begin(t); },
+  };
   h.copy = () => m?.copy() ?? "";
   // (the object last selected is written a moment after; and edits in the view that aren't saved)
   h.leave = async () => !m || (await m.leave());
   h.unsaved = () => !!m?.unsaved();
-  h.dispose = async () => { gone = true; await m?.dispose(); };
+  h.dispose = async () => { gone = true; void tt?.close(); await m?.dispose(); };
   h.release = async () => {
     // (the selection written, 3 s at most, and looked at again after: another object selected or an edit made meanwhile
     //  isn't in the file)
@@ -25,7 +43,7 @@ export function mountSpaceView(h: Host, files: SpaceFiles, path: string, own: { 
     return { ok: true };
   };
   void (import(new URL("../sagebrush-space3d.js", import.meta.url).href) as Promise<typeof import("../../workspace/space3d")>).then(
-    (mod) => { if (!gone) m = mod.mountSpace(files, path, h.el, own); },
+    (mod) => { if (!gone) m = mod.mountSpace(files, path, h.el, own, kept); },
     (e) => { if (!gone) h.el.replaceChildren(`Couldn't load the 3D view: ${String(e?.message ?? e)}`); });
 }
 

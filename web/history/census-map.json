@@ -423,7 +423,7 @@
   },
   "workspace/hostlink/chat-cache.ts|1|const t = r.result.transaction([store, \"seen\"], \"readwrite\"), c = t.objectStore(\"seen\").openCursor();": {
    "class": "NOT-SOURCE",
-   "why": "copies of the hosts' chats, or of their files (file-cache.ts), that this tab kept just before a sign-out, taken back out of a database of their own; the host has the originals: no source store"
+   "why": "copies of a host's chats, pictures and files (chat-cache.ts, file-cache.ts) that this tab kept after a sign-out it hadn't heard of yet, deleted: each is on its host, so no source store"
   },
   "workspace/hostlink/sign-key.ts|1|try { return await run(db.transaction(STORE, \"readwrite\").objectStore(STORE)); } finally { db.close(); }": {
    "class": "NOT-SOURCE",

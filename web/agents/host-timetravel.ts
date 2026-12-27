@@ -8,7 +8,9 @@ import { answer } from "../workspace/tt-ask";
 import { carry, kindOf, type Side } from "../workspace/tt-carry";
 import { hostTimeTravel, type HostPlace } from "../workspace/tt-host";
 import { Notes } from "../workspace/tt-notes";
-import { HISTORIES, linesBy } from "../workspace/tt-here";
+import { newId } from "../workspace/tt-logs";
+import { historiesUnder, IdbPatchStore, renameHistories } from "../notebook/stores.js";
+import { HISTORIES, linesBy, snapBy } from "../workspace/tt-here";
 import { TtSender } from "../workspace/tt-sender";
 import type { Line } from "../workspace/tt-logs";
 import { versionLine, type Env, type TtFile } from "../workspace/tt-store";
@@ -31,22 +33,46 @@ export class HostVersions {
   private readonly hosts = new Map<string, One>();
   /** the files whose versions are still to go to another volume */
   readonly again: Again;
-  /** `account`: a hash of whose browser this is; `mine`: their My files, while it's here. */
+  /** `account`: a hash of whose browser this is ("": nobody's); `mine`: their My files, while it's here. */
   constructor(private readonly account: string, private readonly mine: () => Side | null) {
     this.again = new Again({ notes: this.notes, account, side: (place) => this.side(place) });
   }
 
   /** This host's from now on, over its connection. Returns what ends it. */
   follow(id: string, conn: HostConn): () => void {
+    let over = false, stop = () => {};
+    // (until it's known, nothing kept here of this host's files is sent, and a page that opens one waits)
+    this.owned(id).then(() => { if (!over) stop = this.begin(id, conn); }, (e) => console.warn("history:", e));
+    return () => { over = true; stop(); };
+  }
+  /** What is kept here of a host's files is whoever's hosts these are. Another account's, who had the same host here before and
+   *  signed out, is set aside: it isn't shown, and doesn't go to the host, until they have it here again. */
+  private owned(id: string): Promise<void> {
+    const of = `place:machine:${id}:`, aside = (who: string) => `was:${who}:${of}`, me = this.account;
+    // (never over versions that are there)
+    const move = async (from: string, to: string) => { for (const h of HISTORIES) { const db = await h.open(); if (db) await renameHistories(db, from, to, new Set((await historiesUnder(db, to)).map((k) => from + k.slice(to.length)))); } };
+    const go = async () => {
+      const was = await this.notes.get<string>("owner", id, "");
+      if (was && was !== me) await move(of, aside(was));
+      if (was !== me) await this.notes.put("owner", id, "", me);
+      if (me) await move(aside(me), of);
+    };
+    return navigator.locks ? navigator.locks.request(`sagebrush-tt-owner ${id}`, go) : go();
+  }
+  private begin(id: string, conn: HostConn): () => void {
     this.hosts.get(id)?.stop();
     const of = `place:machine:${id}:`, place = hostTimeTravel(conn, { host: id, account: this.account });
-    const fileOf = (key: string): TtFile | null => { const path = key.startsWith(of) ? key.slice(of.length) : ""; return path.startsWith("/") ? { path, kind: kindOf(path) } : null; };
+    // (or of a file whose name another one has now: by its id)
+    const fileOf = (key: string): TtFile | null => {
+      const at = key.startsWith(of) ? key.slice(of.length) : "", h = /\n([0-9a-f]{32})[0-9a-f]{8}$/.exec(at), path = h ? at.slice(0, h.index) : at;
+      return path.startsWith("/") ? { path, kind: kindOf(path), ...(h ? { h: h[1] } : {}) } : null;
+    };
     // (one tab of this browser sends: two would send each version twice, which is no harm where there are no locks)
     let sends = !navigator.locks, over = () => {};
     const ends = new AbortController();
     void navigator.locks?.request(`sagebrush-tt ${place.id}`, { signal: ends.signal }, () => new Promise<void>((r) => { over = r; sends = true; void all(); })).catch(() => {});
     const sender = new TtSender({ place, notes: this.notes, histories: HISTORIES, fileOf, mine: () => sends && conn.online(),
-      lines: linesBy(() => new URL("../sagebrush-tt.js", import.meta.url)) });
+      lines: linesBy(() => new URL("../sagebrush-tt.js", import.meta.url)), snapshot: snapBy(() => new URL("../sagebrush-tt.js", import.meta.url)) });
     const all = () => sender.all().catch((e) => console.warn("history:", e));
     sender.start();
     const pages = answer(place, fileOf);
@@ -56,6 +82,27 @@ export class HostVersions {
     this.hosts.set(id, one);
     void this.again.go();
     return one.stop;
+  }
+  /** The file a history here is kept for, by its key, asked for as it's opened, or changed there: whether it's another one by
+   *  now under the same name. Then what is kept here stays the one's it was made of, and goes to its history; and this file's
+   *  begins anew. `may`: still wanted; `leave`: done once nobody here writes to it. Out of reach: not known, and as it was. */
+  async another(key: string, may: () => boolean, leave: () => Promise<unknown> = async () => {}): Promise<boolean> {
+    const [, id, path] = /^place:machine:([^:]+):(\/.*)$/s.exec(key) ?? [];
+    // (as the page starts its hosts come one by one)
+    while (id && !this.hosts.has(id) && may()) await new Promise((r) => setTimeout(r, 50));
+    const it = this.hosts.get(id ?? "");
+    if (!it || !may()) return false;
+    const now = await it.place.fileId(path).catch(() => null);
+    if (!now || !may()) return false;
+    const { h, none } = await it.sender.whose(key);
+    if (h === now || !may()) return false;
+    if (!h) { if (none) await it.sender.is(key, now); return false; }
+    await leave();
+    const aside = `${key}\n${h}${newId().slice(0, 8)}`;
+    for (const x of HISTORIES) { const db = await x.open(); if (db) await new IdbPatchStore(db, key).renameTo(aside); }
+    await it.sender.is(key, now);
+    it.sender.look(aside);
+    return true;
   }
   /** Files here have other names now: what is kept under the new ones is looked at. */
   moved() { for (const h of this.hosts.values()) void h.sender.all().catch((e) => console.warn("history:", e)); }

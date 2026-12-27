@@ -45,12 +45,14 @@ interface PatchHistoryLike {
   commit(next: Records): unknown;
   versions(): Version[];
   valueAt(time: string): Records;
+  earlier(): number;
+  back(n: number): Promise<void>;
   patches(): unknown[];
   close(): void;
 }
 /** The sagebrush-history.js bundle (web/notebook/history.js). */
 export interface HistoryModule {
-  PatchHistory: new (store: unknown, codec: unknown) => PatchHistoryLike;
+  PatchHistory: new (store: unknown, codec: unknown, opts?: { recent?: boolean }) => PatchHistoryLike;
   createImmerDbCodec(schema: object): unknown;
 }
 export interface Version { time: string; ms: number; index: number }
@@ -198,9 +200,9 @@ export class BoardHistory {
   private h: PatchHistoryLike;
   private merge?: RecordMerge;
   /** `merge`: the version's three-way merge (merge.ts boardMerge3, the page's); none: a version only over a head that
-   * is its base */
-  constructor(mod: HistoryModule, store: unknown, merge?: RecordMerge) {
-    this.h = new mod.PatchHistory(store, mod.createImmerDbCodec(SCHEMA));
+   * is its base; `recent`: opened from its end, what is before it read as somebody goes there */
+  constructor(mod: HistoryModule, store: unknown, merge?: RecordMerge, opts: { recent?: boolean } = {}) {
+    this.h = new mod.PatchHistory(store, mod.createImmerDbCodec(SCHEMA), opts);
     this.merge = merge;
   }
   async init() { await this.h.init(); return this; }
@@ -210,8 +212,10 @@ export class BoardHistory {
   record(d: BoardDoc, base: BoardBase) { return recordInto(this.h, d, base, this.merge); }
   /** The head as a board (no versions: `{noVersions: true}`). */
   docOfHead(): BoardBase { return docOfHeadIn(this.h); }
-  /** The versions, oldest first. */
+  /** The versions that are read, oldest first; how many there are before them; and those too, back to number `n`. */
   versions(): Version[] { return this.h.versions(); }
+  earlier(): number { return this.h.earlier(); }
+  back(n: number): Promise<void> { return this.h.back(n); }
   /** The board at a version. */
   docAt(time: string): BoardDoc { return fromRecords(this.h.valueAt(time)); }
   /** The patches (for agents and tests). */

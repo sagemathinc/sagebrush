@@ -6,5 +6,6 @@ export { panel } from "./panel";
 export { everywhere, sliderAt } from "./everywhere";
 export { everywhereOn } from "../workspace/tt-on";
 export { BOARD, boardText } from "./board-form";
+export { SPACE } from "./space-form";
 
 if (typeof document === "undefined") serve();
