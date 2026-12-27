@@ -27,7 +27,7 @@ await rig("agents-agent-order", async (K) => {
   const LITE = "On lite", away = (Q = K) => Q.mouse("mouseMoved", { x: 900, y: 500 }, { buttons: 0, button: "none" });
 
   // ---- one part of the list, with the mouse (no project yet)
-  ok(await is(LITE, "Ada,Ben,Cai,Dot") && !(await P.ev(`!!document.querySelector("#threads .thost .thread-more")`)), "AO-first: by the latest activity, and no menu to sort it back");
+  ok(await is(LITE, "Ada,Ben,Cai,Dot"), "AO-first: by the latest activity");
   let g = await K.drag(K.row(d));
   await g.over(await by(b)); await sleep(80);
   ok((await line()) === "Ada|Ben" && !(await box()), "AO-line: over a row's upper half: a line above it", [await line(), await box()]);
@@ -95,22 +95,30 @@ await rig("agents-agent-order", async (K) => {
   ok(await is(PJ, "Fay,Eve,Ada") || await is(PJ, "Fay,Ada,Eve"), "…so it still goes by the latest activity");
 
   // ---- the ⋯ of a project, and back
-  const pmenu = async (sel) => { await P.ev(`(document.querySelector('${sel} .thread-more').click(), true)`); const l = await items(); await key("Escape"); return l.join(); };
-  ok((await pmenu(K.sec(S))) === "About…,Rename", "AO-no-sort: a project nobody sorted: nothing to go back to", await pmenu(K.sec(S)));
+  const pmenu = async (sel) => { await P.ev(`(document.querySelector('${sel} .thread-more').click(), true)`); const l = await P.ev(`[...document.querySelectorAll(".tmenu button")].map((b) => (b.getAttribute("aria-checked") === "true" ? "✓ " : "") + b.textContent)`); await key("Escape"); return l.join(); }, SORT = "Sort by latest activity";
+  /** Its item pressed. */
+  const sort = async (sel, Q = K) => { await Q.P.ev(`(document.querySelector('${sel} .thread-more').click(), true)`); await Q.item(SORT); };
+  ok((await pmenu(K.sec(S))) === `About…,Rename,✓ ${SORT}`, "AO-no-sort: a project nobody sorted: ticked in its menu", await pmenu(K.sec(S)));
   g = await K.drag(K.row(e)); await g.over(await by(f)); await g.drop();
   const last = await P.ev(`(${K.LIST}.find((s) => s[0] === "Sagebrush") ?? []).slice(1).at(-1)`);
   await g.drop(); await away(); await works(H1, f);
   if (last === "Eve") throw new Error("Eve wasn't sorted up");
   await sleep(500);
-  ok((await pmenu(K.sec(S))) === "About…,Rename,Sort by latest activity", "AO-sorted: once it's sorted, its menu has the way back", await pmenu(K.sec(S)));
+  ok((await pmenu(K.sec(S))) === `About…,Rename,${SORT}`, "AO-sorted: once it's sorted, no longer ticked", await pmenu(K.sec(S)));
   await K.shot("sort-done");
-  await P.ev(`(document.querySelector('${K.sec(S)} .thread-more').click(), true)`); await K.item("Sort by latest activity");
-  ok(await is(PJ, "Fay,Eve,Ada") || await is(PJ, "Fay,Ada,Eve"), "AO-back: …and it goes by the latest activity again");
+  const byHand = await part(K, PJ);
+  await sort(K.sec(S));
+  ok((await is(PJ, "Fay,Eve,Ada") || await is(PJ, "Fay,Ada,Eve")) && (await pmenu(K.sec(S))) === `About…,Rename,✓ ${SORT}`, "AO-back: …and it goes by the latest activity again, ticked");
+  // (turned off: the order it had before, also after a reload; and once more on)
+  await K.open(); await sort(K.sec(S));
+  ok(await is(PJ, byHand) && (await pmenu(K.sec(S))) === `About…,Rename,${SORT}`, "AO-off: turned off in the same menu: the order they had is back", [byHand, await part(K, PJ)]);
+  await works(H1, f); await sleep(500); ok((await part(K, PJ)) === byHand, "…and stays as agents work", await part(K, PJ));
+  await sort(K.sec(S)); await is(PJ, "Fay,Eve,Ada") || await is(PJ, "Fay,Ada,Eve"); await away();
   const heads = () => P.ev(`document.querySelector('${K.sec(lite)} .tcount').getBoundingClientRect().x`), x0 = await heads();
-  ok((await pmenu(K.sec(lite))) === "Sort by latest activity" && !(await P.ev(`!!document.querySelector('${K.sec(`host:${K.idOf(H2)}`)} .thread-more')`)), "AO-host-menu: a host that was sorted has a menu for it, and one that wasn't none", await pmenu(K.sec(lite)));
+  ok((await pmenu(K.sec(lite))) === SORT && (await pmenu(K.sec(`host:${K.idOf(H2)}`))) === `✓ ${SORT}`, "AO-host-menu: a host has a menu for it, sorted or not", [await pmenu(K.sec(lite)), await pmenu(K.sec(`host:${K.idOf(H2)}`))]);
   await works(H1, d); await works(H1, c);
-  await P.ev(`(document.querySelector('${K.sec(lite)} .thread-more').click(), true)`); await K.item("Sort by latest activity");
-  ok(await is(LITE, "Cai,Dot,Ben") && await seen(`!document.querySelector('${K.sec(lite)} .thread-more')`) && (await heads()) === x0, "…back by activity, the menu is gone, and the heading's counts stay where they are", [x0, await heads()]);
+  await sort(K.sec(lite));
+  ok(await is(LITE, "Cai,Dot,Ben") && (await pmenu(K.sec(lite))) === `✓ ${SORT}` && (await heads()) === x0, "…back by activity, and the heading's counts stay where they are", [x0, await heads()]);
 
   // ---- two browsers
   const Q = await K.another(); await Q.size(1280, 1400); await Q.pair(H1); await Q.pair(H2);
@@ -124,6 +132,9 @@ await rig("agents-agent-order", async (K) => {
   ok(kp !== kq && await is(LITE, "Cai,Dot,Ben", Q) && await is(PJ, await part(K, PJ), Q), "(another browser of theirs, with the same list)");
   await P.ev(`(document.querySelector('${K.row(b)}').focus(), true)`); await key("ContextMenu"); await K.item("Move up");
   ok(await is(LITE, "Cai,Ben,Dot") && await is(LITE, "Cai,Ben,Dot", Q), "AO-two: sorted in one browser: the same in the other");
+  await sort(K.sec(lite)); await is(LITE, "Cai,Dot,Ben", Q); await sleep(500);
+  await Q.P.send("Page.bringToFront"); await sort(K.sec(lite), Q);
+  ok(await is(LITE, "Cai,Ben,Dot", Q) && await is(LITE, "Cai,Ben,Dot"), "AO-off-two: by the latest activity in one, turned off in the other: the order it had, in both", [await part(K, LITE), await part(Q, LITE)]);
   await Q.P.send("Page.bringToFront"); g = await Q.drag(K.row(d)); await g.over(await by(c, false, Q)); await g.drop(); await away(Q);
   ok(await is(LITE, "Dot,Cai,Ben", Q) && await is(LITE, "Dot,Cai,Ben"), "…and the other way");
   // (both at once, neither knowing of the other's)
@@ -158,6 +169,12 @@ await rig("agents-agent-order", async (K) => {
   await is("In this browser", "Three,Two,One");
   g = await K.drag(K.row(mine[0])); await g.over(await by(mine[2])); await g.drop(); await away();
   ok(await is("In this browser", "One,Three,Two") && (await pmenu(`#threads .thost[data-key="browser"]`)) === "Sort by newest", "AO-own: this browser's own chats are sorted the same way");
+  // (one nobody sorted, turned off: it stays as it is now)
+  const HOST2 = K.sec(`host:${K.idOf(H2)}`), up2 = chat(H2, "Second"); await works(H2, up); await works(H2, up2);
+  const name2 = await P.ev(`${K.LIST}.find((s) => s.includes("Upgrade"))[0]`); await is(name2, "Second,Upgrade"); await sort(HOST2);
+  const told = await K.said(); await works(H2, up); await sleep(1000);
+  ok((await part(K, name2)) === "Second,Upgrade" && /stay in this order/.test(told) && (await pmenu(HOST2)) === SORT, "AO-freeze: turned off where nobody had sorted: it stays as it was then, and the page says so", [await part(K, name2), told]);
+  await sort(HOST2); ok(await is(name2, "Upgrade,Second"), "…and back by the latest activity");
   await K.open();
   ok(await is("In this browser", "One,Three,Two") && !JSON.stringify([...H1.global.all()].map((k) => k.rec.data)).includes(mine[0]), "…after a reload too, and only here");
 

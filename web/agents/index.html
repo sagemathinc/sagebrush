@@ -279,6 +279,7 @@
   .tmenu { position: fixed; z-index: 60; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #0000002a; padding: 4px; display: flex; flex-direction: column; min-width: 140px; }
   .tmenu button { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 7px; font: inherit; cursor: pointer; }
   .tmenu button:hover { background: var(--side); }
+  .tmenu button[aria-checked]::after { content: "✓"; float: right; margin-left: 12px; } .tmenu button[aria-checked="false"]::after { visibility: hidden; }
   .tmenu button.danger { color: light-dark(#b3261e, #f08779); }
   #host-clones { max-width: 760px; margin: 0 auto; max-height: 50vh; overflow-y: auto; } .clq input { accent-color: var(--accent2); }
   .clq { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; overflow-wrap: anywhere; } .clq p { margin: 0 0 4px; } .clq .clq-ask { font-weight: 600; } .clq .clq-why { white-space: pre-line; max-height: 6em; overflow-y: auto; } .clq .clq-facts, .clq summary, .clq dt, .clq-tick small { color: var(--muted); font-size: 13px; }

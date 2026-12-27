@@ -3,7 +3,8 @@
 // order doesn't have (a new one, one moved there by other means) stands at the top. A part nobody sorted has no order here.
 // A project's and a host's are the person's in every browser: a record of the page's copy of what all their agents share
 // (../global/orders.ts). What's here is that, kept for the list as the page starts; one made while that copy isn't open is
-// "unsaved", and goes into it once it is. This browser's own chats are only here, and so is their order.
+// "unsaved", and goes into it once it is. A part that goes by the latest activity again keeps the order it had ("was:<part>"),
+// so that turning that off in its menu brings it back. This browser's own chats are only here, and so is their order.
 import { AGENT_ORDER_KEY, copyHidden } from "../../workspace/hostlink/sign-out";
 import type { GlobalPart } from "../global/index";
 import { globalNow, globalPart, onOrders, onProjects } from "./global";
@@ -28,14 +29,18 @@ function put(next: Orders) {
   try { if (s === "{}") localStorage.removeItem(AGENT_ORDER_KEY); else localStorage.setItem(AGENT_ORDER_KEY, s); kept = null; } catch { kept = o; }
   for (const f of told) f();
 }
+const wasKey = (part: string) => `was:${part}`;
 const shared = (part: string) => /^(project|host):(.+)$/.exec(part)?.[2];
 /** The order of a part's agents, if the person made one. (Nobody signed in here: only this browser's own.) */
 export const orderOf = (part: string): string[] | undefined => (shared(part) && copyHidden() ? undefined : all()[part]);
 
 type Row = { id: string; pinned?: boolean; /** when it was made */ created: number };
+/** What each part had as the list was last made, by the latest activity. */
+const drawn = new Map<string, string[]>();
 /** A part's agents as the list has them: by the latest activity (`l`, as it comes), or as the person sorted them. */
 export function arranged<T>(part: string, l: T[], of: (x: T) => Row): T[] {
   const order = orderOf(part);
+  drawn.set(part, l.map((x) => of(x).id));
   if (!order) return l;
   const at = new Map(order.map((id, i) => [id, i]));
   return l.map((x) => ({ x, r: of(x), i: at.get(of(x).id) ?? -1 }))
@@ -61,17 +66,24 @@ export function movedIn(order: string[] | undefined, ids: string[], id: string, 
 }
 /** One agent put elsewhere in a part. What takes that back, if nobody has changed it since. */
 export function place(part: string, ids: string[], id: string, to: Place): () => void {
-  const had = orderOf(part), next = movedIn(had, ids, id, to);
+  const had = orderOf(part), was = all()[wasKey(part)], next = movedIn(had, ids, id, to);
   set(part, next);
-  return () => { if (JSON.stringify(orderOf(part)) === JSON.stringify(next)) set(part, had ?? []); };
+  return () => { if (JSON.stringify(orderOf(part)) === JSON.stringify(next)) set(part, had ?? [], was); };
 }
-/** A part goes by the latest activity again. */
-export const byActivity = (part: string) => set(part, []);
+/** A part goes by the latest activity again, and keeps the order it had for later. */
+export const byActivity = (part: string) => set(part, [], orderOf(part));
+/** No longer by the latest activity: in the order it had before, or as it is now. True: that is what it is now. */
+export function byHand(part: string): boolean {
+  const was = all()[wasKey(part)], now = drawn.get(part) ?? [];
+  set(part, was ?? short(now, new Set(now)));
+  return !was;
+}
 
-function set(part: string, ids: string[]) {
+/** `was`: the order it had, for one that goes by the latest activity now. */
+function set(part: string, ids: string[], was: string[] = []) {
   const o = all(), later = shared(part) ? [...new Set([...(o.unsaved ?? []), part])] : o.unsaved ?? [];
   // (none left of one that's still to be written: that is written too)
-  put({ ...o, [part]: ids, unsaved: later });
+  put({ ...o, [part]: ids, [wasKey(part)]: ids.length ? [] : was, unsaved: later });
   if (shared(part)) void globalPart().then((p) => { if (p) return save(p); }).catch(() => {});
 }
 /** What isn't in the copy yet goes there, one after another. */
@@ -79,7 +91,7 @@ let saving: Promise<void> | null = null, again = false;
 const save = (p: GlobalPart): Promise<void> => (saving ??= (async () => {
   try {
     for (const part of all().unsaved ?? []) {
-      const ids = all()[part] ?? [], no = await p.orders.set(shared(part)!, ids);
+      const ids = all()[part] ?? [], no = await p.orders.set(shared(part)!, ids, all()[wasKey(part)]);
       // (not kept: it stays this browser's, and is tried again as the page is next opened)
       if (no !== null) { console.warn("The order of the agents isn't kept for your other browsers:", no); continue; }
       const o = all();
@@ -95,8 +107,8 @@ const save = (p: GlobalPart): Promise<void> => (saving ??= (async () => {
 function mirror(p: GlobalPart | null = globalNow()) {
   if (!p) return;
   const o = all(), mine = new Set(o.unsaved ?? []), next: Orders = {};
-  for (const [k, l] of Object.entries(o)) if (!shared(k) || mine.has(k)) next[k] = l;
-  for (const [id, ids] of p.orders.all()) { const k = `${id.startsWith("pj-") ? "project" : "host"}:${id}`; if (!mine.has(k)) next[k] = ids; }
+  for (const [k, l] of Object.entries(o)) { const part = k.replace(/^was:/, ""); if (!shared(part) || mine.has(part)) next[k] = l; }
+  for (const [id, d] of p.orders.all()) { const k = `${id.startsWith("pj-") ? "project" : "host"}:${id}`; if (!mine.has(k)) { next[k] = d.ids; next[wasKey(k)] = d.was ?? []; } }
   put(next);
 }
 /** `f` whenever an order is changed: here, in another tab, or in another browser of theirs. */
