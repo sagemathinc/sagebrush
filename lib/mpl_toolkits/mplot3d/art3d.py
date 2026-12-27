@@ -819,9 +819,7 @@ class Path3DCollection(OwnZorder):
         import numpy as np
         if self.axes is None:
             return
-        xs, ys, zs = self._offsets3d
-        tx, ty, tz, vis = _project_points(self.axes, xs, ys, zs, self._axlim_clip)
-        txl, tyl, tzl, visl = tx.tolist(), ty.tolist(), tz.tolist(), vis.tolist()
+        txl, tyl, tzl, visl = self._in_view()
         shown = [i for i, v in enumerate(visl) if v]
         if shown:
             ptp = [max(c[i] for i in shown) - min(c[i] for i in shown) for c in (txl, tyl, tzl)]
@@ -837,9 +835,17 @@ class Path3DCollection(OwnZorder):
         self._xy = (txl, tyl)
         self._art._offsets = np.array([[x, y] for x, y in zip(txl, tyl)], dtype=float).reshape(-1, 2)
 
+    def _in_view(self):
+        """the points in the view as it is now: their xs, ys and depths, and whether each is drawn"""
+        return [v.tolist() for v in _project_points(self.axes, *self._offsets3d, self._axlim_clip)]
+
     def _key(self):
-        self._project()
-        return self._minz
+        # (the depth of the nearest, nothing kept: get_offsets and get_sizes are those given until it is drawn, a layout
+        # or not, as Matplotlib's)
+        if self.axes is None:
+            return self._minz
+        _, _, zs, vis = self._in_view()
+        return min((z for z, v in zip(zs, vis) if v), default=math.nan)
 
     def _svg(self, ax, P):
         import copy

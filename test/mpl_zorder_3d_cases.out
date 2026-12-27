@@ -249,3 +249,43 @@ contourf None None TypeError 0
 3-D line None None TypeError 2
 the classes' own
 Line2D 2 Rectangle 1 Circle 1 FancyArrowPatch 1 Text 3 LineCollection 0 PathCollection 0 Legend 5 Table 0 Line3D 2 Line3DCollection 0 Path3DCollection 0 Poly3DCollection 0
+axes.axisbelow as the 3-D Axes was made, whatever it is when the figure is saved
+True True scatter PNG legend SVG legend 1.5 cleared 1.5 True
+True True 4 scatters PNG legend SVG legend 4.5 cleared 1.5 True
+True True plot_surface PNG legend SVG legend 1.5 cleared 1.5 True
+True line scatter PNG legend SVG legend 1.5 cleared 1.5 True
+True line 4 scatters PNG legend SVG legend 4.5 cleared 1.5 True
+True line plot_surface PNG legend SVG legend 1.5 cleared 1.5 True
+True False scatter PNG legend SVG legend 1.5 cleared 1.5 True
+True False 4 scatters PNG legend SVG legend 4.5 cleared 1.5 True
+True False plot_surface PNG legend SVG legend 1.5 cleared 1.5 True
+line True scatter PNG legend SVG legend 2.5 cleared 2.5 line
+line True 4 scatters PNG 4 scatters SVG 4 scatters 5.5 cleared 2.5 line
+line True plot_surface PNG legend SVG legend 2.5 cleared 2.5 line
+line line scatter PNG legend SVG legend 2.5 cleared 2.5 line
+line line 4 scatters PNG 4 scatters SVG 4 scatters 5.5 cleared 2.5 line
+line line plot_surface PNG legend SVG legend 2.5 cleared 2.5 line
+line False scatter PNG legend SVG legend 2.5 cleared 2.5 line
+line False 4 scatters PNG 4 scatters SVG 4 scatters 5.5 cleared 2.5 line
+line False plot_surface PNG legend SVG legend 2.5 cleared 2.5 line
+False True scatter PNG legend SVG legend 3.5 cleared 3.5 False
+False True 4 scatters PNG 4 scatters SVG 4 scatters 6.5 cleared 3.5 False
+False True plot_surface PNG legend SVG legend 3.5 cleared 3.5 False
+False line scatter PNG legend SVG legend 3.5 cleared 3.5 False
+False line 4 scatters PNG 4 scatters SVG 4 scatters 6.5 cleared 3.5 False
+False line plot_surface PNG legend SVG legend 3.5 cleared 3.5 False
+False False scatter PNG legend SVG legend 3.5 cleared 3.5 False
+False False 4 scatters PNG 4 scatters SVG 4 scatters 6.5 cleared 3.5 False
+False False plot_surface PNG legend SVG legend 3.5 cleared 3.5 False
+ggplot 4.5 5
+a 3-D scatter's points, sizes, colors and zorder: as given until it is drawn, a layout is no drawing
+ nothing [[1.0, 1.0], [2.0, 2.0], [1.5, 1.0]] [40, 80, 60] [[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]] 1
+ tight_layout [[1.0, 1.0], [2.0, 2.0], [1.5, 1.0]] [40, 80, 60] [[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]] 1
+ canvas.draw [[-0.07, 0.03], [0.07, -0.02], [-0.03, -0.02]] [80, 40, 60] [[0.0, 0.0, 1.0, 0.6], [1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]] 2.5
+ savefig [[-0.07, 0.03], [0.07, -0.02], [-0.03, -0.02]] [80, 40, 60] [[0.0, 0.0, 1.0, 0.6], [1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]] 2.5
+ tight_layout, savefig [[-0.07, 0.03], [0.07, -0.02], [-0.03, -0.02]] [80, 40, 60] [[0.0, 0.0, 1.0, 0.6], [1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]] 2.5
+T nothing [[1.0, 1.0], [2.0, 2.0], [1.5, 1.0]] [40, 80, 60] [[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]] 1
+T tight_layout [[1.0, 1.0], [2.0, 2.0], [1.5, 1.0]] [40, 80, 60] [[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]] 1
+T canvas.draw [[-0.07, 0.03], [0.07, -0.02], [-0.03, -0.02]] [80, 40, 60] [[0.0, 0.0, 1.0, 0.6], [1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]] 2.5
+T savefig [[-0.07, 0.03], [0.07, -0.02], [-0.03, -0.02]] [80, 40, 60] [[0.0, 0.0, 1.0, 0.6], [1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]] 2.5
+T tight_layout, savefig [[-0.07, 0.03], [0.07, -0.02], [-0.03, -0.02]] [80, 40, 60] [[0.0, 0.0, 1.0, 0.6], [1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]] 2.5

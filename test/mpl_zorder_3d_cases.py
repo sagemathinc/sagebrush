@@ -2,6 +2,7 @@
 # their depth (Matplotlib's computed_zorder) or, without that, by their own. Each row says which of the two covers the other,
 # in a PNG (the color where both lie, from each one's own picture alone) and in an SVG (the later one), then the zorder the
 # artist has once drawn. After them a figure's title and legend at one zorder, zorder = None, and the classes' own.
+# Then axes.axisbelow, read as the Axes is made, and what a layout leaves as it is.
 # Matplotlib 3.11.1's output is mpl_zorder_3d_cases.out.
 import io
 import re
@@ -213,3 +214,40 @@ from matplotlib.text import Text
 from mpl_toolkits.mplot3d.art3d import Line3D, Line3DCollection, Path3DCollection, Poly3DCollection
 print(*("%s %s" % (c.__name__, c.zorder) for c in (Line2D, Rectangle, Circle, FancyArrowPatch, Text, LineCollection, PathCollection, Legend, Table,
                                                  Line3D, Line3DCollection, Path3DCollection, Poly3DCollection)))
+
+print("axes.axisbelow as the 3-D Axes was made, whatever it is when the figure is saved")
+for made in (True, "line", False):
+    for saved in (True, "line", False):
+        for n in ("scatter", "4 scatters", "plot_surface"):
+            with plt.rc_context({"axes.axisbelow": made}):
+                a = axes()
+                r = SOLID[n](a, "red")
+                b = legend(a, "blue")
+            things = {n: "red", "legend": "blue"}
+            masks = {n: alone(n, "red", SOLID[n]), "legend": alone("legend", "blue", legend)}
+            with plt.rc_context({"axes.axisbelow": saved}):
+                print(made, saved, n, "PNG", covers(a.figure, things, masks), "SVG", later(a.figure, things)[-1], "%g" % r.get_zorder(), end=" ")
+                a.clear()
+                r = a.scatter([0], [0], [0])
+                picture(a.figure)
+            print("cleared %g" % r.get_zorder(), a.get_axisbelow())
+            plt.close("all")
+with plt.style.context("ggplot"):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    a = f.add_subplot(projection="3d")
+    for x, y, z, c in [(0, 1, 0, "blue"), (.3, .7, 1, "green"), (0, 0, .1, "orange"), (1, .6, .7, "red")]:
+        p = a.scatter([x], [y], [z], s=160, color=c, label=c)
+    leg = a.legend(loc="center right")
+picture(f)
+print("ggplot", p.get_zorder(), leg.get_zorder())
+
+print("a 3-D scatter's points, sizes, colors and zorder: as given until it is drawn, a layout is no drawing")
+for title in ("", "T"):
+    for how, do in {"nothing": lambda f: None, "tight_layout": lambda f: f.tight_layout(), "canvas.draw": lambda f: f.canvas.draw(),
+                    "savefig": picture, "tight_layout, savefig": lambda f: (f.tight_layout(), picture(f))}.items():
+        a = plt.figure().add_subplot(projection="3d")
+        r = a.scatter([1, 2, 1.5], [1, 2, 1], [3, 1, 2], s=[40, 80, 60], c=["red", "blue", "lime"])
+        a.set_title(title)
+        do(a.figure)
+        print(title, how, (np.round(r.get_offsets(), 2) + 0.).tolist(), r.get_sizes().tolist(), np.round(r.get_facecolor(), 1).tolist(), r.get_zorder())
+        plt.close("all")

@@ -1151,7 +1151,8 @@ class Axes3D(Axes):
         """[(zorder, artist)] in the order they are drawn, as Matplotlib's computed_zorder: the collections (surfaces,
         wireframes, scatters) far to near by their nearest point, each at a zorder from one above the axes' (2.5
         by default) up, its own once drawn; then all by zorder, the lines' 2, in the order they were added."""
-        below = rcParams.get("axes.axisbelow", "line")
+        # (axisbelow as the Axes was made with it, whatever rcParams is when it is drawn)
+        below = self._axisbelow
         z = (0.5 if below is True else 1.5 if below == "line" else 2.5) + 1
         # (the visible collections; a hidden one keeps its zorder, as Matplotlib's)
         keyed = [(art._key(), k, art) for k, art in enumerate(self._art3d) if not isinstance(art, Line3D)
