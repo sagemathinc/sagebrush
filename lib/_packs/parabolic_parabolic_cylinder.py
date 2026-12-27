@@ -7,7 +7,7 @@ wrong or missing: see the docstrings in lib/scipy/special.py."""
 import numpy as np
 import _algos
 from _numpy import _admit_work
-from scipy.special import _loop, _unsupported, _weak
+from scipy.special import _loop, _unsupported
 
 _KIND = {"pbdv": 0, "pbvv": 1, "pbwa": 2}
 
@@ -27,8 +27,6 @@ def pair(func, args, kw):
     if len(args) != 2:
         raise TypeError("%s() takes from 2 to 4 positional arguments but %d %s given" % (name, len(args), "was" if len(args) == 1 else "were"))
     dtype, arrays = _loop(name, args, False)
-    if any(type(x) is int for x in args) and all(a.dtype.kind == "b" for x, a in zip(args, arrays) if not _weak(x)):
-        dtype = "d"  # (a Python integer makes booleans int64)
     try:
         shape = np.broadcast_shapes(*(a.shape for a in arrays))
     except ValueError:
@@ -36,7 +34,7 @@ def pair(func, args, kw):
     size = int(np.prod(shape, dtype=float))
     _admit_work(size * 5 * 16, "scipy.special." + name)
     # (a single number serves all elements as it is; float32 is computed as float64 and rounded once)
-    columns = [np.ascontiguousarray((a if a.size == 1 and size else np.broadcast_to(a, shape)).reshape(-1).astype(dtype).astype(np.float64)) for a in arrays]
+    columns = [np.ascontiguousarray((a if a.size == 1 and size else np.broadcast_to(a, shape)).reshape(-1).astype(np.float64)) for a in arrays]
     f, d, bad = _algos.call("parabolic", "parabolic-cylinder", columns, (_KIND[name],))
     if bad[0] >= 0:
         _refuse(name, *(float(c[0 if c.size == 1 else int(bad[0])]) for c in columns))
