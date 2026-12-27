@@ -95,7 +95,15 @@ try {
       jumps = Math.max(jumps, Math.abs(y() - a)); max = Math.max(max, ${drawnOf}.length); }
     return { max, blank, jumps }; })()`);
   check(steps.blank === 0 && steps.jumps <= 3, `scrolled through in twenty steps: what is in view is always drawn, and stays where it was while more is (${JSON.stringify(steps)})`);
-  check(steps.max < 700, `...and what is far away is put away again (${steps.max} of ${r.all} drawn at most)`);
+  check(steps.max < 450, `...and what is far away is put away again (${steps.max} of ${r.all} drawn at most)`);
+
+  // (a jump far away: what comes into view is drawn many at a time. The page is laid out at each question about it after a change)
+  const jump = await t.ev(`(async () => { const r = ${RIGHT}, f = () => new Promise((x) => requestAnimationFrame(() => setTimeout(x, 30))); r.scrollTop = 0; for (let i = 0; i < 10; i++) await f();
+    let wrote = false, layouts = 0; const E = Element.prototype, H = HTMLElement.prototype, i0 = Object.getOwnPropertyDescriptor(E, "innerHTML"), o0 = Object.getOwnPropertyDescriptor(H, "offsetHeight"), n0 = ${drawnOf}.length;
+    Object.defineProperty(E, "innerHTML", { ...i0, set(x) { wrote = true; i0.set.call(this, x); } }); Object.defineProperty(H, "offsetHeight", { ...o0, get() { if (wrote) { wrote = false; layouts++; } return o0.get.call(this); } });
+    const had = new Set(${drawnOf}); r.scrollTop = r.scrollHeight * 0.3; for (let i = 0; i < 20; i++) await f();
+    Object.defineProperty(E, "innerHTML", i0); Object.defineProperty(H, "offsetHeight", o0); return { layouts, drawn: ${drawnOf}.filter((c) => !had.has(c)).length }; })()`);
+  check(jump.drawn > 30 && jump.layouts <= 8, `a jump far away: ${jump.drawn} chunks drawn there with the page laid out ${jump.layouts} times`);
 
   // ---- a link to a part not drawn, and back
   await t.ev(`(${RIGHT}.scrollTop = 0, 1)`); await until(t, inView("Contents"));
@@ -113,7 +121,7 @@ try {
 
   // ---- printed: all of it, then put away again
   const pr = await t.ev(`(async () => { let n = null; const real = window.print; window.print = () => { n = [${drawnOf}.length, ${list}.length]; }; window.sagebrush.latex.print(); for (let i = 0; i < 200 && !n; i++) await new Promise((x) => setTimeout(x, 50)); window.print = real; window.dispatchEvent(new Event("afterprint")); return n; })()`);
-  check(pr && pr[0] === pr[1] && await until(t, `${drawnOf}.length < 700`), `printing prints all of it (${JSON.stringify(pr)}), then what is far away is put away`);
+  check(pr && pr[0] === pr[1] && await until(t, `${drawnOf}.length < 450`), `printing prints all of it (${JSON.stringify(pr)}), then what is far away is put away`);
 
   // ---- a passage in the middle selected: commented on there (the first comment of this document)
   await t.ev(`(${RIGHT}.scrollTop = ${RIGHT}.scrollHeight / 2, 1)`); await sleep(1200);
@@ -165,13 +173,14 @@ try {
   check(r.n === before && r.seen && !r.nobody, `a reply that isn't of what the page has, or of a worker since replaced, changes nothing (${JSON.stringify(r)})`);
 
   // ---- after all these edits, what the page has is what the document opened anew gives
-  const all = `(async () => { let h = null; const real = window.print; window.print = () => { h = ${list}.map((c) => [...c.children].map((p) => p.innerHTML).join("")); }; window.sagebrush.latex.print(); for (let i = 0; i < 200 && !h; i++) await new Promise((x) => setTimeout(x, 50)); window.print = real; window.dispatchEvent(new Event("afterprint")); return h; })()`;
+  // (a number for each chunk's HTML: megabytes of it needn't leave the page. printMode draws all of it at once)
+  const all = `(() => { const L = window.sagebrush.latex; L.printMode(true); const h = ${list}.map((c) => { let n = 5381; for (const p of c.children) { const s = p.innerHTML; for (let i = 0; i < s.length; i++) n = (n * 33 ^ s.charCodeAt(i)) | 0; } return n + (c.querySelector(".pc") ? "" : " not drawn"); }); L.printMode(false); return h; })()`;
   const mine = await t.ev(all);
   await t.close();
   t = await openDoc();
   await until(t, `${P}?.textContent.includes("LASTWORDS of MYNAME")`); await sleep(500);
   const anew = await t.ev(all);
-  check(mine?.length > N && JSON.stringify(mine) === JSON.stringify(anew), `after the edits the page is the one the file opened anew gives (${mine?.length}, ${anew?.length}; first difference ${mine?.findIndex((h, i) => h !== anew?.[i])})`);
+  check(mine?.length > N && new Set(mine).size > N && !mine.some((h) => /not/.test(h)) && JSON.stringify(mine) === JSON.stringify(anew), `after the edits the page is the one the file opened anew gives (${mine?.length}, ${anew?.length}; first difference ${mine?.findIndex((h, i) => h !== anew?.[i])})`);
   await t.close();
 
   // ---- a source over 2 Mi characters, shown: the textarea's own text, nothing laid out behind it; typed in, and gone to

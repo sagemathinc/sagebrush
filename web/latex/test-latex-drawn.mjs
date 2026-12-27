@@ -39,9 +39,22 @@ try {
       right.getBoundingClientRect = () => { out.measures++; return rect(); };
       v.printMode(true);
       out.printed = preview.querySelectorAll("b").length;
+      // Put away again: what the page asks of its layout after a change to it makes the browser lay it out again.
+      delete right.getBoundingClientRect;
+      DRAW.keep = 1; preview.style.zoom = "";
+      s.removeAllRanges();
+      let wrote = false, layouts = 0;
+      const of = (o, k, f) => { const d = Object.getOwnPropertyDescriptor(o, k); Object.defineProperty(o, k, { ...d, ...f(d) }); };
+      const ask = () => { if (wrote) { wrote = false; layouts++; } };
+      for (const [o, k] of [[HTMLElement.prototype, "offsetHeight"], [Selection.prototype, "type"]]) of(o, k, (d) => ({ get() { ask(); return d.get.call(this); } }));
+      of(Element.prototype, "getBoundingClientRect", (d) => ({ value() { ask(); return d.value.call(this); } }));
+      of(Node.prototype, "textContent", (d) => ({ set(x) { wrote = true; d.set.call(this, x); } }));
       v.printMode(false);
-      document.querySelector("pre").textContent = JSON.stringify(out);
-      v.stop();
+      void Promise.resolve().then(() => {}).then(() => {}).then(() => {
+        out.left = preview.querySelectorAll("b").length; out.layouts = layouts;
+        document.querySelector("pre").textContent = JSON.stringify(out);
+        v.stop();
+      });
     });
   `);
   const build = await Bun.build({ entrypoints: [entry], outdir: dir, naming: "bundle.js" });
@@ -54,5 +67,7 @@ try {
   assert.equal(out.place, 1, "at 200% zoom, history records the paragraph still visible at the top");
   assert.equal(out.printed, 60, "print mode draws every paragraph synchronously");
   assert.equal(out.measures, 1, "the print layout keeps the reading position once for the whole batch");
+  assert.ok(out.left > 0 && out.left < 40, "what is far away is put away after printing: " + out.left);
+  assert.ok(out.layouts <= 3, "it is put away with the page laid out once, not once for each paragraph: " + out.layouts);
   console.log("ok: drawing the LaTeX preview");
 } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }

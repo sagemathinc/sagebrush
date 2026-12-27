@@ -135,9 +135,16 @@ export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
     pumping = false;
     if (over) return;
     const v = R(right), mid = (v.top + v.bottom) / 2, t0 = performance.now();
-    const cs = [...want].filter((c) => c.in && !c.drawn).map((c) => { const r = R(c.el); return { c, d: Math.max(r.top - mid, mid - r.bottom, 0) }; }).sort((a, b) => a.d - b.d);
+    const cs = [...want].filter((c) => c.in && !c.drawn).map((c) => { const r = R(c.el); return { c, d: Math.max(r.top - mid, mid - r.bottom, 0), seen: r.top < v.bottom && r.bottom > v.top }; }).sort((a, b) => a.d - b.d);
     want.clear();
-    still(() => { while (cs.length && performance.now() - t0 < PATCH_BUDGET.ms) draw([cs.shift()!.c]); });
+    // (several at a time, laid out once: what is in view together, then as many as a frame has room for)
+    still(() => {
+      while (cs.length && performance.now() - t0 < PATCH_BUDGET.ms) {
+        const some: Chunk[] = [];
+        for (let n = 0; cs.length && n < (cs[0].seen ? PATCH_BUDGET.bytes : 2 ** 16);) { const { c } = cs.shift()!; some.push(c); n += c.n; }
+        draw(some);
+      }
+    });
     for (const x of cs) want.add(x.c);
     if (want.size) pump();
     putAway();
@@ -147,15 +154,16 @@ export function drawnList(o: { right: HTMLElement; preview: HTMLElement;
   const putAway = () => {
     let bytes = shown.reduce((a, c) => a + (c.drawn ? c.n : 0), 0);
     if (!far || held || bytes <= limit().keep) return;
-    const at = anchor(), s = getSelection(), v = R(right), H = v.height * 3;
-    const cs = shown.map((c, i) => ({ c, d: Math.abs(i - at) })).filter((x) => x.c.drawn).sort((a, b) => b.d - a.d);
+    const at = anchor(), s = getSelection(), chosen = s?.type === "Range" ? s.getRangeAt(0) : null, focus = document.activeElement, v = R(right), H = v.height * 3;
+    // (where each is, how high, and what is selected, read before any is changed: each such question lays the page out
+    //  again once something in it has changed)
+    const cs = shown.map((c, i) => ({ c, d: Math.abs(i - at) })).filter((x) => x.c.drawn).sort((a, b) => b.d - a.d).map(({ c }) => ({ c, r: R(c.el), h: c.el.offsetHeight }));
     still(() => {
-      for (const { c } of cs) {
+      for (const { c, r, h } of cs) {
         if (bytes <= limit().keep * 0.7) break;
-        const r = R(c.el);
         if (r.bottom > v.top - H && r.top < v.bottom + H) break;
-        if (c.el.contains(document.activeElement) || (s && s.type === "Range" && s.containsNode(c.el, true)) || c.el.querySelector(".sageinteract")) continue;
-        bytes -= c.n; box(c, c.el.offsetHeight);
+        if (c.el.contains(focus) || chosen?.intersectsNode(c.el) || c.el.querySelector(".sageinteract")) continue;
+        bytes -= c.n; box(c, h);
       }
     });
   };

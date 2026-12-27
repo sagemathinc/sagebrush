@@ -318,11 +318,10 @@ try {
   await t.send("Fetch.failRequest", { requestId: request, errorReason: "Failed" });
   await t.send("Fetch.disable");
   await sleep(300);
-  await t.ev("sagebrush.latex.printMode(true)");
+  await t.ev(`sagebrush.latex.printMode(false); document.querySelector(${link}).click()`);
   for (let i = 0; i < 100 && !retry; i++) await sleep(50);
   await sleep(300);
-  await t.ev(`sagebrush.latex.printMode(false); document.querySelector(${link}).click()`);
-  check(retry && await t.ev(`!location.hash && /doesn't have the place/.test(${said})`), "the reader retry installs link handling in the open file");
+  check(retry && await t.ev(`!location.hash && /doesn't have the place/.test(${said})`), "a click after the links' chunk failed fetches it again, and the link is followed in the open file");
   await t.close();
   code = fails.length ? 1 : 0;
 } catch (e) {
