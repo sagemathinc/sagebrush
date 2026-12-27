@@ -12,6 +12,8 @@
 // one "Details" disclosure, closed. Keys are typed into a masked TEXT field (-webkit-text-security: Chrome, Safari,
 // Firefox 114+), never a password field, so no browser offers to save or update a "password" after using it.
 import { PERMISSIVE, type KeyInfo } from "./core-backends";
+import { allowAlways, allowedAlways, heldKey, takeKeys, typedBefore } from "./kept-for";
+import { whoseNow } from "../../workspace/signed-in";
 import { focusBack } from "../../workspace/focus-back";
 import { leftWords, lineWarnings } from "./settings";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
@@ -131,10 +133,6 @@ type Picked = OpenModel & { _key?: string; _allow?: "chat" | "model" };
  *  one inline yes (for this chat, or for this model always). */
 const zeroPriced = (m: { inPerM: number; outPerM: number }) => m.inPerM === 0 && m.outPerM === 0;
 const freeModel = (m: { id: string; inPerM?: number; outPerM?: number; name?: string }) => /:free$/.test(m.id) || (m.inPerM === 0 && m.outPerM === 0) || /\(free\)\s*$/i.test(m.name ?? "");
-/** The models this browser allows, always, to use providers that may store or train on its prompts. */
-const ALWAYS = "sb-open-model-allow-always";
-export const allowedAlways = (): string[] => { try { const v = JSON.parse(localStorage.getItem(ALWAYS) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
-const allowAlways = (id: string) => { try { localStorage.setItem(ALWAYS, JSON.stringify([...new Set([...allowedAlways(), id])])); } catch {} };
 /** The one inline question, one short line (the row above already names the model; the advice in its tooltip): allow
  *  for this chat (the primary), or always for this model; × (or another row) picks another. */
 function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | null) => void, toHost?: string) {
@@ -238,10 +236,15 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
   // (a key too short to be one: said under the field, and the model not chosen)
   const bad = el("p", { className: "om-err om-key-bad", hidden: true });
   k.addEventListener("input", () => { bad.hidden = true; });
-  const block = el("div", { className: "om-key-block" }, savedRow, inputRow, bad);
+  // (one typed here while nobody was signed in; or one that can't be told whose it is: kept-for.ts)
+  const take = el("button", { type: "button", className: "om-key-take om-small", textContent: "Use it for this account" });
+  const before = el("div", { className: "om-row om-key-before" }, el("span", { textContent: "A key was typed here before you signed in." }), take);
+  const held = el("p", { className: "om-note om-key-held", textContent: "This browser has a key from before. More than one account was signed in here, so it can't tell whose it is, and doesn't use it. Enter yours." });
+  take.onclick = () => { takeKeys([slot]); stored = keyFor(slot); saved = !!stored; k.value = ""; typedFor = null; if (saved) said(); show(); (saved ? clear : k).focus(); };
+  const block = el("div", { className: "om-key-block" }, savedRow, before, inputRow, held, bad);
   let saved = !!stored;
   const listeners: (() => void)[] = [];
-  const show = () => { savedRow.hidden = !saved; inputRow.hidden = saved; for (const f of listeners) f(); };
+  const show = () => { savedRow.hidden = !saved; inputRow.hidden = saved; before.hidden = saved || !!toHost || !typedBefore().includes(slot); held.hidden = saved || !!toHost || !before.hidden || !heldKey(slot); for (const f of listeners) f(); };
   // (the line: kept where, and (OpenRouter) its limit, what's left and its expiry, asked of OpenRouter; warnings amber)
   const paint = (i: KeyInfo | null | undefined) => {
     const head = keyRemembered(slot) ? "Key saved in this browser" : "Key kept until this tab closes";
@@ -251,7 +254,8 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
     const warns = i ? [...(i.limit === null ? ["no credit limit"] : []), ...lineWarnings({ keyInfo: i })] : [];
     state.replaceChildren(parts.join(" · "), ...warns.map((w) => el("span", { className: "om-warn om-key-warn", textContent: ` · ${w}` })));
   };
-  if (saved) { paint(undefined); if (info) void keyInfoCached(stored).then((i) => { if (saved) paint(i); }); }
+  const said = () => { paint(undefined); if (info) void keyInfoCached(stored).then((i) => { if (saved) paint(i); }); };
+  if (saved) said();
   replace.onclick = () => { saved = false; k.value = ""; typedFor = null; show(); k.focus(); };
   clear.onclick = () => {
     // (the key asked about is the slot's shown now: Forget it forgets that one, even if the URL names another meanwhile)
@@ -275,7 +279,7 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
     /** the key a model chosen now uses: the one typed, else the one kept (only while it's shown as kept) */
     value: () => k.value.trim() || (saved ? stored : ""),
     /** whether the key typed (if any) can be one: else NOT_A_KEY said under the field, and it focused */
-    ok: () => { const v = k.value.trim(); if (!v || keyAllowed(slot, v)) { bad.hidden = true; return true; } bad.textContent = NOT_A_KEY; bad.hidden = false; k.focus(); return false; },
+    ok: () => { const v = k.value.trim(); const unknown = !!v && !toHost && whoseNow() === null; if (!v || (keyAllowed(slot, v) && !unknown)) { bad.hidden = true; return true; } bad.textContent = unknown ? "It isn't known yet who is signed in here. Check your connection, then try again." : NOT_A_KEY; bad.hidden = false; k.focus(); return false; },
     /** kept as the person said, for this row's slot only (`s`, the slot of the model chosen, must be it): a key typed
      *  replaces what was kept there; an empty field changes nothing */
     keep: (s = slot) => { if (toHost || saved || s !== slot || !slot) return; const v = k.value.trim(); if (keyAllowed(slot, v)) setKey(slot, v, rem.checked && v.length >= KEY_MIN); },

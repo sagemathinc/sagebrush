@@ -135,7 +135,7 @@ try {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const $d = (s) => document.querySelector('.om-dlg ' + s);
     const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); };
-    const keys = () => localStorage.getItem('sb-open-model-keys-v1') ?? '';`;
+    const keys = () => (localStorage.getItem('sb-open-model-keys-v2') ?? '') + (localStorage.getItem('sb-open-model-keys-v1') ?? '');`;
 
   // ---- 1: a provider's error that repeats the key: shown and kept without it
   await open("&ui=next", SETUP);

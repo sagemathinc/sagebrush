@@ -336,7 +336,7 @@ try {
   await send("Input.insertText", { text: "Garden party draft" });
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 2, windowsVirtualKeyCode: 13 });
   await until(`/Garden party draft/.test(document.getElementById('log').innerText)`);
-  const KEYS = "sb-open-model-keys-v1", keys = await ev(`localStorage.getItem('${KEYS}')`);
+  const KEYS = "sb-open-model-keys-v2", keys = await ev(`localStorage.getItem('${KEYS}')`);
   await ev(`(localStorage.removeItem('${KEYS}'), true)`);
   await say("List four colors", `!!document.querySelector('#log .turn button.retry')`);
   await ev(`(localStorage.setItem('${KEYS}', ${JSON.stringify(keys)}), true)`);

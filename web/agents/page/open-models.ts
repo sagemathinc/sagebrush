@@ -12,6 +12,7 @@ import { leftOut, openedAgain } from "../om/folder";
 import { labelOf, normalizeSaved, type OMThread, type OpenModel } from "../om/label";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
+import { watchModelKeys } from "./model-keys";
 import { renderHeader } from "./header";
 import { renderAll } from "./render";
 import { current, interrupt, isRunning, save, session, state } from "./session";
@@ -186,4 +187,5 @@ if (uiNext()) {
     opened: openFiles,
   });
   hooks.headerRender.push(drawForChat);
+  watchModelKeys(() => drawForChat(current()));
 }

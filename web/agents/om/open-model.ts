@@ -13,8 +13,8 @@
 // What is kept where:
 //   - the chat's choice (provider, model id, endpoint URL, label, settings): on the chat (its record in this browser),
 //     as `openModel`; never a key;
-//   - keys: the PERSON's, entered in the page, kept only in this browser (localStorage, OM_KEYS, or this tab's memory
-//     if they say not to remember it), sent only to the endpoint they're for, in its Authorization header; never in a
+//   - keys: the PERSON's, entered in the page, kept only in this browser (localStorage, or this tab's memory if they say
+//     not to remember it) and for their account alone (kept-for.ts), sent only to the endpoint they're for, in its Authorization header; never in a
 //     chat, never logged, never to a host.
 import type { RawModel } from "./model-rank";
 import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, type Caps, type KeyInfo } from "./core-backends";
@@ -43,6 +43,8 @@ import { messageKey } from "../../workspace/agent-chat/preface";
 import { UseSum, usageEvent } from "../../workspace/agent-chat/meters.mjs";
 import type { ModelUse } from "../../workspace/agent-chat/usage";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
+import { everyKey, keepKey, theirKey, typedBefore } from "./kept-for";
+import { whoseNow } from "../../workspace/signed-in";
 import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, tick, type Section } from "./settings";
 
 /** The step cap: a chat that never chose one gets DEFAULT_STEPS (50 since Dec 20; was 12: a chat that chose 12 or 40
@@ -81,11 +83,8 @@ export function authorFor(m: Pick<OpenModel, "name" | "model">, person: string |
 }
 
 // ---- keys: the person's, in this browser only
-const OM_KEYS = "sb-open-model-keys-v1";
-const memKeys = new Map<string, string>();
 /** A key's slot: "openrouter", or an endpoint's base URL (its origin and path, no query). */
 export const keySlot = (m: Pick<OpenModel, "provider" | "base">) => (m.provider === "openrouter" ? "openrouter" : (() => { try { const u = new URL(m.base ?? ""); return u.origin + u.pathname.replace(/\/+$/, ""); } catch { return String(m.base ?? ""); } })());
-function storedKeys(): Record<string, string> { try { const v = JSON.parse(localStorage.getItem(OM_KEYS) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } }
 /** The shortest key kept or sent: anything shorter isn't a key (and every key kept is then long enough to be found in
  *  a provider's words and scrubbed). The one exception: a server on this computer (Ollama, LM Studio, llama.cpp) often
  *  takes a placeholder ("ollama", "local"): a shorter key is taken for an endpoint at localhost, 127.0.0.1 or ::1, kept
@@ -96,29 +95,27 @@ export const NOT_A_KEY = `That's not a key: a key is at least ${KEY_MIN} charact
 export const loopbackSlot = (slot: string) => { if (slot === "openrouter") return false; try { return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(slot).hostname); } catch { return false; } };
 /** Whether `key` may be kept and sent for `slot`: KEY_MIN characters or more, or (an endpoint on this computer) any. */
 export const keyAllowed = (slot: string, key: string) => key.trim().length >= KEY_MIN || (!!key.trim() && loopbackSlot(slot));
+/** The key whoever is signed in here now keeps for a slot, or "" (kept-for.ts: never another account's). */
 export function keyFor(slot: string): string {
-  const m = memKeys.get(slot);
-  if (m !== undefined) return keyAllowed(slot, m) ? m : "";
-  const k = storedKeys()[slot];
-  return typeof k === "string" && k.trim().length >= KEY_MIN ? k : "";
+  const k = theirKey(slot);
+  return k && (k.stored ? k.key.trim().length >= KEY_MIN : keyAllowed(slot, k.key)) ? k.key : "";
+}
+/** …for one turn of theirs: whoever is here changes meanwhile, and no other key goes with it, nor another request. */
+export function keyForTurn(slot: string): () => string {
+  const of = whoseNow();
+  return () => { if (whoseNow() !== of) throw new Error("Who is signed in here has changed, so this turn was stopped."); return keyFor(slot); };
 }
 /** Keep a key: in this browser's storage (`remember`), else in this tab's memory only. An empty key forgets it; one
  *  not allowed for the slot (keyAllowed) is refused (false), and what was kept stays; a short one allowed (an endpoint
- *  on this computer) is kept for this tab only. */
+ *  on this computer) is kept for this tab only. Refused too while it isn't known who is signed in. */
 export function setKey(slot: string, key: string, remember: boolean): boolean {
   key = key.trim();
   if (key && !keyAllowed(slot, key)) return false;
-  if (key.length < KEY_MIN) remember = false;
-  const all = storedKeys();
-  memKeys.delete(slot); delete all[slot];
-  if (key && remember) all[slot] = key;
-  else if (key) memKeys.set(slot, key);
-  try { if (Object.keys(all).length) localStorage.setItem(OM_KEYS, JSON.stringify(all)); else localStorage.removeItem(OM_KEYS); } catch { if (key) memKeys.set(slot, key); }
-  return true;
+  return keepKey(slot, key, remember && key.length >= KEY_MIN);
 }
-export const keyRemembered = (slot: string) => !!storedKeys()[slot];
-/** Every key this browser keeps (in its storage, or this tab's memory): what a provider's words are scrubbed of. */
-export const allKeys = (): string[] => [...Object.values(storedKeys()).filter((k): k is string => typeof k === "string"), ...memKeys.values()]; // (any length: a short one planted in storage too)
+export const keyRemembered = (slot: string) => !!theirKey(slot)?.stored;
+/** Every key this browser keeps (in its storage, or this tab's memory), whoever's: what a provider's words are scrubbed of. */
+export const allKeys = everyKey;
 /** A key forgotten in this browser (kept or for this tab). */
 export function forgetKey(slot: string) { setKey(slot, "", false); }
 
@@ -251,7 +248,7 @@ export function piSpecOf(m: OpenModel): PiSpec {
   const base = m.provider === "openrouter" ? openRouterBase() : endpointBase(String(m.base ?? ""));
   if (!base) throw new Error("This chat's endpoint URL isn't allowed (https, or http only to this computer or a private address): choose its model again.");
   const slot = keySlot(m);
-  return piOpenAI({ base, key: () => keyFor(slot), model: m.model, caps: m.caps ?? DEFAULT_CAPS, name: m.name, label: labelOf(m), context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: m.allowCollection, zdr: m.zdr }), web: () => webOn(m) } : {}) });
+  return piOpenAI({ base, key: keyForTurn(slot), model: m.model, caps: m.caps ?? DEFAULT_CAPS, name: m.name, label: labelOf(m), context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: m.allowCollection, zdr: m.zdr }), web: () => webOn(m) } : {}) });
 }
 /** The model's own transcript kept with a chat, when it's of this model since the last "Context cleared" and not empty
  *  (a trimmed-away one: the chat's plain history is given instead, so the model is never left with nothing), and it holds
@@ -366,7 +363,8 @@ export function openModels(d: OMDeps) {
     void (async () => {
       if (!m || !t) return finish("error", { code: "no_agent", message: "This chat has no open model: choose one (the agent's name in the header)." });
       emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128) });
-      if (m.provider === "openrouter" && !keyFor(keySlot(m))) return finish("error", { code: "no_key", message: "OpenRouter needs your key: choose the model again (its name in the header) and enter it. It stays in this browser." });
+      if (m.provider === "openrouter" && whoseNow() === null) return finish("error", { code: "no_key", message: "It isn't known yet who is signed in here, so no key is used. Check your connection, then send it again." });
+      if (m.provider === "openrouter" && !keyFor(keySlot(m))) return finish("error", { code: "no_key", message: `OpenRouter needs your key: choose the model again (its name in the header) and ${typedBefore().includes("openrouter") ? "use the one typed before you signed in, or another" : "enter it"}. It stays in this browser.` });
       let mid = 0;
       const tidy = (x: string) => tidyReply(x, isAddress((d.files?.locations ?? allLocations)()));
       const say = (text: string) => { const id = `m${++mid}`; emit({ type: "message_revised", message: id, revision: 1 }); emit({ type: "text_delta", message: id, revision: 1, text: tidy(text) }); };

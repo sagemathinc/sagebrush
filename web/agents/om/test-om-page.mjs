@@ -259,7 +259,7 @@ try {
     set(model, 'm1');
     document.querySelector('.om-dlg .om-use').click();
     await p;
-    return { shown, filled, shownAfter, after, keys: JSON.parse(localStorage.getItem('sb-open-model-keys-v1') ?? '{}') };
+    return { shown, filled, shownAfter, after, keys: JSON.parse(localStorage.getItem('sb-open-model-keys-v2') ?? '{}')[''] ?? {} };
   })()`);
   ok("OM-key-carry", carried.shown && carried.filled === "" && !carried.shownAfter && carried.after === "" && !Object.values(carried.keys).filter((k) => k === "sk-A-SAVED").slice(1).length && !carried.keys["https://other.example.net/v1"], "an endpoint's kept key shown as kept (never put in the field) for its URL only, and never saved for another", carried);
 
@@ -302,6 +302,34 @@ try {
   ok("OM-stop-loading", held > 0 && waited && await until(`document.querySelector('#stop').hidden && /Interrupted/.test(document.getElementById('log').innerText)`, 2000).catch(notYet), "Stop before the open models' code has come: the turn ends at once", [held, waited, (await logText()).slice(-300)]);
   await send("Fetch.disable");
   await send("Network.setCacheDisabled", { cacheDisabled: false });
+
+  // ---- a key typed signed out, then somebody signs in: asked once whether their account uses it; and it's theirs alone then
+  {
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const f = window.fetch.bind(window); window.fetch = (u, ...a) => { const id = String(u?.url ?? u).endsWith("/api/share/me") ? localStorage.getItem("test-me") : null; return id === null ? f(u, ...a) : Promise.resolve(id ? new Response(JSON.stringify({ account_id: id, name: id, email: id + "@example.com" }), { headers: { "content-type": "application/json" } }) : new Response("", { status: 401 })); }; }` });
+  const mark = async (id) => { await ev(`(localStorage.setItem('test-me', ${JSON.stringify(id)}), true)`); await open("&ui=next", null); await sleep(1500); };
+  const press = async (sel) => { const [x, y] = await ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
+  const ASKS = `!!document.querySelector('dialog.sb-mkeys[open]')`, paid = () => seen.filter((s) => s.method === "POST" && s.auth.includes(KEY)).length;
+  const row = async () => { await ev(`(window.p1 = import('/agents/open-models.js').then((c) => { c.pickOpenModel(null); }), true)`); await until(`!!document.querySelector('.om-dlg .om-key-block')`); const r = await ev(`(() => { const on = (s) => { const e = document.querySelector('.om-dlg ' + s); return !!e && e.getClientRects().length > 0; }; return [on('.om-key-saved'), on('.om-key-before'), on('.om-key-held'), on('.om-key')]; })()`); return r.join(); };
+  await open("&ui=next", `localStorage.setItem('test-me', ''); ${SETUP}`);
+  await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-use').click(), true)`);
+  await until(`!!document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]')`);
+  await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`); await until(`!document.querySelector('.om-dlg .om-use').disabled`);
+  await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`); await until(`!document.querySelector('.om-dlg') && !!document.querySelector('#agent-opts .om-line')`);
+  await say("signed out", `/hello: signed out/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const n0 = paid();
+  await mark("ada"); await until(ASKS);
+  const words = await ev(`document.querySelector('dialog.sb-mkeys').innerText`);
+  await press("dialog.sb-mkeys .sb-no"); await until(`!(${ASKS})`);
+  await say("not yet", `document.querySelector('#stop').hidden && /needs your key/.test(document.getElementById('log').innerText)`);
+  const none = paid() - n0; await mark("ada"); await sleep(1500);
+  ok("OM-key-asked", /A key for OpenRouter was typed in this browser before you signed in/.test(words) && n0 > 0 && none === 0 && !(await ev(ASKS)), "a key typed signed out, and somebody signs in: asked whether their account uses it; not now: it isn't used, and they aren't asked again", { words, n0, none });
+  const r1 = await row(); await press(".om-dlg .om-key-take"); await until(`document.querySelector('.om-dlg .om-key-saved').getClientRects().length > 0`); await ev(`(document.querySelector('.om-dlg .om-cancel')?.click(), true)`); await mark("ada");
+  await say("it is mine", `/hello: it is mine/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  ok("OM-key-taken", r1 === "false,true,false,true" && paid() > n0, "…the key's row in the picker offers it: taken, it's used", r1);
+  const n1 = paid(), rows = [];
+  for (const who of ["", "ben"]) { await mark(who); await sleep(1500); rows.push(await ev(ASKS), await row()); await mark(who); await say(`from ${who || "nobody"}`, `document.querySelector('#stop').hidden && /from ${who || "nobody"}[^]*needs your key/.test(document.getElementById('log').innerText)`); }
+  ok("OM-key-theirs", rows.join() === "false,false,false,false,true,false,false,false,false,true" && paid() === n1, "…and for nobody else: signed out, or another account in, it's neither shown, offered nor sent", { rows, sent: paid() - n1 });
+  }
 
   // ---- the classic UI (the default): none of it, and nothing asked of the endpoint
   const before3 = seen.length;

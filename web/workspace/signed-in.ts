@@ -32,6 +32,8 @@ const ASKED_KEY = "sagebrush-signed-in-asked";
 export const DOUBT_KEY = "sagebrush-signed-in-doubt";
 /** said in the tab in which that begins or ends (the others have the storage's event) */
 export const DOUBT_EVENT = "sagebrush:signed-in-doubt";
+/** said in the tab that had an answer, also one that changes nothing */
+const ANSWERED_EVENT = "sagebrush:signed-in-answered";
 /** COUNT_KEY, "<n> <account> <m>": the account signed in here last, and a number that grows whenever another one than the last comes in (the
  *  same one, signed out and in again, changes nothing). 1: the first ever; from then on the time, or one more than it was: a
  *  tab whose view of this is behind never puts back a number that has been. `m`: the number before. */
@@ -161,6 +163,7 @@ export async function setSignedInHere(account: string | null, asked = Date.now()
   const d = doubt();
   if (get(DOUBT_KEY) !== null && (!d || asked >= d.asked || d.asked > now)) setDoubt(null);
   answered(asked);
+  if (typeof dispatchEvent === "function") dispatchEvent(new Event(ANSWERED_EVENT));
 }
 type Doubt = { id: string; asked: number };
 function doubt(): Doubt | null {
@@ -259,6 +262,26 @@ export const recentOnly = (): boolean => get(RECENT_KEY) !== null;
 /** Whose a file made on this page at this moment is, if this browser's files are `bound`'s: that account's, when it is the
  *  one signed in here, as this page has read it and no page waits for an answer; else null (not known by this). */
 export const makerHere = (bound: string | null): string | null => (bound && readHere === bound && signedInHere() === bound && unreadSince() === Infinity ? bound : null);
+/** The accounts that were ever signed in here, as far as this browser knows (one that can't be told from others counts as two). */
+export function everHere(): string[] {
+  const l = turns().flatMap((t) => (t.who === MIXED ? [MIXED, ""] : t.who || [])), last = accountsSeen().who;
+  return [...new Set(last ? [...l, last] : l)];
+}
+/** Whose what is kept here now is: the account that is signed in (its hash), or "" where nobody is. null: that isn't known
+ *  now, and nothing of any account is shown or used: the site has named another one and hasn't confirmed it, or no page here
+ *  has had its answer since this one was loaded. (Where no account was ever in, it's nobody's.) */
+export function whoseNow(): string | null {
+  if (!everHere().length) return "";
+  return get(DOUBT_KEY) === null && lastAsked() >= Math.floor(performance.timeOrigin) ? signedInHere() : null;
+}
+/** `f` is called when that changes, in this tab or another. */
+export function onWhose(f: () => void): void {
+  if (typeof addEventListener !== "function") return;
+  let was = whoseNow();
+  const look = () => { const now = whoseNow(); if (now !== was) { was = now; f(); } };
+  for (const e of [SIGNED_IN_EVENT, DOUBT_EVENT, ANSWERED_EVENT]) addEventListener(e, look);
+  addEventListener("storage", (e) => { if (e.key === null || e.key === SIGNED_IN_KEY || e.key === DOUBT_KEY || e.key === ASKED_KEY) look(); });
+}
 /** Whether files bound to `account` are closed here now: another account is signed in, or nobody (not known: no). */
 export const lockedFor = (account: string): boolean => { const who = signedInHere(); return who !== null && who !== account; };
 /** Whether this browser's workspace is closed here now. */
