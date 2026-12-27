@@ -120,9 +120,9 @@ try {
 
   // ---- which text goes where
   const T = `the text`, fresh = async (p, words = "The first.") => { const f = `t${++n}.tex`; await write(p, f, tex(words)); return f; };
-  /** the place takes no write from page P, or takes it and never answers */
+  /** the place takes no write from page P; or takes it and never answers; or has it on its way for good ("hangs") */
   const stop = (P, p, how) => P.ev(`(() => {
-    const on = (o, name) => { const was = o[name].bind(o); o[name] = (...a) => ${how === "refuses" ? `Promise.reject(new Error("not now"))` : `(void was(...a).catch(() => {}), new Promise(() => {}))`}; };
+    const on = (o, name) => { const was = o[name].bind(o); o[name] = (...a) => ${how === "refuses" ? `Promise.reject(new Error("not now"))` : how === "hangs" ? "new Promise(() => {})" : `(void was(...a).catch(() => {}), new Promise(() => {}))`}; };
     ${p === PLACES.page ? `on(window.__pageFiles?.w ?? window.__sbTexWs, "write")` : `on(globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${J(p.place)}), "writeIfUnchanged")`};
     return true;
   })()`);
@@ -186,7 +186,7 @@ try {
       // (that write lands only after the next page has read the file and put the text back)
       const f = await fresh(p);
       let P = await B.tab();
-      await open(P, p, f, "first", () => stop(P, p, "refuses")); await P.send("Page.bringToFront"); await caret(P, p, "first"); await keys(P, "abcd"); await sleep(1200); await keys(P, "ef");
+      await open(P, p, f, "first", () => stop(P, p, "hangs")); await P.send("Page.bringToFront"); await caret(P, p, "first"); await keys(P, "abcd"); await sleep(1200); await keys(P, "ef");
       P = await close(P);
       await open(P, p, f, "firstabcdef", () => stop(P, p, "refuses"));
       await write(p, f, tex("The firstabcd.")); await sleep(1500);
