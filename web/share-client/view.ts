@@ -271,8 +271,10 @@ async function main() {
   let wsP: Promise<Workspace | null> | null = null;
   // (why nothing is saved from this page any more: another account, or nobody, is signed in here since)
   let gone = "";
+  // (why the reader's files aren't open here now, while they may be again later: signed out)
+  let shut = "";
   const files = { flush: async () => { nb?.flush(); await nb?.saved(); }, unsaved: () => (store?.unsaved ? 1 : 0), close: (why: string) => { gone = why; } };
-  const workspace = async () => { if (gone) throw new Error(gone); return (wsP ??= (import(new URL("/sagebrush-share-copy.js", location.href).href) as Promise<typeof import("./copy")>).then((m) => m.openWorkspace(files)).catch(() => { wsP = null; return null; })); };
+  const workspace = async () => { if (gone) throw new Error(gone); return (wsP ??= (import(new URL("/sagebrush-share-copy.js", location.href).href) as Promise<typeof import("./copy")>).then((m) => m.openWorkspace(files)).then((ws) => { shut = ""; return ws; }, (e) => { wsP = null; shut = String(e?.message ?? e); return null; })); };
   const keyOf = (f: File) => `${c.id}:${f.path}`;
   const fetchChecked = async (f: File) => {
     const resp = await fetch(fileUrl(f));
@@ -303,9 +305,9 @@ async function main() {
   }
   // (the copy: the notebook at <folder>/<its path>, and every data file of the collection beside it, unless the reader
   // already has one there (theirs is kept); made once, on the first edit)
-  async function makeCopy(f: File, doc: any): Promise<{ ws: Workspace; at: string; rev: number } | null> {
+  async function makeCopy(f: File, doc: any): Promise<{ ws: Workspace; at: string; rev: number }> {
     const ws = await workspace();
-    if (!ws) return null;
+    if (!ws) throw Object.assign(new Error(shut), { code: "shut" });
     const folder = gh ? `/GitHub/${gh.listing.owner}/${gh.listing.repo}` : folderOf(c.manifest.title), at = `${folder}/${f.path}`.replace(/\.(py|sage)$/i, ".ipynb");
     const mk = async (dir: string) => { if (!(await ws.stat(dir))) await ws.mkdir(dir); };
     const dirs = (q: string) => q.split("/").slice(1, -1).map((_, i, a) => "/" + a.slice(0, i + 1).join("/"));
@@ -371,14 +373,17 @@ async function main() {
     // (the book's text of every cell: a copy is made by an edit to it, not by a run, which only changes outputs)
     private text: string;
     constructor(doc: any, private f: File, copy: { ws: Workspace; at: string; rev: number } | null, private keep: boolean) { super(doc); this.copy = copy; this.text = textOf(doc); }
+    /** the reader's copy, made once; tried again at the next change where their files weren't open */
+    make(doc: any): Promise<unknown> {
+      return (this.making ??= makeCopy(this.f, doc).then((c) => { this.copy = c; yours(this.f, c.at); }, (e) => { if (e?.code === "shut") this.making = null; throw e; }));
+    }
     async save(doc: any) {
       const out = await super.save(doc);
       if (!this.keep || (out as any).conflict) return out;
       if (!this.copy && textOf(doc) === this.text) return out;
       try {
         if (!this.copy) {
-          this.making ??= makeCopy(this.f, doc).then((c) => { this.copy = c; if (c) yours(this.f, c.at); });
-          await this.making;
+          await this.make(doc);
         } else {
           const { rev: _r, id: _i, ...rest } = doc;
           this.copy.rev = (await this.copy.ws.write(this.copy.at, rest, { base: this.copy.rev })).rev;
@@ -450,15 +455,16 @@ async function main() {
     leaveTalk();
     $("#status").textContent = `opening ${f.path}…`;
     let doc, copy: { ws: Workspace; at: string; rev: number } | null = null;
-    let at: string | null = copies()[keyOf(f)] ?? null;
+    let at: string | null = copies()[keyOf(f)] ?? null, hidden = "";
     try {
       // (a GitHub notebook's copy: the one its identity names, if it is still there, out of Trash, and still this file's)
-      if (gh && at) { const ws = await workspace(); at = ws ? await ghCopyAt(ws, f) : null; }
+      if (gh && at) { const ws = await workspace(); if (ws) at = await ghCopyAt(ws, f); }
       if (at && which === "auto") {
         const ws = await workspace();
         const r = ws && (await ws.read(at).catch(() => null));
         if (r && r.content && Array.isArray(r.content.cells)) { doc = r.content; copy = { ws: ws!, at, rev: r.rev }; }
-        else remember(keyOf(f), null); // (the copy is gone: deleted, or another browser)
+        else if (ws) remember(keyOf(f), null); // (the copy is gone: deleted, or another browser)
+        else hidden = shut; // (it's there, once the reader is signed in again)
       }
       doc ??= fromFile(f.path, new TextDecoder().decode(await fetchChecked(f)));
     } catch (e) {
@@ -494,8 +500,8 @@ async function main() {
     $("#nbbar").hidden = false;
     $("#nbname").textContent = f.path;
     if (copy) yours(f, copy.at); else original(f, which === "original" ? copies()[keyOf(f)] ?? null : null);
-    firstMakes = !copy && !(which === "original" && copies()[keyOf(f)]);
-    $("#status").textContent = copy ? "Your copy, as you left it. Run all runs it in your browser." : `Nothing has run yet: the outputs are ${W.asShared}. Run all runs this notebook in your browser.${firstMakes ? FIRST_MAKES : ""}`;
+    firstMakes = !copy && !hidden && !(which === "original" && copies()[keyOf(f)]);
+    $("#status").textContent = hidden ? `You have a copy of this notebook, which can't be shown now: ${hidden}.` : copy ? "Your copy, as you left it. Run all runs it in your browser." : `Nothing has run yet: the outputs are ${W.asShared}. Run all runs this notebook in your browser.${firstMakes ? FIRST_MAKES : ""}`;
     mark(f);
     if (reveal) bringIn("#nbbar", "#nbname");
   }
@@ -674,8 +680,7 @@ async function main() {
       if (!ws) { $("#status").textContent = "This browser can't keep files, so it can't hold a copy."; return; }
       let at = copies()[keyOf(f)] ?? null;
       if (!at || !(await ws.stat(at))) {
-        s.making ??= makeCopy(f, nb.snapshot()).then((c) => { s.copy = c; if (c) yours(f, c.at); });
-        await s.making;
+        await s.make(nb.snapshot());
         at = s.copy?.at ?? null;
       }
       const e = at ? await ws.stat(at) : null;

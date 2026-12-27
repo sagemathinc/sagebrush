@@ -161,7 +161,7 @@ try {
       const b = new TextEncoder().encode(${J(J(nbDoc("print('the book')")))}), sha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
       await fetch("/api/share/blob/" + sha256, { method: "PUT", body: b });
       const attempt = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
-      const r = await fetch("/api/share/first-upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Book", license: "MIT", files: ["ch1", "ch2", "ch3"].map((n) => ({ path: n + ".ipynb", sha256, size: b.length })), attempt }) });
+      const r = await fetch("/api/share/first-upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Book", license: "MIT", files: ["ch1", "ch2", "ch3", "ch4", "ch5"].map((n) => ({ path: n + ".ipynb", sha256, size: b.length })), attempt }) });
       return new URL((await r.json()).url, location.href).pathname; })()`);
     const TA = `document.querySelector("#nb .cell textarea")`, LINE = `(document.querySelector("#copyline").hidden ? "" : document.querySelector("#copyline").textContent)`;
     const shared = async (n) => {
@@ -188,6 +188,40 @@ try {
       const write = (t) => async () => { await P.ev(`(${TA}.focus(), ${TA}.setSelectionRange(1e6, 1e6), true)`); await type(P, t); };
       await staying(label, P, who, { typing: write(", typed here"), text: () => P.ev(`${TA}.value`), more: write(" and more"), kept: () => bytes(`/Book/${n}.ipynb`) });
       await shut(P);
+    }
+    // (signed out with everything saved, and the same reader in again: their copy is found, and what they type meanwhile isn't lost)
+    const STATUS = `document.querySelector("#status").textContent`, end = async (P, t) => { await P.send("Page.bringToFront"); await P.ev(`(${TA}.focus(), ${TA}.setSelectionRange(1e6, 1e6), true)`); await type(P, t); };
+    const outAndIn = async (n, meanwhile) => {
+      const P = await shared(n);
+      await P.ev("(window.__same = true)");
+      await as(null);
+      await P.until(`!window.__same && ${TA} && /which can't be shown now/.test(${STATUS})`, 20000).catch(() => {});
+      const says = await P.ev(STATUS);
+      await meanwhile?.(P);
+      await as(A);
+      return { P, says };
+    };
+    {
+      const { P, says } = await outAndIn("ch4");
+      ok(/You have a copy of this notebook, which can't be shown now: .*sign in as that account/.test(says), "a shared collection with a reader's copy, signed out: it says that there is one, and how to see it", says);
+      await go(P, `${link}?f=ch4.ipynb`, TA);
+      await quiet(P.until(`/# mine/.test(${TA}?.value)`, 10000));
+      const code = await P.ev(`${TA}.value`);
+      ok(/# mine/.test(code) && /# mine/.test(await bytes("/Book/ch4.ipynb")), "…the same reader in again, the link opened again: their copy", code);
+      await P.send("Page.close").catch(() => {});
+    }
+    {
+      let said = "";
+      const { P } = await outAndIn("ch5", async (P) => { await end(P, "  # out"); await quiet(P.until(`/couldn't be saved/.test(${STATUS})`, 15000)); said = await P.ev(STATUS); });
+      ok(/couldn't be saved: .*sign in as that account/.test(said), "…typed in while signed out: it says that it isn't saved, and why", said);
+      await end(P, " and in");
+      await quiet(P.until(`/This is your copy/.test(${LINE})`, 15000));
+      await sleep(1000);
+      const all = await S.ev(`${W}.list("/Book").then((es) => es.map((e) => e.path).filter((p) => /ch5/.test(p)))`), text = await Promise.all(all.map(bytes));
+      ok(text.some((t) => /# out and in/.test(t)) && /# mine/.test(await bytes("/Book/ch5.ipynb")), "…the same reader in again and typing on: all of it is in a copy, and the one from before is as it was", { all, text });
+      await go(P, `${link}?f=ch5.ipynb`, TA);
+      ok(await quiet(P.until(`/# out and in/.test(${TA}?.value)`, 10000)), "…and there after the page is loaded again", await P.ev(`${TA}.value`));
+      await P.send("Page.close").catch(() => {});
     }
   }
 
