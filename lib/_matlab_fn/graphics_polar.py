@@ -1491,8 +1491,8 @@ def _angle_counts(data, edges, limits=None):
         a = a[(a >= limits[0]) & (a <= limits[1])]
     there = (a >= e[0]) & (a <= e[-1])
     # (at an edge up to the rounding of both: 11*2*pi/36 is at the edge linspace(0, 2*pi, 37) has for it, as a turn later)
-    # (edges are computed from the ends, so their rounding is that of the largest; 0 is exact)
-    x, near = a[there], np.where(e == 0, 0.0, np.spacing(np.abs(e).max()))
+    # (edges are computed from the ends, so their rounding is that of the largest, twice; 0 is exact)
+    x, near = a[there], np.where(e == 0, 0.0, 2 * np.spacing(np.abs(e).max()))
     k = np.searchsorted(e, x, side="right")
     up = np.minimum(k, n)
     # (but an angle just below the full circle's end is not at it)
@@ -1513,7 +1513,7 @@ def _angle_counts(data, edges, limits=None):
         x, h = r[turns == t], half[turns == t]
         at, off = _moved(e, t)
         # (the edges' own rounding too, but for the end of the full circle, which is exact)
-        slack = near + off + np.where(e == 0, 0.0, np.spacing(np.abs(e)))
+        slack = near + off
         if full:
             slack[-1] = 0.0
         k = np.searchsorted(at, x, side="right")
