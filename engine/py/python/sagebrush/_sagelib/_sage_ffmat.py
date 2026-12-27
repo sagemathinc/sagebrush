@@ -214,8 +214,6 @@ def _never_meets(P, B):
 
 
 _NOT_GIVEN = object()
-# the names that det(algorithm=) has in Sage for one ring or another
-_DET_ALGORITHMS = (None, "default", "flint", "linbox", "padic", "pari", "ntl", "generic", "hessenberg", "df")
 
 
 def _own_poly(f):
@@ -3769,8 +3767,8 @@ class FFMatrix:
         return [self._rows[i][i] for i in range(min(len(self._rows), self._ncols))]
 
     def det(self, algorithm=_NOT_GIVEN):
-        """The determinant. The algorithm, one of Sage's names, changes
-        nothing; over RDF, CDF and GF(2^k) there is none, as in Sage.
+        """The determinant. The algorithm changes nothing. As in Sage only
+        ZZ/nZ checks its name, and there is none over RDF, CDF and GF(2^k).
 
         EXAMPLES::
 
@@ -3781,9 +3779,9 @@ class FFMatrix:
         """
         if algorithm is not _NOT_GIVEN:
             K = self._base
-            if algorithm not in _DET_ALGORITHMS or type(K).__name__ in ("RealDoubleField_", "ComplexDoubleField_") or K.characteristic() == 2 and _field(K):
+            if type(K).__name__ in ("RealDoubleField_", "ComplexDoubleField_") or K.characteristic() == 2 and _field(K):
                 raise TypeError("det() got an unexpected keyword argument: algorithm=%r" % (algorithm,))
-            if algorithm not in (None, "flint", "linbox") and isinstance(K, _ff.IntegerModRing_):
+            if algorithm not in (None, "flint", "linbox", "charpoly") and isinstance(K, _ff.IntegerModRing_):
                 raise ValueError("no algorithm '%s'" % (algorithm,))
         if _mpfr_field(self._base):
             import _sage_realmat
@@ -4256,7 +4254,7 @@ class FFMatrix:
         """
         K = self._base
         mod_n = isinstance(K, _ff.IntegerModRing_)
-        if not (algorithm in (None, "df") or algorithm == "hessenberg" and (_field(K) or not mod_n)
+        if not (algorithm in (None, "df") or algorithm == "hessenberg" and (not mod_n or _sa().is_prime_power(K.characteristic()))
                 or algorithm in ("flint", "linbox", "crt") and mod_n and K.characteristic() != 2):
             raise ValueError("no algorithm '%s'" % (algorithm,))
         if not self.is_square():

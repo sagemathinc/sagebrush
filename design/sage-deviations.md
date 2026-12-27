@@ -1586,6 +1586,20 @@ Pinned by `sage-tests/test_nf_edges`, `test_nf_review2`, `test_nf_scalars`, `tes
 fixed precision when that is its correct rounding; a rational number is compared with the exact value, so
 `AA(1/10) == RDF('0.1')` is False (True in Sage). Pinned by `sage-tests/test_b104_p1` and `test_b104_exact`.
 
+## gcd and resultant over inexact fields
+
+The coefficients of a polynomial over `RR`, `CC`, `RDF`, `CDF`, `RealField(n)` or `ComplexField(n)` are rational numbers, or Gaussian rationals. `gcd`, `xgcd`, `lcm`, `resultant`, `discriminant`, `is_squarefree`,
+`radical`, `squarefree_decomposition` and `valuation(p)` are computed exactly with these numbers, and only the result is rounded. Sage rounds on the way.
+
+| Input, `x = RR['x'].gen()` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `((x-1)^2*(x-2)).discriminant()`, `((x-1)^2*(x-2)).resultant(x-1)` | `2.81892564846231e-18`, `1.08420217248550e-19` | `0.000000000000000` twice |
+| `f = 3*(x-1)^2*(x+2)^3; f.is_squarefree(), f.squarefree_decomposition()` | `True`, and `f` itself | `False`, `(3) * (x-1)^2 * (x+2)^3` |
+| `((x-1)^2*(x-2)).gcd(x^3-x)` | `1.00000000000000` | `x - 1.00000000000000` |
+| a coefficient that is infinite or NaN | `NaN`, `0` or `-infinity` | `ValueError` |
+
+Pinned by `sage-tests/test_inexact_poly_gcd_dev.sage`; the answers that agree by `sage-tests/test_inexact_poly_gcd.sage`.
+
 ## Bounds of variables in linear programs
 
 A bound given to `set_min` or `set_max` is a real number or None, and is checked when it is set.

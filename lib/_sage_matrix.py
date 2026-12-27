@@ -3294,9 +3294,13 @@ class Matrix:
             algorithm = kwds.pop("algorithm", "pari")
             if kwds:
                 raise TypeError("determinant() got an unexpected keyword argument '%s'" % next(iter(kwds)))
-            names = ("default", "padic", "ntl") if self._base is _sa().ZZ else (None, "generic")
-            if algorithm not in ("pari", "flint") + names:
-                raise TypeError("determinant() has no algorithm %r over %s" % (algorithm, self._base))
+            if self._base is _sa().ZZ:
+                if algorithm == "linbox":
+                    raise RuntimeError("det(algorithm='linbox') has no proof and is not available")
+                if algorithm not in ("default", "flint", "ntl", "padic", "pari"):
+                    raise TypeError("no algorithm '%s'" % (algorithm,))
+            elif self._base is _sa().QQ and algorithm not in (None, "flint", "generic", "pari"):
+                raise ValueError("no algorithm '%s'" % (algorithm,))
         if not self.is_square():
             raise ValueError("self must be a square matrix")
         if self._base is _sa().SR:
