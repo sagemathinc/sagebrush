@@ -7,6 +7,7 @@ import type { Released } from "./files";
 import { fileOpened } from "./hooks";
 import { FILES, fileMode, goHome, paneOf, saveHome } from "./home";
 import { goesOn, hostKey, renderArtifacts } from "./pane";
+import { openedPane, paneShut } from "./pane-shut";
 import { save, session } from "./session";
 import { delegateUi, hosts, openArtifact, setHeadKey, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
@@ -75,7 +76,9 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
   keep(thread);
   // (once it's among the tabs, where what follows the person's opens looks it up)
   if (!how.agent) fileOpened(thread, a.id);
-  if (paneOf() !== thread) return;
+  // (an agent's: never a panel the person closed. The header's count has it)
+  if (how.agent && paneShut(thread.id)) { if (paneOf() === thread) renderArtifacts(); return; }
+  if (paneOf() !== thread) { if (!how.agent) openedPane(thread.id); return; }
   setOpenArtifact(a.id);
   setHeadKey("");
   renderArtifacts();

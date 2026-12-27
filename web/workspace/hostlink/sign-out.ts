@@ -71,6 +71,8 @@ export const BOARD_SEEN = "sb-board-seen-v1";
 export const READ_PLACES = "sb-read-places-v1";
 /** What the person has read of the hosts' chats, and the view each is in, by chat (agents/page/host-reads.ts). */
 export const HOST_READS = "sb-host-reads-v1";
+/** The chats, this browser's too, whose panel the person closed (agents/page/pane-shut.ts). */
+export const PANE_SHUT = "sb-pane-shut-v1";
 /** The terminals of this tab's own on the computers, in the tab's storage: a list of {host, id, name, what}
  *  (agents/page/host-term.ts). */
 export const HOST_TERMS = "sb-host-terms-v1";
@@ -173,7 +175,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   for (const k of [HOST_CHAT_PINS, HOST_READS]) edit(k, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
   edit(READ_PLACES, (v) => (Array.isArray(v) ? v.filter((x) => typeof x?.[0] === "string" && !(ids.has(x[0]) || chat(x[0]) || (host === undefined && (isNewHostChat(x[0]) || isHostChat(x[0]))))) : []), () => sessionStorage);
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
-  edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
+  for (const k of [DRAFTS_KEY, PANE_SHUT]) edit(k, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
   edit(HOST_ANSWERS, (v) => without(v, (k) => host === undefined || ids.has(k.split("/")[0]) || chat(k.split("/")[0])));
   if (host !== undefined) edit(HOST_EARLY, (v) => (Array.isArray(v) ? v.filter((x) => !ids.has(x?.chat) && !chat(x?.chat)) : []));
   edit(HOST_SENT, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []));

@@ -20,6 +20,7 @@ import { HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/host
 import { atHost, oldForm } from "./location-file";
 import { uiNext } from "./ui-flag";
 import { current, save, session } from "./session";
+import { openedPane, paneShut, shutPane } from "./pane-shut";
 import { moveTab, pinOnUse, pinTab, type TabArt } from "./tabs";
 import { noteStale } from "./page-version";
 import { sidebarPressed } from "./sidebar";
@@ -287,6 +288,7 @@ export async function saveDownload(f: DownloadFile | null) {
 async function closePaneOf(threadId: string) {
   if (paneOf().id !== threadId) return;
   if (!(await releaseHosts(threadId, true)) || paneOf().id !== threadId) return;
+  if (threadId !== FILES.id) shutPane(threadId);
   setOpenArtifact(null);
   setFullscreen(false);
   renderArtifacts();
@@ -396,8 +398,8 @@ const tried = new Set<string>();
 /** the tabs shown here that were previews when they were, by chat and artifact, as they are now */
 const previewed = new Map<string, TabArt>();
 
-/** The thread's latest artifact whose tab the person hasn't closed (null: none). */
-export const lastOpen = (t: Thread): string | null => { const c = closedOf(t); return [...t.artifacts].reverse().find((x) => !c.has(x.id))?.id ?? null; };
+/** The thread's latest artifact whose tab the person hasn't closed (null: none, or the whole panel is closed there). */
+export const lastOpen = (t: Thread): string | null => { if (paneShut(t.id)) return null; const c = closedOf(t); return [...t.artifacts].reverse().find((x) => !c.has(x.id))?.id ?? null; };
 export const closedOf = (t: Thread) => new Set((Array.isArray(t.closed) ? t.closed : []).filter((x): x is string => typeof x === "string"));
 function reopenTab(t: Thread, id: string) {
   const c = closedOf(t);
@@ -551,6 +553,7 @@ export function renderArtifacts() {
     return;
   }
   if ((a as TabArt).preview || previewed.has(`${thread.id}\n${a.id}`)) previewed.set(`${thread.id}\n${a.id}`, a);
+  if (thread !== FILES) openedPane(thread.id);
   // (shown again: its tab is back, #1792)
   reopenTab(thread, a.id);
   const closed = closedOf(thread);
