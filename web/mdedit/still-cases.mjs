@@ -7,6 +7,7 @@ export const samples = {
   code: "1. some words\n\n   ```python\n   x = 123\n   print(x)\n   ```\n\n2. ending\n\n- before\n  ```js\n  let foo = 2;\n  ```\n- after",
   footnote: "A footnote[^one] and more.\n\n[^one]: here it is with $x^2$.",
   html: "before <b>bold</b> and <i>italic</i> and <kbd>Enter</kbd>.\n\n<div>Some text</div>",
+  spaces: "two   spaces and tab\there\n\nA line  \nand a break.",
 };
 
 // Run in the page. Measure words, including those in code and those read right to left, and the boxes and formulas.

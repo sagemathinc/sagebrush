@@ -12,7 +12,7 @@ import css from "../mdedit/editor.css" with { type: "text" };
 const CELL_CSS = `
 /* a cell's text laid out as it is shown (notebook.css .mdout), so that nothing moves as the cell is opened or closed */
 .sbnb .cell .me { padding: 0 10px; overflow: visible; --dim: var(--muted); --dim2: var(--muted); --line2: var(--line); }
-.sbnb .cell .me-c { min-height: 0; line-height: inherit; }
+.sbnb .cell .me-c { white-space: pre-line; min-height: 0; line-height: inherit; }
 .sbnb .cell .me-c :is(h1, h2, h3, h4, h5, h6) { margin: .6em 0 .3em; line-height: 1.25; } .sbnb .cell .me-c h1 { font-size: 1.7em; } .sbnb .cell .me-c h2 { font-size: 1.4em; } .sbnb .cell .me-c h3 { font-size: 1.2em; }
 .sbnb .cell .me-c :is(h5, h6) { line-height: inherit; } .sbnb .cell .me-c h5 { font-size: .83em; margin: 1.67em 0; } .sbnb .cell .me-c h6 { font-size: .67em; margin: 2.33em 0; }
 .sbnb .cell .me-c :is(p, ul, ol, blockquote, .me-tb, .me-cb, .me-raw) { margin: .5em 0; } .sbnb .cell .me-c > :first-child { margin-top: .2em; } .sbnb .cell .me-c > :last-child { margin-bottom: .5em; }
