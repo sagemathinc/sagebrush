@@ -14628,8 +14628,8 @@ def rmdir_(nargout, d, *opts):
 @_bi("delete")
 def delete_(nargout, *files):
     for f in files:
-        if isinstance(f, HandleObj) or type(f) is HandleArr:
-            for o in _handles(f):
+        if isinstance(f, HandleObj) or type(f) is HandleArr or _isnumlike(f) and not _istext(f):
+            for o in _plot_module()._objects(f):
                 o.delete()
             continue
         _latex_refuse("delete")

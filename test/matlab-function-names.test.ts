@@ -108,6 +108,13 @@ test("findobj looks at the objects it starts from, the root too, as findobj's pa
   ["1 1 1 1", "8", "{'root'} {'figure'} {'axes'} {'line'}", "7"]);
 });
 
+test("delete takes what get(groot, 'Children') gives, none too, and figure numbers", () => {
+  // (close's page: "c = get(groot, 'Children'); delete(c)")
+  assert.deepEqual(run(["close all; c = get(groot, 'Children'); delete(c)", "figure(3); figure(5); figure(7); delete(3), disp(numel(get(0, 'Children')))",
+    "delete(get(groot, 'Children')), disp(numel(get(0, 'Children')))", "for v = {3, 0, 2+1i}, try, delete(v{1}), catch e, disp(e.message), end, end"]).out,
+  ["2", "0", "Invalid or deleted object.", "groot cannot be deleted.", "Invalid or deleted object."]);
+});
+
 test("a default set on 0 is the root's", () => {
   assert.deepEqual(run(["set(0, 'DefaultLineLineWidth', 3), h = plot(1:3); disp([h.LineWidth get(0, 'DefaultLineLineWidth') get(groot, 'DefaultLineLineWidth')])",
     "set(0, 'DefaultLineLineWidth', 'remove'), h = plot(1:3); disp(h.LineWidth), close all"]).out, ["3 3 3", "0.5000"]);
