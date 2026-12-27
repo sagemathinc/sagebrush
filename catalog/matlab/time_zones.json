@@ -1,0 +1,103 @@
+[
+  {
+    "name": "isdst",
+    "kind": "function",
+    "signature": "tf = isdst(t)",
+    "summary": "Whether datetimes are in daylight saving time.",
+    "doc": "A logical array of the size of t. Datetimes without a time zone give false.",
+    "examples": [
+      {
+        "code": "t = datetime(2019, [1 7], 15, 'TimeZone', 'Europe/Paris');\ndisp(isdst(t))",
+        "expected": "   0   1\n"
+      }
+    ],
+    "differs": [
+      "Refused where the time zone database describes winter time as negative daylight saving (in some versions of it, Europe/Dublin; Africa/Casablanca)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "tzoffset",
+      "datetime"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "tzoffset",
+    "kind": "function",
+    "signature": "dt = tzoffset(t)\n[dt, dst] = tzoffset(t)",
+    "summary": "The offset of datetimes from UTC.",
+    "doc": "dt is a duration array, the daylight saving included; dst is the daylight saving in it. The datetimes must have a time zone.",
+    "examples": [
+      {
+        "code": "t = datetime(2019, [1 7], 15, 'TimeZone', 'Europe/Paris');\n[dt, dst] = tzoffset(t);\ndisp(dt)\ndisp(dst)",
+        "expected": "   01:00   02:00\n   00:00   01:00\n"
+      }
+    ],
+    "differs": [
+      "The second output: refused where the time zone database describes winter time as negative daylight saving (in some versions of it, Europe/Dublin; Africa/Casablanca)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isdst",
+      "datetime"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "posixtime",
+    "kind": "function",
+    "signature": "p = posixtime(t)",
+    "summary": "Seconds since 1 January 1970, 00:00:00 UTC.",
+    "doc": "Fractions of a second count and leap seconds do not. Datetimes without a time zone are taken as UTC.",
+    "examples": [
+      {
+        "code": "disp(posixtime(datetime(1970, 1, 2, 9, 0, 0, 'TimeZone', 'Asia/Tokyo')))",
+        "expected": "       86400\n"
+      }
+    ],
+    "differs": [
+      "Datetimes in the time standards 'TAI' and 'TT' are refused: they need leap seconds."
+    ],
+    "status": "partial",
+    "see_also": [
+      "juliandate",
+      "datetime",
+      "tzoffset"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "juliandate",
+    "kind": "function",
+    "signature": "jd = juliandate(t)\njd = juliandate(t, 'modifiedjuliandate')",
+    "summary": "Julian dates of datetimes.",
+    "doc": "Days since noon on 24 November 4714 BCE (proleptic Gregorian calendar), or modified Julian dates, days since midnight on 17 November 1858, both in UTC. Datetimes without a time zone are taken as UTC.",
+    "examples": [
+      {
+        "code": "disp(juliandate(datetime(1970, 1, 1, 12, 0, 0)))",
+        "expected": "     2440588\n"
+      },
+      {
+        "code": "disp(juliandate(datetime(1970, 1, 1), 'modifiedjuliandate'))",
+        "expected": "       40587\n"
+      }
+    ],
+    "differs": [
+      "The time zone 'UTCLeapSeconds' is not supported yet, nor are the time standards 'TAI' and 'TT'."
+    ],
+    "status": "partial",
+    "see_also": [
+      "posixtime",
+      "datetime"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  }
+]

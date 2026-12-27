@@ -1,0 +1,155 @@
+[
+  {
+    "name": "groupcounts",
+    "kind": "function",
+    "signature": "G = groupcounts(T, groupvars)\nG = groupcounts(T, groupvars, groupbins)\n[B, BG, BP] = groupcounts(A)\n[B, BG, BP] = groupcounts(A, groupbins)\n___ = groupcounts(___, Name=Value)",
+    "summary": "The number of rows in each group, of a table or of grouping vectors.",
+    "doc": "Groups are the distinct values of a column, or the combinations of several columns' values (a matrix or a cell array of them), in sorted order with missing values last. BG has the groups and BP their percentages; for a table, GroupCount and Percent are variables of the result.\n\n- groupbins: edges, a unit of time such as 'month' or 'dayname', 'none', or a cell array of these.\n- IncludeMissingGroups (true), IncludeEmptyGroups (false), IncludedEdge ('left' or 'right').",
+    "examples": [
+      {
+        "code": "[B, BG] = groupcounts([4; 9; 4; 4])",
+        "expected": "\nB =\n\n     3\n     1\n\n\nBG =\n\n     4\n     9\n\n"
+      },
+      {
+        "code": "size = [3; 12; 7; 5];\nT = table(size);\ngroupcounts(T, \"size\", [0 6 15])",
+        "expected": "\nans =\n\n  2×3 table\n\n    disc_size    GroupCount    Percent\n    _________    __________    _______\n\n     [0, 6)          2           50   \n     [6, 15]         2           50   \n\n"
+      }
+    ],
+    "differs": [
+      "A number of bins, bins given as datetime or duration values, the labels of week and decade bins, 'century', and IncludedEdge='right' with a time unit are not supported yet.",
+      "Percentages are refused when rows with missing values are left out, and so are empty texts in a cell array that groups."
+    ],
+    "status": "partial",
+    "see_also": [
+      "groupsummary",
+      "findgroups",
+      "histcounts",
+      "unique"
+    ],
+    "tags": [
+      "statistics"
+    ]
+  },
+  {
+    "name": "groupsummary",
+    "kind": "function",
+    "signature": "G = groupsummary(T, groupvars, method)\nG = groupsummary(T, groupvars, groupbins, method, datavars)\n[B, BG, BC] = groupsummary(A, groupvars, method)\n[B, BG, BC] = groupsummary(A, groupvars, groupbins, method)\n___ = groupsummary(___, Name=Value)",
+    "summary": "Sums, means and other summaries of each group's rows.",
+    "doc": "The methods are 'sum', 'mean', 'median', 'mode', 'var', 'std', 'min', 'max', 'range', 'nummissing', 'numunique' and 'nnz', which leave out missing values, and function handles, which get them. Several are given in a string array or a cell array. For a table the results are variables such as mean_x, and fun1_x for a function; VariableNamingRule changes that.\n\nGroups, bins and the options are those of groupcounts.",
+    "examples": [
+      {
+        "code": "groupsummary([10; 20; 60], [1; 2; 2], 'mean')",
+        "expected": "\nans =\n\n    10\n    40\n\n"
+      },
+      {
+        "code": "kind = [\"b\"; \"a\"; \"b\"];\nw = [2; 5; 8];\nT = table(kind, w);\ngroupsummary(T, \"kind\", [\"min\" \"max\"])",
+        "expected": "\nans =\n\n  2×4 table\n\n    kind    GroupCount    min_w    max_w\n    ____    __________    _____    _____\n\n    \"a\"         1           5        5  \n    \"b\"         2           2        8  \n\n"
+      }
+    ],
+    "differs": [
+      "A number of bins, bins given as datetime or duration values, the labels of week and decade bins, 'century', and IncludedEdge='right' with a time unit are not supported yet.",
+      "Several methods for several variables in one call are not supported yet, nor the method 'all', nor a function handle after a named method unless VariableNamingRule is 'methodname'.",
+      "A function handle for a table variable with several columns is not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "groupcounts",
+      "grouptransform",
+      "groupfilter",
+      "pivot",
+      "splitapply",
+      "accumarray"
+    ],
+    "tags": [
+      "statistics"
+    ]
+  },
+  {
+    "name": "grouptransform",
+    "kind": "function",
+    "signature": "G = grouptransform(T, groupvars, method)\nG = grouptransform(T, groupvars, groupbins, method, datavars)\n[B, BG] = grouptransform(A, groupvars, method)\n[B, BG] = grouptransform(A, groupvars, groupbins, method)\n___ = grouptransform(___, Name=Value)",
+    "summary": "Data normalized, filled or changed by a function within each group.",
+    "doc": "The methods are 'zscore', 'norm', 'meancenter', 'rescale', 'meanfill', 'linearfill' and function handles, which return one row for a group or as many as it has. The rows stay in their order. ReplaceValues=false keeps the data and appends the results.",
+    "examples": [
+      {
+        "code": "grouptransform([1; 5; 3; 7], [1; 2; 1; 2], 'meancenter')",
+        "expected": "\nans =\n\n    -1\n    -1\n     1\n     1\n\n"
+      },
+      {
+        "code": "grouptransform([2; 4; 9], [\"a\"; \"a\"; \"b\"], @max)",
+        "expected": "\nans =\n\n     4\n     4\n     9\n\n"
+      }
+    ],
+    "differs": [
+      "A number of bins, bins given as datetime or duration values, the labels of week and decade bins, 'century', and IncludedEdge='right' with a time unit are not supported yet.",
+      "Rows with a missing grouping value, or one outside the bins, are not supported yet.",
+      "'linearfill' of a group that begins or ends with a missing value is not supported yet, nor ReplaceValues=false of a table with bins or a function handle."
+    ],
+    "status": "partial",
+    "see_also": [
+      "groupsummary",
+      "groupfilter",
+      "normalize",
+      "fillmissing"
+    ],
+    "tags": [
+      "statistics"
+    ]
+  },
+  {
+    "name": "groupfilter",
+    "kind": "function",
+    "signature": "G = groupfilter(T, groupvars, method)\nG = groupfilter(T, groupvars, groupbins, method, datavars)\n[B, BG] = groupfilter(A, groupvars, method)\n[B, BG] = groupfilter(A, groupvars, groupbins, method)\n___ = groupfilter(___, IncludedEdge=side)",
+    "summary": "The rows for which a function of their group's data is true.",
+    "doc": "The function gets a group's rows of each data variable, or of each column, and returns one logical value for the whole group or one for each row. A row is kept if all of the results for it are true.",
+    "examples": [
+      {
+        "code": "[B, BG] = groupfilter([1; 2; 8; 9], [1; 1; 2; 2], @(x) sum(x) > 5)",
+        "expected": "\nB =\n\n     8\n     9\n\n\nBG =\n\n     2\n     2\n\n"
+      },
+      {
+        "code": "groupfilter([4; 6; 1], [1; 1; 2], @(x) x < 5)",
+        "expected": "\nans =\n\n     4\n     1\n\n"
+      }
+    ],
+    "differs": [
+      "A number of bins, bins given as datetime or duration values, the labels of week and decade bins, 'century', and IncludedEdge='right' with a time unit are not supported yet.",
+      "Rows with a missing grouping value, or one outside the bins, are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "groupsummary",
+      "grouptransform",
+      "groupcounts"
+    ],
+    "tags": [
+      "statistics"
+    ]
+  },
+  {
+    "name": "pivot",
+    "kind": "function",
+    "signature": "P = pivot(T, Columns=colvars, Rows=rowvars)\nP = pivot(T, Columns=colvars)\nP = pivot(___, Name=Value)",
+    "summary": "A table's data summarized for each combination of groups in columns and rows.",
+    "doc": "The values are counts, or a method (those of groupsummary, 'count', 'none' or a function handle) of DataVariable, by default the sum of a numeric one. The other options are ColumnsBinMethod, RowsBinMethod, IncludedEdge, OutputFormat ('nested' or 'flat'), RowLabelPlacement ('variable' or 'rownames'), IncludeTotals, IncludeMissingGroups and IncludeEmptyGroups.",
+    "examples": [
+      {
+        "code": "shop = [\"N\"; \"S\"; \"N\"];\nitem = [\"cup\"; \"cup\"; \"pen\"];\nsold = [4; 6; 1];\nT = table(shop, item, sold);\npivot(T, Columns=\"item\", Rows=\"shop\", DataVariable=\"sold\")",
+        "expected": "\nans =\n\n  2×3 table\n\n    shop    cup    pen\n    ____    ___    ___\n\n    \"N\"      4      1 \n    \"S\"      6      0 \n\n"
+      }
+    ],
+    "differs": [
+      "A number of bins, bins given as datetime or duration values, the labels of week and decade bins, 'century', and IncludedEdge='right' with a time unit are not supported yet.",
+      "Rows without Columns, and the method 'percentage', are not supported yet.",
+      "IncludeTotals with Rows needs RowLabelPlacement='rownames', and with several Columns OutputFormat='flat'."
+    ],
+    "status": "partial",
+    "see_also": [
+      "groupsummary",
+      "table"
+    ],
+    "tags": [
+      "statistics"
+    ]
+  }
+]

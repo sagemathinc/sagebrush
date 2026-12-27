@@ -1,0 +1,377 @@
+[
+  {
+    "name": "timetable",
+    "kind": "function",
+    "signature": "TT = timetable(rowTimes, var1, ..., varN)\nTT = timetable(var1, ..., varN, 'RowTimes', times)\nTT = timetable(___, 'SampleRate', Fs)\nTT = timetable(___, 'TimeStep', dt, 'StartTime', t0)\nTT = timetable('Size', [m n], 'VariableTypes', types, ___)",
+    "summary": "A table whose rows have times: datetimes, durations or numbers.",
+    "doc": "The variables are named after the arguments, or Var1, Var2, ...; the row times after the first argument, else Time.\n\n- A row subscript is a position, a time, text for a time, a `timerange` or a `withtol`; numeric row times are chosen with `labels`. An assignment to a time that no row has adds a row.\n- `TT.Time` is the column of row times. `TT.Properties` also has RowTimes, StartTime, SampleRate and TimeStep.\n- Operators and elementwise functions work on each variable; `sortrows`, `unique`, `rmmissing`, `fillmissing`, `normalize`, `detrend` and `join` know the row times.",
+    "examples": [
+      {
+        "code": "level = [3.5; 4; 2.25];\nTT = timetable(level, TimeStep=minutes(10))",
+        "expected": "\nTT =\n\n  3×1 timetable\n\n     Time     level\n    ______    _____\n\n    0 min      3.5 \n    10 min       4 \n    20 min    2.25 \n\n"
+      },
+      {
+        "code": "t = datetime(2024, 5, [1 3 4]);\nTT = timetable([7; 8; 9], RowTimes=t);\nTT(datetime(2024, 5, 3), :) = {80};\ndisp(TT.Var1')",
+        "expected": "     7    80     9\n"
+      }
+    ],
+    "differs": [
+      "Events, custom properties and a wide timetable's groups of columns are not supported yet.",
+      "Sums, means and moving windows of a timetable, and calculations with a table and a timetable, are not supported yet.",
+      "A row can't be added by its number, only by its time.",
+      "Setting StartTime moves irregular row times by one difference; it is refused where the calendar or the clock would move them otherwise."
+    ],
+    "status": "partial",
+    "see_also": [
+      "table",
+      "timerange",
+      "retime",
+      "synchronize"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "istimetable",
+    "kind": "function",
+    "signature": "tf = istimetable(A)",
+    "summary": "Whether A is a timetable.",
+    "doc": "False for a table.",
+    "examples": [
+      {
+        "code": "disp(istimetable(timetable(hours(1:2)', [5; 6])))\ndisp(istimetable(table([5; 6])))",
+        "expected": "   1\n   0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "timetable"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "table2timetable",
+    "kind": "function",
+    "signature": "TT = table2timetable(T)\nTT = table2timetable(T, 'RowTimes', times)\nTT = table2timetable(T, 'SampleRate', Fs)\nTT = table2timetable(T, 'TimeStep', dt, 'StartTime', t0)",
+    "summary": "A timetable of a table's variables.",
+    "doc": "The first datetime or duration variable becomes the row times, unless RowTimes (times, or a variable's name), RowTimesVariable, RowTimesValues, SampleRate or TimeStep say others.",
+    "examples": [
+      {
+        "code": "T = table([4; 6], hours([1; 2]), VariableNames=[\"n\" \"at\"]);\ntable2timetable(T)",
+        "expected": "\nans =\n\n  2×1 timetable\n\n     at     n\n    ____    _\n\n    1 hr    4\n    2 hr    6\n\n"
+      }
+    ],
+    "differs": [
+      "A table with row names is not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "timetable2table",
+      "timetable"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "timetable2table",
+    "kind": "function",
+    "signature": "T = timetable2table(TT)\nT = timetable2table(TT, 'ConvertRowTimes', false)",
+    "summary": "A table of a timetable's row times and variables.",
+    "doc": "The row times are the first variable; ConvertRowTimes=false leaves them out.",
+    "examples": [
+      {
+        "code": "TT = timetable(hours([1; 2]), [4; 6]);\ntimetable2table(TT)",
+        "expected": "\nans =\n\n  2×2 table\n\n    Time    Var1\n    ____    ____\n\n    1 hr     4  \n    2 hr     6  \n\n"
+      }
+    ],
+    "differs": [
+      "An event table's properties are not kept."
+    ],
+    "status": "partial",
+    "see_also": [
+      "table2timetable"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "eventtable",
+    "kind": "function",
+    "signature": "ET = eventtable(times)\nET = eventtable(times, 'EventLabels', labels, 'EventLengths', lengths)",
+    "summary": "A timetable of labeled events.",
+    "doc": "Without labels the events are Event 1, Event 2, ...; without lengths they are instantaneous.",
+    "examples": [
+      {
+        "code": "eventtable(hours([2 5]), EventLabels=[\"start\" \"stop\"])",
+        "expected": "\nans =\n\n  2×1 eventtable\n  Event Labels Variable: EventLabels\n  Event Lengths Variable: <instantaneous>\n\n    Time    EventLabels\n    ____    ___________\n\n    2 hr      \"start\"  \n    5 hr      \"stop\"   \n\n"
+      }
+    ],
+    "differs": [
+      "Event ends, other names for the variables, event tables made from timetables, their properties, and attaching them to a timetable are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "timetable"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "timerange",
+    "kind": "function",
+    "signature": "S = timerange(t1, t2)\nS = timerange(t1, t2, intervalType)\nS = timerange(t1, t2, unitOfTime)\nS = timerange(period, unitOfTime)",
+    "summary": "A subscript for the rows of a timetable between two times.",
+    "doc": "The range has its start and not its end, unless intervalType is 'openleft', 'open' or 'closed'. With a unit of time ('years' to 'seconds') it goes from the beginning of the first period to the end of the last. An end can be -inf or inf. Text is a clock time in the time zone of the timetable's row times.",
+    "examples": [
+      {
+        "code": "TT = timetable(hours(1:4)', [10; 20; 30; 40]);\nTT(timerange(hours(2), hours(3), \"closed\"), :)",
+        "expected": "\nans =\n\n  2×1 timetable\n\n    Time    Var1\n    ____    ____\n\n    2 hr     20 \n    3 hr     30 \n\n"
+      }
+    ],
+    "differs": [
+      "Event filters as ends, and for row times with a time zone 'now' and 'today' as text, are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "withtol",
+      "containsrange",
+      "timetable"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "withtol",
+    "kind": "function",
+    "signature": "S = withtol(times, tol)",
+    "summary": "A subscript for the rows of a timetable near given times.",
+    "doc": "A row is chosen when its time is less than the duration tol away from one of the times.",
+    "examples": [
+      {
+        "code": "TT = timetable(minutes([1; 5.2; 9]), [10; 20; 30]);\nTT(withtol(minutes(5), minutes(0.5)), :)",
+        "expected": "\nans =\n\n  timetable\n\n     Time      Var1\n    _______    ____\n\n    5.2 min     20 \n\n"
+      }
+    ],
+    "differs": [
+      "A row exactly the tolerance away, or near two of the times, is refused; event filters and the subscript's own display are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "timerange"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "labels",
+    "kind": "function",
+    "signature": "S = labels(rowTimes)",
+    "summary": "A subscript for the rows of a timetable whose row times are these numbers.",
+    "doc": "A plain number is a row's position.",
+    "examples": [
+      {
+        "code": "TT = timetable([10; 20; 30], RowTimes=[5; 7; 9]);\ndisp(TT{labels(7), 1})",
+        "expected": "    20\n"
+      }
+    ],
+    "differs": [
+      "Only numbers are supported, and the subscript isn't displayed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "timetable",
+      "withtol"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "containsrange",
+    "kind": "function",
+    "signature": "tf = containsrange(TT, range)\n[tf, rows] = containsrange(TT, range)",
+    "summary": "Whether a timetable's row times reach over a whole range of times.",
+    "doc": "The range is a timerange, another timetable or one time. rows has true for each row in it.",
+    "examples": [
+      {
+        "code": "TT = timetable(hours(1:4)', [10; 20; 30; 40]);\ndisp(containsrange(TT, timerange(hours(2), hours(3))))\ndisp(containsrange(TT, hours(5)))",
+        "expected": "   1\n   0\n"
+      }
+    ],
+    "differs": [
+      "Event filters, event tables and missing row times are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "timerange",
+      "overlapsrange",
+      "withinrange"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "overlapsrange",
+    "kind": "function",
+    "signature": "tf = overlapsrange(TT, range)\n[tf, rows] = overlapsrange(TT, range)",
+    "summary": "Whether a timetable's row times and a range have a time in common.",
+    "doc": "The range is a timerange, another timetable or one time. It counts as common when it lies between two rows. rows has true for each row in it.",
+    "examples": [
+      {
+        "code": "TT = timetable(hours(1:4)', [10; 20; 30; 40]);\ndisp(overlapsrange(TT, timerange(hours(3), hours(9))))\ndisp(overlapsrange(TT, timerange(hours(7), hours(9))))",
+        "expected": "   1\n   0\n"
+      }
+    ],
+    "differs": [
+      "Event filters, event tables and missing row times are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "timerange",
+      "containsrange",
+      "withinrange"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "withinrange",
+    "kind": "function",
+    "signature": "tf = withinrange(TT, range)\n[tf, rows] = withinrange(TT, range)",
+    "summary": "Whether all of a timetable's row times are in a range.",
+    "doc": "The range is a timerange, another timetable or one time, which all row times must then equal. rows has true for each row in it.",
+    "examples": [
+      {
+        "code": "TT = timetable(hours(1:4)', [10; 20; 30; 40]);\ndisp(withinrange(TT, timerange(hours(0), hours(5))))\ndisp(withinrange(TT, timerange(hours(0), hours(4))))",
+        "expected": "   1\n   0\n"
+      }
+    ],
+    "differs": [
+      "Event filters, event tables and missing row times are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "timerange",
+      "containsrange",
+      "overlapsrange"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "isregular",
+    "kind": "function",
+    "signature": "tf = isregular(TT)\n[tf, dt] = isregular(TT, unit)",
+    "summary": "Whether times go by one step.",
+    "doc": "TT is a timetable, or a datetime or duration vector. The step is an elapsed time, or with unit 'years', 'quarters', 'months', 'weeks', 'days', 'endofmonth' or 'endofquarter' one of the calendar. dt is the step, NaN without one.",
+    "examples": [
+      {
+        "code": "t = datetime(2023, [1 3 5], 10);\ndisp(isregular(t))\n[tf, dt] = isregular(t, 'months')",
+        "expected": "   0\n\ntf =\n\n  logical\n\n   1\n\n\ndt = \n\n  calendarDuration\n\n   2mo\n\n"
+      }
+    ],
+    "differs": [
+      "Fewer than two times are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "retime",
+      "timetable"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "lag",
+    "kind": "function",
+    "signature": "TT2 = lag(TT)\nTT2 = lag(TT, n)\nTT2 = lag(TT, dt)",
+    "summary": "A timetable's data moved to later rows.",
+    "doc": "The data moves n rows (1), up when n is negative, or by a time that is a multiple of the time step; the row times stay, and rows without data get missing values. The row times must be regular.",
+    "examples": [
+      {
+        "code": "TT = timetable([5; 6; 7], TimeStep=hours(1));\ndisp(lag(TT, 2).Var1')\ndisp(lag(TT, hours(-1)).Var1')",
+        "expected": "   NaN   NaN     5\n     6     7   NaN\n"
+      }
+    ],
+    "differs": [
+      "Variables of a type without a missing value (integers, logical) are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "retime",
+      "isregular"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "retime",
+    "kind": "function",
+    "signature": "TT2 = retime(TT, newTimeStep, method)\nTT2 = retime(TT, newTimes, method)\nTT2 = retime(TT, 'regular', method, 'TimeStep', dt)\nTT2 = retime(TT, 'regular', method, 'SampleRate', Fs)",
+    "summary": "A timetable's data at other row times.",
+    "doc": "newTimeStep is 'yearly', 'quarterly', 'monthly', 'weekly', 'daily', 'hourly', 'minutely' or 'secondly'. The methods: 'fillwithmissing' (the default), 'fillwithconstant', 'previous', 'next', 'nearest', 'linear', 'spline', 'pchip', 'makima', and for all rows in a bin of time 'sum', 'mean', 'median', 'mode', 'prod', 'min', 'max', 'count', 'firstvalue', 'lastvalue' or a function. Options: Constant, EndValues, IncludedEdge.",
+    "examples": [
+      {
+        "code": "TT = timetable(minutes([10; 50; 70]), [4; 6; 9]);\nretime(TT, 'hourly', 'mean')",
+        "expected": "\nans =\n\n  2×1 timetable\n\n     Time     Var1\n    ______    ____\n\n    0 min      5  \n    60 min     9  \n\n"
+      },
+      {
+        "code": "TT = timetable(hours([0; 2]), [10; 14]);\ndisp(retime(TT, 'hourly', 'linear').Var1')",
+        "expected": "    10    12    14\n"
+      }
+    ],
+    "differs": [
+      "Row times that are single on one side and double on the other, and the same only when rounded to single, are refused: convert them to one class first.",
+      "With a time zone, days and longer steps begin at the clock's midnights, and hours and shorter ones at its whole hours, minutes or seconds; a step that a change of the clock isn't a multiple of, such as six hours over a daylight saving change, is refused (the page doesn't say).",
+      "Interpolation of data with NaN, 'nearest' halfway between two rows, a function of an empty bin, VariableContinuity, and time steps that don't divide a day (for datetimes) are refused. So are a timetable without sorted row times for 'previous', 'next' and 'nearest', and new row times that are not all different."
+    ],
+    "status": "partial",
+    "see_also": [
+      "synchronize",
+      "timetable"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "synchronize",
+    "kind": "function",
+    "signature": "TT = synchronize(TT1, TT2)\nTT = synchronize(TT1, ..., TTN, newTimeBasis, method)\nTT = synchronize(TT1, ..., TTN, newTimeStep, method)\nTT = synchronize(TT1, ..., TTN, newTimes, method)",
+    "summary": "The variables of several timetables at the same row times.",
+    "doc": "newTimeBasis is 'union' (the default), 'intersection', 'commonrange', 'first' or 'last'; steps, times, methods and options are those of `retime`. A variable name that two timetables have gets the timetable's name added.",
+    "examples": [
+      {
+        "code": "A = timetable(hours([1; 2]), [5; 6], VariableNames=\"a\");\nB = timetable(hours([2; 3]), [7; 8], VariableNames=\"b\");\nsynchronize(A, B)",
+        "expected": "\nans =\n\n  3×2 timetable\n\n    Time     a      b \n    ____    ___    ___\n\n    1 hr      5    NaN\n    2 hr      6      7\n    3 hr    NaN      8\n\n"
+      }
+    ],
+    "differs": [
+      "Interpolation of data with NaN, 'nearest' halfway between two rows, a function of an empty bin, VariableContinuity, and time steps that don't divide a day (for datetimes) are refused. So are a timetable without sorted row times for 'previous', 'next' and 'nearest', and new row times that are not all different.",
+      "Timetables of which some have single and others double row times are refused unless the new row times are given: which class the result has is not known here.",
+      "Timetables with a name in common must be variables, not expressions."
+    ],
+    "status": "partial",
+    "see_also": [
+      "retime",
+      "timetable"
+    ],
+    "tags": [
+      "data types"
+    ]
+  }
+]

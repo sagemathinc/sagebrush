@@ -1,0 +1,269 @@
+[
+  {
+    "name": "readtable",
+    "kind": "function",
+    "signature": "T = readtable(filename)\nT = readtable(filename, Name=Value)\nT = readtable(filename, opts)",
+    "summary": "Reads a delimited or fixed-width text file into a table.",
+    "doc": "The delimiter, the header lines, the variables' names and their types (numbers, dates, durations, text) are found in the file, and `opts` (detectImportOptions, delimitedTextImportOptions, fixedWidthImportOptions) or arguments such as Delimiter, NumHeaderLines, ReadVariableNames, ReadRowNames, TextType and TreatAsMissing say otherwise. Empty fields are NaN, NaT or empty text.",
+    "examples": [
+      {
+        "code": "writelines([\"item,price\"; \"pen,2.5\"; \"cup,\"], 'shop.csv')\nT = readtable('shop.csv')",
+        "expected": "\nT =\n\n  2×2 table\n\n     item      price\n    _______    _____\n\n    {'pen'}     2.5 \n    {'cup'}     NaN \n\n"
+      },
+      {
+        "code": "writelines([\"7 up\"; \"9 down\"], 'way.txt')\nT = readtable('way.txt', Delimiter=\" \", ReadVariableNames=false, TextType=\"string\")",
+        "expected": "\nT =\n\n  2×2 table\n\n    Var1     Var2 \n    ____    ______\n\n     7      \"up\"  \n     9      \"down\"\n\n"
+      }
+    ],
+    "differs": [
+      "Only text files on this machine are read: spreadsheet, JSON, XML, HTML, Word and compressed files and internet addresses are refused.",
+      "Where the file can be read in two ways, readtable stops and names the argument that decides: a file whose columns are all text (ReadVariableNames), a column with both numbers and text (TreatAsMissing), dates whose day and month could be exchanged, an empty column, lines of different lengths.",
+      "Categorical variables, time zones, dates in other languages than English, quoted fields that go over a line's end, and the arguments Format, Range, CollectOutput and EmptyValue are not supported yet.",
+      "Encodings: UTF-8, US-ASCII, ISO-8859-1 and windows-1252; a file that isn't UTF-8 needs its Encoding."
+    ],
+    "status": "partial",
+    "see_also": [
+      "writetable",
+      "detectImportOptions",
+      "readmatrix",
+      "readcell",
+      "table"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "detectImportOptions",
+    "kind": "function",
+    "signature": "opts = detectImportOptions(filename)\nopts = detectImportOptions(filename, Name=Value)",
+    "summary": "The import options that a delimited text file asks for, to change and give to readtable.",
+    "doc": "The options have the delimiter, the lines of the names and of the data, and a name and a type for each variable. Change them with dots, setvartype and setvaropts.",
+    "examples": [
+      {
+        "code": "writelines([\"t,u\"; \"1,a\"; \"2,b\"], 'd.csv')\nopts = detectImportOptions('d.csv');\nopts.VariableTypes\nopts.SelectedVariableNames = \"u\";\nreadtable('d.csv', opts)",
+        "expected": "\nans =\n\n  1×2 cell array\n\n    {'double'}    {'char'}\n\n\nans =\n\n  2×1 table\n\n      u  \n    _____\n\n    {'a'}\n    {'b'}\n\n"
+      }
+    ],
+    "differs": [
+      "Only text files on this machine are read: spreadsheet, JSON, XML, HTML, Word and compressed files and internet addresses are refused.",
+      "Fixed-width files are not recognized: a file with columns between blanks is refused unless Delimiter and ConsecutiveDelimitersRule are given.",
+      "What readtable refuses to guess is refused here too."
+    ],
+    "status": "partial",
+    "see_also": [
+      "readtable",
+      "delimitedTextImportOptions",
+      "setvartype",
+      "setvaropts"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "delimitedTextImportOptions",
+    "kind": "function",
+    "signature": "opts = delimitedTextImportOptions('NumVariables', n)\nopts = delimitedTextImportOptions(Name=Value)",
+    "summary": "Import options for a delimited text file, made without looking at a file.",
+    "doc": "Properties: VariableNames, VariableTypes, SelectedVariableNames, VariableOptions, DataLines, VariableNamesLine, RowNamesColumn, Delimiter, Whitespace, LineEnding, CommentStyle, Encoding, and the rules for missing data, errors, extra columns, empty lines and delimiters.",
+    "examples": [
+      {
+        "code": "writelines([\"a;1\"; \"b;x\"], 'p.txt')\nopts = delimitedTextImportOptions('VariableNames', {'key', 'n'}, 'VariableTypes', {'string', 'double'}, 'Delimiter', ';');\nreadtable('p.txt', opts)",
+        "expected": "\nans =\n\n  2×2 table\n\n    key     n \n    ___    ___\n\n    \"a\"      1\n    \"b\"    NaN\n\n"
+      }
+    ],
+    "differs": [
+      "The type categorical is not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "fixedWidthImportOptions",
+      "detectImportOptions",
+      "readtable"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "fixedWidthImportOptions",
+    "kind": "function",
+    "signature": "opts = fixedWidthImportOptions('NumVariables', n)\nopts = fixedWidthImportOptions(Name=Value)",
+    "summary": "Import options for a text file whose fields have fixed widths.",
+    "doc": "VariableWidths has the number of characters of each field. PartialFieldRule says what to do with a field in which the line ends.",
+    "examples": [
+      {
+        "code": "writelines([\"ab  12\"; \"c    7\"], 'w.txt')\nopts = fixedWidthImportOptions('VariableNames', {'k', 'n'}, 'VariableWidths', [3 3], 'VariableTypes', {'char', 'double'});\nreadtable('w.txt', opts)",
+        "expected": "\nans =\n\n  2×2 table\n\n      k       n \n    ______    __\n\n    {'ab'}    12\n    {'c' }     7\n\n"
+      }
+    ],
+    "differs": [
+      "The options are not displayed yet: end the statement with a semicolon.",
+      "PartialFieldRule 'wrap' and the type categorical are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "delimitedTextImportOptions",
+      "readtable"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "setvartype",
+    "kind": "function",
+    "signature": "opts = setvartype(opts, type)\nopts = setvartype(opts, selection, type)",
+    "summary": "Sets the types of variables in import options.",
+    "doc": "The types are char, string, double, single, the integer classes, logical, datetime and duration. The selection is by name, number or logical values.",
+    "examples": [
+      {
+        "code": "opts = setvartype(delimitedTextImportOptions('NumVariables', 3), [1 3], 'double');\nopts.VariableTypes",
+        "expected": "\nans =\n\n  1×3 cell array\n\n    {'double'}    {'char'}    {'double'}\n\n"
+      }
+    ],
+    "differs": [
+      "The type categorical is not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "setvaropts",
+      "getvaropts",
+      "detectImportOptions"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "setvaropts",
+    "kind": "function",
+    "signature": "opts = setvaropts(opts, Name, Value)\nopts = setvaropts(opts, selection, Name, Value)",
+    "summary": "Sets how the fields of variables are read in import options.",
+    "doc": "FillValue, TreatAsMissing, QuoteRule, Prefixes, Suffixes and EmptyFieldRule for all variables, and for a type its own: WhitespaceRule; DecimalSeparator, ThousandsSeparator, TrimNonNumeric, NumberSystem, ExponentCharacter; TrueSymbols, FalseSymbols; InputFormat, DatetimeFormat; DurationFormat.",
+    "examples": [
+      {
+        "code": "writelines([\"$5\"; \"n/a\"], 'c.txt')\nopts = delimitedTextImportOptions('VariableTypes', 'double');\nopts = setvaropts(opts, 'Var1', 'Prefixes', '$', 'TreatAsMissing', 'n/a', 'FillValue', -1);\nT = readtable('c.txt', opts);\nT.Var1",
+        "expected": "\nans =\n\n     5\n    -1\n\n"
+      }
+    ],
+    "differs": [
+      "Time zones and dates in other languages than English are not supported yet.",
+      "A logical field other than true, false, 1 and 0 needs TrueSymbols and FalseSymbols."
+    ],
+    "status": "partial",
+    "see_also": [
+      "getvaropts",
+      "setvartype",
+      "readtable"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "getvaropts",
+    "kind": "function",
+    "signature": "v = getvaropts(opts, selection)",
+    "summary": "The options of variables in import options.",
+    "doc": "The result's properties are read with dots; setvaropts changes them.",
+    "examples": [
+      {
+        "code": "opts = delimitedTextImportOptions('NumVariables', 2);\ngetvaropts(opts, 'Var2')",
+        "expected": "\nans = \n\n  TextVariableImportOptions with properties:\n\n   Variable Properties:\n              Name: 'Var2'\n              Type: 'char'\n         FillValue: ''\n    TreatAsMissing: {}\n         QuoteRule: 'remove'\n          Prefixes: {}\n          Suffixes: {}\n    EmptyFieldRule: 'missing'\n\n   String Options:\n    WhitespaceRule: 'trim'\n\n"
+      }
+    ],
+    "differs": [
+      "Only the options of one text or numeric variable are displayed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "setvaropts",
+      "setvartype"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "preview",
+    "kind": "function",
+    "signature": "T = preview(filename, opts)",
+    "summary": "The table of the first eight lines of a file's data, read with import options.",
+    "doc": "Lines that the options leave out count among the eight, so the table can be shorter.",
+    "examples": [
+      {
+        "code": "writelines(string(1:20), 'n.txt')\nopts = delimitedTextImportOptions('VariableTypes', 'double');\nT = preview('n.txt', opts);\nT.Var1'",
+        "expected": "\nans =\n\n     1     2     3     4     5     6     7     8\n\n"
+      }
+    ],
+    "differs": [
+      "Datastores are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "readtable",
+      "detectImportOptions"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "writetable",
+    "kind": "function",
+    "signature": "writetable(T, filename)\nwritetable(T, filename, Name=Value)",
+    "summary": "Writes a table to a delimited text file, or to an XML file.",
+    "doc": "The first line has the variables' names; a variable of several columns has _1, _2, ... after its name. Numbers have up to 15 significant digits. Arguments: Delimiter, QuoteStrings, WriteVariableNames, WriteRowNames, WriteMode, DateLocale, Encoding, LineEnding and, for XML, TableNodeName, RowNodeName and AttributeSuffix.",
+    "examples": [
+      {
+        "code": "T = table([1.5; 2], {'a'; 'b,c'}, [7 8; 9 0], VariableNames={'x', 'y', 'z'});\nwritetable(T, 'o.csv')\ntype o.csv",
+        "expected": "x,y,z_1,z_2\n1.5,a,7,8\n2,\"b,c\",9,0\n"
+      }
+    ],
+    "differs": [
+      "The file name is required: writetable(T), which names the file after the variable, is refused.",
+      "Spreadsheet and JSON files are not written.",
+      "With WriteMode=\"append\", say whether to write the names with WriteVariableNames.",
+      "Missing strings, complex numbers, and strings or datetimes in a table's cells are refused.",
+      "DateLocale: en, de, es, fr, it and nl, with full names of months and days."
+    ],
+    "status": "partial",
+    "see_also": [
+      "readtable",
+      "writematrix",
+      "writecell",
+      "table"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "importdata",
+    "kind": "function",
+    "signature": "A = importdata(filename)\nA = importdata(filename, delimiter, headerlines)\n[A, delimiter, headerlines] = importdata(___)",
+    "summary": "Reads the numbers of a text file; with column headers, a structure of the numbers and the headers.",
+    "doc": "With one line of column headers the structure has the fields data, textdata and colheaders. A MAT-file is read with load.",
+    "examples": [
+      {
+        "code": "writelines([\"r,s\"; \"1,2\"; \"3,4\"], 'g.csv')\n[A, d, n] = importdata('g.csv');\nA.data, A.colheaders, d, n",
+        "expected": "\nans =\n\n     1     2\n     3     4\n\n\nans =\n\n  1×2 cell array\n\n    {'r'}    {'s'}\n\n\nd =\n\n    ','\n\n\nn =\n\n     1\n\n"
+      }
+    ],
+    "differs": [
+      "Row headers, several header lines, missing numbers, images, sound and spreadsheets are refused: use readtable or readmatrix.",
+      "There is no clipboard: importdata('-pastespecial') is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "readtable",
+      "readmatrix",
+      "load"
+    ],
+    "tags": [
+      "files"
+    ]
+  }
+]

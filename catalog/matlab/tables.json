@@ -1,0 +1,287 @@
+[
+  {
+    "name": "table",
+    "kind": "function",
+    "signature": "T = table(var1, ..., varN)\nT = table(___, Name=Value)\nT = table('Size', [m n], 'VariableTypes', types)",
+    "summary": "A table: named variables of any type with the same number of rows.",
+    "doc": "The variables are named after the arguments, or Var1, Var2, ... where an argument is an expression; VariableNames, RowNames and DimensionNames give other names.\n\n- `T.name` and `T.(n)` are a variable; `T(rows, vars)` is a table and `T{rows, vars}` an array. Rows and variables are chosen by number, logical values or name.\n- Assignment to these changes, adds and grows; `T.name = []` and `T(rows, :) = []` delete. `[T1; T2]` matches variables by name.\n- `T.Properties` holds the names, units, descriptions and UserData.\n- Operators and elementwise functions work on each variable, and `sum`, `mean`, `max` and the like give a one-row table. `sortrows`, `unique`, `union`, `ismember` and the like take whole rows; `ismissing`, `rmmissing`, `fillmissing`, `normalize`, `movmean` and the like take DataVariables.\n- `plot(T, \"x\", \"y\")`, `scatter`, `bar` and the like take variables of a table.",
+    "examples": [
+      {
+        "code": "price = [2.5; 4];\nitem = [\"pen\"; \"cup\"];\nT = table(item, price)",
+        "expected": "\nT =\n\n  2×2 table\n\n    item     price\n    _____    _____\n\n    \"pen\"     2.5 \n    \"cup\"       4 \n\n"
+      },
+      {
+        "code": "T = table([7; 9], [1; 0], VariableNames=[\"a\", \"b\"], RowNames=[\"x\", \"y\"]);\ndisp(T{\"y\", \"a\"})\ndisp(T.b')",
+        "expected": "     9\n     1     0\n"
+      },
+      {
+        "code": "T = table([3; 1; 2], ['r'; 's'; 't'], VariableNames={'k', 'c'});\nsortrows(T, 'k')",
+        "expected": "\nans =\n\n  3×2 table\n\n    k    c\n    _    _\n\n    1    s\n    2    t\n    3    r\n\n"
+      }
+    ],
+    "differs": [
+      "Complex numbers in a table aren't displayed yet, nor a table in a table in a table.",
+      "VariableContinuity and matrix products of tables are not supported yet.",
+      "A wide table is displayed in one piece, not split into groups of columns.",
+      "Timetables and categorical variables are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "array2table",
+      "cell2table",
+      "struct2table",
+      "table2array",
+      "head"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "array2table",
+    "kind": "function",
+    "signature": "T = array2table(A)\nT = array2table(A, Name=Value)",
+    "summary": "A table with a variable for each column of a matrix.",
+    "doc": "The variables are A1, A2, ... for a variable A, and Var1, Var2, ... for an expression; VariableNames, RowNames and DimensionNames give other names.",
+    "examples": [
+      {
+        "code": "M = [1 20; 3 40];\nT = array2table(M)",
+        "expected": "\nT =\n\n  2×2 table\n\n    M1    M2\n    __    __\n\n    1     20\n    3     40\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "table",
+      "table2array",
+      "cell2table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "cell2table",
+    "kind": "function",
+    "signature": "T = cell2table(C)\nT = cell2table(C, Name=Value)",
+    "summary": "A table with a variable for each column of a cell array.",
+    "doc": "A column whose cells can be joined vertically becomes one array; a column of character vectors or of values of different sizes stays a cell array.",
+    "examples": [
+      {
+        "code": "T = cell2table({4 'ab'; 5 'c'}, VariableNames=[\"n\", \"t\"])",
+        "expected": "\nT =\n\n  2×2 table\n\n    n      t   \n    _    ______\n\n    4    {'ab'}\n    5    {'c' }\n\n"
+      }
+    ],
+    "differs": [
+      "A column that mixes strings and numbers is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "table",
+      "table2cell",
+      "array2table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "struct2table",
+    "kind": "function",
+    "signature": "T = struct2table(S)\nT = struct2table(S, AsArray=tf)",
+    "summary": "A table with a variable for each field of a structure.",
+    "doc": "A scalar structure's fields are the variables; a structure array has a row for each element, as a scalar one does with AsArray=true.",
+    "examples": [
+      {
+        "code": "S = struct('id', {8, 9});\nT = struct2table(S)",
+        "expected": "\nT =\n\n  2×1 table\n\n    id\n    __\n\n    8 \n    9 \n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "table",
+      "table2struct"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "istable",
+    "kind": "function",
+    "signature": "tf = istable(A)",
+    "summary": "Whether a value is a table.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "disp([istable(table(1)) istable(1)])",
+        "expected": "   1   0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "table2array",
+    "kind": "function",
+    "signature": "A = table2array(T)",
+    "summary": "A table's variables joined into one array.",
+    "doc": "The same as `T{:,:}`; the variables must have types that can be concatenated.",
+    "examples": [
+      {
+        "code": "T = table([1; 2], [5; 6]);\nA = table2array(T)",
+        "expected": "\nA =\n\n     1     5\n     2     6\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "array2table",
+      "table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "table2cell",
+    "kind": "function",
+    "signature": "C = table2cell(T)",
+    "summary": "A cell array with a cell for each row and variable of a table.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "C = table2cell(table([1; 2], {'x'; 'y'}))",
+        "expected": "\nC =\n\n  2×2 cell array\n\n    {[1]}    {'x'}\n    {[2]}    {'y'}\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "cell2table",
+      "table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "table2struct",
+    "kind": "function",
+    "signature": "S = table2struct(T)\nS = table2struct(T, ToScalar=true)",
+    "summary": "A structure array with an element for each row of a table.",
+    "doc": "With ToScalar=true, one structure whose fields are whole variables. A name that isn't a valid field name is changed into one.",
+    "examples": [
+      {
+        "code": "S = table2struct(table([4; 6], VariableNames=\"n\"));\ndisp(S(2).n)",
+        "expected": "     6\n"
+      }
+    ],
+    "differs": [
+      "Names that become the same field name are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "struct2table",
+      "table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "head",
+    "kind": "function",
+    "signature": "head(A)\nhead(A, k)\nB = head(___)",
+    "summary": "The first rows of a table or array.",
+    "doc": "The first 8 rows, or k; displayed when no output is asked for.",
+    "examples": [
+      {
+        "code": "head((10:10:50)', 2)",
+        "expected": "    10\n    20\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "tail",
+      "table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "tail",
+    "kind": "function",
+    "signature": "tail(A)\ntail(A, k)\nB = tail(___)",
+    "summary": "The last rows of a table or array.",
+    "doc": "The last 8 rows, or k; displayed when no output is asked for.",
+    "examples": [
+      {
+        "code": "tail((10:10:50)', 2)",
+        "expected": "    40\n    50\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "head",
+      "table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "mergevars",
+    "kind": "function",
+    "signature": "T2 = mergevars(T1, vars)\nT2 = mergevars(T1, vars, NewVariableName=name, MergeAsTable=tf)",
+    "summary": "A table with some variables merged into one of several columns.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "T = table([1; 2], [3; 4], [5; 6]);\nmergevars(T, [1 2], NewVariableName=\"p\")",
+        "expected": "\nans =\n\n  2×2 table\n\n      p       Var3\n    ______    ____\n\n    1    3     5  \n    2    4     6  \n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "splitvars",
+      "table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "splitvars",
+    "kind": "function",
+    "signature": "T2 = splitvars(T1)\nT2 = splitvars(T1, vars)\nT2 = splitvars(T1, vars, NewVariableNames=names)",
+    "summary": "A table with variables of several columns split into one for each column.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "T = table([1 2; 3 4]);\nsplitvars(T, 1, NewVariableNames=[\"l\", \"r\"])",
+        "expected": "\nans =\n\n  2×2 table\n\n    l    r\n    _    _\n\n    1    2\n    3    4\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "mergevars",
+      "table"
+    ],
+    "tags": [
+      "data types"
+    ]
+  }
+]
