@@ -5,11 +5,19 @@
 import type { Workspace, Entry } from "./api.ts";
 import type { Files } from "./cloud-volume.ts";
 import { sha256 } from "./cloud-volume.ts";
-import { kindOf } from "./paths.ts";
+import { kindOf, parentOf } from "./paths.ts";
 
 export const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 /** An entry as the workspace's changes are told it: this very one, or refused. */
 export const asRead = (e: Entry) => ({ kind: e.kind, ref: e.ref, fid: e.fid, created: e.created });
+/** Files.version: which entry it is, how often it was written, and when it was last changed or moved (into Trash and out of it
+ *  too, which leaves the rest as it was), or a folder it is in was, below `root`: what is in one goes with it, and its own
+ *  entry says nothing of that. */
+export async function versionIn(ws: Pick<Workspace, "stat">, e: Entry, root: string): Promise<string> {
+  const is = [e.ident ?? e.fid ?? e.ref, e.rev ?? 0, e.updated ?? 0];
+  for (let d = parentOf(e.path); d !== root && d !== "/"; d = parentOf(d)) is.push((await ws.stat(d))?.updated ?? 0);
+  return is.join(" ");
+}
 /** Whether a change was refused for the entry isn't, or isn't as, it was. */
 export const changed = (e: unknown) => codeOf(e) === "conflict" || codeOf(e) === "missing";
 // (a folder left with nothing in it goes to Trash, to make room; looked into as it goes, holding the lock. False if
@@ -149,6 +157,11 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
         }
       }
       return true;
+    },
+    async version(rel) {
+      await here();
+      const e = await ws.stat(join(root, rel));
+      return e && e.kind !== "folder" ? versionIn(ws, e, root) : null;
     },
     async remove(rel, expect) {
       const p = join(root, rel);

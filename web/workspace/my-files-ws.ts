@@ -26,7 +26,7 @@ import type { Workspace, Entry } from "./api";
 import type { Bytes } from "./cloud-core";
 import type { Files, BaseStore } from "./cloud-volume";
 import { EVERY, sha256 } from "./cloud-volume";
-import { asRead, changed, codeOf, dropEmpty, makeAt } from "./cloud-volume-ws";
+import { asRead, changed, codeOf, dropEmpty, makeAt, versionIn } from "./cloud-volume-ws";
 import { FIRST_REV, newIdent } from "./ident";
 import { tokenOf, type Mark } from "./cloud-marks";
 import { MAX_PATH, kindOf, nameOf, normPath, within, TRASH } from "./paths";
@@ -445,6 +445,10 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       }
       save("aliases", a);
       return true;
+    },
+    async version(rel) {
+      const e = await statFile(rel);
+      return e && versionIn(ws, e, "/");
     },
     async remove(rel, expect) {
       here();
