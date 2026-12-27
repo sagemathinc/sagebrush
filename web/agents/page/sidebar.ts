@@ -436,7 +436,7 @@ export function renderSidebar() {
     // (how its last turn ended, if not well: a mark before its name, and the words after it)
     const stop = on ? on.stopped : isRunning(t) ? null : stoppedHere(t);
     // (one that goes on by itself is nothing to do: when, and no mark)
-    if (stop && "again" in stop && stop.again) a.append(Object.assign(document.createElement("small"), { className: "tplace tagain", textContent: `goes on ${againAt(stop.again)}`, title: stopWords(stop) }));
+    if (stop?.again) a.append(Object.assign(document.createElement("small"), { className: "tplace tagain", textContent: `goes on ${againAt(stop.again)}`, title: stopWords(stop) }));
     else if (stop) { a.prepend(stopMark(stopWords(stop))); a.append(Object.assign(document.createElement("small"), { className: "tplace tstopped", textContent: END_SHORT[stop.kind] })); }
     else if (place) a.append(Object.assign(document.createElement("small"), { className: "tplace", textContent: place }));
     // (the dot has its room also when it isn't there: what's before it stays where it is, one row under the other)

@@ -9,6 +9,8 @@ import { rig, until } from "./projects-kit.mjs";
 await rig("agents-turn-ended", async (K) => {
   const { ok, P, H1, H2, seen } = K, js = JSON.stringify;
   const relay = K.chat(H1, "Relay tests"), docs = K.chat(H1, "The manual"), far = K.chat(H2, "Upgrade the kernels");
+  // (nothing goes on by itself till the end: TE-again)
+  for (const H of [H1, H2]) H.chats.times.waits = [];
   let n = 0;
   const say = async (H, chat, text) => { const ends = () => H.chats.endsOf(chat).length, k = ends(); H.chats.send(chat, { id: `p${++n}`, text }); await until(() => ends() > k && !H.chats.isRunning(chat), 15_000); };
   const texts = (H, chat, author) => H.chats.get(chat).after(0, 100_000).filter((e) => e.method === "chat.message" && e.params.author === author).map((e) => e.params.text);
@@ -76,4 +78,14 @@ await rig("agents-turn-ended", async (K) => {
   H1.chats.send(docs, { id: "slow", text: "slower Write it" }); await until(() => H1.chats.isRunning(docs)); H1.chats.interrupt(docs); await until(() => !H1.chats.isRunning(docs));
   await new Promise((r) => setTimeout(r, 600));
   ok(await P.ev(`${mark(docs)} === ""`), "TE-stop: one the person stopped isn't marked");
+
+  // ---- one that goes on by itself: said, and nothing to do
+  H2.chats.times.waits = [3_600_000]; await shown(far); await say(H2, far, "do:step,overloaded Fetch more");
+  const again = `(${row(far)}?.querySelector(".tagain")?.textContent ?? "")`, turn = `(${last}?.innerText ?? "")`;
+  ok(await seen(`/^goes on (?:on .*)?at \\d/.test(${again}) && ${mark(far)} === "" && /Stopped: the provider was overloaded\\. It goes on by itself (?:on .*)?at \\d/.test(${row(far)}.querySelector(".tagain").title)`), "TE-again: a turn that goes on by itself: its row says when, with no mark", await P.ev(`${row(far)}.outerHTML`));
+  ok(await seen(`/It goes on by itself (?:on .*)?at \\d[^.]*\\./.test(${turn}) && ${buttons}.startsWith("Don't go on,Go on")`), "…its chat too, with Don't go on", await P.ev(`${turn} + ${buttons}`)); await K.shot("te-again");
+  await click(`#log [data-dont]`);
+  ok(await until(() => !H2.chats.goesOnAt(far), 5000) && await seen(`${again} === "" && !/goes on by itself/.test(${turn}) && !${buttons}.includes("Don't")`), "…pressed: it doesn't", await P.ev(`${turn} + ${buttons}`));
+  H2.chats.times.waits = [900]; await say(H2, far, "do:overloaded Once more"); await until(() => H2.chats.endsOf(far).at(-1).kind && !H2.chats.goesOnAt(far), 8000);
+  ok(await seen(`document.querySelector("#log").innerText.includes("Went on by itself, after its turn was cut short: the provider was overloaded") && !document.querySelector("#log").innerText.includes("Lines that begin with")`), "…and when it did, one line in the chat says so");
 });

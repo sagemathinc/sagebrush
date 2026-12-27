@@ -19,7 +19,7 @@ export type Activity = {
 };
 
 /** How the last turn of an agent in this browser ended, if not well, nor by the person's Stop. */
-export function stoppedHere(t: Thread) {
+export function stoppedHere(t: Thread): { kind: EndKind; says: string; at: number; again?: number } | null {
   const turn = t.entries.findLast((e) => e.kind === "turn");
   return turn && turn.outcome === "error" && !turn.retried && !turn.away && turn.cut?.by !== "person" ? { kind: turn.error ? hereEnd(turn.error.code, turn.error.message) : "unknown" as const, says: sentence(turn.error?.message), at: turn.finished ?? turn.started } : null;
 }
