@@ -1170,12 +1170,12 @@ shellHash.update(engineHash + libManifestHash);
 // response's own; design/security.md, SEC-8D6-1, SEC-522-1)
 const { agentsPagePolicy, machinePagePolicy, pagePolicy, frameOptions } = await import("./csp-policy.mts");
 // The site's other pages that work offline once they were opened (web/sw.js), each with its scripts: the Agents page,
-// with the notebook it opens beside a chat, and the whiteboard; and the LaTeX editor, which starts in the notebook
+// with the notebook it opens beside a chat, and the whiteboard with its default example; and the LaTeX editor, which starts in the notebook
 // page, by its first script.
 // (not the open models' two chunks: they are of use only with a model, gigabytes the browser keeps by itself or not)
 const PAGES: Record<string, string[]> = {
   "agents/": [...readdirSync(join(DIST, "agents")).filter((f) => /^agents-[0-9a-f]{16}\.js$|^(activity|board|global|md-editor|memory)\.js$/.test(f)).sort().map((f) => "agents/" + f), "sagebrush-notebook.js"],
-  "board/": ["board/board.js"],
+  "board/": ["board/board.js", "board/examples/sagebrush.board.json"],
   ...(existsSync(join(DIST, "sagebrush-latex.js")) ? { "sagebrush-latex.js": readdirSync(DIST).filter((f) => /^sagebrush-latex-[a-z-]+\.js$/.test(f)).sort() } : {}),
 };
 const FULL_DIGESTS = Object.fromEntries([...SHELL, ...LAZY, ...Object.entries(PAGES).flatMap(([p, files]) => [...files, p])].map((p) => {

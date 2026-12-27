@@ -70,6 +70,8 @@ try {
   stop();
   await go("", "/board/");
   ok(await seen(`!!document.querySelector("canvas, svg, .board, #board") && !/isn't on this device/.test(document.body.innerText)`), "…it opens without a server");
+  const example = JSON.parse(file("board/examples/sagebrush.board.json"));
+  ok(await seen(`window.sagebrush?.board?.snapshot().items.some((item) => item.id === ${JSON.stringify(example.nodes[0].id)})`), "…with the default whiteboard's contents", await P.ev(`document.body.innerText.slice(0, 300)`));
   // (the editor in earnest: a new document from Home, typeset)
   await go("?ui=next&home");
   await P.ev(`(document.querySelector('#home [data-home="latex"]').click(), true)`);
