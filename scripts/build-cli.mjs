@@ -269,7 +269,8 @@ if (process.argv.includes("--deno")) {
 // refuses reads as unset), and --no-prompt plus those grants, nothing more.
 if (process.argv.includes("--sandbox")) {
   const target = process.argv.find((a) => a.startsWith("--target="));
-  const sb = sandboxEntry({ bundleText: algosInline + readFileSync(bundle, "utf8").replace(/^#!.*\n/, ""), allow: process.env.PYJS_SANDBOX_ALLOW ?? "", target });
+  // (the #! line stays first: sandboxEntry puts the env adapter after it, before anything runs)
+  const sb = sandboxEntry({ bundleText: "#!/usr/bin/env node\n" + algosInline + readFileSync(bundle, "utf8").replace(/^#!.*\n/, ""), allow: process.env.PYJS_SANDBOX_ALLOW ?? "", target });
   const exe = denoCompile(sb.flags, join(out, "pyjs-sandbox" + (target ? "-" + target.slice(9) : "")), false, sb.entryText);
   const grants = sb.flags.slice(1, target ? -1 : undefined);
   console.log(`sandbox executable: ${exe} (${(statSync(exe).size / 1e6).toFixed(1)} MB)${grants.length ? " grants: " + grants.join(" ") : ""}`);
