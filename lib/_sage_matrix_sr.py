@@ -510,6 +510,27 @@ def _finite(prec):
     return callable(prec) and str(prec()) != "+Infinity"
 
 
+def _interval(e):
+    return callable(getattr(e, "contains_zero", None))
+
+
+def _coefficients(e):
+    """(the coefficients of a series or a polynomial, its constant one first, whether there are no others);
+    None for an element of another ring."""
+    from _sage_poly import PolynomialRing_
+    from _sage_series import Series, _poly_elt
+    if isinstance(e, Series):
+        if not e._R._laurent and e._v:
+            return [0, *e._c], e._prec is None
+        return list(e._c) or [0], e._prec is None
+    if not _poly_elt(e) and not isinstance(getattr(e, "_ring", None), PolynomialRing_):   # (S[y] over series S)
+        return None
+    if type(e).__name__.startswith("MPoly"):
+        c = e.constant_coefficient()
+        return [c, *(e - c).coefficients()], True
+    return list(e.list()) or [0], True
+
+
 def _uncertain(e):
     """Whether e is known to a precision only: a series with a precision, or
     one with such a coefficient at any depth (O(q^2) as a constant of
@@ -518,9 +539,23 @@ def _uncertain(e):
 
 
 def _uncertain_coefficient(e):
-    from _sage_series import Series
-    return isinstance(e, Series) and any(
-        _finite(getattr(c, "precision_absolute", None)) or _uncertain_coefficient(c) for c in e._c)
+    cs = _coefficients(e)
+    return cs is not None and any(
+        _finite(getattr(c, "precision_absolute", None)) or _interval(c) or _uncertain_coefficient(c) for c in cs[0])
+
+
+def _null(e):
+    """Whether e is 0: True or False where that is certain, None for O(q^2), a p-adic O(5^3) or an interval
+    that contains 0 and other numbers, and for a series or a polynomial with such coefficients and no other."""
+    cs = _coefficients(e)
+    if cs is not None:
+        zeros = [_null(c) for c in cs[0]]
+        return False if False in zeros else None if None in zeros or not cs[1] else True
+    if _interval(e):
+        return None if e.contains_zero() and not e == 0 else bool(e == 0)
+    if e == 0:
+        return None if _finite(getattr(e, "precision_absolute", None)) else True
+    return False if e != 0 else None
 
 
 class _LooseEntries(_RingEntries):
@@ -529,7 +564,7 @@ class _LooseEntries(_RingEntries):
     precision (O(q^3) == 0 for a power series) carries that precision."""
 
     def is_plain_zero(self, e):
-        return bool(e == 0) and not _uncertain(e)
+        return _null(e) is True
 
     def is_zero(self, e):
         """True only for an exact 0; None for an entry that is zero only to
@@ -537,9 +572,7 @@ class _LooseEntries(_RingEntries):
         zero) or an interval that contains 0 and other numbers; False for one
         that is certainly not zero.  An undecided entry stops the elimination
         in words, rather than be taken as a zero or as a pivot."""
-        if self.is_plain_zero(e):
-            return True
-        return False if e != 0 else None
+        return _null(e)
 
 
 def _symbolic_rows(rows):
@@ -684,36 +717,74 @@ def is_singular(a):
     d = det(a)
     if not _ffmat_loose(a):
         return d == 0
-    z = _LooseEntries(int).is_zero(d)
+    z = _null(d)
     if z is None:
         raise NotImplementedError("whether this matrix is singular can't be determined: its determinant is zero to the precision of its entries")
     return z
 
 
-def _unit(e):
-    """Whether e is a unit of its ring: True, False, or None where the terms
-    that are known don't tell.  A power series is one if its constant term
-    is, a Laurent series if its first coefficient that isn't 0 is (over a
-    domain), a polynomial by its coefficients."""
-    from _sage_series import Series, _is_unit
-    if not isinstance(e, Series):
-        z = _LooseEntries(int).is_zero(e)
-        if z is not False:
-            # (a p-adic O(5^3) too may be another number)
-            return None if z is None or _finite(getattr(e, "precision_absolute", None)) else False
-        return bool(_is_unit(e, e.parent())) if hasattr(e, "parent") else True
-    B, exact = e._R._base, e._prec is None
-    c = next((c for c in e._c if not _LooseEntries(int).is_plain_zero(c)), None) if e._R._laurent else e[0] if exact or e._prec > 0 else None
-    if c is None:
-        return False if exact else None
-    if isinstance(c, Series) or c == 0:
-        u = _unit(c)
-    else:
-        u = True if B.is_field() else bool(_is_unit(B(c), B))
-    if u is False and e._R._laurent and not (isinstance(c, Series) or B.is_integral_domain()):
+def _entries_ring(a):
+    """The ring in which the entries of a loose matrix meet, that of their sum; None where they don't add."""
+    try:
+        t = sum(x for r in a._rows for x in r)
+    except (TypeError, ValueError, ArithmeticError):
         return None
-    # (a first coefficient that isn't a unit, or one that may be 0: the next may be the first)
-    return None if u is False and e._R._laurent and _uncertain(c) and c == 0 else u
+    R = t.parent() if hasattr(t, "parent") else None
+    return R if callable(R) else None
+
+
+def _nilpotent(e, B):
+    """Whether a power of the element e of B is 0; None where the terms that are known don't tell."""
+    from _sage_series import _is_domain
+    if _is_domain(B):
+        return _null(e)
+    cs = _coefficients(e)
+    if cs is not None:
+        known = [_nilpotent(c, B.base_ring()) for c in cs[0]]
+        return False if False in known else None if None in known or not cs[1] else True
+    n = int(B.characteristic())   # (Zmod(n): a power not less than every exponent in n)
+    return bool(B(e) ** max(1, n.bit_length()) == 0) if n else None
+
+
+def _unit(e, R=None):
+    """Whether e is a unit of its ring R: True, False, or None where the terms
+    that are known don't tell.  A power series is one if its constant term
+    is, a polynomial if its constant term is and the others are nilpotent, a
+    Laurent series if its first coefficient that isn't 0 is (over a domain).
+
+    EXAMPLES::
+
+        sage: from _sage_matrix_sr import _unit
+        sage: P.<a> = Zmod(4)[]; _unit(1 + 2*a), _unit(1 + a), _unit(2 + a)
+        (True, False, False)
+        sage: S.<q> = QQ[[]]; L.<u> = LaurentSeriesRing(Qp(5)); _unit(O(q)), _unit(O(q^0)), _unit(L([O(5^3)]))
+        (False, None, None)
+        sage: Y.<y> = S[]; _unit(y), _unit(Y(q)), _unit(Y(1 + q)), _unit(1 + O(q^2)*y)
+        (False, False, True, None)
+    """
+    from _sage_series import Series, _is_domain, _is_padic, _is_unit
+    if R is None:
+        R = e.parent() if hasattr(e, "parent") else None
+    cs = _coefficients(e)
+    if cs is None:
+        z = _null(e)
+        if z is None:   # (of the p-adic integers, O(5^3) is no unit)
+            return False if R is not None and _is_padic(R) and not R._field and e.precision_absolute() > 0 else None
+        return not z and (R is None or bool(_is_unit(e, R)))
+    B, (cs, exact) = R.base_ring(), cs
+    if not isinstance(e, Series):
+        parts = [_unit(B(cs[0]), B)] + [_nilpotent(c, B) for c in cs[1:]]
+        return False if False in parts else None if None in parts else True
+    if not R._laurent:
+        return _unit(B(cs[0]), B) if exact or e._prec > 0 else None
+    zeros = [_null(c) for c in cs]
+    if B.is_field():
+        return True if False in zeros else None if None in zeros or not exact else False
+    for c, z in zip(cs, zeros):
+        if z is not True:
+            u = None if z is None else _unit(B(c), B)
+            return None if u is False and not _is_domain(B) else u
+    return False if exact else None
 
 
 def is_invertible(a):
@@ -728,11 +799,15 @@ def is_invertible(a):
         sage: P.<t> = QQ[]
         sage: matrix([[t, 1], [1, 0]]).is_invertible(), matrix([[t, 1], [1, 1]]).is_invertible()
         (True, False)
+        sage: matrix([[q, 1/q], [0, 1]]).is_invertible(), matrix([[ZZ[['q']](2), q], [0, 1]]).is_invertible()
+        (True, True)
     """
     d = det(a)
     if not _ffmat_loose(a):
         return bool(d != 0)
-    u = _unit(d)
+    # (matrix([[q, 1/q], [0, 1]]) is one over Laurent series, though its determinant q is a power series)
+    R = _entries_ring(a)
+    u = _unit(d if R is None else R(d))
     if u is None:
         raise NotImplementedError("whether this matrix is invertible can't be determined: its determinant is known to the precision of its entries only")
     return u
