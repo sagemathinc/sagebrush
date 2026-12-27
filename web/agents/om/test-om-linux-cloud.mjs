@@ -324,6 +324,16 @@ try {
       const got = await reading;
       ok(got === "old text\n" && D.now("/f.txt") === "new\n", "…also what it was just being asked for", got);
     }
+    {
+      // (the file beside another, which the person gave another name; then one more is made beside it, under that name)
+      const D = files({ "/f.txt": "one\n" }), d = open(D), anew = async (t) => { const { h } = await d.op("open", { path: `${M}/f.txt`, write: true, trunc: true }); await d.op("write", { h, pos: 0 }, enc.encode(t)); await d.op("close", { h }); await d.c.flush(); };
+      D.onChange(() => d.c.fresh());
+      await d.cat("/f.txt"); D.theirs("/f.txt", "the person's\n"); await anew("two\n");
+      const { h } = await d.op("open", { path: `${M}/f (from Linux).txt`, write: false, trunc: false }), first = await d.op("read", { h, pos: 0, max: 100 });
+      D.theirMove("/f (from Linux).txt", "/kept.txt"); await anew("three\n");
+      const then = await d.op("read", { h, pos: 0, max: 100 });
+      ok(first === "two\n" && then === "two\n" && J(D.all().sort()) === J([["/f (from Linux).txt", "three\n"], ["/f.txt", "the person's\n"], ["/kept.txt", "two\n"]]), "…also when the file it has open is given another name, and another comes to have its name", [first, then, D.all()]);
+    }
     const w = await op("open", { path: `${M}/b.txt`, write: true, trunc: false });
     await op("remove", { path: `${M}/b.txt` });
     await op("write", { h: w.h, pos: 5 }, enc.encode("more\n"));

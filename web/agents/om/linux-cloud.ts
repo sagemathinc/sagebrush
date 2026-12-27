@@ -400,6 +400,8 @@ export class LinuxCloud extends PyCloud {
     // (a name may be taken just then: another)
     else for (let i = 0; !as && i < 3; i++) try {
       const names = new Set((await this.o.location()!.list(dir)).map((e) => e.path)), to = freePath(dir, `${base} (from Linux)`, ext, (x) => names.has(x) || here(x));
+      // (who has one open that had this name before goes on with what it had)
+      if (to) this.cut(MY_FILES_AT + to);
       if (to && (await this.o.save(to, t.bytes, null)).ok) as = to;
     } catch { break; }
     this.fresh();
