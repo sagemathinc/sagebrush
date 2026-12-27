@@ -81,15 +81,18 @@ await frozenHost(async ({ ok, sleep, origin, H, held, thaw, send, ev, until, see
   {
     const now = Beats.prototype.now, late = Beats.prototype.late, call = VerbTable.prototype.call;
     Beats.prototype.now = () => undefined; Beats.prototype.late = () => false;
-    VerbTable.prototype.call = function (name, ...a) { return call.call(this, name === "chat.cancel" ? "chat.no-such" : name, ...a); };
+    // (its list of chats comes a while after what's in them: the chat has been drawn by then)
+    let slow = false;
+    VerbTable.prototype.call = async function (name, ...a) { if (slow && name === "chat.list") await sleep(700); return call.call(this, name === "chat.cancel" ? "chat.no-such" : name, ...a); };
     await ev(`(window.__told = [], new MutationObserver(() => { for (const m of document.body.innerText.matchAll(/[^\\n]*(older host program|already started on)[^\\n]*/g)) if (!window.__told.includes(m[0])) window.__told.push(m[0]); }).observe(document.body, { childList: true, subtree: true, characterData: true }), true)`);
     line.frozen = true;
     await say("to an older one");
     await until(inDoubt("to an older one"), 20000);
     await until(`!document.querySelector("#threads .thost .conn.on")`, 15000);
     held.splice(0); // (that line never delivers anything)
-    thaw(); await connected(); await sleep(2500);
+    slow = true; thaw(); await connected(); await sleep(2500); slow = false;
     ok("HZ-old-stays", !once("to an older one") && await ev(inDoubt("to an older one")), "an older host, connected again: nothing is sent again by itself, and the message stays in doubt", { said: said(A), row: await ev(`${row("to an older one")}?.innerText`) });
+    ok("HZ-old-send", await ev(`[...${row("to an older one")}.querySelectorAll("button")].some((b) => b.textContent === "Send again")`), "…with Send again beside it, though the list of chats came last", await ev(`${row("to an older one")}?.innerText`));
     await press("to an older one", "Send again");
     const t0 = Date.now(); while (!once("to an older one") && Date.now() - t0 < 10000) await sleep(100);
     await settled();
