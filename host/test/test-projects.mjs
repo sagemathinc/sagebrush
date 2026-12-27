@@ -99,5 +99,7 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
   ok(wordRoom(rec(), true, new Set(), []) === WORDS_MAX && wordRoom(rec({ on: false }), false, new Set([KEY]), []) === WORDS_MAX / 2 && wordRoom(rec(), false, new Set([KEY]), []) === 0, "in a full copy there's room for the person's word on it, and for a no by a browser that was theirs");
   const id = (i) => i.toString(16).padStart(40, "0"), key = (i) => `B${String(i).padStart(86, "A")}`, l = Array.from({ length: 20 }, (_, i) => ({ id: id(i), person: true, since: 1, rec: rec({ on: i > 0 }, { n: i + 1, by: { key: key(i) } }) }));
   ok(afterOf("outside", { key: KEY }, l).after.includes(id(0)), "said of it in many browsers at once: the next word names the no among them, so a yes can count again");
+  const hosts = l.map((k, i) => ({ ...k, rec: { ...k.rec, kind: "host", data: { id: "a".repeat(26), name: "lite", linked: i > 0 } } }));
+  ok(afterOf("host", { key: KEY }, hosts).after.includes(id(0)), "\u2026and so of a host");
 }
 done();

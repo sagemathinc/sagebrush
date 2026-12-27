@@ -217,8 +217,9 @@ export function placesOf(records: Iterable<Kept>): Map<string, Place> {
  *  itself: a yes counts over those it names (hostword.ts). */
 export function afterOf(kind: Rec["kind"], by: Rec["by"], l: Kept[], top = Math.max(0, ...l.map((k) => k.rec.n))): Pick<Rec, "after" | "n"> {
   const signed = isSigned(by), all = kind === "note" ? l.filter((k) => isSigned(k.rec.by) === signed) : versioned(kind) ? l.filter((k) => k.person) : l;
-  // (named first is what others mustn't be able to crowd out: one's own, the person's, and how the thread stands)
-  const first = [signed ? all.filter((k) => k.person) : all.filter((k) => sameAgent(k.rec.by, by)), ...(kind === "note" ? [] : [all.filter((k) => k.person), all.filter((k) => (kind === "host" ? k.rec.data.linked === false : kind === "outside" ? k.rec.data.on === false : k.rec.kind === "done" && counts(k)))]), all];
+  const no = (k: Kept) => (kind === "host" ? k.rec.data.linked === false : kind === "outside" && k.rec.data.on === false);
+  // (named first is what others mustn't be able to crowd out: the person's nos, one's own, the person's, and how the thread stands)
+  const first = [all.filter((k) => k.person && no(k)), signed ? all.filter((k) => k.person) : all.filter((k) => sameAgent(k.rec.by, by)), ...(kind === "note" ? [] : [all.filter((k) => k.person), all.filter((k) => no(k) || (k.rec.kind === "done" && counts(k)))]), all];
   const names = [...new Map(first.flatMap((x) => tips(x, all).reverse()).map((k) => [k.id, k])).values()].slice(0, AFTER_MAX);
   // (and of history what those came after, though it went from here: a copy that was away may still have it)
   const before = kind === "seen" ? names.flatMap((k) => k.rec.after) : [];
