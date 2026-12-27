@@ -49,7 +49,7 @@ export interface SaverUI {
   /** A change made elsewhere being asked about, or a choice in its bar under way */
   blocked(): boolean;
   /** The bar's choice under way (it may write the file itself): done when it is over; null when none is */
-  acting?(): Promise<unknown> | null;
+  acting(): Promise<unknown> | null;
   /** A recovered draft put in the editor, as an edit of the person's (not saved) */
   adopt(text: string): void;
   /** A recovered draft made on an older revision than the file's: the page's bar asks, as for a change elsewhere */
@@ -59,6 +59,9 @@ export interface SaverUI {
 }
 
 export interface Timers { set(f: () => void, ms: number): unknown; clear(h: unknown): void }
+
+/** What an error says, for the save line */
+export const errorText = (e: any): string => String(e?.message ?? e).slice(0, 200);
 
 export class AutoSaver {
   gen = 0;
@@ -74,11 +77,14 @@ export class AutoSaver {
 
   private show(s: SaveState) { this.state = s; if (!this.disposed) this.ui.state(s); }
   /** Something still to write, or being written */
-  get pending(): boolean { return !!this.writing || !!this.ui.acting?.() || this.ui.dirty(); }
+  get pending(): boolean { return !!this.under() || this.ui.dirty(); }
+  /** What is being written now, by the saver or by the bar's choice */
+  private under() { return this.writing ?? this.ui.acting(); }
   get failed(): boolean { return this.state.k === "failed"; }
   private fail(why: string) { this.show({ k: "failed", why }); }
+  private stop() { if (this.timer !== null) this.timers.clear(this.timer); this.timer = null; }
   private schedule() {
-    if (this.timer !== null) this.timers.clear(this.timer);
+    this.stop();
     this.timer = this.timers.set(() => { this.timer = null; void this.flush(); }, DEBOUNCE_MS);
   }
 
@@ -87,7 +93,7 @@ export class AutoSaver {
     if (this.disposed) return;
     const g = ++this.gen, text = this.ui.text();
     const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now() };
-    const kept = (e: unknown) => this.fail("this browser couldn't keep a copy of your edits (" + String((e as Error)?.message ?? e).slice(0, 120) + ")");
+    const kept = (e: unknown) => this.fail("this browser couldn't keep a copy of your edits (" + errorText(e) + ")");
     let r: true | Promise<void>;
     try { r = this.drafts.put(d); } catch (e) { kept(e); this.putting = Promise.resolve(false); return; }
     this.putting = r === true ? Promise.resolve(true) : r.then(() => true, (e) => (kept(e), false));
@@ -99,7 +105,7 @@ export class AutoSaver {
   /** Write what is pending now (Ctrl+S, blur, hidden, pagehide, a switch, the debounce): true once the editor's text
    * as of this call is written (or nothing was pending), false if a write failed or the page's bar is asking. */
   async flush(): Promise<boolean> {
-    if (this.timer !== null) { this.timers.clear(this.timer); this.timer = null; }
+    this.stop();
     for (;;) {
       if (this.writing) { await this.writing; continue; }
       if (!this.ui.dirty()) { this.show({ k: "saved" }); return true; }
@@ -122,8 +128,8 @@ export class AutoSaver {
     try { r = await this.io.write(this.ui.text()); }
     catch (e: any) {
       // (refused, and the text is the file's again meanwhile: nothing is unsaved)
-      if (!this.ui.dirty()) { await this.drafts.drop(this.id.fid, this.id.writerId, this.gen).catch(() => {}); return true; }
-      this.fail(String(e?.message ?? e).slice(0, 200)); return false;
+      if (this.ui.dirty()) { this.fail(errorText(e)); return false; }
+      r = "saved"; g = this.gen;
     }
     if (r !== "saved") { this.show({ k: r }); return false; }
     await this.drafts.drop(this.id.fid, this.id.writerId, g).catch(() => {});
@@ -132,7 +138,7 @@ export class AutoSaver {
 
   /** The page's bar is asking: nothing written until it is settled. */
   held(): void {
-    if (this.timer !== null) { this.timers.clear(this.timer); this.timer = null; }
+    this.stop();
     this.show({ k: "blocked" });
   }
 
@@ -187,20 +193,17 @@ export class AutoSaver {
     // (whatever is being written ends first, by whoever began it: a write, its retry, the bar's choice; an edit's text is
     //  tried once)
     for (let tried = -1; ;) {
-      const g = this.gen, on = this.writing ?? this.ui.acting?.();
+      const g = this.gen, on = this.under();
       if (on) { await on; continue; }
-      if (!this.ui.dirty()) { this.show({ k: "saved" }); return true; }
+      if (!this.ui.dirty()) return this.flush();
       if (!this.ui.blocked() && tried !== g) { tried = g; await this.flush(); continue; }
       const durable = await this.putting;
-      if (this.gen === g && !this.writing && !this.ui.acting?.()) return durable;
+      if (this.gen === g && !this.under()) return durable;
     }
   }
 
   /** The editor is closing: settled first (written, or durable in its draft); no UI change after. */
   async dispose(): Promise<boolean> {
-    try { return await this.settle(); } finally {
-      this.disposed = true;
-      if (this.timer !== null) { this.timers.clear(this.timer); this.timer = null; }
-    }
+    try { return await this.settle(); } finally { this.disposed = true; this.stop(); }
   }
 }
