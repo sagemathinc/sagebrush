@@ -1322,13 +1322,13 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, ndm
         dtype = d if d is not None else _array_dtype(dtype)
     if order is not _ORDER_K and not (type(order) is str and order in _ORDERS):
         order = _array_order(order)
+    if subok and _matrix_type and isinstance(object, _matrix_type):
+        return _load_matrix().kept(object, array(object._a, dtype, copy=copy, order=order, ndmin=ndmin, ndmax=ndmax, like=like))
     if type(ndmax) is not int or ndmax != 64 or like is not None:
         from numpy._creation import array_ndmax
-        r = array_ndmax(_matrices_in(object, dtype), dtype, copy, order, ndmin, ndmax, like)
-        return _as_matrix(r) if subok and isinstance(object, _matrix_type) else r
+        return array_ndmax(_matrices_in(object, dtype), dtype, copy, order, ndmin, ndmax, like)
     if _matrix_type:
-        r = _np.array(_matrices_in(object, dtype), dtype, copy, ndmin, order)
-        return _as_matrix(r) if subok and isinstance(object, _matrix_type) else r
+        return _np.array(_matrices_in(object, dtype), dtype, copy, ndmin, order)
     return _np.array(object, dtype, copy, ndmin, order)
 
 
@@ -1351,8 +1351,9 @@ def asarray(a, dtype=None, order=None, *, device=None, copy=None, like=None):
 
 
 def asanyarray(a, dtype=None, order=None, *, device=None, copy=None, like=None):
-    r = asarray(a, dtype, order, device=device, copy=copy, like=like)
-    return _as_matrix(r) if isinstance(a, _matrix_type) else r
+    if isinstance(a, _matrix_type):
+        return _load_matrix().kept(a, asarray(a._a, dtype, order, device=device, copy=copy, like=like))
+    return asarray(a, dtype, order, device=device, copy=copy, like=like)
 
 
 def _unmatrix(x):

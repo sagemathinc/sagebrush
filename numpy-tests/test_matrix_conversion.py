@@ -60,3 +60,23 @@ run("like's __array_function__ is given the arguments as the call has them",
     "np.array([1], like=NoneOf([1]))", "np.asarray([1], like=NoneOf([1]))", "np.fromiter([1], int, like=m)", "np.fromiter([1], int, like=3)", "np.fromiter([1], int, like=None)")
 run("fromiter's arguments", "np.fromiter()", "np.fromiter([1])", "np.fromiter(dtype=int)", "np.fromiter([1], int, 1, None)", "np.fromiter([1], int, 1, None, None)",
     "np.fromiter([1], int, foo=1)", "np.fromiter([1], int, iter=[2])", "np.fromiter([1], int, 1, count=1)", "np.fromiter(iter=[1, 2], dtype=float, count=1)", "np.fromiter.__name__", message=True)
+
+run("a matrix that needs no conversion is itself, and one that does keeps its class",
+    "np.asanyarray(m, like=m) is m", "np.asanyarray(m) is m", "np.asanyarray(m, m.dtype) is m", "np.asanyarray(m, int, 'C') is m", "np.asanyarray(m, copy=False) is m",
+    "np.asanyarray(m, device='cpu') is m", "np.asanyarray(m, copy=True) is m", "np.asanyarray(m, float) is m", "np.asanyarray(m, float)", "np.asanyarray(n, order='F')",
+    "np.asanyarray(n.T, order='C')", "np.asanyarray(m, float, copy=False)", "np.asanyarray(m, order='X')", "np.asanyarray(m, device='x')", "np.asanyarray(m, 'foo')",
+    "np.asanyarray(S([1]), like=m)", "np.asanyarray(S([1]))", "np.asanyarray(S([1]), float)", "np.array(S([1]), subok=True)", "np.array(S([1]), float, subok=True)",
+    "np.array(S([1]))", "np.array(m, subok=True, copy=None) is m", "np.array(m, subok=True, copy=False) is m", "np.array(m, subok=True, copy=None, ndmin=2) is m",
+    "np.array(m, subok=True) is m", "np.array(n, subok=True)", "np.array(m, subok=True, ndmin=3)", "np.array(m, subok=True, ndmax=1, like=m)", "np.array(m, subok=True, ndmax=1)",
+    "np.array(m, float, subok=True, ndmax=1)", "np.array(m, ndmax=1)", "np.array(m, float, ndmax=1)", "np.array([m], subok=True)")
+
+
+class Named(np.matrix):
+    def __array_finalize__(self, obj):
+        super().__array_finalize__(obj)
+        self.name = getattr(obj, "name", "none")
+
+
+x = Named([[1, 2]])
+x.name = "x"
+run("the class's own __array_finalize__ is called", "np.asanyarray(x, float).name", "np.asanyarray(x) is x", "np.array(x, subok=True).name")

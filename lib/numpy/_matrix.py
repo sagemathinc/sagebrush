@@ -25,6 +25,18 @@ def _as_matrix(r):
     return r
 
 
+def kept(m, r):
+    """np.asanyarray of m, or np.array(m, subok=True), where r is what m's array became: m itself, or a matrix of its class"""
+    if r is m._a:
+        return m
+    x, t = _as_matrix(r), type(m)
+    if t is not matrix:
+        a, x = x._a, matrix.__new__(t)
+        x._a = a
+        x.__array_finalize__(m)
+    return x
+
+
 class matrix:
     """Two-dimensional array with matrix multiplication for * and matrix powers for **."""
 
@@ -52,6 +64,9 @@ class matrix:
         if a.ndim > 2 and not isinstance(data, ndarray):
             raise ValueError("matrix must be 2-dimensional")
         self._a = _as_matrix(a)._a
+
+    def __array_finalize__(self, obj):
+        pass
 
     @property
     def A(self):
