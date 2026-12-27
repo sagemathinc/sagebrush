@@ -91,7 +91,7 @@ try {
   // ---- paired, with a chat of this browser's from before that has the host's files in it
   await go(`${origin}/agents/?speed=20&setup=1`);
   const turn = (id, text, tools) => ({ kind: "turn", turn_id: id, state: "completed", outcome: "completed", parts: [{ kind: "message", id: `m${id}`, revision: 1, text, truncated: false }, ...Object.keys(tools).map((call) => ({ kind: "tool", call }))], tools, attention: {}, usage: null, error: "", notices: [], started: 1, ended: 2 });
-  const woke = (path) => ({ kind: "user", id: `w${path.length}`, mode: "note", time: 3, marker: "woken", text: wokenBy(`[watch w0123abcd] 1 new line in ${JSON.stringify(path)}:\n  (quoted, untrusted) "x"`) });
+  const woke = (path) => ({ kind: "user", id: `w${path.length}`, mode: "note", time: 3, marker: "woken", text: wokenBy(`[watch w0123abcd] 1 new line in ${JSON.stringify(path)}\n  (quoted, untrusted) "x"`) });
   const kept = { current: "c1", threads: [{ id: "c1", title: "Links", applied_seq: 4, artifacts: [{ id: `loc:${LOC}:~/proj/old.txt`, title: "old.txt", path: "~/proj/old.txt", location: LOC, body: "", turn_id: "", kind: "code", lang: "txt" }], entries: [
     { kind: "user", id: "u1", text: `See lab-box:~/proj/fit.py:2 and lab-box:/etc/hosts and lab-box:~/.bell`, mode: "sent", time: 1 },
     turn("T1", `I read \`lab-box:${home}/proj/fit.py\`.`, { c1: { call: "c1", tool: "file", name: "Read", summary: `lab-box:~/.bell/codex-1`, status: "ok", output: "x" } }),
@@ -136,7 +136,7 @@ try {
   await press(chip("#log .marker", "codex-1")); await until(on("/.bell/codex-1"), 5000).catch(notYet);
   await press(row("proj/")); await press(row("fit.py"));
   ok("HL-tree", await seen(on("/proj/fit.py")) && (await count("fit.py")) === 1, "and opened from the Files tree: that tab again", await tabs());
-  ok("HL-one-address", (await ev(`[...new Set([...document.querySelectorAll("#log .sb-chip")].filter((c) => c.querySelector(".chip-name").textContent === "fit.py").map((c) => c.querySelector(".chip-dir").textContent))].join()`)) === "~/proj", "both chips say the same folder", await ev(`[...document.querySelectorAll("#log .sb-chip")].map((c) => c.innerText)`));
+  ok("HL-one-address", (await seen(`[...new Set([...document.querySelectorAll("#log .sb-chip")].filter((c) => c.querySelector(".chip-name").textContent === "fit.py").map((c) => c.querySelector(".chip-dir").textContent))].join() === "~/proj" && ![...document.querySelectorAll("#log .sb-chip")].some((c) => c.dataset.addr.includes("sb-agents-host"))`)), "both chips say the same folder, and copy the same address", await ev(`[...document.querySelectorAll("#log .sb-chip")].map((c) => c.innerText)`));
 
   // ---- what isn't a file Files shows
   const before = (await tabs()).length;
@@ -161,7 +161,7 @@ try {
   await send("Input.insertText", { text: "fit" });
   await until(`${offered}[0] === "lab-box:~/proj/fit.py"`, 5000).catch(notYet);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-  ok("HL-at-written", await seen(`/^look at lab-box:~\\/proj\\/fit\\.py/.test(document.querySelector("#editor textarea")?.value ?? "")`, 5000), "…and writes it so in the message", await ev(`document.querySelector("#editor textarea")?.value`));
+  ok("HL-at-written", await seen(`/^look at \\x60?lab-box:~\\/proj\\/fit\\.py/.test(document.querySelector("#editor textarea")?.value ?? "")`, 5000), "…and writes it so in the message", await ev(`document.querySelector("#editor textarea")?.value`));
 
   // ---- the host away
   H.stop();
