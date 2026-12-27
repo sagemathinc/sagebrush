@@ -3,7 +3,7 @@ the ring where their entries meet, arithmetic beside another ring, values and
 substitution. Loaded on first use by _sage_matrix, _sage_matrix_sr and
 _sage_ffmat."""
 import functools as _ft
-from _sage_matrix import (Matrix, SeriesVector, Vector, _F, _POLYNOMIALS, _bounded_list, _decimal_in_qq, _ffmat, _inexact_parent, _is_ffvector, _is_sr_scalar, _loose_matrix,
+from _sage_matrix import (Matrix, SeriesVector, Vector, _F, _POLYNOMIALS, _bounded_list, _decimal_in_qq, _ffmat, _inexact_parent, _is_ffvector, _is_sr_scalar, _kind_of, _loose_matrix,
                           _poly_base, _poly_scalar, _polynomials_ring, _sa, _scalar_field, _series_entry, _shape, _vector_dim)
 
 
@@ -157,6 +157,13 @@ def _converted(P, x):
     if type(P).__name__ == "SeriesRing_":
         # (a number among Laurent series: as vector(P, [x]) converts it, 1/2 over GF(5) too)
         return P(x) if P._laurent and isinstance(x, (int, _F)) else _series_entry(P, x, True)
+    if x is None:
+        return P(0)
+    if _kind_of(x) == 2:
+        import _sage_entries
+        return _sage_entries.assigned(P, x)
+    if type(x).__name__ == "_ContinuedFraction":
+        return x._element_of(P)
     f = _ffmat()
     if f._symbolic_several(P) and f._meet_ring(P, f._scalar_parent(x) or P) == P:
         return _into(P, x)

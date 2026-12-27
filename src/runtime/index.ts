@@ -2093,6 +2093,8 @@ function sagediv(a: any, b: any): any {
   }
   return O.truediv(a, b);
 }
+// ~2 is 1/2, not the bitwise -3 (which ~int(2) is in Sage too, but an int is an Integer here)
+const sageinvert = (a: any) => (O.isPyInt(a) && typeof a !== "boolean" ? sagediv(1, a) : O.invert(a));
 const isagediv = (a: any, b: any) => (O.isPyInt(a) && O.isPyInt(b) ? sagediv(a, b) : O.itruediv(a, b));
 // ...and an int to a negative int power is a Rational too: 2^-1 == 1/2.
 const negIntPow = (a: any, b: any) => O.isPyInt(a) && O.isPyInt(b) && b < 0;
@@ -2168,6 +2170,7 @@ export const R: any = {
   ...F,
   sagediv,
   isagediv,
+  sageinvert,
   sagepow,
   isagepow,
   T,

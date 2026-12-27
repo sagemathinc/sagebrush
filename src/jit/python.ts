@@ -221,6 +221,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
         // (+x of a float is x itself)
         if (e.op === "+") return deferQ([x], ([t]) => t.k === "arr" && t.el.rep !== "bool" ? { ty: t, imm: (_: Ctx, a: any) => O.pos(a) } : t.k === "scalar" && !(t.rep === "bool" && t.box === "np") ?
           { op: "cast", ty: t.rep === "bool" ? PY_INT : t } : refuse("+ of this value"));
+        if (e.op === "sage~") return refuse("~ in Sage mode");
         return b.emit(e.op === "not" ? "not" : e.op === "~" ? "inv" : "neg", [x]);
       }
       case "IfExp": return choose(expr(e.test), () => expr(e.body), () => expr(e.orelse));

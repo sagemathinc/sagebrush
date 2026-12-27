@@ -1565,10 +1565,10 @@ def _shape(x):
     if getattr(x, "_is_ffmatrix", False):
         return ("matrix", x._base, x._rows, x._ncols)
     if isinstance(x, _sage_matrix.Matrix):
-        return ("matrix", x._poly or x._base, x._rows, x.ncols())
+        return ("matrix", x._poly or x._held() or x._base, x._rows, x.ncols())
     if isinstance(x, FFVector):
         return ("vector", x._base, (x._e,), len(x._e))
-    if isinstance(x, _sage_matrix.Vector) and not isinstance(x, _sage_matrix.SeriesVector):
+    if isinstance(x, _sage_matrix.Vector):
         return ("vector", x.base_ring(), (x,), list.__len__(x))
     S = _scalar_parent(x)
     if S is not None or type(x) is float:
@@ -1749,6 +1749,13 @@ def _compare_over(R, S):
         return _meet_ring(A, B), True
 
 
+def _variables(R):
+    """The names of the variables of R, a ring of polynomials, of their
+    fractions or of series."""
+    N = _numerators(R)
+    return {str(g) for g in N.gens()} if type(N).__name__ == "MPolynomialRing_" else {N.variable_name()} if hasattr(N, "variable_name") else set()
+
+
 def _coerced_eq(x, y):
     """Sage's x == y for a Sage-mode matrix or vector x (see above): True
     or False, or NotImplemented when y is nothing it compares with.  Entry
@@ -1782,6 +1789,8 @@ def _coerced_eq(x, y):
             # (no coercion of a scalar into a free module or a non-square
             # matrix space; an integral zero converts to its zero)
             return _integral_zero(y) and not any(_entries(rows))
+        if _sage_matrix._polynomials_ring(x) is not None and _sage_matrix._is_padic(b[1]):
+            raise NotImplementedError("comparing a matrix over %r with an element of %r is not available in sagebrush yet" % (R, b[1]))
         if _sage_matrix._polynomials_ring(x) is not None or _symbolic_several(b[1]):
             return _sage_matrix._mp()._equals_scalar(R, rows, y, b[1])
         P, field = _compare_over(R, b[1])
@@ -1822,6 +1831,13 @@ def _coerced_eq(x, y):
     if kind == "vector" and "PolynomialRing_padic_" in (N := {type(_numerators(S)).__name__ for S in (R, b[1])}) and "MPolynomialRing_" not in N:
         # (p-adic polynomials, which _compare_over doesn't model)
         return _entries_equal(rows, b[2])
+    names, padic = {type(R).__name__, type(b[1]).__name__}, any(map(_sage_matrix._is_padic, (R, b[1])))
+    if names & _POLYNOMIAL_RINGS and (padic or "SeriesRing_" in names and _variables(R) & _variables(b[1])):
+        if padic or kind == "matrix" or _beside_polynomials(R, b[1]) is None:
+            raise NotImplementedError("comparing a %s over %r with one over %r is not available in sagebrush yet" % (kind, R, b[1]))
+        return _entries_equal(rows, b[2])
+    if _sa().QQ in (R, b[1]) and _sage_matrix._takes_entries(S := b[1] if R is _sa().QQ else R) and _characteristic(S):
+        return False  # (QQ doesn't map into GF(5)[['t']], though 1/2 is in it)
     try:
         P, field = _compare_over(R, b[1])
     except NotImplementedError:
@@ -1835,7 +1851,12 @@ def _coerced_eq(x, y):
                 return False  # (no ring takes both)
             if not tower and not (type(S).__name__ == "QuotientRing_" and type(L.base_ring()).__name__ in ("IntegerModRing_", "FiniteField_ext")):
                 return _entries_equal(rows, b[2])
-        raise
+        if "SeriesRing_" not in names or padic:
+            raise
+        if kind == "vector" and _sa().AA in (R, b[1]):
+            return False  # (Sage has no vectors over AA[[t]], but matrices)
+        import _sage_entries
+        P, field = _sage_entries.common(R, b[1]), False
     if P is None:
         return False
     if field:

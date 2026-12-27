@@ -1271,6 +1271,20 @@ class Rational(_Fraction):
     __module__ = "sage.rings.rational"
     _defined_in = "sage_all"
 
+    def __invert__(self):
+        """The inverse, as of an integer.
+
+        EXAMPLES::
+
+            sage: ~(2/3), ~2, ~(-1)
+            (3/2, 1/2, -1)
+            sage: ~0
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: rational division by zero
+        """
+        return QQ(1) / self
+
     def __new__(cls, x=0, base=0):
         # (as Sage: the second argument is a base, for a string only:
         # Rational(1, 3) is 1, Rational('12', 3) is 5; a numerator and a
@@ -7410,6 +7424,24 @@ class _ContinuedFraction(tuple):
 
     def value(self):
         return self._value if self._value is not None else self.convergent(len(self) - 1)
+
+    def _element_of(self, R):
+        """The number in the ring R, which reads any other tuple as coefficients. As in Sage it has none in
+        positive characteristic or over ZZ.
+
+        TESTS::
+
+            sage: c = continued_fraction(3/2); QQ['z'](c), QQ[['z']](c), QuadraticField(2)(c)
+            (3/2, 3/2, 3/2)
+            sage: GF(5)['z'](c)
+            Traceback (most recent call last):
+            ...
+            TypeError: unable to convert [1; 2] to an element of Univariate Polynomial Ring in z over Finite Field of size 5
+        """
+        import _sage_ffmat, _sage_matrix
+        if _sage_ffmat._characteristic(R) or _sage_matrix._innermost_base(R) is ZZ:
+            raise TypeError("unable to convert %r to an element of %r" % (self, R))
+        return R(QQ(self.value()))
 
 
 class _ContinuedFractionReal:

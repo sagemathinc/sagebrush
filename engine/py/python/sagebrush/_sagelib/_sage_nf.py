@@ -483,6 +483,8 @@ class NumberField_absolute(_ParentMethods):
         if _is_a(x, _ALGEBRAIC) or _is_expression(x):
             return self._from_algebraic(x)
         if isinstance(x, (list, tuple)):
+            if type(x).__name__ == "_ContinuedFraction":
+                return x._element_of(self)
             # A coordinate vector has exactly degree entries. Cyclotomic
             # lists instead give a polynomial in the distinguished root.
             if (type(self) is NumberField_absolute and not hasattr(self, "_cyclotomic_order")

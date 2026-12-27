@@ -3222,6 +3222,8 @@ class FiniteField_ext(_ParentMethods):
                 raise TypeError("unable to convert %r to %r" % (x, self))
             return self._reduce([int(c) for c in x])
         if isinstance(x, (list, tuple)):
+            if type(x).__name__ == "_ContinuedFraction":
+                return x._element_of(self)
             if isinstance(x, list) and len(x) > self._n:
                 if self._impl != "pari_ffelt":
                     raise ValueError("list is too long")
@@ -5091,6 +5093,8 @@ class PolynomialRing_ff_(_ParentMethods):
         if type(x).__name__ in ("Vector", "FFVector"):
             raise TypeError("unable to convert %r to an element of %r" % (x, self))
         if isinstance(x, (list, tuple, range)):
+            if type(x).__name__ == "_ContinuedFraction":
+                return x._element_of(self)
             from _sage_poly import _coefficients
             return Polynomial_ff(self, [B(c) for c in _coefficients(B, x)])
         if x is None:

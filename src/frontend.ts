@@ -55,7 +55,7 @@ export function rawTree(source: string, filename: string, mode: "exec" | "eval" 
 }
 
 /** Parse `source` (mode "exec" or "eval"; "single": its first statement only) into the compiler's Module. */
-/** opts.sage: Sage syntax (`^` is `**`, `^^` is xor, int/int is a Rational). */
+/** opts.sage: Sage syntax (`^` is `**`, `^^` is xor, int/int is a Rational, and so is `~` of an int, its inverse). */
 /** opts.transform: changes pyparse's tree (CPython's AST) before it is lowered (the reactive notebook's renaming of a cell's `_` names). */
 /** opts.warn: told the parser's SyntaxWarnings (an invalid escape sequence in a literal), as they are found. */
 /** opts.future: `from __future__ import annotations` holds from the start (compile()'s flag, or its caller's code). */
@@ -853,7 +853,7 @@ class Convert {
           if (v.t === "int") return { k: "Const", line, value: { t: "int", v: -v.v } };
           if (v.t === "float") return { k: "Const", line, value: { t: "float", v: -v.v } };
         }
-        return { k: "UnaryOp", line, op: UNARY[e.op._type], operand };
+        return { k: "UnaryOp", line, op: this.sage && e.op._type === "Invert" ? "sage~" : UNARY[e.op._type], operand };
       }
       case "BoolOp":
         return { k: "BoolOp", line, op: e.op._type === "And" ? "and" : "or", values: e.values.map((v: any) => this.expr(v)) };

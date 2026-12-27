@@ -868,10 +868,71 @@ def charpoly(a, var):
 
         sage: matrix(SR, [[1, x], [x, 1]]).charpoly('t')
         t^2 - 2*t - x^2 + 1
+        sage: t = GF(5)[['t']].gen(); f = matrix([[1, t], [7, 4]]).charpoly(); f, f[0].parent()
+        (x^2 + 4 + 3*t, Power Series Ring in t over Finite Field of size 5)
     """
     from _sage_poly import PolynomialRing
     rows, ctx = _entry_rows(a._rows, a.ncols())
+    R = a._held()
+    if R is not None:
+        # (without a division: in GF(5)[['t']] too)
+        return PolynomialRing(R, var)([R(c) for c in _la()._berkowitz(rows, a.nrows(), ctx)[::-1]])
     return PolynomialRing(_sa().SR, var)([_sr(c) for c in _la().charpoly(rows, a.nrows(), ctx)])
+
+
+def over_constants(a, R):
+    """The matrix a over R (series, a quotient ring) over QQ or the prime
+    field when each entry is one of its numbers, exactly; else None."""
+    sa = _sa()
+    from _sage_ffmat import _characteristic
+    p = _characteristic(R)
+    F = sa.GF(p) if p else sa.QQ
+    rows = []
+    for r in a._rows:
+        row = []
+        for x in r:
+            if _finite(getattr(x, "precision_absolute", None)):
+                return None
+            try:
+                c = _constant(x)
+                if c is None or R(c) != x:
+                    return None
+                row.append(F(c))
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                return None
+        rows.append(row)
+    return sa.matrix(F, a.nrows(), a.ncols(), [x for r in rows for x in r])
+
+
+def _constant(x):
+    """The constant term of a series or of a class's representative."""
+    if type(x).__name__ == "Series":
+        return x[0]
+    f = x.lift()
+    return f.constant_coefficient() if hasattr(f, "constant_coefficient") else f
+
+
+def minpoly(a, var):
+    """The minimal polynomial over a ring of series or a quotient ring: that
+    of the matrix over QQ or GF(p), for one of numbers.
+
+    TESTS::
+
+        sage: matrix(QQ, [[2, 0], [0, 2]]).change_ring(LaurentSeriesRing(QQ, 't')).minpoly()
+        x - 2
+        sage: f = matrix(GF(5)[['t']], [[1, 2], [3, 4]]).minpoly(); f, f.base_ring()
+        (x^2 + 3, Power Series Ring in t over Finite Field of size 5)
+        sage: matrix([[QQ[['t']].gen()]]).minpoly()
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the minimal polynomial of a matrix over Power Series Ring in t over Rational Field is not available in sagebrush yet
+    """
+    from _sage_poly import PolynomialRing
+    R = a._held()
+    A = over_constants(a, R) if type(R).__name__ != "RealIntervalField_" else None
+    if A is None:
+        raise NotImplementedError("the minimal polynomial of a matrix over %r is not available in sagebrush yet" % (R,))
+    return PolynomialRing(R, var)([R(c) for c in A.minpoly().list()])
 
 
 def adjugate(a):
@@ -1021,7 +1082,31 @@ def right_kernel(a, basis="echelon"):
         _shape(n, n)
     rows, ctx = _entry_rows(a._rows, a.ncols())
     B = [[_norm(x) for x in r] for r in _la().kernel_basis(rows, m, n, ctx, basis, _shape)]
+    if a._held() is not None:
+        return _space_over(a, B, n)
     return (FreeModule_ if basis == "echelon" else _user_space())(_sa().SR, n, B)
+
+
+def _space_over(a, rows, n):
+    """The space of vectors of degree n with the basis rows, computed from
+    the matrix a, over a's ring (_held), a field.
+
+    TESTS::
+
+        sage: Q = QQ['z'].quotient(polygen(QQ)^2 + 1, 'w'); A = matrix(QQ, [[1, 2]])
+        sage: K = A.change_ring(Q).right_kernel(); K.base_ring() is Q, K.basis()[0][0].parent() is Q, A.change_ring(RIF).row_space().base_ring()
+        (True, True, Real Interval Field with 53 bits of precision)
+        sage: A.change_ring(QQ[['t']]).right_kernel()
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the space of vectors over Power Series Ring in t over Rational Field from this matrix is not available in sagebrush yet
+    """
+    R = a._held()
+    if not R.is_field():
+        raise NotImplementedError("the space of vectors over %r from this matrix is not available in sagebrush yet" % (R,))
+    import _sage_entries
+    from _sage_padic import EntrySpace
+    return EntrySpace(R, n, [[_sage_entries.assigned(R, x) for x in r] for r in rows])
 
 
 _UserSpace = None

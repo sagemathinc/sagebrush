@@ -25,9 +25,13 @@ def one_ring(rows):
         Traceback (most recent call last):
         ...
         TypeError: unable to find a common ring for all elements
+        sage: matrix([['1', t]])  # nor has '1' or None one
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to find a common ring for all elements
     """
     sa, ff = _sm._sa(), _sm._ffmat()
-    P, last, meets = None, None, True
+    P, last, meets = None, one_ring, True  # (last is no ring yet, nor None, that of '1')
     for r in rows:
         for x in r:
             R = sa.ZZ if type(x) is int else sa.QQ if isinstance(x, _sm._F) else ff._scalar_parent(x)
@@ -70,25 +74,79 @@ def assigned(P, x):
         Traceback (most recent call last):
         ...
         TypeError: unable to convert pi to an element of Power Series Ring in t over Finite Field of size 5
+
+    A series and a fraction where they are in P, a continued fraction as the
+    number it is, a list as coefficients::
+
+        sage: U = QQ[['z']]; l = LaurentSeriesRing(QQ, 'z').gen(); matrix(U, [[l, continued_fraction(3/2), [1, 2]]])
+        [      z     3/2 1 + 2*z]
     """
     if x is None:
         return P(0)
-    if isinstance(x, (list, tuple, dict, _sm.Matrix, _sm.Vector)) or getattr(x, "_is_ffmatrix", False) or _sm._is_ffvector(x):
-        raise TypeError("unable to convert %s to an element of %r" % (x, P))
-    R = _sm._ffmat()._scalar_parent(x)
-    if type(P).__name__ == "SeriesRing_" and (getattr(R, "_laurent", False) and not P._laurent or type(R).__name__ == "_FractionField" and (
-            not P._laurent or _sm._ffmat()._numerators(R).base_ring() not in (_sm._sa().ZZ, _sm._sa().QQ) or _sm._ffmat()._characteristic(P))):
-        # (another variable's 1/l has no power series, and no rule for a fraction's modulus)
-        raise TypeError("unable to convert %s to an element of %r" % (x, P))
-    if type(P).__name__ in _QUOTIENTS and _sm._inexact_parent(x) is not None and not _sm._ffmat()._characteristic(P.cover_ring()):
+    if type(x) is int:
+        return P(x)
+    if isinstance(x, (_sm.Matrix, _sm.Vector)) or getattr(x, "_is_ffmatrix", False) or _sm._is_ffvector(x):
+        raise _refused(P, x)
+    if type(x).__name__ == "_ContinuedFraction":
+        return x._element_of(P)
+    if type(x) is range and type(P).__name__ != "RealIntervalField_":
+        x = _sm._bounded_list(x)
+    ff = _sm._ffmat()
+    R, series = ff._scalar_parent(x), type(P).__name__ == "SeriesRing_"
+    if type(R).__name__ in _QUOTIENTS and R is not P and ff._characteristic(P) and not _goes(R, P, ff):
+        # (GF(5)[['t']] takes no class of QQ[z]/(z^2), 7 neither, but it takes 0)
+        if series and x == 0:
+            return P(0)
+        raise _refused(P, x)
+    if series and type(R).__name__ == "_FractionField":
+        y = _series_quotient(P, R, x, ff)
+        if y is None:
+            raise _refused(P, x)
+        return y
+    if series and getattr(R, "_laurent", False) and not P._laurent and not (
+            R.variable_name() == P.variable_name() and _goes(R.base_ring(), P.base_ring(), ff) and x.valuation() >= 0):
+        # (1/l, and a Laurent series in another variable)
+        raise _refused(P, x)
+    if type(P).__name__ in _QUOTIENTS and _sm._inexact_parent(x) is not None and not ff._characteristic(P.cover_ring()):
         x = _sm._decimal_in_qq(x)  # (the simplest fraction, as 0.1 is 1/10 in QQ)
     try:
         y = P(x)
     except (TypeError, ValueError, AttributeError):
-        raise TypeError("unable to convert %s to an element of %r" % (x, P)) from None
+        raise _refused(P, x) from None
     if y.parent() is not P and y.parent() != P:
-        raise TypeError("unable to convert %s to an element of %r" % (x, P))
+        raise _refused(P, x)
     return y
+
+
+def _refused(P, x):
+    return TypeError("unable to convert %s to an element of %r" % (x, P))
+
+
+def _series_quotient(P, R, x, ff):
+    """The fraction x of polynomials (its field is R) as a series of P: its
+    numerator over its denominator, a unit at 0 where P has no 1/t. None
+    where P(x) has no such meaning: other variables or coefficients.
+
+    TESTS::
+
+        sage: z = QQ['z'].gen(); U = QQ[['z']]; v = vector(U, [1/(1 + z), z/z]); v[0][3], v[1], v[0].parent() is U
+        (-1, 1, True)
+        sage: matrix(U, [[1/z]])
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to convert 1/z to an element of Power Series Ring in z over Rational Field
+    """
+    N, sa = ff._numerators(R), _sm._sa()
+    if type(N).__name__ == "MPolynomialRing_":
+        return None
+    if N.variable_name() != P.variable_name() or not _goes(N.base_ring(), P.base_ring(), ff):
+        # (Laurent series over QQ take a fraction in any variable, as Sage's)
+        return P(x) if P._laurent and N.base_ring() in (sa.ZZ, sa.QQ) and not ff._characteristic(P) else None
+    d = P(N(x.denominator()))
+    import _sage_series
+    if not (d.valuation() == 0 or P._laurent) or not _sage_series._is_unit(d[d.valuation()], P.base_ring()):
+        return None
+    return P(P(N(x.numerator())) / d)
 
 
 def common(R, S):

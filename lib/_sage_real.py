@@ -6303,6 +6303,8 @@ class RealIntervalField_:
         if x is None:
             raise TypeError("unable to convert None to real interval")
         if y is None and isinstance(x, (tuple, list)):
+            if type(x).__name__ == "_ContinuedFraction":
+                return x._element_of(self)
             if len(x) != 2:
                 raise TypeError("list defining an interval must have length 2")
             return self._join(*x)

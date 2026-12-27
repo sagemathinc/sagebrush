@@ -477,6 +477,8 @@ class SeriesRing_(_ParentMethods):
                 r = Series(self, x._v, [self._base(c) for c in x._c], x._prec)
             return r.add_bigoh(prec) if prec is not None else r
         if isinstance(x, (list, tuple)):
+            if type(x).__name__ == "_ContinuedFraction":
+                return x._element_of(self)
             r = Series(self, 0, [self._coefficient(c) for c in x], None)
             return r.add_bigoh(prec) if prec is not None else r
         if isinstance(x, dict):
