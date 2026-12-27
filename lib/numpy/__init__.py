@@ -4498,9 +4498,9 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
         except NotImplementedError:  # (an integer past 2**53, which an array here doesn't hold)
             if kw.get("dtype") is not None:
                 raise
-    # Two-sided float clip keeps the input on equality (including its zero sign).
-    # Real maximum/minimum take the second operand on ties, also for one-sided clip.
-    if a_min is not None and a_max is not None and r.dtype.kind == "f":
+    # Two-sided float clip keeps the input on equality (including its zero sign) where each bound is one value; with an
+    # array of bounds the bound's zero is taken, as by the real maximum/minimum's ties below, also for one-sided clip.
+    if a_min is not None and a_max is not None and r.dtype.kind == "f" and getattr(a_min, "size", 1) == 1 == getattr(a_max, "size", 1):
         r = minimum(a_max, maximum(a_min, r))
     elif dt is not None and dt.kind == "c":
         r = _clip_complex(r, a_min, a_max)
@@ -7782,7 +7782,7 @@ def _pad_constants(values, ndim, dt):
         for i, v in enumerate(items):
             x.flat[i] = v if to is None else to(v)
     few = x.ndim < 3 and (x.size == 1 or x.size == 2 and x.shape != (2, 1))
-    if few and kind is None and x.dtype.kind in "iuf":
+    if ndim and few and kind is None and x.dtype.kind in "iuf":
         # (NumPy scalars of the constants' own dtype: into an unsigned dtype an integer wraps, -1 to 255 in a uint8
         # array; into a signed one a value goes by its Python int, so one that doesn't fit, a NaN too, is an error)
         pair = [x.flat[0], x.flat[x.size - 1]]

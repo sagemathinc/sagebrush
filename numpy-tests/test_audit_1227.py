@@ -186,3 +186,13 @@ p = np.poly1d([1, 2], variable="z")
 q = np.poly1d(p, True)
 print(q(1), q.variable, np.poly1d(p, variable="w").variable, repr(np.poly1d([1, 2], True)))
 print(repr(p / np.array(2)), repr(p / 2), repr(3 / p), repr(np.poly1d([1, 3, 2]) / [1, 1]))
+
+# ---- clip: which zero is given where the array and a bound are 0 and -0: an array of bounds gives its own
+for dt in ("f8", "f4"):
+    for x, lo, hi in [(p, q, r) for p in (0.0, -0.0) for q in (0.0, -0.0) for r in (0.0, -0.0)]:
+        a = np.full(3, x, dt)
+        for lows, highs in ((lo, hi), (np.full(3, lo, dt), hi), (lo, np.full(3, hi, dt)), (np.full(3, lo, dt), np.full(3, hi, dt))):
+            print("clip zeros", dt, x, lo, hi, np.signbit(np.clip(a, lows, highs)).tolist())
+print(np.signbit(np.clip(np.array([0, 5]), np.array([-0.0, 1.0]), 4)).tolist())
+# ---- pad: an array without axes takes no constant, so none is converted
+print(repr(np.pad(np.int8(1), 0, constant_values=float("nan"))))
