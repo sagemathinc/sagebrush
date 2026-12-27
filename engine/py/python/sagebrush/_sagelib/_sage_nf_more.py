@@ -275,10 +275,11 @@ def _hash(x):
         if r is None:
             return _embedded_hash(x)
         b = b * r
-    # (that of QQbar's elements, by the minimal polynomial x^2 - 2 a x + a^2 + b^2; the symbolic a + b*I has it too)
+    # (that of QQbar's elements, by the minimal polynomial x^2 - 2 a x + a^2 + b^2 and the sign of b; the symbolic
+    # a + b*I has it too)
     t, m = _F(-2 * a), _F(a * a + b * b)
     d = _math.lcm(t.denominator, m.denominator)
-    return hash(("QQbar", (int(m * d), int(t * d), d)))
+    return hash(("QQbar", (int(m * d), int(t * d), d), b > 0))
 
 
 # The largest order of a cyclotomic field in which a constant of SR is computed.

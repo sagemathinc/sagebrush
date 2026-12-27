@@ -9,6 +9,7 @@ order of polynomials in several variables; the ring where the elements of two
 quotients of R[x] meet, the ideals of a field, the roots of a polynomial
 for its fractional powers, and the value of a constant polynomial or fraction."""
 
+import math as _math
 from fractions import Fraction as _F
 
 from _sage_frac import FractionFieldElement, PrincipalIdeal, QuotientRing_, _over_zz, _inverse_mod, _sa
@@ -141,23 +142,45 @@ def _exact_values(terms):
 
 def exact_fraction(n, d):
     """The fraction n/d of polynomials over a real or complex field as one over QQ in lowest terms, by the exact
-    values of the coefficients; None if one of them isn't real, or is outside the doubles' range.
+    values of the coefficients: two lists of them; None if one isn't real, or is outside the doubles' range.
 
     EXAMPLES::
 
         sage: from _sage_frac_more import exact_fraction  # sagebrush only
         sage: r = RR['r'].gen(); exact_fraction(2*r^2 - 2, 4*r - 4), exact_fraction(1/2*r, r + I)  # sagebrush only
-        ((1/2*r + 1/2, 1), None)
+        (([2, 2], [4]), None)
+        sage: exact_fraction(r^3 + r, 2*r^2)  # sagebrush only
+        ([1, 0, 1], [0, 2])
     """
-    from _sage_poly import PolynomialRing
     cs = [[_exact_real(c) for c in f._c] for f in (n, d)]
     if any(None in c for c in cs):
         return None
-    sa = _sa()
-    P = PolynomialRing(sa.QQ, n.parent().variable_name())
-    a, b = (P([sa.QQ(v) for v in c]) for c in cs)
-    f = a / b
-    return f.numerator(), f.denominator()
+    k = min(next(i for i, c in enumerate(t) if c) for t in cs)
+    m = 1
+    for t in cs:
+        for c in t:
+            m = _math.lcm(m, c.denominator)
+    a, b = ([c.numerator * (m // c.denominator) for c in t[k:]] for t in cs)
+    # (one of them has a constant term now, so a single term has no factor in common with the other)
+    if len(a) > 1 and len(b) > 1 and all(sum(c != 0 for c in t) > 1 for t in (a, b)):
+        from _sagebrush_lib import poly
+        g = poly.gcd(a, b)
+        if len(g) > 1:
+            c = _math.gcd(*g)
+            g = [v // c for v in g]
+            a, b = _quotient_exact(a, g), _quotient_exact(b, g)
+    return a, b
+
+
+def _quotient_exact(f, g):
+    """The coefficients of f/g for a primitive polynomial g over ZZ that divides f."""
+    f, q = list(f), [0] * (len(f) - len(g) + 1)
+    for i in reversed(range(len(q))):
+        c = q[i] = f[i + len(g) - 1] // g[-1]
+        if c:
+            for j, v in enumerate(g):
+                f[i + j] -= c * v
+    return q
 
 
 def _ratio_hash(v):
@@ -186,11 +209,24 @@ def _ratio_hash(v):
     return hash(v)
 
 
-def fraction_hash(n, d):
+def inexact_fraction_hash(n, d):
+    """The hash of the fraction n/d over a real field, by its exact value (1/(3*y) and RR(1/3)/y are equal by rounding
+    only, and two keys, as in Sage); None where exact_fraction has none."""
+    exact = exact_fraction(n, d)
+    if exact is None:
+        return None
+    a, b = exact
+    if len(b) == 1:
+        return hash(n.parent()([_F(v, b[0]) for v in a]))
+    name = n.parent()._name
+    return fraction_hash(n, d, [{((name, i),) if i else (): c for i, c in enumerate(t) if c} for t in exact])
+
+
+def fraction_hash(n, d, terms=None):
     """One hash for equal fractions, whatever ring (one or more variables, ZZ, QQ or RR) and whatever unit n and d,
     which have no common factor, carry: both are divided by the coefficient of the denominator's last monomial."""
     from _sage_poly import poly_hash
-    a, b = _exact_values((_hash_terms(n), _hash_terms(d)))
+    a, b = terms or _exact_values((_hash_terms(n), _hash_terms(d)))
     c = b[max(b, key=lambda m: (sum(e for _, e in m), m))]
     if c != 1:
         if isinstance(c, (int, _F)) or type(c).__name__ in ("Integer", "Rational"):
