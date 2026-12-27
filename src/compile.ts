@@ -111,7 +111,7 @@ export function compile(source: string, filename: string, moduleName: string, ev
   const hook = opts.sage ? "__pyjs_sage_displayhook__" : "__pyjs_displayhook__";
   if (single === "cell") displayLast(mod.body, source, opts, hook);
   else if (single) displayExprs(mod.body, hook);
-  else if (!evalMode && !opts.library && !((opts.optimize ?? -1) >= 2)) {
+  else if (mod.doc !== undefined && !evalMode && !opts.library && !opts.expression) {
     // (a module's docstring is its __doc__, set where it stands, as CPython's compiler has it. Not the library's own
     // files', whose texts are about this implementation)
     const [st] = mod.body;
@@ -121,7 +121,7 @@ export function compile(source: string, filename: string, moduleName: string, ev
     }
   }
   try {
-    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library).module(mod.body, evalMode, mod.future, single || opts.expression ? undefined : mod.doc);
+    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library).module(mod.body, evalMode, mod.future);
   } catch (e) {
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;
