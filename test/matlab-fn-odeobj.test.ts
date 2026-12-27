@@ -196,6 +196,23 @@ solve: the derivative of ODEFcn with respect to parameter 1 is lost in its round
 `);
 });
 
+test("odeSensitivity: a derivative that changes with the time, one that is 0 at the start among them", () => {
+  // (y' = exp(-p*t): ((1 + p*T)*exp(-p*T) - 1)/p^2, and the same beside a constant; 5 + t^2*p: T^3/3;
+  // t/(1 + p*t) near p = 0: -T^3/3; 1 from t = 1 on 1 + p*(t - 1): (T - 1)^2/2; two components, one of them independent of p at first)
+  assert.equal(run(`d = @(p, T) ((1 + p*T)*exp(-p*T) - 1)/p^2;
+C = {@(t, y, p) exp(-p*t), .01, 100, d(.01, 100); @(t, y, p) exp(-p*t), 1, 100, d(1, 100); @(t, y, p) exp(-p*t), -.01, 100, d(-.01, 100)
+  @(t, y, p) 1e6 + exp(-p*t), .01, 30, d(.01, 30); @(t, y, p) 5 + t^2*p, 0, 3, 9; @(t, y, p) 5 + t^2*p, 1e-12, 3, 9
+  @(t, y, p) t/(1 + p*t), 1e-9, 3, -9; @(t, y, p) 1 + (t > 1)*p*(t - 1), 1e-12, 3, 2; @(t, y, p) [exp(-p*t); 1 + p], .01, 100, [d(.01, 100); 100]};
+for i = 1:size(C, 1)
+  for s = ["cvodesnonstiff" "cvodesstiff"]
+    S = solve(ode(ODEFcn=C{i, 1}, InitialValue=0*C{i, 4}, Parameters=C{i, 2}, Sensitivity=odeSensitivity, Solver=s), [0 C{i, 3}]);
+    e = max(abs(S.Sensitivity(:, 1, 2)./C{i, 4} - 1)); if ~(e < 5e-3), fprintf('%d %s %g\\n', i, s, e), end
+  end
+end
+disp('done')
+`), "done\n");
+});
+
 test("consistentInitialConditions: the residual is that of the values as they are stored", () => {
   assert.equal(run(`F = ode(ODEFcn=@(t, y, s) 3e6*double(s) - 1e6, InitialValue=1, InitialSlope=single(0), Solver="ode15i");
 [G, r] = consistentInitialConditions(F); fprintf('%.15g %d %s\\n', r, r == abs(G.ODEFcn(0, G.InitialValue, G.InitialSlope)), class(G.InitialSlope));

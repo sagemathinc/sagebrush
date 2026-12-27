@@ -701,9 +701,9 @@ class _Differences:
     """df/dx for the values x of one argument of an ODE function, by central differences.  A step in proportion to x[k]
     is usual, but its change of f can be lost in f's rounding: 1 + p with p = 1e-12.  So where a difference is no more
     than that rounding, and the rounding matters to the solution (small: the errors of f over all the time that don't),
-    search looks for a step that shows the derivative.  What it finds is kept, with a new search after twenty times as
-    many calls as the last one took, since f can change its form on the way; and only every sixteenth difference is
-    looked at (derived here)"""
+    search looks for a step that shows the derivative.  What it finds is kept, but only as a first guess for the next
+    time: f changes with t and y (exp(-p*t) doesn't depend on p at t = 0), so a longer step is used only where a part of
+    it gives the same derivative there (derived here)"""
 
     def __init__(self, prob, what, small):
         self.prob, self.what, self.small, self.kept = prob, what, small, {}
@@ -717,76 +717,65 @@ class _Differences:
         w = a[k] - b[k]
         return (u - v) / w, 4 * self.prob.feps * np.maximum(np.abs(u), np.abs(v)) / w
 
-    def column(self, k, x, h0, value, near):
+    def column(self, k, x, h0, value, near, size=0.0):
         """df/dx[k], with steps h0 or longer.  near(): at a point near this one, where no component is 0, value and x,
-        and the size of numbers that f may add and take away"""
-        kept = self.kept.get(k)
-        n = self.prob.n
+        the size of numbers that f may add and take away; size: of what the derivative
+        changes over the time, whose relative tolerance tells what matters too"""
         h0 = max(h0, 1e-307)
-        if kept is None:
-            # (the steps found; the components they are settled for; the calls until these are searched for again; the
-            # differences to take without a look, all with one step)
-            kept = self.kept[k] = [np.zeros(n), np.zeros(n, dtype=bool), 0, 0, 0.0]
-        elif kept[3] > 0:
-            kept[3] -= 1
-            h = max(h0, kept[4])
-            a, b = x.copy(), x.copy()
-            a[k] += h
-            b[k] -= h
-            if h == h0:
-                kept[2] -= 2
-                return (value(a) - value(b)) / (a[k] - b[k])
-            try:
-                D = (value(a) - value(b)) / (a[k] - b[k])
-                if np.all(np.isfinite(D)):
-                    kept[2] -= 2
-                    return D
-            except _m.MatlabError:
-                pass
+        D, noise = self.pair(value, x, k, h0)
         value1, x1, scale = near()
-        small = self.small / self.prob.span
-        for again in (True, False):
-            steps = np.maximum(kept[0], h0)
-            D, noise = np.zeros(n), np.zeros(n)
-            for h in ([h0] if not np.any(kept[0] > h0) else np.unique(steps)):
-                at = steps == h
-                try:
-                    d, e = self.pair(value, x, k, h)
-                    bad = h > h0 and not np.all(np.isfinite(d[at]))
-                except _m.MatlabError:
-                    if h == h0:
-                        raise
-                    bad = True
-                if bad:
-                    # (f isn't defined that far from here)
-                    kept[0][at] = 0.0
-                    d, e = self.pair(value, x, k, h0)
-                D[at], noise[at] = d[at], e[at]
-                kept[2] -= 2
-            if not again:
-                break
-            if kept[2] <= 0:
-                kept[1][:] = False
-            hidden = np.maximum(noise, 2 * self.prob.feps * scale / steps)
-            if not np.any(~kept[1] & (hidden > min(1e-3, 0.1 * self.prob.rtol) * np.abs(D)) & (hidden > small)):
-                break
+        small = np.maximum(self.small, 0.1 * self.prob.rtol * size) / self.prob.span + np.zeros(self.prob.n)
+        hidden = np.maximum(noise, 2 * self.prob.feps * scale / h0)
+        doubt = (hidden > min(1e-3, 0.1 * self.prob.rtol) * np.abs(D)) & (hidden > small)
+        if not np.any(doubt):
+            return D
+        # (the steps found; the calls until a component that they don't change is looked at again)
+        kept = self.kept.get(k)
+        if kept is not None and kept[1] > 0:
+            kept[1] -= 1
+            E = self.checked(k, x, value, D, hidden, doubt, kept[0], h0, small)
+            if E is not None:
+                return E
+        # (at a point near this one a component may show what it hides where it is 0)
+        try:
+            found = self.search(k, x1, h0, value1, small, scale)
+        except _m.MatlabError:
             found = None
+        if found is not None:
+            E = self.checked(k, x, value, D, hidden, doubt, found[0], h0, small)
+            if E is not None:
+                self.kept[k] = [found[0], 10 * found[1]]
+                return E
+        found = self.search(k, x, h0, value, small, scale)
+        if found is None:
+            return D
+        self.kept[k] = [found[0], 10 * found[1]]
+        return np.where(doubt, found[2], D)
+
+    def checked(self, k, x, value, D, hidden, doubt, steps, h0, small):
+        """the derivative with the steps for the components in doubt, D for the others; None where a step doesn't show it"""
+        E = D.copy()
+        for h in np.unique(steps[doubt]):
+            at = doubt & (steps == h)
             try:
-                found = self.search(k, x1, h0, value1, small, scale)
+                d, e = (D, hidden) if h <= h0 else self.pair(value, x, k, h)
+                part = self.pair(value, x, k, 0.381966 * h)[0]
             except _m.MatlabError:
-                pass
-            if found is None:
-                found = self.search(k, x, h0, value, small, scale)
-            if found is None:
-                break
-            kept[0], kept[1][:], kept[2] = found[0], True, 20 * found[1]
-        steps = np.maximum(kept[0], h0)
-        if np.all(steps == steps[0]):
-            kept[3], kept[4] = 15, float(np.max(kept[0]))
-        return D
+                # (f isn't defined that far from here)
+                return None
+            d, e, part = d[at], e[at], part[at]
+            if not np.all(np.isfinite(d) & np.isfinite(part)):
+                return None
+            none = (d == 0) & (part == 0) & (D[at] == 0)
+            same = e + np.abs(d - part) <= np.maximum(1e-4 * np.abs(d), small[at])
+            if not np.all(none | same & (np.abs(d - D[at]) <= 2 * hidden[at] + 1e-3 * np.abs(d))):
+                return None
+            E[at] = d
+        return E
 
     def search(self, k, x, h0, value, small, scale):
-        """(a step for each component, one for all where that is as good, the calls it took), None where f has no values.
+        """(a step for each component, one for all where that is as good, the calls it took, the derivative with the best
+        step for each), None where f has no values.
         It tries steps from h0 on, each 512 times the last.  A step shows the derivative when a part of it (no simple
         one, for differences of a few roundings) gives the same up to 1e-4; longer ones are better as long as they agree
         with it.  A component that no step changes doesn't depend on x[k]"""
@@ -850,7 +839,7 @@ class _Differences:
             if h >= far and np.all(fits | still):
                 step[:] = h
                 break
-        return step, calls
+        return step, calls, best
 
 
 class _Lost(_m.MatlabError):
@@ -993,13 +982,13 @@ class _Problem:
             return np.concatenate([v.real, v.imag])
         if np.iscomplexobj(v):
             if np.any(v.imag != 0):
-                raise _err("%s: ODEFcn became complex at t = %g: give a complex InitialValue, such as complex(y0), to solve in "
+                raise _err("%s: ODEFcn, or the mass matrix, became complex at t = %g: give a complex InitialValue, such as complex(y0), to solve in "
                            "complex numbers." % (self.who, t))
             v = v.real
         if not self.nsens:
             return v
         S = z[self.n:].reshape((self.nsens, self.n)).T
-        dS = self.dfdy(t, y, p) @ S + self.dfdp(t, y, p)
+        dS = self.dfdy(t, y, p) @ S + self.dfdp(t, y, p, S)
         return np.concatenate([v, dS.T.reshape(-1)])
 
     def real_value(self, t, y, p):
@@ -1060,7 +1049,7 @@ class _Problem:
         self.z0 = np.concatenate([self.z0, S0.T.reshape(-1)])
         self.ztol = np.tile(self.atol, m + 1)
 
-    def dfdp(self, t, y, p):
+    def dfdp(self, t, y, p, S):
         m = self.nsens
         if self.jp is not None:
             call, J = self.jp
@@ -1076,7 +1065,7 @@ class _Problem:
         value = at(y)
         for j, k in enumerate(self.which):
             # (a parameter 0 says nothing of its scale: a step so short that a longer one is looked for)
-            J[:, j] = self.by_p.column(int(k), flat, _CBRT_EPS * (abs(flat[k]) or 2.0 ** -36), value, near)
+            J[:, j] = self.by_p.column(int(k), flat, _CBRT_EPS * (abs(flat[k]) or 2.0 ** -36), value, near, np.abs(S[:, j]))
         return J
 
     def zjac(self, t, z, p):
