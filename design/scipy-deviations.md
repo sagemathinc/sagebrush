@@ -206,3 +206,20 @@ Proof. The square root of a diagonal matrix is the diagonal matrix of the entrie
 Pinned by `test/scipy-deviations.test.ts`.
 
 Ruling: under the general rule of December 21, 2026.
+||||||| 43a6e67a411
+
+
+## `make_interp_spline` with a NaN in `x`
+
+With `check_finite=False` and a NaN in `x` (away from its first value), SciPy 1.18.1 builds its collocation matrix from an
+interval outside the knots: it reads and writes outside the matrix (Valgrind: "Invalid write of size 8" in
+`fitpack::_coloc_matrix`). The answer is then NaN coefficients or `LinAlgError`, and the process may end with SIGABRT or
+SIGSEGV there or at a later call.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `make_interp_spline([0, 1, 2, nan, 4, 5, 6], y, check_finite=False).c` | undefined: NaN, or the process ends | seven NaN |
+
+Pinned by `test/scipy-interpolate.test.ts`; `scipy-tests/test_splines.py` doesn't compare it.
+
+Ruling: under the general rule of December 21, 2026.
