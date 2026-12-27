@@ -828,12 +828,15 @@ const CASES = {
     return state({ x: "one", y: "three" });
   },
   // (d holds only so many entries in a folder: of the others it knows that there are more, and asks the volume)
-  "a folder made at the name of a file that isn't listed, and one with nothing in it has the copy's name": async ({ a, b, state, browser }) => {
+  "a folder made at the name of a file that isn't listed, and one with nothing in it, which the listing doesn't tell of, has the copy's name": async ({ a, b, state, browser }) => {
     const d = await browser("d", { listOnly: true }, 5);
     for (const p of ["p", "q", "r", "s", "x"]) await a.make(p, p);
     await a.sync(), await d.sync();
     for (const p of ["/p", "/q", "/r", "/s"]) await d.ws.remove(p, d.ws.entries.get(p));
     await d.ws.mkdir("/x (conflict, dev-d)/f"), await d.make("x/f", "mine");
+    // (as cloud-volume-ws.ts, which doesn't say which folders are empty)
+    const { list } = d.files;
+    d.files.list = (skipped, others, apart, marks) => list(skipped, others, apart, marks);
     await d.sync(), await a.sync(), await b.sync();
     return state({ x: "x", "x (conflict, dev-d 2)/f": "mine" });
   },
