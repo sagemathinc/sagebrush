@@ -37,6 +37,11 @@ type File = {
 };
 type Row = { file: string; id: string; at: number; place: string; of?: string; seen?: any; text: string; base: string | null; sent?: Sent | null; old?: 0 | 1 | 2 | true; /** put back, and undone by the person: only asked about */ down?: 1 };
 
+// (an input method is composing: the text and its selection stay as they are)
+let composing = false;
+addEventListener("compositionstart", () => { composing = true; }, true);
+addEventListener("compositionend", () => { composing = false; }, true);
+
 /** how long a write of a page gone since may still land */
 const LATE_MS = 60_000;
 const DAYS = 30, LEFT = "left", SMALL = 64 * 1024;
@@ -82,7 +87,7 @@ function sweep() {
 export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: string, file: File): { ws: W; drafts: KeptDrafts } {
   // (the versions of the file seen: each one's SHA-256, as its place names it, by the number the page has for it)
   const shas = new Map<number, string>();
-  let now: { rev: number; sha: string; text: string } | null = null, sent: Sent | null = null, composing = false;
+  let now: { rev: number; sha: string; text: string } | null = null, sent: Sent | null = null;
   // (what was put back over a version it wasn't typed on: that isn't its base till the person has said so and it's written)
   let asked: { rev: number; base: string | null } | null = null;
   const baseOf = (rev: number) => (asked?.rev === rev ? asked.base : shas.get(rev) ?? null);
@@ -191,8 +196,6 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
     return v;
   };
   const drop = async (r: Row) => { turned = null; await Promise.all([TEX_KEPT_DB, OWN_DB].map((db) => dropRow(db, rowFile, r.id, r.at))); };
-  addEventListener("compositionstart", () => { composing = true; }, true);
-  addEventListener("compositionend", () => { composing = false; }, true);
   setTimeout(sweep, 3000);
 
   return { ws: wrapped, drafts: {

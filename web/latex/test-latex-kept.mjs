@@ -1,4 +1,4 @@
-// ci: web-latex order=520 runner=bun chrome
+// ci: web-runner-sync.1 order=57 runner=bun chrome
 // Text typed in a .tex, and its page gone with no time to save it (a link, a reload, the tab closed or crashed, the whole
 // browser ended, right after the last key), in headless Chrome on the built pages with a real host: the text is there again
 // once the file is opened, and in the file, with nothing asked, for a file of a host, one of this browser beside a chat, and
