@@ -36,9 +36,10 @@ export type Manifest = {
 export const line = (s: unknown, max = 200) => (typeof s === "string" ? s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, " ").trim().slice(0, max) : "");
 const num = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0;
 const OPT_RE = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,63}$/;
+export const NAME_BYTES = 200;
 /** A name a file may have: what a zip may have (web/zip/read.ts), and no hidden file or folder (a .git or .claude would be
  *  read by programs as settings), nothing a command could take for an option, no part too long for a disk. */
-export const fileName = (n: string) => n.startsWith("files/") && n.length <= 1000 && n.split("/").slice(1).every((s) => !!s && !/^[.\-~ ]|[ .]$|[\u0000-\u001f\u007f\\:*?"<>|]/.test(s) && new TextEncoder().encode(s).length <= 200);
+export const fileName = (n: string) => n.startsWith("files/") && n.length <= 1000 && n.split("/").slice(1).every((s) => !!s && !/^[.\-~ ]|[ .]$|[\u0000-\u001f\u007f\\:*?"<>|]/.test(s) && new TextEncoder().encode(s).length <= NAME_BYTES);
 export const known = (n: string) => ["manifest.json", "log.jsonl", "context/claude.jsonl", "context/codex.jsonl", "transcript.md"].includes(n) || fileName(n);
 
 export function checkManifest(x: any): Manifest {

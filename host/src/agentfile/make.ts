@@ -7,6 +7,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { scrubCredentials } from "../secrets.ts";
+import { attachmentName } from "./attachment.ts";
 import { contextOf, linesOf, maskAll, withoutThinking } from "./context.ts";
 import { asSeen, type Event, eventOf, line, LIMITS, type Program, refOf } from "./format.ts";
 import { AgentFile } from "./write.ts";
@@ -27,7 +28,7 @@ function* logOf(chat: string): Generator<unknown> {
 }
 
 export function make(j: Make): Made {
-  let keys = j.keys ?? 0, others = 0, tools = 0, never = 0, lost = 0, bytes = 0;
+  let keys = j.keys ?? 0, others = 0, tools = 0, never = 0, bytes = 0;
   const mask = (s: string) => { const t = scrubCredentials(s, j.known); if (t !== s) keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
   // ---- its events, as the person sees the chat; for someone else, of the two of them only (and the pictures it drew)
   const drawn = new Set<string>(), step = (p: Record<string, any>) => `${p.turn_id}\n${p.event.call}`;
@@ -50,18 +51,23 @@ export function make(j: Make): Made {
     const there = existsSync(j.attachments) ? readdirSync(j.attachments, { withFileTypes: true }).filter((d) => d.isFile()).map((d) => d.name).sort((a, b) => b.length - a.length) : [], given = new Map<string, string | null>();
     // (as it's written in code, in an address between <>, and in an attribute: web/agents/attach.ts)
     const forms = (n: string) => [...new Set([n, n.replace(/[<>\\&]/g, "\\$&"), n.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")])];
+    const used = new Set<string>(), missing = new Set<string>();
     const place = (n: string) => {
       if (!given.has(n)) {
-        const p = join(j.attachments, n), size = statSync(p).size, name = `files/${n.replace(/[^\p{L}\p{N}._ -]+/gu, "-").replace(/^[.\-~ ]+|[ .]+$/g, "").slice(-120) || "file"}`;
-        let to: string | null = name;
-        for (let i = 2; [...given.values()].includes(to); i++) to = name.replace(/(\.[^.]*)?$/, `-${i}$1`);
-        if (bytes + size > FILES) to = null; else try { f.add(to, readFileSync(p)); bytes += size; } catch { to = null; }
-        if (!to) lost++;
+        let to: string | null = null;
+        try {
+          const p = join(j.attachments, n), size = statSync(p).size;
+          if (bytes + size <= FILES) {
+            const name = `files/${attachmentName(n.replace(/[^\p{L}\p{N}._ -]+/gu, "-"), used)}`;
+            f.add(name, readFileSync(p)); bytes += size; to = name;
+          }
+        } catch { /* no longer readable */ }
+        if (!to) missing.add(n);
         given.set(n, to);
       }
       return given.get(n)!;
     };
-    const missing = new Set<string>(), named = new RegExp(`[\`"<(]${j.attachments.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/((?:[^\\n"\`<>()\\\\]|\\\\.)+)`, "g");
+    const named = new RegExp(`([\`"'<(])(?:${j.attachments.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|Attachments)/`, "g");
     const closer = new Map([["`", "`"], ['"', '"'], ["'", "'"], ["<", ">"], ["(", ")"]]);
     const refs = (text: string, attached: boolean) => {
       if (!text.includes("Attachments/")) return text;
@@ -78,7 +84,14 @@ export function make(j: Make): Made {
         });
       }
       // (one the person attached that isn't there any more)
-      if (attached) for (const m of text.matchAll(named)) if (!missing.has(m[1])) { missing.add(m[1]); lost++; }
+      if (attached) for (const m of text.matchAll(named)) {
+        const at = m.index + m[0].length, end = text.indexOf(closer.get(m[1])!, at);
+        if (end <= at) continue;
+        let name = text.slice(at, end);
+        if (m[1] === "<") name = name.replace(/\\([<>\\&])/g, "$1");
+        if (m[1] === '"') name = name.replace(/&lt;/g, "<").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+        if (!name.includes("\n")) missing.add(name);
+      }
       return text;
     };
     const events = log.map((e) => {
@@ -86,7 +99,7 @@ export function make(j: Make): Made {
       if (typeof p.text === "string") p.text = refs(p.text, p.author === "person");
       if (typeof p.event?.text === "string") p.event.text = refs(p.event.text, false);
       if (j.other && p.event?.call) for (const k of ["summary", "input", "body", "body_cut"]) delete p.event[k];
-      if (p.event?.picture) { const n = p.event.picture.path.split("/").pop(), to = there.includes(n) ? place(n) : null; if (to) p.event.picture.path = refOf(to); else { delete p.event.picture; if (!there.includes(n)) lost++; } }
+      if (p.event?.picture) { const n = p.event.picture.path.split("/").pop(), to = there.includes(n) ? place(n) : null; if (to) p.event.picture.path = refOf(to); else { delete p.event.picture; missing.add(n); } }
       return { ...e, params: p };
     });
     f.add("log.jsonl", events.map((e) => JSON.stringify(e)).join("\n") + "\n");
@@ -109,6 +122,7 @@ export function make(j: Make): Made {
     else if (c.compacted) left.push("What the agent did before its last summary, but for the chat's own messages: it doesn't have that here either");
     if (j.other) left.push(tools || others ? "Its tool calls and thinking, messages from other agents, what woke it, and its sensors' own runs" : "Its thinking");
     if (never) left.push(`${never} ${never === 1 ? "message" : "messages"} of yours that never reached the agent`);
+    const lost = missing.size;
     if (lost) left.push(`${lost} attached ${lost === 1 ? "file" : "files"}: not there any more, too large, or not readable`);
     if (keys) left.push(`What looks like a key, in ${keys} ${keys === 1 ? "place" : "places"}: it says [key] there now. A password in ordinary words can't be recognised: look for those yourself`);
     left.push("What it may do, its project, notes, sensors, watches and schedules, and the files it worked on", "Sign-ins and keys");

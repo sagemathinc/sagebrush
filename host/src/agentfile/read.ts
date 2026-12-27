@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { open, ZipError, type ZipArchive } from "../../../web/zip/read.ts";
+import { attachmentName } from "./attachment.ts";
 import { contextOf, linesOf, rolloutName, summaryOf } from "./context.ts";
 import { addText, noTexts } from "../xchat/texts.ts";
 import { endOf } from "../xchat/xchat.ts";
@@ -70,8 +71,8 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
   // (each under a name nothing else there has: all of one chat's begin the same)
   const names = new Map<string, string>(), used = new Set<string>();
   for (const n of Object.keys(o.manifest.files)) if (n.startsWith("files/")) {
-    const flat = n.slice(6).replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(-80), free = (i: number): string => { const s = `${to.conversation.slice(0, 6)}${i > 1 ? `-${i}` : ""}-${flat}`; return used.has(s) ? free(i + 1) : s; };
-    const name = free(1); used.add(name); names.set(n, name); put(join(to.chat, "files", name), await member(o, n));
+    const flat = n.slice(6).replace(/[^\p{L}\p{N}._-]+/gu, "-");
+    const name = `${to.conversation.slice(0, 6)}-${attachmentName(flat, used)}`; names.set(n, name); put(join(to.chat, "files", name), await member(o, n));
   }
   // (the log, numbered anew, in closed chunks: whole before the host opens it)
   const settle = new Settle(), { all, dropped } = await events(o, now), texts = noTexts(), refs = /agentfile:files\/([^\s)>"'\]`]+)/g;
