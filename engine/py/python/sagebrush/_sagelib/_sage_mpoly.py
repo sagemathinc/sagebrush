@@ -6709,7 +6709,21 @@ class MFraction:
         return _sage_nthroot.fraction_root(self, n)
 
     def __pow__(self, n):
+        """The power; an exponent that is a constant polynomial or fraction over GF(p) is read as the integer nearest
+        to 0 with that residue.
+
+        EXAMPLES::
+
+            sage: R = GF(5)['x,y']; f = R.gen(0)/1; f^R(-1), f^R(2), (1/R.gen(0))^R(4), f^GF(5)(-1)
+            (1/x, x^2, x, x^4)
+        """
+        if n is None or isinstance(n, (str, bytes)):
+            raise TypeError("%r is neither an integer nor a rational" % (n,))
+        S = n._num._ring if isinstance(n, MFraction) else n._ring if isinstance(n, MPolynomial) else None
         n, k = _exponent(self._num._ring, n)
+        if S is not None and getattr(S._base, "_is_gf", False) and _ring_kind(S._base) == "mod":
+            p = int(S.characteristic())
+            n = n - p if p > 2 and 2 * n > p else n
         if k != 1:
             import _sage_nthroot
             return _sage_nthroot._fraction_root(self, k) ** n
