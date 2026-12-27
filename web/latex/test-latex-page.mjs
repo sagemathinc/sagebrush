@@ -403,7 +403,7 @@ try {
     await ev(`(window.__answer = true, history.back(), true)`);
     const ab = await until(`document.querySelector(".tex-preview")?.textContent.includes("File A here.") && new URLSearchParams(location.search).get("tex") === ${JSON.stringify(fa)}`, 20000);
     const abs = await ev(state);
-    check(ab && abs.asked === 2 && abs.at === 0 && abs.title === "a.tex" && abs.kept, "B5-A1: Back with unsaved text, accepted: the first file opens", abs);
+    check(ab && abs.asked === 2 && abs.at === 0 && abs.title === "a.tex" && abs.kept && !abs.src?.includes("unsaved in B"), "B5-A1: Back with unsaved text, accepted: the first file opens, with nothing of the other's", abs);
     await ev(`(() => { window.__answer = false; const t = document.querySelector(".tex-src"); t.value += "% unsaved in A\\n"; t.dispatchEvent(new Event("input")); return true; })()`);
     await saveStateIs(/^Not saved: test: the write failed/);
     await ev(`(history.forward(), true)`); await sleep(1500);

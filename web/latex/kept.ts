@@ -7,7 +7,7 @@
 // A draft has the keeper's id in both, for life; one saved or let go is noted by the keeper as settled, and what the database
 // still has of it goes then. Outside the editor's own chunk: the page that opens the editor gives it (boot.ts, boot-place.ts).
 // Drafts of version 48 and before (drafts.ts) are found by the document's own id, and put back as they were.
-import { claimDraft, draftHere, fileUnkept, follow, isKept, keepFile, keepNow, mayBeLeft, ownLeft, settledSince, settling, takeLeft, theirs, typedNow, whose } from "../agents/page/kept-files";
+import { claimDraft, draftHere, fileUnkept, follow, isKept, keepFile, keepNow, mayBeLeft, ownLeft, settledSince, settling, takeLeft, theirs, typedNow, typedOn, whose } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
 import type { Sent } from "../workspace/location-doc";
 import { hostRecords } from "../workspace/hostlink/hosts";
@@ -29,7 +29,9 @@ export type KeptDrafts = DraftStore & {
 };
 type File = {
   /** the place's id, as the keeper has it: "browser", or "machine:…" */
-  place: string; label?: string; path: string;
+  place: string; label?: string;
+  /** as it is now; "": asked for with `where` */
+  path: string;
   /** this browser's file's id; none: a place whose files have none */
   fid?: string;
   /** where file `fid` of this browser is now */
@@ -126,6 +128,8 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
   const keyAt = (path: string) => UNSAVED_PREFIX + JSON.stringify([file.place, path]);
   let late: string | null = null, lateTill = 0;
   let k = keyAt(file.path), typed: string | null = null, last: Draft | null = null, since: string | null = null, said = "";
+  // (a file moved here from a host: what was typed there is still that host's)
+  const dbOf = (its: { of?: string }) => (its.of || !mine || typedOn(k) ? TEX_KEPT_DB : OWN_DB);
   // (one write to the database at a time, the newest text next)
   let next: { db: string; row: Row } | null = null, storing: Promise<void> | null = null;
   const store = (db: string, row: Row) => {
@@ -153,7 +157,7 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
     // (another account was in: the keeper says so, and nothing is kept)
     if (!its) return isKept(k) || Promise.reject(new Error(fileUnkept(k)));
     const row: Row = { file: rowFile, id, at, place: file.place, ...its, text: v.text, base: v.base, sent, old: v.old };
-    const stored = store(its.of || !mine ? TEX_KEPT_DB : OWN_DB, row).catch(() => { if (!isKept(k)) throw new Error(fileUnkept(k) || "this browser has no room"); });
+    const stored = store(dbOf(its), row).catch(() => { if (!isKept(k)) throw new Error(fileUnkept(k) || "this browser has no room"); });
     if (!there) return stored;
     stored.catch(() => {});
     return true;
@@ -165,7 +169,7 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
     if (!its || !paired(file.place)) throw new Error(fileUnkept(k) || "nothing is kept of it here");
     const row: Row = { file: rowFile, id: "down-" + (await sha256Hex(new TextEncoder().encode(text))).slice(0, 24), at: Date.now(), place: file.place, ...its, text, base: null, down: 1 };
     turned = row;
-    await tx<void>(its.of || !mine ? TEX_KEPT_DB : OWN_DB, "readwrite", (st) => { st.put(row); });
+    await tx<void>(dbOf(its), "readwrite", (st) => { st.put(row); });
   };
   /** Nothing of this page's draft is kept any more: it's in the file, or let go. */
   const forget = async () => {
@@ -180,7 +184,11 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
   /** What pages gone before this one left of the file, the later text of it: this page's from here on. */
   const left = async (): Promise<Kept | null> => {
     await settling();
-    if (mine && file.fid && file.where) await follow(k, file.fid, file.where).catch(() => {});
+    if (mine && file.fid && file.where) {
+      const at = last ? null : await file.where(file.fid).catch(() => null);
+      if (at) k = keyAt(at);
+      await follow(k, file.fid, file.where).catch(() => {});
+    }
     // (this very page's, whose editor of the file was closed for another file's; or a page's that is gone)
     const own = draftHere(k), here = !!own && !settledSince(k, own.id, own.at);
     let v = here ? ownLeft(k) : mayBeLeft(k) ? await takeLeft(k, "text") : null;
@@ -202,9 +210,11 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
 
   return { ws: wrapped, drafts: {
     get said() { return said; },
-    put: (d) => (d.down && d.writerId === LEFT ? turnDown(d.text) : d.down ? before.put(d) : put(d)),
-    async all() {
-      const old = await before.all(fid);
+    // (these are one file's: a text of another never gets in)
+    put: (d) => (d.fid !== fid ? before.put(d) : d.down && d.writerId === LEFT ? turnDown(d.text) : d.down ? before.put(d) : put(d)),
+    async all(f) {
+      const old = await before.all(f);
+      if (f !== fid) return old;
       const v = kept(file.place) ? await left() : null;
       if (!v || !now) return old;
       if (v.text === now.text) { if (turned) await drop(turned); await forget(); return old; }
@@ -219,6 +229,7 @@ export function keptTex<W extends { readUpTo: any; write: any }>(ws: W, fid: str
     },
     async drop(f, writer, upTo) {
       // (what was put back is this page's own draft from then on: it goes with that, or, put in no editor, now)
+      if (f !== fid) return before.drop(f, writer, upTo);
       if (writer === LEFT) { if (turned) await drop(turned); if (!last) await forget(); return; }
       if (last && last.writerId === writer && last.gen <= upTo) await forget();
       await before.drop(f, writer, upTo);

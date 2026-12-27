@@ -127,7 +127,7 @@ const BANNER_OFF = "sagebrush-latex-banner-dismissed";
 type Host = {
   ws: Workspace; fid: string; back(): void;
   /** What is typed and isn't in the file yet, kept in this browser (kept.ts) */
-  drafts: KeptDrafts; sandbox?: { WorkerKernel: unknown; RunnerWorker: unknown } | null;
+  drafts: KeptDrafts; /** `ws` and `drafts` for another file, opened here in this one's place (each is of one file) */ its?(fid: string): Pick<Host, "ws" | "drafts">; sandbox?: { WorkerKernel: unknown; RunnerWorker: unknown } | null;
   /** The File menu drawn into `menu` by the notebook page's own one (boot.ts texFileMenu, U0); its key handler returned */
   fileMenu?(menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }): (e: KeyboardEvent) => void;
   /** A comment's text drawn into `box` as Markdown with math, by the notebook page's own renderer (boot.ts) */
@@ -523,7 +523,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // another .tex (from the files beside this page, New, an example): opened here, in place, its URL pushed; a new tab
   // as before (boot.ts's hook); unsaved changes asked about first
   const g: any = globalThis, bootHook = (g.__sbTexBoot ??= g.__sbTex);
-  const openHere = (fid: string) => { void mount(root, { ...host, fid }); };
+  const openHere = (fid: string) => { void mount(root, { ...host, ...host.its?.(fid), fid }); };
   openFile = openHere;
   g.__sbTex = (e: Entry, tab?: boolean) => {
     if (tab || !/\.tex$/i.test(e.path) || !e.fid) return bootHook(e, tab);

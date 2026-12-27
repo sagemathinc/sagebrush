@@ -149,7 +149,7 @@ export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: u
  * way (web/notebook/selftest-latex.js). In the desktop app (`desktop`): no Agent, as on its notebook page; Run runs in
  * the app's engine (`sandbox`, index.html texSandbox), and only without one says why it doesn't (`app`). */
 export async function mountTex(root: HTMLElement, ws: Workspace, fid: string, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | null, share: TexShare | null | undefined, embed = false, noAgent = false) {
-  const page = loadEditor(), at = await ws.pathOfFile(fid).catch(() => null), [editor, kept] = await page;
-  const its = kept.keptTex(ws, fid, { place: "browser", path: at?.ok ? at.path : "", fid, where: async (f) => { const p = await ws.pathOfFile(f); return p.ok ? p.path : null; } });
-  await editor.mount(root, { ...its, fid, back: () => leave(pageAt()), sandbox, site: siteHref(""), ...(desktopApp() ? { desktop: true, ...(sandbox ? {} : { app: APP_NO_RUN }) } : {}), ...(embed ? { embed: true, pane: inPane() } : {}), ...(noAgent ? { noAgent: true } : {}), fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }) => texFileMenu(ws, menu, { ...o, fid, share }), markdown: commentMarkdown });
+  const [editor, kept] = await loadEditor(), where = async (f: string) => { const p = await ws.pathOfFile(f); return p.ok ? p.path : null; };
+  const its = (fid: string) => kept.keptTex(ws, fid, { place: "browser", path: "", fid, where });
+  await editor.mount(root, { ...its(fid), its, fid, back: () => leave(pageAt()), sandbox, site: siteHref(""), ...(desktopApp() ? { desktop: true, ...(sandbox ? {} : { app: APP_NO_RUN }) } : {}), ...(embed ? { embed: true, pane: inPane() } : {}), ...(noAgent ? { noAgent: true } : {}), fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }) => texFileMenu(ws, menu, { ...o, fid, share }), markdown: commentMarkdown });
 }
