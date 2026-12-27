@@ -8104,6 +8104,8 @@ def _meet(a, b, pos=None):
     if _MADE and (isinstance(a, _MADE) or isinstance(b, _MADE)):
         return _made().meet(a, b, pos)
     if _is_perm_group(a) and _is_perm_group(b):
+        _groups().show_points(a)
+        _groups().show_points(b)
         raise MagmaError("the intersection of permutation groups is not supported yet", "'meet'", True, pos)
     a, b = _in_plane(a, b)
     _points_pair(a, b, "meet", pos)
