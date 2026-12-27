@@ -1,0 +1,37 @@
+{
+ "engine/algo-partition-kmeans-variants/tests/common/mod.rs :: check :: let q = ch::Cuts { k: self.k, draws: &self.draws, trials: self.o.trials, max_iter: self.o.max_iter, tol: self.o.tol, absolute: self.o.absolute_tol, by_size: self.o.split == Largest::Size }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/common/mod.rs :: check :: let q = ch::Turns { start: &self.start, k: self.k, max_iter: self.o.max_iter, tol: self.o.tol }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/common/mod.rs :: random_ball :: let o = SphericalOptions { max_iter: [1, 2, 300, 300, 300][r.below(5)], tol: [0.0, 0.0, 1e-4, 0.1][r.below(4)] }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/common/mod.rs :: random_bi :: max_iter: [1, 2, 300, 300, 300][r.below(5)], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/common/mod.rs :: random_mini :: max_no_improvement: [None, None, Some(0), Some(1), Some(3), Some(10)][r.below(6)], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/common/mod.rs :: steps :: tol: o.tol, patience: o.max_no_improvement, ratio: o.reassignment_ratio, weighted: o.weighted_steps, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants/tests/common/mod.rs :: why :: Stop::MaxIter => ch::Why::MaxIter, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

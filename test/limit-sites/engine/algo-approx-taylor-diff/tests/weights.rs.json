@@ -1,0 +1,12 @@
+{
+ "engine/algo-approx-taylor-diff/tests/weights.rs :: ends_of_the_range :: for x in [vec![5e-324, 1e-323], vec![0.0, 5e-324], vec![f64::MAX, -f64::MAX], vec![1e300, 1e-300, 0.0], vec![1.0, 1.0 + f64::EPSILON, 1.0 - f64::EPSILON / 2.0]] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/weights.rs :: ends_of_the_range :: let w = fd_weights(0.0, &[f64::MAX, -f64::MAX], 0, &no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
