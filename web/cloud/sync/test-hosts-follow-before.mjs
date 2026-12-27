@@ -40,7 +40,7 @@ await follow("hosts-follow-before", 3, async ({ h, load, tab, pair, shot, text, 
   const put = async (chat, name, made) => {
     await a.until(`!!document.querySelector('#threads .thread[data-thread="${chat}"]')`, 30000);
     await a.ev(`(document.querySelector('#threads .thread[data-thread="${chat}"]').parentElement.querySelector(".thread-more").click(), true)`);
-    const item = `[...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.startsWith("Project"))`;
+    const item = `[...document.querySelectorAll(".tmenu button")].find((b) => /^(Name and p|P)roject/.test(b.textContent))`;
     await a.until(`!!${item}`); await a.ev(`(${item}.click(), true)`); await a.until(`!!${D}`);
     if (made) await fill("Project", name); else { await fill("Project", "New project…"); await fill("New project", name); }
     await a.ev(`(${D}.querySelector("button.primary").click(), true)`); await a.until(`!${D}`);
@@ -97,6 +97,14 @@ await follow("hosts-follow-before", 3, async ({ h, load, tab, pair, shot, text, 
   await b.ev(`(${WIN}.close(), document.querySelector("#side-board").click(), true)`);
   ok(await seen(b, `/my lab needs an update before[^]*How to update/.test(${BOARD}.innerText)`, 10000) && !/Nothing on the board|offline|not connected/.test(await b.ev(`${BOARD}.innerText`)), "…and the board", await b.ev(`${BOARD}.innerText`));
   await shot(b, "old-board", [1280, 800]);
+  // (a post for one of them, begun before: the form says the same as the list, never that it's offline)
+  const compose = `([...${BOARD}.querySelectorAll("button")].find((x) => x.textContent === "Post an instruction").click(), true)`, posting = `${BOARD}.querySelector(".form")?.innerText ?? ""`;
+  await b.ev(compose);
+  ok(await seen(b, `/Every host/.test(${posting})`, 5000) && !/offline/.test(await b.ev(posting)), "…and a new post's form", await b.ev(posting));
+  await b.ev(`(sessionStorage.setItem("sb-host-board-drafts-v1", JSON.stringify({ "new/host": JSON.parse(localStorage.getItem("sb-hosts-v1")).find((h) => h.name === "my lab").id })), true)`);
+  await b.ev(`([...${BOARD}.querySelectorAll("button")].find((x) => x.textContent === "Cancel").click(), true)`); await b.ev(compose);
+  ok(await seen(b, `/my lab needs an update before/.test(${posting}) && /my lab \\(needs an update\\)/.test(${posting})`, 5000) && !/offline/.test(await b.ev(posting)), "…also for a post begun for that host", await b.ev(posting));
+  await b.ev(`(sessionStorage.removeItem("sb-host-board-drafts-v1"), true)`);
   await b.ev(`(document.querySelector("#side-marks").click(), true)`); await b.until(`!!document.querySelector("#marks-page .k-none .k-more")?.checkVisibility()`, 10000);
   await b.ev(`(document.querySelector("#marks-page .k-none .k-more").click(), true)`);
   ok(await seen(b, `(() => { const d = document.querySelector("dialog.host-page-dlg[open]"); return !!d && /^Version on /.test(d.querySelector("h3").textContent) && /Needs an update/.test(d.innerText) && !!d.querySelector(".host-ver details[open]") && /Then open Sagebrush in “[^”]+” once/.test(d.innerText); })()`, 10000), "…where a press shows how to update it", await b.ev(`document.querySelector("dialog.host-page-dlg[open]")?.innerText`));

@@ -196,6 +196,17 @@ try {
   await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await newOne();
   ok("B-form", /For @builder on lab box/.test(kept0[1]) && JSON.stringify([await val(FOR), await sum(FORM), await val(`${FORM} input[type=date]`)]) === JSON.stringify(kept0) && kept0[0] === "group:algebra" && (await val(WORDS)) === "Rebase first.", "the form opened again: its words, its agents, its group and its date", [kept0, await sum(FORM), await val(FOR)]);
   await choose(FOR, "host"); ok("B-form-narrow", /For @builder on lab box/.test(await sum(FORM)), "for everyone there instead: the agent that was chosen stays chosen", await sum(FORM));
+  // (what the person says of waking stays with the draft, whatever is drawn anew; and folded, it's always said)
+  const WAKE = `${MORE} .wake input`, wakes = () => ev(`document.querySelector(${JSON.stringify(WAKE)}).checked`), folded = () => text(`${MORE} > summary`), date = await val(`${FORM} input[type=date]`);
+  await more(true); await has(`${MORE} .wake`, /Wake them now \(/, 5000); await click(WAKE); await more(false); await sleep(100);
+  const no0 = [await wakes(), await folded()];
+  await choose(FOR, "group:algebra"); await sleep(700); const no1 = [await wakes(), await folded()];
+  await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await newOne(); await sleep(700); const no2 = await wakes();
+  ok("B-form-no-wake", !no0[0] && !no1[0] && !no2 && !/wakes/.test(no0[1] + no1[1]), "the person's no to waking stays, for another group and with the form opened again", [no0, no1, no2]);
+  await more(true); await click(WAKE); await choose(FOR, "host"); await choose(`${FORM} input[type=date]`, "");
+  await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await newOne();
+  ok("B-form-again-wakes", await has(`${MORE} > summary`, /^More · wakes them now$/, 5000) && !(await ev(`document.querySelector(${JSON.stringify(MORE)}).open`)) && await wakes(), "opened again with no date, More is folded, and says that it wakes them", await folded());
+  await choose(`${FORM} input[type=date]`, date);
   await lag(700); await press("Post", FORM + " .acts"); await click(row(gcd)); await sleep(100); await press("Post an instruction", P + ".list-top");
   ok("B-posting", (await val(TITLE)) === "Half a title" && await ev(`document.querySelector(${JSON.stringify(FORM)}).inert`), "opened while it's being posted: the same form, waiting");
   await lag(0);
