@@ -4119,6 +4119,9 @@ class Matrix:
             sage: matrix(QQ, [[1, 2], [2, 4]]).is_singular(), matrix(QQ, [[1, 2], [3, 4]]).is_singular()
             (True, False)
         """
+        if self._base is _sa().SR and self.is_square():
+            import _sage_matrix_sr
+            return _sage_matrix_sr.is_singular(self)
         return self.det() == 0
 
     def trace(self):

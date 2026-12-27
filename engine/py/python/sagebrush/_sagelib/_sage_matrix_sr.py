@@ -506,18 +506,30 @@ class _RingEntries:
         return False
 
 
+def _finite(prec):
+    return callable(prec) and str(prec()) != "+Infinity"
+
+
+def _uncertain(e):
+    """Whether e is known to a precision only: a series with a precision, or
+    one with such a coefficient at any depth (O(q^2) as a constant of
+    QQ[['q']][['t']], whose precision in t is infinite)."""
+    return _finite(getattr(e, "prec", None)) or _uncertain_coefficient(e)
+
+
+def _uncertain_coefficient(e):
+    from _sage_series import Series
+    return isinstance(e, Series) and any(
+        _finite(getattr(c, "precision_absolute", None)) or _uncertain_coefficient(c) for c in e._c)
+
+
 class _LooseEntries(_RingEntries):
     """Entries of a ring sagebrush doesn't record: an entry is skipped as
     zero only if it is exactly 0; one that compares equal to 0 with a finite
     precision (O(q^3) == 0 for a power series) carries that precision."""
 
     def is_plain_zero(self, e):
-        if not e == 0:
-            return False
-        prec = getattr(e, "prec", None)
-        if not callable(prec):
-            return True
-        return str(prec()) == "+Infinity"
+        return bool(e == 0) and not _uncertain(e)
 
     def is_zero(self, e):
         """True only for an exact 0; None for an entry that is zero only to
@@ -659,6 +671,25 @@ def det(a):
     return _sr(d) if P is None and isinstance(ctx, _Entries) else d
 
 
+def is_singular(a):
+    """Whether the determinant is 0; refused where that isn't proved, as for
+    a determinant O(q^2) or an interval that contains 0 and other numbers.
+
+    EXAMPLES::
+
+        sage: R.<q> = PowerSeriesRing(QQ)
+        sage: matrix([[1, q], [q, q^2]]).is_singular(), matrix([[1, 1], [1, 2 + O(q^2)]]).is_singular()
+        (True, False)
+    """
+    d = det(a)
+    if not _ffmat_loose(a):
+        return d == 0
+    z = _LooseEntries(int).is_zero(d)
+    if z is None:
+        raise NotImplementedError("whether this matrix is singular can't be determined: its determinant is zero to the precision of its entries")
+    return z
+
+
 def charpoly(a, var):
     """The characteristic polynomial, over SR.
 
@@ -710,16 +741,7 @@ def _series_inexact(a):
     from _sage_ffmat import _loose
     if getattr(a, "_poly", None) is not None or not _loose(a):
         return False
-    for r in a._rows:
-        for x in r:
-            p = getattr(x, "prec", None)
-            if callable(p):
-                try:
-                    if str(p()) != "+Infinity":
-                        return True
-                except Exception:
-                    pass
-    return False
+    return any(_uncertain(x) for r in a._rows for x in r)
 
 
 def _inverse_by_adjugate(a, n):
