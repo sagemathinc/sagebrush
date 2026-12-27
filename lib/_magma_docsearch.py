@@ -193,7 +193,7 @@ TABLE = {
     "Resultant": (["polynomials"], "The resultant of two polynomials."),
     "IsIrreducible": (["polynomials"], "Whether a polynomial is irreducible."),
     "Roots": (["polynomials"], "The roots of a polynomial with their multiplicities."),
-    # rational function fields (R0a)
+    # rational function fields
     "FunctionField": (["function fields"], "The univariate rational function field over a supported constant ring or field."),
     "RationalFunctionField": (["function fields"], "The univariate rational function field over a supported constant ring or field: the same as FunctionField."),
     "FieldOfFractions": (["function fields"], "The fraction field of a univariate polynomial ring over the integers, rationals or a prime field."),

@@ -10,7 +10,7 @@ import {
   classSet, classDelete, firstAddedName,
   isinstance, attrName, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, setDictClearedOf, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, isNumericKey, dictClear, hasOwn, hasInstanceDict, Signature,
-  hooks, unbox, toPyExc, instanceDict, instanceDictMade, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords, adoptInstanceDict, dictDeleteEntry, strBucket,
+  hooks, unbox, toPyExc, instanceDict, instanceDictMade, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, NS_LAZY, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords, adoptInstanceDict, dictDeleteEntry, strBucket,
   dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
   callDescrHook, callDescrGet,
   rebase,
@@ -1152,11 +1152,17 @@ method(methodType, "__hash__", (m: any) => (O.id(m.$self) / 32) ^ O.id(m.$func))
 const moduleType = objectType("module", [object], new Map(), "builtins");
 T.module = moduleType;
 method(moduleType, "__repr__", (m: any) => `<module '${m.__name__}'>`);
+// A lazy namespace's names not loaded yet, which a use would load (Sage mode's session, lib/_sage_lazy.py _Session):
+// dir(), `from __main__ import *` and tab completion have them too; none for any other namespace
+export function lazyUnloaded(g: any): string[] {
+  const lazy = g[NS_GLOBALS] === undefined ? g[NS_LAZY] : undefined;
+  return lazy === undefined ? [] : (O.toArray(callObj(getattr(lazy, "_unloaded"), [])) as string[]);
+}
 // (as CPython's module.__dir__: the module's own __dir__() if it defines
 // one, else the names in its __dict__; not the attributes of its type)
 method(moduleType, "__dir__", (m: any) => {
   if (Object.prototype.hasOwnProperty.call(m, "__dir__")) return callObj(m.__dir__, []);
-  return O.toArray(instanceDict(m));
+  return [...O.toArray(instanceDict(m)), ...lazyUnloaded(m)];
 });
 method(moduleType, "__init__", (m: any, name: string, doc: any = null) => {
   m.__name__ = name;

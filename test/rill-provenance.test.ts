@@ -2,7 +2,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
@@ -100,10 +100,13 @@ test("the corpus includes A1's held-out file, recorded by an identified R versio
 // (controls: each check fails when its rule is broken, on a copy of the corpus.  Every copy is removed when the
 // file's tests end, so a run leaves nothing in the temporary directory; they were left behind before, ~1.6 MB each)
 const copies: string[] = [];
-function copyCorpus(): string {
+function copyCorpus(from = root): string {
   const base = mkdtempSync(join(tmpdir(), "rill-prov-"));
   copies.push(base);
-  cpSync(join(root, "rill-tests"), join(base, "rill-tests"), { recursive: true });
+  // (through a link the controls would write outside the copy: rill-tests itself may be one and is followed, one
+  // inside it is refused, as cpSync's `dereference` leaves it a link)
+  const filter = (p: string) => { assert.ok(!lstatSync(p).isSymbolicLink(), `${p} is a link`); return true; };
+  cpSync(realpathSync(join(from, "rill-tests")), join(base, "rill-tests"), { recursive: true, filter });
   return base;
 }
 function removeCopies() {
@@ -113,6 +116,23 @@ function removeCopies() {
 after(removeCopies);
 const edit = (p: string, f: (s: string) => string) => writeFileSync(p, f(readFileSync(p, "utf8")));
 const has = (problems: string[], re: RegExp) => assert.ok(problems.some((x) => re.test(x)), problems.join("\n") || "no problems");
+
+test("the controls' copy of the corpus is a real one where rill-tests is a link, and a link inside it is refused", () => {
+  const base = mkdtempSync(join(tmpdir(), "rill-prov-"));
+  copies.push(base);
+  mkdirSync(join(base, "real", "arith"), { recursive: true });
+  writeFileSync(join(base, "real", "arith", "test_1.R"), "1\n");
+  mkdirSync(join(base, "tree"));
+  symlinkSync(join(base, "real"), join(base, "tree", "rill-tests"));
+  const b = copyCorpus(join(base, "tree"));
+  edit(join(b, "rill-tests", "arith", "test_1.R"), (s) => s + "2\n");
+  assert.equal(readFileSync(join(base, "real", "arith", "test_1.R"), "utf8"), "1\n");
+  for (const [to, link] of [["arith", "vec"], ["arith/test_1.R", "arith/test_2.R"]]) {
+    symlinkSync(join(base, "real", to), join(base, "real", link));
+    assert.throws(() => copyCorpus(join(base, "tree")), /is a link/);
+    rmSync(join(base, "real", link));
+  }
+});
 
 test("control: a hand-edited output is caught", () => {
   const b = copyCorpus();
