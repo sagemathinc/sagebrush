@@ -2610,7 +2610,7 @@ export function* renderSteps(events, intern, opts) {
     needMath: !mathfix && !!R.needMath,
     needNatbib: !!R.needNatbib,
     needRefNames: !!R.needRefNames,
-    autoKinds: R.autoKinds, refs: { labels: R.labels, bib: R.bib }, last: R.rec,
+    autoKinds: R.autoKinds, refs: { labels: R.labels, bib: R.bib, refs: R.refs }, last: R.rec,
     needSageShow: !sageShow && R.sageItems.length > 0,
     stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }

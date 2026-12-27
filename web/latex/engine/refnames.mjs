@@ -95,14 +95,16 @@ Object.assign(R, {
     return html.get(key);
   },
   // (a \nameref in math, typeset where it stands: a title not made yet, or with references in it, is taken from the run
-  //  before, with that run's own list of references: render.mjs mathRef)
+  //  before, with that run's own list of references and its own titles worked out: render.mjs mathRef. The run before may be
+  //  the one before an edit: what this run itself gives is compared at its end)
   mathName(n) {
     const title = this.labels.get(n.key)?.name;
     if (title !== undefined && !title.includes("\u0001R")) return this.resolveRef(n, "tex");
     if (!this.prior) { (this.mathAhead ??= []).push(n); return "??"; }
-    const now = [this.labels, this.bib, this.refs];
-    [this.labels, this.bib, this.refs] = [this.prior.labels, this.prior.bib, this.prior.refs];
-    try { return this.resolveRef(n, "tex"); } finally { [this.labels, this.bib, this.refs] = now; }
+    const now = [this.labels, this.bib, this.refs, this.nameMemo, this.nameMemoAt], P = this.prior; let s;
+    [this.labels, this.bib, this.refs, this.nameMemo, this.nameMemoAt] = [P.labels, P.bib, P.refs, P.memo ??= new Map(), P.memoAt ??= new Map()];
+    try { s = this.resolveRef(n, "tex"); } finally { [this.labels, this.bib, this.refs, this.nameMemo, this.nameMemoAt] = now; }
+    this.fromPrior?.push([n, this.nat, s]); return s;
   },
   // (\autoref's text for a label's number, HTML; docnames.mjs's where a document renames them)
   autoText(L, num, r) {
