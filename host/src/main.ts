@@ -364,7 +364,7 @@ export function startHost(o: HostOptions) {
         onTranscript: (chat, f) => keep(chat, f, "claude-transcript.jsonl"),
         kept: (chat) => join(keptDir(chat), "claude-transcript.jsonl"),
         configDirs: () => [undefined, ...accounts.accounts().flatMap((a) => (a.agent === "claude" ? [a.configDir] : []))],
-        onRateLimit: (account, info) => accounts.report("claude", account, info),
+        onRateLimit: (account, info) => accounts.report("claude", account, info), log,
         onCompact: compacted, onProcess: running.onProcess,
       },
       codex: {
