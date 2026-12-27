@@ -1749,6 +1749,10 @@ def _compare_over(R, S):
         return _meet_ring(A, B), True
 
 
+# (into which QQ doesn't map when p is 0 there; Sage maps it into the fractions over GF(p))
+_NOT_OVER_QQ = frozenset(("SeriesRing_", "QuotientRing_", "_QuadraticQuotient"))
+
+
 def _variables(R):
     """The names of the variables of R, a ring of polynomials, of their
     fractions or of series."""
@@ -1832,11 +1836,14 @@ def _coerced_eq(x, y):
         # (p-adic polynomials, which _compare_over doesn't model)
         return _entries_equal(rows, b[2])
     names, padic = {type(R).__name__, type(b[1]).__name__}, any(map(_sage_matrix._is_padic, (R, b[1])))
-    if names & _POLYNOMIAL_RINGS and (padic or "SeriesRing_" in names and _variables(R) & _variables(b[1])):
-        if padic or kind == "matrix" or _beside_polynomials(R, b[1]) is None:
+    laurent = getattr(R, "_laurent", False) or getattr(b[1], "_laurent", False)
+    if names & _POLYNOMIAL_RINGS and (padic or "SeriesRing_" in names and _variables(R) & _variables(b[1]) and not (laurent and kind == "vector")):
+        if not padic and _beside_polynomials(R, b[1]) is None:
+            return False
+        if padic or kind == "matrix":
             raise NotImplementedError("comparing a %s over %r with one over %r is not available in sagebrush yet" % (kind, R, b[1]))
         return _entries_equal(rows, b[2])
-    if _sa().QQ in (R, b[1]) and _sage_matrix._takes_entries(S := b[1] if R is _sa().QQ else R) and _characteristic(S):
+    if _sa().QQ in (R, b[1]) and names & _NOT_OVER_QQ and _characteristic(b[1] if R is _sa().QQ else R):
         return False  # (QQ doesn't map into GF(5)[['t']], though 1/2 is in it)
     try:
         P, field = _compare_over(R, b[1])
@@ -1844,7 +1851,7 @@ def _coerced_eq(x, y):
         # (a residue or a Laurent series may equal a polynomial of another degree)
         if not {type(R).__name__, type(b[1]).__name__} & {"QuotientRing_", "SeriesRing_"} and _degrees_differ(R, b[1], _entries(rows), _entries(b[2])):
             return False
-        if kind == "vector" and (getattr(R, "_laurent", False) or getattr(b[1], "_laurent", False)):
+        if kind == "vector" and laurent:
             L, S = (R, b[1]) if getattr(R, "_laurent", False) else (b[1], R)
             tower = type(S).__name__ == "_TowerRing"
             if S is _sa().SR or tower and S.variable_name() == L.variable_name() or _without_common_vectors(L.base_ring(), S):

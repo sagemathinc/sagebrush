@@ -989,6 +989,8 @@ class _AmbientOther:
             field = getattr(self._R.base_ring(), "is_field", None)
             kind = "integral domain" if several or self._R.base_ring() is _sa().ZZ or not (field is None or field()) else "principal ideal domain"
             return "Ambient free module of rank %d over the %s %r" % (self._n, kind, self._R)
+        if type(self._R).__name__ == "pAdicRingCappedRelative":
+            return "Ambient free module of rank %d over the principal ideal domain %r" % (self._n, self._R)
         if _vector_ring(self._R) and not hasattr(self._R, "is_field"):
             return "Ambient free module of rank %d over %r" % (self._n, self._R)
         return "Vector space of dimension %d over %r" % (self._n, self._R)

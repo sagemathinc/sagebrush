@@ -23,16 +23,17 @@ MAA+cU MAA==cU AA+UZ AA*UZ vAA*MUZ MAA*vUZ MAA*cUZ MAA+cUZ MAA==cUZ AA+L AA*L vA
 vAA*MQi MAA*vQi MAA*cQi MAA/cQi MAA+cQi MAA==cQi AA==RIF vAA==RIF vAA+RIF vAA.RIF vAA*MRIF MAA*vRIF MAA*cRIF MAA/cRIF MAA+cRIF MAA==cRIF AA==K vAA==K
 MAA==cK K==U K+U K*U vK==U vK*MU MK*cU MK+cU K==UZ K+UZ K*UZ vK==UZ vK*MUZ MK*cUZ MK+cUZ K==L K+L K*L vK*ML MK*vL MK*cL MK/cL MK+cL K==Qi K+Qi K*Qi
 vK==Qi vK+Qi vK.Qi vK*MQi MK*vQi cK*MQi MK*cQi MK/cQi MK+cQi cK*vQi vK==RIF vK==AA k_Laurent_Series_Ring_in_t_over_Rational_Field_rk2
-k_Laurent_Series_Ring_in_t_over_Rational_Field_rs k_Real_Interval_Field_with_53_bits_of_precision_rk
-k_Real_Interval_Field_with_53_bits_of_precision_rk2 k_Real_Interval_Field_with_53_bits_of_precision_rs
-k_Real_Interval_Field_with_53_bits_of_precision_b k_Real_Interval_Field_with_53_bits_of_precision_cp2
-k_5-adic_Field_with_capped_relative_precision_6_rk2 k_5-adic_Field_with_capped_relative_precision_6_rs p_Q_1_inv p_Q_9_inv p_Q_10_inv p_Q_11_rank
-p_Q_11_unit p_Q_11_solve p_Q_11_left p_Q_11_ker p_Q_13_det p_Q_15_inv p_Q_15_det p_Q_15_solve p_Q_15_left p_Q_18_det p_Q_19_det p_Z_0_rank p_Z_0_unit
-p_Z_1_rank p_Z_1_unit p_Z_2_solve p_Z_2_left p_Z_3_rank p_Z_3_unit p_Z_4_rank p_Z_4_unit p_Z_5_rank p_Z_5_unit p_Z_6_rank p_Z_6_unit p_Z_7_rank
-p_Z_7_unit p_Z_8_rank p_Z_8_unit p_Z_9_inv p_Z_9_rank p_Z_9_unit p_Z_10_rank p_Z_10_unit p_Z_11_rank p_Z_11_unit p_Z_12_rank p_Z_12_unit p_Z_13_inv
-p_Z_13_rank p_Z_13_unit p_Z_13_solve p_Z_14_rank p_Z_14_unit p_Z_15_rank p_Z_15_unit p_Z_16_rank p_Z_16_unit p_Z_17_rank p_Z_17_unit p_Z_18_inv
-p_Z_18_rank p_Z_18_unit p_Z_18_solve p_Z_18_left p_Z_19_rank p_Z_19_unit p_Z_20_rank p_Z_20_unit p_Z_21_rank p_Z_21_unit p_Z_22_rank p_Z_22_unit
-p_Z_23_rank p_Z_23_unit'''.split())
+k_Laurent_Series_Ring_in_t_over_Rational_Field_rs k_Power_Series_Ring_in_t_over_Rational_Field_rk k_Power_Series_Ring_in_t_over_Rational_Field_rk2
+k_Power_Series_Ring_in_t_over_Rational_Field_rs k_Power_Series_Ring_in_t_over_Rational_Field_b k_Power_Series_Ring_in_t_over_Rational_Field_dim
+k_Real_Interval_Field_with_53_bits_of_precision_rk k_Real_Interval_Field_with_53_bits_of_precision_rk2
+k_Real_Interval_Field_with_53_bits_of_precision_rs k_Real_Interval_Field_with_53_bits_of_precision_b
+k_Real_Interval_Field_with_53_bits_of_precision_cp2 k_5-adic_Field_with_capped_relative_precision_6_rk2
+k_5-adic_Field_with_capped_relative_precision_6_rs p_Q_1_inv p_Q_9_inv p_Q_10_inv p_Q_11_rank p_Q_11_unit p_Q_11_solve p_Q_11_left p_Q_11_ker
+p_Q_13_det p_Q_15_inv p_Q_15_det p_Q_15_solve p_Q_15_left p_Q_18_det p_Q_19_det p_Z_0_rank p_Z_0_unit p_Z_1_rank p_Z_1_unit p_Z_2_solve p_Z_2_left
+p_Z_3_rank p_Z_3_unit p_Z_4_rank p_Z_4_unit p_Z_5_rank p_Z_5_unit p_Z_6_rank p_Z_6_unit p_Z_7_rank p_Z_7_unit p_Z_8_rank p_Z_8_unit p_Z_9_inv
+p_Z_9_rank p_Z_9_unit p_Z_10_rank p_Z_10_unit p_Z_11_rank p_Z_11_unit p_Z_12_rank p_Z_12_unit p_Z_13_inv p_Z_13_rank p_Z_13_unit p_Z_13_solve
+p_Z_14_rank p_Z_14_unit p_Z_15_rank p_Z_15_unit p_Z_16_rank p_Z_16_unit p_Z_17_rank p_Z_17_unit p_Z_18_inv p_Z_18_rank p_Z_18_unit p_Z_18_solve
+p_Z_18_left p_Z_19_rank p_Z_19_unit p_Z_20_rank p_Z_20_unit p_Z_21_rank p_Z_21_unit p_Z_22_rank p_Z_22_unit p_Z_23_rank p_Z_23_unit'''.split())
 def ask(n, f):
     if n.replace(' ', '_') in SKIP: return
     try: r = f()

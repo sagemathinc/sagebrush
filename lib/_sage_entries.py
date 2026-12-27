@@ -111,7 +111,9 @@ def assigned(P, x):
         x = _sm._decimal_in_qq(x)  # (the simplest fraction, as 0.1 is 1/10 in QQ)
     try:
         y = P(x)
-    except (TypeError, ValueError, AttributeError):
+    except (TypeError, ValueError, AttributeError) as e:
+        if isinstance(e, ValueError) and type(P).__name__ == "PolynomialRing_ff_":
+            raise  # (1/t, as Sage)
         raise _refused(P, x) from None
     if y.parent() is not P and y.parent() != P:
         raise _refused(P, x)

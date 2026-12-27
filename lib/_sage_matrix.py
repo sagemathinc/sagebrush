@@ -1471,6 +1471,9 @@ class Vector(_FixedLength):
             # ring's own norm; vector(SR, []).norm() is 0 in QQ)
             return ff._p_norm([], p, None)
         if (R is not sa.ZZ and R is not sa.QQ) or not all(isinstance(a, int) or type(a).__name__ == "Rational" for a in self):
+            if _is_padic(R):
+                # (from the p-adic absolute values)
+                return sa.vector(sa.QQ, [a.abs() for a in self]).norm(p)
             if p == 2:
                 r = sa.sqrt(sum(a * a for a in self))
                 return sa.SR(r) if R is sa.SR else r
@@ -6018,7 +6021,7 @@ _APART = frozenset(("QuotientRing_", "_QuadraticQuotient", "RealIntervalField_")
 def _apart_ring(x):
     """The ring of a matrix or vector, or of a class, when it is a quotient
     ring or one of intervals, which few rings meet; else None."""
-    R = x._held() if isinstance(x, Matrix) else x._ring if isinstance(x, Vector) else x.parent() if type(x).__name__ in ("QuotientElement", "QuotientRingElement") else None
+    R = x._held() if isinstance(x, Matrix) else x._ring or _held_ring((x,)) if isinstance(x, Vector) else x.parent() if type(x).__name__ in ("QuotientElement", "QuotientRingElement") else None
     return R if type(R).__name__ in _APART else None
 
 

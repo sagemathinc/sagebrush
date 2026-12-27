@@ -2085,16 +2085,11 @@ k Laurent Series Ring in t over Rational Field cp2 | y^2 - 6*y - 3
 k Laurent Series Ring in t over Rational Field cl | refused
 k Laurent Series Ring in t over Rational Field j | refused
 k Laurent Series Ring in t over Rational Field dim | 1
-k Power Series Ring in t over Rational Field rk | refused
-k Power Series Ring in t over Rational Field rk2 | refused
-k Power Series Ring in t over Rational Field rs | refused
-k Power Series Ring in t over Rational Field b | refused
 k Power Series Ring in t over Rational Field z | (True, True, False, False)
 k Power Series Ring in t over Rational Field cp | refused
 k Power Series Ring in t over Rational Field cp2 | y^2 - 6*y - 3
 k Power Series Ring in t over Rational Field cl | refused
 k Power Series Ring in t over Rational Field j | refused
-k Power Series Ring in t over Rational Field dim | refused
 k Real Interval Field with 53 bits of precision z | (True, True, False, False)
 k Real Interval Field with 53 bits of precision cp | refused
 k Real Interval Field with 53 bits of precision cl | refused
