@@ -3,7 +3,7 @@
 // account comes in, in another tab, and this one isn't told, or a moment late. As the page has it (global/index.ts), with a
 // store in memory, hosts that write down what they're sent, and this test's own storage for who is signed in.
 import { accountsSeen, DOUBT_KEY, setSignedInHere, SIGNED_IN_KEY } from "../workspace/signed-in.ts";
-import { OWNER_KEY } from "../workspace/hostlink/sign-out.ts";
+import { COPY_WHOSE, OWNER_KEY } from "../workspace/hostlink/sign-out.ts";
 import { accountHash } from "../sync-protocol/protocol.ts";
 import { check } from "../../host/test/kit.mjs";
 import { idOf } from "./global/copy.ts";
@@ -136,6 +136,25 @@ for (const [what, change] of [["another account comes in", () => is("ben")], ["a
   const three = await fails(Q.copy.makeAll(["one", "two", "three"].map((description, i) => ({ kind: "note", of: `${Date.now().toString(36)}-0000000${i}`, data: { kind: "fact", description, body: "" }, by: "person" })))); at = null; ok(signs === 1 && !!three && text(m) === was, "…nor is the next one of several signed", [signs, three]); Q.stop(); is("ada");
   const N = await open(m), h = host(); await post(N, "Viola", "three"); await N.carry.met(h); const before = h.still?.(); is("ben"); const after = h.still?.(); is("ada");
   ok(before === true && after === false && h.still() === false, "a call to a host that waits to be sent: whoever sends it can ask whether it still may be", [before, after]); N.stop();
+}
+// ---- a change begun (it waits its turn), and a look at whether anything was written here, as another account comes in
+{
+  is("ada"); const marks = [];
+  for (const other of [false, true]) {
+    // (asked for before a look that found nothing: they're asked whose it is after all. Never by the one before)
+    is("ada"); L.delete(COPY_WHOSE); const m = await machine(), P = await open(m); let none = 0; await P.written(() => none++); const was = [none, !!m.meta.get("settled"), text(m)];
+    P.since(performance.now() - 1000); const change = post(P, "Cello", "begun"); if (other) is("ben"); const r = await change; await sleep(5);
+    marks.push([L.get(COPY_WHOSE) ?? null, !!r.result, text(m) === was[2], was.slice(0, 2).join()]); P.stop();
+  }
+  ok(marks.map(String).join(" ") === "1,true,false,1,true ,false,true,1,true", "a change begun, and another account in before its turn: nothing is written, nor is anybody asked whose it is", marks);
+  const got = [];
+  for (const at of ["before it", "as it writes", "after it"]) {
+    is("ada"); L.delete(COPY_WHOSE); const m = await machine(); let on = false, none = 0;
+    const hit = (x) => { if (on && x === at) { on = false; is("ben"); } };
+    const P = await open(m, async (w, run) => { hit("before it"); const r = await m.use(w, async (s) => run({ ...s, meta: { ...s.meta, put: (v, k) => { s.meta.put(v, k); if (k === "settled") hit("as it writes"); } } })); if (m.meta.get("settled")) hit("after it"); return r; });
+    on = true; const why = await fails(P.written(() => none++)); got.push([at, !!why, none, at !== "after it" && !!m.meta.get("settled"), on]); P.stop();
+  }
+  is("ada"); ok(got.every(([, why, none, kept, on]) => why && !none && !kept && !on), "…and a look whether anything was written here, with another one in before its end: nothing is settled by it", got);
 }
 // ---- a page that stays: each account that comes in has its own copy opened, in turn
 {

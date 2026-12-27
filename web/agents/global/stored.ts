@@ -11,6 +11,8 @@ export type Stores = { records: Table<string> & { all(): Promise<Row[]> }; meta:
 /** One transaction: `run` asks nothing else but the stores. Done once what it wrote is there for good. */
 export type Use = <T>(write: boolean, run: (s: Stores) => Promise<T>) => Promise<T>;
 
+/** When a look found nothing written here (index.ts): by the clock, by the page's own, and which page. */
+export type Settled = { at: number; own: number; page: string };
 /** …each asked of the gate: before, in the transaction as it begins and as it ends (it's undone where that is shut by then),
  *  and, where what is stored comes out of it, once more after (`gives`: also of one that writes). */
 function guarded(use: Use, gate: Gate) {
@@ -21,7 +23,7 @@ function guarded(use: Use, gate: Gate) {
     return out;
   };
 }
-export function storedIn(raw: Use, newId: () => string, gate: Gate = OPEN): Db {
+export function storedIn(raw: Use, newId: () => string, gate: Gate = OPEN): Db & { settled(next?: Settled): Promise<Settled | undefined> } {
   const use = guarded(raw, gate);
   /** how often each of the two lists of what went was changed, so that a tab reads them again only then. went: threads,
    *  altogether; gone: what went to make room (a page from before the first of them has it there too, so that keeps its name) */
@@ -82,6 +84,7 @@ export function storedIn(raw: Use, newId: () => string, gate: Gate = OPEN): Db {
       for (const [of, ids] of l) { was.add(of, ids); for (const id of ids) s.records.delete(id); }
       return keep(s, "gone", was, rev, known);
     }),
+    settled: (next) => use(!!next, async (s) => { if (!next) return (await s.meta.get("settled")) as Settled | undefined; s.meta.put(next, "settled"); }),
     told: (chat, t) => use(chat !== undefined, async (s) => {
       const l = ((await s.meta.get("told")) ?? {}) as Record<string, unknown>;
       if (chat === undefined) return l;

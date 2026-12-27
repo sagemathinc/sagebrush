@@ -1616,7 +1616,8 @@ try {
     await p.ev(`signAs(${J(A)})`); await unlock(p);
     await quiet(p.until(`view().tooLong?.some((x) => x.endsWith("/away.txt"))`, 10000));
     await p.ev(`mf.flush()`); await a.ev(`mf.flush()`);
-    ok((await a.ev(`get(${J(deep + "/away.txt")})`)) === "as agreed" && !(await hasText(a, "someone else's")) && (await p.ev(`get(${J(deep + "/away.txt")})`)) === "someone else's" && (await p.ev(`view().state`)) !== "error", "41: one changed there while another account was signed in: never sent, kept here, the sync goes on", await p.ev(`view()`));
+    const away41 = { inCloud: await a.ev(`get(${J(deep + "/away.txt")})`), sent: await hasText(a, "someone else's"), here: await p.ev(`get(${J(deep + "/away.txt")})`), view: await p.ev(`view()`) };
+    ok(away41.inCloud === "as agreed" && !away41.sent && away41.here === "someone else's" && away41.view.state !== "error", "41: one changed there while another account was signed in: never sent, kept here, the sync goes on", away41);
     // (one Cloud has in a form this browser can't read, with one made here at its path)
     await a.ev(`tool(${J(PASS)}).then(async (t) => { window.t = t; await t.sync(); t.put(${J((deep + "/b.ipynb").slice(1))}, "{ not a notebook"); return (await t.sync()).state; })`);
     await trySend(p, 5000);
