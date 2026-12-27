@@ -54,7 +54,7 @@
   "owner": "MATLAB front end",
   "reason": "no cap: rescale's InputMin and InputMax arguments, and np.maximum in zscore's scaling; InputMin above InputMax is no interval"
  },
- "lib/_matlab_rescale.py :: zscore :: top = np.where(bad, 1.0, np.maximum(np.abs(lo), np.abs(hi))) #0": {
+ "lib/_matlab_rescale.py :: zscore :: top = np.where(same & (lo == 0), 1.0, np.maximum(np.abs(lo), np.abs(hi))) #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "no cap: rescale's InputMin and InputMax arguments, and np.maximum in zscore's scaling; InputMin above InputMax is no interval"

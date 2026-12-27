@@ -196,10 +196,12 @@ def zscore(x, w=0, axis=None):
         devs, means, sigmas, shifts = [], [], [], []
         for p, (lo, hi) in zip(parts, ends):
             same = lo == hi
-            if any_bad:
-                p = np.where(bad, 0.0, p)
-                same = same | bad
-            top = np.where(bad, 1.0, np.maximum(np.abs(lo), np.abs(hi)))
+            if any_bad:  # this part's own NaN and Inf; the other keeps its mean
+                own = ~(np.isfinite(lo) & np.isfinite(hi))
+                p = np.where(own, 0.0, p)
+                same = same | own
+                lo, hi = np.where(own, 0.0, lo), np.where(own, 0.0, hi)
+            top = np.where(same & (lo == 0), 1.0, np.maximum(np.abs(lo), np.abs(hi)))
             k = 480 - _pow2.exponent(top)  # largest element near 2**480
             s = _rescaled(p, k)
             m1, m2, mean = _row_means(p, s, k)
@@ -237,7 +239,7 @@ def zscore(x, w=0, axis=None):
         if any_bad:
             # Own rule: what the infinite elements of the part add up to.
             means = [np.where(lost, np.nan, np.where(
-                bad, np.where(np.isinf(lo) | np.isinf(hi), lo + hi, 0.0), v))
+                np.isinf(lo) | np.isinf(hi), lo + hi, v))
                 for v, (lo, hi) in zip(means, ends)]
 
         def finish(values, shape):
@@ -295,6 +297,45 @@ def _portion(part, whole, width):
         halved = float(np.broadcast_to(scale, r.shape).reshape(-1)[i]) < 1
         r.reshape(-1)[i] = _pow2.ldexp(pm / qm * wm, pe - qe + we + halved)
     return r
+
+
+def _product(a, b):
+    """a*b as (rounded product, its error), for |a|, |b| in [1/2, 1)."""
+    p = a * b
+    c = 134217729.0 * a
+    a1 = c - (c - a)
+    c = 134217729.0 * b
+    b1 = c - (c - b)
+    a2, b2 = a - a1, b - b1
+    return p, a2 * b2 - (((p - a1 * b1) - a2 * b1) - a1 * b2)
+
+
+def _split(v):
+    """v as (m, e) with v = m * 2**e, 0.5 <= |m| < 1 or m = 0"""
+    e = _pow2.exponent(v)
+    return _pow2.ldexp(v, -e), e
+
+
+def _near_zero(r, x, a, b, low, high):
+    """Replace results that cancelled although the map sends 0 to 0.
+
+    l + (x-a)/(b-a)*(u-l) = (x*(u-l) + (l*b - u*a))/(b-a).  When u*a == l*b
+    exactly, this is x*u/b, which has no cancellation.  Used only for |x| below
+    2**-20 of both |a| and b, hence results as small against |l| and u.
+    """
+    at = ((low < 0) & (high > 0) & (a < 0) & (b > 0)
+          & (np.abs(x) < 2.0**-20 * np.minimum(-a, b)))
+    if not at.any():
+        return
+    (xm, xe), (am, ae), (bm, be), (lm, le), (um, ue) = (
+        _split(v[at]) for v in (x, a, b, low, high))
+    p, pe = _product(um, am)
+    q, qe = _product(lm, bm)
+    # Equal products differ by at most one in the split of the exponent.
+    shift = np.clip(ue + ae - le - be, -4, 4)
+    exact = (_pow2.ldexp(p, shift) == q) & (_pow2.ldexp(pe, shift) == qe)
+    value = _pow2.ldexp(xm * um / bm, xe + ue - be) + 0.0
+    r[at] = np.where(exact, value, r[at])
 
 
 def rescale(A, l=0.0, u=1.0, inputmin=None, inputmax=None):
@@ -358,6 +399,7 @@ def rescale(A, l=0.0, u=1.0, inputmin=None, inputmax=None):
                           span, width)
         r = np.where(above <= below, low + nearer, high - nearer)
         r = np.minimum(np.maximum(r, low), high)  # rounding may pass the far end
+        _near_zero(r, x, a, b, low, high)
         r = np.where(constant, np.where(unbounded, np.nan, low), r)
         r = np.where(missing, np.nan, r)
         return r.astype(A.dtype)
