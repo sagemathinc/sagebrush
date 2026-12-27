@@ -32,7 +32,6 @@ import { staleWhy } from "./engine/sagetex.mjs";
 import { MADE_CHANNEL } from "../workspace/agent-made-tex";
 import { safePreviewHtml } from "../safe-preview";
 import { noteOffline } from "../keep-offline";
-import { OTHERS_WHY } from "../workspace/signed-in";
 // (the embeddable editor, for the questions site: component.ts)
 export { mountEditor, type LatexEditor } from "./component";
 /** latex_build's dependencies (tools.ts latexBuild, build.ts): this module's own styles and input and image rules, so
@@ -1333,7 +1332,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         if (!at.ok || at.entry.fid !== host.fid) throw new Error("this file isn't here any more");
         await host.ws.keepVersion(at.entry, encodeText(text, eol));
       },
-      shut: () => (host.ws.others ? OTHERS_WHY : null),
+      shut: () => host.ws.othersWhy,
     }, browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
       text: () => src.value,
       dirty: isDirty,

@@ -139,6 +139,24 @@ try {
     ok((await get(a, "/open.xyz")) === "OWN text" && at2.length === 0, "Agents: loaded again as the files' own account: its own text is back and saved, and none of the other", { at2, now: await get(a, "/open.xyz") });
     await P.send("Page.close").catch(() => {});
   }
+  // ---- a notebook open beside a chat
+  {
+    const ROW = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === "browser" && r.querySelector('.ft-name')?.textContent === "n.ipynb")`, T = `[...document.querySelectorAll("#artifacts .cell textarea")].find((t) => /6 \\* 7|OWN|BEES/.test(t.value))`;
+    await a.ev(`${W}.create("/n.ipynb", { content: { cells: [{ id: "c1", type: "code", code: "6 * 7", outputs: [] }] } }).then(() => true)`);
+    const P = await tab(0, AGENTS, OPEN);
+    await P.send("Page.bringToFront");
+    await P.until(`!!${ROW}`, 20000); await P.ev(`(${ROW}.click(), true)`); await P.until(`!!${T}`, 30000); await sleep(1500);
+    const type = (t) => P.ev(`(() => { const t = ${T}; t.focus(); t.value = ${J(t)}; t.dispatchEvent(new Event("input", { bubbles: true })); t.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+    await type("OWN = 1");
+    await a.until(`${W}.read("/n.ipynb").then((r) => JSON.stringify(r.content).includes("OWN = 1"))`, 15000);
+    await other(P);
+    await type("BEES = 1");
+    const says = !!(await quiet(P.until(`${OTHER}.test(document.body.innerText)`, 15000)));
+    await sleep(2000);
+    const k = await kept(P, "BEES = 1"), now = await get(a, "/n.ipynb");
+    ok(says && k.length === 0 && now.includes("OWN = 1") && !now.includes("BEES"), "Agents: a notebook typed in once another account has been in: it says so, nothing of it is saved, no version either", { says, k, now });
+    await back(P); await P.send("Page.close").catch(() => {});
+  }
   // ---- pages opened while another account is signed in (the files are closed then)
   {
     const EX = "/board/", ready = `!!window.sagebrush?.board`;

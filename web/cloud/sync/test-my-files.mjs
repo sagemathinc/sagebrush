@@ -1956,6 +1956,12 @@ try {
     const w = { did: await p.ev(`did`), made: await p.ev(`made`), here: await q.ev(`get("/page-67.txt")`) };
     ok(/^locked:/.test(w.did) && w.made === "locked" && w.here === "agreed 67", "67: …so is a save that waited for the workspace as the account changed there and back", w);
     await p.ev(`(ws.seen = m.signedIn.accountsSeen(), true)`);
+    // (asked before the lock, with it, and in the change's own transaction: each refuses by itself; a workspace has the
+    //  count from before it was opened, not from its end)
+    const asks = await p.ev(`(async () => { const out = []; for (const k of [1, 2, 3, 9]) { let n = 0; ws.own = () => { if (++n === k) throw Object.assign(new Error("asked"), { code: "locked" }); }; out.push(await ws.putFile("/asks-67.txt", new TextEncoder().encode("asks " + k)).then(() => n, (e) => e.message)); } delete ws.own; return out; })()`);
+    const opened = await p.ev(`(async () => { const n = m.signedIn.accountsSeen().n, opening = m.Workspace.open({ name: "mf-67-late", mainName: "mf-67-late-main" }); await signAs(${J(B)}); await signAs(${J(A)}); const w = await opening, r = [w.seen.n === n, m.signedIn.accountsSeen().n !== n]; w.close(); return r; })()`);
+    ok(J(asks) === J(["asked", "asked", "asked", 3]) && J(opened) === "[true,true]", "67: …asked at each of the three places, and counted from before the files were opened", { asks, opened });
+    await p.ev(`(ws.seen = m.signedIn.accountsSeen(), true)`);
     const same = await q.ev(`signAs("").then(() => signAs(${J(A)})).then(() => true)`) && await p.ev(`ws.putFile("/page-67.txt", new TextEncoder().encode("its own 67")).then(() => ws.others)`);
     await unlock(q); await trySend(q);
     ok(same === false && (await q.ev(`get("/page-67.txt")`)) === "its own 67", "67: …but signed out and in again as the same account, it saves as before", same);

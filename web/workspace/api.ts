@@ -907,6 +907,8 @@ export class Workspace {
   private boundTo(): string | null { return this.filesOf ?? (this.ws.name === WS_DB ? filesBound() : null); }
   /** Whether another account was signed in here while this page had these files open: then nothing is written from it. */
   get others(): boolean { const of = this.boundTo(); return of !== null && othersSince(this.seen, of); }
+  /** Why nothing is written from this page any more, or null. */
+  get othersWhy(): string | null { return this.others ? OTHERS_WHY : null; }
   private own() { if (this.others) throw new WorkspaceError("locked", OTHERS_WHY); }
   /** In the transaction that makes `e`: whose it is written with it, where these files are an account's My files and it is
    *  the one signed in here, so a page closed right after the save leaves no file nobody owns. */
