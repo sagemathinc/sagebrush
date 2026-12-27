@@ -724,9 +724,13 @@ async function loadIt(l: Live, id: string) {
   }
   // (drawn by the page: a click on it has asked already (show))
   read.add(id);
+  // (no file of it known here till now: with those the host tells of, the panel beside it opens as it does for a chat
+  //  whose files were known as it was shown)
+  const none = !l.chats.thread(id)?.artifacts.length;
   if ((l.link.refused && !l.link.opening) || !(await openLink(l.record, l.link, true))) { redraw(); return; }
   await catchUp(l);
   await l.chats.open(id);
+  if (none && up && id === state.current && openArtifact === null && !fileMode) setOpenArtifact(lastOpen(current()));
   if (up && id === state.current) { renderAll(); if (!past.thread()) placeCame(id); }
 }
 

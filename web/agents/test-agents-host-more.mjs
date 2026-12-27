@@ -429,6 +429,14 @@ try {
   delete at["chat.list"];
   await pick(E.id);
 
+  // ---- a chat from elsewhere with a file of its agent's, pressed for the first time: its files come with the host's answer
+  const { conversation: { id: withFile } } = await there("chat.create", { agent: "claude", title: "It made a file" });
+  H.chats.send(withFile, { id: "m-file", text: "tool from-afar.md" });
+  for (let i = 0; i < 200 && !(H.chats.get(withFile)?.last > 0 && !H.chats.isRunning(withFile)); i++) await sleep(50);
+  await pick(withFile);
+  ok("HM-first-files", await seen(`document.body.classList.contains("has-artifact") && /from-afar/.test(${text("#artifacts")})`, 5000), "a chat from elsewhere, shown here for the first time: its file is beside it", await ev(`[document.body.className, ${text("#arts-top")}]`));
+  await pick(E.id); await there("chat.remove", { conversation: withFile });
+
   // ---- a chat removed from elsewhere, with words in its box here
   await type("words of a removed chat"); await sleep(500);
   const there0 = /words of a removed chat/.test(JSON.stringify(await drafts()));
