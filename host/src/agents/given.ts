@@ -84,11 +84,13 @@ export function hasEach(l: Line[] | null | "none", its: readonly Given[], also: 
   const all = [...its, ...also].map((x) => ({ ...x, words: plain(x.words) })), had = new Set<number>(), more: string[] = [], left = new Set(l.flatMap((x) => ("said" in x ? plain(x.said) : [])).entries());
   // (each in a line of its own, the longest first: "go on" isn't had because "go on with the tests" is)
   const order = [...all.keys()].sort((a, b) => all[b].words.length - all[a].words.length);
-  for (const is of [(s: string, x: Given) => short(s) === x.sum, (s: string, x: Given) => s.startsWith(x.words), (s: string, x: Given) => s.includes(x.words)])
-    for (const i of order) if (!had.has(i) && all[i].words) for (const k of left) if (is(k[1], all[i])) {
+  // (…first of all those known whole, by their sums: nothing else is in such a line, whatever words of another's it quotes)
+  const whole = (s: string, x: Given) => short(s) === x.sum;
+  for (const is of [whole, (s: string, x: Given) => s.startsWith(x.words), (s: string, x: Given) => s.includes(x.words)])
+    for (const i of order) if (!had.has(i) && (all[i].words || is === whole)) for (const k of left) if (is(k[1], all[i])) {
       let rest = k[1];
       for (const [j, x] of all.entries()) if (j === i || x.as !== undefined && x.as === all[i].as) { had.add(j); rest = rest.replace(x.words, () => ""); }
-      left.delete(k); more.push(rest); break;
+      left.delete(k); if (is !== whole) more.push(rest); break;
     }
   const rest = left.size || l.some((x) => "anew" in x) ? "unknown" : absent(place);
   // (Codex is given those together that it refused in its turn: what's beside another's words may be this one)
