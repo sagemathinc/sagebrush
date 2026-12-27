@@ -7,8 +7,10 @@ use crate::{
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
+use std::rc::Rc;
 
 const VOLUME: &str = "/volume";
 const FILE_LIMIT: usize = 64 * MIB; // cloud-core.ts MAX_FILE_BYTES
@@ -199,15 +201,21 @@ impl Node {
 pub struct Repo {
     key: Key,
     index: Index,
+    // The folder a file was read of last: its snapshot, its path, and what's in it. A folder's list is one blob, however
+    // many files it has: read again for each of them, a large folder's would take days. (A snapshot never changes, so it's
+    // never out of date.)
+    last: RefCell<Option<(String, String, Rc<Tree>)>>,
 }
 impl Repo {
     pub fn new(key: Key) -> Self {
         Self {
             key,
             index: Index::default(),
+            last: RefCell::default(),
         }
     }
     pub async fn load_index(&mut self, ids: Vec<String>, fetch: &mut impl Fetch) -> Result<()> {
+        self.last.take();
         self.index = Index::load(&self.key, fetch, ids).await?;
         Ok(())
     }
@@ -270,13 +278,14 @@ impl Repo {
         tree["volume"].dir_id()?;
         Ok(tree)
     }
-    async fn dir(
+    // What's in a folder: nothing when there's none; None when something on the way to it is no folder.
+    async fn folder(
         &self,
         id: &str,
         path: &str,
         fetch: &mut impl Fetch,
         cache: &mut Cache,
-    ) -> Result<Tree> {
+    ) -> Result<Option<Tree>> {
         let s = self.load(id, fetch).await?;
         let root = self.root(&s, fetch, cache).await?;
         let mut tree = self.tree(root["volume"].dir_id()?, fetch, cache).await?;
@@ -284,10 +293,46 @@ impl Repo {
             check(path)?;
             for part in path.split('/') {
                 let Some(n) = tree.get(part) else {
-                    return Ok(Tree::new());
+                    return Ok(Some(Tree::new()));
                 };
+                if n.kind != "dir" {
+                    return Ok(None);
+                }
                 tree = self.tree(n.dir_id()?, fetch, cache).await?;
             }
+        }
+        Ok(Some(tree))
+    }
+    async fn dir(
+        &self,
+        id: &str,
+        path: &str,
+        fetch: &mut impl Fetch,
+        cache: &mut Cache,
+    ) -> Result<Tree> {
+        self.folder(id, path, fetch, cache)
+            .await?
+            .ok_or(Unsupported)
+    }
+    // The folder a file is in, kept for the next one that's read of it.
+    async fn beside(
+        &self,
+        id: &str,
+        path: &str,
+        fetch: &mut impl Fetch,
+        cache: &mut Cache,
+    ) -> Result<Option<Rc<Tree>>> {
+        if let Some((of, at, tree)) = &*self.last.borrow()
+            && of == id
+            && at == path
+        {
+            return Ok(Some(tree.clone()));
+        }
+        self.last.take(); // (let go of before the next one comes)
+        let tree = self.folder(id, path, fetch, cache).await?.map(Rc::new);
+        if let Some(tree) = &tree {
+            self.last
+                .replace(Some((id.into(), path.into(), tree.clone())));
         }
         Ok(tree)
     }
@@ -306,7 +351,10 @@ impl Repo {
         check(path)?;
         let mut cache = Cache::default();
         let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
-        let tree = self.dir(id, dir, fetch, &mut cache).await?;
+        let tree = self
+            .beside(id, dir, fetch, &mut cache)
+            .await?
+            .ok_or(Unsupported)?;
         let n = tree.get(name).ok_or(MissingBlob)?;
         if n.kind != "file" {
             return Err(Unsupported);
@@ -325,16 +373,10 @@ impl Repo {
     ) -> Result<bool> {
         check(path)?;
         let mut cache = Cache::default();
-        let mut tree = self.dir(id, "", fetch, &mut cache).await?;
         let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
-        for part in dir.split('/').filter(|part| !part.is_empty()) {
-            match tree.get(part) {
-                Some(n) if n.kind == "dir" => {
-                    tree = self.tree(n.dir_id()?, fetch, &mut cache).await?;
-                }
-                _ => return Ok(false),
-            }
-        }
+        let Some(tree) = self.beside(id, dir, fetch, &mut cache).await? else {
+            return Ok(false);
+        };
         let Some(n) = tree.get(name) else {
             return Ok(false);
         };

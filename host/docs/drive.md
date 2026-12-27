@@ -142,6 +142,11 @@ neither. The saving process does the work, at 5 MB/s at most.
 - When it's the disk that fails (no room, no inodes, a quota, an error of its own, read only), it ends there and says so;
   another time goes on from there, a flush that failed included. So also when it's a file that's there that can't be read
   for that. Bytes and inodes are looked at before it begins, for what can be put there.
+- A file gets its name once its bytes are on the disk. Small ones are written out up to 8 at once, those already written
+  before the line is asked for more. So one that's stopped, or killed, leaves only whole files under their names (after a
+  kill, also up to 8 files named `.sb-….restoring`, which no save takes).
+- The work for a file is the same however many are in its folder: the folder's list is read once, and kept while its files
+  are read.
 - It's done once every file, every folder it's in and those above them are written out to the disk, and, for this host's own copy, once that
   is written down in the host's own folder.
 - Bytes, times and permission bits come back; what wasn't saved (links, big files, `node_modules`) doesn't.
