@@ -204,7 +204,10 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // (187,420 / 68,606: Dec 26 2026, the page kept for use without a network (web/keep-offline.ts), asked for by the page
 //  module: 187,356 / 68,542 measured by CI on the shipped build of the merge with master, + 64 each)
 // Dec 27 2026, a draft's recovery and an open file's checks in the LaTeX page: 187,441 / 68,532, and #25477's 168 / 62, + 64 each
-const AGG_RAW = 187673, AGG_GZIP = 68658;
+// Dec 27 2026, LaTeX autosave when the browser cannot keep a draft. The shipped build on 8512de2543 measures
+// 188,064 / 68,685 (+623 / +153). Keep #25477's 168 / 62 above and the 64 bytes each.
+// (188,330 / 68,773 with a recovered draft that was written retired, + 64 each)
+const AGG_RAW = 188394, AGG_GZIP = 68837;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
