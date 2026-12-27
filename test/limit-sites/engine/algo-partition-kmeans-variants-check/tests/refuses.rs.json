@@ -1,0 +1,22 @@
+{
+ "engine/algo-partition-kmeans-variants-check/tests/refuses.rs :: ends_of_the_range :: let heavy = Problem { w: Some(&[f64::MAX; 3]), ..p }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants-check/tests/refuses.rs :: ends_of_the_range :: refused(check_mini_batch(&heavy, &q, &MiniBatch { counts: vec![f64::MAX], ..good }), \"a weight cut off\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants-check/tests/refuses.rs :: two_directions :: let q = Turns { start: &[1.0, 0.0, 0.0, 7.0], k: 2, max_iter: 300, tol: 0.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-kmeans-variants-check/tests/refuses.rs :: two_splits :: let q = Cuts { k: 3, draws: &[0.0, 0.5, 0.2, 0.9], trials: 1, max_iter: 300, tol: 0.0, absolute: false, by_size: false }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

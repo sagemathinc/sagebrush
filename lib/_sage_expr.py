@@ -38,6 +38,12 @@ def _is_symbolic_function(v):
     import _sage_lang
     return isinstance(v, _sage_lang.SymbolicFunction)
 
+
+def _uncalled(v):
+    """v, a callable expression as its expression (the relation of f > 0)."""
+    return v._expr if _is_symbolic_function(v) else v
+
+
 def _call(op, *args):
     q = _SEP.join((op,) + args)
     if "@aa:" in q and any(isinstance(t, _AlgebraicWire) for t in args):
@@ -428,6 +434,8 @@ def _to_s(v):
     sr = getattr(v, "_symbolic_", None)
     if sr is not None:
         return _to_s(sr())
+    if _is_symbolic_function(v):
+        return None  # (pi*d for d(x) = 2 is d's: x |--> 2*pi)
     if hasattr(v, "numerator") and hasattr(v, "denominator"):
         if type(v).__name__ == "_Cusp":
             return None  # (a point of P^1(QQ), no number: oo == Cusp(1/2) is False)
@@ -1498,13 +1506,18 @@ class Expression:
         return (_gaussian_expr if getattr(self, "_gaussian", False) else Expression, (self._s,))
 
     def parent(self):
-        """The symbolic ring SR.
+        """The symbolic ring SR, or the Gaussian field for the built-in I.
 
         EXAMPLES::
 
             sage: x.parent()
             Symbolic Ring
+            sage: I.parent(), (I*2.5).parent()
+            (Number Field in I with defining polynomial x^2 + 1 with I = 1*I, Complex Field with 53 bits of precision)
         """
+        if self is I:
+            from _sage_nf import QuadraticField
+            return QuadraticField(-1, "I")
         return SR_parent
 
     # --- arithmetic
@@ -1512,6 +1525,14 @@ class Expression:
         if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent or type(other).__name__ == "FractionFieldElement" and other._num.base_ring() is SR_parent:
             # (over SR[x] this expression is a constant)
             return NotImplemented
+        if self is I and op in ("add", "sub", "mul", "div"):
+            import sage_all as sa
+            if sa._real_kind(other) in ("rr", "rdf"):
+                from _sage_rpoly import _field, _info
+                double, _, p = _info(other.parent())
+                z = _field(double, True, p)(0, 1)
+                a, b = (other, z) if rev else (z, other)
+                return a + b if op == "add" else a - b if op == "sub" else a * b if op == "mul" else a / b
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
             # (I with a polynomial over an inexact field is over its complex field:
             # I*t in RR[t] is in CC[t], as Sage)
@@ -1593,6 +1614,12 @@ class Expression:
 
     def _rel(self, op, other, left=False):
         """The relation self op other (other op self if left)."""
+        if self is I and op in ("==", "!=") and type(other).__name__ in ("NumberFieldElement", "_RelativeElement"):
+            return (other == self) == (op == "==")  # (two number field elements: True or False)
+        if type(other).__name__ == "Expression" and _is_symbolic_function(other):
+            # (of a callable expression: with its arguments, the sides as typed)
+            from _sage_order import _relations
+            return other._binop(self, _relations[op], not left)
         if type(other) is _Fraction:
             from _sage_order import incompatible, _relations
             if self._s in ("c+", "c-"):
@@ -2504,6 +2531,7 @@ class Expression:
             return _atom_s(v) if _algebraic(v) else _expr(v)._s
 
         def add(a):
+            a = _uncalled(a)
             if isinstance(a, dict):
                 for k, v in a.items():
                     pairs.extend((replacement(k), replacement(v)))
@@ -4833,6 +4861,9 @@ class _SymbolicRing:
             xs = [self.var(n) for n in v.parent().variable_names()]
             if v._d and _algebraic(next(iter(v._d.values()))):
                 return _atoms()._algebraic_polynomial(xs, v._terms())
+            import sage_all
+            if len(v._d) > 1 and v.parent().base_ring() in (sage_all.ZZ, sage_all.QQ):
+                return _exact_mpoly(v, xs)
             return _expr(v(*xs))
         if _is_poly(v) and v._c and _algebraic(v._c[0]):
             terms = (((k,), c) for k, c in enumerate(v._c) if c)
@@ -4870,6 +4901,27 @@ class _SymbolicRing:
 
     def _latex_(self):
         return "\\text{SR}"
+
+
+def _exact_mpoly(f, xs):
+    """The polynomial f over ZZ or QQ at the symbols xs.  Its terms are added in pairs, then those sums in pairs: one
+    after the other each addition would go over the whole sum so far.
+
+    EXAMPLES::
+
+        sage: x, y = ZZ['x,y'].gens(); SR(x^2*y - 3*y + 5), SR((x + y)^40) == (SR(x) + SR(y))^40
+        (x^2*y - 3*y + 5, (x + y)^40 == (x + y)^40)
+    """
+    terms = []
+    for exponents, c in f.dict().items():
+        t = SR(c)
+        for x, k in zip(xs, exponents):
+            if k:
+                t = t * x**k
+        terms.append(t)
+    while len(terms) > 1:
+        terms = [terms[i] + terms[i + 1] if i + 1 < len(terms) else terms[i] for i in range(0, len(terms), 2)]
+    return terms[0]
 
 
 SR_parent = _SymbolicRing()
@@ -6120,7 +6172,7 @@ def assume(*args):
     args = list(args)
     i = 0
     while i < len(args):
-        a = args[i]
+        a = _uncalled(args[i])
         if isinstance(a, (list, tuple)):
             assume(*a)
         elif i + 1 < len(args) and isinstance(args[i + 1], str):
@@ -6156,7 +6208,7 @@ def forget(*args):
     args = list(args)
     i = 0
     while i < len(args):
-        a = args[i]
+        a = _uncalled(args[i])
         if i + 1 < len(args) and isinstance(args[i + 1], str):
             f = _Feature(a, args[i + 1])
             if f in _ASSUMPTIONS:
@@ -7078,6 +7130,24 @@ def _arc_hyp_point(name, x):
     return type(x)(v.real, v.imag)
 
 
+def _lifted(fn, args, kw={}):
+    """fn(*args, **kw) for callable expressions among args: the callable expression of its value, over their arguments
+    (sin(f) is x |--> sin(a*x) for f(x) = a*x, so sin(f)(3) is sin(3*a)); None without one.
+
+    EXAMPLES::
+
+        sage: var('a y'); f(x) = a*x; g(y) = y; exp(f)(3), gamma(f), binomial(f, 2)(a=1), floor(f)(1/2)  # sagebrush only
+        (a, y)
+        (e^(3*a), x |--> gamma(a*x), 1/2*(x - 1)*x, floor(1/2*a))
+        sage: arctan2(f, g), max_symbolic(f, g, 1), erf(f)(0), matrix([[f, 1]]).apply_map(sin)  # sagebrush only
+        ((x, y) |--> arctan2(a*x, y), (x, y) |--> max(a*x, y, 1), 0, [x |--> sin(a*x)          sin(1)])
+    """
+    for a in args:
+        if _is_symbolic_function(a) and not a._vec:
+            from _sage_lang import SymbolicFunction, _arguments, _plain
+            return SymbolicFunction(fn(*map(_plain, args), **kw), _arguments(args))
+
+
 def _function(name, numeric=None, cnumeric=None):
     """A Sage function: numerical on floats, exact or symbolic otherwise
     (sin(0) = 0, sin(pi/6) = 1/2, sin(1) stays sin(1))."""
@@ -7087,6 +7157,9 @@ def _function(name, numeric=None, cnumeric=None):
         else:
             _check_call(name, args, kw)
             _no_strings(args)
+        r = _lifted(f, args, kw)
+        if r is not None:
+            return r
         if len(args) == 1 and not kw and type(args[0]).__name__ in ("ComplexNumber", "_WideComplex"):
             # (an element of CC: the value in CC, however real)
             import _sage_cc
@@ -7223,6 +7296,9 @@ def _special_function(name, nargs=(1,)):
         if len(args) not in nargs:
             raise TypeError("%s() takes %s arguments (%d given)" % (name, " or ".join(map(str, nargs)), len(args)))
         _no_strings(args)
+        r = _lifted(f, args)
+        if r is not None:
+            return r
         if name == "zeta" and type(args[0]) is not bool and isinstance(args[0], int) and args[0] < 0 and args[0] % 2 == 0:
             import sage_all
             return sage_all.Integer(0)   # (the trivial zeros, however large)
@@ -7542,10 +7618,8 @@ _FUNCTION_DOCS = {
         gamma(x)*psi(x)
         sage: gamma(CC(-1)), gamma(RR(-1))
         (Infinity, NaN)
-        sage: gamma(-1.0 + 0.0*I)  # the engine keeps -1.0 + 0.0*I as -1.0  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        _sage_expr._AmbiguousPole: gamma(-1.0) is a pole where Sage's value depends on whether the argument is real or complex, which this expression no longer tells; evaluate gamma at a RealNumber or ComplexNumber""",
+        sage: gamma(-1.0 + 0.0*I)
+        Infinity""",
     'erf': """The error function (numerical values from lib/_special.py, real
     or complex).
 
@@ -7809,6 +7883,9 @@ _ceil_sym = _register(["ceil", "ceiling"], _m.ceil)
 def _integer_if_constant(r, which):
     # Sage's floor/ceil of an exact constant is an Integer (floor(sqrt(1073)) is 32 in ZZ, so
     # range() takes it); a symbolic argument stays symbolic (floor(y))
+    if _is_symbolic_function(r):
+        c = _integer_if_constant(r._expr, which)
+        return r._wrap(c)
     if not isinstance(r, Expression):
         return r
     if r.is_integer():
@@ -8025,6 +8102,11 @@ def _chebyshev_sum(k, x, second):
 
 def _chebyshev(n, x, second):
     name = "chebyshev_U" if second else "chebyshev_T"
+    if _is_symbolic_function(n):
+        n = n._expr  # (a number: its arguments are not the value's)
+    r = _lifted(_chebyshev, (n, x, second))
+    if r is not None:
+        return r
     k = _small_int(n)
     exact = isinstance(x, (int, _Fraction)) and not isinstance(x, bool)
     if k is None or k < 0 or not (exact or isinstance(x, Expression) or _is_poly(x)):
@@ -8119,6 +8201,9 @@ def legendre_P(n, x):
         sage: legendre_P(3, x).diff(x)
         15/2*x^2 - 3/2
     """
+    r = _lifted(legendre_P, (n, x))
+    if r is not None:
+        return r
     k = _small_int(n)
     if k is None:
         if _numeric_arg(n) and _numeric_arg(x):
@@ -8228,6 +8313,9 @@ def gen_legendre_P(n, m, x):
         ...
         NotImplementedError: gen_legendre_P(0, -101, -0.9999999999999999) is outside the double range
     """
+    r = _lifted(gen_legendre_P, (n, m, x))
+    if r is not None:
+        return r
     k, j = _small_int(n), _small_int(m)
     if k is None or j is None:
         if all(_numeric_arg(a) or isinstance(a, int) for a in (n, m, x)):
@@ -8527,7 +8615,8 @@ class NewSymbolicFunction:
         _check_keywords(kw)
         if self._nargs and len(args) != self._nargs:
             raise TypeError("Symbolic function %s takes exactly %d arguments (%d given)" % (self, self._nargs, len(args)))
-        return _one("fun", self._key, *[_argument(a)._s for a in args])
+        r = _lifted(self, args)
+        return _one("fun", self._key, *[_argument(a)._s for a in args]) if r is None else r
 
     def name(self):
         """The name.
@@ -9628,7 +9717,12 @@ def _in_ring(e, ring):
         if op[0] == "mul":
             c, k = B(1), 0
             for t in op[1:]:
-                m = monomial(Expression(t))
+                try:
+                    m = monomial(Expression(t))
+                except TypeError:
+                    if not algebraic:
+                        raise
+                    return None  # (fraction may take the numbers as one)
                 if m is None:
                     return None
                 c, k = c * m[0], k + m[1]
@@ -9664,6 +9758,26 @@ def _in_ring(e, ring):
             return u, v
         if tag == "mul":
             u, v = one, one
+            numbers = [t for t in args if not t._names()] if algebraic else []
+            if len(numbers) > 1:
+                try:
+                    for t in numbers:
+                        _in_base(B, t)
+                except TypeError:
+                    # (a whole number is converted as one, as in Sage; so is 2*sqrt(-2), which is one number times
+                    # one root there and 2*I times sqrt(2) here, neither of them in QQ[sqrt(-2)].  Two roots are two
+                    # numbers in Sage as well: sqrt(-2)*sqrt(3)*x is not in QQ[sqrt(-6)][x], and is refused below)
+                    whole = len(numbers) == len(args)
+                    if whole or (len(numbers) == 2 and any(t.is_numeric() and t.imag_part() != 0 for t in numbers)
+                                 and any(t._op()[0] == "pow" for t in numbers)):
+                        c = numbers[0]
+                        for t in numbers[1:]:
+                            c = c * t
+                        try:
+                            u, args = ring([_in_base(B, c)]), [t for t in args if t._names()]
+                        except TypeError:
+                            if whole:
+                                raise
             for t in args:
                 a, b = fraction(t)
                 guard(max(u.degree() + a.degree(), v.degree() + b.degree()))
@@ -9700,6 +9814,8 @@ def _in_ring(e, ring):
         from sage_all import QQ, ZZ
         if B is not ZZ and (not B.characteristic() or _MP_RE.search(e._s)) or _FLOAT_RE.search(e._s) or e._s[:1] in "fg":
             raise  # (a decimal is no element of GF(5), though 1/2 is: 3)
+        if B is ZZ and e._op()[0] == "add":
+            _check_integral_terms(QQ[name], e)
         try:
             q = _in_ring(e, QQ[name])
         except Exception:
@@ -9709,9 +9825,11 @@ def _in_ring(e, ring):
         return ring(q)
     if v is one:
         return u
+    from sage_all import QQ, ZZ
+    if B is ZZ and e._op()[0] == "add":
+        _check_integral_terms(QQ[name], e)
     if kind.startswith("pAdic"):
         # (exact in Q(x): O(5^0) can't tell whether 7 is left over)
-        from sage_all import QQ
         try:
             return ring(_in_ring(e, QQ[name]))
         except (TypeError, ValueError):
@@ -9728,6 +9846,25 @@ def _in_ring(e, ring):
         p = B.characteristic()
         raise (ValueError if p > 2 and B.is_field() and B.degree() == 1 else TypeError)("%s is not a polynomial over %r" % (e, B))
     return q
+
+
+def _check_integral_terms(Q, x):
+    """ZZ checks rational factors before combining a sum of fractions.
+    Strip the content of both polynomials even when the denominator is
+    not monic. A common rational factor cancels within the term."""
+    from sage_all import ZZ
+
+    def content(p):
+        d, cs = Q(p)._integral()
+        g = 0
+        for c in cs:
+            g = _m.gcd(g, c)
+        return _Fraction(g, d)
+
+    for term in x.operands():
+        n, d = term.numerator_denominator()
+        if d.variables():
+            ZZ(content(n) / content(d))
 
 
 def _long_division(u, v):
@@ -11418,7 +11555,11 @@ def max_symbolic(*args):
             if isinstance(args[0], Expression):
                 raise TypeError("'sage.symbolic.expression.Expression' object is not iterable")
             return args[0]
-        return _symbolic_max([_operand(v) for v in args])
+        r = _lifted(max_symbolic, args)
+        return _symbolic_max([_operand(v) for v in args]) if r is None else r
+    r = _lifted(max_symbolic, args)
+    if r is not None:
+        return r
     if all(isinstance(v, (int, _Fraction)) for v in args):
         return max(args)
     return _symbolic_max([_operand(v) for v in args])

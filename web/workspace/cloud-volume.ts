@@ -1394,16 +1394,17 @@ export class VolumeSync {
     };
 
     /** The folders in which every file, here or in the volume (also one that couldn't be taken here), is one of `ps`: the
-     *  outermost, each with those in it. `from`: a folder all of `ps` are in, and none around it. */
-    const wholeFolders = (ps: string[], from = ""): [string, string[]][] => {
+     *  outermost, each with those in it. `from`: a folder all of `ps` are in, and none around it, whose name the volume
+     *  has for another file by now: what is there no more, nor here, doesn't count. `under`: only folders in that one. */
+    const wholeFolders = (ps: string[], from = "", under = false): [string, string[]][] => {
       if (!this.files.removeFolder) return [];
       const count = (files: Iterable<string>) => {
         const n = new Map<string, number>();
         for (const p of files) for (let i = p.lastIndexOf("/"); i > 0; i = p.lastIndexOf("/", i - 1)) n.set(p.slice(0, i), (n.get(p.slice(0, i)) ?? 0) + 1);
         return n;
       };
-      const go = count(ps), all = go.size ? count(new Set([...local.keys(), ...skipped, ...others, ...apart, ...away, ...Object.keys(agreed), ...Object.keys(unread)])) : go, out = new Map<string, string[]>();
-      for (const p of ps) for (let i = p.indexOf("/", from.length); i > 0; i = p.indexOf("/", i + 1)) {
+      const go = count(ps), all = go.size ? count(new Set([...local.keys(), ...skipped, ...others, ...apart, ...(from ? [] : [...away, ...Object.keys(agreed), ...Object.keys(unread)])])) : go, out = new Map<string, string[]>();
+      for (const p of ps) for (let i = p.indexOf("/", from.length + (under ? 1 : 0)); i > 0; i = p.indexOf("/", i + 1)) {
         const d = p.slice(0, i);
         if (go.get(d) !== all.get(d)) continue;
         const l = out.get(d);
@@ -1552,10 +1553,17 @@ export class VolumeSync {
           }
           return copies.get(top)! + q.slice(top.length);
         };
-        // (a folder that is only the volume's, as agreed, goes whole)
+        // (a folder that is only the volume's, as agreed, goes whole; one that can't, for an empty folder in it, say, or its
+        //  path's length in Trash: those in it that can)
+        const whole = async (ps: string[], top: string, under = false) => {
+          for (const [d, qs] of wholeFolders(ps, top, under)) {
+            if (await removeWhole(d, qs)) for (const q of qs) { local.delete(q); ours.delete(q); }
+            else await whole(qs, d, true);
+          }
+        };
         for (const top of new Set(all.map((q) => inWay(q, as(p), lookalikes)!))) {
           const agreedOn = all.filter((q) => q.startsWith(top + "/") && !apart.has(q) && known(q).includes(local.get(q)!));
-          for (const [d, qs] of wholeFolders(agreedOn, top)) if (await removeWhole(d, qs)) for (const q of qs) { local.delete(q); ours.delete(q); }
+          await whole(agreedOn, top);
         }
         for (const q of all) {
           if (!local.has(q) && !apart.has(q)) continue; // (just went)

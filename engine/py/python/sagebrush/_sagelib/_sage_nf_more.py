@@ -5,9 +5,10 @@ cyclotomic fields.  Values, errors and printing are the same whenever this loads
 import math as _math
 from fractions import Fraction as _F
 
+from _sage_poly import hash_key
 from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField, _RationalValue, _cyclo_maps, _cyclo_order,
-                      _cyclotomic, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial, _nf_embedded, _real_order,
-                      _prime_divisors, _refuse_inexact, _sa)
+                      _cyclotomic, _cyclotomic_coordinates, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial,
+                      _nf_embedded, _real_order, _prime_divisors, _refuse_inexact, _sa)
 
 
 def _with_inexact(a, b, op, rev=False):
@@ -293,6 +294,36 @@ def _quadratic_parts(x):
         # (sqrt(-h0) as it is)
         return x._c[0], x._c[1] * s, -h0
     return x._c[0] - x._c[1] * h1 / 2, x._c[1] * s / 2, D
+
+
+def _hash(x):
+    """The hash of an irrational element x: equal elements of different cyclotomic fields hash alike, by their
+    coordinates in the smallest cyclotomic field holding them (Sage's zeta9^3 and zeta3 are equal with different
+    hashes, audit B1356), and a + b*i as the built-in a + b*I it equals (I in {j} for j^2 = -1, as in Sage)."""
+    if hasattr(x._K, "_cyclotomic_order") and _cyclo_order(x._K) is None:
+        return hash(_cyclotomic_coordinates(x))  # (Magma mode's cyclotomic fields)
+    K, c = x._K, x._c
+    n = _cyclo_order(K)
+    if n is not None:
+        n, c = _cyclo_lowest(n, c)
+        if n != 4:
+            return _embedded_hash(x)
+        a, b = c
+    else:
+        if not _nf_embedded(K):
+            return hash(tuple([hash_key(z) for z in c]))
+        if K._n != 2:
+            return _embedded_hash(x)
+        a, b, D = _quadratic_parts(x)
+        r = _rational_root(-D) if D < 0 else None
+        if r is None:
+            return _embedded_hash(x)
+        b = b * r
+    # (that of QQbar's elements, by the minimal polynomial x^2 - 2 a x + a^2 + b^2 and the sign of b; the symbolic
+    # a + b*I has it too)
+    t, m = _F(-2 * a), _F(a * a + b * b)
+    d = _math.lcm(t.denominator, m.denominator)
+    return hash(("QQbar", (int(m * d), int(t * d), d), b > 0))
 
 
 def _cyclotomic_root(K, c):
@@ -999,17 +1030,29 @@ class RationalValueMethods:
         return (ok, K(r) if ok else None) if root else ok
 
     def factor(self):
-        """The factorization of a rational element, where every prime number in it is a prime of the field too.
+        """The factorization into prime elements, each a generator of a prime ideal; an ArithmeticError where one of
+        those ideals isn't principal.
 
         EXAMPLES::
 
-            sage: K.<a> = QuadraticField(2); K(-9/5).factor()
-            -1 * 3^2 * 5^-1
+            sage: K.<a> = QuadraticField(2); K(-9/5).factor(), K(7).factor()
+            (-1 * 3^2 * 5^-1, (2*a - 1) * (2*a + 1))
+            sage: QuadraticField(-5)(2).factor()
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: 2 has no factorization into primes: its prime ideal Fractional ideal (2, a + 1) is not principal
         """
         if self._is_rational():
             f = _sa().factor(_sa().QQ(self._rational_()))
             if all(_sa().is_prime(self.parent()(p)) for p, e in f):
                 return f
+        if isinstance(self, NumberFieldElement):
+            pairs = dict(self._prime_powers())
+            pairs = [(p, pairs[p]) for p in _sa()._element_order(list(pairs))]
+            unit = self
+            for p, e in pairs:
+                unit = unit / p ** e
+            return _sa().Factorization(pairs, unit, sort=False)
         raise NotImplementedError("the factorization of %r in %r is not available in sagebrush yet" % (self, self.parent()))
 
     def is_integer(self):
@@ -1087,6 +1130,23 @@ def _abs_at(K, a, i, bits):
 
 class ElementMethods:
     """The methods of NumberFieldElement."""
+
+    def _prime_powers(self, generators=True):
+        """[(p, e), ...]: a generator p of each prime ideal that divides the ideal (self), and its exponent, negative
+        for one of the denominator; an ArithmeticError where such a prime ideal isn't principal. Without generators
+        p is that ideal: the exponents are known where no generator is found."""
+        K = self._K
+        if not self:
+            raise ArithmeticError("factorization of 0 is not defined")
+        out = []
+        for P, e in K.ideal(K(self)).factor():
+            if not P.is_principal():
+                raise ArithmeticError("%s has no factorization into primes: its prime ideal %s is not principal" % (self, P))
+            g = P.gens_reduced() if generators else (P,)
+            if len(g) != 1:
+                raise NotImplementedError("a generator of %s is not available in sagebrush yet" % (P,))
+            out.append((g[0], e))
+        return out
 
     # A rational element is that number (Sage's vector([sqrt2, 3])[1] is 3
     # in the field, and float, int, round, abs, n, ... of it are 3's).  An

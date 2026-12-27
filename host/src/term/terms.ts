@@ -35,8 +35,19 @@ const GRACE_MS = 3000, STOP_MS = 300;
  *  in a second or so, and an answer that comes later is typed into whatever reads next. Counted in steps of MARK_MS, never
  *  longer */
 const ASKED_MS = 5000, MARK_MS = 50;
-/** Output is sent this often at most, so a program that writes in small bits doesn't make a message of each. */
+/** Output is sent at once, but this often at most: a key's echo doesn't wait, and a program that writes in small bits
+ *  doesn't make a message of each. */
 const FLUSH_MS = 5;
+/** Whether it's asking for a password is looked at with each output, and so long after it: a program may write its prompt
+ *  first. */
+const HIDES_MS = [20, 250];
+/** termios' local flags (what's typed is echoed; it's read a line at a time) */
+const ECHO = 8, ICANON = process.platform === "darwin" ? 0x100 : 2;
+/** Is it asking for a password: a line is read, and what's typed isn't shown? (A shell that edits its line echoes by itself,
+ *  and reads each key) */
+function hides(t: Term): boolean {
+  try { const f = Number(t.pty?.localFlags); return Number.isInteger(f) && !(f & ECHO) && !!(f & ICANON); } catch { return false; }
+}
 
 export type TermReason = "gone" | "limit" | "busy" | "refused" | "unsupported";
 export class TermError extends Error { constructor(message: string, readonly reason: TermReason) { super(message); } }
@@ -63,8 +74,10 @@ type Kind = "shell" | "folder" | "sign-in";
 type Sub = { v: Viewer; me: string; sent: number; acked: number; size?: Size; told?: string };
 type Term = {
   id: string; run: string; kind: Kind; dev: string; since: number; size: Size; signIn?: SignIn;
+  /** a folder's shell: the folder it was opened in */
+  folder?: string;
   p: { pid: number; exitCode: number | null; signalCode: unknown; exited: Promise<number>; kill(s?: number): void };
-  pty: { write(b: Uint8Array): number; resize(c: number, r: number): void; close(): void } | null;
+  pty: { write(b: Uint8Array): number; resize(c: number, r: number): void; close(): void; localFlags?: number | bigint } | null;
   ring: Buffer; total: number; subs: Map<string, Sub>;
   /** the page in use: the last one of its pages that the person went to or typed in. It has that page's size, and only
    *  that page answers what a program asks of the terminal (as the page is told: term.pages) */
@@ -76,11 +89,11 @@ type Term = {
   queue: Uint8Array[]; waiting: number; writing: boolean;
   /** how much of each page's typing it has taken: a page that isn't sure a call arrived sends it again */
   typed: Map<string, { n: number; at: number }>;
-  flush?: ReturnType<typeof setTimeout>; detached?: ReturnType<typeof setTimeout>;
+  flush?: ReturnType<typeof setTimeout>; flushed?: number; hidden?: boolean; looks?: ReturnType<typeof setTimeout>[]; detached?: ReturnType<typeof setTimeout>;
   /** set once it's over: how it ended */
   over?: { code: number; why?: string };
 };
-export type Joined = { id: string; run: string; total: number; cols: number; rows: number; joined: boolean; asked?: number; lost?: number; by?: string; me?: string; age?: number; cwd?: string; note?: string };
+export type Joined = { id: string; run: string; total: number; cols: number; rows: number; joined: boolean; hidden: boolean; asked?: number; lost?: number; by?: string; me?: string; age?: number; cwd?: string; note?: string };
 
 export class Terms {
   private terms = new Map<string, Term>();
@@ -137,6 +150,7 @@ export class Terms {
     if (id !== MAIN) this.room(v.key, this.at(v.key, id));
     this.drop(this.at(v.key, id));
     const t = this.start(id, kind, v.key, size, argv, extra, cwd, from.signIn);
+    if (kind === "folder") t.folder = cwd;
     return { ...this.join(v, t, null), joined: false, cwd, ...(note ? { note } : {}) };
   }
 
@@ -150,7 +164,7 @@ export class Terms {
   /** Type `data`. `src` and `from`: a page's own name for its typing, and the place of this in it: what was taken already
    *  isn't typed again, and nothing is typed ahead of a part that was refused, or that never came (the rest of a line
    *  without its beginning is another command). The answer: how much has been taken. */
-  input(v: Viewer, id: string, data: Uint8Array, src?: string, from = 0): { typed?: number } {
+  input(v: Viewer, id: string, data: Uint8Array, src?: string, from = 0): { typed?: number; hidden?: true } {
     const { t } = this.mine(v, id), key = src === undefined ? undefined : `${v.key}/${src}`;
     if (key !== undefined) {
       if (from > 0 && !t.typed.has(key)) throw new TermError("what was typed before this didn't arrive", "refused");
@@ -169,7 +183,7 @@ export class Terms {
     t.waiting += data.length;
     this.write(t);
     if (key === undefined) return {};
-    return { typed: (t.typed.get(key)!.n += data.length) };
+    return { typed: (t.typed.get(key)!.n += data.length), ...(hides(t) ? { hidden: true as const } : {}) };
   }
   /** Give the terminal the next piece, if it has written the last. */
   private write(t: Term) {
@@ -237,8 +251,9 @@ export class Terms {
     this.end(t, "ended by the person, in this or another browser");
     return true;
   }
+  /** Those running now. The folder of one is said to its own browser only. */
   list(v: Pick<Viewer, "key">) {
-    return [...this.terms.values()].filter((t) => !t.over).map((t) => ({ id: t.id, kind: t.kind, since: t.since, attached: t.subs.size, mine: t.dev === v.key, device: fingerprint(t.dev) }));
+    return [...this.terms.values()].filter((t) => !t.over).map((t) => ({ id: t.id, run: t.run, kind: t.kind, since: t.since, attached: t.subs.size, mine: t.dev === v.key, device: fingerprint(t.dev), ...(t.folder !== undefined && t.dev === v.key ? { folder: t.folder } : {}) }));
   }
   /** How many run now, everybody's. */
   running() { return [...this.terms.values()].filter((t) => !t.over).length; }
@@ -318,7 +333,19 @@ export class Terms {
     this.old(t, ms);
     if (!t.marks.length || ms - t.marks.at(-1)!.ms >= MARK_MS) t.marks.push({ at: t.total, ms });
     t.total += d.length;
-    t.flush ??= setTimeout(() => { t.flush = undefined; for (const s of t.subs.values()) this.pump(t, s); }, FLUSH_MS);
+    t.flush ??= setTimeout(() => { t.flush = undefined; t.flushed = performance.now(); for (const s of t.subs.values()) this.pump(t, s); this.look(t); }, Math.max(0, FLUSH_MS - (performance.now() - (t.flushed ?? -FLUSH_MS))));
+  }
+  /** Tell its pages when typing begins, or ceases, to be hidden. */
+  private look(t: Term) {
+    for (const x of t.looks ?? []) clearTimeout(x);
+    const tell = () => {
+      const now = hides(t);
+      if (t.over || now === !!t.hidden) return;
+      t.hidden = now;
+      for (const s of t.subs.values()) s.v.notify("term.hidden", { id: t.id, run: t.run, hidden: now });
+    };
+    tell();
+    t.looks = HIDES_MS.map((ms) => setTimeout(tell, ms));
   }
   /** The byte before which its output is too old for an answer to what's asked in it. */
   private old(t: Term, now = performance.now()): number {
@@ -361,7 +388,7 @@ export class Terms {
       this.pages(t);
       if (t.subs.get(v.id) === s) this.pump(t, s);
     }, 0);
-    return { id: t.id, run: t.run, total: t.total, ...t.size, joined: true, me: s.me, age: Math.max(0, Date.now() - t.since), ...may };
+    return { id: t.id, run: t.run, total: t.total, ...t.size, joined: true, hidden: !t.over && hides(t), me: s.me, age: Math.max(0, Date.now() - t.since), ...may };
   }
   /** No page shows it now: the shell goes on; another waits for its device, then ends. One that's over
    *  already is kept as long as it was going to be, for a page that comes back for the last of its output. */
@@ -401,6 +428,7 @@ export class Terms {
   private finish(t: Term, over: { code: number; why?: string }) {
     t.over = over;
     clearTimeout(t.flush);
+    for (const x of t.looks ?? []) clearTimeout(x);
     try { t.pty?.close(); } catch {}
     t.pty = null; t.queue = []; t.waiting = 0; t.typed.clear();
     this.log(`${t.kind} of ${fingerprint(t.dev)} ended after ${Math.round((Date.now() - t.since) / 1000)} s${over.why ? `: ${over.why}` : ` (${over.code})`}`);

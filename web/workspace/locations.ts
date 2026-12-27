@@ -97,6 +97,9 @@ export interface FileLocation {
   /** `max`: a larger file is refused by its size ("too_large"), the rest of it not read; `signal`: nothing more is read.
    *  `copied`: the bytes are its saved copy's, not the place's own. */
   read(path: string, o?: { max?: number; signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string; sha256: string; copied?: true }>;
+  /** the file as this browser last read or wrote it there, kept here (file-cache.ts): shown at once, then compared with
+   *  versions(); null: not kept. Never what the place has now. */
+  recent?(path: string): Promise<{ bytes: Uint8Array; version: string; sha256: string } | null>;
   /** caps.range: bytes [start, end) of a file, without reading the rest */
   readRange?(path: string, start: number, end: number): Promise<Uint8Array>;
   /** a file of any size for a download: its bytes in order, a part at a time, with the size of the whole; rejects if it
@@ -132,6 +135,9 @@ export interface FileLocation {
   /** caps.pin: keep on this device, or stop */
   pin?(path: string, on: boolean): Promise<void>;
 }
+
+/** Whether a place's refusal says that the file isn't there: each kind of place has a word of its own for it. */
+export const isGone = (e: unknown) => ["missing", "not_found", "not_a_folder"].includes((e as { code?: string } | null)?.code ?? "");
 
 // (one registry per page, whichever bundle asks: the page's own and a lazy chunk (sagebrush-cloud.js, built apart, with
 //  its own copy of this module) register into, and the Files section reads from, the same one)

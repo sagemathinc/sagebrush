@@ -54,8 +54,10 @@ export type LibManifest = {
   packages: { registry: unknown; dirs: Record<string, string> };
   /** group -> its offline item (web/offline-inventory.mts), set by web/build.ts */
   items?: Record<string, string>;
-  /** the groups of Rill's parts that are online only (web/build.ts, ONLINE_ONLY), if there are any */
+  /** the groups that are online only (web/build.ts, ONLINE_ONLY): never kept for offline use */
   onlineOnly?: string[];
+  /** the groups the browser keeps once used, outside the offline download (web/build.ts, KEPT_ONCE) */
+  keptOnce?: string[];
   /** compiler code, only on a decorated call */
   jit?: ChunkRef;
   /** the pinned zone data's index (web/tzdata-chunks.mts), for a browser's time */
@@ -172,6 +174,10 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (/^_matlab_(sets|random|colon|pow2)$/.test(top)) return "matlab-arrays";
   if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
   if (/^_matlab/.test(top)) return "matlab-more";
+  // (rational functions with the parts and families of polynomials; and Sort with the row and column operations: a
+  // group each, so that magma-more's other users don't fetch them)
+  if (/^_magma_(ratfun|polyparts|polyfamilies)$/.test(top)) return "magma-polys";
+  if (top === "_magma_inplace") return "magma-inplace";
   if (/^_magma/.test(top)) return "magma-more";
   // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse (with sparse.linalg): each a group of its own,
   // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial, mod-scipy-signal and mod-scipy-sparse, so that

@@ -490,6 +490,26 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       if ("error" in put && put.error.detail?.reason === "deleted") return gone();
       return answer(put, (v) => json(v, v.stored === "new" ? 201 : 200));
     }
+    // the account's own record (account-record.mjs), for its browsers: written only with the signature of one, so a session
+    // alone changes nothing; no token of a command-line device or a machine gets it
+    if (p === "/api/sync/v1/e2e/record" && (m === "GET" || m === "PUT")) {
+      const rec = stub as unknown as Pick<CloudAccount, "e2eRecord" | "e2eRecordPut">;
+      if (m === "GET") {
+        const seen = url.searchParams.get("seen");
+        if (seen !== null && !/^[A-Za-z0-9_-]{43}$/.test(seen)) return err(400, "invalid", { message: "seen" });
+        return answer(await rec.e2eRecord({ account: who.id, bind, seen }), json);
+      }
+      if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
+      const max = 360 << 10, text = await readBounded(req, max);
+      if (text === null) return err(413, "limit", { limit: "body_bytes", max });
+      let b: Record<string, unknown>;
+      try {
+        b = fields(JSON.parse(text), ["version", "prev", "head", "epoch", "signer", "sealed", "sig"], "record");
+      } catch {
+        return err(400, "invalid", { message: "send {version, prev, head, epoch, signer, sealed, sig}" });
+      }
+      return answer(await rec.e2eRecordPut({ account: who.id, bind, body: b }), (v) => json(v, v.stored === "new" ? 201 : 200));
+    }
     // a one-time code for a command-line device to join with (cli-join.mjs; its side is cloud-cli.ts), from a session whose
     // sign-in was confirmed recently; cancelled from any of the person's sessions
     if (p === "/api/sync/v1/e2e/enroll-cli" || p.startsWith("/api/sync/v1/e2e/enroll-cli/")) {
