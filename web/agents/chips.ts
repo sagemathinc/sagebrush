@@ -71,30 +71,49 @@ export function paintChips(root: ParentNode, p: ChipPlaces) { for (const c of ro
 
 /** A tool row's line is cut at one of these lengths: an address that ends there may be the beginning of a longer one. */
 const CUTS = new Set([120, 160, 200, 300]);
-/** Whether an address that ends at `end` of a tool row's line `s` may be cut short. */
-const maybeCut = (s: string, end: number) => { const rest = s.slice(end).trim(); return /(?:…|\.\.\.)$/.test(s.slice(0, end)) || /^(?:…|\.\.\.)/.test(rest) || (!rest && (CUTS.has(s.length) || CUTS.has(s.length - (s.lastIndexOf(" → ") + 3)))); };
-/** What follows a text up to white space, where the page draws it apart: bold, a link, a formula. (Not past the end of
- *  something with one word in it: the address is all of that.) */
+/** Whether a tool row's line, or what came of it (after its arrow), may be cut at its end. */
+const cutLine = (s: string) => CUTS.has(s.length) || [...s.matchAll(/ → /g)].some((m) => CUTS.has(s.length - m.index - 3));
+/** Whether an address that ends at `end` of a tool row's line `s` may be cut short (its last dot isn't read as its own). */
+const maybeCut = (s: string, end: number) => /(?:…|\.\.\.)$/.test(s.slice(0, end)) || /^[.,;:!?'"\]})>]*\s*(?:…|\.\.\.)/.test(s.slice(end)) || (/^[.,;:!?'"\]})>]*\s*$/.test(s.slice(end)) && cutLine(s));
+/** A tool row's line as it was written, up to `to` (none: all of it): the chips made in it are no longer than their text. */
+function rowText(row: Element, to?: Node): string {
+  let s = "";
+  for (const n of row.childNodes) { if (n === to) break; s += n instanceof HTMLElement && n.matches(".sb-chip") ? n.dataset.written ?? n.dataset.addr ?? "" : n.textContent; }
+  return s;
+}
+/** What follows a text up to white space, where the page draws it apart: bold, a link, a formula. Not past the end of
+ *  something with one word in it, as the address is all of that; but for emphasis that goes on in the same word
+ *  (**a**b**.md** may be one name, a**b**.md, in bold). */
 function goesOn(t: Text): string {
-  let s = "", n: Node = t;
+  let s = "", n: Node = t, left = "", again = false;
+  const said = () => (left && !again ? "" : s);
   for (;;) {
     while (!n.nextSibling) {
       const e = n.parentElement;
-      if (!e?.matches(INLINE) || /^\S*$/.test(e.textContent ?? "")) return s;
+      if (!e?.matches(INLINE)) return said();
+      if (!left && /^\S*$/.test(e.textContent ?? "")) { if (!e.matches("em, strong, b, i, del, s")) return s; left = e.nodeName; }
       n = e;
     }
     n = n.nextSibling;
-    if (n instanceof Element && !n.matches(INLINE)) return n.matches(".math, .katex, .sb-chip, img, code") ? `${s}x` : s;
-    const [word] = /^\S*/.exec(n.textContent ?? "")!;
+    if (n instanceof Element && !n.matches(INLINE)) return left ? said() : n.matches(".math, .katex, .sb-chip, img, code") ? `${s}x` : s;
+    const all = n.textContent ?? "", [word] = /^\S*/.exec(all)!;
+    if (left) {
+      // (the next one of a list in bold)
+      if (n instanceof Element && (n.querySelector(".sb-chip") || /^(?:sb:\/\/|[a-z0-9-]{2,63}:[/~])/i.test(word))) return said();
+      again ||= n.nodeName === left || (n instanceof Text && (/^(?:DEL|S)$/.test(left) ? /~/ : /[*_]/).test(word));
+    }
     s += word;
-    if (word.length < (n.textContent ?? "").length) return s;
+    if (word.length < all.length) return said();
   }
 }
 const INLINE = "em, strong, b, i, u, s, del, ins, sub, sup, mark, a, span:not(.math, .katex, .sb-chip)";
 /** The addresses in a text of the page. */
 function addressesIn(t: Text, p: ChipPlaces) {
-  const s = t.nodeValue ?? "", row = t.parentElement?.closest("summary") ? t.parentElement.closest("code")?.textContent : undefined;
-  return findAddresses(s, p.known, goesOn(t)).filter((h) => row === undefined || !maybeCut(row, row.lastIndexOf(s) + h.end));
+  const hits = findAddresses(t.nodeValue ?? "", p.known, goesOn(t)), code = hits.length && t.parentElement?.closest("summary") ? t.parentElement.closest("code") : null;
+  if (!code) return hits;
+  const line = rowText(code), at = rowText(code, t).length;
+  // (one that is an address all through, and cut: never the part of it before a space)
+  return parseKnown(line, p.known) ? [] : hits.filter((h) => !maybeCut(line, at + h.end));
 }
 
 /** The addresses in `root`'s text made chips: in its text, and an inline code whose whole text is one (not in a code
@@ -103,7 +122,7 @@ export function chipify(root: ParentNode, p: ChipPlaces) {
   for (const code of [...root.querySelectorAll("code")]) {
     if (code.closest("pre, a, .sb-chip")) continue;
     const s = code.textContent ?? "", a = parseKnown(s, p.known);
-    if (a && !(code.closest("summary") && maybeCut(s, s.length))) code.replaceWith(chipFor(a, p, s));
+    if (a && !(code.closest("summary") && (maybeCut(s, s.length) || /(?:…|\.\.\.) → /.test(s)))) code.replaceWith(chipFor(a, p, s));
   }
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest(SKIP) || !MAYBE.test(n.nodeValue ?? "") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
   const texts: Text[] = [];

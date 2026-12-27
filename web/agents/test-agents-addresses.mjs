@@ -515,6 +515,36 @@ try {
     ok("CH-whole", inT1.join("|") === "browser:/a'b|browser:/ab**c**|browser:/__init__.py|browser:/x.txt", "links with an apostrophe, *s and _s are chips of the files they name; one that emphasis cuts is none", inT1);
     ok("CH-cut", (await ev(`[...document.querySelectorAll('#log .turn')[0].querySelectorAll('details.tool summary .sb-chip')].map((c) => c.dataset.addr).join()`)) === "browser:/x.txt" && (await ev(`document.querySelectorAll('#log .turn')[0].querySelector('details.tool summary').textContent.includes('/x.md')`)), "an address a tool's row may have cut short stays text; a whole one is a chip");
 
+    // ---- a tool's row that is an address all through, one cut or not; and links in quotation marks and in emphasis
+    const rows = { spaced: "browser:/My notes/" + "x".repeat(179) + ".md", whole122: "browser:/" + "z".repeat(110) + ".md", whole162: "browser:/" + "z".repeat(150) + ".md", dot: ("browser:/" + "y".repeat(190) + ".md").slice(0, 200), ended: "browser:/x.t… → ended", twice: ("cat browser:/x.txt browser:/" + "w".repeat(300)).slice(0, 200) };
+    const said = { a1: ["'sb://browser/James'.md'", "browser:/James'.md"], a2: ["'sb://browser/James'-b.md'", "browser:/James'-b.md"], a3: ["'sb://browser/x.txt'", "browser:/x.txt"], a4: ["'sb://browser/x.txt','sb://browser/a'", "browser:/x.txt|browser:/a"], b1: ["**sb://browser/ab**c**.md**", ""], b2: ["*sb://browser/a*b*c.txt*", ""], b3: ["**sb://browser/x.txt**, *sb://browser/a*.", "browser:/x.txt|browser:/a"], b4: ["**sb://browser/x.txt**,**sb://browser/a**", "browser:/x.txt|browser:/a"], b5: ["**sb://browser/x.txt**'s", "browser:/x.txt"], r1: ["SB://browser", "browser:/"], r2: ["see SB://browser#L2.", "browser:/:2"] };
+    const calls = Object.fromEntries(Object.entries(rows).map(([k, summary]) => [k, { call: k, tool: "file", name: "Read", summary, status: "ok", output: "" }]));
+    await fresh({ threads: { current: "c6", threads: [{ id: "c6", title: "Whole", applied_seq: 4, artifacts: [], entries: [{ kind: "user", id: "u1", text: "Read these", mode: "sent", time: 1 }, turn("T1", "rows", calls), ...Object.entries(said).map(([k, [text]]) => turn(k, text))] }] } });
+    await maybe(`document.querySelectorAll('#log .turn').length === ${Object.keys(said).length + 1} && !!document.querySelector('#log .turn:last-child .sb-chip')`, 10000);
+    const chipsIn = (sel) => ev(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((x) => [...x.querySelectorAll('.sb-chip')].map((c) => c.dataset.addr).join("|"))`);
+    const inRows = await chipsIn("#log .turn details.tool summary"), wantRows = ["", rows.whole122, rows.whole162, "", "", "browser:/x.txt"];
+    ok("CH-rows", JSON.stringify(inRows) === JSON.stringify(wantRows), "a tool's row that is one whole address is its chip, at any length a row isn't cut at; one that may be cut is text, never a shorter file's chip", inRows);
+    // (the chips made again as a place comes: what's cut stays text)
+    await ev(`(() => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; for (const f of [...R.watchers]) f(); return true; })()`); await sleep(500);
+    ok("CH-rows-again", JSON.stringify(await chipsIn("#log .turn details.tool summary")) === JSON.stringify(wantRows), "…and so when the places change", await chipsIn("#log .turn details.tool summary"));
+    const inText = (await chipsIn("#log .turn")).slice(1), wantText = Object.values(said).map((x) => x[1]);
+    ok("CH-quoted", JSON.stringify(inText) === JSON.stringify(wantText), "a link in quotation marks is all of what they hold; one in emphasis that may go on is text; SB:// is a place's root too", Object.keys(said).filter((_, i) => inText[i] !== wantText[i]).map((k) => [said[k][0], inText[Object.keys(said).indexOf(k)]]));
+
+    // ---- the @ menu's first search: the best match is chosen, not what was there before the files were listed
+    await fresh({ query: "&ui=next&chat" });
+    await browserFiles({ "/plan.md": "p\n", "/notes-plan.md": "n\n" });
+    await ev(`(localStorage.setItem("sb-files-recent-v1", '["browser:/notes-plan.md"]'), true)`);
+    await say("@plan");
+    const both = await maybe(`!!${row("browser:/plan.md")} && !!${row("browser:/notes-plan.md")}`, 8000), order = (await menuRows()).map((r) => r.addr);
+    await key("Tab", 0, "Tab", 9); await sleep(100);
+    ok("AT-first-best", both && order[0] === "browser:/plan.md" && (await fieldText()) === "browser:/plan.md ", "the first search writes in its best match", { order, text: await fieldText() });
+    await clearField();
+    const { fuzzyScore } = await import("./at-menu.ts"), got = [["🇺🇸", "/🇺🇦-🇸🇪.txt"], ["🇺🇸", "/🇦🇺🇸🇪.txt"], ["👍🏽", "/👍🏻👎🏽.md"], ["🇺🇸", "/a 🇺🇸.txt"], ["👍", "/👍🏽.md"]].map(([q, t]) => fuzzyScore(q, t) !== null).join();
+    ok("AT-emoji", got === "false,false,false,true,true", "a flag, or a thumb with a skin color, is one letter: never found in others'", got);
+    await fresh({ threads });
+    await browserFiles({ "/x.txt": "x\n", "/moving-one.md": "m\n" });
+    await maybe(`document.querySelectorAll('#log .turn .msg .sb-chip').length >= 5`, 10000);
+
     // ---- copy: a selection that ends at a chip, with nothing of it in it, or that holds some of it
     const copied = (from, to) => ev(`(() => { const m = [...document.querySelectorAll('#log .turn .msg')].find((x) => x.textContent.startsWith("see ")), c = m.querySelector('.sb-chip'), before = c.previousSibling, name = c.querySelector('.chip-name').firstChild, after = c.nextSibling;
       const at = { before: [before, 0], chip: [c, 0], end: [c, c.childNodes.length], name: [name, 1], after: [after, 5] };

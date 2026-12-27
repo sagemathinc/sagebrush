@@ -27,31 +27,43 @@ export function written(text: string): string {
 }
 /** What may stand between an address and the white space after it, and be no part of it. */
 const CLOSERS = /^[.,;:!?'"\]})>]*$/;
+/** Whether the quotation mark `s` begins with closes the quotation of `t`, the address before it: there's no other one
+ *  before the white space, or a bracket that `t` doesn't open or a list goes on after it ('a','b'). In 'James'.md' the
+ *  first one is the name's. */
+function closes(s: string, t: string): boolean {
+  const c = s[1] ?? "", from = "([{<"[")]}>".indexOf(c)];
+  return !s.includes(s[0], 1) || (!!from && t.split(from).length <= t.split(c).length) || /^.\/>/.test(s) || /^.[)\]}]*[,;:|=+?]+[(\[{]*["'`]/.test(s);
+}
 /** The addresses in free text, each with where it is. An address ends at white space; a sentence's punctuation after
  *  it isn't part of it (a path with spaces is written in `backticks`, whose whole text is the address). One that goes on
  *  where it can't be read whole (browser:/a"b) is none, never the shorter one it begins with, unless it's in quotes that
  *  end there. `after`: what follows the text, up to white space, where that is drawn apart from it. */
 export function findAddresses(text: string, known: (place: string) => boolean, after = ""): { start: number; end: number; addr: Address }[] {
   const out: { start: number; end: number; addr: Address }[] = [];
-  // (place:/abs, place:~/… under a host's home, place:~:10, or sb://place/…, which has its apostrophes as they are)
-  const re = /(?<![\w/:.@-])(?:[sS][bB]:\/\/[a-z0-9-]{2,63}\/[^\s<>"`]*|[a-z0-9-]{2,63}:\/[^\s<>"'`]*|[a-z0-9-]{2,63}:~(?=$|[\s<>"'`/.,;:!?)\]])(?:\/[^\s<>"'`]*|:\d+(?:-\d+)?)?)/g;
+  // (place:/abs, place:~/… under a host's home, place:~:10, sb://place, or sb://place/…, which has its apostrophes as they are)
+  const re = /(?<![\w/:.@-])(?:[sS][bB]:\/\/[a-z0-9-]{2,63}(?:[\/#][^\s<>"`]*)?|[a-z0-9-]{2,63}:\/[^\s<>"'`]*|[a-z0-9-]{2,63}:~(?=$|[\s<>"'`/.,;:!?)\]])(?:\/[^\s<>"'`]*|:\d+(?:-\d+)?)?)/g;
   for (let m: RegExpExecArray | null; (m = re.exec(text)); ) {
-    let t = m[0];
+    let t = m[0], own = false;
+    // (longer than an address may be)
+    if (t.length > 50_000) continue;
     const open = text[m.index - 1] ?? "", close = open === "<" ? ">" : open, quoted = /["'`<]/.test(open);
-    // (a link in apostrophes ends at the second one; one of its own at its end can't be told from a quotation's)
+    // (a link in apostrophes ends at the one that closes them; one of its own at its end can't be told from a quotation's)
     if (/^sb:/i.test(t) && t.includes("'")) {
-      const q = open === "'" ? /'(?![\p{L}\p{N}_%])/u.exec(t) : null;
-      if (q) { t = t.slice(0, q.index); re.lastIndex = m.index + t.length; }
-      else if (/'[.,;:!?'\]})]*$/.test(t)) continue;
+      const all = open === "'" ? [...t.matchAll(/'(?![\p{L}\p{N}_%])/gu)] : [], more = all.length ? (text.slice(m.index + t.length) + after).match(/^\S*/)![0] : "";
+      const q = all.find((x) => closes(t.slice(x.index) + more, t.slice(0, x.index)));
+      if (q) { t = t.slice(0, q.index); own = t.endsWith("'"); re.lastIndex = m.index + t.length; }
+      else if (all.length || /'[.,;:!?'\]})]*$/.test(t)) continue;
     }
     for (;;) {
       const c = t.at(-1)!;
+      // (its own apostrophe, the quotation's after it)
+      if (own && c === "'") break;
       // (a ")" the path itself doesn't open is the sentence's: "(browser:/example(1).md)" is example(1).md)
       if (/[.,;:!?'"\]}>]/.test(c) || (c === ")" && t.split(")").length > t.split("(").length)) t = t.slice(0, -1);
       else break;
     }
     const end = m.index + t.length, rest = (text.slice(end) + after).match(/^\S*/)![0];
-    if (!CLOSERS.test(rest) && !(quoted && rest[0] === close && !/^.[\p{L}\p{N}_]/u.test(rest))) continue;
+    if (!CLOSERS.test(rest) && !(quoted && rest[0] === close && !/^.[\p{L}\p{N}_]/u.test(rest) && (close === ">" || closes(rest, t)))) continue;
     const addr = parseKnown(t, known);
     if (addr) out.push({ start: m.index, end: m.index + t.length, addr });
   }
