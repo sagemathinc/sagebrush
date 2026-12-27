@@ -613,6 +613,8 @@ def _ziv_eval(R, fn, extra=40, limit=None, overflow=False, exact=None):
     unproved rounding.  (c stays a pair: 2^ce is never formed.)"""
     p = R._prec
     checked = False
+    if p + extra == 53:
+        extra += 1  # (RealField(53) is RR, whose elements have no _special, _m and _e)
     while True:
         v = fn(RealField(p + extra))
         if overflow and v._special in ("+inf", "-inf"):
@@ -6708,17 +6710,23 @@ class RealIntervalElement:
 
     def _toward(self, rnd):
         """The interval as one number for a real field, as in Sage: its upper end for a field that rounds up, its lower
-        end for one that rounds down, its number nearest 0 for one that rounds to 0, else its midpoint.
+        end for one that rounds down, its number nearest 0 for one that rounds to 0, its end farthest from 0 (the upper
+        one of two) for one that rounds away from 0, else its midpoint.  "-0" is a 0 with a minus sign.
 
         EXAMPLES::
 
             sage: [RealField(24, rnd=r)(RIF(1, 2)) for r in ('RNDN', 'RNDU', 'RNDD', 'RNDZ')], RealField(80)(RIF(2^-1100)) == 0
             ([1.50000, 2.00000, 1.00000, 1.00000], False)
+            sage: A = RealField(24, rnd='RNDA'); A(RIF(-3, 2)), A(RIF(-2, 2)), RealField(24, rnd='RNDD')(RIF('[-0..1]'))
+            (-3.00000, 2.00000, -0.000000)
         """
         lo, hi = self._lo, self._hi
+        low, high = "-0" if not lo and self._z & 2 else lo, hi if hi or self._z & 1 else "-0"
         if rnd == "RNDZ":
             return lo if lo > 0 else hi if hi < 0 else _F(0) if lo <= 0 <= hi else lo
-        return hi if rnd == "RNDU" else lo if rnd == "RNDD" else (lo + hi) / 2
+        if rnd == "RNDA":
+            return low if abs(lo) > abs(hi) else high
+        return high if rnd == "RNDU" else low if rnd == "RNDD" or low == high == "-0" else (lo + hi) / 2
 
     def _diameter(self, kind):
         """The diameter of this kind (a name in _sage_interval) in RealField(prec)."""
@@ -6896,7 +6904,10 @@ class RealIntervalElement:
         if not self._hi:
             return self  # (0, with the signs of its ends)
         p = self._F_._prec
-        return self._F_._mk(*(RealField_(p, rnd)(q).sqrt()._q() for q, rnd in ((self._lo, "RNDD"), (self._hi, "RNDU"))))
+        r = self._F_._mk(*(RealField_(p, rnd)(q).sqrt()._q() for q, rnd in ((self._lo, "RNDD"), (self._hi, "RNDU"))))
+        if not self._lo:
+            r._z = self._z & 2  # (a lower end -0 stays -0)
+        return r
 
     def _common(self, o):
         """o as an interval to compare with by == and !=, or None if there is no field for both, as in Sage: floats,
