@@ -203,7 +203,7 @@ export function verifyManifest(bytes: Uint8Array, sig: string, keys: Keys, runni
 // ---- the install layout
 export const layout = (dir: string) => ({
   bin: join(dir, "bin"), current: join(dir, "bin", "current"), previous: join(dir, "bin", "previous"), versions: join(dir, "versions"),
-  start: join(dir, "bin", "start"), pending: join(dir, "upgrade-pending.json"), starts: join(dir, "upgrade-starts"), note: join(dir, "upgrade-note.json"), admin: join(dir, "state", "admin.json"),
+  start: join(dir, "bin", "start"), pending: join(dir, "upgrade-pending.json"), starts: join(dir, "upgrade-starts"), back: join(dir, "upgrade-starts.back"), note: join(dir, "upgrade-note.json"), admin: join(dir, "state", "admin.json"),
 });
 export const exeOf = (dir: string, v: string) => join(dir, "versions", v, EXE);
 const LINK_RE = new RegExp(`(?:^|/)versions/([^/]+)/${EXE}$`);
@@ -292,16 +292,27 @@ function over(f: string, t: string): boolean {
 }
 export const readPending = (dir: string) => readJson<Pending>(layout(dir).pending);
 export const writePending = (dir: string, p: Pending) => put(layout(dir).pending, text(p));
-/** The starts of version `to` the starter counted (starter.ts), and that number set. */
-export function starts(dir: string, to: string): number {
-  try { return readFileSync(layout(dir).starts, "utf8").split("\n").filter((l) => l === to).length; } catch { return 0; }
+/** The starts of version `to` the starter counted (starter.ts), and that number set. `file`: those it put aside as it went back. */
+export function starts(dir: string, to: string, file = layout(dir).starts): number {
+  try { return readFileSync(file, "utf8").split("\n").filter((l) => l === to).length; } catch { return 0; }
 }
 // (never an empty file: on a full disk the starter can still add a line to one that has its room)
 const setStarts = (dir: string, to: string, n: number) => put(layout(dir).starts, "\n" + `${to}\n`.repeat(Math.max(0, n)));
+/** `to` is about to be installed: what's counted of an earlier try goes, for a host from before starts were counted leaves
+ *  it there. Another version's stays: that one may be on trial. */
+export function forgetStarts(dir: string, to: string) {
+  const L = layout(dir), t = textOf(L.starts);
+  rmSync(L.back, { force: true });
+  const lines = t?.split("\n") ?? [], others = lines.filter((l) => l && l !== to);
+  if (!lines.includes(to)) return;
+  // (taking it away works on a full disk too)
+  if (others.length) put(L.starts, "\n" + others.map((l) => `${l}\n`).join("")); else rmSync(L.starts, { force: true });
+}
 /** Just before bin/current goes from `from` to `to`: `to` is on trial from here on. */
 export function beginTrial(dir: string, from: string, to: string) {
   const p = readPending(dir), good = p?.to === from && typeof p.from === "string" && VERSION_RE.test(p.from) && p.from !== to && existsSync(exeOf(dir, p.from));
   setStarts(dir, to, 0);
+  rmSync(layout(dir).back, { force: true });
   // (`from` still on trial itself: a failure goes back to the last version known to work)
   writePending(dir, { from: good ? p.from : from, to, attempts: 0, waits: 0, at: Date.now() });
 }
@@ -309,7 +320,7 @@ export function beginTrial(dir: string, from: string, to: string) {
  *  and copies left by a power cut go at the next start. One that can't be taken away counts from the start again) */
 export function endTrial(dir: string) {
   try { rmSync(layout(dir).pending, { force: true }); } catch { const p = readPending(dir); if (p) { count(dir, { ...p, attempts: 0 }); try { setStarts(dir, p.to, 0); } catch {} } return; }
-  rmSync(layout(dir).starts, { force: true });
+  for (const f of [layout(dir).starts, layout(dir).back]) rmSync(f, { force: true });
   dropKept(dir, copiesIn(dir));
 }
 /** Is `running` still on trial here? */
@@ -443,7 +454,7 @@ const attemptsOf = (p: Pending) => (Number.isSafeInteger(p.attempts) ? Math.max(
 export function startupCheck(dir: string, running: string, log?: (s: string) => void): Startup {
   restoreOlder(dir, running, log);
   const p = readPending(dir);
-  const over = () => { try { unlinkSync(layout(dir).pending); } catch {} try { unlinkSync(layout(dir).starts); } catch {} };
+  const L = layout(dir), over = () => { for (const f of [L.pending, L.starts, L.back]) try { unlinkSync(f); } catch {} };
   if (!p) {
     // (a trial that was over just before a power cut: its copies are of no use any more)
     const here = new Set(copiesIn(dir, running));
@@ -451,7 +462,7 @@ export function startupCheck(dir: string, running: string, log?: (s: string) => 
     return { action: "none" };
   }
   if (p.to !== running) {
-    const failed = p.from === running && typeof p.to === "string" && VERSION_RE.test(p.to) && starts(dir, p.to) + attemptsOf(p) >= MAX_ATTEMPTS;
+    const failed = p.from === running && typeof p.to === "string" && VERSION_RE.test(p.to) && starts(dir, p.to) + starts(dir, p.to, L.back) + attemptsOf(p) >= MAX_ATTEMPTS;
     const text = failed ? wentBack(dir, p) : "";
     over();
     return failed ? { action: "back", to: p.to, text } : { action: "none" };

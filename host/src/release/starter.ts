@@ -3,7 +3,11 @@
 //   - No pending upgrade (upgrade.ts Pending): bin/current takes this process's place, and nothing else is done.
 //   - A pending upgrade to the version bin/current names: this start is counted (a line in <dir>/upgrade-starts) before
 //     the program runs. After MAX_ATTEMPTS counted starts, bin/current goes back to the version it came from, which runs
-//     at once, and does the rest itself (upgrade.ts startupCheck): the note, the failed versions, its state files.
+//     at once, and does the rest itself (upgrade.ts startupCheck): the note, the failed versions, its state files. The
+//     counts are put aside then (upgrade-starts.back): one from before they were counted here would leave them, and the
+//     same version installed again be gone back from before it ran.
+//   - Where it can't go back (no new link on a full disk, and bin/previous is another version's), the new version is
+//     started as before, counted and looked after, and tries to go back itself.
 //   - But a new version that got as far as bringing state files up to its own formats (there are copies of the old ones)
 //     gets PUT_BACK_STARTS more, in which it does nothing but put them back and go back itself: the version before may be
 //     one that doesn't know of the copies, and couldn't read the files.
@@ -44,10 +48,15 @@ if [ -f "$pending" ]; then
     n=$(grep -cxF -e "$to" "$starts" 2>/dev/null)
     most=${MAX_ATTEMPTS}
     [ -d "$dir/state/before-$from" ] && most=${MAX_ATTEMPTS + PUT_BACK_STARTS}
-    if [ "\${n:-0}" -ge "$most" ] && [ -n "$from" ] && [ -x "$(exe "$from")" ]; then
+    # (a link renamed into place; where none can be made, bin/previous, which is that version's: that needs no room)
+    back() {
       rm -f "$bin/current.tmp-$$"
-      ln -s "../versions/$from/sagebrush-host" "$bin/current.tmp-$$" && mv -f "$bin/current.tmp-$$" "$bin/current" &&
-        echo "[upgrade] $to didn't come up in $n starts: back to $from" >&2
+      ln -s "../versions/$from/sagebrush-host" "$bin/current.tmp-$$" && mv -f "$bin/current.tmp-$$" "$bin/current" && return
+      [ "$(readlink "$bin/previous")" = "../versions/$from/sagebrush-host" ] && mv -f "$bin/previous" "$bin/current"
+    }
+    if [ "\${n:-0}" -ge "$most" ] && [ -n "$from" ] && [ -x "$(exe "$from")" ] && back; then
+      echo "[upgrade] $to didn't come up in $n starts: back to $from" >&2
+      mv -f "$starts" "$starts.back"
     else
       # (on a full disk it may not be: the host then counts it, once it runs)
       echo "$to" >> "$starts" || counted=0

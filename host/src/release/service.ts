@@ -42,7 +42,7 @@ import { adminCall, beforeBoot, oldHost, plain, type HostStatus } from "./ask.ts
 import { folderProblem, isHostFolder, LOCK_TEXT, lockText, ownEntries } from "./own.ts";
 import { DEFAULT_CHANNEL, isChannel, type Channel } from "./key.ts";
 import { STARTER_ENV, placeStarter, startIsTheirs } from "./starter.ts";
-import { beginTrial, compareVersions, defaultDir, DOWNLOAD_MS, exeOf, isInstalled, layout, linkVersion, restoreOlder, switchTo } from "./upgrade.ts";
+import { beginTrial, compareVersions, defaultDir, DOWNLOAD_MS, exeOf, forgetStarts, isInstalled, layout, linkVersion, restoreOlder, switchTo } from "./upgrade.ts";
 import { VERSION } from "./version.ts";
 
 export const DEFAULT_NAME = "sagebrush-host";
@@ -504,7 +504,7 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
     if (links && prev.current && prev.current !== linkVersion(L.current)) {
       // (what this version brought up to its own formats, as the one before can read it)
       restoreOlder(dir, prev.current, say);
-      rmSync(L.pending, { force: true }); rmSync(L.starts, { force: true });
+      for (const x of [L.pending, L.starts, L.back]) rmSync(x, { force: true });
       if (prev.previous) try { switchTo(dir, prev.previous); } catch {}
       switchTo(dir, prev.current);
     }
@@ -594,6 +594,7 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   } else {
     let b: Back | null;
     if (canAsk) {
+      if (s0!.version !== VERSION) try { forgetStarts(dir, VERSION); } catch {}
       const r = await adminCall(dir, "restart", { to: VERSION, when });
       if (!r?.ok) { putBack(); return fail(`NOT RESTARTED: ${r?.error ?? "the running host didn't answer"}. It's still sagebrush-host ${s0!.version}, and its options are as they were.`); }
       say(`Restarting the running host${s0!.version === VERSION ? "" : `, ${s0!.version} → ${VERSION}`}.`);

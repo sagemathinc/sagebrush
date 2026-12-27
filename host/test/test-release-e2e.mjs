@@ -746,6 +746,11 @@ esac`);
   // (a new version that comes up, and ends some seconds later, each time; it wrote the paired devices in a newer format)
   {
     ok(await until(() => !readPending(D), 10_000, 100), "(0.1.2's own trial is over)");
+    // (on trial, as far as its folder says: a device that leaves ends that, for no older copy may bring it back)
+    const lost = await pairWith(linkOf((await inst(H, ["pair"])).out));
+    writePending(D, { from: "0.1.1", to: "0.1.2", attempts: 0, waits: 0, at: Date.now() });
+    const left = await lost.client.call("device.leave", {});
+    ok(!left.error && await until(() => !readPending(D), 3000), "a device signed out while a new version is on trial: the trial is over", [left, readPending(D)]); lost.client.close();
     const [late, dead] = [["0.1.3", "late"], ["0.1.4", "dead"]].map(([version, n]) => buildHost({ version, out: join(out, n), targets: [platformKey()], keys, entry: new URL(`./stubs/${n}-build.ts`, import.meta.url).pathname })[0]);
     const devices = () => { const f = JSON.parse(readFileSync(join(D, "sessions.json"), "utf8")); return [f.v, ...f.data.devices.map((d) => d.key)].join(); }, had = devices(), unit = readFileSync(unitF, "utf8");
     r = await inst(late, ["install"]);
@@ -776,7 +781,7 @@ esac`);
     writeFileSync(unitF, direct); await exec(join(bin, "systemctl"), ["--user", "daemon-reload"], { PATH });
     { const q = kid.pid; kid.kill("SIGTERM"); await until(async () => kid && kid.pid !== q && (await st())?.port, 10_000, 100); }
     mkdirSync(join(exeOf(D, "0.1.6"), ".."), { recursive: true }); copyFileSync(late6, exeOf(D, "0.1.6"));
-    for (const [what, go] of [["its own update, its service running bin/current", () => adminCall(D, "restart", { to: "0.1.6", when: "now" })], ["an install, its service running bin/start", () => inst(late6, ["install"])]]) {
+    for (const [what, go] of [["its own update, its service running bin/current", () => adminCall(D, "restart", { to: "0.1.6", when: "now" })], ["an install, its service running bin/start", () => inst(late6, ["install"])], ["the same install again: run again, not gone back from at once", () => inst(late6, ["install"])]]) {
       const pid = kid.pid, runs = [], see = setInterval(() => { try { const v = devices()[0]; if (runs.at(-1) !== v) runs.push(v); } catch {} }, 50);
       await go();
       s = await until(async () => { const x = await st(); return x?.version === "0.1.5" && x.pid !== pid && !x.waiting && x.port && x; }, 60_000, 100);

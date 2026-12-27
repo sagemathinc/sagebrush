@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { check, tempHome, until } from "./kit.mjs";
 import { startAdmin } from "../src/release/admin.ts";
 import { PUT_BACK_STARTS, STARTER_ENV, placeStarter } from "../src/release/starter.ts";
-import { beginTrial, endTrial, exeOf, keepOlder, layout, linkVersion, markHealthy, onTrial, readFailed, readNote, readPending, recount, starts, startupCheck, switchTo, trialWaits, writePending } from "../src/release/upgrade.ts";
+import { beginTrial, endTrial, exeOf, forgetStarts, keepOlder, layout, linkVersion, markHealthy, onTrial, readFailed, readNote, readPending, recount, starts, startupCheck, switchTo, trialWaits, writePending } from "../src/release/upgrade.ts";
 import { ownEntries } from "../src/release/own.ts";
 import { beforeMigration, readState, writeState } from "../src/state-file.ts";
 import { Sessions } from "../src/sessions.ts";
@@ -108,10 +108,34 @@ for (const sh of shells) {
   start(D, sh); start(D, sh); start(D, sh); asHost(D, "0.1.1");
   beginTrial(D, "0.1.1", "0.1.2"); switchTo(D, "0.1.2");
   ok(start(D, sh).out === "new\n" && starts(D, "0.1.2") === 1, `${s}: installed again after it failed: counted afresh`);
+  // (…the version before one from before the starts were counted, which takes away the record only)
+  D = host(`#!/bin/sh\necho new\nexit 1\n`);
+  start(D, sh); start(D, sh); const gone = start(D, sh), aside = [starts(D, "0.1.2"), starts(D, "0.1.2", layout(D).back)].join();
+  rmSync(layout(D).pending); writePending(D, { from: "0.1.1", to: "0.1.2", at: 1, attempts: 0 }); switchTo(D, "0.1.2");
+  r = start(D, sh);
+  ok(gone.out.includes("old ") && aside === "0,2" && r.out === "new\n", `${s}: …also where the version before doesn't know of the counts`, [gone, aside, r]);
+  // (no new link can be made, as on a full disk: bin/previous takes its place; where that's another version's, the new one
+  //  is counted and looked after as before)
+  // (busybox's sh has an ln of its own, which can't be kept from making one here)
+  if (process.getuid?.() !== 0 && sh[0] !== "busybox") for (const other of [false, true]) {
+    D = host(`#!/bin/sh\necho "new $${STARTER_ENV}"\nexec sleep 60\n`);
+    const fake = join(dirname(D), "fake"), t = { SB_TRIAL_SECONDS: "1" }; mkdirSync(fake, { recursive: true }); writeFileSync(join(fake, "ln"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    writeFileSync(layout(D).start, readFileSync(layout(D).start, "utf8").replace("PATH=/usr/bin", `PATH='${fake}':/usr/bin`));
+    if (other) { mkdirSync(join(exeOf(D, "0.1.0"), "..")); writeFileSync(exeOf(D, "0.1.0"), OLD); rmSync(layout(D).previous); symlinkSync("../versions/0.1.0/sagebrush-host", layout(D).previous); }
+    start(D, sh, t); start(D, sh, t); r = start(D, sh, t);
+    if (other) ok(/new 1/.test(r.out) && r.signal === "SIGKILL" && starts(D, "0.1.2") === 3 && linkVersion(layout(D).current) === "0.1.2", `${s}: no new link can be made, and bin/previous is another version's: started again, counted and ended if it hangs`, r);
+    else ok(r.out.includes("old ") && linkVersion(layout(D).current) === "0.1.1", `${s}: no new link can be made: the version from before is back all the same`, r);
+  }
 }
 
 // ---- the host's side
 {
+  // (an install takes away what was counted of its own version, and of no other)
+  const F = host("x"), L = layout(F);
+  writeFileSync(L.starts, "\n0.1.2\n0.1.9\n0.1.2\n"); writeFileSync(L.back, "0.1.2\n");
+  const mine = ownEntries(F).own.includes(L.back);
+  forgetStarts(F, "0.1.2"); const kept = [starts(F, "0.1.2"), starts(F, "0.1.9"), existsSync(L.back)].join(); forgetStarts(F, "0.1.9");
+  ok(mine && kept === "0,1,false" && !existsSync(L.starts), "installed again: only its own earlier starts are forgotten", [mine, kept]);
   process.env[STARTER_ENV] = "1";
   const D = host("x");
   appendFileSync(layout(D).starts, "0.1.2\n");
