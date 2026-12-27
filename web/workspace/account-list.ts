@@ -20,7 +20,8 @@
 // Who added a host, and whose a signing key is, each entry says itself: its browser signs that with its own key in the
 // account (`sig`, over hostEntryText or signerEntryText), and a reader checks it by the key chain (hostlink/
 // account-hosts.ts). An entry without a good one is nobody's: it isn't lost, but nothing is done by its word.
-import type { AccountNamed } from "../../host/src/link/vouch.ts";
+/** An account, as what is signed names it (host/src/link/vouch.ts has the same). */
+export type AccountNamed = { site: string; account: string; generation: string };
 
 export const LIST = Object.freeze({ hosts: 40, name: 80, relay: 200, pins: 500, vouchers: 400, signers: 120, each: 8 });
 
