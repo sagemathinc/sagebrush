@@ -310,6 +310,12 @@ sorted -> ['7', 'xx']
 nlargest -> ['9']
 defaultdict -> 42
 singledispatch -> NameError: name 'xx' is not defined
+reduce over map -> 142
+csv.reader -> [['42'], ['100']]
+csv.writer -> (8, None)
+writelines -> (None, '42,100\r\n100\r\n42100')
+mean -> NameError: name 'xx' is not defined
+Counter -> NameError: name 'xx' is not defined
 [100, 42] [42]
 old
 new

@@ -1775,12 +1775,14 @@ function callerFrame(comps?: Frame[]): Frame | null {
   }
 }
 // Whether a frame is of the library's Python for what is C code in CPython, which has no frame there: all of
-// itertools, operator and bisect, and some functions of three modules more.
+// itertools, operator, bisect, _csv, io and _datetime, and some functions of four modules more.
 const C_FILES = new Map<string, Set<string> | null>([
   ["itertools.py", null], ["operator.py", null], ["_operator.py", null], ["bisect.py", null],
-  ["functools.py", new Set(["partial", "_partial_new", "reduce", "cmp_to_key", "_lru_cache_wrapper", "_make_key"])],
+  ["_csv.py", null], ["io.py", null], ["_io.py", null], ["_io_text.py", null], ["_datetime.py", null],
+  ["functools.py", new Set(["partial", "_partial_new", "reduce", "_warn_python_reduce_kwargs", "cmp_to_key", "_lru_cache_wrapper", "_make_key"])],
   ["heapq.py", new Set(["heappush", "heappop", "heapify", "heapreplace", "heappushpop", "_siftdown", "_siftup"])],
   ["collections/__init__.py", new Set(["deque", "defaultdict", "OrderedDict", "_count_elements"])],
+  ["numpy/__init__.py", new Set(["fromiter"])],
 ]);
 function inC(f: Frame): boolean {
   const part = C_FILES.get(f.info.library ?? "");
