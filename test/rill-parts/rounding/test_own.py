@@ -543,35 +543,17 @@ def by_places(x, p):
     return math.copysign(pair[0] if far[0] < far[1] or far[0] == far[1] and k % 2 == 0 else pair[1], x)
 
 
-def shortest(x):
-    """The decimal of fewest figures that reads back as x > 0, nearest to x, as (figures, power of ten), by trying"""
-    for n in range(1, 18):
-        body, power = f'{x:.{n - 1}e}'.split('e')
-        if float(f'{body}e{power}') == x:
-            return int(body.replace('.', '')), int(power) - n + 1
-
-
-def even_whole(q):
-    """The whole number nearest to a fraction, a tie to the even one"""
-    k, rest = divmod(q.numerator, q.denominator)
-    return k + (2 * rest > q.denominator or 2 * rest == q.denominator and k % 2)
-
-
-def at_place(x, p):
-    """The shortest decimal of x to p places, a tie to the even figure, then the nearest double (S33, S34)"""
-    m, e = shortest(abs(x))
-    here = m * F(10) ** e
-    if p >= -e:
-        return x
-    k = even_whole(here * F(10) ** p)
-    value = near(k * F(10) ** -p)
-    return math.copysign(value if value < INF else near((k - 1) * F(10) ** -p), x)
+def ceiling_log10(x):
+    """ceiling(log10(x)) of a double x > 0, exactly"""
+    here, e = F(x), math.frexp(x)[1] * 3 // 10 - 2
+    while F(10) ** e < here:
+        e += 1
+    return e
 
 
 def by_figures(x, n):
-    """signif() from its definition (S33), in fractions"""
-    m, e = shortest(abs(x))
-    return at_place(x, n - len(str(m)) - e)
+    """signif() as the help page Round defines it: round(x, n - ceiling(log10(abs(x))))  (S37)"""
+    return by_places(x, n - ceiling_log10(abs(x)))
 
 
 def written_tie():
@@ -615,8 +597,8 @@ def test_points_1_to_3():
     for i in rounds(60000):
         x, n = written_tie() if i % 2 else any_double(), random.randint(1, 22)
         if x:
-            ok('signif against S33', bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
-    for x, n, want in ((.545, 2, .54), (.575, 2, .58), (1.015, 3, 1.02), (1.255, 3, 1.26), (4.5e-24, 1, 4e-24), (2.5e30, 1, 2e30), (5e-324, 1, 5e-324), (1.5e-323, 1, 2e-323), (9.96, 2, 10),
+            ok('signif against S37', bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
+    for x, n, want in ((.545, 2, .54), (.575, 2, .58), (1.015, 3, 1.01), (1.255, 3, 1.25), (4.5e-24, 1, 4e-24), (2.5e30, 1, 2e30), (5e-324, 1, 5e-324), (1.5e-323, 1, 2e-323), (9.96, 2, 10),
                        (1.79e308, 2, 1.7e308), (1.234, 1e300, 1.234), (1.234, -1e300, 1), (1.25, 1.5, 1.2), (1.25, 1.4999, 1), (1.25, 0, 1)):
         ok('signif, named values', g(x, n) == want and g(-x, n) == -want, (x, n, g(x, n)))
     for _ in rounds(20000):
@@ -624,9 +606,9 @@ def test_points_1_to_3():
         got = call('signif', cplx([z]), int_([n])).data[0]
         size = max((abs(v) for v in (z.real, z.imag) if v - v == 0), default=0)
         if size:
-            m, e = shortest(size)
-            p = n - len(str(m)) - e
-            want = [at_place(v, p) if v and v - v == 0 else v for v in (z.real, z.imag)]
+            e = ceiling_log10(size)
+            p = n - (e + (F(size) == F(10) ** e))              # the first figure of the larger part, a power of ten included
+            want = [by_places(v, p) if v and v - v == 0 else v for v in (z.real, z.imag)]
         else:
             want = [z.real, z.imag]
         ok('point 2, complex', [bits(got.real), bits(got.imag)] == [bits(v) for v in want], (z, n, got, want))
@@ -723,46 +705,46 @@ def test_round_15():
 
 def test_round_16():
     g = lambda x, n: call('signif', dbl([x]), dbl([n])).data[0]                                             # noqa: E731
-    # S33: a tie as it is written goes to the even figure, whatever the double's own side; what was written comes back
-    for x, n, want in ((2.345, 3, 2.34), (.04105, 3, .041), (.07755, 3, .0776), (37.995, 4, 38), (.29665, 4, .2966), (2.355, 3, 2.36), (43.35, 3, 43.4), (.85, 1, .8), (.45, 1, .4), (.35, 1, .4),
+    # S37: the 5 is that of the number as it is held, not as it is written; what was written comes back
+    for x, n, want in ((2.345, 3, 2.35), (.04105, 3, .0411), (.07755, 3, .0775), (37.995, 4, 37.99), (.29665, 4, .2967), (2.355, 3, 2.36), (43.35, 3, 43.4), (.85, 1, .8), (.45, 1, .4), (.35, 1, .3),
                        (3.49419999214121e-09, 15, 3.49419999214121e-09), (7.7668236e-17, 9, 7.7668236e-17), (2.463524938338e+36, 13, 2.463524938338e+36), (1.380649e-23, 3, 1.38e-23), (6.62607015e-34, 4, 6.626e-34)):
-        ok('S33, named values', g(x, n) == want and g(-x, n) == -want, (x, n, g(x, n)))
+        ok('S37, named values', g(x, n) == want and g(-x, n) == -want, (x, n, g(x, n)))
     # against the definition: ties, any size, and x with no more figures than wanted
     for i in rounds(15000):
         n = random.randint(1, 22)
         x = (written_tie(), any_double(), random.choice((1, -1)) * float(f'{random.randrange(1, 10 ** min(n, 15))}e{random.randint(-300, 290)}'))[i % 3]
         if x:
-            ok('S33, against the definition', bits(g(x, n)) == bits(by_figures(x, n)) and (i % 3 < 2 or g(x, n) == x), (x, n, g(x, n)))
+            ok('S37, against the definition', bits(g(x, n)) == bits(by_figures(x, n)) and (i % 3 < 2 or g(x, n) == x), (x, n, g(x, n)))
     for _ in rounds(5000):                                    # 15 figures, any size: what is written comes back
         n = random.randint(1, 15)
         x = float(f'{random.randrange(10 ** (n - 1), 10 ** n)}e{random.randint(-300, 290)}')
-        ok('S33, no more figures than wanted', g(x, n) == x, (x, n, g(x, n)))
+        ok('S37, no more figures than wanted', g(x, n) == x, (x, n, g(x, n)))
     # the smallest doubles
     for x, digits in ((1.2345e-300, (7, 8, 9, 10, 11, 12)), (1.2345678912345e-296, (12, 13, 14, 15)), (3e-308, (1, 2, 3)), (5e-324, (1, 2, 15, 22)), (2.5e-310, (1, 2, 3))):
         for n in digits:
-            ok('S33, the smallest doubles', bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
+            ok('S37, the smallest doubles', bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
     for _ in rounds(5000):
         x, n = random.uniform(1, 10) * float(f'1e{random.randint(-323, -285)}'), random.randint(1, 22)
         if x:
-            ok('S33, the smallest doubles', bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
-    # beside a power of ten: the figures are counted in the decimal
+            ok('S37, the smallest doubles', bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
+    # beside a power of ten: the figures are counted in the number itself
     for x, n, want in ((99999.99999999994, 15, 99999.9999999999), (99999.9999999999, 15, 99999.9999999999), (99999.99999999994, 14, 100000.), (9.99999999999998e-07, 15, 9.99999999999998e-07), (100000., 15, 100000.)):
-        ok('S35, beside a power of ten', g(x, n) == want, (x, n, g(x, n)))
+        ok('S39, beside a power of ten', g(x, n) == want, (x, n, g(x, n)))
     for e in range(-300, 301) if ALL else (-300, -50, *range(-24, 25, 3), 22, 23, 50, 300):
         for way in (0, INF):
             x = float(f'1e{e}')
             for _ in range(8):
                 for n in (1, 6, 13, 14, 15, 16, 17, 22):
-                    ok('S35, beside a power of ten', bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
+                    ok('S39, beside a power of ten', bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
                 x = math.nextafter(x, way)
-    # S35: beside the middle, on both sides of the margin
+    # S39: beside the middle, on both sides of the margin
     for _ in rounds(40000):
         n = random.randint(1, 16)
         k, p = random.randrange(10 ** (n - 1), 10 ** n), random.randint(-24, 24)
         x = near(F(2 * k + 1, 2) / F(10) ** p)
         for _ in range(random.randint(0, 9)):
             x = math.nextafter(x, random.choice((0, INF)))
-        ok('S35, beside the middle', bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
+        ok('S39, beside the middle', bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
     # S8: from 17 digits on x stays
     for x, n, want in ((2.5, 1e10, 2.5), (123.456, 30, 123.456), (math.pi, 17, math.pi), (math.pi, 22, math.pi), (math.pi, INF, math.pi), (.1 + .2, 16, .3), (.1 + .2, 17, .1 + .2), (.1 + .2, 16.49, .3), (.1 + .2, 16.5, .1 + .2)):
         ok('S8, many digits', g(x, n) == want, (x, n, g(x, n)))
@@ -774,14 +756,14 @@ def test_round_16():
         for n in range(1, 23):
             ok('S4, never infinite', g(x, n) < INF and g(-x, n) == -g(x, n) and bits(g(x, n)) == bits(by_figures(x, n)), (x, n, g(x, n)))
         x = math.nextafter(x, 0)
-    # S34: a complex number without an imaginary part goes as the real one
+    # S38: a complex number without an imaginary part goes as the real one
     for _ in rounds(4000):
         x, n = random.choice((written_tie, any_double))(), random.randint(1, 22)
         if x:
             r = g(x, n)
             for z, want in ((complex(x, 0.), (r, 0.)), (complex(0., x), (0., r)), (complex(x, -x), (r, -r))):
                 got = call('signif', cplx([z]), dbl([n])).data[0]
-                ok('S34, as real numbers', [bits(got.real), bits(got.imag)] == [bits(v) for v in want], (z, n, got))
+                ok('S38, as real numbers', [bits(got.real), bits(got.imag)] == [bits(v) for v in want], (z, n, got))
 
 
 def test_points_5_and_6():

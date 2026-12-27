@@ -181,9 +181,6 @@ def range_(sess, call, args):
         if data and has_class(data[0], "difftime") and any(has_class(v, "Date") for v in data):
             # (Summary.difftime rejects Dates among the differences, R 4.5.3; refused rather than ranged as days)
             raise NotSupported("range() of time differences and Dates together")
-        if data and all(has_class(v, "difftime") for v in data):
-            from .dates import range_of_time_differences
-            return range_of_time_differences(sess, call, args)
     if any(_is_factor_value(v) for _, v in args):
         f = factor_summaries(sess, call, args, "range", ("finite", "na.rm"))
         if f is not None:

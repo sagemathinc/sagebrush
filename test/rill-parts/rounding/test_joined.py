@@ -60,7 +60,8 @@ for op in ("%%", "%/%"):
     v = OPERATORS[op](Session(), None, [(None, packed.pack(dbl([5.5, None, -3.0]))), (None, dbl([2.0]))])
     ok(hasattr(v.data, "take") and list(v.data) == ([1.5, None, 1.0] if op == "%%" else [2.0, None, -2.0]), (op, "packed"))
 
-# S33, ties as they are written: k5e<size> for k = 1 to 999, to as many figures as k has.  Here always the even figure; the
+# S37, ties as they are written: k5e<size> for k = 1 to 999, to as many figures as k has.  Here the double nearer to the
+# number as it is held, as in round(), and the even figure only if both are as near; the
 # table is the way R 4.5.3 goes (a bit is 1 where its result is above x, four bits to a figure), LONE how often that differs
 TIES = {
     0: ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -80,14 +81,17 @@ TIES = {
     8: ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
 }
-LONE = {0: 0, -1: 0, -2: 0, -3: 68, -5: 65, -9: 79, 3: 0, 8: 0}
+LONE = {0: 0, -1: 0, -2: 286, -3: 188, -5: 248, -9: 159, 3: 0, 8: 0}
 for size, bits in TIES.items():
     ups = f"{int(bits, 16):0{4 * len(bits)}b}"
     differ = 0
     for k in range(1, 1000):
         x = float(f"{k}5e{size}")
         got = edges._signifier(float(len(str(k))))(x)
-        ok(got == float(f"{k + k % 2}e{size + 1}"), ("signif, tie", x))
+        low, high = float(f"{k}e{size + 1}"), float(f"{k + 1}e{size + 1}")
+        beyond = 2 * Fraction(x) - Fraction(low) - Fraction(high)
+        ok(got == (high if beyond > 0 or beyond == 0 and k % 2 else low), ("signif, tie", x))
+        ok(got == edges._rounder(float(-size - 1))(x), ("signif, tie, as round()", x))
         differ += (got > x) != (ups[k - 1] == "1")
     ok(differ == LONE[size], ("signif, ties R takes the other way", size, differ))
 # R48, whole numbers half way between two multiples of 10^d, (2j+1) * 5 * 10^(d-1) for j = 0, 1, ...: here the even multiple;
