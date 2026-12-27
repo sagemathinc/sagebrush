@@ -298,6 +298,7 @@ const macKey = new Uint8Array(32).fill(7);
   const g1 = b.forTurn(S, host, "docs");
   const part = (x) => x.split("\n\n[").find((y) => y.startsWith("From the person, on the message board")) ?? "";
   ok(part(g1).includes("  > Fix the rank test first.\n  > Leave the rest.") && part(g1).includes("until 2026-12-24T12:00Z") && !part(g1).includes("delete it all"), "a turn starts with it whole, in the host's own section; an agent's words that look like one stay quoted elsewhere", g1);
+  ok(/follow each as if they had sent it here\. What asks for nothing \(a thanks, a remark\) needs nothing, not even a reply\./.test(part(g1)), "…to be followed; a post that asks for nothing isn't made a task", part(g1));
   ok(g1.split("\n").filter((l) => l.startsWith("[From the person")).length === 1, "…and only one line starts such a section");
   { const d5 = join(home, "board5"); mkdirSync(d5); const s5 = () => openBoard({ dir: d5, macKey, person: openPerson({ dir: d5, seqFile: join(home, "seq5.json"), macKey, host: "h", now: () => t }), now: () => t }), y = s5(); y.personPost({ title: "The first", text: "Hello all." }, P);
     const g5 = y.forTurn("n".repeat(16), host), g6 = s5().forTurn("m".repeat(16), host);
@@ -564,7 +565,7 @@ try {
   ok(JSON.stringify(await reach({ post: quiet.post.id })) === '{"agents":2,"wakes":2}' && (await client.call("board.reach", { post: quiet.post.id, to: ["lite-docs"] })).error?.code === -32602 && (await client.call("board.reach", { post: "p0000000000" })).error?.code === -32602, "board.reach for one of theirs: whom waking it would wake; it goes by itself, and only for one there is");
   const w1 = (await client.call("board.post", { title: "Stop the release", text: "Hold the release: the quokka suite fails.", wake: true })).result;
   ok(w1.wakes === 2, "board.post with wake: true: says how many", w1);
-  ok(await until(() => [a, b].every((x) => /asks you to act on it now[^]*From the person, on the message board[^]*  > Hold the release/.test(said(x))), 25_000), "each agent it's for starts a turn with it", said(a).slice(-900));
+  ok(await until(() => [a, b].every((x) => /The person posted p[0-9a-f]{10} in thread t[0-9a-f]{10}: do what it asks\. What asks for nothing \(a thanks, a remark\) needs nothing, not even a reply\.[^]*From the person, on the message board[^]*  > Hold the release/.test(said(x))), 25_000), "each agent it's for starts a turn with it", said(a).slice(-900));
   ok(H.chats.get(c).last === 0 && !said(c), "…and the conversation nobody wrote in doesn't");
   { const s = async (x) => (await client.call("board.thread", { thread: x.thread.id })).result.posts[0].seen, s1 = await s(w1), s2 = await s(quiet);
     ok(s1.n === 2 && s1.of === 2 && s2.of === 2, "board.thread: how many of the agents it's for were given it", [s1, s2]);
@@ -585,7 +586,7 @@ try {
     ok(now === 1 && then.wakes === 0, "…nor is one whose wake is on its way", [now, then]);
     await until(async () => (await seen()) === 2, 25_000); await client.call("board.withdraw", { post: q2.post.id }); }
   await client.call("board.edit", { post: w1.post.id, to: ["lite-docs"], text: "Release after all." });
-  ok((await client.call("board.wake", { post: w1.post.id })).result?.wakes === 1 && await until(() => /CHANGED: this replaces[^]*  > Release after all/.test(said(a)), 25_000) && !/Release after all/.test(said(b)), "changed since, for one agent: that one is woken with it");
+  ok((await client.call("board.wake", { post: w1.post.id })).result?.wakes === 1 && await until(() => /woke you for it on purpose: do what it asks now\. What asks for nothing[^]*CHANGED: this replaces[^]*  > Release after all/.test(said(a)), 25_000) && !/Release after all/.test(said(b)), "changed since, for one agent: that one is woken with it, and told that the person chose to");
   await client.call("board.withdraw", { post: w1.post.id });
   ok(/no longer holds/.test((await client.call("board.wake", { post: w1.post.id })).error?.message ?? "") && (await client.call("board.wake", { post: "p0000000000" })).error?.code === -32602, "one that no longer holds, or there isn't: refused");
 

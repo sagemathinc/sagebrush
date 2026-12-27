@@ -4,6 +4,9 @@ export const TITLE_MAX = 200, TEXT_MAX = 16_000, POSTS_MAX = 500, PER_HOUR = 60,
 /** what a turn starts with, at most: its lines, and a post's first words; the person's posts (characters: the rest with
  *  the next one; one is always given); and a thread as an agent reads it (characters) */
 export const DIGEST_LINES = 8, DIGEST_WORDS = 160, INSTRUCTIONS_BUDGET = 40_000, READ_BUDGET = 40_000;
+/** Said with each message an agent is given, the person's or another agent's, here and in the page: not every one is a task.
+ *  Always the same words: they stay in what the agent has read, and are never a reason to read it anew. */
+export const ASKS_NOTHING = "What asks for nothing (a thanks, a remark) needs nothing, not even a reply.";
 export const POST_KINDS = ["note", "question", "proposal"] as const;
 export type PostKind = (typeof POST_KINDS)[number];
 /** The agent that calls: its conversation, and its handle if the person gave it one. */
