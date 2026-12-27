@@ -8213,34 +8213,6 @@ _B["xor"] = Builtin(lambda n, a, b: _box(_broadcast(lambda x, y: x != y, _logica
 _B["colon"] = Builtin(lambda n, *a: colon(*a), "colon")
 
 
-@_bs("idivide")
-def idivide_(a, b, opt=None):
-    o = _text(opt) if opt is not None and _istext(opt) else "fix" if opt is None else None
-    if o not in ("fix", "floor", "ceil", "round"):
-        raise _err("idivide: the rounding option must be 'fix', 'floor', 'ceil' or 'round'.")
-    cls = _arith_class(a, b, "idivide")
-    if cls not in _INTS:
-        raise _err("At least one argument must belong to an integer class.", "MATLAB:idivide:InvalidDataTypes")
-    if cls in ("int64", "uint64") and class_(a) != class_(b):
-        raise _err("idivide: a double can't be combined with %s; convert it to %s." % (cls, cls), "MATLAB:idivide:InvalidDataTypes")
-    A, B = _broadcast(lambda x, y: np.broadcast_arrays(x, y), _farr(a), _farr(b))
-    with np.errstate(divide="ignore", invalid="ignore"):
-        q = A / B
-        # (classes other than the 64-bit ones compute in double, as MATLAB's page on integer arithmetic says. In those,
-        # two whole numbers below 2^52: a quotient that is not a whole or a half stays off it in double, being at
-        # least 1/(2 B) away. Others from the exact fraction, as the double quotient may land on it)
-        safe = cls not in ("int64", "uint64") or \
-            (A == np.floor(A)) & (B == np.floor(B)) & (np.abs(A) < 2.0 ** 52) | ~np.isfinite(q) | ~np.isfinite(B)
-    r = {"fix": np.trunc, "floor": np.floor, "ceil": np.ceil, "round": _round_half_away}[o](q)
-    if not np.all(safe):
-        idx = np.flatnonzero(~safe)
-        _admit_bytes(idx.size * 512, "idivide of %d elements" % idx.size)
-        r = np.array(r)
-        r.flat[idx] = [_round_frac(_Fraction(x) / _Fraction(y), o)
-                       for x, y in zip(A.reshape(-1)[idx].tolist(), B.reshape(-1)[idx].tolist())]
-    return _finish(r, cls)
-
-
 def _pairwise(a, b, f, name):
     A, B = _broadcast(lambda x, y: np.broadcast_arrays(x, y), _farr(a), _farr(b))
     r = np.array([f(x, y) for x, y in zip(A.reshape(-1), B.reshape(-1))], dtype=np.float64).reshape(A.shape)
@@ -12236,56 +12208,6 @@ def struct2cell_(s):
     return Cell(out, (len(s.fields),) + tuple(s.shape))
 
 
-@_bs("cell2struct")
-def cell2struct_(c, fields, dim=None):
-    # (field names: a cell array of them, a string array, a char matrix's rows, or one name)
-    names = ([_text(e) for e in fields.a] if type(fields) is Cell else [e for e in fields.a] if type(fields) is StrArr
-             else [r.rstrip() for r in fields.rows()] if type(fields) is Char and _dims(fields)[0] > 1 else [_text(fields)])
-    if type(c) is not Cell:
-        raise _err("cell2struct: CELLARRAY must be a cell array.")
-    dm = _int_arg(dim, "dimension") if dim is not None else 1
-    d = list(c.shape)
-    # (a dimension past the cell array's: refused rather than guessed)
-    if dm < 1 or dm > len(d):
-        raise _err("cell2struct: DIM must be a valid dimension of the cell array.")
-    if d[dm - 1] != len(names):
-        raise _err("cell2struct: number of FIELDS does not match dimension")
-    if len(set(names)) != len(names):
-        raise _err("cell2struct: the field names must be different.")
-    # the cells along dimension dm are one structure's fields; the structure array has
-    # the cell array's other dimensions (a single one as a column)
-    # (column-major strides: structure j's other subscripts, then field i along dm)
-    strides = [_prod(d[:k]) for k in range(len(d))]
-    other = [k for k in range(len(d)) if k != dm - 1]
-    rest = [d[k] for k in other]
-    items = []
-    for j in range(_prod(rest)):
-        base, q = 0, j
-        for k in other:
-            base += (q % d[k]) * strides[k]
-            q //= d[k]
-        items.append({names[i]: cp(c.a[base + i * strides[dm - 1]]) for i in range(len(names))})
-    shape = rest + [1] if len(rest) == 1 else rest
-    while len(shape) > 2 and shape[-1] == 1:
-        shape.pop()
-    return Struct(items, tuple(shape), names)
-
-
-def num2cell_(x):
-    t = type(x)
-    if t is Obj:
-        return Cell([cp(x)], (1, 1))
-    if t is ObjArr:
-        # (each cell holds its own copy: objects are values)
-        return Cell([cp(o) for o in x.a], x.shape)
-    if t is Cell:
-        return Cell([Cell([cp(e)], (1, 1)) for e in x.a], x.shape)
-    if t is Struct:
-        return Cell([Struct([{k: cp(v) for k, v in d.items()}], (1, 1), list(x.fields)) for d in x.a], x.shape)
-    a = _arr(x)
-    return Cell([(_box1(v, a) if t is not Char else Char(chr(int(v)))) for v in a.reshape(-1)], _dims(x))
-
-
 @_bs("cell2mat")
 def cell2mat_(c):
     if type(c) is not Cell:
@@ -15381,7 +15303,8 @@ _lazy_family("_matlab_numeric_more", (
 _lazy_family("_matlab_everyday", (
     "atan2d", "cart2sph", "sph2cart", "ipermute", "shiftdim", "strjust", "strvcat", "rms", "rmse", "iqr", "polyarea", "inpolygon",
     "topkrows", "uniquetol", "ismembertol", "findgroups", "splitapply", "pagemtimes", "pagetranspose", "pagectranspose",
-    "swapbytes", "rgb2hsv", "hsv2rgb", "getfield", "setfield", "orderfields", "num2cell", "bitget", "bitset", "bitcmp"))
+    "swapbytes", "rgb2hsv", "hsv2rgb", "getfield", "setfield", "orderfields", "num2cell", "bitget", "bitset", "bitcmp", "cell2struct",
+    "idivide"))
 
 # (lib/_matlab_krylov.py: the Krylov solvers, lazy too)
 for _n in ("pcg", "minres", "gmres", "bicgstab", "lsqr"):
