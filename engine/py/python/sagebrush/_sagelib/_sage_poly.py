@@ -2364,6 +2364,9 @@ class Polynomial:
         if n > 1 and self._c:
             if not any(self._c[:-1]):
                 return _monomial_power(self, n)
+            p = _packed_power(self, n)
+            if p is not None:
+                return p
             _admit_power(self, n)
         # (from the first factor, not from 1: a product by a constant is the
         # engine's qpoly_scale, which takes less than its products do)
@@ -4078,6 +4081,78 @@ def _monomial_power(f, n):
             if bits // 2 > room:
                 raise _memguard.memory_guard(what, bits // 2, room, "one number")
     return Polynomial(f._ring, [0] * d + [c ** n])
+
+
+def _packed_power(f, n):
+    """f^n, for n > 1 and f of at least two terms, as the power of one integer, or None where that is too long.
+
+    With L the common denominator, P = L f and s the sum of the absolute values of P's coefficients, every coefficient of
+    P^n is at most s^n in absolute value.  So P^n is read off P(2^w)^n when 2^(w - 1) > s^n: the digits to base 2^w
+    between -2^(w - 1) and 2^(w - 1), found by halving."""
+    import math
+    L = math.lcm(*(int(c.denominator) for c in f._c if isinstance(c, _F)))
+    c = [int(x * L) for x in f._c]
+    size = (len(c) - 1) * n + 1
+    s = sum(abs(x) for x in c)
+    # (outside the browser's integers a long product is slower than the engine's)
+    most = 1 << 29 if _sys.implementation.name == "pyjs" else 1 << 20
+    if size * n * (s.bit_length() - 1) > most:
+        return None
+    w = (s ** n).bit_length() + 2
+    if size * w > most:
+        return None
+    if size * w > _POWER_BITS_ASKED:
+        # (the integer, its two halves and the coefficients read off it, and the working space of its last product)
+        import _capacity
+        share = _capacity.poly_share()
+        if size * w > (_ENGINE_POLY_DEFAULT_BYTES if share is None else share):
+            return None
+    a = q = _joined(c, w)
+    for bit in bin(n)[3:]:
+        q = _long_product(q, q)
+        if bit == "1":
+            q = _long_product(q, a)
+    out, rest = [], [(q, size)]
+    while rest:
+        q, m = rest.pop()
+        if m == 1:
+            out.append(q)
+            continue
+        h = m // 2
+        k = h * w
+        lo = q & ((1 << k) - 1)
+        q >>= k
+        if lo >> (k - 1):  # (a negative number below: it borrowed one)
+            lo -= 1 << k
+            q += 1
+        rest.append((q, m - h))
+        rest.append((lo, h))
+    if L == 1:
+        return Polynomial(f._ring, out)
+    from _sagebrush_lib import poly
+    return _from_tokens(f._ring, poly.qscale(out, _F(1, L ** n), raw=True))
+
+
+def _long_product(a, b):
+    """The integer a b, by products of at most 2^26 bits: Stop is heard between two of them, never within one."""
+    if a.bit_length() + b.bit_length() <= 1 << 26:
+        return a * b
+    if abs(a) < abs(b):
+        a, b = b, a
+    h = a.bit_length() // 2
+    hi, lo = a >> h, a & ((1 << h) - 1)
+    if a != b:
+        return (_long_product(hi, b) << h) + _long_product(lo, b)
+    x, z, m = _long_product(hi, hi), _long_product(lo, lo), hi + lo
+    return (x << (2 * h)) + ((_long_product(m, m) - x - z) << h) + z
+
+
+def _joined(c, w):
+    """The sum of c[i] 2^(w i), by halves."""
+    while len(c) > 1:
+        c = [c[i] + (c[i + 1] << w) if i + 1 < len(c) else c[i] for i in range(0, len(c), 2)]
+        w *= 2
+    return c[0]
 
 
 def _admit_power(f, n):

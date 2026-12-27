@@ -510,19 +510,30 @@ def powermod(n, k, m):
 
         sage: ZZ(2).powermod(10, 1000), ZZ(3).powermod(100, 7)
         (24, 4)
+
+    The result is in 0, ..., |m| - 1, for a negative m too::
+
+        sage: ZZ(5).powermod(3, -3), ZZ(5).powermod(-1, -3)
+        (2, 2)
     """
+    m = _b.abs(m)
+    if m == 0:
+        raise ZeroDivisionError("the modulus must not be 0")
     return pow(n, k, m)
 
 
 def mod(n, m):
-    """n modulo m, in 0, ..., m - 1 for m > 0.
+    """n modulo the integer m, in 0, ..., |m| - 1 (n % m has the sign of m); n itself modulo 0.
 
     EXAMPLES::
 
         sage: ZZ(17).mod(5), ZZ(-17).mod(5)
         (2, 3)
+        sage: ZZ(5).mod(-3), 5 % -3, ZZ(5).mod(0)
+        (2, -1, 5)
     """
-    return n % m
+    m = _b.abs(m if type(m) is int else int(_sa().ZZ(m)))
+    return n % m if m else n
 
 
 def quo_rem(n, m):
@@ -701,8 +712,13 @@ def popcount(n):
 
         sage: ZZ(255).popcount(), ZZ(10).popcount()
         (8, 2)
+
+    A negative integer has infinitely many, in two's complement::
+
+        sage: ZZ(-1).popcount()
+        +Infinity
     """
-    return bin(n).count("1")
+    return _sa().infinity if n < 0 else bin(n).count("1")
 
 
 # ------------------------------------------------------------------ predicates and the rest

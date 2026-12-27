@@ -172,7 +172,11 @@ export function _PyPegen_ensure_real(p: P, exp: any): any {
 export const _PyPegen_make_module = (_p: P, a: Seq) => AST._PyAST_Module(a, [], null);
 export const _PyPegen_interactive_exit = (_p: P) => null;
 
-export function _PyPegen_check_barry_as_flufl(_p: P, t: Token): number {
+export function _PyPegen_check_barry_as_flufl(p: P, t: Token): number {
+  if (p.barry) {
+    if (t.str !== "<>") RAISE_SYNTAX_ERROR(p, "with Barry as BDFL, use '<>' instead of '!='");
+    return 0;
+  }
   return t.str === "!=" ? 0 : 1;
 }
 
@@ -311,6 +315,7 @@ export function _PyPegen_nonparen_genexp_in_call(p: P, args: any, comprehensions
 }
 
 export function _PyPegen_checked_future_import(p: P, module: string, names: any[], level: number, l: number, c: number, el: number, ec: number, _a: any): any {
+  if (module === "__future__" && !level && names.some((a) => a.name === "barry_as_FLUFL")) p.barry = true;
   return AST._PyAST_ImportFrom(module, names, level, l, c, el, ec, null);
 }
 

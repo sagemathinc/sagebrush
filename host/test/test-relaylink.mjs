@@ -83,6 +83,27 @@ for (const [what, m] of [
 control.send(JSON.stringify({ t: "open", pipe: PIPE }));
 ok(await until(() => accepts.length === 1) && accepts[0] === PIPE, "a well-formed open after ok: one pipe, accepted at the relay with that id", accepts);
 
+// ---- why nobody comes by it, for the person: once it's known, and no longer once it's up again
+{
+  ok(link.off === null, "up: nothing is wrong with it");
+  const t0 = Date.now(), tries = [];
+  const quiet = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, server) => (server.upgrade(req) ? undefined : new Response("no", { status: 400 })), websocket: { open() {}, message() {} } });
+  const L0 = relayLink({ relay: `ws://127.0.0.1:${quiet.port}`, keys, log: () => {}, accept: () => ({ message() {}, closed() {} }) });
+  await L0.known(400);
+  ok(L0.off === null && Date.now() - t0 < 3000, "a relay that hasn't said yet: not known, and waited for no longer than asked");
+  L0.stop(); quiet.stop(true);
+  for (const [code, reason, token] of [[4403, "not admitted: sign in"], [4403, "not admitted: sign in", "t".repeat(32)], [4429, "too many hosts"], [4401, "bad signature"], [4409, "replaced"], [1011, ""]]) {
+    const no = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, server) => (server.upgrade(req) ? undefined : new Response("no", { status: 400 })), websocket: { open(ws) { ws.close(code, reason); }, message() {} } });
+    const L = relayLink({ relay: `ws://127.0.0.1:${no.port}`, keys, token, log: () => {}, accept: () => ({ message() {}, closed() {} }) });
+    await L.known(5000);
+    tries.push(`${code}${token ? " token" : ""}: ${L.off?.why} ${!!L.off?.token} ${!!L.off?.down}`);
+    L.stop(); no.stop(true);
+  }
+  ok(tries.join("|") === ["4403: refuses this host: it has no relay token true false", "4403 token: doesn't take this host's relay token true false", "4429: refuses this host: too many hosts false false", "4401: refuses this host's signature: it may have another address of its own false false", "4409: has this same host from another process, so it sends nobody to this one false false", "1011: can't be reached false true"].join("|"), "a relay that refuses this host, or doesn't answer: why, and whether a relay token is what's missing", tries);
+  control.close(1012); await until(() => !link.up);
+  ok(await until(() => registered && control.readyState === 1) && link.off === null, "a relay that was up and is being reached again: nothing is said to be wrong yet");
+}
+
 link.stop();
 
 // ---- a pipe whose line has stopped taking anything (a proxy that reads no more of it): what waits for it is bounded
