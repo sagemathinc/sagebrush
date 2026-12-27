@@ -67,6 +67,7 @@ def _add_pairs(v):
     while v.shape[1] > 1:
         h = v.shape[1] // 2
         a, b, odd = v[:, :h], v[:, h:2 * h], v[:, 2 * h:]
+        # Why this is exact: NOTES.md, "Derivations", 1.
         c = a + b
         w = c - a
         e = c - w
@@ -136,7 +137,8 @@ def _row_means(p, s, k):
     hi = t + rest
     lo = rest - (hi - t)
     m1 = hi / n
-    # hi - n*m1 without rounding: m1 in two halves of at most 26 bits.
+    # hi - n*m1 without rounding: m1 in two halves of at most 26 bits, by the
+    # factor 2**27 + 1 (NOTES.md, "Derivations", 2).
     c = 134217729.0 * m1
     upper = c - (c - m1)
     m2 = ((hi - upper * n) - (m1 - upper) * n + lo) / n
@@ -301,6 +303,7 @@ def _portion(part, whole, width):
 
 def _product(a, b):
     """a*b as (rounded product, its error), for |a|, |b| in [1/2, 1)."""
+    # Halves by 2**27 + 1, and the error term: NOTES.md, "Derivations", 2, 3.
     p = a * b
     c = 134217729.0 * a
     a1 = c - (c - a)
