@@ -25,7 +25,11 @@ export const NOTES_FILE = fileURLToPath(new URL("../../../scripts/change-notes/n
 export const TRAINS = /^(?:batch|pins|core-api)\//;
 // (a batch that landed squashed: one commit, whose own commits only its pull request still has)
 const SQUASHED = /^Train \S+: (\d+) reviewed (?:\S.* )?PRs? \(#([1-9]\d*)\)$/;
-const subjectOf = (c) => String(c.commit.message).split("\n")[0];
+// (a title may run over two lines, with the number on the second: then it's read whole, as git shows it)
+const subjectOf = (c) => {
+  const message = String(c.commit.message), first = message.split("\n")[0], whole = message.split(/\n[^\S\n]*\n/)[0].split("\n").map((l) => l.trim()).join(" ").trim();
+  return !named(first) && /\(#[1-9]\d*\)$/.test(whole) ? whole : first;
+};
 const MERGE = /^Merge pull request #([1-9]\d*)(?: from [^/\s]+\/(\S+)$)?/, named = (subject) => Number(MERGE.exec(subject)?.[1] ?? /\(#([1-9]\d*)\)$/.exec(subject)?.[1] ?? 0);
 
 /** The pull requests that landed in `commits` (a compare's: { sha, parents, commit }), up to `head`: each commit of its
