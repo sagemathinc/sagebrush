@@ -235,6 +235,8 @@ export type RunOpts = {
   /** what came while the run works, each saying whose words it is (STEER_PREFIX, TOLD_PREFIX): taken at each model turn's end */
   steer?: () => string[];
   onText?: (turn: number, delta: string) => void;
+  /** each message as it's in the transcript: what it was given, its own, a tool's result */
+  onMessage?: (m: AgentMessage) => void;
   /** that model turn's streamed text is taken back (it was a tool call written as text, run for it instead) */
   onRetract?: (turn: number) => void;
   onCall?: (s: Step) => void;
@@ -324,6 +326,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       if (!firstAt && ae?.type !== "start") firstAt = performance.now();
       if (ae?.type === "text_delta" && typeof ae.delta === "string") o.onText?.(calls + 1, ae.delta);
     }
+    if (e.type === "message_end") o.onMessage?.(e.message);
     if (e.type === "message_end" && (e.message as AssistantMessage).role === "assistant") {
       const m = e.message as AssistantMessage;
       calls++;

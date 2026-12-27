@@ -1031,6 +1031,24 @@ await part("a file watch's reach", async () => {
     await new Promise((r) => setTimeout(r, 300)); await step(id5); await step(id5);
     const notes = W.chats.get(id5).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
     ok(copied && asked() === 2 && !notes.length, "an open model: the host killed as the provider got a wake's request, no answer begun: the next start asks, once", { copied, asked: asked(), notes });
+    // (its host killed in the middle of a turn: what the model did by then, and was given, is in its next request; a call that
+    //  was running says so; and what it hadn't answered anything after isn't there, but given again)
+    const id6b = chat(), D6 = join(H2, ".state6"), L = () => W.chats.get(id6b).after(0, 1e9), big = "earlier words ".repeat(20);
+    script = () => ({ text: "I know" }); W.chats.send(id6b, { id: "s0", text: big }); await until(() => !W.chats.isRunning(id6b), 10_000);
+    const agentDir = (d) => join(d, "chats", id6b, "agent"), steps0 = join(agentDir(D5), "openmodel-steps.jsonl"), whole = join(agentDir(D5), "openmodel-session.json"), before = readFileSync(whole, "utf8");
+    let n6 = 0, cut6 = false, sizes = [];
+    script = () => { n6++; sizes.push([statSync(steps0).size, readFileSync(whole, "utf8") === before]); if (n6 === 1) return { calls: [{ name: "ls", args: { path: "." } }] }; if (n6 === 2) return { calls: [{ name: "ls", args: { path: "." } }, { name: "ls", args: { path: "/nowhere" } }] }; return { text: "done" }; };
+    const append6 = W.chats.get(id6b).append, l6 = W.chats.get(id6b); let starts = 0;
+    l6.append = (m, p, ...r) => { const x = append6.call(l6, m, p, ...r); if (p.event?.type === "tool_call_started" && ++starts === 3 && !cut6) { cut6 = true; cpSync(D5, D6, { recursive: true }); } return x; };
+    W.chats.send(id6b, { id: "s1", text: "count the quokkas" }); await until(() => !W.chats.isRunning(id6b), 10_000); W.stop();
+    ok(cut6 && sizes.length === 3 && sizes.every((x) => x[1]) && sizes[0][0] < sizes[1][0] && sizes[2][0] < before.length * 20 && !readFileSync(steps0, "utf8").includes("earlier words"), "an open model's turn: each step is added to a file of its own, the session before it isn't written anew", sizes);
+    W = startHost({ ...opts, dir: D6 }); await new Promise((r) => setTimeout(r, 300)); n6 = 10; let next6;
+    script = (b) => { next6 = b; return { text: "on it" }; }; W.chats.send(id6b, { id: "s2", text: "where were you?" }); await until(() => next6 && !W.chats.isRunning(id6b), 10_000);
+    const ms = (next6?.messages ?? []).filter((m) => m.role !== "system"), asked6 = ms.map((m) => textOf(m.content)), calls6 = ms.flatMap((m) => m.tool_calls ?? []), res6 = ms.filter((m) => m.role === "tool");
+    ok(asked6.filter((x) => x.includes("count the quokkas")).length === 1 && asked6.some((x) => x.includes("earlier words")) && asked6.at(-1).includes("where were you?") && calls6.length === 3 && res6.length === 3 && calls6.every((c) => res6.some((r) => r.tool_call_id === c.id)) && /not known: the host stopped while this ran/.test(textOf(res6[2].content)) && !/not known/.test(textOf(res6[1].content)), "…its host killed in it: the next turn remembers what it was asked and did, once, and that it isn't known what became of the call that ran", ms.map((m) => [m.role, textOf(m.content).slice(0, 80)]));
+    const kept6 = readFileSync(join(agentDir(D6), "openmodel-session.json"), "utf8"); W.stop(); W = startHost({ ...opts, dir: D6 });
+    script = (b) => { next6 = b; return { text: "yes" }; }; next6 = null; W.chats.send(id6b, { id: "s3", text: "still there?" }); await until(() => next6 && !W.chats.isRunning(id6b), 10_000);
+    ok(kept6.split("count the quokkas").length === 2 && JSON.stringify(next6.messages).split("count the quokkas").length === 2, "…and once only, also after another start");
   } finally { W.stop(); for (const k of ["HOME", "PATH"]) process.env[k] = was[k]; }
 });
 server.stop(true);

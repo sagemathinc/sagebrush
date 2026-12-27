@@ -74,6 +74,7 @@ if (process.argv[2]) {
   // (as its watch does)
   if (had === false || had === "unread") { await until(() => idle() && C.wake(id, { id: `${M}b`, text: words }) === true, 15_000); }
   if (mode === "anew") give(id, `${M}-2`);
+  if (mode === "more") C.send(id, { id: "m-more", text: "and what now?" });
   await until(() => idle(), 20_000); await Bun.sleep(150); await until(() => idle(), 20_000);
   const from = C.list().find((c) => c.title === "from").id;
   console.log(JSON.stringify({ was, had, now: C.became(id, M), each: theirs.map((m) => C.became(id, m)), notices: evs(C, id).flatMap((e) => (e.method === "chat.notice" ? e.params.text : [])), notes: evs(C, from).flatMap((e) => (e.method === "chat.note" ? e.params.text : [])), states: evs(C, id).flatMap((e) => (e.method === "chat.receipt" && e.params.id === M ? e.params.state : [])) }));
@@ -128,6 +129,8 @@ async function one(agent, who, how, point, between, next = ["again"], behind = !
     if (m === "anew") for (const f of files(join(dir, "accounts"))) chmodSync(f, 0o600);
     r.push(await run(m, dir, "", ...a));
   }
+  // (what an open model remembers is in its next request)
+  if (agent === "open") await run("more", dir, "", ...a);
   for (const f of files(join(dir, "accounts"))) chmodSync(f, 0o600);
   // (what came behind it: once, and after it)
   const all = told(dir).join("\n"), then = `next: ${words.replace("words", "then")}`, sent = files(join(dir, "chats")).some((f) => f.endsWith(".jsonl") && readFileSync(f, "utf8").includes(then)), b = times(dir, then);
@@ -148,10 +151,7 @@ for (const [agent, whos] of [["claude", ["person", "agent", "away", "wake", "ste
   });
 // ================= three of one sender's on their way at once
 const doubts = (r) => r.notices?.filter((t) => /isn't known whether|may not have been/.test(t)).length;
-// (an open model's stand-in answers whole, so the first begins a turn of its own there, and the others go into that one. The
-//  first isn't looked at: a turn that had begun to answer counts as had what began it, whoever sent that, but an open
-//  model's session is written only as its turn ends, so after a kill the model doesn't remember it)
-const first = (agent) => (agent === "open" ? 1 : 0);
+// (an open model's stand-in answers whole, so the first begins a turn of its own there, and the others go into that one)
 const BETWEEN = ["dispatching", "written", "delivered", "reading", "read"];
 for (const [agent, who] of [["claude", "told"], ["claude", "far"], ["codex", "told"], ["open", "told"]]) at(async () => {
   const wrong = [];
@@ -159,7 +159,7 @@ for (const [agent, who] of [["claude", "told"], ["claude", "far"], ["codex", "to
     const x = await one(agent, who, how, p, undefined, ["again", "again"], false, true), r = x.r[1];
     // (what the host hadn't got to when it was killed was never sent)
     const sent = r.each?.map((s) => s !== undefined && s !== null) ?? [], pos = x.pos.filter((k) => k >= 0);
-    if (!sent[0] || !sent[1] || sent.some((s, i) => i >= first(agent) && x.ns[i] !== (s ? 1 : 0)) || r.each.some((s, i) => sent[i] && s !== "had") || pos.some((k, i) => i && k < pos[i - 1]) || r.states.includes("possibly_delivered") || doubts(r)) wrong.push([p, how, x.ns, x.pos, r, x.first]);
+    if (!sent[0] || !sent[1] || sent.some((s, i) => x.ns[i] !== (s ? 1 : 0)) || r.each.some((s, i) => sent[i] && s !== "had") || pos.some((k, i) => i && k < pos[i - 1]) || r.states.includes("possibly_delivered") || doubts(r)) wrong.push([p, how, x.ns, x.pos, r, x.first]);
   })));
   ok(!wrong.length, `${agent}: three of ${WHO[who]}, its host killed or stopped at any point of the second's: its agent has each once, in their order`, wrong);
 });
@@ -167,7 +167,11 @@ for (const agent of ["claude", "codex", "open"]) at(async () => {
   const wrong = [], seen = new Set();
   await Promise.all(BETWEEN.flatMap((p) => ["halt", "halted"].map(async (how) => {
     const x = await one(agent, "told", how, p, undefined, ["again", "again"], false, true), [a, b] = x.r;
-    for (const r of [a, b]) for (const [i, s] of (r.each ?? ["none"]).entries()) { if (i < first(agent) || s === undefined || s === null) continue; seen.add(s); if (x.ns[i] > 1 || (s === "had") !== (x.ns[i] === 1) || s === "unsure" || s === "queued") wrong.push([p, how, i, x.ns, r, x.first]); }
+    for (const r of [a, b]) for (const [i, s] of (r.each ?? ["none"]).entries()) { if (s === undefined || s === null) continue;
+      // (killed in the very moment the Stop is logged, before the model's request hears of it, and nothing answered yet:
+      //  what began that turn isn't given again, as the person stopped it, and the model may not remember it)
+      if (agent === "open" && how === "halted" && i === 0 && s === "had" && x.ns[0] === 0) continue;
+      seen.add(s); if (x.ns[i] > 1 || (s === "had") !== (x.ns[i] === 1) || s === "unsure" || s === "queued") wrong.push([p, how, i, x.ns, r, x.first]); }
   })));
   ok(!wrong.length && seen.has("stopped"), `${agent}: three on their way, and the person's Stop at any point of the second's, its host killed after or right then: those its record has were read, the others are dropped, and none comes again`, { seen: [...seen], wrong: wrong.slice(0, 3), n: wrong.length });
 });

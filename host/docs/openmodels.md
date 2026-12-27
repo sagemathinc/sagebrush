@@ -42,7 +42,9 @@ A paired device sends it once, over the host's encrypted channel (`models.add`).
 - Notebooks (`.ipynb`) are read and written as MyST Markdown (`{code-cell}` fences), never their JSON; an unchanged
   cell keeps its outputs.
 - The session (Pi's transcript, tool calls and results too) is kept in the conversation's `agent/` folder (0600), cut
-  in the same way; the next turn of the same model gets it. Another model gets a handover instead: the messages, the answers and the files
+  in the same way; the next turn of the same model gets it. It's written whole as a turn ends;
+  while one runs, each message is added to `agent/openmodel-steps.jsonl` beside it, so a turn that its host's end cuts off is remembered
+  as far as it came, and a call that ran then says that it isn't known what became of it. Another model gets a handover instead: the messages, the answers and the files
   made, never the tool calls.
 
 ## Isolation, said plainly

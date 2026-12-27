@@ -9,14 +9,16 @@
 // A conversation's session is the model's own transcript (Pi's messages, tool calls and results too), kept in the
 // conversation's folder (agent/openmodel-session.json, 0600) with the model it is of: the next turn of the same model is
 // given it. Another model (a switch) gets a handover instead: the person's messages, the final answers and the files
-// the tools made, never the tool calls (a model takes those for its own). A session that can't be read or written is
+// the tools made, never the tool calls (a model takes those for its own). It's written whole once a turn is over; while
+// one runs, each message is appended to a file beside it (agent/openmodel-steps.jsonl), so a turn that its host's end cuts
+// off is remembered too, by the next turn and by what the host asks after a restart (given.ts). A session that can't be read or written is
 // said in the turn (turn_error persist), and the turn still ends.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { toolBody, type Emit, type Turn } from "../turn.ts";
-import { type Line, type Mark, markOf } from "../given.ts";
+import { type Line, linesAfter, type Mark, markOf, settled, short } from "../given.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
 import { stoppedAt } from "../../../../web/workspace/message-link.ts";
@@ -59,6 +61,26 @@ export const MAX_STEPS = 0;
 
 const SESSION_FORMAT = 1;
 type Session = { v: number; model: string; messages: AgentMessage[] };
+/** A turn's steps as they come, a line each. The first: whose they are, and which kept session they follow (its sum; "": none,
+ *  or another model's); then what the turn was given (`said`, as it was given, and `m`, as the model has it), that the model
+ *  answers (`heard`: only then it had what came before), and its own messages. */
+type StepLine = { turn: string; model: string; on: string; follows: boolean } | { said: string[] } | { heard: true } | { m: AgentMessage };
+const CUT_CALL = "Error: not known: the host stopped while this ran. It may have been done, in part or wholly: look before you do it again.";
+/** What steps add to the session, as far as the model had it: what it was given and hadn't begun to answer isn't in it (that
+ *  is given again), and a call that the host's end cut off says so. */
+function stepsOf(l: StepLine[]): AgentMessage[] {
+  const out: AgentMessage[] = [];
+  let had = 0;
+  for (const x of l) { if ("m" in x) out.push(x.m); if ("heard" in x || "m" in x && x.m.role !== "user") had = out.length; }
+  out.length = had;
+  let k = out.length - 1; while (k >= 0 && out[k].role === "toolResult") k--;
+  const last = out[k] as any;
+  if (last?.role === "assistant" && Array.isArray(last.content)) {
+    const done = new Set(out.slice(k + 1).map((m: any) => m.toolCallId));
+    for (const c of last.content) if (c?.type === "toolCall" && !done.has(c.id)) out.push({ role: "toolResult", toolCallId: c.id, toolName: c.name, content: [{ type: "text", text: CUT_CALL }], isError: true, timestamp: Date.now() } as AgentMessage);
+  }
+  return out;
+}
 /** A session's model: the entry's provider, base and model id (any other is a switch). */
 const sessionModel = (m: Pick<ModelEntry, "provider" | "base" | "model">) => `${m.provider}|${m.base}|${m.model}`;
 const textOfMsg = (m: any): string => (typeof m?.content === "string" ? m.content : Array.isArray(m?.content) ? m.content.filter((c: any) => c?.type === "text").map((c: any) => c.text).join("") : "").trim();
@@ -118,7 +140,7 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
 /** A turn's state. `dropped`: its conversation was dropped or the host is stopping: nothing of it is kept after. */
 /** a message sent into a running turn; read: told once the model has it (turn.ts) */
 type Steer = { text: string; read?: () => void; /** the person's words; null: they say themselves whose they are */ person: boolean | null };
-type TurnState = { ended: boolean; dropped: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
+type TurnState = { ended: boolean; dropped: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; /** the person stops it: what its requests had is the session's, answered or not */ stopped?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
 /** How much of a message's text is held back while it streams: a key split across two pieces is still scrubbed whole. */
 const HOLD = 256;
 /** What a long turn used so far is logged this often: the page says it, and a host killed outright loses no more than that of it. */
@@ -141,6 +163,46 @@ export class OpenModelDriver {
     if (!v || typeof v !== "object" || v.v !== SESSION_FORMAT || typeof v.model !== "string" || !Array.isArray(v.messages)) throw new Error("the kept session isn't one this host reads");
     return v;
   }
+  private stepsFile(chat: string) { return join(this.o.dir(chat), "agent", "openmodel-steps.jsonl"); }
+  private sessionSum(chat: string) { try { return short(readFileSync(this.file(chat), "utf8")); } catch { return ""; } }
+  /** Whose the steps there are, by their first line alone (a long turn's are many); null: none, or it can't be read. */
+  private stepsHead(chat: string): string | null {
+    let fd: number | undefined;
+    try { fd = openSync(this.stepsFile(chat), "r"); const b = Buffer.alloc(4096), h = JSON.parse(b.toString("utf8", 0, readSync(fd, b, 0, b.length, 0)).split("\n")[0]); return typeof h?.turn === "string" ? h.turn : null; } catch { return null; } finally { if (fd !== undefined) closeSync(fd); }
+  }
+  /** The last turn's steps, as far as they can be read; null: none. */
+  private readSteps(chat: string): StepLine[] | null {
+    let all: string[];
+    try { all = readFileSync(this.stepsFile(chat), "utf8").split("\n"); } catch { return null; }
+    const out: StepLine[] = [];
+    for (const l of all) if (l) try { out.push(JSON.parse(l)); } catch { break; }
+    return out.length && "turn" in out[0] ? out : null;
+  }
+  /** The steps of a turn that ended before its session was written (its host's end cut it off) are put into that. */
+  private takeSteps(chat: string) {
+    const l = this.readSteps(chat), head = l?.[0];
+    // (written since: they're in it)
+    if (!head || !("turn" in head) || head.on !== this.sessionSum(chat)) return;
+    const its = stepsOf(l!);
+    if (!its.length) return;
+    this.keepSession(chat, head.model, [...(head.follows ? this.readSession(chat)?.messages ?? [] : []), ...its]);
+  }
+  /** Notes a turn's steps from its beginning on. One that can't be written: the file is broken from there on, never short of
+   *  a line that nobody misses. */
+  private stepsOfTurn(chat: string, turn: string, model: string, follows: boolean, t: TurnState): (x: StepLine) => void {
+    const f = this.stepsFile(chat), line = (x: StepLine) => `${this.scrub(JSON.stringify(x))}\n`;
+    let torn = false;
+    try {
+      mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
+      const tmp = `${f}.${process.pid}.part`;
+      writeFileSync(tmp, line({ turn, model, on: this.sessionSum(chat), follows }), { mode: 0o600 });
+      renameSync(tmp, f);
+    } catch { return () => {}; }
+    return (x) => {
+      if (t.dropped) return;
+      try { appendFileSync(f, (torn ? "\n{torn\n" : "") + line(x)); torn = false; } catch { torn = true; }
+    };
+  }
   private keepSession(chat: string, model: string, messages: AgentMessage[]) {
     const f = this.file(chat), tmp = `${f}.${process.pid}.part`;
     mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
@@ -153,20 +215,31 @@ export class OpenModelDriver {
   }
   private scrub(s: string) { return scrub(s, [...this.o.models.keys(), ...(this.o.secrets?.() ?? [])]); }
 
-  /** (given.ts) Its session is written once a turn is over: one cut off by its host's end isn't in it, nor what that had. */
-  mark(_chat: string): Mark { return markOf(); }
-  after(_m: Mark): "none" | null { return this.unwinding.size ? null : "none"; }
+  /** (given.ts) What a turn was given is in its steps; the mark names the turn whose they were then. */
+  mark(chat: string): Mark { const id = this.stepsHead(chat); return id ? { ...markOf({ id, file: this.stepsFile(chat) }), in: chat } : { ...markOf(), in: chat }; }
+  after(m: Mark): Line[] | "none" | null {
+    // (one of a host from before this kept no steps)
+    if (m.in === undefined) return this.unwinding.size ? null : "none";
+    if (this.running(m.in)) return null;
+    const f = this.stepsFile(m.in), turn = this.stepsHead(m.in);
+    if (!existsSync(f)) return m.id === undefined ? "none" : null;
+    if (!turn) return null;
+    const l = linesAfter(f, turn === m.id ? m.size : 0, (x: StepLine) => ("said" in x ? x.said.map((said) => ({ said })) : "heard" in x || "m" in x && x.m.role !== "user" ? { did: true } : null));
+    // (what it hadn't begun to answer it never had: stepsOf)
+    return l && l.slice(0, l.findLastIndex((x) => "did" in x) + 1).filter((x) => "said" in x);
+  }
+  private running(chat: string) { return [...this.unwinding].some((t) => t.chat === chat); }
   /** What went into its requests of what the conversation's last turn was given as it ran: the session it goes on with has that. */
   seen(_m: Mark, chat: string): Line[] | null { return this.taken.get(chat) ?? null; }
   private taken = new Map<string, { said: string }[]>();
-  settled(_m: Mark, _until: number) { return true; }
+  settled(m: Mark, until: number) { const f = m.in === undefined ? null : this.stepsFile(m.in); return settled([], f && existsSync(f) ? f : null, until); }
 
   /** The conversation is gone or starts afresh: its turns end, its session is forgotten. */
   drop(chat: string) {
     for (const t of [...this.unwinding]) if (t.chat === chat) { t.dropped = true; t.ac.abort(); }
     for (const t of [...this.live]) if (t.chat === chat) { t.dropped = true; t.ac.abort(); t.end("interrupted"); }
     this.taken.delete(chat);
-    try { rmSync(this.file(chat), { force: true }); } catch {}
+    for (const f of [this.file(chat), this.stepsFile(chat)]) try { rmSync(f, { force: true }); } catch {}
   }
   /** Every turn, running or waiting, ends interrupted, and nothing is delivered after (the host is stopping). */
   stopAll() {
@@ -219,7 +292,7 @@ export class OpenModelDriver {
       limited: false,
       canSteer: () => !(t.ended || !began),
       steer: (text: string, read?: () => void, person: boolean | null = true) => { if (t.ended || !began) return false; steers.push({ text, read, person }); return true; },
-      interrupt: () => { if (t.ended) return; ac.abort(); t.end("interrupted"); },
+      interrupt: () => { if (t.ended) return; t.stopped?.(); ac.abort(); t.end("interrupted"); },
       done,
     };
   }
@@ -228,8 +301,12 @@ export class OpenModelDriver {
     // (steers taken into the next request: the model has them once it answers that one. The person's words that begin it are as
     //  any message of theirs, but beside another agent's they say whose they are)
     let went: Steer[] = [];
-    const take = (between = true) => { const l = steers.splice(0); went.push(...l); this.taken.get(chat)?.push(...l.map((x) => ({ said: x.text }))); const marked = between || l.some((x) => !x.person); return l.map((x) => (x.person === null ? "" : !x.person ? TOLD_PREFIX : marked ? STEER_PREFIX : "") + x.text); };
-    const heard = () => { if (went.length && !t.ended) { const l = went; went = []; for (const x of l) x.read?.(); } };
+    t.stopped = () => { if (asked) step({ heard: true }); };
+    // (its steps, kept as they come. asked: the model was given something since it last answered)
+    let write: (x: StepLine) => void = () => {}, asked = false;
+    const step = (x: StepLine) => { asked = "said" in x || "m" in x && x.m.role === "user" || asked && "m" in x && x.m.role !== "assistant"; write(x); };
+    const take = (between = true) => { const l = steers.splice(0); went.push(...l); if (l.length) step({ said: l.map((x) => x.text) }); this.taken.get(chat)?.push(...l.map((x) => ({ said: x.text }))); const marked = between || l.some((x) => !x.person); return l.map((x) => (x.person === null ? "" : !x.person ? TOLD_PREFIX : marked ? STEER_PREFIX : "") + x.text); };
+    const heard = () => { if (asked) step({ heard: true }); if (went.length && !t.ended) { const l = went; went = []; for (const x of l) x.read?.(); } };
     const m = modelId ? this.o.models.get(modelId) : null;
     if (!m) return t.end("error", "open_model", "This conversation's open model isn't on this host any more: choose another.");
     if (isBatchId(m.model)) return t.end("error", "batch_only", BATCH_ONLY);
@@ -241,7 +318,7 @@ export class OpenModelDriver {
     });
     const model = sessionModel(m);
     let stored: Session | null = null;
-    try { stored = this.readSession(chat); }
+    try { this.takeSteps(chat); stored = this.readSession(chat); }
     catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's earlier session couldn't be read (${errText(e)}): this turn starts afresh.` }); }
     let session: AgentMessage[] | undefined = stored && stored.model === model ? stored.messages : undefined;
     const handover = stored && stored.model !== model ? handoverOf(stored.messages) : "";
@@ -283,13 +360,17 @@ export class OpenModelDriver {
     const flush = () => { if (open) flushTo(open, true); open = null; };
     const calls = new Map<Step, { id: string; at: number }>();
     spec.onWeb = (w: WebUse) => {
+      heard();
       const id = `ow${randomBytes(4).toString("hex")}`;
       emit({ type: "tool_call_started", call: id, tool: "web_search", name: "Searched the web", summary: `${w.searches} search${w.searches === 1 ? "" : "es"}` });
       emit({ type: "tool_call_finished", call: id, status: "ok", summary: `${w.sources.length} page${w.sources.length === 1 ? "" : "s"}`, ...toolBody("", w.sources.map((s) => `${s.title || s.url}\n${s.url}`).join("\n\n")), duration_ms: 0, ...(w.cost !== null ? { cost_usd: w.cost } : {}) });
     };
     // (the web search allowance is the turn's, whatever runs it takes)
     spec.webTurn();
-    let text = handover + (handing?.(prompt) ?? prompt);
+    const mine = handing?.(prompt) ?? prompt;
+    let text = handover + mine;
+    write = this.stepsOfTurn(chat, turnId, model, !!session, t);
+    step({ said: [mine] });
     try {
       for (;;) {
         runs++;
@@ -297,6 +378,7 @@ export class OpenModelDriver {
           maxSteps, maxTokens: 2048, temperature, signal: t.ac.signal, system, specs,
           ...(session ? { session } : {}),
           steer: () => take(),
+          onMessage: (m) => { const x = m as { role?: string; stopReason?: string }; if (x.role !== "system" && x.stopReason !== "error" && x.stopReason !== "aborted") step({ m }); },
           onText: (turn, delta) => { heard(); say(msgId(turn), delta); },
           onRetract: (turn) => { const id = msgId(turn); if (streamed.has(id)) { raw.delete(id); if (open === id) open = null; emit({ type: "message_revised", message: id, revision: 2 }); } },
           onUse: (u) => { sum.add({ model: m.model, from: m.provider === "openrouter" ? "openrouter" : "own", ...u }, u.input_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0)); if (Date.now() - told > USED_MS) used(); },
