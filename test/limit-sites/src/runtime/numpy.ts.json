@@ -284,6 +284,16 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: U64MAX and I64MIN, the uint64 and int64 ranges, past which NumPy discovers a Python int as an object; NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: elementBinary :: if (BINOPS.some((b) => b[1] === op) || /^(f?(max|min)imum|f(max|min)|logical_(and|or))$/.test(op)) return objResult(op, X ?? x, Y ?? y); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: a ufunc of an element of one of Sage's rings: which ufuncs its own operators compute (the text max names np.maximum and np.fmax), and NumPy's own UFuncTypeError for a function a residue has no method for"
+ },
+ "src/runtime/numpy.ts :: elementBinary :: return X?.data.some(isResidue) || Y?.data.some(isResidue) ? unsupportedInput(op) : undefined; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: a ufunc of an element of one of Sage's rings: which ufuncs its own operators compute (the text max names np.maximum and np.fmax), and NumPy's own UFuncTypeError for a function a residue has no method for"
+ },
  "src/runtime/numpy.ts :: ends :: const F32_MAX = 3.4028234663852886e38; #0": {
   "class": "none",
   "owner": "NumPy shim",

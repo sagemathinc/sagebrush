@@ -55,3 +55,16 @@ for x, y in (("[0]", "t"), ("[1, 2]", "[1, inf]"), ("0", "inf"), ("[inf]", "[inf
 show("allclose([1, 2], [1, inf])", lambda: np.allclose([1, 2], [1, inf]))
 show("isclose of uint8, atol=2", lambda: np.isclose(np.array([1], dtype=np.uint8), np.array([2], dtype=np.uint8), atol=2))
 
+print("# an element of a finite field, a Decimal or sqrt(2) in a ufunc: its own arithmetic")
+g, m, w = GF(5)(4), Mod(3, 4), GF(4, "w").gen()
+d, f = Decimal("9007199254740993"), Fraction(int(1), int(3))
+E = {"g": g, "m": m, "w": w, "d": d, "f": f, "s": sqrt(2), "np": np, "one": QQ(1), "half": 1/2, "t": ZZ["t"].gen(), "p": Zp(5)(3), "x": SR.var("x"), "third": RealField(100)(1/3)}
+for r in ("np.add([one], GF(2)(1))", "np.add([1, 2], g)", "np.add(np.array([1, 2]), g)", "np.add(3, g)", "np.add(g, g)", "np.add([1, 2], [g, g])", "np.array([1, 2]) + [g, g]",
+          "[g, g] * np.array([1, 2])", "np.multiply([1, 2], g)", "np.subtract(g, [1, 2])", "np.divide([1, 2], g)", "np.power(g, 2)", "np.maximum([1, 2], g)", "np.add([1, 2], m)",
+          "np.add([1, 2], w)", "np.add([1, 2], t)", "np.add([1, 2], p)", "np.add([1, 2], s)", "np.add([1, 2], x)", "np.multiply([1, 2], third)", "np.add([1, 2], d)",
+          "np.add([one, one], d)", "np.add(half, d)", "np.add([1.5, 2.5], d)", "np.multiply([1, 2], f)", "np.array([1, 2]) + [d, d]", "np.logical_and([1, 0], g)",
+          "np.negative(g)", "np.negative([g, 1])", "np.negative(d)", "np.reciprocal([g])", "np.floor(f)", "np.log(g)", "np.exp(g)", "np.isfinite(g)",
+          "np.where([True, False], g, 1)", "np.where([False], one, d)", "np.where([True, False], [1, 2], [g, 3])"):
+    E["GF"] = GF
+    show(r, lambda: eval(r, E))
+

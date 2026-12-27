@@ -12957,7 +12957,8 @@ newBuiltinModule("_numpy", (m) => {
   const isOperand = (o: any) => o instanceof NDArray || pyScalar(o) !== null || Array.isArray(o) || hasArrayProtocol(o);
   // (a range, bytearray or memoryview as the array NumPy makes of it)
   const bufferArray = (o: any): any => {
-    if (o === null || typeof o !== "object" || Array.isArray(o) || o instanceof NDArray) return o;
+    if (o === null || typeof o !== "object" || o instanceof NDArray) return o;
+    if (Array.isArray(o)) return elementArray(o) ?? o; // (one of objects where it holds a Decimal or an element of GF(5))
     const t = Obj.typeOf(o);
     return t === T.range || t === T.bytearray || t === T.memoryview || o instanceof PyArray ? fromPy(o, null, undefined, true) : o;
   };
@@ -12985,6 +12986,58 @@ newBuiltinModule("_numpy", (m) => {
     // (a Rational that is no operand is an integer past int64)
     if (isRational(o)) return true;
     return Obj.typeOf(o).$mro.some((t: any) => t.$tpName === "decimal.Decimal" || (t.$name === "Fraction" && t.$dict.get("__module__") === "fractions"));
+  };
+  // (a value NumPy makes an object of though it has a float: a Decimal, a Fraction, an element of GF(5) or QQbar, sqrt(2);
+  // or an element of a ring of Sage's that has none. Not a number of Python's, NumPy's or Sage's that has a dtype, nor a
+  // string, a sequence or anything with an array of its own; a Rational is read elsewhere)
+  const isElement = (v: any): boolean => {
+    if (v === null || typeof v !== "object" || v instanceof Obj.FloatBox || v instanceof Obj.PrimBox || v instanceof PyComplex || v.$npscalar !== undefined || anyArray(v) || isRational(v)) return false;
+    const t = Obj.typeOf(v), module = String(t.$dict.get("__module__"));
+    return (Obj.lookupType(t, "__float__") !== undefined || /^_?sage[_.]/.test(module)) && !strLike(v) && !seqLike(v) && !hasArrayProtocol(v);
+  };
+  const holdsElement = (v: any, seen: Set<any> | null = null): boolean => {
+    if (!Array.isArray(v)) return isElement(v);
+    if (seen?.has(v)) return false;
+    for (let i = 0; i < v.length; i++) {
+      const e = v[i];
+      if (e !== null && typeof e === "object" && !(e instanceof Obj.FloatBox) && holdsElement(e, Array.isArray(e) ? (seen ??= new Set()).add(v) : seen)) return true;
+    }
+    return false;
+  };
+  // (its array, or a list's that holds one, where that is one of objects; else undefined)
+  const elementArray = (v: any): ObjArray | undefined => {
+    if (typeof v !== "object" || !holdsElement(v)) return undefined;
+    const a: any = fromPy(v, null, undefined, true);
+    return isO(a) ? a : undefined;
+  };
+  const objItem = (r: ObjArray): any => (r.ndim === 0 ? r.data[r.offset] : r);
+  // (whether its float isn't its value: an element of a ring where n = 0 for an integer n > 0)
+  const isResidue = (v: any): boolean => {
+    const parent = Obj.getattr(v, "parent", NO_ATTR);
+    if (!isElement(v) || parent === NO_ATTR) return false;
+    const n = Obj.getattr(Obj.callObj(parent, []), "characteristic", NO_ATTR);
+    return n !== NO_ATTR && O.truth(Obj.callObj(n, []));
+  };
+  // (a ufunc of such objects: NumPy's object loop, the operators of the objects themselves. A function they have no
+  // method for is computed from their floats, undefined here; of a residue it is refused, as NumPy does)
+  const elementUnary = (op: string, x: any): any => {
+    const a = elementArray(x);
+    if (a === undefined) return undefined;
+    const residue = a.data.some(isResidue);
+    if (!residue && OBJ_UNARY[op] === undefined && !/^(floor|ceil|trunc)$/.test(op)) return undefined;
+    try {
+      return objItem(objUnary(op, a));
+    } catch (e) {
+      // (an operation the element's class doesn't have here: of its float)
+      if (residue || !Obj.isinstance(e, T.TypeError)) throw e;
+      return undefined;
+    }
+  };
+  const elementBinary = (op: string, x: any, y: any): any => {
+    const X = elementArray(x), Y = elementArray(y);
+    if (X === undefined && Y === undefined) return undefined;
+    if (BINOPS.some((b) => b[1] === op) || /^(f?(max|min)imum|f(max|min)|logical_(and|or))$/.test(op)) return objResult(op, X ?? x, Y ?? y);
+    return X?.data.some(isResidue) || Y?.data.some(isResidue) ? unsupportedInput(op) : undefined;
   };
   // A comparison of anything with an array or a NumPy scalar, each operand as the array NumPy makes of it: numbers;
   // strings; objects (and bytes, an array of which this numpy hasn't: objects marked bytes); ints that no double-backed
@@ -13978,6 +14031,8 @@ newBuiltinModule("_numpy", (m) => {
       const r = f64Unary(op, v);
       if (r !== undefined) return O.f64Make(r);
     }
+    const own = operator || (ufunc && typeof x === "object" && overrides(x)) ? undefined : elementUnary(op, x);
+    if (own !== undefined) return own;
     if (ufunc && overrides(x)) return NotImplemented;
     if (Array.isArray(x) || isOtherSeq(x) || sageSeq(x)) {
       x = arithOperand(x);
@@ -14038,6 +14093,10 @@ newBuiltinModule("_numpy", (m) => {
       if ((xa || number(x)) && (ya || number(y))) [x, y] = [readRational(x, !ya), readRational(y, !xa)];
     }
     if (ufunc && (overrides(x) || overrides(y))) return NotImplemented;
+    if (!operator && !OBJ_CMP[op] && op !== "divmod" && target === null && (where === null || where === true)) {
+      const own = elementBinary(op, x, y);
+      if (own !== undefined) return own;
+    }
     // A direct ufunc override sees the original iterators before conversion.
     const x0 = x, y0 = y, read = OBJ_CMP[op] ? asOperand : arithOperand;
     x = read(x);
@@ -14604,6 +14663,8 @@ newBuiltinModule("_numpy", (m) => {
   fn("where3", (c: any, x: any, y: any, ufunc = false) => {
     x = asOperand(x);
     y = asOperand(y);
+    const ex = elementArray(x), ey = elementArray(y);
+    if (ex !== undefined || ey !== undefined) return objWhere(asarray(c), ex ?? x, ey ?? y);
     const rawX = x, rawY = y;
     if (Array.isArray(x)) x = fromPy(x, null, undefined, true);
     if (Array.isArray(y)) y = fromPy(y, null, undefined, true);
