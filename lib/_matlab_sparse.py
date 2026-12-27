@@ -787,6 +787,11 @@ def complex_parts(A, B=None):
         S.pr = S.pr.astype(np.complex128)
     if single:
         S.pr = S.pr.astype(np.complex64)
+        keep = S.pr != 0
+        if not np.all(keep):
+            # (a value below single's range is zero there, and no zero is stored)
+            S = make(S.m, S.n, S.ir[keep], _cols(S)[keep], S.pr[keep])
+            S.pr = S.pr.astype(np.complex64)
     return S
 
 
@@ -1099,6 +1104,8 @@ def _dim_arg(S, args):
         return "all" if _m._text(a).lower() == "all" else None
     if not _is_scalar(a):
         return None
+    if _m._isnumlike(a) and _m._arr(a).dtype.kind == "c":
+        return None  # (refused as for a full matrix)
     d = _m._scalar(a)
     if d != _math.floor(d) or d < 1:
         return None
@@ -1143,6 +1150,35 @@ def sum_(S, d):
     else:
         r = _reduced(S, d, _group_sum(_cols(S) if d == 1 else S.ir, v, S.n if d == 1 else S.m))
     return _cast(r, "single" if class_(S) == "single" else "double")
+
+
+def _single_sums(S, d):
+    """a single S's sums, added in single as sum's page says of the default outtype, in the order of the elements"""
+    v = S.pr
+    if d == "all":
+        g, size = np.zeros(v.size, dtype=_I), 1
+    else:
+        g, size = (_cols(S), S.n) if d == 1 else (S.ir, S.m)
+    if d == 2:
+        v = v[np.argsort(g, kind="stable")]
+    count = np.bincount(g, minlength=size)
+    out = np.zeros(size, dtype=v.dtype)
+    if v.size:
+        at = np.cumsum(count) - count
+        left = np.nonzero(count)[0]
+        with np.errstate(over="ignore", invalid="ignore"):
+            if left.size * 8 < v.size:
+                # (few long sums: each by itself)
+                for j in left.tolist():
+                    out[j] = np.add.accumulate(v[at[j]:at[j] + count[j]])[-1]
+            else:
+                # (many short ones: every sum's next term at once)
+                k = 0
+                while left.size:
+                    out[left] = out[left] + v[at[left] + k]
+                    k += 1
+                    left = left[count[left] > k]
+    return _reduced(S, d, out)
 
 
 def _not_nan(v):
@@ -1238,6 +1274,9 @@ def _reshape_b(nargout, S, *args):
         else:
             raise _err("N-D sparse arrays are not supported.", "MATLAB:reshape:sparseNDmatrix")
     total = S.m * S.n
+    if d.count(None) > 1:
+        raise _err("Only one size input can be [].")
+    d = [x if x is None else _m._int_arg(x, "size") for x in d]
     if None in d:
         known = [x for x in d if x is not None]
         other = int(known[0]) if known else 1
@@ -1254,7 +1293,8 @@ def _sum_b(nargout, x, *args):
             d = "all"
         if d is not None:
             # (along a higher dimension each element alone, a logical one as a double)
-            return _cast(x, "single" if class_(x) == "single" else "double") if d not in (1, 2, "all") else sum_(x, d)
+            return _cast(x, "single" if class_(x) == "single" else "double") if d not in (1, 2, "all") else \
+                _single_sums(x, d) if class_(x) == "single" else sum_(x, d)
     return _SPARSE_OUT_FN["sum"](nargout, x, *args)
 
 
@@ -1291,7 +1331,7 @@ def _mean_b(nargout, x, *args):
 
 def _diag_b(nargout, x, k=0.0):
     if type(x) is Sparse:
-        return diag_(x, _m._scalar(k))
+        return diag_(x, _m._int_arg(k))
     return _SPARSE_OUT_FN["diag"](nargout, x, k)
 
 
@@ -1300,7 +1340,7 @@ def _tri_b(lower):
 
     def g(nargout, x, k=0.0):
         if type(x) is Sparse:
-            return tri(x, int(_m._scalar(k)), lower)
+            return tri(x, _m._int_arg(k), lower)
         return _SPARSE_OUT_FN[name](nargout, x, k)
     return g
 
@@ -1318,10 +1358,10 @@ def _kron_b(nargout, a, b):
 def _repmat_b(nargout, x, *args):
     if type(x) is Sparse:
         if len(args) == 1:
-            d = [int(float(v)) for v in _m._arr(args[0]).reshape(-1)]
+            d = [_m._int_arg(float(v)) for v in _m._arr(args[0]).reshape(-1)]
             d = d * 2 if len(d) == 1 else d
         else:
-            d = [int(_m._scalar(a)) for a in args]
+            d = [_m._int_arg(a) for a in args]
         if len(d) == 2 or all(v == 1 for v in d[2:]):
             return repmat_(x, max(d[0], 0), max(d[1], 0))
     return _SPARSE_OUT_FN["repmat"](nargout, x, *args)
@@ -2307,6 +2347,11 @@ def _condest_b(nargout, A, *args):
     n = d[0]
     if n == 0:
         return [0.0, np.zeros((0, 0))] if nargout > 1 else 0.0
+    k = _m._extreme(_fvals(A).reshape((-1, 1)) if type(A) is Sparse else _m._farr(A))
+    if k:
+        # (values near the ends of the range: the condition number and v are those of A times a power of 2)
+        h = k // 2
+        return _condest_b(nargout, _m.times(_m.times(A, 2.0 ** h), 2.0 ** (k - h)), *args)
     if type(A) is Sparse:
         norm1 = float(np.max(_group_sum(_cols(A), np.abs(_fvals(A)), A.n))) if A.pr.size else 0.0
     else:
@@ -2414,8 +2459,13 @@ def _norm1est(apply, apply_t, n, t):
 
 def _spfun_b(nargout, f, S):
     S = _as_sparse(S)
-    r = _m._call(f, [_m._box(np.array(_fvals(S).reshape((1, -1))))])
+    # (the values in S's own class, as spfun's page has it: a single S gives a single result)
+    single = class_(S) == "single"
+    v = np.array(S.pr.reshape((1, -1)))
+    r = _m._call(f, [_m._canon(v) if single else _m._box(v)])
     vals = _m._arr(r).reshape(-1)
+    if single and vals.dtype.kind in "fc":
+        vals = vals.astype(np.complex64 if vals.dtype.kind == "c" else np.float32)
     if vals.size != S.pr.size:
         raise _err("SPFUN: the function must return as many values as it is given.")
     return make(S.m, S.n, S.ir, _cols(S), vals)
@@ -2439,10 +2489,21 @@ def _diag_numbers(v):
     return [int(float(x)) for x in a]
 
 
+def _truth(v):
+    """numbers as logicals, which NaN and complex ones aren't (logical's page)"""
+    if v.dtype.kind == "c":
+        if np.any(v.imag != 0):
+            raise _err("Conversion to logical from complex is not possible.")
+        v = v.real
+    if v.dtype.kind == "f" and np.any(np.isnan(v)):
+        raise _err("NaN's cannot be converted to logicals.", "MATLAB:nologicalnan")
+    return v != 0
+
+
 def _as_class(v, cls):
     """values v in the class of a sparse matrix"""
     if cls == "logical":
-        return v != 0
+        return _truth(v)
     if cls == "single":
         return v.astype(np.complex64 if v.dtype.kind == "c" else np.float32)
     return v.astype(np.float64) if v.dtype.kind not in "fc" else v
@@ -2578,47 +2639,179 @@ def _sprandn_b(nargout, *args):
     return _sprand("randn", args)
 
 
-def _sprandsym_b(nargout, n, density=None, *rest):
-    if density is None:
-        S = _as_sparse(n)
-        L = tri(S, 0, True)
-        R = make(S.m, S.n, L.ir, _cols(L), _rand_values("randn", L.pr.size))
-    else:
-        # (distinct places on and below the diagonal, until the matrix and its
-        # mirror image have density * n^2 nonzeros)
-        n = int(_m._scalar(n))
-        want = int(round(_density(density) * n * n))
-        keys = np.zeros(0, dtype=_I)
-        count = 0
-        places = n * (n + 1) // 2
-        while count < want:
-            if 2 * keys.size >= places:
-                # (most places taken: the rest from the ones still free, in a
-                # random order, rather than sampling until they turn up)
-                free = np.setdiff1d(_lower_keys(n), keys, assume_unique=True)
-                order = _m._arr(_m._B["randperm"].f(1, float(free.size))).reshape(-1).astype(_I) - 1
-                keys = np.concatenate([keys, free[order]])
-                weight = np.where(keys // n == keys % n, 1, 2)
-                keys = keys[:int(np.searchsorted(np.cumsum(weight), want)) + 1]
-                break
-            k = max(16, want - count)
-            i = _m._arr(_m._B["randi"].f(1, float(n), float(k), 1.0)).reshape(-1).astype(_I) - 1
-            j = _m._arr(_m._B["randi"].f(1, float(n), float(k), 1.0)).reshape(-1).astype(_I) - 1
-            lo, hi = np.minimum(i, j), np.maximum(i, j)
-            new = hi * n + lo  # (row hi, column lo: on or below the diagonal)
-            allk = np.concatenate([keys, new])
-            _, first = np.unique(allk, return_index=True)
-            keys = allk[np.sort(first)]
+def _symmetric_places(n, density):
+    """distinct random places on and below the diagonal, row * n + column in order, until a symmetric n-by-n matrix with
+    them has density * n^2 nonzeros"""
+    want = int(round(density * n * n))
+    keys = np.zeros(0, dtype=_I)
+    count = 0
+    places = n * (n + 1) // 2
+    while count < want:
+        if 2 * keys.size >= places:
+            # (most places taken: the rest from the ones still free, in a
+            # random order, rather than sampling until they turn up)
+            free = np.setdiff1d(_lower_keys(n), keys, assume_unique=True)
+            order = _m._arr(_m._B["randperm"].f(1, float(free.size))).reshape(-1).astype(_I) - 1
+            keys = np.concatenate([keys, free[order]])
             weight = np.where(keys // n == keys % n, 1, 2)
-            total = np.cumsum(weight)
-            if total.size and total[-1] >= want:
-                keys = keys[:int(np.searchsorted(total, want)) + 1]
-            count = int(np.sum(np.where(keys // n == keys % n, 1, 2))) if keys.size else 0
-            if keys.size >= n * (n + 1) // 2:
+            keys = keys[:int(np.searchsorted(np.cumsum(weight), want)) + 1]
+            break
+        k = max(16, want - count)
+        i = _m._arr(_m._B["randi"].f(1, float(n), float(k), 1.0)).reshape(-1).astype(_I) - 1
+        j = _m._arr(_m._B["randi"].f(1, float(n), float(k), 1.0)).reshape(-1).astype(_I) - 1
+        lo, hi = np.minimum(i, j), np.maximum(i, j)
+        new = hi * n + lo  # (row hi, column lo: on or below the diagonal)
+        allk = np.concatenate([keys, new])
+        _, first = np.unique(allk, return_index=True)
+        keys = allk[np.sort(first)]
+        weight = np.where(keys // n == keys % n, 1, 2)
+        total = np.cumsum(weight)
+        if total.size and total[-1] >= want:
+            keys = keys[:int(np.searchsorted(total, want)) + 1]
+        count = int(np.sum(np.where(keys // n == keys % n, 1, 2))) if keys.size else 0
+        if keys.size >= n * (n + 1) // 2:
+            break
+    return np.sort(keys)
+
+
+def _rotated(w, density):
+    """a symmetric matrix with the eigenvalues w and about density * n^2 nonzeros: diag(w) turned in random planes, a
+    rotation of rows and columns p and q at a time (which keeps every eigenvalue), until it is full enough.  As
+    (rows, columns, values)"""
+    n = w.size
+    row = [({i: float(w[i])} if w[i] != 0 else {}) for i in range(n)]
+    count, want = int(np.count_nonzero(w)), int(round(density * n * n))
+    # (equal eigenvalues stay diagonal however they are turned: 4 n log2(n) turns fill any other matrix)
+    turns = 4 * n * (int(_math.log2(n)) + 1) if n > 1 and np.any(w != w[0]) else 0
+    while turns > 0 and count < want:
+        k = min(turns, n)
+        turns -= k
+        P = (_rand_values("rand", k) * n).astype(_I).tolist()
+        Q = (_rand_values("rand", k) * (n - 1)).astype(_I).tolist()
+        for p, q, t in zip(P, Q, (_rand_values("rand", k) * (2 * _math.pi)).tolist()):
+            if count >= want:
                 break
-        keys = np.sort(keys)
-        R = make(n, n, keys // n, keys % n, _rand_values("randn", keys.size) if keys.size else np.zeros(0))
-    return binop("plus", R, transpose(tri(R, -1, True)))
+            q += q >= p
+            c, s, a, b = _math.cos(t), _math.sin(t), row[p], row[q]
+            app, aqq, apq = a.pop(p, 0.0), b.pop(q, 0.0), a.pop(q, 0.0)
+            b.pop(p, None)
+            count -= (app != 0) + (aqq != 0) + 2 * (apq != 0) + 2 * (len(a) + len(b))
+            u, v = {}, {}
+            for j in set(a) | set(b):
+                x, y = a.get(j, 0.0), b.get(j, 0.0)
+                other = row[j]
+                for d, i, z in ((u, p, c * x - s * y), (v, q, s * x + c * y)):
+                    if z != 0:
+                        d[j] = other[i] = z
+                    else:
+                        other.pop(i, None)
+            count += 2 * (len(u) + len(v))
+            for d, i, j, z in ((u, p, p, c * c * app - 2 * c * s * apq + s * s * aqq),
+                               (v, q, q, s * s * app + 2 * c * s * apq + c * c * aqq),
+                               (u, p, q, c * s * (app - aqq) + (c * c - s * s) * apq)):
+                if z != 0:
+                    d[j] = z
+                    count += 1 if i == j else 2
+                    if i != j:
+                        v[p] = z
+            row[p], row[q] = u, v
+    i = np.repeat(np.arange(n, dtype=_I), np.array([len(d) for d in row], dtype=_I))
+    j = np.array([k for d in row for k in d], dtype=_I)
+    return i, j, np.array([z for d in row for z in d.values()], dtype=np.float64)
+
+
+def _outer_sum(n, keys, rc):
+    """a positive definite matrix of condition number about 1/rc (exactly, but for rounding, up to n = 500) with
+    nonzeros at the given places on and below the diagonal, and on it: the sum of the outer products v v' of random
+    vectors v with one or two nonzeros, one for each place, and a multiple of the identity"""
+    k = np.arange(n, dtype=_I)
+    lo, hi = keys % n, keys // n
+    two = lo != hi
+    x, y = _rand_values("randn", keys.size), _rand_values("randn", keys.size)
+    rows = np.concatenate([lo, hi[two], hi[two], lo[two]])
+    cols = np.concatenate([lo, hi[two], lo[two], hi[two]])
+    xy = (x * y)[two]
+    S = make(n, n, rows, cols, np.concatenate([x * x, (y * y)[two], xy, xy]))
+    if n <= 500:
+        w = np.linalg.eigvalsh(_m._mat(full(S)))
+        low, high = float(w[0]), float(w[-1])
+    else:
+        # (the largest eigenvalue by the power method; the smallest is at least 0)
+        ir, jc, pr = S.ir, _cols(S), S.pr
+        z, low, high = np.ones(n) + _rand_values("rand", n), 0.0, 0.0
+        for _ in range(50):
+            t = np.bincount(ir, weights=pr * z[jc], minlength=n)
+            high = float(np.max(np.abs(t)))
+            if high == 0:
+                break
+            z = t / high
+    # ((high + c) / (low + c) = 1 / rc)
+    if rc == 1 or n == 1:
+        return k, k, np.ones(n)
+    if high == low:
+        # (no two eigenvalues to move apart: a diagonal matrix)
+        return k, k, float(rc) ** (k / (n - 1))
+    c = (rc * high - low) / (1 - rc)
+    top = high + c
+    return (np.concatenate([S.ir, k]), np.concatenate([_cols(S), k]),
+            np.concatenate([S.pr / top, np.full(n, c / top)]))
+
+
+def _sprandsym_b(nargout, *args):
+    """sprandsym(S), (S, [], rc, 3), (n, density), (n, density, rc), (n, density, rc, kind) and a class name after
+    them, as its page says. The constructions are Sagebrush's own, from the page's words ("random Jacobi rotations",
+    "a shifted sum of outer products"), so the values are not MATLAB's"""
+    args, kind = list(args), "double"
+    if len(args) > 1 and _m._istext(args[-1]):
+        kind = _m._text(args.pop())
+        if kind not in ("double", "single"):
+            raise _err("sprandsym: the class must be 'double' or 'single'.")
+    if len(args) > 4:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+    if not args:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
+    form = _m._scalar(args[3]) if len(args) == 4 else 0
+    if len(args) == 4 and form not in (1, 2, 3):
+        raise _err("sprandsym: kind must be 1, 2 or 3.")
+    if len(args) == 1 or form == 3:
+        S = _as_sparse(args[0])
+        if S.m != S.n:
+            raise _err("Matrix must be square.")
+        L = tri(S, 0, True)
+        n, keys = S.n, np.sort(L.ir * S.n + _cols(L))
+    else:
+        n = _int(_scalar_arg(args[0], "Size inputs"), "Size inputs")
+        density = _density(args[1])
+        keys = None
+    if len(args) < 3:
+        if keys is None:
+            keys = _symmetric_places(n, density)
+        R = make(n, n, keys // max(n, 1), keys % max(n, 1), _rand_values("randn", keys.size) if keys.size else np.zeros(0))
+        R = binop("plus", R, transpose(tri(R, -1, True)))
+    else:
+        rc = _m._farr(full(args[2]) if type(args[2]) is Sparse else args[2]).reshape(-1)
+        if rc.dtype.kind == "c" or not np.all((rc >= 0) & (rc <= 1)):
+            raise _err("sprandsym: rc must lie between 0 and 1.")
+        if rc.size != 1 and (form in (2, 3) or rc.size != n):
+            raise _err("sprandsym: rc must be a scalar%s." % ("" if form in (2, 3) else " or a vector of n eigenvalues"))
+        if form in (2, 3):
+            i, j, v = _outer_sum(n, keys if form == 3 else _symmetric_places(n, density), float(rc[0])) if n else (np.zeros(0),) * 3
+        else:
+            w = np.array(rc, dtype=np.float64)
+            if rc.size == 1 and n:
+                # (the largest magnitude 1 and the smallest rc; the ones between spread evenly in their exponents,
+                # or, for a singular matrix, evenly)
+                t = np.arange(n) / max(n - 1, 1)
+                w = np.ones(1) if n == 1 else rc[0] ** t if rc[0] > 0 else 1 - t
+                if n > 1:
+                    w[-1] = rc[0]
+                if not form:
+                    w = np.where(_rand_values("rand", n) < 0.5, -w, w)
+            if n:
+                w = w[np.argsort(_rand_values("rand", n), kind="stable")]
+            i, j, v = _rotated(w, density) if n else (np.zeros(0),) * 3
+        R = make(n, n, i, j, v)
+    return _cast(R, kind)
 
 
 def _lower_keys(n):
@@ -2666,9 +2859,7 @@ def _cast_b(nargout, x, *args):
             # (on the stored values: neither matrix expanded)
             v = x.pr
             if cls == "logical":
-                if v.dtype.kind in "fc" and np.any(np.isnan(v)):
-                    raise _err("NaN's cannot be converted to logicals.", "MATLAB:nologicalnan")
-                v = v != 0
+                v = _truth(v)
             else:
                 single = cls == "single"
                 if pc or v.dtype.kind == "c":
@@ -2841,6 +3032,9 @@ def sparse_(nargout, *args):
             raise _err("Index into matrix must be positive.", "MATLAB:sparsfcn:nonPosIndex") if v.size and np.all(v == np.floor(v)) else \
                 _err("Sparse matrix indices must be positive integers.", "MATLAB:sparsfcn:nonIntegerIndex")
     sizes = [v.size for v in (iv, jv, vv)]
+    if sizes[0] == sizes[1] == 1 and sizes[2] > 1:
+        # (sparse's page: a v of several values needs an i or a j of as many)
+        raise _err("Vectors must be the same length.", "MATLAB:samelen")
     if 0 in sizes and max(sizes) <= 1:
         # (a scalar with an empty: no entries; the scalar indices still give the size)
         k = 0
@@ -2900,7 +3094,7 @@ def _size_args(args, name):
         if len(d) == 2:
             return _int(d[0], "Size inputs", True), _int(d[1], "Size inputs", True)
         raise _err("N-dimensional sparse arrays are not supported.")
-    return _int(args[0], "Size inputs", True), _int(args[1], "Size inputs", True)
+    return tuple(_int(_scalar_arg(a, "Size inputs"), "Size inputs", True) for a in args)
 
 
 def _typename(args):
@@ -2930,6 +3124,7 @@ def speye_(nargout, *args):
 
 
 def spalloc_(nargout, m, n, nzmax=None, typename=None):
+    m, n = (_scalar_arg(a, "Sparse matrix sizes") for a in (m, n))
     S = _zeros_of(_int(m), _int(n), "double" if typename is None else _typename([typename])[1])
     if nzmax is not None:
         S.cap = _int(nzmax, "nzmax")

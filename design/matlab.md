@@ -1151,7 +1151,16 @@ The rest:
 - the random sparse matrices' exact places and values: `sprand`'s and
   `sprandn`'s follow MATLAB's documented behaviour, and `sprandsym`'s
   construction is Sagebrush's own (exactly the requested number of
-  nonzeros);
+  nonzeros). With `rc`, a diagonal matrix with the eigenvalues is turned in
+  random planes, the page's "random Jacobi rotations", until it is as full
+  as `density` asks (about); its angles, and how the eigenvalues between 1
+  and `rc` lie (evenly in their logarithms), are Sagebrush's own. With
+  `kind` 2 or 3 the matrix is a sum of outer products, one for each place,
+  shifted so that the condition number is 1/`rc`: exactly up to n = 500,
+  where the page promises it only about;
+- a single sparse matrix' sum is added in single, in the order of the
+  elements, as `sum`'s page says of the default `outtype`: the same number
+  as the full matrix' sum, at times one step from the exact sum's rounding;
 - automatic histogram edges: MATLAB documents what its bins do but not how
   it picks "nice" edges, so Sagebrush's rules are its own (Scott's width
   rounded to Heckbert's nice numbers, 1, 2, 5 or 10 times a power of 10)
@@ -1209,7 +1218,14 @@ The rest:
   largest coefficient, finds none either. That attempt's point, and its
   direction when it is unbounded, must satisfy the rows as given to 1e-12 of
   the size of their terms, after a move into the bounds. A limit on the
-  iterations that the user sets is for both attempts;
+  iterations that the user sets is for both attempts. Where a row's, a
+  column's or the costs' largest coefficient is below 2^-10 or above 2^10,
+  the rows, the columns and the costs are first divided by powers of 2 near
+  the geometric middle of their coefficients, since the tolerances are for
+  coefficients near 1; the answer must satisfy the constraints as given;
+- expm of a matrix of independent blocks is taken block by block. Where a
+  block of very large entries is tied to one of small ones, the small one's
+  result can still lose digits, as its size sets the number of squarings;
 - fminunc's first search starts with a step as long as the gradient. When
   the step it ends with is at least that long, or it finds none, and
   max(1, norm(x)) is shorter, the function is evaluated at that distance

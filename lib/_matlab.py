@@ -10055,6 +10055,10 @@ def expm_(x):
     nrm = float(np.max(np.sum(np.abs(M), axis=0))) if n else 0.0
     d = None
     if nrm > 8:
+        parts = mn._apart(M)
+        if parts:
+            # (independent blocks, each with its own squarings: a large one's would lose a small one's digits)
+            return _unmat(mn._by_parts(M, parts, lambda B: (np.array(_mat(expm_(_unmat(B)))).reshape(B.shape),))[0])
         # (rows and columns of very different sizes: evened out first, or the many squarings that the large entries ask
         # for lose the small ones: Ward, SIAM J. Numer. Anal. 14, 1977)
         B, e = mn._evened(M)

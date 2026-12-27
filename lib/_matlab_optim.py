@@ -825,7 +825,7 @@ def linprog_(nargout, f, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, o
         status, x, y_ineq, y_eq, red, it = 1, None, None, None, None, 0
     else:
         A1, b1 = Ai[rows], bi[rows]
-        status, x, y_rows, y_eq, red, it = _simplex(c, A1, b1, Ae, be, lo, hi, maxit)
+        status, x, y_rows, y_eq, red, it = _balanced_simplex(c, A1, b1, Ae, be, lo, hi, maxit)
         if status == 1:
             # (rows of very different sizes can end phase 1 too early: no feasible point only if there is none with
             # every row divided by a power of 2 near its largest coefficient either)
@@ -910,6 +910,58 @@ def _row_scales(A):
     """for each row a power of 2 near its largest coefficient (1 for a row of zeros)"""
     big = np.max(np.abs(A), axis=1) if A.size else np.zeros(A.shape[0])
     return np.array([_math.ldexp(1.0, _math.frexp(v)[1] - 1) if v > 0 else 1.0 for v in big.tolist()])
+
+
+def _power2(v):
+    """the power of 2 at or below each v > 0; 1 for a 0"""
+    return np.array([_math.ldexp(1.0, _math.frexp(t)[1] - 1) if t > 0 else 1.0 for t in v.tolist()])
+
+
+def _balanced_simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
+    """_simplex, whose tolerances are for coefficients of ordinary size: where a row, a column or the costs are far from
+    1, first with each divided by a power of 2 near the geometric middle of its coefficients, which changes no pivot but
+    for rounding"""
+    A = np.abs(np.vstack([Ai, Ae]))
+    top = np.max(A, axis=1) if A.size else np.zeros(A.shape[0])
+    wide = np.max(A, axis=0) if A.size else np.zeros(c.size)
+    cost = float(np.max(np.abs(c))) if c.size else 0.0
+    far = lambda v: np.any((v > 0) & ((v < 2.0 ** -10) | (v > 2.0 ** 10)))
+    if not (far(top) or far(wide) or far(np.array([cost]))):
+        return _simplex(c, Ai, bi, Ae, be, lo, hi, maxit)
+    rs, cs = np.ones(A.shape[0]), np.ones(c.size)
+
+    def middle(B, axis):
+        # (the geometric middle of the least and the largest nonzero)
+        if not B.size:
+            return np.ones(B.shape[1 - axis])
+        least = np.min(np.where(B > 0, B, np.inf), axis=axis)
+        most = np.max(B, axis=axis)
+        return _power2(np.where(most > 0, np.sqrt(np.where(most > 0, least, 1.0)) * np.sqrt(most), 0.0))
+    for _ in range(3):
+        k = middle(A, 1)
+        A, rs = A / k[:, None], rs * k
+        k = middle(A, 0)
+        A, cs = A / k[None, :], cs * k
+    k = _power2(np.max(A, axis=1)) if A.size else np.ones(A.shape[0])
+    rs = rs * k
+    m = Ai.shape[0]
+    c1 = c / cs
+    cost = float(_power2(np.array([float(np.max(np.abs(c1))) if c.size else 0.0]))[0])
+    got = _simplex(c1 / cost, Ai / cs[None, :] / rs[:m, None], bi / rs[:m], Ae / cs[None, :] / rs[m:, None], be / rs[m:],
+                   lo * cs, hi * cs, maxit)
+    status, x, y, y_eq, red, it = got
+    if status == 0:
+        got = 0, x / cs, y * cost / rs[:m], y_eq * cost / rs[m:], (red[0] * cost * cs, red[1] * cost * cs), it
+    elif status == 2:
+        d = x[1] / cs
+        got = 2, (x[0] / cs, d / (float(np.max(np.abs(d))) or 1.0)), None, None, None, it
+    if status in (0, 2) and _holds(got, Ai, bi, Ae, be, lo, hi):
+        return got
+    if status == 3:
+        return got
+    plain = _simplex(c, Ai, bi, Ae, be, lo, hi, maxit)
+    # (neither satisfies the constraints as they were given, or no feasible point was found: the plain one's answer)
+    return plain if plain[0] != 0 or _holds(plain, Ai, bi, Ae, be, lo, hi) or status == 1 else got
 
 
 def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit):

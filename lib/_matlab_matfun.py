@@ -1297,6 +1297,24 @@ def _index_parts(same):
     return parts
 
 
+def _apart(A):
+    """the index sets of A's independent parts (A is block diagonal in them, up to the order), or None if it is one"""
+    near = [np.nonzero(r)[0].tolist() for r in np.logical_or(A != 0, A.T != 0)]
+    left, parts = set(range(len(near))), []
+    while left:
+        i = min(left)
+        left.discard(i)
+        part, k = [i], 0
+        while k < len(part):
+            for j in near[part[k]]:
+                if j in left:
+                    left.discard(j)
+                    part.append(j)
+            k += 1
+        parts.append(np.array(sorted(part), dtype=np.int64))
+    return parts if len(parts) > 1 else None
+
+
 def _parts_at_cut(A, w):
     """the index sets of A's independent parts (A is block diagonal in them, up to the order), where an eigenvalue w in
     the third quadrant makes the branch cut matter, and None if A is one part or triangular: f is then taken of each
