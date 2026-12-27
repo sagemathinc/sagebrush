@@ -56,15 +56,16 @@ try {
   ok(/isn't on this device yet/.test(await P.ev(`document.body.innerText`)), "a whiteboard never opened: it says so", await P.ev(`document.body?.innerText.slice(0, 200)`));
   // (the page is another build's, of the same length, as while a deploy goes round: it isn't kept as this one's)
   S.other = new Map([["board/index.html", Buffer.from(file("board/index.html").toString().replace(/doctype/i, (w) => (w === "doctype" ? "DOCTYPE" : "doctype")))]]);
+  // (and the board /board/ shows can't be had, here and at the next visit)
+  const EXAMPLE = "board/examples/sagebrush.board.json";
+  S.failing = new Set([EXAMPLE]);
   start();
   await go("", "/board/");
   ok(await keptBy("board/board.js", VERSION), "a whiteboard of another build, online: its script is the same, and kept");
   await sleep(1500);
   ok((await kept("board/")) === "", "…its page isn't this build's, and isn't kept", await kept("board/"));
   S.other = new Map();
-  // (the board /board/ shows can't be had: the page is kept all the same, and with it a person's own boards)
-  const EXAMPLE = "board/examples/sagebrush.board.json";
-  S.failing = new Set([EXAMPLE]);
+  // (the page is kept without it, and so a person's own boards open)
   await go("?new=python", "/board/");
   ok(await seen(`/^\\?doc=local:/.test(location.search) && !!window.sagebrush?.board`) && await keptBy("board/", VERSION), "this build's, opened once at a new board, while the default whiteboard fails: the page is kept…");
   ok((await kept(EXAMPLE)) === "", "…without the default whiteboard");
