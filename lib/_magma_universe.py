@@ -1144,7 +1144,8 @@ def number_places(x, w):
         placed = [number_places(*pair) for pair in zip(x, w)]
         return MTuple(placed) if any(p is not c for p, c in zip(placed, x)) else x
     if isinstance(w, (MSeq, MRange, MSet)):
-        alike = isinstance(x, MSet) and (x.kind == "multi") == (w.kind == "multi") if isinstance(w, MSet) else isinstance(x, (MSeq, MRange))
+        # An indexed set isn't taken into an enumerated one's ring: {@6@} in {{GF(5)|1}} is false, {6} in {{@GF(5)|1@}} true.
+        alike = isinstance(x, MSet) and (x.kind, w.kind) in _MEET if isinstance(w, MSet) else isinstance(x, (MSeq, MRange))
         inner, own = (ring_witness(w), ring_witness(x)) if alike else (None, None)
         if inner is None or not _m._takes_numbers(inner) and not isinstance(own, _smat.Matrix) and not has_residue(own):
             return x
@@ -1168,6 +1169,7 @@ def number_places(x, w):
     return y
 
 
+_MEET = {("set", "set"), ("indexed", "indexed"), ("multi", "multi"), ("set", "indexed")}  # (kinds of x and w)
 _NOT_NUMBERS = (MReal, bool, str, MTuple, MSeq, MRange, MSet)
 
 
@@ -1187,14 +1189,14 @@ def hollow(y):
     """Whether y is or holds an empty collection, as far as its first elements tell."""
     if isinstance(y, MTuple):
         return any(map(hollow, y))
-    return isinstance(y, (MSeq, MSet)) and (not len(y) or hollow(first_witness(y)))
+    return isinstance(y, (MSeq, MSet)) and (not len(y) or hollow(ring_witness(y)))
 
 
 def _unhollowed(y, z):
     """y with its empty collections replaced by those that z, an element of the same universe, has in their places."""
     if isinstance(y, MTuple) and isinstance(z, MTuple) and len(y) == len(z):
         return MTuple([_unhollowed(*pair) for pair in zip(y, z)])
-    return z if hollow(y) and isinstance(z, (MSeq, MRange, MSet)) and len(z) else y
+    return z if hollow(y) and isinstance(z, (MSeq, MRange, MSet)) and len(z) and not (len(y) and hollow(z)) else y
 
 
 def first_witness(s):
