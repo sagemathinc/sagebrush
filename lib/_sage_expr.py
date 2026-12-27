@@ -739,25 +739,48 @@ def _outer_first(e, rules):
     return _one("subs", e._s, *[t for k, v in rules.items() for t in (k._s, _expr(v)._s)]) if rules else e
 
 
-def _inner_first(pairs):
-    """The rules of a substitution without those for an expression that another of them changes: x -> 2 makes x^2 4,
-    and a rule for x^2 has nothing left to replace, in whichever order they are given."""
+def _by_operands(pairs):
+    """Whether the rules of a substitution can act on one another: x -> y makes x^2 the y^2 of another rule, or changes
+    the x^2 of one."""
+    if all(k[:1] == "s" for k in pairs[0::2]):
+        return False
+    rules = list(zip(pairs[0::2], pairs[1::2]))
+    names = {k: set(Expression(k)._names()) for k, _ in rules}
+    made = {k: set(Expression(v)._names()) for k, v in rules}
+    return any(k[:1] != "s" and (made[t] & names[k] or t != k and (t in k or not made[t])) for k, _ in rules for t, _ in rules)
+
+
+def _operands_first(s, pairs):
+    """The substitution of such rules in the expression s, as Sage does it: in the operands first; what they make is
+    looked up in the rules once more where it is a power or a function, a sum or a product only if nothing in it has
+    changed: with x -> y, x^2 becomes y^2 and then what a rule for y^2 says, x + y isn't looked up again.  A rule is
+    used only where its expression is met: 1/x -> 9 beside x -> 0 is no division by zero in x + 1."""
     rules = dict(zip(pairs[0::2], pairs[1::2]))
-    out = []
-    for k, v in zip(pairs[0::2], pairs[1::2]):
-        if k[:1] != "s":
-            # (its operands and theirs, each written in braces)
-            inner, open_ = set(), []
-            for i, c in enumerate(k):
-                if c == "{":
-                    open_.append(i + 1)
-                elif c == "}" and open_:
-                    inner.add(k[open_.pop():i])
-            inner = [t for t in inner if t in rules and t != k]
-            if inner and _one("subs", k, *[u for t in inner for u in (t, rules[t])])._s != k:
-                continue
-        out.extend((k, v))
-    return out
+    keys, done = tuple(rules), {}
+
+    def visit(t):
+        if t in done:
+            return done[t]
+        r = t
+        if any(k in t for k in keys):
+            tag, *args = Expression(t)._op()
+            if tag == "symbol" or not args:
+                r = rules.get(t, t)
+            elif tag == "fun:integrate" and len(args) == 4:
+                # (its variable is bound)
+                r = rules[t] if t in rules else _one("subs", t, *pairs)._s
+            else:
+                new = [visit(a) for a in args]
+                if new == args:
+                    r = rules.get(t, t)
+                else:
+                    r = _one("subs", t, *[u for a, b in zip(args, new) for u in (a, b)])._s
+                    if tag not in ("add", "mul") and Expression(r)._op()[0] == tag:
+                        r = rules.get(r, r)
+        done[t] = r
+        return r
+
+    return Expression(visit(s))
 
 
 def _whole_keys(e, pairs):
@@ -1929,12 +1952,14 @@ class Expression:
                     z = _call("is_zero", _assume_rewrite(a - b).expand()._s)[0] == "1"
                 if not z:
                     z = _zero_at_exact_floats(a - b) or _zero_over_logs(a - b)
+                if not z and ("_part1{" in self._s or "F9:conjugate" in self._s):
+                    z = _equal_by_parts(a - b)
                 return z if kind == "==" else not z
             if (a - b).variables():
                 if kind in ("<=", ">=") and (a - b).is_zero():
                     # (equal sides: x^0.5 <= sqrt(x))
                     return True
-                if "F3:abs" in a._s or "F3:abs" in b._s:
+                if "F3:abs" in self._s or "_part1{" in self._s:
                     # (abs(x) >= 0 for every number x, by the form of the difference)
                     d, strict = _positive_form(kind, a, b)
                     d = _exact_values(d)
@@ -2315,6 +2340,13 @@ class Expression:
             q = _log_form(self, hashing=True)
             if isinstance(q, tuple):
                 return isinstance(q[1], (int, _Fraction)) and _Fraction(q[1]).denominator == 1
+            # ((log(4)/log(2))^2: a value beside an integer, and proved equal to it)
+            b = _ball(self, 128)
+            if b not in (None, "base"):
+                (m, t), _ = b[0]
+                near = round(_Fraction(m) * _Fraction(2) ** t) if abs(t) < 1000 else 0
+                if near and bool(self == near):
+                    return True
         if op[0] == "pow":
             k = _py_number(op[2])
             return isinstance(k, int) and k >= 0 and Expression(op[1]).is_integer()
@@ -2429,6 +2461,8 @@ class Expression:
 
             sage: (x^2).subs({x: 2, x^2: 9}), sin(x).subs({sin(x): 5, x: 0}), (x^2).subs({x^2: 9})
             (4, 0, 9)
+            sage: (x^2).subs({x: pi, x^2: 5, pi^2: 7}), (x + 1).subs({x: 0, 1/x: 2})
+            (7, 1)
 
         One name takes one value; the same value twice is accepted::
 
@@ -2487,8 +2521,6 @@ class Expression:
         # its own, and only a value proved nonzero: the inverse isn't built
         # otherwise, so y.subs({x^2: 1e308}) and a huge replacement stay as
         # cheap as before, and an exact zero isn't inverted)
-        if len(pairs) > 2 and any(k[:1] != "s" for k in pairs[0::2]):
-            pairs = _inner_first(pairs)
         keys = set(pairs[0::2])
         extra = []
         for i in range(0, len(pairs), 2):
@@ -2516,13 +2548,21 @@ class Expression:
                 extra.extend((rk._s, _one("pow", pairs[i + 1], _to_s(-1))._s))
         if isinstance(self._s, _AlgebraicWire) or any(isinstance(k, _AlgebraicWire) for k in pairs[::2]):
             pairs = _atoms()._atom_substitutions(self._s, pairs)
-        result = _one("subs", self._s, *(pairs + extra))
+            result = _one("subs", self._s, *(pairs + extra))
+        elif _by_operands(pairs):
+            result = _operands_first(self._s, pairs + extra)
+        else:
+            result = _one("subs", self._s, *(pairs + extra))
         if self._keeps_operand and result._s == self._s:
             return self
         if isinstance(result._s, _AlgebraicWire):
             result = Expression(_atoms()._signs_out(result._s))
         if "sage:" in result._s:
             result = _reduce_calls(result, "sage:", _BUILTIN_CALLS)
+        for name, part in _PART_CALLS.items():
+            # (real_part(x) at x = 1 + I is 1)
+            if name in result._s and result._s != self._s:
+                result = _reduce_calls(result, name, {"fun:" + name.split(":")[1]: part})
         if "F4:@max" in result._s:
             result = _reduce_calls(result, "F4:@max", {"fun:max": _symbolic_max})
         return result
@@ -3598,7 +3638,7 @@ class Expression:
             sage: ((x + 1)/(x - 1)).denominator(), SR(I/2).denominator()
             (x - 1, 2)
         """
-        return self.numerator_denominator(normalize)[1]
+        return self._quotient(normalize, False)[1]
 
     def numerator_denominator(self, normalize=True):
         """(numerator, denominator).
@@ -3611,10 +3651,13 @@ class Expression:
             y
             ((x + y, x*y), (3*x + 2, 6))
         """
+        return self._quotient(normalize)
+
+    def _quotient(self, normalize, top=True):
+        # (with top=False the numerator is None where the denominator doesn't need it)
         if not normalize or not self._names() and self.is_numeric() and self._s[:1] not in "nz" or self.is_relational():
             return _one("numerator", self._s), _one("denominator", self._s)
-        n, d = _fraction_parts(self)
-        return n, d
+        return _fraction_parts(self, top)
 
     def degree(self, x):
         """The degree in x.
@@ -3667,8 +3710,8 @@ class Expression:
             sage: f = 3*x^2 + 2*x + 1
             sage: f.coefficient(x, 2), f.coefficient(x), f.coeff(x, 0)  # sagebrush only
             (3, 2, 1)
-            sage: (x*sin(x) + 3*x).coefficient(x), (1/x + x).coefficient(x, -1)
-            (sin(x) + 3, 1)
+            sage: (x*sin(x) + 3*x).coefficient(x), (1/x + x).coefficient(x, -1), (3*sin(x)^2).coefficient(sin(x)^2)
+            (sin(x) + 3, 1, 3)
         """
         terms = self._algebraic_terms(x)
         if terms is not None:
@@ -3682,6 +3725,8 @@ class Expression:
             except ValueError:
                 pass   # (no polynomial in x: x*sin(x), 1/x)
         x = Expression(_sym_s(x)) if isinstance(x, str) else _expr(x)
+        if not x.is_symbol() and k._s != "n1/1;":
+            raise TypeError("the coefficient of %s: the power is part of the expression, write coefficient((%s)^%s)" % (x, x, k))
         return _cofactor(self.expand(), x, k)
 
     coeff = coefficient
@@ -3807,6 +3852,14 @@ class Expression:
                     t = t.conjugate()
                     out = t if out is None else out + t if self._op()[0] == "add" else out * t
                 return out
+            op = self._op()
+            if op[0] == "fun:conjugate":
+                return Expression(op[1])
+            if op[0] == "pow" and (op[1] == "ce" or _re.match(r"n-?\d+/1;$", op[2])):
+                return Expression(op[1]).conjugate() ** Expression(op[2]).conjugate()
+            if len(op) == 2 and op[0] in ("fun:sin", "fun:cos", "fun:tan", "fun:sinh", "fun:cosh", "fun:tanh", "fun:gamma"):
+                # (real at the real numbers, and no cuts)
+                return _one("fun", op[0][4:], Expression(op[1]).conjugate()._s)
             return _one("fun", "conjugate", self._s)
         r = self.real() - Expression(_call("const", "I")[0]) * self.imag()
         if getattr(self, "_gaussian", False) and r._s.startswith(("n", "z")):
@@ -3879,6 +3932,9 @@ def _cofactor(e, x, k):
     function, as sin(x) in x*sin(x)."""
     zero, out = _expr(0), _expr(0)
     want = [t._s for t in x.operands()] if x._s[:1] == "M" and k._s == "n1/1;" else None
+    if want is not None and any(t[:1] in "nz" for t in want):
+        # (2*x in 2*x*y: 0, as Sage; the number isn't a factor by itself)
+        return next((_expr(1) for t in (e.operands() if e._s[:1] == "A" else [e]) if t._s == x._s), zero)
     for t in e.operands() if e._s[:1] == "A" else [e]:
         fs = t.operands() if t._s[:1] == "M" else [t]
         if want is not None:
@@ -3908,10 +3964,135 @@ def _product_of(fs):
     return out
 
 
-def _fraction_parts(e):
+# (a prime p below 2^26: the products of two numbers below it are exact in doubles too)
+_IMAGE_PRIME = 67108859
+
+
+class _Images:
+    """Which polynomials may have a factor in common: their images modulo p, with a random number for each variable but
+    one, tell that most have none, which their greatest common divisor takes long to tell.  Everything that isn't a
+    sum, a product, a power or a rational number counts as a variable of its own, sin(x), x^y, sqrt(2) and I too."""
+
+    def __init__(self):
+        import random
+        self._random, self._at, self._made = random.Random(1), {}, {}
+
+    def kernels(self, s):
+        """The variables of the polynomial s."""
+        key = "", s
+        if key not in self._made:
+            op = _call("operator", s)
+            if s[:1] == "n":
+                r = frozenset()
+            elif s[:1] == "z":
+                r = frozenset(("I",))
+            elif op[0] in ("add", "mul"):
+                r = frozenset().union(*[self.kernels(t) for t in op[1:]])
+            elif op[0] == "pow" and _re.match(r"n\d+/1;$", op[2]):
+                r = self.kernels(op[1])
+            else:
+                r = frozenset((s,))
+            self._made[key] = r
+        return self._made[key]
+
+    def _value(self, v, k):
+        if v == k:
+            return [0, 1]
+        if k not in self._at:
+            self._at[k] = self._random.randrange(1, _IMAGE_PRIME)
+        return [self._at[k]]
+
+    def of(self, s, v):
+        """The image of s as the list of its coefficients in v."""
+        key = v, s
+        if key not in self._made:
+            P, op = _IMAGE_PRIME, _call("operator", s)
+            if s[:1] in "nz":
+                qs = [_Fraction(q) for q in _re.findall(r"-?\d+/\d+", s)]
+                r = [q.numerator * pow(q.denominator, -1, P) % P for q in qs]
+                r = r[:1] if s[:1] == "n" else self.plus(r[:1], self.times(r[1:], self._value(v, "I")))
+            elif op[0] == "add":
+                r = []
+                for t in op[1:]:
+                    r = self.plus(r, self.of(t, v))
+            elif op[0] == "mul":
+                r = [1]
+                for t in op[1:]:
+                    r = self.times(r, self.of(t, v))
+            elif op[0] == "pow" and _re.match(r"n\d+/1;$", op[2]):
+                r = self.power(self.of(op[1], v), int(_py_number(op[2])))
+            else:
+                r = self._value(v, s)
+            self._made[key] = r
+        return self._made[key]
+
+    def plus(self, a, b):
+        if len(a) < len(b):
+            a, b = b, a
+        r = [(x + y) % _IMAGE_PRIME for x, y in zip(a, b)] + a[len(b):]
+        while r and not r[-1]:
+            r.pop()
+        return r
+
+    def times(self, a, b):
+        if not a or not b:
+            return []
+        if len(a) + len(b) > 5000:
+            raise OverflowError
+        r = [0] * (len(a) + len(b) - 1)
+        for i, x in enumerate(a):
+            if x:
+                for j, y in enumerate(b):
+                    r[i + j] = (r[i + j] + x * y) % _IMAGE_PRIME
+        while r and not r[-1]:
+            r.pop()
+        return r
+
+    def power(self, a, k):
+        if len(a) == 1:
+            return [pow(a[0], k, _IMAGE_PRIME)]
+        if k * len(a) > 5000:
+            raise OverflowError
+        r = [1]
+        for _ in range(k):
+            r = self.times(r, a)
+        return r
+
+    def share(self, f, image):
+        """Whether f and the polynomial whose image in v is image(v) may have a common factor."""
+        P = _IMAGE_PRIME
+        try:
+            for v in sorted(self.kernels(f)):
+                a, b = self.of(f, v), image(v)
+                while b:
+                    # (a mod b)
+                    a, c = list(a), pow(b[-1], -1, P)
+                    while len(a) >= len(b):
+                        q, k = a[-1] * c % P, len(a) - len(b)
+                        if q:
+                            for i, y in enumerate(b):
+                                a[k + i] = (a[k + i] - q * y) % P
+                        a.pop()
+                    while a and not a[-1]:
+                        a.pop()
+                    a, b = b, a
+                if len(a) > 1:
+                    return True
+        except (OverflowError, ValueError):
+            return True
+        return False
+
+
+# (terms of a numerator that are multiplied out, and characters of a polynomial that a common factor is looked for in)
+_MAX_NUMERATOR, _MAX_COMMON = 30000, 60000
+
+
+def _fraction_parts(e, top=True):
     """(n, d) with e = n/d: the terms of a sum over one denominator, and no fractions among the coefficients of n and
-    d, factor by factor; what isn't a sum, a product or an integer power counts as one symbol."""
+    d, factor by factor; what isn't a sum, a product or an integer power counts as one symbol, I too.  With top=False,
+    n is None where d is known without it."""
     one = _expr(1)
+    images = _Images()
 
     def product(fs):
         out = one
@@ -3945,27 +4126,110 @@ def _fraction_parts(e):
                 fs[f._s] = fs.get(f._s, 0) + k
         return c, fs
 
-    def one_fraction(both):
-        # the sum of the fractions n/d over one denominator, in lowest terms: what n has in common with the
-        # denominator is looked for in one factor at a time (simplify_rational of all of it takes seconds for 20)
-        known = [(n,) + factors(d) for n, d in both]
-        c = _m.lcm(*[t[1] for t in known])
-        top = {}
-        for _, _, fs in known:
-            for f, k in fs.items():
-                top[f] = max(k, top.get(f, 0))
-        whole = _expr(0)
-        for n, own, fs in known:
-            n = (n * _expr(c // own)).expand()
-            for f, k in top.items():
-                # (one after the other: expand() of a product of 20 sums takes seconds)
-                if k > fs.get(f, 0):
-                    n = (n * (Expression(f) ** (k - fs.get(f, 0))).expand()).expand()
-            whole = whole + n
-        return lowest(whole, c, top)
+    def joined(parts, times, plus):
+        # the sum of the fractions (n, {f: k}), two at a time: n over the product of the f^k
+        while len(parts) > 1:
+            two = zip(parts[0::2], parts[1::2])
+            rest = parts[len(parts) - 1:] if len(parts) % 2 else []
+            parts = []
+            for (n, a), (m, b) in two:
+                fs = dict(a)
+                for f, k in b.items():
+                    fs[f] = max(k, fs.get(f, 0))
+                n, m = (times(t, [(f, k - own.get(f, 0)) for f, k in fs.items() if k > own.get(f, 0)]) for t, own in ((n, a), (m, b)))
+                parts.append((plus(n, m), fs))
+            parts += rest
+        return parts[0]
 
-    def lowest(n, c, fs):
-        # n over c times the product of the f^k, without what a factor of n and an f have in common
+    def size(e):
+        return len(e.operands()) if e._s[:1] == "A" else 1
+
+    def multiplied(n, fs):
+        out = one
+        for f, k in fs:
+            f = Expression(f)
+            f, terms = f ** k, _m.comb(k + size(f) - 1, k)
+            out = out * f if size(out) * terms > _MAX_NUMERATOR else (out * f.expand()).expand()
+        return n * out if size(n) * size(out) > _MAX_NUMERATOR else (n * out).expand()
+
+    def one_fraction(both, top):
+        # the sum of the fractions n/d over one denominator, in lowest terms: what n has in common with the
+        # denominator is looked for in one factor at a time, and only in those that may have something
+        # (x + 1.0 is x + 1 where that is a denominator too)
+        written = {_whole_floats(Expression(f))._s: f for _, d in both for f in factors(d)[1] if not _FLOAT_TOKEN.search(f)}
+        known = []
+        for n, d in both:
+            c, fs = factors(d)
+            out = {}
+            for f, k in fs.items():
+                f = written.get(_whole_floats(Expression(f))._s, f) if _FLOAT_TOKEN.search(f) else f
+                out[f] = out.get(f, 0) + k
+            known.append((n, c, out))
+        c = _m.lcm(*[t[1] for t in known])
+        whole = {}
+
+        def image(v):
+            if v not in whole:
+                def times(n, fs):
+                    for f, k in fs:
+                        n = images.times(n, images.power(images.of(f, v), k))
+                    return n
+                parts = [(images.times(images.of(n._s, v), [c // own % _IMAGE_PRIME]), fs) for n, own, fs in known]
+                whole[v] = joined(parts, times, images.plus)[0]
+            return whole[v]
+
+        fs = {}
+        for _, _, own in known:
+            for f, k in own.items():
+                fs[f] = max(k, fs.get(f, 0))
+        alone = {f for f in fs if not images.share(f, image)}
+        if c == 1 and not top and len(alone) == len(fs):
+            return None, denominator([], c, fs)
+        n, _ = joined([((n * _expr(c // own)).expand(), fs) for n, own, fs in known], multiplied, lambda a, b: a + b)
+        return lowest(n, c, fs, alone)
+
+    def denominator(out, c, fs):
+        # (the number last: 30*(x + 1) alone would become 30*x + 30)
+        return product(out + [Expression(f) ** k for f, k in ordered(fs)] + [_expr(c)])
+
+    def ordered(fs):
+        return sorted(fs.items(), key=lambda t: len(t[0]))
+
+    def over_symbols(s, table):
+        # the polynomial s with a symbol for each of its variables
+        op = _call("operator", s)
+        if s[:1] == "n":
+            return Expression(s)
+        if s[:1] == "z":
+            re, im = (Expression("n%s;" % q) for q in s[1:].split(";")[:2])
+            return re + im * table.setdefault("z0/1;1/1;", Expression(_sym_s("_i")))
+        if op[0] in ("add", "mul"):
+            out = _expr(op[0] == "mul")
+            for t in op[1:]:
+                t = over_symbols(t, table)
+                out = out + t if op[0] == "add" else out * t
+            return out
+        if op[0] == "pow" and _re.match(r"n\d+/1;$", op[2]):
+            return over_symbols(op[1], table) ** Expression(op[2])
+        return table.setdefault(s, Expression(_sym_s("_t%d" % len(table))))
+
+    def cancelled(t, f):
+        # (p, q) with t/f = p/q in lowest terms, or None if nothing cancels
+        table = {}
+        a, b = over_symbols(t._s, table), over_symbols(f._s, table)
+        r = (a / b).simplify_rational()
+        if r._op()[0] == "add":
+            r = _one("numerator", r._s) / _one("denominator", r._s)
+        p, q = parts(r, False)
+        if q._s == b._s:
+            return None
+        back = [u for s, w in table.items() for u in (w._s, s)]
+        p, q = (_one("subs", w._s, *back) if back else w for w in (p, q))
+        return p, q
+
+    def lowest(n, c, fs, alone=()):
+        # n over c times the product of the f^k, without what a factor of n and an f have in common; alone are the f
+        # that have nothing in common with n
         if n._s == _expr(0)._s:
             return n, one
         if c < 0:
@@ -3974,32 +4238,33 @@ def _fraction_parts(e):
         for t in n.operands() if n._s[:1] == "M" else [n]:
             op = t._op()
             above.append([Expression(op[1]), int(_py_number(op[2]))] if op[0] == "pow" and _re.match(r"n\d+/1;$", op[2]) else [t, 1])
-        below = [[Expression(f), k] for f, k in sorted(fs.items(), key=lambda t: -len(t[0]))]
-        rational = not any(f._op()[0] == "pow" for f, _ in below)
+        below = [[Expression(f), k] for f, k in reversed(ordered(fs))]
         out = []
         while below:
             f, k = below.pop()
-            for t in above if rational and f._names() else ():
-                while k and t[1] and t[0]._names():
-                    r = (t[0] / f).simplify_rational()
-                    if r._op()[0] == "add":
-                        r = _one("numerator", r._s) / _one("denominator", r._s)
-                    p, q = parts(r, False)
-                    if q._s == f._s:
+            for t in above if f._names() and f._s not in alone else ():
+                while k and t[1] and t[0]._names() and len(t[0]._s) < _MAX_COMMON:
+                    if t[0]._s == f._s or _FLOAT_TOKEN.search(t[0]._s + f._s) and _whole_floats(t[0])._s == _whole_floats(f)._s:
+                        m = min(k, t[1])
+                        t[1], k = t[1] - m, k - m
                         break
-                    t[1], k = t[1] - 1, k - 1
+                    r = cancelled(t[0], f) if images.share(f._s, lambda v: images.of(t[0]._s, v)) else None
+                    if r is None:
+                        break
+                    p, q = r
+                    m = min(k, t[1]) if q._s == one._s else 1
+                    t[1], k = t[1] - m, k - m
                     if t[1]:
-                        above.append([p, 1])
+                        above.append([p, m])
                     else:
-                        t[:] = p, 1
+                        t[:] = p, m
                     if q._s != one._s:
                         below.append([q, 1])
             if k:
                 out.append(f ** k)
-        # (the number last: 30*(x + 1) alone would become 30*x + 30)
-        return ratio(product([t ** k for t, k in above if k]), product(out + [_expr(c)]))
+        return ratio(product([t ** k for t, k in above if k]), denominator(out, c, {}))
 
-    def parts(e, cancel=True):
+    def parts(e, cancel=True, top=True):
         s = e._s
         if s[:1] in "nz":
             m = _m.lcm(*[int(q) for q in _re.findall(r"/(\d+);", s)])
@@ -4021,7 +4286,7 @@ def _fraction_parts(e):
             return e, one
         both = [parts(t) for t in e.operands()]
         if any(d._names() or _py_number(d._s) is None for _, d in both):
-            return one_fraction(both)
+            return one_fraction(both, top)
         m = _m.lcm(*[int(_py_number(d._s)) for _, d in both])
         if m == 1 and all(n._s == t._s for (n, _), t in zip(both, e.operands())):
             return e, one
@@ -4032,7 +4297,7 @@ def _fraction_parts(e):
 
     if not _re.search(r"n-|z|/(?!1;)", e._s):
         return e, one  # (no fraction in it, and nothing to a negative power)
-    return parts(e)
+    return parts(e, True, top)
 
 
 def _leading(e):
@@ -4053,6 +4318,57 @@ def _known_sign(b):
     if _is_nonneg(-b) or bool(b <= 0):
         return "-"
     return "*" if _is_real(b) else "?"
+
+
+def _exact_part(e, k):
+    """The real (k = 0) or the imaginary part (k = 1) of e, but real_part(c) for an exact constant c whose part is known
+    as a double only: gamma(I + 1) in a sum with variables."""
+    if e._names():
+        return _real_imag(e, k)
+    if e._s in ("c+", "c-"):
+        return _expr(0) if k else e
+    r = _real_imag(e, k)
+    if r.is_numeric() and _has_float(r) and not _has_float(e):
+        numbers = [t for t in e.operands() if t._s[:1] == "n"] if e._s[:1] == "M" else []
+        if numbers:
+            return numbers[0] * _exact_part(e / numbers[0], k)
+        return _one("fun", ("real_part", "imag_part")[k], e._s)
+    return r
+
+
+def _written_conjugate(e):
+    """The conjugate of e, that of a constant written out where its functions allow it."""
+    if not e._names() and not e.is_numeric():
+        from _sage_sumrange import _mirrored
+        r = _mirrored(e)
+        if r is not None:
+            return r
+    return e.conjugate()
+
+
+_PART_CALLS = {"F9:real_part": lambda a: _exact_part(a[0], 0), "F9:imag_part": lambda a: _exact_part(a[0], 1),
+               "F9:conjugate": lambda a: _written_conjugate(a[0])}
+
+
+def _equal_by_parts(d):
+    """Whether d is 0 since u = real_part(u) + I*imag_part(u) and conjugate(u) = real_part(u) - I*imag_part(u)."""
+    unit = Expression("z0/1;1/1;")
+    parts = {}
+    for f in ("fun:real_part", "fun:imag_part", "fun:conjugate"):
+        for t in _subexpressions(d, f):
+            u = Expression(t._op()[1])
+            if not u.is_symbol():
+                return False
+            re, im = (_one("fun", f, u._s) for f in ("real_part", "imag_part"))
+            parts[u] = re + unit * im
+            parts[t] = re - unit * im if f == "fun:conjugate" else t
+    for t in _subexpressions(d, "pow") if parts else ():
+        op = t._op()
+        k, u = _py_number(op[2]), Expression(op[1])._op()
+        if u[0] == "fun:abs" and Expression(u[1]) in parts and isinstance(k, int) and k > 0 and k % 2 == 0:
+            re, im = (_one("fun", f, u[1]) for f in ("real_part", "imag_part"))
+            parts[t] = (re ** 2 + im ** 2) ** (k // 2)
+    return bool(parts) and _call("is_zero", _outer_first(d, parts).expand()._s)[0] == "1"
 
 
 def _real_imag(e, k):
@@ -4248,16 +4564,30 @@ def _latex_parts(t):
         t = t[:m.start()] + signs[m[1]] % t[i:i + e.start()] + t[i + e.end() + 1:]
 
 
+def _even_part(t, w, u, odd):
+    """The power t of w = abs(u) with u in place of w in its even part, an odd power only if odd is true."""
+    op = t._op()
+    k = _py_number(op[2]) if op[0] == "pow" and op[1] == w._s else None
+    if not isinstance(k, int) or abs(k) < 2 or k % 2 and not odd:
+        return t
+    one = k % 2 if k > 0 else -(k % 2)
+    return u ** (k - one) * w ** one
+
+
 def _diff_real(r, name):
     """The derivative of r in the variable name, where abs(u) has the derivative u*u'/abs(u) and conjugate(u) is u for
     each u that is known to be real."""
     rules, back, inner = {}, {}, []
     for t in [t for f in ("fun:abs", "fun:conjugate") for t in _subexpressions(r, f)]:
         u = Expression(t._op()[1])
-        if name not in u._names() or not (_is_real(u) or u.is_symbol() and _assumed_real(str(u))):
+        if name not in u._names():
+            continue
+        if not (_is_real(u) or u.is_symbol() and _assumed_real(str(u))):
+            if t._op()[0] == "fun:conjugate" and "conjugate" not in u.conjugate()._s:
+                r = _outer_first(r, {t: u.conjugate()})   # (x - I for x + I, with a real x)
             continue
         if t._op()[0] == "fun:conjugate":
-            r = r.subs({t: u})
+            r = _outer_first(r, {t: u})
         elif not any(t._s in o._s for o in rules):   # (inside another one: its turn comes with that one's u)
             w = "_abs%d" % len(rules)
             while w in r._s:
@@ -4270,12 +4600,20 @@ def _diff_real(r, name):
     for w, u in inner:
         out = out + _one("diff", r._s, str(w), "1") * u * _diff_real(u, name) / w
     for w, u in inner:
+        # (abs(u)^2 is u^2; an odd power stays, x/abs(x)^3, unless it stands beside a power of u: x^2/abs(x)^3)
+        for t in _subexpressions(out, "mul"):
+            fs = t.operands()
+            if any(f._op()[0] == "pow" and f._op()[1] == u._s for f in fs):
+                new = _product_of([_even_part(f, w, u, True) for f in fs])
+                out = _outer_first(out, {t: new}) if new._s != t._s else out
         for t in _subexpressions(out, "pow"):
-            k = _py_number(t._op()[2])
-            if t._op()[1] == w._s and isinstance(k, int) and abs(k) > 1:
-                odd = k % 2 if k > 0 else -(k % 2)
-                out = out.subs({t: u ** (k - odd) * w ** odd})
-    return out.subs(back) if back else out
+            out = _outer_first(out, {t: _even_part(t, w, u, False)})
+    out = _outer_first(out, back) if back else out
+    for t in list(_subexpressions(out, "fun:conjugate")) if "9:conjugate" in out._s else ():
+        u = Expression(t._op()[1]).conjugate()
+        if "conjugate" not in u._s:
+            out = _outer_first(out, {t: u})   # (abs(x + I)'s derivative has conjugate(x + I))
+    return out
 
 
 def _limit_of(f, v, a, d):
@@ -5809,9 +6147,15 @@ def _var_boxes():
 
 
 def _interval(e, boxes, depth=0):
-    """e's interval over the boxes, or None."""
+    """e's interval over the boxes, or None.  boxes[""] are the variables that nothing is assumed of: x^2 >= 0 counts
+    them as real, as Sage does, but no bound of a function or of a reciprocal is taken from them."""
     if depth > 64:
         return None
+
+    def known(t):
+        free = boxes.get("")
+        return not free or not free.intersection(t._names())
+
     op = e._op()
     k = op[0]
     if k == "rational":
@@ -5841,6 +6185,8 @@ def _interval(e, boxes, depth=0):
             if i is None or n > 0:
                 return None if i is None else _iv_pow(i, n)
             # (where 1/b^k has a value; an even power of a real number is positive on both sides of 0)
+            if not known(b):
+                return None
             w = _iv_reciprocal(_iv_pow(i, -n))
             return w if w is not None or n % 2 else (0, True, _INF, True)
         if isinstance(n, (int, _Fraction)):
@@ -5853,9 +6199,10 @@ def _interval(e, boxes, depth=0):
         i = _interval(Expression(op[1]), boxes, depth + 1)
         return None if i is None else (0, True, _INF, True)
     if k in ("fun:abs", "fun:log", "fun:sin", "fun:cos", "fun:cosh", "fun:tanh") and len(op) == 2:
-        i = _interval(Expression(op[1]), boxes, depth + 1)
+        u = Expression(op[1])
+        i = _interval(u, boxes, depth + 1) if known(u) else None
         if i is None:
-            return None
+            return (0, False, _INF, True) if k == "fun:abs" else None
         if k == "fun:log":
             # (real for a positive number only, and above or below 0 as that is above or below 1)
             if i[0] >= 1:
@@ -5896,9 +6243,14 @@ def _implied_bounds(kind, d):
         return None
     boxes = _var_boxes()
     # (while assumptions are active every variable is real, as Maxima's
-    # domain is: assume(x > y) gives x^2 >= 0)
+    # domain is: assume(x > y) gives x^2 >= 0; but not one that is assumed
+    # to be imaginary or complex: cos(2*I) is above 1)
+    boxes[""] = set()
     for n_ in d._names():
-        boxes.setdefault(n_, (-_INF, True, _INF, True))
+        if n_ not in boxes and not _features(n_) & {"imaginary", "complex"}:
+            boxes[n_] = (-_INF, True, _INF, True)
+            if not _assumed_real(n_):
+                boxes[""].add(n_)
     # the expression as it is first: sound on its tree, and it decides
     # (x + 1)^N > 0 without building the expansion; expanded only when that
     # is undecided (x - x, a fact's multiple)
@@ -6700,7 +7052,7 @@ def _is_real(e, sage=False):
         return (_is_real(b, sage) and _is_integer_expr(x)) or (_is_real(x, sage) and _is_positive(b, sage)) or _even_root_real(b, x, sage)
     if t.startswith("fun:"):
         f, args = t[4:], e.operands()
-        if f == "abs":
+        if f in ("abs", "real_part", "imag_part"):
             return True
         if f in _REAL_AT_REAL:
             return all(_is_real(a, sage) for a in args)
@@ -8982,7 +9334,7 @@ def _sum_closed(f, v, a, b):
                 if side is None:
                     size = abs(complex(q.n()))
                     if abs(size - 1) < 1e-9:
-                        raise NotImplementedError("the ratio %s of the terms is too close to 1 in size to tell whether the sum converges" % q)
+                        return None   # (too close to 1 to tell: the sum stays as it is)
                     side = 1 if size > 1 else -1
                 if side >= 0:
                     raise ValueError("Sum is divergent.")
@@ -9122,7 +9474,7 @@ def _at_most_one(s):
                 return True
         except (ArithmeticError, RuntimeError, TypeError, ValueError, NotImplementedError):
             pass
-    return _implied("<=", s - 1) is True
+    return all(_assumed_real(n) for n in s._names()) and _implied("<=", s - 1) is True
 
 
 def _sign_power(f, v, other_powers=False):
@@ -10204,7 +10556,9 @@ def solve(f, *args, **kw):
         # (|u| == 0 only where u == 0, for complex numbers too)
         z = _sage_expr_more._without_abs(eq)
         if z is not None:
-            return solve(z == 0, x, **dict(kw, algorithm=alg, _members=members))
+            # (where the equation has a value: abs(x)/sqrt(x) has none at 0)
+            return [s for s in solve(z == 0, x, **dict(kw, algorithm=alg, _members=members))
+                    if _sage_expr_more._has_value_at(eq, x, s)]
     if not kw.get("_raw"):
         for u, c in ((eq.lhs(), eq.rhs()), (eq.rhs(), eq.lhs())):
             if str(u) == str(x) and str(c) in ("+Infinity", "-Infinity"):

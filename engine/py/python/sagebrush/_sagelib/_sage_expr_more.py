@@ -668,6 +668,20 @@ def _without_abs(eq):
     return out if found else None
 
 
+def _has_value_at(eq, x, s):
+    """Whether both sides of the equation eq have a value at the solution s, as far as that can be told."""
+    try:
+        v = s[_expr(x)] if isinstance(s, dict) else s.rhs() if str(s.lhs()) == str(x) else None
+        if v is None or v._names():
+            return True
+        w = (eq.lhs() - eq.rhs()).subs({x: v})
+        return not any(t in w._s for t in ("c?", "cu", "c+", "c-"))
+    except KeyError:
+        return True
+    except (ValueError, ArithmeticError, RuntimeError):
+        return False
+
+
 def _real_members(new, x):
     """The solutions with each family x == a + (b*z1 + c)*I in one integer z1, for real numbers a, b != 0 and c,
     replaced by its real member, if it has one: x real, e^x == 1 has x == 0 only, not every 2*pi*I*z1."""
@@ -1463,6 +1477,8 @@ def _irrational(v):
 # (transcendental at every algebraic number but 0, where they have a value: Lindemann and Weierstrass; the inverse
 # functions since sin(a), for a algebraic and not 0, isn't algebraic)
 _LINDEMANN = frozenset("fun:" + f for f in ("exp", "sin", "cos", "tan", "sinh", "cosh", "tanh", "arcsin", "arctan", "arcsinh", "arctanh"))
+# (these are 0 at 1 and transcendental at every other algebraic number)
+_LINDEMANN_AT_1 = frozenset(("fun:arccos", "fun:arccosh"))
 
 
 def _transcendental(v, algebraic):
@@ -1484,6 +1500,9 @@ def _transcendental(v, algebraic):
                 if a != 0:
                     out.append(w)
                     continue
+            elif op[0] in _LINDEMANN_AT_1 and a != 1:
+                out.append(w)
+                continue
             elif op[0] == "fun:log":
                 if a not in (0, 1):
                     out.append(w)

@@ -120,7 +120,7 @@ def symbolic_parts(e):
         sage: symbolic_parts(sin(x))  # sagebrush only
         (cosh(imag_part(x))*sin(real_part(x)), cos(real_part(x))*sinh(imag_part(x)))
     """
-    from _sage_expr import _is_real, _expr, _one, _real_imag, Expression, exp, sin, cos, sinh, cosh
+    from _sage_expr import _is_real, _expr, _one, _exact_part, Expression, exp, sin, cos, sinh, cosh
     zero = _expr(0)
 
     def held(e):
@@ -131,7 +131,7 @@ def symbolic_parts(e):
 
     def parts(e):
         if not e._names():
-            return _real_imag(e, 0), _real_imag(e, 1)
+            return _exact_part(e, 0), _exact_part(e, 1)
         if _is_real(e):
             return e, zero
         op = e._op()
@@ -147,7 +147,7 @@ def symbolic_parts(e):
                 a, b = parts(args[1])
                 return exp(a) * cos(b), exp(a) * sin(b)
             m = _re.fullmatch(r"n(-?\d{1,2})/1;", op[2])
-            if m is None or abs(int(m[1])) > 16:
+            if m is None or abs(int(m[1])) > 16 and args[0]._op()[0] != "symbol":
                 return held(e)
             n, p = int(m[1]), parts(args[0])
             out = p

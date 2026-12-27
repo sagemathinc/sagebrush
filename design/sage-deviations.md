@@ -1134,6 +1134,17 @@ Sage 10.10 leaves both sums as they are: the sum of $1/k^s$ diverges for every r
 rational. `(log(1/4)/log(2)).is_integer()` is `True` (Sage: `False`), since it is $-2$. The rows are in
 `sage-tests/test_symbolic_answers_own.sage`.
 
+## Geometric series with a variable in the ratio: the formula, for a ratio below 1 in size
+
+`sum(x^k, k, 0, oo)` is `-1/(x - 1)`. **This is the sum only where `abs(x) < 1`**; elsewhere the series has none. Sage
+10.10 asks whether `abs(x) - 1` is positive (a `ValueError`) unless the assumptions tell. Sagebrush gives the formula
+without a question, with no assumption as with one that doesn't decide it (`assume(x > 0)`, `assume(x < 1)`): the
+condition is the reader's, and `assume(abs(x) < 1)` states it. It is not given where the assumptions show that there is
+no sum: `assume(x > 1)`, `assume(abs(x) >= 1)`, `assume(x, 'real')` for `sum(exp(I*k*x), k, 0, oo)`, whose ratio has
+size 1, or `assume(x^2 == 4)` for the ratio `x + 1` are `ValueError: Sum is divergent.` Where it depends on the value
+that is taken, `assume(x^2 == 4)` for the ratio `x/3 + 1`, the sum stays as it is. The rows are in
+`sage-tests/test_symbolic_review_own.sage`.
+
 ## Ranges: no number before the end is lost, and list and iterator agree
 
 A range has the numbers start + k step before its end, and the end itself if a step comes within the tolerance (1/100000 step) of

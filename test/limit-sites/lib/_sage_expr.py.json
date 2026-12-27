@@ -24,6 +24,11 @@
   "owner": "Sage kernel",
   "reason": "the closed-form strategy's cutoff (symbolic_sum's direct-sum bound, 2000 prefix terms of shifts in all): past it the exact unevaluated sum is returned; not an error, a truncation or a limit on what can be represented (ruling LIMIT-1, #781)"
  },
+ "lib/_sage_expr.py ::  :: _MAX_NUMERATOR, _MAX_COMMON = 30000, 60000 #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "numerator() and denominator(): past this size the numerator is not multiplied out, or no common factor is looked for in it; the fraction stays right, nothing raises"
+ },
  "lib/_sage_expr.py :: Expression.__bool__ :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage order and equality"
@@ -301,6 +306,21 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "an exception list, refuses nothing"
+ },
+ "lib/_sage_expr.py :: _fraction_parts.lowest :: while k and t[1] and t[0]._names() and len(t[0]._s) < _MAX_COMMON: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "numerator() and denominator(): past this size the numerator is not multiplied out, or no common factor is looked for in it; the fraction stays right, nothing raises"
+ },
+ "lib/_sage_expr.py :: _fraction_parts.multiplied :: out = out * f if size(out) * terms > _MAX_NUMERATOR else (out * f.expand()).expand() #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "numerator() and denominator(): past this size the numerator is not multiplied out, or no common factor is looked for in it; the fraction stays right, nothing raises"
+ },
+ "lib/_sage_expr.py :: _fraction_parts.multiplied :: return n * out if size(n) * size(out) > _MAX_NUMERATOR else (n * out).expand() #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "numerator() and denominator(): past this size the numerator is not multiplied out, or no common factor is looked for in it; the fraction stays right, nothing raises"
  },
  "lib/_sage_expr.py :: _held_quadrature :: except (TypeError, NotImplementedError): #0": {
   "class": "none",
@@ -594,10 +614,6 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "docstring text that refuses nothing"
- },
- "lib/_sage_expr.py :: _sum_closed :: raise NotImplementedError(\"the ratio %s of the terms is too close to 1 in size to tell whether the sum converges\" % q) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel"
  },
  "lib/_sage_expr.py :: _sum_signed_rational :: if sum(n for _, _, n, _ in shifts) > _SUM_SHIFT_LIMIT: # past the work limit: unevaluated #0": {
   "class": "coverage",
