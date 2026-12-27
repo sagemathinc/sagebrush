@@ -6669,6 +6669,8 @@ class MFraction:
         a, b = t
         if not isinstance(a, MFraction):
             return a * b
+        if not (a._num._d and b._num._d) and _ring_kind(a._num._ring._base) in ("real", "complex"):
+            return MFraction(a._num._ring(0), a._num._ring(1), False)  # (0*(x/y) has a value at y = 0)
         return MFraction(a._num * b._num, a._den * b._den)
 
     def __rmul__(self, o):
@@ -6682,6 +6684,8 @@ class MFraction:
         a, b = t
         if not isinstance(a, MFraction):
             return a / b
+        if not a._num._d and b._num._d and _ring_kind(a._num._ring._base) in ("real", "complex"):
+            return MFraction(a._num, a._num._ring(1), False)
         return MFraction(a._num * b._den, a._den * b._num)
 
     def __rtruediv__(self, o):
