@@ -1,0 +1,76 @@
+[
+  {
+    "name": "publish",
+    "kind": "function",
+    "signature": "publish(file)\npublish(file, format)\npublish(file, Name=Value)\npublish(file, options)\npath = publish(___)",
+    "summary": "Runs a MATLAB file and writes its code, formatted comments, output and figures as an HTML page.",
+    "doc": "The page and a PNG file for each figure go into the folder html beside the file, or into outputDir. Comments that follow a section break (`%%`) directly are read as markup: titles, bold, italic and monospaced text, lists, preformatted text and code, links, images, `<include>` and `<html>`. The code runs in the base workspace. Options: outputDir, evalCode, catchError, codeToEvaluate (needed for a function with inputs), showCode, maxOutputLines, useNewFigure, figureSnapMethod, maxWidth and maxHeight. An error in the code is shown in the page, and with catchError=false raised, with no page written.",
+    "examples": [
+      {
+        "code": "f = [tempname '.m']; h = fopen(f, 'w'); fprintf(h, '%%%% Squares\\nx = (1:4).^2\\n'); fclose(h);\np = publish(f, outputDir=tempdir);\nt = fileread(p); disp(contains(t, 'Squares</h1>')), disp(contains(t, '1     4     9    16'))",
+        "expected": "   1\n   1\n"
+      }
+    ],
+    "differs": [
+      "Only the HTML format: 'pdf', 'latex', 'xml', 'doc' and 'ppt' are refused, and so is a stylesheet.",
+      "Figures are PNG files; any other imageFormat is refused, and the three values of figureSnapMethod give the same picture.",
+      "No thumbnail is written, whatever createThumbnail is.",
+      "Equations are shown as their LaTeX source.",
+      "A section break inside a loop, an if or a statement is refused, and so is running a function file with code in more than one section.",
+      "A finite maxOutputLines is refused where output from several places exceeds it.",
+      "A syntax error in the file is raised, also with catchError=true.",
+      "The layout of the HTML page is Sagebrush's own; the code at its end is in a form of its own too."
+    ],
+    "status": "partial",
+    "see_also": [
+      "snapnow"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "snapnow",
+    "kind": "function",
+    "signature": "snapnow",
+    "summary": "In a file being published, puts the figures drawn since the last snapshot into the page.",
+    "doc": "The snapshot is part of the output of the section that contains snapnow. Outside publish it does what drawnow does.",
+    "examples": [
+      {
+        "code": "f = [tempname '.m']; h = fopen(f, 'w'); fprintf(h, 'for k = 2:4\\n plot(1:k)\\n snapnow\\nend\\n'); fclose(h);\np = publish(f, outputDir=tempdir); disp(numel(strfind(fileread(p), '<img ')))",
+        "expected": "     3\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "publish"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "markdowndisp",
+    "kind": "function",
+    "signature": "markdowndisp(text)",
+    "summary": "Shows Markdown text in the command window.",
+    "doc": "text is a character vector or a string scalar. As in MATLAB without its desktop, the source of the Markdown is shown.",
+    "examples": [
+      {
+        "code": "markdowndisp(\"## Total\" + newline + \"*42* items\")",
+        "expected": "## Total\n*42* items\n"
+      }
+    ],
+    "differs": [
+      "The text is never rendered: Sagebrush always shows its source."
+    ],
+    "status": "partial",
+    "see_also": [
+      "disp"
+    ],
+    "tags": [
+      "strings"
+    ]
+  }
+]

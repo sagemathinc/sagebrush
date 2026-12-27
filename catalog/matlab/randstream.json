@@ -1,0 +1,182 @@
+[
+  {
+    "name": "RandStream",
+    "kind": "function",
+    "signature": "s = RandStream('mt19937ar')\ns = RandStream('mt19937ar', Name, Value, ...)\ns = RandStream(s0)",
+    "summary": "A stream of random numbers of its own, which rand, randn, randi and randperm take as their first argument.",
+    "doc": "The names are `Seed` (an integer from 0 to $2^{32}-1$, or `'shuffle'`), `NormalTransform` (`'Ziggurat'`, `'Polar'` or `'Inversion'`: how randn makes normal numbers) and `Antithetic` (true: 1 - u in place of each uniform number u). `RandStream(s0)` and `copy(s0)` are a new stream in the state of s0. A stream is a handle: variables assigned from it share it. `s.State` saves and restores its place, `get(s)` and `set(s, A)` all its properties.",
+    "examples": [
+      {
+        "code": "s = RandStream('mt19937ar', 'Seed', 11); rand(s, 1, 4)",
+        "expected": "\nans =\n\n    0.1803    0.0195    0.4632    0.7249\n\n"
+      },
+      {
+        "code": "s = RandStream('twister', 'Seed', 11, 'NormalTransform', 'Inversion')\nrandn(s, 1, 4)",
+        "expected": "\ns = \n\nmt19937ar random stream\n             Seed: 11\n  NormalTransform: Inversion\n\n\nans =\n\n   -0.9143   -2.0647   -0.0923    0.5976\n\n"
+      }
+    ],
+    "differs": [
+      "Only the generator 'mt19937ar' ('twister'): the others are refused.",
+      "FullPrecision = false, Substream other than 1, and arrays of streams are refused.",
+      "randn with Antithetic on and 'Ziggurat', and the display of a stream with Antithetic on, are refused.",
+      "After an odd number of 'Polar' normals, randn is refused once other numbers were drawn or a property set, until reset.",
+      "The words of State are in an order of Sagebrush's own.",
+      "The last digits of 'Polar' and 'Inversion' normals can differ from MATLAB's; randperm(s, n, k) with k < n gives other numbers than MATLAB's.",
+      "A handle to the global stream is refused after rng: call RandStream.getGlobalStream again. rng is refused while the global stream has a NormalTransform or Antithetic of its own.",
+      "RandStream.list is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "RandStream.create",
+      "reset",
+      "rng",
+      "rand"
+    ],
+    "tags": [
+      "random numbers"
+    ]
+  },
+  {
+    "name": "RandStream.create",
+    "kind": "function",
+    "signature": "s = RandStream.create('mt19937ar')\ns = RandStream.create('mt19937ar', Name, Value, ...)",
+    "summary": "A new stream of random numbers, as RandStream makes it.",
+    "doc": "The names are those of RandStream, `NumStreams` and `StreamIndices`, which are 1 for this generator, and `CellOutput` (true: the stream in a cell).",
+    "examples": [
+      {
+        "code": "s = RandStream.create('mt19937ar', 'Seed', 11); randi(s, 100, 1, 5)",
+        "expected": "\nans =\n\n    19     2    47    73    43\n\n"
+      }
+    ],
+    "differs": [
+      "Only the generator 'mt19937ar' ('twister'): the others are refused. So more than one stream, which takes another generator, is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "RandStream",
+      "RandStream.setGlobalStream"
+    ],
+    "tags": [
+      "random numbers"
+    ]
+  },
+  {
+    "name": "RandStream.getGlobalStream",
+    "kind": "function",
+    "signature": "s = RandStream.getGlobalStream",
+    "summary": "The stream that rand, randn, randi and randperm draw from.",
+    "doc": "s is a handle: `reset(s)` or `s.State = x` changes what rand gives next.",
+    "examples": [
+      {
+        "code": "rng(11); s = RandStream.getGlobalStream; a = rand; reset(s); a == rand",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [
+      "After rng, a handle taken before is refused: whether it is still the global stream isn't confirmed."
+    ],
+    "status": "partial",
+    "see_also": [
+      "RandStream.setGlobalStream",
+      "rng"
+    ],
+    "tags": [
+      "random numbers"
+    ]
+  },
+  {
+    "name": "RandStream.setGlobalStream",
+    "kind": "function",
+    "signature": "RandStream.setGlobalStream(s)\nprev = RandStream.setGlobalStream(s)",
+    "summary": "Makes s the stream that rand, randn, randi and randperm draw from.",
+    "doc": "The output is the global stream before, to be set again later.",
+    "examples": [
+      {
+        "code": "old = RandStream.setGlobalStream(RandStream('twister', 'Seed', 11)); rand(1, 2)\nRandStream.setGlobalStream(old);",
+        "expected": "\nans =\n\n    0.1803    0.0195\n\n"
+      }
+    ],
+    "differs": [
+      "rng is refused while the global stream has a NormalTransform or Antithetic of its own."
+    ],
+    "status": "partial",
+    "see_also": [
+      "RandStream.getGlobalStream",
+      "RandStream"
+    ],
+    "tags": [
+      "random numbers"
+    ]
+  },
+  {
+    "name": "reset",
+    "kind": "function",
+    "signature": "reset(s)\nreset(s, seed)",
+    "summary": "Starts the random number stream s again from its seed, or from another one.",
+    "doc": "`reset(s)` changes only the State; `reset(s, seed)` also the Seed.",
+    "examples": [
+      {
+        "code": "s = RandStream('twister', 'Seed', 11); a = rand(s, 1, 3); reset(s); isequal(a, rand(s, 1, 3))",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [
+      "Only for RandStream objects."
+    ],
+    "status": "partial",
+    "see_also": [
+      "RandStream",
+      "rng"
+    ],
+    "tags": [
+      "random numbers"
+    ]
+  },
+  {
+    "name": "RandStream.list",
+    "kind": "function",
+    "signature": "RandStream.list\nT = RandStream.list",
+    "summary": "A table of the random number generators: refused, since Sagebrush has no such table yet.",
+    "examples": [
+      {
+        "code": "try, T = RandStream.list; catch e, disp(e.message(1:33)), end",
+        "expected": "RandStream.list is not supported \n"
+      }
+    ],
+    "differs": [
+      "Always an error."
+    ],
+    "status": "stub-error",
+    "alternative": "RandStream('mt19937ar'): the one generator here.",
+    "see_also": [
+      "RandStream"
+    ],
+    "tags": [
+      "random numbers"
+    ]
+  },
+  {
+    "name": "copy",
+    "kind": "function",
+    "signature": "s = copy(s0)",
+    "summary": "A new random number stream with the properties and state of the RandStream object s0.",
+    "doc": "Drawing from one of the two doesn't change the other; `s = s0` makes a second name for the same stream.",
+    "examples": [
+      {
+        "code": "a = RandStream('twister', 'Seed', 11); b = copy(a); rand(a) == rand(b)",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [
+      "Only for RandStream objects."
+    ],
+    "status": "partial",
+    "see_also": [
+      "RandStream",
+      "reset"
+    ],
+    "tags": [
+      "random numbers"
+    ]
+  }
+]

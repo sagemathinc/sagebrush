@@ -1,0 +1,35 @@
+[
+  {
+    "name": "formattedDisplayText",
+    "kind": "function",
+    "signature": "str = formattedDisplayText(X, Name=Value)",
+    "summary": "The text disp(X) prints, as a string.",
+    "doc": "NumericFormat ('short', 'long', 'shortE', 'longE', 'shortG', 'longG', 'shortEng', 'longEng', '+', 'bank', 'hex' or 'rational') and LineSpacing ('loose' or 'compact') take the place of the format in use, for this call only. With UseTrueFalseForLogical=true the logical fields of a structure show as true and false. SuppressMarkup=true leaves out markup such as bold headings, but not links in X's own text.",
+    "examples": [
+      {
+        "code": "s = formattedDisplayText([4 9; 16 25]); fprintf('%s', s)",
+        "expected": "     4     9\n    16    25\n"
+      },
+      {
+        "code": "fprintf('%s', formattedDisplayText(1/8, NumericFormat='shortE'))",
+        "expected": "   1.2500e-01\n"
+      },
+      {
+        "code": "p.open = true; p.count = 6;\nfprintf('%s', formattedDisplayText(p, UseTrueFalseForLogical=true))",
+        "expected": "     open: true\n    count: 6\n"
+      }
+    ],
+    "differs": [
+      "UseTrueFalseForLogical=true is refused for a logical array, a cell array with logical elements, and objects.",
+      "Sagebrush's displays have no markup of their own, so SuppressMarkup changes nothing."
+    ],
+    "status": "partial",
+    "see_also": [
+      "disp",
+      "format"
+    ],
+    "tags": [
+      "strings"
+    ]
+  }
+]

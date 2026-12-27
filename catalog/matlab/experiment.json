@@ -1,0 +1,132 @@
+[
+  {
+    "name": "experimentNames",
+    "kind": "function",
+    "signature": "names = experimentNames(projectFolder)",
+    "summary": "The names of the experiments in an Experiment Manager project: refused.",
+    "examples": [
+      {
+        "code": "try, experimentNames(pwd), catch e, disp(extractBefore(e.message, ':')), end",
+        "expected": "experimentNames is not supported in Sagebrush\n"
+      }
+    ],
+    "differs": [
+      "Always stops with an error: the format in which MATLAB's Experiment Manager app stores experiments and their results is not documented. The arguments, and that the project exists, are checked first."
+    ],
+    "status": "stub-error",
+    "alternative": "Call your function in a loop over the combinations of its parameters (ndgrid makes them) and keep the results in an array or a struct.",
+    "see_also": [
+      "experimentResultNames",
+      "experimentResult",
+      "experimentTrial",
+      "runExperiment"
+    ],
+    "tags": [
+      "parallel"
+    ]
+  },
+  {
+    "name": "experimentResultNames",
+    "kind": "function",
+    "signature": "names = experimentResultNames(projectFolder, experimentName)",
+    "summary": "The names of the stored results of an experiment: refused.",
+    "examples": [
+      {
+        "code": "try, experimentResultNames(pwd, 'sweep'), catch e, disp(extractBefore(e.message, ':')), end",
+        "expected": "experimentResultNames is not supported in Sagebrush\n"
+      }
+    ],
+    "differs": [
+      "Always stops with an error: the format in which MATLAB's Experiment Manager app stores experiments and their results is not documented. The arguments, and that the project exists, are checked first."
+    ],
+    "status": "stub-error",
+    "alternative": "Call your function in a loop over the combinations of its parameters (ndgrid makes them) and keep the results in an array or a struct.",
+    "see_also": [
+      "experimentNames",
+      "experimentResult",
+      "experimentTrial",
+      "runExperiment"
+    ],
+    "tags": [
+      "parallel"
+    ]
+  },
+  {
+    "name": "experimentResult",
+    "kind": "function",
+    "signature": "result = experimentResult(projectFolder, experimentName, resultName)",
+    "summary": "A stored result of an experiment: refused.",
+    "examples": [
+      {
+        "code": "try, experimentResult(pwd, 'sweep', 'first'), catch e, disp(extractBefore(e.message, ':')), end",
+        "expected": "experimentResult is not supported in Sagebrush\n"
+      }
+    ],
+    "differs": [
+      "Always stops with an error: the format in which MATLAB's Experiment Manager app stores experiments and their results is not documented. The arguments, and that the project exists, are checked first."
+    ],
+    "status": "stub-error",
+    "alternative": "Call your function in a loop over the combinations of its parameters (ndgrid makes them) and keep the results in an array or a struct.",
+    "see_also": [
+      "experimentNames",
+      "experimentResultNames",
+      "experimentTrial",
+      "runExperiment"
+    ],
+    "tags": [
+      "parallel"
+    ]
+  },
+  {
+    "name": "experimentTrial",
+    "kind": "function",
+    "signature": "trial = experimentTrial(projectFolder, experimentName, resultName, trialNumber)",
+    "summary": "One trial of a stored result of an experiment: refused.",
+    "examples": [
+      {
+        "code": "try, experimentTrial(pwd, 'sweep', 'first', 7), catch e, disp(extractBefore(e.message, ':')), end",
+        "expected": "experimentTrial is not supported in Sagebrush\n"
+      }
+    ],
+    "differs": [
+      "Always stops with an error: the format in which MATLAB's Experiment Manager app stores experiments and their results is not documented. The arguments, and that the project exists, are checked first."
+    ],
+    "status": "stub-error",
+    "alternative": "Call your function in a loop over the combinations of its parameters (ndgrid makes them) and keep the results in an array or a struct.",
+    "see_also": [
+      "experimentNames",
+      "experimentResultNames",
+      "experimentResult",
+      "runExperiment"
+    ],
+    "tags": [
+      "parallel"
+    ]
+  },
+  {
+    "name": "runExperiment",
+    "kind": "function",
+    "signature": "result = runExperiment(projectFolder, experimentName, UseParallel=\"off\")",
+    "summary": "Runs an experiment that was made in the Experiment Manager app: refused.",
+    "examples": [
+      {
+        "code": "try, runExperiment(pwd, 'sweep', 'UseParallel', 'auto'), catch e, disp(extractBefore(e.message, ':')), end",
+        "expected": "runExperiment is not supported in Sagebrush\n"
+      }
+    ],
+    "differs": [
+      "Always stops with an error: the format in which MATLAB's Experiment Manager app stores experiments and their results is not documented. The arguments, and that the project exists, are checked first."
+    ],
+    "status": "stub-error",
+    "alternative": "Call your function in a loop over the combinations of its parameters (ndgrid makes them) and keep the results in an array or a struct.",
+    "see_also": [
+      "experimentNames",
+      "experimentResultNames",
+      "experimentResult",
+      "experimentTrial"
+    ],
+    "tags": [
+      "parallel"
+    ]
+  }
+]

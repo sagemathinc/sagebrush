@@ -1,0 +1,87 @@
+[
+  {
+    "name": "namelengthmax",
+    "kind": "function",
+    "signature": "n = namelengthmax",
+    "summary": "The greatest number of characters in the name of a variable, field, function or class: 2048.",
+    "doc": "The value is that of MATLAB since R2025a.",
+    "examples": [
+      {
+        "code": "namelengthmax",
+        "expected": "\nans =\n\n        2048\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.lang.makeValidName"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "matlab.lang.makeValidName",
+    "kind": "function",
+    "signature": "N = matlab.lang.makeValidName(S)\nN = matlab.lang.makeValidName(S, ReplacementStyle=style, Prefix=prefix)\n[N, modified] = matlab.lang.makeValidName(___)",
+    "summary": "Makes text into valid names: a letter first, then letters, digits and underscores.",
+    "doc": "S is a character vector, a string array or a cell array of character vectors, and N is of the same kind and size. Whitespace is deleted, and a lowercase letter after it becomes uppercase. Each other character that a name can't have becomes an underscore, its hexadecimal code (`\"hex\"`) or nothing (`\"delete\"`). Where the result doesn't start with a letter, the prefix (`x` by default) goes before it. `modified` says which elements changed. Two different texts can give the same name: matlab.lang.makeUniqueStrings makes them different.",
+    "examples": [
+      {
+        "code": "disp(matlab.lang.makeValidName('7 day mean'))",
+        "expected": "x7DayMean\n"
+      },
+      {
+        "code": "disp(matlab.lang.makeValidName('cost+tax', ReplacementStyle=\"hex\"))",
+        "expected": "cost0x2Btax\n"
+      },
+      {
+        "code": "disp(matlab.lang.makeValidName('_tmp', Prefix='v'))",
+        "expected": "v_tmp\n"
+      }
+    ],
+    "differs": [
+      "Refused, as the documentation doesn't say what comes out: a result that is a keyword or longer than namelengthmax, whitespace before a first lowercase letter, and `\"hex\"` for a character that isn't ASCII."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.lang.makeUniqueStrings",
+      "namelengthmax"
+    ],
+    "tags": [
+      "strings"
+    ]
+  },
+  {
+    "name": "matlab.lang.makeUniqueStrings",
+    "kind": "function",
+    "signature": "U = matlab.lang.makeUniqueStrings(S)\nU = matlab.lang.makeUniqueStrings(S, excludedStrings)\nU = matlab.lang.makeUniqueStrings(S, whichStringsIdx)\nU = matlab.lang.makeUniqueStrings(S, ___, maxStringLength)\n[U, modified] = matlab.lang.makeUniqueStrings(___)",
+    "summary": "Makes the elements of S different from each other by appending _1, _2, ... to duplicates.",
+    "doc": "S is a character vector, a string array or a cell array of character vectors, and U is of the same kind and size. The first of equal elements stays as it is. No element of U is one of excludedStrings. With whichStringsIdx (increasing linear indices, or a logical array of S's size) only those elements change, and they also become different from the others. With maxStringLength they are cut to that length first, and further where a number has to fit. `modified` says which elements changed.",
+    "examples": [
+      {
+        "code": "disp(strjoin(matlab.lang.makeUniqueStrings({'t', 'u', 't', 't'}), ' '))",
+        "expected": "t u t_1 t_2\n"
+      },
+      {
+        "code": "disp(strjoin(matlab.lang.makeUniqueStrings({'t', 'u'}, {'u', 'u_1'}), ' '))",
+        "expected": "t u_2\n"
+      },
+      {
+        "code": "disp(strjoin(matlab.lang.makeUniqueStrings({'voltage', 'voltage'}, {}, 4), ' '))",
+        "expected": "volt vo_1\n"
+      }
+    ],
+    "differs": [
+      "Refused, as the documentation doesn't say what comes out: a duplicate whose new name is also a later element of S (`{'a', 'a', 'a_1'}`), indices that aren't increasing, and `[]` as the second input (`{}` excludes nothing)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.lang.makeValidName",
+      "unique"
+    ],
+    "tags": [
+      "strings"
+    ]
+  }
+]

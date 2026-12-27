@@ -1,0 +1,103 @@
+[
+  {
+    "name": "memoize",
+    "kind": "function",
+    "signature": "mf = memoize(fh)",
+    "summary": "A function with a cache of its results.",
+    "doc": "mf is called as the function handle fh is. A call with inputs equal to those of an earlier one (NaN equal to NaN) and as many outputs gives the stored result without running the function. The cache belongs to the function: memoize of the same function gives the same object, and all variables holding it share its cache and properties. mf.CacheSize (10) is the largest number of stored results, mf.Enabled (true) turns the cache off and on, and mf.Function is the handle. Only a function whose result depends on nothing but its inputs, and which does nothing else, should be memoized.",
+    "examples": [
+      {
+        "code": "mf = memoize(@(n) sum(1:n)); a = mf(100); b = mf(100); disp([a b]); disp(mf.stats.Cache.TotalHits)",
+        "expected": "        5050        5050\n     1\n"
+      },
+      {
+        "code": "mf = memoize(@hypot); mf.CacheSize = 4",
+        "expected": "\nmf = \n\n  MemoizedFunction with properties:\n\n     Function: @hypot\n      Enabled: 1\n    CacheSize: 4\n\n"
+      }
+    ],
+    "differs": [
+      "Inputs of equal value but another class are computed again, never taken from the cache.",
+      "A call with a handle object, such as a containers.Map, among its inputs always runs the function.",
+      "CacheSize can't be made smaller than the number of stored results: call clearCache first.",
+      "Which result leaves a full cache isn't documented: Sagebrush drops the oldest."
+    ],
+    "status": "partial",
+    "see_also": [
+      "stats",
+      "clearCache",
+      "clearAllMemoizedCaches"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "stats",
+    "kind": "function",
+    "signature": "s = stats(mf)",
+    "summary": "What a memoized function's cache holds, and how often it was used.",
+    "doc": "s.Cache has the stored Inputs, Nargout, Outputs and HitCount, one for each result, and TotalHits and TotalMisses. s.MostHitCachedInput has the most often used Input and its Hits. s.CacheHitRatePercent is the share of calls answered from the cache, and s.CacheOccupancyPercent how full it is.",
+    "examples": [
+      {
+        "code": "mf = memoize(@gcd); a = mf(12, 18); b = mf(12, 18); c = mf(12, 18); d = mf(35, 21); s = stats(mf); disp(s.CacheHitRatePercent); disp(s.CacheOccupancyPercent); disp(s.Cache.HitCount)",
+        "expected": "    50\n    20\n     2     0\n"
+      }
+    ],
+    "differs": [
+      "Refused, until clearCache, after something whose effect on the statistics MATLAB's documentation leaves open: a call without an output argument, a call that ended in an error, inputs equal in value but not in class, a handle object as an input, or a full cache whose oldest result had been used again.",
+      "MostHitCachedInput before the first hit, its Input when several have the most hits, and CacheHitRatePercent before the first call are shown as not known, and are errors when used."
+    ],
+    "status": "partial",
+    "see_also": [
+      "memoize",
+      "clearCache"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "clearCache",
+    "kind": "function",
+    "signature": "clearCache(mf)",
+    "summary": "Empties a memoized function's cache and starts its statistics again.",
+    "doc": "Also mf.clearCache. Every variable holding the memoized function sees the empty cache. CacheSize and Enabled stay.",
+    "examples": [
+      {
+        "code": "mf = memoize(@sqrt); a = mf(16); b = mf(25); mf.clearCache; disp(mf.stats.Cache.TotalMisses)",
+        "expected": "     0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "memoize",
+      "clearAllMemoizedCaches"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "clearAllMemoizedCaches",
+    "kind": "function",
+    "signature": "clearAllMemoizedCaches",
+    "summary": "Empties the caches of all memoized functions.",
+    "doc": "The statistics start again too.",
+    "examples": [
+      {
+        "code": "f = memoize(@sqrt); g = memoize(@exp); a = f(9); b = g(0); clearAllMemoizedCaches; disp([f.stats.Cache.TotalMisses g.stats.Cache.TotalMisses])",
+        "expected": "     0     0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "memoize",
+      "clearCache"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  }
+]

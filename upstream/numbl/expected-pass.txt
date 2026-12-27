@@ -248,6 +248,7 @@ builtins/test_trapz_func.m
 builtins/test_true_false_shape.m
 builtins/test_unique_rows.m
 builtins/test_usejava.m
+builtins/test_validateattributes.m
 builtins/test_varargin_shape.m
 builtins/test_void_builtins.m
 builtins/test_warning_state.m

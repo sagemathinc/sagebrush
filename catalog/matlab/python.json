@@ -1,0 +1,163 @@
+[
+  {
+    "name": "py",
+    "kind": "function",
+    "signature": "r = py.name(arguments)",
+    "summary": "Calls Python's functions, classes and modules from MATLAB code.",
+    "doc": "py.name is one of Python's built-ins or a module, and more names follow with dots: py.math.sqrt(2), py.numpy.linalg.norm([3 4]). A call without parentheses calls too. Arguments are converted: numbers, logicals and text to float, int, bool, complex and str, a numeric array to a NumPy array (a vector has one axis), a cell vector to a tuple, a string vector to a list, a scalar structure to a dict, a scalar datetime or duration to datetime's. Of what a function returns, float, bool, complex and datetime become MATLAB values; everything else, and whatever a class makes, stays a Python object (class py.list, py.int, ...), which double, int32, logical, string, char, cell and struct convert. A list or tuple x is indexed as x{k} (an element) and x(k) (a shorter list). A Python exception is a MATLAB error whose message begins with Python Error.",
+    "examples": [
+      {
+        "code": "x = py.list({3, 1, 2}); x.sort; disp(double(x))",
+        "expected": "     1     2     3\n"
+      },
+      {
+        "code": "py.print('a', 'b', sep='-')",
+        "expected": "a-b\n"
+      },
+      {
+        "code": "n = py.len({1, 2, 3}); disp(double(n) + 1)",
+        "expected": "     4\n"
+      }
+    ],
+    "differs": [
+      "Refused as arguments: character, cell and string arrays with more than one row and column, structure arrays, sparse matrices, datetime and duration arrays, tables, MATLAB functions and objects.",
+      "Refused: assigning to elements by index (use the object's methods or py.operator.setitem), joining Python objects with [ ], isequal of them, size and numel of a dict or an array (use py.len), and parentheses on a dict.",
+      "name=value in a call through a function handle or an import is refused: write py.name(...) in full, or use pyargs.",
+      "A Python error is caught as an MException: there is no matlab.exception.PyException class and no ExceptionObject.",
+      "Methods are called with a dot, x.append(3), not as append(x, 3). An int argument is given as an integer class, int32(3): type hints aren't used.",
+      "The properties shown for classes other than Python's numbers, text, lists and dates may differ from MATLAB's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "pyargs",
+      "pyrun",
+      "pyenv"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "pyargs",
+    "kind": "function",
+    "signature": "kwa = pyargs(name, value, ...)",
+    "summary": "Keyword arguments for a call of a Python function.",
+    "doc": "The result is the last argument of the call: py.print('a', 'b', pyargs('sep', '-')) is print('a', 'b', sep='-'). py.print('a', 'b', sep='-') says the same.",
+    "examples": [
+      {
+        "code": "py.print('a', 'b', pyargs('sep', '+'))",
+        "expected": "a+b\n"
+      },
+      {
+        "code": "k = pyargs('base', int32(2)); disp(double(py.int('101', k)))",
+        "expected": "     5\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "py"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "pyrun",
+    "kind": "function",
+    "signature": "[v1, v2, ...] = pyrun(code, outputs, name=value, ...)",
+    "summary": "Runs Python statements given as text.",
+    "doc": "code is a string, a string array or cell array with one line in each element, or a code object of py.compile. Each name=value makes a Python variable first. outputs names the Python variables to return, converted as a py function's result is. The variables stay for the next pyrun; they are separate from MATLAB's.",
+    "examples": [
+      {
+        "code": "disp(pyrun(\"c = a * b\", \"c\", a=3, b=5))",
+        "expected": "    15\n"
+      },
+      {
+        "code": "pyrun([\"for i in range(2):\" \"    print(i)\"])",
+        "expected": "0\n1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "pyrunfile",
+      "py"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "pyrunfile",
+    "kind": "function",
+    "signature": "[v1, v2, ...] = pyrunfile(file, outputs, name=value, ...)",
+    "summary": "Runs a file of Python statements.",
+    "doc": "file may be followed by arguments, separated by spaces or in quotes, which the program finds in sys.argv. outputs and name=value are as for pyrun, but the variables are the file's own: none stay for the next call.",
+    "examples": [
+      {
+        "code": "h = fopen(\"tw.py\", \"w\"); fprintf(h, \"y = 2 * x\"); fclose(h);\ndisp(pyrunfile(\"tw.py\", \"y\", x=8)); delete(\"tw.py\")",
+        "expected": "    16\n"
+      }
+    ],
+    "differs": [
+      "The file is looked for in the current folder only, unless its path is given."
+    ],
+    "status": "full",
+    "see_also": [
+      "pyrun",
+      "py"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "pyenv",
+    "kind": "function",
+    "signature": "pe = pyenv(Version=v, ExecutionMode=mode)",
+    "summary": "The Python that py and pyrun use.",
+    "doc": "Its properties are Version, Executable, Library, Home, Status (NotLoaded until Python is first used, then Loaded), ExecutionMode, ProcessID and ProcessName. Sagebrush runs its own Python in the same process, so there is no executable, library or home folder, and these are empty strings.",
+    "examples": [
+      {
+        "code": "pe = pyenv; disp(pe.ExecutionMode == \"InProcess\")",
+        "expected": "   1\n"
+      }
+    ],
+    "differs": [
+      "Another Version is refused: there is one Python, Sagebrush's own.",
+      "ExecutionMode \"OutOfProcess\" is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "py",
+      "terminate"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "terminate",
+    "kind": "function",
+    "signature": "terminate(pe)",
+    "summary": "Ends the separate process of a Python environment, which Sagebrush never has.",
+    "doc": "Python runs in the same process here (ExecutionMode is InProcess), where terminate is an error in MATLAB too.",
+    "examples": [
+      {
+        "code": "try, terminate(pyenv), catch, disp('still running'), end",
+        "expected": "still running\n"
+      }
+    ],
+    "differs": [
+      "Only for what pyenv returns, not for other classes' terminate."
+    ],
+    "status": "partial",
+    "see_also": [
+      "pyenv"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  }
+]

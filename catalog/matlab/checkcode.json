@@ -1,0 +1,80 @@
+[
+  {
+    "name": "checkcode",
+    "kind": "function",
+    "signature": "checkcode(filename, '-cyc')\ncheckcode(filename, '-modcyc')",
+    "summary": "Prints the cyclomatic complexity of each function in a file.",
+    "doc": "A function's complexity is 1, plus 1 for each while, for, parfor, if, elseif, try, && and ||, and for each & and | in the condition of an if, elseif or while. A switch adds 1 for each of its cases with '-cyc' (McCabe's count), and 1 in all with '-modcyc'. The file is in the current folder or on the search path; with '-fullpath' its name is taken as it is given.",
+    "examples": [
+      {
+        "code": "fid = fopen('halve.m', 'w'); fprintf(fid, 'function n = halve(n)\\nwhile n > 1 && mod(n, 2) == 0\\n  n = n/2;\\nend\\n'); fclose(fid);\ncheckcode('halve', '-cyc')",
+        "expected": "L 1 (C 14-18): The McCabe cyclomatic complexity of 'halve' is 3.\nWarning: checkcode in Sagebrush shows the complexity only: the code was not searched for possible problems.\n"
+      }
+    ],
+    "differs": [
+      "Only the complexity is shown: the code isn't searched for possible problems. A note says so at each call, and without '-cyc' or '-modcyc' checkcode is an error.",
+      "Output arguments, more than one file in a call, '-id' and '-config' are not supported.",
+      "Scripts, class definition files, nested functions, and anonymous functions and arguments blocks with a counted operator are errors: MATLAB's documentation doesn't say how they are counted."
+    ],
+    "status": "partial",
+    "see_also": [
+      "which",
+      "type"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "analyzeCodeCompatibility",
+    "kind": "function",
+    "signature": "r = analyzeCodeCompatibility(names)",
+    "summary": "Checks code for uses that a newer MATLAB release changes.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "No compatibility checks: run the code in Sagebrush, which names the functions it doesn't have.",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "codeCompatibilityReport",
+    "kind": "function",
+    "signature": "codeCompatibilityReport(names)",
+    "summary": "Shows a report on code that a newer MATLAB release affects.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "No compatibility checks: run the code in Sagebrush, which names the functions it doesn't have.",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "codeIssues",
+    "kind": "function",
+    "signature": "issues = codeIssues(names)",
+    "summary": "Finds possible problems in code files.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "No search for problems; checkcode(file, '-cyc') shows the complexity of each function.",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "mlintrpt",
+    "kind": "function",
+    "signature": "mlintrpt(file)",
+    "summary": "Showed a report on possible problems in code; MATLAB has removed it.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "No search for problems; checkcode(file, '-cyc') shows the complexity of each function.",
+    "tags": [
+      "files"
+    ]
+  }
+]

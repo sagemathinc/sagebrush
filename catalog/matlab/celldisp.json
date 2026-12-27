@@ -1,0 +1,32 @@
+[
+  {
+    "name": "celldisp",
+    "kind": "function",
+    "signature": "celldisp(C)\ncelldisp(C, displayName)",
+    "summary": "Prints each element of a cell array under its index, going into the cell arrays it holds.",
+    "doc": "The heading of an element is the array's name and the braces that reach it: one index in a row or a column, two in a matrix, and a further pair of braces for each cell array inside. The elements come column by column. The name is that of the variable passed, or displayName where it is given; without either, as for an expression or a call through a function handle, it is ans. There is no output argument.",
+    "examples": [
+      {
+        "code": "celldisp({'oak', [8 9]}, 'trees')",
+        "expected": " \ntrees{1} =\n \noak\n \n \ntrees{2} =\n \n     8     9\n\n \n"
+      },
+      {
+        "code": "box = {6, {'lid'}};\ncelldisp(box)",
+        "expected": " \nbox{1} =\n \n     6\n\n \n \nbox{2}{1} =\n \nlid\n \n"
+      }
+    ],
+    "differs": [
+      "The documentation doesn't say how these are shown, and they are errors, before anything is printed: an empty cell array or element, a cell array or an element with more than two dimensions, an element that is neither numeric, logical, a character array nor a cell array (a string, a structure, a function handle, an object), and an empty displayName.",
+      "Under format compact it is an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "disp",
+      "display",
+      "cellfun"
+    ],
+    "tags": [
+      "cell arrays"
+    ]
+  }
+]

@@ -1,0 +1,163 @@
+[
+  {
+    "name": "inputParser",
+    "kind": "class",
+    "signature": "p = inputParser",
+    "summary": "An object that checks a function's inputs against a scheme and gives them by name.",
+    "doc": "Add the inputs with `addRequired`, `addOptional` and `addParameter`, then `parse(p, varargin{:})`. `p.Results` is a structure of all inputs, `p.UsingDefaults` the names that got their default values, `p.Unmatched` the pairs the scheme doesn't have, and `p.Parameters` the names of the scheme. `CaseSensitive` and `KeepUnmatched` are false and `PartialMatching` and `StructExpand` true until set; `FunctionName` is text. p is a handle: every variable that holds it shares it.",
+    "examples": [
+      {
+        "code": "p = inputParser;\naddRequired(p, 'radius');\naddParameter(p, 'Unit', 'mm');\nparse(p, 12, 'unit', 'km')\np.Results",
+        "expected": "\nans = \n\n  struct with fields:\n\n      Unit: 'km'\n    radius: 12\n\n"
+      },
+      {
+        "code": "p = inputParser;\np.KeepUnmatched = true;\naddParameter(p, 'depth', 3);\nparse(p, 'colour', 8)\ndisp(p.UsingDefaults)\ndisp(p.Unmatched)",
+        "expected": "    {'depth'}\n    colour: 8\n"
+      }
+    ],
+    "differs": [
+      "The errors of parse have MATLAB's documented messages for a value that fails its check and for a name that isn't recognized; the other messages and the warning are Sagebrush's own, and err.identifier is empty for all but missing or extra inputs.",
+      "FunctionName is kept but not shown: an error's report names the function that called parse.",
+      "A structure given for an optional input without a validation function is refused while StructExpand is true, as it could be the value or a set of pairs.",
+      "The order of the fields of Results (sorted, capitals first) and the layout of p's own display aren't documented by MATLAB."
+    ],
+    "status": "partial",
+    "see_also": [
+      "addRequired",
+      "addOptional",
+      "addParameter",
+      "parse",
+      "validatestring",
+      "validateattributes"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "addRequired",
+    "kind": "function",
+    "signature": "addRequired(p, argName)\naddRequired(p, argName, validationFcn)",
+    "summary": "Adds a required positional input to an inputParser.",
+    "doc": "Required inputs come first in the call, in the order they were added. validationFcn is a handle to a function of the value that returns true or false, or that returns nothing and stops with an error.",
+    "examples": [
+      {
+        "code": "p = inputParser;\naddRequired(p, 'count', @isnumeric);\ntry, parse(p, 'six'), catch e, disp(e.message), end",
+        "expected": "The value of 'count' is invalid. It must satisfy the function: isnumeric.\n"
+      }
+    ],
+    "differs": [
+      "A validation function that returns text, or several values, is refused."
+    ],
+    "status": "full",
+    "see_also": [
+      "inputParser",
+      "addOptional",
+      "addParameter",
+      "parse"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "addOptional",
+    "kind": "function",
+    "signature": "addOptional(p, argName, defaultVal)\naddOptional(p, argName, defaultVal, validationFcn)",
+    "summary": "Adds an optional positional input to an inputParser.",
+    "doc": "Optional inputs follow the required ones, in the order they were added, or are given by name. Text is taken as the value only if validationFcn accepts it; without a validation function it is the name of a pair.",
+    "examples": [
+      {
+        "code": "p = inputParser;\naddOptional(p, 'rows', 4);\naddOptional(p, 'cols', 7);\nparse(p, 2)\ndisp([p.Results.rows p.Results.cols])\nparse(p, 'cols', 9)\ndisp([p.Results.rows p.Results.cols])",
+        "expected": "     2     7\n     4     9\n"
+      }
+    ],
+    "differs": [
+      "The default value isn't checked by validationFcn."
+    ],
+    "status": "full",
+    "see_also": [
+      "inputParser",
+      "addRequired",
+      "addParameter",
+      "parse"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "addParameter",
+    "kind": "function",
+    "signature": "addParameter(p, paramName, defaultVal)\naddParameter(p, paramName, defaultVal, validationFcn)\naddParameter(..., 'PartialMatchPriority', n)",
+    "summary": "Adds an optional name-value input to an inputParser.",
+    "doc": "A name in the call may be shortened to a beginning that only one parameter has. Of several, the one with the smallest PartialMatchPriority (1 unless given) is used, with a warning; if they share it, parse stops with an error.",
+    "examples": [
+      {
+        "code": "p = inputParser;\naddParameter(p, 'Tolerance', 1e-3);\nparse(p, 'tol', 0.5)\ndisp(p.Results.Tolerance)",
+        "expected": "    0.5000\n"
+      }
+    ],
+    "differs": [
+      "A shortened name that priorities would decide is refused when KeepUnmatched is true."
+    ],
+    "status": "full",
+    "see_also": [
+      "inputParser",
+      "addRequired",
+      "addOptional",
+      "parse"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "addParamValue",
+    "kind": "function",
+    "signature": "addParamValue(p, paramName, defaultVal)\naddParamValue(p, paramName, defaultVal, validationFcn)",
+    "summary": "Adds an optional name-value input to an inputParser; addParameter is the name to use.",
+    "doc": "The same as `addParameter`, without PartialMatchPriority.",
+    "examples": [
+      {
+        "code": "p = inputParser;\naddParamValue(p, 'gain', 6);\nparse(p)\ndisp(p.Results.gain)",
+        "expected": "     6\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "addParameter",
+      "inputParser"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "parse",
+    "kind": "function",
+    "signature": "parse(p, argList)",
+    "summary": "Checks a function's inputs against an inputParser's scheme and stores them in it.",
+    "doc": "argList is usually varargin{:}: the required inputs, then optional ones, then names and values. A structure among the pairs stands for a pair for each field, whose names must be whole, unless p.StructExpand is false. A later value for a name replaces an earlier one.",
+    "examples": [
+      {
+        "code": "p = inputParser;\naddParameter(p, 'low', 0);\naddParameter(p, 'high', 5);\ns.high = 8;\nparse(p, s)\ndisp(p.Results.high)\ndisp(p.UsingDefaults)",
+        "expected": "     8\n    {'low'}\n"
+      }
+    ],
+    "differs": [
+      "After a parse that failed, Results, Unmatched and UsingDefaults are empty."
+    ],
+    "status": "full",
+    "see_also": [
+      "inputParser",
+      "addRequired",
+      "addOptional",
+      "addParameter"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  }
+]

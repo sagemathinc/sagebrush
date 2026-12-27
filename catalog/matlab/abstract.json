@@ -1,0 +1,27 @@
+[
+  {
+    "name": "matlab.metadata.abstractDetails",
+    "kind": "function",
+    "signature": "matlab.metadata.abstractDetails(className)\nmatlab.metadata.abstractDetails(mc)\nabsMembers = matlab.metadata.abstractDetails(___)",
+    "summary": "The abstract methods and properties that a class leaves undefined.",
+    "doc": "The class is given by its name or its metaclass object, ?ClassName. The result is a column of metaclass objects, matlab.metadata.Method before matlab.metadata.Property, public and protected ones, inherited ones too; each has a Name and a DefiningClass. Without an output, lists them.",
+    "examples": [
+      {
+        "code": "fid = fopen('Pump.m', 'w');\nfprintf(fid, 'classdef Pump\\n  properties (Abstract)\\n    Rate\\n  end\\n  methods (Abstract)\\n    r = flow(o)\\n  end\\nend\\n');\nfclose(fid);\nd = matlab.metadata.abstractDetails(?Pump);\nd.Name",
+        "expected": "\nans =\n\n    'flow'\n\n\nans =\n\n    'Rate'\n\n"
+      }
+    ],
+    "differs": [
+      "The order among several methods or several properties is not documented, and ours is not confirmed.",
+      "The list without an output is refused where names of one kind differ in length, and for a class without abstract members.",
+      "Classes that class files define; members whose access is a list of classes are not supported yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "metaclass"
+    ],
+    "tags": [
+      "data types"
+    ]
+  }
+]

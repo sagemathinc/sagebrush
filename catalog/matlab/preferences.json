@@ -1,0 +1,156 @@
+[
+  {
+    "name": "addpref",
+    "kind": "function",
+    "signature": "addpref(group, pref, value)",
+    "summary": "Makes a new setting in a group of settings, with a value; an error if it exists.",
+    "doc": "`group` and `pref` are text and valid variable names. With a cell array or a string array of names, `value` is a cell array with a value for each. A string scalar is kept as a character vector. `setpref` changes a setting that exists.",
+    "examples": [
+      {
+        "code": "addpref('lab', {'rate', 'unit'}, {48, 'mV'})\ngetpref('lab', 'rate')",
+        "expected": "\nans =\n\n    48\n\n"
+      }
+    ],
+    "differs": [
+      "The settings are the session's: they are not saved, and a new session starts without any, where MATLAB keeps them.",
+      "As values, string arrays, missing strings, strings inside a cell array or a structure, and handle objects such as containers.Map are refused; use character vectors. That a string scalar becomes a character vector also where several settings are given is not confirmed.",
+      "When one of several settings gives an error, none is changed (not confirmed: the documentation doesn't say).",
+      "A setting named twice in one call is refused.",
+      "Names that differ only in case are different settings (not confirmed: the documentation doesn't say).",
+      "The errors' wording is Sagebrush's own, and they have no identifier."
+    ],
+    "status": "partial",
+    "see_also": [
+      "setpref",
+      "getpref",
+      "ispref",
+      "rmpref"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "getpref",
+    "kind": "function",
+    "signature": "value = getpref(group, pref)\nvalue = getpref(group, pref, default)\ns = getpref",
+    "summary": "The value of a setting, or of several in a cell array.",
+    "doc": "A setting that doesn't exist is an error; with `default`, it is made with that value first. A setting that exists keeps its value, whatever `default` is. For several names, `default` is a cell array with a value for each. Without arguments, all the settings as a structure: a field for each group, itself a structure with a field for each setting.",
+    "examples": [
+      {
+        "code": "getpref('amp', 'gain', 2.5)\ngetpref('amp', 'gain', 7)",
+        "expected": "\nans =\n\n    2.5000\n\n\nans =\n\n    2.5000\n\n"
+      }
+    ],
+    "differs": [
+      "The settings are the session's: they are not saved, and a new session starts without any, where MATLAB keeps them.",
+      "As values, string arrays, missing strings, strings inside a cell array or a structure, and handle objects such as containers.Map are refused; use character vectors. That a string scalar becomes a character vector also where several settings are given is not confirmed.",
+      "Several names must be in a row: a column or a matrix of names is refused, since the size of its result is not documented.",
+      "A cell array with one name is refused: whether its value comes in a cell array is not documented. So is getpref(group), which is not documented.",
+      "The order of getpref's fields is that in which the groups and settings were made (not confirmed).",
+      "A setting named twice in one call is refused if there is a default.",
+      "Names that differ only in case are different settings (not confirmed: the documentation doesn't say).",
+      "The errors' wording is Sagebrush's own, and they have no identifier."
+    ],
+    "status": "partial",
+    "see_also": [
+      "addpref",
+      "setpref",
+      "ispref",
+      "rmpref"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "ispref",
+    "kind": "function",
+    "signature": "tf = ispref(group, pref)\ntf = ispref(group)",
+    "summary": "Whether a setting, or a group of settings, exists.",
+    "doc": "For several names, a logical array with an element for each. A group whose settings were all removed one by one still exists; `rmpref(group)` removes it.",
+    "examples": [
+      {
+        "code": "setpref('scope', 'rate', 48)\nispref('scope', {'rate', 'gain'})",
+        "expected": "\nans =\n\n  1×2 logical array\n\n   1   0\n\n"
+      }
+    ],
+    "differs": [
+      "The settings are the session's: they are not saved, and a new session starts without any, where MATLAB keeps them.",
+      "Several names must be in a row: a column or a matrix of names is refused, since the size of its result is not documented.",
+      "That a group without settings still exists is not confirmed.",
+      "Names that differ only in case are different settings (not confirmed: the documentation doesn't say).",
+      "The errors' wording is Sagebrush's own, and they have no identifier."
+    ],
+    "status": "partial",
+    "see_also": [
+      "addpref",
+      "getpref",
+      "setpref",
+      "rmpref"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "rmpref",
+    "kind": "function",
+    "signature": "rmpref(group, pref)\nrmpref(group)",
+    "summary": "Removes a setting, several, or a group with all of its settings.",
+    "doc": "A setting or a group that doesn't exist is an error.",
+    "examples": [
+      {
+        "code": "setpref('probe', {'rate', 'gain'}, {48, 3})\nrmpref('probe', 'gain')\nispref('probe', 'gain')",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [
+      "The settings are the session's: they are not saved, and a new session starts without any, where MATLAB keeps them.",
+      "When one of several settings gives an error, none is changed (not confirmed: the documentation doesn't say).",
+      "A setting named twice in one call is refused.",
+      "Names that differ only in case are different settings (not confirmed: the documentation doesn't say).",
+      "The errors' wording is Sagebrush's own, and they have no identifier."
+    ],
+    "status": "partial",
+    "see_also": [
+      "addpref",
+      "getpref",
+      "setpref",
+      "ispref"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "setpref",
+    "kind": "function",
+    "signature": "setpref(group, pref, value)",
+    "summary": "Sets the value of a setting, and makes the setting and its group if they don't exist.",
+    "doc": "`group` and `pref` are text and valid variable names. With a cell array or a string array of names, `value` is a cell array with a value for each. A string scalar is kept as a character vector.",
+    "examples": [
+      {
+        "code": "setpref('plotter', 'range', [2 8])\nsetpref('plotter', 'range', [3 9])\ngetpref('plotter', 'range')",
+        "expected": "\nans =\n\n     3     9\n\n"
+      }
+    ],
+    "differs": [
+      "The settings are the session's: they are not saved, and a new session starts without any, where MATLAB keeps them.",
+      "As values, string arrays, missing strings, strings inside a cell array or a structure, and handle objects such as containers.Map are refused; use character vectors. That a string scalar becomes a character vector also where several settings are given is not confirmed.",
+      "A setting named twice in one call is refused.",
+      "Names that differ only in case are different settings (not confirmed: the documentation doesn't say).",
+      "The errors' wording is Sagebrush's own, and they have no identifier."
+    ],
+    "status": "partial",
+    "see_also": [
+      "addpref",
+      "getpref",
+      "ispref",
+      "rmpref"
+    ],
+    "tags": [
+      "files"
+    ]
+  }
+]

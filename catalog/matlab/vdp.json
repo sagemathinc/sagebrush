@@ -1,0 +1,52 @@
+[
+  {
+    "name": "vdp1",
+    "kind": "function",
+    "signature": "dydt = vdp1(t, y)",
+    "summary": "The van der Pol equation with mu = 1 as a first-order system, for trying the ODE solvers.",
+    "doc": "The equation $y'' - \\mu (1 - y^2) y' + y = 0$ with $\\mu = 1$, for `y` = [y; y']: the column [y(2); (1 - y(1)^2) y(2) - y(1)]. `t` isn't used. The system is nonstiff: `ode45(@vdp1, [0 20], [2 0])`.",
+    "examples": [
+      {
+        "code": "vdp1(0, [3; 5])",
+        "expected": "\nans =\n\n     5\n   -43\n\n"
+      }
+    ],
+    "differs": [
+      "`y` must be a full double or single vector of exactly two elements; anything else is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "vdp1000",
+      "ode45",
+      "deval"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "vdp1000",
+    "kind": "function",
+    "signature": "dydt = vdp1000(t, y)",
+    "summary": "The van der Pol equation with mu = 1000 as a first-order system, a stiff one.",
+    "doc": "The equation $y'' - \\mu (1 - y^2) y' + y = 0$ with $\\mu = 1000$, for `y` = [y; y']: the column [y(2); 1000 (1 - y(1)^2) y(2) - y(1)]. `t` isn't used. The system is stiff: `ode15s(@vdp1000, [0 3000], [2 0])`.",
+    "examples": [
+      {
+        "code": "vdp1000(0, [3; 5])",
+        "expected": "\nans =\n\n           5\n      -40003\n\n"
+      }
+    ],
+    "differs": [
+      "`y` must be a full double or single vector of exactly two elements; anything else is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "vdp1",
+      "ode15s",
+      "deval"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  }
+]

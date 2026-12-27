@@ -1,0 +1,55 @@
+[
+  {
+    "name": "profile",
+    "kind": "function",
+    "signature": "profile on\nprofile off\nprofile resume\nprofile clear\nprofile viewer\nprofile action option1 ... optionN\np = profile('info')\ns = profile('status')",
+    "summary": "Counts and times the calls of functions written in MATLAB code.",
+    "doc": "on clears earlier results and starts, resume starts without clearing, off stops, and clear stops and clears. profile('info') stops the Profiler and returns a structure with FunctionTable (a structure array with an element for each function) and FunctionHistory (each entry and exit, in order). Options, while the Profiler is off: -history, -nohistory, -timestamp, -historysize n and -timer 'performance', 'cpu' or 'real'.",
+    "examples": [
+      {
+        "code": "s = profile('status'); disp(s.ProfilerStatus), disp(s.HistorySize)",
+        "expected": "off\n     5000000\n"
+      },
+      {
+        "code": "profile on\ny = twice(4) + twice(5);\np = profile('info'); disp(p.FunctionTable.NumCalls)\nfunction r = twice(x)\nr = 2*x;\nend",
+        "expected": "     2\n"
+      }
+    ],
+    "differs": [
+      "Only functions written in MATLAB code are recorded: functions that MATLAB has as files, such as magic, are part of Sagebrush and aren't in the results.",
+      "The results have no fields ExecutedLines, TotalRecursiveTime, ClockPrecision, ClockSpeed and Overhead: times of single lines aren't recorded.",
+      "There is no Profiler window: profile viewer stops the Profiler and warns.",
+      "The timer 'processor' is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "profsave"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "profsave",
+    "kind": "function",
+    "signature": "profsave\nprofsave(profinfo)\nprofsave(profinfo, foldername)",
+    "summary": "Writes the Profiler's results as HTML pages.",
+    "doc": "A summary, index.html, and a page for each function in profinfo, a structure from profile('info'), go into the folder profile_results of the current folder, or into foldername, which is made if needed. Without inputs, the results of the Profiler until now are taken.",
+    "examples": [
+      {
+        "code": "d = tempname; profile on\ntwice(3);\nprofsave(profile('info'), d); disp(contains(fileread(fullfile(d, 'index.html')), 'twice'))\nfunction r = twice(x)\nr = 2*x;\nend",
+        "expected": "   1\n"
+      }
+    ],
+    "differs": [
+      "The files' names and layout are Sagebrush's own, and the pages have what profile records: no times of single lines."
+    ],
+    "status": "partial",
+    "see_also": [
+      "profile"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  }
+]
