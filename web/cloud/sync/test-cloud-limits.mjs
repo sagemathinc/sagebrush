@@ -9,7 +9,7 @@ import { buildEntry, startCloud } from "./test-harness.mjs";
 
 const { CloudClient, CloudError } = await import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/cloud-client.ts")));
 const { AccountUse, VolumeUse, fullFor, limitsOf } = await import("data:text/javascript," + encodeURIComponent(buildEntry("cloud-limits.ts")));
-const account = (n) => `c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1d1${n}`, [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P, Q, R, S] = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].map(account);
+const account = (n) => `c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1d1${n}`, [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P, Q, R, S, T, U, V, W] = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32].map(account);
 let count = 0, failures = 0;
 function ok(cond, what) {
   count++;
@@ -21,7 +21,7 @@ const refused = (p) => p.then(() => null, (e) => e);
 let made = 0;
 const object = (n) => { const b = Buffer.alloc(n, 7); b.write(`object ${++made} `); return new Uint8Array(b); };
 const STORED = 100_000, COMMITS = 20, DAY = 150_000, CONFIG = 12;
-const h = await startCloud({ accounts: [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P, Q, R, S], cloud: true, bindings: { CLOUD_STORED_BYTES: String(STORED), CLOUD_COMMITS_A_DAY: String(COMMITS), CLOUD_BYTES_A_DAY: String(DAY) } });
+const h = await startCloud({ accounts: [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P, Q, R, S, T, U, V, W], cloud: true, bindings: { CLOUD_STORED_BYTES: String(STORED), CLOUD_COMMITS_A_DAY: String(COMMITS), CLOUD_BYTES_A_DAY: String(DAY) } });
 try {
   /** a browser of that account, signed in by itself */
   const browser = async (a) => {
@@ -222,6 +222,34 @@ try {
     ok(one.push_id && (await c.commit(x, at(q.push_id, n, small))).generation === n + 1, "…and it is no commit to come: the day's last two are for the others: " + JSON.stringify(one.full ?? null));
   }
 
+  // ---- one of a browser's pushes runs out: that changes nothing for its others, and what it sent is counted first
+  {
+    const at = (push, base, x) => ({ push_id: push, base_generation: base, snapshot: sha(x), index: [], packs: [], locator: null, declared_bytes: 1, on_conflict: "reject" });
+    const begun = async (c, vid, n) => { const p = await c.push(vid, 0, { bytes: n }), o = object(n); await c.putObject(vid, p.push_id, sha(o), o); return { ...p, o }; };
+    const over = (vid, p) => vol(vid).testEndLease({ push_id: p.push_id });
+    const t = await browser(T), t1 = await volume(t), p1 = await begun(t, t1, 1_000), p2 = await t.push(t1, 0);
+    await over(t1, p1);
+    const room = await refused(upload(t, t1, p2.push_id, STORED));
+    ok(room?.full?.what === "stored" && room.full.used === CONFIG, "an earlier push has run out: the next one's upload is held to what may be stored: " + JSON.stringify(room?.full ?? null));
+    const u = await browser(U), u1 = await volume(u), q1 = await begun(u, u1, 1_000);
+    await begun(u, u1, 80_000);
+    const q3 = await u.push(u1, 0);
+    await over(u1, q1);
+    const day = await refused(upload(u, u1, q3.push_id, 75_000));
+    ok(day?.full?.what === "day" && day.full.used === 81_000, "…and to the day's bytes, with those of the one that ran out: " + JSON.stringify(day?.full ?? null));
+    const v = await browser(V), v1 = await volume(v), v2 = await volume(v), r1 = await begun(v, v1, 1_000), r2 = await begun(v, v1, 1_000);
+    ok((await refused(v.push(v1, 0, { bytes: STORED })))?.full?.what === "stored", "(a third is refused: the second waits)");
+    for (let i = 0; i < COMMITS; i++) await send(v, v2, i, 50);
+    await over(v1, r1);
+    const commits = await refused(v.commit(v1, at(r2.push_id, 0, r2.o)));
+    ok(commits?.full?.what === "commits" && commits.full.used === COMMITS && (await v.head(v1)).generation === 0, "…and to the day's commits: " + JSON.stringify(commits?.full ?? null));
+    const w = await browser(W), w2 = await browser(W), x = await volume(w), s1 = await begun(w, x, 90_000), s2 = await w2.push(x, 0);
+    await over(x, s1);
+    const same = await refused(upload(w2, x, s2.push_id, 70_000));
+    ok(same?.full?.what === "day" && same.full.used === 90_000, "another browser's push to the same volume has run out: what it sent is counted before the next upload: " + JSON.stringify(same?.full ?? null));
+    await upload(w2, x, s2.push_id, 60_000);
+  }
+
   // ---- only a number that was counted refuses: where counting fails, or never answers, the push goes on, and that is logged
   await Promise.all([[L, "throws"], [M, "silent"]].map(async ([who, fault]) => {
     const a = await browser(who), vid = await volume(a), said = `the account's object ${fault === "throws" ? "throws" : "doesn't answer"}: `;
@@ -275,11 +303,23 @@ try {
     const live = v.tell(day + 2500, day), over = v.over(day + 9000, day); v.arrived("w", [], day + 9000); v.forget("w");
     const after = v.tell(day + 9000, day);
     ok(live.held[0]?.sent === 700 && live.sent === 0 && over.join() === "w" && after.sent === 0 && after.held.length === 0, "leave to upload that wasn't used counts for nothing once the lease has ended: " + J([live, after]));
+    // (one that ran out and isn't counted yet, beside one under way: each told by itself, and the end of one takes nothing of the other's)
+    {
+      const q = sql(); q.exec("CREATE TABLE pushes (push_id TEXT PRIMARY KEY, device TEXT, started INTEGER, expires INTEGER)");
+      const v = new VolumeUse(q), a = new AccountUse(sql());
+      v.count(0);
+      for (const [id, end, said] of [["old", 1000, 300], ["next", 5000, 700]]) { q.exec("INSERT INTO pushes VALUES (?, 'dev', 0, ?)", id, end); v.begin(id, "dev", said, false); }
+      v.sends("old", [{ name: "x", size: 300 }]);
+      a.told("v", v.tell(500, day));
+      const both = a.use(600, true), one = a.use(1500, true), ask = a.unheard("other", 1500);
+      a.told("v", v.tell(1500, day));
+      ok(J([both, one, ask, a.use(1500, true)]) === J([{ stored: 1000, commits: 0, sent: 1000, pushes: 2 }, { stored: 700, commits: 0, sent: 700, pushes: 1 }, ["v"], { stored: 700, commits: 0, sent: 700, pushes: 1 }]), "two pushes of a browser, one of them run out: the other's room is held: " + J([both, one, ask, a.use(1500, true)]));
+    }
     // (a push that ended before its lease: nothing is stored of it any more, and what it may still upload counts as sent till then)
     push("u", day + 10_000, 900); v.sends("u", [{ name: "a", size: 300 }, { name: "b", size: 400 }]); v.arrived("u", [{ name: "a", size: 300, at: day + 10_000 }], day + 10_000);
     v.end("u", day + 11_000); q.exec("DELETE FROM pushes");
     const ended = v.tell(day + 10_500, day), none = v.over(day + 10_500, day), gone = v.over(day + 11_000, day); v.forget("u"); v.arrived("u", [{ name: "a", size: 300, at: day }], day + 11_000);
-    ok(J([ended.sent, ended.held, none, gone, v.tell(day + 11_000, day).sent]) === J([300, [{ device: "dev", stored: 0, sent: 400, pushes: 0, until: day + 11_000 }], [], ["u"], 300]), "a push that ended early: what it may still upload counts as sent until its lease would have ended: " + J([ended, none, gone]));
+    ok(J([ended.sent, ended.held, none, gone, v.tell(day + 11_000, day).sent]) === J([300, [{ push: "u", stored: 0, sent: 400, pushes: 0, until: day + 11_000 }], [], ["u"], 300]), "a push that ended early: what it may still upload counts as sent until its lease would have ended: " + J([ended, none, gone]));
   }
 } finally {
   await h.stop();
