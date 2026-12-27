@@ -92,6 +92,16 @@ const chat = () => b32lower(randomBytes(20)).slice(0, 16);
 const pin = (B, h, c, on = true) => B.on(() => { const l = JSON.parse(localStorage.getItem(HOST_CHAT_LISTS) ?? "{}"); l[h.id] = [...(l[h.id] ?? []), { id: c }]; localStorage.setItem(HOST_CHAT_LISTS, JSON.stringify(l)); const p = JSON.parse(localStorage.getItem(HOST_CHAT_PINS) ?? "{}"); if (on) p[c] = true; else delete p[c]; localStorage.setItem(HOST_CHAT_PINS, JSON.stringify(p)); });
 const forget = (B, h) => B.on(() => { forgetKept(h.id); forgetHostRecord(h.id); });
 
+// ---- hosts paired before the account had a list: the order on the screen stays
+{
+  const A = account(), a = A.browser("Chrome on Linux"), B = account(), b = B.browser("Chrome on Linux");
+  for (const x of [a, b]) for (const name of ["lite", "gpu1"]) pair(x, machine({ name }));
+  await a.sync(); await a.sync();
+  ok(order(a).join() === "lite,gpu1,browser" && inOrder(A.list()).every((h) => h.place < A.list().here) && a.on(() => localStorage.getItem(SIDE_ORDER_KEY)) === null, "never arranged: the hosts, then this browser's chats, as before", [order(a), A.list()]);
+  move(b, "browser", "gpu1"); await b.sync(); await b.sync();
+  ok(order(b).join() === "lite,browser,gpu1", "arranged by the person: as they have it", order(b));
+}
+
 // ---- one browser, then another
 {
   const A = account(), a = A.browser("Chrome on Linux");

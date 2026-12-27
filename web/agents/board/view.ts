@@ -211,7 +211,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (focus) root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   }
   /** The threads that ended, the latest first. */
-  const ended = () => boards.all().flatMap((b) => b.ended.map((t) => ({ b, t }))).sort((x, y) => endedAt(y.t) - endedAt(x.t));
+  const ended = () => boards.all().flatMap((b) => (b.ended ?? []).map((t) => ({ b, t }))).sort((x, y) => endedAt(y.t) - endedAt(x.t));
   /** The end of All: a line that says how many ended today, and under it the latest of them, each with its result. */
   const FOLD = 8;
   function fold(done: ReturnType<typeof ended>, on: boolean): Node[] {
