@@ -32,7 +32,7 @@ try {
   const tool = (chat, name, args) => H.tools.call(chat, name, args);
 
   // ---- handles and tags: the person's
-  ok(/no handle/.test((await tool(a, "send_message", { to: "x", text: "hi" })).text), "no handle: it can't send");
+  ok(/no agent @x\b|there's no one to write to/.test((await tool(a, "send_message", { to: "x", text: "hi" })).text) && H.messages.handleOf(a) === "docs", "a name from the moment it's made, but nobody to write to yet", H.messages.handleOf(a));
   ok((await client.call("messages.set", { conversation: a, handle: "lite-docs", tags: ["landing"] })).result?.agent?.handle === "lite-docs", "messages.set: a handle and tags, from a paired device");
   ok((await client.call("messages.set", { conversation: b, handle: "@Lite-Tests", tags: ["landing", "qa"] })).result?.agent?.handle === "lite-tests", "…a handle given with @ and capitals is kept plain");
   await client.call("messages.set", { conversation: c, handle: "lone-wolf", tags: ["solo"] });
@@ -45,7 +45,7 @@ try {
   ok(/You are @lite-docs/.test(la.text) && la.text.includes("@lite-tests") && !la.text.includes("lone-wolf"), "list_agents: who shares a tag, never the others", la.text);
 
   // ---- sending
-  ok(/share no tag/.test((await tool(a, "send_message", { to: "@lone-wolf", text: "hello" })).text), "no shared tag: not sent");
+  ok(/share no project or tag/.test((await tool(a, "send_message", { to: "@lone-wolf", text: "hello" })).text), "no shared tag: not sent");
   ok(/no agent @nobody/.test((await tool(a, "send_message", { to: "nobody", text: "hello" })).text) && /That's you/.test((await tool(a, "send_message", { to: "lite-docs", text: "x" })).text), "an unknown handle, or itself: not sent");
   ok(/credential/.test((await tool(a, "send_message", { to: "lite-tests", text: "use ghp_" + "a".repeat(36) })).text), "what looks like a credential: never sent");
   const creds = ["sk-or-v1-" + "ab-cd_EF".repeat(4), "sbr_" + "x".repeat(24), "Authorization: Bearer " + "a1.b2-c3".repeat(4), H.endpoint.tokenFor(a)];
@@ -117,7 +117,7 @@ try {
   ok(notices.length === 1 && /were stopped: more than 30 messages in a minute/.test(notices[0].params.text), "…the person is told in the sender's conversation (a notice, never given to the agent), once per window", notices);
 
   // ---- handoffs in memory
-  ok(/share no tag|no handle/.test((await tool(c, "memory_write", { kind: "handoff", to: "lite-tests", description: "from the loner" })).text), "a handoff to an agent it shares no tag with: refused (the same rule as a message)");
+  ok(/share no project or tag/.test((await tool(c, "memory_write", { kind: "handoff", to: "lite-tests", description: "from the loner" })).text), "a handoff to an agent it shares no tag with: refused (the same rule as a message)");
   const hw = await tool(a, "memory_write", { kind: "handoff", to: "@lite-tests", description: "Finish the quokka rerun", body: "it's half done" });
   const hid = /Kept as (\S+?) /.exec(hw.text)?.[1];
   ok(hid && H.memory.get(hid)?.to === "lite-tests", "a handoff for an agent by its handle", hw.text);
@@ -723,6 +723,35 @@ try {
     const pw = await H2.tools.call(w, "memory_write", { kind: "handoff", to: "recipient-one", description: "A private one", private: true });
     ok(/It's private: an agent on an open model isn't given it/.test(pw.text) && !/open model/.test(hw.text), "a private handoff: its writer is told who won't get it", pw);
   } finally { H2.stop(); }
+}
+
+// ---- every agent has a name for messages, from when it's made (nobody has to give it one)
+{
+  const N = tempHome(), dir = join(N, "state"), start = () => startHost({ dir, name: "lite", work: join(N, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+  let h = start();
+  try {
+    const { client: cl } = await pairedClient({ url: `ws://127.0.0.1:${h.transport.loopbackPort}/sagebrush`, hostId: h.transport.keys.id, hostKey: h.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: h.pairingLink().code });
+    const mk = async (title, more = {}) => (await cl.call("chat.create", { agent: "claude", title, ...more })).result.conversation.id, name = (c) => h.messages.handleOf(c), says = async (c, text) => { await cl.call("chat.send", { conversation: c, id: "m1", text }); };
+    const a = await mk("Fix the Gr\u00f6bner tests!"), b = await mk("Fix the Gr\u00f6bner tests!"), c = await mk(""), d = await mk(""), e = await mk("All");
+    ok(name(a) === "fix-the-grobner-tests" && name(b) === "fix-the-grobner-tests-2", "a name from its title, and never one that another agent of this host has", [name(a), name(b)]);
+    ok(name(c) === "agent-1" && name(d) === "agent-2" && /^agent-\d+$/.test(name(e)), "one with no title yet, or a title that means everyone: agent-1, agent-2", [name(c), name(d), name(e)]);
+    ok(h.chats.list().find((x) => x.id === a) && (await cl.call("messages.list", {})).result.agents.filter((x) => x.handle).length === 5, "the person's page is told all of them, in a project or not");
+    await says(c, "Count the primes below 100");
+    ok(name(c) === "count-the-primes-below" || /^count-the-primes/.test(name(c)), "its first message gives it a title: a stand-in gives way to a name from that", name(c));
+    const was = name(c); await cl.call("chat.set", { conversation: c, title: "Something else" });
+    ok(h.chats.get(c).meta.title === "Something else" && name(c) === was && name(a) === "fix-the-grobner-tests", "a title changed later: the name stays, as others write to it", [h.chats.get(c).meta.title, name(c)]);
+    await cl.call("messages.set", { conversation: d, handle: "agent-2" }); await says(d, "Now with a title");
+    ok(name(d) === "agent-2", "one the person chose stays, whatever it is");
+    await cl.call("messages.set", { conversation: d, tags: ["crew"] }); await cl.call("messages.set", { conversation: e, tags: ["crew"] });
+    const told = (await h.tools.call(d, "list_agents", {})).text;
+    ok(told.includes(`@${name(e)}`) && /Delivered/.test((await h.tools.call(d, "send_message", { to: name(e), text: "hi" })).text), "two agents the person never named can write to each other once they share a project", told);
+    // (those of a host from before)
+    const f = join(dir, "messages", "agents.json"); await h.stop();
+    const old = JSON.parse(readFileSync(f, "utf8")), ags = (old.data ?? old).agents; for (const k of [a, b, e]) { delete ags[k].handle; delete ags[k].auto; } delete ags[b]; writeFileSync(f, JSON.stringify(old));
+    h = start();
+    ok(name(a) === "fix-the-grobner-tests" && name(b) === "fix-the-grobner-tests-2" && !!name(e) && name(d) === "agent-2" && h.messages.tagsOf(e).join() === "crew", "a host that starts with this version names those without one, and leaves the others", [a, b, c, d, e].map(name));
+    const all = h.messages.directory().map((x) => x.handle); ok(all.length === 5 && new Set(all).size === 5, "no two the same", all);
+  } finally { await h.stop(); }
 }
 
 done();

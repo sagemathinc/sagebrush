@@ -194,7 +194,7 @@ export function openBoard(o: BoardOptions) {
     for (const f of listeners) { try { f(t.id); } catch (e) { log(`[board] a listener failed: ${(e as Error).message}`); } }
     return t;
   }
-  const NAMED = "a group or a handle it names has a key this host knows in it";
+  const NAMED = "a group or an agent it names has a key this host knows in it";
   const NOT_KEPT = "it couldn't be kept on this host: try again later";
   const notKept = (t: Thread) => no(t.scope === "global" && o.over?.(t.id) ? "nobody has said anything in that thread for weeks, and only this host still has it: start a new one that says what it's about" : NOT_KEPT);
   /** An agent's change to a thread: this host's own is written as it is now; a global one is what its records make, this
@@ -503,7 +503,6 @@ export function openBoard(o: BoardOptions) {
       + (over.length ? `\n\n[These posts of the person's on the message board no longer hold for you:\n${over.join("\n")}]` : "");
   }
   function news(chat: string, scopes: Set<string>, handle: string | undefined, from: number | undefined, top: number): string {
-    const mention = handle ? new RegExp(`(^|[^A-Za-z0-9_@-])@${handle}(?![A-Za-z0-9-])`, "i") : null;
     const lines: { rank: number; at: number; text: string; on: { thread: string; n: number } }[] = [];
     if (from === undefined) {
       const open = list(scopes);
@@ -518,7 +517,7 @@ export function openBoard(o: BoardOptions) {
       // (one that went to it as a message isn't told once more)
       const fresh = t.posts.filter((p) => p.n > after && !isPerson(p.by) && p.by.conversation !== chat && !o.tell?.sent(chat, p.id));
       if (!fresh.length) continue;
-      const last = fresh[fresh.length - 1], named = mention ? fresh.filter((p) => mention.test(p.text)).pop() : undefined;
+      const last = fresh[fresh.length - 1], named = handle ? fresh.filter((p) => namesIn(p.text).includes(handle)).pop() : undefined;
       const mine = claimOf(t)?.by.conversation === chat || t.posts.some((p) => convOf(p.by) === chat);
       const show = named ?? last;
       lines.push({ on: { thread: t.id, n: newest(t) }, rank: named ? 0 : mine ? 1 : fresh[0] === t.posts[0] ? 2 : 3, at: last.at, text: `${head(t)}\n  ${named ? "names you: " : ""}${fresh.length === 1 ? "" : `${fresh.length} new posts, ${named ? "this one" : "the last"} by `}${nameOf(show.by)}: ${words1(show.text)}` });
@@ -570,7 +569,7 @@ export function openBoard(o: BoardOptions) {
     if (i.title !== undefined && (typeof i.title !== "string" || !line(i.title) || line(i.title).length > TITLE_MAX)) return `a thread needs a title of at most ${TITLE_MAX} characters`;
     if (hasCredential(`${i.title ?? ""}\n${i.text ?? ""}`, o.known?.() ?? [])) return "it contains what looks like a credential, which every agent here would read";
     if (inName([i.scope, i.to], known())) return NAMED;
-    if (i.to !== undefined && !(Array.isArray(i.to) && i.to.length <= 50 && i.to.every((h) => typeof h === "string" && /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(h)))) return "to: the agents' handles, at most 50";
+    if (i.to !== undefined && !(Array.isArray(i.to) && i.to.length <= 50 && i.to.every((h) => typeof h === "string" && /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(h)))) return "to: the agents' names, at most 50";
     if (i.until !== undefined && i.until !== null && !(Number.isSafeInteger(i.until) && (i.until as number) > now())) return "until: a time to come";
     return null;
   }

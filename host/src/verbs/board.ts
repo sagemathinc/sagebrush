@@ -6,10 +6,16 @@
 //   board.list {show?, after?, max?}      -> {threads, more}    (the latest first; after: the id of the last one had)
 //   board.thread {thread, before?, max?}  -> {thread, posts, more}  (its latest posts, oldest first; before: a post's id)
 //   board.search {query, max?}            -> {hits: [{thread, post}], more}
-//   board.mine {after?}                   -> {posts, more, trouble, limit}   (the person's: which hold, which are in doubt and why;
+//   board.mine {after?}                   -> {posts, more, trouble, limit, answers: true}   (the person's: which hold, which are in doubt and why;
 //                                            limit: what the page says where they post)
-//   board.post {text, thread?, title?, scope?, to?, until?, wake?}  -> {thread, post, wakes?, had?, warn?}   (thread: a reply; title: a
-//                                            new one; wake: true: as board.wake, at once)
+//   board.post {text, thread?, title?, scope?, to?, until?, wake?, answer?}  -> {thread, post, wakes?, had?, warn?}   (thread: a reply;
+//                                            title: a new one; wake: true: as board.wake, at once; not said: only the
+//                                            agents it's to, or names; false: none. answer: true: what they say now to the
+//                                            agents in that thread, given once; false: an instruction, until it's withdrawn;
+//                                            not said, as from a page from before that: an instruction)
+//   board.seen {thread}                   -> {agents: [{conversation, handle?, is: "read"|"part"|"told"|"not", left, at?}], posts:
+//                                            {post: [{name, is: "sent"|"held"|"no"|"going", why?}]}}  (how far each agent a
+//                                            thread is there for has come with its agents' posts; whom a post went to as a message)
 //   board.reach {thread?, scope?, to?}, {post} -> {agents, wakes}  (how many conversations a post there would be for, or one
 //                                            of theirs is, and how many of those would be woken: said before the person
 //                                            asks for it)
@@ -40,6 +46,7 @@ import { ERR } from "../protocol.ts";
 import type { Device, PersonPost } from "../board/person.ts";
 import { ASKS_NOTHING } from "../board/words.ts";
 import { FROM, headOf, KEEP_MAX, keepable, keptNote } from "../board/kept.ts";
+import { namesIn } from "../board/tell.ts";
 import type { Memory } from "../memory/store.ts";
 import { type Board, isPerson, line, nameOf, PAGE_ONLY, type Post, type State, type Thread, THREAD_RE, SCOPE_RE } from "../board/store.ts";
 import { MASKED } from "../secrets.ts";
@@ -61,7 +68,7 @@ const deviceOf = (ctx: CallContext | undefined): Device => {
 const postId = (o: Record<string, unknown>) => { const id = str(o, "post", { max: 40 }); if (!/^p[0-9a-f]{10}$/.test(id)) refused("post: a post's id"); return id; };
 const seen = (o: Record<string, unknown>) => (o.seen === undefined ? undefined : str(o, "seen", { max: 200_000 }));
 const same = (seen: string | undefined, now: string | undefined) => { if (seen !== undefined && now !== undefined && seen !== now) refused("it reads differently now than what you were shown: read it again"); };
-const to = (o: Record<string, unknown>) => { if (o.to !== undefined && !(Array.isArray(o.to) && o.to.every((h) => typeof h === "string"))) refused("to: a list of agents' handles"); return o.to as string[] | undefined; };
+const to = (o: Record<string, unknown>) => { if (o.to !== undefined && !(Array.isArray(o.to) && o.to.every((h) => typeof h === "string"))) refused("to: a list of agents' names"); return o.to as string[] | undefined; };
 const time = (o: Record<string, unknown>) => { if (o.until !== undefined && !Number.isSafeInteger(o.until)) refused("until: a time, in milliseconds"); return o.until as number | undefined; };
 const given = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 const SHOW: Record<string, readonly State[]> = { open: ["open", "claimed"], claimed: ["claimed"], done: ["done"], quiet: ["quiet"], all: ["open", "claimed", "done", "quiet"] };
@@ -74,9 +81,13 @@ function page<T>(all: T[], max: number): { got: T[]; more: boolean } {
 }
 
 export type BoardWith = {
+  /** who has read a thread, and who was told of it (board/tell.ts) */
+  seen?(t: Thread): object;
   /** whether a device is still paired (a post by one that no longer is stays, marked, for the person to keep or withdraw) */
   paired(device: string): boolean;
   memory: Pick<Memory, "all" | "get" | "write" | "change" | "given">;
+  /** the conversations a name means to the person, of those a scope reaches */
+  named?(handle: string, scope: string): readonly string[];
   /** the conversations a post is for, and which of them "wake them now" wakes */
   reach(x: Pick<PersonPost, "scope" | "to">): { agents: string[]; wakes: string[] };
   /** a wake of the host's for a conversation, kept until it can go (watches.ts); key: the same one is sent once ("had": it
@@ -91,12 +102,17 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
   const wakeKey = (x: PersonPost, chat: string) => `board-${x.id}-v${x.version}-${chat}`;
   /** Wake each conversation a post is for that wasn't given it as it is: how many wakes are on their way now, and how many
    *  had it, or were woken with it, before. `pressed`: the person looked at a post there is and woke them for it. */
-  function wakeFor(x: PersonPost, pressed = false): { wakes: number; had: number } {
+  function wakeFor(x: PersonPost, pressed = false, only?: readonly string[]): { wakes: number; had: number } {
     const n = { wakes: 0, had: 0 }, gave = new Set(board.gaveTo(x));
-    for (const chat of w.reach(x).wakes) { if (gave.has(chat)) { n.had++; continue; } const r = w.wake(chat, `[the message board] The person posted ${x.id} in thread ${x.thread}${pressed ? ", and woke you for it on purpose: do what it asks now" : ": do what it asks"}. ${ASKS_NOTHING} The post comes with this message, unless you were given it before or it no longer holds: then there's nothing more to do for it.`, wakeKey(x, chat)); if (r) n[r === "had" ? "had" : "wakes"]++; }
+    for (const chat of only ? w.reach(x).agents.filter((c) => only.includes(c)) : w.reach(x).wakes) { if (gave.has(chat)) { n.had++; continue; } const r = w.wake(chat, `[the message board] The person ${x.as === "answer" ? "answered: post" : "posted"} ${x.id} in thread ${x.thread}${pressed ? ", and woke you for it on purpose: do what it asks now" : ": do what it asks"}. ${ASKS_NOTHING} The post comes with this message, unless you were given it before or it no longer holds: then there's nothing more to do for it.`, wakeKey(x, chat)); if (r) n[r === "had" ? "had" : "wakes"]++; }
     return n;
   }
-  const mine = (x: PersonPost) => ({ id: x.id, ...(x.doubt || !paired(x.changed?.device ?? x.device) ? { reads: keepable(x.text) } : {}), thread: x.thread, title: x.title, scope: board.called(x.scope), n: x.n, at: x.at, by: { person: true }, text: x.text, to: x.to.map(board.called), version: x.version, device: x.device, holds: board.person!.holds(x), ...(x.until !== undefined ? { until: x.until } : {}), ...(x.changed ? { changed: x.changed } : {}), ...(x.ended ? { ended: x.ended } : {}), ...(x.doubt ? { doubt: true } : {}), ...(paired(x.changed?.device ?? x.device) ? {} : { unpaired: true }) });
+  /** Those a new post of the person's is to, or names in its text, hear of it now. (null: it's to nobody in particular) */
+  function meant(x: PersonPost, to: readonly string[]): { wakes: number; had: number } | null {
+    const l = [...new Set([...to, ...namesIn(x.text)])].flatMap((h) => { const c = w.named?.(h, x.scope) ?? []; return c.length === 1 ? c : []; });
+    return l.length ? wakeFor(x, false, l) : null;
+  }
+  const mine = (x: PersonPost) => ({ id: x.id, ...(x.doubt || !paired(x.changed?.device ?? x.device) ? { reads: keepable(x.text) } : {}), thread: x.thread, title: x.title, scope: board.called(x.scope), n: x.n, at: x.at, by: { person: true }, text: x.text, to: x.to.map(board.called), version: x.version, device: x.device, holds: board.person!.holds(x), ...(x.as ? { as: x.as } : {}), ...(x.until !== undefined ? { until: x.until } : {}), ...(x.changed ? { changed: x.changed } : {}), ...(x.ended ? { ended: x.ended } : {}), ...(x.doubt ? { doubt: true } : {}), ...(paired(x.changed?.device ?? x.device) ? {} : { unpaired: true }) });
   /** memory's notes, as they're shown (one is compared with a proposal's text, which is masked too) */
   const noted = { get: (id: string) => { const n = w.memory.get(id); return n && w.memory.shown(n); }, all: () => w.memory.shownAll(w.memory.all()) };
   /** A proposal: with the text that would be kept, or with what its note in memory is now. */
@@ -132,6 +148,11 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
     },
   });
   t.register({
+    name: "board.seen",
+    params: (raw) => threadId(only(raw, ["thread"]), "thread"),
+    handler: (id) => { const x = board.get(id) ?? refused("there's no such thread"); return w.seen?.(x) ?? { agents: [], posts: {} }; },
+  });
+  t.register({
     name: "board.search",
     params: (raw) => { const o = only(raw, ["query", "max"]); return { query: str(o, "query", { max: 2000 }), max: count(o, 50, 500) }; },
     handler: (p) => { const { got, more } = page(board.search(p.query).map((h) => ({ thread: head(h.thread), post: shown(h.thread, h.post) })), p.max); return { hits: got, more }; },
@@ -146,17 +167,18 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
       const at = p.after === undefined ? 0 : live.findIndex((x) => x.id === p.after) + 1;
       if (p.after !== undefined && !at) refused("after: it isn't listed any more: ask from the start");
       const { got, more } = page(live.slice(at).map(mine), 1000);
-      return { posts: got, more, trouble: board.person?.trouble() ?? null, limit: LIMIT };
+      return { posts: got, more, trouble: board.person?.trouble() ?? null, limit: LIMIT, answers: true };
     },
   });
   t.register({
     name: "board.post",
     params: (raw) => {
-      const o = only(raw, ["text", "thread", "title", "scope", "to", "until", "wake"]);
+      const o = only(raw, ["text", "thread", "title", "scope", "to", "until", "wake", "answer"]);
+      if (o.answer !== undefined && typeof o.answer !== "boolean") refused("answer: true or false");
       if (o.wake !== undefined && typeof o.wake !== "boolean") refused("wake: true or false");
-      return given({ text: str(o, "text", { max: 100_000 }), thread: o.thread === undefined ? undefined : threadId(o, "thread"), title: o.title === undefined ? undefined : str(o, "title", { max: 2000 }), scope: o.scope === undefined ? undefined : str(o, "scope", { max: 60 }), to: to(o), until: time(o), wake: o.wake as boolean | undefined });
+      return given({ text: str(o, "text", { max: 100_000 }), thread: o.thread === undefined ? undefined : threadId(o, "thread"), title: o.title === undefined ? undefined : str(o, "title", { max: 2000 }), scope: o.scope === undefined ? undefined : str(o, "scope", { max: 60 }), to: to(o), until: time(o), wake: o.wake as boolean | undefined, answer: o.answer as boolean | undefined });
     },
-    handler: ({ wake, ...p }, ctx) => { const r = taken(board.personPost(p, deviceOf(ctx))); return { thread: head(r.thread), post: mine(r.post), ...(wake ? wakeFor(r.post) : {}), ...also(r) }; },
+    handler: ({ wake, ...p }, ctx) => { const r = taken(board.personPost(p, deviceOf(ctx))), told = wake ? wakeFor(r.post) : wake === false ? null : meant(r.post, p.to ?? []); return { thread: head(r.thread), post: mine(r.post), ...(told ?? {}), ...also(r) }; },
   });
   t.register({
     name: "board.edit",

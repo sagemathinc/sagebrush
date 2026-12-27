@@ -1,4 +1,4 @@
-// An agent as one file, name.sbagent: what's in it, and what of it a host takes. A zip:
+// An agent as one file, name.sbagent.zip (or name.sbagent, as the first ones were): what's in it, and what of it a host takes. A zip:
 //   manifest.json          what it is (Manifest below), with each other file's size and SHA-256
 //   log.jsonl              the chat, a line per event as a host's log has them (chats/log.ts) without number or
 //                          conversation: {t, method, params}

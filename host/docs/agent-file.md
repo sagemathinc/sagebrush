@@ -1,21 +1,25 @@
 # An agent as a file
 
-`name.sbagent` holds a chat and what its agent still had in its context, so that the agent can go on somewhere else.
+`name.sbagent.zip` holds a chat and what its agent still had in its context, so that the agent can go on somewhere else. It's
+an ordinary zip, so you can look inside: `transcript.md` is the chat to read, `files/` the files attached to it, `log.jsonl` the
+chat as the host keeps it, `context/` what the agent still had in its context, and `manifest.json` says what the file is and
+lists the rest. To take it in, choose the zip itself, not what comes out of it. Earlier files, `name.sbagent`, are the same and
+are taken in too.
 
-    sagebrush-host agent export CHAT FILE               one of this host's agents as a file, for yourself
-    sagebrush-host agent export CHAT FILE --for-other   the same for someone else
+    sagebrush-host agent export CHAT [FILE]             one of this host's agents as a file, for yourself
+    sagebrush-host agent export CHAT --for-other        the same for someone else
     sagebrush-host agent import FILE                    what's in it; nothing is changed
     sagebrush-host agent import FILE --mine --copy      take it in as a second one, with a name of its own
     sagebrush-host agent import FILE --mine --moved     the old one is stopped: this one goes on, under its name
     sagebrush-host agent import FILE --theirs           someone else made the file
 
 CHAT is its agent's name, its title or its id. `--name NAME` gives an agent taken in another name. One that was taken in here
-already isn't taken in again unless you add `--again`.
+already isn't taken in again unless you add `--again`. Without FILE, the file is `CHAT.sbagent.zip` where you are.
 
 ## Making one
 
 For yourself, everything in the chat goes in: messages, answers, tool calls, thinking, the files you attached, and what the
-agent still has in its context. For someone else (`--for-other`) only what the two of you wrote, with your attached files: no
+agent still has in its context. For someone else (`--for-other`): only your messages and the agent's answers, and the files you attached. No
 tool calls, thinking, messages from other agents, or messages of yours that never reached the agent. `--context` adds the agent's context, which holds things the chat
 doesn't show, such as what it read in your files; its thinking stays out.
 
@@ -48,7 +52,7 @@ until it's fetched or taken in, for an hour at most.
 In the CoCalc project where the chat is:
 
     sagebrush-host agent from-cocalc CHAT                  the chat's threads, with their ids
-    sagebrush-host agent from-cocalc CHAT --thread ID      that one, as TITLE.sbagent
+    sagebrush-host agent from-cocalc CHAT --thread ID      that one, as TITLE.sbagent.zip
 
 `--name` gives the agent its name, `--out` the file its own, `--no-pictures` leaves pictures out. With no host in that
 project, the same is one script for its Node (22 or later):

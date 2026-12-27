@@ -29,7 +29,7 @@ export const plain = (s: string) => s.split(/\r\n|[\n\r\u0085\u2028\u2029\v\f]/)
 /** Text as quoted lines: split at every line end there is, so none of it can start a line of its own. */
 export const quoted = (s: string, pre = "  > ") => s.split(/\r\n|[\n\r\u0085\u2028\u2029\v\f]/).map((l) => pre + spell(l.replace(/\t/g, "    "))).join("\n");
 export const cut = (s: string, n: number) => { const c = [...s]; return c.length <= n ? s : `${c.slice(0, n - 1).join("")}…`; };
-export const nameOf = (a: By) => (isPerson(a) ? "the person" : a.claims ? "someone who says they're the person, which isn't known here" : `${a.handle ? `@${a.handle}` : `an agent with no handle (conversation ${a.conversation})`}${a.place ? ` on ${JSON.stringify(line(a.place))}` : ""}`);
+export const nameOf = (a: By) => (isPerson(a) ? "the person" : a.claims ? "someone who says they're the person, which isn't known here" : `${a.handle ? `@${a.handle}` : `an agent (conversation ${a.conversation})`}${a.place ? ` on ${JSON.stringify(line(a.place))}` : ""}`);
 /** What a proposal is to an agent now: whether the person's word on it still holds is memory's to say (kept.ts). */
 export function standingOf(p: { decided?: { how: "kept" | "dropped" } }, k?: { now: { id: string }; replaced: boolean; holds: boolean; other: boolean }): string {
   if (!p.decided) return "a proposal: it holds for no one unless the person makes it theirs";

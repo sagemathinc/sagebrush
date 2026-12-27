@@ -232,7 +232,7 @@ export function openMessages(o: MessagesOptions) {
   }
   // (those from before every agent had one, together; also one whose name couldn't be written as it was made)
   {
-    const without = (o.chats.ids?.() ?? []).filter((c) => !entry(c)?.handle), used = usedBut(""), agents = { ...st.agents };
+    const without = (o.chats.ids?.() ?? []).filter((c) => !entry(c)?.handle).map((c) => [o.chats.get(c)?.meta.created ?? 0, c] as const).sort((x, y) => x[0] - y[0]).map(([, c]) => c), used = usedBut(""), agents = { ...st.agents };
     for (const c of without) { const n = made(c, used); used.add(n.handle); agents[c] = { ...n, tags: agents[c]?.tags ?? [] }; }
     if (without.length) try { commit({ ...st, agents }); log(`[messages] ${without.length} agent${without.length === 1 ? " was" : "s were"} given a name`); } catch (e) { log(`[messages] agents couldn't be given their names: ${(e as Error).message}`); }
   }
@@ -245,8 +245,7 @@ export function openMessages(o: MessagesOptions) {
     if (p.handle !== undefined && p.handle !== "" ) {
       const h = typeof p.handle === "string" ? p.handle.trim().replace(/^@/, "").toLowerCase() : "";
       if (!HANDLE_RE.test(h)) return { ok: false, why: "the name: 3 to 40 lowercase letters, digits and dashes, not starting or ending with a dash" };
-      if (h !== handle) auto = undefined;
-      handle = h;
+      handle = h; auto = undefined;
     }
     let tags = cur?.tags ?? [];
     if (p.tags !== undefined) {
@@ -258,7 +257,7 @@ export function openMessages(o: MessagesOptions) {
     const own = handle === cur?.handle;
     if (!handle || (p.handle === "" && !auto) || (own && auto && !cur!.tags.some((t) => tags.includes(t)) && taken(handle, tags, conversation))) { const n = made(conversation); handle = n.handle; auto = n.auto; }
     const agent: AgentEntry = { handle, tags, ...(auto ? { auto } : {}) };
-    if (cur && JSON.stringify([cur.handle, cur.tags]) === JSON.stringify([handle, tags])) return { ok: true, agent };
+    if (cur && JSON.stringify([cur.handle, cur.tags, cur.auto]) === JSON.stringify([handle, tags, auto])) return { ok: true, agent };
     const why = taken(handle, tags, conversation);
     if (why) return { ok: false, why };
     // (its old name, and its name where it no longer is, stay its own; what it sent, and what's held for it, goes on under

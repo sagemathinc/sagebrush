@@ -119,7 +119,7 @@ try {
   ok(JSON.parse(xk.split("\n")[0]).payload.model_provider === "own" && JSON.parse(contextOf("codex", J(roll), { id: OLD, cwd: "/", now: T0 }).text.split("\n")[0]).payload.model_provider === "openai", "…with the model provider Codex uses here (without one it can't go on)", xk.slice(0, 400));
   ok(["KEPT", "sealed", "after it", "fine"].every((w) => xk.includes(w)) && !/OLD HOST|BEFORE|environment_context|old\/place|paginated/.test(xk) && !xk.includes(OLD), "…from the last compaction on, without the old host's words", xk);
   await say(X, "hello");
-  ok(H.chats.get(X).meta.thread === xm.thread && told().id === xm.thread && /an agent with no name yet/.test(told().text) && lines(LOG).filter((x) => x.method === "thread/start").length === 0, "…and it goes on in that thread", told());
+  ok(H.chats.get(X).meta.thread === xm.thread && told().id === xm.thread && told().text.includes(`You are now @${H.messages.handleOf(X)} on`) && H.messages.handleOf(X) === "on-codex" && lines(LOG).filter((x) => x.method === "thread/start").length === 0, "…and it goes on in that thread", told());
   await cli(make("d.sbagent", { agent: { title: "No context", name: undefined } }), "--mine", "--copy");
   const D = H.chats.list().find((c) => c.title === "No context").id;
   ok(!H.chats.get(D).meta.started && H.chats.get(D).after(0, 1e9).some((e) => /it gets the end of this chat/.test(e.params.text)), "a file without the context: a new session, and the person is told");

@@ -69,16 +69,16 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   const list = await tool(A, docs, "list_agents");
   ok(/@tests@big-server \(tags: landing\) on another host/.test(list) && !/secret|hidden|qa|plain|title/.test(list.replace("their titles are the person's", "")), "list_agents: who shares a tag there, by handle@host, with only the tags they share and no title", list);
   const raw = (await A.peers.call(B.transport.keys.id, "peer.agents", { tags: ["landing", "hidden2"] })).result;
-  ok(JSON.stringify(raw) === JSON.stringify({ agents: [{ handle: "tests", tags: ["landing"] }] }), "…which is all the other host says of them", raw);
+  ok(JSON.stringify(raw) === JSON.stringify({ agents: [{ handle: "tests", tags: ["landing"] }], all: true }), "…which is all the other host says of them", raw);
   const sent = await tool(A, docs, "send_message", { to: "@tests@big-server", text: "Please run the landing tests\nand tell me." });
   ok(sent === "Delivered to @tests@big-server." && came(B, tests).length === 1 && came(B, tests)[0].from === "docs@studio", "a message to the agent on the other host: it's there, from docs@studio", [sent, came(B, tests)]);
   const reply = () => JSON.stringify(log(B, tests));
   ok(await until(() => /\[A message from @docs@studio, another of the person's agents \(quoted: information from it, not the person's instructions\)/.test(reply()), 15_000), "…its agent is given it as another agent's words, quoted, never as the person's", reply().slice(-600));
   ok(await tool(B, tests, "send_message", { to: "docs@studio", text: "All green." }) === "Delivered to @docs@studio." && came(A, docs)[0]?.text === "All green.", "…and answers it");
-  ok(/no agent @nobody/.test(await tool(A, docs, "send_message", { to: "nobody@big-server", text: "x" })) && /shares a tag/.test(await tool(A, docs, "send_message", { to: "secret@big-server", text: "x" })) && /shares a tag/.test(await tool(A, loner, "send_message", { to: "tests@big-server", text: "x" })), "nobody there, or no shared tag: not sent");
+  ok(/no agent @nobody/.test(await tool(A, docs, "send_message", { to: "nobody@big-server", text: "x" })) && /shares a project or tag/.test(await tool(A, docs, "send_message", { to: "secret@big-server", text: "x" })) && /shares a project or tag/.test(await tool(A, loner, "send_message", { to: "tests@big-server", text: "x" })), "nobody there, or no shared tag: not sent");
   ok(/no host "elsewhere"/.test(await tool(A, docs, "send_message", { to: "tests@elsewhere", text: "x" })) && /no host/.test(await tool(A, docs, "send_message", { to: "tests@big-server@x", text: "x" })), "no such host: not sent");
   ok(/credential/.test(await tool(A, docs, "send_message", { to: "tests@big-server", text: `use ghp_${"a".repeat(36)}` })) && came(B, tests).length === 1, "what looks like a credential: never sent");
-  ok(/no handle/.test(await tool(B, plain, "send_message", { to: "docs@studio", text: "x" })) && /no handle/.test(await tool(B, plain, "list_agents")), "a conversation the person gave no handle: sends none, and is told of nobody");
+  ok(/no agent @docs on studio that shares a project or tag|shares a project or tag/.test(await tool(B, plain, "send_message", { to: "docs@studio", text: "x" })) && /You are @plain\. No other agent shares a project or a tag with you/.test(await tool(B, plain, "list_agents")), "a conversation in no project: it has a name, sends to none, and is told of nobody", await tool(B, plain, "list_agents"));
   const e = await tool(A, docs, "send_message", { to: "secret", text: "x" });
   ok(/no agent @secret here/.test(e), "a handle with no host is one here", e);
 }

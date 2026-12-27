@@ -75,8 +75,8 @@ try {
   // ================= Claude Code
   const list = await cli(home, "from-cocalc", "the.chat");
   ok(list.code === 0 && list.out.includes(CLAUDE) && list.out.includes("Thread d") && asked.length === 0, "without --thread: the chat's threads, and nothing else", list);
-  const r = await cli(home, "from-cocalc", "the.chat", "--thread", CLAUDE, "--name", "support"), path = join(home, "Thread-c.sbagent"), all = await inside(path), log = said(all), first = log[0].params.text;
-  ok(r.code === 0 && (statSync(path).mode & 0o777) === 0o600 && r.out.includes("sagebrush-host agent import Thread-c.sbagent"), "a thread as a file only its owner can read, with the next step", r);
+  const r = await cli(home, "from-cocalc", "the.chat", "--thread", CLAUDE, "--name", "support"), path = join(home, "Thread-c.sbagent.zip"), all = await inside(path), log = said(all), first = log[0].params.text;
+  ok(r.code === 0 && (statSync(path).mode & 0o777) === 0o600 && r.out.includes("sagebrush-host agent import Thread-c.sbagent.zip"), "a thread as a file only its owner can read, with the next step", r);
   const m = JSON.parse(String(all["manifest.json"]));
   ok(m.agent.program === "claude" && m.agent.name === "support" && m.agent.model === "opus" && m.from.kind === "cocalc" && m.counts.messages === 3, "what it is", m);
   ok(log.filter((e) => e.method === "chat.message").length === 3 && log.find((e) => e.params.event?.type === "text_delta").params.event.text === "Twelve rows." && log.find((e) => e.params.messages).params.messages[0] === log[0].params.id && log[0].t === Date.parse(T(1)), "its messages, with their times, and each answer to what it answers", log);
