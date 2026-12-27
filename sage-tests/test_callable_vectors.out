@@ -1,0 +1,458 @@
+z==sin(f) => x |--> z == sin(a*x)  in Callable function ring with argument x
+z<f => x |--> z < a*x  in Callable function ring with argument x
+z<=f => x |--> z <= a*x  in Callable function ring with argument x
+z>f => x |--> z > a*x  in Callable function ring with argument x
+z>=f => x |--> z >= a*x  in Callable function ring with argument x
+z!=f => x |--> z != a*x  in Callable function ring with argument x
+1==f => x |--> 1 == a*x  in Callable function ring with argument x
+1/2<f => x |--> (1/2) < a*x  in Callable function ring with argument x
+pi<f => x |--> pi < a*x  in Callable function ring with argument x
+z==f => x |--> z == a*x  in Callable function ring with argument x
+f==z => x |--> a*x == z  in Callable function ring with argument x
+f<z => x |--> a*x < z  in Callable function ring with argument x
+1.5==f => x |--> 1.50000000000000 == a*x  in Callable function ring with argument x
+(z+1).subs(z==sin(f)) => sin(a*x) + 1  in Symbolic Ring
+(z==sin(f)).lhs() => x |--> z  in Callable function ring with argument x
+(z==sin(f)).rhs() => x |--> sin(a*x)  in Callable function ring with argument x
+(z==sin(f)).lhs()(3) => z  in Symbolic Ring
+f*M => [       (y, x) |--> a^2*x^2 (y, x) |--> a*(x + 10*y)*x]  in Full MatrixSpace of 1 by 2 dense matrices over Callable function ring with arguments (y, x)
+(f*matrix([[g]]))(2,3) => [69*a]  in Full MatrixSpace of 1 by 1 dense matrices over Symbolic Ring
+M*f => [       (y, x) |--> a^2*x^2 (y, x) |--> a*(x + 10*y)*x]  in Full MatrixSpace of 1 by 2 dense matrices over Callable function ring with arguments (y, x)
+(M*f)(2,3) => [9*a^2  69*a]  in Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+f*N => [       (y, x) |--> a^2*x^2            (y, x) |--> a*x]
+[         (y, x) |--> a*x^2 (y, x) |--> a*(x + 10*y)*x]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with arguments (y, x)
+r*M => TypeError
+M*w => (y, x) |--> (a^2*x^2 + a*(x + 10*y)*x)  in Vector space of dimension 1 over Callable function ring with arguments (y, x)
+M*r => (y, x) |--> (a*(x + 10*y)*x + a*x^2)  in Vector space of dimension 1 over Callable function ring with arguments (y, x)
+r*matrix([[1,2],[3,4]]) => x |--> (3*a*x + x, 4*a*x + 2*x)  in Vector space of dimension 2 over Callable function ring with argument x
+w*matrix([[1,2],[3,4]]) => x |--> (4*a*x, 6*a*x)  in Vector space of dimension 2 over Callable function ring with argument x
+w*N => (y, x) |--> (a^2*x^2 + a*x^2, a*(x + 10*y)*x + a*x)  in Vector space of dimension 2 over Callable function ring with arguments (y, x)
+M.base_ring() => Callable function ring with arguments (y, x)
+N.base_ring() => Callable function ring with arguments (y, x)
+M => [     (y, x) |--> a*x (y, x) |--> x + 10*y]  in Full MatrixSpace of 1 by 2 dense matrices over Callable function ring with arguments (y, x)
+N => [     (y, x) |--> a*x        (y, x) |--> 1]
+[       (y, x) |--> x (y, x) |--> x + 10*y]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with arguments (y, x)
+N(2,3) => [3*a   1]
+[  3  23]  in Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+N.apply_map(sin) => [     (y, x) |--> sin(a*x)        (y, x) |--> sin(1)]
+[       (y, x) |--> sin(x) (y, x) |--> sin(x + 10*y)]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with arguments (y, x)
+M.apply_map(sin) => [     (y, x) |--> sin(a*x) (y, x) |--> sin(x + 10*y)]  in Full MatrixSpace of 1 by 2 dense matrices over Callable function ring with arguments (y, x)
+M.apply_map(sin)[0,0](2,3) => sin(3*a)  in Symbolic Ring
+M.apply_map(sin)[0,1](2,3) => sin(23)  in Symbolic Ring
+matrix([[f,1]]).apply_map(sin)[0,1](3) => sin(1)  in Symbolic Ring
+N.det() => (y, x) |--> a*(x + 10*y)*x - x  in Callable function ring with arguments (y, x)
+N.trace() => (y, x) |--> a*x + x + 10*y  in Callable function ring with arguments (y, x)
+N.transpose() => [     (y, x) |--> a*x        (y, x) |--> x]
+[       (y, x) |--> 1 (y, x) |--> x + 10*y]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with arguments (y, x)
+N+N => [     (y, x) |--> 2*a*x          (y, x) |--> 2]
+[       (y, x) |--> 2*x (y, x) |--> 2*x + 20*y]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with arguments (y, x)
+N+1 => [     (y, x) |--> a*x + 1            (y, x) |--> 1]
+[           (y, x) |--> x (y, x) |--> x + 10*y + 1]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with arguments (y, x)
+2*N => [     (y, x) |--> 2*a*x          (y, x) |--> 2]
+[       (y, x) |--> 2*x (y, x) |--> 2*x + 20*y]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with arguments (y, x)
+N-M.transpose()*M => [          (y, x) |--> -a^2*x^2 + a*x      (y, x) |--> -a*(x + 10*y)*x + 1]
+[     (y, x) |--> -a*(x + 10*y)*x + x (y, x) |--> -(x + 10*y)^2 + x + 10*y]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with arguments (y, x)
+N*N => [         (y, x) |--> a^2*x^2 + x       (y, x) |--> a*x + x + 10*y]
+[(y, x) |--> a*x^2 + (x + 10*y)*x     (y, x) |--> (x + 10*y)^2 + x]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with arguments (y, x)
+N^2 => [         (y, x) |--> a^2*x^2 + x       (y, x) |--> a*x + x + 10*y]
+[(y, x) |--> a*x^2 + (x + 10*y)*x     (y, x) |--> (x + 10*y)^2 + x]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with arguments (y, x)
+N[0] => (y, x) |--> (a*x, 1)  in Vector space of dimension 2 over Callable function ring with arguments (y, x)
+N.row(0) => (y, x) |--> (a*x, 1)  in Vector space of dimension 2 over Callable function ring with arguments (y, x)
+N.column(1) => (y, x) |--> (1, x + 10*y)  in Vector space of dimension 2 over Callable function ring with arguments (y, x)
+N.list() => [(y, x) |--> a*x, (y, x) |--> 1, (y, x) |--> x, (y, x) |--> x + 10*y]
+N.rows() => [(y, x) |--> (a*x, 1), (y, x) |--> (x, x + 10*y)]
+N[0,1] => (y, x) |--> 1  in Callable function ring with arguments (y, x)
+N[0,1].parent() => Callable function ring with arguments (y, x)
+matrix(1,2,[f,g]) => [     (y, x) |--> a*x (y, x) |--> x + 10*y]  in Full MatrixSpace of 1 by 2 dense matrices over Callable function ring with arguments (y, x)
+matrix(1,2,[f,g])[0,0].arguments() => (y, x)
+matrix(2,2,f) => [x |--> a*x   x |--> 0]
+[  x |--> 0 x |--> a*x]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+matrix([w,w]) => [x |--> a*x x |--> a*x]
+[x |--> a*x x |--> a*x]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+matrix([r,r]) => [  x |--> x x |--> a*x]
+[  x |--> x x |--> a*x]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+matrix([vector([f,1])]) => [x |--> a*x   x |--> 1]  in Full MatrixSpace of 1 by 2 dense matrices over Callable function ring with argument x
+block_matrix([[M],[M]]) => [     (y, x) |--> a*x (y, x) |--> x + 10*y]
+[-----------------------------------------]
+[     (y, x) |--> a*x (y, x) |--> x + 10*y]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with arguments (y, x)
+M.stack(M) => [     (y, x) |--> a*x (y, x) |--> x + 10*y]
+[     (y, x) |--> a*x (y, x) |--> x + 10*y]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with arguments (y, x)
+M.augment(M) => [     (y, x) |--> a*x (y, x) |--> x + 10*y      (y, x) |--> a*x (y, x) |--> x + 10*y]  in Full MatrixSpace of 1 by 4 dense matrices over Callable function ring with arguments (y, x)
+matrix(SR,[[sin(f)]])[0,0].parent() => Symbolic Ring
+matrix(SR,[[sin(f),1]]) => [sin(a*x)        1]  in Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+matrix(SR,1,1,[f]) => [a*x]  in Full MatrixSpace of 1 by 1 dense matrices over Symbolic Ring
+matrix(SR,1,1,f) => [a*x]  in Full MatrixSpace of 1 by 1 dense matrices over Symbolic Ring
+matrix(SR,M) => [     a*x x + 10*y]  in Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+M.change_ring(SR) => [     a*x x + 10*y]  in Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+vector(SR,[sin(f)])[0].parent() => Symbolic Ring
+vector(SR,[f,1]) => (a*x, 1)  in Vector space of dimension 2 over Symbolic Ring
+vector(SR,w) => (a*x, a*x)  in Vector space of dimension 2 over Symbolic Ring
+w.list() => [x |--> a*x, x |--> a*x]
+w.list()[0](3) => 3*a  in Symbolic Ring
+w.dict() => {0: x |--> a*x, 1: x |--> a*x}
+w.dict()[0](3) => 3*a  in Symbolic Ring
+w.dot_product(w) => x |--> 2*a^2*x^2  in Callable function ring with argument x
+w.dot_product(w)(3) => 18*a^2  in Symbolic Ring
+vector([1,2]).dot_product(w) => x |--> 3*a*x  in Callable function ring with argument x
+vector([1,2]).dot_product(w)(3) => 9*a  in Symbolic Ring
+w.dot_product(vector([1,2])) => x |--> 3*a*x  in Callable function ring with argument x
+w*w => x |--> 2*a^2*x^2  in Callable function ring with argument x
+w*w2[:2] => (y, x) |--> a^2*x^2 + a*(x + 10*y)*x  in Callable function ring with arguments (y, x)
+w.parent() => Vector space of dimension 2 over Callable function ring with argument x
+w.parent().dimension() => 2
+w.parent().base_ring() => Callable function ring with argument x
+w.base_ring() => Callable function ring with argument x
+w.base_ring()==f.parent() => True
+w.degree() => 2
+len(w) => 2
+w2 => (y, x) |--> (a*x, x + 10*y, 1)  in Vector space of dimension 3 over Callable function ring with arguments (y, x)
+w2.parent() => Vector space of dimension 3 over Callable function ring with arguments (y, x)
+w2[0] => (y, x) |--> a*x  in Callable function ring with arguments (y, x)
+w2[2] => (y, x) |--> 1  in Callable function ring with arguments (y, x)
+w2[1:] => (y, x) |--> (x + 10*y, 1)  in Vector space of dimension 2 over Callable function ring with arguments (y, x)
+w2[-1] => (y, x) |--> 1  in Callable function ring with arguments (y, x)
+w2(2,3) => (3*a, 23, 1)  in Vector space of dimension 3 over Symbolic Ring
+w+w => x |--> (2*a*x, 2*a*x)  in Vector space of dimension 2 over Callable function ring with argument x
+w-w => x |--> (0, 0)  in Vector space of dimension 2 over Callable function ring with argument x
+-w => x |--> (-a*x, -a*x)  in Vector space of dimension 2 over Callable function ring with argument x
++w => x |--> (a*x, a*x)  in Vector space of dimension 2 over Callable function ring with argument x
+w/2 => x |--> (1/2*a*x, 1/2*a*x)  in Vector space of dimension 2 over Callable function ring with argument x
+w/f => x |--> (1, 1)  in Vector space of dimension 2 over Callable function ring with argument x
+2*w => x |--> (2*a*x, 2*a*x)  in Vector space of dimension 2 over Callable function ring with argument x
+w*2 => x |--> (2*a*x, 2*a*x)  in Vector space of dimension 2 over Callable function ring with argument x
+f*w => x |--> (a^2*x^2, a^2*x^2)  in Vector space of dimension 2 over Callable function ring with argument x
+w*f => x |--> (a^2*x^2, a^2*x^2)  in Vector space of dimension 2 over Callable function ring with argument x
+x*w => x |--> (a*x^2, a*x^2)  in Vector space of dimension 2 over Callable function ring with argument x
+w*x => x |--> (a*x^2, a*x^2)  in Vector space of dimension 2 over Callable function ring with argument x
+w+vector([1,2]) => x |--> (a*x + 1, a*x + 2)  in Vector space of dimension 2 over Callable function ring with argument x
+vector([1,2])+w => x |--> (a*x + 1, a*x + 2)  in Vector space of dimension 2 over Callable function ring with argument x
+vector([1,2])-w => x |--> (-a*x + 1, -a*x + 2)  in Vector space of dimension 2 over Callable function ring with argument x
+w-vector([x,2]) => x |--> (a*x - x, a*x - 2)  in Vector space of dimension 2 over Callable function ring with argument x
+w==w => True
+w==vector([a*x,a*x]) => True
+w!=w => False
+w==r => False
+r==r => True
+bool(w) => True
+w.is_zero() => False
+(w-w).is_zero() => True
+abs(r) => x |--> sqrt(a^2*x^2 + x^2)  in Callable function ring with argument x
+r.norm() => x |--> sqrt(abs(a*x)^2 + abs(x)^2)  in Callable function ring with argument x
+s2.cross_product(s2) => (x, y) |--> (0, 0, 0)  in Vector space of dimension 3 over Callable function ring with arguments (x, y)
+s2.diff(x) => (x, y) |--> (1, 0, 0)  in Vector space of dimension 3 over Callable function ring with arguments (x, y)
+s2.diff() => [(x, y) |--> 1 (x, y) |--> 0]
+[(x, y) |--> 0 (x, y) |--> 1]
+[(x, y) |--> 0 (x, y) |--> 0]  in Full MatrixSpace of 3 by 2 dense matrices over Callable function ring with arguments (x, y)
+r.diff() => [x |--> 1]
+[x |--> a]  in Full MatrixSpace of 2 by 1 dense matrices over Callable function ring with argument x
+r.diff(x) => x |--> (1, a)  in Vector space of dimension 2 over Callable function ring with argument x
+w.diff(x) => x |--> (a, a)  in Vector space of dimension 2 over Callable function ring with argument x
+r.integral(x) => x |--> (1/2*x^2, 1/2*a*x^2)  in Vector space of dimension 2 over Callable function ring with argument x
+w.subs(a=2) => x |--> (2*x, 2*x)  in Vector space of dimension 2 over Callable function ring with argument x
+r.subs(a=2) => x |--> (x, 2*x)  in Vector space of dimension 2 over Callable function ring with argument x
+r.subs({a:2}) => x |--> (x, 2*x)  in Vector space of dimension 2 over Callable function ring with argument x
+r(2) => (2, 2*a)  in Vector space of dimension 2 over Symbolic Ring
+r(x=2) => (2, 2*a)  in Vector space of dimension 2 over Symbolic Ring
+r(5,a=1) => (5, 5)  in Vector space of dimension 2 over Symbolic Ring
+r.function(a) => a |--> (x, a*x)  in Vector space of dimension 2 over Callable function ring with argument a
+r.is_mutable() => True
+copy(w)==w => True
+list(w) => [x |--> a*x, x |--> a*x]
+tuple(w) => (x |--> a*x, x |--> a*x)
+sum(w) => x |--> 2*a*x  in Callable function ring with argument x
+sum(r) => x |--> a*x + x  in Callable function ring with argument x
+r.list() => [x |--> x, x |--> a*x]
+r.dict() => {0: x |--> x, 1: x |--> a*x}
+r.dot_product(r) => x |--> a^2*x^2 + x^2  in Callable function ring with argument x
+r.degree() => 2
+r.parent() => Vector space of dimension 2 over Callable function ring with argument x
+r.base_ring() => Callable function ring with argument x
+r[0] => x |--> x  in Callable function ring with argument x
+r[0].parent() => Callable function ring with argument x
+r[1](3) => 3*a  in Symbolic Ring
+r*r => x |--> a^2*x^2 + x^2  in Callable function ring with argument x
+r+vector([f,f]) => x |--> (a*x + x, 2*a*x)  in Vector space of dimension 2 over Callable function ring with argument x
+vector([f,f])+r => x |--> (a*x + x, 2*a*x)  in Vector space of dimension 2 over Callable function ring with argument x
+p.diff() => x |--> 1  in Callable function ring with argument x
+g.diff() => (y, x) |--> (10, 1)  in Vector space of dimension 2 over Callable function ring with arguments (y, x)
+c.diff() => t |--> 0  in Callable function ring with argument t
+sin(p).diff() => x |--> cos(x)  in Callable function ring with argument x
+f.gradient() => x |--> (a)  in Vector space of dimension 1 over Callable function ring with argument x
+sin(f).gradient() => x |--> (a*cos(a*x))  in Vector space of dimension 1 over Callable function ring with argument x
+f.hessian() => [x |--> 0]  in Full MatrixSpace of 1 by 1 dense matrices over Callable function ring with argument x
+sin(p).derivative(2) => x |--> -sin(x)  in Callable function ring with argument x
+sin(p).diff(2) => x |--> -sin(x)  in Callable function ring with argument x
+sin(f).diff(x,2) => x |--> -a^2*sin(a*x)  in Callable function ring with argument x
+{sin(f):1}.get(sin(a*x)) => 1
+{sin(a*x):1}.get(sin(f)) => 1
+len({sin(f),sin(a*x)}) => 1
+len({f,a*x}) => 1
+len({f,g}) => 2
+{f:1}[f] => 1
+{r:1}[r] => TypeError
+bool(sin(f)==sin(a*x)) => True
+float(sin(c)) => 0.9092974268256817
+int(factorial(c)) => 2
+float(c) => 2.0
+int(c) => 2
+complex(c) => (2+0j)
+complex(sin(c)) => (0.9092974268256817+0j)
+ZZ(c) => 2
+QQ(c) => 2  in Rational Field
+RR(c) => 2.00000000000000  in Real Field with 53 bits of precision
+RDF(c) => 2.0  in Real Double Field
+CC(c) => 2.00000000000000  in Complex Field with 53 bits of precision
+CDF(c) => 2.0  in Complex Double Field
+AA(c) => 2  in Algebraic Real Field
+RR(sin(c)) => 0.909297426825682  in Real Field with 53 bits of precision
+RealField(100)(sin(c)) => 0.90929742682568169539601986591  in Real Field with 100 bits of precision
+RIF(sin(c)) => 0.909297426825682?  in Real Interval Field with 53 bits of precision
+SR(sin(f)) => sin(a*x)  in Symbolic Ring
+SR(sin(f)).parent() => Symbolic Ring
+SR(f) => a*x  in Symbolic Ring
+SR(f).parent() => Symbolic Ring
+ZZ(factorial(c)) => 2
+QQ(factorial(c)) => 2  in Rational Field
+round(sin(c)) => 1
+round(c) => 2
+floor(c) => 2
+ceil(c) => 2
+sin(c).n() => 0.909297426825682  in Real Field with 53 bits of precision
+n(sin(c)) => 0.909297426825682  in Real Field with 53 bits of precision
+n(c) => 2.00000000000000  in Real Field with 53 bits of precision
+n(sin(c),digits=20) => 0.90929742682568169540  in Real Field with 70 bits of precision
+numerical_approx(sin(c)) => 0.909297426825682  in Real Field with 53 bits of precision
+float(f) => TypeError
+bool(sin(c)<1) => True
+sin(c)<1 => t |--> sin(2) < 1  in Callable function ring with argument t
+max(c,1) => t |--> 2  in Callable function ring with argument t
+sorted([c,1]) => [1, t |--> 2]
+c==2 => t |--> 2 == 2  in Callable function ring with argument t
+bool(c==2) => True
+c in [2] => True
+2 in [c] => True
+c in ZZ => True
+sin(c) in RR => True
+f in SR => True
+abs(f) => x |--> abs(a*x)  in Callable function ring with argument x
+((1/3)^p) => x |--> (1/3)^x  in Callable function ring with argument x
+((1/3)^p)(3) => 1/27  in Symbolic Ring
+((1/3)^p)(3)*27-1 => 0  in Symbolic Ring
+bool(((1/3)^p)(3)==1/27) => True
+2^p => x |--> 2^x  in Callable function ring with argument x
+(-1)^p => x |--> (-1)^x  in Callable function ring with argument x
+0^p => x |--> 0^x  in Callable function ring with argument x
+1.5^p => x |--> 1.50000000000000^x  in Callable function ring with argument x
+pi^p => x |--> pi^x  in Callable function ring with argument x
+x^p => x |--> x^x  in Callable function ring with argument x
+e^f => x |--> e^(a*x)  in Callable function ring with argument x
+(e^f)(3) => e^(3*a)  in Symbolic Ring
+chebyshev_T(2,f) => x |--> 2*a^2*x^2 - 1  in Callable function ring with argument x
+chebyshev_T(2,f)(3) => 18*a^2 - 1  in Symbolic Ring
+chebyshev_U(2,f)(3) => 36*a^2 - 1  in Symbolic Ring
+x |--> (2*a*x, a*x) 6*a
+x |--> (2*a*x, x)
+x |--> 5
+x |--> (a*x, a + y)
+[     (y, x) |--> a*x    (y, x) |--> 7*a*x]
+[       (y, x) |--> x (y, x) |--> x + 10*y] 21*a
+x |--> (7, a*x) (7, 2*a)
+f.diff(0) => x |--> a*x^3  in Callable function ring with argument x
+k.diff(x,2) => (y, x) |--> 6*x  in Callable function ring with arguments (y, x)
+c.diff(2) => x |--> 0  in Callable function ring with argument x
+s.diff() => x |--> 4*x^3  in Callable function ring with argument x
+s.diff(1) => x |--> 4*x^3  in Callable function ring with argument x
+s.diff(3) => x |--> 24*x  in Callable function ring with argument x
+f.diff(x) => x |--> 3*a*x^2  in Callable function ring with argument x
+f.diff(x,2) => x |--> 6*a*x  in Callable function ring with argument x
+s.gradient() => x |--> (4*x^3)  in Vector space of dimension 1 over Callable function ring with argument x
+k.gradient() => (y, x) |--> (0, 3*x^2)  in Vector space of dimension 2 over Callable function ring with arguments (y, x)
+k.hessian() => [  (y, x) |--> 0   (y, x) |--> 0]
+[  (y, x) |--> 0 (y, x) |--> 6*x]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with arguments (y, x)
+M.det() => x |--> a*x^4 - x^4  in Callable function ring with argument x
+M.determinant() => x |--> a*x^4 - x^4  in Callable function ring with argument x
+M.adjugate() => [    x |--> x  x |--> -x^4]
+[   x |--> -1 x |--> a*x^3]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+M.subs(a=2) => [x |--> 2*x^3   x |--> x^4]
+[    x |--> 1     x |--> x]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+M*w => x |--> (a^2*x^6 + x^8, x^5 + a*x^3)  in Vector space of dimension 2 over Callable function ring with argument x
+w*M => x |--> (a^2*x^6 + x^4, a*x^7 + x^5)  in Vector space of dimension 2 over Callable function ring with argument x
+M.trace() => x |--> a*x^3 + x  in Callable function ring with argument x
+M*vector([1,2]) => x |--> (a*x^3 + 2*x^4, 2*x + 1)  in Vector space of dimension 2 over Callable function ring with argument x
+vector([1,2])*M => x |--> (a*x^3 + 2, x^4 + 2*x)  in Vector space of dimension 2 over Callable function ring with argument x
+M*matrix([[1,2],[3,4]]) => [  x |--> a*x^3 + 3*x^4 x |--> 2*a*x^3 + 4*x^4]
+[        x |--> 3*x + 1         x |--> 4*x + 2]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+matrix([[1,2],[3,4]])*M => [  x |--> a*x^3 + 2   x |--> x^4 + 2*x]
+[x |--> 3*a*x^3 + 4 x |--> 3*x^4 + 4*x]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+matrix([[1,2],[3,4]])*w => x |--> (a*x^3 + 2*x^4, 3*a*x^3 + 4*x^4)  in Vector space of dimension 2 over Callable function ring with argument x
+matrix([[1,x],[3,4]])*f => [  x |--> a*x^3   x |--> a*x^4]
+[x |--> 3*a*x^3 x |--> 4*a*x^3]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+matrix([[1,x],[3,4]])*w => x |--> (x^5 + a*x^3, 3*a*x^3 + 4*x^4)  in Vector space of dimension 2 over Callable function ring with argument x
+matrix([[1,2],[3,4]])*f => [  x |--> a*x^3 x |--> 2*a*x^3]
+[x |--> 3*a*x^3 x |--> 4*a*x^3]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+matrix([[1,2],[3,4]])+f => [x |--> a*x^3 + 1         x |--> 2]
+[        x |--> 3 x |--> a*x^3 + 4]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+f+matrix([[1,2],[3,4]]) => [x |--> a*x^3 + 1         x |--> 2]
+[        x |--> 3 x |--> a*x^3 + 4]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+M+f => [  x |--> 2*a*x^3       x |--> x^4]
+[        x |--> 1 x |--> a*x^3 + x]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+M-1 => [x |--> a*x^3 - 1       x |--> x^4]
+[        x |--> 1     x |--> x - 1]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+M/2 => [x |--> 1/2*a*x^3   x |--> 1/2*x^4]
+[      x |--> 1/2     x |--> 1/2*x]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+f*M => [x |--> a^2*x^6   x |--> a*x^7]
+[  x |--> a*x^3   x |--> a*x^4]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+M==M => True
+M(2) => [8*a  16]
+[  1   2]  in Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+M[0] => x |--> (a*x^3, x^4)  in Vector space of dimension 2 over Callable function ring with argument x
+M[0](2) => (8*a, 16)  in Vector space of dimension 2 over Symbolic Ring
+M[:,0] => [x |--> a*x^3]
+[    x |--> 1]  in Full MatrixSpace of 2 by 1 dense matrices over Callable function ring with argument x
+M[1,1] => x |--> x  in Callable function ring with argument x
+M[1][1] => x |--> x  in Callable function ring with argument x
+M.row(1) => x |--> (1, x)  in Vector space of dimension 2 over Callable function ring with argument x
+M.columns() => [x |--> (a*x^3, 1), x |--> (x^4, x)]
+M.dict() => {(0, 0): x |--> a*x^3, (0, 1): x |--> x^4, (1, 0): x |--> 1, (1, 1): x |--> x}
+M.is_symmetric() => False
+M.T => [x |--> a*x^3     x |--> 1]
+[  x |--> x^4     x |--> x]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+M.norm() => TypeError
+M.derivative(x) => [x |--> 3*a*x^2   x |--> 4*x^3]
+[      x |--> 0       x |--> 1]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+M.base_ring() => Callable function ring with argument x
+M.parent() => Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+jacobian(w,x) => [x |--> 3*a*x^2]
+[  x |--> 4*x^3]  in Full MatrixSpace of 2 by 1 dense matrices over Callable function ring with argument x
+jacobian(w,(x,a)) => [x |--> 3*a*x^2     x |--> x^3]
+[  x |--> 4*x^3       x |--> 0]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+jacobian([f,s],x) => [x |--> 3*a*x^2]
+[  x |--> 4*x^3]  in Full MatrixSpace of 2 by 1 dense matrices over Callable function ring with argument x
+identity_matrix(2)*f => [x |--> a*x^3     x |--> 0]
+[    x |--> 0 x |--> a*x^3]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+f*identity_matrix(2) => [x |--> a*x^3     x |--> 0]
+[    x |--> 0 x |--> a*x^3]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+block_matrix([[M,M]]) => [x |--> a*x^3   x |--> x^4|x |--> a*x^3   x |--> x^4]
+[    x |--> 1     x |--> x|    x |--> 1     x |--> x]  in Full MatrixSpace of 2 by 4 dense matrices over Callable function ring with argument x
+M.augment(w) => [x |--> a*x^3   x |--> x^4 x |--> a*x^3]
+[    x |--> 1     x |--> x   x |--> x^4]  in Full MatrixSpace of 2 by 3 dense matrices over Callable function ring with argument x
+M.stack(w) => [x |--> a*x^3   x |--> x^4]
+[    x |--> 1     x |--> x]
+[x |--> a*x^3   x |--> x^4]  in Full MatrixSpace of 3 by 2 dense matrices over Callable function ring with argument x
+w.cross_product(w) => TypeError
+w.dot_product(5) => TypeError
+w.dot_product([1,2]) => TypeError
+w+1 => TypeError
+w+5*f => TypeError
+w*5 => x |--> (5*a*x^3, 5*x^4)  in Vector space of dimension 2 over Callable function ring with argument x
+w<w => False
+w==0 => False
+w-w==0 => True
+f in w => True
+w.index(f) => AttributeError
+max(w) => x |--> a*x^3  in Callable function ring with argument x
+sorted([s,c]) => [x |--> x^4, x |--> 5]
+w.diff(a) => x |--> (x^3, 0)  in Vector space of dimension 2 over Callable function ring with argument x
+w.diff() => [x |--> 3*a*x^2]
+[  x |--> 4*x^3]  in Full MatrixSpace of 2 by 1 dense matrices over Callable function ring with argument x
+w.integral(x,0,1) => (1/4*a, 1/5)  in Vector space of dimension 2 over Symbolic Ring
+w.integrate(x) => x |--> (1/4*a*x^4, 1/5*x^5)  in Vector space of dimension 2 over Callable function ring with argument x
+w.gradient() => AttributeError
+w.subs(x=2) => x |--> (8*a, 16)  in Vector space of dimension 2 over Callable function ring with argument x
+w.subs({x:y}) => x |--> (a*y^3, y^4)  in Vector space of dimension 2 over Callable function ring with argument x
+w(x=2) => (8*a, 16)  in Vector space of dimension 2 over Symbolic Ring
+w(x+1) => (a*(x + 1)^3, (x + 1)^4)  in Vector space of dimension 2 over Symbolic Ring
+w() => (a*x^3, x^4)  in Vector space of dimension 2 over Symbolic Ring
+f() => a*x^3  in Symbolic Ring
+w[0].diff(x) => x |--> 3*a*x^2  in Callable function ring with argument x
+w[:] => x |--> (a*x^3, x^4)  in Vector space of dimension 2 over Callable function ring with argument x
+vector([w[0],1/2]) => x |--> (a*x^3, 1/2)  in Vector space of dimension 2 over Callable function ring with argument x
+vector([f,1.5]) => x |--> (a*x^3, 1.50000000000000)  in Vector space of dimension 2 over Callable function ring with argument x
+vector([f,sqrt(2)]) => x |--> (a*x^3, sqrt(2))  in Vector space of dimension 2 over Callable function ring with argument x
+vector([f]) => x |--> (a*x^3)  in Vector space of dimension 1 over Callable function ring with argument x
+vector(2,[f,s]) => TypeError
+vector([]) => ()  in Ambient free module of rank 0 over the principal ideal domain Integer Ring
+vector([f,'a']) => TypeError
+vector(QQ,[c,c]) => (5, 5)  in Vector space of dimension 2 over Rational Field
+vector(RR,[c,c]) => (5.00000000000000, 5.00000000000000)  in Vector space of dimension 2 over Real Field with 53 bits of precision
+matrix(QQ,[[c]]) => [5]  in Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+matrix(RDF,[[c,1]]) => [5.0 1.0]  in Full MatrixSpace of 1 by 2 dense matrices over Real Double Field
+matrix([[f,'a']]) => TypeError
+matrix([[f,1/2]]) => [x |--> a*x^3   x |--> 1/2]  in Full MatrixSpace of 1 by 2 dense matrices over Callable function ring with argument x
+matrix([f,s]) => [x |--> a*x^3   x |--> x^4]  in Full MatrixSpace of 1 by 2 dense matrices over Callable function ring with argument x
+matrix(2,1,[f,s]) => [x |--> a*x^3]
+[  x |--> x^4]  in Full MatrixSpace of 2 by 1 dense matrices over Callable function ring with argument x
+matrix(1,[f,s]) => [x |--> a*x^3   x |--> x^4]  in Full MatrixSpace of 1 by 2 dense matrices over Callable function ring with argument x
+column_matrix([w,w]) => [x |--> a*x^3 x |--> a*x^3]
+[  x |--> x^4   x |--> x^4]  in Full MatrixSpace of 2 by 2 dense matrices over Callable function ring with argument x
+matrix([[f]]).is_square() => True
+integral(sin(s),0,1) => TypeError
+integral(sin(s)*0+s,x,0,1) => 1/5  in Symbolic Ring
+integrate(s,(x,0,1)) => 1/5  in Symbolic Ring
+sum([f,s]) => x |--> a*x^3 + x^4  in Callable function ring with argument x
+prod([f,s]) => x |--> a*x^7  in Callable function ring with argument x
+limit(sin(s)/s,x=0) => x |--> 1  in Callable function ring with argument x
+lim(sin(s),x=0) => x |--> 0  in Callable function ring with argument x
+taylor(sin(s),x,0,9) => x |--> x^4  in Callable function ring with argument x
+sin(s).series(x,5) => x |--> 1*x^4 + Order(x^5)  in Callable function ring with argument x
+sin(s).taylor(x,0,9) => x |--> x^4  in Callable function ring with argument x
+bool(s==x^4) => True
+bool(sin(s)==sin(x^4)) => True
+s==x^4 => x |--> x^4 == x^4  in Callable function ring with argument x
+QQ['x'](s) => x^4  in Univariate Polynomial Ring in x over Rational Field
+s.polynomial(QQ) => x^4  in Univariate Polynomial Ring in x over Rational Field
+sin(s).variables() => (x,)
+expand((s+1)^2) => x |--> x^8 + 2*x^4 + 1  in Callable function ring with argument x
+factor(s-1) => x |--> (x^2 + 1)*(x + 1)*(x - 1)  in Callable function ring with argument x
+simplify(sin(s)) => x |--> sin(x^4)  in Callable function ring with argument x
+piecewise([((0,1),s),((1,2),sin(s))])(1/2) => 1/16  in Symbolic Ring
+str(sin(s)) => x |--> sin(x^4)
+repr(sin(s)) => x |--> sin(x^4)
+len(str(sin(s))) => 15
+sin(s).operands() => [x^4]
+sin(s).nops() => 1
+s.operator() => <built-in function pow>
+SR(sin(s)) => sin(x^4)  in Symbolic Ring
+SR(s) => x^4  in Symbolic Ring
+symbolic_expression(sin(s)) => x |--> sin(x^4)  in Callable function ring with argument x
+sin(s).function(x) => x |--> sin(x^4)  in Callable function ring with argument x
+sin(s).function(y,x) => (y, x) |--> sin(x^4)  in Callable function ring with arguments (y, x)
+sin(s)(x=2) => sin(16)  in Symbolic Ring
+sin(s)(2) => sin(16)  in Symbolic Ring
+sin(s)(2.0) => -0.287903316665065  in Symbolic Ring
+sin(s)(RR(2)) => -0.287903316665065  in Symbolic Ring
+sin(s)(RDF(2)) => -0.2879033166650653  in Symbolic Ring
+sin(s)(y) => sin(y^4)  in Symbolic Ring
+sin(s)(pi) => sin(pi^4)  in Symbolic Ring
+Integer(c) => 5
+Rational(c) => 5  in Rational Field
+RealField(100)(c) => 5.0000000000000000000000000000  in Real Field with 100 bits of precision
+factor(c) => x |--> 5  in Callable function ring with argument x
+c.n() => 5.00000000000000  in Real Field with 53 bits of precision
+c.n(100) => 5.0000000000000000000000000000  in Real Field with 100 bits of precision
+c+1 => x |--> 6  in Callable function ring with argument x
+c in QQ => True
+sqrt(c) => x |--> sqrt(5)  in Callable function ring with argument x
+sqrt(c).n() => 2.23606797749979  in Real Field with 53 bits of precision
+zeta(c) => x |--> zeta(5)  in Callable function ring with argument x
+2^c => x |--> 32  in Callable function ring with argument x
+c^2 => x |--> 25  in Callable function ring with argument x
+c<6 => x |--> 5 < 6  in Callable function ring with argument x
+c>6 => x |--> 5 > 6  in Callable function ring with argument x
+bool(c>6) => False
+min(c,3) => 3
+abs(c) => x |--> 5  in Callable function ring with argument x
+-c => x |--> -5  in Callable function ring with argument x
+c//2 => TypeError
+c%3 => TypeError
+divmod(c,2) => TypeError
+c.is_integer() => True
+c==5 => x |--> 5 == 5  in Callable function ring with argument x
+{5:1}[c] => 1
+c in {5:1} => True
+binomial(c,2) => x |--> 10  in Callable function ring with argument x
+factorial(c) => x |--> 120  in Callable function ring with argument x
+bool(c) => True
+bool(c-5) => False
+not c => False
+c and 1 => 1
