@@ -124,8 +124,8 @@ def mape_(F, A, *args):
             # (and the values of A so small that the error is infinite)
             top = 3.4028234663852886e38 if class_(E) == "single" else _math.inf
             skip = skip | zero | np.isfinite(f) & np.isfinite(a) & ((P > top) | (P == _math.inf))
-        if np.any((f == 0) & zero & ~skip):
-            raise _err("mape: an element where F and A are both zero is not supported in Sagebrush: its error, 0/0, is not documented; 'omitzero' leaves it out.")
+        # (0/0 too: the page has Inf for an A with a zero in it, whatever F is there)
+        P = np.where((f == 0) & zero, _math.inf, P)
     # (the elements left out are marked by -1, which no error is, so that they are found again in whatever shape
     # _reduce gives the array; the weights go with one dimension, where it keeps the shape)
     P = np.where(skip, -1.0, P)

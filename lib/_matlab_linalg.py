@@ -320,6 +320,97 @@ def _left_vectors(A, B, w, balance=True):
     return U
 
 
+def _turned(vs, k, n):
+    """the columns k+1 to k+n of H1 H2 ..., Hj the reflection in the unit vector vs[j]"""
+    E = np.zeros((vs[0].size, n), dtype=np.complex128)
+    E[k:k + n] = np.eye(n)
+    for v in reversed(vs):
+        E = E - 2 * np.outer(v, np.conj(v) @ E)
+    return E
+
+
+def _beside(U, n):
+    """n orthonormal columns orthogonal to the orthonormal columns of the complex U: reflections that take U's columns to
+    the first unit vectors (times a phase) take the next unit vectors back to them (Golub and Van Loan, "Matrix
+    Computations", 5.2)"""
+    m, k = U.shape
+    if not k:
+        return np.eye(m)[:, :n].astype(np.complex128)
+    R, vs = np.array(U), []
+    for j in range(k):
+        v = np.array(R[:, j])
+        v[:j] = 0
+        v[j] += (v[j] / abs(v[j]) if v[j] != 0 else 1.0) * _m._col_norms(v.reshape((-1, 1)))[0]
+        v = v / _m._col_norms(v.reshape((-1, 1)))[0]
+        vs.append(v)
+        R = R - 2 * np.outer(v, np.conj(v) @ R)
+    return _turned(vs, k, n)
+
+
+def _svd_complex(M, econ):
+    """U, s and V of the finite complex matrix M = U diag(s) V': one-sided Jacobi rotations (Hestenes, "Inversion of
+    matrices by biorthogonalization and related results", J. SIAM 6, 1958), which make the columns of M V orthogonal, so
+    that they are U's times s.  They start from a V that is nearly right, so few are left to do: the real matrix
+    [Re M, -Im M; Im M, Re M] has each singular value twice, and [x; y] among its right singular vectors is M's x + i y
+    (derived here); of the 2p such vectors of p equal singular values, p independent ones are taken"""
+    if M.shape[0] < M.shape[1]:
+        V, s, U = _svd_complex(np.conj(M.T), econ)
+        return U, s, V
+    m, n = M.shape
+    e = _m._extreme(M, -459, 459)
+    M = _m._scale2(M, e) if e else M
+    _, s, vh = np.linalg.svd(_m._realified(M), full_matrices=False)
+    Z = np.transpose(vh[:, :n] + 1j * vh[:, n:])
+    V = np.zeros((n, n), dtype=np.complex128)
+    done = at = 0
+    while done < n:
+        end = at + 2
+        while end < 2 * n and s[end - 1] - s[end] <= 1e-10 * s[0]:
+            end += 1
+        end += (end - at) % 2
+        W, at = np.array(Z[:, at:end]), end
+        for _ in range(W.shape[1] // 2):
+            P = V[:, :done]
+            W = W - P @ (np.conj(P.T) @ W)
+            v = W[:, int(np.argmax(_m._col_norms(W)))]
+            v = v / _m._col_norms(v.reshape((-1, 1)))[0]
+            v = v - P @ (np.conj(P.T) @ v)
+            V[:, done] = v / _m._col_norms(v.reshape((-1, 1)))[0]
+            done += 1
+    W = M @ V
+    # (columns this small are the rounding errors of zeros: U's are chosen, not computed)
+    floor = 4 * m * _m._EPS * float(s[0])
+    for _ in range(60):
+        size = _m._col_norms(W)
+        G = W / np.where(size > floor, size, _math.inf).reshape((1, -1))
+        pairs = np.argwhere(np.triu(np.abs(np.conj(G.T) @ G), 1) > 4 * m * _m._EPS)
+        if not len(pairs):
+            break
+        for i, j in pairs.tolist():
+            x, y = W[:, i], W[:, j]
+            a, b = _m._col_norms(W[:, [i, j]]).tolist()
+            if not (a > floor and b > floor):
+                continue
+            g = complex(np.sum(np.conj(x / a) * (y / b)))
+            if abs(g) <= _m._EPS:
+                continue
+            w = g.conjugate() / abs(g)
+            z = (b / a - a / b) / (2 * abs(g))
+            t = _math.copysign(1.0, z) / (abs(z) + _math.hypot(1.0, z))
+            c = 1 / _math.hypot(1.0, t)
+            for A in (W, V):
+                x, y = np.array(A[:, i]), A[:, j] * w
+                A[:, i], A[:, j] = c * (x - t * y), c * (t * x + y)
+    size = _m._col_norms(W)
+    order = np.argsort(-size, kind="stable")
+    size, W, V = size[order], W[:, order], V[:, order]
+    r = int(np.sum(size > floor))
+    U = W[:, :r] / size[:r].reshape((1, -1))
+    if r < (n if econ else m):
+        U = np.concatenate([U, _beside(U, (n if econ else m) - r)], axis=1)
+    return U, _m._scale2(size, -e) if e else size, V
+
+
 @_bi("svd")
 def svd_(nargout, x, *args):
     _m._need_float(x, "svd")
@@ -351,7 +442,11 @@ def svd_(nargout, x, *args):
         for k in range(s.size):
             S[k, k] = s[k]
         return _unmat(S)
-    U, s, Vh = np.linalg.svd(M, full_matrices=not econ)
+    if M.dtype.kind == "c" and M.size:
+        U, s, V = _svd_complex(M, econ)
+        Vh = np.conj(V.T)
+    else:
+        U, s, Vh = np.linalg.svd(M.real, full_matrices=not econ)
     U, s, Vh = U + nan, s + nan, Vh + nan
     if form == "vector":
         return [_unmat(U), _unmat(s.reshape((-1, 1))), _unmat(np.conj(Vh.T))]

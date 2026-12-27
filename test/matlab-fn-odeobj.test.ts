@@ -143,6 +143,119 @@ try, consistentInitialConditions(F), catch e, disp(e.message(1:58)), end
 `), "3.000000 7 1\n4.000000 2.000000 0.666667 0.000000  \nconsistentInitialConditions: no consistent values were fou\n");
 });
 
+test("odeEvent: crossings right after a callback, back at the start, and events that come without end", () => {
+  assert.equal(run(`E = odeEvent(EventFcn=@(t, y) y - 1, Response="callback", CallbackFcn=@reset);
+for s = ["ode45" "ode23" "ode15s" "ode23s"]
+  S = solve(ode(ODEFcn=@(t, y) 1, InitialValue=0, EventDefinition=E, Solver=s), 0, 1.0035); fprintf('%.9g ', S.EventTime, S.Solution(end));
+end
+S = solve(ode(ODEFcn=@(t, y) 1e12, InitialValue=0, EventDefinition=E), 0, 1.0035e-12); fprintf('\\n'); fprintf('%.9g ', S.EventTime, S.Solution(end));
+S = solve(ode(ODEFcn=@(t, y) -1, InitialValue=0, EventDefinition=E), 0, -1.0035); fprintf('%.9g ', S.EventTime, S.Solution(end));
+% a callback that leaves the event at its zero, whatever the rounding there, isn't called for it again
+F = ode(ODEFcn=@(t, y, p) p, Parameters=1, InitialValue=1000, EventDefinition=odeEvent(EventFcn=@(t, y, p) p*(y - 1001.1), Response="callback", CallbackFcn=@slower));
+S = solve(F, 0, 5); fprintf('\\n'); fprintf('%.9g ', S.EventTime, S.Solution(end));
+F = ode(ODEFcn=@(t, y) [y(2); -9.8], InitialValue=[10 0], EventDefinition=odeEvent(EventFcn=@(t, y) y(1), Response="callback", CallbackFcn=@bounce));
+S = solve(F, 0, 20); fprintf('%d %d\\n', numel(S.EventTime), min(S.Solution(1, :)) > -1e-9);
+F.EventDefinition.CallbackFcn = @soft; try, solve(F, 0, 20), catch e, disp(e.message(1:49)), end
+S = solve(ode(ODEFcn=@(t, y) [y(2); -2], InitialValue=[0 1], EventDefinition=odeEvent(EventFcn=@(t, y) y(1), Response="stop")), 0, 100); fprintf('%.6g %.6g\\n', S.EventTime, S.Time(end));
+S = solve(ode(ODEFcn=@(t, y) 1, InitialValue=0, EventDefinition=odeEvent(EventFcn=@(t, y) y - 1, Response="callback", CallbackFcn=@last)), 0, 2);
+disp([S.Time(end-1:end); S.Solution(end-1:end)]);
+function [stop, y] = reset(t, y), stop = false; y = .999; end
+function [stop, y, p] = slower(t, y, k, p), stop = false; p = p/3; end
+function [stop, y] = bounce(t, y), stop = false; y(2) = -0.9*y(2); end
+function [stop, y] = soft(t, y), stop = false; y = [0; -0.3*y(2)]; end
+function [stop, y] = last(t, y), stop = true; y = 7; end
+`), `${"1 1.001 1.002 1.003 0.9995 ".repeat(4)}
+1e-12 1.001e-12 1.002e-12 1.003e-12 0.9995 -1 -1.001 -1.002 -1.003 0.9995 ${""}
+1.1 1002.4 13 1
+solve: event 1 comes again and again at t = 2.653
+1 1
+     1     1
+     1     7
+`);
+});
+
+test("odeSensitivity: parameters whose effect a small step loses in rounding", () => {
+  // (y' = 1 + p: 1; 1 + p*y: 1/2 for p near 0; 1 + 1e12*p; [1 + p; y1]: 1, 1/2; 1e10 + p; in single)
+  assert.equal(run(`f = {@(t, y, p) 1 + p, @(t, y, p) 1 + p*y, @(t, y, p) 1 + 1e12*p, @(t, y, p) [1 + p; y(1)], @(t, y, p) 1e10 + p, @(t, y, p) single(1 + p), @(t, y, p) 1 + 0*p};
+want = {1, 1/2, 1e12, [1; 1/2], 1, 1, 0};
+for i = 1:numel(f)
+  for p = [0 1e-300 1e-12 -1e-9]
+    for s = ["cvodesnonstiff" "cvodesstiff"]
+      F = ode(ODEFcn=f{i}, InitialValue=zeros(numel(want{i}), 1), Parameters=p, Sensitivity=odeSensitivity, Solver=s);
+      S = solve(F, [0 1]); d = max(abs(S.Sensitivity(:, 1, 2) - want{i}));
+      if ~(d <= 2e-3*max(want{i})), fprintf('%d %g %s %g\\n', i, p, s, d), end
+    end
+  end
+end
+F = ode(ODEFcn=@(t, y, p) 1 + p, InitialValue=0, Parameters=1e-12, Sensitivity=odeSensitivity); S = solve(F, [0 1]); fprintf('%.6f\\n', S.Sensitivity(1, 1, 2));
+F.ODEFcn = @(t, y, p) 1 + sqrt(p); F.Parameters = 1e-300; try, solve(F, [0 1]), catch e, disp(e.message), end
+F.Sensitivity = odeSensitivity(Jacobian=@(t, y, p) 1/(2*sqrt(p))); S = solve(F, [0 1]); fprintf('%.4g\\n', S.Sensitivity(1, 1, 2));
+`), `1.000000
+solve: the derivative of ODEFcn with respect to parameter 1 is lost in its rounding errors: give the function's derivative, the Jacobian of odeSensitivity.
+5e+149
+`);
+});
+
+test("consistentInitialConditions: the residual is that of the values as they are stored", () => {
+  assert.equal(run(`F = ode(ODEFcn=@(t, y, s) 3e6*double(s) - 1e6, InitialValue=1, InitialSlope=single(0), Solver="ode15i");
+[G, r] = consistentInitialConditions(F); fprintf('%.15g %d %s\\n', r, r == abs(G.ODEFcn(0, G.InitialValue, G.InitialSlope)), class(G.InitialSlope));
+F.InitialSlope = 0; [G, r] = consistentInitialConditions(F); fprintf('%d %s\\n', r < 1e-9, class(G.InitialSlope));
+F = ode(ODEFcn=@(t, y, s) [3e6*double(s(1)) - 1e6; double(y(2)) - s(1)], InitialValue=single([1 0]), InitialSlope=single([0 0]), Solver="ode15i");
+[G, r] = consistentInitialConditions(F); fprintf('%d\\n', r == norm(double(G.ODEFcn(0, G.InitialValue, G.InitialSlope))));
+F = ode(ODEFcn=@(t, y, s) 7e23*s - 1e23, InitialValue=1, Solver="ode15i"); G = consistentInitialConditions(F); disp(abs(G.InitialSlope - 1/7) < 1e-15);
+F = ode(ODEFcn=@(t, y, s) 1e9*(s^2 + 1), InitialValue=1, InitialSlope=1, Solver="ode15i"); try, consistentInitialConditions(F), catch e, disp(e.message(1:58)), end
+`), "0.0298023223876953 1 single\n1 double\n1\n   1\nconsistentInitialConditions: no consistent values were fou\n");
+});
+
+test("solve: no step at all is the initial solution and minstepfailure", () => {
+  assert.equal(run(`warning off
+for s = ["ode45" "ode23"], for b = [1 -1]
+  F = ode(ODEFcn=@(t, y) -1000*b*y, InitialValue=[1 2], Solver=s); F.SolverOptions.MinStep = .05;
+  S = solve(F, 0, b); fprintf('%g %s %s\\n', S.Time, mat2str(S.Solution), string(S.StopReason));
+end, end
+S = solve(F, [0 -0.5 -1]); fprintf('%g %s %s\\n', S.Time, mat2str(S.Solution), string(S.StopReason));
+S = solve(F, [-0.5 -1]); fprintf('%d %s\\n', numel(S.Time), string(S.StopReason));
+fh = solutionFcn(F, -1, 0); [y, d] = fh([0 -0.5]); disp(mat2str([y d]));
+for s = ["ode45" "ode15s"], S = solve(ode(ODEFcn=@(t, y) NaN, InitialValue=3, Solver=s, EventDefinition=odeEvent(EventFcn=@(t, y) y)), 0, 1); fprintf('%g %g %d %s\\n', S.Time, S.Solution, numel(S.EventTime), string(S.StopReason)); end
+`), `${"0 [1;2] minstepfailure\n".repeat(5)}0 minstepfailure
+[1 NaN 1000 NaN;2 NaN 2000 NaN]
+${"0 3 0 minstepfailure\n".repeat(2)}`);
+});
+
+test("complex mass matrices, and real ones of complex problems, against closed forms", () => {
+  // (2.0538270936984655: the norm of expm(M\\A)*[1; 2] from SciPy)
+  assert.equal(run(`S = solve(ode(ODEFcn=@(t, y) 1, InitialValue=0, MassMatrix=1i), [0 1]); disp(max(abs(S.Solution - [0 -1i])) < 1e-15);
+M = [2 1i; -1i 3]; A = [-1 2i; 1 -1];
+for s = ["ode45" "ode23" "ode15s" "ode23s"]
+  S = solve(ode(ODEFcn=@(t, y) 2i*y, InitialValue=1, MassMatrix=2, Solver=s, RelativeTolerance=1e-7), [0 1]);
+  T = solve(ode(ODEFcn=@(t, y) A*y, InitialValue=[1 2], MassMatrix=M, Jacobian=A, Solver=s, RelativeTolerance=1e-7), [0 1]);
+  fprintf('%d %d\\n', abs(S.Solution(end) - exp(1i)) < 1e-4, abs(norm(T.Solution(:, end)) - 2.0538270936984655) < 1e-4);
+end
+F = ode(ODEFcn=@(t, y) 1, InitialValue=0, MassMatrix=odeMassMatrix(MassMatrix=@(t, y) 1i*(1 + t))); S = solve(F, [0 1]); disp(abs(S.Solution(end) + 1i*log(2)) < 1e-5);
+F = ode(ODEFcn=@(t, y) [-y(1); y(1) - y(2)], InitialValue=[1 1], MassMatrix=sparse([1i 0; 0 0]), RelativeTolerance=1e-7); disp(string(F.SelectedSolver));
+S = solve(F, [0 1]); disp(max(abs(S.Solution(:, end) - exp(1i))) < 1e-4);
+F.InitialValue = [1 2]; try, solve(F, [0 1]), catch e, disp(e.message(1:49)), end
+F = ode(ODEFcn=@(t, y) y, InitialValue=[1 1], MassMatrix=[1 1i; -1i 1], Solver="ode45"); try, solve(F, [0 1]), catch e, disp(e.message(1:33)), end
+`), `   1
+${"1 1\n".repeat(4)}   1
+ode15s
+   1
+solve: InitialValue doesn't satisfy the algebraic
+solve: the mass matrix is singula
+`);
+});
+
+test("isequal and isequaln: options, enumerations and their names, results with and without events", () => {
+  assert.equal(run(`F = ode(Solver="ode45"); G = F; G.SolverOptions.MaxStep = .1; fprintf('%d', isequal(F, G), isequal(G, F), isequal(G, G), isequaln(F, G));
+G.SolverOptions.MaxStep = []; fprintf('%d', isequal(F, G)); fprintf(' %d\\n', isequal(F.SolverOptions, ode(Solver="ode23").SolverOptions));
+F = ode; s = F.Solver; fprintf('%d', isequal(s, F.EquationType), isequal(s, s), isequal(s, "auto"), isequal('auto', s), isequal(s, "stiff"), isequal(s, 1), isequal(s, F.SelectedSolver));
+E = odeEvent(Response=["stop" "proceed"]); fprintf(' %d', isequal(E.Response, ["stop" "proceed"]), isequal(E.Response, {'stop', 'proceed'}), isequal(E.Response, "stop"), isequal(E, odeEvent), isequal(E, F), isequal(odeSensitivity, odeJacobian));
+F.Parameters = NaN; fprintf(' %d%d\\n', isequal(F, F), isequaln(F, F));
+F = ode(ODEFcn=@(t, y) 1, InitialValue=0); A = solve(F, [0 1]); F.EventDefinition = odeEvent(EventFcn=@(t, y) t - .5); B = solve(F, [0 1]);
+fprintf('%d', isequal(A, B), isequal(B, A), isequaln(B, A), isequal(A, A), isequal(B, solve(F, [0 1])), isequal(A, 1), isequal({A}, {B}));
+`), "00101 0\n0111000 1 1 0 0 0 0 01\n0001100");
+});
+
 test("ode object: what is wrong or not supported is an error in words", () => {
   const out = run(`f = @(t, y) -y;
 t = {@() solve(1), @() solve(ode, 0, 1), @() solve(ode(ODEFcn=f, InitialValue=1), []), @() solve(ode(ODEFcn=f, InitialValue=1), 0, NaN), ...

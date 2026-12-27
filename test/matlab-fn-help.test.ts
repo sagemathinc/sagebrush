@@ -47,6 +47,25 @@ test("help: a class, its members and a variable of the class", () => {
     "--- help for Tank ---\n\n Tank  Holds water.\n\n--- help for Tank/Shape ---\n\n Shape - its two radii\n\n");
 });
 
+test("help: texts with dots, quotes and percent signs in a class, and a member named m", () => {
+  const cls = ["classdef Label", "properties", "Text='...'", "Count=1 % number of copies", "Half = 'it''s 50% ...' % of all", 'Wide = "a ... %" % its width',
+    "Long = [1 2 ... the rest", "  Fake=3]", "After % the last", "end", "end", ""].join("\n");
+  assert.equal(run("help Label.Count\nhelp Label.Half\nhelp Label.Wide\nhelp Label.After\nhelp Label.Text\nhelp Label.Fake\n", { "Label.m": cls }),
+    " Count - number of copies\n\n Half - of all\n\n Wide - its width\n\n After - the last\n\nLabel.Text has no help text.\n" +
+    "Sagebrush has no help text for 'Label.Fake'. To search the help texts: lookfor WORD\n");
+  // (Particle.m is the file, p.m the member)
+  assert.equal(run("p = Particle;\nhelp p.m\nhelp Particle.m\nhelp p\nhelp Particle/m\n", {
+    "Particle.m": "classdef Particle\n% A particle\nproperties\nm % mass\nend\nend\n" }),
+    "--- help for Particle/m ---\n\n m - mass\n\n A particle\n\n--- help for Particle ---\n\n A particle\n\n m - mass\n\n");
+});
+
+test("help: a built-in with a summary and nothing else shows it", () => {
+  const [help, look] = run("help beep\ndisp('@@')\nlookfor beep\n").split("@@\n");
+  const said = /^beep - (\S.*)\n\n$/.exec(help);
+  assert.ok(said, help);
+  assert.ok(look.includes(said[1]), look);
+});
+
 test("help: folders, namespaces and a file hidden by another of its name", () => {
   const f = (text: string) => `function f\n% ${text}\nend\n`;
   assert.equal(run("addpath one two\nhelp dup\nhelp two/dup\nhelp two\nhelp one\nhelp void\nhelp geo\nhelp geo.area\nhelp both\nhelp both/\n", {
