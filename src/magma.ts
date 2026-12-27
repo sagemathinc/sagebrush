@@ -45,8 +45,6 @@ export const parseWork = { fails: 0, statements: 0 };
 export const MAX_NESTING = 100, MAX_PY_NEST = 50, MAX_PY_BLOCKS = 90, CHAIN_FLAT = 32, MAX_OPS = 2000;
 export const TOO_DEEP = "this statement is nested too deeply for Sagebrush";
 export const TOO_LONG = "this expression is too long for Sagebrush";
-/** Whether an error is the host's stack overflow (V8's and Safari's RangeError, Firefox's InternalError). */
-const stackOverflow = (e: unknown) => e instanceof Error && /^(?:Maximum call stack size exceeded|too much recursion)/.test(e.message);
 
 // ------------------------------------------------------------------ lexer
 
@@ -818,8 +816,9 @@ class Parser {
           });
         }
       } catch (err) {
-        // (the host's stack ran out before MAX_NESTING, as it can where the stack is small: the same refusal)
-        const e = stackOverflow(err) ? new MagmaSyntaxError(TOO_DEEP, t.line, t.col, true, true) : err;
+        // (the host's stack ran out before MAX_NESTING, as it can where the stack is small: the same refusal; V8's
+        // and Safari's words, then Firefox's)
+        const e = err instanceof Error && /call stack|too much recursion/.test(err.message) ? new MagmaSyntaxError(TOO_DEEP, t.line, t.col, true, true) : err;
         // (a construct Sagebrush doesn't have yet: said so, where it is)
         const u = e instanceof MagmaSyntaxError && !e.verbatim ? this.unsupported(i0, this.i) : null;
         // (the line the statement is dropped through, in a session: the error's)
