@@ -577,10 +577,25 @@ export function checkPublishedHistory(envs) {
   });
   return envs;
 }
-export function replayHistory(envs) {
+function replayStore(envs) {
   const store = new MemoryPatchStore(envs);
   store.clear = async () => {};
-  return new NotebookHistory(store);
+  return store;
+}
+export const replayHistory = (envs) => new NotebookHistory(replayStore(envs));
+/** The changes `envs` are kept in more than one history from now on: `of`, by a change's id, says in which. How each of `times`
+ * is kept there: as it is, or, made from one that is in another history (or gone), as a first one, its version the same. One
+ * whose version can't be had any more is left out. `schema`: another file's than a notebook. */
+export async function parted(envs, of, times, schema) {
+  const c = schema ? createImmerDbCodec(schema) : codec, h = await (schema ? new PatchHistory(replayStore(envs), c) : replayHistory(envs)).init(), by = new Map(envs.map((e) => [e.time, e])), out = new Map();
+  for (const time of times) {
+    const env = by.get(time);
+    if ((env.parents ?? []).every((p) => of.has(p) && of.get(p) === of.get(time))) { out.set(time, env); continue; }
+    const { hash: _h, inexact: _i, mergeParent: _p, mergePatch: _m, ...e } = env;
+    try { out.set(time, { ...e, patch: c.makePatch(c.fromString(""), h.valueAt(time)), parents: [] }); } catch {}
+  }
+  h.close();
+  return out;
 }
 
 // (a published history's one writer: nobody's id; the length of patchflow's client ids)

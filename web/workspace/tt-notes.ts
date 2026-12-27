@@ -58,10 +58,10 @@ export class Notes {
     const [keys, values] = await Promise.all([wrap(st.getAllKeys(range)), wrap(st.getAll(range))]);
     return new Map(keys.map((k, i) => [(k as string[])[2], values[i] as T]));
   }
-  /** Those of every place under a name, and under what is in it if it's a folder, forgotten. */
+  /** Those of every place under a name, and under what is in it if it's a folder, forgotten (a history's: every account's). */
   async dropUnder(what: What, name: string): Promise<void> {
     const tx = (await this.open()).transaction("notes", "readwrite"), st = tx.objectStore("notes"), done = new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error); });
-    for (const k of await wrap(st.getAllKeys(IDBKeyRange.bound([what, ""], [what, []]))) as string[][]) if (k[2] === name || k[2].startsWith(name + "/")) st.delete(k);
+    for (const k of await wrap(st.getAllKeys(IDBKeyRange.bound([what, ""], [what, []]))) as string[][]) { const of = k[2].replace(/^of:[^:]*:/, ""); if (of === name || of.startsWith(name + "/")) st.delete(k); }
     await done;
   }
   close() { void this.db?.then((db) => db.close(), () => {}); this.db = null; }

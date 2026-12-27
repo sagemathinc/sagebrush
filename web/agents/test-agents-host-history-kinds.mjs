@@ -5,7 +5,7 @@
 //   CHROME=google-chrome bun web/agents/test-agents-host-history-kinds.mjs
 import "../own-home.mjs";
 import { H, ok, sleep, suite } from "./notebook-behind-rig.mjs";
-import { on, put } from "./host-timetravel-rig.mjs";
+import { NAMES, on, put } from "./host-timetravel-rig.mjs";
 
 const wait = async (f, ms = 20000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(100)) { const r = await Promise.resolve().then(f).catch(() => null); if (r) return r; } return null; };
 const FILES = {
@@ -20,8 +20,8 @@ await suite(async (first) => {
   const A = on(first), paths = names.map((n) => `/proj/${n}`);
   /** How many versions are kept here of each, under its own name. */
   const kept = async () => { const k = await A.kept(); return paths.map((p) => k[p] ?? 0); };
-  /** The texts among them that have `words`. */
-  const have = (words) => A.ev(`Promise.all(["sagebrush-history", "sagebrush-board-history"].map((name) => new Promise((ok) => { const r = indexedDB.open(name); r.onsuccess = () => { const q = r.result.transaction("history").objectStore("history").getAll(); q.onsuccess = () => { r.result.close(); ok(q.result.filter((x) => x.nb.startsWith("place:") && JSON.stringify(x.env ?? "").includes(${JSON.stringify(words)})).length); }; }; }))).then((l) => l[0] + l[1])`);
+  /** How many versions have `words`: of the account's that is in, or (`any`) whoever's. */
+  const have = (words, any = false) => A.ev(`${NAMES}.then((mine) => Promise.all(["sagebrush-history", "sagebrush-board-history"].map((name) => new Promise((ok) => { const r = indexedDB.open(name); r.onsuccess = () => { const q = r.result.transaction("history").objectStore("history").getAll(); q.onsuccess = () => { r.result.close(); ok(q.result.filter((x) => (${any} || mine(x.nb)) && JSON.stringify(x.env ?? "").includes(${JSON.stringify(words)})).length); }; }; }))).then((l) => l[0] + l[1]))`);
   const as = async (who) => {
     await A.ev(`(localStorage.removeItem("sb-hosts-v1"), new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget"), true)`); await sleep(1500);
     await A.ev(`(localStorage.setItem("sb-hosts-owner", ${JSON.stringify(who)}), sessionStorage.clear(), true)`);
@@ -48,7 +48,7 @@ await suite(async (first) => {
   // (a page left open as the account changes, which hasn't heard it)
   await A.ev(`(localStorage.setItem("sb-hosts-owner", "acct-3"), true)`);
   await A.type("\nWritten late.\n"); await A.openFile("plan.board.json"); await sleep(2500); put("plan.board.json", FILES["plan.board.json"]("Changed late.")); await sleep(2500);
-  ok("HK-late", !(await have("late.")), "a page still open from before the account changed adds nothing to the new one's", await have("late."));
+  ok("HK-late", !(await have("late.", true)), "a page still open from before the account changed adds nothing, to nobody's", await have("late.", true));
   put("notes.md", FILES["notes.md"](START)); put("plan.board.json", FILES["plan.board.json"](START)); await sleep(1500);
 
   await as("acct-1"); await A.openFile("notes.md"); await A.travel();

@@ -85,21 +85,21 @@ const AFTER_MS = 500; // (a notebook's: notebook.js's "change")
 export function textHistory(o: TextHistoryOptions): TextHistory {
   let last: string | null = null; // (the text the versions so far come to)
   let now = "", timer = 0, over = false, on = false;
+  // (a place's is an account's own: one open since before that changed adds nothing, and what it had by then is still kept)
   const same = sameAccount();
-  let still = () => true;
+  let placed = false;
   let kept: Promise<Kept | null> | null = null, turn: Promise<unknown> | null = null;
   const load = () => (kept ??= (async () => {
     const key = await o.key();
-    // (a place's is an account's: one open since before it changed adds nothing)
-    if (key?.startsWith("place:")) still = same;
-    if (key === null || !still()) return null;
+    if (key === null) return null;
+    placed = key.startsWith("of:");
     const m = await bundle(o.module);
     return m.keep(key, o, (x) => show(x));
   })().catch((e) => { console.warn("history:", e); kept = null; throw e; }));
   // If loading fails, keep the changes for the next attempt. Store just the changed span between
   // successive texts so typing offline doesn't keep a whole file for every pause.
   type Writer = (k: Kept, text: string, base: string) => Promise<void>;
-  const waiting: { base: string | null; from: number; to: number; insert: string; write: Writer }[] = [];
+  const waiting: { base: string | null; from: number; to: number; insert: string; write: Writer; its: boolean }[] = [];
   let tail: string | null = null;
   const replay = async (k: Kept) => {
     let text = "";
@@ -107,26 +107,27 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
     for (const e of waiting.splice(0)) {
       const base = e.base ?? text;
       text = base.slice(0, e.from) + e.insert + base.slice(e.to);
-      await e.write(k, text, base);
+      if (e.its || !placed) await e.write(k, text, base);
     }
   };
   // (one at a time, in the order they happened)
-  const then = (f: (k: Kept) => unknown, failed?: () => void) => {
+  const then = (f: (k: Kept) => unknown, failed?: () => void, its = same()) => {
     // Wait for moves already under way. A later rename may itself be waiting for this view to close.
     const p = (turn ?? o.ready?.() ?? Promise.resolve()).then(load).then(async (k) => {
-      if (!k || !still()) return;
+      if (!k) return;
       if (waiting.length) await replay(k);
-      return f(k);
+      if (its || !placed) return f(k);
     }, failed);
     turn = p.catch(() => {});
     return p;
   };
   const edit = (text: string, base: string, write: Writer) => {
+    const its = same();
     void then((k) => write(k, text, base), () => {
       const [{ from, to, insert }] = singleEdit(base, text);
-      waiting.push({ base: tail === base ? null : base, from, to, insert: text.slice(from, from + insert), write });
+      waiting.push({ base: tail === base ? null : base, from, to, insert: text.slice(from, from + insert), write, its });
       tail = text;
-    }).catch(() => {});
+    }, its).catch(() => {});
   };
   const flush = () => {
     if (!timer) return;
@@ -184,7 +185,7 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
       return turn.then(async () => {
         const k = await (waiting.length ? load() : kept);
         if (!k) return;
-        try { if (waiting.length && still()) await replay(k); } finally { await k.close(); }
+        try { if (waiting.length) await replay(k); } finally { await k.close(); }
       }).catch(() => {});
     },
   };

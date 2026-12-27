@@ -2,8 +2,9 @@
 // browser's (files.ts); a place's whiteboard, a space; and what the LaTeX editor's frame asks this page for its own (place-views.ts).
 import { moreButton, textHistory, type TextHistory, type TextHistoryOptions } from "../../timetravel/text-history";
 import { ownHistory } from "../../timetravel/own-files";
+import { ownerNow } from "../../workspace/signed-in";
 import type { FileLocation } from "../../workspace/locations";
-import { historiesMoved, historyOf, historyLeft, ownHistories } from "../notebook-chrome";
+import { historiesMoved, historyLeft, historyNamed, historyOf } from "../notebook-chrome";
 import { toast } from "./dom";
 import { previewIn } from "./files";
 import { driveHas } from "./host-drive";
@@ -21,11 +22,12 @@ export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: stri
     return { ...ownHistory(() => workspace, fid ?? (() => undefined)), saved: async (open) => { const show = await versions(); if (open) show?.(); return show && "Saved in Cloud: earlier versions…"; } };
   }
   // (which file it is, asked for as it's opened: it may be away, or have another name, by its first version)
+  let whose = ownerNow();
   const key = () => historyOf(loc.id, path), known = historiesMoved().then(() => anotherFile(key()));
   return {
     another: (leave) => anotherFile(key(), leave),
     saved: (open) => { const id = loc.id.startsWith("machine:") ? loc.id.slice("machine:".length) : "", abs = id && driveHas(id, path); if (abs && open) openVersions(id, abs); return abs ? "In this host's saved folder: earlier versions…" : null; },
-    key: async () => { await ownHistories(key()); return key(); },
+    key: () => historyNamed(key(), (whose ??= ownerNow())),
     ready: async () => { await known; await historiesMoved(); await anotherFile(key()); },
     // (a host tells of its files and of its chats each by itself: the file's change may be heard of first)
     who: async () => {
