@@ -24,7 +24,7 @@
 //
 // There is no verb that empties Trash or removes contents for good: only a
 // person does that, from the file browser (§2.4, §8.2).
-import { docValue, hasRawAttachments } from "./notebook-form";
+import { docValue, hasRawAttachments, holdsDoc } from "./notebook-form";
 import { BRANCHES, BRANCH_KEY, BRANCH_HASH_KEY, BRANCH_LIMITS, BRANCH_NAME, branchCopy, branchRefusal, BranchStop, BRANCH_REVIEW_KEY, BRANCH_RUNS_KEY, mergeRun, type BranchAt, type BranchCanon, type BranchRecord, type BranchReview, type BranchRun, type BranchRuns, type BranchSource } from "./branch-rules";
 import { TERM_KEPT_KEY, keepable, termKeptOf, type TermKept } from "./term-kept";
 import { inTx, req, hex, openWorkspaceDb, WS_DB, type JournalState, type OpenInfo } from "./db";
@@ -1794,7 +1794,7 @@ export class Workspace {
     this.nbWriteRoom();
     const entry = { run: null as unknown as Promise<{ entry: Entry; rev: number }> };
     this.nbWrites.set(one, entry);
-    entry.run = this.writeJournaledOnce(p, want, key, withMode, opts, ref).finally(() => { if (this.nbWrites.get(one) === entry) this.nbWrites.delete(one); });
+    entry.run = this.writeJournaledOnce(p, want, withMode, opts, ref).finally(() => { if (this.nbWrites.get(one) === entry) this.nbWrites.delete(one); });
     return entry.run;
   }
   /** An agent's write of the notebook at `p` (S6), when this browser's TimeTravel keeps it (not under sync's journal,
@@ -1870,7 +1870,7 @@ export class Workspace {
   }
   /** An authored write uses the editor that holds the notebook, or a private
    * journal writer when no editor has it open. Both require a recorded base. */
-  private async writeJournaledOnce(p: string, want: any, key: string, withMode: boolean, opts: { base?: number; tag?: string; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored, ref: string): Promise<{ entry: Entry; rev: number; late?: string }> {
+  private async writeJournaledOnce(p: string, want: any, withMode: boolean, opts: { base?: number; tag?: string; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored, ref: string): Promise<{ entry: Entry; rev: number; late?: string }> {
     const collect = sinkOf(opts.collect), admit = admitOf(opts.admit), base = opts.base;
     const lock = NB_WRITER_LOCK + ref, locks = (globalThis as any).navigator?.locks;
     if (!locks?.request) throw new WorkspaceError("storage", "this browser can't take a notebook's writer lock, which sync's journal needs");
@@ -1889,7 +1889,7 @@ export class Workspace {
     const verified = () => this.lockedFor(p, async () => {
       const e = await target();
       const rec = await this.mainTx("notebooks", "readonly", (st) => st.get(ref));
-      if (!rec || (base !== undefined && !(rec.rev > base)) || docValue(rec, withMode) !== key) return null;
+      if (!rec || (base !== undefined && !(rec.rev > base)) || !holdsDoc(rec, want, withMode)) return null;
       const ops: Op[] = [], t = this.now();
       const entry = await inTx(this.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
         await fenceCheck(tx, [e.path]);

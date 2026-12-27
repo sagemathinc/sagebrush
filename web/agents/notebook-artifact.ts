@@ -310,7 +310,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       }
       // (let go: moved, removed or replaced elsewhere, or a close that couldn't keep it: what the store has decides)
       const snap = comp.snapshot(), rec = await stored().catch(() => null);
-      return (!!rec && showsRecord(rec, snap)) || (!!copied && showsRecord(copied, snap));
+      return (!!rec && showsRecord(rec, snap, comp.reactiveOn)) || (!!copied && showsRecord(copied, snap, comp.reactiveOn));
     },
     release() {
       // (one at a time: a Close, a thread switch and a Try again share the one under way)
@@ -676,6 +676,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       // of this browser): made as the notebook page makes it, a change made here, saved and recorded.  None while the
       // pane can't save it (closing, let go, frozen): the write is left to the tab that writes it next)
       shownDoc: () => (alive && nb === comp && attached && bound && !frozen && guard === "open" && comp.store === jstore ? comp.snapshot() : null),
+      numbered: () => comp.reactiveOn,
       replaceDoc: (doc) => comp.replace(doc),
       takeBack: (was, wrote) => comp.takeBack(was, wrote),
     });
@@ -766,7 +767,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     const snap = comp.snapshot();
     const mayKeep = !onlyEdits || unsaved;
     const rec = mayKeep ? await stored().catch(() => undefined) : undefined;
-    if (mayKeep && (!rec || !showsRecord(rec, snap)) && !(copied && showsRecord(copied, snap))) {
+    if (mayKeep && (!rec || !showsRecord(rec, snap, comp.reactiveOn)) && !(copied && showsRecord(copied, snap, comp.reactiveOn))) {
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), CLOSE_COPY_MS);
       try {

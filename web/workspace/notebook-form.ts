@@ -29,17 +29,20 @@ export function hasRawAttachments(doc: any): boolean {
 // (what an editor shows of a record isn't always the record, with nothing changed: a document with no cells is shown with
 // one blank cell it doesn't have (web/notebook/notebook.js load; numbered, in a reactive one); a code or Markdown cell's text is held in a textarea,
 // which has "\n" for every "\r\n" and "\r" (a raw cell's is kept as its file has it); and a count is shown as the number
-// it is.  None is a change, #21857)
+// it is.  None is a change, #21857. And a reactive notebook shows each code cell its place among them as its number,
+// whatever the record says (`numbered`): no change either)
 const shownCount = (n: unknown) => { const m = /\[(\d+)\]/.exec(`[${n}]`); return m ? String(Number(m[1])) : null; };
-const asShown = (rec: any) => ({ ...rec, cells: rec.cells.map((c: any) => (!c || typeof c !== "object" || c.type === "raw" ? c
-  : { ...c, ...(typeof c.code === "string" ? { code: c.code.replace(/\r\n?/g, "\n") } : {}), ...((c.type ?? "code") === "code" ? { n: shownCount(c.n) } : {}) })) });
+const asShown = (rec: any, numbered = false) => ({ ...rec, cells: rec.cells.map((c: any) => (!c || typeof c !== "object" || c.type === "raw" ? c
+  : { ...c, ...(typeof c.code === "string" ? { code: c.code.replace(/\r\n?/g, "\n") } : {}), ...((c.type ?? "code") === "code" ? { n: numbered ? null : shownCount(c.n) } : {}) })) });
 const BLANK = canonical(cellForm({}));
-/** Whether an editor's document `shown` is the stored record `rec`, nothing changed. */
-export function showsRecord(rec: any, shown: any): boolean {
+/** Whether an editor's document `shown` is the stored record `rec`, nothing changed. `numbered`: the editor is a reactive
+ * notebook, whose cells' numbers are their places. */
+export function showsRecord(rec: any, shown: any, numbered = false): boolean {
   if (docValue(rec) === docValue(shown)) return true;
   if (!Array.isArray(rec?.cells) || !Array.isArray(shown?.cells)) return false;
   const blank = !rec.cells.length && shown.cells.length === 1 && canonical(cellForm({ ...shown.cells[0], id: undefined, n: null })) === BLANK;
-  return docValue(asShown(rec)) === docValue(blank ? { ...shown, cells: [] } : shown);
+  const now = blank ? { ...shown, cells: [] } : shown;
+  return docValue(asShown(rec, numbered)) === docValue(numbered ? asShown(now, true) : now);
 }
 /** What a store keeps beside a notebook's content, for itself (its record's envelope; `historyAutosaveId`: a save's
  * outside sync's journal, stores.js), and its name (its path's). */
@@ -57,4 +60,13 @@ export function docValue(d: any, withMode = true): string {
     return cell;
   });
   return canonical(out);
+}
+/** Whether the record `rec` holds the whole document `doc` written to it: its value, or, where a reactive notebook saved
+ * it (every code cell's number its place among them), its value but for those numbers. */
+export function holdsDoc(rec: any, doc: any, withMode = true): boolean {
+  if (docValue(rec, withMode) === docValue(doc, withMode)) return true;
+  const code = (d: any): any[] => (Array.isArray(d?.cells) ? d.cells : []).filter((c: any) => (c?.type ?? "code") === "code");
+  if (!code(rec).every((c, i) => String(c?.n) === String(i + 1))) return false;
+  const bare = (d: any) => ({ ...d, cells: d.cells.map((c: any) => ((c?.type ?? "code") === "code" ? { ...c, n: null } : c)) });
+  return Array.isArray(doc?.cells) && docValue(bare(rec), withMode) === docValue(bare(doc), withMode);
 }
