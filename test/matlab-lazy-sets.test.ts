@@ -18,7 +18,7 @@ const matlab = (code: string) => {
   return r.stdout.replace(/ +/g, " ");
 };
 
-for (const [module, count] of [["_matlab_sets", 5], ["_matlab_random", 4], ["_matlab_str2num", 1]] as const) {
+for (const [module, count] of [["_matlab_sets", 5], ["_matlab_random", 5], ["_matlab_str2num", 1]] as const) {
   test(`${module}: not in MATLAB's start, and the stubs are exactly the built-ins it registers`, () => {
     assert.equal(py([
       "import sys, _matlab as m",

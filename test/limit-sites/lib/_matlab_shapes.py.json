@@ -1,0 +1,22 @@
+{
+ "lib/_matlab_shapes.py :: _percent_format :: raise ShapeError(f\"unsupported label format {fmt!r}: one %f, %e or \" #0": {
+  "class": "none",
+  "owner": "MATLAB graphics",
+  "reason": "elementwise maxima, and the refusal of a label format that isn't one number's; no size limit"
+ },
+ "lib/_matlab_shapes.py :: bar_geometry :: return Bars(left, right, np.minimum(Y, b), np.maximum(Y, b)) #0": {
+  "class": "none",
+  "owner": "MATLAB graphics",
+  "reason": "elementwise maxima, and the refusal of a label format that isn't one number's; no size limit"
+ },
+ "lib/_matlab_shapes.py :: bar_geometry :: return Bars(left, right, np.minimum(Y, b), np.maximum(Y, b)) #1": {
+  "class": "none",
+  "owner": "MATLAB graphics",
+  "reason": "elementwise maxima, and the refusal of a label format that isn't one number's; no size limit"
+ },
+ "lib/_matlab_shapes.py :: bar_geometry :: up = np.cumsum(np.maximum(Y, 0), axis=1) #0": {
+  "class": "none",
+  "owner": "MATLAB graphics",
+  "reason": "elementwise maxima, and the refusal of a label format that isn't one number's; no size limit"
+ }
+}

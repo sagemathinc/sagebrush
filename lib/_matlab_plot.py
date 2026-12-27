@@ -843,7 +843,7 @@ class Axes(GObj):
 
     def figure_colormap(self):
         f = self.figure()
-        return f.colormap if f is not None and getattr(f, "colormap", None) is not None else colormap_values("parula", 256)
+        return f.colormap if f is not None and getattr(f, "colormap", None) is not None else colormap_values("viridis", 256)
 
     def reset_props(self):
         GObj.reset_props(self)
@@ -1312,10 +1312,12 @@ class Bar(GObj):
         ys = _vec(self.props["YData"])
         if not xs:
             return None
-        w = _f(self.props["BarWidth"])
-        step = min((b - a for a, b in zip(xs, xs[1:])), default=1.0) or 1.0
-        pos = (min(xs) - step * 0.5, max(xs) + step * 0.5)
-        val = (min(ys + [0.0]), max(ys + [0.0]))
+        at = sorted(xs)
+        step = min((b - a for a, b in zip(at, at[1:])), default=1.0) or 1.0
+        _, _, bases, tips = _bar_geometry(self)
+        ends = [v for v in bases + tips if math.isfinite(v)] + [0.0]
+        pos = (at[0] - step * 0.5, at[-1] + step * 0.5)
+        val = (min(ends), max(ends))
         return (pos if (axis == "x") != horiz else val) if axis in "xy" else None
 
 
@@ -1852,95 +1854,6 @@ def _new_line(ax, cls, spec, props, **data):
 # ------------------------------------------------------------------ colormaps
 
 
-def _hot(x):
-    return (min(1.0, x * 8 / 3), max(0.0, min(1.0, x * 8 / 3 - 1)), max(0.0, min(1.0, x * 4 - 3)))
-
-
-def _hot_rows(m):
-    """hot: red, then green, then blue rise in turn, n = floor(3m/8) steps each"""
-    n = int(3 * m / 8)
-    r = [(k + 1) / n for k in range(n)] + [1.0] * (m - n) if n else [1.0] * m
-    g = [0.0] * n + [(k + 1) / n for k in range(n)] + [1.0] * (m - 2 * n) if n else [1.0] * m
-    b = [0.0] * (2 * n) + [(k + 1) / (m - 2 * n) for k in range(m - 2 * n)]
-    return [(r[k], g[k], b[k]) for k in range(m)]
-
-
-def _jet_rows(m):
-    """jet: a ramp u (up over n, flat over n-1, down over n), n = ceil(m/4),
-    placed for green at the middle and for red and blue n later and earlier"""
-    n = -(-m // 4)
-    u = [(k + 1) / n for k in range(n)] + [1.0] * (n - 1) + [(n - k) / n for k in range(n)]
-    g0 = -(-n // 2) - (1 if m % 4 == 1 else 0)
-    rows = [[0.0, 0.0, 0.0] for _ in range(m)]
-    for i, uv in enumerate(u):
-        for ch, off in ((0, n), (1, 0), (2, -n)):
-            k = g0 + (i + 1) + off  # (1-based)
-            if 1 <= k <= m:
-                rows[k - 1][ch] = uv
-    return [tuple(r) for r in rows]
-
-
-def _cmap_formula(name, m):
-    """the colormaps MATLAB defines by formulas"""
-    if name == "hot":
-        return _hot_rows(m)
-    if name == "jet":
-        return _jet_rows(m)
-    if name in ("bone", "pink"):
-        hot = _hot_rows(m)
-        out = []
-        for k in range(m):
-            x = k / (m - 1) if m > 1 else 0.0
-            h = hot[k]
-            if name == "bone":
-                # (7 gray + hot with its colors reversed) / 8
-                out.append(((7 * x + h[2]) / 8, (7 * x + h[1]) / 8, (7 * x + h[0]) / 8))
-            else:
-                out.append(tuple(math.sqrt((2 * x + v) / 3) for v in h))
-        return out
-    out = []
-    for k in range(m):
-        x = k / (m - 1) if m > 1 else 0.0
-        if name == "gray":
-            c = (x, x, x)
-        elif name == "jet":
-            f = lambda v: max(0.0, min(1.0, 1.5 - abs(4 * x - v)))
-            c = (f(3), f(2), f(1))
-        elif name == "hot":
-            c = _hot(x)
-        elif name == "cool":
-            c = (x, 1 - x, 1.0)
-        elif name == "spring":
-            c = (1.0, x, 1 - x)
-        elif name == "summer":
-            c = (x, 0.5 + x / 2, 0.4)
-        elif name == "autumn":
-            c = (1.0, x, 0.0)
-        elif name == "winter":
-            c = (0.0, x, 1 - x / 2)
-        elif name == "bone":
-            # (7 gray + hot with its colors reversed) / 8
-            h = _hot(x)
-            c = ((7 * x + h[2]) / 8, (7 * x + h[1]) / 8, (7 * x + h[0]) / 8)
-        elif name == "copper":
-            c = (min(1.0, 1.25 * x), 0.7812 * x, 0.4975 * x)
-        elif name == "pink":
-            h = _hot(x)
-            c = tuple(math.sqrt((2 * x + v) / 3) for v in h)
-        elif name == "hsv":
-            import colorsys
-            c = colorsys.hsv_to_rgb(x * (1 - 1 / m) if m > 1 else 0.0, 1, 1)
-        else:
-            raise _m._err("Unknown colormap '%s'." % name)
-        out.append(c)
-    return out
-
-
-# (an approximation of MATLAB's parula: the colors it passes through)
-_PARULA = [(0.2422, 0.1504, 0.6603), (0.2810, 0.3228, 0.9579), (0.1786, 0.5289, 0.9682), (0.0689, 0.6948, 0.8394),
-           (0.2161, 0.7843, 0.5923), (0.6720, 0.7793, 0.2227), (0.9970, 0.7659, 0.2199), (0.9769, 0.9839, 0.0805)]
-
-
 def _interp_stops(stops, m):
     out = []
     for k in range(m):
@@ -1952,10 +1865,17 @@ def _interp_stops(stops, m):
     return out
 
 
+def drawn_map(name):
+    """the colormap drawn for a name given to colormap: viridis for 'parula', with a warning, so that a script doesn't
+    stop over its colors (the function parula, which returns numbers, is refused)"""
+    if name != "parula":
+        return name
+    _m.warning_("parula's colors are not published, so viridis is used instead.", "Sagebrush:colormap:parula")
+    return "viridis"
+
+
 def colormap_values(name, m=256):
-    if name == "parula":
-        rows = _interp_stops(_PARULA, m)
-    elif name == "turbo" and m == 1:
+    if name == "turbo" and m == 1:
         # (one color: the table's last, as Octave's turbo(1) is)
         from _matlab_turbo import TURBO
         rows = [TURBO[-1]]
@@ -1967,7 +1887,13 @@ def colormap_values(name, m=256):
     elif name == "lines":
         rows = [COLOR_ORDER[k % len(COLOR_ORDER)] for k in range(m)]
     else:
-        rows = _cmap_formula(name, m)
+        import _matlab_colormaps as maps
+        if name != "parula" and name not in maps.NAMES:
+            raise _m._err("Unknown colormap '%s'." % name)
+        try:
+            rows = maps.rows(name, m)
+        except ValueError as e:
+            raise _m._err("%s: %s" % (name, e) if name != "parula" else str(e))
     M = np.array(rows, dtype=np.float64).reshape((m, 3))
     return _m._unmat(M)
 
@@ -2000,7 +1926,7 @@ def call(name, nargout, args):
     return _m.NOVAL if r is None else r
 
 
-_RETURN_ALWAYS = {"gcf", "gca", "groot", "ishold", "get", "isgraphics", "ishandle", "ishghandle", "parula", "jet", "hot", "gray", "cool",
+_RETURN_ALWAYS = {"gcf", "gca", "groot", "ishold", "get", "isgraphics", "ishandle", "ishghandle", "viridis", "parula", "jet", "hot", "gray", "cool",
                   "spring", "summer", "autumn", "winter", "bone", "copper", "pink", "hsv", "turbo", "lines"}
 # (functions that, asked a question, answer it even without an output: `xlim` shows ans)
 _QUERIES = {"xlim", "ylim", "zlim", "xticks", "yticks", "zticks", "xticklabels", "yticklabels", "zticklabels", "axis", "view",
@@ -2463,27 +2389,33 @@ _FUNCS["scatter"] = lambda nargout, args: _scatter(args, False)
 _FUNCS["scatter3"] = lambda nargout, args: _scatter(args, True)
 
 
+def _shape(name, f, *args):
+    """a function of lib/_matlab_shapes.py, what it refuses as an error of the built-in"""
+    import _matlab_shapes as shapes
+    try:
+        return getattr(shapes, f)(*args)
+    except shapes.ShapeError as e:
+        raise _m._err("%s: %s." % (name, e))
+
+
 def _bar(args, horizontal):
     ax, args = _axes_arg(args)
+    # (the layout's word stands before the name-value pairs: bar(y, 'stacked', 'FaceColor', 'r'))
+    args, style, k = list(args), "grouped", 1
+    while k < len(args):
+        if _m._istext(args[k]) and _m._text(args[k]) in ("grouped", "stacked", "hist", "histc"):
+            style = _m._text(args.pop(k))
+        elif _m._istext(args[k]) and not _islinespec(args[k]):
+            break
+        else:
+            k += 1
     pos, props = _split_props(args, 1)
-    style = "grouped"
     width = 0.8
     # (bar locations as a string array or cell array of names: the bars in that order, named)
     names = None
     if len(pos) >= 2 and type(pos[0]) in (_m.StrArr, _m.Cell):
         names = [_m._text(e) if type(pos[0]) is _m.Cell else e for e in pos[0].a]
         pos = [_colvec(list(range(1, len(names) + 1)))] + pos[1:]
-    keep = []
-    for a in pos:
-        if _m._istext(a):
-            t = _m._text(a)
-            if t in ("grouped", "stacked", "hist", "histc"):
-                style = t
-            else:
-                keep.append(a)
-        else:
-            keep.append(a)
-    pos = keep
     if len(pos) >= 2 and not _m._istext(pos[1]) and _m._numel(pos[1]) > 1 or (len(pos) >= 2 and _m._numel(pos[0]) == _m._numel(pos[1]) and _m._numel(pos[1]) >= 1 and not (len(pos) == 2 and _m._numel(pos[1]) == 1 and _m._numel(pos[0]) > 1)):
         x, y = pos[0], pos[1]
         if len(pos) > 2 and not _m._istext(pos[2]):
@@ -2494,10 +2426,10 @@ def _bar(args, horizontal):
             width = _f(pos[1])
         n = _m._dims(y)[0] if not _m._isvec(y) else _m._numel(y)
         x = _colvec(list(range(1, n + 1)))
-    ax.newplot()
     xs = _vec(x)
     if _m._isvec(y) or _m._numel(y) == 1:
-        series = [_vec(y)]
+        # (a scalar x and a vector y: one group, as bar's page shows, a bar for each value)
+        series = [[v] for v in _vec(y)] if len(xs) == 1 and _m._numel(y) > 1 else [_vec(y)]
     else:
         Y = _m._mat(y)
         # (a matrix y: a series per column, or per row when x's length is y's number of columns
@@ -2505,6 +2437,13 @@ def _bar(args, horizontal):
         if len(xs) == Y.shape[1] and len(xs) != Y.shape[0]:
             Y = Y.T
         series = [[float(t) for t in col] for col in Y.T]
+    if xs:
+        # (what can't be drawn is refused before the axes change; a NaN is a gap, our rule: it has no bar, and where bars are
+        # stacked the others stand as if it were 0)
+        Y = np.array(series, dtype=float).T
+        _shape("barh" if horizontal else "bar", "bar_geometry", np.array(xs), np.where(np.isnan(Y), 0.0, Y), width, style,
+               next((_f(v) for k, v in props.items() if k.lower() == "basevalue"), 0.0))
+    ax.newplot()
     bars = []
     group = object()
     for k, ys in enumerate(series):
@@ -2698,8 +2637,11 @@ def hist_(nargout, args):
         return N if nargout == 1 else [N, _m._box(np.array(centers).reshape((-1, 1)))]
     ax = gca()
     ax.newplot()
-    for row in counts:
-        Bar(ax, XData=_colvec(centers), YData=_colvec(row.tolist()), BarWidth=1.0, FaceColor=_rgb_value(ax.next_color()))
+    group = object()
+    for k, row in enumerate(counts):
+        b = Bar(ax, XData=_colvec(centers), YData=_colvec(row.tolist()), BarWidth=1.0, FaceColor=_rgb_value(ax.next_color()),
+                GroupIndex=float(k + 1), GroupCount=float(len(counts)))
+        b.style, b.series = "hist", group
 
 
 @_fn("stairs")
@@ -2887,32 +2829,39 @@ def fill_(nargout, args):
     return p
 
 
+def _slices(name, args):
+    """the slices of pie(X, explode, labels) or pie3's, by pie in lib/_matlab_shapes.py"""
+    if not args:
+        raise _m._err("Not enough input arguments.", "MATLAB:minrhs")
+    if len(args) > 3:
+        raise _m._err("Too many input arguments.", "MATLAB:TooManyInputs")
+    rest = list(args[1:])
+    labels = explode = None
+    if rest and (type(rest[-1]) in (_m.Cell, _m.StrArr) or _m._istext(rest[-1])):
+        v = rest.pop()
+        if type(v) is _m.Cell and not all(_m._istext(e) for e in v.a):
+            raise _m._err("%s: the labels must be a string array or a cell array of character vectors." % name)
+        labels = _m._text(v) if type(v) is not _m.StrArr and type(v) is not _m.Cell else [t or "" for t in _label_list(v)]
+    if rest:
+        explode = rest.pop(0)
+    if rest:
+        raise _m._err("%s: the labels must be a string array or a cell array of character vectors." % name)
+    for v, what in ((args[0], "X"), (explode, "explode")):
+        if v is not None and (_m._istext(v) or not _m._isnumlike(v)):
+            raise _m._err("%s: %s must be numeric; %s values are not supported in Sagebrush." % (name, what, _m.class_(v)))
+    return _shape(name, "pie", _m._mat(args[0]), None if explode is None else _m._mat(explode), labels)
+
+
 @_fn("pie")
 def pie_(nargout, args):
     ax, args = _axes_arg(args)
+    slices = _slices("pie", args)
     ax.newplot()
-    vals = _vec(args[0])
-    labels = None
-    if len(args) > 1 and type(args[-1]) in (_m.Cell, _m.StrArr):
-        labels = [_m._text(e) if type(e) is not str else e for e in args[-1].a]
-    total = sum(vals)
-    # (as documented: values summing to more than 1 are normalized; otherwise
-    # they are the slices' areas, a partial pie if they sum to less than 1)
-    frac = [v / total for v in vals] if total > 1 else vals
-    a = math.pi / 2
-    for k, f in enumerate(frac):
-        b = a - 2 * math.pi * f
-        npts = max(2, int(60 * f) + 2)
-        xs = [0.0] + [math.cos(a + (b - a) * j / npts) for j in range(npts + 1)]
-        ys = [0.0] + [math.sin(a + (b - a) * j / npts) for j in range(npts + 1)]
-        Patch(ax, XData=_colvec(xs), YData=_colvec(ys), FaceColor=_rgb_value(_cmap_row(ax, k, len(frac))), EdgeColor=_rgb_value((0, 0, 0)))
-        mid = (a + b) / 2
-        # (each label its percentage rounded half away from zero, at 1.2 times the
-        # radius: as Octave's are)
-        lab = labels[k] if labels else "%d%%" % math.floor(100 * f + 0.5)
-        Text(ax, String=_m.Char(lab), Position=np.array([[1.2 * math.cos(mid)], [1.2 * math.sin(mid)], [0.0]]),
-             HorizontalAlignment=_m.Char("center"))
-        a = b
+    for k, s in enumerate(slices):
+        Patch(ax, XData=_colvec(s.x.tolist()), YData=_colvec(s.y.tolist()), FaceColor=_rgb_value(_cmap_row(ax, k, len(slices))),
+              EdgeColor=_rgb_value((0, 0, 0)))
+        Text(ax, String=_m.Char(s.label), Position=np.array([[s.label_x], [s.label_y], [0.0]]),
+             HorizontalAlignment=_m.Char(s.halign), VerticalAlignment=_m.Char(s.valign))
     ax.props["DataAspectRatioMode"] = _m.Char("manual")
     ax.props["Visible"] = _m.Char("off")
 
@@ -3729,12 +3678,16 @@ _BAR_PLACES = tuple(a + b for a in ("north", "south", "east", "west") for b in (
 
 def _colormap_fn(name):
     def g(nargout, args):
-        m = int(_f(args[0])) if args else 256
-        return colormap_values(name, m)
+        m = 256
+        if args and name != "parula":
+            m = _f(args[0])
+            if _m.class_(args[0]) == "logical" or not (m >= 0 and m == math.floor(m)):
+                raise _m._err("%s: the number of colors must be a nonnegative whole number." % name)
+        return colormap_values(name, int(m))
     return g
 
 
-for _k in ("parula", "jet", "hot", "gray", "cool", "spring", "summer", "autumn", "winter", "bone", "copper", "pink", "hsv", "turbo", "lines"):
+for _k in ("viridis", "parula", "jet", "hot", "gray", "cool", "spring", "summer", "autumn", "winter", "bone", "copper", "pink", "hsv", "turbo", "lines"):
     _FUNCS[_k] = _colormap_fn(_k)
 
 
@@ -3747,11 +3700,11 @@ def colormap_(nargout, args):
     f = target if isinstance(target, Figure) else target.figure() if target is not None else gcf()
     if not args:
         ax = target if isinstance(target, Axes) else _current_axes(f)
-        return ax.get_prop("Colormap") if ax is not None else getattr(f, "colormap", None) if getattr(f, "colormap", None) is not None else colormap_values("parula", 256)
+        return ax.get_prop("Colormap") if ax is not None else getattr(f, "colormap", None) if getattr(f, "colormap", None) is not None else colormap_values("viridis", 256)
     v = args[0]
     if _m._istext(v):
         name = _m._text(v)
-        vals = colormap_values(name, 256)
+        vals = colormap_values(drawn_map(name), 256)
     else:
         vals = _m.cp(v)
     if isinstance(target, Axes):
@@ -5375,34 +5328,28 @@ def _draw_scatter(c, mx, label, cmap, clim, xy=None):
 
 
 def _bar_geometry(c):
-    """(centers, widths, bottoms, tops) of a Bar's bars: grouped side by side,
-    or stacked on the series before it.  A group of n bars takes 0.8 of the
-    spacing, as one bar does (10% of it on each side), in n equal slots, each
-    bar BarWidth of its slot, so that at BarWidth 1 a group's bars touch, as
-    documented.  MATLAB documents GroupWidth (the fraction of the space a
-    group takes, GroupWidthMode "auto" by default) but not how its auto mode
-    chooses the value; Sagebrush always uses 0.8, and MATLAB's groups are
-    narrower: Sagebrush's rule, not MATLAB's"""
-    xs = _vec(c.props["XData"])
-    ys = _vec(c.props["YData"])
-    w = _f(c.props["BarWidth"])
-    k = int(_f(c.props["GroupIndex"])) - 1
-    n = int(_f(c.props["GroupCount"]))
-    step = min((b - a for a, b in zip(xs, xs[1:])), default=1.0) or 1.0
-    style = getattr(c, "style", "grouped")
-    base = _f(c.props["BaseValue"])
-    bottoms = [base] * len(xs)
+    """(centers, widths, bases, tips) of a Bar's bars, by bar_geometry in lib/_matlab_shapes.py, together with the other
+    series drawn with it.  A value that isn't finite has no bar."""
+    xs, ys = _vec(c.props["XData"]), _vec(c.props["YData"])
+    k, n = int(_f(c.props["GroupIndex"])) - 1, max(1, int(_f(c.props["GroupCount"])))
+    m = min(len(xs), len(ys))
+    if not m:
+        return [], [], [], []
+    style, base = getattr(c, "style", "grouped"), _f(c.props["BaseValue"])
+    Y = np.zeros((m, n))
+    Y[:, k] = ys[:m]
     if n > 1 and style == "stacked":
         for o in c.parent.children if c.parent is not None else []:
-            if isinstance(o, Bar) and o.valid and getattr(o, "style", "") == "stacked" and getattr(o, "series", None) is getattr(c, "series", None) \
-                    and int(_f(o.props["GroupIndex"])) - 1 < k:
-                for i, v in enumerate(_vec(o.props["YData"])[:len(xs)]):
-                    bottoms[i] += v - base
-        return xs, [w * step] * len(xs), bottoms, [b + y - base for b, y in zip(bottoms, ys)]
-    if n > 1 and style == "grouped":
-        gw = 0.8 * step
-        return [x - gw / 2 + (k + 0.5) * gw / n for x in xs], [w * gw / n] * len(xs), bottoms, ys
-    return xs, [w * step] * len(xs), bottoms, ys
+            if o is not c and isinstance(o, Bar) and o.valid and getattr(o, "series", None) is getattr(c, "series", None):
+                v = _vec(o.props["YData"])[:m]
+                Y[:len(v), int(_f(o.props["GroupIndex"])) - 1] = v
+    Y[~np.isfinite(Y)] = 0.0
+    g = _shape("bar", "bar_geometry", np.array(xs[:m]), Y, _f(c.props["BarWidth"]), style, base)
+    left, right, low, high = (e[:, k].tolist() for e in g)
+    up = [y >= (0.0 if style == "stacked" and n > 1 else base) for y in ys[:m]]
+    return ([(p + q) / 2 for p, q in zip(left, right)], [q - p for p, q in zip(left, right)],
+            [p if u else q for p, q, u in zip(low, high, up)],
+            [y if not math.isfinite(y) else q if u else p for p, q, u, y in zip(low, high, up, ys)])
 
 
 def _draw_stem(c, mx, label):
@@ -6874,39 +6821,25 @@ def peaks_(nargout, args):
     return [_m._box(np.array(X)), _m._box(np.array(Y)), _m._box(Z)][:nargout]
 
 
+def _solid(name, nargout, args, most):
+    """sphere or cylinder: the matrices of lib/_matlab_shapes.py, or without an output their surface"""
+    ax = []
+    if args and isinstance(args[0], Axes):
+        ax, args = [args[0]], args[1:]
+    if len(args) > most:
+        raise _m._err("Too many input arguments.", "MATLAB:TooManyInputs")
+    for v in args:
+        if _m._istext(v) or not _m._isnumlike(v):
+            raise _m._err("%s: the inputs must be numeric; %s values are not supported in Sagebrush." % (name, _m.class_(v)))
+    out = [_m._unmat(M) for M in _shape(name, name, *[_m._mat(v) for v in args])]
+    return _surface(ax + out, False) if nargout == 0 else out[:nargout]
+
+
 @_fn("sphere")
 def sphere_(nargout, args):
-    ax = None
-    if args and isinstance(args[0], Axes):
-        ax, args = args[0], args[1:]
-    n = int(_f(args[0])) if args else 20
-    # ((n+1)-by-(n+1), as documented: rows follow the latitude phi from -pi/2 to
-    # pi/2, columns the longitude theta from 0 to 2 pi, as Octave's sphere has
-    # them; stored transposed)
-    th = np.linspace(0.0, 2 * math.pi, n + 1)
-    ph = np.linspace(-math.pi / 2, math.pi / 2, n + 1)
-    X = np.array([[math.cos(p) * math.cos(t) for p in ph] for t in th])
-    Y = np.array([[math.cos(p) * math.sin(t) for p in ph] for t in th])
-    Z = np.array([[math.sin(p) for p in ph] for t in th])
-    if nargout == 0:
-        return _surface(([ax] if ax is not None else []) + [_m._box(X), _m._box(Y), _m._box(Z)], False)
-    return [_m._box(X), _m._box(Y), _m._box(Z)][:max(1, nargout)]
+    return _solid("sphere", nargout, args, 1)
 
 
 @_fn("cylinder")
 def cylinder_(nargout, args):
-    ax = None
-    if args and isinstance(args[0], Axes):
-        ax, args = args[0], args[1:]
-    r = _vec(args[0]) if args else [1.0, 1.0]
-    if len(r) == 1:
-        r = r * 2
-    n = int(_f(args[1])) if len(args) > 1 else 20
-    th = np.linspace(0, 2 * math.pi, n + 1)
-    m = len(r)
-    X = np.array([[r[i] * math.cos(t) for i in range(m)] for t in th])
-    Y = np.array([[r[i] * math.sin(t) for i in range(m)] for t in th])
-    Z = np.array([[i / (m - 1) for i in range(m)] for t in th])
-    if nargout == 0:
-        return _surface(([ax] if ax is not None else []) + [_m._box(X), _m._box(Y), _m._box(Z)], False)
-    return [_m._box(X), _m._box(Y), _m._box(Z)][:max(1, nargout)]
+    return _solid("cylinder", nargout, args, 2)

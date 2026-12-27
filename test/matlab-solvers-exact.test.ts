@@ -160,12 +160,12 @@ test("fzero: a function that is single only at some points keeps the double zero
     "[x,v,k] = fzero(@g,16777217); fprintf('%s %d %d %d\\n', class(x), x, v, k);",
     "[x,v,k] = fzero(@g,[16777217 16777220]); fprintf('%s %d %d %d\\n', class(x), x, v, k);",
     "[x,v,k] = fzero(@f,[0 1]); fprintf('%s %d %d\\n', class(x), k, v == f(x));",
-    // (single throughout: x is single)
+    // (single values throughout: x has the class of the interval, Sagebrush's own rule)
     "h = @(x) single(x)^2 - 2; [x,v] = fzero(h,[1 2]); fprintf('%s %d\\n', class(x), v == h(x));",
     "x = fzero(@(x) x^2 - 2, single(1)); fprintf('%s\\n', class(x));",
     "function y = g(x), y = double(x) - 16777217; if y == 0, y = single(y); end, end",
     "function y = f(x), y = (double(x) - double(single(1/3)))*(double(x) + 1); if x > 0 && x < 1, y = single(y); end, end",
-  ].join("\n")), "double 16777217 0 1\ndouble 16777217 0 1\ndouble 16777217 0 1\ndouble 1 1\nsingle 1\nsingle\n");
+  ].join("\n")), "double 16777217 0 1\ndouble 16777217 0 1\ndouble 16777217 0 1\ndouble 1 1\ndouble 1\nsingle\n");
 });
 
 test("the ODE solvers: an event value that is exactly 0 is an event at the first time it is 0", () => {

@@ -1,0 +1,17 @@
+{
+ "lib/_matlab_random.py :: randi_ :: raise _err(\"randi: the range must be an integer imax, or [imin imax] with integers.\") #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "argument checks of randi and randperm: a range of whole numbers, exact in a double up to 2^53; no size limit"
+ },
+ "lib/_matlab_random.py :: randi_ :: raise _err(\"randi: the range must have imin <= imax (imax >= 1 for randi(imax)).\") #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "argument checks of randi and randperm: a range of whole numbers, exact in a double up to 2^53; no size limit"
+ },
+ "lib/_matlab_random.py :: randperm_ :: if n > _num.FLINTMAX: #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "argument checks of randi and randperm: a range of whole numbers, exact in a double up to 2^53; no size limit"
+ }
+}

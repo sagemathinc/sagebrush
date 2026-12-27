@@ -211,5 +211,54 @@
       "plots",
       "color"
     ]
+  },
+  {
+    "name": "viridis",
+    "kind": "function",
+    "signature": "c = viridis\nc = viridis(m)",
+    "summary": "The colormap viridis, Sagebrush's default, as an m-by-3 matrix.",
+    "doc": "m is a nonnegative whole number; without it the map has 256 colors. The colors go from dark blue through green to yellow, by Nathaniel J. Smith, Stefan van der Walt and Eric Firing (CC0).",
+    "examples": [
+      {
+        "code": "viridis(3)",
+        "expected": "\nans =\n\n    0.2670    0.0049    0.3294\n    0.1276    0.5669    0.5506\n    0.9932    0.9062    0.1439\n\n"
+      }
+    ],
+    "differs": [
+      "MATLAB has no function viridis; its default colormap is parula, which Sagebrush doesn't have."
+    ],
+    "status": "partial",
+    "see_also": [
+      "colormap",
+      "turbo"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "parula",
+    "kind": "function",
+    "signature": "parula",
+    "summary": "Refused: parula's colors are MathWorks' own.",
+    "doc": "Use viridis, the default here, turbo, or a matrix of your own.",
+    "examples": [
+      {
+        "code": "parula(4)",
+        "expected": "parula is not available in Sagebrush: its colors are MathWorks' own. Use viridis (the default here; colormap parula draws with it too), turbo, or a matrix of your own with one row [r g b] per color, values from 0 to 1.\n"
+      }
+    ],
+    "differs": [
+      "Always refused, and so is colormap(parula), which calls it. The name is taken: colormap parula draws with viridis and gives a warning."
+    ],
+    "status": "partial",
+    "see_also": [
+      "viridis",
+      "turbo",
+      "colormap"
+    ],
+    "tags": [
+      "plots"
+    ]
   }
 ]
