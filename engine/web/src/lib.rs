@@ -1915,28 +1915,34 @@ fn perm_group(v: &Value) -> Result<Value, String> {
                 perm_json(&generators)
             }
             "classes" | "characters" | "class_index" | "class_members" => {
+                let exact_count = |x: &sagebrush_bigint::BigInt| {
+                    let text = x.to_string();
+                    text.parse::<u32>().map(Value::from).unwrap_or_else(|_| Value::String(text))
+                };
                 let c = sagebrush_group::characters::Classes::new(&g, v["natural"] == true)?;
                 match w.as_str() {
-                    // The enumeration and splitting guards expire before
-                    // serialization. Hold the JSON tree and growing reply
-                    // separately (96 bytes per array or numeric entry).
                     "classes" => {
                         let classes = c.summary();
                         hold_for_reply(op_reserve("class summary reply", classes.len() as u64 * (n as u64 + 3) * 96)?);
-                        json!(classes)
+                        Value::Array(classes.into_iter().map(|(images, size)| {
+                            json!([images, exact_count(size)])
+                        }).collect())
                     }
                     "characters" => {
-                        let rows = c.characters()?;
-                        let nodes: u64 = rows.iter().map(|row| 1 + row.iter().map(|s| 1 + s.len() as u64).sum::<u64>()).sum();
-                        hold_for_reply(op_reserve("character spectra reply", nodes * 96)?);
-                        json!(rows)
+                        // (each row: the eigenvalues' multiplicities for the first element of every entry of "cyclic")
+                        let t = c.characters()?;
+                        let powers: u64 = t.cyclic.iter().map(|(_, map)| 3 + map.len() as u64).sum();
+                        hold_for_reply(op_reserve("character spectra reply", (t.rows.len() as u64 + 1) * (powers + 1) * 96)?);
+                        let count = |x: &u64| u32::try_from(*x).map(Value::from).unwrap_or_else(|_| Value::String(x.to_string()));
+                        let rows = t.rows.iter().map(|row| row.iter().map(|s| s.iter().map(count).collect::<Value>()).collect::<Value>()).collect::<Value>();
+                        json!({"cyclic": t.cyclic, "rows": rows})
                     }
                     _ => {
                         let x = perms(n, Some(&json!([v.get("g").ok_or("missing g")?])))?;
                         if w == "class_members" {
                             let orbit = c.orbit(&x[0])?;
                             hold_for_reply(op_reserve("class members reply", orbit.len() as u64 * (n as u64 + 1) * 96)?);
-                            perm_json(orbit)
+                            perm_json(&orbit)
                         } else {
                             json!(c.locate(&x[0])?)
                         }
@@ -2872,7 +2878,7 @@ mod tests {
         })).unwrap();
         assert_eq!(r["classes"], serde_json::json!([[[0,1,2],1], [[1,2,0],1], [[2,0,1],1]]));
         assert_eq!(r["class_members"], serde_json::json!([[1,2,0]]));
-        assert_eq!(r["characters"].as_array().unwrap().len(), 3);
+        assert_eq!(r["characters"]["rows"].as_array().unwrap().len(), 3);
         super::HELD_FOR_REPLY.with(|h| assert_eq!(h.borrow().len(), 5));
         drop(release);
         super::HELD_FOR_REPLY.with(|h| assert!(h.borrow().is_empty()));
