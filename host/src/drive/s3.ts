@@ -77,8 +77,8 @@ function send(method: string, url: string, headers: Record<string, string>, body
 
 /** The keys a listing names; null when it isn't a whole one: what's cut short or damaged says nothing of what's there. */
 function listed(body: Uint8Array): string[] | null {
-  const text = new TextDecoder().decode(body), keys = [...text.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) => m[1]);
-  return /<ListBucketResult[\s>]/.test(text) && /<\/ListBucketResult>\s*$/.test(text) && text.split(/<\/?Key\b/).length - 1 === 2 * keys.length ? keys : null;
+  const text = new TextDecoder().decode(body), keys = [...text.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) => m[1]), count = /<KeyCount>(\d+)<\/KeyCount>/.exec(text)?.[1];
+  return /<ListBucketResult[\s>]/.test(text) && /<\/ListBucketResult>\s*$/.test(text) && text.split(/<\/?Key\b/).length - 1 === 2 * keys.length && (count === undefined || Number(count) === keys.length) ? keys : null;
 }
 
 export type StoreOptions = {
