@@ -61,8 +61,8 @@ const DASH_COMMANDS = new Set(["save", "load", "format", "warning", "pkg", "clos
 // ("Choose Command Syntax or Function Syntax"), a name with a space before an operator and none after it is a command,
 // unless it is a variable.  For names outside this list that stays an expression, `x -1`: a variable of an earlier
 // cell is not known here.  (`..` is no operator, so it makes any name a command.)
-const PATH_COMMANDS = new Set(("addpath cd chdir clear clearvars copyfile delete diary dir doc edit fileattrib help load ls mex mkdir " +
-  "movefile open rmdir rmpath run save type what which who whos").split(" "));
+const PATH_COMMANDS = new Set(("addpath cd chdir clear clearvars copyfile csvread delete diary dir dlmread doc edit fileattrib fileread " +
+  "gunzip help importdata imread load ls mex mkdir movefile open readcell readlines readmatrix readtable rmdir rmpath run save type untar unzip what which who whos").split(" "));
 
 /** whether a program may clear a variable as it runs */
 const mayClear = (src: string) => /\b(clear\w*|eval\w*|feval|run)\b/.test(src);
@@ -356,7 +356,7 @@ function lexFrom(src: string, octave: boolean, one?: Place): Tok[] {
         const d = src[k] ?? "";
         // (`x abc`, `x 1` and `x 'abc'` cannot be expressions)
         let operand = false; // (a command by its spaces alone, `ls ./q`: with a variable ls it is ls./q)
-        const isCmd = /[A-Za-z0-9']/.test(d) || (octave && d === '"') || (d === "-" && /[A-Za-z]/.test(src[k + 1] ?? "") && DASH_COMMANDS.has(w))
+        const isCmd = /[A-Za-z0-9']/.test(d) || (octave && d === '"') || (d === "-" && /[A-Za-z]/.test(src[k + 1] ?? "") && DASH_COMMANDS.has(w) && !PATH_COMMANDS.has(w))
           || (operand = pathOperand(src, k, w) && ((clears ??= mayClear(src)) || !madeVariable(out, w)))
           || (d === "+" && w === "format" && /^\+[ \t]*(\r?\n|[;,%]|$)/.test(src.slice(k, k + 200)));
         if (isCmd) {

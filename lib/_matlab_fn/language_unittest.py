@@ -154,11 +154,11 @@ def _class_arg(v):
 
 
 def _flag(v, what):
-    if type(v) is float and v in (0.0, 1.0):
-        return v == 1.0
-    if type(v) is not bool:
+    # (a numeric or logical 1 or 0, of any numeric class)
+    x = _m._arr(_full(v)).reshape(-1)[0] if _m._isnumlike(v) and not _m._istext(v) and _m._numel(v) == 1 and not _is_complex(v) else None
+    if x is None or x != 0 and x != 1:
         raise _err("The value of '%s' must be true or false, or 1 or 0." % what)
-    return v
+    return bool(x)
 
 
 def _positive(v, what):
@@ -521,7 +521,10 @@ _PLAIN = {
 
 
 def _valid_mask(v):
-    if isinstance(v, HandleObj) and not isinstance(v, ValueObj):
+    if isinstance(v, (MetaClass, _Handle)):
+        return np.array([True])
+    # (optimoptions' object is a value)
+    if isinstance(v, HandleObj) and not isinstance(v, ValueObj) and not getattr(v, "_value_class", False):
         return np.array([bool(getattr(v, "valid", True))])
     if type(v) is _m.HandleArr:
         return np.array([bool(getattr(o, "valid", True)) for o in v.a], dtype=bool)
@@ -599,7 +602,8 @@ def _has_field(name):
     def test(v):
         have = v.fields if type(v) is Struct else None
         if have is None:
-            raise _unseen("HasField")
+            # (the outcome is certain; its diagnostic isn't known)
+            return False, None
         if all(n in have for n in names):
             return True, None
 
@@ -1038,9 +1042,10 @@ def _numeric_unequal(a, e, tol, top):
     A, E = _m._arr(_full(a)), _m._arr(_full(e))
     cplx = A.dtype.kind == "c", E.dtype.kind == "c"
     x, y = A.reshape(-1), E.reshape(-1)
-    bad = x != y
-    if x.dtype.kind in "fc" and y.dtype.kind in "fc":
-        bad = bad & ~(np.isnan(x) & np.isnan(y))
+    # (NaN equals NaN, in the real and in the imaginary part)
+    same = lambda p, q: (p == q) | (np.isnan(p) & np.isnan(q)) if p.dtype.kind == q.dtype.kind == "f" else p == q
+    bad = ~(same(x.real, y.real) & same(x.imag, y.imag)) if True in cplx else ~same(x, y)
+    differ = bad
     if cplx[0] == cplx[1] and not bad.any():
         return None
     first = _cond('The numeric values are not equal using "isequaln".')
@@ -1067,7 +1072,7 @@ def _numeric_unequal(a, e, tol, top):
             raise _unseen("A comparison with combined tolerances")
         parts = []
         for t in (tol.x, tol.y):
-            ok = bool((t.within(x, y, dims, cls) | (x == y)).all())
+            ok = bool((t.within(x, y, dims, cls) | ~differ).all())
             parts.append(_cond("%s %s." % (t.kind, "passed" if ok else "failed"), _cond(t.words(ok))))
         return [first, _cond("AndTolerance failed.", *(parts + [_table(x, y, cls, dims, bad, tol)]))]
     return why
@@ -1325,7 +1330,7 @@ def _returns_true(v):
     if not _m._iscallable(v):
         return False, lambda: ([_wrong_type(v)], [_value(v)])
     r = _m._call(v, [], 1)
-    if type(r) is bool and r:
+    if _is_logical(r, True):
         return True, None
 
     def why():
@@ -1341,9 +1346,9 @@ def _returns_true(v):
 
 
 class _Handle(Constraint):
-    """a constraint on a function handle, which can't be negated or combined with & and |"""
+    """a constraint on a function handle, which can't be negated or combined with & and |; its class is a handle class"""
     __slots__ = ("outputs",)
-    supers = (_NS + "Constraint",)
+    supers = (_NS + "Constraint", "handle")
 
     def isa(self, name):
         if name == _NS + "BooleanConstraint":

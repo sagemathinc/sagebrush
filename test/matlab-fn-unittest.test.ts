@@ -235,3 +235,26 @@ verifyEqual(t, Scope.TestClass, Scope.TestMethod)
     "Verification passed\\.", "Verification passed\\.", "Verification passed\\.", "   1   1   1   0   0", "   1   0   1   1   0   1", "   0   1   1   0   0   1", "Verification failed\\.\n",
   ].join("\n")));
 });
+
+test("complex NaNs, sparse logicals, handles, HasField of other values, and numeric flags", () => {
+  outcomes([
+    ["verifyEqual(t, complex(1, NaN), complex(2, NaN))", "F"],
+    ["verifyEqual(t, complex(NaN, 1), complex(NaN, 2))", "F"],
+    ["verifyEqual(t, [complex(1, NaN) complex(NaN, 2) complex(NaN, NaN)], [complex(1, NaN) complex(NaN, 2) complex(NaN, NaN)])", "P"],
+    ["verifyThat(t, complex(1, NaN), ~IsEqualTo(complex(2, NaN)))", "P"],
+    ["verifyReturnsTrue(t, @() sparse(true))", "P"],
+    ["verifyReturnsTrue(t, @() sparse(false))", "F"],
+    ["verifyThat(t, 42, ~HasField('a'))", "P"],
+    ["verifyThat(t, 42, IsOfClass('double') | HasField('a'))", "P"],
+    ["verifyThat(t, AnyCellOf({struct('a', 1), 42}), HasField('a'))", "P"],
+    ["verifyThat(t, 42, HasField('a'))", "R"],
+    ["verifyThat(t, 'ABC', IsEqualTo('abc', 'IgnoringCase', int8(1)))", "P"],
+    ["verifyThat(t, 'ABC', IsEqualTo('abc', 'IgnoringCase', single(0)))", "F"],
+    ["IsEqualTo('abc', 'IgnoringCase', 2);", "E The value of 'IgnoringCase' must be true or false, or 1 or 0."],
+    ["IsEqualTo('abc', 'IgnoringCase', [true true]);", "E The value of 'IgnoringCase' must be true or false, or 1 or 0."],
+    ["verifyThat(t, ?double, IsValid)", "P"],
+    ["verifyThat(t, optimoptions('fsolve'), ~IsValid)", "P"],
+    ["verifyThat(t, optimoptions('fsolve'), IsValid)", "R"],
+  ]);
+  assert.equal(run(HEAD + "disp([isa(ReturnsTrue, 'handle') isa(Throws('a:b'), 'handle') isa(IssuesWarnings('a:b'), 'handle') isa(IssuesNoWarnings, 'handle') isa(IsTrue, 'handle')])").out.trim(), "1   1   1   1   0");
+});

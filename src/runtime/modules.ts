@@ -3338,7 +3338,7 @@ newBuiltinModule("_fs", (m) => {
   // none: replay then fails closed); a no-follow, nonblocking, regular-file-
   // only read of at most max bytes + 1 (the caller compares the length), or
   // a refusal code, never a host path; lstat's kind, device and inode; and
-  // realpath, which os lacks (no os.readlink))
+  // realpath, which os lacks)
   fn(m, "data_root", () => dataRoot);
   fn(m, "read_nofollow", (path: string, max: any) => {
     // (max is checked here, before any open, read or allocation: an integer
@@ -3386,6 +3386,14 @@ newBuiltinModule("_fs", (m) => {
   fn(m, "realpath", (path: string) => {
     try {
       return fs.realpathSync(at(path));
+    } catch {
+      return null;
+    }
+  });
+  // (a symbolic link's text, or null: movefile's check that a relative one still leads to its target)
+  fn(m, "readlink", (path: string) => {
+    try {
+      return fs.readlinkSync(at(path));
     } catch {
       return null;
     }
