@@ -418,6 +418,42 @@ def _over_series(a, b):
 
 
 def _pair(a, b, op, reverse=False):
+    """_paired, and for a fraction and polynomials or fractions that no rule there has a ring for, _by_names.
+
+    EXAMPLES::
+
+        sage: t = QQ['s']['x'].gen(); y = QQ['x,y'].gen(1); 1/t + y, y/(1/t), (1/t)/(1/y) == y/t
+        ((x*y + 1)/x, x*y, True)
+    """
+    if type(a) is FractionFieldElement:
+        if type(b) is FractionFieldElement and b._num.parent() is a._num.parent():
+            return a, b
+        try:
+            t = _paired(a, b, op, reverse)
+        except (TypeError, ValueError):
+            t = _met(a, b, op, reverse)
+            if t is None:
+                raise
+            return t
+        if t[0] is not a and _tower(t[0]) and _sys.modules["_sage_mpoly"]._twice(t[0]) or t[1] is None and (reverse or op == "==" or type(b) is FractionFieldElement):
+            return _met(a, b, op, reverse) or t
+        return t
+    return _paired(a, b, op, reverse)
+
+
+_MEET = frozenset(("MPolynomial", "MFraction", "_TowerPolynomial", "FractionFieldElement", "Polynomial", "Polynomial_ff", "Polynomial_nf"))
+
+
+def _met(a, b, op, reverse=False):
+    """_by_names for the operands a op b (b op a when reverse), as (a, b); None if they have no common parent by it."""
+    if op not in ("+", "-", "*", "/", "==") or type(a).__name__ not in _MEET or type(b).__name__ not in _MEET:
+        return None
+    from _sage_frac_more import _by_names
+    t = _by_names(b, a) if reverse else _by_names(a, b)
+    return t and (t[1], t[0]) if reverse else t
+
+
+def _paired(a, b, op, reverse=False):
     """a (a fraction or an element of a quotient) and b in their common
     parent, for the operator op; (a, None) if b is nothing they can meet.
     No common parent is Sage's TypeError, except that == is then False."""
@@ -1118,8 +1154,8 @@ class FractionFieldElement:
         if t:
             return t[0] + t[1]
         self, o = _pair(self, o, "+")
-        if o is None:
-            return NotImplemented
+        if type(o) is not FractionFieldElement:
+            return NotImplemented if o is None else self + o
         if type(self._num).__name__ == "PolynomialInexact" and not (self._num and o._num):
             return o if o._num else self  # (as it is, 1/(3*x) + 0 too)
         return FractionFieldElement._made(self._num * o._den + o._num * self._den, self._den * o._den)
@@ -1174,8 +1210,8 @@ class FractionFieldElement:
         if t:
             return t[0] - t[1]
         self, o = _pair(self, o, "-")
-        if o is None:
-            return NotImplemented
+        if type(o) is not FractionFieldElement:
+            return NotImplemented if o is None else self - o
         return self + (-o)
 
     def __rsub__(self, o):
@@ -1187,8 +1223,8 @@ class FractionFieldElement:
         if t:
             return t[0] * t[1]
         self, o = _pair(self, o, "*")
-        if o is None:
-            return NotImplemented
+        if type(o) is not FractionFieldElement:
+            return NotImplemented if o is None else self * o
         if type(self._num).__name__ == "PolynomialInexact" and not (self._num and o._num):
             return FractionFieldElement(self._num * o._num, self._den.parent()(1))
         return FractionFieldElement._made(self._num * o._num, self._den * o._den)
@@ -1202,8 +1238,8 @@ class FractionFieldElement:
         if t:
             return t[0] / t[1]
         self, o = _pair(self, o, "/")
-        if o is None:
-            return NotImplemented
+        if type(o) is not FractionFieldElement:
+            return NotImplemented if o is None else self / o
         if type(o._num).__name__ == "PolynomialInexact":
             if o._num.degree() == 0 and o._den.degree() == 0 and 1 / o._num[0] == 0:
                 # (by an infinity: 0 over 1, as Sage, for every numerator)
@@ -1332,8 +1368,8 @@ class FractionFieldElement:
             f = self._symbolic(o)
             return f is not None and bool(f == o)  # (None: they meet nowhere)
         self, o = _pair(self, o, "==")
-        if o is None:
-            return NotImplemented
+        if type(o) is not FractionFieldElement:
+            return NotImplemented if o is None else self == o
         try:
             return self._num * o._den == o._num * self._den
         except TypeError:

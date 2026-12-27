@@ -512,6 +512,25 @@ class _TowerPolynomial:
         return "".join(parts) or "0"
 
     def _pair(self, other, op="+"):
+        """_paired, and for polynomials and fractions that no rule there has a ring for, _by_names.
+
+        EXAMPLES::
+
+            sage: t = QQ['s']['x'].gen(); z = QQ['s','x']['y','z'].gen(1); t - 1/(z + 1), (z + z)/t, t*z/t == z
+            ((x*z + x - 1)/(z + 1), 2*z/x, True)
+        """
+        try:
+            t = self._paired(other, op)
+        except (TypeError, ValueError):
+            t = _frac._met(self, other, op)
+            if t is None:
+                raise
+            return t
+        if t[0] is not self and getattr(t[0], "_ring", None) is not self._ring and _multi._twice(t[0]):
+            t = _frac._met(self, other, op) or t
+        return t
+
+    def _paired(self, other, op="+"):
         """Choose the common parent before converting either operand.
 
         Explicit univariate conversion can rename generators. Arithmetic

@@ -1681,7 +1681,7 @@ def _fraction_ring(names, inner, C, a, b, left, kind):
         many = inner
     elif b and set(inner) < set(names):
         few = inner
-    if len(few) < len(many) and many[:len(few)] == few:
+    if few and len(few) < len(many) and many[:len(few)] == few:
         k = len(few)
         return PR(PR(C, few if k > 1 else few[0]).fraction_field(), many[k:] if len(many) > k + 1 else many[k])
     if kind == "FP" and left:
@@ -1912,6 +1912,27 @@ def _ordered(f, op, g):
     if isinstance(f, MPolynomial):
         f, g = _frac_more()._compare(f, g), 0
     return f < g if op == "<" else f <= g if op == "<=" else f > g if op == ">" else f >= g
+
+
+def _twice(f):
+    """Whether the ring of f has a variable among its coefficients too: x of QQ[s][x, y] is that of QQ[s, x][y, z], not
+    another one beside it."""
+    n = f._num if _is_fraction(f) else f
+    R = n._ring if isinstance(n, MPolynomial) else _univariate_ring(n)
+    p = R is not None and _nested(R.base_ring())
+    if not p:
+        return False
+    names = list(_own_names(R))
+    while p:
+        names += _own_names(p[0])
+        p = _nested(p[0].base_ring())
+    return len(set(names)) < len(names)
+
+
+def _met(f, o, op, reflected):
+    """_by_names, for operands that have no common ring by the rules here; None if there is none."""
+    from _sage_frac import _met
+    return _met(f, o, op, reflected)
 
 
 def _operands(f, o, strict=False):
@@ -2825,8 +2846,13 @@ class MPolynomial:
                 t = _operands(self, o, op == "==")
             except (TypeError, ValueError, ArithmeticError):
                 if op != "==":
-                    raise
+                    t = _met(self, o, op, reflected)
+                    if t is None:
+                        raise
+                    return t
                 t = False  # (no comparison raises)
+        if t and t[0] is not self and _twice(t[0]) or not t and (t is False or reflected or type(o) is MPolynomial or op == "=="):
+            t = _met(self, o, op, reflected) or t
         if t is False and op != "==":
             P, Q = "%s" % (self._ring,), _parent_text(o)
             if reflected:
@@ -6882,7 +6908,14 @@ class MFraction:
             t = _over_base(o, self)  # (a coefficient of o)
             t = t and (t[1], t[0])
         if t is None:
-            t = _fraction_operands(self, o, op == "==")
+            try:
+                t = _fraction_operands(self, o, op == "==")
+            except TypeError:
+                t = _met(self, o, op, reflected)
+                if t is None:
+                    raise
+        if t and t[0] is not self and _twice(t[0]) or not t and (t is False or reflected or type(o) is MFraction or op == "=="):
+            t = _met(self, o, op, reflected) or t
         if t is False and op != "==":
             P, Q = "%s" % (self.parent(),), _parent_text(o)
             if reflected:
@@ -7011,7 +7044,8 @@ class MFraction:
         if t is None:
             return NotImplemented
         if not t:
-            return False
+            c = _number_of(self) if _nested(self._num._ring._base) and _number_parent(o) is not None else None
+            return c is not None and bool(c == o)
         a, b = t
         if not isinstance(a, MFraction):
             return a == b

@@ -92,7 +92,7 @@
   "owner": "multivariate polynomials",
   "reason": "a doctest's expected output: Sage's own TypeError"
  },
- "lib/_sage_frac.py :: _pair :: except NotImplementedError: #0": {
+ "lib/_sage_frac.py :: _paired :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
