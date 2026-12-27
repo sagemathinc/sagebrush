@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-interpolate-scipy-splines"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Smoothing, least-squares and interpolating splines in one and two variables, their calculus and their roots"
+
+[lib]
+name = "splines"
+
+[dependencies]
+bspline = { path = "../algo-interpolate-bspline", package = "sagebrush-algos-interpolate-bspline" }
+
+[lints]
+workspace = true

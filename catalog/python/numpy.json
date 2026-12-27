@@ -3567,6 +3567,7 @@
       }
     ],
     "differs": [
+      "An ill-conditioned fit, as of raw years, is solved again in higher precision, and so is its covariance: they are right where NumPy's lose digits. For complex x the covariance is inv(A* A), with real variances; NumPy leaves out the conjugate.",
       "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
