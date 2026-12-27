@@ -250,7 +250,7 @@
 249 list((PermutationGroup([(QQ(1),QQ(4))])).domain()) -> [1, 4]
 250 (PermutationGroup([(3/2,1/2)])).gens() -> ((1/2,3/2),)
 251 list((PermutationGroup([(1/10,1/9)])).domain()) -> [1/10, 1/9]
-252 (PermutationGroup([(2.0,1.0)])).gens() -> ((1,2),)
+252 (PermutationGroup([(2.0,1.0)])).gens() -> ((1.00000000000000,2.00000000000000),)
 253 (PermutationGroup([(int(4),1)])).gens() -> ((1,4),)
 254 list((PermutationGroup([(2,QQ(2),1)])).domain()) -> [1, 2]
 255 (PermutationGroup([(1,2),('1','2')])).gens() -> (('1','2'), (1,2))

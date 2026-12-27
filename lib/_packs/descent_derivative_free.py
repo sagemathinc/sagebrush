@@ -10,7 +10,6 @@ nit are others.  Where SciPy says success and nothing was shown (no finite value
 searched) the result has success=False.
 """
 import warnings
-from inspect import signature
 
 import numpy as np
 import _algos
@@ -456,7 +455,7 @@ def minimize_cobyqa(fun, x0, args=(), bounds=None, constraints=(), callback=None
     shown = {"precision": 3, "threshold": 1000, "edgeitems": 3}
     asked = 0
     best = [None, np.inf]
-    named = callback is not None and set(signature(callback).parameters) == {"intermediate_result"}
+    named = callback is not None and set(wrapped_inspect_signature(callback).parameters) == {"intermediate_result"}
     halted = False
 
     def value(X):

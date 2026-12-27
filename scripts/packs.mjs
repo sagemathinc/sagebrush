@@ -15,17 +15,12 @@
 // A pack's area is in its folder's name, or in its Cargo.toml: [package.metadata.sagebrush] area = "cluster".
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { areas, kernels } from "./packs-areas.mjs";
 import { PACKS_NOTICES } from "./packs-notices.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const field = (toml, key) => new RegExp(`^${key} = "([^"]*)"`, "m").exec(toml)?.[1];
-
-/** The areas, each with what it is, by name. */
-export function areas(at = root) {
-  const { "//": _, ...all } = JSON.parse(readFileSync(join(at, "engine/algo-host/areas.json"), "utf8"));
-  return Object.fromEntries(Object.entries(all).sort(([a], [b]) => (a < b ? -1 : 1)));
-}
 
 /** The packs: folder, package, library's name, area, whether it is a check crate. */
 export function packs(at = root) {
@@ -42,18 +37,6 @@ export function packs(at = root) {
   }
   return all;
 }
-
-/** The kernels of an area: the files beside its lib.rs, and the constants in each. */
-function kernels(at, area) {
-  const src = join(at, "engine", `algos-${area}`, "src");
-  if (!existsSync(src)) return [];
-  return readdirSync(src).filter((f) => f.endsWith(".rs") && f !== "lib.rs").sort().map((f) => ({
-    mod: f.slice(0, -3),
-    rows: [...readFileSync(join(src, f), "utf8").matchAll(/^pub const (\w+): Kernel = Kernel \{/gm)].map((m) => m[1]),
-  }));
-}
-/** The areas that have a kernel, and so a module. */
-export const madeAreas = (at = root) => Object.keys(areas(at)).filter((a) => kernels(at, a).length > 0);
 
 // (every area's export is the one the first area has, and test/unsafe-allow-inventory.json pins it)
 const exported = (at) => {
@@ -128,19 +111,35 @@ and, for the projects named, in their sections here. (Written by \`scripts/packs
   return out;
 }
 
-/** The crates of engine/ that a crate is built on, itself among them (by the manifests' paths; its tests' too). */
-function builtOn(dir, at, seen = new Set()) {
-  if (seen.has(dir) || !existsSync(join(at, "engine", dir, "Cargo.toml"))) return seen;
-  seen.add(dir);
-  const toml = readFileSync(join(at, "engine", dir, "Cargo.toml"), "utf8");
-  // (an optional dependency is off here: engine/nd's threads)
-  for (const m of toml.matchAll(/^.*path = "\.\.\/([^"/]+)".*$/gm)) if (!/optional = true/.test(m[0])) builtOn(m[1], at, seen);
+/** The crates of engine/ that a crate is built on, itself among them (by the manifests' paths; its tests' too), each with
+ *  its features that are on: an optional dependency counts where a feature brings it in (engine/nd's threads: none does). */
+function builtOn(dir, at, wanted = ["default"], seen = new Map()) {
+  if (!existsSync(join(at, "engine", dir, "Cargo.toml"))) return seen;
+  const on = seen.get(dir) ?? new Set(), more = wanted.filter((f) => !on.has(f));
+  if (seen.has(dir) && !more.length) return seen;
+  seen.set(dir, on);
+  const toml = readFileSync(join(at, "engine", dir, "Cargo.toml"), "utf8"), words = (t) => [...(t ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const table = /^\[features\]\n((?:(?!\[).*\n?)*)/m.exec(toml)?.[1].replace(/#.*/g, "") ?? "";
+  const features = Object.fromEntries([...table.matchAll(/^"?([\w-]+)"?\s*=\s*\[([^\]]*)\]/gm)].map((m) => [m[1], words(m[2])]));
+  for (const queue = [...more]; queue.length;) {
+    const f = queue.pop();
+    if (on.has(f)) continue;
+    on.add(f);
+    queue.push(...(features[f] ?? []));
+  }
+  for (const m of toml.matchAll(/^[ \t]*"?([\w-]+)"?.*path\s*=\s*"\.\.\/([^"/]+)".*$/gm)) {
+    // (a feature names it: "dep:x", "x", or "x/feature", which also asks for a feature of its own)
+    const asked = [...on].flatMap((f) => new RegExp(`^${m[1]}\\??/(.+)$`).exec(f)?.[1] ?? []);
+    const is = !/optional\s*=\s*true/.test(m[0]) || [...on].some((f) => f === m[1] || f === `dep:${m[1]}` || f.startsWith(`${m[1]}/`));
+    if (is) builtOn(m[2], at, ["default", ...words(/\bfeatures\s*=\s*\[([^\]]*)\]/.exec(m[0])?.[1]), ...asked], seen);
+  }
   return seen;
 }
 
 /** What is wrong with a pack's own files. */
 export function problems(at = root) {
   const bad = [], all = packs(at), names = new Set(all.map((p) => p.dir));
+  for (const area of Object.keys(areas(at))) for (const f of kernels(at, area)) if (!f.rows.length) bad.push(`engine/algos-${area}/src/${f.mod}.rs: no \`pub const X: Kernel = ...\` in it`);
   for (const p of all) {
     const toml = readFileSync(join(at, "engine", p.dir, "Cargo.toml"), "utf8"), has = (f) => existsSync(join(at, "engine", p.dir, f));
     // (std, other packs, engine crates that don't reach the ledger and what engine/bigint gives numbers' traits; its tests,
@@ -154,7 +153,10 @@ export function problems(at = root) {
       // (engine/mp: it has a module's exports, and an import that the page doesn't give these modules)
       else if (!dev && !p.check && builtOn(to, at).has("mp")) bads("it belongs to a module of its own, so a pack can't be built on it");
     }
-    if (/^\[(?:build-dependencies|workspace|profile|target)/m.test(toml)) bad.push(`engine/${p.dir}/Cargo.toml: only [package], [lib], dependencies and lints`);
+    // (every other way to write a table too, [dependencies.x] among them, so that the lines above see each dependency)
+    for (const [, t] of toml.matchAll(/^[ \t]*\[(.*)$/gm)) if (!/^(package|lib|dependencies|dev-dependencies|features|lints|package\.metadata\.sagebrush)\]\s*(#.*)?$/.test(t))
+      bad.push(`engine/${p.dir}/Cargo.toml: [${t}: only [package], [lib], [dependencies], [dev-dependencies], [features] and [lints], a dependency on one line`);
+    if (/^[ \t]*license-file\b/m.test(toml) || !p.license) bad.push(`engine/${p.dir}/Cargo.toml: its license has to be named, license = "..." (with its text beside it, LICENSE-...)`);
     if (!/^\[lints\]\nworkspace = true/m.test(toml)) bad.push(`engine/${p.dir}/Cargo.toml: needs [lints] workspace = true`);
     if (p.check) continue;
     for (const f of ["SPEC.md", "PROVENANCE.md"]) if (!has(f)) bad.push(`engine/${p.dir} has no ${f}`);
@@ -228,12 +230,15 @@ function add(pack, area, name) {
     const beside = (path, dir, pkg, lib) => { out = out.replace(new RegExp(`^[\\w-]+ = \\{[^}\\n]*path = "${path}/?"[^}\\n]*\\}`, "gm"), `${lib} = { path = "../${dir}", package = "${pkg}" }`); };
     if (hasCheck) beside("check", `${dir}-check`, `${pkg}-check`, libName(readFileSync(join(pack, "check/Cargo.toml"), "utf8")));
     beside("\\.\\.", dir, pkg, libName(readFileSync(join(pack, "Cargo.toml"), "utf8")));
+    if (/^\[(dev-)?dependencies\./m.test(toml)) throw new Error(`${name}: write each dependency on one line of [dependencies]`);
     return out;
   };
   // (its programs, src/bin and src/main.rs, were for the checks in other languages)
   const program = (f) => /[/\\]src[/\\](bin|main\.rs)$/.test(f);
   const copy = (from, dest, files) => { for (const f of files) if (existsSync(join(from, f))) cpSync(join(from, f), join(dest, f), { recursive: true, filter: (x) => !program(x) }); };
   const own = readdirSync(pack), toml = readFileSync(join(pack, "Cargo.toml"), "utf8");
+  for (const t of [toml, hasCheck ? readFileSync(join(pack, "check/Cargo.toml"), "utf8") : ""])
+    if (/^[ \t]*license-file\b/m.test(t)) throw new Error(`${pack}: its Cargo.toml has license-file; name the license, license = "...", and put its text beside it as LICENSE-...`);
   mkdirSync(to);
   writeFileSync(join(to, "Cargo.toml"), manifest(toml, pkg, libName(toml)));
   copy(pack, to, ["src", "tests", "SPEC.md", "PROVENANCE.md", ...own.filter((f) => /^LICENSE/.test(f))]);
@@ -257,11 +262,11 @@ export function untouched(files, at = root) {
   // (the boundary: every pack)
   if (changed.has("algo-host")) return [];
   // (a pack runs where it or a crate it is built on changes, its check crate with it)
-  for (const p of all) if ([...builtOn(p.dir, at)].some((d) => changed.has(d))) run.add(p.dir).add(p.dir + "-check").add(p.dir.replace(/-check$/, ""));
+  for (const p of all) if ([...builtOn(p.dir, at).keys()].some((d) => changed.has(d))) run.add(p.dir).add(p.dir + "-check").add(p.dir.replace(/-check$/, ""));
   return all.filter((p) => !run.has(p.dir)).flatMap((p) => ["--exclude", p.name]);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [command, ...args] = process.argv.slice(2);
   if (command === "add" && args.length === 3) add(...args);
   else if (command === "exclude" && args.length === 1) console.log(untouched(readFileSync(args[0], "utf8").split("\n")).join("\n"));

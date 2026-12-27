@@ -45,6 +45,8 @@ fn ask_with(i: u32, x: &[f64], more: &[&[f64]], out: &mut [f64]) -> Result<(), H
 
 struct Watch {
     watched: bool,
+    /// the numbers of a state: multipliers of c and of x, gradient, Jacobian
+    state: usize,
 }
 
 impl Hooks for Watch {
@@ -54,7 +56,14 @@ impl Hooks for Watch {
     fn iterate(&mut self, now: &IterInfo) -> bool {
         let mut enough = [0.0];
         // (one that raised is asked no more: `cancelled` or the next call of a function ends the run)
-        self.watched && (ask_with(WATCH, &now.x, &[&[now.iteration as f64, now.error, now.mu]], &mut enough).is_err() || enough[0] != 0.0)
+        let mut state = Vec::with_capacity(self.state);
+        if let Some(s) = &now.state {
+            [&s.y, &s.z, &s.grad, &s.jac].iter().for_each(|v| state.extend_from_slice(v));
+        }
+        self.watched && (ask_with(WATCH, &now.x, &[&[now.iteration as f64, now.error, now.mu], &state], &mut enough).is_err() || enough[0] != 0.0)
+    }
+    fn wants_state(&self) -> bool {
+        self.watched
     }
 }
 
@@ -105,7 +114,7 @@ impl Size {
         Need {
             work: 12.0 * factor + 400.0 * entries + 1500.0 * order + 100.0 * pairs * n + 200.0 * pairs * pairs + 3.0 * square + 4096.0,
             largest: (8.0 * factor).max(32.0 * entries).max(square),
-            results: results.max(8.0 * (n + m + nj.max(nh)) + square),
+            results: results.max(8.0 * (3.0 * n + m + 3.0 + nj.max(nh)) + square),
         }
     }
 }
@@ -155,7 +164,7 @@ fn indices(v: Vec<u32>) -> Vec<usize> {
 /// iterations, the least step, the first barrier parameter, how the Hessian is had (above), 1 if there is a gradient, 1 if
 /// there is a Jacobian, 1 if the last function is called, `fill`.  Functions, each with one row: f; its gradient; c; the
 /// Jacobian's entries; the entries of sigma f'' + sum w_i c_i'' at (x, sigma, w); after each iteration, with (x, iteration,
-/// error, mu), 1 to stop.
+/// error, mu) and, but in the restoration phase, the multipliers of c and of x, the gradient and the Jacobian's entries, 1 to stop.
 /// Results: x, c, the multipliers of c and of x (grad f - J'y - z = 0), the gradient, the Jacobian's entries, [status, f,
 /// violation, dual residual, complementarity, mu, last step, iterations].
 pub const SOLVE: Kernel = Kernel {
@@ -180,6 +189,7 @@ pub const SOLVE: Kernel = Kernel {
         let (n, m) = (x0.len(), cl.len());
         let nh = hessian.as_ref().map_or(0, |h| h.rows.len());
         let size = Size { n: n as f64, m: m as f64, nj: pattern.rows.len() as f64, nh: nh as f64, pairs: pairs(mode), full: false, fill };
+        let nj = pattern.rows.len();
         let mut p: Problem<Halted> = Problem::new(xl, xu, Box::new(|x| {
             let mut f = [0.0];
             ask(F, x, &mut f).map(|()| f[0])
@@ -212,7 +222,7 @@ pub const SOLVE: Kernel = Kernel {
             full_hess: false,
             ..Options::default()
         };
-        let s = nlp::solve(&mut p, &x0, &options, &mut Watch { watched: watched != 0.0 }).map_err(code)?;
+        let s = nlp::solve(&mut p, &x0, &options, &mut Watch { watched: watched != 0.0, state: m + 2 * n + nj }).map_err(code)?;
         let r = &s.report;
         let numbers = vec![status(s.status), s.f, r.violation, r.dual_infeasibility, r.complementarity, s.mu, s.last_step, s.counts.iterations as f64];
         call.give_f64s(s.x)?;

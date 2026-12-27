@@ -199,6 +199,8 @@ impl Core for Direct<'_> {
     }
 
     fn keep(&mut self) {
+        // (the last one goes first: never three factorisations at once)
+        self.copy = None;
         self.copy = (self.q.len() <= COPIED).then(|| (self.q.clone(), self.r.clone()));
     }
 
@@ -328,6 +330,7 @@ impl Core for Normal<'_> {
     }
 
     fn keep(&mut self) {
+        self.copy = None; // (first: never three at once)
         self.copy = Some(self.r.clone());
     }
 

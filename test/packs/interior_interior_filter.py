@@ -93,6 +93,36 @@ for tag, k in (("infeasible", dict(constraints=[LinearConstraint([1, 0, 0], 4, 5
     r = minimize((lambda x: np.nan) if k.pop("nan", 0) else rosen, three, method="trust-constr", **k)
     print(tag, r.success)
 
+# sparse linear constraints: one row as a COO array, and a CSR array that has a place twice
+near = lambda x: (x[0] - 1) ** 2 + (x[1] - 2) ** 2
+for tag, A in (("one row", coo_array([[1.0, 1.0]])), ("a place twice", csr_array(([0.5, 1.0, 0.5], [0, 1, 0], [0, 3]), shape=(1, 2)))):
+    r = minimize(near, [0.0, 0.0], method="trust-constr", constraints=LinearConstraint(A, -np.inf, 2))
+    print(tag, r.success, tidy(r.x, 4), r.jac[0].toarray().tolist())
+# the sparsity of the Jacobian must have its shape (SciPy takes a vector for the first column, and gives an x that breaks the constraints)
+for S in (np.ones((2, 2)), np.eye(6, 8), np.ones(6), np.eye(6)):
+    try:
+        print("sparsity", tidy(minimize(lambda x: np.sum((x - 1) ** 2), np.zeros(6), method="trust-constr",
+                                        constraints=NonlinearConstraint(lambda x: x ** 2, -np.inf, 0.5, finite_diff_jac_sparsity=S)).x, 3))
+    except Exception:
+        print("sparsity refused")
+
+
+# what a callback is told at each step: the derivatives there, and multipliers that belong to them
+def state(x, s):
+    J = [j.toarray() if hasattr(j, "toarray") else j for j in s.jac]
+    told = s.grad + sum(j.T @ v for j, v in zip(J, s.v))
+    true = [np.array([[x[1], x[0]]]), np.ones((1, 2)), np.eye(2)][-len(J):] if J else []
+    seen.append(bool(np.allclose(s.grad, 2 * (x - [1, 2]), atol=1e-5) and np.allclose(s.lagrangian_grad, told, atol=1e-9)
+                     and all(np.allclose(a, b, atol=1e-5) for a, b in zip(J, true)) and s.optimality == np.max(np.abs(s.lagrangian_grad))))
+    final[:] = [s.v, s.grad]
+
+
+for tag, k in (("free", {}), ("box", dict(bounds=[(0, 1)] * 2)), ("line", dict(bounds=[(0, 1)] * 2, constraints=LinearConstraint([[1, 1]], -np.inf, 2))),
+               ("curve", dict(bounds=[(0, 1)] * 2, constraints=[NonlinearConstraint(lambda x: x[0] * x[1], 0.2, 0.3), LinearConstraint([[1, 1]], -np.inf, 2)]))):
+    seen, final = [], []
+    r = minimize(near, [0.5, 0.5], method="trust-constr", callback=state, **k)
+    print("state,", tag, len(seen) > 1, all(seen), len(final[0]) == len(r.v) and all(np.allclose(a, b, atol=1e-6) for a, b in zip(final[0], r.v)), np.allclose(final[1], r.grad, atol=1e-6))
+
 
 def told(intermediate_result):
     seen.append(intermediate_result.nit)
