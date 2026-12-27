@@ -50,7 +50,10 @@ await rig("agents-history", async (K) => {
   await pick("Device", "All devices");
 
   // ---- the two tabs
-  await P.ev(`(document.querySelector("#marks-page .k-e .mark-b").click(), true)`); await tab("");
+  const press = async (n) => { await P.ev(`(document.querySelectorAll("#marks-page .k-e .mark-b")[${n}].click(), true)`); await sleep(500); return P.ev(`[...document.querySelectorAll("#marks-page .k-e .mark-b")].map((b) => b.getAttribute("aria-pressed") === "true").join()`); };
+  const icons = [await press(0), await press(1), await press(1)];
+  ok(icons.every((x, i) => x.startsWith(["true,false,false", "true,true,false", "true,false,false"][i])), "a line's icon says its own, whichever is pressed", icons);
+  await tab("");
   ok(await all(/^Relay tests/) && (await list()).length === 1, "a line's icon bookmarks it", await list());
   await P.ev(`(() => { const i = document.querySelector("#marks-page input"); i.value = "midterm"; i.dispatchEvent(new Event("input")); return true; })()`);
   ok(await seen(`[...document.querySelectorAll("#marks-page .k-more")].some((b) => b.textContent === "1 in History")`), "searched among the bookmarks, what is in the history is said");

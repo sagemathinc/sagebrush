@@ -75,6 +75,9 @@ await rig("agents-bookmarks", async (K) => {
   await K.press(ROW); await has(/./, 4);
   await click("#marks-page .k-e:nth-child(2) .mark-b");
   ok(await until(() => marks().filter((m) => m.rec.data.gone).length === 1, 15_000) && (await list()).length === 4 && (await pressed("#marks-page .k-e:nth-child(2) .mark-b")) === "false", "taken off, it stays in view");
+  const icons = () => P.ev(`[...document.querySelectorAll("#marks-page .k-e")].map((e) => [e.querySelector(".k-w").innerText, e.querySelector(".mark-b").getAttribute("aria-pressed") === "true"])`);
+  await sleep(300);
+  ok((await icons()).map(([, x]) => x).join() === "true,false,true,true", "…and its own icon is off, no other", await icons());
   await click("#marks-page .k-e:nth-child(2) .mark-b");
   ok(await until(() => marks().every((m) => !m.rec.data.gone), 15_000) && /relay tests again/.test((await list())[1]), "a second press puts it back where it was", await list());
   await click("#marks-page .k-e:nth-child(1) .mark-b"); await go(sums); await K.press(ROW);
