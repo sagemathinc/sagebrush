@@ -305,7 +305,7 @@ export function notebookChrome(o: {
   });
   figuresGroup.box.append(...figureItems);
   /** What changes the notebook itself: off while it's read only. */
-  const mayEdit = () => { const ro = !!o.comp()?.readOnly; for (const b of [addMd, T.add, T.mode, ...figureItems]) b.disabled = ro; };
+  const mayEdit = () => { const ro = !!o.comp()?.readOnly; for (const b of [addMd, T.add, T.mode, ...figureItems]) b.disabled = ro; tt?.mayRevert(); };
   function syncFigures() { const f = o.comp()?.figures?.() ?? "auto"; for (const b of figureItems) b.setAttribute("aria-checked", String(b.dataset.figures === f)); }
   M.append(el("hr"));
   // (the notebook page's section of tools, as far as each means something here: its files (Python's), its Console, its
@@ -441,12 +441,14 @@ export function notebookChrome(o: {
     let h: any = null, view: any = null, why = "", store: any = null, begun: Promise<void> | null = null;
     const queue: { doc: any; base: any }[] = [];
     const versions = () => h?.versions() ?? [];
+    // (not the newest, and not while the notebook is read only)
+    const mayRevert = () => { const vs = versions(), v = vs[+slider.value]; revert.disabled = !v || v.index === vs.length - 1 || !!o.comp()?.readOnly; };
     function draw(toEnd = false) {
       const vs = versions(), atEnd = +slider.value === +slider.max;
       slider.max = String(Math.max(0, vs.length - 1));
       if (toEnd || atEnd) slider.value = slider.max;
       const v = vs[+slider.value];
-      revert.disabled = !v || v.index === vs.length - 1 || !!o.comp()?.readOnly;
+      mayRevert();
       prev.disabled = !v || v.index === 0;
       next.disabled = !v || v.index === vs.length - 1;
       if (!v) { info.textContent = why || (h ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); return; }
@@ -488,6 +490,7 @@ export function notebookChrome(o: {
     return {
       get shown() { return !sec.hidden; },
       show,
+      mayRevert,
       /** the history opened (this notebook's, in this browser's history database), from the document as it opened */
       start() { return (begun = this.open()); },
       async open() {

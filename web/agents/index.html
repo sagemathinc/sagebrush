@@ -40,7 +40,9 @@
   nav.side #side-agents.open { flex: 0 0 var(--agents-h, 45%); max-height: calc(100% - 140px); min-height: 90px; }
   nav.side #side-agents.open:has(~ #side-files:not(.open)) { flex: 1 1 auto; max-height: none; }
   /* (a short window, a phone's on its side: the panel scrolls, down to the account at its foot) */
-  @media (max-height: 420px) { nav.side { overflow: hidden auto; } nav.side > * { flex-shrink: 0; } nav.side #side-files.open { flex: 1 0 auto; } nav.side #side-files.open .sec-b { height: 90px; } }
+  @media (max-height: 420px) { nav.side { overflow: hidden auto; } nav.side > * { flex-shrink: 0; } nav.side #side-files.open { flex: 1 0 auto; } nav.side #side-files.open .sec-b { height: 90px; }
+    /* (the account's menu is cut off at the panel's edge then: as wide as the panel, its words on more lines) */
+    nav.side .sbacct-side .sbacct-menu { min-width: 0; } nav.side .sbacct-who :is(b, span) { white-space: normal; overflow-wrap: anywhere; } }
   nav.side .side-split { flex: 0 0 9px; margin: -2px 0; cursor: row-resize; display: flex; align-items: center; justify-content: center; touch-action: none; }
   nav.side .side-split::before { content: ""; width: 36px; height: 4px; border-radius: 2px; background: var(--line); }
   nav.side .side-split:hover::before, nav.side .side-split:focus-visible::before, nav.side .side-split.drag::before { background: var(--muted); }

@@ -271,6 +271,16 @@ try {
     await send("Fetch.disable");
     const m = await ev(`(() => { const b = document.querySelector('#acctslot .sbacct-btn'); b.click(); const menu = document.querySelector('#acctslot .sbacct-menu'), mr = menu.getBoundingClientRect(), br = b.getBoundingClientRect(); return { initial: b.querySelector('.sbacct-av')?.textContent, name: b.querySelector('.sbacct-nm')?.textContent, open: !menu.hidden, above: mr.bottom <= br.top + 0.5, inside: mr.top >= 0 && mr.left >= 0 && mr.right <= innerWidth && mr.bottom <= innerHeight }; })()`);
     ok("S-acct-in-menu", m.initial === "A" && m.name === "Ada Lovelace" && m.open && m.above && m.inside, "signed in: the initial and the name, and its menu opens upward, inside the window", m);
+    // (a short window, the panel at its narrowest: all of the address in the menu is there to be read)
+    {
+      const email = "ada.lovelace.of.london@mathematics.example.org";
+      await account({ responseCode: 200, body: JSON.stringify({ name: "Ada Lovelace", email, account_id: "a1" }) });
+      await size(1200, 410); await ev(`(document.querySelector('nav.side').style.width = "200px", document.querySelector('nav.side').style.flexBasis = "200px", true)`); await sleep(300);
+      const r = await ev(`(() => { const n = document.querySelector('nav.side'), b = document.querySelector('#acctslot .sbacct-btn'); b.scrollIntoView({ block: "nearest" }); b.click(); const menu = document.querySelector('#acctslot .sbacct-menu'), s = [...menu.querySelectorAll('.sbacct-who span')].find((x) => /@/.test(x.textContent)), g = document.createRange(); g.selectNodeContents(s);
+        const edge = n.getBoundingClientRect(), q = [...g.getClientRects()], cut = s.scrollWidth > s.clientWidth; return { side: edge.width, text: s.textContent, cut, inside: q.every((x) => x.left >= edge.left && x.right <= edge.right && document.elementFromPoint(x.right - 2, x.y + x.height / 2) === s), menu: menu.getBoundingClientRect().right }; })()`);
+      ok("S-acct-short-menu", r.side <= 210 && r.text === email && !r.cut && r.inside, "signed in, a short window and a narrow panel: the menu's address is whole", r);
+      await size(1600);
+    }
     for (const [name, want] of [["\u{20BB7}\u7530", "\u{20BB7}"], ["e\u0301mile", "E\u0301"]]) {
       const got = await account({ responseCode: 200, body: JSON.stringify({ name, email: "a@example.org", account_id: "a1" }) }).then(() => ev(`document.querySelector('#acctslot .sbacct-av')?.textContent`));
       ok(`S-acct-initial-${want.codePointAt(0).toString(16)}`, got === want, "signed in: the name's first letter, whole", { name, got });

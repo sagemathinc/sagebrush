@@ -21,7 +21,7 @@ import { inParts } from "./test-parts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 112);
+const mine = await inParts(import.meta.url, 4, 115);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -602,6 +602,21 @@ try {
       const e = await until(`/hello/.test(${shown}?.querySelector('.place-body')?.textContent ?? "") && [...${shown}.querySelectorAll('.mode-toggle')].some((b) => !b.hidden && /Edit/.test(b.textContent))`, 5000).catch(() => false);
       if (e) { await editText("!"); await until(`window.__t.text("/data.bin") === "hello!"`, 6000).catch(() => {}); }
       ok("FE-data-to-text", e && (await file("/data.bin")) === "hello!", "data replaced by text elsewhere: ✎ Edit, and what's typed is saved", { e, file: await file("/data.bin") });
+      await register(); await press("data.bin"); await until(`!!${shown}?.querySelector('.host-dl')`, 8000); await T(`t.away()`); await sleep(300); await register(); await sleep(500); await T(`t.theirs("/data.bin", "hello")`);
+      const b = await until(`/hello/.test(${shown}?.querySelector('.place-body')?.textContent ?? "") && [...${shown}.querySelectorAll('.mode-toggle')].some((b) => !b.hidden && /Edit/.test(b.textContent))`, 5000).catch(() => false);
+      if (b) { await editText("!"); await until(`window.__t.text("/data.bin") === "hello!"`, 6000).catch(() => {}); }
+      ok("FE-data-to-text-back", b && (await file("/data.bin")) === "hello!", "…and the same once its host has been away and is back", { b, file: await file("/data.bin") });
+    },
+    async readOnlyHistory() {
+      const revert = `[...${shown}.querySelectorAll('.hnb-tt button')].find((b) => /Revert/.test(b.textContent))`, history = () => ev(`(${shown}.querySelector('[data-nb=morebtn]').click(), [...document.querySelectorAll('[data-nb=timetravel]')].find((b) => b.offsetParent).click(), true)`);
+      const first = () => ev(`(() => { const r = ${shown}.querySelector('.hnb-tt input[type=range]'); r.value = "0"; r.dispatchEvent(new Event("input", { bubbles: true })); return +r.max; })()`), off = () => ev(`${revert}.disabled`);
+      const may = async (on) => { await T(`t.ro = ${!on}; t.tell()`); await until(`[...${shown}.querySelectorAll('.nb-root')].at(-1).querySelector('.cell textarea').readOnly === ${!on}`, 15000); await sleep(200); }; // (TimeTravel's own view is before it)
+      await notebook(); await type(cell, "0"); await until(`/x = 10/.test(window.__t.text("/notes.ipynb"))`, 8000); await sleep(1500);
+      await may(false); await history(); await until(`+${shown}.querySelector('.hnb-tt input[type=range]').max >= 1`, 8000); await first();
+      const ro = await off(); await may(true); const rw = await off(); await may(false); const again = await off();
+      ok("FE-nb-readonly-history", ro && !rw && again, "TimeTravel open as the notebook turns read only, or can be written again: Revert is off, and on, with it", { ro, rw, again });
+      await may(true); await ev(`(${revert}.click(), true)`); const back = await until(`(JSON.parse(window.__t.text("/notes.ipynb")).cells.map((c) => [].concat(c.source).join("")).join("|") === "x = 1")`, 8000).catch(() => false);
+      ok("FE-nb-revert-again", back, "…and then an earlier version is put back, and saved", { file: await file("/notes.ipynb") });
     },
     async previewPlace() {
       const names = async () => (await tabs()).map((t) => t.title).join(" "), dbl = async (name) => { await until(`!!${row(name)}`, 10000); return ev(`(${row(name)}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 })), true)`); };

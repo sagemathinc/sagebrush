@@ -762,13 +762,18 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   // (the place registered again under its id (a machine back, Cloud loaded again), or gone: the doc on the old one is let
   //  go, never written through again, and the tab opened on the new one, the person's text and place in it carried over)
   const moved = () => {
-    if (gone || closing || shownAsIs || hosts.get(h.key) !== h || locations().find((l) => l.id === a.location) === loc) return;
+    const now = locations().find((l) => l.id === a.location);
+    if (gone || closing || hosts.get(h.key) !== h || now === loc) return;
+    // (shown as it is, not as text: opened anew on the new one, where it may be text by now)
+    if (shownAsIs) { if (now) anew(); return; }
     const c: Carry = { kept: isUnsaved() ? keptNow() : null, edit: mode === "edit", sel: isMd ? null : [ta.selectionStart, ta.selectionEnd], focus: box.contains(document.activeElement) };
     keep();
     letGo();
     doc.dispose();
     again(c);
   };
+  /** What's shown as it is opened again, from its place as it is now. */
+  const anew = () => { const was = shownAsIs; letGo(); doc.dispose(); void was?.dispose(); again(null); };
   const off = onLocations(moved);
   onUnkept.add(paintState);
   const letGo = () => { gone = true; ed?.destroy(); pictures.end(); off(); onUnkept.delete(paintState); ro.disconnect(); lines.off(); clearTimeout(timer); unsavedDocs.delete(isUnsaved); guardLeave(); };
@@ -813,7 +818,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
       return;
     }
     // (text now, where it wasn't: opened anew, as text)
-    if (shownAsIs && doc.holds()) { const was = shownAsIs; letGo(); doc.dispose(); void was.dispose(); again(null); return; }
+    if (shownAsIs && doc.holds()) return anew();
     if (shownAsIs) return;
     if (dl) dl.hidden = !doc.holds();
     // (too large to be shown, now and at every try: said, with Download)
