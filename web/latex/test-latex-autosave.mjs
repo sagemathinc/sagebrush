@@ -210,6 +210,58 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("readonly-write-keeps-draft", !ok && e.saver.state.k === "readonly" && !e.saver.failed && e.draft()?.text === "mixed endings edit" && f.writes === 0, { ok, st: e.saver.state, d: e.draft() });
 }
 
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  f.failNext = new Error("offline"); e.type("mine"); await e.saver.flush();
+  e.type("start"); t.fire(); await settle();
+  check("undo-after-failed-write", !e.saver.failed && e.saver.state.k === "saved" && f.writes === 0, e.saver.state);
+}
+
+// Undo to the saved file, with no room left for another draft. Reopening must respect the undo.
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  e.type("abandoned");
+  d.putFail = new Error("full"); e.type("start");
+  await e.saver.dispose(); t.q = []; d.putFail = null;
+  const next = editor(f, d, t);
+  const r = await next.saver.recover(f.text);
+  check("undo-reopen-when-full", !r.recovered && next.text === "start", { r, text: next.text });
+}
+
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  d.putFail = new Error("QuotaExceededError");
+  e.type("mine"); t.fire(); await settle();
+  check("file-write-despite-draft-quota", f.text === "mine" && e.saver.state.k === "saved", { text: f.text, state: e.saver.state });
+}
+
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  let abort; d.putAsync = new Promise((_, reject) => { abort = reject; });
+  e.type("large"); d.putAsync = null; e.type("small");
+  await e.saver.flush(); abort(new Error("aborted")); await settle();
+  check("old-draft-abort-after-save", f.text === "small" && e.saver.state.k === "saved", e.saver.state);
+}
+
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  d.putFail = new Error("full"); e.type("mine");
+  f.outside("other"); e.page.conflict = true; e.saver.held();
+  await e.saver.flush();
+  check("no-draft-while-conflicted", e.saver.failed && !await e.saver.settle() && !e.draft(), e.saver.state);
+}
+
+// On restart there may be several drafts and only room to save some as versions.
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers();
+  const a = editor(f, d, t), b = editor(f, d, t);
+  a.type("A"); b.type("B"); t.q = [];
+  const e = editor(f, d, t);
+  e.page.io.keepVersion = async (text) => { if (text === "B") throw new Error("disk full"); f.versions.push(text); };
+  const r = await e.saver.recover(f.text);
+  check("recovery-partial-warning", r.kept === 1 && r.remaining === 1 && !a.draft() && b.draft()?.text === "B", r);
+}
+
 // ---- 10. two editors of one file (two tabs): each its own draft, never replacing the other's
 {
   const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), a = editor(f, d, t), b = editor(f, d, t);

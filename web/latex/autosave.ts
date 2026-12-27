@@ -66,12 +66,19 @@ export class AutoSaver {
   state: SaveState = { k: "saved" };
   /** whether the last edit's draft is durable (a large one: when its transaction completes) */
   private putting: Promise<boolean> = Promise.resolve(true);
+  private draftError?: string;
 
   constructor(private io: SaverIO, private drafts: DraftStore, readonly id: { fid: string; writerId: string; path: () => string },
     private ui: SaverUI, private timers: Timers, private now: () => number = Date.now) {}
 
-  private show(s: SaveState) { this.state = s; if (!this.disposed) this.ui.state(s); }
-  get failed(): boolean { return this.state.k === "failed"; }
+  private show(s: SaveState) {
+    // A conflict stops the file write. If the browser couldn't keep a copy either, the
+    // leave warning is still needed until the file or the next draft is durable.
+    if (s.k === "saved") this.draftError = undefined;
+    if (this.draftError && (s.k === "blocked" || s.k === "readonly" || s.k === "edited")) s = { k: "failed", why: this.draftError };
+    this.state = s; if (!this.disposed) this.ui.state(s);
+  }
+  get failed(): boolean { return this.state.k === "failed" || !!this.draftError; }
   private fail(why: string) { this.show({ k: "failed", why }); }
   private schedule() {
     if (this.timer !== null) this.timers.clear(this.timer);
@@ -82,11 +89,23 @@ export class AutoSaver {
   edited(): void {
     if (this.disposed) return;
     const g = ++this.gen, text = this.ui.text();
+    this.draftError = undefined;
+    // An undo to the saved text retires the previous draft even if storage is full. A write
+    // or conflict choice in progress may change that baseline, so keep drafting through it.
+    if (!this.writing && !this.ui.blocked() && !this.ui.dirty()) { this.settled(g); return; }
     const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now() };
-    const kept = (e: unknown) => this.fail("this browser couldn't keep a copy of your edits (" + String((e as Error)?.message ?? e).slice(0, 120) + ")");
-    let r: true | Promise<void>;
-    try { r = this.drafts.put(d); } catch (e) { kept(e); this.putting = Promise.resolve(false); return; }
-    this.putting = r === true ? Promise.resolve(true) : r.then(() => true, (e) => (kept(e), false));
+    const kept = (e: unknown) => {
+      if (g !== this.gen || !this.ui.dirty()) return;
+      this.draftError = "this browser couldn't keep a copy of your edits (" + String((e as Error)?.message ?? e).slice(0, 120) + ")";
+      this.fail(this.draftError);
+    };
+    try {
+      const r = this.drafts.put(d);
+      this.putting = r === true ? Promise.resolve(true) : r.then(() => true, (e) => (kept(e), false));
+    } catch (e) {
+      // A full localStorage needn't prevent the file write.
+      kept(e); this.putting = Promise.resolve(false);
+    }
     if (this.ui.blocked()) { this.show({ k: "blocked" }); return; }
     if (!this.failed) this.show({ k: "edited" });
     this.schedule();
@@ -98,7 +117,7 @@ export class AutoSaver {
     if (this.timer !== null) { this.timers.clear(this.timer); this.timer = null; }
     for (;;) {
       if (this.writing) { await this.writing; continue; }
-      if (!this.ui.dirty()) { if (!this.failed) this.show({ k: "saved" }); return true; }
+      if (!this.ui.dirty()) { this.show({ k: "saved" }); return true; }
       if (this.ui.blocked()) { this.show({ k: "blocked" }); return false; }
       const g = this.gen;
       this.writing = this.writeOnce(g);
@@ -140,7 +159,7 @@ export class AutoSaver {
    * in the editor and written (made on an older revision: the page's bar asks first, nothing written). Several: each
    * kept as a version first, none chosen; their count returned. Drafts equal to the file are dropped. The editor is
    * read-only until this is resolved (the correctness review U8-RECOVERY-1), and a draft never replaces text edited meanwhile. */
-  async recover(savedText: string): Promise<{ recovered: number; kept: number }> {
+  async recover(savedText: string): Promise<{ recovered: number; kept: number; remaining: number }> {
     const gen0 = this.gen;
     this.ui.readOnly(true);
     try {
@@ -150,7 +169,7 @@ export class AutoSaver {
       for (const d of all) if (d.writerId !== this.id.writerId && (!best.has(d.writerId) || best.get(d.writerId)!.gen < d.gen)) best.set(d.writerId, d);
       const live = [...best.values()].filter((d) => d.text !== savedText);
       for (const d of best.values()) if (d.text === savedText) await this.drafts.drop(d.fid, d.writerId, d.gen).catch(() => {});
-      if (this.disposed || !live.length) return { recovered: 0, kept: 0 };
+      if (this.disposed || !live.length) return { recovered: 0, kept: 0, remaining: 0 };
       if (live.length === 1 && this.gen === gen0 && !this.ui.blocked()) {
         const d = live[0];
         // (made on an older revision: the bar first, before anything waits, so no write can go out before the person
@@ -160,14 +179,14 @@ export class AutoSaver {
         this.edited();
         // (the text now in this writer's draft: the other writer's dropped once that is durable, and not if it failed)
         if (await this.putting) await this.drafts.drop(d.fid, d.writerId, d.gen).catch(() => {});
-        return { recovered: 1, kept: 0 };
+        return { recovered: 1, kept: 0, remaining: 0 };
       }
       // (several, or an edit made meanwhile: each kept as a version, none chosen)
       let kept = 0;
       for (const d of live) {
         try { await this.io.keepVersion(d.text); await this.drafts.drop(d.fid, d.writerId, d.gen); kept++; } catch {}
       }
-      return { recovered: 0, kept };
+      return { recovered: 0, kept, remaining: live.length - kept };
     } finally { if (!this.disposed) this.ui.readOnly(false); }
   }
 

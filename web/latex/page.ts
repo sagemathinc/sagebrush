@@ -1170,7 +1170,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (!saveable && (st.k === "saved" || st.k === "edited")) st = { k: "readonly" };
     saveState.classList.toggle("failed", st.k === "failed");
     saveState.textContent = st.k === "saving" ? "Saving…" : st.k === "saved" ? "Saved ✓" : st.k === "edited" ? "Edited" : st.k === "blocked" ? "Not saved yet: changed elsewhere" : st.k === "readonly" ? "Read-only" : "Not saved: " + st.why;
-    saveState.title = st.k === "failed" ? "Your edits are kept in this browser; they are written again on the next edit or Ctrl/Cmd+S" : st.k === "readonly" ? whyNot : "";
+    saveState.title = st.k === "failed" ? "Keep this page open until your edits are saved. Retry with Ctrl/Cmd+S." : st.k === "readonly" ? whyNot : "";
   };
 
   // ---- a change to this file made elsewhere (an agent through sagebrush-mcp, another tab, another device): with no
@@ -1370,9 +1370,13 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     // (edits this file had that never reached it: another tab's, or this browser's before it closed)
     if (saveable) void s.recover(savedText).then((r) => {
       if (!live()) return;
-      if (r.recovered) say("Recovered your unsaved edits");
-      else if (beside.length) say(`What you wrote here before and wasn't saved is in ${beside.join(", ")}`);
-      else if (r.kept) say(r.kept + " unsaved drafts from other tabs were kept as versions of this file: open its history to compare them");
+      if (r.recovered) { say("Recovered your unsaved edits"); return; }
+      const notes = [];
+      if (beside.length) notes.push(`What you wrote here before and wasn't saved is in ${beside.join(", ")}`);
+      else if (r.kept) notes.push(r.kept + " unsaved drafts from other tabs were kept as versions of this file: open its history to compare them");
+      if (r.remaining) notes.push((r.remaining === 1 ? "One unsaved draft remains" : r.remaining + " unsaved drafts remain") +
+        " in this browser. Reopen the file to try saving them again.");
+      if (notes.length) say(notes.join(" • "));
     });
   }
 
