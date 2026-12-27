@@ -166,7 +166,7 @@ on, without one either. Otherwise it restarts as for an upgrade (below): its run
 end first, and what's sent to it meanwhile goes after. While it waits, `install` says for how many turns, and how to stop them (`upgrade --now`) or leave the host as
 it was (`upgrade --cancel`: `install`, if it's still waiting, puts the options back too); Ctrl-C only stops the waiting, and
 the host still restarts (on a Mac, new options then need the same install again). The same install run once more meanwhile
-says what the host waits for, and ends well: there's nothing more to do (with `--now`, it stops the waiting). One that asks
+says what the host waits for, and ends well (with `--new-path` too, where the PATH is the one it has): there's nothing more to do (with `--now`, it stops the waiting). One that asks
 for something else changes nothing, and says to run it again after. `install --now` stops running turns at
 once. It exits 0 only if the version installed is the one running.
 

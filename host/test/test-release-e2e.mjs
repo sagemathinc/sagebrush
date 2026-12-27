@@ -611,6 +611,10 @@ esac`);
   ok(r2.code === 0 && Date.now() - t0 < 8000 && /is in place already\. The host is waiting for 1 turn\(s\), and then restarts by itself: there's nothing more to do\. What's sent to it meanwhile is kept/.test(r2.out) && r2.out.includes(`\n  ${H} upgrade --now\n`) && !/NOT |rror|nother install/.test(r2.out) && (await st()).pid === pid2, "install run a second time while the first waits: it says what the host waits for, at once, and it's no failure", { ms: Date.now() - t0, r2 });
   { const F = files(); r2 = await inst(H, ["install", "--name-host", "other"]);
     ok(r2.code === 1 && /asks for something else, so it changed nothing: run it again once that's done/.test(r2.out) && files() === F && (await st()).pid === pid2, "…one that asks for another option: nothing changed, and it says to run it again after", r2); }
+  r2 = await inst(H, ["install", "--new-path"]);
+  ok(r2.code === 0 && /is in place already\. The host is waiting for 1 turn/.test(r2.out) && (await st()).draining?.when === "idle", "…with --new-path, where the PATH is the one it has: the same install, and no failure", r2);
+  { const F = files(); r2 = await inst(H, ["install", "--new-path"], { PATH: `${PATH}:/opt/more` });
+    ok(r2.code === 1 && /asks for something else/.test(r2.out) && files() === F && (await st()).pid === pid2, "…where it's another: something else", r2); }
   await cl2.call("chat.send", { conversation: chat, id: "t1b", text: "sent as it waits" });
   rmSync(hold);
   r = await waiting; s = await st();
@@ -624,7 +628,7 @@ esac`);
   const pid3 = (await st()).pid;
   { const first1 = inst(H, ["install", "--name-host", "-desk"]);
     await until(async () => (await st())?.draining, 15_000, 50);
-    r2 = await inst(H, ["install", "--now"]);
+    r2 = await inst(H, ["install", "--now", "--new-path"]);
     r = await first1; s = await st();
     ok(r2.code === 0 && /It doesn't wait any more: the host restarts now/.test(r2.out), "a second install with --now, while the first waits: the turn is stopped", r2); }
   ok(r.code === 0 && s.pid !== pid3 && args().includes("--name=-desk"), "with --now: the turn is stopped and the host restarts at once (a name that starts with a dash is a name)", { out: r.out, s });

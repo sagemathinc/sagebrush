@@ -428,10 +428,10 @@ async function waitsAlready(dir: string, got: Record<string, string | true>, mul
   const s = await adminCall(dir, "status"), d = s?.draining;
   if (!s || !d) return false;
   // (the same program, options and choices as that one put there: else this one has more to do)
-  let same = d.to === VERSION && !got["--no-start"] && !got["--new-path"];
+  let same = d.to === VERSION && !got["--no-start"];
   try {
     const c = readConfig(dir), args = c.service?.args ?? [], token = process.env.SB_RELAY_TOKEN?.trim();
-    same &&= readFileSync(exeOf(dir, VERSION)).equals(readFileSync(process.execPath)) && (!token || textOf(relayTokenFile(dir))?.trim() === token) && ["SB_CLAUDE", "SB_CODEX"].every((k) => !process.env[k] || process.env[k] === c.service?.env?.[k]);
+    same &&= readFileSync(exeOf(dir, VERSION)).equals(readFileSync(process.execPath)) && (!token || textOf(relayTokenFile(dir))?.trim() === token) && PASS_ENV.every((k) => /^(PATH|LANG)$/.test(k) && !got["--new-path"] || !process.env[k] || process.env[k] === c.service?.env?.[k]);
     same &&= JSON.stringify(serviceArgs(dir, multi, args).args) === JSON.stringify(args) && (got["--name"] === undefined || got["--name"] === c.service?.name)
       && (got["--update-url"] === undefined || (String(got["--update-url"]).replace(/\/+$/, "") || undefined) === c.update_url) && (got["--channel"] === undefined || got["--channel"] === (c.channel ?? DEFAULT_CHANNEL));
   } catch { same = false; }
