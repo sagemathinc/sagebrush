@@ -1054,6 +1054,21 @@ def _has_numbers(R, Q):
     return Q is _s._sa().ZZ or Q is _s._sa().QQ and involved(R) and not R.characteristic()
 
 
+def padic_extension_beside_fraction(R, o):
+    """Whether o is a fraction of polynomials beside series over an extension of Zp or Qp, rings that have no
+    description here: the series ring converts the fraction itself.
+
+    From printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: z = PowerSeriesRing(Qq(9, 4, names='t'), 'z', default_prec=3).gen(); h = 1/(1 + QQ['z'].gen())
+        sage: (z*h).parent() is z.parent(), (h + z)[2], (z*h)[2]
+        (True, 1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))
+    """
+    return type(_c._bottom(R)).__name__.startswith(("UnramifiedExtension", "EisensteinExtension")) and _c._is_fraction_field(_parent(o))
+
+
 def ours(f, o, op):
     """The ring of o when this module does the operation op of the series f with o ("r/" for o/f), else
     None.  It does when a fraction field is involved, except for the ring's own arithmetic: + - * == of
@@ -1070,6 +1085,8 @@ def ours(f, o, op):
         return None  # (symbolic expressions, intervals and quotients of polynomial rings have rules of their own)
     if _by_terms(R, Q):
         return Q if op == "==" else None  # (_equal_terms; the rest by the older rules)
+    if padic_extension_beside_fraction(R, o):
+        return None
     if not (involved(R) or involved(Q)):
         if outer_variable(R, Q) or _s._series_base(R._base) and outer_variable(R._base, Q):
             return Q

@@ -742,6 +742,8 @@ class SeriesRing_(_ParentMethods):
             T = _residue_ring(B, S) if _residues(S) else False
             if T is not False and T != B:
                 return False  # (nor is a series over GF(2), which converts by its lift, one over ZZ or Z/4)
+            if x._R._laurent and x._prec is not None and not _holds_any_series(self._base):
+                return False  # (it converts, but is not equal to a power series)
         return _series_member(self, x)
 
 
@@ -758,6 +760,12 @@ def _same_ring(A, B):
 def _series_base(B):
     """Whether the coefficient ring B is itself a ring of series."""
     return isinstance(B, SeriesRing_)
+
+
+def _holds_any_series(B):
+    """Whether the coefficient ring B is, or is built on, a ring of series."""
+    from _sage_series_coerce import _under
+    return any(map(_series_base, _under(B)))
 
 
 def _inner_variable(R, P):
@@ -858,6 +866,36 @@ def _levels(T):
 def _is_symbolic(o):
     """Whether o is a symbolic expression, a truncated symbolic series included."""
     return type(o).__name__ in ("Expression", "_SeriesExpr")
+
+
+def _gaussian_number(o, R):
+    """o as an operand beside a series in R: a constant a + b*I with rational a and b is a number of Q(I), as I is,
+    and no symbolic one (but a symbol where the coefficients of R are symbolic); anything else is o itself.
+
+    From printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: q = QQ[['q']].gen(); q + 2*I, (1 + I)*q, q/(2*I), (q + 2*I).base_ring()
+        (2*I + q, (I + 1)*q, -1/2*I*q, Number Field in I with defining polynomial x^2 + 1 with I = 1*I)
+        sage: try: q + SR(2)*I
+        ....: except TypeError: print("TypeError")
+        TypeError
+    """
+    if type(o).__name__ != "Expression" or not getattr(o, "_gaussian", False) or _symbolic_base(R._base):
+        return o
+    K = _sa().QuadraticField(-1, "I")
+    from _sage_series_coerce import Undecided, _bottom, _kind, common_ring
+    k = _bottom(R._base)
+    if _kind(k) in ("inexact", "algebraic"):
+        # (its value in the complex field of the coefficients)
+        try:
+            T = common_ring(k, K)
+        except (NotImplementedError, Undecided):
+            T = None
+        if T is not None:
+            return T(o)
+    return K(o._gaussian_value()._c)
 
 
 def _tower_under(B):
@@ -2455,6 +2493,9 @@ class Series:
         None where _target_base has the rule (or o is no operand, or in self's ring)."""
         if isinstance(o, Series) and _same_ring(o._R, self._R) or _no_operand(o, self._R._base):
             return None
+        from _sage_common_ring import padic_extension_beside_fraction
+        if padic_extension_beside_fraction(self._R, o):
+            return None  # (_target_base: the series ring converts the fraction)
         from _sage_series_coerce import Undecided, interval_base, target
         try:
             if type(o).__name__ == "RealIntervalElement":
@@ -5069,7 +5110,9 @@ def _beside_vector(name, f):
     asked = "r/" if reflected and op == "/" else op
 
     def g(self, o):
-        R, t = self._R, type(o)
+        R = self._R
+        o = _gaussian_number(o, R)
+        t = type(o)
         if op in "+-" and isinstance(o, _F) and _no_fraction(R, t):
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%s'" % (op, R, t.__name__))
         # (most operations: with a number, a coefficient or a series that leaves self in its ring)
@@ -5161,6 +5204,7 @@ def _beside_vector(name, f):
         return not r if name == "__ne__" else r
     def equal(self, o):
         from _sage_series_coerce import beside_intervals, over_series_polynomials, rests_on_rounding, same_by_names
+        o = _gaussian_number(o, self._R)
         if type(o) is Series and o._R is not self._R:
             r = beside_intervals(self, o, True)
             if r is not None:
