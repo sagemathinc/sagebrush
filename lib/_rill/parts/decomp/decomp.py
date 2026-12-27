@@ -371,16 +371,16 @@ class Compact:
             ask.fail("'pivot' of the QR decomposition is no permutation")
         if not a.finite():
             ask.fail("the QR decomposition holds NA, NaN or infinite values")
-        self.refl = []
-        count = self.rank if self.lapack else min(self.rank, self.m - 1)
-        for j in range(count):
+        whole = []                              # row 151: of dependent columns too
+        for j in range(few if self.lapack else max(0, min(self.p, self.m - 1))):
             t = aux[j]
             if t == 0.0:
-                self.refl.append(None)
+                whole.append(None)
                 continue
             below = self.store[j][j + 1:]
-            self.refl.append(core.Reflector(j, [t] + ([t * x for x in below]
-                                                      if self.lapack else below)))
+            whole.append(core.Reflector(j, [t] + ([t * x for x in below]
+                                                  if self.lapack else below)))
+        self.whole_q, self.refl = whole, whole[:self.rank]
 
     def whole(self, parts, k, count, low, high):
         v = parts.get(k)
@@ -549,7 +549,7 @@ def turned_side(ask, move):
         need_finite(ask, y, "y")
     out = []
     for c, hole in zip(y.cols, y.holes):
-        out.append(spoiled(c, hole) * y.m or move(q.refl, c[:]))    # row 137
+        out.append(spoiled(c, hole) * y.m or move(q.whole_q, c[:]))    # row 137
     return like_side(y, out)
 
 
@@ -583,7 +583,7 @@ def r_qr_q(ask):
         cols = core.unit(q.m, n)
         for j, s in enumerate(scale):
             cols[j][j] = s
-        return r_matrix([core.back(q.refl, c) for c in cols], q.m)
+        return r_matrix([core.back(q.whole_q, c) for c in cols], q.m)
 
 
 @known("qr.R")
@@ -622,7 +622,7 @@ def r_qr_x(ask):
                 c = [0.0] * q.m
                 if j < q.m:
                     c[j] = 1.0
-            cols.append(core.back(q.refl, c))
+            cols.append(core.back(q.whole_q, c))
         names = q.original_names()
         if moved:
             place = cols[:]
@@ -1027,7 +1027,8 @@ def r_kappa(ask):
             method = hit[0]
     if a.m == 0 or a.n == 0:
         return dbl([0.0])
-    need_finite(ask, a, "z")
+    if exact or method != "direct":
+        need_finite(ask, a, "z")
     with reserve(6 * a.m * a.n, "double"):
         if exact:
             return dbl([exact_condition(ask, a, norm)])
@@ -1064,13 +1065,15 @@ def exact_condition(ask, a, norm):
 
 def direct_condition(ask, a, norm):
     tri = triangle_choice(ask) if a.m == a.n else None
+    if tri:                                     # row 152: the other triangle isn't read
+        a.cols = one_triangle(a.cols, tri)
+    need_finite(ask, a, "z")
     if tri is None and a.m == a.n:
         if norm not in (None, "1", "O", "I"):
             ask.fail("'norm' must be \"O\", \"1\" or \"I\" for this method")
         r = core.reciprocal_condition(a.cols, norm == "I")
         return 1.0 / r if r else math.inf
-    cols = square_part(a)
-    return estimate(ask, one_triangle(cols, tri or "U"), norm, tri or "U")
+    return estimate(ask, one_triangle(square_part(a), tri or "U"), norm, tri or "U")
 
 
 def estimate(ask, t, norm, which="U"):

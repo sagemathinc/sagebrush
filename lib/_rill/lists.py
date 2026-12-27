@@ -208,7 +208,7 @@ def dated_list(x):
     """as.list() of a Date or a time difference with at most names: an element each, of x's class and units (one set of
     attributes for all of them), under x's names."""
     own = {k: a for k, a in x.attrs.items() if k != "names"}
-    with mem.reserve(len(x.data), "list"):
+    with mem.reserve(len(x.data), "list", extra_bytes=mem.PART_BYTES * len(x.data)):
         return RList([RVector(x.type, [e], own) for e in x.data], {"names": x.attrs["names"]} if "names" in x.attrs else None)
 
 

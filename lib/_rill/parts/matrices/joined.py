@@ -27,7 +27,8 @@ JOINED = {
 
 
 # those that only move the elements of x
-_MOVING = ("matrix", "t", "is.matrix", "lower.tri", "upper.tri", "row", "col", "slice.index")
+_MOVING = ("matrix", "t", "is.matrix", "lower.tri", "upper.tri", "row", "col", "slice.index",
+           "kronecker", "%x%")          # (the last two take NA for such a number themselves, where they multiply)
 
 
 def load(name):

@@ -621,15 +621,22 @@ def _check_condition(cols, factors, inverse, tol, call):
         _badly_conditioned(r, call)
 
 
-PRIMES = (16777213, 16777199, 16777183, 16777153, 16777141)     # the largest below 2^24
+PRIMES = (11863289, 14529499, 10368899, 13805593, 11044661)       # below 2^24, far from a power of two (S6i)
 
 
 def _exactly_singular(cols):
-    """Whether the determinant is 0, taken modulo several primes (S6d)."""
+    """Whether the determinant is 0: not if it isn't modulo one of several primes (S6d); up to the order HERE a
+    0 modulo each of them is settled by the elimination in whole numbers (S6i)."""
     least = min((_exponent(e)[1] for c in cols for e in c if e), default=0)
     parts = [[_exponent(e) for e in c] for c in cols]
-    return all(_singular_modulo(parts, least, prime)
-               for prime in (PRIMES if len(cols) <= HERE else PRIMES[:3]))
+    n = len(cols)
+    if not all(_singular_modulo(parts, least, prime) for prime in PRIMES):
+        return False
+    bits = max((abs(o).bit_length() + x - least for c in parts for o, x in c if o), default=0)
+    if n > HERE:
+        return True
+    with reserve(n ** 3 * (bits + n) // 200 + 4 * n * n, "double"):         # (4/27 n^3 numbers' bits at the most, twice)
+        return not _whole_determinant([[o << x - least if o else 0 for o, x in c] for c in parts])
 
 
 def _is_singular(cols, factors):
@@ -876,6 +883,18 @@ def _complex_factors(rows, spare):
     return low, rows, perm, zero
 
 
+DOWN = 2.0 ** -100
+
+
+def _within_range(solve, b):
+    """The solution for b; where it isn't finite, what 2^-100 b gives, times 2^100 (X7)."""
+    x = solve(b)
+    if all(map(cmath.isfinite, x)) or not all(map(cmath.isfinite, b)):
+        return x
+    small = solve([e * DOWN for e in b])
+    return [e if cmath.isfinite(e) else complex(f.real / DOWN, f.imag / DOWN) for e, f in zip(x, small)]
+
+
 def _complex_substitution(low, up, perm, b):
     n, y, x = len(up), [], [0j] * len(up)
     for i in range(n):
@@ -915,6 +934,11 @@ def _complex_solution(a, b, tol, call):
     n = len(a)
     cols = [[_complex(e) for e in c] for c in a]
     data_b = _identity(n, 1 + 0j) if b is None else [[_complex(e) for e in c] for c in b]
+    if max((max(abs(e.real), abs(e.imag)) for c in cols for e in c), default=0) > 2.0 ** 1000:      # X7
+        small = [[e * DOWN for e in c] for c in cols]
+        if any(e / DOWN != f for c, d in zip(small, cols) for e, f in zip(c, d)):
+            raise NotSupported("solve() for complex numbers near both ends of the range")
+        cols, data_b = small, [[e * DOWN for e in c] for c in data_b]
     try:
         with reserve(10 * n * n, "complex"):
             return (_complex_by_parts if n > HERE else _complex_here)(cols, data_b, tol, call)
@@ -950,7 +974,7 @@ def _complex_here(cols, b, tol, call):
         w = [_complex_substitution(low, up, list(range(n)), e) for e in _identity(n, 1 + 0j)]
         r = 1 / _complex_estimate(w) / norm
     _judge_complex(r, zero, singular, tol, call)
-    return [_complex_substitution(low, up, perm, c) for c in b]
+    return [_within_range(lambda c: _complex_substitution(low, up, perm, c), c) for c in b]
 
 
 def _complex_by_parts(cols, b, tol, call):
@@ -971,7 +995,7 @@ def _complex_by_parts(cols, b, tol, call):
 
     r = 1 / _complex_estimate(solved(_identity(n, 1 + 0j))) / norm if tol > 0 else 0.0
     _judge_complex(r, zero, singular, tol, call)
-    return solved(b)
+    return [_within_range(lambda c: solved([c])[0], c) if not all(map(cmath.isfinite, x)) else x for x, c in zip(solved(b), b)]
 
 
 def _solution(cols, b_columns, tol, call):
@@ -1318,17 +1342,21 @@ def _vanishes(values):
 
 def _exact_determinant(cols):
     """The determinant of a matrix of doubles, given as fractions, by elimination in whole numbers."""
-    left = [[int(e * 2 ** 1074) for e in c] for c in cols]
-    n, before = len(left), 1
+    return Fraction(_whole_determinant([[int(e * 2 ** 1074) for e in c] for c in cols]), 2 ** (1074 * len(cols)))
+
+
+def _whole_determinant(left):
+    """The determinant of a matrix of whole numbers, up to its sign."""
+    before = 1
     while left:
         at = next((j for j, c in enumerate(left) if c[0]), None)
         if at is None:
-            return Fraction(0)
+            return 0
         first = left.pop(at)                                                # a sign at most
         left = [[(first[0] * e - c[0] * f) // before for e, f in zip(c[1:], first[1:])]
                 for c in left]
         before = first[0]
-    return Fraction(before, 2 ** (1074 * n))
+    return before
 
 
 def determinant(sess, call, args):
@@ -1490,7 +1518,7 @@ def _new_cell(column, i, value, k, sess, call):
                 getattr(kind, "data", None) == ["difftime"] and not has_class(value, "difftime"):
             return _replaced(column, [i], value, lambda _: k)                # G8b, G8j
         if is_factor(column) and (plain or is_factor(value)):
-            return _with_label(column, i, value, k, sess, call)
+            return _with_labels(column, [i], value, lambda _: k, sess, call)
         clock = next((c for c in ("Date", "POSIXct") if has_class(column, c)), None)    # G8i
         if clock and (plain or has_class(value, clock)) and \
                 value.type in NUMERIC and column.type in ("integer", "double"):
@@ -1532,8 +1560,8 @@ def _day_from_text(text, call):
     raise NotSupported("reading this text as a date")
 
 
-def _with_label(column, i, value, k, sess, call):
-    """A factor with one element taken from its levels, or NA and a warning (G8h)."""
+def _code_for(column, value, k, warn):
+    """The code of value[k] among a factor's levels, or NA and a warning (G8h)."""
     levels, theirs = _attr(column, "levels"), _attr(value, "levels")
     e = value.data[k]
     if not isinstance(levels, RVector) or value.type == "complex" and e is not None and e != e:
@@ -1549,10 +1577,20 @@ def _with_label(column, i, value, k, sess, call):
         raise NotSupported(OTHER_VALUE)
     code = levels.index(text) + 1 if text is not None and text in levels else None
     if code is None and text is not None and e == e:
-        sess.warn("invalid factor level, NA generated", call)
-    data = list(column.data)
-    data[i] = code
-    return RVector("integer", data, dict(column.attrs))
+        warn("invalid factor level, NA generated")
+    return code
+
+
+def _with_labels(x, places, value, which, sess, call):
+    """A factor, also one that is a matrix, with value[which(i)] at each place i, by its label (G8h, G8n)."""
+    said = {}
+    codes = [_code_for(x, value, which(i), said.setdefault) for i in range(len(places))]
+    for words in said:
+        sess.warn(words, call)
+    data = list(x.data)
+    for place, code in zip(places, codes):
+        data[place] = code
+    return RVector("integer", data, dict(x.attrs))
 
 
 def _known(v):
@@ -1587,8 +1625,13 @@ def set_diag(sess, call, args):
     def which(i):
         return i % count
     if not frame:
+        places = [i * (dims[0] + 1) for i in range(m)]
         with reserve(len(x.data), "double"):
-            return _replaced(x, [i * (dims[0] + 1) for i in range(m)], value, which)
+            if is_factor(x):                                                # G8n
+                if not isinstance(value, RVector) or _attr(value, "class") is not None and not is_factor(value):
+                    raise NotSupported("such a value on the diagonal of a factor")
+                return _with_labels(x, places, value, which, sess, call)
+            return _replaced(x, places, value, which)
     if any(len(getattr(c, "data", ())) != dims[0] for c in x.data[:m]):     # G8m
         raise NotSupported("replacing the diagonal of a data frame with such columns")
     return RList([_new_cell(c, i, value, which(i), sess, call) for i, c in enumerate(x.data[:m])]

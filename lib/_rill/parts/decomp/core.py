@@ -575,7 +575,7 @@ def fill_basis(cols, n):
     if len(have) == len(cols):
         return cols
     f = factor_plain(have, n)
-    spare = iter([back(f.refl, c) for c in unit(n)[len(have):]])
+    spare = (back(f.refl, [float(i == j) for i in range(n)]) for j in range(len(have), n))
     return [next(spare) if c is None else c for c in cols]
 
 
