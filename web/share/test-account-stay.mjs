@@ -13,6 +13,7 @@
 //   - a shared notebook is left, by any way, only with what was typed saved, or once it was asked, also about what was
 //     typed while the next one was on its way.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && node web/share/test-account-stay.mjs [notebook] [space] [shared] [agents] [board] [asleep] [again] [late] [before] [leaving]
+import { createHash } from "node:crypto";
 import { startDev } from "./serve-dev.mjs";
 import { device } from "../workspace/cloud-devices.mjs";
 
@@ -66,11 +67,15 @@ const signedIn = () => S.ev(`localStorage.getItem("sagebrush-signed-in") ?? ""`)
 let was = null;
 /** `who` signed in on the site from now (null: nobody), read by the other tab's page as it loads. */
 const as = async (who) => {
-  await S.ev(`fetch("/auth/logout", { method: "POST" }).then((r) => r.status)`);
-  if (who) await S.ev(`fetch("/auth/dev", { method: "POST", headers: { "content-type": "application/json" }, body: ${J(J({ token: "dev-token", account_id: who }))} }).then((r) => r.status)`);
-  const before = await signedIn();
-  // (read as a page loads, once: a page whose question to the site ran out of time on a busy machine is loaded again)
-  const read = who ? `(localStorage.getItem("sagebrush-signed-in") ?? "") !== "" && (${J(was === who)} || localStorage.getItem("sagebrush-signed-in") !== ${J(before)})` : `(localStorage.getItem("sagebrush-signed-in") ?? "") === ""`;
+  // (asked of the site by a page with nothing of ours in it: that tab's own may load again in the middle of it, as it hears
+  //  of a change, and the sign-in with it)
+  const post = (path, body) => L.ev(`fetch(${J(path)}, { method: "POST"${body ? `, headers: { "content-type": "application/json" }, body: ${J(J(body))}` : ""} }).then((r) => r.status)`);
+  await post("/auth/logout");
+  const got = who ? await post("/auth/dev", { token: "dev-token", account_id: who }) : 200;
+  if (got !== 200) throw new Error(`the site didn't sign in: ${got}`);
+  // (noted there is the account's hash. Read as a page loads, once: a page whose question to the site ran out of time on
+  //  a busy machine is loaded again)
+  const read = `(localStorage.getItem("sagebrush-signed-in") ?? "") === ${J(who ? createHash("sha256").update("sagebrush-account\n" + who).digest("hex") : "")}`;
   for (let i = 0; ; i++) {
     await go(S, "/", "document.querySelector('#acctslot')?.childElementCount");
     if (i === 4) await S.until(read, 20000);

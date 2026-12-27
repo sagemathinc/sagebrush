@@ -2558,22 +2558,37 @@ class Set_object_enumerated:
     def issubset(self, other):
         if isinstance(other, (_InfiniteSet, _sa().Primes)):
             return all(v in other for v in self)
-        other = _set(other)
-        # A container with unhashable members is still an iterable.
-        # Each comparison can finish before reaching the offending item.
-        if isinstance(other, _UnhashableSet):
-            return self.set().issubset(other)
-        return len(self) <= len(other) and all(other._has(v) for v in self)
+        items = _walked(other)
+        if items is None:
+            other = _set(other)
+            return len(self) <= len(other) and all(other._has(v) for v in self)
+        # The table holds the distinct items found, at most len(self).
+        found, missing = [_EMPTY] * len(self._table()), len(self)
+        for v in items:
+            hash(v)
+            if self._has(v) and _place(found, v):
+                missing -= 1
+                if not missing:
+                    return True
+        return not missing
 
     def issuperset(self, other):
         if isinstance(other, (_InfiniteSet, _sa().Primes)):
             if _endless(other):
                 return False
             other = _contents(other)
-        other = _set(other)
-        if isinstance(other, _UnhashableSet):
-            return self.set().issuperset(other)
-        return other.issubset(self)
+        items = _walked(other)
+        if items is None:
+            return _set(other).issubset(self)
+        for v in items:
+            try:
+                hash(v)
+            except TypeError:
+                {0}.issuperset((v,))  # (its message, which names v's type from Python 3.14 on)
+                raise
+            if not self._has(v):
+                return False
+        return True
 
     def subsets(self, size=None):
         return Subsets(self, size)
@@ -2631,6 +2646,18 @@ def _set(v):
     if isinstance(v, (_InfiniteSet, _sa().Primes)):
         raise NotImplementedError("set operations with infinite sets are not implemented")
     return v
+
+
+def _walked(other):
+    """What a comparison with other goes through one by one, or None where
+    whole tables can be compared: an iterator, which Set(other) would use
+    up, or a container with unhashable members. The comparison can end
+    before it reaches the offending item. set.issubset hashes every item
+    first before Python 3.12, and set.issuperset before Python 3.11."""
+    if hasattr(type(other), "__next__"):
+        return other
+    other = _set(other)
+    return other if isinstance(other, _UnhashableSet) else None
 
 
 def _contents(s):
@@ -3084,7 +3111,7 @@ def Set(X=(), category=None):
     try:
         return Set_object_enumerated(() if X is None else X)
     except TypeError as e:
-        if "unhashable" in str(e):
+        if "unhashable" in str(e):  # (a list: "unhashable type"; a mutable vector or matrix: "are unhashable")
             return _UnhashableSet(X)
         if hasattr(X, "cardinality") and X.cardinality() == _sa().Infinity:
             return _InfiniteSet(X)

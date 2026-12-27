@@ -212,3 +212,143 @@ near(simpson([True] * 4, dx=np.int8(100)), 300.0)
 near(simpson(np.int16([0, 1, 2, 3]), dx=np.int16(100)), 450.0)
 `);
 });
+
+test("Jensen-Shannon distances of rows with a tiny sum, and a boolean distance matrix with a tolerance", () => {
+  run(`
+import numpy as np
+from scipy.spatial import distance as D
+from scipy.special import rel_entr
+assert D.pdist([[1e-320], [1]], "jensenshannon").tolist() == [0.0]
+x = np.array([[3e-318, 1e-318], [1., 1.]])
+p, q = x[0] / x[0].sum(), x[1] / x[1].sum()
+m = (p + q) / 2
+want = np.sqrt((rel_entr(p, m).sum() + rel_entr(q, m).sum()) / 2)
+assert abs(D.pdist(x, "jensenshannon")[0] - want) < 1e-14, (D.pdist(x, "jensenshannon"), want)
+assert D.is_valid_dm(np.array([[False, True], [True, False]]), tol=.5) is True
+assert D.is_valid_dm(np.array([[False, True], [False, False]]), tol=.5) is False
+assert D.is_valid_dm(np.array([[False, False], [True, False]]), tol=.5) is False
+`);
+});
+
+test("scipy.stats: bounds between two points, a box with a NaN bound, complex arguments", () => {
+  run(`
+import numpy as np
+from scipy import stats
+b = stats.binom(2, .5)
+for lb, ub, want in ((.5, 1.5, .5), (1, 1.5, .5), (.5, 2, 1.), (1.2, 1.8, 0.), (-.5, .5, 0.), (-3.5, 9.5, 1.)):
+    assert abs(b.expect(lb=lb, ub=ub) - want) < 1e-14, (lb, ub)
+assert abs(b.expect(lb=.5, ub=1.5, conditional=True) - 1) < 1e-14
+assert abs(stats.binom(200, .5).expect(lb=89.5, ub=110.5) - stats.binom(200, .5).expect(lb=90, ub=110)) < 1e-9
+assert abs(stats.binom(2, .5, loc=3).expect(lb=3.5, ub=4.5) - 2) < 1e-14
+k = stats.gaussian_kde([[0, 1, 0], [0, 0, 1]])
+assert np.isnan(k.integrate_box([-np.inf] * 2, [0, np.nan])) and np.isnan(k.integrate_box([np.nan, 0], [1, 1]))
+for f in (lambda: stats.uniform.cdf(np.array([.5 + 1j])), lambda: stats.expon.pdf(.5 + 1j), lambda: stats.gamma.pdf([.5 + 1j], 2),
+          lambda: stats.norm.pdf(1, loc=1j), lambda: stats.binom.pmf(1 + 1j, 2, .5)):
+    try:
+        f()
+    except NotImplementedError as e:
+        assert "complex" in str(e)
+    else:
+        raise AssertionError("the imaginary part was dropped")
+for x in (1 + 2j, np.array([1 + 2j]), np.array([np.complex128(1 + 2j)], object)):
+    for f in (lambda: stats.uniform.rvs(loc=x, size=1, random_state=0), lambda: stats.norm.rvs(scale=x, size=1), lambda: stats.gamma.rvs(x, size=1),
+              lambda: stats.binom.rvs(3, x, size=1), lambda: stats.norm.pdf(x), lambda: stats.uniform.interval(x), lambda: stats.uniform.interval(.5, x),
+              lambda: stats.gamma.support(x), lambda: stats.gamma.support(1, x), lambda: stats.gamma.mean(x)):
+        try:
+            f()
+        except NotImplementedError as e:
+            assert "complex" in str(e)
+        else:
+            raise AssertionError("the imaginary part was dropped")
+assert stats.norm.pdf(np.array([.5], object)).tolist() == [stats.norm.pdf(.5)]
+assert stats.uniform.cdf(np.array([.5 + 0j])).tolist() == [.5]
+`);
+});
+
+test("results where SciPy stops for the dtype or the shape alone", () => {
+  run(`
+import numpy as np
+from scipy import optimize, sparse
+from scipy.sparse.csgraph import laplacian
+from scipy.sparse.linalg import norm
+from scipy.special import log_softmax
+g = [[0, 3, 1], [3, 0, 0], [1, 0, 0]]
+assert laplacian(np.uint8(g), normed=True).tolist() == laplacian(np.array(g, float), normed=True).tolist()
+assert log_softmax([True, False]).tolist() == log_softmax([1, 0]).tolist()
+assert norm(sparse.csr_array(np.zeros((0, 3))), np.inf) == np.linalg.norm(np.zeros((0, 3)), np.inf) == 0
+assert norm(sparse.csr_array([]), np.inf).tolist() == [0.0]
+x, r = optimize.ridder(lambda x: x - 3, 1, 9, maxiter=0, disp=False, full_output=True)
+assert not r.converged and 1 <= x <= 9
+`);
+});
+
+test("the order -1 norm of a sparse vector, and a masked erosion into a float array", () => {
+  run(`
+import numpy as np
+from scipy import ndimage, sparse
+from scipy.sparse.linalg import norm
+assert norm(sparse.coo_array(np.array([3., 0., 1.])), -1) == 0
+assert norm(sparse.coo_array(np.array([3., 1.])), -1) == .75
+for iterations in (1, 2):
+    out = np.zeros((1, 5))
+    ndimage.binary_erosion(np.ones((1, 5), bool), iterations=iterations, mask=np.array([[1, 0, 1, 1, 1]], bool), output=out)
+    assert out.tolist() == [[0, 1, 0, 0, 0]], (iterations, out)
+`);
+});
+
+test("a border value the image's type can't hold, and heights that are not finite", () => {
+  run(`
+import numpy as np
+from scipy import ndimage as nd
+a = np.uint8([5, 7])
+constant = dict(mode="constant", cval=-1)
+assert nd.maximum_filter(a, footprint=[1, 1, 0], **constant).tolist() == [5, 7]
+assert nd.maximum_filter(a, size=2, **constant).tolist() == [5, 7]
+assert nd.minimum_filter(a, footprint=[1, 1, 0], output=float, **constant).tolist() == [-1, 5]
+assert nd.minimum_filter(a, size=2, output=float, **constant).tolist() == [-1, 5]
+for d in (np.uint8, np.uint64):
+    assert nd.grey_dilation(d([10, 20, 30]), structure=[0, 0, 1], **constant).tolist() == [20, 30, 30]
+image = np.uint8([[10, 20, 30], [40, 255, 60], [70, 80, 90]])
+for c in (-1, 300, np.inf, np.nan):
+    assert nd.grey_dilation(image, structure=[[0, 0, 0], [0, 1, 0], [0, 0, 0]], mode="constant", cval=c)[1, 1] == 90
+for d in (np.int32, np.int64):
+    assert nd.grey_erosion(d([10, 20, 30]), structure=[0, 0, -np.inf]).tolist() == [10, 10, 20]
+`);
+});
+
+test("scipy.spatial.distance: the smallest double, and observations whose squares overflow", () => {
+  run(`
+import math
+import numpy as np
+from scipy.spatial import distance as D
+want = 1.3085492146388467e-162
+for got in (D.pdist([[5e-324, 1], [0, 1]], "jensenshannon")[0], D.cdist([[0, 1]], [[5e-324, 1]], "jensenshannon")[0, 0], D.jensenshannon([5e-324, 1], [0, 1])):
+    assert abs(got / want - 1) < 1e-14, got
+r = D.jensenshannon(np.float32([[1e-45, 1], [1, 0]]), np.float32([[0, 1], [0, 1]]), axis=1)
+assert r.dtype == np.float32 and abs(r[1] - math.sqrt(math.log(2))) < 1e-6 and 0 < r[0] < 1e-22
+assert abs(D.jensenshannon([5e-324, 1], [0, 1], base=2) / (want / math.sqrt(math.log(2))) - 1) < 1e-14
+line = [[0.], [1.], [2.]]
+for unit in (1, 1e200, 1.7e307 / 2):
+    for metric in ("mahalanobis", D.mahalanobis):
+        assert np.allclose(D.pdist(np.array(line) * unit, metric), [1, 2, 1], rtol=1e-14)
+x = np.random.RandomState(0).randn(7, 3)
+y = x * [1e200, 1, 1e-3]
+assert np.allclose(D.pdist(y, "mahalanobis"), D.pdist(x, "mahalanobis"), rtol=1e-12)
+assert np.allclose(D.cdist(y[:2], y, "mahalanobis"), D.cdist(x[:2], x, "mahalanobis"), rtol=1e-12)
+assert np.allclose(D.pdist([[0., 1], [1e200, 3], [2e200, -1]], "mahalanobis"), 2, rtol=1e-12)
+for lost in (np.nan, np.inf):
+    assert np.isnan(D.pdist([[0.], [lost], [2.]], "mahalanobis")).all()
+`);
+});
+
+test("sqrtm of a diagonal matrix with -inf is the diagonal of the roots", () => {
+  run(`
+import numpy as np
+from scipy.linalg import sqrtm
+for d, roots in (([4., 0., -np.inf], [2, 0, complex(0, np.inf)]), ([4., 1., -np.inf], [2, 1, complex(0, np.inf)])):
+    for r in (sqrtm(np.diag(d)), sqrtm(np.stack([np.eye(3), np.diag(d)]))[1]):
+        for i in range(3):
+            for j in range(3):
+                assert complex(r[i, j]) == (roots[i] if i == j else 0), (d, r)
+`);
+});

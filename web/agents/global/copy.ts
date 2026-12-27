@@ -133,7 +133,7 @@ export async function openCopy(o: CopyOptions) {
       const w = await o.db.put(l, now(), { gone: goneRev, letGo: letGoRev, back: again.gone.map(([of]) => of), wanted: again.letGo.flatMap(([of]) => (letGo.some(of) ? [] : [of])), some: (of) => letGo.some(of), of: (of) => (about.get(of) ?? []).map((k) => rows.get(k.id)!) });
       for (const r of w.had ?? []) hold(r);
       if (w.gone) { gone = new Gone(w.gone.list); goneRev = w.gone.rev; }
-      if (w.letGo) { letGo = new LetGo(w.letGo.list); letGoRev = w.letGo.rev; }
+      if (w.letGo) { letGo = new LetGo(w.letGo.list); letGoRev = w.letGo.rev; for (const [, ids] of w.letGo.list) drops(ids); }
     } catch (e) {
       drops(l.map((r) => r.id));
       for (const g of again.gone) gone.add(...g);
