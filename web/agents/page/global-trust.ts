@@ -19,7 +19,7 @@ export function strangers(): HTMLElement[] {
     };
     return el("section", "mem-browser", { "data-code": s.code },
       el("p", "", {}, `Another browser signed ${s.count === 1 ? "something" : `${s.count} things`} here as you, ${ago(s.last)}. Its Memory window shows the code `, el("b", "", {}, s.code), " if it's yours."),
-      ...(letInBy(s.key).length ? [el("p", "", {}, `It let in ${letInBy(s.key).map((a) => a.name).join(", ")}, outside your computers. If you say it isn't yours, ${letInBy(s.key).length === 1 ? "that one ends" : "those end"} too.`)] : []),
+      ...(letInBy(s.key).length ? [el("p", "", {}, `It let in ${letInBy(s.key).map((a) => a.name).join(", ")}, outside your hosts. If you say it isn't yours, ${letInBy(s.key).length === 1 ? "that one ends" : "those end"} too.`)] : []),
       el("div", "mem-acts", {}, say("It's my browser", true, "btn primary"), say("It isn't", false, "btn")));
   });
 }

@@ -2,7 +2,8 @@
 // A message written to a host that is offline (page/host-agents.ts waitFor), in headless Chromium against an assembled
 // host that is stopped and started again: it's in its chat at once, saying that it goes when the host is back, with Don't
 // send; it's still there after a reload; the host back, it goes once, in order, whatever somebody else sent meanwhile;
-// Don't send puts its words in the box; the same for a new chat's first message; one over a day old asks before it goes.
+// Don't send puts its words in the box; the same for a new chat's first message; the same for one sent while the host is
+// being tried again; one over a day old asks before it goes.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-waits.mjs
 //   SHOTS=<a folder that is there>: pictures
 import "../own-home.mjs";
@@ -89,6 +90,23 @@ await hostPage("agents-host-waits", { ms: 5 }, async (K) => {
   await seen(`/stub reply to: four/.test(document.querySelector("#log").innerText)`, 20000);
   const made = H.chats.list().filter((c) => !had.has(c.id));
   ok("HW-new-all-go", made.length === 1 && K.said(H, made[0].id).join() === "two,four" && (await texts()) === "two,four" && (await boxed()) === "one,three", "…the host back: one chat is made, and each goes once, in order", [made.length, made[0] && K.said(H, made[0].id), await mine(), await boxed()]);
+
+  // ---- sent while the host is being tried again (a chat of its shown does that), which then fails
+  await away(); K.far.ms = 550;
+  const tried = () => ev(`/^Connecting to lab box/.test(document.querySelector("#toast")?.innerText ?? "")`);
+  const there = `(document.querySelector('#threads .thread[data-thread="${b}"]').click(), true)`, isOn = `document.querySelector("#threads .thread.on")?.dataset.thread === "${b}"`;
+  // (another first, so that showing this one asks for its host)
+  await newChat(); await ev(there); await until(isOn);
+  await ev(`(document.querySelector('#threads .thost[data-key^="host:"] .tnew-host').click(), true)`); await until(`!(${isOn})`);
+  await K.say("while it is tried");
+  const t1 = await tried(), shown1 = await seen(`document.querySelectorAll("#log .user").length === 1`, 15000);
+  ok("HW-tried-new", t1 && shown1 && js(await mine()) === js([["while it is tried", WAITS, "Don't send"]]) && (await box()) === "", "a new chat's first message sent while the host is tried in vain is in the chat, and waits", [t1, await mine(), await box(), await ev(`document.querySelector("#log").innerText`)]);
+  await sleep(3000); await ev(there); await until(isOn);
+  await K.say("and in this one");
+  const t2 = await tried(), shown2 = await seen(`/Not sent yet/.test([...document.querySelectorAll("#log .user")].at(-1)?.innerText ?? "")`, 15000);
+  ok("HW-tried-old", t2 && shown2 && js((await mine()).at(-1)) === js(["and in this one", WAITS, "Don't send"]) && (await box()) === "", "…and so in a chat that is there", [t2, await mine(), await box()]);
+  K.far.ms = 5; await back(); await until(ON, 30000);
+  ok("HW-tried-go", await (async () => { for (let i = 0; i < 150; i++) { if (K.said(H, b).includes("and in this one") && H.chats.list().some((c) => K.said(H, c.id).join() === "while it is tried")) return true; await sleep(100); } return false; })(), "…the host back: both go", H.chats.list().map((c) => K.said(H, c.id)));
 
   // ---- a new chat that waited for longer than new chats are kept
   await away(); await newChat();
