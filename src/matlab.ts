@@ -1315,6 +1315,10 @@ interface Scope {
   vars: Set<string>; // names known to be variables here
   globals: Set<string>;
   persistents: Set<string>;
+  /** a nested function's: the persistent variables of the functions it is nested in that it shares, each with the
+   * function it belongs to, and the functions' names, which tell it from another function's nested one of its name */
+  sharedPers?: Map<string, string>;
+  key?: string;
   caps?: Set<string>; // in an anonymous function: captured names that may be functions (_m.NOVAR)
   anon?: boolean; // an anonymous function's body: its parameters and captures are Python locals
   imports?: string[]; // a function's or a script file's import list (import ns.name, import ns.*): its names' lookups get it
@@ -1430,7 +1434,7 @@ function nestedAssigned(f: FuncDef, out = new Set<string>()): Set<string> {
 
 /** a nested function's surroundings: the variables of each function it is nested in, outermost first, and the nested
  * functions it can call, by name, as their Python names, and the imports it inherits */
-interface Nest { has: Set<string>[]; fns: Map<string, string>; imports?: string[] }
+interface Nest { has: Set<string>[]; fns: Map<string, string>; imports?: string[]; pers: Map<string, string>; key: string }
 
 /** whether an assignment grows its own variable, c = [c, x] or s.f = [s.f; x]: the old value's elements then move to the
  * new one (_m._cat's keep) instead of being copied */
@@ -1443,6 +1447,20 @@ function growsSelf(lv: LValue, rhs: Expr): boolean {
 /** the names a function's nested functions, at any depth, use */
 function nestedUsed(f: FuncDef, out = new Set<string>()): Set<string> {
   for (const n of f.nested ?? []) nestedUsed(n, usedNames(n.body, out));
+  return out;
+}
+
+/** the names a statement list declares persistent */
+function persistentNames(stmts: Stmt[], out = new Set<string>()): Set<string> {
+  for (const s of stmts) {
+    switch (s.k) {
+      case "persistent": for (const n of s.names) out.add(n); break;
+      case "for": case "while": persistentNames(s.body, out); break;
+      case "if": for (const [, b] of s.clauses) persistentNames(b, out); if (s.els) persistentNames(s.els, out); break;
+      case "switch": for (const [, b] of s.cases) persistentNames(b, out); if (s.otherwise) persistentNames(s.otherwise, out); break;
+      case "try": persistentNames(s.body, out); persistentNames(s.handler, out); break;
+    }
+  }
   return out;
 }
 
@@ -1655,6 +1673,10 @@ class Emitter {
     const nfns = new Map(opts.nest?.fns ?? []);
     for (const n of f.nested ?? []) nfns.set(n.name, `_nf_${pyName(n.name)}`);
     const scope: Scope = { fn: f, vars: new Set([...shared, ...fromNested]), globals: new Set(), persistents: new Set(), imports, nfns: nfns.size ? nfns : undefined };
+    if (opts.nest) {
+      scope.key = `${opts.nest.key}/${f.name}`;
+      scope.sharedPers = new Map([...opts.nest.pers].filter(([v]) => sharedSet.has(v)));
+    }
     this.emit(`def ${py}(_nargout, *_a):`);
     this.indent(() => {
       if (shared.length) this.emit(`nonlocal ${shared.map(pyName).join(", ")}`);
@@ -1690,7 +1712,10 @@ class Emitter {
       // (its nested functions, defined first: callable anywhere in it, as MATLAB's are)
       if (f.nested) {
         const has = new Set([...own, ...locals, ...shared]);
-        const nest: Nest = { has: [...(opts.nest?.has ?? []), has], fns: nfns, imports };
+        const pers = new Map(opts.nest?.pers ?? []);
+        for (const v of has) if (!sharedSet.has(v)) pers.delete(v);
+        for (const v of persistentNames(f.body)) pers.set(v, this.persistKey(scope));
+        const nest: Nest = { has: [...(opts.nest?.has ?? []), has], fns: nfns, imports, pers, key: scope.key ?? f.name };
         for (const n of f.nested) this.funcDef(n, { py: nfns.get(n.name), nest });
       }
       this.emit(`_L = ${f.line}`);
@@ -1933,14 +1958,15 @@ class Emitter {
 
   /** the function whose persistent variables code in scope names: its file and its name */
   persistKey(scope: Scope): string {
-    const name = scope.fn?.name ?? "";
+    const name = scope.key ?? scope.fn?.name ?? "";
     return JSON.stringify(this.path ? `${this.path}>${this.classCtx ? this.classCtx + "." : ""}${name}` : name);
   }
 
   /** after a variable changes: globals and persistents are written back */
   afterAssign(name: string, scope: Scope) {
     if (scope.globals.has(name)) this.emit(`_m.global_set(${JSON.stringify(name)}, ${pyName(name)})`);
-    if (scope.persistents.has(name)) this.emit(`_m.persistent_set(${this.persistKey(scope)}, ${JSON.stringify(name)}, ${pyName(name)})`);
+    const key = scope.persistents.has(name) ? this.persistKey(scope) : scope.sharedPers?.get(name);
+    if (key !== undefined) this.emit(`_m.persistent_set(${key}, ${JSON.stringify(name)}, ${pyName(name)})`);
   }
 
   cond(e: Expr, scope: Scope): string {
@@ -2094,7 +2120,8 @@ class Emitter {
       const name = r.k === "field" ? JSON.stringify(r.name) : `_m.fieldname(${this.expr(r.name, scope)})`;
       code = `_m.field_n(${this.fieldBase(r.e, scope)}, ${name}, ${n}${this.classCtx ? `, ${this.ctxLit()}` : ""})`;
     }
-    else code = this.expr(r, scope);
+    // ([b] = a: a's value is copied, as in b = a)
+    else code = this.valueExpr(r, scope);
     this.emit(`${t} = _m.nout(${code}, ${n})`);
     let off = "0";
     s.lhs.forEach((lv, k) => {
